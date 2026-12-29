@@ -737,7 +737,7 @@ window.ForgeApp = (() => {
     rp.addEventListener('click', e => { const a = e.target.closest('[data-act]')?.dataset.act; if (a === 'play') togglePlay(); if (a === 'live') setReplay(null); });
     rp.addEventListener('input', e => {
       const a = e.target.dataset.act, run = state.cache.get(state.key)?.data; if (!run) return;
-      if (a === 'scrub') { stopPlay(); const r = RM.timeRange(run, now()); if (r) setReplay(r.start + (r.end - r.start) * Number(e.target.value) / 1000); }
+      if (a === 'scrub') { stopPlay(); const c = runClock(run); if (c) setReplay(c.time(c.total * Number(e.target.value) / 1000)); }
       if (a === 'speed') { state.speed = Number(e.target.value); store.set('speed', state.speed); }
     });
     // the header's action slot: the run's record opens in the inspector, the export opens its dialog
@@ -794,12 +794,12 @@ window.ForgeApp = (() => {
   }
   function syncReplay(run) {
     const rp = $('replay'); if (!rp) return;
-    const r = RM.timeRange(run, now());
-    rp.hidden = !r;
-    if (!r) return;
+    const c = runClock(run);
+    rp.hidden = !c;
+    if (!c) return;
     const range = rp.querySelector('[data-act=scrub]'), at = rp.querySelector('[data-act=at]');
-    range.value = String(state.replay === null ? 1000 : Math.round((state.replay - r.start) / Math.max(1, r.end - r.start) * 1000));
-    at.textContent = state.replay === null ? '' : `+${RM.fmtDur(state.replay - r.start)} · ${new Date(state.replay * 1000).toLocaleTimeString()}`;   // live: the Live key's lamp says it
+    range.value = String(state.replay === null ? 1000 : Math.round(c.at(state.replay) / Math.max(1, c.total) * 1000));
+    at.textContent = state.replay === null ? '' : `+${RM.fmtDur(state.replay - c.start)} · ${new Date(state.replay * 1000).toLocaleTimeString()}`;   // live: the Live key's lamp says it
     const playBtn = rp.querySelector('[data-act=play]');
     if (playBtn.dataset.on !== String(!!state.playing)) { playBtn.dataset.on = String(!!state.playing); playBtn.replaceChildren(icon(state.playing ? 'pause' : 'play')); playBtn.setAttribute('aria-label', state.playing ? 'Pause' : 'Replay'); playBtn.title = state.playing ? 'Pause the replay' : 'Replay the run'; }
     rp.querySelector('[data-act=live]').disabled = state.replay === null;
@@ -811,21 +811,23 @@ window.ForgeApp = (() => {
     const run = state.cache.get(state.key)?.data; if (run) { renderRunBody(run); }
   }
   function stopPlay() { if (state.playing) { cancelAnimationFrame(state.playing); state.playing = null; } }
+  // The replay goes by the run's clock, which passes over the hours in which nothing ran.
+  const runClock = run => RM.runClock(run, { now: now() });
   // the replay runs on the display's frames: the stage moves every frame, the panels around it four times a second
   function togglePlay() {
     const run = state.cache.get(state.key)?.data; if (!run) return;
     if (state.playing) { stopPlay(); syncReplay(run); return; }
-    const r = RM.timeRange(run, now()); if (!r) return;
-    if (state.replay === null || state.replay >= r.end) state.replay = r.start;
+    const c = runClock(run); if (!c) return;
+    if (state.replay === null || state.replay >= c.end) state.replay = c.start;
     let last = performance.now(), painted = 0;
     const step = t0 => {
-      const run2 = state.cache.get(state.key)?.data, r2 = run2 && RM.timeRange(run2, now());
-      if (!r2) { stopPlay(); return; }
-      const t = Math.min(r2.end, state.replay + state.speed * Math.min(.25, (t0 - last) / 1000)); last = t0;
+      const run2 = state.cache.get(state.key)?.data, c2 = run2 && runClock(run2);
+      if (!c2) { stopPlay(); return; }
+      const t = Math.min(c2.end, c2.time(c2.at(state.replay) + state.speed * Math.min(.25, (t0 - last) / 1000))); last = t0;
       state.replay = t;
       if (state.stage && use3d()) state.stage.setReplay(t);
-      if (t0 - painted > 250 || t >= r2.end || !use3d()) { painted = t0; renderRunBody(run2); } else syncReplay(run2);
-      if (t >= r2.end) { state.playing = null; syncReplay(run2); return; }
+      if (t0 - painted > 250 || t >= c2.end || !use3d()) { painted = t0; renderRunBody(run2); } else syncReplay(run2);
+      if (t >= c2.end) { state.playing = null; syncReplay(run2); return; }
       state.playing = requestAnimationFrame(step);
     };
     state.playing = requestAnimationFrame(step);

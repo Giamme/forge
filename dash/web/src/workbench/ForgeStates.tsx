@@ -7,22 +7,45 @@ import { Banner } from '@/components/banner'
 import { CommandLine } from '@/components/command-line'
 import { Lamp } from '@/components/forge/lamp'
 import { PathWords } from '@/components/forge/path-words'
+import { Problem } from '@/components/problem'
 import { Button } from '@/components/ui/button'
 import { EmptyIcon } from '@/components/ui/empty'
 import type { AppStatus } from '@/lib/api'
+import { useDesktop } from '@/lib/desktop'
 import { extensionsOff, start } from '@/lib/extensions-off'
+import { startAgain } from '@/lib/start-again'
 import { sentence } from '@/lib/words'
 import { FOUND_BY, type Blocker } from './blockers'
 import { useWorkbench } from './context'
 
-const REOPEN = 'forge dash stop && forge dash open'
+// The app looks for forge and for Python as it starts.
+const REOPEN = ['forge dash stop', 'forge dash open']
 
 interface Page {
   title: string
   lead: ReactNode
   details?: ReactNode
-  steps: { label?: string; command: string }[]
-  after: string
+  fix?: { title: string; ways: { label?: string; command: string | string[] }[] }
+}
+
+// pythonBy is what puts a Python on the computer, by the system's own means.
+function pythonBy(os?: string): { label: string; command: string }[] {
+  if (os === 'windows') {
+    return [
+      { label: "Python's install manager, if you have none yet", command: 'winget install 9NQ7512CXL7T -e' },
+      { label: 'The newest Python, with it', command: 'py install default' },
+    ]
+  }
+  if (os === 'darwin') {
+    return [
+      { label: "Apple's command line tools, with git", command: 'xcode-select --install' },
+      { label: 'Or Homebrew', command: 'brew install python' },
+    ]
+  }
+  return [
+    { label: 'Debian, Ubuntu', command: 'sudo apt install python3' },
+    { label: 'Fedora', command: 'sudo dnf install python3' },
+  ]
 }
 
 function page(blocker: Blocker, status: AppStatus): Page {
@@ -50,9 +73,7 @@ function page(blocker: Blocker, status: AppStatus): Page {
             It looked on PATH and in the usual install folders, and found none.
           </p>
         ),
-        steps: [{ command: 'npm install -g @giamme/forge && forge install' }],
-        // `forge dash stop` needs forge; the app's own program stops itself.
-        after: 'forge-dash stop && forge dash open',
+        fix: { title: 'Install forge', ways: [{ command: ['npm install -g @giamme/forge', 'forge install'] }] },
       }
     case 'forge-too-old':
       return {
@@ -64,25 +85,24 @@ function page(blocker: Blocker, status: AppStatus): Page {
             {forge.source && FOUND_BY[forge.source] ? `, ${FOUND_BY[forge.source]}.` : '.'}
           </p>
         ),
-        steps: [
-          { label: 'Installed with npm', command: 'npm install -g @giamme/forge@latest && forge install' },
-          { label: 'A git checkout', command: 'forge update' },
-        ],
-        after: REOPEN,
+        fix: {
+          title: 'Update forge',
+          ways: [
+            { label: 'Installed with npm', command: ['npm install -g @giamme/forge@latest', 'forge install'] },
+            { label: 'A git checkout', command: 'forge update' },
+          ],
+        },
       }
     case 'no-python':
       return {
         title: 'Python was not found',
-        lead: `forge reads its runs with Python ${status.min_python} or later, and the app found none on PATH.`,
-        steps: [],
-        after: REOPEN,
+        lead: `forge reads its runs with Python ${status.min_python} or later, and the app found none on this computer.`,
+        fix: { title: 'Install Python', ways: pythonBy(status.os) },
       }
     case 'no-data':
       return {
         title: "forge's runs cannot be read",
         lead: sentence(status.data_server.error ?? 'The app cannot find where forge keeps its runs.'),
-        steps: [],
-        after: REOPEN,
       }
   }
 }
@@ -104,9 +124,37 @@ function Step({ number, title, children }: { number?: number; title: string; chi
   )
 }
 
+// StartAgain has the app's own window start it again. A window that a terminal opened has what was on PATH in there at the time, so
+// the command stays below for what was installed since.
+function StartAgain() {
+  const [starting, setStarting] = useState(false)
+  const [failed, setFailed] = useState<string | null>(null)
+  const go = async () => {
+    setStarting(true)
+    setFailed(null)
+    try {
+      await startAgain('Forge')
+    } catch (error) {
+      setFailed(error instanceof Error ? error.message : String(error))
+    } finally {
+      setStarting(false)
+    }
+  }
+  return (
+    <>
+      <Button className="self-start" disabled={starting} aria-busy={starting || undefined} onClick={() => void go()}>
+        Start Forge again
+      </Button>
+      <Problem text={failed && `The app did not end: ${failed}`} />
+      <p className="m-0 text-body text-muted-foreground">Or in a new terminal:</p>
+    </>
+  )
+}
+
 export function BlockedPage({ status, blocker }: { status: AppStatus; blocker: Blocker }) {
-  const { title, lead, details, steps, after } = page(blocker, status)
-  const more = steps.length > 0
+  const { title, lead, details, fix } = page(blocker, status)
+  const canStart = !!useDesktop()?.canStart
+  const again = canStart ? 'start Forge again' : 'open the app again'
   return (
     <section data-slot="blocked-page" aria-labelledby="blocked-title" className="flex h-full overflow-auto">
       <div className="m-auto flex w-full max-w-[600px] flex-col gap-6 px-6 py-10">
@@ -119,18 +167,19 @@ export function BlockedPage({ status, blocker }: { status: AppStatus; blocker: B
           {details}
         </div>
         <ol aria-label="What to do" className="m-0 flex list-none flex-col gap-5 p-0">
-          {more && (
-            <Step number={1} title={blocker === 'forge-missing' ? 'Install forge' : 'Update forge'}>
-              {steps.map(({ label, command }) => (
-                <div key={command} className="flex flex-col gap-1">
+          {fix && (
+            <Step number={1} title={fix.title}>
+              {fix.ways.map(({ label, command }) => (
+                <div key={String(command)} className="flex flex-col gap-1">
                   {label && <span className="text-body text-ink-2">{label}</span>}
                   <CommandLine command={command} />
                 </div>
               ))}
             </Step>
           )}
-          <Step number={more ? 2 : undefined} title={more ? 'Then open the app again' : 'Fix it, then open the app again'}>
-            <CommandLine command={after} />
+          <Step number={fix ? 2 : undefined} title={`${fix ? 'Then' : 'Fix it, then'} ${again}`}>
+            {canStart && <StartAgain />}
+            <CommandLine command={REOPEN} />
           </Step>
         </ol>
       </div>

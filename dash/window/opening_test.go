@@ -4,6 +4,8 @@ import (
 	"io"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -13,18 +15,19 @@ import (
 
 // The page that the window has while the app starts holds everything that it needs, and may ask for nothing.
 func TestTheWindowsOwnPageKeepsToItself(t *testing.T) {
+	opens := map[string]string{"darwin": "forge dash open", "linux": "forge dash open", "windows": "forge.cmd dash open"}
 	for goos, moves := range map[string]string{"darwin": "wails:drag:doubleclick", "linux": eventMove, "windows": eventMaximise} {
 		w := tryDesktop(goos)
 		w.size.Ground = ground{Colour: "#101820"}
 		answer := httptest.NewRecorder()
 		w.serveOpening(answer, httptest.NewRequest("GET", ownAddress(goos), nil))
 		page := answer.Body.String()
-		for _, part := range []string{`data-os="` + goos + `"`, `data-dark="true"`, "--ground: #101820;", "say('" + wordStart + "')", strings.TrimSuffix(moves, "maximise")} {
+		for _, part := range []string{`data-os="` + goos + `"`, `data-dark="true"`, "--ground: #101820;", "<code>" + opens[goos] + "</code>", "say('" + wordStart + "')", strings.TrimSuffix(moves, "maximise")} {
 			if !strings.Contains(page, part) {
 				t.Errorf("%s: the page has no %q", goos, part)
 			}
 		}
-		if left := regexp.MustCompile(`__[A-Z]+__`).FindString(page); left != "" {
+		if left := regexp.MustCompile(`__[A-Z_]+__`).FindString(page); left != "" {
 			t.Errorf("%s: %s is in the page as it is", goos, left)
 		}
 		if policy := answer.Header().Get("Content-Security-Policy"); !strings.HasPrefix(policy, "default-src 'none';") {
@@ -110,6 +113,19 @@ func TestTheWindowIsThereBeforeTheApp(t *testing.T) {
 	<-over
 	if got := w.done(); got != "" {
 		t.Errorf("a second open had brought the app: did %q", got)
+	}
+}
+
+// A window that another one makes room for is up with its own page, whether the app starts or not. It says so once.
+func TestTheWindowIsUpWithItsOwnPage(t *testing.T) {
+	w := tryDesktop("darwin")
+	w.link, w.o.readyFile = nil, filepath.Join(t.TempDir(), "ready")
+	for i := range 2 {
+		w.opened()
+		if _, err := os.Stat(w.o.readyFile); (err == nil) != (i == 0) {
+			t.Errorf("after its page %d: %v", i+1, err)
+		}
+		_ = os.Remove(w.o.readyFile)
 	}
 }
 

@@ -55,6 +55,7 @@ export type DataServerState = 'starting' | 'up' | 'down' | 'stopped' | 'no-pytho
 export interface AppStatus {
   app: string
   version: string
+  os?: string // the computer's system: darwin, linux or windows. The browser may be on another one
   read_only: boolean // the app changes nothing now: started read-only, or the setting is on
   read_only_flag?: boolean // started with --read-only, which the setting cannot undo
   settings?: string // the settings file, ~ for the home folder

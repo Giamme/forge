@@ -226,7 +226,7 @@ export const goesOn = (run: Pick<RunSummary, 'landed' | 'followed_by'>): boolean
 export type Stated = Counted &
   WithParts &
   Reviewed &
-  Pick<RunSummary, 'verification_status' | 'approval' | 'at_work' | 'landed' | 'followed_by'>
+  Pick<RunSummary, 'verification_status' | 'approval' | 'at_work' | 'landed' | 'not_taken' | 'followed_by'>
 
 export function runState(run: Stated): RunState {
   if (working(run)) return 'running'
@@ -244,6 +244,23 @@ export function runState(run: Stated): RunState {
   }
   return 'stopped' // interrupted, stopped by the provider, or left part done
 }
+
+// KEPT_OUT are the ways in which a try to take a run in came to nothing, each with its lamp.
+const KEPT_OUT: Record<string, LampState> = { conflict: 'red', refused: 'red', checks: 'red', moved: 'hollow-amber' }
+
+// notIn is what a finished run is that somebody wanted in a branch of theirs and that did not get there, null of every
+// other: its work is as good as before, and what stood in the way is for them to settle. A final review that asked for
+// changes at that try is told by the run's state, one that passes since is over it, and without a verdict it never took
+// place. With another run that goes on from it, all that is looked at there.
+export function notIn(run: Stated): Look | null {
+  const { branch, state } = run.not_taken ?? {}
+  if (!state || run.landed || goesOn(run) || runState(run) !== 'finished') return null
+  const lamp = state === 'review' && !judged(run) ? 'hollow-amber' : KEPT_OUT[state]
+  return lamp ? { lamp, word: `Not in ${branch ?? 'your branch'}` } : null
+}
+
+// runLook is a run's lamp and its word, on every page and in every list: its state's, or that it is not where it was to go.
+export const runLook = (run: Stated): Look => notIn(run) ?? RUN_STATES[runState(run)]
 
 // What waits on a person in a run, in a word for its row: "Needs input", "Needs decision".
 export function runWaitingWord(run: Pick<RunSummary, 'counts'> & WithParts): string | null {

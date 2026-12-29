@@ -23,7 +23,7 @@ const emit = "wails:event:emit:"
 
 // openingPage is that page on the ground g.
 func openingPage(g ground, goos string) string {
-	return strings.NewReplacer("__OS__", goos, "__DARK__", strconv.FormatBool(g.dark()), "__GROUND__", g.Colour,
+	return strings.NewReplacer("__OS__", goos, "__OPENS_BY__", opensBy(goos), "__DARK__", strconv.FormatBool(g.dark()), "__GROUND__", g.Colour,
 		"__START__", wordStart, "__MOVE__", emit+eventMove, "__EVENT__", emit+"forge:window:").Replace(openingHTML)
 }
 
@@ -48,6 +48,7 @@ func (d *desktop) opened() {
 	d.told = nil
 	d.mu.Unlock()
 	d.track()
+	d.sayUp()
 }
 
 // address is what the window opens on, or goes on to. The app's first page after the window's own hears since when that was there:

@@ -1,9 +1,10 @@
 # forge-ui
 
 forge-ui is a local web page that shows a forge run live and can change it: a decomposed plan or a
-solo run. It is opt-in per run. The orchestrator asks "Open forge-ui to watch this run?
+solo run. A live view is opt-in per run. The orchestrator asks "Open a live view of this run?
 [y/N]" once at the start of every new interactive run and passes the answer as `--ui` or
-`--no-ui`. Nothing about the run depends on it: a UI that cannot start prints a note and the
+`--no-ui`. A yes opens the run in the [dashboard app](../docs/dashboard.md) where that is installed,
+else in forge-ui. Nothing about the run depends on it: a view that cannot open prints a note and the
 run goes on, with the same exit code.
 
 ## What it shows
@@ -194,9 +195,15 @@ bash <skill_dir>/scripts/forge-solo.sh "$FORGE_RUN" --repo "$REPO" --dwarf <spec
 <skill_dir>/forge ui stop
 ```
 
-- `--ui` starts (or reuses) the server for this run and prints a `forge-ui: <url>` line;
-  relay that URL to the user. `--no-ui` is the explicit "no". `plan --ui` prints the link
+- `--ui` opens the run before its first dispatch and prints one line; relay it to the user.
+  `forge-ui: <url>` is this page's link, from a server that was started or reused for it. A line that
+  begins with `forge dash:` says that the run is open in the dashboard app, which came up or was open
+  already; it holds a link only where no window could open, as over SSH, and that link carries the app's
+  key: give it to the user and to nobody else. Where the app is not installed, is older than this forge
+  or could not show the run, forge-ui does. `--no-ui` is the explicit "no". `plan --ui` prints the line
   under the task table. `forge-solo.sh --ui` is ignored with `--dry-run`.
+- The user can approve a plan in the app too, which starts its run there. `run` is refused then, as the
+  run is live: follow it with `forge watch <plan>`, which ends when the run does, and go on from its results.
 - `forge ui open DIR` does the same for an existing plan or solo run dir; without `DIR` it
   opens the run list. `--no-browser` prints the link only. The browser opens the first time a
   run is opened, not on every `open`.
@@ -215,6 +222,7 @@ bash <skill_dir>/scripts/forge-solo.sh "$FORGE_RUN" --repo "$REPO" --dwarf <spec
 | Variable | Meaning |
 |---|---|
 | `FORGE_UI=off` | `--ui` on a runner starts nothing (a note is printed); `forge ui open` still starts the server |
+| `FORGE_UI=forge-ui` | `--ui` on a runner opens forge-ui, also where the dashboard app is installed |
 | `FORGE_UI_BROWSER=off` | print the link, never open a browser |
 | `FORGE_UI_PORT` | preferred port, default `8765`; `--port` wins; a taken port falls back to a free one |
 | `FORGE_UI_IDLE_S` | idle seconds before the server exits, default `14400`; `0` never |

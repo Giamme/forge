@@ -2,7 +2,7 @@
 // round times of the scale.
 import { describe, expect, it } from 'vitest'
 import { execution, runDetail, task } from '@/test/runs'
-import { lanesOf, laneWords, spanOf, tickWords, ticksOf } from './timeline'
+import { lanesOf, laneWords, stepOf, tickWords } from './timeline'
 
 const T = 1_765_900_000
 const step = (id: string, from: number, to: number | null, over = {}) =>
@@ -64,15 +64,9 @@ describe('lanesOf', () => {
 })
 
 describe('the scale', () => {
-  it('goes from the first bar to the end of the last', () => {
-    expect(spanOf(lanesOf(run(), T + 700))).toEqual({ start: T + 10, end: T + 700 })
-    expect(spanOf(lanesOf(runDetail({ tasks: [] }), T))).toBeNull()
-  })
-
   it('has round times, a few of them', () => {
-    expect(ticksOf(50 * 60)).toEqual([0, 600, 1200, 1800, 2400, 3000])
-    expect(ticksOf(9)).toEqual([0, 2, 4, 6, 8])
-    expect(ticksOf(400 * 86400).length).toBeLessThanOrEqual(9)
-    expect([0, 45, 600, 3600, 5400, 86400 * 2].map(tickWords)).toEqual(['0', '45s', '10m', '1h', '1h30m', '2d'])
+    expect([9, 50 * 60, 5 * 3600].map((seconds) => stepOf(seconds))).toEqual([2, 600, 3600])
+    expect((400 * 86400) / stepOf(400 * 86400)).toBeLessThanOrEqual(8)
+    expect([0, 0.4, 45, 600, 3600, 5400, 86400 * 2].map(tickWords)).toEqual(['0', '0', '45s', '10m', '1h', '1h30m', '2d'])
   })
 })

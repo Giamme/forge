@@ -6,6 +6,9 @@ second. `every_command` makes of such a text one that runs the same commands in 
 end of its output, and ends with the exit code of the first of them. A text that says by itself when it fails stays as it is:
 one with `exit`, `$?`, `exec` or `set -e`. So does one that is not read for certain, such as one with a here-document.
 
+A line can ask first whether there is something to do: `[ -d web ] && npm test`. Where the answer is no, nothing failed. Not so on
+the last line, which counts as Bash has it: a text that Bash alone fails never passes here.
+
 usage: forge_checks.py < TEXT      prints the text to run
 """
 from __future__ import annotations
@@ -31,18 +34,36 @@ PIECE = re.compile(r'''
 ''', re.X | re.S)
 OPENS = {'if': 'fi', 'for': 'done', 'while': 'done', 'until': 'done', 'select': 'done', 'case': 'esac', '{': '}'}
 GOES_ON = {'then', 'else', 'elif', 'do', '!', 'time'}      # a command follows them
-STRICT = re.compile(r'-[a-zA-Z]*e|errexit')
+STRICT = re.compile(r'set\s(?:[^\n;&|]*\s)?(?:-[a-zA-Z]*e[a-zA-Z]*|errexit)(?=[\s;&|]|\Z)')
 ASSIGNS = re.compile(r'\w+\+?=')
+ASKS = re.compile(r'(?:[ \t\r\n]|\\\n)*(?:!\s+)*(?:\[\[?|test|type|which|hash|command\s+-[vV])\s')
+
+
+def asked_first(text: str, start: int, end: int, joints: list) -> int | None:
+    """Where in a line like `[ -d web ] && npm test` what it asks first ends. None for one that asks nothing, or only asks
+    (`[ -f a ] && [ -f b ]` is a check itself). joints: what stands between its commands, each as (place, `&&`)."""
+    for at, said in joints:
+        if said in (';', '&') and text[at + 1:end].strip():
+            start = at + 1                      # the last of several lists says how the line ended
+    joints = [(at, said) for at, said in joints if at >= start]
+    if any(said == '||' for _, said in joints):
+        return None
+    asked = None
+    for at, said in joints:
+        if said != '&&' or not ASKS.match(text, start):
+            return asked
+        asked = start = at + 2
+    return None if asked is None or ASKS.match(text, start) else asked
 
 
 def statements(text: str) -> list | None:
-    """The commands of a text, each with what it takes to say whether it passed. None: the text decides by itself, or is not
+    """The commands of a text, each with the length of what it asks first or None. None: the text decides by itself, or is not
     read for certain."""
     if '$?' in text:
         return None
     out, inside, at = [], [], 0
-    start = first = joint = last = None         # of the statement that is read: its place, first word, first `&&`, last joint
-    either, commands, named = False, True, False
+    start = first = last = end = None           # of the statement that is read: its place, first word, last word or joint, its end
+    joints, commands, named = [], True, False
     while at <= len(text):
         piece = PIECE.match(text, at) if at < len(text) else None
         if piece is None and at < len(text):
@@ -50,10 +71,10 @@ def statements(text: str) -> list | None:
         kind, said = (piece.lastgroup, piece.group()) if piece else ('line', '')
         if kind == 'line' and not inside and last not in ('&&', '||', '|', '|&'):
             if start is not None:
-                out.append((text[start:at], None if either or joint is None or first not in ('[', 'test') and not first.startswith('[[')
-                            else joint - start))
-            start = first = joint = last = None
-            either, commands = False, True
+                asked = asked_first(text, start, end, joints)
+                out.append((text[start:at], None if asked is None else asked - start))
+            start = first = last = None
+            joints, commands = [], True
         elif kind == 'line':
             if not piece:
                 return None                     # it ends in the middle of a command
@@ -61,12 +82,12 @@ def statements(text: str) -> list | None:
         elif kind not in ('blank', 'comment'):
             if start is None:
                 start = at
+            end = piece.end()
             if kind == 'between':
                 if said.startswith('<<'):
                     return None
                 if not inside:
-                    joint = at if said == '&&' and joint is None else joint
-                    either = either or said == '||'
+                    joints.append((at, said))
                 last, commands = said, True
             elif kind == 'paren':
                 if said == '(':
@@ -91,7 +112,7 @@ def statements(text: str) -> list | None:
                     commands = False
                 elif commands and said == 'function':
                     named = True
-                elif commands and said == 'set' and STRICT.search(text[at:].split('\n', 1)[0]):
+                elif commands and said == 'set' and STRICT.match(text, at):
                     return None
                 else:
                     commands = commands and (said in GOES_ON or bool(ASSIGNS.match(said)))
@@ -110,13 +131,18 @@ def every_command(text: str) -> str:
     found = statements(text) if '\n' in text.strip() else None
     if not found or len(found) < 2:
         return text
-    lines = ['forge_code=0; forge_count=0; forge_said=',
-             'forge_failed() { [ "$forge_code" != 0 ] || forge_code=$1; forge_count=$((forge_count + 1)); forge_said="$forge_said',
+    lines = ['forge_code=0; forge_count=0; forge_said=; forge_to_do=1',
+             'forge_failed() { [ "$forge_to_do" = 1 ] || return 0; [ "$forge_code" != 0 ] || forge_code=$1',
+             '  forge_count=$((forge_count + 1)); forge_said="$forge_said',
              '  $2 (exit code $1)"; }']
-    for command, condition in found:
-        # `[ -d web ] && npm test`: what is asked first may be no, and nothing failed
-        run = command if condition is None else f'if {command[:condition]}; then {command[condition + 2:]}\nfi'
-        lines.append(f'{{ {run}\n}} || forge_failed $? {shlex.quote(line_of(command))}')
+    for command, asked in found[:-1]:
+        if asked is None:
+            lines.append(f'{{ {command}\n}} || forge_failed $? {shlex.quote(line_of(command))}')
+        else:                                   # it notes that the answer was yes, and is otherwise as it was
+            lines.append(f'forge_to_do=0; {{ {command[:asked]} forge_to_do=1 && {command[asked:]}\n}} || forge_failed $? {shlex.quote(line_of(command))}\n'
+                         'forge_to_do=1')
+    last = found[-1][0]
+    lines.append(f'{{ {last}\n}} || forge_failed $? {shlex.quote(line_of(last))}')
     lines += [f'[ "$forge_count" = 0 ] || printf \'\\nforge: %s of {len(found)} commands failed:%s\\n\' "$forge_count" "$forge_said"',
               'exit "$forge_code"']
     made = '\n'.join(lines) + '\n'

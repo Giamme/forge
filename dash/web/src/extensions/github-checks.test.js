@@ -76,6 +76,14 @@ describe('a check that failed', () => {
     expect(ran.sort()).toEqual(['bytes=0-499999', 'jobs/300000'])
   })
 
+  it('is read in colours, by a gh that wants to be told that they may come and by one that does not know the word', async () => {
+    const red = [['build', 1, bad('\u001b[31mno member named dusk\u001b[39m in Sky')]]
+    for (const mode of ['', 'old']) {
+      const { told } = await read(red, ({ world }) => (world.data.mode = mode))
+      expect(told).toEqual(['Error: no member named dusk in Sky', 'Error: Process completed with exit code 2.'])
+    }
+  })
+
   it('shows while the other jobs of its run still go', async () => {
     const { step: name, told } = await read([['build', 1, bad('no member named dusk in Sky')], ['slow', 1, around(step(9999, ['It is made.']))]])
     expect([name, told]).toEqual(['Run make', ['Error: no member named dusk in Sky', 'Error: Process completed with exit code 2.']])

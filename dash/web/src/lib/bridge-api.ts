@@ -44,11 +44,11 @@ export interface RequestDef {
 export const BRIDGE_API_VERSION = 1
 
 export const METHODS: MethodDef[] = [
-  { name: 'hello', permission: '', answers: 'page', about: "The contract version, the extension and panel, the theme, the granted permissions, the settings and the app's keys; the picked project and run when runs is granted" },
+  { name: 'hello', permission: '', answers: 'page', about: "The contract version, the extension and panel, the theme, the granted permissions, the settings and the app's keys; the project, as project.get answers it, and the picked run when runs is granted" },
   { name: 'runs.list', permission: 'runs', answers: 'page', about: "Forge's runs, as the app's own panels read them. One is of the project whose root is its repo_root, or its repo where it has none: repo alone is the folder it was started in" },
   { name: 'runs.get', permission: 'runs', answers: 'page', about: 'One run with its tasks: {run}. The parts of a task that was split are in its decomposition.tasks. Wherever else a task is named, a part is by its path: cart/cart-code' },
   { name: 'runs.follow', permission: 'runs', answers: 'page', events: ['runs.changed'], about: 'runs.changed for the list, or for one run with {run}; {on: false} stops it' },
-  { name: 'project.get', permission: 'runs', answers: 'page', events: ['project.changed'], about: 'The picked project: {id, name, root}, with missing: true while its folder is not there; null when none is picked. A page that asks while it is missing has the app look again: project.changed says when the folder is back' },
+  { name: 'project.get', permission: 'runs', answers: 'page', events: ['project.changed'], about: 'The picked project, or for a tab with a scope that of its page or run: {id, name, root}, with missing: true while its folder is not there; null when there is none. A page that asks while it is missing has the app look again: project.changed says when the folder is back' },
   { name: 'selection.get', permission: 'runs', answers: 'page', events: ['selection.changed'], about: 'The picked run and task' },
   { name: 'selection.pick', permission: 'runs', answers: 'page', about: 'Picks a run, and a task in it, for the user who just did in the extension: {run, task}' },
   {
@@ -318,7 +318,7 @@ export const EVENTS: EventDef[] = [
   { name: 'focus.entered', permission: '', about: "Tab brought the focus into the frame: {from: 'start' | 'end'}; the kit puts it on the page's first or last control" },
   { name: 'press.passed', permission: '', about: 'The browser gave the app a press that was in the frame, or its way down, as it may while another frame comes or changes its size: {type, button, times, x, y, ctrl, alt, shift, meta}, type mousedown, click, dblclick or contextmenu, x and y as shares of its width and height. The kit does the press there' },
   { name: 'runs.changed', permission: 'runs', about: 'The run list, or the run followed: {runs} or {run, detail}' },
-  { name: 'project.changed', permission: 'runs', about: 'The picked project, as project.get answers it' },
+  { name: 'project.changed', permission: 'runs', about: 'Another project, as project.get answers it' },
   { name: 'selection.changed', permission: 'runs', about: 'The picked run and task' },
   { name: 'scope.changed', permission: 'runs', about: 'The project or run a tab with a scope is about, when the page shows another' },
   { name: 'settings.changed', permission: '', about: 'The settings, after the user changed them' },

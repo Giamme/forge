@@ -144,6 +144,8 @@ describe('CloudView', () => {
     expect(standing({ counts: { MERGED: 2 } })).toEqual(['MERGED', 'finished'])
     expect(standing({ counts: { MERGED: 2 }, verification_status: 'FAIL' })).toEqual(['FAIL', 'failed'])
     expect(standing({ counts: { MERGED: 1, INTERRUPTED: 1 } })).toEqual(['INTERRUPTED', 'stopped'])
+    const kept = (state: string) => standing({ counts: { MERGED: 2 }, not_taken: { branch: 'main', state, at: 1 } })
+    expect(['checks', 'moved'].map(kept)).toEqual([['FAIL', 'not in main'], ['INTERRUPTED', 'not in main']])
   })
 
   it('sends each later change to the cloud itself', async () => {

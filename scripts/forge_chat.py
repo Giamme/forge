@@ -100,6 +100,7 @@ import forge_failure  # noqa: E402
 import forge_flock  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
+import forge_sandbox  # noqa: E402
 
 ROOT = _SCRIPTS.parent
 DISPATCH = _SCRIPTS / 'forge-dispatch.sh'
@@ -249,7 +250,7 @@ def setup_of(value) -> dict:
             raw = handle.read(MAX_SETUP + 1)
         data = json.loads(raw.decode('utf-8'))
     except (OSError, ValueError) as error:
-        raise Usage(f'--setup {value} could not be read: {error}') from None
+        raise Usage(f'--setup {value} could not be read: {getattr(error, "strerror", None) or error}') from None
     if len(raw) > MAX_SETUP or not isinstance(data, dict):
         raise Usage(f'--setup {value} is a JSON object of at most {MAX_SETUP >> 20} MB')
     unknown = sorted(set(data) - {'brief', 'agent', 'servers', 'commands', 'about'})
@@ -330,7 +331,7 @@ def context_of(value) -> list:
     try:
         data = json.loads(Path(value).read_text(encoding='utf-8'))
     except (OSError, ValueError) as error:
-        raise Usage(f'--context-file {value} could not be read: {error}') from None
+        raise Usage(f'--context-file {value} could not be read: {getattr(error, "strerror", None) or error}') from None
     if not isinstance(data, list) or len(data) > MAX_ITEMS or not all(
             isinstance(i, dict) and isinstance(i.get('title'), str) and i['title'].strip() and len(i['title']) <= 200
             and isinstance(i.get('text', ''), str) for i in data):
@@ -354,7 +355,7 @@ def images_of(values) -> list:
             with open(path, 'rb') as handle:
                 head = handle.read(16)
         except OSError as error:
-            raise Usage(f'--image {value} could not be read: {error}') from None
+            raise Usage(f'--image {value} could not be read: {error.strerror or error}') from None
         kind = next((ext for magic, ext in IMAGE_KINDS.items() if head.startswith(magic)), None)
         if kind == '.webp' and head[8:12] != b'WEBP':
             kind = None
@@ -386,7 +387,7 @@ def settle(folder: Path, chat: dict) -> dict:
         # say is starting it: a few seconds' grace, then it is lost
         if time.time() - (turn.get('started') or 0) < 30:
             return chat
-    elif forge_proc.group_running(turn['pid'], turn.get('id')):
+    elif forge_proc.record_runs(turn, group=True):
         return chat
     steps = work_of(folder / 'turns' / str(turn.get('n')), turn, chat, folder)['steps']
     failure = forge_failure.of_gone('The answer was cut off: its process is gone.')
@@ -763,7 +764,7 @@ def dispatch(turn_dir: Path, spec: str, repo, limit: int, session, agent=None, i
     with open(turn_dir / 'dispatch.log', 'ab') as log:
         try:
             return subprocess.run(forge_proc.held(argv), stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
-                                  cwd=str(turn_dir), timeout=limit + 60).returncode
+                                  cwd=str(turn_dir), env=forge_proc.ending_with_this(), timeout=limit + 60).returncode
         except subprocess.TimeoutExpired:
             return 7
         except OSError as error:
@@ -828,7 +829,7 @@ def begin(folder: Path, kind: str | None, text: str | None, model, detach: bool,
     with locked(folder):
         chat = read_chat(folder)
         if isinstance(chat.get('turn'), dict) and chat['turn'].get('n') == n:
-            chat['turn'].update(pid=process.pid, id=forge_proc.process_identity(process.pid))
+            chat['turn'].update(forge_proc.named(process.pid))
             write_chat(folder, chat)
     if detach:
         print_json(describe(folder, read_chat(folder)))
@@ -851,6 +852,8 @@ def stop_turn(folder: Path) -> dict:
     if not isinstance(turn, dict):
         return chat
     if turn.get('pid') is not None:
+        if not forge_proc.within_reach(turn):
+            raise Refused('the model answers in a program that cannot be ended from in here: do this outside of the sandbox')
         forge_proc.end_group(turn['pid'], turn.get('id'))
     with locked(folder):
         chat = read_chat(folder)
@@ -873,7 +876,7 @@ def text_of(value) -> str:
         try:
             text = Path(value).read_text(encoding='utf-8')
         except (OSError, UnicodeDecodeError) as error:
-            raise Usage(f'--text-file {value} could not be read: {error}') from None
+            raise Usage(f'--text-file {value} could not be read: {getattr(error, "strerror", None) or error}') from None
     text = text.strip()
     if not text:
         raise Usage('the message is empty')
@@ -1045,3 +1048,9 @@ def main(argv) -> int:
         print(f'forge run chat {command}: {error}', file=sys.stderr)
         print_json(dict(error.chat or {}, error=str(error)))
         return 3
+    except OSError as error:
+        why = forge_sandbox.refusal(error)
+        if why is None:
+            raise
+        print(f'forge run chat {command}: {why}', file=sys.stderr)
+        return 1

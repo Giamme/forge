@@ -1,9 +1,7 @@
 // What stopped a model's call, in words a person reads: a run's tasks (lib/next.ts) and an answer in a chat
 // (lib/chat-failure.ts).
 import { clock, span } from './time'
-import { ended, joined, quoted } from './words'
-
-const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+import { ended, joined, quoted, upper } from './words'
 
 // ---- the provider
 
@@ -14,14 +12,14 @@ export function providerOf(stop: { harness: string | null; model: string | null 
   return (stop.harness && (HARNESSES[stop.harness] ?? stop.harness)) || stop.model || PROVIDER
 }
 
-// stopText says what stopped tasks at a provider, in a sentence; over: its limit has lifted since. forge says the
-// same of an answer in a chat (scripts/forge_infra.py).
-export function stopText(cause: string | null, who: string, over = false): string {
+// stopText says what stopped tasks at a provider, in a sentence; over: its limit has lifted since, so what names the work
+// that it stopped. forge says the same of an answer in a chat (scripts/forge_infra.py).
+export function stopText(cause: string | null, who: string, over = false, what = 'the run'): string {
   const whose = who === PROVIDER ? "The provider's" : `${who}'s`
   const to = who === PROVIDER ? 'the provider' : who
   switch (cause) {
     case 'usage_limit':
-      return over ? `${whose} usage limit stopped the run. It has lifted since.` : `${whose} usage limit is reached.`
+      return over ? `${whose} usage limit stopped ${what}. It has lifted since.` : `${whose} usage limit is reached.`
     case 'rate_limit':
       return over ? `${who} took too many requests for a while. It takes them again.` : `${who} takes no more requests for a while.`
     case 'capacity':
@@ -48,13 +46,13 @@ export const liftsAt = (at: number, now: number): string => `It lifts at ${clock
 export function hintText(hint: string | null, harness: string | null): string | null {
   if (!hint?.trim()) return null
   const named = harness && HARNESSES[harness] ? hint.replaceAll(harness, HARNESSES[harness]) : hint
-  return `${capital(named.trim().replace(/\.$/, ''))}.`
+  return `${upper(named.trim().replace(/\.$/, ''))}.`
 }
 
 // helpText is what helps against a stop that needs a person: when its limit lifts, and forge's advice. That for a usage
-// limit is about forge's own pools of models, so the keys beside it say it here.
+// limit is about forge's own pools of models, so the keys beside it say it here; and where a key signs one in, it says so.
 export function helpText({ cause, hint, harness, lifts }: { cause: string | null; hint: string | null; harness: string | null; lifts: number | null | undefined }, now: number): string | undefined {
-  return joined(!!lifts && lifts > now && liftsAt(lifts, now), cause !== 'usage_limit' && hintText(hint, harness))
+  return joined(!!lifts && lifts > now && liftsAt(lifts, now), cause !== 'usage_limit' && !signInTo(cause, harness) && hintText(hint, harness))
 }
 
 // The commands that sign a person in, of the harnesses that have one.
@@ -88,5 +86,5 @@ export function lastWord(said: string | null | undefined): string | null {
     ?.replace(/^(forge[a-z-]*(\.sh|\.py)?|fatal|error):\s*/i, '')
     .replace(/(\s*\([^()]*\))?:$/, '') // it only announced the lines after it
     .trim()
-  return text ? capital(text) : null
+  return text ? upper(text) : null
 }

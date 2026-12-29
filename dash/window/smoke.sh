@@ -124,14 +124,16 @@ drag() {
 }
 
 # by_hand: opens the app as a person has it, and pulls at its window with the pointer. Twice at the header, for the desktop
-# keeps the end of a drag to itself, and the next one has to begin where it is pressed all the same. Then it closes the window
-# by its key, and presses the icon twice, as some do: there has to be one window, where it was. At last the process that draws
-# the page is ended, and once the page is back the window closes by its key again.
+# keeps the end of a drag to itself, and the next one has to begin where it is pressed all the same. The page draws each menu
+# itself, so the menu key brings no window of the system's (menukey_linux.go). Then it closes the window by its key, and presses
+# the icon twice, as some do: there has to be one window, where it was. At last the process that draws the page is ended, and once
+# the page is back the window closes by its key again.
 by_hand() {
-  local id left wrong=0
+  local id left seen wrong=0
   # is WHAT TEST…: whether that is so
   is() { "${@:2}" && echo "$1" || { echo "failed: not $1"; wrong=1; }; }
   one_window() { [ "$(xdotool search --onlyvisible --name '^Forge$' | wc -l)" = 1 ]; }
+  on_screen() { xdotool search --onlyvisible --name '' 2>/dev/null | wc -l; }
   # closes presses the key that closes the window, which the page draws, and looks whether it does
   closes() {
     xdotool mousemove $((X + WIDTH - 20)) $((Y + 20)) sleep 0.3 click 1 sleep 0.5
@@ -153,6 +155,10 @@ by_hand() {
   pull "and again, from another place" $((X + 420)) $((Y + 16)) -90 -70 "-90,-70 0,0"
   pull "by its right edge" $((X + WIDTH - 2)) $((Y + HEIGHT / 2)) -80 0 "0,0 -80,0"
   pull "by its lower left corner" $((X + 1)) $((Y + HEIGHT - 2)) -40 -30 "-40,0 40,-30"
+  seen=$(on_screen)
+  xdotool key shift+F10 sleep 1
+  is "without a menu of the system's at the menu key" [ "$(on_screen)" = "$seen" ]
+  xdotool key Escape sleep 0.3
   left="$X,$Y $WIDTH,$HEIGHT"
   is "closed by its key" until_well closes
   "$app" stop >/dev/null 2>&1

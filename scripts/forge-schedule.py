@@ -42,7 +42,6 @@ import re
 import shlex
 from pathlib import Path
 import posixpath
-import signal
 import stat
 import subprocess
 import sys
@@ -59,6 +58,7 @@ import forge_flock as fcntl  # noqa: E402
 import forge_infra  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
+import forge_sandbox  # noqa: E402
 import forge_split  # noqa: E402
 
 
@@ -395,7 +395,7 @@ def _asked(plan: object, above: object, name: str) -> list:
         text = _read_small(other, name)
         if text is not None:
             live = _json_object(Path(other) / 'scheduler.live') or {}
-            if forge_proc.still_running(live.get('pid'), live.get('id')):
+            if forge_proc.record_runs(live, Path(other) / 'schedule.lock'):
                 found.append((other, text))
     return [(asked, text) for asked, text in found if text is not None]
 
@@ -696,8 +696,7 @@ def live_start(plan: object, names: object, retry_failed: int, infra_retries: in
         refuse_requests(plan, 'left by an earlier run')
         _write_atomic(plan, str(retry_failed), 'retry_budget')
         _write_atomic(plan, str(infra_retries), 'infra_budget')
-        _write_atomic(plan, json.dumps(dict(pid=os.getpid(), started=time.time(),
-                                            id=forge_proc.process_identity(os.getpid()))), 'scheduler.live')
+        _write_atomic(plan, json.dumps(dict(forge_proc.named(os.getpid()), started=time.time())), 'scheduler.live')
 
 
 def live_stop(plan: object, names: object) -> None:
@@ -876,7 +875,8 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         if (root / 'merged').exists():
             return 'MERGED'
         file = root / 'status'
-        return file.read_text().strip() if file.exists() else 'PENDING'
+        # A file without a word: the disk was full as the word was written. The task waits, and is started as any other.
+        return (file.read_text().strip() if file.exists() else '') or 'PENDING'
 
     def mark(name: str, state: str) -> None:
         (plan / 'tasks' / name / 'status').write_text(state + '\n')
@@ -1821,7 +1821,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         log = open(root / 'group.out', 'ab')
         process = subprocess.Popen(
             forge_proc.held(forge_proc.bash_cmd(script, '_group', str(plan), gid)),
-            stdout=log, stderr=subprocess.STDOUT, **forge_proc.popen_group_kwargs(),
+            stdout=log, stderr=subprocess.STDOUT, **forge_proc.popen_group_kwargs(env=forge_proc.ending_with_this()),
         )
         active[GROUP_KEY + gid] = process, log
         _track_job(GROUP_KEY + gid, process.pid)
@@ -1915,7 +1915,8 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
 
         Merging is serial and can take long enough for another task to finish, so
         repeat until a pass finds nothing. PASS is merged and a process that died
-        still RUNNING becomes ERROR. Once `interrupted` is set, every other status
+        still RUNNING becomes ERROR, or INTERRUPTED when the stop that ends the run had
+        ended it too. Once `interrupted` is set, every other status
         is kept and nothing is requeued: the next `run --retry-failed` decides.
         `finally` passes allow_requeue=False for the same reason. It also runs when
         the loop raises, and a retry prepared on the way out would clear a recorded
@@ -1948,7 +1949,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                 if state == 'PASS':
                     merge(name)
                 elif state == 'RUNNING':
-                    mark(name, 'ERROR')
+                    mark(name, 'INTERRUPTED' if interrupted and process.returncode < 0 else 'ERROR')
                 elif state == 'INFRA':
                     infra_stopped(name)
                 elif allow_requeue and not interrupted and not graceful \
@@ -2062,16 +2063,12 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         that process is gone: the run is ending and the earlier summarize of this task still holds its lock."""
         command = [sys.executable, os.environ.get('FORGE_SUMMARIZE') or SUMMARIZE, str(plan), '--task', name]
         if after is not None:
-            if forge_proc.IS_WINDOWS:
-                waiter = ('import os, subprocess, sys, time; sys.path.insert(0, sys.argv[1]); '
-                          'import forge_proc\n'
-                          'pid = int(sys.argv[2])\n'
-                          'while forge_proc.pid_alive(pid): time.sleep(1)\n'
-                          'sys.exit(subprocess.run(sys.argv[3:]).returncode)')
-                command = [sys.executable, '-c', waiter, str(Path(__file__).resolve().parent), str(after), *command]
-            else:
-                command = ['/bin/sh', '-c', 'while kill -0 "$0" 2>/dev/null; do sleep 1; done; exec "$@"',
-                           str(after)] + command
+            # Not a shell with `kill -0`: that waits for ever where nobody collects what has ended (forge_proc.pid_alive).
+            goes_on = ('sys.exit(subprocess.run(sys.argv[3:]).returncode)' if forge_proc.IS_WINDOWS
+                       else 'os.execv(sys.argv[3], sys.argv[3:])')
+            waiter = ('import os, subprocess, sys, time; sys.path.insert(0, sys.argv[1]); import forge_proc\n'
+                      'while forge_proc.pid_alive(int(sys.argv[2])): time.sleep(1)\n' + goes_on)
+            command = [sys.executable, '-c', waiter, str(Path(__file__).resolve().parent), str(after), *command]
         out = open(plan / 'summaries.out', 'ab')
         try:
             process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=out, stderr=out,
@@ -2147,9 +2144,18 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         nonlocal interrupted
         interrupted = True
 
-    signal.signal(signal.SIGTERM, stop)
-    signal.signal(signal.SIGINT, stop)
-    forge_proc.install_signal(forge_proc.SIGBREAK, stop)
+    forge_proc.on_stop(stop)
+    runners = forge_proc.owners()       # the command that runs this plan, and what that one is a part of
+
+    def told_to_stop() -> str | None:
+        """`now` or `graceful`, from `forge control stop`. A command that was killed could tell nobody, and nobody would take in
+        what comes of its run: that is a `now` too."""
+        if not all(map(forge_proc.pid_alive, runners)):
+            runners.clear()
+            print('forge: the command that runs this plan was killed; the run stops here', file=sys.stderr, flush=True)
+            return 'now'
+        return stop_mode(plan, above)
+
     try:
         live_start(plan, tasks, retry_failed, infra_retries, rgroups)
         summaries_on_change()
@@ -2216,7 +2222,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
             # a result; breaking first used to skip them and mark them INTERRUPTED.
             ended = set()
             # `stop --now` is SIGTERM by another route; a graceful stop lets the running finish.
-            mode = stop_mode(plan, above)
+            mode = told_to_stop()
             if mode == 'now':
                 interrupted = True
             graceful = graceful or mode == 'graceful'
@@ -2252,7 +2258,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                 write_paused(resume_at)
                 while time.time() < resume_at and not interrupted:
                     # A stop of either kind ends the wait: nothing is active, so it ends the run.
-                    mode = stop_mode(plan, above)
+                    mode = told_to_stop()
                     if mode:
                         interrupted = interrupted or mode == 'now'
                         graceful = graceful or mode == 'graceful'
@@ -2336,13 +2342,14 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                 if slot:
                     slot_of[name] = slot
                 # A retried task runs with the dataset trigger `retry` gives it.
-                env = (dict(os.environ, FORGE_DATASET_TRIGGER='human' if name in human else 'auto')
-                       if name in retried else None)
+                env = forge_proc.ending_with_this()
+                if name in retried:
+                    env['FORGE_DATASET_TRIGGER'] = 'human' if name in human else 'auto'
                 human.discard(name)
                 _remove(plan, 'tasks', name, 'retry.prepared')
                 process = subprocess.Popen(
                     forge_proc.held(forge_proc.bash_cmd(script, '_task', str(plan), name)),
-                    stdout=log, stderr=subprocess.STDOUT, env=env, **forge_proc.popen_group_kwargs(),
+                    stdout=log, stderr=subprocess.STDOUT, **forge_proc.popen_group_kwargs(env=env),
                 )
                 active[name] = process, log
                 _track_job(name, process.pid)
@@ -2464,7 +2471,7 @@ def lock_refusal(plan: Path, command: str) -> str:
     if held_by == 'run' or (plan / 'scheduler.live').exists():
         live = ('forge control accept ' + str(plan) + ' <task> --reason TEXT --approved'
                 if command == 'accept' else 'forge control (retry, accept, add, set, drain, stop)')
-        text += ' A run is live: change it with ' + live + ', or wait for the run to end.'
+        text += ' A run is live: change it with ' + live + ', or follow it with `forge watch ' + str(plan) + '`, which ends when it does.'
     else:
         text += ' Wait for it to finish, then run forge-parallel.sh ' + command + ' again.'
     return text
@@ -2487,16 +2494,19 @@ def main() -> None:
             _, script, command, plan, *args = sys.argv[1:]
             # The shell inherits the lock for its entire operation, including
             # preflight, setup, scheduling, verification and cleanup.
-            lock = open(Path(plan) / 'schedule.lock', 'a')
             try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                lock = open(Path(plan) / 'schedule.lock', 'a')
+            except OSError as error:
+                print(f'forge: {command}: cannot write to {forge_sandbox.words(error)}', file=sys.stderr)
+                sys.exit(3)
+            try:
+                fcntl.take(lock)
             except BlockingIOError:
                 print(lock_refusal(Path(plan), command), file=sys.stderr)
                 sys.exit(3)
             os.set_inheritable(lock.fileno(), True)
             # Who holds it, for the next command the lock refuses. exec keeps this pid.
-            _write_atomic(plan, json.dumps(dict(pid=os.getpid(), command=command, at=time.time(),
-                                                id=forge_proc.process_identity(os.getpid()))) + '\n', HOLDER)
+            _write_atomic(plan, json.dumps(dict(forge_proc.named(os.getpid()), command=command, at=time.time())) + '\n', HOLDER)
             env = dict(os.environ, FORGE_PLAN_LOCK=plan, FORGE_LOCK_FD=str(lock.fileno()))
             forge_proc.exec_or_exit(forge_proc.bash_cmd(script, command, plan, *args), env=env, inherit_fds=True)
         parser = argparse.ArgumentParser(prog='forge-schedule.py')
@@ -2509,6 +2519,7 @@ def main() -> None:
         parser.add_argument('--sweep-max', type=int, default=5, metavar='N')
         parser.add_argument('--sweep-plausible', action='store_true')
         args = parser.parse_args(sys.argv[1:])
+        forge_posix.let_words_go(whatever=True)
         sys.exit(schedule(args.script, args.plan, args.capacity, args.retry_failed,
                           args.infra_retries, args.sweep, args.sweep_max, args.sweep_plausible))
     except (OSError, ValueError, KeyError) as error:

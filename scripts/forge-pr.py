@@ -253,7 +253,8 @@ def main(argv=None) -> int:
         repo = runs.repo_of(args.repo if args.repo is not None else Path.cwd())
         path = newest_finished(repo, runs)
         if path is None:
-            print(f'forge pr: no finished run is registered for {repo} (forge runs lists them)', file=sys.stderr)
+            print('forge pr: ' + (forge_registry.closed(repo) or f'no finished run is registered for {repo} (forge runs lists them)'),
+                  file=sys.stderr)
             return 2
     if reader._kind(path) != 'plan':
         what = 'a solo run (no tasks or integration branch to describe)' if reader._kind(path) == 'solo' else 'not a forge run (no tasks.tsv)'

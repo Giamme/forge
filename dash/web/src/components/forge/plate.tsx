@@ -35,7 +35,7 @@ export function ModelPlate({ model, effort, className, ...props }: ModelPlatePro
   return (
     <span
       data-slot="model-plate"
-      className={cn('inline-flex max-w-full items-baseline gap-[5px] overflow-hidden rounded-small bg-module-2 px-1.5 text-[12px] leading-[19px] whitespace-nowrap', className)}
+      className={cn('inline-flex max-w-full items-baseline gap-[5px] overflow-hidden rounded-small bg-chip px-1.5 text-[12px] leading-[19px] whitespace-nowrap', className)}
       {...props}
     >
       <b className="min-w-0 truncate label-caps leading-[19px] text-ink">{model}</b>

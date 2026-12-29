@@ -36,7 +36,7 @@ import type { PrefsStore } from '@/lib/prefs'
 import type { Shape } from '@/lib/shape'
 import type { Socket } from '@/lib/socket'
 import { takeGoal, type Goal } from '@/panels/take-goal'
-import { appMethods, askedOf, goTo, resultOf, rootOf } from './extension-app-methods'
+import { appMethods, askedOf, goTo, pickFor, projectFor, resultOf, rootOf } from './extension-app-methods'
 import { contextOf, openedWith } from './extension-frames'
 import { frameName, MAX_DOCUMENT, MOST_DOCUMENTS } from './documents'
 import { isPanelId } from './panels'
@@ -239,16 +239,6 @@ function openFile(env: FrameEnv, params: Params, call: CallContext): unknown {
   })
 }
 
-// projectFor is the project that what a call opens is about, where that need not be the picked one: the one an AI works in
-// whose tool asks, and that of a piece in one of the app's own panels.
-const projectFor = (env: FrameEnv, call: CallContext): string | undefined => call.scope?.project || (env.piece ? env.project()?.root : undefined)
-
-function pickFor(env: FrameEnv, call: CallContext) {
-  const about = env.piece && env.project()
-  if (call.scope) env.store.pickProjectAt(call.scope.project)
-  else if (about) env.store.pickProject(about.id)
-}
-
 // pageOf is a page of another extension, when that is on and has it.
 function pageOf(extension: string, panel: string): ExtensionPanelDef | undefined {
   const def = registry.get(extensionPanelId(extension, panel))
@@ -406,10 +396,7 @@ export function frameMethods(env: FrameEnv): PageMethods {
       const now = () => {
         if (scope === 'project') return { scope, project: env.project() }
         if (piece) return { scope, run: piece.context().run ?? null }
-        if (scope === 'run') {
-          const r = env.store.resolved
-          return { scope, run: r?.page.id === 'runs/run' ? (r.params.run ?? null) : env.store.selection.get().run }
-        }
+        if (scope === 'run') return { scope, run: env.store.runInScope() }
         return { scope: null }
       }
       let last = JSON.stringify(now())

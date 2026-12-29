@@ -19,7 +19,7 @@ import { usePref } from '@/lib/prefs'
 import { filtering, matches } from '@/lib/runfilter'
 import { runTitle } from '@/lib/runview'
 import { saveText } from '@/lib/save'
-import { RUN_STATES, runState } from '@/lib/status'
+import { runLook } from '@/lib/status'
 import { ago, useNow } from '@/lib/time'
 import { CloudView, POSITIONS } from '@/stage/CloudView'
 import { webglMissing, type Cloud } from '@/stage/load'
@@ -261,7 +261,7 @@ function RunCard({
   onClose: () => void
 }) {
   const now = useNow(60_000)
-  const state = RUN_STATES[runState(run)]
+  const state = runLook(run)
   const done = run.task_statuses.filter((t) => ['MERGED', 'ACCEPTED', 'NOCHANGES', 'PASS'].includes(t.status)).length
   return (
     <aside

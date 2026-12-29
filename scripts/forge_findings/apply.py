@@ -41,7 +41,7 @@ MAX_REASON = 500
 PLANNER_TIMEOUT = 120
 PREPARE_TIMEOUT = 90   # below what the dashboard gives the whole approval
 PID_RE = re.compile(r"p[0-9]+\Z")
-COMMIT_RE = re.compile(r"[0-9a-f]{7,40}\Z")
+COMMIT_RE = re.compile(r"[0-9a-f]{7,64}\Z")
 ACTOR = "triage"
 PARALLEL = "bash scripts/forge-parallel.sh"
 

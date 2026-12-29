@@ -85,7 +85,7 @@ describe('what happened to a task that nothing of its own stopped', () => {
     expect(stopped({})).toMatch(/^It was stopped by the provider\. Claude's usage limit is reached\. It lifts at .*, in 1h12m\.$/)
     expect(stopped({ reset_at: NOW - 60 })).toBe("It was stopped by the provider. Claude's usage limit stopped the run. It has lifted since.")
     expect(stopped({ needs_you: true, hint: "wait for the reset, or add another harness to this tier's pool" })).toMatch(/Claude's usage limit is reached\. It lifts at .*, in 1h12m\.$/)
-    expect(stopped({ cause: 'auth', needs_you: true, hint: 'log in to claude again', reset_at: null })).toBe('It was stopped by the provider. Claude is not signed in. Log in to Claude again.')
+    expect(stopped({ cause: 'auth', needs_you: true, hint: 'log in to claude again', reset_at: null })).toBe('It was stopped by the provider. Claude is not signed in.')
     expect(storyOf(task({ status: 'INFRA', waiting: null }), NOW).text).toBe('It was stopped by the provider.')
   })
 })

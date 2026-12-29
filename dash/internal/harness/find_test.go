@@ -412,12 +412,12 @@ func TestForgesSkillIsFoundAsForgeInstallLeavesIt(t *testing.T) {
 	link(t, other, filepath.Join(home, ".codex", "skills", "forge"))
 	file(t, filepath.Join(home, ".gemini", "config", "plugins", "forge", "plugin.json"), `{"name":"forge","version":"0.23.0"}`)
 	for id, want := range map[string]SkillState{
-		"claude":      {Linked, "Linked", filepath.Join("~", ".claude", "skills", "forge")},
-		"codex":       {OtherForge, "Linked to another forge: " + filepath.Join("~", "old", "forge"), filepath.Join("~", ".codex", "skills", "forge")},
-		"openclaude":  {NoFolder, filepath.Join("~", ".openclaude", "skills") + " is not there yet: Link forge makes it", filepath.Join("~", ".openclaude", "skills", "forge")},
-		"opencode":    {ReadsClaude, "Reads the claude folder", filepath.Join("~", ".claude", "skills", "forge")},
-		"grok":        {ReadsClaude, "Reads the claude folder", filepath.Join("~", ".claude", "skills", "forge")},
-		"antigravity": {Stale, "A copy of forge 0.23.0: forge install again", filepath.Join("~", ".gemini", "config", "plugins", "forge")},
+		"claude":      {Linked, "", filepath.Join("~", ".claude", "skills", "forge")},
+		"codex":       {OtherForge, filepath.Join("~", "old", "forge"), filepath.Join("~", ".codex", "skills", "forge")},
+		"openclaude":  {NoFolder, "Link forge makes " + filepath.Join("~", ".openclaude", "skills"), filepath.Join("~", ".openclaude", "skills", "forge")},
+		"opencode":    {ReadsClaude, "", filepath.Join("~", ".claude", "skills", "forge")},
+		"grok":        {ReadsClaude, "", filepath.Join("~", ".claude", "skills", "forge")},
+		"antigravity": {Stale, "forge 0.23.0", filepath.Join("~", ".gemini", "config", "plugins", "forge")},
 	} {
 		if got := skill(id); got != want {
 			t.Errorf("%s: %+v, want %+v", id, got, want)
@@ -427,7 +427,7 @@ func TestForgesSkillIsFoundAsForgeInstallLeavesIt(t *testing.T) {
 	// A folder forge did not put there, a copy forge did, a broken link, nothing linked yet.
 	must(t, os.Remove(filepath.Join(home, ".codex", "skills", "forge")))
 	file(t, filepath.Join(home, ".codex", "skills", "forge", "SKILL.md"), "someone else's")
-	if got := skill("codex"); got.State != InTheWay {
+	if got := skill("codex"); got.State != InTheWay || got.Text != "move "+filepath.Join("~", ".codex", "skills", "forge")+" aside, then Scan" {
 		t.Errorf("a folder in the way: %+v", got)
 	}
 	file(t, filepath.Join(home, ".codex", "skills", "forge", ".forge-installed"), "")
@@ -435,11 +435,11 @@ func TestForgesSkillIsFoundAsForgeInstallLeavesIt(t *testing.T) {
 		t.Errorf("a copy forge made: %+v", got)
 	}
 	must(t, os.MkdirAll(filepath.Join(home, ".openclaude", "skills"), 0o755))
-	if got := skill("openclaude"); got.State != NotLinked || got.Text != "Not linked" {
+	if got := skill("openclaude"); got.State != NotLinked || got.Text != "" {
 		t.Errorf("a skills folder with no forge: %+v", got)
 	}
 	link(t, filepath.Join(home, "gone"), filepath.Join(home, ".openclaude", "skills", "forge"))
-	if got := skill("openclaude"); got.State != NotLinked || got.Text != "Its link is broken" {
+	if got := skill("openclaude"); got.State != NotLinked || got.Text != "its link leads nowhere" {
 		t.Errorf("a broken link: %+v", got)
 	}
 	must(t, os.Remove(filepath.Join(home, ".claude", "skills", "forge")))
@@ -451,7 +451,7 @@ func TestForgesSkillIsFoundAsForgeInstallLeavesIt(t *testing.T) {
 		t.Errorf("the plugin of this forge: %+v", got)
 	}
 	must(t, os.RemoveAll(filepath.Join(home, ".gemini")))
-	if got := skill("antigravity"); got.State != NotLinked || got.Text != "Not added as a plugin" {
+	if got := skill("antigravity"); got.State != NotLinked || got.Text != "" {
 		t.Errorf("no plugin: %+v", got)
 	}
 	sys.GOOS = "windows"

@@ -16,7 +16,7 @@ import { BUILT_IN, colours, DEFAULT_PALETTE, leftOut, nameOf, newId, newName, re
 import { draftOf, type Draft } from '@/theme/draft'
 import { sameTheme } from '@/theme/quick'
 import { themeFromFile, themeText } from '@/theme/schema'
-import { shownMode, useTheme } from '@/theme/theme'
+import { useShownMode, useTheme } from '@/theme/theme'
 import { LIT } from './setting-shown'
 import { ThemeCards } from './theme-cards'
 import { ThemeEditor } from './theme-editor'
@@ -27,7 +27,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 export function ThemeSettings() {
   const { current, custom, all, unread, setId, change, forgetUnread } = usePalettes()
   const [choice] = useTheme()
-  const mode = shownMode(choice)
+  const mode = useShownMode(choice)
   const [draft, setDraft] = useKept<Draft | null>('theme.draft', null) // the theme being edited
   const [asking, setAsking] = useKept('theme.ask', false)
   const file = useRef<HTMLInputElement>(null)

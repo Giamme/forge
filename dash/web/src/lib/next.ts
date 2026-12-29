@@ -361,6 +361,7 @@ function toldLater(run: RunDetail): boolean {
   const last = run.integration?.integrations[0]
   if (!launch) return false
   if (Math.max(run.final_review?.at ?? 0, last?.at ?? 0) > launch.at + 1) return true
+  if (launch.command === 'review' && run.final_review?.infra) return run.final_review.at >= launch.at - 1
   return launch.command === 'integrate' && !!last?.state && last.state !== 'trying' && last.at >= launch.at - 1
 }
 
@@ -383,12 +384,16 @@ function notStarted(run: RunDetail): Next | null {
 
 const FINDINGS: Act = { do: 'see', tab: 'changes', label: 'See its findings', findings: true }
 const FAILED: Act = { do: 'see', tab: 'verification', label: 'See what failed' }
+const SEE: Act = { do: 'see', tab: 'changes', label: 'See the changes' }
+
+// mergedLast is when the last of its tasks was merged. What tried the run as a whole before that is over.
+const mergedLast = (run: Pick<RunDetail, 'tasks'>) => Math.max(0, ...run.tasks.map((task) => task.merged_at ?? 0))
 
 // lastTry is the newest try to take the run in, while its work is still what that one took. Work that merged since is
 // another try's.
 export function lastTry(run: Pick<RunDetail, 'integration' | 'tasks'>): TakeIn | null {
   const last = run.integration?.integrations[0]
-  return last && last.at >= Math.max(0, ...run.tasks.map((task) => task.merged_at ?? 0)) ? last : null
+  return last && last.at >= mergedLast(run) ? last : null
 }
 
 // failing counts the tests that fail, other than those that did before the run.
@@ -397,13 +402,38 @@ function failing(checks: Verification | null | undefined): string | false {
   return n > 0 && `${counted(n, 'test')} ${n === 1 ? 'fails' : 'fail'}.`
 }
 
+// unreviewed is what stopped the model that was to review the whole run, while no review came after it: it judged nothing.
+// One that a try to take the run in had first kept the run out.
+function unreviewed(run: RunDetail, now: number): Next | null {
+  const { infra, at } = run.final_review ?? { at: 0 }
+  if (!infra || at < mergedLast(run)) return null
+  const last = lastTry(run)
+  if (last && last.at > at) return null
+  const kept = last?.at === at
+  const again: Act = { do: kept ? 'take-in' : 'review' }
+  const account = signInTo(infra.cause, infra.harness)
+  const lifts = infra.reset_at
+  const over = !!lifts && lifts <= now
+  return {
+    lamp: infra.needs_you ? 'hollow-red' : 'hollow-amber',
+    text: stopText(infra.cause, providerOf(infra), over, 'the final review'),
+    why: joined(
+      infra.needs_you ? helpText({ ...infra, lifts }, now) : !!lifts && !over && liftsAt(lifts, now),
+      `The final review did not take place${kept ? `, and nothing changed in ${last.branch ?? 'your branch'}` : ''}.`,
+    ),
+    tried: at,
+    act: account ? { do: 'sign-in', harness: account } : again,
+    also: [...(account ? [again] : []), ...(kept ? [] : [{ do: 'take-in' } as const]), SEE],
+  }
+}
+
 // The ways a try to take the run in ended, other than merged.
 function notTaken(run: RunDetail): Next | null {
   const last = lastTry(run)
   if (!last) return null
   const [branch, Branch] = last.branch ? [last.branch, last.branch] : ['your branch', 'Your branch']
   const kept = `Nothing changed in ${branch}.`
-  const next = { lamp: 'red', tried: last.at, act: { do: 'take-in' } as Act, also: [{ do: 'see', tab: 'changes', label: 'See the changes' }] as Act[] } as const
+  const next: Omit<Next, 'text'> = { lamp: 'red', tried: last.at, act: { do: 'take-in' }, also: [SEE] }
   switch (last.state) {
     case 'conflict':
       return {
@@ -411,7 +441,7 @@ function notTaken(run: RunDetail): Next | null {
         text: `${Branch} and this run changed the same lines.`,
         why: joined(last.conflicts.length > 0 && `In ${some(last.conflicts)}.`, 'Bring the two together by hand: a terminal opens with the line typed for you.'),
         act: { do: 'by-hand' },
-        also: [{ do: 'take-in' }, ...next.also],
+        also: [{ do: 'take-in' }, SEE],
       }
     case 'refused':
       return {
@@ -420,13 +450,21 @@ function notTaken(run: RunDetail): Next | null {
         words: last.said ?? undefined,
         why: `${kept} You can merge it by hand: a terminal opens with the line typed for you.`,
         act: { do: 'by-hand' },
-        also: [{ do: 'take-in' }, ...next.also],
+        also: [{ do: 'take-in' }, SEE],
       }
     case 'checks':
       return { ...next, text: `The checks fail on ${branch} and this run together.`, why: joined(failing(last.checks), kept), act: { do: 'fix', of: 'together' }, also: [FAILED, { do: 'take-in' }] }
     case 'review':
-      if (judged(run) === 'unclear') return { ...next, lamp: 'hollow-amber', text: unclear(run), why: kept }
-      return { ...next, text: 'The final review asks for changes.', why: kept, act: { do: 'fix', of: 'review' }, also: [FINDINGS, { do: 'take-in' }] }
+      // What an earlier review said is not about this try.
+      switch ((run.final_review?.at ?? 0) < last.at ? null : judged(run)) {
+        case 'changes':
+          return { ...next, text: 'The final review asks for changes.', why: kept, act: { do: 'fix', of: 'review' }, also: [FINDINGS, { do: 'take-in' }] }
+        case 'unclear':
+          return { ...next, lamp: 'hollow-amber', text: unclear(run), why: kept }
+        case 'passed': // it was reviewed again since
+          return null
+      }
+      return { ...next, lamp: 'hollow-amber', text: 'The final review did not take place.', why: kept, words: (run.launch?.command === 'integrate' && lastWord(run.launch.said)) || undefined }
     case 'moved':
       return { ...next, lamp: 'hollow-amber', text: `${Branch} moved on while the checks ran, so the run is not in it yet.` }
   }
@@ -531,7 +569,7 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
   const refused = notStarted(run)
   // What holds it now says more than why forge refused it then.
   if (refused && !held) return { ...refused, also: refused.act?.do === 'take-in' ? see : [{ do: 'take-in' }, ...see] }
-  const tried = notTaken(run)
+  const tried = unreviewed(run, now) ?? notTaken(run)
   if (tried) return held ? { ...tried, why: joined(tried.why, held), held: tried.act?.do === 'take-in' } : tried
   if (changes) {
     const found = foundWords(run.final_review?.findings)

@@ -3,6 +3,7 @@ package extensions
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -97,7 +98,104 @@ var gitListing = map[string]gitListingForm{
 // git's own options before the verb that take the next word.
 var gitValueOptions = set("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env", "--super-prefix")
 
+// git's own options before the verb that leave a command that reads one. The others lead git to a repository, to settings
+// or to programs that are not the person's: a folder that an extension wrote can be a repository, with a program in its
+// settings that git diff starts.
+var gitPlainOptions = set("--version", "--help", "-P", "--no-pager", "--no-optional-locks", "--no-replace-objects", "--no-lazy-fetch",
+	"--no-advice", "--literal-pathspecs", "--glob-pathspecs", "--noglob-pathspecs", "--icase-pathspecs")
+
+// Options of git's commands that read, by their whole names, with which they write a file or start a program after all.
+var gitDoing = []string{"--output", "--lost-found", "--open-files-in-pager", "--upload-pack", "--exec"}
+
 func judgeGit(run []string) (Verdict, string) {
+	verdict, words := judgeGitVerb(run)
+	if verdict == VerbReads {
+		if option := gitOption(run); option != "" {
+			return VerbChanges, "git " + option
+		}
+	}
+	return verdict, words
+}
+
+// gitOption is the first option of a line of git's for which its command, which reads, may do more than that; or "".
+func gitOption(run []string) string {
+	i := 1
+	for ; i < len(run) && strings.HasPrefix(run[i], "-"); i++ {
+		if run[i] == "-c" && i+1 < len(run) {
+			i++
+			if name, _, _ := strings.Cut(run[i], "="); !isPlainSetting(name) {
+				return "-c " + name
+			}
+		} else if !gitPlainOptions[run[i]] {
+			return run[i]
+		}
+	}
+	if i >= len(run) {
+		return ""
+	}
+	verb, options := run[i], optionsIn(run[i+1:])
+	if option := openOption(options); option != "" {
+		return verb + " " + option
+	}
+	for _, option := range options {
+		name, _, _ := strings.Cut(option, "=")
+		// git takes the beginning of a long name for the whole.
+		does := slices.ContainsFunc(gitDoing, func(whole string) bool { return len(name) > 2 && strings.HasPrefix(whole, name) })
+		if !strings.HasPrefix(option, "--") {
+			at := strings.IndexAny(option, "OefABCm") // grep's -O, unless it stands in the value of another
+			does = verb == "archive" && strings.Contains(option, "o") || verb == "grep" && at > 0 && option[at] == 'O'
+		}
+		if does {
+			return verb + " " + name
+		}
+	}
+	return ""
+}
+
+// isPlainSetting says of a setting of git's that no program can stand in it, as in core.fsmonitor or diff.external.
+func isPlainSetting(name string) bool {
+	section, rest, _ := strings.Cut(strings.ToLower(name), ".")
+	switch section {
+	case "advice", "blame", "color", "column", "grep", "i18n", "log", "status":
+		return true
+	case "diff": // a name with a point in it is that of a driver
+		return rest != "external" && !strings.Contains(rest, ".")
+	case "core":
+		return rest == "quotepath" || rest == "abbrev" || rest == "precomposeunicode"
+	}
+	return false
+}
+
+// optionsIn are the options among a command's arguments: none follows --.
+func optionsIn(args []string) []string {
+	var out []string
+	for _, arg := range args {
+		if arg == "--" {
+			break
+		}
+		if strings.HasPrefix(arg, "-") {
+			out = append(out, arg)
+		}
+	}
+	return out
+}
+
+// openOption is the first option whose name a field is part of, or "": whoever fills the field could make it any option
+// that the command has. Behind a long name and its = a field is a value. Behind one letter it may be one more: -n{count}.
+func openOption(options []string) string {
+	for _, option := range options {
+		name := option
+		if strings.HasPrefix(option, "--") {
+			name, _, _ = strings.Cut(option, "=")
+		}
+		if isField(name) {
+			return option
+		}
+	}
+	return ""
+}
+
+func judgeGitVerb(run []string) (Verdict, string) {
 	i := 1
 	for i < len(run) && strings.HasPrefix(run[i], "-") {
 		if run[i] == "--version" || run[i] == "--help" {
@@ -214,10 +312,10 @@ var glabReads = map[string]map[string]bool{
 // ghSecret and glabSecret say whether a command prints the sign-in token.
 func ghSecret(noun, verb string, rest []string) bool {
 	switch {
-	case noun == "auth" && verb == "token":
+	case noun == "auth" && (verb == "token" || verb == "git-credential"):
 		return true
 	case noun == "auth" && verb == "status":
-		return hasAny(rest, "-t", "--show-token")
+		return showsToken(rest)
 	case noun == "config" && verb == "get":
 		return hasAny(rest, "oauth_token", "token")
 	}
@@ -226,16 +324,37 @@ func ghSecret(noun, verb string, rest []string) bool {
 
 func glabSecret(noun, verb string, rest []string) bool {
 	switch {
+	case noun == "auth" && verb == "git-credential":
+		return true
 	case noun == "auth" && verb == "status":
-		return hasAny(rest, "-t", "--show-token")
+		return showsToken(rest)
 	case noun == "config" && verb == "get":
 		return hasAny(rest, "token", "job_token")
 	}
 	return false
 }
 
-// judgeHub reads gh's and glab's NOUN VERB command lines, and their api command.
+// showsToken finds --show-token, or -t, which may stand behind other letters, but not in the host that follows -h.
+func showsToken(options []string) bool {
+	return hasAny(options, "--show-token") || slices.ContainsFunc(options, func(option string) bool {
+		letters, _, _ := strings.Cut(option, "h")
+		return strings.HasPrefix(option, "-") && !strings.HasPrefix(option, "--") && strings.Contains(letters, "t")
+	})
+}
+
+// judgeHub reads gh's and glab's command lines.
 func judgeHub(run []string, reads map[string]map[string]bool, readWords map[string]bool, secret func(noun, verb string, rest []string) bool) (Verdict, string) {
+	verdict, words := judgeHubVerb(run, reads, readWords, secret)
+	if verdict == VerbReads && len(run) > 1 && run[1] != "api" { // judgeAPI knows the options of an api call
+		if option := openOption(optionsIn(run[1:])); option != "" {
+			return VerbChanges, words + " " + option
+		}
+	}
+	return verdict, words
+}
+
+// judgeHubVerb reads NOUN VERB command lines, and the api command.
+func judgeHubVerb(run []string, reads map[string]map[string]bool, readWords map[string]bool, secret func(noun, verb string, rest []string) bool) (Verdict, string) {
 	program := programName(run[0])
 	if len(run) < 2 {
 		return VerbReads, program
@@ -286,6 +405,9 @@ func judgeAPI(args []string, words string) (Verdict, string) {
 		option, value, inside := apiOption(args[i])
 		if !inside && i+1 < len(args) {
 			value = args[i+1]
+		}
+		if isField(option) {
+			return VerbChanges, words + " " + args[i]
 		}
 		switch option {
 		case "":
@@ -421,9 +543,9 @@ func verbProblem(name string, a Action) (string, string) {
 		}
 		if strings.ContainsAny(words, "{}") {
 			return fmt.Sprintf("%s: a field picks what %s does, so it may change something", name, strings.Fields(words)[0]),
-				`write the command out, with one action per command, or add "changes": true`
+				`write the command and its options out, with one action per command, and give an option its value behind a = or as the next argument; or add "changes": true`
 		}
-		return fmt.Sprintf("%s runs %q, which changes something, and does not say so", name, words),
+		return fmt.Sprintf("%s runs %q, which changes something or can, and does not say so", name, words),
 			`add "changes": true: the app then shows the command and asks before it runs`
 	}
 	return "", ""

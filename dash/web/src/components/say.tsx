@@ -1,6 +1,6 @@
 // What stands in a panel in place of what it shows: a line of quiet words when there is none (Say), what is on its way
 // (Reading), which also says what went wrong with it, and a whole page's list that could not be read (Unread).
-import { useState, type ComponentProps } from 'react'
+import { useLayoutEffect, useRef, useState, type ComponentProps, type RefObject } from 'react'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { cn } from '@/lib/utils'
@@ -40,9 +40,18 @@ export function Reading({ what, note, error, failure, small, className }: Readin
 
 // Unread is a list from the internet that could not be read, mostly since nothing answered: what that is, why, and the
 // key that tries again, which stays while it does. With no network a person meets this in the middle of their work, so it
-// is said in quiet words, and not in the red of what they did wrong.
-export function Unread({ title, why, onAgain }: { title: string; why: string; onAgain: () => Promise<unknown> }) {
+// is said in quiet words, and not in the red of what they did wrong. Once the list is there that key is gone: then, the one
+// that reads the list again, has the keyboard from there on, unless the person has taken it elsewhere meanwhile.
+export function Unread({ title, why, onAgain, then }: { title: string; why: string; onAgain: () => Promise<unknown>; then: RefObject<HTMLButtonElement | null> }) {
   const [busy, setBusy] = useState(false)
+  const key = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    const going = key.current
+    const handOn = () => then.current?.focus() // it is drawn as this key goes
+    return () => {
+      if (going === document.activeElement) queueMicrotask(handOn)
+    }
+  }, [then])
   const again = async () => {
     if (busy) return
     setBusy(true)
@@ -57,7 +66,7 @@ export function Unread({ title, why, onAgain }: { title: string; why: string; on
         {sentence(why)}
       </EmptyDescription>
       <EmptyContent>
-        <Button size="sm" variant="outline" aria-busy={busy || undefined} onClick={() => void again()}>
+        <Button ref={key} size="sm" variant="outline" aria-busy={busy || undefined} onClick={() => void again()}>
           {busy ? 'Trying…' : 'Try again'}
         </Button>
       </EmptyContent>

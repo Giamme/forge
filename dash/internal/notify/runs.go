@@ -221,8 +221,10 @@ type detail struct {
 			Known bool `json:"known"` // it failed before the run too
 		} `json:"failing"`
 	} `json:"verification"`
-	FinalReview *struct {
+	FinalReview *struct { // the newest one
+		At       float64   `json:"at"`
 		Findings *findings `json:"findings"`
+		Infra    *stop     `json:"infra"` // what stopped its reviewer, which judged nothing then
 	} `json:"final_review"`
 	Integration *struct {
 		Tries []landing `json:"integrations"` // the last one first
@@ -288,13 +290,23 @@ type decision struct {
 	Outside []json.RawMessage `json:"outside"` // the files its review wants changed that are not its own
 }
 
-// stop is what stopped a task at its provider.
+// stop is what stopped a task, or the final review, at its provider.
 type stop struct {
 	Cause    string `json:"cause"`
 	Harness  string `json:"harness"`
 	Model    string `json:"model"`
 	NeedsYou bool   `json:"needs_you"`
 }
+
+func (s stop) lamp() string {
+	if s.NeedsYou {
+		return "hollow-red"
+	}
+	return "hollow-amber"
+}
+
+// said is what stopped it, for a note's second line.
+func (s stop) said() string { return strings.TrimSuffix(stopText(s), ".") }
 
 // all are its tasks, each followed by the parts of one that was split, which have their paths for ids.
 func (d *detail) all() []taskDetail {
@@ -356,6 +368,14 @@ func (d *detail) lastTry(l *launch) landing {
 		return landing{}
 	}
 	return try
+}
+
+// unreviewed is what stopped the model that was to review the whole run for the command l; nil when it had its say.
+func (d *detail) unreviewed(l *launch) *stop {
+	if d == nil || l == nil || d.FinalReview == nil || d.FinalReview.At < l.At-1 {
+		return nil
+	}
+	return d.FinalReview.Infra
 }
 
 // refused: the command could not even begin its work, or something ended it. It answers with 5 when what it came to is

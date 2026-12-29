@@ -110,7 +110,7 @@ export function FindingActions({
       action: KEYS[how],
       request:
         how === 'fix'
-          ? { kind: 'findings.fix', project, fps, ...(/^[0-9a-f]{7,40}$/.test(said) ? { commit: said } : { reason: text }) }
+          ? { kind: 'findings.fix', project, fps, ...(/^[0-9a-f]{7,64}$/.test(said) ? { commit: said } : { reason: text }) }
           : { kind: 'findings.dismiss', project, fps, reason: text },
       onDone,
       closeOnDone: true,

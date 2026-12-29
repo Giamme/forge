@@ -49,11 +49,40 @@ plans_name_check() { # plans_name_check <plan dir>
     die "'$rid' (from '$1') cannot be part of a branch name, and a run's branches carry its plan folder's name; use a folder name of plain letters, digits, '-' and '_'" 3
 }
 
+# Whether no run has left anything under this name: no branch here, and no worktree in the place for them, which beside this project is
+# also that of the projects around it.
+plans_name_free() { # plans_name_free <repo> <run id>
+  local root; root="$(plans_wt_root_for "$1" "$2")"
+  [ -z "$(git -C "$1" for-each-ref --count=1 --format=x "refs/heads/forge/$2" "refs/heads/forge/$2-integration" 2>/dev/null)" ] &&
+    { [ ! -e "$root" ] || plans_dir_empty "$root"; }
+}
+
+# The name of a new run: its plan folder's, or <name>-2, <name>-3 and so on where an earlier run has that one. Under the same name it
+# would go on from the other one's work, in its worktrees.
+plans_new_name() { # plans_new_name <plan dir> <repo>
+  local name rid n=1
+  name="$(plans_run_id "$1")"; rid="$name"
+  until plans_name_free "$2" "$rid"; do n=$((n + 1)); rid="$name-$n"; done
+  printf '%s\n' "$rid"
+}
+
+# Gives a plan that has not run yet its name. One that it has already stays, unless another run has taken it since.
+plans_name_take() { # plans_name_take <plan dir> <repo>
+  local rid; rid="$(cat "$1/run_id" 2>/dev/null)"
+  if [ -n "$rid" ] && plans_name_free "$2" "$rid"; then return 0; fi
+  rid="$(plans_new_name "$1" "$2")"
+  printf '%s\n' "$rid" > "$1/run_id"
+  [ "$rid" = "$(plans_run_id "$1")" ] || note "an earlier run is named $(plans_run_id "$1"): this one is $rid"
+}
+
 plans_short() { printf '%s' "${1:0:7}"; }
 
-# What `run` would call this plan's worktree root: beside the repository, never in TMPDIR.
+# The folder of a run's worktrees: beside the repository or, where this user cannot make a folder there, in forge's own data folder
+# (scripts/forge_worktrees.py has the rule). Never in TMPDIR: isolated worktrees are never pushed, so when that folder went, as it once
+# did, the only copy of real work went with it.
 plans_wt_root_for() { # plans_wt_root_for <repo path as written in a plan> <run id>
-  printf '%s/.forge-worktrees/%s' "$(cd "$1/.." && pwd)" "$2"
+  local own; own="$(python3 -S "$SKILL_DIR/scripts/forge_worktrees.py" own "$1" "$2" 2>/dev/null)"
+  if [ -n "$own" ]; then printf '%s' "$own"; else printf '%s/.forge-worktrees/%s' "$(cd "$1/.." && pwd)" "$2"; fi
 }
 
 # Refuses (exit 3, nothing touched) unless <new-plan> and its git names are free to use.
@@ -105,7 +134,7 @@ plans_reset_undo() {
 # on the way out of a failure that has already been reported.
 plans_undo() {
   local kind a b line
-  trap - INT TERM
+  trap '' HUP INT TERM      # a second signal must not cut it short: a terminal that closes sends two
   while IFS="$(printf '\t')" read -r kind a b; do
     case "$kind" in
       head)   git -C "$a" symbolic-ref HEAD "refs/heads/$b" >/dev/null 2>&1 ;;
@@ -118,6 +147,7 @@ EOF
   if [ -n "$PLANS_U_WT" ]; then
     forge_worktree_remove "$PLANS_U_REPO" --force "$PLANS_U_WT" >/dev/null 2>&1
     rm -rf "$PLANS_U_WT"
+    forge_worktree_forget "$PLANS_U_REPO" "$PLANS_U_WT"
   fi
   [ -z "$PLANS_U_BR" ] || git -C "$PLANS_U_REPO" branch -D "$PLANS_U_BR" >/dev/null 2>&1
   if [ "$PLANS_U_WTR_NEW" = 1 ] && [ -n "$PLANS_U_WTR" ]; then rm -rf "$PLANS_U_WTR"; fi
@@ -126,7 +156,6 @@ EOF
     else rm -rf "$PLANS_U_PLAN"/* "$PLANS_U_PLAN"/.[!.]* 2>/dev/null
     fi
   fi
-  [ -z "$PLANS_U_REPO" ] || git -C "$PLANS_U_REPO" worktree prune >/dev/null 2>&1
   return 0
 }
 
@@ -135,11 +164,12 @@ plans_journal() { # plans_journal <kind> <a> <b>: newest entry first
 $PLANS_U_JOURNAL"
 }
 
-# Creates <branch> at <commit> with a worktree at <wt>, both recorded for undo.
+# Creates <branch> at <commit> with a worktree at <wt>, both recorded for undo. PLANS_U_WHY: why it could not.
 plans_make_integration() { # plans_make_integration <repo> <branch> <commit> <wt>
-  git -C "$1" branch "$2" "$3" >/dev/null 2>&1 || return 1
+  PLANS_U_WHY="$(git -C "$1" branch "$2" "$3" 2>&1)" || return 1
   PLANS_U_BR="$2"
-  forge_worktree_add "$1" "$4" "$2" >/dev/null 2>&1 || return 1
+  forge_worktree_forget "$1" "$4"
+  PLANS_U_WHY="$(forge_worktree_add "$1" "$4" "$2" 2>&1)" || { PLANS_U_WHY="$(printf '%s\n' "$PLANS_U_WHY" | forge_worktree_why)"; return 1; }
   PLANS_U_WT="$4"
 }
 
@@ -174,7 +204,7 @@ plans_live_pid() { # plans_live_pid <plan dir>
 sys.path.insert(0, sys.argv[1])
 import forge_proc
 live = json.load(open(sys.argv[2]))
-if forge_proc.still_running(live["pid"], live.get("id")): print(live["pid"])' "$SKILL_DIR/scripts" "$1/scheduler.live" 2>/dev/null
+if forge_proc.record_runs(live, sys.argv[3]): print(live["pid"])' "$SKILL_DIR/scripts" "$1/scheduler.live" "$1/schedule.lock" 2>/dev/null
   return 0
 }
 
@@ -285,9 +315,9 @@ plans_chain_early() {
     git -C "$repo" merge-base --is-ancestor "$acc" "$start" >/dev/null 2>&1 \
       || die "--at $(plans_short "$start") does not have the work of plan $prid in it ($(plans_short "$acc"))" 2
   fi
-  # This plan's own integration branch: a re-plan finds it where it belongs, or the name is taken.
+  # This plan's own integration branch: a re-plan finds it where it belongs. A new plan has none yet.
   local rid mine
-  if [ -s "$plan/run_id" ]; then rid="$(head -1 "$plan/run_id")"; else rid="$(plans_run_id "$plan")"; fi
+  if [ -s "$plan/run_id" ]; then rid="$(head -1 "$plan/run_id")"; else rid="$(plans_new_name "$plan" "$repo")"; fi
   [ -n "$rid" ] || die "'$plan' has no usable name: its run id is the directory name minus a leading 'forge-'" 2
   git check-ref-format "refs/heads/forge/$rid-integration" >/dev/null 2>&1 \
     || die "'$rid' cannot be part of a branch name; use a plan directory name of plain letters, digits, '-' and '_'" 2
@@ -356,7 +386,7 @@ plans_chain_tree() { # plans_chain_tree <plan> <repo>
   local tree="$1/planner.tree" err
   plans_chain_tree_drop "$1" "$2"
   err="$(forge_worktree_add "$2" "$tree" --detach "$CHAIN_BASE" 2>&1 >/dev/null)" \
-    || die "could not check out $(plans_short "$CHAIN_BASE") for the planner to read: $(printf '%s' "$err" | tail -1)" 3
+    || die "could not check out $(plans_short "$CHAIN_BASE") for the planner to read: $(printf '%s\n' "$err" | forge_worktree_why)" 3
   populate_submodules "$2" "$tree" "$1" planner >&2
   rm -f "$1/submodules.txt"
   printf '%s\n' "$tree"
@@ -365,7 +395,7 @@ plans_chain_tree() { # plans_chain_tree <plan> <repo>
 plans_chain_tree_drop() { # plans_chain_tree_drop <plan> <repo>
   [ -e "$1/planner.tree" ] || return 0
   forge_worktree_remove "$2" --force "$1/planner.tree" >/dev/null 2>&1 \
-    || { rm -rf "$1/planner.tree"; git -C "$2" worktree prune >/dev/null 2>&1; }
+    || { rm -rf "$1/planner.tree"; forge_worktree_forget "$2" "$1/planner.tree"; }
   return 0
 }
 
@@ -841,7 +871,7 @@ env = dict(os.environ, FORGE_COMBINE_LOCKED="1")
 forge_proc.exec_or_exit(forge_proc.bash_cmd(script, "combine", *sys.argv[3 + count:]), env=env, inherit_fds=True)
 '
 
-plans_predict_conflict() { # 0 merges cleanly, 1 would conflict, 2 cannot tell (old git)
+plans_predict_conflict() { # 0 merges cleanly, 1 would conflict, 2 cannot tell (git before 2.38)
   git -C "$1" merge-tree --write-tree "$2" "$3" >/dev/null 2>&1
   case "$?" in 0) return 0 ;; 1) return 1 ;; *) return 2 ;; esac
 }
@@ -874,6 +904,10 @@ do_combine() {
     norm+=("$p")
   done
   SRC=("${norm[@]}")
+  if [ "$DRY" != 1 ]; then
+    forge_need_writing "$NEW"
+    forge_need_writing_for "${SRC[0]}"
+  fi
 
   if [ "${FORGE_COMBINE_LOCKED:-}" != 1 ]; then
     local locks=()
@@ -989,6 +1023,7 @@ Retry or accept them (or split them off into their own plan) first." 3
         case "$?" in
           0) echo "  merge check: ${S_NAME[$i]} and ${S_NAME[$j]} merge cleanly" ;;
           1) echo "  merge check: ${S_NAME[$i]} and ${S_NAME[$j]} WOULD CONFLICT; the real run would stop with exit 6" ;;
+          *) echo "  merge check: ${S_NAME[$i]} and ${S_NAME[$j]}: git cannot tell before the merge (2.38 and newer can)" ;;
         esac
         j=$((j+1))
       done
@@ -1003,7 +1038,7 @@ Retry or accept them (or split them off into their own plan) first." 3
   # --- build ----------------------------------------------------------------------
   plans_reset_undo
   PLANS_U_REPO="$REPO"; PLANS_U_PLAN="$NEW"; PLANS_U_WTR="$NEWWTR"
-  trap 'plans_undo; exit 130' INT TERM
+  trap 'plans_undo; exit 130' HUP INT TERM
   if [ -d "$NEW" ]; then PLANS_U_PLAN_NEW=0
   else mkdir -p "$NEW" || { plans_undo; die "could not create '$NEW'" 3; }; PLANS_U_PLAN_NEW=1
   fi
@@ -1011,7 +1046,7 @@ Retry or accept them (or split them off into their own plan) first." 3
   else mkdir -p "$NEWWTR" || { plans_undo; die "could not create '$NEWWTR'" 3; }; PLANS_U_WTR_NEW=1
   fi
   plans_make_integration "$REPO" "$NEWBR" "${S_TIP[0]}" "$NEWINT" \
-    || { plans_undo; die "could not create $NEWBR and its worktree" 3; }
+    || { plans_undo; die "could not create $NEWBR and its worktree: $PLANS_U_WHY" 3; }
 
   local mlog="$NEW/.merge.log" files merged_names="${S_NAME[0]}"
   i=1
@@ -1026,7 +1061,7 @@ Retry or accept them (or split them off into their own plan) first." 3
       forge_dataset_event combine_conflict --dir "${SRC[0]}" --set new_plan="$NEW" \
         --set plans="${SRC[*]}" --set failed="${S_NAME[$i]}" --set into="$merged_names" --set conflicts="$files"
       plans_undo
-      trap - INT TERM
+      trap - HUP INT TERM
       if [ -n "$files" ]; then
         die "plans conflict: '${S_NAME[$i]}' cannot be merged with $merged_names (conflicting files: $files). Nothing was created; split the overlapping work into one plan or run it in sequence." 6
       fi
@@ -1056,7 +1091,7 @@ Retry or accept them (or split them off into their own plan) first." 3
       plans_copy_taskdir "$p/tasks/$id" "$NEW/tasks/$id" || ok=0
     done
   done
-  [ "$ok" = 1 ] || { plans_undo; trap - INT TERM; die "could not write the combined plan" 3; }
+  [ "$ok" = 1 ] || { plans_undo; trap - HUP INT TERM; die "could not write the combined plan" 3; }
 
   # Options: a plan-wide choice carries over when every source made it identically; the
   # permission flags, session continuation, pre-review tests and review fixes only when every source chose them.
@@ -1139,7 +1174,7 @@ sys.exit(0 if key(sys.argv[1]) == key(sys.argv[2]) else 1)' "$p/profile.json" "$
 
   compute_waves "$NEW"
   write_results "$NEW"
-  trap - INT TERM
+  trap - HUP INT TERM
   # The integration worktree validates the combined result, so it needs what a task
   # worktree gets: whatever setup the repository asks for. Never fatal.
   mkdir -p "$NEW/tasks/_integration"
@@ -1272,8 +1307,7 @@ do_split() {
   # --- copy ------------------------------------------------------------------------
   plans_reset_undo
   PLANS_U_REPO="$REPO"; PLANS_U_PLAN="$NEW"; PLANS_U_WTR="$NEWWTR"
-  trap 'plans_undo; exit 130' INT TERM
-  git -C "$REPO" worktree prune >/dev/null 2>&1
+  trap 'plans_undo; exit 130' HUP INT TERM
   if [ -d "$NEW" ]; then PLANS_U_PLAN_NEW=0
   else mkdir -p "$NEW" || { plans_undo; die "could not create '$NEW'" 3; }; PLANS_U_PLAN_NEW=1
   fi
@@ -1281,7 +1315,7 @@ do_split() {
   else mkdir -p "$NEWWTR" || { plans_undo; die "could not create '$NEWWTR'" 3; }; PLANS_U_WTR_NEW=1
   fi
   plans_make_integration "$REPO" "$NEWBR" "$acc" "$NEWINT" \
-    || { plans_undo; trap - INT TERM; die "could not create $NEWBR and its worktree" 3; }
+    || { plans_undo; trap - HUP INT TERM; die "could not create $NEWBR and its worktree: $PLANS_U_WHY" 3; }
 
   local oldbr newbr oldwt newwt head_ref old_branches="" moved_wts=""
   for id in $(all_ids "$T"); do
@@ -1290,19 +1324,20 @@ do_split() {
     oldwt="$old_wtr/$id"; newwt="$NEWWTR/$id"
     git -C "$REPO" show-ref --verify --quiet "refs/heads/$oldbr" || continue   # never ran
     git -C "$REPO" branch "$newbr" "$oldbr" >/dev/null 2>&1 \
-      || { plans_undo; trap - INT TERM; die "could not create branch $newbr" 3; }
+      || { plans_undo; trap - HUP INT TERM; die "could not create branch $newbr" 3; }
     plans_journal branch "$newbr" ""
     old_branches="$old_branches $oldbr"
     if [ -e "$oldwt/.git" ]; then
       head_ref="$(git -C "$oldwt" symbolic-ref -q HEAD 2>/dev/null)"
+      forge_worktree_forget "$REPO" "$newwt"
       git -C "$REPO" worktree move "$oldwt" "$newwt" >/dev/null 2>&1 \
-        || { plans_undo; trap - INT TERM; die "could not move worktree $oldwt to $newwt" 3; }
+        || { plans_undo; trap - HUP INT TERM; die "could not move worktree $oldwt to $newwt" 3; }
       plans_journal move "$oldwt" "$newwt"
       moved_wts="$moved_wts $id"
       # Same commit, same index, same working tree: only the name HEAD points at changes.
       if [ "$head_ref" = "refs/heads/$oldbr" ]; then
         git -C "$newwt" symbolic-ref HEAD "refs/heads/$newbr" >/dev/null 2>&1 \
-          || { plans_undo; trap - INT TERM; die "could not switch $newwt to branch $newbr" 3; }
+          || { plans_undo; trap - HUP INT TERM; die "could not switch $newwt to branch $newbr" 3; }
         plans_journal head "$newwt" "$oldbr"
       fi
     fi
@@ -1347,14 +1382,14 @@ do_split() {
     plans_copy_taskdir "$PLAN/tasks/$id" "$NEW/tasks/$id" || ok=0
   done
   { echo "split from $PLAN"; echo "run_id $run_id"; echo "tasks $PICKED"; } > "$NEW/split-from.txt" || ok=0
-  [ "$ok" = 1 ] || { plans_undo; trap - INT TERM; die "could not write the new plan" 3; }
+  [ "$ok" = 1 ] || { plans_undo; trap - HUP INT TERM; die "could not write the new plan" 3; }
   compute_waves "$NEW"
   write_results "$NEW"
 
   # --- delete ----------------------------------------------------------------------
   # Only now does the source lose anything. From here an interrupt must NOT undo the move:
   # the new plan is complete, and undoing it would leave the source without its rows.
-  trap - INT TERM
+  trap - HUP INT TERM
   local srctmp="$PLAN/.tasks.tsv.split" marker="$PLAN/split-$(basename "$NEW").txt"
   # The source's groups lose the moved tasks, and are frozen again, before its tasks.tsv does: the
   # members that stay have the same rows in both. A failure puts them back.
@@ -1363,11 +1398,11 @@ do_split() {
     rm -rf "$gbak"; mkdir "$gbak" && cp -p "$PLAN/groups.tsv" "$gbak/groups.tsv" \
       && { [ ! -e "$PLAN/groups.frozen" ] || cp -p "$PLAN/groups.frozen" "$gbak/groups.frozen"; } \
       && plans_groups_py staying "$PLAN" "$PLAN" "$PICKED" >/dev/null 2>&1 \
-      || { plans_groups_restore "$PLAN" "$gbak"; plans_undo; trap - INT TERM; die "could not update the groups of '$PLAN'; nothing was moved" 3; }
+      || { plans_groups_restore "$PLAN" "$gbak"; plans_undo; trap - HUP INT TERM; die "could not update the groups of '$PLAN'; nothing was moved" 3; }
   fi
   if ! awk -F'\t' -v ids="$SEL" '/^#/ || !NF {print; next} index(ids, " " $1 " ") {next} {print}' "$T" > "$srctmp" \
      || ! mv "$srctmp" "$T"; then
-    rm -f "$srctmp"; plans_groups_restore "$PLAN" "$gbak"; plans_undo; trap - INT TERM
+    rm -f "$srctmp"; plans_groups_restore "$PLAN" "$gbak"; plans_undo; trap - HUP INT TERM
     die "could not update '$T'; nothing was moved" 3
   fi
   rm -rf "$gbak"

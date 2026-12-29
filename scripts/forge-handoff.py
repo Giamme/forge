@@ -76,6 +76,7 @@ import forge_infra  # noqa: E402
 import forge_registry  # noqa: E402
 import forge_flock  # noqa: E402
 import forge_legacy  # noqa: E402
+import forge_sandbox  # noqa: E402
 
 PARALLEL = str(SCRIPTS / 'forge-parallel.sh')
 SWEEP_OK = re.compile(r'P[0-3]')
@@ -268,11 +269,11 @@ def flags_section(plan):
 
 
 def scheduler_section(plan):
-    """scheduler.live names the pid; nothing here probes schedule.lock (a probe could fail a starting run)."""
+    """scheduler.live names the pid."""
     live = plan.json('scheduler.live') or {}
     holder = plan.json('schedule.holder') or {}
     pid = live.get('pid') if type(live.get('pid')) is int else None
-    return dict(live=forge_proc.still_running(pid, live.get('id')), pid=pid, started=live.get('started'),
+    return dict(live=forge_proc.record_runs(live, os.path.join(str(plan.path), 'schedule.lock')), pid=pid, started=live.get('started'),
                 holder=dict(pid=holder.get('pid'), command=holder.get('command'), at=holder.get('at')) if holder else None)
 
 
@@ -722,7 +723,7 @@ def resolve(args):
             raise Usage('not inside a git checkout: give a RUN_DIR or --repo DIR')
     found = newest_open_run(repo)
     if found is None:
-        raise Nothing(f'no active or unfinished run for {repo}')
+        raise Nothing(forge_registry.closed(repo) or f'no active or unfinished run for {repo}')
     return found
 
 
@@ -1033,7 +1034,7 @@ def save_diff(wt, dest):
     scratch = tempfile.mkdtemp(prefix='forge-handoff-index.')
     try:
         env = dict(git_env(), GIT_INDEX_FILE=os.path.join(scratch, 'index'))
-        git(wt, 'read-tree', 'HEAD', env=env, check=True)
+        forge_git.index_to_fill(wt, env['GIT_INDEX_FILE'], git_env())
         git(wt, 'add', '-A', env=env, check=True)
         diff = git(wt, 'diff', '--cached', '--binary', 'HEAD', env=env, check=True).stdout
         tmp = f'{dest}.{os.getpid()}.tmp'
@@ -1224,7 +1225,7 @@ def lock_holder(plan):
     except (OSError, ValueError):
         holder = None
     if isinstance(holder, dict) and isinstance(holder.get('command'), str) and holder['command'].isidentifier() \
-            and type(holder.get('pid')) is int and forge_proc.still_running(holder['pid'], holder.get('id')):
+            and type(holder.get('pid')) is int and forge_proc.record_runs(holder, os.path.join(str(plan), 'schedule.lock')):
         return f'forge-parallel.sh {holder["command"]} (pid {holder["pid"]})'
     return 'another forge command'
 
@@ -1394,6 +1395,12 @@ def main(argv=None):
     except Refused as error:
         print(f'forge handoff: {error}', file=sys.stderr)
         return 3
+    except OSError as error:
+        why = forge_sandbox.refusal(error, getattr(args, 'run_dir', None))
+        if why is None:
+            raise
+        print(f'forge handoff: {why}', file=sys.stderr)
+        return 1
 
 
 if __name__ == '__main__':

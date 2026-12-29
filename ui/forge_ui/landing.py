@@ -50,7 +50,8 @@ class _Kept:
             self.items.pop(key, None)
 
 
-_HAS, _SIZES, _MOVED, _COUNTS = _Kept(_KEPT), _Kept(_KEPT), _Kept(_KEPT), _Kept(_KEPT)
+_HAS, _FILES, _SIZES = _Kept(_KEPT), _Kept(_KEPT), _Kept(_KEPT)
+_MOVED, _COUNTS = _Kept(_KEPT), _Kept(_KEPT)
 _DIFFS, _BRINGS = _Kept(8), _Kept(8)    # these can be long
 
 
@@ -94,10 +95,19 @@ _OWN, _THEIRS = 'refs/heads/', 'refs/remotes/'     # the user's branches, and th
 # accepted commit -> the branch that was seen to have it: work merged by hand, or through a pull request, leaves no word
 # in forge's own files.
 _SEEN = _Kept(10000)
+# accepted commit -> the branch's commit that had each file of the run as the run left it: a merge that squashes leaves
+# nothing else to know it by.
+_SQUASHED = _Kept(_KEPT)
 
 
 def _seen_in(accepted):
     return _SEEN.get(accepted, lambda: None) or ''
+
+
+def seen(accepted):
+    """RunSummary's `landed` of a run whose work was found in a branch, else None. It is known from when git was asked."""
+    ref = _seen_in(accepted) if commit(accepted) else None
+    return _landed(ref) if ref else None
 
 
 def _saw(accepted, ref):
@@ -180,6 +190,11 @@ def _follows(repo, common, branch):
     return kept[1]
 
 
+def _tables(common):
+    """What tells the files that git keeps several branches in from what they were."""
+    return [_signed(common, 'packed-refs'), _signed(common, 'reftable', 'tables.list')]
+
+
 # (repository, branch) -> (what git's files of it were, the commits that git was asked about then)
 _LOOKED = {}
 
@@ -202,7 +217,8 @@ def _look_in(repo, ref, commits, at):
             _saw(one, ref)
         elif _seen_in(one) == ref:
             # name-rev goes by the commits' dates, so where a clock was wrong it may miss one that is there.
-            if _git(repo, 'merge-base', '--is-ancestor', one, ref, timeout=_LIST_TIMEOUT_S)[0]:
+            there = _SQUASHED.get(one, lambda: None) or one
+            if _git(repo, 'merge-base', '--is-ancestor', there, ref, timeout=_LIST_TIMEOUT_S)[0]:
                 _SEEN.drop(one)
 
 
@@ -215,7 +231,7 @@ def taken_into(repo, runs):
     if folders is None:
         return {}
     own, common = folders
-    tables = [_signed(common, 'packed-refs'), _signed(common, 'reftable', 'tables.list')]
+    tables = _tables(common)
     head = _checked_out(repo, own)
 
     def look_for(places):
@@ -238,6 +254,50 @@ def taken_into(repo, runs):
     look_for({one: filter(None, [_seen_in(one), *(_follows(repo, common, branch) for branch in near(one))])
               for one in runs if not _seen_in(one).startswith(_OWN)})
     return {one: _landed(_seen_in(one)) for one in runs if _seen_in(one)}
+
+
+def _files(repo, base, tip):
+    """The paths of what the run changed; None when git did not say."""
+    def ask():
+        code, out = _git(repo, 'diff', '--name-only', '-z', '--no-renames', base, tip, '--', '.', ':(exclude).forge')
+        return None if code != 0 else frozenset(name.decode('utf-8', 'replace') for name in out.split(b'\0') if name)
+    return _FILES.get((base, tip), ask)
+
+
+def _find(repo, ref, head, base, accepted):
+    """Whether the branch `ref` (None: none is checked out), now at the commit `head`, has all of a run's work: the commit
+    forge accepted, or each file that the run changed as it is there, which is what a merge that squashes leaves. It stays
+    so when they change later on. None when git did not say."""
+    has, then = _has(repo, head, accepted), _SQUASHED.get(accepted, lambda: None)
+    if has is False and then and _has(repo, head, then):
+        has = True
+    elif has is False and base:
+        files = _files(repo, base, accepted)
+        if files and _moved(repo, accepted, head, files) == frozenset():
+            has = True
+            _SQUASHED.drop(accepted)
+            _SQUASHED.get(accepted, lambda: head)
+    if has and ref:
+        _saw(accepted, ref)
+    elif has is False and ref and _seen_in(accepted) == ref:
+        _SEEN.drop(accepted)
+    return has
+
+
+def squashed_into(repo, branch, base, accepted):
+    """RunSummary's `landed` of a run that `forge integrate` could not take into `branch`, once somebody brought it there in
+    a commit of its own, else None: taken_into does not know such a one. Git is asked again when the branch moved."""
+    base, accepted, ref = commit(base), commit(accepted), _OWN + (branch or '')
+    folders = _folders(repo) if repo and os.path.isabs(repo) and os.path.isdir(repo) else None
+    if not accepted or not branch or folders is None:
+        return None
+    at = [*_tables(folders[1]), _signed(folders[1], *ref.split('/'))]
+    if _LOOKED.get((repo, ref, accepted)) != at:
+        _LOOKED[repo, ref, accepted] = at
+        head = _commit_of(repo, ref)
+        if head:
+            _find(repo, ref, head, base, accepted)
+    return seen(accepted)
 
 
 def _remote(repo, branch, head):
@@ -398,13 +458,9 @@ def landing(repo, base, accepted):
     head, branch = lines[0], lines[1]
     base, accepted = commit(base), commit(accepted)
     branch = None if branch == 'HEAD' else branch
-    has = _has(repo, head, accepted) if accepted else None
-    if has and branch:
-        _saw(accepted, _OWN + branch)
-    elif has is False and branch and _seen_in(accepted) == _OWN + branch:
-        _SEEN.drop(accepted)
+    has = _find(repo, branch and _OWN + branch, head, base, accepted) if accepted else None
     remote, theirs = _remote(repo, branch, head) if has is False else (None, None)
-    if theirs and not _has(repo, theirs, accepted):
+    if theirs and not _find(repo, _THEIRS + remote['branch'], theirs, base, accepted):
         remote = None
     return dict(branch=branch, has=has, remote=remote, dirty=_dirty(repo, head, None if has else accepted),
                 change=_size(repo, base, accepted) if base and accepted else None, hooks=_commit_hooks(repo))

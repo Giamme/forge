@@ -3,12 +3,15 @@ import userEvent from '@testing-library/user-event'
 import { useState, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Toaster } from '@/components/ui/toast'
 import { CLOSE_NOTICED_KEY, setAsked, useAsked } from './quit'
 import { WindowControls as Controls } from '@/workbench/WindowControls'
-import { desktop, droppedPaths, edgeAt, hearWindow, inDesktop, saysPaths, tellWindow, titleBar, watchDesktop, windowCommand } from './desktop'
+import { desktop, droppedPaths, edgeAt, hearWindow, inDesktop, saysPaths, showPlace, tellWindow, titleBar, watchDesktop, windowCommand } from './desktop'
 import { inAppWindow, watchOutsideLinks } from './outside'
+import { applyTheme } from '@/theme/theme'
 import tokens from '@/theme/tokens.json'
 import { FakeWebSocket, fakeSocket, Providers } from '@/test/fakes'
+import { systemMode } from '@/test/system-mode'
 import { PrefsStore } from './prefs'
 import { saveDownload, saveText } from './save'
 
@@ -97,7 +100,7 @@ describe('the desktop window', () => {
       open('linux')
       expect(sent).toEqual([`forge:ground:${desk.dark}:system`, 'wails:event:emit:forge:window:ready'])
       sent = []
-      root.dataset.theme = 'light'
+      applyTheme('light')
       await change(sheet.light, '1')
       await change(desk.light, '2') // slid on: only the last colour is told
       expect(sent).toEqual([])
@@ -112,8 +115,38 @@ describe('the desktop window', () => {
       expect(sent).toHaveLength(1)
     } finally {
       vi.useRealTimers()
-      delete root.dataset.theme
+      applyTheme('system')
       delete root.dataset.paletteRev
+      document.body.removeAttribute('style')
+    }
+  })
+
+  // Until the window hears it, the page finds the system as light or as dark as the theme was.
+  it('is told at once that the page goes with the system', async () => {
+    vi.useFakeTimers()
+    const desk = tokens.color.tokens.find((token) => token.name === 'desk')!.value
+    const turn = systemMode('dark')
+    try {
+      document.body.style.backgroundColor = desk.dark
+      applyTheme('dark')
+      open('darwin')
+      expect(sent[0]).toBe(`forge:ground:${desk.dark}`)
+      sent = []
+      await act(async () => applyTheme('system'))
+      expect(sent).toEqual([`forge:ground:${desk.dark}:system`])
+      document.body.style.backgroundColor = desk.light
+      turn('light') // as the window lets go of the theme's side
+      expect(sent).toHaveLength(1)
+      vi.advanceTimersByTime(200)
+      expect(sent[1]).toBe(`forge:ground:${desk.light}:system`)
+      document.documentElement.dataset.theme = 'dark' // the theme's editor shows the other side
+      document.body.style.backgroundColor = desk.dark
+      await act(async () => {})
+      vi.advanceTimersByTime(200)
+      expect(sent[2]).toBe(`forge:ground:${desk.dark}:system`)
+    } finally {
+      vi.useRealTimers()
+      applyTheme('system')
       document.body.removeAttribute('style')
     }
   })
@@ -156,6 +189,24 @@ describe('the desktop window', () => {
     expect(window.__forgeCommand).toBeUndefined()
     tellWindow('quit') // a browser
     expect(sent).toHaveLength(1)
+  })
+
+  it('hands two fingers that pinch, where the web view says nothing of them, to what lies under the pointer', () => {
+    open('linux')
+    const heard = vi.fn()
+    const quiet = hearWindow(heard)
+    const canvas = document.body.appendChild(document.createElement('canvas'))
+    const turned = vi.fn()
+    canvas.addEventListener('wheel', ({ ctrlKey, deltaY }) => turned(ctrlKey, Math.exp(-deltaY / 100)))
+    document.elementFromPoint = (x, y) => (x === innerWidth / 4 && y === innerHeight / 2 ? canvas : null)
+    window.__forgeCommand!({ kind: 'pinch', times: 1.5, x: 0.25, y: 0.5 })
+    expect(turned).toHaveBeenCalledExactlyOnceWith(true, expect.closeTo(1.5))
+    window.__forgeCommand!({ kind: 'pinch' }) // a window that says no more
+    expect(turned).toHaveBeenCalledTimes(1)
+    expect(heard).not.toHaveBeenCalled()
+    quiet()
+    canvas.remove()
+    Reflect.deleteProperty(document, 'elementFromPoint')
   })
 
   it('says where dropped files are, which the page asks with the key that no extension has', async () => {
@@ -431,5 +482,33 @@ describe('in the desktop window', () => {
     expect(post).toHaveBeenCalledWith('/app/save-file', { from: '/api/runs/0123456789ab/export' })
     post.mockRejectedValue(new Error('the disk is full'))
     expect(await saveDownload('/api/runs/0123456789ab/export')).toBe(false)
+  })
+
+  it('one that is saved can be shown where it lies, and what does not show is said', async () => {
+    render(<Toaster />)
+    open('darwin')
+    act(() => window.__forgeWindowState?.({ folders: true, key: 'KEY7' }))
+    post.mockResolvedValue({ name: 'layout.json', path: '~/Downloads/layout.json' })
+    await act(async () => void (await saveText('layout.json', '{}')))
+    sent = []
+    await userEvent.click(await screen.findByRole('button', { name: 'Show in Finder' }))
+    const [word] = sent.filter((message) => message.startsWith('forge:show:'))
+    const id = /^forge:show:KEY7:(\d+):~\/Downloads\/layout\.json$/.exec(word ?? '')?.[1]
+    expect(id).toBeTruthy()
+    await act(async () => window.__forgeCommand?.({ kind: 'shown', id, why: 'gone' }))
+    expect(await screen.findByText('Nothing is there')).toBeVisible()
+  })
+
+  it('the window says when a file shows, and when nobody shows it', async () => {
+    open('linux')
+    act(() => window.__forgeWindowState?.({ folders: true, key: 'KEY7' }))
+    const answers = async (why?: string) => {
+      const shown = showPlace('~/code/shop')
+      window.__forgeCommand?.({ kind: 'shown', id: sent.at(-1)!.split(':')[3], why })
+      return shown
+    }
+    expect(await answers()).toBeNull()
+    expect(await answers('gone')).toBe('gone')
+    expect(await answers('none')).toBe('none')
   })
 })
