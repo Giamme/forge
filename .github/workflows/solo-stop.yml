@@ -1,0 +1,31 @@
+name: A solo run's stop on Windows
+on:
+  push:
+    branches: [ci/windows-solo-stop]
+permissions:
+  contents: read
+jobs:
+  loop:
+    name: ${{ matrix.trace }} ${{ matrix.n }}
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4]
+        trace: [plain, traced]
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.x'
+      - env:
+          TRACED: ${{ matrix.trace }}
+        run: |
+          cd tests
+          for k in 1 2 3; do python3 -W ignore ../ci-probe/solo_loop.py 900 > ../loop$k.txt 2>&1 & done
+          wait
+          cat ../loop?.txt | cut -c1-300
