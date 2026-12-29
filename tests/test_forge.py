@@ -69,11 +69,11 @@ if os.environ.get('CWDS'):
 if os.environ.get('SEES'):
  with open(os.environ['SEES'], 'a') as f: f.write(role+' '+' '.join(sorted(n for n in os.listdir('.') if n != '.git'))+'\\n')
 # 'detached': a tool command in a session of its own, holding a child, as a test runner's web server
-# does (#129). Started before any sleep, so a timeout finds it running.
+# does (#129). Started before any sleep, so a timeout finds it running. It tells its own number first: whoever sees the child's
+# finds both.
 if sc.get('detached'):
  import subprocess; dp = os.environ['SCENARIO']+'.detpid'
- q = subprocess.Popen(['/bin/sh','-c','sleep 60 & echo $! > "$0.child"; wait', dp], start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
- pathlib.Path(dp).write_text(str(q.pid))
+ subprocess.Popen(['/bin/sh','-c','echo $$ > "$0"; sleep 60 & echo $! > "$0.child"; wait', dp], start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 # 'half': what the implementer has written by then, as one that is stopped in the middle of its work.
 if sc.get('half') and not qa: pathlib.Path(name).write_text(sc['half']+'\\n')
 if sc.get('sleep'): time.sleep(sc['sleep'])
