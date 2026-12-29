@@ -218,7 +218,8 @@ forge dash install
 forge dash open
 ```
 
-From then on it opens by its icon as well, like any other program on your computer.
+From then on it opens by its icon as well, like any other program on your computer. It tells you when
+a newer forge is out, and brings it when you say so.
 
 <p align="center">
   <img src="dash/docs/media/run.webp" width="880" alt="The dashboard app on a run's page: the area bar and the runs in the sidebar, the run's stages and its tasks, the picked task beside them, and its session below.">

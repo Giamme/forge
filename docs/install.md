@@ -65,6 +65,9 @@ npm install -g @giamme/forge@latest
 forge install
 ```
 
+[The app](dashboard.md) tells you when a newer forge is out. **Update…** in its Settings, About runs the
+same two commands and brings the next app with them ([Updates](dashboard.md#updates)).
+
 The links point into npm's global package directory, so they keep working across updates;
 `forge install` refreshes antigravity's copied plugin. Under nvm, that directory belongs to
 one Node version: after switching Node, install forge on the new one and run `forge install`
