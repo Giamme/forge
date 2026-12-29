@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -178,7 +179,7 @@ func TestAnInstallFromTheIndexIsPinnedAndFollowsTheIndex(t *testing.T) {
 func TestAnExtensionForANewerForgeWaitsForIt(t *testing.T) {
 	r, file := indexLab(t)
 	first := r.commit("ext", fromRepo)
-	later := r.commit("ext", strings.Replace(fromRepo, `"forge_dash_extension": 1`, `"forge_dash_extension": 2, "holograms": []`, 1))
+	later := r.commit("ext", strings.Replace(fromRepo, `"forge_dash_extension": 1`, `"forge_dash_extension": `+strconv.Itoa(Version+1)+`, "holograms": []`, 1))
 	list := func(commit string, contract int) {
 		entry := map[string]any{"id": "shared", "repo": "acme/tools", "path": "ext", "commit": commit}
 		if contract > 0 {
@@ -197,7 +198,7 @@ func TestAnExtensionForANewerForgeWaitsForIt(t *testing.T) {
 		return x.Extensions[0]
 	}
 
-	list(later, 2)
+	list(later, Version+1)
 	if !marked().Newer {
 		t.Fatal("the index does not say that it needs a newer forge")
 	}
@@ -229,7 +230,7 @@ func TestAnExtensionForANewerForgeWaitsForIt(t *testing.T) {
 	if _, err := l.m.Allow(e.Key, "", e.Digest); err != nil {
 		t.Fatal(err)
 	}
-	list(later, 2)
+	list(later, Version+1)
 	for _, look := range []bool{true, false} {
 		if u, _, err := l.m.Update(context.Background(), e.Key, "", look); !errors.Is(err, ErrNewer) || u.Updated {
 			t.Fatalf("look %v: %+v %v", look, u, err)

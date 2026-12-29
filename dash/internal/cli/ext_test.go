@@ -383,7 +383,7 @@ func TestTheIndexIsListedWithWhatEachBringsAlong(t *testing.T) {
 			           {"id": "small", "title": "Small", "license": "MIT", "size": 0, "hosts": []}],
 			"local": [{"id": "comfyui", "title": "ComfyUI", "port": 8188, "optional": true}]`),
 		entry("plain", ""),
-		entry("later", `, "contract": 2`),
+		entry("later", `, "contract": `+strconv.Itoa(extensions.Version+1)),
 	}, ",") + `]}`
 	if err := os.WriteFile(file, []byte(index), 0o600); err != nil {
 		t.Fatal(err)

@@ -129,6 +129,16 @@ and exits with 5 when one met a problem.
 While `dev` loads a folder, an installed extension with the same id stands back, and the one being written runs in its
 place, with a card of its own; once `dev` ends, the installed one is there again.
 
+### Which forge it needs
+
+`forge_dash_extension` in the manifest is the version of the contract that an extension needs. A forge that is older does
+not put it in, and says that it needs a newer one. Write the lowest that has what you use: each forge takes the older ones too.
+
+| Version | From forge | What came with it |
+|---|---|---|
+| `1` | 0.50 | everything that is in no row below |
+| `2` | the one after 0.50 | `commit` in `ui.start_run`, and the colour `--fd-chip` |
+
 ### With TypeScript or React
 
 Nothing has to be built: every extension of forge's is plain modules, the design board and the 3D modeller too, and the
@@ -682,9 +692,9 @@ asks for, and what is different in the rest, such as the words of a tool for you
 problem is not put in, and the app says which. One from the index follows the commit the index pins,
 never a newer one upstream.
 
-One that is made for a newer forge than yours is not put in either: the index says **Needs a newer
-forge** where it would offer the install, and the one that you have goes on as it is until you update
-forge.
+One that is made for a newer forge than yours is not put in either, by the version of the contract in its
+manifest ([Which forge it needs](#which-forge-it-needs)): the index says **Needs a newer forge** where it
+would offer the install, and the one that you have goes on as it is until you update forge.
 
 The fetch runs `git` with no history, no hooks, no credential helper and only the https protocol.
 The app keeps where it came from in a `.forge-origin.json` beside the manifest; dot files are never
@@ -1560,7 +1570,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 
 | Field | Type | Needed | Rule | What it is |
 |---|---|---|---|---|
-| `forge_dash_extension` | constant | yes | `1` | The contract's version. |
+| `forge_dash_extension` | one of the values | yes | `1`, `2` | The version of the contract that it needs: 1, or 2 for what came with it. |
 | `id` | string | yes | `^[a-z][a-z0-9-]{1,31}$` | Unique among installed extensions. Panel ids become ext.&lt;id>.&lt;panel>. |
 | `name` | string | yes | not empty; at most 60 characters | Shown as plain text. |
 | `about` | string |  | at most 600 characters | One paragraph, shown as plain text on the consent card. |
