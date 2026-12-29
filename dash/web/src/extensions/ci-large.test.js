@@ -501,6 +501,14 @@ describe('a log', () => {
     expect([log().hole, log().lines.filter(({ text }) => text.startsWith('It goes on')).length]).toEqual([null, 20_000])
   })
 
+  it('that is far too much has what its failed step wrote in the middle of it, as the step wrote it', async () => {
+    const wrote = ['\u001b[31mno member named dusk\u001b[39m in Sky', "grep -c '^[[:space:]]' sky.txt", '##[error]Process completed with exit code 2.']
+    const { log } = await logOf([step(60, [wide(9000)]), step(5, wrote, { out: 'failure' }), ['Keep the notes', 60, [wide(9000)], { always: true }]])
+    expect(log().hole).toBeTruthy()
+    const { from, to } = log().parts.find((part) => part.step.state.bad)
+    expect(log().lines.slice(from, to).map(({ raw }) => raw)).toEqual(['Run make', 'make', '', ...wrote.slice(0, 2), 'Process completed with exit code 2.'])
+  })
+
   it('with a line that is thousands of letters long shows its beginning, and copies all of it', async () => {
     const long = `${'x'.repeat(12_000)}.ts:4:2: far to the right`
     let id
