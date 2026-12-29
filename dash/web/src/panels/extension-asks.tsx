@@ -9,7 +9,7 @@ import { PathWords } from '@/components/forge/path-words'
 import { Shown } from '@/components/forge/shown'
 import { Badge } from '@/components/ui/badge'
 import { askGroups, commandsOf, shortLine, talksOf, toolsOf, type AskGroup } from '@/lib/extension-asks'
-import type { CardKind, CardLine } from '@/lib/extension-card'
+import { asksElse, type CardKind, type CardLine } from '@/lib/extension-card'
 import type { Difference } from '@/lib/extension-differs'
 import { cn } from '@/lib/utils'
 
@@ -169,19 +169,18 @@ function Final({ line }: { line: CardLine }) {
   return line.tone === 'destructive' ? <Badge variant="warn">No undo</Badge> : null
 }
 
-// ChangedLines is the card of one that asks for something else than you allowed: what is new, what reads as before
-// with something else behind it, and what it asks for no more. How a line changed stands in front of it, all in one
-// column, so that the lines themselves begin at one edge.
+// ChangedLines is the card of one that asks for something else than you allowed: what is new, what it had before and
+// changed, and what it asks for no more. How a line changed stands in front of it, all in one column, so that the lines
+// themselves begin at one edge.
 export function ChangedLines({ lines }: { lines: readonly CardLine[] }) {
   const others = lines.filter((line) => line.change === 'other').length
   return (
     <ul className="m-0 grid list-none grid-cols-[max-content_minmax(0,1fr)] gap-x-2.5 gap-y-3 p-0">
       {lines.map((line) => {
-        const [word, variant] = CHANGES[line.change ?? 'other']
         const gone = line.change === 'gone'
         return (
           <li key={`${line.key}:${line.change ?? ''}`} data-kind={line.kind} className="col-span-2 grid grid-cols-subgrid items-baseline">
-            <Badge variant={variant}>{word}</Badge>
+            <Badge variant={asksElse(line) && !gone ? 'warn' : 'label'}>{CHANGES[line.change ?? 'other']}</Badge>
             <div className="flex min-w-0 flex-col gap-0.5">
               <span className={cn('flex flex-wrap items-baseline gap-x-2 text-body text-pretty', gone ? 'text-muted-foreground' : 'text-ink')}>
                 {gone ? <del>{line.text}</del> : line.text}
@@ -192,7 +191,7 @@ export function ChangedLines({ lines }: { lines: readonly CardLine[] }) {
                   <CommandWords text={line.code} />
                 </code>
               )}
-              {line.differs && <Differences differs={line.differs} open={others <= FEW} />}
+              {line.differs && <Differences differs={line.differs} open={others <= FEW || asksElse(line)} />}
             </div>
           </li>
         )
@@ -201,13 +200,13 @@ export function ChangedLines({ lines }: { lines: readonly CardLine[] }) {
   )
 }
 
-const CHANGES = { new: ['New', 'warn'], other: ['Changed', 'label'], gone: ['No longer', 'label'] } as const
+const CHANGES = { new: 'New', other: 'Changed', gone: 'No longer' } as const
 
 // The kinds whose code says more than the words: a command line, a program's path, a call, a model's license. Of the
 // others it is a name out of the extension's file, or in the words already.
 const SAYS_MORE: ReadonlySet<CardKind> = new Set<CardKind>(['program', 'action', 'trigger', 'call', 'model'])
 
-const FEW = 4 // so many changed lines show their differences at once; more fold them
+const FEW = 4 // so many changed lines show their differences at once; more fold them, but never another command
 
 // Differences are what is different behind a line, each in full. A letter that nobody would see stands there by its
 // number.
@@ -217,8 +216,8 @@ function Differences({ differs, open }: { differs: readonly Difference[]; open: 
       {differs.map((one, i) => (
         <div key={i} className="flex flex-col gap-0.5">
           <dt className="text-body font-semibold text-ink">{one.what}</dt>
-          {one.was !== undefined && <Side word="was" text={one.was} />}
-          {one.now !== undefined && <Side word="now" text={one.now} />}
+          {one.was !== undefined && <Side word="was" text={one.was} command={one.command} />}
+          {one.now !== undefined && <Side word="now" text={one.now} command={one.command} />}
         </div>
       ))}
     </dl>
@@ -234,13 +233,19 @@ function Differences({ differs, open }: { differs: readonly Difference[]; open: 
   )
 }
 
-function Side({ word, text }: { word: 'was' | 'now'; text: string }) {
+function Side({ word, text, command }: { word: 'was' | 'now'; text: string; command?: boolean }) {
   return (
     <dd className={cn('m-0 grid grid-cols-[30px_minmax(0,1fr)] text-body text-pretty wrap-anywhere', word === 'was' ? 'text-muted-foreground' : 'text-ink')}>
       <span className="mono-meta leading-[inherit] text-muted-foreground">{word}</span>
-      <span>
-        <Shown text={text} />
-      </span>
+      {command ? (
+        <code className="mono-code whitespace-pre-wrap">
+          <CommandWords text={text} />
+        </code>
+      ) : (
+        <span>
+          <Shown text={text} />
+        </span>
+      )}
     </dd>
   )
 }
