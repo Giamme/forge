@@ -70,6 +70,9 @@ A test may not call GitHub, so what follows is easily broken without a red test.
   somebody looks for them. One that is not among those that were read is not called deleted.
 - **A log may be larger than the 4 MB that the app takes of an answer.** GitHub's store for logs gives any bytes of one
   (`Range`): up to 16 MB it is put together whole, and past that there is a hole in the middle that reads on.
+- **A log has a terminal's codes in it,** for its colours. `gh api` refuses to print them since 2.97 unless it is told that
+  they may come, which the app does (`runRead` in `act.go`). `gh run view` writes them in letters since 2.92, and
+  `parts.js` reads them back.
 - **A matrix has up to 256 jobs.** Those of one kind stand in a line that opens, with the ones that failed in it.
 - **A run that could not start has no job and no log.** `flows.js` reads its file and names the line that is wrong.
 
