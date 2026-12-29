@@ -79,6 +79,18 @@ func (p *unixProgram) size() (cols, rows int, err error) {
 	return cols, rows, err
 }
 
+// readsKeys says whether the program takes each key as it is pressed, as a shell does at its prompt. The terminal shows none
+// by itself then.
+func (p *unixProgram) readsKeys() bool {
+	keys := false
+	_ = p.open(func() error {
+		mode, err := unix.IoctlGetTermios(int(p.master.Fd()), readTermios)
+		keys = err == nil && mode.Lflag&unix.ICANON == 0
+		return err
+	})
+	return keys
+}
+
 func (p *unixProgram) Pid() int { return p.sid }
 
 func (p *unixProgram) Wait() int {

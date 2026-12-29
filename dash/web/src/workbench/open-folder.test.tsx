@@ -6,6 +6,7 @@ import { toast } from '@/components/ui/toast'
 import { syncPanels, type Extension } from '@/lib/extensions'
 import { ForgeData } from '@/lib/forgedata'
 import type { ProjectRow } from '@/lib/projects'
+import { appWindow } from '@/test/app-window'
 import { fakeSocket, Providers, stubFetch } from '@/test/fakes'
 import { mountWorkbench, type Mounted } from '@/test/workbench'
 import { WorkbenchProvider } from './context'
@@ -123,14 +124,17 @@ describe('a project that is taken off the list', () => {
   const undo = (said: { mock: { calls: unknown[][] } }) => act(async () => ((said.mock.calls[0][0] as { actionProps: { onClick: () => void } }).actionProps.onClick()))
 
   it('leaves its own page, and Undo brings both back', async () => {
+    const own = appWindow('darwin')
     const { store, said, sent } = await open('#/projects/aaaaaaaa', { projects: [SHOP] })
     await act(() => takeOff(store, new ForgeData(fakeSocket()), SHOP))
+    expect(own.said('forge:projects')).toHaveLength(1) // a Mac's menu bar and its Dock list them too
     expect(sent('/app/projects/close')).toEqual([{ root: '/home/me/shop' }])
     expect(window.location.hash).toBe('#/projects/all')
     expect(said).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: 'shop is off the list', description: 'Its folder stays as it is.' }))
     await undo(said)
     await waitFor(() => expect(window.location.hash).toBe('#/projects/aaaaaaaa'))
     expect(sent('/app/projects/open')).toEqual([{ path: '/home/me/shop' }])
+    expect(own.said('forge:projects')).toHaveLength(1)
   })
 
   it('in the list stays there, with Undo too', async () => {

@@ -284,9 +284,7 @@ func (m *Manager) Open(req OpenRequest) (Info, error) {
 	s.run()
 	m.changed()
 	if req.Typed != "" {
-		// The shell reads it as typeahead once its prompt is up; nothing presses Enter.
-		typed := []byte(req.Typed)
-		time.AfterFunc(typedDelay, func() { _ = s.Write(typed) })
+		go s.typeAtPrompt([]byte(req.Typed)) // nothing presses Enter
 	}
 	if req.Prompt != "" {
 		prompt := []byte(req.Prompt)
@@ -339,12 +337,56 @@ func (m *Manager) Type(id, text string) error {
 // MaxTyped is the longest line Typed may hold.
 const MaxTyped = 1000
 
-// typedDelay is how long Typed waits for the shell to start; promptDelay how long Prompt waits for a
-// harness, which takes longer to draw its input.
-var (
-	typedDelay  = 400 * time.Millisecond
-	promptDelay = 2 * time.Second
+// Typed waits until the shell is at its prompt, on a terminal that has the size of its tile. Typed before, the line stands above
+// the prompt too, and a shell that hears of another size after draws it again over what stands there.
+const (
+	typedStill = 150 * time.Millisecond // that the size has not changed
+	typedQuiet = 400 * time.Millisecond // that a shell has been silent of which nobody can tell when it reads a line
+	typedLook  = 25 * time.Millisecond
 )
+
+// typedMost is how long it waits at most, also where no page shows the terminal.
+var typedMost = 6 * time.Second
+
+// noEditor are the shells that have the terminal take a line for them.
+var noEditor = []string{"sh", "dash", "ash"}
+
+// promptDelay is how long Prompt waits for a harness to draw its input.
+var promptDelay = 2 * time.Second
+
+// typeAtPrompt types a line into a shell that has just been started.
+func (s *Session) typeAtPrompt(line []byte) {
+	most := time.NewTimer(typedMost)
+	defer most.Stop()
+	look := time.NewTicker(typedLook)
+	defer look.Stop()
+	for waits := true; waits && !s.atPrompt(); {
+		select {
+		case <-look.C:
+		case <-most.C:
+			waits = false
+		case <-s.done:
+			return
+		}
+	}
+	_ = s.Write(line)
+}
+
+// atPrompt says whether the shell reads a line, on a terminal whose size a page has given it and left alone for a moment.
+func (s *Session) atPrompt() bool {
+	s.mu.Lock()
+	fitted, printed := s.fitted, s.printed
+	s.mu.Unlock()
+	if fitted.IsZero() || time.Since(fitted) < typedStill {
+		return false
+	}
+	prog, says := s.prog.(interface{ readsKeys() bool })
+	if says && prog.readsKeys() {
+		return true
+	}
+	quiet := !printed.IsZero() && time.Since(printed) >= typedQuiet
+	return quiet && (!says || slices.Contains(noEditor, programName(s.command[0])))
+}
 
 // TypedLine says whether text can be typed into a shell without running anything: one line of
 // printable characters.
@@ -536,12 +578,14 @@ type Session struct {
 	again   int // how many looks since the last output or input found the shell itself in front
 	front   int // the process group in front, and since when
 	fronted time.Time
-	runs    string // the command it is, once it has run a moment
-	folder  string // where the program is
+	runs    string    // the command it is, once it has run a moment
+	folder  string    // where the program is
+	printed time.Time // when it last printed something
 
 	resizing   sync.Mutex
 	cols, rows int         // guarded by mu; changed under resizing
 	sizeCheck  *time.Timer // guarded by mu
+	fitted     time.Time   // when a page last gave it another size, or its first; guarded by mu
 	redrawing  bool        // the program has another size for a moment (redraw); guarded by mu
 
 	input     chan []byte
@@ -626,6 +670,7 @@ func (s *Session) append(p []byte) {
 			s.ring.each(cut, func(old []byte) { s.lost.write(old) })
 			s.ring.drop(cut)
 			s.ring.write(p)
+			s.printed = time.Now()
 			changed := s.hear(s.all.write(p))
 			s.stir()
 			s.notify()
@@ -789,6 +834,9 @@ func (s *Session) Resize(cols, rows int) error {
 	defer s.resizing.Unlock()
 	s.mu.Lock()
 	same := s.closing || (cols == s.cols && rows == s.rows)
+	if !same || s.fitted.IsZero() {
+		s.fitted = time.Now()
+	}
 	if !same {
 		s.cols, s.rows = cols, rows
 		if s.sizeCheck == nil {
