@@ -260,9 +260,11 @@ nothing). INVALIDATED results never merge; `retry` re-runs only QA while the wor
 Configure combined executable checks with `run <plan> --verify '<command>'` (also accepted by
 `retry`), or a shell command file at `<repo>/.forge/verify`. Commands execute under Bash from
 the integration checkout. Of a text with several lines each command has to pass: all of them run, in one shell, the
-exit code is that of the first that failed, and the log ends with those that did (`npm run lint || true` may fail). A text
-that says by itself when it fails is run as it is: one with `set -e`, `exit`, `$?` or a here-document. Forge records `verification.command`, `.log`, `.exit`, `.fingerprint`
-and `.status` in the plan directory. Failed checks or source changes fail the run. With no
+exit code is that of the first that failed, and the log ends with those that did (`npm run lint || true` may fail). A line
+can ask first whether there is something to do (`[ -d web ] && npm test`, `command -v shellcheck >/dev/null && …`): where
+the answer is no, nothing failed. The last line counts as Bash has it, so there such a line fails. A text that says by
+itself when it fails is run as it is: one with `set -e`, `exit`, `$?` or a here-document. Forge records
+`verification.command`, `.log`, `.exit`, `.fingerprint` and `.status` in the plan directory. Failed checks or source changes fail the run. With no
 command, the result is explicitly UNVERIFIED. A `retry` that leaves tasks still to run
 (PENDING or BLOCKED) skips its verification and says so: the `run` that dispatches them verifies
 the integration branch at its end, and `integrate` verifies its candidate. Neither verifies a

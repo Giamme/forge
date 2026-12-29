@@ -233,6 +233,8 @@ type Manager struct {
 	reads   sync.WaitGroup
 	ended   context.Context
 	end     context.CancelFunc
+	// oldGH are the programs gh, by their path, that do not know printCodes.
+	oldGH map[string]bool
 	// net is how net.fetch reaches the network; secretMu guards the secrets files.
 	net      netConfig
 	secretMu sync.Mutex
@@ -310,7 +312,7 @@ func Open(opts Options) (*Manager, string) {
 		opts.Data = filepath.Join(filepath.Dir(opts.Consent), "extension-data")
 	}
 	m := &Manager{opts: opts, consent: map[string]record{}, hashes: map[string]hashed{}, checks: map[string]*verdict{}, keys: map[string]string{},
-		live: map[string]Extension{}, runtime: map[string][]Problem{}, reading: map[string]int{}, net: defaultNet(), ownMost: OwnMax, heads: newKey(),
+		live: map[string]Extension{}, runtime: map[string][]Problem{}, reading: map[string]int{}, oldGH: map[string]bool{}, net: defaultNet(), ownMost: OwnMax, heads: newKey(),
 		file: userfile.File{Path: opts.Consent, Name: "the extensions' consent file", Most: MaxConsent}}
 	m.ended, m.end = context.WithCancel(context.Background())
 	if opts.Models != "" {

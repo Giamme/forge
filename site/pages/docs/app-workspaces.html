@@ -1,0 +1,70 @@
+<!--
+title: Pages, workspaces and keys
+description: Find your way in the dashboard app: the bar and the sidebar, pages you can rearrange with undo, workspaces of your own, the command palette, and the keys worth knowing.
+source: docs/dashboard.md
+area: workspaces
+-->
+<h1>Pages, workspaces and keys</h1>
+<p class="lede">Every page can be arranged as you like, and each change can be taken back. A workspace is a page that is yours from the start.</p>
+
+<h2>The bar and the sidebar</h2>
+<p>The areas are on <kbd>Ctrl 1</kbd> to <kbd>Ctrl 7</kbd>, or <kbd>Alt Shift 1</kbd> to <kbd>7</kbd> in a browser tab. A tile brings you back to where you last were in that area, and a second press goes to its first page. <kbd>Ctrl B</kbd> hides the sidebar.</p>
+<p><strong>+</strong> below the areas pins a view of your own: a workspace, a page, a filter such as the runs that need you, or a project, each with a name and an icon.</p>
+
+<h2>Rearrange a page</h2>
+<p>A page has a main part, a detail pane on the right and a drawer below. Drag a tab to split, move or float it: where it would land is lit, and says in words what comes of it. <strong>Add panel</strong> lists every panel with what it shows.</p>
+<ul>
+  <li>Each change says what it did, with <strong>Undo</strong>. The page's menu takes back the last twenty.</li>
+  <li><strong>Reset</strong> brings back the page as it came. <strong>Lock this page</strong> keeps it as it is.</li>
+  <li><strong>Maximise</strong>, or a double click on a tab, gives one panel the whole page.</li>
+</ul>
+
+<h2>Workspaces</h2>
+<figure class="shot module">
+  <img class="in-dark" src="../assets/app/app-desk.webp" width="1920" height="1200" alt="A workspace named Review desk: a task&#x27;s diff with a finding under its line, the run&#x27;s verification and files on the right, and a terminal below where the tests pass.">
+  <img class="in-light" src="../assets/app/app-desk-light.webp" width="1920" height="1200" alt="A workspace named Review desk: a task&#x27;s diff with a finding under its line, the run&#x27;s verification and files on the right, and a terminal below where the tests pass.">
+  <figcaption><b>Review desk</b><span>One of the six ready workspaces, showing the run picked in Shows.</span></figcaption>
+</figure>
+<p>A workspace is a page of your own, with any panels, under a name. <strong>Shows</strong>, in its header, picks the run that its panels show. Start from a ready one, from a blank page, or from a file that somebody exported:</p>
+<table>
+  <thead><tr><th>Workspace</th><th>What it is for</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Watch the runs</strong></td><td>Every run beside the tasks of the one you pick, and what waits for you.</td></tr>
+    <tr><td><strong>Review desk</strong></td><td>The changes large, with the checks and the findings beside them and a terminal under them.</td></tr>
+    <tr><td><strong>Session and run</strong></td><td>A harness session of yours beside the tasks, the changes and the map of the run it is about.</td></tr>
+    <tr><td><strong>Plan with the project</strong></td><td>A goal talked over with a model, with the project's findings and memory beside it.</td></tr>
+    <tr><td><strong>Second screen</strong></td><td>The cloud of every run, what waits for you and the runs at work, to leave open on another monitor.</td></tr>
+    <tr><td><strong>This machine</strong></td><td>The harnesses and what uses each, the worktrees that runs left, and the disk.</td></tr>
+  </tbody>
+</table>
+<p><strong>Save as a workspace</strong>, in the menu of any page, keeps that page as one.</p>
+
+<h2>The palette</h2>
+<figure class="shot module">
+  <img class="in-dark" src="../assets/app/app-palette.webp" width="1920" height="1200" loading="lazy" alt="The command palette with the word auth typed: places to go, a command to follow the run, the run itself, and its tasks.">
+  <img class="in-light" src="../assets/app/app-palette-light.webp" width="1920" height="1200" loading="lazy" alt="The command palette with the word auth typed: places to go, a command to follow the run, the run itself, and its tasks.">
+  <figcaption><b>Ctrl K</b><span>Type a few letters, and it finds the rest.</span></figcaption>
+</figure>
+<p><kbd>Ctrl K</kbd> finds every place, run, task, project, setting and command by name, also with a letter or two wrong. A goal written there in a few words starts a run. An address of the app, pasted, goes to what it shows.</p>
+
+<h2 id="keys">Keys worth knowing</h2>
+<p><kbd>?</kbd> lists all of them. On a Mac, Cmd takes the place of Ctrl and Option that of Alt.</p>
+<table>
+  <thead><tr><th>Keys</th><th>What they do</th></tr></thead>
+  <tbody>
+    <tr><td><kbd>Ctrl K</kbd></td><td>the palette</td></tr>
+    <tr><td><kbd>Ctrl F</kbd></td><td>look for words on the page, in the app's own window</td></tr>
+    <tr><td><kbd>Ctrl 1</kbd> to <kbd>Ctrl 7</kbd></td><td>the areas of the bar</td></tr>
+    <tr><td><kbd>Alt Shift N</kbd></td><td>start a run</td></tr>
+    <tr><td><kbd>Alt Shift A</kbd></td><td>the next thing that waits for you</td></tr>
+    <tr><td><kbd>Alt Shift T</kbd></td><td>a new terminal</td></tr>
+    <tr><td><kbd>Ctrl B</kbd>, <kbd>Alt Shift R</kbd>, <kbd>Ctrl J</kbd></td><td>the sidebar, the detail pane, the drawer</td></tr>
+    <tr><td><kbd>Alt Shift</kbd> and an arrow</td><td>the panel on that side; with <kbd>Ctrl</kbd> too, move the panel there</td></tr>
+    <tr><td><kbd>Alt Shift M</kbd></td><td>maximise the panel you are in</td></tr>
+    <tr><td><kbd>Ctrl Z</kbd></td><td>take back the last change of the page's arrangement</td></tr>
+    <tr><td><kbd>Ctrl +</kbd>, <kbd>Ctrl −</kbd>, <kbd>Ctrl 0</kbd></td><td>a larger or smaller interface, and back</td></tr>
+  </tbody>
+</table>
+
+<h2>On a small window</h2>
+<p>The app fits half of a small screen, 640 pixels wide. The sidebar and the detail pane then lie over the page when you ask for them, and close once you pick something.</p>

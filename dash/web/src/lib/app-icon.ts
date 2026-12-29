@@ -15,24 +15,39 @@ const PLACES: Record<string, { in: string; out: string; then: string }> = {
   linux: { in: 'among your programs', out: 'from your programs', then: 'Your desktop lists it then, and it opens with no terminal.' },
 }
 
-export interface AppIcon {
+export interface IconPlace {
   there: boolean
   place: string // in Applications
   path?: string // of the program itself, which only a Mac shows
+}
+
+// useIconPlace is where Forge's icon is, once that is known. There is no place where there can be none: without the app's own
+// window, or a desktop.
+export function useIconPlace(): { icon?: IconPlace; known: boolean; os?: string; again: () => void } {
+  const [{ value, error }, again] = useFresh('/app/icon', Answer)
+  if (!value || value.none) return { known: !!value || !!error, again }
+  const there = value.at !== ''
+  return {
+    icon: { there, place: (PLACES[value.os] ?? PLACES.linux).in, path: there && value.os === 'darwin' ? value.at : undefined },
+    known: true,
+    os: value.os,
+    again,
+  }
+}
+
+export interface AppIcon extends IconPlace {
   ask: () => void // put it there, or take it out, once the person said so
 }
 
-// useAppIcon is where Forge's icon is. It is undefined where there can be none: without the app's own window, or a desktop.
+// useAppIcon is that place, with the question of its key.
 export function useAppIcon(): AppIcon | undefined {
-  const [{ value: icon }, again] = useFresh('/app/icon', Answer)
+  const { icon, os = '', again } = useIconPlace()
   const ask = useAsk()
-  if (!icon || icon.none) return undefined
-  const place = PLACES[icon.os] ?? PLACES.linux
-  const there = icon.at !== ''
+  if (!icon) return undefined
+  const { there } = icon
+  const place = PLACES[os] ?? PLACES.linux
   return {
-    there,
-    place: place.in,
-    path: there && icon.os === 'darwin' ? icon.at : undefined,
+    ...icon,
     ask: () =>
       ask({
         ...(there

@@ -1,7 +1,7 @@
 // The status bar: what is true of the whole app, quietly. Left: the connection and the data server, in one word
 // while both are well (a tip says each), runs at work, how old forge's data is once it is not fresh, and answers from
 // forge the app does not understand. Right: read-only, the address shown (a click copies it), the way to the new version
-// once forge was updated under this window, forge's version (its folder on hover; Settings has both).
+// once forge was updated under this window, and forge's version, or that there is a newer one: a click leads to both.
 // Between them, what the extensions have under way: the one long job of a frame (jobs.*), with its Stop, the
 // models on their way, and the items extensions set (ui.status), each named by its extension on hover.
 import { useEffect, useRef } from 'react'
@@ -13,8 +13,10 @@ import type { AppStatus, DataServerState } from '@/lib/api'
 import { MODELS_TOPIC, sizeText, timeLeft, useComing, type ModelList, type ModelPhase } from '@/lib/extension-models'
 import { useStatusItems } from '@/lib/extension-status'
 import { listedAddress } from '@/lib/extensions'
+import { newsWord, useForgeUpdate } from '@/lib/forge-update'
 import { stopJob, useJob } from '@/lib/jobs'
 import { useForgeData, useMismatches, useTopic } from '@/lib/live'
+import { UPDATES_ADDRESS } from '@/lib/settings'
 import type { SocketState } from '@/lib/socket'
 import { agoSaid, useNow } from '@/lib/time'
 import { useUpdated } from '@/lib/updated'
@@ -83,16 +85,30 @@ export function StatusBar({ connection, status, working, waiting, address = true
       {status?.read_only && <span className="mono-meta text-warn-ink">Read only</span>}
       {address && <AddressItem settled={!!status} />}
       <UpdatedItem />
-      {forge && (
-        <span title={forge.root}>
-          {forge.state === 'found'
-            ? `forge ${forge.version}`
-            : forge.state === 'too-old'
-              ? `forge ${forge.version} (too old)`
-              : 'forge not found'}
-        </span>
-      )}
+      {forge && <ForgeItem forge={forge} />}
     </footer>
+  )
+}
+
+// ForgeItem is forge's version. Once there is a newer Forge it says that instead, and leads to what is known of it either way.
+function ForgeItem({ forge }: { forge: AppStatus['forge'] }) {
+  const store = useWorkbench()
+  const { report, news } = useForgeUpdate()
+  const word = newsWord(news, report?.self)
+  return (
+    <button
+      type="button"
+      data-slot="status-forge"
+      title={word ? undefined : forge.root}
+      onClick={() => store.go(UPDATES_ADDRESS)}
+      className={cn(
+        'inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 mono-meta hover:underline',
+        word ? 'text-ink' : 'text-muted-foreground hover:text-ink',
+      )}
+    >
+      {word && <Lamp state="hollow-green" decorative />}
+      {word || (forge.state === 'found' ? `forge ${forge.version}` : forge.state === 'too-old' ? `forge ${forge.version} (too old)` : 'forge not found')}
+    </button>
   )
 }
 

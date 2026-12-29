@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Giamme/forge/dash/internal/proc"
@@ -62,8 +63,9 @@ var (
 // ErrNotARepository says that a name is neither owner/repo[@ref] nor an https address.
 var ErrNotARepository = errors.New("not a repository: give owner/repo, owner/repo@ref or an https address")
 
-// allowLocal lets tests fetch from a repository on disk; the app and the command never do.
-var allowLocal = false
+// allowLocal lets tests fetch from a repository on disk; the app and the command never do. It is read by every git,
+// also by one that looks at a project in the background while the next test sets it.
+var allowLocal atomic.Bool
 
 // ParseRepo reads owner/repo[@ref] or https://host/path[@ref] into an Origin to fetch: Repo, URL
 // and Ref set. A repository on GitHub may also be given as its page's address, as the address its clone key
@@ -97,7 +99,7 @@ func ParseRepo(spec string) (Origin, error) {
 		if strings.ContainsAny(rest, "@?#\\ \t") || host == rest || strings.Contains(rest, "..") || strings.TrimPrefix(host, "www.") == "github.com" {
 			return Origin{}, ErrNotARepository
 		}
-	case allowLocal && filepath.IsAbs(address):
+	case allowLocal.Load() && filepath.IsAbs(address):
 	default:
 		return Origin{}, ErrNotARepository
 	}
@@ -131,7 +133,7 @@ func git(ctx context.Context, dir string, args ...string) (string, error) {
 func gitOutput(ctx context.Context, dir string, args ...string) (string, error) {
 	full := append([]string{
 		"-c", "core.hooksPath=" + os.DevNull, "-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
-		"-c", "protocol.file.allow=" + map[bool]string{true: "always", false: "never"}[allowLocal],
+		"-c", "protocol.file.allow=" + map[bool]string{true: "always", false: "never"}[allowLocal.Load()],
 		"-c", "credential.helper=", "-c", "core.fsmonitor=false", "-c", "advice.detachedHead=false",
 	}, args...)
 	cmd := exec.Command("git", full...)

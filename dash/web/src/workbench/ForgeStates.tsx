@@ -51,8 +51,7 @@ function page(blocker: Blocker, status: AppStatus): Page {
           </p>
         ),
         steps: [{ command: 'npm install -g @giamme/forge && forge install' }],
-        // `forge dash stop` needs forge; the app's own program stops itself.
-        after: 'forge-dash stop && forge dash open',
+        after: REOPEN,
       }
     case 'forge-too-old':
       return {

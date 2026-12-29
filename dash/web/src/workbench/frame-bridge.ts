@@ -77,14 +77,14 @@ const nameOf = (src: string) => src.replace(/^.*?\/ext\/[^/]+\/[^/]+\//, '').rep
 // homeOf is where a page comes from: Chrome keeps the pages of one home in one process.
 const homeOf = (src: string) => new URL(src, window.location.href).origin
 
-// useFrameProject is the project a page is about: the one with the root folder at, else the picked one, as
-// the Projects panels pick it; whether its folder is there, how to find another by its root, how to have
-// forge look again whether their folders are there, and whether the projects are read at all yet.
-function useFrameProject(at?: string): [FrameProject | null, boolean, (root: string) => FrameProject | null, () => Promise<unknown>, boolean] {
+// useFrameProject is the project a page is about: the one at names, by its root folder or its id, else the picked one, as
+// the Projects panels pick it; whether its folder is there, how to find another by its root, how to have forge look
+// again whether their folders are there, and whether the project is known at all yet: null stands for one that is not.
+function useFrameProject(at?: string | null): [FrameProject | null, boolean, (root: string) => FrameProject | null, () => Promise<unknown>, boolean] {
   const [projects, readAgain] = useProjects()
   const list = projects.value?.projects
   const [picked] = usePickedProject(list)
-  const row = list?.find((p) => (at ? sameFolder(p.root, at) : p.id === picked))
+  const row = at === null ? undefined : list?.find((p) => (at ? p.id === at || sameFolder(p.root, at) : p.id === picked))
   const id = row?.id
   const name = row?.name
   const root = row?.root
@@ -101,7 +101,7 @@ function useFrameProject(at?: string): [FrameProject | null, boolean, (root: str
     return found ? seen(found) : null
   }, [])
   const lookAgain = useCallback(() => reads.current(), [])
-  return [project, there, projectAt, lookAgain, !!list]
+  return [project, there, projectAt, lookAgain, !!list && at !== null]
 }
 
 const seen = ({ id, name, root, exists }: { id: string; name: string; root: string; exists: boolean }): FrameProject =>
@@ -551,7 +551,8 @@ export interface FrameSpec {
   // ask opens the confirm dialog, for a page the user looks at. Without it the page is one nobody sees: it is
   // never clicked, and what needs the user is refused there.
   ask?: AskFunction
-  project?: string // the root folder of the project it is about; the picked one's when left out
+  // The project it is about, by its root folder or its id: the picked one when left out, and null while it is not known.
+  project?: string | null
   where?: string // changes when the frame goes to another window
 }
 

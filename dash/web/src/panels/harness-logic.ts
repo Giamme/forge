@@ -120,7 +120,8 @@ export function linkAsk(): Ask {
 export function checkedText(report: Report, now: number): string {
   if (report.checking) return 'Checking for new versions'
   if (!report.last_check) return report.checks === 'off' ? 'New versions are looked for only on Check now' : 'Not checked for new versions yet'
-  return `Checked for new versions ${agoSaid(now - report.last_check)}`
+  const when = agoSaid(now - report.last_check)
+  return report.no_answer ? `Asked for new versions ${when}, but nothing answered` : `Checked for new versions ${when}`
 }
 
 // whatText is one line on a record: "2.1.312 → 2.1.315, forge doctor finds it".

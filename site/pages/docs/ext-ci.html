@@ -1,0 +1,31 @@
+<!--
+title: CI in the app
+description: CI, an extension of Forge's dashboard app: which branches pass on GitHub Actions, why something failed and since when, logs cut into their steps, and runs that mend a failure.
+source: docs/extensions.md
+area: extensions
+side: CI, built in
+-->
+<h1>CI</h1>
+<p class="lede">See whether the project's branches pass, and why one does not. It reads GitHub Actions through the <code>gh</code> that you signed in to.</p>
+<figure class="shot module">
+  <img class="in-dark" src="../assets/app/ext-ci.webp" width="1240" height="775" alt="CI: a failed run that begins with its reason, read in the log, and since when it fails.">
+  <img class="in-light" src="../assets/app/ext-ci-light.webp" width="1240" height="775" alt="CI: a failed run that begins with its reason, read in the log, and since when it fails.">
+  <figcaption><b>A run that failed</b><span>Its reason comes first.</span></figcaption>
+</figure>
+
+<h2>What you see</h2>
+<dl class="terms">
+  <dt>Overview</dt><dd>How the main branch stands and why something fails on it, what waits for an approval, what runs now, and which other branches are broken.</dd>
+  <dt>A failed run</dt><dd>It begins with the reason: the test or the error, the lines of the log that say so, and the file they name. Below stands since when it fails, and what was committed since it last passed.</dd>
+  <dt>A log</dt><dd>Cut into its steps, which fold. <kbd>N</kbd> goes to the next place where something went wrong.</dd>
+  <dt>A workflow</dt><dd>How its last runs went, how long they took, and what makes it run. You start it with the inputs that it asks for.</dd>
+</dl>
+
+<h2>Mend a failure</h2>
+<p><strong>Mend it in a run</strong> writes the failure into Start a run: what the log says, the places it names, and the commits since it last passed. <strong>Run again</strong> takes the jobs that failed, or all of them. Whatever starts, stops, approves or deletes something asks first, with its exact command.</p>
+
+<h2>On your runs</h2>
+<p>A run shows the checks of its branch on its row and on its page, and a project's page says how its main branch stands. The bell tells you of the runs you choose: yours that fail, all of yours, or only those that you follow.</p>
+
+<h2>With the Mechanic</h2>
+<p>The Mechanic, in the chat beside the page, finds out why something failed, and whether trying again would help. It has 18 tools. An AI in your terminal can use them too: <code>why</code> says in one answer why the newest run of a branch failed, and <code>wait</code> answers once a branch's checks have ended.</p>

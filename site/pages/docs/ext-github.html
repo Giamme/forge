@@ -1,0 +1,41 @@
+<!--
+title: GitHub in the app
+description: GitHub, an extension of Forge's dashboard app: pull requests, issues and milestones beginning with what waits for you, reviews on the lines of a change, and runs that start from an issue.
+source: docs/extensions.md
+area: extensions
+side: GitHub, built in
+-->
+<h1>GitHub</h1>
+<p class="lede">Read and answer what happens in the project's repository, beginning with what waits for you. It asks GitHub through the <code>gh</code> that you signed in to, and the app never holds a token.</p>
+<figure class="shot module">
+  <img class="in-dark" src="../assets/app/ext-github.webp" width="1240" height="775" alt="GitHub: the pull requests by what they wait for, and one of them open beside the list.">
+  <img class="in-light" src="../assets/app/ext-github-light.webp" width="1240" height="775" alt="GitHub: the pull requests by what they wait for, and one of them open beside the list.">
+  <figcaption><b>Pull requests</b><span>By what each one waits for.</span></figcaption>
+</figure>
+
+<h2>What you see</h2>
+<dl class="terms">
+  <dt>Overview</dt><dd>Reviews that you were asked for, pull requests of yours that can be merged or need work, your issues, and finished runs that nobody opened a pull request for.</dd>
+  <dt>The list</dt><dd>Pull requests by what each waits for. The search takes GitHub's own words, such as <code>author:@me</code>, a number or a link.</dd>
+  <dt>A conversation</dt><dd>As on GitHub, with what is new since you last looked, and at its end what stands between the pull request and its merge.</dd>
+  <dt>The changes</dt><dd>In one column or two. Pick a line and write, or suggest other lines: your comments wait until you send them as one review.</dd>
+  <dt>The checks</dt><dd>What the failed one wrote, from the line that says what went wrong.</dd>
+</dl>
+<p>What you began to write is kept until you send it, also when you close the app.</p>
+
+<h2>Every change asks first</h2>
+<p>Nothing changes on GitHub without the app's question, which shows the exact <code>gh</code> command and the text that goes with it.</p>
+
+<h2>Runs and issues</h2>
+<ul>
+  <li><strong>Start a run</strong> on an issue makes it the run's goal.</li>
+  <li>A run shows its pull request on its page. One without offers to push its branch and open one.</li>
+  <li><strong>File as an issue</strong> on a finding writes it up with its file and its line.</li>
+  <li><strong>Start a run that mends it</strong> does so for a failed check.</li>
+</ul>
+
+<h2>With the Maintainer</h2>
+<p>The Maintainer, in the chat beside the page, reads pull requests and issues with you, reviews the changes, and writes answers. It has 32 tools. What it writes waits in the page as a draft, for you to change and send.</p>
+
+<h2>What it needs</h2>
+<p><code>gh</code> from version 2.23 on, signed in, and a repository on GitHub. When one of them is missing, the page says which, and what helps.</p>
