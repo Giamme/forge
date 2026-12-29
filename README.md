@@ -53,6 +53,11 @@ homework isn't a check: the second stage is worth having because it sees the cod
 - **You decide what gets spent and what lands.** A decomposed run shows you the task table and
   stops before any dispatch. Solo changes stay uncommitted, decomposed work lands on your branch
   only through `integrate --approved`, and forge never pushes. → [Safety](docs/safety.md)
+- **Small findings are fixed in the review.** With review fixes on, as in the built-in profiles, the
+  reviewer repairs the small problems it confirms, in its own copy of the change, and the task need
+  not go back for another try. No second reviewer reads the fix: forge keeps its diff beside the
+  review, and refuses one over 200 lines or outside the task's files.
+  → [Fixes in review](docs/reviews.md#fixes-in-review-opt-in)
 - **It learns your repo.** What a run discovers goes into a small `.forge/memory.md`, and every
   later run is given it. → [Project memory](docs/memory.md)
 - **Each role gets the skills you choose.** `forge skills` shows which agent skills every CLI loads,
@@ -95,6 +100,10 @@ for `FORGE_BASH`, junctions, and platform differences, or run it inside MSYS2 in
 opt-in mode ([MSYS2 mode](docs/install.md#windows-msys2-mode)). Foundry's `forge` shares the name: see
 [the Foundry note](docs/install.md#from-npm).
 
+The `opus` and `sonnet` models, `opus` being the default reviewer, need Claude Code 2.1.354 or later
+(`claude update`), and on an Enterprise plan an admin has to allow them. Until then, name the models
+before them, `opus-5.5` and `sonnet-5.5` ([model registry](docs/models.md#model-registry)).
+
 → [Install and update](docs/install.md)
 
 ## Quick start
@@ -105,8 +114,9 @@ Inside any agent CLI where forge is installed:
 /forge "add retry with exponential backoff to the HTTP client" --dwarf sol:high
 ```
 
-That's the whole minimum. `sol` builds it at `high` effort on Codex, `opus` reviews the diff at
-`high` (the default reviewer), and you get back a summary of the change plus qa's findings.
+That's the whole minimum. `sol` builds it at `high` effort on Codex and `opus` reviews the diff at
+`high` (the default reviewer). Your words go to the dwarf as you wrote them. You get back its report,
+qa's findings and the verdict, and the change stays uncommitted in your working tree.
 
 ```text
 # a profile picks both models, by the size of the request
@@ -127,12 +137,21 @@ That's the whole minimum. `sol` builds it at `high` effort on Codex, `opus` revi
   --dwarf-high sol:xhigh --dwarf-low gemini:low:antigravity --dwarf luna:high
 ```
 
+Two profiles come with forge, `balanced` and `lite`. Both have `sonnet:low` build medium tasks and
+review every task, with review fixes on, and `haiku:xhigh` build the low ones of a decomposed run.
+For high tasks `balanced` takes `opus:low` and `lite` stays on `sonnet:low`. In
+[forge's benchmark](docs/bench-loop.md#the-third-verdict), on 129 tasks forge was not tuned on,
+`balanced` beat plain Claude Code (one `opus` session at `high`) on the security tasks and scored
+level on the rest, at 0.67× its cost on a Claude subscription (0.81× with an API key) and 0.82× its
+time. The security lead did not show in projects new to forge.
+
 A decomposed run plans the tasks, rates and routes each one, then **shows you the table and
 stops** before spending anything. Before an interactive run, forge also asks whether to open
 [forge-ui](docs/forge-ui.md).
 
 No agent session at hand? `forge run plan --repo . --goal-file goal.md --planner opus` plans from a plain
-terminal and stops at the same table, printed as JSON; `forge run start <plan-dir>` runs it.
+terminal and stops at the same table, printed as JSON; `forge run start <plan-dir>` runs it, and
+`forge run integrate <plan-dir> --approved` takes the result into your branch.
 → [forge run](docs/commands.md#forge-run)
 
 → [Every flag, with more examples](docs/commands.md)
@@ -165,7 +184,63 @@ Either role can run through any of six agent CLIs:
 |---|---|---|---|---|---|---|
 | binary | `codex` | `claude` | `openclaude` | `opencode` | `agy` | `grok` |
 
+`forge models` lists the models this computer can run.
+
 → [Effort ladders, clamping, sandboxes and adding a model](docs/models.md)
+
+## The dashboard app
+
+The dashboard app is an optional workbench in a window of its own. Say what you want, read the plan
+and approve it, follow each task at work, and take the result in once its checks pass on your branch,
+with no agent session open. What a run asks of you waits in one place, terminals keep running after
+the window closes, every agent CLI on this computer is there with its models, skills and updates, and
+so is all that forge-ui shows. Every change the app makes is a `forge` command, shown before it runs;
+read-only mode changes nothing. It is one program for macOS, Linux and Windows, which forge downloads
+from its release and checks against the release's SHA-256:
+
+```sh
+forge dash install
+forge dash open
+```
+
+From then on it opens by its icon as well, like any other program on your computer. It tells you when
+a newer forge is out, and brings it when you say so. On Linux its own window needs GTK 4 and
+WebKitGTK 6.0; without them it opens in a browser.
+
+<p align="center">
+  <img src="dash/docs/media/run.webp" width="880" alt="The dashboard app on a run's page: the area bar and the runs in the sidebar, the run's stages and its tasks, the picked task beside them, and its session below.">
+</p>
+
+→ [The dashboard app](docs/dashboard.md)
+
+Its extensions are apps of their own. Each has its page, its tools, and an AI that works on the same
+thing as you, step by step, with undo. None does anything until you accept its card, which lists every
+command, host and folder it may use.
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="dash/docs/media/ext-design.webp" alt="Design: a shop's home page picked on the canvas, the layers on the left, its size and styles on the right, and the Designer's chat beside them."><br><b>Design.</b> Draw screens by hand and with an AI on one canvas. A board is plain HTML and CSS in your repo, so a run can build from it.</td>
+<td width="50%" valign="top"><img src="dash/docs/media/ext-architecture.webp" alt="Architecture: a project as a map of its parts with the lines between them, and its layers and rules on the right."><br><b>Architecture.</b> Your project as a map, read from its code: who uses what, down to the line, and what a branch or a run does to it.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="dash/docs/media/ext-svg.webp" alt="SVG Studio: the labels, logos and icons of a project on one wall, by folder."><br><b>SVG Studio.</b> Every icon and logo of the project on one wall, an editor for each, and an AI that draws new ones.</td>
+<td width="50%" valign="top"><img src="dash/docs/media/ext-github.webp" alt="GitHub: the pull requests by what they wait for, and one of them open beside the list."><br><b>GitHub.</b> Pull requests, issues and milestones, beginning with what waits for you. Any issue can become a run.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="dash/docs/media/ext-ci.webp" alt="CI: a failed run that begins with its reason, read in the log, and since when it fails."><br><b>CI.</b> Which branches pass, why something failed and since when. A failure can become the goal that mends it.</td>
+<td width="50%" valign="top"><img src="dash/docs/media/ext-imagine.webp" alt="Imagine: the pictures it drew from words, day by day, under the box for the next one."><br><b>Imagine.</b> Pictures from words, drawn on your graphics card, and kept in the project at the weight a page needs.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="dash/docs/media/ext-speak.webp" alt="Speak: a script for two voices, each line with its sound, while it plays."><br><b>Speak.</b> Ten voices on your computer. Write a script, hear it, save it with captions, or have runs tell you how they ended.</td>
+<td width="50%" valign="top"><img src="dash/docs/media/ext-model.webp" alt="Model: a small robot put together from shapes, its parts on the left and its light on the right."><br><b>Model.</b> A 3D modeller for you and your AI: shapes, materials, light and motion, out as a <code>.glb</code>.</td>
+</tr>
+</table>
+
+Design, Architecture, SVG Studio, GitHub and CI come with the app; Imagine, Speak and Model are one
+press away, under Extensions. GitHub and CI work through the `gh` you are signed in to. You can make
+your own from a folder of plain web files, or have your AI make it.
+
+→ [Extensions](docs/extensions.md)
 
 ## forge-ui
 
@@ -204,58 +279,6 @@ python3 ui/tools/demo_runs.py /tmp/forge-demo
 
 → [forge-ui](docs/forge-ui.md)
 
-## The dashboard app
-
-The dashboard app is an optional workbench in a window of its own. Say what you want, read the plan
-and approve it, follow each task at work, and take the result in once its checks pass on your branch,
-with no agent session open. What a run asks of you waits in one place, terminals keep running after
-the window closes, every agent CLI on this computer is there with its models, skills and updates, and
-so is all that forge-ui shows. Every change the app makes is a `forge` command, shown before it runs;
-read-only mode changes nothing. It is one program that forge fetches for you:
-
-```sh
-forge dash install
-forge dash open
-```
-
-From then on it opens by its icon as well, like any other program on your computer. It tells you when
-a newer forge is out, and brings it when you say so.
-
-<p align="center">
-  <img src="dash/docs/media/run.webp" width="880" alt="The dashboard app on a run's page: the area bar and the runs in the sidebar, the run's stages and its tasks, the picked task beside them, and its session below.">
-</p>
-
-→ [The dashboard app](docs/dashboard.md)
-
-Its extensions are apps of their own. Each has its page, its tools, and an AI that works on the same
-thing as you, step by step, with undo. None does anything until you accept its card, which lists every
-command, host and folder it may use.
-
-<table>
-<tr>
-<td width="50%" valign="top"><img src="dash/docs/media/ext-design.webp" alt="Design: a shop's home page picked on the canvas, the layers on the left, its size and styles on the right, and the Designer's chat beside them."><br><b>Design.</b> Draw screens by hand and with an AI on one canvas. A board is plain HTML and CSS in your repo, so a run can build from it.</td>
-<td width="50%" valign="top"><img src="dash/docs/media/ext-architecture.webp" alt="Architecture: a project as a map of its parts with the lines between them, and its layers and rules on the right."><br><b>Architecture.</b> Your project as a map, read from its code: who uses what, down to the line, and what a branch or a run does to it.</td>
-</tr>
-<tr>
-<td width="50%" valign="top"><img src="dash/docs/media/ext-svg.webp" alt="SVG Studio: the labels, logos and icons of a project on one wall, by folder."><br><b>SVG Studio.</b> Every icon and logo of the project on one wall, an editor for each, and an AI that draws new ones.</td>
-<td width="50%" valign="top"><img src="dash/docs/media/ext-github.webp" alt="GitHub: the pull requests by what they wait for, and one of them open beside the list."><br><b>GitHub.</b> Pull requests, issues and milestones, beginning with what waits for you. Any issue can become a run.</td>
-</tr>
-<tr>
-<td width="50%" valign="top"><img src="dash/docs/media/ext-ci.webp" alt="CI: a failed run that begins with its reason, read in the log, and since when it fails."><br><b>CI.</b> Which branches pass, why something failed and since when. A failure can become the goal that mends it.</td>
-<td width="50%" valign="top"><img src="dash/docs/media/ext-imagine.webp" alt="Imagine: the pictures it drew from words, day by day, under the box for the next one."><br><b>Imagine.</b> Pictures from words, drawn on your graphics card, and kept in the project at the weight a page needs.</td>
-</tr>
-<tr>
-<td width="50%" valign="top"><img src="dash/docs/media/ext-speak.webp" alt="Speak: a script for two voices, each line with its sound, while it plays."><br><b>Speak.</b> Ten voices on your computer. Write a script, hear it, save it with captions, or have runs tell you how they ended.</td>
-<td width="50%" valign="top"><img src="dash/docs/media/ext-model.webp" alt="Model: a small robot put together from shapes, its parts on the left and its light on the right."><br><b>Model.</b> A 3D modeller for you and your AI: shapes, materials, light and motion, out as a <code>.glb</code>.</td>
-</tr>
-</table>
-
-Design, Architecture, SVG Studio, GitHub and CI come with the app; Imagine, Speak and Model are one
-press away, under Extensions. You can make your own from a folder of plain web files, or have your AI
-make it.
-
-→ [Extensions](docs/extensions.md)
-
 ## Documentation
 
 | Page | What's in it |
@@ -270,6 +293,7 @@ make it.
 | [forge-ui](docs/forge-ui.md) | the run viewer: commands, the shared server, environment variables, privacy |
 | [The dashboard app](docs/dashboard.md) | the optional workbench: install, open, layouts, runs, terminals, harness updates, read-only mode, privacy, what it has of forge-ui |
 | [Extensions of the app](docs/extensions.md) | the ones it has, what one may do, making your own, the kit, the manifest |
+| [The benchmark loop](docs/bench-loop.md) | forge measured against plain Claude Code: score, cost and time |
 | [Run dataset](docs/dataset.md) | every run's inputs and outcomes, kept for training decision models |
 | [Run artifacts](docs/artifacts.md) | the run directory, a plan's files, worktrees and branches |
 | [Safety](docs/safety.md) | what forge never does to your branch, preconditions, execution integrity |
