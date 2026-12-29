@@ -79,3 +79,47 @@
   var start = (location.hash || "").slice(1);
   select(document.getElementById("stn-" + start) ? start : "plan");
 })();
+
+/* A picture of the app, as large as it is: a key on it, and Escape or a press puts it away. */
+(function () {
+  if (!window.HTMLDialogElement) return;
+  var large;
+  function open(figure) {
+    var shown = Array.prototype.find.call(figure.querySelectorAll("img"), function (img) { return getComputedStyle(img).display !== "none"; });
+    if (!shown) return;
+    if (!large) {
+      large = document.createElement("dialog");
+      large.className = "large";
+      large.innerHTML = '<button type="button" class="key small">Close</button><img alt="">';
+      large.addEventListener("click", function () { large.close(); });
+      document.body.appendChild(large);
+    }
+    var img = large.querySelector("img");
+    img.src = shown.currentSrc || shown.src;
+    img.alt = shown.alt;
+    // As the app shows it: a picture was taken with more dots than its width in the window.
+    img.style.width = Math.max(Math.min(shown.naturalWidth, innerWidth - 48), Math.min(1100, shown.naturalWidth)) + "px";
+    large.showModal();
+    large.scrollTo(0, 0);
+  }
+  document.querySelectorAll(".doc .shot, .tour-area .shot, .ext-grid .shot, .shelf .shot").forEach(function (figure) {
+    var key = document.createElement("button");
+    key.type = "button";
+    key.className = "shot-open";
+    key.setAttribute("aria-label", "Show this picture larger");
+    key.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>';
+    key.addEventListener("click", function () { open(figure); });
+    figure.appendChild(key);
+  });
+})();
+
+/* The docs' pages are many: the list beside the text shows where this one stands. */
+(function () {
+  var side = document.querySelector(".side-desk");
+  var here = side && side.querySelector("[aria-current]");
+  if (here && here.offsetTop - side.offsetTop + here.offsetHeight > side.clientHeight) side.scrollTop = here.offsetTop - side.offsetTop - side.clientHeight / 2;
+  // on a phone the app's bar is longer than the screen
+  var bar = document.querySelector(".app-strip ol");
+  var lit = bar && bar.querySelector(".is-lit");
+  if (lit) bar.scrollLeft = lit.offsetLeft - bar.offsetLeft - (bar.clientWidth - lit.offsetWidth) / 2;
+})();
