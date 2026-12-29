@@ -7,10 +7,11 @@ import { useAsk } from '@/lib/ask'
 import { changeDesk, clearDesk, goalWith, NEW_RUN, sendFrom, useDesk } from '@/lib/chat-desk'
 import { useChatModels } from '@/lib/chats'
 import type { CommandRequest } from '@/lib/commands'
-import { checksGoal, reviewGoal, reviewToFix } from '@/lib/fix-goal'
+import { atOf, checksGoal, reviewGoal, reviewToFix } from '@/lib/fix-goal'
 import { repoOf, type FinalReviewDetail, type RunDetail } from '@/lib/forge'
 import { useAppStatus } from '@/lib/live'
-import { afterOf, draftProblem, goalOf, keepGoal, planRequest, stageRequest, useDraft, type Draft, type Plan } from '@/lib/plans'
+import { lastTry, type Fix } from '@/lib/next'
+import { afterOf, draftProblem, gateOf, goalOf, keepGoal, planRequest, stageRequest, useDraft, type Draft, type Gate, type Plan } from '@/lib/plans'
 import { usePrefsStore } from '@/lib/prefs'
 import { useRepoToStart } from '@/lib/repos'
 import { runTitle } from '@/lib/runview'
@@ -31,7 +32,14 @@ interface PlanOptions {
   onPlanned?: () => void
 }
 
-// usePlanIt asks to plan a goal: the command shows first, and only the planner is called. The plan opens once
+// What planning is. Only a planner is a call to a model, and forge takes all but a very long goal for one task.
+const PLANNING: Record<Gate, string> = {
+  auto: 'forge makes one task of it, or has its planner split it when it is very long, and stops at the plan for you to approve: nothing else runs before you do.',
+  always: 'forge calls the planner alone, in the background, and stops at the plan for you to approve: nothing else runs before you do.',
+  never: 'forge makes one task of it, and stops at the plan for you to approve: nothing runs before you do.',
+}
+
+// usePlanIt asks to plan a goal: the command shows first, and at most a planner is called. The plan opens once
 // forge has it, and keeps the goal it was made from.
 export function usePlanIt() {
   const ask = useAsk()
@@ -40,8 +48,8 @@ export function usePlanIt() {
   return (draft: Draft, { again = false, replaces, note = '', request = planRequest(draft), onPlanned }: PlanOptions = {}) =>
     ask({
       title: again || replaces ? 'Plan this goal again?' : 'Plan this run?',
-      text: `forge calls the planner alone, in the background, and stops at the plan for you to approve: nothing else runs before you do. ${
-        draft.after ? `It reads the work of ${quoted(draft.after.title)}, and the new run goes on from there. ` : ''
+      text: `${PLANNING[request.kind === 'run.next' ? 'always' : gateOf(draft)]} ${
+        draft.after ? `It goes on from the work of ${quoted(draft.after.title)}${draft.after.at ? ' together with your branch' : ''}. ` : ''
       }${replaces ? 'It takes the place of the one that failed.' : again ? 'The plan you have now stays until you discard it.' : 'Closing the app loses nothing.'}${note}`,
       action: 'Plan it',
       closeOnDone: true,
@@ -94,21 +102,25 @@ export function usePlanStage() {
 }
 
 // useGoOnFrom writes a goal that goes on from a finished run in the composer: what its checks or its final review found
-// to put right, or, without a reason, nothing yet.
+// to put right, or, without a reason, nothing yet. What was found as the run was to go into the user's branch is put
+// right where the two are together.
 export function useGoOnFrom() {
   const prefs = usePrefsStore()
   const store = useCommands()
-  return async (run: RunDetail, of?: 'checks' | 'review') => {
+  return async (run: RunDetail, of?: Fix) => {
     const way = fromHere(store)
-    let goal = of === 'checks' ? checksGoal(run) : ''
+    const tried = lastTry(run)
+    let goal = of === 'checks' ? checksGoal(run) : of === 'together' ? checksGoal(run, tried) : ''
+    let at = of === 'together' ? atOf(tried) : {}
     if (of === 'review') {
       const name = reviewToFix(run)
+      if (name === tried?.name) at = atOf(tried)
       // Its findings are read as the key is pressed. Without them the goal still says what to do.
       const found = name ? await api.get<FinalReviewDetail>(`/api/runs/${encodeURIComponent(run.key)}/final-reviews/${encodeURIComponent(name)}`).catch(() => null) : null
       goal = reviewGoal(run, found?.findings ?? [])
       if (!way.here()) return
     }
-    takeGoal(prefs, { goal, repo: repoOf(run), after: { key: run.key, title: runTitle(run) } })
+    takeGoal(prefs, { goal, repo: repoOf(run), after: { key: run.key, title: runTitle(run), ...at } })
     store.openPlan(null)
   }
 }

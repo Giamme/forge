@@ -37,10 +37,13 @@ import (
 // already subscribed only the change: the live run data (internal/live) is sent that way.
 //
 // The server pings every PingEvery and drops a page that does not answer, or that reads too slowly to
-// keep up; the page reconnects and subscribes again (web/src/lib/socket.ts).
+// keep up; the page reconnects and subscribes again (web/src/lib/socket.ts). It connects to /app/ws?page=MARK, with a
+// mark of its own that it keeps for as long as it lives: by that the server knows it from one that took its place (Gone).
 type Hub struct {
 	Hello     func() any
 	PingEvery time.Duration
+	// PageAway is how long a page may have no connection before it is taken for gone.
+	PageAway time.Duration
 	// OnSubscribe, when set, is told each topic a page subscribed to, outside the hub's lock.
 	OnSubscribe func(topic string)
 	// OnVisibility, when set, is told that a page's tab was shown or hidden, outside the hub's lock.
@@ -72,12 +75,13 @@ type client struct {
 	topics map[string]bool // guarded by the hub's mu
 	hidden bool            // the page's tab is hidden; guarded by the hub's mu
 	cancel context.CancelFunc
-	seq    int64 // the order it connected in
+	seq    int64  // the order it connected in
+	page   string // its mark, or "" for one that names none
 }
 
 // NewHub returns an empty hub.
 func NewHub() *Hub {
-	return &Hub{PingEvery: 20 * time.Second, clients: map[*client]struct{}{}, retained: map[string]json.RawMessage{}}
+	return &Hub{PingEvery: 20 * time.Second, PageAway: 10 * time.Second, clients: map[*client]struct{}{}, retained: map[string]json.RawMessage{}}
 }
 
 const sendQueue = 256
@@ -123,24 +127,61 @@ func (h *Hub) PublishStream(topic string, retained, change any) {
 }
 
 // SendRunner sends data on topic to the page that runs the background pages, when it is subscribed to
-// topic, and to no other page; nothing is kept for pages to come. It says whether a page got it.
-func (h *Hub) SendRunner(topic string, data any) bool {
+// topic, and to no other page; nothing is kept for pages to come. It says whether a page got it, and that page's mark.
+func (h *Hub) SendRunner(topic string, data any) (page string, sent bool) {
 	raw, err := json.Marshal(data)
 	if err != nil {
-		return false
+		return "", false
 	}
 	message, _ := json.Marshal(envelope{Type: "event", Topic: topic, Data: raw})
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	c := h.runner
 	if c == nil || !c.topics[topic] {
-		return false
+		return "", false
 	}
 	if _, still := h.clients[c]; !still {
-		return false
+		return "", false
 	}
 	h.enqueue(c, message)
-	return true
+	return c.page, true
+}
+
+// Gone is closed once the page of this mark is gone for good: its window was closed, or the system ended it, as it does
+// when memory runs short. A page that only lost its connection is back well before PageAway, still at what it was at.
+func (h *Hub) Gone(ctx context.Context, page string) <-chan struct{} {
+	gone := make(chan struct{})
+	if page == "" {
+		return gone // nobody can tell
+	}
+	go func() {
+		const looks = 10
+		tick := time.NewTicker(h.PageAway / looks)
+		defer tick.Stop()
+		for missed := 0; missed < looks; {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+			}
+			if missed++; h.connected(page) {
+				missed = 0
+			}
+		}
+		close(gone)
+	}()
+	return gone
+}
+
+func (h *Hub) connected(page string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c := range h.clients {
+		if c.page == page {
+			return true
+		}
+	}
+	return false
 }
 
 // Forget drops a topic's retained event: the next page to subscribe waits for a fresh one.
@@ -204,7 +245,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	conn.SetReadLimit(1 << 20)
 	ctx, cancel := context.WithCancel(context.Background())
-	c := &client{conn: conn, send: make(chan []byte, sendQueue), topics: map[string]bool{}, cancel: cancel}
+	c := &client{conn: conn, send: make(chan []byte, sendQueue), topics: map[string]bool{}, cancel: cancel, page: r.URL.Query().Get("page")}
 	h.mu.Lock()
 	if h.closed {
 		h.mu.Unlock()

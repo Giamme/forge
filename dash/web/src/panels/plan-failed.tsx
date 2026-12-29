@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { noPlan } from '@/lib/no-plan'
 import type { Plan } from '@/lib/plans'
 import { useNow } from '@/lib/time'
-import { WhyNot } from './failure'
+import { SignInKey, WhyNot } from './failure'
 import { DiscardKey } from './plan-keys'
 import { PlannerLog } from './planner'
 import { usePlanAgain } from './use-next-run'
@@ -28,6 +28,7 @@ export function PlanFailed({ plan }: { plan: Plan }) {
             </Clamp>
           )}
           <div className="mt-3 flex flex-wrap gap-1.5">
+            <SignInKey failure={failure} size="default" />
             <Button disabled={!again} onClick={() => again?.()} data-goes-on>
               Plan again
               <Icon name="arrow" size={13} />

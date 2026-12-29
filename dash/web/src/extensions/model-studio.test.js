@@ -3,6 +3,7 @@
 // they went.
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { create, remove, rename } from '../../../extensions/model/doc/acts.js'
+import { change } from '../../../extensions/model/doc/edit.js'
 import { Library } from '../../../extensions/model/doc/library.js'
 import { readScene } from '../../../extensions/model/doc/scene.js'
 import { Steps } from '../../../extensions/model/doc/steps.js'
@@ -11,7 +12,7 @@ import { boxSize } from '../../../extensions/model/geo/vec.js'
 import { glbOf } from '../../../extensions/model/out/glb.js'
 import { canUnpack, unpackPicked } from '../../../extensions/model/view/commands.js'
 import { listed } from '../../../extensions/model/view/carried.js'
-import { bring, dropped, fileIn, folderLine, fresh, modelOf, projectMenu } from '../../../extensions/model/view/files.js'
+import { bring, dropped, exportInto, exportTo, fileIn, folderLine, fresh, modelOf, projectMenu } from '../../../extensions/model/view/files.js'
 import { Inspector } from '../../../extensions/model/view/inspector.js'
 import { Studio, YOU } from '../../../extensions/model/view/studio.js'
 import { viewFile } from '../../../extensions/model/view/viewed.js'
@@ -420,6 +421,56 @@ describe('a model that gets another name', () => {
     await fresh(studio, 'Box')
     await studio.back()
     expect(at(lab)).toEqual(['wall', undefined, [], ['desk-lamp is not there any more']])
+  })
+})
+
+describe('a model that a page or a game shows', () => {
+  const GAME = 'assets/models/desk-lamp.glb'
+  const where = ({ library }) => library.exports({ path: 'models/desk-lamp' }).map(({ path }) => path)
+
+  it('is written where the project has its models, and there again each time after that', async () => {
+    const { studio, toasts, bridge } = await opened()
+    await studio.open('models/desk-lamp')
+    const asked = []
+    bridge.ui.prompt = async (question) => (asked.push(question.value), { value: 'assets/models' })
+    await exportTo(studio)
+    // What it asks with is the folder of a 3D file that the project has.
+    expect([asked, where(studio), studio.library.others.map(({ path }) => path)]).toEqual([['assets/desk-lamp.glb'], [GAME], [CART]])
+    expect(toasts.at(-1)).toMatch(/^desk-lamp\.glb is in the project\. assets\/models\/desk-lamp\.glb, \d+ KB$/)
+    const older = () => studio.library.exports({ path: 'models/desk-lamp' }).filter((file) => studio.library.isOlder(file, studio.doc.text)).map(({ path }) => path)
+    expect(older()).toEqual([])
+    await studio.doc.change('Foot: Size', null, (scene) => change(scene, 'Foot', { size: [2, 1, 1] }))
+    expect(older()).toEqual([GAME])
+    await exportInto(studio)
+    expect([older(), where(studio)]).toEqual([[], [GAME]])
+  })
+
+  it('is known by its file wherever somebody moves that, and with another name too', async () => {
+    const { studio, bridge, put } = await opened()
+    await studio.open('models/desk-lamp')
+    await exportInto(studio)
+    expect(where(studio)).toEqual(['models/desk-lamp/desk-lamp.glb'])
+    const own = { folder: 'models', path: 'desk-lamp/desk-lamp.glb' }
+    put('public/lamp.glb', (await bridge.files.read(own)).data)
+    await bridge.files.remove(own)
+    await studio.reload()
+    expect(where(studio)).toEqual(['public/lamp.glb'])
+    const to = await studio.act((on) => rename(on, 'models/desk-lamp', 'torch', YOU))
+    const [file, ...others] = studio.library.exports({ path: to })
+    expect([file.path, others, studio.library.isOlder(file, studio.doc.text)]).toEqual(['public/lamp.glb', [], false])
+    await studio.back()
+    expect(where(studio)).toEqual(['public/lamp.glb'])
+  })
+
+  it('goes over no other file without a word', async () => {
+    const { studio, bridge } = await opened()
+    await studio.open('models/desk-lamp')
+    const asked = []
+    bridge.ui.prompt = async () => ({ value: CART })
+    bridge.ui.confirm = async ({ title }) => (asked.push(title), { confirmed: false })
+    expect([await exportTo(studio), asked, where(studio)]).toEqual([null, ['Write over cart.glb?'], []])
+    bridge.ui.prompt = async () => ({ value: '../cart.glb' })
+    await expect(exportTo(studio)).rejects.toThrow('../cart.glb is not in the project.')
   })
 })
 

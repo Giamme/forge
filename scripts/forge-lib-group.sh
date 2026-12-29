@@ -57,7 +57,7 @@ group_candidate_remove() { # group_candidate_remove <plan> <repo> <path>: any ea
   local plan="$1" repo="$2" path="$3"
   git -C "$repo" worktree prune >/dev/null 2>&1
   [ -e "$path" ] || [ -L "$path" ] || return 0
-  if git -C "$repo" worktree remove --force "$path" >/dev/null 2>&1; then
+  if forge_worktree_remove "$repo" --force "$path" >/dev/null 2>&1; then
     forge_worktree_event removed "$plan" "$repo" "$path" - candidate
   fi
   rm -rf "$path"

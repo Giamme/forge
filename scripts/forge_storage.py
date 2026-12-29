@@ -129,7 +129,7 @@ def tree_usage(path, seen=None, deadline=None) -> tuple[int, bool]:
                 info = entry.stat(follow_symlinks=False)
             except OSError:
                 continue
-            if stat.S_ISDIR(info.st_mode):
+            if forge_posix.is_folder(info):
                 stack.append(entry.path)
             elif seen.first(info):
                 total += usage(info)
@@ -164,7 +164,7 @@ def scan(run_dir, deadline=None) -> dict:
                 info = entry.stat(follow_symlinks=False)
             except OSError:
                 continue
-            if stat.S_ISDIR(info.st_mode):
+            if forge_posix.is_folder(info):
                 if is_snapshot(entry.path):
                     size, done = tree_usage(entry.path, seen, deadline)
                     out['snapshots']['items'].append(dict(path=entry.path, bytes=size))

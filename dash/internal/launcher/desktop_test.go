@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -117,7 +118,7 @@ func TestOpenShowsTheAppInItsOwnWindow(t *testing.T) {
 	if len(try.started) > 0 || try.said != "" {
 		t.Errorf("a browser was started too (%q), or the launcher said %q", try.started, try.said)
 	}
-	if matches, _ := filepath.Glob(filepath.Join(try.state, "window-*.ready")); len(matches) > 0 {
+	if matches, _ := fs.Glob(os.DirFS(try.state), "window-*.ready"); len(matches) > 0 {
 		t.Errorf("the ready file was left: %q", matches)
 	}
 	if info, err := os.Stat(filepath.Join(try.state, browser.WindowLog)); err != nil || info.Mode().Perm()&0o077 != 0 && runtime.GOOS != "windows" {

@@ -337,15 +337,15 @@ describe('files for the project', () => {
     expect(tagOf({ path: 'site/kettle.webp', width: 256, height: 128, alt: 'A "red" kettle & cup' })).toBe('<img src="site/kettle.webp" width="256" height="128" alt="A &quot;red&quot; kettle &amp; cup">')
   })
 
-  it('stand in the place of heavy ones, and the Art director is asked to change the pages that name them', async () => {
+  it('stand in the place of heavy ones, and a run is offered that changes the pages which name them', async () => {
     await studio.files.measure()
     const items = ['public/img/hero.png', 'public/img/team.jpg', 'public/img/small.webp'].map((path) => studio.item(path))
     const paths = await lighten(studio, making(items, { width: 1600, quality: 0.8 }), { replace: true })
     // The small one would gain nothing, so it stays.
     expect(paths).toEqual(['public/img/hero.webp', 'public/img/team.webp'])
     expect([world.has('public/img/hero.png'), world.has('public/img/small.webp')]).toEqual([false, true])
-    expect(world.asked).toMatchObject({ title: 'They have new names', confirm: 'Ask the Art director' })
-    expect(world.chats).toEqual([{ chat: 'director', text: 'These pictures were made lighter and have new names:\n- public/img/hero.png is public/img/hero.webp now\n- public/img/team.jpg is public/img/team.webp now\nChange every place in the project that names an old one.' }])
+    expect(world.asked).toMatchObject({ title: 'They have new names', confirm: 'Start a run' })
+    expect(world.runs).toEqual([{ goal: 'Change every place that names a picture by its old name\n\nThese were made lighter and have a new ending:\n- public/img/hero.png is public/img/hero.webp now\n- public/img/team.jpg is public/img/team.webp now' }])
     expect(said()[0]).toMatch(/^\d+ KB less to load: 2 pictures are lighter now\.$/)
   })
 
@@ -415,6 +415,7 @@ describe('the menus', () => {
     await studio.files.measure()
     for (const entry of placedMenu(studio, 'public/img/hero.png', studio.item('public/img/hero.png')).filter(Boolean)) await entry.run()
     expect(world.copied).toEqual(['public/img/hero.png', '<img src="public/img/hero.png" width="2400" height="1200" alt="">', '![](public/img/hero.png)'])
-    expect(world.chats).toEqual([{ chat: 'director', text: 'Put public/img/hero.png in the page where it belongs, with words for those who cannot see it.' }])
+    // Only a run can change the page.
+    expect(world.runs).toEqual([{ goal: 'Put the picture public/img/hero.png into the page where it belongs\n\nGive it its width and height (2400 × 1200), so that nothing jumps while it loads, and words for those who cannot see it.' }])
   })
 })

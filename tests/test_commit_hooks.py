@@ -1,7 +1,7 @@
 """Repositories set up for the commits of a person: commit hooks (husky, pre-commit, commitlint), signed commits, a
 post-checkout hook that fails, git with no name for the user, resolutions that git remembers. forge's own commits and
 merges leave them out, so a run works there as anywhere; the merge into the user's branch is theirs, and signed when
-they sign. What git still refuses is said in its own words.
+they sign. What git still refuses is said in its own words. And the settings for what git prints (test_own_git_settings.py).
 
 Uses the fake agent CLI of test_forge.py, driven through SCENARIO, as test_plan_ops.py does."""
 import dataset_isolation  # noqa: F401  keeps the run dataset out of the developer's store
@@ -12,6 +12,7 @@ import sys
 import unittest
 
 import test_forge as fixtures
+import test_own_git_settings as own
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'ui'))
@@ -53,6 +54,41 @@ class Repository(unittest.TestCase):
 
     def hook(self, name, text, folder='.git/hooks'):
         self.program(self.repo / folder / name, text)
+
+
+class OwnGitSettingsTests(Repository):
+    """Somebody who has set for their own eyes what git prints, signs, and takes in signed commits only."""
+    def shown(self, folder, name):
+        """The reviewer of this work was shown its patch, as git writes one, and that is what is kept of it."""
+        for text in ((folder / 'qa.input').read_text(), (folder / 'changes.diff').read_text()):
+            self.assertIn(f'diff --git a/{name} b/{name}\nnew file mode 100644\n', text)
+            self.assertNotIn('\x1b[', text)
+
+    def test_a_run_is_accepted_and_the_last_merge_is_theirs(self):
+        self.env['GIT_CONFIG_GLOBAL'] = str(own.settings_in(self.root))
+        plan = fixtures.ForgeTests.plan(self)
+        done = self.run_script('forge-parallel.sh', 'run', plan)
+        self.assertEqual(done.returncode, 0, done.stdout)
+        for task in ('a', 'b'):
+            self.assertTrue((plan / 'tasks' / task / 'merged').exists())
+            self.shown(plan / 'tasks' / task, task + '.txt')
+        # On their own branch it goes by their rule for merges, and is signed as their commits are.
+        before = self.git('rev-parse', 'HEAD')
+        done = self.run_script('forge-parallel.sh', 'integrate', plan, '--approved')
+        self.assertEqual((done.returncode, self.git('rev-parse', 'HEAD')), (6, before), done.stdout)
+        [log] = plan.glob('integrate-*/merge.log')
+        self.assertIn('GPG', log.read_text())
+        own.settings_in(self.root, **{'merge.verifySignatures': 'false'})
+        done = self.run_script('forge-parallel.sh', 'integrate', plan, '--approved')
+        self.assertEqual(done.returncode, 0, done.stdout)
+        self.assertEqual((self.repo / 'b.txt').read_text(), 'implemented\n')
+        self.assertIn('gpgsig', self.git('cat-file', 'commit', 'HEAD'))
+
+    def test_a_solo_run_shows_its_reviewer_the_patch(self):
+        self.env['GIT_CONFIG_GLOBAL'] = str(own.settings_in(self.root, **{'diff.noprefix': 'true'}))
+        done = fixtures.ForgeTests.solo(self)
+        self.assertEqual(done.returncode, 0, done.stdout)
+        self.shown(self.root / 'solo', 'change.txt')
 
 
 class CommitHookTests(Repository):

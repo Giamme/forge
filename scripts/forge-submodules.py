@@ -213,6 +213,17 @@ def no_link_on_the_way(dest: str, parts: list, name: str) -> None:
             raise Refused('archive member refused: %s (path goes through a symlink)' % name)
 
 
+def make_link(leads_to: str, target: str) -> None:
+    """A link as the submodule has it. Where Windows lets the person make none, a file with its words, as git writes one there."""
+    try:
+        os.symlink(leads_to, target)
+    except OSError:
+        if not forge_posix.IS_WINDOWS or os.path.lexists(target):
+            raise
+        with open(target, 'x', encoding='utf-8', newline='') as out:
+            out.write(leads_to)
+
+
 def extract(archive, dest: str) -> None:
     """Extract an uncompressed tar stream into `dest`, vetting every member."""
     links = []
@@ -235,7 +246,7 @@ def extract(archive, dest: str) -> None:
                 if not linked or os.path.isabs(linked) or not inside(resolved, dest):
                     raise Refused('archive member refused: %s (link to %s, outside the submodule)'
                                   % (member.name, linked))
-                os.symlink(linked, target)
+                make_link(linked, target)
                 links.append((member.name, target))
             elif member.isreg():
                 fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | forge_posix.O_NOFOLLOW, 0o600)
@@ -278,7 +289,7 @@ def copy_tree(src: str, dest: str) -> None:
             continue
         target = os.path.join(dest, entry.name)
         if entry.is_symlink():
-            os.symlink(os.readlink(entry.path), target)
+            make_link(os.readlink(entry.path), target)
         elif entry.is_dir(follow_symlinks=False):
             os.mkdir(target)
             copy_tree(entry.path, target)

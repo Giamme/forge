@@ -181,6 +181,8 @@ function Brief({ task, tasks, run, onPick }: { task: PlannedTask; tasks: readonl
   const home = found && homeOf(run, found)
   const [detail] = useRead(home ? `/api/runs/${encodeURIComponent(home.run)}/tasks/${encodeURIComponent(home.task)}` : null, TaskDetail, run?.updated)
   const told = detail.value?.texts
+  // Now and then forge gives a task the model of the difficulty next to its own, and learns how that one does.
+  const instead = found?.route?.filter((pick) => pick.explored && pick.chosen === task.dwarf).at(-1)?.default
   const parts = partsIn(run, task.id)
   const whole = wholeOf(task.id)
   const then = (whole ? partsIn(run, whole) : tasks).filter((t) => t.deps.includes(task.id)).map((t) => t.id)
@@ -211,6 +213,11 @@ function Brief({ task, tasks, run, onPick }: { task: PlannedTask; tasks: readonl
               <span className="text-[12px] text-muted-foreground">
                 {parts.length ? 'only if the whole is sent back' : task.difficulty && `${task.difficulty} difficulty`}
               </span>
+              {instead && (
+                <span className="w-full text-[12px] leading-5 text-muted-foreground">
+                  in place of <Spec spec={instead} />: forge tries another model now and then, to learn how it does
+                </span>
+              )}
             </Fact>
             <Fact name="Reviewer">
               <Spec spec={task.qa} />

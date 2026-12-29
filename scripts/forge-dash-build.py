@@ -54,6 +54,7 @@ _SCRIPTS = str(Path(__file__).resolve().parent)
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 import forge_certs  # noqa: E402
+import forge_reach  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 DASH = ROOT / 'dash'
@@ -330,7 +331,7 @@ def _read(url: str, limit: int = MAX_INDEX) -> bytes:
     except Refused:
         raise
     except Exception as error:  # noqa: BLE001 - offline, a proxy's refusal: said in words
-        raise Refused('cannot read %s (%s)' % (url, str(getattr(error, 'reason', None) or error)[:200])) from None
+        raise Refused('%s could not be read: %s' % (url, forge_reach.words(url, error))) from None
     if len(data) > limit:
         raise Refused('%s is larger than it can be' % url)
     return data
@@ -477,8 +478,8 @@ def fetch(download: dict, kind: str, status: Status | None = None) -> Path:
         except Refused:
             raise
         except Exception as error:  # noqa: BLE001
-            raise Refused('cannot download %s (%s): nothing was installed'
-                          % (download['file'], str(getattr(error, 'reason', None) or error)[:200])) from None
+            raise Refused('%s could not be fetched: %s. Nothing was installed'
+                          % (download['file'], forge_reach.words(download['url'], error))) from None
         if not hmac.compare_digest(digest.hexdigest(), download['sha256']):
             raise Refused('%s does not match its checksum (expected %s, got %s): nothing was installed'
                           % (download['file'], download['sha256'], digest.hexdigest()))

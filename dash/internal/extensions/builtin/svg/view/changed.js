@@ -1,6 +1,7 @@
 // changed.js: the drawings that a run of Forge changed, on the page that makes things: which they are at the left, how one
 // was and how it is in the middle, and at the right what is other about it and what a person can do with it here.
 import { html, nothing, repeat } from '../~kit/html.js'
+import { following } from '../~kit/run-files.js'
 import { check } from '../doc/check.js'
 import { colorsOf } from '../doc/colors.js'
 import { Drawing } from '../doc/drawing.js'
@@ -36,6 +37,7 @@ export class Changed {
     this.studio = studio
     this.title = 'What a run changed'
     this.compared = new Compared(studio, MODES, 'beside')
+    this.hears = following(studio.bridge) // of the run that shows
     this.clear()
   }
 
@@ -69,7 +71,7 @@ export class Changed {
     }
     const { went } = studio
     this.wanted = file
-    await studio.bridge.runs.follow({ run })
+    await this.hears(run)
     await this.load()
     if (went === studio.went && file && !this.list?.some((one) => one.path === file) && studio.library.entry(file)) await studio.open(file)
   }

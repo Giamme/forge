@@ -175,9 +175,34 @@ func (s summary) has(statuses map[string]bool) bool {
 	return slices.ContainsFunc(s.parts(), func(part taskState) bool { return statuses[part.Status] })
 }
 
-// asksForChanges: the final review of this very work did not pass it.
-func (s summary) asksForChanges() bool {
-	return s.FinalReview != "" && !strings.EqualFold(s.FinalReview, "PASS") && !s.Outdated
+// What a final review means for the run.
+const (
+	reviewPassed  = "PASS"
+	reviewChanges = "FAIL"
+	reviewUnclear = "UNCLEAR" // it has no clear verdict, or does not count: it says nothing of the work, good or bad
+)
+
+// judgedBy is what a verdict of forge's means, "" for none. ACCEPTED is its word for a review that asked for changes and
+// held nothing back: all that it confirmed is less severe than what the run holds work back for.
+func judgedBy(verdict string) string {
+	switch strings.ToUpper(verdict) {
+	case "":
+		return ""
+	case "PASS", "ACCEPTED":
+		return reviewPassed
+	case "FAIL":
+		return reviewChanges
+	}
+	return reviewUnclear
+}
+
+// judged is what the final review of this very work means, "" where it has none: the run may have done more since. The
+// page has the same (web/src/lib/status.ts).
+func (s summary) judged() string {
+	if s.Outdated {
+		return ""
+	}
+	return judgedBy(s.FinalReview)
 }
 
 // waits: its plan waits for the user's yes. One that has the subtasks of a task waits for nobody.
@@ -426,8 +451,13 @@ func stateOf(s summary) string {
 	case s.has(brokenStatus):
 		return stateFailed
 	case done == total:
-		if (s.Verification == "FAIL" || s.asksForChanges()) && s.Landed == nil && len(s.FollowedBy) == 0 {
+		switch review := s.judged(); {
+		case s.Landed != nil || len(s.FollowedBy) > 0:
+			return stateFinished
+		case s.Verification == "FAIL" || review == reviewChanges:
 			return stateFailed
+		case review == reviewUnclear:
+			return stateStopped
 		}
 		return stateFinished
 	}
@@ -686,8 +716,8 @@ func (c *Center) follow(ctx context.Context, run summary, before runMemo, after 
 	if run.Verification == "FAIL" && before.Verification != "FAIL" {
 		happened(EventVerification, map[string]any{"goal": goalOf(run)})
 	}
-	if (run.FinalReview == "PASS" || run.FinalReview == "FAIL") && before.Review != run.FinalReview {
-		happened(EventReview, map[string]any{"verdict": run.FinalReview})
+	if review := judgedBy(run.FinalReview); (review == reviewPassed || review == reviewChanges) && before.Review != run.FinalReview {
+		happened(EventReview, map[string]any{"verdict": review})
 	}
 	if run.waits() && before.Approval != "waiting" {
 		out.notes = append(out.notes, planNote(run, now))

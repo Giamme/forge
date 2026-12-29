@@ -55,6 +55,12 @@ var (
 
 const longQuestion = 240 // characters: a longer sentence is no title
 
+// The question a model ends with, after the one it has and the answers to pick from: "Which one do you want?"
+var picking = []*regexp.Regexp{
+	regexp.MustCompile(`(?i)^(?:so,? )?(?:which|what) (?:one|way|option|approach|of (?:the|these|those|them))\b.{0,60}\?\W*$`),
+	regexp.MustCompile(`(?i)^(?:so,? )?(?:which|what|how) (?:do|would|should|shall) (?:you|i|we) (?:prefer|want|like|choose|pick|do|proceed|go on|go ahead|continue)(?: me to (?:do|take|use|pick|proceed|go on|go with|build|write))?\?\W*$`),
+}
+
 // questionsIn are the sentences of forge's needs_input text that ask something: "The implementer asked:", then the end of
 // the implementer's last message. A question mark in code asks nothing.
 func questionsIn(text string) []string {
@@ -75,7 +81,15 @@ func questionsIn(text string) []string {
 			}
 		}
 	}
+	if last := len(found) - 1; last > 0 && slices.ContainsFunc(picking, func(words *regexp.Regexp) bool { return words.MatchString(plain(found[last])) }) {
+		found = found[:last]
+	}
 	return found
+}
+
+// plain is a line without the marks of a list and of Markdown.
+func plain(line string) string {
+	return strings.TrimSpace(emphasis.ReplaceAllString(marker.ReplaceAllString(line, ""), "$1$2$3"))
 }
 
 // questionOf is what a task asks, in its own words, when it asks one thing in a sentence; "" when it does not.
@@ -84,7 +98,7 @@ func questionOf(task taskDetail) string {
 	if len(found) != 1 || utf8.RuneCountInString(found[0]) > longQuestion {
 		return ""
 	}
-	return strings.TrimSpace(emphasis.ReplaceAllString(marker.ReplaceAllString(found[0], ""), "$1$2$3"))
+	return plain(found[0])
 }
 
 // asksOf says that a task asks something, where its own words are no title.
@@ -239,6 +253,9 @@ func (c *Center) endNote(run summary, state string, own *launch, read func() *de
 	case state == stateFailed && done == total:
 		n.Kind, n.Title = or(Review), "The final review asks for changes: "+goal
 		n.Meta = join(repo, firstNonEmpty(read().findings(), allIn(total)))
+	case state == stateStopped && done == total && run.judged() == reviewUnclear:
+		n.Kind, n.Title, n.Lamp = or(Review), "The final review "+unclear(run)+": "+goal, "hollow-amber"
+		n.Meta = join(repo, unclearWhy(run), allIn(total))
 	case state == stateFailed:
 		n.Title, n.Meta = "Failed: "+goal, join(repo, brokenIn(run, read))
 	case own != nil && own.refused() && (own.Exit != nil || run.count("PENDING") == total):
@@ -262,7 +279,7 @@ func refusalNote(run summary, own *launch, at int64) *Note {
 }
 
 func wellWords(run summary) string {
-	checked, reviewed := run.Verification == "PASS", strings.EqualFold(run.FinalReview, "PASS") && !run.Outdated
+	checked, reviewed := run.Verification == "PASS", run.judged() == reviewPassed
 	switch {
 	case run.Verification == "INTERRUPTED":
 		return "its checks were stopped"
@@ -414,7 +431,7 @@ func (d *detail) stuck() (string, string) {
 		case "CONFLICT":
 			return "the tasks of " + name + " changed the same lines", "red"
 		case "UNKNOWN":
-			return "the review of " + name + " has no clear verdict", "red"
+			return "the review of " + name + " has no clear verdict", "hollow-amber"
 		case "ERROR":
 			return "the review of " + name + " stopped with an error", "red"
 		}
@@ -502,21 +519,37 @@ func checksNote(run summary, own *launch, d *detail, at int64) *Note {
 // reviewNote is what a final review that ran by itself said.
 func reviewNote(run summary, own *launch, d *detail, at int64) *Note {
 	n := &Note{Kind: Review, Lamp: "red", Meta: repoName(run), At: at, Run: run.Key}
-	switch goal := goalOf(run); {
+	switch goal, review := goalOf(run), judgedBy(run.FinalReview); {
 	case own != nil && own.cut():
 		n.Title, n.Lamp = "The final review was stopped: "+goal, "hollow-amber"
 	case own != nil && own.refused():
 		n.Title, n.Meta = "The final review could not start: "+goal, join(n.Meta, lastWord(own.Said))
-	case strings.EqualFold(run.FinalReview, "PASS"):
-		n.Title, n.Lamp = "The final review passes: "+goal, "green"
-	case strings.EqualFold(run.FinalReview, "FAIL"):
+	case review == reviewPassed: // one that found something has it told, though it held nothing back
+		n.Title, n.Lamp, n.Meta = "The final review passes: "+goal, "green", join(n.Meta, d.findings())
+	case review == reviewChanges:
 		n.Title, n.Meta = "The final review asks for changes: "+goal, join(n.Meta, d.findings())
-	case run.FinalReview != "":
-		n.Title = "The final review has no clear verdict: " + goal
+	case review == reviewUnclear:
+		n.Title, n.Lamp, n.Meta = "The final review "+unclear(run)+": "+goal, "hollow-amber", join(n.Meta, unclearWhy(run))
 	default:
 		return nil
 	}
 	return n
+}
+
+// unclear says after "The final review" that it settled nothing.
+func unclear(run summary) string {
+	if strings.EqualFold(run.FinalReview, "INVALIDATED") {
+		return "does not count"
+	}
+	return "has no clear verdict"
+}
+
+// unclearWhy is why, where forge wrote that down.
+func unclearWhy(run summary) string {
+	if strings.EqualFold(run.FinalReview, "INVALIDATED") {
+		return "files changed while it read them"
+	}
+	return ""
 }
 
 // landNote says that a run is in the user's branch, or why it did not get there; nil when only an agent tried, which
@@ -549,6 +582,9 @@ func landNote(run summary, own *launch, d *detail, at int64) *Note {
 		why = "the checks fail on both together"
 	case "review":
 		why = "the final review asks for changes"
+		if judgedBy(run.FinalReview) == reviewUnclear {
+			n.Lamp, why = "hollow-amber", "the final review "+unclear(run)
+		}
 	case "moved":
 		why = branchOf(branch) + " moved on while the checks ran"
 	default:

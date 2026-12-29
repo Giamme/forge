@@ -4,10 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/iotest"
 )
 
 // indexLab is a repository on disk standing for GitHub's acme/tools, and an index file naming it.
@@ -21,6 +25,21 @@ func indexLab(t *testing.T, entries ...map[string]any) (*repoLab, string) {
 	writeIndex(t, file, entries...)
 	t.Setenv(IndexVariable, file)
 	return r, file
+}
+
+// noName is a computer without a network: it cannot even look a name up.
+type noName struct{}
+
+func (noName) RoundTrip(r *http.Request) (*http.Response, error) {
+	return nil, &net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Err: "no such host", Name: r.URL.Hostname(), IsNotFound: true}}
+}
+
+// breaksOff is a server that begins to answer and then falls silent.
+type breaksOff struct{}
+
+func (breaksOff) RoundTrip(*http.Request) (*http.Response, error) {
+	body := io.MultiReader(strings.NewReader(`{"version": 1,`), iotest.ErrReader(context.DeadlineExceeded))
+	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(body)}, nil
 }
 
 func writeIndex(t *testing.T, file string, entries ...map[string]any) {
@@ -67,6 +86,18 @@ func TestTheIndexListsWhatCanBeInstalledAndKeepsACopy(t *testing.T) {
 	if _, err := l.m.Index(context.Background(), false); !errors.Is(err, ErrNoIndex) {
 		t.Fatalf("no index: %v", err)
 	}
+	// Without a network it says so in words, and not in Go's. So it does when the answer breaks off.
+	t.Setenv(IndexVariable, "https://index.invalid/extensions.json")
+	real := indexHTTPClient
+	for network, why := range map[http.RoundTripper]string{noName{}: "no such host", breaksOff{}: "no answer in time"} {
+		indexHTTPClient = &http.Client{Transport: network}
+		_, err = l.m.Index(context.Background(), false)
+		if want := "the index of extensions could not be read: index.invalid cannot be reached. This computer seems to be offline, or index.invalid is down (" + why + ")"; err == nil || err.Error() != want {
+			t.Errorf("%T: %v, want %s", network, err, want)
+		}
+	}
+	indexHTTPClient = real
+	t.Setenv(IndexVariable, file)
 	if err := os.WriteFile(file, []byte(`{"version": 2, "extensions": []}`), 0o600); err != nil {
 		t.Fatal(err)
 	}

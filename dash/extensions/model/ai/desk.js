@@ -12,7 +12,6 @@ import { Bench as Joins } from '../geo/bench.js'
 import { Builder, placed } from '../geo/build.js'
 import { sceneOf } from '../in/apart.js'
 import { Shelf } from '../in/files.js'
-import { Stamps } from '../out/stamp.js'
 import { Painter } from '../view/painter.js'
 import { Pictures } from '../view/pictures.js'
 import { Space } from './place.js'
@@ -41,7 +40,6 @@ export class Bench {
     this.shelf = new Shelf((path) => this.library.bytes(path), () => worker('./in/worker.js', { name: 'files' }), () => this.files)
     this.builder = new Builder({ join: (tree, scene) => this.joins.join(tree, scene.materials), load: (...of) => this.shelf.load(...of) })
     this.pictures = new Pictures((path) => this.library.bytes(path), () => {})
-    this.stamps = new Stamps((file, many) => this.library.bytes(file.path, many))
     this.last = new Map() // who -> the model they worked on last
     this.checked = null // { scene, found }: what the check said last
   }

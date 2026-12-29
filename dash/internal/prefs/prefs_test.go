@@ -3,6 +3,7 @@ package prefs
 import (
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -72,11 +73,11 @@ func TestABrokenFileIsMovedAsideNotLost(t *testing.T) {
 	if !strings.Contains(note, "moved to") || len(s.All()) != 0 {
 		t.Fatalf("%q %v", note, s.All())
 	}
-	matches, _ := filepath.Glob(filepath.Join(dir, "prefs.json.broken-*"))
+	matches, _ := fs.Glob(os.DirFS(dir), "prefs.json.broken-*")
 	if len(matches) != 1 {
 		t.Fatalf("moved aside: %v", matches)
 	}
-	if data, _ := os.ReadFile(matches[0]); string(data) != "{broken" {
+	if data, _ := os.ReadFile(filepath.Join(dir, matches[0])); string(data) != "{broken" {
 		t.Fatalf("the broken file changed: %q", data)
 	}
 }
@@ -187,7 +188,7 @@ func TestAnEditByHandAndWhatTheAppDoesNotKnowStay(t *testing.T) {
 	if again, _ := Open(path); len(again.All()) != 3 || string(again.All()["theme"]) != `"light"` {
 		t.Fatalf("holds %s", again.All())
 	}
-	if aside, _ := filepath.Glob(path + ".broken-*"); len(aside) != 1 {
+	if aside, _ := fs.Glob(os.DirFS(filepath.Dir(path)), filepath.Base(path)+".broken-*"); len(aside) != 1 {
 		t.Fatalf("aside: %v", aside)
 	}
 }

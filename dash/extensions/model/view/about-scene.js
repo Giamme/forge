@@ -72,13 +72,14 @@ export class AboutScene {
     </dl></section>`
   }
 
-  // exported is the model's .glb in the project, for whatever uses it there, and a key where the model is another since.
+  // exported is where the project has the model's .glb, for whatever uses it there, and a key where the model is another
+  // since.
   exported() {
     const { studio } = this
-    const { doc, library, readOnly, stamps } = studio
-    const file = doc.fixed ? null : library.exported({ path: doc.folder, name: doc.name })
-    if (!file) return nothing
-    const older = stamps.isOlder(file, doc.text)
-    return html`<dt>Its .glb</dt><dd>${sized(file.size)}${older ? html`, older than this${readOnly ? nothing : html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.attempt(() => exportInto(studio))}>Export again</button>`}` : nothing}</dd>`
+    const { doc, library, readOnly } = studio
+    const files = doc.fixed ? [] : library.exports({ path: doc.folder })
+    if (!files.length) return nothing
+    const older = files.filter((file) => library.isOlder(file, doc.text))
+    return html`<dt>Its .glb</dt><dd>${files.map((file) => html`<span class="place">${file.path !== `${doc.folder}/${doc.name}.glb` ? html`<b title=${file.path}>${file.path}</b>, ` : files.length > 1 ? 'Beside its scene, ' : nothing}${sized(file.size)}${older.includes(file) ? ', older than this' : nothing}</span>`)}${older.length && !readOnly ? html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.attempt(() => exportInto(studio))}>Export again</button>` : nothing}</dd>`
   }
 }

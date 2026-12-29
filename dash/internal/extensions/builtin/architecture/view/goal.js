@@ -1,6 +1,7 @@
 // goal.js: what the map hands on in words: the goal of a run that starts from it, with what is picked or what is to be
 // mended and the lines that show it, and what the Architect is asked to explain.
 import { refOf, titleOf } from '../map/names.js'
+import { spelled } from '../read/hidden.js'
 
 const LINES = 14
 
@@ -17,6 +18,10 @@ export function toTell({ past, told }) {
   const stops = past.stops.map(({ time, name, commit }, i) => `- ${new Date(time * 1000).toISOString().slice(0, 10)}${name ? ` (${name})` : ''}, ${commit.slice(0, 9)}: ${told[i]?.say.map((word) => word.name ?? word).join('') ?? ''}`)
   return `Tell me how this project grew: the few turns its architecture took, why they were taken as far as the commits say it, and what it carries along from before. These are the stops I see on the map:\n${stops.join('\n')}`
 }
+
+// startOf is what a run starts with: its goal, and the run or the branch whose work is compared. The new one has to go on
+// from there, for the project may have none of it yet.
+export const startOf = (studio, about) => ({ goal: spelled(goalOf(studio, about)), after: studio.compare?.run, branch: studio.compare?.branch })
 
 export function goalOf(studio, { text = '', one = null } = {}) {
   const { atlas, picked, road, compare } = studio

@@ -923,4 +923,6 @@ def main(argv=None) -> int:
 
 
 if __name__ == '__main__':
+    # bash reads these lines; native Windows Python would end them in \r\n, and `read` keeps the \r.
+    sys.stdout.reconfigure(newline='\n')
     sys.exit(main())

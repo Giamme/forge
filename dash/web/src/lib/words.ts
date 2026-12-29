@@ -15,8 +15,11 @@ export const counted = (n: number, one: string): string => `${n.toLocaleString('
 // joined puts those of some sentences together that there are.
 export const joined = (...parts: (string | number | null | undefined | false)[]): string | undefined => parts.filter(Boolean).join(' ') || undefined
 
-// quoted is a title in a sentence, cut where it would run on.
-export const quoted = (title: string, most = 72): string => `“${title.length > most ? `${title.slice(0, most - 2).trimEnd()}…` : title}”`
+// shortened is a title cut where it would run on.
+export const shortened = (title: string, most = 72): string => (title.length > most ? `${title.slice(0, most - 2).trimEnd()}…` : title)
+
+// quoted is a title in a sentence.
+export const quoted = (title: string, most?: number): string => `“${shortened(title, most)}”`
 
 // saysMore is a title where it says more than the name it stands beside, else nothing: beside csv-reader, "CSV reader" is
 // the same words again.

@@ -147,7 +147,8 @@ func TestTheDesignBoardSkillsStepsWork(t *testing.T) {
 	}
 	t.Setenv(browser.ChromeVariable, program)
 	code, out, errOut := runCLI("board", "shot", dir, "sign-in", "--json")
-	if code != 0 || !strings.Contains(out, filepath.Join(dir, ".shots", "sign-in.png")) {
+	var shot struct{ File string }
+	if err := json.Unmarshal([]byte(out), &shot); code != 0 || err != nil || shot.File != filepath.Join(dir, ".shots", "sign-in.png") {
 		t.Fatalf("shot: %d %s %s", code, out, errOut)
 	}
 }

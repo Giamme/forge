@@ -25,7 +25,7 @@ implies.
 
 | Harness | Non-interactive form | Model flag | Effort flag | Full bypass |
 |---------|----------------------|------------|-------------|-------------|
-| `codex` | `codex exec` | `-m` | `-c model_reasoning_effort=<e>` | `--dangerously-bypass-approvals-and-sandbox` |
+| `codex` | `codex exec` | `-m` | `--effort`, before 0.180 `-c model_reasoning_effort=<e>` | `--dangerously-bypass-approvals-and-sandbox` |
 | `claude` | `claude -p` | `--model` | `--effort` | `--dangerously-skip-permissions` |
 | `openclaude` | `openclaude -p` | `--model` | `--effort` | `--dangerously-skip-permissions` |
 | `opencode` | `opencode run` | `-m provider/model` | `--variant` | `--auto` |
@@ -97,11 +97,14 @@ Effort ladders, low to high:
 
 ```
 codex exec -m <model> -C <repo> --skip-git-repo-check -o <last-message-file> \
-  -c model_reasoning_effort=<effort> (--approve-for-me | --dangerously-bypass-...) "<prompt>"
+  --effort <effort> (--approve-for-me | --dangerously-bypass-...) "<prompt>"
 ```
 
-**It does not validate the effort.** `-c model_reasoning_effort=bogus` starts a run and
-prints `reasoning effort: bogus` in its own header without erroring. A typo therefore costs
+A codex whose help does not list `--effort` gets `-c model_reasoning_effort=<effort>`, which 0.180 still takes and
+warns of in every session.
+
+**It does not validate the effort.** `--effort bogus` starts a run and sends `bogus` to the
+provider (0.180), without a word of its own. A typo therefore costs
 a full run at some unintended level, with nothing in the output saying so. This is the main
 reason forge validates efforts itself before dispatch.
 
@@ -121,7 +124,7 @@ adopt reviews, the planner and side dispatches) gets a temp dir of its own, `<ru
 outside the repository, exported as `TMPDIR`, `TMP` and `TEMP` and removed when the dispatch
 ends. Test runners such as Vitest stop with `EPERM` without one. On codex the read-only sandbox
 allows no write at all, so a read-only role is passed as config overrides:
-`-c 'sandbox_mode="read-only"' -c 'default_permissions="forge-read-only"'
+`-c 'sandbox_mode="read-only"' -c 'approval_policy="never"' -c 'default_permissions="forge-read-only"'
 -c 'permissions.forge-read-only.filesystem={"/"="read", "<temp dir>"="write"}'`. The profile reads
 everything and writes only the temp dir, so the repository and its fingerprint stay as they were
 (probed with `codex sandbox -P` and `codex debug prompt-input` on 0.164). A codex without permission
@@ -363,7 +366,7 @@ A grok reviewer has not been proven live yet.
 
 | Harness | Added to the command | Notes |
 |---|---|---|
-| codex | `-c service_tier=fast`, beside `-c model_reasoning_effort=…` | Fresh, resume and native-review commands alike. The CLI records the tier as `priority`. |
+| codex | `-c service_tier=fast`, beside the effort | Fresh, resume and native-review commands alike. The CLI records the tier as `priority`. |
 | claude | `--fast-mode on` | A hidden flag: `claude --help` does not list it. Preflight exempts it the same way it exempts grok's hidden `--background-wait-timeout`, and no other way. |
 | openclaude, opencode, antigravity, grok | — | Refused, exit 3, before anything runs: `forge: <harness> has no per-invocation fast tier (#68); drop the fast tier for the <role> role or pick a codex or claude spec`. opencode's fast mode is per-model config only, and the others have none. |
 
@@ -396,7 +399,7 @@ Probed 2026-10-22 (claude 2.1.307, codex 0.162.0):
 | Harness | Argv | Notes |
 |---|---|---|
 | claude, openclaude | the fresh QA argv plus `--resume <id>` | Continues from a different working directory and keeps the same session id. Permission flags and the read-only restriction stay; the prompt is still on stdin. |
-| codex | `codex exec resume <id> --json -m MODEL --skip-git-repo-check -o LAST [-c model_reasoning_effort=…] -c 'sandbox_mode="read-only"' [the temp-dir profile overrides] -` | Continues from a different working directory. `exec resume` has **no `-C/--cd` and no `-s/--sandbox`**, so the dispatch's own `cd "$REPO"` sets the directory and the sandbox is passed as a config override (the quotes are TOML). The first turn's sandbox was inherited when probed (read-only); the override makes it explicit. Under `--yolo` the bypass flag replaces the override. |
+| codex | `codex exec resume <id> --json -m MODEL --skip-git-repo-check -o LAST [--effort …] -c 'sandbox_mode="read-only"' -c 'approval_policy="never"' [the temp-dir profile overrides] -` | Continues from a different working directory. `exec resume` has **no `-C/--cd` and no `-s/--sandbox`**, so the dispatch's own `cd "$REPO"` sets the directory and the sandbox is passed as a config override (the quotes are TOML). The first turn's sandbox was inherited when probed (read-only); the override makes it explicit. Under `--yolo` the bypass flag replaces the override. |
 
 The prompt is preceded by a short fixed preamble (this continues your earlier review, the work has changed,
 the working directory is now `<repo>`, re-read files, this round's instructions win). `<role>.prompt` includes

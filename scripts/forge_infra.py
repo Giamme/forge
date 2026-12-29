@@ -32,6 +32,10 @@ import time
 # (a test keeps the two equal).
 WAIT_CAP_S = 6 * 3600
 
+# How often a run that nobody watches waits out a stop, for each thing that is paused, before it ends: one of the app,
+# or of `forge run start`. An agent that drives a run is told at once instead, and decides.
+UNWATCHED_WAITS = 5
+
 CAUSES = {
     'capacity': {'scope': 'model', 'move': 'lateral', 'without_peer': 'wait', 'hint': None},
     'rate_limit': {'scope': 'model', 'move': 'wait', 'without_peer': 'wait', 'hint': None},
@@ -66,6 +70,16 @@ SENTENCES = {
     'empty': '{who} gave an empty answer.',
     'cancelled': 'The call to {who} was cancelled.',
 }
+
+
+def unwatched(plan) -> list:
+    """The run flags with which a run that nobody watches waits for a limit to lift, and goes on by itself. None when
+    the profile frozen into the plan says how often its runs wait."""
+    try:
+        policy = json.loads(_read(plan, 'profile.json') or '{}')['body']['policy']
+    except (ValueError, KeyError, TypeError):
+        policy = None
+    return [] if isinstance(policy, dict) and 'infra_retries' in policy else ['--infra-retries', str(UNWATCHED_WAITS)]
 
 
 def cause_of(cls) -> str:

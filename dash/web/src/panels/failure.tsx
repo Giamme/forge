@@ -4,8 +4,22 @@ import type { ReactNode } from 'react'
 import { Fold } from '@/components/fold'
 import { Lamp } from '@/components/forge/lamp'
 import { ScrollPre } from '@/components/scroll-pre'
+import { Button } from '@/components/ui/button'
 import type { Failure } from '@/lib/failure'
+import { signInLabel } from '@/lib/stops'
 import { cn } from '@/lib/utils'
+import { signIn } from '@/workbench/by-hand'
+import { useCommands } from '@/workbench/context'
+
+// SignInKey opens a terminal with the command that signs one in, where that is what the call lacked.
+export function SignInKey({ failure: { account }, size = 'sm' }: { failure: Failure; size?: 'sm' | 'default' }) {
+  const store = useCommands()
+  return account ? (
+    <Button size={size} variant="outline" onClick={() => void signIn(store, account)}>
+      {signInLabel(account)}
+    </Button>
+  ) : null
+}
 
 export function WhyNot({ failure, name, log, large = false, children }: { failure: Failure; name: string; log: string; large?: boolean; children?: ReactNode }) {
   return (

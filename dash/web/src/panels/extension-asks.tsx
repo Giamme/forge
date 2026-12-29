@@ -6,9 +6,11 @@
 import type { ReactNode } from 'react'
 import { CommandWords } from '@/components/command-line'
 import { PathWords } from '@/components/forge/path-words'
+import { Shown } from '@/components/forge/shown'
 import { Badge } from '@/components/ui/badge'
 import { askGroups, commandsOf, shortLine, talksOf, toolsOf, type AskGroup } from '@/lib/extension-asks'
 import type { CardLine } from '@/lib/extension-card'
+import type { Difference } from '@/lib/extension-differs'
 import { cn } from '@/lib/utils'
 
 export function AskGroups({ lines, open, empty }: { lines: readonly CardLine[]; open: boolean; empty: string }) {
@@ -162,9 +164,11 @@ function Fold({ title, count, open, children }: { title: string; count: number; 
   )
 }
 
-// ChangedLines is the card of one that asks for something else than you allowed: what is new, and what it asks
-// for no more, each in full.
+// ChangedLines is the card of one that asks for something else than you allowed: what is new, what it asks
+// for no more, and what reads as before with something else behind it, each with the difference in full. A letter
+// that nobody would see stands there by its number.
 export function ChangedLines({ lines }: { lines: readonly CardLine[] }) {
+  const others = lines.filter((line) => line.change === 'other').length
   return (
     <ul className="m-0 flex list-none flex-col gap-2 p-0">
       {lines.map((line) => (
@@ -172,6 +176,7 @@ export function ChangedLines({ lines }: { lines: readonly CardLine[] }) {
           <span className="flex flex-wrap items-center gap-2 text-body text-ink">
             {line.change === 'new' && <Badge variant="warn">New</Badge>}
             {line.change === 'gone' && <Badge variant="label">No longer</Badge>}
+            {line.change === 'other' && <Badge variant="label">Changed</Badge>}
             <span className={cn(line.change === 'gone' && 'line-through')}>{line.text}</span>
             {line.tone === 'destructive' && <Badge variant="warn">Deletes</Badge>}
           </span>
@@ -180,8 +185,41 @@ export function ChangedLines({ lines }: { lines: readonly CardLine[] }) {
               <CommandWords text={line.code} />
             </code>
           )}
+          {line.differs && <Differences differs={line.differs} open={others <= FEW} />}
         </li>
       ))}
     </ul>
+  )
+}
+
+const FEW = 4 // so many changed lines show their differences at once; more fold them
+
+function Differences({ differs, open }: { differs: readonly Difference[]; open: boolean }) {
+  return (
+    <details open={open}>
+      <summary className="text-body text-ink-2 hover:text-ink-strong">
+        What is different <span className="mono-meta text-muted-foreground">{differs.length}</span>
+      </summary>
+      <dl className="m-0 flex flex-col gap-2 pt-1 pb-1.5 pl-3.5">
+        {differs.map((one, i) => (
+          <div key={i} className="flex flex-col gap-0.5">
+            <dt className="text-body font-semibold text-ink">{one.what}</dt>
+            {one.was !== undefined && <Side word="was" text={one.was} />}
+            {one.now !== undefined && <Side word="now" text={one.now} />}
+          </div>
+        ))}
+      </dl>
+    </details>
+  )
+}
+
+function Side({ word, text }: { word: 'was' | 'now'; text: string }) {
+  return (
+    <dd className={cn('m-0 grid grid-cols-[30px_minmax(0,1fr)] text-body text-pretty wrap-anywhere', word === 'was' ? 'text-muted-foreground' : 'text-ink')}>
+      <span className="mono-meta leading-[inherit] text-muted-foreground">{word}</span>
+      <span>
+        <Shown text={text} />
+      </span>
+    </dd>
   )
 }

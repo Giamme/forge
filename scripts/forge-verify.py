@@ -2,7 +2,8 @@
 """Verification lanes: run a project's verification as parallel, named lanes.
 
 ``--lanes-dir`` holds one file per lane. A lane is a shell command (run as
-``/bin/bash -c <text>`` in the checkout, exactly like the single verify command) with
+``/bin/bash -c <text>`` in the checkout, exactly like the single verify command: of a
+text with several commands each has to pass, see forge_checks.py) with
 optional leading ``#forge: key[=value] ...`` lines:
 
 * ``group=<name>``  lanes of one group never run at the same time
@@ -60,7 +61,8 @@ import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-import forge_verify_reports as reports  # noqa: E402  next to this script
+import forge_checks  # noqa: E402  next to this script
+import forge_verify_reports as reports  # noqa: E402
 
 LANE_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9_-]{0,63}')
 HEADER = '#forge:'
@@ -364,6 +366,7 @@ class Verification:
                        'tests': None} for lane in lanes],
         }
         self.by_name = {lane['name']: lane for lane in self.doc['lanes']}
+        self.texts = {lane['name']: forge_checks.every_command(lane['command']) for lane in lanes}   # what runs for each
 
     # state files ----------------------------------------------------------------------
 
@@ -455,7 +458,7 @@ class Verification:
             )
             with os.fdopen(fd, 'ab') as fh:
                 offset = fh.tell()
-                proc = subprocess.Popen(forge_proc.held(forge_proc.bash_cmd('-c', lane['command']), leaves_nothing=True),
+                proc = subprocess.Popen(forge_proc.held(forge_proc.bash_cmd('-c', self.texts[name]), leaves_nothing=True),
                                         cwd=self.checkout, stdin=subprocess.DEVNULL, stdout=fh,
                                         stderr=subprocess.STDOUT, **forge_proc.popen_group_kwargs())
         except (OSError, ValueError) as exc:  # ValueError: an embedded NUL in the command

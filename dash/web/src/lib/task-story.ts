@@ -6,11 +6,11 @@ import { whatBroke, whatHolds } from './next'
 import { findTask, ownName, partsLeft, partsOf, triesOn, workedOn } from './parts'
 import { splittingText } from './splits'
 import { movedUnder } from './solo'
-import { isBroken, isDone, taskThatStopped } from './status'
-import { hintText, liftsAt, providerOf, stopText, toldBy } from './stops'
+import { isBroken, isDone, judgedBy, taskThatStopped, verdictLook, verdictOn } from './status'
+import { helpText, liftsAt, providerOf, stopText, toldBy } from './stops'
 import { nowText, partsNow, taskTime } from './tasknow'
-import { atWork, ofTheWhole, sessionSteps, startsAgain, stepEnd, tryName } from './transcript'
-import { joined, listed, quoted } from './words'
+import { atWork, ofTheWhole, sessionSteps, startsAgain, stepEnd, stepVerdict, tryName } from './transcript'
+import { ended, joined, listed, quoted } from './words'
 
 // taskToShow is the task, or the part of one, that a run's page is about while the user has picked none: one that asks
 // something, one that broke, one that a planner splits, else the first at work or about to start again, or the one you had
@@ -43,7 +43,8 @@ function howItWasDone(task: Task, solo: boolean): string {
 function neverRead({ steer_waiting: kept = [] }: Task): string {
   if (!kept.length) return ''
   if (kept.length > 1) return `It never read the ${kept.length} messages kept for its next try.`
-  return `It never read what was kept for its next try${kept[0].text ? `: ${quoted(kept[0].text.trim().replace(/\s+/g, ' '))}` : ''}.`
+  const text = kept[0].text?.trim().replace(/\s+/g, ' ')
+  return `It never read what was kept for its next try${text ? `: ${quoted(ended(text))}` : '.'}`
 }
 
 // whatOff says of a task that was stopped by no fault of its own what stopped it, and when it goes on.
@@ -52,7 +53,7 @@ function whatOff({ status, infra }: Task, now: number, solo: boolean): string {
   if (!infra) return 'It was stopped by the provider.'
   const { cause, reset_at: lifts, needs_you, hint, harness } = infra
   const over = !!lifts && lifts <= now
-  return ['It was stopped by the provider.', stopText(cause, providerOf(infra), over), needs_you ? hintText(hint, harness) : !!lifts && !over && liftsAt(lifts, now)].filter(Boolean).join(' ')
+  return ['It was stopped by the provider.', stopText(cause, providerOf(infra), over), needs_you ? helpText({ cause, hint, harness, lifts }, now) : !!lifts && !over && liftsAt(lifts, now)].filter(Boolean).join(' ')
 }
 
 // storyOf says where a task is, in sentences: what it does, what it waits for, or how it ended. solo: it is the one of a run
@@ -109,6 +110,7 @@ const ENDED: Record<string, { lamp: LampState; words: string }> = {
   CUTOFF: { lamp: 'red', words: 'ran out of room to finish' },
   NOCHANGES: { lamp: 'hollow-green', words: 'changed nothing' },
   INVALIDATED: { lamp: 'hollow-amber', words: 'has no review that counts' },
+  UNKNOWN: { lamp: 'hollow-amber', words: 'got no clear verdict' },
 }
 
 const WENT_IN = ['PASS', 'ACCEPTED', 'MERGED']
@@ -133,6 +135,8 @@ function howItEnded(task: Task, n: number, last: boolean, steps: Execution[]): {
   if (broke?.timed_out) return ENDED.TIMEOUT
   if (broke?.infra_class) return ENDED.INFRA
   if (broke) return ENDED.ERROR
+  // forge writes down how a try ended, and has no word of one that a stop cut off between its steps.
+  if (!last && task.attempts?.length) return ENDED.INTERRUPTED
   return { lamp: 'off', words: !last ? 'changed nothing' : isDone(task.status) ? 'had no review' : 'has no review yet' }
 }
 
@@ -151,13 +155,14 @@ export function triesOf(task: Task, now: number): Try[] {
     const whole = ofTheWhole({ attempt: n }, task)
     const latest = (role: string) => mine.filter((step) => step.role === role).sort((a, b) => (b.started ?? 0) - (a.started ?? 0))[0]
     const running = mine.some((step) => step.state === 'running')
+    const verdict = verdictOn(task, n)
     const end: { lamp: LampState; words: string } = running
       ? { lamp: 'amber', words: latest('qa')?.state === 'running' ? 'is in review' : 'is at work' }
       : task.status === 'INVALIDATED' && n === numbers[0]
         ? ENDED.INVALIDATED
-        : trail?.verdict === 'PASS'
-          ? { lamp: 'green', words: 'passed its review' }
-          : trail?.verdict === 'FAIL'
+        : verdict === 'PASS' || verdict === 'ACCEPTED'
+          ? { lamp: verdictLook(verdict).lamp, words: 'passed its review' }
+          : verdict === 'FAIL'
             ? { lamp: 'red', words: 'failed its review' }
             : howItEnded(task, n, n === numbers[0], mine)
     return {
@@ -199,27 +204,48 @@ export function triesOf(task: Task, now: number): Try[] {
 export function stepLook(step: Execution, task: Task | null): { state: LampState; label: string } {
   const its = task && step.role === 'dwarf' && step.state !== 'running' ? triesOf(task, 0).find((one) => one.dwarf === step.id) : undefined
   if (its) return { state: its.lamp, label: its.words }
-  const label = stepEnd(step) || 'done'
+  const label = stepEnd(step, task) || 'done'
   if (step.state === 'running') return { state: 'amber', label }
   if (cutOff(step)) return { state: 'hollow-amber', label }
-  return { state: step.timed_out || step.exit_code || (step.verdict && step.verdict !== 'PASS') ? 'red' : 'green', label }
+  if (step.timed_out) return { state: 'red', label }
+  if (step.infra_class) return { state: 'hollow-amber', label }
+  const verdict = stepVerdict(step, task)
+  return { state: verdict ? verdictLook(verdict).lamp : step.exit_code ? 'red' : 'green', label }
 }
 
 // The ways on for one task that stopped: another try, with its model or with another, or its work as it stands, which is
 // none for one that had nothing to change. What a person has to answer has a form of its own (lib/asks.ts), and what
-// forge starts by itself needs none.
+// forge starts by itself needs none. One that asked instead of working may have nothing left to do: then it needs no
+// answer either.
 export type TaskWay = 'retry' | 'dwarf' | 'accept' | 'as-done'
 
 const AGAIN = ['FAIL', 'UNKNOWN', 'TIMEOUT', 'ERROR', 'CONFLICT', 'INVALIDATED']
 
 export function waysOn(task: Pick<Task, 'status' | 'waiting' | 'stopped'>): TaskWay[] {
   if (task.status === 'NEEDS_DECISION') return []
+  if (task.status === 'NEEDS_INPUT') return task.stopped?.why === 'empty' ? ['as-done'] : task.stopped?.why === 'same' ? ['accept'] : []
   if (task.waiting?.kind === 'escalation') return ['retry', 'dwarf']
   if (!AGAIN.includes(task.status)) return []
   if (task.status === 'CONFLICT') return ['retry']
   if (task.stopped?.why === 'empty') return ['retry', 'dwarf', 'as-done']
   // forge takes the work over a reviewer's verdict.
   return task.status === 'FAIL' || task.status === 'UNKNOWN' ? ['retry', 'dwarf', 'accept'] : ['retry', 'dwarf']
+}
+
+// reviewVerdict is what one of a task's reviews came to, as forge took it.
+export function reviewVerdict(review: Pick<Review, 'kind' | 'execution' | 'attempt' | 'verdict'>, task: Task): string | null {
+  if (review.kind === 'shadow') return review.verdict
+  const step = task.executions.find((one) => one.id === review.execution)
+  return step ? stepVerdict(step, task) : (verdictOn(task, review.attempt) ?? review.verdict)
+}
+
+// ownWord is a reviewer's own word in a sentence, where forge took its review for something else.
+export function ownWord(step: Execution, judged: string | null): string | undefined {
+  const own = stepVerdict(step)
+  if (!own || own === judged) return undefined
+  if (own === 'FAIL') return judged === 'ACCEPTED' ? 'It asked for changes, but for nothing that holds the work back.' : 'It asked for changes.'
+  if (own === 'PASS') return judged === 'FAIL' ? 'It passed the work, but lists something that holds it back.' : 'It passed the work.'
+  return 'It came to no clear verdict.'
 }
 
 export interface LastReview {
@@ -235,5 +261,5 @@ export function lastReview(detail: TaskDetail | undefined, task: Task): LastRevi
   const reviews = (detail?.reviews ?? []).filter((review) => review.kind !== 'shadow' && review.verdict && isTold(review.attempt))
   const review = reviews.reduce<Review | null>((last, one) => (!last || (one.attempt ?? 0) >= (last.attempt ?? 0) ? one : last), null)
   if (!review?.findings?.length) return null
-  return { review, title: review.verdict === 'PASS' ? 'What its review noted' : 'What its last review found' }
+  return { review, title: judgedBy(reviewVerdict(review, task) ?? '') === 'passed' ? 'What its review noted' : 'What its last review found' }
 }

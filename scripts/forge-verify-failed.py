@@ -16,7 +16,8 @@ Recognised failure lines:
              `<module>.py` (a dotted module to `<a>/<b>.py`); an import failure
              (`unittest.loader._FailedTest.<module>`) names its module last
   pytest     `FAILED path/test_x.py::...` and `ERROR path/test_x.py`
-  node:test  the spec reporter's `test at path/x.test.js:L:C` and TAP's `location: '/abs/x.test.js:L:C'`
+  node:test  the spec reporter's `test at path/x.test.js:L:C` and TAP's `location: '/abs/x.test.js:L:C'` (in double
+             quotes where the path holds a single one)
 """
 from __future__ import annotations
 
@@ -31,7 +32,7 @@ UNITTEST = re.compile(r'^(?:FAIL|ERROR): \S+ \(([\w.]+)\)\s*$')
 PYTEST = re.compile(r'^(?:FAILED|ERROR) (\S+?\.py)(?:::|\s|$)')
 # node --test names a failing test's file only in its location: `test at <file>:L:C` under the spec
 # reporter's failing-tests list, `location: '<file>:L:C'` in a TAP failure's diagnostics.
-NODE = re.compile(r"^\s*(?:test at |location: ')(\S+\.(?:m?js|cjs|mts|ts)):\d+:\d+")
+NODE = re.compile(r"""^\s*(?:test at |location: ['"])(\S.*?\.(?:m?js|cjs|mts|ts)):\d+:\d+['"]?\s*$""")
 FAILED_IMPORT = 'unittest.loader._FailedTest.'
 
 

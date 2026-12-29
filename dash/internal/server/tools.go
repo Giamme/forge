@@ -333,7 +333,8 @@ func (s *Server) callPage(ctx context.Context, tool extensions.ToolInfo, project
 	if call.Input == nil {
 		call.Input = map[string]any{}
 	}
-	if !s.opts.Hub.SendRunner(ToolCallTopic, call) {
+	page, sent := s.opts.Hub.SendRunner(ToolCallTopic, call)
+	if !sent {
 		answer.Error = &extensions.CallError{Kind: extensions.KindUnavailable,
 			Message: tool.ExtensionName + " answers this in a window of the forge dashboard app, and none is open: open it (forge dash open) and call again"}
 		return answer
@@ -344,6 +345,9 @@ func (s *Server) callPage(ctx context.Context, tool extensions.ToolInfo, project
 	select {
 	case reply := <-waiting:
 		answer.Content, answer.Error = reply.content, reply.err
+	case <-s.opts.Hub.Gone(ctx, page):
+		answer.Error = &extensions.CallError{Kind: extensions.KindUnavailable,
+			Message: "the window in which " + tool.ExtensionName + " was at this is gone: it was closed, or the system ended it, as it does when memory runs short. With a window open (forge dash open), call again"}
 	case <-ctx.Done():
 		answer.Error = &extensions.CallError{Kind: extensions.KindTimeout, Message: fmt.Sprintf("%s did not answer in %d seconds", tool.ExtensionName, tool.Seconds)}
 	}

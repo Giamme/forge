@@ -522,7 +522,10 @@ export class Desk {
     for (const ms of [0, 2500, 7000]) setTimeout(() => turn === this.turn && this.refresh(), ms)
   }
 
+  // fail tells what went wrong. The calls of a page that somebody leaves end with it, as when a run is started from it:
+  // nothing went wrong there.
   fail(error, title = 'It did not work') {
+    if (error?.kind === 'cancelled') return
     const { title: what, description } = troubleIn(error).told(title)
     this.tell(what, { description, lamp: 'red' })
   }

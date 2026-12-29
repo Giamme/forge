@@ -7,22 +7,22 @@
 // then the checks, the final review and the way into the user's branch.
 import type { LampState } from '@/components/forge/states'
 import { NO_CHAIN, type Chain, type Link } from './chain'
-import { finalVerdict, working, type RunDetail, type RunLanding, type Task } from './forge'
+import { finalVerdict, working, type RunDetail, type RunLanding, type TakeIn, type Task, type Verification } from './forge'
 import { findTask, partsLeft, triesOn, withParts } from './parts'
 import { foundIn, foundWords, said, sizeOf } from './results'
 import { nextOfSolo } from './solo'
 import { splitSaid } from './splits'
-import { allDone, asksForChanges, countTasks, isDone } from './status'
-import { HARNESSES, hintText, lastWord, liftsAt, providerOf, stopText, toldBy } from './stops'
+import { allDone, countTasks, isDone, judged, taskLook, verdictOn } from './status'
+import { HARNESSES, helpText, lastWord, liftsAt, providerOf, signInTo, stopText, toldBy } from './stops'
 import { counted, joined, listed, quoted } from './words'
 
 // What a key does. go-on starts the run again (forge handoff resume), after each task of retry was made ready for
 // another try; see shows one of the run page's tabs, task one of its tasks, plan the plan in New run (of another run
 // when it names one). fix and follow-up open New run on a goal that goes on from the run: written for what failed, or
-// yours to write.
+// yours to write. A fix is of the run's checks, of those of the user's branch and the run together, or of its final review.
 export type Act =
   | { do: 'plan'; label: string; run?: string }
-  | { do: 'fix'; of: 'checks' | 'review' }
+  | { do: 'fix'; of: Fix }
   | { do: 'follow-up' }
   | { do: 'next-stage' }
   | { do: 'run'; run: string; label: string }
@@ -38,9 +38,12 @@ export type Act =
   | { do: 'take-in' }
   | { do: 'by-hand' } // a terminal with the merge typed
   | { do: 'commit' } // a terminal with the line that commits what a run of one task left in your files
+  | { do: 'sign-in'; harness: string } // a terminal with the harness's own command for it
   | { do: 'see'; tab: 'verification' | 'changes'; label: string; findings?: boolean }
   | { do: 'read'; task: string; step: string; label: string } // what its dwarf or its reviewer said and did
   | { do: 'task'; task: string }
+
+export type Fix = 'checks' | 'together' | 'review'
 
 export interface Next {
   lamp: LampState
@@ -122,7 +125,7 @@ export function whatBroke(task: Task, many = false): { what: string; why?: strin
   if (task.stopped?.why === 'empty') return { what: `ended without changing anything${tries > 1 && !many ? `, after ${tries} tries` : ''}`, why: model ?? 'Its work may be in the code already.' }
   if (task.stopped?.why === 'same') return { what: `changed nothing new on ${many ? 'their last try' : `the last of its ${tries} tries`}`, why: model }
   const found = foundWords(foundIn(task))
-  const failed = task.trail.filter((entry) => entry.verdict === 'FAIL').length
+  const failed = new Set(task.trail.map((entry) => entry.attempt).filter((n) => verdictOn(task, n) === 'FAIL')).size
   return {
     what: `failed ${its} review${failed > 1 ? ` ${failed === 2 ? 'twice' : `${failed} times`}` : ''}`,
     why: found && `The reviewer ${found}.`,
@@ -173,7 +176,9 @@ function asks(all: readonly Task[], asking: Task[]): Next {
 
 function broke(run: RunDetail, all: readonly Task[], broken: Task[]): Next {
   const ids = broken.map((task) => task.id)
-  const next = { lamp: 'red', act: { do: 'go-on', retry: ids } } as const
+  // Without a verdict, or with one that does not count, nobody said that anything is wrong with the work.
+  const lamp: LampState = broken.some((task) => taskLook(task).lamp === 'red') ? 'red' : 'hollow-amber'
+  const next = { lamp, act: { do: 'go-on', retry: ids } as Act }
   // To take them as done is to say more than forge knows, so it stands beside another try.
   const nothing = broken.every((task) => task.stopped?.why === 'empty')
   const asDone: Act[] = nothing ? [{ do: 'as-done', tasks: ids }] : []
@@ -229,7 +234,7 @@ function groupStuck(run: RunDetail): Next | null {
       case 'ERROR':
         // A run at work leaves it as it is: the next start reviews it again.
         return {
-          lamp: 'red',
+          lamp: group.status === 'ERROR' ? 'red' : 'hollow-amber',
           text: `The review of ${name} ${group.status === 'ERROR' ? 'stopped with an error' : 'has no clear verdict'}.`,
           why: busy ? 'The rest of the run goes on first.' : 'Its tasks stay as they are.',
           words: group.said ?? undefined,
@@ -279,9 +284,19 @@ function atWork(run: RunDetail, now: number): Next | null {
   const pause = pauses.find((p) => p.needs_you) ?? pauses[0]
   if (!pause) return splits(run)
   const text = stopText(pause.class, providerOf(pause))
-  if (pause.needs_you) return { lamp: 'hollow-red', text, why: joined(hintText(pause.hint, pause.harness)), also: [] }
+  if (pause.needs_you) return { lamp: 'hollow-red', text, ...help(pause.class, pause.reset_at, pause, now), also: [] }
   const until = pause.reset_at ?? pause.until
   return { lamp: 'hollow-amber', text, why: until && until > now ? `${liftsAt(until, now)} The run goes on by itself then.` : 'The run tries again by itself.', also: [] }
+}
+
+// help is what gets a run past a stop that needs you. A task whose review was stopped keeps its reviewer (reviews: no task
+// was stopped at anything else).
+function help(cause: string | null, lifts: number | null | undefined, { hint, harness }: { hint: string | null; harness: string | null }, now: number, reviews = false): Pick<Next, 'why' | 'act'> {
+  const account = signInTo(cause, harness)
+  const over = !!lifts && lifts <= now
+  const then = `Go on ${lifts ? 'then' : 'once it has lifted'}`
+  const limit = cause === 'usage_limit' && !over && (reviews ? `${then}: the work is done, and waits for its review.` : `${then}, or give its tasks another model.`)
+  return { why: joined(helpText({ cause, hint, harness, lifts }, now), limit), ...(account ? { act: { do: 'sign-in', harness: account } } : {}) }
 }
 
 const SIGNALS = [130, 137, 143] // exit codes of one that was told to end: forge control stop --now, Ctrl C
@@ -295,7 +310,10 @@ function stopped(run: RunDetail, now: number): Next {
   if (stop) {
     const lifts = stop.reset_at
     const text = stopText(stop.cause, providerOf(stop), !!lifts && lifts <= now)
-    if (stop.needs_you) return { ...next, lamp: 'hollow-red', text, why: joined(hintText(stop.hint, stop.harness), left) }
+    if (stop.needs_you) {
+      const { why, act } = help(stop.cause, lifts, stop, now, stops.every((infra) => infra.stage === 'qa'))
+      return { ...next, lamp: 'hollow-red', text, why: joined(why, left), ...(act ? { act, also: [next.act] } : {}) }
+    }
     return { ...next, lamp: 'hollow-amber', text, why: joined(left, lifts && lifts > now && `${liftsAt(lifts, now)} A run that goes on waits for it.`) }
   }
   const { launch, split } = run
@@ -361,12 +379,25 @@ function notStarted(run: RunDetail): Next | null {
 }
 
 const FINDINGS: Act = { do: 'see', tab: 'changes', label: 'See its findings', findings: true }
+const FAILED: Act = { do: 'see', tab: 'verification', label: 'See what failed' }
+
+// lastTry is the newest try to take the run in, while its work is still what that one took. Work that merged since is
+// another try's.
+export function lastTry(run: Pick<RunDetail, 'integration' | 'tasks'>): TakeIn | null {
+  const last = run.integration?.integrations[0]
+  return last && last.at >= Math.max(0, ...run.tasks.map((task) => task.merged_at ?? 0)) ? last : null
+}
+
+// failing counts the tests that fail, other than those that did before the run.
+function failing(checks: Verification | null | undefined): string | false {
+  const n = (checks?.failing ?? []).filter((test) => !test.known).length
+  return n > 0 && `${counted(n, 'test')} ${n === 1 ? 'fails' : 'fail'}.`
+}
 
 // The ways a try to take the run in ended, other than merged.
 function notTaken(run: RunDetail): Next | null {
-  const last = run.integration?.integrations[0]
-  // Work that merged since is another try's.
-  if (!last || last.at < Math.max(0, ...run.tasks.map((task) => task.merged_at ?? 0))) return null
+  const last = lastTry(run)
+  if (!last) return null
   const [branch, Branch] = last.branch ? [last.branch, last.branch] : ['your branch', 'Your branch']
   const kept = `Nothing changed in ${branch}.`
   const next = { lamp: 'red', tried: last.at, act: { do: 'take-in' } as Act, also: [{ do: 'see', tab: 'changes', label: 'See the changes' }] as Act[] } as const
@@ -389,8 +420,9 @@ function notTaken(run: RunDetail): Next | null {
         also: [{ do: 'take-in' }, ...next.also],
       }
     case 'checks':
-      return { ...next, text: `The checks fail on ${branch} and this run together.`, why: kept }
+      return { ...next, text: `The checks fail on ${branch} and this run together.`, why: joined(failing(last.checks), kept), act: { do: 'fix', of: 'together' }, also: [FAILED, { do: 'take-in' }] }
     case 'review':
+      if (judged(run) === 'unclear') return { ...next, lamp: 'hollow-amber', text: unclear(run), why: kept }
       return { ...next, text: 'The final review asks for changes.', why: kept, act: { do: 'fix', of: 'review' }, also: [FINDINGS, { do: 'take-in' }] }
     case 'moved':
       return { ...next, lamp: 'hollow-amber', text: `${Branch} moved on while the checks ran, so the run is not in it yet.` }
@@ -409,6 +441,13 @@ const GOES_ON: Record<Link['state'], { lamp: LampState; text: string }> = {
   finished: { lamp: 'green', text: 'went on from here and is done. Taking it in brings this run too.' },
 }
 
+// What is wrong with a run whose tasks are in, after they are said to be.
+const WRONG: Record<Fix, (branch: string) => string> = {
+  checks: () => ', but the checks fail',
+  together: (branch) => `, but the checks fail on ${branch} and this run together`,
+  review: () => ', and the final review asks for changes',
+}
+
 const goTo = ({ key, state }: Link): Act =>
   state === 'planned' || state === 'planning' ? { do: 'plan', run: key, label: state === 'planned' ? 'Review its plan' : 'See its planning' } : { do: 'run', run: key, label: 'Open that run' }
 
@@ -422,6 +461,10 @@ function stagesLeft(run: Pick<RunDetail, 'later'>): string | null {
 
 const AGAIN = 10 // seconds, within which git is asked anew where a run's work is
 
+// unclear is what a final review leaves one with that settles nothing.
+const unclear = (run: RunDetail) =>
+  finalVerdict(run) === 'INVALIDATED' ? 'The final review does not count: files changed while it read them.' : 'The final review has no clear verdict.'
+
 function finished(run: RunDetail, now: number, landing: RunLanding | null | undefined, { before, then }: Chain): Next {
   const total = countTasks(run).total
   const all = total === 1 ? 'The task is in' : `${total === 2 ? 'Both' : `All ${total}`} tasks are in`
@@ -430,7 +473,9 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
   const size = change && sizeOf(change)
   const left = stagesLeft(run)
   const fails = run.verification_status === 'FAIL'
-  const changes = !fails && asksForChanges(run)
+  const review = judged(run)
+  const changes = !fails && review === 'changes'
+  const tryFailed = !fails && lastTry(run)?.state === 'checks'
   // What git said before forge took the run in is over the moment that is done.
   const justIn = !!run.landed?.at && now - run.landed.at < AGAIN
   if (justIn || (landing ? landing.has : run.landed)) {
@@ -441,24 +486,24 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
   }
   const held = heldBy(landing)
   if (then) {
-    const well = !fails && !changes && !held && !landing?.gone && then.state !== 'finished'
+    const wrong: Fix | null = fails ? 'checks' : tryFailed ? 'together' : changes ? 'review' : null
+    const well = !wrong && !held && !landing?.gone && then.state !== 'finished'
     const broke = then.state === 'failed' || then.state === 'stopped'
     return {
       lamp: GOES_ON[then.state].lamp,
-      text: `${all}${fails ? ', but the checks fail' : changes ? ', and the final review asks for changes' : ''}.`,
+      text: `${all}${wrong ? WRONG[wrong](landing?.branch ?? 'your branch') : ''}.`,
       why: `${quoted(then.title)} ${GOES_ON[then.state].text}`,
       act: goTo(then),
-      also: [...(broke && (fails || changes) ? [{ do: 'fix', of: fails ? 'checks' : 'review' } as const] : []), ...(well ? [{ do: 'take-in' } as const] : []), see],
+      also: [...(broke && wrong ? [{ do: 'fix', of: wrong } as const] : []), ...(well ? [{ do: 'take-in' } as const] : []), see],
     }
   }
   if (fails) {
-    const failing = (run.verification?.failing ?? []).filter((test) => !test.known).length
     return {
       lamp: 'red',
       text: `${all}, but the checks fail.`,
-      why: joined(failing > 0 && `${counted(failing, 'test')} ${failing === 1 ? 'fails' : 'fail'}.`),
+      why: joined(failing(run.verification)),
       act: { do: 'fix', of: 'checks' },
-      also: [{ do: 'see', tab: 'verification', label: 'See what failed' }, { do: 'checks' }],
+      also: [FAILED, { do: 'checks' }],
     }
   }
   const cut = cutOff(run)
@@ -481,22 +526,26 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
       also: [FINDINGS, { do: 'take-in' }],
     }
   }
+  const checked = run.verification_status === 'PASS'
+  if (review === 'unclear') {
+    return { lamp: 'hollow-amber', text: unclear(run), why: joined(`${all}${checked ? ' and the checks pass' : ''}.`, held), act: { do: 'review' }, also: [...(held ? [] : [{ do: 'take-in' } as const]), see] }
+  }
   if (change?.files === 0) {
     const next: Act[] = left ? [{ do: 'next-stage' }] : []
     return { lamp: 'green', text: `${all}.`, why: joined('The run changed nothing, so there is nothing to take in.', left), act: next[0], also: left ? [] : [{ do: 'follow-up' }] }
   }
-  const reviewed = finalVerdict(run)?.toUpperCase() === 'PASS' && !run.final_review_outdated
-  const checked = run.verification_status === 'PASS'
+  const reviewed = review === 'passed'
+  const found = reviewed && foundWords(run.final_review?.findings)
   const well = checked && reviewed ? '. The checks and the final review pass' : checked ? ' and the checks pass' : reviewed ? ' and the final review passes' : ''
   // One key is the way on: the next stage while its goal has one, else its way into the user's branch.
   const way: Act[] = [...(left ? [{ do: 'next-stage' } as const] : []), ...(landing?.gone ? [] : [{ do: 'take-in' } as const])]
   return {
     lamp: 'green',
     text: `${all}${well}.`,
-    why: joined(left, size, before && !before.landed && `Taking it in brings ${quoted(before.title)} too.`, !checked && !run.verification?.command && 'The run has no checks of its own.', held),
+    why: joined(left, found && `Its reviewer ${found}.`, size, before && !before.landed && `Taking it in brings ${quoted(before.title)} too.`, !checked && !run.verification?.command && 'The run has no checks of its own.', held),
     act: way[0],
     held: !!held && way[0]?.do === 'take-in',
-    also: [...(held ? [] : way.slice(1)), ...(reviewed || landing?.gone ? [] : [{ do: 'review' } as const]), see, ...(left ? [] : [{ do: 'follow-up' } as const])],
+    also: [...(held ? [] : way.slice(1)), ...(reviewed || landing?.gone ? [] : [{ do: 'review' } as const]), found ? FINDINGS : see, ...(left ? [] : [{ do: 'follow-up' } as const])],
   }
 }
 

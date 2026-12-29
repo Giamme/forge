@@ -9,14 +9,19 @@ import { toolsOf } from '../../../internal/extensions/builtin/svg/ai/tools.js'
 import { Aside } from '../../../internal/extensions/builtin/svg/doc/aside.js'
 import { ASKED, END, FILES, MODEL, PIECE, PIECES, ROOM, SIDE, WEIGHTS, whyNot } from '../../../internal/extensions/builtin/svg/model/about.js'
 import { Door, OWN } from '../../../internal/extensions/builtin/svg/model/door.js'
+import { open } from '../../../internal/extensions/builtin/svg/model/open.js'
 import { Room } from '../../../internal/extensions/builtin/svg/model/room.js'
 import { placeOf, planesOf } from '../../../internal/extensions/builtin/svg/model/see.js'
 import { Spelling } from '../../../internal/extensions/builtin/svg/model/spell.js'
 import { finished, half, loops, shown } from '../../../internal/extensions/builtin/svg/model/text.js'
-import { pick, Writer } from '../../../internal/extensions/builtin/svg/model/writer.js'
+import { look, pick, Writer } from '../../../internal/extensions/builtin/svg/model/writer.js'
+import { inWords, Told } from '../../../internal/extensions/builtin/svg/model/wrong.js'
 import { ByModel } from '../../../internal/extensions/builtin/svg/view/by-model.js'
 import { Model } from '../../../internal/extensions/builtin/svg/view/model.js'
+import { render } from '../../../internal/extensions/kit/html.js'
+import { Sweep } from '../../../internal/extensions/kit/memory.js'
 import { fakeBridge } from './fake-bridge.js'
+import { FakeGpu, list, settled } from './fake-gpu.js'
 import { studioOn } from './svg-studio.js'
 
 const here = import.meta.url
@@ -49,6 +54,7 @@ describe('the model', () => {
     expect(createHash('sha256').update(script).digest('hex')).toBe('c90275ffcd0e74e8929f527840ce9339399bfd45f11a74887e4b81a893907b70')
     const [, version] = /ONNX Runtime Web v([\d.]+)/.exec(script.toString('utf8'))
     expect(files.find((file) => file.path === FILES.engine).url).toContain(`onnxruntime-web@${version}/`)
+    expect(version, 'model/engine.js names functions by their number: find them anew, as it says there').toBe('1.31.1')
   })
 
   it('sees a picture whole, in the middle of a square', () => {
@@ -56,7 +62,7 @@ describe('the model', () => {
     expect(placeOf({ width: 3, height: 4 })).toEqual({ x: SIDE / 8, y: 0, width: (SIDE * 3) / 4, height: SIDE })
     expect(placeOf({ width: 5000, height: 1 })).toMatchObject({ width: SIDE, height: 1 })
     // All reds, then all greens, then all blues, from -1 to 1.
-    expect([...planesOf(Uint8ClampedArray.of(255, 0, 51, 255, 0, 255, 102, 255), Float32Array)].map((n) => Math.round(n * 10) / 10)).toEqual([1, -1, -1, 1, -0.6, -0.2])
+    expect([...planesOf(Uint8ClampedArray.of(255, 0, 51, 255, 0, 255, 102, 255))].map((n) => Math.round(n * 10) / 10)).toEqual([1, -1, -1, 1, -0.6, -0.2])
   })
 
   it('spells its tokens as text, also a letter that two of them share', () => {
@@ -64,6 +70,223 @@ describe('the model', () => {
     const spelling = new Spelling({ model: { vocab: { '<text>Caf': 5, Ã: 6, '©Ġnoir': 7 } }, added_tokens: [{ id: 8, content: '<end>', special: true }, { id: 9, content: '</text>', special: false }] })
     const read = spelling.reader()
     expect([5, 6, 7, 8, 9].map(read)).toEqual(['<text>Caf', '', 'é noir', '', '</text>'])
+  })
+})
+
+// ONNX Runtime, as far as the studio uses it. `create` makes a session, as each test wants it.
+const runtime = vi.hoisted(() => {
+  class Tensor {
+    constructor(type, data, dims) {
+      Object.assign(this, { type, data, dims, gone: false })
+    }
+    async getData() {
+      if (this.gone) throw new Error('it was let go of')
+      return this.data
+    }
+    dispose() {
+      this.gone = true
+    }
+  }
+  return { env: { wasm: {}, webgpu: {} }, Tensor, create: null }
+})
+vi.mock('../../../internal/extensions/builtin/svg/vendor/ort.webgpu.bundle.min.mjs', () => ({ ...runtime, InferenceSession: { create: (...what) => runtime.create(...what) } }))
+// What sees is made exact as its file is read (svg-graph.test.js): a file of that name stands in for it here.
+vi.mock('../../../internal/extensions/builtin/svg/model/graph.js', () => ({ exact: (file) => new TextEncoder().encode(`exact ${new TextDecoder().decode(file)}`) }))
+const { Tensor } = runtime
+
+// partsOf is a model that says these tokens, one after the other. It keeps what its parts gave (out), and what the one that
+// writes was given (reads).
+const [WIDE, SEEN] = [2, 7]
+function partsOf(says) {
+  const [out, reads] = [[], []]
+  const given = (...of) => (out.push(new Tensor(...of)), out.at(-1))
+  const past = ['past_key_values.0.key', 'past_key_values.0.value']
+  return {
+    out,
+    reads,
+    see: { run: async () => ({ image_features: given('float32', new Float32Array(PIECES * WIDE).fill(SEEN), [PIECES, WIDE]) }) },
+    know: { run: async ({ input_ids: { data } }) => ({ inputs_embeds: given('float32', Float32Array.from([...data].flatMap((id) => [Number(id), 0])), [1, data.length, WIDE]) }) },
+    write: {
+      inputNames: ['inputs_embeds', 'attention_mask', ...past],
+      inputMetadata: [{ name: 'inputs_embeds', type: 'float32', shape: ['batch', 'more', WIDE] }, ...past.map((name) => ({ name, type: 'float32', shape: ['batch', 3, 'before', 4] }))],
+      run: async (feeds, names) => {
+        const { data, dims, gone } = feeds.inputs_embeds
+        const before = feeds[past[0]].dims[2]
+        if (gone || feeds[past[0]].gone) throw new Error('it was let go of')
+        reads.push({ tokens: [...data].filter((_, i) => i % WIDE === 0), before, mask: feeds.attention_mask.dims[1], asked: names.includes('logits') })
+        const whole = before + dims[1]
+        const next = says[whole - ASKED.length] ?? END
+        return Object.fromEntries(names.map((name) => [name, name === 'logits' ? given('float32', Float32Array.from({ length: 12 }, (_, i) => (i === next ? 5 : 0)), [1, 1, 12]) : given('float32', new Float32Array(0), [1, 3, whole, 4])]))
+      },
+    },
+  }
+}
+
+describe('the model, on its way from the disk to the card', () => {
+  const files = [...Object.values(FILES), ...['see', 'know', 'write'].map((part) => FILES[part] + WEIGHTS)]
+  // Each file is its own name, but for the vocabulary.
+  const bytesOf = (path) => new TextEncoder().encode(path === FILES.spell ? '{"model":{"vocab":{"<svg":0}}}' : path)
+  const textOf = (bytes) => new TextDecoder().decode(bytes)
+  const size = files.reduce((all, path) => all + bytesOf(path).length, 0)
+  const bridge = { models: { device: async () => ({ gpu: true, name: 'A card', software: false, half: true }), open: async () => ({ size, files, file: (path) => `https://example.invalid/${path}` }) } }
+  // An answer as WebKit gives it, which draws forge's own window on a Mac: its body comes in parts, by a reader alone.
+  const answer = (address) => {
+    const all = bytesOf(address.replace('https://example.invalid/', ''))
+    const parts = [all.slice(0, 5), all.slice(5)]
+    const read = async () => (parts.length ? { done: false, value: parts.shift() } : { done: true })
+    return { ok: true, headers: new Headers({ 'content-length': String(all.length) }), body: { getReader: () => ({ read, cancel: async () => {} }) } }
+  }
+  let cards // that ONNX Runtime asked for: each a stand-in for the browser's, with the parts of the model that are `on` it
+  let notes // what came onto a card, and what the one that sees looked at
+  let model
+  const pictureOf = (shade) => new Float32Array(12).fill(shade)
+  const tokensOf = async (written) => {
+    const tokens = []
+    for await (const token of written) tokens.push(token)
+    return tokens
+  }
+  beforeEach(() => {
+    ;[cards, notes, model] = [[], [], partsOf([5, 6])]
+    const { see } = model
+    model.see = { run: async (feeds) => (notes.push(`looks at ${feeds.pixel_values.data[0]}`), see.run()) }
+    Object.assign(runtime.env, { wasm: {}, webgpu: {} })
+    runtime.create = async (graph, { externalData: [weights], ...how }) => {
+      const [, isExact, path] = /^(exact )?(.*)$/.exec(textOf(graph))
+      const part = Object.keys(FILES).find((one) => FILES[one] === path)
+      expect(!!isExact).toBe(part === 'see')
+      expect([weights.path, textOf(weights.data)]).toEqual([`${FILES[part].split('/').at(-1)}${WEIGHTS}`, FILES[part] + WEIGHTS])
+      if (!cards.at(-1)?.on.size) cards.push((runtime.env.webgpu.device = Object.assign(new FakeGpu(), { on: new Set() })))
+      const card = cards.at(-1)
+      const { on } = card
+      on.add(part)
+      notes.push(`has ${[...on].join(' and ')}`)
+      const session = { ...model[part], how, bytes: [graph, weights.data], release: async () => (card.gone ? new Promise(() => {}) : on.delete(part)) }
+      return (model.sessions = { ...model.sessions, [part]: session })[part]
+    }
+    vi.stubGlobal('Float16Array', Float32Array)
+    vi.stubGlobal('GPUOutOfMemoryError', class extends Error {})
+    vi.stubGlobal('fetch', vi.fn(async (address) => answer(address)))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('is read whole with what every browser has, says how far it is, and has its parts take turns on the card', async () => {
+    const told = []
+    const at = (stage, share) => told.push(stage === 'reads' ? share : stage)
+    vi.spyOn(Sweep.prototype, 'over').mockImplementation(async () => (await settled(), void notes.push('is empty')))
+    const { spelling, write, close } = await open(bridge, at)
+    expect(spelling.words).toEqual(['<svg'])
+    expect(textOf(runtime.env.wasm.wasmBinary)).toBe(FILES.engine)
+    expect(await tokensOf(write(pictureOf(1), { at }))).toEqual([5, 6])
+    expect(notes).toEqual(['has see', 'looks at 1', 'is empty', 'has know', 'has know and write'])
+    expect(told.filter((one, i) => typeof one === 'string' && one !== told[i - 1])).toEqual(['looks', 'looks'])
+    const shares = told.filter((one) => typeof one === 'number')
+    expect(shares).toEqual([...shares].sort((a, b) => a - b))
+    expect(shares.at(-1)).toBe(1)
+    // The first has its card to itself, and nothing of it is left there. Nor are gigabytes of files left on the page.
+    expect(cards.map(({ on, gone }) => [on.size, !!gone])).toEqual([[0, true], [2, false]])
+    for (const { bytes } of Object.values(model.sessions)) expect(bytes.map(({ length }) => length)).toEqual([0, 0])
+    // Nor does the first lie on the card twice as large as in its file, which is what the runtime makes of it by itself.
+    expect(model.sessions.see.how).toMatchObject({ graphOptimizationLevel: 'layout', extra: { optimization: { constant_folding_max_output_size_in_bytes: '1000000' } } })
+    await close()
+    expect([cards[1].on.size, cards[1].gone, model.out.filter(({ gone }) => !gone)]).toEqual([0, true, []])
+  })
+
+  it('draws the same picture once more without looking at it again, and looks at another', async () => {
+    const { write } = await open(bridge)
+    await tokensOf(write(pictureOf(1)))
+    notes.length = 0
+    expect(await tokensOf(write(pictureOf(1), { freedom: 0.4 }))).toEqual([5, 6])
+    expect(notes).toEqual([])
+    const shares = []
+    await tokensOf(write(pictureOf(2), { at: (_, share) => share && shares.push(share) }))
+    expect(notes).toEqual(['has see', 'looks at 2', 'has know', 'has know and write'])
+    expect([shares[0] < 0.6, shares.at(-1)]).toEqual([true, 1])
+  })
+
+  // On a small card a look takes half a minute, and the library asks for all of it at once.
+  it('leaves off looking once nobody wants the drawing, and keeps nothing of what it saw', async () => {
+    const { see } = model
+    model.see = {
+      run: async (feeds) => {
+        const card = cards.at(-1)
+        for (let i = 0; i < 100; i++) list(card, Array(16).fill(card.program('look', 20)))
+        await card.queue.onSubmittedWorkDone()
+        return see.run(feeds)
+      },
+    }
+    const { write } = await open(bridge)
+    const stop = new AbortController()
+    const at = () => stop.signal.throwIfAborted()
+    const drawing = tokensOf(write(pictureOf(1), { at, signal: stop.signal })).catch((error) => error)
+    await vi.waitFor(() => expect(cards[0]?.portions.length).toBeGreaterThan(0))
+    await cards[0].work(5)
+    stop.abort(new Error('Nobody wants it.'))
+    await cards[0].work(Infinity)
+    expect((await drawing).message).toBe('Nobody wants it.')
+    expect(cards[0].portions.flat().length).toBeLessThan(20)
+    expect([cards.length, cards[0].gone]).toEqual([1, true])
+    model.see = see
+    notes.length = 0
+    expect(await tokensOf(write(pictureOf(1)))).toEqual([5, 6])
+    expect(notes).toEqual(['has see', 'looks at 1', 'has know', 'has know and write'])
+  })
+
+  it('does not go on with what a card said that had no room for it', async () => {
+    const { see } = model
+    const { write, gaveUp } = await open(bridge)
+    model.see = { run: async (feeds) => (cards.at(-1).dispatchEvent(Object.assign(new Event('uncapturederror'), { error: new GPUOutOfMemoryError() })), see.run(feeds)) }
+    await expect(tokensOf(write(pictureOf(1)))).rejects.toThrow('The graphics card has no memory left.')
+    expect(await gaveUp()).toBe(true)
+  })
+
+  // WebKit, which draws forge's own window on a Mac, says nothing to who waits for a card that is gone.
+  it.each([
+    ['looks', () => (model.see = { run: () => new Promise(() => cards.at(-1).goes('The computer slept.')) })],
+    ['is handed the part that writes', () => {
+      const { create } = runtime
+      runtime.create = async (graph, how) => {
+        const part = await create(graph, how)
+        return textOf(graph) === FILES.write ? new Promise(() => cards.at(-1).goes('The computer slept.')) : part
+      }
+    }],
+    ['writes', () => {
+      const { run } = model.write
+      model.write.run = (feeds, names) => (model.reads.length < 2 ? run(feeds, names) : new Promise(() => cards.at(-1).goes('The computer slept.')))
+    }],
+  ])('does not wait for ever for a card that goes while it %s', async (_, set) => {
+    set()
+    const { write, gaveUp, close } = await open(bridge)
+    await expect(tokensOf(write(pictureOf(1)))).rejects.toThrow('The computer slept.')
+    expect(await gaveUp()).toBe(true)
+    await close()
+  })
+
+  it('says why it did not come there: the window has no card for it, or a file is broken', async () => {
+    const none = { models: { ...bridge.models, device: async () => ({ gpu: false, reason: 'This window has no WebGPU.' }) } }
+    await expect(open(none)).rejects.toThrow('This window has no WebGPU.')
+    fetch.mockResolvedValue({ ok: false })
+    await expect(open(bridge)).rejects.toThrow('The model’s file tokenizer.json cannot be read. Delete the model under Manage, then get it again.')
+  })
+})
+
+describe('the words for what went wrong', () => {
+  beforeEach(() => vi.stubGlobal('reportError', vi.fn()))
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('say whose fault it is and what helps, with the cause below them, and the app hears of that', () => {
+    const cause = new TypeError('undefined is not a function')
+    expect(inWords(cause).message.split('\n')).toEqual([expect.stringMatching(/^The small model broke off\. That is a fault in forge, not in your picture\./), 'undefined is not a function'])
+    expect(reportError).toHaveBeenCalledExactlyOnceWith(cause)
+    expect(inWords(new Error('GPU connection lost'), true).message).toMatch(/^The graphics card gave up on the small model, .* Close other programs that use the card.*\nGPU connection lost$/)
+  })
+
+  it('leave an error as it is that is in words already, or the app’s own', () => {
+    for (const error of [new Told('The model drew nothing.'), Object.assign(new Error('The model is not here yet.'), { kind: 'unavailable' })]) expect(inWords(error)).toBe(error)
+    expect(reportError).not.toHaveBeenCalled()
   })
 })
 
@@ -80,83 +303,50 @@ describe('the next token', () => {
 })
 
 describe('the model at work', () => {
-  const [WIDE, SEEN] = [2, 7]
-  let out // what the parts of the model gave
-  let reads // what the part that writes was given
-
-  class Tensor {
-    constructor(type, data, dims) {
-      Object.assign(this, { type, data, dims, gone: false })
+  const written = async (writer, until = () => false) => {
+    const tokens = []
+    for await (const token of writer.write(new Float32Array(PIECES * WIDE).fill(SEEN))) {
+      tokens.push(token)
+      if (until(token)) break
     }
-    async getData() {
-      if (this.gone) throw new Error('it was let go of')
-      return this.data
-    }
-    dispose() {
-      this.gone = true
-    }
+    return tokens
   }
-  const given = (...of) => (out.push(new Tensor(...of)), out.at(-1))
-
-  // It says these tokens, one after the other.
-  function parts(says) {
-    const past = ['past_key_values.0.key', 'past_key_values.0.value']
-    return {
-      see: { inputMetadata: [{ name: 'pixel_values', type: 'float32' }], run: vi.fn(async () => ({ image_features: given('float32', new Float32Array(PIECES * WIDE).fill(SEEN), [PIECES, WIDE]) })) },
-      know: { run: async ({ input_ids: { data } }) => ({ inputs_embeds: given('float32', Float32Array.from([...data].flatMap((id) => [Number(id), 0])), [1, data.length, WIDE]) }) },
-      write: {
-        inputNames: ['inputs_embeds', 'attention_mask', ...past],
-        inputMetadata: [{ name: 'inputs_embeds', type: 'float32', shape: ['batch', 'more', WIDE] }, ...past.map((name) => ({ name, type: 'float32', shape: ['batch', 3, 'before', 4] }))],
-        run: async (feeds, names) => {
-          const { data, dims, gone } = feeds.inputs_embeds
-          const before = feeds[past[0]].dims[2]
-          if (gone || feeds[past[0]].gone) throw new Error('it was let go of')
-          reads.push({ tokens: [...data].filter((_, i) => i % WIDE === 0), before, mask: feeds.attention_mask.dims[1], asked: names.includes('logits') })
-          const whole = before + dims[1]
-          const next = says[whole - ASKED.length] ?? END
-          return Object.fromEntries(names.map((name) => [name, name === 'logits' ? given('float32', Float32Array.from({ length: 12 }, (_, i) => (i === next ? 5 : 0)), [1, 1, 12]) : given('float32', new Float32Array(0), [1, 3, whole, 4])]))
-        },
-      },
-    }
-  }
-  beforeEach(() => {
-    out = []
-    reads = []
-  })
 
   it('reads what it is asked in pieces, then its own tokens one by one, and lets go of what it has read', async () => {
-    const writer = new Writer({ Tensor }, parts([5, 6, 7]))
-    const tokens = []
-    for await (const token of writer.write(new Float32Array(0))) tokens.push(token)
-    expect(tokens).toEqual([5, 6, 7])
-    const asked = reads.slice(0, -3)
+    const model = partsOf([5, 6, 7])
+    expect(await written(new Writer({ Tensor }, model))).toEqual([5, 6, 7])
+    const asked = model.reads.slice(0, -3)
     expect(asked.flatMap((one) => one.tokens)).toEqual(ASKED.map((id) => (id === PIECE ? SEEN : id)))
     // How likely each word is costs a number for every word it knows: that is asked for only at the end.
     expect(asked.map((one) => one.asked)).toEqual([...asked.slice(1).map(() => false), true])
     expect(asked.at(-1).tokens).toHaveLength(1)
     expect(Math.max(...asked.map((one) => one.tokens.length))).toBeLessThanOrEqual(256)
-    expect(reads.slice(-3).map(({ tokens: [token], before }) => [token, before - ASKED.length])).toEqual([[5, 0], [6, 1], [7, 2]])
-    for (const { tokens: read, before, mask } of reads) expect(mask).toBe(before + read.length)
-    expect(out.filter((one) => !one.gone)).toEqual([])
+    expect(model.reads.slice(-3).map(({ tokens: [token], before }) => [token, before - ASKED.length])).toEqual([[5, 0], [6, 1], [7, 2]])
+    for (const { tokens, before, mask } of model.reads) expect(mask).toBe(before + tokens.length)
+    expect(model.out.filter((one) => !one.gone)).toEqual([])
   })
 
   it('stops where nobody wants more, and when its mind is full', async () => {
-    const writer = new Writer({ Tensor }, parts([5, 6, 7]))
-    for await (const token of writer.write(new Float32Array(0))) if (token === 6) break
-    expect(out.filter((one) => !one.gone)).toEqual([])
-    const ever = new Writer({ Tensor }, parts({ length: ROOM }))
-    ever.parts.write.run = vi.fn(async (_, names) => Object.fromEntries(names.map((name) => [name, name === 'logits' ? new Tensor('float32', Float32Array.of(0, 0, 9), [1, 1, 3]) : new Tensor('float32', new Float32Array(0), [1])])))
-    let n = 0
-    for await (const token of ever.write(new Float32Array(0))) n += token / 2
-    expect(n).toBe(ROOM - ASKED.length)
+    const model = partsOf([5, 6, 7])
+    expect(await written(new Writer({ Tensor }, model), (token) => token === 6)).toEqual([5, 6])
+    expect(model.out.filter((one) => !one.gone)).toEqual([])
+    const ever = partsOf([])
+    ever.write.run = async (_, names) => Object.fromEntries(names.map((name) => [name, name === 'logits' ? new Tensor('float32', Float32Array.of(0, 0, 9), [1, 1, 3]) : new Tensor('float32', new Float32Array(0), [1])]))
+    expect(await written(new Writer({ Tensor }, ever))).toHaveLength(ROOM - ASKED.length)
   })
 
   it('says so when the picture came to it in another number of pieces', async () => {
-    const all = parts([5])
-    all.see.run = async () => ({ image_features: given('float32', new Float32Array(9 * WIDE), [9, WIDE]) })
-    const tokens = new Writer({ Tensor }, all).write(new Float32Array(0))
-    await expect(tokens.next()).rejects.toThrow(`The model sees the picture in 9 pieces, not in ${PIECES}`)
-    expect(out.filter((one) => !one.gone)).toEqual([])
+    const model = partsOf([5])
+    await expect(new Writer({ Tensor }, model).write(new Float32Array(9 * WIDE)).next()).rejects.toThrow(`The model sees the picture in 9 pieces, not in ${PIECES}`)
+    expect(model.out.filter((one) => !one.gone)).toEqual([])
+  })
+
+  it('looks at the whole picture, and lets go of what it saw once that is here', async () => {
+    const model = partsOf([])
+    const run = vi.fn(model.see.run)
+    expect(await look({ Tensor }, { run }, new Float32Array(3 * SIDE * SIDE))).toHaveLength(PIECES * WIDE)
+    expect(run.mock.calls[0][0].pixel_values.dims).toEqual([1, 3, SIDE, SIDE])
+    expect(model.out.map(({ gone }) => gone)).toEqual([true])
   })
 })
 
@@ -173,6 +363,26 @@ describe('a drawing that is being written', () => {
     expect(shown(text, 'blue')).toMatch(/<path d="M600 " fill="none" stroke="blue" stroke-width="1.5" vector-effect="non-scaling-stroke"\/><\/g><\/svg>$/)
     expect(shown(`${CUP}<svg>`)).toBe(CUP)
     expect(shown('<svg><!-- a <b> --><text x="1">a > b</text>')).toBe('<svg><!-- a <b> --><text x="1">a > b</text></svg>')
+  })
+
+  // These slips it really made, in a long drawing of a picture of forge's own (docs/media/map.png).
+  it('goes on past a slip of the model: what closes nothing, a tag that broke off, a thing said twice', () => {
+    const lit = '<linearGradient id="a" x2="0" y2="1"><stop stop-color="#1b2421"/></linearGradient>'
+    const chip = '<g font-size="3"><rect width="20" height="20" rx="2" y="188"/>'
+    const said = `<svg viewBox="0 0 2048 2048"><defs>${lit}</g></defs>${chip}<text x="4" y="196" data-ocr="C</text><text x="4" y="201" fill="#aaa" data-ocr="16" fill="#aaa">16 & up</text></g><path d="M0 188 8 184`
+    const read = `<svg viewBox="0 0 2048 2048"><defs>${lit}</defs>${chip}<text x="4" y="201" fill="#aaa" data-ocr="16">16 &amp; up</text></g></svg>`
+    expect(shown(said)).toBe(read)
+    expect(half(said, PICTURE)).toMatch(/viewBox="0 512 2048 1024"/)
+    expect(finished(said, PICTURE)).toMatch(/^<svg viewBox="0 0 400 200">.*16 &amp; up<\/text>.*<\/svg>$/s)
+    // One that closes more than one thing closes them all.
+    expect(shown('<svg><g id="a"><g id="b"><path d="M0 0h1"/></g></svg>')).toBe('<svg><g id="a"><g id="b"><path d="M0 0h1"/></g></g></svg>')
+  })
+
+  it('is nothing yet while only what it is made with is there', () => {
+    const begun = '<svg viewBox="0 0 2048 2048"><defs><linearGradient id="a"><stop stop-color="#1b2421"/></linearGradient><g id="b"><path d="M0 0h1v1z"/></g></defs><g id="floor">'
+    expect(shown(begun)).toBe(`${begun}</g></svg>`)
+    expect([half(begun, PICTURE), finished(begun, PICTURE)]).toEqual([null, null])
+    expect(finished(`${begun}<path d="M0 0h9v9z"/>`, PICTURE)).toContain('<g id="floor">')
   })
 
   it('lies over the picture, of which the model saw a square', () => {
@@ -236,14 +446,16 @@ const says = (text, { hold = async () => {} } = {}) => {
   const words = text.match(/<?[^<]{1,12}/g)
   const close = vi.fn(async () => {})
   const asked = []
-  async function* write(_, how) {
-    asked.push(how)
+  async function* write(_, { freedom, at }) {
+    asked.push(freedom)
+    at('looks')
     for (let i = 0; i < words.length; i++) {
       await hold(i)
       yield i
     }
   }
-  return { open: vi.fn(async (_, on) => (on(0.5), { writer: { write, Numbers: Float32Array }, spelling: { reader: () => (i) => words[i] }, close })), close, asked, words }
+  const gaveUp = vi.fn(async () => false)
+  return { open: vi.fn(async (_, at) => (at('reads', 0.5), { write, spelling: { reader: () => (i) => words[i] }, gaveUp, close })), gaveUp, close, asked, words }
 }
 const device = { gpu: true, name: 'A card', software: false, half: true }
 const file = { id: MODEL, title: 'Unlimited-SVG', license: 'MIT', home: 'https://example.invalid', hosts: ['example.invalid'], size: 2_500_000_000, have: 0, rate: 0, state: 'ready' }
@@ -258,7 +470,8 @@ function app(files = {}, { model = file } = {}) {
 describe('the room where the model works', () => {
   beforeEach(() => vi.stubGlobal('Float16Array', Float32Array))
   afterEach(() => vi.unstubAllGlobals())
-  const roomOf = (model, { bridge } = app(), tell) => new Room(bridge, { open: model.open, look: () => null, tell })
+  const again = vi.fn(async () => false)
+  const roomOf = (model, { bridge } = app(), tell) => new Room(bridge, { open: model.open, look: () => null, tell, again })
 
   it('reads the model once, draws one picture after the other, and says what it is at', async () => {
     const model = says(CUP)
@@ -269,7 +482,7 @@ describe('the room where the model works', () => {
     expect(one).toMatchObject({ text: finished(CUP, PICTURE), tokens: model.words.length, why: null })
     expect(two.text).toBe(one.text)
     expect(model.open).toHaveBeenCalledTimes(1)
-    expect(model.asked).toEqual([{ freedom: 0 }, { freedom: 0.5 }])
+    expect(model.asked).toEqual([0, 0.5])
     expect(told.filter((said, i) => said !== told[i - 1])).toEqual(['reads cup', 'looks cup', 'draws cup', null, 'looks mug', 'draws mug', null])
     // In the status bar too, one at a time.
     expect(jobs.start.mock.calls.map(([{ title }]) => title)).toEqual(['Drawing cup', 'Drawing mug'])
@@ -322,6 +535,21 @@ describe('the room where the model works', () => {
     vi.useRealTimers()
   })
 
+  it('says why it failed, and has the page loaded again where the browser has no other card for it', async () => {
+    vi.stubGlobal('reportError', vi.fn())
+    const model = says(CUP, { hold: async (i) => i === 5 && Promise.reject(new Error('mapAsync: lost')) })
+    const room = roomOf(model)
+    await expect(room.draw(PICTURE)).rejects.toThrow(/^The small model broke off\..*\nmapAsync: lost$/s)
+    expect(again).not.toHaveBeenCalled()
+    model.gaveUp.mockResolvedValue(true)
+    await expect(room.draw(PICTURE)).rejects.toThrow(/^The graphics card gave up on the small model/)
+    expect([model.close.mock.calls.length, again.mock.calls.length]).toEqual([2, 1])
+    // It may have gone while the model rested.
+    room.bridge.models.device = async () => ({ gpu: false, reason: 'The browser found no graphics card it can use for WebGPU.' })
+    expect(await room.missing()).toBe('The small model cannot run here. The browser found no graphics card it can use for WebGPU.')
+    expect(again).toHaveBeenCalledTimes(2)
+  })
+
   it('goes on unseen where the status bar has another job already', async () => {
     const lab = app()
     lab.jobs.start.mockRejectedValue(new Error('busy'))
@@ -358,7 +586,7 @@ function windows({ files = {}, file: state = file } = {}) {
       if (!own.has(path)) throw new Error('The picture is gone.')
       return { ...PICTURE, bitmap: { close: vi.fn() } }
     }
-    const room = new Room(bridge, { open: model.open, look: () => null, tell: (now) => door.tell({ now }) })
+    const room = new Room(bridge, { open: model.open, look: () => null, tell: (now) => door.tell({ now }), again: async () => false })
     const door = new Door(bridge, room, read)
     return { bridge, room, door }
   }
@@ -458,6 +686,20 @@ describe('the small model on the studio’s page', () => {
     expect(studio.model.stands).toMatchObject({ state: 'Draws boat', lamp: 'amber' })
   })
 
+  it('says what helps when a picture takes long', async () => {
+    await start(says(CUP))
+    const drawer = new ByModel(pageOf())
+    drawer.id = 'cup'
+    const strip = (tokens) => {
+      studio.model.now = { id: 'cup', stage: 'draws', text: '', tokens, speed: 31 }
+      const place = document.createElement('div')
+      render(drawer.strip(), place)
+      return place.querySelector('.strip > span').textContent
+    }
+    expect(strip(2999)).toBe('2,999 tokens, 31 a second')
+    expect(strip(3000)).toBe('3,000 tokens, 31 a secondIt draws all that is in the picture, which takes minutes. Stop keeps what is there. The tracer is quicker.')
+  })
+
   it('draws for a second window after the first, and what is stopped before its turn ends at once', async () => {
     let go
     const model = says(CUP, { hold: (i) => (i === 3 && !go ? new Promise((then) => (go = then)) : undefined) })
@@ -534,7 +776,7 @@ describe('an AI has the small model draw', () => {
     const told = await call('trace', { picture: 'art/cup.png', by: 'model', freedom: 50, name: 'mug', folder: 'art' })
     expect(told).toContain(`Drawn by the small model from art/cup.png, 400 × 200: 2 shapes in 2 colours, ${model.words.length} tokens in 0 s.\nIts layers: #cup.\nNow in the project: art/mug.svg`)
     expect(text('art/mug.svg')).toBe(`${finished(CUP, PICTURE)}\n`)
-    expect(model.asked).toEqual([{ freedom: 0.5 }])
+    expect(model.asked).toEqual([0.5])
     await call('trace', { picture: 'cup.png', by: 'model', as: 'results' })
     const { value } = await bridge.store.get({ key: 'takes', scope: 'project' })
     expect(value[0]).toMatchObject({ title: 'cup', engine: 'model', by: 'Codex', from: 'art/cup.png', settings: { freedom: 0 }, tokens: model.words.length })

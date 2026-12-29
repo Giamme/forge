@@ -250,6 +250,20 @@ describe('the sidebar', () => {
     expect(side.getByRole('link', { name: 'Failed Rename the flags Checks fail' })).toBeInTheDocument()
   })
 
+  it('has a run that stopped among those that wait for you for as long as Home has it there', async () => {
+    const now = Math.floor(Date.now() / 1000)
+    const stopped = (key: string, updated: number) => runSummary({ key, run_id: key, goal: `Goal ${key}`, updated, counts: { MERGED: 1, FAIL: 1 } })
+    const m = renderShell({}, undefined, '#/runs/all/table')
+    act(() => FakeWebSocket.last().open())
+    act(() => FakeWebSocket.last().deliver({ type: 'event', topic: 'runs', data: whole({ runs: [stopped('late', now - 60), stopped('old', now - 4 * 86_400)] }) }))
+    const inGroup = (name: string) => within(screen.getByRole('group', { name })).getAllByRole('link').map((row) => row.textContent?.trim())
+    expect(inGroup('Waiting for you')).toEqual(['Goal late 1 of 2'])
+    expect(inGroup('Recent')).toEqual(['Goal old 1 of 2'])
+    await act(async () => m.prefs.set('needs.aside', { late: now })) // "Not now" on Home
+    expect(screen.queryByRole('group', { name: 'Waiting for you' })).toBeNull()
+    expect(inGroup('Recent')).toEqual(['Goal late 1 of 2', 'Goal old 1 of 2'])
+  })
+
   it('tells two plans of one goal apart by their size', () => {
     renderShell({}, undefined, '#/runs/all/table')
     act(() => FakeWebSocket.last().open())

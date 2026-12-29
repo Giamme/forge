@@ -64,9 +64,11 @@ export function TaskWays({ run, task, onDone }: { run: RunDetail; task: Task; on
   return (
     <div data-slot="task-ways" className="flex flex-col gap-1.5">
       <div role="group" aria-label={`What to do with ${task.id}`} className="flex flex-wrap gap-1.5">
-        <Button size="sm" variant="outline" onClick={() => send(retryAsk(run, task))}>
-          Try again
-        </Button>
+        {ways.includes('retry') && (
+          <Button size="sm" variant="outline" onClick={() => send(retryAsk(run, task))}>
+            Try again
+          </Button>
+        )}
         {ways.includes('dwarf') && (
           <Button size="sm" variant="outline" aria-pressed={form === 'another'} onClick={() => toggle('another')}>
             Another way

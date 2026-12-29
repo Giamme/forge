@@ -6,6 +6,7 @@ import type { FinalReviewSummary, RunDetail, Task } from './forge'
 import { named, oddIn } from './hidden'
 import { everyTask, findTask, homeOf, partsLeft, partsOf } from './parts'
 import { arr, bool, int, type Infer, literal, nullable, obj, optional, str } from './shape'
+import { reviewLook } from './status'
 import { taskGroup } from './tasknow'
 import { clock } from './time'
 
@@ -134,14 +135,10 @@ export function whereOf(url: string, run: Pick<RunDetail, 'key' | 'tasks'>): Dif
   return { kind: 'task', review: null, task: everyTask(run.tasks).find(named)?.id ?? (what === 'tasks' ? id : null) }
 }
 
-const VERDICT: Record<string, string> = { PASS: 'passed', FAIL: 'asks for changes' }
-const NO_VERDICT: Record<string, string> = { running: 'at work', infra: 'stopped by the provider', orphaned: 'cut off' }
-
 // reviewLabel names a final review by what it read, and when: "Final review, 14:02 · asks for changes".
 export function reviewLabel(review: Pick<FinalReviewSummary, 'source' | 'name' | 'verdict' | 'state' | 'at'>, now: number): string {
   const what = review.source === 'integrate' || isIntegration(review.name) ? 'Review on the way in' : 'Final review'
-  const how = review.verdict ? (VERDICT[review.verdict] ?? review.verdict.toLowerCase()) : (NO_VERDICT[review.state] ?? 'no verdict')
-  return `${what}, ${clock(review.at, now)} · ${how}`
+  return `${what}, ${clock(review.at, now)} · ${reviewLook(review).word}`
 }
 
 // isIntegration: a review `forge integrate` had made of the run and the branch it goes into together.

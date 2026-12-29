@@ -46,6 +46,8 @@ import time
 from collections import Counter, defaultdict
 from pathlib import Path
 
+import forge_git
+
 from . import dataset_dir, record, sha256
 
 HORIZON_DAYS = 14
@@ -68,7 +70,7 @@ class Git:
 
     def out(self, *args, ok=(0,)) -> tuple[int, bytes]:
         try:
-            result = subprocess.run(['git', '-C', self.repo, *args], stdout=subprocess.PIPE,
+            result = subprocess.run(forge_git.command('-C', self.repo, *args), stdout=subprocess.PIPE,
                                     stderr=subprocess.DEVNULL, timeout=GIT_TIMEOUT_S, env=self.env)
         except (OSError, subprocess.SubprocessError) as error:
             raise GitError('%s: %s' % (args[0], error)) from error
@@ -110,7 +112,7 @@ def read_store():
     path = dataset_dir() / 'dataset.sqlite'
     if not path.exists():
         return None
-    db = sqlite3.connect('file:%s?mode=ro' % path, uri=True, timeout=5)
+    db = sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True, timeout=5)
     try:
         rows = db.execute("SELECT kind, run, task, repo, ts, data FROM events WHERE kind IN ('event', 'attempt')"
                           ).fetchall()

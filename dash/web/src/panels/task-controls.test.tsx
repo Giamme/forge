@@ -268,6 +268,18 @@ describe('Task', () => {
     expect(screen.queryByLabelText('Your answer to tests')).toBeNull()
   })
 
+  it('takes one that asked instead of working as it stands, beside the form for an answer', async () => {
+    const run = (why: string) => with_(task({ id: 'tests', status: 'NEEDS_INPUT', needs_input: 'The spec says so. Shall I still?', stopped: { why, said: null } } as never), { at_work: undefined, scheduler: null })
+    const { h } = await panel('tests', controlsAnswer({ live: false }), run('empty'))
+    const ways = await screen.findByRole('group', { name: 'What to do with tests' })
+    expect(screen.getByLabelText('Your answer to tests')).toBeInTheDocument()
+    expect(within(ways).getAllByRole('button').map((key) => key.textContent)).toEqual(['Take it as done'])
+    expect(screen.getAllByRole('button', { name: 'Take it as done' })).toHaveLength(1)
+    // With work that its last review read, the reviewer is overruled, which takes a reason.
+    h.send('run:k1', run('same'))
+    await waitFor(() => expect(within(screen.getByRole('group', { name: 'What to do with tests' })).getAllByRole('button').map((key) => key.textContent)).toEqual(['Take it as it is']))
+  })
+
   it("shows the task's values, and sets its own threshold or follows the run's", async () => {
     const { bodies } = await panel('tests')
     await settings()

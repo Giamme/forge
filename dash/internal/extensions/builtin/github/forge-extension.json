@@ -347,7 +347,7 @@
     },
     "local-commits": {
       "title": "List the commits of the project's own branch",
-      "run": ["git", "log", "--no-color", "--max-count=100", "--format=%x1e%H%x1f%cI%x1f%s%x1f%b", "{base}..{branch}"],
+      "run": ["git", "log", "--no-color", "--no-show-signature", "--max-count=100", "--format=%x1e%H%x1f%cI%x1f%s%x1f%b", "{base}..{branch}"],
       "fields": {
         "base": { "pattern": "^[^\\s~^:?*\\[\\\\-][^\\s~^:?*\\[\\\\]{0,249}$" },
         "branch": { "pattern": "^[^\\s~^:?*\\[\\\\-][^\\s~^:?*\\[\\\\]{0,249}$" }
@@ -356,7 +356,7 @@
     },
     "local-diff": {
       "title": "Show what the project's own branch changes",
-      "run": ["git", "diff", "--no-color", "--no-ext-diff", "{base}...{branch}"],
+      "run": ["git", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", "--submodule=short", "{base}...{branch}"],
       "fields": {
         "base": { "pattern": "^[^\\s~^:?*\\[\\\\-][^\\s~^:?*\\[\\\\]{0,249}$" },
         "branch": { "pattern": "^[^\\s~^:?*\\[\\\\-][^\\s~^:?*\\[\\\\]{0,249}$" }

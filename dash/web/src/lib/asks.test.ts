@@ -29,6 +29,19 @@ describe('a question', () => {
     expect(asked('Tell me which one.\n\n```ts\nconst a = b ? 1 : 2 // really?\n```').title).toBe('cart has a question')
   })
 
+  it('is asked once, though its last words ask which of the answers it is', () => {
+    const ways = '\n\n1. Refuse it.\n2. Pass over the number.\n\n'
+    for (const pick of ['Which one do you want?', '**Which of the two should I build?**', 'What do you prefer?', 'How should I proceed?', 'So, which would you like me to do?']) {
+      expect(asked(`Nothing is changed yet.\n\nWhat should \`take 3 --all\` do?${ways}${pick}`)).toEqual({
+        title: 'What should take 3 --all do?',
+        body: `Nothing is changed yet.\n\n${ways}${pick}`,
+      })
+    }
+    // One of these alone is the question.
+    expect(asked('There are two ways.\n\nWhich one do you want?').title).toBe('Which one do you want?')
+    expect(asked(`Should totals be rounded?${ways}What should I call the column?`).title).toBe('cart has 2 questions')
+  })
+
   it('is no title when it is a paragraph long', () => {
     const long = `Should ${'the total and every line of it '.repeat(10)}be rounded?`
     expect(asked(long)).toEqual({ title: 'cart has a question', body: long })

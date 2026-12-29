@@ -243,6 +243,13 @@ describe('the marks in the app', () => {
     expect(await ask('runs-entry')).toEqual([null, {}, null])
     expect(await ask('run-part')).toEqual([{ lamp: 'red' }, {}, null])
   })
+  it('count what there is where its words are too long for a mark', async () => {
+    const mark = async (said) => (await signsOf({ at: (_call, ask) => ask({ pairOf: async () => ({ from: 'a', to: 'b' }), told: async () => said }) })['run-mark']([rows[0]], bridge))[0]
+    const words = 'The same parts and links; other addresses, data or packages'
+    expect(await mark({ words, bad: 0, count: 1 })).toEqual({ text: '1 change', title: `Architecture: ${words}` })
+    expect((await mark({ words, bad: 0, count: 2 })).text).toBe('2 changes')
+    expect(await mark({ words: '1 rule holds again, 1 link gone', bad: 0, count: 2 })).toEqual({ text: '1 rule holds again', title: 'Architecture: 1 rule holds again, 1 link gone' })
+  })
   it('lead from a task, a finding and a project to the map', async () => {
     expect(await ask('task-entry', [{ run: 'k1', task: 'circle' }, { run: 'k1', task: 'nope' }])).toEqual([{}, null])
     expect(await ask('finding-entry', [{ file: 'a.go:3' }, { file: '' }])).toEqual([{}, null])

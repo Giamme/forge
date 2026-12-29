@@ -2,7 +2,7 @@
 // and how many ended on each day.
 import type { LampState } from '@/components/forge/states'
 import { finalVerdict, type FindingsSummary, type RunDetail, type RunLanding, type RunSummary, type Task } from './forge'
-import { allDone, countTasks, runState, type RunState } from './status'
+import { allDone, countTasks, judgedBy, runState, verdictLook, type Judged, type RunState } from './status'
 import { counted } from './words'
 
 export type Ending = Extract<RunState, 'finished' | 'stopped' | 'failed'>
@@ -24,26 +24,36 @@ export interface Verdict {
   alert: boolean
 }
 
+const REVIEW: Record<Judged, Omit<Verdict, 'lamp'>> = {
+  passed: { text: 'Review passed', word: 'Passed', alert: false },
+  changes: { text: 'Review asks for changes', word: 'Failed', alert: true },
+  unclear: { text: 'Review has no clear verdict', word: 'No verdict', alert: false },
+}
+
+// wentOn: another run took up this one's work. What was wrong with it is put right there.
+const wentOn = (run: Pick<RunSummary, 'followed_by'>): boolean => !!run.followed_by?.length
+
 // reviewOf is what the final review said of a run, in words. A run of one task has one review, which its state tells.
-export function reviewOf(run: Pick<RunSummary, 'kind' | 'counts' | 'final_review_outdated'> & { final_review?: RunSummary['final_review'] | RunDetail['final_review'] }): Verdict | null {
+export function reviewOf(run: Pick<RunSummary, 'kind' | 'counts' | 'final_review_outdated' | 'followed_by'> & { final_review?: RunSummary['final_review'] | RunDetail['final_review'] }): Verdict | null {
   const verdict = run.kind === 'solo' ? ['PASS', 'FAIL'].find((word) => run.counts[word]) : finalVerdict(run)
   if (!verdict) return null
   if (run.final_review_outdated) return { text: 'Review outdated', word: 'Outdated', lamp: 'off', alert: false }
-  if (verdict.toUpperCase() === 'PASS') return { text: 'Review passed', word: 'Passed', lamp: 'green', alert: false }
-  return { text: 'Review asks for changes', word: 'Failed', lamp: 'red', alert: true }
+  const said = judgedBy(verdict)
+  if (said === 'changes' && wentOn(run)) return { text: 'Review asked for changes', word: 'Failed', lamp: 'off', alert: false }
+  return { ...REVIEW[said], lamp: verdictLook(verdict).lamp }
 }
 
 // verificationOf is what the checks after the last merge said. While tasks are left it is about a part of the run, and
 // says so: a run with two of five tasks in is not verified. With none in they ran on the code as it was before the run:
 // that they pass says nothing of it.
-export function verificationOf(run: Pick<RunSummary, 'verification_status' | 'counts' | 'task_count'>): Verdict | null {
+export function verificationOf(run: Pick<RunSummary, 'verification_status' | 'counts' | 'task_count' | 'followed_by'>): Verdict | null {
   const whole = allDone(run)
   switch (run.verification_status) {
     case 'PASS':
       if (!countTasks(run).done) return null
       return whole ? { text: 'Checks pass', word: 'Passed', lamp: 'green', alert: false } : { text: 'Checks pass so far', word: 'So far', lamp: 'hollow-green', alert: false }
     case 'FAIL':
-      return { text: 'Checks fail', word: 'Failed', lamp: 'red', alert: true }
+      return wentOn(run) ? { text: 'Checks failed', word: 'Failed', lamp: 'off', alert: false } : { text: 'Checks fail', word: 'Failed', lamp: 'red', alert: true }
     case 'RUNNING':
       return { text: 'Checks run', word: 'Running', lamp: 'amber', alert: false }
     case 'INTERRUPTED':
@@ -76,13 +86,17 @@ export function bySeverity(found: Pick<FindingsSummary, 'P0' | 'P1' | 'P2' | 'P3
 }
 
 // foundWords tells how much a review found, after its subject: "confirmed 2 findings, the worst P1, and suspects 1
-// more". Only what it confirmed can hold a run back, but the lists of findings show what it suspects as well.
-export function foundWords(found: Pick<FindingsSummary, 'confirmed' | 'plausible' | 'worst'> | null | undefined): string | undefined {
+// more". Only what it confirmed can hold a run back, but the lists of findings show what it suspects as well, and what it
+// leaves to the person who asked for the work.
+export function foundWords(found: Pick<FindingsSummary, 'confirmed' | 'plausible' | 'decision' | 'worst'> | null | undefined): string | undefined {
   if (!found) return undefined
-  const { confirmed, plausible, worst } = found
-  if (!confirmed) return plausible ? `is not sure of ${plausible === 1 ? 'its one finding' : `any of its ${plausible} findings`}` : undefined
-  const sure = confirmed === 1 ? `confirmed 1 finding${worst ? `, a ${worst}` : ''}` : `confirmed ${confirmed} findings${worst ? `, the worst ${worst}` : ''}`
-  return plausible ? `${sure}, and suspects ${plausible} more` : sure
+  const { confirmed, plausible, decision, worst } = found
+  const sure = confirmed && (confirmed === 1 ? `confirmed 1 finding${worst ? `, a ${worst}` : ''}` : `confirmed ${confirmed} findings${worst ? `, the worst ${worst}` : ''}`)
+  const less = plausible && (confirmed ? `suspects ${plausible} more` : `is not sure of ${plausible === 1 ? 'its one finding' : `any of its ${plausible} findings`}`)
+  const yours = decision && `leaves ${confirmed || plausible ? decision : counted(decision, 'finding')} for you to decide`
+  const said = [sure, less, yours].filter(Boolean)
+  // After a finding with its severity a comma comes before "and" too.
+  return said.length > 1 ? `${said.slice(0, -1).join(', ')}, and ${said[said.length - 1]}` : said[0] || undefined
 }
 
 // said is what a finding says after its "- [P1][CONFIRMED] path:line —" head (forge-ui's diffview.js).

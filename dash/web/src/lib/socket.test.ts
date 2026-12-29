@@ -201,7 +201,13 @@ describe('Socket, for stream topics and a hidden tab', () => {
 
 describe('appSocketURL', () => {
   it('follows the page: ws for http, wss for https', () => {
-    expect(appSocketURL({ protocol: 'http:', host: '127.0.0.1:8766' } as Location)).toBe('ws://127.0.0.1:8766/app/ws')
-    expect(appSocketURL({ protocol: 'https:', host: 'example.test' } as Location)).toBe('wss://example.test/app/ws')
+    expect(appSocketURL({ protocol: 'http:', host: '127.0.0.1:8766' } as Location)).toMatch(/^ws:\/\/127\.0\.0\.1:8766\/app\/ws\?/)
+    expect(appSocketURL({ protocol: 'https:', host: 'example.test' } as Location)).toMatch(/^wss:\/\/example\.test\/app\/ws\?/)
+  })
+
+  it('names the page by a mark that it keeps', () => {
+    const [first, second] = [appSocketURL(), appSocketURL()].map((url) => new URL(url).searchParams.get('page'))
+    expect(first).toMatch(/^[\da-f-]{36}$/)
+    expect(second).toBe(first)
   })
 })

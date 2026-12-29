@@ -1,10 +1,10 @@
 // From the index (#/extensions/manage?get=index): the index of known extensions (Giamme/forge-skills), each
 // with what it asks for, as the index read it from its manifest, and Install, which fetches the pinned
 // commit. The extension is then off until its own card, read from the files installed, is accepted.
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { PathWords } from '@/components/forge/path-words'
 import { Problem } from '@/components/problem'
-import { Reading } from '@/components/say'
+import { Reading, Unread } from '@/components/say'
 import { SearchField } from '@/components/search-field'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -13,6 +13,7 @@ import { cardLines } from '@/lib/extension-card'
 import { modelFacts, sizeText } from '@/lib/extension-models'
 import { refreshExtensions, type Extension, type ExtensionIndex, type IndexEntry } from '@/lib/extensions'
 import { followOutside } from '@/lib/outside'
+import { sentence } from '@/lib/words'
 import { useCommands } from '@/workbench/context'
 import { fromHere } from '@/workbench/from-here'
 import { GetPage } from './extension-get'
@@ -21,16 +22,22 @@ import { message } from './use-extension'
 // How many extensions the index lists before it is worth a field to find one.
 const FIND_FROM = 8
 
+// whyUnread is why the index could not be read: what the app said, without what it was about in front.
+const whyUnread = (error: string) => error.replace(/^the index of extensions could not be read: /, '')
+
 export function IndexBrowser({ extensions, readOnly, onClose, onInstalled }: { extensions: Extension[]; readOnly: boolean; onClose: () => void; onInstalled: (e: Extension) => void }) {
   const store = useCommands()
   const [index, setIndex] = useState<ExtensionIndex | null>(null)
   const [state, setState] = useState<{ busy?: string; error?: string; about?: string }>({ busy: 'read' }) // about: the one that could not be installed
   const [find, setFind] = useState('')
+  const againKey = useRef<HTMLButtonElement>(null)
+  // read reads the index anew. A first one that did not come is told until this one has: Try again stands there meanwhile.
   const read = async () => {
-    setState({ busy: 'read' })
+    setState((before) => ({ busy: 'read', error: index ? undefined : before.error }))
     try {
       setIndex(await api.get<ExtensionIndex>('/app/extensions/index?refresh=1'))
       setState({})
+      if (!index) requestAnimationFrame(() => againKey.current?.focus())
     } catch (error) {
       setState({ error: message(error) })
     }
@@ -61,6 +68,7 @@ export function IndexBrowser({ extensions, readOnly, onClose, onInstalled }: { e
       way.failed(`${entry.name} was not installed`, message(error))
     }
   }
+  const unread = !index && !state.about ? state.error : undefined
   const all = index?.extensions ?? []
   const words = find.trim().toLowerCase()
   const shown = all.filter((entry) => [entry.name, entry.id, entry.about, entry.repo, ...(entry.tags ?? [])].some((text) => text?.toLowerCase().includes(words)))
@@ -91,16 +99,17 @@ export function IndexBrowser({ extensions, readOnly, onClose, onInstalled }: { e
       about="Extensions you can add, each with what it asks for. An install fetches the commit the index pins, and nothing of it runs until you accept its own card. A model it brings is fetched only when you ask for it."
       onClose={onClose}
       keys={
-        <Button size="sm" variant="ghost" disabled={!!state.busy} title={index?.url} onClick={() => void read()}>
-          Read it again
-        </Button>
+        !unread && (
+          <Button ref={againKey} size="sm" variant="ghost" disabled={!!state.busy} title={index?.url} onClick={() => void read()}>
+            Read it again
+          </Button>
+        )
       }
     >
-      {state.busy === 'read' && (
-        <Reading what="the index" className="p-0" />
-      )}
-      {index?.note && <p className="m-0 text-body text-ink-2">The index could not be read now ({index.note}); this is the copy kept from earlier.</p>}
-      <Problem text={!state.about && state.error} />
+      {unread && <Unread title="The index could not be read" why={whyUnread(unread)} onAgain={read} />}
+      {state.busy === 'read' && !unread && <Reading what="the index" className="p-0" />}
+      {index?.note && <p className="m-0 text-body text-ink-2">The index could not be read just now, so this is the copy from earlier: {sentence(index.note)}</p>}
+      <Problem text={!unread && !state.about && state.error} />
       {index && all.length === 0 && <p className="m-0 text-body text-ink-2">The index lists no extension yet.</p>}
       {all.length >= FIND_FROM && <SearchField label="Find in the index" placeholder="Find by name or by what it does" value={find} onValue={setFind} className="max-w-96" />}
       {all.length > 0 && !shown.length && <p className="m-0 text-body text-ink-2">Nothing in the index has those words.</p>}

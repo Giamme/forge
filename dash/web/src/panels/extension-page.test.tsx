@@ -44,6 +44,17 @@ describe('the consent card', () => {
     expect(within(card).getByRole('button', { name: 'Allow the change' })).toBeEnabled()
   })
 
+  it('says what is different where an update only changed the words of a tool', async () => {
+    const asks = (description: string) => ({ tools: { export: { handler: 'page' as const, title: 'Export a model', description } } })
+    await showManage([extension({ state: 'changed', allowed: asks('It lies beside the model.'), asks: asks('It goes where your game has it.\u200b') })], { at })
+    const card = screen.getByRole('region', { name: 'GitHub changed some of what you allowed' })
+    expect(within(card).getAllByText(/Your AI may call Export a model/)).toHaveLength(1)
+    expect(within(card).queryByText('New')).toBeNull()
+    expect(within(card).getByText('It lies beside the model.')).toBeVisible()
+    expect(within(card).getByText(/It goes where your game has it\./)).toHaveTextContent('U+200B') // what is read is what there is
+    expect(within(card).getByRole('button', { name: 'Allow the change' })).toBeEnabled()
+  })
+
   it('cannot be accepted in read-only mode', async () => {
     await showManage([extension()], { at, status: { read_only: true } })
     expect(screen.getByRole('button', { name: 'Allow and turn on' })).toBeDisabled()

@@ -3,7 +3,7 @@
 import '../~kit/controls.js'
 import { forge } from '../~kit/forge-kit.js'
 import { html, nothing, render, repeat } from '../~kit/html.js'
-import { blobAt, changesOf, nameAt, sameThings, weigh } from '../~kit/run-files.js'
+import { blobAt, changesOf, following, nameAt, sameThings, weigh } from '../~kit/run-files.js'
 import { Library } from '../doc/library.js'
 import { soon } from './soon.js'
 import { Tape } from './tape.js'
@@ -57,6 +57,7 @@ const all = (n, press) => html`<button type="button" class="fd-key" data-size="s
 
 // ---- on a run: the sounds that it changed
 
+const hears = following(forge)
 const ofRun = {
   run: null,
   list: [],
@@ -69,7 +70,7 @@ const ofRun = {
     if (run !== this.run) {
       Object.assign(this, { run, whole: false })
       tape.stop()
-      await forge.runs.follow({ run })
+      await hears(run)
     }
     const { list } = await changesOf(forge, { run }, sameThings)
     const names = list.flatMap((one) => [nameAt(one, 'before'), nameAt(one, 'after')])

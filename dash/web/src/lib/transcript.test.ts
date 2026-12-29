@@ -202,6 +202,8 @@ describe('the final reviews that are read while no task is picked', () => {
       ['final-0', 'opus', 'Review, asks for changes'],
     ])
     expect(reviewsToRead({ tasks: [merged], final_reviews: [review({ state: 'running', started: 200, ended: null, duration_s: null, verdict: null })] })[0].state).toBe('running')
+    const words = (over: Parameters<typeof review>[0]) => stepOption(reviewsToRead({ tasks: [merged], final_reviews: [review(over)] })[0])
+    expect([words({ verdict: 'ACCEPTED' }), words({ verdict: 'UNKNOWN' }), words({ verdict: null, state: 'infra' })]).toEqual(['Review, passed with findings', 'Review, no clear verdict', 'Review, stopped by the provider'])
   })
 
   it('stay behind a task that worked since, or works now, and behind one forge kept no session of', () => {

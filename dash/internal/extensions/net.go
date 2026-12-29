@@ -439,13 +439,16 @@ func (n netConfig) check(ctx context.Context, host string) ([]netip.Addr, error)
 	return addrs, nil
 }
 
-func urlErrorText(err error) string {
+// urlError is what went wrong with a request, without the request in front of it.
+func urlError(err error) error {
 	var u *url.Error
 	if errors.As(err, &u) {
-		return u.Err.Error()
+		return u.Err
 	}
-	return err.Error()
+	return err
 }
+
+func urlErrorText(err error) string { return urlError(err).Error() }
 
 // redact takes a secret's value out of text.
 func redact(text, secret string) string {

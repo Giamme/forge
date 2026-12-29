@@ -188,7 +188,7 @@ const bytesOf = async (data) => (data instanceof Blob ? new Uint8Array(await dat
 export function imagineWorld(files = {}, { state = 'ready', gpu = true, memory = 16, program = null, project = { id: 'shop', name: 'Shop', root: '/home/ada/shop' } } = {}) {
   const [shop, own] = [fakeBridge(files, { rooted: true }), fakeBridge()]
   const { bridge } = shop
-  const world = { gpu, memory, ...shop, own, state, toasts: [], jobs: [], menus: [], looks: [], chats: [], copied: [], confirms: true, prompts: null, saved: [], project }
+  const world = { gpu, memory, ...shop, own, state, toasts: [], jobs: [], menus: [], looks: [], chats: [], runs: [], copied: [], confirms: true, prompts: null, saved: [], project }
   // Imagine's own folder is another place than the project.
   const both = {}
   for (const [name, does] of Object.entries(bridge.files)) {
@@ -211,6 +211,7 @@ export function imagineWorld(files = {}, { state = 'ready', gpu = true, memory =
     confirm: async (question) => (world.asked = question, { confirmed: world.confirms }),
     prompt: async (question) => (world.asked = question, { value: world.prompts }),
     copy: async ({ text }) => void world.copied.push(text),
+    start_run: async (what) => void world.runs.push(what),
     save: async ({ name, data }) => (world.saved.push({ name, data: await bytesOf(data) }), { path: `~/Downloads/${name}` }),
   })
   Object.assign(bridge, {

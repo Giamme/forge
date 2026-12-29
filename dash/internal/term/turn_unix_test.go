@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	line "github.com/Giamme/forge/dash/internal/command"
 )
 
 // infoUntil waits until the session's description is as done wants it.
@@ -94,7 +96,7 @@ func TestASessionSaysWhatItsShellRunsAndWhere(t *testing.T) {
 	if info := s.Info(); info.Runs != "" || info.Folder != "" || info.Turn != "" {
 		t.Fatalf("a shell that waits at its prompt: %+v", info)
 	}
-	typeIn(t, s, "cd '"+dir+"'\n")
+	typeIn(t, s, "cd "+line.Quote(dir)+"\n")
 	info := infoUntil(t, s, "in the other folder", func(i Info) bool { return i.Folder != "" })
 	if filepath.Base(info.Folder) != filepath.Base(dir) {
 		t.Fatalf("the folder is %q, not %q", info.Folder, dir)
@@ -124,7 +126,7 @@ func TestASessionSeesACommandThatItsShellStartsLate(t *testing.T) {
 	m := newTestManager(t, Options{})
 	s := open(t, m, OpenRequest{Command: []string{bash, "--norc", "-i"}})
 	p, _ := attach(t, s, -1)
-	typeIn(t, s, "trap 'read -t 1 never <>"+fifo+"' DEBUG; echo set-$((40+2))\n") // it waits in the shell itself
+	typeIn(t, s, "trap "+line.Quote("read -t 1 never <>"+line.Quote(fifo))+" DEBUG; echo set-$((40+2))\n") // it waits in the shell itself
 	p.waitFor("set-42")
 	p.drain()
 	typeIn(t, s, "sleep 300\n")

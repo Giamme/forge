@@ -157,7 +157,7 @@ export async function imagine({ page, app, step, fail, shots, bin, env, projectD
   const call = caller({ bin, env, projectDir: dir, extension: 'imagine' })
   const made = await call('draw', { words: 'Tea leaves in warm water, seen from above', shape: 'banner', look: 'none', keep: 'site/images/leaves.webp' })
   const leaves = existsSync(at('site/images/leaves.webp')) && readFileSync(at('site/images/leaves.webp'))
-  const [, seen] = /(\S+\.jpg)/.exec(made.text.split('\n').find((line) => /picture/i.test(line) && /\.jpg/.test(line)) ?? '') ?? []
+  const [, seen] = /^\[a picture, .*?: (.+\.jpg)\]$/m.exec(made.text) ?? []
   const looks = seen && existsSync(seen) && kindOf(readFileSync(seen))
   const [ref] = /^[a-z0-9]{4}-1/m.exec(made.text) ?? []
   await until(() => ask((id) => window.studio.library.find(id), ref))

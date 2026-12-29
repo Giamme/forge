@@ -22,7 +22,7 @@ export default function ExtensionPermissionsPanel() {
         </>
       ) : (
         <p className="m-0 text-body text-pretty text-ink-2">
-          {waitsForOk(e) ? (e.state === 'changed' ? 'It is off until you allow what is new.' : 'Nothing is allowed yet. Its card, on the left, lists all it asks for.') : 'It has problems, so the app allows it nothing.'}
+          {waitsForOk(e) ? (e.state === 'changed' ? 'It is off until you allow the change.' : 'Nothing is allowed yet. Its card, on the left, lists all it asks for.') : 'It has problems, so the app allows it nothing.'}
         </p>
       )}
       <section aria-labelledby="extension-always" className="flex flex-col gap-1.5 border-t border-rule pt-3">

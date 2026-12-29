@@ -2,7 +2,7 @@
 // that ended with no plan (panels/no-plan.tsx). forge says it in a sentence, with what it knows of it
 // (scripts/forge_failure.py); what helps is said here, for the place where one can do it.
 import { int, nullable, num, obj, optional, str, type Infer } from './shape'
-import { hintText, liftsAt } from './stops'
+import { helpText, signInTo } from './stops'
 
 export const CallFailure = obj('why a call gave nothing', {
   text: optional(str),
@@ -25,6 +25,7 @@ export interface Failure {
   words?: string
   said?: string
   log?: string
+  account?: string // the harness to sign in to
 }
 
 const PASSES = new Set(['usage_limit', 'rate_limit', 'capacity', 'provider_down', 'network'])
@@ -38,12 +39,13 @@ export function explain(text: string, known: CallFailure, now: number, another: 
   const cause = known.cause ?? ''
   const lifted = !!known.reset_at && known.reset_at <= now
   const why = [
-    known.reset_at && (lifted ? 'It has lifted since.' : liftsAt(known.reset_at, now)),
-    hintText(known.hint ?? null, known.harness ?? null),
+    lifted && 'It has lifted since.',
+    helpText({ cause, hint: known.hint ?? null, harness: known.harness ?? null, lifts: known.reset_at }, now),
     helps[cause],
     !lifted && ANOTHER.has(cause) && another,
   ]
   // One line of log is the reason itself, said already.
   const log = known.log?.includes('\n') ? known.log : undefined
-  return { text, passes: PASSES.has(cause), why: why.filter(Boolean).join(' ') || undefined, words: known.words, said: known.said, log }
+  const account = signInTo(cause, known.harness)
+  return { text, passes: PASSES.has(cause), why: why.filter(Boolean).join(' ') || undefined, words: known.words, said: known.said, log, ...(account ? { account } : {}) }
 }

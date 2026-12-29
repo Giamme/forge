@@ -100,7 +100,7 @@ p {
 .row code {
   font: 11.5px var(--fd-font-mono);
 }
-[data-was="new"] > fd-icon {
+:is([data-was="new"], [data-was="good"]) > fd-icon {
   color: var(--fd-add-ink);
 }
 [data-was="gone"] > fd-icon {

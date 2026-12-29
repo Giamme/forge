@@ -283,8 +283,7 @@ EOF
 # for them is not the tool's call.
 [ -n "$DWARF" ] || die "--dwarf is required"
 [ -d "$REPO" ] || die "--repo '$REPO' is not a directory"
-(cd "$REPO" && git rev-parse --git-dir >/dev/null 2>&1) \
-  || die "'$REPO' is not a git repository — there is no way to capture a diff to review" 3
+forge_need_repo "$REPO" " — there is no way to capture a diff to review"
 if [ -z "$RUN" ]; then
   [ -z "$PF_LINE" ] || echo "$PF_LINE"
   solo_lock --new

@@ -27,6 +27,8 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
+import forge_posix
+
 from . import (BUSY_TIMEOUT_S, DatasetError, config_runs_dir, connect, dataset_dir, enabled,
                location_refused, put_blob, put_file, record, record_strict, repo_id, sha256, watch_blob_failures)
 from . import harvest as h
@@ -52,7 +54,7 @@ def is_temp(path: str | None) -> bool:
 
 def walk_attempts(top: Path, onerror=None) -> list[Path]:
     found = []
-    for directory, subdirs, _ in os.walk(top, onerror=onerror):
+    for directory, subdirs, _ in forge_posix.walk(top, onerror):
         subdirs[:] = [d for d in subdirs if d not in SKIP_DIRS and not d.startswith('review-')]
         if os.path.basename(directory) == 'attempts':
             found.extend(Path(directory) / d for d in subdirs if '-' in d)
@@ -62,7 +64,7 @@ def walk_attempts(top: Path, onerror=None) -> list[Path]:
 
 def walk_plans(top: Path, onerror=None) -> list[Path]:
     found = []
-    for directory, subdirs, files in os.walk(top, onerror=onerror):
+    for directory, subdirs, files in forge_posix.walk(top, onerror):
         subdirs[:] = [d for d in subdirs if d not in SKIP_DIRS and not d.startswith('review-') and d != 'attempts']
         if 'tasks.tsv' in files:
             found.append(Path(directory))
@@ -72,7 +74,7 @@ def walk_plans(top: Path, onerror=None) -> list[Path]:
 def walk_fractal_tasks(top: Path, onerror=None) -> list[Path]:
     """Task dirs of a run made with Fractal (removed in forge 0.23): old records, still imported."""
     found = []
-    for directory, subdirs, files in os.walk(top, onerror=onerror):
+    for directory, subdirs, files in forge_posix.walk(top, onerror):
         subdirs[:] = [d for d in subdirs if d not in SKIP_DIRS and not d.startswith('review-')
                       and d not in ('attempts', 'steps', 'runtime')]
         if 'request.json' in files and 'nodes' in subdirs and Path(directory).parent.name == 'tasks':
@@ -222,7 +224,7 @@ def import_tree(top: Path, mapper: Mapper, args, counts: dict) -> list[tuple[lis
     reported: set = set()
 
     def unreadable(error):
-        # os.walk skips a directory it cannot list; import_run must not read that as empty.
+        # A walk skips a directory it cannot list; import_run must not read that as empty.
         if getattr(args, 'report_unreadable', False) and error.filename not in reported:
             reported.add(error.filename)
             counts.setdefault('failed', []).append('%s: cannot read: %s' % (error.filename, error.strerror or error))
@@ -232,7 +234,7 @@ def import_tree(top: Path, mapper: Mapper, args, counts: dict) -> list[tuple[lis
         # The readers below (h.read_json, h.text, h.first_line) turn a file they cannot open into
         # "absent": a finished attempt whose metrics.json is unreadable would pass as unfinished.
         # So every file the walkers can reach must open before any of it is trusted.
-        for directory, subdirs, files in os.walk(top, onerror=onerror):
+        for directory, subdirs, files in forge_posix.walk(top, onerror):
             subdirs[:] = [d for d in subdirs if d not in SKIP_DIRS and not d.startswith('review-')]
             for name in files:
                 full = os.path.join(directory, name)
@@ -740,7 +742,7 @@ def archive_run(run_dir, dest, fallbacks=()) -> dict:
         rel = here.relative_to(run)
         keep = []
         for name in sorted(subdirs):
-            if (here / name).is_symlink():
+            if forge_posix.is_link(here / name):
                 excluded.append((rel / name).as_posix())
             elif name in SKIP_DIRS or name.startswith('review-'):
                 excluded.append((rel / name).as_posix() + '/')

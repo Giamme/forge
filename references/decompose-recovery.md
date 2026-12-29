@@ -413,7 +413,8 @@ redispatch. PENDING, `INFRA` (paused by an infrastructure failure) and newly unb
 when eligible. A `STALE` task still waiting is prepared with the new prompt and spends nothing.
 A `NEEDS_DECISION` task is not among them: only a decision resumes it. Failed or interrupted tasks
 require an explicit `retry` (or `--retry-failed N`); `run` never silently pays for them again. Worktrees and pinned
-baselines are retained. A per-plan advisory lock excludes concurrent run/retry/integrate
+baselines are retained. An implementer that starts again after a stop, a usage limit or a timeout is told that the
+unfinished work of the start before is in its working tree, so that it goes on from there. A per-plan advisory lock excludes concurrent run/retry/integrate
 operations. A `review=group` member left `IMPLEMENTED` is not implemented again; its group's
 review resumes as in [Groups and group review](decompose-opt-in.md#groups-and-group-review-opt-in).
 
@@ -598,6 +599,8 @@ Four subcommands act on plans after tasks have run. Full usage and refusal condi
   and restores the prior state if the merge fails. The orchestrator never runs it unprompted.
   A task whose last attempt changed nothing (`noretry` with an empty `changes.diff`) is taken as done
   while its worktree still is its base: an empty commit merges for it, and `accepted.by` says `change=none`.
+  Both hold for a `NEEDS_INPUT` task whose last attempt left nothing new: accepting it is the user's word in
+  place of an answer.
   Tell the user what the implementer said (`dwarf.last`) before asking for this. An accepted member of a
   `review=group` group is merged by itself, and the group's review goes on with the others.
 - **`review <plan> [--qa <spec>]`** and **`integrate --final-review <spec>`** run one QA dispatch

@@ -101,8 +101,9 @@ def of_planning(plan: Path, code: int, log: str) -> dict:
     """Why `forge-parallel.sh auto` ended with no plan, in of_call's shape: code is auto's exit code, log its plan.log.
     cause can also be `no_plan` (the planner answered without one), `refused` (its plan has a mistake), `sent_back` (the
     plan gates sent it back twice), `unassigned` (tasks that no model is set for), `no_planner` (nothing names one),
-    `not_git` (the folder is no repository) and `no_commit` (the repository has none). said is what the planner answered
-    instead of a plan, or what the gates want."""
+    `not_git` (the folder is no repository), `not_yours` (it is another user's, and words is the command that has git read it
+    all the same) and `no_commit` (the repository has none). said is what the planner answered instead of a plan, or what the
+    gates want."""
     lines = log_lines(log)
     specs = re.findall(r'auto: (checking|dispatching) the planner \(([^)\s]*)\)', log or '')
     spec, asked = specs[-1][1] if specs else '', any(what == 'dispatching' for what, _ in specs)
@@ -140,6 +141,10 @@ def of_planning(plan: Path, code: int, log: str) -> dict:
     folder = re.search(r"forge: '(.+)' is not a git repository", log or '')
     if folder:
         return _told(f'{Path(folder.group(1)).name} is not a git repository.', cause='not_git', **known)
+    folder = re.search(r"forge: '(.+)' belongs to another user of this computer.*?(git config .+)", log or '')
+    if folder:
+        return _told(f'{Path(folder.group(1)).name} belongs to another user of this computer, so git leaves it alone.',
+                     cause='not_yours', words=folder.group(2).strip(), **known)
     folder = re.search(r"forge: '(.+)' has no commit yet", log or '')
     if folder:
         return _told(f'{Path(folder.group(1)).name} has no commit yet.', cause='no_commit', **known)

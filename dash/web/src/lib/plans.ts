@@ -45,7 +45,7 @@ export const Plan = obj('plan', {
   goal: optional(nullable(str)),
   made: optional(nullable(num)), // epoch seconds, when `forge run plan` made it; null: made another way
   // The run whose work it goes on from; stage: which part of a larger goal it is, when it is one.
-  follows: optional(nullable(obj('the plan before', { key: str, plan_dir: str, goal: nullable(str), stage: nullable(int) }))),
+  follows: optional(nullable(obj('the plan before', { key: str, plan_dir: str, goal: nullable(str), stage: nullable(int), at: optional(nullable(str)) }))),
   error: optional(str),
   plan: optional(
     obj('planning', { pid: optional(nullable(int)), log: optional(nullable(str)), started: optional(nullable(num)), exit: optional(nullable(int)) }),
@@ -267,16 +267,19 @@ export const DRAFT_KEY = 'newrun.draft'
 export type Level = '' | 'low' | 'medium' | 'high' // '': as the profile says
 export type Gate = 'auto' | 'always' | 'never'
 
-// After is the finished run whose work a new one goes on from, though it is not in the user's branch yet.
+// After is the finished run whose work a new one goes on from, though it is not in the user's branch yet. at is the merge
+// of that work with the user's branch to start from, where what is to be put right shows only there.
 export interface After {
   key: string
   title: string
+  at?: string
 }
 
 export interface Draft {
   goal: string
   repo: string
   after: After | null
+  branch: string // the one that has what the goal is about, as whoever wrote it in said; '': nobody did
   profile: string // '': the default profile
   planner: string // '': the profile's planner
   level: Level
@@ -286,7 +289,7 @@ export interface Draft {
 }
 
 // forge's own defaults: `run` starts 3 tasks at once, and a dispatch may take 2700 s.
-export const DEFAULT_DRAFT: Draft = { goal: '', repo: '', after: null, profile: '', planner: '', level: '', gate: 'auto', parallel: 3, timeout: 2700 }
+export const DEFAULT_DRAFT: Draft = { goal: '', repo: '', after: null, branch: '', profile: '', planner: '', level: '', gate: 'auto', parallel: 3, timeout: 2700 }
 
 const LEVELS: readonly string[] = ['', 'low', 'medium', 'high']
 const GATES: readonly string[] = ['auto', 'always', 'never']
@@ -302,7 +305,8 @@ export function readDraft(value: unknown): Draft {
   return {
     goal: text('goal'),
     repo: text('repo'),
-    after: typeof after?.key === 'string' && typeof after.title === 'string' ? { key: after.key, title: after.title } : null,
+    after: typeof after?.key === 'string' && typeof after.title === 'string' ? { key: after.key, title: after.title, ...(typeof after.at === 'string' ? { at: after.at } : {}) } : null,
+    branch: text('branch'),
     profile: text('profile'),
     planner: text('planner'),
     level: (LEVELS.includes(text('level')) ? text('level') : '') as Level,
@@ -310,6 +314,15 @@ export function readDraft(value: unknown): Draft {
     parallel: count('parallel', 1, 64),
     timeout: count('timeout', 60, 86400),
   }
+}
+
+// isAnother says that a goal was not edited but written over: an edit leaves most of what stands before and after it.
+function isAnother(was: string, now: string): boolean {
+  const most = Math.min(was.length, now.length)
+  let [head, tail] = [0, 0]
+  while (head < most && was[head] === now[head]) head++
+  while (tail < most - head && was.at(-1 - tail) === now.at(-1 - tail)) tail++
+  return (head + tail) * 2 < was.length
 }
 
 // The draft is one for the window, shared by the panels that write it (Start a run, Plan settings) and
@@ -336,9 +349,10 @@ class DraftStore {
   }
 
   change = (next: Partial<Draft>) => {
-    // Work to go on from is in its own repository.
+    // Work to go on from is in its own repository, and so is the branch that a goal is about.
     const moved = next.repo !== undefined && next.repo !== this.draft.repo
-    this.draft = { ...this.draft, ...(moved ? { after: null } : {}), ...next }
+    const other = next.goal !== undefined && isAnother(this.draft.goal, next.goal)
+    this.draft = { ...this.draft, ...(moved ? { after: null } : {}), ...(moved || other ? { branch: '' } : {}), ...next }
     for (const listener of [...this.listeners]) listener()
     clearTimeout(this.timer)
     this.timer = setTimeout(() => void this.prefs.set(DRAFT_KEY, this.draft), 600)
@@ -364,9 +378,9 @@ function draftStore(prefs: PrefsStore): DraftStore {
 }
 
 // writeGoal puts a goal in Start a run's draft (an extension's ui.start_run): the user still sends it. after is the
-// run it goes on from, when it is one that does.
-export function writeGoal(prefs: PrefsStore, goal: string, repo?: string, after: After | null = null) {
-  draftStore(prefs).change({ goal, after, ...(repo ? { repo } : {}) })
+// run it goes on from, when it is one that does, and branch the one that it is about.
+export function writeGoal(prefs: PrefsStore, goal: string, repo?: string, after: After | null = null, branch = '') {
+  draftStore(prefs).change({ goal, after, branch, ...(repo ? { repo } : {}) })
 }
 
 // draftNow is Start a run's draft as it stands.
@@ -418,7 +432,8 @@ export function goalOf(prefs: PrefsStore, plan: Pick<Plan, 'key' | 'goal' | 'req
 
 // afterOf is the run a plan goes on from, as a draft of its goal names it.
 export function afterOf(plan: Pick<Plan, 'follows'>): After | null {
-  return plan.follows ? { key: plan.follows.key, title: plan.follows.goal?.trim() || 'an earlier run' } : null
+  const { follows } = plan
+  return follows ? { key: follows.key, title: follows.goal?.trim() || 'an earlier run', ...(follows.at ? { at: follows.at } : {}) } : null
 }
 
 // earlierGoals are the goals of the runs so far, the newest first and each once: those of one repository
@@ -463,7 +478,7 @@ export function planRequest(draft: Draft) {
     kind: 'run.plan' as const,
     repo: draft.repo.trim(),
     goal: draft.goal,
-    ...(draft.after ? { after: draft.after.key } : {}),
+    ...(draft.after ? { after: draft.after.key, ...(draft.after.at ? { at: draft.after.at } : {}) } : {}),
     ...(draft.profile ? { profile: draft.profile } : {}),
     ...(gateOf(draft) !== 'auto' ? { gate: gateOf(draft) } : {}),
     ...howOf(draft),

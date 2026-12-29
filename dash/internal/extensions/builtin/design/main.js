@@ -60,7 +60,7 @@ const inspector = new Inspector(studio, $('right'), { components: ofComponent(st
 const swap = new Swap(studio)
 const boards = new Boards(studio, $('nothing'), { open: (name) => openBoard(name), tab: (name) => ownTab(name) })
 const play = new Play(studio, $('play'), parts.app)
-const theirs = new Theirs(studio, { open: (name) => toBoard(name) }) // what an AI does while the board is open
+const theirs = new Theirs(studio, { open: (name) => toBoard(name), wall: $('nothing') }) // what an AI does while a person looks on
 const sides = [...document.querySelectorAll('fd-pane-key')] // the left pane's and the right one's
 
 if (!studio.alone) studio.onback = (name) => openBoard(name) // a tab looks for its own itself
@@ -162,7 +162,7 @@ function switcher(at) {
 function strip() {
   const { board } = studio
   if (board.problem) return html`<div class="strip" role="status"><fd-lamp state="red" decorative></fd-lamp><span>${board.problem}</span></div>`
-  if (!board.frames.length) {
+  if (!board.frames.length && !theirs.told) {
     return html`<div class="begin">
       <h2>The first frame</h2>
       <div class="chips">${SCREENS.map((p) => html`<button type="button" class="chip" ?disabled=${studio.readOnly} @click=${() => studio.attempt(() => (newFrame(studio, { x: 0, y: 0, width: p.width, height: p.height, title: 'Home' }), canvas.fit()))}><fd-icon name=${p.icon} size="13"></fd-icon>${p.title}</button>`)}</div>

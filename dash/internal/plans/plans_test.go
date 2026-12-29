@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -455,7 +456,7 @@ func TestABrokenListOfPlansGoesAsideAndTheAppStarts(t *testing.T) {
 		t.Fatal(err)
 	}
 	m, note := New(Options{File: file})
-	if aside, _ := filepath.Glob(file + ".broken-*"); len(aside) != 1 || !strings.Contains(note, aside[0]) {
+	if aside, _ := fs.Glob(os.DirFS(filepath.Dir(file)), filepath.Base(file)+".broken-*"); len(aside) != 1 || !strings.Contains(note, aside[0]) {
 		t.Fatalf("aside %v, and it says %q", aside, note)
 	}
 	dir := t.TempDir()
@@ -507,8 +508,8 @@ func TestAPlanningThatEndsWithoutAPlanIsToldOnce(t *testing.T) {
 	}
 	pass(followEvery)
 	pass(followEvery)
-	if len(forge.asked) != 3 || len(told) != 0 {
-		t.Fatalf("each is asked about once while it goes on: %v, %+v", forge.asked, told)
+	if len(forge.asked) != 3 || len(told) != 0 || m.Planning() != 3 {
+		t.Fatalf("each is asked about once while it goes on: %v, %+v, %d in the making", forge.asked, told, m.Planning())
 	}
 
 	// forge writes that two of them ended.
@@ -535,8 +536,8 @@ func TestAPlanningThatEndsWithoutAPlanIsToldOnce(t *testing.T) {
 		t.Fatalf("asked too often: %+v", told)
 	}
 	pass(askEvery)
-	if len(told) != 2 || told[1].Key != Key(killed) || !told[1].At.Equal(last) {
-		t.Fatalf("%+v", told)
+	if len(told) != 2 || told[1].Key != Key(killed) || !told[1].At.Equal(last) || m.Planning() != 0 {
+		t.Fatalf("%+v, %d in the making", told, m.Planning())
 	}
 
 	// Nothing is told twice, not by an app that starts again either.

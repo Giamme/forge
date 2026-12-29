@@ -97,8 +97,9 @@ export type LogLane = string | null | { retry: true }
 
 export interface VerifyView {
   model(verification: unknown, now: number): VerifyModel | null
-  logPath(key: string, lane: LogLane, k?: number | null): string
-  linesPath(key: string, lane: string | null, line: number): string
+  // within is a try to take the run in, whose checks are looked at in place of the run's own.
+  logPath(key: string, lane: LogLane, k?: number | null, within?: string): string
+  linesPath(key: string, lane: string | null, line: number, within?: string): string
   tailLines(body: unknown): { n: number | null; text: string }[]
   RETRY: { retry: true }
 }

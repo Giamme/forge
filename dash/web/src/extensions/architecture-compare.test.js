@@ -159,7 +159,9 @@ describe('layers and rules', () => {
   })
   it('that hold again are good', () => {
     const files = { ...SHOP, 'web/pages/cart.ts': "import '../../store/read'" }
-    expect(said(compare({ 'web/pages/cart.ts': '' }, { files, book }))).toEqual(['good: The rule holds again: web never uses store', 'web no longer uses store'])
+    const atlas = compare({ 'web/pages/cart.ts': '' }, { files, book })
+    expect(said(atlas)).toEqual(['good: The rule holds again: web never uses store', 'web no longer uses store'])
+    expect(headline(atlas)).toBe('1 rule holds again, 1 link gone')
   })
 })
 

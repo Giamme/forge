@@ -269,20 +269,8 @@ review_publish_latest() { # review_publish_latest <plan> <outdir>
   local plan="$1" out="$2" rel="$2"
   [ -s "$out/qa.input" ] || return 0
   case "$out" in "$plan"/*) rel="${out#"$plan"/}" ;; esac
-  python3 - "$plan" "$rel" <<'PY' 2>/dev/null || true
-import os, sys
-plan, rel = sys.argv[1:3]
-link = os.path.join(plan, 'final-review')
-tmp = '%s.tmp%d' % (link, os.getpid())
-try:
-    os.symlink(rel, tmp)
-    os.replace(tmp, link)
-except OSError:
-    try:
-        os.unlink(tmp)
-    except OSError:
-        pass
-PY
+  python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import forge_posix; forge_posix.link_folder(*sys.argv[2:])' \
+    "$SKILL_DIR/scripts" "$rel" "$plan/final-review" 2>/dev/null || true
   if [ -s "$out/verdict" ]; then cp "$out/verdict" "$plan/final-review.verdict"
   else rm -f "$plan/final-review.verdict"; fi
   return 0

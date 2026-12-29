@@ -100,6 +100,7 @@ export interface SkillsView {
   marketName(entry: Skill): string | null
   filterSkills(skills: Skill[], filter: { text?: string; harness?: string; source?: string }): Skill[]
   filterMarket(entries: MarketEntry[], text: string): MarketEntry[]
+  whyUnread(error: string): string
   marketState(entry: MarketEntry): { state: 'none' | 'installed' | 'outdated'; text: string }
   humanBytes(n: unknown): string
   targetLines(plan: unknown, home?: string | null): TargetLine[]

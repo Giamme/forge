@@ -20,8 +20,8 @@ import (
 //
 //	run.plan       repo, goal, planner?, profile?,  forge run plan --repo REPO --goal-file - --detach
 //	               decompose_level?, gate?,           [--replace PLAN_DIR] [--planner SPEC] [--profile NAME]
-//	               max_parallel?, timeout?,           [--decompose-level L] [--plan GATE] [--after PLAN_DIR]
-//	               replaces?, after?                  [-- [--max-parallel N] [--timeout S]]   (the goal on stdin)
+//	               max_parallel?, timeout?,           [--decompose-level L] [--plan GATE] [--after PLAN_DIR [--at COMMIT]]
+//	               replaces?, after?, at?             [-- [--max-parallel N] [--timeout S]]   (the goal on stdin)
 //	run.next       plan, planner?,                  forge run next PLAN_DIR --detach [--replace PLAN_DIR]
 //	               decompose_level?,                  [--planner SPEC] [--decompose-level L]
 //	               max_parallel?, timeout?,           [-- [--max-parallel N] [--timeout S]]
@@ -39,7 +39,8 @@ import (
 //	run.split-stop plan                             forge run split PLAN_DIR --stop
 //
 // plan is a plan's key: one the app started, or a run forge lists (Plans.Dir). So are replaces, the plan that failed or
-// was not approved and that the new one takes the place of, and after, the run whose work it goes on from. run.next
+// was not approved and that the new one takes the place of, and after, the run whose work it goes on from: at a commit
+// that has that work in it, where at names one (the merge with the user's branch that failed its checks). run.next
 // plans the next stage of the goal of plan, with the settings of plan where the request has none. The user's yes in the
 // dialog that shows `run integrate` is the approval it asks for: it puts the run's work on the branch the run started
 // from. The yes to `run split` is the decision about its task, one of the plan's or a part of one that was split, by its
@@ -62,7 +63,7 @@ const (
 )
 
 var runKinds = map[string][]string{
-	"run.plan":       {"repo", "goal", "planner", "profile", "decompose_level", "gate", "max_parallel", "timeout", "replaces", "after"},
+	"run.plan":       {"repo", "goal", "planner", "profile", "decompose_level", "gate", "max_parallel", "timeout", "replaces", "after", "at"},
 	"run.next":       {"plan", "planner", "decompose_level", "max_parallel", "timeout", "replaces"},
 	"run.start":      {"plan", "max_parallel", "timeout"},
 	"run.discard":    {"plan"},
@@ -91,6 +92,7 @@ type runRequest struct {
 	Timeout        *int     `json:"timeout"`
 	Replaces       string   `json:"replaces"`
 	After          string   `json:"after"`
+	At             string   `json:"at"`
 	Plan           string   `json:"plan"`
 	Retry          []string `json:"retry"`
 	TakeOver       bool     `json:"take_over"`
@@ -165,8 +167,14 @@ func (r *Runner) prepareRun(ctx context.Context, kind string, body []byte) (Stat
 		if args, c.lock, err = r.withPlan(ctx, args, "--replace", "replaces", q.Replaces); err != nil {
 			return State{}, err
 		}
+		if q.At != "" && (q.After == "" || !wholeCommit.MatchString(q.At)) {
+			return State{}, invalid("at must be a commit, and goes with after")
+		}
 		if args, _, err = r.withPlan(ctx, args, "--after", "after", q.After); err != nil {
 			return State{}, err
+		}
+		if q.At != "" {
+			args = append(args, "--at", q.At)
 		}
 		if args, err = withSpec(args, "--planner", "planner", q.Planner); err != nil {
 			return State{}, err

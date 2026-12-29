@@ -102,16 +102,17 @@ export async function createStage(host, cb = {}) {
     el.col = col || E.statusColor(el.status);
     el.pulse = el.status === 'RUNNING';
   }
-  const PLAIN = new Set(['PENDING', 'NONE', 'UNKNOWN', 'OUTDATED']);   // unlit: no glow and no tint
+  const PLAIN = new Set(['PENDING', 'NONE', 'OUTDATED']);   // unlit: no glow and no tint
   function baseTargets(el) {
     const T = el.tgt, s = el.status, light = E.theme === 'light', hollow = E.isHollow(s);
-    T.lit = PLAIN.has(s) ? 0 : hollow ? .9 : .32;          // a hollow state is all in its edge
-    T.tint = PLAIN.has(s) || hollow ? 0 : light ? .34 : .1;   // a pale panel shows a lit section by its colour: no glow to carry it
+    const plain = PLAIN.has(s) || (s === 'UNKNOWN' && !hollow);   // a page with hollow lamps has one for a review without a verdict
+    T.lit = plain ? 0 : hollow ? .9 : .32;          // a hollow state is all in its edge
+    T.tint = plain || hollow ? 0 : light ? .34 : .1;   // a pale panel shows a lit section by its colour: no glow to carry it
     T.vis = 1; T.op = 1; T.opB = 1;
     // Not started yet. OUTDATED is a finished review that is no longer current, so it stays solid.
     if (s === 'PENDING' || s === 'NONE') { T.opB = .55; T.op = .8; }
     // parts are small: their status has to read from the colour of the whole piece
-    if (el.kind === 'part' && !PLAIN.has(s) && !hollow) { T.tint = light ? .5 : .32; T.lit = .55; }
+    if (el.kind === 'part' && !plain && !hollow) { T.tint = light ? .5 : .32; T.lit = .55; }
   }
   // a label plane on the roof or the front, redrawn only when what it shows changes
   function label(el, w, h, P, draw, where, at) {
@@ -271,7 +272,7 @@ export async function createStage(host, cb = {}) {
       const f = tk.findings;
       if (f && (f.confirmed || f.plausible)) {
         for (const sev of ['P0', 'P1', 'P2', 'P3']) if (f[sev]) bx += chip(cx, s, C, bx, 64, `${sev}×${f[sev]}`, E.sevHex(sev)) + 3;
-        if (f.unlabelled) bx += chip(cx, s, C, bx, 64, `?×${f.unlabelled}`, E.statusHex('unknown')) + 3;
+        if (f.unlabelled) bx += chip(cx, s, C, bx, 64, `?×${f.unlabelled}`, E.statusHex('none')) + 3;
       }
       if (tk.gate && tk.gate.decision === 'accept') bx += chip(cx, s, C, bx, 64, 'gate ok', E.statusHex('pass')) + 3;
       if (st.overlay.arcs && list(tk.shadow).some(x => x.agreement === 'disagree')) bx += chip(cx, s, C, bx, 64, 'shadow ≠', E.statusHex('conflict')) + 3;
@@ -405,7 +406,7 @@ export async function createStage(host, cb = {}) {
       const line = E.polyLine(pts, mat, G); if (l.kind === 'retry' || l.kind === 'shadow') line.computeLineDistances();
       const am = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, transparent: true });
       const cn = E.cone(pts, 1.6, am, G);
-      const col = l.kind === 'escalation' ? E.accent : l.kind === 'shadow' ? E.statusColor(l.agree === 'disagree' ? 'conflict' : l.agree === 'agree' ? 'pass' : 'unknown') : null;
+      const col = l.kind === 'escalation' ? E.accent : l.kind === 'shadow' ? E.statusColor(l.agree === 'disagree' ? 'conflict' : l.agree === 'agree' ? 'pass' : 'none') : null;
       const f = { kind: l.kind, line, mat, cone: cn, am, pts, cum: E.cumLen(pts), col, a: a.id, b: b.id };
       if (l.label) {
         const nm = l.label, fz = 4.2, tw = nm.length * fz * E.CW + 4;
@@ -440,7 +441,7 @@ export async function createStage(host, cb = {}) {
     const stem = E.lmat({ dashed: true, dashSize: 4 * TS, gapSize: 3 * TS }); stem.color.copy(cable.color);
     for (const n of nodes) if (T.pos[n.id] && T.pos[n.id].depth === 0) { const A = at(n.id); E.polyLine([[x + w / 2, y + d / 2, 1], [A.x + S / 2, A.y + S / 2, z0]], stem, G).computeLineDistances(); }
     for (const n of nodes) {
-      const b = at(n.id), M = E.mats(), col = E.statusColor(n.status || 'unknown');
+      const b = at(n.id), M = E.mats(), col = E.statusColor(n.status);
       const m = E.solid(b.x, b.y, z0, b.w, b.d, b.h, 6, M, G, { subtask: { task: tid, node: n.id, run: n.run, id: n.task } });
       E.paint(M, 1, .6, 0, 1, 1, col, .3);
       PICK.push(m);
@@ -918,7 +919,7 @@ export async function createStage(host, cb = {}) {
       else ring(el, green, r0, r0 + 60, 900);
     } else if (ev.kind === 'attempt') ring(el, E.statusColor('fail'), r0, r0 + 220, 1400);
     else if (ev.kind === 'escalation') hop(el, `${RM.alias(ev.from) || ev.from || '?'} → ${RM.alias(ev.to) || ev.to || '?'}`);
-    else if (ev.kind === 'review') ring(el, E.statusColor(['PASS', 'ACCEPT', 'APPROVE'].includes(String(ev.verdict || '').toUpperCase()) ? 'pass' : 'fail'), r0, r0 + 120, 1200);
+    else if (ev.kind === 'review') ring(el, E.statusColor(ev.verdict || 'unknown'), r0, r0 + 120, 1200);
     E.invalidate(100);
     return true;
   }

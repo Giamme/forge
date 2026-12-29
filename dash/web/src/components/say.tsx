@@ -1,8 +1,10 @@
-// What stands in a panel in place of what it shows: a line of quiet words when there is none (Say), and what is on its
-// way (Reading), which also says what went wrong with it.
-import type { ComponentProps } from 'react'
+// What stands in a panel in place of what it shows: a line of quiet words when there is none (Say), what is on its way
+// (Reading), which also says what went wrong with it, and a whole page's list that could not be read (Unread).
+import { useState, type ComponentProps } from 'react'
 import { Button } from '@/components/ui/button'
+import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { cn } from '@/lib/utils'
+import { sentence } from '@/lib/words'
 import { Problem } from './problem'
 
 export function Say({ className, ...props }: ComponentProps<'p'>) {
@@ -33,5 +35,32 @@ export function Reading({ what, note, error, failure, small, className }: Readin
     <p aria-busy="true" className={cn('m-0 text-muted-foreground', small ? 'mono-meta' : 'px-3 py-3 text-body', className)}>
       Reading {what}.{note && ` ${note}`}
     </p>
+  )
+}
+
+// Unread is a list from the internet that could not be read, mostly since nothing answered: what that is, why, and the
+// key that tries again, which stays while it does. With no network a person meets this in the middle of their work, so it
+// is said in quiet words, and not in the red of what they did wrong.
+export function Unread({ title, why, onAgain }: { title: string; why: string; onAgain: () => Promise<unknown> }) {
+  const [busy, setBusy] = useState(false)
+  const again = async () => {
+    if (busy) return
+    setBusy(true)
+    await onAgain()
+    setBusy(false)
+  }
+  return (
+    <Empty>
+      <EmptyIcon name="kit:alert" />
+      <EmptyTitle>{title}</EmptyTitle>
+      <EmptyDescription role="alert" className="wrap-anywhere">
+        {sentence(why)}
+      </EmptyDescription>
+      <EmptyContent>
+        <Button size="sm" variant="outline" aria-busy={busy || undefined} onClick={() => void again()}>
+          {busy ? 'Trying…' : 'Try again'}
+        </Button>
+      </EmptyContent>
+    </Empty>
   )
 }

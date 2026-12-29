@@ -37,7 +37,7 @@ describe('lanesOf', () => {
     expect(lanes[1].bars).toEqual([{ id: 'later-1', kind: 'now', start: T + 500, end: T + 700, words: 'try 1, work by sonnet:high, at work' }])
     expect(lanes[2].bars).toEqual([])
     expect(lanes[3].bars[0].kind).toBe('passed')
-    expect(laneWords(lanes[0])).toMatch(/^try 1, work by sonnet:high, 1m30s; try 1, review by sonnet:high, failed, 20s; /)
+    expect(laneWords(lanes[0])).toMatch(/^try 1, work by sonnet:high, 1m30s; try 1, review by sonnet:high, asks for changes, 20s; try 2, work by sonnet:high, stopped with an error, 1m10s; /)
   })
 
   it('says when a task could have started, once all it waits on had merged', () => {
@@ -58,6 +58,8 @@ describe('lanesOf', () => {
     expect(lanes[lanes.length - 1]).toMatchObject({ name: 'Final review', bars: [{ kind: 'passed', words: 'final review by opus, passed' }] })
     const stopped = lanesOf(runDetail({ final_reviews: [{ ...review, verdict: null, state: 'orphaned' }] }), T + 700)
     expect(stopped[stopped.length - 1].bars).toMatchObject([{ kind: 'stopped', end: T + 690, words: 'final review by opus, cut off' }])
+    const ends = lanesOf(runDetail({ final_reviews: ['ACCEPTED', 'FAIL', 'UNKNOWN'].map((verdict) => ({ ...review, verdict })) }), T + 700)
+    expect(ends[ends.length - 1].bars.map((bar) => [bar.kind, bar.words.split(', ')[1]])).toEqual([['passed', 'passed with findings'], ['failed', 'asks for changes'], ['stopped', 'no clear verdict']])
   })
 })
 

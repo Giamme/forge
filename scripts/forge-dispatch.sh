@@ -513,7 +513,8 @@ case "${FORGE_SESSION_TOOLS:-lean}" in
   lean)
     case "$HARNESS" in claude|openclaude) [ -n "$AGENT_SPEC" ] || LEAN=1 ;; esac
     # A repository that keeps skills of its own wrote them for whoever works in it.
-    [ "$LEAN" != 1 ] || ! compgen -G "$REPO/.$HARNESS/skills/*/SKILL.md" >/dev/null || LEAN_TOOLS="$LEAN_TOOLS,Skill" ;;
+    # From inside the folder: a [ in the path of the repository would be read as part of the pattern.
+    [ "$LEAN" != 1 ] || ! (cd "$REPO/.$HARNESS/skills" 2>/dev/null && compgen -G '*/SKILL.md' >/dev/null) || LEAN_TOOLS="$LEAN_TOOLS,Skill" ;;
   full) ;;
   *) die "FORGE_SESSION_TOOLS must be lean or full" ;;
 esac
@@ -727,9 +728,10 @@ case "$HARNESS" in opencode|antigravity) PROMPT="$(cat "$PROMPT_FILE")" ;; esac
 # and writes only ROLE_TMP (#148). The sandbox mode stays as the fallback: a codex that does not
 # know profiles keeps a plain read-only sandbox. Probed with `codex sandbox -P` and
 # `codex debug prompt-input` (0.164): the profile wins, and the repository stays read-only.
+# What needs an approval is refused at once either way: nobody is there to give one.
 codex_read_only() {
   local path item
-  CMD+=(-c 'sandbox_mode="read-only"')
+  CMD+=(-c 'sandbox_mode="read-only"' -c 'approval_policy="never"')
   # An agent held to reading brings a profile of its own, for the project alone (codex_profile in forge_skillset.py).
   for item in ${AGENT_ARGS[@]+"${AGENT_ARGS[@]}"}; do
     case "$item" in default_permissions=*) return 0 ;; esac
@@ -739,6 +741,13 @@ codex_read_only() {
   path="${path//\"/\\\"}"
   CMD+=(-c 'default_permissions="forge-read-only"'
         -c "permissions.forge-read-only.filesystem={\"/\"=\"read\", \"$path\"=\"write\"}")
+}
+
+# A codex that has a flag for the effort (0.180) warns of its older name in every session (preflight_command asks).
+EFFORT_FLAG=0
+codex_effort() {
+  [ -n "$EFFORT" ] || return 0
+  if [ "$EFFORT_FLAG" = 1 ]; then CMD+=(--effort "$EFFORT"); else CMD+=(-c "model_reasoning_effort=$EFFORT"); fi
 }
 
 # A UI task's captures for a codex reviewer (#272), right after the subcommand: --image takes several
@@ -772,7 +781,7 @@ build_cmd() {
         # actually asked for. `codex exec review` also has no --cd, hence the
         # subshell cd below.
         CMD=(codex exec review --json -m "$MODEL" --skip-git-repo-check -o "$D_LAST")
-        [ -n "$EFFORT" ] && CMD+=(-c "model_reasoning_effort=$EFFORT")
+        codex_effort
         [ "$SERVICE_TIER" = fast ] && CMD+=(-c "service_tier=fast")
         if [ -n "$REVIEW_BASE" ]; then CMD+=(--base "$REVIEW_BASE"); else CMD+=(--uncommitted); fi
         if [ "$YOLO" = 1 ]; then CMD+=(--dangerously-bypass-approvals-and-sandbox); fi
@@ -785,7 +794,7 @@ build_cmd() {
         case "$CONTINUE_ID" in -*) ;; *) CMD+=("$CONTINUE_ID") ;; esac
         codex_images
         CMD+=(--json -m "$MODEL" --skip-git-repo-check -o "$D_LAST")
-        [ -n "$EFFORT" ] && CMD+=(-c "model_reasoning_effort=$EFFORT")
+        codex_effort
         [ "$SERVICE_TIER" = fast ] && CMD+=(-c "service_tier=fast")
         if [ "$YOLO" = 1 ]; then CMD+=(--dangerously-bypass-approvals-and-sandbox)
         else codex_read_only; fi
@@ -797,7 +806,7 @@ build_cmd() {
         CMD=(codex exec)
         codex_images
         CMD+=(--json -m "$MODEL" -C "$D_REPO" --skip-git-repo-check -o "$D_LAST")
-        [ -n "$EFFORT" ] && CMD+=(-c "model_reasoning_effort=$EFFORT")
+        codex_effort
         [ "$SERVICE_TIER" = fast ] && CMD+=(-c "service_tier=fast")
         # --approve-for-me and --dangerously-bypass-... are mutually exclusive.
         if [ "$YOLO" = 1 ]; then CMD+=(--dangerously-bypass-approvals-and-sandbox)
@@ -1029,6 +1038,13 @@ preflight_command() {
           note "$HARNESS does not advertise --include-partial-messages; the answer comes whole"
         fi ;;
     esac
+  fi
+  if [ "$HARNESS" = codex ] && [ -n "$EFFORT" ]; then
+    if [ -n "$CONTINUE_ID" ]; then read_help "$bin" "${continue_args[@]}" 2>/dev/null
+    else read_help "$bin" "${help_args[@]}" 2>/dev/null; fi
+    if printf '%s\n' "$help" | grep -E -- "(^|[[:space:],|])--effort([=[:space:],|]|$)" >/dev/null; then
+      EFFORT_FLAG=1; build_cmd
+    fi
   fi
   # Images go to a codex that advertises --image; without it the reviewer reads the listed files (#272).
   if [ "${#IMAGES[@]}" -gt 0 ] && [ "$HARNESS" = codex ] && [ "$NATIVE_REVIEW" != 1 ]; then

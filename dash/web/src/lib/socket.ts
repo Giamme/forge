@@ -24,6 +24,10 @@ export const MOST_SAID = 300_000
 // a panel moving to another dock) finds the last event still there, and the server is not asked again.
 const LINGER = 1000
 
+// This page's own mark, for as long as it lives. The app knows by it whether a page that lost its connection is back, still at
+// what it was at, or another one is there in its place (internal/server/hub.go).
+const MARK = crypto.randomUUID()
+
 export class Socket {
   state: SocketState = 'closed'
   hello: unknown = null // the app's first word on this connection: its version and build
@@ -208,5 +212,5 @@ export class Socket {
 
 // The page's socket, to this server's /app/ws.
 export function appSocketURL(location: Location = window.location): string {
-  return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/app/ws`
+  return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/app/ws?page=${MARK}`
 }

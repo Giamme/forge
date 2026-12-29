@@ -1,8 +1,8 @@
 // @vitest-environment node
 // What a run changed, as the kit tells an extension (run-files.js), with the actions of the guide on a repository of its own.
 import { readFileSync } from 'node:fs'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { blobAt, bothOf, changesOf, commitOf, nameAt, read, weigh } from '../../../internal/extensions/kit/run-files.js'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { blobAt, bothOf, changesOf, commitOf, following, nameAt, read, weigh } from '../../../internal/extensions/kit/run-files.js'
 import { gitProject } from './git-project.js'
 
 // The actions are read from the guide, so that what it shows is what works.
@@ -96,5 +96,26 @@ describe('the files that a run changed', () => {
     expect(await commitOf(bridge, [null, undefined, 'forge/none'])).toBeNull()
     const early = { ...bridge, runs: { get: async () => ({ run_id: 'r2', integration: {} }) } }
     expect(await changesOf(early, { run: 'k2' })).toEqual({ goal: 'r2', list: [] })
+  })
+})
+
+describe('a page that shows one run after another', () => {
+  it('hears of the one that shows alone, however fast they are picked, and after a refusal too', async () => {
+    const heard = new Set()
+    const follow = vi.fn(async ({ run: key, on = true }) => {
+      await null
+      if (key === 'no') throw new Error('no')
+      if (on) heard.add(key)
+      else heard.delete(key)
+    })
+    const hears = following({ runs: { follow } })
+    await Promise.all(['a', 'b', 'b', 'c', 'd'].map(hears))
+    expect([...heard]).toEqual(['d'])
+    await expect(hears('no')).rejects.toThrow('no')
+    await hears('e')
+    expect([...heard]).toEqual(['e'])
+    follow.mockClear()
+    await hears('e')
+    expect(follow).not.toHaveBeenCalled()
   })
 })

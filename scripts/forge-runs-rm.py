@@ -62,6 +62,7 @@ _SCRIPTS = str(Path(__file__).resolve().parent)
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 import forge_flock as fcntl  # noqa: E402
+import forge_git  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
 
@@ -438,7 +439,7 @@ def scan(run):
                 info = entry.stat(follow_symlinks=False)
             except OSError:
                 continue
-            if stat.S_ISDIR(info.st_mode):
+            if forge_posix.is_folder(info):
                 stack.append((entry.path, included and entry.name not in importer.SKIP_DIRS
                               and not entry.name.startswith('review-')))
                 continue
@@ -457,11 +458,20 @@ def git(repo, *args):
     env = {k: v for k, v in os.environ.items() if k not in GIT_ENV_DROP}
     env.update(GIT_TERMINAL_PROMPT='0', LC_ALL='C')
     try:
-        done = subprocess.run(['git', '--no-optional-locks', '-C', repo, *args], capture_output=True, text=True,
+        done = subprocess.run(forge_git.command('--no-optional-locks', '-C', repo, *args), capture_output=True, text=True,
                               errors='replace', stdin=subprocess.DEVNULL, timeout=GIT_TIMEOUT_S, env=env)
     except (OSError, subprocess.SubprocessError) as error:
         return 255, '', str(error)
     return done.returncode, done.stdout, done.stderr.strip()
+
+
+def remove_worktree(repo, path, *options):
+    """`git worktree remove`, and on Windows the links to other folders in it first (forge_proc.unlink_junctions says why)."""
+    try:
+        forge_proc.unlink_junctions(path)
+    except OSError as error:
+        return 255, '', '%s: %s' % (error.filename or path, error.strerror or error)
+    return git(repo, 'worktree', 'remove', *options, path)
 
 
 def list_worktrees(repo):
@@ -643,7 +653,7 @@ def event(run, name, **values):
 
 def remove_entry(entry, errors):
     try:
-        forge_proc.remove_tree(entry.path)   # never follows a symlink
+        forge_proc.remove_tree(entry.path)   # never follows a link
     except OSError as error:
         errors.append('%s: %s' % (entry.path, error.strerror or error))
 
@@ -685,11 +695,11 @@ def remove_worktrees(run):
         if entry['kind'] != 'run' or entry['dirty'] or entry['note'].startswith('missing'):
             continue
         half = entry['path'] in run.half
-        remove = ['worktree', 'remove', *(['--force', '--force'] if half else []), entry['path']]
-        code, _, err = git(run.repo, *remove)
+        force = ['--force', '--force'] if half else []
+        code, _, err = remove_worktree(run.repo, entry['path'], *force)
         if code != 0 and half:      # git cannot read its .git either: the folder has to go first
             shutil.rmtree(entry['path'], ignore_errors=True)
-            code, _, err = git(run.repo, *remove)
+            code, _, err = remove_worktree(run.repo, entry['path'], *force)
         if code == 0:
             entry['removed'] = True
             # Fail-open, like every capture: the removal happened whether or not the store took it.

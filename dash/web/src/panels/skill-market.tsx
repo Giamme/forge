@@ -1,10 +1,10 @@
 // Skill marketplace (H3, #342, board 16 bottom): what the Giamme/forge-skills index offers, one card per
 // skill with what it is for and its state here: installed, an update ready, or not installed. A card opens it
 // in the Skill pane. Its key asks for the install at once, with what that pane has ticked, dry run first.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { AgainKey } from '@/components/again-key'
-import { Reading, Say } from '@/components/say'
+import { Reading, Say, Unread } from '@/components/say'
 import { SearchField } from '@/components/search-field'
 import { Button } from '@/components/ui/button'
 import { useAsk } from '@/lib/ask'
@@ -22,6 +22,7 @@ import {
   type SkillsView,
 } from '@/lib/skills'
 import { agoSaid, useNow } from '@/lib/time'
+import { sentence } from '@/lib/words'
 import { useCommands } from '@/workbench/context'
 import { Bar, Foot } from './library-parts'
 import { installAsk, updateAsk } from './skill-asks'
@@ -33,7 +34,7 @@ export default function SkillMarketPanel() {
   const data = useForgeData()
   const [index, setIndex] = useState<{ read: number; again?: boolean; error?: string | null }>({ read: 0 })
   const [version, changed] = useSkillsVersion() // an install or a removal changes what a card says of this machine
-  const [market] = useRead('/api/skills/market', Market, `${index.read} ${version}`)
+  const [market, readNow] = useRead('/api/skills/market', Market, `${index.read} ${version}`)
   // The cards stay while the index is read again. A copy that forge gives next does not say that this failed.
   const again = async () => {
     setIndex(({ read }) => ({ read, again: true }))
@@ -48,8 +49,19 @@ export default function SkillMarketPanel() {
   const commands = useCommands()
   const ask = useAsk()
   const now = useNow(60_000)
+  const againKey = useRef<HTMLButtonElement>(null)
+  // Once the cards are here, the key that brought them is gone: the one that reads them again has the keyboard then.
+  const tryAgain = async () => {
+    if ((await readNow()).value) requestAnimationFrame(() => againKey.current?.focus())
+  }
 
-  if (!view || !market.value) return <Reading what="the marketplace" error={market.error} failure={failure} />
+  if (view && !market.value && market.error)
+    return (
+      <div data-slot="skill-market" className="flex h-full min-h-0 flex-col">
+        <Unread title="The marketplace could not be read" why={view.whyUnread(market.error)} onAgain={tryAgain} />
+      </div>
+    )
+  if (!view || !market.value) return <Reading what="the marketplace" failure={failure} />
   const m = market.value
   const failed = index.error ?? m.error
   const shown = view.filterMarket(m.skills, text)
@@ -74,11 +86,11 @@ export default function SkillMarketPanel() {
         <SearchField label="Filter the marketplace" placeholder="Filter by name or text" value={text} onValue={setText} />
         <span className="flex-1" />
         <span className="mono-code text-muted-foreground">{m.index ? m.index.replace(/^https:\/\/raw\.githubusercontent\.com\/([^/]+\/[^/]+)\/.*$/, '$1') : ''}</span>
-        <AgainKey label="Read the index again" onAgain={() => void again()} />
+        <AgainKey ref={againKey} label="Read the index again" onAgain={() => void again()} />
       </Bar>
       {failed && (
         <p role="alert" className="m-0 border-b border-rule px-3 py-2 text-body text-warn-ink">
-          The index could not be read just now, so this is the copy from earlier: {failed}
+          The index could not be read just now, so this is the copy from earlier: {sentence(view.whyUnread(failed))}
         </p>
       )}
       <div className="min-h-0 flex-1 overflow-auto">

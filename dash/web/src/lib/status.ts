@@ -2,7 +2,7 @@
 // forge-ui's meaning (runmodel.js: DONE, BAD and WAITING); the lamps follow the app's own rule that a
 // lamp means one thing (components/forge/states.ts). status.test.ts checks every word forge-ui knows.
 import type { LampState } from '@/components/forge/states'
-import { finalVerdict, working, type FinalReviewSummary, type RunDetail, type RunSummary } from './forge'
+import { finalVerdict, working, type FinalReviewSummary, type RunDetail, type RunSummary, type Task } from './forge'
 
 export interface Look {
   lamp: LampState
@@ -31,8 +31,9 @@ export const STATUS: Record<string, Look> = {
   IMPLEMENTED: { lamp: 'hollow-amber', word: 'awaiting group review' }, // forge reviews the group once all of it is in
   PENDING: { lamp: 'off', word: 'pending' },
   BLOCKED: { lamp: 'off', word: 'blocked' }, // nothing is wrong with it: a task it waits on stopped
-  UNKNOWN: { lamp: 'off', word: 'unknown' },
-  INVALIDATED: { lamp: 'off', word: 'invalidated' },
+  UNKNOWN: { lamp: 'hollow-amber', word: 'no clear verdict' },
+  INVALIDATED: { lamp: 'hollow-amber', word: 'needs a new review' }, // files changed under its review, or after it
+  STALE: { lamp: 'hollow-amber', word: 'starts over' }, // its plan changed while it was at work
   OUTDATED: { lamp: 'off', word: 'outdated' },
 }
 
@@ -55,9 +56,33 @@ export function look(status: string | null | undefined): Look {
   return STATUS[status] ?? { lamp: 'off', word: status.toLowerCase().replace(/_/g, ' ') }
 }
 
+// VERDICTS are what a review came to, each with a lamp and words that go on after "Final review" or "Review of try 2",
+// the same on every page. ACCEPTED is forge's word for a review that asked for changes and held nothing back: all that it
+// confirmed is less severe than what the run holds work back for.
+const VERDICTS: Record<string, Look> = {
+  PASS: STATUS.PASS,
+  ACCEPTED: { lamp: 'hollow-green', word: 'passed with findings' },
+  FAIL: { lamp: 'red', word: 'asks for changes' },
+  UNKNOWN: STATUS.UNKNOWN,
+  INVALIDATED: { lamp: 'hollow-amber', word: 'does not count' }, // files changed while it read them
+}
+
+// verdictLook is a verdict's. A word that the app does not know settles nothing either.
+export const verdictLook = (verdict: string): Look => VERDICTS[verdict.toUpperCase()] ?? VERDICTS.UNKNOWN
+
 // reviewLook is a final review's: its verdict, or how it stands without one.
-const STANDS: Record<string, string> = { running: 'RUNNING', infra: 'INFRA', orphaned: 'INTERRUPTED' }
-export const reviewLook = (review: Pick<FinalReviewSummary, 'verdict' | 'state'>): Look => look(review.verdict ?? STANDS[review.state])
+const STANDS: Record<string, Look> = { running: { lamp: 'amber', word: 'at work' }, infra: STATUS.INFRA, orphaned: { lamp: 'hollow-amber', word: 'cut off' } }
+export const reviewLook = ({ verdict, state }: Pick<FinalReviewSummary, 'verdict' | 'state'>): Look => (verdict ? verdictLook(verdict) : (STANDS[state] ?? STATUS.PENDING))
+
+// verdictOn is what forge took the review of a task's try for, null without one. The reviewer's own word is in the trail;
+// how the try ended says what came of it. forge also sends work back that a reviewer passed, when it lists a finding that
+// is severe, or tests that fail.
+export function verdictOn(task: Pick<Task, 'trail' | 'attempts'>, attempt: number | null): string | null {
+  const said = task.trail.find((one) => one.attempt === attempt)?.verdict ?? null
+  const came = task.attempts?.findLast((one) => one.attempt === attempt && (one.status === 'PASS' || one.status === 'FAIL'))?.status
+  if (said === 'FAIL' && came === 'PASS') return 'ACCEPTED'
+  return said === 'PASS' && came === 'FAIL' ? 'FAIL' : said
+}
 
 // taskLook: accepting a merge does not change a task's status, only what the page says once merged. One that was split
 // looks as its parts have it stand.
@@ -180,10 +205,18 @@ export function allDone(run: Counted): boolean {
 // a single task that has ended: nobody takes it up again.
 export const mayWork = (run: Counted & Pick<RunSummary, 'kind'> & Parameters<typeof working>[0]): boolean => working(run) || (run.kind !== 'solo' && !allDone(run))
 
-// asksForChanges: the final review of this very work did not pass it.
-export function asksForChanges(run: Pick<RunSummary, 'final_review_outdated'> & { final_review?: RunSummary['final_review'] | RunDetail['final_review'] }): boolean {
-  const verdict = finalVerdict(run)
-  return !!verdict && verdict.toUpperCase() !== 'PASS' && !run.final_review_outdated
+// Judged is what a final review means for the run. One with no clear verdict, or that does not count, says nothing of the
+// work, good or bad: somebody has to have it reviewed again, or to take it in without.
+export type Judged = 'passed' | 'changes' | 'unclear'
+const JUDGED: Record<string, Judged> = { PASS: 'passed', ACCEPTED: 'passed', FAIL: 'changes' }
+export const judgedBy = (verdict: string): Judged => JUDGED[verdict.toUpperCase()] ?? 'unclear'
+
+type Reviewed = Pick<RunSummary, 'final_review_outdated'> & { final_review?: RunSummary['final_review'] | RunDetail['final_review'] }
+
+// judged is what the final review of this very work means, null where it has none: the run may have done more since.
+export function judged(run: Reviewed): Judged | null {
+  const verdict = run.final_review_outdated ? null : finalVerdict(run)
+  return verdict ? judgedBy(verdict) : null
 }
 
 // goesOn: another run took up this one's work, and it is not in your branch yet. What is wrong with it, or left to do,
@@ -192,7 +225,8 @@ export const goesOn = (run: Pick<RunSummary, 'landed' | 'followed_by'>): boolean
 
 export type Stated = Counted &
   WithParts &
-  Pick<RunSummary, 'verification_status' | 'approval' | 'at_work' | 'final_review_outdated' | 'landed' | 'followed_by'> & { final_review?: RunSummary['final_review'] | RunDetail['final_review'] }
+  Reviewed &
+  Pick<RunSummary, 'verification_status' | 'approval' | 'at_work' | 'landed' | 'followed_by'>
 
 export function runState(run: Stated): RunState {
   if (working(run)) return 'running'
@@ -202,7 +236,12 @@ export function runState(run: Stated): RunState {
   // One whose tasks are all to come was planned; without an approval to wait for, it ended before its first task.
   if (pending === total) return run.approval === 'waiting' ? 'planned' : run.approval === 'failed' ? 'failed' : 'stopped'
   if (hasBroken(run)) return 'failed'
-  if (done === total) return (run.verification_status === 'FAIL' || asksForChanges(run)) && !run.landed && !goesOn(run) ? 'failed' : 'finished'
+  if (done === total) {
+    if (run.landed || goesOn(run)) return 'finished'
+    const review = judged(run)
+    if (run.verification_status === 'FAIL' || review === 'changes') return 'failed'
+    return review === 'unclear' ? 'stopped' : 'finished'
+  }
   return 'stopped' // interrupted, stopped by the provider, or left part done
 }
 

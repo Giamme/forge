@@ -1005,7 +1005,7 @@ fd-tree [data-tone="gone"] fd-icon {
   color: var(--fd-ink-strong);
   font-weight: 600;
 }
-.row.say[data-was="new"] > fd-icon {
+.row.say:is([data-was="new"], [data-was="good"]) > fd-icon {
   color: var(--fd-add-ink);
 }
 .row.say[data-was="gone"] > fd-icon {

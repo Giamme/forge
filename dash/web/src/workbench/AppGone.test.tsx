@@ -120,6 +120,22 @@ describe('the app gone behind its own window', () => {
     expect(sent.filter((message) => message === 'forge:start')).toHaveLength(3)
   })
 
+  it('says which Forge starts now, with nothing to press, and how to go on when it does not', () => {
+    const { rerender } = render(<AppGone gone={null} coming="a newer build of Forge" />) // the app ends, and the socket has not said so
+    tell({ canStart: true })
+    const notice = screen.getByRole('alertdialog', { name: 'A newer build of Forge starts' })
+    expect(notice).toHaveTextContent('It is here in a moment.')
+    expect(screen.queryByRole('button')).toBeNull()
+    rerender(<AppGone gone="stopped" coming="Forge 0.25" />)
+    expect(screen.getByRole('alertdialog', { name: 'Forge 0.25 starts' })).toBe(notice)
+
+    tell({ canStart: true, notStarted: 'forge was not found' })
+    expect(screen.getByRole('alertdialog', { name: 'The app stopped' })).toBe(notice)
+    expect(screen.getByRole('alert')).toHaveTextContent('It did not start: forge was not found.')
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(sent.at(-1)).toBe('forge:start')
+  })
+
   it('opens an app again that somebody else has started', () => {
     render(<AppGone gone="restarted" />)
     tell({ canStart: true })

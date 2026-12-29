@@ -1,34 +1,57 @@
 // text.js: what the model writes, as a drawing: while it is still at it, when it goes round in circles, and when it is done.
 import { Draft, Drawing } from '../doc/drawing.js'
 import { rescale, setView } from '../doc/edit.js'
-import { isShape, viewOf } from '../doc/measure.js'
+import { drawnKids, isGroup, viewOf } from '../doc/measure.js'
 import { tidy } from '../doc/tidy.js'
 import { SIDE } from './about.js'
 import { placeOf } from './see.js'
 
-const TAG = /<!--[\s\S]*?-->|<(\/?)([A-Za-z][\w:.-]*)(?:[^<>"']|"[^"]*"|'[^']*')*?(\/?)>/g
-const LINE = /^\s*<(path|polyline|polygon)\b[^<>]*?\s(d|points)="([^"]*)$/ // one that is being drawn
+// A comment, some CDATA, or a tag that is whole: a < in an attribute says that the tag broke off before it.
+const TAG = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<(\/?)([A-Za-z][\w:.-]*)((?:[^<>"']|"[^"<]*"|'[^'<]*')*?)(\/?)>/g
+const ATTRIBUTE = /([A-Za-z_:][\w:.-]*)\s*=\s*("[^"]*"|'[^']*')/g
+const STRAY = /&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[\da-f]+);)/gi // an & that begins no name of a character
+const LINE = /^\s*<(path|polyline|polygon)\b[^<>]*?\s(d|points)="([^"<]*)$/ // one that is being drawn
+
+// attributes are those of a tag, each once, and words what stands between two tags, both as a file may have them.
+function attributes(text) {
+  const names = new Set()
+  const once = [...text.matchAll(ATTRIBUTE)].filter(([, name]) => !names.has(name) && names.add(name))
+  return once.map(([one]) => ` ${one.replace(STRAY, '&amp;')}`).join('')
+}
+
+const words = (text) => text.replace(/<[\s\S]*/, '').replace(STRAY, '&amp;')
 
 // shown is a drawing that is still being written as one that can be looked at: up to its last whole element, and what is
-// open is closed. The shape that it is at shows as a line of a colour, as far as it is: its own may still come.
+// open is closed. In a long one the model slips now and then: it closes what is not open, breaks a tag off, or says a thing
+// twice. That is left out, and the rest is drawn. The shape that it is at shows as a line of a colour, as far as it is: its
+// own may still come.
 export function shown(text, color = null) {
   const start = text.indexOf('<svg')
   if (start < 0) return null
   const open = []
-  let end = 0
+  let so = ''
+  const close = (from) => {
+    for (const name of open.splice(from).toReversed()) so += `</${name}>`
+  }
+  let end = start
   TAG.lastIndex = start
   for (let tag; (tag = TAG.exec(text)); ) {
-    const [, closes, name, whole] = tag
+    const [whole, closes, name, said, bare] = tag
+    if (!open.length && (closes || name !== 'svg')) return null
+    so += words(text.slice(end, tag.index))
     end = TAG.lastIndex
-    if (closes) open.length = Math.max(0, open.lastIndexOf(name))
-    else if (name && !whole) open.push(name)
-    if (!open.length) return text.slice(start, end)
+    if (!name) so += whole
+    else if (!closes) so += `<${name}${attributes(said)}${bare}>`
+    else if (open.includes(name)) close(open.lastIndexOf(name))
+    if (name && !closes && !bare) open.push(name)
+    if (!open.length) return so
   }
-  if (!end) return null
+  if (!open.length) return null
   const [, name, numbers, line] = (color && LINE.exec(text.slice(end))) || []
   // Its last number may not be whole.
-  const wet = line ? `<${name} ${numbers}="${line.replace(/[^\s,]*$/, '')}" fill="none" stroke="${color}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>` : ''
-  return `${text.slice(start, end)}${wet}${open.toReversed().map((one) => `</${one}>`).join('')}`
+  if (line) so += `<${name} ${numbers}="${line.replace(/[^\s,]*$/, '')}" fill="none" stroke="${color}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`
+  close(0)
+  return so
 }
 
 const LOOK = 1200 // characters at the end of a text
@@ -59,10 +82,13 @@ function cut(draft, picture) {
   setView(draft, { x: x + at.x * by, y: y + at.y * by, width: at.width * by, height: at.height * by })
 }
 
+// draws says that something in an element shows: what a long drawing begins with, its defs, do not.
+const draws = (node) => drawnKids(node).some((kid) => !isGroup(kid) || draws(kid))
+
 // half is a drawing that is still being written, to lay over the picture; null before there is anything to see.
 export function half(text, picture, color) {
   const drawing = new Drawing(shown(text, color) ?? '')
-  if (drawing.problem || !drawing.root) return null
+  if (drawing.problem || !drawing.root || !draws(drawing.root)) return null
   const draft = new Draft(drawing)
   cut(draft, picture)
   return draft.drawing.text
@@ -72,7 +98,7 @@ export function half(text, picture, color) {
 // where nothing is drawn yet. The names that the model gave to its layers stay.
 export function finished(text, { width, height }) {
   const drawing = new Drawing(shown(text) ?? '')
-  if (drawing.problem || !drawing.root || ![...drawing.elements.values()].some(isShape)) return null
+  if (drawing.problem || !drawing.root || !draws(drawing.root)) return null
   const draft = new Draft(drawing)
   // An element twice in a row draws nothing that the first does not.
   draft.do((change) => {

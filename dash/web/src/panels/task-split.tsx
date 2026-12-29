@@ -14,7 +14,7 @@ import type { RunDetail, Task } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { atWorkOn, splitOf, splitSaid, whyNoParts } from '@/lib/splits'
 import { useNow } from '@/lib/time'
-import { WhyNot } from './failure'
+import { SignInKey, WhyNot } from './failure'
 import { OneModel } from './one-model'
 
 const TOO_BIG = 'It is too big for one try'
@@ -98,6 +98,7 @@ export function SplitNote({ run, task }: { run: RunDetail; task: Task }) {
             </div>
           </Clamp>
         )}
+        <SignInKey failure={failure} />
       </WhyNot>
     </div>
   )

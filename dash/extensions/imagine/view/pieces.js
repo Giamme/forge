@@ -4,6 +4,7 @@
 import '../~kit/controls.js'
 import { forge } from '../~kit/forge-kit.js'
 import { html, nothing, render, repeat } from '../~kit/html.js'
+import { following } from '../~kit/run-files.js'
 import { Library } from '../library/library.js'
 import { titleOf } from '../library/names.js'
 import { canvasOf, smallOf } from '../pictures/canvas.js'
@@ -57,6 +58,7 @@ const all = (n, press) => html`<button type="button" class="fd-key" data-size="s
 
 // ---- on a run: the pictures that it changed, as they were and as they are
 
+const follow = following(forge)
 const ofRun = {
   changed: null,
 
@@ -65,7 +67,7 @@ const ofRun = {
     if (run !== this.changed?.run) {
       this.changed?.close()
       this.changed = new Changed(forge, { run }, { came: drawSoon, most: SMALL })
-      await forge.runs.follow({ run })
+      await follow(run)
     }
     const { changed } = this
     await changed.load()

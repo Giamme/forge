@@ -92,6 +92,8 @@ var (
 	skillRef = regexp.MustCompile(`^[A-Za-z0-9_.][A-Za-z0-9_.:@-]{0,127}(#[0-9a-f]{8})?$`)
 	decision = regexp.MustCompile(`^(retry=([1-9]|1[0-9]|20)|threshold=P[0-3])$`)
 	spaces   = regexp.MustCompile(`\s+`)
+
+	wholeCommit = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 )
 
 var (

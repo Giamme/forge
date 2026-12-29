@@ -24,22 +24,28 @@ var ErrNoPython = errors.New("no Python 3.9 or later was found")
 // LookPath is exec.LookPath, replaceable in tests.
 var LookPath = exec.LookPath
 
-// FindPython finds the Python forge-ui's server runs on: python3 on PATH, or on Windows the py
-// launcher, python3 or python, skipping the Microsoft Store aliases that only open the Store.
+// FindPython finds the Python forge-ui's server runs on: python3 on PATH, or on Windows the py launcher, python3 or
+// python. Those in Windows' own folder WindowsApps are asked last: Python's install manager and the Store's Pythons
+// have their commands there, but where none is installed the ones there only name the Store.
 func FindPython(goos string) (Python, error) {
 	candidates := [][]string{{"python3"}}
 	if goos == "windows" {
 		candidates = [][]string{{"py", "-3"}, {"python3"}, {"python"}}
 	}
+	var commands, aliases [][]string
 	for _, candidate := range candidates {
 		path, err := LookPath(candidate[0])
 		if err != nil {
 			continue
 		}
-		if goos == "windows" && strings.Contains(strings.ToLower(filepath.ToSlash(path)), "/windowsapps/") {
-			continue
-		}
 		command := append([]string{path}, candidate[1:]...)
+		if goos == "windows" && strings.Contains(strings.ToLower(filepath.ToSlash(path)), "/windowsapps/") {
+			aliases = append(aliases, command)
+		} else {
+			commands = append(commands, command)
+		}
+	}
+	for _, command := range append(commands, aliases...) {
 		version, executable, err := pythonVersion(command)
 		if err != nil || CompareVersions(version, MinPython) < 0 {
 			continue
@@ -61,6 +67,8 @@ func pythonVersion(command []string) (version, executable string, err error) {
 	args := append(append([]string{}, command[1:]...), "-X", "utf8", "-I", "-c",
 		"import sys; print('%d.%d.%d' % sys.version_info[:3]); print(sys.executable or '')")
 	cmd := exec.CommandContext(ctx, command[0], args...)
+	// Where it has no Python yet, the install manager would fetch one now, and be ended in the middle of it.
+	cmd.Env = append(cmd.Environ(), "PYTHON_MANAGER_AUTOMATIC_INSTALL=false")
 	cmd.WaitDelay = time.Second // a launcher (py, a shim) may be ended before the python that it started
 	out, err := cmd.Output()
 	if err != nil {

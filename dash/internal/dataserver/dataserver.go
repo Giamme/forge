@@ -22,7 +22,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -296,8 +295,9 @@ func (c Config) Command() []string {
 
 func (s *Supervisor) start(ctx context.Context) (*child, error) {
 	argv := s.cfg.Command()
+	// It stands where the app does (cmd.Dir is empty), and not in forge's folder: on Windows nothing could take the place of a
+	// folder that a program stands in, and so forge could not be updated while the app runs.
 	cmd := exec.Command(argv[0], argv[1:]...)
-	cmd.Dir = filepath.Join(s.cfg.Root, "ui")
 	cmd.Env = append(ForgeEnv(s.cfg.Env), "FORGE_UI_TOKEN="+s.cfg.Token, "FORGE_UI_FOLDERS="+s.cfg.Folders)
 	cmd.Stdin = nil
 	stdout, err := cmd.StdoutPipe()
@@ -433,22 +433,25 @@ func (s *Supervisor) health(port int) (Health, error) {
 // computes it: sha256 over ui/forge_ui/*.py sorted by name, each file's name then its bytes.
 func BuildID(root string) (string, error) {
 	dir := filepath.Join(root, "ui", "forge_ui")
-	files, err := filepath.Glob(filepath.Join(dir, "*.py"))
+	entries, err := os.ReadDir(dir) // sorted by name; no pattern, for which a sign in root's own name could mean something
 	if err != nil {
 		return "", err
 	}
-	if len(files) == 0 {
-		return "", fmt.Errorf("no forge-ui code in %s", dir)
-	}
-	sort.Slice(files, func(i, j int) bool { return filepath.Base(files[i]) < filepath.Base(files[j]) })
-	digest := sha256.New()
-	for _, file := range files {
-		data, err := os.ReadFile(file)
+	digest, files := sha256.New(), 0
+	for _, entry := range entries {
+		if !strings.HasSuffix(entry.Name(), ".py") {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(dir, entry.Name()))
 		if err != nil {
 			return "", err
 		}
-		digest.Write([]byte(filepath.Base(file)))
+		digest.Write([]byte(entry.Name()))
 		digest.Write(data)
+		files++
+	}
+	if files == 0 {
+		return "", fmt.Errorf("no forge-ui code in %s", dir)
 	}
 	return hex.EncodeToString(digest.Sum(nil)), nil
 }

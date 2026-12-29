@@ -7,7 +7,7 @@ import { diffURL, FIRST } from '@/lib/diff'
 import type { RunDetail, RunLanding } from '@/lib/forge'
 import type { Act } from '@/lib/next'
 import { useCommands, useSelection } from '@/workbench/context'
-import { commitByHand, mergeByHand } from '@/workbench/by-hand'
+import { commitByHand, mergeByHand, signIn } from '@/workbench/by-hand'
 import { useGoOnFrom, usePlanStage } from './use-next-run'
 
 export function useAct() {
@@ -34,6 +34,8 @@ export function useAct() {
         return void mergeByHand(commands, run)
       case 'commit':
         return landing ? void commitByHand(commands, run, landing) : undefined
+      case 'sign-in':
+        return void signIn(commands, act.harness, run.repo)
       case 'read':
         selection.pickConvo({ run: run.key, task: act.task, execution: act.step, event: null })
         return commands.openRun(run.key, 'conversation', act.task)

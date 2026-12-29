@@ -9,7 +9,8 @@ import { useFollow, useForgeData } from './live'
 import { atChecks, driverOf, type Act } from './next'
 import { findTask } from './parts'
 import { atWorkOn } from './splits'
-import { allDone } from './status'
+import { allDone, judged } from './status'
+import { signInLabel } from './stops'
 import { agoSaid } from './time'
 import { listed, quoted } from './words'
 
@@ -60,6 +61,8 @@ export function actLabel(act: Act, run: RunDetail, landing?: RunLanding | null):
       return 'Open a terminal'
     case 'commit':
       return 'Commit it'
+    case 'sign-in':
+      return signInLabel(act.harness)
     case 'task':
       return `See ${act.task}`
   }
@@ -154,14 +157,19 @@ export function askOfAct(act: Act, run: RunDetail, landing?: RunLanding | null, 
       const other = run.repo_branch && landing?.branch && run.repo_branch !== landing.branch ? ` The run started from ${run.repo_branch}; ${branch} is the one checked out now.` : ''
       const hook = landing?.hooks?.includes('pre-commit') ? " The repository's pre-commit hook does not run on it." : ''
       const [reviewer] = reviewersOf(run)
-      const reviewed = !!run.final_review?.published && !run.final_review.outdated
+      const review = judged(run)
+      const Branch = branch === 'your branch' ? 'Your branch' : branch
+      const checks =
+        run.verification_status === 'UNVERIFIED'
+          ? `, and ${branch} moves once that went well. The project has no checks to run on the two.`
+          : ` and runs the checks on both together. ${Branch} moves only when they pass.`
       return {
         ...base,
         title: `Take this run into ${branch}?`,
-        text: `forge merges it with a copy of ${branch} and runs the checks on both together. ${branch === 'your branch' ? 'Your branch' : branch} moves only when they pass.${before && !before.landed ? ` The work of ${quoted(before.title)}, which it goes on from, comes with it.` : ''}${other}${hook}`,
+        text: `forge merges it with a copy of ${branch}${checks}${before && !before.landed ? ` The work of ${quoted(before.title)}, which it goes on from, comes with it.` : ''}${other}${hook}`,
         request: { kind: 'run.integrate', plan: run.key },
         choice:
-          reviewer && !reviewed
+          reviewer && (!review || review === 'unclear')
             ? {
                 label: 'Have it reviewed as a whole first',
                 hint: `${reviewer} reads all of it. Changes it asks for keep the run out.`,

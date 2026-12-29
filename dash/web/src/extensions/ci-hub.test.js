@@ -8,7 +8,7 @@ import { Heads } from '../../../internal/extensions/builtin/ci/hub/heads.js'
 import { addCause, causesOf, dropCause } from '../../../internal/extensions/builtin/ci/hub/kept.js'
 import { commandOf, find, finderOf, groupsOf, linesOf, paint, partsOf, placesOf } from '../../../internal/extensions/builtin/ci/hub/log.js'
 import { branchesOf, commitsOf, groupOf, rateOf, share, sinceOf, standing, usual } from '../../../internal/extensions/builtin/ci/hub/past.js'
-import { brokeAt, jobOf, placeOf, runOf, stateOf, worst } from '../../../internal/extensions/builtin/ci/hub/shapes.js'
+import { brokeAt, jobOf, placeOf, runOf, stateOf, workOn, worst } from '../../../internal/extensions/builtin/ci/hub/shapes.js'
 import { inShort, stepIn, together, whyOf } from '../../../internal/extensions/builtin/ci/hub/why.js'
 import { about, ago, clip, dayOf, inBytes, into, lasted } from '../../../internal/extensions/builtin/ci/hub/words.js'
 import { parseYaml } from '../../../internal/extensions/builtin/ci/hub/yaml.js'
@@ -252,6 +252,12 @@ describe('runs, jobs and steps', () => {
     expect([['in_progress', null], ['queued', null], ['waiting', null], ['completed', 'success'], ['completed', 'timed_out'], ['completed', 'skipped'], ['completed', 'action_required'], ['new_word', null], ['completed', 'new_word']].map(([status, conclusion]) => Object.values(stateOf({ status, conclusion })).join(' '))).toEqual(['amber running true false', 'hollow-amber waiting for a machine true false', 'hollow-amber waiting for approval true false', 'green passed false false', 'red ran out of time false true', 'off left out false false', 'hollow-amber waiting to be let in false false', 'hollow-amber waiting its turn true false', 'off ended false false'])
     expect(worst(['success', 'failure', 'skipped'].map((conclusion) => stateOf({ conclusion }))).word).toBe('failed')
     expect([placeOf('unit (macos, 22)'), placeOf('deploy / build'), placeOf('lint')]).toEqual([{ group: 'unit', leaf: 'macos, 22' }, { group: 'deploy', leaf: 'build' }, { group: 'lint', leaf: '' }])
+  })
+
+  it('know the branch that would have to be checked out to mend them, where there is one', () => {
+    const heads = new Heads({ list: [{ name: 'feat' }], whole: true })
+    expect([{ branch: 'feat' }, { branch: 'feat', fork: true }, { branch: 'v1.0' }, { branch: `gh-readonly-queue/main/pr-7-${sha('d')}` }, { branch: '' }].map((one) => workOn(run(one), heads))).toEqual(['feat', undefined, undefined, undefined, undefined])
+    expect(workOn(run({ branch: 'feat/new' }))).toBe('feat/new')
   })
 
   it('know the job that was not run again, and the step it broke at', () => {
@@ -498,6 +504,14 @@ describe('the desk', () => {
     expect(await desk.act('cancel', { run: '9012' })).toBeNull()
     expect(fake.bridge.ui.toast).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'It did not work', description: expect.stringContaining('completed') }))
     await vi.waitFor(() => expect(desk.run(9012).state.word).toBe('passed'))
+  })
+
+  it('says nothing of a call that ended because its page was left, as when a run is started from it', async () => {
+    const { desk, fake } = await deskOf()
+    desk.fail(Object.assign(new Error('the call was cancelled'), { kind: 'cancelled' }))
+    expect(fake.bridge.ui.toast).not.toHaveBeenCalled()
+    desk.fail(new Error('no'))
+    expect(fake.bridge.ui.toast).toHaveBeenCalledTimes(1)
   })
 
   it('goes back by the way somebody came, over the overview, and not to a run that was deleted', async () => {

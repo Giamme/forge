@@ -146,6 +146,7 @@ describe('Session', () => {
     expect(await screen.findByRole('heading', { name: 'Final review' })).toBeInTheDocument()
     expect(await within(screen.getByRole('log', { name: 'Final review' })).findByText('The parts hold together.')).toBeInTheDocument()
     expect(screen.getByRole('img', { name: 'passed' })).toBeInTheDocument()
+    expect(screen.getByText('passed')).toBeInTheDocument()
     expect(screen.queryByRole('textbox')).toBeNull()
     act(() => h.store.selection.pickTask('token-model'))
     expect(await screen.findByRole('heading', { name: 'token-model' })).toBeInTheDocument()

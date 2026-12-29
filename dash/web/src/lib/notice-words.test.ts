@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { runDetail, runSummary, soloRun, splitOver, task } from '@/test/runs'
 import { askOf } from './asks'
-import type { PlanGroup, RunSplit, RunSummary, Task } from './forge'
+import type { PlanGroup, RunDetail, RunSplit, RunSummary, Task } from './forge'
 import { nextOf } from './next'
 import { splitSaid } from './splits'
 import { runState } from './status'
@@ -18,6 +18,7 @@ interface Said {
   waits: { task: { id: string; status: string; title: string }; title: string; meta: string }[]
   stops: { cause: string; harness: string | null; model: string | null; says: string }[]
   groups: { group: Partial<PlanGroup>; says: string; lamp: string }[]
+  reviews: { verdict: string; says: string; lamp: string }[]
   states: { name: string; run: Partial<RunSummary>; state: string }[]
   logs: { said: string; word: string }[]
   splits: { split: Partial<RunSplit>; title: string; why: string }[] // no title: nothing is told of it
@@ -48,6 +49,14 @@ describe('the page and the notices say the same', () => {
     for (const { group, says, lamp } of said.groups) {
       const run = runDetail({ tasks, counts: { IMPLEMENTED: 2 }, groups: [{ id: 'w1', title: null, goal: null, members: ['prices', 'cart'], review: 'group', merged: false, ...group }] })
       const next = nextOf(run, Date.now())
+      expect(next).toMatchObject({ lamp })
+      expect(next?.text.slice(0, says.length)).toBe(says)
+    }
+  })
+
+  it('of a final review that did not pass the run', () => {
+    for (const { verdict, says, lamp } of said.reviews) {
+      const next = nextOf(runDetail({ tasks: [task()], task_count: 1, counts: { MERGED: 1 }, final_review: { verdict, published: true } as RunDetail['final_review'] }), Date.now() / 1000)
       expect(next).toMatchObject({ lamp })
       expect(next?.text.slice(0, says.length)).toBe(says)
     }

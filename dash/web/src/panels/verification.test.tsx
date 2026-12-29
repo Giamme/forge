@@ -195,6 +195,58 @@ describe('Verification', () => {
     expect(screen.getByText(/once every task has merged. 1 of 2 have, 1 to go\./)).toBeInTheDocument()
   })
 
+  // What a try to take the run in found: its own checks pass, and those of main and the run together do not.
+  const single = (status: string, command = 'make check'): Verification => ({ status, command, state: 'done', mode: 'single', log_tail: 'the end\n', runs: [{ n: 1, kind: 'initial', exit: status === 'PASS' ? 0 : 1, duration_s: 62, log: 'verification.log', lane: null }], live: null, mutated: false, lanes: null, failing: [] })
+  const taken = (state: string, checks: Verification | null, own: Verification = single('PASS')) =>
+    runDetail({
+      ...verifiedRun(own),
+      integration: { base: null, accepted: null, integrations: [{ name: 'integrate-9-1', at: Date.now() / 1000 - 300, ended: null, state, branch: 'main', commit: null, conflicts: [], checks }] },
+    })
+  const logs = {
+    '/api/runs/k1/verification/log': { ...LOG(['alone: 20 pass']), name: 'verification.log' },
+    '/api/runs/k1/integrations/integrate-9-1/verification/log': { ...LOG(['together: 1 fails']), name: 'verification.log' },
+  }
+
+  it('shows the checks that kept the run out of the branch first, and its own at a key', async () => {
+    await open(taken('checks', single('FAIL', 'make unit\nmake e2e\n')), logs)
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Failed')
+    expect(screen.getByText('On main and this run together, 5 min ago.')).toBeInTheDocument()
+    expect(screen.getByText('1m02s')).toBeInTheDocument()
+    // Each command on its line, as the project wrote them.
+    expect(screen.getByText(/make unit\s+make e2e/)).toHaveClass('whitespace-pre-wrap')
+    expect(await screen.findByLabelText('Output')).toHaveTextContent('together: 1 fails')
+    const which = within(screen.getByRole('group', { name: 'Which checks' }))
+    expect(which.getAllByRole('button').map((key) => [key.textContent, key.getAttribute('aria-pressed')])).toEqual([['With main', 'true'], ['This run alone', 'false']])
+    await userEvent.click(which.getByRole('button', { name: 'This run alone' }))
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Passed')
+    await waitFor(() => expect(screen.getByLabelText('Output')).toHaveTextContent('alone: 20 pass'))
+  })
+
+  it('shows its own first once the two are together, and what lanes of the two print', async () => {
+    const line = '/api/runs/k1/integrations/integrate-9-1/verification/lanes/e2e/log/lines/2'
+    const h = await open(taken('merged', lanesVerification()), { ...logs, [line]: { name: 'verification.lane.e2e.log', size: 40, first_line: 2, lines: ['one', 'two'], truncated: false } })
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Passed')
+    await userEvent.click(screen.getByRole('button', { name: 'With main' }))
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Failed')
+    await userEvent.click(screen.getByRole('button', { name: 'log, line 12: checkout.Pay.test_card' }))
+    await waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === line)).toBe(true))
+  })
+
+  it('says how a project gets checks where it has none, and has no switch to nothing', async () => {
+    const none: Verification = { status: 'UNVERIFIED', command: null, state: 'done', mode: 'single', log_tail: null, runs: [], live: null, mutated: false, lanes: null, failing: [] }
+    const done = (over: Partial<RunDetail>) => ({ ...over, tasks: runDetail().tasks.map((task) => ({ ...task, status: 'MERGED', merged_at: T0 })), repo: '/src/shop', repo_root: '/src/shop' }) as Partial<RunDetail>
+    const h = await renderPanel(<VerificationPanel />, {
+      values: { selection: { run: 'k1', task: null } },
+      routes: { '/api/runs/k1/environment': { run: 'k1', problems: [], warnings: [] }, '/api/projects': { projects: [{ id: 'p1', name: 'shop', root: '/src/shop', exists: true, runs: 1, live: 0 }] } },
+    })
+    h.send('run:k1', runDetail(done({ ...taken('merged', none, none), verification_status: 'UNVERIFIED' })))
+    expect(await screen.findByText('This run was not verified')).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Which checks' })).toBeNull()
+    await userEvent.click(screen.getByRole('link', { name: 'Set its verify command' }))
+    expect(location.hash).toBe('#/settings/forge?setting=verify-command')
+    await waitFor(() => expect(h.saved.get('config.project')).toBe('p1'))
+  })
+
   it('puts an environment problem more than one task met in a banner above the tasks', async () => {
     const h = await renderPanel(<TasksPanel />, { values: { selection: { run: 'k1', task: null } }, routes: { '/api/runs/k1/environment': environment() } })
     h.send('run:k1', runDetail())

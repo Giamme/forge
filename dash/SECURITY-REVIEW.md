@@ -266,7 +266,9 @@ release of the installed forge (`scripts/forge-dash-install.py`, #299):
 - Only `https://`, or a local folder named by `FORGE_DASH_RELEASES` (a release candidate, the tests).
 - The program's SHA-256 is checked against the release's `forge-dash-sha256.txt` before it is put in
   place; a mismatch, a short or oversized download, or a release without that file installs nothing and
-  leaves no partial file. The new program replaces the old one in one rename.
+  leaves no partial file. The new program replaces the old one in one rename. On Windows, which does not
+  replace a program that runs, the old one takes another name first, and gets its own back if the new one
+  cannot take its place; the app deletes it as it starts the next time.
 - The checksums come from the same release as the program, so they catch a damaged or swapped
   download, not a release that was itself replaced: that needs signing, which #299 leaves out.
 - The programs are built by the release workflow from the tag, in one job (`make -C dash release`),
@@ -275,9 +277,17 @@ release of the installed forge (`scripts/forge-dash-install.py`, #299):
   beside the program. A window that is missing from the release or fails its check is not installed,
   and the app opens in a Chrome window; the program is not touched by it.
 
+- **Update…** in the app runs this same command, after npm's or `forge update`, as it runs every other: the
+  exact lines first, a yes from the person, nothing in read-only mode, and a record in `commands.jsonl`. No
+  update of Forge comes by itself. The app passes `FORGE_DASH_RELEASES` on to it from its own environment only;
+  no page and no extension can name another place.
+- The daily look asks for the newest version and nothing else (`internal/harness/self.go`). What it answers
+  is compared with the version that is here and shown, and never becomes part of a command.
+
 Tests: `tests/test_dash_install.py` (each machine's build, a wrong checksum on a fresh machine and over
 an installed program, no checksum line, no release, `http://` refused, `open` asking on a terminal and
-fetching nothing off one, the offer after a forge update).
+fetching nothing off one, the offer after a forge update, a program that runs), `internal/harness/self_test.go`
+and `internal/app/updates_test.go` (what an update runs, and when it is offered).
 
 ## Findings
 

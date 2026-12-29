@@ -123,7 +123,7 @@ class HarnessCase(unittest.TestCase):
         self.env = dict(os.environ, PATH=os.pathsep.join([str(own), *self.path()]), FORGE_DATA_HOME=str(self.root / 'data'),
                         XDG_CONFIG_HOME=str(self.root / 'config'), FORGE_CAPABILITY_CACHE=str(self.root / 'capabilities'),
                         FORGE_MEMORY='off', FORGE_RIPWIRE='off', FORGE_JEV='off', GIT_AUTHOR_NAME='test', GIT_AUTHOR_EMAIL='test@test',
-                        GIT_COMMITTER_NAME='test', GIT_COMMITTER_EMAIL='test@test')
+                        GIT_COMMITTER_NAME='test', GIT_COMMITTER_EMAIL='test@test', PYTHONUTF8='1')     # as `forge` starts its scripts on Windows
         subprocess.run(['git', 'init', '-q'], cwd=self.repo, check=True)
         (self.repo / 'base.txt').write_text('base\n')
         subprocess.run(['git', 'add', '.'], cwd=self.repo, check=True)
@@ -342,7 +342,11 @@ class WholeRunTests(HarnessCase):
         self.assertEqual(self.front('show', plan)['after'][verb]['exit'], 0, self.log())
 
     def test_a_run_goes_from_its_goal_into_main_and_is_deleted(self):
-        """With a saved profile: its answers come to bash in several lines."""
+        """With a saved profile: its answers come to bash in several lines. With the prefixes that many people have git write. In a shell
+        that names one repository for every git, as those of yadm and vcsh do. And with a set-up that links a folder of the project into
+        each worktree, which git for Windows would empty."""
+        self.git('config', 'diff.mnemonicPrefix', 'true')
+        self.env.update(GIT_DIR=str(self.repo / '.git'), GIT_WORK_TREE=str(self.repo))
         settings = self.root / 'config' / 'forge'
         settings.mkdir(parents=True)
         tiers = ('low', 'medium', 'high')
@@ -351,7 +355,13 @@ class WholeRunTests(HarnessCase):
                          final_reviewer='opus:low:claude'),
             policy=dict(qa_threshold='P1', timeout=300, explore=0))))))
         (self.repo / '.forge').mkdir()
-        (self.repo / '.forge' / 'verify').write_bytes(b'#!/bin/sh\ntest -f added.txt\n')
+        (self.repo / '.forge' / 'verify').write_bytes(b'#!/bin/sh\ntest -f added.txt && test -f shared/kept.txt\n')
+        shared = self.repo / 'shared'
+        shared.mkdir()
+        (shared / 'kept.txt').write_text('mine')
+        (self.repo / '.gitignore').write_text('shared\n')
+        link = 'MSYS_NO_PATHCONV=1 cmd /c mklink /J shared "%s"' if forge_proc.IS_WINDOWS else 'ln -s "%s" shared'
+        (self.repo / '.forge' / 'setup').write_bytes((link % shared).encode())
         self.git('add', '.')
         self.git('commit', '-qm', 'a check')
         self.does(works='added.txt')
@@ -363,10 +373,14 @@ class WholeRunTests(HarnessCase):
         self.assertEqual([one.read_text().strip() for one in plan.glob('tasks/*/status')], ['PASS'])
         self.after(plan, 'verify')
         self.after(plan, 'review')
+        newest = plan / 'final-review'      # a link, also where Windows lets nobody make a symbolic one
+        self.assertRegex(newest.resolve().name, r'^final-review-\d+-\d+$')
         self.assertFalse((self.repo / 'added.txt').exists())
         self.after(plan, 'integrate', '--approved')
+        self.assertRegex(newest.resolve().parent.name, r'^integrate-\d+-\d+$')
         self.assertEqual((self.repo / 'added.txt').read_text(), 'here\n')
         self.assertEqual(self.git('status', '--porcelain'), '')
+        worktrees = Path((plan / 'wt_root').read_text().strip())
         lists = list((settings / 'runs').glob('*.txt'))
         self.assertTrue(any(str(plan) in one.read_text() for one in lists), lists)
         self.forge('forge-runs-rm.py', plan, '--yes', '--worktrees', '--branches')
@@ -374,6 +388,8 @@ class WholeRunTests(HarnessCase):
         self.assertFalse(any(str(plan) in one.read_text() for one in lists))
         self.assertEqual(self.git('worktree', 'list', '--porcelain').count('worktree '), 1)
         self.assertEqual(self.git('for-each-ref', '--format=%(refname)', 'refs/heads/forge'), '')
+        self.assertEqual((shared / 'kept.txt').read_text(), 'mine')
+        self.assertFalse(worktrees.exists(), list(worktrees.rglob('*')))
 
 
 @unittest.skipUnless(forge_proc.IS_WINDOWS, 'only there forge has to make a python3')

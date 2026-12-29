@@ -5,7 +5,7 @@ import { working, type Execution, type RunDetail, type RunLanding, type RunSumma
 import type { Act, Next } from './next'
 import { foundIn, foundWords, sizeOf } from './results'
 import type { Stage, StageOf } from './stage'
-import { hintText, liftsAt, providerOf, stopText, toldBy } from './stops'
+import { helpText, liftsAt, providerOf, signInTo, stopText, toldBy } from './stops'
 import { joined, upper } from './words'
 
 // No planner made a plan of it, and nobody had to approve one.
@@ -78,10 +78,10 @@ export function nextOfSolo(run: RunDetail, now: number, landing: Landing): Next 
   const found = foundWords(foundIn(task))
   const whole = joined(whereItIs(landing, 'the change'), size)
   // What stopped a dwarf leaves a part of its work, what stopped a reviewer the whole of it.
-  const stopped = (why?: string | false | null): Pick<Next, 'why' | 'act' | 'also'> =>
+  const stopped = (why?: string | false | null, ...first: Act[]): Pick<Next, 'why' | 'act' | 'also'> =>
     review
-      ? { why: joined(why, 'Nobody has reviewed the change.', whereItIs(landing), size), ...keys(...changes, ...commit) }
-      : { why: joined(why, step && whatThereIs(landing), AGAIN), ...keys(...(step ? changes : []), ...(step && !well(step) && task.status === 'ERROR' ? read('See its session') : [])) }
+      ? { why: joined(why, 'Nobody has reviewed the change.', whereItIs(landing), size), ...keys(...first, ...changes, ...commit) }
+      : { why: joined(why, step && whatThereIs(landing), AGAIN), ...keys(...first, ...(step ? changes : []), ...(step && !well(step) && task.status === 'ERROR' ? read('See its session') : [])) }
 
   switch (task.status) {
     case 'PASS':
@@ -114,10 +114,11 @@ export function nextOfSolo(run: RunDetail, now: number, landing: Landing): Next 
       const { infra } = task
       if (!infra) return { lamp: 'hollow-amber', text: 'The provider stopped the run.', ...stopped() }
       const lifts = infra.reset_at
+      const account = signInTo(infra.cause, infra.harness)
       return {
         lamp: infra.needs_you ? 'hollow-red' : 'hollow-amber',
         text: stopText(infra.cause, providerOf(infra), !!lifts && lifts <= now),
-        ...stopped(infra.needs_you ? hintText(infra.hint, infra.harness) : !!lifts && lifts > now && liftsAt(lifts, now)),
+        ...stopped(infra.needs_you ? helpText({ ...infra, lifts }, now) : !!lifts && lifts > now && liftsAt(lifts, now), ...(account ? [{ do: 'sign-in' as const, harness: account }] : [])),
       }
     }
     case 'TIMEOUT':

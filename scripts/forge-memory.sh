@@ -146,9 +146,10 @@ memory_adopt_stranded() { # memory_adopt_stranded <repo>
 # merge. That is mitigated by a feedback loop rather than by clever matching:
 # memory is in the prompt, so a reviewer that has seen "2x: route added without
 # updating openapi.yaml" tends to re-emit that phrasing instead of inventing one.
+# i and y are named by themselves: on a computer in Turkish, Kurdish or Tatar a-z has no i, and in Latvian it has no y.
 norm_key() {
-  printf '%s' "$1" | tr '[:upper:]' '[:lower:]' \
-    | sed 's/[^a-z0-9]\{1,\}/ /g; s/^ //; s/ $//'
+  printf '%s' "$1" | tr 'A-Z' 'a-z' | tr '[:upper:]' '[:lower:]' \
+    | sed 's/[^a-ziy0-9]\{1,\}/ /g; s/^ //; s/ $//'
 }
 
 # A trailing [path] is what makes an entry's staleness detectable later.
@@ -523,8 +524,8 @@ do_record() {
   if [ -n "$LAST" ] && [ -r "$LAST" ]; then
     local line cat text key inject curated curated_rc jcat jinject jmatch jkey ecat
     while IFS= read -r line; do
-      cat="$(printf '%s' "$line" | sed -n 's/^[[:space:]]*FORGE_LEARNING:[[:space:]]*\([a-zA-Z]\{1,\}\)[[:space:]]*|.*/\1/p' | tr '[:upper:]' '[:lower:]')"
-      text="$(printf '%s' "$line" | sed -n 's/^[[:space:]]*FORGE_LEARNING:[[:space:]]*[a-zA-Z]\{1,\}[[:space:]]*|[[:space:]]*\(.*\)/\1/p')"
+      cat="$(printf '%s' "$line" | sed -n 's/^[[:space:]]*FORGE_LEARNING:[[:space:]]*\([[:alpha:]]\{1,\}\)[[:space:]]*|.*/\1/p' | tr 'A-Z' 'a-z')"
+      text="$(printf '%s' "$line" | sed -n 's/^[[:space:]]*FORGE_LEARNING:[[:space:]]*[[:alpha:]]\{1,\}[[:space:]]*|[[:space:]]*\(.*\)/\1/p')"
       case "$cat" in verify|trap|finding) ;; *) continue ;; esac
       text="$(clamp_fact "$(sanitize "$text")")"
       [ -n "$text" ] || continue

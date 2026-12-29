@@ -199,12 +199,15 @@ def size_text(n: int) -> str:
     return f'{n} B'
 
 
-def index_note(index: dict) -> str:
-    age = forge_skills.age_text(time.time() - float(index['fetched'] or 0))
-    note = f'index fetched {age}'
-    if index.get('error'):
-        note += f'; the marketplace could not be reached now ({index["error"]}), so this is the cached copy'
-    return note
+def index_age(index: dict) -> str:
+    return forge_skills.age_text(time.time() - float(index['fetched'] or 0))
+
+
+def kept_note(index: dict) -> str:
+    """Why the index is the copy kept from earlier; '' when it was read now, or is kept for the hour."""
+    if not index.get('error'):
+        return ''
+    return f'The index could not be read just now, so this is the copy fetched {index_age(index)}: {index["error"]}'
 
 
 def refresh_catalogue(args) -> dict | None:
@@ -268,7 +271,9 @@ def cmd_search(args) -> int:
     market = forge_market.market_name(index['url'])
     what = f' match "{" ".join(args.terms)}"' if args.terms else ''
     what += f' for {args.harness}' if args.harness else ''
-    print(forge_skills._plain(f'Marketplace {market}: {len(hits)} of {len(entries)} skills{what} ({index_note(index)})'))
+    print(forge_skills._plain(f'Marketplace {market}: {len(hits)} of {len(entries)} skills{what} (index fetched {index_age(index)})'))
+    if kept_note(index):
+        print(forge_skills._plain(kept_note(index)))
     print()
     for entry in hits:
         status = status_of(entry, copies)
@@ -351,8 +356,8 @@ def cmd_install(args) -> int:
         return 0
     if not args.json:
         print('\n'.join(plan_lines(plan)))
-        if plan['index'].get('error'):
-            print(forge_skills._plain(f'  note     {index_note(plan["index"])}'))
+        if kept_note(plan['index']):
+            print(forge_skills._plain(f'  note     {kept_note(plan["index"])}'))
     if args.dry_run:
         return 0
     if not args.json and not args.yes and interactive() and not ask_yes('Install?', default=True):

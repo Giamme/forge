@@ -44,11 +44,11 @@ import { bySeverity, said } from '@/lib/results'
 import { runModel } from '@/lib/runmap'
 import { totalsOf } from '@/lib/runtotals'
 import { runTitle } from '@/lib/runview'
-import { isDone, look, reviewLook, taskLook } from '@/lib/status'
+import { isDone, judgedBy, look, reviewLook, taskLook, verdictLook, verdictOn } from '@/lib/status'
 import { providerOf, stopText } from '@/lib/stops'
 import { taskTime } from '@/lib/tasknow'
 import { capital, ofTheWhole, stepWords } from '@/lib/transcript'
-import { triesOf, type Try } from '@/lib/task-story'
+import { ownWord, reviewVerdict, triesOf, type Try } from '@/lib/task-story'
 import { clock, duration, useNow } from '@/lib/time'
 import { compact } from '@/lib/models'
 import { cn } from '@/lib/utils'
@@ -253,7 +253,7 @@ function OneTry({ task, one, now, onRead }: { task: Task; one: Try; now: number;
       </div>
       <ul aria-label={`Steps of ${one.name}`} className="m-0 flex list-none flex-col gap-1 p-0 pl-[17px]">
         {(agents.length ? agents : all).map((step) => (
-          <Step key={step.id} step={step} now={now} judged={trail?.verdict ?? null} onRead={step.role === 'task' ? undefined : () => onRead(step.id)} />
+          <Step key={step.id} step={step} now={now} judged={verdictOn(task, one.n)} onRead={step.role === 'task' ? undefined : () => onRead(step.id)} />
         ))}
         {task.shadow
           .filter((shadow) => shadow.attempt === one.n)
@@ -262,7 +262,7 @@ function OneTry({ task, one, now, onRead }: { task: Task; one: Try; now: number;
               Second review
               <Model spec={shadow.spec} />
               <span className="text-muted-foreground">
-                {shadow.agreement === 'agree' ? 'agrees' : shadow.agreement === 'disagree' ? 'disagrees' : shadow.verdict ? look(shadow.verdict).word : 'at work'}
+                {shadow.agreement === 'agree' ? 'agrees' : shadow.agreement === 'disagree' ? 'disagrees' : shadow.verdict ? verdictLook(shadow.verdict).word : 'at work'}
               </span>
               <FindingCounts findings={shadow.findings} />
             </li>
@@ -276,7 +276,7 @@ function OneTry({ task, one, now, onRead }: { task: Task; one: Try; now: number;
 const PHASE: Record<string, string> = { preparation: 'getting ready', finalization: 'wrapping up', verification: 'checks', model: 'the model' }
 
 // Step is one agent's part in a try: its model, its time, its tokens and how it ended. A press reads its conversation.
-// judged is the try's verdict, which the reviewer's own is said beside only when the two differ.
+// judged is what forge took the try's review for.
 function Step({ step, now, judged, onRead }: { step: Execution; now: number; judged: string | null; onRead?: () => void }) {
   const model = step.model
   const phases = Object.entries(step.phases ?? {}).sort((a, b) => b[1] - a[1])
@@ -302,16 +302,17 @@ function Step({ step, now, judged, onRead }: { step: Execution; now: number; jud
     .join('\n')
   const cut = cutOff(step)
   const broke = cut ? 'It was cut off.' : step.timed_out ? 'It ran out of time.' : step.infra_class ? stopText(step.infra_class, providerOf({ harness: model?.harness ?? null, model: model?.alias ?? null })) : step.exit_code ? `It ended with an error (exit ${step.exit_code}).` : null
+  const own = ownWord(step, judged)
   const row = (
     <>
       <span className="flex min-w-0 items-center gap-1.5">
         <span className="flex-none text-[12.5px] text-ink-2">{step.shadow ? 'Second review' : (ROLE[step.role] ?? step.role)}</span>
         {model?.alias && <ModelPlate model={model.alias} effort={model.effort ?? undefined} />}
-        {step.verdict && step.verdict !== judged && <span className={cn('truncate text-[12.5px]', step.verdict === 'PASS' ? 'text-ink-2' : 'text-alert-ink')}>{look(step.verdict).word}</span>}
         <span className="ml-auto flex-none mono-meta text-muted-foreground">{time !== null ? duration(time) : ''}</span>
       </span>
       {facts.length > 0 && <span className="mono-meta wrap-anywhere text-muted-foreground">{facts.join(' · ')}</span>}
       {broke && <span className={cn('text-[12.5px]', cut ? 'text-ink-2' : 'text-alert-ink')}>{broke}</span>}
+      {own && <span className="text-[12.5px] text-ink-2">{own}</span>}
     </>
   )
   const box = 'flex w-full min-w-0 flex-col gap-0.5 rounded-small bg-module-2 px-2 py-1.5 text-left'
@@ -379,6 +380,11 @@ function useOpenDiff(run: string) {
   }
 }
 
+// Verdict is what a review came to, in red when it held the work back.
+function Verdict({ of }: { of: string | null }) {
+  return of && <span className={judgedBy(of) === 'changes' ? 'text-alert-ink' : 'text-ink-2'}>{verdictLook(of).word}</span>
+}
+
 function Findings({ run, task, detail, error }: { run: RunDetail; task: Task; detail?: TaskDetail; error?: string }) {
   const open = useOpenDiff(run.key)
   const home = homeOf(run, task)
@@ -391,7 +397,7 @@ function Findings({ run, task, detail, error }: { run: RunDetail; task: Task; de
           <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-ink-2">
             <span>{stepWords({ role: 'qa', attempt: review.attempt, shadow: review.kind === 'shadow' }, task)}</span>
             <Model spec={review.spec} />
-            {review.verdict && <span className={review.verdict === 'PASS' ? 'text-ink-2' : 'text-alert-ink'}>{look(review.verdict).word}</span>}
+            <Verdict of={reviewVerdict(review, task)} />
             {review.tests && <span className="mono-meta text-muted-foreground">tests {review.tests.status.replace(/_/g, ' ')}</span>}
           </div>
           {review.findings ? (

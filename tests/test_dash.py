@@ -90,6 +90,14 @@ class DashCommandTests(unittest.TestCase):
         result = self.dash('status', FORGE_DASH_BIN=str(program), FORGE_DASH_FORGE='/elsewhere/forge')
         self.assertEqual(result.stdout.splitlines(), ['/elsewhere/forge', 'status'])
 
+    def test_on_windows_the_letters_stay_as_the_person_has_them(self):
+        """forge's own Python goes by UTF-8 there; the terminals that open in the app are the person's."""
+        program = self.stand_in()
+        program.write_text('#!/bin/sh\necho "${PYTHONUTF8-unset}"\n')
+        self.env.pop('PYTHONUTF8', None)
+        self.assertEqual(self.dash('status', FORGE_DASH_BIN=str(program), OSTYPE='msys').stdout, 'unset\n')
+        self.assertEqual(self.dash('status', FORGE_DASH_BIN=str(program), OSTYPE='msys', PYTHONUTF8='1').stdout, '1\n')
+
     def test_bare_it_prints_the_program_help(self):
         program = self.stand_in()
         result = self.dash(FORGE_DASH_BIN=str(program))

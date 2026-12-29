@@ -59,14 +59,14 @@ export function runState(run) {
 
 const RECENT = 14 * 24 * 3600_000
 
-// loneRuns are the runs that finished of late and whose work waits on a branch of its own without a pull request.
-// pulls are the pull requests that are known; since (ms) is how far back they reach, and local are the branches of
-// this computer, once they were read.
+// loneRuns are the runs that finished of late and whose work waits on a branch of its own without a pull request: not one
+// that forge has taken in. pulls are the pull requests that are known; since (ms) is how far back they reach, and local are
+// the branches of this computer, once they were read.
 export function loneRuns(runs, { pulls, base, since = 0, local = null }, now = Date.now()) {
   return runs.filter((run) => {
     const { ended, lamp } = runState(run)
     const work = workOf(run)
-    return ended && lamp === 'green' && work && (run.updated ?? 0) * 1000 > Math.max(since, now - RECENT) && (!local || local.some(({ name }) => name === work)) && !pullOfRun(branchesOfRun(run, base), pulls)
+    return ended && !run.landed && lamp === 'green' && work && (run.updated ?? 0) * 1000 > Math.max(since, now - RECENT) && (!local || local.some(({ name }) => name === work)) && !pullOfRun(branchesOfRun(run, base), pulls)
   })
 }
 

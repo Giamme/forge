@@ -1,6 +1,8 @@
 // signs.js: what the app's own pages show of the architecture: a mark on a run that does something to it, the sections
 // of a run and of a project, and which rows have an entry that leads to the map. The background page answers with these;
 // each question holds the rows of one project.
+import { many } from './map/names.js'
+
 const BUDGET = 6000 // ms one question may take: what is left is told the next time it is asked
 
 // signsOf gives the handlers for forge.pieces.handle, by the pieces' names in the manifest.
@@ -49,5 +51,5 @@ export function signsOf(desks) {
 function signOf(said) {
   if (!said?.count) return null
   const [first] = said.words.split(', ')
-  return { ...(said.bad && { lamp: 'red' }), text: first.length <= 24 ? first : `${said.count} changes`, title: `Architecture: ${said.words}`.slice(0, 200) }
+  return { ...(said.bad && { lamp: 'red' }), text: first.length <= 24 ? first : many(said.count, 'change'), title: `Architecture: ${said.words}`.slice(0, 200) }
 }

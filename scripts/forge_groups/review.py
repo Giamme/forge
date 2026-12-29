@@ -25,6 +25,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import forge_git  # noqa: E402
 import forge_groups  # noqa: E402
 from forge_groups import attribute  # noqa: E402
 
@@ -41,7 +42,7 @@ def _read(path: Path) -> str:
 
 
 def _git(repo: str, *args) -> str:
-    done = subprocess.run(['git', '-C', repo, '-c', 'core.quotepath=off', *args],
+    done = subprocess.run(forge_git.command('-C', repo, '-c', 'core.quotepath=off', *args),
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=False)
     if done.returncode != 0:
         raise ReviewError('git %s failed' % ' '.join(args[:2]))

@@ -546,7 +546,7 @@ describe('forge’s runs', () => {
   it('wait for a pull request once they finished well, of late, and nobody opened one', () => {
     const now = 1_000 * 86_400_000
     const at = (days) => (now - days * 86_400_000) / 1000
-    const runs = [run('new', { updated: at(1) }), run('old', { updated: at(40) }), run('bad', { updated: at(1), counts: { MERGED: 1, FAIL: 1 } }), run('going', { updated: at(1), counts: { MERGED: 1, RUNNING: 1 } }), run('has', { updated: at(1) }), run('gone', { updated: at(1) })]
+    const runs = [run('new', { updated: at(1) }), run('old', { updated: at(40) }), run('bad', { updated: at(1), counts: { MERGED: 1, FAIL: 1 } }), run('going', { updated: at(1), counts: { MERGED: 1, RUNNING: 1 } }), run('has', { updated: at(1) }), run('gone', { updated: at(1) }), run('taken in', { updated: at(1), landed: { branch: 'main', at: at(1) } })]
     const pulls = [pull(1, 'forge/has-integration')]
     const lone = (more) => loneRuns(runs, { pulls, base: 'main', ...more }, now).map(({ key }) => key)
     expect(lone()).toEqual(['new', 'gone'])

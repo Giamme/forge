@@ -255,6 +255,10 @@ describe('what the app shows on its own rows', () => {
     const said = await runsSay(await reader(), rows)
     expect(said.map(({ mark, may }) => [mark?.lamp, mark?.text, may])).toEqual([['green', '#31', false], [undefined, undefined, true], [undefined, undefined, false], ['red', '#29', false]])
     expect(said[0].mark.title).toBe('pull request #31, Keep the cart when a payment fails: open, its checks passed')
+    // What is in the branch already needs none.
+    shop.runs.push(run('b', { landed: { branch: 'main', at: NOW / 1000 } }))
+    expect((await runsSay(await reader(), rows)).map(({ may }) => may)).toEqual([false, false, false, false])
+    shop.runs.pop()
     // Who may not write to the repository cannot push the work there either.
     shop.world.data.repo.role = 'READ'
     expect((await runsSay(await reader(), rows)).map(({ mark, may }) => [mark?.text, may])).toEqual([['#31', false], [undefined, false], [undefined, false], ['#29', false]])

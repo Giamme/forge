@@ -8,16 +8,18 @@ import { execution, runDetail, runSummary, task } from '@/test/runs'
 import { BUILT_IN, colours } from '@/theme/palettes'
 import { createStage } from './load'
 
-const drawn = vi.hoisted(() => ({ frame: () => {} }))
+const drawn = vi.hoisted(() => ({ frame: () => {}, points: 1, passes: 1 }))
 
 vi.mock('three', async (importOriginal) => ({
   ...(await importOriginal()),
   WebGLRenderer: class {
     domElement = document.createElement('canvas')
     info = { render: { calls: 0 } }
-    setPixelRatio() {}
+    setPixelRatio(points) {
+      drawn.points = points
+    }
     getPixelRatio() {
-      return 1
+      return drawn.points
     }
     setSize() {}
     getDrawingBufferSize(out) {
@@ -29,6 +31,9 @@ vi.mock('three', async (importOriginal) => ({
 vi.mock('three/addons/postprocessing/EffectComposer.js', () => ({
   EffectComposer: class {
     addPass() {}
+    setPixelRatio(points) {
+      drawn.passes = points
+    }
     setSize() {}
     render() {
       drawn.frame()
@@ -105,6 +110,39 @@ afterEach(() => {
   HTMLCanvasElement.prototype.getContext = context
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+})
+
+describe('a window that is carried to another screen', () => {
+  it('is drawn with the points of that one, its labels of a constant size too, which keep their size', async () => {
+    const screens = []
+    vi.stubGlobal('matchMedia', (query) => {
+      const one = { query, matches: false, heard: [], addEventListener: (_, heard) => one.heard.push(heard), removeEventListener: (_, heard) => (one.heard = one.heard.filter((it) => it !== heard)) }
+      if (query.includes('resolution')) screens.push(one)
+      return one
+    })
+    engine.dispose()
+    drawn.passes = 1
+    engine = await createEngine(host)
+    const at = []
+    const name = engine.sprite(100, 20, 4, (_, s) => at.push(s), { screen: true, px: 14 })
+    send(name.tex)
+    const { px } = name
+    expect([at, card.get(name.tex).size]).toEqual([[0.7], '70x14'])
+
+    vi.stubGlobal('devicePixelRatio', 2)
+    expect(screens.at(-1).query).toBe('(resolution: 1dppx)')
+    screens.at(-1).heard.forEach((heard) => heard())
+    expect([drawn.points, drawn.passes]).toEqual([2, 2])
+    name.mesh.onBeforeRender()
+    send(name.tex) // it would throw where the texture kept its size
+    expect([at, card.get(name.tex).size, name.px]).toEqual([[0.7, 1.4], '140x28', px])
+
+    // and it goes on listening there, but not once it is gone
+    expect(screens.at(-1).query).toBe('(resolution: 2dppx)')
+    expect(screens.map(({ heard }) => heard.length)).toEqual([...screens.slice(1).map(() => 0), 1])
+    engine.dispose()
+    expect(screens.at(-1).heard).toEqual([])
+  })
 })
 
 describe("a label's sharpness", () => {

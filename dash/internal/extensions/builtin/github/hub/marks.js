@@ -36,12 +36,13 @@ export async function pullsOfRuns(reader, rows) {
 }
 
 // runsSay is what to show on each of some runs: {pull, mark, may}. may: its work is on a branch of this computer that
-// no pull request is for yet, and the person may push it.
+// no pull request is for yet, forge has not taken it in, and the person may push it.
 export async function runsSay(reader, rows) {
   const pulls = await pullsOfRuns(reader, rows)
   const alone = rows.some((row, i) => !pulls[i] && row.status === 'finished' && row.branch) && (await reader.calm())?.writes
-  const local = alone ? await reader.local().catch(() => []) : []
-  return rows.map(({ status, branch }, i) => ({ pull: pulls[i], mark: pulls[i] && markOf(pulls[i]), may: !pulls[i] && status === 'finished' && local.some(({ name }) => name === branch) }))
+  const [local, runs] = alone ? await Promise.all([reader.local().catch(() => []), reader.runs()]) : [[], []]
+  const waits = ({ run, status, branch }) => status === 'finished' && local.some(({ name }) => name === branch) && !runs.some((one) => one.key === run && one.landed)
+  return rows.map((row, i) => ({ pull: pulls[i], mark: pulls[i] && markOf(pulls[i]), may: !pulls[i] && waits(row) }))
 }
 
 // offerOf is the note that offers a pull request for a run that has just finished, or null when it has one, or nothing

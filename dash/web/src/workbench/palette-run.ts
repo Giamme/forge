@@ -103,7 +103,7 @@ export function useRunCommands(picked: { run: string | null; task: string | null
   const task = findTask(run, picked.task)
   const alone = (tasks: readonly string[]) => tasks.length === 1 && tasks[0] === task?.id
   const ways = task && run.kind === 'plan' ? waysOn(task) : []
-  if (task && ways.length > 0 && !acts.some((act) => act.do === 'go-on' && alone(act.retry))) {
+  if (task && ways.includes('retry') && !acts.some((act) => act.do === 'go-on' && alone(act.retry))) {
     const again = retryAsk(run, task)
     add('retry', asCommand(again), ACTS['go-on']!, () => ask(again))
   }

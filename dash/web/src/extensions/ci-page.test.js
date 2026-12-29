@@ -231,7 +231,7 @@ describe('a run that failed', () => {
     press('Ask why', $('.whys'))
     expect(forge.chat.open).toHaveBeenLastCalledWith({ chat: 'mechanic', text: expect.stringMatching(/^The jobs "unit \(ubuntu\)" and "unit \(macos\)" of Tests #296 failed on feat\/search, in the step "Run npm test": .* \(run 9010, job 90101\)\n\n```\n FAIL /) })
     press('Mend it in a run', $('.whys'))
-    expect(shop.bridge.ui.startRun).toHaveBeenLastCalledWith({ goal: expect.stringMatching(/^Mend the jobs "unit \(ubuntu\)" and "unit \(macos\)" of the workflow Tests\.\n\nThey failed on the branch feat\/search, at the commit 89e6b28 /) })
+    expect(shop.bridge.ui.startRun).toHaveBeenLastCalledWith({ branch: 'feat/search', goal: expect.stringMatching(/^Mend the jobs "unit \(ubuntu\)" and "unit \(macos\)" of the workflow Tests\.\n\nThey failed on the branch feat\/search, at the commit 89e6b28 /) })
     expect(shop.bridge.ui.startRun.mock.calls.at(-1)[0].goal).toContain('It last passed before this commit:\n- 89e6b28 Search as the person types')
     expect(words($('.elsewhere .fd-caption'))).toBe('Your project is on main.')
     press('Switch to feat/search')

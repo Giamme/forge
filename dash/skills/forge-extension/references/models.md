@@ -38,11 +38,25 @@ const device = await forge.models.device()            // { gpu, name, half, buff
   finds that out by itself: leave out `numThreads`, and ship `ort-wasm-simd-threaded.mjs` beside its bundle.
 - A page that nobody sees draws no frames, and its timers come once a second. So a loop never waits for
   `requestAnimationFrame` alone: a worker goes on, and so does `queue.onSubmittedWorkDone()`.
-- macOS and Windows take the graphics card away from who keeps it busy for seconds at once. Submit work in portions of
-  about 50 ms, two ahead, and time them (`queue.onSubmittedWorkDone`): one card needs ten times as long as another.
+- macOS, Windows and Safari take the graphics card away from who keeps it busy for seconds at once. Take it from
+  `~kit/card.js`, which hands a library's work on in short portions: `const card = await Card.open('Tracer')` has a
+  `card.device` to give to the library; ONNX Runtime makes its own: `new Card(ort.env.webgpu.device, 'Tracer')` after
+  the first session. Wait for what the library does on it with `await card.during(session.run(feeds))`: once the card is
+  gone that throws, while in Safari the library's own promise may never settle. `await card.close()` gives everything back.
 - `device.memory` is the computer's, in GB. With 8 or less, a model of more than 2 GB takes turns with what else it
-  needs on the card, or a smaller one is offered. Listen to `device.lost` and to `uncapturederror`: a picture or a text
+  needs on the card, or a smaller one is offered. Look at `card.full` before you show anything: a picture or a text
   that was made without memory is wrong, and nothing else says so.
+- On a Mac with 16 GB or less, Safari and forge's own window end a page that takes more than 8 GB, and what lies on the
+  graphics card counts. Stay well below: there the memory that a page lets go of is free only once the browser collected
+  it, maybe minutes later. A `Card` has that done in time for what a library has on it. For the rest there is
+  `~kit/memory.js`: `for await (const part of partsOf(weights))` reads a large file and leaves nothing of it behind (and
+  goes on where the reading broke off), and `new Sweep()` before with `await sweep.over()` after has the browser collect
+  what the page let go of in between.
+- ONNX Runtime with WebGPU (`ort.webgpu`) grows there with each word: WebKit compiles its program once more on the side,
+  which takes gigabytes. SVG Studio's `model/engine.js` keeps it from that. The build with JSPI (`ort.jspi`) has not got
+  the fault, but asks for macOS 27.
+- When something fails and `await card.gaveUp()`, say so, and `await regain()` on a background page: Safari gives a
+  page that lost its card no other until it is loaded again, which this does.
 - Say it with `forge.jobs.start({ title })`: one job runs at a time in the app, and another is told `busy`. Stop
   within a step when `jobs.stop` comes. Show what is done so far.
 - Free what the model holds when it has been idle for some minutes, and when the page is hidden for long.

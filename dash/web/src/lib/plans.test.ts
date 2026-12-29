@@ -72,6 +72,10 @@ describe('a goal that goes on from a run', () => {
     expect(planRequest(draft)).toEqual({ kind: 'run.plan', repo: '/src/shop', goal: 'Fix it', after: 'k1', planner: 'opus:high', profile: 'lite', gate: 'always', max_parallel: 2 })
     expect(readDraft(JSON.parse(JSON.stringify(draft)))).toEqual(draft)
     for (const odd of [undefined, 'k1', {}, { key: 'k1' }, { key: 1, title: 'x' }]) expect(readDraft({ goal: 'x', after: odd }).after).toBeNull()
+    // Where the work and the user's branch are together already.
+    const there = { ...draft, after: { ...after, at: '3c3c' } }
+    expect(planRequest(there)).toMatchObject({ after: 'k1', at: '3c3c' })
+    expect(readDraft(JSON.parse(JSON.stringify(there)))).toEqual(there)
   })
 
   it('goes on from nothing once it is for another repository, or another goal takes its place', () => {
@@ -98,7 +102,7 @@ describe('a goal that goes on from a run', () => {
     expect(afterOf({ follows: null })).toBeNull()
     expect(afterOf({})).toBeNull()
     expect(afterOf({ follows: { key: 'k1', plan_dir: '/plans/a', goal: 'Carts', stage: 2 } })).toEqual({ key: 'k1', title: 'Carts' })
-    expect(afterOf({ follows: { key: 'k1', plan_dir: '/plans/a', goal: null, stage: null } })?.title).toBe('an earlier run')
+    expect(afterOf({ follows: { key: 'k1', plan_dir: '/plans/a', goal: null, stage: null, at: '3c3c' } })).toEqual({ key: 'k1', title: 'an earlier run', at: '3c3c' })
   })
 })
 

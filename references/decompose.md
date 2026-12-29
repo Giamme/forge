@@ -197,8 +197,9 @@ needs some randomized picks, so `plan` makes a few: `--explore E`, with E betwee
   actually changes model with probability E/2 (10% at the default).
 - **Never a model you did not name.**
 - **The table:** an explored row is marked `*` in the approval table, and a footer states
-  the active setting, so the spend is visible before anything runs. To pin another model,
-  put its spec in the dwarf column and re-plan.
+  the active setting, so the spend is visible before anything runs. In the dashboard app the
+  plan says it at the task, with the model it stands in for. To pin another model, put its
+  spec in the dwarf column and re-plan.
 - **The record:** each decision goes to `tasks/<id>/route.jsonl` (append-only) with its
   two candidates, the pool's own pick, the choice, and its probability:
   `(1 - E)·[choice = pool's pick] + E / 2`.

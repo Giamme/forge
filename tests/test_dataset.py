@@ -25,6 +25,7 @@ import unittest
 from unittest.mock import patch
 
 import test_forge as fixtures
+from test_other_languages import spoken
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
@@ -83,6 +84,15 @@ class StorePrimitiveTests(StoreCase):
         self.assertEqual(ref['n'], len(data))
         # The same original under another cap is a different stored blob, never a collision.
         self.assertNotEqual(store.put_blob(data, 'prompt')['sha'], ref['sha'])
+
+    def test_the_store_is_read_whatever_the_folder_is_called(self):
+        # SQLite is given an address to read without writing, and in an address a # ends the path.
+        from forge_dataset import outcomes
+        home = Path(self.tmp.name) / '100% #1'
+        with patch.dict(os.environ, {'FORGE_DATA_HOME': str(home)}):
+            self.assertEqual(store.record([dict(rid='outcome:a', kind='outcome')]), 1)
+            self.assertEqual(outcomes.read_store()['have'], {'outcome:a'})
+        self.assertEqual([p.name for p in Path(self.tmp.name).iterdir()], [home.name])
 
     def test_concurrent_writers_lose_and_duplicate_nothing(self):
         # Parallel tasks capture at the same moment, from several processes
@@ -1045,11 +1055,14 @@ class EndToEndTests(StoreCase):
             [d] = [json.loads(l) for l in (on / 'tasks' / t / 'route.jsonl').read_text().splitlines()]
             self.assertEqual((d['epsilon'], d['candidates']), (0.2, ['sol', 'astra']))
         self.assertIn('exploration on (--explore 0.2)', r.stdout)
-        # The odds are printed with a dot whatever the user's number locale says.
-        self.env['LC_ALL'] = 'it_IT.UTF-8'
-        _, r = self.plan_rows('on-it', rows, *pools)
-        self.env.pop('LC_ALL')
+        # The odds are printed with a dot also where numbers have a comma, and mawk, the awk of Ubuntu and Debian, goes by that.
+        with mock.patch.dict(self.env, spoken('it_IT', self.root) or {}):
+            if shutil.which('mawk'):
+                (self.bin / 'awk').unlink()
+                (self.bin / 'awk').symlink_to(shutil.which('mawk'))
+            italian, r = self.plan_rows('on-it', rows, *pools)
         self.assertIn('probability 0.1,', r.stdout)
+        self.assertEqual(json.loads((italian / 'tasks' / 'a' / 'route.jsonl').read_text().splitlines()[0])['epsilon'], 0.2)
         off, r = self.plan_rows('off', rows, *pools, '--explore', '0')
         self.assertNotIn('exploration on', r.stdout)
         (off / 'tasks.tsv').write_text((off / 'tasks.tsv').read_text().replace('\tsol\t', '\t-\t'))

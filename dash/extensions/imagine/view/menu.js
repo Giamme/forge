@@ -1,6 +1,6 @@
 // menu.js: what the app's menu offers for pictures: those that were drawn here, those of the project, those that a run
 // changed, and a file that goes into a page.
-import { tagOf } from './files.js'
+import { tagOf, toPage } from './files.js'
 import { canLighten } from './wall.js'
 import { many } from './words.js'
 
@@ -49,20 +49,20 @@ export function pictureMenu(studio, items, on) {
   ]
 }
 
-// placedMenu is for a file of the project: how a page names it, and to have it put in one.
+// placedMenu is for a file of the project: how a page names it, and a run that puts it into one.
 export function placedMenu(studio, path, { width, height, drawing }) {
   const { bridge } = studio
   const file = studio.files.find(path) ?? { width, height }
-  const alt = drawing?.words ?? ''
+  const picture = { path, width: file.width, height: file.height, alt: drawing?.words ?? '' }
   const copy = (text) => () => studio.attempt(async () => {
     await bridge.ui.copy({ text })
     studio.say('Copied', text)
   })
   return [
     { title: 'Copy the path', icon: 'link', run: copy(path) },
-    { title: 'Copy as HTML', icon: 'code', run: copy(tagOf({ path, width: file.width, height: file.height, alt })) },
-    { title: 'Copy as Markdown', icon: 'file-text', run: copy(`![${alt.replace(/[[\]]/g, '')}](${encodeURI(path)})`) },
+    { title: 'Copy as HTML', icon: 'code', run: copy(tagOf(picture)) },
+    { title: 'Copy as Markdown', icon: 'file-text', run: copy(`![${picture.alt.replace(/[[\]]/g, '')}](${encodeURI(path)})`) },
     null,
-    { title: 'Have it put in a page…', icon: 'sparkles', disabled: studio.locked, run: () => studio.attempt(() => bridge.chat.open({ chat: 'director', text: `Put ${path} in the page where it belongs, with words for those who cannot see it.` })) },
+    { title: 'Have a run put it in a page…', icon: 'rocket', disabled: studio.locked, run: () => studio.attempt(() => bridge.ui.start_run({ goal: toPage(picture) })) },
   ]
 }

@@ -194,7 +194,7 @@ export class FromPicture {
     const { studio, picture, text, result, name, where, seen, drawer } = this
     if (!picture || studio.by === 'ai') return null
     const head = html`<div class="fd-pane-head"><input class="title" aria-label="Its name" ?readonly=${studio.locked} .value=${typing(name, picture)} @change=${({ target }) => ((this.name = target.value.trim() || stem(picture.name)), studio.draw())} /></div>`
-    if (!text) return html`${head}<div class="fd-scroll"><p class="fd-caption about">${drawer.wrong ? 'Nothing could be made of it.' : 'What is made of it shows here.'}</p></div>`
+    if (!text) return html`${head}<div class="fd-scroll"><p class="fd-caption about">${drawer.wrong ? 'There is no drawing of it yet.' : 'What is made of it shows here.'}</p></div>`
     const drawing = new Drawing(text)
     const shapes = [...drawing.elements.values()].filter(isShape).length
     const colors = colorsOf(new Drawing(seen))

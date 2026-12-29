@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -81,7 +82,7 @@ func TestTheEntryIsWrittenOnceWithWhatItLeadsTo(t *testing.T) {
 	if info, err := os.Stat(at); err != nil || !info.ModTime().Equal(before) {
 		t.Errorf("it was written again: %v", err)
 	}
-	if left, _ := filepath.Glob(filepath.Join(data, "applications", "*")); len(left) != 1 {
+	if left, _ := fs.Glob(os.DirFS(data), "applications/*"); len(left) != 1 {
 		t.Errorf("it left behind %v", left)
 	}
 

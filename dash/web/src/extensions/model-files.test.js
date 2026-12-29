@@ -6,7 +6,8 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { READY } from '../../../extensions/model/doc/looks.js'
 import { boxSize } from '../../../extensions/model/geo/vec.js'
 import { partsOf } from '../../../extensions/model/in/files.js'
-import { glbOf, stlOf } from '../../../extensions/model/out/glb.js'
+import { glbOf, restamped, stlOf } from '../../../extensions/model/out/glb.js'
+import { Stamps, stampFor } from '../../../extensions/model/out/stamp.js'
 import { Box3, GLTFLoader, Vector3 } from '../../../extensions/model/vendor/three.js'
 import { boxAround, placed } from '../../../extensions/model/geo/build.js'
 import { built, sceneOf } from './model-kit.js'
@@ -51,13 +52,15 @@ const more = {
   },
 }
 
+const pictures = new Map([['poster.png', { bytes: PIXEL, mime: 'image/png' }]])
+
 let scene
 let builder
 let glb
 beforeAll(async () => {
   scene = sceneOf(objects, more)
   builder = await built(scene)
-  glb = glbOf(scene, builder, { pictures: new Map([['poster.png', { bytes: PIXEL, mime: 'image/png' }]]) })
+  glb = glbOf(scene, builder, { pictures })
 })
 
 describe('the .glb', () => {
@@ -66,6 +69,20 @@ describe('the .glb', () => {
     expect(issues.messages).toEqual([])
     expect(info).toMatchObject({ version: '2.0', animationCount: 2, hasTextures: true })
     expect(info.extensionsUsed).toEqual(['KHR_lights_punctual', 'KHR_materials_clearcoat', 'KHR_materials_emissive_strength', 'KHR_materials_sheen', 'KHR_materials_transmission', 'KHR_materials_volume'])
+  })
+
+  it('says of which model it is, and of which after that has another name', async () => {
+    const made = glbOf(scene, builder, { pictures, stamp: stampFor('{}', 'models/desk-lamp') })
+    const again = restamped(made, { scene: 'x1', of: 'models/a-lamp-that-nods-to-everybody' })
+    const stamps = new Stamps(async ({ bytes }, many) => bytes.slice(0, many))
+    const files = [made, again, glb].map((bytes, i) => ({ path: `${i}.glb`, size: bytes.length, modified: i, bytes }))
+    await stamps.learn(files)
+    expect(files.map((file) => stamps.of(file))).toMatchObject([{ scene: stampFor('{}').scene, of: 'models/desk-lamp' }, { scene: 'x1', of: 'models/a-lamp-that-nods-to-everybody' }, {}])
+    expect(stamps.of(files[2]).of).toBeUndefined()
+    for (const bytes of [made, again]) expect((await validator.validateBytes(bytes)).issues.messages).toEqual([])
+    // All else in it is what it was.
+    const [was, is] = [made, again].map((bytes) => bytes.slice(20 + new DataView(bytes.buffer).getUint32(12, true)))
+    expect(is).toEqual(was)
   })
 
   it('opens in another viewer with the names, the size and the movement it had', async () => {

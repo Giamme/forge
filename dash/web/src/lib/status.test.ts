@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { beingSplit, partsIn, partTask, runSummary, splitTask } from '@/test/runs'
 import type { RunSummary } from './forge'
-import { countAtWork, hasBroken, inTheWay, look, mayWork, reviewLook, runState, runWaitingWord, standingsOf, STATUS, statusesOf, stripOf, taskLook } from './status'
+import { countAtWork, hasBroken, inTheWay, look, mayWork, reviewLook, runState, runWaitingWord, standingsOf, STATUS, statusesOf, stripOf, taskLook, verdictOn } from './status'
 
 // forge-ui's own vocabulary: its run model's sets, and the words its reader writes.
 function forgeUiWords(): string[] {
@@ -49,8 +49,22 @@ describe('status words', () => {
 
   it('say of a final review its verdict, or how it stands without one', () => {
     const words = (verdict: string | null, state: string) => reviewLook({ verdict, state }).word
-    expect([words('PASS', 'done'), words('FAIL', 'done'), words(null, 'running'), words(null, 'orphaned')]).toEqual(['passed', 'failed', 'running', 'interrupted'])
+    expect([words('PASS', 'done'), words('FAIL', 'done'), words(null, 'running'), words(null, 'orphaned')]).toEqual(['passed', 'asks for changes', 'at work', 'cut off'])
     expect([reviewLook({ verdict: null, state: 'orphaned' }).lamp, words(null, 'infra')]).toEqual(['hollow-amber', 'stopped by the provider'])
+    expect([words('UNKNOWN', 'done'), words('INVALIDATED', 'done')]).toEqual(['no clear verdict', 'does not count'])
+    expect(reviewLook({ verdict: 'ACCEPTED', state: 'done' })).toEqual({ lamp: 'hollow-green', word: 'passed with findings' })
+  })
+
+  it('take a review for what forge took it for, which its reviewer did not always say', () => {
+    const reviewed = (verdict: string | null, ...ends: string[]) =>
+      verdictOn({ trail: [{ attempt: 1, dwarf: null, verdict, findings: null, worst: null, reason: 'first', executions: [] }], attempts: ends.map((status) => ({ attempt: 1, status, infra: null })) }, 1)
+    expect([reviewed('PASS', 'PASS'), reviewed('FAIL', 'FAIL'), reviewed(null, 'INFRA')]).toEqual(['PASS', 'FAIL', null])
+    // It confirmed only what is too small to hold the work back, or passed work with a finding that is not, or tests that fail.
+    expect([reviewed('FAIL', 'PASS'), reviewed('PASS', 'FAIL')]).toEqual(['ACCEPTED', 'FAIL'])
+    // Reviewed twice, and taken in by a person over what the review found.
+    expect([reviewed('FAIL', 'UNKNOWN', 'PASS'), reviewed('FAIL', 'FAIL', 'MERGED')]).toEqual(['ACCEPTED', 'FAIL'])
+    // A forge that does not say how the tries ended.
+    expect(verdictOn({ trail: [{ attempt: 1, dwarf: null, verdict: 'FAIL', findings: null, worst: null, reason: 'first', executions: [] }] }, 1)).toBe('FAIL')
   })
 
   it('name a run by what it most needs', () => {
@@ -89,6 +103,10 @@ describe('status words', () => {
     expect(state({ ...done, verification_status: 'FAIL' })).toBe('failed')
     expect(state({ ...done, final_review: 'FAIL', final_review_outdated: false })).toBe('failed')
     expect(state({ ...done, final_review: 'FAIL', final_review_outdated: true })).toBe('finished')
+    // One that forge let pass with what it found holds nothing up; one that settles nothing waits to be made again.
+    expect(state({ ...done, final_review: 'ACCEPTED' })).toBe('finished')
+    expect([state({ ...done, final_review: 'UNKNOWN' }), state({ ...done, final_review: 'INVALIDATED' })]).toEqual(['stopped', 'stopped'])
+    expect(state({ ...done, final_review: 'UNKNOWN', final_review_outdated: true })).toBe('finished')
     // What was wrong with it is done with once its work is in a branch, or another run took it up.
     expect(state({ ...done, verification_status: 'FAIL', landed: { branch: 'main', at: 1 } })).toBe('finished')
     expect(state({ ...done, verification_status: 'FAIL', followed_by: [{ key: 'k2', run_id: null }] })).toBe('finished')

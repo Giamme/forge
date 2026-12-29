@@ -9,14 +9,16 @@ import { MessageLine } from '@/components/message-line'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { goingOn } from '@/lib/acts'
+import { actLabel, askOfAct, goingOn } from '@/lib/acts'
 import { useAsk } from '@/lib/ask'
 import { askOf, decisionOf, type Way } from '@/lib/asks'
 import type { CommandRequest } from '@/lib/commands'
 import type { RunDetail, Task } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
+import type { Act } from '@/lib/next'
 import { answerAsk, STEER_MAX } from '@/lib/say'
 import { maySplit } from '@/lib/splits'
+import { waysOn } from '@/lib/task-story'
 import { listed } from '@/lib/words'
 import { OneModel } from './one-model'
 import { SplitForm, SplitKey, SplitNote } from './task-split'
@@ -25,6 +27,7 @@ interface AskProps {
   run: RunDetail
   task: Task
   onSent: () => void // forge took the answer
+  bare?: boolean // the task's other ways on stand under it already (task-ways.tsx)
 }
 
 // TaskAsk is the whole of it: what is asked, small under it where it comes from, what was said around it, and the form.
@@ -40,7 +43,8 @@ export function TaskAsk({ small, ...props }: AskProps & { small: ReactNode }) {
           {small}
         </div>
         {body && (
-          <Clamp className="max-w-[84ch] text-body">
+          // The answers to pick from come last in a question.
+          <Clamp className="max-w-[84ch] text-body" lines={props.task.status === 'NEEDS_INPUT' ? 9 : undefined}>
             <Markdown text={body} className="gap-1.5 leading-[1.55] text-ink-2" />
           </Clamp>
         )}
@@ -52,13 +56,16 @@ export function TaskAsk({ small, ...props }: AskProps & { small: ReactNode }) {
   )
 }
 
-function AnswerForm({ run, task, onSent }: AskProps) {
+function AnswerForm({ run, task, onSent, bare }: AskProps) {
   const ask = useAsk()
   const [answer, setAnswer] = useKept(`answer:${run.key}:${task.id}`, '')
   const done = () => {
     setAnswer('')
     onSent()
   }
+  // It asks whether there is anything to do, say.
+  const asDone: Act = { do: 'as-done', tasks: [task.id] }
+  const taken = !bare && waysOn(task).includes('as-done') && askOfAct(asDone, run)
   return (
     <MessageLine
       className="max-w-[84ch]"
@@ -69,7 +76,13 @@ function AnswerForm({ run, task, onSent }: AskProps) {
       onChange={setAnswer}
       onSend={(text) => ask({ ...answerAsk(run, task, text), onDone: done })}
       max={STEER_MAX}
-    />
+    >
+      {taken && (
+        <Button type="button" variant="ghost" onClick={() => ask({ ...taken, onDone: () => setAnswer('') })}>
+          {actLabel(asDone, run)}
+        </Button>
+      )}
+    </MessageLine>
   )
 }
 

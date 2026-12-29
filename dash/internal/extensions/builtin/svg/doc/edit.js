@@ -871,7 +871,7 @@ export function rescale(draft, { width, height }, how) {
     else {
       const kids = drawnKids(drawing.root).map((kid) => kid.key)
       const all = kids.length === 1 && kindOf(drawing.get(kids[0])) === 'g' && !tied(drawing, drawing.get(kids[0])) ? kids[0] : group(draft, kids)
-      draft.do((then, { root }) => setTransform(then, draft.get(all), matrix.mul(m, root && transformOf(then, draft.get(all)))))
+      if (all) draft.do((then, { root }) => setTransform(then, draft.get(all), matrix.mul(m, root && transformOf(then, draft.get(all))))) // else nothing is drawn yet
     }
   }
   draft.do((change, { root }) => {

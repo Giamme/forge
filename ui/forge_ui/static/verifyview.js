@@ -119,16 +119,17 @@
       endStep: !running && v.mode !== 'lanes' && v.state ? openStep(v.log_tail) : null,
     };
   }
-  const runsBase = key => `/api/runs/${encodeURIComponent(key)}/verification`;
+  // the run's own verification, or the one of a try to take it in (`within`, an integrate's name)
+  const runsBase = (key, within) => `/api/runs/${encodeURIComponent(key)}${within ? '/integrations/' + encodeURIComponent(within) : ''}/verification`;
   // the log endpoint of the single command (lane null; RETRY for its rerun's log), a lane, or one run k of a lane
   const RETRY = { retry: true };
-  function logPath(key, lane, k) {
-    if (lane === RETRY) return runsBase(key) + '/retry/log';
-    if (!lane) return runsBase(key) + '/log';
-    return `${runsBase(key)}/lanes/${encodeURIComponent(lane)}${num(k) !== null ? '/runs/' + k : ''}/log`;
+  function logPath(key, lane, k, within) {
+    if (lane === RETRY) return runsBase(key, within) + '/retry/log';
+    if (!lane) return runsBase(key, within) + '/log';
+    return `${runsBase(key, within)}/lanes/${encodeURIComponent(lane)}${num(k) !== null ? '/runs/' + k : ''}/log`;
   }
   // the range that shows `line` with a few lines above it
-  const linesPath = (key, lane, line) => `${logPath(key, lane)}/lines/${Math.max(1, line - CONTEXT_LINES)}`;
+  const linesPath = (key, lane, line, within) => `${logPath(key, lane, null, within)}/lines/${Math.max(1, line - CONTEXT_LINES)}`;
   // lines of a tail as [{n, text}], numbered from tail_first_line when the server knew it
   function tailLines(body) {
     const text = String(body && body.tail || ''), first = num(body && body.tail_first_line);

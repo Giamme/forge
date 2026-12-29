@@ -49,6 +49,7 @@ describe('matches', () => {
     expect(matches(passed, filter({ age: '30d' }), NOW)).toBe(true)
     expect(matches(failed, filter({ age: '30d' }), NOW)).toBe(false)
     expect(matches(passed, filter({ review: 'pass' }), NOW)).toBe(true)
+    expect(matches({ ...passed, final_review: 'ACCEPTED' }, filter({ review: 'pass' }), NOW)).toBe(true)
     expect(matches(failed, filter({ review: 'pass' }), NOW)).toBe(false)
     expect(matches(failed, filter({ review: 'fail' }), NOW)).toBe(true)
     expect(matches(working, filter({ review: 'none' }), NOW)).toBe(true)
@@ -98,6 +99,8 @@ describe('the run lists', () => {
     expect(runTag(passed)).toEqual({ text: 'Reviewed', alert: false })
     expect(runTag({ ...failed, counts: { MERGED: 2 } })).toEqual({ text: 'Review failed', alert: true })
     expect(runTag({ ...passed, final_review_outdated: true })).toEqual({ text: 'Review outdated', alert: false })
+    expect(runTag({ ...passed, final_review: 'ACCEPTED' })).toEqual({ text: 'Reviewed', alert: false })
+    expect(runTag({ ...passed, final_review: 'UNKNOWN' })).toEqual({ text: 'No clear verdict', alert: false })
     expect(runTag(working)).toBeNull()
     // A plan nothing ran needs you at its approval table; one that started, or whose planning failed, did not get on.
     const planned = { counts: { PENDING: 2 }, task_count: 2 }

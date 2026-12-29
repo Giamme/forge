@@ -12,7 +12,7 @@
 // forge's run list knows of a merge by hand, or through a pull request, once the run's page has asked git. So it is with
 // the files the run changed.
 import { finalVerdict, working, type RunSummary } from './forge'
-import { asksForChanges, countTasks, goesOn, hasBroken, runWaitingWord, type Stated } from './status'
+import { countTasks, goesOn, hasBroken, judged, runWaitingWord, type Stated } from './status'
 
 export const STAGES = ['goal', 'plan', 'approval', 'work', 'review', 'shipped'] as const
 export type Stage = (typeof STAGES)[number]
@@ -46,7 +46,9 @@ export function stageOf(run: Stated & Pick<RunSummary, 'goal'>, filesChanged?: n
   if (goesOn(run)) return { stage: 'review', note: 'goes on', alert: false }
   if (run.verification_status === 'FAIL') return { stage: 'review', note: 'checks fail', alert: true }
   if (run.verification_status === 'INTERRUPTED') return { stage: 'review', note: 'checks stopped', alert: false }
-  if (asksForChanges(run)) return { stage: 'review', note: 'failed', alert: true }
+  const review = judged(run)
+  if (review === 'changes') return { stage: 'review', note: 'failed', alert: true }
+  if (review === 'unclear') return { stage: 'review', note: 'no clear verdict', alert: false }
   if (filesChanged === 0) return { stage: 'review', note: 'changed nothing', alert: false }
   // Work merged after the review: whatever it said, the run is to be reviewed again.
   if (!finalVerdict(run)) return { stage: 'review', note: 'to review', alert: false }

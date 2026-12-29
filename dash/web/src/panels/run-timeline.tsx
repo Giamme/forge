@@ -23,7 +23,7 @@ const LEGEND: { kind: BarKind; words: string }[] = [
   { kind: 'work', words: 'a dwarf works' },
   { kind: 'passed', words: 'review passed' },
   { kind: 'failed', words: 'review or step failed' },
-  { kind: 'stopped', words: 'stopped before it ended' },
+  { kind: 'stopped', words: 'came to nothing' },
   { kind: 'now', words: 'at work now' },
 ]
 

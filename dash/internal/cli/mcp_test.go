@@ -7,6 +7,7 @@ package cli
 import (
 	"bufio"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -139,6 +140,7 @@ func newToolLab(t *testing.T) *toolLab {
 
 	l := &toolLab{t: t, project: project, log: command.OpenLog("")}
 	hub := server.NewHub()
+	hub.PageAway = 200 * time.Millisecond // a page that goes does not come back here
 	runner := command.New(command.Options{Publish: hub.Publish, Forget: hub.Forget, Log: l.log, Extensions: acts{m},
 		Locked: func() bool { return l.readOnly.Load() }})
 	t.Cleanup(runner.Close)
@@ -185,6 +187,7 @@ func (l *toolLab) post(path string, body any, into any) int {
 // page is a page of the app with its user, who answers each question of an AI with the next of answers (true: Run,
 // false: Cancel); it runs the background pages too.
 type page struct {
+	conn  *websocket.Conn
 	asked chan server.ToolAsk
 	// live answers a live tool's call, as the extension's background page would.
 	live atomic.Pointer[func(server.ToolCall) map[string]any]
@@ -196,7 +199,7 @@ func (l *toolLab) connect(topics ...string) *websocket.Conn {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	self := "http://127.0.0.1:" + strconv.Itoa(l.port)
-	conn, _, err := websocket.Dial(ctx, "ws://127.0.0.1:"+strconv.Itoa(l.port)+"/app/ws", &websocket.DialOptions{
+	conn, _, err := websocket.Dial(ctx, "ws://127.0.0.1:"+strconv.Itoa(l.port)+"/app/ws?page="+rand.Text(), &websocket.DialOptions{
 		HTTPHeader: http.Header{"Origin": {self}, server.TokenHeader: {toolToken}}})
 	if err != nil {
 		l.t.Fatal(err)
@@ -211,7 +214,7 @@ func (l *toolLab) connect(topics ...string) *websocket.Conn {
 func (l *toolLab) openPage(answers ...bool) *page {
 	l.t.Helper()
 	conn := l.connect("background-runner", server.ToolAskTopic, server.ToolCallTopic)
-	p := &page{asked: make(chan server.ToolAsk, 8)}
+	p := &page{conn: conn, asked: make(chan server.ToolAsk, 8)}
 	runner, gone := make(chan struct{}), make(chan struct{})
 	// The page goes before the app does, once it is done with what it was in the middle of: the AI has an answer
 	// before the page hears that it arrived.
@@ -675,6 +678,24 @@ func withStdin(t *testing.T, text string) {
 	was := os.Stdin
 	os.Stdin = file
 	t.Cleanup(func() { os.Stdin = was; _ = file.Close() })
+}
+
+// The window that is at an AI's call may be closed, or ended by the system: the AI does not wait until the tool's time is over.
+func TestAnAIHearsThatTheWindowAtItsCallIsGone(t *testing.T) {
+	l := newToolLab(t)
+	p := l.openPage()
+	over := make(chan struct{})
+	ends := func(server.ToolCall) map[string]any {
+		_ = p.conn.CloseNow()
+		<-over
+		return map[string]any{}
+	}
+	p.live.Store(&ends)
+	code, out, errOut := runCLI("ext", "call", "drawer__look", "--project", l.project)
+	close(over)
+	if code == 0 || !strings.Contains(errOut, "the window in which Drawer was at this is gone") {
+		t.Fatalf("%d %q %q", code, out, errOut)
+	}
 }
 
 func TestWithNoAppTheHarnessIsToldSo(t *testing.T) {

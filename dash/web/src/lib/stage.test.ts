@@ -58,6 +58,8 @@ describe('stageOf', () => {
     expect(stageOf(run({ ...done, verification_status: 'FAIL' }))).toEqual({ stage: 'review', note: 'checks fail', alert: true })
     expect(stageOf(run({ ...done, verification_status: 'INTERRUPTED' }))).toEqual({ stage: 'review', note: 'checks stopped', alert: false })
     expect(stageOf(run({ ...done, final_review: 'FAIL' }))).toEqual({ stage: 'review', note: 'failed', alert: true })
+    expect(stageOf(run({ ...done, final_review: 'UNKNOWN' }))).toEqual({ stage: 'review', note: 'no clear verdict', alert: false })
+    expect(stageOf(run({ ...done, final_review: 'ACCEPTED' }))).toEqual({ stage: 'shipped', note: 'to take in', alert: false })
     expect(stageOf(run({ ...done, verification_status: 'PASS', final_review: 'PASS' }))).toEqual({ stage: 'shipped', note: 'to take in', alert: false })
     expect(stageOf(run({ ...done, verification_status: 'PASS', landed: { branch: 'main', at: 1 } }))).toEqual({ stage: 'shipped', alert: false })
   })

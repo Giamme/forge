@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from forge_ui import reader, server
+from forge_ui import landing, reader, server
 import run_fixture as F
 
 ENV = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1', GIT_AUTHOR_NAME='Ada', GIT_AUTHOR_EMAIL='ada@example.com',
@@ -42,6 +42,7 @@ class Landing(unittest.TestCase):
 
     def save(self, message, files):
         for name, text in files.items():
+            (self.repo / name).parent.mkdir(exist_ok=True)
             (self.repo / name).write_bytes(text.encode('utf-8'))
         self.git('add', '-A')
         self.git('commit', '-qm', message)
@@ -113,6 +114,31 @@ class Landing(unittest.TestCase):
         dirty = self.get('landing')['dirty']
         self.assertEqual((len(dirty['paths']), dirty['total']), (10, 15))
 
+    def test_what_a_run_that_starts_in_a_folder_begins_with(self):
+        self.save('More', {'web/page.js': 'one\n'})
+        board = self.repo / 'design/boards/settings'
+        board.mkdir(parents=True)
+        (board / 'board.json').write_text('{}\n')
+        (self.repo / 'web/page.js').write_text('two\n')
+        (self.repo / '.forge').mkdir()
+        (self.repo / '.forge/memory.md').write_text("forge's own\n")
+        asked = self.repo / 'asked'
+        hook = self.repo.parent / 'hook'
+        hook.write_text(f'#!/bin/sh\ntouch "{asked}"\n')
+        hook.chmod(0o755)
+        self.git('config', 'core.fsmonitor', str(hook))
+        # From a folder of the repository all of it is told, named from its top.
+        for folder in (self.repo, self.repo / 'web'):
+            self.assertEqual(landing.checkout(str(folder)), {'branch': 'main', 'dirty': {'paths': ['web/page.js', 'design/boards/settings/board.json'], 'total': 2}})
+        self.assertFalse(asked.exists())
+        with patch.object(landing, '_MAX_UNCOMMITTED', 1):
+            self.assertEqual(landing.checkout(str(self.repo))['dirty'], {'paths': ['web/page.js'], 'total': 2})
+        self.git('add', '-A')
+        self.git('commit', '-qm', 'All of it')
+        self.git('checkout', '-q', '--detach')
+        self.assertEqual(landing.checkout(str(self.repo)), {'branch': None, 'dirty': {'paths': [], 'total': 0}})
+        self.assertEqual(landing.checkout(str(self.repo.parent)), {'branch': None, 'dirty': None})
+
     def test_no_repository_and_no_work_yet(self):
         F.write(self.plan / 'accepted.integration', '')
         self.assertEqual({k: self.get('landing')[k] for k in ('has', 'change', 'branch')}, {'has': None, 'change': None, 'branch': 'main'})
@@ -137,7 +163,7 @@ class Landing(unittest.TestCase):
         F.write(self.plan / review / 'qa.last', 'VERDICT: FAIL\n- [P1] [CONFIRMED] a.txt:2 shouts\n')
         F.write(self.plan / review / 'verdict', 'FAIL\n')
         F.write(self.plan / review / 'review.meta', f'source=review\nintegration={self.accepted}\n')
-        (self.plan / 'final-review').symlink_to(review)
+        F.link_folder(review, self.plan / 'final-review')
         [found] = self.get('diff')['findings']
         self.assertEqual((found['severity'], found['pin']['path'], found['pin']['line']), ('P1', 'a.txt', 2))
         # What is merged since is not what that review read. A file that went shows the lines it had.
@@ -149,6 +175,15 @@ class Landing(unittest.TestCase):
         self.assertEqual([(f['status'], f['additions'], f['deletions'], len(f['hunks'])) for f in data['files']],
                          [('modified', 1, 1, 1), ('added', 1, 0, 1), ('added', 1, 0, 1), ('deleted', 0, 3, 1)])
         self.assertEqual(data['findings'], [])
+
+    def test_a_persons_own_git_settings_change_nothing_of_the_diff(self):
+        mine = self.repo.parent / 'gitconfig'
+        for key, value in (('color.ui', 'always'), ('diff.noprefix', 'true'), ('diff.srcPrefix', 'old/'), ('diff.dstPrefix', 'new/')):
+            self.git('config', '--file', str(mine), key, value)
+        with patch.dict(os.environ, GIT_CONFIG_GLOBAL=str(mine)):
+            data = self.get('diff')
+        self.assertEqual([(f['old'], f['new'], f['additions'], f['deletions']) for f in data['files']],
+                         [('a.txt', 'a.txt', 1, 1), (None, 'caf\u00e9.txt', 1, 0)])
 
     def test_the_list_says_where_it_landed_until_the_run_does_more(self):
         self.assertNotIn('landed', self.catalog.runs()[0])
@@ -192,6 +227,10 @@ class Landing(unittest.TestCase):
         # What the first did after the second began is not in it.
         F.write(self.plan / 'accepted.integration', 'c' * 40 + '\n')
         self.assertEqual(landed(), [None, taken, taken])
+        # The second started from a merge of the first with the person's own branch.
+        F.write(second / 'integration.base', 'd' * 40 + '\n')
+        F.write(second / 'after.accepted', 'c' * 40 + '\n')
+        self.assertEqual(landed(), [taken] * 3)
 
 
 if __name__ == '__main__':

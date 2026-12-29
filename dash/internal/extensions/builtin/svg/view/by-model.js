@@ -7,6 +7,7 @@ import { YOU } from './studio.js'
 import { bytes, lasting, many } from './words.js'
 
 const PEN = '#2f7de1' // the line that it is at
+const LONG = 3000 // tokens: a picture that takes more is a very full one
 // Why it ended before it was done.
 const ENDED = {
   stopped: 'You stopped it here: this is as far as it was.',
@@ -102,7 +103,7 @@ export class ByModel {
                 ? html`<button type="button" class="fd-key" @click=${this.stop}><fd-icon name="circle-stop" size="14"></fd-icon>Stop</button>`
                 : html`<button type="button" class="fd-key" data-variant="primary" data-keys="Enter" ?disabled=${!this.can} @click=${this.draw}><fd-icon name="cpu" size="14"></fd-icon>${before.length ? 'Draw it again' : 'Draw it'}</button>`}
             </div>
-            <p class="fd-caption">${other ? `It is at ${other.name} now. This one comes after that.` : `It runs on this computer, on ${model.card}. Nothing is sent anywhere.`}</p>`
+            <p class="fd-caption">${other ? `It is at ${other.name} now. This one comes after that.` : `It runs on this computer’s graphics card, ${model.card}. Nothing is sent anywhere.`}</p>`
           : model.getting()}
         ${model.about()}
       </section>
@@ -117,9 +118,15 @@ export class ByModel {
     const say = (words, share) => html`<div class="strip" role="status"><fd-progress value=${share ?? nothing} label="How far it is"></fd-progress><span>${words}</span><button type="button" class="fd-key" data-size="small" @click=${this.stop}>Stop</button></div>`
     if (now?.stage === 'reads') return say(now.share < 1 ? 'Reading the model' : 'Making the model ready', now.share < 1 ? now.share : undefined)
     if (now?.stage === 'looks') return say('Looking at the picture')
-    if (now) return say(`${many(now.tokens)} tokens${now.speed ? `, ${many(now.speed)} a second` : ''}`)
+    if (now) {
+      const at = `${many(now.tokens)} tokens${now.speed ? `, ${many(now.speed)} a second` : ''}`
+      return say(now.tokens < LONG ? at : html`${at}<small>It draws all that is in the picture, which takes minutes. Stop keeps what is there. The tracer is quicker.</small>`)
+    }
     if (id) return html`<div class="strip" role="status"><fd-progress label="It waits"></fd-progress><span>Waits its turn</span></div>`
-    if (wrong) return html`<div class="strip" role="alert"><fd-lamp state="red" decorative></fd-lamp><span>${wrong}</span></div>`
+    if (wrong) {
+      const [words, ...cause] = wrong.split('\n')
+      return html`<div class="strip" role="alert"><fd-lamp state="red" decorative></fd-lamp><span>${words}${cause.length ? html`<small>${cause.join(' ')}</small>` : nothing}</span></div>`
+    }
     return ENDED[result?.why] ? html`<div class="strip" role="status"><fd-lamp state="hollow-amber" decorative></fd-lamp><span>${ENDED[result.why]}</span></div>` : nothing
   }
 

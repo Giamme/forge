@@ -35,6 +35,7 @@ import time
 SKILL = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SKILL / 'scripts'))
 sys.path.insert(0, str(SKILL / 'ui'))
+import forge_git  # noqa: E402
 import forge_legacy  # noqa: E402
 import forge_proc  # noqa: E402
 
@@ -59,7 +60,7 @@ class Refusal(Exception):
 
 
 def git(repo, *args):
-    out = subprocess.run(['git', '-C', str(repo), *args], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    out = subprocess.run(forge_git.command('-C', repo, *args), capture_output=True, text=True, stdin=subprocess.DEVNULL)
     return out.returncode, out.stdout.strip()
 
 

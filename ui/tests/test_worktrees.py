@@ -95,6 +95,19 @@ class StatusTests(Fixture):
         self.assertEqual(rows['bad']['commit']['subject'], 'work on bad')
         self.assertEqual((rows['done']['kind'], rows['_integration']['kind'], rows['stranger']['kind']), ('task', 'integration', None))
 
+    def test_the_commit_of_one_who_signs_them_and_has_git_say_so(self):
+        key = self.base / 'key'
+        key.write_bytes(b'#!/bin/sh\ncat >/dev/null\necho "[GNUPG:] SIG_CREATED D" >&2\necho "-----BEGIN PGP SIGNATURE-----"\n')
+        key.chmod(0o755)
+        mine = self.base / 'gitconfig'
+        for name, value in (('gpg.program', key.as_posix()), ('commit.gpgSign', 'true'), ('log.showSignature', 'true')):
+            git(self.repo, 'config', '--file', str(mine), name, value)
+        with patch.dict(GIT_ENV, GIT_CONFIG_GLOBAL=str(mine)):
+            self.commit('bad', 'signed.txt')
+            self.assertIn('gpgsig', git(self.root / 'bad', 'cat-file', 'commit', 'HEAD'))
+        with patch.dict(os.environ, GIT_CONFIG_GLOBAL=str(mine)):
+            self.assertEqual(self.rows()[0]['bad']['commit']['subject'], 'work on bad')
+
     def test_a_damaged_run_id_takes_only_its_own_run_away(self):
         whole = self.rows()[0]
         plans = [self.plan]

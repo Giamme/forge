@@ -15,7 +15,7 @@ import { dots, drawnAt } from '../../../internal/extensions/builtin/architecture
 import { Fields } from '../../../internal/extensions/builtin/architecture/view/fields.js'
 import { flowText } from '../../../internal/extensions/builtin/architecture/view/flows.js'
 import { Forms } from '../../../internal/extensions/builtin/architecture/view/forms.js'
-import { goalOf } from '../../../internal/extensions/builtin/architecture/view/goal.js'
+import { goalOf, startOf } from '../../../internal/extensions/builtin/architecture/view/goal.js'
 import { give } from '../../../internal/extensions/builtin/architecture/view/hand.js'
 import { meet, pullOf, toNewPull, toPull } from '../../../internal/extensions/builtin/architecture/view/meet.js'
 import { iconOfChange } from '../../../internal/extensions/builtin/architecture/view/icons.js'
@@ -326,6 +326,10 @@ describe('taken along', () => {
     expect(goalOf(on({ picked: ['web', 'core/price.js'] }))).toBe('In Site (`web`) and price.js (`core/price.js`): ')
     expect(goalOf(on({ road: { from: 'web', to: 'core' } }))).toBe('In what `web` uses of `core`: ')
     expect(goalOf(on(), { text: 'web and core need each other', one: { mend: ['Cut ', { part: 'web' }, '.'], at: [{ path: 'a.js', line: 3 }, { path: 'a.js', line: 3 }] } })).toBe('Mend this in the architecture, without changing what the program does: web and core need each other. Cut `web`.\n\nWhere:\n- a.js:3')
+    // What a run or a branch did is mended where it is: the project may have none of it.
+    const mend = { text: 'web now uses store', one: { kind: 'rule', why: 'Pages ask the core.' } }
+    expect(startOf(on(), mend)).toEqual({ goal: 'Mend this in the architecture, without changing what the program does: web now uses store. Pages ask the core.' })
+    expect(startOf(on({ compare: { title: 'Refunds', run: 'k1', branch: 'forge/r1-integration' } }))).toEqual({ goal: 'After Refunds: ', after: 'k1', branch: 'forge/r1-integration' })
   })
 })
 

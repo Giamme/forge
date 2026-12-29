@@ -4,7 +4,7 @@
 import { relPath } from './conversation'
 import { cutOff, type Execution, type RunDetail, type Task, type Transcript, type TranscriptEvent } from './forge'
 import { findTask, partsOf, triesOn, workedOn } from './parts'
-import { taskThatStopped } from './status'
+import { taskThatStopped, verdictLook, verdictOn } from './status'
 
 export type Tone = 'dim' | 'ink' | 'strong' | 'amber' | 'red'
 
@@ -195,7 +195,7 @@ export function reviewsToRead(run: Pick<RunDetail, 'tasks' | 'final_reviews'>): 
         phase_started: null,
         phases: null,
         exit_code: null,
-        infra_class: null,
+        infra_class: review.state === 'infra' ? 'infra' : null,
         timed_out: false,
         model: alias ? { spec: review.spec, alias, harness: null, model: null, effort: effort ?? null, clamped: null } : null,
         tokens: null,
@@ -217,17 +217,27 @@ export function currentStep(task: Task | null, steps: Execution[]): Execution | 
   return steps.find((step) => step.id === task?.now?.execution) ?? steps.find((step) => step.state === 'running') ?? steps[0]
 }
 
+// stepVerdict is what the review of a step came to, null of a step that is none. The last review of a try is what forge
+// took it for. One that came to its end and says nothing that forge can read has no clear verdict.
+export function stepVerdict(step: Execution, task?: Task | null): string | null {
+  if (step.role !== 'qa') return step.verdict
+  const own = step.verdict ?? (step.state === 'done' && !step.exit_code && !step.infra_class ? 'UNKNOWN' : null)
+  const last = task?.executions.findLast((one) => one.role === 'qa' && !one.shadow && !one.purpose && one.state === 'done' && one.attempt === step.attempt)
+  return task && last?.id === step.id ? (verdictOn(task, step.attempt) ?? own) : own
+}
+
 // stepEnd is how a step ended, in a word; '' for one that simply did.
-export function stepEnd(step: Execution): string {
+export function stepEnd(step: Execution, task?: Task | null): string {
   if (step.state === 'running') return 'at work'
   if (cutOff(step)) return 'cut off'
   if (step.timed_out) return 'out of time'
   if (step.infra_class) return 'stopped by the provider'
-  if (step.verdict) return step.verdict === 'PASS' ? 'passed' : step.verdict === 'FAIL' ? 'asks for changes' : 'no verdict'
+  const verdict = stepVerdict(step, task)
+  if (verdict) return verdictLook(verdict).word
   return step.exit_code ? 'stopped with an error' : ''
 }
 
 // stepOption is a step in the picker: "Review of try 1, asks for changes".
 export function stepOption(step: Execution, task?: Task | null): string {
-  return [stepWords(step, task), stepEnd(step)].filter(Boolean).join(', ')
+  return [stepWords(step, task), stepEnd(step, task)].filter(Boolean).join(', ')
 }

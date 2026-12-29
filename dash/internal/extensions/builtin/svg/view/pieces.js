@@ -5,6 +5,7 @@ import '../~kit/controls.js'
 import { forge } from '../~kit/forge-kit.js'
 import { html, nothing, render, repeat } from '../~kit/html.js'
 import { toBlob } from '../~kit/picture.js'
+import { following } from '../~kit/run-files.js'
 import { headOf } from '../ai/words.js'
 import { Drawing } from '../doc/drawing.js'
 import { betterOn } from '../doc/inks.js'
@@ -66,6 +67,7 @@ const all = (n, press) => html`<button type="button" class="fd-key" data-size="s
 
 // ---- on a run: the drawings that it changed, as they were and as they are
 
+const follow = following(forge)
 const ofRun = {
   run: null,
   list: null,
@@ -74,7 +76,7 @@ const ofRun = {
     const { run } = context
     if (run !== this.run) {
       Object.assign(this, { run, list: null })
-      await forge.runs.follow({ run })
+      await follow(run)
     }
     const { list } = await changesOf(forge, { run })
     if (run !== this.run) return // the panel shows another by now

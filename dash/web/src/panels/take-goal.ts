@@ -10,10 +10,11 @@ export interface Goal {
   goal: string
   repo?: string | null
   after?: After | null // the run whose work it goes on from
+  branch?: string // the branch that has what it is about
 }
 
-function write(prefs: PrefsStore, { goal, repo, after }: Goal) {
-  writeGoal(prefs, goal, repo || undefined, after)
+function write(prefs: PrefsStore, { goal, repo, after, branch }: Goal) {
+  writeGoal(prefs, goal, repo || undefined, after, branch)
   changeDesk(NEW_RUN, { problem: null, focus: deskAt(NEW_RUN).focus + 1 })
 }
 

@@ -31,11 +31,12 @@ changes, little else does. **Compare** holds two of a kind against each other.
 
 **Keep it.** A picture becomes a file of the project as WebP, JPEG or PNG, as wide and as light as you say, cut to a
 shape when you want that; the weight that shows is the weight that is written. It goes where the project has its
-pictures already. From there you copy the path, the HTML or the Markdown, or have the Art director put it in a page.
+pictures already. From there you copy the path, the HTML or the Markdown, or start a run that puts it in a page.
 
 **Make a project's pictures lighter.** At the left are all pictures of the project, by folder, with what each weighs.
-**Heavy** has those of 300 KB and more. Pick some, or all, and see what they come to before anything is written: a slider
-shows before and after. When a file gets another ending, Imagine offers to have the pages changed that name it.
+**Heavy** has those of 300 KB and more. Pick some, or all, and see what they come to before anything is written: a
+slider shows before and after. When a file gets another ending, Imagine offers a run that changes the pages which name
+it.
 
 **See what a run changed.** The page of a run shows the pictures that it changed, half as they were and half as they are.
 A press opens them in Imagine, large: one over the other with a line to drag, or side by side where their shapes differ.
@@ -95,9 +96,9 @@ answers the tools, whichever window asked.
 
 What holds it together:
 
-- **The card gets short portions.** The library asks for a whole step of a picture at once. `engine/portions.js` hands it
-  to the card in parts of a twentieth of a second: the screen stays quick, Stop works at once, and no system takes the
-  card away from a slow computer for keeping it too long.
+- **The card gets short portions.** The library asks for a whole step of a picture at once. The kit's `card.js` hands it
+  to the card in parts of a twentieth of a second: the screen stays quick, Stop works at once, and neither the system nor
+  the browser takes the card away from a slow computer for keeping it too long.
 - **One page draws.** The model fills the graphics card's memory once, however many windows are open. The others ask it
   over the extension's bus (`door.js`, on the kit's `background.js`), and a question that came too early is asked again.
 - **What was drawn is there.** Each picture is a file before the next one begins. A failure loses the one that failed.

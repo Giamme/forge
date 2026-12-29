@@ -293,7 +293,10 @@ def _codex_line(value, events, by_id, tokens, meta, end):
     elif kind == 'turn.completed':
         _tokens(tokens, value.get('usage'))
     elif kind == 'turn.failed':
-        events.append(_event('error', text=(value.get('error') or {}).get('message') or 'the turn failed'))
+        failed = _event('error', text=(value.get('error') or {}).get('message') or 'the turn failed')
+        # What ended it was told as an error of its own just before.
+        if not events or (events[-1]['kind'], events[-1].get('text')) != ('error', failed['text']):
+            events.append(failed)
     elif kind == 'error':
         events.append(_event('error', text=value.get('message') or 'error'))
 
@@ -325,6 +328,8 @@ def _codex_item(item):
         return _event('tool', tool='todo', input=item.get('items'))
     if kind == 'error':
         return _event('error', text=item.get('message'))
+    if kind == 'tool_call' and item.get('status') != 'failed' and not set(item) - {'id', 'type', 'tool', 'status'}:
+        return None                              # codex 0.180 puts one around a call's steps, which have lines of their own
     if kind:
         return _event('tool', tool=kind, input={k: v for k, v in item.items() if k not in ('id', 'type')} or None)
     return None

@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { lands, useLanding } from '@/lib/acts'
-import { askKey } from '@/lib/asks'
+import { askKey, askOf } from '@/lib/asks'
 import { useChain } from '@/lib/chain'
 import { useRun } from '@/lib/live'
 import { nextOf, type Next } from '@/lib/next'
@@ -33,8 +33,10 @@ export function RunNext({ runKey, expected = false }: { runKey: string; expected
   const asking = findTask(run, next.ask ?? null)
   if (asking) {
     const asked = `${run.key}:${askKey(run, asking)}`
-    // What asks for a decision has the task's name in its title, and says there that it waits.
-    const about = [asking.status !== 'NEEDS_DECISION' && next.text, next.why].filter(Boolean).join(' ')
+    // What asks for a decision has the task's name in its title, and says there that it waits; so has a question that is
+    // too long for one, or one of several.
+    const named = asking.status === 'NEEDS_DECISION' || askOf(asking).title.startsWith(`${asking.id} `)
+    const about = [!named && next.text, next.why].filter(Boolean).join(' ')
     if (sent === asked) return <Place><NextWords next={{ lamp: 'amber', text: `${asking.id} has your answer.`, also: [] }} now={now} /></Place>
     return (
       <Place>

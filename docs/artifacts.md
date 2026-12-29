@@ -138,6 +138,7 @@ A decomposed run adds:
   control.lock                         the lock that serialises changes to the plan's control files, created by whichever takes it first (forge control, the scheduler or an escalation record) and left in place
   retry_budget, infra_budget           only while a scheduler runs: its live budgets (a number each)
   after                                absolute path of the plan this one follows (`plan --after`)
+  after.accepted                       only with `plan --after --at`: the accepted.integration of that plan as this one was planned; integration.base has it in it
   integration.base                     commit the integration branch started from
   verification.{status,exit,log,command,fingerprint}   the combined verification, absent until a task has merged; status PASS, FAIL, STALE (a merge moved accepted.integration past verification.commit), UNVERIFIED or INTERRUPTED (a signal stopped it)
   verification.{flaky,retry.log}       only when a failing command passed on rerun (lanes: flaky alone, per lane)

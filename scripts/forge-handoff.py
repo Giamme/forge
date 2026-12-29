@@ -71,6 +71,7 @@ import time
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 import forge_external  # noqa: E402
+import forge_git  # noqa: E402
 import forge_infra  # noqa: E402
 import forge_registry  # noqa: E402
 import forge_flock  # noqa: E402
@@ -106,6 +107,8 @@ DRIVER_STALE_S = 12 * 3600
 HARNESS_ROLES = ('dwarf', 'qa')   # the tasks/<id>/<role>.harness records, as forge-schedule.py stops them
 GUARD_STOP_WAIT = 15.0            # seconds one forge-guard.py stop may take
 HARNESS_RE = re.compile(r'[a-z0-9._-]{1,40}')
+# The drivers that are no agent: the app and `forge run`. Nobody there reads that a run stopped at a limit, so it waits.
+UNWATCHED = ('forge-dash', 'forge-run')
 # Subcommands. Any other first word is a RUN_DIR for the default, show.
 COMMANDS = ('show', 'note', 'claim', 'resume', '-h', '--help')
 
@@ -943,9 +946,10 @@ def parallel_script():
     return os.environ.get('FORGE_HANDOFF_PARALLEL') or PARALLEL
 
 
-def run_command(plan, flags):
+def run_command(plan, flags, driver=None):
     """The `forge-parallel.sh run` argv that repeats a run from its run.flags.json (a dict or None)."""
     flags = flags if isinstance(flags, dict) else {}
+    waits = forge_infra.unwatched(plan) if driver in UNWATCHED and not flags.get('infra_retries') else None
 
     def whole(key, least):
         value = flags.get(key)
@@ -953,7 +957,9 @@ def run_command(plan, flags):
 
     command = forge_proc.bash_cmd(parallel_script(), 'run', str(plan))
     for key, option, least in (('retry_failed', '--retry-failed', 0), ('infra_retries', '--infra-retries', 0)):
-        if whole(key, least) is not None:
+        if key == 'infra_retries' and waits is not None:
+            command += waits
+        elif whole(key, least) is not None:
             command += [option, str(flags[key])]
     sweep = flags.get('sweep')
     if isinstance(sweep, str) and SWEEP_OK.fullmatch(sweep):
@@ -981,7 +987,7 @@ def git_env():
 
 
 def git(wt, *args, env=None, check=False):
-    result = subprocess.run(['git', '-C', str(wt), *args], capture_output=True, env=env or git_env(), timeout=600)
+    result = subprocess.run(forge_git.command('-C', wt, *args), capture_output=True, env=env or git_env(), timeout=600)
     if check and result.returncode != 0:
         raise OSError(f'git {args[0]} failed: {result.stderr.decode("utf-8", "replace").strip()[:200]}')
     return result
@@ -1314,7 +1320,7 @@ def cmd_resume(args):
     flags_view = Plan(plan)
     flags = flags_view.json('run.flags.json')
     flags_unreadable = flags is None and flags_view.exists('run.flags.json')
-    out['command'] = run_command(plan, flags)
+    out['command'] = run_command(plan, flags, args.harness)
     lines = [f'recovered {len(out["recovered"])} task(s), prepared {sum(1 for p in out["prepared"] if p["ok"])}']
     if flags_unreadable:
         lines += ['run.flags.json is not readable, so the run is not restarted. Complete it by hand:',

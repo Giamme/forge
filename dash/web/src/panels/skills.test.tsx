@@ -280,13 +280,46 @@ describe('Skill marketplace', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(2)
     expect(key).toHaveFocus()
     await act(async () => answer({ ...MARKET, cached: true, error: 'no network' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('The index could not be read just now, so this is the copy from earlier: no network')
+    expect(await screen.findByRole('alert')).toHaveTextContent('The index could not be read just now, so this is the copy from earlier: No network.')
     expect(screen.queryByText('Reading it again')).toBeNull()
     expect(key).toHaveFocus()
     // the copy that is read next, and after each install, says nothing of it
     await waitFor(() => expect(h.fetch.mock.calls.filter(([path]) => path === '/api/skills/market')).toHaveLength(2))
     expect(h.fetch.mock.calls.filter(([path]) => path === '/api/skills/market?refresh=1')).toHaveLength(1)
     expect(screen.getByRole('alert')).toBeInTheDocument()
+  })
+
+  it('says in words that nothing answered, and brings the cards with Try again', async () => {
+    const detail = 'forge skills: could not read the marketplace index: GitHub cannot be reached. This computer seems to be offline, or GitHub is down (no such host)'
+    let answer = (_: unknown) => {}
+    const away = () => new Response(JSON.stringify({ error: 'refused', detail }), { status: 409 })
+    const market = vi.fn(async (): Promise<unknown> => away())
+    const both = (
+      <>
+        <SkillMarketPanel />
+        <SkillInstallPanel />
+      </>
+    )
+    await render(both, { 'skills.picked': 'changelogger' }, { 'GET /api/skills/market': market })
+    expect(await screen.findByText('The marketplace could not be read')).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('GitHub cannot be reached. This computer seems to be offline, or GitHub is down (no such host).')
+    expect(screen.getByRole('alert').textContent).not.toMatch(/forge skills|index/)
+    expect(screen.getByText('The marketplace could not be read, so there is nothing to show of changelogger.')).toBeInTheDocument() // the pane beside it
+    // still away: the key stands where it was, and has the keyboard still
+    const key = screen.getByRole('button', { name: 'Try again' })
+    key.focus()
+    market.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    fireEvent.click(key)
+    expect(key).toHaveTextContent('Trying…')
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    await act(async () => answer(away()))
+    await waitFor(() => expect(key).toHaveTextContent('Try again'))
+    expect(key).toHaveFocus()
+    market.mockImplementation(async () => MARKET)
+    fireEvent.click(key)
+    expect(await screen.findByRole('list', { name: 'Marketplace skills' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Read the index again' })).toHaveFocus())
   })
 })
 

@@ -11,7 +11,7 @@ export const STATES: Record<ExtensionState, { lamp: LampState; word: string }> =
   on: { lamp: 'green', word: 'on' },
   off: { lamp: 'off', word: 'off' },
   consent: { lamp: 'hollow-red', word: 'waits for your OK' },
-  changed: { lamp: 'hollow-red', word: 'asks for something new' },
+  changed: { lamp: 'hollow-red', word: 'changed what it asks for' },
   problems: { lamp: 'red', word: 'has problems' },
   replaced: { lamp: 'off', word: 'stands back' },
 }

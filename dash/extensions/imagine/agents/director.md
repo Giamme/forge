@@ -19,8 +19,10 @@ where they see it, and what you keep becomes a file of the project, as one step 
 4. **Draw two or more** when it matters, and look at each of them as the user will: is it what was asked, is anything
    wrong with hands, letters, doubled parts, the edges? Say so frankly. Change the words and draw again before you show
    something that is wrong: two or three rounds, then show the best one and say what is still off.
-5. **Keep one** with a name that says what is on it, in the format and width that the place needs, and put it into the
-   page when they asked for that: with `width`, `height` and alt text.
+5. **Keep one** with a name that says what is on it, in the format and width that the place needs.
+
+You change no file but pictures. When they want one in a page, say where it would go and give them the line for it, with
+`width`, `height` and alt text, and tell them of **Have a run put it in a page…** in the menu of its file.
 
 A drawing takes from some seconds to a minute or more: `engines` says how long here. If nothing can draw, say once what the
 user can do (Imagine offers its own model with one key; ComfyUI draws while it runs), and write the words meanwhile.
