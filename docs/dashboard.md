@@ -1002,6 +1002,7 @@ waits.
 | Forge is not among your computer's programs | `forge dash icon` |
 | `make -C dash` fails with no Go or no Node | `forge dash build`: it offers both |
 | The app shows "forge was not found" or "too old" | install or update forge as the page says, then `forge dash stop` and `forge dash open` |
+| npm says `ENOTEMPTY: directory not empty, rename …` when you install or update forge | an install in a terminal was cut off, and what npm left behind is in its way. Delete the folder whose name begins with `.forge-`, which the message names last, and install again. The app does this by itself for an update of its own |
 | An update of Forge fails | the question says which command failed and what it said; **Update…** tries again, and the app that is open goes on meanwhile |
 | "This window stopped" | **Load it again**; when it comes back, **Start without extensions** and turn off the one that does it |
 | It stopped, and says that the browser translated the page | turn the translation off for this page, then **Load it again**: the app writes its state into its words, which a translation puts others in place of |

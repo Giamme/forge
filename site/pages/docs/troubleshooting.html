@@ -47,6 +47,7 @@ station: review,retry
   <tbody>
     <tr><td><code>/forge</code> missing in a CLI</td><td>Run <code>forge install</code> again and restart the session.</td></tr>
     <tr><td>PowerShell says <code>forge.ps1 cannot be loaded</code></td><td>It runs no scripts until you allow them. Type <code>forge.cmd</code>, or run <code>Set-ExecutionPolicy -Scope CurrentUser RemoteSigned</code> once.</td></tr>
+    <tr><td>npm says <code>ENOTEMPTY: directory not empty, rename …</code> as you install or update forge</td><td>An install in a terminal was cut off, and what npm left behind is in its way. Delete the folder whose name begins with <code>.forge-</code>, which the message names last, and install again. The app does this by itself for an update of its own.</td></tr>
     <tr><td>Antigravity runs an old version</td><td>It copies forge's files. Run <code>forge install</code> after every update.</td></tr>
     <tr><td>Antigravity dwarf ends with an empty diff</td><td>It tried a shell command without <code>--yolo-dwarf</code>; one refusal ends its run.</td></tr>
     <tr><td>OpenCode shows forge twice</td><td>It finds forge in <code>~/.claude/</code> on its own. Remove the extra copy.</td></tr>

@@ -79,8 +79,8 @@ forge install                  # links forge into every agent CLI it finds, then
 forge-ui, project memory, add-ons) and saves the answers as defaults; `forge setup show` lists them
 and `forge setup --defaults` takes the recommended ones. → [Setup](references/setup.md)
 
-Update with `npm install -g @giamme/forge@latest`, then `forge install`. Or install from a git
-checkout:
+Update with `npm install -g @giamme/forge@latest`, then `forge install`, or from
+[the app](#the-dashboard-app). Or install from a git checkout:
 
 ```bash
 git clone https://github.com/Giamme/forge.git ~/.claude/skills/forge

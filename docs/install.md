@@ -65,8 +65,10 @@ npm install -g @giamme/forge@latest
 forge install
 ```
 
-[The app](dashboard.md) tells you when a newer forge is out. **Update…** in its Settings, About runs the
-same two commands and brings the next app with them ([Updates](dashboard.md#updates)).
+With [the app](dashboard.md#updates) you need no terminal for that: it tells you when a newer forge is
+out, and **Update…** in Settings, About brings forge and the app together. You can update in a terminal
+while the app is open, on Windows too: it notices, and offers to start again. The first update, from
+0.24 or older, is made in a terminal, as those have no app.
 
 The links point into npm's global package directory, so they keep working across updates;
 `forge install` refreshes antigravity's copied plugin. Under nvm, that directory belongs to
