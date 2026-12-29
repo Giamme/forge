@@ -22,10 +22,11 @@ a=sys.argv[1:]
 if '--help' in a:
  if os.environ.get('HELPS'):
   with open(os.environ['HELPS'], 'a') as f: f.write('help\\n')
+ effort = ' --effort' if os.environ.get('CODEX_EFFORT') else ''   # codex exec has one from 0.180 on
  if 'resume' in a:   # codex exec resume --help: no -C, no -s
-  print('-m --model -c --config --json -o --output-last-message --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox'); sys.exit()
+  print('-m --model -c --config --json -o --output-last-message --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox' + effort); sys.exit()
  # --fast-mode is omitted: claude's help hides it, and preflight exempts that flag alone (#68).
- print('--resume -p --model --add-dir --effort --permission-mode --allowedTools --disallowed-tools --dangerously-skip-permissions -m -C -o -c -s --skip-git-repo-check --approve-for-me --base --uncommitted --dangerously-bypass-approvals-and-sandbox --dir --variant --auto --agent --print --print-timeout --mode --json --output-format --verbose --format --prompt-file --reasoning-effort --allow --deny --always-approve'); sys.exit()
+ print('--resume -p --model --add-dir --effort --permission-mode --allowedTools --disallowed-tools --dangerously-skip-permissions -m -C -o -c -s --skip-git-repo-check --approve-for-me --base --uncommitted --dangerously-bypass-approvals-and-sandbox --dir --variant --auto --agent --print --print-timeout --mode --json --output-format --verbose --format --prompt-file --reasoning-effort --allow --deny --always-approve'.replace(' --effort', effort if 'exec' in a else ' --effort')); sys.exit()
 p = (pathlib.Path(a[a.index('--prompt-file')+1]).read_text() if '--prompt-file' in a
      else sys.stdin.read() if '-p' in a or a[-1] == '-' else a[-1])
 # Continuing a session (`--resume <id>`, `exec resume <id>`) is a reviewer call, unless it keeps
@@ -34,14 +35,12 @@ eq = [x for x in a if x.startswith('--resume=')]
 cont = (eq[0].split('=', 1)[1] if eq else a[a.index('--resume')+1] if '--resume' in a
         else a[a.index('--')+1] if 'resume' in a and '--' in a else a[a.index('resume')+1] if 'resume' in a else None)
 qa = ('--disallowed-tools' in a or '--deny' in a or '-s' in a or 'sandbox_mode="read-only"' in a or 'review' in a
-      or (cont is not None and '--permission-mode' not in a))
+      or (cont is not None and '--permission-mode' not in a)
+      or 'your own copy of this change' in p)   # a reviewer that may repair it (--review-fixes) has no read-only flag
 name = 'a.txt' if 'TASK_a' in p else ('b.txt' if 'TASK_b' in p else ('c.txt' if 'TASK_c' in p else ('d.txt' if 'TASK_d' in p else 'change.txt')))
 # A shadow review (forge-shadow.py) is a review the run never reads; it gets its own role so
 # it never shifts the primary reviewer's call numbers or counts.
 role = ('shadow' if os.environ.get('FORGE_SHADOW') == '1' else 'qa') if qa else 'dwarf'
-with open(os.environ['CALLS'], 'a') as f: f.write(role+'\\n')
-if os.environ.get('EVENTS'):
- with open(os.environ['EVENTS'], 'a') as f: f.write(name+' '+role+' '+str(time.time())+'\\n')
 # SCENARIO is a JSON file keyed '<task>.<role>.<call number>' (task = file stem, so a.txt -> a);
 # '*' matches any task or any call. Per-key counters live in their own files because
 # decomposed tasks dispatch concurrently and must never share one. Two tasks can still
@@ -53,20 +52,30 @@ if os.environ.get('SCENARIO'):
  sp = pathlib.Path(os.environ['SCENARIO']); task = name.rsplit('.', 1)[0]
  cp = pathlib.Path(str(sp) + '.' + task + '.' + role)
  with open(str(cp) + '.lock', 'a') as lock:
-  fcntl.flock(lock, fcntl.LOCK_EX); n = int(cp.read_text() if cp.exists() else '0') + 1; cp.write_text(str(n))
+  fcntl.flock(lock, fcntl.LOCK_EX); n = int(cp.read_text() if cp.exists() else '0') + 1
+  pathlib.Path(str(cp) + '.new').write_text(str(n)); os.replace(str(cp) + '.new', str(cp))
  table = json.loads(sp.read_text()) if sp.exists() else {}
  for k in (task+'.'+role+'.'+str(n), task+'.'+role+'.*', '*.'+role+'.'+str(n), '*.'+role+'.*'):
   if k in table: sc = table[k]; break
+# Noted only once it is counted: a test that kills this as soon as it sees the call must not leave half a count,
+# which the next call would break on.
+with open(os.environ['CALLS'], 'a') as f: f.write(role+'\\n')
+if os.environ.get('EVENTS'):
+ with open(os.environ['EVENTS'], 'a') as f: f.write(name+' '+role+' '+str(time.time())+'\\n')
 if os.environ.get('TMPS'):
  with open(os.environ['TMPS'], 'a') as f: f.write(role+' '+os.environ.get('TMPDIR', '')+' '+str(os.path.isdir(os.environ.get('TMPDIR', '')))+'\\n')
 if os.environ.get('CWDS'):
  with open(os.environ['CWDS'], 'a') as f: f.write(os.getcwd()+'\\n')
+if os.environ.get('SEES'):
+ with open(os.environ['SEES'], 'a') as f: f.write(role+' '+' '.join(sorted(n for n in os.listdir('.') if n != '.git'))+'\\n')
 # 'detached': a tool command in a session of its own, holding a child, as a test runner's web server
 # does (#129). Started before any sleep, so a timeout finds it running.
 if sc.get('detached'):
  import subprocess; dp = os.environ['SCENARIO']+'.detpid'
  q = subprocess.Popen(['/bin/sh','-c','sleep 60 & echo $! > "$0.child"; wait', dp], start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
  pathlib.Path(dp).write_text(str(q.pid))
+# 'half': what the implementer has written by then, as one that is stopped in the middle of its work.
+if sc.get('half') and not qa: pathlib.Path(name).write_text(sc['half']+'\\n')
 if sc.get('sleep'): time.sleep(sc['sleep'])
 # 'continue_fails': the harness cannot continue the session it was asked to (exit 1, as claude does).
 if cont is not None and sc.get('continue_fails'):
@@ -291,7 +300,11 @@ class ForgeTests(unittest.TestCase):
   self.assertEqual(r.returncode,0,r.stdout)
   self.assertEqual((p/'verification.status').read_text().strip(),'PASS')
   self.assertIn('REQUIREMENT_SENTINEL',(p/'tasks/a/qa.input').read_text())
-  self.assertIn("Run the task's requested verification",(p/'tasks/a/dwarf.input').read_text())
+  dwarf=(p/'tasks/a/dwarf.input').read_text()
+  self.assertIn('then the tests your change affects',dwarf)
+  # A first attempt has nothing to fix, and a run of two tasks still says who owns which files.
+  self.assertIn('Implement this task in the repository.',dwarf); self.assertNotIn('Fix the findings above',dwarf)
+  self.assertIn('## Ownership and baseline',dwarf); self.assertIn('FORGE_BLOCKED',dwarf)
   self.assertIn('left to forge',(p/'tasks/a/dwarf.input').read_text())   # --verify runs the whole suite after the merge
   self.assertIn('MERGED',(p/'results.tsv').read_text())
   r=self.run_script('forge-parallel.sh','integrate',p,'--approved')
@@ -305,11 +318,13 @@ class ForgeTests(unittest.TestCase):
   self.assertTrue((p/'tasks/b/merged').exists())
   self.assertIn('previous attempt was reviewed',(p/'tasks/a/dwarf.input').read_text())
  def test_unchanged_retry_rejected(self):
+  # A retry that keeps the code has its answer judged once; the next in a row is refused without a review.
   p=self.plan(); self.env['VERDICT']='FAIL'; self.run_script('forge-parallel.sh','run',p)
-  before=(self.root/'calls').read_text().count('qa')
+  reviews=lambda: (self.root/'calls').read_text().count('qa')
+  before=reviews(); r=self.run_script('forge-parallel.sh','retry',p,'a')
+  self.assertEqual(r.returncode,5,r.stdout); self.assertEqual(before+1,reviews())
   self.env['VERDICT']='PASS'; r=self.run_script('forge-parallel.sh','retry',p,'a')
-  self.assertEqual(r.returncode,5,r.stdout)
-  self.assertEqual(before,(self.root/'calls').read_text().count('qa'))
+  self.assertEqual(r.returncode,5,r.stdout); self.assertEqual(before+1,reviews())
  def test_integration_branch_mutation_rejected(self):
   p=self.plan(); self.run_script('forge-parallel.sh','run',p)
   wt=Path((p/'wt_root').read_text().strip())/'_integration'

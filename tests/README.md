@@ -48,7 +48,8 @@ outside the allowlist above (no `cut`, `seq`, `ps`, `find`, `perl`, `setsid`).
 
 The forge-ui suite lives in `ui/tests` and runs from `ui/`:
 `(cd ui && python3 -m unittest discover -s tests)`. `tests/test_ui.py` covers the launcher
-(`forge ui`) and the runners' `--ui` flag. `tests/check.sh` runs both suites and, when `node`
+(`forge ui`) and the runners' `--ui` flag. `tests/test_dash.py` covers `forge dash` with and without the
+dashboard app's program, and the real app when one is built; the app's own tests run in `.github/workflows/dash.yml`. `tests/check.sh` runs both suites and, when `node`
 is on PATH, `node --check` on every `ui/forge_ui/static/*.js`; without `node` that syntax
 check is silently skipped.
 

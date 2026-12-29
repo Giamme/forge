@@ -23,6 +23,7 @@ from pathlib import Path
 import re
 import tempfile
 
+import forge_posix
 from forge_retro import TYPES
 
 # The error shown for a pattern. The stored text can be 2 KB; the report keeps the head.
@@ -751,7 +752,7 @@ def _atomic(path: Path, text: str) -> None:
     try:
         with os.fdopen(fd, 'w', encoding='utf-8', newline='\n') as handle:
             handle.write(text)
-        os.replace(tmp, path)
+        forge_posix.replace(tmp, path)
     except BaseException:
         try:
             os.unlink(tmp)

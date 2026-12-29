@@ -1,0 +1,348 @@
+// check.js: what is likely wrong with a model and shows without a picture: parts that hang in the air, faces in the same
+// place that flicker, lamps shut in a body, clips that jump. The page and the AI's tools say the same of it. A finding
+// is { kind, names, say }; it may well be meant, so nothing is mended by itself.
+import { valueAt } from '../anim/clip.js'
+import { boxAround, placed } from '../geo/build.js'
+import { Skin, gapOf } from '../geo/near.js'
+import { boxSize, cross, dot, isNothing, length, moved, round, sub } from '../geo/vec.js'
+import { isBright, PLAIN } from './looks.js'
+import { find, kindOf, walk } from './scene.js'
+import { unused, usersOf } from './edit.js'
+
+const MOST = 60_000 // triangles of a body that are looked at closely; of a larger one only its box
+const MANY = 1500 // bodies that are set against one another
+const PICTURE = 1 / 20 // seconds between two pictures of a film, at the most
+const LOOKS = 2000 // pairs of triangles after which it is good enough to know about how wide a gap is
+const HEAVY = 400_000 // triangles
+const FULL = 40_000 // triangles: more than a model for a web page or a game needs (skills/build)
+const TOLD = 4 // findings of one kind that are told by themselves
+const ROUND = ['sphere', 'icosphere', 'capsule', 'torus'] // shapes that lie well when they are sunk in a little
+
+const listed = (names, most = 4) => `${names.slice(0, most).join(', ')}${names.length > most ? ` and ${names.length - most} more` : ''}`
+const plain = (n) => String(round(n, Math.abs(n) < 0.01 ? 5 : 3))
+export const metres = (n) => `${plain(n)} m`
+const s = (names) => (names.length === 1 ? 's' : '')
+
+// bodies are what a scene shows, each copy by itself, with its box and its skin.
+export function bodies(scene, builder, pose) {
+  return placed(scene, builder, pose)
+    .filter(({ made }) => made?.mesh.index.length)
+    .map((one) => new Body(one))
+}
+
+class Body {
+  constructor({ object, matrix, made, material, copy }) {
+    Object.assign(this, { name: object.name, object, matrix, made, material, copy, box: boxAround([{ matrix, made }]) })
+  }
+
+  get skin() {
+    this.own ??= this.made.mesh.index.length / 3 > MOST ? null : new Skin(this.made.mesh, this.matrix)
+    return this.own
+  }
+
+  // faces are its larger flat faces, each { normal, at, area, triangles }: at is how far along the normal it lies.
+  get faces() {
+    this.flats ??= facesOf(this.made).map(({ corners }) => {
+      const to = corners.map((p) => moved(this.matrix, p))
+      const way = cross(sub(to[1], to[0]), sub(to[2], to[0]))
+      const size = length(way) || 1
+      const turned = det(this.matrix) < 0 ? -1 : 1
+      const normal = way.map((n) => (n / size) * turned)
+      return { normal, at: dot(normal, to[0]), corners: to }
+    })
+    return this.flats
+  }
+}
+
+const det = (m) => m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5])
+
+const kept = new WeakMap()
+// facesOf are the flat faces of a mesh that are a fair part of it, by its own measure: { corners }, three for each
+// triangle, those of one plane together.
+function facesOf({ mesh }) {
+  if (kept.has(mesh)) return kept.get(mesh)
+  const { positions, index } = mesh
+  const planes = new Map()
+  let whole = 0
+  if (index.length / 3 <= MOST) {
+    for (let i = 0; i < index.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((j) => [positions[index[i + j] * 3], positions[index[i + j] * 3 + 1], positions[index[i + j] * 3 + 2]])
+      const way = cross(sub(b, a), sub(c, a))
+      const size = length(way)
+      if (!(size > 0)) continue
+      const normal = way.map((n) => n / size)
+      const key = [...normal.map((n) => Math.round(n * 200)), Math.round(dot(normal, a) * 1e5)].join()
+      if (!planes.has(key)) planes.set(key, { area: 0, corners: [] })
+      const plane = planes.get(key)
+      plane.area += size / 2
+      plane.corners.push(a, b, c)
+      whole += size / 2
+    }
+  }
+  const out = [...planes.values()].filter((one) => one.area > whole * 0.02 && one.corners.length < 1500)
+  kept.set(mesh, out)
+  return out
+}
+
+const nearBoxes = (a, b, by) => [0, 1, 2].every((k) => a.min[k] <= b.max[k] + by && b.min[k] <= a.max[k] + by)
+const inBox = (a, b) => [0, 1, 2].every((k) => a.min[k] >= b.min[k] && a.max[k] <= b.max[k])
+const boxGap = (a, b) => Math.hypot(...[0, 1, 2].map((k) => Math.max(a.min[k] - b.max[k], b.min[k] - a.max[k], 0)))
+
+// check looks a model over. builder has its bodies ready (Builder.ready), and missing are the pictures on its materials that
+// cannot be read (Pictures.missing).
+export function check(scene, builder, missing = []) {
+  const out = []
+  const say = (kind, names, text) => out.push({ kind, names, say: text })
+  // several tells findings of one kind: each of the first ones by itself, the others in one line.
+  const several = (kind, list, one, more) => {
+    for (const { names, text } of list.slice(0, TOLD).map(one)) say(kind, names, text)
+    if (list.length > TOLD) say(kind, list.slice(TOLD).flatMap((each) => one(each).names), more(list.slice(TOLD)))
+  }
+  const material = (name) => scene.materials[name] ?? PLAIN
+  const all = bodies(scene, builder)
+  const whole = boxAround(all)
+  const long = Math.max(...boxSize(whole))
+
+  // ---- what does not come to be
+
+  walk(scene, (object) => {
+    const made = object.hidden ? null : builder.of(object, scene)
+    const words = made?.error ?? made?.note
+    if (words) say('broken', [object.name], words.startsWith(object.name) ? words : `${object.name}: ${words}`)
+    if (['group', 'join'].includes(kindOf(object)) && !object.children?.length) say('empty', [object.name], `${object.name} is a group with nothing in it.`)
+    return !object.join
+  })
+  for (const { name, why } of missing) say('broken', usersOf(scene, name), `The material ${name} shows without its picture: ${why}.`)
+  if (isNothing(whole)) return [...out, ...clipsOf(scene)]
+  if (long > 1000 || long < 0.002) say('size', [], `The model is ${metres(long)} long. All is measured in metres.`)
+
+  // ---- how the bodies stand to one another
+
+  const touch = Math.max(long * 0.001, 1e-6)
+  // A 3D file that is only looked at stands where it likes.
+  const ground = (scene.world.ground ?? 'shadow') !== 'none' && scene.floor === undefined
+  if (all.length <= MANY) {
+    const sorted = all.slice().sort((a, b) => a.box.min[0] - b.box.min[0])
+    const pairs = []
+    sorted.forEach((a, i) => {
+      for (let j = i + 1; j < sorted.length && sorted[j].box.min[0] <= a.box.max[0] + touch; j++) if (nearBoxes(a.box, sorted[j].box, touch)) pairs.push([a, sorted[j]])
+    })
+    const groups = new Together(all)
+    const inside = new Map() // a body that lies wholly in another -> that one
+    const twins = []
+    for (const [a, b] of pairs) {
+      if (a.made.key === b.made.key && a.matrix.every((n, i) => Math.abs(n - b.matrix[i]) < 1e-6)) {
+        twins.push([a, b])
+        groups.join(a, b)
+        continue
+      }
+      // One that lies wholly in another has all its points there; one is looked at before the two are set against each other.
+      const [one, other] = [[a, b], [b, a]].find(([small, large]) => !large.made.open && large.skin && small.skin && inBox(small.box, large.box) && large.skin.holds([...small.skin.points.subarray(0, 3)])) ?? []
+      if (!one && groups.of(a) === groups.of(b)) continue
+      if (a.skin && b.skin && !gapOf(a.skin, b.skin, { stop: touch, most: touch })) {
+        if (!one) continue
+        if (!inside.has(one)) inside.set(one, other)
+      }
+      groups.join(a, b)
+    }
+    several('twins', twins, ([a, b]) => ({ names: [...new Set([a.name, b.name])], text: `${b.name} is in the very same place as ${a.name === b.name ? 'another copy of it' : a.name}: move one of them, or take it away.` }), (list) => `${list.length} more objects are in the very same place as another.`)
+    const shut = [...inside].filter(([, other]) => !isBright(material(other.material)))
+    several('hidden', shut, ([one, other]) => ({ names: [one.name], text: `${one.name} lies wholly inside ${other.name}, where nobody sees it.` }), (list) => `${list.length} more lie wholly inside others.`)
+    loose(all, groups, { whole, touch, ground, flies: flying(scene), several, say })
+    flicker(pairs, { long, ground, floor: whole.min[1], several, material })
+  }
+
+  // ---- the ground, the lamps, the clips, the rest
+
+  if (ground) {
+    // A stone or a cloud of dust that is sunk in a little lies on the ground; one that is sunk to its middle was put there
+    // without a thought of it.
+    const sunk = ({ object, box }) => ROUND.includes(object.shape) && -box.min[1] < (box.max[1] - box.min[1]) * 0.45
+    const deep = [...new Set(all.filter((one) => one.box.min[1] < -Math.max(touch * 4, long * 0.004) && !sunk(one)).map((one) => one.name))]
+    if (deep.length) say('under', deep, `${listed(deep)} reach${deep.length === 1 ? 'es' : ''} into the ground, down to ${metres(Math.min(...all.filter((one) => deep.includes(one.name)).map((one) => one.box.min[1])))}. The ground is at 0.`)
+  }
+  for (const { object, matrix } of placed(scene, builder)) {
+    if (object.light !== 'point' && object.light !== 'spot') continue
+    const at = [matrix[12], matrix[13], matrix[14]]
+    const over = all.find((one) => !one.made.open && one.skin && !isBright(material(one.material)) && one.skin.holds(at))
+    if (over) say('dark', [object.name, over.name], `${object.name} stands inside ${over.name}, which lets no light out: move it out, or give ${over.name} a material that glows or lets light through.`)
+  }
+  out.push(...clipsOf(scene))
+  const weights = new Map()
+  for (const { name, made } of all) weights.set(name, (weights.get(name) ?? 0) + made.mesh.index.length / 3)
+  const most = [...weights].sort((a, b) => b[1] - a[1]).slice(0, 3)
+  const triangles = [...weights.values()].reduce((sum, n) => sum + n, 0)
+  const thousands = (n) => Math.round(n / 1000)
+  if (triangles > HEAVY) {
+    say('heavy', most.map(([name]) => name), `It has ${thousands(triangles)} thousand triangles, which is much for a web page or a phone. Most are in ${most.map(([name, n]) => `${name} (${thousands(n)} thousand)`).join(', ')}: detail makes them fewer.`)
+  } else if (triangles > FULL && weights.size > 1 && most[0][1] > triangles / 2) {
+    say('heavy', [most[0][0]], `${most[0][0]} alone has ${thousands(most[0][1])} thousand triangles, ${Math.floor((most[0][1] / triangles) * 100)} % of all. Where that does not show, detail "low", fewer sides or steps, or wider bumps make them fewer.`)
+  }
+  const spare = unused(scene)
+  if (spare.length) say('unused', [], `Nothing is made of ${listed(spare)}.`)
+  return out
+}
+
+// Together keeps which bodies hold together.
+class Together {
+  constructor(all) {
+    this.up = new Map(all.map((one) => [one, one]))
+  }
+
+  of(one) {
+    let top = one
+    while (this.up.get(top) !== top) top = this.up.get(top)
+    while (this.up.get(one) !== top) [one] = [this.up.get(one), this.up.set(one, top)]
+    return top
+  }
+
+  join(a, b) {
+    this.up.set(this.of(a), this.of(b))
+  }
+}
+
+// flying are the names of what a clip carries through the air, or has come out of nothing, with all that lies in it: a
+// rocket, a ball, steam. That it touches nothing is meant.
+function flying(scene) {
+  const go = new Set(Object.values(scene.clips).flatMap(({ tracks }) => Object.keys(tracks).filter((name) => tracks[name].position || away(tracks[name]))))
+  const out = new Set()
+  walk(scene, (object, parent) => void (go.has(object.name) || out.has(parent?.name) ? out.add(object.name) : null))
+  return out
+}
+
+// jumps says whether what plays over and over is elsewhere when it begins again. What goes on as it went is not: movements
+// that come from films end a picture short of where they began.
+function jumps(field, keys, length) {
+  const turns = field === 'rotation'
+  const [first, last, before] = [keys[0][1], keys[keys.length - 1][1], valueAt(keys, Math.max(0, length - PICTURE))]
+  return first.some((n, k) => {
+    const off = turns ? ((((n - last[k]) % 360) + 540) % 360) - 180 : n - last[k]
+    const pace = last[k] - before[k]
+    return Math.abs(off) > (turns ? 0.1 : 1e-4) && !(off * pace > 0 && Math.abs(off) <= Math.abs(pace))
+  })
+}
+
+// away says whether something has shrunk to nothing when its clip begins or ends.
+const away = ({ scale }) => !!scale && [scale[0], scale[scale.length - 1]].some(([, size]) => Math.min(...size.map(Math.abs)) < 0.02)
+
+// loose finds what touches nothing of the rest: a leg that ends short of its table.
+function loose(all, groups, { whole, touch, ground, flies, several, say }) {
+  const parts = new Map()
+  for (const one of all) {
+    const top = groups.of(one)
+    parts.set(top, [...(parts.get(top) ?? []), one])
+  }
+  const lists = [...parts.values()]
+  const low = (list) => Math.min(...list.map((one) => one.box.min[1]))
+  const stands = ground ? lists.filter((list) => low(list) <= touch * 2) : []
+  const names = (list) => [...new Set(list.map((one) => one.name))]
+  if (ground && !stands.length && !all.every((one) => flies.has(one.name))) {
+    const high = whole.min[1]
+    if (high < (whole.max[1] - whole.min[1]) * 0.5) say('hangs', [], `All of it hangs ${metres(high)} over the ground.`)
+  }
+  const size = (list) => boxSize(boxAround(list)).reduce((sum, n) => sum + n, 0)
+  const firm = new Set(stands.length ? stands : [lists.reduce((a, b) => (size(b) > size(a) ? b : a))])
+  const off = lists.filter((list) => !firm.has(list) && !list.every((one) => flies.has(one.name)))
+  several(
+    'loose',
+    off,
+    (list) => {
+      const own = names(list)
+      const near = nearest(list, all.filter((one) => !list.includes(one)), { looks: LOOKS })
+      const many = all.filter((one) => one.name === own[0]).length
+      const who = own.length === 1 && many > list.length ? `${list.length} of the ${many} copies of ${own[0]}` : listed(own)
+      return { names: own, text: `${who} touch${own.length === 1 && list.length === 1 ? 'es' : ''} nothing else${near ? `: ${metres(near.far)} are between ${near.from.name} and ${near.to.name}, which ${near.from.name === near.to.name ? 'is its nearest copy' : 'is nearest'}` : ''}.` }
+    },
+    (list) => `${list.length} more parts touch nothing else: ${listed(list.flatMap(names), 12)}.`,
+  )
+}
+
+// nearest is the smallest gap between some bodies and others: { far, from, to }. looks is as in gapOf.
+export function nearest(some, others, { looks } = {}) {
+  const pairs = some.flatMap((a) => others.map((b) => ({ from: a, to: b, far: boxGap(a.box, b.box) }))).sort((a, b) => a.far - b.far)
+  let best = null
+  for (const pair of pairs.slice(0, 12)) {
+    if (best && pair.far >= best.far) break
+    const gap = pair.from.skin && pair.to.skin ? gapOf(pair.from.skin, pair.to.skin, { most: best?.far ?? Infinity, looks }) : pair
+    if (gap && (!best || gap.far < best.far)) best = { ...pair, far: gap.far, places: [gap.from, gap.to] }
+  }
+  return best
+}
+
+// flicker finds faces of two bodies that lie in the same place and look the same way: which of them is seen changes from
+// one point of the picture to the next.
+function flicker(pairs, { long, ground, floor, several, material }) {
+  const found = new Map()
+  for (const [a, b] of pairs) {
+    if (a.material === b.material || JSON.stringify(material(a.material)) === JSON.stringify(material(b.material))) continue
+    for (const one of a.faces) {
+      if (ground && one.normal[1] < -0.999 && Math.abs(-one.at - floor) < long * 0.001) continue // what stands on the ground
+      for (const two of b.faces) {
+        if (dot(one.normal, two.normal) < 0.99999 || Math.abs(one.at - two.at) > long * 0.0002) continue
+        if (shared(one, two) > long * long * 0.0002) found.set([a.name, b.name].sort().join('\n'), [a, b])
+      }
+    }
+  }
+  several('flicker', [...found.values()], ([a, b]) => ({ names: [a.name, b.name], text: `${a.name} and ${b.name} have a face in the same place, and it flickers between the two: move one a millimetre out, or make them one body.` }), (list) => `${list.length} more pairs have faces in the same place.`)
+}
+
+// shared is how much of a plane two faces in it both cover.
+function shared(one, two) {
+  const across = Math.abs(one.normal[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]
+  const u = cross(across, one.normal)
+  const v = cross(one.normal, u)
+  const flat = ({ corners }) => {
+    const all = corners.map((p) => [dot(p, u), dot(p, v)])
+    return Array.from({ length: all.length / 3 }, (_, i) => {
+      const [a, b, c] = all.slice(i * 3, i * 3 + 3)
+      return area([a, b, c]) < 0 ? [a, c, b] : [a, b, c]
+    })
+  }
+  const [a, b] = [flat(one), flat(two)]
+  let sum = 0
+  for (const first of a) for (const second of b) sum += Math.max(0, area(clipped(first, second)))
+  return sum
+}
+
+const area = (p) => p.reduce((sum, [x, y], i) => sum + x * p[(i + 1) % p.length][1] - p[(i + 1) % p.length][0] * y, 0) / 2
+
+// clipped is what of a polygon lies in a triangle; both go round counter-clockwise.
+function clipped(polygon, triangle) {
+  let out = polygon
+  for (let i = 0; i < 3 && out.length; i++) {
+    const [[ax, ay], [bx, by]] = [triangle[i], triangle[(i + 1) % 3]]
+    const side = ([x, y]) => (bx - ax) * (y - ay) - (by - ay) * (x - ax)
+    const next = []
+    out.forEach((p, k) => {
+      const q = out[(k + 1) % out.length]
+      const [a, b] = [side(p), side(q)]
+      if (a >= 0) next.push(p)
+      if ((a > 0 && b < 0) || (a < 0 && b > 0)) next.push([p[0] + ((q[0] - p[0]) * a) / (a - b), p[1] + ((q[1] - p[1]) * a) / (a - b)])
+    })
+    out = next
+  }
+  return out
+}
+
+// clipsOf finds what is likely wrong with the clips.
+function clipsOf(scene) {
+  const out = []
+  for (const [clip, { length, play = 'loop', tracks }] of Object.entries(scene.clips)) {
+    if (!Object.keys(tracks).length) out.push({ kind: 'still', names: [], say: `Nothing moves in the clip ${clip}.` })
+    const hidden = Object.keys(tracks).filter((name) => find(scene, name)?.object.hidden)
+    if (hidden.length) out.push({ kind: 'unseen', names: hidden, say: `The clip ${clip} moves ${listed(hidden)}, which ${hidden.length === 1 ? 'is' : 'are'} hidden.` })
+    if (play !== 'loop') continue
+    // What has shrunk to nothing when the clip ends comes anew without a jump.
+    const jump = Object.entries(tracks).flatMap(([name, fields]) => (!away(fields) && Object.entries(fields).some(([field, keys]) => jumps(field, keys, length)) ? [name] : []))
+    if (jump.length) out.push({ kind: 'jump', names: jump, say: `${listed(jump)} jump${s(jump)} each time the clip ${clip} begins again: end as it began, or have it play once or swing.` })
+  }
+  return out
+}
+
+// fresh are the findings that were not there before. A gap that is wider now, or to another part, is still the same one.
+const MEASURED = ['size', 'hidden', 'loose', 'hangs', 'under', 'heavy']
+export const fresh = (now, before) => {
+  const same = ({ kind, names, say }) => (MEASURED.includes(kind) ? [kind, ...names].join('\n') : say)
+  const known = new Set(before.map(same))
+  return now.filter((one) => !known.has(same(one)))
+}

@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "forge-findings.py"
 sys.path.insert(0, str(ROOT / "scripts"))
 import forge_identity  # noqa: E402
+import forge_proc  # noqa: E402
 import forge_registry  # noqa: E402
 import forge_side  # noqa: E402
 from forge_findings import triage  # noqa: E402
@@ -253,6 +254,26 @@ class InProcess(Base):
         self.assertEqual(len(self.prompts), 1)
         self.assertFalse((self.dest() / "proposals.json").exists())
 
+    def test_a_failed_triage_keeps_what_the_harness_said(self):
+        def busy(dest, _repo, _prompt, _spec, timeout=3600):
+            (Path(dest) / "side.infra").write_text("class=capacity\nretry_after=\ndetail=API Error:  529 overloaded\nrc=1\n")
+            return {"ok": False, "last": "something else", "dir": str(dest), "reason": "error"}
+
+        with patch.object(forge_side, "run_triage", busy):
+            self.assertEqual(self.triage()[0], 1)
+        status = json.loads(self.main("triage-status", self.repo, "--json")[1])
+        self.assertEqual((status["reason"], status["detail"]), ("error", "API Error: 529 overloaded"))
+        self.assertIn("failed (error: API Error: 529 overloaded)", self.main("triage-status", self.repo)[1])
+        # Without that file, the first line it answered; a long one is cut.
+        self.replies = [{"ok": False, "last": "\n  Please sign in  \nmore", "dir": None, "reason": "error"},
+                        {"ok": False, "last": None, "dir": None, "reason": "error"}, "x" * 900, "x" * 900]
+        for want in ("Please sign in", None):
+            self.assertEqual(self.triage()[0], 1)
+            self.assertEqual(json.loads(self.main("triage-status", self.repo, "--json")[1]).get("detail"), want)
+        self.assertEqual(self.triage()[0], 1)
+        status = json.loads(self.main("triage-status", self.repo, "--json")[1])
+        self.assertEqual((status["reason"], len(status["detail"])), ("no-proposals-block", triage.MAX_DETAIL))
+
     def test_a_crash_in_the_job_is_a_failed_state(self):
         self.replies = []   # fake_model raises IndexError
         code, out, _ = self.triage()
@@ -300,6 +321,15 @@ class InProcess(Base):
         self.assertEqual(self.calls, [])
 
     # --- refusals ---
+
+    def test_a_triage_with_nothing_open_calls_no_model(self):
+        for row in self.rows():
+            self.assertEqual(self.cli("dismiss", str(self.repo), row["fp"], "--reason", "no").returncode, 0)
+        code, _out, err = self.triage()
+        self.assertEqual(code, 3)
+        self.assertIn("no finding of this repository is open", err)
+        self.assertEqual((self.calls, self.prompts), ([], []))
+        self.assertFalse(forge_side.triage_home(self.ident()["key"]).exists())
 
     def test_a_running_triage_refuses_a_second_start(self):
         self.replies = [block([])]
@@ -403,6 +433,10 @@ class InProcess(Base):
         state["pid"] = os.getpid()
         (self.dest() / "state.json").write_text(json.dumps(state))
         self.assertEqual(json.loads(self.main("triage-status", self.repo, "--json")[1])["state"], "running")
+        # But for another program that has that number since the computer was started again.
+        state["id"] = "the triage before it"
+        (self.dest() / "state.json").write_text(json.dumps(state))
+        self.assertEqual(json.loads(self.main("triage-status", self.repo, "--json")[1])["reason"], "lost")
 
     def test_the_state_is_running_while_the_model_works(self):
         seen = {}
@@ -415,6 +449,7 @@ class InProcess(Base):
         with patch.object(forge_side, "run_triage", watch):
             self.assertEqual(self.triage()[0], 0)
         self.assertEqual((seen["state"]["state"], seen["state"]["pid"], seen["done"]), ("running", os.getpid(), False))
+        self.assertEqual(seen["state"]["id"], forge_proc.process_identity(os.getpid()))
         self.assertEqual((seen["state"]["findings"], seen["state"]["spec"], seen["state"]["actor"]),
                          (3, "sol:high", "cli"))
         self.assertRegex(seen["state"]["started"], r"^\d{4}-")
@@ -596,7 +631,7 @@ class FakeModel(unittest.TestCase):
         for done in (self.state / "forge" / "triage").glob("*/*/state.json"):
             try:
                 pid = json.loads(done.read_text()).get("pid")
-                if triage.alive(pid) and not (done.parent / "done").exists():
+                if forge_proc.pid_alive(pid) and not (done.parent / "done").exists():
                     os.kill(pid, 15)
             except (OSError, ValueError):
                 pass
@@ -629,7 +664,7 @@ class FakeModel(unittest.TestCase):
         state = json.loads((dest / "state.json").read_text())
         self.assertEqual((state["state"], state["findings"], state["spec"]), ("running", 1, "sol"))
         self.assertNotEqual(state["pid"], os.getpid())
-        self.assertTrue(triage.alive(state["pid"]))
+        self.assertEqual(state["id"], forge_proc.process_identity(state["pid"]))
         self.assertIn(fp, (dest / "findings.json").read_text())
         # Running: status says so, and a second start is refused.
         status = json.loads(self.forge("triage-status", self.repo, "--json").stdout)

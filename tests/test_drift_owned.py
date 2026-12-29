@@ -96,6 +96,27 @@ class DriftIntoOwnedFileTests(unittest.TestCase):
         self.assertIn('docs/b.md', (tdir / 'committed.diff').read_text())
         self.assertNotIn('Dropped from this diff', (tdir / 'qa.input').read_text())
 
+    def test_the_whole_repository_declared_leaves_nothing_undeclared(self):
+        # A one-task run declares `.`: listing every file it touched as undeclared made each review argue scope.
+        p = self.plan_of([('a', '-', '.')])
+        self.scenario({'a.dwarf.1': {'files': {'src/new.txt': 'a\n', 'notes.md': 'a\n'}}})
+        r = self.run_script('forge-parallel.sh', 'run', p)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        tdir = p / 'tasks' / 'a'
+        self.assertFalse((tdir / 'drift.txt').exists())
+        self.assertNotIn('Scope note', (tdir / 'qa.input').read_text())
+        self.assertNotIn('undeclared', r.stdout)
+
+    def test_a_directory_declared_with_a_trailing_slash_covers_its_files(self):
+        p = self.plan_of([('a', '-', 'src/')])
+        self.scenario({'a.dwarf.1': {'files': {'src/new.txt': 'a\n', 'notes.md': 'a\n'}}})
+        r = self.run_script('forge-parallel.sh', 'run', p)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        # The fake implementer also writes its usual change file at the root, as undeclared as notes.md.
+        drift = (p / 'tasks' / 'a' / 'drift.txt').read_text().split()
+        self.assertIn('notes.md', drift)
+        self.assertNotIn('src/new.txt', drift)
+
 
 if __name__ == '__main__':
     unittest.main()

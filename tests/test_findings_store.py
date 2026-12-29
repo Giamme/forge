@@ -491,6 +491,120 @@ class MigrationTests(StoreCase):
         self.assertEqual(store.load(self.ident), {})
 
 
+class NameTests(StoreCase):
+    """A fingerprint counts the repository's GitHub name in: what was recorded goes along when it gets another."""
+    ONE, TWO = ('a.py', 'A race.'), ('b.py', 'The same race.')
+
+    def fps(self, name, *found):
+        return [forge_findings.fingerprint(name, *f) for f in found or (self.ONE, self.TWO)]
+
+    def record_two(self, name=''):
+        one, two = self.fps(name)
+        store.set_status(self.ident, [one], 'dismissed', 'ui', reason='noise')
+        store.add_tags(self.ident, [one], ['ui'], 'ui')
+        store.mark_duplicate(self.ident, two, one, 'cli')
+
+    def carried(self, name, found=None, **how):
+        return store.carried(self.ident, name, [self.ONE, self.TWO] if found is None else found, **how)
+
+    def said(self, entries, name):
+        """What `entries` say of the two findings under the fingerprints of `name`, and nothing else."""
+        one, two = self.fps(name)
+        self.assertEqual(set(entries), {one, two})
+        self.assertEqual(entries[two]['duplicate_of'], one)
+        return entries[one]['status'], entries[one]['reason'], entries[one]['tags'], entries[two]['status']
+
+    KEPT = ('dismissed', 'noise', ['ui'], 'duplicate')
+
+    def test_a_first_name_a_new_one_and_the_old_one_again(self):
+        self.record_two()
+        for name, names in (('o/r', ['o/r']), ('acme/app', ['acme/app', 'o/r']), ('O/R', ['O/R', 'acme/app'])):
+            before, lines = self.stored()['findings'], len(self.log_lines())
+            entries, earlier = self.carried(name)
+            self.assertEqual(self.said(entries, name), self.KEPT)
+            self.assertEqual(self.stored(), {'version': 1, 'findings': entries, 'names': names})
+            self.assertNotIn(name.lower(), [n.lower() for n in earlier])
+            self.assertIn('', earlier)
+            self.assertEqual({(line['from'], line['fp'], line['op']) for line in self.log_lines()[lines:]},
+                             {(fp, self.fps(name)[i], 'renamed') for i, old in enumerate(self.fps(earlier[0]))
+                              for fp in before if fp == old})
+            with patch.object(store, '_write_record') as write:         # once for each name
+                self.assertEqual(self.carried(name), (entries, earlier))
+            write.assert_not_called()
+
+    def test_without_a_name_now_the_answer_is_right_and_nothing_is_written(self):
+        self.record_two('o/r')
+        self.carried('o/r')
+        before = self.stored()
+        self.assertEqual(self.said(self.carried('')[0], ''), self.KEPT)
+        self.assertEqual(self.said(self.carried('acme/app', keep=False)[0], 'acme/app'), self.KEPT)
+        self.assertEqual(self.stored(), before)
+
+    def test_a_finding_that_is_not_known_now_goes_along_when_it_is(self):
+        self.record_two()
+        one, two = self.fps('o/r')
+        entries, _ = self.carried('o/r', [self.ONE])
+        self.assertEqual(set(entries), {one, self.fps('')[1]})
+        self.assertEqual(entries[self.fps('')[1]]['duplicate_of'], one)
+        self.assertEqual(self.said(self.carried('o/r')[0], 'o/r'), self.KEPT)
+
+    def test_of_two_entries_for_one_finding_the_later_counts_with_what_only_the_earlier_says(self):
+        old, new = self.fps('', self.ONE)[0], self.fps('o/r', self.ONE)[0]
+        store.set_status(self.ident, [old], 'dismissed', 'ui', reason='noise')
+        store.set_note(self.ident, old, 'see the talk', 'ui')
+        store.add_tags(self.ident, [new], ['later'], 'ui')              # says nothing about the state
+        entry = self.carried('o/r', keep=False)[0][new]
+        self.assertEqual((entry['status'], entry['reason'], entry['note'], entry['tags']),
+                         ('dismissed', 'noise', 'see the talk', ['later']))
+        store.set_status(self.ident, [new], 'fixed', 'ui', commit=SHA)
+        entry = self.carried('o/r')[0][new]
+        self.assertEqual((entry['status'], entry['commit'], entry.get('reason'), entry['note']),
+                         ('fixed', SHA, None, 'see the talk'))
+
+    def test_the_old_dismissals_go_along_and_their_file_stays(self):
+        old, new = self.fps('', self.ONE)[0], self.fps('o/r', self.ONE)[0]
+        self.findings.mkdir(parents=True)
+        path = self.findings / f"{self.ident['key']}.json"
+        path.write_text(json.dumps({old: {'at': 1, 'reason': 'old'}, FP: {'at': 1, 'reason': 'another'}}))
+        before = path.read_text()
+        self.assertEqual(self.carried('o/r')[0][new]['reason'], 'old')
+        self.assertEqual(list(self.stored()['findings']), [new])        # FP is not known here: it stays where it is
+        store.set_status(self.ident, [new], 'open', 'ui')
+        self.assertEqual(self.carried('o/r')[0][new]['status'], 'open')
+        self.assertEqual(path.read_text(), before)
+
+    def test_a_busy_record_answers_at_once_and_is_written_later(self):
+        self.record_two()
+        before = self.stored()
+        with store.lock(self.ident), patch.object(store.time, 'sleep', side_effect=AssertionError('waits')):
+            self.assertEqual(self.said(self.carried('o/r')[0], 'o/r'), self.KEPT)
+            self.assertEqual(self.stored(), before)
+            self.carried('o/r', locked=True)
+        self.assertEqual(self.said(self.stored()['findings'], 'o/r'), self.KEPT)
+
+    def test_only_the_names_given_are_looked_under(self):
+        self.record_two('o/r')
+        self.carried('o/r')
+        entries, earlier = self.carried('acme/app', earlier=[''], keep=False)
+        self.assertEqual((set(entries), earlier), (set(self.fps('o/r')), ['']))
+
+    def test_a_change_writes_the_name_of_the_repository_down(self):
+        git(self.repo, 'remote', 'add', 'origin', 'git@github.com:o/r.git')
+        self.record_two('o/r')
+        self.assertEqual(self.stored()['names'], ['o/r'])
+        git(self.repo, 'remote', 'set-url', 'origin', 'https://github.com/acme/app.git')
+        self.assertEqual(self.said(self.carried('acme/app')[0], 'acme/app'), self.KEPT)
+
+    def test_names_that_are_none_are_left_out_and_a_file_is_not_made_for_a_name(self):
+        self.assertEqual(self.carried('o/r'), ({}, ['']))
+        self.assertEqual(self.files(), [])
+        self.record_two()
+        data = self.stored()
+        for names in (['o/r', 5, 'word', 'a b/c', '/x'], 'o/r', {'o/r': 1}):
+            self.record.write_text(json.dumps(dict(data, names=names)))
+            self.assertEqual(self.carried('', keep=False)[1], ['o/r'] if isinstance(names, list) else [])
+
+
 class DefaultTagTests(unittest.TestCase):
     def test_default_tags(self):
         cases = {

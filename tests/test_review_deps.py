@@ -4,12 +4,15 @@ Through the real runners with the fake CLI: the link must hold the attempt's cop
 stay out of the reviewed change, and leave a repo with no dependency directories as it was."""
 import dataset_isolation  # noqa: F401  keeps the run dataset out of the developer's store
 import importlib.util
+import json
 import os
 from pathlib import Path
 import subprocess
+import time
 import unittest
 
 import test_forge as fixtures
+import test_ran
 
 SETUP = 'mkdir -p node_modules/dep && echo attempt > node_modules/dep/marker'
 COULD_NOT_RUN = 'FORGE_TESTS: COULD NOT RUN — the browser suite needs a display'
@@ -307,6 +310,60 @@ class ReviewDepsTests(unittest.TestCase):
         self.assertIn('partial: typecheck:tests stopped after 5m', r_rev.stdout)
         out = sorted(p.glob('final-review-*'))[-1]
         self.assertIn('no separate test-minute cap', (out / 'qa.input').read_text())
+
+
+class ImplementersRunsTests(unittest.TestCase):
+    """What the implementer ran on its finished change is in the reviewer's prompt (forge-ran.py): the fake implementer's
+    own output is the log it comes from."""
+    setUp = fixtures.ForgeTests.setUp
+    git = fixtures.ForgeTests.git
+    run_script = fixtures.ForgeTests.run_script
+    scenario = fixtures.ForgeTests.scenario
+    solo = fixtures.ForgeTests.solo
+
+    NONE = 'Forge ran no tests of its own on this attempt'
+
+    def log(self, command):
+        # The result message last, as the real CLI writes it: the times are far after any edit of the test.
+        return test_ran.claude([(command, '2 passed', 3600, False)], time.time()) + json.dumps(
+            {'type': 'result', 'is_error': False, 'result': 'implemented', 'usage': {'input_tokens': 1, 'output_tokens': 1}})
+
+    def plan(self, scenario):
+        self.scenario(scenario)
+        p = self.root / 'plan'; p.mkdir()
+        (p / 'tasks.tsv').write_text('a\t-\tlow\ta.txt\topus\topus\tA\n')
+        (p / 'tasks/a').mkdir(parents=True)
+        (p / 'tasks/a/prompt.md').write_text('Implement change. TASK_a')
+        r = self.run_script('forge-parallel.sh', 'plan', p, '--repo', self.repo, '--no-memory')
+        self.assertEqual(r.returncode, 0, r.stdout)
+        return p
+
+    def test_a_tasks_reviewer_gets_it(self):
+        p = self.plan({'a.dwarf.*': {'stdout': self.log('pytest tests/test_a.py')}})
+        r = self.run_script('forge-parallel.sh', 'run', p)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        prompt = (p / 'tasks/a/qa.input').read_text()
+        self.assertIn('$ pytest tests/test_a.py\n2 passed\n', prompt)
+        self.assertNotIn(self.NONE, prompt)
+
+    def test_a_retrys_reviewer_gets_the_retrys(self):
+        p = self.plan({'a.dwarf.1': {'stdout': self.log('pytest first')}, 'a.dwarf.2': {'content': 'fixed'},
+                       'a.qa.1': {'verdict': 'FAIL', 'findings': '- [P1][CONFIRMED] a.txt:1 — broken'}})
+        self.assertEqual(self.run_script('forge-parallel.sh', 'run', p).returncode, 5)
+        self.assertIn('$ pytest first\n', (p / 'tasks/a/qa.input').read_text())
+        r = self.run_script('forge-parallel.sh', 'retry', p, 'a')
+        self.assertEqual(r.returncode, 0, r.stdout)
+        prompt = (p / 'tasks/a/qa.input').read_text()
+        self.assertNotIn('pytest first', prompt)
+        self.assertIn(self.NONE, prompt)
+
+    def test_a_solo_reviewer_gets_it(self):
+        self.scenario({'*.dwarf.*': {'stdout': self.log('make check')}})
+        r = self.solo('--dwarf', 'opus', '--qa', 'opus')
+        self.assertEqual(r.returncode, 0, r.stdout)
+        prompt = (self.root / 'solo/qa.input').read_text()
+        self.assertIn('$ make check\n2 passed\n', prompt)
+        self.assertNotIn(self.NONE, prompt)
 
 
 if __name__ == '__main__':

@@ -1,0 +1,5 @@
+node_modules/
+# The build goes to dist/ and is embedded in the binary; only dist/.keep is committed.
+dist/*
+!dist/.keep
+*.tsbuildinfo

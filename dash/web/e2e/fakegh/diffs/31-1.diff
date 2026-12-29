@@ -1,0 +1,47 @@
+diff --git a/src/checkout/pay.test.ts b/src/checkout/pay.test.ts
+new file mode 100644
+index 0000000..0b8121c
+--- /dev/null
++++ b/src/checkout/pay.test.ts
+@@ -0,0 +1,19 @@
++import { expect, test, vi } from 'vitest'
++import { api } from '../api'
++import { cart } from './cart'
++import { pay } from './pay'
++
++const lamp = { id: 'lamp-3', price: 8900, count: 1 }
++
++test('a payment that fails leaves the cart as it was', async () => {
++  cart.add(lamp)
++  vi.spyOn(api, 'post').mockResolvedValue({ status: 402, body: { code: 'card_declined' } })
++  expect((await pay({ token: 't' })).ok).toBe(false)
++  expect(cart.items()).toEqual([lamp])
++})
++
++test('an order empties the cart', async () => {
++  vi.spyOn(api, 'post').mockResolvedValue({ status: 201, body: { id: '1042' } })
++  expect(await pay({ token: 't' })).toEqual({ ok: true, order: '1042' })
++  expect(cart.items()).toEqual([])
++})
+diff --git a/src/checkout/pay.ts b/src/checkout/pay.ts
+index 0c9fa85..70ff1ec 100644
+--- a/src/checkout/pay.ts
++++ b/src/checkout/pay.ts
+@@ -4,14 +4,15 @@ import { cart } from './cart'
+ 
+ export type Result = { ok: true; order: string } | { ok: false; why: string }
+ 
+-// pay charges the card and makes the order.
++// pay charges the card and makes the order. The cart is emptied once the order is there, so that a payment
++// that fails leaves everything where it was.
+ export async function pay(card: Card): Promise<Result> {
+   const items = cart.items()
+-  cart.clear()
+   const answer = await api.post('/orders', { items, card: card.token })
+   if (answer.status !== 201) {
+     return { ok: false, why: 'The payment failed' }
+   }
++  cart.clear()
+   return { ok: true, order: answer.body.id }
+ }
+ 

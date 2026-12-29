@@ -8,8 +8,9 @@ turns this on for a sampled share of reviewed attempts (`--shadow-rate`, default
   forge-shadow.py run --plan P --task ID --worktree W --base B --reviewed R --attempt N --qa SPEC [--yolo]
       Started in the background by the task, just before the primary review. Exits at once
       unless this attempt is sampled. Otherwise it builds its own review snapshot and run
-      dir under <plan>/shadow/<id>/<attempt>-<k>/, reviews a byte-identical copy of the
-      primary's qa.input, and returns. Never exits nonzero.
+      dir under <plan>/shadow/<id>/<attempt>-<k>/, reviews a copy of the primary's qa.input
+      (without the instructions of plan --review-fixes: nobody takes a shadow's repairs), and
+      returns. Never exits nonzero.
   forge-shadow.py preflight --plan P
       Which listed shadow specs resolve here; writes <plan>/shadow_qa.ok. A spec that
       cannot run here is skipped. A fast-tier refusal stops the run with dispatch's
@@ -36,9 +37,9 @@ from __future__ import annotations
 import argparse
 import functools
 import hashlib
+import importlib.util
 import json
 import os
-import shutil
 import signal
 import subprocess
 import sys
@@ -57,6 +58,14 @@ ARTIFACT = SCRIPTS / 'forge-artifact.sh'
 SHADOW_GRACE_S = float(os.environ.get('FORGE_SHADOW_GRACE_S') or 300)
 STOP_WAIT_S = 10
 PREPARE_TIMEOUT_S = 120
+
+
+def contract():
+    """forge-contract.py, loaded by path: its file name is not importable."""
+    spec = importlib.util.spec_from_file_location('forge_contract', SCRIPTS / 'forge-contract.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def service_tier_args(plan: Path, role: str) -> list[str]:
@@ -239,7 +248,15 @@ def run(args) -> int:
         # The prompt is the primary's, so this checkout has to hold what it says.
         bash('forge_review_deps', args.worktree, str(review), os.devnull)
         before = bash('forge_fingerprint', str(review), '--tracked').stdout.strip()
-        shutil.copyfile(Path(args.tdir) / 'qa.input', out / 'qa.input')
+        text = (Path(args.tdir) / 'qa.input').read_bytes().decode('utf-8', 'surrogateescape')
+        if (plan / 'review_fixes').exists():
+            # A primary that fixes what it finds is told so in its prompt. A shadow that did the same would change
+            # its snapshot, and its review would not count.
+            text = contract().without_fixes(text)
+        if not bash('forge_quick_review', spec).stdout.strip():
+            # A primary at low effort is told to be quick: that would hide what the shadow's effort buys.
+            text = contract().without_quick(text)
+        (out / 'qa.input').write_bytes(text.encode('utf-8', 'surrogateescape'))
         env = dict(os.environ, FORGE_SHADOW='1', FORGE_SHADOW_ATTEMPT=args.attempt,
                    FORGE_SHADOW_REVIEWED=args.reviewed, FORGE_SHADOW_FROM=args.qa)
         argv = forge_proc.bash_cmd(DISPATCH, 'qa', spec, '--repo', str(review), '--run-dir', str(out),
@@ -253,7 +270,7 @@ def run(args) -> int:
         with open(out / 'shadow.out', 'wb') as log:
             STATE['child'] = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
                                               env=env, close_fds=True)
-        status = watch(STATE['child'], parent)
+        status = watch(STATE['child'], parent, out / 'qa.harness')
         after = bash('forge_fingerprint', str(review), '--tracked').stdout.strip()
         if status == 'done' and (not before or after != before):
             status = 'invalid'          # the reviewer changed its snapshot: its verdict counts for nothing
@@ -285,8 +302,9 @@ def grace_ends() -> float | None:
     return done + max(SHADOW_GRACE_S, done - STATE['started'])
 
 
-def watch(child: subprocess.Popen, parent: int) -> str:
-    """Wait for the review; stop it when the task dies or stops it, or its grace runs out."""
+def watch(child: subprocess.Popen, parent: int, harness: Path) -> str:
+    """Wait for the review; stop it when the task dies or stops it, or its grace runs out. harness is
+    the dispatch's record of the harness it started: there as long as the dispatch did not end it."""
     while True:
         try:
             child.wait(timeout=1)
@@ -308,7 +326,20 @@ def watch(child: subprocess.Popen, parent: int) -> str:
         except subprocess.TimeoutExpired:
             child.kill()
             child.wait()
+            stop_harness(harness)
         return reason
+
+
+def stop_harness(record: Path) -> None:
+    """The harness leads a session of its own, so it outlives a dispatch that had to be killed. As the scheduler
+    does for a task's (forge-guard.py stop, matched by its start time). Never raises."""
+    if not record.exists():
+        return
+    try:
+        subprocess.run([sys.executable, str(SCRIPTS / 'forge-guard.py'), 'stop', str(record)], stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=PREPARE_TIMEOUT_S)
+    except (OSError, subprocess.SubprocessError):
+        pass
 
 
 def preflight(args) -> int:

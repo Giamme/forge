@@ -42,7 +42,7 @@ _VERDICT = re.compile(r'^FORGE_VERDICT: (PASS|FAIL)([ \t]+(—|–|-)( .*)?)?[ \
 # `[CONFIRMED]`, `P1:` or `(P2)`. A bracketed or parenthesised tag never holds a line number, so a
 # location wrapped in brackets is not taken for a tag.
 _TAGS = re.compile(r'(?:\s*(?:\[(?![^\]\n]*:\d)[^\]\n]*\]|\((?![^)\n]*:\d)[^)\n]*\)|[-+•–]|\d{1,3}[.)]\s|#{1,6}'
-                   r'|P[0-3](?![\w/.\\-])[:.]?|CONFIRMED\b|PLAUSIBLE\b|UNSTATED\b))*\s*')
+                   r'|P[0-3](?![\w/.\\-])[:.]?|CONFIRMED\b|PLAUSIBLE\b|UNSTATED\b|DECISION\b))*\s*')
 # Markdown emphasis and code marks are never part of a path: `**src/a.py:10**` names src/a.py.
 _MARKUP = re.compile(r'[*`]')
 # The file of a finding's location: everything up to the `:line` that follows it. A path may hold spaces

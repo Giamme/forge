@@ -1,14 +1,18 @@
 """Tests for cross-platform shell helpers, Windows entrypoints/shims, and MSYS path preservation."""
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / 'scripts'
@@ -85,6 +89,27 @@ class WindowsEnvTests(unittest.TestCase):
         self.assertTrue((localappdata / 'forge' / 'bin' / 'python3').is_file())
         self.assertTrue((localappdata / 'forge' / 'bin' / 'python3.cmd').is_file())
 
+    def test_the_install_managers_python_is_taken_and_none_is_fetched_unseen(self) -> None:
+        """Python's own site offers its install manager: `python3`, `python` and `py` are in WindowsApps then, where a missing Python
+        has its stand-ins, and `py` fetches a Python by itself where there is none yet."""
+        apps, home, fetched = self.tmp / 'WindowsApps', self.tmp / 'localappdata', self.tmp / 'fetched'
+        apps.mkdir()
+        python = self._to_bash_path(Path(sys.executable))
+        for name, does in (('python3', 'exit 49'), ('python', 'exit 49'),
+                           ('py', f'[ "$PYTHON_MANAGER_AUTOMATIC_INSTALL" = false ] || : > "{self._to_bash_path(fetched)}"\n'
+                                  f'[ -n "$INSTALLED" ] || exit 1\nshift\nexec "{python}" "$@"')):
+            (apps / name).write_bytes(f'#!/usr/bin/env bash\n{does}\n'.encode())
+            os.chmod(apps / name, 0o755)
+        cmd = (f'OSTYPE=msys; export PATH="{self._to_bash_path(apps)}:/usr/bin:/bin"; source "{self._to_bash_path(ENV_LIB)}"; '
+               'forge_ensure_python3; python3 -c "import sys; print(sys.version_info[0])"')
+        for installed, answer in (('', (49, '')), ('yes', (0, '3'))):
+            with self.subTest(installed=installed):
+                done = subprocess.run([self.bash, '-c', cmd], capture_output=True, text=True,
+                                      env=dict(os.environ, LOCALAPPDATA=str(home), INSTALLED=installed))
+                self.assertEqual((done.returncode, done.stdout.strip()), answer, done.stderr)
+                self.assertFalse(fetched.exists(), 'a Python was fetched, and nobody was told')
+                self.assertEqual((home / 'forge' / 'bin' / 'python3').is_file(), bool(installed))
+
     def test_posix_ensure_python3_runs_zero_external_commands(self) -> None:
         env_lib = self._to_bash_path(ENV_LIB)
         done = subprocess.run(
@@ -144,7 +169,7 @@ class WindowsEnvTests(unittest.TestCase):
     def test_install_junction_under_temp_is_idempotent_and_copy_preserves_checkout(self) -> None:
         checkout = self.tmp / 'checkout'
         (checkout / 'scripts').mkdir(parents=True)
-        for name in ('forge-install.sh', 'forge-lib-env.sh'):
+        for name in ('forge-install.sh', 'forge-lib-env.sh', 'forge-lib-git.sh'):
             shutil.copy2(SCRIPTS / name, checkout / 'scripts' / name)
         (checkout / 'SKILL.md').write_text('# Forge\n', encoding='utf-8')
         sentinel = checkout / 'SENTINEL.txt'
@@ -300,6 +325,110 @@ class WindowsEnvTests(unittest.TestCase):
             self.assertEqual(forge_registry._repo_of(run_dir), Path('C:/Users/dev/repo'))
         else:
             self.assertEqual(forge_posix.host_path('/tmp/repo'), '/tmp/repo')
+
+    def test_a_path_is_found_in_a_text_however_it_is_written(self) -> None:
+        place = forge_posix.path_pattern('C:\\Users\\Ann Lee\\my.app')
+        for text, want in (
+                ('cd C:\\Users\\Ann Lee\\my.app\\src', 'cd APP\\src'),
+                ("npm test --prefix 'c:/users/ann lee/my.app/src'", "npm test --prefix 'APP/src'"),
+                ('bash /c/Users/Ann\\ Lee/my.app/check.sh', 'bash APP/check.sh'),
+                ('{"cwd": "C:\\\\Users\\\\Ann Lee\\\\my.app\\\\src"}', '{"cwd": "APP\\\\src"}'),
+                ('D:/Users/Ann Lee/my.app and C:/Users/Ann Lee/my-app', None)):
+            self.assertEqual(place.sub('APP', text), want or text)
+        home = forge_posix.path_pattern('/home/ann lee')
+        self.assertEqual(home.sub('~', "/home/ann lee/a '/home/ann\\ lee/b' /HOME/ann lee"), "~/a '~/b' /HOME/ann lee")
+
+    def test_a_file_that_is_just_being_replaced_is_read_a_moment_later(self) -> None:
+        kept = self.tmp / 'status'
+        kept.write_text('PASS\n', encoding='utf-8')
+        real, refusals = open, iter((True, True, False))
+
+        def refuses(path, *more, **how):
+            if next(refusals, True):
+                raise PermissionError(13, 'Permission denied', str(path))
+            return real(path, *more, **how)
+
+        with mock.patch('builtins.open', refuses), mock.patch.object(forge_posix, 'IS_WINDOWS', True):
+            with forge_posix.open_read(kept, encoding='utf-8') as told:
+                self.assertEqual(told.read(), 'PASS\n')
+            with self.assertRaises(PermissionError):        # one that nobody lets go of
+                forge_posix.open_read(kept, wait=0.02)
+        with mock.patch('builtins.open', refuses), mock.patch.object(forge_posix, 'IS_WINDOWS', False):
+            began = time.monotonic()
+            with self.assertRaises(PermissionError):
+                forge_posix.open_read(kept, wait=5)
+            self.assertLess(time.monotonic() - began, 2)
+
+    def test_a_control_that_is_just_being_taken_away_counts_as_gone(self) -> None:
+        """`forge control stop --now` reads all controls again once the stop is made, while the scheduler ends and takes its
+        own away: it failed with "Permission denied" then."""
+        spec = importlib.util.spec_from_file_location('forge_control_on_windows', SCRIPTS / 'forge-control.py')
+        control = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(control)
+        budget = self.tmp / 'infra_budget'
+        budget.write_text('3', encoding='utf-8')
+        real, tried = os.open, []
+
+        def going(path, flags, *more, **how):
+            if os.fspath(path) != str(budget):
+                return real(path, flags, *more, **how)
+            tried.append(flags)
+            if len(tried) < 3:
+                raise PermissionError(13, 'Permission denied', str(path))
+            if budget.exists():
+                budget.unlink()
+            return real(path, flags, *more, **how)
+
+        with mock.patch('os.open', going), mock.patch.object(forge_posix, 'IS_WINDOWS', True), \
+                mock.patch.object(forge_posix, 'SUPPORTS_DIR_FD', False):
+            self.assertIsNone(control.read_file(str(self.tmp), 'infra_budget'))
+            self.assertEqual(len(tried), 3)
+            # What is to be written is not waited for here: who writes has a way of their own (replace).
+            tried.clear()
+            with self.assertRaises(PermissionError):
+                forge_posix.open_nofollow(budget, os.O_WRONLY | os.O_CREAT)
+            self.assertEqual(len(tried), 1)
+        with mock.patch('os.open', going), mock.patch.object(forge_posix, 'IS_WINDOWS', False), \
+                mock.patch.object(forge_posix, 'SUPPORTS_DIR_FD', False):
+            tried.clear()
+            with self.assertRaises(PermissionError):
+                control.read_file(str(self.tmp), 'infra_budget')
+            self.assertEqual(len(tried), 1)
+
+    def test_every_worktree_is_removed_one_way(self) -> None:
+        """git for Windows goes into the links to other folders that a worktree holds, so forge takes them out first."""
+        found = []
+        for kind, call in (('*.sh', r'^[^#]*\bgit\b.* worktree remove '), ('*.py', "'worktree', 'remove'")):
+            for path in sorted(SCRIPTS.glob(kind)):
+                found += [path.name for line in path.read_text(encoding='utf-8').splitlines() if re.search(call, line)]
+        self.assertEqual(found, ['forge-artifact.sh', 'forge-run.py', 'forge-runs-rm.py'])     # each after unlink_junctions
+
+    @unittest.skipUnless(os.name == 'nt', 'only Windows has short names')
+    def test_a_path_is_found_by_its_short_names_too(self) -> None:
+        long = self.tmp / 'a folder with a long name' / 'the project in it'
+        long.mkdir(parents=True)
+        names = forge_posix._other_names(str(long))
+        self.assertEqual(len(names), 2)
+        for name in names:
+            self.assertEqual(forge_posix.path_pattern(long).sub('APP', name + '/src'), 'APP/src', name)
+            self.assertEqual(forge_posix.path_pattern(name).sub('APP', f'{long}/src'), 'APP/src', name)
+
+
+@unittest.skipUnless(_find_bash(), 'bash is required')
+class OwnShellTests(unittest.TestCase):
+    """What a person's shell hands to every program is not forge's."""
+
+    def says(self, words: str, **env: str) -> str:
+        done = subprocess.run([_find_bash(), '-c', f'. "$1"; {words}', 'forge', ENV_LIB.as_posix()], env=dict(os.environ, **env),
+                              capture_output=True, text=True, timeout=60)
+        self.assertEqual((done.returncode, done.stderr), (0, ''))
+        return done.stdout
+
+    def test_a_repository_named_for_every_git_is_not_the_one_forge_means(self) -> None:
+        named = ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY', 'GIT_NAMESPACE', 'GIT_PREFIX')
+        said = self.says('env', GIT_EDITOR='mine', **{name: '/elsewhere' for name in named})
+        self.assertEqual([line for line in said.splitlines() if line.split('=')[0] in named], [])
+        self.assertIn('GIT_EDITOR=mine', said.splitlines())     # what a person chose for their own stays
 
 
 if __name__ == '__main__':

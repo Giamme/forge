@@ -63,6 +63,7 @@ SCRIPTS = Path(__file__).resolve().parent
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 import forge_flock as fcntl  # noqa: E402
+import forge_git  # noqa: E402
 import forge_legacy  # noqa: E402
 import forge_posix  # noqa: E402
 SEVERITIES = ('P0', 'P1', 'P2', 'P3')
@@ -79,6 +80,7 @@ S_LINE = re.compile(r'^[ \t]*(?:[-*+][ \t]+)?[*_`]*(S\d{1,3})[*_`]*[ \t]*[:—�
                     r'[*_`]*[ \t]*[:—–-]?[ \t]*(.*)$', re.I | re.M)
 REASONS = {
     'below-severity': 'less severe than the sweep threshold',
+    'decision': 'the reviewer left it for you to decide',
     'dismissed': 'dismissed with forge issues --dismiss',
     'no-location': 'no file in the repository to fix it in',
     'file-gone': 'its file is no longer on the integration branch',
@@ -118,7 +120,7 @@ def write_atomic(path: Path, text: str) -> None:
         with os.fdopen(fd, 'w', encoding='utf-8') as handle:
             os.fchmod(handle.fileno(), 0o644)
             handle.write(text)
-        os.replace(tmp, path)
+        forge_posix.replace(tmp, path)
     except BaseException:
         with contextlib.suppress(OSError):
             os.unlink(tmp)
@@ -159,7 +161,7 @@ def is_sweep_task(plan: Path, task: str) -> bool:
 
 
 def git(cwd, *args) -> tuple:
-    result = subprocess.run(['git', '-C', str(cwd), *args], capture_output=True)
+    result = subprocess.run(forge_git.command('-C', cwd, *args), capture_output=True)
     return result.returncode, result.stdout
 
 
@@ -266,14 +268,16 @@ class Context:
         self.tip = tip.decode().strip() if not rc else ''
         self.roots = [self.integration, self.repo] + [os.path.join(wt_root, r[0]) for r in rows(plan)] if wt_root \
             else [self.repo]
-        self.ident, self.slug, self.record = None, '', {}
+        self.ident, self.slug, self.names, self.record = None, '', [''], {}
         if self.repo:
             try:
                 import forge_identity
                 from forge_findings import store
                 self.ident = forge_identity.identity(plan)
                 self.slug = forge_identity.github_slug(self.ident) or ''
-                self.record = store.load(self.ident)       # an unreadable record leaves every finding in
+                # an unreadable record leaves every finding in
+                self.record, earlier = store.carried(self.ident, self.slug, [], keep=False)
+                self.names = [self.slug, *earlier]
             except Exception:
                 self.record = {}
         self.attempted = attempted_keys(plan)
@@ -282,7 +286,8 @@ class Context:
         """The record's status for a finding: open when it says nothing or cannot be read."""
         try:
             from forge_findings import fingerprint
-            entry = self.record.get(fingerprint(self.slug, f['file'], f['text']))
+            keys = [fingerprint(name, f['file'], f['text']) for name in self.names]
+            entry = next((self.record[key] for key in keys if key in self.record), None)
             return entry['status'] if isinstance(entry, dict) and isinstance(entry.get('status'), str) else 'open'
         except Exception:
             return 'open'
@@ -312,6 +317,9 @@ def triage(ctx: Context, found: list, severity: str, plausible: bool) -> tuple:
 
         if f['origin'] == 'accepted':
             drop('accepted')
+            continue
+        if f.get('decision'):
+            drop('decision')
             continue
 
         if SEVERITIES.index(f['severity']) > cut:
@@ -556,7 +564,7 @@ def cmd_ahead(args) -> int:
         scopes = [posixpath.normpath(p) for p in row[3].split(',') if p and p != '-']
         ctx = Context(plan)
         found = [f for f in ctx.candidates(False)
-                 if f['origin'] == 'tolerated' and f.get('task') not in (None, args.task)
+                 if f['origin'] == 'tolerated' and not f.get('decision') and f.get('task') not in (None, args.task)
                  and (plan / 'tasks' / f['task'] / 'merged').exists() and not is_sweep_task(plan, f['task'])]
         mod, picked, seen = issues(), [], set()
         for f in sorted(found, key=lambda f: SEVERITIES.index(f['severity'])):
@@ -618,12 +626,14 @@ def record_fixed(plan: Path, task: str, findings: list) -> None:
         except (ValueError, KeyError, TypeError):
             return
         by_id = {e['id']: e for e in entries if isinstance(e, dict) and 'id' in e}
-        fps = [fingerprint(ctx.slug, by_id[f['id']]['file'], by_id[f['id']]['text']) for f in fixed if f['id'] in by_id]
+        swept = [(by_id[f['id']]['file'], by_id[f['id']]['text']) for f in fixed if f['id'] in by_id]
+        fps = [fingerprint(ctx.slug, *finding) for finding in swept]
         fields = dict(reason='sweep ' + task)
         commit = read(plan / 'accepted.integration')
         if store.COMMIT_RE.fullmatch(commit):
             fields['commit'] = commit
         if fps:
+            store.carried(ctx.ident, ctx.slug, swept)
             store.set_status(ctx.ident, fps, 'fixed', 'sweep', **fields)
     except Exception:
         pass

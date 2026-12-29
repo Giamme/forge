@@ -2,6 +2,9 @@
 import sys
 import unittest
 
+from unittest.mock import patch
+
+from forge_ui import links
 from forge_ui.links import extract
 
 
@@ -156,6 +159,18 @@ class LinkTests(unittest.TestCase):
         except ValueError:
             return False
         return True
+
+    def test_a_text_is_read_once_and_its_links_are_the_callers_own(self):
+        # Every task of a run names the links of the run's request.
+        text = 'The request names #41 and this test only.\n'
+        with patch.object(links, '_mask', wraps=links._mask) as mask:
+            first = extract(text, 'request.md', 'git@github.com:acme/widgets.git')
+            first[0]['number'] = 0
+            again = extract(text, 'request.md', 'git@github.com:acme/widgets.git')
+            self.assertEqual(mask.call_count, 1)
+            self.assertEqual([item['number'] for item in again], [41])
+            self.assertEqual([item['url'] for item in extract(text, 'request.md')], [None])
+            self.assertEqual([item['source'] for item in extract(text, 'prompt.md')], ['prompt.md'])
 
     def test_the_same_issue_written_twice_is_one_link(self):
         text = (

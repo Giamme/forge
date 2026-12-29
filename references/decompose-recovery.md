@@ -47,10 +47,11 @@ Two details that are load-bearing rather than incidental:
   only the fix would let the first attempt's code through unread, and re-basing onto the
   integration branch as it now stands would put other tasks' merged code into this task's
   diff.
-- **An identical retry is not re-reviewed.** If the diff comes back byte-identical to the
-  previous attempt, the task fails again without a QA dispatch. Paying a reviewer to read
-  the same code twice buys nothing. A retry that only rejects the findings, and leaves
-  that diff unchanged, is still this identical retry.
+- **A retry that keeps the code has its answer judged once.** If the diff comes back
+  byte-identical, the implementer's reply says why the findings are wrong, and one review
+  judges that reply. If the reviewer upholds the findings and the next diff is identical again,
+  the task fails without a QA dispatch: paying a reviewer to read the same answer twice buys
+  nothing.
 
 `retry` is a command a human types. Forge does not loop a dwarf against its own reviewer on
 its own initiative; the one exception is the opt-in `run --retry-failed N` below.
@@ -98,8 +99,8 @@ QA-only re-run above.
 `FAIL`/`UNKNOWN`, or whose review was `INVALIDATED` by a change to the review copy, as soon as it ends, up to `N` more times in that run, preparing the retry exactly
 as `retry` does (same findings carry-forward, same pinned base, same cumulative review). Other
 tasks keep running; dependents wait for the task to merge. It applies per invocation (not
-remembered), never to `TIMEOUT`/`ERROR`/`CONFLICT` or an `INVALIDATED` merge, and never after a retry that
-changed nothing (`tasks/<id>/noretry`). Every entry is logged in `tasks/<id>/attempts.tsv`.
+remembered), never to `TIMEOUT`/`ERROR`/`CONFLICT` or an `INVALIDATED` merge, and never after a second retry in
+a row that changed nothing (`tasks/<id>/noretry`). Every entry is logged in `tasks/<id>/attempts.tsv`.
 An attempt that carries retry findings also gets one row in `tasks/<id>/retry_sources.tsv`:
 the attempt number, the source of those findings (`review`, `prereview`, `bounce`, `message`,
 `answer` or `prompt`) and the epoch time. A row for the same attempt replaces the earlier one, because an
@@ -275,9 +276,10 @@ counts toward the cap. It does not escalate, and `--retry-failed` does not re-qu
 is what stops the task. The implementer is told not to edit a file outside its `files`, and to
 end with `FORGE_BLOCKED: <path>: <why>`, one line per path. Those lines are copied into
 `qa.input` as a claim ("The implementer says these fixes need files outside the task"), for the
-reviewer to confirm with `{outside=<path>}` or refute. Task, solo and group reviews are taught
-the brace; sweep, adopt and final reviews are not. The brace is its own, immediately before the
-facts brace: `- [P1][CONFIRMED] path/file.py:123 — {outside=a.py,b.py} {reach=main origin=new evidence=ran}`.
+reviewer to confirm with `{outside=<path>}` or refute. Task and group reviews are taught the
+brace; sweep, adopt, final and solo reviews are not, nor is the review of a task whose `files`
+is `.`, which has no file outside it. The brace is its own, immediately before the facts
+brace: `- [P1][CONFIRMED] path/file.py:123 — {outside=a.py,b.py} {reach=main origin=new evidence=ran}`.
 
 `tasks/<id>/decision.md` gives the reasons and the choices. Nothing else resumes the task: not a
 re-run, not `--retry-failed`, not a retry budget and not a pin. A plain `retry` exits 2.
@@ -378,16 +380,23 @@ Five more commands steer a live scheduler (exit 3 when none is live):
   `drained — N task(s) waiting` once) and infrastructure waits keep counting down. `resume <plan>`
   ends the drain. This is the supported way to pause a run; nothing has to be signalled. A drain
   holds only tasks still to start: when none is left (or waiting on infrastructure), the run
-  ends as it would without the drain, verification included.
+  ends as it would without the drain, verification included. The subtasks of a split task are held
+  with it, at every level.
 - `stop <plan>` starts nothing new and ends the run once the running tasks are done: a waiting
   infrastructure pause ends too, unstarted tasks stay `PENDING`, verification is skipped and `run`
   exits 130. When every task has merged by then, nothing was cut short: the run ends as usual,
-  verifies and exits 0. `stop --now` interrupts the running tasks
-  as SIGTERM would.
+  verifies and exits 0. A split task lets its subtasks at work finish and is `BLOCKED` on the others, which
+  the next `run` starts. `stop --now` interrupts the running tasks
+  as SIGTERM would. With no scheduler live it ends the command that holds the plan, its whole process tree: a
+  `run` that gets ready or is at its checks, `verify`, `review`, `attribute`, a standalone `retry`, or an
+  `integrate` that has not begun to merge into the user's branch (exit 3 from then on). Without `--now` it exits 3
+  and says what is at work.
 - `retry <plan> <task> [--dwarf <spec>]` and `add <plan> <task>` only queue a request, one JSON
   file in `control.requests/`. At its next pass the scheduler applies or refuses it and appends
   an outcome line to `control.log` with the same `request` id (`actor` `scheduler`, `outcome`
-  `applied|refused`, `reason`). `retry` takes a `FAIL`, `UNKNOWN`, `TIMEOUT`, `ERROR`,
+  `applied|refused`, `reason`). `--wait` (`accept` too) waits for that line, for up to 30 seconds, and exits 3
+  with the reason when the request was refused; before that it waits as long for a run that gets ready or is at its
+  checks, which takes no request. `retry` takes a `FAIL`, `UNKNOWN`, `TIMEOUT`, `ERROR`,
   `BLOCKED`, `INTERRUPTED` or `STALE` task that is neither running nor waiting. A `STALE`
   task is re-dispatched with the changed prompt on the same implementer, and `--dwarf` is
   refused. The others are prepared exactly as `forge-parallel.sh retry` does. A
@@ -404,7 +413,8 @@ redispatch. PENDING, `INFRA` (paused by an infrastructure failure) and newly unb
 when eligible. A `STALE` task still waiting is prepared with the new prompt and spends nothing.
 A `NEEDS_DECISION` task is not among them: only a decision resumes it. Failed or interrupted tasks
 require an explicit `retry` (or `--retry-failed N`); `run` never silently pays for them again. Worktrees and pinned
-baselines are retained. A per-plan advisory lock excludes concurrent run/retry/integrate
+baselines are retained. An implementer that starts again after a stop, a usage limit or a timeout is told that the
+unfinished work of the start before is in its working tree, so that it goes on from there. A per-plan advisory lock excludes concurrent run/retry/integrate
 operations. A `review=group` member left `IMPLEMENTED` is not implemented again; its group's
 review resumes as in [Groups and group review](decompose-opt-in.md#groups-and-group-review-opt-in).
 
@@ -421,13 +431,14 @@ the interrupt and again at the next scheduler start (a scheduler killed outright
 `run` skips verification and its rerun, prints `forge-parallel.sh retry <plan> <id>` for each
 interrupted task, releases the plan lock and exits **130**. A signal that arrives during
 verification stops the verify command's whole process tree (TERM, then KILL after a few
-seconds) and records `verification.status` `INTERRUPTED`; that verification is not rerun.
+seconds) and records `verification.status` `INTERRUPTED`; that verification is not rerun. The same holds for
+`verify`, which then exits 130 too.
 
 **A split task resumes with its subtasks.** `run <plan>` enters a split task again and runs its
 sub-plan (`<plan>/tasks/<id>/sub`) where it stands: merged subtasks are skipped, and no subtask
 is made twice. A task `BLOCKED` with `sub.waiting` is waiting for subtasks that failed or need a
 person; deal with each in the sub-plan (`retry <plan>/tasks/<id>/sub <subtask> …`), then `run
-<plan>`. `forge handoff resume` recovers stale `RUNNING` subtasks in each sub-plan the same way
+<plan>` unless that run is still live: it goes on by itself. `forge handoff resume` recovers stale `RUNNING` subtasks in each sub-plan the same way
 it recovers tasks. A plan made with Fractal (removed in 0.23) is never resumed: `run`, `retry`
 and `forge handoff resume` refuse it, exit 3.
 
@@ -586,6 +597,12 @@ Four subcommands act on plans after tasks have run. Full usage and refusal condi
   when the reviewed commit is still the branch tip and the worktree still matches
   `source.fingerprint`. It records `known_issues.md` and `accepted.by`, merges through `merge_task`,
   and restores the prior state if the merge fails. The orchestrator never runs it unprompted.
+  A task whose last attempt changed nothing (`noretry` with an empty `changes.diff`) is taken as done
+  while its worktree still is its base: an empty commit merges for it, and `accepted.by` says `change=none`.
+  Both hold for a `NEEDS_INPUT` task whose last attempt left nothing new: accepting it is the user's word in
+  place of an answer.
+  Tell the user what the implementer said (`dwarf.last`) before asking for this. An accepted member of a
+  `review=group` group is merged by itself, and the group's review goes on with the others.
 - **`review <plan> [--qa <spec>]`** and **`integrate --final-review <spec>`** run one QA dispatch
   over the combined result (`integration.base..tip`, or `parent..candidate`) in a disposable
   checkout with the goal, every task's requirements, known issues, drift, guard notes and the

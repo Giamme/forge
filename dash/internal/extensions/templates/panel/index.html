@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>__NAME__</title>
+    <link rel="stylesheet" href="./~kit/forge-kit.css" />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./main.js"></script>
+  </head>
+  <body>
+    <section aria-labelledby="runs-title">
+      <header>
+        <h2 id="runs-title">Runs</h2>
+        <span class="fd-caption" id="count"></span>
+      </header>
+      <fd-list id="runs" label="Forge's runs"></fd-list>
+      <fd-empty id="none" heading="No runs yet" description="Start one with Start a run." hidden></fd-empty>
+    </section>
+
+    <section aria-labelledby="commits-title">
+      <header>
+        <h2 id="commits-title">Last commits</h2>
+        <fd-button id="again" size="small" variant="ghost">Read again</fd-button>
+      </header>
+      <fd-list id="commits" label="The project's last commits"></fd-list>
+      <p id="said" class="fd-caption" role="status"></p>
+      <fd-log id="commit" aria-label="What the picked commit changed" hidden></fd-log>
+    </section>
+  </body>
+</html>

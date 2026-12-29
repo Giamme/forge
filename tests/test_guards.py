@@ -1,6 +1,8 @@
 """forge-guard.py: the process-group session wrapper, the reaper, and the promise scan."""
 import dataset_isolation  # noqa: F401  keeps the run dataset out of the developer's store
+import contextlib
 import importlib.util
+import io
 import os
 import signal
 import subprocess
@@ -9,6 +11,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 # MSYS2's procps-ng installs its ps as procps; /bin/ps there is Cygwin's, which has no -o.
 # As test_forge.PS: this module runs on native Windows too, where test_forge (fcntl) cannot load.
@@ -162,6 +165,16 @@ class SessionTests(unittest.TestCase):
                                 input='from stdin', stdout=subprocess.PIPE, text=True, timeout=30)
         self.assertEqual(result.stdout, "['--odd', 'a b', '-'] from stdin\n")
 
+    @unittest.skipIf(os.name == 'nt', 'no signals to inherit there')
+    def test_the_command_starts_with_the_usual_signals(self):
+        # A job of a script ignores Ctrl-C, and so would the project's tests that a model runs in it.
+        probe = 'import signal; print(signal.getsignal(signal.SIGINT) == signal.default_int_handler, ' \
+                'signal.getsignal(signal.SIGQUIT) == signal.SIG_DFL)'
+        ignoring = lambda: [signal.signal(one, signal.SIG_IGN) for one in (signal.SIGINT, signal.SIGQUIT)]
+        result = subprocess.run([sys.executable, str(GUARD), 'session', '--', sys.executable, '-c', probe],
+                                stdout=subprocess.PIPE, text=True, timeout=30, preexec_fn=ignoring)
+        self.assertEqual(result.stdout.strip(), 'True True')
+
     def test_exit_status_passes_through_and_missing_command_is_127(self):
         self.assertEqual(run('session', '--', sys.executable, '-c', 'import sys; sys.exit(7)').returncode, 7)
         missing = run('session', '--', 'definitely-not-a-command-forge')
@@ -202,8 +215,7 @@ class ReapTests(unittest.TestCase):
                 self.assertTrue(pid.isdigit() and 'sleep 120' in command, line)
             self.assertIn(str(last), [line.split('\t')[0] for line in lines])
         self.assertTrue(wait_until(lambda: not alive(last), 5), 'orphan survived the reaper')
-        with self.assertRaises(ProcessLookupError):
-            os.killpg(pgid, 0)
+        self.assertEqual(guard.list_group(pgid), [])
 
     def test_a_term_ignoring_orphan_is_killed_after_the_grace_period(self):
         script = "trap '' TERM; exec sleep 120"
@@ -405,6 +417,20 @@ class IdentityStopTests(unittest.TestCase):
             self.assertFalse(bad.exists())
         self.assertEqual(run('stop').returncode, 2)
         self.assertEqual(run('identity').returncode, 2)
+
+
+class StopTreeTests(unittest.TestCase):
+    def test_each_process_is_told_to_end_before_the_ones_it_started(self):
+        # Told after it, a split's process wrote its planner down as failed when a person had stopped it.
+        table = {48: (47, '1', 'its child'), 41: (48, '1', 'the child of that'), 47: (30, '1', 'the one named'),
+                 30: (1, '1', 'what started it'), 60: (30, '1', 'another')}
+        told = []
+        with patch.object(guard, 'ps_table', lambda: table), patch.object(guard, '_never', lambda table: {0, 1}), \
+                patch.object(guard.forge_proc, 'signal_pid', lambda pid, force: told.append((pid, force))), \
+                contextlib.redirect_stdout(io.StringIO()) as said:
+            guard.stop_tree(47, 0)
+        self.assertEqual([pid for pid, force in told if not force], [47, 48, 41])
+        self.assertEqual(said.getvalue(), '3\n')
 
 
 class CygwinStartTests(unittest.TestCase):

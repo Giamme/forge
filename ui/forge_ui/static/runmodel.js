@@ -237,14 +237,15 @@
   const CAUSE_LABELS = { capacity: 'at capacity', rate_limit: 'rate limited', usage_limit: 'usage limit', budget: 'out of budget',
     auth: 'login needed', network: 'network down', provider_down: 'provider down', empty: 'empty answer', cancelled: 'cancelled' };
   const causeLabel = cause => cause ? (Object.prototype.hasOwnProperty.call(CAUSE_LABELS, cause) ? CAUSE_LABELS[cause] : String(cause)) : null;
-  // Words the page shows in place of a status word. IMPLEMENTED is a member whose work is in and whose group has not reviewed it.
-  const STATUS_LABELS = { IMPLEMENTED: 'awaiting group review', EXTERNAL: 'waiting on a person' };
+  // Words the page shows in place of a status word. IMPLEMENTED is a member whose work is in and whose group has not reviewed it,
+  // SPLITTING a task that a planner is asked to split now.
+  const STATUS_LABELS = { IMPLEMENTED: 'awaiting group review', EXTERNAL: 'waiting on a person', SPLITTING: 'being split' };
   function statusLabel(status) {
     const word = status == null ? '' : String(status);
     return Object.prototype.hasOwnProperty.call(STATUS_LABELS, word) ? STATUS_LABELS[word] : word;
   }
   // The status word, with an INFRA task's cause after it (`INFRA · usage limit`); plain `INFRA` when no cause was recorded.
-  // IMPLEMENTED reads as its label. The word itself stays the lamp class (taskStatus).
+  // One with a label reads as that. The word itself stays the lamp class (taskStatus).
   function statusText(t) {
     const status = taskStatus(t);
     if (status === 'INFRA') {
@@ -378,13 +379,13 @@
     const tasks = list(run && run.tasks), solo = run && run.kind === 'solo';
     const { col, inferred } = columns(tasks);
     const used = [...new Set(tasks.map(t => col.get(t.id)))].sort((a, b) => a - b);
-    const layers = used.map(c => ({ id: 'w' + c, name: solo ? 'SOLO RUN' : 'WAVE ' + c + (tasks.some(t => col.get(t.id) === c && inferred.has(t.id)) && !list(run.waves).length ? ' · inferred' : ''), wave: c }));
+    const layers = used.map(c => ({ id: 'w' + c, name: solo ? 'Solo run' : 'Wave ' + c + (tasks.some(t => col.get(t.id) === c && inferred.has(t.id)) && !list(run.waves).length ? ' · inferred' : ''), wave: c }));
     const modules = tasks.map(t => ({ id: 't:' + t.id, kind: 'task', layer: 'w' + col.get(t.id), task: t }));
     const flows = [];
     const ids = new Set(tasks.map(t => t.id));
     for (const t of tasks) for (const d of new Set(list(t.deps))) if (ids.has(d) && d !== t.id) flows.push({ from: 't:' + d, to: 't:' + t.id, kind: 'dep' });
     if (!solo && tasks.length) {
-      layers.push({ id: 'finish', name: 'FINISH', finish: true });
+      layers.push({ id: 'finish', name: 'Finish', finish: true });
       for (const [id, name] of [['f:integration', 'Integration'], ['f:verification', 'Verification'], ['f:final', 'Final review']]) modules.push({ id, kind: 'finish', layer: 'finish', name });
       const needed = new Set(tasks.flatMap(t => list(t.deps)));
       for (const t of tasks) if (!needed.has(t.id)) flows.push({ from: 't:' + t.id, to: 'f:integration', kind: 'finish' });
@@ -420,7 +421,7 @@
     const zones = [], parts = [], links = [];
     for (const k of keys) {
       const ps = byAttempt.get(k).sort((a, b) => order[a.kind] - order[b.kind] || (num(a.exec && a.exec.started) || 0) - (num(b.exec && b.exec.started) || 0));
-      zones.push({ name: k === 'other' ? 'OTHER' : 'ATTEMPT ' + k, attempt: k === 'other' ? null : Number(k), parts: ps.map(p => p.id) });
+      zones.push({ name: k === 'other' ? 'Other' : 'Attempt ' + k, attempt: k === 'other' ? null : Number(k), parts: ps.map(p => p.id) });
       parts.push(...ps);
       const dw = ps.filter(p => p.kind === 'dwarf').pop(), qa = ps.filter(p => p.kind === 'qa').pop();
       if (dw && qa) links.push({ from: dw.id, to: qa.id, kind: 'flow' });

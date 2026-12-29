@@ -851,7 +851,9 @@ def _validate_new(plan, new_text: str, max_tasks: int, groups_text=None) -> None
         groups_file = Path(plan) / 'groups.tsv'
         (scratch / 'groups.tsv').write_bytes(
             groups_text.encode('utf-8') if groups_text is not None else _read_bytes(groups_file) or b'')
-        os.symlink(str(Path(plan) / 'tasks'), str(scratch / 'tasks'))   # sweep.json is read from it
+        for sweep in (Path(plan) / 'tasks').glob('*/sweep.json'):   # what the validation looks for in a task's folder
+            (scratch / 'tasks' / sweep.parent.name).mkdir(parents=True)
+            (scratch / 'tasks' / sweep.parent.name / sweep.name).touch()
         forge_groups.validate(scratch, forge_groups.load(scratch), max_tasks)
 
 
@@ -1461,7 +1463,7 @@ def _apply_plan_offline(plan, pid, built: dict) -> list:
 
 
 def _control_args(plan, task, actor):
-    return argparse.Namespace(plan=str(plan), task=task, json=False, actor='ui' if actor == 'ui' else 'cli')
+    return argparse.Namespace(plan=str(plan), task=task, json=False, wait=False, actor='ui' if actor == 'ui' else 'cli')
 
 
 def _dependency_order(adds: list) -> list:

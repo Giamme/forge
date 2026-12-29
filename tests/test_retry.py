@@ -88,14 +88,38 @@ class RetryTests(unittest.TestCase):
         self.assertEqual(self.text(p, 'tasks/b/status'), 'BLOCKED')
         self.assertEqual(self.calls().count('dwarf'), 1)
 
-    def test_a_retry_that_changes_nothing_is_not_retried_again(self):
+    def test_a_retry_that_keeps_its_code_is_judged_once_and_not_retried_a_second_time(self):
         p = self.plan_of([('a', '-', 'a.txt')])
-        # the second dwarf run writes nothing: its diff is byte-identical to the first
-        self.scenario({'a.qa.*': {'verdict': 'FAIL'}, 'a.dwarf.2': {'no_edit': True}})
+        # both retries write nothing: their diffs are byte-identical to the first
+        self.scenario({'a.qa.*': {'verdict': 'FAIL'}, 'a.dwarf.2': {'no_edit': True}, 'a.dwarf.3': {'no_edit': True}})
         r = self.run_script('forge-parallel.sh', 'run', p, '--retry-failed', 5)
         self.assertEqual(r.returncode, 5, r.stdout)
-        self.assertEqual(self.calls().count('dwarf'), 2)
+        self.assertEqual(self.calls(), ['dwarf', 'qa', 'dwarf', 'qa', 'dwarf'])
         self.assertTrue((p / 'tasks/a/noretry').exists())
+        self.assertIn('byte-identical', self.text(p, 'tasks/a/qa.last'))
+
+    def test_an_implementer_that_is_right_to_keep_its_code_passes(self):
+        # The task sets some old tests aside, the reviewer reports them as failing, and a PASS becomes a
+        # FAIL. The implementer rightly changes nothing: that used to end the task with nothing delivered.
+        p = self.plan_of([('a', '-', 'a.txt')])
+        self.scenario({'a.qa.1': {'verdict': 'PASS', 'findings': 'FORGE_TESTS: RAN — FAILED: test_old'},
+                       'a.dwarf.2': {'no_edit': True, 'message': 'I changed nothing: the task leaves test_old alone.'}})
+        r = self.run_script('forge-parallel.sh', 'run', p, '--retry-failed', 1)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(self.calls(), ['dwarf', 'qa', 'dwarf', 'qa'])
+        self.assertTrue((p / 'tasks/a/merged').exists())
+        given = (p / 'tasks/a/qa.input').read_text()
+        self.assertIn('### Changes since that review\nNone: the implementer kept the code', given)
+        self.assertIn('I changed nothing: the task leaves test_old alone.', given)
+        self.assertIn('FAILED: test_old', given)
+
+    def test_new_code_after_a_judged_answer_earns_the_next_answer_a_review(self):
+        p = self.plan_of([('a', '-', 'a.txt')])
+        self.scenario({'a.qa.*': {'verdict': 'FAIL'}, 'a.dwarf.2': {'no_edit': True}, 'a.dwarf.3': {'content': 'third'},
+                       'a.dwarf.4': {'no_edit': True}, 'a.qa.4': {'verdict': 'PASS'}})
+        r = self.run_script('forge-parallel.sh', 'run', p, '--retry-failed', 5, '--escalate-after', 0)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(self.calls(), ['dwarf', 'qa'] * 4)
 
     def test_clarifying_the_brief_re_reviews_unchanged_code_while_unchanged_brief_refuses(self):
         p = self.plan_of([('a', '-', 'a.txt')])
@@ -353,7 +377,7 @@ class RetryTests(unittest.TestCase):
     def test_retry_defers_verification_while_tasks_remain_to_run(self):
         # #112: the run that dispatches them verifies the same branch minutes later.
         count = self.root / 'verifications'
-        p = self.plan_of([('a', '-', 'a.txt'), ('b', 'a', 'b.txt')])
+        p = self.plan_of([('a', '-', 'a.txt'), ('b', 'a', 'b.txt'), ('c', '-', 'c.txt')])
         self.scenario({'a.qa.1': {'verdict': 'FAIL', 'findings': '- [P1][CONFIRMED] a.txt:1 — broken'},
                        'a.dwarf.2': {'content': 'fixed'}})
         verify = f'echo x >> {count}'
@@ -367,6 +391,25 @@ class RetryTests(unittest.TestCase):
         r = self.run_script('forge-parallel.sh', 'run', p)
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertEqual(count.read_text().count('x'), runs + 1)
+
+    def test_nothing_is_verified_while_no_task_has_merged(self):
+        # Neither by a run nor by a retry: the code is as it was before the run, and a suite takes minutes.
+        count = self.root / 'verifications'
+        p = self.plan_of([('a', '-', 'a.txt')])
+        failing = {'verdict': 'FAIL', 'findings': '- [P1][CONFIRMED] a.txt:1 — broken'}
+        self.scenario({'a.qa.1': failing, 'a.dwarf.2': {'content': 'again'}, 'a.qa.2': failing,
+                       'a.dwarf.3': {'content': 'fixed'}})
+        for args in (['run', p, '--verify', f'echo x >> {count}'], ['retry', p, 'a']):
+            r = self.run_script('forge-parallel.sh', *args)
+            self.assertEqual(r.returncode, 5, r.stdout)
+            self.assertIn('verification skipped: no task has merged, so the code is as it was', r.stdout)
+            self.assertFalse(count.exists())
+            self.assertFalse((p / 'verification.status').exists())
+        r = self.run_script('forge-parallel.sh', 'retry', p, 'a')
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertNotIn('verification skipped', r.stdout)
+        self.assertEqual((p / 'verification.status').read_text().strip(), 'PASS')
+        self.assertEqual(count.read_text().count('x'), 1)
 
     def test_a_command_that_changes_the_tree_is_never_retried(self):
         p = self.plan_of([('a', '-', 'a.txt')])

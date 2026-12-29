@@ -58,6 +58,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import forge_posix  # noqa: E402
 from forge_dataset.states import task_size  # noqa: E402
 
 LARGE_CHARS = 7000
@@ -624,7 +625,7 @@ def _atomic_write(path: Path, data) -> None:
             handle.flush()
             os.fsync(handle.fileno())
         os.chmod(tmp, 0o644)
-        os.replace(tmp, path)
+        forge_posix.replace(tmp, path)
     except BaseException:
         try:
             os.unlink(tmp)

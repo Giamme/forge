@@ -43,6 +43,7 @@ forge/
 │   ├── forge-pr.py              `forge pr`: a draft PR description for a finished run (reads with forge-ui's reader)
 │   └── forge-install.sh         install into every harness that needs it (opencode and grok find it themselves)
 ├── ui/                          forge-ui: local run viewer (`forge_ui` package, tests, API contract)
+├── dash/                        the optional dashboard app (`forge dash`): a Go server with a React page; see dash/README.md
 ├── site/                        the website and plain-language docs, published by GitHub Pages (see site/README.md)
 └── references/
     ├── ui.md                    forge-ui: commands, env vars, shared server, state, privacy

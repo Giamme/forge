@@ -1,0 +1,21 @@
+{
+  "forge_dash_extension": 1,
+  "id": "branches",
+  "name": "Branches",
+  "about": "The picked project's branches, the newest first, with their last commit.",
+  "version": "0.1.0",
+  "panels": [
+    { "id": "main", "title": "Branches", "summary": "The project's branches, the newest first.", "page": "index.html", "icon": "list", "role": "detail", "needs": "project" }
+  ],
+  "commands": [
+    { "id": "open", "title": "Open Branches", "open": "main" }
+  ],
+  "actions": {
+    "branches": {
+      "title": "Read the project's branches",
+      "run": ["git", "for-each-ref", "--sort=-committerdate", "--format=%(refname:short)%09%(committerdate:relative)%09%(subject)", "refs/heads"],
+      "cwd": "project"
+    }
+  },
+  "permissions": { "runs": "read", "programs": ["git"] }
+}

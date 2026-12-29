@@ -74,7 +74,11 @@ forge_decompose_snapshot() { # forge_decompose_snapshot <plan>
 
 forge_sub_prepare_all() { # forge_sub_prepare_all <plan>: every sub-plan under it that has no waves yet
   local sub rc=0
+  # Most plans have none, and a look at the files says so without a process.
+  for sub in "$1"/tasks/*/sub; do [ -d "$sub" ] && break; sub=""; done
+  [ -n "$sub" ] || return 0
   while IFS= read -r sub; do
+    sub="${sub%$'\r'}"   # Python on Windows ends each line but the last with \r\n
     [ -n "$sub" ] || continue
     [ -s "$sub/waves.tsv" ] && continue
     forge_sub_prepare "$sub" || rc=1
@@ -85,20 +89,28 @@ FORGE_SUBS
 }
 
 # After `plan` routed the table: the planner's proposed splits become sub-plans within the limits,
-# and every other task is recorded as kept whole. DECOMPOSE_LINES is what happened, for the table.
+# and every other task is recorded as kept whole. DECOMPOSE_LINES is what the table says of it: the limits, then
+# what happened.
 forge_decompose_settle() { # forge_decompose_settle <plan>
   local by=default
   DECOMPOSE_LINES=""
   [ ! -s "$1/planner.prompt" ] || by=planner
-  DECOMPOSE_LINES="$(forge_decompose_py settle "$1" --by "$by" 2>/dev/null)" || true
+  DECOMPOSE_LINES="$(forge_decompose_py settle "$1" --by "$by" --limits 2>/dev/null)" || true
   forge_sub_prepare_all "$1" || note "a sub-plan's waves could not be computed; forge-parallel.sh run reports it"
+}
+
+# The stages after this plan, one line each; most plans have none (scripts/forge_decompose.py, `later`).
+forge_stages_later() { # forge_stages_later <plan>
+  [ -e "$1/later.json" ] || [ -e "$1/chain.json" ] || return 0
+  forge_decompose_py later "$1" 2>/dev/null
 }
 
 # Under the task table: the limits (always: they are what the user approves with the plan), what the
 # planner split, and the stages it proposes after this plan.
 forge_decompose_table() { # forge_decompose_table <plan>
-  local plan="$1" tree stages
-  forge_decompose_py limits "$plan" 2>/dev/null || return 0
+  local plan="$1" tree="" stages
+  [ -n "${DECOMPOSE_LINES:-}" ] || DECOMPOSE_LINES="$(forge_decompose_py limits "$plan" 2>/dev/null)" || return 0
+  printf '%s\n' "$DECOMPOSE_LINES" | head -1
   if [ -f "$plan/auto_split" ]; then
     echo "  auto-split is on: a task that stops on \`split\` is split by the planner within these limits"
   elif forge_on_decision_has "$plan" split; then
@@ -107,13 +119,16 @@ forge_decompose_table() { # forge_decompose_table <plan>
     # `plan` prints this before an `auto --approved` stores its unattended default (#263).
     echo "  a task that stops on \`split\` waits for your choice (run --auto-split or --on-decision split lets the planner split it within these limits; auto --approved does by default)"
   fi
-  [ -z "${DECOMPOSE_LINES:-}" ] || printf '%s\n' "$DECOMPOSE_LINES" | sed 's/^/  /'
-  tree="$(forge_decompose_py tree "$plan" --split-only 2>/dev/null)"
+  printf '%s\n' "$DECOMPOSE_LINES" | sed -e 1d -e 's/^/  /'
+  # Most plans split nothing: a look at the file says so without a process.
+  if grep -q '"decision": "\(split\|bounded\)"' "$plan/decomposition.json" 2>/dev/null; then
+    tree="$(forge_decompose_py tree "$plan" --split-only 2>/dev/null)"
+  fi
   if [ -n "$tree" ]; then
     echo "subtasks (a split task runs its subtasks as a plan of its own, on its branch, and is then reviewed on all of it):"
     printf '%s\n' "$tree" | sed 's/^/  /'
   fi
-  stages="$(forge_decompose_py later "$plan" 2>/dev/null)"
+  stages="$(forge_stages_later "$plan")"
   if [ -n "$stages" ]; then
     echo "later stages (the goal is larger than this plan; each is planned when the one before has merged):"
     printf '%s\n' "$stages" | sed 's/^/  /'
@@ -199,7 +214,7 @@ report_subtasks() { # report_subtasks <plan>
 report_later() { # report_later <plan>
   local plan="$1" stages
   forge_is_sub_plan "$plan" && return 0
-  stages="$(forge_decompose_py later "$plan" 2>/dev/null)"
+  stages="$(forge_stages_later "$plan")"
   [ -n "$stages" ] || return 0
   [ "$(awk -F'\t' '$2 != "MERGED" { n++ } END { print n + 0 }' "$plan/results.tsv" 2>/dev/null)" = 0 ] || return 0
   echo "this plan is one stage of a larger goal; the stages that follow:"
@@ -229,7 +244,7 @@ forge_tree_slot() { # forge_tree_slot <task dir>
 # attempt is not spent, and the next `run` enters here again), or INTERRUPTED.
 run_split_task() { # run_split_task <plan> <id> <tdir> <wt> <base> <attempt>
   local PLAN="$1" id="$2" tdir="$3" wt="$4" base="$5" attempt="$6"
-  local sub="$3/sub" REPO run_id sub_run sub_br start tip rc=0 left args=() grace
+  local sub="$3/sub" REPO run_id sub_run sub_br start tip rc=0 left args=() grace retry infra
   REPO="$(cat "$PLAN/repo")"; run_id="$(cat "$PLAN/run_id")"
   sub_run="$(cat "$sub/run_id")"; sub_br="forge/$sub_run-integration"
   rm -f "$tdir/sub.waiting" "$tdir/sub.infra"
@@ -255,9 +270,9 @@ except Exception:
       fi
       rm -f "$tdir/changes.diff" "$tdir/changes.prev.diff" "$tdir/reviewed.commit"
     elif [ -n "$(git -C "$wt" status --porcelain -- . ':(exclude).forge' 2>/dev/null)" ]; then
-      (cd "$wt" && git add -A -- . ':(exclude).forge' && git -c user.name=forge -c user.email=forge@local \
-          commit -q -m "forge($id): work in progress, kept for its subtasks") >/dev/null 2>&1 \
-        || { echo ERROR > "$tdir/status"; note "$id: could not commit the work its subtasks build on"; return 1; }
+      (cd "$wt" && git add -A -- . ':(exclude).forge' && forge_git -c user.name=forge -c user.email=forge@local \
+          commit -q -m "forge($id): work in progress, kept for its subtasks") >"$tdir/commit.out" 2>&1 \
+        || { echo ERROR > "$tdir/status"; note "$id: git did not commit the work its subtasks build on — see $tdir/commit.out"; return 1; }
     fi
     tip="$(git -C "$wt" rev-parse HEAD)" || { echo ERROR > "$tdir/status"; return 1; }
     git -C "$REPO" branch "$sub_br" "$tip" >/dev/null 2>&1 \
@@ -266,17 +281,23 @@ except Exception:
   fi
   [ -s "$sub/waves.tsv" ] || forge_sub_prepare "$sub" \
     || { echo ERROR > "$tdir/status"; note "$id: its sub-plan has no valid task order (see $sub/tasks.tsv)"; return 1; }
-  # The run's own budgets and bound apply to the subtasks too. A nested run gets a shorter grace on
-  # an interrupt than the run above it, so it has ended before that one stops waiting for it.
+  # The run's own budgets, as they are now (`forge control set` changes them in a run at work), and its bound apply
+  # to the subtasks too. A nested run gets a shorter grace on an interrupt than the run above it, so it has ended
+  # before that one stops waiting for it. (LC_ALL=C: "6,0" is no number to forge-schedule.py.)
   args=(--no-forecast --max-parallel "${FORGE_TREE_CAP:-$(cat "$PLAN/max_parallel" 2>/dev/null || echo 3)}")
-  [ "${FORGE_RUN_RETRY_FAILED:-0}" -gt 0 ] 2>/dev/null && args+=(--retry-failed "$FORGE_RUN_RETRY_FAILED")
-  [ "${FORGE_RUN_INFRA_RETRIES:-0}" -gt 0 ] 2>/dev/null && args+=(--infra-retries "$FORGE_RUN_INFRA_RETRIES")
-  grace="$(awk -v g="${FORGE_INTERRUPT_GRACE:-10}" 'BEGIN { g += 0; if (g <= 0) g = 10; printf "%.1f", g * 0.6 }')"
+  retry="$(cat "$PLAN/retry_budget" 2>/dev/null || echo "${FORGE_RUN_RETRY_FAILED:-0}")"
+  infra="$(cat "$PLAN/infra_budget" 2>/dev/null || echo "${FORGE_RUN_INFRA_RETRIES:-0}")"
+  [ "$retry" -gt 0 ] 2>/dev/null && args+=(--retry-failed "$retry")
+  [ "$infra" -gt 0 ] 2>/dev/null && args+=(--infra-retries "$infra")
+  grace="$(LC_ALL=C awk -v g="${FORGE_INTERRUPT_GRACE:-10}" 'BEGIN { g += 0; if (g <= 0) g = 10; printf "%.1f", g * 0.6 }')"
   note "$id: running its $(all_ids "$sub/tasks.tsv" | grep -c .) subtasks (their plan: $sub)"
   FORGE_INTERRUPT_GRACE="$grace" FORGE_PLAN_LOCK="" FORGE_DATASET_TRIGGER="" \
     /bin/bash "$SELF" run "$sub" "${args[@]}" > "$tdir/sub.out" 2>&1 </dev/null || rc=$?
   left="$(forge_decompose_py waiting "$PLAN" "$id" 2>/dev/null)"
-  if [ "$rc" = 130 ] || [ "$rc" -gt 128 ]; then
+  left="${left//$'\r'/}"
+  # Cut off with a subtask at work. A run told to finish what it had begun (`forge control stop`) ends with the same
+  # 130 and cut none off: what of the subtasks had not started is waited for below, like any that is left.
+  if [ "$rc" -gt 128 ] && { [ "$rc" != 130 ] || [ -z "$left" ] || printf '%s\n' "$left" | grep -Eq ' (INTERRUPTED|RUNNING)$'; }; then
     echo INTERRUPTED > "$tdir/status"
     [ "$attempt" -gt 0 ] && echo $((attempt - 1)) > "$tdir/attempt"
     note "$id: interrupted while its subtasks ran"; return 1
@@ -297,7 +318,7 @@ except Exception:
     return 1
   fi
   # Every subtask merged. Usually a fast-forward: the sub-plan's branch started at this task's tip.
-  if ! git -C "$wt" -c user.name=forge -c user.email=forge@local merge --no-edit -q "$sub_br" >"$tdir/sub.merge.out" 2>&1; then
+  if ! forge_git -C "$wt" -c user.name=forge -c user.email=forge@local merge --no-edit -q "$sub_br" >"$tdir/sub.merge.out" 2>&1; then
     git -C "$wt" merge --abort >/dev/null 2>&1 || true
     echo ERROR > "$tdir/status"
     note "$id: its subtasks' work ($sub_br) did not merge into its branch — see $tdir/sub.merge.out"; return 1
@@ -307,7 +328,7 @@ except Exception:
   # The sub-plan's integration worktree has done its job; its branch stays, so each subtask's work
   # can still be read.
   local sub_wt; sub_wt="$(cat "$sub/wt_root" 2>/dev/null)/_integration"
-  if [ -d "$sub_wt" ] && (cd "$REPO" && git worktree remove --force "$sub_wt" >/dev/null 2>&1); then
+  if [ -d "$sub_wt" ] && forge_worktree_remove "$REPO" --force "$sub_wt" >/dev/null 2>&1; then
     forge_worktree_event removed "$sub" "$REPO" "$sub_wt" "$sub_br" integration
   fi
   note "$id: its subtasks merged into its branch; reviewing the whole task"
@@ -318,8 +339,18 @@ except Exception:
 # --- the split of a task -----------------------------------------------------------------------
 
 # One planner dispatch about one task: split it, or keep it whole. 0 when its reply was parsed into
-# tasks/<id>/split.proposal.json, 8 on an infrastructure stop, 4 when it failed or was refused.
+# tasks/<id>/split.proposal.json, 8 on an infrastructure stop, 4 when it failed or was refused. Meanwhile
+# tasks/<id>/split.asked names this process: nobody else asks then, and the task does not wait for a person.
 forge_split_ask_planner() { # forge_split_ask_planner <plan> <id> <keep|fresh> <spec>
+  local rc=0 out
+  out="$(forge_decompose_py ask "$1" "$2" --planner "$4" --pid "$(forge_winpid "$$")" 2>&1)" \
+    || { note "${out#refused: }"; return 4; }
+  forge_split_dispatch "$@" || rc=$?
+  rm -f "$1/tasks/$2/split.asked"
+  return "$rc"
+}
+
+forge_split_dispatch() { # forge_split_dispatch <plan> <id> <keep|fresh> <spec>
   local PLAN="$1" id="$2" start="$3" spec="$4" tdir="$1/tasks/$2" where rc=0 tier out
   where="$(cat "$PLAN/wt_root" 2>/dev/null)/$id"
   # The planner reads the task's work so far when the subtasks will build on it.
@@ -337,6 +368,16 @@ forge_split_ask_planner() { # forge_split_ask_planner <plan> <id> <keep|fresh> <
   [ "$rc" = 0 ] || { note "$id: the planner failed (exit $rc; see $tdir/split/planner.out); the task is as it was"; return 4; }
   out="$(python3 "$SKILL_DIR/scripts/forge-planner.py" node-parse --plan "$PLAN" --task "$id" --reply "$tdir/split/planner.last" 2>&1)" \
     || { note "$id: the planner's ${out:-reply was refused}; the task is as it was"; return 4; }
+}
+
+# The same for `forge run split` (forge_split.py), which asks while the run goes on and holds no plan lock: the parsed
+# answer goes to tasks/<id>/split/, where no run looks for one to apply.
+forge_split_ask() { # forge_split_ask <plan> <id> <keep|fresh> <spec>
+  local tdir="$1/tasks/$2"
+  [ "$JEV_OPTS" = 1 ] && forge_decide_env "$(cat "$1/repo")" "$1"
+  rm -f "$tdir/split/split.proposal.json" "$tdir/split.refused"
+  forge_split_ask_planner "$@" || return $?
+  mv -f "$tdir/split.proposal.json" "$tdir/split/split.proposal.json"
 }
 
 # The split of a task, decided by a person (`retry --decide split`, by `user`) or by a run with
@@ -462,7 +503,7 @@ do_next() {
   out="$(forge_decompose_py next "$PLAN" ${NEW:+--dir "$NEW"} 2>&1)" || die "next: ${out#refused: }" 3
   new="$out"
   # What the plan before it was made with applies to this one: options, pools, limits.
-  for f in no_ripwire no_memory yolo_dwarf yolo_qa reviewer_session implementer_session fast pre_review_tests \
+  for f in no_ripwire no_memory yolo_dwarf yolo_qa reviewer_session implementer_session fast pre_review_tests review_fixes \
            pre_review_parallel fail_first qa_threshold qa_test_minutes timeout verify_retries verify_cmd verify_parallel setup_cmd setup_before_verify final_qa \
            explore escalate_after retry_per_model max_attempts profile.json retro_mode summaries summaries_model \
            auto_split split_planner on_decision; do
@@ -470,6 +511,7 @@ do_next() {
   done
   [ ! -d "$PLAN/verify.d" ] || cp -Rp "$PLAN/verify.d" "$new/verify.d" || die "could not write $new/verify.d" 3
   while IFS="$(printf '\t')" read -r key value; do
+    value="${value%$'\r'}"
     [ -n "$key" ] && [ -n "$value" ] || continue
     pools+=("$key" "$value")
   done <<FORGE_POOLS

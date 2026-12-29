@@ -13,7 +13,7 @@ import tempfile
 import threading
 import time
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout, suppress
 from unittest.mock import patch
 
 from forge_ui import __version__, build_id, read_version, reader
@@ -140,12 +140,13 @@ class ServerTestCase(TempCase):
         (self.static / 'sub' / 'x.js').write_text('x')
         secret = self.base / 'secret.js'
         secret.write_text('secret')
-        os.symlink(secret, self.static / 'outside.js')
+        with suppress(OSError):     # Windows lets a person make none without Developer Mode; then there is none to refuse
+            os.symlink(secret, self.static / 'outside.js')
         self.catalog = reader.Catalog(roots=[FIXTURES], registry=False)
         self.server = self.start(self.catalog)
 
-    def start(self, catalog, quiet=True, static_dir=None):
-        server = make_server(catalog, port=0, static_dir=static_dir or self.static, quiet=quiet)
+    def start(self, catalog, quiet=True, static_dir=None, token=None):
+        server = make_server(catalog, port=0, static_dir=static_dir or self.static, quiet=quiet, token=token)
         thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.05}, daemon=True)
         thread.start()
         self.addCleanup(self.stop, server, thread)
@@ -371,6 +372,27 @@ class RoutesTests(ServerTestCase):
                 status, _, body = self.request(method, path, headers={'Host': host})
                 self.assertEqual((status, json.loads(body)), (403, {'error': 'forbidden'}), (host, path))
 
+    def test_a_given_token_guards_the_reads_too(self):
+        # The dashboard app starts forge-ui with FORGE_UI_TOKEN: another user of the machine can reach a
+        # loopback port, so nothing but /api/health answers without the token.
+        token = 't' * 43
+        server = self.start(self.catalog, token=token)
+        self.assertEqual(server.token, token)
+        for path in ['/api/runs', '/', '/app.js', '/api/runs/0123456789ab']:
+            for headers in [{}, {'X-Forge-UI-Token': 'x' * 43}, {'X-Forge-UI-Token': token + 'x'}]:
+                status, _, body = self.request('GET', path, server=server, headers=headers)
+                self.assertEqual((status, json.loads(body)), (403, {'error': 'forbidden'}), (path, headers))
+        status, _, body = self.request('HEAD', '/api/runs', server=server)
+        self.assertEqual((status, body), (403, b''))
+        status, _, body = self.request('GET', '/api/runs', server=server, headers={'X-Forge-UI-Token': token})
+        self.assertEqual(status, 200)
+        self.assertIn('runs', json.loads(body))
+        status, _, body = self.request('GET', '/api/health', server=server)
+        self.assertEqual((status, json.loads(body)['app']), (200, 'forge-ui'))
+        # Started without one, as `forge ui open` starts it, the reads stay open to its own page.
+        status, _, _ = self.request('GET', '/api/runs')
+        self.assertEqual(status, 200)
+
     def test_http10_request_without_host_is_served(self):
         with socket.create_connection(('127.0.0.1', self.server.server_address[1]), timeout=10) as sock:
             sock.sendall(b'GET /api/runs HTTP/1.0\r\n\r\n')
@@ -461,6 +483,30 @@ class MainTests(TempCase):
         self.assertEqual((code, out), (2, ''))
         self.assertIn(str(port), err)
         self.assertIn('--port', err)
+
+    def test_a_token_from_the_environment_guards_the_server_and_leaves_the_environment(self):
+        token = 'k' * 40
+        with patch.dict(os.environ, {'FORGE_UI_TOKEN': token}), self.serve_once_then_ctrl_c(), \
+                patch('forge_ui.__main__.make_server', wraps=make_server) as made:
+            code, _, err = self.run_main(['--no-registry', '--plan', str(PLAN), '--port', '0'])
+            self.assertNotIn('FORGE_UI_TOKEN', os.environ)  # nothing the server starts inherits it
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(made.call_args.kwargs['token'], token)
+
+    def test_a_program_that_starts_it_hears_the_address_before_a_run_is_read(self):
+        read = []
+        with patch.dict(os.environ, {'FORGE_UI_TOKEN': 'k' * 40}), self.serve_once_then_ctrl_c(), \
+                patch('forge_ui.reader.Catalog.runs', lambda catalog: read.append(catalog) or []):
+            code, out, err = self.run_main(['--no-registry', '--plan', str(PLAN), '--port', '0'])
+        self.assertEqual((code, err, read), (0, '', []))
+        self.assertRegex(out, r'^forge-ui on http://127\.0\.0\.1:\d+/\n$')
+
+    def test_a_malformed_token_is_exit_2(self):
+        for bad in ['short', 'has space' + 'x' * 40, '\u00e9' * 40]:
+            with patch.dict(os.environ, {'FORGE_UI_TOKEN': bad}):
+                code, out, err = self.run_main(['--no-registry', '--plan', str(PLAN), '--port', '0'])
+            self.assertEqual((code, out), (2, ''), bad)
+            self.assertIn('FORGE_UI_TOKEN', err)
 
     def test_starts_prints_the_url_and_exits_0_on_ctrl_c(self):
         with self.serve_once_then_ctrl_c():
@@ -646,6 +692,31 @@ class MainTests(TempCase):
         self.assertTrue(server.shut_down.wait(IDLE_DONE), 'idle exit never fired once the lock was free')
         watcher.join(IDLE_DONE)
         self.assertTrue(server.locked_at_shutdown, 'shutdown was called after busy_lock was released')
+
+    def test_a_night_in_which_the_computer_slept_is_not_idle_time(self):
+        # Windows' clock goes on while the computer sleeps. When it wakes, the last request is hours old, and nobody
+        # had the time to ask again.
+        class Server:
+            busy = 0
+            last_request = time.monotonic() - 8 * 3600
+            busy_lock = threading.Lock()
+            looks_at_shutdown = None
+
+            def shutdown(self):
+                self.looks_at_shutdown = looks.count
+
+        class Looks:  # a stop event whose one-second wait returns at once; the app asks once, at the third look
+            count = 0
+
+            def wait(self, timeout):
+                self.count += 1
+                if self.count == 3:
+                    server.last_request = time.monotonic()
+                return self.count > 20
+
+        server, looks = Server(), Looks()
+        _watch_idle(server, 5, looks)
+        self.assertEqual(server.looks_at_shutdown, 8)   # five looks after the one that saw a request
 
     def test_idle_exit_zero_is_accepted_and_does_not_stop_the_server(self):
         # Positive control for the negative-value case: 0 is a real value, not a usage error.

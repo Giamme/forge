@@ -1,0 +1,53 @@
+diff --git a/src/product/sizes.test.ts b/src/product/sizes.test.ts
+new file mode 100644
+index 0000000..5fd1aa0
+--- /dev/null
++++ b/src/product/sizes.test.ts
+@@ -0,0 +1,14 @@
++import { expect, test } from 'vitest'
++import { shown } from '../test/shown'
++import { SizePicker } from './sizes'
++
++const sizes = [
++  { id: 's', name: 'Small', left: 4 },
++  { id: 'm', name: 'Medium', left: 0 },
++  { id: 'l', name: 'Large', left: 9 },
++]
++
++test('a size that is sold out cannot be picked', async () => {
++  const picker = await shown(SizePicker, { sizes })
++  expect(picker.query('[value=m]').disabled).toBe(true)
++})
+diff --git a/src/product/sizes.ts b/src/product/sizes.ts
+new file mode 100644
+index 0000000..01a035c
+--- /dev/null
++++ b/src/product/sizes.ts
+@@ -0,0 +1,27 @@
++import { html, LitElement } from 'lit'
++import type { Size } from '../types'
++
++// SizePicker is a row of radio buttons, so that the arrow keys go from size to size and a screen reader says which
++// one is picked.
++export class SizePicker extends LitElement {
++  static properties = { sizes: {}, picked: {} }
++  declare sizes: Size[]
++  declare picked: string
++
++  render() {
++    return html`<fieldset>
++      <legend>Size</legend>
++      ${this.sizes.map(
++        ({ id, name, left }) => html`<label>
++          <input type="radio" name="size" value=${id} .checked=${id === this.picked} ?disabled=${!left} @change=${this.pick} />
++          ${name}
++        </label>`,
++      )}
++    </fieldset>`
++  }
++
++  pick(event: Event) {
++    this.picked = (event.target as HTMLInputElement).value
++    this.dispatchEvent(new CustomEvent('size', { detail: this.picked }))
++  }
++}

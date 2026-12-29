@@ -120,6 +120,7 @@ if str(SCRIPTS) not in sys.path:
 import forge_flock as fcntl  # noqa: E402
 import forge_legacy  # noqa: E402
 import forge_posix  # noqa: E402
+import forge_proc  # noqa: E402
 REGISTRY = SCRIPTS.parent / 'registry.tsv'
 FAILED = ('FAIL', 'TIMEOUT', 'BOUNCED', 'INCOMPLETE', 'CUTOFF')   # a judgment against the spec that ran
 NEUTRAL = ('INFRA', 'UNKNOWN', 'ERROR', 'RUNNING', 'INTERRUPTED', 'NEEDS_INPUT', 'NEEDS_DECISION', 'STALE')   # say nothing about it
@@ -233,8 +234,8 @@ def rank_of(spec: str, pools: dict, registry: dict):
     """The tier a spec escalates from: the highest whose pool holds this very arm (model and effort),
     else the highest whose pool runs its model, or None when no pool does.
 
-    One model can sit in several pools at different efforts (`lite` runs sonnet:medium on the medium
-    tier and sonnet:high on the high one). Placed by its model alone, sonnet:medium would count as
+    One model can sit in several pools at different efforts (sonnet:medium on the medium tier and
+    sonnet:high on the high one, say). Placed by its model alone, sonnet:medium would count as
     high-tier already, with nothing above it, and a medium task failing on it stopped for a decision
     instead of moving to the high pool."""
     own = arm(spec, registry)
@@ -277,7 +278,8 @@ def _aligned(spec: str, pool_of_spec: list, other: list, key):
 
 def neighbour(spec: str, tier: str, pools: dict, registry: dict):
     """The exploration alternative and its tier: the nearest cheaper tier for medium/high, the nearest
-    stronger for low. (None, None) when there is none."""
+    stronger for low. (None, None) when there is none, or when the nearest tier runs the same spec: a tier
+    further away is another question, and too large a step to take by chance."""
     if tier not in TIERS:
         return None, None
     i = TIERS.index(tier)
@@ -285,8 +287,7 @@ def neighbour(spec: str, tier: str, pools: dict, registry: dict):
     for other in order:
         if pools.get(other):
             pick = _aligned(spec, pools.get(tier) or [spec], pools[other], lambda s: arm(s, registry))
-            if pick:
-                return pick, other
+            return (pick, other) if pick else (None, None)
     return None, None
 
 
@@ -300,8 +301,8 @@ def stronger(spec: str, pools: dict, registry: dict):
         pick = _aligned(spec, own, pools.get(tier) or [], lambda s: canonical(s, registry))
         if pick:
             return pick, None
-    # No other model above: a higher tier may run this one at another effort (lite's high tier is
-    # sonnet:high over the medium tier's sonnet:medium). That is the escalation the profile configured.
+    # No other model above: a higher tier may run this one at another effort (sonnet:high over the medium
+    # tier's sonnet:medium). That is the escalation the profile configured.
     for tier in TIERS[rank + 1:]:
         named = [s for s in pools.get(tier) or [] if arm(s, registry)[1]]   # a bare spec is no step up
         pick = _aligned(spec, own, named, lambda s: arm(s, registry))
@@ -619,7 +620,7 @@ def _accepted_efforts(spec: str) -> list:
     """Efforts `spec`'s pairing accepts, weakest first. Empty when dispatch cannot say."""
     try:
         done = subprocess.run(
-            ['bash', str(SCRIPTS / 'forge-dispatch.sh'), 'efforts', '--spec', spec],
+            forge_proc.bash_cmd(SCRIPTS / 'forge-dispatch.sh', 'efforts', '--spec', spec),
             capture_output=True, text=True, timeout=30)
     except (OSError, subprocess.SubprocessError):
         return []

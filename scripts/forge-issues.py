@@ -91,6 +91,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import forge_posix  # noqa: E402
+import forge_utf8  # noqa: E402
 from forge_registry import repo_key  # noqa: E402
 import forge_identity  # noqa: E402
 from forge_findings import status as record_status  # noqa: E402
@@ -236,11 +237,11 @@ def parse_known(text):
     """Findings of a known_issues.md as the gate's tolerated blocks, in whatever form the reviewer wrote them."""
     out = []
     for block in contract().parse_findings(text or ""):
-        if block.status != "CONFIRMED" or block.severity is None:
+        if block.status not in ("CONFIRMED", "DECISION") or block.severity is None:
             continue
         first = block.text.splitlines()[0]
         # Only the block's own first line: a nested bullet under it is another finding, not this one.
-        canonical = parse_findings(first)
+        canonical = parse_findings(first) if block.status == "CONFIRMED" else []
         if canonical:
             out.append(canonical[0])
             continue
@@ -256,7 +257,9 @@ def parse_known(text):
         sev = f"P{block.severity}"
         loc = f"{file}:{line}" if line else file
         out.append({"severity": sev, "confidence": "CONFIRMED", "file": file, "line": line,
-                    "text": rest or clean_markdown(body), "raw": f"[{sev}][CONFIRMED] {loc} — {rest}"})
+                    "text": rest or clean_markdown(body), "raw": f"[{sev}][CONFIRMED] {loc} — {rest}",
+                    # The reviewer left it for the person who asked: `forge issues` files it, no sweep fixes it.
+                    **({"decision": True} if block.status == "DECISION" else {})})
     return out
 
 
@@ -1115,6 +1118,14 @@ def load_record(ident):
         raise Fail(str(exc))
 
 
+def carried_record(ident, slug, found, **how):
+    """`load_record` for a repository called `slug` now, and its earlier names: see forge_findings.store.carried."""
+    try:
+        return record_store.carried(ident, slug, [(f["file"], f["text"]) for f in found], **how)
+    except (record_store.Corrupt, record_store.Invalid) as exc:
+        raise Fail(str(exc))
+
+
 def set_record_status(ident, fps, status, **fields):
     try:
         return record_store.set_status(ident, fps, status, "issues", locked=True, **fields)
@@ -1433,7 +1444,10 @@ def draft_notes(record):
 
 def list_and_file(args, meta, found, notes, repo_path, slug, warnings, ident):
     offline = args.offline or not slug     # no repository name, nothing to ask GitHub about
-    record = load_record(ident)
+    # --repo names where to file, which need not be this repository: what was recorded under this one's own name is not
+    # said of that one, only what was recorded without a name.
+    how = dict(earlier=[""], keep=False) if args.repo else dict(locked=args.apply)
+    record, names = carried_record(ident, slug, found, **how)
     receipts = load_comments(ident)
     issues = [] if offline else existing_issues(slug)
     filed = {fp: issue for issue in issues for fp in FP_MARK_RE.findall(issue.get("body") or "")}
@@ -1442,16 +1456,18 @@ def list_and_file(args, meta, found, notes, repo_path, slug, warnings, ident):
     known = set()
     for f in found:
         f["fp"] = fingerprint(slug, f)
+        # an issue filed before the repository had this name on GitHub is marked with the one it had
+        marks = [f["fp"], *(fingerprint(name, f) for name in names)]
         known.add(f["fp"])
         rec = record.get(f["fp"])
         if f["fp"] in seen or (only and f["fp"] not in only) \
                 or (args.to_file and (rec or {}).get("status") != "to-file"):
             continue
         seen.add(f["fp"])
-        issue = filed.get(f["fp"])
+        issue = next((filed[fp] for fp in marks if fp in filed), None)
         mark = {"at": int(rec["at"]), "reason": rec.get("reason", "")} \
             if rec and rec.get("status") == "dismissed" and isinstance(rec.get("at"), (int, float)) else None
-        receipt = receipts.get(f["fp"])
+        receipt = next((receipts[fp] for fp in marks if fp in receipts), None)
         entry = finding_entry(f, issue, mark, receipt, rec)
         entries.append(entry)
         if issue:
@@ -1612,4 +1628,5 @@ def print_human(out, applied):
 
 
 if __name__ == "__main__":
+    forge_utf8.again()
     sys.exit(main())

@@ -455,10 +455,16 @@ when one is sent, as JSON of at most 64 KiB, or it is refused before any CLI run
 CORS headers. One write per run at a time (`409 busy`). `--read-only` or `FORGE_UI_READONLY=1`
 turns all of it off: no token is issued, every change is a 405, and the controls say the page cannot change the run. The summaries switches and the answer boxes are not shown either.
 `forge ui open` never reuses a server running in the other mode.
+A program that starts the server for its own use can give it a token in `FORGE_UI_TOKEN` (32 to 256
+letters, digits, `-` or `_`, never on the command line): the server takes that token as its own and
+then answers nothing but `/api/health` without it in `X-Forge-UI-Token`, reads included, so it serves
+its API and not its page. The dashboard app starts its data server this way, and read-only.
 
 ## Layout of the code
 
-- `forge_ui/reader.py`: discover runs, parse their files and produce summaries and details.
+- `forge_ui/reader.py`: discover runs, parse their files and produce summaries and details. A run's
+  summary is kept with the signature of every path it was read from, and made again when one of them
+  changes; one with a task at work is made each time, because it also depends on a process.
 - `forge_ui/executions.py`: the per-dispatch records (`attempts/<role>-<uuid>/`), nested and
   matched to attempts, through a cache keyed by each file's identity and mtime.
 - `forge_ui/findings.py`: P0–P3 findings and the gate, parsed by forge's own `scripts/forge-contract.py`.

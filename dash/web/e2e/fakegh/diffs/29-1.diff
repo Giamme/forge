@@ -1,0 +1,37 @@
+diff --git a/src/search/index.ts b/src/search/index.ts
+index 2bdd076..aa66863 100644
+--- a/src/search/index.ts
++++ b/src/search/index.ts
+@@ -1,7 +1,13 @@
+ import { api } from '../api'
+ import type { Product } from '../types'
++import { rank } from './rank'
+ 
++let last = new AbortController()
++
++// search answers what fits the words. A new question stops the one before it.
+ export async function search(words: string): Promise<Product[]> {
+-  const { body } = await api.get(`/products?q=${encodeURIComponent(words)}`)
+-  return body
++  last.abort()
++  last = new AbortController()
++  const { body } = await api.get(`/products?q=${encodeURIComponent(words)}`, { signal: last.signal })
++  return rank(body, words)
+ }
+diff --git a/src/search/rank.ts b/src/search/rank.ts
+new file mode 100644
+index 0000000..411f75e
+--- /dev/null
++++ b/src/search/rank.ts
+@@ -0,0 +1,11 @@
++import type { Product } from '../types'
++
++// rank puts what begins with the words first, then what holds them, each by how often it is sold.
++export function rank(products: Product[], words: string): Product[] {
++  const wanted = words.trim().toLowerCase()
++  const place = ({ name }: Product) => {
++    const at = name.toLowerCase().indexOf(wanted)
++    return at < 0 ? 2 : at === 0 ? 0 : 1
++  }
++  return [...products].sort((a, b) => place(a) - place(b) || b.sold - a.sold)
++}

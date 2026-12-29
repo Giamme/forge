@@ -32,6 +32,10 @@ import time
 # (a test keeps the two equal).
 WAIT_CAP_S = 6 * 3600
 
+# How often a run that nobody watches waits out a stop, for each thing that is paused, before it ends: one of the app,
+# or of `forge run start`. An agent that drives a run is told at once instead, and decides.
+UNWATCHED_WAITS = 5
+
 CAUSES = {
     'capacity': {'scope': 'model', 'move': 'lateral', 'without_peer': 'wait', 'hint': None},
     'rate_limit': {'scope': 'model', 'move': 'wait', 'without_peer': 'wait', 'hint': None},
@@ -49,6 +53,33 @@ CAUSES = {
 }
 
 LEGACY = {'quota': 'usage_limit'}
+
+# The harnesses by the names people know them by.
+NAMES = {'claude': 'Claude', 'codex': 'Codex', 'openclaude': 'OpenClaude', 'opencode': 'OpenCode',
+         'antigravity': 'Antigravity', 'grok': 'Grok'}
+
+# Each cause in a sentence; the page says the same of a run that stopped (dash/web/src/lib/next.ts).
+SENTENCES = {
+    'capacity': '{who} is at capacity.',
+    'rate_limit': '{who} takes no more requests for a while.',
+    'usage_limit': "{who}'s usage limit is reached.",
+    'budget': 'The budget for {who} is used up.',
+    'auth': '{who} is not signed in.',
+    'network': 'The network failed on the way to {who}.',
+    'provider_down': '{who} is down.',
+    'empty': '{who} gave an empty answer.',
+    'cancelled': 'The call to {who} was cancelled.',
+}
+
+
+def unwatched(plan) -> list:
+    """The run flags with which a run that nobody watches waits for a limit to lift, and goes on by itself. None when
+    the profile frozen into the plan says how often its runs wait."""
+    try:
+        policy = json.loads(_read(plan, 'profile.json') or '{}')['body']['policy']
+    except (ValueError, KeyError, TypeError):
+        policy = None
+    return [] if isinstance(policy, dict) and 'infra_retries' in policy else ['--infra-retries', str(UNWATCHED_WAITS)]
 
 
 def cause_of(cls) -> str:
@@ -80,6 +111,21 @@ def hint(cls, harness) -> str | None:
     """What to tell a person about this cause for this harness, or None when there is nothing to say."""
     text = entry(cls)['hint']
     return None if text is None else text.format(harness=harness or 'the harness')
+
+
+def name_of(harness) -> str:
+    """A harness by the name people know it by; one that is not known is named as it is."""
+    return NAMES.get(harness, harness or '')
+
+
+def sentence(cls, harness) -> str:
+    """What stopped a call, in a sentence: 'Claude is at capacity.' An unknown cause is said as it is."""
+    who, cause = name_of(harness) or 'the provider', cause_of(cls)
+    if cause in SENTENCES:
+        text = SENTENCES[cause].format(who=who)
+    else:
+        text = f'{who} stopped the call: {cause}.' if cause else f'{who} stopped the call.'
+    return text[:1].upper() + text[1:]
 
 
 def label(cls) -> str:

@@ -7,6 +7,7 @@ from pathlib import Path
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 
 from forge_ui import export, reader
 from forge_ui.server import make_server
@@ -93,6 +94,25 @@ class VerificationLogTests(unittest.TestCase):
         self.assertEqual((body['name'], body['tail']), ('verification.retry.log', 'the rerun\n'))
         self.assertEqual(self.ok('/retry/log/lines/1')['lines'], ['the rerun'])
         self.assertEqual(self.get('/retry/lanes/unit/log')[0], 404)
+
+    def test_the_log_of_a_try_to_take_the_run_in(self):
+        folder = self.plan / F.INTEGRATE
+        F.write(folder / 'verification.log', numbered(10), F.T0 + 10)
+        F.write(folder / 'verification.retry.log', numbered(5), F.T0 + 20)
+        F.write(folder / 'verification.lane.unit.log', numbered(7), F.T0 + 20)
+        def get(path):
+            with patch.object(self, 'key', f'{self.key}/integrations/{F.INTEGRATE}'):
+                return self.get(path)
+        status, body = get('/log')
+        self.assertEqual((status, body['name'], body['tail']), (200, 'verification.log', numbered(10)))
+        self.assertEqual([get(path)[1]['size'] for path in ('/retry/log', '/lanes/unit/log')], [55, 77])
+        self.assertEqual(get('/lanes/unit/log/lines/3')[1]['lines'][0], 'line 00003')
+        self.assertEqual(get('/lanes/other/log')[0], 404)
+        for name in ('integrate-1-1', 'final-review-1-1', '..', 'tasks'):
+            self.assertEqual(self.get('/log', f'{self.key}/integrations/{name}')[0], 404, name)
+        # A folder that leads elsewhere is not followed.
+        F.link_folder(folder, self.plan / 'integrate-1760601999-1')
+        self.assertEqual(self.get('/log', f'{self.key}/integrations/integrate-1760601999-1')[0], 404)
 
     def test_not_found(self):
         F.write(self.plan / 'verification.log', 'ok\n')

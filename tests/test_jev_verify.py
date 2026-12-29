@@ -526,7 +526,7 @@ SKILL_DIR="$SKILL"
 eval "$source_text"
 python3() {
   case "$*" in
-    *forge-jev.py*status*) echo status >> "$JEV_CALLS"; echo '{"gates":{"verify-discover":{"ready":true}}}'; return 0 ;;
+    *forge-jev.py*status*) echo status >> "$JEV_CALLS"; echo '{"gates":{"verify-discover":{"ready":true}},"ready_gates": "verify-discover"}'; return 0 ;;
     *forge-jev.py*verify-discover*) echo verify-discover >> "$JEV_CALLS"; cat "$DISCOVERED"; return 0 ;;
   esac
   command python3 "$@"

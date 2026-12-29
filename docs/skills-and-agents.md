@@ -18,8 +18,12 @@ happens to be installed. forge makes that visible and controllable:
 - **A task's own skills**: one task can force an extra skill or block one, at plan time or on a live
   run.
 
-Nothing here is on by default. A plan without an agent and without a task skills file runs exactly
-as it did before: the same command line and the same prompt, byte for byte.
+Nothing here is on by default. Without an agent or a task skills file, a role on claude or openclaude
+gets the few tools a worker uses, and the Skill tool with them only where the repository keeps skills
+of its own (`.claude/skills`, `.openclaude/skills`): then every installed skill is offered, as in any
+session there. A role with an agent gets its skill set, and `FORGE_SESSION_TOOLS=full` gives every role
+the CLI's whole set back. See [harnesses](../references/harnesses.md). The other harnesses run as they do
+by hand.
 
 ## The catalogue: `forge skills`
 
@@ -32,7 +36,10 @@ as it did before: the same command line and the same prompt, byte for byte.
 
 `--repo DIR` adds a repository's own skills folders (inside a checkout that is the default);
 `--no-project` leaves them out. The catalogue is saved in `<config home>/forge/skills.json`, beside
-`setup.json`, and scanning changes nothing else. `forge setup` offers a scan once on a terminal, and
+`setup.json`, and scanning changes nothing else. `list` and `show` read the saved one and say how old it
+is; a repository named with `--repo` that it does not cover is scanned for that answer. The dashboard app
+and forge-ui scan again by themselves when a skill or a harness came, went or changed, and so do
+`forge agents list --check`, `show` and `check`. `forge setup` offers a scan once on a terminal, and
 again after an install when the catalogue is missing or older than 7 days.
 
 A skill is one folder: two copies of the same folder count once, and two different folders with the
@@ -225,8 +232,8 @@ forge control skills PLAN TASK +S -S =S [--role qa] [--clear]   # force, block, 
 ```
 
 `forge control agents` is to agents what `forge control models` is to models: each `low`, `medium` or
-`high` task that has not started gets the agent (`none`, `inherit`) as its own, and tasks already
-started keep theirs. `forge control show` lists each task's agent and skill changes under
+`high` task that has not started, subtasks included, gets the agent (`none`, `inherit`) as its own, and
+tasks already started keep theirs. `forge control show` lists each task's agent and skill changes under
 `agents and skills:` (`agents` in `--json`, with each tier's agents under `tiers`).
 
 ## In forge-ui

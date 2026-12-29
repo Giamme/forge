@@ -4,10 +4,10 @@
 forge-lib-group.sh builds the candidate and dispatches the reviewer; this prints what the reviewer
 reads and what a person reads when the round stops for a decision. Stdlib only.
 
-    python3 -I scripts/forge_groups/review.py prompt PLAN GID [--threshold P2]
-    python3 -I scripts/forge_groups/review.py decision PLAN GID oversized --size BYTES --limit KB
-    python3 -I scripts/forge_groups/review.py decision PLAN GID ambiguous --attribution FILE
-    python3 -I scripts/forge_groups/review.py facts ATTRIBUTION_JSON
+    python3 -X utf8 -I scripts/forge_groups/review.py prompt PLAN GID [--threshold P2]
+    python3 -X utf8 -I scripts/forge_groups/review.py decision PLAN GID oversized --size BYTES --limit KB
+    python3 -X utf8 -I scripts/forge_groups/review.py decision PLAN GID ambiguous --attribution FILE
+    python3 -X utf8 -I scripts/forge_groups/review.py facts ATTRIBUTION_JSON
 
 `prompt` reads, under the plan and `groups/GID/`: groups.tsv, tasks.tsv, each member's task dir, the
 group's `candidate.base`, `candidate.commit`, `members.tsv` and `round`, and the combined diff in
@@ -19,11 +19,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import shlex
 import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import forge_git  # noqa: E402
 import forge_groups  # noqa: E402
 from forge_groups import attribute  # noqa: E402
 
@@ -40,7 +42,7 @@ def _read(path: Path) -> str:
 
 
 def _git(repo: str, *args) -> str:
-    done = subprocess.run(['git', '-C', repo, '-c', 'core.quotepath=off', *args],
+    done = subprocess.run(forge_git.command('-C', repo, '-c', 'core.quotepath=off', *args),
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=False)
     if done.returncode != 0:
         raise ReviewError('git %s failed' % ' '.join(args[:2]))
@@ -187,19 +189,25 @@ def prompt(plan: Path, gid: str, threshold) -> str:
     out += ['# Group %s: %s' % (gid, group.title if group.title != '-' else gid)]
     if group.goal != '-':
         out += ['', 'Goal of the group: %s' % group.goal]
-    out += ['', 'Members, in merge order: %s.' % ', '.join(group.members), '']
+    # Those of this round: one that a person had merged by itself (`accept`) is in the base already.
+    members = [task for task in group.members if (task, current) in history] or list(group.members)
+    out += ['', 'Members, in merge order: %s.' % ', '.join(members)]
+    if len(members) < len(group.members):
+        out += ['Merged before this review, so in the base of the diff and not part of it: %s.'
+                % ', '.join(task for task in group.members if task not in members)]
+    out += ['']
     if earlier:
         number, findings, blocks = earlier
         loose = [f for f in findings if not f.get('tasks')]
         if loose:
             out += ['## Round %d findings that named no task' % number]
             out += [_finding_text(f, blocks) for f in loose] + ['']
-    for task in group.members:
+    for task in members:
         out += _member(plan, repo, task, tasks.get(task, []), gdir, current, earlier, history) + ['']
     raw_mins = _read(plan / 'qa_test_minutes').strip()
     test_minutes = int(raw_mins) if raw_mins.isdigit() else None
     # #264: each member's `## Out of scope` entries bind the review, numbered `<task>.<n>`.
-    scope = [('%s.%d' % (task, number), entry) for task in group.members
+    scope = [('%s.%d' % (task, number), entry) for task in members
              for number, entry in enumerate(contract.out_of_scope_entries(_read(plan / 'tasks' / task / 'prompt.md')), 1)]
     out += [contract.qa_text('tail', 'group', threshold, test_minutes, scope).rstrip('\n'), '']
     out += ['```diff', _combined(repo, gdir, base, commit).rstrip('\n'), '```']
@@ -216,8 +224,10 @@ def decision(plan: Path, gid: str, reason: str, size: int, limit: int, attributi
             '(group_max_diff_kb in the plan). Nothing was dispatched, truncated or re-routed.',
             '',
             'Choices:',
-            '  split the group:        edit %s/groups.tsv so its members form smaller groups, then run plan again' % plan,
-            '  review each task alone: set the review of %s to `task` in %s/groups.tsv, then run plan again' % (gid, plan),
+            '  review each task alone: forge group set %s %s --review task, then run again (sets its review to `task`)'
+            % (shlex.quote(str(plan)), gid),
+            '  split the group:        edit %s/groups.tsv so its members form smaller groups, then plan and run again' % plan,
+            '  raise the limit:        plan again with --group-max-diff-kb, then run again',
         ]
     else:
         try:
@@ -237,7 +247,8 @@ def decision(plan: Path, gid: str, reason: str, size: int, limit: int, attributi
         lines += ['', 'The full review is in %s/qa.last.' % gdir, '',
                   'Choices:',
                   '  name the task:          answer with the member task id(s) each finding belongs to, then review again',
-                  '  review each task alone: set the review of %s to `task` in %s/groups.tsv, then run plan again' % (gid, plan)]
+                  '  review each task alone: forge group set %s %s --review task, then run again (sets its review to `task`)'
+                  % (shlex.quote(str(plan)), gid)]
     return '\n'.join(lines) + '\n'
 
 

@@ -340,13 +340,18 @@
   function layoutKey(facts) { return JSON.stringify(list(facts).map(f => [f.key, f.bucket, f.project, Math.round(f.t)])); }
 
   /* ---------- labels: keep the biggest that do not overlap on screen ---------- */
-  function labelPick(cands, { max = 32 } = {}) {
-    const out = [], rects = [];
+  const labelPick = (cands, opts) => [...labelPlaces(cands, opts).keys()];
+  // The same with where each stands: a label with other places (`or`, a list of {x, y}) takes the first that is free.
+  // Key to the number of its place, 0 for the first.
+  function labelPlaces(cands, { max = 32 } = {}) {
+    const out = new Map(), rects = [];
     for (const c of list(cands).slice().sort((a, b) => b.pri - a.pri)) {
-      if (out.length >= max) break;
-      const r = [c.x - c.w / 2, c.y - c.h, c.x + c.w / 2, c.y];
-      if (rects.some(q => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1])) continue;
-      rects.push(r); out.push(c.key);
+      if (out.size >= max) break;
+      const place = [c, ...list(c.or)].findIndex(p => {
+        const r = [p.x - c.w / 2, p.y - c.h, p.x + c.w / 2, p.y];
+        return !rects.some(q => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]) && rects.push(r);
+      });
+      if (place >= 0) out.set(c.key, place);
     }
     return out;
   }
@@ -374,5 +379,5 @@
   }
 
   return { LAYOUTS, LAYOUT_INFO, hashId, projects, runFacts, blockSize, orbRadius, emptyFilter, normFilter, activeCount, match, options,
-    layout, layoutKey, resolve, constellationLinks, niceAxis, labelPick, serializeLayout, parseLayoutFile };
+    layout, layoutKey, resolve, constellationLinks, niceAxis, labelPick, labelPlaces, serializeLayout, parseLayoutFile };
 });

@@ -182,6 +182,8 @@ def build_parser():
     approve.add_argument("pid", metavar="PID", help="the proposal id, e.g. p3")
     approve.add_argument("--approve", required=True, metavar="HASH", help="the hash `proposals` shows for it")
     approve.add_argument("--plan-dir", metavar="DIR", help="for a plan proposal: where to write the plan dir")
+    approve.add_argument("--prepare", action="store_true",
+                         help="for a plan proposal: run forge's plan step too, so the plan only waits to be started")
 
     refuse = sub.add_parser("reject", parents=[common], help="reject one proposal of a triage")
     refuse.add_argument("repo")
@@ -309,7 +311,7 @@ def _show_line(row, line=None):
             f"{','.join(found) if found else '-'}  {_place(row, line)}  {summary}")
 
 
-def _rows(listed, records):
+def _rows(listed):
     rows = []
     seen = set()
     for entry in listed.get("findings") or []:
@@ -319,9 +321,8 @@ def _rows(listed, records):
         if fp in seen:
             continue
         seen.add(fp)
-        record = records.get(fp)
+        record = entry.get("record")
         row = dict(entry)
-        row["record"] = record
         row["tags"] = tags.tags_for(record, entry.get("file"))
         row["status"] = status.effective(record, entry, None)
         rows.append(row)
@@ -335,7 +336,6 @@ def _collect(repo, ident, online=False):
     `finding_entry` does not keep `line`. Remember it here, and do not put it on the entry:
     the issues listing's keys, and the rows a triage stores, stay as they are.
     """
-    records = call_store(lambda: store.load(ident))
     module = issues()
     original = module.finding_entry
     lines = {}
@@ -358,7 +358,7 @@ def _collect(repo, ident, online=False):
         raise Failed(str(exc)) from exc
     finally:
         module.finding_entry = original
-    return listed, _rows(listed, records), lines
+    return listed, _rows(listed), lines
 
 
 def collect(repo, ident, online=False):
@@ -582,6 +582,8 @@ def cmd_triage_status(args):
         print(json.dumps({"triage": n, "dir": str(dest), **state}, indent=2, ensure_ascii=False))
     else:
         extra = state.get("reason") or (f"{state['proposals']} proposals" if "proposals" in state else "")
+        if state.get("detail"):
+            extra += f": {state['detail']}"
         print(f"triage {n}: {state.get('state')}" + (f" ({extra})" if extra else "")
               + f"  {state.get('findings', 0)} findings  {state.get('spec', '-')}")
     return 0
@@ -602,8 +604,8 @@ def _proposal_line(item):
 @command("proposals")
 def cmd_proposals(args):
     n, dest = _find_triage(args)
-    data = triage.read_json(dest / "proposals.json")
-    if not isinstance(data, dict) or not isinstance(data.get("proposals"), list):
+    data = triage.read_proposals(dest, require_ident(args.repo))
+    if data is None:
         state = triage.read_state(dest) or {}
         raise Refused(f"triage {n} has no proposals ({state.get('state', 'no state')})")
     if args.json:
@@ -639,7 +641,7 @@ def cmd_apply(args):
     ident = require_ident(args.repo)
     result = _approval_call(lambda: approval.apply(
         ident, args.n, args.pid, args.approve, lambda: collect(args.repo, ident)[1],
-        actor=args.actor, plan_dir=args.plan_dir))
+        actor=args.actor, plan_dir=args.plan_dir, prepare=args.prepare))
     return _decision(args, result, "applied")
 
 

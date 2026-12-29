@@ -9,6 +9,9 @@ import os
 from pathlib import Path
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
+from forge_posix import link_folder  # noqa: E402  as forge links a run's newest final review
+
 
 TRANSCRIPTS = Path(__file__).parent / 'transcripts'   # one small log per harness format
 T0 = 1760600000.0
@@ -393,7 +396,7 @@ def make_plan(base: Path) -> Path:
     write(rdir / 'context.md', 'Goal: Fixture run for the forge UI\n')
     write(rdir / 'combined.diff', DIFF_READER_2 + DIFF_PAGE + DIFF_APP)
     execution(rdir, REVIEW_OLD_QA, 2010.0, 2400.0, spec=('opus', None, 'claude'), last=QA_REVIEW_OLD)
-    (plan / 'final-review').symlink_to(REVIEW_OLD)
+    link_folder(REVIEW_OLD, plan / 'final-review')
     write(plan / 'final-review.verdict', 'FAIL\n')
     rdir = plan / REVIEW_NEW
     write(rdir / 'review.meta', f'base={"a" * 40}\ntip={"b" * 40}\nsource=/example/worktrees/_integration\n'

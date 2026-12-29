@@ -99,7 +99,7 @@
   const TIERS = ['any', 'low', 'medium', 'high'];
   const POOLS = ['dwarf', 'qa'];
   const ROUTING_ORDER = ['planner', 'final_reviewer', 'escalate_after', 'escalate_effort'];
-  const POLICY_ORDER = ['qa_threshold', 'retry_failed', 'infra_retries', 'verify_retries', 'timeout', 'explore', 'shadow_rate', 'shadow_qa', 'fast'];
+  const POLICY_ORDER = ['qa_threshold', 'retry_failed', 'infra_retries', 'verify_retries', 'timeout', 'explore', 'shadow_rate', 'shadow_qa', 'fast', 'review_fixes'];
   const BUDGET_PAIRS = [['run', 'run_tokens', 'run_usd'], ['daily', 'daily_tokens', 'daily_usd']];
   const PROFILE_LEVELS = ['user', 'repo', 'builtin'];
   const WRITE_LEVELS = ['user', 'repo'];                        // POST /api/config/profiles refuses builtin

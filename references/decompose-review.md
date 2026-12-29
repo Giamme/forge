@@ -46,6 +46,20 @@ run on the combined result (not after each merge; if it fails, `forge-parallel.s
 searches the merge order). Without verification, the implementer runs the whole suite only
 when the task asks for it.
 
+What the implementer ran on its finished change reaches the reviewer as evidence, for a task and for
+a solo run (`scripts/forge-ran.py`; the block it printed is kept as `ran.txt` beside the prompt). It
+is copied from the session's log, never from the implementer's report: up to three commands that ended
+after the last change to a file of the diff, each with the end of its output, without the ones that
+only look at files. claude and openclaude logs carry the time of every command; a codex log is timed by
+the `dwarf.clock` file forge keeps beside it. Any other log, or a file changed after the last
+command, gives no block.
+
+With `--review-fixes` the reviewer of a first attempt also gets the implementer's last message, quoted
+at the end of its prompt (`forge-contract.py said`, 8 KB at most, without its `FORGE_` lines). It is
+there for what the message says was left open: a security hole named in it is the reviewer's to close.
+What it claims to have run or checked is no evidence. A retry's reviewer gets the message as the reply
+to the findings.
+
 A brief's `## Out of scope` section binds the reviewer (#264): `qa --part tail --brief
 tasks/<id>/prompt.md` lists its entries, numbered, and the reviewer writes a case one covers as a
 `FORGE_OUT_OF_SCOPE: <entry number> <the entry> — <file:line, the case>` line instead of a
@@ -123,6 +137,43 @@ and the outcome; forge-ui shows it under the task's review findings, and the dat
 `pre_review` event. `forge control set <plan> pre-review-tests on|off` and `pre-review-parallel N`
 change both while a run works; `plan --no-pre-review-tests` turns it off.
 
+### Fixes in review (opt-in)
+
+`plan --review-fixes` (`$PLAN/review_fixes`), or a profile with `policy.review_fixes` such as the built-in
+`balanced` and `lite`, lets the reviewer of a task repair small confirmed findings in its review
+snapshot instead of sending them back. It applies to task reviews and to a
+[solo run's](solo.md#what-the-reviewer-repairs): a sweep, script, group or whole-run review changes nothing. The reviewer is dispatched with
+the implementer's permissions in that copy, and its prompt tells it to fix only what it would
+report, to check the fix, and to write the finding with `[FIXED]` for `[CONFIRMED]`. After a
+review that ends in a verdict, forge compares the copy's tracked content with the reviewed commit:
+
+- **Taken**: the difference becomes one commit on the task's branch, after the attempt's own. Its
+  tree must equal the tree the reviewer left, so what merges is what it checked. `changes.diff`,
+  the reviewed commit and the fingerprint then describe the attempt and the fix together. A new
+  file counts once the reviewer has `git add`ed it; untracked files never do.
+- **Left**: the reply marks no finding `[FIXED]`, so nobody says the changes are a repair: a test run
+  rewrote a lockfile or a snapshot, say. They stay in the copy, and the verdict stands.
+- **Refused**: more than `FORGE_FIX_MAX_LINES` changed lines (200), a path that the task does not
+  declare and the attempt did not change, anything under `.forge/`, a new file that the fix begins to use
+  but the reviewer never added to git, a copy that no longer holds the
+  reviewed change, or a patch that does not apply. The attempt stays as it was, and every `[FIXED]`
+  finding in `qa.last` is `[CONFIRMED]` again, so the gate reads it as open.
+
+`FIXED` findings do not count for the gate. A finding left `CONFIRMED` at the threshold or worse
+still fails the task; its retry starts from the fixed change and is told so. One marked
+`[DECISION]` does not: the task leaves the choice open, the task itself or a test that has to
+pass asks for what causes the problem, or the problem was there before the change, so another round
+could not settle it. A P0 is the exception: when the reviewer's own verdict is FAIL and one of these
+is a P0, the FAIL stands and the task is not merged. What the task says must hold and what a hostile sender could do with the change
+are not such a choice, also where older code is to blame: the reviewer closes them, unless a test that
+has to pass needs them open. Compatibility is no reason to leave one: the safe way becomes the default,
+and the old one stays behind a setting.
+`known_issues.md` keeps it, and the run's report lists it under "for you to decide". A review that stops
+without a verdict gives nothing to take. `tasks/<id>/review.fixes` holds the outcome,
+`review.fixes.diff` the change, and the dataset records a `review_fixes` event. No second reviewer
+reads the fix. A shadow reviewer of the same attempt is not asked to fix anything.
+`plan --no-review-fixes` turns it off.
+
 ### Implementer session (opt-in)
 
 `plan --implementer-session` makes a retry **continue the implementer's own session** instead of
@@ -175,8 +226,8 @@ turns shadow reviews off again.
   for at least 30 pairs per comparison. Each pair is one more review, so agree on its cost first.
 - **Which attempts:** a deterministic sample per (run, task, attempt), so a QA-only
   resume decides the same way.
-- **Same evidence, separate everything else.** The shadow reviews a byte-identical copy of
-  the primary's prompt, in its own snapshot, from its own dir
+- **Same evidence, separate everything else.** The shadow reviews a copy of the primary's
+  prompt (without the instructions of `--review-fixes`), in its own snapshot, from its own dir
   (`<plan>/shadow/<task>/<attempt>-<k>/`). Nothing reads that dir. It writes no status,
   memory, ledger, gate or retry findings, and a reviewer that edits its snapshot is
   recorded as `invalid`.

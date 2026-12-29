@@ -1,9 +1,12 @@
 ## Planning
 
-By default **you** plan: before dispatching, decide the approach and put it in the prompt,
-so the dwarf builds the agreed thing rather than inventing a shape nobody has seen. In a
-decomposed run that matters more, because the capsule prevents two dwarves from touching
-one *file* but nothing stops them inventing incompatible *interfaces* at a seam they share.
+One implementation needs no plan: the implementer reads the code and decides, and a plan written
+for it costs as much as the run does. Pass an approach (`forge-solo.sh --approach <file>`) only when
+the user agreed to one or asked for one first.
+
+A decomposed run needs one, because the capsule prevents two dwarves from touching one *file* but
+nothing stops them inventing incompatible *interfaces* at a seam they share. By default **you** write
+it: read the repository, decide the approach, and put it in the tasks' prompts.
 
 `--planner <spec>` hands that stage to a named model instead — one dispatch for the whole
 run, never one per task. A single planner is the point: one mind designs both sides of every
@@ -49,10 +52,10 @@ turn a free-form reply into `tasks.tsv` by hand. A later `forge-parallel.sh auto
 `node-parse` are about one task of a plan that exists.
 
 ```bash
-python3 <skill_dir>/scripts/forge-planner.py prompt --plan "$PLAN" --goal-file goal.md [--level low|medium|high]
+python3 <skill_dir>/scripts/forge-planner.py prompt --plan "$PLAN" --goal-file goal.md [--level low|medium|high] [--repo DIR [--at COMMIT]]
 python3 <skill_dir>/scripts/forge-planner.py parse  --plan "$PLAN" --reply reply.txt
 python3 <skill_dir>/scripts/forge-planner.py gate     --plan "$PLAN" --goal-file goal.md
-python3 <skill_dir>/scripts/forge-planner.py one-task --plan "$PLAN" --goal-file goal.md [--difficulty medium]
+python3 <skill_dir>/scripts/forge-planner.py one-task --plan "$PLAN" --goal-file goal.md [--difficulty medium] [--repo DIR [--at COMMIT]]
 python3 <skill_dir>/scripts/forge-planner.py node-prompt --plan "$PLAN" --task ID [--start keep|fresh]
 python3 <skill_dir>/scripts/forge-planner.py node-parse  --plan "$PLAN" --task ID --reply reply.txt [--out FILE]
 ```
@@ -64,8 +67,9 @@ task (prefer parallel branches); never two tasks on one file unless a dep orders
 single-file deliverable is split by module, each task owning its own source file, with one final
 low-difficulty task assembling the required file (a module task told to run the build is told not
 to commit its output); each task prompt ends with `## Acceptance
-criteria` and never asks for the whole suite. A planner you dispatch by hand (above) can be
-given this same prompt file as `--prompt-file`.
+criteria` and never asks for the whole suite; and a task says what to do and leaves how to its
+implementer, whose rules on building what was asked, user interfaces and hostile input the prompt
+quotes. A planner you dispatch by hand (above) can be given this same prompt file as `--prompt-file`.
 
 **The reply** holds exactly one fenced block opened by ```` ```forge-plan ```` whose body is JSON
 with the key `tasks` and, optionally, `groups` and `later`:
@@ -145,16 +149,21 @@ into one review each (`review` becomes `group`, one QA pass for the members). Wi
 every group stays `review` `task` and `qa` `-`, and each member is reviewed on its own. Editing
 `groups.tsv` is the other way to opt in.
 
-**`gate`** decides before any planner is paid for: `one-task` when the request has at most 1500
-characters and at most 6 requirements (counted by `split_requirements` of
-`forge_jev/coverage.py`), else `plan`. It prints the decision and records the signals, the
-thresholds and the rule in `$PLAN/plan-gate.json`. It is this conservative because size did not
-predict the plan's shape on the 16 plans of benchmark #86 (element-web, 3262 characters and 15
-requirements, planned one task; flipt, 3276 and 22, planned two parallel tasks): it only skips
-the planner for small goals.
+**`gate`** decides before any planner is paid for: `one-task` when the request has at most 30,000
+characters, else `plan`. It prints the decision and records the signals (`requirements` is counted
+by `split_requirements` of `forge_jev/coverage.py`), the threshold and the rule in
+`$PLAN/plan-gate.json`. On every benchmark that ran the same requests both ways, up to
+12,400 characters, one task on the high tier did at least as well as a plan
+([One task or a plan](../docs/bench-loop.md#one-task-or-a-plan)); the limit leaves some room above that.
 
 **`one-task`** writes a one-row plan with no planner: id `task`, files `.`, the request as the
-prompt followed by one acceptance criterion, and the request's first line as the title.
+prompt followed by one acceptance criterion, and the request's first line as the title. Without
+`--difficulty` the task is `medium` when the request has at most 3,000 characters outside its code
+blocks, and `high` when it is larger. With `--repo` naming a repository that holds no program yet
+it is `high` at any size: there a few sentences ask for a whole program. `--at COMMIT` looks at that
+commit instead of the checkout, for a plan that follows another one; `prompt` takes both flags too. A
+request that brings the description of a service (OpenAPI, AsyncAPI, a GraphQL schema or gRPC) has said
+what to build, and goes by its size there too.
 
 **`node-prompt`** asks about one task of a plan that already exists: split it into subtasks
 inside its own files, or keep it whole and say why. It writes `tasks/<id>/split.prompt` and

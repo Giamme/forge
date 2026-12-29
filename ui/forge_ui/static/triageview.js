@@ -389,7 +389,7 @@
       }
       const proposals = list(store.data.proposals && store.data.proposals.proposals).filter(p => p && typeof p === 'object');
       if (st.state !== 'done' && !proposals.length) return;
-      const n = st.triage || (store.data.proposals && store.data.proposals.triage) || null;
+      const n = (store.data.proposals && store.data.proposals.triage) || st.triage || null; // an older triage's, when the newest has none
       if (!proposals.length) { if (st.state === 'done') view.append(el('p', 'The agent proposed nothing.', 'muted')); return; }
       const rows = rowsByFp();
       for (const kind of KINDS) {

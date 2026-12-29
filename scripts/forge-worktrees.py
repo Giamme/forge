@@ -42,6 +42,7 @@ SKILL = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SKILL / 'scripts'))
 sys.path.insert(0, str(SKILL / 'ui'))
 
+import forge_proc  # noqa: E402
 import forge_worktrees  # noqa: E402
 from forge_dataset import harvest  # noqa: E402
 from forge_ui import reader, worktrees  # noqa: E402
@@ -75,7 +76,7 @@ def load_runs_rm():
 def history():
     """`forge dataset worktrees --json` through this checkout's launcher, or None."""
     try:
-        done = subprocess.run([str(SKILL / 'forge'), 'dataset', 'worktrees', '--json'], capture_output=True, text=True,
+        done = subprocess.run(forge_proc.bash_cmd(SKILL / 'forge', 'dataset', 'worktrees', '--json'), capture_output=True, text=True,
                               stdin=subprocess.DEVNULL, timeout=HISTORY_TIMEOUT_S)
         if done.returncode != 0:
             return None
@@ -163,7 +164,7 @@ def act(rm, row, action, actor):
             return '%s: %s' % (path, error.strerror or error)
         record(rm, row, actor)
         return None
-    code, _, err = rm.git(repo, 'worktree', 'remove', path)
+    code, _, err = rm.remove_worktree(repo, path)
     if code != 0:
         return first_line(err) or 'git worktree remove exit %d' % code
     record(rm, row, actor)

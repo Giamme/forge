@@ -1,0 +1,16 @@
+/* What the kit leaves to you is where things stand. Colours, type and space are the theme's: the --fd-* values. */
+section + section {
+  margin-top: var(--fd-space-6);
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 28px;
+}
+header h2 {
+  margin: 0;
+}
+#commit {
+  margin-top: var(--fd-space-2);
+}

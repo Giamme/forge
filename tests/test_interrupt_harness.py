@@ -3,11 +3,13 @@
 The real scheduler runs a one-task plan whose `_task` is the real forge-dispatch.sh with
 the orphan guard on. The fake harness leads its own session, as a real one does, and is
 slow to exit on TERM, so only a dispatch that is given time to finish its EXIT trap, or the
-scheduler's record-driven backstop, can stop it."""
+scheduler's record-driven backstop, can stop it. The same for one dispatch alone, stopped at
+the worst moments."""
 import dataset_isolation  # noqa: F401  keeps the run dataset out of the developer's store
 import os
 from pathlib import Path
 import signal
+import json
 import subprocess
 import sys
 import time
@@ -133,6 +135,70 @@ class InterruptHarnessTests(unittest.TestCase):
         self.assertTrue(wait_until(lambda: not alive(harness), 3), 'the leaked harness is still running\n' + out)
         self.assertEqual(self.status(), 'INTERRUPTED')
         self.assertFalse((self.plan / 'tasks' / 'a' / 'dwarf.harness').exists())
+
+
+class StoppedDispatchTests(unittest.TestCase):
+    """One dispatch, stopped by a signal: nothing of it goes on, the model least of all."""
+    git = fixtures.ForgeTests.git
+
+    def setUp(self):
+        fixtures.ForgeTests.setUp(self)
+        (self.root / 'prompt.md').write_text('Implement change.\n')
+        self.harness(HARNESS)
+        self.env.update(HARNESS_PID=str(self.root / 'harness.pid'), FORGE_ORPHAN_GUARD='on')
+        self.addCleanup(self.kill_what_is_left)
+
+    def harness(self, text):
+        (self.bin / 'codex').write_text(text)
+        (self.bin / 'codex').chmod(0o755)
+
+    def left(self):
+        """The processes of the dispatch, which all name its folder: {pid: command}."""
+        table = subprocess.run([PS, '-A', '-ww', '-o', 'pid=', '-o', 'args='], stdout=subprocess.PIPE, text=True).stdout
+        rows = [line.strip().partition(' ') for line in table.splitlines()]
+        return {int(pid): args.strip() for pid, _, args in rows if str(self.root) in args}
+
+    def kill_what_is_left(self):
+        for pid in self.left():
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except OSError:
+                pass
+
+    def dispatch(self, forge=ROOT):
+        return subprocess.Popen(['bash', str(forge / 'scripts' / 'forge-dispatch.sh'), 'dwarf', 'sol', '--repo', str(self.repo),
+                                 '--run-dir', str(self.root / 'run'), '--prompt-file', str(self.root / 'prompt.md')],
+                                env=self.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+    def assert_nothing_goes_on(self, dispatch):
+        out, _ = dispatch.communicate(timeout=60)
+        self.assertEqual(dispatch.returncode, 143, out)
+        wait_until(lambda: not self.left(), 5)
+        self.assertEqual(self.left(), {}, out)
+        [metrics] = (self.root / 'run').glob('attempts/dwarf-*/metrics.json')
+        self.assertEqual(json.loads(metrics.read_text())['exit_code'], 143)      # and the attempt is on record
+
+    def test_a_stop_in_the_moment_the_harness_is_started_stops_it_too(self):
+        # A copy of the dispatch that gets its TERM when the harness was started and its pid is not noted yet: bash acts on
+        # a signal between two commands. A DEBUG trap set through BASH_ENV would need no copy; macOS's bash 3.2 runs none.
+        forge, noted = self.root / 'forge', '\nhpid=$!\n'
+        (forge / 'scripts').mkdir(parents=True)
+        for one in [*ROOT.glob('[!.]*'), *(ROOT / 'scripts').iterdir()]:
+            if one.name not in ('scripts', 'forge-dispatch.sh'):
+                (forge / one.relative_to(ROOT)).symlink_to(one)
+        text = (ROOT / 'scripts' / 'forge-dispatch.sh').read_text()
+        self.assertEqual(text.count(noted), 1)
+        (forge / 'scripts' / 'forge-dispatch.sh').write_text(text.replace(noted, '\nkill -TERM $$' + noted))
+        self.assert_nothing_goes_on(self.dispatch(forge))
+
+    def test_a_second_stop_does_not_cut_the_first_one_short(self):
+        # The harness does not leave on TERM, and its dispatch hears a second one while it ends it.
+        self.harness(HARNESS.replace('(time.sleep(30)', '(os.kill(os.getppid(), signal.SIGTERM), time.sleep(30)'))
+        dispatch = self.dispatch()
+        pidfile = self.root / 'harness.pid'
+        self.assertTrue(wait_until(lambda: pidfile.exists() and pidfile.read_text().strip(), 30), 'the harness never started')
+        dispatch.send_signal(signal.SIGTERM)
+        self.assert_nothing_goes_on(dispatch)
 
 
 if __name__ == '__main__':

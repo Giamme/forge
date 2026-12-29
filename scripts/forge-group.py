@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Show a plan's task groups, retry a review=group group, and set a group's title or goal.
+"""Show a plan's task groups, retry a review=group group, and set a group's title, goal or review.
 
   show PLAN [--group GID] [--json]
       Every group in groups.tsv order: id, review scope, reviewer (qa), title, goal,
@@ -12,21 +12,25 @@
       NEEDS_DECISION / ambiguous: --tasks is required. Runs _group_settle --tasks,
       which makes those members FAIL, then says how the next run retries them.
       A live scheduler picks the FAIL tasks up on its sweep when they have budget left.
-      NEEDS_DECISION / oversized: refused. Split the group in groups.tsv and run plan again.
+      NEEDS_DECISION / oversized, and CONFLICT: refused, with the way out (`set --review task`).
       UNKNOWN, INFRA, TIMEOUT, INTERRUPTED, ERROR: the group status becomes INTERRUPTED,
       so the next run reviews it again. No member attempt is spent.
-      Anything else (PASS, merged, FAIL, WAITING, CONFLICT, ...) is refused.
+      Anything else (PASS, merged, FAIL, WAITING, ...) is refused.
 
-  set PLAN GID [--title TEXT] [--goal TEXT] [--reason TEXT]
-      Rewrite a group's title or goal in groups.tsv and freeze the groups again, under the
-      control lock, logged in control.log (actor cli). One line each; an empty value means none
-      (`-`). Refused (exit 3) when groups.tsv or a member's deps or files already differ from
-      what plan froze: freezing again would accept those edits too, so run plan again. Works
-      on a live run: title and goal change no membership, and the next prompt that names the
-      group (a group review, a brief) uses the new text.
+  set PLAN GID [--title TEXT] [--goal TEXT] [--review task] [--reason TEXT]
+      Rewrite a group's title, goal or review in groups.tsv and freeze the groups again, under
+      the control lock, logged in control.log (actor cli). Title and goal are one line each; an
+      empty value means none (`-`). Refused (exit 3) when groups.tsv or a member's deps or files
+      already differ from what plan froze: freezing again would accept those edits too, so run
+      plan again. A title or a goal can change on a live run: they change no membership, and the
+      next prompt that names the group (a group review, a brief) uses the new text.
+      --review task: one review cannot hold this group (its tasks conflict, or their diff is too
+      large), or should not: the next run gives each of its tasks a review of its own and merges
+      it by itself. Work that is in is not written again and no attempt is spent. Refused while a
+      run is live, while the group is under review, once it passed and once it merged.
 
 Exit codes: 0 ok, 2 usage or an unknown group or task, 3 refused (no groups.tsv on show,
-a state this command does not retry, groups changed since plan, the control lock busy).
+a state this command does not retry or change, groups changed since plan, the control lock busy).
 """
 from __future__ import annotations
 
@@ -99,7 +103,8 @@ def sweep_every() -> float:
 
 
 def parser() -> argparse.ArgumentParser:
-    top = Parser(prog='forge group', description="Show a plan's task groups, and retry a review=group group.")
+    top = Parser(prog='forge group',
+                 description="Show a plan's task groups, retry a review=group group, and set a group's title, goal or review.")
     sub = top.add_subparsers(dest='command', required=True, parser_class=Parser)
     show = sub.add_parser('show', help='every group, its members and, for a review group, its round')
     show.add_argument('plan', help='the plan directory')
@@ -110,11 +115,13 @@ def parser() -> argparse.ArgumentParser:
     retry.add_argument('gid', help='the group id')
     retry.add_argument('--tasks', help='comma list of member tasks; required when the decision is ambiguous')
     retry.add_argument('--reason', help="why, recorded in the plan's control.log (actor cli)")
-    setter = sub.add_parser('set', help="a group's title or goal, then the groups frozen again")
+    setter = sub.add_parser('set', help="a group's title, goal or review, then the groups frozen again")
     setter.add_argument('plan', help='the plan directory')
     setter.add_argument('gid', help='the group id')
     setter.add_argument('--title', help='one line; empty for none')
     setter.add_argument('--goal', help='one line: what the group is for; empty for none')
+    setter.add_argument('--review', choices=('task',),
+                        help='task: from the next run on each of its tasks is reviewed alone; no attempt is spent')
     setter.add_argument('--reason', help="why, recorded in the plan's control.log (actor cli)")
     return top
 
@@ -277,6 +284,12 @@ def parse_tasks(text: str, members) -> list:
     return [member for member in members if member in names]
 
 
+def alone_line(plan: str, gid: str) -> str:
+    """The way out of a review that cannot hold its group."""
+    return (f'to have each of its tasks reviewed alone: forge group set {shlex.quote(plan)} {gid} --review task, '
+            f'then run again (no attempt is spent)')
+
+
 def state_message(plan: str, gid: str, status: str | None, members) -> str:
     script = PARALLEL.name
     if status == 'PASS':
@@ -287,9 +300,9 @@ def state_message(plan: str, gid: str, status: str | None, members) -> str:
     if status == 'WAITING':
         return f'group {gid} is WAITING: a member is not IMPLEMENTED yet; nothing to retry'
     if status == 'CONFLICT':
-        who = ', '.join(members) or '<id>'
-        return (f"group {gid} is CONFLICT: the members' branches conflict; "
-                f'fix one member with {script} retry {shlex.quote(plan)} <id> ({who}) and the group is re-reviewed')
+        files = ', '.join((read_text(Path(plan) / 'groups' / gid / 'conflict.files') or '').split())
+        return (f"group {gid} is CONFLICT: the work of its members ({', '.join(members)}) does not merge together"
+                f"{f' ({files})' if files else ''}; {alone_line(plan, gid)}")
     if status == 'REVIEWING':
         return f'group {gid} is REVIEWING: a review is running; nothing to retry'
     if status == 'INVALIDATED':
@@ -410,8 +423,8 @@ def cmd_retry(args) -> int:
     status = group_status(root, group.id)
     kind = decision_kind(decision_line(root, group.id)) if status == 'NEEDS_DECISION' else None
     if status == 'NEEDS_DECISION' and kind == 'oversized':
-        raise Refused(f'group {group.id} is NEEDS_DECISION (oversized): '
-                      f'split the group in {plan}/groups.tsv and run plan again')
+        raise Refused(f'group {group.id} is NEEDS_DECISION (oversized): {alone_line(plan, group.id)}; or split the '
+                      f'group in {plan}/groups.tsv and run plan again')
     reason = clean_reason(args.reason)
     if status == 'NEEDS_DECISION' and kind == 'ambiguous':
         if not args.tasks:
@@ -438,14 +451,29 @@ def one_line(text: str, flag: str) -> str:
     return value or '-'
 
 
+def alone_refusal(plan: str, group) -> str | None:
+    """Why the tasks of this review=group group cannot be given a review each now; None when they can."""
+    gid, status = group.id, group_status(plan, group.id)
+    if group_merged(plan, gid):
+        return f'group {gid} is merged: its review is over'
+    if control().is_live(plan):
+        return (f"a run is at work on this plan: wait until it ends, or stop it with forge control stop "
+                f'{shlex.quote(plan)}, then set the review of group {gid}')
+    if status == 'PASS':
+        return f'group {gid} passed its review: the next run merges it'
+    if status == 'REVIEWING':
+        return f'group {gid} was under review when its run ended: the next run stops that review and starts it again'
+    return None
+
+
 def cmd_set(args) -> int:
     plan = plan_dir(args.plan)
     if not os.path.isdir(plan):
         raise Usage(f'{args.plan} is not a plan directory')
     if not os.path.isfile(os.path.join(plan, 'groups.tsv')):
         raise Usage(f'{plan} has no groups.tsv')
-    if args.title is None and args.goal is None:
-        raise Usage('set needs --title or --goal')
+    if args.title is None and args.goal is None and args.review is None:
+        raise Usage('set needs --title, --goal or --review')
     title = None if args.title is None else one_line(args.title, '--title')
     goal = None if args.goal is None else one_line(args.goal, '--goal')
     reason = clean_reason(args.reason)
@@ -458,17 +486,32 @@ def cmd_set(args) -> int:
         stale = forge_groups.check_frozen(plan)
         if stale:
             raise Refused(f'{stale}: forge group set would freeze those changes too')
-        new = group._replace(title=group.title if title is None else title, goal=group.goal if goal is None else goal)
+        new = group._replace(title=group.title if title is None else title, goal=group.goal if goal is None else goal,
+                             review=args.review or group.review)
         if new == group:
             sys.stdout.write(f'group {group.id}: unchanged\n')
             return 0
+        if new.review != group.review:
+            refusal = alone_refusal(plan, group)
+            if refusal:
+                raise Refused(refusal)
+            # A group whose merge conflicted left every member CONFLICT, though no review of its own judged one.
+            # Each is implemented and unreviewed again, as after a conflict among the members.
+            for task in group.members:
+                if member_status(plan, task) == 'CONFLICT':
+                    ctrl.write_atomic(plan, f'tasks/{task}/status', 'IMPLEMENTED\n')
         forge_groups.write(plan, [new if g.id == group.id else g for g in groups])
         forge_groups.freeze(plan)
-        for key, before, after in (('title', group.title, new.title), ('goal', group.goal, new.goal)):
+        for key in ('title', 'goal', 'review'):
+            before, after = getattr(group, key), getattr(new, key)
             if before != after:
                 ctrl.audit(plan, 'cli', 'group-set', None, f'{group.id}.{key}', after, before,
                            **({'reason': reason} if reason else {}))
-    sys.stdout.write(f'group {group.id}: title {new.title!r}, goal {new.goal!r}; groups frozen again\n')
+    if new.review != group.review:
+        sys.stdout.write(f"group {group.id}: the next run reviews each of its tasks alone ({', '.join(group.members)}); "
+                         f'no attempt is spent on work that is in\n')
+    if (new.title, new.goal) != (group.title, group.goal):
+        sys.stdout.write(f'group {group.id}: title {new.title!r}, goal {new.goal!r}; groups frozen again\n')
     return 0
 
 

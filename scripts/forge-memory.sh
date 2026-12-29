@@ -146,9 +146,10 @@ memory_adopt_stranded() { # memory_adopt_stranded <repo>
 # merge. That is mitigated by a feedback loop rather than by clever matching:
 # memory is in the prompt, so a reviewer that has seen "2x: route added without
 # updating openapi.yaml" tends to re-emit that phrasing instead of inventing one.
+# i and y are named by themselves: on a computer in Turkish, Kurdish or Tatar a-z has no i, and in Latvian it has no y.
 norm_key() {
-  printf '%s' "$1" | tr '[:upper:]' '[:lower:]' \
-    | sed 's/[^a-z0-9]\{1,\}/ /g; s/^ //; s/ $//'
+  printf '%s' "$1" | tr 'A-Z' 'a-z' | tr '[:upper:]' '[:lower:]' \
+    | sed 's/[^a-ziy0-9]\{1,\}/ /g; s/^ //; s/ $//'
 }
 
 # A trailing [path] is what makes an entry's staleness detectable later.
@@ -465,27 +466,21 @@ do_note() {
   local role="${1:?note needs a role}"
   memory_off && return 0
   echo "## Before you finish"
-  echo "If — and only if — you learned something about THIS repository that would still be"
+  echo "If you learned something about this repository that will still help with an unrelated task next"
   if [ "$role" = qa ]; then
     # The reviewer's verdict line must stay the very last line of the reply, so a learning
     # goes just above it; asking for "the very end" produced replies the parser rejected.
-    echo "true and useful on an unrelated task next month, add a line for it just above your"
-    echo "final FORGE_VERDICT line (the verdict stays the last line of your reply):"
+    echo "month, add a line for it just above your final FORGE_VERDICT line (the verdict stays last)."
   else
-    echo "true and useful on an unrelated task next month, add a line for it at the very end:"
+    echo "month, end with a line for it."
   fi
-  echo
-  echo "  FORGE_LEARNING: verify | <the command that actually builds or tests this project>"
-  echo "  FORGE_LEARNING: trap | <a landmine: a flaky test, a generated file, a sharp edge>"
+  echo "Usually there is nothing. Repeat a fact listed above in its exact words."
+  echo "  FORGE_LEARNING: verify | <the command that builds or tests this project>"
+  # A path in brackets anchors the fact: forge drops it once the path is gone.
+  echo "  FORGE_LEARNING: trap | <a flaky test, a generated file, a sharp edge> [the/path/it/concerns]"
   if [ "$role" = qa ]; then
     echo "  FORGE_LEARNING: finding | <a mistake pattern likely to recur, not this one bug>"
   fi
-  echo
-  echo "End the text with [path/that/anchors/it] where a path makes sense; forge drops an"
-  echo "entry whose path stops existing, which is how this file stays true as code moves."
-  echo "One short line each, phrased as a fact. Reuse the exact wording of anything already"
-  echo "listed above rather than rephrasing it, so repeats are recognised as repeats."
-  echo "Most runs teach nothing durable. Emitting no line is the normal, correct outcome."
 }
 
 # --- record -------------------------------------------------------------------
@@ -529,8 +524,8 @@ do_record() {
   if [ -n "$LAST" ] && [ -r "$LAST" ]; then
     local line cat text key inject curated curated_rc jcat jinject jmatch jkey ecat
     while IFS= read -r line; do
-      cat="$(printf '%s' "$line" | sed -n 's/^[[:space:]]*FORGE_LEARNING:[[:space:]]*\([a-zA-Z]\{1,\}\)[[:space:]]*|.*/\1/p' | tr '[:upper:]' '[:lower:]')"
-      text="$(printf '%s' "$line" | sed -n 's/^[[:space:]]*FORGE_LEARNING:[[:space:]]*[a-zA-Z]\{1,\}[[:space:]]*|[[:space:]]*\(.*\)/\1/p')"
+      cat="$(printf '%s' "$line" | sed -n 's/^[[:space:]]*FORGE_LEARNING:[[:space:]]*\([[:alpha:]]\{1,\}\)[[:space:]]*|.*/\1/p' | tr 'A-Z' 'a-z')"
+      text="$(printf '%s' "$line" | sed -n 's/^[[:space:]]*FORGE_LEARNING:[[:space:]]*[[:alpha:]]\{1,\}[[:space:]]*|[[:space:]]*\(.*\)/\1/p')"
       case "$cat" in verify|trap|finding) ;; *) continue ;; esac
       text="$(clamp_fact "$(sanitize "$text")")"
       [ -n "$text" ] || continue
@@ -817,6 +812,7 @@ PY
   else
     local key rows found
     while IFS=$'\t' read -r key rows found; do
+      found="${found%$'\r'}"   # Python on Windows ends each line with \r\n
       [ -n "$key" ] || continue
       if [ "$found" = 1 ]; then
         printf '%s\t%s\n' "$key" "$rows"
@@ -1284,6 +1280,7 @@ do_edit() { # do_edit <repo> <category:key> --text TEXT [--path P]... [--actor u
   esac
   if [ -s "$scratch/oldpaths" ]; then
     while IFS= read -r p; do
+      p="${p%$'\r'}"
       [ -n "$p" ] || continue
       union+=("$p")
     done < "$scratch/oldpaths"

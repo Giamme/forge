@@ -2,7 +2,8 @@
 
 [← README](../README.md) · [All docs](README.md)
 
-Install forge from npm or a git checkout, check which agent CLIs it can reach, and keep every harness installation current.
+Install forge from npm or a git checkout, check which agent CLIs it can reach, keep every harness installation current, and
+take forge off again.
 
 ## Requirements
 
@@ -17,22 +18,32 @@ PowerShell) and standard Windows Python 3.9+ (no WSL or MSYS2 Python install is 
 This is native mode, the default. MSYS2 mode, opt-in, runs forge inside MSYS2 instead:
 see [Windows: MSYS2 mode](#windows-msys2-mode).
 
-- **Prerequisites:** [Git for Windows](https://gitforwindows.org/) (provides `git` and Git Bash)
-  and native Python 3.9 or later on `PATH` (or discoverable via `py -3`).
+- **Prerequisites:** [Git for Windows](https://gitforwindows.org/) (provides `git` and Git Bash), for everybody or for your
+  own account only, on any drive, and native Python 3.9 or later on `PATH` (or discoverable via `py -3`), such as
+  [python.org](https://www.python.org/downloads/windows/)'s: with its install manager, which the Microsoft Store has too, a first
+  `py install default` fetches one; or with an installer.
+- **Rights:** forge needs neither an administrator nor Developer Mode.
+- **PowerShell:** as Windows comes it runs no scripts, and the `forge` that npm puts there is one: "forge.ps1 cannot be loaded
+  because running scripts is disabled on this system". Type `forge.cmd` instead, or allow them for your own account once, with
+  `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`. CMD and Git Bash run `forge` as it is.
 - **`FORGE_BASH`:** If Git Bash lives in a non-standard location, set `FORGE_BASH` to the full
   path of your `bash.exe`; forge ignores Windows `System32\bash.exe` / `WindowsApps` WSL stubs.
-- **`python3` shim:** When `python3` resolves to the Microsoft Store alias, forge writes a
+- **`python3` shim:** When `python3` resolves to an alias in `WindowsApps`, forge writes a
   per-user wrapper in `%LOCALAPPDATA%\forge\bin` (`python3` and `python3.cmd`) pointing at your
   installed `python` or `py -3`.
+- **UTF-8 mode:** Windows Python otherwise reads and writes in the ANSI code page, so forge sets
+  `PYTHONUTF8=1` for itself and for what it starts (harness CLIs, setup and verify commands). A
+  `PYTHONUTF8` you set yourself is kept.
 - **Known platform differences:**
   - Skill links under `.claude`, `.codex`, and `.openclaude` use NTFS directory junctions
     (`mklink /J`), which do not require Administrator privileges or Developer Mode; Antigravity still
     receives a copied directory, so re-run `forge install` / `forge update` after pulling changes.
-  - Process-tree termination (timeouts, Ctrl-C, orphan reaping) uses Win32 Job Objects and
+  - Process-tree termination (timeouts, Stop, Ctrl-C, orphan reaping) uses Win32 Job Objects and
     `TerminateProcess` because Windows lacks POSIX `SIGTERM`/`os.killpg`, so background helpers are
-    ended forcefully rather than via a graceful shutdown signal. Because `ProcessJob.attach` runs
-    right after `Popen`, a grandchild spawned in the first few milliseconds can escape the job
-    (cleanup is best-effort), and killing the scheduler abruptly ends running tasks attached to its
+    ended forcefully rather than via a graceful shutdown signal. Each model, check and set-up command
+    gets a job of its own, which it joins before it starts anything, so whatever comes of it ends with
+    it. forge ends nothing by its process number alone: Windows gives the number of an ended process
+    to a new one within seconds. Killing the scheduler abruptly ends running tasks attached to its
     Job Object rather than leaving them in separate sessions as on macOS/Linux.
   - `O_NOFOLLOW` / `O_DIRECTORY` symlink checks fall back to `os.lstat` (reparse-point) checks
     before open, which is best-effort rather than kernel-atomic, and POSIX `chmod` permission bits
@@ -50,8 +61,14 @@ checkout below. It is a step of its own rather than an npm install script, so it
 scripts are turned off (`--ignore-scripts`). To update:
 
 ```bash
-npm install -g @giamme/forge@latest && forge install
+npm install -g @giamme/forge@latest
+forge install
 ```
+
+With [the app](dashboard.md#updates) you need no terminal for that: it tells you when a newer forge is
+out, and **Update…** in Settings, About brings forge and the app together. You can update in a terminal
+while the app is open, on Windows too: it notices, and offers to start again. The first update, from
+0.24 or older, is made in a terminal, as those have no app.
 
 The links point into npm's global package directory, so they keep working across updates;
 `forge install` refreshes antigravity's copied plugin. Under nvm, that directory belongs to
@@ -210,6 +227,10 @@ with the listed check rather than trusting file placement.
 | antigravity | `agy plugin install` of a generated wrapper | `agy --print='/forge'` |
 | grok | **nothing** — it lists `~/.claude/skills` itself | `skills` in a headless `init` line |
 
+A harness that is installed but has never made its skills folder (a fresh claude, openclaude or codex
+with no `~/.claude/skills`, `~/.openclaude/skills` or `~/.codex/skills` yet) gets the folder made, then
+the link; a harness that is not installed is skipped.
+
 > **The one ongoing caveat:** `agy plugin install` *copies* the files instead of referencing
 > them. The other five track the source directory live, so an edit reaches them instantly —
 > antigravity keeps running whatever it copied. **Re-run `forge-install.sh` after any edit**,
@@ -279,6 +300,57 @@ for optional Ripwire installation.
 
 An npm installation is not a Git checkout, so the updater stops there and prints the npm
 command [above](#from-npm) instead. `--local` still refreshes its harness installations.
+
+## Taking forge off again
+
+npm runs nothing of a package's own when it takes it away, so its links and the app would stay behind. Take
+those away first. If you have [the app](dashboard.md), begin with it, while `forge` is still there to do it:
+
+```bash
+forge dash icon --remove    # out of Applications, the Start menu or the desktop's list
+forge dash stop
+```
+
+Close the app's window too. It stays open after a stop, to start the app again.
+
+Then the links that `forge install` made for your agents, and forge itself. With a git checkout, delete its
+folder in place of the last line:
+
+```bash
+rm ~/.claude/skills/forge ~/.codex/skills/forge    # and ~/.openclaude/skills/forge if you use OpenClaude
+agy plugin uninstall forge                         # if you use Antigravity; then rm -r ~/.gemini/forge-plugin
+npm uninstall -g @giamme/forge
+```
+
+On Windows the links are directory junctions. `rmdir` takes such a link away and leaves alone what it leads to.
+The same in PowerShell:
+
+```powershell
+cmd /c rmdir "$HOME\.claude\skills\forge"
+cmd /c rmdir "$HOME\.codex\skills\forge"
+npm.cmd uninstall -g @giamme/forge
+```
+
+Antigravity has a copy there instead, `.gemini\config\skills\forge` in your home folder: delete it.
+
+Your runs, your settings and what forge remembers are still there, in case you come back. They are in three
+folders, the same on every system. Delete them once you need none of it any more:
+
+| Folder | What is in it |
+|---|---|
+| `~/.local/share/forge` | the app's program, the models that its extensions downloaded, the runs you gave no folder of your own, and the [dataset](dataset.md), forge's record of every run |
+| `~/.config/forge` | your settings, profiles and gates, the extensions you added, and the list of your runs |
+| `~/.local/state/forge` | what the app, its extensions and forge-ui keep between two starts, the findings you dismissed, and logs |
+
+`XDG_DATA_HOME`, `XDG_CONFIG_HOME` and `XDG_STATE_HOME` move them. A few things lie elsewhere:
+
+- on Linux, the browser data of the app's window: `~/.cache/forge-dash` and `~/.local/share/forge-dash`
+- on macOS the same: `~/Library/Caches/io.github.giamme.forge` and `~/Library/WebKit/io.github.giamme.forge`
+- on Windows, the small `python3` that forge may have made: `%LOCALAPPDATA%\forge`
+
+In a project, `.forge/` holds the project's memory, its check and its settings for forge; it is yours to keep
+or delete. A run that did not finish has its worktrees in `.forge-worktrees/` beside the project, and its work
+on branches that begin with `forge/`.
 
 ## `scripts/forge-install.sh`
 

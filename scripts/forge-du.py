@@ -89,19 +89,21 @@ def print_text(result: dict, top: int) -> None:
         ', data home %s' % size_text(t['data_home']) if result['data_home'] else ''))
     if t['reclaimable']:
         print('  about %s can be taken back without losing a run: %s in review snapshots, the rest by gzipping logs'
-              % (size_text(t['reclaimable']), size_text(t['snapshots'])))
+              % (size_text(t['reclaimable']), size_text(sum(run['snapshots'] for run in result['runs'] if not run['held']))))
+    if t['later']:
+        print('  about %s later: the runs that hold it are at work or changed less than an hour ago' % size_text(t['later']))
     if not result['complete']:
         print('  (measuring stopped at its time limit: some sizes are lower bounds)')
     if result['runs']:
         shown = result['runs'][:top] if top else result['runs']
         print('\nrun dirs, largest first (%d of %d):' % (len(shown), len(result['runs'])))
-        print('  %-28s %9s %10s %9s %9s %12s %12s' % ('run', 'total', 'snapshots', 'logs', 'other', 'not forge\'s', 'reclaimable'))
+        print('  %-28s %9s %10s %9s %9s %12s %14s' % ('run', 'total', 'snapshots', 'logs', 'other', 'not forge\'s', 'reclaimable'))
         for run in shown:
             name = run['run_id'] if len(run['run_id']) <= 28 else run['run_id'][:27] + '…'
-            print('  %-28s %9s %10s %9s %9s %12s %12s  %s' % (
+            print('  %-28s %9s %10s %9s %9s %12s %14s  %s' % (
                 name, size_text(run['total']), size_text(run['snapshots']), size_text(run['logs'] + run['gz']),
                 size_text(run['other']), size_text(run['strays']) if run['strays'] else '-',
-                size_text(run['reclaimable']), age(run['updated'], now)))
+                size_text(run['reclaimable']) + (' later' if run['held'] and run['reclaimable'] else ''), age(run['updated'], now)))
             print('    %s' % run['path'])
     if result['strays']:
         print('\nnot forge\'s, found inside run dirs (forge never removes these; delete them by hand if you do not need them):')

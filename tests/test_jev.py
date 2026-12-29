@@ -433,7 +433,7 @@ class ClientObservabilityTests(JevTestCase):
 
         import urllib.error
 
-        def fake_urlopen(request, timeout=None):
+        def fake_urlopen(request, timeout=None, context=None):
             raise urllib.error.HTTPError(
                 request.full_url, 401, 'unauthorized',
                 {}, io.BytesIO(f'invalid key {sentinel}'.encode()))

@@ -1,0 +1,357 @@
+// build.js: from a scene to what is drawn, measured and written: the mesh of each object, once for all that are
+// alike, and where each of them and each of its copies stands.
+import { SHAPES, shaped } from './shapes.js'
+import { CHANGES, changed } from './change.js'
+import { closed, edges, finish, weld } from './body.js'
+import { linear } from '../doc/looks.js'
+import { FILE, JOIN, REPEAT, SIDES, kindOf } from '../doc/scene.js'
+import { filled } from '../doc/fields.js'
+import { NOTHING, SAME, add, boxAfter, boxCentre, boxJoin, boxOf, boxSize, isNothing, lookAt, matrixOf, moved, mul, product, times, turnOf, inverse } from './vec.js'
+
+// ---- where things stand --------------------------------------------------------------------------------------
+
+// localOf is an object's own matrix, at rest or as a pose has it.
+export function localOf(object, pose) {
+  const now = pose?.[object.name]
+  return matrixOf(now?.position ?? object.position ?? [0, 0, 0], turnOf(now?.rotation ?? object.rotation ?? [0, 0, 0]), now?.scale ?? object.scale ?? [1, 1, 1])
+}
+
+const AXES = ['x', 'y', 'z']
+
+// copiesOf are the copies of an object, itself first: each { pre, post }, matrices that go before its own and after it.
+export function copiesOf(object) {
+  let out = [{ pre: SAME, post: SAME }]
+  for (const one of object.repeat ? [object.repeat].flat() : []) {
+    const { count, offset, turn, grow, around, angle } = filled(REPEAT, one)
+    const whole = Math.abs(Math.abs(angle) - 360) < 1e-6 || Math.abs(angle) > 360
+    const next = []
+    for (let i = 0; i < count; i++) {
+      const about = around ? AXES.map((axis) => (axis === around ? (angle * i) / (whole ? count : Math.max(count - 1, 1)) : 0)) : [0, 0, 0]
+      const pre = matrixOf(mul(offset, i), turnOf(about), [1, 1, 1])
+      const post = matrixOf([0, 0, 0], turnOf(mul(turn, i)), [grow ** i, grow ** i, grow ** i])
+      for (const copy of out) next.push({ pre: product(pre, copy.pre), post: product(copy.post, post) })
+    }
+    out = next.sort((a, b) => (a.pre === SAME ? -1 : b.pre === SAME ? 1 : 0))
+  }
+  for (const axis of object.mirror ? [object.mirror].flat() : []) {
+    const flip = matrixOf([0, 0, 0], [0, 0, 0, 1], AXES.map((one) => (one === axis ? -1 : 1))) // prettier-ignore
+    out = [...out, ...out.map((copy) => ({ pre: product(flip, copy.pre), post: copy.post }))]
+  }
+  return out
+}
+
+// ---- meshes --------------------------------------------------------------------------------------------------
+
+const KEPT = 400 // meshes kept for what comes back: an undo, a second object of the same form
+const ROOM = 128 * 1024 * 1024 // bytes that they take at the most
+const MORE = 1.25 // times as many before it looks again what can go
+
+export const shapeKey = (object) => JSON.stringify([object.shape, filled(SHAPES[object.shape].fields, object), object.modifiers ?? 0, object.origin ?? 0])
+
+const bytesOf = ({ mesh }) => ['positions', 'normals', 'uvs', 'colours', 'index'].reduce((sum, key) => sum + (mesh[key]?.byteLength ?? 0), 0)
+
+const NONE = { mesh: { positions: new Float32Array(), normals: new Float32Array(), uvs: new Float32Array(), index: new Uint32Array(), runs: [] }, box: NOTHING, open: false }
+
+// Builder makes the meshes of a scene. Shapes are made at once; joins by `join(tree, scene)`, a promise of a mesh, and files
+// by `load(path, part)`, a promise of a mesh with its materials. Until those are there an object has the mesh it had before,
+// or none; changed() is called when one arrives.
+export class Builder {
+  constructor({ join, load, changed = () => {} } = {}) {
+    this.known = new Map() // key -> what was made; that which was asked for last is at the end
+    this.last = new Map() // an object's name -> what it had last, which shows while the next is made
+    this.wanted = new Map() // the same -> the key of the next
+    this.waiting = new Map() // key -> a promise of it
+    this.read = new Set() // the keys of what is read from files
+    this.bytes = 0 // that all that is known takes
+    this.most = { many: KEPT, bytes: ROOM }
+    this.join = join
+    this.load = load
+    this.changed = changed
+  }
+
+  // keep has something at hand for whoever asks for it next. name is the object that has it now, if any.
+  keep(name, key, made) {
+    if (name !== null) this.last.set(name, made)
+    if (!this.known.delete(key)) this.bytes += bytesOf(made)
+    this.known.set(key, made)
+    if (this.known.size > this.most.many || this.bytes > this.most.bytes) this.tidy()
+    return made
+  }
+
+  // tidy lets go of the oldest while there are too many, or they take too much room. What an object has now stays: a model
+  // may have more parts than are kept else.
+  tidy() {
+    const now = new Set(this.last.values())
+    for (const [key, made] of this.known) {
+      if (this.known.size <= KEPT && this.bytes <= ROOM) break
+      if (!now.has(made)) this.drop(key)
+    }
+    this.most = { many: Math.max(KEPT, this.known.size * MORE), bytes: Math.max(ROOM, this.bytes * MORE) }
+  }
+
+  drop(key) {
+    const made = this.known.get(key)
+    if (this.known.delete(key)) this.bytes -= bytesOf(made)
+  }
+
+  // of is what an object is made of: { mesh, box, open, error, note, key, waiting }; error says why it has no body, note what
+  // of a file is left out. A group, a light and a camera have none.
+  of(object, scene) {
+    const kind = kindOf(object)
+    if (kind === 'shape') return this.shape(object)
+    if (kind === 'join') return this.later(object, () => treeOf(object, this, scene), (tree) => this.join(tree, scene))
+    if (kind === 'file') return this.later(object, () => ({ file: object.file, part: object.part ?? null, alone: !!object.alone, size: object.size ?? 0, origin: object.origin ?? 0 }), () => this.file(object))
+    return null
+  }
+
+  shape(object) {
+    const key = shapeKey(object)
+    const known = this.known.get(key)
+    if (known) return this.keep(object.name, key, known)
+    try {
+      let body = shaped(object.shape, filled(SHAPES[object.shape].fields, object))
+      if (object.modifiers) body = changed(body, object.modifiers.map((one) => ({ kind: one.kind, ...filled(CHANGES[one.kind].fields, one) })))
+      return this.keep(object.name, key, { ...settled(finish(body), object.origin), body, open: !closed(body), key })
+    } catch (error) {
+      return this.keep(object.name, key, { ...NONE, key, error: `${object.name}: ${error.message}` })
+    }
+  }
+
+  later(object, describe, work) {
+    let what
+    try {
+      what = describe()
+    } catch (error) {
+      return { ...NONE, key: `wrong ${object.name}`, error: error.message }
+    }
+    const key = typeof what.key === 'string' ? what.key : JSON.stringify(what)
+    if (what.file) this.read.add(key)
+    const known = this.known.get(key)
+    if (known) return this.keep(object.name, key, known)
+    this.wanted.set(object.name, key)
+    if (!this.waiting.has(key)) {
+      const promise = Promise.resolve()
+        .then(() => work(what))
+        .then(
+          (mesh) => ({ ...settled(mesh, object.origin), open: mesh.open ?? false, looks: mesh.looks, parts: mesh.parts, note: mesh.note, key }),
+          (error) => (error?.name === 'AbortError' ? null : { ...NONE, key, error: error.message.startsWith(object.name) ? error.message : `${object.name}: ${error.message}` }),
+        )
+        .then((made) => {
+          if (this.waiting.get(key) !== promise) return // a file changed meanwhile, and it is read anew
+          this.waiting.delete(key)
+          if (made) this.keep(this.wanted.get(object.name) === key ? object.name : null, key, made)
+          this.changed(object.name)
+        })
+      this.waiting.set(key, promise)
+    }
+    return { ...(this.last.get(object.name) ?? NONE), waiting: true }
+  }
+
+  async file(object) {
+    if (!this.load) throw new Error('files cannot be read here')
+    if (!object.file) throw new Error('it names no file')
+    const mesh = await this.load(object.file, object.part ?? null, !!object.alone)
+    const { size } = filled(FILE, object)
+    if (!size) return mesh
+    const box = boxOf(mesh.positions)
+    const k = size / (Math.max(...boxSize(box)) || 1)
+    return { ...mesh, positions: mesh.positions.map((n) => n * k) }
+  }
+
+  // forget lets go of what was read from files, or could not be, and of what is just being read, when one of them changed.
+  forget() {
+    for (const key of this.read) {
+      this.drop(key)
+      this.waiting.delete(key)
+    }
+    this.read.clear()
+  }
+
+  // begin is for another model: what the one before had need not stay, and an object of the same name is another one.
+  begin() {
+    this.last.clear()
+    this.wanted.clear()
+    this.forget()
+  }
+
+  // ready waits until nothing is being made for a scene, also what is made of what was made.
+  async ready(scene) {
+    for (let i = 0; i < 40; i++) {
+      for (const object of allOf(scene)) this.of(object, scene)
+      if (!this.waiting.size) return
+      await Promise.all(this.waiting.values())
+    }
+  }
+}
+
+function* allOf(scene) {
+  const stack = scene.objects.slice().reverse()
+  while (stack.length) {
+    const object = stack.pop()
+    yield object
+    if (object.children && !object.join) stack.push(...object.children.slice().reverse())
+  }
+}
+
+// settled moves a mesh so that its origin is where the object says, and has its box.
+export function settled(mesh, origin) {
+  const box = boxOf(mesh.positions)
+  if (!origin || isNothing(box)) return { mesh, box, shift: [0, 0, 0] }
+  const side = typeof origin === 'string' ? SIDES[origin] : origin
+  const by = mul(add(boxCentre(box), times(side, mul(boxSize(box), 0.5))), -1)
+  const positions = mesh.positions.slice()
+  for (let i = 0; i < positions.length; i++) positions[i] += by[i % 3]
+  return { mesh: { ...mesh, positions }, box: { min: add(box.min, by), max: add(box.max, by) }, shift: by }
+}
+
+// linesOf are the lines where an object's surface has edges, for the line view and the outline.
+export function linesFor(made) {
+  made.lines ??= edges(made.body ?? weld(made.mesh), 30)
+  if (made.body && made.shift?.some((n) => n)) {
+    made.lines = made.lines.map((n, i) => n + made.shift[i % 3])
+    made.shift = [0, 0, 0]
+  }
+  return made.lines
+}
+
+// ---- joins ---------------------------------------------------------------------------------------------------
+
+// treeOf is a join as join.js takes it, with the mesh of each part. Its key says all that makes a difference.
+function treeOf(object, builder, scene) {
+  const key = []
+  const go = (one, over, body) => {
+    const kind = kindOf(one)
+    if (kind === 'light' || kind === 'camera') throw new Error(`${one.name} is ${kind === 'light' ? 'a light' : 'a camera'}: it cannot be joined, so it goes outside ${object.name}`)
+    if (kind === 'file') throw new Error(`${one.name} is a file: only shapes can be joined`)
+    const material = one.material ?? over
+    const own = localOf(one)
+    const places = one === object ? [SAME] : copiesOf(one).map(({ pre, post }) => product(product(pre, own), post))
+    let made
+    if (kind === 'shape') {
+      const built = builder.shape(one)
+      if (built.error) throw new Error(built.error)
+      const kept = { name: one.name, mesh: built.mesh, material, shape: { kind: one.shape, fields: filled(SHAPES[one.shape].fields, one) }, changed: Boolean(one.modifiers) }
+      key.push(built.key, material ?? '')
+      made = built.shift.some((n) => n) ? [{ ...kept, shift: built.shift }] : [kept]
+    } else {
+      const { join = 'union', blend, detail } = filled(JOIN, one)
+      const parts = (one.children ?? []).filter((child) => !child.hidden)
+      key.push(join ?? 'union', blend, detail, one.origin ?? '', one.material ?? '', '(')
+      // What is cut away lends its own material to the cut only when it says one.
+      let main = null
+      const children = parts.flatMap((child, i) => {
+        const cutter = join === 'subtract' && i > 0
+        const list = go(child, cutter ? (body ?? main ?? material) : material, cutter ? (body ?? main ?? material) : body)
+        if (i === 0) main = child.material ?? material ?? null
+        return list
+      })
+      key.push(')')
+      if (!children.length) throw new Error(`${one.name} has nothing in it to join`)
+      made = [{ name: one.name, join: join ?? 'union', blend, detail, material: one.material ?? null, children }]
+    }
+    key.push(...places.flat().map((n) => Math.round(n * 1e6) / 1e6))
+    // One that is there more than once is so many parts, side by side; a part with its origin moved has its form there.
+    return places.flatMap((matrix) => made.map((part) => ({ ...part, matrix: part.shift ? product(matrix, matrixOf(part.shift, [0, 0, 0, 1], [1, 1, 1])) : matrix, mesh: part.shift ? unshifted(part) : part.mesh })))
+  }
+  const [tree] = go(object, object.material ?? null, null)
+  const colours = materialsIn(tree)
+  return { key: key.join('|') + JSON.stringify(object.blend ? colours.map((name) => scene?.materials[name]?.color ?? 0) : 0) + JSON.stringify(object.origin ?? 0), ...tree, matrix: null }
+}
+
+// The distances of a soft join are about a shape's own middle: its mesh goes back there, and its matrix brings it.
+const back = new WeakMap()
+function unshifted({ mesh, shift }) {
+  if (!back.has(mesh)) back.set(mesh, { ...mesh, positions: mesh.positions.map((n, i) => n - shift[i % 3]) })
+  return back.get(mesh)
+}
+
+export const materialsIn = (node) => [...new Set(node.children ? node.children.flatMap(materialsIn) : [node.material])].filter(Boolean)
+
+export const colourIn = (scene) => (name) => linear(scene?.materials[name]?.color ?? '#c9ccd0')
+
+// ---- all of a scene ------------------------------------------------------------------------------------------
+
+// placed lists what a scene shows, copies and all, at rest or in a pose: { object, matrix, made, material, copy }.
+// The parts of a join are not in it: they are in the join. seen(object) false leaves an object out with all in it.
+export function placed(scene, builder, pose, seen = (object) => !object.hidden) {
+  const out = []
+  const go = (list, matrix, over) => {
+    for (const object of list) {
+      if (!seen(object)) continue
+      const own = localOf(object, pose)
+      copiesOf(object).forEach(({ pre, post }, copy) => {
+        const at = product(product(product(matrix, pre), own), post)
+        const material = object.material ?? over
+        const made = builder.of(object, scene)
+        out.push({ object, matrix: at, made, material, copy })
+        if (object.children && !object.join) go(object.children, at, material)
+      })
+    }
+  }
+  go(scene.objects, SAME, null)
+  return aimed(scene, out)
+}
+
+// aimed turns what looks at something: a camera's front, a light's rays.
+function aimed(scene, list) {
+  if (!list.some(({ object }) => object.look)) return list
+  return list.map((one) => {
+    const { object, matrix } = one
+    if (!object.look) return one
+    const to = targetOf(object.look, list)
+    if (!to) return one
+    const from = [matrix[12], matrix[13], matrix[14]]
+    const size = [0, 1, 2].map((k) => Math.hypot(matrix[k * 4], matrix[k * 4 + 1], matrix[k * 4 + 2]))
+    return { ...one, matrix: matrixOf(from, turnToward(object, from, to), size) }
+  })
+}
+
+// A camera looks along its -z and a light shines along its -y; all else turns its front, +z.
+export function turnToward(object, from, to) {
+  if (kindOf(object) !== 'light') return lookAt(from, to, !object.camera)
+  const q = lookAt(from, to)
+  const h = Math.SQRT1_2
+  // From looking along -z to shining along -y: a quarter turn about x.
+  return [q[0] * h + q[3] * h, q[1] * h + q[2] * h, q[2] * h - q[1] * h, q[3] * h - q[0] * h]
+}
+
+export function targetOf(look, list) {
+  if (Array.isArray(look)) return look
+  const box = boxAround(list.filter(({ object }) => object.name === look))
+  if (!isNothing(box)) return boxCentre(box)
+  const at = list.find(({ object }) => object.name === look)?.matrix
+  return at ? [at[12], at[13], at[14]] : null
+}
+
+// boxAround is the box around some of what is placed, by the corners of their meshes.
+export function boxAround(list) {
+  let box = NOTHING
+  for (const { matrix, made } of list) if (made && !isNothing(made.box)) box = boxJoin(box, tight(matrix, made))
+  return box
+}
+
+// tight is the box of a mesh after a matrix: of its corners, not of its box, which grows when it is turned.
+export function tight(matrix, { mesh, box }) {
+  const upright = [1, 2, 4, 6, 8, 9].every((i) => Math.abs(matrix[i]) < 1e-9)
+  if (upright || mesh.positions.length > 60_000) return boxAfter(matrix, box)
+  const min = [Infinity, Infinity, Infinity]
+  const max = [-Infinity, -Infinity, -Infinity]
+  const p = mesh.positions
+  for (let i = 0; i < p.length; i += 3) {
+    for (let k = 0; k < 3; k++) {
+      const n = matrix[k] * p[i] + matrix[4 + k] * p[i + 1] + matrix[8 + k] * p[i + 2] + matrix[12 + k]
+      if (n < min[k]) min[k] = n
+      if (n > max[k]) max[k] = n
+    }
+  }
+  return { min, max }
+}
+
+// placeOf is the matrix of the group an object lies in, at rest or in a pose.
+export const placeOf = (path, pose) => path.reduce((matrix, object) => product(matrix, localOf(object, pose)), SAME)
+
+// into is a point of the scene in the place of a group.
+export function into(matrix, point) {
+  const back = inverse(matrix)
+  return back ? moved(back, point) : point
+}

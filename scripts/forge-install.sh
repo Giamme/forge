@@ -29,9 +29,18 @@ esac
 say() { printf '%s\n' "$*"; }
 do_() { if [ "$DRY" = 1 ]; then say "  would: $*"; else "$@"; fi; }
 
-link_dir() { # link_dir <target-parent> <label>
-  local parent="$1" label="$2" dest="$1/forge" target=""
-  if [ ! -d "$parent" ]; then say "$label: skipped ($parent does not exist)"; return; fi
+link_dir() { # link_dir <target-parent> <label> [<harness binary>]
+  local parent="$1" label="$2" binary="${3:-}" dest="$1/forge" target=""
+  if [ ! -d "$parent" ]; then
+    # A harness that is installed but has never made its skills folder (a fresh install) gets one:
+    # skipping it would leave forge unlinked there with nothing to say how to fix it.
+    if [ -n "$binary" ] && command -v "$binary" >/dev/null 2>&1; then
+      do_ mkdir -p "$parent" || { say "$label: FAILED — could not create $parent"; return 1; }
+      say "$label: created $parent ($binary is installed)"
+    else
+      say "$label: skipped ($parent does not exist)"; return
+    fi
+  fi
   if [ "$dest" = "$SKILL_DIR" ]; then say "$label: is the source directory"; return; fi
   if [ -L "$dest" ]; then
     # Canonicalize physically so /tmp mounts, 8.3 short names, and relative symlinks match SKILL_DIR.
@@ -168,9 +177,9 @@ EOF
 say "forge source: $SKILL_DIR"
 [ "$DRY" = 1 ] && say "(dry run)"
 
-link_dir "$HOME/.claude/skills"     "claude    " || RESULT=1
-link_dir "$HOME/.openclaude/skills" "openclaude" || RESULT=1
-link_dir "$HOME/.codex/skills"      "codex     " || RESULT=1
+link_dir "$HOME/.claude/skills"     "claude    " claude     || RESULT=1
+link_dir "$HOME/.openclaude/skills" "openclaude" openclaude || RESULT=1
+link_dir "$HOME/.codex/skills"      "codex     " codex      || RESULT=1
 install_antigravity || RESULT=1
 report_opencode
 

@@ -1,0 +1,73 @@
+// model-kit.js: what the tests of Model share: Manifold as the worker has it, a builder that joins with it at once,
+// a scene read from a few words, and a project with models in memory.
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { vi } from 'vitest'
+import Module from '../../../extensions/model/vendor/manifold.js'
+import { readScene } from '../../../extensions/model/doc/scene.js'
+import { Builder, colourIn } from '../../../extensions/model/geo/build.js'
+import { joined } from '../../../extensions/model/geo/join.js'
+import { fakeBridge } from './fake-bridge.js'
+
+let ready
+export function solids() {
+  ready ??= Module({ wasmBinary: readFileSync(join(import.meta.dirname, '../../../extensions/model/vendor/manifold.wasm')) }).then((kit) => {
+    kit.setup()
+    return kit
+  })
+  return ready
+}
+
+export function sceneOf(objects, more = {}) {
+  const { scene, problems } = readScene(JSON.stringify({ forge_model: 1, objects, ...more }))
+  if (problems.length) throw new Error(problems.map((one) => `${one.where}: ${one.message}`).join('\n'))
+  return scene
+}
+
+export async function built(scene, load) {
+  const kit = await solids()
+  const builder = new Builder({ join: async (tree) => joined(kit, tree, colourIn(scene)), load })
+  await builder.ready(scene)
+  return builder
+}
+
+// one is a single object of a scene with what it is made of.
+export async function one(object, more) {
+  const scene = sceneOf([object], more)
+  const builder = await built(scene)
+  return { scene, builder, made: builder.of(scene.objects[0], scene) }
+}
+
+// worker stands in for geo/worker.js: it joins in this thread.
+export function worker() {
+  const own = {
+    postMessage: ({ id, tree, colours }) => void solids().then((kit) => joined(kit, tree, (material) => colours[material] ?? colours[''])).then((mesh) => own.onmessage({ data: { id, mesh } }), (error) => own.onmessage({ data: { id, wrong: error.message } })),
+    terminate: () => {},
+  }
+  return own
+}
+
+// project is a project in memory, with the folder models/ in it.
+export function project(files = {}) {
+  const lab = fakeBridge(files, { rooted: true })
+  return { ...lab, scene: (name) => JSON.parse(lab.text(`models/${name}/scene.json`)) }
+}
+
+// slow has the app take too long to look through a project from now on: it lists no file outside of models/, and says so. What
+// it answers ends that.
+export function slow({ bridge: { files } }) {
+  const { list } = files
+  files.list = async (what) => (what.folder === '.' ? { entries: [], truncated: true, late: true } : list(what))
+  return () => void (files.list = list)
+}
+
+// serve answers what the extension fetches: its own files from the disk, and those of a project from memory.
+export function serve(lab) {
+  vi.stubGlobal('fetch', async (url) => {
+    const { protocol, pathname } = new URL(url, 'http://localhost')
+    if (protocol === 'file:') return new Response(readFileSync(fileURLToPath(`file://${pathname.replace(/^\/@fs(?=\/)/, '')}`)))
+    const { text, data } = await lab.bridge.files.read({ folder: '.', path: decodeURIComponent(pathname.slice(1)) })
+    return new Response(text ?? data)
+  })
+}

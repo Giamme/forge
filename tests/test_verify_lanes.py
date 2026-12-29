@@ -16,6 +16,15 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / 'scripts/forge-verify.py'
 
 
+def alive(pgid):
+    """As forge-verify.py asks it: macOS says "not permitted" of a group in which all have ended and wait for their parent."""
+    try:
+        os.killpg(pgid, 0)
+    except (ProcessLookupError, PermissionError):
+        return False
+    return True
+
+
 class VerifyLanesCase(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
@@ -59,6 +68,15 @@ class VerifyLanesCase(unittest.TestCase):
 
     def index_hash(self):
         return hashlib.sha256((self.checkout / '.git/index').read_bytes()).hexdigest()
+
+    def gone(self, pgid, timeout=10):
+        """Has everybody in that group ended? One that has stays listed until the computer's first process has looked, two seconds in some
+        containers."""
+        self.addCleanup(lambda: alive(pgid) and os.killpg(pgid, signal.SIGKILL))
+        deadline = time.monotonic() + timeout
+        while alive(pgid) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        return not alive(pgid)
 
 
 class SchedulingTests(VerifyLanesCase):
@@ -133,6 +151,13 @@ class SchedulingTests(VerifyLanesCase):
 
 
 class ResultTests(VerifyLanesCase):
+    def test_a_lane_fails_with_any_of_its_commands(self):
+        self.lane('unit', '#forge: retries=0\nfalse\necho fine\n')
+        self.assertEqual(self.run_verify().returncode, 1)
+        lane = self.lane_doc('unit')
+        self.assertEqual((lane['state'], lane['command']), ('fail', 'false\necho fine'))
+        self.assertIn('fine\n\nforge: 1 of 2 commands failed:\n  false (exit code 1)', (self.out / lane['log']).read_text())
+
     def test_failure_exits_1_and_rows_have_eight_columns(self):
         self.lane('bad', 'echo broken; exit 4')
         self.lane('good', 'echo fine')
@@ -355,8 +380,7 @@ class InterruptTests(VerifyLanesCase):
         proc.communicate(timeout=30)
         self.assertEqual(proc.returncode, 130)
         for pid in pids:
-            with self.assertRaises(ProcessLookupError):
-                os.killpg(pid, 0)
+            self.assertTrue(self.gone(pid))
         doc = self.doc()
         self.assertEqual(doc['state'], 'interrupted')
         self.assertEqual([l['state'] for l in doc['lanes']], ['interrupted'] * 3)
@@ -377,8 +401,7 @@ class InterruptTests(VerifyLanesCase):
         proc.communicate(timeout=30)
         self.assertLess(time.monotonic() - started, 8)
         self.assertEqual(proc.returncode, 130)
-        with self.assertRaises(ProcessLookupError):
-            os.killpg(pid, 0)
+        self.assertTrue(self.gone(pid))
         self.assertEqual((self.doc()['state'], self.lane_doc('unit')['state']), ('interrupted', 'interrupted'))
         self.assertFalse((self.marks / 'never').exists())
 
@@ -446,22 +469,7 @@ class InterruptTests(VerifyLanesCase):
         self.assertEqual(flood['last_line'], 'x' * 49)   # head cuts the last line: 400000000 % 81
 
 
-def alive(pgid):
-    try:
-        os.killpg(pgid, 0)
-    except ProcessLookupError:
-        return False
-    return True
-
-
 class CleanupTests(VerifyLanesCase):
-    def gone(self, pgid, timeout=3):
-        self.addCleanup(lambda: alive(pgid) and os.killpg(pgid, signal.SIGKILL))
-        deadline = time.monotonic() + timeout
-        while alive(pgid) and time.monotonic() < deadline:
-            time.sleep(0.05)
-        return not alive(pgid)
-
     def test_background_process_of_a_finished_lane_does_not_outlive_the_script(self):
         self.lane('bg', f'echo $$ > {self.marks}/pid; sleep 300 & echo started')
         done = self.run_verify()

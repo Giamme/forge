@@ -190,7 +190,7 @@ class LocalJevTests(TransportCase):
     def test_a_local_jev_provider_without_a_url_is_not_sent_to_the_hosted_service(self):
         self.configure({'mine': dict(type='jev', local=True)})
         self.assertIsNone(providers.spec_for_site('jev-drift')['url'])
-        with mock.patch.object(client.urllib.request, 'urlopen') as urlopen:
+        with mock.patch('urllib.request.urlopen') as urlopen:
             self.assertIsNone(self.ask())
         urlopen.assert_not_called()
         self.assertEqual(self.log()[-1]['reason'], 'no-url')

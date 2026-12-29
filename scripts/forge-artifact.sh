@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Shared artifact operations. A private index never stages or unstages user work.
 _FORGE_ARTIFACT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$_FORGE_ARTIFACT_DIR/forge-lib-git.sh"
 
 _forge_links_script() {
   if [ -n "${SKILL_DIR:-}" ] && [ -f "$SKILL_DIR/scripts/forge-review-links.py" ]; then
@@ -57,14 +58,21 @@ forge_record_setup_generated() { # checkout, before_file, [out_file] (#198)
 # (a test run's __pycache__/ in a repository with no .gitignore) cannot reach what merges.
 forge_tree() (
   cd "$1" || exit 1
-  local idx tree actual_index f add=-A
+  # What an EXIT trap needs is never `local`: when `exit` ends the function, the bash of a Mac (3.2) has forgotten its
+  # own names before the trap runs. This is a subshell, so they stay in here all the same.
+  local tree actual_index f add=-A
   [ "${2:-}" = --tracked ] && add=-u
   idx="$(mktemp "${TMPDIR:-/tmp}/forge-index.XXXXXX")" || exit 1
-  rm -f "$idx"
-  trap 'rm -f "$idx"' EXIT
+  trap 'rm -f "$idx" "$idx.lock"' EXIT
   actual_index="$(git rev-parse --git-path index)" || exit 1
   export GIT_INDEX_FILE="$idx"
-  git read-tree HEAD && git add "$add" -- . ':(exclude).forge' || exit 1
+  # HEAD goes on top of a copy of the checkout's own index, whose sizes and times tell git which files changed since:
+  # with nothing to go by it reads the whole repository again, a second or more for some thousand files, and a review
+  # takes six fingerprints. `cp -p` keeps the time by which git knows a file written in the same second as the index.
+  # An entry git was told not to look at (assume-unchanged, skip-worktree) could hide a change: then all is read.
+  { cp -p "$actual_index" "$idx" && git -c core.fsmonitor=false read-tree --reset HEAD &&
+      git ls-files -v | awk '!/^H / { exit 1 }'; } 2>/dev/null || { rm -f "$idx" && git read-tree HEAD; } || exit 1
+  git add "$add" -- . ':(exclude).forge' || exit 1
   # Force-added ignored files are tracked in the real index, but not in HEAD yet.
   GIT_INDEX_FILE="$actual_index" git diff --cached --name-only --diff-filter=A -z HEAD |
     while IFS= read -r -d '' f; do
@@ -84,11 +92,131 @@ forge_verdict() {
 }
 
 forge_export_tree() ( # source repository, tree, destination; no archive attributes
-  local idx
   idx="$(mktemp "${TMPDIR:-/tmp}/forge-export.XXXXXX")" || exit 1
   rm -f "$idx"; trap 'rm -f "$idx"' EXIT
   export GIT_INDEX_FILE="$idx"
   git -C "$1" read-tree "$2" && git -C "$1" checkout-index --all --force --prefix="$3/"
+)
+
+# _forge_copy_objects <source repository> <new repository> <tree>...: every object those trees hold. A loose one is
+# copied as the file it is: a pack compresses each anew, eight seconds for a repository of 6,000 files that nobody has
+# packed. The packed ones go over as one pack, with the deltas they have (--window=0: no search for better ones).
+_forge_copy_objects() (
+  set -o pipefail
+  local src="$1" dest="$2" store tree     # not `list`, which the trap needs (see forge_tree)
+  shift 2
+  store="$(cd "$src" && cd "$(git rev-parse --git-path objects)" && pwd)" || exit 1
+  list="$(mktemp -d "${TMPDIR:-/tmp}/forge-objects.XXXXXX")" || exit 1
+  trap 'rm -rf "$list"' EXIT
+  for tree in "$@"; do
+    printf '%s\n' "$tree" && git -C "$src" ls-tree -r -t --full-tree "$tree" || exit 1   # the source may be one folder
+  done > "$list/wanted"
+  (cd "$store" && find . -type f -path './[0-9a-f][0-9a-f]/*') > "$list/have" || exit 1
+  : > "$list/loose"; : > "$list/packed"
+  (cd "$list" && awk '
+    /^\.\// { have[substr($0, 3, 2) substr($0, 6)] = 1; next }
+    $2 != "commit" { oid = NF > 1 ? $3 : $1
+      if (!seen[oid]++) { if (oid in have) print substr(oid, 1, 2) "/" substr(oid, 3) > "loose"; else print oid > "packed" } }
+  ' have wanted) || exit 1
+  [ ! -s "$list/loose" ] || tar -C "$store" -cf - -T "$list/loose" | tar -C "$dest/.git/objects" -xf - || exit 1
+  [ ! -s "$list/packed" ] || git -C "$src" pack-objects --stdout --window=0 -q < "$list/packed" |
+    git -C "$dest" index-pack --stdin >/dev/null
+)
+
+# forge_need_repo <folder> <why it takes one>: ends the script (3) where the folder is no git repository, or is one that git leaves
+# alone, as another user's or on a disk that does not say whose it is; then with the line that allows it.
+forge_need_repo() {
+  local said allow
+  said="$(cd "$1" && LC_ALL=C git rev-parse --git-dir 2>&1)" && return 0
+  allow="$(printf '%s\n' "$said" | sed -n 's/^[[:space:]]*\(git config .*safe\.directory .*\)/\1/p' | head -1)"
+  [ -z "$allow" ] || die "'$1' belongs to another user of this computer, so git leaves it alone. If you trust what is in it, run this and try again: $allow" 3
+  die "'$1' is not a git repository$2" 3
+}
+
+# --- the commits forge makes ---
+# Its commits and merges are the record of a run: made by itself, on forge/ branches, in worktrees of its own, and
+# judged by the task's review and the run's checks. What a repository sets up for the commits of a person stays out of
+# them. A commit hook looks for tools a worktree may not have, wants another kind of message, or changes files after
+# their diff was taken for the review, and one that lives in the repository may be one the task has just written; a
+# signature says that the user made the commit, and can ask for a passphrase while nobody is there; a resolution that
+# git remembers (rerere) is one that nobody reviewed. What a person allows for merges of their own (merge.ff = only, or signed
+# commits alone) would refuse these. FORGE_COMMIT_HOOKS=on leaves the hooks and the signatures to git. Why git made none is
+# read out of its English words (_GIT_ASIDE in ui/forge_ui/reader.py).
+forge_git() { # forge_git <git arguments>: git for a commit or a merge of forge's own
+  local own=(-c rerere.enabled=false -c merge.ff=true)
+  [ "${FORGE_COMMIT_HOOKS:-off}" = on ] || own+=(-c core.hooksPath=/dev/null -c commit.gpgsign=false -c merge.verifySignatures=false)
+  LANGUAGE=en git "${own[@]}" "$@"
+}
+
+# forge_merge <worktree> <git merge arguments>: a merge in the user's name, or in forge's where git knows no name for
+# the user, and would refuse it.
+forge_merge() {
+  local wt="$1"; shift
+  if git -C "$wt" var GIT_COMMITTER_IDENT >/dev/null 2>&1; then forge_git -C "$wt" merge "$@"
+  else forge_git -C "$wt" -c user.name=forge -c user.email=forge@local merge "$@"; fi
+}
+
+# forge_worktree_half <repo> <worktree>: is that place taken by a worktree that git never finished? A git that is killed
+# while it makes one (the computer went off) leaves some of the files, no index, and the registration locked. It looks like
+# a worktree, but nothing can be committed in it; `git worktree prune` keeps it, and git makes no other in its place, not
+# even when the folder is gone. A lock that a person set is on a worktree with an index: that one is never half made.
+# forge-runs-rm.py has the same rule (unfinished).
+forge_worktree_half() (
+  unset CDPATH; exec 2>/dev/null
+  if [ -f "$2/.git" ]; then           # empty, or zeros: the power went before what git had written was on the disk
+    at=""; IFS= read -r at < "$2/.git"
+    case "$at" in "gitdir: "*) ;; *) exit 0 ;; esac
+  fi
+  cd "$1" && cd "$(git rev-parse --git-common-dir)/worktrees" || exit 1
+  for lock in */locked; do
+    dir="${lock%/*}" at=""
+    [ -e "$lock" ] && [ ! -s "$dir/index" ] && [ -e "$dir/gitdir" ] || continue
+    IFS= read -r at < "$dir/gitdir"
+    at="${at%/.git}"                  # a full path, or one from $dir (worktree.useRelativePaths)
+    [ "${at##*/}" = "${2##*/}" ] || continue
+    (cd "$dir" && [ "${at%/*}" -ef "${2%/*}" ]) && exit 0
+  done
+  exit 1
+)
+
+# forge_worktree_remove <repo> <options of git worktree remove> <worktree>: every worktree that forge removes goes this way. On
+# Windows the links to other folders in it go first, or git would follow them (forge_proc.unlink_junctions).
+forge_worktree_remove() {
+  local repo="$1"; shift
+  if declare -F forge_is_windows >/dev/null && forge_is_windows; then
+    python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import forge_proc
+try: forge_proc.unlink_junctions(sys.argv[2])
+except OSError as error: sys.exit("%s: %s" % (error.filename, error.strerror))' "$_FORGE_ARTIFACT_DIR" "${!#}" || return 1
+  fi
+  git -C "$repo" worktree remove "$@"
+}
+
+# forge_worktree_add <repo> <worktree> <the rest of git worktree add's arguments>: a post-checkout hook does run, for it
+# may be what sets a worktree up. git passes its failure on as its own, though the worktree is there and whole by then:
+# that is a hook that failed, not a worktree that is missing. What an earlier git left half made there goes first: nothing
+# has worked in it yet.
+forge_worktree_add() {
+  local repo="$1" wt="$2" had=0; shift 2
+  if forge_worktree_half "$repo" "$wt"; then
+    # Twice --force: it is locked. The second time for one whose .git git cannot read: its folder has to go first.
+    forge_worktree_remove "$repo" --force --force "$wt" >/dev/null 2>&1 \
+      || { rm -rf "$wt"; forge_worktree_remove "$repo" --force --force "$wt" >/dev/null 2>&1; }
+  fi
+  [ ! -e "$wt/.git" ] || had=1
+  git -C "$repo" worktree add "$wt" "$@" && return 0
+  [ "$had" = 0 ] && [ -e "$wt/.git" ] && git -C "$wt" rev-parse -q --verify HEAD >/dev/null 2>&1 || return 1
+  echo "the repository's post-checkout hook failed; the worktree is used as it is"
+}
+
+# forge_commit_hooks <repo>: the commit hooks that git would run there, one a line.
+forge_commit_hooks() (
+  cd "$1" 2>/dev/null && dir="$(git rev-parse --git-path hooks 2>/dev/null)" || exit 0
+  for name in pre-commit prepare-commit-msg commit-msg pre-merge-commit; do
+    [ -x "$dir/$name" ] || continue
+    # husky puts a stand-in for every hook in .husky/_ and the repository's own beside that folder.
+    case "$dir" in */_) [ -f "$dir/../$name" ] || continue ;; esac
+    printf '%s\n' "$name"
+  done
 )
 
 forge_review_snapshot() ( # source, baseline tree, final tree, destination
@@ -98,7 +226,8 @@ forge_review_snapshot() ( # source, baseline tree, final tree, destination
   git -C "$dest" init -q || exit 1
   base="$(git -C "$src" rev-parse "$base^{tree}")" || exit 1
   tree="$(git -C "$src" rev-parse "$tree^{tree}")" || exit 1
-  printf '%s\n%s\n' "$base" "$tree" |
+  _forge_copy_objects "$src" "$dest" "$base" "$tree" 2>/dev/null ||
+    printf '%s\n%s\n' "$base" "$tree" |
     git -C "$src" pack-objects --revs --stdout |
     git -C "$dest" index-pack --stdin >/dev/null || exit 1
   local baseline final
@@ -106,10 +235,88 @@ forge_review_snapshot() ( # source, baseline tree, final tree, destination
   final="$(echo artifact | git -C "$dest" -c user.name=forge -c user.email=forge@local commit-tree "$tree" -p "$baseline")" || exit 1
   [ "$(git -C "$dest" rev-parse "$baseline^{tree}")" = "$base" ] || exit 1
   echo "$baseline" > "$dest/../review.base"
+  echo "$final" > "$dest/../review.head"
   git -C "$dest" reset --hard "$final" >/dev/null || exit 1
   [ "$(git -C "$dest" rev-parse HEAD^{tree})" = "$tree" ]
 
 )
+
+# forge_take_fixes (opt-in, --review-fixes): what the reviewer repaired in its own copy, as one more commit on the
+# task's branch; without a message, in a solo run, as further changes to the user's working tree, whose index stays
+# as it is. Only tracked content counts, as for the review's fingerprint (#95): a new file once the reviewer
+# `git add`ed it. The tree that results must be exactly the tree the reviewer left, so what merges is what it
+# checked. Not taken: a copy that no longer holds the reviewed change (the reviewer checked out another commit), a
+# path under .forge/ or one that neither the task declares nor the attempt changed, a repair that begins to use a new
+# file the reviewer never added (forge-fixes.py), and more than FORGE_FIX_MAX_LINES changed lines (default 200), past
+# which it is a change of its own that nobody reviewed.
+#   review.fixes       `taken <commit, or the tree when nothing is committed> <files> <lines>`, `refused <why>`, or
+#                      `left <lines>` when the reply marks no finding [FIXED], so the changes are not a repair (a
+#                      test run rewrote a lockfile, say); no file when the copy did not change
+#   review.fixes.diff  what changed
+# Exit 0: nothing repaired, left, or taken. 1: refused, and the worktree is as it was. 2: git or python3 failed.
+forge_take_fixes() { # snapshot, worktree, base, reviewed commit or tree, task dir, declared files (comma list or -), [message]
+  local snap="$1" wt="$2" base="$3" reviewed="$4" dir="$5" declared="$6" msg="${7:-}"
+  local old new head lines files=0 f d ok said top why="" max="${FORGE_FIX_MAX_LINES:-200}"
+  case "$max" in ''|*[!0-9]*) max=200 ;; esac
+  rm -f "$dir/review.fixes" "$dir/review.fixes.diff"
+  old="$(git -C "$wt" rev-parse "$reviewed^{tree}")" && new="$(forge_tree "$snap" --tracked)" || return 2
+  [ "$old" != "$new" ] || return 0
+  git -C "$snap" diff --binary --full-index --no-renames "$old" "$new" > "$dir/review.fixes.diff" || return 2
+  head="$(cat "$dir/review.head" 2>/dev/null)"
+  if [ -z "$head" ] || ! git -C "$snap" merge-base --is-ancestor "$head" HEAD 2>/dev/null \
+      || [ "$new" = "$(git -C "$wt" rev-parse "$base^{tree}")" ]; then
+    why="its copy no longer holds the reviewed change"
+  fi
+  lines="$(git -C "$snap" diff --numstat --no-renames "$old" "$new" | awk '{ n += ($1 == "-") ? 1 : $1 + $2 } END { print n + 0 }')"
+  said="$(python3 "$_FORGE_ARTIFACT_DIR/forge-fixes.py" --reply "$dir/qa.last" --diff "$dir/review.fixes.diff" \
+    --snapshot "$snap" --dep-dirs "$FORGE_DEP_DIRS")" || return 2
+  said="${said%$'\r'}"
+  if [ "$said" = left ]; then printf 'left %s\n' "$lines" > "$dir/review.fixes"; return 0; fi
+  [ -n "$why" ] || [ "$lines" -le "$max" ] || why="it changed $lines lines, over the limit of $max"
+  if [ -z "$why" ]; then
+    while IFS= read -r -d '' f; do
+      files=$((files + 1)); ok=0
+      case "$f" in .forge|.forge/*) why="it changed $f, which is forge's own"; break ;; esac
+      # Asked of git by path: a list of names would come quoted for an accent or a tab.
+      git -C "$wt" diff --quiet --no-renames "$base" "$reviewed" -- ":(top,literal)$f" 2>/dev/null
+      [ "$?" != 1 ] || ok=1
+      if [ "$ok" = 0 ] && [ "$declared" != - ]; then
+        while IFS= read -r d; do
+          d="${d%/}"
+          [ -n "$d" ] || continue
+          if [ "$d" = . ] || [ "$f" = "$d" ] || [ "${f#"$d"/}" != "$f" ]; then ok=1; break; fi
+        done <<< "$(printf '%s' "$declared" | tr ',' '\n')"
+      fi
+      [ "$ok" = 1 ] || { why="it changed $f, which is not one of the task's files"; break; }
+    done < <(git -C "$snap" diff --name-only --no-renames -z "$old" "$new")
+  fi
+  [ -n "$why" ] || why="${said#refused }"
+  if [ -z "$msg" ]; then
+    # From the top of the repository: below it, git apply skips the paths outside without a word.
+    top="$(git -C "$wt" rev-parse --show-toplevel)" || return 2
+    if [ -z "$why" ]; then
+      if ! git -C "$top" apply --whitespace=nowarn "$dir/review.fixes.diff" 2>/dev/null; then
+        why="its changes do not apply to the working tree"
+      elif [ "$(forge_tree "$wt")" != "$new" ]; then
+        git -C "$top" apply -R --whitespace=nowarn "$dir/review.fixes.diff" 2>/dev/null || return 2
+        why="the working tree did not end up as the reviewer left its copy"
+      fi
+    fi
+    if [ -n "$why" ]; then printf 'refused %s\n' "$why" > "$dir/review.fixes"; return 1; fi
+    printf 'taken %s %s %s\n' "$new" "$files" "$lines" > "$dir/review.fixes"
+    return 0
+  fi
+  if [ -z "$why" ] && ! git -C "$wt" apply --index --whitespace=nowarn "$dir/review.fixes.diff" 2>/dev/null; then
+    why="its changes do not apply to the task's worktree"
+  fi
+  if [ -n "$why" ]; then printf 'refused %s\n' "$why" > "$dir/review.fixes"; return 1; fi
+  if [ "$(git -C "$wt" write-tree)" != "$new" ] \
+      || ! forge_git -C "$wt" -c user.name=forge -c user.email=forge@local commit -q -m "$msg" >/dev/null 2>&1; then
+    git -C "$wt" apply --index -R --whitespace=nowarn "$dir/review.fixes.diff" 2>/dev/null
+    return 2
+  fi
+  printf 'taken %s %s %s\n' "$(git -C "$wt" rev-parse HEAD)" "$files" "$lines" > "$dir/review.fixes"
+}
 
 # A review snapshot is a full export of the reviewed tree plus a git store, as large as the repository's
 # tree, and nothing reads it once its review is over: the fingerprint check that ends the review is its
@@ -311,6 +518,24 @@ forge_accept_tests() { # plan, task dir, repo, reviewed commit: 1 when the affec
   rc=$?
   [ "$rc" = 1 ] && [ -s "$2/accept.tests.md" ] && return 1
   return 0
+}
+
+forge_review_ran() { # run or task dir, checkout, base, reviewed: what the implementer ran on the finished change
+  # From the session's own log (forge-ran.py), for the reviewer to build on instead of running it again. Nothing when
+  # the log does not say, and never a failure.
+  python3 "$SKILL_DIR/scripts/forge-ran.py" "$1/dwarf.log" --worktree "$2" --base "$3" --head "$4" \
+      --clock "$1/dwarf.clock" 2>/dev/null || true
+}
+
+forge_quick_review() { # reviewer spec (model:effort[:harness]): the last words of its prompt when its effort is low
+  local effort="${1#*:}"
+  case "${effort%%:*}" in low|minimal|none) echo; python3 "$_FORGE_ARTIFACT_DIR/forge-contract.py" qa --part quick ;; esac
+}
+
+forge_review_said() { # run or task dir: the implementer's last message, for a reviewer that may repair the change
+  local said
+  said="$(python3 "$_FORGE_ARTIFACT_DIR/forge-contract.py" said --message "$1/dwarf.last" 2>/dev/null)" || said=""
+  [ -z "$said" ] || printf '\n%s\n' "$said"
 }
 
 forge_fail_first() { # review snapshot, run or task dir, repo: advisory fail-first evidence for QA

@@ -20,6 +20,8 @@ station: plan
 </table>
 <p>The <strong>alias</strong> comes from forge's registry, <code>registry.tsv</code>: today <code>sol</code>, <code>astra</code>, <code>terra</code>, <code>luna</code>, <code>opus</code>, <code>sonnet</code>, <code>fable</code>, <code>haiku</code>, <code>gemini</code>, <code>gemini-pro</code>, <code>grok</code>, <code>kimi</code>, <code>glm</code>, <code>qwen</code> and a few more. Each alias's first row is its default CLI. forge never guesses a CLI for a model it doesn't know: that guess could spend quota on the wrong provider.</p>
 <p>An alias is one model on every CLI. Where a CLI serves only an older version, that version has an alias of its own, such as <code>opus-4.6</code> on Antigravity, so <code>opus</code> never quietly runs something else. On claude and openclaude, <code>opus</code>, <code>sonnet</code>, <code>haiku</code> and <code>fable</code> run an exact model, not whatever the CLI's own name points to that day. The approval table lists the model each spec runs today (<code>sol:high  gpt-6.2-sol on codex</code>), so a moved alias is never a surprise.</p>
+<pre>forge models          <span class="c"># what this machine can run, the efforts, and the name to type</span>
+forge models --scan   <span class="c"># ask the CLIs what they offer now</span></pre>
 
 <h2>Effort, and when forge lowers it</h2>
 <table>
@@ -39,7 +41,7 @@ station: plan
 <ul>
   <li><strong>No <code>--dwarf</code>:</strong> forge asks. Every dispatch spends your quota.</li>
   <li><strong>No <code>--qa</code>:</strong> <code>opus</code> at <code>high</code>, through Claude Code.</li>
-  <li><strong>No effort:</strong> a dwarf builds at <code>medium</code>, a reviewer reviews at <code>high</code>, a planner plans at <code>xhigh</code>. A reviewer thinking less than its builder tends to wave things through.</li>
+  <li><strong>No effort:</strong> a dwarf builds at <code>medium</code>, a reviewer reviews at <code>high</code>, a planner plans at <code>xhigh</code>. The two profiles below set lower ones, which is where the benchmarks point.</li>
 </ul>
 
 <h2>Profiles: routing you can name</h2>
@@ -47,19 +49,19 @@ station: plan
 <table>
   <thead><tr><th>Difficulty</th><th>Builds with</th><th>Reviewed by</th></tr></thead>
   <tbody>
-    <tr><td>low</td><td><code>haiku:xhigh</code></td><td><code>sonnet:medium</code></td></tr>
-    <tr><td>medium</td><td><code>sonnet:medium</code></td><td><code>sonnet:high</code></td></tr>
-    <tr><td>high, <code>balanced</code></td><td><code>opus:high</code></td><td><code>opus:high</code></td></tr>
-    <tr><td>high, <code>lite</code></td><td><code>sonnet:high</code></td><td><code>sonnet:high</code></td></tr>
+    <tr><td>low</td><td><code>haiku:xhigh</code></td><td><code>sonnet:low</code></td></tr>
+    <tr><td>medium</td><td><code>sonnet:low</code></td><td><code>sonnet:low</code></td></tr>
+    <tr><td>high, <code>balanced</code></td><td><code>opus:low</code></td><td><code>sonnet:low</code></td></tr>
+    <tr><td>high, <code>lite</code></td><td><code>sonnet:low</code></td><td><code>sonnet:low</code></td></tr>
   </tbody>
 </table>
-<p>Both retry a failed task up to twice and move it to a stronger model after two failures.</p>
+<p>Both retry a failed task up to twice. After two failures it moves to a stronger model, or, where none is left, gets one last try with more effort. In both, the reviewer <a href="reviews.html#repairs">repairs the small findings it confirms</a>. The benchmarks behind them, with what they do not show, are in <a href="https://github.com/Giamme/forge/blob/main/docs/bench-loop.md">the benchmark loop</a>.</p>
 <pre>/forge "add CRUD endpoints for projects, users and teams" --decompose-level medium --profile balanced
 
 forge config profile show balanced                     <span class="c"># everything it sets</span>
 forge config profile create mine --from balanced        <span class="c"># your own copy</span>
 forge config profile use mine                           <span class="c"># make it the default</span></pre>
-<p>A run freezes a copy of its profile, so editing a profile later never changes a run in flight. <code>--fast dwarf,qa</code> asks for the fast service tier on chosen roles. Only Codex and Claude offer it, and it's billed at a higher rate, which the approval table says.</p>
+<p>A run freezes a copy of its profile, so editing a profile later never changes a run in flight. <code>--fast dwarf,qa</code> asks for the fast service tier on chosen roles. Only Codex and Claude offer it, and it's billed at a higher rate, which the approval table says. On Claude, name <code>opus-5.5</code> for those roles: Opus 5.6 has no fast mode yet.</p>
 
 <h2>Dropping the sandbox</h2>
 <p><code>--yolo-dwarf</code> and <code>--yolo-qa</code> run one role without its sandbox and approval prompts, for work that installs packages, writes outside the repo or uses the network. Usually you want <code>--yolo-dwarf</code> alone.</p>

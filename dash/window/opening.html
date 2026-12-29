@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en" data-os="__OS__" data-dark="__DARK__">
+  <meta charset="utf-8" />
+  <title>Forge</title>
+  <style>
+    /* The colours are those of the app's own themes (dash/web/src/theme/tokens.json) for a dark and for a light ground. */
+    :root {
+      color-scheme: light;
+      --since: 0ms;
+      --ground: __GROUND__;
+      --ink-strong: #0c0f0d;
+      --ink-2: #414844;
+      --raised: rgb(0 0 0 / 7%);
+      --mark: #ee7a1c;
+      --lamp-red: #c5332a;
+    }
+    :root[data-dark='true'] {
+      color-scheme: dark;
+      --ink-strong: #f5f6f3;
+      --ink-2: #b6bcb8;
+      --raised: rgb(255 255 255 / 9%);
+      --mark: #ff9d3c;
+      --lamp-red: #ff5f53;
+    }
+    html,
+    body {
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: var(--ground);
+      cursor: default;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    [hidden] {
+      display: none !important;
+    }
+
+    /* The app's page goes on with the mark and the words from where they are here: these rules, down to the last keyframes, are in
+       its index.css too, and a test there says when they differ. */
+    #opening {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      grid-template-rows: 1fr auto 1fr;
+      justify-items: center;
+      gap: 18px;
+      color: var(--ink-2);
+      font: 13px/1.5 system-ui, sans-serif;
+    }
+    #opening > div {
+      grid-row: 2;
+      position: relative;
+      opacity: 0;
+      animation: fd-comes 240ms ease-out var(--since) forwards;
+    }
+    #opening > div::before {
+      content: '';
+      position: absolute;
+      inset: -46px;
+      border-radius: 50%;
+      background: radial-gradient(closest-side, color-mix(in srgb, var(--mark) 30%, transparent), transparent);
+      opacity: 0.4;
+      animation: fd-glows 2.4s ease-in-out calc(var(--since) + 1500ms) infinite alternate;
+    }
+    #opening > div > svg {
+      position: relative;
+      display: block;
+    }
+    #opening > p {
+      grid-row: 3;
+      margin: 0;
+      opacity: 0;
+      animation: fd-comes 240ms ease-out calc(var(--since) + 1500ms) forwards;
+    }
+    @keyframes fd-comes {
+      to {
+        opacity: 1;
+      }
+    }
+    @keyframes fd-glows {
+      to {
+        opacity: 1;
+      }
+    }
+
+    :root[data-failed] #opening > div::before {
+      animation: none;
+      opacity: 0;
+    }
+    #failed {
+      grid-row: 3;
+      display: grid;
+      justify-items: center;
+      align-content: start;
+      gap: 8px;
+      max-width: 56ch;
+      padding: 0 24px 24px;
+      text-align: center;
+    }
+    #failed h1 {
+      margin: 0;
+      color: var(--ink-strong);
+      font-size: 17px;
+      line-height: 1.3;
+      font-weight: 600;
+    }
+    #failed p {
+      margin: 0;
+      text-wrap: balance;
+      overflow-wrap: anywhere;
+    }
+    #why,
+    code {
+      user-select: text;
+      -webkit-user-select: text;
+      cursor: auto;
+    }
+    code {
+      font: 12px/1.5 ui-monospace, monospace;
+      color: var(--ink-strong);
+    }
+    #again {
+      height: 30px;
+      margin: 8px 0;
+      padding: 0 12px;
+      border: 0;
+      border-radius: 7px;
+      background: var(--ink-strong);
+      color: var(--ground);
+      font: 600 13px system-ui, sans-serif;
+    }
+    #again:hover {
+      opacity: 0.9;
+    }
+    :focus-visible {
+      outline: 2px solid var(--ink-strong);
+      outline-offset: 2px;
+    }
+
+    /* The title bar and its buttons stand where the app's page has them, at the size that it opens in the first time. The app's
+       page draws its own only with its header: these would come and go before it. So they come when it takes long, when it
+       fails, and to whoever goes there for them. */
+    #bar {
+      position: fixed;
+      inset: 0 0 auto;
+      height: 44px;
+      display: flex;
+      justify-content: flex-end;
+      zoom: 0.9;
+    }
+    #bar button {
+      width: 46px;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: var(--ink-2);
+      outline-offset: -2px;
+      opacity: 0;
+      animation: fd-comes 240ms ease-out 4000ms forwards;
+    }
+    :is(#bar:hover, #bar:focus-within, :root[data-failed] #bar) button {
+      opacity: 1;
+      animation: none;
+    }
+    #bar button:hover {
+      background: var(--raised);
+      color: var(--ink-strong);
+    }
+    #bar [data-does='close']:hover {
+      background: var(--lamp-red);
+      color: var(--ground);
+    }
+    :root[data-os='darwin'] #bar button,
+    :root[data-maximised] .larger,
+    :root:not([data-maximised]) .smaller {
+      display: none;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      ::before {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+      }
+    }
+  </style>
+  <body>
+    <header id="bar">
+      <button type="button" data-does="minimise" aria-label="Minimise">
+        <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor"><path d="M0 5.5h10" /></svg>
+      </button>
+      <button type="button" data-does="maximise" aria-label="Maximise" class="larger">
+        <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor"><path d="M.5.5h9v9h-9z" /></svg>
+      </button>
+      <button type="button" data-does="maximise" aria-label="Restore" class="smaller">
+        <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor"><path d="M.5 2.5h7v7h-7zM2.5 2.5v-2h7v7h-2" /></svg>
+      </button>
+      <button type="button" data-does="close" aria-label="Close">
+        <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor"><path d="M.5.5l9 9M9.5.5l-9 9" /></svg>
+      </button>
+    </header>
+    <main id="opening">
+      <div>
+        <svg aria-hidden="true" width="60" height="60" viewBox="0 0 24 24">
+          <path d="M12 11.9v9.6l-8.5-4.7V7.2z" fill="color-mix(in oklab, var(--mark) 80%, black)" />
+          <path d="M12 2.5l8.5 4.7-8.5 4.7-8.5-4.7z" fill="color-mix(in oklab, var(--mark) 50%, white)" />
+          <path d="M12 11.9l8.5-4.7v9.6L12 21.5z" fill="var(--mark)" />
+        </svg>
+      </div>
+      <p id="starting" role="status">Starting Forge</p>
+      <section id="failed" role="alert" hidden>
+        <h1>Forge did not start</h1>
+        <p id="why"></p>
+        <button type="button" id="again">Try again</button>
+        <p>Or run <code>forge dash open</code> in a terminal.</p>
+      </section>
+    </main>
+    <script>
+      ;(function () {
+        var root = document.documentElement
+        var at = function (id) {
+          return document.getElementById(id)
+        }
+        var say = function (message) {
+          if (window._wails && window._wails.invoke) window._wails.invoke(message)
+        }
+        // The window says how it stands, and why the app did not start (windowState in page.go). It takes that word back as it
+        // tries again.
+        window.__forgeWindowState = function (state) {
+          var why = state.notStarted || ''
+          root.toggleAttribute('data-maximised', !!(state.maximised || state.fullscreen))
+          root.toggleAttribute('data-failed', !!why)
+          at('starting').hidden = !!why
+          if (why && at('failed').hidden) setTimeout(function () { at('again').focus() })
+          at('failed').hidden = !why
+          at('why').textContent = why.charAt(0).toUpperCase() + why.slice(1) + (/[.!?…]$/.test(why) ? '' : '.')
+        }
+        at('again').addEventListener('click', function () {
+          say('__START__')
+        })
+        // The title bar, as the app's page has it (dash/web/src/lib/desktop.ts): a first move with the button down drags the
+        // window, and a double click makes it larger.
+        var bar = at('bar')
+        var held = false
+        bar.addEventListener('mousedown', function (event) {
+          event.preventDefault() // a press here leaves the keyboard where it is
+          held = event.button === 0 && event.target === bar && event.detail < 2
+        })
+        window.addEventListener('mousemove', function (event) {
+          if (!held) return
+          held = false
+          if (event.buttons & 1) say(root.dataset.os === 'linux' ? '__MOVE__' : 'wails:drag')
+        })
+        bar.addEventListener('dblclick', function (event) {
+          if (event.target === bar) say(root.dataset.os === 'darwin' ? 'wails:drag:doubleclick' : '__EVENT__maximise')
+        })
+        bar.addEventListener('click', function (event) {
+          var key = event.target.closest('[data-does]')
+          if (key) say('__EVENT__' + key.dataset.does)
+        })
+        window.addEventListener('contextmenu', function (event) {
+          event.preventDefault()
+        })
+      })()
+    </script>
+  </body>
+</html>

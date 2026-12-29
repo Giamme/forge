@@ -84,8 +84,8 @@ class SkillHome(unittest.TestCase):
         return {'version': 1, 'task': 'a', 'role': 'dwarf', 'agent': frozen, 'agent_from': 'role' if agent else None,
                 'force': forced, 'force_missing': [], 'block': list(block)}
 
-    def prepare(self, spec, harness, env=None):
-        return ss.prepare(spec, harness, 'dwarf', str(self.run_dir), str(self.repo), str(self.prompt),
+    def prepare(self, spec, harness, env=None, repo=None):
+        return ss.prepare(spec, harness, 'dwarf', str(self.run_dir), repo or str(self.repo), str(self.prompt),
                           env=self.env if env is None else env)
 
     def stage(self):
@@ -396,6 +396,300 @@ class PrepareTests(SkillHome):
         shown = subprocess.run([sys.executable, str(CLI), 'show', str(self.run_dir / 'dwarf.skills')], env=self.env,
                                capture_output=True, text=True, timeout=60)
         self.assertTrue(shown.stdout.startswith('agent ui (isolated) on claude'), shown.stdout)
+
+
+class ServersHome(SkillHome):
+    def with_servers(self, **more):
+        server = {'name': 'forge', 'command': ['/opt/forge dash', 'mcp', '--project', str(self.repo)],
+                  'env': {'XDG_STATE_HOME': '/state'}, 'call': ['/opt/forge dash', 'ext', 'call', '{tool}', '--fields', '-'],
+                  'tools': [{'name': 'design__add', 'title': 'Add a frame', 'description': 'Adds a frame.',
+                             'input': {'type': 'object', 'properties': {'name': {'type': 'string'}}}},
+                            {'name': 'design__look', 'title': 'Look'}]}
+        return dict(self.spec(skills=['loose'], fallback='additive', instructions='You design.'), servers=[server], **more)
+
+
+class ServerTests(ServersHome):
+    """The tools servers of one attempt (forge run chat --setup), as each harness takes them."""
+
+    def test_claude_gets_a_server_file_always_loaded_and_allowed_and_no_other_server(self):
+        record = self.prepare(self.with_servers(), 'claude')
+        file = self.stage() / 'mcp.json'
+        self.assertEqual(json.loads(file.read_text()), {'mcpServers': {'forge': {
+            'type': 'stdio', 'command': '/opt/forge dash', 'args': ['mcp', '--project', str(self.repo)],
+            'env': {'XDG_STATE_HOME': '/state'}, 'alwaysLoad': True}}})
+        self.assertEqual(record['args'][-5:], ['--mcp-config', str(file), '--strict-mcp-config', '--allowedTools', 'mcp__forge'])
+        self.assertEqual(record['servers'], [{'name': 'forge', 'how': 'mcp', 'tools': ['design__add', 'design__look']}])
+        self.assertIn('2 tool(s) of forge', ss.summary(record))
+        # The servers' tools are the harness's to list: the prompt says nothing of them.
+        self.assertNotIn('design__add', self.prompt.read_text())
+
+    def test_openclaude_gets_the_same_without_claudes_own_key(self):
+        record = self.prepare(self.with_servers(), 'openclaude')
+        self.assertNotIn('alwaysLoad', json.loads((self.stage() / 'mcp.json').read_text())['mcpServers']['forge'])
+        self.assertIn('--strict-mcp-config', record['args'])
+
+    def test_an_additive_agent_keeps_the_harness_own_servers(self):
+        spec = dict(self.spec(skills=['loose'], mode='additive'), servers=self.with_servers()['servers'])
+        self.assertNotIn('--strict-mcp-config', self.prepare(spec, 'claude')['args'])
+
+    def test_codex_gets_the_server_as_overrides_with_no_approval_of_its_own(self):
+        args = self.prepare(self.with_servers(), 'codex')['args']
+        self.assertEqual([a for a in args if a.startswith('mcp_servers')], [
+            'mcp_servers.forge.command="/opt/forge dash"',
+            f'mcp_servers.forge.args=["mcp", "--project", {json.dumps(str(self.repo))}]',
+            'mcp_servers.forge.env={XDG_STATE_HOME="/state"}',
+            'mcp_servers.forge.default_tools_approval_mode="approve"',
+            f'mcp_servers.forge.tool_timeout_sec={ss.SERVER_WAIT}'])
+        self.assertEqual(args.count('-c'), len(args) // 2)
+
+    def test_opencode_gets_it_beside_the_users_own_servers(self):
+        env = dict(self.env, OPENCODE_CONFIG_CONTENT=json.dumps({'mcp': {'mine': {'type': 'local', 'command': ['x']}}}))
+        config = json.loads(self.prepare(self.with_servers(), 'opencode', env=env)['env_values']['OPENCODE_CONFIG_CONTENT'])
+        self.assertEqual(sorted(config['mcp']), ['forge', 'mine'])
+        self.assertEqual(config['mcp']['forge'], {
+            'type': 'local', 'command': ['/opt/forge dash', 'mcp', '--project', str(self.repo)], 'enabled': True,
+            'timeout': ss.SERVER_WAIT * 1000, 'environment': {'XDG_STATE_HOME': '/state'}})
+
+    def test_grok_calls_the_tools_from_its_shell(self):
+        record = self.prepare(self.with_servers(), 'grok')
+        self.assertEqual(record['args'], [])
+        prompt = self.prompt.read_text()
+        command = (f'{self.stage() / "call-forge"} design__add' if not ss.WINDOWS else
+                   "XDG_STATE_HOME=/state '/opt/forge dash' ext call design__add --fields -")
+        self.assertIn(f'Command: {command}\n', prompt)
+        self.assertIn('Input: {"type": "object", "properties": {"name": {"type": "string"}}}\n', prompt)
+        self.assertIn('<tool name="design__look">\nLook\n', prompt)
+        self.assertIn('from the shell', ss.summary(record))
+        spec = self.with_servers()
+        del spec['servers'][0]['call']
+        with self.assertRaises(ss.Refused):
+            self.prepare(spec, 'grok')
+
+    @unittest.skipIf(ss.WINDOWS, 'grok has the whole command line there')
+    def test_a_call_from_the_shell_is_one_plain_word_and_reaches_no_other_tool(self):
+        # grok asks before a command that sets a variable or quotes its program, and a run without a person
+        # then ends: so both are inside a small program (seen with grok 1.0.116).
+        program = self.root / 'forge dash'
+        program.write_text('#!/bin/sh\nfor a in "$@"; do printf "%s|" "$a"; done; printf "%s|" "$XDG_STATE_HOME"; cat\n')
+        program.chmod(0o755)
+        spec = self.with_servers()
+        spec['servers'][0].update(call=[str(program), 'ext', 'call', '{tool}', '--fields', '-', '--by', "The Designer's"],
+                                  env={'XDG_STATE_HOME': '/a state/$HOME'})
+        self.prepare(spec, 'grok')
+        call = self.stage() / 'call-forge'
+        done = subprocess.run([str(call), 'design__look'], input='{"a": 1}', capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.stdout, "ext|call|design__look|--fields|-|--by|The Designer's|/a state/$HOME|{\"a\": 1}", done.stderr)
+        for other in ('design__remove', '', 'design__look design__add'):
+            done = subprocess.run([str(call), other], input='', capture_output=True, text=True, timeout=60)
+            self.assertEqual((done.returncode, done.stdout), (2, ''), other)
+
+    def test_antigravity_is_refused_with_the_reason(self):
+        with self.assertRaises(ss.Refused) as caught:
+            self.prepare(self.with_servers(), 'antigravity')
+        self.assertIn('no tools server for one run', str(caught.exception))
+
+    def test_a_continued_session_is_not_told_again_who_it_is(self):
+        record = self.prepare(self.with_servers(continued=True), 'grok')
+        self.assertEqual(self.prompt.read_text(), 'Implement change. REQUIREMENT_SENTINEL\n')
+        self.assertEqual(record['agent'], 'ui')
+        record = self.prepare(self.with_servers(continued=True), 'claude')
+        self.assertIn('--mcp-config', record['args'])
+
+    def test_a_server_that_is_not_one_is_refused(self):
+        good = self.with_servers()['servers'][0]
+        for change in ({'name': 'Forge one'}, {'command': []}, {'command': 'forge'}, {'env': {'A B': 'x'}},
+                       {'env': {'A': 1}}, {'tools': [{'name': 'a b'}]}, {'call': ['']}):
+            self.assertIsNotNone(ss.server_problem(dict(good, **change)), change)
+            with self.assertRaises(ss.Refused):
+                self.prepare(dict(self.with_servers(), servers=[dict(good, **change)]), 'claude')
+        self.assertIsNone(ss.server_problem(good))
+
+
+class ReadsTests(ServersHome):
+    """An agent held to reading (`"commands": "read"`): what each harness is told beside its tools."""
+
+    def held(self, harness, env=None, **more):
+        return self.prepare(self.with_servers(commands='read', **more), harness, env=env)
+
+    def test_claude_runs_no_command_of_a_skill_and_reads_no_file_a_prompt_names(self):
+        record = self.held('claude')
+        settings = json.loads((self.stage() / 'claude-settings.json').read_text())
+        self.assertIs(settings['disableSkillShellExecution'], True)
+        self.assertIs(settings['disableBundledSkills'], True)       # still an isolated agent
+        self.assertEqual(record['env_values'], {'CLAUDE_CODE_DISABLE_FILE_MENTIONS': '1'})
+        self.assertEqual(record['commands'], 'read')
+        self.assertTrue((self.stage() / 'reads').is_file())
+
+    def test_an_additive_agent_is_held_as_well(self):
+        spec = dict(self.spec(skills=['loose'], mode='additive'), commands='read')
+        record = self.prepare(spec, 'claude')
+        self.assertEqual(json.loads((self.stage() / 'claude-settings.json').read_text()), {'disableSkillShellExecution': True})
+        self.assertIn('--settings', record['args'])
+
+    def test_an_agent_that_is_not_held_is_told_nothing_of_it(self):
+        for harness in ('claude', 'opencode', 'grok', 'codex'):
+            with self.subTest(harness=harness):
+                record = self.prepare(self.with_servers(), harness)
+                self.assertEqual(record['commands'], 'any')
+                self.assertFalse((self.stage() / 'reads').exists())
+                self.assertNotIn('disableSkillShellExecution', (self.stage() / 'claude-settings.json').read_text()
+                                 if harness == 'claude' else '')
+                self.assertNotIn('"bash"', json.dumps(record['env_values']))
+                self.assertNotIn('CLAUDE_CODE_DISABLE_FILE_MENTIONS', record['env_values'])
+                self.assertNotIn('--deny', record['args'])
+
+    def test_opencode_has_no_shell_no_web_and_nothing_outside(self):
+        env = dict(self.env, OPENCODE_CONFIG_CONTENT=json.dumps(
+            {'permission': {'bash': 'allow', 'lsp': 'allow'}, 'agent': {'plan': {'permission': 'allow', 'model': 'a/b'}}}))
+        config = json.loads(self.held('opencode', env=env)['env_values']['OPENCODE_CONFIG_CONTENT'])
+        plan = config['agent']['plan']
+        self.assertEqual(plan['model'], 'a/b')
+        for told in (config['permission'], plan['permission']):
+            self.assertEqual({k: told[k] for k in ('bash', 'edit', 'webfetch', 'websearch')},
+                             dict.fromkeys(('bash', 'edit', 'webfetch', 'websearch'), 'deny'))
+            # The last rule that fits counts, so what is allowed comes after what is not.
+            self.assertEqual(list(told['external_directory'].values()), ['deny', 'allow'])
+        self.assertEqual(config['permission']['lsp'], 'allow')
+        self.assertIn('forge', config['mcp'])
+
+    def test_grok_runs_its_tools_and_what_reads(self):
+        record = self.held('grok')
+        if ss.WINDOWS:
+            self.assertEqual((record['commands'], record['args']), ('any', []))
+            self.assertIn('not held', ' '.join(record['notes']))
+            return
+        args = record['args']
+        rules = {flag: [args[i + 1] for i, a in enumerate(args) if a == flag] for flag in ('--allow', '--deny')}
+        self.assertEqual(sorted(rules['--allow']), [f'Bash({self.stage() / "call-forge"} *)', 'Bash(echo *)', 'Bash(printf *)'])
+        for rule in ('Bash(node:*)', 'Bash(curl:*)', 'Bash(git push:*)', 'Bash(./:*)'):
+            self.assertIn(rule, rules['--deny'])
+        self.assertIn('only commands that read run here', self.prompt.read_text())
+
+    def codex(self, says='', narrow=0):
+        """An environment whose codex has a sandbox: it notes what it is asked, says `says` where it may read everything,
+        and ends with `narrow` where it may not."""
+        folder = self.root / 'codex bin'
+        folder.mkdir(exist_ok=True)
+        (folder / 'codex').write_text('#!/bin/sh\n[ "$1" = sandbox ] || exit 9\nprintf \'%s\\n\' "$*" >> "$ASKED"\n'
+                                      'case "$*" in *\'"/"="read"\'*) printf \'%s\\n\' "$SAYS";; *) exit "$NARROW";; esac\n')
+        (folder / 'codex').chmod(0o755)
+        return dict(self.env, PATH=f'{folder}{os.pathsep}{self.env["PATH"]}', ASKED=str(self.root / 'asked'), SAYS=says,
+                    NARROW=str(narrow))
+
+    def profile(self, record):
+        """(the name, the places) of the one profile among the arguments, or None."""
+        given = record['args']
+        if not any(a.startswith(('default_permissions', 'permissions')) for a in given):
+            return None
+        [name] = [json.loads(a.split('=', 1)[1]) for a in given if a.startswith('default_permissions=')]
+        [table] = [a.split('=', 1)[1] for a in given if a.startswith(f'permissions.{name}.filesystem=')]
+        self.assertEqual((table[0], table[-1]), ('{', '}'))
+        entries = [entry.rsplit('=', 1) for entry in table[1:-1].split(', ')]
+        return name, {json.loads(place): json.loads(may) for place, may in entries}
+
+    @unittest.skipIf(ss.WINDOWS, 'codex is not held to the project there')
+    def test_codex_reads_the_project_its_skills_and_the_programs_and_nothing_else(self):
+        program, search = self.root / 'codex pkg' / 'codex', self.root / 'codex pkg' / 'rg'
+        apple = self.root / 'CommandLineTools'          # what git is made of on a Mac, and only there
+        program.parent.mkdir()
+        for file in (program, search, apple):
+            file.write_text('')
+        env = self.codex(says=f'{program}\n{search}\ngit\n{self.root}/gone')
+        common, loose = (os.path.realpath(place) for place in (self.repo / '.git', self.home / '.gemini' / 'skills' / 'loose'))
+        names = set()
+        for mac, brings in ((True, [str(apple)]), (False, [])):
+            with self.subTest(mac=mac), mock.patch.object(ss, 'MAC', mac), \
+                    mock.patch.object(ss, 'mac_places', return_value=[str(apple), f'{self.root}/gone']):
+                record = self.held('codex', env=env)
+                name, places = self.profile(record)
+                self.assertEqual(places.pop(':tmpdir'), 'write')
+                self.assertEqual(places, dict.fromkeys(
+                    {':minimal', ':workspace_roots',
+                     *(form(p) for p in (str(self.repo), common, loose, str(program), str(search), *brings)
+                       for form in (str, os.path.realpath))}, 'read'))
+                self.assertFalse([note for note in record['notes'] if 'held' in note])
+                # It was asked outside the project, whose own settings for codex could have a say, under a name that these
+                # cannot know.
+                asked = (self.root / 'asked').read_text().splitlines()[-2:]
+                for line in asked:
+                    self.assertIn(f'-P {name} -c permissions.{name}.filesystem=', line)
+                    self.assertIn(f' -C {self.stage()} -- /bin/sh -c ', line)
+                self.assertRegex(name, r'^forge-reads-[0-9a-f]{8}$')
+                names.add(name)
+        self.assertEqual(len((self.root / 'asked').read_text().splitlines()), 4)     # twice each time
+        self.assertEqual(len(names), 2)
+
+    @unittest.skipIf(ss.WINDOWS, 'codex is not held to the project there')
+    def test_a_worktree_brings_its_git_folder_and_a_name_that_reads_as_a_pattern_is_left_out(self):
+        git = ['git', '-C', str(self.repo), '-c', 'user.name=a', '-c', 'user.email=a@example.invalid']
+        subprocess.run([*git, 'commit', '-q', '--allow-empty', '-m', 'one'], check=True)
+        tree = self.root / 'tree [1]'
+        subprocess.run([*git, 'worktree', 'add', '-q', '-b', 'tree', str(tree)], check=True)
+        _name, places = self.profile(self.prepare(self.with_servers(commands='read'), 'codex', env=self.codex(), repo=str(tree)))
+        self.assertIn(os.path.realpath(self.repo / '.git'), places)
+        self.assertFalse([place for place in places if '[' in place])
+        self.assertIn(':workspace_roots', places)       # which is the project all the same
+
+    @unittest.skipIf(ss.WINDOWS, 'codex is not held to the project there')
+    def test_git_runs_where_homebrew_brought_it_and_where_the_sandbox_refuses_its_settings(self):
+        brew = self.root / 'homebrew'
+        program = brew / 'Cellar' / 'git' / '2.56.1' / 'bin' / 'git'
+        for folder in (program.parent, brew / 'bin', brew / 'opt', brew / 'etc', brew / 'var'):
+            folder.mkdir(parents=True)
+        program.write_text('')
+        (brew / 'bin' / 'git').symlink_to(program)
+        alone = ['shell_environment_policy.set.GIT_CONFIG_GLOBAL="/dev/null"', 'shell_environment_policy.set.GIT_CONFIG_NOSYSTEM="1"']
+        note = self.root / 'xcrun_db'                   # by which Apple's git finds itself
+        note.write_text('')
+        for mac in (True, False):
+            with self.subTest(mac=mac), mock.patch.object(ss, 'MAC', mac), mock.patch.object(ss.os, 'confstr', return_value=f'{self.root}/', create=True):
+                record = self.held('codex', env=self.codex(says=str(brew / 'bin' / 'git')))
+                _name, places = self.profile(record)
+                named = {os.path.relpath(place, form(brew)) for place in places for form in (str, os.path.realpath)}
+                self.assertLessEqual({'bin', 'opt', 'Cellar'}, named)
+                self.assertFalse(named & {'.', 'etc', 'var'})
+                self.assertEqual(str(note) in places, mac)
+                self.assertEqual([a for a in record['args'] if a.startswith('shell_environment')], alone if mac else [])
+
+    @unittest.skipIf(ss.WINDOWS, 'codex is not held to the project there')
+    def test_a_program_comes_with_its_libraries_and_not_with_what_lies_beside_them(self):
+        own, home = self.root / 'conda', self.root / 'a home'
+        for place in (own, home):
+            for folder in ('bin', 'lib', 'libexec', 'share', 'etc'):
+                (place / folder).mkdir(parents=True)
+            (place / 'bin' / 'git').write_text('')
+        with mock.patch.dict(os.environ, HOME=str(home)):
+            for place, brings in ((own, {'bin/git', 'lib', 'libexec'}), (home, {'bin/git'})):
+                with self.subTest(place=place.name):
+                    _name, places = self.profile(self.held('codex', env=self.codex(says=str(place / 'bin' / 'git'))))
+                    named = {os.path.relpath(one, form(place)) for one in places for form in (str, os.path.realpath)}
+                    self.assertEqual({one for one in named if one[0] not in ':.'}, brings)
+
+    def test_an_additive_agent_of_codex_reads_the_skills_that_codex_loads_itself(self):
+        spec = dict(self.spec(skills=['loose'], mode='additive'), commands='read')
+        with mock.patch.object(ss, 'WINDOWS', False), mock.patch.object(ss, 'codex_profile', return_value=['-c', 'x']) as asked:
+            self.assertEqual(self.prepare(spec, 'codex')['args'][-2:], ['-c', 'x'])
+        loose, own = (os.path.realpath(self.home / tool / 'skills' / name) for tool, name in (('.gemini', 'loose'), ('.codex', 'pdf')))
+        self.assertLessEqual({loose, own}, set(asked.call_args.args[1]))
+        with mock.patch.object(ss, 'WINDOWS', False), mock.patch.object(ss, 'codex_profile', return_value=[]) as asked:
+            self.held('codex')
+        self.assertEqual(asked.call_args.args[1], [loose])
+
+    def test_where_codex_cannot_be_held_to_the_project_the_record_says_so(self):
+        without = dict(self.env, PATH=str(self.root))
+        for env in ([self.codex(narrow=1), without] if not ss.WINDOWS else [self.env]):
+            record = self.held('codex', env=env)
+            self.assertIsNone(self.profile(record))
+            self.assertEqual(record['args'], self.prepare(self.with_servers(), 'codex')['args'])
+            self.assertIn('cannot be held to the project here', ' '.join(record['notes']))
+            self.assertEqual(record['commands'], 'read')
+
+    @unittest.skipIf(ss.WINDOWS, 'codex is not held to the project there')
+    def test_a_codex_that_does_not_say_what_it_can_starts_nothing(self):
+        env = self.codex()
+        (self.root / 'codex bin' / 'codex').write_text('#!/bin/sh\nexec sleep 30\n')
+        with mock.patch.object(ss, 'CODEX_WAIT', 0.2), self.assertRaisesRegex(ss.Refused, 'did not say'):
+            self.held('codex', env=env)
 
 
 if __name__ == '__main__':

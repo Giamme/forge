@@ -76,8 +76,8 @@ class PlanBase(unittest.TestCase):
             (root / 'merged').touch()
         return root
 
-    def sweep(self, *args, command='plan', code=0):
-        result = subprocess.run([sys.executable, str(SWEEP), command, str(self.plan), *map(str, args)],
+    def sweep(self, *args, command='plan', code=0, task=None):
+        result = subprocess.run([sys.executable, str(SWEEP), command, str(self.plan), *([task] if task else []), *map(str, args)],
                                 capture_output=True, text=True, env=self.env, timeout=60)
         self.assertEqual(result.returncode, code, result.stderr)
         return result
@@ -146,6 +146,19 @@ class Planner(PlanBase):
         self.assertEqual(changed['detail'], {'merged_since': ['c']})
         self.assertIn('the code it points at changed after the review (merged since: c)',
                       (self.plan / 'sweep/plan.md').read_text())
+
+    def test_what_the_reviewer_left_for_the_user_to_decide_is_filed_and_never_swept(self):
+        self.task('a', {'a.txt': 'a one\na two\n'}, known(
+            '- [P1][DECISION] a.txt:1 — The spec allows both orders.', '- [P2][CONFIRMED] a.txt:2 — The number is lost.'))
+        ahead = self.task('z', ['a.txt'], merge=False)
+        self.sweep('--role', 'dwarf', command='ahead', task='z')
+        self.assertNotIn('both orders', (ahead / 'sweep.ahead.json').read_text())
+        self.assertEqual(self.sweep('--severity', 'P3').stdout.split(), ['sweep-1'])
+        self.assertNotIn('both orders', (self.plan / 'tasks/sweep-1/prompt.md').read_text())
+        self.assertIn(('a', 'a.txt:1', 'decision'), self.dropped())
+        issues = subprocess.run([sys.executable, str(ISSUES), str(self.plan), '--offline', '--json'], env=self.env,
+                                capture_output=True, text=True, check=True)
+        self.assertIn('The spec allows both orders.', [f['text'] for f in json.loads(issues.stdout)['findings']])
 
     def test_a_location_that_lists_lines_or_adds_a_note_is_swept_under_its_file(self):
         self.task('a', {'a.txt': 'alpha\nbeta\ngamma\n'}, known(

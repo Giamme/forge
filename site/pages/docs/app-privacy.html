@@ -1,0 +1,42 @@
+<!--
+title: Privacy and files of the app
+description: What the dashboard app may do on your computer, what leaves it and what never does, and every place where the app keeps something.
+source: docs/dashboard.md
+side: The app itself
+area: none
+-->
+<h1>Privacy and files</h1>
+<p class="lede">The app runs on your computer and serves only you. It has no account, sends no telemetry, and loads nothing from another site.</p>
+
+<h2>What it may do</h2>
+<figure class="shot module">
+  <img class="in-dark" src="../assets/app/app-take.webp" width="1920" height="1200" alt="The app&#x27;s question before a change, with the exact command that it will run.">
+  <img class="in-light" src="../assets/app/app-take-light.webp" width="1920" height="1200" alt="The app&#x27;s question before a change, with the exact command that it will run.">
+  <figcaption><b>Asks first</b><span>No change without its command and your yes.</span></figcaption>
+</figure>
+<ul>
+  <li>Every change is a command, shown in full before it runs. A log of all of them is on your disk.</li>
+  <li><a href="app-settings.html#read-only">Read-only mode</a> turns every change off.</li>
+  <li>The app listens on <code>127.0.0.1</code> and <code>::1</code> only, and answers only the page that has the token of this start.</li>
+  <li>An <a href="extensions.html">extension</a> never gets that token. It may do what you accepted on its card, and nothing else.</li>
+</ul>
+
+<h2>What leaves your computer</h2>
+<dl class="terms">
+  <dt>Checks for updates</dt><dd>Once a day, unless you turn them off: the package name of each harness and of forge, to npm, Homebrew or GitHub.</dd>
+  <dt>What you write in a chat</dt><dd>Goes to the model you picked, through its harness, with the parts of the repository that it reads. A run does the same.</dd>
+  <dt>What you ask for</dt><dd>An update, a skill, an extension, a model, the app itself.</dd>
+</dl>
+<p>Without a network the app works as always. forge and the harnesses reach the network as they always do.</p>
+
+<h2 id="files">Files</h2>
+<table>
+  <thead><tr><th>Where</th><th>What</th></tr></thead>
+  <tbody>
+    <tr><td><code>~/.config/forge/dash</code></td><td>Your settings, your workspaces, and the folders that you opened as projects.</td></tr>
+    <tr><td><code>~/.local/state/forge/dash</code></td><td>The running app, its log, the notices, plans that wait, and <code>commands.jsonl</code>, every change the app made.</td></tr>
+    <tr><td><code>~/.local/share/forge/dash</code></td><td>The program.</td></tr>
+  </tbody>
+</table>
+<p>They are the same on every system, Windows included, and follow <code>XDG_CONFIG_HOME</code>, <code>XDG_STATE_HOME</code> and <code>XDG_DATA_HOME</code>. The settings are a file that you can edit by hand and keep with your dotfiles: every open window follows a change.</p>
+<p>The app only reads forge's runs. It writes nothing of forge's but through <code>forge</code> commands.</p>

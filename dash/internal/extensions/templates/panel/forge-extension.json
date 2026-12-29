@@ -1,0 +1,28 @@
+{
+  "forge_dash_extension": 1,
+  "id": "__ID__",
+  "name": "__NAME__",
+  "about": "Lists forge's runs and the project's last commits.",
+  "version": "0.1.0",
+  "panels": [
+    { "id": "main", "title": "__NAME__", "summary": "Forge's runs and the project's last commits.", "page": "index.html", "icon": "list", "role": "detail" }
+  ],
+  "commands": [
+    { "id": "open", "title": "Open __NAME__", "open": "main" }
+  ],
+  "actions": {
+    "commits": {
+      "title": "Read the project's last commits",
+      "run": ["git", "log", "--oneline", "--no-color", "--max-count={count}"],
+      "fields": { "count": { "pattern": "^[1-9][0-9]{0,2}$", "title": "How many commits" } },
+      "cwd": "project"
+    },
+    "commit": {
+      "title": "Read what a commit changed",
+      "run": ["git", "show", "--name-status", "--no-color", "--format=%an, %ar%n", "{hash}"],
+      "fields": { "hash": { "pattern": "^[0-9a-f]{4,40}$", "title": "The commit" } },
+      "cwd": "project"
+    }
+  },
+  "permissions": { "runs": "read", "programs": ["git"] }
+}

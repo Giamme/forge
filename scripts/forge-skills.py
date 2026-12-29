@@ -39,37 +39,57 @@ _SCRIPTS = str(Path(__file__).resolve().parent)
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 import forge_market  # noqa: E402
+import forge_posix  # noqa: E402
 import forge_skills  # noqa: E402
 
 
 def repo_for(args) -> str | None:
     if getattr(args, 'no_project', False):
         return None
-    if getattr(args, 'as_saved', False):   # the repository the saved catalogue covers, if any (forge-ui)
+    if getattr(args, 'as_saved', False) and not args.repo:   # the one the saved catalogue covers, if any (forge-ui)
         return (forge_skills.load() or {}).get('repo')
     return forge_skills.git_top(args.repo or os.getcwd())
 
 
-def build(args) -> dict:
+def look(args) -> tuple:
+    """(catalogue, kept): a fresh scan, and whether it was saved; why it was not goes to stderr."""
     catalogue = forge_skills.scan(repo=repo_for(args))
-    forge_skills.save(catalogue)
-    return catalogue
+    unkept = forge_skills.keep(catalogue)
+    if unkept:
+        print(f'forge skills: {unkept}', file=sys.stderr)
+    return catalogue, not unkept
+
+
+def build(args) -> dict:
+    return look(args)[0]
 
 
 def current(args) -> tuple:
-    """(catalogue, scanned now): the saved one, or a fresh scan saved when there is none."""
+    """(catalogue, whether it is the first): the saved one, or a scan, saved, when there is none. A repository that
+    --repo names and the saved one does not cover is scanned for this answer only. The pages of forge ask with
+    --as-saved, and nobody tells them that a skill or a harness came, went or was written to: they get a new scan
+    then."""
     catalogue = forge_skills.load()
-    if catalogue is not None:
-        return catalogue, False
-    return build(args), True
+    if catalogue is None:
+        return build(args), True
+    if args.repo and not args.no_project:
+        repo = repo_for(args)
+        if not forge_skills.covers(catalogue, repo):
+            return forge_skills.scan(repo=repo), False
+    if getattr(args, 'as_saved', False) and forge_skills.changed(catalogue):
+        try:
+            return build(args), False
+        except OSError:   # nowhere to save it: the one there is says most of it
+            pass
+    return catalogue, False
 
 
 def cmd_scan(args) -> int:
-    catalogue = build(args)
+    catalogue, kept = look(args)
     if args.json:
         print(json.dumps(catalogue, indent=1, sort_keys=True))
     elif args.quiet:
-        print(f'forge skills: {len(catalogue["skills"])} skills catalogued in {forge_skills.path()}')
+        print(f'forge skills: {len(catalogue["skills"])} skills ' + (f'catalogued in {forge_skills.path()}' if kept else 'found'))
     else:
         print('\n'.join(forge_skills.matrix_lines(catalogue)))
     return 0
@@ -79,21 +99,21 @@ def cmd_list(args) -> int:
     if args.harness and args.harness not in forge_skills.HARNESSES:
         print(f'forge skills: unknown harness {args.harness} ({", ".join(forge_skills.HARNESSES)})', file=sys.stderr)
         return 2
-    catalogue, fresh = current(args)
+    catalogue, first = current(args)
     if args.json:
         out = dict(catalogue)
         if args.harness:
             out['skills'] = [e for e in catalogue['skills'] if args.harness in e['harnesses']]
         print(json.dumps(out, indent=1, sort_keys=True))
         return 0
-    if fresh:
+    if first:
         print('forge skills: no catalogue yet, so this scanned the skills folders first.\n')
     print('\n'.join(forge_skills.matrix_lines(catalogue, harness=args.harness)))
     return 0
 
 
 def cmd_show(args) -> int:
-    catalogue, _fresh = current(args)
+    catalogue, _first = current(args)
     hits = forge_skills.find(catalogue, args.name)
     if not hits:
         near = forge_skills.closest(catalogue, args.name)
@@ -149,25 +169,7 @@ def say_err(text: str) -> None:
 
 def interactive() -> bool:
     ci = (os.environ.get('CI') or '').strip().lower()
-    return terminal(sys.stdin) and not (ci and ci not in ('0', 'false', 'no', 'off'))
-
-
-def terminal(stream) -> bool:
-    """Whether a person can answer on stream. On Windows it must be a console too: isatty() takes any
-    character device for a terminal, NUL included (bpo-28654), and a question asked there reads end
-    of input, which is a no."""
-    try:
-        if stream is None or not stream.isatty():
-            return False
-        if os.name != 'nt':
-            return True
-        import ctypes
-        import msvcrt
-        mode = ctypes.c_ulong()
-        handle = ctypes.c_void_p(msvcrt.get_osfhandle(stream.fileno()))
-        return bool(ctypes.windll.kernel32.GetConsoleMode(handle, ctypes.byref(mode)))
-    except (AttributeError, OSError, ValueError):
-        return False
+    return forge_posix.is_terminal(sys.stdin) and not (ci and ci not in ('0', 'false', 'no', 'off'))
 
 
 def ask_yes(question: str, default: bool = False) -> bool:
@@ -197,12 +199,15 @@ def size_text(n: int) -> str:
     return f'{n} B'
 
 
-def index_note(index: dict) -> str:
-    age = forge_skills.age_text(time.time() - float(index['fetched'] or 0))
-    note = f'index fetched {age}'
-    if index.get('error'):
-        note += f'; the marketplace could not be reached now ({index["error"]}), so this is the cached copy'
-    return note
+def index_age(index: dict) -> str:
+    return forge_skills.age_text(time.time() - float(index['fetched'] or 0))
+
+
+def kept_note(index: dict) -> str:
+    """Why the index is the copy kept from earlier; '' when it was read now, or is kept for the hour."""
+    if not index.get('error'):
+        return ''
+    return f'The index could not be read just now, so this is the copy fetched {index_age(index)}: {index["error"]}'
 
 
 def refresh_catalogue(args) -> dict | None:
@@ -266,7 +271,9 @@ def cmd_search(args) -> int:
     market = forge_market.market_name(index['url'])
     what = f' match "{" ".join(args.terms)}"' if args.terms else ''
     what += f' for {args.harness}' if args.harness else ''
-    print(forge_skills._plain(f'Marketplace {market}: {len(hits)} of {len(entries)} skills{what} ({index_note(index)})'))
+    print(forge_skills._plain(f'Marketplace {market}: {len(hits)} of {len(entries)} skills{what} (index fetched {index_age(index)})'))
+    if kept_note(index):
+        print(forge_skills._plain(kept_note(index)))
     print()
     for entry in hits:
         status = status_of(entry, copies)
@@ -349,8 +356,8 @@ def cmd_install(args) -> int:
         return 0
     if not args.json:
         print('\n'.join(plan_lines(plan)))
-        if plan['index'].get('error'):
-            print(forge_skills._plain(f'  note     {index_note(plan["index"])}'))
+        if kept_note(plan['index']):
+            print(forge_skills._plain(f'  note     {kept_note(plan["index"])}'))
     if args.dry_run:
         return 0
     if not args.json and not args.yes and interactive() and not ask_yes('Install?', default=True):
@@ -476,7 +483,8 @@ def main(argv=None) -> int:
     def common(p):
         p.add_argument('--repo', help='the repository whose own skills folders count (default: the one you are in)')
         p.add_argument('--no-project', action='store_true', help="leave the repository's own skills folders out")
-        p.add_argument('--as-saved', action='store_true', help='the project folders the saved catalogue covers, if any')
+        p.add_argument('--as-saved', action='store_true',
+                       help='the project folders the saved catalogue covers unless --repo is given; scans again when a skill or a harness changed')
         return p
 
     p = common(sub.add_parser('scan', help='rebuild the catalogue and print it'))

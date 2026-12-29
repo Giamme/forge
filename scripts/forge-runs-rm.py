@@ -24,11 +24,11 @@ What the run owns on the repo's side is decided here, not read from the run dir,
 forge_worktrees.py that forge-ui's Worktrees screen shares: a worktree is the run's only under
 <repo>/../.forge-worktrees/<run id>/ (as forge-parallel.sh derives it, not from the `wt_root` file)
 on a branch forge/<run id>/<task> for a task in tasks.tsv or forge/<run id>-integration, or detached
-and named like a scratch worktree forge left there (`_candidate-<n>`, `_attribute[-<n>]`). Any other
-worktree in that place is `foreign`, and never touched. Each worktree removed is recorded in the
+and named like a scratch worktree forge left there (`_candidate-<n>`, `_group-<group>`, `_attribute[-<n>]`).
+Any other worktree in that place is `foreign`, and never touched. Each worktree removed is recorded in the
 dataset as `worktree_removed`. A
 worktree with uncommitted or untracked changes is `dirty`: never removed, and --worktrees then
-keeps the run dir too.
+keeps the run dir too. One that git never finished making is not: nothing has worked in it.
 
 --json prints one object on stdout, on failure too:
   {run_dir, run_id, dry_run, ok, steps: [{step, ok, detail}], archive, bytes_freed,
@@ -62,6 +62,7 @@ _SCRIPTS = str(Path(__file__).resolve().parent)
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 import forge_flock as fcntl  # noqa: E402
+import forge_git  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
 
@@ -70,7 +71,9 @@ sys.path.insert(0, str(SKILL / 'scripts'))
 
 import forge_locations  # noqa: E402
 import forge_registry  # noqa: E402
+import forge_split  # noqa: E402
 import forge_worktrees  # noqa: E402
+from forge_worktrees import contains  # noqa: E402
 from forge_dataset import DatasetError, data_home, dataset_dir, enabled, harvest, importer, record, record_strict  # noqa: E402
 
 OK, REFUSED, BUSY, FAILED = 0, 2, 3, 4
@@ -167,10 +170,7 @@ class Report:
 
 
 def interactive():
-    try:
-        return bool(sys.stdin) and sys.stdin.isatty()
-    except (ValueError, OSError):
-        return False
+    return forge_posix.is_terminal(sys.stdin)
 
 
 def size_text(count):
@@ -182,11 +182,6 @@ def size_text(count):
 
 
 # ------------------------------------------------------------------------------ the run dir
-
-def contains(parent, child):
-    """Whether `child` is `parent` or below it (both real, absolute paths)."""
-    return child == parent or child.startswith(parent.rstrip('/') + '/')
-
 
 class Target:
     def __init__(self, path, info):
@@ -252,6 +247,7 @@ class Run:
         self.kind = self.run_id = self.repo = self.repo_real = self.lock_path = self.mode = None
         self.tasks = []
         self.ignored_tasks = []
+        self.lock = None         # the open descriptor of lock_path, while this command holds it
         # filled in under the lock
         self.size = self.estimate = self.left_out = 0
         self.uid = None
@@ -259,6 +255,7 @@ class Run:
         self.worktrees = []
         self.branches = []
         self.removable = set()   # paths of the worktrees --worktrees removes (or prunes, when missing on disk)
+        self.half = set()        # those of them that git never finished: locked by git itself
         self.wt_root = None
         self.owners = {}         # worktree path -> forge_worktrees kind (None: foreign), for the dataset events
         # The run and, after it, every sub-plan under it (#153: the subtasks of a split task run as a plan of
@@ -313,7 +310,7 @@ def identify(target):
             and os.path.isfile(os.path.join(path, 'parent.json')):
         raise Refused('%s holds the subtasks of a split task: it is deleted with the run it belongs to, not by itself'
                       % path)
-    if path == '/' or any(contains(path, home) for home in homes()):
+    if path == os.path.dirname(path) or any(contains(path, home) for home in homes()):
         raise Refused('refusing to delete %s: it is, or contains, the home directory' % path)
     if os.path.lexists(os.path.join(path, '.git')):
         raise Refused('refusing to delete %s: it has a .git at its top (a repository, not a run)' % path)
@@ -327,7 +324,7 @@ def identify(target):
     run.run_id = first_line(os.path.join(path, 'run_id')) or os.path.basename(path)
     if not RUN_ID.fullmatch(run.run_id):
         raise Refused('run id %r is not safe as a file name and a ref component (%s)' % (run.run_id, RUN_ID.pattern))
-    run.repo = first_line(os.path.join(path, 'repo'))
+    run.repo = forge_posix.host_path(first_line(os.path.join(path, 'repo')) or '')
     if not run.repo or not os.path.isabs(run.repo) or '\x00' in run.repo:
         raise Refused('%s has no usable repo file: cannot tell which repo the run belongs to' % path)
     run.repo_real = os.path.realpath(run.repo)
@@ -369,14 +366,21 @@ def scheduler_pid(run):
     if run.kind != 'plan':
         return None
     try:
-        pid = json.loads(read_text(os.path.join(run.path, 'scheduler.live'), 64 * 1024) or '')['pid']
-    except (ValueError, KeyError, TypeError, Refused):
+        live = json.loads(read_text(os.path.join(run.path, 'scheduler.live'), 64 * 1024) or '')
+        return live['pid'] if forge_proc.still_running(live['pid'], live.get('id')) else None
+    except (ValueError, KeyError, TypeError, AttributeError, Refused):
         return None
-    return pid if forge_proc.pid_alive(pid) else None
+
+
+def split_at_work(run):
+    """The task that a planner is at work on for `forge run split`, else None. It writes into the run dir, and holds no
+    lock of it."""
+    split = forge_split.read(run.path) if run.kind == 'plan' else None
+    return split['task'] if split and split['state'] == 'working' else None
 
 
 def take_lock(run):
-    """The run's operation lock, non-blocking, as the runners take it. Returns the open fd."""
+    """The run's operation lock, non-blocking, as the runners take it. run.lock is its open descriptor."""
     try:
         fd = forge_posix.open_nofollow(
             run.lock_path,
@@ -401,7 +405,13 @@ def take_lock(run):
     except BaseException:
         os.close(fd)
         raise
-    return fd
+    run.lock = fd
+
+
+def let_go(run):
+    if run.lock is not None:
+        os.close(run.lock)
+        run.lock = None
 
 
 def pause_for_test():
@@ -429,7 +439,7 @@ def scan(run):
                 info = entry.stat(follow_symlinks=False)
             except OSError:
                 continue
-            if stat.S_ISDIR(info.st_mode):
+            if forge_posix.is_folder(info):
                 stack.append((entry.path, included and entry.name not in importer.SKIP_DIRS
                               and not entry.name.startswith('review-')))
                 continue
@@ -448,11 +458,20 @@ def git(repo, *args):
     env = {k: v for k, v in os.environ.items() if k not in GIT_ENV_DROP}
     env.update(GIT_TERMINAL_PROMPT='0', LC_ALL='C')
     try:
-        done = subprocess.run(['git', '--no-optional-locks', '-C', repo, *args], capture_output=True, text=True,
+        done = subprocess.run(forge_git.command('--no-optional-locks', '-C', repo, *args), capture_output=True, text=True,
                               errors='replace', stdin=subprocess.DEVNULL, timeout=GIT_TIMEOUT_S, env=env)
     except (OSError, subprocess.SubprocessError) as error:
         return 255, '', str(error)
     return done.returncode, done.stdout, done.stderr.strip()
+
+
+def remove_worktree(repo, path, *options):
+    """`git worktree remove`, and on Windows the links to other folders in it first (forge_proc.unlink_junctions says why)."""
+    try:
+        forge_proc.unlink_junctions(path)
+    except OSError as error:
+        return 255, '', '%s: %s' % (error.filename or path, error.strerror or error)
+    return git(repo, 'worktree', 'remove', *options, path)
 
 
 def list_worktrees(repo):
@@ -479,6 +498,21 @@ def list_worktrees(repo):
     return found
 
 
+def unfinished(repo):
+    """The real paths of the worktrees that git never finished. Killed while it makes one (the computer went off), it
+    leaves some of the files, no index and a lock. forge_worktree_half in forge-artifact.sh is the same rule."""
+    code, common, _ = git(repo, 'rev-parse', '--git-common-dir')
+    found = set()
+    for lock in sorted(Path(repo, common.strip(), 'worktrees').glob('*/locked')) if code == 0 else ():
+        index = lock.with_name('index')
+        try:
+            if not index.exists() or not index.stat().st_size:
+                found.add(os.path.realpath(os.path.dirname(lock.parent / lock.with_name('gitdir').read_text().strip())))
+        except (OSError, ValueError):
+            continue
+    return found
+
+
 def inspect_git(run):
     """Classify the repo's worktrees and the run's branches. Sets run.git_error if git cannot tell."""
     try:
@@ -486,6 +520,7 @@ def inspect_git(run):
     except Failed as error:
         run.git_error = str(error)
         return
+    half = unfinished(run.repo)
     # The run's own branches and those of every sub-plan under it (a split task's subtasks, #153).
     branch_refs = set()
     for member in run.members:
@@ -507,7 +542,11 @@ def inspect_git(run):
         run.owners[wt['path']] = kind
         entry = dict(path=wt['path'], branch=(wt['branch'] or '').replace('refs/heads/', '', 1) or None,
                      kind='run' if kind else 'foreign', dirty=None, removed=False, note='')
-        if entry['kind'] == 'run':
+        if kind and real in half:
+            entry.update(dirty=False, note='git never finished making it')
+            run.half.add(wt['path'])
+            run.removable.add(wt['path'])
+        elif kind:
             if not os.path.isdir(wt['path']):
                 entry.update(dirty=False, note='missing on disk; `git worktree prune` forgets it')
             else:
@@ -614,10 +653,7 @@ def event(run, name, **values):
 
 def remove_entry(entry, errors):
     try:
-        if entry.is_dir(follow_symlinks=False):
-            shutil.rmtree(entry.path)   # never follows a symlink
-        else:
-            os.unlink(entry.path)
+        forge_proc.remove_tree(entry.path)   # never follows a link
     except OSError as error:
         errors.append('%s: %s' % (entry.path, error.strerror or error))
 
@@ -627,7 +663,8 @@ def remove_run_dir(run):
 
     The lock file stays until the dir is about to go, so a runner starting meanwhile finds
     the lock we hold instead of creating a fresh one. If anything fails the identity files
-    are still there and `forge runs rm` accepts the dir again.
+    are still there and `forge runs rm` accepts the dir again. Windows deletes no file that
+    is open, so there the lock is let go of first, when nothing is left that could be started.
     """
     with os.scandir(run.path) as listing:
         entries = list(listing)
@@ -639,6 +676,8 @@ def remove_run_dir(run):
     if errors:
         raise Failed('%d error(s), the run dir stays: %s' % (len(errors), '; '.join(errors[:3])))
     for entry in sorted((e for e in entries if e.name == lock or e.name in IDENTITY), key=lambda e: e.name == lock):
+        if entry.name == lock and forge_proc.IS_WINDOWS:
+            let_go(run)
         remove_entry(entry, errors)
     if errors:
         raise Failed('; '.join(errors[:3]))
@@ -649,12 +688,18 @@ def remove_run_dir(run):
 
 
 def remove_worktrees(run):
-    """Step 4: `git worktree remove` (never --force) on the run's clean worktrees, then prune. Returns an error text, or None."""
+    """Step 4: `git worktree remove` on the run's clean worktrees, then prune. Never --force, but for one that git never
+    finished: it is locked, and what is missing there reads as a change. Returns an error text, or None."""
     problems = []
     for entry in run.worktrees:
         if entry['kind'] != 'run' or entry['dirty'] or entry['note'].startswith('missing'):
             continue
-        code, _, err = git(run.repo, 'worktree', 'remove', entry['path'])
+        half = entry['path'] in run.half
+        force = ['--force', '--force'] if half else []
+        code, _, err = remove_worktree(run.repo, entry['path'], *force)
+        if code != 0 and half:      # git cannot read its .git either: the folder has to go first
+            shutil.rmtree(entry['path'], ignore_errors=True)
+            code, _, err = remove_worktree(run.repo, entry['path'], *force)
         if code == 0:
             entry['removed'] = True
             # Fail-open, like every capture: the removal happened whether or not the store took it.
@@ -830,17 +875,20 @@ def run_command(args, report):
         raise Refused('nothing asked for the delete and this is not a terminal: pass --yes to delete %s' % run.path)
     if not enabled():
         report.warn('FORGE_DATASET=off: the traces of %s will NOT be kept in the dataset' % run.path)
-    fd = None
     try:
         if args.dry_run:
             check_unchanged(run, 'while it was being inspected')   # never probes the lock: a probe could fail a starting run
         else:
-            fd = take_lock(run)
+            take_lock(run)
             pause_for_test()
         pid = scheduler_pid(run)
         if pid:
             raise Busy('scheduler.live names a live process (pid %d): the run is active; if that is not a forge '
                        'scheduler, delete %s/scheduler.live' % (pid, run.path))
+        task = split_at_work(run)
+        if task:
+            raise Busy('a planner is at work on task %s: wait until it is done, or end it with forge run split %s --stop'
+                       % (task, shlex.quote(run.path)))
         scan(run)
         inspect_git(run)
         report.worktrees, report.branches = run.worktrees, run.branches
@@ -875,8 +923,7 @@ def run_command(args, report):
             confirm(run)
         return execute(run, args, report, dest, fallbacks, keep)
     finally:
-        if fd is not None:
-            os.close(fd)
+        let_go(run)
 
 
 def parser():

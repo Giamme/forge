@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en" translate="no" data-pressed>
+  <head>
+    <meta charset="utf-8" />
+    <!-- A browser that translates a page puts its own words in place of the page's. The app would write where nobody looks, so
+         what it shows would stand still, and the first piece to go away would take the window with it. -->
+    <meta name="google" content="notranslate" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark light" />
+    <title>Forge</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preload" href="/src/theme/fonts/Inter.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/src/theme/fonts/JetBrainsMono.woff2" as="font" type="font/woff2" crossorigin />
+    <!-- Sets the remembered theme before the first paint (a file, because the page allows no inline script). -->
+    <script src="/boot.js"></script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <!-- Forge's mark until the desk is drawn (index.css). The app's own window has it at the same place while the app starts:
+         dash/window/opening.html. -->
+    <div id="opening" aria-hidden="true">
+      <div>
+        <svg width="60" height="60" viewBox="0 0 24 24">
+          <path d="M12 11.9v9.6l-8.5-4.7V7.2z" fill="color-mix(in oklab, var(--fd-mark) 80%, black)" />
+          <path d="M12 2.5l8.5 4.7-8.5 4.7-8.5-4.7z" fill="color-mix(in oklab, var(--fd-mark) 50%, white)" />
+          <path d="M12 11.9l8.5-4.7v9.6L12 21.5z" fill="var(--fd-mark)" />
+        </svg>
+      </div>
+      <p>Starting Forge</p>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

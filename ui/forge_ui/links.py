@@ -1,8 +1,14 @@
 """GitHub links named in a task's markdown. No network, and no git."""
 from __future__ import annotations
 
+import hashlib
 import re
 
+from forge_ui.executions import _SigCache
+
+# The links of a text, by its content: each task's page names those of the run's request too, so a run of 300 tasks
+# would read the same request 300 times at every look.
+_KEPT = _SigCache(8192)
 
 # A fenced block (CommonMark: up to three spaces, matching marker, backtick info has no backtick).
 _FENCE = re.compile(r'^( {0,3})(`{3,}|~{3,})(.*)$')
@@ -318,6 +324,15 @@ def extract(text, source, origin=None):
     """
     if not text:
         return []
+    key = hashlib.sha1(text.encode('utf-8', 'surrogatepass')).digest(), source, origin
+    found = _KEPT.get(key, 0)
+    if found is None:
+        found = _extract(text, source, origin)
+        _KEPT.put(key, 0, found)
+    return [dict(item) for item in found]
+
+
+def _extract(text, source, origin):
     slug = _slug(origin)
     found, seen = [], set()
     for match in _NEXT.finditer(_mask(text)):

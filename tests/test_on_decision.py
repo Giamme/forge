@@ -87,6 +87,18 @@ class AcceptTests(PolicyCase):
         self.assertIn('failed review with no automatic retry left', self.text(p, 'd', 'known_issues.md'))
         self.assertIn('accepted by --on-decision accept', r.stdout)
 
+    def test_work_whose_retries_changed_nothing_is_accepted_with_the_review_it_has(self):
+        # The last retry leaves no verdict of its own (`The retry changed nothing`): the review it answered counts.
+        p = self.planned('--dwarf-low', 'sol')
+        self.scenario({'d.qa.*': {'verdict': 'FAIL', 'findings': SAME}, 'd.dwarf.2': {'no_edit': True}, 'd.dwarf.3': {'no_edit': True}})
+        r = self.forge('run', p, '--retry-failed', 5, '--on-decision', 'accept')
+        self.assertEqual(r.returncode, 5, r.stdout)                 # merged, but not a clean pass
+        self.assertEqual(self.status(p, 'd'), 'MERGED')
+        self.assertEqual(self.text(p, 'd', 'attempt').strip(), '3')
+        known = self.text(p, 'd', 'known_issues.md')
+        self.assertIn('Earlier review of the same work', known)
+        self.assertIn(SAME, known)
+
     def test_work_changed_since_its_review_is_not_accepted(self):
         p, r = self.stopped()
         self.assertEqual(self.status(p, 'd'), 'NEEDS_DECISION')

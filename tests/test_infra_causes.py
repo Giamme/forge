@@ -141,8 +141,9 @@ class SummaryRecordTests(unittest.TestCase):
              'held': ['b'], 'needs_you': True, 'hint': 'add credits, or check the billing of codex'}]}))
 
     def infra(self, *args):
-        return subprocess.run([sys.executable, str(ROOT / 'scripts' / 'forge_infra.py'), *args, str(self.plan), *(['a'] if args == ('stop',) else [])],
-                              capture_output=True, text=True, timeout=60)
+        # In UTF-8 as forge starts it, also where Windows' own alphabet would be Python's.
+        return subprocess.run([sys.executable, '-X', 'utf8', str(ROOT / 'scripts' / 'forge_infra.py'), *args, str(self.plan),
+                               *(['a'] if args == ('stop',) else [])], capture_output=True, text=True, timeout=60)
 
     def test_a_pause_on_another_harness_is_not_this_stops_pause(self):
         (self.plan / 'tasks/a/infra.txt').write_text('class=capacity\nstage=dwarf\nharness=claude\nmodel=sonnet\n')

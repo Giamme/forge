@@ -151,6 +151,20 @@ class LiveDispatchTests(LiveBase):
         replays = [json.loads(x) for x in self.read('dwarf.log').splitlines() if '"isReplay"' in x]
         self.assertEqual(len(replays), 2)
 
+    def test_the_feeder_takes_its_pid_file_with_it(self):
+        # The dispatch waits while the file is there: kill -0 also finds a feeder that has ended and that nothing
+        # reaped yet, as under a container's PID 1, and the wait then ran to its bound of 3 seconds.
+        log, pidfile = self.run_dir / 'dwarf.log', self.run_dir / 'dwarf.feed.pid'
+        log.write_text('')
+        feeder = subprocess.Popen(
+            [sys.executable, str(CONTROL), '_steer-feed', str(self.plan), 'a', '1', str(self.prompt), str(log),
+             '--harness', 'claude', '--pidfile', str(pidfile)], stdout=subprocess.PIPE, env=self.env)
+        self.addCleanup(feeder.stdout.close)
+        self.until(lambda: pidfile.exists() and pidfile.read_text().strip() == str(feeder.pid), 'the pid file')
+        log.write_text(json.dumps({'type': 'result', 'subtype': 'success', 'result': 'done'}) + '\n')
+        self.until(lambda: not pidfile.exists(), 'the end of the feeder')       # before anything reaps it
+        self.assertEqual(feeder.wait(timeout=30), 0)
+
     def test_a_cli_whose_help_lacks_the_input_flags_runs_as_before(self):
         self.env['FAKE_HELP'] = test_dispatch.HELP
         proc = self.start()

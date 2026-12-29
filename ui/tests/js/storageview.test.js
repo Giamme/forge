@@ -15,6 +15,23 @@ test('summary adds run dirs, worktrees and the data home, and says what can go',
   assert.equal(S.summary({ runs: [], worktrees: [], totals: {} }).text, '0 B in 0 run dirs · 0 B in 0 worktree folders');
 });
 
+test('what can go only later is told apart from what can go now', () => {
+  assert.equal(S.summary({ runs: [], worktrees: [], totals: { reclaimable: 5, later: 7 } }).later, 7);
+  assert.equal(S.summary({ runs: [], worktrees: [], totals: { reclaimable: 5 } }).later, 0);   // the report of an older forge
+});
+
+test('a compact says what it frees, in how many runs, and which ones it leaves', () => {
+  const runs = (...states) => states.map(status => ({ status }));
+  const say = (dry_run, bytes_freed, ...states) => S.compactSummary({ ok: true, dry_run, bytes_freed, runs: runs(...states) });
+  assert.equal(say(true, 3 * 2 ** 30, 'would-compact', 'would-compact', 'nothing'), 'Would free 3.0 GB across 2 runs');
+  assert.equal(say(false, 2048, 'compacted', 'recent', 'active'), 'Freed 2.0 KB across 1 run; 2 runs at work or changed less than an hour ago are left for later');
+  assert.equal(say(true, 0, 'nothing', 'recent'), 'Nothing to free now; 1 run at work or changed less than an hour ago is left for later');
+  assert.equal(say(false, 0, 'nothing'), 'Nothing was freed');
+  assert.equal(say(false, 1024, 'compacted', 'failed', 'refused'), 'Freed 1.0 KB across 1 run; 2 runs could not be compacted');
+  assert.equal(S.compactSummary({ status: 200, data: { dry_run: true, bytes_freed: 1024, runs: runs('would-compact') } }), 'Would free 1.0 KB across 1 run');
+  assert.equal(S.compactSummary(null), 'Nothing was freed');
+});
+
 test('the data home lists its non-empty parts, largest first, with what each is for', () => {
   const parts = S.homeParts({ parts: { dataset: 5, blobs: 50, exports: 20, legacy: 0, other: 1 } });
   assert.deepEqual(parts.map(p => p.key), ['blobs', 'exports', 'dataset', 'other']);

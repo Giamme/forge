@@ -279,6 +279,7 @@ def main() -> int:
     args = parser.parse_args()
     jobs = max(1, args.jobs)
 
+    sys.stdout.reconfigure(errors='backslashreplace')   # a test can say any letter, and Windows' old alphabet has few
     known = load_durations()
     classes = [u for name, where, extra in SUITES for u in units(name, discover(name, where, extra), known)]
     discovered = list(classes)

@@ -1,6 +1,7 @@
 """QA findings, parsed by forge's own contract module (scripts/forge-contract.py), never re-implemented."""
 from __future__ import annotations
 
+import functools
 import importlib.machinery
 import importlib.util
 from pathlib import Path
@@ -60,19 +61,23 @@ def verdict(text):
     return match.group(1) if match else None
 
 
-def _parse(text):
-    module = _load()
-    if module is None or not text:
-        return None, None
+@functools.lru_cache(maxsize=32)    # a review is summed up, and then its findings are listed
+def _found(module, text):
     try:
         found = []
-        for item in module.parse_findings(text[:_MAX_CHARS]):
+        for item in module.parse_findings(text):
             severity = item.severity if type(item.severity) is int and 0 <= item.severity <= 3 else None
-            if item.status in ('CONFIRMED', 'PLAUSIBLE', 'UNSTATED') and isinstance(item.text, str):
+            if item.status in ('CONFIRMED', 'PLAUSIBLE', 'UNSTATED', 'DECISION') and isinstance(item.text, str):
                 found.append((item.status, severity, item.line if type(item.line) is int else None, item.text))
-        return module, found
+        return tuple(found)
     except Exception:
-        return None, None
+        return None
+
+
+def _parse(text):
+    module = _load()
+    found = _found(module, text[:_MAX_CHARS]) if module is not None and text else None
+    return (None, None) if found is None else (module, found)
 
 
 def summarize(text):
@@ -80,7 +85,7 @@ def summarize(text):
     found = _parse(text)[1]
     if found is None:
         return None
-    result = dict(P0=0, P1=0, P2=0, P3=0, unlabelled=0, plausible=0, confirmed=0, worst=None)
+    result = dict(P0=0, P1=0, P2=0, P3=0, unlabelled=0, plausible=0, decision=0, confirmed=0, worst=None)
     for status, severity, _, _ in found:
         if status == 'CONFIRMED':
             result['confirmed'] += 1
@@ -88,8 +93,8 @@ def summarize(text):
                 result['unlabelled'] += 1
             else:
                 result['P%d' % severity] += 1
-        elif status == 'PLAUSIBLE':
-            result['plausible'] += 1
+        elif status in ('PLAUSIBLE', 'DECISION'):   # neither blocks, whatever its severity
+            result[status.lower()] += 1
         else:
             result['unlabelled'] += 1  # UNSTATED counts as unlabelled, as in the gate
     labelled = [severity for status, severity, _, _ in found if status == 'CONFIRMED' and severity is not None]

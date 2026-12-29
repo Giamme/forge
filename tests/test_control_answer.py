@@ -186,11 +186,12 @@ class CliTests(Base):
         [name] = self.requests()
         self.assertNotIn('answer', json.loads((self.plan / 'control.requests' / name).read_text()))
 
-    def test_no_live_scheduler_without_an_answer_is_refused_as_before(self):
+    def test_no_live_scheduler_without_an_answer_is_refused(self):
         self.waiting()
         result = self.control('retry', self.plan, 'x')
         self.assertEqual(result.returncode, 3, result.stderr)
-        self.assertIn('retry needs a live run', result.stderr)
+        self.assertIn('waiting for your answer', result.stderr)
+        self.assertEqual(self.log(), [])
 
 
 FAKE_PARALLEL = r'''#!/bin/bash
@@ -237,6 +238,10 @@ class NoLiveSchedulerTests(Base):
         self.assertEqual(sorted(p.name for p in self.plan.glob('.*')), [])
         self.assertIn('prepared with your answer', out)
         self.assertEqual(self.requests(), [])
+        [entry] = self.log()
+        self.assertEqual((entry['action'], entry['value'], entry['answer_chars'], entry['live']),
+                         ('retry', 'answer', len(SECRET), False))
+        self.assertNotIn(SECRET, (self.plan / 'control.log').read_text())
 
     def test_json_prints_prepared_and_keeps_the_commands_words_off_stdout(self):
         code, out, err = self.run_cli('--answer', SECRET, '--json', say='1')

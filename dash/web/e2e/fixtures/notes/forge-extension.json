@@ -1,0 +1,20 @@
+{
+  "forge_dash_extension": 1,
+  "id": "notes",
+  "name": "Notes",
+  "about": "Lists the notes folder of the picked project, follows it as files change, shows a picked note and its picture, and writes one note.",
+  "version": "0.1.0",
+  "panels": [
+    {
+      "id": "notes",
+      "title": "Notes",
+      "summary": "The picked project's notes folder.",
+      "page": "index.html",
+      "icon": "list",
+      "home": "right"
+    }
+  ],
+  "permissions": {
+    "folders": ["notes"]
+  }
+}

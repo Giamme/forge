@@ -278,7 +278,8 @@ class CliTests(unittest.TestCase):
         self.plan.mkdir()
 
     def cli(self, *args):
-        return subprocess.run([sys.executable, str(SCRIPT), *map(str, args)], capture_output=True, text=True)
+        # In UTF-8 as forge starts it, also where Windows' own alphabet would be Python's.
+        return subprocess.run([sys.executable, '-X', 'utf8', str(SCRIPT), *map(str, args)], capture_output=True, text=True)
 
     def build(self, task_id, bodies, append=False, first=100):
         """One review per body, each in its own attempt, as a run leaves them. With append, the

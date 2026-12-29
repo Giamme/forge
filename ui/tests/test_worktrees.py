@@ -95,11 +95,42 @@ class StatusTests(Fixture):
         self.assertEqual(rows['bad']['commit']['subject'], 'work on bad')
         self.assertEqual((rows['done']['kind'], rows['_integration']['kind'], rows['stranger']['kind']), ('task', 'integration', None))
 
+    def test_the_commit_of_one_who_signs_them_and_has_git_say_so(self):
+        key = self.base / 'key'
+        key.write_bytes(b'#!/bin/sh\ncat >/dev/null\necho "[GNUPG:] SIG_CREATED D" >&2\necho "-----BEGIN PGP SIGNATURE-----"\n')
+        key.chmod(0o755)
+        mine = self.base / 'gitconfig'
+        for name, value in (('gpg.program', key.as_posix()), ('commit.gpgSign', 'true'), ('log.showSignature', 'true')):
+            git(self.repo, 'config', '--file', str(mine), name, value)
+        with patch.dict(GIT_ENV, GIT_CONFIG_GLOBAL=str(mine)):
+            self.commit('bad', 'signed.txt')
+            self.assertIn('gpgsig', git(self.root / 'bad', 'cat-file', 'commit', 'HEAD'))
+        with patch.dict(os.environ, GIT_CONFIG_GLOBAL=str(mine)):
+            self.assertEqual(self.rows()[0]['bad']['commit']['subject'], 'work on bad')
+
+    def test_a_damaged_run_id_takes_only_its_own_run_away(self):
+        whole = self.rows()[0]
+        plans = [self.plan]
+        # what a crash or a full disk leaves, and names that lead out of the folder of worktrees
+        for n, damaged in enumerate((b'\0' * 40, b'../../elsewhere\n', b'..\n', b'')):
+            plans.append(shutil.copytree(self.plan, self.base / f'plan-{n}'))
+            (plans[-1] / 'run_id').write_bytes(damaged)
+        self.catalog = reader.Catalog(plans=plans, registry=False)
+        rows = self.rows()[0]
+        self.assertEqual({name: row['status'] for name, row in rows.items()}, {name: row['status'] for name, row in whole.items()})
+
     def test_a_locked_worktree_whose_folder_is_gone_stays_locked(self):
         shutil.rmtree(self.root / 'locked')                     # the usb disk is unplugged
         rows, _ = self.rows()
         self.assertEqual(rows['locked']['status'], 'locked')
         self.assertEqual(rows['locked']['commands'], [])        # prune would do nothing for it
+
+    def test_what_the_review_of_a_group_read_is_forges_and_can_go_also_when_its_run_is_gone(self):
+        git(self.repo, 'worktree', 'add', '-q', '--detach', str(self.root / '_group-w1'))
+        for run in ('r1', 'another'):
+            (self.plan / 'run_id').write_text(run + '\n')
+            row = self.rows()[0]['_group-w1']
+            self.assertEqual((row['kind'], row['status'], len(row['commands'])), ('candidate', 'finished', 1))
 
     def test_an_active_run_holds_every_worktree_it_owns(self):
         (self.plan / 'scheduler.live').write_text(json.dumps({'pid': os.getpid()}))

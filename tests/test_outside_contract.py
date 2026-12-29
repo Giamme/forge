@@ -57,6 +57,14 @@ class TailTests(unittest.TestCase):
             long = [line for line in tail.splitlines()[:-2] if len(line) > 95]
             self.assertEqual(long, [], kind)
 
+    def test_a_task_that_owns_the_repository_is_not_taught_it(self):
+        for kind in ('task', 'solo', 'group', 'script'):
+            tail = contract.qa_text('tail', kind, whole_repo=True)
+            self.assertNotIn('{outside=', tail, kind)
+            self.assertNotIn('files this task', tail, kind)
+            self.assertIn('Blocking threshold:', tail, kind)
+        self.assertEqual(run('qa', '--part', 'tail', '--whole-repo').stdout, contract.qa_text('tail', whole_repo=True))
+
     def test_final_sweep_and_adopt_are_unchanged(self):
         for kind in ('final', 'sweep', 'adopt'):
             tail = contract.qa_text('tail', kind)
@@ -76,7 +84,7 @@ class TailTests(unittest.TestCase):
         for text in (contract.dwarf_text(), contract.dwarf_text(pre_review=True),
                      contract.dwarf_text(verify_after_merge=True)):
             flat = ' '.join(text.split())
-            self.assertIn("in a file outside your task's files, do not edit that file", flat)
+            self.assertIn("in a file outside your task's files, do not edit that file:", flat)
             self.assertIn('one line per path', flat)
             self.assertIn('FORGE_BLOCKED: <path>: <why>', text)
             self.assertNotIn('{outside=', text)

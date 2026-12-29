@@ -1,0 +1,36 @@
+<!--
+title: Make an extension
+description: Make an extension for Forge's dashboard app, or have your AI make one: a folder with a manifest and plain web files, a starter that passes the check, and a panel that reloads at every save.
+source: docs/extensions.md
+area: extensions
+side: one of your own
+-->
+<h1>Make an extension</h1>
+<p class="lede">An extension is a folder with a <code>forge-extension.json</code> and plain web files. There is no build step, no package to install, and no server to run.</p>
+
+<h2>Have your AI make one</h2>
+<p><strong>New extension</strong>, in the Extensions area, asks for a sentence on what it should do, whether it is a panel or an app, and which of your harnesses builds it. It writes a starter, and opens a terminal with that harness and your sentence typed in, for you to send. The panel reloads beside it at every save, and <strong>Send to the AI</strong> hands over the problems it meets.</p>
+
+<h2>Make one yourself</h2>
+<pre>forge dash ext new my-panel                   <span class="c"># a starter that passes the check</span>
+forge dash ext new team-notes --template app  <span class="c"># an app: a page, a chat, tools</span>
+forge dash ext dev my-panel                   <span class="c"># see it in the app as you save</span>
+forge dash ext check my-panel                 <span class="c"># each problem, with how to fix it</span></pre>
+
+<h2>What it can have</h2>
+<dl class="terms">
+  <dt>Panels</dt><dd>Each says what it is, and the app places it: a tab of a page, the detail pane, the drawer, or beside the page. One can be a tab of every run or every project.</dd>
+  <dt>An app of its own</dt><dd>A page that fills the window, a tile, and a place on the bar. The app gives it a kit of controls in the person's theme: trees, tabs, sliders, menus, panes, a canvas, undo and redo.</dd>
+  <dt>A chat</dt><dd>With an agent of its own: its instructions, its skills and its tools, on the model that the person picks.</dd>
+  <dt>Pieces</dt><dd>Keys, marks, sections and menu entries in the app's own panels. The app draws them.</dd>
+  <dt>Tools for an AI</dt><dd>For its own chat, and for any harness that has <code>forge dash mcp</code>.</dd>
+  <dt>A local model</dt><dd>For one job, in its own sandboxed page, on the graphics card when there is one.</dd>
+</dl>
+
+<h2>What it must declare</h2>
+<p>An extension runs no program of its own choosing. Its manifest lists actions, each a command line whose fields match a pattern, run with no shell. It lists the hosts it reaches, over https, and the project folders it reads or writes. A secret is typed into a box of the app, and never reaches the extension's pages. All of that is on the card that a person reads first.</p>
+<p>It hears a run's events as they happen, and may ask for forge's own control commands, each through the app's question.</p>
+
+<h2>Share it</h2>
+<p>Put it into a repository, and anybody adds it with <code>forge dash ext add owner/repo@v1.0.0</code>. In a project's <code>.forge/extensions</code> folder it is offered to everybody who opens that project. The index is a part of <a href="https://github.com/Giamme/forge-skills">Giamme/forge-skills</a>.</p>
+<p>The manifest's fields, the messages between a page and the app, the kit and every command are in <a href="https://github.com/Giamme/forge/blob/main/docs/extensions.md">the extensions guide</a>. The <code>forge-extension</code> skill teaches them to your AI.</p>

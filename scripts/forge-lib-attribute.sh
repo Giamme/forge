@@ -54,7 +54,7 @@ attribute_scratch_pick() { # attribute_scratch_pick <wt_root>
 
 attribute_scratch_remove() {
   [ "${ATTR_SCRATCH_OWNED:-0}" = 1 ] && [ -n "${ATTR_SCRATCH:-}" ] || return 0
-  if git -C "$ATTR_REPO" worktree remove --force "$ATTR_SCRATCH" >/dev/null 2>&1; then
+  if forge_worktree_remove "$ATTR_REPO" --force "$ATTR_SCRATCH" >/dev/null 2>&1; then
     forge_worktree_event removed "$ATTR_PLAN" "$ATTR_REPO" "$ATTR_SCRATCH" - attribute
   fi
   rm -rf "$ATTR_SCRATCH"
@@ -78,7 +78,7 @@ attribute_verify() { # attribute_verify <k>
   dir="$ATTR_DIR/$k-${commit:0:12}"
   rm -rf "$dir"; mkdir -p "$dir" || { ATTR_REASON="could not create $dir"; return 2; }
   attribute_scratch_remove
-  if ! git -C "$ATTR_REPO" worktree add --detach "$ATTR_SCRATCH" "$commit" > "$dir/worktree.out" 2>&1; then
+  if ! forge_worktree_add "$ATTR_REPO" "$ATTR_SCRATCH" --detach "$commit" > "$dir/worktree.out" 2>&1; then
     ATTR_REASON="could not create the scratch worktree for prefix $k: $(tail -1 "$dir/worktree.out")"
     return 2
   fi

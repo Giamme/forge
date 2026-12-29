@@ -49,6 +49,7 @@ if str(SCRIPTS) not in sys.path:
 
 import forge_flock as fcntl  # noqa: E402
 import forge_groups  # noqa: E402
+import forge_posix  # noqa: E402
 import forge_side  # noqa: E402
 
 MAX_QUESTIONS = 3
@@ -142,7 +143,7 @@ def atomic_write(path: Path, text: str) -> None:
     try:
         with os.fdopen(fd, 'w', encoding='utf-8', newline='\n') as handle:
             handle.write(text)
-        os.replace(tmp, path)
+        forge_posix.replace(tmp, path)
     except BaseException:
         try:
             os.unlink(tmp)
@@ -379,7 +380,7 @@ def _archive(tdir: Path, stamp: str) -> None:
         if name == 'brief.json':
             shutil.copy2(tdir / name, dest / name)   # stays until the new one replaces it
         else:
-            os.replace(tdir / name, dest / name)
+            forge_posix.replace(tdir / name, dest / name)
 
 
 @contextlib.contextmanager

@@ -27,12 +27,13 @@ import tempfile
 import threading
 import time
 import sys
-import urllib.request
 
 _SCRIPTS = str(Path(__file__).resolve().parent)
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
+import forge_certs  # noqa: E402
 import forge_proc  # noqa: E402
+import forge_reach  # noqa: E402
 
 
 REPO = 'redhat-et/ripwire'
@@ -108,14 +109,15 @@ def intel_mac():
 def latest_tag(timeout=5):
     """The release tag to install here: GitHub's latest, capped at v0.6.1 on an Intel Mac.
     Raises RuntimeError when it cannot be read."""
+    import urllib.request   # here, not above: it takes 20 ms, and most runs' ends ask nothing
     api = (os.environ.get('FORGE_RIPWIRE_API') or 'https://api.github.com').rstrip('/')
     request = urllib.request.Request(api + '/repos/%s/releases/latest' % REPO,
                                      headers={'Accept': 'application/vnd.github+json'})
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as reply:
+        with urllib.request.urlopen(request, timeout=timeout, context=forge_certs.context()) as reply:
             tag = json.loads(reply.read().decode('utf-8')).get('tag_name')
     except Exception as error:  # offline, an HTTP error, a proxy page: no answer
-        raise RuntimeError('could not read the latest Ripwire release: %s' % error)
+        raise RuntimeError('the latest Ripwire release could not be read: %s' % forge_reach.words(api, error))
     if not isinstance(tag, str) or parse_version(tag) is None:
         raise RuntimeError('the latest Ripwire release has no usable tag')
     if intel_mac() and parse_version(tag) > parse_version(INTEL_MAC_LAST):
@@ -360,7 +362,7 @@ def notice(installer):
         return
     if not answer:
         return
-    subprocess.run(['/bin/bash', installer, '--upgrade', '--yes', '--version', latest],
+    subprocess.run(forge_proc.bash_cmd(installer, '--upgrade', '--yes', '--version', latest),
                    stdin=subprocess.DEVNULL, stderr=sys.stdout, check=False)
 
 

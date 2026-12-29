@@ -36,6 +36,8 @@ import subprocess
 from collections import Counter
 from pathlib import Path
 
+import forge_git
+
 from . import threshold
 from .client import ask, noul
 from .questions import drift_prediction, prompt_adequacy as prompt_adequacy_question
@@ -160,8 +162,8 @@ def _history(repo: Path) -> list[set[str]]:
     which are the ones this signal is for. Empty on a git failure or a timeout.
     """
     try:
-        out = subprocess.run(['git', '-C', str(repo), '-c', 'core.quotePath=false', 'log',
-                              '-n', str(CO_CHANGE_COMMITS), '--name-only', '--format=%x00%H'],
+        out = subprocess.run(forge_git.command('-C', repo, '-c', 'core.quotePath=false', 'log', '-n', CO_CHANGE_COMMITS,
+                                               '--name-only', '--format=%x00%H'),
                              capture_output=True, text=True, timeout=20)
     except (OSError, subprocess.SubprocessError):
         return []

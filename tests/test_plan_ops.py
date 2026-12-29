@@ -106,6 +106,39 @@ class PlanOpsTests(unittest.TestCase):
         self.assertEqual(self.calls(), calls + ['dwarf', 'qa'])    # only b was worked
         self.assertIn('known issues accepted', r.stdout)
 
+    def test_accept_takes_a_task_that_had_nothing_to_change_as_done(self):
+        p = self.plan_of([('a', '-', 'a.txt'), ('b', 'a', 'b.txt')])
+        self.scenario({'a.dwarf.1': {'no_edit': True, 'message': 'a.txt says so already.'}})
+        r = self.forge('run', p)
+        self.assertEqual(r.returncode, 5, r.stdout)
+        self.assertEqual((self.status(p, 'a'), self.status(p, 'b')), ('FAIL', 'BLOCKED'))
+        calls, wt = self.calls(), self.wt_root(p) / 'a'
+        accept = ('accept', p, 'a', '--reason', 'its work is in the code already', '--approved')
+        (wt / 'a.txt').write_text('written by hand since\n')         # code no reviewer saw
+        r = self.forge(*accept)
+        self.assertEqual(r.returncode, 3, r.stdout)
+        self.assertIn('changed nothing on its last try, and the worktree', r.stdout)
+        (wt / 'a.txt').unlink()
+
+        r = self.forge(*accept)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn('a had nothing to change: taken as done by a human, and merged', r.stdout)
+        self.assertEqual(self.status(p, 'a'), 'MERGED')
+        by = (p / 'tasks/a/accepted.by').read_text().splitlines()
+        self.assertIn('change=none', by)
+        self.assertIn('reason=its work is in the code already', by)
+        self.assertFalse((p / 'tasks/a/known_issues.md').exists())
+        tip = self.git('rev-parse', 'forge/plan-integration').decode().strip()
+        self.assertEqual(self.text(p, 'accepted.integration'), tip)
+        self.assertEqual(self.git('diff', '--stat', self.text(p, 'integration.base'), tip), b'')
+        self.assertEqual(self.calls(), calls)                         # no model was asked anything
+
+        r = self.forge('run', p)                                      # the task that waited for it runs
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual((self.status(p, 'a'), self.status(p, 'b')), ('MERGED', 'MERGED'))
+        self.assertEqual(self.calls(), calls + ['dwarf', 'qa'])
+        self.assertNotIn('known issues accepted', r.stdout)
+
     def test_accept_appends_to_the_known_issues_the_gate_already_wrote(self):
         p = self.plan_of([('a', '-', 'a.txt')])
         tolerated = '- [P3][CONFIRMED] a.txt:1 — cosmetic problem (any input)'

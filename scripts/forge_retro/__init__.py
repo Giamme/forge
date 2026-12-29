@@ -24,6 +24,7 @@ _SCRIPTS = str(Path(__file__).resolve().parents[1])
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 import forge_flock as fcntl  # noqa: E402
+import forge_posix  # noqa: E402
 
 SKILL = Path(__file__).resolve().parents[2]
 TYPES = ('environment', 'sandbox', 'tooling', 'prompt', 'forge-bug', 'other')
@@ -402,7 +403,7 @@ def _atomic(path: Path, text: str) -> None:
     try:
         with os.fdopen(fd, 'w', encoding='utf-8', newline='\n') as handle:
             handle.write(text)
-        os.replace(tmp, path)
+        forge_posix.replace(tmp, path)
     except BaseException:
         try:
             os.unlink(tmp)

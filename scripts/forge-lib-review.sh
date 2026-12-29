@@ -269,20 +269,8 @@ review_publish_latest() { # review_publish_latest <plan> <outdir>
   local plan="$1" out="$2" rel="$2"
   [ -s "$out/qa.input" ] || return 0
   case "$out" in "$plan"/*) rel="${out#"$plan"/}" ;; esac
-  python3 - "$plan" "$rel" <<'PY' 2>/dev/null || true
-import os, sys
-plan, rel = sys.argv[1:3]
-link = os.path.join(plan, 'final-review')
-tmp = '%s.tmp%d' % (link, os.getpid())
-try:
-    os.symlink(rel, tmp)
-    os.replace(tmp, link)
-except OSError:
-    try:
-        os.unlink(tmp)
-    except OSError:
-        pass
-PY
+  python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import forge_posix; forge_posix.link_folder(*sys.argv[2:])' \
+    "$SKILL_DIR/scripts" "$rel" "$plan/final-review" 2>/dev/null || true
   if [ -s "$out/verdict" ]; then cp "$out/verdict" "$plan/final-review.verdict"
   else rm -f "$plan/final-review.verdict"; fi
   return 0
@@ -537,7 +525,8 @@ final_review_body() {
   local qa_cmd=(/bin/bash "$DISPATCH" qa "$spec" --repo "$review" --run-dir "$out"
       --review-base "$(cat "$out/review.base")" --ripwire-query-file "$out/context.md"
       --prompt-file "$out/qa.input" ${yolo:+"$yolo"} $ft $tflag --output "${FORGE_OUTPUT:-summary}")
-  FORGE_CAPABILITY_CACHE="${FORGE_CAPABILITY_CACHE:-$plan/capabilities}" \
+  local cache_ttl; cache_ttl="$(session_cache_ttl "$plan")"
+  FORGE_CACHE_TTL="$cache_ttl" FORGE_CAPABILITY_CACHE="${FORGE_CAPABILITY_CACHE:-$plan/capabilities}" \
     "${qa_cmd[@]}" ${rs_cont[@]+"${rs_cont[@]}"} > "$out/qa.out" 2>&1
   rc=$?
   if [ "$rc" = 9 ] && [ "$rs_mode" = continued ]; then
@@ -553,7 +542,7 @@ final_review_body() {
     # The fresh dispatch deletes qa.last and qa.log as it starts. Record the continuation
     # first; a failure to record does not change rc, which the fresh dispatch sets next.
     forge_retro_record "$plan" qa "$out"
-    FORGE_CAPABILITY_CACHE="${FORGE_CAPABILITY_CACHE:-$plan/capabilities}" \
+    FORGE_CACHE_TTL="$cache_ttl" FORGE_CAPABILITY_CACHE="${FORGE_CAPABILITY_CACHE:-$plan/capabilities}" \
       "${qa_cmd[@]}" > "$out/qa.out" 2>&1
     rc=$?
   fi

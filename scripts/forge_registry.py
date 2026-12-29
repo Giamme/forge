@@ -122,7 +122,7 @@ def _registry_lock(wait_s: float):
 
 
 def _locations():
-    """forge_locations, beside this file: `python3 -I` (how the runners call this) leaves this folder off sys.path."""
+    """forge_locations, beside this file: `-I` (how the runners call this) leaves this folder off sys.path."""
     here = os.path.dirname(os.path.abspath(__file__))
     if here not in sys.path:
         sys.path.insert(0, here)
@@ -162,14 +162,14 @@ def register_run_dir(repo: Path, run_dir: Path) -> None:
             for _ in range(REGISTER_TRIES):
                 existing = []
                 if registry.is_file():
-                    existing = [x.strip() for x in registry.read_text(errors='replace').splitlines()]
+                    existing = [x.strip() for x in registry.read_text(encoding='utf-8', errors='replace').splitlines()]
                 if line in existing:
                     return
                 header = [] if existing else ['# forge run dirs for ' + str(Path(repo).resolve())]
                 # O_NONBLOCK: a FIFO with no reader fails at once (ENXIO) instead of blocking the
                 # open, and anything that is not a regular file is left alone.
                 fd = os.open(registry, os.O_WRONLY | os.O_APPEND | os.O_CREAT | forge_posix.O_NONBLOCK, 0o644)
-                with os.fdopen(fd, 'a') as handle:
+                with os.fdopen(fd, 'a', encoding='utf-8') as handle:
                     written = os.fstat(fd)
                     if not stat.S_ISREG(written.st_mode):
                         return
@@ -196,7 +196,8 @@ def _rewrite_without(path: Path, wanted: set) -> bool:
 
     The caller holds the registry lock, but a register that gave up waiting for it appends
     anyway, possibly to this file after it was read. So the old file stays open across the
-    replace, and whatever it gained since the read is appended to the new one.
+    replace, and whatever it gained since the read is appended to the new one. Windows
+    replaces no open file: there it is read for the last time just before.
     """
     try:
         fd = forge_posix.open_nofollow(path, os.O_RDONLY | forge_posix.O_NONBLOCK | forge_posix.O_NOFOLLOW)
@@ -222,7 +223,11 @@ def _rewrite_without(path: Path, wanted: set) -> bool:
                 handle.flush()
                 os.fsync(handle.fileno())
             os.chmod(temporary, stat.S_IMODE(info.st_mode))
-            os.replace(temporary, path)
+            late = b''
+            if forge_posix.IS_WINDOWS:
+                late = old.read()
+                old.close()
+            forge_posix.replace(temporary, path)
             temporary = None
         finally:
             if temporary is not None:
@@ -232,7 +237,8 @@ def _rewrite_without(path: Path, wanted: set) -> bool:
                     pass
         # An append that comes later still is register's to notice: the path no longer
         # names the file it wrote.
-        late = old.read()
+        if not old.closed:
+            late = old.read()
     if late:
         extra = [line for line in late.splitlines(keepends=True) if os.fsdecode(line).strip() not in wanted]
         if extra:

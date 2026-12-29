@@ -317,9 +317,10 @@ window.ForgePanel = (() => {
   // FindingsSummary from a list of Findings (the lazy endpoints) or as given (the summaries)
   function countsOf(f) {
     if (!Array.isArray(f)) return f || null;
-    const c = { P0: 0, P1: 0, P2: 0, P3: 0, unlabelled: 0, plausible: 0, confirmed: 0, worst: null };
+    const c = { P0: 0, P1: 0, P2: 0, P3: 0, unlabelled: 0, plausible: 0, decision: 0, confirmed: 0, worst: null };
     for (const x of f) {
       if (x.status === 'PLAUSIBLE') { c.plausible++; continue; }
+      if (x.status === 'DECISION') { c.decision++; continue; }
       if (x.status === 'UNSTATED' || !x.severity) { c.unlabelled++; if (x.status === 'CONFIRMED') c.confirmed++; continue; }
       c.confirmed++; c[x.severity]++;
     }
@@ -334,6 +335,7 @@ window.ForgePanel = (() => {
     for (const sev of ['P0', 'P1', 'P2', 'P3']) if (f[sev]) { row.append(sevChip(`${sev} × ${f[sev]}`, sev)); any = true; }
     if (f.unlabelled) { row.append(chip(`unlabelled × ${f.unlabelled}`, 'unknown')); any = true; }
     if (f.plausible) { row.append(chip(`plausible × ${f.plausible}`, 'pending')); any = true; }
+    if (f.decision) { row.append(chip(`for you to decide × ${f.decision}`, 'pending')); any = true; }
     if (!any) row.append(el('span', 'no confirmed findings', 'muted'));
     parent.append(row);
   }

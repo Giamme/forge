@@ -101,6 +101,8 @@ def load(file: Path | None = None) -> dict | None:
         return None
     if not isinstance(data, dict) or not isinstance(data.get('skills'), list):
         return None
+    if not all(isinstance(s, dict) and {'id', 'name', 'paths', 'harnesses'} <= s.keys() for s in data['skills']):
+        return None  # not as save() writes one: a fresh scan replaces it
     return data
 
 
@@ -120,6 +122,16 @@ def save(catalogue: dict, file: Path | None = None) -> Path:
             pass
         raise
     return target
+
+
+def keep(catalogue: dict) -> str:
+    """Save the catalogue for the next time, where that can be done, and return why it could not be ('' when
+    it was): who asked to see the skills sees them on a full disk too, or without the right to write there."""
+    try:
+        save(catalogue)
+    except OSError as error:
+        return f'the list of skills was not kept in {path()}: {error.strerror or error}'
+    return ''
 
 
 def age_text(seconds: float) -> str:
@@ -343,12 +355,7 @@ def read_skill(folder: str) -> dict:
         info.update(frontmatter=True, name=_text(data.get('name')), description=_text(data.get('description')),
                     version=_text(data.get('version')) or _text(meta.get('version')),
                     license=_text(data.get('license')), yaml_problems=problems[:5])
-    try:
-        manifest = json.loads(Path(folder, MANIFEST).read_text(encoding='utf-8'))
-        if isinstance(manifest, dict):
-            info['manifest'] = manifest
-    except (OSError, ValueError):
-        pass
+    info['manifest'] = _read_json(Path(folder, MANIFEST)) or None
     info['hash'], info['hash_partial'] = content_hash(folder)
     return info
 
@@ -493,7 +500,11 @@ def harness_roots(env=None, home=None, repo=None) -> list:
 
 
 def _read_json(file: Path) -> dict:
+    """The object in a JSON file, else {}. A repository can bring a link to a device under any name: reading
+    one never ends, or takes all memory."""
     try:
+        if not Path(file).is_file():
+            return {}
         data = json.loads(Path(file).read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return {}
@@ -527,7 +538,7 @@ def _codex_enabled(config_file: Path) -> dict:
     """{'plugin@marketplace': bool} from codex's config.toml [plugins."…"] tables."""
     try:
         text = config_file.read_text(encoding='utf-8')
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return {}
     try:
         import tomllib  # Python 3.11+
@@ -753,6 +764,7 @@ def scan(repo=None, env=None, home=None, only=None, now=None) -> dict:
     """Build the catalogue (nothing is written; save() stores it). repo adds that repository's own
     skills folders; only limits the scan to some harnesses."""
     env = os.environ if env is None else env
+    now = time.time() if now is None else now   # when it began: what is written meanwhile is newer than the catalogue
     repo = str(Path(repo).resolve()) if repo else None
     roots = harness_roots(env, home, repo) + plugin_roots(env, home, repo)
     if only:
@@ -848,11 +860,55 @@ def scan(repo=None, env=None, home=None, only=None, now=None) -> dict:
     for root in roots:
         root.pop('prefix', None) if root.get('kind') != 'plugin' else None
     return {
-        'version': VERSION, 'scanned_at': round(time.time() if now is None else now, 3), 'repo': repo,
+        'version': VERSION, 'scanned_at': round(now, 6), 'repo': repo,
         'only': sorted(only) if only else None, 'installed': installed_harnesses(env),
         'evidence': {h: RULES[h]['evidence'] for h in HARNESSES}, 'roots': roots, 'skills': skills,
         'broken': sorted(broken.values(), key=lambda b: b['path']),
     }
+
+
+def covers(catalogue: dict, repo) -> bool:
+    """Whether the catalogue has the skills folders of this repository in it, and of no other: None is no repository."""
+    own = catalogue.get('repo')
+    if not own or not repo:
+        return not own and not repo
+    return _norm(os.path.realpath(own)) == _norm(os.path.realpath(repo))
+
+
+def changed(catalogue: dict, env=None, home=None) -> bool:
+    """Whether a scan now could find something else than this one did: a harness that came to PATH or left it,
+    another folder that is read, or a skill or a broken link that came, went or was written to since. It looks at
+    names and times and opens no skill, so it costs next to nothing beside a scan."""
+    env = os.environ if env is None else env
+    repo, since, now = catalogue.get('repo'), float(catalogue.get('scanned_at') or 0), time.time()
+    roots = harness_roots(env, home, repo) + plugin_roots(env, home, repo)
+
+    def read(rows):
+        return {(r.get('harness'), _norm(r['path']), bool(r.get('active'))) for r in rows}
+
+    try:
+        known = {_norm(i['path']) for e in catalogue['skills'] for i in e['installs']}
+        dangling = {_norm(b['path']) for b in catalogue['broken']}
+        if catalogue.get('installed') != installed_harnesses(env) or read(roots) != read(catalogue['roots']):
+            return True
+    except (AttributeError, KeyError, TypeError):   # not as scan() writes one
+        return True
+    walked = [walk(path) for path in sorted({_norm(r['path']) for r in roots})]
+    found = {_norm(folder) for skills, _links, _cut in walked for folder, _depth, _hidden in skills}
+    links = {_norm(at) for _skills, broken, _cut in walked for at, _depth in broken}
+    return (found != known or links != dangling
+            or any(since < at <= now for folder in found for at in _written(folder)))
+
+
+def _written(folder: str) -> list:
+    """When a skill's folder and its SKILL.md were last written to, as far as that can be read."""
+    times = []
+    for path in (folder, os.path.join(folder, 'SKILL.md')):
+        try:
+            times.append(os.stat(path).st_mtime)
+        except OSError:
+            continue
+    return times
 
 
 # --- reading the catalogue ----------------------------------------------------------------

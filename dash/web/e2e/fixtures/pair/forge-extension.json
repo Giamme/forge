@@ -1,0 +1,11 @@
+{
+  "forge_dash_extension": 1,
+  "id": "pair",
+  "name": "Pair",
+  "about": "Two pages beside each other, for the WebKit pass: whose the keys are, and whose a press is.",
+  "panels": [
+    { "id": "left", "title": "Left", "summary": "A page with the kit.", "page": "left.html", "home": "center" },
+    { "id": "right", "title": "Right", "summary": "A page without it.", "page": "right.html", "home": "right" }
+  ],
+  "permissions": {}
+}

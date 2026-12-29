@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import errno
 import os
+import re
 import socket
 import sys
 import threading
@@ -16,6 +17,10 @@ from forge_ui.server import make_server
 
 HOST = '127.0.0.1'  # deliberately not an option: the UI shows prompts and reviews from private repos
 DEFAULT_PORT = 8765
+# A token from the program that starts the server (the dashboard app): every request but /api/health must
+# then carry it in X-Forge-UI-Token, reads too. Not an option, so it never shows in a process list.
+TOKEN_ENV = 'FORGE_UI_TOKEN'
+_TOKEN = re.compile(r'[A-Za-z0-9_-]{32,256}')
 
 
 def _parser():
@@ -48,6 +53,11 @@ def read_only_requested(flag, environ=None):
     return bool(flag) or value.strip().lower() in ('1', 'true', 'yes', 'on')
 
 
+def token_given(environ=None):
+    """FORGE_UI_TOKEN, taken out of the environment so that nothing the server starts inherits it."""
+    return (os.environ if environ is None else environ).pop(TOKEN_ENV, '').strip()
+
+
 def _message(level, text):
     print(f'forge-ui: {level}: {text}', file=sys.stderr)
 
@@ -56,13 +66,18 @@ def _watch_idle(server, seconds, stop):
     # About once a second. shutdown() deadlocks unless serve_forever() is running in
     # another thread, so when main leaves that loop another way (Ctrl-C) it sets `stop`
     # and this thread must not call shutdown().
+    # The idle seconds are these looks, not what the clock says: on Windows it goes on while the computer sleeps, and
+    # after each night the server ended under the app that had it open.
+    seen, idle = server.last_request, 0
     while not stop.wait(1):
         # The decision and the shutdown happen under the lock a request takes to be counted, so no request
         # can be admitted between "idle" and the stop: one that arrives meanwhile waits for the lock and
         # then reaches a server that is already stopping, like one that arrives just after the exit.
         # shutdown() only waits for serve_forever() to leave its loop, which never needs this lock.
         with server.busy_lock:
-            if server.busy == 0 and time.monotonic() - server.last_request >= seconds:
+            idle = 0 if server.busy or server.last_request != seen else idle + 1
+            seen = server.last_request
+            if idle >= seconds:
                 server.shutdown()
                 return
 
@@ -83,6 +98,9 @@ def _port_taken(port):
 
 
 def main(argv=None):
+    # A thread that reads files lets go of the interpreter at each one, and waits this long to have it back from one
+    # that computes: at Python's 5 ms, two pages asked for at once took five times as long as one.
+    sys.setswitchinterval(0.001)
     parser = _parser()
     try:
         args = parser.parse_args(argv)
@@ -93,6 +111,10 @@ def main(argv=None):
         return 2
     if args.idle_exit < 0:
         _message('error', f'--idle-exit {args.idle_exit} is out of range (0 or more seconds)')
+        return 2
+    token = token_given()
+    if token and not _TOKEN.fullmatch(token):
+        _message('error', f'{TOKEN_ENV} must be 32 to 256 letters, digits, - or _')
         return 2
 
     for flag, paths in (('--plan', args.plan), ('--root', args.root)):
@@ -108,7 +130,8 @@ def main(argv=None):
     catalog = reader.Catalog(plans=args.plan, roots=args.root, registry=not args.no_registry,
                              registry_dir=args.registry_dir)
     try:
-        server = make_server(catalog, HOST, args.port, quiet=args.quiet, read_only=read_only_requested(args.read_only))
+        server = make_server(catalog, HOST, args.port, quiet=args.quiet, read_only=read_only_requested(args.read_only),
+                             token=token or None)
     except OSError as exc:
         if exc.errno == errno.EADDRINUSE:
             _message('error', in_use)
@@ -120,7 +143,10 @@ def main(argv=None):
     stop = threading.Event()
     watcher = None
     try:
-        print(f'forge-ui on {url} ({len(catalog.runs())} runs)', flush=True)
+        # A program that starts the server waits for this line and gives up after a while, and to count the runs is to
+        # read each of them: with thousands on a slow disk it gave up every time. Only a person is told the number.
+        count = '' if token else f' ({len(catalog.runs())} runs)'
+        print(f'forge-ui on {url}{count}', flush=True)
         if args.open:
             webbrowser.open(url)
         # The idle window starts once we are accepting requests, after discovery and this line.

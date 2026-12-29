@@ -22,6 +22,7 @@ import time
 import urllib.parse
 
 from forge_ui import __version__, reader, server
+from forge_ui.reader import forge_posix
 
 STATIC = server.STATIC_DIR
 # what the exported page runs; every other script index.html loads is in LEFT_OUT, with the reason
@@ -62,18 +63,20 @@ _TEXT_KEYS = frozenset(('prompt', 'last', 'request', 'log_tail', 'dwarf_tail', '
 # keys that are private text only under one parent: a person's --reason on each decision (`reason` elsewhere is
 # a short machine word, such as a sweep's dropped-finding reason, and stays); the --reason of each adoption too.
 # A task header's goal and criteria are paragraphs of the prompt; the run's own `goal` (its title) stays.
-# A group's goal (the planner's line in groups.tsv) and the first line of its decision.md are private too,
-# on the run's `groups` list and on GET …/groups/<gid>. A group's title stays. A task's `decision` is an
+# A group's goal (the planner's line in groups.tsv), the first line of its decision.md and the findings it asks
+# about are private too, on the run's `groups` list and on GET …/groups/<gid>. A group's title stays. A task's `decision` is an
 # object under `tasks` (its `text` is already in _TEXT_KEYS); it is not this string.
 # A brief question's why, the choices in options, its default and the answer a person typed are private
 # only under `questions` and `parked` (`text` is already in _TEXT_KEYS). `scope`, `state` and `id` stay.
+# So are the questions of a task and what the user answered, under its `answers`.
 # A proposal's summary, diff and refusal reason are the model's prose and the patch. pid, state, scope,
 # group, hash and the truncation flag stay. `reason` under `affected` is a short machine word and stays.
 _TEXT_KEYS_UNDER = {'decisions': frozenset(('reason',)), 'adoptions': frozenset(('reason',)),
                     'adoption': frozenset(('reason',)), 'header': frozenset(('goal', 'criteria')),
-                    'groups': frozenset(('goal', 'decision')),
+                    'groups': frozenset(('goal', 'decision', 'asks')),
                     'questions': frozenset(('why', 'options', 'default', 'answer')),
                     'parked': frozenset(('why', 'options', 'default', 'answer')),
+                    'answers': frozenset(('question', 'answer')),
                     'proposals': frozenset(('summary', 'diff', 'reason'))}
 
 
@@ -162,8 +165,7 @@ class _Snapshot:
         if key != 'command' and re.fullmatch(r'(/|[A-Za-z]:[\\/])[^\n]*', text) and not text.startswith('/api/'):
             return os.path.basename(text.rstrip('/\\')) or text
         for root, name in self.roots:
-            if root in text:
-                text = text.replace(root, name)
+            text = root.sub(lambda _: name, text)
         return text
 
 
@@ -188,13 +190,14 @@ def build(catalog, key, texts=False, paths=False, now=None):
     home = os.path.expanduser('~')
     found = {}
     for root in (run.get('path'), run.get('repo')):
-        if isinstance(root, str) and root.startswith('/') and len(root) > 1:
-            for spelling in _spellings(root.rstrip('/')):
-                found.setdefault(spelling, os.path.basename(root.rstrip('/')) or root)
+        root = forge_posix.host_path(root).rstrip('/\\') if isinstance(root, str) else ''
+        if os.path.isabs(root) and os.path.basename(root):
+            for spelling in _spellings(root):
+                found.setdefault(spelling, os.path.basename(root))
     if home and home != '/':
         for spelling in _spellings(home):
             found.setdefault(spelling, '~')
-    snap.roots = sorted(found.items(), key=lambda r: -len(r[0]))
+    snap.roots = [(forge_posix.path_pattern(root), name) for root, name in sorted(found.items(), key=lambda r: -len(r[0]))]
     summary = next((r for r in catalog.runs() if r.get('key') == key), None)
     snap.api['/api/runs'] = {'runs': [snap.clean(summary)] if summary else []}
     detail = snap.add(base, required=True)

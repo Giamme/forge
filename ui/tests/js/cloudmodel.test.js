@@ -115,6 +115,12 @@ test('labels: the most important that do not overlap', () => {
   assert.deepEqual(keys, ['a', 'c']);
 });
 
+test('a label whose place is taken goes to the next of its own that is free, or is left out', () => {
+  const at = (key, x, pri, or) => ({ key, x, y: 100, w: 80, h: 20, pri, or });
+  const places = CM.labelPlaces([at('a', 100, 3), at('b', 110, 2, [{ x: 120, y: 105 }, { x: 110, y: 74 }]), at('c', 120, 1, [{ x: 130, y: 100 }])]);
+  assert.deepEqual([...places], [['a', 0], ['b', 2]]);
+});
+
 test('layout files: round trip, and anything odd is refused', () => {
   const store = { layouts: { helix: { [hex(1)]: [1, 2, 3, 99] } } };
   const file = JSON.parse(JSON.stringify(CM.serializeLayout(store, { [hex(1)]: 'r1' }, NOW)));

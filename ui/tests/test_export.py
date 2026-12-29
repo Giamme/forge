@@ -151,6 +151,12 @@ class ExportTests(unittest.TestCase):
         shown = export._Snapshot(None, 'k', texts=True, paths=True).clean(decision)
         self.assertEqual(shown['decisions'][0]['reason'], 'private note')
 
+    def test_what_a_person_answered_is_a_private_text(self):
+        kept = {'answers': [{'at': 5, 'attempt': 1, 'question': 'Which key signs it?', 'answer': 'The new one.'}]}
+        self.assertEqual(export._Snapshot(None, 'k', texts=False, paths=True).clean(kept),
+                         {'answers': [{'at': 5, 'attempt': 1, 'question': None, 'answer': None}]})
+        self.assertEqual(export._Snapshot(None, 'k', texts=True, paths=True).clean(kept), kept)
+
     def test_a_root_that_is_a_symlink_is_scrubbed_in_both_spellings(self):
         real = self.base / 'real-home'
         (real / 'out').mkdir(parents=True)
@@ -161,14 +167,22 @@ class ExportTests(unittest.TestCase):
         F.write(run / 'goal.txt', f'Read {link}/a.txt then {real}/b.txt\n')
         F.write(run / 'verification.command', f'python3 {real}/check.py --out {link}/out\n')
         catalog = reader.Catalog(plans=[run], registry=False)
-        with mock.patch.dict(os.environ, {'HOME': str(link)}):
+        with mock.patch.dict(os.environ, {'HOME': str(link), 'USERPROFILE': str(link)}):
             _, body = export.build(catalog, reader.run_key(run))
             _, shared = export.build(catalog, reader.run_key(run), paths=True)
         html = body.decode('utf-8')
         for spelling in (str(link), str(real), os.path.realpath(link)):
             self.assertNotIn(spelling, html)
         self.assertIn('python3 ~/check.py --out ~/out', html)
-        self.assertIn(str(real), shared.decode('utf-8'))
+        self.assertIn(json.dumps(str(real))[1:-1], shared.decode('utf-8'))
+
+    def test_a_run_from_windows_leaves_none_of_the_ways_its_paths_are_written(self):
+        snap = export._Snapshot(None, 'k', texts=True, paths=False)
+        snap.roots = [(export.forge_posix.path_pattern(root), name) for root, name in
+                      (('C:/Users/ann/src/shop', 'shop'), ('C:\\Users\\ann', '~'))]
+        for text, want in (('npm test --prefix C:/Users/ann/src/shop', 'npm test --prefix shop'),
+                           ('bash /c/Users/ann/check.sh --out C:\\Users\\ann\\out', 'bash ~/check.sh --out ~\\out')):
+            self.assertEqual(snap.clean({'command': text}), {'command': want})
 
     def test_a_strange_run_id_makes_a_plain_file_name(self):
         run = self.base / 'odd'

@@ -12,6 +12,9 @@ What forge never does to your branch and working tree, what it refuses to run on
   branches and the `forge/<run-id>-integration` branch — branches forge created for itself.
   Never your branch, never a push. Your branch and working tree are untouched for the whole
   run.
+- The repository's commit hooks (`pre-commit`, `commit-msg`, `prepare-commit-msg`, `pre-merge-commit`)
+  do not run on the commits and merges forge makes, and those of a run are not signed: see
+  [commit hooks and signatures](#commit-hooks-and-signatures).
 - Bypass flags are never added on forge's own initiative. `--yolo-dwarf` / `--yolo-qa` remove
   whatever fence forge put around a role, so that choice is always explicit and visible. How
   much fence there is without them depends on the harness: forge sets an OS sandbox only on
@@ -21,7 +24,8 @@ What forge never does to your branch and working tree, what it refuses to run on
   worktrees, which is why worktrees are mandatory there rather than an optimization.
 - A failed task's branch and worktree are **never** deleted — they're the only record of what
   went wrong and the only thing to retry from. A successful task's worktree is removed only
-  after `results.tsv` is written and read back.
+  after `results.tsv` is written and read back. Of a link in it, such as one to the project's
+  `node_modules`, only the link goes, on Windows (`mklink /J`) too.
 - QA runs in a disposable repository. Mutations to the source or review snapshot invalidate
   acceptance. Disabled editing tools alone do not prevent writes through Bash.
 - A review snapshot is as large as the repository's tree, so forge removes it once its review
@@ -45,7 +49,7 @@ passes.
 | Harness | Dwarf without yolo | Reviewer (QA, planner) without yolo | What yolo changes |
 |---|---|---|---|
 | codex | `--approve-for-me`: commands run inside the sandbox your codex configuration gives `codex exec`; forge does not choose one | **read-only sandbox**: reads everything, writes only its own temp dir, no edits to the tree | drops the sandbox and approvals (`--dangerously-bypass-approvals-and-sandbox`) |
-| claude, openclaude | `--permission-mode acceptEdits --allowedTools Bash`: edits plus an unrestricted shell | the same shell, with `Edit`, `Write` and `NotebookEdit` disabled; it can still write through Bash | `--dangerously-skip-permissions`: every tool, no prompts |
+| claude, openclaude | `--permission-mode acceptEdits --allowedTools Bash Read`: edits, an unrestricted shell and any file it can read | the same shell, with `Edit`, `Write` and `NotebookEdit` disabled; it can still write through Bash | `--dangerously-skip-permissions`: every tool, no prompts |
 | opencode | `--auto`, always: every tool, including the shell | `--auto --agent plan`: opencode's read-only agent, not a permission boundary | nothing for the dwarf (it already has `--auto`); a reviewer loses `--agent plan` |
 | grok | `--permission-mode acceptEdits --allow Bash`: edits plus an unrestricted shell | the same shell, with `Edit` and `Write` denied; it can still write through Bash | `--always-approve`: every tool, no prompts |
 | antigravity | `--mode accept-edits`: edits, but **no shell command at all** (a denied command aborts the run) | `--mode plan`: reads only, no shell | `--dangerously-skip-permissions`: the only way to run commands |
@@ -53,8 +57,43 @@ passes.
 What protects your work whatever the harness: a dwarf works in a worktree or on your uncommitted
 tree as described above, a reviewer works on a disposable snapshot, and forge fingerprints the
 tree before and after each review, so a reviewer that changed what it was judging does not pass.
+The exception is [fixes in review](reviews.md#fixes-in-review-opt-in), which the built-in profiles
+turn on: the reviewer then has the dwarf's permissions in its own snapshot, may repair the small
+findings it confirms there, and forge takes the repair (one more commit on the task's branch, or an
+uncommitted change in a solo run) only when it is small and is what the findings report.
+`--no-review-fixes` turns it off.
 None of that stops a shell command from writing elsewhere on your machine. If you need that, run
 the harness inside its own sandbox (a container, or the harness's sandbox setting).
+
+## Commit hooks and signatures
+
+A run commits each attempt and merges each task by itself, on its own branches and in its own worktrees, for the
+review and the checks to judge. That is a record forge keeps, not a commit a person makes, so what your repository sets
+up for those stays out of it:
+
+- **Commit hooks do not run.** A worktree may lack what they call (`node_modules`), a `commit-msg` hook would
+  refuse forge's own messages, and one that formats files (black, Prettier, lint-staged) would change them after the
+  reviewer's diff was taken. A hook kept in the repository (`.husky/pre-commit`) could also be one the task has just
+  written. `plan` names the hooks it finds. **What they check goes unchecked unless your check command runs it**:
+  `--verify 'npm test && npx eslint .'`, or `pre-commit run --all-files` in `.forge/verify`.
+- **Commits are not signed**, whatever `commit.gpgsign` says: a signature would say that you made them, and could
+  ask for a passphrase while nobody is there. The one that `integrate` makes on your own branch is yours, and is
+  signed when you sign your commits. If git cannot make it, nothing changes in your branch and the reason is in
+  `integrate-*/merge.log`; in the dashboard, "Open a terminal" has the merge typed for you.
+- **`post-checkout` does run** in every new worktree, for it may be what sets one up. If it fails, forge goes on.
+- **Merges are in your name**, or in forge's where git knows none for you.
+
+`FORGE_COMMIT_HOOKS=on` in forge's environment leaves hooks and signatures to git, as for any commit. A commit that a
+hook then refuses fails its task (`ERROR`), with the hook's words in `tasks/<id>/commit.out`.
+
+## Your own git settings
+
+What git prints in a run is for forge and the agents to read: the patch that a reviewer judges, the names of what changed.
+So forge asks for it as git writes it by default, whatever your `~/.gitconfig` says of prefixes (`diff.mnemonicPrefix`,
+`diff.noprefix`), colors, a diff viewer (`diff.external`, `textconv`), lines of context, signatures in a log or new files left
+out of a status. Your name, your signature on the merge into your branch, line endings and filters such as Git LFS go by
+your settings as ever, and so does each `git` that an agent or your check command runs. If you take in signed commits only
+(`merge.verifySignatures`), `integrate` keeps to it and does not make the merge, for forge's commits are not signed.
 
 ## Preconditions
 
@@ -79,7 +118,8 @@ CLI help. Solo and parallel runners preflight the whole selected pipeline before
 These checks do not establish authentication, billing or live model availability.
 
 Use `forge-parallel.sh run <plan> --verify 'your check command'` or put the command in
-`.forge/verify` to verify the combined result. Output and exit status are saved with the plan.
+`.forge/verify` to verify the combined result. Of a file with several commands, one on each line, all have to pass.
+Output and exit status are saved with the plan.
 Integration checks a candidate containing the current user branch before updating it. A missing
 command is reported as UNVERIFIED; a failing configured check blocks integration. The project's
 own test suites that the command does not run are named as warnings (advisory), and a failing

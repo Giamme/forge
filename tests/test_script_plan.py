@@ -25,7 +25,7 @@ PREFLIGHT = r'''
 source_text="$(sed '/^# --- main/,$d' "$SKILL/scripts/forge-parallel.sh" | sed "s|^SELF=.*|SELF=$SKILL/scripts/forge-parallel.sh|; s|^SKILL_DIR=.*|SKILL_DIR=$SKILL|")"
 SKILL_DIR="$SKILL"
 eval "$source_text"
-preflight_plan "$1"
+preflight_plan "$@"
 '''
 
 SCRIPT_LINE = 'scripted tasks: 1 (gen) run tasks/<id>/run; no implementer model'
@@ -245,15 +245,35 @@ class ScriptPlanTests(unittest.TestCase):
         self.assertTrue(any(line.startswith('note: ') and 'haiku:max' in line for line in notes))
         self.assertFalse(any('script' in line for line in notes))
 
+    def preflight(self, plan, *extra):
+        return subprocess.run(['bash', '-c', PREFLIGHT, 'preflight', str(plan), *extra], cwd=self.repo,
+                              env=dict(self.env, SKILL=str(ROOT)), text=True,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+
+    def test_preflight_checks_side_by_side_and_prints_in_order_up_to_the_first_failure(self):
+        rows = [('one', '-', 'low', 'a.txt', 'sol', 'opus'), ('two', '-', 'low', 'b.txt', 'sonnet', 'opus')]
+        p = self.new_plan(rows)
+        (p / 'planner').write_text('sonnet\n')
+        # The planner is asked for twice, by the plan and by --auto-split, and checked once.
+        r = self.preflight(p, 'planner', 'sonnet', 'dwarf', 'sol', 'dwarf', 'opus')
+        self.assertEqual(r.returncode, 0, r.stdout)
+        said = [line for line in r.stdout.splitlines() if line.startswith(('role=', 'alias='))]
+        self.assertEqual(said, ['role=dwarf', 'alias=sol', 'role=qa', 'alias=opus', 'role=dwarf', 'alias=sonnet',
+                                'role=planner', 'alias=sonnet', 'role=dwarf', 'alias=opus'])
+        rows[0] = (*rows[0][:5], 'opus::openclaude')                     # not installed here
+        r = self.preflight(self.new_plan(rows))
+        self.assertEqual(r.returncode, 3, r.stdout)
+        self.assertIn('alias=sol', r.stdout)
+        self.assertIn('openclaude', r.stdout)
+        self.assertNotIn('alias=sonnet', r.stdout)
+
     def test_preflight_skips_the_dwarf_doctor_for_script(self):
         p = self.new_plan([
             ('gen', '-', 'low', 'a.txt', 'script', 'sonnet'),
             ('impl', '-', 'low', 'b.txt', 'sol', 'opus'),
         ])
         self.executable(p, 'gen')
-        r = subprocess.run(['bash', '-c', PREFLIGHT, 'preflight', str(p)], cwd=self.repo,
-                           env=dict(self.env, SKILL=str(ROOT)), text=True,
-                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        r = self.preflight(p)
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertEqual(r.stdout.count('role=dwarf'), 1, r.stdout)
         self.assertEqual(r.stdout.count('role=qa'), 2, r.stdout)

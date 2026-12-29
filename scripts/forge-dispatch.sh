@@ -18,15 +18,22 @@
 #                                  messages while it runs (stream-json input fed by forge-control.py)
 #   forge-dispatch.sh side  <spec> --prompt-file <f> [--repo <dir>] [--run-dir <d>] [--yolo] [--dry-run]
 #                                  read-only; a brief or summary dispatch (default effort low)
+#   forge-dispatch.sh side <spec> ... --continue-session <id>   continue that session (claude, openclaude,
+#                                  codex): the prompt goes as it is, with no preamble (forge run chat)
 #   any role: [--no-ripwire] [--ripwire-query-file <requirements>]
 #   any role: [--timeout <seconds>]   0 disables the watchdog
+#   any role: [--stream]           claude, openclaude: the log gets the answer's text as it is written
+#                                  (--include-partial-messages), so a caller can show it coming. Other
+#                                  harnesses, and a CLI that does not advertise the flag, run as before
 #   any role: [--service-tier fast]   codex and claude only; any other harness exits 3
 #                                  before it runs. doctor --spec takes the same option.
-#   qa: [--image <file>]...         images for the reviewer (#272: a UI task's captures). codex gets them
-#                                  attached (--image); a codex whose help lacks the flag, and every other
-#                                  harness, reads the files the prompt lists instead
-#   dwarf, qa: [--agent-spec <file>]  the attempt's agent and skills (#238; forge-skillset.py spec writes
-#                                  it): exits 3 before the harness starts when the harness cannot load them
+#   any role: [--image <file>]...   pictures for the model: a UI task's captures for a reviewer (#272), what the
+#                                  user attached to a message (forge run chat). codex gets them attached
+#                                  (--image); a codex whose help lacks the flag, and every other harness,
+#                                  reads the files the prompt lists instead
+#   any role: [--agent-spec <file>]   the attempt's agent, skills (#238; forge-skillset.py spec writes it) and
+#                                  tools servers (forge run chat --setup): exits 3 before the harness starts
+#                                  when the harness cannot have them
 #   forge-dispatch.sh doctor --spec <spec> [--role dwarf|qa|planner|side] [--service-tier fast]
 #                                  A measured slowdown is `forge: note: …` on stderr, never in
 #                                  the resolved block. A plain dispatch does not print it.
@@ -52,6 +59,13 @@
 #                                  result may stay silent before forge ends the harness (an open
 #                                  background task keeps it up); default 1800, 0 = off. Either way
 #                                  a dispatch killed after that result is not a timeout.
+#              FORGE_SESSION_TOOLS claude/openclaude: `lean` (default) gives a role only the built-in
+#                                  tools a worker uses (LEAN_TOOLS below); `full` the CLI's whole set,
+#                                  with its web, sub-agent and skill tools. A role with an agent or
+#                                  forced skills always gets the whole set
+#              FORGE_CACHE_TTL     claude: how long a session's prompt cache lives: 5m (default for
+#                                  every session but the chat), 1h, or cli = the CLI's own choice. A
+#                                  lifetime chosen in the CLI's environment variables stays
 #              FORGE_LIVE_STEER    off = never run an implementer live, --steer or not (default on)
 #              FORGE_LIVE_GRACE    live steering: seconds of silence after the final result, with no
 #                                  background task open, before forge ends the harness (default 10;
@@ -297,15 +311,27 @@ case "$ROLE" in dwarf|qa|planner|side) ;; *) die "unknown role '$ROLE' (expected
 # can edit the diff is no longer an independent check of it, a planner that edits
 # has quietly become the dwarf, and a side dispatch (a brief or a summary) must
 # not touch the work it is reading. They share one permission profile.
-read_only_role() { case "$ROLE" in qa|planner|side) return 0 ;; *) return 1 ;; esac; }
+# FIXES=1 (--fixes, role qa): the reviewer repairs its own copy of the change, so it gets the implementer's
+# permissions there. What may reach the task is forge's decision, never the harness's (forge_take_fixes).
+FIXES=0
+scratch_role() { case "$ROLE" in qa|planner|side) return 0 ;; *) return 1 ;; esac; }   # it gets a temp dir of its own
+read_only_role() { [ "$FIXES" != 1 ] && scratch_role; }
+# The built-in tools of a Claude Code session forge dispatches. Every tool's description is sent with every
+# turn: the CLI's whole set, with the list of installed skills that comes with the Skill tool, opened each
+# session at about 27,000 tokens and this list opens it at 8,500. Over 2,155 implementer and reviewer sessions of
+# the benches (docs/bench-loop.md) workers used Bash, Read, Edit and Write; any other tool, fewer than 45 times.
+# ToolSearch stays so that the user's own MCP tools are still found, and Skill is added where the repository has
+# skills of its own. A read-only role loses the edit tools below.
+LEAN_TOOLS="Bash,Read,Edit,Write,Glob,Grep,NotebookEdit,ToolSearch"
+LEAN=0
 [ $# -ge 1 ] || die "role '$ROLE' needs a spec, e.g. sol:xhigh:openclaude"
 SPEC="$1"; shift
 
 RIPWIRE_QUERY=""
 OUTPUT=full
 REPO="$PWD"; RUN_DIR=""; PROMPT_FILE=""; YOLO=0; DRY=0; REVIEW_BASE=""; PROMPT_VIA_STDIN=0; NATIVE_REVIEW=0; CONTINUE_ID=""; CONTINUE_GIVEN=0; AGY_TIMEOUT="30m"; TIMEOUT_FLAG=""; SERVICE_TIER=""
-LIVE=0; LIVE_PLAN=""; LIVE_TASK=""; LIVE_ATTEMPT=""
-AGENT_SPEC=""; AGENT_ARGS=(); AGENT_ENV=()
+LIVE=0; LIVE_PLAN=""; LIVE_TASK=""; LIVE_ATTEMPT=""; STREAM=0
+AGENT_SPEC=""; AGENT_ARGS=(); AGENT_ENV=(); AGENT_READS=0
 IMAGES=()
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -322,6 +348,8 @@ while [ $# -gt 0 ]; do
     --timeout)      TIMEOUT_FLAG="${2:?--timeout needs a value in seconds, 0 to disable}"; shift 2 ;;
     --service-tier) [ $# -ge 2 ] || die "--service-tier needs a value"; [ "$2" = fast ] || die "--service-tier accepts only fast"; SERVICE_TIER=fast; shift 2 ;;
     --yolo)         YOLO=1; shift ;;
+    --stream)       STREAM=1; shift ;;
+    --fixes)        FIXES=1; shift ;;
     --dry-run)      DRY=1; shift ;;
     --steer)        [ $# -ge 4 ] || die "--steer needs a plan dir, a task id and an attempt number"
                     LIVE_PLAN="$2"; LIVE_TASK="$3"; LIVE_ATTEMPT="$4"; shift 4 ;;
@@ -374,14 +402,18 @@ else
   MODEL="$ALIAS"; CEILING="-"; PASSTHRU=1
 fi
 
+if [ "$FIXES" = 1 ] && { [ "$ROLE" != qa ] || [ "$NATIVE_REVIEW" = 1 ]; }; then
+  die "--fixes goes with the qa role, and not with --native-review"
+fi
 if [ "$NATIVE_REVIEW" = 1 ] && { [ "$ROLE" != qa ] || [ "$HARNESS" != codex ]; }; then
   die "--native-review requires QA on codex"
 fi
 if [ "$CONTINUE_GIVEN" = 1 ]; then
   # codex's `exec resume` takes no sandbox flag, so only a read-only reviewer continues there:
   # an implementer's write access would rest on a config override nothing verifies.
-  [ "$NATIVE_REVIEW" != 1 ] && case "$ROLE:$HARNESS" in qa:codex|qa:claude|qa:openclaude|dwarf:claude|dwarf:openclaude) true ;; *) false ;; esac \
-    || die "--continue-session needs the qa role on codex, claude or openclaude, or the dwarf role on claude or openclaude, without --native-review"
+  # side is read-only too: forge run chat continues its conversation there.
+  [ "$NATIVE_REVIEW" != 1 ] && case "$ROLE:$HARNESS" in qa:codex|qa:claude|qa:openclaude|side:codex|side:claude|side:openclaude|dwarf:claude|dwarf:openclaude) true ;; *) false ;; esac \
+    || die "--continue-session needs the qa or side role on codex, claude or openclaude, or the dwarf role on claude or openclaude, without --native-review"
   case "$CONTINUE_ID" in ''|*[!A-Za-z0-9-]*) die "--continue-session id must be letters, digits and '-' only" ;; esac
   [ "${#CONTINUE_ID}" -ge 8 ] && [ "${#CONTINUE_ID}" -le 128 ] || die "--continue-session id must be 8 to 128 characters"
 fi
@@ -476,6 +508,36 @@ if [ "$LIMIT_SOURCE" = registry ] || [ "$LIMIT_SOURCE" = default ]; then
   fi
 fi
 
+# --- what a claude or openclaude session carries ---------------------------------
+case "${FORGE_SESSION_TOOLS:-lean}" in
+  lean)
+    case "$HARNESS" in claude|openclaude) [ -n "$AGENT_SPEC" ] || LEAN=1 ;; esac
+    # A repository that keeps skills of its own wrote them for whoever works in it.
+    # From inside the folder: a [ in the path of the repository would be read as part of the pattern.
+    [ "$LEAN" != 1 ] || ! (cd "$REPO/.$HARNESS/skills" 2>/dev/null && compgen -G '*/SKILL.md' >/dev/null) || LEAN_TOOLS="$LEAN_TOOLS,Skill" ;;
+  full) ;;
+  *) die "FORGE_SESSION_TOOLS must be lean or full" ;;
+esac
+
+# --- how long a claude session's prompt cache lives -----------------------------
+# On a subscription the CLI keeps the cache for an hour and pays more for every write. That suits a person who comes
+# back to a session; a role forge dispatches works without a break, and with five minutes the same runs cost 14 to 19%
+# less (docs/bench-loop.md). The chat (--stream) is the one session a person may leave for a while.
+CACHE_TTL=""
+case "${FORGE_CACHE_TTL:-}" in
+  '') [ "$STREAM" = 1 ] || [ -n "${CLAUDE_CODE_PROMPT_CACHE_TTL:-}${ENABLE_PROMPT_CACHING_1H:-}${FORCE_PROMPT_CACHING_5M:-}" ] || CACHE_TTL=5m ;;
+  5m|1h) CACHE_TTL="$FORGE_CACHE_TTL" ;;
+  cli) ;;
+  *) die "FORGE_CACHE_TTL must be 5m, 1h or cli" ;;
+esac
+[ "$HARNESS" = claude ] || CACHE_TTL=""
+
+# --- what the commands of a claude session read ---------------------------------
+# An end instead of a wait: forge-agent-shell.sh says why. A file somebody chose stays, and so does Windows, where
+# this was never tried.
+AGENT_SHELL=""
+[ "$HARNESS" != claude ] || [ -n "${CLAUDE_ENV_FILE:-}" ] || forge_is_windows || AGENT_SHELL="$SKILL_DIR/scripts/forge-agent-shell.sh"
+
 # --- the grace after a final result (#110) --------------------------------------
 # claude and openclaude stay up while a background task of the session is open, even after the
 # model's final result. Once the log ends in that result and stays silent this long, forge ends
@@ -522,20 +584,29 @@ ATTEMPT=""
 if [ "$PREFLIGHT" != 1 ] && [ "$DRY" != 1 ]; then
   ATTEMPT="$(python3 "$RUNTIME" begin "$RUN_DIR" "$ROLE")" || exit 3
   rm -f "$RUN_DIR/$ROLE.last" "$RUN_DIR/$ROLE.log" "$RUN_DIR/$ROLE.clock" "$RUN_DIR/$ROLE.resolved" "$RUN_DIR/$ROLE.cmd" "$RUN_DIR/$ROLE.timedout" "$RUN_DIR/$ROLE.settled" "$RUN_DIR/$ROLE.infra" "$RUN_DIR/$ROLE.cutoff" "$RUN_DIR/$ROLE.orphans" "$RUN_DIR/$ROLE.session" "$RUN_DIR/$ROLE.continue" "$RUN_DIR/$ROLE.harness" "$RUN_DIR/$ROLE.tracked" "$RUN_DIR/$ROLE.skills"
-  trap 'exit 143' TERM
-  trap 'exit 130' INT
+  # Between the start of the harness and the note of its pid the cleanup below has nothing to stop, and the harness
+  # would go on without its dispatch: a signal that comes while it is being started is kept until the pids are in.
+  starting=0 signalled=""
+  on_signal() { # on_signal <exit code>
+    if [ "$starting" = 1 ]; then signalled="$1"; else exit "$1"; fi
+  }
+  trap 'on_signal 143' TERM
+  trap 'on_signal 130' INT
   # GUARD_ON is 1 only when the harness was started in its own process group (see the
   # launch below), in which case $hpid is also the group id and the whole group is
   # signalled. Every wait here is bounded: this runs on the way out of an interrupted
   # dispatch and must not be the thing that hangs it.
   exit_cleanup() {
-    [ -z "${tpid:-}" ] || kill -TERM "$tpid" 2>/dev/null
+    # A second signal must not cut this short: Ctrl-C twice, or a shadow review's dispatch, which gets one with its
+    # task's group and one from forge-shadow.py.
+    trap '' TERM INT
+    [ -z "${tpid:-}" ] || forge_kill "$tpid" TERM
     # Live steering: the feeder ends with its harness; its unsent messages go back to the queue.
     [ "${LIVE:-0}" != 1 ] || [ -z "${FEED_STOP:-}" ] || { : > "$FEED_STOP"; } 2>/dev/null
     local _hw="${hwinpid:-${hpid:-}}"
     if [ -n "${hpid:-}" ] && kill -0 "$hpid" 2>/dev/null; then
       [ "${GUARD_ON:-0}" != 1 ] || forge_kill_group "$hpid" TERM
-      forge_kill_children "$hpid" TERM; kill -TERM "$hpid" 2>/dev/null
+      forge_kill_children "$hpid" TERM; forge_kill "$hpid" TERM
       if [ "${GUARD_ON:-0}" = 1 ]; then
         sleep 1; forge_kill_group "$hpid" KILL
         # what it started in sessions of their own (#129)
@@ -546,9 +617,10 @@ if [ "$PREFLIGHT" != 1 ] && [ "$DRY" != 1 ]; then
       python3 "$GUARD" reap "$_hw" "$RUN_DIR/$ROLE.orphans" --tracked "$RUN_DIR/$ROLE.tracked" >/dev/null 2>&1
     fi
     for watcher in ${wpid:-} ${spid:-}; do forge_kill_children "$watcher" TERM; kill "$watcher" 2>/dev/null; done
-    [ -z "${cpid:-}" ] || kill "$cpid" 2>/dev/null
+    [ -z "${cpid:-}" ] || forge_kill "$cpid"
     rm -f "$RUN_DIR/$ROLE.harness" "$RUN_DIR/$ROLE.tracked"
     case "${ROLE_TMP:-}" in "$RUN_DIR"/.*-tmp.*) [ ! -d "$ROLE_TMP" ] || rm -rf -- "$ROLE_TMP" ;; esac
+    trap - TERM INT
   }
   # What the EXIT trap's `finish` archives. Pessimistic until an outcome is known, so every
   # path out of a continue request (a signal, a usage error after this point) leaves a record.
@@ -611,8 +683,9 @@ fi
 # A continued session remembers the earlier round, including its instructions. $ROLE.prompt
 # records what was sent, so the preamble goes into the file itself. A continued implementer's
 # work is exactly as it left it (forge-parallel.sh continues only then), so it need not re-read
-# it; a continued reviewer is looking at changed work.
-if [ -n "$CONTINUE_ID" ]; then
+# it; a continued reviewer is looking at changed work. A continued side dispatch is a conversation
+# going on (forge run chat): its caller writes the whole prompt, so nothing goes before it.
+if [ -n "$CONTINUE_ID" ] && [ "$ROLE" != side ]; then
   continued_prompt="$(mktemp "$RUN_DIR/.prompt.XXXXXX")" || die "cannot create continued prompt"
   {
     if [ "$ROLE" = dwarf ]; then
@@ -640,6 +713,12 @@ if [ -n "$AGENT_SPEC" ]; then
     --run-dir "$RUN_DIR" --repo "$REPO" --prompt "$PROMPT_FILE" || exit 3
   while IFS= read -r -d '' _agent_item; do AGENT_ARGS+=("$_agent_item"); done < "$RUN_DIR/$ROLE.skillset/argv"
   while IFS= read -r -d '' _agent_item; do AGENT_ENV+=("$_agent_item"); done < "$RUN_DIR/$ROLE.skillset/env"
+  # An agent held to reading (forge_skillset.py, `"commands": "read"`): claude, openclaude and grok take
+  # other flags for it below, and every other harness has what it needs in the lines above.
+  if [ -f "$RUN_DIR/$ROLE.skillset/reads" ]; then
+    { read_only_role && [ "$YOLO" != 1 ]; } || die "an agent that only reads cannot implement or run with --yolo" 3
+    AGENT_READS=1
+  fi
 fi
 cp "$PROMPT_FILE" "$RUN_DIR/$ROLE.delivered"
 case "$HARNESS" in opencode|antigravity) PROMPT="$(cat "$PROMPT_FILE")" ;; esac
@@ -649,13 +728,26 @@ case "$HARNESS" in opencode|antigravity) PROMPT="$(cat "$PROMPT_FILE")" ;; esac
 # and writes only ROLE_TMP (#148). The sandbox mode stays as the fallback: a codex that does not
 # know profiles keeps a plain read-only sandbox. Probed with `codex sandbox -P` and
 # `codex debug prompt-input` (0.164): the profile wins, and the repository stays read-only.
+# What needs an approval is refused at once either way: nobody is there to give one.
 codex_read_only() {
-  CMD+=(-c 'sandbox_mode="read-only"')
+  local path item
+  CMD+=(-c 'sandbox_mode="read-only"' -c 'approval_policy="never"')
+  # An agent held to reading brings a profile of its own, for the project alone (codex_profile in forge_skillset.py).
+  for item in ${AGENT_ARGS[@]+"${AGENT_ARGS[@]}"}; do
+    case "$item" in default_permissions=*) return 0 ;; esac
+  done
   [ -n "$ROLE_TMP" ] || return 0
-  local path="${ROLE_TMP//\\/\\\\}"
+  path="${ROLE_TMP//\\/\\\\}"
   path="${path//\"/\\\"}"
   CMD+=(-c 'default_permissions="forge-read-only"'
         -c "permissions.forge-read-only.filesystem={\"/\"=\"read\", \"$path\"=\"write\"}")
+}
+
+# A codex that has a flag for the effort (0.180) warns of its older name in every session (preflight_command asks).
+EFFORT_FLAG=0
+codex_effort() {
+  [ -n "$EFFORT" ] || return 0
+  if [ "$EFFORT_FLAG" = 1 ]; then CMD+=(--effort "$EFFORT"); else CMD+=(-c "model_reasoning_effort=$EFFORT"); fi
 }
 
 # A UI task's captures for a codex reviewer (#272), right after the subcommand: --image takes several
@@ -689,7 +781,7 @@ build_cmd() {
         # actually asked for. `codex exec review` also has no --cd, hence the
         # subshell cd below.
         CMD=(codex exec review --json -m "$MODEL" --skip-git-repo-check -o "$D_LAST")
-        [ -n "$EFFORT" ] && CMD+=(-c "model_reasoning_effort=$EFFORT")
+        codex_effort
         [ "$SERVICE_TIER" = fast ] && CMD+=(-c "service_tier=fast")
         if [ -n "$REVIEW_BASE" ]; then CMD+=(--base "$REVIEW_BASE"); else CMD+=(--uncommitted); fi
         if [ "$YOLO" = 1 ]; then CMD+=(--dangerously-bypass-approvals-and-sandbox); fi
@@ -702,7 +794,7 @@ build_cmd() {
         case "$CONTINUE_ID" in -*) ;; *) CMD+=("$CONTINUE_ID") ;; esac
         codex_images
         CMD+=(--json -m "$MODEL" --skip-git-repo-check -o "$D_LAST")
-        [ -n "$EFFORT" ] && CMD+=(-c "model_reasoning_effort=$EFFORT")
+        codex_effort
         [ "$SERVICE_TIER" = fast ] && CMD+=(-c "service_tier=fast")
         if [ "$YOLO" = 1 ]; then CMD+=(--dangerously-bypass-approvals-and-sandbox)
         else codex_read_only; fi
@@ -714,11 +806,11 @@ build_cmd() {
         CMD=(codex exec)
         codex_images
         CMD+=(--json -m "$MODEL" -C "$D_REPO" --skip-git-repo-check -o "$D_LAST")
-        [ -n "$EFFORT" ] && CMD+=(-c "model_reasoning_effort=$EFFORT")
+        codex_effort
         [ "$SERVICE_TIER" = fast ] && CMD+=(-c "service_tier=fast")
         # --approve-for-me and --dangerously-bypass-... are mutually exclusive.
         if [ "$YOLO" = 1 ]; then CMD+=(--dangerously-bypass-approvals-and-sandbox)
-        elif [ "$ROLE" = "dwarf" ]; then CMD+=(--approve-for-me)
+        elif ! read_only_role; then CMD+=(--approve-for-me)
         else codex_read_only; fi
         CMD+=(${AGENT_ARGS[@]+"${AGENT_ARGS[@]}"})   # an agent's skill overrides (#238)
         CMD+=(-)
@@ -730,12 +822,16 @@ build_cmd() {
       # puts it outside the harness's default reach — without this the agent
       # refuses to open the very artifacts forge just wrote for it.
       CMD=("$HARNESS" -p --model "$MODEL" --add-dir "$D_RUN_DIR")
+      # Variadic too, so a flag always follows it.
+      [ "$LEAN" != 1 ] || CMD+=(--tools "$LEAN_TOOLS")
       # An agent's skills folder and settings (#238), before the variadic flags below.
       CMD+=(${AGENT_ARGS[@]+"${AGENT_ARGS[@]}"})
       # One JSON message per line: what the agent said and every tool call, so the run keeps
       # its conversation (forge-ui reads it), ending in the `result` line forge-runtime.py
       # takes the final message and the tokens from. stream-json needs --verbose with -p.
       CMD+=(--output-format stream-json --verbose)
+      # --stream: the answer's text, as it is written, as stream_event lines in the log.
+      [ "$STREAM" != 1 ] || CMD+=(--include-partial-messages)
       # Live steering (#252): the prompt and later messages come as stream-json user messages, and
       # the log replays each one where the CLI took it in (forge-ui shows them in the conversation).
       [ "$LIVE" != 1 ] || CMD+=(--input-format stream-json --replay-user-messages)
@@ -752,6 +848,12 @@ build_cmd() {
       esac
       if [ "$YOLO" = 1 ]; then
         CMD+=(--dangerously-skip-permissions)
+      elif [ "$AGENT_READS" = 1 ]; then
+        # In the default mode, with nobody to ask, the CLI refuses what it would ask for: any command but its
+        # own list of those that read, and a file outside the repository and the run dir. Probed with claude
+        # 2.1.357 and a stand-in API: `touch`, `rm`, `node -e` and a `cat` of a file elsewhere are refused;
+        # `git log`, `grep`, Read and the tools servers' tools answer.
+        CMD+=(--permission-mode default --disallowed-tools "Edit,Write,NotebookEdit")
       else
         # `acceptEdits`, not `auto`. Re-measured against this machine's CLIs:
         # acceptEdits allows both Edit and Bash, whereas `auto` allows Bash but
@@ -767,7 +869,9 @@ build_cmd() {
         # and then stalls on "awaiting approval to run pytest" without ever
         # verifying it. acceptEdits plus an explicit Bash allowance gives both, and
         # QA's --disallowed-tools below still overrides the edit permission.
-        CMD+=(--allowedTools "Bash")
+        # Read, because Bash can print any file but shows no image: an agent that takes a
+        # screenshot of its work in /tmp was refused the look at it.
+        CMD+=(--allowedTools "Bash" "Read")
         # Disable editing tools as defense in depth. Bash can still write files;
         # runners use disposable snapshots and fingerprint checks for acceptance.
         read_only_role && CMD+=(--disallowed-tools "Edit,Write,NotebookEdit")
@@ -825,6 +929,9 @@ build_cmd() {
       else CMD+=(--background-wait-timeout "$LIMIT"); fi
       if [ "$YOLO" = 1 ]; then
         CMD+=(--always-approve)
+      elif [ "$AGENT_READS" = 1 ]; then
+        # Its own list of commands that read, and what the agent's rules allow (forge_skillset.py).
+        CMD+=(--permission-mode dontAsk --deny Edit --deny Write ${AGENT_ARGS[@]+"${AGENT_ARGS[@]}"})
       else
         CMD+=(--permission-mode acceptEdits --allow Bash)
         # A deny rule beats the mode and every allow, so a reviewer keeps its shell for
@@ -845,12 +952,15 @@ build_cmd() {
 # its shape.
 ROLE_TMP=""
 D_ROLE_TMP=""
-if read_only_role; then
+if scratch_role; then
   if [ -n "$ATTEMPT" ]; then
     ROLE_TMP="$(mktemp -d "$RUN_DIR/.$ROLE-tmp.XXXXXX")" || ROLE_TMP=""
   else
     ROLE_TMP="$RUN_DIR/.$ROLE-tmp.XXXXXX"
   fi
+  # An agent that only reads may write there and nowhere else, so it does not go without one: its harness would take the
+  # computer's own temporary folder.
+  [ -n "$ROLE_TMP" ] || [ "$AGENT_READS" != 1 ] || die "cannot make the temporary folder of an agent that only reads"
   D_ROLE_TMP="$ROLE_TMP"
   [ -z "$ROLE_TMP" ] || ! forge_is_windows || D_ROLE_TMP="$(forge_host_path "$ROLE_TMP")"
 fi
@@ -859,6 +969,15 @@ build_cmd
 # Offline validation uses the exact command recipe, never a model request.
 capability_help() { # capability_help <binary> <help args...>
   python3 "$RUNTIME" help "${FORGE_CAPABILITY_CACHE:-$RUN_DIR/capabilities}" "$REGISTRY" "${BASH_SOURCE[0]}" "$@"
+}
+# The same text in the caller's $help. Several checks below need one harness's --help: it is read once.
+HELP_FOR=""; HELP_TEXT=""
+read_help() { # read_help <binary> <help args...>
+  if [ "$HELP_FOR" != "$*" ]; then
+    help="$(capability_help "$@")" || { help=""; return 1; }
+    HELP_FOR="$*"; HELP_TEXT="$help"
+  fi
+  help="$HELP_TEXT"
 }
 # Prints the first flag of CMD the help text does not advertise; fails when all are.
 unadvertised_flag() { # unadvertised_flag <help text>
@@ -894,7 +1013,7 @@ preflight_command() {
   esac
   # A CLI that does not advertise the stream-json input runs as before, without live steering.
   if [ "$LIVE" = 1 ]; then
-    help="$(capability_help "$bin" --help 2>/dev/null)" || help=""
+    read_help "$bin" --help 2>/dev/null
     for flag in --input-format --replay-user-messages; do
       printf '%s\n' "$help" | grep -E -- "(^|[[:space:],|])$flag([=[:space:],|]|$)" >/dev/null && continue
       LIVE=0; build_cmd
@@ -902,13 +1021,38 @@ preflight_command() {
       break
     done
   fi
+  # A CLI that does not advertise --tools runs with its whole set, as before.
+  if [ "$LEAN" = 1 ]; then
+    read_help "$bin" --help 2>/dev/null
+    if ! printf '%s\n' "$help" | grep -E -- "(^|[[:space:],|])--tools([=[:space:],|]|$)" >/dev/null; then
+      LEAN=0; build_cmd
+    fi
+  fi
+  # A CLI that does not advertise partial messages answers whole, as without --stream.
+  if [ "$STREAM" = 1 ]; then
+    case "$HARNESS" in
+      claude|openclaude)
+        read_help "$bin" --help 2>/dev/null
+        if ! printf '%s\n' "$help" | grep -E -- "(^|[[:space:],|])--include-partial-messages([=[:space:],|]|$)" >/dev/null; then
+          STREAM=0; build_cmd
+          note "$HARNESS does not advertise --include-partial-messages; the answer comes whole"
+        fi ;;
+    esac
+  fi
+  if [ "$HARNESS" = codex ] && [ -n "$EFFORT" ]; then
+    if [ -n "$CONTINUE_ID" ]; then read_help "$bin" "${continue_args[@]}" 2>/dev/null
+    else read_help "$bin" "${help_args[@]}" 2>/dev/null; fi
+    if printf '%s\n' "$help" | grep -E -- "(^|[[:space:],|])--effort([=[:space:],|]|$)" >/dev/null; then
+      EFFORT_FLAG=1; build_cmd
+    fi
+  fi
   # Images go to a codex that advertises --image; without it the reviewer reads the listed files (#272).
   if [ "${#IMAGES[@]}" -gt 0 ] && [ "$HARNESS" = codex ] && [ "$NATIVE_REVIEW" != 1 ]; then
-    if [ -n "$CONTINUE_ID" ]; then help="$(capability_help "$bin" "${continue_args[@]}" 2>/dev/null)" || help=""
-    else help="$(capability_help "$bin" "${help_args[@]}" 2>/dev/null)" || help=""; fi
+    if [ -n "$CONTINUE_ID" ]; then read_help "$bin" "${continue_args[@]}" 2>/dev/null
+    else read_help "$bin" "${help_args[@]}" 2>/dev/null; fi
     if ! printf '%s\n' "$help" | grep -E -- "(^|[[:space:],|])--image([=[:space:],|]|$)" >/dev/null; then
       IMAGES=(); build_cmd
-      note "$HARNESS does not advertise --image; the reviewer reads the captures from the files its prompt lists"
+      note "$HARNESS does not advertise --image; the $ROLE reads the pictures from the files its prompt lists"
     fi
   fi
   # grok's help hides --background-wait-timeout, which every grok recipe passes. grok checks
@@ -920,7 +1064,7 @@ preflight_command() {
   fi
   if [ -n "$CONTINUE_ID" ]; then
     # codex's resume subcommand has its own help, so its flags are checked against that one.
-    if help="$(capability_help "$bin" "${continue_args[@]}" 2>/dev/null)" && ! unadvertised_flag "$help" >/dev/null; then
+    if read_help "$bin" "${continue_args[@]}" 2>/dev/null && ! unadvertised_flag "$help" >/dev/null; then
       return 0
     fi
     # Cannot continue. Say so only if a fresh dispatch would have worked; otherwise this is
@@ -932,7 +1076,7 @@ preflight_command() {
     note "$HARNESS does not advertise what continuing a session needs; the caller may dispatch fresh"
     exit 9
   fi
-  help="$(capability_help "$bin" "${help_args[@]}")" || die "cannot read $HARNESS help" 3
+  read_help "$bin" "${help_args[@]}" || die "cannot read $HARNESS help" 3
   flag="$(unadvertised_flag "$help")" && die "$HARNESS does not advertise required flag $flag" 3
   return 0
 }
@@ -954,6 +1098,9 @@ if [ "$DRY" != 1 ] || [ "$PREFLIGHT" = 1 ]; then preflight_command; fi
   echo "timeout_source=$LIMIT_SOURCE"
   case "$HARNESS" in claude|openclaude) echo "result_grace=$RESULT_GRACE" ;; esac
   [ "$LIVE" != 1 ] || echo "steer=live"
+  [ "$LEAN" != 1 ] || echo "session_tools=lean"
+  [ -z "$CACHE_TTL" ] || echo "cache_ttl=$CACHE_TTL"
+  [ "$FIXES" != 1 ] || echo "fixes=on"
   [ "${#IMAGES[@]}" = 0 ] || [ "$HARNESS" != codex ] || [ "$NATIVE_REVIEW" = 1 ] || echo "images=${#IMAGES[@]}"
   [ -z "$AGENT_SPEC" ] || [ ! -f "$RUN_DIR/$ROLE.skills" ] || echo "skills=$ROLE.skills"
   # Native review ignores the assembled prompt, so whether it reached the model is a fact
@@ -964,6 +1111,7 @@ if [ "$DRY" != 1 ] || [ "$PREFLIGHT" = 1 ]; then preflight_command; fi
 } | tee "$RUN_DIR/$ROLE.resolved"
 
 if [ "$PREFLIGHT" = 1 ]; then
+  # Not for a run's own preflight (FORGE_SLOW_NOTE=off): its forecast says these from the dataset it has loaded.
   # Stderr only, and only here: the block above is parsed from stdout and $ROLE.resolved,
   # and a dispatch would repeat this at every task's preflight. A failure to say it
   # changes nothing, including the exit code. The module's cwd is scripts/, so a
@@ -982,7 +1130,8 @@ if [ "$PREFLIGHT" = 1 ]; then
     ""|/*|~*) ;;
     *) _slow_home="$PWD/$_slow_home" ;;
   esac
-  _slow="$(
+  _slow=""
+  [ "${FORGE_SLOW_NOTE:-on}" = off ] || _slow="$(
     cd "$SKILL_DIR/scripts" || exit 1
     if [ -n "$_slow_registry" ]; then export FORGE_REGISTRY="$_slow_registry"; fi
     if [ -n "$_slow_home" ]; then export FORGE_DATA_HOME="$_slow_home"; fi
@@ -1040,13 +1189,18 @@ esac
 RUNCMD=("${CMD[@]}")
 # Windows MSYS2 mode (forge-win.sh): the harness gets the PATH it had in Git Bash, not MSYS2's.
 [ -z "${FORGE_WIN_AGENT_PATH:-}" ] || RUNCMD=(env -u MSYS -u FORGE_WIN_AGENT_PATH "PATH=$FORGE_WIN_AGENT_PATH" "MSYSTEM=${FORGE_WIN_MSYSTEM-}" "${CMD[@]}")
-[ "$GUARD_ON" != 1 ] || RUNCMD=(python3 "$D_GUARD" session -- "${RUNCMD[@]}")
+D_FILES=()   # on native Windows the guard stays beside the harness, and tells its own pid and what was left running
+! forge_is_windows || D_FILES=(--record "$D_RUN_DIR/$ROLE.harness" --orphans "$D_RUN_DIR/$ROLE.orphans")
+[ "$GUARD_ON" != 1 ] || RUNCMD=(python3 "$D_GUARD" session ${D_FILES[@]+"${D_FILES[@]}"} -- "${RUNCMD[@]}")
 role_env() {
   [ -z "$D_ROLE_TMP" ] || export TMPDIR="$D_ROLE_TMP" TMP="$D_ROLE_TMP" TEMP="$D_ROLE_TMP"
+  [ -z "$CACHE_TTL" ] || export CLAUDE_CODE_PROMPT_CACHE_TTL="$CACHE_TTL"   # an older CLI ignores it
+  [ -z "$AGENT_SHELL" ] || export CLAUDE_ENV_FILE="$AGENT_SHELL"
   local kv
   for kv in ${AGENT_ENV[@]+"${AGENT_ENV[@]}"}; do export "$kv"; done   # an agent's harness settings (#238)
 }
 FEED_STOP="$RUN_DIR/$ROLE.feed.stop"; FEED_PID="$RUN_DIR/$ROLE.feed.pid"
+starting=1
 if [ "$LIVE" = 1 ]; then
   # The feeder is the harness's stdin, and the harness becomes its parent through the exec: it stops
   # when the model ends its turn, when the harness is gone, or when FEED_STOP appears. Its own
@@ -1061,7 +1215,16 @@ else
   ( cd "$REPO" && role_env && { ! forge_is_windows || export MSYS_NO_PATHCONV=1; } && exec "${RUNCMD[@]}" </dev/null ) > "$LOG" 2>&1 &
 fi
 hpid=$!
-hwinpid="$(forge_winpid "$hpid")"
+if forge_is_windows && [ "$GUARD_ON" = 1 ]; then
+  # What bash says of $hpid now is a step on the way to the guard, whose number is soon somebody else's.
+  hwinpid="" looks=0
+  while [ ! -s "$RUN_DIR/$ROLE.harness" ] && [ "$looks" -lt 100 ] && [ -z "$signalled" ] && kill -0 "$hpid" 2>/dev/null; do
+    sleep 0.1; looks=$((looks + 1))
+  done
+  { IFS=$'\t' read -r hwinpid _ < "$RUN_DIR/$ROLE.harness"; } 2>/dev/null || hwinpid=""
+else
+  hwinpid="$(forge_winpid "$hpid")"
+fi
 # Log clock: when the log grew, so forge-ui can time the commands of a harness whose events
 # carry no time (codex, grok). Advisory and off with FORGE_LOG_CLOCK=off; it ends on its own
 # if this dispatch dies first.
@@ -1073,7 +1236,7 @@ esac
 # reaches it; only the EXIT trap below does. Record it for the scheduler's backstop
 # (forge-guard.py stop) in case this dispatch dies before the trap finishes. The start time
 # tells the pid apart from a later reuse, and survives the exec chain $! still goes through.
-if [ "$GUARD_ON" = 1 ]; then
+if [ "$GUARD_ON" = 1 ] && ! forge_is_windows; then
   hident="$(python3 "$GUARD" identity "$hwinpid" 2>/dev/null)" || hident=""
   if [ -n "$hident" ]; then
     printf '%s\t%s\n' "$hwinpid" "$hident" > "$RUN_DIR/.$ROLE.harness.tmp" \
@@ -1084,7 +1247,7 @@ fi
 # own (a test runner's web server) leaves the group the reap below signals, but the tracker saw
 # it as a descendant, so the reap finds it by pid and start time. Advisory, like the guard.
 tpid=""
-if [ "$GUARD_ON" = 1 ]; then
+if [ "$GUARD_ON" = 1 ] && [ -n "$hwinpid" ]; then
   python3 "$GUARD" track "$hwinpid" "$RUN_DIR/$ROLE.tracked" </dev/null >/dev/null 2>&1 & tpid=$!
 fi
 
@@ -1093,8 +1256,10 @@ stop_feeder() {
   : > "$FEED_STOP" 2>/dev/null
   fp="$(cat "$FEED_PID" 2>/dev/null)"
   case "$fp" in ''|*[!0-9]*) fp="" ;; esac
-  while [ -n "$fp" ] && kill -0 "$fp" 2>/dev/null && [ "$n" -lt 30 ]; do sleep 0.1; n=$((n + 1)); done
-  [ -z "$fp" ] || kill -TERM "$fp" 2>/dev/null
+  # Its last act is to remove the pid file. kill -0 alone would wait out the whole bound where nothing
+  # reaps it: it is no child of this shell, and PID 1 of a container may be slow at that or never do it.
+  while [ -n "$fp" ] && [ -e "$FEED_PID" ] && kill -0 "$fp" 2>/dev/null && [ "$n" -lt 30 ]; do sleep 0.1; n=$((n + 1)); done
+  [ -z "$fp" ] || [ ! -e "$FEED_PID" ] || kill -TERM "$fp" 2>/dev/null
   n="$(python3 "$SKILL_DIR/scripts/forge-control.py" _steer-close "$LIVE_PLAN" "$LIVE_TASK" 2>/dev/null)" || n=0
   case "$n" in ''|*[!0-9]*|0) ;; *) note "$n live message(s) arrived after the implementer's final result; they wait for the task's next attempt" ;; esac
   rm -f "$FEED_STOP" "$FEED_PID"
@@ -1106,11 +1271,11 @@ stop_feeder() {
 stop_harness() {
   [ "$GUARD_ON" != 1 ] || forge_kill_group "$hpid" TERM
   forge_kill_children "$hpid" TERM
-  kill -TERM "$hpid" 2>/dev/null
+  forge_kill "$hpid" TERM
   sleep 5
   [ "$GUARD_ON" != 1 ] || forge_kill_group "$hpid" KILL
   forge_kill_children "$hpid" KILL
-  kill -KILL "$hpid" 2>/dev/null
+  forge_kill "$hpid" KILL
 }
 
 # Watchdog. Only antigravity has a time bound of its own, and `timeout` is not
@@ -1121,8 +1286,13 @@ stop_harness() {
 wpid=""
 if [ "${LIMIT:-0}" != "0" ]; then
   (
+    # It outlives a dispatch that is killed outright. It must not hold the lock of the run until its time is up, nor
+    # end a stranger then: the harness is gone, and its number may be somebody else's.
+    case "${FORGE_LOCK_FD:-}" in ''|*[!0-9]*) ;; *) eval "exec $FORGE_LOCK_FD>&-" ;; esac
     sleep "$LIMIT"
     kill -0 "$hpid" 2>/dev/null || exit 0
+    is="$( [ -z "${hident:-}" ] || python3 "$GUARD" identity "$hwinpid" 2>/dev/null )"
+    [ -z "$is" ] || [ "$is" = "$hident" ] || exit 0
     : > "$RUN_DIR/$ROLE.timedout"
     stop_harness
   ) >/dev/null 2>&1 &
@@ -1149,13 +1319,15 @@ case "$HARNESS" in claude|openclaude)
   fi ;;
 esac
 
+starting=0
+[ -z "$signalled" ] || exit "$signalled"
 wait "$hpid"; rc=$?
 # Its last sample is in before `finish` copies the clock into the attempt. A stop file, not a TERM:
 # a signal could reach a sampler still starting up and kill it before its first sample (#84). When
 # the file cannot be written (the run dir is gone, the disk is full), a TERM it is: the sampler
 # waits for that file or for its parent, and its parent is this `wait` (#100).
 if [ -n "$cpid" ]; then
-  { : > "$RUN_DIR/$ROLE.clock.stop"; } 2>/dev/null || kill -TERM "$cpid" 2>/dev/null
+  { : > "$RUN_DIR/$ROLE.clock.stop"; } 2>/dev/null || forge_kill "$cpid" TERM
   wait "$cpid" 2>/dev/null; cpid=""; rm -f "$RUN_DIR/$ROLE.clock.stop"
 fi
 for watcher in $wpid $spid; do
@@ -1171,12 +1343,13 @@ rm -f "$RUN_DIR/.$ROLE.settle"
 # the harness, not the test servers its tools started (#129). Kill them before reading the
 # tree, and leave the list for the caller. Bounded (~6s) and advisory: a reaper failure
 # changes nothing about the exit code.
-if [ -n "$tpid" ]; then kill -TERM "$tpid" 2>/dev/null; wait "$tpid" 2>/dev/null; tpid=""; fi
+# On Windows the tracker ends by itself with the harness.
+if [ -n "$tpid" ]; then forge_is_windows || kill -TERM "$tpid" 2>/dev/null; wait "$tpid" 2>/dev/null; tpid=""; fi
 # The feeder is forge's, not the harness's: it is stopped (at most ~3s) before the reap below could
 # count it as an orphan, and what it left unsent goes back to the queue for the next attempt.
 [ "$LIVE" != 1 ] || stop_feeder
 if [ "$GUARD_ON" = 1 ]; then
-  orphans_found="$(python3 "$GUARD" reap "$hwinpid" "$RUN_DIR/$ROLE.orphans" --tracked "$RUN_DIR/$ROLE.tracked" 2>/dev/null)"
+  orphans_found="$(python3 "$GUARD" reap "${hwinpid:-0}" "$RUN_DIR/$ROLE.orphans" --tracked "$RUN_DIR/$ROLE.tracked" 2>/dev/null)"
   case "$orphans_found" in ''|*[!0-9]*|0) ;; *) note "$HARNESS left $orphans_found process(es) running after it exited; killed — see $RUN_DIR/$ROLE.orphans" ;; esac
 fi
 reaped=1

@@ -17,13 +17,15 @@ implies.
 - [grok](#grok)
 - [Fast service tier](#fast-service-tier)
 - [Continuing a reviewer session](#continuing-a-reviewer-session) (and an implementer's)
+- [Tools for one run](#tools-for-one-run)
+- [An agent that only reads](#an-agent-that-only-reads)
 - [Adding a harness](#adding-a-harness)
 
 ## At a glance
 
 | Harness | Non-interactive form | Model flag | Effort flag | Full bypass |
 |---------|----------------------|------------|-------------|-------------|
-| `codex` | `codex exec` | `-m` | `-c model_reasoning_effort=<e>` | `--dangerously-bypass-approvals-and-sandbox` |
+| `codex` | `codex exec` | `-m` | `--effort`, before 0.180 `-c model_reasoning_effort=<e>` | `--dangerously-bypass-approvals-and-sandbox` |
 | `claude` | `claude -p` | `--model` | `--effort` | `--dangerously-skip-permissions` |
 | `openclaude` | `openclaude -p` | `--model` | `--effort` | `--dangerously-skip-permissions` |
 | `opencode` | `opencode run` | `-m provider/model` | `--variant` | `--auto` |
@@ -95,11 +97,14 @@ Effort ladders, low to high:
 
 ```
 codex exec -m <model> -C <repo> --skip-git-repo-check -o <last-message-file> \
-  -c model_reasoning_effort=<effort> (--approve-for-me | --dangerously-bypass-...) "<prompt>"
+  --effort <effort> (--approve-for-me | --dangerously-bypass-...) "<prompt>"
 ```
 
-**It does not validate the effort.** `-c model_reasoning_effort=bogus` starts a run and
-prints `reasoning effort: bogus` in its own header without erroring. A typo therefore costs
+A codex whose help does not list `--effort` gets `-c model_reasoning_effort=<effort>`, which 0.180 still takes and
+warns of in every session.
+
+**It does not validate the effort.** `--effort bogus` starts a run and sends `bogus` to the
+provider (0.180), without a word of its own. A typo therefore costs
 a full run at some unintended level, with nothing in the output saying so. This is the main
 reason forge validates efforts itself before dispatch.
 
@@ -119,11 +124,12 @@ adopt reviews, the planner and side dispatches) gets a temp dir of its own, `<ru
 outside the repository, exported as `TMPDIR`, `TMP` and `TEMP` and removed when the dispatch
 ends. Test runners such as Vitest stop with `EPERM` without one. On codex the read-only sandbox
 allows no write at all, so a read-only role is passed as config overrides:
-`-c 'sandbox_mode="read-only"' -c 'default_permissions="forge-read-only"'
+`-c 'sandbox_mode="read-only"' -c 'approval_policy="never"' -c 'default_permissions="forge-read-only"'
 -c 'permissions.forge-read-only.filesystem={"/"="read", "<temp dir>"="write"}'`. The profile reads
 everything and writes only the temp dir, so the repository and its fingerprint stay as they were
 (probed with `codex sandbox -P` and `codex debug prompt-input` on 0.164). A codex without permission
-profiles keeps the plain read-only sandbox from the first override. Claude, openclaude and grok
+profiles keeps the plain read-only sandbox from the first override. An agent that only reads gets a narrower
+profile ([below](#an-agent-that-only-reads)). Claude, openclaude and grok
 reviewers write through Bash anyway, and the variable is what they need.
 
 **Native review** (`codex exec review`) has two constraints worth knowing:
@@ -137,8 +143,9 @@ reviewers write through Bash anyway, and the variable is what they need.
 ## claude / openclaude
 
 ```
-<harness> -p --model <model> --add-dir <run-dir> --output-format stream-json --verbose --effort <effort> \
-  (--permission-mode acceptEdits --allowedTools Bash | --dangerously-skip-permissions)
+<harness> -p --model <model> --add-dir <run-dir> --tools "Bash,Read,Edit,Write,Glob,Grep,NotebookEdit,ToolSearch" \
+  --output-format stream-json --verbose --effort <effort> \
+  (--permission-mode acceptEdits --allowedTools Bash Read | --dangerously-skip-permissions)
   [--disallowed-tools "Edit,Write,NotebookEdit"]
 ```
 with the prompt delivered on **stdin**.
@@ -148,6 +155,16 @@ writes one JSON message per line: the session, every assistant message and tool 
 result, and a closing `result` line with the final answer and the token counts, which is what
 forge reads into `<role>.last` and the metrics. The rest is the run's conversation, which forge-ui
 shows. Hook and rate-limit events in the stream are ignored.
+
+**Only the tools a worker uses.** The CLI sends every built-in tool's description, and with the Skill
+tool the list of installed skills, on every turn. Its whole set opened a session at about 27,000
+tokens on a machine with 65 skills; the list above opens it at 8,500, for every turn of every
+session. In 2,155 implementer and reviewer sessions of the benches, workers used Bash, Read, Edit
+and Write, and any other tool fewer than 45 times. ToolSearch stays, so MCP tools configured for the
+user are still found, and `CLAUDE.md` is read as before. Where the repository keeps skills of its own
+(`.claude/skills`, or `.openclaude/skills` for openclaude) the Skill tool stays too. `FORGE_SESSION_TOOLS=full` gives the whole
+set back (web, sub-agents, skills); a role with an agent or forced skills always gets it, and so does
+a CLI whose help does not list `--tools`. `session_tools=lean` in `<role>.resolved` records it.
 
 **The prompt must not go on argv when a variadic flag precedes it.** `--disallowed-tools`,
 `--allowed-tools` and friends are variadic, so a following positional is consumed as
@@ -177,8 +194,10 @@ Both single-mode choices fail, and both fail *silently*:
 Beware that `acceptEdits` auto-approves *some* shell — `echo` goes through — so a smoke test
 using a trivial command will wrongly suggest shell access works.
 
-Forge therefore uses **`--permission-mode acceptEdits` plus `--allowedTools "Bash"`** for
-non-yolo roles, which gives both. QA additionally gets
+Forge therefore uses **`--permission-mode acceptEdits` plus `--allowedTools "Bash" "Read"`** for
+non-yolo roles, which gives both. `Read` is there for images: the shell can print any file, but
+only `Read` shows a picture, and without the allowance it is refused outside the worktree, so an
+agent could not look at the screenshot it had just put in `/tmp`. QA additionally gets
 `--disallowed-tools "Edit,Write,NotebookEdit"`, which still overrides the mode's edit
 permission for those tools. Bash can still write files. The solo and parallel runners use
 disposable review repositories and fingerprint checks to invalidate changed artifacts.
@@ -347,11 +366,13 @@ A grok reviewer has not been proven live yet.
 
 | Harness | Added to the command | Notes |
 |---|---|---|
-| codex | `-c service_tier=fast`, beside `-c model_reasoning_effort=…` | Fresh, resume and native-review commands alike. The CLI records the tier as `priority`. |
+| codex | `-c service_tier=fast`, beside the effort | Fresh, resume and native-review commands alike. The CLI records the tier as `priority`. |
 | claude | `--fast-mode on` | A hidden flag: `claude --help` does not list it. Preflight exempts it the same way it exempts grok's hidden `--background-wait-timeout`, and no other way. |
 | openclaude, opencode, antigravity, grok | — | Refused, exit 3, before anything runs: `forge: <harness> has no per-invocation fast tier (#68); drop the fast tier for the <role> role or pick a codex or claude spec`. opencode's fast mode is per-model config only, and the others have none. |
 
 Claude's fast mode is billed as extra usage. Without that extra usage the CLI does not refuse: the run stays at standard speed and exits 0. The `result` event's `usage.speed` is `fast` or `standard`, and `fast_mode_disabled_reason` (for example `extra_usage_disabled` or `sdk_opt_in_required`) says why it was not fast. Forge reports the miss with one line, `forge: claude ran at standard speed: fast mode is unavailable (extra_usage_disabled)`.
+
+Opus 5.6, today's `opus`, has no fast mode on a Claude plan or the Claude API, and no Sonnet has one: such a run stays at standard speed too. For a fast role on claude, name `opus-5.5`.
 
 Codex's fast tier is not available with EU data residency for GPT-6 models, and it uses plan usage or credits faster. An unsupported tier is an `item.completed` error whose message contains `is not advertised as supported for model`; the CLI then continues at the default tier and exits 0. Forge records that speed as `default` and prints one note. When the stream says nothing about the tier, the speed is unknown and no note is printed. The note never changes the exit code.
 
@@ -363,8 +384,9 @@ The attempt's `metrics.json` always carries `service_tier` (what `<role>.resolve
 starting a fresh one. `<id>` is the session or thread id a dispatch left in `<run-dir>/<role>.session`
 (8 to 128 characters of `[A-Za-z0-9-]`, not starting with `-`). It is accepted for the `qa` role on claude,
 openclaude and codex in custom-prompt mode only, and for the `dwarf` role on claude and openclaude
-(`plan --implementer-session`); any other role or harness, `--native-review` or a malformed id is a usage
-error (exit 2). Nothing in forge asks for it by default.
+(`plan --implementer-session`), and for the read-only `side` role on claude, openclaude and codex (`forge
+run chat` continues its conversation); any other role or harness, `--native-review` or a malformed id is a
+usage error (exit 2). Nothing in forge's runs asks for it by default.
 
 An implementer continues with the fresh dwarf argv plus `--resume <id>`, so it keeps `acceptEdits` and its
 Bash allowance. codex is reviewer-only: `exec resume` has no `-s` and no `--approve-for-me` (checked against
@@ -377,11 +399,11 @@ Probed 2026-10-22 (claude 2.1.307, codex 0.162.0):
 | Harness | Argv | Notes |
 |---|---|---|
 | claude, openclaude | the fresh QA argv plus `--resume <id>` | Continues from a different working directory and keeps the same session id. Permission flags and the read-only restriction stay; the prompt is still on stdin. |
-| codex | `codex exec resume <id> --json -m MODEL --skip-git-repo-check -o LAST [-c model_reasoning_effort=…] -c 'sandbox_mode="read-only"' [the temp-dir profile overrides] -` | Continues from a different working directory. `exec resume` has **no `-C/--cd` and no `-s/--sandbox`**, so the dispatch's own `cd "$REPO"` sets the directory and the sandbox is passed as a config override (the quotes are TOML). The first turn's sandbox was inherited when probed (read-only); the override makes it explicit. Under `--yolo` the bypass flag replaces the override. |
+| codex | `codex exec resume <id> --json -m MODEL --skip-git-repo-check -o LAST [--effort …] -c 'sandbox_mode="read-only"' -c 'approval_policy="never"' [the temp-dir profile overrides] -` | Continues from a different working directory. `exec resume` has **no `-C/--cd` and no `-s/--sandbox`**, so the dispatch's own `cd "$REPO"` sets the directory and the sandbox is passed as a config override (the quotes are TOML). The first turn's sandbox was inherited when probed (read-only); the override makes it explicit. Under `--yolo` the bypass flag replaces the override. |
 
 The prompt is preceded by a short fixed preamble (this continues your earlier review, the work has changed,
 the working directory is now `<repo>`, re-read files, this round's instructions win). `<role>.prompt` includes
-it. `<role>.continue` records the attempt as `requested=<id>`, then `mode=continued` or `mode=failed` with
+it. A `side` dispatch gets none: its caller writes the whole prompt (the chat sends only the new message). `<role>.continue` records the attempt as `requested=<id>`, then `mode=continued` or `mode=failed` with
 `reason=<one line>`, and is archived with the attempt.
 
 **Exit 9** means the session was not continued and the caller may dispatch fresh. Dispatch never retries fresh
@@ -394,6 +416,39 @@ itself, so each dispatch keeps its own honest record. It happens when:
 
 A timeout stays exit 7 and an infrastructure stop stays exit 8; both still write `mode=failed`. `doctor --spec`
 without `--continue-session` is unchanged.
+
+## Tools for one run
+
+A chat can give its agent tools of its own (`forge run chat --setup`, whose `servers` are MCP programs on their
+standard input and output; the dashboard app starts one for an extension's chat). They are there for that
+dispatch alone: nothing is written into the harness's own configuration. Probed offline with the real CLIs
+against a stand-in API, 2026-12-22 (grok and antigravity from their docs):
+
+| Harness | How it takes a server |
+|---|---|
+| claude, openclaude | `--mcp-config <stage>/mcp.json --allowedTools mcp__<name>`; an isolated agent also gets `--strict-mcp-config`, so it sees no other server. claude hides MCP tools behind its tool search unless the server says `"alwaysLoad": true` |
+| codex | `-c mcp_servers.<name>.command=…`, `.args`, `.env`, and `.default_tools_approval_mode="approve"` (a headless run cannot answer an approval) |
+| opencode | an `mcp.<name>` entry in `OPENCODE_CONFIG_CONTENT` |
+| grok | no flag for one run: the prompt lists the tools as commands to run from the shell, each through a small program in the stage (`call-<name> <tool>`) that knows this chat's tools and no other. grok asks before a command that sets a variable or quotes its program, and a run with nobody to ask ends there |
+| antigravity | refused, exit 3 with the reason: no flag, and no shell without `--yolo` |
+
+`scripts/forge_skillset.py` builds them (`SERVERS`), and `<role>.skills` records what the attempt had.
+
+## An agent that only reads
+
+A read-only role keeps its shell, so a reviewer can run the tests, and is told to change nothing. That will not
+do for an agent whose instructions and skills somebody else wrote, such as the one of a dashboard extension:
+its spec has `"commands": "read"` (`forge run chat --setup`), and what it changes, it changes through its tools
+servers. `forge-dispatch.sh` refuses such a spec for an implementer and with `--yolo`. Probed offline with the
+real CLIs against a stand-in API, 2026-12-23:
+
+| Harness | How it is held to reading | What is left |
+|---|---|---|
+| claude, openclaude | `--permission-mode default` and no `Bash` rule: with nobody to ask, the CLI refuses all but its own list of commands that read (`git log`, `grep`, `ls`), and a file outside the repository. `disableSkillShellExecution`, or a skill's `` !`command` `` runs as the skill loads (openclaude is not given it: there such a skill does not load, unless its command only reads). `CLAUDE_CODE_DISABLE_FILE_MENTIONS`, or `@path` anywhere in the prompt reads that file unasked, wherever it is | a skill with `allowed-tools` or `hooks` does not load |
+| codex | the read-only sandbox, as every read-only role, but on macOS and Linux with a permissions profile that reads the project alone: `forge-reads-<8 hex digits>`, a new name each time, since the `.codex/config.toml` of a project you trust in codex can add to a profile whose name it knows. It reads the project, its git folder, the agent's skills, and the programs that codex and git are with their libraries (`:minimal` has the system's), and writes its temp dir. On a Mac git goes without your settings there: it ends when it may not read them. `forge_skillset.py` asks codex first, with two short commands in `codex sandbox` | no network. A codex that knows no such profiles, and codex on Windows, can read any file you can, and `<role>.skills` says so |
+| opencode | `permission` in `OPENCODE_CONFIG_CONTENT`: no `bash`, `edit`, `webfetch` or `websearch`, and nothing outside the repository | no `git log`: it reads files and searches in them |
+| grok | `--permission-mode dontAsk`, with rules that allow its tools' small program and deny by name what a model is likely to try. A denied command is told to the model; one that no rule names ends the answer | it can read any file you can. On Windows it is not held at all, and `<role>.skills` says so |
+| antigravity | its plan mode, as every read-only role | |
 
 ## Installing forge into a harness
 

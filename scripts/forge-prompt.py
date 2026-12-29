@@ -51,7 +51,7 @@ def carried(text: str) -> str:
 
 
 def qa_round(findings: str, diff: str | None, span: str | None, stat: str | None, reply: str | None,
-             source: str = 'review') -> str:
+             source: str = 'review', unchanged: bool = False) -> str:
     if source == 'review':
         head = '## Findings from the previous review round\n'
     else:
@@ -68,6 +68,8 @@ def qa_round(findings: str, diff: str | None, span: str | None, stat: str | None
             body = ('The diff since that review is too large to inline; its stat:\n\n```text\n'
                     + read(stat, 'replace').rstrip('\n') + '\n```')
         parts.append('### Changes since that review' + label + '\n' + body)
+    elif unchanged:
+        parts.append('### Changes since that review\nNone: the implementer kept the code, and its reply below answers the findings.')
     said = read(reply, 'replace')
     if said.strip():
         raw = said.encode()
@@ -196,6 +198,7 @@ def context(
     retry: str | None = None, goal: str | None = None, memories: tuple[str, ...] = (),
     role: str = 'dwarf', retry_diff: str | None = None, retry_range: str | None = None,
     retry_stat: str | None = None, reply: str | None = None, retry_source: str = 'review',
+    retry_unchanged: bool = False,
 ) -> str:
     if retry_source not in RETRY_HEADINGS:
         retry_source = 'review'
@@ -209,7 +212,8 @@ def context(
         data = read(path) if path and Path(path).is_file() else ''
         if data:
             if role == 'qa' and path == retry:
-                chunks.append(qa_round(data, retry_diff, retry_range, retry_stat, reply, retry_source).rstrip('\n'))
+                chunks.append(qa_round(data, retry_diff, retry_range, retry_stat, reply, retry_source,
+                                       retry_unchanged).rstrip('\n'))
             else:
                 chunks.append('## ' + title + '\n' + data)
     # Memory injection emits headings and prose around bullet facts. Union only
@@ -238,6 +242,7 @@ if __name__ == '__main__':
     parser.add_argument('--retry-stat')
     parser.add_argument('--reply')
     parser.add_argument('--retry-source', default='review')
+    parser.add_argument('--retry-unchanged', action='store_true')
     args = vars(parser.parse_args())
     args['memories'] = args.pop('memory')
     print(context(**args), end='')

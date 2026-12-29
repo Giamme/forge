@@ -2,24 +2,26 @@
   "version": 1,
   "profiles": {
     "balanced": {
-      "source": "#86 SWE-bench Pro decomposed runs, 2026-10-28; docs/models.md",
+      "source": "the benchmark loop, 2026-12-22; docs/bench-loop.md",
       "routing": {
-        "dwarf": {"low": ["haiku:xhigh"], "medium": ["sonnet:medium"], "high": ["opus:high"]},
-        "qa": {"low": ["sonnet:medium"], "medium": ["sonnet:high"], "high": ["opus:high"]},
+        "dwarf": {"low": ["haiku:xhigh"], "medium": ["sonnet:low"], "high": ["opus:low"]},
+        "qa": {"low": ["sonnet:low"], "medium": ["sonnet:low"], "high": ["sonnet:low"]},
         "planner": "sonnet:high",
-        "escalate_after": 2
+        "escalate_after": 2,
+        "escalate_effort": true
       },
-      "policy": {"retry_failed": 2}
+      "policy": {"retry_failed": 2, "review_fixes": true}
     },
     "lite": {
-      "source": "#86 SWE-bench Pro decomposed runs, 2026-10-28; docs/models.md",
+      "source": "the benchmark loop, 2026-12-22; docs/bench-loop.md",
       "routing": {
-        "dwarf": {"low": ["haiku:xhigh"], "medium": ["sonnet:medium"], "high": ["sonnet:high"]},
-        "qa": {"low": ["sonnet:medium"], "medium": ["sonnet:high"], "high": ["sonnet:high"]},
+        "dwarf": {"low": ["haiku:xhigh"], "medium": ["sonnet:low"], "high": ["sonnet:low"]},
+        "qa": {"low": ["sonnet:low"], "medium": ["sonnet:low"], "high": ["sonnet:low"]},
         "planner": "sonnet:high",
-        "escalate_after": 2
+        "escalate_after": 2,
+        "escalate_effort": true
       },
-      "policy": {"retry_failed": 2}
+      "policy": {"retry_failed": 2, "review_fixes": true}
     }
   }
 }

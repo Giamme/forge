@@ -1,12 +1,12 @@
-"""A profile that ladders one model by effort (`lite`: sonnet:medium on the medium tier, sonnet:high on
-the high one) escalates along that ladder.
+"""A profile that ladders one model by effort (sonnet:medium on the medium tier, sonnet:high on the high
+one, as `lite` once did) escalates along that ladder.
 
 Placed by its model alone, sonnet:medium counted as high-tier already, so a medium task that failed
 twice on it stopped for a decision ("already in the highest tier ... (high)") instead of moving to the
 high pool's sonnet:high. A spec is now placed by its arm (model and effort) first, a higher tier's same
 model at another effort is the escalation when no higher tier has another model, and the failure streak
 counts per effort where the profile ladders by effort, so the bump gets its own patience. Profiles with
-one model per tier (balanced) route as before.
+one model per tier route as before.
 """
 import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of the developer's home
 import importlib.util
@@ -65,6 +65,16 @@ class RoutingTests(unittest.TestCase):
     def test_a_bare_spec_above_is_no_step_up(self):
         target, _why = route.stronger('sonnet:medium', {'medium': ['sonnet:medium'], 'high': ['sonnet']}, self.registry)
         self.assertIsNone(target)
+
+    def test_exploration_looks_one_tier_away_and_no_further(self):
+        two = {'low': ['haiku:xhigh'], 'medium': ['sonnet:low'], 'high': ['sonnet:low']}
+        # The next tier runs the same spec: a hard task is not handed to the low tier by chance.
+        self.assertEqual(route.neighbour('sonnet:low', 'high', two, self.registry), (None, None))
+        self.assertEqual(route.neighbour('sonnet:low', 'medium', two, self.registry), ('haiku:xhigh', 'low'))
+        self.assertEqual(route.neighbour('haiku:xhigh', 'low', two, self.registry), ('sonnet:low', 'medium'))
+        # A tier the plan has no pool for is no tier of it.
+        self.assertEqual(route.neighbour('opus:high', 'high', {'low': ['haiku:xhigh'], 'high': ['opus:high']}, self.registry),
+                         ('haiku:xhigh', 'low'))
 
     def test_the_policys_climb_runs_in_the_tier_of_its_target(self):
         self.assertEqual(route.escalation_target('policy', 'sonnet:medium', 'sonnet:high', 'medium', LITE,

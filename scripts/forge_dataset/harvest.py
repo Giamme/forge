@@ -37,7 +37,7 @@ TASKS_COLS = ('id', 'deps', 'difficulty', 'files', 'dwarf', 'qa', 'title')
 STRUCTURED = ('codex', 'claude', 'openclaude', 'grok', 'opencode')   # as forge-runtime.py's: .last is the message, not the log
 # Plan files that change what a plan decides, added to its rid only when present (see plan_event).
 PLAN_RID_LATER = ('decompose_level', 'shadow_qa', 'shadow_rate', 'explore', 'reviewer_session', 'reviewer_session_rate',
-                  'implementer_session', 'pre_review_tests', 'retro_mode', 'brief', 'brief_scope', 'brief_model',
+                  'implementer_session', 'pre_review_tests', 'review_fixes', 'retro_mode', 'brief', 'brief_scope', 'brief_model',
                   'summaries', 'summaries_model', 'retry_per_model')
 
 # Files a task or solo execution may write. begin() snapshots their signatures so
@@ -1083,7 +1083,7 @@ def plan_event(plan: Path, prov: dict, src: str = 'live', inventory: bool = True
                                                             'implementer_session', 'retro_mode', 'brief', 'brief_scope',
                                                             'brief_model', 'summaries', 'summaries_model', 'retry_per_model')
                  if (plan / name).exists()}, qa_threshold=threshold, qa_threshold_source=threshold_source),
-        flags=sorted(name for name in ('no_memory', 'no_ripwire', 'yolo_dwarf', 'yolo_qa', 'pre_review_tests')
+        flags=sorted(name for name in ('no_memory', 'no_ripwire', 'yolo_dwarf', 'yolo_qa', 'pre_review_tests', 'review_fixes')
                      if (plan / name).exists()),
         blobs=blobs(goal=put_file(plan / 'goal.txt'), request=put_file(plan / 'request.md', 'prompt'),
                     tasks=put_file(plan / 'tasks.tsv'), tasks_declared=put_file(declared_path),

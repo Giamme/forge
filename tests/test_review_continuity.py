@@ -286,10 +286,13 @@ class ContinuityTests(unittest.TestCase):
         self.assertIn('+attempt two', qa.split('```patch\n')[1].split('\n```')[0])
         self.assertEqual(len(re.findall(r'^```diff$', qa, re.M)), 1)
 
-    def test_a_retry_that_only_rejects_the_findings_still_stops_before_qa(self):
+    def test_a_retry_that_only_rejects_the_findings_has_its_answer_judged(self):
         p, r = self.retried({'a.dwarf.2': {'no_edit': True, 'message': 'the findings are wrong'}})
-        self.assertEqual(self.calls().count('qa'), 1)
-        self.assertIn('byte-identical', self.read(p, 'qa.last'))
+        self.assertEqual(self.calls().count('qa'), 2)
+        qa = self.read(p, 'qa.input')
+        self.assertIn('### Changes since that review\nNone: the implementer kept the code', qa)
+        self.assertIn('the findings are wrong', qa)
+        self.assertIn('REPORT_SENTINEL', qa)
 
 
 if __name__ == '__main__':

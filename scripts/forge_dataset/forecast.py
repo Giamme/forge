@@ -16,7 +16,9 @@ low rate can be the tasks a model was given rather than the model.
 FORGE_FORECAST=off skip it). There it runs under a time budget (FORGE_FORECAST_BUDGET_S,
 default 3s), is silent when there is no history, never changes the run's exit code, and
 records what it predicted: `<plan>/forecast.json` and a `forecast` dataset event keyed by
-the run, so a later report can check the forecast against what happened.
+the run, so a later report can check the forecast against what happened. With `--notes` it
+prints the slow-effort notes first (efforts.py): `doctor --spec` says them from a process of
+its own, and reading the whole store twice at the start of a run is a second of waiting.
 """
 from __future__ import annotations
 
@@ -193,16 +195,23 @@ def totals(rows: list, wave_of: dict) -> dict:
         first_pass_expected=sum(r['first_pass']['rate'] for r in rated) if rated else None)
 
 
-def build(plan: Path, *, repo=None) -> dict | None:
-    """The forecast for a plan, or None when there is no history at all (no store, no tasks)."""
-    # Reading must not create a store: a fresh machine gets nothing, not an empty database.
+def load() -> Runs | None:
+    """Every run of the store. Reading must not create one: a fresh machine gets nothing, not an empty database."""
     if not (dataset_dir() / 'dataset.sqlite').exists():
         return None
     db = connect()
     try:
-        runs = Runs(Store(db))
+        return Runs(Store(db))
     finally:
         db.close()
+
+
+def build(plan: Path, *, repo=None, runs=None) -> dict | None:
+    """The forecast for a plan, or None when there is no history at all (no store, no tasks)."""
+    if runs is None:
+        runs = load()
+    if runs is None:
+        return None
     registry = registry_models()
     uid = run_uid(plan)
     past = history(runs, registry, repo=repo, exclude_run=uid)
@@ -304,10 +313,17 @@ def save(plan: Path, fc: dict) -> None:
                  run=fc['run'], run_id=run_id, mode='parallel', task=None, data=fc)], repo=repo, where='forecast')
 
 
-def advise(plan: Path, shown: list) -> None:
-    """The run's advisory block: print it, record it. Never raises."""
+def advise(plan: Path, shown: list, specs=None, forecast: bool = True) -> None:
+    """The run's advisory block: the slow-effort notes when `specs` is a list (the plan's specs and these), then the
+    forecast, printed and recorded. Never raises."""
     try:
-        fc = build(plan)
+        runs = load()
+        if specs is not None:
+            from .efforts import plan_notes
+            for line in plan_notes(plan, specs, store=runs):
+                print(line)
+            sys.stdout.flush()
+        fc = build(plan, runs=runs) if forecast and runs is not None else None
     except Exception:
         return
     if not fc or not fc['tasks']:
@@ -337,16 +353,18 @@ def main(args) -> int:
     plan = Path(args.plan).resolve()
     if args.run:
         # Called by forge-parallel.sh run: silent on anything unexpected, exit 0, and never longer than the budget.
-        if os.environ.get('FORGE_FORECAST', 'on').strip().lower() in OFF or not (plan / 'tasks.tsv').is_file():
+        forecast = os.environ.get('FORGE_FORECAST', 'on').strip().lower() not in OFF
+        specs = (args.spec or []) if args.notes else None
+        if not (forecast or args.notes) or not (plan / 'tasks.tsv').is_file():
             return 0
         shown = []
-        worker = threading.Thread(target=advise, args=(plan, shown), daemon=True)
+        worker = threading.Thread(target=advise, args=(plan, shown, specs, forecast), daemon=True)
         worker.start()
         worker.join(budget())
         if worker.is_alive():
             # Past the budget the run goes on without it. Once the block is out, only the
             # recording is cut short, which is not worth a line.
-            if not shown:
+            if forecast and not shown:
                 print('forecast skipped: reading the history took over %gs' % budget())
                 sys.stdout.flush()
             # os._exit stops save() wherever it is, so a half-written temp file would stay in the plan.

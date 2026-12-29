@@ -101,6 +101,23 @@ class Rounds(RoundsBase):
                                            ('Filed.', 'recorded', {'status': 'filed'}),
                                            ('Fixed.', 'recorded', {'status': 'fixed'})])
 
+    def test_what_was_recorded_under_another_name_of_the_repository_counts_and_goes_along(self):
+        self.add_task('a', {'a.txt': 'a1\na2\na3\n'}, known('- [P3][CONFIRMED] a.txt:1 — Open.',
+                                                              '- [P3][CONFIRMED] a.txt:2 — Before the rename.',
+                                                              '- [P3][CONFIRMED] a.txt:3 — Before any name.'))
+        ident = self.ident()
+        store.set_status(ident, [self.fp('a.txt', 'Before the rename.')], 'dismissed', 'cli', reason='no')
+        store.set_status(ident, [fingerprint('', 'a.txt', 'Before any name.')], 'dismissed', 'cli', reason='no')
+        store.add_tags(ident, [self.fp('a.txt', 'Open.')], ['flaky'], 'cli')
+        self.git(self.repo, 'remote', 'set-url', 'origin', 'git@github.com:acme/r.git')
+        self.sweep('--severity', 'P3')
+        self.assertEqual(self.keys(1), [('sweep-1', ['Open.'])])
+        (self.plan / 'tasks/sweep-1/qa.last').write_text('- S1: FIXED\nFORGE_VERDICT: PASS\n')
+        (self.plan / 'tasks/sweep-1/merged').touch()
+        self.sweep('sweep-1', command='settle')
+        entry = store.load(ident)[fingerprint('acme/r', 'a.txt', 'Open.')]
+        self.assertEqual((entry['status'], entry['tags']), ('fixed', ['flaky']))
+
     def test_a_to_file_or_reopened_record_is_still_swept(self):
         self.add_task('a', {'a.txt': 'a1\na2\n'}, known('- [P3][CONFIRMED] a.txt:1 — Queued.',
                                                           '- [P3][CONFIRMED] a.txt:2 — Reopened.'))

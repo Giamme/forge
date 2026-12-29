@@ -9,6 +9,7 @@ import urllib.parse
 from unittest.mock import patch
 
 from forge_ui import control
+from forge_ui.reader import run_key
 from test_control_actions import ActionCase, FakeProjects
 
 FP = 'a1b2c3d4e5f6'
@@ -182,6 +183,49 @@ class TriageRouteTests(ActionCase):
             ['findings', 'triage-status', root, '3', '--json'],
             ['findings', 'proposals', root, '3', '--json'],
         ])
+
+    def answers(self, given):
+        """The CLI, answering each command line of `given` ({'triage-status': …, 'proposals 2': …}); the rest is refused."""
+        asked = []
+
+        def call(ctx, *argv):
+            asked.append(' '.join([argv[1], *(part for part in argv[3:] if part != '--json')]))
+            found = given.get(asked[-1])
+            return (200, found) if found is not None else (409, {'error': 'refused', 'detail': 'has no proposals'})
+
+        started = patch.object(control.Context, 'call', call)
+        started.start()
+        self.addCleanup(started.stop)
+        return asked
+
+    def test_what_is_still_to_decide_stays_while_a_newer_triage_runs_or_after_it_failed(self):
+        failed = {'triage': 4, 'state': 'failed', 'reason': 'error'}
+        kept = {'triage': 2, 'proposals': [{'id': 'p1', 'state': 'pending'}]}
+        asked = self.answers({'triage-status': failed, 'proposals 2': kept, 'proposals 1': {'triage': 1, 'proposals': []}})
+        self.assertEqual(self.get(self.path), (200, {'state': failed, 'proposals': kept}))
+        self.assertEqual(asked, ['triage-status', 'proposals', 'proposals 3', 'proposals 2'])
+
+        # A triage asked for by its number is that one alone, and the first one has none before it.
+        asked = self.answers({'triage-status 4': failed, 'proposals 2': kept})
+        self.assertEqual(self.get(self.path + '?n=4'), (200, {'state': failed, 'proposals': None}))
+        self.assertEqual(asked, ['triage-status 4', 'proposals 4'])
+        first = {'triage': 1, 'state': 'running'}
+        asked = self.answers({'triage-status': first})
+        self.assertEqual(self.get(self.path), (200, {'state': first, 'proposals': None}))
+        self.assertEqual(asked, ['triage-status', 'proposals'])
+        # Nothing in the ones just before it: it does not go through hundreds.
+        asked = self.answers({'triage-status': {'triage': 90, 'state': 'running'}})
+        self.assertIsNone(self.get(self.path)[1]['proposals'])
+        self.assertEqual(asked[2:], [f'proposals {n}' for n in range(89, 84, -1)])
+
+    def test_an_approved_plan_says_which_run_it_is(self):
+        folder = self.base / 'plans' / 'triage-1-p2'
+        folder.mkdir(parents=True)
+        found = {'triage': 1, 'proposals': [{'id': 'p1', 'kind': 'tag'}, {'id': 'p2', 'kind': 'plan', 'plan_dir': str(folder)}]}
+        self.answers({'triage-status': STATE, 'proposals': found})
+        items = self.get(self.path)[1]['proposals']['proposals']
+        self.assertEqual(items, [{'id': 'p1', 'kind': 'tag'},
+                                 {'id': 'p2', 'kind': 'plan', 'plan_dir': str(folder), 'run': run_key(folder)}])
 
     def test_apply_and_reject_argv(self):
         root = str(self.root)

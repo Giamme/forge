@@ -119,6 +119,8 @@ class RunTests(retry_fixtures.RunCase):
         dwarf = self.text(p, 'dwarf.input')
         self.assertIn('## Your previous attempt hit its output limit before it wrote anything', dwarf)
         self.assertIn('Write large files in parts', dwarf)
+        self.assertIn('Implement this task in the repository.', dwarf)    # nothing was found wrong: there was no work
+        self.assertNotIn('Fix the findings above', dwarf)
         self.assertIn('stop_reason max_tokens', dwarf)
         self.assertFalse((p / 'tasks/a/cutoff.failed').exists())         # the retry's start removed it
         attempts = sorted((p / 'tasks/a/attempts').glob('dwarf-*'))

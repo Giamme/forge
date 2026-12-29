@@ -63,7 +63,7 @@ class Server:
         self.script = list(script)
         self.requests = []
 
-    def __call__(self, request, timeout=None):
+    def __call__(self, request, timeout=None, context=None):
         body = json.loads(request.data.decode())
         self.requests.append(dict(url=request.full_url, body=body, auth=request.get_header('Authorization')))
         step = self.script.pop(0) if len(self.script) > 1 else self.script[0]

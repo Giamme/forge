@@ -7,6 +7,7 @@ one name the first of these wins: the user file, the repo file, the built-in pro
 
     available(repo=None)  -> {name: {"level", "body", "shadowed"}}
     errors(repo=None)     -> why a profile or a file was skipped
+    problems(body, providers) -> as validate, without asking whether forge can run each model
     default_name(repo=None) -> (name, level) | (None, None)
     select(repo=None, name=None, none=False) -> {"name", "level", "body", "shadowed"} | None
     validate(body, providers) -> [reason, ...]   (empty: valid)
@@ -25,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import importlib.util
 import json
 import math
 import os
@@ -37,6 +39,7 @@ import unicodedata
 
 from . import GATES, MODES, load_repo, load_user
 import forge_legacy  # noqa: E402  (scripts/ is on sys.path: this package is imported from it)
+import forge_proc  # noqa: E402
 
 LEVELS = ('user', 'repo', 'builtin')
 TIERS = ('any', 'low', 'medium', 'high')
@@ -48,9 +51,11 @@ ROUTING_KEYS = POOLS + ROUTING_SPECS + ('escalate_after', 'escalate_effort')
 THRESHOLDS = ('P0', 'P1', 'P2', 'P3', 'none')
 FAST_ROLES = ('dwarf', 'qa', 'planner', 'review')
 POLICY_INTS = ('retry_failed', 'infra_retries', 'verify_retries', 'timeout')
+# On or off: `plan` keeps each as an empty file of that name, there while it is on.
+POLICY_SWITCHES = ('review_fixes',)
 # What a decision stop does when nobody is there to decide (#263); run --on-decision takes the same words.
 ON_DECISION = ('stop', 'split', 'accept', 'split,accept')
-POLICY_KEYS = ('qa_threshold', 'explore', 'shadow_qa', 'shadow_rate', 'fast', 'on_decision') + POLICY_INTS
+POLICY_KEYS = ('qa_threshold', 'explore', 'shadow_qa', 'shadow_rate', 'fast', 'on_decision') + POLICY_INTS + POLICY_SWITCHES
 BUDGET_KEYS = ('run_tokens', 'run_usd', 'daily_tokens', 'daily_usd')
 
 BUILTIN_PATH = Path(__file__).with_name('builtin_profiles.json')
@@ -154,8 +159,8 @@ def select(repo=None, name=None, none=False) -> dict | None:
 _SPEC_CACHE: dict = {}
 
 
-def check_spec(spec) -> str | None:
-    """None when `spec` (alias[:effort[:harness]]) names a pairing forge can run, else why not."""
+def _check_written(spec) -> str | None:
+    """None when `spec` is written as one, whatever it names, else why not."""
     if not isinstance(spec, str) or not spec:
         return f'{spec!r} is not a spec (a non-empty string)'
     if any(c == ',' or c.isspace() or unicodedata.category(c).startswith('C') for c in spec):
@@ -163,15 +168,23 @@ def check_spec(spec) -> str | None:
     parts = spec.split(':')
     if len(parts) > 3 or not all(parts) or spec.startswith('-'):
         return f'{spec!r} is not alias[:effort[:harness]]'
+    return None
+
+
+def check_spec(spec) -> str | None:
+    """None when `spec` (alias[:effort[:harness]]) names a pairing forge can run, else why not."""
+    reason = _check_written(spec)
+    if reason:
+        return reason
     key = (spec, os.environ.get('FORGE_REGISTRY', ''))
     if key not in _SPEC_CACHE:
-        _SPEC_CACHE[key] = _check_pairing(spec, parts)
+        _SPEC_CACHE[key] = _check_pairing(spec, spec.split(':'))
     return _SPEC_CACHE[key]
 
 
 def _check_pairing(spec: str, parts: list) -> str | None:
     try:
-        done = subprocess.run(['bash', str(DISPATCH), 'efforts', '--spec', spec],
+        done = subprocess.run(forge_proc.bash_cmd(DISPATCH, 'efforts', '--spec', spec),
                               capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.SubprocessError) as exc:
         return f'{spec!r} could not be checked: {exc}'
@@ -192,21 +205,21 @@ def _count(value, low=0, high=None) -> bool:
     return value >= low and (high is None or value <= high)
 
 
-def _spec(value, key: str, out: list) -> None:
-    reason = check_spec(value)
+def _spec(value, key: str, out: list, check) -> None:
+    reason = check(value)
     if reason:
         out.append(f'{key}: {reason}')
 
 
-def _spec_list(value, key: str, out: list) -> None:
+def _spec_list(value, key: str, out: list, check) -> None:
     if not isinstance(value, list) or not value:
         out.append(f'{key}: not a non-empty list of specs')
         return
     for item in value:
-        _spec(item, key, out)
+        _spec(item, key, out, check)
 
 
-def _validate_routing(routing, out: list) -> None:
+def _validate_routing(routing, out: list, check) -> None:
     if not isinstance(routing, dict):
         out.append('routing: not an object')
         return
@@ -224,9 +237,9 @@ def _validate_routing(routing, out: list) -> None:
                 if tier not in TIERS:
                     out.append(f'{path}.{tier}: unknown tier (known: {", ".join(TIERS)})')
                 else:
-                    _spec_list(specs, f'{path}.{tier}', out)
+                    _spec_list(specs, f'{path}.{tier}', out, check)
         elif key in ROUTING_SPECS:
-            _spec(value, path, out)
+            _spec(value, path, out, check)
         elif key == 'escalate_after':
             if not _count(value) or not isinstance(value, int):
                 out.append(f'{path}: not an integer >= 0')
@@ -234,7 +247,7 @@ def _validate_routing(routing, out: list) -> None:
             out.append(f'{path}: not true or false')
 
 
-def _validate_policy(policy, out: list) -> None:
+def _validate_policy(policy, out: list, check=check_spec) -> None:
     if not isinstance(policy, dict):
         out.append('policy: not an object')
         return
@@ -248,6 +261,9 @@ def _validate_policy(policy, out: list) -> None:
         elif key in POLICY_INTS:
             if not isinstance(value, int) or not _count(value):
                 out.append(f'{path}: not an integer >= 0')
+        elif key in POLICY_SWITCHES:
+            if not isinstance(value, bool):
+                out.append(f'{path}: not true or false')
         elif key == 'explore':
             if not _count(value, 0, 0.5):
                 out.append(f'{path}: not a number in [0, 0.5]')
@@ -255,7 +271,7 @@ def _validate_policy(policy, out: list) -> None:
             if not _count(value, 0, 1):
                 out.append(f'{path}: not a number in [0, 1]')
         elif key == 'shadow_qa':
-            _spec_list(value, path, out)
+            _spec_list(value, path, out, check)
         elif key == 'fast':
             if not isinstance(value, list) or any(role not in FAST_ROLES for role in value):
                 out.append(f'{path}: not a list of roles from {", ".join(FAST_ROLES)}')
@@ -316,13 +332,23 @@ def _threshold_ok(value) -> bool:
 def validate(body, providers) -> list:
     """One reason per problem, each naming its key; [] when `body` is a valid profile.
     `providers` is the user file's providers object, which the gates' providers come from."""
+    return _reasons(body, providers, check_spec)
+
+
+def problems(body, providers) -> list:
+    """What validate() finds without asking whether forge can run each model it names: that takes a
+    process per model, too slow for a list of profiles."""
+    return _reasons(body, providers, _check_written)
+
+
+def _reasons(body, providers, check) -> list:
     if not isinstance(body, dict):
         return ['profile: not an object']
     out: list = []
     if 'routing' in body:
-        _validate_routing(body['routing'], out)
+        _validate_routing(body['routing'], out, check)
     if 'policy' in body:
-        _validate_policy(body['policy'], out)
+        _validate_policy(body['policy'], out, check)
     if 'gates' in body:
         _validate_gates(body['gates'], providers, out)
     if 'budget' in body:
@@ -416,6 +442,9 @@ def from_plan(plan_dir) -> dict:
     roles = [line.strip() for line in (text or '').splitlines() if line.strip()]
     if roles:
         policy['fast'] = roles
+    for key in POLICY_SWITCHES:
+        if _text(plan, key) is not None:
+            policy[key] = True
     frozen = _text(plan, 'profile.json')
     try:
         frozen = json.loads(frozen) if frozen else None
@@ -581,6 +610,12 @@ def _apply_plan_files(plan: Path, keys: dict) -> None:
     def put(name, text):
         (plan / name).write_text(text)
 
+    def drop(name):
+        try:
+            (plan / name).unlink()
+        except OSError:
+            pass
+
     def markers():
         for task in plan.glob('tasks/*'):
             for marker in ESCALATION_MARKERS:
@@ -599,15 +634,18 @@ def _apply_plan_files(plan: Path, keys: dict) -> None:
             put('escalate_effort', 'on\n')
             markers()
         else:
-            try:
-                (plan / 'escalate_effort').unlink()
-            except OSError:
-                pass
+            drop('escalate_effort')
     if 'policy.qa_threshold' in keys:
         put('qa_threshold', str(keys['policy.qa_threshold']))
     for key in ('timeout', 'verify_retries'):
         if f'policy.{key}' in keys:
             put(key, str(keys[f'policy.{key}']))
+    for key in POLICY_SWITCHES:
+        if f'policy.{key}' in keys:
+            if keys[f'policy.{key}']:
+                put(key, '')
+            else:
+                drop(key)
 
 
 ROUTED = 'routed.json'
@@ -743,22 +781,39 @@ def freeze_plan(plan: Path, repo, name, none, given, check_only=False, validate_
 
 
 SOLO_GIVEN = {'dwarf': None, 'qa': None, 'qa_threshold': 'policy.qa_threshold',
-              'timeout': 'policy.timeout', 'fast': 'policy.fast'}
+              'timeout': 'policy.timeout', 'fast': 'policy.fast', 'review_fixes': 'policy.review_fixes'}
 
 
-def _first(body, pool):
-    """The first spec of `pool` (dwarf or qa) at the medium tier, else the any tier."""
+def _first(body, pool, tier):
+    """The first spec of `pool` (dwarf or qa) at the run's tier, else the any tier, else the medium one."""
     pools = flat(body)
-    for tier in ('medium', 'any'):
-        specs = pools.get(f'routing.{pool}.{tier}')
+    for name in (tier, 'any', 'medium'):
+        specs = pools.get(f'routing.{pool}.{name}')
         if isinstance(specs, list) and specs:
-            return f'routing.{pool}.{tier}', specs[0]
+            return f'routing.{pool}.{name}', specs[0]
     return None, None
+
+
+def _solo_tier(run: Path, repo) -> str:
+    """The tier `auto` gives a one-task plan of the run's request (forge-planner.py): medium for a small change, else
+    high. The request is request.md, else the prompt.md somebody wrote. Medium before there is either: forge-solo.sh
+    asks again once it has written the request. It also keeps in new_program whether the request was for a whole program
+    when the run began, because a second start finds what the first one built."""
+    path = next((run / name for name in ('request.md', 'prompt.md') if (run / name).is_file()), None)
+    if path is None:
+        return 'medium'
+    request = path.read_bytes().decode('utf-8', 'replace')
+    spec = importlib.util.spec_from_file_location('forge_planner', Path(__file__).resolve().parents[1] / 'forge-planner.py')
+    planner = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(planner)
+    first = run / 'new_program'
+    return planner.request_difficulty(request, bool(first.read_text().strip()) if first.is_file() else planner.new_program(repo, request))
 
 
 def solo_profile(run: Path, repo, name, none, given, use_frozen, write, validate_it=True) -> list:
     """The solo run's values from a profile, as `key<TAB>value` lines; writes the frozen copy
-    when `write`. Keys: dwarf, qa, qa_threshold, timeout, fast, line."""
+    when `write`. Keys: dwarf, qa, qa_threshold, timeout, fast, review_fixes, line, decide. The dwarf and the qa
+    come from the tier of the request's size (_solo_tier)."""
     frozen_path = run / FROZEN
     action, chosen = _choose(repo, name, none, frozen_path, use_frozen, validate_it)
     if action == 'remove':
@@ -772,10 +827,11 @@ def solo_profile(run: Path, repo, name, none, given, use_frozen, write, validate
         return []
     body = chosen['body']
     keys = flat(body)
+    tier = _solo_tier(run, repo)
     overridden = []
     for token in given:
         if token in ('dwarf', 'qa'):
-            key, _ = _first(body, token)
+            key, _ = _first(body, token, tier)
             overridden.append(key)
         else:
             overridden.append(SOLO_GIVEN.get(token))
@@ -785,7 +841,7 @@ def solo_profile(run: Path, repo, name, none, given, use_frozen, write, validate
     out = []
     for token in ('dwarf', 'qa'):
         if token not in given:
-            _, spec = _first(body, token)
+            _, spec = _first(body, token, tier)
             if spec:
                 out.append(f'{token}\t{spec}')
     if 'qa_threshold' not in given and 'policy.qa_threshold' in keys:
@@ -794,6 +850,8 @@ def solo_profile(run: Path, repo, name, none, given, use_frozen, write, validate
         out.append(f'timeout\t{keys["policy.timeout"]}')
     if 'fast' not in given and isinstance(keys.get('policy.fast'), list):
         out.append(f'fast\t{_fast_roles(keys["policy.fast"], SOLO_FAST_ROLES)}')
+    if 'review_fixes' not in given and isinstance(keys.get('policy.review_fixes'), bool):
+        out.append(f'review_fixes\t{"on" if keys["policy.review_fixes"] else "off"}')
     out.append(f'line\t{table_line(shown)}')
     out.append(f'decide\t{frozen_decide(json.dumps(record)) or ""}')
     if write and action == 'new':
@@ -865,4 +923,6 @@ def main(argv=None) -> int:
 
 
 if __name__ == '__main__':
+    # bash reads these lines; native Windows Python would end them in \r\n, and `read` keeps the \r.
+    sys.stdout.reconfigure(newline='\n')
     sys.exit(main())

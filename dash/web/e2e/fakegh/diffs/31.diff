@@ -1,0 +1,155 @@
+diff --git a/docs/checkout.md b/docs/checkout.md
+index 53a29fe..4690024 100644
+--- a/docs/checkout.md
++++ b/docs/checkout.md
+@@ -1,12 +1,19 @@
+ # The checkout
+ 
+ 1. The person picks how to pay.
+-2. `pay()` makes the order.
+-3. The page shows the order's number.
++2. `pay()` makes the order. It sends a key, so that a second press makes no second order.
++3. The page shows the order's number, and the cart is emptied.
+ 
+ ## When a payment fails
+ 
+-The page says that the payment failed. The person fills the cart again and starts over.
++The cart stays as it was, and the page says what the bank said:
++
++| The bank's code | What the page says |
++| --- | --- |
++| `card_declined` | Your bank said no to this card |
++| `expired_card` | This card has expired |
++
++Where it may work a second time, the page offers **Try again**.
+ 
+ ## Testing
+ 
+diff --git a/public/empty-cart.png b/public/empty-cart.png
+index 69135c1..3946d18 100644
+Binary files a/public/empty-cart.png and b/public/empty-cart.png differ
+diff --git a/src/checkout/cart.ts b/src/checkout/cart.ts
+index 7e72b5b..76e1eca 100644
+--- a/src/checkout/cart.ts
++++ b/src/checkout/cart.ts
+@@ -2,16 +2,16 @@ import type { Item } from '../types'
+ 
+ const KEY = 'cart'
+ 
+-let items: Item[] = []
++let items: Item[] = JSON.parse(localStorage.getItem(KEY) ?? '[]')
+ 
+ export const cart = {
+   items: () => items,
+   add(item: Item) {
+-    items.push(item)
++    items = [...items, item]
+     keep()
+   },
+   remove(id: string) {
+-    items = items.filter((item) => item.id != id)
++    items = items.filter((item) => item.id !== id)
+     keep()
+   },
+   clear() {
+@@ -21,5 +21,5 @@ export const cart = {
+ }
+ 
+ function keep() {
+-  sessionStorage.setItem(KEY, JSON.stringify(items))
++  localStorage.setItem(KEY, JSON.stringify(items))
+ }
+diff --git a/src/checkout/legacy.ts b/src/checkout/legacy.ts
+deleted file mode 100644
+index 00b371c..0000000
+--- a/src/checkout/legacy.ts
++++ /dev/null
+@@ -1,7 +0,0 @@
+-// The checkout from before 1.2. Nothing opens it any more.
+-import { cart } from './cart'
+-
+-export function legacyCheckout(form: HTMLFormElement) {
+-  form.elements.namedItem('items')!.setAttribute('value', JSON.stringify(cart.items()))
+-  form.submit()
+-}
+diff --git a/src/checkout/pay.test.ts b/src/checkout/pay.test.ts
+new file mode 100644
+index 0000000..d27f005
+--- /dev/null
++++ b/src/checkout/pay.test.ts
+@@ -0,0 +1,24 @@
++import { expect, test, vi } from 'vitest'
++import { api } from '../api'
++import { cart } from './cart'
++import { pay } from './pay'
++
++const lamp = { id: 'lamp-3', price: 8900, count: 1 }
++
++test('a payment that fails leaves the cart as it was', async () => {
++  cart.add(lamp)
++  vi.spyOn(api, 'post').mockResolvedValue({ status: 402, body: { code: 'card_declined' } })
++  expect((await pay({ token: 't' })).ok).toBe(false)
++  expect(cart.items()).toEqual([lamp])
++})
++
++test('an order empties the cart', async () => {
++  vi.spyOn(api, 'post').mockResolvedValue({ status: 201, body: { id: '1042' } })
++  expect(await pay({ token: 't' })).toEqual({ ok: true, order: '1042' })
++  expect(cart.items()).toEqual([])
++})
++
++test('it says what the bank said', async () => {
++  vi.spyOn(api, 'post').mockResolvedValue({ status: 402, body: { code: 'expired_card' } })
++  expect(await pay({ token: 't' })).toEqual({ ok: false, why: 'This card has expired', again: false })
++})
+diff --git a/src/checkout/pay.ts b/src/checkout/pay.ts
+index 0c9fa85..9e5d66a 100644
+--- a/src/checkout/pay.ts
++++ b/src/checkout/pay.ts
+@@ -1,25 +1,32 @@
+-import { api } from '../api'
++import { api, Offline } from '../api'
+ import type { Card, Item } from '../types'
+ import { cart } from './cart'
+ 
+-export type Result = { ok: true; order: string } | { ok: false; why: string }
++export type Result = { ok: true; order: string } | { ok: false; why: string; again: boolean }
+ 
+-// pay charges the card and makes the order.
+-export async function pay(card: Card): Promise<Result> {
++const WHY: Record<string, string> = {
++  card_declined: 'Your bank said no to this card',
++  expired_card: 'This card has expired',
++}
++
++// pay charges the card and makes the order. The cart is emptied once the order is there, so that a payment
++// that fails leaves everything where it was.
++export async function pay(card: Card, key = crypto.randomUUID()): Promise<Result> {
+   const items = cart.items()
+-  cart.clear()
+-  const answer = await api.post('/orders', { items, card: card.token })
+-  if (answer.status !== 201) {
+-    return { ok: false, why: 'The payment failed' }
++  try {
++    const answer = await api.post('/orders', { items, card: card.token }, { key })
++    if (answer.status !== 201) {
++      return { ok: false, why: WHY[answer.body.code] ?? 'The payment failed', again: answer.status >= 500 }
++    }
++    cart.clear()
++    return { ok: true, order: answer.body.id }
++  } catch (error) {
++    if (error instanceof Offline) return { ok: false, why: 'You seem to be offline', again: true }
++    throw error
+   }
+-  return { ok: true, order: answer.body.id }
+ }
+ 
+ // total is what the items cost together, in cents.
+ export function total(items: Item[]) {
+-  let sum = 0
+-  for (const item of items) {
+-    sum += item.price * item.count
+-  }
+-  return sum
++  return items.reduce((sum, item) => sum + item.price * item.count, 0)
+ }

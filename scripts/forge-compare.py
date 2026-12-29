@@ -26,6 +26,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -34,12 +35,14 @@ import time
 SKILL = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SKILL / 'scripts'))
 sys.path.insert(0, str(SKILL / 'ui'))
+import forge_git  # noqa: E402
 import forge_legacy  # noqa: E402
+import forge_proc  # noqa: E402
 
 # Plan options that travel with a rerun, so it is judged the way the original was. Not the ones
 # `plan` writes itself (routing, Jev's frozen selection) or that a fresh plan decides (exploration).
 OPTION_FILES = ('no_ripwire', 'no_memory', 'yolo_dwarf', 'yolo_qa', 'reviewer_session', 'reviewer_session_rate', 'reviewer_session_tasks', 'implementer_session', 'fast',
-                'pre_review_tests', 'pre_review_parallel', 'qa_threshold', 'qa_test_minutes', 'timeout', 'verify_retries', 'verify_cmd',
+                'pre_review_tests', 'pre_review_parallel', 'review_fixes', 'qa_threshold', 'qa_test_minutes', 'timeout', 'verify_retries', 'verify_cmd',
                 'verify_parallel', 'setup_cmd', 'setup_before_verify', 'final_qa', 'shadow_qa', 'shadow_rate', 'escalate_after', 'retry_per_model', 'fail_first', 'profile.json',
                 'retro_mode', 'brief', 'brief_scope', 'brief_model', 'summaries', 'summaries_model',
                 'groups.tsv', 'groups.frozen', 'group_max_tasks', 'group_max_diff_kb', 'after', 'agents.json')
@@ -57,7 +60,7 @@ class Refusal(Exception):
 
 
 def git(repo, *args):
-    out = subprocess.run(['git', '-C', str(repo), *args], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    out = subprocess.run(forge_git.command('-C', repo, *args), capture_output=True, text=True, stdin=subprocess.DEVNULL)
     return out.returncode, out.stdout.strip()
 
 
@@ -291,8 +294,8 @@ def rerun_plan(args) -> int:
         # The source's frozen profile was copied and plan keeps it. A source that froze none must not
         # take the user's default now: it would replace the options just copied.
         profile = [] if (new['plan'] / 'profile.json').is_file() else ['--no-profile']
-        planned = subprocess.run(['bash', str(SKILL / 'scripts' / 'forge-parallel.sh'), 'plan', str(new['plan']),
-                                  '--explore', '0', *profile], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        planned = subprocess.run(forge_proc.bash_cmd(SKILL / 'scripts' / 'forge-parallel.sh', 'plan', new['plan'], '--explore', '0',
+                                                     *profile), capture_output=True, text=True, stdin=subprocess.DEVNULL)
         if planned.returncode != 0:
             raise Refusal('forge-parallel.sh plan failed (%d):\n%s' % (planned.returncode, (planned.stdout + planned.stderr).strip()))
         changed = [r['id'] for r in table(new['plan'] / 'tasks.tsv') if r['dwarf'] != args.dwarf]
@@ -312,15 +315,16 @@ def rerun_plan(args) -> int:
         print(line)
     if not shown:
         print('(no forecast: the dataset has no matching history for %s yet)' % args.dwarf)
-    command = 'bash %s run %s --no-forecast%s' % (SKILL / 'scripts' / 'forge-parallel.sh', new['plan'],
-                                                  ' --max-parallel %d' % args.max_parallel if args.max_parallel else '')
+    run = [str(SKILL / 'scripts' / 'forge-parallel.sh'), 'run', str(new['plan']), '--no-forecast',
+           *(['--max-parallel', str(args.max_parallel)] if args.max_parallel else [])]
+    command = shlex.join(['bash', *run])
     if not args.run:
         print('start it:    %s     (or: forge runs rerun ... --run --yes)' % command)
         print('then compare: forge runs compare %s %s' % (src['plan'], new['plan']))
         return 0
     print('starting: %s' % command)
     sys.stdout.flush()
-    rc = subprocess.run(command.split(), stdin=subprocess.DEVNULL).returncode
+    rc = subprocess.run(forge_proc.bash_cmd(*run), stdin=subprocess.DEVNULL).returncode
     print('compare: forge runs compare %s %s' % (src['plan'], new['plan']))
     return rc
 

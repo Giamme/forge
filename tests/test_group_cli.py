@@ -206,6 +206,49 @@ class GroupCliTests(unittest.TestCase):
         self.assertEqual(self.group('set', self.plan, 'zz', '--goal', 'G').returncode, 2)
         self.assertEqual(self.group('set', self.plan, 'w1').returncode, 2)
         self.assertEqual(self.group('set', self.plan, 'w1', '--goal', 'x' * 501).returncode, 2)
+        self.assertEqual(self.group('set', self.plan, 'w1', '--review', 'group').returncode, 2)   # plan makes those
+
+    def test_set_review_task_has_each_task_reviewed_alone(self):
+        self.write_review_group('CONFLICT')
+        self.put('tasks/b/status', 'CONFLICT\n')         # what a group's own merge leaves on its members
+        self.put('tasks/c/status', 'FAIL\n')
+        fg = self.freeze()
+        result = self.group('set', self.plan, 'g1', '--review', 'task', '--reason', 'they touch one file')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout, 'group g1: the next run reviews each of its tasks alone (a, b, c); '
+                                        'no attempt is spent on work that is in\n')
+        [g] = fg.load(self.plan)
+        self.assertEqual((g.review, g.qa, g.members, g.title, g.goal),
+                         ('task', 'opus:high', ('a', 'b', 'c'), 'Three', 'Do all three'))
+        self.assertIsNone(fg.check_frozen(self.plan))          # the next run takes it without planning again
+        self.assertEqual([self.status(task) for task in 'abc'], ['IMPLEMENTED', 'IMPLEMENTED', 'FAIL'])
+        [entry] = self.log()
+        self.assertEqual((entry['actor'], entry['action'], entry['key'], entry['value'], entry['previous'], entry['reason']),
+                         ('cli', 'group-set', 'g1.review', 'task', 'group', 'they touch one file'))
+        again = self.group('set', self.plan, 'g1', '--review', 'task')
+        self.assertEqual((again.returncode, again.stdout), (0, 'group g1: unchanged\n'))
+        self.assertEqual(len(self.log()), 1)
+
+    def test_set_review_task_refuses_a_review_that_runs_or_is_over(self):
+        for status, more, why in (
+                ('CONFLICT', {'groups/g1/merged': ''}, 'is merged'),
+                ('CONFLICT', {'scheduler.live': json.dumps({'pid': os.getpid(), 'started': time.time()})}, 'a run is at work'),
+                ('PASS', {}, 'passed its review: the next run merges it'),
+                ('REVIEWING', {}, 'was under review')):
+            with self.subTest(status=status, why=why):
+                self.write_review_group(status)
+                self.put('tasks/b/status', 'CONFLICT\n')
+                for rel, text in more.items():
+                    self.put(rel, text)
+                fg = self.freeze()
+                result = self.group('set', self.plan, 'g1', '--review', 'task')
+                self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+                self.assertIn(why, result.stderr)
+                self.assertEqual(fg.load(self.plan)[0].review, 'group')
+                self.assertEqual(self.status('b'), 'CONFLICT')
+                self.assertEqual(self.log(), [])
+                for rel in more:
+                    (self.plan / rel).unlink()
 
     def write_ambiguous(self):
         self.write_review_group('NEEDS_DECISION', 'reasons: ambiguous\n\nChoices:\n')
@@ -315,6 +358,7 @@ class GroupCliTests(unittest.TestCase):
         self.write_review_group('NEEDS_DECISION', 'reasons: oversized\n')
         result = self.group('retry', self.plan, 'g1', '--tasks', 'a')
         self.assertEqual(result.returncode, 3, result.stderr)
+        self.assertIn(f'forge group set {self.plan} g1 --review task', result.stderr)
         self.assertIn('groups.tsv', result.stderr)
         self.assertIn('plan', result.stderr)
         self.assertEqual(result.stdout, '')
@@ -356,14 +400,13 @@ class GroupCliTests(unittest.TestCase):
         self.assertEqual((self.plan / 'groups' / 'g1' / 'status').read_text().strip(), 'PASS')
         self.assertEqual(self.log(), [])
 
-    def test_retry_of_a_conflict_says_to_fix_one_member(self):
+    def test_retry_of_a_conflict_names_the_way_out(self):
         self.write_review_group('CONFLICT')
+        self.put('groups/g1/conflict.files', 'src/cart.py\nsrc/total.py\n')
         result = self.group('retry', self.plan, 'g1')
         self.assertEqual(result.returncode, 3, result.stderr)
-        self.assertIn("members' branches conflict", result.stderr)
-        self.assertIn('forge-parallel.sh retry', result.stderr)
-        self.assertIn(str(self.plan), result.stderr)
-        self.assertIn('re-reviewed', result.stderr)
+        self.assertIn('does not merge together (src/cart.py, src/total.py)', result.stderr)
+        self.assertIn(f'forge group set {self.plan} g1 --review task', result.stderr)
         self.assertEqual((self.plan / 'groups' / 'g1' / 'status').read_text().strip(), 'CONFLICT')
 
     def test_retry_of_a_merged_group_refuses(self):

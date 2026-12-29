@@ -20,6 +20,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+import forge_posix
+
 VERSION = 1
 # key -> (allowed values, or None for free text checked by the caller; the default)
 PREFS = {
@@ -108,7 +110,7 @@ def save(values: dict, mark_done: bool = True) -> Path:
         with os.fdopen(fd, 'w', encoding='utf-8') as out:
             json.dump(data, out, indent=2, sort_keys=True)
             out.write('\n')
-        os.replace(tmp, target)
+        forge_posix.replace(tmp, target)
     except BaseException:
         try:
             os.unlink(tmp)

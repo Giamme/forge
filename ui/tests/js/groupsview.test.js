@@ -207,9 +207,10 @@ test('a task chip names its group and links to the group page', () => {
   assert.equal(G.taskChip('', '#/'), null);
 });
 
-test('IMPLEMENTED is labelled awaiting group review', () => {
+test('IMPLEMENTED is labelled awaiting group review, and SPLITTING being split', () => {
   assert.equal(RM.statusText({ status: 'IMPLEMENTED' }), 'awaiting group review');
   assert.equal(RM.statusLabel('IMPLEMENTED'), 'awaiting group review');
+  assert.equal(RM.statusText({ status: 'SPLITTING' }), 'being split');
   assert.equal(RM.statusText({ status: 'FAIL' }), 'FAIL');
   assert.equal(RM.statusLabel('MERGED'), 'MERGED');
   assert.equal(RM.isWaiting('IMPLEMENTED'), false);

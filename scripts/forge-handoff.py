@@ -71,6 +71,7 @@ import time
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 import forge_external  # noqa: E402
+import forge_git  # noqa: E402
 import forge_infra  # noqa: E402
 import forge_registry  # noqa: E402
 import forge_flock  # noqa: E402
@@ -87,7 +88,7 @@ TASK_OK = frozenset('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456
 # other choices a plan keeps. Listed here, in that order, because a shell variable cannot be imported.
 OPTION_FILES = (
     'no_ripwire', 'no_memory', 'yolo_dwarf', 'yolo_qa', 'reviewer_session', 'reviewer_session_rate',
-    'reviewer_session_tasks', 'implementer_session', 'fast', 'pre_review_tests', 'pre_review_parallel',
+    'reviewer_session_tasks', 'implementer_session', 'fast', 'pre_review_tests', 'pre_review_parallel', 'review_fixes',
     'qa_threshold', 'qa_test_minutes', 'timeout', 'verify_retries', 'verify_cmd', 'verify_parallel', 'setup_cmd', 'setup_before_verify', 'final_qa',
     'shadow_qa', 'shadow_rate', 'explore', 'escalate_after', 'retry_per_model', 'fail_first',
     'dwarf-routing.json', 'jev-selection.json', 'profile.json', 'routed.json', 'agents.json',
@@ -106,6 +107,8 @@ DRIVER_STALE_S = 12 * 3600
 HARNESS_ROLES = ('dwarf', 'qa')   # the tasks/<id>/<role>.harness records, as forge-schedule.py stops them
 GUARD_STOP_WAIT = 15.0            # seconds one forge-guard.py stop may take
 HARNESS_RE = re.compile(r'[a-z0-9._-]{1,40}')
+# The drivers that are no agent: the app and `forge run`. Nobody there reads that a run stopped at a limit, so it waits.
+UNWATCHED = ('forge-dash', 'forge-run')
 # Subcommands. Any other first word is a RUN_DIR for the default, show.
 COMMANDS = ('show', 'note', 'claim', 'resume', '-h', '--help')
 
@@ -217,6 +220,15 @@ def is_fractal(plan):
     return forge_legacy.was_fractal(plan.path)
 
 
+def landed(plan):
+    """{branch, commit} that `integrate` took all the run accepted into, by the record that it leaves in the plan; else
+    None: a run that merged more tasks since is to be integrated again."""
+    told = dict(line.split('=', 1) for line in (plan.read('integrated') or '').splitlines() if '=' in line)
+    if not told.get('target') or told['target'] != plan.line('accepted.integration'):
+        return None
+    return dict(branch=told.get('branch') or None, commit=told.get('commit') or None)
+
+
 def run_section(plan, kind):
     goal = None
     text = plan.read('request.md')
@@ -229,7 +241,7 @@ def run_section(plan, kind):
         worktree_root=plan.line('wt_root') or None,
         integration_branch=f'forge/{run_id}-integration' if run_id else None,
         integration_base=plan.line('integration.base') or None,
-        accepted_integration=plan.line('accepted.integration') or None)
+        accepted_integration=plan.line('accepted.integration') or None, landed=landed(plan))
 
 
 def choices_section(plan):
@@ -255,16 +267,12 @@ def flags_section(plan):
     return {key: data.get(key) for key in FLAG_KEYS} | {key: value for key, value in data.items() if key not in FLAG_KEYS}
 
 
-def pid_alive(pid):
-    return forge_proc.pid_alive(pid)
-
-
 def scheduler_section(plan):
     """scheduler.live names the pid; nothing here probes schedule.lock (a probe could fail a starting run)."""
     live = plan.json('scheduler.live') or {}
     holder = plan.json('schedule.holder') or {}
     pid = live.get('pid') if type(live.get('pid')) is int else None
-    return dict(live=pid_alive(pid), pid=pid, started=live.get('started'),
+    return dict(live=forge_proc.still_running(pid, live.get('id')), pid=pid, started=live.get('started'),
                 holder=dict(pid=holder.get('pid'), command=holder.get('command'), at=holder.get('at')) if holder else None)
 
 
@@ -475,7 +483,7 @@ def next_section(plan, run, scheduler, tasks, needs, holder=None):
                 steps.append(dict(command=verb + ' --decide split --subtasks FILE --reason "…" --approved',
                                   why=f'{name} stopped on split: split it into subtasks, only on the user\'s word '
                                       '(FILE holds the subtasks; without a live run, --planner SPEC asks a planner instead)'))
-    if tasks and not open_tasks and run['kind'] != 'solo':
+    if tasks and not open_tasks and run['kind'] != 'solo' and not run['landed']:
         steps.append(dict(command=f'{PARALLEL} integrate {q(here)} --approved',
                           why='every task is merged; run this only on the user\'s word'))
     return steps
@@ -538,6 +546,8 @@ def render(data):
                        ('accepted', 'accepted_integration')):
         if run[key]:
             out.append(f'  {label:<12} {run[key]}')
+    if run['landed']:
+        out.append(f'  {"landed in":<12} {run["landed"]["branch"] or "your branch"}, commit {run["landed"]["commit"] or "unknown"}')
     head('Launch choices')
     flags = data['flags'] or {}
 
@@ -936,9 +946,10 @@ def parallel_script():
     return os.environ.get('FORGE_HANDOFF_PARALLEL') or PARALLEL
 
 
-def run_command(plan, flags):
+def run_command(plan, flags, driver=None):
     """The `forge-parallel.sh run` argv that repeats a run from its run.flags.json (a dict or None)."""
     flags = flags if isinstance(flags, dict) else {}
+    waits = forge_infra.unwatched(plan) if driver in UNWATCHED and not flags.get('infra_retries') else None
 
     def whole(key, least):
         value = flags.get(key)
@@ -946,7 +957,9 @@ def run_command(plan, flags):
 
     command = forge_proc.bash_cmd(parallel_script(), 'run', str(plan))
     for key, option, least in (('retry_failed', '--retry-failed', 0), ('infra_retries', '--infra-retries', 0)):
-        if whole(key, least) is not None:
+        if key == 'infra_retries' and waits is not None:
+            command += waits
+        elif whole(key, least) is not None:
             command += [option, str(flags[key])]
     sweep = flags.get('sweep')
     if isinstance(sweep, str) and SWEEP_OK.fullmatch(sweep):
@@ -974,7 +987,7 @@ def git_env():
 
 
 def git(wt, *args, env=None, check=False):
-    result = subprocess.run(['git', '-C', str(wt), *args], capture_output=True, env=env or git_env(), timeout=600)
+    result = subprocess.run(forge_git.command('-C', wt, *args), capture_output=True, env=env or git_env(), timeout=600)
     if check and result.returncode != 0:
         raise OSError(f'git {args[0]} failed: {result.stderr.decode("utf-8", "replace").strip()[:200]}')
     return result
@@ -1029,7 +1042,7 @@ def save_diff(wt, dest):
                 handle.write(diff)
                 handle.flush()
                 os.fsync(handle.fileno())
-            os.replace(tmp, dest)
+            forge_posix.replace(tmp, dest)
         finally:
             if os.path.exists(tmp):
                 os.unlink(tmp)
@@ -1211,7 +1224,7 @@ def lock_holder(plan):
     except (OSError, ValueError):
         holder = None
     if isinstance(holder, dict) and isinstance(holder.get('command'), str) and holder['command'].isidentifier() \
-            and type(holder.get('pid')) is int and pid_alive(holder['pid']):
+            and type(holder.get('pid')) is int and forge_proc.still_running(holder['pid'], holder.get('id')):
         return f'forge-parallel.sh {holder["command"]} (pid {holder["pid"]})'
     return 'another forge command'
 
@@ -1307,7 +1320,7 @@ def cmd_resume(args):
     flags_view = Plan(plan)
     flags = flags_view.json('run.flags.json')
     flags_unreadable = flags is None and flags_view.exists('run.flags.json')
-    out['command'] = run_command(plan, flags)
+    out['command'] = run_command(plan, flags, args.harness)
     lines = [f'recovered {len(out["recovered"])} task(s), prepared {sum(1 for p in out["prepared"] if p["ok"])}']
     if flags_unreadable:
         lines += ['run.flags.json is not readable, so the run is not restarted. Complete it by hand:',

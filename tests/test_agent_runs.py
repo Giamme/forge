@@ -5,7 +5,9 @@ The agent CLIs are the fake codex and claude from test_forge.py; skills live in 
 nothing here reads the developer's own skills or reaches a provider."""
 import json
 import os
+import re
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -82,14 +84,21 @@ class DispatchTests(AgentRunBase):
         self.assertFalse((self.run_dir / 'dwarf.skills').exists())
         self.assertFalse((self.run_dir / 'dwarf.skillset').exists())
 
-    def test_an_agent_that_changes_nothing_leaves_the_command_and_prompt_byte_identical(self):
-        self.assertEqual(self.dispatch('dwarf', 'opus', '--dry-run').returncode, 0)
-        before = {name: (self.run_dir / name).read_bytes() for name in ('dwarf.cmd', 'dwarf.delivered')}
+    def test_an_agent_with_a_skill_the_cli_already_has_changes_only_the_tools(self):
+        files = ('dwarf.cmd', 'dwarf.delivered')
         spec = self.spec_file(skills=['impeccable'], mode='additive', instructions='')
-        done = self.dispatch('dwarf', 'opus', '--dry-run', '--agent-spec', spec)
-        self.assertEqual(done.returncode, 0, done.stdout)
-        self.assertEqual({name: (self.run_dir / name).read_bytes() for name in before}, before)
-        self.assertEqual(json.loads(self.read('dwarf.skills'))['skills'][0]['how'], 'native')
+        for tools in ('full', 'lean'):
+            with self.subTest(tools=tools):
+                self.env['FORGE_SESSION_TOOLS'] = tools
+                self.assertEqual(self.dispatch('dwarf', 'opus', '--dry-run').returncode, 0)
+                before = {name: self.read(name) for name in files}
+                # A lean session cannot load a skill, so an agent's session keeps the CLI's whole tool set.
+                before['dwarf.cmd'], lean = re.subn(r' --tools \S+', '', before['dwarf.cmd'])
+                self.assertEqual(lean, 1 if tools == 'lean' else 0)
+                done = self.dispatch('dwarf', 'opus', '--dry-run', '--agent-spec', spec)
+                self.assertEqual(done.returncode, 0, done.stdout)
+                self.assertEqual({name: self.read(name) for name in files}, before)
+                self.assertEqual(json.loads(self.read('dwarf.skills'))['skills'][0]['how'], 'native')
 
     def test_an_isolated_claude_agent_gets_its_folder_settings_and_instructions(self):
         done = self.dispatch('dwarf', 'opus', '--dry-run', '--agent-spec', self.spec_file())
@@ -118,6 +127,59 @@ class DispatchTests(AgentRunBase):
         self.assertEqual(done.returncode, 3, done.stdout)
         self.assertIn('openclaude cannot hide its own skills', done.stdout)
         self.assertFalse((self.run_dir / 'dwarf.cmd').exists())
+
+    def reads_file(self):
+        path = self.spec_file(mode='additive', instructions='Be careful.')
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), role='side', commands='read')))
+        return path
+
+    def test_an_agent_that_only_reads_is_allowed_no_other_command(self):
+        for name in ('openclaude', 'grok'):
+            shutil.copy(self.bin / 'claude', self.bin / name)
+        for spec in ('opus', 'sol:high:openclaude'):
+            with self.subTest(spec=spec):
+                self.assertEqual(self.dispatch('side', spec, '--dry-run').returncode, 0)
+                self.assertIn('--permission-mode acceptEdits --allowedTools Bash', self.read('side.cmd'))
+                done = self.dispatch('side', spec, '--dry-run', '--agent-spec', self.reads_file())
+                self.assertEqual(done.returncode, 0, done.stdout)
+                cmd = ' '.join(shlex.split(self.read('side.cmd')))
+                self.assertIn('--permission-mode default --disallowed-tools Edit,Write,NotebookEdit', cmd)
+                self.assertNotIn('Bash', cmd)
+        done = self.dispatch('side', 'grok:high', '--dry-run', '--agent-spec', self.reads_file())
+        self.assertEqual(done.returncode, 0, done.stdout)
+        cmd = shlex.split(self.read('side.cmd'))
+        held = '--permission-mode dontAsk --deny Edit --deny Write --allow Bash(echo *)'
+        self.assertIn('--permission-mode acceptEdits --allow Bash' if forge_skillset.WINDOWS else held, ' '.join(cmd))
+        self.assertIs('Bash' in cmd, forge_skillset.WINDOWS)
+
+    @unittest.skipIf(forge_skillset.WINDOWS, 'codex is not held to the project there')
+    def test_codex_holds_an_agent_that_only_reads_to_the_project_where_it_can(self):
+        fake = self.bin / 'codex-of-the-tests'
+        (self.bin / 'codex').rename(fake)
+        for ends, held in ((0, True), (1, False)):      # what a command comes to in a sandbox that reads the project alone
+            with self.subTest(held=held):
+                (self.bin / 'codex').write_text(f'#!/bin/sh\n[ "$1" = sandbox ] || exec "{fake}" "$@"\n'
+                                                f'case "$*" in *\'"/"="read"\'*) exit 0;; *) exit {ends};; esac\n')
+                (self.bin / 'codex').chmod(0o755)
+                done = self.dispatch('side', 'sol', '--dry-run', '--agent-spec', self.reads_file())
+                self.assertEqual(done.returncode, 0, done.stdout)
+                cmd = shlex.split(self.read('side.cmd'))
+                self.assertIn('sandbox_mode="read-only"', cmd)
+                [profile] = [a for a in cmd if a.startswith('default_permissions=')]
+                [table] = [a for a in cmd if a.startswith('permissions.')]
+                self.assertIs(profile.startswith('default_permissions="forge-reads-'), held)
+                self.assertIs('"/"="read"' in table, not held)
+                self.assertIs('":workspace_roots"="read"' in table, held)
+        # A reviewer keeps what it had: it runs the tests, with whatever those read.
+        self.assertEqual(self.dispatch('side', 'sol', '--dry-run').returncode, 0)
+        self.assertIn('default_permissions="forge-read-only"', shlex.split(self.read('side.cmd')))
+
+    def test_an_agent_that_only_reads_neither_implements_nor_runs_without_asking(self):
+        for role, more in (('dwarf', []), ('side', ['--yolo'])):
+            with self.subTest(role=role):
+                done = self.dispatch(role, 'opus', '--dry-run', *more, '--agent-spec', self.reads_file())
+                self.assertEqual(done.returncode, 3, done.stdout)
+                self.assertIn('only reads', done.stdout)
 
     def test_native_review_sends_no_prompt_so_it_takes_no_agent(self):
         done = self.dispatch('qa', 'sol', '--dry-run', '--native-review', '--review-base', 'HEAD',
@@ -268,6 +330,20 @@ class ControlTests(AgentRunBase):
         self.assertEqual(bad.returncode, 2, bad.stdout)
         self.assertIn('no agent named ghost', bad.stderr)
         self.assertEqual(self.control('agents', self.plan, 'huge', '--dwarf', 'ui').returncode, 2)
+
+    def test_agents_for_a_tier_reach_the_subtasks_of_a_split_task(self):
+        self.agent()
+        sub = self.plan / 'tasks/a/sub'
+        (sub / 'tasks/one').mkdir(parents=True)
+        (sub / 'parent.json').write_text(json.dumps({'task': 'a'}))
+        (sub / 'repo').write_text(str(self.repo) + '\n')
+        (sub / 'tasks.tsv').write_text('one\t-\tlow\tsrc\tsol\topus\tFirst\n')
+        done = self.control('agents', self.plan, 'low', '--dwarf', 'ui', '--json')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual([task['task'] for task in json.loads(done.stdout)['tasks']], ['a', 'a/one'])
+        self.assertEqual((sub / 'tasks/one/agent').read_text(), 'dwarf=ui\n')
+        self.assertIn('ui', json.loads((sub / 'agents.json').read_text())['agents'])   # frozen in the plan that runs it
+        self.assertEqual(json.loads((self.plan / 'control.log').read_text())['tasks'], ['a', 'a/one'])
 
     def test_show_has_no_agents_for_a_plan_without_them(self):
         shown = json.loads(self.control('show', self.plan, '--json').stdout)

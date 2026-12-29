@@ -51,11 +51,13 @@ _ENVIRONMENT_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/environment')
 _REVIEW_DIFF_PATH = re.compile(_REVIEW_PATH.pattern + '/diff')
 _ADOPTION_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/adoptions/(adopt-[0-9]+-[0-9]+)')
 _ADOPTION_DIFF_PATH = re.compile(_ADOPTION_PATH.pattern + '/diff')
+_LANDING_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/landing')
+_RUN_DIFF_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/diff')
 _FILES_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/files')
 _FINDINGS_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/findings')
 _EXPORT_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/export')
-_VERIFY_LOG_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/verification(?:/(retry)|/lanes/([^/]+)(?:/runs/([^/]+))?)?/log'
-                              r'(?:/lines/([^/]+))?')
+_VERIFY_LOG_PATH = re.compile(r'/api/runs/([0-9a-f]{12})(?:/integrations/(integrate-[0-9]+-[0-9]+))?/verification'
+                              r'(?:/(retry)|/lanes/([^/]+)(?:/runs/([^/]+))?)?/log(?:/lines/([^/]+))?')
 _STATIC_PATH = re.compile(r'/([A-Za-z0-9_.-]+\.(?:html|js|css|svg|woff2))')
 _TYPES = {
     'html': 'text/html; charset=utf-8',
@@ -171,6 +173,12 @@ def api_get(catalog, path):
     match = _ENVIRONMENT_PATH.fullmatch(path)
     if match:
         return catalog.environment(match.group(1))
+    match = _LANDING_PATH.fullmatch(path)
+    if match:
+        return catalog.landing(match.group(1))
+    match = _RUN_DIFF_PATH.fullmatch(path)
+    if match:
+        return catalog.run_diff(match.group(1))
     match = _FILES_PATH.fullmatch(path)
     if match:
         return catalog.files(match.group(1))
@@ -179,11 +187,11 @@ def api_get(catalog, path):
         return catalog.findings(match.group(1))
     match = _VERIFY_LOG_PATH.fullmatch(path)
     if match:
-        key, retry, lane, k, first = match.groups()
+        key, within, retry, lane, k, first = match.groups()
         k, first = _count(k), _count(first)
         if k is False or first is False:
             return None
-        return catalog.verification_log(key, lane, k, first, retry=bool(retry))
+        return catalog.verification_log(key, lane, k, first, retry=bool(retry), within=within)
     return NO_ROUTE
 
 
@@ -246,6 +254,15 @@ class Handler(BaseHTTPRequestHandler):
         name = host.rsplit(':', 1)[0] if ':' in host else host
         return name in ('127.0.0.1', 'localhost')
 
+    def _read_allowed(self, path):
+        # A server started with a token (FORGE_UI_TOKEN, as the dashboard app starts it) answers a read only
+        # with the token too: another user of the machine can reach a loopback port. /api/health stays open,
+        # to say whose server answers.
+        if not self.server.reads_need_token or path == '/api/health':
+            return True
+        sent = (self.headers.get(TOKEN_HEADER) or '').encode('utf-8', 'surrogateescape')
+        return hmac.compare_digest(sent, self.server.token.encode('ascii'))
+
     def _method_not_allowed(self):
         with self._active():
             self._refuse_method()
@@ -281,7 +298,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _respond(self, head):
         path, _, self.query = self.path.partition('?')
-        if not self._host_allowed():
+        if not self._host_allowed() or not self._read_allowed(path):
             response = self._json(403, {'error': 'forbidden'})
         else:
             try:
@@ -473,16 +490,29 @@ class _Server(ThreadingHTTPServer):
         socketserver.TCPServer.server_bind(self)
         self.server_name, self.server_port = self.server_address[:2]
 
+    def give_way(self, waiting, seconds=0.1):
+        """Work that takes long is in nobody's way: called between its steps, it waits while a request is in hand
+        that waits for something else, though not for long. `waiting()` is how many requests wait for the work
+        itself, asked anew each time: one may come to wait for it meanwhile."""
+        until = time.monotonic() + seconds
+        while self.busy > waiting() and time.monotonic() < until:
+            time.sleep(0.005)
 
-def make_server(catalog, host='127.0.0.1', port=0, static_dir=None, quiet=False, read_only=False):
+
+def make_server(catalog, host='127.0.0.1', port=0, static_dir=None, quiet=False, read_only=False, token=None):
+    """token: given by the program that starts the server, every request but /api/health must carry it,
+    reads too. A browser cannot send it with a page load, so such a server serves its API, not its page."""
     server = _Server((host, port), Handler)
     server.catalog = catalog
     server.read_only = read_only
-    server.token = secrets.token_urlsafe(32)  # per process; only the page this process serves carries it
+    # Per process; only the page this process serves carries it, or the program that gave it.
+    server.token = token or secrets.token_urlsafe(32)
+    server.reads_need_token = bool(token)
     server.run_locks = control.RunLocks()
     server.static_dir = STATIC_DIR if static_dir is None else static_dir
     server.quiet = quiet
     server.last_request = time.monotonic()  # stamped when a request arrives and when it ends
     server.busy = 0  # requests in flight; idle exit waits for them
     server.busy_lock = threading.Lock()
+    catalog.give_way = server.give_way
     return server

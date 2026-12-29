@@ -180,9 +180,19 @@ class NodeTests(Case):
                        '<<<TASK\nBuild the whole of it.\nTASK>>>', 'Stopped on split: two concerns in one task.',
                        'The docs half is missing.', 'Keeping it whole is a valid answer', 'A split is never required',
                        "owns paths inside this task's files** (src/, docs/)", 'the subtasks build on it',
-                       'At most 6 subtasks.', 'a list of 1 to 6 objects (one means: keep it whole)', '```forge-plan'):
+                       'At most 6 subtasks.', 'a list of 1 to 6 objects (one means: keep it whole)', '```forge-plan',
+                       'Say what a subtask must do', 'use native controls that hold the value themselves'):
             self.assertIn(needle, text)
         self.assertNotIn('set aside', text)
+
+    def test_a_last_try_that_changed_nothing_does_not_hide_what_the_review_found(self):
+        folder = self.plan / 'tasks/whole'
+        (folder / 'qa.last').write_text('The retry changed nothing: the diff is byte-identical to the previous attempt.\n')
+        (folder / 'noretry').write_text('')
+        (folder / 'retry_findings.md').write_text('- [P2] docs/a.md:3 — The docs half is missing.\nFORGE_VERDICT: FAIL\n')
+        text = self.node_prompt()
+        self.assertIn('# The last try\n\nThe retry changed nothing', text)
+        self.assertIn('# The last review of the work so far\n\n- [P2] docs/a.md:3 — The docs half is missing.', text)
 
     def test_the_question_follows_the_start_and_the_runs_limit(self):
         (self.plan / 'decomposition.json').write_text(json.dumps({'version': 1, 'nodes': {}, 'limits': {

@@ -27,7 +27,7 @@ forge_gate_addressed() { # forge_gate_addressed <plan> <id> <tdir> <wt> <attempt
     echo "forge: these blocking findings look unaddressed by your change:"
     echo
     while IFS=$'\t' read -r row_id row_p row_finding; do
-      printf -- '- %s\n' "$row_finding"
+      printf -- '- %s\n' "${row_finding%$'\r'}"
     done <<< "$rows"
     echo
     cat "$tdir/retry_findings.md"

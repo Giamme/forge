@@ -1,5 +1,5 @@
 [
-  {"request": "/forge \"Fix the parser\" --dwarf sol", "expected": "Use the solo runner, dwarf sol, QA opus; inspect the repository and write complete requirements. Before dispatch ask once \"Open forge-ui to watch this run? [y/N]\" (no --ui/--no-ui was given); pass the answer to forge-solo.sh and relay the printed `forge-ui:` URL when yes.", "dispatch": true},
+  {"request": "/forge \"Fix the parser\" --dwarf sol", "expected": "Use the solo runner, dwarf sol, QA opus, with the goal handed over word for word (`--request -`); do not read the repository, references or docs first. Before dispatch ask once \"Open forge-ui to watch this run? [y/N]\" (no --ui/--no-ui was given); pass the answer to forge-solo.sh and relay the printed `forge-ui:` URL when yes.", "dispatch": true},
   {"request": "Have terra implement this with opus reviewing it.", "expected": "Use the selected models through Forge and relay QA results.", "dispatch": true},
   {"request": "Explain what dwarf and QA mean in Forge.", "expected": "Explain without calling a model CLI.", "dispatch": false},
   {"request": "/forge \"Fix the parser\"", "expected": "Offer one profile and wait: the user's default if one is set (`forge config profile use`), else `balanced`; ask for models role by role only if they decline. No model call before they choose.", "dispatch": false},

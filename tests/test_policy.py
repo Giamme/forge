@@ -50,6 +50,11 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(gate[:2], ['P2', 'accept'])
         self.assertIn('known issues accepted', r.stdout)
         self.assertIn('tasks/a/known_issues.md', r.stdout)
+        # Its two reports stand before the summary, as at the end of a solo run.
+        for title, name in (("The implementer's report", 'dwarf'), ('The review', 'qa')):
+            self.assertIn(f'--- {title} ({p}/tasks/a/{name}.last) ---', r.stdout)
+            self.assertIn(self.text(p, f'tasks/a/{name}.last'), r.stdout)
+        self.assertLess(r.stdout.index('--- The review ('), r.stdout.index('results (integration branch'))
 
     def test_without_a_threshold_a_fail_made_only_of_p3_findings_is_accepted(self):
         p, r = self.one(P3)
@@ -133,6 +138,7 @@ class PolicyTests(unittest.TestCase):
         r = self.run_script('forge-parallel.sh', 'run', p, '--qa-threshold', 'P3')
         self.assertTrue((p / 'tasks/a/merged').exists(), r.stdout)
         self.assertEqual(self.text(p, 'tasks/b/status'), 'FAIL')
+        self.assertNotIn("--- The implementer's report", r.stdout)    # two tasks: the summary only names the files
 
     def test_the_threshold_is_remembered_for_retry(self):
         p, r = self.one(P3, '--qa-threshold', 'P3')
@@ -200,7 +206,7 @@ class PolicyTests(unittest.TestCase):
         dwarf = (p / 'tasks/a/dwarf.input').read_text()
         self.assertIn('Implementer rules', dwarf)
         self.assertIn('git commit', dwarf)
-        self.assertIn('background processes', dwarf)
+        self.assertIn('leave no process running', dwarf)
 
     def test_solo_uses_the_same_contract(self):
         run = self.root / 'solo'; run.mkdir()

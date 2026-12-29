@@ -250,7 +250,8 @@ press the button, with no dry run. The HTTP shapes are in
   asks you to confirm, because it spends that model's quota, then runs
   `forge findings triage REPO --spec S [--max-findings N] --detach --actor ui`. Left empty, *Most
   findings* omits `--max-findings` and the command's default of 400 applies. While it runs, the page reads
-  `forge findings triage-status` and `forge findings proposals` every 5 seconds. The agent only
+  `forge findings triage-status` and `forge findings proposals` every 5 seconds. What the triage before
+  it proposed stays there until the new one has proposals, also when the new one fails. The agent only
   proposes. Each proposal is `duplicate`, `fixed`, `tag`, `issue` or `plan`. *Approve* asks first and
   runs `forge findings apply REPO N PID --approve HASH [--plan-dir DIR] --actor ui` with the hash on
   that card, so a proposal that changed since you read it is refused and nothing is written. An

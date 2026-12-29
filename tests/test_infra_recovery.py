@@ -64,6 +64,8 @@ class RecoveryBase(scope_tests.InfraScopeBase):
         return scheduler, self.paused_scopes()
 
     def paused_scopes(self, until=lambda scopes: bool(scopes)):
+        """The scopes of infra.paused once they are as `until` wants them. It looks every 0.05 s, later on a loaded
+        machine, so a wait it has to see must last seconds, not this file's usual 0.05 s."""
         deadline = time.monotonic() + 20
         scopes = []
         while time.monotonic() < deadline:
@@ -72,9 +74,9 @@ class RecoveryBase(scope_tests.InfraScopeBase):
             except (OSError, ValueError):
                 scopes = []
             if until(scopes):
-                break
+                return scopes
             time.sleep(0.05)
-        return scopes
+        self.fail(f'no such pause in 20 s; infra.paused ended with {scopes}')
 
     def release(self, scheduler):
         (self.plan / 'gate').write_text('')
@@ -96,6 +98,7 @@ class LateralTests(RecoveryBase):
 
     def test_a_task_that_moved_leaves_a_pause_the_others_still_wait_in(self):
         self.peer('sonnet')
+        self.env['FORGE_INFRA_BACKOFF'] = '3'           # the pause must last until it is seen
         self.task('a', [f'INFRA usage_limit {SOL}', 'PASS'], dwarf='sol')
         self.task('b', ['PASS'], dwarf='astra', hold=True)
         scheduler, scopes = self.live('--infra-retries', 1)
@@ -146,12 +149,14 @@ class LateralTests(RecoveryBase):
         self.assertEqual((self.calls('a'), self.calls('b')), (2, 1))
 
     def test_network_pauses_all_and_waits(self):
+        self.env['FORGE_INFRA_BACKOFF'] = '3'           # the wait must last until it is seen
         self.task('a', [f'INFRA network {SOL}', 'PASS'], dwarf='sol')
         self.task('b', ['PASS'], dwarf='astra', hold=True)
         scheduler, scopes = self.live('--infra-retries', 1)
         self.assertEqual([(s['scope'], s['class'], s['tasks'], s['needs_you'], s['hint']) for s in scopes],
                          [('all', 'network', ['a'], False, None)])
-        scopes = self.paused_scopes(lambda found: any(s['until'] for s in found))      # the drain, then the wait
+        (self.plan / 'gate').write_text('')             # b ends: the drain, then the wait
+        scopes = self.paused_scopes(lambda found: any(s['until'] for s in found))
         self.assertEqual((scopes[0]['exhausted'], scopes[0]['reset_at']), (False, None))
         code, err = self.release(scheduler)
         self.assertEqual(code, 0, err)
@@ -181,6 +186,7 @@ class AskTests(RecoveryBase):
 
     def test_auth_asks_and_raising_the_budget_restarts_the_pause(self):
         (self.plan / 'nopeer').write_text('')
+        self.env['FORGE_INFRA_BACKOFF'] = '3'           # the restarted pause must last until it is seen
         self.task('a', [f'INFRA auth {SONNET}', 'PASS'], dwarf='sonnet')
         self.task('b', ['PASS'], dwarf='sol', hold=True)
         scheduler, scopes = self.live('--infra-retries', 1)
@@ -189,8 +195,6 @@ class AskTests(RecoveryBase):
         time.sleep(0.3)
         self.assertTrue(self.paused_scopes()[0]['exhausted'])      # the budget of 1 does not restart it
         (self.plan / 'infra_budget').write_text('2')               # what `forge control set infra-retries` does
-        # Wait for the restarted pause itself: the file can read as empty for a moment while the
-        # scheduler rewrites it, and a loaded runner caught it then.
         scopes = self.paused_scopes(lambda found: bool(found) and found[0]['until'] is not None)
         self.assertEqual((scopes[0]['exhausted'], scopes[0]['needs_you'], scopes[0]['hint']), (False, False, None))
         code, err = self.release(scheduler)

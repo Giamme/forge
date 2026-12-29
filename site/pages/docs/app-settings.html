@@ -1,0 +1,57 @@
+<!--
+title: Settings and themes of the app
+description: The dashboard app's settings: light and dark, four themes and your own, notifications, read-only mode, forge's configuration in words, and the disk space that runs take.
+source: docs/dashboard.md
+area: settings
+-->
+<h1>Settings and themes</h1>
+<p class="lede">Every setting says what it does, and one that you changed has a key that puts it back. The filter in the sidebar finds a setting by its name, or by another word for it.</p>
+<figure class="shot module">
+  <img class="in-dark" src="../assets/app/app-settings.webp" width="1920" height="1200" alt="The app&#x27;s settings: light or dark, the interface size, motion, and four themes to pick from, each as a small picture of the app in it.">
+  <img class="in-light" src="../assets/app/app-settings-light.webp" width="1920" height="1200" alt="The app&#x27;s settings: light or dark, the interface size, motion, and four themes to pick from, each as a small picture of the app in it.">
+  <figcaption><b>The app</b><span>Its look, its permissions, its terminals and its notices.</span></figcaption>
+</figure>
+
+<h2>The four pages</h2>
+<dl class="terms">
+  <dt>The app</dt><dd>Appearance, themes, permissions, terminals, notifications, pages and keys, and About with <a href="app-install.html#update">updates</a>.</dd>
+  <dt>forge configuration</dt><dd>Every key of <code>forge config</code> in words, with who set it, for this computer or for one repository. A change shows its command first.</dd>
+  <dt>Harness defaults</dt><dd>The model and the folder a session starts with, and when harnesses update.</dd>
+  <dt>Storage</dt><dd>What takes the space, by kind, by project and by run. <strong>Compact</strong> packs what finished runs keep, and says first how much that gives back.</dd>
+</dl>
+
+<h2 id="themes">Themes</h2>
+<div class="shelf">
+  <figure class="shot module">
+    <img class="in-dark" src="../assets/app/app-theme-forge.webp" width="1375" height="860" loading="lazy" alt="The app in the Forge theme.">
+    <img class="in-light" src="../assets/app/app-theme-forge-light.webp" width="1375" height="860" loading="lazy" alt="The app in the Forge theme.">
+    <figcaption><b>Forge</b><span>Green-black steel with a cream accent.</span></figcaption>
+  </figure>
+  <figure class="shot module">
+    <img class="in-dark" src="../assets/app/app-theme-slate.webp" width="1375" height="860" loading="lazy" alt="The app in the Slate theme.">
+    <img class="in-light" src="../assets/app/app-theme-slate-light.webp" width="1375" height="860" loading="lazy" alt="The app in the Slate theme.">
+    <figcaption><b>Slate</b><span>Cool blue-grey, rounder corners, bolder titles.</span></figcaption>
+  </figure>
+  <figure class="shot module">
+    <img class="in-dark" src="../assets/app/app-theme-ember.webp" width="1375" height="860" loading="lazy" alt="The app in the Ember theme.">
+    <img class="in-light" src="../assets/app/app-theme-ember-light.webp" width="1375" height="860" loading="lazy" alt="The app in the Ember theme.">
+    <figcaption><b>Ember</b><span>Warm charcoal and sand, square corners, strong frames.</span></figcaption>
+  </figure>
+  <figure class="shot module">
+    <img class="in-dark" src="../assets/app/app-theme-quiet.webp" width="1375" height="860" loading="lazy" alt="The app in the Quiet theme.">
+    <img class="in-light" src="../assets/app/app-theme-quiet-light.webp" width="1375" height="860" loading="lazy" alt="The app in the Quiet theme.">
+    <figcaption><b>Quiet</b><span>Neutral greys, the roundest corners, no colour of its own.</span></figcaption>
+  </figure>
+</div>
+<p>Each theme comes in light and dark, and the choice between the two stays your own. <strong>Customise</strong> opens an editor on a copy, and the whole app shows each change as you make it: colours, type, shapes and sizes. The editor warns when a text would be hard to read, and mends it when you ask.</p>
+<p><strong>Make one with AI</strong> takes a description of a look and gives you a prompt for any AI chat; the answer goes in once it checks. An agent in a terminal does the same with:</p>
+<pre>forge dash theme schema       <span class="c"># every value a theme may set</span>
+forge dash theme check FILE   <span class="c"># what is wrong with one, and its contrast</span>
+forge dash theme add FILE     <span class="c"># put it among your themes</span></pre>
+
+<h2 id="notifications">Notifications</h2>
+<p>The bell has two lists. <strong>Needs you</strong> is what waits for you now, and what is settled leaves it by itself. <strong>What happened</strong> has the rest: how a run ended, an answer in a chat, a long command that is done, a newer version. The app tells each thing once, and each kind has its switch.</p>
+<p><strong>Also as system notifications</strong> has your system show them while no window of the app is in front. It is off until you turn it on.</p>
+
+<h2 id="read-only">Read-only mode</h2>
+<p>With <code>forge dash open --read-only</code>, or the switch under Permissions, the app shows everything and changes nothing. Each key stays where it is, and shows the command that it would run, for you to copy.</p>

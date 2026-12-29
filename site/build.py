@@ -46,6 +46,30 @@ DOCS_NAV = [
         ("forge-ui", "forge-ui"),
         ("following", "From the terminal"),
     ]),
+    ("The dashboard app", [
+        ("dashboard", "What it is"),
+        ("app-install", "Install and update"),
+        ("app-new-run", "Start a run"),
+        ("app-run", "Follow a run"),
+        ("app-projects", "Projects"),
+        ("app-terminals", "Terminals"),
+        ("app-library", "The library"),
+        ("app-workspaces", "Workspaces and keys"),
+        ("app-settings", "Settings and themes"),
+        ("app-privacy", "Privacy and files"),
+    ]),
+    ("Its extensions", [
+        ("extensions", "Extensions"),
+        ("ext-design", "Design"),
+        ("ext-svg", "SVG Studio"),
+        ("ext-architecture", "Architecture"),
+        ("ext-github", "GitHub"),
+        ("ext-ci", "CI"),
+        ("ext-imagine", "Imagine"),
+        ("ext-speak", "Speak"),
+        ("ext-model", "Model"),
+        ("ext-make", "Make your own"),
+    ]),
     ("Over time", [
         ("memory", "Project memory"),
         ("measuring", "Measuring models"),
@@ -74,6 +98,28 @@ STATION_PAGE = {
     "install": "install", "plan": "parallel-runs", "approve": "parallel-runs", "build": "first-run",
     "review": "reviews", "retry": "reviews", "merge": "verification", "integrate": "verification",
 }
+
+# The pages on the dashboard app carry the app's own bar instead: its areas in their order, each with
+# the icon it has there (dash/web/src). A page names its area in `area:`, or `none`.
+AREAS = [
+    ("new", "New run", "app-new-run", '<path d="M12 5v14M5 12h14"/>'),
+    ("home", "Home", "dashboard",
+     '<path d="M4 11l8-7 8 7v8.5a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/>'),
+    ("runs", "Runs", "app-run", '<path d="M3 12h4l3-7 4 14 3-7h4"/>'),
+    ("projects", "Projects", "app-projects",
+     '<path d="M3.5 7a1 1 0 0 1 1-1h4.6l2 2h8.4a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/>'),
+    ("terminals", "Terminals", "app-terminals",
+     '<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M7 10l3 2.5L7 15M12.5 15H17"/>'),
+    ("library", "Library", "app-library",
+     '<path d="M4 7l8-3.5L20 7l-8 3.5z"/><path d="M4 12l8 3.5 8-3.5M4 16.5L12 20l8-3.5"/>'),
+    ("extensions", "Extensions", "extensions",
+     '<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/>'
+     '<rect x="13" y="13" width="7" height="7" rx="1"/><path d="M16.5 3.5l3.5 3.5-3.5 3.5L13 7z"/>'),
+    ("workspaces", "Workspaces", "app-workspaces",
+     '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15M9.5 12h11"/>'),
+    ("settings", "Settings", "app-settings",
+     '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'),
+]
 
 HEADER_RE = re.compile(r"\A\s*<!--(.*?)-->\s*", re.S)
 RELEASE_RE = re.compile(r"^## \[(\d+(?:\.\d+)+)\] - (\d{4}-\d{2}-\d{2})", re.M)
@@ -126,6 +172,25 @@ def render_strip(stations: list[str], side: str, root: str) -> str:
         side_html = f'<p class="strip-side"><span class="lamp is-route"></span>Beside the run: {html.escape(side)}</p>'
     return (
         f'<nav class="strip" aria-label="Where this page sits in a run"><ol>{"".join(cells)}</ol>{side_html}</nav>'
+    )
+
+
+def render_app_strip(area: str, side: str, root: str) -> str:
+    """The app's bar laid flat: its areas, the page's own lit."""
+    cells = []
+    for key, label, slug, icon in AREAS:
+        lit = key == area
+        cls = "station is-lit" if lit else "station"
+        attrs = ' aria-current="true"' if lit else ""
+        cells.append(
+            f'<li class="{cls}"><a href="{root}docs/{slug}.html"{attrs}>'
+            f'<svg viewBox="0 0 24 24" aria-hidden="true">{icon}</svg><span class="station-name">{label}</span></a></li>'
+        )
+    side_html = ""
+    if side:
+        side_html = f'<p class="strip-side"><span class="lamp is-route"></span>{html.escape(side)}</p>'
+    return (
+        f'<nav class="strip app-strip" aria-label="Where this page sits in the app"><ol>{"".join(cells)}</ol>{side_html}</nav>'
     )
 
 
@@ -229,7 +294,12 @@ def build(strict: bool = False) -> int:
             # tables scroll sideways on a narrow screen instead of squeezing their code
             body = body.replace("<table>", '<div class="table-wrap"><table>').replace("</table>", "</table></div>")
             stations = [s.strip() for s in meta.get("station", "").split(",") if s.strip()]
-            strip = "" if slug == "index" else render_strip(stations, meta.get("side", ""), root)
+            if slug == "index":
+                strip = ""
+            elif meta.get("area"):
+                strip = render_app_strip(meta["area"], meta.get("side", ""), root)
+            else:
+                strip = render_strip(stations, meta.get("side", ""), root)
             source = meta.get("source")
             ref = ""
             if source:
@@ -255,7 +325,8 @@ def build(strict: bool = False) -> int:
             .replace("{{title}}", html.escape(full_title))
             .replace("{{description}}", html.escape(meta.get("description", "")))
             .replace("{{page_class}}", "page-doc" if is_doc else f"page-{slug}")
-            .replace("{{nav_home}}", "" if is_doc else ' aria-current="page"')
+            .replace("{{nav_home}}", ' aria-current="page"' if slug == "index" and not is_doc else "")
+            .replace("{{nav_app}}", ' aria-current="page"' if slug == "app" and not is_doc else "")
             .replace("{{nav_docs}}", ' aria-current="page"' if is_doc else "")
             .replace("{{version}}", html.escape(version))
             .replace("{{releases}}", render_releases())
@@ -272,6 +343,14 @@ def build(strict: bool = False) -> int:
     fonts = OUT / "assets" / "fonts"
     fonts.mkdir(exist_ok=True)
     shutil.copy(REPO / "ui" / "forge_ui" / "static" / "D-DINCondensed-Bold.woff2", fonts / "D-DINCondensed-Bold.woff2")
+    # Pictures of the app are the site's own (site/assets/app) or its guide's: those of the guide that a page names.
+    pictures = OUT / "assets" / "app"
+    pictures.mkdir(exist_ok=True)
+    for name in sorted({name for page in OUT.rglob("*.html") for name in re.findall(r'assets/app/([\w-]+\.webp)', page.read_text(encoding="utf-8"))}):
+        if (pictures / name).exists():
+            continue
+        if (REPO / "dash" / "docs" / "media" / name).is_file():     # else check_links says so
+            shutil.copy(REPO / "dash" / "docs" / "media" / name, pictures / name)
     (OUT / "assets" / "registry.json").write_text(json.dumps(registry_json(), indent=0), encoding="utf-8")
     # GitHub Pages: serve files as they are, without Jekyll.
     (OUT / ".nojekyll").write_text("", encoding="utf-8")

@@ -75,6 +75,14 @@ test('the filters keep what matches every word, a harness that loads it, and a s
   assert.deepEqual(S.filterMarket(market, '').map(e => e.name), ['pdf', 'tdd']);
 });
 
+test('why the marketplace could not be read, without what stands in front of it', () => {
+  const why = 'GitHub cannot be reached. This computer seems to be offline, or GitHub is down (no such host)';
+  assert.equal(S.whyUnread(`forge skills: could not read the marketplace index: ${why}`), why);
+  assert.equal(S.whyUnread('forge skills: the index is version 2; this forge reads version 1'), 'the index is version 2; this forge reads version 1');
+  assert.equal(S.whyUnread(why), why);
+  assert.equal(S.whyUnread(null), '');
+});
+
 test('a marketplace entry reads not installed, installed, or installed with an update', () => {
   const e = { name: 'pdf', commit: 'new', version: '1.3.0' };
   assert.deepEqual(S.marketState(e), { state: 'none', text: 'not installed' });

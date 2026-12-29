@@ -4,7 +4,35 @@
 # report blocks printed under the results table.
 #
 # Sourced by forge-parallel.sh, which provides die/note/field/all_ids/task_status and
-# SKILL_DIR. Functions only; nothing runs at source time.
+# SKILL_DIR. Functions only; nothing runs at source time. forge-solo.sh sources it too, for
+# the severity gate, the guards and the two below.
+
+# --- a job that a signal can end --------------------------------------------------
+# bash runs a trap only between commands. A script that runs a dispatch in the foreground ends alone
+# when it gets a TERM, and leaves the dispatch, its harness and the tools they started at work (#129).
+# So a dispatch is started as a job and waited for, and the trap ends the job with all it started.
+
+# Waits for a background job and, when a trapped signal ends the wait early, waits again
+# until the job is gone; its exit code is left in run_rc.
+run_wait() { # run_wait <pid>
+  run_rc=0
+  wait "$1" || run_rc=$?
+  while kill -0 "$1" 2>/dev/null; do run_rc=0; wait "$1" || run_rc=$?; done
+}
+
+# TERM to the job and everything below it (forge-guard.py stop-tree, which reads ps itself), then a
+# bounded wait while each dispatch's EXIT trap stops its harness and reaps what it started: about 1 s
+# plus its ~6 s reap. What still runs then is killed, and the guard's backstop runs on any harness
+# record a dispatch left behind in the task's or the run's directory, as the scheduler's does.
+forge_stop_tree() { # forge_stop_tree <job pid> [task or run dir]
+  local record
+  python3 "$SKILL_DIR/scripts/forge-guard.py" stop-tree "$(forge_winpid "$1")" --wait 20 >/dev/null 2>&1 \
+    || kill -TERM "$1" 2>/dev/null
+  [ -n "${2:-}" ] || return 0
+  for record in "$2/dwarf.harness" "$2/qa.harness"; do
+    [ ! -e "$record" ] || python3 "$SKILL_DIR/scripts/forge-guard.py" stop "$record" >/dev/null 2>&1
+  done
+}
 
 # --- attempt log ----------------------------------------------------------------
 # One row per do_task entry: epoch, attempt number, resulting status, infra class, and the
@@ -93,7 +121,7 @@ for r in blocking:
 print("\n".join(seen))
 ' 2>/dev/null)" || return 1
   [ -n "$paths" ] || return 1
-  while IFS= read -r p; do plist+=("$p"); done <<< "$paths"
+  while IFS= read -r p; do plist+=("${p%$'\r'}"); done <<< "$paths"
   owned="$(python3 "$SKILL_DIR/scripts/forge_owner.py" "$PLAN" "${plist[@]}" --task "$id" 2>/dev/null)" || return 1
   printf '%s' "$owned" | python3 -c '
 import json, os, sys
@@ -457,10 +485,10 @@ carry_findings() { # carry_findings <tdir>
     if [ "${greason:-}" = tests ]; then
       failed_names="$(python3 "$SKILL_DIR/scripts/forge-contract.py" tests --failed --qa-last "$tdir/qa.last" 2>/dev/null || true)"
       if [ -n "$failed_names" ] && [ "$failed_names" != FAILED ]; then
-        { printf "forge: the reviewer's verdict was PASS, but it reported failing tests (%s), so forge failed the attempt. Fix those failing tests.\n\n" "$failed_names"
+        { printf "forge: the reviewer's verdict was PASS, but it reported failing tests (%s), so forge failed the attempt. Fix those failing tests, except any that the task says to leave as it is.\n\n" "$failed_names"
           cat "$tdir/qa.last"; } > "$tdir/.retry_findings.md.tmp" && mv "$tdir/.retry_findings.md.tmp" "$tdir/retry_findings.md"
       else
-        { printf "forge: the reviewer's verdict was PASS, but it reported failing tests, so forge failed the attempt. Fix those failing tests.\n\n"
+        { printf "forge: the reviewer's verdict was PASS, but it reported failing tests, so forge failed the attempt. Fix those failing tests, except any that the task says to leave as it is.\n\n"
           cat "$tdir/qa.last"; } > "$tdir/.retry_findings.md.tmp" && mv "$tdir/.retry_findings.md.tmp" "$tdir/retry_findings.md"
       fi
     else
@@ -469,6 +497,11 @@ carry_findings() { # carry_findings <tdir>
     fi
   else
     cp "$tdir/qa.last" "$tdir/retry_findings.md"
+  fi
+  # --review-fixes: the retry starts from the reviewer's repair, and only what it left open is to do.
+  if grep -q '^taken ' "$tdir/review.fixes" 2>/dev/null; then
+    { printf 'forge: the reviewer fixed the findings marked [FIXED] itself, and its changes are committed in your working tree. Address the ones still open.\n\n'
+      cat "$tdir/retry_findings.md"; } > "$tdir/.retry_findings.md.tmp" && mv "$tdir/.retry_findings.md.tmp" "$tdir/retry_findings.md"
   fi
   [ ! -f "$tdir/qa.session" ] || cp "$tdir/qa.session" "$tdir/retry_findings.session" 2>/dev/null || true
   [ ! -f "$tdir/qa.resolved" ] || cp "$tdir/qa.resolved" "$tdir/retry_findings.resolved" 2>/dev/null || true
@@ -548,6 +581,12 @@ carry_implementer_session() { # carry_implementer_session <tdir>
   done
 }
 
+# session_cache_ttl <plan>: the FORGE_CACHE_TTL of its sessions. One that goes on after the other role's turn
+# waits longer than five minutes, so where sessions continue the CLI's own choice stands (empty = dispatch's default).
+session_cache_ttl() {
+  if [ -f "$1/implementer_session" ] || [ -f "$1/reviewer_session" ]; then echo "${FORGE_CACHE_TTL:-cli}"; else echo "${FORGE_CACHE_TTL:-}"; fi
+}
+
 # --- reviewer-session continuation (plan --reviewer-session, an opt-in experiment) ------------
 # reviewer_session_pick <plan> <rate>: the task ids whose reviews continue under
 # --reviewer-session-rate, one per line. Within each difficulty, round(rate x n) tasks with the
@@ -613,6 +652,15 @@ implementer_work_unchanged() { # implementer_work_unchanged <tdir> <worktree>
   [ -z "$(git -C "$wt" status --porcelain --untracked-files=all -- . ':(exclude).forge' 2>/dev/null)" ]
 }
 
+# Whether an earlier start of this task left work that nobody committed: a stop, a limit or a timeout ended it before
+# forge took what it had changed. (.forge/setup leaves files too, but every attempt that ended has a commit after them.)
+unfinished_work() { # unfinished_work <tdir> <worktree>
+  local was
+  was="$(cat "$1/dwarf.head.before" 2>/dev/null)"
+  [ -n "$was" ] && [ "$(git -C "$2" rev-parse -q --verify HEAD 2>/dev/null)" = "$was" ] || return 1
+  [ -n "$(git -C "$2" status --porcelain -- . ':(exclude).forge' 2>/dev/null)" ]
+}
+
 # The diff between the attempt the carried findings judged and the one under review now, as
 # files a later gate can reuse (tasks/<id>/changes.since.{diff,range,stat}). All three go
 # when there is no valid range: no findings, no recorded commit, a commit that is unknown or
@@ -638,6 +686,44 @@ attempt_delta() { # attempt_delta <tdir> <worktree> <reviewed-commit>
 }
 
 # --- NEEDS_INPUT (#44) ------------------------------------------------------------
+# The end of the implementer's last message, whole characters: a byte cut can split a UTF-8 character, and sed then
+# fails on the illegal byte sequence (invalid input bytes become U+FFFD).
+last_message() { # last_message <tdir>
+  python3 -c '
+import sys
+text = open(sys.argv[1], "rb").read().decode("utf-8", "replace")[-3000:]
+sys.stdout.buffer.write(text.encode("utf-8"))' "$1/dwarf.last" 2>/dev/null
+}
+
+# Stops a task for the user's answer to what its implementer asked. An earlier review describes other code, or is among
+# the findings that go on beside the answer, so qa.last goes. 1 when it could not be written: nothing changed then.
+stop_for_answer() { # stop_for_answer <tdir> <id>
+  local tdir="$1" id="$2"
+  {
+    echo "The implementer asked:"
+    echo
+    printf '%s\n' "$(last_message "$tdir")"
+  } > "$tdir/.needs_input.md.tmp" && mv "$tdir/.needs_input.md.tmp" "$tdir/needs_input.md" || return 1
+  rm -f "$tdir/qa.last"
+  : > "$tdir/noretry"
+  echo NEEDS_INPUT > "$tdir/status"
+  note "$id: the implementer asked a question only you can answer — stopped (see $tdir/needs_input.md)"
+}
+
+# What a task waits to be told, on one line for the run's summary: its question, or what it says first.
+asked_line() { # asked_line <needs_input.md>
+  { python3 "$SKILL_DIR/scripts/forge_talk.py" asks "$1" 2>/dev/null || awk '$0 != "The implementer asked:"' "$1" 2>/dev/null; } \
+    | awk 'NF { print substr($0, 1, 120); exit }'
+}
+
+# An implementer that left nothing new and asks something in its last message waits for the answer: another try would be
+# told the same and ask the same. No model reads the message for this (the dwarf-message gate does, also of an attempt
+# that did change something). Not in a run that nobody is there for (--on-decision accept).
+asked_instead() { # asked_instead <plan> <tdir> <id>
+  forge_on_decision_has "$1" accept && return 1
+  python3 "$SKILL_DIR/scripts/forge_talk.py" asks "$2/dwarf.last" >/dev/null 2>&1 && stop_for_answer "$2" "$3"
+}
+
 # A task stopped for the user's answer (needs_input.md holds the question). It resumes only
 # when answer.md is non-empty and strictly newer than the question; a stale answer, left over
 # from before the question was asked, is no answer. Compared in nanoseconds: the shell's -nt looks
@@ -665,6 +751,26 @@ compose_answer_findings() { # compose_answer_findings <tdir>
   } > "$tmp" && mv "$tmp" "$tdir/retry_findings.next" || { rm -f "$tmp"; return 1; }
 }
 
+# answers.jsonl keeps every question of a task with what the user answered: {at, attempt, question, answer},
+# attempt the one that asked. The findings above go with the next review; this stays, for reading back.
+keep_answer() { # keep_answer <tdir>
+  python3 - "$1" <<'PY'
+import json, sys, time
+from pathlib import Path
+tdir = Path(sys.argv[1])
+def text(name):
+    try:
+        return (tdir / name).read_text(encoding='utf-8', errors='replace').strip()
+    except OSError:
+        return ''
+attempt = text('attempt')
+row = dict(at=int(time.time()), attempt=int(attempt) if attempt.isdigit() else None,
+           question=text('needs_input.md'), answer=text('answer.md'))
+with open(tdir / 'answers.jsonl', 'ab') as out:
+    out.write((json.dumps(row) + '\n').encode('utf-8'))
+PY
+}
+
 # The retry goes ahead: the composed findings replace the old ones, their source is the answer,
 # retry_findings.commit stays as it was, and the question and answer are consumed. The reviewer
 # and implementer sessions kept beside the old findings stay with them.
@@ -672,6 +778,7 @@ commit_answer_findings() { # commit_answer_findings <tdir>
   local tdir="$1"
   printf 'answer\n' > "$tdir/.retry_findings.source.tmp" && mv "$tdir/.retry_findings.source.tmp" "$tdir/retry_findings.source" \
     && mv "$tdir/retry_findings.next" "$tdir/retry_findings.md" || return 1
+  keep_answer "$tdir" || note "$(basename "$tdir"): the answer goes to the next attempt, but could not be kept in answers.jsonl"
   rm -f "$tdir/needs_input.md" "$tdir/answer.md"
 }
 
@@ -1325,7 +1432,8 @@ prepare_fallback() { # prepare_fallback <plan> <id> <excluded harness/model,...>
 # --- messages for the next attempt (#134) --------------------------------------
 # `forge control steer` queues them in tasks/<id>/steer.jsonl. As an implementer attempt starts,
 # steer_take moves them to steered.<attempt>.jsonl under the control lock; steer_section prints them
-# into that attempt's implementer and reviewer prompts (again on a re-dispatch of the same attempt).
+# into that attempt's implementer and reviewer prompts (again on a re-dispatch of the same attempt),
+# and into those of every later attempt, as said before.
 steer_take() { # steer_take <plan> <id> <attempt>
   # steer.inbox.jsonl: live messages an earlier attempt's killed dispatch never sent (#252).
   [ -s "$1/tasks/$2/steer.jsonl" ] || [ -s "$1/tasks/$2/steer.inbox.jsonl" ] || [ -e "$1/tasks/$2/steer.live" ] || return 0
@@ -1335,29 +1443,15 @@ steer_take() { # steer_take <plan> <id> <attempt>
   [ "${moved:-0}" = 0 ] || note "$2: attempt $3 gets $moved message(s) from the user (forge control steer)"
 }
 
+# What the user told the task, for this attempt and on the ones before it (forge_talk.py). A task that was told nothing
+# starts no process for it.
 steer_section() { # steer_section <tdir> <attempt> dwarf|qa
-  [ -s "$1/steered.$2.jsonl" ] || return 0
-  python3 - "$1/steered.$2.jsonl" "$3" <<'PY'
-import json, sys
-texts = []
-for line in open(sys.argv[1], encoding='utf-8', errors='replace'):
-    try:
-        entry = json.loads(line)
-    except ValueError:
-        continue
-    if isinstance(entry, dict) and isinstance(entry.get('text'), str) and entry['text'].strip():
-        texts.append(entry['text'].strip())
-if texts:
-    if sys.argv[2] == 'qa':
-        print('\n## Messages the user sent the implementer for this attempt\n')
-        print('The user sent these to the implementer of this attempt. Treat them as part of the requirements: '
-              'work they asked for is in scope, and judge whether the attempt followed them.\n')
-    else:
-        print('\n## Messages from the user for this attempt\n')
-        print('The user sent these while the task waited or ran. Follow them. Where one conflicts with the '
-              'requirements above, follow the message and say so in your reply.\n')
-    print('\n\n---\n\n'.join(texts))
-PY
+  local said
+  for said in "$1"/steered.*.jsonl "$1/answers.jsonl"; do
+    [ -s "$said" ] || continue
+    python3 "$SKILL_DIR/scripts/forge_talk.py" told "$1" "$2" "$3"
+    return
+  done
 }
 
 prepare_prompt_retry() { # prepare_prompt_retry <plan> <id>
@@ -1401,14 +1495,29 @@ prepare_prompt_retry() { # prepare_prompt_retry <plan> <id>
   rm -f "$tdir/status" "$tdir/noretry"
 }
 
+# An IMPLEMENTED task that no group reviews any more (#140): it stopped for its group's review, and its group now
+# reviews each task alone, or it is in no group since. The committed work was judged by nobody, so its next entry is a
+# QA-only resume: the implementer does not run and no attempt is spent. A worktree that changed since runs the full task.
+prepare_own_review() { # prepare_own_review <plan> <id>
+  local tdir="$1/tasks/$2"
+  echo qa > "$tdir/resume" || return 1
+  resume_check "$1" "$2" && note "$2: implemented, and no longer reviewed with its group — reviewing it alone (no attempt spent)"
+  rm -f "$tdir/status"
+}
+
 # The scheduler's `_prepare_retry` target: prepare, then clear the status so the task
 # reads as PENDING again. `retry` clears it itself, after its own preflight. With --resume it
 # prepares an infrastructure stop's resume instead (prepare_resume), and the status stays;
+# with --review the first review of its own for a task its group no longer reviews (prepare_own_review);
 # with --dwarf <spec> the spec is the explicit new implementer; --fallback <pairs> [--cause <cause> [--role qa]]
 # is prepare_fallback.
-retry_for_scheduler() { # retry_for_scheduler <plan> <id> [--resume | --prompt | --dwarf <spec> | --fallback <pairs> [--cause <cause> [--role qa]]]
+retry_for_scheduler() { # retry_for_scheduler <plan> <id> [--resume | --review | --prompt | --dwarf <spec> | --fallback <pairs> [--cause <cause> [--role qa]]]
   if [ "${3:-}" = --prompt ]; then
     prepare_prompt_retry "$1" "$2"
+    return $?
+  fi
+  if [ "${3:-}" = --review ]; then
+    prepare_own_review "$1" "$2"
     return $?
   fi
   if [ "${3:-}" = --resume ]; then
@@ -1593,6 +1702,42 @@ qa_gate() { # qa_gate <plan> <id> <tdir> <verdict> [threshold]
   return 0
 }
 
+# --review-fixes: after a review that reached a verdict, take what the reviewer repaired in its own copy
+# (forge_take_fixes) and make it the task's reviewed state, so every later step (the merge, a retry, accept) sees
+# one commit that holds the attempt and the repair. A repair forge refuses leaves the attempt as it was, and the
+# findings the reviewer had marked [FIXED] are open again for the gate. 1: git failed; the status says so.
+task_take_fixes() { # task_take_fixes <plan> <id> <tdir> <wt> <snapshot> <base> <reviewed> <attempt> <title>
+  local plan="$1" id="$2" tdir="$3" wt="$4" snap="$5" base="$6" reviewed="$7" attempt="$8" title="$9" rc state commit files lines
+  forge_take_fixes "$snap" "$wt" "$base" "$reviewed" "$tdir" "$(field "$plan/tasks.tsv" "$id" files)" \
+    "forge($id) attempt $attempt, fixed in review: $title"
+  rc=$?
+  if [ "$rc" = 2 ]; then
+    echo ERROR > "$tdir/status"; note "$id: could not take the reviewer's fixes from its copy (git or python3 failed)"; return 1
+  fi
+  [ -s "$tdir/review.fixes" ] || return 0
+  read -r state commit files lines < "$tdir/review.fixes"
+  if [ "$state" = taken ]; then
+    git -C "$wt" diff --binary "$base" "$commit" -- . ':(exclude).forge' > "$tdir/changes.diff" \
+      && cp "$tdir/changes.diff" "$tdir/committed.diff" \
+      && forge_fingerprint "$wt" > "$tdir/source.fingerprint.tmp" && mv "$tdir/source.fingerprint.tmp" "$tdir/source.fingerprint" \
+      && printf '%s\n' "$commit" > "$tdir/reviewed.commit" || { echo ERROR > "$tdir/status"; return 1; }
+    forge_dataset_event review_fixes --dir "$plan" --task "$id" --set state=taken --set files="$files" --set lines="$lines" \
+      --file fixes="$tdir/review.fixes.diff"
+    note "$id: the reviewer fixed what it found in its own copy — taken as ${commit:0:12} ($lines line(s) in $files file(s); $tdir/review.fixes.diff)"
+  elif [ "$state" = left ]; then
+    forge_dataset_event review_fixes --dir "$plan" --task "$id" --set state=left --set lines="$commit" \
+      --file fixes="$tdir/review.fixes.diff"
+    note "$id: files changed in the reviewer's copy ($commit line(s)), but it reported no fix, so they were left there (see $tdir/review.fixes.diff)"
+  else
+    state="$(sed -n 's/^refused //p' "$tdir/review.fixes")"
+    python3 "$SKILL_DIR/scripts/forge-contract.py" unfix --qa-last "$tdir/qa.last" --why "$state" > "$tdir/.qa.last.tmp" \
+      && mv "$tdir/.qa.last.tmp" "$tdir/qa.last" || { rm -f "$tdir/.qa.last.tmp"; echo ERROR > "$tdir/status"; return 1; }
+    forge_dataset_event review_fixes --dir "$plan" --task "$id" --set state=refused --set reason="$state" \
+      --file fixes="$tdir/review.fixes.diff"
+    note "$id: the reviewer's own fixes were not taken: $state (see $tdir/review.fixes.diff)"
+  fi
+}
+
 # --- report blocks ----------------------------------------------------------------
 # The id column is as wide as the plan's longest task id, and never narrower than 14. Here and
 # not in forge-parallel.sh, which uses it too, because this file is also sourced on its own.
@@ -1669,6 +1814,23 @@ report_known_issues() { # report_known_issues <plan>
     [ "$n" = 0 ] && echo "known issues accepted (findings below the QA threshold, or accepted by a person):"
     n=$((n+1))
     printf '  %-*s %s finding(s)  %s\n' "$id_w" adopted "$(grep -c '^- ' "$plan/$dir/known_issues.md" 2>/dev/null)" "$plan/$dir/known_issues.md"
+  done
+  [ "$n" -gt 0 ] && echo
+  report_open_findings "$plan"
+  return 0
+}
+
+# What a fixing reviewer (plan --review-fixes) left for the person who asked: shown here, not only
+# counted, because no later step takes it up again.
+report_open_findings() { # report_open_findings <plan>
+  local plan="$1" id n=0 line
+  for id in $(all_ids "$plan/tasks.tsv"); do
+    case "$(task_status "$plan" "$id")" in PASS|MERGED) ;; *) continue ;; esac
+    while IFS= read -r line; do
+      [ "$n" = 0 ] && echo "for you to decide (the reviewer left these open; they did not fail the change):"
+      n=$((n+1))
+      printf '  %s: %s\n' "$id" "$(printf '%s' "$line" | sed -E 's/^[[:space:]]*[-*+][[:space:]]*//; s/[[:space:]]*\{reach=[^}]*\}.*$//' | cut -c1-240)"
+    done < <(grep -E '^[[:space:]]*[-*+][[:space:]].*P[0-3].{0,6}DECISION' "$plan/tasks/$id/known_issues.md" 2>/dev/null)
   done
   [ "$n" -gt 0 ] && echo
   return 0
@@ -1790,6 +1952,24 @@ report_escalations() { # report_escalations <plan>
   done
   [ "$n" -gt 0 ] && echo
   return 0
+}
+
+# A role's last message, so that whoever started the run needs to read nothing else to report it.
+role_message() { # role_message <title> <file>
+  [ -s "$2" ] || return 0
+  echo "--- $1 ($2) ---"
+  awk -v file="$2" '{ n += length($0) + 1 } n > 12000 { print "[... cut here; the rest is in " file "]"; exit } { sub(/\r$/, ""); print }' "$2"
+  echo
+}
+
+# A run of one task prints both reports, as a solo run does. What the implementer chose or left open, and what the
+# reviewer repaired, stands nowhere else in the summary. With more tasks it only names the files.
+report_one_task() { # report_one_task <plan>
+  local id="" n=0 t
+  for t in $(all_ids "$1/tasks.tsv"); do id="$t"; n=$((n+1)); done
+  [ "$n" = 1 ] || return 0
+  role_message "The implementer's report" "$1/tasks/$id/dwarf.last"
+  role_message "The review" "$1/tasks/$id/qa.last"
 }
 
 run_report_extras() { # run_report_extras <plan> [<verification dir>]

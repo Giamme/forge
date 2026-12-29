@@ -25,6 +25,7 @@ import unittest
 from unittest.mock import patch
 
 import test_forge as fixtures
+from test_other_languages import spoken
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
@@ -83,6 +84,15 @@ class StorePrimitiveTests(StoreCase):
         self.assertEqual(ref['n'], len(data))
         # The same original under another cap is a different stored blob, never a collision.
         self.assertNotEqual(store.put_blob(data, 'prompt')['sha'], ref['sha'])
+
+    def test_the_store_is_read_whatever_the_folder_is_called(self):
+        # SQLite is given an address to read without writing, and in an address a # ends the path.
+        from forge_dataset import outcomes
+        home = Path(self.tmp.name) / '100% #1'
+        with patch.dict(os.environ, {'FORGE_DATA_HOME': str(home)}):
+            self.assertEqual(store.record([dict(rid='outcome:a', kind='outcome')]), 1)
+            self.assertEqual(outcomes.read_store()['have'], {'outcome:a'})
+        self.assertEqual([p.name for p in Path(self.tmp.name).iterdir()], [home.name])
 
     def test_concurrent_writers_lose_and_duplicate_nothing(self):
         # Parallel tasks capture at the same moment, from several processes
@@ -532,7 +542,7 @@ class EndToEndTests(StoreCase):
         reviews = sorted((c['task'], c['expected']['passes'], '+fixed' in c['state']['diff'])
                          for c in cases if c['slice'] == 'review')
         self.assertEqual(reviews, [('a', False, False), ('a', True, True), ('b', True, False)])
-        self.assertEqual({c['state']['reviewer']['model'] for c in cases if c['slice'] == 'review'}, {'claude-opus-5-5'})   # the claude row's exact id
+        self.assertEqual({c['state']['reviewer']['model'] for c in cases if c['slice'] == 'review'}, {'claude-opus-5-6'})   # the claude row's exact id
         severities = sorted((c['task'], c['expected']['passes'], c['expected'].get('severity'))
                             for c in cases if c['slice'] == 'review')
         self.assertEqual(severities, [('a', False, 'P1'), ('a', True, 'none'), ('b', True, 'none')])
@@ -936,15 +946,23 @@ class EndToEndTests(StoreCase):
         self.addCleanup(lambda: run.poll() is None and run.kill())
         shadow = p / 'shadow' / 'a' / '1-1'
         self.wait_for(lambda: (shadow / 'shadow.out').exists(), 30)
-        launcher = subprocess.run(['pgrep', '-f', 'forge-shadow.py run --plan %s' % p], capture_output=True,
-                                  text=True).stdout.split()
-        self.assertEqual(len(launcher), 1, launcher)
+        launcher = []
+        def only_one():         # two while it starts the review: the fork before its exec
+            launcher[:] = subprocess.run(['pgrep', '-f', 'forge-shadow.py run --plan %s' % p], capture_output=True,
+                                         text=True).stdout.split()
+            return len(launcher) == 1
+        self.wait_for(only_one, 30)
         task_shell = int(subprocess.run([shutil.which('procps') or 'ps', '-o', 'ppid=', '-p', launcher[0]], capture_output=True,  # procps: Cygwin's ps has no -o
                                         text=True).stdout.strip())
         os.kill(task_shell, 9)
         self.wait_for(lambda: (shadow / 'shadow.status').exists(), 30)
         self.assertEqual((shadow / 'shadow.status').read_text().strip(), 'orphaned')
-        self.wait_for(lambda: not subprocess.run(['pgrep', '-f', str(shadow)], capture_output=True).stdout, 15)
+        of_shadow = lambda: subprocess.run(['pgrep', '-f', str(shadow)], capture_output=True, text=True).stdout.split()
+        try:
+            self.wait_for(lambda: not of_shadow(), 15)
+        except AssertionError:
+            self.fail('left of the shadow review:\n' + subprocess.run(
+                [fixtures.PS, '-ww', '-o', 'pid,ppid,etime,args', '-p', ','.join(of_shadow())], capture_output=True, text=True).stdout)
         # The run's qa is still asleep. Stop the run the way a user would, so it stops its own
         # processes before the temporary directory is removed: one still writing into the plan
         # made that removal fail with "Directory not empty".
@@ -1037,11 +1055,14 @@ class EndToEndTests(StoreCase):
             [d] = [json.loads(l) for l in (on / 'tasks' / t / 'route.jsonl').read_text().splitlines()]
             self.assertEqual((d['epsilon'], d['candidates']), (0.2, ['sol', 'astra']))
         self.assertIn('exploration on (--explore 0.2)', r.stdout)
-        # The odds are printed with a dot whatever the user's number locale says.
-        self.env['LC_ALL'] = 'it_IT.UTF-8'
-        _, r = self.plan_rows('on-it', rows, *pools)
-        self.env.pop('LC_ALL')
+        # The odds are printed with a dot also where numbers have a comma, and mawk, the awk of Ubuntu and Debian, goes by that.
+        with mock.patch.dict(self.env, spoken('it_IT', self.root) or {}):
+            if shutil.which('mawk'):
+                (self.bin / 'awk').unlink()
+                (self.bin / 'awk').symlink_to(shutil.which('mawk'))
+            italian, r = self.plan_rows('on-it', rows, *pools)
         self.assertIn('probability 0.1,', r.stdout)
+        self.assertEqual(json.loads((italian / 'tasks' / 'a' / 'route.jsonl').read_text().splitlines()[0])['epsilon'], 0.2)
         off, r = self.plan_rows('off', rows, *pools, '--explore', '0')
         self.assertNotIn('exploration on', r.stdout)
         (off / 'tasks.tsv').write_text((off / 'tasks.tsv').read_text().replace('\tsol\t', '\t-\t'))
@@ -1187,13 +1208,38 @@ class FactsRuleTests(unittest.TestCase):
                                  expected)
 
 
+def shadow_module():
+    spec = importlib.util.spec_from_file_location('forge_shadow_pick', ROOT / 'scripts' / 'forge-shadow.py')
+    shadow = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(shadow)
+    return shadow
+
+
+class ShadowStopTests(unittest.TestCase):
+    def test_the_reviewer_of_a_dispatch_that_had_to_be_killed_is_ended(self):
+        # It leads a session of its own, so nothing but its record leads to it.
+        shadow = shadow_module()
+        reviewer = subprocess.Popen(['sleep', '60'], start_new_session=True)
+        self.addCleanup(lambda: reviewer.poll() is None and (reviewer.kill(), reviewer.wait()))
+        since = subprocess.run([sys.executable, str(ROOT / 'scripts' / 'forge-guard.py'), 'identity', str(reviewer.pid)],
+                               capture_output=True, text=True).stdout.strip()
+        dispatch = subprocess.Popen(['bash', '-c', 'trap "" TERM; echo ready; sleep 60; :'], stdout=subprocess.PIPE, start_new_session=True)
+        self.addCleanup(dispatch.stdout.close)
+        self.addCleanup(lambda: os.killpg(dispatch.pid, signal.SIGKILL))        # its sleep
+        dispatch.stdout.readline()
+        with tempfile.TemporaryDirectory() as tmp, patch.object(shadow, 'STOP_WAIT_S', 0.3), patch.dict(shadow.STATE, stop=True):
+            record = Path(tmp) / 'qa.harness'
+            record.write_text('%d\t%s\n' % (reviewer.pid, since))
+            self.assertEqual(shadow.watch(dispatch, os.getppid(), record), 'stopped')
+            self.assertFalse(record.exists())
+        self.assertEqual((dispatch.poll(), reviewer.wait(timeout=5)), (-signal.SIGKILL, -signal.SIGTERM))
+
+
 class ShadowPickTests(unittest.TestCase):
     def test_the_shadow_spec_rule(self):
         # #121: specs resolve by dispatch's own dry run against the shipped registry (sol and astra: gpt, opus: claude;
         # a qa spec without an effort resolves to high).
-        spec = importlib.util.spec_from_file_location('forge_shadow_pick', ROOT / 'scripts' / 'forge-shadow.py')
-        shadow = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(shadow)
+        shadow = shadow_module()
         cases = [
             # name, listed, primary, (spec, why)
             ('another family first', ['sol:medium', 'opus'], 'sol:high', ('opus', 'other_family')),
@@ -2104,12 +2150,14 @@ class IndependenceTests(unittest.TestCase):
         # Nothing that builds a prompt may read earlier runs' verdicts, or the reviewer
         # stops being independent. Outside its own package, the dataset may only be
         # written to, through capture.
-        allowed = {'forge-runtime.py', 'forge-schedule.py', 'forge-dataset.py', 'forge-shadow.py', 'client.py',
+        allowed = {'forge_runtime.py', 'forge-schedule.py', 'forge-dataset.py', 'forge-shadow.py', 'client.py',
                    'cli.py', 'invocation.py', 'pipeline.py', 'predict.py',
                    # forge control and forge runs rm: they write to the store, or only locate it
                    'forge-control.py', 'forge-runs-rm.py',
                    # forge du: only locates the data home, to size it
                    'forge-du.py',
+                   # forge run: only locates the data home, for a plan's and a chat's default folder
+                   'forge-run.py', 'forge_chat.py',
                    # forge handoff: resume records a reset task's INTERRUPTED through capture.point
                    'forge-handoff.py', 'store.py'}
         for path in (ROOT / 'scripts').rglob('*'):
@@ -2124,10 +2172,16 @@ class IndependenceTests(unittest.TestCase):
                         # The reads: run's advisory forecast and plan's slow-effort notes, printed to the
                         # operator only; the end of a run's outcome harvest writes outcomes and prints nothing.
                         # `plan` is capture too: the record of a split task's sub-plan, and of its plan again.
-                        self.assertRegex(line, r'forge-dataset\.py" (event|invocation|forecast "\$1" --run 2>/dev/null|'
+                        self.assertRegex(line, r'forge-dataset\.py" (event|invocation|'
+                                               r'forecast "\$@" --run --notes </dev/null > "\$1/\.forecast\.out" 2>/dev/null &$|'
                                                r'plan "\$1" >/dev/null 2>&1 \|\| true$|'
                                                r'slow-notes "\$PLAN" 2>/dev/null \|\| true$|'
                                                r'outcomes --repo "\$repo" --deadline "\$limit" --quiet \\$)', str(path))
+                    if '.forecast.out' in line:
+                        # The forecast is computed beside the run's checks; its file is printed to the operator, then removed.
+                        self.assertRegex(line, r'^  (FORGE_FORECAST="\$on" python3 "\$SKILL_DIR/scripts/forge-dataset\.py" forecast |'
+                                               r'while IFS= read -r line; do note "\$line"; done < "\$1/\.forecast\.out"$|'
+                                               r'rm -f "\$1/\.forecast\.out"$)', str(path))
                     if '-m forge_dataset' in line:
                         # doctor --spec's slow-effort note, on the operator's stderr.
                         self.assertRegex(line, r'python3 -m forge_dataset\.efforts "\$SPEC" 2>/dev/null$', str(path))

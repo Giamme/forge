@@ -51,6 +51,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import forge_legacy  # noqa: E402
+import forge_posix  # noqa: E402
+import forge_proc  # noqa: E402
 
 FILE = 'decomposition.json'
 SUB = 'sub'                 # <plan>/tasks/<id>/sub: the task's sub-plan
@@ -59,6 +61,7 @@ MERGED = 'sub.merged'       # <plan>/tasks/<id>/sub.merged: the sub-plan's work 
 WAITING = 'sub.waiting'     # why the task waits for its subtasks, for the run summary
 PROPOSAL = 'split.proposal.json'   # <plan>/tasks/<id>/: subtasks a planner proposed, applied by settle
 REASON = 'split.reason'            # <plan>/tasks/<id>/: why a planner kept the task whole, one line
+ASKED = 'split.asked'              # <plan>/tasks/<id>/: a planner is asked about the task now, by the process it names
 SLOTS = 'tree.slots'        # in the root plan: one lock file per dispatch the tree may run at once
 LATER = 'later.json'        # the stages a planner proposed after this plan: {"later": [{title, goal}, ...]}
 CHAIN = 'chain.json'        # in a plan `next` made: {first, stage, previous, remaining}
@@ -81,7 +84,7 @@ NOT_SPLITTABLE = ('MERGED', 'RUNNING', 'PASS', 'IMPLEMENTED')
 # its subtasks too. Not verification (the parent's review and the root's verification judge the
 # result), not groups, not the brief or the summaries, not `after`.
 OPTION_FILES = ('no_ripwire', 'no_memory', 'yolo_dwarf', 'yolo_qa', 'reviewer_session', 'implementer_session',
-                'fast', 'pre_review_tests', 'pre_review_parallel', 'fail_first', 'qa_threshold', 'qa_test_minutes', 'timeout',
+                'fast', 'pre_review_tests', 'pre_review_parallel', 'review_fixes', 'fail_first', 'qa_threshold', 'qa_test_minutes', 'timeout',
                 'setup_cmd', 'escalate_after', 'retry_per_model', 'max_attempts', 'converge_window',
                 'infra_fallback', 'infra_backoff', forge_legacy.POOLS, 'qa-routing.json', 'jev-selection.json',
                 'profile.json', 'repo.identity', 'planner', 'split_planner', 'auto_split', 'on_decision')
@@ -110,7 +113,7 @@ def _write_atomic(path: Path, text: str) -> None:
     tmp = path.with_name('%s.tmp-%d' % (path.name, os.getpid()))
     try:
         tmp.write_text(text, encoding='utf-8')
-        os.replace(tmp, path)
+        forge_posix.replace(tmp, path)
     finally:
         try:
             tmp.unlink()
@@ -238,6 +241,14 @@ def node_path(plan, task: str) -> str:
     return '/'.join([t for _plan, t in reversed(ancestors(plan))] + [task])
 
 
+def place_of(root, path: str) -> tuple:
+    """(plan, task) of a node that node_path names."""
+    plan, (*above, task) = Path(root), path.split('/')
+    for parent in above:
+        plan = sub_dir(plan, parent)
+    return plan, task
+
+
 def count_subnodes(root) -> int:
     """Subtasks in the whole tree under a root plan: every row of every sub-plan."""
     total = 0
@@ -319,6 +330,10 @@ def describe(values: dict) -> str:
             % (values['depth'], values['children'], values['nodes']))
 
 
+def limits_line(plan, values: dict) -> str:
+    return 'decomposition limits: %s%s' % (describe(values), ' (frozen)' if is_frozen(plan) else '')
+
+
 # --- decisions -----------------------------------------------------------------------------
 
 def record(plan, task: str, decision: str, reason: str, by: str = 'default', **extra) -> dict:
@@ -356,6 +371,23 @@ def node_of(plan, task: str, data: dict = None) -> dict:
         return node
     return dict(decision='split' if is_split(plan, task) else 'atomic', by='default',
                 reason='no split was proposed' if not is_split(plan, task) else '')
+
+
+def asked_of(plan, task: str):
+    """{planner, at, pid, id} while a planner is asked about the task (by a run with --auto-split, a retry or `forge run
+    split`), else None."""
+    told = _read_json(Path(plan) / 'tasks' / task / ASKED)
+    return told if isinstance(told, dict) and forge_proc.still_running(told.get('pid'), told.get('id')) else None
+
+
+def ask(plan, task: str, planner: str, pid: int) -> None:
+    """Write down that process `pid` asks a planner about the task. Invalid while another one does: they would write the
+    same files."""
+    other = asked_of(plan, task)
+    if other and other['pid'] != pid:
+        raise Invalid('the planner (%s) is asked about %s already' % (other.get('planner'), task))
+    _write_atomic(Path(plan) / 'tasks' / task / ASKED,
+                  json.dumps(dict(planner=planner, at=time.time(), pid=pid, id=forge_proc.process_identity(pid))) + '\n')
 
 
 # --- validation ----------------------------------------------------------------------------
@@ -435,11 +467,8 @@ def _check_children(children, parent_files: list) -> list:
     return children
 
 
-def check_split(plan, task: str, children) -> None:
-    """Raise Invalid (the split is wrong), Atomic (fewer than two subtasks) or Bounded (a limit
-    refuses it). Returns when the split may be made. Validity is judged before the limits, so a
-    wrong proposal is never recorded as bounded."""
-    plan = Path(plan)
+def _check_task(plan: Path, task: str) -> dict:
+    """The row of a task that may have subtasks, or Invalid."""
     row = row_of(plan, task)
     if row is None:
         raise Invalid('no task %r in %s' % (task, plan))
@@ -451,22 +480,46 @@ def check_split(plan, task: str, children) -> None:
     if is_split(plan, task):
         raise Invalid('task %s is already split into subtasks (%s); its subtasks are kept, never made twice'
                       % (task, sub_dir(plan, task)))
-    _check_children(children, row['files'])
-    run_id = '%s--%s' % (run_id_of(plan), task)
-    if len(run_id) > MAX_RUN_ID:
-        raise Invalid('the run id of the sub-plan would be longer than %d characters' % MAX_RUN_ID)
+    return row
+
+
+def _check_limits(plan: Path, task: str, count: int, proposed: bool = True) -> None:
+    """Raise Bounded when a limit leaves no room for `count` subtasks of the task."""
     lim = limits(plan)
     level = level_of(plan)
     if level >= lim['depth']:
         raise Bounded('depth', 'task %s is at depth %d and the limit is %d: it is not split further'
                       % (node_path(plan, task), level, lim['depth']))
-    if len(children) > lim['children']:
+    if count > lim['children']:
         raise Bounded('children', '%d subtasks were proposed for %s and the limit is %d per split'
-                      % (len(children), node_path(plan, task), lim['children']))
+                      % (count, node_path(plan, task), lim['children']))
     used = count_subnodes(root_of(plan))
-    if used + len(children) > lim['nodes']:
-        raise Bounded('nodes', 'the run already has %d subtasks, %d more were proposed for %s, and the limit is %d'
-                      % (used, len(children), node_path(plan, task), lim['nodes']))
+    if used + count > lim['nodes']:
+        more = '%d more were proposed for %s' % (count, node_path(plan, task)) if proposed else 'at least %d more would come' % count
+        raise Bounded('nodes', 'the run already has %d subtasks, %s, and the limit is %d' % (used, more, lim['nodes']))
+
+
+def check_split(plan, task: str, children) -> None:
+    """Raise Invalid (the split is wrong), Atomic (fewer than two subtasks) or Bounded (a limit
+    refuses it). Returns when the split may be made. Validity is judged before the limits, so a
+    wrong proposal is never recorded as bounded."""
+    plan = Path(plan)
+    row = _check_task(plan, task)
+    _check_children(children, row['files'])
+    run_id = '%s--%s' % (run_id_of(plan), task)
+    if len(run_id) > MAX_RUN_ID:
+        raise Invalid('the run id of the sub-plan would be longer than %d characters' % MAX_RUN_ID)
+    _check_limits(plan, task, len(children))
+
+
+def may_split(plan, task: str) -> None:
+    """What check_split refuses whatever the subtasks are, asked before a planner is paid for them: Invalid, or Bounded
+    when the limits leave no room for even two."""
+    plan = Path(plan)
+    row = _check_task(plan, task)
+    if row['dwarf'] == 'external':
+        raise Invalid('task %s is an external step: forge never runs it, and it is not split' % task)
+    _check_limits(plan, task, 2, proposed=False)
 
 
 # --- the sub-plan --------------------------------------------------------------------------
@@ -559,7 +612,7 @@ def create_sub(plan, task: str, children: list, reason: str, by: str = 'user', s
             reason=' '.join(str(reason).split())[:2000]), indent=1) + '\n', encoding='utf-8')
         if not (work / 'repo').is_file():
             raise Invalid('%s has no repo file: plan it first (forge-parallel.sh plan)' % plan)
-        os.replace(work, final)
+        forge_posix.replace(work, final)
     except BaseException:
         shutil.rmtree(work, ignore_errors=True)
         raise
@@ -677,6 +730,49 @@ def waiting(plan, task: str) -> list:
     return lines
 
 
+def waited_for(plan, task: str) -> list:
+    """[(subtask, the status the wait found it in), ...] of a task that waits for its subtasks: sub.waiting, read back."""
+    try:
+        text = (Path(plan) / 'tasks' / task / WAITING).read_text(encoding='utf-8', errors='replace')
+    except OSError:
+        return []
+    known = {row['id'] for row in read_rows(sub_dir(plan, task))}
+    words = [line.split() for line in text.splitlines()]
+    return [(line[0], line[1]) for line in words if len(line) == 2 and line[0] in known]
+
+
+def went_on(plan, task: str):
+    """What moved among the subtasks a task waits for: a tuple with one entry for each that a person answered, tried
+    again or accepted in the sub-plan since, here or further down, so that a run of it has something to do. An entry
+    says when, so the same move is not taken for a new one. Empty while nothing moved. None while a forge command is at
+    work in the sub-plan: it holds that plan's lock, and what it leaves decides."""
+    found = []
+    waited = waited_for(plan, task) if is_open(plan, task) else []
+    if not waited:
+        return ()
+    sub = sub_dir(plan, task)
+    holder = _read_json(sub / 'schedule.holder')
+    if isinstance(holder, dict) and forge_proc.still_running(holder.get('pid'), holder.get('id')):
+        return None
+    for part, was in waited:
+        now, here = status_of(sub, part), sub / 'tasks' / part
+        if now == 'BLOCKED':
+            deeper = went_on(sub, part)
+            if deeper is None:
+                return None
+            found.extend((part + '/' + name, when) for name, when in deeper)
+        elif now in ('PENDING', 'PASS', 'MERGED') and (now != was or (here / 'retry.prepared').exists()):
+            found.append((part, tuple(_stamp(here / name) for name in ('status', 'merged', 'retry.prepared', 'decisions.tsv'))))
+    return tuple(found)
+
+
+def _stamp(path: Path):
+    try:
+        return path.stat().st_mtime_ns
+    except OSError:
+        return None
+
+
 def subs(plan) -> list:
     """Every sub-plan directory under the plan, a parent before its children."""
     found = []
@@ -754,7 +850,9 @@ def next_stage(plan, new=None) -> Path:
     first = Path(chain['first']) if isinstance(chain.get('first'), str) and chain['first'] else plan
     stage = (chain['stage'] if type(chain.get('stage')) is int else 1) + 1
     target = Path(new).resolve() if new else first.with_name('%s-%d' % (first.name, stage))
-    if target.exists() and (not target.is_dir() or any(target.iterdir())):
+    # One that was made for this very stage and has no plan yet is taken up again: its planning failed, or did not begin.
+    here = target.is_dir() and chain_of(target).get('previous') == str(plan) and not (target / 'tasks.tsv').exists()
+    if target.exists() and not here and (not target.is_dir() or any(target.iterdir())):
         raise Invalid('%s exists and is not empty: name another directory for the next plan' % target)
     try:
         whole = (first / 'request.md').read_text(encoding='utf-8')
@@ -885,14 +983,18 @@ def main(argv=None) -> int:
     p = sub.add_parser('settle')
     p.add_argument('plan')
     p.add_argument('--by', choices=DECIDERS, default='default')
+    p.add_argument('--limits', action='store_true', help='print the line of `limits` first')
     p = sub.add_parser('tree')
     p.add_argument('plan')
     p.add_argument('--json', action='store_true')
     p.add_argument('--split-only', action='store_true', help='only the tasks that were split or bounded, with their subtasks')
-    for name in ('state', 'waiting'):
+    for name in ('state', 'waiting', 'ask'):
         p = sub.add_parser(name)
         p.add_argument('plan')
         p.add_argument('task')
+        if name == 'ask':
+            p.add_argument('--planner', required=True)
+            p.add_argument('--pid', type=int, required=True)
     for name in ('root', 'subs'):
         p = sub.add_parser(name)
         p.add_argument('plan')
@@ -914,7 +1016,7 @@ def main(argv=None) -> int:
             if args.json:
                 print(json.dumps(dict(values, frozen=is_frozen(args.plan), used=count_subnodes(root_of(args.plan)))))
             else:
-                print('decomposition limits: %s%s' % (describe(values), ' (frozen)' if is_frozen(args.plan) else ''))
+                print(limits_line(args.plan, values))
             return 0
         if args.cmd == 'freeze':
             freeze(args.plan)
@@ -935,8 +1037,14 @@ def main(argv=None) -> int:
         if args.cmd == 'record':
             record(args.plan, args.task, args.decision, args.reason, args.by)
             return 0
+        if args.cmd == 'ask':
+            ask(args.plan, args.task, args.planner, args.pid)
+            return 0
         if args.cmd == 'settle':
-            for line in settle(args.plan, args.by):
+            lines = settle(args.plan, args.by)
+            if args.limits:
+                lines.insert(0, limits_line(args.plan, set_limits(args.plan)))
+            for line in lines:
                 print(line)
             return 0
         if args.cmd == 'tree':

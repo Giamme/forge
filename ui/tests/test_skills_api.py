@@ -140,6 +140,16 @@ class AgentRouteTests(EndpointCase):
             self.assertEqual(self.get('/api/agents?' + query)[0], 400, query)
         self.assertEqual(len(self.calls()), calls)
 
+    def test_the_skills_can_be_those_of_a_projects_repository_too(self):
+        self.behave(stdout=json.dumps(CATALOGUE))
+        self.assertEqual(self.get(f'/api/skills?project={self.PID}')[0], 200)
+        self.assertEqual(self.last_argv(), ['skills', 'list', '--json', '--as-saved', '--repo', str(self.root)])
+        calls = len(self.calls())
+        self.assertEqual(self.get('/api/skills?project=ffffffff')[0], 404)
+        for query in ('project=nope', 'project=', 'repo=/etc'):
+            self.assertEqual(self.get('/api/skills?' + query)[0], 400, query)
+        self.assertEqual(len(self.calls()), calls)
+
     def test_a_save_replaces_the_agent_with_the_editors_fields_and_sends_the_instructions_on_stdin(self):
         body = {'action': 'save', 'name': 'ui', 'level': 'user', 'description': 'Front-end work', 'mode': 'additive',
                 'fallback': 'additive', 'roles': ['dwarf'], 'skills': ['pdf', 'acme:lint', 'tdd#1a2b3c4d'],

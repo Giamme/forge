@@ -1,0 +1,27 @@
+{
+  "forge_dash_extension": 1,
+  "id": "ask-ollama",
+  "name": "Ask Ollama",
+  "about": "Asks a model of Ollama, on this computer, and shows the answer as the model writes it.",
+  "version": "0.1.0",
+  "panels": [
+    { "id": "main", "title": "Ask Ollama", "summary": "A question to a model on this computer.", "page": "index.html", "icon": "message-circle", "role": "detail" }
+  ],
+  "commands": [
+    { "id": "open", "title": "Open Ask Ollama", "open": "main" }
+  ],
+  "local": [
+    {
+      "id": "ollama",
+      "title": "Ollama",
+      "about": "Its models write the answers.",
+      "port": 11434,
+      "probe": { "path": "/api/version", "has": "version" },
+      "calls": [
+        { "method": "GET", "path": "/api/tags", "title": "List its models" },
+        { "method": "POST", "path": "/api/chat", "title": "Write an answer", "stream": true },
+        { "method": "POST", "path": "/api/pull", "title": "Fetch a model", "stream": true, "changes": true }
+      ]
+    }
+  ]
+}

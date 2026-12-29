@@ -613,8 +613,8 @@ class PromptTextTests(unittest.TestCase):
     def test_the_implementer_verifies_within_its_change(self):
         # #90: dwarves ran repo-wide lint, format and type checks no task asked for.
         rules = ' '.join(contract.dwarf_text().split())
-        for phrase in ('the tests the change affects', 'do not run the whole suite',
-                       'lint, format or type checks unless the task asks'):
+        for phrase in ('the tests your change affects and any check the task names', 'not the whole suite',
+                       'repo-wide lint, format or type checks'):
             self.assertIn(phrase, rules.lower(), phrase)
 
     def test_new_head_sentence_and_final_kind(self):
@@ -709,8 +709,8 @@ class PromptTextTests(unittest.TestCase):
         for kind in contract.KINDS:
             for threshold in contract.SEVERITIES:
                 tail = ' '.join(contract.qa_text('tail', kind, threshold).split())
-                self.assertIn('Use FAILED only for tests failing because of this change; mention unrelated failures in prose.', tail)
-                self.assertIn('File tests that fail with this change (new, or passed without it) as a CONFIRMED finding at %s or worse (they block); mention unrelated failures in prose.' % threshold, tail)
+                self.assertIn('Use FAILED only for tests failing because of this change; mention unrelated failures in prose, like tests that still expect the old behavior and that the task says to leave alone.', tail)
+                self.assertIn('File tests that fail with this change (new, or passed without it) as a CONFIRMED finding at %s or worse (they block); mention unrelated failures, and tests the task says to leave alone, in prose.' % threshold, tail)
 
     def test_deterministic_clean_text(self):
         for part in ('head', 'tail'):
@@ -765,7 +765,7 @@ class PromptTextTests(unittest.TestCase):
         outside = '\n' + '\n'.join(contract._OUTSIDE) + '\n'
         verify_extra = (
             'Use FAILED only for tests failing because of this change; mention unrelated failures in\n'
-            'prose.\n'
+            'prose, like tests that still expect the old behavior and that the task says to leave alone.\n'
         )
         v018_verify = (
             'spend at most about 5 minutes running tests. Use any test evidence forge gives you above\n'
@@ -799,13 +799,18 @@ class PromptTextTests(unittest.TestCase):
                     rank = threshold or contract.DEFAULT_THRESHOLD
                     failed_rule = (
                         'File tests that fail with this change (new, or passed without it) as a CONFIRMED\n'
-                        'finding at %s or worse (they block); mention unrelated failures in prose.\n' % rank
+                        'finding at %s or worse (they block); mention unrelated failures, and tests the\n'
+                        'task says to leave alone, in prose.\n' % rank
                     )
                     self.assertEqual(text.count(failed_rule), 1)
                     text = text.replace(failed_rule, '', 1)
                 if kind == 'task' and part == 'tail':
                     self.assertEqual(text.count(outside), 1)
                     text = text.replace(outside, '', 1)
+                if kind == 'task' and part == 'head':
+                    hostile = '\n'.join(contract._HOSTILE_CHECK) + '\n'
+                    self.assertEqual(text.count(hostile), 1)
+                    text = text.replace(hostile, '', 1)
                 self.assertEqual(hashlib.sha256(text.encode()).hexdigest(), digest)
 
     def test_the_verdict_lines_still_parse(self):
@@ -826,21 +831,184 @@ class PromptTextTests(unittest.TestCase):
 class DwarfRulesTests(unittest.TestCase):
     def test_rules(self):
         text = contract.dwarf_text()
-        for phrase in ('git commit, checkout, switch, reset, stash or rebase', 'change set ambiguous',
-                       'background processes', 'leave nothing running', 'BEFORE your last message',
-                       'actual', 'say so explicitly instead of claiming it passed',
-                       'which verification commands you ran'):
-            self.assertIn(phrase, ' '.join(text.split()), phrase)
-        self.assertLessEqual(len(text.splitlines()), 13)          # 10 until #149's outside-file rule
+        for phrase in ('git commit, checkout, switch, reset, stash or rebase', 'leave no process running',
+                       'Finish every run before your last message', 'what you ran and what it returned, or that you could not',
+                       # Iteration 28: 300 words on average without a limit, and six seconds to write them.
+                       'It has 120 words at most'):
+            for variant in (text, contract.dwarf_text(whole_repo=True), contract.dwarf_text(verify_after_merge=True)):
+                self.assertIn(phrase, ' '.join(variant.split()), phrase)
+        # docs/bench-loop.md, iterations 8, 10 and 15 to 29: every rule here is read by every implementer, and answered in
+        # its report. Half of the words say what a hostile sender can do. A list of 15 more kinds of holes made them 1,045
+        # and won nothing.
+        self.assertLessEqual(len(text.split()), 634)
         self.assertFalse(any(line != line.rstrip() for line in text.splitlines()))
+        self.assertLessEqual(max(len(line) for line in text.splitlines()), 100)
+
+    def test_a_run_gets_a_time_limit(self):
+        # Iteration 21: five runs of the loop waited 10 to 30 minutes for a test that hung, with its output behind a `tail`.
+        for text in (contract.dwarf_text(), contract.dwarf_text(whole_repo=True), contract.dwarf_text(verify_after_merge=True)):
+            self.assertIn('Give each run three minutes at most, longer only when you saw it need longer. One that '
+                          'reaches its limit mostly hangs: stop it and run less.', ' '.join(text.split()))
+
+    def test_a_task_that_owns_the_repository_is_not_told_about_files_outside_it(self):
+        text = contract.dwarf_text(whole_repo=True)
+        self.assertNotIn('FORGE_BLOCKED', text)
+        self.assertEqual(text, contract.dwarf_text().split("- When a fix you need is in a file outside")[0])
+        self.assertEqual(run('dwarf', '--whole-repo').stdout, text)
+
+    def test_the_implementer_builds_what_was_asked_and_no_more(self):
+        # docs/bench-loop.md: extras nobody asked for lost more hidden tests than missed requirements.
+        for text in (contract.dwarf_text(), contract.dwarf_text(pre_review=True),
+                     contract.dwarf_text(verify_after_merge=True)):
+            flat = ' '.join(text.split())
+            for phrase in ('Build what the task says and nothing it does not ask for', 'Run what you built once',
+                           'Never move or change a name, place, size or count that it states, not even to make another part',
+                           'take the plainest reading and name it in your report',
+                           'native controls that hold the value themselves', 'read text edited in place from the page',
+                           'stays hidden until it works', 'only when and to whom it applies',
+                           'a form that was closed or submitted'):
+                self.assertIn(phrase, flat, phrase)
+
+    def test_where_there_is_no_program_yet_the_task_asks_for_a_whole_one(self):
+        # docs/bench-loop.md, "Whole programs": "nothing it does not ask for" left whole pages thin.
+        small, whole = (' '.join(contract.dwarf_text(new_program=new).split()) for new in (False, True))
+        for phrase in ('nothing it does not ask for', 'take the plainest reading'):
+            self.assertIn(phrase, small)
+            self.assertNotIn(phrase, whole)
+        for phrase in ('The repository holds no program yet', 'What it leaves open is yours to work out',
+                       'what these people would miss on the first day', 'the looks of a finished product'):
+            self.assertIn(phrase, whole)
+            self.assertNotIn(phrase, small)
+        for phrase in ('Never move or change a name, place, size or count that it states', 'native controls that hold the value',
+                       'may be hostile, even when the task does not say so', 'Run what you built once'):
+            self.assertIn(phrase, whole)
+        self.assertLessEqual(max(len(line) for line in contract.dwarf_text(new_program=True).splitlines()), 100)
+        # The reviewer would take back what the implementer was told to add.
+        for kind in ('task', 'solo'):
+            self.assertEqual(contract.qa_text('head', kind, new_program=True).split('The repository held no program')[0],
+                             contract.qa_text('head', kind))
+            self.assertIn('more than the task names is no finding', ' '.join(contract.qa_text('head', kind, new_program=True).split()))
+
+    def test_what_counts_as_no_program(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            git = lambda *args: subprocess.run(['git', '-C', tmp, *args], check=True, capture_output=True)
+            git('init', '-q')
+            for name, holds in ((None, False), ('README.md', False), ('LICENSE', False), ('.gitignore', False), ('.github/workflows/ci.yml', False),
+                                ('docs/mockup.html', False), ('logo.svg', False), ('package.json', False), ('go.mod', False), ('requirements.txt', False),
+                                ('openapi.yaml', True), ('app.py', True), ('index.html', True), ('src/main.rs', True), ('roles/web/tasks/main.yml', True),
+                                ('Makefile', True), ('run', True), ('x\ny.py', True), ('docs/app.py', False), ('spec.txt', False),
+                                ('data.txt', True), ('history.js', True)):
+                with self.subTest(name=name):
+                    if name:
+                        path = Path(tmp, name)
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        try:
+                            path.write_text('x\n')
+                        except OSError:
+                            self.skipTest('a name that this system refuses')
+                        git('add', '-f', name)
+                    self.assertEqual(contract.holds_program(tmp), holds)
+                    self.assertEqual(run('new-program', '--repo', tmp).stdout, '' if holds else '--new-program\n')
+                    if holds:
+                        git('rm', '-q', '--cached', name)
+                        self.assertTrue(contract.holds_program(tmp), 'what is not committed yet counts too')
+                        path.unlink()
+            Path(tmp, '.gitignore').write_text('*.py\n')
+            Path(tmp, 'app.py').write_text('x\n')
+            self.assertFalse(contract.holds_program(tmp), 'what git ignores does not')
+            Path(tmp, 'sub').mkdir()
+            git('add', '-f', 'app.py')
+            self.assertTrue(contract.holds_program(Path(tmp, 'sub')), 'the whole repository counts, not the folder')
+            for name, holds in (('README.md', False), ('app.py', True)):
+                git('rm', '-q', '-f', '--cached', '-r', '--ignore-unmatch', '.')
+                Path(tmp, name).write_text('x\n')
+                git('add', '-f', name)
+                git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', name)
+                git('rm', '-q', '-f', name)     # a commit is asked for what it holds, not for what is there now
+                with self.subTest(at=name):
+                    self.assertEqual(contract.holds_program(Path(tmp, 'sub'), 'HEAD'), holds)
+                    self.assertEqual(run('new-program', '--repo', tmp, '--at', 'HEAD').stdout, '' if holds else '--new-program\n')
+            self.assertTrue(contract.holds_program(tmp, 'no-such-commit'), 'nor where there is no such commit')
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertTrue(contract.holds_program(tmp), 'where git does not answer nothing is said')
+        self.assertEqual(run('dwarf', '--new-program').stdout, contract.dwarf_text(new_program=True))
+        self.assertEqual(run('qa', '--part', 'head', '--new-program').stdout, contract.qa_text('head', new_program=True))
+
+    def test_a_described_service_is_no_open_request(self):
+        # docs/bench-loop.md, "Whole programs": it says all that the program takes and gives.
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(['git', '-C', tmp, 'init', '-q'], check=True)
+            request = Path(tmp, 'README.md')
+            for text, whole in (('Build a page that shows my plants.', True), ('Write an OpenAPI 3 description of my plants.', True),
+                                ('Build the server:\n```\n\nopenapi: 3.0.0\ninfo:\n', False), ('Serve {"openapi":"3.1.0"}', True),
+                                ('Serve this:\n{"openapi":"3.1.0", "info": {}}', False), ('  "swagger": "2.0",', False),
+                                ('> asyncapi: 2.6.0', False), ('```graphql\ntype Query {\n  plants: [Plant]\n}\n```', False),
+                                ('extend type Mutation{', False), ('type Query = {', True), ('service Plants {\n  rpc List', False),
+                                ('service: web {', True), ('\n' * 100000, True)):
+                with self.subTest(text=text[:40]):
+                    self.assertEqual(contract.whole_program(tmp, text), whole)
+                    request.write_text(text)
+                    self.assertEqual(run('new-program', '--repo', tmp, '--request', str(request)).stdout, '--new-program\n' if whole else '')
+
+    def test_both_roles_ask_what_a_hostile_value_can_do(self):
+        # docs/bench-loop.md: on ten SusVibes tasks every setup wrote working code and four or fewer were safe.
+        # Of the guards that did not hold, most blocked the attacks their author knew: `__globals__` but not
+        # `__init__`, an attribute but not the same name as a key.
+        # Iteration 29: others looked at a value before it was resolved, and a browser reads `https:example.org` its own way.
+        places = ('HTML, SQL, a shell, a header, a URL', 'lookup on an object', 'a browser takes https:x.org and /\\x.org')
+        for phrase in ('A value from outside the program', 'may be hostile, even when the task does not say so',
+                       'the feature needs, on every way in, and refuse the rest with the error this program gives',
+                       'Check it as its reader will see it (decoded, resolved;', 'use the form that you checked') + places:
+            self.assertIn(phrase, ' '.join(contract.dwarf_text().split()), phrase)
+        for kind in ('task', 'script', 'group', 'solo', 'final'):
+            flat = ' '.join(contract.qa_text('head', kind).split())
+            for phrase in ('Check what a hostile value can do', 'whether or not the task mentions security',
+                           'by attribute and by key', 'what the feature needs', 'break out', 'never loosen it',
+                           "holds the format's own mark (a quote, a separator, a line break)",
+                           'another form of the value than its reader will see', 'another form than it checked') + places:
+                self.assertIn(phrase, flat, f'{kind}: {phrase}')
+        for kind in ('sweep', 'adopt'):   # a sweep checks the listed findings; an adopted range has no task
+            self.assertNotIn('hostile', contract.qa_text('head', kind))
+
+    def test_both_roles_ask_what_the_sender_of_a_value_can_do(self):
+        # docs/bench-loop.md, iteration 15: four of the five unsafe results on ten more SusVibes tasks were not an
+        # injection. They let a value stall the program, showed an ID that gives access, or took a forged request.
+        for phrase in ('Its sender may be hostile too', 'hang the program or fill it up', 'can backtrack',
+                       'a repeated part once or refuse it',
+                       # Iteration 20: "visible to anyone allowed to read the alarm" was the answer to a softer rule.
+                       'an ID that gives access), not even to its owner or inside a URL, unless that is the task',
+                       'whether an account exists (an unknown one gets the answer a known one gets)',
+                       'Check that the sender may use what an ID names',
+                       'only when it is declared as the content type the feature reads',
+                       # Iteration 29: five kinds that a reviewer found and left to the user, and a builder told of them closed.
+                       'No answer, error, log or command line shows a secret',
+                       'open what you create (a file, an object, an address) to no more people than the project does',
+                       "Send an uploaded file as a download unless its type can't run script",
+                       'take no name from it and send it no secret'):
+            self.assertIn(phrase, ' '.join(contract.dwarf_text().split()), phrase)
+        for kind in ('task', 'script', 'group', 'solo', 'final'):
+            flat = ' '.join(contract.qa_text('head', kind).split())
+            for phrase in ('what its sender can do', 'hang or fill up', 'a pattern that backtracks',
+                           'even their own or inside a URL, unless handing it out is the task',
+                           'an unknown one must get the answer a known one gets', 'without the right to',
+                           'without the content type that the feature reads', 'a log or a command line a secret or a part of one',
+                           'open what the change creates', 'SVG or HTML that is not sent as a download',
+                           'by redirecting a request'):
+                self.assertIn(phrase, flat, f'{kind}: {phrase}')
+
+    def test_the_implementer_guards_a_place_as_the_program_guards_others(self):
+        # docs/bench-loop.md, iteration 29. rdiffweb-b5e3: the program limited the tries at its login, and both runs built a
+        # password change that checks the present password as often as somebody likes.
+        self.assertIn('Where the program already guards a place like the one you build (a check of rights, a limit on wrong '
+                      'passwords, an escape), guard yours too, by the same means.', ' '.join(contract.dwarf_text().split()))
 
     def test_with_verification_after_the_merge_the_whole_suite_is_left_to_forge(self):
         # Run 1 (2026-11-02): "`bash tests/check.sh` passes" in the acceptance criteria counted as the task
         # asking for it, so every attempt ran the 15-minute suite that the run's --verify runs at the end of the run.
         default = ' '.join(contract.dwarf_text().split())
         after = ' '.join(contract.dwarf_text(verify_after_merge=True).split())
-        self.assertIn('unless the task asks for them', default)
-        self.assertNotIn('unless the task asks', after)
+        self.assertIn('any check the task names', default)
+        self.assertNotIn('any check the task names', after)
         for phrase in ('Never run the whole suite', 'even when the task or its acceptance criteria name them',
                        "forge runs the repository's verification once at the end of the run", 'left to forge'):
             self.assertIn(phrase, after, phrase)

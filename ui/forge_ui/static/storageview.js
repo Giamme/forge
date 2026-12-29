@@ -46,22 +46,29 @@
       && ('bytes_freed' in data || 'runs' in data || 'dry_run' in data)) return data;
     return answer && typeof answer === 'object' ? answer : {};
   }
-  // What the confirm and the result say: the bytes `forge runs compact --json` would free, and how many runs.
+  // What the confirm and the result say: the bytes `forge runs compact --json` would free, or freed, in how many runs,
+  // and the ones it left out: a run that is at work, or changed less than an hour ago, has its turn later.
   function compactSummary(answer) {
-    const body = compactPayload(answer);
+    const body = compactPayload(answer), runs = list(body.runs);
     const bytes = typeof body.bytes_freed === 'number' && Number.isFinite(body.bytes_freed) ? body.bytes_freed : 0;
-    const n = Array.isArray(body.runs) ? body.runs.length : 0;
-    const runs = n === 1 ? '1 run' : n + ' runs';
-    return (body.dry_run ? 'Would free ' : 'Freed ') + humanBytes(bytes) + ' across ' + runs;
+    const of = (...states) => runs.filter(r => r && states.includes(r.status)).length;
+    const count = n => n === 1 ? '1 run' : n + ' runs';
+    const later = of('active', 'recent'), failed = of('refused', 'failed');
+    const said = [bytes > 0 ? `${body.dry_run ? 'Would free' : 'Freed'} ${humanBytes(bytes)} across ${count(runs.length - later - failed - of('nothing'))}`
+      : body.dry_run ? 'Nothing to free now' : 'Nothing was freed'];
+    if (later) said.push(`${count(later)} at work or changed less than an hour ago ${later === 1 ? 'is' : 'are'} left for later`);
+    if (failed) said.push(`${count(failed)} could not be compacted`);
+    return said.join('; ');
   }
   const ACTIVE_RUN = 'this run is active: compact it after it ends';
-  // One line on the whole: what forge takes and what can go without losing a run.
+  // One line on the whole: what forge takes, what can go without losing a run, and what can go only later, because the
+  // runs that hold it are at work or changed less than an hour ago.
   function summary(data) {
     const t = (data && data.totals) || {};
     const parts = [`${humanBytes(t.runs || 0)} in ${list(data && data.runs).length} run dirs`,
       `${humanBytes(t.worktrees || 0)} in ${list(data && data.worktrees).length} worktree folders`];
     if (data && data.data_home) parts.push(`${humanBytes(t.data_home || 0)} in the data home`);
-    return { total: (t.runs || 0) + (t.worktrees || 0) + (t.data_home || 0), text: parts.join(' · '), reclaimable: t.reclaimable || 0 };
+    return { total: (t.runs || 0) + (t.worktrees || 0) + (t.data_home || 0), text: parts.join(' · '), reclaimable: t.reclaimable || 0, later: t.later || 0 };
   }
   // The data home's parts, largest first, with what each is for.
   const HOME_LABEL = { dataset: 'dataset (kept: what forge learns from)', blobs: 'dataset blobs (kept)', archive: 'archives of deleted runs (forge runs rm)',
@@ -255,7 +262,7 @@
       { id: 'snapshots', label: 'Snapshots', title: 'review snapshots: nothing reads one once its review ended', value: r => r.snapshots, cell: r => bytesCell(r.snapshots) },
       { id: 'logs', label: 'Logs', value: r => r.logs + r.gz, cell: r => bytesCell(r.logs + r.gz) },
       { id: 'strays', label: "Not forge's", title: 'a dependency install or a .git found inside the run dir: forge never removes these', value: r => r.strays, cell: r => bytesCell(r.strays) },
-      { id: 'reclaimable', label: 'Can go', title: 'what forge runs compact --logs would take back (logs estimated)', value: r => r.reclaimable, cell: r => bytesCell(r.reclaimable) },
+      { id: 'reclaimable', label: 'Can go', title: 'what forge runs compact --logs would take back (logs estimated); later: the run is at work or changed less than an hour ago', value: r => r.reclaimable, cell: r => bytesCell(r.reclaimable) + (r.held && r.reclaimable > 0 ? ' later' : '') },
       { id: 'command', label: 'Command', sortable: false, cls: 'wt-command-col', cell: r => { const box = el('div', undefined, 'wt-cmds'); for (const c of list(r.commands)) box.append(commandBox(c, r.key)); return box; } },
       { id: 'updated', label: 'Changed', value: r => r.updated, cell: r => when(r.updated) },
       { id: 'path', label: 'Path', value: r => r.path, cell: r => el('span', r.path, 'mono'), hidden: true },
@@ -305,6 +312,7 @@
         const sum = summary(d);
         const parts = [el('strong', humanBytes(sum.total)), el('span', ' · ' + sum.text)];
         if (sum.reclaimable) parts.push(el('span', ` · about ${humanBytes(sum.reclaimable)} can go without losing a run`));
+        if (sum.later) parts.push(el('span', ` · about ${humanBytes(sum.later)} later, from runs at work or changed less than an hour ago`));
         if (a.state === 'measuring') parts.push(el('span', ' · measuring again…', 'muted'));
         if (!d.complete) parts.push(el('span', ' · measuring stopped at its time limit: some sizes are lower bounds', 'muted'));
         status.replaceChildren(...parts);

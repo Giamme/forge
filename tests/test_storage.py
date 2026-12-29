@@ -6,7 +6,6 @@ logs and a stray dependency install. Compact and du run as subprocesses, as the
 forge command runs them.
 """
 import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of the developer's home
-import fcntl
 import gzip
 import json
 import os
@@ -21,6 +20,8 @@ import test_runs_rm
 from test_runs_rm import ROOT, RmCase
 
 sys.path.insert(0, str(ROOT / 'scripts'))
+import forge_flock  # noqa: E402
+import forge_posix  # noqa: E402
 import forge_storage  # noqa: E402
 
 RUNS = ROOT / 'scripts' / 'forge-runs.py'
@@ -36,7 +37,8 @@ def snapshot(parent, name):
     (path / '.git' / 'objects').mkdir(parents=True)
     (path / '.git' / 'objects' / 'pack').write_bytes(os.urandom(256 << 10))
     (path / 'a.txt').write_bytes(os.urandom(128 << 10))
-    (path / 'node_modules').symlink_to(Path(parent) / 'elsewhere')   # forge_review_deps links, never followed
+    (Path(parent) / 'elsewhere').mkdir(exist_ok=True)
+    forge_posix.link_folder(Path(parent) / 'elsewhere', path / 'node_modules')   # as forge_review_deps links, never followed
     (Path(parent) / 'review.base').write_text('0' * 40 + '\n')
     return path
 
@@ -65,9 +67,12 @@ class StorageCase(RmCase):
         self.age(self.plan)
 
     def age(self, path):
+        follow = os.utime not in os.supports_follow_symlinks     # Windows cannot change a link's own time
         for directory, subdirs, files in os.walk(path):
             for name in subdirs + files:
-                os.utime(Path(directory) / name, (OLD, OLD), follow_symlinks=False)
+                item = Path(directory) / name
+                if not (follow and item.is_symlink()):
+                    os.utime(item, (OLD, OLD), follow_symlinks=follow)
         os.utime(path, (OLD, OLD))
 
     def compact(self, *args, env=None):
@@ -170,7 +175,7 @@ class CompactTests(StorageCase):
     def test_an_active_run_is_refused_alone_and_skipped_in_a_batch(self):
         before = self.tree(self.plan)
         with open(self.plan / 'schedule.lock', 'a') as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+            forge_flock.flock(lock, forge_flock.LOCK_EX)
             done, result = self.compactj(self.plan, '--logs')
             self.assertEqual(done.returncode, 3, done.stderr)
             self.assertEqual(result['runs'][0]['status'], 'active')
@@ -250,6 +255,15 @@ class DuTests(StorageCase):
         self.assertEqual(result['removed'], [])
         self.assertNotIn('Fractal', text)
 
+    @unittest.skipUnless(hasattr(os, 'mkfifo'), 'this system has no named pipes in folders')
+    def test_du_does_not_wait_for_a_pipe_in_the_place_of_a_file(self):
+        (self.plan / 'run_id').unlink()
+        os.mkfifo(self.plan / 'run_id')
+        done = subprocess.run([sys.executable, str(DU), '--all', '--json'], env=self.env, cwd=self.root,
+                              capture_output=True, text=True, timeout=20)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual([run['path'] for run in json.loads(done.stdout)['runs']], [str(self.plan)])
+
     def test_du_reports_what_the_removed_fractal_runtime_left_and_never_deletes_it(self):
         # forge 0.23 removed Fractal: its state dir is reported with the command that deletes it, and stays.
         state = self.root / 'state'
@@ -271,6 +285,46 @@ class DuTests(StorageCase):
         self.assertIn('left by Fractal, which forge 0.23 removed', text)
         self.assertIn(command, text)
         self.assertTrue((left / 'runtime' / 'blob').is_file(), 'forge du never deletes it')
+
+    def test_du_tells_what_can_go_now_from_what_a_batch_leaves_for_later(self):
+        def du(*args):
+            done = subprocess.run([sys.executable, str(DU), '--repo', str(self.repo), *args], env=self.env, cwd=self.root,
+                                  capture_output=True, text=True, timeout=120)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            return done.stdout
+
+        def told():
+            result = json.loads(du('--json'))
+            [run] = result['runs']
+            can = [c for c in result['commands'] if 'compact' in c['command']]
+            return run['held'], result['totals']['reclaimable'], result['totals']['later'], bool(can)
+        now = json.loads(du('--json'))['runs'][0]['reclaimable']
+        self.assertGreater(now, 0)
+        self.assertEqual(told(), (None, now, 0, True))
+        self.assertNotIn('later', du())
+        # what `compact --repo` would skip is no space to take back now, and du offers no command that would free nothing
+        live = self.plan / 'scheduler.live'
+        live.write_text(json.dumps({'pid': os.getpid(), 'started': OLD}))
+        os.utime(live, (OLD, OLD))
+        self.assertEqual(told(), ('active', 0, now, False))
+        self.assertEqual([r['status'] for r in self.compactj('--repo', self.repo, '--logs', '--dry-run')[1]['runs']], ['active'])
+        live.write_text(json.dumps({'pid': os.getpid(), 'started': OLD, 'id': 'the one before it'}))   # its number went on
+        os.utime(live, (OLD, OLD))
+        self.assertEqual(told()[0], None)
+        live.unlink()
+        if hasattr(os, 'mkfifo'):
+            os.mkfifo(live)     # in the place of the file: nobody waits for what never comes
+            os.utime(live, (OLD, OLD))
+            self.assertEqual(told()[0], None)
+            live.unlink()
+        (self.plan / 'run.out').write_text('just now\n')
+        held, can_go, later, offered = told()
+        self.assertEqual((held, can_go, offered), ('recent', 0, False))
+        self.assertGreaterEqual(later, now)
+        self.assertEqual([r['status'] for r in self.compactj('--repo', self.repo, '--logs', '--dry-run')[1]['runs']], ['recent'])
+        text = du()
+        self.assertNotIn('can be taken back', text)
+        self.assertRegex(text, r'about [\d.]+ [KM]B later: the runs that hold it are at work or changed less than an hour ago')
 
 
 class StartCheckTests(StorageCase):
@@ -310,9 +364,13 @@ class StartCheckTests(StorageCase):
         other = self.make_plan('other')
         snapshot(other / 'tasks' / 'a', 'review-1-1')
         self.age(other)
+        waiting = self.make_plan('waiting')   # nothing to take back: it is not even locked
+        self.age(waiting)
+        before = sorted(p.name for p in waiting.iterdir())
         done = subprocess.run([sys.executable, str(COMPACT), '--auto', '--repo', str(self.repo), '--exclude', str(other)],
                               env=self.env, capture_output=True, text=True, timeout=120)
         self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(sorted(p.name for p in waiting.iterdir()), before)
         self.assertFalse(any(s.exists() for s in self.snaps))
         self.assertFalse(self.copy.exists())
         self.assertTrue((other / 'tasks' / 'a' / 'review-1-1').exists())

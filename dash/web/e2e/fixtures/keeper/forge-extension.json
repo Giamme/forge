@@ -1,0 +1,41 @@
+{
+  "forge_dash_extension": 1,
+  "id": "keeper",
+  "name": "Keeper",
+  "about": "Keeps the work of a finished run under a tag, for its branch goes once it is merged.",
+  "version": "0.1.0",
+  "panels": [
+    {
+      "id": "kept",
+      "title": "Kept",
+      "summary": "What is kept.",
+      "page": "index.html",
+      "icon": "tag"
+    }
+  ],
+  "actions": {
+    "keep": {
+      "title": "Keep a run's work under a tag",
+      "run": ["git", "tag", "kept-{run}", "{branch}"],
+      "fields": {
+        "run": { "pattern": "^[0-9a-f]{6,40}$", "title": "The run" },
+        "branch": { "pattern": "^forge/[A-Za-z0-9._-]{1,100}$", "title": "The branch its work is on" }
+      },
+      "changes": true,
+      "cwd": "project"
+    }
+  },
+  "on": [
+    {
+      "event": "run.ended",
+      "when": { "outcome": "finished" },
+      "act": "keep",
+      "fields": { "run": "{event.run}", "branch": "{event.branch}" },
+      "title": "Keep the run's work under a tag"
+    }
+  ],
+  "permissions": {
+    "runs": "read",
+    "programs": ["git"]
+  }
+}

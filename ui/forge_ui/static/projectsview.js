@@ -1067,6 +1067,8 @@
       const res = await UI.get('/api/projects');
       if (res.ok) { s.list = res.data; s.error = null; } else s.error = res.detail || res.error || 'no answer';
       redraw();
+      // The findings of many runs are counted after the list is there: ask again until they are.
+      if (res.ok && res.data.counting && !s.id) { clearTimeout(s.timer); s.timer = setTimeout(loadList, 1500); }
     }
     async function loadDetail() {
       const res = await UI.get('/api/projects/' + encodeURIComponent(s.id));
