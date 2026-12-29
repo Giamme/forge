@@ -6,6 +6,7 @@ import { chord, isTyping } from './~kit/controls.js'
 import { forge } from './~kit/forge-kit.js'
 import { OWN } from './library/library.js'
 import { fileName } from './library/names.js'
+import { noteOnly } from './library/wanted.js'
 import { fileOf, canvasOf, smallOf } from './pictures/canvas.js'
 import { marked } from './pictures/mark.js'
 import { Ask } from './view/ask.js'
@@ -283,7 +284,9 @@ async function begin(project, context = null) {
 }
 forge.on('project.changed', (project) => studio.attempt(() => begin(project)))
 forge.on('opened', ({ context }) => studio.attempt(async () => begin(await forge.project.get(), context)))
-forge.on('files.changed', ({ folder }) => {
+forge.on('files.changed', (what) => {
+  if (noteOnly(what)) return
+  const { folder } = what
   if (folder !== OWN) forge.pieces.changed({ piece: 'pictures' }).catch(() => {}) // it shows nowhere
   studio.attempt(() => studio.reload(folder === OWN))
 })

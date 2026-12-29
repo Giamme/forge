@@ -2,7 +2,7 @@
 // library that notes what it is asked; and the picture as it is becoming.
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { HALVES } from '../../../extensions/imagine/engine/about.js'
+import { HALVES, wayOf } from '../../../extensions/imagine/engine/about.js'
 import { Bonsai } from '../../../extensions/imagine/engine/bonsai.js'
 import { Card } from '../../../internal/extensions/kit/card.js'
 import { Sweep } from '../../../internal/extensions/kit/memory.js'
@@ -182,13 +182,17 @@ describe('its own model', () => {
         for (const [component, size] of Object.entries(HALVES[half])) for (const loaded of [size / 2, size]) tell({ phase: 'download', component, loaded })
         tell({ phase: 'download', component: 'config', loaded: 900 })
         device.atMost = Math.max(device.atMost, ++device.halves)
-        const paint = async ({ prompt_embeds: read, width, height, num_inference_steps: steps, signal, callback_on_step_end: after, latents }) => {
+        let freed = false
+        const paint = async ({ prompt_embeds: read, width, height, num_inference_steps: steps, signal, callback_on_step_end: after, latents, release_transformer_before_decode: frees }) => {
+          if (freed) throw new Error('The transformer was freed by release_transformer_before_decode')
           for (let step = 0; step < steps; step++) {
             signal?.throwIfAborted()
-            await paints?.(device)
+            await paints?.(device, frees)
             expect(read.gone).toBe(false)
             after(null, step, null, { latents: new Float32Array(latents.length).fill(0.1) })
           }
+          freed = frees
+          if (frees) notes.push('frees what paints')
           return { images: [{ width, height, rgba: () => ({ data: new Uint8ClampedArray(width * height * 4) }) }] }
         }
         return Object.assign(paint, {
@@ -323,17 +327,73 @@ describe('its own model', () => {
     expect(cards.map(({ atMost }) => atMost)).toEqual([2, 1])
   })
 
-  it('says so in plain words when the card gives up all the same, and begins anew', async () => {
+  it('lets go of what paints before a picture is made, where that has no room beside it', async () => {
     world.memory = 8
-    paints = async (device) => {
+    const large = { ...WHAT, width: 1536, height: 1024 }
+    expect(await engine.draw(large)).toMatchObject({ width: 1536, turns: true })
+    expect(noted()).toEqual(['reads words', 'A red kettle', 'drops words', 'reads paints', 'seed 7', 'frees what paints', 'drops paints'])
+    await engine.draw({ ...large, seed: 8 }) // it reads that again for each
+    expect(noted()).toEqual(['reads paints', 'seed 8', 'frees what paints', 'drops paints'])
+    await engine.draw(WHAT)
+    expect(noted()).toEqual(['reads paints', 'seed 7'])
+    await engine.draw(large)
+    expect(noted()).toEqual(['drops paints', 'reads paints', 'seed 7', 'frees what paints', 'drops paints'])
+    // Nobody waits for it any more: what paints goes all the same, since it may be freed already.
+    const stop = new AbortController()
+    paints = async () => stop.abort(new Error('stopped'))
+    await expect(engine.draw(large, { signal: stop.signal })).rejects.toThrow('stopped')
+    expect(noted()).toEqual(['reads paints', 'seed 7', 'drops paints'])
+    expect([cards.length, cards[0].atMost]).toEqual([1, 1])
+  })
+
+  it('has less in a window of WebKit that nobody sees, which ends a page of more than 4 GB there', async () => {
+    vi.spyOn(navigator, 'vendor', 'get').mockReturnValue('Apple Computer, Inc.')
+    const seen = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    const million = { ...WHAT, width: 1024, height: 1024 }
+    await engine.draw(million)
+    expect(noted()).toEqual(['reads words', 'A red kettle', 'reads paints', 'seed 7'])
+    // The window goes behind another one, and the set is drawn on.
+    seen.mockReturnValue('hidden')
+    await engine.draw({ ...million, seed: 8 })
+    expect(noted()).toEqual(['drops words', 'drops paints', 'reads paints', 'seed 8', 'frees what paints', 'drops paints'])
+    // One that was begun before: what it leaves on the card is too much now.
+    seen.mockReturnValue('visible')
+    paints = async () => seen.mockReturnValue('hidden')
+    await engine.draw({ ...million, words: 'A blue kettle' })
+    expect(noted()).toEqual(['reads words', 'A blue kettle', 'reads paints', 'seed 7', 'drops words', 'drops paints', 'gives the card back'])
+  })
+
+  it('goes by what the browser gives a page', () => {
+    const at = (memory, side) => wayOf({ width: side, height: side }, { memory })
+    const vendor = vi.spyOn(navigator, 'vendor', 'get').mockReturnValue('Apple Computer, Inc.')
+    const seen = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    const all = () => [8, 16, 32].map((memory) => [512, 1024, 1536, 1920].map((side) => at(memory, side)))
+    expect(all()).toEqual([
+      ['turns', 'turns', 'apart', 'apart'],
+      ['both', 'both', 'turns', 'apart'],
+      ['both', 'both', 'both', 'both'],
+    ])
+    seen.mockReturnValue('hidden')
+    expect(all()).toEqual(Array(3).fill(['turns', 'apart', 'apart', 'apart']))
+    // Chrome gives a page as much as the graphics card has.
+    vendor.mockReturnValue('Google Inc.')
+    expect(all()).toEqual([['turns', 'turns', 'apart', 'apart'], ...Array(2).fill(Array(4).fill('both'))])
+  })
+
+  it('needs less each time that the card gives up, and says so in plain words when it does all the same', async () => {
+    paints = async (device, frees) => {
+      if (frees && !again) return
       device.goes()
       throw new Error('mapAsync: it is lost')
     }
     await expect(engine.draw(WHAT)).rejects.toThrow(/^The graphics card gave up while it drew\. Close other programs/)
-    expect(cards).toHaveLength(1)
+    expect(cards.map(({ atMost }) => atMost)).toEqual([2, 1, 1])
+    expect(noted().filter((one) => one.startsWith('seed'))).toHaveLength(3)
+    // It begins anew, as the card could do it last.
     paints = null
-    await engine.draw(WHAT)
-    expect(cards).toHaveLength(2)
+    expect(await engine.draw(WHAT)).toMatchObject({ turns: true })
+    expect(cards).toHaveLength(4)
+    expect(noted()).toEqual(['reads words', 'A red kettle', 'drops words', 'reads paints', 'seed 7', 'frees what paints', 'drops paints'])
   })
 
   it('says so where the browser has no other card for this page, and has the halves take turns from then on', async () => {

@@ -11,7 +11,9 @@ heavy ones light. Your AI does the same work through fourteen tools.
 - **It runs on your graphics card**, through WebGPU, in the window of the app. It takes 4 GB of the card's memory for a
   small picture and 6 GB for one of a million pixels, and gives them back five minutes after the last one. On a computer
   with 8 GB of memory or less it takes 2 to 4 GB: the half that reads the words and the half that paints take turns,
-  which costs some seconds for new words.
+  which costs some seconds for new words. Safari, and forge's own window on a Mac, end a page that takes much more than
+  others, and sooner while nobody sees its window. Imagine stays below that: there it reads the half that paints again for
+  a large picture, and for each one that it draws out of sight.
 - **ComfyUI, if you have it.** While [ComfyUI](https://github.com/Comfy-Org/ComfyUI) runs on this computer, Imagine
   draws with it: with the workflows you ran there last, or with any checkpoint it has.
 
@@ -24,7 +26,8 @@ forge dash ext add imagine      # from the index, or from a clone: forge dash ex
 **Draw.** Write what should be on the picture and press Enter. **Look** says how it is drawn: sixteen come with Imagine,
 each with the same lighthouse to compare, and you can write your own. **In all of** a project makes one look the look of
 everything new in it. You see the picture after the first of its four steps, and it is kept as soon as it is there: you
-need no project, and nothing has to be decided first.
+need no project, and nothing has to be decided first. A set that is not done when its window closes goes on: by itself in
+another window of the app, or once you say **Go on** when you open the app again later.
 
 **Go on from one.** **Change the words** puts them before you again. The seed keeps the composition, so where one word
 changes, little else does. **Compare** holds two of a kind against each other.

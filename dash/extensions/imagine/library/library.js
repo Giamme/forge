@@ -105,13 +105,16 @@ export class Library {
     return { path, small: little, bytes: full.size }
   }
 
-  // add keeps a picture of a drawing, which is new with its first one.
+  // add keeps a picture of a drawing, which is new with its first one. It is there once also where two pages drew it: one that
+  // goes away may draw for a moment beside the one that goes on in its place.
   add(drawing, picture) {
     return this.change((all) => {
       let one = all.drawings.find(({ id }) => id === drawing.id)
       if (!one) all.drawings.unshift((one = { ...drawing, pictures: [] }))
       Object.assign(one, drawing)
-      one.pictures.push(picture)
+      const there = one.pictures.find(({ n }) => n === picture.n)
+      if (there) Object.assign(there, picture)
+      else one.pictures.push(picture)
     })
   }
 

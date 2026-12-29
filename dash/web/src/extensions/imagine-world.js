@@ -242,11 +242,13 @@ export function imagineWorld(files = {}, { state = 'ready', gpu = true, memory =
     return Object.assign(new Response(part), { blob: async () => new Blob([part]) })
   })
   vi.stubGlobal('fetch', world.fetch)
-  // unseen starts the page that runs unseen (background.js), with engines of the test. close is its window going away.
+  // unseen starts the page that runs unseen (background.js), with engines of the test. close is its window going away: what
+  // the page was at stays as it is.
   world.unseen = (engines = [new Painter()], how = {}) => {
     const hears = []
     let there = true
-    const page = { ...bridge, on: (...one) => (hears.push(bridge.on(...one)), hears.at(-1)), bus: { send: async (one) => there && bridge.bus.send(one) } }
+    const own = Object.fromEntries(Object.entries(bridge.files).map(([name, does]) => [name, (what) => (there ? does(what) : new Promise(() => {}))]))
+    const page = { ...bridge, files: own, on: (...one) => (hears.push(bridge.on(...one)), hears.at(-1)), bus: { send: async (one) => there && bridge.bus.send(one) } }
     const library = new Library(page)
     const room = new Room(page, { engines, library, tell: () => door.now(), show: (picture) => door.picture(picture), ...how })
     const door = new Door(page, { room, library })
@@ -255,6 +257,7 @@ export function imagineWorld(files = {}, { state = 'ready', gpu = true, memory =
       there = false
       for (const off of hears) off()
     }
+    door.open()
     return { library, room, door, tools: toolsOf(desk, { forge: page, room, library }), close }
   }
   // call is what a tool gets beside its input.
