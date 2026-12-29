@@ -175,13 +175,15 @@ function linesOf(job, step) {
 const written = (one) => (typeof one === 'string' ? [one] : Array.from({ length: one.times ?? 1 }, (_, i) => one.line.repeat(one.wide ?? 1).replaceAll('{i}', i + 1)))
 const ran = ({ at, to, conclusion }) => at !== null && to !== null && conclusion !== 'skipped'
 
-// logOf is a job's log, or that of its failed steps, as `gh run view` writes it: the job, the step and the time first.
+// logOf is a job's log, or that of its failed steps, as `gh run view` writes it: the job, the step and the time first, and
+// a terminal's codes in letters, as from gh 2.92 on.
 export function logOf(w, id, { failed }) {
   const job = jobBy(w, id)
   if (job.status !== 'completed') throw new Failed(`job ${id} is still in progress; logs will be available when it is complete`)
   if (stateOf(w, job.run).status !== 'completed') throw new Failed(`run ${job.run.id} is still in progress; logs will be available when it is complete`)
   const steps = job.steps.filter((step) => ran(step) && (!failed || step.conclusion === 'failure'))
-  return steps.flatMap((step) => linesOf(job, step).map(([at, line]) => `${job.name}\t${step.name}\t${at} ${line}`)).join('\n').concat('\n')
+  const log = steps.flatMap((step) => linesOf(job, step).map(([at, line]) => `${job.name}\t${step.name}\t${at} ${line}`)).join('\n').concat('\n')
+  return w.data.mode === 'old' ? log : log.replaceAll('\u001b', '^[')
 }
 
 export const notesOf = (job) => {

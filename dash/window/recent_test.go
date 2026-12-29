@@ -69,6 +69,19 @@ func TestTheAppIsAskedForItsProjects(t *testing.T) {
 	}
 }
 
+func TestThePageSaysThatTheProjectsAreOthers(t *testing.T) {
+	w := tryDesktop("darwin")
+	w.recent.wanted = make(chan struct{}, 1)
+	for range 3 {
+		w.hear(wordProjects, pageItself)
+	}
+	if len(w.recent.wanted) != 1 {
+		t.Errorf("they are looked up %d times", len(w.recent.wanted))
+	}
+	w = tryDesktop("linux") // which lists none
+	w.hear(wordProjects, nil)
+}
+
 func TestTheMenuListsTheProjectsOfLate(t *testing.T) {
 	w := tryDesktop("darwin")
 	w.menuBar()

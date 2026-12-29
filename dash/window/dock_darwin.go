@@ -53,6 +53,22 @@ func badge(_ *application.WebviewWindow, waiting int) {
 	send(send(nsApp(), "dockTile"), "setBadgeLabel:", label)
 }
 
+// standInDock has the program stand in the Dock and have the menu bar, or takes both from it while its window stays where it is. It
+// is called on the main thread.
+func standInDock(win *application.WebviewWindow, stands bool) {
+	policy := 0 // NSApplicationActivationPolicyRegular
+	if !stands {
+		policy = 1 // …Accessory
+	}
+	front := objc.Send[bool](nsApp(), objc.RegisterName("isActive"))
+	// The system hides the windows of a program that leaves the Dock, but for one that does not let itself be hidden.
+	send(objc.ID(uintptr(win.NativeWindow())), "setCanHide:", stands)
+	send(nsApp(), "setActivationPolicy:", policy)
+	if front {
+		send(nsApp(), "activateIgnoringOtherApps:", true)
+	}
+}
+
 // about shows the system's own box with the name, the version, the icon and the copyright of the bundle. The version is said
 // here, as the bundle may be of a start before the last update. It is called on the main thread.
 func about(version string) {

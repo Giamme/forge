@@ -635,6 +635,14 @@ describe('a change that hides something', () => {
     expect($('fd-badge[variant="warn"]', script)).toBeNull()
     expect(words(script)).toContain('It can be run as a program now.')
   })
+
+  it('shows a terminal’s codes in it, which gh gives only to one who says that they may come', async () => {
+    await open({ before: ({ world }) => {
+      world.data.pulls.find(({ number }) => number === 31).diff = 'diff --git a/a.sh b/a.sh\nindex 1..2 100644\n--- a/a.sh\n+++ b/a.sh\n@@ -1 +1 @@\n-say done\n+say \u001b[32mdone\n'
+    } })
+    await pull(31, 'changes')
+    await until(() => expect($$('.lines b.odd').map(words)).toEqual(['U+001B']))
+  })
 })
 
 describe('checks', () => {

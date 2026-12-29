@@ -1,0 +1,71 @@
+<!--
+title: Install and update the app
+description: Install Forge, the dashboard app, on macOS, Linux or Windows; open it by its icon or from a terminal; its first launch; how it updates itself when you say so; and how to remove it.
+source: docs/dashboard.md
+side: The app itself
+area: none
+-->
+<h1>Install and update the app</h1>
+<p class="lede">One command fetches the app and puts Forge among your computer's programs. From then on its icon opens it, and it tells you when a newer Forge is out.</p>
+
+<h2>Install</h2>
+<pre><span class="p">$ </span>forge dash install   <span class="c"># fetch the app for this computer, from forge's release</span>
+<span class="p">$ </span>forge dash open      <span class="c"># open it, or press its icon</span></pre>
+<p><code>install</code> shows what it will download and asks first. It checks the program against the SHA-256 that the release lists, and does not install a file that differs. forge 0.24 and older have no <code>forge dash</code>: <a href="install.html">update forge</a> first.</p>
+<table>
+  <thead><tr><th>System</th><th>Where the icon is</th><th>What it needs</th></tr></thead>
+  <tbody>
+    <tr><td>macOS, Apple silicon and Intel</td><td><strong>Forge</strong> in Applications</td><td>Python 3.9 or later, as forge itself</td></tr>
+    <tr><td>Windows, x86_64</td><td><strong>Forge</strong> in the Start menu</td><td>The same</td></tr>
+    <tr><td>Linux, x86_64 and arm64</td><td><strong>Forge</strong> among your desktop's programs</td><td>The same, and GTK 4 with WebKitGTK 6.0 for its own window</td></tr>
+  </tbody>
+</table>
+<pre><span class="c"># Debian and Ubuntu: what the window needs</span>
+<span class="p">$ </span>sudo apt install libgtk-4-1 libwebkitgtk-6.0-4</pre>
+<p>Where its own window cannot open, the app takes a window of Chrome, Edge, Brave or Chromium, and a browser tab when there is none of them. On some Windows 11 computers Smart App Control blocks the app: <a href="troubleshooting.html">When something goes wrong</a> says what to do.</p>
+
+<h2>Open it</h2>
+<p>Press the icon. It starts the app with no terminal, or brings the open window forward as you left it. Let go of a folder on the icon to open it as a project.</p>
+<p>From a terminal:</p>
+<pre>forge dash open            <span class="c"># start the app, or reuse the running one</span>
+forge dash open .          <span class="c"># open this folder in it, as a project</span>
+forge dash open --tab      <span class="c"># in a browser tab, not in a window of its own</span>
+forge dash status          <span class="c"># is it running?</span>
+forge dash stop            <span class="c"># end it, and the terminals in it</span>
+forge dash icon            <span class="c"># put the icon there again; --remove takes it away</span></pre>
+<p>There is one app for each user. Closing the window leaves the app and its terminals running. <strong>Quit the app</strong> ends it, and first lists what would end with it. Your runs go on either way, as they run outside the app.</p>
+
+<h2>The first launch</h2>
+<p>Four steps come before the workbench. <strong>Skip setup</strong> ends them at any point, and nothing is installed or changed before you confirm its command.</p>
+<ol class="steps">
+  <li><strong>Look</strong>A theme, and light or dark, put on as you pick them.</li>
+  <li><strong>Harnesses</strong>The agent CLIs on this computer, with what each still needs. <strong>Link forge</strong> puts forge's skill into them, and <strong>Install</strong> gets one that you do not have yet.</li>
+  <li><strong>Models</strong>Which models write, check and plan. When a profile names a model that you cannot run, <strong>Make one that does</strong> starts a profile from those you can.</li>
+  <li><strong>Start</strong>What to do first: describe a change, open a terminal, or look at the extensions.</li>
+</ol>
+<p>A short tour then points at the main parts. Settings, About shows both again.</p>
+
+<h2 id="update">Update</h2>
+<p>Forge says when a newer version is out, shows the exact commands, and brings it once you agree. The bell tells you once, and the status bar goes on saying so. A press there leads to Settings, About, with what is new and <strong>Update…</strong>.</p>
+<table>
+  <thead><tr><th>forge came from</th><th>What Update… runs</th></tr></thead>
+  <tbody>
+    <tr><td>npm</td><td><code>npm cache add</code> for the new forge, <code>npm install -g</code> and <code>forge install</code>, then <code>forge dash install</code> for the app</td></tr>
+    <tr><td>a git checkout</td><td><code>forge update</code>, then <code>forge dash install</code>, or <code>forge dash build</code> when you built the app there</td></tr>
+  </tbody>
+</table>
+<ul>
+  <li>It waits for runs, plans and chats at work, and ends none of them. An update without a network changes nothing, and one that is cut off leaves the Forge that you had.</li>
+  <li>Then it offers <strong>Start again</strong>, which brings the new Forge on the page where you were, or <strong>Later</strong>, for the next time the app starts.</li>
+  <li>Where npm needs an administrator, as on many Macs, the app asks for no password. <strong>Open a terminal</strong> has the command typed in, for you to press Enter.</li>
+  <li><strong>Skip</strong> passes over one version. No update of Forge comes by itself.</li>
+</ul>
+<p>The app looks once a day. <code>FORGE_UPDATE_CHECK=off</code> turns that off, and so does the switch for daily checks in Settings, Harness defaults.</p>
+
+<h2>Build it from a checkout</h2>
+<pre>forge dash build      <span class="c"># needs Go and Node, and offers to fetch them for this build</span></pre>
+
+<h2>Remove it</h2>
+<pre>forge dash icon --remove
+forge dash stop</pre>
+<p>Then delete the folders under <a href="app-privacy.html#files">Files</a>. forge itself stays as it is. <a href="install.html#remove"><code>forge uninstall</code></a> takes both away.</p>
