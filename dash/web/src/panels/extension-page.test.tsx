@@ -80,6 +80,20 @@ describe('the consent card', () => {
     expect(within(gone).getByText('Put notifications in the bell').tagName).toBe('DEL')
   })
 
+  it('has another command of an action once, with what it was, in sight however much else changed', async () => {
+    const asks = (limit: string, words: string) => ({
+      actions: { list: { title: 'List them', run: ['gh', 'pr', 'list', '--limit', limit] } },
+      tools: Object.fromEntries([1, 2, 3, 4, 5].map((n) => [`tool-${n}`, { handler: 'page' as const, title: `Tool ${n}`, description: words }])),
+    })
+    await showManage([extension({ state: 'changed', allowed: asks('30', 'Draws.'), asks: asks('50', 'Paints.') })], { at })
+    const card = screen.getByRole('region', { name: 'GitHub now asks for something else' })
+    const [command, ...others] = card.querySelectorAll('li')
+    expect(command).toHaveTextContent(/^ChangedList them: runs at once, in the picked project.*gh pr list --limit 50.*Its commandwas… --limit 30now… --limit 50$/)
+    expect(command.querySelector('details')).toBeNull() // open: with no fold at all
+    expect(others.map((line) => [line.textContent.slice(0, 7), line.querySelector('details')!.open])).toEqual(others.map(() => ['Changed', false]))
+    expect(others).toHaveLength(5)
+  })
+
   it('cannot be accepted in read-only mode', async () => {
     await showManage([extension()], { at, status: { read_only: true } })
     expect(screen.getByRole('button', { name: 'Allow and turn on' })).toBeDisabled()
@@ -375,6 +389,23 @@ describe('its permissions, beside', () => {
     expect(within(pane).getByText(/Ask you first, each time/).closest('details')).not.toHaveAttribute('open')
     expect(within(pane).getByText(inFull('gh pr close {number}'))).toBeInTheDocument()
     expect(pane).toHaveTextContent('Its pages run in a sandbox')
+  })
+
+  it('have what an update of forge changed in one of its own, which stays on', async () => {
+    const tool = (description: string) => ({ export: { handler: 'page' as const, title: 'Export a model', description } })
+    const allowed = { permissions: MANIFEST.permissions, tools: tool('It lies beside the model.') }
+    const asks = { ...allowed, actions: { list: { title: 'List them', run: ['gh', 'pr', 'list'] } }, tools: tool('It goes where your game has it.') }
+    await showManage([extension({ state: 'on', source: 'built-in', files_changed: true, allowed, asks })], { at })
+    const pane = screen.getByRole('complementary', { name: 'Permissions' })
+    expect(pane).toHaveTextContent('What you allowed. An update of forge changed some of it since. It still reaches nothing that you did not allow.')
+    const changed = within(pane).getByText(/What the update changed/).closest('details')!
+    expect(changed).not.toHaveAttribute('open')
+    expect(changed).toHaveTextContent('What the update changed 2')
+    expect([...changed.querySelectorAll('li')].map((line) => line.textContent)).toEqual([
+      expect.stringMatching(/^New.*gh pr list/),
+      expect.stringMatching(/^Changed.*Export a model.*It lies beside the model\..*It goes where your game has it\./),
+    ])
+    expect(screen.queryByRole('button', { name: /^Allow/ })).toBeNull()
   })
 
   it('are of the extension picked in the pane itself on a page about something else', async () => {
