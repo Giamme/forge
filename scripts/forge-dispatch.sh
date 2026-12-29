@@ -1208,6 +1208,9 @@ role_env() {
   for kv in ${AGENT_ENV[@]+"${AGENT_ENV[@]}"}; do export "$kv"; done   # an agent's harness settings (#238)
 }
 FEED_STOP="$RUN_DIR/$ROLE.feed.stop"; FEED_PID="$RUN_DIR/$ROLE.feed.pid"
+# From here until `starting=0` nothing is read with $(...), backticks or <(...): bash 5.2 loses a Ctrl-C that comes in the
+# instant in which it takes one of them in. The harness would go on, and nobody would know that it was to stop. What a program
+# says goes through a file.
 starting=1
 if [ "$LIVE" = 1 ]; then
   # The feeder is the harness's stdin, and the harness becomes its parent through the exec: it stops
@@ -1231,7 +1234,7 @@ if forge_is_windows && [ "$GUARD_ON" = 1 ]; then
   done
   { IFS=$'\t' read -r hwinpid _ < "$RUN_DIR/$ROLE.harness"; } 2>/dev/null || hwinpid=""
 else
-  hwinpid="$(forge_winpid "$hpid")"
+  forge_winpid "$hpid" > "$RUN_DIR/.$ROLE.said"; IFS= read -r hwinpid < "$RUN_DIR/.$ROLE.said" || hwinpid=""
 fi
 # The harness's descendants, sampled while it runs (#129). A tool that starts a session of its
 # own (a test runner's web server) leaves the group the reap below signals, but the tracker saw
@@ -1254,12 +1257,13 @@ esac
 # (forge-guard.py stop) in case this dispatch dies before the trap finishes. The start time
 # tells the pid apart from a later reuse, and survives the exec chain $! still goes through.
 if [ "$GUARD_ON" = 1 ] && ! forge_is_windows; then
-  hident="$(python3 "$GUARD" identity "$hwinpid" 2>/dev/null)" || hident=""
+  { python3 "$GUARD" identity "$hwinpid" > "$RUN_DIR/.$ROLE.said" && IFS= read -r hident < "$RUN_DIR/.$ROLE.said"; } 2>/dev/null || hident=""
   if [ -n "$hident" ]; then
     printf '%s\t%s\n' "$hwinpid" "$hident" > "$RUN_DIR/.$ROLE.harness.tmp" \
       && mv -f "$RUN_DIR/.$ROLE.harness.tmp" "$RUN_DIR/$ROLE.harness"
   fi
 fi
+rm -f "$RUN_DIR/.$ROLE.said"
 stop_feeder() {
   local fp n=0
   : > "$FEED_STOP" 2>/dev/null

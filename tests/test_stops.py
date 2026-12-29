@@ -214,6 +214,22 @@ class StoppedTests(StopsCase):
         self.assertIn('the planning is stopped; nothing was started', said)
         self.assertEqual(self.front('show', plan)['state'], 'stopped')
 
+    def test_nothing_can_lose_a_ctrl_c_while_the_model_is_being_started(self):
+        """bash 5.2 loses one that comes in the instant in which it takes in a $(...), and the model would go on. In what a shell
+        tells of its steps, those in a $(...) have one more plus."""
+        self.does(works=['added.txt'])
+        (self.root / 'prompt.md').write_text('Add a file.\n')
+        bash, *dispatch = forge_proc.bash_cmd(SCRIPTS / 'forge-dispatch.sh')
+        said = subprocess.run([bash, '-x', *dispatch, 'dwarf', DWARF, '--repo', self.repo, '--run-dir', self.root / 'run', '--prompt-file',
+                               self.root / 'prompt.md'], cwd=self.repo, env=dict(self.env, PS4='+ '), stdin=subprocess.DEVNULL,
+                              capture_output=True, text=True, timeout=60)
+        self.assertEqual(said.returncode, 0, said.stderr[-3000:])
+        steps = said.stderr.splitlines()
+        starts = steps[steps.index('+ starting=1'):]
+        starts = starts[:starts.index('+ starting=0')]
+        self.assertGreater(len(starts), 10, starts)
+        self.assertEqual([step for step in starts if step.startswith('++')], [])
+
     def test_ctrl_c_is_no_failure_and_no_verdict(self):
         for begins, word in ((self.review, 'review: stopped'), (self.integrate, 'integrate: stopped')):
             with self.subTest(word):
