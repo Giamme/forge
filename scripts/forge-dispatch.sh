@@ -625,7 +625,7 @@ if [ "$PREFLIGHT" != 1 ] && [ "$DRY" != 1 ]; then
     for watcher in ${wpid:-} ${spid:-}; do forge_kill_children "$watcher" TERM; kill "$watcher" 2>/dev/null; done
     [ -z "${cpid:-}" ] || forge_kill "$cpid"
     [ -z "${tpid:-}" ] || { forge_kill "$tpid" TERM; wait "$tpid" 2>/dev/null; }
-    rm -f "$RUN_DIR/$ROLE.harness" "$RUN_DIR/$ROLE.tracked"
+    rm -f "$RUN_DIR/$ROLE.harness" "$RUN_DIR/$ROLE.tracked" "$RUN_DIR/.$ROLE.said"
     case "${ROLE_TMP:-}" in "$RUN_DIR"/.*-tmp.*) [ ! -d "$ROLE_TMP" ] || rm -rf -- "$ROLE_TMP" ;; esac
     trap - HUP TERM INT
   }
@@ -1208,9 +1208,13 @@ role_env() {
   for kv in ${AGENT_ENV[@]+"${AGENT_ENV[@]}"}; do export "$kv"; done   # an agent's harness settings (#238)
 }
 FEED_STOP="$RUN_DIR/$ROLE.feed.stop"; FEED_PID="$RUN_DIR/$ROLE.feed.pid"
-# From here until `starting=0` nothing is read with $(...), backticks or <(...): bash 5.2 loses a Ctrl-C that comes in the
-# instant in which it takes one of them in. The harness would go on, and nobody would know that it was to stop. What a program
-# says goes through a file.
+rm -f "$RUN_DIR/.$ROLE.settle"
+# A Ctrl-C that comes from here until `starting=0` must not be lost: the harness would go on.
+# - Nothing is read with $(...), backticks or <(...): bash 5.2 loses one that comes in the instant in which it takes one of them
+#   in. What a program says goes through a file.
+# - This shell waits for no small program of its own, such as rm: in Git Bash one that is just starting as Ctrl-C comes can hang
+#   for ever, and the shell with it. (The mv below is for the systems that have no such trouble, and the first sleep ends
+#   before the harness begins.)
 starting=1
 if [ "$LIVE" = 1 ]; then
   # The feeder is the harness's stdin, and the harness becomes its parent through the exec: it stops
@@ -1263,7 +1267,6 @@ if [ "$GUARD_ON" = 1 ] && ! forge_is_windows; then
       && mv -f "$RUN_DIR/.$ROLE.harness.tmp" "$RUN_DIR/$ROLE.harness"
   fi
 fi
-rm -f "$RUN_DIR/.$ROLE.said"
 stop_feeder() {
   local fp n=0
   : > "$FEED_STOP" 2>/dev/null
@@ -1316,7 +1319,6 @@ fi
 # Live, its input stays open, so the CLI never exits by itself: with no background task open,
 # FORGE_LIVE_GRACE of silence after the result is enough.
 spid=""; LIVE_QUICK=""; [ "$LIVE" != 1 ] || LIVE_QUICK="$LIVE_GRACE"
-rm -f "$RUN_DIR/.$ROLE.settle"
 case "$HARNESS" in claude|openclaude)
   if [ "$RESULT_GRACE" != 0 ] || [ "$LIVE" = 1 ]; then
     (
@@ -1350,7 +1352,7 @@ for watcher in $wpid $spid; do
   kill "$watcher" 2>/dev/null
   wait "$watcher" 2>/dev/null
 done
-rm -f "$RUN_DIR/.$ROLE.settle"
+rm -f "$RUN_DIR/.$ROLE.settle" "$RUN_DIR/.$ROLE.said"
 # Anything the harness left running in its group is an abandoned background job, and so is
 # anything the tracker saw it start that is still alive, in whatever session: a timeout stops
 # the harness, not the test servers its tools started (#129). Kill them before reading the
