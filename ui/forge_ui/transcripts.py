@@ -49,8 +49,10 @@ EVENTS_CAP = 5000           # events answered, and characters in them: past eith
 CHARS_CAP = 4_000_000
 _SESSION_ID = re.compile(r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}')
 _ANSI = re.compile(r'\x1b\[[0-9;?]*[ -/]*[@-~]')
-_SHELL = re.compile(r"(?:/\S+/)?(?:ba|z)?sh -l?c '((?:[^']|'\\'')*)'", re.S)   # codex's wrapper around a command
-_SHELL_DQ = re.compile(r'(?:/\S+/)?(?:ba|z)?sh -l?c "((?:[^"\\]|\\.)*)"', re.S)    # the same, double-quoted
+# codex's wrapper around a command, which is one word of the shell: 'as it is', "with \"escapes\"" or, for a command with
+# quotes of both kinds in it, pieces of either beside each other
+_SHELL = re.compile(r'''(?:/\S+/)?(?:ba|z)?sh -l?c ((?:'[^']*'|"(?:[^"\\]|\\.)*"|\\.|[^\s'"\\])+)''', re.S)
+_PIECE = re.compile(r'''\'([^']*)\'|"((?:[^"\\]|\\.)*)"|\\(.)|([^'"\\]+)''', re.S)
 _DQ_ESCAPE = re.compile(r'\\([$`"\\\n])')
 _TARGETS = ('file_path', 'filePath', 'target_file', 'notebook_path', 'path', 'target_directory', 'pattern', 'query', 'url')
 _SHELL_TOOLS = frozenset(('bash', 'shell', 'run_terminal_command', 'run_shell_command', 'exec_command', 'terminal'))
@@ -99,15 +101,18 @@ def _event(kind, **fields):
     return out
 
 
+def _piece(m):
+    """A piece of a word as the shell reads it."""
+    single, double, escaped, plain = m.groups()
+    return single if single is not None else _DQ_ESCAPE.sub(r'\1', double) if double is not None else escaped or plain
+
+
 def _unwrap(command):
     """A command without the `bash -lc '…'` (or `"…"`) codex runs it in."""
     if not isinstance(command, str):
         return command
     m = _SHELL.fullmatch(command)
-    if m:
-        return m.group(1).replace("'\\''", "'")
-    m = _SHELL_DQ.fullmatch(command)
-    return _DQ_ESCAPE.sub(r'\1', m.group(1)) if m else command
+    return _PIECE.sub(_piece, m.group(1)) if m else command
 
 
 def _tool_event(name, args, ident=None, t=None):

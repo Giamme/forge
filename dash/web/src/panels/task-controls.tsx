@@ -60,7 +60,7 @@ import { useRead, useRun } from '@/lib/live'
 import { aboutPictures, groupPath, pictured, placesOf, placesOfGroup, screensOf, screensOfGroup, seenWith, unseenIn, unseenOf } from '@/lib/looks'
 import { nextOf } from '@/lib/next'
 import { findTask, homeOf, ownName, partsOf, wholeOf } from '@/lib/parts'
-import { said } from '@/lib/results'
+import { said, sureWord } from '@/lib/results'
 import { totalsOf } from '@/lib/runtotals'
 import { runTitle } from '@/lib/runview'
 import { useSettled } from '@/lib/settled'
@@ -70,7 +70,7 @@ import { nowText, partsNow, taskTime, type NowText } from '@/lib/tasknow'
 import { clock, duration, useNow } from '@/lib/time'
 import { atWork, capital } from '@/lib/transcript'
 import { cn } from '@/lib/utils'
-import { begun, ended, listed, saysMore } from '@/lib/words'
+import { begun, ended, listed, saysMore, upper } from '@/lib/words'
 import { useAddress, useCommands, useOpenConversation, usePickToDraw, useSelection } from '@/workbench/context'
 import { PieceKeys } from '@/workbench/Pieces'
 import { PieceSections } from '@/workbench/PieceSections'
@@ -398,6 +398,7 @@ function Findings({ findings, onOpen }: { findings: Finding[]; onOpen: (index: n
                   <Said text={said(finding)} />
                 </span>
                 {finding.location && <span className="truncate mono-code text-muted-foreground">{finding.location}</span>}
+                {finding.status === 'DECISION' && <span className="mono-meta text-muted-foreground">{upper(sureWord(finding.status))}</span>}
               </span>
             </button>
           </li>

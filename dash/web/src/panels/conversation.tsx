@@ -1,8 +1,9 @@
 // The Conversation panel (board 10, bottom; E9): what the picked task's dwarf or reviewer said and did,
 // one row per event of its agent's log, as forge-ui's conversation view shows it: its messages, its
 // thinking folded, each command with its exit and output, each edit with its files (each opens the diff
-// its review read there), other tool calls, the final answer and the tokens. "Keep only" keeps one kind
-// of event, / searches, E goes to the next error, and a long output folds and opens on click. While the
+// its review read there), other tool calls, the final answer and the tokens. What the agent wrote is
+// Markdown, and is set as such. "Keep only" keeps one kind of event, / searches, E goes to the next error,
+// and a long command or output folds and opens on click. While the
 // step runs and the panel can be seen, its log is read again a few seconds after each answer and the
 // view follows its end, until the user scrolls up; Follow takes it back to the end. Another panel can
 // open it at one event (a check, an environment problem): that event is brought into view, its folds
@@ -11,6 +12,7 @@
 // that.
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
+import { Markdown } from '@/components/forge/markdown'
 import { PathWords } from '@/components/forge/path-words'
 import { Clock } from '@/components/forge/readout'
 import { Reading, Say } from '@/components/say'
@@ -37,6 +39,7 @@ import {
   SHOW,
   SOURCE,
   tokenWords,
+  unmarked,
   type Show,
 } from '@/lib/conversation'
 import { diffURL, reviewLabel } from '@/lib/diff'
@@ -318,7 +321,7 @@ function Conversation({
   const [, selection] = useSelection()
   const taskID = target.task?.id ?? null
   const openDiff = useCallback(
-    (file: string) => {
+    (file?: string) => {
       selection.pickDiff({ run: run.key, url: diffURL.execution(home, execution), file })
       commands.openPanel('diff')
     },
@@ -400,11 +403,26 @@ function Conversation({
             ))}
           </ol>
         )}
-        {model && filtered && count === 0 && <Say>No event matches{query.trim() ? ` "${query.trim()}"` : ''}.</Say>}
+        {model && filtered && count === 0 && show === 'changed' && !query.trim() ? (
+          <NoEdits onDiff={taskID && transcript?.role === 'dwarf' ? () => openDiff() : null} />
+        ) : (
+          model && filtered && count === 0 && <Say>No event matches{query.trim() ? ` "${query.trim()}"` : ''}.</Say>
+        )}
         {!transcript && <Reading what="the log" error={live.error} />}
         {empty && <Say>{empty}</Say>}
       </div>
     </div>
+  )
+}
+
+// NoEdits stands in "Changed" for a step with no edit in it. Models often change files with a command of the shell, which
+// says nothing of the files: what came of it is in the diff.
+function NoEdits({ onDiff }: { onDiff: (() => void) | null }) {
+  return (
+    <Say>
+      It made no edit with a tool for edits{onDiff ? ', but a command may have changed files. ' : '.'}
+      {onDiff && <WordKey onClick={onDiff}>See what changed</WordKey>}
+    </Say>
   )
 }
 
@@ -584,17 +602,17 @@ function draw(kind: string, { event, final, role, repo, base, onDiff }: RowProps
       }
     case 'reasoning': {
       const thought = text.trim()
-      const look = 'text-[13px] as-written text-ink-2 italic'
+      const look = 'text-[13px] text-ink-2 italic'
       return {
         label: 'Thinking',
         tone: 'muted',
         // A thought of one line stands there: folded, it would be its count and its own first words.
         body:
           lineCount(thought) === 1 ? (
-            <span className={look}>{thought}</span>
+            <Markdown text={thought} className={look} />
           ) : (
-            <Fold summary={`${lineCount(thought)} lines`} peek={firstLine(thought)}>
-              <div className={cn('mt-1', look)}>{thought}</div>
+            <Fold summary={`${lineCount(thought)} lines`} peek={unmarked(firstLine(thought))}>
+              <Markdown text={thought} className={cn('mt-1', look)} />
             </Fold>
           ),
       }
@@ -605,11 +623,11 @@ function draw(kind: string, { event, final, role, repo, base, onDiff }: RowProps
         tone: 'ink',
         body: (
           <>
-            <span className="as-written text-ink-strong">{text}</span>
+            <Markdown text={text} className="text-ink-strong" />
             {final && (
-              <span className="ml-2">
+              <div className="mt-1.5 flex">
                 <Tag>Final answer</Tag>
-              </span>
+              </div>
             )}
             <span className="sr-only">{role === 'qa' ? ' (the reviewer)' : ''}</span>
           </>
@@ -630,19 +648,30 @@ function draw(kind: string, { event, final, role, repo, base, onDiff }: RowProps
       }
     case 'command': {
       const lamp = commandLamp(event)
+      const command = (event.command ?? '').trim()
+      const long = folds(command) // a script typed into the shell: its first line, and all of it folded
       const took = typeof event.t === 'number' && typeof event.ended === 'number' ? event.ended - event.t : null
       return {
         label: event.running ? 'Runs' : 'Ran',
         tone: lamp.state === 'red' ? 'red' : event.running ? 'amber' : 'muted',
         body: (
           <>
-            <div className="flex flex-wrap items-center gap-2">
-              <Lamp state={lamp.state} label={lamp.word} />
-              <code className="font-mono text-[12px] wrap-anywhere text-ink">{event.command || '(no command)'}</code>
-              {/* The lamp says that it passed, and the word before it that it still runs. */}
-              {event.exit ? <Tag bad>Exit {event.exit}</Tag> : null}
-              {took !== null && took >= 0 && <span className="mono-meta text-muted-foreground">{duration(took)}</span>}
+            <div className="flex items-start gap-2">
+              <span className="flex h-[19px] flex-none items-center">
+                <Lamp state={lamp.state} label={lamp.word} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <code className="mr-2 font-mono text-[12px] wrap-anywhere whitespace-pre-wrap text-ink">{(long ? firstLine(command) : command) || '(no command)'}</code>{' '}
+                {/* The lamp says that it passed, and the word before it that it still runs. */}
+                {event.exit ? (
+                  <span className="mr-2">
+                    <Tag bad>Exit {event.exit}</Tag>
+                  </span>
+                ) : null}
+                {took !== null && took >= 0 && <span className="mono-meta text-muted-foreground">{duration(took)}</span>}
+              </div>
             </div>
+            {long && <Output text={command} title="Command" />}
             <Output text={event.output} open={isError(event)} />
           </>
         ),
@@ -711,7 +740,7 @@ function draw(kind: string, { event, final, role, repo, base, onDiff }: RowProps
               <span className={cn('text-[12px]', event.error ? 'text-alert-ink' : 'text-ink-2')}>{event.error ? 'Ended with an error' : 'Final answer'}</span>
               {tokens && <span className="mono-meta text-muted-foreground">{tokens}</span>}
             </div>
-            {!event.same && text && <div className="mt-0.5 as-written text-ink-strong">{text}</div>}
+            {!event.same && text && <Markdown text={text} className="mt-0.5 text-ink-strong" />}
           </>
         ),
       }

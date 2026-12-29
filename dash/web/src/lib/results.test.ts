@@ -1,7 +1,7 @@
 // How runs ended: the words of a review and a verification, and the count of each day.
 import { describe, expect, it } from 'vitest'
 import { runSummary, soloRun, task } from '@/test/runs'
-import { bySeverity, countWords, endedByDay, endingOf, foundIn, foundWords, reviewOf, said, sizeOf, sumOf, verificationOf } from './results'
+import { allSaid, bySeverity, countWords, endedByDay, endingOf, foundIn, foundWords, leftToYou, reviewOf, said, sizeOf, sumOf, verificationOf, withoutMarks } from './results'
 
 const NOW = new Date(2026, 11, 22, 15, 0).getTime()
 const at = (day: number, hour = 12) => new Date(2026, 11, day, hour).getTime() / 1000
@@ -94,5 +94,23 @@ describe('how a run ended', () => {
   it('words a finding without its head', () => {
     expect(said({ summary: '- [P1][CONFIRMED] ui/reader.py:42 — a missing file raises.', text: '' })).toBe('a missing file raises.')
     expect(said({ summary: 'Plain words.', text: '' })).toBe('Plain words.')
+  })
+
+  // As a real reviewer wrote it: longer than the line that forge keeps of it, and with its marks for forge's gate.
+  it('has all of a long finding, without the marks that are for forge', () => {
+    const text = '- [P3][DECISION] notes.py:9 — a `notes.txt` that is not valid makes `find` crash. You need to decide\n  - by its own exit code? {reach=unusual origin=existing evidence=ran}'
+    expect(allSaid({ summary: '- [P3][DECISION] notes.py:9 — a `notes.txt` that is not…', text })).toBe('a `notes.txt` that is not valid makes `find` crash. You need to decide\n  - by its own exit code?')
+    expect(said({ summary: '', text: '- [P1][CONFIRMED] a.py:1 — it breaks {reach=main, evidence=ran} {tasks=a,b}' })).toBe('it breaks')
+    expect(allSaid({ summary: 'Plain words.', text: '' })).toBe('Plain words.')
+    expect(withoutMarks('it answers {} and {a=1}')).toBe('it answers {} and {a=1}')
+  })
+
+  it('says in which tasks a review left something to you', () => {
+    const counts = { P0: 0, P1: 0, P2: 0, P3: 0, unlabelled: 0, plausible: 0, confirmed: 0, worst: null }
+    const of = (id: string, decision: number) => ({ id, trail: [], findings: { ...counts, decision } })
+    expect(leftToYou([of('a', 0)])).toBeNull()
+    expect(leftToYou([of('a', 1)])).toBe('1 finding is left for you to decide.')
+    expect(leftToYou([of('a', 1), of('b', 0), of('c', 2)])).toBe('3 findings are left for you to decide, in a and c.')
+    expect(leftToYou(['a', 'b', 'c', 'd', 'e'].map((id) => of(id, 1)))).toBe('5 findings are left for you to decide, in a, b, c and 2 more.')
   })
 })

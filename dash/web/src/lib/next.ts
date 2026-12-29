@@ -11,7 +11,7 @@ import { finalVerdict, working, type RunDetail, type RunLanding, type TakeIn, ty
 import { findTask, partsLeft, triesOn, withParts } from './parts'
 import { notesInWords, pictured, unseenInWords, type Note } from './looks'
 import { letThrough } from './reach'
-import { foundIn, foundWords, said, sizeOf } from './results'
+import { foundIn, foundWords, leftToYou, said, sizeOf } from './results'
 import { nextOfSolo } from './solo'
 import { splitSaid } from './splits'
 import { allDone, countTasks, isDone, judged, taskLook, verdictOn } from './status'
@@ -594,13 +594,14 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
   }
   const reviewed = review === 'passed'
   const found = reviewed && foundWords(run.final_review?.findings)
+  const yours = !reviewed && leftToYou(withParts(run.tasks)) // a final review says itself what it leaves
   const well = checked && reviewed ? '. The checks and the final review pass' : checked ? ' and the checks pass' : reviewed ? ' and the final review passes' : ''
   // One key is the way on: the next stage while its goal has one, else its way into the user's branch.
   const way: Act[] = [...(left ? [{ do: 'next-stage' } as const] : []), ...(landing?.gone ? [] : [{ do: 'take-in' } as const])]
   return {
     lamp: 'green',
     text: `${all}${well}.`,
-    why: joined(left, found && `Its reviewer ${found}.`, reviewed && letThrough(run.final_review), stands, size, before && !before.landed && `Taking it in brings ${quoted(before.title)} too.`, !checked && !run.verification?.command && 'The run has no checks of its own.', held),
+    why: joined(left, found && `Its reviewer ${found}.`, reviewed && letThrough(run.final_review), yours, stands, size, before && !before.landed && `Taking it in brings ${quoted(before.title)} too.`, !checked && !run.verification?.command && 'The run has no checks of its own.', held),
     act: way[0],
     held: !!held && way[0]?.do === 'take-in',
     also: [...(held ? [] : way.slice(1)), ...(reviewed || landing?.gone ? [] : [{ do: 'review' } as const]), ...(found ? [FINDINGS, ...looks] : see), ...(left ? [] : [{ do: 'follow-up' } as const])],
