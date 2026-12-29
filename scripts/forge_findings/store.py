@@ -45,7 +45,7 @@ SEVERITIES = ("P0", "P1", "P2", "P3")
 
 FP_RE = re.compile(r"[0-9a-f]{12}")
 TAG_RE = re.compile(r"[a-z][a-z0-9-]{0,23}")
-COMMIT_RE = re.compile(r"[0-9a-f]{7,40}")
+COMMIT_RE = re.compile(r"[0-9a-f]{7,64}")
 _KEY_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 _NAME_RE = re.compile(r"[^/\s|]{1,100}/[^/\s|]{1,100}")
 
@@ -456,7 +456,7 @@ def _check_changes(actor, changes: dict) -> None:
         _text(changes["issue"], "issue", MAX_ISSUE, allow_empty=False)
     if changes.get("commit") is not None and not (isinstance(changes["commit"], str)
                                                   and COMMIT_RE.fullmatch(changes["commit"])):
-        raise Invalid("commit must be 7 to 40 lowercase hex characters")
+        raise Invalid("commit must be 7 to 64 lowercase hex characters")
     if changes.get("duplicate_of") is not None and not (isinstance(changes["duplicate_of"], str)
                                                         and FP_RE.fullmatch(changes["duplicate_of"])):
         raise Invalid("duplicate_of must be a 12-character fingerprint")

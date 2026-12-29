@@ -20,6 +20,7 @@ function partOf(whole: Task, run: string, task: Task): Part {
   const seen = SEEN.get(task)
   if (seen) return seen
   const named = (id: string) => `${whole.id}/${id}`
+  const its = (id: string | null) => id && named(id)
   const id = named(task.id)
   const part: Part = {
     ...task,
@@ -27,7 +28,10 @@ function partOf(whole: Task, run: string, task: Task): Part {
     title: task.title === task.id ? id : task.title,
     deps: task.deps.map(named),
     waiting: task.waiting && { ...task.waiting, on: task.waiting.on?.map(named), stopped: task.waiting.stopped?.map(named) },
-    decision: task.decision && { ...task.decision, outside: task.decision.outside?.map((file) => ({ ...file, owner: file.owner && named(file.owner) })) },
+    decision: task.decision && {
+      ...task.decision,
+      outside: task.decision.outside?.map((file) => ({ ...file, owner: its(file.owner), came_in: file.came_in?.map((change) => ({ ...change, task: its(change.task) })) })),
+    },
     home: { run, task: task.id },
   }
   SEEN.set(task, part)

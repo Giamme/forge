@@ -38,6 +38,7 @@ sys.path.insert(0, str(SKILL / 'ui'))
 import forge_flock as fcntl  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
+import forge_sandbox  # noqa: E402
 
 HOST = '127.0.0.1'
 LISTENING = re.compile(r'^forge-ui on http://127\.0\.0\.1:(\d+)/', re.M)
@@ -142,7 +143,8 @@ def write_state(state, data, name='server.json'):
 
 def confirmed(recorded):
     """The health answer if the recorded server is alive and is a forge-ui with that pid."""
-    if not recorded or not pid_alive(recorded.get('pid')):
+    # From the sandbox of an agent the pid says nothing, for the list of processes is another one; the address may still answer.
+    if not recorded or not (pid_alive(recorded.get('pid')) or forge_sandbox.agents()):
         return None
     answer = health(recorded.get('port'))
     if answer and answer.get('app') == 'forge-ui' and answer.get('pid') == recorded['pid']:
@@ -189,6 +191,15 @@ def terminate(pid) -> bool:
     return wait_dead(pid, STOP_WAIT_S)
 
 
+def not_from_sandbox(command) -> bool:
+    """Say that a command does not work in the sandbox that an agent runs its commands in. A server that starts in there ends with
+    the command, no browser opens, and its record takes the place of the one of a server that is open outside."""
+    sandbox = forge_sandbox.agents()
+    if sandbox:
+        _say(f'error: `forge ui {command}` does not work in {sandbox}. Run it outside of the sandbox.')
+    return sandbox is not None
+
+
 def read_only_wanted() -> bool:
     """FORGE_UI_READONLY, or `forge setup` answered ui_controls off."""
     if os.environ.get('FORGE_UI_READONLY', '').strip().lower() in ('1', 'true', 'yes', 'on'):
@@ -217,7 +228,7 @@ def _spawn(state, port, registry, idle, read_only=False, cli_env=None):
         command.append('--read-only')
     with os.fdopen(open_regular(log, os.O_WRONLY | os.O_CREAT | os.O_TRUNC), 'w') as out:
         proc = subprocess.Popen(command, cwd=str(state), stdin=subprocess.DEVNULL, stdout=out, stderr=out,
-                                close_fds=True, env=env, **forge_proc.popen_group_kwargs(detached=True))
+                                close_fds=True, **forge_proc.popen_group_kwargs(detached=True, env=env))
     deadline = time.monotonic() + START_WAIT_S
     while time.monotonic() < deadline:
         try:
@@ -328,6 +339,8 @@ def cmd_open(args):
     if not 0 <= port <= 65535:
         _say(f'error: port {port} is out of range (0-65535)')
         return 2
+    if not_from_sandbox('open'):
+        return 4
 
     key = None
     if args.dir:
@@ -413,8 +426,11 @@ def cmd_status(args):
     server = read_state(state_dir())
     answer = confirmed(server)
     if not answer:
+        sandbox = forge_sandbox.agents() if server else None  # it may run all the same
         if args.json:
-            print(json.dumps({'running': False}))
+            print(json.dumps({'running': False, **({'sandbox': sandbox} if sandbox else {})}))
+        elif sandbox:
+            print(f'forge-ui: cannot be reached from {sandbox}; `forge ui status` outside of it tells whether it runs')
         else:
             print('forge-ui: not running')
         return 1
@@ -435,6 +451,8 @@ def cmd_stop(args):
     if not os.path.isdir(state):  # unlike Path.is_dir, never raises
         print('forge-ui: not running')
         return 0
+    if read_state(state) and not_from_sandbox('stop'):
+        return 4
     try:
         with Lock(state):
             server = read_state(state)

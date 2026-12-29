@@ -7,11 +7,12 @@ import { Said } from './said'
 const drawn = (text: string) => render(<Said text={text} />).container.querySelector('bdi')!.innerHTML.replace(/ class="[^"]*"/g, '')
 
 describe('Said', () => {
-  it('begins with a capital, but for a name of code', () => {
+  it('begins with a capital, but for a name of code and for a program', () => {
     expect(drawn('a total can fall below zero')).toBe('A total can fall below zero')
     expect(drawn('don’t repeat it')).toBe('Don’t repeat it')
     expect(drawn('parse_total() drops the sign')).toBe('parse_total() drops the sign')
     expect(drawn('src/cart.py is not read')).toBe('src/cart.py is not read')
+    expect(drawn('npm ci needs a lock file')).toBe('npm ci needs a lock file')
   })
 
   it('sets what stands between backticks as code, and leaves a lone one', () => {

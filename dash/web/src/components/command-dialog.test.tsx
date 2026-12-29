@@ -141,6 +141,22 @@ describe('the confirm dialog', () => {
     expect(onDone).toHaveBeenCalledTimes(1)
   })
 
+  it.each([
+    [1, 'goes at an end that is an answer for its panel'],
+    [3, 'stays at any other end that is not well'],
+  ])('with exit %i %s', async (exit) => {
+    const onEnd = vi.fn()
+    const h = await open({ ...threshold, closeOnDone: true, answered: (state) => state.exit === 1, onEnd }, {
+      'POST /app/commands': command(),
+      'POST /app/commands/c1/run': command({ state: 'running', started: 2 }),
+    })
+    await press('Apply')
+    h.event('command:c1', command({ state: 'failed', exit, started: 2, ended: 3 }))
+    await waitFor(() => expect(onEnd).toHaveBeenCalledTimes(1))
+    if (exit === 1) await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    else expect(screen.getByRole('alertdialog')).toHaveTextContent('exit 3')
+  })
+
   // The answer of `forge run start --json` made the box twice as high for the half second before it went.
   it('stands still while a command runs that ends it: what is printed shows once it takes longer', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
@@ -486,6 +502,49 @@ describe('the confirm dialog', () => {
     expect(printed).not.toHaveAttribute('open')
     expect(within(printed).getByText(/forge control: qa-threshold: P9 is not a level/)).toHaveClass('text-glass-red')
     expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+  })
+
+  it('says why a command failed also where a summary would have told what it did', async () => {
+    const Told = ({ state }: { state: CommandState }) => (state.output.some(({ text }) => text.startsWith('{')) ? <span>It is told.</span> : null)
+    const h = await open({ ...threshold, summary: (state) => <Told state={state} /> }, {
+      'POST /app/commands': command(),
+      'POST /app/commands/c1/run': command({ state: 'running' }),
+    })
+    await press('Apply')
+    await waitFor(() => expect(runs(h)).toHaveLength(1))
+    h.event('command:c1', command({ state: 'failed', exit: 2, output: [{ stream: 'err', text: 'forge issues: gh issue list failed: not signed in\n' }] }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Failed: gh issue list failed: not signed in')
+    expect(document.querySelector('[data-slot=command-summary]')).toBeNull()
+    // What it answered before it failed is told as ever.
+    h.event('command:c1', command({ state: 'failed', exit: 1, output: [{ stream: 'out', text: '{"done": []}\n' }] }))
+    expect(await screen.findByText('It is told.')).toBeInTheDocument()
+  })
+
+  it('offers no change after a dry run that found nothing to do', async () => {
+    const dry = command({ id: 'd1', kind: 'findings.file', line: 'forge issues /work/shop', copy: 'x', dry_run: true })
+    const prepared: unknown[] = []
+    const h = await open(
+      {
+        title: 'File this finding on GitHub?',
+        action: 'File on GitHub',
+        dryRun: 'now',
+        nothing: (state) => state.output.some(({ text }) => text.includes('nothing')),
+        request: { kind: 'findings.file', project: '1a2b3c4d', fps: ['0123456789ab'] },
+      },
+      {
+        'POST /app/commands': (body: { dry_run?: boolean }) => {
+          prepared.push(body)
+          return dry
+        },
+        'POST /app/commands/d1/run': { ...dry, state: 'running' },
+      },
+    )
+    await waitFor(() => expect(runs(h)).toEqual(['/app/commands/d1/run']))
+    h.event('command:d1', { ...dry, state: 'done', exit: 0, output: [{ stream: 'out', text: 'nothing to file' }] })
+    expect(await screen.findByText('nothing to file')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus())
+    expect(screen.queryByRole('button', { name: 'File on GitHub' })).toBeNull()
+    expect(prepared).toHaveLength(1)
   })
 
   it('keeps the last lines of any other failure in view, with its exit code', async () => {

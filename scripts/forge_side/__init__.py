@@ -589,7 +589,7 @@ def _dispatch_and_wait(dest: Path, repo, prompt, spec, limit: int, event_dir, ta
     try:
         proc = subprocess.Popen(
             forge_proc.held(argv), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            close_fds=True, **forge_proc.popen_group_kwargs())
+            close_fds=True, **forge_proc.popen_group_kwargs(env=forge_proc.ending_with_this()))
     except (OSError, subprocess.SubprocessError):
         return _finish(event_dir, task, kind, spec, False, _last(dest), dest, 'error')
     wait = None if limit <= 0 else limit + _DISPATCH_GRACE_S

@@ -86,7 +86,7 @@ async function mend(run, { jobs, why, log }) {
     const reader = await readers.of(forge)
     const [{ between }, causes] = await Promise.all([reader.since(run), reader.causes()])
     const cause = jobs.map(({ id }) => causes[id]).find(Boolean)
-    await forge.ui.startRun({ goal: goalOf(run, jobs, why, log?.lines, { cause, since: between, url: jobs[0].url }), branch: workOn(run) })
+    await forge.ui.startRun({ goal: goalOf(run, jobs, why, log?.lines, { cause, since: between, url: jobs[0].url }), ...workOn(run, checks) })
   } catch (error) {
     tell(error)
   }

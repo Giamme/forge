@@ -17,7 +17,6 @@ from __future__ import annotations
 import json
 import os
 import sys
-import tempfile
 from pathlib import Path
 
 import forge_posix
@@ -49,12 +48,18 @@ def path() -> Path:
     return config_dir() / 'setup.json'
 
 
-def load() -> dict:
-    """The whole file: {version, done_at, prefs}; {} when missing or not a JSON object."""
+def load(strict: bool = False) -> dict:
+    """The whole file: {version, done_at, prefs}; {} when missing. {} too when it cannot be read or is not a JSON object, but
+    for `strict`: a ValueError then, before something is written over what is in it."""
     try:
         data = json.loads(path().read_text(encoding='utf-8'))
-    except (OSError, ValueError):
+        why = 'not a JSON object'
+    except FileNotFoundError:
         return {}
+    except (OSError, ValueError) as error:
+        data, why = None, error
+    if strict and not isinstance(data, dict):
+        raise ValueError('%s: %s; fix or remove it before changing settings' % (path(), why))
     return data if isinstance(data, dict) else {}
 
 
@@ -95,7 +100,7 @@ def done(data: dict | None = None) -> bool:
 
 def save(values: dict, mark_done: bool = True) -> Path:
     """Merge `values` (already valid) into the file, atomically; mark_done records this run."""
-    data = load()
+    data = load(strict=True)
     stored = data.get('prefs') if isinstance(data.get('prefs'), dict) else {}
     stored.update(values)
     data['prefs'] = stored
@@ -105,18 +110,7 @@ def save(values: dict, mark_done: bool = True) -> Path:
         data['done_at'] = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
     target = path()
     target.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix='.setup.', suffix='.json', dir=str(target.parent))
-    try:
-        with os.fdopen(fd, 'w', encoding='utf-8') as out:
-            json.dump(data, out, indent=2, sort_keys=True)
-            out.write('\n')
-        forge_posix.replace(tmp, target)
-    except BaseException:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
+    forge_posix.save_own(target, json.dumps(data, indent=2, sort_keys=True) + '\n')
     return target
 
 

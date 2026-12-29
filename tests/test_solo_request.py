@@ -6,6 +6,7 @@ Drives forge-solo.sh through the fake CLIs of test_forge.py."""
 import fcntl
 import importlib.util
 import json
+import re
 import subprocess
 import unittest
 from pathlib import Path
@@ -152,6 +153,18 @@ class ProfileTests(SoloRequestCase):
         run, _said = self.ask(large, '--profile', 'P', '--dwarf', 'sol')
         self.assertEqual(self.specs(run), ['sol', 'opus:medium'], 'a flag wins over its pool')
 
+    def test_the_reviewer_is_the_first_of_its_pool_that_does_not_write(self):
+        path = self.root / 'config/forge/decide.json'
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({'version': 1, 'profiles': {
+            'P': {'routing': {'dwarf': {'medium': ['sonnet:low', 'sol']}, 'qa': {'medium': ['sonnet:low', 'sol']}}}}}))
+        for named, specs in (((), ['sonnet:low', 'sol']), (('--dwarf', 'sol:high'), ['sol:high', 'sonnet:low']),
+                             (('--qa', 'sonnet:low'), ['sonnet:low', 'sonnet:low'])):
+            with self.subTest(named=named):
+                run, _said = self.ask('Add a page\n', '--profile', 'P', *named)
+                self.assertEqual(self.specs(run), specs)
+                self.git('clean', '-qfd')
+
     def test_where_there_is_no_program_yet_the_request_is_for_a_whole_one(self):
         self.tiers()
         self.git('rm', '-q', '-r', '--cached', '.')
@@ -200,8 +213,11 @@ class ProfileTests(SoloRequestCase):
 
 
 class RepairTests(SoloRequestCase):
-    def fixed(self, **qa):
-        self.scenario({'*.qa.*': {'writes': {'change.txt': 'fixed\n'}, 'findings': FIXED, 'verdict': 'PASS', **qa}})
+    def fixed(self, second=None, **qa):
+        first = {'writes': {'change.txt': 'fixed\n'}, 'findings': FIXED, 'verdict': 'PASS', **qa}
+        for count in self.root.glob('scenario.json.*'):      # each run's reviews are counted from one
+            count.unlink()
+        self.scenario({'*.qa.1': first, '*.qa.*': first if second is None else second})
         return self.ask(REQUEST, '--dwarf', 'sol', '--qa', 'opus', '--review-fixes')
 
     def test_a_repair_lands_in_the_working_tree_uncommitted_and_leaves_the_index(self):
@@ -235,14 +251,67 @@ class RepairTests(SoloRequestCase):
         self.assertEqual((run / 'verdict').read_text().strip(), 'FAIL')
         self.assertEqual((self.repo / 'change.txt').read_text(), 'fixed\n')
 
+    def logged(self, run):
+        """What became of each review's repair; the snapshot ids are left out."""
+        return [re.sub(r'\b[0-9a-f]{40}\b', '<tree>', line.split('\t')[2])
+                for line in (run / 'review.fixes.tsv').read_text().splitlines()]
+
     def test_a_repair_forge_refuses_leaves_the_tree_and_opens_the_finding(self):
-        self.env['FORGE_FIX_MAX_LINES'] = '1'
-        run, said = self.fixed()
+        run, said = self.fixed(writes={'change.txt': 'import helper\n', 'helper.py': 'x = 1\n'})
         self.assertEqual((self.repo / 'change.txt').read_text(), 'implemented\n')
-        self.assertIn('fixes:  not taken from the reviewer: it changed 2 lines, over the limit of 1', said)
+        why = 'it needs helper.py, a new file it did not add to git'
+        self.assertIn(f'fixes:  not taken from the reviewer: {why}', said)
         self.assertIn('[P2][CONFIRMED] change.txt:1', (run / 'qa.last').read_text())
         self.assertEqual((run / 'verdict').read_text().strip(), 'FAIL')
         self.assertIn('+implemented', (run / 'changes.diff').read_text())
+        self.assertEqual(self.logged(run), [f'refused {why}'])
+
+    def test_a_large_repair_is_taken_and_a_second_review_reads_it(self):
+        self.env['FORGE_FIX_MAX_LINES'] = '1'
+        run, said = self.fixed(second=dict(findings='I read the repair.', verdict='PASS'))
+        self.assertEqual(self.calls(), ['dwarf', 'qa', 'qa'])
+        self.assertEqual((self.repo / 'change.txt').read_text(), 'fixed\n')
+        self.assertEqual((run / 'verdict').read_text().strip(), 'PASS')
+        self.assertIn(f'2 line(s) in 1 file(s), now in the tree too ({run}/changes.since.diff), and a second review has read that\n', said)
+        self.assertIn('+fixed', (run / 'changes.diff').read_text())
+        self.assertEqual(self.logged(run)[0][:16], 'taken <tree> 1 2')
+        # It is told what was found and repaired, sees that repair by itself, and reads the whole change with it in.
+        asked = (run / 'qa.input').read_text()
+        for part in ('## Findings from an earlier review of this same change\n', FIXED, "are that reviewer's own",
+                     'Nobody else has read those changes yet: 2 lines, where 1 is the most that goes in',
+                     '### Changes since that review\n```patch\n'):
+            self.assertIn(part, asked)
+        self.assertIn('+fixed', asked[asked.rindex('```diff'):])
+        # Both reports are in what it prints, and no copy of the repository stays behind.
+        self.assertLess(said.index('--- The first review, whose repair the second one read'), said.index('--- The review ('))
+        self.assertIn(FIXED, said)
+        self.assertIn('I read the repair.', said)
+        self.assertEqual([one.name for one in run.iterdir() if one.is_dir() and one.name.startswith('review-')], [])
+
+    def test_the_second_review_judges_and_its_own_large_repair_stays_out(self):
+        self.env['FORGE_FIX_MAX_LINES'] = '1'
+        again = FIXED.replace('change.txt:1', 'change.txt:3')
+        run, said = self.fixed(second=dict(writes={'change.txt': 'fixed again\n'}, findings=again, verdict='PASS'))
+        self.assertEqual(self.calls(), ['dwarf', 'qa', 'qa'])
+        self.assertEqual((self.repo / 'change.txt').read_text(), 'fixed\n')
+        self.assertEqual((run / 'verdict').read_text().strip(), 'FAIL')
+        self.assertIn('[P2][CONFIRMED] change.txt:3', (run / 'qa.last').read_text())
+        self.assertIn('and a second review has read that\nfixes:  not taken from the reviewer: it changed 2 lines, over the limit of 1', said)
+        self.assertEqual(self.logged(run)[1:], ['refused it changed 2 lines, over the limit of 1'])
+
+    def test_where_nobody_read_a_large_repair_the_report_says_so(self):
+        self.env['FORGE_FIX_MAX_LINES'] = '1'
+        for first, second, calls, verdict in (
+                (dict(findings=FIXED + '\n' + LEFT), {}, ['dwarf', 'qa'], 'FAIL'),          # it did not pass, so nobody was asked
+                ({}, dict(findings='I stopped here.', verdict='none'), ['dwarf', 'qa', 'qa'], 'UNKNOWN')):
+            with self.subTest(verdict=verdict):
+                before = len(self.calls()) if self.made() else 0
+                run, said = self.fixed(second=second, **first)
+                self.assertEqual(self.calls()[before:], calls)
+                self.assertEqual((self.repo / 'change.txt').read_text(), 'fixed\n')
+                self.assertEqual((run / 'verdict').read_text().strip(), verdict)
+                self.assertRegex(said, r'\nfixes:  the reviewer repaired what it found: 2 line\(s\) .*; no other reviewer has read that yet\n')
+                self.git('clean', '-qfd')
 
     def test_what_it_did_not_report_or_judge_stays_in_its_copy(self):
         for qa, state in ((dict(findings='Nothing found.'), 'left 2\n'), (dict(findings='I stopped here.', verdict='none'), None)):

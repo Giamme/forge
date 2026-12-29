@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RunDetail, Task } from '@/lib/forge'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
-import { execution, executionDetail, runDetail, task, taskChecks, taskDetail } from '@/test/runs'
+import { execution, executionDetail, finalReview, reviewed, runDetail, shot, task, taskChecks, taskDetail } from '@/test/runs'
 import InspectorPanel from './inspector'
 
 afterEach(() => {
@@ -97,6 +97,15 @@ describe('Inspector', () => {
     expect(screen.getByText('pytest -q tests/test_tokens.py').parentElement).toHaveTextContent('Not run')
   })
 
+  it('says with a reviewer what it repaired itself', async () => {
+    const m = await inspect()
+    const detail = run()
+    detail.tasks[0].executions[3].repair = { taken: true, findings: 2, files: 1, lines: 14, why: null }
+    m.send('run:k1', detail)
+    const said = await screen.findByText('It repaired 2 findings itself, in 14 lines.')
+    expect(said.closest('button')).toHaveTextContent(/^Reviewer/)
+  })
+
   it('counts what a review left for the user to decide', async () => {
     const m = await inspect()
     expect(screen.queryByText('2 for you to decide')).not.toBeInTheDocument()
@@ -127,6 +136,38 @@ describe('Inspector', () => {
     expect(screen.getByText('No final review yet.')).toBeInTheDocument()
     act(() => m.store.selection.pickTask('tests'))
     expect(screen.getByRole('tab', { name: 'Task', selected: true })).toBeInTheDocument()
+  })
+
+  it('says of the final review what it found, what that takes to happen, and how the pages look that it saw', async () => {
+    const found = (severity: string, reach: string, summary: string) => ({
+      severity,
+      status: 'CONFIRMED',
+      location: 'src/token.py:4',
+      line: 1,
+      summary: `- [${severity}][CONFIRMED] src/token.py:4 — ${summary}`,
+      facts: { reach, origin: 'new', evidence: 'ran' },
+      text: '',
+    })
+    const review = finalReview({ verdict: 'ACCEPTED' })
+    const detail = {
+      ...review,
+      findings: [found('P1', 'unusual', 'a file damaged by hand stops it'), found('P3', 'hostile', 'a long name fills the disk'), found('P3', 'main', 'the title is cut')],
+      review_screens: reviewed({ before: [shot('index-1280.png')], after: [shot('index-1280.png')] }),
+      truncated: [],
+      warnings: [],
+    }
+    const m = await renderPanel(<InspectorPanel />, {
+      values: { selection: { run: 'k1', task: null }, 'inspector.tab': 'run' },
+      routes: { ...ROUTES, [`/api/runs/k1/final-reviews/${review.name}`]: detail },
+    })
+    m.send('run:k1', { ...run(), final_review: review, final_reviews: [review] })
+    const part = (await screen.findByText('A file damaged by hand stops it')).closest('section')!
+    const lines = [...part.querySelectorAll('li')].map((line) => line.textContent)
+    expect(lines[0]).toMatch(/confirmed · src\/token\.py:4 · hardly ever happens$/)
+    expect(lines[1]).toMatch(/ · somebody outside can cause it$/)
+    expect(lines[2]).toMatch(/ · src\/token\.py:4$/)
+    await userEvent.click(within(part).getByRole('button', { name: /Start page 1280 wide$/ }))
+    expect(await screen.findByText('In the review of the whole run.')).toBeInTheDocument()
   })
 
   it('keeps the prompts in front from one task to the next', async () => {

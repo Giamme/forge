@@ -4,6 +4,11 @@
 
 What a reviewer must answer, what forge does when it fails a task, how to retry, tolerate or accept findings, and the checks forge runs around the reviewer.
 
+**What the reviewer sees.** Each task's reviewer gets its own copy of the repository, the task's requirements and the
+diff. When the change can show on a web page, it also gets pictures of that page with the change and without it, and
+what stood out there, such as a button that a click does not reach. See
+[what a change looks like](decomposed-runs.md#what-a-change-looks-like).
+
 ## Verdicts and failure
 
 Decompose-mode QA must end with a sentinel line:
@@ -25,7 +30,8 @@ in prose, and so do tests that still expect the old behavior and that the task s
 alone. A CONFIRMED finding below the threshold never blocks on its own:
 a FAIL made only of those (with no failing tests reported) is accepted, and either way they are
 recorded in `known_issues.md`, which `forge issues` and the sweep pick up. PLAUSIBLE findings never
-block. `--qa-threshold P3` (or `none`) makes every CONFIRMED finding block.
+block. `--qa-threshold P3` (or `none`) makes every CONFIRMED finding block. The review of a whole run
+also lets through what [hardly ever comes up](#what-holds-a-whole-run-back).
 
 Besides correctness, the prompt asks the reviewer what a hostile value can do. It follows each value
 the change takes from outside the program (a request, a file, a template, a model's answer) to where
@@ -184,7 +190,9 @@ change to the review copy are retried automatically (the last two as a fresh rev
 work) — `TIMEOUT`, `ERROR`, `CONFLICT` and an `INVALIDATED` merge (the task or integration
 branch moved) still need a human. A retry that changes nothing (an empty diff, or a second one in a
 row byte-identical to the attempt before it) writes a `noretry` marker and is **not**
-retried again, so a stuck task cannot burn its whole budget repeating itself.
+retried again, so a stuck task cannot burn its whole budget repeating itself. An attempt that
+nobody judged does not count there: where forge could not finish it, on a full disk say, or it was
+stopped, the same work is reviewed.
 `tasks/<id>/attempts.tsv` records every entry (epoch, attempt number, resulting status, infra
 class).
 
@@ -233,6 +241,15 @@ the status is `FAIL`, the verdict in `qa.last` is `PASS` or `FAIL`, every blocki
 carries `{outside=…}`, and each path is outside the task's declared files, the decomposed task
 stops as `NEEDS_DECISION` with reason `plan` after that attempt, before any escalation. A group
 member's settled `FAIL` is checked the same way. A solo review is not.
+
+Another task may have changed that file while the review ran, since tasks run side by side. Then nobody is
+asked: when every blocking finding names a file that has changed on the integration branch since the
+task began, forge brings that work in under the task's own and has the same work reviewed once more, without
+an implementer. The first verdict does not count. While the task that has the file is still at work, the stop
+says so, and that review starts by itself once its change has merged; the app and forge-ui say whom the task waits for,
+and call you only once that one has merged without the change, or with one that does not merge with this task's work
+([more](../references/decompose-recovery.md#work-of-other-tasks-that-comes-in-meanwhile)).
+
 `tasks/<id>/outside.json` lists each path with the task that declares it, or none, and that
 task's status. `decision.md` prints `path — declared by <id> (<status>)` or
 `path — declared by no task`, then the plan choices: add the path to this task's `files`, make
@@ -340,9 +357,10 @@ is never tolerated.
 
 Every finding also ends its first line with three facts, `{reach=main|realistic|unusual
 origin=new|existing evidence=ran|traced|suspected}`: how likely the trigger is, whether this change
-introduced the problem, and how the reviewer knows. They are **recorded in shadow** and decide
+introduced the problem, and how the reviewer knows. For a task they are **recorded in shadow** and decide
 nothing: the gate, `forge issues`, the ledger and forge-ui read a finding with the suffix exactly as
-one without it, and a missing or malformed suffix changes nothing. They go to the run dataset, and
+one without it, and a missing or malformed suffix changes nothing. (In a final review the reach
+[counts](#what-holds-a-whole-run-back).) They go to the run dataset, and
 `forge dataset facts` says whether a gate on them would do better than the severity line alone: how
 often two reviewers of one attempt agree on reach versus severity (with `--shadow-qa`), and how many
 reviews and rounds rules such as "unusual reach does not block unless P0" or "existing problems do
@@ -502,9 +520,13 @@ reads `integration.base..integration tip` from a disposable checkout, writes
 `<plan>/final-review-<epoch>-<pid>/` (`qa.input`, `qa.last`, `verdict`, `qa.gate`, …), keeps
 `<plan>/final-review` and `final-review.verdict` pointing at the newest, and never touches your
 branch or the integration branch. With `integrate --final-review`, it runs after verification
-and before your branch can move: `PASS` (or a `FAIL` the threshold accepts) continues,
+and before your branch can move: `PASS` (or a `FAIL` [without a finding that blocks](#what-holds-a-whole-run-back)) continues,
 anything else stops with exit `5`; an infrastructure stop exits `8`. The QA spec is `--qa`, else
 the one remembered in `final_qa`, else the single spec every task shares (otherwise it asks).
+A plan whose profile names `routing.final_reviewer` has this review at `integrate` without being
+asked. `integrate --no-final-review` leaves it out this once: that is how a run goes into your
+branch over a review that asked for changes, and it is your decision, not an agent's. In the app,
+take the tick away from **Have it reviewed as a whole first**.
 Tasks that are not merged are not in the result, and it says so. `integrate` also names unmerged
 tasks even without a review.
 
@@ -517,6 +539,31 @@ otherwise `none`, and the prompt says the range cannot be shown). When the two r
 share a commit, `since=` is that commit and the prompt says nothing changed. The same
 labelled-line rule applies: restate only what is still open, because every labelled line
 is filed.
+
+### What holds a whole run back
+
+A final review reads work that has passed a review task by task, and its `FAIL` keeps all of it out of
+your branch. So it takes more than a task's review does. The reviewer says of each finding what it takes
+for it to happen, its `reach`:
+
+| `reach=` | What it takes | At the threshold or worse |
+|---|---|---|
+| `main` | the ordinary way through the program | blocks |
+| `realistic` | input that people really give it | blocks |
+| `hostile` | somebody outside: a request, an upload, a link, a document they send | blocks |
+| `unusual` | what neither use nor anybody outside brings about: one of the project's own files damaged by hand, a built-in replaced, timing that hardly ever comes up | a known issue, unless it is a P0 |
+
+What it lets through stands in the review's `known_issues.md`, as a finding below the threshold does, and
+`forge issues` files it. The app calls such a review passed with findings. It says at the finish line why a bad
+one of them does not stop the run, and beside each finding what it takes, where that is not ordinary use. A
+finding whose reach is missing or no word of the table blocks by its severity. `--qa-threshold P3` (or `none`)
+keeps every finding blocking, the unusual ones too.
+
+Three final reviews of one afternoon are the reason. Each kept its run out, the last one a change of 63 lines
+for three P2s: an answer with 11 rows from a server that sends 10, an answer that says `null`, and an array
+whose method somebody had taken away. With this rule the last two of the three would have gone in with known
+issues, and the first would have stopped for one finding of its seven, a name that the form refuses and the
+server takes.
 
 ## Group review (opt-in)
 
@@ -710,10 +757,17 @@ your working tree with the rest of the change, uncommitted.
 - Changes the reviewer did not report as a fix, such as a lockfile its test run rewrote, are left out.
 - The fix may lie in any file the task owns. For a request built as one task, and in a solo run, that
   is the whole repository.
-- forge refuses a fix that is too large (over 200 changed lines; `FORGE_FIX_MAX_LINES` in the
-  environment sets another limit) or that touches files outside the task. The attempt then stays as it was, and the findings are open again.
-- No second reviewer reads the fix. `tasks/<id>/review.fixes.diff` (`review.fixes.diff` in a solo run
-  directory) shows it, and a decomposed run's verification covers it like the rest of the task.
+- A fix of up to 200 changed lines goes in on the word of the reviewer that made it. forge takes a larger one
+  too, and has a second review read it before the task merges: by another model of your reviewer list where
+  there is one, else by the same model in a new session. That costs one review; throwing the fix away would cost
+  another implementation too. `FORGE_FIX_MAX_LINES` in the environment sets another limit, and with `0` every fix is read.
+- forge refuses a fix that touches files outside the task, and one over the limit from that second review. The attempt
+  then stays as it was, and the findings are open again. The next attempt gets the reviewer's change to go on from,
+  so the work is not done twice.
+- The app says with each try what its reviewer repaired, whether another reviewer has read a large repair, and why forge
+  did not take one.
+- `tasks/<id>/review.fixes.diff` (`review.fixes.diff` in a solo run directory) shows the fix, and a decomposed run's
+  verification covers it like the rest of the task.
 
 The built-in profiles `balanced` and `lite` turn it on; without a profile it is off. `--no-review-fixes`
 turns it off for a run, and `forge config profile set NAME policy.review_fixes off` for a profile of yours. See

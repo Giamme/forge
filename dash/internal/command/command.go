@@ -18,6 +18,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -67,8 +68,8 @@ var (
 	ErrNoRun = errors.New("forge does not list this run")
 	// ErrNoData: the run's folder cannot be found while forge's data server is down.
 	ErrNoData = errors.New("forge's data cannot be read now, so the run's folder is not known")
-	// ErrDryRunFirst: a delete runs only after its dry run, with the same choices, was shown.
-	ErrDryRunFirst = errors.New("run the dry run first: a delete runs only after its dry run, with the same choices, was shown")
+	// ErrDryRunFirst: what cannot be taken back runs only after its dry run, with the same choices, was shown.
+	ErrDryRunFirst = errors.New("run the dry run first: what cannot be taken back runs only after its dry run, with the same choices, was shown")
 	// ErrNotWaiting: only a command that waits can be cancelled.
 	ErrNotWaiting = errors.New("this command does not wait: it ran already or has not been confirmed")
 )
@@ -141,6 +142,9 @@ type Options struct {
 	// HoldsHome says whether a folder is the person's home folder or one above it, which is never made a repository
 	// (repository.go).
 	HoldsHome func(dir string) bool
+	// Looks is the app's own folder for the pictures of a look at a project's pages (screens.try), one folder in it for
+	// each project; "": there is none, and that command is refused.
+	Looks string
 	// Extensions prepares the extensions' actions that change something (extension.go); nil: none runs.
 	Extensions Extensions
 	// Acted, when set, is told the end of each such action that ran.
@@ -245,6 +249,7 @@ type command struct {
 	env       []string
 	danger    bool
 	cleanup   func() // removes the empty folder it ran in
+	fills     string // a folder of the app's own that it fills: emptied as it starts
 	plan      string // the plan a run.* command acts on, or made
 	takes     *Takes // what the first commit of a repository takes in
 	steps     []step // a command of several steps (a harness command); nil: argv alone
@@ -602,6 +607,11 @@ func (r *Runner) launch(c *command) error {
 	}
 	argv, env := c.argv, r.opts.Env
 	var guard Guard
+	if c.fills != "" {
+		if err := errors.Join(os.RemoveAll(c.fills), os.MkdirAll(c.fills, 0o700)); err != nil {
+			return fmt.Errorf("no folder for its pictures: %w", err)
+		}
+	}
 	if c.steps != nil {
 		argv, guard = c.steps[c.step].argv, c.steps[c.step].guard
 		env = append(append([]string{}, env...), c.steps[c.step].env...) // the last value of a name wins

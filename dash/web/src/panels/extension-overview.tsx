@@ -20,7 +20,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
-import { cardDiff, cardLines } from '@/lib/extension-card'
+import { asksElse, cardDiff, cardLines } from '@/lib/extension-card'
 import { useExtensionProblems } from '@/lib/extension-problems'
 import { listedAddress, refreshExtensions, type Extension, type ExtensionUpdate } from '@/lib/extensions'
 import { extensionsOff } from '@/lib/extensions-off'
@@ -211,7 +211,7 @@ function Card({ extension: e, busy, off, onAllow }: { extension: Extension; busy
   const moved = diff.filter((line) => line.change)
   const same = diff.filter((line) => !line.change)
   // One that asks for no more and no less, but has changed the words of a tool, say, is told as that.
-  const more = moved.some((line) => line.change !== 'other')
+  const more = moved.some(asksElse)
   return (
     <section aria-labelledby={id} data-slot="consent-card" className="rounded-panel border border-rule-2 bg-module-2">
       <div className="sticky top-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-t-panel border-b border-rule bg-module-2 px-3.5 py-2.5">
@@ -253,7 +253,7 @@ function Card({ extension: e, busy, off, onAllow }: { extension: Extension; busy
 }
 
 const short = (commit: string) => commit.slice(0, 7)
-const pinned = (ref: string | undefined) => !!ref && /^[0-9a-f]{40}$/.test(ref)
+const pinned = (ref: string | undefined) => !!ref && /^([0-9a-f]{40}|[0-9a-f]{64})$/.test(ref)
 
 // Origin names the repository and commit an extension came from, and looks for a newer commit of its
 // ref. Putting one in is the user's click; one that asks for something else is off until its card is accepted.

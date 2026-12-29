@@ -23,6 +23,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import forge_flock  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_storage  # noqa: E402
+import forge_worktrees  # noqa: E402
 
 RUNS = ROOT / 'scripts' / 'forge-runs.py'
 DU = ROOT / 'scripts' / 'forge-du.py'
@@ -254,6 +255,19 @@ class DuTests(StorageCase):
         self.assertIn(str(self.stray), text)
         self.assertEqual(result['removed'], [])
         self.assertNotIn('Fractal', text)
+
+    def test_worktrees_in_forges_own_data_folder_count_once(self):
+        with unittest.mock.patch.dict(os.environ, {'FORGE_DATA_HOME': str(self.data)}):
+            own = Path(forge_worktrees.wt_roots(str(self.repo), test_runs_rm.RUN_ID)[1])
+        (own / 'a').mkdir(parents=True)
+        (own / 'a' / 'big').write_bytes(os.urandom(400 << 10))
+        done = subprocess.run([sys.executable, str(DU), '--repo', str(self.repo), '--json'], env=self.env, cwd=self.root,
+                              capture_output=True, text=True, timeout=120)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        result = json.loads(done.stdout)
+        self.assertEqual([w['path'] for w in result['worktrees']], [str(own)])
+        self.assertGreaterEqual(result['totals']['worktrees'], 400 << 10)
+        self.assertLess(result['data_home']['bytes'], 400 << 10)
 
     @unittest.skipUnless(hasattr(os, 'mkfifo'), 'this system has no named pipes in folders')
     def test_du_does_not_wait_for_a_pipe_in_the_place_of_a_file(self):

@@ -155,12 +155,6 @@ class _Keep:
                     del self.items[next(iter(self.items))]
         return value
 
-    def drop(self, real):
-        """Forget what is kept of one run, however it was found."""
-        with self.lock:
-            for key in [key for key in self.items if key[0] == real]:
-                del self.items[key]
-
 
 _SUMMARIES = _Keep(50000)
 
@@ -538,6 +532,7 @@ def _tasks(reader):
                           merged_at=float(merged.st_mtime) if merged is not None else None, accepted=accepted))
     _mark_stale(reader, tasks)
     _mark_splitting(reader, tasks)
+    _mark_awaiting(reader, tasks)
     return tasks
 
 
@@ -548,9 +543,9 @@ _DISPATCHING_HOLDERS = ('run', 'retry')
 
 def _process(reader, name):
     """What a JSON file of the run dir says of the forge process it names ({pid, ...}) while that one runs, or None.
-    No file says that it ends, so an answer that found it alive is not kept."""
+    No file says that it ends, so an answer that found it alive is not kept. That process holds the run's lock."""
     record = (reader.object(name) or {}) if reader.exists(name) else {}
-    if not forge_proc.still_running(record.get('pid'), record.get('id')):
+    if not forge_proc.record_runs(record, os.path.join(reader.dir, 'pipeline.lock' if name == 'pipeline.holder' else 'schedule.lock')):
         return None
     _unsettled()
     return record
@@ -682,6 +677,22 @@ def _mark_splitting(reader, tasks):
                                                            waits=_str(told.get('waits'))))
 
 
+def _mark_awaiting(reader, tasks):
+    """A task whose review wants changes in files of other tasks, which those are still to make, reads as AWAITING, not as
+    NEEDS_DECISION: once such a change has merged forge reviews it again by itself (`waits` in outside.json), so nobody has
+    to decide about it before. `awaits` is the tasks it waits for, which _waiting takes off again."""
+    known = {task['id'] for task in tasks}
+    for task in tasks:
+        if task['status'] != 'NEEDS_DECISION':
+            continue
+        prefix = f"tasks/{task['id']}"
+        if 'plan' in _decision_reasons(reader, prefix)[0]:
+            files = _outside(reader, prefix, warn=False)     # what is wrong with the list _decision tells
+            owners = dict.fromkeys(item['owner'] for item in files if item.get('waits') == 'owner')
+            if owners and known.issuperset(owners):
+                task.update(status='AWAITING', awaits=list(owners))
+
+
 _TITLE_CAP = 160
 # Files a run writes once, when it starts: their earliest time is when the run began. Stat'ed
 # outside _Read.track, so they never move `updated`.
@@ -729,11 +740,22 @@ def _launches(path):
     return found
 
 
-def _worked(launches):
+def _worked(path, tasks, launches):
     """RunSummary.worked: the seconds of the commands started on their own for this run that have ended, without the hours
     in between: a plan that waited for a yes, a run that stood still, the day it was taken in. None when it has none, as
-    a run in a terminal."""
+    a run in a terminal.
+
+    A terminal keeps no times of its commands. Of a run that worked there before the first of these commands, and is only
+    taken in by one, it is the time from its start to the last step that is left of it."""
     times = [max(0.0, ended - at) for (at, _), ended in launches.items() if ended is not None]
+    first = min((at for at, _ in launches), default=None)
+    if first is not None:
+        def before(name):
+            info = _look(_under(path, name))
+            return [info.st_mtime] if info is not None and info.st_mtime < first else []
+        steps = [at for name in ('results.tsv', 'verification.status', *(f"tasks/{task['id']}/merged" for task in tasks))
+                 for at in before(name)]
+        times += [max(0.0, max(steps) - begun) for begun in before('integration.base') if steps]
     return sum(times) if times else None
 
 
@@ -795,19 +817,39 @@ def _note_followers(runs):
         by_predecessor.setdefault(after['path'], []).append(dict(key=run['key'], run_id=run['run_id']))
     for run in runs:
         run['followed_by'] = by_predecessor.get(run['path'], [])
-        _brought_in(run)
     _land_before(runs)
 
 
-def _brought_in(run):
-    """A run that forge could not take in may have been merged by hand since, of which none of its files says a word: what
-    says that it is not in a branch has git asked first."""
-    if run.get('not_taken'):
-        path = run['path']
-        branch = landing.look(run['repo'], run['not_taken']['branch'], _first_line(path, 'integration.base'), _first_line(path, 'accepted.integration'))
-        if branch:
-            run['landed'] = dict(branch=branch, at=None)
-            del run['not_taken']
+# A task with nothing left to take in: its work is merged into the run's own branch, or there was none.
+_TAKEN = frozenset(('MERGED', 'NOCHANGES'))
+# Git walks a branch back to the oldest run that it is asked about: the list asks about those of the last months.
+_ASKED_ABOUT_S = 90 * 86400
+
+
+def _note_taken(runs):
+    """Set `landed` on the runs that a branch of the user's has though forge did not take them there: they were merged by
+    hand, or through a pull request (landing.py). A try of forge's that came to nothing is over with that."""
+    wanted, since = {}, time.time() - _ASKED_ABOUT_S
+    for run in runs:
+        accepted = _ACCEPTED.get(run['path'])
+        if not accepted or 'landed' in run or not run['repo'] or (run['updated'] or 0) < since or not _TAKEN.issuperset(run['counts']):
+            continue
+        # A worktree that is gone has left its branches to the repository.
+        repo = run['repo'] if os.path.isdir(run['repo']) else run['repo_root']
+        wanted.setdefault(repo, {}).setdefault(accepted, []).append(run)
+    for repo, asked in wanted.items():
+        began = {accepted: (same[0].get('not_taken') or {}).get('branch') or same[0]['repo_branch'] for accepted, same in asked.items()}
+        for accepted, landed in landing.taken_into(repo, began).items():
+            for run in asked[accepted]:
+                run['landed'] = dict(landed)
+                run.pop('not_taken', None)
+    for run in runs:
+        if run.get('not_taken'):
+            landed = landing.squashed_into(run['repo'], run['not_taken']['branch'], _first_line(run['path'], 'integration.base'),
+                                           _first_line(run['path'], 'accepted.integration'))
+            if landed:
+                run['landed'] = landed
+                del run['not_taken']
 
 
 def _land_before(runs):
@@ -844,7 +886,7 @@ def _landed_after(found, path):
         for follower in links.get(before, ()):
             if follower in seen or not _starts_where(follower, before):
                 continue
-            landed = _landed(_Read(follower))
+            landed = _landed(_Read(follower)) or landing.seen(_first_line(follower, 'accepted.integration'))
             if landed is not None:
                 return landed
             seen.add(follower)
@@ -1178,7 +1220,12 @@ def _summary(reader, source):
     approval = _approval(reader, tasks)
     if approval is not None:
         result['approval'] = approval
-    result.update(updated=reader.updated, created=_created(reader.path, _PLAN_START_FILES), worked=_worked(launches),
+    # The pictures of what merged are taken beside the run, the last of them after its end. The lock is there from the first on.
+    if reader.exists('screenshots.lock'):
+        for task in tasks:
+            if task['status'] == 'MERGED':
+                reader.stat(f"tasks/{task['id']}/screenshots/index.json")
+    result.update(updated=reader.updated, created=_created(reader.path, _PLAN_START_FILES), worked=_worked(reader.path, tasks, launches),
                   task_count=len(tasks), counts=counts,
                   task_statuses=[dict(id=task['id'], status=task['status'], difficulty=task['difficulty'] or None,
                                       title=_brief(task['title']), accepted=task['accepted']) for task in tasks],
@@ -1188,15 +1235,18 @@ def _summary(reader, source):
     return result, tasks
 
 
+# run dir -> the commit with the run's work, None while it has merged none: what a summary leaves out for _note_taken.
+_ACCEPTED = {}
+
+
 def _landed(reader):
     """{branch, at} of the last `forge integrate` that took this run in (`integrated`, a copy of its integrate.result),
-    while the commit it took is still all the run accepted. Else the branch it was seen in, merged by hand (landing.py),
-    with no `at`; else None."""
+    while the commit it took is still all the run accepted; else None. One that got there another way: _note_taken."""
     accepted = reader.line('accepted.integration')
+    _ACCEPTED[str(reader.path)] = landing.commit(accepted) if accepted != reader.line('integration.base') else None
     record = executions.parse_resolved(reader.text('integrated')) if reader.exists('integrated') else {}
     if not record.get('target') or record['target'] != accepted:
-        branch = landing.seen_in(accepted)
-        return dict(branch=branch, at=None) if branch else None
+        return None
     return dict(branch=record.get('branch') or None, at=_number_or_none(record.get('at')))
 
 
@@ -1390,11 +1440,45 @@ def _nonempty(reader, name):
 _REMERGE = 'remerge.d'         # a task's dir of the retry that merges what it conflicted with into it (#271)
 
 
+def _note_repairs(reader, name, execs):
+    """What became of the changes by which a reviewer repaired what it found (plan --review-fixes), as `repair` on its
+    execution. forge logs a line when a review has ended, so a line is about the last review of its attempt that had
+    ended by then: a second one reads what is too large to go in on the word of the first. The last word on a review
+    counts. The findings of a repair that forge did not take are open again, as in the task's own qa.last."""
+    reviews = [one for one in execs if one['role'] == 'qa' and one['state'] == 'done' and not one['shadow']]
+    for label, row in reader.rows(name, 3):
+        state, _, rest = row[2].strip().partition(' ')
+        mine = [one for one in reviews if str(one['attempt']) == row[1]]
+        if not mine or state not in ('taken', 'refused'):     # `left`: changes that nobody called a repair
+            continue
+        at = int(row[0]) if row[0].isdecimal() else math.inf
+        item = next((one for one in reversed(mine) if (one['ended'] or 0) < at + 1), mine[-1])
+        why = None if state == 'taken' else rest or 'forge gave no reason'
+        numbers, large = rest.split()[1:3], rest.split()[3:4] == ['unread']
+        if state == 'taken' and not (len(numbers) == 2 and all(number.isdecimal() for number in numbers)):
+            reader.warn(label, 'not `taken <commit> <files> <lines>`')
+            numbers = []
+        files, lines = map(int, numbers) if numbers and not why else (None, None)
+        count, summary = executions.repair_result(reader, item.rel + '/qa.last', why)
+        read = any(one['verdict'] in ('PASS', 'FAIL') for one in reviews[reviews.index(item) + 1:])
+        item['repair'] = dict(taken=state == 'taken', findings=count, files=files, lines=lines, why=why,
+                              unread=state == 'taken' and large and not read)
+        if why:
+            item['findings'] = summary
+    return execs
+
+
+def _repair_refused(item):
+    """Why forge did not take what this reviewer repaired itself, or None."""
+    return (item.get('repair') or {}).get('why')
+
+
 def _task_execs(reader, task):
     execs = executions.scan(reader, f'tasks/{task["id"]}/attempts', task['status'] == 'RUNNING',
                             ('task', 'dwarf', 'qa', 'script'))
     executions.nest(execs)
-    return executions.assign_attempts(execs, task['attempts'], task['attempt'])
+    executions.assign_attempts(execs, task['attempts'], task['attempt'])
+    return _note_repairs(reader, f'tasks/{task["id"]}/review.fixes.tsv', execs)
 
 
 def _merge_execs(reader, task):
@@ -1412,7 +1496,8 @@ def _solo_execs(reader, status, attempts):
     execs = executions.scan(reader, 'attempts', status == 'RUNNING', ('solo', 'dwarf', 'qa'))
     executions.nest(execs)
     # A solo run appends its attempts.tsv row on exit, so the running attempt is the next one.
-    return executions.assign_attempts(execs, attempts, len(attempts) + 1)
+    executions.assign_attempts(execs, attempts, len(attempts) + 1)
+    return _note_repairs(reader, 'review.fixes.tsv', execs)
 
 
 def _run_execs(reader):
@@ -1562,8 +1647,8 @@ def _scheduler(reader):
 
 
 # Not NEEDS_INPUT or NEEDS_DECISION: those wait for the user, so a task that depends on one waits rather than stops.
-# IMPLEMENTED is not here either: the member's own work is in and it waits for the group's review.
-# A task that depends on one waits, it does not stop.
+# IMPLEMENTED is not here either: the member's own work is in and it waits for the group's review. Nor is AWAITING, whose
+# next review waits for another task's change. A task that depends on one waits, it does not stop.
 _STOPPED = ('FAIL', 'BLOCKED', 'INFRA', 'INTERRUPTED', 'TIMEOUT', 'ERROR', 'CONFLICT', 'NOCHANGES', 'INVALIDATED', 'UNKNOWN')
 
 # How status_class, and through it _waiting, reads a status.
@@ -1574,7 +1659,7 @@ _STOPPED = ('FAIL', 'BLOCKED', 'INFRA', 'INTERRUPTED', 'TIMEOUT', 'ERROR', 'CONF
 # It is not done, not active and not failed.
 _DONE_STATUS = frozenset(('MERGED',))
 _ACTIVE_STATUS = frozenset(('RUNNING', 'SPLITTING'))
-_WAITING_STATUS = frozenset(('NEEDS_INPUT', 'NEEDS_DECISION', 'IMPLEMENTED', forge_external.STATUS))
+_WAITING_STATUS = frozenset(('NEEDS_INPUT', 'NEEDS_DECISION', 'AWAITING', 'IMPLEMENTED', forge_external.STATUS))
 
 
 def status_class(status):
@@ -1673,7 +1758,8 @@ _SAID_BYTES = 16384
 
 
 # What git puts around the reason: lines for programs, and those that only say that it stopped.
-_GIT_ASIDE = ('[GNUPG:]', 'hint:', 'fatal: failed to write commit object', 'Not committing merge;')
+_GIT_ASIDE = ('[GNUPG:]', 'hint:', 'fatal: failed to write commit object', 'Not committing merge;', 'fatal: adding files failed',
+              'fatal: Could not reset index file to revision')
 
 
 def _plain_lines(text):
@@ -1789,36 +1875,61 @@ def _ledger(reader, name):
     return result
 
 
-def _decision(reader, prefix, status):
-    """task['decision'] of a NEEDS_DECISION task: `reasons` from decision.md's first line, `text` the markdown after it.
-    With the reason `plan`, `outside` is the files its last review wants changed that the task does not declare."""
-    if status != 'NEEDS_DECISION':
-        return None
+def _decision_reasons(reader, prefix):
+    """(the reasons on decision.md's first line, the text after it or None without the file, whether it has that line)."""
     text = reader.text(prefix + '/decision.md')
     first, _, rest = (text or '').partition('\n')
     match = re.fullmatch(r'\s*reasons:(.*)', first)
-    if text is not None and match is None:
+    return _list(match.group(1)) if match else [], rest if match else text, match is not None
+
+
+def _decision(reader, prefix, status):
+    """task['decision'] of a task that stopped for one (NEEDS_DECISION, and AWAITING while its own review comes first):
+    `reasons` from decision.md's first line, `text` the markdown after it. With the reason `plan`, `outside` is the files
+    its last review wants changed that the task does not declare, and `unmerged` why forge did not review it again on what
+    came in of them (overtaken.why)."""
+    if status not in ('NEEDS_DECISION', 'AWAITING'):
+        return None
+    reasons, text, told = _decision_reasons(reader, prefix)
+    if text is not None and not told:
         reader.warn(prefix + '/decision.md', 'no reasons line')
-    body = rest if match else text
-    decision = dict(reasons=_list(match.group(1)) if match else [],
-                    text=None if body is None else reader.cap(body, prefix + '/decision'))
-    outside = _outside(reader, prefix) if 'plan' in decision['reasons'] else []
+    decision = dict(reasons=reasons, text=None if text is None else reader.cap(text, prefix + '/decision'))
+    outside = _outside(reader, prefix) if 'plan' in reasons else []
     if outside:
         decision['outside'] = outside
+        why = (reader.text(prefix + '/overtaken.why') or '').strip()
+        if why:
+            decision['unmerged'] = reader.cap(why, prefix + '/overtaken.why', _DETAIL_CAP)
     return decision
 
 
-def _outside(reader, prefix):
-    """[{path, owner, owner_status}] of tasks/<id>/outside.json (scripts/forge-lib-task.sh writes it): `owner` is the
-    task that declares the path, or None."""
+def _outside(reader, prefix, warn=True):
+    """[{path, owner, owner_status, came_in?, waits?}] of tasks/<id>/outside.json (scripts/forge_outside.py writes it):
+    `owner` is the task that declares the path, or None; `came_in` what has changed it since the copy that was reviewed was
+    made, [{task, commit}]; `waits` is `owner` where forge reviews the task again by itself once the owner's change has
+    merged, and `task` where the owner starts only once this task has merged."""
     try:
         items = json.loads(reader.text(prefix + '/outside.json') or '[]')
     except ValueError:
-        reader.warn(prefix + '/outside.json', 'not JSON')
+        if warn:
+            reader.warn(prefix + '/outside.json', 'not JSON')
         return []
-    return [dict(path=item['path'], owner=_str(item.get('owner')), owner_status=_str(item.get('owner_status')))
-            for item in (items if isinstance(items, list) else [])[:20]
-            if isinstance(item, dict) and isinstance(item.get('path'), str)]
+
+    def dicts(value):
+        return [item for item in (value if isinstance(value, list) else [])[:20] if isinstance(item, dict)]
+    found = []
+    for item in dicts(items):
+        if not isinstance(item.get('path'), str):
+            continue
+        told = dict(path=item['path'], owner=_str(item.get('owner')), owner_status=_str(item.get('owner_status')))
+        came_in = [dict(task=_str(change.get('task')), commit=change['commit']) for change in dicts(item.get('came_in'))
+                   if isinstance(change.get('commit'), str)]
+        if came_in:
+            told['came_in'] = came_in
+        if item.get('waits') in ('owner', 'task'):
+            told['waits'] = item['waits']
+        found.append(told)
+    return found
 
 
 def _decisions(reader, name):
@@ -1912,10 +2023,10 @@ def _brief_wait(reader, ident):
 def _waiting(reader, tasks, scheduler):
     """Task.waiting: why a task that is not running is not, as far as the run dir tells.
 
-    escalation (the retry policy stopped it, whether or not a scheduler runs); and while one runs: infra (a pause
-    holds it), deps (on tasks not merged yet), drained, stopping, brief (a gated plan waits for your answer),
-    overlap (it shares files with a running task), slot (the run is at its capacity) or next (nothing holds it:
-    it starts at the scheduler's next turn)."""
+    owner (its next review waits for the change of the tasks that have the files its last one asks for) and escalation
+    (the retry policy stopped it), whether or not a scheduler runs; and while one runs: infra (a pause holds it), deps (on
+    tasks not merged yet), drained, stopping, brief (a gated plan waits for your answer), overlap (it shares files with a
+    running task), slot (the run is at its capacity) or next (nothing holds it: it starts at the scheduler's next turn)."""
     status = {task['id']: task['status'] for task in tasks}
     running = [task for task in tasks if task['status'] == 'RUNNING']
     for task in tasks:
@@ -1926,6 +2037,10 @@ def _waiting(reader, tasks, scheduler):
                                    command='forge handoff resume ' + shlex.quote(str(reader.path)))
             continue
         if task['status'] in ('RUNNING', 'MERGED'):
+            continue
+        if (owners := task.pop('awaits', None)) is not None:
+            task['waiting'] = dict(kind='owner', on=owners,
+                                   stopped=[owner for owner in owners if status_class(status.get(owner)) == 'failed'])
             continue
         stop = _escalation_stop(reader, task['id'])
         if stop is not None:
@@ -1967,7 +2082,7 @@ _ATX = re.compile(r'^[ ]{0,3}#{1,6}(?:[ \t]|$)')
 _CRITERIA = re.compile(r'^## Acceptance criteria[ \t]*:?[ \t]*$')
 _FENCE = re.compile(r'^( {0,3})(`{3,}|~{3,})(.*)$')
 # retry_sources.tsv sources. Anything else is warned and skipped; the last known row for an attempt wins.
-_RETRY_SOURCES = frozenset(('review', 'prereview', 'bounce', 'message', 'answer'))
+_RETRY_SOURCES = frozenset(('review', 'prereview', 'bounce', 'message', 'cutoff', 'answer', 'prompt'))
 _DATASET = None
 
 
@@ -2705,10 +2820,66 @@ def _task_detail(reader, task, run_id, waves, branches, max_attempts, origin, re
     reader.stat(prefix)
     for name in _TASK_CONTROLS:
         reader.stat(f'{prefix}/{name}')
-    # A capture after the merge (#267) rewrites this as it starts and ends, so the page asks for the gallery again.
-    if task['status'] == 'MERGED':
-        reader.stat(prefix + '/screenshots/index.json')
+    screens = _screens(reader, [f'{prefix}/{name}' for name in ('screenshots', 'qa-screens', 'capture-request')],
+                       task['status'] == 'RUNNING')
+    if screens is not None:
+        task['screens'] = screens
     return task['executions'] + [item for _, items, _ in shadows for item in items]
+
+
+# --- the pictures of the pages that a change shows on (#267, #272) ----------------------------------------------
+
+# Forge writes a capture's index as it begins and again as it ends. The one after the merge goes on beside the run, so
+# one that ended with the computer says for ever that it runs: none takes longer than this.
+_CAPTURE_S = 900
+
+
+def _capture_told(text):
+    """What a capture's index.json says in short, or None: how many `images`, whether it is `running`, when it `began` and
+    `ended`, what stood out in the pictures (`notes`), what stood out `before` the change, and `unseen`, why nobody could
+    look."""
+    try:
+        obj = json.loads(text)
+    except ValueError:
+        return None     # the task's own page says so
+    if not isinstance(obj, dict):
+        return None
+
+    def pictures(found):
+        items = found.get('images') if isinstance(found, dict) else None
+        return [item for item in (items if isinstance(items, list) else [])[:_MAX_SCREENSHOTS]
+                if isinstance(item, dict) and isinstance(item.get('file'), str) and SCREENSHOT_NAME.fullmatch(item['file'])]
+
+    def notes(images):
+        return list(dict.fromkeys(note for item in images for note in _notes(item)))
+    # A review's index has two sets: what it was about, and its base.
+    about = pictures(obj['after'] if isinstance(obj.get('after'), dict) else obj)
+    unseen = dict(reason=_text_or_none(obj.get('reason')), offer=_text_or_none(obj.get('offer')))
+    return dict(images=len(about), running=obj.get('status') == 'running', began=_json_number(obj.get('started')),
+                ended=_json_number(obj.get('ended')), notes=notes(about), before=notes(pictures(obj.get('before'))),
+                unseen=unseen if obj.get('status') == 'unseen' else None)
+
+
+def _screens(reader, folders, at_work):
+    """`screens` of a task, of a group with one review, and of a final review: {images, taking, at, notes, unseen}, or None
+    when forge never looked at a page of it. `folders` are those of its captures, the one that shows it as it is now first.
+
+    `images` is how many there are of how it looks now, and `notes` what stands out in those and did not before. `taking` is
+    since when forge takes more, else null, and `at` when the last were there. `unseen` is why there are none, when nobody
+    could look: {reason, offer}. The pictures themselves are in its detail."""
+    found = [(folder, told) for folder in folders
+             if (told := executions._cached(reader, folder + '/index.json', 'capture', _capture_told)) is not None]
+    if not found:
+        return None
+    shown = next((told for _, told in found if told['images']), None)
+    before = {note for _, told in found for note in told['before']}
+    # The capture after a merge goes on beside the run; the others are a part of its work.
+    running = [told['began'] for folder, told in found if told['running'] and told['began'] is not None
+               and (time.time() - told['began'] < _CAPTURE_S if folder.endswith('/screenshots') else at_work)]
+    return dict(images=shown['images'] if shown else 0, taking=max(running, default=None),
+                at=max((told['ended'] for _, told in found if told['ended'] is not None), default=None),
+                notes=[note for note in shown['notes'] if note not in before][:_MAX_NOTES] if shown else [],
+                unseen=None if shown else next((told['unseen'] for _, told in found if told['unseen']), None))
 
 
 # --- the finding sweep (run --sweep): its plan, each fix task's findings and what became of them ------------------
@@ -3004,6 +3175,9 @@ def _final_review(reader, item, newest, published):
     if state == 'infra':
         fields = executions.parse_resolved(reader.text(rel + '/qa.infra'))
         summary['infra'] = _infra_told(reader, rel, dict(fields, stage=fields.get('role')), name)
+    screens = _screens(reader, [rel + '/screens'], state == 'running')
+    if screens is not None:
+        summary['screens'] = screens
     return summary, execs, meta
 
 
@@ -3298,8 +3472,9 @@ _SOLO_SETTINGS = ('explore', 'shadow_rate', 'shadow_qa', 'timeout', 'max_paralle
 
 
 def _frozen_profile(reader):
-    """settings.profile from profile.json: the name and level the run froze, and the dotted keys a flag
-    of the run replaced (`overridden`, a list, empty when none).
+    """settings.profile from profile.json: the name and level the run froze, the dotted keys a flag of the
+    run replaced (`overridden`, a list, empty when none), and who reviews the whole run before it goes into
+    the user's branch (`final_reviewer`, None when the profile names nobody).
 
     None when the file is absent, unreadable, or not a frozen profile. The rest of the file (body,
     shadowed, frozen_at) stays on disk; the page asks the profile endpoints for a live body."""
@@ -3312,7 +3487,14 @@ def _frozen_profile(reader):
             and isinstance(overridden, list) and all(isinstance(key, str) for key in overridden)):
         reader.warn(name, 'not a profile')
         return None
-    return dict(name=profile_name, level=level, overridden=overridden)
+    return dict(name=profile_name, level=level, overridden=overridden, final_reviewer=_routed(obj, 'final_reviewer'))
+
+
+def _routed(profile, role):
+    """The model that the body of a frozen profile names for a role of the run (planner, final_reviewer)."""
+    body = (profile or {}).get('body')
+    routing = body.get('routing') if isinstance(body, dict) else None
+    return _str(routing.get(role)) or None if isinstance(routing, dict) else None
 
 
 def _planner(reader):
@@ -3320,11 +3502,7 @@ def _planner(reader):
     forge_split_planner (scripts/forge-lib-decompose.sh): the one kept for that, the one that wrote the plan, the
     profile's. None when nothing names one, and forge has to be told."""
     kept = reader.line('split_planner') or reader.line('planner')
-    if kept:
-        return kept
-    routing = (reader.object('profile.json') or {}).get('body')
-    routing = routing.get('routing') if isinstance(routing, dict) else None
-    return _str(routing.get('planner')) or None if isinstance(routing, dict) else None
+    return kept or _routed(reader.object('profile.json'), 'planner')
 
 
 def _solo_infra(reader, status):
@@ -3393,6 +3571,9 @@ def _solo_detail(reader, source):
     stopped = _solo_stopped(reader, status, execs)
     if stopped is not None:
         task['stopped'] = stopped
+    screens = _screens(reader, ['screens'], status == 'RUNNING')
+    if screens is not None:
+        task['screens'] = screens
     task['header'] = _header(reader, task['title'], prompt, approach, request, 'tasks/solo',
                              _github_origin(reader))
     task['trail'] = _trail(reader, logged, execs, 'retry_sources.tsv', [], _queued_retries(reader).get('solo', ()))
@@ -3615,6 +3796,9 @@ def detail(path, source='plan') -> dict:
         for item in listed:
             if item.get('status') == 'ERROR':
                 item['said'] = _last_said(reader, 'groups/' + item['id'], 'group.out')
+            screens = _screens(reader, [f'groups/{item["id"]}/screens'], item.get('status') == 'REVIEWING')
+            if screens is not None:
+                item['screens'] = screens
         result['groups'] = listed
         owner = {}
         for item in listed:
@@ -3688,7 +3872,9 @@ def _plan_task(reader, tasks, task_id):
 
 SCREENSHOT_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.png')
 _SCREENSHOT_STATES = ('running', 'ok', 'failed', 'timeout')
+_REVIEW_SCREENS_STATES = _SCREENSHOT_STATES + ('same', 'unseen')   # the change does not show; nobody could look
 _MAX_SCREENSHOTS = 50
+_MAX_NOTES = 20
 _MAX_SCREENSHOT_BYTES = 20 * 1024 * 1024
 
 
@@ -3710,7 +3896,7 @@ def _screenshots(reader, prefix):
 
 
 def _image_list(reader, folder, items, names=SCREENSHOT_NAME):
-    """The images of a capture index whose file is in `folder`, with what the hook said of each."""
+    """The images of a capture index whose file is in `folder`, with what was said of each."""
     images = []
     for item in list(items or [])[:_MAX_SCREENSHOTS]:
         if not isinstance(item, dict) or not isinstance(item.get('file'), str) or not names.fullmatch(item['file']):
@@ -3720,8 +3906,15 @@ def _image_list(reader, folder, items, names=SCREENSHOT_NAME):
         width = item.get('width')
         images.append(dict(file=item['file'], route=_text_or_none(item.get('route')), state=_text_or_none(item.get('state')),
                            title=_text_or_none(item.get('title')),
-                           width=width if isinstance(width, int) and not isinstance(width, bool) else _text_or_none(width, 40)))
+                           width=width if isinstance(width, int) and not isinstance(width, bool) else _text_or_none(width, 40),
+                           notes=_notes(item)))
     return images
+
+
+def _notes(item):
+    """What stood out in a picture of a capture's index: sentences."""
+    notes = item.get('notes')
+    return [note[:400] for note in (notes if isinstance(notes, list) else [])[:_MAX_NOTES] if isinstance(note, str) and note]
 
 
 # The review's captures of an attempt and its base, the brief's reference images, and an implementer's own
@@ -3732,10 +3925,10 @@ CAPTURE_FOLDERS = {'screenshots': ('screenshots',), 'qa-screens/after': ('qa-scr
                    'qa-screens/reference': ('qa-screens', 'reference'), 'capture-request': ('capture-request',)}
 
 
-def _review_screens(reader, prefix):
-    """TaskDetail.review_screens: what the review of the latest captured attempt saw, from
-    tasks/<id>/qa-screens/index.json; None when no review was captured."""
-    obj = reader.object(prefix + 'qa-screens/index.json')
+def _review_screens(reader, folder):
+    """TaskDetail.review_screens: what the review of the latest captured attempt saw, from the index.json of
+    tasks/<id>/qa-screens (of a solo run, a group and a final review: its screens); None when no review was captured."""
+    obj = reader.object(folder + 'index.json')
     if obj is None:
         return None
     sides = {}
@@ -3743,17 +3936,18 @@ def _review_screens(reader, prefix):
         part = obj.get(side) if isinstance(obj.get(side), dict) else {}
         status = part.get('status')
         sides[side] = dict(status=status if status in _SCREENSHOT_STATES else None, reason=_text_or_none(part.get('reason')),
-                           images=_image_list(reader, prefix + f'qa-screens/{side}/', part.get('images')))
+                           images=_image_list(reader, folder + side + '/', part.get('images')))
     refs = []
     for item in list(obj.get('references') or [])[:_MAX_SCREENSHOTS]:
         if (isinstance(item, dict) and isinstance(item.get('file'), str) and REFERENCE_NAME.fullmatch(item['file'])
-                and reader.exists(prefix + 'qa-screens/reference/' + item['file'])):
+                and reader.exists(folder + 'reference/' + item['file'])):
             refs.append(dict(file=item['file'], path=_text_or_none(item.get('path')), note=_text_or_none(item.get('note'))))
     missing = [dict(path=_text_or_none(item.get('path')), reason=_text_or_none(item.get('reason')))
                for item in list(obj.get('missing_references') or [])[:_MAX_SCREENSHOTS] if isinstance(item, dict)]
     status = obj.get('status')
     attempt = obj.get('attempt')
-    return dict(status=status if status in _SCREENSHOT_STATES else None, attempt=_text_or_none(attempt, 20),
+    return dict(status=status if status in _REVIEW_SCREENS_STATES else None, reason=_text_or_none(obj.get('reason')),
+                offer=_text_or_none(obj.get('offer')), attempt=_text_or_none(attempt, 20),
                 commit=_text_or_none(obj.get('commit'), 64), base=_text_or_none(obj.get('base'), 64),
                 started=_json_number(obj.get('started')), ended=_json_number(obj.get('ended')),
                 after=sides['after'], before=sides['before'], references=refs, missing_references=missing)
@@ -3772,22 +3966,49 @@ def _capture_request(reader, prefix):
 
 
 def capture_file(path, task_id, folder, name, source='plan'):
-    """(bytes, content type) of one captured image of a plan task, or None. `folder` is a key of
-    CAPTURE_FOLDERS; the file must be a regular file directly in it, after symlinks are resolved, and a PNG
+    """(bytes, content type) of one captured image of a plan task, or of a solo run's review, or None. `folder` is a
+    key of CAPTURE_FOLDERS; the file must be a regular file directly in it, after symlinks are resolved, and a PNG
     (or a JPEG among the references)."""
-    parts = CAPTURE_FOLDERS.get(folder)
+    parts, kind = CAPTURE_FOLDERS.get(folder), _kind(path)
     names = REFERENCE_NAME if folder == 'qa-screens/reference' else SCREENSHOT_NAME
-    if parts is None or _kind(path) != 'plan' or not isinstance(name, str) or not names.fullmatch(name):
+    if parts is None or kind is None or not isinstance(name, str) or not names.fullmatch(name):
         return None
     reader = _Read(path)
-    if not any(task['id'] == task_id for task in _tasks(reader)):
+    if kind == 'solo':
+        if task_id != 'solo' or parts[0] != 'qa-screens':
+            return None
+        task_dir, parts = reader.path, ('screens', *parts[1:])
+    elif any(task['id'] == task_id for task in _tasks(reader)):
+        task_dir = reader.path / 'tasks' / task_id
+    else:
         return None
-    task_dir = reader.path / 'tasks' / task_id
-    where = task_dir.joinpath(*parts)
+    return _picture(task_dir, parts, name, names)
+
+
+def review_capture_file(path, kind, ident, folder, name, source='plan'):
+    """(bytes, content type) of one image that the review of a group (`kind` groups) or of the whole run (final-reviews)
+    saw, or None. `ident` is the group's id or the review's name, `folder` one of the qa-screens of CAPTURE_FOLDERS, as in
+    the address of a task's."""
+    parts = CAPTURE_FOLDERS.get(folder)
+    names = REFERENCE_NAME if folder == 'qa-screens/reference' else SCREENSHOT_NAME
+    if parts is None or parts[0] != 'qa-screens' or _kind(path) != 'plan' or not names.fullmatch(name):
+        return None
+    reader = _Read(path)
+    if kind == 'groups':
+        base = f'groups/{ident}' if any(one['id'] == ident for one in groups.groups(reader)) else None
+    else:
+        base = next((item[3] for item in executions.review_dirs(reader)[0] if item[0] == ident), None)
+    return None if base is None else _picture(reader.path / base, ('screens', *parts[1:]), name, names)
+
+
+def _picture(base, parts, name, names):
+    """(bytes, content type) of the image `name` in the folder `parts` of `base`, or None. It must be a regular file
+    directly in it, after symlinks are resolved, and a PNG (or a JPEG, where `names` takes one)."""
+    where = base.joinpath(*parts)
     try:
         root = where.resolve()
         target = (where / name).resolve()
-        if target.parent != root or root != task_dir.resolve().joinpath(*parts):
+        if target.parent != root or root != base.resolve().joinpath(*parts):
             return None
         with target.open('rb') as stream:
             info = os.fstat(stream.fileno())
@@ -3816,11 +4037,16 @@ def _review(kind, item, text):
 
 
 def group_detail(path, gid, source='plan'):
-    """One group of a plan, with its review, or None when the plan has no such group."""
+    """One group of a plan, with its review and what that saw of its pages, or None when the plan has no such group."""
     reader = _Read(path)
     if _kind(reader.path) != 'plan':
         return None
-    return groups.group(reader, gid)
+    found = groups.group(reader, gid)
+    if found is not None:
+        noted = len(reader.warnings)
+        found['review_screens'] = _review_screens(reader, f'groups/{gid}/screens/')
+        found['warnings'] += reader.warnings[noted:]
+    return found
 
 
 def task_detail(path, task_id, source='plan'):
@@ -3850,6 +4076,7 @@ def task_detail(path, task_id, source='plan'):
         if item['role'] == 'qa' and not item['shadow']:
             text = reader.text(item.rel + '/qa.last') if item['state'] == 'done' else None
             if text is not None:
+                text = findings.reopened(text, _repair_refused(item))
                 seen.add(text)
             reviews.append(_review('primary', item, text))
     live = reader.text(base + 'qa.last')
@@ -3865,7 +4092,7 @@ def task_detail(path, task_id, source='plan'):
                             state=run['state'] if run else None, findings=findings.listing(shadow_text),
                             tests=findings.tests(shadow_text)))
     shots = _screenshots(reader, base) if kind == 'plan' else None
-    review_shots = _review_screens(reader, base) if kind == 'plan' else None
+    review_shots = _review_screens(reader, base + ('qa-screens/' if kind == 'plan' else 'screens/'))
     asked = _capture_request(reader, base) if kind == 'plan' else None
     return dict(run=run_key(reader.path), id=task_id, texts=texts, gate=_gate(reader, base + 'qa.gate'),
                 answers=_answers(reader, base) if kind == 'plan' else [],
@@ -3937,7 +4164,7 @@ def execution_detail(path, name, source='plan'):
             prompt = reader.excerpt(posixpath.join(owner_dir, f'{role}.{suffix}'), 40000, 20000, 'prompt')
         last = reader.cap(reader.text(f'{item.rel}/{role}.last', 4 * 20000 + 4), 'last', 20000, True)
         if role == 'qa' and item['state'] == 'done':
-            listed = findings.listing(reader.text(f'{item.rel}/qa.last'))
+            listed = findings.listing(findings.reopened(reader.text(f'{item.rel}/qa.last'), _repair_refused(item)))
         # its agent and skills (#239): the attempt's copy of the record, else, while it runs, the owner dir's
         skills = skillsets.attempt_record(reader, f'{item.rel}/{role}.skills')
         if skills is None and running:
@@ -4130,6 +4357,7 @@ def final_review_detail(path, name, source='plan'):
                   qa_last=reader.clip(qa_last, 20000, 8000, 'qa_last'),
                   known_issues=reader.excerpt(rel + '/known_issues.md', 20000, 8000, 'known_issues'),
                   findings=findings.listing(qa_last), tests=findings.tests(qa_last),
+                  review_screens=_review_screens(reader, rel + '/screens/'),
                   truncated=reader.truncated, warnings=reader.warnings)
     return result
 
@@ -4214,7 +4442,7 @@ def _regular(reader, rel):
 
 def _diff_review(kind, item, attempt, spec, verdict, last, prompts, execution=None):
     return dict(kind=kind, item=item, execution=item['id'] if item is not None else execution, attempt=attempt,
-                spec=spec, verdict=verdict, last=last, prompts=prompts)
+                spec=spec, verdict=verdict, last=last, prompts=prompts, why=_repair_refused(item or {}))
 
 
 def _prompts(item, owner_dir):
@@ -4249,7 +4477,7 @@ def _diff_task(reader, task_id, tasks=None):
     for item in execs:
         if item['role'] == 'qa' and not item['shadow']:
             last = item.rel + '/qa.last' if item['state'] == 'done' else None
-            copies.add(reader.text(last) if last else None)
+            copies.add(findings.reopened(reader.text(last), _repair_refused(item)) if last else None)
             reviews.append(_diff_review('primary', item, item['attempt'], (item['model'] or {}).get('spec'),
                                         item['verdict'], last, _prompts(item, base)))
     live = posixpath.join(base, 'qa.last')
@@ -4315,7 +4543,7 @@ def _diff_detail(reader, key, origin, sources, loaded, reason, reviews):
     found = []
     for review in reviews:
         text = reader.text(review['last']) if review['last'] else None
-        for index, item in enumerate(findings.listing(text) or []):
+        for index, item in enumerate(findings.listing(findings.reopened(text, review['why'])) or []):
             found.append(dict(id=_finding_id(review, index), review={key: review[key] for key in ('kind', 'execution', 'attempt', 'spec')},
                               severity=item['severity'], status=item['status'], location=item['location'],
                               summary=item['summary'], facts=item['facts'], text=item['text']))
@@ -4450,12 +4678,8 @@ def run_landing(path, source='plan'):
     kind = _kind(reader.path)
     if kind != 'plan':
         return _solo_landing(reader) if kind == 'solo' else None
-    accepted = reader.line('accepted.integration')
-    seen = landing.seen_in(accepted)
-    found = landing.landing(reader.line('repo'), reader.line('integration.base'), accepted)
-    if landing.seen_in(accepted) != seen:
-        _SUMMARIES.drop(reader.dir)     # its `landed`: no file of the run says that somebody merged it by hand
-    return dict(found or dict(branch=None, has=None, dirty=None, change=None, hooks=None), run=run_key(reader.path),
+    found = landing.landing(reader.line('repo'), reader.line('integration.base'), reader.line('accepted.integration'))
+    return dict(found or dict(branch=None, has=None, remote=None, dirty=None, change=None, hooks=None), run=run_key(reader.path),
                 gone=found is None)
 
 
@@ -4488,7 +4712,7 @@ def _finding_id(review, index):
 
 
 def _findings_of(reader, review):
-    listed = executions.listed(reader, review['last']) if review['last'] else None
+    listed = executions.listed(reader, review['last'], review['why']) if review['last'] else None
     return [dict(id=_finding_id(review, index), severity=item['severity'], status=item['status'],
                  location=item['location'], summary=item['summary'], facts=item['facts'])
             for index, item in enumerate(listed or [])]
@@ -4811,6 +5035,7 @@ class Catalog:
     def runs(self):
         runs = [_with_repo(summary, identity) for _path, _source, summary, identity in summaries(discover(**self.options))]
         runs = sorted(runs, key=lambda item: item['updated'] if item['updated'] is not None else float('-inf'), reverse=True)
+        _note_taken(runs)
         _note_followers(runs)
         return runs
 
@@ -4889,8 +5114,8 @@ class Catalog:
         found, path, source, identity = known
         with self._whole(key):
             result = _with_repo(detail(path, source=source), identity)
-        _brought_in(result)
         result['followed_by'] = _followers(found, result['path'])
+        _note_taken([result])
         if result['followed_by'] and 'landed' not in result:
             landed = _landed_after(found, result['path'])
             if landed is not None:
@@ -4910,6 +5135,11 @@ class Catalog:
         """(bytes, content type) of a task's review capture, reference image or requested capture (#272), or None."""
         _found, where = self._where(key)
         return None if where is None else capture_file(where[0], task_id, folder, name, source=where[1])
+
+    def review_capture(self, key, kind, ident, folder, name):
+        """(bytes, content type) of what the review of a group or of the whole run saw, or None."""
+        _found, where = self._where(key)
+        return None if where is None else review_capture_file(where[0], kind, ident, folder, name, source=where[1])
 
     def group(self, key, gid):
         return self._find(key, group_detail, gid)

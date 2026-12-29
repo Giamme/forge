@@ -1,14 +1,13 @@
-// Said is one line that a model wrote, as a sentence: it begins with a capital, and its `code` is set as code. It runs
-// the way its own letters do. A longer text, or one with links and lists, is Markdown (forge/markdown.tsx).
+// Said is a sentence with `code` in it, which is set as code: one line that a model wrote, or the app's own words. It begins
+// with a capital, and runs the way its own letters do. A longer text, or one with links and lists, is Markdown
+// (forge/markdown.tsx).
 import { Fragment } from 'react'
+import { begun } from '@/lib/words'
 
 export function Said({ text }: { text: string }) {
-  // A name of code at the start keeps its small letter.
-  const line = text.trim()
-  const whole = /^[a-z][a-z'’]*(\s|,|$)/.test(line) ? line.charAt(0).toUpperCase() + line.slice(1) : line
   return (
     <bdi>
-      {whole.split(/(`[^`\n]+`)/).map((part, i) =>
+      {begun(text.trim()).split(/(`[^`\n]+`)/).map((part, i) =>
         i % 2 ? (
           <code key={i} className="rounded-small bg-ink/[0.07] box-decoration-clone px-1 py-px font-mono text-[0.92em] wrap-anywhere text-ink">
             {part.slice(1, -1)}

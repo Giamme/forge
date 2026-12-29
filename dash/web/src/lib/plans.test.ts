@@ -80,10 +80,21 @@ describe('a goal that goes on from a run', () => {
 
   it('goes on from nothing once it is for another repository, or another goal takes its place', () => {
     const p = prefs()
-    writeGoal(p, 'Fix it', '/src/shop', after)
+    writeGoal(p, 'Fix it', '/src/shop', { after })
     expect(draftNow(p)).toMatchObject({ goal: 'Fix it', repo: '/src/shop', after })
     writeGoal(p, 'Something else')
     expect(draftNow(p)).toMatchObject({ goal: 'Something else', repo: '/src/shop', after: null })
+  })
+
+  it('keeps the branch and the commit that it needs, and no half of them', () => {
+    const p = prefs()
+    const newest = { branch: 'main', commit: '89e6b28a840e6067bc444b4b6ec160d4f24592c8' }
+    writeGoal(p, 'Fix it', '/src/shop', { branch: 'main', newest })
+    expect(draftNow(p)).toMatchObject({ branch: 'main', newest })
+    expect(readDraft(JSON.parse(JSON.stringify(draftNow(p))))).toEqual(draftNow(p))
+    for (const odd of [undefined, 'c0ffee', {}, { branch: 'main' }, { branch: 1, commit: 'c0ffee' }]) expect(readDraft({ goal: 'x', newest: odd }).newest).toBeNull()
+    writeGoal(p, 'Something else')
+    expect(draftNow(p)).toMatchObject({ branch: '', newest: null })
   })
 
   it('is planned when somebody picked how finely to split it, which forge would else take for one task', () => {

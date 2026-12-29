@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -25,6 +26,8 @@ import (
 //	findings.reopen   project, fps                       forge findings reopen ROOT FP…
 //	findings.to-file  project, fps, title?               forge findings to-file ROOT FP… [--title T]
 //	                                                     (each: --actor ui --json)
+//	findings.file     project, fps, title?, dry_run?     forge issues ROOT --all-runs --include-plausible --only FP,…
+//	                                                     --max-issues N [--title T] [--apply] --json
 //	triage.start      project, spec, max_findings?       forge findings triage ROOT --spec S [--max-findings N] --detach
 //	triage.apply      project, triage, proposal, hash    forge findings apply ROOT N PID --approve HASH --prepare
 //	triage.reject     project, triage, proposal, reason? forge findings reject ROOT N PID [--reason T]
@@ -50,10 +53,16 @@ import (
 //	disk.compact      project? or all, dry_run?          forge runs compact --repo ROOT|--all --logs [--dry-run] --json
 //	config.set        key, value, project?               forge config set KEY VALUE [--repo ROOT] --json
 //	config.unset      key, project?                      forge config unset KEY [--repo ROOT] --json
+//	screens.on        project, start?                    forge screens on --repo ROOT [--start COMMAND] --json
+//	screens.auto      project                            forge screens auto --repo ROOT --json
+//	screens.off       project                            forge screens off --repo ROOT --json
+//	screens.try       project, start?                    forge screens try --repo ROOT [--start COMMAND] --out DIR --json
+//	                                                     (DIR: the app's own folder for the pictures of this project,
+//	                                                     emptied as it starts; Options.Looks)
 //	app.icon          remove?                            forge dash icon [--remove]
 //
-// A removal (memory.forget, worktrees.rm, disk.compact) and an install (skills.install) run only after
-// their dry run, with the same choices, ended well. Never --force on a worktree; a skill's --force (to
+// A removal (memory.forget, worktrees.rm, disk.compact), an install (skills.install) and what others will
+// read on GitHub (findings.file) run only after their dry run, with the same choices, ended well. Never --force on a worktree; a skill's --force (to
 // replace a folder installed by hand) is the user's choice in the dialog.
 
 // Library finds the folders the library commands act on, in forge's own data (internal/app reads them
@@ -86,6 +95,7 @@ var ErrNoProject = errors.New("forge does not list this project")
 // The limits forge-ui puts on these values (control.py, skillsctl.py).
 const (
 	maxFPs          = 200   // MAX_FINDING_FPS
+	maxFiled        = 25    // MAX_FPS: issues filed at once
 	maxFindingTitle = 200   // MAX_DRAFT_TITLE
 	maxMemoryText   = 300   // MAX_MEMORY_TEXT
 	maxMemoryPaths  = 20    // MAX_MEMORY_PATHS
@@ -98,6 +108,7 @@ const (
 	maxTriageSpec   = 120
 	maxTriageCount  = 2000 // _MAX_TRIAGE_FINDINGS
 	maxPaths        = 200  // worktrees in one removal
+	maxStart        = 1000 // the command that starts a project's server
 	maxKeys         = 64   // learnings forgotten at once
 )
 
@@ -105,13 +116,15 @@ const (
 	libraryTimeout = 2 * time.Minute
 	installTimeout = 5 * time.Minute  // skillsctl INSTALL_TIMEOUT_S: downloads, file by file
 	scanTimeout    = 3 * time.Minute  // skillsctl SCAN_TIMEOUT_S: hashing every skills folder
+	filingTimeout  = 5 * time.Minute  // control.py ISSUES_FILE_TIMEOUT_S: one issue after the other
 	compactTimeout = 30 * time.Minute // compacting every run of every repository
+	lookTimeout    = 5 * time.Minute  // a server has 90 seconds to answer (forge_look.py), and then come the pages
 )
 
 var (
 	projectID   = regexp.MustCompile(`^[0-9a-f]{8}$`)
 	fingerprint = regexp.MustCompile(`^[0-9a-f]{12}$`)
-	commitSHA   = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
+	commitSHA   = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
 	triageSpec  = regexp.MustCompile(`^[A-Za-z0-9._:/@+-]+$`)
 	triageN     = regexp.MustCompile(`^[0-9]{1,9}$`)
 	proposalID  = regexp.MustCompile(`^p[0-9]{1,4}$`)
@@ -131,6 +144,7 @@ var libraryKinds = map[string][]string{
 	"findings.dismiss": {"project", "fps", "reason"},
 	"findings.reopen":  {"project", "fps"},
 	"findings.to-file": {"project", "fps", "title"},
+	"findings.file":    {"project", "fps", "title", "dry_run"},
 	"triage.start":     {"project", "spec", "max_findings"},
 	"triage.apply":     {"project", "triage", "proposal", "hash"},
 	"triage.reject":    {"project", "triage", "proposal", "reason"},
@@ -149,6 +163,10 @@ var libraryKinds = map[string][]string{
 	"disk.compact":     {"project", "all", "dry_run"},
 	"config.set":       {"project", "key", "value"},
 	"config.unset":     {"project", "key"},
+	"screens.on":       {"project", "start"},
+	"screens.auto":     {"project"},
+	"screens.off":      {"project"},
+	"screens.try":      {"project", "start"},
 	"app.icon":         {"remove"},
 }
 
@@ -188,6 +206,7 @@ type libraryRequest struct {
 	Branches     bool     `json:"branches"`
 	All          bool     `json:"all"`
 	Value        *string  `json:"value"`
+	Start        *string  `json:"start"`
 	Remove       bool     `json:"remove"`
 }
 
@@ -209,6 +228,7 @@ type libraryPlan struct {
 	input   string
 	lock    string // one command of a lock at a time, as forge-ui's locks
 	gate    string // the choices a removal and its dry run share
+	fills   string // a folder of the app's own that the command fills anew
 	dryRun  bool
 	timeout time.Duration
 }
@@ -232,7 +252,7 @@ func (r *Runner) prepareLibrary(ctx context.Context, kind string, body []byte) (
 	if r.opts.Timeouts > 0 {
 		timeout = r.opts.Timeouts
 	}
-	c := &command{kind: kind, timeout: timeout, lock: p.lock, state: Prepared, dryRun: p.dryRun, input: p.input}
+	c := &command{kind: kind, timeout: timeout, lock: p.lock, fills: p.fills, state: Prepared, dryRun: p.dryRun, input: p.input}
 	if p.gate != "" {
 		c.gate = "library\x00" + kind + "\x00" + p.gate
 	}
@@ -284,6 +304,8 @@ func (r *Runner) planLibrary(ctx context.Context, q *libraryRequest) (libraryPla
 		return r.planCompact(ctx, q)
 	case "config":
 		return r.planConfig(ctx, q)
+	case "screens":
+		return r.planScreens(ctx, q)
 	case "app":
 		args := []string{"dash", "icon"}
 		if q.Remove {
@@ -331,6 +353,8 @@ func (r *Runner) planFindings(ctx context.Context, q *libraryRequest) (libraryPl
 	plan := libraryPlan{lock: "findings\x00" + p.ID}
 	tail := []string{"--actor", "ui", "--json"}
 	switch q.Kind {
+	case "findings.file":
+		return planFiling(plan, p, root, q)
 	case "findings.fix", "findings.dismiss", "findings.reopen", "findings.to-file":
 		fps, err := fingerprints(q.FPs)
 		if err != nil {
@@ -344,7 +368,7 @@ func (r *Runner) planFindings(ctx context.Context, q *libraryRequest) (libraryPl
 			}
 			if q.Commit != nil {
 				if !commitSHA.MatchString(*q.Commit) {
-					return libraryPlan{}, invalid("commit must be 7 to 40 lowercase hex characters")
+					return libraryPlan{}, invalid("commit must be 7 to 64 lowercase hex characters")
 				}
 				args = append(args, "--commit", *q.Commit)
 			}
@@ -366,9 +390,9 @@ func (r *Runner) planFindings(ctx context.Context, q *libraryRequest) (libraryPl
 			args = option(args, "reason", reason)
 		case "findings.to-file":
 			if q.Title != nil {
-				title := strings.TrimSpace(*q.Title)
-				if title == "" || utf8.RuneCountInString(title) > maxFindingTitle || !printable(title) {
-					return libraryPlan{}, invalid("title must be one line of 1 to %d characters", maxFindingTitle)
+				title, err := issueTitle(*q.Title)
+				if err != nil {
+					return libraryPlan{}, err
 				}
 				args = option(args, "title", title)
 			}
@@ -416,6 +440,81 @@ func (r *Runner) planFindings(ctx context.Context, q *libraryRequest) (libraryPl
 		}
 		plan.steps = [][]string{append(args, tail...)}
 	}
+	return plan, nil
+}
+
+// planFiling is an issue on GitHub for each of some findings, or with a title one for all of them. Its dry run is the
+// same command without --apply: it says what each issue would be, and changes nothing.
+func planFiling(plan libraryPlan, p Project, root string, q *libraryRequest) (libraryPlan, error) {
+	fps, err := fingerprints(q.FPs)
+	if err != nil {
+		return libraryPlan{}, err
+	}
+	if len(fps) > maxFiled {
+		return libraryPlan{}, invalid("fps must be at most %d findings: that many are filed at once", maxFiled)
+	}
+	args := []string{"issues", root, "--all-runs", "--include-plausible", "--only", strings.Join(fps, ","), "--max-issues", strconv.Itoa(len(fps))}
+	title := ""
+	if q.Title != nil {
+		if title, err = issueTitle(*q.Title); err != nil {
+			return libraryPlan{}, err
+		}
+		args = option(args, "title", title)
+	}
+	if !q.DryRun {
+		args = append(args, "--apply")
+	}
+	sort.Strings(fps)
+	plan.steps = [][]string{append(args, "--json")}
+	plan.gate = strings.Join(append([]string{p.ID, title}, fps...), "\x00")
+	plan.dryRun = q.DryRun
+	plan.timeout = filingTimeout
+	return plan, nil
+}
+
+// issueTitle is the title of an issue: one line of 1 to 200 characters.
+func issueTitle(text string) (string, error) {
+	title := strings.TrimSpace(text)
+	if title == "" || utf8.RuneCountInString(title) > maxFindingTitle || !printable(title) {
+		return "", invalid("title must be one line of 1 to %d characters", maxFindingTitle)
+	}
+	return title, nil
+}
+
+// planScreens is how a project's reviews see its pages: whether forge opens them, the command that starts the project's
+// server for it, and a look at them now. The page names the command that it showed: the user confirms what runs.
+func (r *Runner) planScreens(ctx context.Context, q *libraryRequest) (libraryPlan, error) {
+	p, err := r.project(ctx, q.Project)
+	if err != nil {
+		return libraryPlan{}, err
+	}
+	root, err := repoOfProject(p)
+	if err != nil {
+		return libraryPlan{}, err
+	}
+	verb := strings.TrimPrefix(q.Kind, "screens.")
+	args := []string{"screens", verb, "--repo", root}
+	if q.Start != nil {
+		start := strings.TrimSpace(*q.Start)
+		switch {
+		case start == "":
+			return libraryPlan{}, invalid("start is empty: leave it out for the command that forge finds by itself")
+		case utf8.RuneCountInString(start) > maxStart:
+			return libraryPlan{}, invalid("start is at most %d characters", maxStart)
+		case strings.ContainsFunc(start, unicode.IsControl):
+			return libraryPlan{}, invalid("start is a command in one line")
+		}
+		args = option(args, "start", start)
+	}
+	plan := libraryPlan{lock: "screens\x00" + q.Project}
+	if verb == "try" {
+		if r.opts.Looks == "" {
+			return libraryPlan{}, &Unavailable{Detail: "the app has no folder of its own for the pictures"}
+		}
+		plan = libraryPlan{lock: "looks\x00" + q.Project, fills: filepath.Join(r.opts.Looks, q.Project), timeout: lookTimeout}
+		args = append(args, "--out", plan.fills)
+	}
+	plan.steps = [][]string{append(args, "--json")}
 	return plan, nil
 }
 

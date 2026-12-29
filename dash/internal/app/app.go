@@ -70,7 +70,7 @@ type Config struct {
 type Status struct {
 	App     string `json:"app"`
 	Version string `json:"version"`
-	// OS is the system that the app runs on, which a page in a browser on Windows cannot tell for an app in WSL.
+	// OS is this computer's system, as Go names it. The browser may be on another one: beside WSL, or at the end of a tunnel.
 	OS string `json:"os"`
 	// ReadOnly says the app changes nothing now: it was started read-only (ReadOnlyFlag, which the
 	// setting cannot undo), or the read-only setting is on.
@@ -374,6 +374,8 @@ func Run(ctx context.Context, cfg Config) error {
 		Icon:       iconFinder(stateDir),
 		Models:     modelsReader(found),
 		Config:     configReader(found, forgeLibrary{fetch: fetch}),
+		Screens:    screensReader(found, forgeLibrary{fetch: fetch}),
+		Looks:      looksFolder(stateDir),
 		Plans:      planned,
 		Chats:      talks,
 		Program:    program(),
@@ -502,6 +504,14 @@ func stateFolder(cfg Config) string {
 	return dir
 }
 
+// looksFolder is where "Try it now" puts the pictures of a project's pages, in the state folder; "" without one.
+func looksFolder(stateDir string) string {
+	if stateDir == "" {
+		return ""
+	}
+	return filepath.Join(stateDir, "looks")
+}
+
 // commandRunner is the runner of the app's commands, and its log in the state folder.
 func commandRunner(cfg Config, found forgefind.Result, home, stateDir string, hub *server.Hub,
 	fetch func(context.Context, string) ([]byte, error), harnesses command.Harnesses, planned command.Plans,
@@ -515,7 +525,7 @@ func commandRunner(cfg Config, found forgefind.Result, home, stateDir string, hu
 		Env: command.ProgramEnv(append(dataserver.ForgeEnv(os.Environ()), ownReleases(os.Getenv)...), runtime.GOOS), Dir: home,
 		ReadOnly: cfg.ReadOnly, Locked: locked, Locate: locateRun(fetch),
 		Publish: hub.Publish, Forget: hub.Forget, Log: commandLog, Harnesses: harnesses, Plans: planned,
-		Library: forgeLibrary{fetch: fetch}, HoldsHome: projectFolders{home: home}.holdsHome, Extensions: acts,
+		Library: forgeLibrary{fetch: fetch}, HoldsHome: projectFolders{home: home}.holdsHome, Looks: looksFolder(stateDir), Extensions: acts,
 		Acted: func(end command.ActEnd) { hub.PublishStream(server.ActsTopic, map[string]any{}, end) },
 		Ended: ended,
 	}

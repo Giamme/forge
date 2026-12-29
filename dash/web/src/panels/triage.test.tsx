@@ -1,10 +1,10 @@
 // Triage: a read-only model reads a project's open findings, started with a model forge can dispatch, and
 // what it proposes is approved or rejected one by one.
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
+import { findModel } from '@/test/pick-model'
 import { runSummary } from '@/test/runs'
 import TriagePanel from './triage'
 
@@ -67,10 +67,8 @@ describe('Triage', () => {
 
   it('keeps the model and the limit you are writing while another page shows', async () => {
     const { h } = await panel()
-    // No profile names one, so one has to be picked.
-    await userEvent.click(await screen.findByLabelText('Model: Pick a model'))
-    await userEvent.type(await screen.findByLabelText('Another model'), 'sol:high')
-    await userEvent.click(screen.getByRole('button', { name: 'Use' }))
+    // No profile names one, so one has to be picked. Where the models cannot be read, one is written out.
+    await findModel(await screen.findByLabelText('Model: Pick a model'), 'sol:high')
     fireEvent.change(screen.getByLabelText('At most'), { target: { value: '20' } })
     h.comeBack()
     expect(await screen.findByLabelText('Model: sol high')).toBeInTheDocument()
@@ -147,7 +145,7 @@ describe('Triage', () => {
     )
     const card = within(await screen.findByRole('region', { name: 'Duplicates' }))
     // Of the runs that found it, the newest where it is open.
-    await waitFor(() => expect(card.getByText('A retry can run twice.').parentElement).toHaveTextContent('src/pay.py:12'))
+    await waitFor(() => expect(card.getByText('A retry can run twice.').closest('button')).toHaveTextContent('src/pay.py:12'))
     expect(card.getByText('Retries repeat a refund')).toBeInTheDocument()
     expect(card.queryByText(/which is gone/)).toBeNull()
     // The question says it in the same words, not in fingerprints.

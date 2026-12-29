@@ -84,6 +84,7 @@ export function SettingRow({
   was,
   htmlFor,
   wide = false,
+  keys,
   children,
 }: {
   id: string
@@ -97,6 +98,7 @@ export function SettingRow({
   was?: string // what it goes back to, in the control's own words
   htmlFor?: string // the control a press on the label works
   wide?: boolean // the control takes a line of its own under the words
+  keys?: ReactNode // what one can do with it, under its words; in a narrow column under its control
   children?: ReactNode
 }) {
   const Label = htmlFor ? 'label' : 'span'
@@ -123,7 +125,7 @@ export function SettingRow({
         </span>
         {about && <span className="max-w-[560px] text-[12.5px] leading-[18px] text-muted-foreground">{about}</span>}
       </div>
-      <div className="flex min-w-0 items-center gap-2">
+      <div className={cn('flex min-w-0 items-center gap-2', !!keys && !wide && '@min-[560px]/settings:row-span-2')}>
         {state?.changed && (
           <Tip label={code ? `Unset it: back to ${was}` : was ? `Back to ${was}, as the app comes` : 'Back to how the app comes'}>
             <Button variant="ghost" size="icon-sm" aria-label={`${code ? 'Unset' : 'Reset'} ${label}`} onClick={state.reset}>
@@ -133,6 +135,7 @@ export function SettingRow({
         )}
         {children}
       </div>
+      {keys && <div className="flex min-w-0 flex-wrap items-center gap-1.5">{keys}</div>}
     </div>
   )
 }

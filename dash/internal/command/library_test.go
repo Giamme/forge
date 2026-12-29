@@ -3,6 +3,9 @@ package command
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -59,12 +62,18 @@ func TestEachLibraryRequestBuildsItsForgeCommand(t *testing.T) {
 			`forge findings fix ` + root + ` 0123456789ab ba9876543210 --commit abc1234 --actor ui --json`},
 		{`{"kind":"findings.fix","project":"1a2b3c4d","fps":["0123456789ab"],"reason":"fixed by\nhand"}`,
 			`forge findings fix ` + root + ` 0123456789ab --reason 'fixed by hand' --actor ui --json`},
+		{`{"kind":"findings.fix","project":"1a2b3c4d","fps":["0123456789ab"],"commit":"` + strings.Repeat("3f9a0c1b", 8) + `"}`,
+			`forge findings fix ` + root + ` 0123456789ab --commit ` + strings.Repeat("3f9a0c1b", 8) + ` --actor ui --json`},
 		{`{"kind":"findings.dismiss","project":"1a2b3c4d","fps":["0123456789ab"],"reason":"-not ours"}`,
 			`forge findings dismiss ` + root + ` 0123456789ab '--reason=-not ours' --actor ui --json`},
 		{`{"kind":"findings.reopen","project":"deadbeef","fps":["0123456789ab"]}`,
 			`forge findings reopen /work/wt/gone-2 0123456789ab --actor ui --json`},
 		{`{"kind":"findings.to-file","project":"1a2b3c4d","fps":["0123456789ab"],"title":"Refund twice"}`,
 			`forge findings to-file ` + root + ` 0123456789ab --title 'Refund twice' --actor ui --json`},
+		{`{"kind":"findings.file","project":"1a2b3c4d","fps":["ba9876543210","0123456789ab"],"dry_run":true}`,
+			`forge issues ` + root + ` --all-runs --include-plausible --only ba9876543210,0123456789ab --max-issues 2 --json`},
+		{`{"kind":"findings.file","project":"1a2b3c4d","fps":["0123456789ab"],"title":" -Refund twice ","dry_run":true}`,
+			`forge issues ` + root + ` --all-runs --include-plausible --only 0123456789ab --max-issues 1 '--title=-Refund twice' --json`},
 		{`{"kind":"triage.start","project":"1a2b3c4d","spec":"sol:high","max_findings":50}`,
 			`forge findings triage ` + root + ` --spec sol:high --max-findings 50 --detach --actor ui --json`},
 		{`{"kind":"triage.apply","project":"1a2b3c4d","triage":"3","proposal":"p2","hash":"0a1b2c3d4e5f"}`,
@@ -101,6 +110,11 @@ func TestEachLibraryRequestBuildsItsForgeCommand(t *testing.T) {
 		{`{"kind":"config.set","key":"decide.gate.drift","value":"shadow"}`, `forge config set decide.gate.drift shadow --json`},
 		{`{"kind":"config.set","key":"summaries.model","value":"haiku:medium"}`, `forge config set summaries.model haiku:medium --json`},
 		{`{"kind":"config.unset","project":"1a2b3c4d","key":"repo.setup"}`, `forge config unset repo.setup --repo ` + root + ` --json`},
+		{`{"kind":"screens.on","project":"1a2b3c4d"}`, `forge screens on --repo ` + root + ` --json`},
+		{`{"kind":"screens.on","project":"1a2b3c4d","start":" cd web && npm run dev "}`, `forge screens on --repo ` + root + ` --start 'cd web && npm run dev' --json`},
+		{`{"kind":"screens.on","project":"1a2b3c4d","start":"-x"}`, `forge screens on --repo ` + root + ` --start=-x --json`},
+		{`{"kind":"screens.auto","project":"deadbeef"}`, `forge screens auto --repo /work/wt/gone-2 --json`},
+		{`{"kind":"screens.off","project":"1a2b3c4d"}`, `forge screens off --repo ` + root + ` --json`},
 		{`{"kind":"app.icon"}`, `forge dash icon`},
 		{`{"kind":"app.icon","remove":true}`, `forge dash icon --remove`},
 	}
@@ -123,6 +137,42 @@ func TestEachLibraryRequestBuildsItsForgeCommand(t *testing.T) {
 	}
 }
 
+// The pictures of a look at a project's pages go into a folder of the app's own. The last look stays there while the
+// next one is only shown, and goes as that one starts: names are used again, and nothing old may stand among them.
+func TestALookAtAProjectsPagesFillsAFolderOfItsOwn(t *testing.T) {
+	looks := t.TempDir()
+	h := newHarness(t, "echo", func(o *Options) { o.Library, o.Looks = fakeLibrary{}, looks })
+	own, other := filepath.Join(looks, "1a2b3c4d"), filepath.Join(looks, "deadbeef")
+	for _, dir := range []string{own, other} {
+		if err := errors.Join(os.MkdirAll(dir, 0o700), os.WriteFile(filepath.Join(dir, "index-1280.png"), []byte("old"), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	state := h.prepare(`{"kind":"screens.try","project":"1a2b3c4d","start":"npm run dev"}`)
+	if want := onDisk(`forge screens try --repo '/work/repos/payments api' --start 'npm run dev' --out `) + Quote(own) + ` --json`; state.Line != want {
+		t.Errorf("got  %s\nwant %s", state.Line, want)
+	}
+	if _, err := os.Stat(filepath.Join(own, "index-1280.png")); err != nil {
+		t.Error("the last look went before the next one was confirmed:", err)
+	}
+	if _, err := h.runner.Start(state.ID); err != nil {
+		t.Fatal(err)
+	}
+	if done := h.finished(state.ID); done.State != Done {
+		t.Fatalf("it ended %+v", done)
+	}
+	if left, err := os.ReadDir(own); err != nil || len(left) != 0 {
+		t.Errorf("the folder was not emptied: %v, %v", left, err)
+	}
+	if _, err := os.Stat(filepath.Join(other, "index-1280.png")); err != nil {
+		t.Error("another project's look went with it:", err)
+	}
+	var none *Unavailable
+	if _, err := newLibraryRunner(t, "echo").runner.Prepare(context.Background(), []byte(`{"kind":"screens.try","project":"1a2b3c4d"}`)); !errors.As(err, &none) {
+		t.Errorf("with no folder it is refused: %v", err)
+	}
+}
+
 func TestALibraryRequestOfTheWrongShapeIsRefused(t *testing.T) {
 	h := newLibraryRunner(t, "echo")
 	cases := map[string]string{
@@ -135,6 +185,8 @@ func TestALibraryRequestOfTheWrongShapeIsRefused(t *testing.T) {
 		`{"kind":"findings.reopen","fps":["0123456789ab"]}`:                                                       "project is required",
 		`{"kind":"findings.reopen","project":"1a2b3c4d","fps":["0123456789ab"],"run":"p1"}`:                       `unknown field "run"`,
 		`{"kind":"findings.to-file","project":"1a2b3c4d","fps":["0123456789ab"],"title":"a\u0007b"}`:              "title must be",
+		`{"kind":"findings.file","project":"1a2b3c4d","fps":["0123456789ab"],"title":" ","dry_run":true}`:         "title must be",
+		`{"kind":"findings.file","project":"1a2b3c4d","fps":[` + manyFPs(26) + `],"dry_run":true}`:                "at most 25 findings",
 		`{"kind":"findings.reopen","project":"00000000","fps":["0123456789ab"]}`:                                  "no folder of this project",
 		`{"kind":"triage.start","project":"1a2b3c4d","spec":"sol high"}`:                                          "spec must be",
 		`{"kind":"triage.start","project":"1a2b3c4d","spec":"sol","max_findings":0}`:                              "max_findings must be",
@@ -169,6 +221,11 @@ func TestALibraryRequestOfTheWrongShapeIsRefused(t *testing.T) {
 		`{"kind":"disk.compact","dry_run":true}`:                                                                  "a project or all",
 		`{"kind":"disk.compact","project":"1a2b3c4d","all":true,"dry_run":true}`:                                  "a project or all",
 		`{"kind":"disk.compact","project":"99999999","dry_run":true}`:                                             "does not list this project",
+		`{"kind":"screens.on","project":"1a2b3c4d","start":" "}`:                                                  "start is empty",
+		`{"kind":"screens.on","project":"1a2b3c4d","start":"npm run dev\nrm x"}`:                                  "in one line",
+		`{"kind":"screens.on","project":"1a2b3c4d","start":"` + strings.Repeat("x", 1001) + `"}`:                  "at most 1000",
+		`{"kind":"screens.off","project":"1a2b3c4d","start":"npm run dev"}`:                                       `unknown field "start"`,
+		`{"kind":"screens.auto","project":"00000000"}`:                                                            "no folder of this project",
 		`{"kind":"config.set","key":"jev.enabled","value":"on"}`:                                                  "jev.enabled is gone",
 		`{"kind":"config.set","key":"repo.secret","value":"x"}`:                                                   "key must be one of",
 		`{"kind":"config.set","key":"repo.verify","value":"pytest"}`:                                              "name its project",
@@ -178,6 +235,8 @@ func TestALibraryRequestOfTheWrongShapeIsRefused(t *testing.T) {
 		`{"kind":"config.set","key":"summaries.model","value":"a b\n"}`:                                           "one line",
 		`{"kind":"config.set","key":"retro"}`:                                                                     "value is required",
 		`{"kind":"config.unset","key":"decide.gate.drift"}`:                                                       "set its mode to off",
+
+		`{"kind":"findings.fix","project":"1a2b3c4d","fps":["0123456789ab"],"commit":"` + strings.Repeat("a", 65) + `"}`: "commit must be",
 	}
 	for request, want := range cases {
 		_, err := h.runner.Prepare(context.Background(), []byte(onDisk(request)))
@@ -194,11 +253,23 @@ func TestALibraryRequestOfTheWrongShapeIsRefused(t *testing.T) {
 	}
 }
 
+// manyFPs are n fingerprints, as a JSON list holds them.
+func manyFPs(n int) string {
+	fps := make([]string, n)
+	for i := range fps {
+		fps[i] = fmt.Sprintf(`"%012x"`, i)
+	}
+	return strings.Join(fps, ",")
+}
+
 func TestARemovalOrAnInstallRunsOnlyAfterItsDryRun(t *testing.T) {
 	cases := []struct{ dry, other, real string }{
 		{`{"kind":"worktrees.rm","paths":["/work/leftover","/work/repos/payments api/.forge-worktrees/77b0/retry"],"dry_run":true}`,
 			`{"kind":"worktrees.rm","paths":["/work/leftover","/work/repos/payments api/.forge-worktrees/77b0/retry"],"branches":true}`,
 			`{"kind":"worktrees.rm","paths":["/work/repos/payments api/.forge-worktrees/77b0/retry","/work/leftover"]}`},
+		{`{"kind":"findings.file","project":"1a2b3c4d","fps":["0123456789ab"],"title":"Refund twice","dry_run":true}`,
+			`{"kind":"findings.file","project":"1a2b3c4d","fps":["0123456789ab"],"title":"Another"}`,
+			`{"kind":"findings.file","project":"1a2b3c4d","fps":["0123456789ab"],"title":"Refund twice"}`},
 		{`{"kind":"memory.forget","project":"1a2b3c4d","keys":["trap:a","trap:b"],"dry_run":true}`,
 			`{"kind":"memory.forget","project":"1a2b3c4d","keys":["trap:a"]}`,
 			`{"kind":"memory.forget","project":"1a2b3c4d","keys":["trap:b","trap:a"]}`},

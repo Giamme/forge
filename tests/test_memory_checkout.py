@@ -1,7 +1,8 @@
 """Project memory and the user's checkout.
 
 #156: forge's own untracked memory files (.forge/memory.md, .forge/ledger.tsv) do not make the
-user's tree dirty for integrate, nor for the warning `plan` prints about uncommitted work.
+user's tree dirty for integrate, nor for the warning `plan` prints about uncommitted work. New files
+of the user's own do not stop integrate either, but where the run brings files of the same names.
 Runs use test_forge.py's fake CLIs.
 
 #159: a linked worktree whose .forge/ is not tracked keeps its memory in the main checkout, so
@@ -51,12 +52,33 @@ class IntegrateMemoryTests(unittest.TestCase):
         p = self.plan()
         self.assertEqual(self.run_script('forge-parallel.sh', 'run', p).returncode, 0)
         self.forge_memory()
-        (self.repo / 'notes.txt').write_text('mine\n')
+        (self.repo / 'base.txt').write_text('mine\n')
         r = self.run_script('forge-parallel.sh', 'integrate', p, '--approved')
         self.assertEqual(r.returncode, 2, r.stdout)
         self.assertIn('working tree is dirty', r.stdout)
-        self.assertIn('?? notes.txt', r.stdout)
+        self.assertIn(' M base.txt', r.stdout)
         self.assertNotIn('?? .forge', r.stdout)
+
+    def test_a_new_file_of_the_users_own_stops_it_only_where_the_run_brings_one_of_that_name(self):
+        self.scenario({})
+        p = self.plan()
+        self.assertEqual(self.run_script('forge-parallel.sh', 'run', p).returncode, 0)
+        for name in ('notes.txt', 'drafts/one.txt', 'a.txt'):
+            (self.repo / name).parent.mkdir(exist_ok=True)
+            (self.repo / name).write_text('mine\n')
+        r = self.run_script('forge-parallel.sh', 'integrate', p, '--approved')
+        self.assertEqual(r.returncode, 2, r.stdout)
+        self.assertIn('new files of yours are in the way', r.stdout)
+        self.assertIn('?? a.txt', r.stdout)
+        self.assertNotIn('notes.txt', r.stdout)
+        self.assertNotIn('drafts', r.stdout)
+        self.assertEqual((self.repo / 'a.txt').read_text(), 'mine\n')
+        (self.repo / 'a.txt').rename(self.repo / 'my a.txt')
+        r = self.run_script('forge-parallel.sh', 'integrate', p, '--approved')
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertNotEqual((self.repo / 'a.txt').read_text(), 'mine\n')
+        for name in ('notes.txt', 'drafts/one.txt', 'my a.txt'):       # left as they were
+            self.assertEqual((self.repo / name).read_text(), 'mine\n')
 
     def test_plan_does_not_warn_about_forges_memory_alone(self):
         self.forge_memory()

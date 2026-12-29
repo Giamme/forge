@@ -73,6 +73,8 @@
     {"name": "a task broke", "run": {"counts": {"CONFLICT": 1, "MERGED": 2}}, "state": "failed"},
     {"name": "a task was cut off", "run": {"counts": {"INTERRUPTED": 1, "MERGED": 2}}, "state": "stopped"},
     {"name": "a group waits for its review", "run": {"counts": {"IMPLEMENTED": 2, "MERGED": 1}}, "state": "stopped"},
+    {"name": "a task waits for the work of one that broke", "run": {"counts": {"AWAITING": 1, "FAIL": 1, "MERGED": 1}}, "state": "failed"},
+    {"name": "a task waits for the work of one that was cut off", "run": {"counts": {"AWAITING": 1, "INTERRUPTED": 1}}, "state": "stopped"},
     {"name": "all is in", "run": {"counts": {"MERGED": 2, "NOCHANGES": 1}, "verification_status": "PASS", "final_review": "PASS"}, "state": "finished"},
     {"name": "the checks fail", "run": {"counts": {"MERGED": 3}, "verification_status": "FAIL"}, "state": "failed"},
     {"name": "the final review asks for changes", "run": {"counts": {"MERGED": 3}, "final_review": "FAIL"}, "state": "failed"},

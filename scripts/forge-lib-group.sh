@@ -55,13 +55,12 @@ group_size_limit() { # group_size_limit <plan> -> the diff size bound in KB
 
 group_candidate_remove() { # group_candidate_remove <plan> <repo> <path>: any earlier candidate, registered or not
   local plan="$1" repo="$2" path="$3"
-  git -C "$repo" worktree prune >/dev/null 2>&1
-  [ -e "$path" ] || [ -L "$path" ] || return 0
+  [ -e "$path" ] || [ -L "$path" ] || { forge_worktree_forget "$repo" "$path"; return 0; }
   if forge_worktree_remove "$repo" --force "$path" >/dev/null 2>&1; then
     forge_worktree_event removed "$plan" "$repo" "$path" - candidate
   fi
   rm -rf "$path"
-  git -C "$repo" worktree prune >/dev/null 2>&1
+  forge_worktree_forget "$repo" "$path"
 }
 
 # A group merges whole: only a member that was accepted is merged by itself before that. The review is about the others.
@@ -94,7 +93,8 @@ do_group() (
   # qa.round-<n>.last stay: the next prompt quotes them.
   rm -f "$G/qa.last" "$G/qa.input" "$G/qa.out" "$G/qa.gate" "$G/known_issues.md" "$G/infra.txt" "$G/decision.md" \
         "$G/conflict.files" "$G/candidate.base" "$G/candidate.commit" "$G/fingerprint" "$G/combined.diff" \
-        "$G/merge.out" "$G/members.paths" "$G/review.base" "$G/review.deps" "$G/invalidated.reason" "$G/setup.before"
+        "$G/merge.out" "$G/members.paths" "$G/review.base" "$G/review.deps" "$G/invalidated.reason" "$G/setup.before" \
+        "$G/screens.txt"
   group_set_status "$G" REVIEWING
   REPO="$(cat "$PLAN/repo")"; run_id="$(cat "$PLAN/run_id")"; wt_root="$(cat "$PLAN/wt_root")"
   # --timeout given to run/retry is kept in the plan and wins over the environment, as for a task.
@@ -184,7 +184,7 @@ do_group() (
   snap="$G/review-$round-$$"     # not `local`: the trap needs it (see forge_tree)
   for stale in "$G"/review-*; do forge_drop_snapshot "$stale"; done
   trap 'forge_drop_snapshot "$snap"' EXIT
-  trap 'exit 143' TERM INT
+  trap 'exit 143' HUP TERM INT
   if ! forge_review_snapshot "$cand" "$base" "$commit" "$snap" 2>> "$G/merge.out"; then
     note "group $gid: could not make the reviewer's copy of the files — see $G/merge.out"
     group_end "$G" "$round" ERROR "$qa"; return 0
@@ -197,7 +197,13 @@ do_group() (
   snap_fp="$(forge_fingerprint "$snap" --tracked 2>> "$G/merge.out")" \
     || { note "group $gid: could not read the files of the reviewer's copy — see $G/merge.out"; group_end "$G" "$round" ERROR "$qa"; return 0; }
 
-  # 6. The prompt.
+  # 6. The prompt, with what the members' work looks like together.
+  local qa_images=()
+  if forge_screens_here "$PLAN" "$cand"; then
+    python3 "$SKILL_DIR/scripts/forge-screenshots.py" group "$PLAN" "$gid" "$base" "$commit" > "$G/screens.txt" \
+      || : > "$G/screens.txt"
+  fi
+  [ ! -s "$G/screens.txt" ] || forge_review_images "$G/screens"
   thr="$(qa_threshold_for "$PLAN" "")"
   if ! python3 -X utf8 -I "$SKILL_DIR/scripts/forge_groups/review.py" prompt "$PLAN" "$gid" --threshold "$thr" > "$G/qa.input.tmp" \
      || ! mv -f "$G/qa.input.tmp" "$G/qa.input"; then
@@ -219,7 +225,8 @@ do_group() (
   local before_qa made
   before_qa="$(ls -d "$G"/attempts/qa-* 2>/dev/null)"
   /bin/bash "$DISPATCH" qa "$qa" --repo "$snap" --run-dir "$G" --review-base "$(cat "$G/review.base")" \
-      --prompt-file "$G/qa.input" ${yq:+"$yq"} $ft_qa --output "${FORGE_OUTPUT:-summary}" > "$G/qa.out" 2>&1
+      --prompt-file "$G/qa.input" ${yq:+"$yq"} $ft_qa --output "${FORGE_OUTPUT:-summary}" \
+      ${qa_images[@]+"${qa_images[@]}"} > "$G/qa.out" 2>&1
   rc=$?
   # The dispatch's own record of its round: the harvest reads it before it matches replies, so a round
   # that leaves no qa.round-<n>.last (invalidated, timed out) still gets its dispatch.

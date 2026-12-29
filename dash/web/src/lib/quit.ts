@@ -1,7 +1,9 @@
 // Quit, the start of the app again, and the first close of the desktop window (workbench/Quit.tsx shows the questions).
 import { useSyncExternalStore } from 'react'
 import type { LampState } from '@/components/forge/states'
+import { unanswered } from './again'
 import { api } from './api'
+import { whyGone } from './app-gone'
 import { lastWords } from './bridge-host'
 import { tellWindow, windowCommand } from './desktop'
 import type { Job } from './jobs'
@@ -52,13 +54,18 @@ const LIMIT = 10_000 // ms for the app's word that it ends
 export async function stopApp() {
   await lastWords()
   const late = new Promise((_, reject) => setTimeout(() => reject(new Error('the app does not answer')), LIMIT))
-  await Promise.race([api.post('/app/shutdown', {}), late])
+  await Promise.race([api.post('/app/shutdown', {}).catch(endedAlready), late])
 }
 
 // endApp ends the app, and its window with it.
 export async function endApp() {
   await stopApp()
   tellWindow('quit')
+}
+
+// endedAlready lets an app be that is there no more, as after `forge dash stop` in a shell. The word alone can get lost, too.
+async function endedAlready(error: unknown) {
+  if (!unanswered(error) || (await whyGone()) !== 'stopped') throw error
 }
 
 // Ends is one thing that the end of the app would break off.

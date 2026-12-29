@@ -77,9 +77,10 @@ export class Atlas {
       for (const [path, file] of state?.files ?? []) {
         const here = side === 'before' ? this.nowAt(path) : path
         // Whether it helps tests alone may be told by others (read/helpers.js): what it is now, it was before.
-        if (((after?.files.get(here) ?? file).test && !tests) || this.hides(path)) continue
+        const { test } = after?.files.get(here) ?? file
+        if ((test && !tests) || this.hides(path)) continue
         if (like && !like.files.has(here)) continue
-        const one = files.get(here) ?? files.set(here, {}).get(here)
+        const one = files.get(here) ?? files.set(here, { test }).get(here)
         const said = state.facts.get(path)
         one[side] = { path, blob: file.blob, lines: said.lines, unread: !!said.unread, said }
       }
@@ -287,6 +288,14 @@ export class Atlas {
     if (part.kind === 'file' || part.kind === 'thing') return [part.path]
     if (part.outside) return []
     return this.once(`under ${id}`, () => part.parts.flatMap((child) => this.under(child)))
+  }
+
+  // isTest says whether a part is nothing but tests and what helps them. The map can show them, and what it says of the
+  // architecture is the same then: a test may use anything, reach everywhere and be long.
+  isTest(id) {
+    if (!this.tests) return false
+    const files = this.under(id)
+    return files.length > 0 && files.every((path) => this.files.get(path)?.test)
   }
 
   // ---- the links

@@ -222,6 +222,22 @@ describe('Verification', () => {
     await waitFor(() => expect(screen.getByLabelText('Output')).toHaveTextContent('alone: 20 pass'))
   })
 
+  it('begins with what matters in the run, or the try, that comes after the one where its own were picked', async () => {
+    const next = '/api/runs/k1/integrations/integrate-9-2/verification/log'
+    const failed = taken('checks', single('FAIL'))
+    const h = await open(failed, { ...logs, [next]: { ...LOG(['together again: 1 fails']), name: 'verification.log' } })
+    await userEvent.click(screen.getByRole('button', { name: 'This run alone' }))
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Passed')
+    // It stays picked while the run says more of itself.
+    h.send('run:k1', { ...failed, updated: T0 + 1500 })
+    expect(screen.getByRole('button', { name: 'This run alone', pressed: true })).toBeInTheDocument()
+    const [tried] = failed.integration!.integrations
+    h.send('run:k1', { ...failed, integration: { ...failed.integration!, integrations: [{ ...tried, name: 'integrate-9-2' }, tried] } })
+    expect(await screen.findByRole('button', { name: 'With main', pressed: true })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Failed')
+    await waitFor(() => expect(screen.getByLabelText('Output')).toHaveTextContent('together again: 1 fails'))
+  })
+
   it('shows its own first once the two are together, and what lanes of the two print', async () => {
     const line = '/api/runs/k1/integrations/integrate-9-1/verification/lanes/e2e/log/lines/2'
     const h = await open(taken('merged', lanesVerification()), { ...logs, [line]: { name: 'verification.lane.e2e.log', size: 40, first_line: 2, lines: ['one', 'two'], truncated: false } })

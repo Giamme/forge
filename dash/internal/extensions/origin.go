@@ -138,7 +138,7 @@ func gitOutput(ctx context.Context, dir string, args ...string) (string, error) 
 	}, args...)
 	cmd := exec.Command("git", full...)
 	cmd.Dir = dir
-	cmd.Env = append(ActionEnv(os.Environ()), "GIT_CONFIG_NOSYSTEM=1", "GIT_ASKPASS=", "SSH_ASKPASS=", "GIT_LFS_SKIP_SMUDGE=1")
+	cmd.Env = append(ActionEnv(os.Environ()), "GIT_CONFIG_NOSYSTEM=1", "GIT_ASKPASS=", "SSH_ASKPASS=", "GIT_LFS_SKIP_SMUDGE=1", "GIT_DEFAULT_HASH=sha1")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	cmd.WaitDelay = stopGrace
@@ -196,16 +196,29 @@ func FetchRepo(ctx context.Context, o *Origin, scratch string) (string, error) {
 		_ = os.RemoveAll(dir)
 		return "", err
 	}
-	if _, err := git(ctx, dir, "init", "--quiet"); err != nil {
-		return fail(err)
-	}
 	want := o.Ref
 	if want == "" {
 		want = "HEAD"
 	}
-	// "--" ends the options: the URL and the ref are never read as one.
-	if _, err := git(ctx, dir, "fetch", "--quiet", "--depth=1", "--no-tags", "--no-recurse-submodules", "--", o.URL, want); err != nil {
-		return fail(notFetched(*o, err))
+	get := func(how ...string) error {
+		if _, err := git(ctx, dir, append([]string{"init", "--quiet"}, how...)...); err != nil {
+			return err
+		}
+		// "--" ends the options: the URL and the ref are never read as one.
+		if _, err := git(ctx, dir, "fetch", "--quiet", "--depth=1", "--no-tags", "--no-recurse-submodules", "--", o.URL, want); err != nil {
+			return notFetched(*o, err)
+		}
+		return nil
+	}
+	// A repository names its commits by SHA-1, as all on GitHub do, or by SHA-256, and git fetches only between two of a
+	// kind. The one here is of SHA-1 first (gitOutput sees to it: git begins with SHA-256 by itself from 3.0 on).
+	err = get()
+	if err != nil && (len(want) == 64 && commitName.MatchString(want) || strings.Contains(err.Error(), "mismatched algorithms")) {
+		_ = os.RemoveAll(filepath.Join(dir, ".git"))
+		err = get("--object-format=sha256")
+	}
+	if err != nil {
+		return fail(err)
 	}
 	if _, err := git(ctx, dir, "checkout", "--quiet", "--detach", "FETCH_HEAD"); err != nil {
 		return fail(err)

@@ -12,6 +12,8 @@ const TITLE = 300 // letters of what a find says
 
 const NETWORK = /ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|ENOTFOUND|EPIPE|socket hang up|could not resolve host|temporary failure in name resolution|connection (?:timed out|reset|refused)|TLS handshake timeout|i\/o timeout|network is unreachable|fetch failed|(?:HTTP|status(?: code)?|error)[: ]*(?:429|50[234])|50[234] (?:Bad Gateway|Service Unavailable|Gateway Time-?out)|429 Too Many Requests|too many requests/i
 const EXIT = /^Process completed with exit code (\d+)\.?$/
+// What npm, pnpm and yarn write after a script of theirs that failed: which it was, and nothing of why.
+const SCRIPT = /^\s*(?:npm (?:ERR!|error)(?: |$)|ELIFECYCLE\s+Command failed|error Command failed with exit code|info Visit https:\/\/yarnpkg\.com)/
 const blank = (text) => !text.trim()
 
 // Each reader takes the lines of the step ({text, kind}) and answers its finds: [{title, says, path, line, at, to}],
@@ -200,18 +202,21 @@ function marked(rows, move) {
   return { kind: net ? 'network' : 'other', title: net ? 'Something on the network did not answer' : clip(finds[0].title, 140), again: net ? 'may' : null, n: finds.length, finds: all.slice(0, MOST), from: all[0].at - (finds[0].at - from), to: Math.min(all.at(-1).to, all[0].at + ROOM) }
 }
 
-// lastWords takes the end of the step, where most programs say what was wrong.
+// lastWords takes the end of the step, where most programs say what was wrong. ended is there where they say nothing.
 function lastWords(rows, start) {
-  let end = rows.findLastIndex(({ kind, text }) => !(kind === 'error' && EXIT.test(text)) && !blank(text)) + 1
+  const says = ({ kind, text }) => !(kind === 'error' && EXIT.test(text)) && !SCRIPT.test(text) && !blank(text)
+  let end = rows.findLastIndex(says) + 1
   if (!end) end = rows.length
-  const at = rows.findLastIndex(({ text }, i) => i < end && /\b(?:error|fail(?:ed|ure)?|fatal|exception|cannot|denied|unable)\b/i.test(text))
+  const at = rows.findLastIndex((row, i) => i < end && says(row) && /\b(?:error|fail(?:ed|ure)?|fatal|exception|cannot|denied|unable)\b/i.test(row.text))
   const from = Math.max(0, Math.min(at < 0 ? end : at - 3, end - 10))
   const code = rows.map(({ kind, text }) => kind === 'error' && EXIT.exec(text)?.[1]).find(Boolean)
   const said = at < 0 ? null : rows[at].text.trim()
   const net = said && NETWORK.test(said)
+  const ended = said ? null : code ? `ended with exit code ${code}` : 'failed without saying why'
   return {
     kind: net ? 'network' : 'other',
-    title: net ? 'Something on the network did not answer' : said ? clip(said, 140) : code ? `It ended with exit code ${code}` : 'It failed without saying why',
+    title: net ? 'Something on the network did not answer' : said ? clip(said, 140) : `It ${ended}`,
+    ...(ended ? { ended } : {}),
     again: net ? 'may' : null,
     n: said ? 1 : 0,
     finds: said ? [{ title: said, says: '', path: null, line: null, ...placeIn([{ text: said }], 0, 1), at: at + start, to: at + start + 1 }] : [],
@@ -221,11 +226,15 @@ function lastWords(rows, start) {
 }
 
 // reasonOf is why a job failed, from its log (read.js): what whyOf says of the step it broke at, with that step, its part
-// of the log and the command it ran. none: the log has nothing of that step.
+// of the log and the command it ran. none: the log has nothing of that step. Where the step does not say why it failed,
+// the title names what did: "npm run check ended with exit code 1".
 export function reasonOf(job, { lines, parts }) {
   const step = brokeAt(job)
   const part = parts.find((one) => one.step === step || one.step.number === step?.number)
-  return part?.from === null || !part ? { none: true, step } : { ...whyOf(lines, part), step, part, command: commandOf(lines, part) }
+  if (part?.from === null || !part) return { none: true, step }
+  const [why, command] = [whyOf(lines, part), commandOf(lines, part)]
+  const what = command && !command.includes('\n') ? clip(command, 100) : step?.name // which one of several it was is not known
+  return { ...why, ...(why.ended && what ? { title: `${what} ${why.ended}` } : {}), step, part, command }
 }
 
 // inShort is why a job failed, in one line. why may be null: its log is not read, or gone.
@@ -239,14 +248,18 @@ export function inShort(job, why) {
 const titleIn = ({ title }, { leaf }) => (leaf && title.endsWith(` (${leaf})`) ? title.slice(0, -leaf.length - 3) : title)
 
 // together puts the failed jobs that failed of the same into one: [{jobs, title, why, …}]. Each of all is {job, why, …},
-// why as reasonOf answers it, or null while that is not known.
+// why as reasonOf answers it, or null while that is not known. Jobs of a matrix that ended in the same way failed of the
+// same, though each ran a command of its own.
 export function together(all) {
   const groups = []
   for (const { job, why, ...more } of all) {
     const title = why && !why.none ? titleIn(why, job) : null
-    const same = title && groups.find((one) => one.title === title && (one.why.step?.name === why.step?.name || (one.jobs[0].group === job.group && one.why.step?.number === why.step?.number)))
-    if (same) same.jobs.push(job)
-    else groups.push({ jobs: [job], title, why, ...more })
+    const said = why?.ended ?? title
+    const same = title && groups.find((one) => (one.why?.ended ?? one.title) === said && (one.why.step?.name === why.step?.name || (one.jobs[0].group === job.group && one.why.step?.number === why.step?.number)))
+    if (same) {
+      same.jobs.push(job)
+      if (same.title !== title) same.title = `${stepIn(same.jobs, same.why)} ${said}`
+    } else groups.push({ jobs: [job], title, why, ...more })
   }
   return groups
 }

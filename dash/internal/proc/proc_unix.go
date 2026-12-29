@@ -8,6 +8,9 @@ import (
 	"syscall"
 )
 
+// account is for Windows, where a sandbox can have a user of its own.
+func account() string { return "" }
+
 // Detach makes cmd a session of its own: no terminal, and a Ctrl-C in the shell that ran the
 // launcher never reaches it.
 func Detach(cmd *exec.Cmd) {
@@ -37,13 +40,15 @@ func Group(cmd *exec.Cmd) {
 	dieWithParent(cmd.SysProcAttr)
 }
 
-// Alive says whether pid names a running process (one we may not signal still counts).
+// Alive says whether pid names a running process (one we may not signal still counts). One that has ended does not,
+// though a signal still reaches it until its parent collects it: in a container whose first program is `sleep infinity`
+// nobody ever does.
 func Alive(pid int) bool {
 	if pid < 2 {
 		return false
 	}
 	err := syscall.Kill(pid, 0)
-	return err == nil || errors.Is(err, syscall.EPERM)
+	return (err == nil || errors.Is(err, syscall.EPERM)) && !ended(pid)
 }
 
 // Terminate asks pid to exit (SIGTERM).

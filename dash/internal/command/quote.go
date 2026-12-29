@@ -2,6 +2,7 @@ package command
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -82,12 +83,20 @@ func ProgramEnv(env []string, goos string) []string {
 	return append(out, "MSYS="+strings.Join(kept, " "))
 }
 
+// GitBash is the bash of Git for Windows on this computer (windowsBash), or "" where there is none.
+func GitBash(getenv func(string) string) string {
+	if bash := windowsBash(exec.LookPath, getenv); filepath.IsAbs(bash) {
+		return bash
+	}
+	return ""
+}
+
 // windowsBash is Git Bash, looked for where forge itself looks (scripts/forge_proc.py bash_executable): FORGE_BASH or BASH
 // when set, Git for Windows as it is installed for everybody or, without an administrator, for one's own account, then the
 // folder of the git on PATH, then bash on PATH. PATH alone does not do: Git puts only its folder cmd there, without a bash.
 func windowsBash(look func(string) (string, error), getenv func(string) string) string {
 	for _, name := range []string{"FORGE_BASH", "BASH"} {
-		if value := strings.TrimSpace(getenv(name)); value != "" && isFile(value) && !startsWSL(value) {
+		if value := strings.TrimSpace(getenv(name)); value != "" && isFile(value) && !StartsWSL(value) {
 			return value
 		}
 	}
@@ -110,14 +119,14 @@ func windowsBash(look func(string) (string, error), getenv func(string) string) 
 			return bash
 		}
 	}
-	if found, err := look("bash"); err == nil && !startsWSL(found) {
+	if found, err := look("bash"); err == nil && !StartsWSL(found) {
 		return found
 	}
 	return "bash"
 }
 
-// startsWSL says whether path is one of the programs named bash.exe that Windows itself has: they start WSL, not Git Bash.
-func startsWSL(path string) bool {
+// StartsWSL says whether path is one of the programs named bash.exe that Windows itself has: they start WSL, not Git Bash.
+func StartsWSL(path string) bool {
 	low := strings.ToLower(filepath.ToSlash(path))
 	return strings.Contains(low, "/system32/") || strings.Contains(low, "/syswow64/") || strings.Contains(low, "/windowsapps/")
 }

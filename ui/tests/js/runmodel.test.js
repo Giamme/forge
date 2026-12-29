@@ -567,6 +567,9 @@ test('NEEDS_INPUT and NEEDS_DECISION wait for the user: neither done nor failed,
   }
   // both waiting statuses together still wait: a run whose unmerged tasks all wait reads the same
   assert.equal(integration(['MERGED', 'NEEDS_INPUT', 'NEEDS_DECISION']), 'WAITING');
+  // one that is reviewed again once another task's change is in is work to come
+  assert.equal(integration(['MERGED', 'AWAITING']), 'PENDING');
+  assert.deepEqual(RM.statusEvents([task('RUNNING')], [task('AWAITING')], { now: T0 }), []);
 });
 
 test('BOUNCED and INCOMPLETE are failed attempts, each with a note of its own; other attempts have none', () => {

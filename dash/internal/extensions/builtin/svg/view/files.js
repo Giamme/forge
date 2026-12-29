@@ -78,8 +78,10 @@ export async function moveElsewhere(studio, paths) {
   if (folder) await moveTo(studio, paths, folder)
 }
 
+// remove goes back to the gallery first, so that a drawing which was open there does not seem to be taken away by somebody else.
 export async function remove(studio, entries) {
   const paths = new Set(pathsOf(entries))
+  if (!studio.tab && paths.has(studio.doc?.path)) studio.turnTo('gallery')
   // What stood behind it is marked next, so that the keys go on.
   const all = studio.library.entries.map((entry) => entry.path)
   const next = entries.length === 1 ? all.slice(all.indexOf(entries[0].path) + 1).find((path) => !paths.has(path) && folderOf(path) === entries[0].folder) : null

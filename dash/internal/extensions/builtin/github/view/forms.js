@@ -2,7 +2,7 @@
 import { html, live, nothing } from '../~kit/html.js'
 import { empty } from '../hub/draft.js'
 import { between as readBetween } from '../hub/read.js'
-import { branchesFor } from '../hub/ties.js'
+import { branchesFor, titleOf, workOf } from '../hub/ties.js'
 import { ago, clip, inOne, plural } from '../hub/words.js'
 import { commit, delta, headRow, icon, key, label, mark, wait, who } from './bits.js'
 import { pickLabels, pickMilestone, pickPeople } from './facts.js'
@@ -85,12 +85,14 @@ function pullForm(page) {
   const reading = !!branch && (known.busy || page.seek(branch))
   const between = own && !reading ? page.between.get(`pull ${base} ${branch} ${own.state}`) ?? compare(page, base, own, known.local) : null
   const has = !own && !reading && branch && pulls.find(({ head }) => head === branch)
-  // take puts in what the form still lacks. While the branches stand open, more may be typed, or written by an AI.
+  // take puts in what the form still lacks. While the branches stand open, more may be typed, or written by an AI. The
+  // last commit of a run's branch is only the merge of one of its tasks: the run says what all of it does.
   const take = (name) => {
     const { title = '', body = '' } = desk.drafts.get('pull')
     const one = every().find((other) => other.name === name)
+    const run = desk.runs.find((own) => workOf(own) === name)
     const form = desk.choices?.pullForms[0]?.body ?? ''
-    set({ branch: name, title: title || one?.title || words(name), body: body || form })
+    set({ branch: name, title: title || (run && titleOf(run)) || one?.title || words(name), body: body || form })
   }
   const send = async () => {
     if (!title.trim() || !own || own.state === 'here') return

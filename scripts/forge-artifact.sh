@@ -63,15 +63,19 @@ forge_tree() (
   local tree actual_index f add=-A
   [ "${2:-}" = --tracked ] && add=-u
   idx="$(mktemp "${TMPDIR:-/tmp}/forge-index.XXXXXX")" || exit 1
-  trap 'rm -f "$idx" "$idx.lock"' EXIT
+  trap 'rm -f "$idx" "$idx.lock" "$idx.out"' EXIT
   actual_index="$(git rev-parse --git-path index)" || exit 1
   export GIT_INDEX_FILE="$idx"
   # HEAD goes on top of a copy of the checkout's own index, whose sizes and times tell git which files changed since:
   # with nothing to go by it reads the whole repository again, a second or more for some thousand files, and a review
   # takes six fingerprints. `cp -p` keeps the time by which git knows a file written in the same second as the index.
-  # An entry git was told not to look at (assume-unchanged, skip-worktree) could hide a change: then all is read.
-  { cp -p "$actual_index" "$idx" && git -c core.fsmonitor=false read-tree --reset HEAD &&
-      git ls-files -v | awk '!/^H / { exit 1 }'; } 2>/dev/null || { rm -f "$idx" && git read-tree HEAD; } || exit 1
+  # An entry git was told not to look at (assume-unchanged, skip-worktree) could hide a change: then all is read. One that a
+  # sparse checkout left out hides none, for its file is not there. It stays marked, or `add` would take it for deleted.
+  : > "$idx.out"
+  { cp -p "$actual_index" "$idx" && git -c core.fsmonitor=false read-tree --reset HEAD && {
+      git ls-files -v | awk '!/^H / { exit 1 }' || { [ "$(git config --bool core.sparseCheckout)" = true ] &&
+        git ls-files -v -z | python3 "$_FORGE_ARTIFACT_DIR/forge_git.py" > "$idx.out"; }; }; } 2>/dev/null ||
+    { rm -f "$idx" && git read-tree HEAD && git update-index -z --skip-worktree --stdin < "$idx.out"; } || exit 1
   git add "$add" -- . ':(exclude).forge' || exit 1
   # Force-added ignored files are tracked in the real index, but not in HEAD yet.
   GIT_INDEX_FILE="$actual_index" git diff --cached --name-only --diff-filter=A -z HEAD |
@@ -191,21 +195,59 @@ except OSError as error: sys.exit("%s: %s" % (error.filename, error.strerror))' 
   git -C "$repo" worktree remove "$@"
 }
 
+# forge_worktree_why [<file>]: of what git wrote when it made no worktree, there or on the standard input, the line with the reason:
+# the last one but for those that only say that it stopped.
+forge_worktree_why() {
+  local why; why="$(grep -Ev '^(hint:|fatal: Could not reset index file to revision)' ${1+"$1"} | tail -1)"
+  [ -n "$why" ] || why="git said nothing: is the disk full?"
+  printf '%s%s' "$why" "${1:+ — see $1}"
+  case "$why" in *'smudge filter lfs failed') printf '%s' ". With GIT_LFS_SKIP_SMUDGE=1 set, a run goes without the large files that Git LFS cannot get" ;; esac
+  echo
+}
+
+# _forge_crypt_keys <checkout>: the folder with the keys of git-crypt, where the checkout is unlocked with them.
+_forge_crypt_keys() {
+  local of
+  for of in --git-common-dir --git-dir; do
+    of="$(cd "$1" && cd "$(git rev-parse "$of")" 2>/dev/null && pwd)/git-crypt"
+    [ ! -d "$of/keys" ] || { printf '%s\n' "$of"; return 0; }
+  done
+  return 1
+}
+
 # forge_worktree_add <repo> <worktree> <the rest of git worktree add's arguments>: a post-checkout hook does run, for it
 # may be what sets a worktree up. git passes its failure on as its own, though the worktree is there and whole by then:
 # that is a hook that failed, not a worktree that is missing. What an earlier git left half made there goes first: nothing
-# has worked in it yet.
+# has worked in it yet. git-crypt looks for its keys in the worktree's own folder in .git, where they have to be before git
+# writes the files: without them it makes no worktree at all. Until it has its files it is locked, as git does it itself.
 forge_worktree_add() {
-  local repo="$1" wt="$2" had=0; shift 2
+  local repo="$1" wt="$2" had=0 keys own whole=0; shift 2
   if forge_worktree_half "$repo" "$wt"; then
     # Twice --force: it is locked. The second time for one whose .git git cannot read: its folder has to go first.
     forge_worktree_remove "$repo" --force --force "$wt" >/dev/null 2>&1 \
       || { rm -rf "$wt"; forge_worktree_remove "$repo" --force --force "$wt" >/dev/null 2>&1; }
   fi
   [ ! -e "$wt/.git" ] || had=1
-  git -C "$repo" worktree add "$wt" "$@" && return 0
+  if keys="$(_forge_crypt_keys "$repo")"; then
+    git -C "$repo" worktree add --no-checkout --lock "$wt" "$@" || return 1
+    own="$(git -C "$wt" rev-parse --absolute-git-dir)"
+    ln -s "$keys" "$own/git-crypt" && git -C "$wt" checkout -q && whole=1
+    [ -s "$own/index" ] || { forge_worktree_remove "$repo" --force --force "$wt"; return 1; }
+    git -C "$repo" worktree unlock "$wt"
+    [ "$whole" = 0 ] || return 0
+  else
+    git -C "$repo" worktree add "$wt" "$@" && return 0
+  fi
   [ "$had" = 0 ] && [ -e "$wt/.git" ] && git -C "$wt" rev-parse -q --verify HEAD >/dev/null 2>&1 || return 1
   echo "the repository's post-checkout hook failed; the worktree is used as it is"
+}
+
+# forge_worktree_forget <repo> <worktree>: takes a worktree of forge's whose folder is gone off git's list, where it would keep git from
+# making another in its place. Never `git worktree prune`: that forgets every worktree whose folder is not there just now, a person's
+# too, on a disk that is not plugged in or on the computer around a container, with what is staged there and the commits of no branch.
+# One that somebody locked stays, and git says so when the next is made there.
+forge_worktree_forget() {
+  [ -e "$2" ] || forge_worktree_remove "$1" "$2" >/dev/null 2>&1 || true
 }
 
 # forge_commit_hooks <repo>: the commit hooks that git would run there, one a line.
@@ -246,18 +288,20 @@ forge_review_snapshot() ( # source, baseline tree, final tree, destination
 # as it is. Only tracked content counts, as for the review's fingerprint (#95): a new file once the reviewer
 # `git add`ed it. The tree that results must be exactly the tree the reviewer left, so what merges is what it
 # checked. Not taken: a copy that no longer holds the reviewed change (the reviewer checked out another commit), a
-# path under .forge/ or one that neither the task declares nor the attempt changed, a repair that begins to use a new
-# file the reviewer never added (forge-fixes.py), and more than FORGE_FIX_MAX_LINES changed lines (default 200), past
-# which it is a change of its own that nobody reviewed.
-#   review.fixes       `taken <commit, or the tree when nothing is committed> <files> <lines>`, `refused <why>`, or
+# path under .forge/ or one that neither the task declares nor the attempt changed, and a repair that begins to use a new
+# file the reviewer never added (forge-fixes.py). Past FORGE_FIX_MAX_LINES changed lines (default 200) a repair is a
+# change of its own that nobody reviewed: it is taken where the caller says `read`, that is, has a review of its own
+# read it (forge_repair_unread), and refused elsewhere.
+#   review.fixes       `taken <commit, or the tree when nothing is committed> <files> <lines>`, and past the limit
+#                      ` unread <the commit or tree it was made on>` after that, `refused <why>`, or
 #                      `left <lines>` when the reply marks no finding [FIXED], so the changes are not a repair (a
 #                      test run rewrote a lockfile, say); no file when the copy did not change
 #   review.fixes.diff  what changed
 # Exit 0: nothing repaired, left, or taken. 1: refused, and the worktree is as it was. 2: git or python3 failed.
-forge_take_fixes() { # snapshot, worktree, base, reviewed commit or tree, task dir, declared files (comma list or -), [message]
-  local snap="$1" wt="$2" base="$3" reviewed="$4" dir="$5" declared="$6" msg="${7:-}"
-  local old new head lines files=0 f d ok said top why="" max="${FORGE_FIX_MAX_LINES:-200}"
-  case "$max" in ''|*[!0-9]*) max=200 ;; esac
+forge_take_fixes() { # snapshot, worktree, base, reviewed commit or tree, task dir, declared files (comma list or -), [message, [read]]
+  local snap="$1" wt="$2" base="$3" reviewed="$4" dir="$5" declared="$6" msg="${7:-}" large="${8:-}"
+  local old new head lines files=0 f d ok said top why="" unread="" max
+  max="$(forge_fix_max_lines)"
   rm -f "$dir/review.fixes" "$dir/review.fixes.diff"
   old="$(git -C "$wt" rev-parse "$reviewed^{tree}")" && new="$(forge_tree "$snap" --tracked)" || return 2
   [ "$old" != "$new" ] || return 0
@@ -272,7 +316,9 @@ forge_take_fixes() { # snapshot, worktree, base, reviewed commit or tree, task d
     --snapshot "$snap" --dep-dirs "$FORGE_DEP_DIRS")" || return 2
   said="${said%$'\r'}"
   if [ "$said" = left ]; then printf 'left %s\n' "$lines" > "$dir/review.fixes"; return 0; fi
-  [ -n "$why" ] || [ "$lines" -le "$max" ] || why="it changed $lines lines, over the limit of $max"
+  if [ -z "$why" ] && [ "$lines" -gt "$max" ]; then
+    if [ "$large" = read ]; then unread=" unread $reviewed"; else why="it changed $lines lines, over the limit of $max"; fi
+  fi
   if [ -z "$why" ]; then
     while IFS= read -r -d '' f; do
       files=$((files + 1)); ok=0
@@ -303,7 +349,7 @@ forge_take_fixes() { # snapshot, worktree, base, reviewed commit or tree, task d
       fi
     fi
     if [ -n "$why" ]; then printf 'refused %s\n' "$why" > "$dir/review.fixes"; return 1; fi
-    printf 'taken %s %s %s\n' "$new" "$files" "$lines" > "$dir/review.fixes"
+    printf 'taken %s %s %s%s\n' "$new" "$files" "$lines" "$unread" > "$dir/review.fixes"
     return 0
   fi
   if [ -z "$why" ] && ! git -C "$wt" apply --index --whitespace=nowarn "$dir/review.fixes.diff" 2>/dev/null; then
@@ -315,7 +361,33 @@ forge_take_fixes() { # snapshot, worktree, base, reviewed commit or tree, task d
     git -C "$wt" apply --index -R --whitespace=nowarn "$dir/review.fixes.diff" 2>/dev/null
     return 2
   fi
-  printf 'taken %s %s %s\n' "$(git -C "$wt" rev-parse HEAD)" "$files" "$lines" > "$dir/review.fixes"
+  printf 'taken %s %s %s%s\n' "$(git -C "$wt" rev-parse HEAD)" "$files" "$lines" "$unread" > "$dir/review.fixes"
+}
+
+# The most lines of a repair that go in on the word of the reviewer that made it.
+forge_fix_max_lines() {
+  case "${FORGE_FIX_MAX_LINES:-200}" in *[!0-9]*) echo 200 ;; *) echo "${FORGE_FIX_MAX_LINES:-200}" ;; esac
+}
+
+# What the last review's own repair was made on, a commit or a tree, when that repair is past the limit and no other
+# reviewer has read it yet. Nothing and exit 1 otherwise.
+forge_repair_unread() { # task or solo run dir
+  awk '$1 == "taken" && $5 == "unread" { print $6; found = 1 } END { exit !found }' "$1/review.fixes" 2>/dev/null
+}
+
+# One line about such a repair, for whoever goes on with the work or takes it as it is. Nothing where there is none.
+forge_repair_unread_line() { # task or solo run dir
+  ! forge_repair_unread "$1" > /dev/null ||
+    printf 'Nobody else has read those changes yet: %s lines, where %s is the most that goes in on the word of the reviewer that made them.\n' \
+      "$(awk '{ print $4 }' "$1/review.fixes")" "$(forge_fix_max_lines)"
+}
+
+# The next review replaces review.fixes. This log keeps what became of each attempt's repair, for whoever reads the run
+# afterwards:
+#   review.fixes.tsv   <unix time> <attempt> <the line of review.fixes>, one line for each, tab-separated
+forge_log_fixes() { # task or solo run dir, attempt
+  [ -s "$1/review.fixes" ] || return 0
+  printf '%s\t%s\t%s\n' "$(date +%s)" "$2" "$(head -n 1 "$1/review.fixes" | tr '\t' ' ')" >> "$1/review.fixes.tsv" 2>/dev/null || true
 }
 
 # A review snapshot is a full export of the reviewed tree plus a git store, as large as the repository's
@@ -518,6 +590,28 @@ forge_accept_tests() { # plan, task dir, repo, reviewed commit: 1 when the affec
   rc=$?
   [ "$rc" = 1 ] && [ -s "$2/accept.tests.md" ] && return 1
   return 0
+}
+
+forge_pages_in() { # checkout: it has pages that forge can open for a reviewer, or somebody said how its server starts
+  case "$(git -C "$1" config --get forge.screens 2>/dev/null)" in
+    off|false|no|none) return 1 ;;
+    '') [ -n "$(git -C "$1" ls-files -co --exclude-standard -- '*.html' '*.htm' '*.vue' '*.svelte' '*.astro' '*.tsx' '*.jsx' \
+          '*.hbs' '*.ejs' '*.erb' '*.njk' '*.twig' '*.liquid' '*.mdx' 2>/dev/null | head -1)" ] ;;
+  esac
+}
+
+forge_screens_asked() { # prompt.md files: one of them has a `## Screens` section
+  grep -qisE '^#{2,3}[[:space:]]+screens[[:space:]]*#*[[:space:]]*$' "$@" 2>/dev/null
+}
+
+forge_review_images() { # folder with the pictures of a change: into the caller's array qa_images, as dispatch takes them
+  local image
+  qa_images=()
+  [ -s "$1/images.list" ] || return 0
+  while IFS= read -r image; do
+    image="${image%$'\r'}"
+    [ ! -f "$image" ] || qa_images+=(--image "$image")
+  done < "$1/images.list"
 }
 
 forge_review_ran() { # run or task dir, checkout, base, reviewed: what the implementer ran on the finished change

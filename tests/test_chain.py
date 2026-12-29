@@ -207,8 +207,10 @@ class PlanAfterTests(ChainCase):
 
     def test_refuses_a_branch_of_its_own_at_another_commit(self):
         a = self.finished('first', 'a')
+        b, r = self.make('second', 'b')         # it has its name; a new plan would take another one
+        self.assertEqual(r.returncode, 0, r.stdout)
         self.git('branch', 'forge/second-integration', 'HEAD')
-        out = self.refused(self.raw_plan('second', 'b'), '--after', str(a))
+        out = self.refused(b, '--after', str(a))
         self.assertIn('forge/second-integration already exists', out)
 
     def test_accepts_its_own_branch_when_it_is_at_the_chain_base(self):

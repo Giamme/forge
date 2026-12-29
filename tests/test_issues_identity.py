@@ -326,6 +326,24 @@ class RecordTests(IdentityCase):
         self.assertIn('--to-file', subprocess.run([sys.executable, str(SCRIPT), '--help'], capture_output=True,
                                                   text=True, env=os.environ.copy()).stdout)
 
+    def test_findings_kept_under_one_title_become_one_issue(self):
+        # As a triage keeps them: what belongs together has one draft, and one issue was approved, not three.
+        self.plan('first', self.repo, 'One end.', 'Other end.', 'By itself.')
+        self.plan('second', self.repo, 'Later find.')
+        fp = {name: f['fp'] for name, f in self.by_text(self.listed()).items()}
+        together = [fp['One end'], fp['Other end'], fp['Later find']]
+        store.update(self.ident, together, 'triage', status='to-file',
+                     draft={'title': 'Both ends stay open', 'body': 'They share a cause.'})
+        out = self.cli(str(self.repo), '--all-runs', '--include-plausible', '--max-issues', '2', '--apply')
+        self.assertEqual(len([c for c in out['created'] if 'url' in c]), 2)
+        issue = next(i for i in json.loads(self.gh_state.read_text())['issues'] if i['title'] == 'Both ends stay open')
+        self.assertRegex(issue['body'], r'left open in the runs `(first`, `second|second`, `first)` \(3\)\.')
+        self.assertEqual(issue['body'].count('They share a cause.'), 1)
+        self.assertEqual([issue['body'].count(f'fp={f} ') for f in together], [1, 1, 1])
+        self.assertEqual({self.record()[f]['issue'] for f in together}, {issue['url']})
+        # Kept without a title, each is an issue of its own.
+        self.assertNotEqual(self.record()[fp['By itself']]['issue'], issue['url'])
+
     def test_apply_records_each_created_issue_as_filed(self):
         wt = self.worktree('linked')
         self.plan('linked-run', wt, 'First one.', 'Second one.')

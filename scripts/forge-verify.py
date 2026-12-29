@@ -57,6 +57,7 @@ import time
 _SCRIPTS = str(Path(__file__).resolve().parent)
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
+import forge_git  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
 
@@ -231,7 +232,7 @@ def run_stoppable(argv: list[str], stopped=None, **kwargs) -> tuple[int, bytes, 
 
 
 def _git(checkout: str, *args: str, env: dict | None = None, stopped=None) -> str:
-    rc, out, err = run_stoppable(['git', '-C', checkout, *args], stopped, env=env)
+    rc, out, err = run_stoppable(forge_git.command('-C', checkout, *args), stopped, env=env)
     if rc != 0:
         raise RuntimeError(f'git {" ".join(args)}: {_text(err)}')
     return _text(out)
@@ -727,7 +728,6 @@ class Verification:
                 os.killpg(pgid, 0)
             except (ProcessLookupError, PermissionError):
                 return False
-            return True
         return forge_proc.group_alive(pgid)
 
     # the whole verification ------------------------------------------------------------
@@ -872,9 +872,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     def interrupt(signum, frame):
         verification.stop = True
 
-    signal.signal(signal.SIGTERM, interrupt)
-    signal.signal(signal.SIGINT, interrupt)
-    forge_proc.install_signal(forge_proc.SIGBREAK, interrupt)
+    forge_proc.on_stop(interrupt)
     return verification.run()
 
 

@@ -29,6 +29,7 @@ PARALLEL = ROOT / 'scripts' / 'forge-parallel.sh'
 PLAN_FLAGS = ('--planner', 'sol', '--plan', 'always', '--dwarf', 'sol', '--qa', 'opus', '--explore', '0', '--no-memory')
 sys.path.insert(0, str(ROOT / 'scripts'))
 
+import forge_proc  # noqa: E402
 import forge_registry  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location('forge_run', FRONT)
@@ -91,7 +92,7 @@ class PlanTests(FrontDoorCase):
         self.assertTrue(shown['run_id'])
         self.assertEqual([(t['id'], t['deps'], t['files'], t['dwarf'], t['qa'], t['wave']) for t in shown['tasks']],
                          [('a', [], ['a.txt'], 'sol', 'opus', 1), ('b', [], ['b.txt'], 'sol', 'opus', 1)])
-        self.assertEqual((shown['waves'], shown['groups']), (1, []))
+        self.assertEqual((shown['waves'], shown['groups'], shown['screens']), (1, [], None))
         self.assertEqual(shown['start']['argv'], ['forge', 'run', 'start', str(plan)])
         # Nobody watches the run it starts: it waits out a limit.
         self.assertEqual(shown['run_command']['argv'], [str(PARALLEL), 'run', str(plan), '--infra-retries', '5', '--max-parallel', '2'])
@@ -102,6 +103,19 @@ class PlanTests(FrontDoorCase):
         self.assertIn('auto: dispatching the planner', (plan / 'plan.log').read_text())
         # The plan is registered, as every plan is, so forge-ui lists it.
         self.assertIn(str(real), forge_registry.runs_registry(self.repo).read_text())
+
+    def test_it_says_how_the_reviews_see_the_pages_of_the_project(self):
+        (self.repo / 'App.tsx').write_text('x\n')
+        (self.repo / 'package.json').write_text('{"scripts": {"dev": "vite"}}')
+        self.git('add', '-A')
+        self.git('commit', '-qm', 'pages')
+        self.env['FORGE_BROWSER'] = sys.executable
+        plan, shown = self.planned(task('a', files=['App.tsx']), task('b'))
+        self.assertEqual({key: shown['screens'][key] for key in ('by', 'offer', 'tasks', 'unasked')},
+                         dict(by=None, offer='npm run dev', tasks=['a'], unasked=[]))
+        self.git('config', 'forge.screens', 'npm run dev')
+        shown = self.state(self.front('show', plan))['screens']
+        self.assertEqual((shown['by'], shown['start'], shown['tasks']), ('server', 'npm run dev', ['a']))
 
     def test_show_names_the_groups_of_a_plan(self):
         plan, shown = self.planned(task('a'), task('b'), args=('--groups', 'waves'))
@@ -334,10 +348,10 @@ class StandTests(unittest.TestCase):
             self.assertEqual(front.describe(self.plan)['state'], 'waiting')
 
     def test_a_command_has_its_exit_code(self):
-        def ends(*_):
+        def ends(*_, **__):
             self.done.write_text('5\n')
             return False
-        with mock.patch.object(front, 'alive', ends):
+        with mock.patch.object(front.forge_proc, 'record_runs', ends):
             told = front.launched(dict(pid=os.getpid(), done=str(self.done)))
         self.assertEqual((told['exit'], told['alive']), (5, False))
 
@@ -460,11 +474,11 @@ class AfterTests(FrontDoorCase):
 
     def test_what_is_refused_at_once_says_why(self):
         plan = self.over()
-        (self.repo / 'mine.txt').write_text('not committed\n')
+        (self.repo / 'base.txt').write_text('not committed\n')
         refused = self.front('integrate', plan, '--approved')
         self.assertEqual(refused.returncode, 2, refused.stderr)
         self.assertIn('working tree is dirty', refused.stderr)
-        self.assertIn('mine.txt', refused.stderr)
+        self.assertIn('base.txt', refused.stderr)
         self.assertEqual(self.state(refused)['after']['integrate']['exit'], 2)
 
     def test_a_git_that_holds_the_repository_is_waited_for_and_named(self):
@@ -550,8 +564,7 @@ class DiscardTests(FrontDoorCase):
         self.assertEqual(gone.returncode, 0, gone.stderr)
         self.assertLess(time.time() - started, 30)
         self.assertFalse(plan.exists())
-        with self.assertRaises(ProcessLookupError):
-            os.killpg(pid, 0)
+        self.assertFalse(forge_proc.group_alive(pid))
 
     def test_discard_keeps_a_plan_that_ran(self):
         plan, _ = self.planned(task('a'), task('b'))

@@ -399,7 +399,7 @@ def _dataset_occurrences(hist, runs_here):
                                 reviewer=review.get('reviewer'), verdict=review.get('verdict'), at=review.get('ts'),
                                 id=None, severity='P%d' % sev if isinstance(sev, int) else None,
                                 confidence=item.get('status'), location=match.group(0) if match else None,
-                                summary=head.strip()[:240], text=head, fp=fingerprint(head), superseded=superseded,
+                                summary=F.headline(head), text=head, fp=fingerprint(head), superseded=superseded,
                                 href=None))
     return out
 
@@ -758,6 +758,7 @@ class Screen:
                 row['fileable'] = (issue is not None and row['status'] in ('open', 'to-file')
                                    and row['source'] == 'run')
                 row['origin'] = issue.get('origin') if issue else None
+                row['filed'] = (issue.get('filed') if issue else None) or None
             rows.sort(key=lambda r: (_SEVERITIES.index(r['severity']) if r['severity'] in _SEVERITIES else 9, -(r['at'] or 0)))
             notes = []
             if hist is None:
@@ -772,8 +773,10 @@ class Screen:
                 notes.append('issue states could not be read from GitHub: filed findings may show as open')
             if modules is None or record is None:
                 notes.append('the finding record could not be read')
+            named = (listing or {}).get('repo')     # where an issue would go; '' for a repository GitHub does not have
             return dict(id=pid, rows=rows, notes=notes, runs=len(p['runs']), dataset_runs=len(gone),
-                        computed=now, available=F.available(), issues_online=online, issues_read_at=read_at)
+                        computed=now, available=F.available(), issues_online=online, issues_read_at=read_at,
+                        repo=named if isinstance(named, str) else None)
 
     def memories(self, catalog, pid, learnings, history, refresh=False, now=None):
         now = time.time() if now is None else now

@@ -153,6 +153,11 @@ describe('what comes from outside', () => {
     await studio.back()
     await Promise.all([remove(studio, [entry]), studio.back()])
     expect([...studio.marked]).toEqual(['icons/a.svg'])
+    // An open one goes with no word about it: nobody else took it away.
+    toast.mockClear()
+    await studio.open('icons/a.svg')
+    await Promise.all([remove(studio, [entry]), studio.reload()])
+    expect([studio.place, studio.doc, [...studio.marked], told()]).toEqual(['gallery', null, ['icons/b.svg'], []])
   })
 
   it('keeps the folders of a picked one, without what nobody means', async () => {

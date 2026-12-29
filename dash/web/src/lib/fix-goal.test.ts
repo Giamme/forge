@@ -119,6 +119,18 @@ describe('the goal of a fix for a final review', () => {
     expect(reviewGoal(run(null), []).split('\n\n')).toHaveLength(2)
   })
 
+  it('has a long finding whole, in its entry of the list, and leaves alone what is for a person to decide', () => {
+    const text = (head: string, words: string) => `- [P1][${head}] src/cart.py:12 — ${words} {reach=main origin=new evidence=ran}`
+    const long = `${'The total is rounded for each line. '.repeat(12)}\n\nIt shows with three lines.`
+    const goal = reviewGoal(run(null), [
+      finding({ summary: `${text('CONFIRMED', long).slice(0, 239)}…`, text: text('CONFIRMED', long), location: 'src/cart.py:12' }),
+      finding({ severity: 'P3', status: 'DECISION', location: null, summary: 'Should an empty cart be kept?', text: '' }),
+    ])
+    expect(goal).toContain(`- **P1** in \`src/cart.py:12\`: ${'The total is rounded for each line. '.repeat(12)}\n  It shows with three lines.\n\n`)
+    expect(goal).not.toContain('reach=')
+    expect(goal.endsWith('What it leaves for a person to decide, so leave it as it is:\n\n- **P3**: Should an empty cart be kept?')).toBe(true)
+  })
+
   it('is about the review that asks for them', () => {
     const integration = (state: string, at: number) => ({ base: null, accepted: null, integrations: [{ name: 'integrate-9-1', at, ended: at, state, branch: 'main', commit: null, conflicts: [] }] })
     const final_review = { name: 'final-review-5-1', at: 5 } as RunDetail['final_review']

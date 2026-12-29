@@ -9,7 +9,9 @@ import { clearDesk } from '@/lib/chat-desk'
 import type { Chat } from '@/lib/chats'
 import type { CommandState } from '@/lib/commands'
 import { FakeWebSocket } from '@/test/fakes'
+import { SCAN } from '@/test/models'
 import { renderPanel } from '@/test/panel'
+import { findModel } from '@/test/pick-model'
 import { focusPanel } from '@/workbench/panel-focus'
 import ChatPanel from './chat'
 import { Composer } from './chat-parts'
@@ -67,6 +69,7 @@ async function panel(ui: React.ReactNode, { values = {}, routes = {} }: { values
     values: { 'newrun.chat': 'c1', ...values },
     routes: {
       '/app/setup': SETUP,
+      '/app/models': SCAN,
       [PATH]: chat(),
       'POST /app/chats/c1/say': record('say', chat({ state: 'replying' })),
       'POST /app/chats/c1/goal': record('goal', chat({ state: 'drafting' })),
@@ -206,8 +209,7 @@ describe('Chat', () => {
 
   it('drafts the goal with the model picked for the next message', async () => {
     const { posts } = await panel(<ChatPanel />)
-    await userEvent.click(await screen.findByRole('button', { name: /^Model\s*opus\s*high/ }))
-    await userEvent.type(await screen.findByRole('textbox', { name: 'Another model' }), 'sol{Enter}')
+    await findModel(await screen.findByRole('button', { name: /^Model\s*opus\s*high/ }), 'sol')
     await userEvent.click(screen.getByRole('button', { name: 'Draft the goal' }))
     await waitFor(() => expect(posts).toEqual([{ path: 'goal', body: { model: 'sol:medium' } }]))
   })
@@ -280,8 +282,7 @@ describe('Chat', () => {
     fireEvent.click(within(said).getByText('What it said'))
     expect(await within(said).findByRole('group', { name: 'The end of its log' })).toHaveTextContent('forge: claude exited 1')
 
-    await userEvent.click(screen.getByRole('button', { name: /^Model\s*opus\s*high/ }))
-    await userEvent.type(await screen.findByRole('textbox', { name: 'Another model' }), 'sol{Enter}')
+    await findModel(screen.getByRole('button', { name: /^Model\s*opus\s*high/ }), 'sol')
     await userEvent.click(within(said).getByRole('button', { name: 'Try again' }))
     // At once, though forge takes a moment: the failure is gone, the message is not said twice, the model thinks.
     expect(screen.queryByText('Claude stopped with an error.')).toBeNull()

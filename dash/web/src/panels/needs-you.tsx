@@ -111,6 +111,16 @@ export function NeedsYouList({ needs, only: asked = null }: { needs: Needs; only
   )
 }
 
+// Keys are the keys of one item. Several items have the same ones: what each is about (of) names their group, for somebody
+// who goes from key to key and does not see the words above them.
+function Keys({ of, children }: { of: string; children: ReactNode }) {
+  return (
+    <div role="group" aria-label={of} className="flex flex-wrap items-center gap-1.5 pl-[19px]">
+      {children}
+    </div>
+  )
+}
+
 // NoPlanItem is a goal that came to no plan: why, and the key that plans it again.
 function NoPlanItem({ plan }: { plan: Plan }) {
   const now = useNow(30_000) / 1000
@@ -130,14 +140,14 @@ function NoPlanItem({ plan }: { plan: Plan }) {
           </From>
         }
       />
-      <div className="flex flex-wrap gap-1.5 pl-[19px]">
+      <Keys of={planTitle(plan)}>
         <Button size="sm" variant="outline" disabled={!again} onClick={() => again?.()}>
           Plan again
         </Button>
         <Button size="sm" variant="ghost" onClick={() => discard(plan)}>
           Discard
         </Button>
-      </div>
+      </Keys>
     </li>
   )
 }
@@ -165,7 +175,7 @@ function ApprovalItem({ run, mine, onAside }: { run: RunSummary; mine?: Plan; on
           </From>
         </div>
       </div>
-      <div className="flex flex-wrap gap-1.5 pl-[19px]">
+      <Keys of={runTitle(run)}>
         <Button size="sm" variant="outline" onClick={() => store.openPlan(run.key)}>
           Review plan
         </Button>
@@ -177,7 +187,7 @@ function ApprovalItem({ run, mine, onAside }: { run: RunSummary; mine?: Plan; on
             Discard
           </Button>
         )}
-      </div>
+      </Keys>
     </li>
   )
 }
@@ -203,12 +213,12 @@ function StoppedItem({ run: summary, onAside }: { run: RunSummary; onAside: () =
           </From>
         }
       />
-      <div className="flex flex-wrap items-center gap-1.5 pl-[19px]">
+      <Keys of={runTitle(summary)}>
         {live.value && next && <ActKeys run={live.value} next={next} main="outline" />}
         <Button size="sm" variant="ghost" onClick={onAside} title="Take it off this list until the run changes">
           Not now
         </Button>
-      </div>
+      </Keys>
     </li>
   )
 }

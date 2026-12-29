@@ -2,22 +2,29 @@
 // at once whatever GitHub would merge now, also with --auto: so a pull request is only told to wait that does wait.
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import '../../../internal/extensions/kit/controls.js'
+import { add, around, bad, good, own as jobsOf, step } from './ci-runs.js'
 import { NOW, shopBridge } from './github-world.js'
-import { $, $$, app, button, emit, item, last, press, quiet, stage, until, words } from './page-app.js'
+import { $, $$, app, button, emit, forge, item, last, press, quiet, stage, until, words } from './page-app.js'
 
 vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
 vi.mock('../../../internal/extensions/kit/forge-kit.js', async () => ({ forge: (await import('./page-app.js')).forge }))
 
 let shop
 let n = 0
-// pull opens one of them: rules are what main wants, repo what the repository allows, and about what is changed of it.
-async function pull(number, { rules, repo, about, tab = 'talk' } = {}) {
+// pull opens one of them: rules are what main wants, repo what the repository allows, about what is changed of it, and
+// jobs those that ran on it in place of its own.
+async function pull(number, { rules, repo, about, jobs, tab = 'talk' } = {}) {
   window.page.how = null
   app.shop = shop = shopBridge('github', { project: { id: `p${++n}`, name: 'shop', root: '/work/shop' } })
   const { data } = shop.world
   Object.assign(data.repo, repo)
   if (rules) data.repo.rules.main = rules
-  Object.assign(shop.world.pull(number), about)
+  const one = Object.assign(shop.world.pull(number), about)
+  if (jobs) {
+    const { sha } = one.commits.at(-1)
+    for (const run of data.runs) if (run.sha === sha) run.sha = '0'.repeat(40)
+    add(data, { branch: one.head, sha, event: 'pull_request', jobs: jobsOf(...jobs) })
+  }
   await emit('project.changed', shop.project)
   await quiet()
   await window.page.open({ kind: 'pr', number }, { tab })
@@ -70,6 +77,23 @@ describe('a pull request', () => {
     expect(line('2 checks of 4 failed')[2]).toBe('unit (ubuntu) and unit (macos). main does not need them.')
   })
 
+  it('names all of its checks together where they are in one state', async () => {
+    const slow = around(step(7200, ['It is being made.'])) // begun an hour ago
+    for (const [jobs, said] of [
+      [[['unit', 1, bad('No')], ['lint', 1, bad('No')]], 'Both checks failed'],
+      [[['unit', 1, slow]], 'The check still runs'],
+      [[['unit', 1, good], ['lint', 1, good], ['types', 1, good]], 'All 3 checks passed'],
+    ]) {
+      await pull(29, { rules: {}, jobs })
+      expect(lines().map(([, title]) => title)).toContain(said)
+      window.page.tab('checks')
+      await quiet()
+      expect(words($('.checks > .sum'))).toBe(said)
+    }
+    await pull(29, { rules: {}, jobs: [['unit', 1, slow], ['lint', 1, good]], tab: 'checks' })
+    expect(words($('.checks > .sum'))).toBe('1 running, 1 passed of 2 checks')
+  })
+
   it('names the checks that its branch needs and that say nothing yet', async () => {
     const rules = { approvals: 1, checks: ['Tests passed', 'lint'] }
     await pull(30, { rules })
@@ -90,7 +114,7 @@ describe('a pull request', () => {
     for (const run of shop.world.data.runs) if (run.sha === shop.world.pull(30).commits.at(-1).sha) run.sha = '0'.repeat(40)
     await window.desk.refresh()
     await quiet()
-    expect(words($('.checks > .sum'))).toBe('2 not reported yet of 2 checks')
+    expect(words($('.checks > .sum'))).toBe('Neither check has reported yet')
     window.page.tab('talk')
     await until(() => expect(lines()[1]).toEqual(['hollow-amber', '2 checks have not reported yet', 'Tests passed and lint. main needs them to pass.']))
   })
@@ -228,6 +252,30 @@ describe('a merge', () => {
     expect(item('Merge commit: ').checked).toBe(true)
     press('Merge', $('.head-row'))
     await until(() => expect(last()).toMatch(/^gh pr merge 30 --merge /))
+  })
+
+  it('leaves the branch of this computer as it was, which the page says until that one has it too', async () => {
+    window.page.behind.again = 10
+    await pull(30)
+    press('Merge', $('.head-row'))
+    await until(() => expect(words($('#merged li'))).toBe('Your own main does not have it yetA run that starts now would not see it.Bring it up to date'))
+    press('Bring it up to date', $('#merged'))
+    expect(forge.terminal.open).toHaveBeenLastCalledWith({ line: 'git pull', title: 'Bring main up to date' })
+    shop.world.pulls() // what the line does, once the person pressed Enter
+    await until(() => expect($('#merged li')).toBeNull())
+    expect(words($('#merged'))).toContain('Its branch fix/login is still on GitHub.')
+  })
+
+  it('says nothing of a branch that has it, or that is not on this computer', async () => {
+    await pull(23)
+    expect([words($('.pill')), $('#merged li')]).toEqual(['Merged', null])
+    await pull(30, { about: { base: 'release' } })
+    shop.world.data.branches.push({ name: 'release', sha: 'e'.repeat(40) })
+    shop.world.merge(shop.world.pull(30))
+    await window.desk.load({ kind: 'pr', number: 30 }, { again: true })
+    await until(() => expect(words($('.pill'))).toBe('Merged'))
+    await quiet()
+    expect($('#merged li')).toBeNull()
   })
 
   it('goes into the queue of a branch that has one, which merges it in its own way', async () => {

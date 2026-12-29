@@ -181,7 +181,7 @@ class ReaderTests(unittest.TestCase):
 
     def test_settings_profile_is_the_frozen_profile_or_null(self):
         plan = F.make_plan(self.base)
-        frozen = {key: F.FROZEN_PROFILE[key] for key in ('name', 'level', 'overridden')}
+        frozen = dict({key: F.FROZEN_PROFILE[key] for key in ('name', 'level', 'overridden')}, final_reviewer=None)
         data = detail(plan)
         self.assertEqual(data['settings']['profile'], frozen)
         self.assertFalse(any(item.startswith('profile.json') for item in data['warnings']))
@@ -204,7 +204,8 @@ class ReaderTests(unittest.TestCase):
             'name': 'lite', 'level': 'repo', 'body': {'policy': {'timeout': 1}},
             'shadowed': [], 'frozen_at': '2025-10-16T07:33:20Z', 'overridden': ['policy.timeout']}))
         data = detail(solo)
-        self.assertEqual(data['settings']['profile'], {'name': 'lite', 'level': 'repo', 'overridden': ['policy.timeout']})
+        self.assertEqual(data['settings']['profile'],
+                         {'name': 'lite', 'level': 'repo', 'overridden': ['policy.timeout'], 'final_reviewer': None})
         self.assertFalse(any(item.startswith('profile.json') for item in data['warnings']))
 
     def test_the_profile_forge_freezes_reads_with_its_overridden_keys(self):
@@ -212,12 +213,12 @@ class ReaderTests(unittest.TestCase):
         sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
         from forge_decide import profiles
         chosen = {'name': 'balanced', 'level': 'builtin', 'shadowed': [],
-                  'body': {'routing': {'qa': {'any': ['opus']}}, 'policy': {'timeout': 5}}}
+                  'body': {'routing': {'qa': {'any': ['opus']}, 'final_reviewer': 'opus:high'}, 'policy': {'timeout': 5}}}
         plan = F.make_plan(self.base)
         self.write(plan / 'profile.json', json.dumps(profiles._record(chosen, {'routing.qa.any'})))
         data = detail(plan)
         self.assertEqual(data['settings']['profile'],
-                         {'name': 'balanced', 'level': 'builtin', 'overridden': ['routing.qa.any']})
+                         {'name': 'balanced', 'level': 'builtin', 'overridden': ['routing.qa.any'], 'final_reviewer': 'opus:high'})
         self.assertFalse(any(item.startswith('profile.json') for item in data['warnings']))
 
     def test_missing_optional_files(self):
@@ -1162,6 +1163,11 @@ class ReaderTests(unittest.TestCase):
             self.assertEqual(reader['trail'][1]['reason'], 'review')
             self.assertTrue(any('unknown retry source' in warning for warning in data['warnings']))
 
+    def test_forge_ui_knows_every_reason_that_forge_records(self):
+        script = Path(__file__).resolve().parents[2] / 'scripts' / 'forge-parallel.sh'
+        words = re.search(r'^record_retry_source\(\) .*?case "\$src" in ([a-z|]+)\)', script.read_text(), re.M | re.S)
+        self.assertEqual(set(words[1].split('|')), reader._RETRY_SOURCES)
+
 
 class WholeRunTests(unittest.TestCase):
     """Who reads every task of a run: its page, its environment, its files and its findings."""
@@ -1368,11 +1374,63 @@ class StopRecordTests(unittest.TestCase):
         # Left from an earlier stop: this one is for another reason.
         F.write(self.plan / 'tasks/page/decision.md', 'reasons: cap\n')
         self.assertNotIn('outside', self.read()[1]['page']['decision'])
+
+    def test_a_file_of_another_task_says_what_has_become_of_it(self):
+        F.write(self.plan / 'tasks/page/status', 'NEEDS_DECISION\n')
+        F.write(self.plan / 'tasks/page/decision.md', 'reasons: plan\nThe review wants a change elsewhere.\n')
+        of_graph = dict(path='src/graph.py', owner='graph')
+        F.write(self.plan / 'tasks/page/outside.json', json.dumps([
+            dict(of_graph, owner_status='RUNNING', waits='owner'),
+            dict(of_graph, owner_status='MERGED', came_in=[{'task': 'graph', 'commit': '1a2b3c4d5e6f'}, {'task': None, 'commit': '0f'},
+                                                           {'task': 'graph'}, 'nothing']),
+            dict(of_graph, owner_status='PENDING', waits='rain', came_in={'task': 'graph'})]))
+        self.assertEqual(self.read()[1]['page']['decision']['outside'], [
+            dict(of_graph, owner_status='RUNNING', waits='owner'),
+            dict(of_graph, owner_status='MERGED', came_in=[dict(task='graph', commit='1a2b3c4d5e6f'), dict(task=None, commit='0f')]),
+            dict(of_graph, owner_status='PENDING')])
+
+    def test_a_task_that_waits_for_the_work_of_another_asks_nobody(self):
+        F.write(self.plan / 'tasks/page/status', 'NEEDS_DECISION\n')
+        F.write(self.plan / 'tasks/page/decision.md', 'reasons: plan\nThe review wants a change elsewhere.\n')
+        F.write(self.plan / 'tasks/page/escalation.stop', '2\topus:high\n')
+        F.write(self.plan / 'tasks/graph/status', 'RUNNING\n')
+        of_graph = dict(path='src/graph.py', owner='graph', owner_status='RUNNING')
+        came = dict(path='src/server.py', owner='server', owner_status='MERGED', came_in=[dict(task='server', commit='1a2b3c4d5e6f')])
+
+        def page(*files):
+            F.write(self.plan / 'tasks/page/outside.json', json.dumps(files))
+            listed = {task['id']: task['status'] for task in summarize(self.plan)['task_statuses']}
+            task = self.read()[1]['page']
+            self.assertEqual(listed['page'], task['status'])
+            self.assertNotIn('awaits', task)
+            return task
+        waits = page(dict(of_graph, waits='owner'), dict(of_graph, path='docs/graph.md', waits='owner'), came)
+        self.assertEqual((waits['status'], waits['waiting']), ('AWAITING', dict(kind='owner', on=['graph'], stopped=[])))
+        self.assertEqual((waits['decision']['reasons'], len(waits['decision']['outside'])), (['plan'], 3))      # one may decide before
+        F.write(self.plan / 'tasks/graph/status', 'FAIL\n')
+        self.assertEqual(page(dict(of_graph, waits='owner'))['waiting'], dict(kind='owner', on=['graph'], stopped=['graph']))
+        # Nothing of it comes by itself: the owner starts after this task, has changed the file already, or is no task here.
+        for files in ([dict(of_graph, waits='task')], [came], [dict(of_graph, owner='elsewhere', waits='owner')], []):
+            self.assertEqual(page(*files)['status'], 'NEEDS_DECISION', files)
+        F.write(self.plan / 'tasks/page/decision.md', 'reasons: cap\n')     # the list is of an earlier stop
+        self.assertEqual(page(dict(of_graph, waits='owner'))['status'], 'NEEDS_DECISION')
+
+    def test_what_came_in_and_does_not_go_with_the_work_says_why(self):
+        F.write(self.plan / 'tasks/page/status', 'NEEDS_DECISION\n')
+        F.write(self.plan / 'tasks/page/decision.md', 'reasons: plan\nThe review wants a change elsewhere.\n')
+        F.write(self.plan / 'tasks/page/overtaken.why', "it does not merge with this task's work, which changes src/page.py too\n")
+        self.assertNotIn('unmerged', self.read()[1]['page']['decision'])        # of no file that the review asks for
+        F.write(self.plan / 'tasks/page/outside.json', json.dumps([
+            dict(path='src/graph.py', owner='graph', owner_status='MERGED', came_in=[dict(task='graph', commit='1a2b3c4d5e6f')])]))
+        self.assertEqual(self.read()[1]['page']['decision']['unmerged'], "it does not merge with this task's work, which changes src/page.py too")
+
+    def test_a_damaged_list_of_those_files_is_told_and_takes_nothing_else(self):
+        F.write(self.plan / 'tasks/page/status', 'NEEDS_DECISION\n')
         F.write(self.plan / 'tasks/page/decision.md', 'reasons: plan\n')
         F.write(self.plan / 'tasks/page/outside.json', '{not json')
         data, tasks = self.read()
         self.assertNotIn('outside', tasks['page']['decision'])
-        self.assertIn('tasks/page/outside.json: not JSON', data['warnings'])
+        self.assertEqual(data['warnings'].count('tasks/page/outside.json: not JSON'), 1)
 
     def test_the_attempt_cap_without_a_plan_file_zero_and_a_bad_value(self):
         F.write(self.plan / 'tasks/page/decisions.tsv', F.tsv([(1760621000, 2, 'retry=3', '')]))
@@ -1489,6 +1547,24 @@ class SummaryExtensionTests(unittest.TestCase):
         os.utime(self.plan, (1000, 1000))   # the folder itself changed, as the files in it did
         after = summarize(self.plan)
         self.assertEqual((after['worked'], after['updated']), (122.0, before['updated']))
+
+    def test_a_run_of_a_terminal_that_the_app_takes_in_keeps_the_time_it_worked_there(self):
+        (self.plan / 'integration.base').write_text('0' * 40 + '\n')
+        for name, at in (('integration.base', 1000), ('tasks/page/merged', 1500), ('tasks/reader/merged', 1700),
+                         ('verification.status', 1790), ('results.tsv', 1800)):
+            (self.plan / name).write_text('x\n') if not (self.plan / name).exists() else None
+            os.utime(self.plan / name, (at, at))
+        self.assertIsNone(summarize(self.plan)['worked'])         # no command of its own yet: created and updated tell
+        (self.plan / 'integrate-90000.log').write_text('')        # a day later, and at work
+        self.assertEqual(summarize(self.plan)['worked'], 800.0)
+        (self.plan / 'integrate-90000.done').write_text('0\n')
+        os.utime(self.plan / 'integrate-90000.done', (90003, 90003))
+        self.assertEqual(summarize(self.plan)['worked'], 803.0)
+        # A run that the app began: what it left came after its first command.
+        (self.plan / 'run-900.log').write_text('')
+        (self.plan / 'run-900.done').write_text('0\n')
+        os.utime(self.plan / 'run-900.done', (1801, 1801))
+        self.assertEqual(summarize(self.plan)['worked'], 904.0)
 
 
 class TaskSummaryTests(unittest.TestCase):

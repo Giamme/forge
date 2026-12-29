@@ -15,7 +15,7 @@ export function PointMenu({ point, onClose, children }: { point: Point; onClose:
   const [closed, setClosed] = useState<Point | null>(null) // the point it was closed at: another opens it again
   return (
     <DropdownMenu open={closed !== point} onOpenChange={(open) => !open && setClosed(point)} onOpenChangeComplete={(open) => !open && closed === point && onClose()}>
-      <DropdownMenuContent side="bottom" align="start" sideOffset={2} anchor={anchor} container={point.at.ownerDocument.body} className="max-w-80 min-w-52">
+      <DropdownMenuContent side="bottom" align="start" sideOffset={2} sticky anchor={anchor} container={point.at.ownerDocument.body} className="max-w-80 min-w-52">
         {children}
       </DropdownMenuContent>
     </DropdownMenu>

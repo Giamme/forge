@@ -85,6 +85,23 @@ describe('the line', () => {
     expect(await room.order({ ...WANTED, count: 9 }, { until: performance.now() + 60 }).done).toMatchObject({ why: 'late' })
   })
 
+  it('lets go at once of what is stopped or late before it is drawn, whatever is drawn in front of it', async () => {
+    const { room } = world.unseen([painter])
+    let go
+    painter.hold = () => new Promise((done) => (go = done))
+    const first = room.order(WANTED)
+    await until(() => expect(go).toBeDefined())
+    const over = [room.order(WANTED), room.order(WANTED, { until: performance.now() + 20 }), room.order(WANTED, { signal: AbortSignal.abort() })]
+    const last = room.order({ ...WANTED, seed: 9 })
+    room.stop(over[0].id)
+    expect(await Promise.all(over.map((one) => one.done))).toEqual(['stopped', 'late', 'stopped'].map((why) => ({ drawing: null, refs: [], why })))
+    expect(room.orders).toEqual([first, last])
+    painter.hold = null
+    go()
+    await last.done
+    expect(painter.asked.map(({ seed }) => seed)).toEqual([7, 9])
+  })
+
   it('keeps what was drawn when the next one fails, and has the engine begin anew', async () => {
     const { room } = world.unseen([painter])
     painter.hold = () => painter.asked.length === 2 && (painter.wrong = 'The graphics card went away.')
@@ -154,6 +171,16 @@ describe('the library', () => {
     const refs = await many(room, 3)
     await Promise.all(refs.map((ref) => library.set([ref], (picture) => (picture.star = true))))
     expect((await readsOf(library)).pictures.map(({ picture }) => picture.star)).toEqual([true, true, true])
+  })
+
+  it('has a picture once, also where two pages drew it', async () => {
+    const { room, library } = world.unseen([painter])
+    const [ref] = await many(room, 2)
+    await library.set([ref], (picture) => (picture.star = true))
+    const { drawing, picture } = library.find(ref)
+    const { pictures: _, ...known } = drawing
+    await library.add(known, { n: 1, seed: picture.seed, path: 'pictures/other.png' })
+    expect((await readsOf(library)).drawings.map(({ pictures }) => pictures.map(({ n, path, star }) => [n, path === 'pictures/other.png', star]))).toEqual([[[1, true, true], [2, false, undefined]]])
   })
 
   it('brings back what was deleted, where it was', async () => {
@@ -237,6 +264,180 @@ describe('the door between the pages', () => {
     await until(() => expect(library.drawings).toHaveLength(1))
     await later()
     expect(painter.asked).toHaveLength(1)
+  })
+})
+
+describe('what a person ordered', () => {
+  const never = () => new Promise(() => {})
+  const NOTE = 'wanted.json'
+  const noted = () => (world.own.has(NOTE) ? JSON.parse(world.own.text(NOTE)) : null)
+  const asked = ({ asked: some }) => some.map(({ words, seed }) => [words, seed])
+  const stages = ({ room }) => room.orders.map(({ stage, n }) => [stage, n])
+  // holdsAt has the painter come no further than the first step of its so many picture, and ends has the window of the page
+  // close there, once that is noted.
+  const holdsAt = (times) => void (painter.hold = () => painter.asked.length >= times && never())
+  async function ends(page, times) {
+    await until(() => expect(painter.asked).toHaveLength(times))
+    await until(() => expect(noted().orders[0].stage).toBe('draws'))
+    page.close()
+  }
+  const anotherDay = () => world.own.put(NOTE, JSON.stringify({ ...noted(), when: Date.now() - 86_400_000 }))
+
+  it('goes on in the next page where one was at it a moment ago', async () => {
+    holdsAt(2)
+    const page = world.unseen([painter])
+    const asks = new Background(world.bridge)
+    const id = await asks.ask('draw', { ...WANTED, count: 3 })
+    await asks.ask('draw', { ...WANTED, words: 'A blue cup', sent: 'A blue cup' })
+    await ends(page, 2)
+    const next = new Painter()
+    let go
+    next.hold = () => (next.hold = null, new Promise((done) => (go = done)))
+    const { library } = world.unseen([next])
+    // Whoever asks what is being drawn hears of them from the first word on.
+    expect((await asks.ask('stands')).orders.map((one) => [one.id === id, one.n, one.refs])).toEqual([[true, 2, [`${id}-1`]], [false, 1, []]])
+    go()
+    await until(() => expect(library.drawings.map(({ words, pictures }) => [words, pictures.map(({ n, seed }) => [n, seed])])).toEqual([['A blue cup', [[1, 7]]], [WANTED.words, [[1, 7], [2, 8], [3, 9]]]]))
+    expect(asked(next)).toEqual([[WANTED.sent, 8], [WANTED.sent, 9], ['A blue cup', 7]])
+    expect(world.toasts).toEqual([])
+    await until(() => expect(noted()).toBeNull())
+  })
+
+  it('waits for the person where the page ended longer ago, and says so once', async () => {
+    holdsAt(2)
+    const asks = new Background(world.bridge)
+    let page = world.unseen([painter])
+    const id = await asks.ask('draw', { ...WANTED, count: 2 })
+    await ends(page, 2)
+    anotherDay()
+    const next = new Painter()
+    for (const _ of [1, 2]) {
+      page = world.unseen([next])
+      await until(() => expect(stages(page)).toEqual([['left', 2]]))
+      await later()
+      expect(world.toasts).toEqual([{ title: '“A red kettle on a table” is not done', description: 'The window that drew went away. In Imagine, Go on draws the rest.', lamp: 'amber' }])
+      page.close()
+    }
+    page = world.unseen([next])
+    expect(next.asked).toEqual([])
+    expect(await asks.ask('goOn', { id })).toBe(id)
+    await until(() => expect(page.library.drawings[0].pictures).toHaveLength(2))
+    expect(asked(next)).toEqual([[WANTED.sent, 8]])
+    await until(() => expect([page.room.orders, noted()]).toEqual([[], null]))
+    expect(await asks.ask('goOn', { id })).toBeNull()
+  })
+
+  it('stays where it is under a picture at which one page after the other ended', async () => {
+    holdsAt(1)
+    const asks = new Background(world.bridge)
+    let page = world.unseen([painter])
+    await asks.ask('draw', WANTED)
+    await asks.ask('draw', { ...WANTED, words: 'A blue cup' })
+    for (const times of [1, 2, 3]) {
+      await ends(page, times)
+      if (times === 3) painter.hold = null
+      page = world.unseen([painter])
+    }
+    await until(() => expect(stages(page)).toEqual([['left', 1]]))
+    await until(() => expect(page.library.drawings.map(({ words }) => words)).toEqual(['A blue cup']))
+    expect(world.toasts.map(({ description }) => description)).toEqual(['The page that draws ended at it more than once: this computer may have too little memory for it. In Imagine, Go on draws the rest.'])
+  })
+
+  it('is taken up before anything else is done that a page asks for', async () => {
+    holdsAt(1)
+    const asks = new Background(world.bridge)
+    let page = world.unseen([painter])
+    await asks.ask('draw', WANTED)
+    await ends(page, 1)
+    // It is asked while no page draws, and once more as soon as the next one says that it is there.
+    const early = asks.ask('draw', { ...WANTED, words: 'A blue cup', sent: 'A blue cup' })
+    const { read } = world.own.bridge.files
+    world.own.bridge.files.read = async (what) => (await later(), read(what))
+    page = world.unseen([new Painter()])
+    await early
+    await until(() => expect(page.library.drawings.map(({ words }) => words)).toEqual(['A blue cup', WANTED.words]))
+  })
+
+  it('is noted again while it is drawn, and no longer once it is stopped', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const passes = () => vi.advanceTimersByTime(10_000)
+    holdsAt(1)
+    const { room } = world.unseen([painter])
+    const asks = new Background(world.bridge)
+    const id = await asks.ask('draw', WANTED)
+    await until(() => expect(noted()?.orders[0].stage).toBe('draws'))
+    anotherDay()
+    passes()
+    await until(() => expect(Date.now() - noted().when).toBeLessThan(5000))
+    // The painter never hears of it.
+    await asks.ask('stop', { id })
+    await until(() => expect(noted()).toBeNull())
+    passes()
+    await later()
+    expect([stages({ room }), noted()]).toEqual([[['draws', 1]], null])
+  })
+
+  it('is forgotten once the person says so', async () => {
+    holdsAt(1)
+    const asks = new Background(world.bridge)
+    const page = world.unseen([painter])
+    const [one, two] = [await asks.ask('draw', WANTED), await asks.ask('draw', WANTED)]
+    await ends(page, 1)
+    anotherDay()
+    const { room } = world.unseen([new Painter()])
+    await until(() => expect(room.orders).toHaveLength(2))
+    expect(world.toasts[0].title).toBe('2 drawings are not done')
+    await asks.ask('stop', { id: one })
+    await until(() => expect(noted().orders.map(({ id }) => id)).toEqual([two]))
+    await asks.ask('stop', { id: two })
+    await until(() => expect([room.orders, noted()]).toEqual([[], null]))
+  })
+
+  it('has each picture drawn once, also where the note is older than the library', async () => {
+    const { library } = world.unseen([painter])
+    const asks = new Background(world.bridge)
+    const id = await asks.ask('draw', { ...WANTED, count: 2 })
+    await until(() => expect(library.drawings[0]?.pictures).toHaveLength(2))
+    await until(() => expect(noted()).toBeNull())
+    const note = (fields) => world.own.put(NOTE, JSON.stringify({ orders: [{ ...WANTED, id, at: library.drawings[0].at, count: 2, stage: 'ends', n: 1, tries: 0, ...fields }], when: Date.now() }))
+    for (const fields of [{}, { n: 2 }]) {
+      note(fields)
+      const next = world.unseen([painter])
+      await until(() => expect(noted()).toBeNull())
+      expect(next.room.orders).toEqual([])
+      next.close()
+    }
+    expect(painter.asked).toHaveLength(2)
+    // One that the person deleted meanwhile does not come again either.
+    await library.remove([`${id}-2`])
+    note({ count: 3, n: 3 })
+    const { library: now } = world.unseen([painter])
+    await until(() => expect(now.drawings[0].pictures.map(({ n }) => n)).toEqual([1, 3]))
+  })
+
+  it('is noted for the person alone, and a note that does not read is as good as none', async () => {
+    const page = world.unseen([painter])
+    painter.hold = never
+    page.room.order({ ...WANTED, by: 'Claude' }) // its call ends with the page
+    await until(() => expect(painter.asked).toHaveLength(1))
+    await later()
+    expect(noted()).toBeNull()
+    page.close()
+    for (const text of ['{"orders":[{"id":"k3f9","wor', '{"orders":[null,{"id":"k3f9"}]}', 'null']) {
+      world.own.put(NOTE, text)
+      const next = world.unseen([painter])
+      await next.door.opened
+      expect([next.room.orders, world.toasts]).toEqual([[], []])
+      next.close()
+    }
+  })
+
+  it('goes on where nothing can be noted', async () => {
+    world.own.bridge.files.write = async ({ path }) => {
+      if (path === NOTE) throw new Error('There is no room left.')
+    }
+    const { room } = world.unseen([painter])
+    expect((await room.order(WANTED, { lasts: true }).done).refs).toHaveLength(1)
   })
 })
 

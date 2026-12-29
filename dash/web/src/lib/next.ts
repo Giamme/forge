@@ -9,7 +9,9 @@ import type { LampState } from '@/components/forge/states'
 import { NO_CHAIN, type Chain, type Link } from './chain'
 import { finalVerdict, working, type RunDetail, type RunLanding, type TakeIn, type Task, type Verification } from './forge'
 import { findTask, partsLeft, triesOn, withParts } from './parts'
-import { foundIn, foundWords, said, sizeOf } from './results'
+import { notesInWords, pictured, unseenInWords, type Note } from './looks'
+import { letThrough } from './reach'
+import { foundIn, foundWords, leftToYou, said, sizeOf } from './results'
 import { nextOfSolo } from './solo'
 import { splitSaid } from './splits'
 import { allDone, countTasks, isDone, judged, taskLook, verdictOn } from './status'
@@ -37,9 +39,11 @@ export type Act =
   | { do: 'review' }
   | { do: 'take-in' }
   | { do: 'by-hand' } // a terminal with the merge typed
+  | { do: 'catch-up' } // a terminal with the line that brings the user's branch up to date with the server's, which has the work
   | { do: 'commit' } // a terminal with the line that commits what a run of one task left in your files
   | { do: 'sign-in'; harness: string } // a terminal with the harness's own command for it
   | { do: 'see'; tab: 'verification' | 'changes'; label: string; findings?: boolean }
+  | { do: 'look' } // the pictures that forge took of its pages
   | { do: 'read'; task: string; step: string; label: string } // what its dwarf or its reviewer said and did
   | { do: 'task'; task: string }
 
@@ -67,13 +71,14 @@ const BROKEN = new Set(['FAIL', 'ERROR', 'CONFLICT', 'TIMEOUT', 'UNKNOWN', 'INVA
 const ASKS: Record<string, string> = { NEEDS_INPUT: 'has a question', NEEDS_DECISION: 'waits for your decision', EXTERNAL: 'is a step outside forge' }
 
 // heldUp are these tasks and the ones that wait, one after the other, on any of them. One that was split waits for its
-// parts.
+// parts, and one whose review wants a file of another task changed waits for that one.
 function heldUp(all: readonly Task[], ids: readonly string[]): ReadonlySet<string> {
   const held = new Set(ids)
   for (let grown = true; grown; ) {
     grown = false
     for (const task of all) {
-      if (held.has(task.id) || !(task.deps.some((dep) => held.has(dep)) || partsLeft(task).some((part) => held.has(part.id)))) continue
+      const on = [...task.deps, ...partsLeft(task).map((part) => part.id), ...(task.status === 'AWAITING' ? (task.waiting?.on ?? []) : [])]
+      if (held.has(task.id) || !on.some((id) => held.has(id))) continue
       held.add(task.id)
       grown = true
     }
@@ -503,9 +508,12 @@ const AGAIN = 10 // seconds, within which git is asked anew where a run's work i
 const unclear = (run: RunDetail) =>
   finalVerdict(run) === 'INVALIDATED' ? 'The final review does not count: files changed while it read them.' : 'The final review has no clear verdict.'
 
-function finished(run: RunDetail, now: number, landing: RunLanding | null | undefined, { before, then }: Chain): Next {
+function finished(run: RunDetail, now: number, landing: RunLanding | null | undefined, { before, then }: Chain, notes: readonly Note[]): Next {
   const total = countTasks(run).total
   const all = total === 1 ? 'The task is in' : `${total === 2 ? 'Both' : `All ${total}`} tasks are in`
+  const looks: Act[] = pictured(run).length ? [{ do: 'look' }] : []
+  const stands = joined(notesInWords(notes), unseenInWords(run))
+  const see: Act[] = [{ do: 'see', tab: 'changes', label: 'See the changes' }, ...looks]
   const change = landing?.change
   const size = change && sizeOf(change)
   const left = stagesLeft(run)
@@ -515,11 +523,24 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
   const tryFailed = !fails && lastTry(run)?.state === 'checks'
   // What git said before forge took the run in is over the moment that is done.
   const justIn = !!run.landed?.at && now - run.landed.at < AGAIN
-  if (justIn || (landing ? landing.has : run.landed)) {
+  if (justIn || (landing ? landing.has : run.landed && !run.landed.remote)) {
     const branch = (justIn ? null : landing?.branch) ?? run.landed?.branch ?? 'your branch'
     const next = { lamp: 'green', text: total === 1 ? `The run's work is in ${branch}.` : `${all} ${branch}.` } as const
-    if (then && !then.landed) return { ...next, lamp: GOES_ON[then.state].lamp, why: `${quoted(then.title)} ${GOES_ON[then.state].text}`, act: goTo(then), also: [SEE] }
-    return { ...next, why: joined(size, !then && left), ...(left && !then ? { act: { do: 'next-stage' } as const } : {}), also: [SEE] }
+    if (then && !then.landed) return { ...next, lamp: GOES_ON[then.state].lamp, why: `${quoted(then.title)} ${GOES_ON[then.state].text}`, act: goTo(then), also: see }
+    return { ...next, why: joined(size, !then && left), ...(left && !then ? { act: { do: 'next-stage' } as const } : {}), also: see }
+  }
+  // It was merged on the server, as a pull request: the user's own branch gets it from there. A merge of its own would part
+  // the two.
+  const remote = landing ? landing.remote?.branch : run.landed?.branch
+  if (remote) {
+    const on: Act[] = then ? (then.landed ? [] : [goTo(then)]) : left ? [{ do: 'next-stage' }] : []
+    return {
+      lamp: 'green',
+      text: total === 1 ? `The run's work is in ${remote}.` : `${all} ${remote}.`,
+      why: joined(`Your own ${landing?.branch ?? 'branch'} does not have ${total === 1 ? 'it' : 'them'} yet.`, !then && left),
+      act: landing ? { do: 'catch-up' } : undefined,
+      also: [...on, ...see],
+    }
   }
   const held = heldBy(landing)
   if (then) {
@@ -531,7 +552,7 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
       text: `${all}${wrong ? WRONG[wrong](landing?.branch ?? 'your branch') : ''}.`,
       why: `${quoted(then.title)} ${GOES_ON[then.state].text}`,
       act: goTo(then),
-      also: [...(broke && wrong ? [{ do: 'fix', of: wrong } as const] : []), ...(well ? [{ do: 'take-in' } as const] : []), SEE],
+      also: [...(broke && wrong ? [{ do: 'fix', of: wrong } as const] : []), ...(well ? [{ do: 'take-in' } as const] : []), ...see],
     }
   }
   if (fails) {
@@ -546,11 +567,11 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
   const cut = cutOff(run)
   if (cut) {
     const takes = cut.act?.do === 'take-in'
-    return { ...cut, why: held ?? undefined, held: takes && !!held, also: [...(takes || held ? [] : [{ do: 'take-in' } as const]), SEE] }
+    return { ...cut, why: held ?? undefined, held: takes && !!held, also: [...(takes || held ? [] : [{ do: 'take-in' } as const]), ...see] }
   }
   const refused = notStarted(run)
   // What holds it now says more than why forge refused it then.
-  if (refused && !held) return { ...refused, also: refused.act?.do === 'take-in' ? [SEE] : [{ do: 'take-in' }, SEE] }
+  if (refused && !held) return { ...refused, also: refused.act?.do === 'take-in' ? see : [{ do: 'take-in' }, ...see] }
   const tried = unreviewed(run, now) ?? notTaken(run)
   if (tried) return held ? { ...tried, why: joined(tried.why, held), held: tried.act?.do === 'take-in' } : tried
   if (changes) {
@@ -565,7 +586,7 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
   }
   const checked = run.verification_status === 'PASS'
   if (review === 'unclear') {
-    return { lamp: 'hollow-amber', text: unclear(run), why: joined(`${all}${checked ? ' and the checks pass' : ''}.`, held), act: { do: 'review' }, also: [...(held ? [] : [{ do: 'take-in' } as const]), SEE] }
+    return { lamp: 'hollow-amber', text: unclear(run), why: joined(`${all}${checked ? ' and the checks pass' : ''}.`, stands, held), act: { do: 'review' }, also: [...(held ? [] : [{ do: 'take-in' } as const]), ...see] }
   }
   if (change?.files === 0) {
     const next: Act[] = left ? [{ do: 'next-stage' }] : []
@@ -573,16 +594,17 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
   }
   const reviewed = review === 'passed'
   const found = reviewed && foundWords(run.final_review?.findings)
+  const yours = !reviewed && leftToYou(withParts(run.tasks)) // a final review says itself what it leaves
   const well = checked && reviewed ? '. The checks and the final review pass' : checked ? ' and the checks pass' : reviewed ? ' and the final review passes' : ''
   // One key is the way on: the next stage while its goal has one, else its way into the user's branch.
   const way: Act[] = [...(left ? [{ do: 'next-stage' } as const] : []), ...(landing?.gone ? [] : [{ do: 'take-in' } as const])]
   return {
     lamp: 'green',
     text: `${all}${well}.`,
-    why: joined(left, found && `Its reviewer ${found}.`, size, before && !before.landed && `Taking it in brings ${quoted(before.title)} too.`, !checked && !run.verification?.command && 'The run has no checks of its own.', held),
+    why: joined(left, found && `Its reviewer ${found}.`, reviewed && letThrough(run.final_review), yours, stands, size, before && !before.landed && `Taking it in brings ${quoted(before.title)} too.`, !checked && !run.verification?.command && 'The run has no checks of its own.', held),
     act: way[0],
     held: !!held && way[0]?.do === 'take-in',
-    also: [...(held ? [] : way.slice(1)), ...(reviewed || landing?.gone ? [] : [{ do: 'review' } as const]), found ? FINDINGS : SEE, ...(left ? [] : [{ do: 'follow-up' } as const])],
+    also: [...(held ? [] : way.slice(1)), ...(reviewed || landing?.gone ? [] : [{ do: 'review' } as const]), ...(found ? [FINDINGS, ...looks] : see), ...(left ? [] : [{ do: 'follow-up' } as const])],
   }
 }
 
@@ -591,7 +613,9 @@ export function heldBy(landing: RunLanding | null | undefined): string | null {
   if (!landing) return null
   if (landing.gone) return 'Its repository is not where it was.'
   if (!landing.branch) return 'Your repository is on no branch. Switch to the one the work should go into.'
-  if (landing.dirty?.total) return `Commit or stash your own changes first: ${some(landing.dirty.paths, landing.dirty.total)}.`
+  const { total = 0, paths = [], new: news } = landing.dirty ?? {}
+  if (news) return `${total === 1 ? 'A new file of yours is in the way, for the run brings one of that name' : 'New files of yours are in the way, for the run brings some of the same names'}: ${some(paths, total)}. Commit, move or remove yours first.`
+  if (total) return `Commit or stash your own changes first: ${some(paths, total)}.`
   return null
 }
 
@@ -605,11 +629,11 @@ function stuck(run: RunDetail): Next | null {
 }
 
 // nextOf is what comes next on a run, or null when there is nothing to say: its work goes on, or it is the subtasks of a
-// task, which their owner looks after. now is in epoch seconds; landing is where its work would go, once it is done, and
-// chain the runs around it.
-export function nextOf(run: RunDetail, now: number, landing?: RunLanding | null, chain: Chain = NO_CHAIN): Next | null {
+// task, which their owner looks after. now is in epoch seconds; landing is where its work would go, once it is done, chain
+// the runs around it, and notes what stands out on its pages.
+export function nextOf(run: RunDetail, now: number, landing?: RunLanding | null, chain: Chain = NO_CHAIN, notes: readonly Note[] = []): Next | null {
   if (run.removed || run.parent || !countTasks(run).total) return null
-  if (run.kind === 'solo') return nextOfSolo(run, now, landing)
+  if (run.kind === 'solo') return nextOfSolo(run, now, landing, notes)
   if (run.approval === 'waiting') return { lamp: 'hollow-red', text: 'The plan waits for your approval.', why: 'Nothing runs before that.', act: { do: 'plan', label: 'Review plan' }, also: [] }
   if (run.approval === 'failed') return { lamp: 'red', text: 'The planning failed.', why: 'New run has what the planner said.', act: { do: 'plan', label: 'See the plan' }, also: [] }
   const cut = run.at_work && SPLITS.has(run.at_work.command) ? splits(run) : null
@@ -620,5 +644,5 @@ export function nextOf(run: RunDetail, now: number, landing?: RunLanding | null,
   if (held) return cut ? { ...held, why: joined(held.why, cut.text) } : held
   if (cut) return cut
   if (working(run)) return atWork(run, now)
-  return allDone(run) ? finished(run, now, landing, chain) : stopped(run, now)
+  return allDone(run) ? finished(run, now, landing, chain, notes) : stopped(run, now)
 }

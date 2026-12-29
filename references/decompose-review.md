@@ -23,7 +23,8 @@ forge decides the verdict from the findings, at a blocking threshold: `P2` unles
 severity, blocks: a PASS that lists one becomes FAIL. A CONFIRMED finding below the threshold
 never blocks: a FAIL made only of those is accepted, and either way they are recorded in
 `known_issues.md`, which `forge issues` and the sweep pick up. PLAUSIBLE findings never block.
-`--qa-threshold P3` (or `none`) makes every CONFIRMED finding block.
+`--qa-threshold P3` (or `none`) makes every CONFIRMED finding block. In a final review a CONFIRMED
+finding with `reach=unusual` does not block either, unless it is a P0 or the threshold is P3.
 
 The runner accepts only a standalone verdict on the final nonempty line (the shared parser
 also tolerates the dash gloss the prompt prints after each verdict, trailing whitespace and
@@ -75,7 +76,8 @@ the task's base plus only the change's test-path files (tests, their fixtures an
 then runs `.forge/verify-subset` (a per-file test command that contains `{files}`, such as
 `pytest -q {files}` or `npm test -- {files}`; it is a separate file from `.forge/verify` because
 there is no general way to restrict an arbitrary command to a file list) once per new or
-edited test file in each. Every file gets one result in
+edited test file in each. Bash runs it, as it runs `.forge/verify`, and what it leaves at work ends
+with it. Every file gets one result in
 `tasks/<id>/failfirst.json` (solo: `<run>/failfirst.json`):
 
 - `proven`: passes with the change, fails without it;
@@ -151,13 +153,22 @@ review that ends in a verdict, forge compares the copy's tracked content with th
   tree must equal the tree the reviewer left, so what merges is what it checked. `changes.diff`,
   the reviewed commit and the fingerprint then describe the attempt and the fix together. A new
   file counts once the reviewer has `git add`ed it; untracked files never do.
+- **Taken and read again**: more than `FORGE_FIX_MAX_LINES` changed lines (200; `0` for every repair) do not
+  merge on the word of the reviewer that made them. When the task passed, the same attempt gets a second
+  review, without the implementer: its prompt has the first review's findings and the repair as a diff of its own, and
+  it judges the whole task. It goes to another model of the plan's reviewer list (the implementer's model counts, since it
+  did not write that part), and to the task's own reviewer, in a new session, where no other can do it.
+  `attempts.tsv` has two rows for that attempt: `INVALIDATED` for the first review, then what the second came to. When
+  the task failed, the next attempt starts from the repair and its review reads both.
 - **Left**: the reply marks no finding `[FIXED]`, so nobody says the changes are a repair: a test run
   rewrote a lockfile or a snapshot, say. They stay in the copy, and the verdict stands.
-- **Refused**: more than `FORGE_FIX_MAX_LINES` changed lines (200), a path that the task does not
+- **Refused**: a second repair over that limit in one attempt, a path that the task does not
   declare and the attempt did not change, anything under `.forge/`, a new file that the fix begins to use
   but the reviewer never added to git, a copy that no longer holds the
   reviewed change, or a patch that does not apply. The attempt stays as it was, and every `[FIXED]`
-  finding in `qa.last` is `[CONFIRMED]` again, so the gate reads it as open.
+  finding in `qa.last` is `[CONFIRMED]` again, so the gate reads it as open. A retry is told where the
+  reviewer's change is (`retry_findings.fixes.diff`) and goes on from it, except from a copy that no
+  longer held the reviewed change.
 
 `FIXED` findings do not count for the gate. A finding left `CONFIRMED` at the threshold or worse
 still fails the task; its retry starts from the fixed change and is told so. One marked
@@ -170,8 +181,9 @@ has to pass needs them open. Compatibility is no reason to leave one: the safe w
 and the old one stays behind a setting.
 `known_issues.md` keeps it, and the run's report lists it under "for you to decide". A review that stops
 without a verdict gives nothing to take. `tasks/<id>/review.fixes` holds the outcome,
-`review.fixes.diff` the change, and the dataset records a `review_fixes` event. No second reviewer
-reads the fix. A shadow reviewer of the same attempt is not asked to fix anything.
+`review.fixes.diff` the change, `review.fixes.tsv` the outcome of every attempt, and the dataset records a
+`review_fixes` event. A task accepted while nobody has read a large repair has that said in its `known_issues.md`.
+A shadow reviewer of the same attempt is not asked to fix anything.
 `plan --no-review-fixes` turns it off.
 
 ### Implementer session (opt-in)
@@ -304,7 +316,7 @@ regressions as findings. It passes when at least one finding is fixed and there 
 regression. When a fix task merges, its review's lines go to `tasks/<id>/sweep.outcome.json`, and
 `forge issues` leaves out what it fixed (`swept` in `--json`). Each finding that review marked fixed
 also gets a `fixed` record, actor `sweep`, reason `sweep <task>`, and the merge commit when
-`<plan>/accepted.integration` is 7 to 40 lowercase hex characters. A fix task that fails leaves its
+`<plan>/accepted.integration` is 7 to 64 lowercase hex characters. A fix task that fails leaves its
 findings for `forge issues` and does not fail the run. The run's summary says what each round fixed,
 and the whole-run review that follows reads the sweep's changes like any other task's.
 

@@ -1,5 +1,5 @@
 // menu.js: what the app's own menu offers at a line, at a script and at a sound.
-import { block, people, sayBy, someone } from '../doc/cast.js'
+import { people, sayBy, someone } from '../doc/cast.js'
 import { itemOf, speaker } from '../doc/edit.js'
 import { copied, line, other, PAUSE } from '../doc/script.js'
 
@@ -42,12 +42,14 @@ export function lineMenu(studio, ids, word, { page, another, save }) {
         return { id: fresh.id, at: 0 }
       }),
   })
-  const by = (who) => ({ title: who(script), checked: some.every((item) => item.who === who(script)), run: () => studio.edit('Change who speaks', (now) => sayBy(now, some.map(({ id }) => id), who(now))) })
+  // Only these lines: a speaker's name has the way to all that they say there without a break (who.js).
+  const give = (who) => studio.edit('Change who speaks', (now) => sayBy(now, some.map(({ id }) => id), who(now)))
+  const by = (name) => ({ title: name, checked: some.every((item) => item.who === name), run: () => give(() => name) })
   return [
     model.ready && { title: 'Play from here', icon: 'play', keys: 'Ctrl Enter', run: () => studio.play(one) },
     model.ready && some.length === 1 && { title: 'Play only this', run: () => studio.play(one, { only: true }) },
     model.ready && null,
-    some.length && { title: 'Said by', icon: 'users', disabled: readOnly, items: [...people(script).map((name) => by(() => name)), null, { title: 'Somebody else', run: () => studio.edit('Change who speaks', (now) => sayBy(now, whole ? some.map(({ id }) => id) : block(now, one), someone(now))) }] },
+    some.length && { title: 'Said by', icon: 'users', disabled: readOnly, items: [...people(script).map(by), null, { title: 'Somebody else', run: () => give(someone) }] },
     some.length && { title: 'Silence after it', icon: 'timer', disabled: readOnly, items: pauseMenu(studio, some.map(({ id }) => id)) },
     word && { title: `Say “${word.length > 24 ? `${word.slice(0, 23)}…` : word}” another way`, icon: 'book-a', disabled: studio.locked, run: () => another(word) },
     null,

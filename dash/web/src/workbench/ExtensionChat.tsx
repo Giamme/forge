@@ -123,7 +123,7 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
           chips={
             <ModelChip
               model={model}
-              models={models.map(specWithEffort).includes(model) || !model ? models : [model, ...models]}
+              models={models}
               disabled={busy}
               onPick={(spec) => {
                 changeDesk(place, { model: specWithEffort(spec) })

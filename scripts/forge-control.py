@@ -142,6 +142,7 @@ import forge_legacy  # noqa: E402
 import forge_models  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
+import forge_sandbox  # noqa: E402
 import forge_side  # noqa: E402
 import forge_split  # noqa: E402
 
@@ -441,20 +442,20 @@ def require_task(rows, task):
 
 
 def is_live(plan):
-    """scheduler.live names a live process. Nothing probes schedule.lock: a probe could fail a starting run."""
+    """scheduler.live names a live process."""
     try:
-        live = json.loads(read_file(plan, 'scheduler.live') or '')
-        return forge_proc.still_running(live['pid'], live.get('id'))
-    except (ValueError, KeyError, TypeError, AttributeError):
+        return forge_proc.record_runs(json.loads(read_file(plan, 'scheduler.live') or ''), os.path.join(plan, 'schedule.lock'))
+    except ValueError:
         return False
 
 
 def holder_of(plan, name='schedule.holder'):
     """The forge command at work on the plan, from what each one that takes the plan lock writes down: {command, pid, at,
-    id}. None when none is. A solo run names itself in pipeline.holder."""
+    id, space}. None when none is. A solo run names itself in pipeline.holder."""
     try:
         holder = json.loads(read_file(plan, name) or '')
-        if holder['command'].isidentifier() and forge_proc.still_running(holder['pid'], holder.get('id')):
+        lock = os.path.join(plan, name.partition('.')[0] + '.lock')
+        if holder['command'].isidentifier() and forge_proc.record_runs(holder, lock):
             return holder
     except (ValueError, KeyError, TypeError, AttributeError):
         pass
@@ -1218,6 +1219,7 @@ def cmd_models(args):
         doctor(spec, 'qa')
     result = dict(changed=[], kept={})
     given = dict(dwarf=0, qa=0)      # how many of each pool's specs are given out: they go round over the whole tree
+    models = forge_models.registry_rows()
 
     def rewrite(prefix, here, text):
         lines, changed, kept, d_i, q_i = text.split('\n'), [], {}, given['dwarf'], given['qa']
@@ -1233,7 +1235,7 @@ def cmd_models(args):
                 cells[4] = dwarfs[d_i % len(dwarfs)]
                 d_i += 1
             if qas:
-                cells[5] = qas[q_i % len(qas)]
+                cells[5] = forge_models.reviewer_for(qas, q_i, cells[4], models)      # not the model that writes it, as in `plan`
                 q_i += 1
             if cells != before:
                 lines[i] = '\t'.join(cells)
@@ -1266,7 +1268,6 @@ def cmd_models(args):
             value = ';'.join(x for x in (f'dwarf={args.dwarf}' if dwarfs else '', f'qa={args.qa}' if qas else '') if x)
             audit(plan, args.actor, 'models', None, args.tier, value, None, tasks=[c['task'] for c in result['changed']])
     controls = show(plan, load(args.plan)[1])
-    models = forge_models.registry_rows()
     labels = {s: forge_models.describe(s, models) for s in (dwarfs or []) + (qas or [])}
     if args.json:
         json.dump(dict(ok=True, changed=dict(action='models', task=None, key=args.tier, value=value, previous=None),
@@ -2556,7 +2557,7 @@ def main(argv=None) -> int:
         print(f'forge control: {error}', file=sys.stderr)
         return 3
     except OSError as error:
-        print(f'forge control: {error}', file=sys.stderr)
+        print(f'forge control: {forge_sandbox.words(error, args.plan)}', file=sys.stderr)
         return 1
 
 

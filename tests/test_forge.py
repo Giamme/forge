@@ -77,6 +77,10 @@ if sc.get('detached'):
 # 'half': what the implementer has written by then, as one that is stopped in the middle of its work.
 if sc.get('half') and not qa: pathlib.Path(name).write_text(sc['half']+'\\n')
 if sc.get('sleep'): time.sleep(sc['sleep'])
+# 'until': a file that something else makes, waited for at most 60 s, so that two tasks end in the order a test needs.
+if sc.get('until'):
+ waited = time.time() + 60
+ while time.time() < waited and not os.path.exists(sc['until']): time.sleep(0.05)
 # 'continue_fails': the harness cannot continue the session it was asked to (exit 1, as claude does).
 if cont is not None and sc.get('continue_fails'):
  sys.stderr.write('No conversation found with session ID: '+cont+'\\n'); sys.exit(1)
