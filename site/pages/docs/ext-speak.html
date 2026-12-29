@@ -1,0 +1,48 @@
+<!--
+title: Speak
+description: Speak, an extension of Forge's dashboard app: ten voices that run on your computer. Write a script, hear it, save it with captions, listen to a document, or have Forge tell you when a run ends.
+source: dash/extensions/speak/README.md
+area: extensions
+side: Speak, from the index
+-->
+<h1>Speak</h1>
+<p class="lede">A small studio for spoken words, with ten voices that run on your computer. Write a script, hear it, and save it into the project as a sound with captions.</p>
+<figure class="shot module">
+  <img class="in-dark" src="../assets/app/ext-speak.webp" width="1240" height="775" alt="Speak: a script for two voices, each line with its sound, while it plays.">
+  <img class="in-light" src="../assets/app/ext-speak-light.webp" width="1240" height="775" alt="Speak: a script for two voices, each line with its sound, while it plays.">
+  <figcaption><b>A script</b><span>Who speaks, what they say, and its sound under each line.</span></figcaption>
+</figure>
+
+<h2>Get it</h2>
+<pre>forge dash ext add speak</pre>
+<p><strong>Get the voices</strong> then fetches them once: Kale TTS 1 tiny, 111 MB, Apache-2.0. They need no graphics card, work with the network off, and nothing that you write leaves your computer.</p>
+
+<h2>What you can do</h2>
+<dl class="terms">
+  <dt>Say something</dt><dd>Type or paste a text and press Enter. In a dialogue each person gets a voice.</dd>
+  <dt>Write a script</dt><dd>Its sound is made while you write, so Play begins at once, and the word that is said stands out.</dd>
+  <dt>Say a name right</dt><dd>A word that the voices guess has a dotted line. Press it, and write how it sounds.</dd>
+  <dt>Save the sound</dt><dd>As <code>.ogg</code> or <code>.wav</code>, in one file or one for each line, with captions that say who speaks.</dd>
+  <dt>Listen to a document</dt><dd>Any <code>.md</code> or <code>.txt</code> of the project, read without its code and its tables.</dd>
+  <dt>Let Forge tell you</dt><dd>Under <strong>Announcements</strong>: that a run ended, or has a question for you. All of it is off at first.</dd>
+</dl>
+
+<h2>The file</h2>
+<p>A script is Markdown in the project's <code>voice/</code> folder. Anybody can write one by hand:</p>
+<pre>---
+cast: Host = Kenzie, Guest = Owen
+file: assets/voice/welcome.ogg
+---
+# Welcome
+
+Host: Welcome to the shop.
+
+[pause 1]
+
+Guest: And who does the work?</pre>
+
+<h2>With the Narrator</h2>
+<p><strong>Write with AI</strong> opens a chat with the Narrator. It writes and changes scripts, makes the sounds, and tells the voices how a name is said, each as one step that you can take back.</p>
+
+<h2>What it does not do</h2>
+<p>It reads English only, in British and American voices, and copies nobody's. It mixes no music: save a <code>.wav</code> and take it into an editor for that. Its files say of themselves that a computer's voices made them.</p>

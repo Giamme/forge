@@ -1,0 +1,36 @@
+<!--
+title: Model
+description: Model, an extension of Forge's dashboard app: build 3D models from shapes, by hand and with your AI, give them materials, light and motion, and take them out as a .glb.
+source: dash/extensions/model/README.md
+area: extensions
+side: Model, from the index
+-->
+<h1>Model</h1>
+<p class="lede">Build 3D models by hand and with your AI: a lamp, a robot, a game's props, a logo as a sign. Take them out as a <code>.glb</code> that browsers, game engines and Blender open.</p>
+<figure class="shot module">
+  <img class="in-dark" src="../assets/app/ext-model.webp" width="1240" height="775" alt="Model: a small robot put together from shapes, its parts on the left and its light on the right.">
+  <img class="in-light" src="../assets/app/ext-model-light.webp" width="1240" height="775" alt="Model: a small robot put together from shapes, its parts on the left and its light on the right.">
+  <figcaption><b>A small robot</b><span>Every part is a shape with a size and a material.</span></figcaption>
+</figure>
+
+<h2>Get it</h2>
+<pre>forge dash ext add model</pre>
+<p>It needs no account and no download beside itself, and works with the network off.</p>
+
+<h2>What you can do</h2>
+<dl class="terms">
+  <dt>Begin</dt><dd>Say what to build, open a starter, or bring a <code>.glb</code>, <code>.gltf</code>, <code>.obj</code> or <code>.svg</code>.</dd>
+  <dt>Build</dt><dd>Put shapes together, round their edges, bend and hollow them, join them, or cut one out of another. Each keeps its parts, so you can still move the hole.</dd>
+  <dt>Give it a look</dt><dd>44 ready materials, from walnut to neon, six kinds of light all around, and lamps of your own.</dd>
+  <dt>Have it move</dt><dd>Ten ready movements such as nod, spin and bounce, or your own keys in a timeline.</dd>
+  <dt>Take it out</dt><dd>As <code>.glb</code>, as <code>.stl</code> for a printer, as a picture, or as a picture that moves for a README.</dd>
+</dl>
+
+<h2>A model is a file you can read</h2>
+<p><code>models/&lt;name&gt;/scene.json</code> says "a cylinder, 7.5 cm wide, red", and not a million numbers. Change its radius next week, see that in a diff, and take it back. A run's page shows the models that it changed, before and after.</p>
+
+<h2>With the Modeller</h2>
+<p>The Modeller has your means, in 25 tools, and knows what you have picked: "make this one of brass" is enough. It takes pictures of its work from any side, and is told what hangs in the air.</p>
+
+<h2>What it does not do</h2>
+<p>It has no brush to sculpt with, does not move single corners of a mesh, and has no bones. Those are for Blender, which opens the <code>.glb</code>.</p>
