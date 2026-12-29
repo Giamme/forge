@@ -101,8 +101,23 @@ export default function AgentsPanel() {
   )
 }
 
-// The row is a table's from 720 px on (with a column per harness here), else a name with its lines under it.
-const GRID = '@min-[720px]:grid-cols-[minmax(0,1fr)_minmax(0,170px)_repeat(var(--harnesses),108px)]'
+// The row is a table's, with a column per harness here, where the name and its skills have room beside them: with up to
+// three harnesses that is sooner. Else it is a name with its lines under it. (Tailwind reads class names as they are
+// written, so each is written out.)
+const WIDE = {
+  few: {
+    row: '@min-[720px]:grid-cols-[minmax(0,1fr)_minmax(0,170px)_repeat(var(--harnesses),108px)]',
+    cells: '@min-[720px]:contents',
+    hidden: '@min-[720px]:sr-only',
+    begins: '@min-[720px]:first-letter:uppercase',
+  },
+  many: {
+    row: '@min-[1080px]:grid-cols-[minmax(0,1fr)_minmax(0,170px)_repeat(var(--harnesses),108px)]',
+    cells: '@min-[1080px]:contents',
+    hidden: '@min-[1080px]:sr-only',
+    begins: '@min-[1080px]:first-letter:uppercase',
+  },
+}
 
 function Group({
   title,
@@ -127,15 +142,16 @@ function Group({
   empty?: string
   muted?: boolean
 }) {
+  const wide = harnesses.length > 3 ? WIDE.many : WIDE.few
   return (
     <section aria-label={title}>
-      <div className={cn('group-head grid grid-cols-1 items-baseline gap-x-3', GRID)}>
+      <div className={cn('group-head grid grid-cols-1 items-baseline gap-x-3', wide.row)}>
         <h2 className="m-0 flex items-baseline gap-2 text-body font-semibold text-ink-strong">
           {title}
           <span className="mono-meta text-muted-foreground">{agents.length}</span>
         </h2>
         {agents.length > 0 && (
-          <span aria-hidden="true" className="hidden label-small text-muted-foreground @min-[720px]:contents">
+          <span aria-hidden="true" className={cn('hidden label-small text-muted-foreground', wide.cells)}>
             <span>Skills</span>
             {harnesses.map((h) => (
               <span key={h} className="mono-code">
@@ -163,7 +179,7 @@ function Group({
                 disabled={muted}
                 className={cn(
                   'grid w-full cursor-pointer grid-cols-1 items-center gap-x-3 gap-y-1 border-b border-rule/60 px-3 py-2 text-left disabled:cursor-default',
-                  GRID,
+                  wide.row,
                   on ? 'tile-on' : !muted && 'hover:bg-ink/[0.03]',
                   muted && 'opacity-60',
                 )}
@@ -184,13 +200,13 @@ function Group({
                 <span className={cn('truncate text-[12px] text-ink-2', skills.length > 0 && 'font-mono')} title={skills.join(', ')}>
                   {skills.join(', ') || (unread ? '' : 'No skills')}
                 </span>{' '}
-                <span className="flex flex-wrap gap-x-3 gap-y-0.5 @min-[720px]:contents">
+                <span className={cn('flex flex-wrap gap-x-3 gap-y-0.5', wide.cells)}>
                   {!agent.error &&
                     harnessLines(view.draftOf(agent), harnesses, view, catalogue).map((line) => (
                       <Fragment key={line.harness}>
                         <span title={`${line.harness}: ${line.text}${line.skips.map((s) => ` Without ${s.skill}: it ${s.why}.`).join('')}`} className="inline-flex items-center gap-1.5 text-[12px] text-ink-2">
                           <Lamp state={line.tone === 'ok' ? 'green' : line.tone === 'warn' ? 'hollow-amber' : 'red'} decorative />
-                          <span className="@min-[720px]:sr-only">{line.harness}</span> <span className="@min-[720px]:first-letter:uppercase">{line.short}</span>
+                          <span className={wide.hidden}>{line.harness}</span> <span className={wide.begins}>{line.short}</span>
                         </span>{' '}
                       </Fragment>
                     ))}
