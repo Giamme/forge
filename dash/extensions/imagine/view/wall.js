@@ -209,6 +209,7 @@ export class Wall {
   order(order, width) {
     const { studio } = this
     const { id, words, count, stage, n, step = 0, steps = 0, read = 0, by, began, engine } = order
+    if (stage === 'left') return this.left(order)
     const waits = stage === 'waits'
     const pace = studio.library.pace[engine]
     const reads = stage === 'reads'
@@ -225,6 +226,15 @@ export class Wall {
         return html`<div class="tile" ?data-now=${now && !made} style=${`width: ${wide}px`}>${src ? html`<img src=${src} alt="" ?data-becomes=${!made}>` : nothing}${now && !made ? html`<fd-progress value=${steps ? step / steps : nothing} label="How far it is"></fd-progress>` : nothing}</div>`
       })}</div>
       ${began && Date.now() - began > 60_000 && !steps && !waits ? html`<p class="fd-caption">At it for ${lasts((Date.now() - began) / 1000)}.</p>` : nothing}
+    </section>`
+  }
+
+  // left is an order whose window went away before it was done. The pictures that it has are on the wall with the others.
+  left({ id, words, count, n }) {
+    const { studio } = this
+    const key = (title, icon, run, variant = nothing) => html`<button type="button" class="fd-key" data-variant=${variant} data-size="small" ?disabled=${studio.locked} @click=${run}><fd-icon name=${icon} size="12"></fd-icon>${title}</button>`
+    return html`<section class="order" aria-label=${`Not done: ${titleOf(words)}`}>
+      <header class="bar"><fd-lamp state="hollow-amber" label="Waits for you"></fd-lamp><h2>${titleOf(words, 80)}</h2><small role="status">${n > 1 ? `${n - 1} of ${count} drawn` : 'Not drawn yet'}. The window that drew went away.</small><span class="fd-spacer"></span>${key('Forget', 'x', () => studio.stop(id), 'ghost')}${key('Go on', 'play', () => studio.goOn(id))}</header>
     </section>`
   }
 
