@@ -204,6 +204,9 @@ def prompt(plan: Path, gid: str, threshold) -> str:
             out += [_finding_text(f, blocks) for f in loose] + ['']
     for task in members:
         out += _member(plan, repo, task, tasks.get(task, []), gdir, current, earlier, history) + ['']
+    screens = _read(gdir / 'screens.txt').strip('\n')
+    if screens:
+        out += [screens, '']
     raw_mins = _read(plan / 'qa_test_minutes').strip()
     test_minutes = int(raw_mins) if raw_mins.isdigit() else None
     # #264: each member's `## Out of scope` entries bind the review, numbered `<task>.<n>`.

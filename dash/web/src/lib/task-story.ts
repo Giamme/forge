@@ -154,7 +154,8 @@ export function triesOf(task: Task, now: number): Try[] {
     const trail = trails.find((t) => t.attempt === n)
     const mine = ran.filter((step) => step.attempt === n && !step.purpose && !step.shadow)
     const whole = ofTheWhole({ attempt: n }, task)
-    const latest = (role: string) => mine.filter((step) => step.role === role).sort((a, b) => (b.started ?? 0) - (a.started ?? 0))[0]
+    const newest = (role: string) => mine.filter((step) => step.role === role).sort((a, b) => (b.started ?? 0) - (a.started ?? 0))
+    const latest = (role: string) => newest(role)[0]
     const running = mine.some((step) => step.state === 'running')
     const verdict = verdictOn(task, n)
     const end: { lamp: LampState; words: string } = running
@@ -173,7 +174,8 @@ export function triesOf(task: Task, now: number): Try[] {
       spec: whole ? null : (trail?.dwarf ?? latest('dwarf')?.model?.spec ?? null),
       ...end,
       findings: trail?.findings?.confirmed ?? 0,
-      repair: repairWords(latest('qa') ?? {}, 'Its reviewer'),
+      // A second review of the same try may only have read what the first one repaired.
+      repair: repairWords(newest('qa').find((step) => step.repair) ?? {}, 'Its reviewer'),
       time: taskTime({ executions: mine, status: task.status }, now),
       dwarf: latest('dwarf')?.id ?? null,
       qa: latest('qa')?.id ?? null,
@@ -246,7 +248,7 @@ export function repairWords({ repair }: Pick<Execution, 'repair'>, who = 'It'): 
   if (!repair) return undefined
   const what = `${who} repaired ${repair.findings > 1 ? `${repair.findings} findings` : repair.findings ? 'a finding' : 'what it found'} itself`
   if (!repair.taken) return ended(`${what}, but forge did not take that: ${repair.why}`)
-  return `${what}${repair.lines ? `, in ${counted(repair.lines, 'line')}` : ''}.`
+  return `${what}${repair.lines ? `, in ${counted(repair.lines, 'line')}` : ''}.${repair.unread ? ' No other reviewer has read that yet.' : ''}`
 }
 
 // ownWord is a reviewer's own word in a sentence, where forge took its review for something else. Where forge did not take

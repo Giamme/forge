@@ -148,7 +148,8 @@ export const Execution = obj('Execution', {
   findings: nullable(FindingsSummary),
   purpose: optional(literal('merge')), // it puts a task's finished work together with what merged before it
   // What became of what this reviewer repaired itself: `findings` of them, `files` and `lines` that forge took, or why not.
-  repair: optional(obj('repair', { taken: bool, findings: int, files: nullable(int), lines: nullable(int), why: nullable(str) })),
+  // `unread`: too much of it to go in on its word alone, and no other review has read it yet.
+  repair: optional(obj('repair', { taken: bool, findings: int, files: nullable(int), lines: nullable(int), why: nullable(str), unread: optional(bool) })),
 })
 export type Execution = Infer<typeof Execution>
 

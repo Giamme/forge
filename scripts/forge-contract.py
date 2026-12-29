@@ -21,10 +21,11 @@ Subcommands, stdlib only, no network:
   retro --role dwarf|qa|planner|review
       Prints the retro-note instruction. Most tasks have nothing to say. Only the
       dwarf's text mentions writing .forge/retro-inbox.jsonl when a hard blocker hits.
-  gate --verdict PASS|FAIL|UNKNOWN --qa-last FILE [--threshold Pn|none] [--known-issues OUT]
+  gate --verdict PASS|FAIL|UNKNOWN --qa-last FILE [--kind KIND] [--threshold Pn|none] [--known-issues OUT]
       Prints ONE tab-separated line
           decision <TAB> worst_confirmed <TAB> n_confirmed <TAB> n_unlabelled <TAB> n_below <TAB> reason
-      (reason is findings, tests, or -) and, when findings were tolerated, writes them to OUT.
+      (reason is findings, tests, or -) and, when findings were tolerated, writes them to OUT. --kind final
+      is the gate of a whole run's review (see Final reviews below); every other kind has the same gate.
   unfix --qa-last FILE --why TEXT
       Prints the reply with each finding marked [Pn][FIXED] turned back into CONFIRMED, for a
       reviewer's repair (qa --fixes) that forge did not take.
@@ -46,6 +47,13 @@ and P2 block and only P3 is tolerated; `P0` means only P0 blocks; `P3` means eve
 blocks (nothing is ever tolerated). There is always one: unset (None or "") means
 DEFAULT_THRESHOLD, P2, and `none` (any case) means P3, nothing tolerated.
 
+Final reviews. The review of a whole run (kind `final`) reads work that has passed a review task by task, and its
+FAIL holds all of it back. So one of the facts below counts there: a CONFIRMED finding with `reach=unusual` does not
+block unless it is a P0 or the threshold is P3. It takes a state that neither ordinary use nor somebody outside
+brings about (a file of the project itself damaged by hand, a built-in replaced, timing that hardly ever comes up).
+What somebody outside can bring about is `reach=hostile`, a word that only this review's prompt has, and blocks like
+any other. Three final reviews in a row refused a run that way, the last a change of 63 lines, for three such P2s.
+
 The gate. A finding is BLOCKING when it is CONFIRMED with a severity at the threshold or
 worse, CONFIRMED with no severity, or UNSTATED with a severity at the threshold or worse.
 PLAUSIBLE findings never block, and neither do DECISION ones: a fixing reviewer (`qa --fixes`) marks
@@ -59,7 +67,7 @@ finding severities. decision is one of:
     are reported;
   - `accept` when ALL of these hold: the verdict is FAIL; no failing tests are reported;
     at least one CONFIRMED or DECISION finding exists (a FAIL with none stays a FAIL); n_unlabelled == 0;
-    every CONFIRMED finding carries a P0-P3 label strictly less severe than the threshold; and no
+    every CONFIRMED finding carries a P0-P3 label and none is BLOCKING; and no
     DECISION finding is a P0: data loss or a security hole that the reviewer fails the change for is
     not merged before the person who asked has decided;
   - `keep` otherwise, and always for UNKNOWN.
@@ -81,7 +89,7 @@ Fields: worst_confirmed is the most severe label among CONFIRMED labelled findin
 (`-` if none); n_confirmed counts CONFIRMED findings; n_unlabelled counts CONFIRMED
 findings with no recognisable severity, plus located findings carrying a severity but
 no CONFIRMED/PLAUSIBLE tag at all (neither can ever be tolerated); n_below counts
-CONFIRMED labelled findings strictly below the threshold, and DECISION ones. They are the tolerated ones,
+the CONFIRMED labelled findings that do not block, and DECISION ones. They are the tolerated ones,
 listed in OUT whenever n_below >= 1, whatever the decision.
 
 Parsing. The reply is cut into finding blocks. A block starts at a bullet (`-`, `*`,
@@ -97,9 +105,10 @@ line (`[P2]`, `(P2)`, `**P2**`, `P2:`, `P2 -` or a standalone `P2`; uppercase on
 
 Facts (#119). A finding may end its first line (or, wrapped, its last) with
 `{reach=main|realistic|unusual origin=new|existing evidence=ran|traced|suspected|seen}` (seen: a UI
-task's captures showed it, #272). They are
-recorded in shadow and decide nothing: the gate never reads them, and `split_facts` cuts the
-suffix for readers that show the line. A missing or malformed suffix changes nothing. A group
+task's captures showed it, #272; a final review also has `reach=hostile`). They are
+recorded in shadow and decide nothing, but for the reach in a final review (above): no other gate reads
+them, and `split_facts` cuts the suffix for readers that show the line. Without one, or with one that
+cannot be read, a finding is judged by its severity alone. A group
 review may put `{tasks=…}` on that same line; the facts are still read when that brace follows
 them, and still when the facts brace is what closes the line. `{outside=…}` is cut the same
 way, on its own or beside `{tasks=…}`, in either order.
@@ -361,18 +370,36 @@ _SEVERITY = [
     '  P3  minor: cosmetic, naming, nit-level correctness',
     'End the first line of every finding with three facts about it, in braces, in this form:',
     '  - [P1][CONFIRMED] path/file.py:123 — what breaks {reach=realistic origin=new evidence=traced}',
+]
+_REACH = [
     '  reach     main (the main path), realistic (realistic input),',
     '            or unusual (an unusual or hostile state)',
+]
+# In a final review the reach counts (see "Final reviews" above), so what `unusual` stands for comes apart there: what
+# somebody outside can do must still hold a run back, and what nobody brings about must not. The refused runs' reviews
+# called both unusual, and most of theirs began with a file of the project itself that somebody had damaged by hand.
+_REACH_IN_FINAL = [
+    '  reach     main (the main path), realistic (realistic input), hostile (somebody outside can',
+    '            bring it about: with a request, an upload, a link, a document they send), or',
+    "            unusual (neither use nor anybody outside brings it about: one of the project's own",
+    '            files damaged or swapped by hand, a built-in replaced, code that calls this against',
+    '            its contract, timing that hardly ever comes up)',
+]
+_OTHER_FACTS = [
     '  origin    new (this change introduced it), or existing (it was there before the change)',
     '  evidence  ran (you ran it and saw it break), traced (you traced it in the code),',
     '            or suspected',
-    'The facts are recorded for measurement only: they change neither the severity nor what blocks.',
+]
+_FACTS_RECORDED = ['The facts are recorded for measurement only: they change neither the severity nor what blocks.']
+_REACH_COUNTS = [
+    'The reach decides together with the severity what blocks, as said below. The other two facts',
+    'are recorded for measurement only.',
 ]
 
 # The three facts of #119, recorded in shadow beside each finding's severity and confidence. They go
 # at the END of the first line, never after the tags: `forge issues` would read a third tag as part
 # of the location, and forge-ui strips only two.
-FACTS = {'reach': ('main', 'realistic', 'unusual'), 'origin': ('new', 'existing'),
+FACTS = {'reach': ('main', 'realistic', 'hostile', 'unusual'), 'origin': ('new', 'existing'),
          'evidence': ('ran', 'traced', 'suspected', 'seen')}
 
 # Group review (#140) attributes each finding to a member. The facts brace above is a different
@@ -462,6 +489,16 @@ def _out_of_scope_clause(entries) -> list:
     return _OUT_OF_SCOPE + rows if rows else []
 
 
+def _reach_counts(rank: int, kind: str) -> bool:
+    """Whether the gate reads a finding's reach: in a final review, unless its threshold lets nothing through."""
+    return kind == 'final' and rank < len(SEVERITIES) - 1
+
+
+def _severity_clause(rank: int, kind: str) -> list:
+    return (_SEVERITY + (_REACH_IN_FINAL if kind == 'final' else _REACH) + _OTHER_FACTS
+            + (_REACH_COUNTS if _reach_counts(rank, kind) else _FACTS_RECORDED))
+
+
 def _threshold_clause(rank: int, kind: str = 'task') -> list:
     name = SEVERITIES[rank]
     blocking = ', '.join(SEVERITIES[:rank + 1])
@@ -476,6 +513,10 @@ def _threshold_clause(rank: int, kind: str = 'task') -> list:
                  'finding is blocking.']
         if kind == 'sweep':                 # the verdict lines below say when a sweep fails
             lines[-2:] = ['not by itself justify FAIL.']
+        if kind == 'final':
+            lines[-2:] = ['not by itself justify FAIL. Neither does one with reach=unusual, unless it is a P0: every',
+                          'task had a review of its own, and a state that hardly ever comes up does not hold a',
+                          'whole run back. Give FAIL if and only if at least one CONFIRMED finding is blocking.']
     lines += ['File tests that fail with this change (new, or passed without it) as a CONFIRMED',
               'finding at %s or worse (they block); mention unrelated failures, and tests the' % name,
               'task says to leave alone, in prose.']
@@ -518,7 +559,7 @@ def qa_text(part: str, kind: str = 'task', threshold=None, test_minutes=None, ou
     if kind in ('task', 'solo', 'adopt', 'group', 'script'):
         lines += _ALL_CONFIRMED + _SOLO_EXTRA
     lines += [''] + _verify_lines(minutes)
-    lines += [''] + _SEVERITY + (_FIXED_FORM if fixes else [])
+    lines += [''] + _severity_clause(rank, kind) + (_FIXED_FORM if fixes else [])
     if kind in ('task', 'solo', 'group', 'script') and not whole_repo:
         lines += [''] + _OUTSIDE
     if kind == 'group':
@@ -533,9 +574,9 @@ def qa_text(part: str, kind: str = 'task', threshold=None, test_minutes=None, ou
         verdicts = ['  FORGE_VERDICT: PASS   — at least one listed finding is FIXED, and no CONFIRMED regression%s' % where,
                     '  FORGE_VERDICT: FAIL   — no listed finding is FIXED, or a CONFIRMED regression%s' % where]
     else:
-        where = '%s or worse' % SEVERITIES[rank]
-        verdicts = ['  FORGE_VERDICT: PASS   — no CONFIRMED finding at the blocking threshold (%s)' % where,
-                    '  FORGE_VERDICT: FAIL   — at least one CONFIRMED finding at the blocking threshold (%s)' % where]
+        where = '(%s or worse)%s' % (SEVERITIES[rank], ', reach=unusual aside' if _reach_counts(rank, kind) else '')
+        verdicts = ['  FORGE_VERDICT: PASS   — no CONFIRMED finding at the blocking threshold ' + where,
+                    '  FORGE_VERDICT: FAIL   — at least one CONFIRMED finding at the blocking threshold ' + where]
     lines += ['', 'End your reply with exactly one line:'] + verdicts
     return '\n'.join(lines) + '\n'
 
@@ -1218,33 +1259,44 @@ def out_of_scope_notes(text: str) -> list:
 
 # --- the gate --------------------------------------------------------------------
 
-def finding_blocks(finding, threshold=None) -> bool:
+def _hardly_ever(finding, rank: int, kind: str) -> bool:
+    """Whether a finding at the threshold or worse is let through for its reach: a final review's `reach=unusual`,
+    confirmed and less severe than P0. A reach that is missing or cannot be read lets nothing through."""
+    return (_reach_counts(rank, kind) and finding.status == 'CONFIRMED' and bool(finding.severity)
+            and finding.severity <= rank and (facts(finding.text) or {}).get('reach') == 'unusual')
+
+
+def finding_blocks(finding, threshold=None, kind: str = 'task') -> bool:
     """Whether one finding blocks at the threshold: the gate's per-finding rule.
 
     CONFIRMED or UNSTATED blocks when it has no severity, or a severity at the threshold
-    or worse. PLAUSIBLE and DECISION never block. `none` is P3, and an empty threshold is the default."""
+    or worse. PLAUSIBLE and DECISION never block. `none` is P3, and an empty threshold is the default.
+    In a final review a CONFIRMED one with reach=unusual does not block either, unless it is a P0."""
     rank = _rank(threshold)
     return (finding.status in ('CONFIRMED', 'UNSTATED')
-            and (finding.severity is None or finding.severity <= rank))
+            and (finding.severity is None or finding.severity <= rank)
+            and not _hardly_ever(finding, rank, kind))
 
 
-def gate(verdict: str, text: str, threshold=None) -> GateResult:
+def gate(verdict: str, text: str, threshold=None, kind: str = 'task') -> GateResult:
     """Check a QA verdict against its findings: a FAIL may be accepted as
     PASS-with-known-issues, a PASS that lists a blocking finding or failing tests fails."""
-    rank = _rank(threshold)
+    if kind not in KINDS:
+        raise ValueError('kind must be one of ' + ', '.join(KINDS))
+    _rank(threshold)                # a word that is no threshold is an error, also where the reply has no finding
     findings = parse_findings(text)
     confirmed = [f for f in findings if f.status == 'CONFIRMED']
     labelled = [f for f in confirmed if f.severity is not None]
     unlabelled = (len(confirmed) - len(labelled)
                   + sum(1 for f in findings if f.status == 'UNSTATED'))
     worst = 'P%d' % min(f.severity for f in labelled) if labelled else '-'
-    below = tuple(f for f in labelled if f.severity > rank)
+    below = tuple(f for f in labelled if not finding_blocks(f, threshold, kind))
     # In the reply's order: what the person who asked still has to look at.
     tolerated = tuple(f for f in findings if f.status == 'DECISION' or f in below)
     # What is left to the person may be merged first and decided after, but not a P0 that the reviewer failed it for.
     grave = any(f.status == 'DECISION' and f.severity == 0 for f in findings)
     failed_tests = bool(tests_failed(text))
-    blocking = any(finding_blocks(f, threshold) for f in findings)
+    blocking = any(finding_blocks(f, threshold, kind) for f in findings)
     if verdict == 'PASS' and (blocking or failed_tests):
         decision = 'fail'
     elif (verdict == 'FAIL' and not failed_tests and (confirmed or tolerated) and unlabelled == 0
@@ -1363,12 +1415,16 @@ def outside_report(text: str, threshold=None) -> list:
     return rows
 
 
-def known_issues_text(threshold, tolerated) -> str:
-    name = SEVERITIES[_rank(threshold)]
+def known_issues_text(threshold, tolerated, kind: str = 'task') -> str:
+    rank = _rank(threshold)
+    name = SEVERITIES[rank]
     lines = ['## Known issues (QA findings below blocking threshold %s)' % name, '',
              'QA confirmed these findings at a severity less than %s, the blocking' % name,
              'threshold (%s and worse block). They are recorded for follow-up and do not' % name,
-             'by themselves block the task.']
+             'by themselves block the %s.' % ('run' if kind == 'final' else 'task')]
+    if any(_hardly_ever(finding, rank, kind) for finding in tolerated):
+        lines += ['', 'One with reach=unusual is here at any severity but P0: it takes a state that neither use nor',
+                  'anybody outside brings about, and that does not hold a whole run back.']
     if any(finding.status == 'DECISION' for finding in tolerated):
         lines += ['', 'One marked DECISION is for you, at any severity: the task leaves the choice open, it or a test',
                   'that has to pass asks for what causes it, or the problem was there before this change.']
@@ -1470,6 +1526,9 @@ def _parser() -> argparse.ArgumentParser:
         'gate', help='print: decision (accept|fail|keep), worst_confirmed, n_confirmed, n_unlabelled, n_below, reason')
     gate_parser.add_argument('--verdict', required=True, choices=('PASS', 'FAIL', 'UNKNOWN'))
     gate_parser.add_argument('--qa-last', required=True, metavar='FILE', help="the QA reply")
+    gate_parser.add_argument('--kind', choices=KINDS, default='task',
+                             help='final: the review of a whole run, where a finding with reach=unusual blocks only '
+                                  'as a P0. Every other kind has the same gate (default: task)')
     gate_parser.add_argument('--threshold', type=_threshold_arg, default=None, metavar='P0..P3|none',
                              help='least severe level that still blocks; none = P3 (default: %s)'
                                   % DEFAULT_THRESHOLD)
@@ -1541,12 +1600,12 @@ def main(argv=None) -> int:
     if args.command == 'blocked':
         _emit_json([{'path': path, 'why': why} for path, why in blocked_lines(text)])
         return 0
-    result = gate(args.verdict, text, args.threshold)
+    result = gate(args.verdict, text, args.threshold, args.kind)
     if args.known_issues and result.n_below >= 1:
         temporary = args.known_issues + '.%d.tmp' % os.getpid()
         try:
             with open(temporary, 'w', encoding='utf-8', newline='\n') as handle:
-                handle.write(known_issues_text(args.threshold, result.tolerated))
+                handle.write(known_issues_text(args.threshold, result.tolerated, args.kind))
             os.replace(temporary, args.known_issues)
         except OSError as error:
             sys.stderr.write('forge-contract: cannot write %s: %s\n' % (args.known_issues, error))

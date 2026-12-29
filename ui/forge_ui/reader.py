@@ -1425,22 +1425,27 @@ _REMERGE = 'remerge.d'         # a task's dir of the retry that merges what it c
 
 def _note_repairs(reader, name, execs):
     """What became of the changes by which a reviewer repaired what it found (plan --review-fixes), as `repair` on its
-    execution. forge logs a line for each attempt; the last word of an attempt counts. The findings of a repair that
-    forge did not take are open again, as in the task's own qa.last."""
+    execution. forge logs a line when a review has ended, so a line is about the last review of its attempt that had
+    ended by then: a second one reads what is too large to go in on the word of the first. The last word on a review
+    counts. The findings of a repair that forge did not take are open again, as in the task's own qa.last."""
+    reviews = [one for one in execs if one['role'] == 'qa' and one['state'] == 'done' and not one['shadow']]
     for label, row in reader.rows(name, 3):
         state, _, rest = row[2].strip().partition(' ')
-        item = next((one for one in reversed(execs) if one['role'] == 'qa' and one['state'] == 'done'
-                     and not one['shadow'] and str(one['attempt']) == row[1]), None)
-        if item is None or state not in ('taken', 'refused'):     # `left`: changes that nobody called a repair
+        mine = [one for one in reviews if str(one['attempt']) == row[1]]
+        if not mine or state not in ('taken', 'refused'):     # `left`: changes that nobody called a repair
             continue
+        at = int(row[0]) if row[0].isdecimal() else math.inf
+        item = next((one for one in reversed(mine) if (one['ended'] or 0) < at + 1), mine[-1])
         why = None if state == 'taken' else rest or 'forge gave no reason'
-        numbers = rest.split()[1:] if state == 'taken' else []
-        if state == 'taken' and not (len(numbers) == 2 and all(number.isdigit() for number in numbers)):
+        numbers, large = rest.split()[1:3], rest.split()[3:4] == ['unread']
+        if state == 'taken' and not (len(numbers) == 2 and all(number.isdecimal() for number in numbers)):
             reader.warn(label, 'not `taken <commit> <files> <lines>`')
             numbers = []
-        files, lines = map(int, numbers) if numbers else (None, None)
+        files, lines = map(int, numbers) if numbers and not why else (None, None)
         count, summary = executions.repair_result(reader, item.rel + '/qa.last', why)
-        item['repair'] = dict(taken=state == 'taken', findings=count, files=files, lines=lines, why=why)
+        read = any(one['verdict'] in ('PASS', 'FAIL') for one in reviews[reviews.index(item) + 1:])
+        item['repair'] = dict(taken=state == 'taken', findings=count, files=files, lines=lines, why=why,
+                              unread=state == 'taken' and large and not read)
         if why:
             item['findings'] = summary
     return execs
@@ -3797,7 +3802,9 @@ def _plan_task(reader, tasks, task_id):
 
 SCREENSHOT_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.png')
 _SCREENSHOT_STATES = ('running', 'ok', 'failed', 'timeout')
+_REVIEW_SCREENS_STATES = _SCREENSHOT_STATES + ('same', 'unseen')   # the change does not show; nobody could look
 _MAX_SCREENSHOTS = 50
+_MAX_NOTES = 20
 _MAX_SCREENSHOT_BYTES = 20 * 1024 * 1024
 
 
@@ -3819,17 +3826,19 @@ def _screenshots(reader, prefix):
 
 
 def _image_list(reader, folder, items, names=SCREENSHOT_NAME):
-    """The images of a capture index whose file is in `folder`, with what the hook said of each."""
+    """The images of a capture index whose file is in `folder`, with what was said of each."""
     images = []
     for item in list(items or [])[:_MAX_SCREENSHOTS]:
         if not isinstance(item, dict) or not isinstance(item.get('file'), str) or not names.fullmatch(item['file']):
             continue
         if not reader.exists(folder + item['file']):
             continue
-        width = item.get('width')
+        width, notes = item.get('width'), item.get('notes')
         images.append(dict(file=item['file'], route=_text_or_none(item.get('route')), state=_text_or_none(item.get('state')),
                            title=_text_or_none(item.get('title')),
-                           width=width if isinstance(width, int) and not isinstance(width, bool) else _text_or_none(width, 40)))
+                           width=width if isinstance(width, int) and not isinstance(width, bool) else _text_or_none(width, 40),
+                           notes=[note[:400] for note in (notes if isinstance(notes, list) else [])[:_MAX_NOTES]
+                                  if isinstance(note, str) and note]))
     return images
 
 
@@ -3841,10 +3850,10 @@ CAPTURE_FOLDERS = {'screenshots': ('screenshots',), 'qa-screens/after': ('qa-scr
                    'qa-screens/reference': ('qa-screens', 'reference'), 'capture-request': ('capture-request',)}
 
 
-def _review_screens(reader, prefix):
-    """TaskDetail.review_screens: what the review of the latest captured attempt saw, from
-    tasks/<id>/qa-screens/index.json; None when no review was captured."""
-    obj = reader.object(prefix + 'qa-screens/index.json')
+def _review_screens(reader, folder):
+    """TaskDetail.review_screens: what the review of the latest captured attempt saw, from the index.json of
+    tasks/<id>/qa-screens (a solo run: screens); None when no review was captured."""
+    obj = reader.object(folder + 'index.json')
     if obj is None:
         return None
     sides = {}
@@ -3852,17 +3861,18 @@ def _review_screens(reader, prefix):
         part = obj.get(side) if isinstance(obj.get(side), dict) else {}
         status = part.get('status')
         sides[side] = dict(status=status if status in _SCREENSHOT_STATES else None, reason=_text_or_none(part.get('reason')),
-                           images=_image_list(reader, prefix + f'qa-screens/{side}/', part.get('images')))
+                           images=_image_list(reader, folder + side + '/', part.get('images')))
     refs = []
     for item in list(obj.get('references') or [])[:_MAX_SCREENSHOTS]:
         if (isinstance(item, dict) and isinstance(item.get('file'), str) and REFERENCE_NAME.fullmatch(item['file'])
-                and reader.exists(prefix + 'qa-screens/reference/' + item['file'])):
+                and reader.exists(folder + 'reference/' + item['file'])):
             refs.append(dict(file=item['file'], path=_text_or_none(item.get('path')), note=_text_or_none(item.get('note'))))
     missing = [dict(path=_text_or_none(item.get('path')), reason=_text_or_none(item.get('reason')))
                for item in list(obj.get('missing_references') or [])[:_MAX_SCREENSHOTS] if isinstance(item, dict)]
     status = obj.get('status')
     attempt = obj.get('attempt')
-    return dict(status=status if status in _SCREENSHOT_STATES else None, attempt=_text_or_none(attempt, 20),
+    return dict(status=status if status in _REVIEW_SCREENS_STATES else None, reason=_text_or_none(obj.get('reason')),
+                offer=_text_or_none(obj.get('offer')), attempt=_text_or_none(attempt, 20),
                 commit=_text_or_none(obj.get('commit'), 64), base=_text_or_none(obj.get('base'), 64),
                 started=_json_number(obj.get('started')), ended=_json_number(obj.get('ended')),
                 after=sides['after'], before=sides['before'], references=refs, missing_references=missing)
@@ -3881,17 +3891,22 @@ def _capture_request(reader, prefix):
 
 
 def capture_file(path, task_id, folder, name, source='plan'):
-    """(bytes, content type) of one captured image of a plan task, or None. `folder` is a key of
-    CAPTURE_FOLDERS; the file must be a regular file directly in it, after symlinks are resolved, and a PNG
+    """(bytes, content type) of one captured image of a plan task, or of a solo run's review, or None. `folder` is a
+    key of CAPTURE_FOLDERS; the file must be a regular file directly in it, after symlinks are resolved, and a PNG
     (or a JPEG among the references)."""
-    parts = CAPTURE_FOLDERS.get(folder)
+    parts, kind = CAPTURE_FOLDERS.get(folder), _kind(path)
     names = REFERENCE_NAME if folder == 'qa-screens/reference' else SCREENSHOT_NAME
-    if parts is None or _kind(path) != 'plan' or not isinstance(name, str) or not names.fullmatch(name):
+    if parts is None or kind is None or not isinstance(name, str) or not names.fullmatch(name):
         return None
     reader = _Read(path)
-    if not any(task['id'] == task_id for task in _tasks(reader)):
+    if kind == 'solo':
+        if task_id != 'solo' or parts[0] != 'qa-screens':
+            return None
+        task_dir, parts = reader.path, ('screens', *parts[1:])
+    elif any(task['id'] == task_id for task in _tasks(reader)):
+        task_dir = reader.path / 'tasks' / task_id
+    else:
         return None
-    task_dir = reader.path / 'tasks' / task_id
     where = task_dir.joinpath(*parts)
     try:
         root = where.resolve()
@@ -3975,7 +3990,7 @@ def task_detail(path, task_id, source='plan'):
                             state=run['state'] if run else None, findings=findings.listing(shadow_text),
                             tests=findings.tests(shadow_text)))
     shots = _screenshots(reader, base) if kind == 'plan' else None
-    review_shots = _review_screens(reader, base) if kind == 'plan' else None
+    review_shots = _review_screens(reader, base + ('qa-screens/' if kind == 'plan' else 'screens/'))
     asked = _capture_request(reader, base) if kind == 'plan' else None
     return dict(run=run_key(reader.path), id=task_id, texts=texts, gate=_gate(reader, base + 'qa.gate'),
                 answers=_answers(reader, base) if kind == 'plan' else [],

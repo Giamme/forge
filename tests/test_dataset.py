@@ -1090,7 +1090,8 @@ class EndToEndTests(StoreCase):
         p = self.root / 'qapool'
         rows = [('a', 'low'), ('b', 'low'), ('c', 'low'), ('d', 'high')]
         (p / 'tasks').mkdir(parents=True)
-        (p / 'tasks.tsv').write_text(''.join('%s\t-\t%s\t%s.txt\tsol\t-\t%s\n' % (i, tier, i, i.upper()) for i, tier in rows))
+        (p / 'tasks.tsv').write_text(''.join('%s\t-\t%s\t%s.txt\tluna\t-\t%s\n' % (i, tier, i, i.upper()) for i, tier in rows))
+        # (no reviewer here writes: one that does is passed over for the next on the list)
         for i, _ in rows:
             (p / 'tasks' / i).mkdir()
             (p / 'tasks' / i / 'prompt.md').write_text('Implement change. REQUIREMENT_SENTINEL TASK_' + i)

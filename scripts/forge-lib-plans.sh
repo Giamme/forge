@@ -696,6 +696,7 @@ do_accept() {
       echo "Reason: $reason"
       echo "Accepted by $who on $when (task $id, attempt $attempt, reviewed commit ${sha:0:12})."
       echo "The reviewer's reply follows, copied from tasks/$id/qa.last. None of it was fixed."
+      forge_repair_unread_line "$tdir"
       echo
       [ -z "$body" ] || printf '%s\n' "$body"
       if [ "$n" = 0 ]; then
@@ -809,6 +810,7 @@ forge_policy_accept() { # forge_policy_accept <plan> <id>
     echo "Why: $why, and nobody was there to decide."
     echo "Accepted on $when (task $id, attempt $attempt, reviewed commit ${sha:0:12})."
     echo "The reviewer's reply follows, copied from tasks/$id/qa.last. None of it was fixed."
+    forge_repair_unread_line "$tdir"
     echo
     [ -z "$body" ] || printf '%s\n' "$body"
     [ "$n" != 0 ] || { echo; echo "- [FAIL] the reviewer left no itemised findings; read tasks/$id/qa.last"; }

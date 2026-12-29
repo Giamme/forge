@@ -180,6 +180,20 @@ class ProfileRunsTests(unittest.TestCase):
         p = self.planned('--profile', 'P', '--dwarf', 'terra', '--dwarf-high', 'opus', tasks=(('a', 'low'), ('h', 'high')))
         self.assertEqual(self.rows(p), {'a': dict(dwarf='terra', qa='opus:low'), 'h': dict(dwarf='opus', qa='opus:high')})
 
+    def test_the_same_models_in_both_pools_never_review_their_own_task(self):
+        pool = ['sonnet:low', 'terra:medium']
+        self.decide({'P': {'routing': {'dwarf': {'medium': pool}, 'qa': {'medium': pool}}}})
+        p = self.planned('--profile', 'P', tasks=tuple((t, 'medium') for t in 'abcd'))
+        first, second = dict(dwarf='sonnet:low', qa='terra:medium'), dict(dwarf='terra:medium', qa='sonnet:low')
+        self.assertEqual(self.rows(p), dict(a=first, b=second, c=first, d=second))
+        # A reviewer that somebody wrote into the table stays, and the turns of the others go on.
+        rows = (p / 'tasks.tsv').read_text().splitlines()
+        cells = [line.split('\t') for line in rows if not line.startswith('#')]
+        cells[0][5] = 'sonnet:low'
+        (p / 'tasks.tsv').write_text('\n'.join(['\t'.join(c) for c in cells]) + '\n')
+        self.assertEqual(self.plan(p, '--profile', 'P').returncode, 0)
+        self.assertEqual(self.rows(p), dict(a=dict(dwarf='sonnet:low', qa='sonnet:low'), b=second, c=first, d=second))
+
     def test_a_flag_for_a_value_the_profile_does_not_set_is_not_an_override(self):
         self.decide({'P': SMALL})
         p = self.planned('--profile', 'P', '--dwarf-high', 'opus', '--shadow-qa', 'sol', tasks=(('h', 'high'),))

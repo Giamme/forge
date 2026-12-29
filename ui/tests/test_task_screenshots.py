@@ -33,7 +33,7 @@ class ScreenshotTests(unittest.TestCase):
         (self.shots / 'index.json').write_text(json.dumps({
             'task': 'reader', 'commit': 'c' * 40, 'status': 'ok', 'reason': None, 'started': 100.0, 'ended': 130.5,
             'images': [{'file': 'home-desktop.png', 'route': '/', 'width': 1280, 'state': 'default', 'commit': 'c' * 40},
-                       {'file': 'home-phone.png', 'route': '/', 'width': 390},
+                       {'file': 'home-phone.png', 'route': '/', 'width': 390, 'notes': ['"Start" is covered.', 7, '']},
                        {'file': 'gone.png', 'route': '/x'},
                        {'file': '../escape.png'}]}))
         catalog = reader.Catalog(plans=[self.plan], registry=False)
@@ -60,8 +60,9 @@ class ScreenshotTests(unittest.TestCase):
         shots = reader.task_detail(self.plan, 'reader')['screenshots']
         self.assertEqual(shots, {
             'status': 'ok', 'reason': None, 'commit': 'c' * 40, 'started': 100.0, 'ended': 130.5,
-            'images': [{'file': 'home-desktop.png', 'route': '/', 'state': 'default', 'title': None, 'width': 1280},
-                       {'file': 'home-phone.png', 'route': '/', 'state': None, 'title': None, 'width': 390}]})
+            'images': [{'file': 'home-desktop.png', 'route': '/', 'state': 'default', 'title': None, 'width': 1280, 'notes': []},
+                       {'file': 'home-phone.png', 'route': '/', 'state': None, 'title': None, 'width': 390,
+                        'notes': ['"Start" is covered.']}]})
         self.assertIsNone(reader.task_detail(self.plan, 'page')['screenshots'])
 
     def test_a_failed_capture_says_why(self):
@@ -120,7 +121,9 @@ class ScreenshotTests(unittest.TestCase):
         detail = reader.task_detail(self.plan, 'reader')
         shots = detail['review_screens']
         self.assertEqual((shots['status'], shots['attempt'], shots['commit'], shots['base']), ('ok', '2', 'c' * 40, 'b' * 40))
-        self.assertEqual(shots['after']['images'], [{'file': 'home-desktop.png', 'route': '/', 'state': None, 'title': None, 'width': 1280}])
+        self.assertEqual((shots['reason'], shots['offer']), (None, None))
+        self.assertEqual(shots['after']['images'],
+                         [{'file': 'home-desktop.png', 'route': '/', 'state': None, 'title': None, 'width': 1280, 'notes': []}])
         self.assertEqual((shots['before']['status'], shots['before']['reason'], len(shots['before']['images'])),
                          ('failed', 'the hook exited 1', 1))
         self.assertEqual(shots['references'], [{'file': 'board.jpg', 'path': 'design/board.jpg', 'note': 'the mockup'}])
@@ -129,6 +132,34 @@ class ScreenshotTests(unittest.TestCase):
         self.assertEqual((asked['request'], asked['attempt'], [i['file'] for i in asked['images']]), ('/ at 390', '2', ['home-phone.png']))
         page = reader.task_detail(self.plan, 'page')
         self.assertEqual((page['review_screens'], page['capture_request']), (None, None))
+
+    def test_a_look_that_kept_no_pictures_says_what_it_came_to(self):
+        dest = self.plan / 'tasks' / 'page' / 'qa-screens'
+        dest.mkdir()
+        for told in ({'status': 'same'}, {'status': 'unseen', 'reason': 'its pages need a server', 'offer': 'npm start'}):
+            (dest / 'index.json').write_text(json.dumps(dict(told, attempt='1', commit='c' * 40, after={}, before={})))
+            shots = reader.task_detail(self.plan, 'page')['review_screens']
+            self.assertEqual({key: shots[key] for key in ('status', 'reason', 'offer')}, dict({'reason': None, 'offer': None}, **told))
+            self.assertEqual((shots['after'], shots['before']), ({'status': None, 'reason': None, 'images': []},) * 2)
+        (dest / 'index.json').write_text(json.dumps({'status': 'as ever'}))
+        self.assertIsNone(reader.task_detail(self.plan, 'page')['review_screens']['status'])
+
+    def test_a_run_of_one_task_shows_what_its_reviewer_saw(self):
+        solo = F.make_solo(self.base)
+        self.assertIsNone(reader.task_detail(solo, 'solo')['review_screens'])
+        (solo / 'screens' / 'after').mkdir(parents=True)
+        (solo / 'screens' / 'after' / 'home-390.png').write_bytes(PNG)
+        (solo / 'screens' / 'secret.png').write_bytes(PNG)
+        (solo / 'screens' / 'index.json').write_text(json.dumps({
+            'attempt': '', 'status': 'ok', 'after': {'status': 'ok', 'images': [{'file': 'home-390.png', 'route': '/', 'width': 390}]}}))
+        shots = reader.task_detail(solo, 'solo')['review_screens']
+        self.assertEqual((shots['status'], shots['attempt'], [item['file'] for item in shots['after']['images']]),
+                         ('ok', None, ['home-390.png']))
+        self.assertEqual(reader.capture_file(solo, 'solo', 'qa-screens/after', 'home-390.png'), (PNG, 'image/png'))
+        for task, folder, name in (('other', 'qa-screens/after', 'home-390.png'), ('solo', 'screenshots', 'home-390.png'),
+                                   ('solo', 'capture-request', 'home-390.png'), ('solo', 'qa-screens/before', 'home-390.png'),
+                                   ('solo', 'qa-screens/after', 'secret.png')):
+            self.assertIsNone(reader.capture_file(solo, task, folder, name), (task, folder, name))
 
     def test_the_server_serves_the_review_images_from_their_own_folders_only(self):
         self.review_screens()

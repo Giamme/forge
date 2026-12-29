@@ -582,6 +582,13 @@ class ControlTests(unittest.TestCase):
         self.ok('models', self.plan, 'low', '--dwarf', 'astra,haiku')
         self.assertEqual([self.columns()[t][0] for t in ('l1', 'l2', 'l3')], ['astra', 'script', 'haiku'])
 
+    def test_a_reviewer_of_the_pool_is_not_the_model_that_writes_the_task(self):
+        self.tiered()
+        (self.plan / 'tasks/l3/status').unlink(); (self.plan / 'tasks/l3/attempt').unlink()
+        self.ok('models', self.plan, 'low', '--dwarf', 'astra,haiku', '--qa', 'astra,haiku')
+        self.assertEqual([self.columns()[t] for t in ('l1', 'l2', 'l3')],
+                         [('astra', 'haiku'), ('script', 'haiku'), ('haiku', 'astra')])
+
     def in_parts(self):
         """l1 was split into p1 and p2, and p1 once more, into q1. Of the others, h1 was split and its subtask is in."""
         self.tiered()

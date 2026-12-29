@@ -1149,10 +1149,12 @@ The group endpoint returns that summary plus the review itself:
   own, `service_tier` falls back to the live `<role>.resolved` and the speed stays unknown.
 - `tokens` is `null` when all three counts are; `timed_out` is whether `<role>.timedout` exists.
 - `verdict` and `findings` (FindingsSummary): `qa` only, from its own `qa.last` copy once done.
-- `repair`: what became of what the reviewer repaired itself (`plan --review-fixes`), from the attempt's last line of
-  `review.fixes.tsv` (`tasks/<id>/` or the solo run's dir), on that attempt's newest done `qa`:
-  `{taken, findings, files, lines, why}`. `findings` is how many the reply marks as repaired. `files` and `lines` are what
-  forge took, `null` when it took nothing; `why` is then the reason, as forge gave it, and `null` otherwise. Absent when the
+- `repair`: what became of what the reviewer repaired itself (`plan --review-fixes`), from the last line about it in
+  `review.fixes.tsv` (`tasks/<id>/` or the solo run's dir): a line is about the last `qa` of its attempt that had ended when
+  it was written. `{taken, findings, files, lines, why, unread}`. `findings` is how many the reply marks as repaired. `files`
+  and `lines` are what forge took, `null` when it took nothing; `why` is then the reason, as forge gave it, and `null`
+  otherwise. `unread` is `true` while a repair that is past `FORGE_FIX_MAX_LINES` has had no review of its own: forge takes
+  it, and a second `qa` of the same attempt, or the next attempt's, reads it before anything merges. `repair` is absent when the
   reviewer repaired nothing, and in a run of an older forge. The findings of a repair forge did not take are open again:
   the reply counts and lists them so in `findings`, in `trail`, in the TaskDetail, beside the diffs and in RunFindings.
 - Executions are ordered by `started` (unknown last), then `id`.
@@ -1181,9 +1183,10 @@ first match of the contract's `_LOCATION` in the first line, or `null`; `line` i
 block's 1-based line in the reply. Lists of Findings keep the first 200. `facts` is the
 reviewer's `{reach=… origin=… evidence=…}` suffix (#119), cut from `summary`: `null` when the
 finding has none, and a fact whose value is not one of its words is `null`. `reach` is `main`,
-`realistic` or `unusual`, `origin` `new` or `existing`, `evidence` `ran`, `traced` or
-`suspected`. They are recorded in shadow: nothing in forge decides on them. A diff's and a
-RunFindings' Findings carry `facts` too.
+`realistic`, `hostile` (a final review's word) or `unusual`, `origin` `new` or `existing`, `evidence`
+`ran`, `traced`, `suspected` or `seen`. For a task they are recorded in shadow: its gate does not decide on
+them. A final review's gate lets a finding with the reach `unusual` through, unless it is a `P0` or the
+threshold is `P3`. A diff's and a RunFindings' Findings carry `facts` too.
 
 ## FinalReviewSummary
 
@@ -1277,12 +1280,14 @@ are `null` when they are not numbers. A run without that file has its last answe
 `retry_findings.source` is `answer` (`at` `null`, `attempt` the one before the last `answer` of `retry_sources.tsv`).
 
 `screenshots`, `review_screens` and `capture_request` are the pictures of the task's pages, each `null` when there was no such
-capture, and all three for a solo run:
+look at them. A solo run has `review_screens` alone:
 
 ```json
 {"screenshots": {"status": "ok", "reason": null, "commit": "9c1e…", "started": 1760621101.0, "ended": 1760621130.5,
-                 "images": [{"file": "home.png", "route": "/", "width": 1280, "state": "default", "title": "Home"}]},
- "review_screens": {"status": "ok", "attempt": "2", "commit": "9c1e…", "base": "4b7a…", "started": 1760620900.0, "ended": 1760620950.0,
+                 "images": [{"file": "index-390.png", "route": "/", "width": 390, "state": null, "title": null,
+                             "notes": ["A click on \"Start\" does not reach it: it lands on <div id=\"scene\">."]}]},
+ "review_screens": {"status": "ok", "reason": null, "offer": null, "attempt": "2", "commit": "9c1e…", "base": "4b7a…",
+                    "started": 1760620900.0, "ended": 1760620950.0,
                     "after": {"status": "ok", "reason": null, "images": [...]}, "before": {"status": "ok", "reason": null, "images": [...]},
                     "references": [{"file": "board.png", "path": "design/board.png", "note": "the mockup"}],
                     "missing_references": [{"path": "design/old.png", "reason": "not found in the task dir or in the repository at the task's base"}]},
@@ -1290,9 +1295,13 @@ capture, and all three for a solo run:
                      "images": [...]}}
 ```
 
-`status` is `running`, `ok`, `failed` or `timeout`, or `null` when the index says something else, and `reason` why a capture failed.
+`status` is `running`, `ok`, `failed` or `timeout`, or `null` when the index says something else, and `reason` why a look failed.
+`review_screens` has two more, both without a picture: `same` (the page looks the same with the change and without it) and
+`unseen` (nobody could look: `reason` says why, and `offer` is the command that `forge screens on` would let forge run, or `null`).
 Only pictures whose file is there are listed, at most 50 of each. `route`, `width` (a number, or text), `state` and `title`
-are what the hook said of a picture, `null` when it said nothing.
+are what was said of a picture, `null` where nothing was, and `notes` the sentences on what stood out in it (a button that a
+click does not reach, a script error), `[]` for none. They come from the `index.json` of `tasks/<id>/screenshots`, `qa-screens`
+and `capture-request`, a solo run's from `screens`.
 
 ExecutionDetail: the Execution, plus `resolved` (every `key=value` of `<role>.resolved`, or
 `null`), `dataset` (`{trigger, parent, attempt_start, resume}` or `null`), `prompt` (the

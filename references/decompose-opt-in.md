@@ -31,11 +31,12 @@ What the orchestrator does in each mode:
   any outcome but `normal` needs `--summary S --record FILE --quote TEXT`, a line from that record
   inside the plan dir, or nothing is stored. A sign you cannot back with a record is `normal` or
   left unreviewed, never a note. Then ask once, as above, if the run now has forge patterns.
-- **Screenshots**: when the repo has `.forge/screenshots` and the plan table suggests a `## Screens`
-  section for a task, offer to add one. Relay each `forge: screenshots for <id>: <dir>` line (and the
+- **Pages**: give each task that changes what a person sees on a page a `## Screens` section. When the plan
+  table says that nobody sees the project's pages, tell the user why, and offer the command it names;
+  `forge screens on` is theirs to decide. Relay each `forge: screenshots for <id>: <dir>` line (and the
   Screenshots part of `forge handoff`) at once, with the images, so the user can ask for changes while the
   run goes on. A design board or mockup the user gives goes in the section as `reference: <path>`, so the
-  reviewer judges the look against it.
+  reviewer judges the look against it. See [What a change looks like](#what-a-change-looks-like).
 
 ## Contents
 
@@ -43,7 +44,7 @@ What the orchestrator does in each mode:
 - [Retro notes (opt-in)](#retro-notes-opt-in)
 - [Brief mode (opt-in)](#brief-mode-opt-in)
 - [Task summaries (opt-in)](#task-summaries-opt-in)
-- [Screenshots after merge (opt-in)](#screenshots-after-merge-opt-in)
+- [What a change looks like](#what-a-change-looks-like)
 
 ## Groups and group review (opt-in)
 
@@ -598,94 +599,126 @@ Files it adds: the plan files `summaries` and `summaries_model`; `summaries.out`
 (`on` or `off`, the task's override). Its events are `side_dispatch` (kind `summary`) and the
 `side_summary` role in the dataset.
 
-## Screenshots after merge (opt-in)
+## What a change looks like
 
-A reviewer judges from the diff and the tests; a person judges a UI by eye. When a UI task merges,
-forge can capture its screens on the merged commit, so the person sees them while the run goes on and
-can ask for a change (`forge control add` for a follow-up task, or a note for a dependent task that has
-not started) instead of a second run (#267).
+A reviewer that has only the diff and the tests lets a page through whose one button cannot be clicked. So forge looks
+at the pages itself, outside every sandbox, and gives the reviewers what it saw (#267, #272). The guide for people is
+[What a change looks like](../docs/decomposed-runs.md#what-a-change-looks-like).
 
-It needs both:
+**Who opens the pages** (`forge_look.state`, printed by `forge screens --json` and as `screens` by `forge run show`):
 
-- **the hook**: an executable `.forge/screenshots` in the repo, owned by you and not writable by others.
-  It is read from the repo itself, never from the merged checkout, so no task can change the hook it is
-  captured with. It may be committed, like `.forge/verify`.
-- **the task's opt-in**: a `## Screens` (or `### Screens`) section in `tasks/<id>/prompt.md`, listing the
-  routes, states and widths that show the change. The section is also part of the implementer's prompt.
-  The approval table names the tasks it captures, and suggests the section for a task whose `files` look
-  like UI (components, styles, templates) and has none.
+- `files`: forge gives the checkout's files out on a loopback port and opens the `index.html` nearest to the change, at
+  the top, or in a usual folder (`public`, `docs`, `site`, `src` and the like);
+- `server`: a person allowed the project's own server, with `forge screens on [--start COMMAND]`, which keeps the command
+  in the clone's git config as `forge.screens`. **Never set it yourself without their word**: forge then runs it for
+  each review. When the approval table says that nobody sees the pages, tell the user what it says and offer the command;
+- `hook`: an executable `.forge/screenshots` in the repo, owned by you and not writable by others. It is read from the
+  repo itself, never from the merged checkout, so no task can change the hook it is captured with. It may be committed,
+  like `.forge/verify`;
+- nobody: there is no browser, `forge.screens` is `off`, or the page needs a server that nobody allowed.
 
-After `merge_task` merges such a task onto the integration branch (in `run`, `retry` and `accept`),
-`scripts/forge-screenshots.py` exports the merged commit into a throwaway directory (a private index, as
-fail-first does; `node_modules`, `.venv` and the other dependency directories are linked from the
-integration worktree, else the repo), and runs, detached from the scheduler and one capture of a run at
-a time:
+**What is opened.** A `## Screens` (or `### Screens`) section in `tasks/<id>/prompt.md` names the views that show the
+task's change. Write one for every task that changes what a person sees on a page; it is also part of the implementer's
+prompt. One line for each view: the path, then the widths, then what to press on the way, by the words on it.
+
+```
+## Screens
+
+- / at 1280 and 390, press "Start night"
+- /shop?sort=price at 1440
+- reference: phone.jpg — the mockup
+```
+
+forge opens at most eight views, each at its widths (1280 and 390 when the line names none), and presses at most six
+things, with a picture after each. A page that goes on below the window gets a second picture, one window further down.
+A line without a path is for people only. `none` turns the look off for that task. Without a section forge opens the
+start page (of plain files, the changed `.html` ones) when a changed file can show on it; the hook is called for a task with a
+section only, and the approval table names the UI tasks that it passes over.
+
+**What is noted.** For each picture `forge_page.js` asks the browser, for every button, link and field that a person
+sees, what a click on it would land on. It presses nothing. Controls that a click does not reach are told once for each
+cause, with what lies over them or the element whose `pointer-events: none` turns them off; a dialog covers the page on
+purpose. Script errors, console errors, files that did not load, a page wider than its window or without a viewport
+setting, and an empty page are noted too, twelve notes for a picture at most.
+
+### Screens in the review, and the implementer's capture round
+
+**Review.** After the pre-review tests and before the review prompt is built,
+`forge-screenshots.py review PLAN TASK BASE COMMIT ATTEMPT` looks at the attempt's commit (`after`) and then at the
+task's base (`before`), each in a throwaway export of that commit (a private index, as fail-first does; `node_modules`,
+`.venv` and the other dependency directories are linked from the task's worktree, the integration worktree or the repo, and
+so is what a reviewer's snapshot gets from a setup and from `.forge/review-links`; a server that forge starts has the
+packages and these paths in folders of its own, `forge_packages.py`), under `screenshots.lock`, each bounded by
+`FORGE_SCREENSHOTS_TIMEOUT` (600 s). `group` and `final` do the same for a group and for the whole run, with the sections
+of all their tasks and the start page, into `groups/<gid>/screens/` and `<final review dir>/screens/`; `solo` does it for
+a solo run, into `<run-dir>/screens/`. It also copies the reference images the section names. A reference is a line
+`reference: <path> [— note]` or a Markdown image `![note](path)`, at most 6, PNG or JPEG of at most 20 MB. The path is
+read from `tasks/<id>/<path>` (no `..`, no link) or as `git cat-file blob <base>:<path>`. Absolute paths and URLs are
+refused. In `tasks/<id>/qa-screens/`:
+
+- `after/`, `before/` and `reference/` hold the images, and `after.log` and `before.log` what the server or the hook
+  said.
+- `index.json` holds `task`, `attempt`, `commit`, `base`, `by` (`files`, `server` or `hook`), `start`, `asked` (there is
+  a section), `status`, `reason`, `offer`, `after` and `before` (each with `status`, `reason`, `commit` and `images`),
+  `references` (`file`, `path`, `source`, `note`) and `missing_references` (`path`, `reason`). An image has `file`,
+  `route`, `width`, `state` and `notes`. `status` is the after look's, or `same` (nothing of the change can be seen: the
+  images are dropped) or `unseen` (nobody can see the page as things are: `reason`, and `offer`, the command that
+  `forge screens on` would take).
+- `prompt.txt` is the review prompt's *Screens* section. It quotes the `## Screens` section, lists each image and each
+  note, with those that were so before marked, and asks the reviewer to decide on each, to say what it sees and to end a
+  finding about the look with `evidence=seen`. When the after look failed, it says so and that a missing capture is not
+  a finding. When nobody can see the page, it asks the reviewer to follow in the code what a person does on it. It is
+  empty for `same`, but for one line when a UI file changed.
+- `images.list` names what is attached: the after images, then the base's, then the references, at most
+  12, and only when the after look worked.
+
+forge passes each listed file to dispatch as `--image`. codex puts them after `exec` (or
+`exec resume <id>`) when its help advertises `--image`. Otherwise it drops them with a note, and every
+other harness opens the files, which sit in the run dir it can read (claude's `--add-dir`). A second review of the same
+commit and base reuses the images. `evidence=seen` is a fourth value of the `evidence` fact (#119): recorded, never
+gating. The notes themselves gate nothing either: the reviewer's findings do. What was new on the pages of the merged
+tasks stands in the run's last report, and so does the reason when nobody could see them (`screens.unseen`).
+
+**Capture round.** When the task has a `## Screens` section that somebody can open, and its implementer runs on claude or
+openclaude (the harnesses whose session forge continues), the implementer prompt ends with the paragraph from
+`forge-screenshots.py offer`: it may end its reply with `FORGE_CAPTURE: <what to open>`, in the words of a section's
+line. After that dispatch, `forge-screenshots.py request PLAN TASK WORKTREE ATTEMPT --last dwarf.last`
+snapshots the worktree into a commit on no branch (a private index; `.forge/` left out; the branch, the
+index and the files untouched), looks at it (`FORGE_SCREENSHOTS_PHASE=request`,
+`FORGE_SCREENSHOTS_REQUEST`, `FORGE_SCREENSHOTS_ATTEMPT`) into `tasks/<id>/capture-request/`, and prints
+the follow-up prompt, with the notes. The task then dispatches the implementer once more with `--continue-session` and
+that prompt, without Ripwire or live steering. The first reply, log and session stay as
+`dwarf.precapture.*`. The round happens at most once per attempt (`capture-request/index.json` records
+the attempt). If the session cannot be continued (exit 9), the attempt stands on the first reply. A
+failed capture still continues the session, with the reason, so the implementer can finish.
+
+### Screenshots after merge
+
+After `merge_task` merges a task onto the integration branch (in `run`, `retry` and `accept`),
+`scripts/forge-screenshots.py start` looks at the merged commit in the same way, detached from the scheduler and one look
+of a run at a time, so the person sees the screens while the run goes on and can ask for a change (`forge control add`
+for a follow-up task, or a note for a dependent task that has not started) instead of a second run. The PNGs (at most 50,
+each a real PNG of at most 20 MB) land in `tasks/<id>/screenshots/`, with `hook.log` (the last 20 KB of what the server or
+the hook said) and `index.json`: `task`, `commit`, `by`, `start`, `status` (`running`, `ok`, `failed`, `timeout`),
+`reason`, `started`, `ended` and `images`. The run prints one line: `forge: screenshots for <id>: <dir> (N images)`.
+
+A look that fails, writes no PNG, or runs past `FORGE_SCREENSHOTS_TIMEOUT` seconds (it is
+then stopped with its process group) is one warning line, `forge: warning: screenshots for <id> failed:
+…`. It never changes a task's status or the run's verdict, and the scheduler never waits for it. One
+still going when the run ends finishes on its own. A sub-plan's tasks (the subtasks of a split task) are
+not captured: their task is, when it merges. `forge handoff` lists the captures (`screenshots` in
+`--json`), and the app and forge-ui show them on the task.
+
+### The hook
 
 ```
 .forge/screenshots <task id> <checkout> <out dir> [<declared file>...]
 ```
 
-with the checkout as its working directory and `FORGE_SCREENSHOTS_TASK`, `_CHECKOUT`, `_OUT`, `_COMMIT`,
-`_FILES` (one per line), `_SCREENS` (a file holding the `## Screens` section) and `_RUN_DIR` set. The hook
-starts the app as the repo needs, writes PNGs into the out dir, and may write `index.json` there: a list
-of `{"file", "route", "width", "state", "title"}`. forge keeps the PNGs (at most 50, each a real PNG of at
-most 20 MB) in `tasks/<id>/screenshots/`, with `hook.log` (the last 20 KB of the hook's output) and
-`index.json`: `task`, `commit`, `status` (`running`, `ok`, `failed`, `timeout`), `reason`, `started`,
-`ended` and `images` (each with its `commit` and what the hook said of it). The run prints one line:
-`forge: screenshots for <id>: <dir> (N images)`.
-
-A hook that exits non-zero, writes no PNG, or runs past `FORGE_SCREENSHOTS_TIMEOUT` seconds (600; it is
-then stopped with its process group) is one warning line, `forge: warning: screenshots for <id> failed:
-…`. It never changes a task's status or the run's verdict, and the scheduler never waits for it. A capture
-still going when the run ends finishes on its own. A sub-plan's tasks (the subtasks of a split task) are
-not captured: their task is, when it merges. `forge handoff` lists the captures (`screenshots` in
-`--json`), and the app and forge-ui show them on the task. The screenshots are for people: forge never
-judges them, and nothing pauses for them.
-
-The hook also gets `FORGE_SCREENSHOTS_PHASE`: `merged` here, and `after`, `before` or `request` for the
-captures below.
-
-### Screens in the review, and the implementer's capture round (#272)
-
-The same two opt-ins (the hook and a `## Screens` section) also show the look to the task's own
-reviewer and implementer. Their sandboxes often cannot listen on `127.0.0.1` (`listen EPERM`), so neither
-can start the app. forge runs every capture itself, outside them.
-
-**Review.** In the task pipeline, after the pre-review tests and before the review prompt is built,
-`forge-screenshots.py review PLAN TASK BASE COMMIT ATTEMPT` runs the hook on the attempt's commit
-(`after`) and then on the task's base (`before`), under `screenshots.lock`, each bounded by
-`FORGE_SCREENSHOTS_TIMEOUT`. It also copies the reference images the section names. A reference is a line
-`reference: <path> [— note]` or a Markdown image `![note](path)`, at most 6, PNG or JPEG of at most 20 MB.
-The path is read from `tasks/<id>/<path>` (no `..`, no link) or as `git cat-file blob <base>:<path>`.
-Absolute paths and URLs are refused. All of it lands in `tasks/<id>/qa-screens/`:
-
-- `after/`, `before/` and `reference/` hold the images, and `after.log` and `before.log` the hook's output.
-- `index.json` holds `task`, `attempt`, `commit`, `base`, `status` (the after capture's), `after` and
-  `before` (each with `status`, `reason`, `commit` and `images`), `references` (`file`, `path`, `source`,
-  `note`) and `missing_references` (`path`, `reason`).
-- `prompt.txt` is the review prompt's *Screens* section. It quotes the `## Screens` section, lists each
-  image with what the hook said of it, and asks the reviewer to say what it sees and to end a finding
-  about the look with `evidence=seen`. When the after capture failed, it says so and that a missing
-  capture is not a finding.
-- `images.list` names what is attached: the after images, then the base's, then the references, at most
-  12, and only when the after capture worked.
-
-The task passes each listed file to dispatch as `--image`. codex puts them after `exec` (or
-`exec resume <id>`) when its help advertises `--image`. Otherwise it drops them with a note, and every
-other harness opens the files, which sit in the run dir it can read (claude's `--add-dir`). A QA-only
-resume of the same commit and base reuses the captures. A task without the hook or the section prints
-nothing, and an older `qa-screens/` is removed. A group review (`review=group`) gets no captures.
-`evidence=seen` is a fourth value of the `evidence` fact (#119): recorded, never gating.
-
-**Capture round.** When the task captures screens and its implementer runs on claude or openclaude (the
-harnesses whose session forge continues), the implementer prompt ends with the paragraph from
-`forge-screenshots.py offer`: it may end its reply with `FORGE_CAPTURE: <which screens, states and
-widths>`. After that dispatch, `forge-screenshots.py request PLAN TASK WORKTREE ATTEMPT --last dwarf.last`
-snapshots the worktree into a commit on no branch (a private index; `.forge/` left out; the branch, the
-index and the files untouched), runs the hook on it (`FORGE_SCREENSHOTS_PHASE=request`,
-`FORGE_SCREENSHOTS_REQUEST`, `FORGE_SCREENSHOTS_ATTEMPT`) into `tasks/<id>/capture-request/`, and prints
-the follow-up prompt. The task then dispatches the implementer once more with `--continue-session` and
-that prompt, without Ripwire or live steering. The first reply, log and session stay as
-`dwarf.precapture.*`. The round happens at most once per attempt (`capture-request/index.json` records
-the attempt). If the session cannot be continued (exit 9), the attempt stands on the first reply. A
-failed capture still continues the session, with the reason, so the implementer can finish.
+runs with the checkout as its working directory and `FORGE_SCREENSHOTS_TASK`, `_CHECKOUT`, `_OUT`, `_COMMIT`,
+`_FILES` (one per line), `_SCREENS` (a file holding the `## Screens` section), `_RUN_DIR` and `_PHASE` (`merged`,
+`after`, `before` or `request`) set. The task id is `final`, `group-<gid>` or `solo` for those reviews. The hook starts
+the app as the repo needs, writes PNGs into the out dir, and may write `index.json` there: a list of `{"file", "route",
+"width", "state", "title", "notes"}`, `notes` being a list of sentences on what stands out. `FORGE_LOOK` is the path of
+`forge_look.py`, which takes the hook's own arguments: a hook that only prepares the app can end in
+`exec python3 "$FORGE_LOOK" --start 'npm run dev' "$@"`.
