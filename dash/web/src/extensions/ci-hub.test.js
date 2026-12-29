@@ -468,6 +468,13 @@ describe('the desk', () => {
     expect(between.commits[0].sha).toBe(failed.sha)
   })
 
+  it('finds it with a gh from before 2.97 too, which prints a log with colours without being told to', async () => {
+    const { desk } = await deskOf({ mode: 'old' })
+    const [bad] = (await read(() => desk.jobs(desk.branch('feat/search').last[0]))).value.filter(({ state }) => state.bad)
+    expect((await read(() => desk.why(bad))).value).toMatchObject({ title: 'A test failed: the arrow keys move over what was found' })
+    expect(desk.log(bad).value.lines.some(({ raw }) => raw.includes('\u001b[31m'))).toBe(true)
+  })
+
   it('reads a run again once it has gone on, and keeps what was read until then', async () => {
     const { desk, fake } = await deskOf()
     const live = desk.runs.find(({ state }) => state.word === 'running')

@@ -499,6 +499,14 @@ func (c *Center) Updates(ready []Update, settled []string) {
 	c.changed(c.add(notes))
 }
 
+// CutOff tells of an update that was cut off as the app last ran, after which the version before it is back.
+func (c *Center) CutOff(harness, name, version string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.changed(c.add([]Note{{Kind: HarnessUpdate, Title: "The update of " + name + " was cut off", Meta: version + " is back in its place",
+		Lamp: "hollow-amber", Harness: harness}}))
+}
+
 // MaxTold is how many extension keys the center remembers; the oldest are forgotten first.
 const MaxTold = 2000
 

@@ -3,6 +3,7 @@ package command
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"sync"
@@ -162,6 +163,79 @@ func TestAFailingStepEndsTheUpdateButACheckDoesNot(t *testing.T) {
 	}
 	if done := h.settled(checked.ID); done.State != Done || *done.Exit != 0 || !strings.Contains(text(done), "nothing to retry") {
 		t.Errorf("a check that exits 3: %s exit %v", done.State, *done.Exit)
+	}
+}
+
+// watched is a Guard that keeps what it is told.
+type watched struct {
+	mu   sync.Mutex
+	told []string
+}
+
+func (w *watched) tell(what string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.told = append(w.told, what)
+}
+
+func (w *watched) Begins() { w.tell("begins") }
+
+func (w *watched) Runs(pid int) { w.tell(fmt.Sprintf("runs %t", pid > 0)) }
+
+func (w *watched) Ends(well bool) string {
+	w.tell(fmt.Sprintf("ends %t", well))
+	if well {
+		return ""
+	}
+	return "0.178.0 is back in its place"
+}
+
+func (w *watched) all() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return strings.Join(w.told, ", ")
+}
+
+func TestAStepThatCouldLeaveSomethingHalfDoneIsLookedAfter(t *testing.T) {
+	fake := &fakeHarnesses{}
+	h := newHarnessRunner(t, fake)
+	start := func(mode string, timeout time.Duration) (*watched, State) {
+		t.Helper()
+		guard := &watched{}
+		step := fakeStep(t, mode, "npm install -g @openai/codex@latest")
+		if mode == "" {
+			step.Argv = []string{t.TempDir() + "/no-such-npm"}
+		}
+		step.Guard = guard
+		fake.plan = Plan{Timeout: timeout, Steps: []Step{step, fakeStep(t, "echo", "codex --version")}}
+		update := h.prepare(`{"kind":"harness.update","harness":"codex"}`)
+		if _, err := h.runner.Start(update.ID); err != nil {
+			t.Fatal(err)
+		}
+		return guard, update
+	}
+	for _, tc := range []struct{ mode, told, state, detail string }{
+		{"echo", "begins, runs true, ends true", Done, ""},
+		{"fail", "begins, runs true, ends false", Failed, "0.178.0 is back in its place"},
+		{"", "begins, ends false", Error, "cannot run"},
+	} {
+		guard, update := start(tc.mode, time.Minute)
+		if done := h.settled(update.ID); done.State != tc.state || !strings.HasPrefix(done.Detail, tc.detail) || guard.all() != tc.told {
+			t.Errorf("a step that does %q: %s %q, and its guard was told %q: want %s %q, and %q", tc.mode, done.State, done.Detail,
+				guard.all(), tc.state, tc.detail, tc.told)
+		}
+	}
+	guard, late := start("sleep", 300*time.Millisecond)
+	if done := h.settled(late.ID); done.State != Timeout || !strings.Contains(done.Detail, "was stopped; 0.178.0 is back in its place") {
+		t.Errorf("one that takes too long: %s %q", done.State, done.Detail)
+	}
+	if guard.all() != "begins, runs true, ends false" {
+		t.Errorf("the guard of one that takes too long was told %q", guard.all())
+	}
+	_, last := start("sleep", time.Minute)
+	h.runner.Close()
+	if done, _ := h.runner.Get(last.ID); done.Detail != "the app stopped while it ran; 0.178.0 is back in its place" {
+		t.Errorf("one that the app's end cut off: %q", done.Detail)
 	}
 }
 

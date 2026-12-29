@@ -12,6 +12,7 @@ package command
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -276,6 +277,7 @@ type step struct {
 	env   []string
 	check bool // its exit code is reported and fails nothing (forge doctor exits 1 when a harness is missing)
 	mute  bool // it reads no input: the command's own was for the step before it
+	guard Guard
 }
 
 // New returns a Runner.
@@ -582,8 +584,9 @@ func (r *Runner) launchFirst(c *command) (State, error) {
 // shell, in a process group of its own.
 func (r *Runner) launch(c *command) error {
 	argv, env := c.argv, r.opts.Env
+	var guard Guard
 	if c.steps != nil {
-		argv = c.steps[c.step].argv
+		argv, guard = c.steps[c.step].argv, c.steps[c.step].guard
 		env = append(append([]string{}, env...), c.steps[c.step].env...) // the last value of a name wins
 	}
 	cmd := exec.Command(argv[0], argv[1:]...)
@@ -612,8 +615,17 @@ func (r *Runner) launch(c *command) error {
 	cmd.WaitDelay = 2 * time.Second
 	proc.Group(cmd)
 	proc.MSYSQuoting(cmd)
+	if guard != nil {
+		guard.Begins()
+	}
 	if err := proc.Start(cmd); err != nil {
+		if guard != nil {
+			guard.Ends(false)
+		}
 		return fmt.Errorf("cannot run %s: %w", programName(argv[0]), err)
+	}
+	if guard != nil {
+		guard.Runs(cmd.Process.Pid)
 	}
 	done, waited := make(chan struct{}), make(chan error, 1)
 	go func() {
@@ -665,16 +677,20 @@ func (r *Runner) follow(c *command) {
 		}
 		<-done
 		<-waited
+		back := ""
+		if c.steps != nil && c.steps[c.step].guard != nil {
+			back = c.steps[c.step].guard.Ends(cmd.ProcessState != nil && cmd.ProcessState.Success())
+		}
 		r.mu.Lock()
 		stopped := c.stopping
 		r.mu.Unlock()
 		switch {
 		case timedOut:
-			r.finish(c, nil, Timeout, fmt.Sprintf("it ran longer than %s and was stopped; it may have partly completed: "+
-				"reload to see what changed", c.timeout.Round(time.Second)))
+			r.finish(c, nil, Timeout, fmt.Sprintf("it ran longer than %s and was stopped; %s", c.timeout.Round(time.Second),
+				cmp.Or(back, "it may have partly completed: reload to see what changed")))
 			return
 		case stopped:
-			r.finish(c, nil, Stopped, "the app stopped while it ran; it may have partly completed")
+			r.finish(c, nil, Stopped, "the app stopped while it ran; "+cmp.Or(back, "it may have partly completed"))
 			return
 		}
 		code := -1
@@ -683,7 +699,7 @@ func (r *Runner) follow(c *command) {
 		}
 		check := c.steps != nil && c.steps[c.step].check
 		if code != 0 && !check {
-			r.finish(c, &code, Failed, "")
+			r.finish(c, &code, Failed, back)
 			return
 		}
 		if c.steps == nil || c.step+1 == len(c.steps) {

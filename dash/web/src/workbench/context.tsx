@@ -1,5 +1,6 @@
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react'
 import { useSteady } from '@/lib/live'
+import type { Scope } from './panels'
 import type { ConvoPick, DiffPick, Picked, Selection } from './selection'
 import type { WorkbenchStore } from './store'
 
@@ -82,6 +83,12 @@ export function useOpenConversation(run: string) {
 export function usePageKey(): string {
   const store = useStore()
   return useSyncExternalStore(store.subscribe, () => store.key)
+}
+
+// useProjectInScope is the project that a tab with that scope is about (WorkbenchStore.projectInScope); undefined without one.
+export function useProjectInScope(scope: Scope | undefined): string | null | undefined {
+  const store = useStore()
+  return useSyncExternalStore(store.subscribe, () => scope && store.projectInScope(scope))
 }
 
 // useAddress is the address shown, read again when it changes.

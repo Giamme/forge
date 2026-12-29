@@ -7,16 +7,18 @@ import { useRuns } from '@/lib/live'
 import { ALL_FINDINGS, runsIn, usePickedProject, useProjects, type FindingFilter, type ProjectRow } from '@/lib/projects'
 import { orderRuns } from '@/lib/runview'
 import { useNow } from '@/lib/time'
-import { usePageKey, useSelection } from '@/workbench/context'
+import { usePageKey, useProjectInScope, useSelection } from '@/workbench/context'
 
-// useProjectHere is the project the project panels show. own says that the page is the project's: its name is
-// in the header there, and the panels need no pick of their own.
+// useProjectHere is the project the project panels show: on a project's own page that one, whichever is picked meanwhile in
+// another window, and elsewhere the one picked. own says that the page is the project's: its name is in the header there, and
+// the panels need no pick of their own.
 export function useProjectHere(): { project: ProjectRow | undefined; projects: ProjectRow[] | undefined; loading: boolean; own: boolean } {
   const [list] = useProjects()
   const projects = list.value?.projects
   const [picked] = usePickedProject(projects)
   const own = usePageKey() === 'projects/project'
-  return { project: projects?.find((p) => p.id === picked), projects, loading: list.loading, own }
+  const here = useProjectInScope('project') ?? picked
+  return { project: projects?.find((p) => p.id === here), projects, loading: list.loading, own }
 }
 
 // useRunsHere is a project's runs, the ones at work first, and the one shown: the picked run when it is one

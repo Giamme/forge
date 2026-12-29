@@ -46,6 +46,14 @@ type Step struct {
 	Line  string   // as it reads in the dialog; empty: the argument list, quoted
 	Env   []string // added to the command's environment
 	Check bool     // its exit code fails nothing (forge doctor exits 1 when any harness is missing)
+	Guard Guard    // looks after what the program must not leave half done; nil: nothing
+}
+
+// Guard looks after a step that could leave something half done where it is ended in the middle.
+type Guard interface {
+	Begins()               // before the program runs
+	Runs(pid int)          // once it does
+	Ends(well bool) string // and once it has ended; what a step that did not do its work left, in words
 }
 
 var harnessKinds = map[string][]string{
@@ -122,7 +130,7 @@ func (r *Runner) prepareHarness(kind string, body []byte) (State, error) {
 		if line == "" {
 			line = Line(argv)
 		}
-		c.steps = append(c.steps, step{argv: argv, line: line, env: s.Env, check: s.Check})
+		c.steps = append(c.steps, step{argv: argv, line: line, env: s.Env, check: s.Check, guard: s.Guard})
 		lines = append(lines, line)
 	}
 	c.argv = c.steps[0].argv
