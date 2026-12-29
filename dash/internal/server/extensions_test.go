@@ -195,9 +195,9 @@ func TestTheExtensionsRoutesKeepConsentAndReadOnly(t *testing.T) {
 	}
 	// One for a newer app: the index says so beforehand, and a folder says it itself.
 	index := filepath.Join(t.TempDir(), "extensions.json")
-	_ = os.WriteFile(index, []byte(`{"version": 1, "extensions": [{"id": "later", "repo": "acme/later", "path": ".", "commit": "`+strings.Repeat("c", 40)+`", "contract": 2}]}`), 0o600)
+	_ = os.WriteFile(index, []byte(`{"version": 1, "extensions": [{"id": "later", "repo": "acme/later", "path": ".", "commit": "`+strings.Repeat("c", 40)+`", "contract": `+fmt.Sprint(extensions.Version+1)+`}]}`), 0o600)
 	t.Setenv(extensions.IndexVariable, index)
-	_ = os.WriteFile(filepath.Join(more, extensions.ManifestName), []byte(`{"forge_dash_extension": 2, "id": "more", "name": "More"}`), 0o644)
+	_ = os.WriteFile(filepath.Join(more, extensions.ManifestName), []byte(`{"forge_dash_extension": `+fmt.Sprint(extensions.Version+1)+`, "id": "more", "name": "More"}`), 0o644)
 	for _, body := range []string{`{"id": "later"}`, from(map[string]any{"from": more, "replace": true})} {
 		refused := f.do(t, "POST", "/app/extensions/install", headers, body)
 		said, _ := io.ReadAll(refused.Body)

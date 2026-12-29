@@ -3,6 +3,7 @@ package extensions
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -280,14 +281,21 @@ func TestTheCheckReadsBrokenFiles(t *testing.T) {
 		t.Errorf("what stands twice: %v", problems)
 	}
 	writeExtension(t, dir, `{"forge_dash_extension": 0, "id": "xy", "name": "y"}`)
-	if _, problems := CheckDir(dir); len(problems) != 1 || problems[0].Newer || !strings.Contains(problems[0].Problem, "takes version 1") {
+	if _, problems := CheckDir(dir); len(problems) != 1 || problems[0].Newer || !strings.Contains(problems[0].Problem, "takes version 1 to 2 of") {
 		t.Fatalf("got %v", problems)
 	}
 	// Of one for a newer app only that is said: what else it holds is nothing this app could judge.
-	writeExtension(t, dir, `{"forge_dash_extension": 2, "id": "xy", "name": "y", "holograms": []}`)
+	writeExtension(t, dir, fmt.Sprintf(`{"forge_dash_extension": %d, "id": "xy", "name": "y", "holograms": []}`, Version+1))
 	if _, problems := CheckDir(dir); len(problems) != 1 || !problems[0].Newer || !strings.Contains(problems[0].String(), "made for a newer forge") ||
-		!strings.Contains(problems[0].Fix, "write the manifest for version 1") {
+		!strings.Contains(problems[0].Fix, "write the manifest for version 1 to 2") {
 		t.Fatalf("got %v", problems)
+	}
+	// Each version up to the newest is taken, and an extension that needs nothing new stays at the first.
+	for _, v := range []int{1, Version} {
+		writeExtension(t, dir, fmt.Sprintf(`{"forge_dash_extension": %d, "id": "xy", "name": "y"}`, v))
+		if m, problems := CheckDir(dir); len(problems) != 0 || m.Version != v {
+			t.Fatalf("version %d: %v", v, problems)
+		}
 	}
 	empty := t.TempDir()
 	if _, problems := CheckDir(empty); len(problems) != 1 || !strings.Contains(problems[0].Fix, "forge dash ext new") {

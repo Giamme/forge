@@ -27,8 +27,10 @@ var SchemaJSON []byte
 // ManifestName is the manifest's file name, at the root of an extension's folder.
 const ManifestName = "forge-extension.json"
 
-// Version is the manifest contract's version the app takes.
-const Version = 1
+// Version is the newest version of the extension contract that the app takes; it takes the older ones too. A release that
+// gives extensions something new raises it once, so that an extension which needs it says so and no older app puts it in.
+// docs/extensions.md says what each version brought.
+const Version = 2
 
 // MaxManifest is the largest manifest the app reads.
 const MaxManifest = 256 << 10
@@ -298,7 +300,7 @@ func check(fsys fs.FS, root string) *verdict {
 	}
 	c.problems = append(c.problems, twice(ManifestName, data)...)
 	if object, ok := value.(map[string]any); ok {
-		if v, ok := object["forge_dash_extension"].(json.Number); ok && v.String() != fmt.Sprint(Version) {
+		if v, ok := object["forge_dash_extension"].(json.Number); ok && !takes(v) {
 			c.problems = append(c.problems, anotherVersion(v))
 			return c
 		}
@@ -328,16 +330,22 @@ func check(fsys fs.FS, root string) *verdict {
 	return c
 }
 
-// anotherVersion is the one problem of a manifest that is not written for Version: what else it holds would be called wrong
-// only because this app does not know it.
+// takes says whether the app takes extensions of a version.
+func takes(v json.Number) bool {
+	n, err := v.Int64()
+	return err == nil && n >= 1 && n <= Version
+}
+
+// anotherVersion is the one problem of a manifest of a version that the app does not take: what else it holds would be
+// called wrong only because this app does not know it.
 func anotherVersion(v json.Number) Problem {
-	p := Problem{File: ManifestName, Field: "/forge_dash_extension", Fix: fmt.Sprintf("write the manifest for version %d", Version)}
-	if n, err := v.Int64(); err != nil || n < Version {
-		p.Problem = fmt.Sprintf("this app takes version %d of the extension contract, not %s", Version, v)
+	p := Problem{File: ManifestName, Field: "/forge_dash_extension", Fix: fmt.Sprintf("write the manifest for version 1 to %d", Version)}
+	if n, err := v.Int64(); err != nil || n < 1 {
+		p.Problem = fmt.Sprintf("this app takes version 1 to %d of the extension contract, not %s", Version, v)
 		return p
 	}
 	p.Newer = true
-	p.Problem = fmt.Sprintf("it is made for a newer forge: it uses version %s of the extension contract, and this app takes version %d", v, Version)
+	p.Problem = fmt.Sprintf("it is made for a newer forge: it uses version %s of the extension contract, and this app takes up to version %d", v, Version)
 	p.Fix = "update forge (forge update), or " + p.Fix
 	return p
 }

@@ -1,5 +1,5 @@
 {
-  "forge_dash_extension": 1,
+  "forge_dash_extension": 2,
   "id": "github",
   "name": "GitHub",
   "about": "The picked project's GitHub repository: pull requests with their changes, checks and reviews, issues and milestones, through the gh you signed in to. The app holds no GitHub token.",
