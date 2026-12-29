@@ -42,6 +42,8 @@ func TestMain(m *testing.M) {
 		os.Exit(3)
 	case "says nothing":
 		os.Exit(1)
+	case "looks at its display":
+		fmt.Println(canShow())
 	case "hangs":
 		time.Sleep(time.Minute)
 	}

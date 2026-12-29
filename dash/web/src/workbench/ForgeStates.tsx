@@ -7,27 +7,26 @@ import { Banner } from '@/components/banner'
 import { CommandLine } from '@/components/command-line'
 import { Lamp } from '@/components/forge/lamp'
 import { PathWords } from '@/components/forge/path-words'
+import { Problem } from '@/components/problem'
 import { Button } from '@/components/ui/button'
 import { EmptyIcon } from '@/components/ui/empty'
 import type { AppStatus } from '@/lib/api'
+import { useDesktop } from '@/lib/desktop'
 import { extensionsOff, start } from '@/lib/extensions-off'
+import { startAgain } from '@/lib/start-again'
 import { sentence } from '@/lib/words'
 import { FOUND_BY, type Blocker } from './blockers'
 import { useWorkbench } from './context'
 
-const REOPEN = 'forge dash stop && forge dash open'
+// The app looks for forge and for Python as it starts.
+const REOPEN = ['forge dash stop', 'forge dash open']
 
 interface Page {
   title: string
   lead: ReactNode
   details?: ReactNode
-  fix?: { title: string; ways: { label?: string; command: string }[] }
+  fix?: { title: string; ways: { label?: string; command: string | string[] }[] }
 }
-
-// linesOf is a command as the computer's shells take it. The PowerShell that Windows opens by itself knows no `&&`, and as it comes
-// it runs no script, which npm's `npm` and `forge` are there: each command stands by itself, by the name that every shell starts.
-const linesOf = (command: string, os?: string): string[] =>
-  os === 'windows' ? command.split(' && ').map((line) => line.replace(/^(npm|forge) /, '$1.cmd ')) : [command]
 
 // pythonBy is what puts a Python on the computer, by the system's own means.
 function pythonBy(os?: string): { label: string; command: string }[] {
@@ -74,7 +73,7 @@ function page(blocker: Blocker, status: AppStatus): Page {
             It looked on PATH and in the usual install folders, and found none.
           </p>
         ),
-        fix: { title: 'Install forge', ways: [{ command: 'npm install -g @giamme/forge && forge install' }] },
+        fix: { title: 'Install forge', ways: [{ command: ['npm install -g @giamme/forge', 'forge install'] }] },
       }
     case 'forge-too-old':
       return {
@@ -89,7 +88,7 @@ function page(blocker: Blocker, status: AppStatus): Page {
         fix: {
           title: 'Update forge',
           ways: [
-            { label: 'Installed with npm', command: 'npm install -g @giamme/forge@latest && forge install' },
+            { label: 'Installed with npm', command: ['npm install -g @giamme/forge@latest', 'forge install'] },
             { label: 'A git checkout', command: 'forge update' },
           ],
         },
@@ -125,9 +124,37 @@ function Step({ number, title, children }: { number?: number; title: string; chi
   )
 }
 
+// StartAgain has the app's own window start it again. A window that a terminal opened has what was on PATH in there at the time, so
+// the command stays below for what was installed since.
+function StartAgain() {
+  const [starting, setStarting] = useState(false)
+  const [failed, setFailed] = useState<string | null>(null)
+  const go = async () => {
+    setStarting(true)
+    setFailed(null)
+    try {
+      await startAgain('Forge')
+    } catch (error) {
+      setFailed(error instanceof Error ? error.message : String(error))
+    } finally {
+      setStarting(false)
+    }
+  }
+  return (
+    <>
+      <Button className="self-start" disabled={starting} aria-busy={starting || undefined} onClick={() => void go()}>
+        Start Forge again
+      </Button>
+      <Problem text={failed && `The app did not end: ${failed}`} />
+      <p className="m-0 text-body text-muted-foreground">Or in a new terminal:</p>
+    </>
+  )
+}
+
 export function BlockedPage({ status, blocker }: { status: AppStatus; blocker: Blocker }) {
   const { title, lead, details, fix } = page(blocker, status)
-  const commands = (line: string) => linesOf(line, status.os).map((command) => <CommandLine key={command} command={command} />)
+  const canStart = !!useDesktop()?.canStart
+  const again = canStart ? 'start Forge again' : 'open the app again'
   return (
     <section data-slot="blocked-page" aria-labelledby="blocked-title" className="flex h-full overflow-auto">
       <div className="m-auto flex w-full max-w-[600px] flex-col gap-6 px-6 py-10">
@@ -143,15 +170,16 @@ export function BlockedPage({ status, blocker }: { status: AppStatus; blocker: B
           {fix && (
             <Step number={1} title={fix.title}>
               {fix.ways.map(({ label, command }) => (
-                <div key={command} className="flex flex-col gap-1">
+                <div key={String(command)} className="flex flex-col gap-1">
                   {label && <span className="text-body text-ink-2">{label}</span>}
-                  {commands(command)}
+                  <CommandLine command={command} />
                 </div>
               ))}
             </Step>
           )}
-          <Step number={fix ? 2 : undefined} title={fix ? 'Then open the app again' : 'Fix it, then open the app again'}>
-            {commands(REOPEN)}
+          <Step number={fix ? 2 : undefined} title={`${fix ? 'Then' : 'Fix it, then'} ${again}`}>
+            {canStart && <StartAgain />}
+            <CommandLine command={REOPEN} />
           </Step>
         </ol>
       </div>

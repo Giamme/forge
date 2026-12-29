@@ -114,6 +114,8 @@ describe('the run lists', () => {
     expect(runTag(runSummary({ counts: { MERGED: 2 }, verification_status: 'FAIL' }))).toEqual({ text: 'Checks fail', alert: true })
     const landed = { branch: 'main', at: 1 }
     expect(runTag(runSummary({ counts: { MERGED: 2 }, final_review: 'PASS', landed }))).toEqual({ text: 'In main', alert: false })
+    const kept = (state: string) => runTag(runSummary({ counts: { MERGED: 2 }, final_review: 'PASS', not_taken: { branch: 'main', state, at: 1 } }))
+    expect(['checks', 'moved'].map(kept)).toEqual([{ text: 'Not in main', alert: true }, { text: 'Not in main', alert: false }])
     // One that went on after it was taken in has work that is not there.
     const words = (counts: Record<string, number>, where?: RunSummary['landed']) => takenIn(runSummary({ counts, landed: where }))
     expect([words({ MERGED: 2 }, landed), words({ MERGED: 1, FAIL: 1 }, landed), words({ MERGED: 1, PENDING: 1 }, landed)]).toEqual(['In main', null, null])

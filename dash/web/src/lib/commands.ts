@@ -85,6 +85,8 @@ export type CommandRequest =
   // goes on with what it wrote; fresh sets the work done so far aside. One is asked at a time: run.split-stop ends it.
   | { kind: 'run.split'; plan: string; task: string; reason: string; planner?: string; fresh?: boolean; take_over?: boolean }
   | { kind: 'run.split-stop'; plan: string }
+  // A folder is made a repository with a commit in it (internal/command/repository.go).
+  | { kind: 'repository.start'; dir: string }
   // The library and housekeeping (internal/command/library.go). project is forge-ui's 8-hex project id:
   // the server finds its folders in forge's data.
   | LibraryRequest
@@ -133,6 +135,16 @@ export interface OutputSegment {
   text: string
 }
 
+// Takes is what the first commit of a repository takes in (internal/command.Takes).
+export interface Takes {
+  root: string // the folder that is a repository then
+  new: boolean // it is none yet, not one that only lacks a commit
+  files: number
+  bytes: number
+  out?: string[] // what a new .gitignore keeps out: "node_modules/", ".env"
+  secrets?: string[] // those of the files that are called as what holds passwords and keys is
+}
+
 // CommandState is a command as the server tells it (internal/command.State).
 export interface CommandState {
   id: string
@@ -145,6 +157,7 @@ export interface CommandState {
   trigger?: string // the run event whose trigger offered it: "run.ended #12"
   tool?: string // the extension's tool an AI called that asked for it: "branches__tag"
   plan?: string // the plan a New run command acts on; run.plan's: the plan it made, once it ended well
+  takes?: Takes
   steps?: string[] // a command of several steps: their lines, each run once the one before ended well
   step?: number // the step running now, from 0
   waits_for?: string[] // a waiting update: the sessions and agents it waits for

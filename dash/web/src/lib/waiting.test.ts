@@ -104,6 +104,20 @@ describe('what waits now', () => {
     expect(lines(waitingNow({ notes, runs, terminals: [], failed, aside, now: NOW }).filter(({ id }) => id.startsWith('n')))).toEqual(['The checks fail: Goal of k1 | shop · npm test', 'No plan: Goal of p2 | shop · the usage limit is reached'])
   })
 
+  it('says why a run did not get into your branch, as the note on that try does', () => {
+    const kept = (state: string) => {
+      const [{ lamp, title, meta }] = waitingNow({ notes: [], runs: [run('k1', { task_statuses: [status('T1', 'MERGED')], not_taken: { branch: 'main', state, at: 1 } })], terminals: [], now: NOW })
+      return `${lamp} | ${title} | ${meta}`
+    }
+    expect(['conflict', 'refused', 'checks', 'review', 'moved'].map(kept)).toEqual([
+      'red | Not taken into main: Goal of k1 | shop · main and this run changed the same lines',
+      'red | Not taken into main: Goal of k1 | shop · git could not merge it',
+      'red | Not taken into main: Goal of k1 | shop · the checks fail on both together',
+      'hollow-amber | Not taken into main: Goal of k1 | shop · the final review did not take place',
+      'hollow-amber | Not taken into main: Goal of k1 | shop · main moved on while the checks ran',
+    ])
+  })
+
   it('has the terminals that wait for the person, and not one they were in since', () => {
     const terminals = [
       terminal('a', { turn: 'asks', turn_since: new Date(ago(2)).toISOString(), said: 'Fix the login' }),

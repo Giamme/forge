@@ -103,7 +103,7 @@ export class ByModel {
                 ? html`<button type="button" class="fd-key" @click=${this.stop}><fd-icon name="circle-stop" size="14"></fd-icon>Stop</button>`
                 : html`<button type="button" class="fd-key" data-variant="primary" data-keys="Enter" ?disabled=${!this.can} @click=${this.draw}><fd-icon name="cpu" size="14"></fd-icon>${before.length ? 'Draw it again' : 'Draw it'}</button>`}
             </div>
-            <p class="fd-caption">${other ? `It is at ${other.name} now. This one comes after that.` : `It runs on this computer’s graphics card, ${model.card}. Nothing is sent anywhere.`}</p>`
+            <p class="fd-caption">${other ? `It is at ${other.name} now. This one comes after that.` : `It runs on this computer’s ${model.card || 'graphics card'}. Nothing is sent anywhere.`}</p>`
           : model.getting()}
         ${model.about()}
       </section>

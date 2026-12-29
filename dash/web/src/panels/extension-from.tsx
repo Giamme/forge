@@ -147,7 +147,7 @@ export function FromRepository({ readOnly, onClose, onInstalled }: { readOnly: b
           </div>
         )}
       </form>
-      <FolderPicker open={browsing} onOpenChange={setBrowsing} current={typed.startsWith('/') ? typed : ''} any={ANY_FOLDER} onPick={change} />
+      <FolderPicker open={browsing} onOpenChange={setBrowsing} current={typed} any={ANY_FOLDER} onPick={change} />
     </GetPage>
   )
 }

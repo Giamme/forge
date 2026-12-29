@@ -10,7 +10,7 @@ import type { RunDetail } from '@/lib/forge'
 import { useRuns } from '@/lib/live'
 import { usePickedProject, type ProjectRow } from '@/lib/projects'
 import { orderRuns, runTitle } from '@/lib/runview'
-import { RUN_STATES, runState, taskLook } from '@/lib/status'
+import { runLook, taskLook } from '@/lib/status'
 import { useNow } from '@/lib/time'
 import { saysMore } from '@/lib/words'
 import { useCommands, useSelection } from './context'
@@ -41,7 +41,7 @@ export function PickRun({ what }: { what: string }) {
       <p className="m-0 text-body text-ink-2">Pick a run, and {what} shows it here.</p>
       <PickList label="Runs to pick">
         {list.map((run) => {
-          const look = RUN_STATES[runState(run)]
+          const look = runLook(run)
           return (
             <PickItem key={run.key} onClick={() => selection.pickRun(run.key)}>
               <Lamp state={look.lamp} label={look.word} />

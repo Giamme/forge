@@ -358,6 +358,7 @@ function toldLater(run: RunDetail): boolean {
   const last = run.integration?.integrations[0]
   if (!launch) return false
   if (Math.max(run.final_review?.at ?? 0, last?.at ?? 0) > launch.at + 1) return true
+  if (launch.command === 'review' && run.final_review?.infra) return run.final_review.at >= launch.at - 1
   return launch.command === 'integrate' && !!last?.state && last.state !== 'trying' && last.at >= launch.at - 1
 }
 
@@ -380,12 +381,16 @@ function notStarted(run: RunDetail): Next | null {
 
 const FINDINGS: Act = { do: 'see', tab: 'changes', label: 'See its findings', findings: true }
 const FAILED: Act = { do: 'see', tab: 'verification', label: 'See what failed' }
+const SEE: Act = { do: 'see', tab: 'changes', label: 'See the changes' }
+
+// mergedLast is when the last of its tasks was merged. What tried the run as a whole before that is over.
+const mergedLast = (run: Pick<RunDetail, 'tasks'>) => Math.max(0, ...run.tasks.map((task) => task.merged_at ?? 0))
 
 // lastTry is the newest try to take the run in, while its work is still what that one took. Work that merged since is
 // another try's.
 export function lastTry(run: Pick<RunDetail, 'integration' | 'tasks'>): TakeIn | null {
   const last = run.integration?.integrations[0]
-  return last && last.at >= Math.max(0, ...run.tasks.map((task) => task.merged_at ?? 0)) ? last : null
+  return last && last.at >= mergedLast(run) ? last : null
 }
 
 // failing counts the tests that fail, other than those that did before the run.
@@ -394,13 +399,38 @@ function failing(checks: Verification | null | undefined): string | false {
   return n > 0 && `${counted(n, 'test')} ${n === 1 ? 'fails' : 'fail'}.`
 }
 
+// unreviewed is what stopped the model that was to review the whole run, while no review came after it: it judged nothing.
+// One that a try to take the run in had first kept the run out.
+function unreviewed(run: RunDetail, now: number): Next | null {
+  const { infra, at } = run.final_review ?? { at: 0 }
+  if (!infra || at < mergedLast(run)) return null
+  const last = lastTry(run)
+  if (last && last.at > at) return null
+  const kept = last?.at === at
+  const again: Act = { do: kept ? 'take-in' : 'review' }
+  const account = signInTo(infra.cause, infra.harness)
+  const lifts = infra.reset_at
+  const over = !!lifts && lifts <= now
+  return {
+    lamp: infra.needs_you ? 'hollow-red' : 'hollow-amber',
+    text: stopText(infra.cause, providerOf(infra), over, 'the final review'),
+    why: joined(
+      infra.needs_you ? helpText({ ...infra, lifts }, now) : !!lifts && !over && liftsAt(lifts, now),
+      `The final review did not take place${kept ? `, and nothing changed in ${last.branch ?? 'your branch'}` : ''}.`,
+    ),
+    tried: at,
+    act: account ? { do: 'sign-in', harness: account } : again,
+    also: [...(account ? [again] : []), ...(kept ? [] : [{ do: 'take-in' } as const]), SEE],
+  }
+}
+
 // The ways a try to take the run in ended, other than merged.
 function notTaken(run: RunDetail): Next | null {
   const last = lastTry(run)
   if (!last) return null
   const [branch, Branch] = last.branch ? [last.branch, last.branch] : ['your branch', 'Your branch']
   const kept = `Nothing changed in ${branch}.`
-  const next = { lamp: 'red', tried: last.at, act: { do: 'take-in' } as Act, also: [{ do: 'see', tab: 'changes', label: 'See the changes' }] as Act[] } as const
+  const next: Omit<Next, 'text'> = { lamp: 'red', tried: last.at, act: { do: 'take-in' }, also: [SEE] }
   switch (last.state) {
     case 'conflict':
       return {
@@ -408,7 +438,7 @@ function notTaken(run: RunDetail): Next | null {
         text: `${Branch} and this run changed the same lines.`,
         why: joined(last.conflicts.length > 0 && `In ${some(last.conflicts)}.`, 'Bring the two together by hand: a terminal opens with the line typed for you.'),
         act: { do: 'by-hand' },
-        also: [{ do: 'take-in' }, ...next.also],
+        also: [{ do: 'take-in' }, SEE],
       }
     case 'refused':
       return {
@@ -417,13 +447,21 @@ function notTaken(run: RunDetail): Next | null {
         words: last.said ?? undefined,
         why: `${kept} You can merge it by hand: a terminal opens with the line typed for you.`,
         act: { do: 'by-hand' },
-        also: [{ do: 'take-in' }, ...next.also],
+        also: [{ do: 'take-in' }, SEE],
       }
     case 'checks':
       return { ...next, text: `The checks fail on ${branch} and this run together.`, why: joined(failing(last.checks), kept), act: { do: 'fix', of: 'together' }, also: [FAILED, { do: 'take-in' }] }
     case 'review':
-      if (judged(run) === 'unclear') return { ...next, lamp: 'hollow-amber', text: unclear(run), why: kept }
-      return { ...next, text: 'The final review asks for changes.', why: kept, act: { do: 'fix', of: 'review' }, also: [FINDINGS, { do: 'take-in' }] }
+      // What an earlier review said is not about this try.
+      switch ((run.final_review?.at ?? 0) < last.at ? null : judged(run)) {
+        case 'changes':
+          return { ...next, text: 'The final review asks for changes.', why: kept, act: { do: 'fix', of: 'review' }, also: [FINDINGS, { do: 'take-in' }] }
+        case 'unclear':
+          return { ...next, lamp: 'hollow-amber', text: unclear(run), why: kept }
+        case 'passed': // it was reviewed again since
+          return null
+      }
+      return { ...next, lamp: 'hollow-amber', text: 'The final review did not take place.', why: kept, words: (run.launch?.command === 'integrate' && lastWord(run.launch.said)) || undefined }
     case 'moved':
       return { ...next, lamp: 'hollow-amber', text: `${Branch} moved on while the checks ran, so the run is not in it yet.` }
   }
@@ -468,7 +506,6 @@ const unclear = (run: RunDetail) =>
 function finished(run: RunDetail, now: number, landing: RunLanding | null | undefined, { before, then }: Chain): Next {
   const total = countTasks(run).total
   const all = total === 1 ? 'The task is in' : `${total === 2 ? 'Both' : `All ${total}`} tasks are in`
-  const see: Act = { do: 'see', tab: 'changes', label: 'See the changes' }
   const change = landing?.change
   const size = change && sizeOf(change)
   const left = stagesLeft(run)
@@ -481,8 +518,8 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
   if (justIn || (landing ? landing.has : run.landed)) {
     const branch = (justIn ? null : landing?.branch) ?? run.landed?.branch ?? 'your branch'
     const next = { lamp: 'green', text: total === 1 ? `The run's work is in ${branch}.` : `${all} ${branch}.` } as const
-    if (then && !then.landed) return { ...next, lamp: GOES_ON[then.state].lamp, why: `${quoted(then.title)} ${GOES_ON[then.state].text}`, act: goTo(then), also: [see] }
-    return { ...next, why: joined(size, !then && left), ...(left && !then ? { act: { do: 'next-stage' } as const } : {}), also: [see] }
+    if (then && !then.landed) return { ...next, lamp: GOES_ON[then.state].lamp, why: `${quoted(then.title)} ${GOES_ON[then.state].text}`, act: goTo(then), also: [SEE] }
+    return { ...next, why: joined(size, !then && left), ...(left && !then ? { act: { do: 'next-stage' } as const } : {}), also: [SEE] }
   }
   const held = heldBy(landing)
   if (then) {
@@ -494,7 +531,7 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
       text: `${all}${wrong ? WRONG[wrong](landing?.branch ?? 'your branch') : ''}.`,
       why: `${quoted(then.title)} ${GOES_ON[then.state].text}`,
       act: goTo(then),
-      also: [...(broke && wrong ? [{ do: 'fix', of: wrong } as const] : []), ...(well ? [{ do: 'take-in' } as const] : []), see],
+      also: [...(broke && wrong ? [{ do: 'fix', of: wrong } as const] : []), ...(well ? [{ do: 'take-in' } as const] : []), SEE],
     }
   }
   if (fails) {
@@ -509,12 +546,12 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
   const cut = cutOff(run)
   if (cut) {
     const takes = cut.act?.do === 'take-in'
-    return { ...cut, why: held ?? undefined, held: takes && !!held, also: [...(takes || held ? [] : [{ do: 'take-in' } as const]), see] }
+    return { ...cut, why: held ?? undefined, held: takes && !!held, also: [...(takes || held ? [] : [{ do: 'take-in' } as const]), SEE] }
   }
   const refused = notStarted(run)
   // What holds it now says more than why forge refused it then.
-  if (refused && !held) return { ...refused, also: refused.act?.do === 'take-in' ? [see] : [{ do: 'take-in' }, see] }
-  const tried = notTaken(run)
+  if (refused && !held) return { ...refused, also: refused.act?.do === 'take-in' ? [SEE] : [{ do: 'take-in' }, SEE] }
+  const tried = unreviewed(run, now) ?? notTaken(run)
   if (tried) return held ? { ...tried, why: joined(tried.why, held), held: tried.act?.do === 'take-in' } : tried
   if (changes) {
     const found = foundWords(run.final_review?.findings)
@@ -528,7 +565,7 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
   }
   const checked = run.verification_status === 'PASS'
   if (review === 'unclear') {
-    return { lamp: 'hollow-amber', text: unclear(run), why: joined(`${all}${checked ? ' and the checks pass' : ''}.`, held), act: { do: 'review' }, also: [...(held ? [] : [{ do: 'take-in' } as const]), see] }
+    return { lamp: 'hollow-amber', text: unclear(run), why: joined(`${all}${checked ? ' and the checks pass' : ''}.`, held), act: { do: 'review' }, also: [...(held ? [] : [{ do: 'take-in' } as const]), SEE] }
   }
   if (change?.files === 0) {
     const next: Act[] = left ? [{ do: 'next-stage' }] : []
@@ -545,7 +582,7 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
     why: joined(left, found && `Its reviewer ${found}.`, size, before && !before.landed && `Taking it in brings ${quoted(before.title)} too.`, !checked && !run.verification?.command && 'The run has no checks of its own.', held),
     act: way[0],
     held: !!held && way[0]?.do === 'take-in',
-    also: [...(held ? [] : way.slice(1)), ...(reviewed || landing?.gone ? [] : [{ do: 'review' } as const]), found ? FINDINGS : see, ...(left ? [] : [{ do: 'follow-up' } as const])],
+    also: [...(held ? [] : way.slice(1)), ...(reviewed || landing?.gone ? [] : [{ do: 'review' } as const]), found ? FINDINGS : SEE, ...(left ? [] : [{ do: 'follow-up' } as const])],
   }
 }
 

@@ -9,7 +9,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { cn } from '@/lib/utils'
 import { useLaunchFolder } from './terminal-parts'
 
-const ANY_FOLDER = { title: 'Pick a folder', about: 'The session opens in it. Folders marked repository hold a .git folder.' }
+const ANY_FOLDER = { title: 'Pick a folder', about: 'The session opens in it.', marks: true } as const
 
 export function LaunchFolder({ id, labelledBy, size = 'sm', className }: { id?: string; labelledBy?: string; size?: 'sm' | 'default'; className?: string }) {
   const { dir, setDir, folders } = useLaunchFolder()

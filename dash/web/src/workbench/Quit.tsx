@@ -29,6 +29,7 @@ import { CLOSE_NOTICED_KEY, commandsAtWork, endApp, setAsked, terminalWords, use
 import { startAgain } from '@/lib/start-again'
 import { busyWith, type TerminalInfo, type TerminalList } from '@/lib/terminals'
 import { capital } from '@/lib/transcript'
+import { useTyped } from '@/lib/typed'
 import { upper } from '@/lib/words'
 
 export function QuitDialog() {
@@ -226,9 +227,10 @@ function closes(running: TerminalInfo[]) {
 // its place until that is known.
 function ComesBack({ does }: { does: string }) {
   const { icon, known } = useIconPlace()
+  const command = useTyped('forge dash open')
   return (
     <span className={known ? undefined : 'invisible'}>
-      {icon?.there ? `Its icon ${icon.place}` : <code className="mono-code">forge dash open</code>} {does}.
+      {icon?.there ? `Its icon ${icon.place}` : <code className="mono-code">{command}</code>} {does}.
     </span>
   )
 }

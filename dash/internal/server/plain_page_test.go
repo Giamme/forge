@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -36,8 +37,8 @@ func opened(t *testing.T, address, with string) (int, string) {
 func TestAPageThatIsRefusedSaysHowToOpenTheApp(t *testing.T) {
 	f := newFixture(t, nil)
 	for path, want := range map[string]string{
-		"/app/status":    "with the link <code>forge dash open</code> prints",
-		"/?token=an-old": "run <code>forge dash open</code> for a new one",
+		"/app/status":    "with the link <code>" + opensBy(runtime.GOOS) + "</code> prints",
+		"/?token=an-old": "run <code>" + opensBy(runtime.GOOS) + "</code> for a new one",
 	} {
 		status, page := opened(t, f.http.URL+path, "")
 		if status != http.StatusUnauthorized || !strings.Contains(page, want) || !strings.Contains(page, "<title>Forge</title>") {

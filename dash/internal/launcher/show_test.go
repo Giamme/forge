@@ -62,7 +62,7 @@ func TestShowTellsTheLinkOnlyWhereNoWindowOpens(t *testing.T) {
 		OS: "linux", Home: t.TempDir(),
 		Getenv: func(string) string { return "" }, Exists: func(string) bool { return false },
 		LookPath: func(string) (string, error) { return "", missing }, Resolve: func(string) (string, error) { return "", missing },
-		Query: func(string, ...string) (string, error) { return "", missing }, Start: func([]string) error { return missing },
+		Query: func(string, ...string) (string, error) { return "", missing }, Start: func([]string, bool) error { return missing },
 	}
 	for name, change := range map[string]func(o *Options){
 		"no display": func(o *Options) { o.Browser = false },

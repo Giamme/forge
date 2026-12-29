@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -69,7 +70,19 @@ func (e *enterWords) take(word string, now time.Time) bool {
 	return true
 }
 
-const oldLink = "This link is not valid any more: run `forge dash open` for a new one."
+var (
+	oldLink  = "This link is not valid any more: run `" + opensBy(runtime.GOOS) + "` for a new one."
+	needLink = "Open the dashboard with the link `" + opensBy(runtime.GOOS) + "` prints."
+)
+
+// opensBy is what a person types to open the app. The PowerShell of Windows refuses the script that npm puts there for `forge`
+// alone, and every terminal of Windows runs its .cmd (web/src/lib/typed.ts).
+func opensBy(goos string) string {
+	if goos == "windows" {
+		return "forge.cmd dash open"
+	}
+	return "forge dash open"
+}
 
 // exchange answers the link: it sends the browser on to the same address with a word in place of the token.
 func (s *Server) exchange(w http.ResponseWriter, r *http.Request) {

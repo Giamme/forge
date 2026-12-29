@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -35,7 +36,16 @@ func ownLog(stateDir string) (log io.Writer, done func()) {
 // didNotStart tells the person why nothing opens.
 func didNotStart(stderr io.Writer, err error) {
 	fmt.Fprintf(stderr, "forge-dash-window: %v\n", err)
-	alert(title+" did not start", upperFirst(err.Error())+"\n\nRun “forge dash open” in a terminal to open it.")
+	alert(title+" did not start", upperFirst(err.Error())+"\n\nRun “"+opensBy(runtime.GOOS)+"” in a terminal to open it.")
+}
+
+// opensBy is what a person types to open the app. The PowerShell of Windows refuses the script that npm puts there for `forge`
+// alone, and every terminal of Windows runs its .cmd (dash/web/src/lib/typed.ts).
+func opensBy(goos string) string {
+	if goos == "windows" {
+		return "forge.cmd dash open"
+	}
+	return "forge dash open"
 }
 
 func upperFirst(s string) string {

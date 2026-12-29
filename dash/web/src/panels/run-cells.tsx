@@ -6,7 +6,7 @@ import { aboutRun } from '@/lib/extension-pieces'
 import { working, type RunSummary } from '@/lib/forge'
 import type { Verdict } from '@/lib/results'
 import { runTitle, takenIn, tookOf } from '@/lib/runview'
-import { RUN_STATES, runState, runWaitingWord, type RunState } from '@/lib/status'
+import { notIn, runLook, runState, runWaitingWord, type RunState } from '@/lib/status'
 import { ago, span, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { RowPieces } from '@/workbench/Pieces'
@@ -17,7 +17,7 @@ const TITLE = 185 // px of the cell for the lamp and enough of the title to tell
 export function RunCell({ run }: { run: RunSummary }) {
   const cell = useRef<HTMLSpanElement>(null)
   const placed = useRowSlot('runs.row', aboutRun(run), cell)
-  const look = RUN_STATES[runState(run)]
+  const look = runLook(run)
   return (
     <span ref={cell} className="@container relative flex min-w-0 items-center gap-2">
       <Lamp of={run.key} state={look.lamp} label={look.word} />
@@ -41,12 +41,13 @@ export function VerdictCell({ verdict }: { verdict: Verdict | null }) {
 
 const ALERTS: readonly RunState[] = ['needs-you', 'planned', 'failed']
 
-// StateCell is where a run is. One that is done is in the user's branch, or waits to be taken there: that tells the two apart.
+// StateCell is where a run is. One that is done is in the user's branch, waits to be taken there, or did not get in: that
+// tells them apart.
 export function StateCell({ run }: { run: RunSummary }) {
-  const state = runState(run)
-  const word = runWaitingWord(run) ?? takenIn(run) ?? RUN_STATES[state].word
+  const word = runWaitingWord(run) ?? takenIn(run) ?? runLook(run).word
+  const alert = ALERTS.includes(runState(run)) || notIn(run)?.lamp === 'red'
   return (
-    <span className={cn('block truncate text-[13px]', ALERTS.includes(state) ? 'text-alert-ink' : 'text-ink-2')} title={word}>
+    <span className={cn('block truncate text-[13px]', alert ? 'text-alert-ink' : 'text-ink-2')} title={word}>
       {word}
     </span>
   )

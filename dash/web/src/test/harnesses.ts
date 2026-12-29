@@ -10,7 +10,7 @@ export function found(id: string, over: Partial<Found> = {}): Found {
     path: `/home/me/.local/bin/${id}`,
     version: '1.0.0',
     channel: { id: 'installer', name: `${id}'s installer` },
-    skill: { state: 'linked', text: 'Linked', path: `~/.${id}/skills/forge` },
+    skill: { state: 'linked', path: `~/.${id}/skills/forge` },
     models: [
       { alias: 'sol', model: 'gpt-6.2' },
       { alias: 'luna', model: 'gpt-6.2-mini' },
@@ -29,7 +29,7 @@ export function report(over: Partial<Report> = {}): Report {
   const harnesses = over.harnesses ?? [
     found('codex', { version: '0.178.0', channel: { id: 'npm', name: 'npm under nvm', package: '@openai/codex', prefix: '/home/me/.nvm/versions/node/v24.18.0' } }),
     found('claude', { version: '2.1.349' }),
-    found('openclaude', { version: '0.9.4', skill: { state: 'not-linked', text: 'forge install would link it' } }),
+    found('openclaude', { version: '0.9.4', skill: { state: 'not-linked', text: 'its link leads nowhere' } }),
     found('opencode', { version: '1.19.6', skill: { state: 'reads-claude' } }),
     missing('antigravity'),
     found('grok', { version: '0.4.1', models: [{ alias: 'grok', model: 'grok-5' }] }),

@@ -1020,6 +1020,29 @@ try {
   await page.keyboard.press('Escape')
   await galleryFrame.evaluate(() => document.querySelector('.fd-picker')?.close())
 
+  // The lamps of what is at work beat as one, whenever each of them came (kit/beat.js).
+  await galleryFrame.evaluate(() => {
+    const late = document.createElement('fd-lamp')
+    late.id = 'late'
+    late.setAttribute('state', 'amber')
+    document.body.append(late)
+  })
+  const beats = () =>
+    galleryFrame.evaluate(() =>
+      document
+        .getAnimations()
+        .filter((one) => one.animationName === 'fd-halo')
+        .map((one) => one.currentTime % one.effect.getComputedTiming().duration),
+    )
+  // The later one begins once it is drawn.
+  const together = await until(async () => {
+    const at = await beats()
+    return at.length > 1 && new Set(at).size === 1
+  })
+  if (together) step('a lamp at work that comes later beats with the one that was there')
+  else fail(`the lamps at work are as far in their beat as ${(await beats()).join(', ')} ms`)
+  await galleryFrame.evaluate(() => document.getElementById('late').remove())
+
   // A press is heard though the icon that it fell on has turned into another before it ends.
   const tool = galleryFrame.getByRole('button', { name: 'Frame', exact: true })
   await tool.evaluate((el) => el.addEventListener('click', () => (window.toolHeard = true), { once: true }))
