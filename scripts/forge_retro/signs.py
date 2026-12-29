@@ -202,7 +202,7 @@ def _scheduler_alive(plan: Path) -> bool:
         return False
     try:
         import forge_proc
-        return forge_proc.still_running(live['pid'], live.get('id'))
+        return forge_proc.record_runs(live, plan / 'schedule.lock')
     except Exception:
         return False
 

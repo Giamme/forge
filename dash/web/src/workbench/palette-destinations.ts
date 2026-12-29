@@ -10,7 +10,7 @@ import { repoName, repoOf, type RunSummary } from '@/lib/forge'
 import { runTitle } from '@/lib/runview'
 import { SECTIONS, settingAddress, settingId, TAB_SETTINGS, type SettingName } from '@/lib/settings'
 import { shortPath } from '@/lib/short-path'
-import { RUN_STATES, runState, runWaitingWord, standingsOf, taskLook } from '@/lib/status'
+import { notIn, RUN_STATES, runLook, runState, runWaitingWord, standingsOf, taskLook } from '@/lib/status'
 import { clock } from '@/lib/time'
 import { format, parse } from './address'
 import { shortcut } from './keys'
@@ -257,13 +257,14 @@ export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] 
   const runName = (run: RunSummary) => ((titles.get(runTitle(run)) ?? 0) > 1 ? `${runTitle(run)} · ${startOf(run)}` : runTitle(run))
   for (const run of data.runs) {
     const waiting = runWaitingWord(run)
+    const out = notIn(run)
     items.push({
       id: `run:${run.key}`,
       group: 'Runs',
       title: runTitle(run),
       meta: runMeta(run),
-      lamp: RUN_STATES[runState(run)].lamp,
-      note: waiting ? { text: waiting, alert: true } : undefined,
+      lamp: runLook(run).lamp,
+      note: waiting ? { text: waiting, alert: true } : out ? { text: out.word, alert: out.lamp === 'red' } : undefined,
       words: `${run.run_id ?? ''} ${run.key} ${run.repo_branch ?? ''}`,
       address: runAddress(run),
       qualifier: startOf(run),
@@ -366,7 +367,7 @@ function markOf(address: string, data: PaletteData): Pick<PaletteItem, 'lamp' | 
   const a = parse(address)
   const r = a && resolve(a)
   const run = data.runs.find((x) => x.key === r?.params.run)
-  if (run) return { lamp: RUN_STATES[runState(run)].lamp }
+  if (run) return { lamp: runLook(run).lamp }
   const project = data.projects.find((x) => x.id === r?.params.project)
   if (project) return { lamp: project.lamp }
   return { icon: AREAS.find((area) => area.id === r?.page.area)?.icon ?? 'arrow' }

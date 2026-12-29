@@ -116,7 +116,7 @@ describe("the kit's client", () => {
     const adapter = { info: { vendor: 'apple', architecture: 'metal-3', isFallbackAdapter: false }, features: new Set(['shader-f16']), limits: { maxBufferSize: 4096, maxStorageBufferBindingSize: 2048 } }
     vi.stubGlobal('navigator', { ...navigator, gpu: { requestAdapter: async () => adapter } })
     onTestFinished(() => void vi.unstubAllGlobals())
-    const card = { gpu: true, software: false, name: 'apple metal-3', half: true, buffer: 4096, binding: 2048 }
+    const card = { gpu: true, software: false, name: 'Apple graphics card', half: true, buffer: 4096, binding: 2048 }
     const asks = async (says: (id: number) => void) => {
       calls.length = 0
       const device = kit.forge.models.device()
@@ -129,6 +129,14 @@ describe("the kit's client", () => {
     const unknown = await asks((id) => app.postMessage({ jsonrpc: '2.0', id, error: { code: -32000, message: 'the app is away', data: { kind: 'unavailable' } } }))
     expect(unknown).toMatchObject(card)
     expect(unknown).not.toHaveProperty('memory')
+    const named = async (info: Record<string, string>) => {
+      Object.assign(adapter, { info })
+      return (await asks((id) => answer(id, { models: [] }))).name
+    }
+    expect(await named({ vendor: 'nvidia', architecture: 'lovelace', description: '' })).toBe('NVIDIA graphics card')
+    expect(await named({ vendor: 'nvidia', description: 'NVIDIA GeForce RTX 3070' })).toBe('NVIDIA GeForce RTX 3070')
+    expect(await named({ vendor: 'apple', architecture: 'apple', description: 'apple' })).toBe('Apple graphics card') // as Safari has it
+    expect(await named({ vendor: '' })).toBe('graphics card')
   })
 
   it('says how many threads WebAssembly can have: one where threads share no memory', async () => {

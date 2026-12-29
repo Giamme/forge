@@ -199,6 +199,11 @@ func TestTheCheckSaysWhatIsWrongAndHowToFixIt(t *testing.T) {
 			`pr-view runs "gh pr merge", which changes something`, `"changes": true`},
 		{"a field picks the verb", func(m map[string]any) { action(m, "pr-view")["run"] = []any{"gh", "pr", "{number}"} }, "/actions/pr-view/run",
 			"a field picks what gh does", "one action per command"},
+		{"a field names an option", func(m map[string]any) { action(m, "pr-view")["run"] = []any{"gh", "api", "--{number}", "repos/a/b"} }, "/actions/pr-view/run",
+			"a field picks what gh does", "give an option its value behind a ="},
+		{"a read that writes a file", func(m map[string]any) {
+			action(m, "pr-view")["run"] = []any{"git", "diff", "--output=x", "{number}"}
+		}, "/actions/pr-view/run", `pr-view runs "git diff --output", which changes something or can`, `"changes": true`},
 		{"a token printed", func(m map[string]any) {
 			action(m, "comment")["run"] = []any{"gh", "auth", "token"}
 			action(m, "comment")["fields"] = map[string]any{}

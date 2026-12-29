@@ -4,7 +4,7 @@
 import { readOn as read } from '../../../internal/extensions/kit/page-keys.js'
 import { onlyRead } from './pressed'
 
-type Read = (win: Window, how: { place: (at: Element) => Element; taken: () => void }) => () => void
+type Read = (win: Window, how: { place: (at: Element) => Element; rowsOf: (part: Element) => HTMLElement | null; taken: () => void }) => () => void
 
 const shows = (el: Element | null) => (el?.getClientRects().length ? el : null)
 
@@ -14,5 +14,11 @@ function placeOf(at: Element): Element {
   return at.closest('[data-base-ui-portal]') ?? at.closest('.dv-groupview') ?? shows(doc.querySelector('.dv-groupview.dv-active-group')) ?? doc.querySelector('main') ?? doc.body
 }
 
+// A table with rows (components/data-grid) stands alone in the part that scrolls it.
+function rowsOf(part: Element): HTMLElement | null {
+  const table = part.firstElementChild
+  return table?.matches('[role="grid"], [role="treegrid"]') && table.querySelector('[data-row]') ? (table as HTMLElement) : null
+}
+
 // readOn does so in a window until what it returns is called.
-export const readOn = (win: Window) => (read as Read)(win, { place: placeOf, taken: () => onlyRead(win.document) })
+export const readOn = (win: Window) => (read as Read)(win, { place: placeOf, rowsOf, taken: () => onlyRead(win.document) })

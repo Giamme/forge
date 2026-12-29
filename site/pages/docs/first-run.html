@@ -17,6 +17,11 @@ station: build,review
   <li><strong>Read what comes back</strong><p>You get a summary and the review: each finding rated <span class="sev p0">P0</span> to <span class="sev p3">P3</span>, with its file and line. The change is in your working tree, uncommitted. Read it with <code>git diff</code>, then keep, edit or drop it like your own work.</p></li>
 </ol>
 
+<h2 id="app">Or start it in the app</h2>
+<p>The <a href="dashboard.html">dashboard app</a> starts the same run with no agent session. Fetch it once; from then on it opens by its icon.</p>
+<pre>forge dash install</pre>
+<p>Write the goal on <strong>Home</strong> and press <strong>Plan it</strong>, or <strong>Talk it over</strong> first with a model that has read the repo. You get the plan to read, and nothing is built before you press <strong>Approve and run</strong>. The run's page then says where it stands and what it needs from you. When it is done, one key takes the work into your branch, after the checks have passed there.</p>
+
 <h2>Try a few variations</h2>
 <pre><span class="c"># a strong reviewer for a tricky change</span>
 /forge "fix the off-by-one in the pagination cursor" --dwarf luna:max --qa sol:xhigh

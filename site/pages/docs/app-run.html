@@ -1,0 +1,78 @@
+<!--
+title: Follow a run in the app
+description: A run's page in the dashboard app: its stages from goal to shipped, its tasks and their sessions, the map, the changes with their findings, the checks, and how the work gets into your branch.
+source: docs/dashboard.md
+area: runs
+-->
+<h1>Follow a run</h1>
+<p class="lede">Every run has a page. Its stages stand at the top, one sentence below them says what comes next, and one key takes it there.</p>
+<figure class="shot module">
+  <img class="in-dark" src="../assets/app/app-tasks.webp" width="1920" height="1200" alt="A run at work: its stages from goal to shipped with Work lit, eight tasks with their state and model, the picked task beside them, and its reviewer&#x27;s session below with a line to talk to it.">
+  <img class="in-light" src="../assets/app/app-tasks-light.webp" width="1920" height="1200" alt="A run at work: its stages from goal to shipped with Work lit, eight tasks with their state and model, the picked task beside them, and its reviewer&#x27;s session below with a line to talk to it.">
+  <figcaption><b>A run at work</b><span>Each task with what its agent does now, and the session of the picked one below.</span></figcaption>
+</figure>
+
+<h2>All runs</h2>
+<p>The Runs area opens on a table: the state of each run, its tasks, its final review and its checks, under its repository, its state or its day. Find a run by the words of its goal, keep one state with a press, or see them all as a cloud in 3D. The sidebar has the plans, the runs at work, those that wait for you, and the last thirty that ended.</p>
+
+<h2 id="next">What comes next</h2>
+<p>A run goes through six stages: Goal, Plan, Approval, Work, Review and Shipped. Under them the page says where the run stands and why, and offers the way on.</p>
+<table>
+  <thead><tr><th>The run</th><th>The app offers</th></tr></thead>
+  <tbody>
+    <tr><td>has a question</td><td>a field for your answer, or the choices the task gave</td></tr>
+    <tr><td>has a failed task to decide on</td><td>more tries, another model, the files it lacks, parts instead of one task, or its work as it is</td></tr>
+    <tr><td>waits for a step outside forge</td><td>what to do and where, and <strong>It is done</strong></td></tr>
+    <tr><td>has tasks that broke</td><td>why, in words, and <strong>Try again</strong>, which goes on from the task's own work</td></tr>
+    <tr><td>was stopped, or met a usage limit</td><td>how much is left, or when the limit lifts, and <strong>Go on</strong></td></tr>
+    <tr><td>met a harness that is not signed in</td><td>a terminal with the command that signs in, then <strong>Go on</strong></td></tr>
+    <tr><td>has checks that fail</td><td><strong>Plan a fix</strong>, with the goal written from what failed</td></tr>
+    <tr><td>is done</td><td><strong>Take it into</strong> your branch, a review of the whole, or <strong>Plan a follow-up</strong></td></tr>
+  </tbody>
+</table>
+
+<h2>The tabs of a run</h2>
+<dl class="terms">
+  <dt>Tasks</dt><dd>A line for each task: what its agent does now, why it waits, or how it ended. Beside them the picked task, with each try, its session and its review to read, and the ways on: try again, with a word on what to do differently, or split it into parts.</dd>
+  <dt>Map</dt><dd>The run as a plate in 3D or flat, as planned or as it ran. <strong>Replay</strong> plays it from its start.</dd>
+  <dt>Changes</dt><dd>What the whole run, one task or one try changed. Each finding stands under the line it is about.</dd>
+  <dt>Verification</dt><dd>The project's checks, with the tests that failed first.</dd>
+  <dt>Conversation</dt><dd>What an agent or a reviewer said and ran, to search and to filter.</dd>
+  <dt>Controls</dt><dd><strong>Pause</strong>, <strong>Stop after the tasks at work</strong> or <strong>Stop now</strong>; the rules and the models for what is still to come; and the run itself: its report, <strong>Export</strong> as one HTML file, and <strong>Delete</strong>.</dd>
+</dl>
+<figure class="shot module">
+  <img class="in-dark" src="../assets/app/app-map.webp" width="1920" height="1200" loading="lazy" alt="The map of a run in 3D: tasks as blocks in their waves, green where merged and amber where at work, with a slider that replays the run.">
+  <img class="in-light" src="../assets/app/app-map-light.webp" width="1920" height="1200" loading="lazy" alt="The map of a run in 3D: tasks as blocks in their waves, green where merged and amber where at work, with a slider that replays the run.">
+  <figcaption><b>Map</b><span>Green is merged, amber is at work.</span></figcaption>
+</figure>
+<figure class="shot module">
+  <img class="in-dark" src="../assets/app/app-changes.webp" width="1920" height="1200" loading="lazy" alt="The changes of a task that a review sent back: the new file&#x27;s lines, and the finding under the line it names, with its severity and the model that found it.">
+  <img class="in-light" src="../assets/app/app-changes-light.webp" width="1920" height="1200" loading="lazy" alt="The changes of a task that a review sent back: the new file&#x27;s lines, and the finding under the line it names, with its severity and the model that found it.">
+  <figcaption><b>Changes</b><span>A finding stands where it was found.</span></figcaption>
+</figure>
+
+<h2>Talk to a task</h2>
+<p>The session of the picked task runs below the page. The line under it speaks to that task: a word while its agent works, the answer to its question, or what to do differently on its next try.</p>
+
+<h2 id="take-it-in">Take it into your branch</h2>
+<figure class="shot module">
+  <img class="in-dark" src="../assets/app/app-take.webp" width="1920" height="1200" loading="lazy" alt="The question before a finished run goes into main: what will happen in two sentences, a box to have it reviewed as a whole first, and the exact command.">
+  <img class="in-light" src="../assets/app/app-take-light.webp" width="1920" height="1200" loading="lazy" alt="The question before a finished run goes into main: what will happen in two sentences, a box to have it reviewed as a whole first, and the exact command.">
+  <figcaption><b>Asks first</b><span>What will happen, and the exact command.</span></figcaption>
+</figure>
+<p><strong>Take it into</strong> your branch merges the run with a copy of it and runs the project's checks on both together. Your branch moves only when they pass.</p>
+<ul>
+  <li>When the checks fail there, your branch is as it was. <strong>See what failed</strong> shows it, and <strong>Plan a fix</strong> starts where the two are together.</li>
+  <li>When both changed the same lines, a terminal opens with the merge typed for you.</li>
+  <li>A fix, a follow-up and the next stage are new runs that go on from this one, and each names the other.</li>
+</ul>
+
+<h2 id="needs-you">What needs you</h2>
+<p><strong>Needs you</strong>, on Home, collects what waits for a person: questions, decisions on a failed task, steps outside forge, plans to approve, and runs that stopped. Each is answered in its own row. <strong>Not now</strong> puts one aside until something changes in it.</p>
+<p>The bell has the same list, and what happened since you last looked. <kbd>Alt Shift A</kbd> goes from one to the next. Your system can show them too, once you turn that on in <a href="app-settings.html#notifications">Settings</a>.</p>
+
+<h2>A run that your agent starts</h2>
+<p>An agent asks whether to open a live view of a run that it starts. Say yes, and the app comes forward on that run, or starts with it. What you had open stays as it is.</p>
+
+<h2>A run of one task</h2>
+<p>A single task that you start with <code>/forge</code> in an agent's session has a page as well. It works in your own files and commits nothing, so its last stage is your commit: <strong>Commit it</strong> opens a terminal with the line typed, and leaves Enter to you.</p>

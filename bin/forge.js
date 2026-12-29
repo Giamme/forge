@@ -55,6 +55,10 @@ function findBash() {
   process.exit(127);
 }
 
+// What Git Bash ends with on Windows when it could not start itself, so before it read a script: 256 after a line on why, and
+// Windows' own number when one of its libraries could not start, without a word. A script of forge's ends with neither.
+const NOT_STARTED = [256, 0xC0000142];
+
 const bash = findBash();
 const child = spawn(bash, [forgeScript, ...process.argv.slice(2)], {
   stdio: 'inherit',
@@ -108,5 +112,13 @@ child.on('exit', (code, signal) => {
       process.exit(128);
     }
   }
-  process.exit(code == null ? 1 : code);
+  let ends = code == null ? 1 : code;
+  if (process.platform === 'win32' && NOT_STARTED.includes(code)) {
+    console.error("forge: Git Bash could not start, and forge needs it. Codex's sandbox on Windows does not let it: " +
+      'run this outside of the sandbox.');
+  } else if (process.platform === 'win32' && ends > 0 && ends % 256 === 0 && ends < 65 * 256) {
+    // A signal ended bash, Ctrl-C say: it tells Windows the signal times 256, which Git Bash's prompt takes for a success.
+    ends = 128 + ends / 256;
+  }
+  process.exit(ends);
 });

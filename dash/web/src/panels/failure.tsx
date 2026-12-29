@@ -11,11 +11,12 @@ import { cn } from '@/lib/utils'
 import { signIn } from '@/workbench/by-hand'
 import { useCommands } from '@/workbench/context'
 
-// SignInKey opens a terminal with the command that signs one in, where that is what the call lacked.
-export function SignInKey({ failure: { account }, size = 'sm' }: { failure: Failure; size?: 'sm' | 'default' }) {
+// SignInKey opens a terminal with the command that signs one in, where that is what the call lacked. first: it is the one
+// key that moves the page on, for without it nothing else there does any good.
+export function SignInKey({ failure: { account }, first = false }: { failure: Failure; first?: boolean }) {
   const store = useCommands()
   return account ? (
-    <Button size={size} variant="outline" onClick={() => void signIn(store, account)}>
+    <Button size={first ? 'default' : 'sm'} variant={first ? 'default' : 'outline'} onClick={() => void signIn(store, account)}>
       {signInLabel(account)}
     </Button>
   ) : null

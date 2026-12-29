@@ -105,6 +105,9 @@ forge/<run-id>/<task-id>                        task branch
 forge/<run-id>-integration                      integration branch
 ```
 
+`<run-id>` is the name of the plan's folder without a leading `forge-`. Where a branch or a worktree of another run has that name
+already, also one of a project beside this one, it is `<name>-2`, `<name>-3` and so on. It stays the same once the plan has run.
+
 A split task's subtasks are a run of their own, named after the task
 ([Subtasks](decompose.md#subtasks-a-task-split-at-any-level)):
 
@@ -114,6 +117,9 @@ forge/<run-id>--<task-id>/<subtask-id>                       subtask branch
 forge/<run-id>--<task-id>-integration                        the subtasks' integration branch, merged into forge/<run-id>/<task-id>
 refs/forge/kept/<run-id>/<task-id>                           the task's earlier work, after --decide split=fresh
 ```
+
+Where nothing can be made beside the project (a dev container mounts it in `/workspaces`, which is root's), `.forge-worktrees` is in
+`~/.local/share/forge/worktrees/<project>-<key>/` instead. `<plan-dir>/wt_root` always has the run's folder.
 
 A deeper level repeats the pattern (`<run-id>--<task-id>--<subtask-id>`). `forge runs rm
 --worktrees --branches` on the root run removes all of them; a sub-plan is not deleted by itself.
@@ -133,7 +139,8 @@ root, at creation time only:
 
 A resumed run or a `retry` reuses the existing worktree and does not pay it again. The integration
 worktree gets the same treatment, since that is where a merged result is validated — without it the
-one checkout holding every task's merged work is the one checkout that cannot build it.
+one checkout holding every task's merged work is the one checkout that cannot build it. A server that
+it starts in the background (`npm run db &`) stays, for the checks after it; forge does not end it.
 
 When tasks add dependencies or change code-generation schemas after the integration worktree was
 created, setup files generated earlier (for example `node_modules` or generated sources) predate
@@ -167,6 +174,15 @@ review snapshot or a fingerprint, and the worktree still moves and is removed no
 tells the dwarf which submodules are present. Integration worktrees (`run`, `integrate`, `combine`,
 `split`) get the same treatment. Out of scope: a task that moves a gitlink's recorded commit (its
 worktree keeps the old content) and nested submodules (left empty).
+
+**Sparse checkouts.** With `git sparse-checkout` the worktrees of a run have the folders that your own checkout has (since git 2.36;
+an older git makes them whole). A task's work counts in every folder: what it adds or changes in one that is not checked out is
+reviewed and merged as anything else, and your checkout stays as it is. The capsule tells the dwarf that a file which is not there
+may exist, and how to see it.
+
+**Secrets in git-crypt.** In a repository that you have unlocked with git-crypt, the worktrees of a run get a link to its keys: git
+makes none without them. So the agents can read the secret files, as they could in your own checkout. In git they stay encrypted, and
+so they do in the diff that is reviewed.
 
 **Reviewers get the same dependencies.** A review snapshot holds committed files only, so forge
 links the directories package managers install into (`node_modules`, `bower_components`, `.venv`,
@@ -263,14 +279,17 @@ nothing). INVALIDATED results never merge; `retry` re-runs only QA while the wor
 Configure combined executable checks with `run <plan> --verify '<command>'` (also accepted by
 `retry`), or a shell command file at `<repo>/.forge/verify`. Commands execute under Bash from
 the integration checkout. Of a text with several lines each command has to pass: all of them run, in one shell, the
-exit code is that of the first that failed, and the log ends with those that did (`npm run lint || true` may fail). A text
-that says by itself when it fails is run as it is: one with `set -e`, `exit`, `$?` or a here-document. Forge records `verification.command`, `.log`, `.exit`, `.fingerprint`
-and `.status` in the plan directory. Failed checks or source changes fail the run. With no
+exit code is that of the first that failed, and the log ends with those that did (`npm run lint || true` may fail). A line
+can ask first whether there is something to do (`[ -d web ] && npm test`, `command -v shellcheck >/dev/null && …`): where
+the answer is no, nothing failed. The last line counts as Bash has it, so there such a line fails. A text that says by
+itself when it fails is run as it is: one with `set -e`, `exit`, `$?` or a here-document. Forge records
+`verification.command`, `.log`, `.exit`, `.fingerprint` and `.status` in the plan directory. Failed checks or source changes fail the run. With no
 command, the result is explicitly UNVERIFIED. A `retry` that leaves tasks still to run
 (PENDING or BLOCKED) skips its verification and says so: the `run` that dispatches them verifies
 the integration branch at its end, and `integrate` verifies its candidate. Neither verifies a
 branch that is still where it started, with tasks left and none merged: the result would be that of
-the code before the run.
+the code before the run. What a command of a run leaves at work, such as a server that it started for
+its tests, ends with it.
 
 A failed command whose source fingerprint is unchanged is rerun (`--verify-retries N`, default
 `1`, `0` = strict single run). When the repository has `.forge/verify-subset` (a test command
@@ -350,8 +369,10 @@ for, again in `verify_result`, and at `integrate` — recording the lines in
 `integrate <plan> --approved` prepares a separate candidate combining the current user branch
 and integration revision, runs worktree setup and the configured check there, then updates the
 user branch only if the candidate passed and the source branch stayed unchanged. Logs live in
-`<plan>/integrate-*/`. A failed candidate remains available for inspection. With no verification
-command, integration retains the existing approval boundary and reports UNVERIFIED.
+`<plan>/integrate-*/`. A failed candidate remains available for inspection. Where git stops while it
+writes the user's files (a full disk), what it had written is put back; the next `integrate` puts back
+what could not be at once. With no verification command, integration retains the existing approval
+boundary and reports UNVERIFIED.
 
 Optional [Ripwire context](ripwire.md) is enabled by default. Use `--no-ripwire`
 or `FORGE_RIPWIRE=off` to disable preparation and installation offers.

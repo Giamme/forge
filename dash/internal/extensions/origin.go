@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Giamme/forge/dash/internal/proc"
@@ -62,8 +63,9 @@ var (
 // ErrNotARepository says that a name is neither owner/repo[@ref] nor an https address.
 var ErrNotARepository = errors.New("not a repository: give owner/repo, owner/repo@ref or an https address")
 
-// allowLocal lets tests fetch from a repository on disk; the app and the command never do.
-var allowLocal = false
+// allowLocal lets tests fetch from a repository on disk; the app and the command never do. It is read by every git,
+// also by one that looks at a project in the background while the next test sets it.
+var allowLocal atomic.Bool
 
 // ParseRepo reads owner/repo[@ref] or https://host/path[@ref] into an Origin to fetch: Repo, URL
 // and Ref set. A repository on GitHub may also be given as its page's address, as the address its clone key
@@ -97,7 +99,7 @@ func ParseRepo(spec string) (Origin, error) {
 		if strings.ContainsAny(rest, "@?#\\ \t") || host == rest || strings.Contains(rest, "..") || strings.TrimPrefix(host, "www.") == "github.com" {
 			return Origin{}, ErrNotARepository
 		}
-	case allowLocal && filepath.IsAbs(address):
+	case allowLocal.Load() && filepath.IsAbs(address):
 	default:
 		return Origin{}, ErrNotARepository
 	}
@@ -131,12 +133,12 @@ func git(ctx context.Context, dir string, args ...string) (string, error) {
 func gitOutput(ctx context.Context, dir string, args ...string) (string, error) {
 	full := append([]string{
 		"-c", "core.hooksPath=" + os.DevNull, "-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
-		"-c", "protocol.file.allow=" + map[bool]string{true: "always", false: "never"}[allowLocal],
+		"-c", "protocol.file.allow=" + map[bool]string{true: "always", false: "never"}[allowLocal.Load()],
 		"-c", "credential.helper=", "-c", "core.fsmonitor=false", "-c", "advice.detachedHead=false",
 	}, args...)
 	cmd := exec.Command("git", full...)
 	cmd.Dir = dir
-	cmd.Env = append(ActionEnv(os.Environ()), "GIT_CONFIG_NOSYSTEM=1", "GIT_ASKPASS=", "SSH_ASKPASS=", "GIT_LFS_SKIP_SMUDGE=1")
+	cmd.Env = append(ActionEnv(os.Environ()), "GIT_CONFIG_NOSYSTEM=1", "GIT_ASKPASS=", "SSH_ASKPASS=", "GIT_LFS_SKIP_SMUDGE=1", "GIT_DEFAULT_HASH=sha1")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	cmd.WaitDelay = stopGrace
@@ -194,16 +196,29 @@ func FetchRepo(ctx context.Context, o *Origin, scratch string) (string, error) {
 		_ = os.RemoveAll(dir)
 		return "", err
 	}
-	if _, err := git(ctx, dir, "init", "--quiet"); err != nil {
-		return fail(err)
-	}
 	want := o.Ref
 	if want == "" {
 		want = "HEAD"
 	}
-	// "--" ends the options: the URL and the ref are never read as one.
-	if _, err := git(ctx, dir, "fetch", "--quiet", "--depth=1", "--no-tags", "--no-recurse-submodules", "--", o.URL, want); err != nil {
-		return fail(notFetched(*o, err))
+	get := func(how ...string) error {
+		if _, err := git(ctx, dir, append([]string{"init", "--quiet"}, how...)...); err != nil {
+			return err
+		}
+		// "--" ends the options: the URL and the ref are never read as one.
+		if _, err := git(ctx, dir, "fetch", "--quiet", "--depth=1", "--no-tags", "--no-recurse-submodules", "--", o.URL, want); err != nil {
+			return notFetched(*o, err)
+		}
+		return nil
+	}
+	// A repository names its commits by SHA-1, as all on GitHub do, or by SHA-256, and git fetches only between two of a
+	// kind. The one here is of SHA-1 first (gitOutput sees to it: git begins with SHA-256 by itself from 3.0 on).
+	err = get()
+	if err != nil && (len(want) == 64 && commitName.MatchString(want) || strings.Contains(err.Error(), "mismatched algorithms")) {
+		_ = os.RemoveAll(filepath.Join(dir, ".git"))
+		err = get("--object-format=sha256")
+	}
+	if err != nil {
+		return fail(err)
 	}
 	if _, err := git(ctx, dir, "checkout", "--quiet", "--detach", "FETCH_HEAD"); err != nil {
 		return fail(err)

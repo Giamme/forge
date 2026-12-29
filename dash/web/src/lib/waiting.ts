@@ -8,7 +8,7 @@ import { planOnYou, stoppedOnYou, waitsOnYou as taskWaits, type Aside } from './
 import { waitsOnYou, type Note } from './notifications'
 import { planTitle, type Plan } from './plans'
 import { runTitle } from './runview'
-import { countTasks, RUN_STATES, runState, statusesOf } from './status'
+import { countTasks, notIn, runLook, statusesOf } from './status'
 import { namesOf } from './terminal-names'
 import { terminalLamp, waitsForYou, type TerminalInfo } from './terminals'
 
@@ -78,10 +78,22 @@ function planNote(run: RunSummary, at: number): Note {
   }
 }
 
+// Why a run did not get into a branch, as the note on that try says it.
+const KEPT_OUT: Record<string, (branch: string) => string> = {
+  conflict: (branch) => `${branch} and this run changed the same lines`,
+  refused: () => 'git could not merge it',
+  checks: () => 'the checks fail on both together',
+  review: () => 'the final review did not take place',
+  moved: (branch) => `${branch} moved on while the checks ran`,
+}
+
 function endNote(run: RunSummary, at: number): Note {
-  const { word, lamp } = RUN_STATES[runState(run)]
+  const { word, lamp } = runLook(run)
   const { done, total } = countTasks(run)
-  return { id: `end:${run.key}`, kind: 'run-ended', title: `${word}: ${runTitle(run)}`, meta: joined(repoName(repoOf(run)), `${done} of ${total} done`), lamp, at, run: run.key, read: true }
+  const out = notIn(run) && run.not_taken
+  const branch = out?.branch ?? 'your branch'
+  const [title, meta] = out ? [`Not taken into ${branch}`, KEPT_OUT[out.state]?.(branch)] : [word, `${done} of ${total} done`]
+  return { id: `end:${run.key}`, kind: 'run-ended', title: `${title}: ${runTitle(run)}`, meta: joined(repoName(repoOf(run)), meta), lamp, at, run: run.key, read: true }
 }
 
 function noPlanNote(plan: Plan): Note {

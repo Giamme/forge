@@ -65,7 +65,7 @@ SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Windows: re-run inside MSYS2 when started from Git Bash (no-op elsewhere).
 . "$SKILL_DIR/scripts/forge-win.sh"
 source "$SKILL_DIR/scripts/forge-lib-env.sh"
-forge_ensure_python3
+forge_ensure_python3 "$@"
 DISPATCH="$SKILL_DIR/scripts/forge-dispatch.sh"
 MEMORY="$SKILL_DIR/scripts/forge-memory.sh"
 source "$SKILL_DIR/scripts/forge-artifact.sh"
@@ -86,6 +86,7 @@ note() { printf 'forge: %s\n' "$*" >&2; }
 forge_metric_on_exit() {
   local rc="${1:-}" status="" word="" cls="" n=0 pick=""
   trap '' HUP INT TERM      # a second signal must not cut the record short
+  forge_reads_no_more
   [ -n "${RUN:-}" ] || return 0
   if [ -f "$RUN/verdict" ]; then
     word=$(awk 'NF { print $1; exit }' "$RUN/verdict" 2>/dev/null || true)
@@ -141,13 +142,16 @@ solo_stopped() {
 solo_job="" solo_busy=0 solo_signal=""
 solo_signalled() { # solo_signalled <exit code>
   trap '' HUP INT TERM      # one is enough: Ctrl-C twice must not cut the stop short
+  forge_reads_no_more
   solo_signal="$1"
   [ "$solo_busy" = 1 ] || exit "$1"
   [ -z "$solo_job" ] || forge_stop_tree "$solo_job" "$RUN"
 }
 solo_step() { # solo_step <command...>: runs it as a job; its exit code
   solo_busy=1
-  ( "$@" ) <&0 &      # a subshell: a plain job, and all it starts, would ignore Ctrl-C from then on
+  # A subshell: a plain job, and all it starts, would ignore Ctrl-C from then on. A closed terminal: see run_wait. A script takes
+  # the subshell's place: told to stop with all the others, a shell in between ends at once, and the run then before its dispatch.
+  ( trap '' HUP; declare -F "$1" >/dev/null || exec "$@"; "$@" ) <&0 &
   solo_job=$!
   [ -z "$solo_signal" ] || forge_stop_tree "$solo_job" "$RUN"
   run_wait "$solo_job"
@@ -284,6 +288,10 @@ EOF
 [ -n "$DWARF" ] || die "--dwarf is required"
 [ -d "$REPO" ] || die "--repo '$REPO' is not a directory"
 forge_need_repo "$REPO" " — there is no way to capture a diff to review"
+if [ "$DRY" != 1 ]; then
+  [ -z "$RUN" ] || forge_need_writing "$RUN"
+  forge_need_writing_for "$REPO"
+fi
 if [ -z "$RUN" ]; then
   [ -z "$PF_LINE" ] || echo "$PF_LINE"
   solo_lock --new

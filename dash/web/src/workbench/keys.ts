@@ -44,6 +44,7 @@ export type Command =
   | { kind: 'keys' }
   | { kind: 'zoom'; by: -1 | 0 | 1 }
   | { kind: 'settings' }
+  | { kind: 'updates' }
   | { kind: 'close-front' }
   | { kind: 'find' }
   | { kind: 'find-next' }
@@ -235,6 +236,8 @@ export function words(command: Command): string {
       return command.by > 0 ? 'Make the interface bigger' : command.by < 0 ? 'Make the interface smaller' : 'Interface back to its default size'
     case 'settings':
       return 'Open the settings'
+    case 'updates':
+      return 'Look for a newer Forge'
     case 'close-front':
       return 'Close the terminal in front, then the drawer, or else the window'
     case 'find':

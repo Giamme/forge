@@ -6,6 +6,7 @@
 // as marks over their blocks, and the replay's time are the panel's, handed on as they change.
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { RunDetail } from '@/lib/forge'
+import { between } from '@/lib/time'
 import { hostStage } from './host'
 import { taskOf, type Stage, type StageLayers, type StageMode, type StageOverlay, type StageSelection } from './load'
 import './stage.css'
@@ -49,7 +50,7 @@ export function StageView({ run, mode, task, onPickTask, onMode, onFail, layers,
     if (!panel) return
     const release = hostStage(
       panel,
-      { onSelect: (selection) => picked(selection), onMode: (next) => switched(next) },
+      { alone: true, between, onSelect: (selection) => picked(selection), onMode: (next) => switched(next) },
       { started: (made) => setStage(made), failed: (reason) => failed(reason) },
     )
     return () => {

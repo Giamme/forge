@@ -377,7 +377,7 @@ func (s *Server) checks(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	if s.needsToken(r) && !s.tokenValid(r) {
-		refuse(w, r, http.StatusUnauthorized, "Open the dashboard with the link `forge dash open` prints.")
+		refuse(w, r, http.StatusUnauthorized, needLink)
 		return false
 	}
 	if !sameOrigin(r) {

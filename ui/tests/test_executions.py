@@ -326,8 +326,13 @@ class ExecutionTests(FixtureCase):
         # The newest review without its prompt was never started; a verdict makes it done.
         (self.plan / F.REVIEW_NEW / 'qa.input').unlink()
         self.assertEqual(detail(self.plan)['final_reviews'][0]['state'], 'orphaned')
-        self.write(self.plan / F.REVIEW_NEW / 'qa.infra', 'class=quota\n')
-        self.assertEqual(detail(self.plan)['final_reviews'][0]['state'], 'infra')
+        # One that its provider stopped says why, as a task does.
+        self.write(self.plan / F.REVIEW_NEW / 'qa.infra', 'class=auth\nretry_after=\ndetail=Not logged in\nrc=1\nrole=qa\nharness=claude\nmodel=opus\n')
+        data = detail(self.plan)
+        self.assertEqual((data['final_review']['state'], data['final_review']['infra']), ('infra', {
+            'cause': 'auth', 'stage': 'qa', 'harness': 'claude', 'model': 'opus', 'reset_at': None, 'retry_after': None,
+            'detail': 'Not logged in', 'needs_you': True, 'hint': 'log in to claude again'}))
+        self.assertNotIn('infra', data['final_reviews'][1])
         self.write(self.plan / F.REVIEW_NEW / 'verdict', 'UNKNOWN\n')
         data = detail(self.plan)
         self.assertEqual((data['final_review']['state'], data['final_review']['verdict']), ('done', 'UNKNOWN'))

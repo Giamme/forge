@@ -5,7 +5,7 @@ import { repoOf, waitsForApproval, type RunSummary } from './forge'
 import { usePlans, type Plan } from './plans'
 import { usePref } from './prefs'
 import { sameFolder } from './projects'
-import { runState, statusesOf } from './status'
+import { notIn, runState, statusesOf } from './status'
 
 export type Need = 'question' | 'decision' | 'step' | 'stopped' | 'plan'
 
@@ -40,12 +40,12 @@ export function isAside(value: unknown): value is Aside {
 }
 
 // stoppedOnYou: nothing works on the run, no task of it asks something, and its work is not done: a task failed, the
-// provider stopped it, its process is gone, or the checks or the final review did not pass what is done. now is in
-// epoch seconds. A solo run is its caller's to try again.
+// provider stopped it, its process is gone, or the checks or the final review did not pass what is done. Or it is done, and
+// did not get into the branch it was wanted in. now is in epoch seconds. A solo run is its caller's to try again.
 export function stoppedOnYou(run: RunSummary, now: number, aside: Aside = {}): boolean {
   if (run.kind !== 'plan' || run.removed || run.parent) return false
   const state = runState(run)
-  if (state !== 'failed' && state !== 'stopped') return false
+  if (state !== 'failed' && state !== 'stopped' && !notIn(run)) return false
   const at = run.updated ?? run.created
   if (at === null) return true
   return now - at <= STOPPED_DAYS * 86_400 && (aside[run.key] ?? 0) < at

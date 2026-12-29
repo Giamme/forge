@@ -9,11 +9,16 @@ import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of 
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
+import sys
+import tempfile
 import time
 import unittest
 
 import test_forge as fixtures
+from test_dispatch import alive
+from test_worktrees_place import close, forge_worktrees
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTRACT = ROOT / 'scripts' / 'forge-contract.py'
@@ -177,14 +182,10 @@ class RunTests(ScriptRunCase):
         self.assertIsNone(metrics['exit_code'])
         self.assertEqual(metrics['role'], 'script')
         child = int(marker.read_text())
-        for _ in range(50):
-            try:
-                os.kill(child, 0)
-            except ProcessLookupError:
-                break
+        late = time.monotonic() + 5
+        while alive(child) and time.monotonic() < late:
             time.sleep(0.1)
-        with self.assertRaises(ProcessLookupError):
-            os.kill(child, 0)
+        self.assertFalse(alive(child))
 
     def test_a_timeout_with_a_leading_zero_is_read_as_decimal(self):
         # bash reads 08 as octal and fails: the deadline was lost and the script never timed out.
@@ -216,6 +217,29 @@ class RunTests(ScriptRunCase):
         self.assertEqual(self.read(p, 'qa.last').strip(), 'The script produced no changes.')
         self.assertTrue((p / 'tasks/a/noretry').exists())
         self.assertEqual(self.calls(), [])
+
+
+class StartTests(unittest.TestCase):
+    def words(self, run, before=''):
+        """The words that start `run`; None where it cannot start."""
+        script = (ROOT / 'scripts' / 'forge-parallel.sh').read_text()
+        own = re.search(r'^script_words\(\) \{\n.*?^\}\n', script, re.M | re.S).group()
+        done = subprocess.run(['bash', '-c', before + own + 'script_words "$1" && printf "%s\\n" "${SCRIPT_WORDS[@]}"', '_', str(run)],
+                              capture_output=True, text=True)
+        self.assertEqual(done.stderr, '')
+        return done.stdout.splitlines() or None
+
+    def test_where_no_program_may_start_the_one_of_the_first_line_gets_the_file(self):
+        noexec = '[() { builtin [ "$1" != -x ] && builtin [ "$@"; }\n'     # what bash finds of every file on a disk mounted noexec
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp) / 'run'
+            for line, here, there in (('#!/bin/sh', [], ['/bin/sh']), ('echo hi', ['/bin/bash'], ['/bin/bash']),
+                                      ('#! /usr/bin/env -S python3 -u ', [], ['/usr/bin/env', '-S python3 -u'])):
+                run.write_text(line + '\n')
+                run.chmod(0o755)
+                self.assertEqual((self.words(run), self.words(run, noexec)), ([*here, str(run)], [*there, str(run)]))
+            run.chmod(0o644)
+            self.assertEqual((self.words(run), self.words(run, noexec)), (None, None))
 
 
 class RetryTests(ScriptRunCase):
@@ -277,6 +301,39 @@ class ContractTests(unittest.TestCase):
             tail = contract('--part', 'tail', '--kind', 'script', '--threshold', threshold)
             self.assertEqual(tail, contract('--part', 'tail', '--kind', 'task', '--threshold', threshold))
         self.assertIn('{outside=', tail)
+
+
+class PlaceTests(ScriptRunCase):
+    def forge(self, *words):
+        done = self.run_script('forge-parallel.sh', *words)
+        self.assertEqual(done.returncode, 0, done.stdout)
+        return done.stdout
+
+    def test_a_whole_run_where_nothing_can_be_made_beside_the_project(self):
+        """As in a dev container, which mounts the project in /workspaces: that folder is root's."""
+        work = self.root / 'workspaces'
+        work.mkdir()
+        self.repo = self.repo.rename(work / 'repo')
+        close(self, work)
+        plan = self.plan_of(WRITES_A, with_b=True)
+        said = self.forge('run', plan)
+        root = Path((plan / 'wt_root').read_text().strip())
+        self.assertEqual(root, Path(forge_worktrees.wt_roots(str(self.repo), 'plan')[1]))
+        self.assertIn("no folder can be made beside %s: this run's worktrees are in %s" % (self.repo, root), said)
+        self.assertEqual([self.status(plan, task) for task in 'ab'], ['PASS', 'PASS'])
+        self.assertTrue((root / '_integration' / 'b.txt').is_file())
+        self.assertNotIn('no folder can be made', self.forge('run', plan))        # once is enough
+        self.forge('integrate', plan, '--approved')
+        self.assertEqual((self.repo / 'a.txt').read_text(), 'generated line\n')
+
+        done = subprocess.run([sys.executable, str(ROOT / 'scripts' / 'forge-runs-rm.py'), str(plan), '--worktrees', '--branches',
+                               '--yes', '--json'], env=self.env, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual([(Path(w['path']).name, w['kind'], w['removed']) for w in json.loads(done.stdout)['worktrees']],
+                         [('_integration', 'run', True)])
+        self.assertFalse(root.exists())
+        self.assertEqual(self.git('worktree', 'list', '--porcelain').count(b'worktree '), 1)
+        self.assertEqual(self.git('for-each-ref', 'refs/heads/forge/'), b'')
 
 
 if __name__ == '__main__':

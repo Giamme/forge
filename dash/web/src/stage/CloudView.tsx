@@ -8,7 +8,8 @@
 // settings: they go into the storage before the cloud first reads it, and back after each change.
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { RunSummary } from '@/lib/forge'
-import { RUN_STATES, runState, type RunState } from '@/lib/status'
+import { notIn, RUN_STATES, runState, type RunState } from '@/lib/status'
+import { lower } from '@/lib/words'
 import { hostStage } from './host'
 import type { Cloud, CloudInsets, CloudLayout, CloudShape, Stage } from './load'
 import './stage.css'
@@ -25,6 +26,8 @@ const TASK_LIKE: Record<RunState, string> = {
   stopped: 'INTERRUPTED',
 }
 const standing = (run: unknown): [string, string] => {
+  const out = notIn(run as RunSummary)
+  if (out) return [TASK_LIKE[out.lamp === 'red' ? 'failed' : 'stopped'], lower(out.word)]
   const state = runState(run as RunSummary)
   return [TASK_LIKE[state], RUN_STATES[state].word.toLowerCase()]
 }

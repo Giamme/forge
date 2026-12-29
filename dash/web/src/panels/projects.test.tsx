@@ -13,7 +13,7 @@ import { drags } from '@/test/drops'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel, type PanelHarness } from '@/test/panel'
 import { runDetail, runSummary } from '@/test/runs'
-import type { PageTab } from '@/workbench/pages'
+import { projectHref, type PageTab } from '@/workbench/pages'
 import FindingsPanel from './findings'
 import MemoriesPanel from './memories'
 import ProjectDetailPanel from './project-detail'
@@ -84,11 +84,11 @@ function prepared(id: string, body: { kind: string }): CommandState {
   return { id, kind: body.kind, line: `forge ${body.kind}`, copy: `forge ${body.kind}`, state: 'prepared', output: [], prepared: 1, timeout: 120 }
 }
 
-async function render(ui: React.ReactNode, values: Record<string, unknown> = {}, page?: string, memories: unknown = MEMORIES, findings: unknown = FINDINGS) {
+async function render(ui: React.ReactNode, values: Record<string, unknown> = {}, at?: string, memories: unknown = MEMORIES, findings: unknown = FINDINGS) {
   const bodies: Record<string, unknown>[] = []
   const h = await renderPanel(ui, {
     values,
-    page,
+    at,
     routes: {
       'GET /api/projects': PROJECTS,
       [`/api/projects/${ID}`]: { id: ID, name: 'payments-api', root: '/work/payments-api', exists: true, live: 1, checkouts: [{ path: '/work/payments-api', exists: true, runs: 4, root: true }], runs: [] },
@@ -205,10 +205,23 @@ describe('All projects', () => {
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
     const own = await entries((await lines())[1])
-    expect(names(own)).not.toContain('New run here') // a run needs a repository
+    expect(names(own)).toContain('New run here') // which makes the folder a repository first
     await userEvent.click(own.find((item) => item.textContent === 'Take it off the list')!)
     await waitFor(async () => expect(await lines()).toHaveLength(2))
     expect(screen.queryByText('/work/notes')).toBeNull()
+  })
+
+  it('has the system show a project’s folder, by its menu in the app’s own window', async () => {
+    const own = appWindow('darwin', { folders: true })
+    const h = await renderPanel(<ProjectsPanel />, { routes: { 'GET /api/projects': PROJECTS } })
+    h.send('runs', RUNS)
+    fireEvent.contextMenu((await lines())[0], { button: 2 })
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Show in Finder' }))
+    expect(own.said('forge:show:KEY7:')).toEqual([expect.stringMatching(/^forge:show:KEY7:\d+:\/work\/payments-api$/)])
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    fireEvent.contextMenu((await lines())[1], { button: 2 })
+    expect(await screen.findByRole('menuitem', { name: 'Copy its folder' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Show in Finder' })).toBeNull() // that folder is gone
   })
 
   it('opens the folders that are dropped on it in the app’s own window, also where no project is yet', async () => {
@@ -318,15 +331,18 @@ describe('Findings', () => {
     expect(screen.getByLabelText('Why it needs no work')).toHaveValue('covered by')
   })
 
-  it('marks a finding fixed by a commit when the reason is one', async () => {
+  it.each([
+    ['', '3f9a0c1'],
+    [' of SHA-256', '3f9a0c1b'.repeat(8)],
+  ])('marks a finding fixed by a commit%s when the reason is one', async (_, commit) => {
     const { bodies } = await render(<FindingsPanel />)
     await screen.findByLabelText('payments-api findings', { selector: 'table' })
     fireEvent.click(screen.getByRole('checkbox', { name: 'Pick: Refund retries reuse the key' }))
     fireEvent.click(screen.getByRole('button', { name: 'Mark fixed' }))
-    fireEvent.change(screen.getByLabelText('Why, or the commit that fixed it'), { target: { value: '3f9a0c1' } })
+    fireEvent.change(screen.getByLabelText('Why, or the commit that fixed it'), { target: { value: commit } })
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
     await screen.findByRole('alertdialog')
-    expect(bodies).toEqual([{ kind: 'findings.fix', project: ID, fps: ['aaaaaaaaaaaa'], commit: '3f9a0c1' }])
+    expect(bodies).toEqual([{ kind: 'findings.fix', project: ID, fps: ['aaaaaaaaaaaa'], commit }])
   })
 })
 
@@ -372,7 +388,7 @@ describe('Findings, with the keys and on its own page', () => {
     await screen.findByLabelText('payments-api findings', { selector: 'table' })
     expect(screen.getByRole('combobox', { name: 'Project' })).toBeInTheDocument()
     cleanup()
-    await render(<FindingsPanel />, {}, 'projects/project')
+    await render(<FindingsPanel />, {}, projectHref(ID))
     await screen.findByLabelText('payments-api findings', { selector: 'table' })
     expect(screen.queryByRole('combobox', { name: 'Project' })).toBeNull()
   })
@@ -499,7 +515,7 @@ describe('a project’s detail pane', () => {
         <ProjectDetailPanel />
       </>,
       {},
-      'projects/project',
+      projectHref(ID),
       memories,
       findings,
     )

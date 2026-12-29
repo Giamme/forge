@@ -22,17 +22,20 @@ The build fails on a broken internal link, and so does `tests/test_site.py` in t
 
 ```
 site/
-├── build.py        wraps pages in layout.html, adds the docs sidebar and route strip,
+├── build.py        wraps pages in layout.html, adds the docs sidebar and the strip over a page,
 │                   copies assets, forge-ui's D-DIN font and registry.tsv as JSON
 ├── layout.html     header, footer and <head>, shared by every page
 ├── pages/
 │   ├── index.html  the home page
+│   ├── app.html    the page on the dashboard app
 │   └── docs/       one fragment per docs page; the sidebar order is DOCS_NAV in build.py
 └── assets/
     ├── style.css   the Signal Box desk (DESIGN.md's tokens, plates, banks, lamps)
     ├── plate.js    the 3D run plate and run cloud (three.js), demo data only
     ├── home.js     the session replay, spec composer, approval table, steering desk
-    ├── site.js     theme bank, copy keys, the docs route map
+    ├── app.js      the app page's tour and its four themes
+    ├── app/        pictures of the app, each in the dark and in the light (`-light`)
+    ├── site.js     theme bank, copy keys, the docs route map, larger pictures
     └── theme.js    applies a saved theme before first paint
 ```
 
@@ -52,8 +55,15 @@ side: forge-ui
 strip (install, plan, approve, build, review, retry, merge, integrate) and `side` names a side
 track. A new docs page also needs an entry in `DOCS_NAV`.
 
-Nothing on the site is a screenshot: the run plate, the run cloud, the diff, the approval table
-and the leaderboard are built in the page, from labelled demo data. The spec composer reads
+A page on the dashboard app has `area` in place of `station`: one of the areas on the app's bar
+(new, home, runs, projects, terminals, library, extensions, workspaces, settings), or `none`. Its
+strip is that bar.
+
+The run plate, the run cloud, the diff, the approval table and the leaderboard on the home page are
+built in the page, from labelled demo data. The app is shown in pictures, taken from the app itself
+with invented projects: those in `assets/app/`, and those of its guide in `dash/docs/media/`, which
+the build copies when a page names them as `assets/app/<name>.webp`. None shows a version number, so
+a release makes none of them old. The spec composer reads
 `registry.tsv`, the version comes from `VERSION`, the home page's release strip comes from
 `CHANGELOG.md`'s headings, and the display face is forge-ui's own, so none of them need updating
 here.

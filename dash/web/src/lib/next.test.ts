@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { awaiting, beingSplit, execution, finalReview, finding, partTask, runDetail, splitOver, splitTask, task } from '@/test/runs'
 import { actLabel } from './acts'
 import type { Chain, Link } from './chain'
-import type { PlanGroup, RunDetail, RunLanding, RunSplit, Task } from './forge'
+import type { PlanGroup, RunDetail, RunLanding, RunSplit, Task, TaskInfra } from './forge'
 import type { Note } from './looks'
 import { driverOf, heldBy, nextOf, whatHolds } from './next'
 import { lastWord } from './stops'
@@ -190,7 +190,7 @@ describe('what comes next on a run', () => {
     const lost = (harness: string) =>
       nextOf(run([merged('a'), task({ id: 'b', status: 'INFRA', infra: { cause: 'auth', harness, model: null, reset_at: null, detail: null, needs_you: true, hint: `log in to ${harness} again` } })]), NOW)
     const next = lost('claude')
-    expect(next).toMatchObject({ lamp: 'hollow-red', text: 'Claude is not signed in.', why: 'Log in to Claude again. 1 task of 2 is left.', act: { do: 'sign-in', harness: 'claude' }, also: [{ do: 'go-on', retry: [] }] })
+    expect(next).toMatchObject({ lamp: 'hollow-red', text: 'Claude is not signed in.', why: '1 task of 2 is left.', act: { do: 'sign-in', harness: 'claude' }, also: [{ do: 'go-on', retry: [] }] })
     expect(actLabel(next!.act!, run([]))).toBe('Sign in to Claude')
     // Grok has no command for it that the app knows.
     expect(lost('grok')).toMatchObject({ why: 'Log in to Grok again. 1 task of 2 is left.', act: { do: 'go-on', retry: [] } })
@@ -235,7 +235,7 @@ describe('what comes next on a run', () => {
     const live = (scheduler: Partial<NonNullable<RunDetail['scheduler']>>, tasks = waiting) => nextOf(run(tasks, { at_work: { command: 'run', at: NOW }, scheduler: { ...LIVE, ...scheduler } }), NOW)
     const pause = { scope: 'harness:claude', class: 'usage_limit', harness: 'claude', model: null, until: NOW + 60, exhausted: false, reset_at: NOW + 3600, needs_you: false, hint: null }
     expect(live({ pauses: [pause] })).toMatchObject({ lamp: 'hollow-amber', text: "Claude's usage limit is reached.", why: expect.stringMatching(/, in 1h00m\. The run goes on by itself then\.$/) })
-    expect(live({ pauses: [{ ...pause, until: null, reset_at: null, needs_you: true, class: 'auth', hint: 'log in to claude again' }] })).toMatchObject({ lamp: 'hollow-red', why: 'Log in to Claude again.', act: { do: 'sign-in', harness: 'claude' } })
+    expect(live({ pauses: [{ ...pause, until: null, reset_at: null, needs_you: true, class: 'auth', hint: 'log in to claude again' }] })).toMatchObject({ lamp: 'hollow-red', text: 'Claude is not signed in.', why: undefined, act: { do: 'sign-in', harness: 'claude' } })
     // With a task at work, the table says who waits.
     expect(live({ pauses: [pause] }, [task({ id: 'a', status: 'RUNNING' }), ...waiting])).toBeNull()
     expect(live({ drained: true })).toMatchObject({ text: 'Nothing new starts until you let the run go on.', act: { do: 'carry-on' } })
@@ -539,11 +539,12 @@ describe('what comes next on a run', () => {
   })
 
   it('says how the last try to take it in ended, until more work merged', () => {
-    const tried = (state: string, over: Partial<NonNullable<RunDetail['integration']>['integrations'][number]> = {}, at = NOW) =>
+    const tried = (state: string, over: Partial<NonNullable<RunDetail['integration']>['integrations'][number]> = {}, at = NOW, more: Partial<RunDetail> = {}) =>
       nextOf(
         run([task({ id: 'a', status: 'MERGED', merged_at: NOW - 500 })], {
           verification_status: 'PASS',
           integration: { base: null, accepted: null, integrations: [{ name: 'integrate-1', at, ended: at + 5, state, branch: 'main', commit: null, conflicts: [], ...over }] },
+          ...more,
         }),
         NOW,
         landing(),
@@ -565,10 +566,48 @@ describe('what comes next on a run', () => {
       act: { do: 'by-hand' },
       also: [{ do: 'take-in' }, { do: 'see' }],
     })
-    expect(tried('review')).toMatchObject({ act: { do: 'fix', of: 'review' }, also: [{ do: 'see', tab: 'changes', findings: true }, { do: 'take-in' }] })
+    const reviewed = (verdict: string | null, at = NOW) => tried('review', {}, NOW, { final_review: { verdict, published: true, at } as RunDetail['final_review'] })
+    expect(reviewed('FAIL')).toMatchObject({ lamp: 'red', text: 'The final review asks for changes.', act: { do: 'fix', of: 'review' }, also: [{ do: 'see', tab: 'changes', findings: true }, { do: 'take-in' }] })
+    expect(reviewed('UNKNOWN')).toMatchObject({ lamp: 'hollow-amber', text: 'The final review has no clear verdict.', act: { do: 'take-in' } })
+    // Its reviewer could not start, whatever an earlier review said; or a later one passes.
+    for (const none of [tried('review'), reviewed(null), reviewed('PASS', NOW - 60)]) expect(none).toMatchObject({ lamp: 'hollow-amber', text: 'The final review did not take place.', why: 'Nothing changed in main.', act: { do: 'take-in' } })
+    expect(reviewed('PASS', NOW + 60)?.text).toBe('The task is in. The checks and the final review pass.')
     expect(tried('moved')).toMatchObject({ lamp: 'hollow-amber', text: 'main moved on while the checks ran, so the run is not in it yet.' })
     expect(tried('merged')?.text).toBe('The task is in and the checks pass.')
     expect(tried('conflict', {}, NOW - 600)?.text).toBe('The task is in and the checks pass.')
+  })
+
+  it('says what stopped the final review, with the key that helps, until another took place', () => {
+    const LIMIT: TaskInfra = { cause: 'usage_limit', harness: 'claude', model: null, reset_at: NOW + 4320, detail: null, needs_you: false, hint: null }
+    const AUTH: TaskInfra = { ...LIMIT, cause: 'auth', reset_at: null, needs_you: true, hint: 'log in to claude again' }
+    const SEE = { do: 'see', tab: 'changes', label: 'See the changes' }
+    const review = (infra: TaskInfra | null, at = NOW, verdict: string | null = null) => ({ final_review: { verdict, published: true, at, infra: infra ?? undefined } as RunDetail['final_review'] })
+    const kept = (state: string, at: number) => ({ integration: { base: null, accepted: null, integrations: [{ name: 'integrate-1', at, ended: at + 5, state, branch: 'main', commit: null, conflicts: [] }] } })
+    const next = (over: Partial<RunDetail>, now = NOW) => nextOf(run([task({ id: 'a', status: 'MERGED', merged_at: NOW - 500 })], { verification_status: 'PASS', ...over }), now, landing())
+
+    // By itself, and at a try to take the run in.
+    expect(next(review(AUTH))).toEqual({
+      lamp: 'hollow-red',
+      text: 'Claude is not signed in.',
+      why: 'The final review did not take place.',
+      tried: NOW,
+      act: { do: 'sign-in', harness: 'claude' },
+      also: [{ do: 'review' }, { do: 'take-in' }, SEE],
+    })
+    expect(next({ ...review(AUTH), ...kept('review', NOW) })).toMatchObject({
+      why: 'The final review did not take place, and nothing changed in main.',
+      act: { do: 'sign-in' },
+      also: [{ do: 'take-in' }, SEE],
+    })
+    const limited = { ...review(LIMIT), ...kept('review', NOW) }
+    expect(next(limited)).toMatchObject({ lamp: 'hollow-amber', text: "Claude's usage limit is reached.", why: expect.stringMatching(/^It lifts at .* in 1h12m\. The final review did not take place, and nothing changed in main\.$/), act: { do: 'take-in' }, also: [SEE] })
+    expect(next(limited, NOW + 5000)).toMatchObject({ text: "Claude's usage limit stopped the final review. It has lifted since.", why: 'The final review did not take place, and nothing changed in main.' })
+    // The command that ended with it says no more; what came after it does, and so does work that merged since.
+    const launch = { command: 'review', at: NOW, ended: NOW + 5, exit: 8, said: 'forge: claude: not logged in' }
+    expect(next({ ...review(AUTH), launch })?.text).toBe('Claude is not signed in.')
+    expect(next({ ...review(AUTH), ...kept('checks', NOW + 60) })?.text).toBe('The checks fail on main and this run together.')
+    expect(next({ ...review(null, NOW + 60, 'PASS'), ...kept('review', NOW) })?.text).toBe('The task is in. The checks and the final review pass.')
+    expect(next(review(AUTH, NOW - 600))?.text).toBe('The task is in and the checks pass.')
   })
 })
 

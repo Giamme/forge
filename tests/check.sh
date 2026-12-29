@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/forge-lib-env.sh
-forge_ensure_python3
+forge_ensure_python3 "$@"
 bash -n forge
 for script in scripts/*.sh tests/*.sh; do bash -n "$script"; done
 # Both suites, every test class in a process of its own, in parallel (FORGE_TEST_JOBS=1 runs

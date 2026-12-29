@@ -9,7 +9,7 @@ import { ownName, partsLeft, partsOf, triesOn, withParts } from './parts'
 import { splittingNow } from './splits'
 import { INFRA_CAUSES, inTheWay, isBroken, isDone, taskLook, taskThatStopped } from './status'
 import { duration, span } from './time'
-import { listed } from './words'
+import { listed, lower } from './words'
 
 const QUIET = 300 // seconds of silence before a log is flagged
 
@@ -23,7 +23,6 @@ export interface NowText {
 }
 
 const firstLine = (text: string | null | undefined) => (text ?? '').split('\n').find((line) => line.trim())?.trim() ?? ''
-const small = (text: string) => text.charAt(0).toLowerCase() + text.slice(1)
 
 const CHECKS: Record<string, string> = { test: 'Runs the tests', typecheck: 'Checks the types', lint: 'Runs the linter', build: 'Builds it' }
 const READS = /^(read|grep|glob|ls|search|list)/i
@@ -126,10 +125,11 @@ export function nowText(task: Task, now: number, all: readonly Task[] = []): Now
     const silent = n.last_output_at ? now - n.last_output_at : null
     const quiet = silent !== null && silent > QUIET ? `quiet for ${silent < 3600 ? `${Math.floor(silent / 60)} min` : span(silent)}` : undefined
     const does = doing(n, now)
-    // An agent that thinks is as long at it as its log is quiet, and once is enough.
-    const what = quiet && !n.call ? { ...does, detail: undefined } : does
+    // An agent that thinks is as long at it as its log is quiet, and so is a command that has said nothing since it began: once is enough.
+    const wordless = Math.abs((n.last_output_at ?? 0) - (doingSince(n) ?? 0)) < 60
+    const what = quiet && (!n.call || wordless) ? { ...does, detail: undefined } : does
     // What a reviewer runs is behind the word that matters: the work is done, and somebody reads it.
-    if (n.role === 'qa') return { text: 'In review', code: what.code, detail: [small(what.text), what.detail].filter(Boolean).join(' · '), quiet, tone: 'live' }
+    if (n.role === 'qa') return { text: 'In review', code: what.code, detail: [lower(what.text), what.detail].filter(Boolean).join(' · '), quiet, tone: 'live' }
     if (n.role === 'task' && partsOf(task).length && n.phase === 'dispatch') return { text: 'Puts its parts together', tone: 'live' }
     if (n.purpose === 'merge') return { text: 'Settles a conflict', code: what.code, detail: what.detail, quiet, tone: 'live' }
     return { ...what, quiet, tone: 'live' }

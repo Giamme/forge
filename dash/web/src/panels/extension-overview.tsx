@@ -7,6 +7,7 @@ import { Lamp } from '@/components/forge/lamp'
 import { PathWords } from '@/components/forge/path-words'
 import { Icon } from '@/components/icons'
 import { Problem } from '@/components/problem'
+import { ShowKey } from '@/components/show-key'
 import {
   AlertDialog,
   AlertDialogBody,
@@ -19,10 +20,11 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
-import { cardDiff, cardLines } from '@/lib/extension-card'
+import { asksElse, cardDiff, cardLines } from '@/lib/extension-card'
 import { useExtensionProblems } from '@/lib/extension-problems'
 import { listedAddress, refreshExtensions, type Extension, type ExtensionUpdate } from '@/lib/extensions'
 import { extensionsOff } from '@/lib/extensions-off'
+import { UPDATES_ADDRESS } from '@/lib/settings'
 import { showTerminal, type TerminalInfo } from '@/lib/terminals'
 import { begun, whyOf } from '@/lib/words'
 import { useCommands } from '@/workbench/context'
@@ -114,6 +116,7 @@ function Head({ extension: e, building, busy, off, run, failure }: { extension: 
   usePanels() // what Open shows comes and goes with them
   const first = opensOn(e)
   const instead = e.replaced_by ? listedAddress(e.replaced_by) : null
+  const way = instead ? { href: instead, words: 'Go to it' } : waitsForForge(e) ? { href: UPDATES_ADDRESS, words: 'Update Forge' } : undefined
   return (
     <header className="flex flex-wrap items-start gap-x-3.5 gap-y-3">
       <ExtensionPlate extension={e} large />
@@ -127,9 +130,9 @@ function Head({ extension: e, building, busy, off, run, failure }: { extension: 
         <p className="m-0 flex items-center gap-2 text-body text-ink">
           <Lamp state={STATES[e.state].lamp} decorative />
           {stateLine(e, !!app)}
-          {instead && (
-            <AddressLink href={instead} className="text-ink underline">
-              Go to it
+          {way && (
+            <AddressLink href={way.href} className="text-ink underline">
+              {way.words}
             </AddressLink>
           )}
         </p>
@@ -152,7 +155,12 @@ function Head({ extension: e, building, busy, off, run, failure }: { extension: 
           </p>
         )}
         {e.origin && <Origin extension={e} off={off} />}
-        {e.dir && <p className="m-0 mono-code wrap-anywhere text-muted-foreground"><PathWords text={e.dir} /></p>}
+        {e.dir && (
+          <p className="m-0 flex items-center gap-1 text-muted-foreground">
+            <span className="min-w-0 mono-code wrap-anywhere"><PathWords text={e.dir} /></span>
+            <ShowKey path={e.dir} what="its folder" className="-my-1.5 flex-none" />
+          </p>
+        )}
         <Problem text={failure} />
       </div>
       {(e.state === 'on' || e.state === 'off') && (
@@ -173,6 +181,8 @@ function Head({ extension: e, building, busy, off, run, failure }: { extension: 
   )
 }
 
+const waitsForForge = (e: Extension) => e.state === 'problems' && e.problems.some((p) => p.newer)
+
 function stateLine(e: Extension, app: boolean): string {
   switch (e.state) {
     case 'on':
@@ -185,7 +195,7 @@ function stateLine(e: Extension, app: boolean): string {
     case 'changed':
       return 'It changed what it asks for, and stays off until you allow that.'
     case 'problems':
-      if (e.problems.some((p) => p.newer)) return 'It is made for a newer forge than this one. It can run once you have updated forge (forge update).'
+      if (waitsForForge(e)) return 'It is made for a newer Forge than this one, and can run once that one is here.'
       return 'It has problems, so it cannot run. Fix them in its folder; the app reads it again on its own.'
     case 'replaced':
       return 'It stands back while a copy of it is being written: that one runs in its place.'
@@ -201,7 +211,7 @@ function Card({ extension: e, busy, off, onAllow }: { extension: Extension; busy
   const moved = diff.filter((line) => line.change)
   const same = diff.filter((line) => !line.change)
   // One that asks for no more and no less, but has changed the words of a tool, say, is told as that.
-  const more = moved.some((line) => line.change !== 'other')
+  const more = moved.some(asksElse)
   return (
     <section aria-labelledby={id} data-slot="consent-card" className="rounded-panel border border-rule-2 bg-module-2">
       <div className="sticky top-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-t-panel border-b border-rule bg-module-2 px-3.5 py-2.5">
@@ -209,7 +219,7 @@ function Card({ extension: e, busy, off, onAllow }: { extension: Extension; busy
           <h3 id={id} className="m-0 text-item text-ink-strong">
             {!changed ? `${e.name} asks to` : more ? `${e.name} now asks for something else` : `${e.name} changed some of what you allowed`}
           </h3>
-          <p className="m-0 text-body text-muted-foreground">{changed ? 'It stays off until you allow the change.' : 'You can turn it off or remove it at any time.'}</p>
+          {!changed && <p className="m-0 text-body text-muted-foreground">You can turn it off or remove it at any time.</p>}
         </div>
         <Button disabled={busy || !!off} title={off} onClick={onAllow}>
           {changed ? 'Allow the change' : 'Allow and turn on'}
@@ -243,7 +253,7 @@ function Card({ extension: e, busy, off, onAllow }: { extension: Extension; busy
 }
 
 const short = (commit: string) => commit.slice(0, 7)
-const pinned = (ref: string | undefined) => !!ref && /^[0-9a-f]{40}$/.test(ref)
+const pinned = (ref: string | undefined) => !!ref && /^([0-9a-f]{40}|[0-9a-f]{64})$/.test(ref)
 
 // Origin names the repository and commit an extension came from, and looks for a newer commit of its
 // ref. Putting one in is the user's click; one that asks for something else is off until its card is accepted.

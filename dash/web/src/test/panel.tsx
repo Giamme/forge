@@ -5,7 +5,9 @@ import type { DockviewApi } from 'dockview-react'
 import { Fragment, type ReactNode } from 'react'
 import { expect } from 'vitest'
 import type { PrefsStore } from '@/lib/prefs'
+import { parse } from '@/workbench/address'
 import { WorkbenchProvider } from '@/workbench/context'
+import { keyOf, resolve } from '@/workbench/pages'
 import { WorkbenchStore } from '@/workbench/store'
 import { FakeWebSocket, fakeSocket, Providers, stubFetch } from './fakes'
 import { testPrefs } from './prefs'
@@ -29,17 +31,19 @@ export interface PanelHarness {
 }
 
 // renderPanel draws ui with settings values, forge answers for the fetches in routes (path → answer),
-// and the socket open. page is the page it stands on, by its key ("projects/project"): none unless given.
+// and the socket open. at is the address of the page it stands on ("#/projects/1a2b3c4d/runs"): none unless given.
 export async function renderPanel(
   ui: ReactNode,
-  { values = {}, routes = {}, page: on = '' }: { values?: Record<string, unknown>; routes?: Record<string, unknown>; page?: string } = {},
+  { values = {}, routes = {}, at = '' }: { values?: Record<string, unknown>; routes?: Record<string, unknown>; at?: string } = {},
 ): Promise<PanelHarness> {
   const fetch = stubFetch({ '/app/prefs': values, ...routes })
   const { prefs, saved } = testPrefs()
   prefs.replace(values)
   window.history.replaceState(null, '', '/')
   const store = new WorkbenchStore(prefs)
-  store.key = on
+  const address = parse(at)
+  store.resolved = address && resolve(address)
+  store.key = store.resolved ? keyOf(store.resolved.page, store.resolved.params) : ''
   const socket = fakeSocket()
   let visit = 1
   const page = () => (

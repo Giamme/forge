@@ -12,6 +12,7 @@ import { useExtensions } from '@/lib/extensions'
 import { intoFrame } from '@/lib/frame-focus'
 import { usePageAddress } from '@/lib/frame-names'
 import { cn } from '@/lib/utils'
+import { useProjectInScope } from './context'
 import { documentOf } from './documents'
 import { UNDRESSED, useFrameBridge } from './frame-bridge'
 import { frameThatFills } from './frame-size'
@@ -59,9 +60,11 @@ export function ExtensionFrame({ def, page, api, dock }: { def: ExtensionPanelDe
   const params = useCallback(() => dock.getPanel(api.id)?.params, [dock, api])
   const about = useCallback(() => documentOf({ id: api.id, params: params() }), [api, params])
   const named = useCallback(() => about()?.document, [about])
-  // A document's page is about the project that the document is in, whichever is picked.
+  // A document's page is about the project that the document is in, and a tab of a run's page, or of a project's, about that
+  // one's, whichever is picked.
   const [project] = useState(() => (def.instances && about()?.project) || undefined)
-  const own = def.instances ? { face: api.id, document: named, project } : {}
+  const scoped = useProjectInScope(def.instances ? undefined : def.scope)
+  const own = def.instances ? { face: api.id, document: named, project } : { project: scoped }
   const { frame, connection, listen, stopped, stop, again, leave, within } = useFrameBridge({ extension, key, id: def.extension, panel: def.panel, src, api, params, ask: useAsk(), where, ...own })
 
   // Which of the extension's pages is in use: a chat with its agent is about that one.
@@ -155,6 +158,8 @@ export function ExtensionFrame({ def, page, api, dock }: { def: ExtensionPanelDe
   }, [api, frame])
 
   const without = !stopped && def.needs === 'project' && within !== undefined && (!within || !!within.missing)
+  // The folder of the project that the page stays with. One that is off the list is known by its run alone.
+  const stays = project ?? (def.scope && (within?.root ?? (def.scope === 'run' ? scoped : undefined)))
   const goesOn = useCallback((hadKeys: boolean) => void (hadKeys && setTimeout(() => intoFrame(frame.current))), [frame])
 
   // The search within the page asks its kit, which reads it. It has the keys first, for a search of its own to take them. A
@@ -186,7 +191,7 @@ export function ExtensionFrame({ def, page, api, dock }: { def: ExtensionPanelDe
         className={cn('block border-0 bg-transparent', frameThatFills(), UNDRESSED, (stopped || without) && 'invisible')}
       />
       {stopped && <NotStarted extension={key} name={def.title} stopped={stopped} again={again} />}
-      {without && <WithoutProject def={def} project={within} of={project ?? (def.scope && within?.root)} panel={own.face ?? def.id} onGone={goesOn} />}
+      {without && <WithoutProject def={def} project={within} of={stays ?? undefined} panel={own.face ?? def.id} onGone={goesOn} />}
     </div>
   )
 }

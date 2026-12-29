@@ -15,7 +15,11 @@ var errLibraries = errors.New("the window needs GTK 4 and WebKitGTK 6.0 " +
 
 var errDisplay = errors.New("there is no display to show the window on (neither DISPLAY nor WAYLAND_DISPLAY is set)")
 
-// canShow says why the window cannot open here, before Wails tries: no display, or no GTK 4 and
+// errRefused is for a display that is another person's, as under sudo, or that is gone, as in a terminal from before. Wails
+// goes on without one until GTK falls over it.
+var errRefused = errors.New("the display does not answer, or does not let this program in")
+
+// canShow says why the window cannot open here, before Wails tries: no display, one that it cannot use, or no GTK 4 and
 // WebKitGTK 6.0 (Wails loads them when it starts; a library loaded twice is the same library).
 func canShow() error {
 	if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
@@ -28,6 +32,10 @@ func canShow() error {
 		if !loads(names) {
 			return errLibraries
 		}
+	}
+	var start func() int32
+	if fromGTK(map[any]string{&start: "gtk_init_check"}) && start() == 0 {
+		return errRefused
 	}
 	return nil
 }

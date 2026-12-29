@@ -236,7 +236,7 @@ do_adopt() {
   # fingerprint was taken stays as it is, and says how to go on.
   local source_fp="" review_fp="" tip="$now"
   adopt_rollback() {
-    trap - INT TERM
+    trap '' HUP INT TERM      # a second signal must not cut it short: a terminal that closes sends two
     if [ -n "$source_fp" ] && [ "$(forge_fingerprint "$int_wt" 2>/dev/null)" != "$source_fp" ]; then
       echo "the integration worktree changed during the review, so forge left it as it is. Nothing was adopted: accepted.integration is still $(printf '%.12s' "$base")."
       if [ -n "$(git -C "$int_wt" status --porcelain -- . ':(exclude).forge' 2>/dev/null)" ]; then
@@ -260,12 +260,13 @@ do_adopt() {
   }
   # A signal must not leave the range on the branch with accepted.integration behind it: that refuses
   # every later review, run and accept.
+  trap 'adopt_rollback; exit 129' HUP
   trap 'adopt_rollback; exit 130' INT
   trap 'adopt_rollback; exit 143' TERM
 
   if [ "$head" = 0 ]; then
     if ! git -C "$int_wt" cherry-pick "${commits[@]}" > "$out/apply.log" 2>&1; then
-      trap - INT TERM
+      trap - HUP INT TERM
       git -C "$int_wt" cherry-pick --abort >/dev/null 2>&1
       git -C "$int_wt" reset -q --hard "$base"
       die "adopt: '$target' does not apply cleanly on the integration branch (see $out/apply.log); nothing was adopted" 6
@@ -395,7 +396,7 @@ do_adopt() {
     fi
   fi
 
-  trap - INT TERM
+  trap - HUP INT TERM
   printf '%s\n' "$tip" > "$PLAN/.accepted.integration.tmp" && mv "$PLAN/.accepted.integration.tmp" "$PLAN/accepted.integration" \
     || { adopt_rollback; die "adopt: could not record the accepted revision" 1; }
   mark_verification_stale "$PLAN" "$tip"

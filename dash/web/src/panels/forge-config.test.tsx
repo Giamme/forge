@@ -137,7 +137,7 @@ describe('forge configuration', () => {
     expect(row('decide.gate.drift')).not.toHaveTextContent('set by')
     expect(group('From the environment').getByText('FORGE_TIMEOUT')).toBeInTheDocument()
     expect(row('registry')).toHaveTextContent('2 rows')
-    expect(within(row('registry')).getByRole('button', { name: 'Copy the registry’s path' })).toBeInTheDocument()
+    expect(within(row('registry')).getByRole('button', { name: 'Copy the path of the registry' })).toBeInTheDocument()
   })
 
   it('shows only what is set, on request', async () => {
@@ -260,11 +260,15 @@ describe('forge configuration', () => {
 
   it('says how to add a provider while there is none, and that a check without one does nothing', async () => {
     const config = { ...SHOW, decide: { ...SHOW.decide, providers: {}, gates: { drift: gate('shadow', { source: 'user', ready: false }) } } }
-    await show({ 'config.project': 'p1' }, config)
+    const { h } = await show({ 'config.project': 'p1' }, config)
     expect(row('decide.gate.drift')).toHaveTextContent('It does nothing yet: it has no provider to ask')
     fireEvent.click(within(row('decide.gate.drift')).getByRole('button', { name: /^The model that/ }))
     expect(within(row('decide.gate.drift')).queryByRole('combobox', { name: 'Provider' })).toBeNull()
-    expect(within(row('decide.gate.drift')).getByRole('group', { name: 'Command' })).toHaveTextContent(/^forge decide provider add/)
+    // With --key-stdin forge would wait without a word, and the key would stand on the screen.
+    const line = 'forge decide provider add jev --name typesafe'
+    expect(within(row('decide.gate.drift')).getByRole('group', { name: 'Command' }).textContent).toBe(line)
+    fireEvent.click(within(row('decide.gate.drift')).getByRole('button', { name: 'Open a terminal' }))
+    await waitFor(() => expect(h.fetch).toHaveBeenCalledWith('/app/terminals', expect.objectContaining({ method: 'POST', body: JSON.stringify({ typed: line, title: 'Add a provider' }) })))
   })
 
   it('says what forge would not take while it is typed, and leaves out the space around a value', async () => {

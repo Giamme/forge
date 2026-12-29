@@ -9,7 +9,7 @@ import { Strip } from '@/components/forge/strip'
 import { aboutRun } from '@/lib/extension-pieces'
 import { repoName, repoOf, type RunSummary } from '@/lib/forge'
 import { runAge, runTag, runTitle } from '@/lib/runview'
-import { RUN_STATES, runState, stripOf } from '@/lib/status'
+import { runLook, runState, stripOf } from '@/lib/status'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { PieceMarks, RowKeys } from '@/workbench/Pieces'
@@ -95,7 +95,7 @@ interface RunBlockProps {
 
 const RunBlock = memo(function RunBlock({ run, id, selected, faded, now, onPick, onOpen }: RunBlockProps) {
   const state = runState(run)
-  const look = RUN_STATES[state]
+  const look = runLook(run)
   const tag = runTag(run, { counted: true })
   const tasks = stripOf(run)
   const block = useRef<HTMLDivElement>(null)

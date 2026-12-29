@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { PathWords } from '@/components/forge/path-words'
 import { Reading, Say } from '@/components/say'
+import { ShowKey } from '@/components/show-key'
 import { WordKey } from '@/components/word-key'
 import { Button } from '@/components/ui/button'
 import { agentKey, useAgents, useAgentsProject, useAgentsView } from '@/lib/agents'
@@ -89,9 +90,10 @@ function SkillDetail({ entry, view, catalogue, market, again }: { entry: Skill; 
         <AgentsWith entry={entry} catalogue={catalogue} />
         <Part title="Where" action={installs.length === 1 ? <Copy command={installs[0]}>Copy path</Copy> : undefined}>
           {folders.length ? (
-            folders.map((f) => (
-              <span key={f} className="block font-mono text-[12px] wrap-anywhere text-ink">
-                <PathWords text={f} />
+            folders.map((f, i) => (
+              <span key={f} className="flex items-center gap-1">
+                <span className="min-w-0 font-mono text-[12px] wrap-anywhere text-ink"><PathWords text={f} /></span>
+                <ShowKey path={installs[i]!} what={f} className="-my-1.5 flex-none" />
               </span>
             ))
           ) : (

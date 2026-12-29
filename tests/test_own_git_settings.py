@@ -18,10 +18,10 @@ import forge_proc  # noqa: E402
 BASH = forge_proc.bash_executable() if os.name == 'nt' else 'bash'
 LIBRARY = (SCRIPTS / 'forge-lib-git.sh').as_posix()
 VIEWER = '#!/bin/sh\necho "$1 as a viewer draws it"\n'
-# It signs, and says so.
+# It signs, and says so in gpg's two lines: a git of 2022 does not see the second one alone.
 KEY = '''#!/bin/sh
 cat >/dev/null
-echo "[GNUPG:] SIG_CREATED D 1 8 00 1 X" >&2
+printf '%s\\n' '[GNUPG:] BEGIN_SIGNING H8' '[GNUPG:] SIG_CREATED D 1 8 00 1 X' >&2
 printf -- '-----BEGIN PGP SIGNATURE-----\\n\\nSIGNED\\n-----END PGP SIGNATURE-----\\n'
 '''
 SETTINGS = {
@@ -88,6 +88,13 @@ class DefaultsTests(unittest.TestCase):
             for way, command in (('git as it is', ['git', *words]), ('shell', shell), ('python', forge_git.command(*words))):
                 with self.subTest(way, words=words[:2]):
                     (self.assertNotEqual if way == 'git as it is' else self.assertEqual)(says(command, theirs), plain)
+        # Housekeeping that a commit begins in the background keeps the files open that forge has, the lock of its run among them.
+        for way, command in (('git as it is', ['git']), ('shell', shell[:-len(words)]), ('python', forge_git.command())):
+            with self.subTest(way, words=['commit']):
+                trace = root / (way + '.trace')
+                says([*command, 'commit', '-q', '--allow-empty', '-m', way], dict(theirs, GIT_TRACE=str(trace)))
+                begun = 'maintenance run --auto' in trace.read_text() or 'gc --auto' in trace.read_text()
+                self.assertEqual(begun, way == 'git as it is', trace.read_text())
 
 
 if __name__ == '__main__':

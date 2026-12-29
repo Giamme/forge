@@ -12,6 +12,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
@@ -117,10 +118,17 @@ function linesOf<T extends object>(rows: Row<GridFeatures, T>[], groups: GridGro
 }
 
 // The heads are one stop of the Tab key, on one column's order, menu and edge at a time, and so are the keys that fold a
-// group: Left and Right go from head to head, Up and Down from group to group.
+// group: Left and Right go from head to head, Up and Down from group to group. The third is what the picked row holds, a
+// link or a box: with those of every row, the way out of a long table took as many presses as it has rows. Tab comes to the
+// group that the picked row is in, so the table stays where it is.
 const HEADS = 'th'
 const headsAsOneStop = oneStop(HEADS)
 const groupsAsOneStop = oneStop('tr[data-group]')
+const rowsAsOneStop = oneStop('tr[data-row]')
+const linesAsStops = (body: HTMLElement | null) => {
+  const stops = [groupsAsOneStop(body), rowsAsOneStop(body)]
+  return () => stops.forEach((stop) => stop?.())
+}
 
 export function DataGrid<T extends object>({
   table,
@@ -274,9 +282,17 @@ export function DataGrid<T extends object>({
     const timer = setTimeout(() => setWanted(null), 500)
     return () => clearTimeout(timer)
   }, [wanted])
-  const onGroupKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    const from = (event.target as Element).closest<HTMLElement>('tr[data-group]')?.dataset.group
-    if (!lines || from === undefined || !plain(event)) return
+  const onLineKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (!plain(event)) return
+    const line = (event.target as Element).closest<HTMLElement>('tr[data-group], tr[data-row]')?.dataset
+    // From a link or a box in a row the arrows go on through the rows.
+    if (line?.row !== undefined && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      event.preventDefault()
+      event.currentTarget.closest('table')?.focus({ preventScroll: true })
+      move(rows.findIndex((row) => row.id === line.row) + (event.key === 'ArrowDown' ? 1 : -1))
+    }
+    const from = line?.group
+    if (!lines || from === undefined) return
     const heads = lines.flatMap((line, at) => ('group' in line ? [{ ...line, at }] : []))
     const here = heads.findIndex((head) => head.group === from)
     const to = { ArrowDown: here + 1, ArrowUp: here - 1, Home: 0, End: heads.length - 1 }[event.key]
@@ -310,7 +326,7 @@ export function DataGrid<T extends object>({
   const span = columns.length + (grow ? 0 : 1) // a whole line
   return (
     <div ref={box} data-slot="data-grid" className={cn('relative flex h-full min-h-0 flex-col', className)}>
-      <div ref={scroller} className="min-h-0 flex-1 overflow-auto" style={{ scrollPaddingTop: under }}>
+      <div ref={scroller} className="min-h-0 flex-1 overflow-auto">
         <table
           role={tree ? 'treegrid' : 'grid'}
           aria-label={label}
@@ -319,6 +335,8 @@ export function DataGrid<T extends object>({
           aria-multiselectable="false"
           aria-activedescendant={index >= 0 ? rowDomId(rows[index].id) : undefined}
           tabIndex={0}
+          // Who comes with the keyboard sees the row that it is for: the ring lies around that one.
+          onFocus={(event) => event.target.matches('table:focus-visible') && setKeyed((n) => n + 1)}
           onKeyDown={onKeyDown}
           onContextMenu={onContextMenu}
           className="group/grid w-full table-fixed border-separate border-spacing-0 text-left text-body text-ink"
@@ -351,7 +369,14 @@ export function DataGrid<T extends object>({
             </tr>
             {filters && <FilterRow table={table} columns={columns} rest={!grow} />}
           </thead>
-          <tbody ref={groupsAsOneStop} onKeyDown={onGroupKeyDown}>
+          {/* The room is the rows' and their keys', not the scroller's: the heads themselves, which always show, would lie in
+              it, and going to one of them would take the table to its top. */}
+          <tbody
+            ref={linesAsStops}
+            onKeyDown={onLineKeyDown}
+            className="[&_:is(tr,a,button,input)]:scroll-mt-(--under)"
+            style={{ '--under': `${under}px` } as CSSProperties}
+          >
             {padTop > 0 && <Gap height={padTop} span={span} />}
             {shown.map((at) => {
               const line = lines?.[at]
@@ -372,6 +397,7 @@ export function DataGrid<T extends object>({
                     )}
                     span={span}
                     rowIndex={at + 2}
+                    holds={selected !== null && line.rows.some((row) => row.id === selected)}
                     onFold={groups?.onFold}
                     wanted={line.group === wanted}
                     measure={virtual ? virtualizer.measureElement : undefined}
@@ -449,6 +475,7 @@ interface GroupRowProps {
   note?: ReactNode
   span: number
   rowIndex: number
+  holds: boolean // the picked row is one of its
   onFold?: (group: string, closed: boolean) => void
   wanted: boolean // its fold takes the keys now
   measure?: (element: Element | null) => void
@@ -457,13 +484,13 @@ interface GroupRowProps {
 
 // GroupRow is a group's heading: a key that folds it, what it says, and how many rows it holds. The room above it parts it
 // from the group before, not a fill.
-function GroupRow({ group, closed, count, head, note, span, rowIndex, onFold, wanted, measure, virtualIndex }: GroupRowProps) {
+function GroupRow({ group, closed, count, head, note, span, rowIndex, holds, onFold, wanted, measure, virtualIndex }: GroupRowProps) {
   const fold = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (wanted) fold.current?.focus()
   }, [wanted])
   return (
-    <tr ref={measure} role="row" data-index={virtualIndex} data-group={group} aria-rowindex={rowIndex}>
+    <tr ref={measure} role="row" data-index={virtualIndex} data-group={group} data-holds-picked={holds || undefined} aria-rowindex={rowIndex}>
       <td role="gridcell" colSpan={span} aria-colspan={span} className={cn('border-b border-rule px-1.5 pb-1', rowIndex > 2 ? 'pt-3' : 'pt-1')}>
         <button
           ref={fold}
@@ -559,11 +586,11 @@ const GridRow = memo(function GridRow<T extends object>({
       aria-expanded={tree && canExpand ? row.getIsExpanded() : undefined}
       onClick={() => onSelect?.(row.id, row.original)}
       onDoubleClick={() => onActivate?.(row.original)}
-      // The picked row is a filled tile with a ring around all of it, in the focus colour while the
-      // keyboard moves it.
+      // The picked row is a filled tile with a ring around all of it, which is the keyboard's own while the keys are here.
       className={cn(
         'cursor-default [&>td]:border-b [&>td]:border-rule hover:[&>td]:bg-module-2/60',
-        selected && 'outline-1 -outline-offset-1 outline-rule-2 group-focus-visible/grid:outline-route [&>td]:bg-module-2 hover:[&>td]:bg-module-2',
+        selected &&
+          'outline-1 -outline-offset-1 outline-rule-2 group-focus-visible/grid:-outline-offset-3 group-focus-visible/grid:[outline:var(--ring-line)] [&>td]:bg-module-2 hover:[&>td]:bg-module-2',
       )}
     >
       {cells.map((cell, i) => {
@@ -579,6 +606,7 @@ const GridRow = memo(function GridRow<T extends object>({
                 {canExpand ? (
                   <button
                     type="button"
+                    data-by-arrows
                     tabIndex={-1}
                     aria-label={row.getIsExpanded() ? 'Hide its parts' : 'Show its parts'}
                     onClick={(event) => {

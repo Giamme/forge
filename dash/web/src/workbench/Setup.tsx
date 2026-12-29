@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils'
 import { ThemeCards } from '@/panels/theme-cards'
 import { ThemeMode } from '@/panels/theme-mode'
 import { usePalettes } from '@/theme/palettes'
-import { shownMode, useTheme } from '@/theme/theme'
+import { useShownMode, useTheme } from '@/theme/theme'
 import { HarnessStep } from './setup-harnesses'
 import { ModelStep } from './setup-models'
 import { SetupMoved } from './setup-moved'
@@ -132,11 +132,12 @@ export function SetupPage() {
 function LookStep() {
   const { current, all, setId } = usePalettes()
   const [choice] = useTheme()
+  const mode = useShownMode(choice)
   return (
     <>
       <StepHead title="Welcome to Forge">Say what should change and approve the plan. Your agents build it, and check each other's work.</StepHead>
       <Part title="How should it look?" action={<ThemeMode aria-label="Light or dark" />}>
-        <ThemeCards large themes={all} value={current.id} mode={shownMode(choice)} onPick={(theme) => setId(theme.id)} />
+        <ThemeCards large themes={all} value={current.id} mode={mode} onPick={(theme) => setId(theme.id)} />
         <p className="m-0 text-body text-muted-foreground">Settings changes it at any time, down to a theme of your own.</p>
       </Part>
     </>

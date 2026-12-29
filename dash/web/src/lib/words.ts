@@ -1,5 +1,6 @@
 // upper begins a sentence with a word that comes in small letters.
 export const upper = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
+export const lower = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1)
 
 // ended is a title as a sentence among others: with its full stop, unless it ends with a mark of its own.
 export const ended = (text: string): string => (/[.?!…:]$/.test(text) ? text : `${text}.`)

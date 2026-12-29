@@ -5,9 +5,9 @@
 // environment and the registry are shown, never edited.
 import { useId, useMemo, useState, type ReactNode } from 'react'
 import { CommandLine } from '@/components/command-line'
-import { CopyKey } from '@/components/copy-key'
 import { AgainKey } from '@/components/again-key'
 import { Icon } from '@/components/icons'
+import { PathKeys } from '@/components/path-keys'
 import { Reading, Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -22,7 +22,9 @@ import { standingOf } from '@/lib/profile-words'
 import { useProjectScreens } from '@/lib/project-screens'
 import { useProjects, type ProjectRow } from '@/lib/projects'
 import { useProfileUse } from '@/lib/setup'
+import { useTyped } from '@/lib/typed'
 import { cn, shellWord } from '@/lib/utils'
+import { ByHandKey } from './harness-parts'
 import { TextLink } from './home-parts'
 import { Choices } from './library-parts'
 import { PagesRow } from './pages-row'
@@ -279,13 +281,18 @@ function TextEdit({ edit, named, project, known, onSet }: { edit: Edit; named: b
   )
 }
 
-// NoProvider says how to add one: it takes a key, which goes straight from you to forge.
+// NoProvider says how to add one. Its key goes straight from the person to forge, which asks for it and shows nothing of it. (With
+// --key-stdin it would wait without a word, and the key would stand on the screen.)
 function NoProvider() {
+  const line = useTyped('forge decide provider add jev --name typesafe')
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <span className="label-small text-muted-foreground">Provider</span>
       <span className="text-[12px] text-muted-foreground">None is set up. In a terminal, this adds one and asks for its key:</span>
-      <CommandLine command="forge decide provider add jev --name typesafe --key-stdin" />
+      <CommandLine command={line} />
+      <span>
+        <ByHandKey manual={{ note: '', copy: line, runs: true }} title="Add a provider" size="sm" />
+      </span>
     </div>
   )
 }
@@ -383,7 +390,7 @@ function Where({ row }: { row: ConfigRow }): ReactNode {
       {row.about} {row.id === 'registry' && <TextLink href="#/library/models">Models and what each did</TextLink>}
       <span className="flex items-center gap-1">
         <span className="min-w-0 mono-code wrap-anywhere">{row.from}</span>
-        {path && <CopyKey text={path} what={row.id === 'registry' ? 'the registry’s path' : 'the dataset’s path'} />}
+        {path && <PathKeys path={path} what={row.id === 'registry' ? 'the registry' : 'the dataset'} />}
       </span>
     </>
   )

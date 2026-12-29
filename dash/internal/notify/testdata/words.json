@@ -51,6 +51,10 @@
     {"verdict": "UNKNOWN", "says": "The final review has no clear verdict", "lamp": "hollow-amber"},
     {"verdict": "INVALIDATED", "says": "The final review does not count", "lamp": "hollow-amber"}
   ],
+  "unreviewed": [
+    {"infra": {"cause": "auth", "harness": "claude", "model": null, "needs_you": true}, "says": "Claude is not signed in", "lamp": "hollow-red"},
+    {"infra": {"cause": "usage_limit", "harness": "codex", "model": null, "needs_you": false}, "says": "Codex's usage limit is reached", "lamp": "hollow-amber"}
+  ],
   "states": [
     {"name": "a task works", "run": {"counts": {"RUNNING": 1, "PENDING": 2}}, "state": "running"},
     {"name": "between two tasks", "run": {"counts": {"MERGED": 1, "PENDING": 2}, "at_work": {"command": "run", "at": 1}}, "state": "running"},

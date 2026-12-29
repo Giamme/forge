@@ -44,13 +44,39 @@ func keepPlain() {
 
 func nsApp() objc.ID { return send(class("NSApplication"), "sharedApplication") }
 
-// badge writes on the icon in the Dock how many things wait for the person, or takes it off. It is called on the main thread.
+// badge writes on the icon in the Dock how many things wait for the person, or takes it off. macOS shows it once the person lets Forge
+// notify them, and nothing before; then it is there without being said again (seen on macOS 15 and 26). It is called on the main thread.
 func badge(_ *application.WebviewWindow, waiting int) {
 	var label objc.ID
 	if text := badgeText(waiting); text != "" {
 		label = nsString(text)
 	}
 	send(send(nsApp(), "dockTile"), "setBadgeLabel:", label)
+}
+
+// standInDock has the program stand in the Dock and have the menu bar, or takes both from it while its window stays where it is. It
+// is called on the main thread.
+func standInDock(win *application.WebviewWindow, stands bool) {
+	policy := 0 // NSApplicationActivationPolicyRegular
+	if !stands {
+		policy = 1 // …Accessory
+	}
+	front := objc.Send[bool](nsApp(), objc.RegisterName("isActive"))
+	// The system hides the windows of a program that leaves the Dock, but for one that does not let itself be hidden.
+	send(objc.ID(uintptr(win.NativeWindow())), "setCanHide:", stands)
+	send(nsApp(), "setActivationPolicy:", policy)
+	if stands {
+		// The icon comes back without its number, and to say the same one again does nothing.
+		tile := send(nsApp(), "dockTile")
+		number := goString(send(tile, "badgeLabel"))
+		send(tile, "setBadgeLabel:", objc.ID(0))
+		if number != "" {
+			send(tile, "setBadgeLabel:", nsString(number))
+		}
+	}
+	if front {
+		send(nsApp(), "activateIgnoringOtherApps:", true)
+	}
 }
 
 // about shows the system's own box with the name, the version, the icon and the copyright of the bundle. The version is said
@@ -74,6 +100,13 @@ func closeBox(win *application.WebviewWindow) bool {
 	}
 	send(front, "performClose:", objc.ID(0))
 	return true
+}
+
+// closeSheet closes the dialog of the system's that stands over win, as Cancel in it does. It is called on the main thread.
+func closeSheet(win *application.WebviewWindow) {
+	if sheet := send(objc.ID(uintptr(win.NativeWindow())), "attachedSheet"); sheet != 0 {
+		send(sheet, "cancel:", objc.ID(0))
+	}
 }
 
 // reasonKey is kEventParamReason, 'why?': the system says with it why it asks a program to quit. Nobody else does.
