@@ -4,6 +4,8 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { WordKey } from './word-key'
 
+const SPARE = 1.5 // lines: a rest that is no longer stands there too, since the key for it would take as much room
+
 export function Clamp({ children, lines = 4, className }: { children: ReactNode; lines?: number; className?: string }) {
   const box = useRef<HTMLDivElement>(null)
   const inner = useRef<HTMLDivElement>(null)
@@ -12,21 +14,22 @@ export function Clamp({ children, lines = 4, className }: { children: ReactNode;
   useLayoutEffect(() => {
     const outer = box.current
     if (!outer || !inner.current || open) return
-    const measure = () => setCut(outer.scrollHeight > outer.clientHeight + 4)
+    const room = cut ? (lines + SPARE) / lines : 1 // a cut box is as high as its lines, a whole one may have the spare ones
+    const measure = () => setCut(outer.scrollHeight > outer.clientHeight * room + 4)
     measure()
     if (typeof ResizeObserver === 'undefined') return
     const watch = new ResizeObserver(measure)
     watch.observe(outer)
     watch.observe(inner.current)
     return () => watch.disconnect()
-  }, [open])
+  }, [open, cut, lines])
   return (
     <div className={cn('flex min-w-0 flex-col items-start gap-0.5', className)}>
       <div
         ref={box}
         onFocus={() => cut && setOpen(true)}
         className={cn('w-full min-w-0', !open && 'overflow-hidden', !open && cut && 'mask-[linear-gradient(#000_55%,transparent)]')}
-        style={open ? undefined : { maxHeight: `${lines * 1.55}em` }}
+        style={open ? undefined : { maxHeight: `${(cut ? lines : lines + SPARE) * 1.55}em` }}
       >
         <div ref={inner}>{children}</div>
       </div>

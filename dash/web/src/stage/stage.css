@@ -80,7 +80,7 @@
 .forge-stage .st-running, .forge-stage .st-splitting, .forge-stage .st-interrupted, .forge-stage .st-infra, .forge-stage .st-implemented, .forge-stage .st-flaky, .forge-stage .st-unknown, .forge-stage .st-invalidated, .forge-stage .st-stale { --st: var(--lamp-amber); --st-lit: var(--lit-amber); }
 .forge-stage .st-fail, .forge-stage .st-error, .forge-stage .st-conflict, .forge-stage .st-timeout, .forge-stage .st-bounced, .forge-stage .st-incomplete, .forge-stage .st-cutoff { --st: var(--lamp-red); --st-lit: var(--lit-red); }
 .forge-stage .st-needs_input, .forge-stage .st-needs_decision, .forge-stage .st-external, .forge-stage .st-waiting { --st: var(--lamp-wait); --st-lit: var(--lit-wait); }
-.forge-stage .st-pending, .forge-stage .st-none, .forge-stage .st-blocked, .forge-stage .st-outdated { --st: var(--lamp-off); --st-lit: var(--lamp-off); }
+.forge-stage .st-pending, .forge-stage .st-awaiting, .forge-stage .st-none, .forge-stage .st-blocked, .forge-stage .st-outdated { --st: var(--lamp-off); --st-lit: var(--lamp-off); }
 .forge-stage [class^='st-'], .forge-stage [class*=' st-'] { --st-fill: var(--st); --st-ring: var(--lamp-edge); }
 .forge-stage .st-accepted, .forge-stage .st-nochanges, .forge-stage .st-known, .forge-stage .st-interrupted, .forge-stage .st-infra, .forge-stage .st-implemented, .forge-stage .st-flaky, .forge-stage .st-needs_input, .forge-stage .st-needs_decision, .forge-stage .st-external, .forge-stage .st-waiting, .forge-stage .st-unknown, .forge-stage .st-invalidated, .forge-stage .st-outdated, .forge-stage .st-stale { --st-fill: transparent; --st-ring: var(--st); }
 /* review severity is a shape on a ramp of its own, never a status lamp */

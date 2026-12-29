@@ -500,6 +500,7 @@ now** puts a run aside there until something changes in it, and a plan for good:
 |---|---|---|
 | has a question | the task's question, with what waits for its answer | a field for the answer, or the choices the task gave |
 | has a failed task to decide on | what its review found | more tries, the files it lacks, a lower bar, another model, parts instead of one task, or its work as it is |
+| has a task whose review wants a file changed that another task has, and is still to change | whom it waits for, and for which file. forge reviews it again by itself then, so nobody is asked; the task's own page lets you decide before that | what the rest of the run needs |
 | waits for a step outside forge | what to do, and where | **It is done** |
 | has a plan to approve | that nothing runs before that | **Review plan** |
 | has tasks that broke | why, in words: a failed review, a conflict and in which files, an error, a time limit | **Try again**, which goes on from the task's own work |
@@ -513,7 +514,7 @@ now** puts a run aside there until something changes in it, and a plan for good:
 | passes its checks alone, and fails them together with your branch | how many tests fail, and that your branch is as it was | **See what failed**, and **Plan a fix**, which starts where the two are together |
 | has a final review that says nothing clear, or that does not count since files changed while it read them | which of the two | **Review it again**, or **Take it into** your branch without one |
 | has a final review that never took place, since its model was not signed in or had no usage left | which of the two, and when a limit lifts | **Sign in to Claude** (or Codex), and the same once more |
-| is done | the size of the change, whether checks and review pass, and what a review that passed it found all the same | **Take it into** your branch, a review of the whole, **See how it looks** where forge took pictures of its pages, **Plan a follow-up** |
+| is done | the size of the change, whether checks and review pass, what a review that passed it found all the same, and why it lets a bad finding through | **Take it into** your branch, a review of the whole, **See how it looks** where forge took pictures of its pages, **Plan a follow-up** |
 | is the first part of a larger goal | which part comes next | **Plan the next stage** |
 | was merged on GitHub, and your own branch does not have it yet | the branch that has it, such as `origin/main` | **Bring main up to date**, a terminal with the `git pull` typed for you |
 | is in your branch | the branch | the next stage, if the goal has one |
@@ -541,10 +542,24 @@ page small, and whole after a press, with a key for each time it was taken. **Be
 **Merged**, and **Wanted**, the picture that its brief names. They lie on one another, so what changed shows as you go from
 one to the other; hold the picture down to see for a moment how it was, and go from page to page with `←` and `→`. The
 run's own page has the same for all of its tasks, before the run and now, and a run that is done has **See how it looks**
-among its keys. Where the script failed, the task says how, and where to read what it printed.
+among its keys. A group with [one review for all of its tasks](reviews.md#group-review-opt-in) has one set of pictures too: it
+stands on the page of each of these tasks, and on the run's once the group has merged. What the review of the whole run saw
+stands there as well, and in **Inspector** under what it found. Where a script failed, the task says how, and where to read
+what it printed.
+
+Under the pages stands what stood out on them: a button that a click does not reach, a file that did not load, an empty
+page. What the change brought comes first, and what was so before is one press away. A press on one shows its page, where
+the same stands beside the picture. A run that is ready to be taken in says it in a sentence, so you know before you take
+it. None of it stops a run: it is for you and the reviewers to judge.
+
+Where nobody saw the pages that a task changed, that stands in their place, with the reason: this computer has no browser, or
+the pages need the project's own server, which forge starts only once you let it. **Let forge start it** asks for that with the
+command, and counts from the next review on. A run that is ready to be taken in says it too.
 
 **Inspector** has the numbers: each try with its models, times, tokens and verdict, the checks its criteria
-name, the run's goal, totals and critical path, and the exact prompt of each step, to copy. **Change log**
+name, the run's goal, totals and critical path, and the exact prompt of each step, to copy. **Run** there has what the review
+of the whole run found, each finding with a key to its place in the diff, and with a word on
+[what it takes](reviews.md#what-holds-a-whole-run-back) where ordinary use does not bring it about. **Change log**
 lists the run's changes as sentences, each with who made it: you, a terminal, or forge.
 
 A large task can be [split into parts](decomposed-runs.md#splitting-a-task-into-subtasks): by the planner, when
@@ -634,10 +649,13 @@ as a list or as a map with the lines between the tasks. Pick a task to read what
 its files, what it waits for and who reviews it. A task that the planner split has its parts under it in the
 list. Each is read as a task is, and the task itself says why it was split and what the parts together are
 checked against. Plan settings then has **The models of this plan**: change
-them by difficulty before anything runs, those of the parts too (`forge control models`). **Approve and run**
-shows the exact `forge run start` and runs it, **Edit the goal** puts the goal back to change it, **Plan again** plans the same
-goal with the settings beside it, and **Discard** drops the plan. A plan waits as long as you like, and the
-sidebar lists it with its size. Once you approve one plan of a goal, its other plans no longer ask for you.
+them by difficulty before anything runs, those of the parts too (`forge control models`). Where tasks change a web page, a
+line above **Approve and run** says how their [reviews will see it](decomposed-runs.md#what-a-change-looks-like), and where
+nobody will, why, with the key that mends it.
+
+**Approve and run** shows the exact `forge run start` and runs it, **Edit the goal** puts the goal back to change it, **Plan
+again** plans the same goal with the settings beside it, and **Discard** drops the plan. A plan waits as long as you like, and
+the sidebar lists it with its size. Once you approve one plan of a goal, its other plans no longer ask for you.
 
 When no plan comes of a goal, the page says why in a sentence: a usage limit and when it lifts, a harness
 that is not signed in, with the key that signs you in, a question the planner asks, a goal it had nothing to
@@ -889,7 +907,10 @@ to that very setting.
   (every key), and About (which Forge this is and its [updates](#updates), which forge the app found, where its
   icon is and where its settings are kept, the first-launch setup and the tour again, and Quit).
 - **forge configuration**: every key of `forge config` in words, with who set it, for this machine or for
-  one repository. A change shows its command first.
+  one repository. A change shows its command first. **Pages in its reviews** (`forge screens`) says who opens a
+  repository's web pages when a task changes one: nobody, forge from their files, or the project's own server, which
+  the command there starts in a throwaway copy. **Look now** shows the pages as a reviewer would get them, and what
+  stands out on them. That one is kept in the git settings of your copy, for you alone.
 - **Harness defaults**: the model and the folder a session starts with, one harness at a time, and the
   updates (daily checks or none; when to update).
 - **Storage**: what takes the space, by kind, by project and by run, with the models that extensions keep.
@@ -1024,6 +1045,7 @@ in, except the parts the last column names, and so is the gallery of a task's pi
 | Task table with the Now column and summaries | Tasks | ✓ |
 | Inspector for a task: attempts, checks, routing | Task, and Inspector's Task tab | ✓ |
 | The gallery of a task's pictures, after its merge and in its review | Task, How it looks: each page with its looks on one another; on the run's page for all of its tasks | ✓ |
+| New: whether the reviews see the pages, and a look at them now | a plan that waits, How it looks, and Settings: forge configuration, Pages in its reviews | ✓ |
 | Inspector for a run: timeline, critical path, scheduler | Inspector, Run tab (critical path); Controls (scheduler); Map, Execution (the flat one is a timeline) | ✓ |
 | The exact prompts of each step | Inspector, Prompts tab | ✓ |
 | The finish line: integration, verification, final review | what comes next, under the run's stages; Verification; Finish line in a workspace | ✓ |

@@ -12,6 +12,7 @@ import { noPlan } from './no-plan'
 import { findTask, partsOf } from './parts'
 import { usePrefsStore, type PrefsStore } from './prefs'
 import { repairsFindings, standingOf } from './profile-words'
+import { PlanScreens } from './project-screens'
 import { sameFolder } from './projects'
 import { useSetup, type Routing, type Setup } from './setup'
 import { arr, bool, int, literal, nullable, num, obj, optional, problemsOf, str, unknown, type Infer } from './shape'
@@ -60,6 +61,7 @@ export const Plan = obj('plan', {
   groups: optional(arr(PlanGroup)),
   later: optional(arr(PlanStage)), // the parts of its goal that are planned after it
   waves: optional(int),
+  screens: optional(nullable(PlanScreens)), // how its reviews will see the pages that its tasks change; null: it changes none
   start: optional(CommandLine),
   run_command: optional(CommandLine),
   run: optional(

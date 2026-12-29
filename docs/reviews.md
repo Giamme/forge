@@ -246,7 +246,8 @@ Another task may have changed that file while the review ran, since tasks run si
 asked: when every blocking finding names a file that has changed on the integration branch since the
 task began, forge brings that work in under the task's own and has the same work reviewed once more, without
 an implementer. The first verdict does not count. While the task that has the file is still at work, the stop
-says so, and that review starts by itself once its change has merged
+says so, and that review starts by itself once its change has merged; the app and forge-ui say whom the task waits for,
+and call you only once that one has merged without the change, or with one that does not merge with this task's work
 ([more](../references/decompose-recovery.md#work-of-other-tasks-that-comes-in-meanwhile)).
 
 `tasks/<id>/outside.json` lists each path with the task that declares it, or none, and that
@@ -552,10 +553,11 @@ for it to happen, its `reach`:
 | `hostile` | somebody outside: a request, an upload, a link, a document they send | blocks |
 | `unusual` | what neither use nor anybody outside brings about: one of the project's own files damaged by hand, a built-in replaced, timing that hardly ever comes up | a known issue, unless it is a P0 |
 
-What it lets through stands in the review's `known_issues.md`, as a finding below the threshold does. The
-app calls such a review passed with findings, and `forge issues` files them. A finding whose reach is
-missing or no word of the table blocks by its severity. `--qa-threshold P3` (or `none`) keeps every finding
-blocking, the unusual ones too.
+What it lets through stands in the review's `known_issues.md`, as a finding below the threshold does, and
+`forge issues` files it. The app calls such a review passed with findings. It says at the finish line why a bad
+one of them does not stop the run, and beside each finding what it takes, where that is not ordinary use. A
+finding whose reach is missing or no word of the table blocks by its severity. `--qa-threshold P3` (or `none`)
+keeps every finding blocking, the unusual ones too.
 
 Three final reviews of one afternoon are the reason. Each kept its run out, the last one a change of 63 lines
 for three P2s: an answer with 11 rows from a server that sends 10, an answer that says `null`, and an array

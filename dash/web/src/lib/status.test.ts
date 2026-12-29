@@ -153,6 +153,7 @@ describe('a task that was split', () => {
     expect(of(['PENDING', 'INFRA'])).toEqual(STATUS.INFRA)
     expect(of(['INTERRUPTED', 'MERGED'], 'INTERRUPTED')).toEqual(STATUS.INTERRUPTED)
     expect(of(['MERGED', 'PENDING'])).toEqual(STATUS.BLOCKED)
+    expect(of(['AWAITING', 'MERGED'])).toEqual(STATUS.BLOCKED) // it waits for another part
     // At work or in, it says so itself, whatever became of a part.
     expect(of(['RUNNING', 'NEEDS_INPUT'], 'RUNNING')).toEqual(STATUS.RUNNING)
     expect(of(['FAIL', 'MERGED'], 'MERGED')).toEqual(STATUS.MERGED)

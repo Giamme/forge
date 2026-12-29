@@ -92,7 +92,8 @@ the last review implicated. The group page shows a decision only while the group
 The page does not run it. Below that are the findings, with ambiguous ones marked, the rounds,
 known issues, the review text and a link to its transcript. A task at `IMPLEMENTED` reads
 "awaiting group review" in the Status column and in its inspector. The lamp class stays
-`IMPLEMENTED`. The task table adds a Group column while the run has groups, and the inspector
+`IMPLEMENTED`. A task whose review wants a file changed that another task has, and is still to change, reads
+"awaiting another task": forge reviews it again by itself once that one has merged. The task table adds a Group column while the run has groups, and the inspector
 shows a `group <id>` chip. See [the forge-ui reference](../references/ui.md).
 
 A task's inspector opens on its header: its title and goal, its links (`#N` and GitHub issue and pull

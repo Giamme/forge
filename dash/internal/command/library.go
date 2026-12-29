@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -52,6 +53,12 @@ import (
 //	disk.compact      project? or all, dry_run?          forge runs compact --repo ROOT|--all --logs [--dry-run] --json
 //	config.set        key, value, project?               forge config set KEY VALUE [--repo ROOT] --json
 //	config.unset      key, project?                      forge config unset KEY [--repo ROOT] --json
+//	screens.on        project, start?                    forge screens on --repo ROOT [--start COMMAND] --json
+//	screens.auto      project                            forge screens auto --repo ROOT --json
+//	screens.off       project                            forge screens off --repo ROOT --json
+//	screens.try       project, start?                    forge screens try --repo ROOT [--start COMMAND] --out DIR --json
+//	                                                     (DIR: the app's own folder for the pictures of this project,
+//	                                                     emptied as it starts; Options.Looks)
 //	app.icon          remove?                            forge dash icon [--remove]
 //
 // A removal (memory.forget, worktrees.rm, disk.compact), an install (skills.install) and what others will
@@ -101,6 +108,7 @@ const (
 	maxTriageSpec   = 120
 	maxTriageCount  = 2000 // _MAX_TRIAGE_FINDINGS
 	maxPaths        = 200  // worktrees in one removal
+	maxStart        = 1000 // the command that starts a project's server
 	maxKeys         = 64   // learnings forgotten at once
 )
 
@@ -110,6 +118,7 @@ const (
 	scanTimeout    = 3 * time.Minute  // skillsctl SCAN_TIMEOUT_S: hashing every skills folder
 	filingTimeout  = 5 * time.Minute  // control.py ISSUES_FILE_TIMEOUT_S: one issue after the other
 	compactTimeout = 30 * time.Minute // compacting every run of every repository
+	lookTimeout    = 5 * time.Minute  // a server has 90 seconds to answer (forge_look.py), and then come the pages
 )
 
 var (
@@ -154,6 +163,10 @@ var libraryKinds = map[string][]string{
 	"disk.compact":     {"project", "all", "dry_run"},
 	"config.set":       {"project", "key", "value"},
 	"config.unset":     {"project", "key"},
+	"screens.on":       {"project", "start"},
+	"screens.auto":     {"project"},
+	"screens.off":      {"project"},
+	"screens.try":      {"project", "start"},
 	"app.icon":         {"remove"},
 }
 
@@ -193,6 +206,7 @@ type libraryRequest struct {
 	Branches     bool     `json:"branches"`
 	All          bool     `json:"all"`
 	Value        *string  `json:"value"`
+	Start        *string  `json:"start"`
 	Remove       bool     `json:"remove"`
 }
 
@@ -214,6 +228,7 @@ type libraryPlan struct {
 	input   string
 	lock    string // one command of a lock at a time, as forge-ui's locks
 	gate    string // the choices a removal and its dry run share
+	fills   string // a folder of the app's own that the command fills anew
 	dryRun  bool
 	timeout time.Duration
 }
@@ -237,7 +252,7 @@ func (r *Runner) prepareLibrary(ctx context.Context, kind string, body []byte) (
 	if r.opts.Timeouts > 0 {
 		timeout = r.opts.Timeouts
 	}
-	c := &command{kind: kind, timeout: timeout, lock: p.lock, state: Prepared, dryRun: p.dryRun, input: p.input}
+	c := &command{kind: kind, timeout: timeout, lock: p.lock, fills: p.fills, state: Prepared, dryRun: p.dryRun, input: p.input}
 	if p.gate != "" {
 		c.gate = "library\x00" + kind + "\x00" + p.gate
 	}
@@ -289,6 +304,8 @@ func (r *Runner) planLibrary(ctx context.Context, q *libraryRequest) (libraryPla
 		return r.planCompact(ctx, q)
 	case "config":
 		return r.planConfig(ctx, q)
+	case "screens":
+		return r.planScreens(ctx, q)
 	case "app":
 		args := []string{"dash", "icon"}
 		if q.Remove {
@@ -462,6 +479,43 @@ func issueTitle(text string) (string, error) {
 		return "", invalid("title must be one line of 1 to %d characters", maxFindingTitle)
 	}
 	return title, nil
+}
+
+// planScreens is how a project's reviews see its pages: whether forge opens them, the command that starts the project's
+// server for it, and a look at them now. The page names the command that it showed: the user confirms what runs.
+func (r *Runner) planScreens(ctx context.Context, q *libraryRequest) (libraryPlan, error) {
+	p, err := r.project(ctx, q.Project)
+	if err != nil {
+		return libraryPlan{}, err
+	}
+	root, err := repoOfProject(p)
+	if err != nil {
+		return libraryPlan{}, err
+	}
+	verb := strings.TrimPrefix(q.Kind, "screens.")
+	args := []string{"screens", verb, "--repo", root}
+	if q.Start != nil {
+		start := strings.TrimSpace(*q.Start)
+		switch {
+		case start == "":
+			return libraryPlan{}, invalid("start is empty: leave it out for the command that forge finds by itself")
+		case utf8.RuneCountInString(start) > maxStart:
+			return libraryPlan{}, invalid("start is at most %d characters", maxStart)
+		case strings.ContainsFunc(start, unicode.IsControl):
+			return libraryPlan{}, invalid("start is a command in one line")
+		}
+		args = option(args, "start", start)
+	}
+	plan := libraryPlan{lock: "screens\x00" + q.Project}
+	if verb == "try" {
+		if r.opts.Looks == "" {
+			return libraryPlan{}, &Unavailable{Detail: "the app has no folder of its own for the pictures"}
+		}
+		plan = libraryPlan{lock: "looks\x00" + q.Project, fills: filepath.Join(r.opts.Looks, q.Project), timeout: lookTimeout}
+		args = append(args, "--out", plan.fills)
+	}
+	plan.steps = [][]string{append(args, "--json")}
+	return plan, nil
 }
 
 // option is `--name value`, or `--name=value` for a value that starts with "-", so that the CLI does

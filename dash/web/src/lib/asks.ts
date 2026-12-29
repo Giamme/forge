@@ -1,7 +1,7 @@
 // What a task asks of a person, as a line to read first and what is behind it: its question, the decision it stopped
 // for, or the step outside forge that it is. panels/task-asks.tsx has the forms that answer.
 import type { RunDetail, Task } from './forge'
-import { listed } from './words'
+import { ended, listed } from './words'
 
 export interface Asked {
   title: string
@@ -59,19 +59,47 @@ export function questionOf(task: Pick<Task, 'id' | 'needs_input'>): Asked {
   return { title: plain(one.sentence), body: rest.join('\n').trim() }
 }
 
+type Outside = NonNullable<NonNullable<Task['decision']>['outside']>[number]
+
+const each = <T>(some: readonly T[]): T[] => [...new Set(some)]
+
+// awaited are the files of other tasks that a review wants changed, where forge looks again by itself once they are.
+const awaited = (task: Pick<Task, 'decision'>): Outside[] => (task.decision?.outside ?? []).filter((item) => item.waits === 'owner')
+export const awaitedFiles = (task: Pick<Task, 'decision'>): string[] => each(awaited(task).map((item) => item.path))
+
+// whose names files that a task does not have, and with them the task that has them or that changed them since: "docs.md,
+// and cart.py and cart.css, which belong to cart".
+function whose(files: readonly Outside[]): string {
+  const groups = new Map<string, { paths: string[]; since: string[] | null; owner: string | null }>()
+  const noted = (file: Outside) => !!file.owner || !!file.came_in
+  // Those of no task come first: what is said of a file would be read of the ones after it too.
+  for (const { path, owner, came_in: changes = [] } of [...files].sort((a, b) => Number(noted(a)) - Number(noted(b)))) {
+    const since = changes.length ? each(changes.flatMap(({ task }) => (task ? [task] : []))) : null
+    const key = JSON.stringify(since ?? owner)
+    const group = groups.get(key) ?? { paths: [], since, owner }
+    groups.set(key, { ...group, paths: each([...group.paths, path]) })
+  }
+  const has = (n: number) => (n === 1 ? 'has' : 'have')
+  const texts = [...groups.values()].map(({ paths, since, owner }) => {
+    if (since) return `${listed(paths)}, which ${since.length ? `${listed(since)} ${has(since.length)}` : has(paths.length)} changed since`
+    return owner ? `${listed(paths)}, which ${paths.length === 1 ? 'belongs' : 'belong'} to ${owner}` : listed(paths)
+  })
+  return texts.length > 1 ? `${texts.slice(0, -1).join(', ')}, and ${texts[texts.length - 1]}` : texts[0]
+}
+
 // What stopped a task for a decision (scripts/forge-lib-task.sh decision_reason_text), and what that says of the ways on.
 export type Way = 'files' | 'retry' | 'threshold' | 'dwarf' | 'split' | 'accept'
+
+type Decided = Pick<Task, 'id' | 'status' | 'decision' | 'attempts_total' | 'attempt_cap'>
 
 // decisionOf says why a task waits for a decision, and which ways on are open, the likeliest first. At its attempt cap
 // only more tries start it again, or parts of it; a review that wants other files changed is answered with those files,
 // when no task has them, and no part of the task could change them either. Whether forge splits it, the run says too
 // (lib/splits.ts maySplit).
-export function decisionOf(task: Pick<Task, 'id' | 'decision' | 'attempts_total' | 'attempt_cap'>): Asked & { ways: Way[]; files: string[] } {
+export function decisionOf(task: Decided): Asked & { ways: Way[]; files: string[] } {
   const reasons = task.decision?.reasons ?? []
   const outside = task.decision?.outside ?? []
-  const free = outside.filter((item) => !item.owner).map((item) => item.path)
-  const taken = outside.filter((item) => item.owner)
-  const files = taken.length ? [] : free
+  const files = outside.some((item) => item.owner) ? [] : outside.map((item) => item.path)
   if (reasons.includes('cap')) {
     const cap = task.attempt_cap ?? task.attempts_total
     return {
@@ -81,19 +109,7 @@ export function decisionOf(task: Pick<Task, 'id' | 'decision' | 'attempts_total'
       files,
     }
   }
-  if (reasons.includes('plan')) {
-    const owned = taken.map((item) => `${item.path}, which belongs to ${item.owner}`)
-    return {
-      title: `${task.id} needs a change in ${outside.length === 1 ? 'a file that is' : 'files that are'} not its own`,
-      body: taken.length
-        ? `Its review wants a change in ${listed([...owned, ...free])}. Accept the work as it is, or change the plan.`
-        : files.length
-          ? `Its review wants a change in ${listed(files)}, and no task has ${files.length === 1 ? 'it' : 'them'}.`
-          : 'Its review wants a change outside the files the plan gave it.',
-      ways: files.length ? ['files', 'threshold', 'accept', 'retry', 'dwarf'] : ['accept', 'threshold', 'retry', 'dwarf'],
-      files,
-    }
-  }
+  if (reasons.includes('plan')) return { ...elsewhere(task), ways: files.length ? ['files', 'threshold', 'accept', 'retry', 'dwarf'] : ['accept', 'threshold', 'retry', 'dwarf'], files }
   if (reasons.includes('converging')) {
     return {
       title: `The reviews of ${task.id} keep finding new problems`,
@@ -113,6 +129,33 @@ export function decisionOf(task: Pick<Task, 'id' | 'decision' | 'attempts_total'
   return { title: `${task.id} waits for your decision`, body: (task.decision?.text ?? '').trim(), ways: ['retry', 'threshold', 'dwarf', 'split', 'accept'], files }
 }
 
+// elsewhere is a review that wants changes in files the plan did not give the task: whose they are, and what forge does
+// about it by itself.
+function elsewhere({ id, status, decision }: Decided): Asked {
+  const outside = decision?.outside ?? []
+  if (status === 'AWAITING') {
+    const files = awaited({ decision })
+    const owners = each(files.flatMap(({ owner }) => (owner ? [owner] : [])))
+    return {
+      title: `${id} waits for the work of ${listed(owners)}`,
+      body: `Its review wants a change in ${whose(files)}. forge reviews ${id} again by itself once ${owners.length === 1 ? `${owners[0]} has` : 'they have'} merged. You can decide now too.`,
+    }
+  }
+  const title = `${id} needs a change in ${outside.length === 1 ? 'a file that is' : 'files that are'} not its own`
+  if (!outside.length) return { title, body: 'Its review wants a change outside the files the plan gave it.' }
+  const wants = `Its review wants a change in ${whose(outside)}`
+  if (!outside.some((item) => item.owner)) return { title, body: outside.some((item) => item.came_in) ? `${wants}.` : `${wants}, and no task has ${outside.length === 1 ? 'it' : 'them'}.` }
+  const owners = (is: (item: Outside) => boolean) => each(outside.flatMap((item) => (item.owner && !item.came_in && is(item) ? [item.owner] : [])))
+  const after = owners((item) => item.waits === 'task')
+  const done = owners((item) => item.owner_status === 'MERGED')
+  const said = [
+    decision?.unmerged && `forge did not review ${id} again on that: ${ended(decision.unmerged)}`,
+    after.length && `${listed(after)} ${after.length === 1 ? 'starts' : 'start'} only once ${id} has merged.`,
+    done.length && `${listed(done)} ${done.length === 1 ? 'has' : 'have'} merged without it.`,
+  ]
+  return { title, body: [`${wants}.`, ...said, 'Accept the work as it is, or change the plan.'].filter(Boolean).join(' ') }
+}
+
 // stepOf is a step a person does outside forge: what it is, and what the plan says of it.
 export function stepOf(task: Pick<Task, 'title' | 'header'>): Asked {
   const goal = task.header.goal?.trim() ?? ''
@@ -128,6 +171,6 @@ export function askKey({ split }: Pick<RunDetail, 'split'>, { id, status, attemp
 // askOf is what a waiting task asks, whichever kind it is.
 export function askOf(task: Task): Asked {
   if (task.status === 'NEEDS_INPUT') return questionOf(task)
-  if (task.status === 'NEEDS_DECISION') return decisionOf(task)
+  if (task.status === 'NEEDS_DECISION' || task.status === 'AWAITING') return decisionOf(task)
   return stepOf(task)
 }

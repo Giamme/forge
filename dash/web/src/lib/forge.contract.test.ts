@@ -1,18 +1,19 @@
 // @vitest-environment node
 // The contract: the forge-ui of this checkout, on its demo runs, answers in the shapes the panels read
-// (lib/forge.ts). A field forge renames or retypes fails here, not in a panel. Skipped without
-// Python or outside a forge checkout.
-import { type ChildProcess, execFileSync, spawn } from 'node:child_process'
+// (lib/forge.ts), and so does forge itself of a project's pages (lib/project-screens.ts). A field forge
+// renames or retypes fails here, not in a panel. Skipped without Python or outside a forge checkout.
+import { type ChildProcess, execFileSync, spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { AgentList, Controls, ExecutionDetail, FinalReviewDetail, RunDetail, RunList, type RunSummary, SkillNames, TaskChecks, TaskDetail, Transcript } from './forge'
+import { AgentList, Controls, ExecutionDetail, FinalReviewDetail, GroupDetail, RunDetail, RunList, type RunSummary, SkillNames, TaskChecks, TaskDetail, Transcript } from './forge'
 import { DiffDetail } from './diff'
 import { FilesAnswer, RunFindings } from './files'
-import { screensOf } from './looks'
+import { notesOf, screensOf, type Pictures, unseenIn } from './looks'
 import { onlyOpened } from './opened-folders'
+import { pagesOf, PlanScreens, ProjectScreens, Tried } from './project-screens'
 import { Findings, Memories, ProjectDetail, ProjectList, Triage } from './projects'
 import { problemsOf, type Shape } from './shape'
 
@@ -21,7 +22,8 @@ const BOOTSTRAP = 'import sys; sys.path.insert(0, sys.argv.pop(1)); from forge_u
 // forge-ui's rich plan and solo fixtures, and a plan with a task split twice, made with forge's own
 // decomposition module, as forge-ui's decomposition tests make it. The solo run and the split plan
 // worked in repositories that are here: the first has a memory, the second has none yet. A task of the rich plan has
-// pictures of its pages, of every kind that forge takes.
+// pictures of its pages, of every kind that forge takes, and so have a group of it, its newest final review and the solo
+// run; another task's review saw none.
 const FIXTURES = `
 import json, sys, pathlib
 root, base = sys.argv[1], pathlib.Path(sys.argv[2])
@@ -29,22 +31,30 @@ sys.path[:0] = [root + '/ui/tests', root + '/ui', root + '/scripts']
 import run_fixture, forge_decompose
 rich = run_fixture.make_plan(base)
 (rich / 'tasks' / 'reader' / 'answers.jsonl').write_text('{"at": 5, "attempt": 1, "question": "Which one?", "answer": "The first"}\\n')
-def pictures(folder, index, *inside):
-    at = rich / 'tasks' / 'reader' / folder
+reader = rich / 'tasks' / 'reader'
+def pictures(at, index, *inside):
+    at.mkdir(parents=True, exist_ok=True)
     for name in inside:
-        (at / name).mkdir(parents=True)
+        (at / name).mkdir(exist_ok=True)
         (at / name / '1-start.png').write_bytes(b'\\x89PNG\\r\\n\\x1a\\n')
     (at / 'index.json').write_text(json.dumps(index))
-one = {'file': '1-start.png', 'commit': 'c1', 'route': '/', 'width': 1280, 'state': 'empty', 'title': 'The start page'}
+one = {'file': '1-start.png', 'commit': 'c1', 'route': '/', 'width': 1280, 'state': 'empty', 'title': 'The start page', 'notes': ['A file did not load.']}
 came = {'status': 'ok', 'reason': None, 'commit': 'c1', 'images': [one]}
 when = {'task': 'reader', 'attempt': '1', 'started': 3.5, 'ended': 4.5}
-pictures('screenshots', {**when, **came}, '')
-pictures('capture-request', {**when, **came, 'request': 'the start page'}, '')
+pictures(reader / 'screenshots', {**when, **came}, '')
+pictures(reader / 'capture-request', {**when, **came, 'request': 'the start page'}, '')
 named = {'file': '1-start.png', 'path': 'docs/start.png', 'source': 'repo', 'note': 'as drawn'}
-pictures('qa-screens', {**when, 'status': 'ok', 'after': came, 'before': {**came, 'images': [{**one, 'width': 'wide'}]}, 'references': [named],
-                        'missing_references': [{'path': 'docs/end.png', 'reason': 'no such file'}]}, 'after', 'before', 'reference')
+seen = {**when, 'status': 'ok', 'after': came, 'before': {**came, 'images': [{**one, 'width': 'wide'}]}, 'references': [named],
+        'missing_references': [{'path': 'docs/end.png', 'reason': 'no such file'}]}
+pictures(reader / 'qa-screens', seen, 'after', 'before', 'reference')
+(rich / 'groups.tsv').write_text('look\\tgroup\\topus\\treader,page\\tThe look\\tIt all fits\\n')
+for folder in (rich / 'groups' / 'look', rich / run_fixture.REVIEW_NEW):
+    pictures(folder / 'screens', seen, 'after', 'before', 'reference')
+pictures(rich / 'tasks' / 'page' / 'qa-screens', {**when, 'status': 'unseen', 'reason': 'its pages need the project\\'s own server',
+                                                  'offer': 'npm run dev', 'after': {}, 'before': {}, 'references': [], 'missing_references': []})
 print(rich)
 solo = run_fixture.make_solo(base)
+pictures(solo / 'screens', {**seen, 'task': 'solo'}, 'after', 'before', 'reference')
 (base / 'told' / '.forge').mkdir(parents=True)
 (base / 'told' / '.forge' / 'memory.md').write_text('## Known traps\\n- Keep the lock\\n')
 (base / 'repo').mkdir()
@@ -153,12 +163,23 @@ describe.skipIf(!PYTHON)("forge-ui's answers fit the app's shapes", () => {
   it('the run list, every run, task, check and step', async () => {
     const { runs } = await fits('/api/runs', RunList)
     expect(runs.length).toBeGreaterThan(3)
-    const seen = { plans: 0, solos: 0, subPlans: 0, tasks: 0, executions: 0, now: 0, split: 0, finalReviews: 0, controls: 0, transcripts: 0, diffs: 0, pinned: 0, answers: 0, pictures: 0 }
+    const seen = { plans: 0, solos: 0, subPlans: 0, tasks: 0, executions: 0, now: 0, split: 0, finalReviews: 0, controls: 0, transcripts: 0, diffs: 0, pinned: 0, answers: 0, pictures: 0, noted: 0, unseen: 0 }
     // The Diff panel's answers: a task's diff, the diff a review read, a final review's combined diff.
     const diff = async (path: string) => {
       const answer = await fits(path, DiffDetail)
       if (answer.available) seen.diffs++
       seen.pinned += answer.findings.filter((f) => f.pin && f.pin.index !== null).length
+    }
+    // Each picture of a task, a group or a review is at the address that the app asks for it at.
+    const pages = async (path: string, detail: Pictures, images = 0) => {
+      const { screens, wanted } = screensOf(path, detail)
+      if (images) expect(screens.length, path).toBeGreaterThan(0)
+      if (notesOf(screens).length) seen.noted++
+      for (const { address } of [...screens, ...wanted].flatMap((page) => page.looks)) {
+        const picture = await fetch(base + address)
+        expect([picture.status, picture.headers.get('content-type')], address).toEqual([200, 'image/png'])
+        seen.pictures++
+      }
     }
     const keys = new Set(runs.map((run: RunSummary) => run.key))
     const queue = [...keys]
@@ -178,22 +199,21 @@ describe.skipIf(!PYTHON)("forge-ui's answers fit the app's shapes", () => {
       await fits(`/api/runs/${key}/files`, FilesAnswer)
       await fits(`/api/runs/${key}/findings`, RunFindings)
       for (const review of run.final_reviews) {
-        await fits(`/api/runs/${key}/final-reviews/${enc(review.name)}`, FinalReviewDetail)
-        await diff(`/api/runs/${key}/final-reviews/${enc(review.name)}/diff`)
+        const at = `/api/runs/${key}/final-reviews/${enc(review.name)}`
+        await pages(at, await fits(at, FinalReviewDetail), review.screens?.images)
+        await diff(`${at}/diff`)
       }
+      for (const group of run.groups ?? []) {
+        const at = `/api/runs/${key}/groups/${enc(group.id)}`
+        await pages(at, await fits(at, GroupDetail), group.screens?.images)
+      }
+      seen.unseen += unseenIn({ ...run, final_reviews: [] }).length
       for (const task of run.tasks) {
         seen.tasks++
         if (task.now) seen.now++
         const detail = await fits(`/api/runs/${key}/tasks/${enc(task.id)}`, TaskDetail)
         seen.answers += detail.answers?.length ?? 0
-        // Each picture is at the address that the app asks for it at.
-        const { screens, wanted } = screensOf({ run: key, task: task.id }, detail)
-        if (task.screens?.images) expect(screens.length).toBeGreaterThan(0)
-        for (const { address } of [...screens, ...wanted].flatMap((page) => page.looks)) {
-          const picture = await fetch(base + address)
-          expect([picture.status, picture.headers.get('content-type')], address).toEqual([200, 'image/png'])
-          seen.pictures++
-        }
+        await pages(`/api/runs/${key}/tasks/${enc(task.id)}`, detail, task.screens?.images)
         await fits(`/api/runs/${key}/tasks/${enc(task.id)}/checks`, TaskChecks)
         await diff(`/api/runs/${key}/tasks/${enc(task.id)}/diff`)
         for (const execution of task.executions) {
@@ -227,7 +247,11 @@ describe.skipIf(!PYTHON)("forge-ui's answers fit the app's shapes", () => {
     expect(seen.diffs).toBeGreaterThan(0)
     expect(seen.pinned).toBeGreaterThan(0)
     expect(seen.answers).toBe(1)
-    expect(seen.pictures).toBeGreaterThanOrEqual(5) // before its task, at work, in review, merged, and the one its brief names
+    // Of its task: before it, at work, in review, merged, and the one its brief names; of a group, a final review and a run
+    // of one task the three of a review.
+    expect(seen.pictures).toBeGreaterThanOrEqual(5 + 3 * 3)
+    expect(seen.noted).toBeGreaterThanOrEqual(4)
+    expect(seen.unseen).toBe(1)
     expect(seen.executions).toBeGreaterThan(seen.tasks)
   }, 120_000)
 
@@ -252,4 +276,52 @@ describe.skipIf(!PYTHON)("forge-ui's answers fit the app's shapes", () => {
     expect(seen.findings).toBeGreaterThan(0)
     expect(seen.checkouts).toBe(3) // one with a memory, one without, and the opened folder
   }, 60_000)
+})
+
+// How the pages of a plan are seen, as `forge run show` has it.
+const OF_A_PLAN = `
+import importlib.util, json, pathlib, sys
+root, plan, repo = sys.argv[1:]
+sys.path.insert(0, root + '/scripts')
+spec = importlib.util.spec_from_file_location('screenshots', root + '/scripts/forge-screenshots.py')
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+print(json.dumps(module.plan_screens(pathlib.Path(plan), pathlib.Path(repo))))
+`
+
+describe.skipIf(!PYTHON)("forge's word on a project's pages fits the app's shapes", () => {
+  const sudo = process.getuid?.() === 0 // Chrome takes no root without this
+  const env = { ...process.env, ...(sudo ? { FORGE_BROWSER_ARGS: '--no-sandbox' } : {}) }
+  const run = (args: string[]) => {
+    const { stdout, stderr } = spawnSync(PYTHON!, args, { encoding: 'utf8', env })
+    if (!stdout) throw new Error(stderr)
+    return JSON.parse(stdout) as unknown
+  }
+
+  it('how the reviews see them, of a plan too, and what a look now found', () => {
+    const [repo, plan, out] = ['pages', 'pages-plan', 'pages-look'].map((name) => join(tmp, name))
+    mkdirSync(join(plan, 'tasks', 'front'), { recursive: true })
+    mkdirSync(repo)
+    writeFileSync(join(repo, 'index.html'), '<!doctype html><title>Shop</title><h1>Shop</h1><button hidden>Buy</button>')
+    writeFileSync(join(plan, 'tasks', 'front', 'prompt.md'), 'Make it brighter.\n')
+    writeFileSync(join(plan, 'tasks.tsv'), 'front\t-\tlow\tindex.html\tsol\topus\tThe front page\n')
+    const git = (...args: string[]) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args])
+    git('init', '-q')
+    git('add', 'index.html')
+    git('commit', '-q', '-m', 'A page')
+    const screens = (...args: string[]) => run([join(ROOT, 'scripts', 'forge-screens.py'), ...args, '--repo', repo, '--json'])
+    const now = screens('show') as ProjectScreens
+    expect(problemsOf(ProjectScreens, now)).toEqual([])
+    const planned = run(['-c', OF_A_PLAN, ROOT, plan, repo]) as PlanScreens
+    expect(problemsOf(PlanScreens, planned)).toEqual([])
+    expect(planned.tasks).toEqual(['front'])
+    if (!now.browser) return // nobody can look here
+    const found = screens('try', '--out', out) as Tried
+    expect(problemsOf(Tried, found)).toEqual([])
+    expect(found).toMatchObject({ status: 'ok', reason: null })
+    expect(pagesOf('p1', 'c1', found).map(({ name, wide }) => [name, wide])).toEqual([
+      ['Start page', 1280],
+      ['Start page', 390],
+    ])
+  }, 120_000)
 })

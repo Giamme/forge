@@ -532,6 +532,7 @@ def _tasks(reader):
                           merged_at=float(merged.st_mtime) if merged is not None else None, accepted=accepted))
     _mark_stale(reader, tasks)
     _mark_splitting(reader, tasks)
+    _mark_awaiting(reader, tasks)
     return tasks
 
 
@@ -674,6 +675,22 @@ def _mark_splitting(reader, tasks):
         if told is not None:
             task.update(status='SPLITTING', splitting=dict(planner=_str(told.get('planner')), at=_finite(told.get('at')),
                                                            waits=_str(told.get('waits'))))
+
+
+def _mark_awaiting(reader, tasks):
+    """A task whose review wants changes in files of other tasks, which those are still to make, reads as AWAITING, not as
+    NEEDS_DECISION: once such a change has merged forge reviews it again by itself (`waits` in outside.json), so nobody has
+    to decide about it before. `awaits` is the tasks it waits for, which _waiting takes off again."""
+    known = {task['id'] for task in tasks}
+    for task in tasks:
+        if task['status'] != 'NEEDS_DECISION':
+            continue
+        prefix = f"tasks/{task['id']}"
+        if 'plan' in _decision_reasons(reader, prefix)[0]:
+            files = _outside(reader, prefix, warn=False)     # what is wrong with the list _decision tells
+            owners = dict.fromkeys(item['owner'] for item in files if item.get('waits') == 'owner')
+            if owners and known.issuperset(owners):
+                task.update(status='AWAITING', awaits=list(owners))
 
 
 _TITLE_CAP = 160
@@ -1630,8 +1647,8 @@ def _scheduler(reader):
 
 
 # Not NEEDS_INPUT or NEEDS_DECISION: those wait for the user, so a task that depends on one waits rather than stops.
-# IMPLEMENTED is not here either: the member's own work is in and it waits for the group's review.
-# A task that depends on one waits, it does not stop.
+# IMPLEMENTED is not here either: the member's own work is in and it waits for the group's review. Nor is AWAITING, whose
+# next review waits for another task's change. A task that depends on one waits, it does not stop.
 _STOPPED = ('FAIL', 'BLOCKED', 'INFRA', 'INTERRUPTED', 'TIMEOUT', 'ERROR', 'CONFLICT', 'NOCHANGES', 'INVALIDATED', 'UNKNOWN')
 
 # How status_class, and through it _waiting, reads a status.
@@ -1642,7 +1659,7 @@ _STOPPED = ('FAIL', 'BLOCKED', 'INFRA', 'INTERRUPTED', 'TIMEOUT', 'ERROR', 'CONF
 # It is not done, not active and not failed.
 _DONE_STATUS = frozenset(('MERGED',))
 _ACTIVE_STATUS = frozenset(('RUNNING', 'SPLITTING'))
-_WAITING_STATUS = frozenset(('NEEDS_INPUT', 'NEEDS_DECISION', 'IMPLEMENTED', forge_external.STATUS))
+_WAITING_STATUS = frozenset(('NEEDS_INPUT', 'NEEDS_DECISION', 'AWAITING', 'IMPLEMENTED', forge_external.STATUS))
 
 
 def status_class(status):
@@ -1858,36 +1875,61 @@ def _ledger(reader, name):
     return result
 
 
-def _decision(reader, prefix, status):
-    """task['decision'] of a NEEDS_DECISION task: `reasons` from decision.md's first line, `text` the markdown after it.
-    With the reason `plan`, `outside` is the files its last review wants changed that the task does not declare."""
-    if status != 'NEEDS_DECISION':
-        return None
+def _decision_reasons(reader, prefix):
+    """(the reasons on decision.md's first line, the text after it or None without the file, whether it has that line)."""
     text = reader.text(prefix + '/decision.md')
     first, _, rest = (text or '').partition('\n')
     match = re.fullmatch(r'\s*reasons:(.*)', first)
-    if text is not None and match is None:
+    return _list(match.group(1)) if match else [], rest if match else text, match is not None
+
+
+def _decision(reader, prefix, status):
+    """task['decision'] of a task that stopped for one (NEEDS_DECISION, and AWAITING while its own review comes first):
+    `reasons` from decision.md's first line, `text` the markdown after it. With the reason `plan`, `outside` is the files
+    its last review wants changed that the task does not declare, and `unmerged` why forge did not review it again on what
+    came in of them (overtaken.why)."""
+    if status not in ('NEEDS_DECISION', 'AWAITING'):
+        return None
+    reasons, text, told = _decision_reasons(reader, prefix)
+    if text is not None and not told:
         reader.warn(prefix + '/decision.md', 'no reasons line')
-    body = rest if match else text
-    decision = dict(reasons=_list(match.group(1)) if match else [],
-                    text=None if body is None else reader.cap(body, prefix + '/decision'))
-    outside = _outside(reader, prefix) if 'plan' in decision['reasons'] else []
+    decision = dict(reasons=reasons, text=None if text is None else reader.cap(text, prefix + '/decision'))
+    outside = _outside(reader, prefix) if 'plan' in reasons else []
     if outside:
         decision['outside'] = outside
+        why = (reader.text(prefix + '/overtaken.why') or '').strip()
+        if why:
+            decision['unmerged'] = reader.cap(why, prefix + '/overtaken.why', _DETAIL_CAP)
     return decision
 
 
-def _outside(reader, prefix):
-    """[{path, owner, owner_status}] of tasks/<id>/outside.json (scripts/forge-lib-task.sh writes it): `owner` is the
-    task that declares the path, or None."""
+def _outside(reader, prefix, warn=True):
+    """[{path, owner, owner_status, came_in?, waits?}] of tasks/<id>/outside.json (scripts/forge_outside.py writes it):
+    `owner` is the task that declares the path, or None; `came_in` what has changed it since the copy that was reviewed was
+    made, [{task, commit}]; `waits` is `owner` where forge reviews the task again by itself once the owner's change has
+    merged, and `task` where the owner starts only once this task has merged."""
     try:
         items = json.loads(reader.text(prefix + '/outside.json') or '[]')
     except ValueError:
-        reader.warn(prefix + '/outside.json', 'not JSON')
+        if warn:
+            reader.warn(prefix + '/outside.json', 'not JSON')
         return []
-    return [dict(path=item['path'], owner=_str(item.get('owner')), owner_status=_str(item.get('owner_status')))
-            for item in (items if isinstance(items, list) else [])[:20]
-            if isinstance(item, dict) and isinstance(item.get('path'), str)]
+
+    def dicts(value):
+        return [item for item in (value if isinstance(value, list) else [])[:20] if isinstance(item, dict)]
+    found = []
+    for item in dicts(items):
+        if not isinstance(item.get('path'), str):
+            continue
+        told = dict(path=item['path'], owner=_str(item.get('owner')), owner_status=_str(item.get('owner_status')))
+        came_in = [dict(task=_str(change.get('task')), commit=change['commit']) for change in dicts(item.get('came_in'))
+                   if isinstance(change.get('commit'), str)]
+        if came_in:
+            told['came_in'] = came_in
+        if item.get('waits') in ('owner', 'task'):
+            told['waits'] = item['waits']
+        found.append(told)
+    return found
 
 
 def _decisions(reader, name):
@@ -1981,10 +2023,10 @@ def _brief_wait(reader, ident):
 def _waiting(reader, tasks, scheduler):
     """Task.waiting: why a task that is not running is not, as far as the run dir tells.
 
-    escalation (the retry policy stopped it, whether or not a scheduler runs); and while one runs: infra (a pause
-    holds it), deps (on tasks not merged yet), drained, stopping, brief (a gated plan waits for your answer),
-    overlap (it shares files with a running task), slot (the run is at its capacity) or next (nothing holds it:
-    it starts at the scheduler's next turn)."""
+    owner (its next review waits for the change of the tasks that have the files its last one asks for) and escalation
+    (the retry policy stopped it), whether or not a scheduler runs; and while one runs: infra (a pause holds it), deps (on
+    tasks not merged yet), drained, stopping, brief (a gated plan waits for your answer), overlap (it shares files with a
+    running task), slot (the run is at its capacity) or next (nothing holds it: it starts at the scheduler's next turn)."""
     status = {task['id']: task['status'] for task in tasks}
     running = [task for task in tasks if task['status'] == 'RUNNING']
     for task in tasks:
@@ -1995,6 +2037,10 @@ def _waiting(reader, tasks, scheduler):
                                    command='forge handoff resume ' + shlex.quote(str(reader.path)))
             continue
         if task['status'] in ('RUNNING', 'MERGED'):
+            continue
+        if (owners := task.pop('awaits', None)) is not None:
+            task['waiting'] = dict(kind='owner', on=owners,
+                                   stopped=[owner for owner in owners if status_class(status.get(owner)) == 'failed'])
             continue
         stop = _escalation_stop(reader, task['id'])
         if stop is not None:
@@ -2774,13 +2820,14 @@ def _task_detail(reader, task, run_id, waves, branches, max_attempts, origin, re
     reader.stat(prefix)
     for name in _TASK_CONTROLS:
         reader.stat(f'{prefix}/{name}')
-    screens = _screens(reader, prefix, task['status'])
+    screens = _screens(reader, [f'{prefix}/{name}' for name in ('screenshots', 'qa-screens', 'capture-request')],
+                       task['status'] == 'RUNNING')
     if screens is not None:
         task['screens'] = screens
     return task['executions'] + [item for _, items, _ in shadows for item in items]
 
 
-# --- the pictures of a task's pages (#267, #272) ----------------------------------------------------------------
+# --- the pictures of the pages that a change shows on (#267, #272) ----------------------------------------------
 
 # Forge writes a capture's index as it begins and again as it ends. The one after the merge goes on beside the run, so
 # one that ended with the computer says for ever that it runs: none takes longer than this.
@@ -2788,37 +2835,51 @@ _CAPTURE_S = 900
 
 
 def _capture_told(text):
-    """(how many pictures, whether it runs, when it began, when it ended) of a capture's index.json, or None."""
+    """What a capture's index.json says in short, or None: how many `images`, whether it is `running`, when it `began` and
+    `ended`, what stood out in the pictures (`notes`), what stood out `before` the change, and `unseen`, why nobody could
+    look."""
     try:
         obj = json.loads(text)
     except ValueError:
         return None     # the task's own page says so
     if not isinstance(obj, dict):
         return None
+
+    def pictures(found):
+        items = found.get('images') if isinstance(found, dict) else None
+        return [item for item in (items if isinstance(items, list) else [])[:_MAX_SCREENSHOTS]
+                if isinstance(item, dict) and isinstance(item.get('file'), str) and SCREENSHOT_NAME.fullmatch(item['file'])]
+
+    def notes(images):
+        return list(dict.fromkeys(note for item in images for note in _notes(item)))
     # A review's index has two sets: what it was about, and its base.
-    about = obj.get('after') if isinstance(obj.get('after'), dict) else obj
-    images = about.get('images') if isinstance(about.get('images'), list) else []
-    count = sum(1 for item in images[:_MAX_SCREENSHOTS]
-                if isinstance(item, dict) and isinstance(item.get('file'), str) and SCREENSHOT_NAME.fullmatch(item['file']))
-    return count, obj.get('status') == 'running', _json_number(obj.get('started')), _json_number(obj.get('ended'))
+    about = pictures(obj['after'] if isinstance(obj.get('after'), dict) else obj)
+    unseen = dict(reason=_text_or_none(obj.get('reason')), offer=_text_or_none(obj.get('offer')))
+    return dict(images=len(about), running=obj.get('status') == 'running', began=_json_number(obj.get('started')),
+                ended=_json_number(obj.get('ended')), notes=notes(about), before=notes(pictures(obj.get('before'))),
+                unseen=unseen if obj.get('status') == 'unseen' else None)
 
 
-def _screens(reader, prefix, status):
-    """task['screens'], absent when forge never took a picture of the task's pages: {images, taking, at}. `images` is how
-    many there are of how it looks now: after its merge, else in its last review, else while it was worked on. `taking` is
-    since when forge takes more, else null, and `at` when the last were there. The task's detail has the pictures."""
-    images = taking = at = None
-    for name in ('screenshots', 'qa-screens', 'capture-request'):
-        told = executions._cached(reader, f'{prefix}/{name}/index.json', 'capture', _capture_told)
-        if told is None:
-            continue
-        count, runs, began, ended = told
-        images = images or count
-        if runs and began is not None and (time.time() - began < _CAPTURE_S if name == 'screenshots' else status == 'RUNNING'):
-            taking = began if taking is None else max(taking, began)
-        if ended is not None:
-            at = ended if at is None else max(at, ended)
-    return None if images is None else dict(images=images, taking=taking, at=at)
+def _screens(reader, folders, at_work):
+    """`screens` of a task, of a group with one review, and of a final review: {images, taking, at, notes, unseen}, or None
+    when forge never looked at a page of it. `folders` are those of its captures, the one that shows it as it is now first.
+
+    `images` is how many there are of how it looks now, and `notes` what stands out in those and did not before. `taking` is
+    since when forge takes more, else null, and `at` when the last were there. `unseen` is why there are none, when nobody
+    could look: {reason, offer}. The pictures themselves are in its detail."""
+    found = [(folder, told) for folder in folders
+             if (told := executions._cached(reader, folder + '/index.json', 'capture', _capture_told)) is not None]
+    if not found:
+        return None
+    shown = next((told for _, told in found if told['images']), None)
+    before = {note for _, told in found for note in told['before']}
+    # The capture after a merge goes on beside the run; the others are a part of its work.
+    running = [told['began'] for folder, told in found if told['running'] and told['began'] is not None
+               and (time.time() - told['began'] < _CAPTURE_S if folder.endswith('/screenshots') else at_work)]
+    return dict(images=shown['images'] if shown else 0, taking=max(running, default=None),
+                at=max((told['ended'] for _, told in found if told['ended'] is not None), default=None),
+                notes=[note for note in shown['notes'] if note not in before][:_MAX_NOTES] if shown else [],
+                unseen=None if shown else next((told['unseen'] for _, told in found if told['unseen']), None))
 
 
 # --- the finding sweep (run --sweep): its plan, each fix task's findings and what became of them ------------------
@@ -3114,6 +3175,9 @@ def _final_review(reader, item, newest, published):
     if state == 'infra':
         fields = executions.parse_resolved(reader.text(rel + '/qa.infra'))
         summary['infra'] = _infra_told(reader, rel, dict(fields, stage=fields.get('role')), name)
+    screens = _screens(reader, [rel + '/screens'], state == 'running')
+    if screens is not None:
+        summary['screens'] = screens
     return summary, execs, meta
 
 
@@ -3507,6 +3571,9 @@ def _solo_detail(reader, source):
     stopped = _solo_stopped(reader, status, execs)
     if stopped is not None:
         task['stopped'] = stopped
+    screens = _screens(reader, ['screens'], status == 'RUNNING')
+    if screens is not None:
+        task['screens'] = screens
     task['header'] = _header(reader, task['title'], prompt, approach, request, 'tasks/solo',
                              _github_origin(reader))
     task['trail'] = _trail(reader, logged, execs, 'retry_sources.tsv', [], _queued_retries(reader).get('solo', ()))
@@ -3729,6 +3796,9 @@ def detail(path, source='plan') -> dict:
         for item in listed:
             if item.get('status') == 'ERROR':
                 item['said'] = _last_said(reader, 'groups/' + item['id'], 'group.out')
+            screens = _screens(reader, [f'groups/{item["id"]}/screens'], item.get('status') == 'REVIEWING')
+            if screens is not None:
+                item['screens'] = screens
         result['groups'] = listed
         owner = {}
         for item in listed:
@@ -3833,13 +3903,18 @@ def _image_list(reader, folder, items, names=SCREENSHOT_NAME):
             continue
         if not reader.exists(folder + item['file']):
             continue
-        width, notes = item.get('width'), item.get('notes')
+        width = item.get('width')
         images.append(dict(file=item['file'], route=_text_or_none(item.get('route')), state=_text_or_none(item.get('state')),
                            title=_text_or_none(item.get('title')),
                            width=width if isinstance(width, int) and not isinstance(width, bool) else _text_or_none(width, 40),
-                           notes=[note[:400] for note in (notes if isinstance(notes, list) else [])[:_MAX_NOTES]
-                                  if isinstance(note, str) and note]))
+                           notes=_notes(item)))
     return images
+
+
+def _notes(item):
+    """What stood out in a picture of a capture's index: sentences."""
+    notes = item.get('notes')
+    return [note[:400] for note in (notes if isinstance(notes, list) else [])[:_MAX_NOTES] if isinstance(note, str) and note]
 
 
 # The review's captures of an attempt and its base, the brief's reference images, and an implementer's own
@@ -3852,7 +3927,7 @@ CAPTURE_FOLDERS = {'screenshots': ('screenshots',), 'qa-screens/after': ('qa-scr
 
 def _review_screens(reader, folder):
     """TaskDetail.review_screens: what the review of the latest captured attempt saw, from the index.json of
-    tasks/<id>/qa-screens (a solo run: screens); None when no review was captured."""
+    tasks/<id>/qa-screens (of a solo run, a group and a final review: its screens); None when no review was captured."""
     obj = reader.object(folder + 'index.json')
     if obj is None:
         return None
@@ -3907,11 +3982,33 @@ def capture_file(path, task_id, folder, name, source='plan'):
         task_dir = reader.path / 'tasks' / task_id
     else:
         return None
-    where = task_dir.joinpath(*parts)
+    return _picture(task_dir, parts, name, names)
+
+
+def review_capture_file(path, kind, ident, folder, name, source='plan'):
+    """(bytes, content type) of one image that the review of a group (`kind` groups) or of the whole run (final-reviews)
+    saw, or None. `ident` is the group's id or the review's name, `folder` one of the qa-screens of CAPTURE_FOLDERS, as in
+    the address of a task's."""
+    parts = CAPTURE_FOLDERS.get(folder)
+    names = REFERENCE_NAME if folder == 'qa-screens/reference' else SCREENSHOT_NAME
+    if parts is None or parts[0] != 'qa-screens' or _kind(path) != 'plan' or not names.fullmatch(name):
+        return None
+    reader = _Read(path)
+    if kind == 'groups':
+        base = f'groups/{ident}' if any(one['id'] == ident for one in groups.groups(reader)) else None
+    else:
+        base = next((item[3] for item in executions.review_dirs(reader)[0] if item[0] == ident), None)
+    return None if base is None else _picture(reader.path / base, ('screens', *parts[1:]), name, names)
+
+
+def _picture(base, parts, name, names):
+    """(bytes, content type) of the image `name` in the folder `parts` of `base`, or None. It must be a regular file
+    directly in it, after symlinks are resolved, and a PNG (or a JPEG, where `names` takes one)."""
+    where = base.joinpath(*parts)
     try:
         root = where.resolve()
         target = (where / name).resolve()
-        if target.parent != root or root != task_dir.resolve().joinpath(*parts):
+        if target.parent != root or root != base.resolve().joinpath(*parts):
             return None
         with target.open('rb') as stream:
             info = os.fstat(stream.fileno())
@@ -3940,11 +4037,16 @@ def _review(kind, item, text):
 
 
 def group_detail(path, gid, source='plan'):
-    """One group of a plan, with its review, or None when the plan has no such group."""
+    """One group of a plan, with its review and what that saw of its pages, or None when the plan has no such group."""
     reader = _Read(path)
     if _kind(reader.path) != 'plan':
         return None
-    return groups.group(reader, gid)
+    found = groups.group(reader, gid)
+    if found is not None:
+        noted = len(reader.warnings)
+        found['review_screens'] = _review_screens(reader, f'groups/{gid}/screens/')
+        found['warnings'] += reader.warnings[noted:]
+    return found
 
 
 def task_detail(path, task_id, source='plan'):
@@ -4255,6 +4357,7 @@ def final_review_detail(path, name, source='plan'):
                   qa_last=reader.clip(qa_last, 20000, 8000, 'qa_last'),
                   known_issues=reader.excerpt(rel + '/known_issues.md', 20000, 8000, 'known_issues'),
                   findings=findings.listing(qa_last), tests=findings.tests(qa_last),
+                  review_screens=_review_screens(reader, rel + '/screens/'),
                   truncated=reader.truncated, warnings=reader.warnings)
     return result
 
@@ -5032,6 +5135,11 @@ class Catalog:
         """(bytes, content type) of a task's review capture, reference image or requested capture (#272), or None."""
         _found, where = self._where(key)
         return None if where is None else capture_file(where[0], task_id, folder, name, source=where[1])
+
+    def review_capture(self, key, kind, ident, folder, name):
+        """(bytes, content type) of what the review of a group or of the whole run saw, or None."""
+        _found, where = self._where(key)
+        return None if where is None else review_capture_file(where[0], kind, ident, folder, name, source=where[1])
 
     def group(self, key, gid):
         return self._find(key, group_detail, gid)

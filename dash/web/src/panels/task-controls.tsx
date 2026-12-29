@@ -41,10 +41,23 @@ import {
 } from '@/lib/controls'
 import { diffURL } from '@/lib/diff'
 import { aboutRun, aboutTask } from '@/lib/extension-pieces'
-import { beyondGoal, filesText, repoOf, SkillNames, TaskDetail, type Answered, type Controls, type Finding, type RunDetail, type Task } from '@/lib/forge'
+import {
+  beyondGoal,
+  filesText,
+  GroupDetail,
+  repoOf,
+  SkillNames,
+  TaskDetail,
+  type Answered,
+  type Controls,
+  type Finding,
+  type PlanGroup,
+  type RunDetail,
+  type Task,
+} from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { useRead, useRun } from '@/lib/live'
-import { aboutPictures, pictured, screensOf } from '@/lib/looks'
+import { aboutPictures, groupPath, pictured, placesOf, placesOfGroup, screensOf, screensOfGroup, seenWith, unseenIn, unseenOf } from '@/lib/looks'
 import { nextOf } from '@/lib/next'
 import { findTask, homeOf, ownName, partsOf, wholeOf } from '@/lib/parts'
 import { said } from '@/lib/results'
@@ -57,7 +70,7 @@ import { nowText, partsNow, taskTime, type NowText } from '@/lib/tasknow'
 import { clock, duration, useNow } from '@/lib/time'
 import { atWork, capital } from '@/lib/transcript'
 import { cn } from '@/lib/utils'
-import { begun, ended, saysMore } from '@/lib/words'
+import { begun, ended, listed, saysMore } from '@/lib/words'
 import { useAddress, useCommands, useOpenConversation, usePickToDraw, useSelection } from '@/workbench/context'
 import { PieceKeys } from '@/workbench/Pieces'
 import { PieceSections } from '@/workbench/PieceSections'
@@ -65,7 +78,8 @@ import { usePlaced } from '@/workbench/use-pieces'
 import { Bank, Labelled, SetField, Spec, Why } from './controls-parts'
 import { OneModel } from './one-model'
 import { RunChain } from './chain-parts'
-import { LookTiles, RunLookTiles } from './looks'
+import { Looked, RunLookTiles } from './looks'
+import { NobodyLooked } from './nobody-looked'
 import { FindingCounts, RunModels, RunStats, RunVerdicts } from './run-facts'
 import { TaskAsk } from './task-asks'
 import { TaskLine } from './task-line'
@@ -123,13 +137,9 @@ function RunPage({ run }: { run: RunDetail }) {
   if (!run.tasks.length) return <Say>This run has no task yet: they come with its plan.</Say>
   return (
     <div data-slot="details-run">
-      <div className="flex flex-col gap-3 p-3">
+      <div className="flex flex-col gap-4 p-3">
         {long ? <Part title="What was asked">{said}</Part> : said}
-        {pictured(run).length > 0 && (
-          <Part title="How it looks">
-            <RunLookTiles run={run} />
-          </Part>
-        )}
+        <RunLooks run={run} />
         <RunStats totals={totals} />
         <div>
           <RunChain run={run} />
@@ -141,6 +151,21 @@ function RunPage({ run }: { run: RunDetail }) {
       </div>
       <PieceSections slot="run.sections" context={aboutRun(run)} />
     </div>
+  )
+}
+
+// RunLooks are the pages of a whole run, and those that nobody saw.
+function RunLooks({ run }: { run: RunDetail }) {
+  const seen = pictured(run).length > 0
+  const unseen = unseenIn(run)
+  if (!seen && !unseen.length) return null
+  return (
+    <Part title="How it looks">
+      {seen && <RunLookTiles run={run} />}
+      {unseen.map(({ tasks, reason, offer }) => (
+        <NobodyLooked key={`${reason} ${offer}`} folder={repoOf(run)} tasks={tasks} reason={reason} />
+      ))}
+    </Part>
   )
 }
 
@@ -169,6 +194,8 @@ function TaskPage({ run, task }: { run: RunDetail; task: Task }) {
   const home = homeOf(run, task)
   const [read] = useRead(`/api/runs/${enc(home.run)}/tasks/${enc(home.task)}`, TaskDetail, task)
   const detail = read.value
+  const group = seenWith(run, task)
+  const [together] = useRead(group ? groupPath(run.key, group.id) : null, GroupDetail, group)
   const [settings, again] = usePlanControls(run, home.run)
   const controls = settings.value
   const whole = wholeOf(task.id)
@@ -176,7 +203,7 @@ function TaskPage({ run, task }: { run: RunDetail; task: Task }) {
   // How it looks and what its review found stand over its tries, and an answer in them: all of it comes together, so that
   // nothing moves.
   const waits = !!task.screens || task.trail.some((entry) => entry.verdict) || task.attempts?.some((one) => one.status === 'NEEDS_INPUT')
-  const settled = useSettled(!waits || !!detail || !!read.error)
+  const settled = useSettled((!waits || !!detail || !!read.error) && (!group || !!together.value || !!together.error))
   const state = taskLook(task)
   const tries = triesOf(task, now)
   const time = taskTime(task, now)
@@ -244,7 +271,7 @@ function TaskPage({ run, task }: { run: RunDetail; task: Task }) {
       {task.summary?.text && <p className="m-0 text-body text-ink-2">{task.summary.text}</p>}
       {settled && (
         <>
-          {detail && <Looks task={task} home={home} detail={detail} />}
+          {detail && <Looks run={run} task={task} home={home} detail={detail} group={group && together.value && { ...group, detail: together.value }} />}
           {found && (
             <Part title={found.title}>
               <Findings
@@ -274,19 +301,28 @@ function TaskPage({ run, task }: { run: RunDetail; task: Task }) {
   )
 }
 
-// Looks are the task's pages, in the pictures that forge took of them, and what is to be said of those.
-function Looks({ task, home, detail }: { task: Task; home: { run: string; task: string }; detail: TaskDetail }) {
-  const { screens, wanted } = screensOf(home, detail)
-  const about = aboutPictures(task, detail)
-  if (!screens.length && !about.length) return null
+interface LooksProps {
+  run: RunDetail
+  task: Task
+  home: { run: string; task: string }
+  detail: TaskDetail
+  group?: PlanGroup & { detail: GroupDetail } // whose one review looked at its pages, with the work of the others in them
+}
+
+// Looks are the task's pages, in the pictures that forge took of them, and what is to be said of those. One without a review
+// of its own has those that the review of its group was given.
+function Looks({ run, task, home, detail, group }: LooksProps) {
+  const own = screensOf(`/api/runs/${enc(home.run)}/tasks/${enc(home.task)}`, detail)
+  const about = aboutPictures(detail, placesOf(run, task), !!task.screens?.taking)
+  const shared = own.screens.length ? undefined : group
+  const { screens, wanted } = shared ? screensOfGroup(run.key, shared, shared.detail) : own
+  const unseen = unseenOf(shared?.detail ?? detail)
+  if (shared) about.push(...aboutPictures(shared.detail, placesOfGroup(shared)))
+  if (!screens.length && !about.length && !unseen) return null
   return (
     <Part title="How it looks">
-      {screens.length > 0 && <LookTiles screens={[...screens, ...wanted]} />}
-      {about.map((one) => (
-        <p key={one} className="m-0 text-body text-muted-foreground">
-          {one}
-        </p>
-      ))}
+      {shared && screens.length > 0 && <p className="m-0 text-body text-ink-2">{`One review looked at the work of ${listed(shared.members ?? [])} together.`}</p>}
+      <Looked folder={repoOf(run)} screens={[...screens, ...wanted]} unseen={unseen} tasks={shared?.members ?? undefined} about={about} />
     </Part>
   )
 }
@@ -297,7 +333,7 @@ function Told({ run, task, now, children }: { run: RunDetail; task: Task; now: n
   const [area, shown] = useAddress().path
   const [sent, setSent] = useState<string | null>(null)
   const asked = askKey(run, task)
-  const asks = task.status === 'NEEDS_INPUT' || task.status === 'NEEDS_DECISION' || task.status === 'EXTERNAL'
+  const asks = ['NEEDS_INPUT', 'NEEDS_DECISION', 'AWAITING', 'EXTERNAL'].includes(task.status)
   if (asks && sent !== asked) {
     const above = area === 'runs' && shown === run.key && nextOf(run, now)?.ask === task.id
     if (!above) return <TaskAsk run={run} task={task} onSent={() => setSent(asked)} small={null} bare />
@@ -368,7 +404,7 @@ function Findings({ findings, onOpen }: { findings: Finding[]; onOpen: (index: n
         ))}
       </ul>
       {sorted.length > MOST && (
-        <Button size="sm" variant="ghost" className="self-start" aria-expanded={all} onClick={() => setAll(!all)}>
+        <Button size="sm" variant="ghost" className="-ml-2 self-start" aria-expanded={all} onClick={() => setAll(!all)}>
           {all ? 'Show fewer' : `Show all ${sorted.length}`}
         </Button>
       )}
