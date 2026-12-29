@@ -341,7 +341,7 @@ def from_024():
     """somebody with 0.24, whose own dashboard runs, updates in a terminal"""
     fresh(); power(); npm('uninstall', '-g', '@giamme/forge'); shutil.rmtree(data, ignore_errors=True); shutil.rmtree(state, ignore_errors=True)
     done = npm('install', '-g', '@giamme/forge@0.24.0'); say('   0.24:', done.returncode, (done.stdout + done.stderr)[-300:])
-    forge('install'); forge('ui', 'start', quiet=False, wait=60)
+    forge('install'); forge('ui', 'open', '--no-browser', quiet=False, wait=60)
     order('newest', '0.50.0'); done = npm('install', '-g', '@giamme/forge@latest'); say('   npm, with 0.24 at work:', done.returncode, (done.stdout + done.stderr).strip()[-900:])
     if done.returncode: forge('ui', 'stop', quiet=False, wait=60); done = npm('install', '-g', '@giamme/forge@latest'); say('   npm, once it is stopped:', done.returncode, (done.stdout + done.stderr).strip()[-600:])
     forge('install'); forge('dash', 'install', '--yes', quiet=False); holds('0.24 became 0.50', all_is('0.50'))
