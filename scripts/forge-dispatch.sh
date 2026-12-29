@@ -625,7 +625,7 @@ if [ "$PREFLIGHT" != 1 ] && [ "$DRY" != 1 ]; then
     for watcher in ${wpid:-} ${spid:-}; do forge_kill_children "$watcher" TERM; kill "$watcher" 2>/dev/null; done
     [ -z "${cpid:-}" ] || forge_kill "$cpid"
     [ -z "${tpid:-}" ] || { forge_kill "$tpid" TERM; wait "$tpid" 2>/dev/null; }
-    rm -f "$RUN_DIR/$ROLE.harness" "$RUN_DIR/$ROLE.tracked"
+    rm -f "$RUN_DIR/$ROLE.harness" "$RUN_DIR/$ROLE.tracked" "$RUN_DIR/.$ROLE.said"
     case "${ROLE_TMP:-}" in "$RUN_DIR"/.*-tmp.*) [ ! -d "$ROLE_TMP" ] || rm -rf -- "$ROLE_TMP" ;; esac
     trap - HUP TERM INT
   }
@@ -1208,6 +1208,13 @@ role_env() {
   for kv in ${AGENT_ENV[@]+"${AGENT_ENV[@]}"}; do export "$kv"; done   # an agent's harness settings (#238)
 }
 FEED_STOP="$RUN_DIR/$ROLE.feed.stop"; FEED_PID="$RUN_DIR/$ROLE.feed.pid"
+rm -f "$RUN_DIR/.$ROLE.settle"
+# A Ctrl-C that comes from here until `starting=0` must not be lost: the harness would go on.
+# - Nothing is read with $(...), backticks or <(...): bash 5.2 loses one that comes in the instant in which it takes one of them
+#   in. What a program says goes through a file.
+# - This shell waits for no small program of its own, such as rm: in Git Bash one that is just starting as Ctrl-C comes can hang
+#   for ever, and the shell with it. (The mv below is for the systems that have no such trouble, and the first sleep ends
+#   before the harness begins.)
 starting=1
 if [ "$LIVE" = 1 ]; then
   # The feeder is the harness's stdin, and the harness becomes its parent through the exec: it stops
@@ -1231,7 +1238,7 @@ if forge_is_windows && [ "$GUARD_ON" = 1 ]; then
   done
   { IFS=$'\t' read -r hwinpid _ < "$RUN_DIR/$ROLE.harness"; } 2>/dev/null || hwinpid=""
 else
-  hwinpid="$(forge_winpid "$hpid")"
+  forge_winpid "$hpid" > "$RUN_DIR/.$ROLE.said"; IFS= read -r hwinpid < "$RUN_DIR/.$ROLE.said" || hwinpid=""
 fi
 # The harness's descendants, sampled while it runs (#129). A tool that starts a session of its
 # own (a test runner's web server) leaves the group the reap below signals, but the tracker saw
@@ -1254,7 +1261,7 @@ esac
 # (forge-guard.py stop) in case this dispatch dies before the trap finishes. The start time
 # tells the pid apart from a later reuse, and survives the exec chain $! still goes through.
 if [ "$GUARD_ON" = 1 ] && ! forge_is_windows; then
-  hident="$(python3 "$GUARD" identity "$hwinpid" 2>/dev/null)" || hident=""
+  { python3 "$GUARD" identity "$hwinpid" > "$RUN_DIR/.$ROLE.said" && IFS= read -r hident < "$RUN_DIR/.$ROLE.said"; } 2>/dev/null || hident=""
   if [ -n "$hident" ]; then
     printf '%s\t%s\n' "$hwinpid" "$hident" > "$RUN_DIR/.$ROLE.harness.tmp" \
       && mv -f "$RUN_DIR/.$ROLE.harness.tmp" "$RUN_DIR/$ROLE.harness"
@@ -1312,7 +1319,6 @@ fi
 # Live, its input stays open, so the CLI never exits by itself: with no background task open,
 # FORGE_LIVE_GRACE of silence after the result is enough.
 spid=""; LIVE_QUICK=""; [ "$LIVE" != 1 ] || LIVE_QUICK="$LIVE_GRACE"
-rm -f "$RUN_DIR/.$ROLE.settle"
 case "$HARNESS" in claude|openclaude)
   if [ "$RESULT_GRACE" != 0 ] || [ "$LIVE" = 1 ]; then
     (
@@ -1346,7 +1352,7 @@ for watcher in $wpid $spid; do
   kill "$watcher" 2>/dev/null
   wait "$watcher" 2>/dev/null
 done
-rm -f "$RUN_DIR/.$ROLE.settle"
+rm -f "$RUN_DIR/.$ROLE.settle" "$RUN_DIR/.$ROLE.said"
 # Anything the harness left running in its group is an abandoned background job, and so is
 # anything the tracker saw it start that is still alive, in whatever session: a timeout stops
 # the harness, not the test servers its tools started (#129). Kill them before reading the
