@@ -208,6 +208,15 @@ class InstallTests(unittest.TestCase):
                 self.assertEqual(INSTALL.installed_version(), '9.9')
                 self.assertEqual(self.leftovers(), [])
 
+    def test_what_an_install_that_was_cut_off_left_goes(self):
+        self.home.mkdir(parents=True)
+        long_ago, just_now = self.home / '.forge-dash-abc.download', self.home / '.forge-dash-def.download'
+        for left in (long_ago, just_now):
+            left.write_bytes(b'half a program')
+        os.utime(long_ago, (1, 1))
+        INSTALL.install('9.9', ('linux', 'amd64'))
+        self.assertEqual(self.leftovers(), [just_now.name])  # another install may be at that one
+
     def test_a_window_that_finds_no_room_is_said_and_the_program_is_there(self):
         name = INSTALL.window_asset('linux', 'amd64')
         release(self.tmp / 'whole', '9.9', {**self.programs, name: b'window\n'})

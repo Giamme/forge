@@ -60,6 +60,7 @@ SIZE = 'about 40 MB'  # the program and its window; `forge dash --help` and docs
 MAX_PROGRAM = 256 * 1024 * 1024  # far above the program's ~25 MB: a reply this big is not the program
 MAX_CHECKSUMS = 64 * 1024
 CHUNK = 1024 * 1024
+LEFT_S = 3600  # what an install wrote last so long ago, no install is at any more
 
 # The release's builds (.github/workflows/npm-publish.yml), by Go's names for the system and the processor.
 BUILDS = {('darwin', 'arm64'), ('darwin', 'amd64'), ('linux', 'amd64'), ('linux', 'arm64'), ('windows', 'amd64')}
@@ -210,6 +211,10 @@ def install(version: str | None = None, system_arch: tuple[str, str] | None = No
 def _fetched(place: str, version: str, name: str, want: str, folder: Path) -> Iterator[str]:
     """The file name of a release, downloaded into folder and checked against want. It goes again, unless _put took it."""
     folder.mkdir(parents=True, exist_ok=True)
+    for left in folder.glob('.forge-dash-*.download'):  # of an install that was cut off, as by a computer that went off
+        with contextlib.suppress(OSError):
+            if time.time() - left.stat().st_mtime > LEFT_S:
+                left.unlink()
     handle, partial = tempfile.mkstemp(prefix='.forge-dash-', suffix='.download', dir=folder)
     try:
         digest = hashlib.sha256()
