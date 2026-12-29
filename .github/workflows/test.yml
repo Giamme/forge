@@ -12,10 +12,10 @@
 # Pull requests are merged into dev, and main only receives releases from dev, so a push to main
 # runs nothing more: its commits already passed on dev.
 #
-# The whole suite takes about 40 minutes on one runner, so each OS and Python pair splits it into
-# 4 shards (tests/run_tests.py --shard). The "Tests passed" job at the end is the one check to
-# require for merging: it fails when the lint job (ruff, links) or any test job did, and passes
-# for a documentation-only change that lints clean and whose links resolve.
+# The whole suite takes over an hour on one Linux runner and two and a half on a Mac, so each OS and
+# Python pair splits it into 4 shards (tests/run_tests.py --shard). The "Tests passed" job at the end
+# is the one check to require for merging: it fails when the lint job (ruff, links) or any test job
+# did, and passes for a documentation-only change that lints clean and whose links resolve.
 # The msys2 job (Windows MSYS2 mode, a short list of tests) runs with the windows job but is not
 # part of "Tests passed" yet: it becomes required once it has been reliable for a while.
 
@@ -95,7 +95,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.run == 'true'
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    # About 20 minutes on Linux. On a Mac 25 to 57, by how busy its runner is.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
@@ -123,10 +124,8 @@ jobs:
         run: bash tests/check.sh --shard ${{ matrix.shard }}/4
 
   # Native Windows (Git Bash with a Windows Python), one job with the latest Python, on every pull
-  # request (to dev or main), every push to dev and runs started by hand. forge does not run
-  # natively on Windows yet (the port's part 2 adds the entry points), so the tests that need what
-  # is missing are listed in tests/windows-pending.txt, with why, and run_tests.py leaves them
-  # out here. What runs covers the platform adapters and everything that already works.
+  # request (to dev or main), every push to dev and runs started by hand. The tests that do not run
+  # there yet are listed in tests/windows-pending.txt, with why, and run_tests.py leaves them out.
   windows:
     name: windows-latest · Python 3.x
     needs: plan

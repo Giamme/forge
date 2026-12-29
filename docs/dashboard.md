@@ -29,11 +29,12 @@ before it runs, and run only once you confirm. Read-only mode turns every change
 
 ## Install
 
-You need forge 0.24 or later, with Python 3.9 or later as forge itself needs, on macOS, Linux or
-Windows. The app opens in a desktop window of its own, with no title bar of the system's; on Linux that
-window needs GTK 4 and WebKitGTK 6.0 (`sudo apt install libgtk-4-1 libwebkitgtk-6.0-4` on Debian and
-Ubuntu). Without them it opens in a window of Google Chrome, Microsoft Edge, Brave or Chromium, and
-with none of those in a browser tab.
+The app is for macOS, Linux and Windows, with Python 3.9 or later as forge itself needs. forge 0.24
+and older have no `forge dash`: [update forge](install.md#updating-all-harness-installations) first.
+The app opens in a desktop window of its own, with no title bar of the system's; on Linux that window
+needs GTK 4 and WebKitGTK 6.0 (`sudo apt install libgtk-4-1 libwebkitgtk-6.0-4` on Debian and Ubuntu).
+Without them it opens in a window of Google Chrome, Microsoft Edge, Brave or Chromium, and with none
+of those in a browser tab.
 
 ```sh
 forge dash install    # download the program for this machine from forge's GitHub release
@@ -48,10 +49,9 @@ It also tells you when a newer Forge is out, and brings it when you say so ([Upd
 fetches the program for your system and processor from the release of the forge you have, checks it
 against the SHA-256 the release lists, and puts it in `<data home>/forge/dash/forge-dash` (`~/.local/
 share` unless `XDG_DATA_HOME` says otherwise); a file that does not match is not installed. The
-releases carry it for macOS (Apple silicon and Intel), Linux (x86_64 and arm64) and Windows (x86_64),
-from the first release after 0.24; with an older forge, build it. When `forge dash open` finds no
-program, it offers the download on a terminal; after a forge update it offers the program that
-matches.
+releases carry it for macOS (Apple silicon and Intel), Linux (x86_64 and arm64) and Windows (x86_64).
+When `forge dash open` finds no program, it offers the download on a terminal; after a forge update it
+offers the program that matches.
 
 From a git checkout you can build it instead:
 
@@ -1045,6 +1045,7 @@ waits.
 | Forge is not among your computer's programs | `forge dash icon` |
 | `make -C dash` fails with no Go or no Node | `forge dash build`: it offers both |
 | The app shows "forge was not found" or "too old" | install or update forge as the page says, then have the app start again: by the page's key in Forge's own window, else by `forge dash stop` and `forge dash open` |
+| npm says `ENOTEMPTY: directory not empty, rename …` when you install or update forge | an install in a terminal was cut off, and what npm left behind is in its way. Delete the folder whose name begins with `.forge-`, which the message names last, and install again. The app does this by itself for an update of its own |
 | An update of Forge fails | the question says which command failed and what it said; **Update…** tries again, and the app that is open goes on meanwhile |
 | "This window stopped" | **Load it again**; when it comes back, **Start without extensions** and turn off the one that does it |
 | It stopped, and says that the browser translated the page | turn the translation off for this page, then **Load it again**: the app writes its state into its words, which a translation puts others in place of |
@@ -1054,6 +1055,7 @@ waits.
 | It opens in a Chrome window, not the desktop window | `open` says why; on Linux, install GTK 4 and WebKitGTK 6.0 (`sudo apt install libgtk-4-1 libwebkitgtk-6.0-4`); `window.log` in the state folder has the window's own words |
 | It opens in a tab, not a window | install Chrome, Edge, Brave or Chromium, or name your Chromium-based browser in `FORGE_DASH_CHROME` |
 | Port 8766 is taken | nothing to do: the app takes a free port and prints its link |
+| On Windows `forge dash` says `Permission denied`, or that a policy has blocked the file | Windows does not let the app start. Its programs carry no signature, and Smart App Control, which is on in many a Windows 11, blocks such a one until Microsoft knows it. It makes no exception for a single program: to have the app, turn it off in **Windows Security**, under **App & browser control**. A Windows 11 that is up to date lets you turn it on again. On a computer that others manage, it is theirs to allow `forge-dash.exe` and `forge-dash-window.exe`. Without the app, `forge ui` shows your runs in the browser |
 | `forge dash` says that the running app does not answer | wait a moment and try again; when it stays so, `forge dash stop --force` ends it and what runs in its terminals |
 
 The app's security review is [dash/SECURITY-REVIEW.md](../dash/SECURITY-REVIEW.md), its

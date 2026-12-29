@@ -10,10 +10,12 @@ on:
       - "registry.tsv"
       - "VERSION"
       - "ui/forge_ui/static/D-DINCondensed-Bold.woff2"
+      - "dash/docs/media/**"
       - ".github/workflows/pages.yml"
   pull_request:
     paths:
       - "site/**"
+      - "dash/docs/media/**"
       - "registry.tsv"
       - "VERSION"
       - "CHANGELOG.md"
