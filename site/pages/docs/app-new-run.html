@@ -1,0 +1,47 @@
+<!--
+title: Start a run in the app
+description: Start a forge run from the dashboard app: write the goal or talk it over with a model first, read the plan as its agents will, change the models, and approve it. Nothing runs before that.
+source: docs/dashboard.md
+area: new
+-->
+<h1>Start a run</h1>
+<p class="lede">Write what you want, or talk it over with a model first. forge makes a plan of it, and the plan waits for you. Nothing is built before you approve it.</p>
+
+<h2>Write the goal</h2>
+<figure class="shot module">
+  <img class="in-dark" src="../assets/app/app-new.webp" width="1920" height="1200" alt="The New run page: a goal in two sentences, the repository, the profile and the planner under it, what happens next as six stages, and earlier goals to start from.">
+  <img class="in-light" src="../assets/app/app-new-light.webp" width="1920" height="1200" alt="The New run page: a goal in two sentences, the repository, the profile and the planner under it, what happens next as six stages, and earlier goals to start from.">
+  <figcaption><b>Describe</b><span>What should change, and how you will know that it works.</span></figcaption>
+</figure>
+<p>Home and <strong>New run</strong> have the same box. Write a sentence or a short spec, pick the repository, and press <strong>Plan it</strong>. A good goal says what should change and how you will know that it works. New run also lists the goals of earlier runs, to start from one.</p>
+<p><strong>Plan settings</strong>, beside the box, has the profile, the planner, how far to split the work, how many tasks run at once, and the time limit. Leave them alone, and the <a href="models.html">profile</a> decides.</p>
+<div class="callout"><span class="lamp is-route"></span><p>A run starts from the last commit of the branch that is checked out. When your goal names a file that you have not committed yet, the page says so, and <strong>Commit it</strong> opens a terminal with the line typed.</p></div>
+
+<h2>Talk it over first</h2>
+<figure class="shot module">
+  <img class="in-dark" src="../assets/app/app-chat.webp" width="1920" height="1200" loading="lazy" alt="A talk before a run: the question where refunds round, the model&#x27;s answer with the file it read, and the key that drafts the goal from the talk.">
+  <img class="in-light" src="../assets/app/app-chat-light.webp" width="1920" height="1200" loading="lazy" alt="A talk before a run: the question where refunds round, the model&#x27;s answer with the file it read, and the key that drafts the goal from the talk.">
+  <figcaption><b>Talk it over</b><span>The model reads the repository, and changes nothing there.</span></figcaption>
+</figure>
+<p>Not sure yet what to ask for? Press <strong>Talk it over</strong>. The model you pick reads your repository, asks what is unclear, and suggests how to split the work. It can read files and run read-only commands, and changes nothing.</p>
+<p>When you agree, <strong>Draft the goal</strong> has it write the goal. Plan it as it is, or edit it first. Past talks stay beside the chat, and an answer on its way arrives also when you close the window: the bell tells you.</p>
+
+<h2>Read the plan</h2>
+<figure class="shot module">
+  <img class="in-dark" src="../assets/app/app-plan.webp" width="1920" height="1200" loading="lazy" alt="A plan that waits for approval: six tasks in four waves, the picked task with its model, its files and what it waits for, and the models of the plan by difficulty beside them.">
+  <img class="in-light" src="../assets/app/app-plan-light.webp" width="1920" height="1200" loading="lazy" alt="A plan that waits for approval: six tasks in four waves, the picked task with its model, its files and what it waits for, and the models of the plan by difficulty beside them.">
+  <figcaption><b>Approve</b><span>Each task with the model that builds it and the one that reviews it.</span></figcaption>
+</figure>
+<p>While forge plans, you see what the planner reads and says. Then the plan stands before you, wave by wave, as a list or as a map with the lines between the tasks.</p>
+<dl class="terms">
+  <dt>A task</dt><dd>Pick one to read what its agent will be told, its files, what it waits for, and who reviews it.</dd>
+  <dt>The models</dt><dd><strong>The models of this plan</strong> changes who builds and who reviews, by difficulty, before anything runs.</dd>
+  <dt>Approve and run</dt><dd>Shows the exact command, and starts the run once you confirm.</dd>
+  <dt>Edit the goal</dt><dd>Puts the goal back into the box, to change it.</dd>
+  <dt>Plan again</dt><dd>Plans the same goal with the settings beside it.</dd>
+  <dt>Discard</dt><dd>Drops the plan.</dd>
+</dl>
+<p>A plan waits as long as you like, on Home and in the sidebar of Runs. When no plan comes of a goal, the page says why in a sentence, such as a usage limit and when it lifts, and keeps the goal.</p>
+
+<h2>A goal too large for one plan</h2>
+<p>The planner then plans the first part and names the rest. Once that run is done, the app offers <strong>Plan the next stage</strong>, which starts from its work.</p>

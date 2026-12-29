@@ -6,7 +6,7 @@ station: build
 side: steering
 -->
 <h1>Steering a live run</h1>
-<p class="lede">A parallel run can take an hour. You don't have to stop it to change it. <code>forge control</code> changes a live plan's settings and steers its scheduler, and forge-ui's buttons call the very same commands.</p>
+<p class="lede">A parallel run can take an hour. You don't have to stop it to change it. <code>forge control</code> changes a live plan's settings and steers its scheduler, and the buttons of forge-ui and the <a href="dashboard.html">app</a> call the very same commands.</p>
 
 <h2>Change a setting</h2>
 <pre>forge control show "$PLAN"                                    <span class="c"># every setting, override, pin and recent change</span>
@@ -34,8 +34,8 @@ forge control steer "$PLAN" docs "the fixture is wrong, not the code" --now</pre
     <tr><td><code>drain</code></td><td>Start nothing new. Running tasks finish, then the run waits.</td></tr>
     <tr><td><code>resume</code></td><td>End the drain; eligible tasks start again.</td></tr>
     <tr><td><code>stop</code></td><td>Finish what runs, start nothing, end the run.</td></tr>
-    <tr><td><code>stop --now</code></td><td>Interrupt running tasks too, like Ctrl-C. Their partial work is kept.</td></tr>
-    <tr><td><code>retry TASK</code></td><td>Queue a retry of a stopped or failed task, optionally <code>--dwarf</code> on another model.</td></tr>
+    <tr><td><code>stop --now</code></td><td>Interrupt running tasks too, like Ctrl-C. Their partial work is kept. Before the first task or after the last, it ends the setup, the checks or the review at work.</td></tr>
+    <tr><td><code>retry TASK</code></td><td>Queue a retry of a stopped or failed task, optionally <code>--dwarf</code> on another model, or with a word on what to do differently: <code>--steer "…"</code>.</td></tr>
     <tr><td><code>add TASK</code></td><td>Queue a row you appended to <code>tasks.tsv</code>, with its prompt.</td></tr>
     <tr><td><code>done TASK</code></td><td>Mark an external step done with <code>--evidence</code>; the tasks waiting on it start.</td></tr>
     <tr><td><code>accept TASK</code></td><td>Accept a failed task with <code>--reason</code> and <code>--approved</code>; the tasks waiting on it start.</td></tr>
@@ -45,12 +45,14 @@ forge control steer "$PLAN" docs "the fixture is wrong, not the code" --now</pre
 forge control retry "$PLAN" docs --dwarf opus:high
 forge control accept "$PLAN" tooling --reason "the P2 is a test-only nit" --approved</pre>
 <p>A <code>CONFLICT</code> task retried this way isn't built and reviewed again: its reviewed work is re-based on what has merged since, and only a conflict resolution is reviewed. A task's agent and skills change the same way, for its next attempt: <code>forge control agent</code>, <code>agents</code> and <code>skills</code> (see <a href="skills-and-agents.html">Skills and agents</a>).</p>
-<p>A retry or add only queues a request; the scheduler applies or refuses it and logs the outcome under the same request id.</p>
+<p>A retry or add only queues a request; the scheduler applies or refuses it and logs the outcome under the same request id. Once the run has stopped, <code>retry</code> and <code>accept</code> act at once, and <code>forge handoff resume "$PLAN"</code> goes on with the run.</p>
 
 <h2>When a task keeps failing</h2>
 <p>forge's retry policy can stop a task as <code>NEEDS_DECISION</code> with a suggestion, such as splitting it. Decide with more attempts, a different threshold or another model, each with a reason:</p>
 <pre>forge control retry "$PLAN" parser --decide retry=2 --dwarf sol:xhigh --reason "bigger model, two more tries" --approved</pre>
 <p>When the fix needs a file no task declares, add it to the task and carry on with one decision: <code>--decide files+=src/schema.py --reason "…" --approved</code>.</p>
+<p>Too big for one attempt? A planner can split the task into parts while the rest of the run goes on, and the run takes the parts up as they come.</p>
+<pre>forge run split "$PLAN" parser --reason "too big for one attempt" --approved</pre>
 
 <h2>Several stopped tasks at once</h2>
 <p><code>retry --no-dispatch</code> records the decision for each stopped task and carries its findings forward without starting anything, so one <code>run</code> then dispatches them all side by side.</p>

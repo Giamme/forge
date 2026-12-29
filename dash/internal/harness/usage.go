@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"sort"
+	"strings"
 )
 
 // Use is something that uses a harness now: a session the app opened in a terminal (F4), or an agent
@@ -52,6 +53,45 @@ func AgentUses(ctx context.Context, fetch func(context.Context, string) ([]byte,
 	}
 	sort.SliceStable(uses, func(i, j int) bool { return uses[i].Since < uses[j].Since })
 	return uses, nil
+}
+
+// RunsAtWork are the runs that a forge command works on now, each as a person knows it, but for those in seen. A run is at work
+// between two of its agents too: while forge checks what one made, sets the next task up, or takes the work into a branch.
+func RunsAtWork(ctx context.Context, fetch func(context.Context, string) ([]byte, error), seen map[string]bool) ([]string, error) {
+	body, err := fetch(ctx, "/api/runs")
+	if err != nil {
+		return nil, err
+	}
+	var list struct {
+		Runs []struct {
+			Key    string    `json:"key"`
+			Goal   *string   `json:"goal"`
+			AtWork *struct{} `json:"at_work"`
+		} `json:"runs"`
+	}
+	if err := json.Unmarshal(body, &list); err != nil {
+		return nil, fmt.Errorf("forge's run list: %w", err)
+	}
+	var names []string
+	for _, run := range list.Runs {
+		if run.AtWork == nil || seen[run.Key] {
+			continue
+		}
+		name := run.Key
+		if run.Goal != nil && *run.Goal != "" {
+			name = shorten(*run.Goal, 60)
+		}
+		names = append(names, "the run “"+name+"”")
+	}
+	return names, nil
+}
+
+// shorten is a text of at most n letters.
+func shorten(text string, n int) string {
+	if letters := []rune(text); len(letters) > n {
+		return strings.TrimSpace(string(letters[:n-1])) + "…"
+	}
+	return text
 }
 
 type execution struct {

@@ -15,7 +15,7 @@ advisory is published, crediting you unless you'd rather not be named.
 ## Supported versions
 
 Only the latest release gets security fixes. Update with
-`npm install -g @giamme/forge@latest && forge install`.
+`npm install -g @giamme/forge@latest`, then `forge install`.
 
 ## What counts
 

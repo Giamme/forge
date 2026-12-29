@@ -1,5 +1,6 @@
-// What a person does with their own git goes to a terminal in the run's repository, with the line typed, and not run. Once
-// it is done, the page says so by itself. So does the command that signs one in to a harness.
+// What a person does themselves goes to a terminal with the line typed, and not run: with their own git, in the run's
+// repository, or a command that the app cannot run for them, such as the one that signs them in to a harness. Once it is
+// done, the page says so by itself.
 import { saveLine, switchLine } from '@/lib/checkout'
 import { commitLine } from '@/lib/commit-line'
 import type { RunDetail, RunLanding } from '@/lib/forge'
@@ -24,6 +25,9 @@ export const switchByHand = (store: WorkbenchStore, folder: string, branch: stri
 
 // signIn is for a harness that nobody is signed in to, or no longer: it asks for the account in the browser, or right there.
 export const signIn = (store: WorkbenchStore, harness: string, dir: string | null = null) => typedIn(store, dir, signInLine(harness), signInLabel(harness))
+
+// runByHand is for a command that asks the person something, such as an administrator's password.
+export const runByHand = (store: WorkbenchStore, line: string, title: string) => typedIn(store, null, line, title)
 
 async function typedIn(store: WorkbenchStore, dir: string | null, typed: string, title: string) {
   const way = fromHere(store)

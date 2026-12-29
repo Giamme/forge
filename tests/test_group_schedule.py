@@ -342,6 +342,21 @@ class ResumeTests(ScheduleCase):
             generated = Path((wt / '.git').read_text().split('gitdir: ', 1)[1].strip()) / 'forge-setup-generated'
             self.assertEqual(generated.read_text(), 'made\n')
 
+    def test_a_stop_waits_for_the_program_of_a_setup_that_it_missed(self):
+        # The signal passes by a program that is just being started. One that takes no notice of it stands in for that here: it went
+        # on alone, and had the plan's lock until it ended, so that the next run was refused.
+        p = self.plan_of([E], groups=None)
+        log = self.root / 'setup'
+        (p / 'setup_cmd').write_text('(trap "" TERM; echo begins; sleep 2; echo ends) >> "%s"; echo "goes on" >> "%s"\n' % (log, log))
+        run = self.start(p)
+        try:
+            self.wait_for(lambda: log.exists() and log.read_text() == 'begins\n')
+        finally:
+            os.killpg(run.pid, signal.SIGTERM)
+            out = run.communicate(timeout=90)[0]
+        self.assertEqual((run.returncode, log.read_text()), (130, 'begins\nends\n'), out)
+        self.assertTrue((p / 'tasks' / '_integration' / 'setup.unfinished').exists())
+
 
 class StuckTests(ScheduleCase):
     """A review that cannot hold its group (the members conflict, or their diff is too large) asks no reviewer. Each way

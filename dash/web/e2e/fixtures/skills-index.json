@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "skills": [
+    {
+      "name": "commit-notes",
+      "description": "Use when a commit changes something that a user will notice. Writes its line for the changelog in the words of the person who reads it, says which release it belongs to, and leaves out what only the people who work on the program would understand.",
+      "repo": "example/skills",
+      "path": "skills/commit-notes",
+      "license": "MIT",
+      "harnesses": ["claude", "openclaude", "codex", "opencode", "antigravity", "grok"],
+      "tags": ["changelog", "release"],
+      "version": "1.2.0",
+      "commit": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "updated": "2026-12-01",
+      "files": [
+        { "path": "SKILL.md", "size": 2048, "sha1": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2" },
+        { "path": "scripts/notes.py", "size": 4096, "sha1": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3", "exec": true }
+      ]
+    },
+    {
+      "name": "kinder-errors",
+      "description": "Rewrites a program's error messages so that they say what happened and what to do next.",
+      "repo": "example/more-skills",
+      "path": "kinder-errors",
+      "license": "Apache-2.0",
+      "harnesses": ["claude", "codex"],
+      "tags": ["words"],
+      "version": null,
+      "commit": "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
+      "updated": "2026-11-20",
+      "files": [{ "path": "SKILL.md", "size": 1024, "sha1": "e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5" }]
+    },
+    {
+      "name": "steady-tests",
+      "description": "Finds out why a test fails only sometimes. New in the list, so no commit is pinned yet.",
+      "repo": "example/skills",
+      "path": "skills/steady-tests",
+      "license": "MIT",
+      "harnesses": ["claude", "codex"],
+      "tags": ["testing"]
+    }
+  ]
+}
