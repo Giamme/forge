@@ -89,8 +89,9 @@ def stand(up=True):
         run(*(() if win or lab else ('sudo',)), *(('taskkill', '/F', '/PID', standing.pid) if win else ('pkill', '-f', 'stand.py ' + str(made))), quiet=True)
         standing.wait(timeout=20); standing = None
     if up:
-        standing = subprocess.Popen([*(() if win or lab else ('sudo',)), sys.executable, '-I', str(probe / 'stand.py'), str(made), str(ctl)], stdout=open(out / 'stand.log', 'a'), stderr=subprocess.STDOUT)
+        standing = subprocess.Popen([*(() if win or lab else ('sudo',)), sys.executable, '-I', str(probe / 'stand.py'), str(made), str(ctl), str(ca)], stdout=open(out / 'stand.log', 'a'), stderr=subprocess.STDOUT)
         time.sleep(2)
+        if standing.poll() is not None: raise SystemExit('the stand-in ended at once: ' + (out / 'stand.log').read_text()[-1500:])
 
 
 def order(name, words=None):

@@ -1,7 +1,7 @@
-"""stand.py MADE CTL: npm's registry and GitHub's downloads, for a trial. What it does goes by files in CTL:
+"""stand.py MADE CTL CA: npm's registry and GitHub's downloads, for a trial. What it does goes by files in CTL:
 newest (0.51.0), stall-npm / stall-app (how many bytes come before nothing more does), no-app (404 for a release's files)."""
 import base64, hashlib, http.server, io, json, pathlib, ssl, sys, tarfile, time
-made, ctl = (pathlib.Path(a) for a in sys.argv[1:3])
+made, ctl, ca = (pathlib.Path(a) for a in sys.argv[1:4])
 packed = {}
 for f in sorted((made / 'npm').glob('*.tgz')):
     words = f.read_bytes()
@@ -39,6 +39,6 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_POST(self): self.send_response(404); self.send_header('Content-Length', '0'); self.end_headers()
     def log_message(self, *_): pass
 server = http.server.ThreadingHTTPServer(('127.0.0.1', 443), H); server.daemon_threads = True
-context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); context.load_cert_chain(made / 'ca/leaf.pem', made / 'ca/leaf.key')
+context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); context.load_cert_chain(ca / 'leaf.pem', ca / 'leaf.key')
 server.socket = context.wrap_socket(server.socket, server_side=True)
 server.serve_forever()
