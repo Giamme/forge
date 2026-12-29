@@ -1,46 +1,48 @@
 <!--
 title: The dashboard app
-description: The dashboard app is an optional workbench for forge in a window of its own: your runs as forge-ui draws them, terminals, runs started without an agent session, and your harnesses kept up to date, in areas you reach from a bar.
+description: Forge as a desktop app: start a run from a sentence, approve its plan, follow each task, and take the checked work into your branch, with your terminals, models and harnesses beside it. What it is, how it is laid out, and where each part is explained.
 source: docs/dashboard.md
-station: plan,approve,build,review,merge
-side: the dashboard app
+area: home
 -->
 <h1>The dashboard app</h1>
-<p class="lede">The dashboard app is an optional workbench on your own machine, in a window of its own: your runs as forge-ui draws them, a terminal for each harness session, runs started without an agent session, and your harnesses kept up to date. Areas on a bar down the left, a sidebar that lists what each holds, an address for every page, and workspaces you arrange as you like.</p>
+<p class="lede">Forge, the dashboard app, is an optional workbench for forge on your own computer. You write a goal, read the plan, approve it, follow each task and take the result into your branch, with no agent session open. forge works the same without it.</p>
 <figure class="shot module">
-  <img class="in-dark" src="../assets/app/run.webp" width="2880" height="1800" alt="A run's page in the dashboard app: its stages from goal to shipped, eight tasks with the model that builds each, the picked task beside them, and its reviewer's session at work below.">
-  <img class="in-light" src="../assets/app/run-light.webp" width="2880" height="1800" alt="The same page in the light theme.">
+  <img class="in-dark" src="../assets/app/app-home.webp" width="1920" height="1200" alt="Home in the dashboard app: a box for the next goal, four things that wait for an answer, the recent results, and beside them the runs at work, how the runs of the last weeks ended, the projects and the harnesses.">
+  <img class="in-light" src="../assets/app/app-home-light.webp" width="1920" height="1200" alt="Home in the dashboard app: a box for the next goal, four things that wait for an answer, the recent results, and beside them the runs at work, how the runs of the last weeks ended, the projects and the harnesses.">
+  <figcaption><b>Home</b><span>What waits for you is answered in its own row. What is at work stands beside it.</span></figcaption>
 </figure>
 
-<h2>Opening it</h2>
-<pre>forge dash install   <span class="c"># once: the program for this machine, from forge's release</span>
-forge dash open      <span class="c"># start it, or reuse the running one, and open it</span>
-forge dash open .    <span class="c"># open this folder in it, as a project</span>
-forge dash icon      <span class="c"># put it among your computer's programs, as install does once</span>
-forge dash status
-forge dash stop</pre>
-<p><code>install</code> asks first, and checks the program against the SHA-256 the release lists. It also puts Forge among your computer's programs: in Applications on a Mac, in the Start menu on Windows, among your desktop's programs on Linux. From then on its icon opens it, with no terminal, and a folder that you let go of on the icon opens as a project. It tells you when a newer Forge is out, and brings it when you say so. The app has a window of its own, whose title bar is the app's own header; where that window cannot open, it takes one of Chrome, Edge, Brave or Chromium, and a browser tab otherwise (<code>--tab</code> asks for the tab). A link to another site opens in your usual browser. From a checkout of forge, <code>make -C dash</code> builds it instead. forge works the same without it, and forge-ui stays.</p>
+<h2>In three steps</h2>
+<ol class="steps">
+  <li><strong>Install it</strong><code>forge dash install</code> fetches the app for your computer and puts <strong>Forge</strong> among your programs. <a href="app-install.html">Install and update</a> has the systems it is for and what each needs.</li>
+  <li><strong>Say what you want</strong>Write a goal on Home, pick the repository, and press <strong>Plan it</strong>. Nothing runs before you approve the plan. See <a href="app-new-run.html">Start a run</a>.</li>
+  <li><strong>Take it into your branch</strong>The run's page says in one sentence where it stands and offers the key that moves it on, up to <strong>Take it into</strong> your branch. See <a href="app-run.html">Follow a run</a>.</li>
+</ol>
 
-<h2>What it has</h2>
+<h2>How it is laid out</h2>
+<p>A bar down the left has <strong>New run</strong> at its top, then seven areas. The bell and Settings are at its foot. Beside the bar, a sidebar lists what the open area holds.</p>
+<table>
+  <thead><tr><th>On the bar</th><th>What is there</th><th>Read more</th></tr></thead>
+  <tbody>
+    <tr><td><strong>New run</strong></td><td>A goal to write, a model to talk it over with, and the plan to approve.</td><td><a href="app-new-run.html">Start a run</a></td></tr>
+    <tr><td><strong>Home</strong></td><td>The next goal, what needs you, what is at work, and the recent results.</td><td><a href="app-run.html#needs-you">Needs you</a></td></tr>
+    <tr><td><strong>Runs</strong></td><td>Every run as a table or a cloud, and a page for each: tasks, map, changes, checks, conversations.</td><td><a href="app-run.html">Follow a run</a></td></tr>
+    <tr><td><strong>Projects</strong></td><td>Your repositories, each with its runs, open findings, memory and worktrees.</td><td><a href="app-projects.html">Projects</a></td></tr>
+    <tr><td><strong>Terminals</strong></td><td>Shells and agent sessions as tiles, and views that follow a run.</td><td><a href="app-terminals.html">Terminals</a></td></tr>
+    <tr><td><strong>Library</strong></td><td>Models, profiles, skills, agents, and the harnesses with their updates.</td><td><a href="app-library.html">The library</a></td></tr>
+    <tr><td><strong>Extensions</strong></td><td>Apps inside the app: Design, SVG Studio, Architecture, GitHub, CI, and more.</td><td><a href="extensions.html">Extensions</a></td></tr>
+    <tr><td><strong>Workspaces</strong></td><td>Pages you put together yourself, from any panels.</td><td><a href="app-workspaces.html">Pages and keys</a></td></tr>
+    <tr><td><strong>Settings</strong></td><td>The app, its themes, forge's own configuration, and the disk.</td><td><a href="app-settings.html">Settings and themes</a></td></tr>
+  </tbody>
+</table>
+
+<h2>What holds everywhere</h2>
 <dl class="terms">
-  <dt>The bar and the sidebar</dt><dd>Seven areas, a key apart (Ctrl 1 to 7): Home, Runs, Projects, Terminals, the Library (models, skills, agents, harnesses), Extensions and Workspaces, with New run at the top. Beside the bar, the sidebar lists what the area holds, with a filter. Views of your own join the bar: a workspace, a page, a run filter or a project, each with an icon.</dd>
-  <dt>Addresses</dt><dd>Every page has one, such as <code>#/runs/&lt;run&gt;/changes?task=&lt;task&gt;</code>: Back and Forward go through them, a link opens the same view, and going somewhere never rearranges a page. The palette (Ctrl K) finds any place, item or command by name, and starts a run from a sentence.</dd>
-  <dt>Workspaces</dt><dd>Pages of your own: any panels, anywhere, under a name, blank or from a template, showing the run you pick. Each move of a panel has its Undo, and a page can be locked.</dd>
-  <dt>Runs</dt><dd>Every run and the run cloud; a run on forge-ui's 3D plate or a flat plan, as planned or as it ran, with a replay; its tasks, the inspector (attempts, the run's critical path, the exact prompts), the finish line, verification, diffs with findings on their lines, the files and each agent's conversation.</dd>
-  <dt>New run</dt><dd>A goal and a repository: the app runs <code>forge run plan</code>, shows the planner, then the plan with its tasks and models, and <code>forge run start</code> runs it once you approve. No agent session needed.</dd>
-  <dt>Talk it over first</dt><dd>Start a run is a chat box: talk the run over with the model you pick, which reads the repository (read-only) and asks what is unclear, then have it draft the goal and plan it (<code>forge run chat</code>).</dd>
-  <dt>To your branch</dt><dd>A run's page says in one sentence where it stands, with the key that moves it on: answer, decide, split a task into parts, try again with a word on what to do differently. When the work is done, <strong>Take it into</strong> your branch merges it with a copy of the branch, runs the checks on both together, and moves your branch only when they pass.</dd>
-  <dt>Projects</dt><dd>Every repository runs worked in, with how each is doing; a project's runs, open findings, memory and worktrees, and the one you pick in full beside its list.</dd>
-  <dt>Terminals</dt><dd>A shell or a harness session, kept running when the page reloads, each with what its program says it is doing. The Terminals area tiles them in views of your own; <strong>Follow a run</strong> makes a view of a run's tasks at work, each with the line to steer it.</dd>
-  <dt>Harnesses</dt><dd>forge's six agent CLIs on this machine, their versions, whether forge's skill is in each, and their updates, through the channel each was installed with, checked once a day.</dd>
-  <dt>Models and profiles</dt><dd>Every model the harnesses on this machine can run, as forge's registry and the harnesses' own lists name them (<code>forge models --scan</code>), shown at the first launch and in Models with a filter and <strong>Latest only</strong>, and <strong>New profile</strong> to pick which of them writes and which reviews a task at each difficulty.</dd>
-  <dt>Needs you and the bell</dt><dd>Questions to answer, decisions on a failed task, plans to approve; notifications, each told once, and in your system's own if you turn that on.</dd>
-  <dt>Extensions</dt><dd>Apps inside the app, each with its page, its tools and an AI of its own: Design, SVG Studio, Architecture, GitHub and CI come with it, Imagine, Speak and Model are a press away, and you can make one. See <a href="extensions.html">Extensions</a>.</dd>
+  <dt>Commands, shown first</dt><dd>Every change the app makes is a <code>forge</code> command, or a harness's own installer. You see it in full before it runs, and it runs only when you confirm.</dd>
+  <dt>Your computer alone</dt><dd>The app listens on your computer's own address, has no account and sends no telemetry. <a href="app-privacy.html">Privacy and files</a> lists what does leave it.</dd>
+  <dt>An address for every page</dt><dd>Back and Forward work as in a browser, and going somewhere never rearranges what you left.</dd>
+  <dt>A key for every action</dt><dd><kbd>?</kbd> lists them. <kbd>Ctrl K</kbd>, or <kbd>Cmd K</kbd> on a Mac, finds any place or command by name.</dd>
 </dl>
 
-<h2>Changing things from the app</h2>
-<p>Every change is a command you could type yourself, <code>forge</code>'s own or a harness's installer, shown in full before it runs, and run only when you confirm. <code>forge dash open --read-only</code>, or the setting, makes an app that changes nothing: each action shows its command to copy instead.</p>
-
-<h2>Privacy</h2>
-<p>The app listens on <code>127.0.0.1</code> only, loads nothing from another site, and sends no telemetry. What leaves your machine: the daily checks for updates, of the harnesses and of forge (a package name, to npm, Homebrew or GitHub, unless you turn them off), and what you ask for: an update, a skill, the program itself.</p>
-<p>Everything else, from what it has of forge-ui to the files it keeps, is in <a href="https://github.com/Giamme/forge/blob/main/docs/dashboard.md">the dashboard app's reference</a>.</p>
+<h2>The app and forge-ui</h2>
+<p><a href="forge-ui.html">forge-ui</a> is a page in your browser that shows runs. It stays as it is, and lists the same runs. The app shows nearly all that forge-ui shows, and does what forge-ui cannot: it starts runs, takes them into your branch, holds your terminals, and keeps your harnesses up to date. Use either, or both at once.</p>

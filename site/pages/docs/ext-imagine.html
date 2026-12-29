@@ -1,0 +1,40 @@
+<!--
+title: Imagine
+description: Imagine, an extension of Forge's dashboard app: draws pictures from words on your own graphics card, keeps them in the project at the weight a page needs, and makes heavy pictures lighter.
+source: dash/extensions/imagine/README.md
+area: extensions
+side: Imagine, from the index
+-->
+<h1>Imagine</h1>
+<p class="lede">Say what should be on a picture, pick a look, and it is drawn on your computer. Keep it in the project in the shape and the weight that the page needs.</p>
+<figure class="shot module">
+  <img class="in-dark" src="../assets/app/ext-imagine.webp" width="1240" height="775" alt="Imagine: the pictures it drew from words, day by day, under the box for the next one.">
+  <img class="in-light" src="../assets/app/ext-imagine-light.webp" width="1240" height="775" alt="Imagine: the pictures it drew from words, day by day, under the box for the next one.">
+  <figcaption><b>The wall</b><span>Every picture it drew, day by day.</span></figcaption>
+</figure>
+
+<h2>Get it</h2>
+<p>It is under <strong>From the index</strong> in the Extensions area, or:</p>
+<pre>forge dash ext add imagine</pre>
+<p><strong>Get the model</strong> then fetches what draws: Bonsai Image 4B by Prism ML, 3.9 GB, Apache-2.0. After that it works with the network off, and nothing that you write leaves your computer.</p>
+<div class="callout"><span class="lamp is-route"></span><p>It needs a graphics card with 4 to 6 GB of memory for a picture. When <a href="https://github.com/Comfy-Org/ComfyUI">ComfyUI</a> runs on your computer, Imagine draws with that instead.</p></div>
+
+<h2>What you can do</h2>
+<dl class="terms">
+  <dt>Draw</dt><dd>Write what should be on it and press Enter. Sixteen looks come with it, and you can write your own.</dd>
+  <dt>Go on from one</dt><dd><strong>Change the words</strong> keeps the composition: where one word changes, little else does.</dd>
+  <dt>Keep it</dt><dd>As WebP, JPEG or PNG, as wide and as light as you say, cut to a shape. Then copy its path, its HTML or its Markdown.</dd>
+  <dt>Make others lighter</dt><dd>It lists every picture of the project with its weight. Pick the heavy ones, and see before and after under a slider.</dd>
+  <dt>See what a run changed</dt><dd>A run's page shows its pictures half as they were and half as they are.</dd>
+</dl>
+
+<h2>With the Art director</h2>
+<p>The Art director, in the chat beside the pictures, finds the words, draws, looks at what came out and draws again. A task of a run can ask for a picture too: "a calm picture for the top of the page, as <code>public/hero.webp</code>, under 150 KB".</p>
+
+<h2>What it does not do</h2>
+<ul>
+  <li>Letters, hands and more than two or three of a thing often come out wrong. It is a small model: look closely, and draw again.</li>
+  <li>It draws from words only, and changes no photograph.</li>
+  <li>Its pictures have no transparent parts. For logos and icons there is <a href="ext-svg.html">SVG Studio</a>.</li>
+</ul>
+<p>Each file says in its metadata that a model made it.</p>
