@@ -149,7 +149,7 @@ describe('Task', () => {
     it('is in the pictures that forge took of them, and those that its brief names after them', async () => {
       const references = [{ file: 'design.png', path: 'docs/design.png', note: 'as drawn' }]
       await panel('token-model', controlsAnswer(), runDetail({ tasks: [task({ screens: screens(1) })] }), { pictures: { screenshots: merged([start]), review_screens: reviewed({}, { references }) } })
-      expect(within(await looks()).getAllByRole('button').map((one) => one.getAttribute('aria-label'))).toEqual(['Show The start page, 1280 wide', 'Show As drawn'])
+      expect(within(await looks()).getAllByRole('button').map((one) => one.title)).toEqual(['The start page · / · 1280 wide', 'As drawn'])
     })
 
     it('has what there is to say of them, also where there is none', async () => {
@@ -164,7 +164,7 @@ describe('Task', () => {
       const both = [task({ screens: screens(1) }), task({ id: 'tests', merged_at: 9, screens: screens(1) })]
       const { h } = await panel(null, controlsAnswer(), runDetail({ tasks: both }), { pictures: { screenshots: merged([start]) } })
       expect(within(await looks()).getAllByRole('listitem', { hidden: true })).toHaveLength(1)
-      expect(await within(await looks()).findByRole('button', { name: 'Show The start page, 1280 wide' })).toBeInTheDocument()
+      expect(await within(await looks()).findByRole('button', { name: /The start page 1280 wide$/ })).toBeInTheDocument()
       h.send('run:k1', runDetail({ tasks: [task(), task({ id: 'tests' })] }))
       await waitFor(() => expect(screen.queryByRole('region', { name: 'How it looks' })).toBeNull())
     })

@@ -91,7 +91,7 @@ class ReleaseTests(unittest.TestCase):
         workflow = (ROOT / '.github' / 'workflows' / 'npm-publish.yml').read_text(encoding='utf-8')
         self.assertIn('make -C dash release', workflow)
         self.assertIn('dash/release/forge-dash-*', workflow)
-        # the app's window, beside each program, under the name install_window asks for
+        # the app's window, beside each program, under the name install asks for
         self.assertIn('window=forge-dash-window-$$os-$$arch', makefile)
         self.assertIn('forge-dash-window-*', makefile)
         for build in BUILDS:
@@ -138,6 +138,13 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual([f for f in files if f.lstrip('!').startswith('dash')], [])
 
 
+def windows_said(number, words='An Application Control policy has blocked this file'):
+    """What Python raises there for a program that Windows does not let start."""
+    error = OSError(22, words)
+    error.winerror = number
+    return error
+
+
 class InstallTests(unittest.TestCase):
     """install() against a local release folder, for every build the release carries."""
 
@@ -158,7 +165,7 @@ class InstallTests(unittest.TestCase):
     def test_each_machine_gets_its_program_with_a_note_of_its_version(self):
         for system, arch in BUILDS:
             with self.subTest(system=system, arch=arch):
-                target = INSTALL.install('9.9', (system, arch))
+                target, _ = INSTALL.install('9.9', (system, arch))
                 self.assertEqual(target, self.home / ('forge-dash.exe' if system == 'windows' else 'forge-dash'))
                 self.assertEqual(target.read_bytes(), self.programs[name_of(system, arch)])
                 if os.name != 'nt':
@@ -176,8 +183,7 @@ class InstallTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {'FORGE_DASH_RELEASES': str(self.tmp / 'with-window')}):
             for system, arch in BUILDS:
                 with self.subTest(system=system, arch=arch):
-                    INSTALL.install('9.9', (system, arch))
-                    self.assertIsNone(INSTALL.install_window('9.9', (system, arch)))
+                    self.assertIsNone(INSTALL.install('9.9', (system, arch))[1])
                     window = self.home / ('forge-dash-window.exe' if system == 'windows' else 'forge-dash-window')
                     self.assertEqual(window.read_bytes(), windows[INSTALL.window_asset(system, arch)])
                     if os.name != 'nt':
@@ -185,22 +191,55 @@ class InstallTests(unittest.TestCase):
                     self.assertEqual(self.leftovers(), [])
 
     def test_a_release_without_the_window_says_the_app_opens_in_chrome(self):
-        INSTALL.install('9.9', ('linux', 'amd64'))
-        note = INSTALL.install_window('9.9', ('linux', 'amd64'))
+        _, note = INSTALL.install('9.9', ('linux', 'amd64'))
         self.assertIn('carries no window of its own', note)
         self.assertFalse((self.home / 'forge-dash-window').exists())
 
-    def test_a_window_with_a_wrong_checksum_is_not_installed_and_the_app_stays(self):
+    def test_a_window_that_does_not_come_whole_leaves_the_app_as_it_was(self):
+        # The program and its window belong together: one of 10.0 beside one of 9.9 is an app of neither.
         name = INSTALL.window_asset('linux', 'amd64')
-        place = release(self.tmp / 'bad-window', '9.9', {**self.programs, name: b'window\n'})
-        (place / name).write_bytes(b'tampered\n')
-        with mock.patch.dict(os.environ, {'FORGE_DASH_RELEASES': str(self.tmp / 'bad-window')}):
-            target = INSTALL.install('9.9', ('linux', 'amd64'))
-            note = INSTALL.install_window('9.9', ('linux', 'amd64'))
-        self.assertIn('does not match its checksum', note)
+        release(self.tmp / 'whole', '9.9', {**self.programs, name: b'window of 9.9\n'})
+        with mock.patch.dict(os.environ, {'FORGE_DASH_RELEASES': str(self.tmp / 'whole')}):
+            INSTALL.install('9.9', ('linux', 'amd64'))
+        place = release(self.tmp / 'newer', '10.0', {'forge-dash-linux-amd64': b'program of 10.0\n', name: b'window\n'})
+        for what, spoil, says in [('another file', lambda: (place / name).write_bytes(b'tampered\n'), 'does not match its checksum'),
+                                  ('none at all', (place / name).unlink, 'could not be fetched')]:
+            with self.subTest(what), mock.patch.dict(os.environ, {'FORGE_DASH_RELEASES': str(self.tmp / 'newer')}):
+                spoil()
+                with self.assertRaises(INSTALL.Refused) as caught:
+                    INSTALL.install('10.0', ('linux', 'amd64'))
+                self.assertIn(says, str(caught.exception))
+                self.assertIn('othing was installed', str(caught.exception))
+                self.assertEqual((self.home / 'forge-dash').read_bytes(), self.programs['forge-dash-linux-amd64'])
+                self.assertEqual((self.home / 'forge-dash-window').read_bytes(), b'window of 9.9\n')
+                self.assertEqual(INSTALL.installed_version(), '9.9')
+                self.assertEqual(self.leftovers(), [])
+
+    def test_what_an_install_that_was_cut_off_left_goes(self):
+        self.home.mkdir(parents=True)
+        long_ago, just_now = self.home / '.forge-dash-abc.download', self.home / '.forge-dash-def.download'
+        for left in (long_ago, just_now):
+            left.write_bytes(b'half a program')
+        os.utime(long_ago, (1, 1))
+        INSTALL.install('9.9', ('linux', 'amd64'))
+        self.assertEqual(self.leftovers(), [just_now.name])  # another install may be at that one
+
+    def test_a_window_that_finds_no_room_is_said_and_the_program_is_there(self):
+        name = INSTALL.window_asset('linux', 'amd64')
+        release(self.tmp / 'whole', '9.9', {**self.programs, name: b'window\n'})
+        real = os.replace
+
+        def replace(fresh, there):
+            if Path(there).name.startswith('forge-dash-window'):
+                raise PermissionError(13, 'Access is denied', str(there))
+            real(fresh, there)
+
+        with mock.patch.dict(os.environ, {'FORGE_DASH_RELEASES': str(self.tmp / 'whole')}), \
+                mock.patch.object(INSTALL.os, 'replace', replace):
+            target, note = INSTALL.install('9.9', ('linux', 'amd64'))
         self.assertIn('Chrome window', note)
         self.assertTrue(target.exists())
-        self.assertFalse((self.home / 'forge-dash-window').exists())
+        self.assertEqual(INSTALL.installed_version(), '9.9')
         self.assertEqual(self.leftovers(), [])
 
     def test_a_wrong_checksum_installs_nothing_and_keeps_the_program_there_was(self):
@@ -214,6 +253,49 @@ class InstallTests(unittest.TestCase):
         self.assertEqual((self.home / 'forge-dash').read_bytes(), before)
         self.assertEqual(self.leftovers(), [])
 
+    def test_an_update_that_windows_does_not_let_start_leaves_the_app_that_was_there(self):
+        release(self.tmp / 'releases', '10.0', {name: data + b'new' for name, data in self.programs.items()})
+        with mock.patch.object(INSTALL, 'start_error', return_value=windows_said(4551)) as tried:
+            INSTALL.install('9.9', ('windows', 'amd64'))    # there is nothing to lose yet
+            with self.assertRaises(INSTALL.Refused) as caught:
+                INSTALL.install('10.0', ('windows', 'amd64'))
+        tried.assert_called_once()
+        self.assertIn('Windows does not let the app start', str(caught.exception))
+        self.assertIn('The app that was there stays', str(caught.exception))
+        self.assertEqual((self.home / 'forge-dash.exe').read_bytes(), self.programs['forge-dash-windows-amd64.exe'])
+        self.assertEqual(INSTALL.installed_version(), '9.9')
+        self.assertEqual(self.leftovers(), [])
+        # Any other trouble with starting it, as a program for another system has here, does not keep an update out.
+        INSTALL.install('10.0', ('windows', 'amd64'))
+        self.assertEqual(INSTALL.installed_version(), '10.0')
+
+    def test_a_window_that_windows_does_not_let_start_leaves_both_that_were_there(self):
+        window = INSTALL.window_asset('windows', 'amd64')
+        for version in ('9.9', '10.0'):
+            release(self.tmp / 'both', version, {name: version.encode() for name in ('forge-dash-windows-amd64.exe', window)})
+        said = iter([None, windows_said(4551)])     # of the program, of its window
+        with mock.patch.dict(os.environ, {'FORGE_DASH_RELEASES': str(self.tmp / 'both')}), \
+                mock.patch.object(INSTALL, 'start_error', side_effect=lambda _program: next(said)):
+            INSTALL.install('9.9', ('windows', 'amd64'))
+            with self.assertRaisesRegex(INSTALL.Refused, 'The app that was there stays'):
+                INSTALL.install('10.0', ('windows', 'amd64'))
+        self.assertEqual([(self.home / name).read_text() for name in ('forge-dash.exe', 'forge-dash-window.exe')], ['9.9', '9.9'])
+        self.assertEqual(self.leftovers(), [])
+
+    def test_what_windows_has_against_the_app(self):
+        program = self.home / 'forge-dash.exe'
+        for number, smart, words in [
+                (4551, True, ['Smart App Control is on', 'under App & browser control']),
+                (4551, False, ['whoever manages this computer', 'forge-dash-window.exe in %s' % self.home]),
+                (1260, False, ['whoever manages this computer']),
+                (225, False, ['virus scanner', 'Protection history'])]:
+            with self.subTest(number=number, smart=smart), mock.patch.object(INSTALL, 'smart_app_control', return_value=smart):
+                said = INSTALL.windows_refuses(windows_said(number), program)
+                for part in ['(An Application Control policy has blocked this file)', *words]:
+                    self.assertIn(part, said)
+        for other in (None, OSError(8, 'Exec format error'), windows_said(5, 'Access is denied'), subprocess.TimeoutExpired('x', 1)):
+            self.assertEqual(INSTALL.windows_refuses(other, program), '')
+
     def test_a_wrong_checksum_on_a_fresh_machine_leaves_no_program(self):
         (self.place / 'forge-dash-darwin-arm64').write_bytes(b'tampered\n')
         with self.assertRaises(INSTALL.Refused):
@@ -221,6 +303,74 @@ class InstallTests(unittest.TestCase):
         self.assertFalse((self.home / 'forge-dash').exists())
         self.assertFalse((self.home / 'install.json').exists())
         self.assertEqual(self.leftovers(), [])
+
+    def aside(self):
+        return sorted(p.name for p in self.home.iterdir() if '.old-' in p.name)
+
+    def test_a_program_that_runs_makes_room_for_the_new_one(self):
+        # Windows refuses to replace a program that runs, and lets it have another name.
+        INSTALL.install('9.9', ('windows', 'amd64'))
+        target = self.home / 'forge-dash.exe'
+        before = target.read_bytes()
+        runs = {before}
+        real = os.replace
+
+        def replace(fresh, there):
+            if Path(there).exists() and Path(there).read_bytes() in runs:
+                raise PermissionError(13, 'Access is denied', str(there))
+            real(fresh, there)
+
+        release(self.tmp / 'newer', '10.0', {'forge-dash-windows-amd64.exe': b'the next one\n'})
+        with mock.patch.dict(os.environ, {'FORGE_DASH_RELEASES': str(self.tmp / 'newer')}):
+            with mock.patch.object(INSTALL.os, 'replace', replace):
+                INSTALL.install('10.0', ('windows', 'amd64'))
+                self.assertEqual(target.read_bytes(), b'the next one\n')
+                self.assertEqual(INSTALL.installed_version(), '10.0')
+                self.assertEqual(len(self.aside()), 1)
+                self.assertEqual((self.home / self.aside()[0]).read_bytes(), before)
+                self.assertEqual(self.leftovers(), [])
+            INSTALL.install('10.0', ('windows', 'amd64'))
+        self.assertEqual(self.aside(), [])  # it had ended by then
+
+    def test_a_program_that_makes_no_room_stays_and_the_way_on_is_said(self):
+        INSTALL.install('9.9', ('windows', 'amd64'))
+        target = self.home / 'forge-dash.exe'
+        before = target.read_bytes()
+        real = os.replace
+        for what, refuses in [('it keeps its name', lambda fresh, there: Path(there).exists() or Path(fresh) == target),
+                              ('nothing takes its place', lambda fresh, there: Path(there) == target and '.old-' not in str(fresh))]:
+
+            def replace(fresh, there, refuses=refuses):
+                if refuses(fresh, there):
+                    raise PermissionError(13, 'Access is denied', str(there))
+                real(fresh, there)
+
+            with self.subTest(what), mock.patch.object(INSTALL.os, 'replace', replace):
+                with self.assertRaises(INSTALL.Refused) as caught:
+                    INSTALL.install('9.9', ('windows', 'amd64'))
+                self.assertIn('`forge dash stop`, then try again', str(caught.exception))
+                self.assertEqual(target.read_bytes(), before)
+                self.assertEqual(self.leftovers() + self.aside(), [])
+
+    @unittest.skipUnless(os.name == 'nt', 'only Windows holds on to a program that runs')
+    def test_a_program_that_really_runs_makes_room(self):
+        INSTALL.install('9.9', ('windows', 'amd64'))
+        target = self.home / 'forge-dash.exe'
+        shutil.copy2(Path(os.environ['SystemRoot'], 'System32', 'ping.exe'), target)
+        runs = subprocess.Popen([str(target), '-n', '60', '127.0.0.1'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+        try:
+            with self.assertRaises(PermissionError):
+                os.replace(self.place / 'forge-dash-linux-amd64', target)
+            INSTALL.install('9.9', ('windows', 'amd64'))
+            self.assertEqual(target.read_bytes(), self.programs['forge-dash-windows-amd64.exe'])
+            self.assertIsNone(runs.poll())
+            INSTALL.install('9.9', ('windows', 'amd64'))
+            self.assertEqual(len(self.aside()), 1)  # it runs on
+        finally:
+            runs.kill()
+            runs.wait()
+        INSTALL.install('9.9', ('windows', 'amd64'))
+        self.assertEqual(self.aside(), [])
 
     def test_a_program_the_checksums_do_not_name_is_refused(self):
         sums = self.place / 'forge-dash-sha256.txt'
@@ -280,7 +430,8 @@ class CommandTests(unittest.TestCase):
         self.root = self.tmp / 'forge'
         (self.root / 'scripts').mkdir(parents=True)
         for name in ['forge', 'VERSION', 'scripts/forge-win.sh', 'scripts/forge-lib-env.sh', 'scripts/forge-lib-git.sh',
-                     'scripts/forge-dash-install.py', 'scripts/forge_certs.py', 'scripts/forge_reach.py']:
+                     'scripts/forge-dash-install.py', 'scripts/forge_certs.py', 'scripts/forge_reach.py',
+                     'scripts/forge_start.py', 'scripts/forge_posix.py']:
             shutil.copy2(ROOT / name, self.root / name)
         self.version = (ROOT / 'VERSION').read_text(encoding='utf-8').strip()
         self.name = INSTALL.asset(*INSTALL.machine())
@@ -368,6 +519,28 @@ class CommandTests(unittest.TestCase):
             INSTALL.add_icon(self.program)
         self.assertIn('Exec format error', said.getvalue())
         self.assertIn('`forge dash icon` adds it', said.getvalue())
+
+    def test_an_app_that_windows_does_not_let_start_is_told_of_once(self):
+        for opens, count in ((False, 1), (True, 0)):    # when it opens right after, that says so
+            with self.subTest(opens=opens), mock.patch.object(INSTALL.subprocess, 'run', side_effect=windows_said(4551)), \
+                    mock.patch('sys.stderr', new_callable=io.StringIO) as said:
+                INSTALL.add_icon(self.program, opens)
+            self.assertEqual(said.getvalue().count('Windows does not let the app start'), count, said.getvalue())
+            self.assertNotIn('`forge dash icon`', said.getvalue())
+
+    def test_a_program_that_does_not_start_says_why(self):
+        self.assertEqual(self.forge('install', '--yes').returncode, 0)
+        self.program.write_bytes(b'#!/no/such/interpreter\n')
+        for args in (['open'], ['status'], []):
+            with self.subTest(args=args):
+                result = self.forge(*args)
+                self.assertEqual(result.returncode, 126, result.stderr)
+                self.assertIn('forge dash: the app does not start: ', result.stderr)
+                self.assertIn('`forge ui` shows your runs in the browser', result.stderr)
+        self.program.write_bytes(b'#!/bin/sh\necho "$*"; exit 3\n')   # and one that starts has the last word
+        self.assertEqual([self.forge('open').returncode, self.forge('open').stderr], [3, ''])
+        bare = self.forge()
+        self.assertEqual([bare.returncode, bare.stderr], [2, '--help\n'])
 
     def test_a_linux_without_a_desktop_is_promised_no_icon(self):
         with mock.patch.dict(os.environ, {'XDG_STATE_HOME': str(self.tmp / 'state')}), \

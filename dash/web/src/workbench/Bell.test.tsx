@@ -102,7 +102,7 @@ describe('the bell', () => {
     document.title = 'Forge'
     const h = await renderBell()
     h.event('notifications', listOf([question('n3'), note('n2', { title: 'Failed: Paginate the product search', meta: 'catalog-service', lamp: 'red', at: NOW - 41 * MINUTE }), note('n1', { read: true })]))
-    expect(screen.getByRole('button', { name: 'Notifications, 2 unread' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Notifications, 2 unread, one needs you' })).toBeInTheDocument()
     expect(document.title).toBe('(2) Forge')
     const pop = await openBell()
     expect(rowsOf(pop, 'Needs you')).toEqual(['Unread: Which date column decides the payout day?ledger-import · Reconcile payouts12m'])
@@ -124,6 +124,20 @@ describe('the bell', () => {
     h.event('notifications', listOf([question('n3', { read: true }), note('n1', { read: true })]))
     expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument()
     expect(document.title).toBe('Forge')
+  })
+
+  it('counts the news quietly, and in red once one of the unread waits for the person', async () => {
+    const h = await renderBell()
+    const said = () => {
+      const bell = screen.getByRole('button', { name: /^Notifications/ })
+      return [bell.getAttribute('aria-label'), !!bell.querySelector('.bg-lamp-red')]
+    }
+    h.event('notifications', listOf([note('n1', { lamp: 'red' }), question('n3', { read: true })]))
+    expect(said()).toEqual(['Notifications, 1 unread', false])
+    h.event('notifications', listOf([note('n1'), question('n3'), question('n4')]))
+    expect(said()).toEqual(['Notifications, 3 unread, 2 need you', true])
+    h.event('notifications', listOf([note('n1'), question('n3', { waiting: false })])) // answered elsewhere
+    expect(said()).toEqual(['Notifications, 2 unread', false])
   })
 
   it('has what waits also when no note tells of it, as Home counts it, and Clear leaves it there', async () => {
@@ -223,6 +237,21 @@ describe('the bell', () => {
     fireEvent.click(within(pop).getByRole('button', { name: /Plan ready/ }))
     expect(openPlan).toHaveBeenCalledWith('k4')
     await waitFor(() => expect(posted(h, '/app/notifications/read')).toContainEqual({ ids: ['n2'] }))
+  })
+
+  it('leads from a harness’s update to the harnesses, and from Forge’s own to where it is brought', async () => {
+    const h = await renderBell()
+    const go = vi.spyOn(h.store, 'go').mockImplementation(() => {})
+    const open = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
+    const update = (id: string, harness: string) => note(id, { kind: 'harness-update', title: `${harness} 9.9 is ready`, meta: 'You have 9.8', lamp: 'hollow-green', harness, run: undefined })
+    h.event('notifications', listOf([update('n6', 'forge'), update('n7', 'codex')]))
+    fireEvent.click(within(await openBell()).getByRole('button', { name: /codex 9\.9 is ready/ }))
+    expect(open).toHaveBeenLastCalledWith('harnesses')
+    expect(go).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Notifications' })).toBeNull())
+    fireEvent.click(within(await openBell()).getByRole('button', { name: /forge 9\.9 is ready/ }))
+    expect(go).toHaveBeenLastCalledWith('#/settings/about?setting=updates-of-forge')
+    expect(open).toHaveBeenCalledTimes(1)
   })
 
   it("opens the confirm dialog with a trigger's offered command, and runs nothing before", async () => {

@@ -97,6 +97,8 @@ const runFields = {
   // The branch that has all of its work. at: forge took it in then. remote: the branch is a server's, as origin/main, and
   // the user's own does not have the work yet.
   landed: optional(obj('landed', { branch: nullable(str), at: nullable(num), remote: optional(bool) })),
+  // The last try to take it into this branch came to nothing: conflict, refused, checks, review or moved.
+  not_taken: optional(obj('not taken', { branch: nullable(str), state: str, at: nullable(num) })),
   // The run whose work it goes on from, and those that go on from its own (`forge run plan --after`).
   after: optional(nullable(obj('the run before', { key: str, run_id: nullable(str), path: str }))), // run_id is null once it is gone
   followed_by: optional(arr(obj('a run after', { key: str, run_id: nullable(str) }))),
@@ -361,6 +363,7 @@ export const FinalReviewSummary = obj('FinalReviewSummary', {
   published: bool,
   verdict: nullable(str),
   state: str,
+  infra: optional(TaskInfra), // what stopped its reviewer, of one that never took place
   spec: nullable(str),
   threshold: nullable(str),
   outdated: nullable(bool),

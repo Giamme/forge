@@ -82,10 +82,25 @@ export function changed(layers: StageLayers, overlay: StageOverlay): number {
   return n
 }
 
+// A run's clock, from its first start to its last end. It runs as time does while anything ran, and passes over a long
+// stretch in which nothing did (a night, the hours until a usage limit lifted), so that the work can be seen.
+export interface RunClock {
+  start: number // epoch seconds
+  end: number
+  total: number // how many seconds it counts between them
+  fold: number // how many it counts for each of these stretches
+  folds: { from: number; to: number }[]
+  at(time: number): number // where a moment is on it, in its seconds since the start
+  time(at: number): number // the moment there
+  // The moments a scale names: one every `step` seconds, and the first after each fold. It says none twice, by `words`,
+  // which gets the seconds since the start.
+  ticks(step: number, until: number, words?: (seconds: number) => string): number[]
+}
+
 // What the app calls of forge-ui's run model (runmodel.js).
 export interface RunModel {
-  // the first start and the last end of anything the run did, in seconds since the epoch; null before it starts
-  timeRange(run: RunDetail, now: number): { start: number; end: number } | null
+  // null before the run starts
+  runClock(run: RunDetail, options?: { now?: number | null }): RunClock | null
   // each task's status at time t, and the finish line's
   stateAt(run: RunDetail, t: number): { t: number; tasks: Record<string, { status: string; role: string | null }> }
   // the chain that bounded the wall time (mode exec), or before anything ran the heaviest chain by difficulty (mode plan)

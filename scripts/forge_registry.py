@@ -69,6 +69,20 @@ def registry_dir() -> Path:
     return base / 'forge' / 'runs'
 
 
+def data_home() -> Path:
+    """forge's data folder: the dataset, what `forge run` plans, and the worktrees that cannot stand beside their project."""
+    explicit = os.environ.get('FORGE_DATA_HOME')
+    if explicit:
+        return Path(explicit).expanduser()
+    # An empty or relative XDG_DATA_HOME counts as unset, as the XDG spec says; taken
+    # literally it named a directory below the current one, usually the user's repo.
+    value = os.environ.get('XDG_DATA_HOME') or ''
+    base = Path(value).expanduser() if value else None
+    if base is None or not base.is_absolute():
+        base = Path.home() / '.local' / 'share'
+    return base / 'forge'
+
+
 def repo_key(repo) -> str:
     """16 hex chars of ``sha256(realpath(repo))``. The registry file name and the dataset key."""
     return hashlib.sha256(str(Path(repo).resolve()).encode()).hexdigest()[:16]
@@ -84,6 +98,12 @@ def runs_registry(repo) -> Path:
     bookkeeping, not the project's.
     """
     return registry_dir() / (repo_key(repo) + '.txt')
+
+
+def closed(repo=None) -> str | None:
+    """A line where the list of a repo's runs, or of every repo's, is kept from whoever asks: "no runs" would be wrong."""
+    import forge_sandbox
+    return forge_sandbox.unreadable(registry_dir() if repo is None else runs_registry(repo))
 
 
 @contextlib.contextmanager

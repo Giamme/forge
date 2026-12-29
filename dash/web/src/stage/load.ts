@@ -4,6 +4,7 @@
 // icons), and window.ForgeTheme tells it the app's theme, as theme.js does in forge-ui's page.
 import type { Stage, StageCallbacks, StageSelection } from '@forge-ui-static/scene3d.js'
 import { loadCode } from '@/lib/again'
+import { onSystemMode } from '@/theme/theme'
 
 export type {
   Cloud,
@@ -61,10 +62,9 @@ function followTheme() {
   window.ForgeTheme ??= { resolved: pageTheme }
   if (watching) return
   watching = true
-  new MutationObserver(() => window.dispatchEvent(new Event('forge-theme'))).observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ['data-theme', 'data-palette-rev'],
-  })
+  const tell = () => window.dispatchEvent(new Event('forge-theme'))
+  new MutationObserver(tell).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-palette-rev'] })
+  onSystemMode(tell)
 }
 
 let stageModule: Promise<typeof import('@forge-ui-static/scene3d.js')> | null = null

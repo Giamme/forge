@@ -484,6 +484,9 @@ nothing when there is none. Every other response keeps
   no task `RUNNING`; a run that stopped has not. `split` while nothing works on the run but a planner that
   `forge run split` asked. On a solo run it is `{command: "solo", at}` while the process that `pipeline.holder` names
   is there: `forge control stop --now` can end it. A run of an older forge names none.
+- `worked`: the seconds that the commands started on their own (the `<command>-<epoch>` files) worked on the run, those that
+  ended, without the hours in between. A run that worked in a terminal before the first of them has the time from its start to
+  its last step there in it. `null` for a run that only a terminal knows: `created` and `updated` tell of that one.
 - `split`: the last `forge run split` of the run, `{task, planner, at, state, waits, ended, parts, text, words, failure}`;
   absent when there was none, and on a sub-plan and a solo run. `task` is a path in the run (`page/markup`), `state`
   `working`, how it ended (`split`: the run has its subtasks; `whole`: the planner keeps the task in one piece;
@@ -495,11 +498,16 @@ nothing when there is none. Every other response keeps
   epoch or `null`. Absent before that, and again once the run accepted more work since. A run that another went on
   from (`followed_by`) lands with that one, which has its work: taking in the last of a chain brings all of it. A
   merge made any other way (by hand, through a pull request) stands here with `at` `null`: git is asked whether the
-  branch the run began on, or the one checked out, has its work. It is asked once for all the runs of a repository that
-  are done and not older than 90 days, and again when one of these branches moved. Work that a pull request squashed or
-  rebased is not found: the branch has other commits then. With `remote` `true` beside them `branch` is a server's, as
+  branch the run began on, the one checked out, or the one that a try of `integrate` was about, has its work. It is asked
+  once for all the runs of a repository that are done and not older than 90 days, and again when one of these branches
+  moved. A merge that squashes leaves other commits: it is found where forge could not take the run in, and of any other
+  run once somebody asked `GET /api/runs/<key>/landing`. With `remote` `true` beside them `branch` is a server's, as
   `origin/main`, which one of these branches follows: git fetched it with the run's work in it, and the branch here does
   not have that yet.
+- `not_taken`: `{branch, state, at}` when the newest `forge integrate` did not take the run's work into `branch`: `state` is
+  how that ended (`conflict`, `refused`, `checks`, `review` or `moved`, from its `integrate.result`), `at` its epoch or
+  `null`. RunDetail's `integration` has the rest of it. Absent before any try, while one is on its way, once the work
+  `landed`, and once the run accepted more work since.
 - `after`: `{key, run_id, path}` of the plan this one goes on from (its `after` file, `plan --after`), else `null`;
   `run_id` is `null` once that one is gone. `followed_by`: `[{key, run_id}]`, the listed runs that go on from this one,
   without a plan whose planning failed. Both on RunDetail too.
@@ -843,9 +851,11 @@ Every RunSummary field, plus:
   `null`). With no such execution all three are `null` — the task's `qa.last` is not a fallback.
   `findings` is a FindingsSummary. `executions` is the ids of that attempt's executions, in the
   order of `executions`. `reason` is why the attempt ran: `first` for attempt 1; otherwise the
-  source recorded in `tasks/<id>/retry_sources.tsv` (`<attempt>`, `<source>`, `<epoch>`), one of
-  `review`, `prereview`, `bounce`, `message`, `answer` (the last known source for that attempt;
-  an unknown source is warned and skipped); otherwise `escalation` when this row's dwarf differs
+  source recorded in `tasks/<id>/retry_sources.tsv` (`<attempt>`, `<source>`, `<epoch>`; the last
+  known source for that attempt, and an unknown one is warned and skipped), one of `review`,
+  `prereview`, `bounce`, `message`, `cutoff` (the attempt before hit its output limit before it
+  wrote anything), `answer` and `prompt` (the brief was edited while the attempt before worked);
+  otherwise `escalation` when this row's dwarf differs
   from the previous row's and `escalations` is not empty; otherwise `manual` when a `control.log`
   line queued a `retry` for this task (actor `cli` or `ui`, no `outcome`) and this row is the
   attempt that ends at or after that queue (a scheduler line, which carries `outcome`, does not);
@@ -1194,6 +1204,8 @@ threshold is `P3`. A diff's and a RunFindings' Findings carry `facts` too.
   publishes nothing).
 - `state`: `done` with a verdict, `infra` with `qa.infra`, `running` when it is the newest
   review, has `qa.input` and is still in hand (below), else `orphaned`: it was stopped or killed.
+- `infra`: what stopped its reviewer, of a review whose `state` is `infra` (absent on any other): the record in
+  `qa.infra`, in the shape of a task's `infra` above.
 - `spec`, `threshold`, `base`, `tip`, `integration` come from `review.meta` (`threshold=none` is
   `null`). `integration` is the integration-branch commit the reviewed result contains, or `null`
   when missing, empty, or not a commit. A commit is the object name `git rev-parse` writes: 40
@@ -1603,8 +1615,8 @@ part of no summary: the branch and the changes nobody committed are the user's, 
 
 - `gone`: the run's repository is not there (the other fields are `null`).
 - `branch`: the one checked out in it, which `integrate` merges into; `null` when none is, and `integrate` refuses.
-- `has`: whether that branch holds all the work the run accepted, however it got there; `null` before the first merge
-  or when git did not say.
+- `has`: whether that branch holds all the work the run accepted, however it got there: its commit, or each file as the
+  run left it, as after a merge that squashes; `null` before the first merge or when git did not say.
 - `remote`: the branch of a server that it follows, when that one holds the work and `branch` does not: it was merged
   there, and git fetched it since. `{branch, behind, ahead}`: `origin/main`, how many of its commits `branch` lacks, and
   how many it has beside it. A second merge by `integrate` would part the two. `null` else.
@@ -2083,7 +2095,7 @@ token. Unknown fields are `400`.
 
 | `<op>` | Body | What the CLI receives |
 | --- | --- | --- |
-| `fix` | `{fps, commit?, reason?}`. At least one of `commit` (7 to 40 lowercase hex) and `reason` (at most 500 characters, no NUL) | `--commit`, `--reason` |
+| `fix` | `{fps, commit?, reason?}`. At least one of `commit` (7 to 64 lowercase hex) and `reason` (at most 500 characters, no NUL) | `--commit`, `--reason` |
 | `dismiss` | `{fps, reason}` (`reason` required, same limit) | `--reason` |
 | `reopen` | `{fps}` | the fingerprints only |
 | `to-file` | `{fps, title?, body?}`. `title` at most 200 characters, no NUL. `body` at most 20000 characters, written to a private file | `--title`, `--body-file` |
@@ -2479,8 +2491,8 @@ Plain scripts unless noted; each defines one global and none parses API text as 
 
 | File | Global | What it is |
 |---|---|---|
-| `runmodel.js` | `ForgeRunModel` | pure data, no DOM: the plate layout (archivision's `plate()`), the atlas, plan and execution models, forge-schedule's rules projected forward, the critical path, concurrency, the state of every node at a time `t` (replay, verification lanes included), the finish node's verification LEDs (`verifyLeds`: one per lane in lanes mode, else one per run), filters. Also a CommonJS module, for `node --test` |
-| `gantt.js` | `ForgeGantt` | `render(container, run, {now, onSelect, sel, replay, critical, ghosts})`: attempts on wall-clock time in lanes; `strip(container, run, {now, replay})`: busy attempts and model calls against `max_parallel`. Under the attempts, the finish rows: `verify` (single-command verifications; the newest split into its runs back to back from its start, dashed because that placement is approximate), a `verify · <lane>` row per lane of a lanes verification (each run and rerun at its own time; a run with no exit is UNKNOWN once it ended, never FAIL) and `final review`. A lane or run item opens the verification inspector |
+| `runmodel.js` | `ForgeRunModel` | pure data, no DOM: the plate layout (archivision's `plate()`), the atlas, plan and execution models, forge-schedule's rules projected forward, the critical path, concurrency, the run's clock (`runClock`: it runs as time does while anything ran and folds a long stretch in which nothing did; the execution and the replay go by it), the state of every node at a time `t` (replay, verification lanes included), the finish node's verification LEDs (`verifyLeds`: one per lane in lanes mode, else one per run), filters. Also a CommonJS module, for `node --test` |
+| `gantt.js` | `ForgeGantt` | `render(container, run, {now, onSelect, sel, replay, critical, ghosts})`: attempts on the run's clock in lanes; `strip(container, run, {now, replay})`: busy attempts and model calls against `max_parallel`. Under the attempts, the finish rows: `verify` (single-command verifications; the newest split into its runs back to back from its start, dashed because that placement is approximate), a `verify · <lane>` row per lane of a lanes verification (each run and rerun at its own time; a run with no exit is UNKNOWN once it ended, never FAIL) and `final review`. A lane or run item opens the verification inspector |
 | `panel.js` | `ForgePanel` | `render(host, ctx)`: the inspector for a run, task, execution, final review, verification or integration; a split task's `Decomposition` section lists its subtasks (`decompositionSection`); for a task it opens on its `header` (its Prompt, Approach and Acceptance criteria texts, from the lazy detail once loaded), then its `trail`, its `summary` with the `summaries_override` switch, and `ForgeBrief`'s questions; fetches the lazy endpoints once per node; `ctx.diffHash(spec)` links into the diff viewer, `ctx.onFractal(task, TaskFractal)` hands a task's tree to the stage |
 | `verifyview.js` | `ForgeVerify` | `render(host, {run, now, fetchJSON, rerender})`: the verification inspector panel.js delegates to: while it runs, the elapsed time, step, last line and a flag past 5 minutes without output, and a live tail of the followed lane's log (or the single log) read again each poll; when it failed, the failing tests first, grouped by lane with new or known, each opening its lane's log at its line (in an export, the tail); a lanes table (state, time, reruns, counts). Pure helpers (`model`, `laneRow`, `groupFailing`, `idleWarning`, `openStep`, `tailLane`, `logPath`, `linesPath`, `tailLines`) are a CommonJS module too |
 | `checksview.js` | `ForgeChecks` | where each task stands and the checks its agents ran: `cell(task, now, ctx)` (the task table's Now column: the running call and for how long, a `quiet N min` flag past 5 minutes without output, or why it waits), `nowSection`, `execSection` and the attempts' checks and acceptance-criteria lines (`taskChecks`, `underExecution`, `attemptCriteria`) for panel.js, `schedulerFields` (the run inspector), `banner(head, ctx)` (the run header: environment problems more than one task met, read again at most every 15 s while tasks run) and `tick(root, now)`, which app.js calls each refresh to move `data-since`, `data-until` and `data-quiet` times. Pure helpers (`nowModel`, `waitingModel`, `nowRank`, `checkRow`, `countsText`, `coverageModel`, `bannerProblems`, `schedulerModel`, `quietText`, `untilText`) are a CommonJS module too |
@@ -2499,7 +2511,7 @@ Plain scripts unless noted; each defines one global and none parses API text as 
 | `search.js` | `ForgeSearch` | `init({runs, commands, go, cloudFilter})`: the quick jump (Ctrl/⌘ K, `/`), ranked by `ForgeRunModel.searchRank` |
 | `notify.js` | `ForgeNotify` | `init({go})`, `observe(runs)` on each poll of the run list (`ForgeRunModel.statusEvents`), `open()`, `background()`: the bell, its log, the title count, the favicon dot and browser notifications |
 | `map3d.js` | `ForgeMap3D` | `load()` imports `scene3d.js` (and so three.js) on first use, with a 12 s timeout, or in an export the bundled stage from a `blob:` URL; `state` is `idle`, `loading`, `ready` or `unavailable`, `message()` says why |
-| `scene3d.js` | (ES module) | `createStage(host, {onSelect, onOpenRun, onBack, onMode, cloud})`: the atlas, plan and execution scenes, live status updates without rebuilding, overlays, replay, Fractal trees over opened tasks (`setFractal`), and `showCloud(runs, opts)` |
+| `scene3d.js` | (ES module) | `createStage(host, {onSelect, onOpenRun, onBack, onMode, alone, between, cloud})` (`alone`: the wheel is the stage's before a press on it; `between(from, to)`: how the page writes from when to when, in epoch seconds, `to` null for what runs now): the atlas, plan and execution scenes, live status updates without rebuilding, overlays, replay, Fractal trees over opened tasks (`setFractal`), and `showCloud(runs, opts)` |
 | `cloud3d.js` | (ES module) | `createCloud(engine, host, callbacks)`: the run cloud on the stage's engine (blocks or orbs, labels, frames, drag and drop kept per layout in this browser) |
 | `iso.js` | (ES module) | the iso-glow engine ported from archivision: renderer, materials, blocks, labels, cables, camera (plate and free profiles), picking and grabbing, shared solids, sprites, drawn on demand |
 

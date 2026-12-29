@@ -74,6 +74,7 @@ class PromptTests(unittest.TestCase):
         self.assertIn('left blocking review findings unaddressed', self.render('bounce'))
         self.assertIn('said it did not finish', self.render('message'))
         self.assertIn('The user answered your question', self.render('answer'))
+        self.assertIn('The requirements changed since your previous attempt', self.render('prompt'))
 
     def test_an_unknown_source_reads_as_a_review(self):
         self.assertEqual(self.render('nonsense'), self.render('review'))
@@ -81,7 +82,7 @@ class PromptTests(unittest.TestCase):
 
     def test_the_reviewer_is_told_when_nobody_reviewed_the_findings(self):
         self.assertIn('## Findings from the previous review round\nFOUND', self.render('review', 'qa'))
-        for source in ('prereview', 'bounce', 'message', 'answer'):
+        for source in ('prereview', 'bounce', 'message', 'cutoff', 'answer', 'prompt'):
             text = self.render(source, 'qa')
             self.assertIn('forge sent the previous attempt back without a review (%s); what it was told:\nFOUND'
                           % source, text)
@@ -400,7 +401,7 @@ class HookTests(RunCase):
         self.run_script('forge-parallel.sh', 'run', p)
         self.assertEqual(self.calls(), ['dwarf'])
         commit = self.text(p, 'reviewed.commit')
-        self.assertRegex(commit, r'^[0-9a-f]{40}$')
+        self.assertRegex(commit, r'^([0-9a-f]{40}|[0-9a-f]{64})$')
         self.assertEqual(self.logged(), ['addressed a attempt=1 reviewed=%s commit=%s' % (commit, commit)])
         self.assertEqual((self.text(p, 'status'), self.statuses(p)), ('FAIL', ['BOUNCED']))
 

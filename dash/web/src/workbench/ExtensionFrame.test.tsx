@@ -5,6 +5,8 @@ import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react
 import type { IDockviewPanelProps } from 'dockview-react'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { ExtensionPrompts } from '@/components/extension-prompts'
+import { deskAt } from '@/lib/chat-desk'
+import { chatPlace } from '@/lib/extension-chats'
 import { piecesOf } from '@/lib/extension-pieces'
 import { panelsOf, syncPanels, type Extension } from '@/lib/extensions'
 import { statusItems } from '@/lib/extension-status'
@@ -811,6 +813,77 @@ describe('the page of a document', () => {
     dock.addPanel({ id: TAB, component: 'extension', title: 'Issue 7', params: about, position: { referencePanel: 'ext.github.issues' } })
     await renderFrame(api, {}, dock)
     expect(connect('Issues, GitHub').hello).toMatchObject({ panel: 'issues', visible: false })
+  })
+})
+
+describe('the page of a tab on a run’s page', () => {
+  const row = (id: string, name: string) => ({ id, name, root: `/w/${name}`, exists: true, runs: 1, live: 0 })
+  const [SHOP, SITE] = [row('aaaaaaaa', 'shop'), row('bbbbbbbb', 'site')]
+  const checks = extension({
+    manifest: {
+      ...extension().manifest!,
+      panels: [
+        { id: 'checks', title: 'Checks', page: 'checks.html', role: 'main', scope: 'run', needs: 'project' },
+        { id: 'issues', title: 'Issues', page: 'pages/issues.html' },
+      ],
+      agents: { mechanic: { title: 'Mechanic', file: 'agents/mechanic.md' } },
+      chats: [{ id: 'mechanic', title: 'Mechanic', agent: 'mechanic' }],
+      permissions: { runs: 'read' },
+    },
+  })
+
+  // opened shows that tab for a run in the folder root, while shop is the project picked last.
+  async function opened(root = SITE.root) {
+    syncPanels([checks])
+    const h = await renderPanel(<ExtensionPanel api={fakeApi('ext.github.checks')} containerApi={noDock} params={{}} />, {
+      values: { 'projects.picked': SHOP.id, selection: { run: 'k2', task: null } },
+      routes: {
+        '/api/projects': { projects: [SHOP, SITE] },
+        'POST /app/extensions/call': ({ method }: { method: string }) => (method === 'store.get' ? { result: { found: false } } : { page: true }),
+      },
+    })
+    h.event('extensions', { dir: '/x', extensions: [checks] })
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    return { h, listed: (mine = root) => act(() => h.store.setRuns([{ key: 'k2', repo: mine }])) }
+  }
+
+  it('is about the project of that run, whichever is picked', async () => {
+    const { h, listed } = await opened()
+    const { call, hello, heard } = connect('Checks, GitHub')
+    expect(hello).toMatchObject({ project: null }) // until forge's list says whose run it is
+    expect((await call('project.get')).result).toBeNull()
+    expect(document.querySelector('[data-slot=without-project]')).toBeNull()
+    const told = () => heard.flatMap((m) => (m.method === 'project.changed' ? [(m as { params?: { name: string } }).params?.name] : []))
+    listed()
+    await waitFor(() => expect(told()).toEqual(['site']))
+    act(() => void h.prefs.set('projects.picked', SHOP.id))
+    await call('store.get', { key: 'a', scope: 'project' })
+    const [, init] = h.fetch.mock.calls.findLast(([path]) => path === '/app/extensions/call')!
+    expect(JSON.parse(String(init?.body))).toMatchObject({ method: 'store.get', project: SITE.root })
+    listed(SHOP.root)
+    await waitFor(() => expect(told()).toEqual(['site', 'shop']))
+  })
+
+  it('has it picked for what it opens, and for its chat', async () => {
+    const { h, listed } = await opened()
+    listed()
+    vi.spyOn(h.store, 'openHere').mockImplementation(() => {})
+    const { call } = connect('Checks, GitHub')
+    pressIn(screen.getByTitle('Checks, GitHub'))
+    expect((await call('ui.open', { panel: 'issues' })).result).toEqual({ opened: 'ext.github.issues' })
+    expect(h.prefs.get('projects.picked')).toBe(SITE.id)
+    act(() => void h.prefs.set('projects.picked', SHOP.id))
+    expect(await call('chat.open', { chat: 'mechanic', text: 'Why did it fail?' })).toMatchObject({ result: { opened: 'ext.github.mechanic' } })
+    expect(h.prefs.get('projects.picked')).toBe(SITE.id)
+    expect(deskAt(chatPlace('github', 'mechanic', SITE.root)).text).toBe('Why did it fail?')
+  })
+
+  it('says so where the project of that run is off the list', async () => {
+    const { listed } = await opened('/w/old')
+    listed()
+    expect(await screen.findByText('old is off the list of projects')).toBeTruthy()
   })
 })
 

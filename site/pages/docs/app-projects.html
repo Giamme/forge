@@ -1,0 +1,37 @@
+<!--
+title: Projects in the app
+description: Projects in the dashboard app: every repository your runs worked in, with its runs, the findings that are still open, what forge learned there, and the worktrees that runs left behind.
+source: docs/dashboard.md
+area: projects
+-->
+<h1>Projects</h1>
+<p class="lede">A project is a repository that a run worked in, or a folder that you opened. Its page has what happened there, what is still open, and what forge learned.</p>
+<figure class="shot module">
+  <img class="in-dark" src="../assets/app/app-findings.webp" width="1920" height="1200" alt="The open findings of a project, each with its severity, its file, the run and the reviewer that found it, and beside the list how many there are by severity and by file.">
+  <img class="in-light" src="../assets/app/app-findings-light.webp" width="1920" height="1200" alt="The open findings of a project, each with its severity, its file, the run and the reviewer that found it, and beside the list how many there are by severity and by file.">
+  <figcaption><b>Findings</b><span>What reviews found and nobody has settled yet.</span></figcaption>
+</figure>
+
+<h2>Open a folder</h2>
+<p>Every repository with a run is there by itself. <strong>Open a folder</strong> adds any other, and so does letting go of one on Forge's icon, or:</p>
+<pre>forge dash open ~/code/my-project</pre>
+<p>A folder that is not a git repository works for extensions and terminals. A run can start there after <code>git init</code>.</p>
+
+<h2>What a project's page has</h2>
+<dl class="terms">
+  <dt>Runs</dt><dd>How the runs of the last four weeks ended, day by day, how long one takes, the models it uses, and every run in a table.</dd>
+  <dt>Findings</dt><dd>What is open, by severity and by file. Pick one to read each round that found it, with the diff its reviewer read. File it as an issue, or dismiss it.</dd>
+  <dt>Memory</dt><dd>What forge learned about the project: checks to run, known traps, findings that come back. Add a line, change one, or have it forgotten. See <a href="memory.html">Project memory</a>.</dd>
+  <dt>Worktrees</dt><dd>The folders that runs left, how large each is, and whether it can go. See <a href="disk.html">Disk and cleanup</a>.</dd>
+</dl>
+<p>Extensions add tabs of their own, such as the pull requests of <a href="ext-github.html">GitHub</a> and the workflows of <a href="ext-ci.html">CI</a>.</p>
+
+<h2>Triage</h2>
+<p><strong>Triage them</strong> has a model read what is open and propose what to do: which findings repeat another, which are fixed already, which deserve an issue, and which make up a plan of runs. You approve or reject each proposal. An approved plan waits as one of New run, and nothing starts by itself.</p>
+
+<h2>Memory</h2>
+<figure class="shot module">
+  <img class="in-dark" src="../assets/app/app-memory.webp" width="1920" height="1200" loading="lazy" alt="What forge learned about a project: a check to run, a known trap and a finding that recurs, each with who is told, and a key to edit or forget it.">
+  <img class="in-light" src="../assets/app/app-memory-light.webp" width="1920" height="1200" loading="lazy" alt="What forge learned about a project: a check to run, a known trap and a finding that recurs, each with who is told, and a key to edit or forget it.">
+  <figcaption><b>Memory</b><span>Each line, with who is told.</span></figcaption>
+</figure>

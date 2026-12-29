@@ -9,7 +9,7 @@ import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
 import { runSummary } from '@/test/runs'
 import { notOnPage } from '@/test/settings'
-import type { PageTab } from '@/workbench/pages'
+import { projectHref, type PageTab } from '@/workbench/pages'
 import DiskPanel from './disk'
 import ProjectDetailPanel from './project-detail'
 import WorktreesPanel from './worktrees'
@@ -61,7 +61,7 @@ const WORKTREES = {
     worktree('1f08/charts', 'missing', {
       repo: '/code/web-dashboard',
       size: null,
-      commands: [{ label: 'forget the missing folder', command: 'git -C /code/web-dashboard worktree prune' }],
+      commands: [{ label: 'forget the missing folder', command: `git -C /code/web-dashboard worktree remove ${WT}/1f08/charts` }],
     }),
     worktree('0aa1/old', 'removed', { size: null, derived: true }),
   ],
@@ -77,10 +77,10 @@ function prepared(id: string, kind: string): CommandState {
   return { id, kind, line: `forge ${kind}`, copy: `forge ${kind}`, state: 'prepared', output: [], prepared: 1, timeout: 300 }
 }
 
-async function render(ui: React.ReactNode, routes: Record<string, unknown> = {}, page?: string) {
+async function render(ui: React.ReactNode, routes: Record<string, unknown> = {}, at?: string) {
   const bodies: Record<string, unknown>[] = []
   const h = await renderPanel(ui, {
-    page,
+    at,
     routes: {
       '/api/worktrees': WORKTREES,
       '/api/projects': { projects: [{ id: 'p1', name: 'payments-api', root: REPO, exists: true, runs: 3, live: 0 }] },
@@ -116,7 +116,7 @@ describe('Worktrees', () => {
     expect(within(row('1f08/charts')).getByText('missing on disk')).toBeInTheDocument()
     const boxes = within(grid()).getAllByRole('checkbox')
     expect(boxes.map((b) => b.getAttribute('aria-label'))).toEqual([`Select ${WT}/77b0/retry-backoff`, `Select ${WT}/9d42/exporter`, `Select ${WT}/9d42/docs`])
-    expect(within(row('1f08/charts')).getByRole('button', { name: 'Copy prune: git -C /code/web-dashboard worktree prune' })).toHaveTextContent('Copy prune')
+    expect(within(row('1f08/charts')).getByRole('button', { name: `Copy command: git -C /code/web-dashboard worktree remove ${WT}/1f08/charts` })).toHaveTextContent('Copy command')
     expect(within(row('3c1a/ledger-import')).getByRole('button', { name: 'Show status' })).toBeInTheDocument()
     expect(screen.getByText('Tick the failed and finished ones to remove them. Never with --force.')).toBeInTheDocument()
   })
@@ -128,7 +128,7 @@ describe('Worktrees', () => {
         <ProjectDetailPanel />
       </>,
       {},
-      'projects/project',
+      projectHref('p1'),
     )
     vi.spyOn(h.store, 'frontTab').mockReturnValue({ id: 'worktrees', title: 'Worktrees', panel: 'worktrees' } as PageTab)
     h.send('runs', { runs: [] }) // the pane reads the tab in front anew

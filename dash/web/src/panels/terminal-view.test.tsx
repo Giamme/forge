@@ -428,6 +428,18 @@ describe('a terminal view', () => {
     expect(open).toHaveBeenCalledOnce()
   })
 
+  it('sends a program nothing for two fingers that pinch, unless it takes the mouse', () => {
+    const { term } = view()
+    const heard = vi.fn()
+    term.textarea.addEventListener('wheel', heard)
+    fireEvent.wheel(term.textarea, { deltaY: -4, ctrlKey: true })
+    expect(heard).not.toHaveBeenCalled()
+    fireEvent.wheel(term.textarea, { deltaY: -4 })
+    term.modes.mouseTrackingMode = 'any'
+    fireEvent.wheel(term.textarea, { deltaY: -4, ctrlKey: true })
+    expect(heard).toHaveBeenCalledTimes(2)
+  })
+
   it('draws what is selected again when it has the keys back, for it has another shade meanwhile', () => {
     const { term } = view()
     act(() => term.focus())

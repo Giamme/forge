@@ -6,6 +6,7 @@ import { groupsOf, holeOf, linesOf, partsOf } from './log.js'
 const PART = 4_000_000 // bytes that one answer brings, beside the headers above them
 const BEFORE = 4096 // bytes of what is there that the second part begins with: where they end, its own begin
 const WHOLE = 16_000_000 // bytes of a log that are read without being asked for
+const LETTERS = /\^\[(?=\[[\d;]*[mK])/g // a colour's code, begun in letters
 
 const bytesIn = (text) => new TextEncoder().encode(text).length
 const afterRow = (text) => text.slice(text.indexOf('\n') + 1)
@@ -14,13 +15,13 @@ const halves = (text) => [text.slice(0, text.lastIndexOf('\n') + 1), text.slice(
 
 // logOf is what is known of a log: {lines, parts, groups, hole}. head are its first lines; where that is not all,
 // hole says what is missing after them (null: nobody knows how much), tail are the last ones, and failed is what the
-// failed steps wrote, as gh has it, for those that lie in the hole.
+// failed steps wrote, as gh has it, for those that lie in the hole: from 2.92 on it writes a terminal's codes in letters.
 export function logOf(job, { head, hole, tail = [], failed = '' }) {
   if (hole === undefined) return { lines: head, parts: partsOf(head, job.steps), groups: groupsOf(head), hole: null, size: sizeOf(head) }
   const begin = [...head, holeOf(hole && hole.to - hole.from)]
   const lines = [...begin, ...tail]
   const parts = partsOf(lines, job.steps, head.length)
-  const own = Map.groupBy(failed.split('\n').filter(Boolean).map((row) => row.split('\t')), ([, step]) => step)
+  const own = Map.groupBy(failed.replace(LETTERS, '\u001b').split('\n').filter(Boolean).map((row) => row.split('\t')), ([, step]) => step)
   for (const part of parts.toReversed()) {
     const rows = part.step.state.bad && (part.hidden || !tail.length) && own.get(part.step.name)
     if (!rows) continue

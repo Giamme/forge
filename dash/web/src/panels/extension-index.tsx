@@ -13,10 +13,12 @@ import { cardLines } from '@/lib/extension-card'
 import { modelFacts, sizeText } from '@/lib/extension-models'
 import { refreshExtensions, type Extension, type ExtensionIndex, type IndexEntry } from '@/lib/extensions'
 import { followOutside } from '@/lib/outside'
+import { UPDATES_ADDRESS } from '@/lib/settings'
 import { sentence } from '@/lib/words'
 import { useCommands } from '@/workbench/context'
 import { fromHere } from '@/workbench/from-here'
 import { GetPage } from './extension-get'
+import { TextLink } from './home-parts'
 import { message } from './use-extension'
 
 // How many extensions the index lists before it is worth a field to find one.
@@ -37,7 +39,6 @@ export function IndexBrowser({ extensions, readOnly, onClose, onInstalled }: { e
     try {
       setIndex(await api.get<ExtensionIndex>('/app/extensions/index?refresh=1'))
       setState({})
-      if (!index) requestAnimationFrame(() => againKey.current?.focus())
     } catch (error) {
       setState({ error: message(error) })
     }
@@ -106,7 +107,7 @@ export function IndexBrowser({ extensions, readOnly, onClose, onInstalled }: { e
         )
       }
     >
-      {unread && <Unread title="The index could not be read" why={whyUnread(unread)} onAgain={read} />}
+      {unread && <Unread title="The index could not be read" why={whyUnread(unread)} onAgain={read} then={againKey} />}
       {state.busy === 'read' && !unread && <Reading what="the index" className="p-0" />}
       {index?.note && <p className="m-0 text-body text-ink-2">The index could not be read just now, so this is the copy from earlier: {sentence(index.note)}</p>}
       <Problem text={!unread && !state.about && state.error} />
@@ -125,8 +126,10 @@ const short = (commit: string) => commit.slice(0, 7)
 function standing(entry: IndexEntry): string {
   if (entry.current) return 'Installed'
   if (entry.elsewhere) return 'Installed from elsewhere'
-  return entry.newer ? 'Installed. Its update needs a newer forge' : 'Installed, and the index has an update'
+  return entry.newer ? 'Installed. Its update needs a newer Forge' : 'Installed, and the index has an update'
 }
+
+const UpdateForge = () => <TextLink href={UPDATES_ADDRESS}>Update Forge</TextLink>
 
 const isExample = (entry: IndexEntry) => entry.tags?.includes('example') ?? false
 
@@ -164,6 +167,7 @@ function Entry({ entry, here, busy, error, off, onInstall, onGo }: EntryProps) {
           {entry.installed ? (
             <>
               <span className="text-body text-muted-foreground">{standing(entry)}</span>
+              {entry.newer && <UpdateForge />}
               {here && (
                 <Button size="sm" variant="ghost" aria-label={`Go to ${name}`} onClick={() => onGo(here)}>
                   Go to it
@@ -171,9 +175,10 @@ function Entry({ entry, here, busy, error, off, onInstall, onGo }: EntryProps) {
               )}
             </>
           ) : entry.newer ? (
-            <span className="text-body text-muted-foreground">
-              Needs a newer forge: <span className="mono-code text-ink-2">forge update</span>
-            </span>
+            <>
+              <span className="text-body text-muted-foreground">Needs a newer Forge</span>
+              <UpdateForge />
+            </>
           ) : (
             <Button size="sm" variant="outline" disabled={!!busy || !!off} title={off} aria-label={`${busy === entry.id ? 'Installing' : 'Install'} ${name}`} onClick={onInstall}>
               {busy === entry.id ? 'Installing…' : 'Install…'}

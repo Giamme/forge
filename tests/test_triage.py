@@ -203,7 +203,7 @@ class InProcess(Base):
         self.assertIn(str(self.repo.resolve()), prompt)
         for needle in ("read-only", "git log", "git show", "```forge-triage", "at most 200", "\"duplicate\"",
                        "\"fixed\"", "\"tag\"", "\"issue\"", "\"plan\"", "## Acceptance criteria", "forge-plan",
-                       "7 to 40", "security"):
+                       "7 to 64", "security"):
             self.assertIn(needle, prompt)
         self.assertEqual(self.calls[1][2], 77)
 
@@ -508,7 +508,7 @@ class ValidationTests(unittest.TestCase):
 
     def test_a_non_hex_commit_is_dropped_not_refused(self):
         fp = "a" * 12
-        cases = {"abc1234": "abc1234", "a" * 40: "a" * 40, "abc123": None, "a" * 41: None, "ABC1234": None,
+        cases = {"abc1234": "abc1234", "a" * 40: "a" * 40, "a" * 64: "a" * 64, "abc123": None, "a" * 65: None, "ABC1234": None,
                  "main": None, "zzzzzzz": None, 5: None, None: None, "": None}
         for given, wanted in cases.items():
             found, error = self.parse([{"kind": "fixed", "fp": fp, "evidence": "gone", "commit": given}])

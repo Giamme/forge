@@ -19,7 +19,7 @@
   const OPEN_STATUSES = ['open', 'to-file'];
   const OPS = ['fix', 'dismiss', 'reopen', 'to-file', 'dup', 'tag', 'note', 'edit'];
   const SINGLE = ['dup', 'note', 'edit'];
-  const TAG_RE = /^[a-z][a-z0-9-]{0,23}$/, FP_RE = /^[0-9a-f]{12}$/, COMMIT_RE = /^[0-9a-f]{7,40}$/;
+  const TAG_RE = /^[a-z][a-z0-9-]{0,23}$/, FP_RE = /^[0-9a-f]{12}$/, COMMIT_RE = /^[0-9a-f]{7,64}$/;
   const CONTROL_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;   // newline and tab are allowed, as the routes allow them
   const PAST = { fix: 'marked fixed', dismiss: 'dismissed', reopen: 'reopened', 'to-file': 'marked to file', dup: 'marked duplicate', tag: 'tagged', note: 'noted', edit: 'edited' };
 
@@ -102,7 +102,7 @@
       const commit = str(o.commit).trim().toLowerCase(), reason = checkText(o.reason, 'the reason', MAX_REASON, false);
       if (reason.error) return reason;
       if (!commit && reason.text === null) return fail('give a commit or a reason');
-      if (commit) { if (!COMMIT_RE.test(commit)) return fail('a commit is 7 to 40 hexadecimal characters'); body.commit = commit; }
+      if (commit) { if (!COMMIT_RE.test(commit)) return fail('a commit is 7 to 64 hexadecimal characters'); body.commit = commit; }
       if (reason.text !== null) body.reason = reason.text;
     } else if (op === 'dismiss') {
       const reason = checkText(o.reason, 'the reason', MAX_REASON, true);

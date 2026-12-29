@@ -479,6 +479,21 @@ def review_dirs(reader):
     return [item for _, item in reviews], [item for _, item in integrations]
 
 
+def last_try(reader):
+    """The name of the newest integrate-<e>-<p>/ of the run, or None. It goes by the names alone, for the list of runs asks
+    it of each of them."""
+    tries = []
+    try:
+        with os.scandir(reader.path) as stream:
+            for entry in stream:
+                match = _KIND.fullmatch(entry.name)
+                if match and match[1] == 'integrate' and len(match[2]) <= 15:
+                    tries.append((int(match[2]), int(match[3]), entry.name))
+    except (OSError, ValueError):
+        return None
+    return max(tries)[2] if tries and real_dir(reader, max(tries)[2]) else None
+
+
 def locate(run_path, name, task_ids):
     """Path (relative to the run dir) of execution `name`'s dir, or None.
 

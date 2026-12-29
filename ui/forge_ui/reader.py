@@ -542,9 +542,9 @@ _DISPATCHING_HOLDERS = ('run', 'retry')
 
 def _process(reader, name):
     """What a JSON file of the run dir says of the forge process it names ({pid, ...}) while that one runs, or None.
-    No file says that it ends, so an answer that found it alive is not kept."""
+    No file says that it ends, so an answer that found it alive is not kept. That process holds the run's lock."""
     record = (reader.object(name) or {}) if reader.exists(name) else {}
-    if not forge_proc.still_running(record.get('pid'), record.get('id')):
+    if not forge_proc.record_runs(record, os.path.join(reader.dir, 'pipeline.lock' if name == 'pipeline.holder' else 'schedule.lock')):
         return None
     _unsettled()
     return record
@@ -723,11 +723,22 @@ def _launches(path):
     return found
 
 
-def _worked(launches):
+def _worked(path, tasks, launches):
     """RunSummary.worked: the seconds of the commands started on their own for this run that have ended, without the hours
     in between: a plan that waited for a yes, a run that stood still, the day it was taken in. None when it has none, as
-    a run in a terminal."""
+    a run in a terminal.
+
+    A terminal keeps no times of its commands. Of a run that worked there before the first of these commands, and is only
+    taken in by one, it is the time from its start to the last step that is left of it."""
     times = [max(0.0, ended - at) for (at, _), ended in launches.items() if ended is not None]
+    first = min((at for at, _ in launches), default=None)
+    if first is not None:
+        def before(name):
+            info = _look(_under(path, name))
+            return [info.st_mtime] if info is not None and info.st_mtime < first else []
+        steps = [at for name in ('results.tsv', 'verification.status', *(f"tasks/{task['id']}/merged" for task in tasks))
+                 for at in before(name)]
+        times += [max(0.0, max(steps) - begun) for begun in before('integration.base') if steps]
     return sum(times) if times else None
 
 
@@ -800,7 +811,7 @@ _ASKED_ABOUT_S = 90 * 86400
 
 def _note_taken(runs):
     """Set `landed` on the runs that a branch of the user's has though forge did not take them there: they were merged by
-    hand, or through a pull request (landing.py)."""
+    hand, or through a pull request (landing.py). A try of forge's that came to nothing is over with that."""
     wanted, since = {}, time.time() - _ASKED_ABOUT_S
     for run in runs:
         accepted = _ACCEPTED.get(run['path'])
@@ -810,10 +821,18 @@ def _note_taken(runs):
         repo = run['repo'] if os.path.isdir(run['repo']) else run['repo_root']
         wanted.setdefault(repo, {}).setdefault(accepted, []).append(run)
     for repo, asked in wanted.items():
-        began = {accepted: same[0]['repo_branch'] for accepted, same in asked.items()}
+        began = {accepted: (same[0].get('not_taken') or {}).get('branch') or same[0]['repo_branch'] for accepted, same in asked.items()}
         for accepted, landed in landing.taken_into(repo, began).items():
             for run in asked[accepted]:
                 run['landed'] = dict(landed)
+                run.pop('not_taken', None)
+    for run in runs:
+        if run.get('not_taken'):
+            landed = landing.squashed_into(run['repo'], run['not_taken']['branch'], _first_line(run['path'], 'integration.base'),
+                                           _first_line(run['path'], 'accepted.integration'))
+            if landed:
+                run['landed'] = landed
+                del run['not_taken']
 
 
 def _land_before(runs):
@@ -825,6 +844,7 @@ def _land_before(runs):
             if before is None or before.get('landed') or not _starts_where(run['path'], before['path']):
                 break
             before['landed'] = dict(run['landed'])
+            before.pop('not_taken', None)
             run = before
 
 
@@ -849,7 +869,7 @@ def _landed_after(found, path):
         for follower in links.get(before, ()):
             if follower in seen or not _starts_where(follower, before):
                 continue
-            landed = _landed(_Read(follower))
+            landed = _landed(_Read(follower)) or landing.seen(_first_line(follower, 'accepted.integration'))
             if landed is not None:
                 return landed
             seen.add(follower)
@@ -1175,6 +1195,10 @@ def _summary(reader, source):
     landed = _landed(reader)
     if landed is not None:
         result['landed'] = landed
+    # The last try of it that came to nothing. Absent once the work is in a branch, however it got there.
+    not_taken = _not_taken(reader) if landed is None else None
+    if not_taken is not None:
+        result['not_taken'] = not_taken
     # A plan that never ran waits for its approval (#328), or its planning failed. Absent on any other plan.
     approval = _approval(reader, tasks)
     if approval is not None:
@@ -1184,7 +1208,7 @@ def _summary(reader, source):
         for task in tasks:
             if task['status'] == 'MERGED':
                 reader.stat(f"tasks/{task['id']}/screenshots/index.json")
-    result.update(updated=reader.updated, created=_created(reader.path, _PLAN_START_FILES), worked=_worked(launches),
+    result.update(updated=reader.updated, created=_created(reader.path, _PLAN_START_FILES), worked=_worked(reader.path, tasks, launches),
                   task_count=len(tasks), counts=counts,
                   task_statuses=[dict(id=task['id'], status=task['status'], difficulty=task['difficulty'] or None,
                                       title=_brief(task['title']), accepted=task['accepted']) for task in tasks],
@@ -1206,11 +1230,21 @@ def _landed(reader):
     record = executions.parse_resolved(reader.text('integrated')) if reader.exists('integrated') else {}
     if not record.get('target') or record['target'] != accepted:
         return None
-    try:
-        at = _finite(float(record.get('at') or ''))
-    except ValueError:
-        at = None
-    return dict(branch=record.get('branch') or None, at=at)
+    return dict(branch=record.get('branch') or None, at=_number_or_none(record.get('at')))
+
+
+# The states of an integrate.result in which a try to take a run in has ended with nothing changed in the user's branch.
+_NOT_TAKEN = ('conflict', 'refused', 'checks', 'review', 'moved')
+
+
+def _not_taken(reader):
+    """{branch, state, at} of the newest `forge integrate` when it did not take this run in, while the commit it tried is
+    still all the run accepted; else None."""
+    name = executions.last_try(reader)
+    record = executions.parse_resolved(reader.text(name + '/integrate.result')) if name else {}
+    if record.get('state') not in _NOT_TAKEN or not record.get('target') or record['target'] != reader.line('accepted.integration'):
+        return None
+    return dict(branch=record.get('branch') or None, state=record['state'], at=_number_or_none(record.get('at')))
 
 
 # What `run` writes as it starts, and what `forge run start` writes before it starts one (scripts/forge-run.py).
@@ -1417,7 +1451,7 @@ def _note_repairs(reader, name, execs):
     return execs
 
 
-def _not_taken(item):
+def _repair_refused(item):
     """Why forge did not take what this reviewer repaired itself, or None."""
     return (item.get('repair') or {}).get('why')
 
@@ -1707,7 +1741,8 @@ _SAID_BYTES = 16384
 
 
 # What git puts around the reason: lines for programs, and those that only say that it stopped.
-_GIT_ASIDE = ('[GNUPG:]', 'hint:', 'fatal: failed to write commit object', 'Not committing merge;')
+_GIT_ASIDE = ('[GNUPG:]', 'hint:', 'fatal: failed to write commit object', 'Not committing merge;', 'fatal: adding files failed',
+              'fatal: Could not reset index file to revision')
 
 
 def _plain_lines(text):
@@ -2001,7 +2036,7 @@ _ATX = re.compile(r'^[ ]{0,3}#{1,6}(?:[ \t]|$)')
 _CRITERIA = re.compile(r'^## Acceptance criteria[ \t]*:?[ \t]*$')
 _FENCE = re.compile(r'^( {0,3})(`{3,}|~{3,})(.*)$')
 # retry_sources.tsv sources. Anything else is warned and skipped; the last known row for an attempt wins.
-_RETRY_SOURCES = frozenset(('review', 'prereview', 'bounce', 'message', 'answer'))
+_RETRY_SOURCES = frozenset(('review', 'prereview', 'bounce', 'message', 'cutoff', 'answer', 'prompt'))
 _DATASET = None
 
 
@@ -3076,6 +3111,9 @@ def _final_review(reader, item, newest, published):
                    gate=_gate(reader, rel + '/qa.gate'), findings=executions.qa_result(reader, rel + '/qa.last')[1],
                    execution=run['id'] if run else None, started=run['started'] if run else None,
                    ended=run['ended'] if run else None, duration_s=run['duration_s'] if run else None)
+    if state == 'infra':
+        fields = executions.parse_resolved(reader.text(rel + '/qa.infra'))
+        summary['infra'] = _infra_told(reader, rel, dict(fields, stage=fields.get('role')), name)
     return summary, execs, meta
 
 
@@ -3936,7 +3974,7 @@ def task_detail(path, task_id, source='plan'):
         if item['role'] == 'qa' and not item['shadow']:
             text = reader.text(item.rel + '/qa.last') if item['state'] == 'done' else None
             if text is not None:
-                text = findings.reopened(text, _not_taken(item))
+                text = findings.reopened(text, _repair_refused(item))
                 seen.add(text)
             reviews.append(_review('primary', item, text))
     live = reader.text(base + 'qa.last')
@@ -4024,7 +4062,7 @@ def execution_detail(path, name, source='plan'):
             prompt = reader.excerpt(posixpath.join(owner_dir, f'{role}.{suffix}'), 40000, 20000, 'prompt')
         last = reader.cap(reader.text(f'{item.rel}/{role}.last', 4 * 20000 + 4), 'last', 20000, True)
         if role == 'qa' and item['state'] == 'done':
-            listed = findings.listing(findings.reopened(reader.text(f'{item.rel}/qa.last'), _not_taken(item)))
+            listed = findings.listing(findings.reopened(reader.text(f'{item.rel}/qa.last'), _repair_refused(item)))
         # its agent and skills (#239): the attempt's copy of the record, else, while it runs, the owner dir's
         skills = skillsets.attempt_record(reader, f'{item.rel}/{role}.skills')
         if skills is None and running:
@@ -4301,7 +4339,7 @@ def _regular(reader, rel):
 
 def _diff_review(kind, item, attempt, spec, verdict, last, prompts, execution=None):
     return dict(kind=kind, item=item, execution=item['id'] if item is not None else execution, attempt=attempt,
-                spec=spec, verdict=verdict, last=last, prompts=prompts, why=_not_taken(item or {}))
+                spec=spec, verdict=verdict, last=last, prompts=prompts, why=_repair_refused(item or {}))
 
 
 def _prompts(item, owner_dir):
@@ -4336,7 +4374,7 @@ def _diff_task(reader, task_id, tasks=None):
     for item in execs:
         if item['role'] == 'qa' and not item['shadow']:
             last = item.rel + '/qa.last' if item['state'] == 'done' else None
-            copies.add(findings.reopened(reader.text(last), _not_taken(item)) if last else None)
+            copies.add(findings.reopened(reader.text(last), _repair_refused(item)) if last else None)
             reviews.append(_diff_review('primary', item, item['attempt'], (item['model'] or {}).get('spec'),
                                         item['verdict'], last, _prompts(item, base)))
     live = posixpath.join(base, 'qa.last')
@@ -4979,6 +5017,7 @@ class Catalog:
             landed = _landed_after(found, result['path'])
             if landed is not None:
                 result['landed'] = landed
+                result.pop('not_taken', None)
         return result
 
     def task(self, key, task_id):

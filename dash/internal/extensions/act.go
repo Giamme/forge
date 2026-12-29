@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -145,9 +146,9 @@ func (m *Manager) PrepareAct(key, project string, raw json.RawMessage) (Act, *Ca
 	if abs, err := filepath.Abs(full); err == nil {
 		full = abs
 	}
-	if allowed := e.Programs[program]; full != allowed {
+	if allowed := e.Programs[program]; full != allowed && e.Source != SourceBuiltIn {
 		// PATH finds another program than the one on the card the user accepted: the next look at
-		// the extensions turns it off and shows the card again.
+		// the extensions turns it off and shows the card again. A built-in one goes on (reach.go).
 		return Act{}, callError(KindPermission, "%s is now %s, not %s that was allowed: accept the extension's card again", program, full, allowed)
 	}
 	args := make([]string, 0, len(a.Run)-1)
@@ -166,6 +167,9 @@ func (m *Manager) PrepareAct(key, project string, raw json.RawMessage) (Act, *Ca
 			return Act{}, callError(KindInvalid, "argument %d of %s begins with @, so %s would send the file of that name", j+1, p.Name, program).at(pointer("/actions", p.Name)+"/run", "send text with -f, which is taken as it is, or make the field's pattern refuse a leading @")
 		}
 		args = append(args, filled)
+	}
+	if verdict, words := Judge(append([]string{program}, args...)); verdict == VerbSecret {
+		return Act{}, callError(KindPermission, "with these fields %s runs %q, which prints a sign-in token: an extension never gets one", p.Name, words).at(pointer("/actions", p.Name)+"/run", "leave the token to the program: run the command that needs it")
 	}
 	act := Act{
 		Key: e.Key, Extension: e.ID, Name: p.Name, Title: a.Title,
@@ -302,7 +306,55 @@ func (m *Manager) read(ctx context.Context, act Act) (ActResult, *CallError) {
 		}
 		m.mu.Unlock()
 	}()
-	return runAct(ctx, act)
+	return m.runRead(ctx, act)
+}
+
+// printCodes is gh's option to print an answer as it is. From 2.97 on gh refuses one that holds a terminal's codes, such as
+// the colours in a job's log, unless it is given.
+const printCodes = "--allow-escape-sequences"
+
+// runRead runs a read, and gives gh printCodes: what an action prints goes to a page or a tool, never to a terminal, where
+// such codes could do harm. A gh from before 2.97 does not know the option and says so before it asks for anything. It is
+// run without it then, and from then on, until it says that it wants it.
+func (m *Manager) runRead(ctx context.Context, act Act) (ActResult, *CallError) {
+	at := codesAt(act.Shown)
+	if at == 0 {
+		return runAct(ctx, act)
+	}
+	gh := act.Argv[0]
+	m.mu.Lock()
+	old := m.oldGH[gh]
+	m.mu.Unlock()
+	with := act
+	with.Argv = slices.Insert(slices.Clone(act.Argv), at, printCodes)
+	first, second, says := with, act, "unknown flag: "+printCodes
+	if old {
+		first, second, says = act, with, "pass "+printCodes
+	}
+	result, err := runAct(ctx, first)
+	if err != nil || result.Code == 0 || !strings.Contains(result.Stderr, says) {
+		return result, err
+	}
+	m.mu.Lock()
+	m.oldGH[gh] = !old
+	m.mu.Unlock()
+	return runAct(ctx, second)
+}
+
+// codesAt is where printCodes goes in a line: after the command of gh that takes it, or 0 for a line without a use for it.
+// JSON is never refused: gh writes the codes in it as letters.
+func codesAt(line []string) int {
+	if len(line) < 3 || programName(line[0]) != "gh" || hasAny(line, printCodes) {
+		return 0
+	}
+	switch line[1] + " " + line[2] {
+	case "pr diff", "gist view":
+		return 3
+	}
+	if line[1] != "api" || hasAny(line[2:], "graphql", "--jq", "-q", "--template", "-t", "--silent") {
+		return 0
+	}
+	return 2
 }
 
 // runAct runs an act and gives back what it printed.

@@ -6,7 +6,7 @@ import { DropdownMenuItem, DropdownMenuShortcut } from '@/components/ui/dropdown
 import { repoName, repoOf, working, type RunSummary } from '@/lib/forge'
 import { useRuns } from '@/lib/live'
 import { runTitle } from '@/lib/runview'
-import { RUN_STATES, runState } from '@/lib/status'
+import { runLook } from '@/lib/status'
 import { ago, useNow } from '@/lib/time'
 
 const MOST = 12
@@ -21,7 +21,7 @@ export function RunItems({ onPick }: { onPick(run: RunSummary): void }) {
   }, [runs.value])
   if (!list.length) return <DropdownMenuItem disabled>{runs.loading ? 'Reading the runs.' : 'forge lists no run.'}</DropdownMenuItem>
   return list.map((run) => {
-    const { lamp, word } = RUN_STATES[runState(run)]
+    const { lamp, word } = runLook(run)
     return (
       <DropdownMenuItem key={run.key} onClick={() => onPick(run)}>
         <Lamp state={lamp} label={word} />

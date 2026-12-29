@@ -377,7 +377,7 @@ function Parts({ theme }: { theme: 'dark' | 'light' }) {
           <Banner lamp={<Lamp state="red" decorative />} title="forge's data server stopped.">
             <span className="text-ink-2">The data server exited (exit status 1).</span> Trying again in 4 s.
           </Banner>
-          <CommandLine command="forge dash stop && forge dash open" />
+          <CommandLine command={['forge dash stop', 'forge dash open']} />
         </div>
       </Section>
 

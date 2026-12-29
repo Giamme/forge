@@ -129,8 +129,8 @@ describe('a repository', () => {
     expect(await git.tree(commit)).toHaveLength(3)
   })
   it('says what git says', async () => {
-    repo.commit(FIRST)
-    await expect(git.tree('0'.repeat(40))).rejects.toMatchObject({ kind: 'git', message: 'not a tree object' })
+    const { length } = repo.commit(FIRST)
+    await expect(git.tree('0'.repeat(length))).rejects.toMatchObject({ kind: 'git', message: 'not a tree object' })
     repo.git('update-ref', '-d', 'HEAD')
     expect(await git.commit('HEAD')).toBeNull()
   })

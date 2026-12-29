@@ -8,18 +8,22 @@ import { CommandDialogProvider } from '@/components/command-dialog'
 import { TitleTip } from '@/components/title-tip'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Toaster } from '@/components/ui/toast'
+import { beatAsOne } from '@/lib/beat'
 import { keepComposing } from '@/lib/composing'
 import { mendDrags } from '@/lib/drags'
 import { working as isWorking } from '@/lib/forge'
 import { LiveProvider, useAppStatus, useRuns, useSocketState } from '@/lib/live'
+import { heedMenuKey } from '@/lib/menu-key'
 import { inAll, needsOf, useAside, useFailedPlans } from '@/lib/needs'
 import { readOn } from '@/lib/page-keys'
 import { mendPastes } from '@/lib/pastes'
+import { mendPinches } from '@/lib/pinches'
 import { PrefsProvider, PrefsStore, usePref, usePrefsLoaded, usePrefsStore } from '@/lib/prefs'
 import { heedPresses } from '@/lib/pressed'
 import { newestFirst, useProjects, useProjectsAgain } from '@/lib/projects'
 import { isDone, SETUP_DONE_KEY } from '@/lib/setup'
 import type { Socket } from '@/lib/socket'
+import { useStartingAgain } from '@/lib/start-again'
 import { runState } from '@/lib/status'
 import { nameTab } from '@/lib/tab-key'
 import { useNow } from '@/lib/time'
@@ -119,11 +123,12 @@ function Desk({ ended }: { ended: number }) {
   usePalettes({ apply: true }) // applies the chosen theme's palette
   useAppearance() // and the text size and motion
   const gone = useAppGone(useSocketState())
+  const coming = useStartingAgain()
   if (!loaded) return <div className="h-full bg-desk" data-window-drag aria-busy="true" />
   return (
     <>
       <LoadedDesk layouts={layouts} gone={gone} />
-      <AppGone gone={gone} />
+      <AppGone gone={gone} coming={coming} />
       <AppUpdated />
       {ended > 0 && <PageEnded />}
     </>
@@ -153,7 +158,8 @@ function LoadedDesk({ layouts, gone }: { layouts: LayoutsStore; gone: Gone | nul
     place.current = { ask, project: root }
   }, [ask, root])
   const blocker = blockerOf(status)
-  const [setupDone] = usePref(SETUP_DONE_KEY, false, isDone)
+  const [setupDone] = usePref<boolean | undefined>(SETUP_DONE_KEY, undefined, isDone) // false: asked for again
+  const forRun = useSyncExternalStore(store.history.subscribe, () => store.forRun)
   // Counted from the live run list while the data server is up; unknown otherwise.
   const list = status?.data_server.state === 'up' ? runs.value?.runs : undefined
   const now = useNow(3_600_000) / 1000
@@ -194,7 +200,7 @@ function LoadedDesk({ layouts, gone }: { layouts: LayoutsStore; gone: Gone | nul
     const onPointer = () => delete root.dataset.keyboard
     // A panel in a window of its own has the same keys.
     const hear = (win: Window) => {
-      const stops = [keepComposing(win), mendDrags(win), mendPastes(win), nameTab(win), heedPresses(win), markWithin(win), watchTitles(win), readOn(win)]
+      const stops = [keepComposing(win), mendDrags(win), mendPastes(win), mendPinches(win), nameTab(win), heedPresses(win), heedMenuKey(win), markWithin(win), watchTitles(win), readOn(win), beatAsOne(win)]
       win.addEventListener('keydown', onKey)
       win.addEventListener('pointerdown', onPointer, true)
       return () => {
@@ -233,8 +239,9 @@ function LoadedDesk({ layouts, gone }: { layouts: LayoutsStore; gone: Gone | nul
     store.setProjects(newestFirst(projects).map((project) => project.id), Object.fromEntries(folders))
   }, [store, projects])
 
-  // Not when the settings could not be read: the setup would come back on every load.
-  const firstSteps = !setupDone && !blocker && !prefs.failed
+  // Who opened the app to watch a run sees the run: the setup comes the next time. Not when the settings could not be read
+  // either: it would come back on every load.
+  const firstSteps = !(setupDone ?? forRun) && !blocker && !prefs.failed
   useWindowMenu(store, { desk: !firstSteps && !blocker, waiting: waiting ?? 0, gone })
   if (firstSteps) {
     return (

@@ -1,0 +1,39 @@
+<!--
+title: Terminals in the app
+description: Terminals in the dashboard app: shells and agent sessions as tiles that keep running, views that follow a run with a tile for each task at work, and lamps that say whose turn it is.
+source: docs/dashboard.md
+area: terminals
+-->
+<h1>Terminals</h1>
+<p class="lede">Shells and agent sessions stand side by side as tiles, and keep running when you close the window. Follow a run, and each task at work gets a tile of its own.</p>
+<figure class="shot module">
+  <img class="in-dark" src="../assets/app/app-terminals.webp" width="1920" height="1200" alt="A view that follows a run: the sessions of its two tasks at work, each with a line to steer it, and a shell in the same repository where the tests pass.">
+  <img class="in-light" src="../assets/app/app-terminals-light.webp" width="1920" height="1200" alt="A view that follows a run: the sessions of its two tasks at work, each with a line to steer it, and a shell in the same repository where the tests pass.">
+  <figcaption><b>Follow a run</b><span>Two tasks at work, and a shell of your own beside them.</span></figcaption>
+</figure>
+
+<h2>Open one</h2>
+<p>An empty view offers a card for each harness on your computer and one for a shell, all in the folder named above them. <strong>+</strong> in the sidebar opens another, which takes half of the largest tile. Up to sixteen can be open at once.</p>
+<ul>
+  <li>Drag a tile to split, stack or move it. <strong>Tiles</strong> lays all of them out at once, such as one large with two stacked, and each change has its <strong>Undo</strong>.</li>
+  <li>Closing a tile leaves its terminal running, in the sidebar under the other sessions. <strong>End the terminal</strong> ends it, and asks first while something runs in it.</li>
+  <li>After the app has restarted, a tile offers <strong>Start again</strong>, as it was started.</li>
+</ul>
+
+<h2>Follow a run</h2>
+<p><strong>Follow a run</strong>, or <strong>Follow in Terminals</strong> on the run's page, makes a view with a tile for each task at work. Each shows the session and has a line to talk to that task. A task that ends dims, and <strong>Hide ended</strong> puts it out of sight.</p>
+
+<h2>Whose turn it is</h2>
+<p>The lamp beside a name says whether a harness works, has finished its turn, or asks you something. What asks stands under the bell too, so <kbd>Alt Shift A</kbd> brings you to the very terminal.</p>
+
+<h2>Good to know</h2>
+<dl class="terms">
+  <dt>Views</dt><dd><strong>Scratch</strong>, and those you make, each with its own tiles and its own address.</dd>
+  <dt>Shell</dt><dd>Settings has the one that a new terminal opens, on Windows also Git Bash.</dd>
+  <dt>Find</dt><dd><kbd>Ctrl Shift F</kbd>, or <kbd>Cmd F</kbd> on a Mac, begins at the newest match.</dd>
+  <dt>Links</dt><dd><kbd>Ctrl</kbd> or <kbd>Cmd</kbd> and a click open one in your browser.</dd>
+  <dt>Files</dt><dd>In the app's own window, drop a file on a terminal to write where it is. Nothing runs by that.</dd>
+  <dt>Writing</dt><dd><kbd>Shift Enter</kbd> begins a new line in a harness, without sending.</dd>
+  <dt>Reloading</dt><dd>A terminal goes on when the page reloads, with its newest 2 MB of output.</dd>
+</dl>
+<p>On the app's other pages the drawer at the foot holds a small Terminals panel. <kbd>Ctrl J</kbd> shows and hides it.</p>

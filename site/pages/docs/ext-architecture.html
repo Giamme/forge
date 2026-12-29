@@ -1,0 +1,37 @@
+<!--
+title: Architecture
+description: Architecture, an extension of Forge's dashboard app: your project as a map read from its code, flat or in 3D, with what a branch or a run changes in it, the ways through the code, layers and rules.
+source: docs/extensions.md
+area: extensions
+side: Architecture, built in
+-->
+<h1>Architecture</h1>
+<p class="lede">Your project as a map, read from its code: its parts, and what uses what, from the whole down to a line. It shows what a branch or a run does to that map.</p>
+<figure class="shot module">
+  <img class="in-dark" src="../assets/app/ext-architecture.webp" width="1440" height="900" alt="Architecture: a project as a map of its parts with the lines between them, and its layers and rules on the right.">
+  <img class="in-light" src="../assets/app/ext-architecture-light.webp" width="1440" height="900" alt="Architecture: a project as a map of its parts with the lines between them, and its layers and rules on the right.">
+  <figcaption><b>The map</b><span>What uses something stands above what it uses.</span></figcaption>
+</figure>
+
+<h2>Read the map</h2>
+<p>Scroll to zoom: a folder opens to its parts, a file to its functions, and a function to its code. A press on a part lights up what it uses and what uses it. A press on a line lists the places in the code. The databases, services and programs that the project talks to are on the map too.</p>
+<dl class="terms">
+  <dt>In 3D</dt><dd><kbd>D</kbd> stands the map up. The height of a block says how large it is, how much uses it, or how often it changes.</dd>
+  <dt>Flows</dt><dd>Follow a page, an address or a command from function to function, down to the tables it reads. <kbd>K</kbd> plays it on the map.</dd>
+  <dt>What a change reaches</dt><dd><kbd>W</kbd> on a file or a function shows who would feel a change of it, and which tests would notice.</dd>
+  <dt>How it grew</dt><dd><kbd>G</kbd> plays the life of the project, from its first code to now.</dd>
+  <dt>Health</dt><dd>Broken rules, circles, and files that too much goes through. Each says what it costs, and <strong>Mend it with a run</strong> starts one.</dd>
+</dl>
+
+<h2>What a change does to it</h2>
+<p><kbd>C</kbd> compares two versions: branches, commits, runs, or your files as they are now. New parts and links are green and those that are gone red, and the list begins with what goes against a rule or closes a circle.</p>
+<p>Every run has an <strong>Architecture</strong> tab that does this for its work. A mark on its row says when a rule broke, and the bell tells you when the run ends.</p>
+
+<h2>Say what it should be</h2>
+<p>The code shows what uses what. You and your AI say the rest: what a part is for, the layers and who may use whom, and rules such as "Only Storage uses PostgreSQL". It is all one file of the repository, <code>docs/architecture/map.json</code>, so git keeps it and a change of it is a small diff.</p>
+
+<h2>With the Architect</h2>
+<p>The Architect has 22 tools. It follows a way through the code, asks who would feel a change, tells what two versions differ in, and writes names, layers and rules, each as one step that you can take back.</p>
+
+<h2>What it reads</h2>
+<p>More than twenty-five languages, among them JavaScript, TypeScript, Python, Go, Rust, Java, C#, PHP, Ruby, Swift and Kotlin, with their frameworks' pages and templates. It reads them from git, at any commit, runs nothing of the project, and sends nothing away. What a program puts together only while it runs, it cannot see: write such a link down by hand.</p>

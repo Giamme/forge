@@ -141,11 +141,15 @@ describe('the table of All runs', () => {
     expect(grid().querySelector('[data-group="payments-api"]')).toHaveTextContent('payments-api 31 at work1 needs you')
   })
 
-  it('tells a run that is in main from one that waits to be taken in', async () => {
+  it('tells a run that is in main from one that waits to be taken in, and from one that did not get in', async () => {
     const done = { counts: { MERGED: 2 }, final_review: 'PASS', verification_status: 'PASS' } as const
-    await renderBoth({}, [runSummary({ key: 'waits', goal: 'One', ...done }), runSummary({ key: 'taken', goal: 'Two', ...done, landed: { branch: 'main', at: 1 } })])
+    await renderBoth({}, [
+      runSummary({ key: 'waits', goal: 'One', ...done }),
+      runSummary({ key: 'taken', goal: 'Two', ...done, landed: { branch: 'main', at: 1 } }),
+      runSummary({ key: 'kept', goal: 'Three', ...done, not_taken: { branch: 'main', state: 'checks', at: 1 } }),
+    ])
     const states = lines().slice(1).map((key) => within(grid().querySelector<HTMLElement>(`[data-row="${key}"]`)!).getAllByRole('gridcell').map((cell) => cell.textContent))
-    expect(states.map((cells) => cells.filter((text) => text === 'Finished' || text === 'In main'))).toEqual(expect.arrayContaining([['Finished'], ['In main']]))
+    expect(states.map((cells) => cells.filter((text) => ['Finished', 'In main', 'Not in main'].includes(text ?? '')))).toEqual(expect.arrayContaining([['Finished'], ['In main'], ['Not in main']]))
   })
 
   it('groups by state or by day, or not at all, and folds a heading; both are kept', async () => {
@@ -318,6 +322,7 @@ describe('Selected run', () => {
     detail.tasks[0] = task({ attempts_total: 2, findings: { P0: 0, P1: 1, P2: 2, P3: 0, unlabelled: 0, plausible: 0, confirmed: 3, worst: 'P1' } })
     m.send('run:k1', detail)
     expect(screen.getByRole('heading', { name: 'Add auth: middleware, token model, login route, and docs' })).toBeInTheDocument()
+    expect(screen.getByText('Running').parentElement).toHaveTextContent(/^Running · payments-api · /)
     const totals = screen.getByLabelText('Run totals')
     expect(within(totals).getByText('tasks').nextElementSibling).toHaveTextContent('2')
     expect(within(totals).getByText('tries').nextElementSibling).toHaveTextContent('4')

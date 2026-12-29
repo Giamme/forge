@@ -1,6 +1,6 @@
 // world.mjs: a GitHub of its own, for the stand-in gh: one invented repository (shop.mjs) that answers gh's
-// commands as gh 2.89 writes them, and that changes when a command changes it. It reaches no network and uses
-// nothing of Node, so the extension's own tests and its demo page run it too.
+// commands as gh 2.89 writes them, with a terminal's codes as from 2.97 on (guarded), and that changes when a command
+// changes it. It reaches no network and uses nothing of Node, so the extension's own tests and its demo page run it too.
 import { ACTION_COMMANDS, ACTION_ROUTES, jobsOf, notesOf, stateOf, suiteOf } from './actions.mjs'
 import { Failed } from './failed.mjs'
 import { answer } from './graphql.mjs'
@@ -107,6 +107,7 @@ const LATER = [
   [/^run cancel .*--force/, 'unknown flag: --force\n\nUsage:  gh run cancel <run-id> [flags]'],
   [/ --remove-milestone/, 'unknown flag: --remove-milestone\n\nUsage:  gh issue edit {<numbers> | <urls>} [flags]'],
   [/ --json \S*(baseRefOid|closingIssuesReferences|stateReason|isPinned)/, 'Unknown JSON field: "baseRefOid"'],
+  [/ --allow-escape-sequences/, 'unknown flag: --allow-escape-sequences\n\nUsage:  gh api <endpoint> [flags]'],
 ]
 // failing is how a command ends in a mode, or nothing. In "too much" GitHub is in time only for ten things at once.
 function failing(mode, args) {
@@ -646,7 +647,7 @@ const repoView = ({ data, slug, url }) => ({
 // split reads gh's arguments: the words, and its flags with what follows them.
 function split(args) {
   const [words, flags] = [[], {}]
-  const alone = /^--(auto|squash|merge|rebase|undo|disable-auto|remove-milestone|failed|log|log-failed|all|debug|draft|force|include)$/
+  const alone = /^--(auto|squash|merge|rebase|undo|disable-auto|remove-milestone|failed|log|log-failed|all|debug|draft|force|include|allow-escape-sequences)$/
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]
     if (!arg.startsWith('-')) words.push(arg)
@@ -855,6 +856,14 @@ function fieldsOf({ f = [], F = [] }, stdin) {
   return Object.fromEntries([...f.map(parts), ...F.map(parts).map(([name, value]) => [name, typed(value)])])
 }
 
+// guarded is an answer that is no JSON as gh hands it on. One with a terminal's codes in it, such as the colours of a log,
+// it refuses since 2.97, unless it is told to print them; the headers that --include asks for are written by then.
+const CODES = /[\u001b\u0080-\u009f]/ // eslint-disable-line no-control-regex
+function guarded(w, said, flags) {
+  if (w.data.mode === 'old' || flags['allow-escape-sequences'] || !CODES.test(said)) return said
+  throw new Failed('the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway', 1, flags.include ? said.slice(0, said.indexOf('\r\n\r\n') + 4) : '')
+}
+
 function api(w, [path], flags, stdin) {
   if (path === 'graphql') {
     const { query, ...own } = fieldsOf(flags, stdin)
@@ -869,6 +878,7 @@ function api(w, [path], flags, stdin) {
     const at = kind === method && pattern.exec(rest)
     if (!at) continue
     const said = does(w, at.slice(1).map(decodeURIComponent), { read, flags, path, page: Number(/[?&]page=(\d+)/.exec(path)?.[1] ?? 1), size: Number(/[?&]per_page=(\d+)/.exec(path)?.[1] ?? 30), ref: decodeURIComponent(/[?&]ref=([^&]+)/.exec(path)?.[1] ?? 'main') }) ?? ''
+    if (/\/logs$/.test(rest) || [flags.H].flat().includes('Accept: application/vnd.github.diff')) return guarded(w, said, flags)
     return flags.jq ? `${jq(flags.jq, JSON.parse(said))}\n` : said
   }
   throw missing()

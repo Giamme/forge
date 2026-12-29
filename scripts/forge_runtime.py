@@ -873,16 +873,8 @@ def settle(log: str, grace: str, pid: str, quick: str = '') -> None:
     poll = min(SETTLE_POLL_S, max(min(waits) / 4, 0.05))
     size, since, verdict = None, time.monotonic(), None   # verdict: (settled, background open) of this size
     while True:
-        if forge_proc.IS_WINDOWS:
-            if not forge_proc.pid_alive(target):
-                sys.exit(1)
-        else:
-            try:
-                os.kill(target, 0)
-            except ProcessLookupError:
-                sys.exit(1)
-            except PermissionError:
-                pass
+        if not forge_proc.pid_alive(target):
+            sys.exit(1)
         try:
             now = os.stat(log).st_size
         except OSError:

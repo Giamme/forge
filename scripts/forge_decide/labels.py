@@ -32,9 +32,8 @@ from __future__ import annotations
 from collections import defaultdict
 import json
 from pathlib import Path
-import sqlite3
 
-from forge_dataset import dataset_dir
+from forge_dataset import dataset_dir, for_reading
 from forge_dataset import export
 from forge_decide import sites
 
@@ -44,7 +43,7 @@ def _open_store() -> export.Store | None:
     path = dataset_dir() / 'dataset.sqlite'
     if not path.is_file():
         return None
-    db = sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True, timeout=5)
+    db = for_reading(path, 5)
     try:
         return export.Store(db)
     finally:

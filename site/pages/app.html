@@ -1,0 +1,305 @@
+<!--
+title: Forge, the dashboard app
+description: Forge is a desktop app for macOS, Linux and Windows: write what you want, approve the plan, follow each task as it is built and reviewed, and take the checked work into your branch. On your computer alone.
+-->
+<section class="app-hero">
+  <div class="app-hero-inner">
+    <div class="app-hero-text">
+      <p class="app-name"><svg viewBox="2 2 20 20" aria-hidden="true"><path d="M12 11.9v9.6l-8.5-4.7V7.2z" fill="#c96a10"/><path d="M12 2.5l8.5 4.7-8.5 4.7-8.5-4.7z" fill="#ffcb98"/><path d="M12 11.9l8.5-4.7v9.6L12 21.5z" fill="#ff9d3c"/></svg><span>Forge<small>for macOS, Linux and Windows</small></span></p>
+      <h1>From a sentence to your branch, in one window</h1>
+      <p class="lede">Say what you want. Read the plan and approve it. Watch each task being built and reviewed, and take the work in once your checks pass.</p>
+      <div class="install">
+        <code><span class="p">$ </span><span class="nw">forge dash install</span></code>
+        <button class="key" type="button" data-copy="forge dash install">Copy</button>
+      </div>
+      <p class="app-hero-note">No forge yet? <a href="docs/install.html">Install it first</a>. It works the same without the app.</p>
+      <div class="intro-keys">
+        <a class="key is-primary" href="docs/app-install.html">Get the app</a>
+        <a class="key" href="docs/dashboard.html">Read its docs</a>
+      </div>
+    </div>
+    <div class="app-hero-shot">
+<figure class="shot module">
+  <img class="in-dark" src="assets/app/app-tasks.webp" width="1920" height="1200" loading="lazy" alt="Forge with a run at work: its stages from goal to shipped, eight tasks with the model that builds each, the picked task beside them, and its reviewer&#x27;s session below.">
+  <img class="in-light" src="assets/app/app-tasks-light.webp" width="1920" height="1200" loading="lazy" alt="Forge with a run at work: its stages from goal to shipped, eight tasks with the model that builds each, the picked task beside them, and its reviewer&#x27;s session below.">
+</figure>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="route">
+  <div class="band-inner">
+    <div class="band-head">
+      <h2>Six stages, and you decide at two of them</h2>
+      <p class="lede">You approve the plan, and you take the result in. In between, the page of the run says in one sentence where it stands, and what it needs from you, if anything.</p>
+    </div>
+    <ol class="route">
+      <li>
+        <div class="route-text"><h3><span class="lamp"></span>Goal</h3><p>Write what should change, and how you will know that it works. Not sure yet? Talk it over with a model first: it reads your repository, asks what is unclear, and drafts the goal.</p><a href="docs/app-new-run.html">Start a run</a></div>
+<figure class="shot module">
+  <img class="in-dark" src="assets/app/app-goal.webp" width="1368" height="856" loading="lazy" alt="The box for a new goal, with two sentences in it, the repository, the profile and the planner below them, and the keys Talk it over and Plan it.">
+  <img class="in-light" src="assets/app/app-goal-light.webp" width="1368" height="856" loading="lazy" alt="The box for a new goal, with two sentences in it, the repository, the profile and the planner below them, and the keys Talk it over and Plan it.">
+</figure>
+      </li>
+      <li>
+        <div class="route-text"><h3><span class="lamp"></span>Plan</h3><p>forge splits a large goal into tasks. Each one shows the model that builds it, the one that reviews it, its files, and what its agent will be told.</p><a href="docs/app-new-run.html">What a plan shows</a></div>
+<figure class="shot module">
+  <img class="in-dark" src="assets/app/app-waves.webp" width="1388" height="868" loading="lazy" alt="A plan of six tasks in four waves, and the first task in full: its models, what waits for it, its file, and what its dwarf is told.">
+  <img class="in-light" src="assets/app/app-waves-light.webp" width="1388" height="868" loading="lazy" alt="A plan of six tasks in four waves, and the first task in full: its models, what waits for it, its file, and what its dwarf is told.">
+</figure>
+      </li>
+      <li class="is-you">
+        <div class="route-text"><h3><span class="lamp"></span>Approval <em>You</em></h3><p>Swap a model, edit the goal, or have it planned again. Nothing runs before you approve, and the exact command stands beside the key.</p></div>
+<figure class="shot module">
+  <img class="in-dark" src="assets/app/app-approve.webp" width="1388" height="144" loading="lazy" alt="The foot of a plan: it starts with two of six tasks, then up to three at once, the command it runs, and the key Approve and run.">
+  <img class="in-light" src="assets/app/app-approve-light.webp" width="1388" height="144" loading="lazy" alt="The foot of a plan: it starts with two of six tasks, then up to three at once, the command it runs, and the key Approve and run.">
+</figure>
+      </li>
+      <li>
+        <div class="route-text"><h3><span class="lamp"></span>Work</h3><p>Tasks that share no files are built at the same time, each in a worktree of its own. Watch them on the map, read what an agent is doing, and tell it something while it works.</p><a href="docs/app-run.html">Follow a run</a></div>
+<figure class="shot module">
+  <img class="in-dark" src="assets/app/app-work.webp" width="1388" height="868" loading="lazy" alt="The run as a plate in 3D: merged tasks are green blocks, the two at work are amber, and what is still to come lies dark.">
+  <img class="in-light" src="assets/app/app-work-light.webp" width="1388" height="868" loading="lazy" alt="The run as a plate in 3D: merged tasks are green blocks, the two at work are amber, and what is still to come lies dark.">
+</figure>
+      </li>
+      <li>
+        <div class="route-text"><h3><span class="lamp"></span>Review</h3><p>A second model reads the real diff. What it finds stands under the line it is about, and what is serious goes back to be mended before anything is merged.</p><a href="docs/reviews.html">Reviews and retries</a></div>
+<figure class="shot module">
+  <img class="in-dark" src="assets/app/app-review.webp" width="1388" height="868" loading="lazy" alt="A new file in the diff, with a finding of severity P3 under the line it is about: the 30-day lifetime could come from settings.">
+  <img class="in-light" src="assets/app/app-review-light.webp" width="1388" height="868" loading="lazy" alt="A new file in the diff, with a finding of severity P3 under the line it is about: the 30-day lifetime could come from settings.">
+</figure>
+      </li>
+      <li class="is-you">
+        <div class="route-text"><h3><span class="lamp"></span>Shipped <em>You</em></h3><p>forge merges the run with a copy of your branch and runs your checks on both together. Your branch moves only when they pass, and only when you say so.</p><a href="docs/app-run.html#take-it-in">Into your branch</a></div>
+<figure class="shot module">
+  <img class="in-dark" src="assets/app/app-shipped.webp" width="1388" height="868" loading="lazy" alt="The question before a finished run goes into main: what will happen, a box to have it reviewed as a whole first, and the exact command.">
+  <img class="in-light" src="assets/app/app-shipped-light.webp" width="1388" height="868" loading="lazy" alt="The question before a finished run goes into main: what will happen, a box to have it reviewed as a whole first, and the exact command.">
+</figure>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="band" id="tour">
+  <div class="band-inner">
+    <div class="band-head">
+      <h2>Everything your runs need, a key apart</h2>
+      <p class="lede">These are the areas on the app's own bar. Press one to look inside.</p>
+    </div>
+    <div class="tour module" data-tour>
+      <div class="tour-bar" role="tablist" aria-label="Areas of the app">
+        <button type="button" role="tab" id="tab-new" aria-controls="area-new" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>New run</span><kbd>Alt Shift N</kbd></button>
+        <button type="button" role="tab" id="tab-home" aria-controls="area-home" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8.5a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/></svg><span>Home</span><kbd>Ctrl 1</kbd></button>
+        <button type="button" role="tab" id="tab-runs" aria-controls="area-runs" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg><span>Runs</span><kbd>Ctrl 2</kbd></button>
+        <button type="button" role="tab" id="tab-projects" aria-controls="area-projects" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7a1 1 0 0 1 1-1h4.6l2 2h8.4a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/></svg><span>Projects</span><kbd>Ctrl 3</kbd></button>
+        <button type="button" role="tab" id="tab-terminals" aria-controls="area-terminals" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M7 10l3 2.5L7 15M12.5 15H17"/></svg><span>Terminals</span><kbd>Ctrl 4</kbd></button>
+        <button type="button" role="tab" id="tab-library" aria-controls="area-library" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7l8-3.5L20 7l-8 3.5z"/><path d="M4 12l8 3.5 8-3.5M4 16.5L12 20l8-3.5"/></svg><span>Library</span><kbd>Ctrl 5</kbd></button>
+        <button type="button" role="tab" id="tab-extensions" aria-controls="area-extensions" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/><path d="M16.5 3.5l3.5 3.5-3.5 3.5L13 7z"/></svg><span>Extensions</span><kbd>Ctrl 6</kbd></button>
+        <button type="button" role="tab" id="tab-workspaces" aria-controls="area-workspaces" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15M9.5 12h11"/></svg><span>Workspaces</span><kbd>Ctrl 7</kbd></button>
+        <button type="button" role="tab" id="tab-settings" aria-controls="area-settings" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span>Settings</span><kbd>Ctrl ,</kbd></button>
+      </div>
+      <div class="tour-view">
+        <div class="tour-area" role="tabpanel" id="area-new" aria-labelledby="tab-new">
+<figure class="shot module">
+  <img class="in-dark" src="assets/app/app-new.webp" width="1920" height="1200" loading="lazy" alt="The New run page: a goal in two sentences, what happens next as six stages, and earlier goals to start from.">
+  <img class="in-light" src="assets/app/app-new-light.webp" width="1920" height="1200" loading="lazy" alt="The New run page: a goal in two sentences, what happens next as six stages, and earlier goals to start from.">
+  <figcaption><b>Begin with a sentence</b><span>A goal, a repository, a key. Or a talk with a model that reads your code first. <a href="docs/app-new-run.html">Read more<span class="sr"> about New run</span></a></span></figcaption>
+</figure>
+        </div>
+        <div class="tour-area" role="tabpanel" id="area-home" aria-labelledby="tab-home">
+<figure class="shot module">
+  <img class="in-dark" src="assets/app/app-home.webp" width="1920" height="1200" loading="lazy" alt="Home: a box for the next goal, four things that wait for a person, the recent results, and the runs at work beside them.">
+  <img class="in-light" src="assets/app/app-home-light.webp" width="1920" height="1200" loading="lazy" alt="Home: a box for the next goal, four things that wait for a person, the recent results, and the runs at work beside them.">
+  <figcaption><b>What waits, and what is at work</b><span>Answer what needs you in its own row, and see how the runs of the last weeks ended. <a href="docs/dashboard.html">Read more<span class="sr"> about Home</span></a></span></figcaption>
+</figure>
+        </div>
+        <div class="tour-area" role="tabpanel" id="area-runs" aria-labelledby="tab-runs">
+<figure class="shot module">
+  <img class="in-dark" src="assets/app/app-runs.webp" width="1920" height="1200" loading="lazy" alt="All runs in a table by repository, each with its state, its tasks, its review and its checks, and the picked one beside them.">
+  <img class="in-light" src="assets/app/app-runs-light.webp" width="1920" height="1200" loading="lazy" alt="All runs in a table by repository, each with its state, its tasks, its review and its checks, and the picked one beside them.">
+  <figcaption><b>Every run, in every repository</b><span>As a table, or as a cloud in 3D. Press one, and it opens with its tasks, its map and its changes. <a href="docs/app-run.html">Read more<span class="sr"> about Runs</span></a></span></figcaption>
+</figure>
+        </div>
+        <div class="tour-area" role="tabpanel" id="area-projects" aria-labelledby="tab-projects">
+<figure class="shot module">
+  <img class="in-dark" src="assets/app/app-findings.webp" width="1920" height="1200" loading="lazy" alt="The open findings of a project by severity and by file, with the run and the reviewer that found each.">
+  <img class="in-light" src="assets/app/app-findings-light.webp" width="1920" height="1200" loading="lazy" alt="The open findings of a project by severity and by file, with the run and the reviewer that found each.">
+  <figcaption><b>What is still open</b><span>Findings that nobody settled, what forge learned about the project, and the worktrees that runs left. <a href="docs/app-projects.html">Read more<span class="sr"> about Projects</span></a></span></figcaption>
+</figure>
+        </div>
+        <div class="tour-area" role="tabpanel" id="area-terminals" aria-labelledby="tab-terminals">
+<figure class="shot module">
+  <img class="in-dark" src="assets/app/app-terminals.webp" width="1920" height="1200" loading="lazy" alt="A view that follows a run: the sessions of two tasks at work, and a shell in the same repository where the tests pass.">
+  <img class="in-light" src="assets/app/app-terminals-light.webp" width="1920" height="1200" loading="lazy" alt="A view that follows a run: the sessions of two tasks at work, and a shell in the same repository where the tests pass.">
+  <figcaption><b>Your sessions, side by side</b><span>Shells and agent sessions keep running when you close the window. Follow a run, and each task at work gets a tile with a line to steer it. <a href="docs/app-terminals.html">Read more<span class="sr"> about Terminals</span></a></span></figcaption>
+</figure>
+        </div>
+        <div class="tour-area" role="tabpanel" id="area-library" aria-labelledby="tab-library">
+<figure class="shot module">
+  <img class="in-dark" src="assets/app/app-models.webp" width="1920" height="1200" loading="lazy" alt="How each model did on your own runs, by difficulty, and the picked model in full.">
+  <img class="in-light" src="assets/app/app-models-light.webp" width="1920" height="1200" loading="lazy" alt="How each model did on your own runs, by difficulty, and the picked model in full.">
+  <figcaption><b>Which model is worth it, on your code</b><span>First tries that passed, for each model and each difficulty. With your profiles, skills and agents, and the harnesses kept up to date. <a href="docs/app-library.html">Read more<span class="sr"> about Library</span></a></span></figcaption>
+</figure>
+        </div>
+        <div class="tour-area" role="tabpanel" id="area-extensions" aria-labelledby="tab-extensions">
+<figure class="shot module">
+  <img class="in-dark" src="assets/app/app-card.webp" width="1920" height="1200" loading="lazy" alt="The card of the GitHub extension before it is on: what it sees, the programs it runs, and each change it could make as its exact command.">
+  <img class="in-light" src="assets/app/app-card-light.webp" width="1920" height="1200" loading="lazy" alt="The card of the GitHub extension before it is on: what it sees, the programs it runs, and each change it could make as its exact command.">
+  <figcaption><b>Read the card, then allow it</b><span>An extension lists every command, host and folder it may use. It stays off until you accept that. <a href="docs/extensions.html">Read more<span class="sr"> about Extensions</span></a></span></figcaption>
+</figure>
+        </div>
+        <div class="tour-area" role="tabpanel" id="area-workspaces" aria-labelledby="tab-workspaces">
+<figure class="shot module">
+  <img class="in-dark" src="assets/app/app-desk.webp" width="1920" height="1200" loading="lazy" alt="A workspace named Review desk: a diff with a finding under its line, the checks and the files beside it, and a terminal below.">
+  <img class="in-light" src="assets/app/app-desk-light.webp" width="1920" height="1200" loading="lazy" alt="A workspace named Review desk: a diff with a finding under its line, the checks and the files beside it, and a terminal below.">
+  <figcaption><b>A page of your own</b><span>Any panels, in any arrangement, under a name. Six are ready to use, and this one is for reading changes. <a href="docs/app-workspaces.html">Read more<span class="sr"> about Workspaces</span></a></span></figcaption>
+</figure>
+        </div>
+        <div class="tour-area" role="tabpanel" id="area-settings" aria-labelledby="tab-settings">
+<figure class="shot module">
+  <img class="in-dark" src="assets/app/app-settings.webp" width="1920" height="1200" loading="lazy" alt="The settings: light or dark, the interface size, motion, and four themes as small pictures.">
+  <img class="in-light" src="assets/app/app-settings-light.webp" width="1920" height="1200" loading="lazy" alt="The settings: light or dark, the interface size, motion, and four themes as small pictures.">
+  <figcaption><b>In words, with a way back</b><span>What you changed has a key that puts it back. forge's own configuration is here too, each change with its command. <a href="docs/app-settings.html">Read more<span class="sr"> about Settings</span></a></span></figcaption>
+</figure>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="needs-you">
+  <div class="band-inner needs">
+    <div>
+      <h2>Leave it alone, and it calls you</h2>
+      <p class="lede">A run can take an hour, and you need not watch it. What waits for a person collects in one place, across all of your projects.</p>
+      <dl class="needs-list">
+        <dt>Answered where it stands</dt><dd>A question has its field and a decision has its keys, right in the list. The run goes on from there.</dd>
+        <dt>Told once</dt><dd>The bell, and your system's notifications if you turn them on, tell each thing one time.</dd>
+        <dt>One key through all of it</dt><dd><kbd>Alt Shift A</kbd> goes from one thing that waits to the next: a task, a plan, a terminal where an agent asks.</dd>
+      </dl>
+    </div>
+<figure class="shot module">
+  <img class="in-dark" src="assets/app/app-needs.webp" width="1712" height="940" loading="lazy" alt="Four things that need a person: a question with a field for the answer, a decision on a task that used all of its tries, a step outside forge, and a plan that is ready.">
+  <img class="in-light" src="assets/app/app-needs-light.webp" width="1712" height="940" loading="lazy" alt="Four things that need a person: a question with a field for the answer, a decision on a task that used all of its tries, a step outside forge, and a plan that is ready.">
+</figure>
+  </div>
+</section>
+
+<section class="band" id="extensions">
+  <div class="band-inner">
+    <div class="band-head">
+      <h2>Eight more apps, inside this one</h2>
+      <p class="lede">Each has a page, tools of its own, and an AI beside it that works on the same thing as you. What it draws or writes there can be taken back, step by step. None does anything until you have read its card and allowed it.</p>
+    </div>
+    <div class="ext-grid">
+<figure class="shot module">
+  <img class="in-dark" src="assets/app/ext-design.webp" width="1440" height="900" loading="lazy" alt="Design: a shop&#x27;s home page picked on the canvas, with its layers, its styles and the Designer&#x27;s chat.">
+  <img class="in-light" src="assets/app/ext-design-light.webp" width="1440" height="900" loading="lazy" alt="Design: a shop&#x27;s home page picked on the canvas, with its layers, its styles and the Designer&#x27;s chat.">
+  <figcaption><b><a href="docs/ext-design.html">Design</a></b><span>Draw your screens. A board is plain HTML and CSS, so a run builds from it.</span></figcaption>
+</figure>
+<figure class="shot module">
+  <img class="in-dark" src="assets/app/ext-architecture.webp" width="1440" height="900" loading="lazy" alt="Architecture: a project as a map of its parts, with the lines between them.">
+  <img class="in-light" src="assets/app/ext-architecture-light.webp" width="1440" height="900" loading="lazy" alt="Architecture: a project as a map of its parts, with the lines between them.">
+  <figcaption><b><a href="docs/ext-architecture.html">Architecture</a></b><span>Your code as a map, and what a run does to it.</span></figcaption>
+</figure>
+<figure class="shot module">
+  <img class="in-dark" src="assets/app/ext-svg.webp" width="1240" height="775" loading="lazy" alt="SVG Studio: the labels, logos and icons of a project on one wall.">
+  <img class="in-light" src="assets/app/ext-svg-light.webp" width="1240" height="775" loading="lazy" alt="SVG Studio: the labels, logos and icons of a project on one wall.">
+  <figcaption><b><a href="docs/ext-svg.html">SVG Studio</a></b><span>Every icon and logo on one wall, and an editor for each.</span></figcaption>
+</figure>
+<figure class="shot module">
+  <img class="in-dark" src="assets/app/ext-github.webp" width="1240" height="775" loading="lazy" alt="GitHub: the pull requests by what they wait for, and one of them open.">
+  <img class="in-light" src="assets/app/ext-github-light.webp" width="1240" height="775" loading="lazy" alt="GitHub: the pull requests by what they wait for, and one of them open.">
+  <figcaption><b><a href="docs/ext-github.html">GitHub</a></b><span>Pull requests and issues. Any issue can become a run.</span></figcaption>
+</figure>
+<figure class="shot module">
+  <img class="in-dark" src="assets/app/ext-ci.webp" width="1240" height="775" loading="lazy" alt="CI: a failed run that begins with its reason.">
+  <img class="in-light" src="assets/app/ext-ci-light.webp" width="1240" height="775" loading="lazy" alt="CI: a failed run that begins with its reason.">
+  <figcaption><b><a href="docs/ext-ci.html">CI</a></b><span>Why it failed, since when, and a run that mends it.</span></figcaption>
+</figure>
+<figure class="shot module">
+  <img class="in-dark" src="assets/app/ext-imagine.webp" width="1240" height="775" loading="lazy" alt="Imagine: the pictures it drew from words, day by day.">
+  <img class="in-light" src="assets/app/ext-imagine-light.webp" width="1240" height="775" loading="lazy" alt="Imagine: the pictures it drew from words, day by day.">
+  <figcaption><b><a href="docs/ext-imagine.html">Imagine</a></b><span>Pictures from words, on your own graphics card.</span></figcaption>
+</figure>
+<figure class="shot module">
+  <img class="in-dark" src="assets/app/ext-speak.webp" width="1240" height="775" loading="lazy" alt="Speak: a script for two voices, each line with its sound.">
+  <img class="in-light" src="assets/app/ext-speak-light.webp" width="1240" height="775" loading="lazy" alt="Speak: a script for two voices, each line with its sound.">
+  <figcaption><b><a href="docs/ext-speak.html">Speak</a></b><span>Ten voices on your computer, for scripts and for news of your runs.</span></figcaption>
+</figure>
+<figure class="shot module">
+  <img class="in-dark" src="assets/app/ext-model.webp" width="1240" height="775" loading="lazy" alt="Model: a small robot put together from shapes.">
+  <img class="in-light" src="assets/app/ext-model-light.webp" width="1240" height="775" loading="lazy" alt="Model: a small robot put together from shapes.">
+  <figcaption><b><a href="docs/ext-model.html">Model</a></b><span>3D models from shapes, out as a <code>.glb</code>.</span></figcaption>
+</figure>
+    </div>
+    <p class="band-more"><a href="docs/extensions.html">What an extension may do</a> <a href="docs/ext-make.html">Make one, or have your AI make one</a></p>
+  </div>
+</section>
+
+<section class="band" id="themes">
+  <div class="band-inner">
+    <div class="band-head">
+      <h2>Four looks, and any other you can describe</h2>
+      <p class="lede">Each theme has its own colours and its own shapes, in light and in dark. Change one until it is yours, or describe a look and let an AI write it.</p>
+    </div>
+    <div class="looks" data-looks>
+      <div class="looks-stack module">
+        <div class="look look-forge shot">
+          <img class="in-dark" src="assets/app/app-theme-forge.webp" width="1375" height="860" loading="lazy" alt="A run in the Forge theme.">
+          <img class="in-light" src="assets/app/app-theme-forge-light.webp" width="1375" height="860" loading="lazy" alt="A run in the Forge theme.">
+        </div>
+        <div class="look look-slate shot">
+          <img class="in-dark" src="assets/app/app-theme-slate.webp" width="1375" height="860" loading="lazy" alt="A run in the Slate theme.">
+          <img class="in-light" src="assets/app/app-theme-slate-light.webp" width="1375" height="860" loading="lazy" alt="A run in the Slate theme.">
+        </div>
+        <div class="look look-ember shot">
+          <img class="in-dark" src="assets/app/app-theme-ember.webp" width="1375" height="860" loading="lazy" alt="A run in the Ember theme.">
+          <img class="in-light" src="assets/app/app-theme-ember-light.webp" width="1375" height="860" loading="lazy" alt="A run in the Ember theme.">
+        </div>
+        <div class="look look-quiet shot">
+          <img class="in-dark" src="assets/app/app-theme-quiet.webp" width="1375" height="860" loading="lazy" alt="A run in the Quiet theme.">
+          <img class="in-light" src="assets/app/app-theme-quiet-light.webp" width="1375" height="860" loading="lazy" alt="A run in the Quiet theme.">
+        </div>
+      </div>
+      <div class="looks-keys" role="group" aria-label="Themes">
+        <button type="button" data-look="forge" aria-pressed="false"><b>Forge</b><span>Green-black steel, a cream accent</span></button>
+        <button type="button" data-look="slate" aria-pressed="false"><b>Slate</b><span>Cool blue-grey, rounder corners</span></button>
+        <button type="button" data-look="ember" aria-pressed="false"><b>Ember</b><span>Warm charcoal and sand, square corners</span></button>
+        <button type="button" data-look="quiet" aria-pressed="false"><b>Quiet</b><span>Neutral greys, the roundest corners</span></button>
+      </div>
+    </div>
+    <p class="band-more"><a href="docs/app-settings.html#themes">Themes, and how to make one</a></p>
+  </div>
+</section>
+
+<section class="band" id="yours">
+  <div class="band-inner">
+    <div class="band-head">
+      <h2>It does nothing that you did not see first</h2>
+    </div>
+    <dl class="facts app-facts">
+      <div><dt>Every change is a command</dt><dd>You read it in full, then you confirm it, or copy it and run it yourself. <a href="docs/app-settings.html#read-only">Read-only mode</a> turns every change off.</dd></div>
+      <div><dt>On your computer alone</dt><dd>No account and no telemetry. The app listens on your computer's own address only. <a href="docs/app-privacy.html">What does leave it</a> fits in three lines.</dd></div>
+      <div><dt>Newer when you say so</dt><dd>Forge says when a newer version is out, and brings it once you agree. It waits for runs at work, and starts again on the page where you were.</dd></div>
+      <div><dt>Yours to arrange</dt><dd>Drag any panel, with undo. Keep a page of your own as a <a href="docs/app-workspaces.html">workspace</a>. Every action has a key, and <kbd>Ctrl K</kbd> finds the rest.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="close">
+  <div class="close-inner">
+    <div>
+      <h2>Open it on your next goal</h2>
+      <p>The first launch finds the agent CLIs on your computer, offers to link forge into them, and shows which models you can run.</p>
+      <div class="close-keys"><a class="key" href="docs/app-install.html">Install and update</a><a class="key ghost" href="docs/dashboard.html">The app's docs</a></div>
+    </div>
+    <pre><span class="c"># forge itself, once</span>
+<span class="p">$ </span>npm install -g @giamme/forge
+<span class="p">$ </span>forge install
+
+<span class="c"># the app, and its icon</span>
+<span class="p">$ </span>forge dash install</pre>
+  </div>
+</section>
+<script src="assets/app.js"></script>

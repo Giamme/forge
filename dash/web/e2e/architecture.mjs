@@ -683,6 +683,20 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   if (!inList?.endsWith('1 broken rule') || !inHeader?.endsWith('1 broken rule') || !uncut || !ofIt.words.includes('web now uses Storage, against a rule') || led?.tone !== 'bad' || led.run !== key || led.leaves || address !== `#/runs/${key}/architecture.run`) {
     fail(`on the run: ${JSON.stringify({ inList, inHeader, uncut, words: ofIt.words.slice(0, 300), led, address })}`)
   } else step("a run says '1 broken rule' in its header, in the list and in its Run tab; a press on the line leads to its own map, at that change")
+
+  // Whichever project was picked last, a run that one comes to from the list of all has its own project's map, and that
+  // one is picked from then on: the chat beside the map is about it too.
+  const usual = await projectAt(app, projectDir)
+  await goTo('#/runs/all/table')
+  await app('PUT', '/app/prefs/projects.picked', usual.id)
+  await goTo(`#/runs/${encodeURIComponent(key)}`)
+  await page.getByRole('tab', { name: 'Architecture', exact: true }).click()
+  const { frame: ownMap } = await mapOf(page)
+  const isAbout = await ownMap.evaluate(() => ({ project: window.studio.project?.name, run: window.studio.compare?.run, problem: window.studio.problem?.title }))
+  const follows = await until(async () => (await app('GET', '/app/prefs')).body?.['projects.picked'] === project.id)
+  await picture('architecture-run-of-another')
+  if (isAbout.project !== 'harbour' || isAbout.run !== key || !follows) fail(`the map of a run of another project than the picked one: ${JSON.stringify({ isAbout, follows })}`)
+  else step('the map on a run\'s page is that of its own project, whichever was picked last')
   await goTo(`#/projects/${encodeURIComponent(project.id)}/runs`)
   const ofProject = await sectionOf('project-part')
   await picture('architecture-project')

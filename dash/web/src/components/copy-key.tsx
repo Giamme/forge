@@ -1,5 +1,5 @@
 // CopyKey is a key with an icon alone that copies the text beside it: a path, a block of code. what names the
-// text: "the path of forge".
+// text: "the block". A path of this computer has two keys (PathKeys).
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'

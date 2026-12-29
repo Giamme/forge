@@ -115,14 +115,16 @@ describe('from the index', () => {
 
   it('says of one for a newer forge that it needs that, and offers no install of it', async () => {
     const own = extension({ key: 'user:here', id: 'here', name: 'here', state: 'on' })
-    await showManage([own], {
+    const h = await showManage([own], {
       at,
       routes: { 'GET /app/extensions/index': index([{ ...TAGGER, newer: true }, { ...TAGGER, id: 'here', name: 'here', installed: 'user:here', newer: true }]) },
     })
-    expect(await screen.findByText(/^Needs a newer forge:/)).toBeInTheDocument()
-    expect(screen.getByText('Installed. Its update needs a newer forge')).toBeInTheDocument()
+    expect(await screen.findByText('Needs a newer Forge')).toBeInTheDocument()
+    expect(screen.getByText('Installed. Its update needs a newer Forge')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Go to here' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Install/ })).toBeNull()
+    fireEvent.click(screen.getAllByRole('link', { name: 'Update Forge' })[0])
+    expect(h.store.address().path).toEqual(['settings', 'about'])
   })
 
   it('says in the row of one why it could not be installed', async () => {

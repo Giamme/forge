@@ -57,7 +57,7 @@ describe('the pictures of the pages, small', () => {
   it('show each page as it looks now, and a press shows it whole', async () => {
     await renderPanel(<LookTiles screens={screens} />, { routes: pictures() })
     const tiles = screen.getAllByRole('button')
-    expect(tiles.map((one) => one.getAttribute('aria-label'))).toEqual(['Show The start page, 1280 wide', 'Show The cart, 1280 wide', 'Show The start page on a phone, 390 wide'])
+    expect(tiles.map((one) => one.textContent?.trim())).toEqual(['The start page 1280 wide', 'The cart 1280 wide', 'The start page on a phone 390 wide'])
     expect(tiles[1].title).toBe('The cart · /cart · 1280 wide · two things in it')
     await waitFor(() => expect(tiles[1].querySelector('img')?.src).toBe(`data:image/png;base64,${btoa('cart screenshots 2-cart.png')}`))
     await userEvent.click(tiles[1])
@@ -209,10 +209,10 @@ describe('the pictures of a whole run', () => {
     expect(screen.getAllByRole('listitem', { hidden: true })).toHaveLength(3)
     expect(screen.queryByRole('button')).toBeNull()
     await act(async () => answer(detail))
-    expect((await screen.findAllByRole('button')).map((one) => one.getAttribute('aria-label'))).toEqual([
-      'Show The start page on a phone, 390 wide',
-      'Show The start page, 1280 wide',
-      'Show The cart, 1280 wide',
+    expect((await screen.findAllByRole('button')).map((one) => one.textContent?.trim())).toEqual([
+      'The start page on a phone 390 wide',
+      'The start page 1280 wide',
+      'The cart 1280 wide',
     ])
   })
 
@@ -224,7 +224,7 @@ describe('the pictures of a whole run', () => {
     expect((await screen.findByRole('alert')).textContent).toMatch(/^forge could not read the pictures: /)
     cleanup()
     await renderPanel(<RunLookTiles run={run} />, { routes: { ...routes, 'GET /api/runs/k1/tasks/cart': () => new Response('{}', { status: 500 }) } })
-    expect((await screen.findAllByRole('button')).map((one) => one.getAttribute('aria-label'))).toEqual(['Show The start page, 1280 wide', 'Show The cart, 1280 wide'])
+    expect((await screen.findAllByRole('button')).map((one) => one.textContent?.trim())).toEqual(['The start page 1280 wide', 'The cart 1280 wide'])
   })
 
   it('open over whatever is there, for the run that they were asked of', async () => {

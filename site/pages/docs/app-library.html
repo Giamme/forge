@@ -1,0 +1,45 @@
+<!--
+title: The library of the app
+description: The dashboard app's library: how each model does on your runs, every model this computer can run, profiles that say who builds and who reviews, skills, agents, and the harnesses with their updates.
+source: docs/dashboard.md
+area: library
+-->
+<h1>The library</h1>
+<p class="lede">What your runs are made with: the models and how they do on your code, the profiles that pick them, the skills, the agents, and the harnesses.</p>
+
+<h2>Models</h2>
+<figure class="shot module">
+  <img class="in-dark" src="../assets/app/app-models.webp" width="1920" height="1200" alt="How each model did on your own runs: how many of its tasks passed on the first try, by difficulty, with the range that number may lie in, and the picked model in full beside the table.">
+  <img class="in-light" src="../assets/app/app-models-light.webp" width="1920" height="1200" alt="How each model did on your own runs: how many of its tasks passed on the first try, by difficulty, with the range that number may lie in, and the picked model in full beside the table.">
+  <figcaption><b>Models</b><span>Measured on your own runs.</span></figcaption>
+</figure>
+<dl class="terms">
+  <dt>Models</dt><dd>How often each passes on the first try, for each difficulty, from the runs on this computer. The page says itself that this is no fair race: forge picks models on purpose.</dd>
+  <dt>On this machine</dt><dd>Every model that your harnesses can run, grouped by family, with the name a profile gives it. <strong>Scan again</strong> asks the harnesses for their lists.</dd>
+  <dt>Reviewers</dt><dd>How much each reviewer finds, and how its verdicts held up.</dd>
+</dl>
+
+<h2 id="profiles">Profiles</h2>
+<p>A profile says which models build, review and plan. <strong>Use</strong> makes one the default. <strong>New profile</strong> starts from one that you choose, or from one model for everything, and lets you set:</p>
+<ul>
+  <li>who builds and who reviews a task at each difficulty, the planner and the final reviewer,</li>
+  <li>which findings hold work back, and how often a run tries again by itself,</li>
+  <li>when a stronger model takes over, and whether the reviewer repairs small findings.</li>
+</ul>
+<p>The pickers offer only what this computer can run. Each change is a <code>forge config profile</code> command, shown first. See <a href="models.html">Models and CLIs</a>.</p>
+
+<h2>Skills and agents</h2>
+<p><strong>Skills</strong> lists every skill on this computer with a column for each harness: whether that one loads it, and why not. The marketplace installs, updates and removes them. <strong>Agents</strong> has your named agents, what each is for, its skills and who loads them, an editor, and a check. See <a href="skills-and-agents.html">Skills and agents</a>.</p>
+
+<h2 id="harnesses">Harnesses</h2>
+<figure class="shot module">
+  <img class="in-dark" src="../assets/app/app-harnesses.webp" width="1920" height="1200" loading="lazy" alt="The harnesses on this computer: the version of each, how many models it runs, whether forge&#x27;s agents use it now, and the picked one with where it was found.">
+  <img class="in-light" src="../assets/app/app-harnesses-light.webp" width="1920" height="1200" loading="lazy" alt="The harnesses on this computer: the version of each, how many models it runs, whether forge&#x27;s agents use it now, and the picked one with where it was found.">
+  <figcaption><b>Harnesses</b><span>Which are here, and what uses them now.</span></figcaption>
+</figure>
+<p>forge works through six agent CLIs: claude, codex, openclaude, opencode, antigravity and grok. The page says where each is, its version, and whether a newer one is out. <strong>Open</strong> starts a session with it.</p>
+<ul>
+  <li>The app looks for new versions once a day, and updates a harness the way it was installed: npm, Homebrew or its own installer. You see each command first.</li>
+  <li>An update waits for the sessions and runs that use the harness. It can also come by itself once nothing does, if you turn that on.</li>
+  <li><strong>Marketplace</strong> compares the harnesses, each claim with its source, and installs one. <strong>History</strong> has what the app changed.</li>
+</ul>

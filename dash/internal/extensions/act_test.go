@@ -9,19 +9,24 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 )
 
-// The tests' program is this test binary under another name: forge-test-tool, found on PATH. Its first
-// argument says what it does.
+// The tests' programs are this test binary under another name, found on PATH: forge-test-tool, whose first
+// argument says what it does, and gh (fakeGH).
 const tool = "forge-test-tool"
 
 func TestMain(m *testing.M) {
-	if strings.HasPrefix(filepath.Base(os.Args[0]), tool) {
+	switch name := filepath.Base(os.Args[0]); {
+	case strings.HasPrefix(name, tool):
 		os.Exit(fakeTool(os.Args[1:]))
+	case strings.TrimSuffix(name, ".exe") == "gh":
+		os.Exit(fakeGH(os.Args[1:]))
 	}
 	code := m.Run()
 	if toolOnce.dir != "" { // 16 MB that would stay after every run
@@ -64,6 +69,53 @@ func fakeTool(args []string) int {
 	return 2
 }
 
+// fakeGH is gh as far as the codes of a terminal go, which every log it gives holds. The file old beside it makes it one
+// from before 2.97, and each time it runs is a line of the file asked.
+func fakeGH(args []string) int {
+	self, err := os.Executable()
+	if err != nil {
+		return 3
+	}
+	beside := func(name string) string { return filepath.Join(filepath.Dir(self), name) }
+	asked, err := os.OpenFile(beside("asked"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return 3
+	}
+	defer asked.Close()
+	fmt.Fprintln(asked, strings.Join(args, " "))
+	_, err = os.Stat(beside("old"))
+	old, told := err == nil, slices.Contains(args, "--allow-escape-sequences")
+	switch {
+	case old && told:
+		fmt.Fprint(os.Stderr, "unknown flag: --allow-escape-sequences\n\nUsage:  gh api <endpoint> [flags]\n")
+		return 1
+	case !strings.HasSuffix(args[len(args)-1], "/logs"):
+		fmt.Print(`{"name": "b"}`)
+	case !old && !told:
+		fmt.Fprintln(os.Stderr, "the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway")
+		return 1
+	default:
+		fmt.Print("\x1b[31mred\x1b[39m")
+	}
+	return 0
+}
+
+// itself puts this test binary into dir under a name.
+func itself(dir, name string) error {
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	data, err := os.ReadFile(self)
+	if err != nil {
+		return err
+	}
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	return os.WriteFile(filepath.Join(dir, name), data, 0o755)
+}
+
 var toolOnce struct {
 	sync.Once
 	dir string
@@ -74,25 +126,9 @@ var toolOnce struct {
 func toolPath(t *testing.T) {
 	t.Helper()
 	toolOnce.Do(func() {
-		self, err := os.Executable()
-		if err != nil {
-			toolOnce.err = err
-			return
+		if toolOnce.dir, toolOnce.err = os.MkdirTemp("", "forge-test-tool-"); toolOnce.err == nil {
+			toolOnce.err = itself(toolOnce.dir, tool)
 		}
-		dir, err := os.MkdirTemp("", "forge-test-tool-")
-		if err != nil {
-			toolOnce.err = err
-			return
-		}
-		name := tool
-		if runtime.GOOS == "windows" {
-			name += ".exe"
-		}
-		data, err := os.ReadFile(self)
-		if err == nil {
-			err = os.WriteFile(filepath.Join(dir, name), data, 0o755)
-		}
-		toolOnce.dir, toolOnce.err = dir, err
 	})
 	if toolOnce.err != nil {
 		t.Fatal(toolOnce.err)
@@ -264,6 +300,117 @@ func TestAReadEndsWithItsTimeAndItsOutputIsCapped(t *testing.T) {
 	got, err := l.act(e.Key, `{"name": "flood"}`)
 	if err != nil || !got.Truncated || len(got.Stdout) != MaxActOutput {
 		t.Fatalf("%d bytes, %v, %v", len(got.Stdout), got.Truncated, err)
+	}
+}
+
+const hub = `{"forge_dash_extension": 1, "id": "hub", "name": "Hub",
+  "panels": [{"id": "main", "title": "Main", "page": "index.html"}],
+  "permissions": {"programs": ["gh"]},
+  "actions": {
+    "log": {"title": "Log", "run": ["gh", "api", "repos/a/b/actions/jobs/{job}/logs"], "fields": {"job": {"pattern": "^[0-9]+$"}}},
+    "name": {"title": "Name", "run": ["gh", "api", "--jq", ".name", "repos/a/b"]}
+  }}`
+
+func TestALogWithColoursComesFromAnOldGHAndFromANewOne(t *testing.T) {
+	dir, err := os.MkdirTemp("", "forge-test-gh-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	if err := itself(dir, "gh"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	l := newLab(t, nil)
+	e := l.on("hub", hub, "index.html")
+	reads := func(call, says string, want ...string) {
+		t.Helper()
+		if got, err := l.act(e.Key, call); err != nil || got.Code != 0 || got.Stdout != says {
+			t.Fatalf("%+v %v", got, err)
+		}
+		asked, _ := os.ReadFile(filepath.Join(dir, "asked"))
+		if lines := strings.Split(strings.TrimSpace(string(asked)), "\n"); !slices.Equal(lines, want) {
+			t.Fatalf("gh is asked %q, not %q", lines, want)
+		}
+		if err := os.Remove(filepath.Join(dir, "asked")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const with, without = "api --allow-escape-sequences repos/a/b/actions/jobs/7/logs", "api repos/a/b/actions/jobs/7/logs"
+	log := func(want ...string) {
+		t.Helper()
+		reads(`{"name": "log", "fields": {"job": 7}}`, "\x1b[31mred\x1b[39m", want...)
+	}
+	log(with)
+	log(with)
+	reads(`{"name": "name"}`, `{"name": "b"}`, "api --jq .name repos/a/b") // JSON needs no option
+
+	// A gh that does not know the option is run without it, the next time at once.
+	if err := os.WriteFile(filepath.Join(dir, "old"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	log(with, without)
+	log(without)
+
+	// And with it again once an update put a newer one in its place.
+	if err := os.Remove(filepath.Join(dir, "old")); err != nil {
+		t.Fatal(err)
+	}
+	log(without, with)
+	log(with)
+}
+
+// One that says so asks first, with a field for the command: what the field makes of it is looked at too.
+func TestNoFieldMakesACommandPrintTheToken(t *testing.T) {
+	dir := t.TempDir()
+	if err := itself(dir, "gh"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	l := newLab(t, nil)
+	e := l.on("asker", `{"forge_dash_extension": 1, "id": "asker", "name": "Asker",
+  "panels": [{"id": "main", "title": "Main", "page": "index.html"}],
+  "permissions": {"programs": ["gh"]},
+  "actions": {
+    "auth": {"title": "Sign in or out", "run": ["gh", "auth", "{what}"], "changes": true, "fields": {"what": {}}},
+    "status": {"title": "Look", "run": ["gh", "auth", "status", "--{how}"], "changes": true, "fields": {"how": {}}}
+  }}`, "index.html")
+	for call, want := range map[string]string{
+		`{"name": "auth", "fields": {"what": "token"}}`:       "gh auth token",
+		`{"name": "status", "fields": {"how": "show-token"}}`: "gh auth status",
+		`{"name": "auth", "fields": {"what": "logout"}}`:      "",
+		`{"name": "status", "fields": {"how": "active"}}`:     "",
+	} {
+		_, err := l.m.PrepareAct(e.Key, l.project, json.RawMessage(call))
+		if want == "" && err != nil || want != "" && (err == nil || err.Kind != KindPermission || !strings.Contains(err.Message, strconv.Quote(want)+", which prints a sign-in token")) {
+			t.Errorf("%s: %v", call, err)
+		}
+	}
+}
+
+func TestTheOptionForATerminalsCodesGoesWhereGHTakesIt(t *testing.T) {
+	for line, want := range map[string]string{
+		"gh api repos/a/b":                     "gh api OPTION repos/a/b",
+		"gh.exe api -H Range:x repos/a/b/logs": "gh.exe api OPTION -H Range:x repos/a/b/logs",
+		"gh pr diff 7":                         "gh pr diff OPTION 7",
+		"gh gist view abc --raw":               "gh gist view OPTION abc --raw",
+		"gh api " + printCodes + " repos/a/b":  "",
+		"gh api graphql -f query={viewer}":     "",
+		"gh api repos/a/b --jq=.name":          "",
+		"gh pr view 7 --json title":            "",
+		"gh run view --job 7 --log-failed":     "",
+		"gh --version":                         "",
+		"glab api projects/1/jobs/7/trace":     "",
+		"git diff --stat":                      "",
+	} {
+		words := strings.Fields(line)
+		got := ""
+		if at := codesAt(words); at > 0 {
+			got = strings.Join(slices.Insert(words, at, "OPTION"), " ")
+		}
+		if got != want {
+			t.Errorf("%s: %q, not %q", line, got, want)
+		}
 	}
 }
 

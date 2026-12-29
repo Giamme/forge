@@ -507,7 +507,7 @@ async function fromTerminal({ step, fail, picture, bin, env, dir, read, frame, s
   })
   await drawn(frame)
   await picture('model-terminal')
-  const seen = /\S+\.(jpg|jpeg|png)/.exec(place.text)?.[0] // the picture that came with the answer lies in a file
+  const [, seen] = /^\[a picture, .*?: (.+\.(?:jpg|jpeg|png))\]$/m.exec(place.text) ?? [] // it came with the answer, and lies in a file
   if (add.code || place.code || !says || marks !== 'Lantern' || !near(hangs, 0, 0.004) || !seen || !existsSync(seen)) fail(`a lantern under the hook: ${add.code} ${add.text}; ${place.code} ${place.text}; the person sees ${says}, marked ${marks}, ${hangs} m from the hook; its picture ${seen}`)
   else step('an AI in a terminal hangs a lantern under the crane’s hook with the same tools: the person sees it come, with a line that says who did it, and the AI gets a picture of it')
   await view.focus()
@@ -1003,7 +1003,7 @@ async function inTabs({ page, step, fail, picture, at, goTo, keys, bin, env, dir
   await shows('the middle button', 'Model,Crane*')
   await tab('Model').click()
   await card('models/buoy').focus()
-  await keys('Control+Enter')
+  await keys('ControlOrMeta+Enter')
   await its('Buoy')
   await shows('Ctrl Enter', 'Model,Crane,Buoy*')
   await tab('Model').click()

@@ -128,7 +128,7 @@ function Watcher({ id, ask, onEnd }: { id: string; ask: Ask; onEnd: (id: string)
     const { goOn } = ask
     toast.add({
       title: `${ask.title.replace(/\?$/, '')}: ${outcome(state)}`, // the question names what "Send" or "Apply" was about
-      description: upper(whyFailed(state) ?? '') || linesOf(state)[0],
+      description: upper(whyFailed(state) ?? state.detail ?? '') || linesOf(state)[0],
       data: { lamp: lampOf(state) },
       actionProps: goOn && succeeded(state) ? { children: 'Show', onClick: () => goOn(state) } : undefined,
     })
@@ -376,6 +376,7 @@ function CommandDialog({
   const toneLabel = readOnly ? 'Read-only: copy the command' : ask.dryRun ? 'Dry run first' : 'Asks first'
   const first = ask.dryRun ? dryState : realState
   const held = !isSlow && (!!ask.closeOnDone || !!ask.summary)
+  const text = typeof ask.text === 'function' ? ask.text(first) : ask.text
 
   return (
     <AlertDialog open onOpenChange={onOpenChange}>
@@ -385,7 +386,7 @@ function CommandDialog({
             <div className={cn('label-small', readOnly ? 'text-muted-foreground' : 'text-warn-ink')}>{toneLabel}</div>
             <AlertDialogTitle className="mt-0.5">{ask.title}</AlertDialogTitle>
           </div>
-          {ask.text && <AlertDialogDescription render={<div />}>{ask.text}</AlertDialogDescription>}
+          {text && <AlertDialogDescription render={<div />}>{text}</AlertDialogDescription>}
           {ask.pick && (
             <label className="flex items-center gap-2 text-[13px] text-ink">
               {ask.pick.label}

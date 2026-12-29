@@ -2,7 +2,7 @@
 type: added
 breaking: false
 audience: user
-commits: 
+commits: 8db2107,7cfd259
 ---
 
 **The app shows the pictures that forge takes of your pages.** A project with a `.forge/screenshots` had them in forge-ui only.

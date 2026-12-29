@@ -9,6 +9,10 @@ declare module '@forge-ui-static/scene3d.js' {
     [key: string]: unknown
   }
   export interface StageCallbacks {
+    // nothing lies behind the stage that the wheel would scroll: it zooms from the start, not only after a press
+    alone?: boolean
+    // how the page writes from when to when an attempt ran, in seconds since the epoch; no end: it runs now
+    between?: (from: number, to: number | null) => string
     onSelect?: (selection: StageSelection | null) => void
     onMode?: (mode: StageMode) => void
     onOpenRun?: (key: string) => void
