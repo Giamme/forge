@@ -33,13 +33,14 @@ if _SCRIPTS not in sys.path:
 import forge_flock as fcntl  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
+import forge_sandbox  # noqa: E402
 
 HOLDER = 'pipeline.holder'
 
 
 def name_holder(run: str) -> None:
     """exec keeps this pid. A record that cannot be written stops no run: the lock itself tells as much."""
-    record = dict(pid=os.getpid(), command='solo', at=time.time(), id=forge_proc.process_identity(os.getpid()))
+    record = dict(forge_proc.named(os.getpid()), command='solo', at=time.time())
     path = Path(run) / HOLDER
     draft = path.with_name('.' + HOLDER + '.tmp')
     try:
@@ -65,7 +66,7 @@ def read_request(source: str) -> str:
         data = sys.stdin.buffer.read() if source == '-' else Path(source).read_bytes()
         text = data.decode('utf-8')
     except (OSError, UnicodeDecodeError) as error:
-        raise Stop(f'--request {source} could not be read: {error}') from None
+        raise Stop(f'--request {source} could not be read: {getattr(error, "strerror", None) or error}') from None
     if not text.strip():
         raise Stop('the request is empty' + (': --request - reads it from stdin' if source == '-' else ''))
     return text
@@ -75,7 +76,9 @@ def new_run(repo: str) -> str:
     front = script('forge-run')
     try:
         run = os.path.abspath(front.new_plan_dir(Path(repo).resolve()))
-    except (OSError, front.Usage) as error:
+    except OSError as error:
+        raise Stop(f'could not make a run directory: {forge_sandbox.words(error)}') from None
+    except front.Usage as error:
         raise Stop(f'could not make a run directory: {error}') from None
     print('forge: run directory ' + run, file=sys.stderr)
     return run
@@ -111,13 +114,13 @@ def main(argv: list) -> int:
         return 2
     try:
         handle = (Path(run) / 'pipeline.lock').open('a')
-        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.take(handle)
     except BlockingIOError:
         print('forge: another forge-solo.sh run of ' + run + ' is still going; wait for it to end, '
               'or use a new run directory', file=sys.stderr)
         return 3
     except OSError as error:
-        print('forge: could not take the lock of ' + run + ': ' + str(error), file=sys.stderr)
+        print('forge: could not take the lock of ' + run + ': ' + forge_sandbox.words(error), file=sys.stderr)
         return 3
     name_holder(run)
     if text is not None:

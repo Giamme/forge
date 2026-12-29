@@ -198,6 +198,10 @@ def main(argv=None) -> int:
     if args.repo is not None and not args.repo.is_dir():
         parser.error(f'--repo: no such directory: {args.repo}')
     repo = None if args.all else repo_of(args.repo if args.repo is not None else Path.cwd())
+    closed = forge_registry.closed(repo)
+    if closed:
+        print(f'forge runs: {closed}', file=sys.stderr)
+        return 1
     found = runs(repo)
     shown = found[:args.limit] if args.limit else found
     if args.json:

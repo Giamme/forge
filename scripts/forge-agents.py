@@ -42,6 +42,8 @@ def say_err(text: str) -> None:
 def repo_of(args) -> str | None:
     if getattr(args, 'no_project', False):
         return None
+    if args.repo and not os.path.isdir(args.repo):
+        say_err(f'{args.repo} is not a folder: no project of its own is in this')
     return forge_skills.git_top(args.repo or os.getcwd())
 
 
@@ -358,6 +360,9 @@ def main(argv=None) -> int:
     except forge_agents.AgentError as exc:
         say_err(str(exc))
         return 2
+    except OSError as exc:                # a full disk, a folder that takes no files
+        say_err(f'{exc.filename}: {exc.strerror}')
+        return 1
 
 
 if __name__ == '__main__':

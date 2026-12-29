@@ -58,6 +58,7 @@ import time
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 import forge_flock  # noqa: E402
+import forge_git  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
 
@@ -627,10 +628,10 @@ def snapshot_commit(worktree: Path) -> str:
     os.close(handle); os.unlink(index)
     env = dict(os.environ, GIT_INDEX_FILE=index)
     def git(*args):
-        return subprocess.run(['git', '-C', str(worktree), '-c', 'user.name=forge', '-c', 'user.email=forge@local', *args],
+        return subprocess.run(forge_git.command('-C', worktree, '-c', 'user.name=forge', '-c', 'user.email=forge@local', *args),
                               env=env, check=True, capture_output=True, text=True, timeout=300).stdout.strip()
     try:
-        git('read-tree', 'HEAD')
+        forge_git.index_to_fill(worktree, index)
         git('add', '-A', '--', '.', ':(exclude).forge')
         tree = git('write-tree')
         return git('commit-tree', tree, '-p', 'HEAD', '-m', 'forge: capture request (not on any branch)')

@@ -59,6 +59,8 @@ func TestEachLibraryRequestBuildsItsForgeCommand(t *testing.T) {
 			`forge findings fix ` + root + ` 0123456789ab ba9876543210 --commit abc1234 --actor ui --json`},
 		{`{"kind":"findings.fix","project":"1a2b3c4d","fps":["0123456789ab"],"reason":"fixed by\nhand"}`,
 			`forge findings fix ` + root + ` 0123456789ab --reason 'fixed by hand' --actor ui --json`},
+		{`{"kind":"findings.fix","project":"1a2b3c4d","fps":["0123456789ab"],"commit":"` + strings.Repeat("3f9a0c1b", 8) + `"}`,
+			`forge findings fix ` + root + ` 0123456789ab --commit ` + strings.Repeat("3f9a0c1b", 8) + ` --actor ui --json`},
 		{`{"kind":"findings.dismiss","project":"1a2b3c4d","fps":["0123456789ab"],"reason":"-not ours"}`,
 			`forge findings dismiss ` + root + ` 0123456789ab '--reason=-not ours' --actor ui --json`},
 		{`{"kind":"findings.reopen","project":"deadbeef","fps":["0123456789ab"]}`,
@@ -178,6 +180,8 @@ func TestALibraryRequestOfTheWrongShapeIsRefused(t *testing.T) {
 		`{"kind":"config.set","key":"summaries.model","value":"a b\n"}`:                                           "one line",
 		`{"kind":"config.set","key":"retro"}`:                                                                     "value is required",
 		`{"kind":"config.unset","key":"decide.gate.drift"}`:                                                       "set its mode to off",
+
+		`{"kind":"findings.fix","project":"1a2b3c4d","fps":["0123456789ab"],"commit":"` + strings.Repeat("a", 65) + `"}`: "commit must be",
 	}
 	for request, want := range cases {
 		_, err := h.runner.Prepare(context.Background(), []byte(onDisk(request)))

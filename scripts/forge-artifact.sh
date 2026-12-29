@@ -63,15 +63,19 @@ forge_tree() (
   local tree actual_index f add=-A
   [ "${2:-}" = --tracked ] && add=-u
   idx="$(mktemp "${TMPDIR:-/tmp}/forge-index.XXXXXX")" || exit 1
-  trap 'rm -f "$idx" "$idx.lock"' EXIT
+  trap 'rm -f "$idx" "$idx.lock" "$idx.out"' EXIT
   actual_index="$(git rev-parse --git-path index)" || exit 1
   export GIT_INDEX_FILE="$idx"
   # HEAD goes on top of a copy of the checkout's own index, whose sizes and times tell git which files changed since:
   # with nothing to go by it reads the whole repository again, a second or more for some thousand files, and a review
   # takes six fingerprints. `cp -p` keeps the time by which git knows a file written in the same second as the index.
-  # An entry git was told not to look at (assume-unchanged, skip-worktree) could hide a change: then all is read.
-  { cp -p "$actual_index" "$idx" && git -c core.fsmonitor=false read-tree --reset HEAD &&
-      git ls-files -v | awk '!/^H / { exit 1 }'; } 2>/dev/null || { rm -f "$idx" && git read-tree HEAD; } || exit 1
+  # An entry git was told not to look at (assume-unchanged, skip-worktree) could hide a change: then all is read. One that a
+  # sparse checkout left out hides none, for its file is not there. It stays marked, or `add` would take it for deleted.
+  : > "$idx.out"
+  { cp -p "$actual_index" "$idx" && git -c core.fsmonitor=false read-tree --reset HEAD && {
+      git ls-files -v | awk '!/^H / { exit 1 }' || { [ "$(git config --bool core.sparseCheckout)" = true ] &&
+        git ls-files -v -z | python3 "$_FORGE_ARTIFACT_DIR/forge_git.py" > "$idx.out"; }; }; } 2>/dev/null ||
+    { rm -f "$idx" && git read-tree HEAD && git update-index -z --skip-worktree --stdin < "$idx.out"; } || exit 1
   git add "$add" -- . ':(exclude).forge' || exit 1
   # Force-added ignored files are tracked in the real index, but not in HEAD yet.
   GIT_INDEX_FILE="$actual_index" git diff --cached --name-only --diff-filter=A -z HEAD |
@@ -191,21 +195,59 @@ except OSError as error: sys.exit("%s: %s" % (error.filename, error.strerror))' 
   git -C "$repo" worktree remove "$@"
 }
 
+# forge_worktree_why [<file>]: of what git wrote when it made no worktree, there or on the standard input, the line with the reason:
+# the last one but for those that only say that it stopped.
+forge_worktree_why() {
+  local why; why="$(grep -Ev '^(hint:|fatal: Could not reset index file to revision)' ${1+"$1"} | tail -1)"
+  [ -n "$why" ] || why="git said nothing: is the disk full?"
+  printf '%s%s' "$why" "${1:+ — see $1}"
+  case "$why" in *'smudge filter lfs failed') printf '%s' ". With GIT_LFS_SKIP_SMUDGE=1 set, a run goes without the large files that Git LFS cannot get" ;; esac
+  echo
+}
+
+# _forge_crypt_keys <checkout>: the folder with the keys of git-crypt, where the checkout is unlocked with them.
+_forge_crypt_keys() {
+  local of
+  for of in --git-common-dir --git-dir; do
+    of="$(cd "$1" && cd "$(git rev-parse "$of")" 2>/dev/null && pwd)/git-crypt"
+    [ ! -d "$of/keys" ] || { printf '%s\n' "$of"; return 0; }
+  done
+  return 1
+}
+
 # forge_worktree_add <repo> <worktree> <the rest of git worktree add's arguments>: a post-checkout hook does run, for it
 # may be what sets a worktree up. git passes its failure on as its own, though the worktree is there and whole by then:
 # that is a hook that failed, not a worktree that is missing. What an earlier git left half made there goes first: nothing
-# has worked in it yet.
+# has worked in it yet. git-crypt looks for its keys in the worktree's own folder in .git, where they have to be before git
+# writes the files: without them it makes no worktree at all. Until it has its files it is locked, as git does it itself.
 forge_worktree_add() {
-  local repo="$1" wt="$2" had=0; shift 2
+  local repo="$1" wt="$2" had=0 keys own whole=0; shift 2
   if forge_worktree_half "$repo" "$wt"; then
     # Twice --force: it is locked. The second time for one whose .git git cannot read: its folder has to go first.
     forge_worktree_remove "$repo" --force --force "$wt" >/dev/null 2>&1 \
       || { rm -rf "$wt"; forge_worktree_remove "$repo" --force --force "$wt" >/dev/null 2>&1; }
   fi
   [ ! -e "$wt/.git" ] || had=1
-  git -C "$repo" worktree add "$wt" "$@" && return 0
+  if keys="$(_forge_crypt_keys "$repo")"; then
+    git -C "$repo" worktree add --no-checkout --lock "$wt" "$@" || return 1
+    own="$(git -C "$wt" rev-parse --absolute-git-dir)"
+    ln -s "$keys" "$own/git-crypt" && git -C "$wt" checkout -q && whole=1
+    [ -s "$own/index" ] || { forge_worktree_remove "$repo" --force --force "$wt"; return 1; }
+    git -C "$repo" worktree unlock "$wt"
+    [ "$whole" = 0 ] || return 0
+  else
+    git -C "$repo" worktree add "$wt" "$@" && return 0
+  fi
   [ "$had" = 0 ] && [ -e "$wt/.git" ] && git -C "$wt" rev-parse -q --verify HEAD >/dev/null 2>&1 || return 1
   echo "the repository's post-checkout hook failed; the worktree is used as it is"
+}
+
+# forge_worktree_forget <repo> <worktree>: takes a worktree of forge's whose folder is gone off git's list, where it would keep git from
+# making another in its place. Never `git worktree prune`: that forgets every worktree whose folder is not there just now, a person's
+# too, on a disk that is not plugged in or on the computer around a container, with what is staged there and the commits of no branch.
+# One that somebody locked stays, and git says so when the next is made there.
+forge_worktree_forget() {
+  [ -e "$2" ] || forge_worktree_remove "$1" "$2" >/dev/null 2>&1 || true
 }
 
 # forge_commit_hooks <repo>: the commit hooks that git would run there, one a line.

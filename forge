@@ -15,7 +15,7 @@ ROOT="$(cd -P "$(dirname "$SELF")" && pwd)"
 . "$ROOT/scripts/forge-win.sh"
 source "$ROOT/scripts/forge-lib-env.sh"
 own_utf8="${PYTHONUTF8:-}"   # what the person has set, before forge's own
-forge_ensure_python3
+forge_ensure_python3 "$@"
 
 usage() {
   printf '%s\n' \
@@ -23,6 +23,7 @@ usage() {
     '' \
     'commands:' \
     '  install   link forge into each agent harness on this machine; --dry-run previews' \
+    '  uninstall take forge off this machine: its links and the app; runs and settings stay unless --all' \
     '  setup     what forge needs to get started, asked once: models, reviews, add-ons; show, export' \
     '  ripwire   the optional Ripwire context engine: status [--check], install, update [--version TAG]' \
     '  doctor    the harnesses on PATH, Ripwire, and the skills and agents forge can use' \
@@ -79,21 +80,33 @@ help_if_bare() {
   exit 2
 }
 
+# start SCRIPT [ARGS...]: what does the command, in place of this. A reader that goes away does not end its work half way, and is not
+# answered with a page of Python; no more is a Ctrl-C (scripts/forge_start.py).
+start() {
+  local script="$ROOT/scripts/$1"
+  shift
+  exec python3 "$ROOT/scripts/forge_start.py" "$script" "$@"
+}
+
 case "${1:-}" in
   install)
     shift
-    exec /bin/bash "$ROOT/scripts/forge-install.sh" "$@"
+    start forge-install.sh "$@"
+    ;;
+  uninstall)
+    shift
+    start forge-uninstall.py "$@"
     ;;
   setup)
     shift
-    exec python3 "$ROOT/scripts/forge-setup.py" "$@"
+    start forge-setup.py "$@"
     ;;
   ripwire)
     shift
     case "${1:-}" in
-      status) shift; exec python3 "$ROOT/scripts/forge-ripwire.py" --doctor "$@" ;;
-      install) shift; exec /bin/bash "$ROOT/scripts/forge-install-ripwire.sh" "$@" ;;
-      update) shift; exec /bin/bash "$ROOT/scripts/forge-install-ripwire.sh" --upgrade "$@" ;;
+      status) shift; start forge-ripwire.py --doctor "$@" ;;
+      install) shift; start forge-install-ripwire.sh "$@" ;;
+      update) shift; start forge-install-ripwire.sh --upgrade "$@" ;;
       ''|-h|--help|help)
         printf '%s\n' 'usage: forge ripwire status [--check] | install [--yes] [--version TAG] | update [--yes] [--version TAG]' \
           '  status   the installed Ripwire, whether forge can use it (0.6 or later) and the newest release' \
@@ -118,17 +131,17 @@ case "${1:-}" in
     ;;
   models)
     shift
-    exec python3 "$ROOT/scripts/forge-models.py" "$@"
+    start forge-models.py "$@"
     ;;
   skills)
     shift
     help_if_bare $# python3 "$ROOT/scripts/forge-skills.py"
-    exec python3 "$ROOT/scripts/forge-skills.py" "$@"
+    start forge-skills.py "$@"
     ;;
   agents)
     shift
     help_if_bare $# python3 "$ROOT/scripts/forge-agents.py"
-    exec python3 "$ROOT/scripts/forge-agents.py" "$@"
+    start forge-agents.py "$@"
     ;;
   fractal)
     # Removed in forge 0.23 (#154): one line and exit 2, like a removed flag.
@@ -138,7 +151,7 @@ case "${1:-}" in
   decide)
     shift
     help_if_bare $# python3 "$ROOT/scripts/forge-decide.py"
-    exec python3 "$ROOT/scripts/forge-decide.py" "$@"
+    start forge-decide.py "$@"
     ;;
   jev)
     shift
@@ -154,40 +167,40 @@ case "${1:-}" in
       *) NEW='' ;;
     esac
     [ -n "$NEW" ] && printf 'forge jev is replaced by forge decide (this alias stays for one release): %s\n' "$NEW" >&2
-    exec python3 "$ROOT/scripts/forge-jev.py" "$@"
+    start forge-jev.py "$@"
     ;;
   dataset)
     shift
     help_if_bare $# python3 "$ROOT/scripts/forge-dataset.py"
-    exec python3 "$ROOT/scripts/forge-dataset.py" "$@"
+    start forge-dataset.py "$@"
     ;;
   issues)
     shift
-    exec python3 "$ROOT/scripts/forge-issues.py" "$@"
+    start forge-issues.py "$@"
     ;;
   findings)
     shift
     help_if_bare $# python3 "$ROOT/scripts/forge-findings.py"
-    exec python3 "$ROOT/scripts/forge-findings.py" "$@"
+    start forge-findings.py "$@"
     ;;
   memory)
     shift
     # only the commands its help lists: note and record are what a run writes into the ledger, not a person
     case "${1:-}" in
-      show|learnings|prune|spend|inject|forget|add|edit|-h|--help|help) ;;
+      show|where|learnings|prune|spend|inject|forget|add|edit|-h|--help|help) ;;
       '') /bin/bash "$ROOT/scripts/forge-memory.sh" --help >&2; exit 2 ;;
-      *) printf 'forge memory: unknown command: %s (show, learnings, prune, spend, inject or forget, add or edit)\n' "$1" >&2; exit 2 ;;
+      *) printf 'forge memory: unknown command: %s (show, where, learnings, prune, spend, inject or forget, add or edit)\n' "$1" >&2; exit 2 ;;
     esac
     exec /bin/bash "$ROOT/scripts/forge-memory.sh" "$@"
     ;;
   pr)
     shift
-    exec python3 "$ROOT/scripts/forge-pr.py" "$@"
+    start forge-pr.py "$@"
     ;;
   ui)
     shift
     help_if_bare $# python3 "$ROOT/scripts/forge-ui.py"
-    exec python3 "$ROOT/scripts/forge-ui.py" "$@"
+    start forge-ui.py "$@"
     ;;
   dash)
     shift
@@ -202,12 +215,12 @@ case "${1:-}" in
     fi
     if [ "${1:-}" = install ]; then
       shift
-      exec python3 "$ROOT/scripts/forge-dash-install.py" install "$@"
+      start forge-dash-install.py install "$@"
     fi
     if [ "${1:-}" = build ]; then
       # Build it from this checkout, after getting what the build needs (it asks first).
       shift
-      exec python3 "$ROOT/scripts/forge-dash-build.py" "$@"
+      start forge-dash-build.py "$@"
     fi
     dash_bin=''
     dash_data="${XDG_DATA_HOME:-}"
@@ -253,66 +266,66 @@ case "${1:-}" in
     ;;
   run)
     shift
-    exec python3 "$ROOT/scripts/forge-run.py" "$@"
+    start forge-run.py "$@"
     ;;
   runs)
     shift
-    exec python3 "$ROOT/scripts/forge-runs.py" "$@"
+    start forge-runs.py "$@"
     ;;
   du)
     shift
-    exec python3 "$ROOT/scripts/forge-du.py" "$@"
+    start forge-du.py "$@"
     ;;
   retro)
     shift
     help_if_bare $# python3 "$ROOT/scripts/forge-retro.py"
-    exec python3 "$ROOT/scripts/forge-retro.py" "$@"
+    start forge-retro.py "$@"
     ;;
   summarize)
     shift
     help_if_bare $# python3 "$ROOT/scripts/forge-summarize.py"
-    exec python3 "$ROOT/scripts/forge-summarize.py" "$@"
+    start forge-summarize.py "$@"
     ;;
   brief)
     shift
     help_if_bare $# python3 "$ROOT/scripts/forge-brief.py"
-    exec python3 "$ROOT/scripts/forge-brief.py" "$@"
+    start forge-brief.py "$@"
     ;;
   group)
     shift
     help_if_bare $# python3 "$ROOT/scripts/forge-group.py"
-    exec python3 "$ROOT/scripts/forge-group.py" "$@"
+    start forge-group.py "$@"
     ;;
   handoff)
     shift
-    exec python3 "$ROOT/scripts/forge-handoff.py" "$@"
+    start forge-handoff.py "$@"
     ;;
   worktrees)
     shift
     help_if_bare $# python3 "$ROOT/scripts/forge-worktrees.py"
-    exec python3 "$ROOT/scripts/forge-worktrees.py" "$@"
+    start forge-worktrees.py "$@"
     ;;
   watch)
     shift
-    exec python3 "$ROOT/scripts/forge-watch.py" "$@"
+    start forge-watch.py "$@"
     ;;
   control)
     shift
     help_if_bare $# python3 "$ROOT/scripts/forge-control.py"
-    exec python3 "$ROOT/scripts/forge-control.py" "$@"
+    start forge-control.py "$@"
     ;;
   config)
     shift
     help_if_bare $# python3 "$ROOT/scripts/forge-config.py"
-    exec python3 "$ROOT/scripts/forge-config.py" "$@"
+    start forge-config.py "$@"
     ;;
   update)
     shift
-    exec /bin/bash "$ROOT/scripts/forge-update.sh" "$@"
+    start forge-update.sh "$@"
     ;;
   version)
     shift
-    exec python3 "$ROOT/scripts/forge-version.py" "$@"
+    start forge-version.py "$@"
     ;;
   -h|--help|help)
     usage

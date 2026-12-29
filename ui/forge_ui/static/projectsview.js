@@ -476,7 +476,7 @@
         let collect = () => ({}), first = null;
         const parts = [], heading = el('p', undefined, 'fnd-form-title');
         if (op === 'fix') {
-          const c = textInput('7 to 40 hex characters'), r = textInput('why (optional with a commit)', 500); first = c;
+          const c = textInput('7 to 64 hex characters'), r = textInput('why (optional with a commit)', 500); first = c;
           parts.push(field('Commit', c), field('Reason', r)); collect = () => ({ commit: c.value, reason: r.value });
           heading.textContent = 'Mark fixed: give a commit, a reason, or both';
         } else if (op === 'dismiss') {

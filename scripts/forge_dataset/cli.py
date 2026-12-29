@@ -9,11 +9,12 @@ import argparse
 import os
 from collections import Counter
 import json
+import sqlite3
 import sys
 import time
 from pathlib import Path
 
-from . import connect, data_home, dataset_dir, enabled, read_blob
+from . import connect, data_home, dataset_dir, enabled, read_blob, refusal, takes_no_files
 
 
 def _size(path: Path) -> int:
@@ -207,8 +208,16 @@ def plan(args) -> int:
     return 0
 
 
+def _must_write(args) -> None:
+    """For the two whose point is what they put in the store. The others only read it, which they can where it takes no files."""
+    error = None if args.dry_run else takes_no_files()
+    if error:
+        raise error
+
+
 def run_import(args) -> int:
     from . import importer
+    _must_write(args)
     return importer.main(args)
 
 
@@ -219,6 +228,7 @@ def run_export(args) -> int:
 
 def run_outcomes(args) -> int:
     from . import outcomes
+    _must_write(args)
     return outcomes.main(args)
 
 
@@ -394,4 +404,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
     if getattr(args, 'argv', None) and args.argv[:1] == ['--']:
         args.argv = args.argv[1:]
-    return args.func(args)
+    try:
+        return args.func(args)
+    except (OSError, sqlite3.OperationalError) as error:
+        why = refusal(error)
+        if why is None:
+            raise
+        print('forge dataset: ' + why, file=sys.stderr)
+        return 1

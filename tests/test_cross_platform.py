@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / 'scripts'
@@ -122,6 +123,13 @@ class CrossPlatformGuardrailTests(unittest.TestCase):
                 if re.search(r"python3 (?!-X utf8 )(-\w+ )*-I\b|sys\.executable, (?!'-X', 'utf8', )'-I'", line):
                     wrong.append(f'{path.relative_to(ROOT).as_posix()}:{number}: {line.strip()}')
         self.assertEqual(wrong, [], '\n'.join(wrong))
+
+    @unittest.skipUnless(os.name == 'nt', 'only Windows has users that a sandbox makes for its commands')
+    def test_who_runs_this_is_asked_of_windows_and_not_of_the_environment(self):
+        import forge_sandbox
+        with unittest.mock.patch.dict(os.environ, USERNAME='CodexSandboxOffline'):
+            self.assertEqual(forge_sandbox._account(), subprocess.run(['whoami'], capture_output=True, text=True).stdout.strip().split('\\')[-1])
+            self.assertIsNone(forge_sandbox.agents())
 
     def test_no_exit_trap_needs_a_name_of_its_function(self):
         """When `exit` ends a function, bash 3.2 has forgotten the function's own names before the EXIT trap runs."""

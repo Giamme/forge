@@ -332,6 +332,7 @@ export class WorkbenchStore {
   readonly search = new PageSearch()
   barDialog: { mode: 'add'; fromPage?: boolean } | { mode: 'edit'; id: string } | null = null // "Add a view to the bar"
   openingFolder = false // "Open a folder" (OpenFolder.tsx)
+  forRun = false // a link brought a run: the one that the window was opened with, or one that it was given since
 
   constructor(prefs: PrefsStore, saved: LayoutsStore = new LayoutsStore(), history: History = new History()) {
     this.prefs = prefs
@@ -360,7 +361,10 @@ export class WorkbenchStore {
     this.selection.subscribe(() => this.selectionChanged())
     // Where the window opens: the address it was opened at, else the last one the user saw. It is settled before the
     // dock is there, so that the bar and the sidebar have its area from their first frame on.
-    if (!history.hasHash()) history.go(parse(this.navLast().address ?? '') ?? { path: ['home'], query: {} }, { replace: true })
+    const atRun = () => resolve(history.current())?.page.id === 'runs/run'
+    if (history.hasHash()) this.forRun = atRun()
+    else history.go(parse(this.navLast().address ?? '') ?? { path: ['home'], query: {} }, { replace: true })
+    history.subscribe(() => (this.forRun ||= atRun()))
   }
 
   // attach takes the dock once it is ready and shows the address.

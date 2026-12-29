@@ -220,6 +220,18 @@ class WatchTests(unittest.TestCase):
         self.assertIn('nothing is running', out)
         self.assertEqual(sorted(self.events()), ['run-done|r1|PASS||Add retries', 'run-failed|r2|FAIL||Second', 'task-failed|r2|FAIL|t1|Second'])
 
+    def test_a_watch_that_nobody_reads_any_more_ends_at_its_next_line(self):
+        run = self.make_run('r1', 'RUNNING', 'RUNNING')
+        proc = subprocess.Popen([str(ROOT / 'forge'), 'watch', '--interval', '0.05', str(run), '--exec', HOOK], cwd=self.repo, env=self.env,
+                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        self.procs.append(proc)
+        self.assertIn(b'Ctrl-C stops', proc.stdout.readline())
+        self.assertIn(b'following r1', proc.stdout.readline())
+        proc.stdout.close()
+        self.set_status(run, 1, 'FAIL')
+        self.assertEqual(proc.wait(30), 141)
+        self.assertEqual([event.split('|')[0] for event in self.events()], ['task-failed'])     # what that line was about is still done
+
     def test_a_directory_that_is_not_a_run_is_refused(self):
         proc = self.start(str(self.base))
         _, err = self.finish(proc, 2)

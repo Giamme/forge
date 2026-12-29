@@ -38,6 +38,22 @@ function place(notices: HTMLElement) {
   if (over.length) notices.style.bottom = `${(window.innerHeight - Math.min(...over.map((box) => box.top)) + GAP) / zoom}px`
 }
 
+// hold keeps a notice that the pointer is on where it is when one below it goes, which had begun to before the pointer came or
+// gives way to a new one. It dropped by the other's height, and what was pressed was the page beneath. The room stays empty until
+// the pointer is off the notices. It takes and gives the px that each notice has under it.
+function hold(notices: HTMLElement, before: Map<HTMLElement, number>) {
+  const all = [...notices.querySelectorAll<HTMLElement>('[data-slot=toast]')]
+  const empty = parseFloat(notices.style.paddingBottom) || 0
+  const below = new Map(all.map((one) => [one, notices.offsetHeight - empty - one.offsetTop - one.offsetHeight]))
+  const held = all.find((one) => one.matches(':hover') && before.has(one))
+  notices.style.paddingBottom = held ? `${Math.max(0, empty + before.get(held)! - below.get(held)!)}px` : ''
+  return below
+}
+
+function letGo(notices: HTMLElement) {
+  notices.style.paddingBottom = ''
+}
+
 const ASKS = 500 // ms
 
 // useInFront has notices go while the user works in an extension's page. Base UI holds them all as long as the window is
@@ -48,9 +64,10 @@ function useInFront(viewport: RefObject<HTMLDivElement | null>, up: boolean) {
     if (!up) return
     const timer = setInterval(() => {
       const notices = viewport.current
-      const inFrame = document.hasFocus() && document.activeElement instanceof HTMLIFrameElement
-      // A focus beside the notices is what Base UI lets them go on by. The pointer on one still holds them.
-      if (notices && inFrame && !notices.matches(':hover')) notices.parentElement!.dispatchEvent(new FocusEvent('focus'))
+      if (!notices || notices.matches(':hover')) return // the pointer on one holds them all
+      letGo(notices)
+      // A focus beside the notices is what Base UI lets them go on by.
+      if (document.hasFocus() && document.activeElement instanceof HTMLIFrameElement) notices.parentElement!.dispatchEvent(new FocusEvent('focus'))
     }, ASKS)
     return () => clearInterval(timer)
   }, [viewport, up])
@@ -58,10 +75,13 @@ function useInFront(viewport: RefObject<HTMLDivElement | null>, up: boolean) {
 
 function ToastList({ viewport }: { viewport: RefObject<HTMLDivElement | null> }) {
   const { toasts, close } = ToastPrimitive.useToastManager<ToastData>()
+  const below = useRef(new Map<HTMLElement, number>())
   useInFront(viewport, toasts.length > 0)
   useLayoutEffect(() => {
     const notices = viewport.current
-    if (!notices || !toasts.length) return
+    if (!notices) return
+    below.current = hold(notices, below.current)
+    if (!toasts.length) return
     place(notices)
     return onMessageBoxes(() => place(notices))
   }, [viewport, toasts])
