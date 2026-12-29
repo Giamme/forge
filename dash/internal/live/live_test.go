@@ -317,6 +317,31 @@ func TestAfterACommandEverythingIsReadAtOnceAndOften(t *testing.T) {
 	}
 }
 
+// Whoever starts something and goes to another window is told how it went as soon as whoever stays: a command that is
+// over in a second would else be seen only 15 seconds later, or not at all.
+func TestAfterACommandAHiddenPageIsReadAsOften(t *testing.T) {
+	hub := &fakeHub{subs: map[string]int{RunsTopic: 1}, hidden: true}
+	data := &fakeData{answers: map[string]string{"/api/runs": idleList}}
+	p, clock := newPoller(hub, data)
+	ctx := context.Background()
+	if wait := p.Tick(ctx); wait != 15*time.Second {
+		t.Fatalf("hidden: wait %v", wait)
+	}
+	*clock = clock.Add(time.Second)
+	p.Again()
+	if wait := p.Tick(ctx); wait != quick || len(data.requests) != 2 {
+		t.Fatalf("after a command: the next read in %v, %d requests", wait, len(data.requests))
+	}
+	*clock = clock.Add(brisk)
+	if wait := p.Tick(ctx); wait != 2*time.Second {
+		t.Fatalf("%v after a command: the next read in %v", brisk, wait)
+	}
+	*clock = clock.Add(lively)
+	if wait := p.Tick(ctx); wait != 15*time.Second {
+		t.Fatalf("%v later: wait %v", lively, wait)
+	}
+}
+
 func TestHiddenPagesSlowItDownAndAGoneRunIsSaid(t *testing.T) {
 	hub := &fakeHub{subs: map[string]int{"run:gone": 1}, hidden: true}
 	data := &fakeData{answers: map[string]string{}}

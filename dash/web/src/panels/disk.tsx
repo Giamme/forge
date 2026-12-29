@@ -4,8 +4,8 @@
 // review snapshots and log copies (`forge runs compact --all --logs`, or `--repo DIR` for one project) after its dry
 // run said what it frees.
 import { useMemo, useState, type ReactNode } from 'react'
-import { CopyKey } from '@/components/copy-key'
 import { PathWords } from '@/components/forge/path-words'
+import { PathKeys } from '@/components/path-keys'
 import { Problem } from '@/components/problem'
 import { Reading, Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
@@ -257,7 +257,7 @@ function DataHome({ data, view }: { data: StorageData; view: StorageView }) {
         home && (
           <span className="flex items-center gap-1">
             <span className="min-w-0 mono-code wrap-anywhere"><PathWords text={home.path} /></span>
-            <CopyKey text={home.path} what="the path of forge’s data" />
+            <PathKeys path={home.path} what="forge’s data" />
           </span>
         )
       }

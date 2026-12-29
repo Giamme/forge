@@ -185,7 +185,7 @@ export function noDiff(detail: Pick<DiffDetail, 'reason' | 'source' | 'warnings'
   if (working || !task.executions.length) {
     return { title: 'No changes yet', text: `${task.id} ${working ? 'is at work' : 'has not started'}. Its changes show here once they go to review.` }
   }
-  return { title: 'No changes kept', text: `${task.id} stopped before its changes went to review.` }
+  return { title: 'No changes kept', text: task.status === 'MERGED' ? `${task.id} is merged, and forge kept no copy of its changes.` : `${task.id} stopped before its changes went to review.` }
 }
 
 function wholeMissing(reason: string, merged: boolean): { title: string; text: string } {

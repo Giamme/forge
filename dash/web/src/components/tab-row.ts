@@ -79,7 +79,8 @@ export function useTabRow<T extends HTMLElement>(of: string) {
     const tended = tendRow(row, () => row.querySelector<HTMLElement>('[data-chosen]'))
     for (const tab of row.children) tended.watch(tab)
     const turn = (event: WheelEvent) => {
-      if (event.deltaX || !event.deltaY || row.scrollWidth <= row.clientWidth) return
+      // With Ctrl it is no wheel but two fingers that pinch, as browsers tell of them.
+      if (event.ctrlKey || event.deltaX || !event.deltaY || row.scrollWidth <= row.clientWidth) return
       event.preventDefault()
       row.scrollLeft += event.deltaY
     }

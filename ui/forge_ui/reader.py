@@ -795,7 +795,19 @@ def _note_followers(runs):
         by_predecessor.setdefault(after['path'], []).append(dict(key=run['key'], run_id=run['run_id']))
     for run in runs:
         run['followed_by'] = by_predecessor.get(run['path'], [])
+        _brought_in(run)
     _land_before(runs)
+
+
+def _brought_in(run):
+    """A run that forge could not take in may have been merged by hand since, of which none of its files says a word: what
+    says that it is not in a branch has git asked first."""
+    if run.get('not_taken'):
+        path = run['path']
+        branch = landing.look(run['repo'], run['not_taken']['branch'], _first_line(path, 'integration.base'), _first_line(path, 'accepted.integration'))
+        if branch:
+            run['landed'] = dict(branch=branch, at=None)
+            del run['not_taken']
 
 
 def _land_before(runs):
@@ -807,6 +819,7 @@ def _land_before(runs):
             if before is None or before.get('landed') or not _starts_where(run['path'], before['path']):
                 break
             before['landed'] = dict(run['landed'])
+            before.pop('not_taken', None)
             run = before
 
 
@@ -1157,6 +1170,10 @@ def _summary(reader, source):
     landed = _landed(reader)
     if landed is not None:
         result['landed'] = landed
+    # The last try of it that came to nothing. Absent once the work is in a branch, however it got there.
+    not_taken = _not_taken(reader) if landed is None else None
+    if not_taken is not None:
+        result['not_taken'] = not_taken
     # A plan that never ran waits for its approval (#328), or its planning failed. Absent on any other plan.
     approval = _approval(reader, tasks)
     if approval is not None:
@@ -1180,11 +1197,21 @@ def _landed(reader):
     if not record.get('target') or record['target'] != accepted:
         branch = landing.seen_in(accepted)
         return dict(branch=branch, at=None) if branch else None
-    try:
-        at = _finite(float(record.get('at') or ''))
-    except ValueError:
-        at = None
-    return dict(branch=record.get('branch') or None, at=at)
+    return dict(branch=record.get('branch') or None, at=_number_or_none(record.get('at')))
+
+
+# The states of an integrate.result in which a try to take a run in has ended with nothing changed in the user's branch.
+_NOT_TAKEN = ('conflict', 'refused', 'checks', 'review', 'moved')
+
+
+def _not_taken(reader):
+    """{branch, state, at} of the newest `forge integrate` when it did not take this run in, while the commit it tried is
+    still all the run accepted; else None."""
+    name = executions.last_try(reader)
+    record = executions.parse_resolved(reader.text(name + '/integrate.result')) if name else {}
+    if record.get('state') not in _NOT_TAKEN or not record.get('target') or record['target'] != reader.line('accepted.integration'):
+        return None
+    return dict(branch=record.get('branch') or None, state=record['state'], at=_number_or_none(record.get('at')))
 
 
 # What `run` writes as it starts, and what `forge run start` writes before it starts one (scripts/forge-run.py).
@@ -2974,6 +3001,9 @@ def _final_review(reader, item, newest, published):
                    gate=_gate(reader, rel + '/qa.gate'), findings=executions.qa_result(reader, rel + '/qa.last')[1],
                    execution=run['id'] if run else None, started=run['started'] if run else None,
                    ended=run['ended'] if run else None, duration_s=run['duration_s'] if run else None)
+    if state == 'infra':
+        fields = executions.parse_resolved(reader.text(rel + '/qa.infra'))
+        summary['infra'] = _infra_told(reader, rel, dict(fields, stage=fields.get('role')), name)
     return summary, execs, meta
 
 
@@ -4859,11 +4889,13 @@ class Catalog:
         found, path, source, identity = known
         with self._whole(key):
             result = _with_repo(detail(path, source=source), identity)
+        _brought_in(result)
         result['followed_by'] = _followers(found, result['path'])
         if result['followed_by'] and 'landed' not in result:
             landed = _landed_after(found, result['path'])
             if landed is not None:
                 result['landed'] = landed
+                result.pop('not_taken', None)
         return result
 
     def task(self, key, task_id):

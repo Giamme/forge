@@ -30,7 +30,9 @@ export interface Ask {
   // until: the question is taken back when this ends, unless the user confirmed it: another window has its answer.
   until?: AbortSignal
   title: string // the question: "Block reviews from P1 instead of P2?"
-  text?: ReactNode // what will happen, in a sentence
+  // text is what will happen, in a sentence or two. A function is asked again once the command is there, for what only the
+  // app's look at things tells.
+  text?: ReactNode | ((state: CommandState | undefined) => ReactNode)
   action: string // the key that runs it: "Apply", "Stop now", "Delete"
   request: CommandRequest
   choice?: AskChoice

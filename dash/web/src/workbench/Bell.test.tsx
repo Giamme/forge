@@ -102,7 +102,7 @@ describe('the bell', () => {
     document.title = 'Forge'
     const h = await renderBell()
     h.event('notifications', listOf([question('n3'), note('n2', { title: 'Failed: Paginate the product search', meta: 'catalog-service', lamp: 'red', at: NOW - 41 * MINUTE }), note('n1', { read: true })]))
-    expect(screen.getByRole('button', { name: 'Notifications, 2 unread' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Notifications, 2 unread, one needs you' })).toBeInTheDocument()
     expect(document.title).toBe('(2) Forge')
     const pop = await openBell()
     expect(rowsOf(pop, 'Needs you')).toEqual(['Unread: Which date column decides the payout day?ledger-import · Reconcile payouts12m'])
@@ -124,6 +124,20 @@ describe('the bell', () => {
     h.event('notifications', listOf([question('n3', { read: true }), note('n1', { read: true })]))
     expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument()
     expect(document.title).toBe('Forge')
+  })
+
+  it('counts the news quietly, and in red once one of the unread waits for the person', async () => {
+    const h = await renderBell()
+    const said = () => {
+      const bell = screen.getByRole('button', { name: /^Notifications/ })
+      return [bell.getAttribute('aria-label'), !!bell.querySelector('.bg-lamp-red')]
+    }
+    h.event('notifications', listOf([note('n1', { lamp: 'red' }), question('n3', { read: true })]))
+    expect(said()).toEqual(['Notifications, 1 unread', false])
+    h.event('notifications', listOf([note('n1'), question('n3'), question('n4')]))
+    expect(said()).toEqual(['Notifications, 3 unread, 2 need you', true])
+    h.event('notifications', listOf([note('n1'), question('n3', { waiting: false })])) // answered elsewhere
+    expect(said()).toEqual(['Notifications, 2 unread', false])
   })
 
   it('has what waits also when no note tells of it, as Home counts it, and Clear leaves it there', async () => {

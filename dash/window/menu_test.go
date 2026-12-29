@@ -70,6 +70,10 @@ func tryDesktop(goos string) *tried {
 	w.end = func() { w.note("end") }
 	w.look = func() view { return w.screen }
 	w.onMain = func(do func()) { do() }
+	w.paint = func(g ground) { w.note("paint " + g.Colour) }
+	w.turn = func(g ground) {
+		w.note(map[bool]string{true: "dark", false: "light"}[g.dark()] + map[bool]string{true: " as the system"}[g.System])
+	}
 	w.inDock = func(stands bool) {
 		if w.goos == "darwin" {
 			w.note(map[bool]string{true: "in the Dock", false: "out of the Dock"}[stands])

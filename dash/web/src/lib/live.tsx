@@ -66,6 +66,14 @@ export function useAppStatus(): AppStatus | undefined {
   return useTopic<AppStatus>('status')
 }
 
+// useHostOS is the system of the computer that the app runs on, in its status's word for it ('windows'). It is '' where nobody
+// knows: on a page without a link, and with an app from before.
+export function useHostOS(): string {
+  const socket = useContext(SocketContext)
+  const subscribe = useCallback((changed: () => void) => socket?.subscribe('status', changed) ?? (() => {}), [socket])
+  return useSyncExternalStore(subscribe, () => (socket?.lastEvent('status') as AppStatus | undefined)?.os ?? '')
+}
+
 // useStream is a live topic's answer (lib/forgedata.ts); with no topic, nothing.
 export function useStream<T>(topic: string | null, shape: Shape<T>): Live<T> {
   const data = useForgeData()

@@ -70,6 +70,8 @@ type Config struct {
 type Status struct {
 	App     string `json:"app"`
 	Version string `json:"version"`
+	// OS is the system that the app runs on, which a page in a browser on Windows cannot tell for an app in WSL.
+	OS string `json:"os"`
 	// ReadOnly says the app changes nothing now: it was started read-only (ReadOnlyFlag, which the
 	// setting cannot undo), or the read-only setting is on.
 	ReadOnly     bool `json:"read_only"`
@@ -120,7 +122,7 @@ func Run(ctx context.Context, cfg Config) error {
 	locked := lockedBy(settings)
 
 	var mu sync.Mutex
-	status := Status{App: "forge-dash", Version: buildinfo.Version(), ReadOnlyFlag: cfg.ReadOnly, Forge: found,
+	status := Status{App: "forge-dash", Version: buildinfo.Version(), OS: runtime.GOOS, ReadOnlyFlag: cfg.ReadOnly, Forge: found,
 		MinPython: forgefind.MinPython, Settings: tilde(settings.Path(), home), State: tilde(stateDir, home)}
 	// snapshot is the status as it is now; the caller holds mu.
 	snapshot := func() Status {
@@ -513,7 +515,7 @@ func commandRunner(cfg Config, found forgefind.Result, home, stateDir string, hu
 		Env: command.ProgramEnv(append(dataserver.ForgeEnv(os.Environ()), ownReleases(os.Getenv)...), runtime.GOOS), Dir: home,
 		ReadOnly: cfg.ReadOnly, Locked: locked, Locate: locateRun(fetch),
 		Publish: hub.Publish, Forget: hub.Forget, Log: commandLog, Harnesses: harnesses, Plans: planned,
-		Library: forgeLibrary{fetch: fetch}, Extensions: acts,
+		Library: forgeLibrary{fetch: fetch}, HoldsHome: projectFolders{home: home}.holdsHome, Extensions: acts,
 		Acted: func(end command.ActEnd) { hub.PublishStream(server.ActsTopic, map[string]any{}, end) },
 		Ended: ended,
 	}

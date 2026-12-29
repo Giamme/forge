@@ -7,6 +7,7 @@ no run summary."""
 import os
 import subprocess
 import threading
+import time
 from collections import OrderedDict
 
 from forge_ui import diffs
@@ -47,7 +48,7 @@ class _Kept:
             self.items.pop(key, None)
 
 
-_HAS, _SIZES, _DIFFS, _MOVED = _Kept(_KEPT), _Kept(_KEPT), _Kept(8), _Kept(_KEPT)
+_HAS, _FILES, _SIZES, _DIFFS, _MOVED = _Kept(_KEPT), _Kept(_KEPT), _Kept(_KEPT), _Kept(8), _Kept(_KEPT)
 
 
 def _command(repo, args):
@@ -79,13 +80,56 @@ def _has(repo, head, accepted):
     return _HAS.get((head, accepted), ask)
 
 
-# accepted commit -> the branch that was seen to have it: work merged by hand leaves no word in forge's own files.
+# accepted commit -> (the branch that was seen to have it, its commit then): work merged by hand leaves no word in
+# forge's own files.
 _SEEN = _Kept(_KEPT)
+_LOOK_S = 10
+_LOOKED = {}        # accepted commit -> when `look` last asked git about it
 
 
 def seen_in(accepted):
-    """The branch `landing` found this run's work in, else None. It is known from when somebody looked."""
-    return _SEEN.get(accepted, lambda: None) if commit(accepted) else None
+    """The branch this run's work was found in, else None. It is known from when somebody looked."""
+    seen = _SEEN.get(accepted, lambda: None) if commit(accepted) else None
+    return seen[0] if seen else None
+
+
+def _files(repo, base, tip):
+    """The paths of what the run changed; None when git did not say."""
+    def ask():
+        code, out = _git(repo, 'diff', '--name-only', '-z', '--no-renames', base, tip, '--', '.', ':(exclude).forge')
+        return None if code != 0 else frozenset(name.decode('utf-8', 'replace') for name in out.split(b'\0') if name)
+    return _FILES.get((base, tip), ask)
+
+
+def _find(repo, branch, head, base, accepted):
+    """Whether `branch`, now at the commit `head`, has all of a run's work: the commit forge accepted, or each file that
+    the run changed as it is there, which is what a merge that squashes leaves. It stays so when they change later on.
+    None when git did not say."""
+    has = _has(repo, head, accepted)
+    if has is False and base:
+        then = _SEEN.get(accepted, lambda: None)
+        files = _files(repo, base, accepted)
+        has = bool(then and _has(repo, head, then[1])) or bool(files) and _moved(repo, accepted, head, files) == frozenset()
+    if has and branch:
+        _SEEN.get(accepted, lambda: (branch, head))
+    elif has is False and seen_in(accepted) == branch:
+        _SEEN.drop(accepted)
+    return has
+
+
+def look(repo, branch, base, accepted):
+    """The branch that has a run's work by now which `forge integrate` could not take into `branch`, else None: whoever
+    brings it there by hand leaves no word of it. A list asks for this, so git is asked every _LOOK_S seconds at most."""
+    base, accepted = commit(base), commit(accepted)
+    now = time.monotonic()
+    if accepted and branch and not seen_in(accepted) and now - _LOOKED.get(accepted, float('-inf')) >= _LOOK_S:
+        _LOOKED[accepted] = now
+        if repo and os.path.isabs(repo) and os.path.isdir(repo):
+            code, out = _git(repo, 'rev-parse', '--verify', '--quiet', f'refs/heads/{branch}^{{commit}}')
+            head = commit(out.decode('utf-8', 'replace').strip()) if code == 0 else None
+            if head:
+                _find(repo, branch, head, base, accepted)
+    return seen_in(accepted)
 
 
 def _changed(repo, most, *args):
@@ -208,11 +252,7 @@ def landing(repo, base, accepted):
     head, branch = lines[0], lines[1]
     base, accepted = commit(base), commit(accepted)
     branch = None if branch == 'HEAD' else branch
-    has = _has(repo, head, accepted) if accepted else None
-    if has and branch:
-        _SEEN.get(accepted, lambda: branch)
-    elif has is False and seen_in(accepted) == branch:
-        _SEEN.drop(accepted)
+    has = _find(repo, branch, head, base, accepted) if accepted else None
     return dict(branch=branch, has=has, dirty=_dirty(repo),
                 change=_size(repo, base, accepted) if base and accepted else None, hooks=_commit_hooks(repo))
 

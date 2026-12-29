@@ -17,6 +17,9 @@
   -webkit-font-smoothing: antialiased;
   /* A row under the pointer, on any ground. The one that is picked is --fd-module-2 with an edge in --fd-tile-line. */
   --fd-row-hover: color-mix(in srgb, var(--fd-ink) 3%, transparent);
+  /* A small tile with a fact on it (fd-badge, fd-readout): the same step off whatever it lies on, a picked row and a card
+     too, whose ground is --fd-module-2. */
+  --fd-chip: color-mix(in srgb, var(--fd-ink) 4.5%, transparent);
 }
 html,
 body {
@@ -223,7 +226,8 @@ fd-lamp[state="amber"] {
 }
 /* What runs has a halo, as in the app: it beats in what the page is about, and stands still in its pane at the side, a list
    of its layers, a tab or a key. Its time comes from the app's own, which is none where less motion is asked for: then it
-   stands still everywhere. At each step the screen is put together anew, so it takes as few as look smooth. */
+   stands still everywhere. At each step the screen is put together anew, so it takes as few as look smooth and none between
+   two beats, and all the lamps of a page go by one clock (beat.js). */
 :where(fd-lamp[state="amber"]) {
   position: relative;
 }
@@ -265,6 +269,7 @@ fd-lamp[state="amber"] {
   100% {
     opacity: 0;
     transform: scale(1.4);
+    animation-timing-function: steps(1);
   }
 }
 fd-lamp[state="red"] {
@@ -350,7 +355,7 @@ fd-badge {
   padding: 0 6px;
   border: 1px solid transparent;
   border-radius: var(--fd-radius-small);
-  background: var(--fd-module-2);
+  background: var(--fd-chip);
   color: var(--fd-ink-2);
   font: 12px / 18px var(--fd-font-sans);
   font-variant-numeric: tabular-nums;
@@ -367,7 +372,7 @@ fd-readout {
   gap: var(--fd-space-1);
   padding: 2px 8px;
   border-radius: var(--fd-radius-small);
-  background: var(--fd-module-2);
+  background: var(--fd-chip);
   color: var(--fd-ink);
   font: 12px / 1.5 var(--fd-font-sans);
 }

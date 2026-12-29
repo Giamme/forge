@@ -408,7 +408,7 @@ func (d *detail) stopped() string {
 	if found == nil {
 		return ""
 	}
-	return strings.TrimSuffix(stopText(*found), ".")
+	return found.said()
 }
 
 // stuck is a review of several tasks at once that forge cannot end by itself, as the page says it (web/src/lib/next.ts),
@@ -519,9 +519,12 @@ func checksNote(run summary, own *launch, d *detail, at int64) *Note {
 // reviewNote is what a final review that ran by itself said.
 func reviewNote(run summary, own *launch, d *detail, at int64) *Note {
 	n := &Note{Kind: Review, Lamp: "red", Meta: repoName(run), At: at, Run: run.Key}
+	infra := d.unreviewed(own)
 	switch goal, review := goalOf(run), judgedBy(run.FinalReview); {
 	case own != nil && own.cut():
 		n.Title, n.Lamp = "The final review was stopped: "+goal, "hollow-amber"
+	case infra != nil:
+		n.Title, n.Lamp, n.Meta = "The final review did not take place: "+goal, infra.lamp(), join(n.Meta, infra.said())
 	case own != nil && own.refused():
 		n.Title, n.Meta = "The final review could not start: "+goal, join(n.Meta, lastWord(own.Said))
 	case review == reviewPassed: // one that found something has it told, though it held nothing back
@@ -581,12 +584,18 @@ func landNote(run summary, own *launch, d *detail, at int64) *Note {
 	case "checks":
 		why = "the checks fail on both together"
 	case "review":
-		why = "the final review asks for changes"
-		if judgedBy(run.FinalReview) == reviewUnclear {
+		switch infra, review := d.unreviewed(own), judgedBy(run.FinalReview); {
+		case infra != nil:
+			n.Lamp, why = infra.lamp(), "the final review did not take place: "+infra.said()
+		case review == reviewChanges:
+			why = "the final review asks for changes"
+		case review == reviewUnclear:
 			n.Lamp, why = "hollow-amber", "the final review "+unclear(run)
+		default:
+			n.Lamp, why = "hollow-amber", "the final review did not take place"
 		}
 	case "moved":
-		why = branchOf(branch) + " moved on while the checks ran"
+		n.Lamp, why = "hollow-amber", branchOf(branch)+" moved on while the checks ran"
 	default:
 		if own.cut() {
 			n.Lamp, why = "hollow-amber", "it was stopped"

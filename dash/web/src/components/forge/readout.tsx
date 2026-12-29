@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils'
 // Clock is how long something has been at work. It stands on a thin tile, so that a number that moves keeps its place
 // apart from the words beside it.
 export function Clock({ className, ...props }: React.ComponentProps<'span'>) {
-  return <span data-slot="clock" className={cn('shrink-0 rounded-small bg-module-2 px-1.5 mono-readout text-ink', className)} {...props} />
+  return <span data-slot="clock" className={cn('shrink-0 rounded-small bg-chip px-1.5 mono-readout text-ink', className)} {...props} />
 }
 
 // Stats are the numbers of the thing in view, each over its label, in one row, or two where a narrow pane has no room:

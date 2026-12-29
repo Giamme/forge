@@ -3,7 +3,7 @@
 // without --fd-, and whether the page is dark or light. The kit sets them on the frame's :root (#363).
 import { useSyncExternalStore } from 'react'
 import { COLOUR_TOKENS, EMPHASIS, SHARED_TOKENS } from '@/theme/palettes'
-import { zoomNow } from '@/theme/theme'
+import { onSystemMode, zoomNow } from '@/theme/theme'
 import tokens from '@/theme/tokens.json'
 import { framesFollowZoom } from '@/workbench/frame-size'
 
@@ -50,11 +50,10 @@ export function frameTheme(root: HTMLElement = document.documentElement): FrameT
 export function watchTheme(changed: () => void, root: HTMLElement = document.documentElement): () => void {
   const observer = new MutationObserver(changed)
   observer.observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-palette', 'data-palette-rev', 'data-motion', ...(framesFollowZoom() ? [] : ['style'])] })
-  const media = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: light)') : null
-  media?.addEventListener?.('change', changed)
+  const unwatch = onSystemMode(changed)
   return () => {
     observer.disconnect()
-    media?.removeEventListener?.('change', changed)
+    unwatch()
   }
 }
 

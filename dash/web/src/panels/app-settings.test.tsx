@@ -9,6 +9,7 @@ import { appWindow, noteWord } from '@/test/app-window'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
 import { notOnPage } from '@/test/settings'
+import { systemMode } from '@/test/system-mode'
 import { toast } from '@/components/ui/toast'
 import { usePalettes } from '@/theme/palettes'
 import AppSettingsPanel from './app-settings'
@@ -94,7 +95,7 @@ describe('the app settings', () => {
   it('says where each setting is kept', async () => {
     await renderSettings()
     expect(screen.getByText('~/.config/forge/dash/prefs.json')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Copy the settings file’s path' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Copy the path of the settings file' })).toBeInTheDocument()
     for (const key of [
       'theme',
       'app.ui-scale',
@@ -194,7 +195,7 @@ describe('the app settings', () => {
     expect(await about.findByText('Not in Applications')).toBeInTheDocument()
     await press('Put it there', 'Put Forge in Applications?', '/Applications/Forge.app')
     expect(await about.findByText('In Applications', {}, { timeout: 2000 })).toBeInTheDocument()
-    expect(about.getByRole('button', { name: 'Copy the icon’s path' })).toBeInTheDocument()
+    expect(about.getByRole('button', { name: 'Copy the path of the icon' })).toBeInTheDocument()
     await press('Take it out', 'Take Forge out of Applications?', '')
     expect(await about.findByText('Not in Applications', {}, { timeout: 2000 })).toBeInTheDocument()
     expect(asked).toEqual([{ kind: 'app.icon' }, { kind: 'app.icon', remove: true }])
@@ -622,6 +623,22 @@ describe('themes', () => {
     expect(document.documentElement.dataset.theme).toBe('dark')
     fireEvent.click(within(await editing()).getByRole('button', { name: 'Cancel' }))
     expect(document.documentElement.dataset.theme).toBe('light')
+  })
+
+  // The window has the page find the system as the theme was, until it hears that the page goes with the system.
+  it('edits the side that the system turns out to have, once the page goes with it', async () => {
+    const turn = systemMode('dark')
+    await renderSettings({ theme: 'dark', 'theme.palette': 'my-forge', 'themes.custom': [MINE] })
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Mine' }))
+    await editing()
+    const edits = (mode: string) => within(screen.getByRole('group', { name: 'Shown in' })).getByRole('button', { name: mode })
+    fireEvent.click(within(screen.getByRole('group', { name: 'Light or dark' })).getByRole('button', { name: 'System' }))
+    expect(edits('Dark')).toHaveAttribute('aria-pressed', 'true')
+    turn('light')
+    expect(edits('Light')).toHaveAttribute('aria-pressed', 'true')
+    expect(document.documentElement.dataset.theme).toBe('light')
+    fireEvent.click(within(await editing()).getByRole('button', { name: 'Cancel' }))
+    expect(document.documentElement.dataset.theme).toBeUndefined()
   })
 
   it('makes text readable again', async () => {

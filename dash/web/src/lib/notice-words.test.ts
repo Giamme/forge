@@ -19,6 +19,7 @@ interface Said {
   stops: { cause: string; harness: string | null; model: string | null; says: string }[]
   groups: { group: Partial<PlanGroup>; says: string; lamp: string }[]
   reviews: { verdict: string; says: string; lamp: string }[]
+  unreviewed: { infra: { cause: string; harness: string; model: string | null; needs_you: boolean }; says: string; lamp: string }[]
   states: { name: string; run: Partial<RunSummary>; state: string }[]
   logs: { said: string; word: string }[]
   splits: { split: Partial<RunSplit>; title: string; why: string }[] // no title: nothing is told of it
@@ -59,6 +60,13 @@ describe('the page and the notices say the same', () => {
       const next = nextOf(runDetail({ tasks: [task()], task_count: 1, counts: { MERGED: 1 }, final_review: { verdict, published: true } as RunDetail['final_review'] }), Date.now() / 1000)
       expect(next).toMatchObject({ lamp })
       expect(next?.text.slice(0, says.length)).toBe(says)
+    }
+  })
+
+  it('of a final review whose reviewer was stopped', () => {
+    for (const { infra, says, lamp } of said.unreviewed) {
+      const final_review = { verdict: null, published: true, at: Date.now() / 1000, infra: { ...infra, reset_at: null, detail: null, hint: null } } as RunDetail['final_review']
+      expect(nextOf(runDetail({ tasks: [task()], task_count: 1, counts: { MERGED: 1 }, final_review }), Date.now() / 1000)).toMatchObject({ text: `${says}.`, why: 'The final review did not take place.', lamp })
     }
   })
 

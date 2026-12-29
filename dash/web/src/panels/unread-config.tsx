@@ -1,9 +1,9 @@
 // UnreadConfig says what forge could not take of its settings files, on the pages whose settings are in them. With one
 // slip in a file forge counts all of it as not set, so what one chose there seems gone.
 import { Banner } from '@/components/banner'
-import { CopyKey } from '@/components/copy-key'
 import { Lamp } from '@/components/forge/lamp'
 import { PathWords } from '@/components/forge/path-words'
+import { PathKeys } from '@/components/path-keys'
 import { Button } from '@/components/ui/button'
 import { unreadOf } from '@/lib/config'
 import { cn } from '@/lib/utils'
@@ -34,7 +34,7 @@ export function UnreadConfig({ errors, onAgain, className }: { errors: string[] 
             {file && (
               <span className="flex items-center gap-1">
                 <code className="min-w-0 mono-code wrap-anywhere text-ink"><PathWords text={file} /></code>
-                <CopyKey text={file} what="the file’s path" />
+                <PathKeys path={file} what="the file" />
               </span>
             )}
           </span>

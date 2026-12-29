@@ -6,6 +6,7 @@ import { ExtensionPrompts } from '@/components/extension-prompts'
 import type { CommandEntry } from '@/lib/commands'
 import { syncContributions } from '@/lib/extension-contributions'
 import { syncPanels } from '@/lib/extensions'
+import { UPDATES_ADDRESS } from '@/lib/settings'
 import { extension, MANIFEST, showManage } from '@/test/extensions'
 import { inFull } from '@/test/in-full'
 import { renderPanel } from '@/test/panel'
@@ -52,7 +53,31 @@ describe('the consent card', () => {
     expect(within(card).queryByText('New')).toBeNull()
     expect(within(card).getByText('It lies beside the model.')).toBeVisible()
     expect(within(card).getByText(/It goes where your game has it\./)).toHaveTextContent('U+200B') // what is read is what there is
+    expect(within(card).queryByText(/^What is different/)).toBeNull() // so little stands there at once
     expect(within(card).getByRole('button', { name: 'Allow the change' })).toBeEnabled()
+  })
+
+  it('folds what is different where many lines changed', async () => {
+    const asks = (description: string) => ({ tools: Object.fromEntries(['a', 'b', 'c', 'd', 'e'].map((name) => [name, { handler: 'page' as const, title: name, description }])) })
+    await showManage([extension({ state: 'changed', allowed: asks('It reads one.'), asks: asks('It reads two.') })], { at })
+    const card = screen.getByRole('region', { name: 'GitHub changed some of what you allowed' })
+    const folds = within(card).getAllByText(/^What is different/)
+    expect(folds).toHaveLength(5)
+    expect(folds[0].closest('details')).not.toHaveAttribute('open')
+  })
+
+  it('marks what cannot be taken back, and what it asks for no more', async () => {
+    const drop = { title: 'Cancel the run', run: ['gh', 'run', 'cancel', '{run}'], fields: { run: { title: 'Run', pattern: '^[0-9]+$' } }, changes: true, destructive: true }
+    const asks = { permissions: { programs: ['gh'] }, actions: { drop } }
+    await showManage([extension({ state: 'consent', asks })], { at })
+    expect(within(screen.getByRole('region', { name: 'GitHub asks to' })).getByText('Cancel the run')).toHaveTextContent('Cancel the runNo undo')
+    cleanup()
+    await showManage([extension({ state: 'changed', allowed: { ...asks, permissions: { programs: ['gh'], notify: true } }, asks: { ...asks, actions: { drop, again: { ...drop, title: 'Cancel it at once' } } } })], { at })
+    const card = screen.getByRole('region', { name: 'GitHub now asks for something else' })
+    const [added, gone] = within(card).getAllByRole('listitem')
+    expect(added).toHaveTextContent('NewCancel it at once: asks you first, with this line, in the picked projectNo undo')
+    expect(gone).toHaveTextContent('No longerPut notifications in the bell')
+    expect(within(gone).getByText('Put notifications in the bell').tagName).toBe('DEL')
   })
 
   it('cannot be accepted in read-only mode', async () => {
@@ -280,7 +305,8 @@ describe('its problems', () => {
   it('says of one for a newer forge that this is what it waits for', async () => {
     const problem = { file: 'forge-extension.json', field: '/forge_dash_extension', problem: 'it is made for a newer forge', fix: 'update forge', newer: true }
     await showManage([extension({ state: 'problems', problems: [problem] })], { at })
-    expect(screen.getByText('It is made for a newer forge than this one. It can run once you have updated forge (forge update).')).toBeInTheDocument()
+    expect(screen.getByText(/^It is made for a newer Forge than this one, and can run once that one is here\./)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Update Forge' })).toHaveAttribute('href', UPDATES_ADDRESS)
     expect(screen.queryByText(/Fix them in its folder/)).toBeNull()
   })
 

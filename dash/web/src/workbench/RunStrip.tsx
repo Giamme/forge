@@ -18,7 +18,7 @@ import { findTask } from '@/lib/parts'
 import { runAge, runTitle } from '@/lib/runview'
 import { SOLO_STAGES, soloStage } from '@/lib/solo'
 import { STAGE_TITLES, STAGES, stageOf, type Stage, type StageOf } from '@/lib/stage'
-import { mayWork, RUN_STATES, runState } from '@/lib/status'
+import { mayWork, runLook } from '@/lib/status'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { GoesOnFrom } from '@/panels/chain-parts'
@@ -67,10 +67,9 @@ export function RunStrip({ runKey: picked }: { runKey: string }) {
       </StripToCome>
     )
   }
-  const state = runState(summary)
-  const look = RUN_STATES[state]
   // Work a person took in by hand is found when git is asked, which the page does while it shows (RunNext).
   const taken = landing?.has && landing.branch && !summary.landed ? { ...summary, landed: { branch: landing.branch, at: null } } : summary
+  const look = runLook(taken)
   const solo = summary.kind === 'solo'
   const at = solo ? soloStage(summary, detail?.tasks[0], landing) : stageOf(taken, landing?.change?.files)
   const branch = summary.repo_branch

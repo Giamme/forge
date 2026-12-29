@@ -13,9 +13,11 @@ import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { byFamily, claimAutoScan, countedAs, DEFAULT_FILTER, filterCatalog, noteOf, scannedAgo, sourceOf, type ModelFilter, type ModelsState } from '@/lib/model-scan'
 import type { CatalogRow } from '@/lib/profile-draft'
+import { UPDATES_ADDRESS } from '@/lib/settings'
 import { useNow } from '@/lib/time'
 import { useScrollFocus } from '@/lib/scroll-focus'
 import { cn } from '@/lib/utils'
+import { TextLink } from './home-parts'
 import { Bar, Choices, Foot } from './library-parts'
 
 const HARNESS_ORDER = ['claude', 'codex', 'openclaude', 'opencode', 'antigravity', 'grok']
@@ -47,7 +49,11 @@ export function AvailableModels({ models, compact, picked, onPick }: { models: M
 
   if (!scan) return <Reading what="the models" error={error} />
   if (!scan.catalog) {
-    return <Say>This forge cannot list the models its harnesses offer: update it (forge update).</Say>
+    return (
+      <Say>
+        This forge cannot list the models its harnesses offer. <TextLink href={UPDATES_ADDRESS}>Update Forge</TextLink>
+      </Say>
+    )
   }
   const here = HARNESS_ORDER.filter((h) => scan.harnesses[h]?.path)
   const live = catalog.filter((r) => r.live)

@@ -40,6 +40,7 @@ window.` + frameClass + `.solid-csd {
 
 // takeOn is what the window takes on from a Linux desktop.
 func (d *desktop) takeOn() {
+	restMenuKey()
 	d.drawFrame()
 	d.followDark()
 }

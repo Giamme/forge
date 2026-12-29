@@ -2,17 +2,16 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Stage } from '@/stage/load'
-import { runDetail } from '@/test/runs'
+import { execution, runDetail, task } from '@/test/runs'
 import type { RunDetail } from './forge'
 import { useReplay } from './replay'
-import type { RunModel } from './runmap'
+import { runModel as model } from './runmap'
 
 const START = 1_000
 const END = 1_120 // two minutes of run
 
-const model = {
-  timeRange: (run: RunDetail) => (run.key === 'new' ? null : { start: START, end: END }),
-} as unknown as RunModel
+const step = (id: string, started: number, ended: number) => execution({ id, started, ended, duration_s: ended - started })
+const ran = (over: Partial<RunDetail> = {}) => runDetail({ tasks: [task({ id: 'one', merged_at: null, executions: [step('d1', START, END)] })], final_reviews: [], ...over })
 
 function stage() {
   return { current: { setReplay: vi.fn() } as unknown as Stage }
@@ -29,8 +28,8 @@ afterEach(() => {
 describe('useReplay', () => {
   it('plays the run from its start at the chosen speed, moving the stage each frame, and stops at its end', () => {
     const ref = stage()
-    const { result } = renderHook(() => useReplay(runDetail(), model, 60, ref))
-    expect(result.current.range).toEqual({ start: START, end: END })
+    const { result } = renderHook(() => useReplay(ran(), model, 60, ref))
+    expect(result.current.clock).toMatchObject({ start: START, end: END, total: 120 })
     expect(result.current.at).toBeNull()
     act(() => result.current.toggle())
     expect(result.current.playing).toBe(true)
@@ -47,7 +46,7 @@ describe('useReplay', () => {
 
   it('pauses, and plays on from where it was', () => {
     const ref = stage()
-    const { result } = renderHook(() => useReplay(runDetail(), model, 10, ref))
+    const { result } = renderHook(() => useReplay(ran(), model, 10, ref))
     act(() => result.current.toggle())
     act(() => vi.advanceTimersByTime(1000))
     act(() => result.current.toggle())
@@ -58,8 +57,22 @@ describe('useReplay', () => {
     expect(result.current.at).toBe(paused)
   })
 
+  it('passes over a night in which nothing ran, and has it as a small part of its slider', () => {
+    const DAWN = END + 10 * 3600
+    const ref = stage()
+    const run = ran({ tasks: [task({ id: 'one', merged_at: null, executions: [step('d1', START, END), step('d2', DAWN, DAWN + 80)] })] })
+    const { result } = renderHook(() => useReplay(run, model, 60, ref))
+    expect(result.current.clock).toMatchObject({ end: DAWN + 80, total: 120 + 8 + 80 }) // 4% of the 200 seconds worked
+    act(() => result.current.toggle())
+    act(() => vi.advanceTimersByTime(3000)) // three seconds at ×60: 180 of its 208
+    expect(result.current.at).toBeGreaterThan(DAWN)
+    expect(result.current.at).toBeLessThan(DAWN + 80)
+    act(() => result.current.scrub(124 / 208))
+    expect(result.current.at).toBeCloseTo((END + DAWN) / 2, 0)
+  })
+
   it('jumps to a share of the run, and goes back to live', () => {
-    const { result } = renderHook(() => useReplay(runDetail(), model, 60, stage()))
+    const { result } = renderHook(() => useReplay(ran(), model, 60, stage()))
     act(() => result.current.scrub(0.5))
     expect(result.current.at).toBe(START + 60)
     act(() => result.current.scrub(2))
@@ -69,12 +82,12 @@ describe('useReplay', () => {
   })
 
   it('goes back to live for another run, and has nothing to play before a run starts', () => {
-    const { result, rerender } = renderHook(({ run }) => useReplay(run, model, 60, stage()), { initialProps: { run: runDetail() } })
+    const { result, rerender } = renderHook(({ run }) => useReplay(run, model, 60, stage()), { initialProps: { run: ran() } })
     act(() => result.current.scrub(0.25))
     expect(result.current.at).toBe(START + 30)
-    rerender({ run: runDetail({ key: 'new' }) })
+    rerender({ run: ran({ key: 'new', tasks: [] }) })
     expect(result.current.at).toBeNull()
-    expect(result.current.range).toBeNull()
+    expect(result.current.clock).toBeNull()
     act(() => result.current.toggle())
     expect(result.current.playing).toBe(false)
   })
