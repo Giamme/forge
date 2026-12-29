@@ -364,7 +364,8 @@ class ExecutionTests(FixtureCase):
         self.assertEqual(data['settings'], {'explore': 0.25, 'shadow_rate': 0.5, 'shadow_qa': ['sol:xhigh'],
                                             'timeout': 3600, 'max_parallel': 2, 'qa_threshold': 'P2', 'qa_threshold_source': 'set',
                                             'escalate_after': 1, 'verify_retries': 1, 'final_qa': 'opus',
-                                            'profile': {'name': 'balanced', 'level': 'user', 'overridden': []}, 'planner': None})
+                                            'profile': {'name': 'balanced', 'level': 'user', 'overridden': [], 'final_reviewer': None},
+                                            'planner': None})
         checks = data['integration']['integrations'][0].pop('checks')      # as RunDetail.verification has the run's own
         self.assertEqual((checks['status'], checks['state'], checks['mode']), ('PASS', 'done', 'single'))
         self.assertEqual(data['integration'], {
@@ -674,6 +675,49 @@ class LazyTests(FixtureCase):
         self.assertEqual(task_detail(self.plan, 'server')['reviews'], [])
         for bad in ('nope', '', '.', '..', 'reader/x', 'solo'):
             self.assertIsNone(task_detail(self.plan, bad), bad)
+
+    def test_what_became_of_a_reviewers_own_repair(self):
+        tdir = self.plan / 'tasks/reader'
+        one, two = (tdir / 'attempts' / name / 'qa.last' for name in (F.READER_QA1, F.READER_QA2))
+        repaired = ('Read it.\n\n- [P1][FIXED] ui/reader.py:42 — it raised, and reads as PENDING now.\n'
+                    '- [P2][FIXED] ui/reader.py:50 — a second one.\n\nFORGE_VERDICT: PASS\n')
+        self.write(one, repaired)
+        self.write(two, repaired.replace('- [P2][FIXED]', '- [P2][CONFIRMED]'))
+        before = self.execs(detail(self.plan), 'reader')
+        self.assertNotIn('repair', before[F.READER_QA1])           # the reply alone does not say what forge took
+        self.assertEqual(before[F.READER_QA1]['findings'], ZERO)
+        why = 'it changed 240 lines, over the limit of 200'
+        log = [f'{T0 + 601:.0f}\t1\tleft 3', f'{T0 + 602:.0f}\t1\trefused {why}', f'{T0 + 1201:.0f}\t2\ttaken {"a" * 40} 2 14']
+        self.write(tdir / 'review.fixes.tsv', '\n'.join(log) + '\n')
+        data = detail(self.plan)
+        execs, task = self.execs(data, 'reader'), self.task(data, 'reader')
+        self.assertEqual(execs[F.READER_QA1]['repair'], dict(taken=False, findings=2, files=None, lines=None, why=why))
+        self.assertEqual(execs[F.READER_QA2]['repair'], dict(taken=True, findings=1, files=2, lines=14, why=None))
+        self.assertNotIn('repair', execs[F.READER_DWARF1])
+        # What forge did not take is open again, wherever that try's findings are counted or listed.
+        opened = counts(P1=1, P2=1, confirmed=2, worst='P1')
+        self.assertEqual([entry['findings'] for entry in task['trail']], [opened, counts(P2=1, confirmed=1, worst='P2')])
+        self.assertEqual(execs[F.READER_QA1]['findings'], opened)
+        severities = lambda listed: [item['severity'] for item in listed]      # noqa: E731
+        self.assertEqual(severities(execution_detail(self.plan, F.READER_QA1)['findings']), ['P1', 'P2'])
+        first = next(entry for entry in run_findings(self.plan)['tasks'] if entry['id'] == 'reader')['reviews'][0]
+        self.assertEqual((first['execution'], severities(first['findings'])), (F.READER_QA1, ['P1', 'P2']))
+        diff = reader.execution_diff(self.plan, F.READER_QA1)
+        self.assertEqual(sorted(item['id'] for item in diff['findings']), [item['id'] for item in first['findings']])
+        # The task's own qa.last is that reply with its findings open again: no review of its own.
+        self.write(tdir / 'qa.last', findings.reopened(repaired, why))
+        reviews = task_detail(self.plan, 'reader')['reviews']
+        self.assertEqual([(review['execution'], severities(review['findings'])) for review in reviews],
+                         [(F.READER_QA1, ['P1', 'P2']), (F.READER_QA2, ['P2'])])
+
+    def test_a_log_of_repairs_that_says_something_else_is_warned_of_and_passed_over(self):
+        self.write(self.solo / 'review.fixes.tsv', f'{T0:.0f}\t1\ttaken by hand\n{T0:.0f}\t9\trefused no such try\nhalf a line\n')
+        data = detail(self.solo)
+        self.assertEqual(self.execs(data, 'solo')[F.SOLO_QA]['repair'],
+                         dict(taken=True, findings=0, files=None, lines=None, why=None))
+        self.assertEqual([text for text in data['warnings'] if 'review.fixes' in text],
+                         ['review.fixes.tsv line 1: not `taken <commit> <files> <lines>`',
+                          'review.fixes.tsv line 3: expected at least 3 columns'])
 
     def test_what_a_person_answered_to_a_task(self):
         tdir = self.plan / 'tasks/reader'

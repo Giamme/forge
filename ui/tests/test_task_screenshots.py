@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import tempfile
 import threading
+import time
 import unittest
 
 from forge_ui import reader
@@ -142,6 +143,61 @@ class ScreenshotTests(unittest.TestCase):
                      '/capture-request/index.json', '/qa-screens/after/..%2F..%2Fscreenshots%2Fhome-desktop.png'):
             self.assertEqual(self.get(base + path)[0], 404, path)
         self.assertEqual(self.get(f'/api/runs/{self.key}/tasks/page/qa-screens/after/home-desktop.png')[0], 404)
+
+    # --- what the run's own answer says of them ---
+
+    def screens(self, task='reader'):
+        return next(item for item in reader.detail(self.plan)['tasks'] if item['id'] == task).get('screens', 'none')
+
+    def capture(self, folder, task='reader', **index):
+        dest = self.plan / 'tasks' / task / folder
+        dest.mkdir(exist_ok=True)
+        (dest / 'index.json').write_text(json.dumps(index))
+
+    def test_the_run_says_how_many_pictures_a_task_has(self):
+        self.assertEqual(self.screens(), {'images': 3, 'taking': None, 'at': 130.5})
+        self.assertEqual(self.screens('page'), 'none')
+        self.review_screens()
+        self.assertEqual(self.screens(), {'images': 3, 'taking': None, 'at': 130.5})
+        # The capture after the merge failed: what its review saw is how it looks.
+        self.capture('screenshots', status='failed', reason='the hook exited 1', started=140.0, ended=141.0, images=[])
+        self.assertEqual(self.screens(), {'images': 2, 'taking': None, 'at': 141.0})
+        # One that never got a picture has been tried all the same.
+        self.capture('screenshots', 'page', status='timeout', started=1.0, ended=601.0, images=[])
+        self.assertEqual(self.screens('page'), {'images': 0, 'taking': None, 'at': 601.0})
+
+    def test_the_run_says_while_pictures_are_taken(self):
+        now = time.time()
+        self.capture('screenshots', status='running', started=now - 20, ended=None, images=[])
+        self.assertEqual(self.screens(), {'images': 0, 'taking': now - 20, 'at': None})
+        # Nothing takes that long: it ended with the computer.
+        self.capture('screenshots', status='running', started=now - 3600, ended=None, images=[])
+        self.assertEqual(self.screens(), {'images': 0, 'taking': None, 'at': None})
+        # A review's, and the one an implementer asked for, belong to a try: with it they end.
+        for folder in ('qa-screens', 'capture-request'):
+            self.capture(folder, 'graph', status='running', started=now - 3600, ended=None, images=[])
+            (self.plan / 'tasks/graph/status').write_text('RUNNING\n')
+            self.assertEqual(self.screens('graph')['taking'], now - 3600)
+            (self.plan / 'tasks/graph/status').write_text('FAIL\n')
+            self.assertEqual(self.screens('graph')['taking'], None)
+
+    def test_a_damaged_index_takes_nothing_from_the_run(self):
+        for text in ('[1]', '{"images": 3}', '{"after": {"images": {"a": 1}}, "started": "x"}', '{'):
+            (self.shots / 'index.json').write_text(text)
+            self.assertIn(self.screens(), ('none', {'images': 0, 'taking': None, 'at': None}), text)
+
+    def test_pictures_taken_after_the_end_of_the_run_move_its_time(self):
+        """The app reads a run at rest again only when the list says that it changed."""
+        def updated():
+            return reader.summarize(self.plan)['updated']
+        before, later = updated(), time.time() + 500
+        os.utime(self.shots / 'index.json', (later, later))
+        self.assertEqual(updated(), before)     # no capture ever began in this plan
+        (self.plan / 'screenshots.lock').write_text('')
+        self.assertEqual(updated(), later)
+        os.utime(self.shots / 'index.json', (later + 5, later + 5))
+        self.assertEqual(updated(), later + 5)
+
 
 if __name__ == '__main__':
     unittest.main()

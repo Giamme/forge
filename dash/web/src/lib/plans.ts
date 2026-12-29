@@ -275,11 +275,18 @@ export interface After {
   at?: string
 }
 
+// Newest is a commit that a goal needs, and the branch that it is of: GitHub may have it where this computer has not.
+export interface Newest {
+  branch: string
+  commit: string
+}
+
 export interface Draft {
   goal: string
   repo: string
   after: After | null
   branch: string // the one that has what the goal is about, as whoever wrote it in said; '': nobody did
+  newest: Newest | null // the commit that has it, likewise
   profile: string // '': the default profile
   planner: string // '': the profile's planner
   level: Level
@@ -289,7 +296,7 @@ export interface Draft {
 }
 
 // forge's own defaults: `run` starts 3 tasks at once, and a dispatch may take 2700 s.
-export const DEFAULT_DRAFT: Draft = { goal: '', repo: '', after: null, branch: '', profile: '', planner: '', level: '', gate: 'auto', parallel: 3, timeout: 2700 }
+export const DEFAULT_DRAFT: Draft = { goal: '', repo: '', after: null, branch: '', newest: null, profile: '', planner: '', level: '', gate: 'auto', parallel: 3, timeout: 2700 }
 
 const LEVELS: readonly string[] = ['', 'low', 'medium', 'high']
 const GATES: readonly string[] = ['auto', 'always', 'never']
@@ -298,6 +305,7 @@ export function readDraft(value: unknown): Draft {
   const v = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>
   const text = (key: keyof Draft) => (typeof v[key] === 'string' ? (v[key] as string) : (DEFAULT_DRAFT[key] as string))
   const after = v.after as Partial<After> | null | undefined
+  const newest = v.newest as Partial<Newest> | null | undefined
   const count = (key: 'parallel' | 'timeout', low: number, high: number) => {
     const n = v[key]
     return typeof n === 'number' && Number.isInteger(n) && n >= low && n <= high ? n : DEFAULT_DRAFT[key]
@@ -307,6 +315,7 @@ export function readDraft(value: unknown): Draft {
     repo: text('repo'),
     after: typeof after?.key === 'string' && typeof after.title === 'string' ? { key: after.key, title: after.title, ...(typeof after.at === 'string' ? { at: after.at } : {}) } : null,
     branch: text('branch'),
+    newest: typeof newest?.branch === 'string' && typeof newest.commit === 'string' ? { branch: newest.branch, commit: newest.commit } : null,
     profile: text('profile'),
     planner: text('planner'),
     level: (LEVELS.includes(text('level')) ? text('level') : '') as Level,
@@ -349,10 +358,10 @@ class DraftStore {
   }
 
   change = (next: Partial<Draft>) => {
-    // Work to go on from is in its own repository, and so is the branch that a goal is about.
+    // Work to go on from is in its own repository, and so are the branch and the commit that a goal is about.
     const moved = next.repo !== undefined && next.repo !== this.draft.repo
     const other = next.goal !== undefined && isAnother(this.draft.goal, next.goal)
-    this.draft = { ...this.draft, ...(moved ? { after: null } : {}), ...(moved || other ? { branch: '' } : {}), ...next }
+    this.draft = { ...this.draft, ...(moved ? { after: null } : {}), ...(moved || other ? { branch: '', newest: null } : {}), ...next }
     for (const listener of [...this.listeners]) listener()
     clearTimeout(this.timer)
     this.timer = setTimeout(() => void this.prefs.set(DRAFT_KEY, this.draft), 600)
@@ -378,9 +387,9 @@ function draftStore(prefs: PrefsStore): DraftStore {
 }
 
 // writeGoal puts a goal in Start a run's draft (an extension's ui.start_run): the user still sends it. after is the
-// run it goes on from, when it is one that does, and branch the one that it is about.
-export function writeGoal(prefs: PrefsStore, goal: string, repo?: string, after: After | null = null, branch = '') {
-  draftStore(prefs).change({ goal, after, branch, ...(repo ? { repo } : {}) })
+// run it goes on from, when it is one that does, and branch and newest what has all that it is about.
+export function writeGoal(prefs: PrefsStore, goal: string, repo?: string, { after = null, branch = '', newest = null }: Partial<Pick<Draft, 'after' | 'branch' | 'newest'>> = {}) {
+  draftStore(prefs).change({ goal, after, branch, newest, ...(repo ? { repo } : {}) })
 }
 
 // draftNow is Start a run's draft as it stands.

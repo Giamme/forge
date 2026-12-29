@@ -33,7 +33,8 @@ import (
 //	                                                forge handoff resume PLAN_DIR --harness forge-dash [--take-over]
 //	run.verify     plan                             forge run verify PLAN_DIR
 //	run.review     plan, qa?                        forge run review PLAN_DIR [--qa SPEC]
-//	run.integrate  plan, final_review?              forge run integrate PLAN_DIR --approved [--final-review SPEC]
+//	run.integrate  plan, final_review?,             forge run integrate PLAN_DIR --approved [--final-review SPEC]
+//	               no_final_review?                   [--no-final-review]
 //	run.split      plan, task, reason, planner?,    forge run split PLAN_DIR TASK --reason=TEXT --approved [--planner SPEC]
 //	               fresh?, take_over?                 [--fresh] [--take-over] --harness forge-dash --actor ui
 //	run.split-stop plan                             forge run split PLAN_DIR --stop
@@ -70,7 +71,7 @@ var runKinds = map[string][]string{
 	"run.resume":     {"plan", "retry", "take_over", "stop_checks"},
 	"run.verify":     {"plan"},
 	"run.review":     {"plan", "qa"},
-	"run.integrate":  {"plan", "final_review"},
+	"run.integrate":  {"plan", "final_review", "no_final_review"},
 	"run.split":      {"plan", "task", "reason", "planner", "fresh", "take_over"},
 	"run.split-stop": {"plan"},
 }
@@ -99,6 +100,7 @@ type runRequest struct {
 	StopChecks     bool     `json:"stop_checks"`
 	QA             *string  `json:"qa"`
 	FinalReview    *string  `json:"final_review"`
+	NoFinalReview  bool     `json:"no_final_review"`
 	Task           string   `json:"task"`
 	Reason         string   `json:"reason"`
 	Fresh          bool     `json:"fresh"`
@@ -227,6 +229,12 @@ func (r *Runner) prepareRun(ctx context.Context, kind string, body []byte) (Stat
 		args = []string{"run", "integrate", dir, "--approved"}
 		if args, err = withSpec(args, "--final-review", "final_review", q.FinalReview); err != nil {
 			return State{}, err
+		}
+		if q.NoFinalReview {
+			if q.FinalReview != nil {
+				return State{}, invalid("give final_review or no_final_review, not both")
+			}
+			args = append(args, "--no-final-review")
 		}
 	case "run.split":
 		if _, _, ok := taskIn(dir, q.Task); !ok {

@@ -1,6 +1,8 @@
 // What a chat of an extension is about: what a page of the extension says, and which page when several are open.
-import { beforeEach, describe, expect, it } from 'vitest'
-import { aboutAt, carried, pageClosed, pageUsed, setAbout, takeOff } from './extension-chats'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { toast } from '@/components/ui/toast'
+import { changeDesk, deskAt } from './chat-desk'
+import { aboutAt, carried, chatPlace, pageClosed, pageUsed, setAbout, takeOff, writeFor } from './extension-chats'
 
 const [PAGE, KETTLE, LAMP] = ['ext.model.studio', 'ext.model.studio:00000000000000aa', 'ext.model.studio:00000000000000bb']
 const item = (id: string) => ({ id, title: id, text: `The model ${id}` })
@@ -8,6 +10,23 @@ const about = () => carried(aboutAt('model', 'maker')).map(({ title }) => title)
 
 beforeEach(() => {
   for (const page of [PAGE, KETTLE, LAMP, '']) pageClosed(page)
+})
+
+describe('words that are written for the person', () => {
+  it('say that they took the place of others only where the person had written those', () => {
+    const told = vi.spyOn(toast, 'add').mockReturnValue('t')
+    const place = chatPlace('model', 'maker', '/work/shop')
+    for (const words of ['A lamp', 'A kettle', 'A teapot']) writeFor(place, words) // one suggestion after another
+    expect(deskAt(place).text).toBe('A teapot')
+    expect(told).not.toHaveBeenCalled()
+    changeDesk(place, { text: 'A teapot with a lid' })
+    writeFor(place, 'A lamp')
+    expect(told).toHaveBeenCalledOnce()
+    ;(told.mock.calls[0][0] as { actionProps: { onClick: () => void } }).actionProps.onClick()
+    expect(deskAt(place).text).toBe('A teapot with a lid')
+    writeFor(place, 'A kettle')
+    expect(told).toHaveBeenCalledTimes(2)
+  })
 })
 
 describe('what a chat is about', () => {

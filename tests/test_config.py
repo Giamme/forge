@@ -72,6 +72,12 @@ class ConfigTests(unittest.TestCase):
         self.assertIn('not a real directory', verify['note'])
         self.assertFalse(data['repo']['files']['setup']['exists'])
 
+    def test_show_a_repository_that_has_no_forge_dir_yet(self):
+        files = json.loads(self.run_cfg('show', '--repo', str(self.repo), '--json').stdout)['repo']['files']
+        self.assertEqual({name: files[name] for name in ('verify', 'setup')},
+                         {name: dict(exists=False, content=None) for name in ('verify', 'setup')})
+        self.assertNotIn('not a real directory', self.run_cfg('show', '--repo', str(self.repo)).stdout)
+
     def test_show_json(self):
         (self.repo / '.forge').mkdir()
         (self.repo / '.forge/verify').write_text('make test\n')

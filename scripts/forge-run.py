@@ -8,7 +8,7 @@ usage: forge run plan --repo DIR --goal-file FILE|- [--after PLAN_DIR [--at COMM
        forge run start PLAN_DIR [run flags...]
        forge run verify PLAN_DIR [verify flags...]
        forge run review PLAN_DIR [--qa SPEC] [review flags...]
-       forge run integrate PLAN_DIR --approved [--final-review SPEC] [integrate flags...]
+       forge run integrate PLAN_DIR --approved [--final-review SPEC | --no-final-review] [integrate flags...]
        forge run split PLAN_DIR TASK --reason TEXT --approved [--planner SPEC] [--fresh] [--harness H] [--take-over]
        forge run split PLAN_DIR --stop
        forge run discard PLAN_DIR

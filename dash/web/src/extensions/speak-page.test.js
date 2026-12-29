@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { line as lineOf, read } from '../../../extensions/speak/doc/script.js'
 import { lineMenu, soundMenu } from '../../../extensions/speak/view/menu.js'
+import { ago } from '../../../extensions/speak/view/words.js'
 import '../../../internal/extensions/kit/controls.js'
 import { $, $$, press, stage, until, words } from './page-app.js'
 import { speakWorld } from './speak-world.js'
@@ -127,6 +128,30 @@ it('copies what lines say, each with who says it, and nothing of one that says n
   await entry(host, silent, guest).run()
   expect(copy).toHaveBeenCalledWith({ text: 'Kenzie: Welcome to\nthe shop.\n\nOwen: Hello!' })
   expect([entry(host).disabled, entry(silent).disabled]).toEqual([false, true])
+})
+
+it('gives one line of several to somebody else, and leaves the others with who says them', () => {
+  const script = read('# Tour\n\nKenzie: One.\n\nKenzie: Two.\n\nKenzie: Three.\n\nOwen: Four.\n')
+  const studio = { script, model: {}, edit: (what, change) => change(script) }
+  const says = () => script.items.filter(({ kind }) => kind === 'line').map(({ who }) => who)
+  const said = (...ids) => lineMenu(studio, ids, '', {}).find((one) => one?.title === 'Said by').items
+  const [one, two, three, four] = script.items.filter(({ kind }) => kind === 'line').map(({ id }) => id)
+  said(two).find((entry) => entry?.title === 'Somebody else').run()
+  const [, other] = says()
+  expect(says()).toEqual(['Kenzie', other, 'Kenzie', 'Owen'])
+  expect(['Kenzie', 'Owen']).not.toContain(other)
+  // Several that are picked all go to one more.
+  said(three, four).find((entry) => entry?.title === 'Somebody else').run()
+  const [, , third] = says()
+  expect(says()).toEqual(['Kenzie', other, third, third])
+  said(one).find((entry) => entry?.title === other).run()
+  expect(says()).toEqual([other, other, third, third])
+  expect(said(one).map((entry) => entry && [entry.title, entry.checked])).toEqual([[other, true], [third, false], null, ['Somebody else', undefined]])
+})
+
+it('says how long ago a sound was made so that nobody takes it for how long it is', () => {
+  const now = Date.now()
+  expect([0, 3 * 60_000, 5 * 3_600_000, 50 * 3_600_000].map((past) => ago(now - past, now))).toEqual(['just now', '3 min ago', '5 h ago', '2 d ago'])
 })
 
 it('cuts a line that says nothing without touching the clipboard', async () => {

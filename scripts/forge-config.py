@@ -270,9 +270,10 @@ def decide_block(root):
 
 def repo_block(root):
     files = {}
+    real = forge_dir_ok(root)
     for name in REPO_FILES:
         path = os.path.join(root, '.forge', name)
-        if forge_dir_ok(root):
+        if real:
             content, note = read_small(path)
             entry = dict(exists=content is not None or note is not None, content=content)
         else:
@@ -286,10 +287,12 @@ def repo_block(root):
 
 
 def forge_dir_ok(root):
+    """<root>/.forge can be read: it is a real directory, or there is none yet."""
     try:
-        return forge_dir(root) is not None
+        forge_dir(root)
     except Invalid:
         return False
+    return True
 
 
 def dataset_block():

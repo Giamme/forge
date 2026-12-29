@@ -292,11 +292,11 @@ export class Details {
           ${keyed(take.id, html`<div class="rows-of"><textarea class="source" rows="2" maxlength="2000" aria-label="What should be different?" placeholder="Rounder, and with a thicker line" ?disabled=${locked} ${ref(field)} .value=${live(wishes.get(take.id) ?? '')} @input=${({ target }) => wishes.set(take.id, target.value)} @keydown=${(event) => event.key === 'Enter' && !event.shiftKey && !event.isComposing && (event.preventDefault(), again())}></textarea></div>`)}
           <div class="acts">
             <button type="button" class="fd-key" data-size="small" data-keys="Enter" data-tip=${studio.running ? 'The Illustrator is still answering' : 'By the Illustrator, in the chat'} ?disabled=${locked || studio.running} @click=${again}><fd-icon name="sparkles" size="13"></fd-icon>Have it drawn again</button>
-            ${studio.pictureOf(take) ? html`<button type="button" class="fd-key" data-size="small" data-tip="Go on with the picture that it was drawn from" @click=${() => on.work(take)}><fd-icon name="image" size="13"></fd-icon>To its picture</button>` : nothing}
+            ${studio.pictureOf(take) ? html`<button type="button" class="fd-key" data-size="small" data-tip=${take.rest ? 'The small model can go on with it there' : 'Go on with the picture that it was drawn from'} @click=${() => on.work(take)}><fd-icon name="image" size="13"></fd-icon>To its picture</button>` : nothing}
           </div>
         </section>
         <section class="fd-section"><dl class="facts">
-          <dt>Drawn by</dt><dd>${BY[take.engine]?.title ?? take.by}</dd>
+          <dt>Drawn by</dt><dd>${BY[take.engine]?.title ?? take.by}${take.why ? html`<small>not done</small>` : nothing}</dd>
           ${take.from ? html`<dt>From</dt><dd title=${take.from}>${take.from.split('/').at(-1)}</dd>` : nothing}
           <dt>${file ? 'File' : 'Would be'}</dt><dd class="path" title=${file?.path ?? studio.library.pathFor(folder, take.title)}>${file?.path ?? studio.library.pathFor(folder, take.title)}</dd>
           <dt>Size</dt><dd>${bytes(take.text.length)}</dd>

@@ -241,6 +241,20 @@ export async function designHands({ page, app, step, fail, shots, bin, env, proj
   if (!inside.includes('gap: 24px var(--space-3); padding: 40px var(--space-6);') || !round.includes('border-radius: var(--radius)')) fail(`the insides of a box, pulled: ${inside} ${round}`)
   else step('the gap, the padding and the corners of a box are pulled on the canvas, and catch on the tokens')
 
+  // ---- The menu of a layer is higher than either half of the window. In the middle of it, it still shows all that it has.
+  const { height: high } = page.viewportSize()
+  const around = await frame.locator('#canvas').boundingBox()
+  await page.mouse.click(around.x + around.width / 2, high / 2, { button: 'right' })
+  const menu = page.locator('[data-extension-menu]')
+  await menu.getByRole('menuitem', { name: /^Delete/ }).waitFor()
+  const menuLies = () => menu.evaluate((el) => ({ hidden: el.scrollHeight - el.clientHeight, top: el.getBoundingClientRect().top, foot: el.getBoundingClientRect().bottom }))
+  const menuAt = (await until(async () => ((await menuLies()).hidden ? null : menuLies()), 20)) ?? (await menuLies())
+  await picture('design-menu')
+  await page.keyboard.press('Escape')
+  await menu.waitFor({ state: 'detached' })
+  if (menuAt.hidden || menuAt.foot - menuAt.top <= high / 2 || menuAt.top < 0 || menuAt.foot > high) fail(`a long menu in the middle of the window: ${JSON.stringify(menuAt)} of ${high}`)
+  else step('a long menu, opened in the middle of the window, shows all of its entries')
+
   // ---- What fills a box: a gradient whose colour is pulled, a picture of the project behind it, a shadow.
   await pick('shop', middle, edge)
   const plain = read('frames/shop.html')

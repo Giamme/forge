@@ -114,6 +114,10 @@ written), and the reader must never raise because of one.
 | `tasks/<id>/drift.txt`, `conflict.files` | one path per line: files the diff changed without declaring them; files that conflicted on merge |
 | `tasks/<id>/noretry` | exists when the last attempt of a `FAIL` task changed nothing new, so no run retries it by itself |
 | `tasks/<id>/task.out` | what forge said of the task; for an `ERROR` its last line names the log with the reason |
+| `tasks/<id>/screenshots/` | the pictures that the repository's `.forge/screenshots` made of the task's pages on the merged commit (#267): PNGs, `hook.log`, and `index.json` `{task, commit, status, reason, hook, started, ended, images: [{file, commit, route, width, state, title}]}`, written as the capture begins (`status` `running`, `ended` `null`) and again as it ends (`ok`, `failed`, `timeout`). Returned as TaskDetail `screenshots` |
+| `tasks/<id>/qa-screens/` | what a review saw (#272): `after/`, `before/` (the task's base) and `reference/` (the pictures its brief names), with `index.json` `{task, attempt, commit, base, status, started, ended, after: {status, reason, commit, images}, before, references: [{file, path, source, note}], missing_references: [{path, reason}]}`. Returned as `review_screens` |
+| `tasks/<id>/capture-request/` | what an implementer asked to see while it worked (`FORGE_CAPTURE`): its PNGs and `index.json`, as in `screenshots/`, with `attempt` and `request`. Returned as `capture_request` |
+| `screenshots.lock` | there from the first capture of the plan on: one runs at a time |
 | `attempts/qa-<uuid>/qa.prompt` | the copy of the prompt a reviewer read; the diff it reviewed is its **last** fenced block: a line exactly ` ```diff `, the diff, a line exactly ` ``` ` (a section may follow) |
 | `final-review-*/combined.diff` | the diff a final review read, absent when larger than 400 KB (then not inlined in `qa.input`) |
 | `fractal-selection.json` | written by forge before 0.23 only: `{"enabled": true, …}` marks a run made with Fractal, which is read and never run again (RunSummary `removed`) |
@@ -307,6 +311,7 @@ its last 20,000 behind a leading `…`. Their `truncated` lists the field names 
 | `GET /api/runs/<key>/executions/<role>-<uuid>` | `200 ExecutionDetail` |
 | `GET /api/runs/<key>/final-reviews/<name>` | `200 FinalReviewDetail`; `<name>` is `final-review-<e>-<p>` or `integrate-<e>-<p>` |
 | `GET /api/runs/<key>/tasks/<id>/diff[/<which>]` | `200 DiffDetail`; `<which>` is `current` (the default: `changes.diff`), `prev`, `committed` (plan tasks), `existing` (solo) |
+| `GET /api/runs/<key>/tasks/<id>/screenshots/<file>` | the PNG of that name that TaskDetail `screenshots` lists; so do `…/qa-screens/after/<file>`, `…/qa-screens/before/<file>`, `…/qa-screens/reference/<file>` (a PNG or a JPEG) and `…/capture-request/<file>`. A query such as `?v=<ended>` tells a newer picture of the same name from the one before |
 | `GET /api/runs/<key>/executions/<qa-or-dwarf>/diff` | `200 DiffDetail` of the diff that review read (a dwarf: its attempt's primary review) |
 | `GET /api/runs/<key>/final-reviews/<name>/diff` | `200 DiffDetail` |
 | `GET /api/runs/<key>/adoptions/<name>` | `200 AdoptionDetail`; `<name>` is the `adopt-<e>-<p>` an `adoptions.tsv` row names: `{name, adoption, verdict, threshold, gate, started, ended, duration_s, qa_input, qa_last, known_issues, findings, tests, diff}` (`adoption` is its row in `RunDetail.adoptions`; `diff` says the range's diff is there) |
@@ -356,7 +361,7 @@ its last 20,000 behind a leading `…`. Their `truncated` lists the field names 
 | `GET /api/models/reviewers` | `200` the `forge dataset reviewers --json` report (how each reviewer's PASSed work held up); no parameters |
 | `GET /api/projects` | `200 {projects: [ProjectRow]}`: one row per repository (see Projects) |
 | `GET /api/projects/of?folder=<absolute path>` | `200 {id, root, name, git}`: the project a folder is in, or would be; `400` when it is no folder |
-| `GET /api/projects/checkout?folder=<absolute path>` | `200 {branch, dirty}`: what a run that starts in a folder begins with, which is the last commit of its repository. `branch` is the one checked out there, `null` when none is; `dirty` is what is not committed, which such a run does not see: `{paths, total}`, the first 2,000 files by their paths from the repository's top, forge's own memory left out, or `null` when git did not say; `400` when it is no folder |
+| `GET /api/projects/checkout?folder=<absolute path>[&files=0][&needs=<commit>]` | `200 {branch, dirty, remote, lacks}`: what a run that starts in a folder begins with, which is the last commit of its repository. `branch` is the one checked out there, `null` when none is; `dirty` is what is not committed, which such a run does not see: `{paths, total}`, the first 2,000 files by their paths from the repository's top, forge's own memory left out, or `null` when git did not say, and with `files=0`; `remote` is the branch of a server that it follows, as git last fetched it: `{branch, behind, ahead}`, how many of its commits are not here and how many are here alone, or `null` when it follows none; `lacks` is whether the commit that `needs` names (its whole name) is not here, `null` without it; `400` when it is no folder |
 | `GET /api/projects/<id>` | `200 Project`, `404` for an unknown id |
 | `GET /api/projects/<id>/findings[?refresh=1]` | `200 ProjectFindings`: every review's findings with status, tags, record and draft |
 | `GET /api/projects/<id>/memories[?refresh=1]` | `200 ProjectMemories`: what each checkout's memory gives models and every learning's state |
@@ -479,6 +484,9 @@ nothing when there is none. Every other response keeps
   no task `RUNNING`; a run that stopped has not. `split` while nothing works on the run but a planner that
   `forge run split` asked. On a solo run it is `{command: "solo", at}` while the process that `pipeline.holder` names
   is there: `forge control stop --now` can end it. A run of an older forge names none.
+- `worked`: the seconds that the commands started on their own (the `<command>-<epoch>` files) worked on the run, those that
+  ended, without the hours in between. A run that worked in a terminal before the first of them has the time from its start to
+  its last step there in it. `null` for a run that only a terminal knows: `created` and `updated` tell of that one.
 - `split`: the last `forge run split` of the run, `{task, planner, at, state, waits, ended, parts, text, words, failure}`;
   absent when there was none, and on a sub-plan and a solo run. `task` is a path in the run (`page/markup`), `state`
   `working`, how it ended (`split`: the run has its subtasks; `whole`: the planner keeps the task in one piece;
@@ -489,9 +497,13 @@ nothing when there is none. Every other response keeps
 - `landed`: `{branch, at}` once `forge integrate` took all of the run's work into `branch` (`integrated`), `at` its
   epoch or `null`. Absent before that, and again once the run accepted more work since. A run that another went on
   from (`followed_by`) lands with that one, which has its work: taking in the last of a chain brings all of it. A
-  merge made any other way (by hand, through a pull request) is known here, with `at` `null`, once `GET
-  /api/runs/<key>/landing` found the work in the branch: this list asks git nothing itself, but for a run that `forge
-  integrate` could not take in, at most every ten seconds.
+  merge made any other way (by hand, through a pull request) stands here with `at` `null`: git is asked whether the
+  branch the run began on, the one checked out, or the one that a try of `integrate` was about, has its work. It is asked
+  once for all the runs of a repository that are done and not older than 90 days, and again when one of these branches
+  moved. A merge that squashes leaves other commits: it is found where forge could not take the run in, and of any other
+  run once somebody asked `GET /api/runs/<key>/landing`. With `remote` `true` beside them `branch` is a server's, as
+  `origin/main`, which one of these branches follows: git fetched it with the run's work in it, and the branch here does
+  not have that yet.
 - `not_taken`: `{branch, state, at}` when the newest `forge integrate` did not take the run's work into `branch`: `state` is
   how that ended (`conflict`, `refused`, `checks`, `review` or `moved`, from its `integrate.result`), `at` its epoch or
   `null`. RunDetail's `integration` has the rest of it. Absent before any try, while one is on its way, once the work
@@ -516,9 +528,10 @@ when a spec file is missing, `*.resolved`. It also stats `dwarf.log` and `qa.log
 reading them, so `updated` moves while a model is writing a log. A plan summary reads
 `final-review.verdict` besides the files it always read. For `final_review_outdated` it also
 reads `accepted.integration` and, through the `final-review` link, that dir's `verdict` and
-`review.meta`, and stats each task's `merged` marker. Those reads count toward `updated`, the
-same way as every other file the summary reads, so a newer `accepted.integration` moves the
-run's activity time. It does not open a review's attempts or scan the other review dirs.
+`review.meta`, and stats each task's `merged` marker. Once the plan has a `screenshots.lock` it also stats
+the `screenshots/index.json` of each merged task: the pictures of the last one may come after the run has
+ended. Those reads count toward `updated`, the same way as every other file the summary reads, so a newer
+`accepted.integration` moves the run's activity time. It does not open a review's attempts or scan the other review dirs.
 
 ## RunDetail
 
@@ -838,9 +851,11 @@ Every RunSummary field, plus:
   `null`). With no such execution all three are `null` — the task's `qa.last` is not a fallback.
   `findings` is a FindingsSummary. `executions` is the ids of that attempt's executions, in the
   order of `executions`. `reason` is why the attempt ran: `first` for attempt 1; otherwise the
-  source recorded in `tasks/<id>/retry_sources.tsv` (`<attempt>`, `<source>`, `<epoch>`), one of
-  `review`, `prereview`, `bounce`, `message`, `answer` (the last known source for that attempt;
-  an unknown source is warned and skipped); otherwise `escalation` when this row's dwarf differs
+  source recorded in `tasks/<id>/retry_sources.tsv` (`<attempt>`, `<source>`, `<epoch>`; the last
+  known source for that attempt, and an unknown one is warned and skipped), one of `review`,
+  `prereview`, `bounce`, `message`, `cutoff` (the attempt before hit its output limit before it
+  wrote anything), `answer` and `prompt` (the brief was edited while the attempt before worked);
+  otherwise `escalation` when this row's dwarf differs
   from the previous row's and `escalations` is not empty; otherwise `manual` when a `control.log`
   line queued a `retry` for this task (actor `cli` or `ui`, no `outcome`) and this row is the
   attempt that ends at or after that queue (a scheduler line, which carries `outcome`, does not);
@@ -924,6 +939,11 @@ Every RunSummary field, plus:
   mark, when one does), `{"why": "error", "said"}` for `ERROR`: the last line of its `task.out`, followed
   through each `see FILE` to the log of the task that has the reason, or `null`. A `NEEDS_INPUT` task whose last
   attempt left nothing new has `empty` or `same` too, with `said` `null`: its question is `needs_input`.
+- `screens`: what there is of pictures of the task's pages, absent when forge never took one: `{"images", "taking", "at"}`.
+  `images` is how many show it as it is now: after its merge, else in its last review, else while it was worked on;
+  `taking` is since when forge takes more (an epoch), or `null`; `at` is when the last capture ended, or `null`. A capture
+  after the merge that says for 15 minutes that it runs has ended with the computer and is not told of. TaskDetail has the
+  pictures.
 - `waiting`: why a task that is not running waits, as far as the run dir says, or `null`:
   `{"kind": "stale", "status": "RUNNING", "command": "forge handoff resume <plan>"}` for a task a forge
   process that is gone left `RUNNING` (#229); else
@@ -1129,6 +1149,12 @@ The group endpoint returns that summary plus the review itself:
   own, `service_tier` falls back to the live `<role>.resolved` and the speed stays unknown.
 - `tokens` is `null` when all three counts are; `timed_out` is whether `<role>.timedout` exists.
 - `verdict` and `findings` (FindingsSummary): `qa` only, from its own `qa.last` copy once done.
+- `repair`: what became of what the reviewer repaired itself (`plan --review-fixes`), from the attempt's last line of
+  `review.fixes.tsv` (`tasks/<id>/` or the solo run's dir), on that attempt's newest done `qa`:
+  `{taken, findings, files, lines, why}`. `findings` is how many the reply marks as repaired. `files` and `lines` are what
+  forge took, `null` when it took nothing; `why` is then the reason, as forge gave it, and `null` otherwise. Absent when the
+  reviewer repaired nothing, and in a run of an older forge. The findings of a repair forge did not take are open again:
+  the reply counts and lists them so in `findings`, in `trail`, in the TaskDetail, beside the diffs and in RunFindings.
 - Executions are ordered by `started` (unknown last), then `id`.
 
 ## FindingsSummary and Finding
@@ -1249,6 +1275,24 @@ something else), and `reason` or `null`; `null` when the reply has none.
 `[]` when it asked nothing, and for a solo run. A line without a `question` and an `answer` is left out; `at` and `attempt`
 are `null` when they are not numbers. A run without that file has its last answer only, read from `retry_findings.md` while
 `retry_findings.source` is `answer` (`at` `null`, `attempt` the one before the last `answer` of `retry_sources.tsv`).
+
+`screenshots`, `review_screens` and `capture_request` are the pictures of the task's pages, each `null` when there was no such
+capture, and all three for a solo run:
+
+```json
+{"screenshots": {"status": "ok", "reason": null, "commit": "9c1e…", "started": 1760621101.0, "ended": 1760621130.5,
+                 "images": [{"file": "home.png", "route": "/", "width": 1280, "state": "default", "title": "Home"}]},
+ "review_screens": {"status": "ok", "attempt": "2", "commit": "9c1e…", "base": "4b7a…", "started": 1760620900.0, "ended": 1760620950.0,
+                    "after": {"status": "ok", "reason": null, "images": [...]}, "before": {"status": "ok", "reason": null, "images": [...]},
+                    "references": [{"file": "board.png", "path": "design/board.png", "note": "the mockup"}],
+                    "missing_references": [{"path": "design/old.png", "reason": "not found in the task dir or in the repository at the task's base"}]},
+ "capture_request": {"status": "ok", "attempt": "2", "request": "the page at 390", "reason": null, "commit": "77de…", "ended": 1760620700.0,
+                     "images": [...]}}
+```
+
+`status` is `running`, `ok`, `failed` or `timeout`, or `null` when the index says something else, and `reason` why a capture failed.
+Only pictures whose file is there are listed, at most 50 of each. `route`, `width` (a number, or text), `state` and `title`
+are what the hook said of a picture, `null` when it said nothing.
 
 ExecutionDetail: the Execution, plus `resolved` (every `key=value` of `<role>.resolved`, or
 `null`), `dataset` (`{trigger, parent, attempt_start, resume}` or `null`), `prompt` (the
@@ -1555,8 +1599,8 @@ lines follow, a line was cut, or reaching them took more than 64 MB of reading.
 part of no summary: the branch and the changes nobody committed are the user's, and move while the run lies still.
 
 ```json
-{"run": "3f9a0c1d2e4b", "gone": false, "branch": "main", "has": false,
- "dirty": {"total": 2, "paths": ["README.md", "notes.txt"]},
+{"run": "3f9a0c1d2e4b", "gone": false, "branch": "main", "has": false, "remote": null,
+ "dirty": {"total": 2, "paths": ["README.md", "src/cart.ts"]},
  "change": {"files": 12, "added": 340, "removed": 25}, "hooks": ["pre-commit"]}
 ```
 
@@ -1564,8 +1608,13 @@ part of no summary: the branch and the changes nobody committed are the user's, 
 - `branch`: the one checked out in it, which `integrate` merges into; `null` when none is, and `integrate` refuses.
 - `has`: whether that branch holds all the work the run accepted, however it got there: its commit, or each file as the
   run left it, as after a merge that squashes; `null` before the first merge or when git did not say.
+- `remote`: the branch of a server that it follows, when that one holds the work and `branch` does not: it was merged
+  there, and git fetched it since. `{branch, behind, ahead}`: `origin/main`, how many of its commits `branch` lacks, and
+  how many it has beside it. A second merge by `integrate` would part the two. `null` else.
 - `dirty`: what is changed and not committed, on which `integrate` refuses, without forge's own `.forge/memory.md` and
-  `.forge/ledger.tsv`: how many paths, and the first 10. `null` when git did not say.
+  `.forge/ledger.tsv`: how many paths, and the first 10. `null` when git did not say. A new file, one that git does not
+  track, counts only where the run brings a file of that name: with nothing else changed those stand here, and `new` is
+  `true`.
 - `change`: the files and lines the run changed in all, `.forge` left out; `null` before the first merge.
 - `hooks`: the commit hooks the repository has (of `pre-commit`, `prepare-commit-msg`, `commit-msg` and
   `pre-merge-commit`). They do not run on forge's own commits, so what they check has not been checked; `[]` where
@@ -2155,14 +2204,17 @@ Project = {id, name, root, exists, live, last, path_only, memory_off_runs,
            checkouts: [{path, exists, branch (the one it is on now, null on a detached HEAD; that of its runs when the
                         checkout is gone), runs, root}], runs: [RunSummary + identity_source, dataset_uid, no_memory]}
 ProjectFindings = {id, rows: [Finding], notes: [text], runs, dataset_runs, computed, available,
-                   issues_online (true when that listing was the online one and asked GitHub: false for a repository with no GitHub remote), issues_read_at (unix time the listing was read, or null)}
+                   issues_online (true when that listing was the online one and asked GitHub: false for a repository with no GitHub remote), issues_read_at (unix time the listing was read, or null),
+                   repo (the `owner/name` on GitHub that an issue would go to: "" when it has none, null when `forge issues` could not be read)}
 Finding = {source: run|dataset, run (key or null), run_id, task, final_review (its dir name, 'final' from the
            dataset), attempt, kind: primary|shadow|final, reviewer, verdict, at, id, severity, confidence, location,
            summary, text, fp (forge issues' key, null when it cannot parse the line), record_fp (the finding
            record's 12-hex key, or null when the row cannot be keyed), record (that record entry, or null),
            tags (the entry's tags, or the default for the path when none are stored), draft (the to-file
            draft, or null), count, occurrences: [{run, run_id, task, attempt, kind, reviewer, at, href}],
-           status, fileable, origin, href (the diff at the finding)}
+           status, fileable (`forge issues` can file it: open, and a finished review of a run that is still here found
+           it), origin, filed ({url, state} of the issue on GitHub that it became, or null),
+           href (the diff at the finding)}
 ProjectMemories = {id, sources: [{path, root, branch, ok, ledger, memory, rebuilt_differs, max_lines}], differs,
                    learnings: [{category, key, text, count, states: {source path: state}, rows, last, dataset_only}],
                    notes, memory_off_runs, runs, computed}

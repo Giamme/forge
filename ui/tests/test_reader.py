@@ -181,7 +181,7 @@ class ReaderTests(unittest.TestCase):
 
     def test_settings_profile_is_the_frozen_profile_or_null(self):
         plan = F.make_plan(self.base)
-        frozen = {key: F.FROZEN_PROFILE[key] for key in ('name', 'level', 'overridden')}
+        frozen = dict({key: F.FROZEN_PROFILE[key] for key in ('name', 'level', 'overridden')}, final_reviewer=None)
         data = detail(plan)
         self.assertEqual(data['settings']['profile'], frozen)
         self.assertFalse(any(item.startswith('profile.json') for item in data['warnings']))
@@ -204,7 +204,8 @@ class ReaderTests(unittest.TestCase):
             'name': 'lite', 'level': 'repo', 'body': {'policy': {'timeout': 1}},
             'shadowed': [], 'frozen_at': '2025-10-16T07:33:20Z', 'overridden': ['policy.timeout']}))
         data = detail(solo)
-        self.assertEqual(data['settings']['profile'], {'name': 'lite', 'level': 'repo', 'overridden': ['policy.timeout']})
+        self.assertEqual(data['settings']['profile'],
+                         {'name': 'lite', 'level': 'repo', 'overridden': ['policy.timeout'], 'final_reviewer': None})
         self.assertFalse(any(item.startswith('profile.json') for item in data['warnings']))
 
     def test_the_profile_forge_freezes_reads_with_its_overridden_keys(self):
@@ -212,12 +213,12 @@ class ReaderTests(unittest.TestCase):
         sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
         from forge_decide import profiles
         chosen = {'name': 'balanced', 'level': 'builtin', 'shadowed': [],
-                  'body': {'routing': {'qa': {'any': ['opus']}}, 'policy': {'timeout': 5}}}
+                  'body': {'routing': {'qa': {'any': ['opus']}, 'final_reviewer': 'opus:high'}, 'policy': {'timeout': 5}}}
         plan = F.make_plan(self.base)
         self.write(plan / 'profile.json', json.dumps(profiles._record(chosen, {'routing.qa.any'})))
         data = detail(plan)
         self.assertEqual(data['settings']['profile'],
-                         {'name': 'balanced', 'level': 'builtin', 'overridden': ['routing.qa.any']})
+                         {'name': 'balanced', 'level': 'builtin', 'overridden': ['routing.qa.any'], 'final_reviewer': 'opus:high'})
         self.assertFalse(any(item.startswith('profile.json') for item in data['warnings']))
 
     def test_missing_optional_files(self):
@@ -1162,6 +1163,11 @@ class ReaderTests(unittest.TestCase):
             self.assertEqual(reader['trail'][1]['reason'], 'review')
             self.assertTrue(any('unknown retry source' in warning for warning in data['warnings']))
 
+    def test_forge_ui_knows_every_reason_that_forge_records(self):
+        script = Path(__file__).resolve().parents[2] / 'scripts' / 'forge-parallel.sh'
+        words = re.search(r'^record_retry_source\(\) .*?case "\$src" in ([a-z|]+)\)', script.read_text(), re.M | re.S)
+        self.assertEqual(set(words[1].split('|')), reader._RETRY_SOURCES)
+
 
 class WholeRunTests(unittest.TestCase):
     """Who reads every task of a run: its page, its environment, its files and its findings."""
@@ -1489,6 +1495,24 @@ class SummaryExtensionTests(unittest.TestCase):
         os.utime(self.plan, (1000, 1000))   # the folder itself changed, as the files in it did
         after = summarize(self.plan)
         self.assertEqual((after['worked'], after['updated']), (122.0, before['updated']))
+
+    def test_a_run_of_a_terminal_that_the_app_takes_in_keeps_the_time_it_worked_there(self):
+        (self.plan / 'integration.base').write_text('0' * 40 + '\n')
+        for name, at in (('integration.base', 1000), ('tasks/page/merged', 1500), ('tasks/reader/merged', 1700),
+                         ('verification.status', 1790), ('results.tsv', 1800)):
+            (self.plan / name).write_text('x\n') if not (self.plan / name).exists() else None
+            os.utime(self.plan / name, (at, at))
+        self.assertIsNone(summarize(self.plan)['worked'])         # no command of its own yet: created and updated tell
+        (self.plan / 'integrate-90000.log').write_text('')        # a day later, and at work
+        self.assertEqual(summarize(self.plan)['worked'], 800.0)
+        (self.plan / 'integrate-90000.done').write_text('0\n')
+        os.utime(self.plan / 'integrate-90000.done', (90003, 90003))
+        self.assertEqual(summarize(self.plan)['worked'], 803.0)
+        # A run that the app began: what it left came after its first command.
+        (self.plan / 'run-900.log').write_text('')
+        (self.plan / 'run-900.done').write_text('0\n')
+        os.utime(self.plan / 'run-900.done', (1801, 1801))
+        self.assertEqual(summarize(self.plan)['worked'], 904.0)
 
 
 class TaskSummaryTests(unittest.TestCase):

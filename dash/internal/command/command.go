@@ -67,8 +67,8 @@ var (
 	ErrNoRun = errors.New("forge does not list this run")
 	// ErrNoData: the run's folder cannot be found while forge's data server is down.
 	ErrNoData = errors.New("forge's data cannot be read now, so the run's folder is not known")
-	// ErrDryRunFirst: a delete runs only after its dry run, with the same choices, was shown.
-	ErrDryRunFirst = errors.New("run the dry run first: a delete runs only after its dry run, with the same choices, was shown")
+	// ErrDryRunFirst: what cannot be taken back runs only after its dry run, with the same choices, was shown.
+	ErrDryRunFirst = errors.New("run the dry run first: what cannot be taken back runs only after its dry run, with the same choices, was shown")
 	// ErrNotWaiting: only a command that waits can be cancelled.
 	ErrNotWaiting = errors.New("this command does not wait: it ran already or has not been confirmed")
 )

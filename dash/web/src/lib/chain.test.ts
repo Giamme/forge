@@ -22,6 +22,8 @@ it('names the run before it and the newest after it', () => {
   const runs = [third, second, first]
   expect(chainOf(first, runs, [])).toEqual({ before: null, then: { key: 'c', title: 'Refunds', state: 'planned', landed: false } })
   expect(chainOf(second, runs, [])).toEqual({ before: { key: 'a', title: 'Carts', state: 'finished', landed: true }, then: null })
+  // What was merged on a server is not in the user's own branch yet: taking in what goes on from it brings it too.
+  expect(chainOf(second, [runSummary({ ...first, landed: { branch: 'origin/main', at: null, remote: true } }), second], []).before?.landed).toBe(false)
   // One whose planning failed goes on from nothing.
   expect(chainOf(first, [{ ...third, approval: 'failed' }, second, first], []).then?.key).toBe('b')
   // A run that is gone has no page to name.

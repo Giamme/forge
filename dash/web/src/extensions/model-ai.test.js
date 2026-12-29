@@ -510,6 +510,16 @@ describe('an AI brings things in and out', () => {
     expect(await call('export', { model: 'desk-lamp', file: 'assets/' })).toContain('assets/desk-lamp.glb is written')
   })
 
+  it('which leaves a copy that somebody made as it is, and says so', async () => {
+    const { call, put, bridge } = desk()
+    await call('export', { model: 'desk-lamp' })
+    put('public/hero.glb', (await bridge.files.read({ folder: 'models', path: 'desk-lamp/desk-lamp.glb' })).data)
+    expect(await call('models')).toMatch(/; public\/hero\.glb, \d+ KB, a copy that somebody made\n/)
+    expect(await call('export', { model: 'desk-lamp' })).toMatch(/^models\/desk-lamp\/desk-lamp\.glb is written: .*\. public\/hero\.glb, a copy that somebody made of it, stays as it was\. With file you write there too\.$/)
+    expect(await call('export', { model: 'desk-lamp', file: 'public/hero.glb' })).toMatch(/^public\/hero\.glb is written: /)
+    expect(await call('export', { model: 'desk-lamp' })).toMatch(/^models\/desk-lamp\/desk-lamp\.glb, public\/hero\.glb are written: /)
+  })
+
   it('and hears when the .glb beside a model is not what the model is any more, whatever the files’ times say', async () => {
     const { call, text, put } = desk()
     const told = async () => /desk-lamp\.glb, \d+ KB(.*)/.exec(await call('models'))[1]

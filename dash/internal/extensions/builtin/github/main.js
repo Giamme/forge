@@ -34,7 +34,7 @@ const EVERY = { 'every minute': 60_000, 'every 5 minutes': 300_000 }
 
 const desk = new Desk(forge, { readOnly: hello.read_only, draw: () => draw() })
 const pictures = new Pictures(forge, desk, { on: hello.settings.pictures !== false })
-const page = new Page({ forge, desk, pictures, picker: new Picker($('picker')), names: null, looked: new Looked(forge.store), ticks: new Ticks(forge.store), review: $('review-panel'), kept: kept.page, draw: (after) => draw(after), keep: () => keepSoon() })
+const page = new Page({ forge, desk, pictures, picker: new Picker($('picker')), names: null, looked: new Looked(forge.store), ticks: new Ticks(forge.store), review: $('review-panel'), kept: kept.page, draw: (after) => draw(after), keep: () => keepSoon(), seen: () => visible })
 page.names = new Names(page, $('names'))
 page.help = openHelp
 
@@ -403,6 +403,7 @@ forge.on('visible.changed', (now_) => {
   visible = now_.visible
   if (behind) anew()
   else look()
+  if (visible) draw()
 })
 forge.on('runs.changed', () => desk.followRuns().catch(() => {}))
 // Another tab, a run's page or an AI changed something. After its own change the page has read it again by itself.

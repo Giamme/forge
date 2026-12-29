@@ -455,6 +455,7 @@ solo_take_fixes() {
       forge_dataset_event review_fixes --dir "$RUN" --set state=refused --set reason="$state" --file fixes="$RUN/review.fixes.diff"
       fixed_note="not taken from the reviewer: $state ($RUN/review.fixes.diff)" ;;
   esac
+  forge_log_fixes "$RUN" "$(( $(grep -c . "$RUN/attempts.tsv" 2>/dev/null || true) + 1 ))"      # this attempt's row comes at the end
 }
 
 if [ ! -s "$RUN/changes.diff" ]; then

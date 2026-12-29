@@ -331,7 +331,7 @@ plans_chain_early() {
       local oldbase="" own=""
       [ ! -s "$plan/integration.base" ] || oldbase="$(head -1 "$plan/integration.base")"
       if [ "$merged" = 0 ] && [ -n "$oldbase" ] && [ "$mine" = "$oldbase" ]; then
-        if git -C "$repo" worktree list --porcelain 2>/dev/null | grep -qx "branch refs/heads/forge/$rid-integration"; then
+        if [ -n "$(git -C "$repo" worktree list --porcelain 2>/dev/null | grep -xF "branch refs/heads/forge/$rid-integration")" ]; then
           if [ -n "$old" ] && { [ "$old" = "$prev" ] || { [ -d "$old" ] && [ "$(cd "$old" && pwd -P)" = "$prev_phys" ]; }; }; then
             own="$(plans_chain_own_wt "$repo" "$plan" "$rid" "$oldbase")"
           fi
@@ -612,7 +612,7 @@ do_accept() {
 
   local T="$PLAN/tasks.tsv" tdir="$PLAN/tasks/$id" REPO run_id wt br int_wt st dep dst
   [ -s "$T" ] || die "no tasks.tsv in '$PLAN'"
-  all_ids "$T" | grep -qx "$id" || die "no task '$id' in this plan"
+  has_id "$T" "$id" || die "no task '$id' in this plan"
   [ -s "$PLAN/wt_root" ] && [ -s "$PLAN/run_id" ] && [ -s "$PLAN/repo" ] \
     || die "this plan has never been run, so there is no reviewed work to accept" 3
   REPO="$(cat "$PLAN/repo")"; run_id="$(cat "$PLAN/run_id")"
@@ -1218,7 +1218,7 @@ do_split() {
   local T="$PLAN/tasks.tsv" SEL=" "
   [ -s "$T" ] || die "no tasks.tsv in '$PLAN'" 3
   for id in $(printf '%s' "$LIST" | tr ',' ' '); do
-    all_ids "$T" | grep -qx "$id" || die "task '$id' is not in this plan" 3
+    has_id "$T" "$id" || die "task '$id' is not in this plan" 3
     case "$SEL" in *" $id "*) ;; *) SEL="$SEL$id " ;; esac
   done
   PICKED="$(printf '%s' "$SEL" | sed 's/^ *//; s/ *$//')"

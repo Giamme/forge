@@ -295,9 +295,18 @@ def qa_result(reader, name):
     return verdict, dict(summary) if summary is not None else None
 
 
-def listed(reader, name):
-    """findings.listing of such a reply (cached): not to be changed by who asks."""
-    return _cached(reader, name, 'listing', findings.listing, _LISTED)
+def repair_result(reader, name, why):
+    """(how many findings such a reply says its reviewer repaired, its FindingsSummary with those open again for `why`),
+    cached."""
+    count, summary = _cached(reader, name, f'repair:{why}', lambda text: (
+        findings.repaired(text), findings.summarize(findings.reopened(text, why)))) or (0, None)
+    return count, dict(summary) if summary is not None else None
+
+
+def listed(reader, name, why=None):
+    """findings.listing of such a reply (cached): not to be changed by who asks. `why`: as for findings.reopened."""
+    return _cached(reader, name, f'listing:{why}' if why else 'listing',
+                   lambda text: findings.listing(findings.reopened(text, why)), _LISTED)
 
 
 def resolved_of(reader, name):

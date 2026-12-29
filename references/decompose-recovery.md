@@ -103,7 +103,7 @@ remembered), never to `TIMEOUT`/`ERROR`/`CONFLICT` or an `INVALIDATED` merge, an
 a row that changed nothing (`tasks/<id>/noretry`). Every entry is logged in `tasks/<id>/attempts.tsv`.
 An attempt that carries retry findings also gets one row in `tasks/<id>/retry_sources.tsv`:
 the attempt number, the source of those findings (`review`, `prereview`, `bounce`, `message`,
-`answer` or `prompt`) and the epoch time. A row for the same attempt replaces the earlier one, because an
+`cutoff`, `answer` or `prompt`) and the epoch time. A row for the same attempt replaces the earlier one, because an
 infrastructure stop refunds the attempt and its restart runs the same number again. forge-ui's
 attempt trail reads this file.
 
@@ -611,7 +611,9 @@ Four subcommands act on plans after tasks have run. Full usage and refusal condi
   verification result in front of the reviewer. Same verdict/severity contract and
   threshold gate as per-task QA; a mutation during the review is `INVALIDATED`; a `FAIL`
   or missing verdict blocks `integrate` with exit `5`, an infrastructure stop with `8`, and the
-  user's branch is never touched. Nothing runs unless one of them is invoked.
+  user's branch is never touched. Nothing runs unless one of them is invoked, or the plan's profile
+  names `routing.final_reviewer`: then `integrate` has it by itself. `--no-final-review` leaves it
+  out; use it only when the user said to take the run in without that review, or over it.
 - **`split <plan> <new-plan> --tasks a,b`** copies the selected tasks' saved state to a new plan,
   renames their branches and worktrees to the new run id, starts a new integration branch at the
   source's accepted tip and removes them from the source (refuses plans made with Fractal, a sub-plan, a task that has

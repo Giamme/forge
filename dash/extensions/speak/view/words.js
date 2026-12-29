@@ -16,11 +16,11 @@ export function clock(seconds) {
 
 export const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`
 
-// ago is how long ago something was changed.
+// ago is how long ago something was changed. Beside a sound, a bare "3 min" reads as how long it is.
 export function ago(when, now = Date.now()) {
   const minutes = Math.floor((now - when) / 60_000)
-  if (minutes < 1) return 'now'
-  if (minutes < 60) return `${minutes} min`
-  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h`
-  return `${Math.floor(minutes / 1440)} d`
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return `${minutes} min ago`
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h ago`
+  return `${Math.floor(minutes / 1440)} d ago`
 }

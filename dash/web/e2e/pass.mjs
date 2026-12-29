@@ -13,7 +13,7 @@
 // only GitHub's machines show else. The pass keeps everything it makes in one temporary folder: its HOME, its
 // XDG folders and its demo runs.
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, existsSync, chmodSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync, existsSync, chmodSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -113,6 +113,18 @@ const runDirs = run(python, ['-X', 'utf8', '-I', join(root, 'ui', 'tools', 'demo
 mkdirSync(join(dirs.config, 'forge', 'runs'), { recursive: true })
 writeFileSync(join(dirs.config, 'forge', 'runs', 'e2e.txt'), `# the end-to-end pass's demo runs\n${runDirs.join('\n')}\n`)
 const skills = ownSkills(root, (args) => run(python, args, { env }))
+// Each of their tasks has pictures of its page, as forge takes them when a dwarf asks to see its work: one grey point, which
+// the app draws as large as the page.
+const POINT = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mN48eYFAAV8Ar0aDqV7AAAAAElFTkSuQmCC', 'base64')
+const images = [1280, 390].map((width) => ({ file: `start-${width}.png`, route: '/', width }))
+for (const tasks of runDirs.map((dir) => join(dir, 'tasks'))) {
+  for (const id of readdirSync(tasks)) {
+    const shots = join(tasks, id, 'capture-request')
+    mkdirSync(shots)
+    for (const { file } of images) writeFileSync(join(shots, file), POINT)
+    writeFileSync(join(shots, 'index.json'), JSON.stringify({ status: 'ok', images }))
+  }
+}
 
 // The app's settings: no update checks (they would ask npm and GitHub), no first-launch setup, and a
 // shell whose output the pass knows.
@@ -1108,6 +1120,13 @@ try {
       if (name === 'run' && theme === THEMES[0]) await frameRings(`${address}, the frame`)
       step(`${address}, ${theme}: ${shown} panels`)
     }
+    // The models of a chat, with one line of the list picked.
+    await go('#/new/chat')
+    await page.getByRole('button', { name: /^Model/ }).last().click()
+    await page.keyboard.type('s')
+    await page.locator('[role=option][aria-selected=true]').first().waitFor()
+    await axeCheck(`the models of a chat (${theme})`)
+    await page.keyboard.press('Escape')
     // The panels no page holds, opened from the command palette beside the page, as a person would.
     await go('#/home')
     await page.reload()

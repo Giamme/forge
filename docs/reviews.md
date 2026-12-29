@@ -507,6 +507,10 @@ branch or the integration branch. With `integrate --final-review`, it runs after
 and before your branch can move: `PASS` (or a `FAIL` the threshold accepts) continues,
 anything else stops with exit `5`; an infrastructure stop exits `8`. The QA spec is `--qa`, else
 the one remembered in `final_qa`, else the single spec every task shares (otherwise it asks).
+A plan whose profile names `routing.final_reviewer` has this review at `integrate` without being
+asked. `integrate --no-final-review` leaves it out this once: that is how a run goes into your
+branch over a review that asked for changes, and it is your decision, not an agent's. In the app,
+take the tick away from **Have it reviewed as a whole first**.
 Tasks that are not merged are not in the result, and it says so. `integrate` also names unmerged
 tasks even without a review.
 
@@ -713,7 +717,9 @@ your working tree with the rest of the change, uncommitted.
 - The fix may lie in any file the task owns. For a request built as one task, and in a solo run, that
   is the whole repository.
 - forge refuses a fix that is too large (over 200 changed lines; `FORGE_FIX_MAX_LINES` in the
-  environment sets another limit) or that touches files outside the task. The attempt then stays as it was, and the findings are open again.
+  environment sets another limit) or that touches files outside the task. The attempt then stays as it was, and the findings are open
+  again. The next attempt gets the reviewer's change to go on from, so the work is not done twice.
+- The app says with each try what its reviewer repaired, and why forge did not take it.
 - No second reviewer reads the fix. `tasks/<id>/review.fixes.diff` (`review.fixes.diff` in a solo run
   directory) shows it, and a decomposed run's verification covers it like the rest of the task.
 

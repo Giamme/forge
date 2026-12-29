@@ -180,7 +180,7 @@ function Entry({ entry, here, busy, error, off, onInstall, onGo }: EntryProps) {
               <UpdateForge />
             </>
           ) : (
-            <Button size="sm" variant="outline" disabled={!!busy || !!off} title={off} onClick={onInstall}>
+            <Button size="sm" variant="outline" disabled={!!busy || !!off} title={off} aria-label={`${busy === entry.id ? 'Installing' : 'Install'} ${name}`} onClick={onInstall}>
               {busy === entry.id ? 'Installing…' : 'Install…'}
             </Button>
           )}

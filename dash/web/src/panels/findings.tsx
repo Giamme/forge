@@ -145,6 +145,7 @@ function Findings({ project, projects }: { project: ProjectRow; projects: Projec
       {ticked.length > 0 && (
         <FindingActions
           project={id}
+          repo={findings.value?.repo}
           id="list"
           rows={ticked}
           onDone={() => {
@@ -159,11 +160,11 @@ function Findings({ project, projects }: { project: ProjectRow; projects: Projec
               </span>
             </span>
           }
-          after={
+          after={() => (
             <Button size="sm" variant="ghost" onClick={() => setChecked(NONE)}>
               Clear
             </Button>
-          }
+          )}
         />
       )}
       <div className="min-h-0 flex-1">

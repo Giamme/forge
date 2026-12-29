@@ -250,10 +250,11 @@ When it ends, `run` prints each task's status, what it accepted or leaves for yo
 the reports are. A run of one task prints both reports as well, as a solo run does: what the
 implementer built, chose and left open, and what the reviewer found and repaired.
 
-`integrate` refuses without `--approved`, and refuses on a dirty working tree. Each one leaves
-`integrate-<epoch>-<pid>/integrate.result` in the plan dir: its `state` (`merged`, or what stopped it:
-`conflict`, `refused`, `checks`, `review`, `moved`), your `branch`, the `parent` it was at, the run's own commit it
-takes in (`target`) and the `commit` your branch is at now. For `checks` and `review` that is the merge of the two
+`integrate` refuses without `--approved`, and while your working tree has changes that are not committed. A new
+file of yours, one that git does not track yet, stays as it is and stops it only where the run brings a file of the
+same name. Each one leaves `integrate-<epoch>-<pid>/integrate.result` in the plan dir: its `state` (`merged`, or
+what stopped it: `conflict`, `refused`, `checks`, `review`, `moved`), your `branch`, the `parent` it was at, the run's
+own commit it takes in (`target`) and the `commit` your branch is at now. For `checks` and `review` that is the merge of the two
 that did not pass, which no branch is at. After a conflict `conflict.files` lists the files, and `refused` is a
 merge git did not make for another reason, such as a signature it could not make (`merge.log`). The one that
 merged is kept as `integrated` in the plan dir: the run's work is all in that branch while its `target` is the
@@ -566,7 +567,7 @@ and `_RUN_DIR`. The hook starts the app however the repo needs, writes PNGs into
 write `<out dir>/index.json`, a list of `{"file", "route", "width", "state", "title"}`. forge copies the
 PNGs into `tasks/<id>/screenshots/` with its own `index.json` (status, commit, the images) and the
 hook's output in `hook.log`, and the run prints `forge: screenshots for <id>: <dir> (N images)`. They
-also show in forge-ui on the task and in `forge handoff`.
+also show on the task, in [the app](dashboard.md#a-runs-page) and in forge-ui, and in `forge handoff`.
 
 A hook that exits non-zero, writes no PNG, or runs past `FORGE_SCREENSHOTS_TIMEOUT` seconds (600) is one
 `forge: warning: screenshots for <id> failed: …` line. It never changes a task's status or the run's
@@ -597,7 +598,8 @@ Captures always run outside them, in forge's own process.
 A capture that fails is said in the prompt, and the review goes on from the code. A group review
 (`review=group`) gets no captures. Review captures wait for the run's capture lock, like the ones after
 a merge, and each one is bounded by `FORGE_SCREENSHOTS_TIMEOUT`. The images stay in
-`tasks/<id>/qa-screens/` and `tasks/<id>/capture-request/`, and forge-ui shows them on the task.
+`tasks/<id>/qa-screens/` and `tasks/<id>/capture-request/`, and the app and forge-ui show them on the task:
+the app lays how a page was before the task, what the review saw and what was merged on one another.
 
 An example for a Next.js app: a dev server on a free port, Playwright with the system Chrome, every
 route listed as `- /path` in the task's `## Screens` section at a desktop and a phone width.

@@ -155,12 +155,6 @@ class _Keep:
                     del self.items[next(iter(self.items))]
         return value
 
-    def drop(self, real):
-        """Forget what is kept of one run, however it was found."""
-        with self.lock:
-            for key in [key for key in self.items if key[0] == real]:
-                del self.items[key]
-
 
 _SUMMARIES = _Keep(50000)
 
@@ -729,11 +723,22 @@ def _launches(path):
     return found
 
 
-def _worked(launches):
+def _worked(path, tasks, launches):
     """RunSummary.worked: the seconds of the commands started on their own for this run that have ended, without the hours
     in between: a plan that waited for a yes, a run that stood still, the day it was taken in. None when it has none, as
-    a run in a terminal."""
+    a run in a terminal.
+
+    A terminal keeps no times of its commands. Of a run that worked there before the first of these commands, and is only
+    taken in by one, it is the time from its start to the last step that is left of it."""
     times = [max(0.0, ended - at) for (at, _), ended in launches.items() if ended is not None]
+    first = min((at for at, _ in launches), default=None)
+    if first is not None:
+        def before(name):
+            info = _look(_under(path, name))
+            return [info.st_mtime] if info is not None and info.st_mtime < first else []
+        steps = [at for name in ('results.tsv', 'verification.status', *(f"tasks/{task['id']}/merged" for task in tasks))
+                 for at in before(name)]
+        times += [max(0.0, max(steps) - begun) for begun in before('integration.base') if steps]
     return sum(times) if times else None
 
 
@@ -795,19 +800,39 @@ def _note_followers(runs):
         by_predecessor.setdefault(after['path'], []).append(dict(key=run['key'], run_id=run['run_id']))
     for run in runs:
         run['followed_by'] = by_predecessor.get(run['path'], [])
-        _brought_in(run)
     _land_before(runs)
 
 
-def _brought_in(run):
-    """A run that forge could not take in may have been merged by hand since, of which none of its files says a word: what
-    says that it is not in a branch has git asked first."""
-    if run.get('not_taken'):
-        path = run['path']
-        branch = landing.look(run['repo'], run['not_taken']['branch'], _first_line(path, 'integration.base'), _first_line(path, 'accepted.integration'))
-        if branch:
-            run['landed'] = dict(branch=branch, at=None)
-            del run['not_taken']
+# A task with nothing left to take in: its work is merged into the run's own branch, or there was none.
+_TAKEN = frozenset(('MERGED', 'NOCHANGES'))
+# Git walks a branch back to the oldest run that it is asked about: the list asks about those of the last months.
+_ASKED_ABOUT_S = 90 * 86400
+
+
+def _note_taken(runs):
+    """Set `landed` on the runs that a branch of the user's has though forge did not take them there: they were merged by
+    hand, or through a pull request (landing.py). A try of forge's that came to nothing is over with that."""
+    wanted, since = {}, time.time() - _ASKED_ABOUT_S
+    for run in runs:
+        accepted = _ACCEPTED.get(run['path'])
+        if not accepted or 'landed' in run or not run['repo'] or (run['updated'] or 0) < since or not _TAKEN.issuperset(run['counts']):
+            continue
+        # A worktree that is gone has left its branches to the repository.
+        repo = run['repo'] if os.path.isdir(run['repo']) else run['repo_root']
+        wanted.setdefault(repo, {}).setdefault(accepted, []).append(run)
+    for repo, asked in wanted.items():
+        began = {accepted: (same[0].get('not_taken') or {}).get('branch') or same[0]['repo_branch'] for accepted, same in asked.items()}
+        for accepted, landed in landing.taken_into(repo, began).items():
+            for run in asked[accepted]:
+                run['landed'] = dict(landed)
+                run.pop('not_taken', None)
+    for run in runs:
+        if run.get('not_taken'):
+            landed = landing.squashed_into(run['repo'], run['not_taken']['branch'], _first_line(run['path'], 'integration.base'),
+                                           _first_line(run['path'], 'accepted.integration'))
+            if landed:
+                run['landed'] = landed
+                del run['not_taken']
 
 
 def _land_before(runs):
@@ -844,7 +869,7 @@ def _landed_after(found, path):
         for follower in links.get(before, ()):
             if follower in seen or not _starts_where(follower, before):
                 continue
-            landed = _landed(_Read(follower))
+            landed = _landed(_Read(follower)) or landing.seen(_first_line(follower, 'accepted.integration'))
             if landed is not None:
                 return landed
             seen.add(follower)
@@ -1178,7 +1203,12 @@ def _summary(reader, source):
     approval = _approval(reader, tasks)
     if approval is not None:
         result['approval'] = approval
-    result.update(updated=reader.updated, created=_created(reader.path, _PLAN_START_FILES), worked=_worked(launches),
+    # The pictures of what merged are taken beside the run, the last of them after its end. The lock is there from the first on.
+    if reader.exists('screenshots.lock'):
+        for task in tasks:
+            if task['status'] == 'MERGED':
+                reader.stat(f"tasks/{task['id']}/screenshots/index.json")
+    result.update(updated=reader.updated, created=_created(reader.path, _PLAN_START_FILES), worked=_worked(reader.path, tasks, launches),
                   task_count=len(tasks), counts=counts,
                   task_statuses=[dict(id=task['id'], status=task['status'], difficulty=task['difficulty'] or None,
                                       title=_brief(task['title']), accepted=task['accepted']) for task in tasks],
@@ -1188,15 +1218,18 @@ def _summary(reader, source):
     return result, tasks
 
 
+# run dir -> the commit with the run's work, None while it has merged none: what a summary leaves out for _note_taken.
+_ACCEPTED = {}
+
+
 def _landed(reader):
     """{branch, at} of the last `forge integrate` that took this run in (`integrated`, a copy of its integrate.result),
-    while the commit it took is still all the run accepted. Else the branch it was seen in, merged by hand (landing.py),
-    with no `at`; else None."""
+    while the commit it took is still all the run accepted; else None. One that got there another way: _note_taken."""
     accepted = reader.line('accepted.integration')
+    _ACCEPTED[str(reader.path)] = landing.commit(accepted) if accepted != reader.line('integration.base') else None
     record = executions.parse_resolved(reader.text('integrated')) if reader.exists('integrated') else {}
     if not record.get('target') or record['target'] != accepted:
-        branch = landing.seen_in(accepted)
-        return dict(branch=branch, at=None) if branch else None
+        return None
     return dict(branch=record.get('branch') or None, at=_number_or_none(record.get('at')))
 
 
@@ -1390,11 +1423,40 @@ def _nonempty(reader, name):
 _REMERGE = 'remerge.d'         # a task's dir of the retry that merges what it conflicted with into it (#271)
 
 
+def _note_repairs(reader, name, execs):
+    """What became of the changes by which a reviewer repaired what it found (plan --review-fixes), as `repair` on its
+    execution. forge logs a line for each attempt; the last word of an attempt counts. The findings of a repair that
+    forge did not take are open again, as in the task's own qa.last."""
+    for label, row in reader.rows(name, 3):
+        state, _, rest = row[2].strip().partition(' ')
+        item = next((one for one in reversed(execs) if one['role'] == 'qa' and one['state'] == 'done'
+                     and not one['shadow'] and str(one['attempt']) == row[1]), None)
+        if item is None or state not in ('taken', 'refused'):     # `left`: changes that nobody called a repair
+            continue
+        why = None if state == 'taken' else rest or 'forge gave no reason'
+        numbers = rest.split()[1:] if state == 'taken' else []
+        if state == 'taken' and not (len(numbers) == 2 and all(number.isdigit() for number in numbers)):
+            reader.warn(label, 'not `taken <commit> <files> <lines>`')
+            numbers = []
+        files, lines = map(int, numbers) if numbers else (None, None)
+        count, summary = executions.repair_result(reader, item.rel + '/qa.last', why)
+        item['repair'] = dict(taken=state == 'taken', findings=count, files=files, lines=lines, why=why)
+        if why:
+            item['findings'] = summary
+    return execs
+
+
+def _repair_refused(item):
+    """Why forge did not take what this reviewer repaired itself, or None."""
+    return (item.get('repair') or {}).get('why')
+
+
 def _task_execs(reader, task):
     execs = executions.scan(reader, f'tasks/{task["id"]}/attempts', task['status'] == 'RUNNING',
                             ('task', 'dwarf', 'qa', 'script'))
     executions.nest(execs)
-    return executions.assign_attempts(execs, task['attempts'], task['attempt'])
+    executions.assign_attempts(execs, task['attempts'], task['attempt'])
+    return _note_repairs(reader, f'tasks/{task["id"]}/review.fixes.tsv', execs)
 
 
 def _merge_execs(reader, task):
@@ -1412,7 +1474,8 @@ def _solo_execs(reader, status, attempts):
     execs = executions.scan(reader, 'attempts', status == 'RUNNING', ('solo', 'dwarf', 'qa'))
     executions.nest(execs)
     # A solo run appends its attempts.tsv row on exit, so the running attempt is the next one.
-    return executions.assign_attempts(execs, attempts, len(attempts) + 1)
+    executions.assign_attempts(execs, attempts, len(attempts) + 1)
+    return _note_repairs(reader, 'review.fixes.tsv', execs)
 
 
 def _run_execs(reader):
@@ -1968,7 +2031,7 @@ _ATX = re.compile(r'^[ ]{0,3}#{1,6}(?:[ \t]|$)')
 _CRITERIA = re.compile(r'^## Acceptance criteria[ \t]*:?[ \t]*$')
 _FENCE = re.compile(r'^( {0,3})(`{3,}|~{3,})(.*)$')
 # retry_sources.tsv sources. Anything else is warned and skipped; the last known row for an attempt wins.
-_RETRY_SOURCES = frozenset(('review', 'prereview', 'bounce', 'message', 'answer'))
+_RETRY_SOURCES = frozenset(('review', 'prereview', 'bounce', 'message', 'cutoff', 'answer', 'prompt'))
 _DATASET = None
 
 
@@ -2706,10 +2769,51 @@ def _task_detail(reader, task, run_id, waves, branches, max_attempts, origin, re
     reader.stat(prefix)
     for name in _TASK_CONTROLS:
         reader.stat(f'{prefix}/{name}')
-    # A capture after the merge (#267) rewrites this as it starts and ends, so the page asks for the gallery again.
-    if task['status'] == 'MERGED':
-        reader.stat(prefix + '/screenshots/index.json')
+    screens = _screens(reader, prefix, task['status'])
+    if screens is not None:
+        task['screens'] = screens
     return task['executions'] + [item for _, items, _ in shadows for item in items]
+
+
+# --- the pictures of a task's pages (#267, #272) ----------------------------------------------------------------
+
+# Forge writes a capture's index as it begins and again as it ends. The one after the merge goes on beside the run, so
+# one that ended with the computer says for ever that it runs: none takes longer than this.
+_CAPTURE_S = 900
+
+
+def _capture_told(text):
+    """(how many pictures, whether it runs, when it began, when it ended) of a capture's index.json, or None."""
+    try:
+        obj = json.loads(text)
+    except ValueError:
+        return None     # the task's own page says so
+    if not isinstance(obj, dict):
+        return None
+    # A review's index has two sets: what it was about, and its base.
+    about = obj.get('after') if isinstance(obj.get('after'), dict) else obj
+    images = about.get('images') if isinstance(about.get('images'), list) else []
+    count = sum(1 for item in images[:_MAX_SCREENSHOTS]
+                if isinstance(item, dict) and isinstance(item.get('file'), str) and SCREENSHOT_NAME.fullmatch(item['file']))
+    return count, obj.get('status') == 'running', _json_number(obj.get('started')), _json_number(obj.get('ended'))
+
+
+def _screens(reader, prefix, status):
+    """task['screens'], absent when forge never took a picture of the task's pages: {images, taking, at}. `images` is how
+    many there are of how it looks now: after its merge, else in its last review, else while it was worked on. `taking` is
+    since when forge takes more, else null, and `at` when the last were there. The task's detail has the pictures."""
+    images = taking = at = None
+    for name in ('screenshots', 'qa-screens', 'capture-request'):
+        told = executions._cached(reader, f'{prefix}/{name}/index.json', 'capture', _capture_told)
+        if told is None:
+            continue
+        count, runs, began, ended = told
+        images = images or count
+        if runs and began is not None and (time.time() - began < _CAPTURE_S if name == 'screenshots' else status == 'RUNNING'):
+            taking = began if taking is None else max(taking, began)
+        if ended is not None:
+            at = ended if at is None else max(at, ended)
+    return None if images is None else dict(images=images, taking=taking, at=at)
 
 
 # --- the finding sweep (run --sweep): its plan, each fix task's findings and what became of them ------------------
@@ -3299,8 +3403,9 @@ _SOLO_SETTINGS = ('explore', 'shadow_rate', 'shadow_qa', 'timeout', 'max_paralle
 
 
 def _frozen_profile(reader):
-    """settings.profile from profile.json: the name and level the run froze, and the dotted keys a flag
-    of the run replaced (`overridden`, a list, empty when none).
+    """settings.profile from profile.json: the name and level the run froze, the dotted keys a flag of the
+    run replaced (`overridden`, a list, empty when none), and who reviews the whole run before it goes into
+    the user's branch (`final_reviewer`, None when the profile names nobody).
 
     None when the file is absent, unreadable, or not a frozen profile. The rest of the file (body,
     shadowed, frozen_at) stays on disk; the page asks the profile endpoints for a live body."""
@@ -3313,7 +3418,14 @@ def _frozen_profile(reader):
             and isinstance(overridden, list) and all(isinstance(key, str) for key in overridden)):
         reader.warn(name, 'not a profile')
         return None
-    return dict(name=profile_name, level=level, overridden=overridden)
+    return dict(name=profile_name, level=level, overridden=overridden, final_reviewer=_routed(obj, 'final_reviewer'))
+
+
+def _routed(profile, role):
+    """The model that the body of a frozen profile names for a role of the run (planner, final_reviewer)."""
+    body = (profile or {}).get('body')
+    routing = body.get('routing') if isinstance(body, dict) else None
+    return _str(routing.get(role)) or None if isinstance(routing, dict) else None
 
 
 def _planner(reader):
@@ -3321,11 +3433,7 @@ def _planner(reader):
     forge_split_planner (scripts/forge-lib-decompose.sh): the one kept for that, the one that wrote the plan, the
     profile's. None when nothing names one, and forge has to be told."""
     kept = reader.line('split_planner') or reader.line('planner')
-    if kept:
-        return kept
-    routing = (reader.object('profile.json') or {}).get('body')
-    routing = routing.get('routing') if isinstance(routing, dict) else None
-    return _str(routing.get('planner')) or None if isinstance(routing, dict) else None
+    return kept or _routed(reader.object('profile.json'), 'planner')
 
 
 def _solo_infra(reader, status):
@@ -3851,6 +3959,7 @@ def task_detail(path, task_id, source='plan'):
         if item['role'] == 'qa' and not item['shadow']:
             text = reader.text(item.rel + '/qa.last') if item['state'] == 'done' else None
             if text is not None:
+                text = findings.reopened(text, _repair_refused(item))
                 seen.add(text)
             reviews.append(_review('primary', item, text))
     live = reader.text(base + 'qa.last')
@@ -3938,7 +4047,7 @@ def execution_detail(path, name, source='plan'):
             prompt = reader.excerpt(posixpath.join(owner_dir, f'{role}.{suffix}'), 40000, 20000, 'prompt')
         last = reader.cap(reader.text(f'{item.rel}/{role}.last', 4 * 20000 + 4), 'last', 20000, True)
         if role == 'qa' and item['state'] == 'done':
-            listed = findings.listing(reader.text(f'{item.rel}/qa.last'))
+            listed = findings.listing(findings.reopened(reader.text(f'{item.rel}/qa.last'), _repair_refused(item)))
         # its agent and skills (#239): the attempt's copy of the record, else, while it runs, the owner dir's
         skills = skillsets.attempt_record(reader, f'{item.rel}/{role}.skills')
         if skills is None and running:
@@ -4215,7 +4324,7 @@ def _regular(reader, rel):
 
 def _diff_review(kind, item, attempt, spec, verdict, last, prompts, execution=None):
     return dict(kind=kind, item=item, execution=item['id'] if item is not None else execution, attempt=attempt,
-                spec=spec, verdict=verdict, last=last, prompts=prompts)
+                spec=spec, verdict=verdict, last=last, prompts=prompts, why=_repair_refused(item or {}))
 
 
 def _prompts(item, owner_dir):
@@ -4250,7 +4359,7 @@ def _diff_task(reader, task_id, tasks=None):
     for item in execs:
         if item['role'] == 'qa' and not item['shadow']:
             last = item.rel + '/qa.last' if item['state'] == 'done' else None
-            copies.add(reader.text(last) if last else None)
+            copies.add(findings.reopened(reader.text(last), _repair_refused(item)) if last else None)
             reviews.append(_diff_review('primary', item, item['attempt'], (item['model'] or {}).get('spec'),
                                         item['verdict'], last, _prompts(item, base)))
     live = posixpath.join(base, 'qa.last')
@@ -4316,7 +4425,7 @@ def _diff_detail(reader, key, origin, sources, loaded, reason, reviews):
     found = []
     for review in reviews:
         text = reader.text(review['last']) if review['last'] else None
-        for index, item in enumerate(findings.listing(text) or []):
+        for index, item in enumerate(findings.listing(findings.reopened(text, review['why'])) or []):
             found.append(dict(id=_finding_id(review, index), review={key: review[key] for key in ('kind', 'execution', 'attempt', 'spec')},
                               severity=item['severity'], status=item['status'], location=item['location'],
                               summary=item['summary'], facts=item['facts'], text=item['text']))
@@ -4451,12 +4560,8 @@ def run_landing(path, source='plan'):
     kind = _kind(reader.path)
     if kind != 'plan':
         return _solo_landing(reader) if kind == 'solo' else None
-    accepted = reader.line('accepted.integration')
-    seen = landing.seen_in(accepted)
-    found = landing.landing(reader.line('repo'), reader.line('integration.base'), accepted)
-    if landing.seen_in(accepted) != seen:
-        _SUMMARIES.drop(reader.dir)     # its `landed`: no file of the run says that somebody merged it by hand
-    return dict(found or dict(branch=None, has=None, dirty=None, change=None, hooks=None), run=run_key(reader.path),
+    found = landing.landing(reader.line('repo'), reader.line('integration.base'), reader.line('accepted.integration'))
+    return dict(found or dict(branch=None, has=None, remote=None, dirty=None, change=None, hooks=None), run=run_key(reader.path),
                 gone=found is None)
 
 
@@ -4489,7 +4594,7 @@ def _finding_id(review, index):
 
 
 def _findings_of(reader, review):
-    listed = executions.listed(reader, review['last']) if review['last'] else None
+    listed = executions.listed(reader, review['last'], review['why']) if review['last'] else None
     return [dict(id=_finding_id(review, index), severity=item['severity'], status=item['status'],
                  location=item['location'], summary=item['summary'], facts=item['facts'])
             for index, item in enumerate(listed or [])]
@@ -4812,6 +4917,7 @@ class Catalog:
     def runs(self):
         runs = [_with_repo(summary, identity) for _path, _source, summary, identity in summaries(discover(**self.options))]
         runs = sorted(runs, key=lambda item: item['updated'] if item['updated'] is not None else float('-inf'), reverse=True)
+        _note_taken(runs)
         _note_followers(runs)
         return runs
 
@@ -4890,8 +4996,8 @@ class Catalog:
         found, path, source, identity = known
         with self._whole(key):
             result = _with_repo(detail(path, source=source), identity)
-        _brought_in(result)
         result['followed_by'] = _followers(found, result['path'])
+        _note_taken([result])
         if result['followed_by'] and 'landed' not in result:
             landed = _landed_after(found, result['path'])
             if landed is not None:
