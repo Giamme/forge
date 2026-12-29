@@ -45,8 +45,8 @@ def part(steps):
 
 def certificates():
     ssl = shutil.which('openssl') or r'C:\Program Files\Git\usr\bin\openssl.exe'
-    (ca / 'ca.cnf').write_text('[req]\ndistinguished_name=dn\nx509_extensions=v3\nprompt=no\n[dn]\nCN=A trial\n[v3]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign\nsubjectKeyIdentifier=hash\n')
-    (ca / 'ext').write_text('subjectAltName=DNS:registry.npmjs.org,DNS:github.com,DNS:release-assets.githubusercontent.com\nextendedKeyUsage=serverAuth\nbasicConstraints=CA:FALSE\n')
+    (ca / 'ca.cnf').write_text('[req]\ndistinguished_name=dn\nx509_extensions=v3\nprompt=no\n[dn]\nCN=A trial\n[v3]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid\n')
+    (ca / 'ext').write_text('subjectAltName=DNS:registry.npmjs.org,DNS:github.com,DNS:release-assets.githubusercontent.com\nextendedKeyUsage=serverAuth\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid\nbasicConstraints=CA:FALSE\n')
     (ca / 'leaf.cnf').write_text('[req]\ndistinguished_name=dn\nprompt=no\n[dn]\nCN=registry.npmjs.org\n')
     for line in ('req -x509 -newkey rsa:2048 -sha256 -nodes -days 20 -config ca.cnf -keyout ca.key -out ca.pem', 'req -newkey rsa:2048 -nodes -config leaf.cnf -keyout leaf.key -out leaf.csr',
                  'x509 -req -sha256 -in leaf.csr -CA ca.pem -CAkey ca.key -CAcreateserial -days 20 -extfile ext -out leaf.pem'):
@@ -140,7 +140,7 @@ def names(at): return sorted(p.name for p in at.iterdir()) if at.is_dir() else [
 def version_of(name):
     at = data / f'{name}{exe}'
     of = [v for v in ('0.50', '0.51') if at.exists() and at.read_bytes() == (made / f'releases/v{v}/{name}-{tail}').read_bytes()]
-    return of[0] if of else 'none'
+    return '/'.join(of) or 'none'  # the window of both can be the same to the byte
 
 
 def places():
@@ -153,7 +153,7 @@ def places():
 
 def all_is(version):
     got = places()
-    return got[0] == ['forge'] and got[1:4] == (version,) * 3 and not any(n.startswith('.') for n in got[4])
+    return got[0] == ['forge'] and got[1] == version and all(version in one for one in got[2:4]) and not any(n.startswith('.') for n in got[4])
 
 
 def link():
@@ -354,7 +354,7 @@ def with_a_password():
     if win: say('   not on Windows'); return
     fresh(); opened(); own = f'{os.getuid()}:{os.getgid()}'
     if os.getuid() == 0: say('   not as root'); return
-    run('sudo', 'chown', '-R', 'root', npm_root, quiet=True)
+    run('sudo', 'chown', '-R', 'root', npm_root, links, quiet=True); run('sudo', 'chmod', '-R', 'go-w', npm_root, links, quiet=True)
     try:
         got = look()['update'] or {}; manual = got.get('manual') or {}; say('   ', json.dumps(got))
         holds('the app runs nothing of it itself, and has the line for a terminal', 'sudo -H' in manual.get('copy', '') and not got.get('lines'))
@@ -364,7 +364,7 @@ def with_a_password():
             if got.get('next') == '0.51': break
             time.sleep(0.5)
         holds('the open app notices it', got.get('next') == '0.51', json.dumps(got))
-    finally: run('sudo', 'chown', '-R', own, npm_root, quiet=True)
+    finally: run('sudo', 'chown', '-R', own, npm_root, links, quiet=True)
 
 
 tail = {'darwin': 'darwin-arm64', 'win32': 'windows-amd64.exe'}.get(sys.platform, 'linux-amd64')
