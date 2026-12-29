@@ -106,7 +106,7 @@ function Saved({
         <Part title="On this machine" name="On each harness">
           <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
             {harnessLines(draft, here, view, catalogue).map((line) => (
-              <li key={line.harness} className="grid grid-cols-[auto_72px_minmax(0,1fr)] items-start gap-x-2 text-[12px] leading-[18px]">
+              <li key={line.harness} className="grid grid-cols-[auto_80px_minmax(0,1fr)] items-start gap-x-2 text-[12px] leading-[18px]">
                 <Lamp className="mt-[5px]" state={line.tone === 'ok' ? 'green' : line.tone === 'warn' ? 'hollow-amber' : 'red'} decorative />
                 <span className="font-mono text-ink">{line.harness}</span>
                 <span className="flex min-w-0 flex-col gap-0.5 break-words">
