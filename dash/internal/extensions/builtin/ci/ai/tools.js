@@ -155,7 +155,7 @@ export function toolsOf(readers, screen) {
       const part = own ? parts.find((one) => one.step.number === own.number) : mainPart(parts, brokeAt(job))
       if (own && (!part || part.from === null)) return `The step ${own.number}, "${own.name}", of ${what} wrote nothing: it was ${own.state.word}.`
       const { slug } = await reader.repo()
-      const more = log.hole ? `\n\nThe log is too long to be read whole here: ${log.hole.total ? `${inBytes(log.hole.to - log.hole.from)} of its ${inBytes(log.hole.total)} are left out in the middle, where line ${log.hole.head.length + 1} says so, and the lines after that are numbered as if nothing was missing` : `it ends at line ${log.hole.head.length}, but for what the failed steps wrote`}. All of it is what \`gh api repos/${slug}/actions/jobs/${job.id}/logs\` writes.` : ''
+      const more = log.hole ? `\n\nThe log is too long to be read whole here: ${log.hole.total ? `${inBytes(log.hole.to - log.hole.from)} of its ${inBytes(log.hole.total)} are left out in the middle, where line ${log.hole.head.length + 1} says so, and the lines after that are numbered as if nothing was missing` : `it ends at line ${log.hole.head.length}, but for what the failed steps wrote`}. All of it is what \`gh api repos/${slug}/actions/jobs/${job.id}/logs\` writes, with --allow-escape-sequences from gh 2.97 on.` : ''
       if (words) {
         const [first, last] = own ? [part.from, part.to] : [0, all.length]
         const hits = find(all, finderOf(words)).filter((i) => i >= Math.max(first, (from ?? 1) - 1) && i < last)

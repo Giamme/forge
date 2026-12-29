@@ -6,8 +6,9 @@ for this machine from the release that matches forge's VERSION, checks its SHA-2
 release's checksums file, and puts it in forge's data home, beside a note of its version:
 <XDG_DATA_HOME, or ~/.local/share>/forge/dash/forge-dash (forge-dash.exe on Windows), where
 `forge dash` looks for it. A wrong checksum installs nothing. The app's own window,
-forge-dash-window, comes the same way and goes beside it; a release without it (or a window that
-does not install) leaves the app opening in a Chrome window, and says so. With its window the app is
+forge-dash-window, comes the same way and goes beside it, and neither is put in place before both are
+here; a release without it (or a window that could not be put there) leaves the app opening in a
+Chrome window, and says so. With its window the app is
 also put among the computer's programs, once (`forge dash icon --once`): in Applications on a Mac, in
 the Start menu on Windows, in the desktop's list on Linux.
 
@@ -26,6 +27,7 @@ FORGE_DASH_RELEASES names another place to fetch from, laid out as GitHub's rele
 from __future__ import annotations
 
 import argparse
+from collections.abc import Iterator
 import contextlib
 import hashlib
 import hmac
@@ -58,6 +60,7 @@ SIZE = 'about 40 MB'  # the program and its window; `forge dash --help` and docs
 MAX_PROGRAM = 256 * 1024 * 1024  # far above the program's ~25 MB: a reply this big is not the program
 MAX_CHECKSUMS = 64 * 1024
 CHUNK = 1024 * 1024
+LEFT_S = 3600  # what an install wrote last so long ago, no install is at any more
 
 # The release's builds (.github/workflows/npm-publish.yml), by Go's names for the system and the processor.
 BUILDS = {('darwin', 'arm64'), ('darwin', 'amd64'), ('linux', 'amd64'), ('linux', 'arm64'), ('windows', 'amd64')}
@@ -152,8 +155,8 @@ def _open(place: str, version: str, name: str, timeout: float = TIMEOUT_S):
     return open(Path(place) / ('v' + version) / name, 'rb')
 
 
-def expected_digest(place: str, version: str, name: str) -> str:
-    """The SHA-256 the release's checksums file gives for one of its files."""
+def expected_digests(place: str, version: str) -> dict[str, str]:
+    """The SHA-256 the release's checksums file gives for each of its files."""
     try:
         with _open(place, version, CHECKSUMS, FIRST_S) as reply:
             text = reply.read(MAX_CHECKSUMS + 1)
@@ -168,50 +171,51 @@ def expected_digest(place: str, version: str, name: str) -> str:
         raise Refused('the release of forge %s could not be read: %s' % (version, forge_reach.words(place, error))) from None
     if len(text) > MAX_CHECKSUMS:
         raise Refused('the checksums file of forge %s is too large to be one' % version)
-    for line in text.decode('utf-8', 'replace').splitlines():
-        match = re.fullmatch(r'([0-9a-fA-F]{64}) [ *](\S+)\s*', line)
-        if match and match.group(2) == name:
-            return match.group(1).lower()
-    raise Refused('the forge %s release has no checksum for %s: nothing was installed' % (version, name))
+    lines = [re.fullmatch(r'([0-9a-fA-F]{64}) [ *](\S+)\s*', line) for line in text.decode('utf-8', 'replace').splitlines()]
+    return {line.group(2): line.group(1).lower() for line in lines if line}
 
 
-def install(version: str | None = None, system_arch: tuple[str, str] | None = None) -> Path:
-    """Fetch the program for this forge and this machine, check it, and put it in place. Returns its path.
-    A checksum that does not match, or any failure on the way, raises Refused and leaves nothing behind."""
+def install(version: str | None = None, system_arch: tuple[str, str] | None = None) -> tuple[Path, str | None]:
+    """Fetch the app for this forge and this machine, check it, and put it in place: the program, and beside it the
+    app's window. Returns the program's path, and why its window is not there, in words, None when it is: the app
+    works without it (in a Chrome window).
+
+    Both are fetched and checked before either is put in place. A checksum that does not match, a network that goes
+    away half way and any other failure raise Refused, and leave the app that was there as it was."""
     version = version or forge_version()
     system, arch = system_arch or machine()
-    name = asset(system, arch)
+    name, window = asset(system, arch), window_asset(system, arch)
     place = source()
-    want = expected_digest(place, version, name)
+    wants = expected_digests(place, version)
+    if name not in wants:
+        raise Refused('the forge %s release has no checksum for %s: nothing was installed' % (version, name))
     target = program_path(system)
-    _fetch(place, version, name, want, target)
-    record = {'version': version, 'file': name, 'sha256': want, 'from': where(version)}
-    (target.parent / RECORD).write_text(json.dumps(record, indent=2) + '\n', encoding='utf-8')
-    return target
+    note = None
+    with contextlib.ExitStack() as fetched:
+        programs = {file: fetched.enter_context(_fetched(place, version, file, wants[file], target.parent))
+                    for file in (name, window) if file in wants}
+        _put(programs[name], target)
+        record = {'version': version, 'file': name, 'sha256': wants[name], 'from': where(version)}
+        (target.parent / RECORD).write_text(json.dumps(record, indent=2) + '\n', encoding='utf-8')
+        if window not in programs:
+            note = 'the forge %s release carries no window of its own for the app: it opens in a Chrome window' % version
+        else:
+            try:
+                _put(programs[window], window_path(system))
+            except Refused as error:
+                note = '%s; the app opens in a Chrome window' % error
+    return target, note
 
 
-def install_window(version: str | None = None, system_arch: tuple[str, str] | None = None) -> str | None:
-    """Fetch the app's window for this forge and this machine, check it and put it beside the program, as
-    install() does the program. Returns None when it is in place, else why not, in words: the app works
-    without it (in a Chrome window). A release that carries no window says so."""
-    version = version or forge_version()
-    system, arch = system_arch or machine()
-    name = window_asset(system, arch)
-    place = source()
-    try:
-        want = expected_digest(place, version, name)
-        _fetch(place, version, name, want, window_path(system))
-    except Refused as error:
-        if 'has no checksum for' in str(error):
-            return 'the forge %s release carries no window of its own for the app: it opens in a Chrome window' % version
-        return '%s; the app opens in a Chrome window' % error
-    return None
-
-
-def _fetch(place: str, version: str, name: str, want: str, target: Path) -> None:
-    """Download name of a release into target, checked against want; nothing is left behind on a refusal."""
-    target.parent.mkdir(parents=True, exist_ok=True)
-    handle, partial = tempfile.mkstemp(prefix='.forge-dash-', suffix='.download', dir=target.parent)
+@contextlib.contextmanager
+def _fetched(place: str, version: str, name: str, want: str, folder: Path) -> Iterator[str]:
+    """The file name of a release, downloaded into folder and checked against want. It goes again, unless _put took it."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for left in folder.glob('.forge-dash-*.download'):  # of an install that was cut off, as by a computer that went off
+        with contextlib.suppress(OSError):
+            if time.time() - left.stat().st_mtime > LEFT_S:
+                left.unlink()
+    handle, partial = tempfile.mkstemp(prefix='.forge-dash-', suffix='.download', dir=folder)
     try:
         digest = hashlib.sha256()
         size = 0
@@ -237,7 +241,7 @@ def _fetch(place: str, version: str, name: str, want: str, target: Path) -> None
             raise Refused('%s does not match its checksum (expected %s, got %s): nothing was installed'
                           % (name, want, got))
         os.chmod(partial, 0o755)
-        _put(partial, target)
+        yield partial
     finally:
         if os.path.exists(partial):
             os.remove(partial)
@@ -374,12 +378,11 @@ def _what(version: str, name: str) -> str:
 
 def _do_install(version: str) -> int:
     try:
-        target = install(version)
+        target, note = install(version)
     except Refused as error:
         print('forge dash install: %s' % error, file=sys.stderr)
         return 1
     print('Installed %s in %s.' % (describe(version), _tilde(target)), file=sys.stderr)
-    note = install_window(version)
     if note:
         print('forge dash install: %s' % note, file=sys.stderr)
     else:

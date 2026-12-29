@@ -46,7 +46,7 @@ export function updateForgeAsk(report: Report, version: string): Ask {
   const comes = !!report.self?.comes
   return {
     title: `Update Forge to ${version}?`,
-    text: `${comesFrom(report, version)} Agents at work are waited for${comes ? ', and Forge starts again only when you say so' : ''}.`,
+    text: `${comesFrom(report, version)} Runs at work are waited for${comes ? ', and Forge starts again only when you say so' : ''}.`,
     action: 'Update',
     request: { kind: 'harness.update', harness: FORGE_ID },
     wait: true,

@@ -99,6 +99,12 @@ func Run(ctx context.Context, cfg Config) error {
 	defer stop()
 
 	home, _ := os.UserHomeDir()
+	stateDir := stateFolder(cfg)
+	var back []harness.Record
+	if !cfg.ReadOnly {
+		// Before forge is looked for: an update of it that was cut off left none in its place.
+		back = harness.TakeBack(stateDir, time.Now())
+	}
 	found := cfg.Find(forgefind.Env{Hint: cfg.Forge, Path: os.Getenv("PATH"), Home: home, GOOS: runtime.GOOS, AppData: os.Getenv("APPDATA")})
 	hub := server.NewHub()
 	// One reader of forge's data for every page: the run list and the runs pages have open.
@@ -114,7 +120,6 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	// The read-only setting: every part that changes something reads it at each change, beside the flag.
 	locked := lockedBy(settings)
-	stateDir := stateFolder(cfg)
 
 	var mu sync.Mutex
 	status := Status{App: "forge-dash", Version: buildinfo.Version(), OS: runtime.GOOS, ReadOnlyFlag: cfg.ReadOnly, Forge: found,
@@ -276,6 +281,13 @@ func Run(ctx context.Context, cfg Config) error {
 	// What needs the user or ended, told once: kept in the state folder, so a restart tells nothing twice.
 	center := openNotes(stateDir, hub, settings, fetch, logger, fired.events)
 	notes.Store(center)
+	for _, record := range back {
+		name := record.Harness
+		if name == harness.ForgeID {
+			name = "Forge"
+		}
+		center.CutOff(record.Harness, name, record.To)
+	}
 	center.DataServer(supervisor.Status().State, "")
 	poller.OnList = center.Runs
 
@@ -293,7 +305,7 @@ func Run(ctx context.Context, cfg Config) error {
 		lookAtForge()
 	}
 	changing := func(id string) bool { return commands.Changing(id) }
-	harnesses := harnessManager(cfg, found, catalogue, stateDir, hub, settings, terminals, fetch, told, working, changing, func(id string) error {
+	harnesses := harnessManager(cfg, found, catalogue, stateDir, back, hub, settings, terminals, fetch, told, working, changing, func(id string) error {
 		body, _ := json.Marshal(map[string]string{"kind": "harness.update", "harness": id})
 		state, err := commands.Prepare(ctx, body)
 		if err != nil {
@@ -614,8 +626,8 @@ func settledUpdates(report harness.Report, setting func(string) string) []string
 // harnessManager is the app's view of the agent harnesses and of forge itself: discovery, which agrees with forge doctor;
 // update checks through each one's own channel; the plans of the commands that change them. told
 // gets each report too.
-func harnessManager(cfg Config, found forgefind.Result, catalogue *harness.Catalogue, stateDir string, hub *server.Hub,
-	settings *prefs.Store, terminals *term.Manager, fetch func(context.Context, string) ([]byte, error),
+func harnessManager(cfg Config, found forgefind.Result, catalogue *harness.Catalogue, stateDir string, back []harness.Record,
+	hub *server.Hub, settings *prefs.Store, terminals *term.Manager, fetch func(context.Context, string) ([]byte, error),
 	told func(harness.Report), working func() []string, changing func(string) bool, autoUpdate func(string) error) *harness.Manager {
 	var doctor func(context.Context) (string, error)
 	if reader, ok := newForgeReader(found); ok {
@@ -627,6 +639,7 @@ func harnessManager(cfg Config, found forgefind.Result, catalogue *harness.Catal
 		System:    harness.HostSystem(found.Root, doctor),
 		Checker:   harness.NewChecker("forge-dash/" + buildinfo.Version()),
 		StateDir:  stateDir,
+		Back:      back,
 		Publish: func(topic string, value any) {
 			hub.Publish(topic, value)
 			if report, ok := value.(harness.Report); ok {

@@ -40,7 +40,7 @@ describe('Forge in About', () => {
     const m = await show(withForge(), {
       'POST /app/commands': (body: unknown) => {
         asked.push(body)
-        return { id: 'c1', kind: 'harness.update', line: 'npm install -g @giamme/forge@latest', steps: ['npm install -g @giamme/forge@latest', 'forge install', 'forge dash install --yes'], output: [], state: 'prepared' }
+        return { id: 'c1', kind: 'harness.update', line: 'npm cache add @giamme/forge@0.25', steps: ['npm cache add @giamme/forge@0.25', 'npm install -g @giamme/forge@0.25', 'forge install', 'forge dash install --yes'], output: [], state: 'prepared' }
       },
     })
     expect(m.part).toHaveTextContent('Forge 0.24')
@@ -118,7 +118,7 @@ describe('Forge in About', () => {
   })
 
   it('opens a terminal with the line typed where the app cannot bring it', async () => {
-    const manual = { copy: 'sudo npm install -g @giamme/forge@latest', runs: true, note: 'npm keeps it where only an administrator may change it' }
+    const manual = { copy: 'sudo -H npm install -g @giamme/forge@0.25', runs: true, note: 'npm keeps it where only an administrator may change it' }
     const report = withForge()
     const asked: unknown[] = []
     const m = await show({ ...report, update: { ...report.update, forge: { manual } } }, {

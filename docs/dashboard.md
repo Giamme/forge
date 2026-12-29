@@ -180,16 +180,20 @@ computer that is offline, About says how old the last answer is, and the app loo
 
 | forge comes from | What **Update…** runs |
 |---|---|
-| npm | `npm install -g @giamme/forge@latest` and `forge install`, then `forge dash install` for the app |
+| npm | `npm cache add` for the new forge, `npm install -g` and `forge install`, then `forge dash install` for the app |
 | a git checkout | `forge update`, then `forge dash install`, or `forge dash build` when the app was built in the checkout |
 
 An app that is behind its forge, such as after an update of forge in a terminal, comes alone. The update waits for
-agents of forge at work, plans and chats among them, and ends nothing: the app that is open goes on as it was. Then a
-question offers to start again, and lists what would end with that: the terminals with something at work in them and
-what is not saved yet. **Start again** brings the new Forge in the same place, on the page where you were. With
-**Later** it comes the next time the app starts; until then About has **Start again…**. It has that too once you updated
-forge and the app in a terminal, which the open app notices within seconds. In a browser, quit the app and open it
-again.
+forge's runs at work, also while they check what their agents made, and for plans and chats, and ends nothing: the app
+that is open goes on as it was. Then a question offers to start again, and lists what would end with that: the
+terminals with something at work in them and what is not saved yet. **Start again** brings the new Forge in the same
+place, on the page where you were. With **Later** it comes the next time the app starts; until then About has **Start
+again…**. It has that too once you updated forge and the app in a terminal, which the open app notices within seconds.
+In a browser, quit the app and open it again.
+
+The new forge is fetched before the old one makes room for it, so an update without a network changes nothing. One that
+is cut off, because you quit the app or the computer goes off, leaves the Forge that you had: the app puts it back at
+once, or as it starts the next time, and then the bell says so.
 
 Where Node came with its own installer, as on many a Mac, npm keeps forge in a folder that only an administrator may
 change. The app asks for no password, so About has **Open a terminal** then: one of Forge's own, with the command and

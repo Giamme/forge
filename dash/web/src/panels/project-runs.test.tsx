@@ -11,6 +11,7 @@ import { fakeSocket, Providers } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
 import { runSummary } from '@/test/runs'
 import { useWorkbench, WorkbenchProvider } from '@/workbench/context'
+import { projectHref } from '@/workbench/pages'
 import { ProjectStrip } from '@/workbench/ProjectStrip'
 import ProjectRunsPanel from './project-runs'
 
@@ -18,11 +19,11 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const PAY = '1a2b3c4d' // an id as forge-ui makes them
+const [PAY, SHOP] = ['1a2b3c4d', '5e6f7a8b'] // ids as forge-ui makes them
 const PROJECTS = {
   projects: [
     { id: PAY, name: 'payments-api', root: '/src/payments-api', exists: true, runs: 2, live: 1, last: 1_765_800_000, open_findings: 3 },
-    { id: 'shop', name: 'shop', root: '/src/shop', exists: true, runs: 1, live: 0, last: 1_765_700_000 },
+    { id: SHOP, name: 'shop', root: '/src/shop', exists: true, runs: 1, live: 0, last: 1_765_700_000 },
   ],
 }
 
@@ -99,6 +100,14 @@ describe('the Runs tab', () => {
     expect(rowsOf(table)).toEqual(['k3'])
     expect(screen.getByText('1 of 2 runs')).toBeInTheDocument()
     expect(room()).toBe(whole)
+  })
+
+  it('stays about the project whose page it is on, whichever another window picks', async () => {
+    const h = await renderPanel(<ProjectRunsPanel />, { at: projectHref(PAY), values: { 'projects.picked': PAY }, routes: { '/api/projects': PROJECTS } })
+    h.send('runs', { runs })
+    expect(rowsOf(await screen.findByLabelText('Runs in payments-api', { selector: 'table' }))).toEqual(['k3', 'k1'])
+    act(() => h.prefs.replace({ 'projects.picked': SHOP }))
+    expect(rowsOf(screen.getByLabelText('Runs in payments-api', { selector: 'table' }))).toEqual(['k3', 'k1'])
   })
 
   it('puts the project’s numbers over them, each a way to its tab', async () => {

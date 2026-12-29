@@ -13,7 +13,7 @@ import { drags } from '@/test/drops'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel, type PanelHarness } from '@/test/panel'
 import { runDetail, runSummary } from '@/test/runs'
-import type { PageTab } from '@/workbench/pages'
+import { projectHref, type PageTab } from '@/workbench/pages'
 import FindingsPanel from './findings'
 import MemoriesPanel from './memories'
 import ProjectDetailPanel from './project-detail'
@@ -84,11 +84,11 @@ function prepared(id: string, body: { kind: string }): CommandState {
   return { id, kind: body.kind, line: `forge ${body.kind}`, copy: `forge ${body.kind}`, state: 'prepared', output: [], prepared: 1, timeout: 120 }
 }
 
-async function render(ui: React.ReactNode, values: Record<string, unknown> = {}, page?: string, memories: unknown = MEMORIES, findings: unknown = FINDINGS) {
+async function render(ui: React.ReactNode, values: Record<string, unknown> = {}, at?: string, memories: unknown = MEMORIES, findings: unknown = FINDINGS) {
   const bodies: Record<string, unknown>[] = []
   const h = await renderPanel(ui, {
     values,
-    page,
+    at,
     routes: {
       'GET /api/projects': PROJECTS,
       [`/api/projects/${ID}`]: { id: ID, name: 'payments-api', root: '/work/payments-api', exists: true, live: 1, checkouts: [{ path: '/work/payments-api', exists: true, runs: 4, root: true }], runs: [] },
@@ -385,7 +385,7 @@ describe('Findings, with the keys and on its own page', () => {
     await screen.findByLabelText('payments-api findings', { selector: 'table' })
     expect(screen.getByRole('combobox', { name: 'Project' })).toBeInTheDocument()
     cleanup()
-    await render(<FindingsPanel />, {}, 'projects/project')
+    await render(<FindingsPanel />, {}, projectHref(ID))
     await screen.findByLabelText('payments-api findings', { selector: 'table' })
     expect(screen.queryByRole('combobox', { name: 'Project' })).toBeNull()
   })
@@ -512,7 +512,7 @@ describe('a project’s detail pane', () => {
         <ProjectDetailPanel />
       </>,
       {},
-      'projects/project',
+      projectHref(ID),
       memories,
     )
     vi.spyOn(h.store, 'frontTab').mockReturnValue({ id: 'x', title: 'x', panel } as PageTab)

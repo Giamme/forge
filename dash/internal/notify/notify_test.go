@@ -218,6 +218,20 @@ func TestAHarnessUpdateIsToldOncePerVersion(t *testing.T) {
 	}
 }
 
+func TestAnUpdateThatWasCutOffIsTold(t *testing.T) {
+	f := newFixture(t)
+	f.c.CutOff("forge", "Forge", "0.50")
+	notes := f.c.List().Notes
+	if len(notes) != 1 || notes[0].Title != "The update of Forge was cut off" || notes[0].Meta != "0.50 is back in its place" ||
+		notes[0].Kind != HarnessUpdate || notes[0].Harness != "forge" || notes[0].Read {
+		t.Fatalf("%+v", notes)
+	}
+	f.c.Updates(nil, []string{"forge"}) // it came with the next try
+	if n := f.c.List().Unread; n != 0 {
+		t.Errorf("%d unread, want none once the newest is here", n)
+	}
+}
+
 func TestAnUpdateThatIsSettledNeedsNoLook(t *testing.T) {
 	f := newFixture(t)
 	f.c.Updates([]Update{{Harness: "codex", Version: "0.165.0"}, {Harness: "claude", Version: "2.2.0"}}, []string{"grok"})

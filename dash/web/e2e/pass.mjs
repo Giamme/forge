@@ -1027,9 +1027,22 @@ try {
   })
   if (fromEnd === null || fromEnd > 24) fail(`behind another tab and back, the session's log is ${fromEnd} px from its end`)
 
+  // --- Two windows, each on the page of a project: what the one shows does not go along when the other goes elsewhere. ---
+  const { projects = [] } = await askApp(page, '/api/projects')
+  const [mine, another] = projects.filter((project) => project.runs)
+  const runsOf = (where, project) => where.getByLabel(`Runs in ${project.name}`, { exact: true })
+  await go(`#/projects/${mine.id}/runs`)
+  await runsOf(page, mine).waitFor()
+  const second = await page.context().newPage()
+  await second.goto(`${new URL(page.url()).origin}/#/projects/${another.id}/runs`)
+  await runsOf(second, another).waitFor()
+  await second.close()
+  await pause(500) // where the other one went comes in
+  if (await runsOf(page, mine).isVisible()) step('a project’s page stays about that project when a second window goes to another one')
+  else fail(`the page of ${mine.name} lists the runs of ${another.name}, which a second window went to`)
+
   // --- Every panel of every page, in both themes; then the panels no page holds. ---
   await put('selection', { run: picked.key, task: task ?? null })
-  const { projects = [] } = await askApp(page, '/api/projects')
   const params = { run: picked.key, project: projects[0]?.id }
   for (const theme of THEMES) {
     await put('theme', theme)
