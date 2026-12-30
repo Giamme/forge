@@ -36,6 +36,8 @@ export function contractOf(from, name) {
   }
 }
 
+// isTold says that a board says anything of a component there.
+export const isTold = (from, name) => isPlain(read(from.text(wordsFor(pageOf(from, name))))[name])
 // isOutdated says that a component is not to be used any more.
 export const isOutdated = (from, name) => contractOf(from, name).status === 'outdated'
 

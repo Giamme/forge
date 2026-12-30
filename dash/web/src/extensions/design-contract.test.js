@@ -1,9 +1,11 @@
 // What is said of a component beside how it looks, in components.json.
 import { beforeEach, describe, expect, it } from 'vitest'
+import { deskOf, drawsInJsdom } from './design-desk.js'
 import { fakeBridge } from './fake-bridge.js'
 import { Board } from '../../../internal/extensions/builtin/design/doc/board.js'
 import { dropComponent, renameComponent } from '../../../internal/extensions/builtin/design/doc/components.js'
 import { contractOf, isOutdated, moveContract, setContract } from '../../../internal/extensions/builtin/design/doc/contract.js'
+import { tellComponent } from '../../../internal/extensions/builtin/design/doc/telling.js'
 
 const page = (body) => `<!doctype html>\n<html>\n  <head></head>\n  <body>\n    ${body}\n  </body>\n</html>\n`
 let shop
@@ -24,7 +26,7 @@ const change = async (work) => {
 }
 const say = (name, fields) => change((draft) => setContract(draft, name, fields))
 const file = () => shop.text('components.json')
-beforeEach(() => open())
+beforeEach(() => (drawsInJsdom(), open()))
 
 describe('what is said of a component', () => {
   it('is nothing at first, and gets a file of its own', async () => {
@@ -89,5 +91,40 @@ describe('a component that goes elsewhere', () => {
     expect(JSON.parse(draft.text('components.json')).components).toEqual({ key: { status: 'outdated', instead: 'big-button' } })
     await change((last) => dropComponent(last, 'big-button'))
     expect(JSON.parse(file()).components).toEqual({ key: { status: 'outdated' } })
+  })
+})
+
+describe('what an AI reads of a component', () => {
+  it('is what it is for, what can be set, the code, and a copy to write', async () => {
+    await open({
+      'shop/components.css': '.button { padding: 8px; }\n.button[data-kind="quiet"] { padding: 0; }\n.button[data-kind="danger"] { color: red; }\n.button.wide { width: 100%; }\n',
+      'shop/components/button.html': page('<a class="button" href="#"><svg data-icon="plus" viewBox="0 0 24 24"><path d="M1 1" /></svg><b>Go on</b><span data-slot="more"></span></a>').replace('<head>', '<head><link rel="stylesheet" href="../components.css" />'),
+    })
+    await say('button', { about: 'What can be pressed', avoid: 'To lead to another page', status: 'outdated', instead: 'key', source: { file: 'src/Button.tsx', export: 'Button', import: "import { Button } from '@/ui'" }, properties: { Label: { kind: 'text', element: 'b', about: 'What it does' } } })
+    expect(tellComponent(shop, 'button', { icons: new Map([['plus', ['', '<path d="M1 1" />']]]) })).toBe(`button: What can be pressed.
+It is outdated: use key instead.
+Do not use it: To lead to another page.
+What a copy can say:
+- Label: a text, "Go on" by itself. What it does.
+- Kind: one of quiet and danger, said by data-kind; none is how it is by itself
+- Wide: on with the class wide
+- Icon: an icon, plus by itself, by data-icon
+- More: a slot: put what you like into the element with data-slot="more"
+In the code: Button in src/Button.tsx, import { Button } from '@/ui'
+A copy of it:
+<a class="button" href="#" data-component="button"><svg data-icon="plus"></svg><b>Go on</b><span data-slot="more"></span></a>`)
+    expect(tellComponent(shop, 'none')).toBe(null)
+  })
+
+  it('stands with the component where the board says something of it', async () => {
+    const { use } = deskOf({
+      'shop/board.json': JSON.stringify({ forge_design_board: 1, name: 'Shop', frames: [] }),
+      'shop/components/button.html': page('<a class="button">Go</a>'),
+      'shop/components/key.html': page('<a class="key">Go</a>'),
+      'shop/components.json': JSON.stringify({ forge_design_components: 1, components: { button: { about: 'What can be pressed', status: 'outdated', instead: 'key' } } }),
+    })
+    expect(await use('read', {})).toContain('button (0 copies; What can be pressed; outdated: use key)')
+    expect(await use('read', { frame: 'component:button' })).toContain('It is outdated: use key instead.')
+    expect(await use('read', { frame: 'component:key' })).not.toContain('A copy of it')
   })
 })

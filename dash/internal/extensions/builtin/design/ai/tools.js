@@ -8,6 +8,7 @@ import { looksOf, newBoard } from '../doc/begin.js'
 import { boardsOf, FOLDER, slug } from '../doc/board.js'
 import { pack, unpack } from '../doc/carry.js'
 import { listed } from '../doc/called.js'
+import { isTold } from '../doc/contract.js'
 import { copiesOf, dropComponent, fits, markupOf, nameIn, renameComponent } from '../doc/components.js'
 import { addFrame, copyFrame, copyOf, GAP, inOrder, lockIn, locksOf, nameOf, outerOf, refOf, removeAll, ROW, setHeight, spotFor, unlockIn } from '../doc/edit.js'
 import { addFonts, FONT, looseFonts } from '../doc/fonts.js'
@@ -27,6 +28,7 @@ import { saysReach } from '../doc/reach.js'
 import { replaceWords } from '../doc/replace.js'
 import { named, sheetOf } from '../doc/sizes.js'
 import { addCss, settle } from '../doc/style.js'
+import { tellComponent } from '../doc/telling.js'
 import { dropToken, nameColor, renameToken, setToken, tokensOf } from '../doc/tokens.js'
 import { canRename, dropVariant, guisesOf, renameVariant } from '../doc/variants.js'
 import { checkBoard, checkFrame, checkOther, hasDark } from '../view/check.js'
@@ -195,7 +197,8 @@ export function toolsOf(desk, { picture, shown }) {
         if (as === 'html') return cut(await sourceOf(element ? nodes.map((node) => outerOf(page, node)).join('\n') : page.text), 'Read one element, by element.')
         if (as === 'styles') return cut(nodes.slice(0, 6).map((node) => dressOf(view, node, { board: sheet.board })).join('\n\n'), 'Read fewer elements.')
         const own = nameIn(one.file) && variantsSay(sheet.board, nameIn(one.file))
-        const head = element ? '' : `${[`${one.id} ${quoted(one.title ?? one.id)}: ${one.width}×${one.height}`, one.file, guidesSay(one), pageSay(sheet.board, one)].filter(Boolean).join(', ')}\n${own ? `Its variants: ${own}. read as styles gives their rules, and look shows them side by side.\n` : ''}`
+        const told = nameIn(one.file) && isTold(sheet.board, nameIn(one.file)) ? `${tellComponent(sheet.board, nameIn(one.file), { icons: asksIcons(page.text) ? await icons() : null })}\n\n` : ''
+        const head = element ? '' : `${told}${[`${one.id} ${quoted(one.title ?? one.id)}: ${one.width}×${one.height}`, one.file, guidesSay(one), pageSay(sheet.board, one)].filter(Boolean).join(', ')}\n${own ? `Its variants: ${own}. read as styles gives their rules, and look shows them side by side.\n` : ''}`
         return cut(head + nodes.map((node) => outline(view, node, { board: sheet.board, depth })).join('\n'), 'Read one element, by element.')
       })
     },

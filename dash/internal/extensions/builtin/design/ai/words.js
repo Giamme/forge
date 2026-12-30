@@ -3,6 +3,7 @@
 import { FOLDER } from '../doc/board.js'
 import { flowOf } from '../doc/box.js'
 import { componentsOf, copiesOf, nameIn } from '../doc/components.js'
+import { contractOf } from '../doc/contract.js'
 import { labelOf, linksOf, locksOf, nameOf, refOf } from '../doc/edit.js'
 import { facesSay, fontsOf, looseFonts } from '../doc/fonts.js'
 import { columnsOf, gridOf } from '../doc/grid.js'
@@ -269,7 +270,9 @@ export function overview(board, { open = false, library = null } = {}) {
   const components = componentsOf(board)
   const about = ({ name }) => {
     const variants = variantsSay(board, name)
-    return `${count(copiesOf(board, name).length, 'copy', 'copies')}${variants ? `; variants: ${variants}` : ''}`
+    const { about: is, status, instead } = contractOf(board, name)
+    const said = [is && clip(tidy(is), 120), status === 'outdated' ? `outdated${instead ? `: use ${instead}` : ''}` : status === 'draft' ? 'a draft' : ''].filter(Boolean)
+    return `${count(copiesOf(board, name).length, 'copy', 'copies')}${variants ? `; variants: ${variants}` : ''}${said.map((one) => `; ${one}`).join('')}`
   }
   lines.push('', components.length ? `Components: ${components.map((one) => `${one.name} (${about(one)})`).join(', ')}` : 'No components yet.')
   const tokens = tokensOf(board)

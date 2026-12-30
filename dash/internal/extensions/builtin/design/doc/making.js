@@ -13,7 +13,8 @@ import { classes, elements, escapeText, indented, outer, Page, replace, setAttr,
 import { around, classesIn, classNamed, compounds, lasting, renamed } from './selector.js'
 import { addBlock, addRule, classNames, dropRule } from './style.js'
 
-const pageOf = (name, links, html) => `<!doctype html>
+// pageOf is the page of a component: links are the sheets it reads, from the board's folder, and html is the component.
+export const pageOf = (name, links, html) => `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />

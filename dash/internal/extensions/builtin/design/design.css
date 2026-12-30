@@ -1698,6 +1698,9 @@ design-view {
 .owns .bare + small {
   padding-left: 5px;
 }
+.gallery > .fd-card[data-outdated] > design-view {
+  opacity: 0.45;
+}
 .variants > .fd-card {
   cursor: var(--fd-hand, pointer);
 }
