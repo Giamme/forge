@@ -539,13 +539,14 @@ function placeOf(item, as = (selector) => selector) {
   return plain(names.join(' { '))
 }
 
-// classNames are the class names a board's files use. A pull asks for them at every move: a file is read again only when it says
+// classNames are the class names a board's files use, or those of them that isMeant picks. A pull asks for them at every move: a file is read again only when it says
 // something else.
-export function classNames(draft) {
+export function classNames(draft, isMeant = () => true) {
   const known = named.get(draft.board) ?? new Map()
   named.set(draft.board, known)
   const names = new Set()
   for (const path of draft.board.texts.keys()) {
+    if (!isMeant(path)) continue
     const text = draft.text(path) ?? ''
     if (known.get(path)?.text !== text) known.set(path, { text, names: namesIn(draft, path, text) })
     for (const name of known.get(path).names) names.add(name)

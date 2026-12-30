@@ -438,6 +438,7 @@ export class Board {
     const own = await this.lookIn('', wanted)
     this.near = saysSystem(own.news.find(({ file }) => file.path === 'board.json')?.text ?? this.disk.get('board.json')) ?? this.near
     if (this.isSystem || !(this.near || this.meets)) return own
+    if (this.near) this.meets = false
     const theirs = await this.lookIn(SHARED, wanted)
     return { root: own.root, files: [...own.files, ...theirs.files], news: [...own.news, ...theirs.news] }
   }
@@ -460,12 +461,17 @@ export class Board {
     return { files, root, news }
   }
 
-  // meetSystem has the board hold the files of the project's design system, whether it uses that already or is about to. It
-  // answers whether there is one.
-  meetSystem = async () => {
-    this.meets = true
-    if (!this.near) await this.follow()
-    return this.texts.has(`${SHARED}board.json`)
+  // meetSystem has the board hold the files of the project's design system for some work, also where it does not use that yet:
+  // the work may be a change by which it does.
+  async meetSystem(work) {
+    this.meets = !this.near
+    if (this.meets) await this.follow()
+    try {
+      return await work()
+    } catch (error) {
+      this.meets = false
+      throw error
+    }
   }
 
   // meet brings into the board what somebody else wrote in a file, and answers whether the board says something else by
@@ -861,6 +867,7 @@ export class Board {
     try {
       for (const file of goes) await this.toTrash(file)
     } finally {
+      this.meets = false
       await this.changeSteps((steps) => ({ ...(back ? withoutStep(steps, next) : withStep(steps, next)), ...without(steps, step.id) }))
     }
     return next

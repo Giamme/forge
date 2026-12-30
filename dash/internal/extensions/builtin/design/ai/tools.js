@@ -18,7 +18,7 @@ import { asked, calledGuise, each, guiseOf, isPlain, isWorn, sameGuise } from '.
 import { componentOf, markIn, rootOf } from '../doc/home.js'
 import { asksIcons, drawIcons, shortIcons } from '../doc/icons.js'
 import { libraryOf } from '../doc/library.js'
-import { linkSheet, SHEET, sheetsFor, tokensFile } from '../doc/links.js'
+import { SHEET, sheetsFor, tokensFile } from '../doc/links.js'
 import { moveIn } from '../doc/looks.js'
 import { makeComponent } from '../doc/making.js'
 import { elements, inside, texts, walk } from '../doc/markup.js'
