@@ -39,14 +39,15 @@ export function nodeBy({ page, node }, selector) {
 // ---- what there is
 
 // A class that says how something looks is no name for it, as utilities have it.
-const LOOK = /^(-?[mp][xytrbl]?|text|font|bg|flex|grid|block|inline|hidden|static|relative|absolute|sticky|truncate|uppercase|italic|underline|rounded|border|shadow|ring|gap|items|justify|self|space|leading|tracking|min|max|size|w|h|z|top|left|right|bottom|inset|opacity|transition|duration|ease|cursor|select|overflow|object|col|row|order|grow|shrink|sr|is|has)(-|$)/
+export const isLook = (name) => /[:[\]/.]/.test(name) || LOOK.test(name)
+const LOOK = /^(-?[mp][xytrbl]?|text|font|bg|flex|grid|block|inline|hidden|static|relative|absolute|sticky|truncate|uppercase|italic|underline|rounded|border|shadow|ring|gap|items|justify|self|space|leading|tracking|min|max|size|w|h|z|top|left|right|bottom|inset|opacity|transition|duration|ease|cursor|select|overflow|object|col|row|order|grow|shrink|sr|is|has|pointer-events|no-underline|isolate|whitespace|outline|scroll|break|align|place|tabular-nums|antialiased|animate|appearance|resize|origin|scale|rotate|translate|skew|blur|brightness|backdrop|fill|stroke|divide|decoration|visible|invisible|float|aspect|columns|basis|peer|touch|snap|caret)(-|$)/
 const ROLES = { heading: 'Title', press: 'Label', text: 'Text' }
 
 // namedIn is what an element of a component is called by its name or by a class of its own, null where neither says it.
 export function namedIn(one, node) {
   const own = value(node, 'data-name')
   if (own) return own
-  const names = classes(node).filter((word) => node !== one.node && !/[^a-z-]/i.test(word) && !LOOK.test(word))
+  const names = classes(node).filter((word) => node !== one.node && !/[^a-z-]/i.test(word) && !isLook(word))
   const name = names.find((word) => word.startsWith(`${one.name}-`))?.slice(one.name.length + 1) ?? names[0]
   return name ? calledProp(name) : null
 }
