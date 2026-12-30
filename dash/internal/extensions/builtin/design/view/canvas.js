@@ -21,6 +21,7 @@ import { draw, link, marquee, move, moveFrames, pinNote, resize, resizeFrames } 
 import { insides, isOver } from './insides.js'
 import { pins } from './pins.js'
 import { guides, point, rulers } from './rulers.js'
+import { slots } from './slots.js'
 import { idle } from './soon.js'
 import { sameItem, tops } from './studio.js'
 import { canTurn, turn } from './turning.js'
@@ -483,6 +484,7 @@ export class Canvas {
         ${studio.rulers ? guides(this, frames) : nothing}
         ${gesture || editing || !studio.over || studio.isPicked(studio.over) ? nothing : this.outline(studio.over, 'hover')}
         ${repeat(studio.marks, (mark) => mark.id, (mark) => this.mark(mark))}
+        ${gesture?.carries || editing || studio.readOnly ? nothing : slots(this)}
         ${editing || this.chosen.at ? this.outline(editing ?? this.chosen.at, 'words') : this.picks()}
         ${gesture ? this.guides(gesture) : this.alt ? this.distances() : nothing}
         ${this.notes(frames)}

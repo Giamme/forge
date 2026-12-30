@@ -13,6 +13,7 @@ import { clip } from '../doc/text.js'
 import { hide, isHidden, lock } from './commands.js'
 import { call, callFrame } from './copies.js'
 import { carry } from './gestures.js'
+import { holderOf, slotAt } from './slots.js'
 
 const ICONS = { a: 'link', button: 'square-mouse-pointer', img: 'image', picture: 'image', video: 'video', svg: 'pen-tool', input: 'text-cursor-input', textarea: 'text-cursor-input', select: 'chevrons-up-down', ul: 'list', ol: 'list-ordered', table: 'table', hr: 'minus', iframe: 'app-window' }
 
@@ -277,8 +278,11 @@ export class Layers {
     const items = moved.filter((m) => m.key && m.frame === moved[0].frame).map((m) => this.itemAt(idOf(m)))
     const place = this.itemAt(to)
     const { body } = place.page
-    const holder = !place.node ? body : where === 'into' ? place.node : place.node.parent
-    const index = !place.node || where === 'into' ? Infinity : elements(holder).indexOf(place.node) + (where === 'after' ? 1 : 0)
+    const beside = !place.node ? body : where === 'into' ? place.node : place.node.parent
+    // Into a copy, or among what its component gives it, is into its slot.
+    const copy = holderOf(beside)
+    const holder = (copy && place.view?.page && slotAt(place.view, copy)?.node) || beside
+    const index = !place.node || where === 'into' || holder !== beside ? Infinity : elements(holder).indexOf(place.node) + (where === 'after' ? 1 : 0)
     if (place.file === items[0].file && items.some((item) => inside(holder, item.node))) return undefined
     const names = items.length === 1 ? studio.called(items[0]) : `${items.length} things`
     this.told = '' // what they went into opens, though the same things stay picked

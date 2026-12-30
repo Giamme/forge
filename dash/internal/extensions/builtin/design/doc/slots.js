@@ -1,6 +1,6 @@
 // slots.js: the places in a component that its copies fill in: data-slot="content" on an element of it. What a copy has in
 // there is the copy's own, whatever it is, other components too, and stays when the component changes.
-import { attr, elements, inside, insert, Page, setAttr, setInner, value } from './markup.js'
+import { attr, elements, inside, insert, setAttr, setInner, value } from './markup.js'
 
 export const SLOT = 'data-slot'
 export const isSlot = (node) => node?.type === 'element' && !!attr(node, SLOT)
@@ -51,12 +51,4 @@ export function filled(page, key, html) {
 export function setSlot(draft, file, key, name) {
   const page = draft.page(file)
   draft.edit(file, setAttr(page.text, page.node(key), SLOT, name || null))
-}
-
-// unslotted is the HTML of one element without its slots: outside of a component they are none.
-export function unslotted(html) {
-  let page = Page.of(html)
-  const [root] = elements(page.root)
-  for (const { key } of slotsOf(root).values()) page = page.edit(setAttr(page.text, page.node(key), SLOT, null))
-  return page.text
 }

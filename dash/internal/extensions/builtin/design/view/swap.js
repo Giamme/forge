@@ -4,6 +4,7 @@ import { html, live, nothing, render, repeat } from '../~kit/html.js'
 import { findIcons, icons } from '../~kit/lucide.js'
 import { touch, union } from '../~kit/snap.js'
 import { componentsOf, fits } from '../doc/components.js'
+import { isOutdated } from '../doc/contract.js'
 import { kinOf } from '../doc/icons.js'
 import { value } from '../doc/markup.js'
 import { swapCopy, swapIcon } from '../doc/swap.js'
@@ -54,13 +55,14 @@ export class Swap {
     return this.panel
   }
 
-  // open shows what there is, beside the key of the pane that asks for it, or else beside what is picked.
-  open(anchor = null) {
+  // open shows what there is, beside the key of the pane that asks for it, or else beside what is picked. of are the things in
+  // that it is for, where it is not for the picked ones themselves.
+  open(anchor = null, of = null) {
     const { studio } = this
-    const kind = swaps(studio)
+    const kind = swaps({ items: of ?? studio.items })
     if (!kind || studio.readOnly) return
-    const items = studio.items.map(({ frame, file, key, node }) => ({ frame: frame.id, file, key, name: kind === 'icon' ? value(node, 'data-icon') : nameIn({ node }) }))
-    this.at = { kind, items, now: items.every((one) => one.name === items[0].name) ? items[0].name : null }
+    const items = (of ?? studio.items).map(({ frame, file, key, node }) => ({ frame: frame.id, file, key, name: kind === 'icon' ? value(node, 'data-icon') : nameIn({ node }) }))
+    this.at = { kind, items, picked: studio.picked, now: items.every((one) => one.name === items[0].name) ? items[0].name : null }
     this.find = ''
     if (kind === 'icon' && !this.library) {
       icons().then(
@@ -151,7 +153,8 @@ export class Swap {
   draw() {
     const { at, studio, popover } = this
     if (!at) return
-    if (!at.items.every((item) => studio.isPicked(item) && studio.isThere(item))) return this.close()
+    if (at.picked !== studio.picked && !at.items.every(studio.isPicked)) return this.close()
+    if (!at.items.every(studio.isThere)) return this.close()
     const { kind } = at
     const all = kind === 'icon' ? null : componentsOf(studio.board).filter(({ name }) => at.items.every(({ file }) => fits(studio.board, name, file)))
     popover.setAttribute('aria-label', `Another ${kind}`)
@@ -183,6 +186,6 @@ export class Swap {
   components(all) {
     const found = all.filter(({ name }) => name.includes(this.find.trim().toLowerCase().replace(/\s+/g, '-')))
     if (!found.length) return html`<p class="fd-caption">No component is called that.</p>`
-    return html`<div class="gallery">${repeat(found, ({ name }) => name, (one, i) => this.tile(one.name, i, looks(this.studio, one), html`<span class="fd-caption"><b>${one.name}</b></span>`))}</div>`
+    return html`<div class="gallery">${repeat(found, ({ name }) => name, (one, i) => this.tile(one.name, i, looks(this.studio, one), html`<span class="fd-caption"><b>${one.name}</b>${isOutdated(this.studio.board, one.name) ? html`<small>outdated</small>` : nothing}</span>`))}</div>`
   }
 }
