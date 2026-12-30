@@ -79,8 +79,30 @@ attribute: `doc/guise.js` reads and writes that, `doc/variants.js` makes, rename
 place that says which variants there are, and what somebody wrote by hand is one too. `view/component.js` is the part of
 the right pane, `ai/variants.js` how an AI names them.
 
+**What a page's CSS says** is read in two places. `doc/selector.js` and the kit's `css.js` read a selector, with whatever is
+escaped in a name: while it is taken apart such a letter stands as one of no alphabet (`masked`), so that `.md\:w-1\/2` is one
+name. Never look for a class with `[\w-]+`: ask `classesIn`, and write one with `classText`. `doc/cascade.js` says which rule
+wins: `sayersOf` lists what says something, a rule or a condition within one, with its number in its sheet; `layersOf` gives the
+layers of all sheets of a page their turn; `byStrength` and `beats` are the order. `rulesOf` in `doc/style.js` is that for an
+element, and `setStyle`, `setState` and `ownRule` write where it shows. What an element wears for itself goes by layer, too: a rule of
+its own in no layer wins over every layer, but for what is important, which goes into the layer where it wins (`tiers` in
+`doc/within.js`).
+
+Whether a container is as a rule asks for, only the browser knows. `view/frame.js` puts one more sheet into the frame that asks the
+same of every element and has it wear the answer in a property that is handed to nobody (`probeOf`); `view.meets` reads it. What the
+frame itself says of a page, so that it stands still, is in a layer before all of the page's (`design-first`). The canvas loads
+nothing by itself, so a part of a drawing that a page takes from a file, `<use href="icons.svg#cart">`, is read and put into the frame
+by `view/sprites.js`. For `::before` and `::after` a view knows a `part` (`ofPart` in `doc/style.js`), as it knows its reach.
+
+`doc/utility.js` tells a class that says one small thing of whatever wears it, as Tailwind's do, from one that is somebody's own:
+by its layer, or by the names and the words of many in the same sheet. Such a rule is never changed for one element, and nothing is
+named after it. `doc/wearing.js` says a style by such a class where the sheets have it, `view/classes.js` is the row in the pane.
+A page's compiled stylesheet belongs in a file of the board that its pages link: what a component takes along of a page's own
+`<style>` gets names of its own.
+
 One page may stand in several frames, each a window of another width. `doc/reach.js` says how far a change on one of them
-goes: the first frame is for every size, another one for its width alone, as a rule in `@media (max-width: 768px)`. A frame's
+goes: the first frame is for every size, another one for its width alone, as a rule in `@media (max-width: 768px)`, or in the words of the page's own widths, `(width <
+48rem)` where it says something from 48rem on. A frame's
 view knows its reach, and `doc/within.js` writes such a rule when `setStyle` is given that view, under a selector that wins
 there; so nothing else that changes a style needs to know of widths. `studio.throughout` is for what is one for all sizes, such
 as words, structure and new things. `ai/widths.js` tells an AI where what it did holds.
