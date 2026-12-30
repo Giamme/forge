@@ -74,6 +74,7 @@ export class Desk {
   }
   // reread takes in what somebody wrote of it since; it answers whether something was.
   reread() {
+    this.ran.again()
     return this.book.read()
   }
   // before are the last commits that led to what a comparison ends with.
@@ -84,6 +85,7 @@ export class Desk {
   // ---- what there is
 
   async open() {
+    this.ran.again()
     await this.book.read()
     this.names = null
     this.said = null

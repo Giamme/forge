@@ -98,14 +98,8 @@ function homesOf(members, asks, names) {
   }
 }
 
-// joined makes one state of those of several repositories:
-//   members: [{name, repo, state}]   name is the folder it has at the top, repo what its repository is called
-//   names: {service: name}           which repository a service is, where its name does not say so
-// Besides what a state has, it answers in members what it was made of, and in gaps the calls that go to one of them and
-// that nothing there answers: [{from, line, text, service, to}], to being the repository.
-export function joined(members, { names = {} } = {}) {
-  const out = { commit: hash(members.map(({ name, state }) => `${name} ${state.sign}`).join('\n')).padStart(40, '0'), now: members.some(({ state }) => state.now), files: new Map(), facts: new Map(), manifests: new Map(), links: [], outside: new Map(), lost: [], unread: 0, away: 0, left: 0, paths: new Set(), all: new Map(), members }
-  out.sign = `${out.commit}${JSON.stringify(names)}`
+// gather puts what each repository's state holds under its folder, into out, and answers their wires.
+function gather(members, out) {
   const systems = new Map()
   const tables = new Map()
   const [calls, sent] = [[], []]
@@ -132,9 +126,11 @@ export function joined(members, { names = {} } = {}) {
     for (const one of state.wires.sent) sent.push({ ...one, from: at(one.from), to: at(one.to) })
     for (const key of ['unread', 'away', 'left']) out[key] += state[key]
   }
+  return { systems, tables, calls, sent }
+}
 
-  // ---- addresses
-  const routes = new Map(members.map(({ name, state }) => [name, routesOf(state)]))
+// asksOf are the calls that nothing in their own repository answers, each with the address of another that fits it best.
+function asksOf(members, routes) {
   const asks = []
   for (const { name, state } of members) {
     const inner = new Set(state.wires.calls.map(({ from, line }) => `${from}\n${line}`))
@@ -158,8 +154,13 @@ export function joined(members, { names = {} } = {}) {
       }
     }
   }
-  const homeOf = homesOf(members, asks, names)
-  const gone = new Set() // the lines that led to a service, which is one of these repositories
+  return asks
+}
+
+// leadTo has each of them lead to who answers it: it adds to calls, and answers {gone, reached, gaps}. gone are the lines that
+// led to a service, which is one of these repositories, and reached which file comes to which of them.
+function leadTo(asks, { routes, homeOf, names, calls }) {
+  const gone = new Set()
   const reached = new Set()
   const gaps = []
   for (const { from, path, line, verb, text, way, service, found } of asks) {
@@ -180,7 +181,12 @@ export function joined(members, { names = {} } = {}) {
     if (one) calls.push({ from: here, to: `${answer.name}/${one.path}`, line, answered: one.line, text: one.text })
     else calls.push({ from: here, to: join(answer.name, sharedOf(below.map((other) => other.path))), line, answered: 0, text })
   }
-  // What only knows another's address, to hand it on or to send people there, is joined with it more loosely.
+  return { gone, reached, gaps }
+}
+
+// settingLinks are for what only knows another's address, to hand it on or to send people there, is joined with it more loosely.
+function settingLinks(members, homeOf, reached) {
+  const out = []
   for (const { name, state } of members) {
     const own = state.manifests.get('package.json')?.name || name
     for (const [path, said] of state.facts) {
@@ -188,17 +194,15 @@ export function joined(members, { names = {} } = {}) {
       for (const [service, at] of settingsOf(said)) {
         const home = isOf(own, service) || isOf(name, service) ? null : homeOf(name, service)
         if (!home || reached.has(`${name}/${path}\n${home}`)) continue
-        out.links.push({ from: `${name}/${path}`, to: home, at: at.map(([line, setting]) => [line, 'name', [setting]]) })
+        out.push({ from: `${name}/${path}`, to: home, at: at.map(([line, setting]) => [line, 'name', [setting]]) })
       }
     }
   }
-  for (const [id, one] of systems) {
-    if (!id.startsWith('service ')) continue
-    one.at = one.at.filter(([path, line]) => !gone.has(`${path}\n${line}`))
-    if (!one.at.length) systems.delete(id)
-  }
+  return out
+}
 
-  // ---- packages that one makes and another imports
+// madeIn are the packages the repositories make: Map('npm:name' -> {name, to}), to being the file one gets by its name.
+function madeIn(members) {
   const made = new Map()
   for (const { name, state } of members) {
     for (const [path, said] of state.manifests) {
@@ -211,6 +215,51 @@ export function joined(members, { names = {} } = {}) {
       made.set(`${kind}:${called}`, { name, to: join(name, door ?? folder) })
     }
   }
+  return made
+}
+
+// messagesOf are those that one repository sends and another takes.
+function messagesOf(members) {
+  const out = []
+  const said = new Map()
+  for (const { name, state } of members) {
+    for (const [path, { offers }] of state.facts) {
+      if (state.files.get(path)?.test) continue
+      for (const [line, kind, text] of offers) if ((kind === 'send' || kind === 'take') && TELLING.test(text)) (said.get(text) ?? said.set(text, { send: [], take: [] }).get(text))[kind].push({ name, path: `${name}/${path}`, line })
+    }
+  }
+  for (const [text, { send, take }] of said) {
+    if (send.length > MANY || take.length > MANY) continue
+    for (const one of send) for (const other of take) if (one.name !== other.name) out.push({ from: one.path, to: other.path, line: one.line, answered: other.line, text })
+  }
+  return out
+}
+
+// joined makes one state of those of several repositories:
+//   members: [{name, repo, state}]   name is the folder it has at the top, repo what its repository is called
+//   names: {service: name}           which repository a service is, where its name does not say so
+// Besides what a state has, it answers in members what it was made of, and in gaps the calls that go to one of them and
+// that nothing there answers: [{from, line, text, service, to}], to being the repository.
+export function joined(members, { names = {} } = {}) {
+  const out = { commit: hash(members.map(({ name, state }) => `${name} ${state.sign}`).join('\n')).padStart(40, '0'), now: members.some(({ state }) => state.now), files: new Map(), facts: new Map(), manifests: new Map(), links: [], outside: new Map(), lost: [], unread: 0, away: 0, left: 0, paths: new Set(), all: new Map(), members }
+  out.sign = `${out.commit}${JSON.stringify(names)}`
+  const wires = gather(members, out)
+  const { systems, calls } = wires
+
+  // ---- addresses
+  const routes = new Map(members.map(({ name, state }) => [name, routesOf(state)]))
+  const asks = asksOf(members, routes)
+  const homeOf = homesOf(members, asks, names)
+  const { gone, reached, gaps } = leadTo(asks, { routes, homeOf, names, calls })
+  out.links.push(...settingLinks(members, homeOf, reached))
+  for (const [id, one] of systems) {
+    if (!id.startsWith('service ')) continue
+    one.at = one.at.filter(([path, line]) => !gone.has(`${path}\n${line}`))
+    if (!one.at.length) systems.delete(id)
+  }
+
+  // ---- packages that one makes and another imports
+  const made = madeIn(members)
   for (const [id, one] of out.outside) {
     const home = made.get(id)
     if (!home) continue
@@ -221,16 +270,6 @@ export function joined(members, { names = {} } = {}) {
   }
 
   // ---- messages
-  const said = new Map()
-  for (const { name, state } of members) {
-    for (const [path, { offers }] of state.facts) {
-      if (state.files.get(path)?.test) continue
-      for (const [line, kind, text] of offers) if ((kind === 'send' || kind === 'take') && TELLING.test(text)) (said.get(text) ?? said.set(text, { send: [], take: [] }).get(text))[kind].push({ name, path: `${name}/${path}`, line })
-    }
-  }
-  for (const [text, { send, take }] of said) {
-    if (send.length > MANY || take.length > MANY) continue
-    for (const one of send) for (const other of take) if (one.name !== other.name) sent.push({ from: one.path, to: other.path, line: one.line, answered: other.line, text })
-  }
-  return { ...out, own: out.facts, wires: { calls, sent, systems, tables }, gaps, homeOf }
+  wires.sent.push(...messagesOf(members))
+  return { ...out, own: out.facts, wires, gaps, homeOf }
 }

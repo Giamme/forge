@@ -186,6 +186,18 @@ export function covering(paths, reports, root) {
   return { files, reports: out }
 }
 
+// fits says whether the lines of a report can be those of a text. A report may be older than the file from the first time
+// it is seen: then it tells of lines past the end, or of empty ones. Go tells of whole blocks, with the empty lines in
+// them, and V8 of every line there is.
+export function fits(lines, text, path = '') {
+  const rows = text.replace(/\r?\n$/, '').split('\n')
+  const last = Math.max(0, ...lines.keys())
+  if (last > rows.length) return false
+  if (/\.go$/.test(path)) return true
+  if (last > 1 && lines.size === last) return rows.length - last <= 1
+  return [...lines.keys()].every((line) => rows[line - 1].trim())
+}
+
 // addedIn are the lines that a change of a file brings, by their numbers in the newer version (git's own words).
 export function addedIn(diff) {
   const out = []

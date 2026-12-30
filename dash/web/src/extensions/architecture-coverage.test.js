@@ -1,5 +1,6 @@
 // Which lines the tests ran: the reports of the usual test tools, whose files they mean, what of them still holds, and
 // which of the lines that a change brings no test ran.
+import { rmSync } from 'node:fs'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Desks } from '../../../internal/extensions/builtin/architecture/ai/desks.js'
 import { toolsOf } from '../../../internal/extensions/builtin/architecture/ai/tools.js'
@@ -8,7 +9,7 @@ import manifest from '../../../internal/extensions/builtin/architecture/forge-ex
 import { Atlas } from '../../../internal/extensions/builtin/architecture/map/atlas.js'
 import { tidy } from '../../../internal/extensions/builtin/architecture/map/book.js'
 import { bareIn, barest, percent, rangeWords, shareOf } from '../../../internal/extensions/builtin/architecture/map/covered.js'
-import { addedIn, chosen, covering, isReport, linesIn, placer, runsIn } from '../../../internal/extensions/builtin/architecture/read/coverage.js'
+import { addedIn, chosen, covering, fits, isReport, linesIn, placer, runsIn } from '../../../internal/extensions/builtin/architecture/read/coverage.js'
 import { lensOf } from '../../../internal/extensions/builtin/architecture/view/spot.js'
 import { fakeBridge } from './fake-bridge.js'
 import { gitBridge, tinyRepo } from './git-bridge.js'
@@ -59,6 +60,17 @@ describe('whose lines they are', () => {
   it('puts together what several tests ran', () => {
     const { files: all, reports } = covering(files, [{ path: 'one/lcov.info', text: 'SF:web/src/a.ts\nDA:1,1\nDA:2,0\n' }, { path: 'two/lcov.info', text: 'SF:web/src/a.ts\nDA:2,4\nDA:3,0\nSF:gone.ts\nDA:1,1\n' }], '/shop')
     expect([all.get('web/src/a.ts').covered, all.get('web/src/a.ts').total, reports.map(({ files: own, strange }) => [own, strange])]).toEqual([2, 3, [[1, 0], [1, 1]]])
+  })
+})
+
+describe('a report that is older than the file', () => {
+  const told = (...lines) => new Map(lines.map((line) => [line, true]))
+  const text = 'const a = 1\n\nconst b = 2\n'
+  it('tells of lines past its end, or of empty ones', () => {
+    expect([fits(told(1, 3), text), fits(told(1, 4), text), fits(told(2), text)]).toEqual([true, false, false])
+  })
+  it('is not taken for one where the tool tells of every line, or of whole blocks', () => {
+    expect([fits(told(1, 2, 3), text), fits(told(1, 2), `${text}const c = 3\n`), fits(told(2, 3), text, 'a.go')]).toEqual([true, false, true])
   })
 })
 
@@ -119,6 +131,11 @@ describe('the reports of a project', () => {
     const then = await later.covered(await now(later))
     expect([[...then.files.keys()], [...then.stale]]).toEqual([['src/b.js'], ['src/a.js']])
   })
+  it('do not count where their lines are of an older file, though nobody saw it change', async () => {
+    report('SF:src/a.js\nDA:1,1\nDA:9,0\nend_of_record\nSF:src/b.js\nDA:1,1\nend_of_record\n')
+    const { files, stale } = await desk.covered(await now())
+    expect([[...files.keys()], [...stale]]).toEqual([['src/b.js'], ['src/a.js']])
+  })
   it('tell of work that is not committed, also once it is', async () => {
     repo.write({ 'src/a.js': 'export const a = 1\nexport const b = 4\nexport const d = 5\n' })
     report('SF:src/a.js\nDA:1,1\nDA:2,0\nDA:3,1\nend_of_record\n')
@@ -127,6 +144,16 @@ describe('the reports of a project', () => {
     expect(await desk.bare(desk.atlas({ ...both, name: 'shop' }), both)).toMatchObject({ lines: 1, told: 2, files: [{ path: 'src/a.js', runs: [[2, 2]] }] })
     const commit = repo.commit({}, 'Second')
     expect([...(await desk.covered(await desk.state(commit))).files.keys()]).toEqual(['src/a.js'])
+  })
+  it('are found by an AI that ran the tests the moment before it asks', async () => {
+    const tools = toolsOf(new Desks(), { picture: null, shown: async () => false })
+    rmSync(`${repo.folder}/coverage`, { recursive: true })
+    expect(await tools.coverage({}, bridge)).toContain('There is no coverage report here')
+    report('SF:src/b.js\nDA:1,1\nend_of_record\n')
+    expect(await tools.coverage({}, bridge)).toContain('Tests ran 100%')
+    report('SF:src/b.js\nDA:1,0\nend_of_record\n')
+    expect(await tools.check({ from: 'main~1', to: 'main' }, bridge)).not.toContain('There is no coverage')
+    expect(await tools.coverage({ path: 'src/b.js' }, bridge)).toContain('Not run: lines 1')
   })
   it('are told by the tools', async () => {
     const tools = toolsOf(new Desks(), { picture: null, shown: async () => false })

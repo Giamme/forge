@@ -1,11 +1,12 @@
 // ran.js: the coverage reports of a project on this computer, found, read and held against a version of it. A report does
 // not say which contents its lines are of. So when one is first seen it is kept what each of its files held then, and a
-// file that holds something else in the version one looks at is stale: what is told of its lines would be of others.
+// file that holds something else in the version one looks at is stale: what is told of its lines would be of others. So is
+// one that the lines of the report can't be of: it changed before the report was first seen.
 import { bareIn } from '../map/covered.js'
-import { addedIn, chosen, covering } from './coverage.js'
+import { addedIn, chosen, covering, fits } from './coverage.js'
 import { hash, Keep } from './keep.js'
 
-const FRESH = 4000 // ms in which the reports are not looked for again
+const FRESH = 4000 // ms in which one question after the other goes by the same look for reports
 const MOST = 24 // reports
 const CHANGED = 160 // files of a comparison whose lines are looked at
 
@@ -41,12 +42,16 @@ export class Ran {
     return out
   }
 
+  // again has the reports looked for anew: who asks once more may have run the tests a moment ago.
+  again() {
+    this.asked = null
+  }
   reports() {
     if (this.asked && Date.now() - this.when < FRESH) return this.asked
-    this.when = Date.now()
-    this.asked = this.look()
-    this.asked.catch(() => (this.asked = null))
-    return this.asked
+    const asked = this.look()
+    Object.assign(this, { asked, when: Date.now() })
+    asked.catch(() => this.asked === asked && this.again())
+    return asked
   }
   async look() {
     const { desk } = this
@@ -82,9 +87,13 @@ export class Ran {
       let seen = this.keep.get(`seen ${one.path}`)
       if (seen?.mark !== mark) {
         const own = [...files].filter(([, { report }]) => report === one.path).map(([path]) => path)
-        const bare = own.filter((path) => !now.all.get(path)?.blob)
-        const written = bare.length ? await desk.texts(now, bare) : new Map()
-        seen = { mark, when: Date.now(), files: Object.fromEntries(own.map((path) => [path, now.all.get(path)?.blob?.slice(0, 16) || `~${hash(written.get(path) ?? '')}`])) }
+        const texts = await desk.texts(now, own)
+        const markOf = (path) => {
+          const { lines } = files.get(path)
+          const text = texts.get(path) ?? ''
+          return lines && !fits(lines, text, path) ? '' : now.all.get(path)?.blob?.slice(0, 16) || `~${hash(text)}`
+        }
+        seen = { mark, when: Date.now(), files: Object.fromEntries(own.map((path) => [path, markOf(path)])) }
         this.keep.set(`seen ${one.path}`, seen)
         this.keep.save()
       }

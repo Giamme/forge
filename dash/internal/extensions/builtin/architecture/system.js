@@ -132,7 +132,7 @@ export class SystemDesk extends Desk {
   }
   async reread() {
     const { sign } = this
-    const news = await inTurn([this.book, ...this.here.map(({ desk }) => desk.book)], (book) => book.read())
+    const news = await inTurn([this.book, ...this.here.map(({ desk }) => desk)], (one) => (one === this.book ? one.read() : one.reread()))
     if (this.sign !== sign) await this.open()
     return news.some(Boolean)
   }

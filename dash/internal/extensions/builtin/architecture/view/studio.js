@@ -28,6 +28,7 @@ const READ = 160 // files of a comparison that are read to name the functions th
 const READING = 'Reading the project'
 const FRESH = 500 // ms before it is worth a word that a project is read
 const NEAR = 600 // files of a very large project that are read at a time where one looks closer
+const AGAIN = 30_000 // ms after which a map that stays the same looks for new coverage reports
 const VIEW = { tab: 'parts', tests: false, packages: false, lens: '', layers: false, groups: true, every: false, minimap: true, solid: false, height: 'lines', floors: true }
 
 export class Studio {
@@ -221,6 +222,7 @@ export class Studio {
     if (this.home && !compare) return
     const of = compare?.after ?? this.state
     if (!of || compare?.plan) return
+    this.looked = Date.now()
     const covered = await desk.covered(of).catch(() => null) // the map does without
     if (desk !== this.desk || of !== (this.compare?.after ?? this.state)) return
     this.covered = { of, covered }
@@ -302,7 +304,8 @@ export class Studio {
       this.use()
       this.later()
       if (compare) this.attempt(() => this.readChanged())
-    }
+      // The tests may have run since, though no file is another one.
+    } else if (said || Date.now() - this.looked > AGAIN) this.attempt(() => this.cover())
     if (said) this.note(same ? 'The map is up to date' : 'The map shows the files as they are now')
     return !same
   }
