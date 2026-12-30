@@ -1,6 +1,7 @@
 // marks.js: names for parts of a body, so that what comes after finds them again: a tag on faces, a mark on points, and
 // a material of their own.
-import { facesOf, pointsOf } from '../select.js'
+import { fail, someFaces, somePoints } from '../draft.js'
+import { AROUND, NEW } from '../select.js'
 
 const what = { kind: 'select', of: null, needed: true, about: 'which faces' }
 
@@ -11,8 +12,9 @@ export const MARKS = {
     group: 'mesh',
     fields: { select: what, name: { kind: 'text', of: 'part', most: 60, about: 'the name' } },
     make: (of, { select, name }) => {
+      if (name === NEW || name === AROUND) fail(`${NEW} and ${AROUND} are names that the changes themselves give, and take away again: say another`)
       const tags = of.tags?.slice() ?? of.faces.map(() => null)
-      for (const f of facesOf(of, select)) if (!tags[f]?.includes(name)) tags[f] = [...(tags[f] ?? []), name]
+      for (const f of someFaces(of, select)) if (!tags[f]?.includes(name)) tags[f] = [...(tags[f] ?? []), name]
       return { ...of, tags }
     },
   },
@@ -28,7 +30,7 @@ export const MARKS = {
     },
     make: (of, { select, name, value, how }) => {
       const was = of.marks?.[name]
-      const now = Array.from(pointsOf(of, select), (n, i) => ({ add: Math.max(was?.[i] ?? 0, n * value), less: Math.max(0, (was?.[i] ?? 0) - n * value), only: n * value })[how])
+      const now = Array.from(somePoints(of, select), (n, i) => ({ add: Math.max(was?.[i] ?? 0, n * value), less: Math.max(0, (was?.[i] ?? 0) - n * value), only: n * value })[how])
       return { ...of, marks: { ...of.marks, [name]: now } }
     },
   },
@@ -39,7 +41,7 @@ export const MARKS = {
     fields: { select: what, material: { kind: 'text', refers: 'material', of: null, most: 60, about: 'the name of a material of the scene, or nothing for that of the object' } },
     make: (of, { select, material }) => {
       const looks = of.looks?.slice() ?? of.faces.map(() => null)
-      for (const f of facesOf(of, select)) looks[f] = material
+      for (const f of someFaces(of, select)) looks[f] = material
       return { ...of, looks }
     },
   },

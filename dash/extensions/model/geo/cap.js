@@ -3,7 +3,7 @@
 import earcut from '../vendor/earcut.js'
 import { pointOf } from './body.js'
 import { lookOf, square } from './draft.js'
-import { cross, distance, dot, length, mul, sub, unit } from './vec.js'
+import { cross, distance, dot, sub, unit } from './vec.js'
 
 // crossesItself says whether an outline, seen from where it looks, has two sides that cross.
 export function crossesItself(places, look) {

@@ -1,9 +1,10 @@
 // within.js: places as an AI tells them, in the scene, taken into the place of the body they are about, where its changes
 // work (geo/change.js), and back. A field says what it is: a point with `place` is a place, and one without is a way with
-// a length; a way is a direction; a length is as long as it is in the scene.
+// a length; a way is a direction; a turn is about the axes of the scene, and a size along them; a length is as long as it is
+// in the scene.
 import { find } from '../doc/scene.js'
 import { WAYS, wayOf } from '../geo/select.js'
-import { STILL, aimed, determinant, inverse, matrixOf, moved, product, round } from '../geo/vec.js'
+import { STILL, aimed, anglesOf, determinant, inverse, matrixOf, moved, partsOf, plainAngles, product, round, turnOf } from '../geo/vec.js'
 
 const short = (list) => list.map((n) => round(n, 5))
 
@@ -25,6 +26,7 @@ export function frameOf(space, name) {
   return {
     made,
     matrix,
+    back,
     size,
     upright,
     toBody: (p) => short(moved(back, p)),
@@ -61,6 +63,10 @@ function taken(field, value, frame) {
       return each((p) => (isPlace(p) ? frame.toBody(p) : p))
     case 'way':
       return aim(value, frame)
+    case 'turn':
+      return isPlace(value) && !isSame(frame) ? plainAngles(anglesOf(partsOf(product(frame.back, product(matrixOf([0, 0, 0], turnOf(value), [1, 1, 1]), frame.matrix))).turn)).map((n) => round(n, 3)) : value
+    case 'scale':
+      return isPlace(value) && !isSame(frame) ? sized(value, frame) : value
     case 'select':
       return choiceIntoBody(value, frame)
     case 'fields':
@@ -70,6 +76,13 @@ function taken(field, value, frame) {
     default:
       return value
   }
+}
+
+// sized is a size along the axes of the scene as one along those of a body whose sides lie along them.
+function sized(value, { matrix, upright }) {
+  if (value.slice(0, 3).every((n) => n === value[0])) return value
+  if (!upright) throw new Error('sizes along x, y and z go along the scene, and this body is turned: say one number, or say them in the body\'s own place, with places "body"')
+  return [0, 4, 8].map((c) => value[[0, 1, 2].reduce((best, k) => (Math.abs(matrix[c + k]) > Math.abs(matrix[c + best]) ? k : best), 0)])
 }
 
 // choiceIntoBody is a choice (geo/select.js) told in the scene, as it is in the body's own place.

@@ -95,6 +95,7 @@ export function step(of, change, context = {}) {
     if (tags.includes(AFRESH)) rest.push(AROUND)
     return rest.length ? rest : null
   }
+  out.told.at(-1).fresh = true
   return { ...out, tags: out.tags.map(now) }
 }
 
