@@ -21,7 +21,7 @@ function sized(studio, { name, page, node }) {
 }
 
 // looks is a component as it looks.
-export const looks = (studio, one) => html`<design-view .what=${{ board: studio.board, file: one.file, ...sized(studio, one), height: 600, scheme: studio.scheme, key: one.node.key }}></design-view>`
+export const looks = (studio, one) => html`<design-view .what=${{ board: studio.board, file: one.file, ...sized(studio, one), height: 600, scheme: studio.scheme, modes: studio.modes, key: one.node.key }}></design-view>`
 
 export const drawn = (drawing) => html`<svg viewBox="0 0 24 24" .innerHTML=${drawing}></svg>`
 

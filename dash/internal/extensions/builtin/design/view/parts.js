@@ -1,14 +1,13 @@
 // parts.js: what a person can put on a page without drawing it: the parts most screens are made of. They
 // take the board's own tokens where it has them, so that a new button looks like one of the board's. Those that a screen has
 // several of (own) are a component of the board from their first use on, and more of them its copies.
-import { SHARED } from '../doc/board.js'
 import { canPut, putReady } from '../doc/ready.js'
-import { tokensIn } from '../doc/tokens.js'
+import { tokensOf } from '../doc/tokens.js'
 
 // use finds a token of the board for a part's need, and falls back on a plain value.
 const use = (tokens, kind, names, plain) => {
   const token = names.map((name) => tokens.find((t) => t.kind === kind && name.test(t.name))).find(Boolean)
-  return token ? `var(${token.name})` : plain
+  return token?.use ?? plain
 }
 
 export function partsOf({ list }) {
@@ -65,6 +64,6 @@ export function partsOf({ list }) {
 // that, for other boards do not have this one's.
 export function thingOf(board, part) {
   if (!part.own) return part
-  const one = board.system ? partsOf(tokensIn(board, `${SHARED}tokens.css`)).find(({ id }) => id === part.id) : part
+  const one = board.system ? partsOf({ list: tokensOf(board).list.filter(({ system, over }) => system || over) }).find(({ id }) => id === part.id) : part
   return { ...one, unpack: (draft, file, parent, index) => putReady(draft, file, parent, index, one), fits: (file) => canPut(board, one.own, file) }
 }

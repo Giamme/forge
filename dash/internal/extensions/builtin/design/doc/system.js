@@ -15,7 +15,7 @@ import { linkSheet, linkSystem, SHEET, sheetsFor } from './links.js'
 import { classes, cut, setAttr, value, walk } from './markup.js'
 import { classesIn, isGround, renamed } from './selector.js'
 import { addBlock, classNames, settle, wrapOf } from './style.js'
-import { namesIn } from './tokens.js'
+import { bareOf, cutOut, namesIn, setAbout, tokensIn, tokensOf } from './tokens.js'
 
 const TOKENS = 'tokens.css'
 const ABOUT = 'components.json'
@@ -65,7 +65,7 @@ function saysIn(items) {
   return [...css.walk(items)].flatMap((rule) => {
     if (rule.kind !== 'rule') return []
     const place = placeOf(rule)
-    return rule.items.filter((item) => item.kind === 'decl').map((decl) => ({ rule, place, decl, id: decl.name.startsWith('--') ? decl.name : `${place} ${decl.name}` }))
+    return rule.items.filter((item) => item.kind === 'decl').map(bareOf).map((decl) => ({ rule, place, decl, id: decl.name.startsWith('--') ? decl.name : `${place} ${decl.name}` }))
   })
 }
 const wordsOf = ({ value: said, important }) => plain(`${said}${important ? ' !important' : ''}`)
@@ -83,12 +83,18 @@ function allSaid(text, say = (words) => words) {
 const alike = (one, two) => !!two && one.size === two.size && [...one].every(([place, words]) => two.get(place) === words)
 
 // dropSame takes out of a sheet of the board what the design system's says in the same words, and answers the tokens that went
-// and those that stay for they say something else.
+// and those that stay for they say something else. What the board says that one is for goes along, where the design system does not
+// say it.
 function dropSame(draft, path, theirs) {
   const own = allSaid(draft.text(path), (words) => inCss(words, compared(path, theirs, sharedNames(draft))))
   const system = allSaid(draft.text(theirs) ?? '')
   const same = new Set([...own].filter(([id, said]) => alike(said, system.get(id))).map(([id]) => id))
+  const told = tokensIn(draft).list.filter(({ name, about, outdated }) => same.has(name) && (about || outdated))
   drop(draft, path, ({ id }) => same.has(id))
+  for (const { name, about, outdated, instead } of told) {
+    const now = tokensIn(draft).list.find((token) => token.name === name)
+    if (now?.system && !now.about && !now.outdated) setAbout(draft, name, { about, outdated, instead })
+  }
   const isToken = (id) => id.startsWith('--')
   return { dropped: [...same].filter(isToken), kept: [...own.keys()].filter((id) => isToken(id) && !same.has(id)) }
 }
@@ -102,9 +108,11 @@ function drop(draft, path, isMeant) {
     if (!found) return any && closeUp(draft, path)
     const { rule } = found
     const isLast = rule.items.length === 1
-    const isBase = !rule.parent && isGround(rule.selector) && found.decl.name.startsWith('--')
+    // A rule for a mode, as :root[data-density="compact"], is none that the next token goes into.
+    const isBase = !rule.parent && isGround(rule.selector) && !/[.[]/.test(rule.selector) && found.decl.name.startsWith('--')
     if (!isLast || isBase) {
-      draft.edit(path, css.dropDecl(text, rule, found.decl.name))
+      // With a token goes what is said of it behind it.
+      draft.edit(path, found.decl.name.startsWith('--') ? cutOut(text, [{ decl: found.decl, place: { item: rule } }]) : css.dropDecl(text, rule, found.decl.name))
       continue
     }
     let gone = rule
@@ -118,6 +126,8 @@ function closeUp(draft, path) {
   const text = draft.text(path)
   const gaps = (body) => body.replace(/^\n(?:[ \t]*\n)+/, '\n').replace(/\n(?:[ \t]*\n)+([ \t]*)$/, '\n$1').replace(/\n(?:[ \t]*\n){2,}/g, '\n\n')
   const edits = css.parse(text).items.filter((item) => item.kind === 'rule' && isGround(item.selector)).map(({ open, close }) => ({ start: open, end: close, text: gaps(text.slice(open, close)) }))
+  const above = /^(?:[ \t]*\n)+/.exec(text)
+  if (above) edits.push({ start: 0, end: above[0].length, text: '' })
   draft.edit(path, edits.filter(({ start, end, text: said }) => said !== text.slice(start, end)))
 }
 
@@ -142,7 +152,10 @@ function reached(names, mine, theirs) {
   const want = (name) => {
     if (all.has(name) || !mine.has(name)) return
     all.add(name)
-    if (!theirs.has(name)) for (const words of mine.get(name).values()) for (const one of namesIn(words)) want(one)
+    if (theirs.has(name)) return
+    for (const words of mine.get(name).values()) for (const one of namesIn(words)) want(one)
+    // Beside a text style stand its spacing and its case.
+    for (const part of ['tracking', 'case']) want(`${name}-${part}`)
   }
   for (const name of names) want(name)
   return { all: [...all], fresh: [...all].filter((name) => !theirs.has(name)) }
@@ -294,7 +307,9 @@ export function makeSystem(draft, { title = NAME, added = [], sheets = { own: ''
   const tokens = board.tokensPath
   const parts = componentsOf(draft).filter(({ system }) => !system)
   for (const { file } of parts) settle(draft, file)
-  const names = new Map([...sharedNames(draft), ...(tokens ? [[tokens, `${SHARED}${TOKENS}`]] : []), [SHEET, SHARED + SHEET], ...parts.map(({ file }) => [file, SHARED + file])])
+  // The sheets that the one of the tokens imports go with it.
+  const more = tokensOf(board).sheets.filter(({ path, system }) => !system && path !== tokens).map(({ path }) => path)
+  const names = new Map([...sharedNames(draft), ...(tokens ? [[tokens, `${SHARED}${TOKENS}`]] : []), ...more.map((path) => [path, SHARED + path]), [SHEET, SHARED + SHEET], ...parts.map(({ file }) => [file, SHARED + file])])
   const pages = pagesOf(draft).filter((file) => !nameIn(file) && sheetsFor(draft, file).some(({ path }) => path === tokens || path === SHEET))
   const move = (path, to, empty) => {
     const text = draft.text(path)
@@ -305,6 +320,7 @@ export function makeSystem(draft, { title = NAME, added = [], sheets = { own: ''
   draft.write(`${SHARED}board.json`, boardJson(title))
   if (tokens) move(tokens, `${SHARED}${TOKENS}`, sheets.own)
   else draft.write(`${SHARED}${TOKENS}`, EMPTY)
+  for (const path of more) move(path, SHARED + path, null)
   if (draft.text(SHEET) === null) draft.write(SHARED + SHEET, '')
   else move(SHEET, SHARED + SHEET, sheets.components)
   for (const { file } of parts) move(file, SHARED + file, null)

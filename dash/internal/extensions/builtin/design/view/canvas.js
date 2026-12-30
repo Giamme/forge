@@ -11,6 +11,7 @@ import { isHome } from '../doc/framing.js'
 import { calledGuise } from '../doc/guise.js'
 import { ownOf, turned } from '../doc/lean.js'
 import { elements, inside, isText } from '../doc/markup.js'
+import { shownIn } from '../doc/modes.js'
 import { notesOf } from '../doc/notes.js'
 import { Chosen } from './chosen.js'
 import { columns } from './columns.js'
@@ -156,10 +157,10 @@ export class Canvas {
   // viewOf is a frame as it is drawn now: a component's as the variant that is looked at, or as another (null for none).
   viewOf(id, guise = undefined) {
     const at = this.shown.get(id)
-    const { board, scheme } = this.studio
+    const { board } = this.studio
     const frame = board?.frame(id) // one that waits to be drawn (rest) may find the board closed
     if (!at || !frame) return null
-    at.view.draw(board, frame.file, { width: frame.width, height: frame.height, scheme, guise: guise === undefined ? this.studio.guiseOf(frame.file) : guise })
+    at.view.draw(board, frame.file, { width: frame.width, height: frame.height, ...shownIn(frame, this.studio), guise: guise === undefined ? this.studio.guiseOf(frame.file) : guise })
     return at.view
   }
 

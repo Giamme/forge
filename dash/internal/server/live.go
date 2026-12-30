@@ -16,8 +16,10 @@ import (
 //	{forge: 'press'}               a press on nothing that answers
 //	{forge: 'escape'}              Escape, which the page had no use for
 //
-// and takes {forge: 'links'} from it, to show for a moment where its links are. What such a page says is as
-// little to be trusted as the page.
+// and takes {forge: 'links'} from it, to show for a moment where its links are, and {forge: 'wear', words: [{name, value}]},
+// what the root of the page wears: a class or a data- attribute, as a script of the product sets one for the dark. A frame
+// that is called "wears " and that list as JSON has it from its first picture on. What such a page says is as little to be
+// trusted as the page.
 
 //go:embed live.js
 var liveScript string
