@@ -7,7 +7,7 @@ import { many, nameOfThing, titleOf } from '../map/names.js'
 import { thingWords } from '../map/tales.js'
 import { fileOf } from '../map/things.js'
 import { placesOf } from '../map/told.js'
-import { foundWords, linkWords, list, nameOf, partWords } from '../map/words.js'
+import { foundWords, isKey, linkWords, list, nameOf, partWords } from '../map/words.js'
 import { HEIGHTS } from '../view/heights.js'
 import { around, still } from '../view/picture.js'
 import { learn } from '../view/pictures.js'
@@ -192,8 +192,8 @@ export async function whereOf(desk, project, call, { parts = [], link, file, fin
     says.push(`what a change of ${called(found)} reaches`)
   }
   if (finding) {
-    if (!findingsOf(atlas, await desk.history()).some((one) => one.id === finding)) throw new Error(`There is no finding ${finding}: health tells them with their keys.`)
-    where.found = finding
+    if (!findingsOf(atlas, await desk.history()).some((one) => isKey(one.id, finding))) throw new Error(`There is no finding ${finding}: health tells them with their keys.`)
+    where.found = findingsOf(atlas, await desk.history()).find((one) => isKey(one.id, finding)).id
     says.push('what is to be mended')
   }
   if (past) {

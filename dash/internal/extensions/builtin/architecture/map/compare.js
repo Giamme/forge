@@ -12,6 +12,8 @@ import { OFFERS } from './sorts.js'
 // By what one part uses another where no plain import does.
 const BY = { type: [', for its types only'], name: [', by its name in a text'], call: [', over its addresses'], sent: [', by messages'] }
 
+const MIGRATIONS = /^((?:.+\/)?(?:migrations?|migrate))\/[^/]+$/i
+
 // How much a change says of the architecture; the list is in this order.
 const WEIGHT = { rule: 100, gap: 98, cycle: 95, system: 80, part: 75, link: 60, moved: 50, route: 45, page: 45, table: 45, take: 44, command: 43, package: 40, setting: 35, size: 20, small: 10 }
 
@@ -194,6 +196,7 @@ export function changesOf(atlas) {
       add('moved', 'changed', part.id, { say: [{ name: from }, ' moved to ', { part: part.id }], parts: [part.id], from, count: part.files, at: [] })
     }
     const left = new Set(movedFrom.values())
+    const migrations = new Map()
     for (const part of atlas.parts.values()) {
       if (part.id === '' || part.outside) continue
       const folder = part.kind === 'folder'
@@ -201,11 +204,18 @@ export function changesOf(atlas) {
       const size = `${many(part.files, 'file')}, ${many(part.lines, 'line')}`
       if (part.was === 'new' && folder && !inNew(part.id)) {
         const near = around(atlas, part.id, 'new')
+        // Tools that change a database make a folder for each step: no part of the architecture, and one line for all.
+        const steps = MIGRATIONS.exec(part.path)?.[1]
+        if (steps && !near.used.length) {
+          migrations.get(steps)?.push(part) ?? migrations.set(steps, [part])
+          continue
+        }
         add('part', 'new', part.id, { say: ['New part ', { part: part.id }, ...over, ...(near.used.length ? [', used by ', ...listOf(near.used)] : [', used by nothing yet'])], parts: [part.id], count: part.files, size, ...near, weight: WEIGHT.part - part.deep })
       }
       // Of one that moved nothing is said where it was.
       if (part.was === 'gone' && folder && !inGone(part.id) && !left.has(part.path)) add('part', 'gone', part.id, { say: [{ part: part.id }, ...over, ' is gone'], parts: [part.id], count: part.files, size, ...around(atlas, part.id, 'gone'), weight: WEIGHT.part - part.deep - 0.5 })
     }
+    for (const [path, parts] of migrations) add('small', 'new', `migrations ${path}`, { say: [parts.length === 1 ? 'A new migration in ' : `${parts.length} new migrations in `, atlas.at(path) ? { part: atlas.at(path) } : path], parts: parts.map(({ id }) => id), count: parts.length })
     // Files that moved by themselves are told by where they went, each way once.
     const ways = new Map()
     for (const part of atlas.parts.values()) {

@@ -11,7 +11,7 @@ import { brokenRules, layerOf, ruleWords } from '../map/rules.js'
 import { doorsWords, flowWords, groupWords, insideRows, pastWords, reachWords, thingWords } from '../map/tales.js'
 import { specsBetween } from '../map/specs.js'
 import { noteKey } from '../map/told.js'
-import { bareOf, changeWords, digestWords, foundWords, linkWords, list, nameOf, overviewWords, partWords } from '../map/words.js'
+import { bareOf, changeWords, digestWords, foundWords, isKey, keyFor, linkWords, list, nameOf, overviewWords, partWords } from '../map/words.js'
 import { known } from '../view/pictures.js'
 import { compares, cut, nameOfAI, placeFor, plainly, quoted } from './answer.js'
 import { atlasAt, comparisonOf, isSame, namedOf, nearIn, pairOf, partOf, restIn } from './ask.js'
@@ -21,6 +21,7 @@ import { seeingOf } from './see.js'
 import { againstWords, specsFor } from './specs.js'
 import { standWords, systemsFor } from './systems.js'
 import { talksFor } from './talks.js'
+import { workFor } from './work.js'
 
 // The history says what a step does, "Describe 4 parts", and the line over the open map who did it: "described 4 parts".
 const DID = { Accept: 'accepted', Change: 'changed', Delete: 'deleted', Describe: 'described', Drop: 'dropped', Explain: 'explained', Make: 'made', Set: 'set', Take: 'took', Write: 'wrote' }
@@ -57,6 +58,7 @@ export function toolsOf(desks, { picture, shown }) {
     ...ranFor(desks),
     ...systemsFor(desks),
     ...specsFor(desks, { write }),
+    ...workFor(desks),
     ...talksFor(desks, { shown }),
 
     // ---- reading
@@ -172,7 +174,7 @@ export function toolsOf(desks, { picture, shown }) {
         const quiet = acceptedOf(atlas, await desk.history()).filter(({ one }) => one && (!kind || one.kind === kind))
         if (!out.length) out.push(`Nothing${kind ? ' of that kind' : ''} to mend.`)
         if (desk.system) out.push('This is what lies between the repositories. Without system it tells what is worth mending in this project itself.')
-        if (quiet.length) out.push(`## Accepted\n${quiet.map(({ one, why }) => `- ${wordsOf(atlas, one.say)}: ${why || 'no reason given'} (${one.id})`).join('\n')}`)
+        if (quiet.length) out.push(`## Accepted\n${quiet.map(({ one, why }) => `- ${wordsOf(atlas, one.say)}: ${why || 'no reason given'} (${keyFor(one.id)})`).join('\n')}`)
         return cut(out.join('\n\n'), 'Ask for one kind.')
       }),
 
@@ -348,15 +350,16 @@ export function toolsOf(desks, { picture, shown }) {
         const atlas = await atlasAt(desk, project)
         const { accepted } = desk.book.data
         if (remove) {
-          if (!(finding in accepted)) throw new Error(`${finding} is not among those that were accepted: ${Object.keys(accepted).join('; ') || 'there are none'}.`)
-          await write(desk, project, call, 'Take back an accepted finding', [[['accepted', finding], undefined]])
+          const id = Object.keys(accepted).find((one) => isKey(one, finding))
+          if (!id) throw new Error(`${finding} is not among those that were accepted: ${Object.keys(accepted).map(keyFor).join('; ') || 'there are none'}.`)
+          await write(desk, project, call, 'Take back an accepted finding', [[['accepted', id], undefined]])
           return 'It is told again from now on.'
         }
         const all = findingsOf(atlas, await desk.history())
-        const one = all.find(({ id }) => id === finding)
-        if (!one) throw new Error(`There is no finding ${finding}. Their keys are: ${list(all.map(({ id }) => id), 12) || 'none, all is well'}.`)
+        const one = all.find(({ id }) => isKey(id, finding))
+        if (!one) throw new Error(`There is no finding ${finding}. Their keys are: ${list(all.map(({ id }) => keyFor(id)), 12) || 'none, all is well'}.`)
         if (!why?.trim()) throw new Error('Say why it may stay as it is: who reads the map later needs the reason.')
-        await write(desk, project, call, 'Accept a finding', [[['accepted', finding], why]])
+        await write(desk, project, call, 'Accept a finding', [[['accepted', one.id], why]])
         return `Accepted, with your reason: ${wordsOf(atlas, one.say)}. It is not told again.`
       }),
 

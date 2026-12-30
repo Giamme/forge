@@ -101,15 +101,16 @@ export async function openOf(call) {
 }
 
 // pairOf is which two versions are meant: a run or one of its tasks, a branch against the one the others start from, any
-// two, or a plan against what there is; or when nothing is named the comparison the person has open, else what is not committed, else this branch.
-export async function pairOf(desk, call, { run, task, branch, from, to, direct, plan }) {
+// two, or a plan against what there is; or when nothing is named the comparison the person has open, unless open is false,
+// else what is not committed, else this branch.
+export async function pairOf(desk, call, { run, task, branch, from, to, direct, plan }, { open = true } = {}) {
   if (plan) {
     const made = planOf(plan)
     if (!made) throw new Error('The plan is empty: say in it what to add, remove, move, link or unlink.')
     return { plan: made, from: from ?? desk.usual, to: 'the plan', title: 'The plan', called: ['now', 'the plan'] }
   }
   if (task && !run) throw new Error('Say which run the task is of.')
-  if (desk.system && !run) return pairIn(desk, call, { branch, from, to, direct })
+  if (desk.system && !run) return pairIn(desk, call, { branch, from, to, direct }, { open })
   if (run) {
     const { runs = [] } = await call.runs.list()
     const found = runs.find((one) => one.key === run || one.run_id === run)
@@ -134,7 +135,7 @@ export async function pairOf(desk, call, { run, task, branch, from, to, direct, 
     const pair = { from: from ?? (await trunkFor(to)).name, to: to ?? 'now', ...(direct && { direct }) }
     return { ...pair, title: `${pair.to === 'now' ? 'What is there now' : nameOfEnd(pair.to, pair.to)} against ${nameOfEnd(pair.from, pair.from)}` }
   }
-  const seen = await openOf(call)
+  const seen = open && (await openOf(call))
   if (seen?.compare && !seen.system) return seen.compare
   const status = await desk.status()
   if (!status.commit) throw new Error(NO_COMMIT)
@@ -146,13 +147,13 @@ export async function pairOf(desk, call, { run, task, branch, from, to, direct, 
 
 // pairIn is the same for a system: what the project one works in changes for the others, or without a word of which
 // versions the comparison that is open, else what is checked out here against what is shared.
-async function pairIn(desk, call, { branch, from, to, direct }) {
+async function pairIn(desk, call, { branch, from, to, direct }, { open }) {
   if (branch || from || to) {
     const { id } = desk.own
     const end = branch ?? to ?? 'now'
     return { of: id, from: from ?? SHARED, to: end, ...(direct && { direct }), title: `${end === 'now' ? 'What is there now' : nameOfEnd(end, end)} in ${id}`, ...(branch && { branch }) }
   }
-  const seen = await openOf(call)
+  const seen = open && (await openOf(call))
   if (seen?.compare && seen.system) return seen.compare
   const own = desk.memberOf(desk.from)
   return own ? { of: own.id, from: SHARED, to: 'now', title: `What is there now in ${own.id}` } : { from: SHARED, to: 'now', title: 'What is on this computer' }
