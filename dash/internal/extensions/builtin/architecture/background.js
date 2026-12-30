@@ -8,7 +8,7 @@ import { FOLDER } from './map/book.js'
 import { signsOf } from './signs.js'
 import { soon } from './view/soon.js'
 
-const desks = new Desks(new Aside(() => forge.worker('./worker.js', { name: 'reader' })))
+const desks = new Desks(new Aside(() => forge.worker('./worker.js', { name: 'reader' })), forge)
 forge.pieces.handle(signsOf(desks))
 forge.tools.handle(toolsOf(desks, { picture: forge.picture, shown }))
 

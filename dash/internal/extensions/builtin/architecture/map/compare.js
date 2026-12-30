@@ -155,9 +155,11 @@ export function changesOf(atlas) {
         const own = gaps.filter(({ key }) => !had.has(key))
         if (!own.length) continue
         const asked = names(own.map((one) => one.asked))
+        // One that is gone has its answer now, unless it is no longer asked.
+        const still = was === 'gone' && own.every(({ from: path, text }) => atlas.after?.facts.get(path)?.offers.some(([, kind, said]) => kind === 'call' && said === text))
         add('gap', was, `${from} ${to}`, {
           tone: was === 'new' ? 'bad' : 'good',
-          say: was === 'new' ? [{ part: from }, ' asks ', { part: to }, ' for what nothing there answers: ', ...asked] : [{ part: from }, ' no longer asks ', { part: to }, ' for what nothing answers: ', ...asked],
+          say: was === 'new' ? [{ part: from }, ' asks ', { part: to }, ' for what nothing there answers: ', ...asked] : still ? [{ part: to }, ' answers now what ', { part: from }, ' asks it for: ', ...asked] : [{ part: from }, ' no longer asks ', { part: to }, ' for what nothing answers: ', ...asked],
           parts: [from, to],
           links: atlas.between(from, to).filter((link) => own.some((gap) => link[side].some((use) => use.from === gap.from && use.line === gap.line))),
           at: own.map(({ from: path, line }) => ({ path, line, side, kind: 'call' })),
@@ -330,11 +332,13 @@ export function placeOf(atlas) {
 export function headline(atlas, changes = changesOf(atlas)) {
   const count = (kind, was) => changes.filter((one) => one.kind === kind && one.was === was).length
   const some = (n, one, more) => (n ? [many(n, one, more)] : [])
+  const asks = (was) => changes.filter((one) => one.kind === 'gap' && one.was === was).reduce((sum, { at }) => sum + at.length, 0)
   const words = [
     ...some(count('rule', 'new'), 'broken rule'),
-    ...some(changes.filter((one) => one.kind === 'gap' && one.was === 'new').reduce((sum, { at }) => sum + at.length, 0), 'call without an answer', 'calls without an answer'),
+    ...some(asks('new'), 'call without an answer', 'calls without an answer'),
     ...some(count('cycle', 'new'), 'new circle'),
     ...some(count('rule', 'gone'), 'rule holds again', 'rules hold again'),
+    ...some(asks('gone'), 'call has its answer', 'calls have their answer'),
     ...some(count('part', 'new'), 'new part'),
     ...some(count('part', 'gone'), 'part gone', 'parts gone'),
     ...some(count('system', 'new'), 'new system'),

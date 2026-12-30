@@ -2106,6 +2106,41 @@ button.where:hover {
   color: var(--fd-ink-2);
   font: 12px / 1.45 var(--fd-font-sans);
 }
+#form form.system {
+  width: 340px;
+}
+#form:has(form.system) {
+  width: 340px;
+}
+#form .choices {
+  display: grid;
+  gap: 6px;
+  max-height: 40vh;
+  overflow: auto;
+}
+#form .choices small {
+  display: block;
+  color: var(--fd-muted);
+  overflow-wrap: anywhere;
+}
+.members {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.members > li {
+  display: flex;
+  align-items: center;
+}
+.members > li > .use {
+  flex: 1;
+  min-width: 0;
+}
+.members .use.plain {
+  color: var(--fd-muted);
+  cursor: default;
+}
 #form .wrong {
   margin: 0;
   color: var(--fd-alert-ink);

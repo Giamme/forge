@@ -5,6 +5,7 @@ import { changesOf, headline } from '../map/compare.js'
 import { search } from '../map/find.js'
 import { isCalled } from '../map/names.js'
 import { nameOfEnd } from '../map/told.js'
+import { SHARED } from '../system.js'
 
 export const NO_COMMIT = 'Nothing is committed in this project yet. The map reads it through git, so it begins with the first commit.'
 
@@ -61,8 +62,9 @@ export function namedOf(atlas, name) {
 // isSame says whether two such names mean one part of the map today.
 export const isSame = (atlas, one, two) => one === two || (atlas.at(one) !== null && atlas.at(one) === atlas.at(two))
 
-// atlasAt is the map of one version: as the project stands on the disk, or at a branch, a tag or a commit.
-export async function atlasAt(desk, project, ref = 'now') {
+// atlasAt is the map of one version: as the project stands on the disk, or at a branch, a tag or a commit. A system is
+// shown as its repositories are shared, or with 'now' as they are on this computer.
+export async function atlasAt(desk, project, ref = desk.usual) {
   const { commit, now } = await desk.resolve(ref)
   if (!commit) throw new Error(NO_COMMIT)
   const after = await desk.state(commit, { now })
@@ -101,6 +103,7 @@ export async function openOf(call) {
 // two; or when nothing is named the comparison the person has open, else what is not committed, else this branch.
 export async function pairOf(desk, call, { run, task, branch, from, to, direct }) {
   if (task && !run) throw new Error('Say which run the task is of.')
+  if (desk.system && !run) return pairIn(desk, call, { branch, from, to, direct })
   if (run) {
     const { runs = [] } = await call.runs.list()
     const found = runs.find((one) => one.key === run || one.run_id === run)
@@ -125,14 +128,28 @@ export async function pairOf(desk, call, { run, task, branch, from, to, direct }
     const pair = { from: from ?? (await trunkFor(to)).name, to: to ?? 'now', ...(direct && { direct }) }
     return { ...pair, title: `${pair.to === 'now' ? 'What is there now' : nameOfEnd(pair.to, pair.to)} against ${nameOfEnd(pair.from, pair.from)}` }
   }
-  const open = (await openOf(call))?.compare
-  if (open) return open
+  const seen = await openOf(call)
+  if (seen?.compare && !seen.system) return seen.compare
   const status = await desk.status()
   if (!status.commit) throw new Error(NO_COMMIT)
   if (status.files.length) return { from: status.commit, to: 'now', direct: true, title: 'Not committed yet' }
   const trunk = await desk.trunk(status.branch)
   if (trunk && status.branch && trunk.commit !== status.commit) return { from: trunk.name, to: status.branch, title: status.branch, branch: status.branch, base: trunk.name }
   throw new Error('There is nothing to compare by itself: all is committed, on the branch the others start from. Name a run, a branch, or from and to.')
+}
+
+// pairIn is the same for a system: what the project one works in changes for the others, or without a word of which
+// versions the comparison that is open, else what is checked out here against what is shared.
+async function pairIn(desk, call, { branch, from, to, direct }) {
+  if (branch || from || to) {
+    const { id } = desk.own
+    const end = branch ?? to ?? 'now'
+    return { of: id, from: from ?? SHARED, to: end, ...(direct && { direct }), title: `${end === 'now' ? 'What is there now' : nameOfEnd(end, end)} in ${id}`, ...(branch && { branch }) }
+  }
+  const seen = await openOf(call)
+  if (seen?.compare && seen.system) return seen.compare
+  const own = desk.memberOf(desk.from)
+  return own ? { of: own.id, from: SHARED, to: 'now', title: `What is there now in ${own.id}` } : { from: SHARED, to: 'now', title: 'What is on this computer' }
 }
 
 // comparisonOf reads two versions: {atlas, compare}, as the page has them.

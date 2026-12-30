@@ -18,6 +18,7 @@ const count = (value) => (Number.isInteger(value) && value >= 0 ? value : undefi
 //   reach           what a change of this part would reach; true for the comparison
 //   past            the project as it was at a commit, in how it grew; true for its first code
 //   solid           whether the map stands up
+//   system          that all this is of the system the project belongs to; the first step of a path is a repository then
 //   key             the comparison that need not be opened again when it is there
 export function wishOf(context) {
   const said = context && typeof context === 'object' ? context : {}
@@ -32,6 +33,7 @@ export function wishOf(context) {
     reach: orAll(said.reach),
     past: orAll(said.past),
     solid: typeof said.solid === 'boolean' ? said.solid : undefined,
+    system: said.system === true || undefined,
     pull: count(said.pull) || undefined,
     step: count(said.step),
     parts: some(said.parts, 40) ?? (words(said.part, 1000) ? [said.part] : []),
@@ -47,7 +49,7 @@ export function wishOf(context) {
       from,
       to,
       ...(compare.direct === true && { direct: true }),
-      ...Object.fromEntries(['note', 'run', 'task', 'branch', 'base'].map((name) => [name, words(compare[name], 2000)]).filter(([, value]) => value)),
+      ...Object.fromEntries(['note', 'of', 'run', 'task', 'branch', 'base'].map((name) => [name, words(compare[name], 2000)]).filter(([, value]) => value)),
       ...(called?.length === 2 && { called }),
     }
   }

@@ -31,4 +31,4 @@ export const nameOfAI = ({ by }) => (!by || by.startsWith('forge dash') ? 'An AI
 
 // placeFor is a comparison as the page opens it: a run by its key, else the two versions. Its key says whether it is the
 // one that is open there already.
-export const placeFor = ({ run, task, from, to, title, direct, ...compare }) => ({ key: noteKey(compare), ...(run ? { run, ...(task && { task }) } : { compare: { from, to, title, ...(direct && { direct }) } }) })
+export const placeFor = ({ run, task, of, from, to, title, direct, ...compare }) => ({ key: noteKey(compare), ...(run ? { run, ...(task && { task }) } : { compare: { ...(of && { of }), from, to, title, ...(direct && { direct }) } }) })

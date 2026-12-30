@@ -1,5 +1,7 @@
 // A system as the page and the tools work with it: several repositories of the app, each its own clone, on one map.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { Desks } from '../../../internal/extensions/builtin/architecture/ai/desks.js'
+import { toolsOf } from '../../../internal/extensions/builtin/architecture/ai/tools.js'
 import manifest from '../../../internal/extensions/builtin/architecture/forge-extension.json'
 import { changesOf, wordsOf } from '../../../internal/extensions/builtin/architecture/map/compare.js'
 import { foldersFor, repoOf, SHARED, SystemDesk, systemsOf } from '../../../internal/extensions/builtin/architecture/system.js'
@@ -54,6 +56,7 @@ describe('the name of a repository', () => {
   it('gives the folder without what all of them begin with', () => {
     expect(foldersFor(['h/t/tea-shop', 'h/t/tea-pay', 'h/t/kettle'])).toEqual(['shop', 'pay', 'kettle'])
     expect(foldersFor(['h/a/api', 'h/b/api'], ['web'])).toEqual(['api', 'api-2'])
+    expect(foldersFor(['h/t/tea-shop', 'h/t/tea-tools-pay', 'h/t/tea-tools-mail'])).toEqual(['shop', 'pay', 'mail'])
   })
 })
 
@@ -101,5 +104,64 @@ describe('a system', () => {
   })
   it('has no version of its own', async () => {
     await expect((await deskOf()).resolve('main')).rejects.toThrow('A system is shown as its repositories are shared')
+  })
+})
+
+describe('the tools', () => {
+  let shown
+  // use asks a tool as an AI that works in one of the projects does.
+  const use = async (name, input = {}, at = 0) => {
+    const { bridge } = disks[projects[at].root]
+    const call = { ...bridge, by: 'Architect', signal: new AbortController().signal, bus: { send: async (said) => void shown.push(said.data) } }
+    return tools[name](input, call)
+  }
+  let tools
+  beforeEach(() => {
+    shown = []
+    tools = toolsOf(new Desks(null, forge), { picture: null, shown: async (_call, data) => (shown.push(data), true) })
+  })
+  const systemAt = (root) => JSON.parse(disks[root].text('system.json'))
+
+  it('tell a system: its repositories, what goes between them, and which is not here', async () => {
+    const said = await use('system')
+    for (const words of ['# Tea', 'shop (github.com/tea/tea-shop): at main', 'gone (github.com/tea/tea-gone): not on this computer', 'shop → pay: 1 call', 'None: all that one asks another for is there.', 'The app also has Other (github.com/tea/tea-other).']) expect(said).toContain(words)
+    expect(await use('system', {}, 2)).toContain('This project belongs to no system yet.')
+  })
+  it('take all repositories with system, and one project without', async () => {
+    expect(await use('overview', { system: true })).toContain('This is the system Tea: its repositories as they are shared')
+    expect(await use('overview')).not.toContain('pay')
+    expect(await use('links', { from: 'shop', to: 'pay', system: true })).toContain('GET /api/payments')
+    await expect(use('overview', { system: true }, 2)).rejects.toThrow('This project belongs to no system yet')
+  })
+  it('follow the code from one repository into the other, and back', async () => {
+    const way = await use('follow', { from: 'shop/src/calls.js#pay', system: true })
+    expect(way).toContain('pay/src/server.js')
+    expect(await use('reach', { of: 'pay/src/server.js', system: true })).toContain('shop/src/calls.js')
+  })
+  it('say what a branch does to the others, and bring that onto the map', async () => {
+    expect(await use('changes', { branch: 'refund', system: true })).toContain('GET /api/refunds')
+    await use('show', { branch: 'refund', system: true })
+    expect(shown.at(-1).where).toMatchObject({ system: true, compare: { of: 'shop', from: SHARED, to: 'refund' } })
+  })
+  it('make a system of projects of the app', async () => {
+    const said = await use('set_system', { title: 'All', add: [{ repository: 'Shop' }, { repository: 'github.com/tea/tea-pay', branch: 'main' }] }, 2)
+    expect(systemAt('/tea/other')).toMatchObject({ forge_system: 1, title: 'All', members: [{ id: 'other' }, { id: 'shop' }, { id: 'pay', ref: 'main' }] })
+    expect(said).toContain('shop → pay: 1 call')
+    await expect(use('set_system', { add: [{ repository: 'Nobody' }] }, 2)).rejects.toThrow('No project of the app is called Nobody')
+  })
+  it('change it, with services and without a repository', async () => {
+    await use('set_system', { remove: ['gone'], services: { ledger: 'pay' } })
+    expect(systemAt('/tea/shop')).toMatchObject({ members: [{ id: 'shop' }, { id: 'pay' }], names: { ledger: 'pay' } })
+    await expect(use('set_system', { services: { ledger: 'nobody' } })).rejects.toThrow('The system has no nobody')
+  })
+  it('write its layers and rules beside it, and only in the project that keeps it', async () => {
+    await use('set_rule', { from: 'pay', never: 'shop', system: true })
+    expect(systemAt('/tea/shop').rules).toEqual([{ id: 'till-without-counter', from: 'pay', never: 'shop' }].map((rule) => ({ ...rule, id: expect.any(String) })))
+    await expect(use('set_rule', { from: 'pay', never: 'shop', system: true }, 1)).rejects.toThrow('What is said of Tea is kept in Shop')
+    await expect(use('set_system', { about: 'x' }, 1)).rejects.toThrow('is kept in Shop')
+  })
+  it('know that the person looks at a system', async () => {
+    await disks['/tea/shop'].bridge.store.set({ key: 'picked', scope: 'project', value: { ref: SHARED, system: true, at: '', parts: ['pay'] } })
+    expect(await use('selection')).toContain('at the map of the system Tea, as its repositories are shared')
   })
 })

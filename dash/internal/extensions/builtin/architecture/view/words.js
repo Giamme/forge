@@ -57,7 +57,7 @@ export function sentence(studio, say, { keys = false } = {}) {
 
 // talkKey hands a question to the Architect, and mendKey a piece of work to a run: a read-only app has neither.
 const handKey = (studio, title, icon, run, variant) =>
-  studio.readOnly ? nothing : html`<button type="button" class="fd-key" data-size="small" data-variant=${variant || nothing} @click=${run}><fd-icon name=${icon} size="14"></fd-icon>${title}</button>`
+  studio.mute ? nothing : html`<button type="button" class="fd-key" data-size="small" data-variant=${variant || nothing} @click=${run}><fd-icon name=${icon} size="14"></fd-icon>${title}</button>`
 export const talkKey = (studio, title, words, { variant = 'ghost' } = {}) => handKey(studio, title, 'sparkles', () => studio.talk(words), variant)
 export const mendKey = (studio, title, words, what, { variant = 'ghost', icon = 'rocket' } = {}) => handKey(studio, title, icon, () => studio.mend(words, what), variant)
 

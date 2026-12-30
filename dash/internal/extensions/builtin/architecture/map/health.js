@@ -236,10 +236,18 @@ function allOf(atlas, history) {
       if (bare.length && [...atlas.parts.keys()].some((id) => atlas.said(id).layer)) add('layer', 'layer none', 'low', { say: [`${many(bare.length, 'part')} ${bare.length === 1 ? 'is' : 'are'} in no layer: `, ...bare.slice(0, 3).flatMap((part, i) => [...(i ? [', '] : []), { part }]), ...(bare.length > 3 ? [` and ${bare.length - 3} more`] : [])], why: 'What it uses is not held against the layers.', mend: 'Put it in one, or leave it out on purpose and accept this.', parts: bare, at: [] })
     }
 
+    // Of a system it is told what lies between its repositories: the rest is the affair of each, and on its own map.
+    if (atlas.repos.size) {
+      const repoOf = (path) => path.slice(0, `${path}/`.indexOf('/'))
+      const between = ({ kind, parts, at }) => ACROSS.has(kind) || (kind !== 'alone' && kind !== 'lost' && kind !== 'unlisted' && new Set([...parts.filter((id) => !atlas.get(id)?.outside), ...at.map(({ path }) => path)].map(repoOf)).size > 1)
+      out.splice(0, out.length, ...out.filter(between))
+    }
+
     return out.sort((a, b) => LEVELS[a.level] - LEVELS[b.level] || (b.size ?? 0) - (a.size ?? 0) || KIND.indexOf(a.kind) - KIND.indexOf(b.kind))
   })
 }
 const KIND = ['rule', 'gap', 'cycle', 'door', 'together', 'hub', 'long', 'alone', 'unlisted', 'apart', 'lost', 'layer', 'stale']
+const ACROSS = new Set(['rule', 'gap', 'apart', 'layer', 'stale'])
 const languageKind = (path) => ({ ts: 'ts', tsx: 'ts', mts: 'ts', js: 'js', jsx: 'js', mjs: 'js', py: 'py', vue: 'vue', svelte: 'svelte' })[path.slice(path.lastIndexOf('.') + 1)]
 
 export const LEVEL_TITLES = { high: 'Mend these first', mid: 'Worth a look', low: 'Good to know' }

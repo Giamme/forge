@@ -26,6 +26,8 @@ export class Arrivals {
     if (!context) return
     const { studio } = this
     const wish = wishOf(context)
+    // What is named is of the project, or of the system it belongs to.
+    if (!!wish.system !== !!studio.system && !this.scoped) await studio.turn(wish.system || null)
     await this.open(wish)
     if (!studio.atlas) return
     const { solid, past, tab, find, road, parts, reach, change, found, flow, step, way, file } = wish
@@ -112,7 +114,7 @@ export class Arrivals {
       else await studio.into(path, { line: Number(line) })
       return line ? studio.peek({ path, line: Number(line) }) : undefined
     }
-    if (!states.some((state) => state.paths.has(path))) return this.say(`There is no ${path} in this version of ${studio.project.name}`)
+    if (!states.some((state) => state.paths.has(path))) return this.say(`There is no ${path} in this version of ${studio.title}`)
     let folder = dirOf(path)
     while (folder && studio.atlas.at(folder) === null) folder = dirOf(folder)
     if (folder) studio.pick([studio.atlas.at(folder)], { show: true })

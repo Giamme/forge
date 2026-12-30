@@ -9,6 +9,7 @@ import { titleOf } from '../map/names.js'
 import { enter, fileOf, pairsOf } from '../map/things.js'
 import { Aside } from '../aside.js'
 import { Desk } from '../desk.js'
+import { SystemDesk } from '../system.js'
 import { Fields } from './fields.js'
 import { Film } from './film.js'
 import { heightsOf, heightsOfFelt } from './heights.js'
@@ -29,10 +30,11 @@ const VIEW = { tab: 'parts', tests: false, packages: false, lens: '', layers: fa
 export class Studio {
   // paint draws the page, or with 'map' only what lies on the map
   constructor(forge, { readOnly = false, paint, view = {} }) {
-    Object.assign(this, { forge, readOnly, paint })
+    Object.assign(this, { forge, mute: readOnly, paint })
     this.aside = new Aside(forge.worker && (() => forge.worker('./worker.js', { name: 'reader' })))
     this.view = { ...VIEW, ...Object.fromEntries(Object.entries(view).filter(([key]) => key in VIEW)) }
     this.map = null
+    this.system = null // the system whose map is shown in place of the project's own: {home, title, members, own}
     this.home = null // the comparison a run's page is about: one goes back to it where another page leaves one
     this.project = undefined // not known yet: null is none
     this.fresh = false // a project was opened this moment
@@ -40,6 +42,16 @@ export class Studio {
     this.fields = new Fields({ draw: () => this.draw(), fail: (error) => this.fail(error) })
     this.film = new Film(this) // how the project grew, while one looks at that
     this.clear()
+  }
+
+  // mute is an app that was started to look only: there is no chat then, and no run. readOnly is where nothing can be
+  // written on the map, which goes for a system that another project keeps too.
+  get readOnly() {
+    return this.mute || !!this.desk?.locked
+  }
+  // title is what the map is of.
+  get title() {
+    return this.system ? (this.desk?.title ?? this.system.title) : (this.project?.name ?? '')
   }
 
   clear() {
@@ -85,9 +97,10 @@ export class Studio {
 
   // ---- the project
 
-  // open shows a project. first hears when the map is there before its files were read.
-  async open(project, { first } = {}) {
+  // open shows a project, or the system it belongs to. first hears when the map is there before its files were read.
+  async open(project, { first, system = null } = {}) {
     this.clear()
+    this.system = system
     this.first = first
     this.fields.fresh()
     this.project = project ?? null
@@ -98,7 +111,8 @@ export class Studio {
     }, FRESH)
     this.draw()
     if (!project || project.missing) return
-    this.desk = new Desk(this.forge.for(project), { aside: this.aside }) // whichever is picked meanwhile
+    this.desk = system ? new SystemDesk(this.forge, { home: system.home, from: project, aside: this.aside }) : new Desk(this.forge.for(project), { aside: this.aside }) // whichever is picked meanwhile
+    this.ref = this.desk.usual
     await this.start()
   }
   // start shows what the page is about: the project as it is now, or what its run changed.
@@ -153,6 +167,7 @@ export class Studio {
     try {
       await this.during(READING, async (how) => {
         await desk.open()
+        this.aka = desk.sign
         await learn(desk.book.data)
         const { commit, now } = await desk.resolve(ref)
         if (!commit) throw Object.assign(new Error(''), { kind: 'empty' })
@@ -203,7 +218,7 @@ export class Studio {
       await this.start()
       return true
     }
-    const book = await desk.book.read()
+    const book = await desk.reread()
     await desk.refs({ fresh: true })
     if (said) desk.git.alone = false
     let same = !book
@@ -245,7 +260,7 @@ export class Studio {
   use(how) {
     const { desk, state, compare, view, film } = this
     if (film.shown) return this.attempt(() => film.go(film.at))
-    const what = { tests: view.tests, packages: view.packages, name: this.project.name }
+    const what = { tests: view.tests, packages: view.packages, name: this.title }
     return this.settle(desk.atlas(compare ? { ...compare, ...what } : { after: state, ...what }), how)
   }
   // settle puts a map in the place of the one before. What was picked stays, as far as it is still there.
@@ -946,7 +961,7 @@ export class Studio {
   }
   // say writes to the project's map file, as one step that can be undone: edits as book.js has them.
   async say(title, edits) {
-    if (this.readOnly) throw new Error('The app was started to look only: nothing can be written')
+    if (this.readOnly) throw new Error(this.desk?.locked || 'The app was started to look only: nothing can be written')
     const { desk } = this
     if (await desk.book.change({ title, edits })) await this.told(desk)
   }
@@ -964,8 +979,13 @@ export class Studio {
   }
   async told(desk) {
     if (desk !== this.desk || !this.atlas) return
-    // Other names for imports lead them elsewhere.
-    const aka = JSON.stringify(desk.book.data.aliases)
+    // Other names for imports lead them elsewhere, and a system may have other repositories.
+    const aka = desk.sign
+    if (this.system && this.aka !== undefined && this.aka !== aka) {
+      this.aka = aka
+      this.compare = null
+      return this.load()
+    }
     if (this.aka !== undefined && this.aka !== aka) {
       if (this.compare) for (const side of ['before', 'after']) this.compare[side] = desk.aliased(this.compare[side])
       if (this.state) this.state = desk.aliased(this.state)

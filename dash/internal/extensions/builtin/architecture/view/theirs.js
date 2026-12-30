@@ -27,7 +27,7 @@ export class Theirs {
     if (ask && !fits) return
     if (ask) this.seen(ask)
     if (!title) return
-    if (await studio.desk.book.read()) studio.use()
+    if (await studio.desk.reread()) studio.use()
     const goes = where && fits && performance.now() - this.touched > HANDS && !studio.fields.writing
     this.tell({ by, title, where: goes || !fits ? null : where }, STAYS)
     if (goes) await this.go(where)

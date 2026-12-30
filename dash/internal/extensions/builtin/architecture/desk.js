@@ -56,6 +56,26 @@ export class Desk {
     this.book.bridge = bridge
   }
 
+  // usual is the version one sees first; locked says why nothing can be written of it, '' where it can.
+  get usual() {
+    return 'now'
+  }
+  get locked() {
+    return ''
+  }
+  // sign is what of the map file decides how the project is read: with another one it is read anew.
+  get sign() {
+    return JSON.stringify(this.book.data.aliases)
+  }
+  // reread takes in what somebody wrote of it since; it answers whether something was.
+  reread() {
+    return this.book.read()
+  }
+  // before are the last commits that led to what a comparison ends with.
+  before({ two }, count) {
+    return this.git.history(two, 0, count)
+  }
+
   // ---- what there is
 
   async open() {

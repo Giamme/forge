@@ -2,7 +2,7 @@
 // (desk.js), whose states are those of its repositories joined (read/join.js). Which ones they are, and what is said of
 // them together, stands in docs/architecture/system.json of the one that keeps the system. Each is read where the person
 // has it as a project of the app; one that is not there is left out, and said to be.
-import { Desk, plain } from './desk.js'
+import { Desk, plain, tell } from './desk.js'
 import { Atlas } from './map/atlas.js'
 import { Book, FOLDER, SYSTEM, tidy } from './map/book.js'
 import { joined } from './read/join.js'
@@ -80,18 +80,20 @@ export async function systemsOf(forge, project) {
   return found.filter(Boolean).sort((a, b) => b.own - a.own || (a.title < b.title ? -1 : 1))
 }
 
-// foldersFor names the folders some repositories have on the map: by what they are called, without what all of them begin
-// with, and never two alike.
+// foldersFor names the folders some repositories have on the map: by what they are called, without what most of them begin
+// with, tea-tools-pay is pay, and never two alike.
 export function foldersFor(repos, taken = []) {
-  const names = repos.map((repo) => repo.split('/').pop())
-  const starts = names.map((name) => /^[^-_.]+[-_.]/.exec(name)?.[0] ?? '')
-  const [most] = [...Map.groupBy(starts.filter(Boolean), (start) => start)].sort((a, b) => b[1].length - a[1].length)
-  const shared = most && most[1].length >= 2 && most[1].length >= names.length / 2 ? most[0] : ''
+  let names = repos.map((repo) => repo.split('/').pop())
+  for (;;) {
+    const starts = names.map((name) => /^[^-_.]+[-_.](?=.)/.exec(name)?.[0] ?? '')
+    const [most] = [...Map.groupBy(starts.filter(Boolean), (start) => start)].sort((a, b) => b[1].length - a[1].length)
+    if (!most || most[1].length < 2 || most[1].length < names.length / 2) break
+    names = names.map((name, i) => (starts[i] === most[0] ? name.slice(most[0].length) : name))
+  }
   const out = []
   for (const name of names) {
-    const base = shared && name.startsWith(shared) && name.length > shared.length ? name.slice(shared.length) : name
-    let id = base
-    for (let n = 2; [...taken, ...out].includes(id); n++) id = `${base}-${n}`
+    let id = name
+    for (let n = 2; [...taken, ...out].includes(id); n++) id = `${name}-${n}`
     out.push(id)
   }
   return out
@@ -113,6 +115,27 @@ export class SystemDesk extends Desk {
     this.bridge = bridge
     this.keep.bridge = bridge
     this.book.bridge = bridge
+  }
+
+  get usual() {
+    return SHARED
+  }
+  get title() {
+    return this.book.data.title || this.home.name
+  }
+  // What is said of a system is written in the project that keeps it, and an extension writes in the picked one alone.
+  get locked() {
+    return this.home.root === this.from?.root ? '' : `What is said of ${this.title} is kept in ${this.home.name}: pick that project to write it.`
+  }
+  get sign() {
+    const { members, names } = this.book.data
+    return JSON.stringify([members, names])
+  }
+  async reread() {
+    const { sign } = this
+    const news = await inTurn([this.book, ...this.here.map(({ desk }) => desk.book)], (book) => book.read())
+    if (this.sign !== sign) await this.open()
+    return news.some(Boolean)
   }
 
   // ---- what it is made of
@@ -141,7 +164,7 @@ export class SystemDesk extends Desk {
   member(id) {
     return this.members.find((one) => one.id === id) ?? null
   }
-  // ownOf is the member that a project is a clone of.
+  // memberOf is the member that a project is a clone of.
   memberOf(project) {
     return this.here.find((one) => one.project.root === project?.root) ?? null
   }
@@ -165,7 +188,9 @@ export class SystemDesk extends Desk {
   async status() {
     return this.last
   }
-  async refs() {
+  // refs: it has none of its own; with fresh those of its members are asked for again.
+  async refs({ fresh = false } = {}) {
+    if (fresh) await inTurn(this.here, ({ desk }) => desk.refs({ fresh }))
     return []
   }
   async trunk() {
@@ -189,8 +214,13 @@ export class SystemDesk extends Desk {
   }
   // stateOf reads one member: at a commit, on the disk, or where it is shared.
   async stateOf(member, at, how = {}) {
-    if (at === 'now') return member.desk.state((await member.desk.status()).commit, { ...how, now: true })
-    const commit = at ?? (await this.sharedOf(member)).commit
+    if (at === 'now') {
+      const { commit, branch } = await member.desk.status()
+      member.stands = { name: branch || 'no branch', now: true }
+      return member.desk.state(commit, { ...how, now: true })
+    }
+    if (!at) member.stands = await this.sharedOf(member)
+    const commit = at ?? member.stands.commit
     return commit ? member.desk.state(commit, how) : null // nothing is committed there
   }
   // join makes one state of those of its members, in their order. The same ones make the same.
@@ -229,11 +259,32 @@ export class SystemDesk extends Desk {
     const nameOf = (key) => (own ? own[key] : hash(all.map((both) => both[key]).join()).padStart(40, '0'))
     return { one: nameOf('one'), two: nameOf('two'), now: own ? own.now : true, before: this.join(all.map(({ before }) => before)), after: this.join(all.map(({ after }) => after)), moved: put('moved'), sizes: put('sizes'), ends: all.map(({ one, two, now }, i) => ({ id: here[i].id, one, two: now ? null : two })) }
   }
-  // pairFor is what a run did, of the project one looks from.
-  async pairFor(asked) {
+  // own is the member one looks from. Runs and branches are asked for of that one.
+  get own() {
     const own = this.memberOf(this.from)
-    if (!own) throw Object.assign(new Error(`${this.from?.name ?? 'This project'} is none of the repositories of this system`), { kind: 'gone' })
-    return { of: own.id, ...(await own.desk.pairFor(asked)) }
+    if (!own) throw Object.assign(new Error(`${this.from?.name ?? 'This project'} is none of the repositories of ${this.title}.`), { kind: 'gone' })
+    return own
+  }
+  async pairFor(asked) {
+    const { own } = this
+    return { ...(await own.desk.pairFor(asked)), of: own.id }
+  }
+  async run(key) {
+    return this.own.desk.run(key)
+  }
+  async pullPair(asked) {
+    const { own } = this
+    const pair = await own.desk.pullPair(asked)
+    return { ...pair, of: own.id, ...(pair.id && { id: `${pair.id} in ${own.id}` }) }
+  }
+  before({ of, two }, count) {
+    return this.member(of).desk.before({ two }, count)
+  }
+  // told says in a few words what a comparison does to all of them. It is kept while the page is open.
+  async told(pair, { known = false } = {}) {
+    const { signal, ...asked } = pair
+    const both = known ? null : await this.between({ ...asked, signal })
+    return both && tell(this.atlas({ ...both, name: this.title }))
   }
 
   // bookOf is what is said of all: what each member says of itself on its own map, and what is said here, which counts for

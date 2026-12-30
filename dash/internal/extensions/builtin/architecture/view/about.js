@@ -15,7 +15,7 @@ const NAMED = 12
 
 // openNow is what is open on the page, by the names that the tools take; here is the part in the middle of the map.
 export function openNow(studio, here) {
-  const { atlas, compare, picked, road, change, finding, step, view, ref, film, aimed } = studio
+  const { atlas, compare, picked, road, change, finding, step, view, ref, film, aimed, system } = studio
   const isGroup = (id) => !!atlas.get(id)?.group
   // Who stands together the map alone knows: the tools hear of the parts themselves.
   const told = (id) => (isGroup(id) ? atlas.get(id).parts : [id])
@@ -23,6 +23,7 @@ export function openNow(studio, here) {
   const reach = aimed ?? (compare?.reach ? '' : null)
   return {
     ref: film.stop?.commit ?? ref,
+    ...(system && { system: true }),
     at: isGroup(here) ? atlas.get(here).over : here,
     tab: view.tab,
     compare: compare && !film.first ? versionsOf(compare) : null,
@@ -35,7 +36,7 @@ export function openNow(studio, here) {
     ...(reach !== null && { reach }),
   }
 }
-const versionsOf = ({ title, from, to, direct, run, task }) => ({ title, from, to, ...(direct && { direct: true }), ...(run && { run }), ...(task && { task }) })
+const versionsOf = ({ title, of, from, to, direct, run, task }) => ({ title, ...(of && { of }), from, to, ...(direct && { direct: true }), ...(run && { run }), ...(task && { task }) })
 
 // wayNow is the way through the code that is open, and the step one is at; null while no such way is.
 function wayNow({ openFlow: flow, openStep: step }) {
@@ -59,13 +60,15 @@ export function aboutOf(studio) {
     .map((item) => ({ ...item, id: item.id.slice(0, 120), title: item.title.slice(0, 80), text: spelled(item.text).slice(0, 1100) }))
 }
 
-function mapOf({ compare, project, film, ref }) {
+function mapOf({ compare, film, ref, title, system }) {
+  const project = { name: title }
+  const other = system ? ` That is a system of several repositories (${system.members.map(({ id }) => id).join(', ')}): a path on it begins with the one it is in. Ask the tools with system for what goes on between them.` : ''
   if (film.shown) {
     const { first, past } = film
     return { id: 'past', title: compare.title, icon: 'history', text: `The Architecture page shows how ${project.name} grew, at stop ${film.at + 1} of ${past.stops.length}: ${first ? `its first code, at ${compare.to}` : `as it was at ${compare.to}, with what changed since the stop before, ${compare.from}. ${compare.headline}`}.` }
   }
-  if (!compare) return { id: 'map', title: project.name, icon: 'waypoints', text: `The Architecture page shows the map of ${project.name}, ${ref === 'now' ? 'as it is on the disk' : `at ${ref}`}.` }
-  return { id: 'compare', title: compare.title, icon: 'git-compare', text: `The Architecture page compares two versions of ${project.name}: from ${compare.from} (${compare.one}) to ${compare.now ? 'now, with what is not committed' : `${compare.to} (${compare.two})`}. ${compare.headline}. Its note is kept under the key ${noteKey(compare)}.` }
+  if (!compare) return { id: 'map', title, icon: 'waypoints', text: `The Architecture page shows the map of ${project.name}, ${ref === 'now' ? 'as it is on the disk' : `at ${ref}`}.${other}` }
+  return { id: 'compare', title: compare.title, icon: 'git-compare', text: `The Architecture page compares two versions of ${project.name}${compare.of ? `, in which only ${compare.of} differs` : ''}: from ${compare.from} (${compare.one}) to ${compare.now ? 'now, with what is not committed' : `${compare.to} (${compare.two})`}. ${compare.headline}. Its note is kept under the key ${noteKey(compare)}.${other}` }
 }
 
 const picksOf = (studio) =>
@@ -82,11 +85,11 @@ function thingPicked(studio, id) {
 }
 
 function partPicked(studio, id) {
-  const { atlas, project } = studio
+  const { atlas, title } = studio
   const part = atlas.get(id)
   const what = part.group
     ? `${part.parts.length} parts that the map shows together, as they have most to do with each other: ${part.first.slice(0, 40).join(', ')}`
-    : `\`${part.path || project.name}\`, a ${part.kind}${part.files > 1 ? ` of ${part.files} files` : ''}`
+    : `\`${part.path || title}\`, a ${part.kind}${part.files > 1 ? ` of ${part.files} files` : ''}`
   const layer = layerOf(atlas, id)
   const names = (side) => atlas.neighbours(id, side).slice(0, NAMED).map((one) => one.part).join(', ') || 'nothing'
   return { id, title: studio.nameOf(id), icon: plainPictureOf(atlas, id), text: `Picked: ${what}${layer ? `, in the layer ${layer.title}` : ''}. Uses: ${names('from')}. Used by: ${names('to')}.` }

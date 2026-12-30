@@ -21,11 +21,11 @@ export async function save(studio, what) {
 }
 
 async function fileOf(studio, what) {
-  const { atlas, map, project } = studio
-  if (what === 'text') return { name: `${slug(project.name)}-architecture.md`, text: architectureOf(studio) }
+  const { atlas, map } = studio
+  if (what === 'text') return { name: `${slug(studio.title)}-architecture.md`, text: architectureOf(studio) }
   if (what === 'changes') return { name: `${slug(studio.compare.title)}.md`, text: markdownOf({ compare: studio.compare, atlas, book: studio.book, felt: studio.felt }) }
   if (what === 'flow') return { name: `${slug(studio.openFlow.title)}.md`, text: flowText(studio, studio.openFlow) }
-  const name = slug(`${project.name} ${map.here === '' ? 'architecture' : titleOf(atlas, map.here)}`)
+  const name = slug(`${studio.title} ${map.here === '' ? 'architecture' : titleOf(atlas, map.here)}`)
   if (what === 'svg') return { name: `${name}.svg`, text: svgOf(studio) }
   const picture = document.createElement('canvas')
   shoot(studio, picture, 2)
@@ -98,9 +98,9 @@ export function mermaidOf(studio, folder = '') {
 
 // architectureOf writes the project's architecture as a document: what is on the map, in words.
 export function architectureOf(studio) {
-  const { atlas, book, project } = studio
+  const { atlas, book } = studio
   const { root } = atlas
-  const out = [`# Architecture of ${project.name}`, '']
+  const out = [`# Architecture of ${studio.title}`, '']
   const { text } = aboutOf(atlas, '')
   if (text) out.push(text, '')
   out.push(`${root.files.toLocaleString('en')} files, ${root.lines.toLocaleString('en')} lines. ${studio.state?.commit ? `Read at commit \`${studio.state.commit.slice(0, 10)}\`${studio.state.now ? ', with what was not committed yet' : ''}.` : ''}`, '', mermaidOf(studio, ''), '## Parts', '')

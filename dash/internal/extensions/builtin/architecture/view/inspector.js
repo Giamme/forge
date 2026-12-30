@@ -9,6 +9,7 @@ import { languagesOf, OFFERS } from '../map/sorts.js'
 import { wayBetween } from '../map/ways.js'
 import { baseOf, dirOf } from '../read/resolve.js'
 import { groupPane, pairs } from './group.js'
+import { membersOf, whoseOf } from './members.js'
 import { pictureOf } from './pictures.js'
 import { reached, reachKey } from './reached.js'
 import { absent, atStop, overTime } from './story.js'
@@ -315,6 +316,7 @@ export class Inspector {
         ${only ? html`<p class="ruled"><fd-icon name="shield-check" size="14"></fd-icon><span>${sentence(studio, ruleWords(atlas, only))}</span></p>` : nothing}
         ${!only && users.length && !readOnly ? html`<div class="keys"><button type="button" class="fd-key" data-size="small" @click=${() => studio.only(users[0].part, id)}><fd-icon name="shield-check" size="13"></fd-icon>Only ${titleOf(atlas, users[0].part)} may use it</button></div>` : nothing}
       </div>
+      ${whoseOf(studio, id)}
       ${this.uses(id, 'to', 'Used by')}
       ${this.section('Where', evidence(studio, one.at.map((at) => ({ ...at, side: one.was === 'gone' ? 'before' : 'after' }))), { count: one.at.length })}`
   }
@@ -352,12 +354,15 @@ export class Inspector {
     const { root } = atlas
     const systems = atlas.outside().filter((one) => one.sort !== 'package')
     const used = root.parts.length > 1 ? this.mostUsed() : []
+    const { system } = studio
     const bare = !desk.book.there
     const lines = linesOf(studio, root)
     return html`
-      <header class="who"><span class="picture"><fd-icon name="boxes" size="18"></fd-icon></span><b class="name">${studio.project.name}</b><small class="where">${broken(studio.project.root)}</small></header>
+      <header class="who"><span class="picture"><fd-icon name=${system ? 'network' : 'boxes'} size="18"></fd-icon></span>${system
+        ? html`${studio.fields.field({ of: 'title', label: 'The system’s name', kind: 'name', text: studio.title, needed: true, readOnly, keep: (said) => studio.say('Name the system', [[['title'], said]]) })}<small class="where">${broken(`${desk.home.name}/docs/architecture/system.json`)}</small>`
+        : html`<b class="name">${studio.project.name}</b><small class="where">${broken(studio.project.root)}</small>`}</header>
       <div class="pad">
-        ${this.words(aboutOf(atlas, ''), ['about'], { said: book.about || undefined, name: 'What the project is' })}
+        ${this.words(aboutOf(atlas, ''), ['about'], { said: book.about || undefined, name: system ? 'What the system is' : 'What the project is' })}
         <p class="facts"><span>${plural(root.files, 'file')}</span>${lines ? html`<span>${lines}</span>` : nothing}</p>
         ${this.languages(root)}
         ${studio.state?.away
@@ -371,7 +376,8 @@ export class Inspector {
               ${talkKey(studio, 'Write the map', 'Read this project and write its map: name the main parts, say what each is for in a sentence, put them in layers, and note the rules the code already follows.', { variant: 'primary' })}</div>`
           : nothing}
       </div>
-      ${desk.book.broken ? html`<p class="ruled pad"><fd-icon name="warning" size="14"></fd-icon><span>docs/architecture/map.json can’t be read: ${desk.book.broken}. The map shows what it held before.</span></p>` : nothing}
+      ${desk.book.broken ? html`<p class="ruled pad"><fd-icon name="warning" size="14"></fd-icon><span>docs/architecture/${desk.book.file} can’t be read: ${desk.book.broken}. The map shows what it held before.</span></p>` : nothing}
+      ${system ? this.section('Repositories', membersOf(studio), { count: desk.members.length }) : nothing}
       ${this.layers()}
       ${this.rules()}
       ${systems.length ? this.section('Talks to', html`${this.some('systems', systems, (one) => partKey(studio, one.id, { note: plural(new Set(one.at.map(({ path }) => path)).size, 'file') }), 10)}`, { count: systems.length }) : nothing}

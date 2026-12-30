@@ -53,9 +53,10 @@ export const COMMANDS = [
   { id: 'groups', title: 'Group the parts of crowded folders', icon: 'group', keys: 'J', group: 'The map', when: shown, on: (studio) => studio.view.groups, run: (studio) => studio.set({ groups: !studio.view.groups }) },
   { id: 'every', title: 'Show every road, not only the main ones', icon: 'waypoints', keys: 'A', group: 'The map', when: shown, on: (studio) => studio.view.every, run: (studio) => studio.set({ every: !studio.view.every }) },
   { id: 'minimap', title: 'Show the small map', icon: 'map', keys: 'M', group: 'The map', when: shown, on: (studio) => studio.view.minimap, run: (studio) => studio.set({ minimap: !studio.view.minimap }) },
+  { id: 'system', title: 'See the system it belongs to', icon: 'network', keys: 'S', group: 'The map', when: (studio) => shown(studio) && !studio.home, on: (studio) => !!studio.system, run: (studio) => studio.turn(studio.system ? null : true) },
   { id: 'rescan', title: 'Scan the project again', icon: 'refresh-cw', keys: 'R', group: 'The map', when: (studio) => !!studio.desk, run: (studio) => studio.refresh({ said: true }) },
 
-  { id: 'compare', title: 'Compare two versions', icon: 'git-compare', keys: 'C', group: 'What changed', when: shown, run: (studio) => studio.ask('two') },
+  { id: 'compare', title: 'Compare two versions', icon: 'git-compare', keys: 'C', group: 'What changed', when: shown, run: (studio) => (studio.system ? studio.tab('changes') : studio.ask('two')) },
   { id: 'side', title: 'Before, both, after', icon: 'columns', keys: 'B', group: 'What changed', when: compared, run: (studio) => {
     studio.compare.show = SHOWS[(SHOWS.indexOf(studio.compare.show) + 1) % 3]
     studio.draw()
@@ -68,8 +69,8 @@ export const COMMANDS = [
   { id: 'next', title: 'The next change, finding or step', icon: 'arrow-down', keys: 'N', group: 'What changed', when: shown, run: (studio) => step(studio, 1) },
   { id: 'last', title: 'The one before', icon: 'arrow-up', keys: 'Shift N', group: 'What changed', when: shown, run: (studio) => step(studio, -1) },
   { id: 'play', title: 'Play, or have it rest', icon: 'play', keys: 'K', group: 'What is picked', when: (studio) => !!studio.openFlow || studio.film.shown, run: (studio) => (studio.openFlow ? studio.play() : studio.film.toggle()) },
-  { id: 'grew', title: 'See how it grew', icon: 'history', keys: 'G', group: 'What changed', when: (studio) => shown(studio) && !studio.home, on: (studio) => studio.film.on, run: (studio) => (studio.film.on ? studio.film.leave() : studio.film.open()) },
-  { id: 'explain', title: 'Explain what changed', icon: 'sparkles', keys: 'E', group: 'What changed', when: (studio) => !!studio.compare && !studio.readOnly, run: (studio) => studio.talk(toExplain(studio.compare)) },
+  { id: 'grew', title: 'See how it grew', icon: 'history', keys: 'G', group: 'What changed', when: (studio) => shown(studio) && !studio.home && !studio.system, on: (studio) => studio.film.on, run: (studio) => (studio.film.on ? studio.film.leave() : studio.film.open()) },
+  { id: 'explain', title: 'Explain what changed', icon: 'sparkles', keys: 'E', group: 'What changed', when: (studio) => !!studio.compare && !studio.mute, run: (studio) => studio.talk(toExplain(studio.compare)) },
   { id: 'leave', title: 'Leave the comparison', icon: 'x', group: 'What changed', when: (studio) => studio.canLeave && !studio.film.on, run: (studio) => studio.leaveCompare() },
 
   { id: 'read', title: 'Read its code', icon: 'file-code', keys: 'Shift Enter', group: 'What is picked', when: (studio) => one(studio) && /file|thing/.test(studio.atlas.get(studio.picked[0]).kind), run: (studio) => studio.read(studio.picked[0]) },

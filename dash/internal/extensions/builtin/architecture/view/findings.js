@@ -6,7 +6,7 @@ import { KIND_TITLES, LEVEL_TITLES, acceptedOf } from '../map/health.js'
 import { today } from './story.js'
 import { evidence, mendKey, number, plural, sentence, talkKey } from './words.js'
 
-const ICONS = { rule: 'shield-alert', gap: 'phone-missed', cycle: 'refresh-cw', door: 'door-open', together: 'link', hub: 'orbit', long: 'file-text', alone: 'circle-dashed', unlisted: 'package', apart: 'git-fork', lost: 'unlink', layer: 'layers', stale: 'eraser' }
+const ICONS = { rule: 'shield-alert', gap: 'unplug', cycle: 'refresh-cw', door: 'door-open', together: 'link', hub: 'orbit', long: 'file-text', alone: 'circle-dashed', unlisted: 'package', apart: 'git-fork', lost: 'unlink', layer: 'layers', stale: 'eraser' }
 const FEW = 6 // of one kind are shown at once
 
 export class Findings {
@@ -32,7 +32,7 @@ export class Findings {
     const { files, unread } = studio.atlas.root
     render(
       html`<div class="fd-scroll list" @keydown=${(event) => this.down(event)}>
-        <div class="lead"><p>${all.length ? `${plural(all.length, 'finding')}. Each is a hint: look, mend it, or accept it.` : 'Nothing to mend was found.'}</p>${unread ? html`<p class="fd-caption">Found in the ${number(files - unread)} files that are read, of ${number(files)}.</p>` : nothing}</div>
+        <div class="lead"><p>${all.length ? `${plural(all.length, 'finding')}. Each is a hint: look, mend it, or accept it.` : 'Nothing to mend was found.'}</p>${studio.system ? html`<p class="fd-caption">Only what lies between the repositories. What is worth mending in one of them, its own map tells.</p>` : nothing}${unread ? html`<p class="fd-caption">Found in the ${number(files - unread)} files that are read, of ${number(files)}.</p>` : nothing}</div>
         ${Object.entries(LEVEL_TITLES).map(([level, title]) => {
           const own = all.filter((one) => one.level === level)
           if (!own.length) return nothing

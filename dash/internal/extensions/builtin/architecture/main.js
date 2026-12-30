@@ -33,6 +33,7 @@ import { Small } from './view/small.js'
 import { soon } from './view/soon.js'
 import { Studio } from './view/studio.js'
 import { Theirs } from './view/theirs.js'
+import { SHARED, systemsOf } from './system.js'
 
 const $ = (id) => document.getElementById(id)
 const hello = await forge.hello
@@ -150,6 +151,13 @@ Object.assign(studio, {
     }
     return studio.set({ layers: !studio.view.layers })
   },
+  // turn has the map show a system the project belongs to, true for the first of them, or null for the project again.
+  turn: (system) => studio.attempt(async () => {
+    const found = system === true ? (await systemsOf(forge, studio.project))[0] : system
+    if (system && !found) return studio.ask('system')
+    await enter(studio.project, found)
+    return undefined
+  }),
   // note says something over the map for a moment.
   note: (title, icon = 'check') => theirs.say(title, icon),
   tell: (step, word) => step && studio.note(`${word}: ${step.title}`, word === 'Undone' ? 'undo' : 'redo'),
@@ -234,7 +242,7 @@ function paint(what) {
     render(studio.film.strip(), $('film'))
     code.draw()
     speak()
-    $('map').setAttribute('aria-label', compare ? `The map: ${compare.title}. ${compare.headline}` : `The map of ${studio.project.name}: ${atlas.root.parts.length} parts`)
+    $('map').setAttribute('aria-label', compare ? `The map: ${compare.title}. ${compare.headline}` : `The map of ${studio.title}: ${atlas.root.parts.length} parts`)
   }
   moved()
   tell()
@@ -318,11 +326,11 @@ function speak() {
 }
 
 function head() {
-  const { readOnly, film } = studio
+  const { mute, film, system } = studio
   const compare = film.on ? null : studio.compare
   const now = studio.ref === 'now'
-  const label = now ? 'As it is now' : nameOfEnd(studio.ref, studio.ref)
-  const branch = now ? (studio.desk.last?.branch ?? '') : ''
+  const label = system ? studio.title : now ? 'As it is now' : nameOfEnd(studio.ref, studio.ref)
+  const branch = system ? (now ? 'on this computer' : 'as shared') : now ? (studio.desk.last?.branch ?? '') : ''
   const [from, to] = compare ? (compare.called ?? [nameOfEnd(compare.from, compare.one), compare.now ? 'now' : nameOfEnd(compare.to, compare.two)]) : []
   const { changes, findings } = { changes: compare?.changes?.filter((one) => one.weight >= 40).length ?? 0, findings: compare || film.on ? 0 : studio.findings.filter((one) => one.level === 'high').length }
   const count = { changes, health: findings }
@@ -331,15 +339,17 @@ function head() {
         ? html`<fd-icon name="git-compare" size="14"></fd-icon><b>${from}</b><fd-icon name="arrow-right" size="12"></fd-icon><span class="unseen"> to </span><b data-long>${to}</b>`
         : film.on
         ? html`<fd-icon name="history" size="14"></fd-icon><b data-long>${film.shown ? nameOf(film.stop) : 'How it grew'}</b>`
-        : html`<fd-icon name=${now ? 'map' : 'git-branch'} size="14"></fd-icon><b ?data-long=${!now}>${label}</b>${branch ? html`<small>${branch}</small>` : nothing}`}<span class="unseen">, choose another version</span><fd-icon name="chevrons-up-down" size="13"></fd-icon></button>
-      ${readOnly ? html`<fd-badge>look only</fd-badge>` : nothing}
+        : html`<fd-icon name=${system ? 'network' : now ? 'map' : 'git-branch'} size="14"></fd-icon><b ?data-long=${system || !now}>${label}</b>${branch ? html`<small>${branch}</small>` : nothing}`}<span class="unseen">, choose another version</span><fd-icon name="chevrons-up-down" size="13"></fd-icon></button>
+      ${mute || studio.readOnly ? html`<fd-badge title=${studio.desk.locked || nothing}>look only</fd-badge>` : nothing}
     </div>
     <div class="tabs"><fd-segmented label="What to see of the project" .options=${Object.entries(TABS).map(([value, title]) => ({ value, title: count[value] ? `${title} ${count[value]}` : title }))} .value=${studio.view.tab} @change=${({ detail }) => studio.tab(detail.value)}></fd-segmented></div>`
 }
 
 // versions offers what else the map can show: a branch, a tag, or any commit.
 async function versions(at) {
+  if (studio.system) return versionsOfAll(at)
   await studio.attempt(async () => {
+    const systems = studio.home ? [] : await systemsOf(forge, studio.project).catch(() => []) // the map does without them
     const refs = await studio.desk.refs()
     const look = (ref) => () => studio.attempt(() => studio.load(ref))
     const rows = (kind, icon, most) => refs.filter((one) => one.kind === kind && !one.name.startsWith('forge/')).slice(0, most).map((one) => ({ title: one.name, icon, checked: studio.ref === one.name, run: look(one.name) }))
@@ -361,8 +371,23 @@ async function versions(at) {
           await look(value.trim())()
         }
       }) },
+      ...(studio.home ? [] : [null, ...systems.map((one) => ({ title: `The system ${one.title}`, icon: 'network', run: () => studio.turn(one) })), ...(systems.some((one) => one.own) || studio.mute ? [] : [{ title: 'Make a system of several repositories …', icon: 'plus', run: () => studio.ask('system') }])]),
     ])
   })
+  return undefined
+}
+// versionsOfAll does so for a system: its repositories as they are shared, or as they are here.
+function versionsOfAll(at) {
+  const { compare, project, readOnly } = studio
+  const look = (ref) => () => studio.attempt(() => studio.load(ref))
+  return forge.menu(at, [
+    ...(compare ? [{ title: 'Leave the comparison', icon: 'x', run: () => studio.leaveCompare() }, null] : []),
+    { title: 'As its repositories are shared', icon: 'cloud', checked: studio.ref === SHARED && !compare, run: look(SHARED) },
+    { title: 'As they are on this computer', icon: 'laptop', checked: studio.ref === 'now' && !compare, run: look('now') },
+    null,
+    { title: 'Its repositories …', icon: 'network', disabled: readOnly, run: () => studio.ask('system') },
+    { title: `Back to ${project.name}`, icon: 'arrow-left', run: () => studio.turn(null) },
+  ])
 }
 
 // missing is what the page shows when there is no map: why, and what to do.
@@ -374,7 +399,7 @@ function missing() {
   if (atlas) return atlas.root.parts.length ? nothing : say('waypoints', 'No code to map yet', 'The map reads JavaScript, TypeScript, Go, Python, Rust, Java, C#, Ruby, PHP and twenty more. It shows here with the first files.', again('Scan again'))
   if (problem) return say(problem.icon, problem.title, problem.text, again('Try again'))
   if (studio.fresh) return nothing
-  return say('waypoints', `Reading ${project.name}`, 'The first time every file is read once. After that only what changed.', html`<fd-progress .value=${work?.share ?? null} label="Reading the project"></fd-progress>`)
+  return say(studio.system ? 'network' : 'waypoints', `Reading ${studio.title}`, studio.system ? 'Each of its repositories is read once. After that only what changed.' : 'The first time every file is read once. After that only what changed.', html`<fd-progress .value=${work?.share ?? null} label="Reading the project"></fd-progress>`)
 }
 
 // ---- the pointer on the map
@@ -440,7 +465,7 @@ function actions() {
     key('compare', { label: 'Compare', title: 'Compare two versions' }),
     key('rescan'),
     { id: 'save', title: 'Take the map along', icon: 'download', menu: saves(studio).map(({ title, icon, disabled }, i) => ({ id: `save-${['png', 'svg', 'mermaid', 'text'][i]}`, title, icon, disabled })) },
-    { id: 'run', title: 'Start a run on what is picked', icon: 'rocket', label: 'Start a run', disabled: studio.readOnly, primary: true },
+    { id: 'run', title: 'Start a run on what is picked', icon: 'rocket', label: 'Start a run', disabled: studio.mute, primary: true },
   ]
 }
 
@@ -492,12 +517,16 @@ document.addEventListener('keydown', (event) => {
   }
 })
 
+// placeKey is what the place one was at goes by: that of a project, or of a system.
+const placeKey = (project, system) => (system ? `system ${system.repo}` : project.id)
+
 // ---- what the page keeps: how it was looked at, where one was in each project, and the panes
 
 const keepSoon = soon(() => {
   const { project, view } = studio
   if (!project || !studio.atlas) return
-  if (!studio.compare) kept.places = Object.fromEntries([[project.id, map.anchor()], ...Object.entries(kept.places).filter(([id]) => id !== project.id)].slice(0, 30))
+  const own = placeKey(project, studio.system)
+  if (!studio.compare) kept.places = Object.fromEntries([[own, map.anchor()], ...Object.entries(kept.places).filter(([id]) => id !== own)].slice(0, 30))
   if (view.solid && !map.camera.flat) kept.camera = { yaw: Number(map.camera.yaw.toFixed(3)), tilt: Number(map.camera.tilt.toFixed(3)) }
   once('state', { state: { ...kept, view } }, forge.state.set)
 }, 600)
@@ -537,28 +566,34 @@ const ended = () => studio.attempt(async () => {
 
 async function begin(project, context = null) {
   if (project?.id !== studio.project?.id || (!studio.atlas && !studio.problem)) {
-    for (const list of [...Object.values(lists), inspector]) list.fresh()
-    // Where one was the last time; the map may be there before its files were read, and stays where one goes then.
-    const at = project && kept.places[project.id]
-    let there = false
-    const first = () => {
-      there = true
-      if (at && studio.atlas.get(at.id)) map.hold(at)
-      else map.fit('', { smooth: false })
-    }
-    await studio.open(project, { first })
+    await enter(project)
     if (!project || project.missing) return
-    forge.files.watch({ folder: FOLDER }).catch(() => {}) // the folder comes with the first word that is written
-    if (studio.atlas && !studio.compare && !there) {
-      room()
-      // One may have been in a file, which is opened for that.
-      const file = at && fileOf(at.id)
-      if (file && studio.atlas.get(file)?.kind === 'file') await studio.enter([file], { smooth: false })
-      first()
-    }
   }
   await arrivals.show(context)
   ended()
+}
+
+// enter shows a project from the start, or a system it belongs to.
+async function enter(project, system = null) {
+  for (const list of [...Object.values(lists), inspector]) list.fresh()
+  // Where one was the last time; the map may be there before its files were read, and stays where one goes then.
+  const at = project && kept.places[placeKey(project, system)]
+  let there = false
+  const first = () => {
+    there = true
+    if (at && studio.atlas.get(at.id)) map.hold(at)
+    else map.fit('', { smooth: false })
+  }
+  await studio.open(project, { first, system })
+  if (!project || project.missing) return
+  forge.files.watch({ folder: FOLDER }).catch(() => {}) // the folder comes with the first word that is written
+  if (studio.atlas && !studio.compare && !there) {
+    room()
+    // One may have been in a file, which is opened for that.
+    const file = at && fileOf(at.id)
+    if (file && studio.atlas.get(file)?.kind === 'file') await studio.enter([file], { smooth: false })
+    first()
+  }
 }
 
 // next has things done one after the other: what one asks for while a project is read waits until it is there. Another
@@ -598,11 +633,11 @@ if (scoped) {
 // What another page, an AI or an editor wrote shows at once: the file says it, or the steps, whichever is heard first.
 const reread = () => studio.attempt(async () => {
   if (!studio.desk) return
-  if ((await studio.desk.book.read()) && studio.atlas) studio.use()
+  if ((await studio.desk.reread()) && studio.atlas) studio.system ? await studio.told(studio.desk) : studio.use()
   else studio.draw()
 })
 forge.on('files.changed', reread)
-forge.on('store.changed', ({ key }) => (key === 'steps' ? reread() : key === 'ended' && ended()))
+forge.on('store.changed', ({ key }) => (key === 'steps' || key === 'system steps' ? reread() : key === 'ended' && ended()))
 forge.on('bus.message', ({ topic, data }) => topic === 'done' && studio.attempt(() => theirs.take(data)))
 forge.on('theme.changed', (theme) => {
   drawnAt(theme)

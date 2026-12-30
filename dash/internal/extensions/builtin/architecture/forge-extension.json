@@ -82,7 +82,8 @@
         "properties": {
           "path": { "type": "string", "description": "One folder, by its path. Left out: the whole project", "minLength": 1, "maxLength": 1000 },
           "depth": { "type": "integer", "description": "How many folders deep to tell, 2 when left out", "minimum": 1, "maximum": 6 },
-          "ref": { "type": "string", "description": "A branch, a tag or a commit. Left out: the project as it stands on the disk, with what is not committed yet", "minLength": 1, "maxLength": 250 }
+          "ref": { "type": "string", "description": "A branch, a tag or a commit. Left out: the project as it stands on the disk, with what is not committed yet", "minLength": 1, "maxLength": 250 },
+          "system": { "type": "boolean", "description": "Of the whole system this project belongs to, and not of the project alone: a path then begins with the repository it is in" }
         }
       }
     },
@@ -95,7 +96,8 @@
         "type": "object",
         "properties": {
           "path": { "type": "string", "description": "A part, by its path or its name on the map: services/api, Orders, PostgreSQL. A function or a class as path#name, such as src/store.ts#Store.save, by one of its lines as path:line, or by its name alone where only one is called so", "minLength": 1, "maxLength": 1000 },
-          "ref": { "type": "string", "description": "A branch, a tag or a commit. Left out: the project as it stands on the disk, with what is not committed yet", "minLength": 1, "maxLength": 250 }
+          "ref": { "type": "string", "description": "A branch, a tag or a commit. Left out: the project as it stands on the disk, with what is not committed yet", "minLength": 1, "maxLength": 250 },
+          "system": { "type": "boolean", "description": "Of the whole system this project belongs to, and not of the project alone: a path then begins with the repository it is in" }
         },
         "required": ["path"]
       }
@@ -110,7 +112,8 @@
         "properties": {
           "from": { "type": "string", "description": "A part, by its path or its name on the map: services/api, Orders, PostgreSQL", "minLength": 1, "maxLength": 1000 },
           "to": { "type": "string", "description": "The other part, by its path or its name", "minLength": 1, "maxLength": 1000 },
-          "ref": { "type": "string", "description": "A branch, a tag or a commit. Left out: the project as it stands on the disk, with what is not committed yet", "minLength": 1, "maxLength": 250 }
+          "ref": { "type": "string", "description": "A branch, a tag or a commit. Left out: the project as it stands on the disk, with what is not committed yet", "minLength": 1, "maxLength": 250 },
+          "system": { "type": "boolean", "description": "Of the whole system this project belongs to, and not of the project alone: a path then begins with the repository it is in" }
         },
         "required": ["from", "to"]
       }
@@ -123,7 +126,8 @@
       "input": {
         "type": "object",
         "properties": {
-          "text": { "type": "string", "description": "What to look for, or the beginnings of its words", "minLength": 1, "maxLength": 200 }
+          "text": { "type": "string", "description": "What to look for, or the beginnings of its words", "minLength": 1, "maxLength": 200 },
+          "system": { "type": "boolean", "description": "Of the whole system this project belongs to, and not of the project alone: a path then begins with the repository it is in" }
         },
         "required": ["text"]
       }
@@ -137,7 +141,8 @@
         "type": "object",
         "properties": {
           "path": { "type": "string", "description": "Only in this folder", "minLength": 1, "maxLength": 1000 },
-          "most": { "type": "integer", "description": "How many at once, 20 when left out", "minimum": 1, "maximum": 60 }
+          "most": { "type": "integer", "description": "How many at once, 20 when left out", "minimum": 1, "maximum": 60 },
+          "system": { "type": "boolean", "description": "Of the whole system this project belongs to, and not of the project alone: a path then begins with the repository it is in" }
         }
       }
     },
@@ -154,7 +159,8 @@
           "branch": { "type": "string", "description": "A branch, against the one the others start from", "minLength": 1, "maxLength": 250 },
           "from": { "type": "string", "description": "The version to compare from: a branch, a tag or a commit", "minLength": 1, "maxLength": 250 },
           "to": { "type": "string", "description": "The version to compare to. Left out: what is there now, with what is not committed", "minLength": 1, "maxLength": 250 },
-          "direct": { "type": "boolean", "description": "Compare from and to as they are, and not from where the two parted" }
+          "direct": { "type": "boolean", "description": "Compare from and to as they are, and not from where the two parted" },
+          "system": { "type": "boolean", "description": "Of the whole system this project belongs to, and not of the project alone: a path then begins with the repository it is in" }
         }
       }
     },
@@ -167,7 +173,8 @@
         "type": "object",
         "properties": {
           "from": { "type": "string", "description": "An address, a page, a command or a message, or a part of its name: POST /orders. Or a function, as path#name. Left out: the list of all places where something comes in", "minLength": 1, "maxLength": 1000 },
-          "ref": { "type": "string", "description": "A branch, a tag or a commit. Left out: the project as it stands on the disk, with what is not committed yet", "minLength": 1, "maxLength": 250 }
+          "ref": { "type": "string", "description": "A branch, a tag or a commit. Left out: the project as it stands on the disk, with what is not committed yet", "minLength": 1, "maxLength": 250 },
+          "system": { "type": "boolean", "description": "Of the whole system this project belongs to, and not of the project alone: a path then begins with the repository it is in" }
         }
       }
     },
@@ -185,7 +192,8 @@
           "branch": { "type": "string", "description": "A branch, against the one the others start from", "minLength": 1, "maxLength": 250 },
           "from": { "type": "string", "description": "The version to compare from: a branch, a tag or a commit", "minLength": 1, "maxLength": 250 },
           "to": { "type": "string", "description": "The version to compare to. Left out: what is there now, with what is not committed", "minLength": 1, "maxLength": 250 },
-          "direct": { "type": "boolean", "description": "Compare from and to as they are, and not from where the two parted" }
+          "direct": { "type": "boolean", "description": "Compare from and to as they are, and not from where the two parted" },
+          "system": { "type": "boolean", "description": "Of the whole system this project belongs to, and not of the project alone: a path then begins with the repository it is in" }
         }
       }
     },
@@ -210,7 +218,20 @@
         "type": "object",
         "properties": {
           "kind": { "type": "string", "description": "Only one kind: rule goes against a rule or the layers, layer is a part in no layer, cycle a circle, door a package that reaches past what another exports, together files that change together, hub a part most others lean on, long a very long file, alone a file nothing uses, unlisted a package in no manifest, lost an import that leads nowhere, stale words on the map for what is gone", "enum": ["rule", "layer", "cycle", "door", "together", "hub", "long", "alone", "unlisted", "lost", "stale"] },
-          "small": { "type": "boolean", "description": "Tell the small things too" }
+          "small": { "type": "boolean", "description": "Tell the small things too" },
+          "system": { "type": "boolean", "description": "Of the whole system this project belongs to, and not of the project alone: a path then begins with the repository it is in" }
+        }
+      }
+    },
+    "system": {
+      "title": "Read the system",
+      "description": "The system this project belongs to, several repositories read as one: which ones and at which branch, what one calls, imports or sends of another, and the calls that nobody answers. Read it before you change something that another repository uses, such as an address or a shared package. The other tools tell of all of it with system.",
+      "handler": "page",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "ref": { "type": "string", "enum": ["shared", "now"], "description": "shared, when left out: each repository at the branch its others start from, as of the last git fetch. now: as they are on this computer" }
         }
       }
     },
@@ -245,7 +266,8 @@
           "branch": { "type": "string", "description": "A branch, against the one the others start from", "minLength": 1, "maxLength": 250 },
           "from": { "type": "string", "description": "The version to compare from: a branch, a tag or a commit", "minLength": 1, "maxLength": 250 },
           "to": { "type": "string", "description": "The version to compare to. Left out: what is there now, with what is not committed", "minLength": 1, "maxLength": 250 },
-          "direct": { "type": "boolean", "description": "Compare from and to as they are, and not from where the two parted" }
+          "direct": { "type": "boolean", "description": "Compare from and to as they are, and not from where the two parted" },
+          "system": { "type": "boolean", "description": "Of the whole system this project belongs to, and not of the project alone: a path then begins with the repository it is in" }
         }
       }
     },
@@ -258,26 +280,28 @@
         "type": "object",
         "properties": {
           "about": { "type": "string", "description": "What the whole project is, in two or three sentences", "maxLength": 2000 },
-          "parts": {
-            "type": "array",
-            "description": "The parts",
-            "minItems": 1,
-            "maxItems": 80,
-            "items": {
-              "type": "object",
-              "properties": {
-                "path": { "type": "string", "description": "The part, by its path", "minLength": 1, "maxLength": 1000 },
-                "about": { "type": "string", "description": "What it is for. Empty takes the words away", "maxLength": 1000 },
-                "title": { "type": "string", "description": "What people call it, where the folder's own name does not say it. Empty takes the name away", "maxLength": 80 },
-                "icon": { "type": "string", "description": "A line icon for a folder, by its name at lucide.dev, such as database, server, globe, lock, mail, shopping-cart, truck, terminal, cpu, wrench. Empty takes it away", "maxLength": 40 },
-                "layer": { "type": "string", "description": "The layer it is in, by its name. Empty takes it out", "maxLength": 80 }
-              },
-              "required": ["path"]
-            }
-          }
+          "parts": { "type": "array", "description": "The parts", "minItems": 1, "maxItems": 80, "items": { "type": "object", "properties": { "path": { "type": "string", "description": "The part, by its path", "minLength": 1, "maxLength": 1000 }, "about": { "type": "string", "description": "What it is for. Empty takes the words away", "maxLength": 1000 }, "title": { "type": "string", "description": "What people call it, where the folder's own name does not say it. Empty takes the name away", "maxLength": 80 }, "icon": { "type": "string", "description": "A line icon for a folder, by its name at lucide.dev, such as database, server, globe, lock, mail, shopping-cart, truck, terminal, cpu, wrench. Empty takes it away", "maxLength": 40 }, "layer": { "type": "string", "description": "The layer it is in, by its name. Empty takes it out", "maxLength": 80 } }, "required": ["path"] } },
+          "system": { "type": "boolean", "description": "Of the whole system this project belongs to, and not of the project alone: a path then begins with the repository it is in" }
         }
       },
       "changes": "document"
+    },
+    "set_system": {
+      "title": "Say which repositories make a system",
+      "description": "Puts several repositories on one map, or changes which ones: they are kept in docs/architecture/system.json of this project, and its other projects in the app are read, not changed. Ask the user which ones belong together unless it is plain. services says which repository a service is that the code only calls by a name; system lists those nobody knows.",
+      "handler": "page",
+      "timeout": 300,
+      "changes": "document",
+      "input": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string", "description": "What the system is called. A new one needs it", "minLength": 1, "maxLength": 80 },
+          "about": { "type": "string", "description": "What it does as a whole, in a sentence or two", "maxLength": 2000 },
+          "add": { "type": "array", "maxItems": 60, "description": "Repositories to take in, or to change. A new system has this project by itself", "items": { "type": "object", "properties": { "repository": { "type": "string", "description": "The name of a project of the app, or the address it is cloned from, github.com/tea/shop", "minLength": 1, "maxLength": 400 }, "name": { "type": "string", "description": "Its folder on the map. Left out: its own name, without what all of them begin with", "pattern": "^[^\\s/][^/\\n]*$", "maxLength": 80 }, "branch": { "type": "string", "description": "The branch it is shown at. Left out: the one its others start from; empty: that one again", "maxLength": 250 } }, "required": ["repository"] } },
+          "remove": { "type": "array", "maxItems": 60, "description": "Those to take out, by their folder on the map", "items": { "type": "string", "minLength": 1, "maxLength": 80 } },
+          "services": { "type": "object", "description": "Service to repository, by its folder on the map; empty for one that is none of them", "additionalProperties": { "type": "string", "maxLength": 80 } }
+        }
+      }
     },
     "set_layers": {
       "title": "Set the layers",
@@ -287,20 +311,8 @@
       "input": {
         "type": "object",
         "properties": {
-          "layers": {
-            "type": "array",
-            "description": "The layers, the top one first",
-            "maxItems": 12,
-            "items": {
-              "type": "object",
-              "properties": {
-                "title": { "type": "string", "description": "Its name, such as Pages, Rules of the business, Storage", "minLength": 1, "maxLength": 60 },
-                "about": { "type": "string", "description": "What belongs in it, in a sentence", "maxLength": 400 },
-                "parts": { "type": "array", "description": "What is in it, by path. A folder takes all it holds along, and a part of it may be named in another layer", "items": { "type": "string", "minLength": 1, "maxLength": 1000 }, "maxItems": 200 }
-              },
-              "required": ["title"]
-            }
-          }
+          "layers": { "type": "array", "description": "The layers, the top one first", "maxItems": 12, "items": { "type": "object", "properties": { "title": { "type": "string", "description": "Its name, such as Pages, Rules of the business, Storage", "minLength": 1, "maxLength": 60 }, "about": { "type": "string", "description": "What belongs in it, in a sentence", "maxLength": 400 }, "parts": { "type": "array", "description": "What is in it, by path. A folder takes all it holds along, and a part of it may be named in another layer", "items": { "type": "string", "minLength": 1, "maxLength": 1000 }, "maxItems": 200 } }, "required": ["title"] } },
+          "system": { "type": "boolean", "description": "Of the whole system this project belongs to, and not of the project alone: a path then begins with the repository it is in" }
         },
         "required": ["layers"]
       },
@@ -319,7 +331,8 @@
           "only": { "type": "string", "description": "The one part that may use the other", "minLength": 1, "maxLength": 1000 },
           "to": { "type": "string", "description": "What only that part may use", "minLength": 1, "maxLength": 1000 },
           "why": { "type": "string", "description": "The reason, for the person who breaks it one day", "minLength": 1, "maxLength": 600 },
-          "remove": { "type": "string", "description": "A rule to drop, by its id", "minLength": 1, "maxLength": 80 }
+          "remove": { "type": "string", "description": "A rule to drop, by its id", "minLength": 1, "maxLength": 80 },
+          "system": { "type": "boolean", "description": "Of the whole system this project belongs to, and not of the project alone: a path then begins with the repository it is in" }
         }
       },
       "changes": "document"
@@ -335,24 +348,10 @@
           "id": { "type": "string", "description": "The flow to change. Left out: a new one", "minLength": 1, "maxLength": 80 },
           "title": { "type": "string", "description": "What it follows, such as Paying an order", "minLength": 1, "maxLength": 80 },
           "about": { "type": "string", "description": "In a sentence: what sets it off and what is there at its end", "maxLength": 400 },
-          "steps": {
-            "type": "array",
-            "description": "The steps, in their order",
-            "minItems": 1,
-            "maxItems": 40,
-            "items": {
-              "type": "object",
-              "properties": {
-                "from": { "type": "string", "description": "Where the step begins: the smallest part that does it, by path, or a function as path#name. Left out: from outside, such as a person or a clock", "minLength": 1, "maxLength": 1000 },
-                "to": { "type": "string", "description": "Where it goes: a part, a function as path#name, or something outside such as PostgreSQL", "minLength": 1, "maxLength": 1000 },
-                "says": { "type": "string", "description": "What happens, in one plain sentence", "minLength": 1, "maxLength": 300 },
-                "where": { "type": "string", "description": "The line that does it, as path:line", "minLength": 1, "maxLength": 1000 }
-              },
-              "required": ["to", "says"]
-            }
-          },
+          "steps": { "type": "array", "description": "The steps, in their order", "minItems": 1, "maxItems": 40, "items": { "type": "object", "properties": { "from": { "type": "string", "description": "Where the step begins: the smallest part that does it, by path, or a function as path#name. Left out: from outside, such as a person or a clock", "minLength": 1, "maxLength": 1000 }, "to": { "type": "string", "description": "Where it goes: a part, a function as path#name, or something outside such as PostgreSQL", "minLength": 1, "maxLength": 1000 }, "says": { "type": "string", "description": "What happens, in one plain sentence", "minLength": 1, "maxLength": 300 }, "where": { "type": "string", "description": "The line that does it, as path:line", "minLength": 1, "maxLength": 1000 } }, "required": ["to", "says"] } },
           "way": { "type": "string", "description": "Take the steps from the code: the place where something comes in, or the function, that follow was asked about. Steps of your own are taken instead of these", "minLength": 1, "maxLength": 1000 },
-          "remove": { "type": "boolean", "description": "Delete the flow" }
+          "remove": { "type": "boolean", "description": "Delete the flow" },
+          "system": { "type": "boolean", "description": "Of the whole system this project belongs to, and not of the project alone: a path then begins with the repository it is in" }
         }
       },
       "changes": "document"
@@ -368,7 +367,8 @@
           "from": { "type": "string", "description": "The part that begins it, by its path", "minLength": 1, "maxLength": 1000 },
           "to": { "type": "string", "description": "The part it reaches", "minLength": 1, "maxLength": 1000 },
           "about": { "type": "string", "description": "How it reaches the other, in a sentence", "minLength": 1, "maxLength": 300 },
-          "remove": { "type": "boolean", "description": "Take a link away that was written down" }
+          "remove": { "type": "boolean", "description": "Take a link away that was written down" },
+          "system": { "type": "boolean", "description": "Of the whole system this project belongs to, and not of the project alone: a path then begins with the repository it is in" }
         },
         "required": ["from", "to"]
       },
@@ -389,7 +389,8 @@
           "branch": { "type": "string", "description": "A branch, against the one the others start from", "minLength": 1, "maxLength": 250 },
           "from": { "type": "string", "description": "The version to compare from: a branch, a tag or a commit", "minLength": 1, "maxLength": 250 },
           "to": { "type": "string", "description": "The version to compare to. Left out: what is there now, with what is not committed", "minLength": 1, "maxLength": 250 },
-          "direct": { "type": "boolean", "description": "Compare from and to as they are, and not from where the two parted" }
+          "direct": { "type": "boolean", "description": "Compare from and to as they are, and not from where the two parted" },
+          "system": { "type": "boolean", "description": "Of the whole system this project belongs to, and not of the project alone: a path then begins with the repository it is in" }
         },
         "required": ["text"]
       },
@@ -420,7 +421,8 @@
         "properties": {
           "finding": { "type": "string", "description": "The key of the finding, as health gives it", "minLength": 1, "maxLength": 2000 },
           "why": { "type": "string", "description": "The reason, for who reads the map later", "minLength": 1, "maxLength": 600 },
-          "remove": { "type": "boolean", "description": "Tell it again from now on" }
+          "remove": { "type": "boolean", "description": "Tell it again from now on" },
+          "system": { "type": "boolean", "description": "Of the whole system this project belongs to, and not of the project alone: a path then begins with the repository it is in" }
         },
         "required": ["finding"]
       },
@@ -433,7 +435,8 @@
       "input": {
         "type": "object",
         "properties": {
-          "steps": { "type": "integer", "description": "How many, 1 when left out", "minimum": 1, "maximum": 50 }
+          "steps": { "type": "integer", "description": "How many, 1 when left out", "minimum": 1, "maximum": 50 },
+          "system": { "type": "boolean", "description": "Of the whole system this project belongs to, and not of the project alone: a path then begins with the repository it is in" }
         }
       },
       "changes": "document"
@@ -462,7 +465,8 @@
           "branch": { "type": "string", "description": "A branch, against the one the others start from", "minLength": 1, "maxLength": 250 },
           "from": { "type": "string", "description": "The version to compare from: a branch, a tag or a commit", "minLength": 1, "maxLength": 250 },
           "to": { "type": "string", "description": "The version to compare to. Left out: what is there now, with what is not committed", "minLength": 1, "maxLength": 250 },
-          "direct": { "type": "boolean", "description": "Compare from and to as they are, and not from where the two parted" }
+          "direct": { "type": "boolean", "description": "Compare from and to as they are, and not from where the two parted" },
+          "system": { "type": "boolean", "description": "Of the whole system this project belongs to, and not of the project alone: a path then begins with the repository it is in" }
         }
       }
     }

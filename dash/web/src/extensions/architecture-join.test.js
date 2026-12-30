@@ -96,7 +96,19 @@ describe('what a system tells', () => {
     expect(headline(brings)).toContain('1 call without an answer')
     const mends = changesOf(atlasOf(good, wrong)).find(({ kind }) => kind === 'gap')
     expect([mends.was, mends.tone]).toEqual(['gone', 'good'])
+    // It is said whether the call went, or has its answer.
+    const answered = join({ shop: bad, pay: { ...PAY, 'src/refunds.js': express(['post', '/api/refunds/:id']) } })
+    const said = (after) => { const atlas = atlasOf(after, wrong); return [wordsOf(atlas, changesOf(atlas).find(({ kind }) => kind === 'gap').say), headline(atlas)] }
+    expect(said(good)[0]).toBe('shop no longer asks pay for what nothing answers: POST /api/refunds/{…}')
+    expect(said(answered)[0]).toBe('pay answers now what shop asks it for: POST /api/refunds/{…}')
+    expect(said(answered)[1]).toContain('1 call has its answer')
     expect(changesOf(atlasOf(wrong, wrong)).filter(({ kind }) => kind === 'gap')).toEqual([])
+  })
+  it('leaves what is wrong within one repository to its own map', () => {
+    const circle = { 'package.json': pack('tea-shop'), 'a/one.js': "import '../b/two.js'\n", 'b/two.js': "import '../a/one.js'\n", 'c/lone.js': 'export const c = 1\n' }
+    const alone = atlasOf(readProject(circle))
+    expect(findingsOf(alone).map(({ kind }) => kind)).toContain('cycle')
+    expect(findingsOf(atlasOf(join({ shop: circle, pay: PAY })))).toEqual([])
   })
   it('finds a package that is asked for in versions far apart', () => {
     const uses = (version) => ({ 'package.json': JSON.stringify({ name: 'x', dependencies: { '@tea/kit': version } }), 'src/a.js': "import '@tea/kit'\n" })
