@@ -1,1 +1,1 @@
-bf01e43	fix(architecture): look for coverage reports each time somebody asks
+fc931d9	fix(architecture): look for coverage reports each time somebody asks
