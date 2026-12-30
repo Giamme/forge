@@ -331,9 +331,6 @@ export function tokensIn(draft, path = draft.board.tokensPath ?? 'tokens.css') {
 // readCss reads the tokens of a stylesheet that is no file of a board, as one that somebody brings.
 export const readCss = (text, path = 'tokens.css') => readTokens([{ path, root: path, system: false, text, items: css.parse(text).items }], path, [[path, text]])
 
-// switchOf is how the file turns the dark on: 'media', or the attribute or class a page's root wears.
-export const switchOf = (items) => readTokens([{ path: '', root: '', system: false, text: '', items }], '', []).dark
-
 // ---- what a value comes to
 
 // stepsOf are the board's tokens of a kind that are plain lengths, in pixels: {name, n}.
@@ -354,7 +351,7 @@ export const isSaidIn = (token, mode) => token.says.some(({ key }) => key === ke
 
 const VAR = /var\(\s*(--[\w-]+)\s*/g
 // eachVar gives a value with what make says in the place of each var() in it: make gets its name and what stands in for it.
-export function eachVar(value, make) {
+function eachVar(value, make) {
   let out = ''
   let i = 0
   VAR.lastIndex = 0
@@ -494,6 +491,29 @@ export function setToken(draft, path, name, value, mode = 'base', { own = false,
   return addTo(draft, tokens, home, key, [[name, to]])
 }
 
+// setTokens gives many tokens other values in one go, each [name, value, mode]: what setToken does for each, but where a line
+// only gets another value it reads the sheets once for all of them.
+export function setTokens(draft, changes) {
+  const tokens = tokensIn(draft)
+  const edits = new Map()
+  const rest = []
+  for (const change of changes) {
+    const [name, value, mode = 'base'] = change
+    const token = tokens.list.find((one) => one.name === name)
+    const words = token?.says.filter((one) => one.key === keyOf(whenOf(mode)) && one.place.sheet.path === token.sheet) ?? []
+    const winner = strongest(words)
+    if (!winner || !css.isValue(value) || words.some(({ isHalf, raw, value: said }) => isHalf || raw !== said) || ringOf(tokens.list, name, value)) {
+      rest.push(change)
+      continue
+    }
+    const to = token.fn ? bareIn(tokens, token, value) : inForm(value, winner.value)
+    const all = words.filter((one) => one === winner || one.raw === winner.raw).map((one) => say(one, to))
+    edits.set(token.sheet, [...(edits.get(token.sheet) ?? []), ...all])
+  }
+  for (const [path, all] of edits) write(draft, path, all)
+  for (const [name, value, mode] of rest) setToken(draft, null, name, value, mode)
+}
+
 // addTo writes lines of a mode that the sheet does not say yet: to the end of its rules, or into one of their own.
 function addTo(draft, tokens, home, key, lines) {
   const there = tokens.places.filter((place) => place.key === key && (place.sheet.path === home || place.sheet.root === home))
@@ -535,7 +555,7 @@ export function addPlace(draft, tokens, path, when, lines) {
 }
 
 // wornLike gives what the root wears for a mode of a group: what the sheets say, or the like of it for a new one.
-export const wornLike = (tokens) => (group, name) => {
+const wornLike = (tokens) => (group, name) => {
   const names = tokens.groups.find(({ id }) => id === group)?.names ?? []
   const own = names.find((one) => one.name === name)?.worn[0]
   if (own) return own
@@ -722,7 +742,7 @@ const TAKES = /color$|^(background|border|outline|box-shadow|text-shadow|fill|st
 const SHADE = /url\((?:"[^"]*"|'[^']*'|[^)]*)\)|"[^"]*"|'[^']*'|#[0-9a-f]{3,8}(?![\w-])|(?<![\w-])(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(|(?<![\w.#-])[a-z]+(?![\w(-])/gi
 
 // shadesIn are the colours that a value writes out: [{start, end, text}]. One that is made of a token is none.
-export function shadesIn(value, named = true) {
+function shadesIn(value, named = true) {
   const list = []
   SHADE.lastIndex = 0
   for (let found = SHADE.exec(value); found; found = SHADE.exec(value)) {
@@ -773,10 +793,11 @@ function writtenColors(from, sheets) {
 export function rawColors(from) {
   const { sheets, list } = tokensOf(from.board ?? from)
   const found = Map.groupBy(writtenColors(from, sheets), ({ text }) => alikeOf(text))
+  const named = new Map(list.filter((token) => token.kind === 'color' && !namesIn(token.shows).length).map((token) => [alikeOf(token.shows), token.name]).reverse()) // of two the first one
   return [...found]
     .map(([alike, all]) => {
       const words = [...Map.groupBy(all, ({ text }) => text.toLowerCase())].sort((a, b) => b[1].length - a[1].length)
-      return { color: words[0][0], n: all.length, token: list.find((t) => t.kind === 'color' && !namesIn(t.shows).length && alikeOf(t.shows) === alike)?.name ?? null }
+      return { color: words[0][0], n: all.length, token: named.get(alike) ?? null }
     })
     .sort((a, b) => b.n - a.n)
 }

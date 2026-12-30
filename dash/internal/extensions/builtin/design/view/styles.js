@@ -7,11 +7,7 @@ import { tokensFile } from '../doc/links.js'
 import { resolve } from '../doc/tokens.js'
 
 const PARTS = { size: 'size', weight: 'weight', line: 'line height', family: 'typeface', slant: 'slant', tracking: 'letter spacing', case: 'capitals' }
-const LONG = ['font-size', 'font-weight', 'line-height', 'font-family', 'font-style']
 const WEIGHTS = [100, 200, 300, 400, 500, 600, 700, 800, 900]
-
-// valuesOf are what a text says to have a style: the style, and nothing of its own beside it.
-const valuesOf = (style) => ({ ...Object.fromEntries(LONG.map((name) => [name, null])), ...wornAs(style) })
 
 // styleRow is the text style of what is picked.
 export function styleRow({ fields, studio }) {
@@ -23,7 +19,7 @@ export function styleRow({ fields, studio }) {
   const other = isMixed ? [] : (on?.other ?? [])
   const wear = (name) => {
     const style = styles.find((one) => one.name === name)
-    if (style) fields.set(`Set it in ${style.title}`, valuesOf(style))
+    if (style) fields.set(`Set it in ${style.title}`, wornAs(style))
     else if (on) fields.set(`Let go of ${on.style.title}`, apartAs(on.style))
   }
   const key = (title, icon, run) => html`<button type="button" class="fd-tool" aria-label=${title} data-tip=${title} ?disabled=${readOnly} @click=${run}><fd-icon name=${icon} size="14"></fd-icon></button>`
@@ -48,7 +44,7 @@ async function makeStyle(studio, fields) {
   const parts = styleFrom(tokens, first)
   return studio.act(`New text style ${name.slice(7)}`, (draft) => {
     newStyle(draft, tokensFile(draft), name, parts)
-    studio.dress(draft, valuesOf({ name, tracking: parts.tracking, case: parts.case }), items)
+    studio.dress(draft, wornAs({ name, tracking: parts.tracking, case: parts.case }), items)
   })
 }
 

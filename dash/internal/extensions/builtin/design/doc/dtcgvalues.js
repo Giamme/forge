@@ -10,7 +10,7 @@ import { namesIn, resolve } from './tokens.js'
 const EASES = { linear: [0, 0, 1, 1], ease: [0.25, 0.1, 0.25, 1], 'ease-in': [0.42, 0, 1, 1], 'ease-out': [0, 0, 0.58, 1], 'ease-in-out': [0.42, 0, 0.58, 1] }
 const LINES = /^(solid|dashed|dotted|double|groove|ridge|outset|inset)$/
 const WEIGHTS = { thin: 100, hairline: 100, 'extra-light': 200, 'ultra-light': 200, light: 300, normal: 400, regular: 400, book: 400, medium: 500, 'semi-bold': 600, 'demi-bold': 600, bold: 700, 'extra-bold': 800, 'ultra-bold': 800, black: 900, heavy: 900, 'extra-black': 950, 'ultra-black': 950 }
-export const round = (n, digits = 5) => Number(n.toFixed(digits))
+const round = (n, digits = 5) => Number(n.toFixed(digits))
 export const isObject = (one) => !!one && typeof one === 'object' && !Array.isArray(one)
 
 // ---- a value of CSS as the format has it

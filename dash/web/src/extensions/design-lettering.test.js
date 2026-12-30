@@ -1,7 +1,7 @@
 // Text styles in Design: a whole way of setting text as one token, made from a text, given to others, changed, and let go of.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { apartAs, newStyle, readFont, setPart, styleFrom, styleNamed, styleOn, takeOn, textStyles, writeFont } from '../../../internal/extensions/builtin/design/doc/lettering.js'
-import { rulesOf } from '../../../internal/extensions/builtin/design/doc/style.js'
+import { apartAs, newStyle, readFont, setPart, styleFrom, styleNamed, styleOn, textStyles, wornAs, writeFont } from '../../../internal/extensions/builtin/design/doc/lettering.js'
+import { rulesOf, setStyle } from '../../../internal/extensions/builtin/design/doc/style.js'
 import { tokensOf } from '../../../internal/extensions/builtin/design/doc/tokens.js'
 import { studioOf } from './drawn-frame.js'
 
@@ -17,6 +17,7 @@ const styles = () => textStyles(tokensOf(on.board))
 const style = (title) => styles().find((one) => one.title === title)
 const view = () => on.studio.canvas.viewOf('home')
 const items = (...ids) => ids.map((id) => ({ view: view(), key: on.key(id), rules: rulesOf(view(), on.key(id)) }))
+const wear = (draft, ids, style) => items(...ids).forEach(({ view: on, key, rules }) => setStyle(draft, on, key, wornAs(style), null, rules))
 const change = (work) => on.board.change('A change', 'person', work)
 const tag = async (id) => (await on.text()).match(new RegExp(`<\\w+ id="${id}"[^>]*>`))[0]
 
@@ -67,10 +68,10 @@ describe('a part of a style', () => {
 
 describe('a text', () => {
   it('takes a style in one word, and what it said itself goes', async () => {
-    await change((draft) => takeOn(draft, items('name', 'plain'), style('title')))
+    await change((draft) => wear(draft, ['name', 'plain'], style('title')))
     expect(await tag('name')).toBe('<h1 id="name" style="letter-spacing: var(--type-title-tracking); font: var(--type-title)">')
     expect(await tag('plain')).toBe('<p id="plain" style="font: var(--type-title); letter-spacing: var(--type-title-tracking)">')
-    await change((draft) => takeOn(draft, items('name'), style('body')))
+    await change((draft) => wear(draft, ['name'], style('body')))
     expect(await tag('name')).toBe('<h1 id="name" style="font: var(--type-body)">')
   })
   it('says which one it has, and what it says over that', () => {

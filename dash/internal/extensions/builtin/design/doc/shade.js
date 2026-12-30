@@ -235,9 +235,14 @@ function mixed(space, one, other, part, seen) {
 // alikeOf is what several ways of saying one colour have in common: #fff, #FFFFFF, white and rgb(255 255 255) are one. What
 // sRGB does not hold, and what is no colour by itself, is known by its words.
 export function alikeOf(text) {
-  const shade = shadeOf(text)
-  return shade && isInside(shade) ? hexOf(shade) : String(text).trim().toLowerCase().replace(/\s+/g, ' ')
+  if (!likes.has(text)) {
+    if (likes.size > 4000) likes.clear()
+    const shade = shadeOf(text)
+    likes.set(text, shade && isInside(shade) ? hexOf(shade) : String(text).trim().toLowerCase().replace(/\s+/g, ' '))
+  }
+  return likes.get(text)
 }
+const likes = new Map() // a board says the same few colours over and over
 
 // ---- writing
 

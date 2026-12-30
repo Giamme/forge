@@ -9,7 +9,6 @@ import { SCHEME } from './modes.js'
 import { isStudio, studioSets } from './tokensstudio.js'
 
 export const VENDOR = 'io.github.giamme.forge'
-export const MEDIA = 'application/design-tokens+json'
 const RESOLVER = 'https://www.designtokens.org/schemas/2025.10/resolver.json'
 const VERSION = '2025.10'
 

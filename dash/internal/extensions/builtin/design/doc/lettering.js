@@ -3,7 +3,7 @@
 // and --type-title-case.
 import * as css from './css.js'
 import { slug } from './board.js'
-import { said, setStyle } from './style.js'
+import { said } from './style.js'
 import { resolve, setToken, tokensIn, unsetToken } from './tokens.js'
 
 const SIZE = /^[+-]?[\d.]+(px|rem|em|%|pt|vw|cqw)$|^(calc|clamp|min|max)\(/i
@@ -96,6 +96,7 @@ function followUp(draft, name, part) {
 
 // wornAs are the values of an element that has a text style: what it said itself of the same things goes.
 export const wornAs = (style) => ({
+  ...Object.fromEntries(['size', 'weight', 'line', 'family', 'slant'].map((part) => [STYLES[part], null])),
   font: `var(${style.name})`,
   'letter-spacing': style.tracking === null ? null : `var(${style.name}-tracking)`,
   'text-transform': style.case === null ? null : `var(${style.name}-case)`,
@@ -130,9 +131,6 @@ export function styleOn(tokens, rules) {
   // Something else of a stronger rule says all of it: the style does not show.
   return other.length >= 4 && ['size', 'weight', 'line', 'family'].every((part) => other.includes(part)) ? null : { style, other }
 }
-
-// takeOn gives elements a text style, and takeOff has them look as they do without it. Each is {view, key, rules}.
-export const takeOn = (draft, items, style) => items.forEach(({ view, key, rules }) => setStyle(draft, view, key, { ...Object.fromEntries(['size', 'weight', 'line', 'family', 'slant'].map((part) => [STYLES[part], null])), ...wornAs(style) }, null, rules))
 
 const round = (n, digits) => String(Number(n.toFixed(digits)))
 

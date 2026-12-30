@@ -7,7 +7,7 @@ import { keyOf, whenOf } from './modes.js'
 import { fromScss } from './scss.js'
 import { alikeOf } from './shade.js'
 import { fromTailwind, toConfig, toTheme } from './tailwind.js'
-import { addTokens, kindOf, namesIn, noteFor, readCss, resolve, setAbout, setToken, tokensIn } from './tokens.js'
+import { addTokens, kindOf, namesIn, noteFor, readCss, resolve, setAbout, setToken, setTokens, tokensIn } from './tokens.js'
 
 export const FORMS = {
   dtcg: 'Design tokens',
@@ -104,8 +104,9 @@ export function compare(now, coming) {
     const lost = [...new Set(values.flatMap((value) => namesIn(value.replace(/var\(\s*--[\w-]+\s*,/g, '('))))].filter((name) => !theirs.has(name) && !byName.has(name))
     const said = (key) => (key === 'dark' || key === 'light' ? was?.[key] : was?.modes[key]) ?? null
     const modes = Object.keys(token.modes).filter((key) => !isSame(token.modes[key], said(key)) && !(said(key) === null && isSame(token.modes[key], token.value ?? was?.value ?? null)))
-    const is = (state, why = null) => ({ token, state, was: was && { value: was.value, about: was.about, fn: was.fn ?? null }, modes, why })
-    if (isRound(token.name)) return is('clash', 'it would be made of itself')
+    const isRing = isRound(token.name)
+    const is = (state, why = null) => ({ token, state, isRing, was: was && { value: was.value, about: was.about, fn: was.fn ?? null }, modes, why })
+    if (isRing) return is('clash', 'it would be made of itself')
     if (lost.length) return is('clash', `it is made of ${lost.join(' and ')}, which ${lost.length === 1 ? 'is' : 'are'} not there`)
     if (!was) return is('new')
     const kind = kindOfTheirs(token)
@@ -119,6 +120,8 @@ export function compare(now, coming) {
 // takeIn takes rows of compare as they come: one step. path is the sheet for new ones, null for the board's own.
 export function takeIn(draft, rows, path = null) {
   const chosen = rows.filter(({ state }) => state !== 'same')
+  const ring = chosen.find(({ isRing }) => isRing)
+  if (ring) throw new Error(`${ring.token.name} would be made of itself`)
   const home = path ?? tokensFile(draft)
   const [fresh, there] = [chosen.filter(({ was }) => !was), chosen.filter(({ was }) => was)]
   const first = (token) => token.value ?? Object.values(token.modes)[0]
@@ -129,9 +132,10 @@ export function takeIn(draft, rows, path = null) {
     const lines = fresh.flatMap(({ token }) => Object.entries(token.modes).filter(([one, value]) => keyOf(whenOf(one)) === key && value !== first(token)).map(([, value]) => [token.name, value]))
     addTokens(draft, home, lines, key === 'light' && !tokensIn(draft, home).light ? 'base' : key)
   }
-  for (const { token, was, modes } of there) {
-    if (token.value !== null && !isSame(token.value, was.value)) setToken(draft, path, token.name, token.value)
-    for (const key of modes) setToken(draft, path, token.name, token.modes[key], key)
+  const changes = there.flatMap(({ token, was, modes }) => [...(token.value !== null && !isSame(token.value, was.value) ? [[token.name, token.value, 'base']] : []), ...modes.map((key) => [token.name, token.modes[key], key])])
+  if (path === null) setTokens(draft, changes)
+  else for (const [name, value, mode] of changes) setToken(draft, path, name, value, mode)
+  for (const { token } of there.filter((row) => row.token.about || row.token.outdated)) {
     const said = tokensIn(draft).list.find(({ name }) => name === token.name)
     if ((token.about && token.about !== said.about) || (token.outdated && !said.outdated)) setAbout(draft, token.name, { about: token.about ?? said.about, outdated: token.outdated ?? said.outdated, instead: token.instead ?? said.instead })
   }

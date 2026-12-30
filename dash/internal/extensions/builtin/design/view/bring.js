@@ -98,11 +98,11 @@ function preview(tokens, said, draw) {
     const shows = fn && !CSS.supports('color', said) ? `${fn}(${said})` : said
     return !/var\(/.test(shows) && CSS.supports('color', shows) ? html`<i class="swatch" style="--of: ${shows}"></i>` : nothing
   }
-  const row = ({ token, was, modes, why, state }) => {
+  const row = ({ token, was, modes, why, state, isRing }) => {
     const value = token.value ?? Object.values(token.modes)[0]
     const isValue = !was || (token.value !== null && token.value !== was.value)
     return html`<label class="coming" ?data-off=${off.has(token.name)}>
-      <input type="checkbox" .checked=${live(!off.has(token.name))} @change=${(event) => turn([token.name], event.target.checked)} />
+      <input type="checkbox" ?disabled=${isRing} .checked=${live(!off.has(token.name))} @change=${(event) => turn([token.name], event.target.checked)} />
       <b>${token.name.slice(2)}</b>
       <span>${was && isValue ? html`${swatch(was.value, was.fn)}<s>${was.value}</s><fd-icon name="arrow-right" size="11"></fd-icon>` : nothing}${isValue ? html`${swatch(value, was?.fn)}${value}` : token.about && !modes.length ? token.about : nothing}${(state === 'new' ? Object.keys(token.modes) : modes).map((key) => html`<em>${key.split('&').map((word) => calledMode(word.split('=').at(-1))).join(', ')} ${swatch(token.modes[key], was?.fn)}${token.modes[key]}</em>`)}</span>
       ${why ? html`<small>${why.replace(/^./, (first) => first.toUpperCase())}.</small>` : nothing}
@@ -112,9 +112,9 @@ function preview(tokens, said, draw) {
     ${STATES.map(({ id, title }) => {
       const list = rows.filter(({ state }) => state === id)
       if (!list.length) return nothing
-      const names = list.map(({ token }) => token.name)
+      const names = list.filter(({ isRing }) => !isRing).map(({ token }) => token.name)
       const all = names.every((name) => !off.has(name))
-      return html`<section><h3>${title} <small>${list.length}</small><span class="fd-spacer"></span><button type="button" class="more" @click=${() => turn(names, !all)}>${all ? 'None of them' : 'All of them'}</button></h3>${list.slice(0, FEW).map(row)}${list.length > FEW ? html`<p class="fd-caption">And ${list.length - FEW} more.</p>` : nothing}</section>`
+      return html`<section><h3>${title} <small>${list.length}</small><span class="fd-spacer"></span><button type="button" class="more" ?disabled=${!names.length} @click=${() => turn(names, !all)}>${all ? 'None of them' : 'All of them'}</button></h3>${list.slice(0, FEW).map(row)}${list.length > FEW ? html`<p class="fd-caption">And ${list.length - FEW} more.</p>` : nothing}</section>`
     })}
     <p class="fd-caption">${FORMS[read.form]}.${same ? ` ${count(same, 'token')} ${same === 1 ? 'says' : 'say'} what the board says already.` : ''}</p>
     ${read.problems.length ? html`<details><summary>${count(read.problems.length, 'thing')} could not be read</summary><ul>${read.problems.slice(0, FEW).map(({ where, text }) => html`<li><b>${where}</b> ${text}</li>`)}</ul></details>` : nothing}
