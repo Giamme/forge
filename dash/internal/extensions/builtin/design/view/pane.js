@@ -5,6 +5,7 @@ import { goalOf } from '../doc/goal.js'
 import { componentsOf } from '../doc/components.js'
 import { notesOf } from '../doc/notes.js'
 import { command } from './commands.js'
+import { canMake, canUse, make, use } from './system.js'
 import { checkBoard, checking, checkingOther, hasDark } from './check.js'
 import { bitByBit } from './soon.js'
 import { spareView } from './spare.js'
@@ -124,6 +125,7 @@ export class Pane {
             <button type="button" class="fd-key" @click=${() => studio.attempt(() => studio.bridge.chat.open({ chat: 'designer' }))}><fd-icon name="sparkles" size="14"></fd-icon>Ask the Designer</button>
           </div>
         </section>
+        ${this.system()}
         <section class="fd-section">
           <h3>Check<span class="fd-spacer"></span>${left ? html`<small class="fd-caption">${left} to go</small>` : blank ? nothing : html`<fd-lamp state=${found.some((one) => one.grave) ? 'red' : found.length ? 'hollow-amber' : 'green'} label=${found.length ? `${found.length} to see to` : 'nothing to mend'}></fd-lamp>`}</h3>
           ${found.length ? found.slice(0, this.shown ? 200 : 6).map((one) => this.problem(one)) : left ? nothing : html`<p class="fd-caption">${blank ? 'As you draw, it says here what sticks out, is hard to read or leads nowhere.' : `Nothing sticks out, is hard to read or leads nowhere${hasDark(board) ? ', in the light and in the dark' : ''}.`}</p>`}
@@ -138,6 +140,18 @@ export class Pane {
           : nothing}
       </div>
     `
+  }
+
+  // system says how the board and the project's design system stand to each other, and what can be done about it.
+  system() {
+    const { studio } = this
+    const { board, readOnly } = studio
+    const part = (words, key) => html`<section class="fd-section"><h3>Design system</h3><p class="fd-caption">${words}</p><div class="ways">${key}</div></section>`
+    const key = (title, run) => html`<button type="button" class="fd-key" data-size="small" ?disabled=${readOnly} @click=${() => studio.attempt(run)}><fd-icon name="blocks" size="13"></fd-icon>${title}</button>`
+    if (canUse(studio)) return part('The project has one, and this board does not use it.', key('Use the design system', () => use(studio)))
+    if (canMake(studio) && !readOnly && (board.tokensPath || componentsOf(board).length)) return part('The project has none yet. This board’s tokens and components can be it, for every board to use.', key('Make its look the design system', () => make(studio)))
+    if (!board.system) return nothing
+    return part('This board uses the project’s: its tokens and components come from there, and what the board says otherwise is its own.', html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.onsystem()}><fd-icon name="blocks" size="13"></fd-icon>Open it</button>`)
   }
 
   key(id) {

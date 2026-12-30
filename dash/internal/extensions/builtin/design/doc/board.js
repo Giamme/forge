@@ -62,9 +62,9 @@ export function unique(name, taken) {
   return next
 }
 
-// boardsOf lists a project's boards, the one changed last first: {name, title, about, frames, modified}, with uses for one
-// that uses the design system. That stands before them all, where the project has one, with system and how many components
-// it has. None when the folder is not there yet.
+// boardsOf lists a project's boards, the one changed last first: {name, title, about, frames, modified}. One that uses the
+// design system says so (uses), and when that changed (with). That one stands before them all, where the project has it, with
+// system and how many components it has. None when the folder is not there yet.
 export async function boardsOf({ files }) {
   const listed = async (what) => {
     try {
@@ -80,18 +80,19 @@ export async function boardsOf({ files }) {
     const [name] = path.split('/')
     if (!dir && last.has(name)) last.set(name, Math.max(last.get(name), modified))
   }
+  const its = theirs.filter(({ dir }) => !dir)
+  const latest = Math.max(0, ...its.map(({ modified }) => modified))
   const read = async (name, title, modified, more = {}) => {
     try {
       const data = JSON.parse((await files.read(at(name, 'board.json'))).text)
-      return { name, title: String(data.name || title), about: String(data.about ?? ''), frames: data.frames?.length ?? 0, modified, ...(data.system === true && { uses: true }), ...more }
+      return { name, title: String(data.name || title), about: String(data.about ?? ''), frames: data.frames?.length ?? 0, modified, ...(data.system === true && { uses: true, with: latest }), ...more }
     } catch (error) {
       // A folder with no board.json is no board; one that does not read is shown, to be mended.
       return error.kind === 'unavailable' ? null : { name, title, about: '', frames: 0, modified, broken: error.message, ...more }
     }
   }
-  const its = theirs.filter(({ dir }) => !dir)
   const [system, ...found] = await Promise.all([
-    its.some(({ path }) => path === 'board.json') ? read(SYSTEM, 'Design system', Math.max(...its.map(({ modified }) => modified)), { system: true, components: its.filter(({ path }) => PART.test(path)).length }) : null,
+    its.some(({ path }) => path === 'board.json') ? read(SYSTEM, 'Design system', latest, { system: true, components: its.filter(({ path }) => PART.test(path)).length }) : null,
     ...[...last].map(([name, modified]) => read(name, name, modified)),
   ])
   return [system, ...found.sort((a, b) => (b?.modified ?? 0) - (a?.modified ?? 0))].filter(Boolean)
@@ -333,6 +334,11 @@ export class Board {
   get problem() {
     if (this.data && this.read.problem) return this.read.problem
     return this.system && !this.hasSystem ? `This board uses the project’s design system, which is not there: ${SYSTEM} has no board.json. It shows without it` : ''
+  }
+
+  // isBare says that this is a design system whose components have no place on the canvas yet: their frames are only shown.
+  get isBare() {
+    return !!this.data && isBare(this.read.data)
   }
 
   // isSystem says that this is the design system itself. system says that the board uses that, and hasSystem that it is there.

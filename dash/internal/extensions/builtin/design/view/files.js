@@ -1,5 +1,5 @@
 // files.js: files from the person's computer that a board keeps in its folder: its pictures and its fonts.
-import { Board, at as inBoard, slug, unique } from '../doc/board.js'
+import { Board, at as inBoard, isShared, SHARED, slug, unique } from '../doc/board.js'
 import { TYPEFACE } from '../doc/library.js'
 
 // The most a file may have, in MB: a board stands in the project's repository. `forge dash board check` says the same
@@ -76,7 +76,9 @@ const bytesOf = async (address) => {
 // copyFiles copies files of another board of the project into this one, copyIn (below) says what it answers.
 export function copyFiles(studio, from, paths) {
   const there = new Board(studio.own, from)
-  return copyIn(studio, paths.map((path) => ({ name: path, path, address: there.address(path) })))
+  // What is of the design system is there already on a board that uses that, too.
+  const as = (path) => (isShared(path) && !studio.board.system ? path.slice(SHARED.length) : path)
+  return copyIn(studio, paths.map((path) => ({ name: path, path: as(path), address: there.address(path) })))
 }
 
 // takeIn copies files of the project (doc/library.js) into the board's folder.

@@ -25,7 +25,7 @@ forge.pieces.handle({
   'run-entry': opens,
   frames: onRuns(({ title }) => ({ title: `Design: ${title}` })),
   boards: async (projects, call) => {
-    const { length } = await boardsOf(call)
+    const { length } = (await boardsOf(call)).filter((one) => !one.system)
     return projects.map(() => (length ? {} : null))
   },
 })

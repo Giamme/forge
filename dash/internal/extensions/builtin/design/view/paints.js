@@ -395,7 +395,7 @@ export class Paints {
   gallery() {
     const { studio } = this
     const { board } = studio
-    const mine = board.assets.filter(({ path }) => PICTURE.test(path) && !path.startsWith('.'))
+    const mine = board.assets.filter(({ path }) => PICTURE.test(path) && !/(^|\/)\.(?!\.\/)/.test(path))
     const theirs = this.library.now().pictures.slice(0, 60)
     const card = (title, href, get) => html`<button type="button" class="fd-card" aria-label=${nameOf(title)} data-tip=${title} @click=${() => this.bring(get)}><img src=${href} crossorigin="anonymous" alt="" loading="lazy" @load=${seen} /></button>`
     return html`<header><b>A picture</b></header>

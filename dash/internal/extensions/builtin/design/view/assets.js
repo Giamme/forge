@@ -2,13 +2,14 @@
 // are made of; the board's pictures and typefaces; and icons. A click puts one where the next thing goes, a
 // drag where it is let go.
 import { html, nothing, render, repeat } from '../~kit/html.js'
+import { isShared } from '../doc/board.js'
 import { componentsOf, copiesOf, dropComponent, fits, markupOf } from '../doc/components.js'
 import { isUsed } from '../doc/edit.js'
 import { homeOf } from '../doc/home.js'
 import { linkSheet } from '../doc/links.js'
 import { add } from './adding.js'
 import { command } from './commands.js'
-import { edit, pickCopies, rename } from './copies.js'
+import { edit, pickCopies, rename, systemEntry } from './copies.js'
 import { askFiles } from './files.js'
 import { bringFonts, fontRows, FONTS } from './fonts.js'
 import { bring } from './gestures.js'
@@ -21,6 +22,7 @@ import { bringPictures, pictureOf } from './pictures.js'
 import { among, drawn, looks, stop } from './tiles.js'
 
 const PICTURE = /\.(png|jpe?g|webp|gif|svg|avif)$/i
+const isDot = (path) => /(^|\/)\.(?!\.\/)/.test(path) // a file or a folder that the app lists nowhere
 const MOST = 240 // icons shown at once
 const AGAIN = 10_000 // ms after which icons that did not load are asked for again
 
@@ -52,9 +54,10 @@ export class Assets {
     }
     const { board, readOnly } = studio
     const says = (...words) => !this.find || words.some((word) => word.toLowerCase().includes(this.find.toLowerCase()))
-    const components = componentsOf(board).filter((one) => says(one.name))
+    const all = componentsOf(board).filter((one) => says(one.name))
+    const [components, shared] = [all.filter((one) => !one.system), all.filter((one) => one.system)]
     const parts = partsOf(studio.tokens).filter((part) => says(part.title))
-    const pictures = board.assets.filter(({ path }) => PICTURE.test(path) && !path.startsWith('.') && says(path))
+    const pictures = board.assets.filter(({ path }) => PICTURE.test(path) && !isDot(path) && says(path))
     const fonts = fontRows(studio, says)
     const drawings = this.library ? findIcons(this.library, this.find) : []
     const theirs = this.theirs.pictures(says, { take: (event, thing) => this.take(event, thing), put: (thing) => this.put(thing) })
@@ -63,9 +66,10 @@ export class Assets {
     render(
       html`<div class="find"><fd-search placeholder="Find something to put in" @input=${({ detail }) => ((this.find = detail.value), studio.draw())} @change=${() => this.enter()}></fd-search></div>
         <div class="fd-scroll">
+          ${shared.length ? part('Design system', html`<div class="gallery wide">${repeat(shared, (one) => one.name, (one, i) => this.component(one, i))}</div>`) : nothing}
           ${components.length || !this.find
             ? part(
-                'Components',
+                board.system ? 'This board’s components' : 'Components',
                 components.length
                   ? html`<div class="gallery wide">${repeat(components, (one) => one.name, (one, i) => this.component(one, i))}</div>`
                   : html`<p class="fd-caption">Pick something you use more than once and make it a component: its copies follow it when it changes.</p>`,
@@ -99,7 +103,7 @@ export class Assets {
                   <p class="fd-caption">${this.find ? (drawings.length > MOST ? `${drawings.length - MOST} more fit.` : nothing) : `${this.library.size} in all: find one by what it shows.`}</p>`,
               )
             : nothing}
-          ${this.library && this.find && !components.length && !parts.length && !pictures.length && !theirs && !fonts && !faces && !drawings.length ? html`<fd-empty heading="Nothing is called that" description="Draw it on the canvas, or ask the Designer for it."></fd-empty>` : nothing}
+          ${this.library && this.find && !all.length && !parts.length && !pictures.length && !theirs && !fonts && !faces && !drawings.length ? html`<fd-empty heading="Nothing is called that" description="Draw it on the canvas, or ask the Designer for it."></fd-empty>` : nothing}
         </div>`,
       this.el,
     )
@@ -132,13 +136,15 @@ export class Assets {
     const { studio } = this
     const { readOnly, bridge } = studio
     const run = (work) => () => studio.attempt(work)
+    const to = systemEntry(studio, one)
     bridge.menu(event, [
       { title: 'Put one on the page', icon: 'plus', disabled: readOnly, run: () => this.put(thing) },
       { title: 'Edit the component', icon: 'pencil', disabled: readOnly, run: run(() => edit(studio, one.name)) },
       { title: 'Rename', icon: 'text-cursor-input', disabled: readOnly, run: run(() => rename(studio, one.name)) },
       { title: 'Pick its copies', icon: 'square-mouse-pointer', run: run(() => pickCopies(studio, one.name)) },
+      ...(to ? [null, to] : []),
       null,
-      { title: 'Delete the component', icon: 'trash', danger: true, disabled: readOnly, run: run(() => studio.act(`Delete the component ${one.name}`, (draft) => dropComponent(draft, one.name))) },
+      { title: one.system ? 'Delete it for every board' : 'Delete the component', icon: 'trash', danger: true, disabled: readOnly, run: run(() => studio.act(`Delete the component ${one.name}`, (draft) => dropComponent(draft, one.name))) },
     ])
   }
 
@@ -156,7 +162,7 @@ export class Assets {
       { title: 'Put it on the page', icon: 'plus', disabled: readOnly, run: () => this.put(thing) },
       ...studio.elsewhere.entries(one.path),
       null,
-      { title: isUsed(board, one.path) ? 'Delete, though the board shows it' : 'Delete', icon: 'trash', danger: true, disabled: readOnly, run: () => studio.attempt(() => studio.act(`Delete ${thing.title}`, (draft) => draft.gone.push(one.path))) },
+      { title: isShared(one.path) ? 'Delete it for every board' : isUsed(board, one.path) ? 'Delete, though the board shows it' : 'Delete', icon: 'trash', danger: true, disabled: readOnly, run: () => studio.attempt(() => studio.act(`Delete ${thing.title}`, (draft) => draft.gone.push(one.path))) },
     ])
   }
 

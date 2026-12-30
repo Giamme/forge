@@ -173,7 +173,7 @@ export function toolsOf(desk, { picture, shown }) {
       const all = await boardsOf(call)
       if (!all.length) return 'This project has no design board yet: new_board makes one.'
       const last = (await desk.picked(call))?.board
-      return all.map((one) => `- ${one.name} ${quoted(one.title)}: ${one.broken ? `it does not read (${one.broken})` : count(one.frames, 'frame')}${one.name === last ? ', the one the user has open' : ''}${one.about ? `. ${clip(one.about.replace(/\s+/g, ' '), 160)}` : ''}`).join('\n')
+      return all.map((one) => `- ${one.name} ${quoted(one.title)}: ${one.broken ? `it does not read (${one.broken})` : one.system ? `the project's design system, with ${count(one.components, 'component')}` : `${count(one.frames, 'frame')}${one.uses ? ', uses the design system' : ''}`}${one.name === last ? ', the one the user has open' : ''}${one.about ? `. ${clip(one.about.replace(/\s+/g, ' '), 160)}` : ''}`).join('\n')
     },
 
     async new_board({ title, about, tokens_from: from }, call) {

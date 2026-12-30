@@ -1,13 +1,29 @@
 // begin.js: a new board, a copy of one, and one that goes. A page of the extension and the AI's tools do it
 // through here.
 import { inCss, leads } from './addresses.js'
-import { at, Draft, FOLDER, slug, unique } from './board.js'
+import { at, Draft, FOLDER, SHARED, slug, SYSTEM, unique } from './board.js'
 import { addFrame, within } from './edit.js'
 import { stepsKey } from './steps.js'
 
 // starter is a sheet that a board starts with, also one that `forge dash board new` makes.
 const here = import.meta.url
 const starter = async (name) => (await fetch(new URL(`../starter/${name}`, here))).text()
+// sheets are those of a board, tokens and components, and own is what the tokens of one that uses the design system say.
+export async function sheets() {
+  const [tokens, components, own] = await Promise.all(['tokens.css', 'components.css', 'own.css'].map(starter))
+  return { tokens, components, own }
+}
+
+// systemIn are the sheets of the project's design system, as a board names them; none where it has no such.
+async function systemIn({ files }) {
+  try {
+    const paths = (await files.list({ folder: SYSTEM })).entries.map(({ path }) => path)
+    return paths.includes('board.json') ? paths.filter((path) => /^(tokens|components)\.css$/.test(path)).map((path) => SHARED + path) : []
+  } catch (error) {
+    if (error.kind === 'unavailable') return []
+    throw error
+  }
+}
 
 // freeName is a folder for a board of that name that no other has. One that had it before left its steps behind.
 async function freeName(bridge, title) {
@@ -25,10 +41,12 @@ async function freeName(bridge, title) {
 const TOKENS = 'tokens.css'
 
 // looksOf is what a new board takes from another one to look like it: its tokens, and the files that they name, such as
-// those of its typefaces. read(path) answers the bytes of one.
+// those of its typefaces, and that it uses the design system if that one does. read(path) answers the bytes of one.
 export async function looksOf(board, read) {
+  const { system } = board
   const from = board.tokensPath
   const text = from && board.text(from)
+  if (board.isSystem || (system && !text)) return { system: true }
   if (!text) throw new Error(`${board.title} has no tokens to take`)
   const named = new Set()
   const lead = leads(from, TOKENS)
@@ -38,18 +56,21 @@ export async function looksOf(board, read) {
   })
   const files = new Map()
   for (const { path } of board.assets) if (named.has(path)) files.set(path, await read(path))
-  return { tokens, files }
+  return { tokens, files, system }
 }
 
 // newBoard makes a board with a first frame, an empty one unless its HTML is given, and answers its name.
-// tokens is the text of the tokens it starts with, when they are not the starter's, and files what they name.
-export async function newBoard(bridge, { title, about = '', tokens, files = new Map(), frame = { title: 'Home', width: 1280, height: 800 } }) {
+// tokens is the text of the tokens it starts with, when they are not the starter's, and files what they name. system says
+// whether it uses the project's design system: it does where there is one, unless it has tokens of its own to begin with.
+export async function newBoard(bridge, { title, about = '', tokens, files = new Map(), system = tokens === undefined, frame = { title: 'Home', width: 1280, height: 800 } }) {
   const name = await freeName(bridge, title)
-  const draft = new Draft({ texts: new Map(), assets: [], pageOf: () => null })
-  const data = { forge_design_board: 1, name: title, about: about || undefined, tokens: TOKENS, frames: [] }
+  const theirs = system ? await systemIn(bridge) : []
+  const own = await sheets()
+  const draft = new Draft({ texts: new Map(theirs.map((path) => [path, ''])), assets: [], pageOf: () => null })
+  const data = { forge_design_board: 1, name: title, about: about || undefined, system: theirs.length > 0 || undefined, tokens: TOKENS, frames: [] }
   draft.write('board.json', `${JSON.stringify(data, null, 2)}\n`)
-  draft.write(TOKENS, tokens ?? (await starter('tokens.css')))
-  draft.write('components.css', await starter('components.css'))
+  draft.write(TOKENS, tokens ?? (theirs.length ? own.own : own.tokens))
+  draft.write('components.css', own.components)
   if (frame) draft.set(null, { start: addFrame(draft, { x: 0, y: 0, ...frame }) })
   for (const [path, data] of files) await bridge.files.put({ ...at(name, path), data })
   // board.json is what makes the folder a board: it comes last.

@@ -41,7 +41,8 @@ export class Desk {
     if (!board) {
       const all = await boardsOf(call)
       const open = (await this.picked(call))?.board
-      board = all.find((one) => one.name === open)?.name ?? (all.length === 1 ? all[0].name : null)
+      const own = all.filter((one) => !one.system)
+      board = all.find((one) => one.name === open)?.name ?? (own.length === 1 ? own[0].name : own.length ? null : (all[0]?.name ?? null))
       if (!board) throw new Error(all.length ? `Say which board: ${all.map((one) => one.name).join(', ')}.` : 'This project has no design board yet: new_board makes one.')
     }
     const key = `${project.root}\n${board}`
