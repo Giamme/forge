@@ -7,7 +7,9 @@ import { Maker, isHeavy, shiftOf } from './make.js'
 import { linear } from '../doc/looks.js'
 import { FILE, JOIN, REPEAT, find, kindOf } from '../doc/scene.js'
 import { filled } from '../doc/fields.js'
+import { Bends } from '../rig/bend.js'
 import { skinOf } from '../rig/rest.js'
+import { solved } from '../rig/solve.js'
 import { NOTHING, SAME, add, boxAfter, boxCentre, boxJoin, boxOf, boxSize, isNothing, lookAt, matrixOf, moved, mul, product, turnOf, inverse } from './vec.js'
 
 // ---- where things stand --------------------------------------------------------------------------------------
@@ -51,7 +53,7 @@ const MORE = 1.25 // times as many before it looks again what can go
 export const shapeKey = (object) => JSON.stringify([object.shape, filled(SHAPES[object.shape].fields, object), object.modifiers ?? 0, object.origin ?? 0])
 
 const sum = (list) => list.reduce((all, one) => all + (one?.byteLength ?? 0), 0)
-const bytesOf = ({ mesh, packed, forms }) => sum(['positions', 'normals', 'uvs', 'colours', 'index', 'from'].map((key) => mesh[key])) + sum(packed ? [packed.points, packed.corners, packed.uvs] : []) + sum(Object.values(forms ?? {}).flatMap((one) => [one.positions, one.normals]))
+const bytesOf = ({ mesh, packed, forms, skin }) => sum(skin ? [skin, ...(skin.more ?? [])].flatMap((one) => [one.joints, one.weights]) : []) + sum(['positions', 'normals', 'uvs', 'colours', 'index', 'from'].map((key) => mesh[key])) + sum(packed ? [packed.points, packed.corners, packed.uvs] : []) + sum(Object.values(forms ?? {}).flatMap((one) => [one.positions, one.normals]))
 
 // said are the changes of an object, each with all its fields.
 export const saidOf = (changes = []) => changes.map((one) => ({ kind: one.kind, ...filled(CHANGES[one.kind].fields, one) }))
@@ -137,7 +139,9 @@ export class Builder {
     const changes = saidOf(modifiers)
     const others = {}
     const place = find(scene, object.name)
+    let skin
     try {
+      skin = skinOf(object, scene)
       const own = place ? inverse(product(placeOf(place.path), localOf(object))) : SAME
       for (const name of namedIn([changes, ...Object.values(forms ?? {}).map((one) => saidOf(one.modifiers))].flat())) {
         const found = find(scene, name)
@@ -145,7 +149,7 @@ export class Builder {
         if (name === object.name || found.path.some((one) => one.name === object.name) || this.making?.has(name)) throw new Error(`${object.name}: ${name} is made of it, so it cannot be made by ${name}`)
         this.making = new Set([...(this.making ?? []), object.name])
         try {
-          const parts = placed({ ...scene, objects: [found.object] }, this, null, () => true).filter(({ made }) => made)
+          const parts = placed({ ...scene, objects: [found.object] }, this, null, () => true, scene).filter(({ made }) => made)
           if (parts.some(({ made }) => made.waiting)) return wait()
           const wrong = parts.find(({ made }) => made.error)
           if (wrong) throw new Error(wrong.made.error)
@@ -158,7 +162,6 @@ export class Builder {
     } catch (error) {
       return { ...NONE, key: `wrong ${object.name}`, error: error.message }
     }
-    const skin = skinOf(object, scene)
     const order = { ...base, origin, changes, others, skin, forms: forms && Object.fromEntries(Object.entries(forms).map(([name, one]) => [name, saidOf(one.modifiers)])) }
     const key = JSON.stringify([base.key, origin ?? 0, changes, order.forms ?? 0, skin, Object.entries(others).map(([name, parts]) => [name, parts.map((one) => [one.key, one.matrix.map((n) => Math.round(n * 1e6) / 1e6)])])])
     return this.later(object, () => ({ key }), async () => ({ ...(await this.make(object.name, order)), ...more }), slot)
@@ -342,10 +345,14 @@ export const colourIn = (scene) => (name) => linear(scene?.materials[name]?.colo
 
 // ---- all of a scene ------------------------------------------------------------------------------------------
 
-// placed lists what a scene shows, copies and all, at rest or in a pose: { object, matrix, made, material, copy }.
-// The parts of a join are not in it: they are in the join. seen(object) false leaves an object out with all in it.
-export function placed(scene, builder, pose, seen = (object) => !object.hidden) {
+// placed lists what a scene shows, copies and all, at rest or in a pose: { object, matrix, made, material, copy }. What
+// bones and forms do to a body is in what was made of it.
+// The parts of a join are not in it: they are in the join. seen(object) false leaves an object out with all in it. Where
+// the scene is only a part of one, whole is that: the bones of a body may lie elsewhere in it.
+export function placed(scene, builder, posed, seen = (object) => !object.hidden, whole = scene) {
   const out = []
+  const pose = posed ?? solved(whole, null)
+  const bends = new Bends(whole, pose)
   const go = (list, matrix, over) => {
     for (const object of list) {
       if (!seen(object)) continue
@@ -353,8 +360,8 @@ export function placed(scene, builder, pose, seen = (object) => !object.hidden) 
       copiesOf(object).forEach(({ pre, post }, copy) => {
         const at = product(product(product(matrix, pre), own), post)
         const material = object.material ?? over
-        const made = builder.of(object, scene)
-        out.push({ object, matrix: at, made, material, copy })
+        const made = builder.of(object, whole)
+        out.push({ object, matrix: at, made: made && bends.worn(object, made, copy), material, copy })
         if (object.children && !object.join) go(object.children, at, material)
       })
     }

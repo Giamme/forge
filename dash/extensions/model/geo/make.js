@@ -61,7 +61,7 @@ export class Maker {
     const mesh = finish(body)
     const out = { mesh, shift, open: !closed(body), packed: pack(body) }
     if (forms) out.forms = Object.fromEntries(Object.entries(forms).map(([name, how]) => [name, this.form(body, mesh, name, apart(how), context)]))
-    if (skin) out.skin = holding(mesh, weighed(body, { ...skin, bones: skin.bones.map((bone) => ({ ...bone, from: less(bone.from, shift), to: less(bone.to, shift) })) }))
+    if (skin) out.skin = this.skin(body, mesh, skin, shift)
     if (shift.some((n) => n)) mesh.positions = mesh.positions.map((n, i) => n + shift[i % 3])
     out.box = boxOf(mesh.positions)
     return out
@@ -88,6 +88,13 @@ export class Maker {
     if (other.points.length !== body.points.length || other.faces.length !== body.faces.length) throw new Error(`the form ${name} makes another mesh of it: a form only moves its points`)
     const there = finish({ ...body, points: other.points }, null, body)
     return { positions: there.positions.map((n, i) => n - mesh.positions[i]), normals: there.normals.map((n, i) => n - mesh.normals[i]) }
+  }
+
+  // skin is what the corners of a mesh hold on to: the first copy of its body, and under `more` each other one, which
+  // stands elsewhere and so holds on to other bones.
+  skin(body, mesh, { copies, ...said }, shift) {
+    const [first, ...more] = copies.map((bones) => holding(mesh, weighed(body, { ...said, bones: bones.map((bone) => ({ ...bone, from: less(bone.from, shift), to: less(bone.to, shift) })) })))
+    return more.length ? { ...first, more } : first
   }
 
   others({ others = {} }, shift) {
@@ -130,7 +137,6 @@ const less = (a, b) => a.map((n, k) => n - b[k])
 
 // holding is what each corner of a mesh holds on to, from what the points of its body do.
 function holding({ from }, held) {
-  if (!held) return null
   const joints = new Uint16Array(from.length * 4)
   const weights = new Float32Array(from.length * 4)
   from.forEach((p, i) => {
@@ -144,6 +150,6 @@ function holding({ from }, held) {
 
 // buffersOf are the arrays of what was made, to hand them to another thread without a copy.
 export function buffersOf({ mesh, packed, forms, skin }) {
-  const all = [mesh.positions, mesh.normals, mesh.uvs, mesh.index, mesh.from, mesh.colours, packed.points, packed.starts, packed.corners, packed.uvs, skin?.joints, skin?.weights, ...Object.values(forms ?? {}).flatMap((one) => [one.positions, one.normals])]
+  const all = [mesh.positions, mesh.normals, mesh.uvs, mesh.index, mesh.from, mesh.colours, packed.points, packed.starts, packed.corners, packed.uvs, ...[skin, ...(skin?.more ?? [])].flatMap((one) => [one?.joints, one?.weights]), ...Object.values(forms ?? {}).flatMap((one) => [one.positions, one.normals])]
   return [...new Set(all.filter(Boolean).map((one) => one.buffer))]
 }

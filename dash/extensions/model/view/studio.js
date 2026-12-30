@@ -7,7 +7,7 @@ import { poseOf } from '../anim/pose.js'
 import { Doc } from '../doc/doc.js'
 import { change, outermost, setKey } from '../doc/edit.js'
 import { FILES, Library, baseOf } from '../doc/library.js'
-import { filesOf, find, trackOf, walk } from '../doc/scene.js'
+import { atRest, filesOf, find, trackOf, walk } from '../doc/scene.js'
 import { Steps } from '../doc/steps.js'
 import { Bench } from '../geo/bench.js'
 import { Builder } from '../geo/build.js'
@@ -394,7 +394,7 @@ export class Studio {
   // at is where an object stands in its group now: as it is, or as the open clip has it.
   at(name, field) {
     const object = this.scene && find(this.scene, name)?.object
-    return object ? (this.pose?.[name]?.[field] ?? object[field] ?? trackOf(field).of) : trackOf(field).of
+    return object ? (this.pose?.[name]?.[field] ?? atRest(object, field)) : trackOf(field).of
   }
 
   // moves says whether a field of an object moves in the open clip, so that a hand on it sets a key.

@@ -8,7 +8,7 @@ import { SHAPES } from '../geo/shapes.js'
 import { SIDES } from '../geo/sides.js'
 import { EASES } from '../anim/ease.js'
 import { readPaint } from '../paint/fields.js'
-import { BONE, SKIN } from '../rig/fields.js'
+import { BONE, SKIN, WEIGHTS } from '../rig/fields.js'
 import { alike, colour, read, readAll, readStrictly } from './fields.js'
 import { faultIn } from './json.js'
 import { MATERIAL, readyFor } from './looks.js'
@@ -312,7 +312,10 @@ export function readChanges(value, strict = false) {
 }
 
 // Forms are what a body can turn into, wholly or in part: { name: { value, modifiers } }, where modifiers move its points.
-export const FORM = { value: { kind: 'factor', of: 0, min: -2, max: 2, about: 'how much of it there is at rest: 0 none, 1 all' } }
+export const FORM = {
+  value: { kind: 'factor', of: 0, min: -2, max: 2, about: 'how much of it there is at rest: 0 none, 1 all' },
+  from: { kind: 'text', of: null, about: 'of a body out of a 3D file, which form of the file it is' },
+}
 
 export function readForms(value, strict) {
   if (!isPlain(value)) throw new Error('forms by their names, each { value, modifiers }')
@@ -342,18 +345,25 @@ export function readOrigin(value) {
 
 export const TRACKS = { position: PLACE.position, rotation: PLACE.rotation, scale: PLACE.scale }
 
-// trackOf is the field that a track moves: a place, a turn or a size, or how much there is of a form, "form smile". It is
-// undefined where there is no such thing.
+// trackOf is the field that a track moves: a place, a turn or a size, how much there is of a form, "form smile", or how much
+// of what a bone does by itself, its reach and its aim. It is undefined where there is no such thing.
 const FORMED = /^form (.+)$/
 export const formOf = (field) => FORMED.exec(field)?.[1] ?? null
-export const trackOf = (field) => TRACKS[field] ?? (formOf(field) ? FORM.value : undefined)
+export const trackOf = (field) => TRACKS[field] ?? (Object.hasOwn(WEIGHTS, field) ? WEIGHTS[field] : formOf(field) ? FORM.value : undefined)
+
+// atRest is what an object says itself of what a track moves.
+export function atRest(object, field) {
+  if (TRACKS[field]) return object[field] ?? TRACKS[field].of
+  const own = formOf(field) ? object.forms?.[formOf(field)]?.value : object[field]?.weight
+  return own ?? trackOf(field).of
+}
 
 // tracksIn are the fields that some tracks have, in the order in which they are told.
 export const tracksIn = (tracks) => [...Object.keys(TRACKS), ...Object.keys(tracks).filter((field) => !TRACKS[field])].filter((field) => tracks[field])
 
 export const REPLAY = ['loop', 'once', 'swing']
 const NOTHING = 0.001 // the least size that a key has
-export const MOVES = `${Object.keys(TRACKS).join(', ')} and forms, such as "form smile",`
+export const MOVES = `${Object.keys(TRACKS).join(', ')}, forms, such as "form smile", and a bone's reach and aim`
 
 // readClip reads a clip: { length, play, tracks: { object: { position: [[time, value, ease]] } } }. names are the
 // objects there are: what moves another is left out.

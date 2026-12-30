@@ -137,6 +137,12 @@ const KINDS = {
     if (typeof value !== 'string' || !value.trim()) throw new Error('the name of an object')
     return value.replace(/\s+/g, ' ').trim().slice(0, 60)
   },
+  // spot is where something is: what an object is at, whose name it says, or a place.
+  spot: (value) => {
+    if (Array.isArray(value)) return KINDS.point(value)
+    if (typeof value !== 'string' || !value.trim()) throw new Error('the name of an object, or a place [x, y, z]')
+    return KINDS.object(value)
+  },
   names: (value, { most = 200 }) => {
     const out = [value].flat()
     if (!out.length || out.some((one) => typeof one !== 'string' || !one.trim())) throw new Error('a name, or a list of names')

@@ -3,8 +3,8 @@
 import { CHANGES } from '../geo/change.js'
 import { BONE, SKIN } from '../rig/fields.js'
 
-// A field names something when it is of the kind object, or says what it refers to.
-const refersTo = (field) => (field.kind === 'object' ? 'object' : field.refers)
+// A field names something when it is of the kind object, or a spot that is no place, or says what it refers to.
+const refersTo = (field) => (field.kind === 'object' || field.kind === 'spot' ? 'object' : field.refers)
 
 // through gives what some fields hold, with every name in them asked for: name(what, one) gives the one that stands there
 // from now on, or null for none. What has no other name stays the same object.

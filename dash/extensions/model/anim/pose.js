@@ -7,5 +7,5 @@ import { placeIn, poseAt } from './clip.js'
 // where all stands as the scene says.
 export function poseOf(scene, clip, seconds = 0) {
   const moves = typeof clip === 'string' ? scene.clips[clip] : clip
-  return solved(scene, moves ? poseAt(moves, placeIn(moves, seconds)) : null)
+  return solved(scene, moves ? poseAt(moves, placeIn(moves, seconds)) : null, moves, seconds)
 }
