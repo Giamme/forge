@@ -76,7 +76,7 @@ function taken(field, value, frame) {
 export function choiceIntoBody(choice, frame) {
   if (choice === null || typeof choice !== 'object' || Array.isArray(choice)) return choice
   const out = { ...choice }
-  for (const key of ['near', 'loop', 'ring', 'part']) if (isPlace(out[key])) out[key] = frame.toBody(out[key])
+  for (const key of ['near', 'loop', 'ring', 'rim', 'part', 'side']) if (isPlace(out[key])) out[key] = frame.toBody(out[key])
   for (const key of ['radius', 'soft']) if (out[key] !== undefined) out[key] = longs(out[key], frame)
   if (out.facing !== undefined && out.facing !== null) out.facing = aim(out.facing, frame)
   if (Array.isArray(out.box) && out.box.every(isPlace)) {

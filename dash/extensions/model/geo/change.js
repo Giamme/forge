@@ -11,7 +11,8 @@ import { MARKS } from './ops/marks.js'
 import { REMESH } from './ops/remesh.js'
 import { SCULPT } from './ops/sculpt.js'
 import { UNWRAP } from './ops/unwrap.js'
-import { FRESH, NEW } from './select.js'
+import { AFRESH, AROUND, FRESH, NEW } from './select.js'
+import { heard } from './told.js'
 import { RAD, boxOf, unit } from './vec.js'
 
 const AXES = ['x', 'y', 'z']
@@ -75,20 +76,23 @@ export const LARGEST = 250_000 // faces
 // changed is a body after a list of changes, each with all its fields.
 export const changed = (of, changes, context = {}) => changes.reduce((out, change) => step(out, change, context), of)
 
-// step does one change. Faces that it made and tagged as FRESH are the "new" ones from then on, until another makes some.
+// step does one change. Faces that it made and tagged as FRESH are the "new" ones from then on, and those beside them that are
+// AFRESH the ones "around" them, until another makes some.
 export function step(of, change, context = {}) {
   let out
   try {
-    out = CHANGES[change.kind].make(of, change, context)
+    const { out: made, told } = heard(() => CHANGES[change.kind].make(of, change, context))
+    out = { ...made, told: [...(of.told ?? []), { kind: change.kind, ...told }] }
   } catch (error) {
     throw new Error(`${change.kind}: ${error.message}`, { cause: error })
   }
   if (out.faces.length > LARGEST) throw new Error(`${change.kind} makes ${out.faces.length} faces of it, more than the ${LARGEST} it may have`)
-  if (!out.tags?.some((tags) => tags?.includes(FRESH))) return out
+  if (!out.tags?.some((tags) => tags?.includes(FRESH) || tags?.includes(AFRESH))) return out
   const now = (tags) => {
     if (!tags) return tags
-    const rest = tags.filter((one) => one !== NEW && one !== FRESH)
+    const rest = tags.filter((one) => ![NEW, FRESH, AROUND, AFRESH].includes(one))
     if (tags.includes(FRESH)) rest.push(NEW)
+    if (tags.includes(AFRESH)) rest.push(AROUND)
     return rest.length ? rest : null
   }
   return { ...out, tags: out.tags.map(now) }

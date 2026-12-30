@@ -50,7 +50,7 @@ export function looksOf(scene, object, made, material) {
   return made.mesh.runs.map((run) => {
     const own = object.material ? null : made.looks?.[run.material]
     if (own) return { name: run.material, look: own }
-    const name = (made.looks ? null : run.material) ?? material
+    const name = (made.looks?.[run.material] ? null : run.material) ?? material
     return { name: name && scene.materials[name] ? name : null, look: (name && scene.materials[name]) || PLAIN }
   })
 }
