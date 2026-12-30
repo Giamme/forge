@@ -11,7 +11,12 @@ import { areaVector, finish, heldIn, pointOf, subdivide, together } from '../../
 import { bodyIn } from '../../../extensions/model/geo/build.js'
 import { CHANGES, changed, step } from '../../../extensions/model/geo/change.js'
 import { netOf } from '../../../extensions/model/geo/net.js'
+import { DEFORM } from '../../../extensions/model/geo/ops/deform.js'
 import { EDITS } from '../../../extensions/model/geo/ops/edit.js'
+import { MARKS } from '../../../extensions/model/geo/ops/marks.js'
+import { REMESH } from '../../../extensions/model/geo/ops/remesh.js'
+import { SCULPT } from '../../../extensions/model/geo/ops/sculpt.js'
+import { UNWRAP } from '../../../extensions/model/geo/ops/unwrap.js'
 import { edgesOf, facesOf, pointsOf } from '../../../extensions/model/geo/select.js'
 import { SHAPES, shaped } from '../../../extensions/model/geo/shapes.js'
 import { boxCentre, boxOf, boxSize, dot, length, unit } from '../../../extensions/model/geo/vec.js'
@@ -53,6 +58,11 @@ const grid = () => doing(box(), { kind: 'loopcut', near: [1, 0, 1], count: 3 }, 
 const cylinder = () => make('cylinder', { sides: 16 })
 const comb = () => make('extrude', { path: 'M0 0H4V4H3V1H2V4H1V1H0Z', depth: 1 })
 const holes = () => make('extrude', { path: 'M0 0H10V10H0Z M1 1V9H4V1Z M6 1V9H9V1Z', depth: 1 })
+
+it('has each kind of change in one table only, as the last would take the place of the others', () => {
+  const kinds = [DEFORM, EDITS, MARKS, REMESH, SCULPT, UNWRAP].flatMap((table) => Object.keys(table))
+  expect(kinds.filter((kind, i) => kinds.indexOf(kind) !== i)).toEqual([])
+})
 
 describe('faces that are pulled', () => {
   // A box of 2 by 2 by 2: its volume is 8 and its skin 24.
