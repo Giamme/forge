@@ -1,5 +1,6 @@
 // words.js: a board as an AI reads it: what is on it, what a frame holds, what dresses an element and what the
 // check finds. Each line begins with what to call the thing by in the next tool call.
+import { rgba } from '../~kit/controls.js'
 import { FOLDER } from '../doc/board.js'
 import { flowOf } from '../doc/box.js'
 import { componentsOf, copiesOf, nameIn } from '../doc/components.js'
@@ -12,7 +13,8 @@ import { ownOf, turnOf } from '../doc/lean.js'
 import { classes, decode, elements, isText, texts, value } from '../doc/markup.js'
 import { notesOf } from '../doc/notes.js'
 import { rulesOf, selectorOf } from '../doc/style.js'
-import { rawColors, tokensOf, usesOf } from '../doc/tokens.js'
+import { tokensOf, usesOf } from '../doc/tokens.js'
+import { spelled } from '../doc/values.js'
 import { variantRules } from '../doc/variants.js'
 import { elsewhere } from '../doc/within.js'
 import { missing } from '../view/fonts.js'
@@ -289,8 +291,9 @@ export function tokensSay(board, only = null) {
   else for (const [kind, all] of Map.groupBy(list, (token) => token.kind)) lines.push('', `${KINDS[kind] ?? kind}:`, ...all.map(told))
   const fonts = fontsSay(board)
   if (fonts.length) lines.push('', ...fonts)
-  const raw = rawColors(board)
-  if (raw.length) lines.push('', `Colours written out where a token should be: ${raw.slice(0, 20).map(({ color, n, token }) => `${color} (${n}${token ? `, the value of ${token}` : ''})`).join(', ')}. set_tokens names them, with name_colors.`)
+  const raw = spelled(board, rgba)
+  const saysRaw = ({ said, n, how, token }) => `${said.join(' = ')} (${n}${how === 'is' ? `, the value of ${token}` : how === 'near' ? `, nearly ${token}` : ''})`
+  if (raw.length) lines.push('', `Colours written out where a token should be: ${raw.slice(0, 20).map(saysRaw).join(', ')}${raw.length > 20 ? ` and ${raw.length - 20} more` : ''}. set_tokens names them, with name_colors.`)
   return lines.join('\n')
 }
 

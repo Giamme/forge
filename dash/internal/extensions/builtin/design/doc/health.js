@@ -10,7 +10,7 @@ import { far, NEAR, SAME } from './hues.js'
 import { classes, elements, isText, Page, value } from './markup.js'
 import { swapCopy } from './swap.js'
 import { dropToken, namesIn, setToken, tokensOf, usesOf } from './tokens.js'
-import { held, inStead, isOwn, pathsOf, scaleOf } from './values.js'
+import { held, inStead, isOwn, pathsOf, scaleOf, sheetsOf, tokenNotes } from './values.js'
 import { variantsOf } from './variants.js'
 
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -23,22 +23,7 @@ export const isSystem = (board) => board.data.kind === 'system'
 // otherwise (asked, true or false).
 export const isStrict = (board, asked = null) => asked ?? board.data.system === true
 
-// ---- what the files say of the tokens and the components
-
-const NOTE = /^[ \t]*\/\*\s*([\s\S]*?)\s*\*\//
-const OUTDATED = /\bdeprecated\b[^]*?(--[\w-]+)|\bdeprecated\b/i
-// tokenNotes are the words behind the tokens of a sheet, on their lines: name -> {about, isOutdated, instead}.
-export function tokenNotes(text) {
-  const notes = new Map()
-  for (const item of css.walk(css.parse(text ?? '').items)) {
-    if (item.kind !== 'decl' || !item.name.startsWith('--')) continue
-    const said = NOTE.exec(text.slice(item.ended ? item.end + 1 : item.end))?.[1]
-    if (!said) continue
-    const outdated = OUTDATED.exec(said)
-    notes.set(item.name, { about: said, isOutdated: !!outdated, instead: outdated?.[1] ?? null })
-  }
-  return notes
-}
+// ---- what the files say of the components and the tokens
 
 // componentNotes is what components.json says of each component, {} where it says nothing.
 export function componentNotes(board) {
@@ -53,7 +38,6 @@ export function componentNotes(board) {
   return notes
 }
 
-const sheetsOf = (board) => [...new Set([board.tokensPath, ...(board.tokenSheets ?? []).map(({ path }) => path)])].filter(Boolean)
 // tokensHere are the tokens that a board says itself, not those it has of the project's system.
 function tokensHere(board) {
   const own = new Set(sheetsOf(board).filter(isOwn).flatMap((path) => [...css.walk(css.parse(board.text(path) ?? '').items)].flatMap((item) => (item.kind === 'decl' ? [item.name] : []))))
@@ -72,7 +56,7 @@ function renameUses(draft, name, to) {
 // ---- the tokens
 
 // A step of a scale that is used, as --space-5 among the others, is there for the next who needs it.
-const stemOf = (name) => name.replace(/-[a-z\d]+$/i, '')
+const stemOf = (name) => name.replace(/(?<=\w)-[a-z\d]+$/i, '')
 function* unusedTokens({ board, boards }) {
   const mine = tokensHere(board)
   const seers = isSystem(board) ? boards : [board]
@@ -163,7 +147,7 @@ const wherever = (list) => {
   const files = new Set(list.map(({ file }) => file)).size
   return `${count(list.length, 'place')}${files > 1 ? ` of ${files} files` : ''}`
 }
-function* writtenValues({ values, isHeld }) {
+function* writtenValues({ values, isHeld, work: reads }) {
   const known = values.filter(({ how }) => how === 'is' || how === 'near')
   for (const [, list] of Map.groupBy(known, ({ kind, how, token }) => `${kind} ${how} ${token}`)) {
     const [{ kind, how, token, says }] = list
@@ -173,7 +157,7 @@ function* writtenValues({ values, isHeld }) {
     yield {
       rule: 'written', grave: isHeld, about: [kind, how, token], n: list.length, at: atOf(list), title: `${some(said, 3)} ${verb} ${how === 'near' ? 'nearly ' : ''}${token}`,
       text: `Written out in ${wherever(list)}. ${how === 'near' ? `The token says ${says}.` : 'The token says the same, and what says it follows when it changes.'}`,
-      mend: { title: `Say ${token}`, work: (draft) => inStead(draft, isMeant) },
+      mend: { title: `Say ${token}`, work: (draft) => inStead(draft, isMeant, reads) },
     }
   }
 }
@@ -340,7 +324,7 @@ export function* looking(boards, { strict = false, work } = {}) {
   for (const board of list) {
     const values = yield* held(board, work)
     written.push(...values)
-    const at = { board, boards: list, values, scale: scaleOf(board, work), isHeld: strict }
+    const at = { board, boards: list, values, scale: scaleOf(board, work), isHeld: strict, work }
     for (const rule of RULES) {
       for (const one of rule(at)) {
         if (!one) {

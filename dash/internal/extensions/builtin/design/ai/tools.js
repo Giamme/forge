@@ -30,9 +30,11 @@ import { named, sheetOf } from '../doc/sizes.js'
 import { saysSlip, tokenSlip } from '../doc/slips.js'
 import { addCss, settle } from '../doc/style.js'
 import { dropToken, nameColor, renameToken, setToken, tokensOf } from '../doc/tokens.js'
+import { sayAll, spelled } from '../doc/values.js'
 import { canRename, dropVariant, guisesOf, renameVariant } from '../doc/variants.js'
 import { checkFrame, hasDark } from '../view/check.js'
 import { bytesIn } from '../view/files.js'
+import { rgba } from '../~kit/controls.js'
 import { findIcons, icons } from '../~kit/lucide.js'
 import { change, idleRules, leftOut, linkTokens, mindRules, partsOf, place, strayRules, unknownTokens, valuesOf } from './change.js'
 import { boardShot, frameShot, lightBlob, sheetShot } from './look.js'
@@ -576,7 +578,12 @@ export function toolsOf(desk, { picture, shown }) {
         const families = addFonts(draft, loose)
         for (const word of remove) dropToken(draft, path, name(word))
         for (const [from, to] of newly) renameToken(draft, path, from, to)
-        for (const [color, to] of Object.entries(colors)) nameColor(draft, color, now(to))
+        // A colour is named in all of its spellings: #fff is white, too.
+        const raw = spelled(sheet.board, rgba)
+        for (const [color, to] of Object.entries(colors)) {
+          nameColor(draft, color, now(to))
+          sayAll(draft, raw.filter(({ said }) => said.includes(color.toLowerCase())).flatMap(({ said }) => said), now(to), rgba)
+        }
         for (const [word, to] of Object.entries(set)) {
           const { value, dark } = typeof to === 'object' && to ? to : { value: to }
           if (value !== undefined) setToken(draft, path, now(word), String(value))

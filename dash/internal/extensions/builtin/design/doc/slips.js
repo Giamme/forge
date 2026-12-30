@@ -34,14 +34,16 @@ const UNITS = ['px', 'rem', 'em', '%', 'vh', 'vw', 'ch', 'fr', 'ms', 's', 'deg',
 
 // ---- the nearest right word
 
-// nearest is the word of a list that somebody meant who wrote another one, or null: a letter or two off, as a slip is.
+const letters = (word) => [...word].sort().join('')
+// nearest is the word of a list that somebody meant who wrote another one, or null: a letter or two off, or two of them changed
+// about, as a slip is.
 export function nearest(word, list) {
   const most = Math.min(2, Math.floor(word.length / 3))
   let [best, least] = [null, most + 0.5]
   for (const one of list) {
     if (Math.abs(one.length - word.length) > most) continue
     // Of two as near, the one that begins as the word does.
-    const n = apart(word, one) - (one[0] === word[0] ? 0.25 : 0) + (one.length === word.length ? 0 : 0.1)
+    const n = (letters(word) === letters(one) ? Math.min(1, apart(word, one)) : apart(word, one)) - (one[0] === word[0] ? 0.25 : 0) + (one.length === word.length ? 0 : 0.1)
     if (n < least) [best, least] = [one, n]
   }
   return best
@@ -153,6 +155,10 @@ export function without(text, slips) {
     }),
   ])
 }
+
+// righted is the CSS with the nearest right word in the place of the slips that are meant.
+export const righted = (text, isMeant, how) => css.apply(text, slipsIn(text, how).filter((slip) => slip.near && isMeant(slip)).map((slip) => (slip.put ? { start: slip.put.at, end: slip.put.at, text: slip.put.text } : { start: slip.start, end: slip.end, text: rightOf(slip) })))
+const rightOf = ({ kind, name, value, near }) => (kind === 'property' ? `${near}: ${value}` : kind === 'value' ? `${name}: ${near}` : near)
 
 const WHY = { property: 'there is no such property', value: 'no browser takes that', at: 'there is no such rule', selector: 'no browser knows that, so all of its rule is passed over', words: 'that is no declaration', end: 'something is missing' }
 // saysSlip tells one: line 2, font-siz: 12px: there is no such property; font-size?

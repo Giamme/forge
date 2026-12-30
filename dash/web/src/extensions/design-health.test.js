@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest'
+import { health } from '../../../internal/extensions/builtin/design/doc/health.js'
+import { goesAlong, mendAll } from '../../../internal/extensions/builtin/design/doc/found.js'
+import { far, read, SAME } from '../../../internal/extensions/builtin/design/doc/hues.js'
+import { askedOnly, askOnly, isOnly, strays } from '../../../internal/extensions/builtin/design/doc/only.js'
+import { boardOf } from './drawn-frame.js'
+
+const TOKENS = `:root {
+  --ink: #222222;
+  --paper: #ffffff;
+  --accent: #2f5fd0;
+  --accent-hot: #305fd0;
+  --space-2: 8px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --radius: 6px;
+  --space-old: 40px; /* deprecated: use --space-6 */
+  --spare: #00aa00;
+}
+`
+const board = async (pages, files) => (await boardOf(pages, { 'shop/tokens.css': TOKENS, ...files })).board
+const found = (one, how) => health(one, how).findings.map(({ rule, title, mend }) => [rule, title, mend?.title ?? null])
+const of = (rule, one, how) => health(one, how).findings.filter((finding) => finding.rule === rule)
+async function mended(one, list) {
+  let said
+  await one.change('Mend', 'You', (draft) => (said = mendAll(draft, list)))
+  return said
+}
+const three = (css, body = '<p>Hi</p>') => ({ home: [body, css], cart: ['<p>a</p>'], pay: ['<p>b</p>'] })
+
+it('one colour is one, however it is written, and two that nobody tells apart are near', () => {
+  const white = ['#fff', '#ffffff', 'white', 'rgb(255 255 255)', 'hsl(0, 0%, 100%)', 'oklch(1 0 0)'].map(read)
+  for (const one of white) expect(far(white[0], one)).toBeLessThan(SAME)
+  expect(far(read('#2f5fd0'), read('#c0392b'))).toBeGreaterThan(0.1)
+  expect(read('blurple')).toBe(null)
+})
+
+describe('the health of a design system', () => {
+  it('names what is written out though a token says it, or nearly does, and a press says the token', async () => {
+    const one = await board(three('p { color: #222; background: WHITE; padding: 15px; border-radius: 6px }\nb { background: rgb(255, 255, 255); margin: 8px 16px }\n'))
+    expect(found(one).filter(([rule]) => rule === 'written').map(([, title, mend]) => [title, mend])).toEqual(
+      expect.arrayContaining([['#222 is --ink', 'Say --ink'], ['WHITE and rgb(255, 255, 255) are --paper', 'Say --paper'], ['15px is nearly --space-4', 'Say --space-4'], ['6px is --radius', 'Say --radius'], ['8px is --space-2', 'Say --space-2']]),
+    )
+    const { left } = await mended(one, of('written', one))
+    expect(left).toEqual([])
+    expect(one.text('frames/home.html')).toContain('p { color: var(--ink); background: var(--paper); padding: var(--space-4); border-radius: var(--radius) }\nb { background: var(--paper); margin: var(--space-2) var(--space-4) }')
+    expect(of('written', one)).toEqual([])
+  })
+
+  it('names sizes that no step is near, without a mend', async () => {
+    const one = await board(three('p { padding: 51px; gap: 0 }\n'))
+    expect(of('off', one)).toMatchObject([{ title: 'Gaps off the scale', text: expect.stringContaining('51px'), at: [{ file: 'frames/home.html', selector: 'p' }] }])
+    expect(of('off', one)[0].mend).toBeUndefined()
+  })
+
+  it('merges a token into one that nobody tells from it, wherever it is said', async () => {
+    const one = await board(three('p { color: var(--accent); fill: var(--accent) }\nb { color: var(--brand) }\n'), { 'shop/tokens.css': TOKENS.replace('--accent-hot: #305fd0', '--brand: #3462d2') })
+    const [same] = of('same', one)
+    expect(same.mend.title).toBe('Merge it into --accent')
+    await mended(one, [same])
+    expect(one.text('tokens.css')).not.toContain('--brand')
+    expect(one.text('frames/home.html')).toContain('b { color: var(--accent) }')
+  })
+  it('leaves two names for one value as they are, until somebody wants them to be one', async () => {
+    const [twins] = of('twins', await board(three(''), { 'shop/tokens.css': TOKENS.replace('--accent-hot', '--brand') }))
+    expect(twins.text).toContain('--accent and --brand')
+    expect(goesAlong(twins)).toBe(false)
+  })
+
+  it('has what is outdated give way to what its note names', async () => {
+    const one = await board(three('p { padding: var(--space-old) }\n'))
+    const [old] = of('outdated', one)
+    expect(old).toMatchObject({ title: '--space-old is outdated', mend: { title: 'Take --space-6' } })
+    await mended(one, [old])
+    expect(one.text('frames/home.html')).toContain('padding: var(--space-6)')
+  })
+
+  it('never deletes what nobody uses without being asked, and leaves the steps of a scale out', async () => {
+    const one = await board(three('p { padding: var(--space-2) }\n'))
+    const [unused] = of('unused', one)
+    expect(unused.text).toContain('--spare')
+    expect(unused.text).not.toContain('--space-4')
+    expect(goesAlong(unused)).toBe(false)
+    // A board that has just begun is not told of it.
+    expect(of('unused', await board({ home: ['<p>Hi</p>'] }))).toEqual([])
+  })
+
+  it('sees what is drawn again and again, and copies that differ much', async () => {
+    const card = (n) => `<article class="card"><h2>Tea ${n}</h2><p>Green</p></article>`
+    expect(of('again', await board(three('', card(1) + card(2) + card(3))))).toMatchObject([{ title: 'Drawn again and again', at: [{}, {}, {}] }])
+    const copy = '<button class="buy" data-component="buy" style="color: red; padding: 1px; margin: 2px; width: 3px; height: 4px">Buy</button>'
+    const one = await board(three('', copy), { 'shop/components/buy.html': '<!doctype html><html><body><button class="buy">Buy</button></body></html>' })
+    expect(of('far', one)).toMatchObject([{ title: 'A copy of buy that differs much' }])
+  })
+
+  it('says in words how much goes by the system, and has the same name for a finding each time', async () => {
+    const good = await board(three('p { color: var(--ink); padding: var(--space-2) }\n'))
+    const poor = await board(three('p { color: #123; padding: 51px }\n'))
+    expect(health(good).score).toMatchObject({ named: 2, out: 0 })
+    expect(health(poor).score).toMatchObject({ named: 0, out: 2 })
+    expect(health(good).score.word).not.toBe(health(poor).score.word)
+    expect(health(poor).findings.map(({ id }) => id)).toEqual(health(poor).findings.map(({ id }) => id))
+  })
+})
+
+describe('our system only', () => {
+  const buy = { 'shop/components/buy.html': '<!doctype html><html><body><button class="buy">Buy</button></body></html>' }
+  const writing = { css: '.bar { border: 1px solid #222; color: hotpink; padding: 15px 24px }', styles: [{ element: 'p', style: { gap: '8px', width: '33px' } }], html: '<div><button class="cta">Go</button><button data-component="buy">Buy</button></div>' }
+
+  it('names the declaration to write instead, the nearest step of what has none, and the component to take', async () => {
+    const { values, drawn } = strays(await board(three(''), buy), writing)
+    expect(values).toEqual([
+      { selector: '.bar', name: 'border', was: '1px solid #222', to: '1px solid var(--ink)', foreign: [] },
+      { selector: '.bar', name: 'color', was: 'hotpink', to: null, foreign: [{ said: 'hotpink', token: null, says: null }] },
+      { selector: '.bar', name: 'padding', was: '15px 24px', to: 'var(--space-4) var(--space-6)', foreign: [] },
+      { selector: 'p', name: 'gap', was: '8px', to: 'var(--space-2)', foreign: [] },
+    ])
+    const [{ foreign }] = strays(await board(three('')), { css: 'p { gap: 60px }' }).values
+    expect(foreign).toEqual([{ said: '60px', token: '--space-6', says: '24px' }])
+    expect(drawn.map(({ name, node }) => [name, node.tag])).toEqual([['buy', 'button']])
+  })
+
+  it('holds for a board of the project\'s system, and for another once somebody says so', async () => {
+    const { board: one, project } = await boardOf(three(''), buy)
+    expect(await isOnly(project.bridge, one)).toBe(false)
+    await askOnly(project.bridge, one, true)
+    expect([await askedOnly(project.bridge, one), await isOnly(project.bridge, one)]).toEqual([true, true])
+    await askOnly(project.bridge, one, false)
+    expect(await askedOnly(project.bridge, one)).toBe(null)
+    one.data.system = true
+    expect(await isOnly(project.bridge, one)).toBe(true)
+  })
+
+  it('is told of in the health, too: colours of no token, and what a component does', async () => {
+    const one = await board(three('p { color: hotpink }\n', '<div><button>Go</button></div>'), buy)
+    expect(of('by hand', one)).toEqual([])
+    expect(of('by hand', one, { strict: true })).toMatchObject([{ grave: true, at: [{ file: 'frames/home.html' }] }])
+    expect(of('foreign', one, { strict: true })).toMatchObject([{ grave: true, text: expect.stringContaining('hotpink') }])
+  })
+})

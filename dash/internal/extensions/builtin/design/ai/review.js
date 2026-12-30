@@ -115,13 +115,17 @@ export async function besides(sheet, { id, file }) {
   const frames = board.frames.filter((one) => one.id !== id && files.has(one.file)).slice(0, MOST)
   const look = async (one) => checkFrame(sheet.board, one, await sheet.draw(one), DRAWN)
   const was = new Map()
-  for (const one of frames) if (board.page(one.file)) was.set(one.id, new Set((await look(one)).map((found) => found.id)))
+  for (const one of frames) if (board.page(one.file)) was.set(one.id, new Map((await look(one)).map((found) => [found.id, found.keys])))
   return async (told = new Set()) => {
     const [fresh, pages] = [[], new Map()]
     for (const one of frames) {
       const now = sheet.board.frame(one.id)
       if (!was.has(one.id) || !now || !sheet.board.page(now.file)) continue
-      const found = (await look(now)).filter((what) => !was.get(one.id).has(what.id) && !told.has(what.id))
+      const found = (await look(now)).filter(({ id: name }) => !told.has(name)).flatMap((what) => {
+        const before = was.get(one.id).get(what.id)
+        const more = before ? what.keys.filter((key) => !before.includes(key)) : what.keys
+        return !before || (what.keys.length > before.length && more.length) ? [{ ...what, keys: more }] : []
+      })
       if (found.length) pages.set(one.id, sheet.board.page(now.file))
       fresh.push(...found)
     }

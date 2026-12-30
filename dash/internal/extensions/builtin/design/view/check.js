@@ -455,7 +455,7 @@ export function checkBoard(board, { isHeld = false } = {}) {
   if (!path && times > 3) say('No tokens', 'Give the colours and sizes names, and a change of one changes every screen.', { tab: 'tokens' })
   for (const { family, shows, file } of missing(board)) say(`${family} is not here`, `${file ? `${file} is not in the board’s folder` : 'Neither the board nor this computer has this typeface'}: its words show in ${shows ?? 'another'} instead. The board needs its font file.`, { tab: 'assets' })
   const { frames } = board
-  const covering = frames.find((a, i) => frames.some((b, j) => j > i && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height))
+  const covering = frames.find((a, i) => frames.some((b, j) => j > i && (a.page ?? null) === (b.page ?? null) && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height))
   if (covering) say('Frames lie over each other', `Move ${covering.title || covering.id} apart from the ones it covers.`, { frame: covering.id, mend: { title: 'Move it apart', work: (draft) => draft.set(covering.id, spotFor({ data: { frames: draft.data.frames.filter(({ id }) => id !== covering.id) } }, covering)) } })
   const start = board.data.start
   if (start && !board.frame(start)) say('The prototype starts nowhere', `start says ${start}, which is no frame of the board.`, frames.length ? { mend: { title: `Start at ${frames[0].title || frames[0].id}`, work: (draft) => draft.set(null, { start: frames[0].id }) } } : {})

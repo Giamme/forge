@@ -1,13 +1,12 @@
 // pages.js: what there is to say of a page of a board by its files alone: what it asks for that is not there, copies of what is
 // gone, CSS that no browser takes, a page with nothing on it. Nothing has to be drawn for it (view/check.js has what does). Each
 // rule answers {key, title, text, grave, same, mend} for what it finds.
-import * as css from './css.js'
 import { setAttribute, linksOf, within } from './edit.js'
 import { calledProp, calledValue } from './guise.js'
 import { componentOf, nameIn } from './home.js'
 import { sheetsFor } from './links.js'
 import { attr, find, value, walk } from './markup.js'
-import { goes, saysSlip, slipsIn, without } from './slips.js'
+import { goes, righted, saysSlip, slipsIn, without } from './slips.js'
 import { says } from './spoken.js'
 import { apart } from './text.js'
 import { lostOn, wear } from './variants.js'
@@ -22,10 +21,6 @@ function language(board) {
   }
   return null
 }
-
-// mended is CSS with the nearest right word in the place of a slip.
-const mended = (text, isMeant, how) => css.apply(text, slipsIn(text, how).filter((slip) => isMeant(slip) && slip.near && slip.kind !== 'end').map((slip) => ({ start: slip.start, end: slip.end, text: rightOf(slip) })))
-const rightOf = ({ kind, name, value: said, near }) => (kind === 'property' ? `${near}: ${said}` : kind === 'value' ? `${name}: ${near}` : near)
 
 export const PAGES = {
   files({ board, page, file, nodes }) {
@@ -103,7 +98,7 @@ export const PAGES = {
       if (!style) continue
       yield null
       for (const slip of slipsIn(style, { isInline: true })) {
-        const mend = slip.near && slip.kind !== 'end' && { title: `Make it ${slip.near}`, work: (draft, keys) => keys.forEach((key) => setAttribute(draft, file, key, 'style', mended(value(draft.page(file).node(key), 'style') ?? '', (other) => other.said === slip.said, { isInline: true }))) }
+        const mend = slip.near && slip.kind !== 'end' && { title: `Make it ${slip.near}`, work: (draft, keys) => keys.forEach((key) => setAttribute(draft, file, key, 'style', righted(value(draft.page(file).node(key), 'style') ?? '', (other) => other.said === slip.said, { isInline: true }))) }
         yield { key: node.key, title: 'CSS that no browser takes', text: `On its tag, ${saysSlip(slip, { isLined: false })}.`, same: `style ${slip.said}`, ...(mend && { mend }) }
       }
     }
@@ -114,7 +109,7 @@ export const PAGES = {
 export function* slipped(slips, on, where = '') {
   for (const slip of slips) {
     const isIt = (other) => other.kind === slip.kind && other.said === slip.said
-    const mend = slip.near && slip.kind !== 'end' ? { title: `Make it ${slip.near.slice(0, 40)}`, work: on((text) => mended(text, isIt)) } : goes(slip) ? { title: 'Take it out', takes: true, work: on((text) => without(text, slipsIn(text).filter(isIt))) } : null
+    const mend = slip.near && slip.kind !== 'end' ? { title: `Make it ${slip.near.slice(0, 40)}`, work: on((text) => righted(text, isIt)) } : goes(slip) ? { title: 'Take it out', takes: true, work: on((text) => without(text, slipsIn(text).filter(isIt))) } : null
     yield { key: null, title: 'CSS that no browser takes', text: `${where}${saysSlip(slip)}.`.replace(/^./, (first) => first.toUpperCase()), same: `css ${slip.said}`, ...(mend && { mend }) }
   }
 }

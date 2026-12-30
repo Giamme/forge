@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { checkBoard, checkFrame, checkOther, contrast } from '../../../internal/extensions/builtin/design/view/check.js'
 import { Pane } from '../../../internal/extensions/builtin/design/view/pane.js'
+import { render } from '../../../internal/extensions/kit/html.js'
 import { boardOf, drawnFrame, studioOf } from './drawn-frame.js'
 
 const check = async (body, { css = '', files = {}, ...said } = {}) => {
@@ -327,4 +328,71 @@ it('has the other pages looked at where one makes a check fail, and that one aga
   expect(told).toHaveBeenCalledTimes(1)
   studio.close()
   vi.unstubAllGlobals()
+})
+
+describe('the pane', () => {
+  // A studio whose frames are looked at at once, with the pane drawn into an element.
+  async function open(pages, files) {
+    const asked = []
+    vi.stubGlobal('requestIdleCallback', (work) => asked.push(work))
+    vi.stubGlobal('cancelIdleCallback', () => {})
+    const made = await studioOf(pages, {}, files)
+    const { studio, board } = made
+    const views = new Map()
+    const { viewOf } = studio.canvas
+    // The canvas draws a frame anew once its page is another.
+    studio.canvas.viewOf = (id) => {
+      const text = board.text(board.frame(id).file)
+      if (views.get(id)?.text !== text) views.set(id, { text, view: viewOf(id) })
+      return views.get(id).view
+    }
+    const pane = new Pane(studio)
+    const el = document.createElement('div')
+    studio.draw = () => studio.board && render(pane.draw(), el)
+    const settle = async () => {
+      await board.busy
+      studio.draw()
+      while (asked.length) asked.shift()()
+      studio.draw()
+    }
+    await settle()
+    const press = async (words) => {
+      ;[...el.querySelectorAll('button')].find((one) => one.textContent.includes(words)).click()
+      await settle()
+    }
+    return { ...made, pane, el, settle, press }
+  }
+  afterEach(() => vi.unstubAllGlobals())
+  const BODY = '<h1>Tea</h1><button><svg data-icon="trash-2"></svg></button><p tabindex="4">Hi</p>'
+
+  it('mends all that it lists with one press, as one step, and a single one with its own', async () => {
+    const { board, el, press, text } = await open({ home: [BODY] })
+    expect([...el.querySelectorAll('.problem b')].map((one) => one.textContent)).toEqual(['A button without a name', 'Its turn is out of order'])
+    await press('Mend all of these')
+    expect(await text()).toContain('<button aria-label="Delete"><svg data-icon="trash-2"></svg></button><p tabindex="0">Hi</p>')
+    expect(board.steps.list.map(({ title }) => title)).toEqual(['Mend 2 things the check found'])
+    expect(el.querySelector('.problem')).toBe(null)
+  })
+
+  it('names the change on one frame that made trouble on another of the same page', async () => {
+    const both = [{ id: 'home', title: 'Home', file: 'frames/home.html', x: 0, y: 0, width: 1280, height: 800 }, { id: 'phone', title: 'Phone', file: 'frames/home.html', x: 1400, y: 0, width: 390, height: 800 }]
+    const { studio, el, settle, key } = await open({ home: ['<h1>Tea</h1><p id="a">Hi</p>'] }, { 'shop/board.json': JSON.stringify({ forge_design_board: 1, name: 'Shop', frames: both }) })
+    expect(el.querySelector('.since')).toBe(null)
+    studio.pick([{ frame: 'home', key: key('a') }])
+    await studio.act('Make it a turn', (draft) => draft.write('frames/home.html', draft.text('frames/home.html').replace('<p id="a">', '<p id="a" tabindex="4">')))
+    studio.pick([])
+    await settle()
+    expect([...el.querySelectorAll('.since')].map((one) => one.textContent)).toEqual(['New since “Make it a turn” on Home'])
+  })
+
+  it('says how the design system is kept, and holds the board to it once somebody says so', async () => {
+    const { el, project, settle } = await open({ home: ['<h1>Tea</h1>', 'h1 { color: #222; background: rgb(255, 0, 180) }'] })
+    const system = () => [...el.querySelectorAll('.fd-section')].find((one) => one.querySelector('h3')?.textContent.startsWith('Design system'))
+    expect(system().textContent).toContain('#222 is --ink')
+    expect(system().textContent).not.toContain('Colours that no token says')
+    system().querySelector('fd-switch').dispatchEvent(new CustomEvent('change', { detail: { value: true } }))
+    await settle()
+    expect(system().textContent).toContain('Colours that no token says')
+    expect((await project.bridge.store.get({ key: 'only:shop', scope: 'project' })).value).toBe(true)
+  })
 })

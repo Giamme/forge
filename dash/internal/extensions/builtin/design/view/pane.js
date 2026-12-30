@@ -230,9 +230,9 @@ export class Pane {
     const { studio } = this
     const can = found.filter(goesAlong)
     if (can.length < 2) return nothing
-    const work = () => {
+    const work = async () => {
       let left = []
-      studio.act(titleOf(can), (draft) => ({ left } = mendAll(draft, can)), { isSized: true })
+      await studio.act(titleOf(can), (draft) => ({ left } = mendAll(draft, can)), { isSized: true })
       if (left.length) studio.bridge.ui.toast({ title: `${count(left.length, 'thing', 'things')} could not be mended along with the others`, description: left[0].why, lamp: 'amber' }).catch(() => {})
     }
     return html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.attempt(work)}><fd-icon name="wand-sparkles" size="13"></fd-icon>Mend ${can.length === found.length ? 'all of these' : `${can.length} of these`}</button>`

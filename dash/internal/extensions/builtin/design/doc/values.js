@@ -149,12 +149,33 @@ export const roleOf = (name) => ROLES.find(([, words]) => words.test(name.replac
 // roleIn is that by the property that says it.
 const roleIn = (name) => (/^(color|caret-color|text-decoration.*)$/.test(name) ? 'text' : /^(border|outline)/.test(name) ? 'line' : /^background/.test(name) ? 'ground' : null)
 
+const NOTE = /^[ \t]*\/\*\s*([\s\S]*?)\s*\*\//
+const OUTDATED = /\bdeprecated\b[^]*?(--[\w-]+)|\bdeprecated\b/i
+// tokenNotes are the words behind the tokens of a sheet, on their lines: name -> {about, isOutdated, instead}.
+export function tokenNotes(text) {
+  const notes = new Map()
+  for (const item of css.walk(css.parse(text ?? '').items)) {
+    if (item.kind !== 'decl' || !item.name.startsWith('--')) continue
+    const said = NOTE.exec(text.slice(item.ended ? item.end + 1 : item.end))?.[1]
+    if (!said) continue
+    const outdated = OUTDATED.exec(said)
+    notes.set(item.name, { about: said, isOutdated: !!outdated, instead: outdated?.[1] ?? null })
+  }
+  return notes
+}
+
+// sheetsOf are the stylesheets that a board has its tokens in.
+export const sheetsOf = (board) => [...new Set([board.tokensPath, ...(board.tokenSheets ?? []).map(({ path }) => path)])].filter(Boolean)
+
 // scaleOf are the tokens of a board, or of a draft, to hold values against: colours, with what each comes to in the light and in the
 // dark, the steps of each kind of length, and typefaces. work reads a colour that only a browser can work out.
 export function scaleOf(from, work = () => null) {
-  const tokens = from.board ? tokensIn(from) : tokensOf(from)
+  const { list, ...tokens } = from.board ? tokensIn(from) : tokensOf(from)
+  // Nobody is told to take an outdated one.
+  const outdated = new Set(sheetsOf(from.board ?? from).flatMap((path) => [...tokenNotes(from.text(path))].flatMap(([name, { isOutdated }]) => (isOutdated ? [name] : []))))
+  tokens.list = list.filter(({ name }) => !outdated.has(name))
   const shows = (name, dark, depth = 0) => {
-    const token = tokens.list.find((one) => one.name === name)
+    const token = list.find((one) => one.name === name)
     const said = token && ((dark && token.dark) || token.value)
     const alias = /^var\((--[\w-]+)\)$/.exec(said ?? '')
     return alias && depth < 8 ? shows(alias[1], dark, depth + 1) : said
@@ -170,7 +191,9 @@ export function scaleOf(from, work = () => null) {
   return { tokens, colours, steps, fonts }
 }
 
-const fitsRole = (wants, has) => !wants || !has || wants === has || (wants !== 'text' && has !== 'text')
+// A line may have the colour of the words, as an underline has.
+const fitsRole = (wants, has) => !wants || !has || wants === has || wants === 'line' || (wants !== 'text' && has !== 'text')
+const AFAR = 0.3 // apart: no colour that somebody would take for the other
 
 // tokenFor is what the tokens say of one thing that is written out: {how, token, says}. how is 'is' for the very same, 'near' for
 // what nobody tells from it, 'none' for a value that is no token's, with the nearest one as token, and null for what is no
@@ -184,7 +207,7 @@ export function tokenFor(scale, { kind, name, colour, n, family, dark }) {
       .map((one) => ({ one, by: far(colour, dark ? one.dark : one.light), off: one.role === wants ? 0 : one.role === null ? 1 : 2 }))
       .sort((a, b) => (a.by < SAME && b.by < SAME ? 0 : a.by - b.by) || a.off - b.off)
     const [best] = ranked
-    if (!best) return none()
+    if (!best || best.by > AFAR) return none()
     return { how: best.by < SAME ? 'is' : best.by < NEAR ? 'near' : 'none', token: best.one.name, says: best.one.value }
   }
   if (kind === 'font') {
@@ -224,7 +247,27 @@ export function* held(from, work) {
   return list
 }
 
+// spelled are the colours that a board writes out, however each is written, the most used first: {said, n, how, token}, with said its
+// spellings, #fff and white, and token the one that says it (how is 'is') or comes nearest.
+export function spelled(from, work) {
+  const found = []
+  for (const { kind, colour, said, dark, how, token } of whole(held(from, work))) {
+    if (kind !== 'color') continue
+    const one = found.find((other) => other.dark === dark && far(other.colour, colour) < SAME) ?? found[found.push({ colour, dark, said: new Set(), n: 0, how, token }) - 1]
+    one.said.add(said.toLowerCase())
+    one.n++
+    if (how === 'is' && one.how !== 'is') Object.assign(one, { how, token })
+  }
+  return found.map(({ said, n, how, token }) => ({ said: [...said], n, how, token })).sort((a, b) => b.n - a.n)
+}
+
 // inStead has a draft say a token wherever it writes out what isMeant picks, of those that its tokens say or nearly say.
-export function inStead(draft, isMeant) {
-  for (const [file, all] of Map.groupBy(whole(held(draft)).filter((one) => /^(is|near)$/.test(one.how) && isMeant(one)), (one) => one.file)) draft.edit(file, all.map(({ start, end, token }) => ({ start, end, text: `var(${token})` })))
+export function inStead(draft, isMeant, work) {
+  for (const [file, all] of Map.groupBy(whole(held(draft, work)).filter((one) => /^(is|near)$/.test(one.how) && isMeant(one)), (one) => one.file)) draft.edit(file, all.map(({ start, end, token }) => ({ start, end, text: `var(${token})` })))
+}
+
+// sayAll has a draft say a token wherever a colour is written out, in any of its spellings (spelled).
+export function sayAll(draft, spellings, token, work) {
+  const isIts = (one) => one.kind === 'color' && spellings.includes(one.said.toLowerCase())
+  for (const [file, all] of Map.groupBy(whole(held(draft, work)).filter(isIts), (one) => one.file)) draft.edit(file, all.map(({ start, end }) => ({ start, end, text: `var(${token})` })))
 }
