@@ -131,5 +131,13 @@ export function dropMode(draft, group, name) {
   setMode(draft, draft.data.frames.filter(({ modes }) => modes?.[group] === name).map(({ id }) => id), group, null)
 }
 
+// looksIn are the looks that a board's tokens have values for, each by itself: {key, title, look}, the light first, then the dark
+// where they say one, and each of their modes.
+export const looksIn = (tokens) => [
+  { key: 'base', title: tokens.dark ? 'Light' : 'Value', look: { scheme: 'light', modes: {} } },
+  ...(tokens.dark ? [{ key: 'dark', title: 'Dark', look: { scheme: 'dark', modes: {} } }] : []),
+  ...tokens.groups.flatMap(({ id, names }) => names.map(({ name }) => ({ key: `${id}=${name}`, title: calledMode(name), look: { scheme: 'light', modes: { [id]: name } } }))),
+]
+
 // changedBy are the tokens that a mode has a word of its own for.
 export const changedBy = (tokens, group, name) => tokens.list.filter(({ says }) => says.some(({ when }) => when[group] === name))

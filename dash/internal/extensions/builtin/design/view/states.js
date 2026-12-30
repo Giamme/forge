@@ -4,20 +4,13 @@
 import * as css from '../doc/css.js'
 import { nameOf } from '../doc/edit.js'
 import { texts, value, walk } from '../doc/markup.js'
-import { compounds } from '../doc/selector.js'
+import { FORM, stateOf } from '../doc/states.js'
 import { addCss, envOf, selectorOf } from '../doc/style.js'
 import { clip } from '../doc/text.js'
 import { tokensFor } from '../doc/values.js'
 import { once, twins } from './shows.js'
 
-export const SAYS = { hover: 'under the pointer', focus: 'with the focus', active: 'pressed', disabled: 'off' }
-
-const NAMES = { hover: 'hover', active: 'active', focus: 'focus', 'focus-visible': 'focus', disabled: 'disabled' }
-const PASSES = /:(hover|active|focus-visible|focus|disabled)(?![\w-])/g
-const NOT = /:not\((?:[^()]|\([^()]*\))*\)/g
-const ONE_OF = /:(?:is|where)\(([^()]*)\)/g
 const PAINTS = /color$|^background|^opacity$|^(fill|filter|mix-blend-mode|font|font-size|font-weight)$/
-const FORM = /^(button|input|select|textarea|fieldset)$/
 
 // isMet says that the conditions that a rule stands in hold in a frame.
 function isMet(rule, env) {
@@ -25,18 +18,7 @@ function isMet(rule, env) {
   return true
 }
 
-// passing takes the states out of one compound of a selector: {states, rest}. What it says of a state that is not, stays.
-function passing(compound) {
-  const kept = []
-  let text = compound.replace(NOT, (words) => `\u0001${kept.push(words) - 1}\u0002`)
-  const states = new Set()
-  const take = (_, state) => (states.add(state), '')
-  text = text.replace(ONE_OF, (words, inner) => (new RegExp(PASSES).test(inner) ? (inner.replace(PASSES, take), '') : words)).replace(PASSES, take)
-  // eslint-disable-next-line no-control-regex
-  return { states: [...states], rest: text.replace(/\u0001(\d+)\u0002/g, (_, i) => kept[i]) || '*' }
-}
-
-// rulesIn are the rules of a drawn page that ask for a state: {state, by, part, rule, sheet, order, weight}, by the selector of what is
+// rulesIn are the rules of a drawn page that ask for a state: {states, by, part, rule, sheet, order, weight}, by the selector of what is
 // in it, and part that of what the rule dresses.
 function* rulesIn(view, isMeant) {
   const env = envOf(view)
@@ -46,13 +28,7 @@ function* rulesIn(view, isMeant) {
     for (const rule of css.walk(sheet.items)) {
       order++
       if (rule.kind !== 'rule' || !isMeant(rule) || !isMet(rule, env)) continue
-      for (const part of css.split(selectorOf(rule))) {
-        const list = compounds(part)
-        const at = list.findLastIndex((one, i) => i % 2 === 0 && passing(one).states.length)
-        const { states, rest } = at < 0 ? { states: [], rest: '' } : passing(list[at])
-        const lead = list.slice(0, Math.max(at, 0)).map((one, i) => (i % 2 ? one : passing(one).rest)).join('')
-        yield { states, by: at < 0 ? part : `${lead}${rest}`, part, rule, sheet, order, weight: css.weight(part) }
-      }
+      for (const part of css.split(selectorOf(rule))) yield { ...stateOf(part), part, rule, sheet, order, weight: css.weight(part) }
     }
   }
 }
@@ -91,8 +67,7 @@ export function* inStates({ view, page, nodes }, judging) {
   const seen = new Set()
   const wanted = new Map() // a state -> the elements that some rule has in it
   for (const { states, by, part } of rulesIn(view, (rule) => rule.items.some((item) => item.kind === 'decl' && PAINTS.test(item.name)))) {
-    for (const said of states) {
-      const state = NAMES[said]
+    for (const state of states) {
       const name = `${state} ${by}`
       if (!wanted.has(state)) wanted.set(state, new Map())
       const list = wanted.get(state)

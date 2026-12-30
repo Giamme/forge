@@ -19,15 +19,18 @@ const isLink = (node) => node.type === 'element' && node.tag === 'link' && /styl
 export function sheetsFor(draft, file) {
   const page = draft.page(file)
   const list = []
+  // A board has its files read already.
   const read = (path) => {
+    if (!draft.board && draft.sheet) return draft.sheet(path)
     const text = draft.text(path)
     return text === null ? null : { text, items: parse(text).items }
   }
   for (const node of walk(page.root)) {
     if (node.type !== 'element' || (node.svg && node.tag !== 'style')) continue
     const path = isLink(node) ? within(file, value(node, 'href') ?? '') : null
-    const text = node.tag === 'style' ? styleText(page, node) : path && draft.text(path)
-    if (typeof text === 'string') list.push(...withImports({ path, node, from: path ?? file, text, items: parse(text).items, media: value(node, 'media') ?? '' }, read, within))
+    const own = node.tag === 'style' ? styleText(page, node) : null
+    const sheet = own === null ? path && read(path) : { text: own, items: parse(own).items }
+    if (sheet) list.push(...withImports({ path, node, from: path ?? file, ...sheet, media: value(node, 'media') ?? '' }, read, within))
   }
   return list
 }

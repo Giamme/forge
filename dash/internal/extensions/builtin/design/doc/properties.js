@@ -21,9 +21,10 @@ const isElement = (node) => node.type === 'element'
 
 // ---- an element by its selector
 
-const known = new WeakMap() // the page of a component -> a Map of selector -> the element it finds
-// nodeBy is the first element of a component that a selector finds, null for none.
-export function nodeBy({ page, node }, selector) {
+const known = new WeakMap() // the page of a component -> a Map of selector -> the elements it finds
+// nodesBy are the elements of a component that a selector finds, in their order, and nodeBy is the first, null for none.
+export const nodeBy = (one, selector) => nodesBy(one, selector)[0] ?? null
+export function nodesBy({ page, node }, selector) {
   if (!known.has(page)) known.set(page, new Map())
   const all = known.get(page)
   if (!all.has(selector)) {
@@ -31,7 +32,7 @@ export function nodeBy({ page, node }, selector) {
     const html = Page.of(outer(page.text, node))
     const stamped = css.apply(html.text, [...walk(html.root)].filter(isElement).flatMap((one, i) => setAttr(html.text, one, 'data-n', String(i))))
     const { content } = Object.assign(document.createElement('template'), { innerHTML: stamped })
-    all.set(selector, own[find(content, selector)[0]?.getAttribute('data-n')] ?? null)
+    all.set(selector, find(content, selector).map((el) => own[el.getAttribute('data-n')]).filter(Boolean))
   }
   return all.get(selector)
 }

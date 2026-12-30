@@ -724,11 +724,11 @@ export function asRoot(draft, path) {
   write(draft, path, css.parse(text).items.filter((item) => item.kind === 'at' && item.name === 'theme' && item.items).map((item) => ({ start: item.start, end: item.open - 1, text: ':root ' })))
 }
 
-// usesOf counts where the board's files use its tokens: name -> how often.
-export function usesOf(board) {
+// usesOf counts where the board's files use its tokens: name -> how often. isMeant picks the files, where not all of them count.
+export function usesOf(board, isMeant = () => true) {
   const uses = new Map()
   for (const [file, text] of board.texts) {
-    if (!/\.(css|html)$/.test(file)) continue
+    if (!/\.(css|html)$/.test(file) || !isMeant(file)) continue
     for (const name of namesIn(text)) uses.set(name, (uses.get(name) ?? 0) + 1)
   }
   return uses

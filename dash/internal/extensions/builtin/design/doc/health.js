@@ -49,7 +49,7 @@ function* unusedTokens({ board, boards }) {
   const seers = board.isSystem ? boards : [board]
   // What a system is used for only the boards that use it say; and a board that is just begun has not come to all of its tokens.
   if ((board.isSystem && boards.length < 2) || (!board.isSystem && board.frames.length < 3)) return
-  const uses = seers.map(usesOf)
+  const uses = seers.map((one) => usesOf(one))
   const isUsed = ({ name }) => uses.some((one) => one.get(name))
   const isStep = (token) => mine.some((other) => other !== token && other.kind === token.kind && stemOf(other.name) === stemOf(token.name) && isUsed(other))
   const names = mine.filter((token) => !isUsed(token) && !isStep(token)).map(({ name }) => name)
@@ -65,7 +65,7 @@ const isPlain = (token) => !/var\(/.test(token.value) && !/var\(/.test(token.dar
 function* sameTokens({ board, boards, scale }) {
   const mine = tokensHere(board).filter(isPlain)
   const isMine = ({ name }) => mine.some((token) => token.name === name)
-  const uses = (board.isSystem ? boards : [board]).map(usesOf)
+  const uses = (board.isSystem ? boards : [board]).map((one) => usesOf(one))
   const n = ({ name }) => uses.reduce((sum, one) => sum + (one.get(name) ?? 0), 0)
   const [near, twins] = [[], []]
   // Two of one row of shades or sizes are meant to be close, and a ground and the words on another one may well be one colour.
