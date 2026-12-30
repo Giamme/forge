@@ -10,6 +10,7 @@ import { calledProp, isTurn } from './guise.js'
 import { componentOf } from './home.js'
 import { attr, classes, elements, escapeText, inside, isText, outer, Page, setAttr, setInner, value, walk } from './markup.js'
 import { flat, plainOf, sortOf } from './says.js'
+import { isLook } from './selector.js'
 import { SLOT } from './slots.js'
 import { onElement } from './style.js'
 import { swapIcon } from './swap.js'
@@ -38,9 +39,6 @@ export function nodeBy({ page, node }, selector) {
 
 // ---- what there is
 
-// A class that says how something looks is no name for it, as utilities have it.
-export const isLook = (name) => /[:[\]/.]/.test(name) || LOOK.test(name)
-const LOOK = /^(-?[mp][xytrbl]?|text|font|bg|flex|grid|block|inline|hidden|static|relative|absolute|sticky|truncate|uppercase|italic|underline|rounded|border|shadow|ring|gap|items|justify|self|space|leading|tracking|min|max|size|w|h|z|top|left|right|bottom|inset|opacity|transition|duration|ease|cursor|select|overflow|object|col|row|order|grow|shrink|sr|is|has|pointer-events|no-underline|isolate|whitespace|outline|scroll|break|align|place|tabular-nums|antialiased|animate|appearance|resize|origin|scale|rotate|translate|skew|blur|brightness|backdrop|fill|stroke|divide|decoration|visible|invisible|float|aspect|columns|basis|peer|touch|snap|caret)(-|$)/
 const ROLES = { heading: 'Title', press: 'Label', text: 'Text' }
 
 // namedIn is what an element of a component is called by its name or by a class of its own, null where neither says it.

@@ -216,7 +216,7 @@ const ASSET = /(?:\.\.\/)+(assets\/[^"'\s,)?#&\\]+)/g
 export const assetsIn = (text) => [...new Set([...text.matchAll(ASSET)].map(([, path]) => decodeURIComponent(path)))]
 
 // convert makes pages of a capture. apart says which widths are to be pages of their own, a Map(screen id -> widths). taken are
-// titles that others have. known are the texts of the sheets that these pages link before their own, as those of the tokens,
+// titles that frames have, and titles those that other screens had in the app. known are the texts of the sheets that these pages link before their own, as those of the tokens,
 // there is that of the shared sheet that goes on, null for none, and was what came this way before, of all pages. It answers
 //   pages    {id, screen, title, flow, widths, heights, views, tree, own, over, all, worn, files, sign}: own are the rules that a
 //            page says itself, over the tokens that it has otherwise, all everything that dressed it in the app, files those of
@@ -228,9 +228,9 @@ export const assetsIn = (text) => [...new Set([...text.matchAll(ASSET)].map(([, 
 //            board is to say them
 //   assets   the pictures and typefaces that all this shows, as the capture's folder has them
 //   notes    what there is to know of it, in words
-export function convert({ data, texts }, { apart: alone = new Map(), taken = [], known = [], there = null, was = [], isOver = true } = {}) {
+export function convert({ data, texts }, { apart: alone = new Map(), taken = [], titles: others = [], known = [], there = null, was = [], isOver = true } = {}) {
   const { screens } = data
-  const [titles, flows, notes, ids] = [titlesOf(screens, taken), flowsOf(screens), [], new Set()]
+  const [titles, flows, notes, ids] = [titlesOf(screens, { taken, known: others }), flowsOf(screens), [], new Set()]
   let [tokens, faces] = [[], []]
   const pages = screens.flatMap((screen) =>
     screenPages(screen, texts, { apart: alone.get(screen.id), call: (view) => callLayers(view, screen.hints) }).map((page, i) => {

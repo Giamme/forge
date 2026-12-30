@@ -100,7 +100,9 @@ function join(page, next) {
   // Where two widths say otherwise of the same thing, the narrower one is right up to where the page turns.
   const rules = blendRules(page.rules, next.rules, (one, two) => {
     const own = two.decls.filter((decl) => !one.decls.some((other) => declText(other) === declText(decl)))
-    return [one, { ...two, decls: own, wraps: [...rangesOf(widths, next.widths, every), ...two.wraps] }]
+    // The wider one needs no condition then, where the narrower says all that it does.
+    const isAll = one.decls.every(({ name }) => two.decls.some((other) => other.name === name))
+    return [isAll ? { ...one, in: new Set([...one.in, ...two.in]) } : one, { ...two, decls: own, wraps: [...rangesOf(widths, next.widths, every), ...two.wraps] }]
   })
   const [dom, hides] = [domOf(tree), hider(rules)]
   const viewsAt = (width) => views.filter((view) => view.width === width)

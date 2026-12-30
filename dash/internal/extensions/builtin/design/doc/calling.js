@@ -28,10 +28,13 @@ const LONG = 48 // letters of a title
 const cut = (words) => (words.length > LONG ? `${words.slice(0, LONG - 1).trimEnd()}…` : words)
 
 // titlesOf gives each screen a short title that no other has: its own without what the titles of most have, which is the app's
-// name; or its heading, or the words of its address. A Map(screen -> title); taken are titles that others have.
-export function titlesOf(screens, taken = []) {
-  const split = screens.map(({ title }) => String(title ?? '').split(BREAK).map((one) => one.trim()).filter(Boolean))
-  const isApps = (word) => screens.length > 1 && split.filter((parts) => parts.at(-1) === word || parts[0] === word).length > screens.length / 2
+// name; or its heading, or the words of its address. A Map(screen -> title); taken are titles that others have, and known those
+// that other screens of the app had there.
+export function titlesOf(screens, { taken = [], known = [] } = {}) {
+  const cutUp = (title) => String(title ?? '').split(BREAK).map((one) => one.trim()).filter(Boolean)
+  const split = screens.map(({ title }) => cutUp(title))
+  const all = [...split, ...known.map(cutUp)]
+  const isApps = (word) => all.length > 1 && all.filter((parts) => parts.at(-1) === word || parts[0] === word).length > all.length / 2
   const used = new Set(taken.map((one) => one.toLowerCase()))
   const isFree = (one) => !used.has(one.toLowerCase())
   const has = new Map()

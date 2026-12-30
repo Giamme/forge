@@ -163,7 +163,7 @@ function landed(made, data, { paths = [], ids = [], sections: areas = [], frames
     const picture = view.picture ? `${BASE}${id}${/\.\w+$/.exec(view.picture)[0]}` : null
     if (picture) files.set(picture, view.picture)
     about.frames[id] = said({ match: view.match, picture })
-    if (page.base) about.pages[page.file] = said({ base: page.base, from: originOf(page.screen.url) || data.from, sheet: sheets[0] })
+    if (page.base) about.pages[page.file] = said({ base: page.base, from: originOf(page.screen.url) || data.from, sheet: sheets[0], title: cut(page.screen.title, 200) })
     return said({ id, title: page.title, file: page.file, x, y, width, height, page: canvas, source: sourceFor(page, data) })
   })
   const parts = new Set(areas.map(({ id }) => id))
@@ -269,13 +269,14 @@ export async function bringOn(board, { read, bytes }, { into = 'board', only = n
   const origin = originOf(data.screens[0]?.url)
   const same = Object.entries(past.pages ?? {}).filter(([file, one]) => one.from === origin && board.text(file) !== null)
   const was = (await Promise.all(same.map(([, { base }]) => board.readAside(baseOf(base).css)))).filter((text) => text !== null)
+  const titles = same.map(([, one]) => one.title).filter(Boolean)
   const known = board.tokenSheets.map(({ text }) => text)
   const taken = board.frames.map(({ title }) => title)
   const sheetPath = same.map(([, { sheet }]) => sheet).find((path) => path && board.text(path) !== null)
   const goesOn = sheetPath ? board.text(sheetPath) : null
-  let made = convert(capture, { apart, taken, known, was, there: goesOn })
+  let made = convert(capture, { apart, taken, titles, known, was, there: goesOn })
   const isOn = goesOn !== null && !made.isStray
-  if (goesOn !== null && !isOn) made = convert(capture, { apart, taken, known, was })
+  if (goesOn !== null && !isOn) made = convert(capture, { apart, taken, titles, known, was })
   const system = board.system ? [`${SHARED}${TOKENS}`] : []
   const own = board.tokensPath ?? TOKENS
   const isSystem = into === 'system' && board.system

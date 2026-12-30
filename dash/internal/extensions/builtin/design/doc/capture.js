@@ -3,7 +3,7 @@
 // that, and what asks of it which elements a rule is for; bring.js makes pages of it.
 import { htmlOf, nodesIn, rulesIn, treeOf } from './blend.js'
 import * as css from './css.js'
-import { compounds } from './selector.js'
+import { compounds, masked, unmasked } from './selector.js'
 
 export const CAPTURES = 'design/captures'
 
@@ -64,21 +64,16 @@ export function viewsOf(screen, texts) {
 
 // ---- which elements a rule is for
 
-const ESCAPE = /\\(?:[0-9a-f]{1,6}\s?|[\s\S])/gi
-const PASSES = /::[\w-]+(\([^()]*\))?|:(hover|active|focus|focus-visible|focus-within|target|visited|checked|indeterminate|disabled|enabled|default|required|optional|read-only|read-write|placeholder-shown|autofill|-webkit-autofill|valid|invalid|user-valid|user-invalid|in-range|out-of-range|open|popover-open|modal|fullscreen|before|after|first-line|first-letter)(?![\w(-])/g
+const PASSES = /::[\w-]+(\([^()]*\))?|:(hover|active|focus|focus-visible|focus-within|target|visited|checked|indeterminate|disabled|enabled|default|required|optional|read-only|read-write|placeholder-shown|autofill|-webkit-autofill|valid|invalid|user-valid|user-invalid|in-range|out-of-range|open|popover-open|modal|fullscreen|before|after|first-line|first-letter)(?![\w(\u0080-\uffff-])/g
 const NOTHING = /:(not|is|where|has)\(\s*(,\s*)*\)/g
 
 // still is a selector without what passes, such as :hover, and without the parts that no tag stands for: {text, passes}.
 const known = new Map()
 export function still(selector) {
   if (known.has(selector)) return known.get(selector)
-  const kept = []
   let passes = false
-  const plain = selector.replace(ESCAPE, (one) => String.fromCharCode(0xe000 + kept.push(one) - 1))
-  const text = compounds(plain)
-    .map((one, i) => (i % 2 ? one : one.replace(PASSES, () => ((passes = true), '')).replace(NOTHING, '') || '*'))
-    .join('')
-    .replace(/[\ue000-\uf8ff]/g, (letter) => kept[letter.charCodeAt(0) - 0xe000])
+  const bare = (one) => unmasked(masked(one).replace(PASSES, () => ((passes = true), ''))).replace(NOTHING, '') || '*'
+  const text = compounds(selector).map((one, i) => (i % 2 ? one : bare(one))).join('')
   if (known.size > 4000) known.clear()
   known.set(selector, { text, passes })
   return known.get(selector)
