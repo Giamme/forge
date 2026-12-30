@@ -60,9 +60,9 @@ export function swapCopy(draft, file, key, name) {
   const [to, from] = [name, value(node, 'data-component')].map((one) => componentOf(draft, one))
   if (!to) throw new Error(`There is no component ${name} on the board`)
   if (!fits(draft, name, file)) throw new Error('A component cannot stand in itself')
-  const was = from && Page.of(markupOf(from))
+  const was = from && Page.of(markupOf(from, file))
   const [old] = was ? elements(was.root) : [null]
-  let made = Page.of(markupOf(to))
+  let made = Page.of(markupOf(to, file))
   const root = () => elements(made.root)[0]
 
   // What somebody put into it goes to the slot of the same name, or to the only one there is.

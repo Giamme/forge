@@ -2,6 +2,7 @@
 // in its body, and what dresses it in components.css. A frame has copies of it: elements that say which one
 // they are (data-component). When the component changes, its copies follow and keep what is their own: their
 // words, pictures, links, and what was styled on them.
+import { inHtml, leads } from './addresses.js'
 import { detachAll, dropSlots } from './apart.js'
 import { pageBeside, sheetFor } from './beside.js'
 import { slug } from './board.js'
@@ -13,6 +14,7 @@ import { asStyle, goesTo, kept, saysIn } from './keeping.js'
 import { leadFrom } from './linking.js'
 import { linkSheet } from './links.js'
 import { attr, classes, elements, find, indented, outer, Page, replace, setAttr, setInner, value, walk } from './markup.js'
+import { followElements } from './properties.js'
 import { filled, slotsOf } from './slots.js'
 import { variantsOf } from './variants.js'
 
@@ -29,10 +31,12 @@ export const calledFrame = (frame) => goesBy(frame) ?? (frame.title || frame.id)
 
 const nodesOf = (page) => [...walk(page.body)].filter((node) => node.type === 'element')
 
-// markupOf is the HTML of a component for a copy, with its name on it. What is locked in the component is not in
+const isAbroad = (file) => file.startsWith('../')
+// markupOf is the HTML of a component for a copy on a page, a file, with its name on it. What is locked in the component is not in
 // its copies: each has locks of its own. Nor is where the component stands in its page, but that things may be placed in it.
-export function markupOf(one) {
-  const copy = Page.of(indented(unlocked(outer(one.page.text, one.node)), ''))
+export function markupOf(one, file = 'frames/any.html') {
+  const html = indented(unlocked(outer(one.page.text, one.node)), '')
+  const copy = Page.of(isAbroad(one.file) ? inHtml(html, leads(one.file, file)) : html)
   const style = saysIn(one.node).filter(([name, to]) => !isSpot(name, to))
   const [root] = elements(copy.root)
   return copy.edit([...setAttr(copy.text, root, 'data-component', one.name), ...setAttr(copy.text, root, 'style', asStyle(style))]).text
@@ -46,7 +50,7 @@ function asVersions(now, was) {
   const asOne = (a, b) => !!theirs.get(a.key) && theirs.get(a.key) === mine.get(b.key)
   return { made, before, goes: goesTo(before, made, asOne) }
 }
-const versionOf = (one) => ({ html: markupOf(one), keys: [...walk(one.node)].filter((node) => node.type === 'element').map((node) => node.key) })
+const versionOf = (one, file) => ({ html: markupOf(one, file), keys: [...walk(one.node)].filter((node) => node.type === 'element').map((node) => node.key) })
 
 // keeps writes a copy anew after its component, and notes in the draft what of it has no place any more (lostIn).
 function keeps(draft, name, component, file, key) {
@@ -66,7 +70,7 @@ export const lostIn = (draft) => draft.lost ?? []
 // become makes an element that is built like a component a copy of it. was is the HTML that the component was made of: what the
 // element says otherwise is its own.
 export function become(draft, file, key, name, was) {
-  keeps(draft, name, asVersions(versionOf(componentOf(draft, name)), { html: was }), file, key)
+  keeps(draft, name, asVersions(versionOf(componentOf(draft, name), file), { html: was }), file, key)
   linkSheet(draft, file, sheetFor(componentOf(draft, name).file))
 }
 
@@ -89,13 +93,19 @@ export function refresh(draft, name) {
   const old = one && heldBy(draft.board, name)
   if (!old) return 0
   draft.brought ??= new Map()
-  const [now, was] = [versionOf(one), draft.brought.get(name) ?? versionOf(old)]
+  const [now, was] = [one, draft.brought.get(name) ?? old]
   // What changed is only of its own page.
-  if (was.html === now.html) return 0
+  if (markupOf(was) === markupOf(now)) return 0
   draft.brought.set(name, now)
-  const component = asVersions(now, was)
+  followElements(draft, name, was)
+  const folders = new Map() // where a page is says how it calls the files that the component shows
+  const versions = (file) => {
+    const folder = file.replace(/[^/]*$/, '')
+    if (!folders.has(folder)) folders.set(folder, asVersions(versionOf(now, file), versionOf(was, file)))
+    return folders.get(folder)
+  }
   // One that stands in another is there first: the other one takes it along.
-  return copiesOf(draft, name).reverse().filter(({ file, key }) => draft.page(file).node(key) && keeps(draft, name, component, file, key)).length
+  return copiesOf(draft, name).reverse().filter(({ file, key }) => draft.page(file).node(key) && keeps(draft, name, versions(file), file, key)).length
 }
 
 // refreshAll does so for each component a draft changed, and for those that changed by it.
@@ -132,7 +142,7 @@ export function reset(draft, file, key) {
   const node = now.node(key)
   const one = componentOf(draft, value(node, 'data-component'))
   if (!one) throw new Error('Its component is not on the board any more')
-  let made = Page.of(markupOf(one))
+  let made = Page.of(markupOf(one, file))
   const place = saysIn(node).filter(([name]) => PLACE.test(name))
   if (place.length) made = made.edit(setAttr(made.text, elements(made.root)[0], 'style', asStyle(place)))
   const { attributes, words } = guiseIn(node, variantsOf(draft, one.name))

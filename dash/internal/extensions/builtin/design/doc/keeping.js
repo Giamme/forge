@@ -52,14 +52,14 @@ const isRows = (page, rows, other, like) => rows.every((row) => builtAs(page, ro
 const isList = (page, node) => !isText(page.text, node) && !wordsOf(page.text, node).length
 
 // listsOf are the lists of a copy that have another number of rows than those of its component: {mine, its}, the outermost.
-function listsOf(copy, was, twins) {
+export function listsOf(copy, was, twins) {
   const found = []
   const look = (node) => {
     const its = twins.get(node)
     if (its && !copy.isApart(node) && !was.isApart(its) && isList(copy.page, node) && isList(was.page, its)) {
       const [rows, theirs] = [elements(node), elements(its)]
       if (rows.length !== theirs.length && theirs.length && Math.max(rows.length, theirs.length) > 1 && isRows(was.page, theirs, was.page, theirs[0]) && isRows(copy.page, rows, was.page, theirs[0])) {
-        found.push({ rows, theirs, its })
+        found.push({ rows, theirs, mine: node, its })
         return
       }
     }
@@ -78,6 +78,15 @@ function evened(copy, before, made, goes) {
     const lists = listsOf(copy, was, twins).filter(({ its }) => goes.has(its.key) && elements(made.node(goes.get(its.key))).length)
     if (!lists.length) return { before, made, goes, twins }
     goes = new Map(goes)
+    const same = sameRow(copy, made, goes, lists, twins)
+    if (same) {
+      // The component has got by now what the copy had put there: that is one row, and no other.
+      const { its, index, row } = same
+      before = before.edit(insert(before.text, before.node(its.key), index, outer(made.text, row)))
+      const like = elements(before.node(its.key))[index]
+      for (const [mine, theirs] of twinsOf({ page: before, root: like }, { page: made, root: row })) goes.set(mine.key, theirs.key)
+      continue
+    }
     for (const { rows, theirs, its } of lists) {
       const there = goes.get(its.key)
       const met = rows.map((row) => (theirs.includes(twins.get(row)) ? twins.get(row).key : null))
@@ -111,7 +120,23 @@ function evened(copy, before, made, goes) {
   }
   return { before, made, goes, twins: twinsOf(copy, versionOf(before), { isNested: true }) }
 }
-const TURNS = 12 // lists that stand in rows of others
+const TURNS = 24 // lists that stand in rows of others, and rows that both have
+
+// sameRow is a row that the copy has more than its component had, and that is in the component by now: {its, index, row}, its being
+// the list as it was and index the place there. null for none.
+function sameRow(copy, made, goes, lists, twins) {
+  const old = new Set(goes.values())
+  for (const { rows, theirs, its } of lists) {
+    const fresh = elements(made.node(goes.get(its.key))).filter(({ key }) => !old.has(key))
+    for (const [i, mine] of rows.entries()) {
+      if (theirs.includes(twins.get(mine))) continue
+      const said = texts(copy.page.text, mine)
+      const row = said && fresh.find((one) => texts(made.text, one) === said)
+      if (row) return { its, row, index: theirs.indexOf(twins.get(rows.slice(0, i).findLast((one) => theirs.includes(twins.get(one))))) + 1 }
+    }
+  }
+  return null
+}
 
 // ---- what is the copy's own
 
@@ -143,10 +168,10 @@ function asWords(next, html, isApart) {
 
 // ownDrawing says that an icon of a copy shows something else than that of its component.
 const drawing = ({ text }, node) => flat(text.slice(node.open, node.close))
-const ownDrawing = (copy, mine, before, its) => drawing(copy, mine) !== drawing(before, its) || value(mine, 'data-icon') !== value(its, 'data-icon')
+export const ownDrawing = (copy, mine, before, its) => drawing(copy, mine) !== drawing(before, its) || value(mine, 'data-icon') !== value(its, 'data-icon')
 
 // asDrawn is an icon of a copy in the place of another: as large as that one, and with its classes, but where the copy says otherwise.
-function asDrawn(copy, mine, its, now) {
+export function asDrawn(copy, mine, its, now) {
   let page = Page.of(outer(copy.text, mine))
   const root = () => elements(page.root)[0]
   for (const name of new Set([...mine.attrs, ...now.attrs].map((one) => one.name))) {
