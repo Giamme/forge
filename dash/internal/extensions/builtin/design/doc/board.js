@@ -241,7 +241,7 @@ export class Board {
     this.near = false // whether the board uses the design system, as its file was last read: that one's files are read then
     this.meets = false // whether they are read all the same (meetSystem)
     this.sizes = new Map() // the page of a component -> how large it is by itself, for one that has no frame yet (stood)
-    this.spread = Promise.resolve() // what brings a change of the design system to the project's other boards (spread.js)
+    this.spread = Promise.resolve([]) // what brings a change of the design system to the project's other boards, and tells what was lost there (spread.js)
     this.over = null // the draft being shown, such as during a drag
     this.hand = false // whether something of it is held on the canvas
     this.turns = 0 // how often a file of it came to say something else
@@ -699,14 +699,14 @@ export class Board {
     const told = parts.map(([path, { before, now }]) => [PART.exec(path)[1], { was: before, now }])
     this.goesOn(async ({ spread, spreadTokens }) => {
       for (const [, { before, now }] of sheets) await spreadTokens(bridge, name, before, now)
-      if (told.length) await spread(bridge, name, new Map(told))
+      return told.length ? spread(bridge, name, new Map(told)) : []
     })
   }
 
   // goesOn has work go on for the project's other boards, one after the other. What they do not get by it, as in a project
   // that only reads, stays as it was there.
   goesOn(work) {
-    this.spread = this.spread.then(() => import('./spread.js')).then(work).catch(() => {})
+    this.spread = this.spread.then(() => import('./spread.js')).then(work).then((lost) => lost ?? []).catch(() => [])
   }
 
   // toTrash takes a file of a step that is no text out of the folder, and fromTrash puts it back. One that

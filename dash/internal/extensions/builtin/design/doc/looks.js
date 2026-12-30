@@ -1,7 +1,7 @@
 // looks.js: what a thing looks like stays when it goes to another place of its page, into a new box or out of one. What only the
 // place it stood in said of it, as a rule for all that is in some box, it says itself from then on.
 import * as css from './css.js'
-import { asWords, dressing, find, handed, HANDED, isFound, last, lasts, madeOf, rulesIn, written } from './dress.js'
+import { asWords, conditions, dressing, find, handed, HANDED, isFound, last, lasts, madeOf, rulesIn, written } from './dress.js'
 import { classFor, inOrder, moveTo } from './edit.js'
 import { nameIn, PLACE } from './home.js'
 import { sheetsFor } from './links.js'
@@ -86,7 +86,7 @@ export function moveIn(draft, { file, view }, keys, parentKey, index, { made = k
 
 // strongerOn says of words of an element that some rule of its page would win over a class that says them.
 function strongerOn(draft, file) {
-  const rules = rulesOn(draft, file).filter((rule) => !rule.wraps.length)
+  const rules = rulesOn(draft, file).filter((rule) => !conditions(rule).length)
   return (el, words) => {
     const mine = new Set(namesIn(words))
     const isOver = (text) => css.weight(text) > CLASS && lasting(text).state === '' && isFound(el, text)

@@ -21,6 +21,11 @@ const STYLE = new RegExp(String.raw`^(?:(?:italic|oblique|normal|bold|bolder|lig
 const LINE = String.raw`(?:solid|dashed|dotted|double|groove|ridge|inset|outset)`
 const EDGE = new RegExp(String.raw`^${SIZE}\s+${LINE}(\s|$)|^${LINE}\s+${SIZE}(\s|$)`, 'i')
 
+// What the name of a length, and that of a plain number, says that it is for: the first that fits.
+const LENGTHS = [[/radius|round|corner/, 'radius'], [/line-?height|leading/, 'line'], [/tracking|letter-?spacing/, 'tracking'], [/space|gap|pad|gutter|inset|margin/, 'space'], [/text|font|type/, 'size']]
+const NUMBERS = [[/weight/, 'weight'], [/line|leading/, 'line']]
+const byName = (list, name) => list.find(([words]) => words.test(name))?.[1]
+
 // kindOf says what a token is for: color, gradient (or a picture), type (a text style), space, radius, size (of type), font,
 // weight, line, tracking, shadow, border, length, time, ease or other. The value says most of it and the name the rest; where
 // neither does, used does: what the board's styles use it for (rolesOf).
@@ -28,21 +33,10 @@ export function kindOf(name, value, used = null) {
   if (isColour(value)) return 'color'
   if (/^((repeating-)?(linear|radial|conic)-gradient|url|image-set)\(/i.test(value)) return 'gradient'
   if (/shadow|elevation/.test(name)) return 'shadow'
-  if (LENGTH.test(value) || COUNTED.test(value)) {
-    if (/radius|round|corner/.test(name)) return 'radius'
-    if (/line-?height|leading/.test(name)) return 'line'
-    if (/tracking|letter-?spacing/.test(name)) return 'tracking'
-    if (/space|gap|pad|gutter|inset|margin/.test(name)) return 'space'
-    if (/text|font|type/.test(name)) return 'size'
-    return used ?? (/size/.test(name) ? 'size' : 'length')
-  }
+  if (LENGTH.test(value) || COUNTED.test(value)) return byName(LENGTHS, name) ?? used ?? (/size/.test(name) ? 'size' : 'length')
   if (/^[+-]?[\d.]+m?s$/i.test(value)) return 'time'
   if (/^(cubic-bezier|steps|linear)\(|^(ease(-in|-out|-in-out)?|linear|step-(start|end))$/i.test(value)) return 'ease'
-  if (/^[+-]?[\d.]+$/.test(value)) {
-    if (/weight/.test(name)) return 'weight'
-    if (/line|leading/.test(name)) return 'line'
-    return used ?? (Number(value) >= 100 && Number(value) % 50 === 0 ? 'weight' : 'number')
-  }
+  if (/^[+-]?[\d.]+$/.test(value)) return byName(NUMBERS, name) ?? used ?? (Number(value) >= 100 && Number(value) % 50 === 0 ? 'weight' : 'number')
   if (EDGE.test(value)) return 'border'
   if (STYLE.test(value) && !/^var\([^()]*\)$/.test(value)) return 'type'
   if (/font|family|face|typeface/.test(name) || /\b(serif|sans-serif|monospace|system-ui)\b/.test(value)) return 'font'
@@ -137,7 +131,7 @@ function noted(text, decl) {
   const found = NOTE.exec(text)
   if (!found || found[0].slice(0, found[0].indexOf('/*')).includes('\n')) return null
   const words = found[1].replace(/\s+/g, ' ').trim()
-  const [, about, why] = /^(.*?)(?:@deprecated\b\s*:?\s*(.*))?$/.exec(words)
+  const [, about, why] = /^(.*?)(?:(?:@deprecated\b|^deprecated\b|\bdeprecated(?=\s*:))\s*:?\s*(.*))?$/i.exec(words)
   return {
     start: decl.end + found[0].indexOf('/*'),
     end: decl.end + found[0].length,

@@ -2,22 +2,23 @@
 // variants it is. On the component's own page each variant shows as it looks, and the one that is pressed is the one that a
 // change is for. copies.js holds what the keys do.
 import { html, live, nothing, render } from '../~kit/html.js'
-import { calledGuise, calledProp, calledValue, each, isPlain, isTurn, isWorn, named, propertyFor, sameGuise } from '../doc/guise.js'
+import { contractOf } from '../doc/contract.js'
+import { calledGuise, calledProp, each, isPlain, isTurn, isWorn, named, propertyFor, sameGuise } from '../doc/guise.js'
 import { componentOf, copiesOf, nameIn } from '../doc/home.js'
-import { attr, value } from '../doc/markup.js'
+import { value } from '../doc/markup.js'
 import { shownIn } from '../doc/modes.js'
-import { canRename, dropVariant, guisesOf, makeVariant, renameVariant, variantsOf, wear } from '../doc/variants.js'
+import { canRename, dropVariant, guisesOf, makeVariant, renameVariant, variantsOf } from '../doc/variants.js'
+import { aboutParts, innerPart } from './about.js'
 import { edit, follow, goBack, leave, pickCopies, wayBack } from './copies.js'
+import { form, owns } from './filling.js'
 import { swapKey } from './swap.js'
-
-const lower = (words) => words[0].toLowerCase() + words.slice(1)
 
 // ofComponent is what the inspector says of copies of one component, or of something on a component's own page: of an
 // element, or, without a node, of its frame.
 export const ofComponent = (studio) => (items, inspector) => {
   const names = new Set(items.map(({ node }) => node && value(node, 'data-component')))
   const [name] = names
-  if (names.size === 1 && name) return ofCopies(studio, name, items)
+  if (names.size === 1 && name) return ofCopies(studio, name, items, inspector)
   const [{ file, node, frame }] = items
   const own = nameIn(file)
   const it = own && componentOf(studio.board, own, file)
@@ -25,58 +26,31 @@ export const ofComponent = (studio) => (items, inspector) => {
   const isWhole = items.length === 1 && (!node || node.key === it.node.key)
   const from = wayBack(studio, own)
   const back = from ? html`<div class="fd-tools"><button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => goBack(studio, from)}><fd-icon name="corner-up-left" size="13"></fd-icon>Back to the copy</button></div>` : nothing
-  return html`<div class="made"><fd-icon name="component" size="14"></fd-icon><span class="says">${reach(studio, own)}${it.system ? html` <b>It is of the design system</b>: what you change here changes on every board that uses it.` : nothing}</span>${isWhole ? nothing : seenAs(studio, own)}${back}</div>
-    ${isWhole ? gallery(studio, own, frame, inspector) : nothing}`
+  return html`<div class="made"><fd-icon name="component" size="14"></fd-icon><span class="says">${reach(studio, own)}${it.system ? html` <b>It is of the design system</b>: what you change here changes on every board that uses it.` : nothing}</span>${isWhole ? nothing : seenAs(studio, own)}${items.length === 1 && !isWhole ? innerPart(studio, own, items[0]) : nothing}${back}</div>
+    ${isWhole ? html`${gallery(studio, own, frame, inspector)}${aboutParts(studio, own, inspector)}` : nothing}`
 }
 
 // ---- a copy
 
-function ofCopies(studio, name, items) {
+function ofCopies(studio, name, items, inspector) {
   const { board, readOnly } = studio
   const one = items.length === 1 ? items[0] : null
   const there = !!componentOf(board, name)
+  const { status, instead } = contractOf(board, name)
+  const outdated = there && status === 'outdated'
   const key = (title, tip, run) => html`<button type="button" class="fd-key" data-size="small" data-variant="ghost" data-tip=${tip} ?disabled=${readOnly} @click=${() => studio.attempt(run)}>${title}</button>`
   return html`<div class="made">
     <fd-icon name="component" size="14"></fd-icon><span>${one ? 'A copy' : `${items.length} copies`} of</span>${swapKey(studio, name, 'Another component')}${there ? nothing : html`<span>, which is gone</span>`}<span class="fd-spacer"></span>
-    ${there ? choices(studio, name, items) : nothing}
+    ${there ? form(studio, name, items, inspector) : nothing}
     <div class="fd-tools">
       ${there ? html`${key('Edit', 'Edit the component: every copy follows', () => edit(studio, name, one))}${key('Reset', 'Say what the component does, and nothing of its own', () => follow(studio, items, name))}` : nothing}
-      ${key('Detach', 'Follow the component no more', () => leave(studio, items, name))}
+      ${key('Detach', 'It stays as it looks, and follows the component no more', () => leave(studio, items, name))}
       <span class="fd-spacer"></span>
       ${there && one ? html`<button type="button" class="fd-tool" aria-label="Make a variant of how it looks" data-tip="Make a variant of how it looks" ?disabled=${readOnly} @click=${(event) => ask(studio, event.currentTarget, name, one)}><fd-icon name="diamond-plus" size="15"></fd-icon></button>` : nothing}
     </div>
-  </div>`
-}
-
-// choices are what copies can be: a list for a property, and a switch for what is on or off.
-function choices(studio, name, items) {
-  const { props, words } = variantsOf(studio.board, name)
-  if (!props.length && !words.length) return nothing
-  const put = (title, thing, on) => studio.attempt(() => studio.act(title, (draft) => items.forEach(({ file, key }) => wear(draft, file, key, thing, on))))
-  // What they all say, undefined where they differ.
-  const same = (read) => (items.every(({ node }) => read(node) === read(items[0].node)) ? read(items[0].node) : undefined)
-  const said = (attribute) => same((node) => (attr(node, attribute) ? (value(node, attribute) ?? '') : null))
-  const list = ({ attribute, values, first }) => {
-    const [title, now] = [calledProp(attribute), said(attribute)]
-    // One that no rule of the component knows is said as it is written.
-    const all = typeof now === 'string' && !values.includes(now) ? [...values, now] : values
-    const options = [...(first === null ? [{ value: 'none', title: 'Default' }] : []), ...all.map((to) => ({ value: `is ${to}`, title: `${calledValue(to)}${values.includes(to) ? '' : ', which there is not'}` }))]
-    return html`<label><span>${title}</span><fd-select label=${title} ?disabled=${studio.readOnly} .options=${options} .value=${live(now === undefined ? '' : now === null ? 'none' : `is ${now}`)} @change=${({ detail }) => {
-      const to = detail.value === 'none' ? null : detail.value.slice(3)
-      put(to === null ? `${title}: default` : `${title}: ${lower(calledValue(to))}`, [attribute, to], to !== null)
-    }}></fd-select></label>`
-  }
-  const turn = (title, now, set) => html`<fd-switch label=${title} ?checked=${live(!!now)} ?disabled=${studio.readOnly} @change=${({ detail }) => set(detail.value)}></fd-switch>`
-  return html`<div class="choose">
-    ${props.filter((prop) => !isTurn(prop)).map(list)}
-    ${[
-      ...props.filter(isTurn).map(({ attribute, values }) => {
-        const [title, now] = [calledProp(attribute), said(attribute)]
-        return turn(title, typeof now === 'string' && now !== 'false', (on) => put(`${title} ${on ? 'on' : 'off'}`, [attribute, on ? values.find((to) => to !== 'false') ?? 'true' : 'false'], on || values.includes('false')))
-      }),
-      ...words.map((word) => turn(calledValue(word), same((node) => isWorn(node, { attributes: {}, words: [word] })), (on) => put(`${calledValue(word)} ${on ? 'on' : 'off'}`, [null, word], on))),
-    ]}
-  </div>`
+    ${outdated ? html`<p class="fd-caption">${name} is outdated${instead ? html`: use ${instead} instead` : ''}.</p>` : nothing}
+  </div>
+  ${there && one ? owns(studio, name, one, inspector) : nothing}`
 }
 
 // ---- the component itself

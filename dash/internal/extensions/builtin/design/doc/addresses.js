@@ -6,6 +6,8 @@ import { Page, setAttr, walk } from './markup.js'
 
 const URL = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^"')\s]*))\s*\)/g
 const LEADS = /^(src|href|xlink:href|poster|action)$/
+// LOADS are the attributes by which an element has something loaded, each with the elements that do.
+export const LOADS = { src: /^(img|input|source|video|audio|track|image)$/, poster: /^video$/, href: /^(image|use|feimage)$/, 'xlink:href': /^(image|use|feimage)$/ }
 const folder = (path) => path.slice(0, path.lastIndexOf('/') + 1)
 
 // leads gives an address in one file of a board as another file has to say it. names are the files that got another

@@ -162,7 +162,8 @@ export class Fields {
   pick(name, { label, title = label, options, kinds = [], read = (now) => now.shown, write = (value) => ({ [name]: value }) }) {
     const now = this.look(name)
     const tokens = this.tokens(kinds).map((token) => ({ value: `var(${token.name})`, title: token.name.slice(2), group: 'Tokens' }))
-    const value = now.mixed ? '' : now.token ? `var(${now.token})` : read(now)
+    // A token that is none of these, such as one that a class library keeps for itself, is what it comes to.
+    const value = now.mixed ? '' : now.token && tokens.some((token) => token.value === `var(${now.token})`) ? `var(${now.token})` : read(now)
     return html`<fd-select
       label=${label}
       ?disabled=${this.studio.readOnly}

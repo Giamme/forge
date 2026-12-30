@@ -1,5 +1,6 @@
 // change.js: what an AI says a frame should be, as changes of a draft (doc/board.js): HTML and CSS put into a
 // page, and the style, words and attributes of elements found by a selector.
+import { layersOf } from '../doc/cascade.js'
 import * as css from '../doc/css.js'
 import { added, addressOf, classFor, clean, does, insertHtml, rename, replaceWith, setAttribute, setHtml } from '../doc/edit.js'
 import { find } from '../doc/dress.js'
@@ -9,8 +10,10 @@ import { leadFrom, linkTo } from '../doc/linking.js'
 import { linkSheet, linkSystem } from '../doc/links.js'
 import { cut, elements, escapeText, insert, isText, parse, takes, value, walk } from '../doc/markup.js'
 import { classesIn, compounds, isGround, lasting } from '../doc/selector.js'
-import { addCss, addRule, onElement, ownRule, rulesOf, said, setStyle } from '../doc/style.js'
-import { swapCopy, swapIcon, wordsIn } from '../doc/swap.js'
+import { nearProperty, nearValue } from '../doc/slips.js'
+import { addCss, addRule, envOf, onElement, ownRule, rulesOf, said, setStyle } from '../doc/style.js'
+import { wordsIn } from '../doc/says.js'
+import { swapCopy, swapIcon } from '../doc/swap.js'
 import { tokensOf } from '../doc/tokens.js'
 import { plainOf } from '../doc/variants.js'
 import { widened } from '../doc/within.js'
@@ -123,11 +126,19 @@ export function valuesOf(style) {
     const own = name.startsWith('--') ? name : name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)
     let value = to === null ? null : plain(String(to)).replace(/;$/, '').replace(/\s*!important$/, '')
     if (typeof to === 'number' && !own.startsWith('--') && !CSS.supports(own, value) && CSS.supports(own, `${value}px`)) value += 'px'
-    if (value !== null && !own.startsWith('--') && !CSS.supports(own, value)) wrong.push(`${own}: ${value}`)
+    if (value !== null && !own.startsWith('--') && !CSS.supports(own, value)) wrong.push({ said: `${own}: ${value}`, near: meant(own, value) })
     values[own] = value
   }
-  if (wrong.length) throw new Error(`Not CSS: ${wrong.join('; ')}. Nothing was changed.`)
+  if (wrong.length) throw new Error(`Not CSS: ${wrong.map(({ said }) => said).join('; ')}. Nothing was changed.${wrong.some(({ near }) => near) ? ` Meant: ${wrong.map(({ near }) => near).filter(Boolean).join('; ')}?` : ''}`)
   return values
+}
+
+// meant is what somebody may have meant by a declaration that is no CSS, or null.
+function meant(name, value) {
+  const own = CSS.supports(name, 'initial') ? name : nearProperty(name)
+  if (!own) return null
+  const to = CSS.supports(own, value) ? value : nearValue(own, value)
+  return to || own !== name ? `${own}: ${to ?? value}` : null
 }
 
 // dress changes how elements look. A selector that a rule has by name means that rule; one element is changed
@@ -159,9 +170,10 @@ function dress(draft, view, keys, selector, values, state) {
   }
   if (reach) keys.forEach((_, i) => (rules[i] = widened(draft, view, Object.keys(values), null, rules[i]).rules))
   const written = Object.entries(values).filter(([, to]) => to !== null)
+  const { top } = layersOf(view.sheets, envOf(view)) // the page's own rules stand in no layer
   const wins = rules.every((list) => written.every(([name]) => {
     const now = said(list, name)
-    return !now || now.entry.inline || (!now.decl.important && css.weight(selector) >= now.entry.weight)
+    return !now || now.entry.inline || (!now.decl.important && (now.entry.rank < top || css.weight(selector) >= now.entry.weight))
   }))
   if (!wins || written.length < Object.keys(values).length) return keys.forEach((key, i) => setStyle(draft, view, key, values, null, rules[i]))
   addRule(draft, file, selector, Object.fromEntries(written))

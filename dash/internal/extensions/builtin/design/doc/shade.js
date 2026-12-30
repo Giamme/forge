@@ -8,6 +8,8 @@ const NAMES = new Map(
     .map((pair) => pair.split(' ')),
 )
 
+export const colourNames = () => [...NAMES.keys()]
+
 // ---- numbers
 
 const times = (matrix, [x, y, z]) => matrix.map(([a, b, c]) => a * x + b * y + c * z)
@@ -31,6 +33,9 @@ const [A, B] = [1.09929682680944, 0.018053968510807]
 const REC2020 = { light: (v) => signed(v, (n) => (n < B * 4.5 ? n / 4.5 : ((n + A - 1) / A) ** (1 / 0.45))), dark: (v) => signed(v, (n) => (n > B ? A * n ** 0.45 - (A - 1) : 4.5 * n)) }
 const LINEAR = { light: (v) => v, dark: (v) => v }
 
+// lightOf is a part of an sRGB colour, 0 to 1, as light.
+export const lightOf = SRGB.light
+
 const OF_SRGB = [[506752 / 1228815, 87881 / 245763, 12673 / 70218], [87098 / 409605, 175762 / 245763, 12673 / 175545], [7918 / 409605, 87881 / 737289, 1001167 / 1053270]]
 const OF_P3 = [[608311 / 1250200, 189793 / 714400, 198249 / 1000160], [35783 / 156275, 247089 / 357200, 198249 / 2500400], [0, 32229 / 714400, 5220557 / 5000800]]
 const OF_A98 = [[573536 / 994567, 263643 / 1420810, 187206 / 994567], [591459 / 1989134, 6239551 / 9945670, 374412 / 4972835], [53769 / 1989134, 351524 / 4972835, 4929758 / 4972835]]
@@ -43,6 +48,10 @@ const ONE = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
 const LMS = [[0.4122214708, 0.5363325363, 0.0514459929], [0.2119034982, 0.6806995451, 0.1073969566], [0.0883024619, 0.2817188376, 0.6299787005]] // of linear sRGB
 const OKLAB = [[0.2104542553, 0.793617785, -0.0040720468], [1.9779984951, -2.428592205, 0.4505937099], [0.0259040371, 0.7827717662, -0.808675766]]
 const [FROM_XYZ, FROM_LMS, FROM_OKLAB] = [OF_SRGB, LMS, OKLAB].map(back)
+
+// oklabOf is a colour of sRGB, its parts from 0 to 1, by how light it is and which way it leans: in these numbers what looks as far
+// apart is as far apart.
+export const oklabOf = (rgb) => times(OKLAB, times(LMS, rgb.map(SRGB.light)).map(Math.cbrt))
 
 const WHITE = [0.3457 / 0.3585, 1, (1 - 0.3457 - 0.3585) / 0.3585] // D50
 const [KAPPA, EPSILON] = [24389 / 27, 216 / 24389]

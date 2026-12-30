@@ -1,6 +1,7 @@
 // The modes of a board's tokens in Design, such as a compact density or a theme: made, copied, renamed and taken away, and which of
 // them a frame shows, on the canvas and in Play.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { media } from '../../../internal/extensions/builtin/design/doc/css.js'
 import { keyOf, setMode, shownIn, wearing, whenOf } from '../../../internal/extensions/builtin/design/doc/modes.js'
 import { changedBy, dropMode, newMode, renameMode } from '../../../internal/extensions/builtin/design/doc/switching.js'
 import { setToken, tokensOf } from '../../../internal/extensions/builtin/design/doc/tokens.js'
@@ -91,6 +92,10 @@ describe('what a frame shows', () => {
     expect(view.modes).toEqual({ density: 'compact', theme: 'ocean' })
     expect(draw({})).toEqual([null, 'design-root'])
     expect(draw({ density: 'nowhere' })[0]).toBe('nowhere')
+  })
+  it('is told to what a stylesheet asks the browser for', () => {
+    const holds = (query, contrast) => media(query, { width: 400, height: 800, modes: { contrast } })
+    expect([holds('(prefers-contrast: more)', 'more'), holds('(prefers-contrast)', 'more'), holds('(prefers-contrast: less)', 'more'), holds('(prefers-contrast)', 'no-preference')]).toEqual([true, true, false, false])
   })
   it('is nothing to wear where the browser says it', () => {
     expect(wearing(tokensOf(board), { scheme: 'dark', modes: { theme: 'ocean' } })).toEqual([{ name: 'class', value: 'theme-ocean' }])

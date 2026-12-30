@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { checkBoard, checkFrame, checkOther, contrast } from '../../../internal/extensions/builtin/design/view/check.js'
 import { Pane } from '../../../internal/extensions/builtin/design/view/pane.js'
+import { render } from '../../../internal/extensions/kit/html.js'
 import { boardOf, drawnFrame, studioOf } from './drawn-frame.js'
 
 const check = async (body, { css = '', files = {}, ...said } = {}) => {
@@ -34,7 +35,7 @@ describe('words', () => {
     expect(found).toHaveLength(1)
     expect(found[0]).toMatchObject({ frame: 'home', title: 'Hard to read', grave: true, kind: 'words' })
     expect(found[0].keys).toHaveLength(2)
-    expect(found[0].text).toBe('The contrast with its ground is 3 to 1; 4.5 to 1 is the least.')
+    expect(found[0].text).toBe('The contrast with its ground is 3 to 1; 4.5 to 1 is the least. --ink has 15.9.')
   })
   it('may be nearer to it where they are large', async () => {
     const said = { styles: { a: { color: 'rgb(130, 130, 130)', fontSize: '24px' }, b: { color: 'rgb(130, 130, 130)' } } }
@@ -42,19 +43,19 @@ describe('words', () => {
     expect(found.map((one) => one.name)).toEqual(['Two'])
   })
   it('are not judged on a picture, or where a control is off', async () => {
-    expect(await check('<section style="background-image: url(a.png)"><p id="a">One</p></section><button disabled id="b">Two</button>', { styles: { a: grey, b: grey } })).toEqual([])
+    expect(await check('<section style="background-image: url(a.png)"><p id="a">One</p></section><button disabled id="b" style="background-color: rgb(255, 255, 255)">Two</button>', { styles: { a: grey, b: grey } })).toEqual([])
   })
   it('are fainter where they, or what holds them, are not solid, and not judged where they do not show', async () => {
     const dark = { color: 'rgb(60, 60, 60)' }
     const body = (style) => `<section style="background-color: rgb(255, 255, 255)"><ul style="background-color: rgb(255, 255, 255)"><li style="${style}"><p id="a">One</p></li></ul></section>`
     expect(await check(body(''), { styles: { a: dark } })).toEqual([])
-    expect(await check(body('opacity: 0.5'), { styles: { a: dark } })).toMatchObject([{ title: 'Hard to read', text: 'The contrast with its ground is 2.7 to 1; 4.5 to 1 is the least.' }])
+    expect(await check(body('opacity: 0.5'), { styles: { a: dark } })).toMatchObject([{ title: 'Hard to read', text: 'The contrast with its ground is 2.7 to 1; 4.5 to 1 is the least. It lets 50 % of its ground through.' }])
     expect(await check(body('opacity: 0'), { styles: { a: dark } })).toEqual([])
   })
   it('of a hint are judged while the field is empty', async () => {
     const said = { styles: { mail: { hint: { color: 'rgb(170, 170, 170)' } } } }
     const field = (more) => `<section style="background-color: rgb(255, 255, 255)"><input id="mail" aria-label="Mail" placeholder="you@example.com"${more} /></section>`
-    expect(await check(field(''), said)).toMatchObject([{ title: 'Hard to read', text: 'The hint in it: the contrast with its ground is 2.3 to 1; 4.5 to 1 is the least.' }])
+    expect(await check(field(''), said)).toMatchObject([{ title: 'Hard to read', text: 'The hint in it: the contrast with its ground is 2.3 to 1; 4.5 to 1 is the least. --ink has 15.9.' }])
     expect(await check(field(' value="ada@example.com"'), said)).toEqual([])
   })
   it('are too small under 11 px, and cut off where they do not fit', async () => {
@@ -233,6 +234,7 @@ describe('words in a row', () => {
 // A page that is busy with every frame never has a quiet moment, and each drawing of the pane used to ask for one anew.
 it('comes on a page that is never quiet, one frame at a time, however often the pane is drawn', async () => {
   const asked = []
+  vi.spyOn(performance, 'now').mockReturnValue(0) // a frame is looked at in one go
   vi.stubGlobal('requestIdleCallback', (work, more) => asked.push([work, more]))
   vi.stubGlobal('cancelIdleCallback', (n) => (asked[n - 1] = null))
   const { studio, board } = await studioOf({ home: ['<p id="bag">Bag</p>'], cart: ['<p>Cart</p>'] })
@@ -243,18 +245,21 @@ it('comes on a page that is never quiet, one frame at a time, however often the 
   asked[0][0]()
   expect(pane.check().left).toBe(1)
   asked[1][0]()
-  expect([pane.check().left, asked.length]).toEqual([0, 2])
+  // Then comes the board's design system.
+  expect([pane.check().left, asked.length]).toEqual([0, 3])
+  asked[2][0]()
+  expect(pane.check().kept.score).toMatchObject({ word: expect.any(String) })
   // A page that changed is looked at again, but not while something is pulled over the board.
   await studio.act('Write', (draft) => draft.write('frames/cart.html', draft.text('frames/cart.html').replace('Cart', 'Your bag')))
-  expect(asked.length).toBe(3)
+  expect(asked.length).toBe(4)
   const cart = pane.checked.get('cart')
   board.show(board.draft())
-  asked[2][0]()
+  asked[3][0]()
   pane.check()
-  expect([asked.length, pane.checked.get('cart') === cart]).toEqual([3, true])
+  expect([asked.length, pane.checked.get('cart') === cart]).toEqual([4, true])
   board.show(null)
   pane.check()
-  asked[3][0]()
+  asked[4][0]()
   expect(pane.checked.get('cart')).not.toBe(cart)
   studio.close()
   vi.unstubAllGlobals()
@@ -323,4 +328,73 @@ it('has the other pages looked at where one makes a check fail, and that one aga
   expect(told).toHaveBeenCalledTimes(1)
   studio.close()
   vi.unstubAllGlobals()
+})
+
+describe('the pane', () => {
+  // A studio whose frames are looked at at once, with the pane drawn into an element.
+  async function open(pages, files, said = {}) {
+    const asked = []
+    vi.stubGlobal('requestIdleCallback', (work) => asked.push(work))
+    vi.stubGlobal('cancelIdleCallback', () => {})
+    const made = await studioOf(pages, said, files)
+    const { studio, board } = made
+    const views = new Map()
+    const { viewOf } = studio.canvas
+    // The canvas draws a frame anew once its page is another.
+    studio.canvas.viewOf = (id) => {
+      const text = board.text(board.frame(id).file)
+      if (views.get(id)?.text !== text) views.set(id, { text, view: viewOf(id) })
+      return views.get(id).view
+    }
+    const pane = new Pane(studio)
+    const el = document.createElement('div')
+    studio.draw = () => studio.board && render(pane.draw(), el)
+    const settle = async () => {
+      await board.busy
+      studio.draw()
+      while (asked.length) asked.shift()()
+      studio.draw()
+    }
+    await settle()
+    const press = async (words) => {
+      ;[...el.querySelectorAll('button')].find((one) => one.textContent.includes(words)).click()
+      await settle()
+    }
+    return { ...made, pane, el, settle, press }
+  }
+  afterEach(() => vi.unstubAllGlobals())
+  const BODY = '<h1>Tea</h1><button><svg data-icon="trash-2"></svg></button><p tabindex="4">Hi</p>'
+
+  it('mends all that it lists with one press, as one step, and a single one with its own', async () => {
+    const { board, el, press, text } = await open({ home: [BODY] })
+    expect([...el.querySelectorAll('.problem b')].map((one) => one.textContent)).toEqual(['A button without a name', 'Its turn is out of order'])
+    await press('Mend all of these')
+    expect(await text()).toContain('<button aria-label="Delete"><svg data-icon="trash-2"></svg></button><p tabindex="0">Hi</p>')
+    expect(board.steps.list.map(({ title }) => title)).toEqual(['Mend 2 things the check found'])
+    expect(el.querySelector('.problem')).toBe(null)
+  })
+
+  it('names the change on one frame that made trouble on another of the same page', async () => {
+    const both = [{ id: 'home', title: 'Home', file: 'frames/home.html', x: 0, y: 0, width: 1280, height: 800 }, { id: 'phone', title: 'Phone', file: 'frames/home.html', x: 1400, y: 0, width: 390, height: 800 }]
+    const { studio, el, settle, key } = await open({ home: ['<h1>Tea</h1><p id="a">Hi</p>'] }, { 'shop/board.json': JSON.stringify({ forge_design_board: 1, name: 'Shop', frames: both }) }, { home: { boxes: { wide: [0, 90, 600, 24] } }, phone: { boxes: { wide: [0, 90, 600, 24] } } })
+    expect(el.querySelector('.since')).toBe(null)
+    studio.pick([{ frame: 'home', key: key('a') }])
+    // Both frames have one, and the other sticks out of the phone alone.
+    await studio.act('Say more', (draft) => draft.write('frames/home.html', draft.text('frames/home.html').replace('<p id="a">Hi</p>', '<p id="a" tabindex="4">Hi</p><p id="wide">Wide</p>')))
+    studio.pick([])
+    await settle()
+    const said = [...el.querySelectorAll('.problem')].map((one) => [one.querySelector('b').textContent, one.querySelector('small').textContent, one.querySelector('.since')?.textContent])
+    expect(said).toEqual([['Sticks out', 'Wide, on Phone', 'New since “Say more” on Home'], ['Its turn is out of order', 'Hi, on Home and Phone', undefined]])
+  })
+
+  it('says how the design system is kept, and holds the board to it once somebody says so', async () => {
+    const { el, project, settle } = await open({ home: ['<h1>Tea</h1>', 'h1 { color: #222; background: rgb(255, 0, 180) }'] })
+    const system = () => [...el.querySelectorAll('.fd-section')].find((one) => one.querySelector('h3')?.textContent.startsWith('Design system'))
+    expect(system().textContent).toContain('#222 is --ink')
+    expect(system().textContent).not.toContain('Colours that no token says')
+    system().querySelector('fd-switch').dispatchEvent(new CustomEvent('change', { detail: { value: true } }))
+    await settle()
+    expect(system().textContent).toContain('Colours that no token says')
+    expect((await project.bridge.store.get({ key: 'only:shop', scope: 'project' })).value).toBe(true)
+  })
 })

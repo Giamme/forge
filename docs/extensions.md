@@ -1241,6 +1241,7 @@ board** in Ctrl K begins one from anywhere in the app.
 | `board.json` | the board's name, what it designs, and where each frame stands |
 | `frames/*.html` | a page for each screen, or for each state of one |
 | `components/*.html`, `components.css` | what comes back on several pages, and what dresses it and its variants |
+| `components.json` | what each component is for, how the things that its copies can set are called, and the code it stands for |
 | `tokens.css` | the colours, type, spacing and corners that every page shares |
 | `assets/` | pictures and fonts |
 | `comments.json` | the notes pinned on the frames |
@@ -1261,6 +1262,18 @@ a layer on any frame, and Shift I something to put in: Enter takes the first.
 - **Layers and the inspector**: a page's elements as a tree, and each one's place, size, layout, type, fill,
   border, each side of it on its own, and shadow. Any value can take a token. Words you look for in the layers can be
   replaced on every frame at once.
+- **Before it and After it**, in the list of states, are the two parts that CSS can draw with an element, `::before` and
+  `::after`: pick one, say what it shows, and style it like anything else.
+- **Classes**: the pane lists the classes of what you picked, one thing or several. The dot of one takes it off for a look, and
+  the cross takes it away. A press on its name offers those of its kind, `p-4` beside `p-6`, and the field below has every class
+  of the page's stylesheets, by its name or by what it says. The arrow keys try one on the canvas, Enter takes it, and Escape goes
+  back.
+- **Pages dressed by utility classes**, as with Tailwind: a value that you change in the pane swaps the class for the one that says
+  it, `p-6` for `p-4`, also `md:p-6` on the wide frame and `hover:` classes in a state. Where no class says it, it is written on the
+  element as on any other page. The class itself stays as it is for everything else that wears it.
+- **What a stylesheet can say** is read as a browser reads it: cascade layers, container queries, rules within rules, `@scope`,
+  `@supports` and `!important`. The code of an element names the layer, the container and the width of each rule, and a
+  change goes where it shows: into the rule that says it, or into one that wins over that.
 - **Laying out**: put things where you like, and press Shift A on the frame, a box or several of them. What stands side by
   side becomes a row and even rows a grid, nested as they stand, and nothing moves: the gaps and the room around them stay,
   as tokens where one fits. A card takes in the picture and the words that lie on it. What is in the middle of a page, or at
@@ -1280,7 +1293,8 @@ a layer on any frame, and Shift I something to put in: Enter takes the first.
   header keeps its name and its buttons in one line. Things that are alike do so alike, and a component does so in the
   component, for every page that has it: it says so then. A page on which you only placed things is laid out in rows and
   columns first, as Shift A does it, and nothing on it moves. The first frame of a page is for every size, and a change on another one holds up to its width
-  alone, "Up to 768 px", unless you choose **Every size** in the pane. **Only here** lists what is said for that width, and
+  alone, "Up to 768 px", unless you choose **Every size** in the pane. Where the page has widths of its own, as one made for the
+  phone first has, it goes by those: "Under 640 px", "640 to 1023 px". **Only here** lists what is said for that width, and
   a press takes it back. Words, and what is new, are on all of them. What you make too wide there later, the check names,
   and a press puts it right.
 - **Some words of a text**: choose them while you write, and a bar over them makes them bold, italic, underlined or struck
@@ -1320,10 +1334,24 @@ a layer on any frame, and Shift I something to put in: Enter takes the first.
   show the whole canvas in one, and what you set then is of that mode. **What it shows** in a frame's pane has that frame show
   one by itself: the same page beside itself, compact and in the dark.
 - **Components**: the copies of a component follow it, in how it looks, also under the pointer, and in what it holds.
-  They keep the words, icons, pictures and links that are their own, and what you styled on one copy alone. Ctrl Alt A
+  They keep the words, icons, pictures and links that are their own, and what you styled on one copy alone, also when the
+  component is built another way: words find their place in a new box, and a list keeps its rows. What has no place any more
+  is told by name. Ctrl Alt A
   picks everything built like what you have picked, such as the rows of a list, and Ctrl Alt K makes them all copies of
   one component. A component's own frame is a look at it: as large as the component, with which it grows, and whose size its
-  edges set. To name it there names the component, and Delete puts the frame away; the component stays under Assets.
+  edges set. To name it there names the component, and Delete puts the frame away; the component stays under Assets. **New
+  component** there begins one from an empty box, and a component's menu duplicates it, or uses another one in its place
+  everywhere.
+- **What a copy says**: with one picked, the pane is a form of what can be set of it: its texts, icons, pictures, variants and
+  what is on or off. **Its own** lists what it says otherwise than its component: reset one thing alone, or **Change the
+  component to match**, and all copies follow. **Detach** cuts it off: it looks as it did, and nothing that the component says
+  later reaches it.
+- **Slots**: pick something in a component and say **Let copies fill this in**. A copy then holds there what you drag, draw or
+  put into it, other components too, and keeps it through every change. While it is empty and the copy is picked, it says
+  "Put something here". In the HTML it is `data-slot="content"`.
+- **What a component is for**: its page takes a line about it, when to use it and when not, whether it is a draft, ready or
+  outdated, and what to use instead, names for what its copies can set, in your order, and the file, the export and the import of
+  the code it stands for. Your AI reads all of that before it puts one in.
 - **Another in its place**: the name in the pane, "A copy of button" or "Icon truck", opens the others. What you point at
   shows on the board, and a press takes it. A copy that becomes one of another component keeps its place, its words, its
   pictures, its links, and the variant it was where the other has such a one. A double press on an icon, or Enter, asks for
@@ -1333,6 +1361,9 @@ a layer on any frame, and Shift I something to put in: Enter takes the first.
   component shows all of its variants as pictures: press one to change it, or a second with Shift to say what the two
   look like together. A variant is a rule of `components.css`, `.button[data-kind="quiet"]`, and a copy that is one says
   `data-kind="quiet"`: that is what a run builds from.
+- **Parts**: buttons, fields, cards, lists and more, in the board's own tokens. The first button you put in from Assets becomes
+  the component `button` of the board, or of the design system where the board uses it, with a quiet variant, and the next ones
+  are copies of it. The right button's menu puts in a loose one. A heading, a text, a link, a row, a column, a picture and a line are always loose.
 - **Assets**: the board's pictures and fonts, those the project keeps elsewhere, such as its logo, its icons and its
   photos, and 2,199 line icons, to press or to drag in. What the project has is copied to the board when you use it, and
   an icon in the colour of the text has it on the page too. Drop a picture or a font file on the board, and every page
@@ -1342,19 +1373,37 @@ a layer on any frame, and Shift I something to put in: Enter takes the first.
 - **Notes**: pinned on a spot, answered by you or your AI, and marked done. A note is signed with the name that git has for
   you in the project, so that others see whose it is.
 - **Check**: words that are hard to read, run together or lie under something else, what sticks out or is squeezed by its
-  row, small targets, fields with no label, dead links, a typeface that nobody has, a copy that asks for a variant there is
+  row, small targets, dead links, a typeface that nobody has, a copy that asks for a variant there is
   not, and what a merge left to settle. What lies over a page for a reason, as a dialog, a menu or a bar along an edge does,
-  is left alone.
+  is left alone. It looks at each frame in the light and in the dark, at a component as each of its variants, and at what has
+  a rule for it under the pointer, with the focus, pressed or off: a finding says which, and a press on it shows that. For
+  who hears a page or goes by the keys it finds buttons, fields, pictures and dialogs without a name, headings out of order,
+  an id that two things have, a focus that does not show, a table without headers. Where a mend is safe a press does it, and
+  **Mend all of these** does all of them as one step. When a change on one frame makes trouble on another that shows the
+  same page, as on the phone's, the finding names that change.
+- **Design system**, below the check: how much of the board says a token, in plain words, and what does not. Colours, gaps,
+  type and corners written out though a token says them (`#fff`, `white` and `rgb(255 255 255)` are one colour), sizes off
+  the scale, tokens that nobody tells apart, nobody uses or that are outdated, things drawn again and again that are no
+  component, and copies that differ much from theirs. **Our system only** holds the board to it: every colour, size and
+  typeface that no token says is named then, and every part drawn by hand that a component does, to you and to your AI. The
+  switch is yours for this board, and nothing of it is in the board's files. On a board that uses the project's
+  [design system](#one-design-system-for-every-board) it is on from the start. The design system itself hears there which of
+  its tokens and components no board uses. A mend that would change it from a board, and so every other one, is never among
+  **Mend all**: press it by itself.
+- **CSS that no browser takes** is not passed over in silence. The Code tab says below a rule which line it is and which
+  word was meant, `font-siz: 12px`: `font-size`, a press away. The check finds it in the files, and an AI is told.
 - **Pictures**: any frame or element as a PNG, to save or to attach to a message.
 - **Room**: Ctrl \ puts the side panes away and brings them back. In a narrow panel, as with the chat open on a
   laptop, they give way by themselves, the left one first, and lie over the canvas when you ask for them.
 - **Branches**: check out a branch that does not have the open board, and Design closes it. It opens again by itself
   once the board is back, or you put it back into the branch you are on.
 
-**With an AI.** The Designer, in the chat beside the canvas, has 25 tools: it reads the board and what you have
+**With an AI.** The Designer, in the chat beside the canvas, has 26 tools: it reads the board and what you have
 picked, draws and changes frames, looks at them as pictures, checks them and answers your notes. Each of its
 changes shows on your canvas as it happens, with its name, as one step you can take back. What it changes on the frame of
-a phone holds there alone, too, and it is told so. The view goes along
+a phone holds there alone, too, and it is told so, as it is of what a change does to the other frames of that page. Each
+finding of the check has a name, and `mend` sees to those it names, or to all that can go without asking, as one step.
+`arrange` moves the frames that it is told of, and no other but one that lies in the way. The view goes along
 to what is out of sight, but not while you have a hand on the canvas; **Follow what an AI does**, beside the
 zoom, turns that off. While you look at all boards, one that it makes opens before you. Ask it where something is,
 and the canvas goes there. A picture or a font of the project it names by its path, and gets it on the board. Any AI you run
@@ -1376,7 +1425,8 @@ forge dash board shot design/boards/checkout home   # a PNG of the frame, from y
 ```
 
 **What a page may do.** On the canvas nothing of a page runs and nothing loads from the network. A page shows
-files of its board's folder, and of the design system if the board uses it. Play shows it in a sandboxed window, where its
+files of its board's folder, and of the design system if the board uses it: the check names a stylesheet or a picture that
+counts from the root of a site, such as `/_next/app.css`. Play shows it in a sandboxed window, where its
 own scripts run: they load only files of the project that Design reads and reach neither Design, the app nor the network. Its forms send nothing, and a link out of the board is not followed: Play says
 where it goes. One known limit: full Chrome may open a connection (a DNS lookup and a TLS handshake) to the host
 of an outside page that a press or a script there leads to, before the app stops it; nothing is sent over it.

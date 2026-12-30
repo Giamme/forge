@@ -130,7 +130,7 @@ export function showOwn({ board, scheme, modes }, draft, id, wider = []) {
 // sizeParts measures the components of a design system that has given them no frames yet, for those that show them to be as
 // large as they are by themselves: all of them, or with changed those whose files, or a sheet, say something else now.
 const ONCE = 60 // components: past these a page would be slow to open, and they get the size of any
-export function sizeParts({ scheme }, board, changed = null) {
+export function sizeParts({ scheme, modes }, board, changed = null) {
   if (!board.isBare) return
   const isSame = ({ file }) => changed && board.sizes.has(file) && !changed.has(file) && ![...changed].some((path) => path.endsWith('.css'))
   const list = board.frames.filter((frame) => !isSame(frame)).slice(0, ONCE)
@@ -143,7 +143,7 @@ export function sizeParts({ scheme }, board, changed = null) {
     let size = null
     for (const width of [aloneIn(board, node), ...WIDER]) {
       if (size && width <= size.width) continue
-      view.draw(board, frame.file, { width, height: frame.height, scheme })
+      view.draw(board, frame.file, { width, height: frame.height, scheme, modes })
       size = ownSize({ ...frame, width }, view)
       if (!isFull(view.page && view.el(rootOf(view.page)?.key))) break
     }

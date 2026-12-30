@@ -2,17 +2,19 @@
 // hand, and the changes a person makes. canvas.js, layers.js, inspector.js and the rest draw it.
 import { Board, boardsOf } from '../doc/board.js'
 import { hold } from '../doc/box.js'
-import { nameIn, refreshAll } from '../doc/components.js'
+import { lostIn, nameIn, refreshAll } from '../doc/components.js'
 import { classFor, inOrder, nameOf, refOf } from '../doc/edit.js'
 import { rootOf } from '../doc/home.js'
 import { elements, inside, isText, texts, wordsOf } from '../doc/markup.js'
 import { reachOf, saysReach } from '../doc/reach.js'
-import { ownRule, setStyle } from '../doc/style.js'
+import { hides, ofPart, saidOf, setState, setStyle } from '../doc/style.js'
 import { tokensOf } from '../doc/tokens.js'
 import { hasGuise } from '../doc/variants.js'
+import { wear } from '../doc/wearing.js'
 import { ofAll, sweep } from '../doc/within.js'
 import { Elsewhere } from './elsewhere.js'
 import { keepUp, keepWhole, sizeParts } from './framing.js'
+import { sayAway, sayLost } from './lost.js'
 import { soon } from './soon.js'
 
 const AWAY = 900 // ms a board's folder may be away while git writes it anew
@@ -68,6 +70,7 @@ export class Studio {
     this.tool = 'move'
     this.modes = {} // the modes of the tokens that the whole canvas is switched to for a look: {group: name}
     this.state = null // 'hover' and the like, when a person styles an element in it
+    this.part = null // '::before' or '::after', when a person styles that part of an element
     this.target = null // the rule a style goes to: {selector, path}, or null for the element's own
     this.guise = null // the variant that a component's own page is seen as, and changed for: {name, attributes, words}
     this.came = null // where somebody was who went from a copy to its component: {board, name, item, place} (copies.js)
@@ -245,9 +248,12 @@ export class Studio {
   // board has them. It is read once for all that a control shows while it moves.
   get ready() {
     const { turns } = this.board
-    if (this.held?.turns !== turns) this.held = { turns, items: this.styled.map((item) => ({ ...item, held: this.hold(item) })) }
+    if (this.held?.turns !== turns) this.held = { turns, items: this.parted(this.styled).map((item) => ({ ...item, held: this.hold(item) })) }
     return this.held.items
   }
+
+  // parted are elements as their style is changed: where a person picked a part of them, ::before, their views are about that.
+  parted = (items) => (this.part ? items.map((item) => ({ ...item, view: ofPart(item.view, [item.key], this.part) })) : items)
 
   // one is the only element picked; null when there is none, or more.
   get one() {
@@ -262,6 +268,7 @@ export class Studio {
     const unique = all.filter((item, i) => all.findIndex((other) => sameItem(other, item)) === i)
     if (unique.length !== this.picked.length || unique.some((item, i) => !sameItem(item, this.picked[i]))) {
       if (this.state) this.setState(null)
+      this.part = null
       this.target = null
       if (this.guise && !unique.some((item) => this.guiseOf(this.board.frame(item.frame)?.file))) this.guise = null
       if (this.wide && (this.wide.made || unique.some((item) => item.frame !== this.wide.frame))) this.wide = null
@@ -364,6 +371,7 @@ export class Studio {
     sweep(draft)
     keepUp(this, draft)
     keepWhole(this, draft)
+    const { spread } = board
     const done = board.commit(draft, { title: draft.reach && !isSized ? `${title}, ${saysReach(draft.reach).toLowerCase()}` : title, by: 'You', join })
     if (picks) this.pick(picks)
     this.keep()
@@ -371,13 +379,19 @@ export class Studio {
     this.draw()
     if (made) this.canvas.show({ frame: made.frame, key: null }, { fresh: true })
     if (done) {
-      this.sends(done.saved).then(
-        () => this.draw(),
-        (error) => {
-          this.keep() // what the change brought is gone again
-          this.fail(error)
-        },
-      )
+      sayLost(this, lostIn(draft))
+      this.sends(done.saved)
+        .then(
+          () => {
+            this.draw()
+            return board.spread === spread ? [] : board.spread
+          },
+          (error) => {
+            this.keep() // what the change brought is gone again
+            this.fail(error)
+          },
+        )
+        .then((told) => sayAway(this, told))
     }
     return done
   }
@@ -468,6 +482,14 @@ export class Studio {
     this.draw()
   }
 
+  // setPart has a style be for a part of what is picked, ::before or ::after, null for the thing itself.
+  setPart(part) {
+    this.part = part
+    this.target = null
+    this.held = null
+    this.draw()
+  }
+
   // guiseOf is the variant that the page of a file is seen as, null for as it is.
   guiseOf = (file) => (this.guise && nameIn(file ?? '') === this.guise.name ? this.guise : null)
   // setGuise shows a component's page as one of its variants: a style is then changed for that one.
@@ -522,7 +544,7 @@ export class Studio {
   // rule to say it, where there is such a one.
   together(items) {
     const [{ frame, view }] = items
-    const reach = items.length > 1 && items.every((item) => item.frame.id === frame.id) ? view.reach : null
+    const reach = !this.part && items.length > 1 && items.every((item) => item.frame.id === frame.id) ? view.reach : null
     const all = reach && !reach.wide ? ofAll(view, items.map(({ key }) => key)) : null
     if (!all) return items
     const at = Object.create(view, { reach: { value: { ...reach, all } } })
@@ -530,15 +552,17 @@ export class Studio {
   }
 
   // dress writes style properties of elements, {name: value}, null for one to take away, into a draft: where a
-  // person chose, or where each belongs.
-  dress(draft, values, items = this.ready) {
-    for (const item of this.together(items)) {
-      const { rules } = item.held ?? this.hold(item)
+  // person chose, or where each belongs. byClass has an element that is dressed by utility classes say them by another one of
+  // those, where its page has it (doc/wearing.js).
+  dress(draft, values, items = this.ready, { byClass = false } = {}) {
+    const { state, target } = this
+    for (const { view, key, held, ...item } of this.together(items)) {
+      const { rules } = held ?? this.hold({ view, key })
+      const left = byClass && !target ? wear(draft, view, key, values, { rules, state }) : values
+      if (!Object.keys(left).length) continue
       const entry = this.entry(rules)
-      if (this.state && !entry) {
-        const said = Object.fromEntries(Object.entries(values).filter(([, value]) => value !== null))
-        if (Object.keys(said).length) ownRule(draft, item.view, item.key, said, { name: this.nameFor(item), state: this.state })
-      } else setStyle(draft, item.view, item.key, values, entry, rules)
+      if (state && !(target && entry)) setState(draft, view, key, left, state, { name: this.nameFor(item), rules })
+      else setStyle(draft, view, key, left, entry, rules)
     }
   }
 
@@ -555,9 +579,26 @@ export class Studio {
     }
   }
 
-  // style changes how what is picked looks.
+  // style changes how what is picked looks. Where a rule that a person chose says it and a stronger one hides that on what is
+  // picked, the page says so.
   style(title, values, { live = false } = {}) {
-    if (this.styled.length) this.adjust(title, (draft, items) => this.dress(draft, values, items), { live, join: `style ${Object.keys(values)}` })
+    if (!this.styled.length) return
+    const hidden = live || !this.target ? null : this.hiddenBy(values)
+    this.adjust(title, (draft, items) => this.dress(draft, values, items, { byClass: !live }), { live, join: `style ${Object.keys(values)}` })
+    if (hidden) this.bridge.ui.toast({ title: `What is picked goes on as ${hidden} says`, description: 'That rule is stronger. Choose it, or This element, to change how this one looks.' }).catch(() => {})
+  }
+
+  // hiddenBy is the rule that hides on what is picked what the rule says that a person chose, null for none.
+  hiddenBy(values) {
+    for (const { held } of this.ready) {
+      const [entry, { rules, view }] = [this.entry(held.rules), held]
+      if (!entry || (view.reach && !view.reach.wide)) continue
+      for (const [name, to] of Object.entries(values)) {
+        const now = saidOf(rules, name)
+        if (to !== null && !now?.entry.inline && hides(rules, now, entry)) return now.entry.selector
+      }
+    }
+    return null
   }
 
   hold = ({ view, key }) => hold(view, key)
