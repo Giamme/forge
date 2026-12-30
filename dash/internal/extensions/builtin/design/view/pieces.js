@@ -5,7 +5,7 @@ import '../~kit/controls.js'
 import { forge } from '../~kit/forge-kit.js'
 import { html, nothing, render, repeat } from '../~kit/html.js'
 import { boardShot, frameShot, lightBlob, loaded } from '../ai/look.js'
-import { Board, boardsOf, FOLDER } from '../doc/board.js'
+import { Board, boardsOf, FOLDER, SYSTEM } from '../doc/board.js'
 import { aboutBoard, aboutFrame, boardIn } from '../doc/goal.js'
 import { shownIn } from '../doc/modes.js'
 import { FrameView } from './frame.js'
@@ -198,7 +198,7 @@ function draw() {
 
 async function read() {
   try {
-    list = await boardsOf(forge)
+    list = (await boardsOf(forge)).filter((one) => !one.system)
     wrong = null
   } catch (error) {
     wrong = error.message
@@ -224,4 +224,4 @@ forge.on('files.changed', () => {
 await read()
 let width = app.clientWidth
 new ResizeObserver(() => width !== app.clientWidth && ((width = app.clientWidth), draw())).observe(app)
-await forge.files.watch({ folder: FOLDER }).catch(() => {}) // the project's folder is not there
+await Promise.all([FOLDER, SYSTEM].map((folder) => forge.files.watch({ folder }).catch(() => {}))) // the project's folder is not there

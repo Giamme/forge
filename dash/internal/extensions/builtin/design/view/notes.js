@@ -11,7 +11,6 @@ function ago(at) {
   for (const [unit, size] of [['day', 86400], ['hour', 3600], ['minute', 60]]) if (Math.abs(by) >= size) return SAID.format(Math.round(by / size), unit)
   return 'now'
 }
-const who = (by) => (by === 'ai' ? 'Designer' : 'You')
 
 export class Notes {
   constructor(studio, el, popover) {
@@ -21,6 +20,7 @@ export class Notes {
     this.show = 'open'
     this.fresh = null // the note being written: {frame, x, y, item}
     this.words = '' // what is being written, for a new note or a reply
+    this.me = null // {project, name}: what git calls the person there, '' where it does not say
     popover.addEventListener('close', () => {
       this.fresh = null
       this.words = ''
@@ -33,10 +33,30 @@ export class Notes {
     return this.studio.board ? notesOf(this.studio.board) : []
   }
 
+  // meet asks git what the person is called, once for a project, for their notes to say whose they are.
+  meet() {
+    const { studio } = this
+    const project = studio.project?.id
+    if (!project || this.me?.project === project) return
+    const me = { project, name: '' }
+    this.me = me
+    studio.own.act('author').then(
+      ({ code, stdout }) => {
+        me.name = code ? '' : stdout.trim().slice(0, 80)
+        if (this.me === me) studio.draw()
+      },
+      () => {}, // no git here: a note says nothing of who wrote it
+    )
+  }
+
+  // who names the author of a note or a reply.
+  who = ({ by, name }) => (by === 'ai' ? 'Designer' : !name || name === this.me?.name ? 'You' : name)
+
   numbered = () => this.list.map((note, i) => ({ ...note, n: i + 1, on: this.studio.board.frame(note.frame) }))
 
   draw() {
     const { studio } = this
+    this.meet()
     const all = this.numbered()
     const list = all.filter((note) => (this.show === 'done' ? note.done : !note.done))
     const waiting = all.filter((note) => !note.done)
@@ -49,7 +69,7 @@ export class Notes {
           ${list.length
             ? repeat(list, (note) => note.id, (note) => html`<button type="button" class="note-row" aria-pressed=${studio.note === note.id} @click=${() => this.go(note.id)}>
                 <b class="pin" ?data-done=${!!note.done}>${note.n}</b>
-                <span><span class="words">${note.text}</span><small>${note.on ? note.on.title || note.on.id : 'its frame is gone'} · ${who(note.by)}${note.at ? ` · ${ago(note.at)}` : ''}${note.replies?.length ? ` · ${note.replies.length === 1 ? 'a reply' : `${note.replies.length} replies`}` : ''}</small></span>
+                <span><span class="words">${note.text}</span><small>${note.on ? note.on.title || note.on.id : 'its frame is gone'} · ${this.who(note)}${note.at ? ` · ${ago(note.at)}` : ''}${note.replies?.length ? ` · ${note.replies.length === 1 ? 'a reply' : `${note.replies.length} replies`}` : ''}</small></span>
               </button>`)
             : html`<fd-empty heading=${this.show === 'done' ? 'Nothing is done yet' : 'No open notes'} description=${this.show === 'done' ? '' : 'Press C and click a spot of a frame to say what should change there.'}></fd-empty>`}
           ${waiting.length && this.show === 'open' && !studio.readOnly
@@ -65,9 +85,10 @@ export class Notes {
     const { studio } = this
     const note = this.fresh ?? this.numbered().find((one) => one.id === studio.note)
     if (!note) return this.popover.close()
+    this.meet()
     const { readOnly } = studio
     const act = (title, work) => () => studio.attempt(() => studio.act(title, work))
-    const said = ({ by, at, text }) => html`<div class="said"><small><b>${who(by)}</b> ${at ? ago(at) : ''}</small><p>${text}</p></div>`
+    const said = ({ by, name, at, text }) => html`<div class="said"><small><b>${this.who({ by, name })}</b> ${at ? ago(at) : ''}</small><p>${text}</p></div>`
     const field = html`<textarea
         class="note fd-words"
         rows="1"
@@ -149,16 +170,17 @@ export class Notes {
   post() {
     const { studio, fresh } = this
     const text = this.words.trim()
+    const name = this.me?.name || undefined
     if (!text) return
     studio.attempt(() => {
       this.words = ''
       if (!fresh) {
-        studio.act('Reply to a note', (draft) => reply(draft, studio.note, { by: 'person', text }))
+        studio.act('Reply to a note', (draft) => reply(draft, studio.note, { by: 'person', name, text }))
         return this.thread()
       }
       this.fresh = null
       const { frame, x, y } = fresh
-      studio.act('Pin a note', (draft) => pin(draft, { frame, x, y, text }))
+      studio.act('Pin a note', (draft) => pin(draft, { frame, x, y, text, name }))
       return this.popover.close()
     })
   }
@@ -166,7 +188,7 @@ export class Notes {
   // ask hands notes to the Designer, in the person's name.
   ask(notes) {
     const { studio } = this
-    const list = notes.map((note) => `- ${note.id}, on the frame ${note.frame} at ${Math.round(note.x)}, ${Math.round(note.y)}: ${note.text}${(note.replies ?? []).map((r) => `\n  ${who(r.by)}: ${r.text}`).join('')}`)
+    const list = notes.map((note) => `- ${note.id}, on the frame ${note.frame} at ${Math.round(note.x)}, ${Math.round(note.y)}: ${note.text}${(note.replies ?? []).map((r) => `\n  ${this.who(r)}: ${r.text}`).join('')}`)
     this.popover.close()
     studio.attempt(() => studio.bridge.chat.send({ chat: 'designer', text: `Work through ${notes.length === 1 ? 'this note' : 'these notes'} on the board ${studio.board.name}: change the frames for them, then answer each and mark it done.\n${list.join('\n')}` }))
   }

@@ -34,9 +34,9 @@ function partsIn(board, { width, height, scheme, modes, reach }) {
   const drawn = new Map()
   const of = (name) => {
     if (drawn.has(name)) return drawn.get(name)
-    const page = board.page(fileOf(name))
+    const page = board.page(fileOf(name, board))
     const part = page && rootOf(page) ? (spares[drawn.size] ??= spareView()) : null
-    part?.draw(board, fileOf(name), { width, height, scheme, modes, port: { width, height } })
+    part?.draw(board, fileOf(name, board), { width, height, scheme, modes, port: { width, height } })
     drawn.set(name, part && Object.create(part, { reach: { value: reach } }))
     return drawn.get(name)
   }

@@ -10,6 +10,8 @@ import { placesOf } from '../doc/uses.js'
 import { edit, pickCopies } from './copies.js'
 import { styleParts } from './styles.js'
 
+// isTheirs says that a token is of the design system, whichever board shows it.
+const isTheirs = (board, token) => board.isSystem || token.system || !!token.over
 const times = (n) => (n === 1 ? 'once' : `${n} times`)
 const MOST = 60 // places listed
 
@@ -106,7 +108,13 @@ export class TokenSheet {
     const n = this.kept.places.n
     if (!n || !kin.length || studio.readOnly) return nothing
     const chosen = kin.find((one) => one.name === (to || token.instead))
-    const replace = () => studio.attempt(() => studio.act(`${chosen.name.slice(2)} in the place of ${token.name.slice(2)}`, (draft) => replaceToken(draft, token.name, chosen.name)))
+    const replace = () => studio.attempt(async () => {
+      const { board } = studio
+      const title = `${chosen.name.slice(2)} in the place of ${token.name.slice(2)}`
+      await studio.act(title, (draft) => replaceToken(draft, token.name, chosen.name))
+      // Of the design system both are on the other boards too.
+      if (isTheirs(board, token) && isTheirs(board, chosen)) board.goesOn(({ replaceOnOthers }) => replaceOnOthers(board.bridge, board.name, token.name, chosen.name, title))
+    })
     return html`<section class="another">
       <fd-select label="Another in its place" .options=${[{ value: '', title: 'Another in its place…' }, ...kin.map((one) => ({ value: one.name, title: one.name.slice(2) }))]} .value=${live(chosen?.name ?? '')} @change=${({ detail }) => ((this.to = detail.value), this.draw())}></fd-select>
       <button type="button" class="fd-key" data-size="small" ?disabled=${!chosen} @click=${replace}>Replace it everywhere</button>

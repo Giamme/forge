@@ -148,7 +148,7 @@ function noted(text, decl) {
 }
 
 // bareOf is a declaration without the comment that follows a last one with no semicolon: it is no part of the value.
-function bareOf(decl) {
+export function bareOf(decl) {
   const more = decl.ended ? null : /\s*\/\*(?:(?!\*\/)[\s\S])*\*\/$/.exec(decl.value)
   if (!more) return decl
   const to = decl.to - more[0].length
@@ -322,7 +322,7 @@ export function tokensIn(draft, path = draft.board.tokensPath ?? 'tokens.css') {
     const text = draft.text(one)
     return text === null ? null : { text, items: itemsOf(text) }
   }
-  const list = (draft.board.tokenSheets ?? []).map(({ path: one, system }) => ({ path: one, system }))
+  const list = (draft.tokenSheets ?? draft.board.tokenSheets ?? []).map(({ path: one, system }) => ({ path: one, system }))
   if (!list.some((one) => one.path === path)) list.push({ path, system: false })
   const sheets = list.map((one) => ({ system: false, ...one, ...(read(one.path) ?? { text: '', items: [] }) }))
   return readTokens(withImports(sheets, read), path, [...draft.board.texts.keys()].map((one) => [one, draft.text(one) ?? '']))
@@ -587,19 +587,32 @@ function placesIn(text, name) {
   }
   return list
 }
-// dropToken takes a token away. Where the board uses it, what it was stands from then on.
+// rawOf is what a token says for always, in the light and in the dark where it says both in one word.
+export function rawOf(token) {
+  const raw = strongest(token.says.filter(({ key }) => key === 'base'))?.raw
+  return raw && isPair(raw) ? raw : token.value
+}
+// writeOut has a value stand wherever the files that isMeant names use a token.
+export function writeOut(draft, name, value, isMeant = () => true) {
+  for (const file of draft.board.texts.keys()) {
+    const text = draft.text(file)
+    if (!/\.(css|html)$/.test(file) || text === null || !isMeant(file)) continue
+    const places = placesIn(text, name)
+    draft.edit(file, places.filter(({ start }, i) => !places.slice(0, i).some((one) => start < one.end)).map(({ start, end }) => ({ start, end, text: value })))
+  }
+}
+
+// dropToken takes a token away. Where the board uses it, what it was stands from then on. Of one that the board has its own
+// word for over the shared system, that word goes.
 export function dropToken(draft, path, name) {
   const tokens = tokensIn(draft, path ?? undefined)
   const token = tokens.list.find((one) => one.name === name)
   if (!token) return
-  const raw = strongest(token.says.filter(({ key }) => key === 'base'))?.raw
-  const value = raw && isPair(raw) ? raw : token.value
-  for (const file of draft.board.texts.keys()) {
-    const text = draft.text(file)
-    if (!/\.(css|html)$/.test(file) || text === null) continue
-    const places = placesIn(text, name)
-    draft.edit(file, places.filter(({ start }, i) => !places.slice(0, i).some((one) => start < one.end)).map(({ start, end }) => ({ start, end, text: value })))
+  if (token.over) {
+    dropOwn(draft, name)
+    return
   }
+  writeOut(draft, name, rawOf(token))
   for (const one of [name, ...partsOf(tokens, name)]) cutWords(draft, tokensIn(draft, path ?? undefined).list.find((it) => it.name === one)?.says ?? [])
 }
 
@@ -610,11 +623,14 @@ export function renameToken(draft, path, name, to) {
   mustBeName(to)
   const tokens = tokensIn(draft, path ?? undefined)
   if (tokens.list.some((t) => t.name === to)) throw new Error(`There is a token ${to} already`)
-  const names = [[name, to], ...partsOf(tokens, name).map((part) => [part, part.replace(name, to)])]
+  callAnew(draft, new Map([[name, to], ...partsOf(tokens, name).map((part) => [part, part.replace(name, to)])]))
+}
+// callAnew has the files that isMeant names call some tokens otherwise: names is a Map(was -> now).
+export function callAnew(draft, names, isMeant = () => true) {
   for (const file of draft.board.texts.keys()) {
-    if (!/\.(css|html)$/.test(file)) continue
+    if (!/\.(css|html)$/.test(file) || !isMeant(file)) continue
     const text = draft.text(file) ?? ''
-    draft.edit(file, names.flatMap(([from, next]) => mentions(text, from).map((m) => ({ start: m.index, end: m.index + from.length, text: next }))))
+    draft.edit(file, [...names].flatMap(([from, next]) => mentions(text, from).map((m) => ({ start: m.index, end: m.index + from.length, text: next }))))
   }
 }
 
@@ -627,8 +643,8 @@ function madeOf(list, name, found = new Set()) {
 }
 
 // replaceToken has another token stand wherever the board uses one, but for what that other one is made of. The first one
-// stays, with nothing that uses it.
-export function replaceToken(draft, name, to) {
+// stays, with nothing that uses it. isMeant says which files.
+export function replaceToken(draft, name, to, isMeant = () => true) {
   const tokens = tokensIn(draft)
   const [from, next] = [name, to].map((one) => tokens.list.find((token) => token.name === one))
   if (!from || !next) throw new Error(`There is no token ${from ? to : name}`)
@@ -638,7 +654,7 @@ export function replaceToken(draft, name, to) {
   const shown = (more) => (more.endsWith('%') ? more : `${Number((Number(more) * 100).toFixed(1))}%`)
   for (const file of draft.board.texts.keys()) {
     const text = draft.text(file)
-    if (!/\.(css|html)$/.test(file) || text === null) continue
+    if (!/\.(css|html)$/.test(file) || text === null || !isMeant(file)) continue
     const own = stays.filter(({ place }) => place.sheet.path === file)
     const uses = placesIn(text, name).filter(({ start }) => !own.some(({ decl }) => start >= decl.start && start < decl.end))
     draft.edit(

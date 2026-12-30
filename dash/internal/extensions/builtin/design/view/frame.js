@@ -419,8 +419,9 @@ export class FrameView {
     // Nothing white under a plain ground: it would come through along the edges of a page that is drawn smaller.
     this.ground.style.backgroundColor = !drawn && /^rgb\(/.test(backgroundColor) ? backgroundColor : ''
     this.mark(keys.body, 'through', html.overflow === 'visible' && body.overflow !== 'visible')
-    // What lets something through would be there twice, on the ground and on the element.
-    if (!drawn && /^rgb\(|^rgba\(.*, 0\)$/.test(backgroundColor)) return
+    // What lets something through would be there twice, on the ground and on the element. And past the frame of a component,
+    // which is no window, nothing of its page is to be seen but the component.
+    if (!drawn && !nameIn(this.file) && /^rgb\(|^rgba\(.*, 0\)$/.test(backgroundColor)) return
     this.kept = { key: keys[from], 'background-color': backgroundColor, 'background-image': backgroundImage }
     this.mark(keys[from], 'ground', true)
   }

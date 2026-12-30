@@ -23,7 +23,7 @@ func TestBoardCommands(t *testing.T) {
 
 	code, out, _ := runCLI("board", "schema")
 	var schema map[string]json.RawMessage
-	if code != 0 || json.Unmarshal([]byte(out), &schema) != nil || schema["board"] == nil || schema["comments"] == nil {
+	if code != 0 || json.Unmarshal([]byte(out), &schema) != nil || schema["board"] == nil || schema["comments"] == nil || schema["components"] == nil {
 		t.Fatalf("schema: %d %.200q", code, out)
 	}
 	code, out, _ = runCLI("board", "new", "Checkout", "--in", work, "--json")
@@ -67,6 +67,24 @@ func TestBoardCommands(t *testing.T) {
 	}
 	if code, _, _ := runCLI("board", "shot", made.Dir); code != launcher.ExitUsage {
 		t.Fatalf("shot with no frame: %d", code)
+	}
+	// The design system of the project, which a board made after it uses.
+	system := filepath.Join(work, "design", "system")
+	code, out, _ = runCLI("board", "new", "--system", "--in", system, "--json")
+	if code != 0 || json.Unmarshal([]byte(out), &made) != nil || made.Dir != system {
+		t.Fatalf("new --system: %d %s", code, out)
+	}
+	if code, out, _ := runCLI("board", "check", system); code != 0 || !strings.Contains(out, `("Design system", 0 frame(s))`) || strings.Contains(out, "warning") {
+		t.Fatalf("check the system: %d %s", code, out)
+	}
+	if code, _, _ := runCLI("board", "new", "--system", "Two", "names"); code != launcher.ExitUsage {
+		t.Fatalf("new --system with two names: %d", code)
+	}
+	if code, _, _ := runCLI("board", "new", "Cart", "--in", filepath.Join(work, "design", "boards")); code != 0 {
+		t.Fatalf("new beside a system: %d", code)
+	}
+	if code, out, _ := runCLI("board", "check", filepath.Join(work, "design", "boards", "cart")); code != 0 || strings.Contains(out, "warning") {
+		t.Fatalf("check a board that uses it: %d %s", code, out)
 	}
 }
 

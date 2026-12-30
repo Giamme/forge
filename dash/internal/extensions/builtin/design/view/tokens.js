@@ -312,7 +312,7 @@ export class Tokens {
       token.system && { title: 'Another value on this board', icon: 'pen-tool', disabled: readOnly, run: act(`${name.slice(2)} of this board`, (draft) => setToken(draft, null, name, token.value, 'base', { own: true, exact: true })) },
       token.over && { title: 'As the design system has it', icon: 'undo-2', disabled: readOnly, run: act(`${name.slice(2)} as the design system has it`, (draft) => dropOwn(draft, name)) },
       null,
-      { title: uses ? `Delete, and write its value in ${uses === 1 ? 'its place' : `${uses} places`}` : 'Delete', icon: 'trash', danger: true, disabled: readOnly, run: act(`Delete ${name.slice(2)}`, (draft) => dropToken(draft, tokens.path, name)) },
+      !token.over && { title: `Delete${token.system ? ' for every board' : ''}${uses ? `, and write its value in ${uses === 1 ? 'its place' : `${uses} places`}` : ''}`, icon: 'trash', danger: true, disabled: readOnly, run: act(`Delete ${name.slice(2)}`, (draft) => dropToken(draft, tokens.path, name)) },
     ].filter((one) => one !== false))
   }
 

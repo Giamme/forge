@@ -3,7 +3,7 @@
 // (the app has it do so, docs/extensions.md): Play follows it from frame to frame, and says where a link goes
 // that leaves the board. What such a page says is as little to be trusted as the page.
 import { html, keyed, live, nothing, render } from '../~kit/html.js'
-import { FOLDER } from '../doc/board.js'
+import { isHome } from '../doc/framing.js'
 import { shownIn, wearing } from '../doc/modes.js'
 import { named, SCREENS } from '../doc/sizes.js'
 import { tokensOf } from '../doc/tokens.js'
@@ -36,7 +36,7 @@ export class Play {
 
   // screens are what it goes through: components are parts of them.
   get screens() {
-    return this.board.frames.filter((frame) => !frame.file.startsWith('components/'))
+    return this.board.frames.filter((frame) => !isHome(frame))
   }
 
   open(frame = this.studio.board.start) {
@@ -127,7 +127,7 @@ export class Play {
   // arrive takes the page that shows now: a frame's, in its size, or another one in the board's folder.
   arrive(path) {
     const { at, board } = this
-    const here = `${FOLDER}/${board.name}/`
+    const here = `${board.place}/`
     if (!path.startsWith(here)) return this.back()
     if (this.waits) clearTimeout(this.waits)
     else this.heard = true

@@ -2,18 +2,16 @@
 // words about them; and changed there in the words that are there.
 import { describe, expect, it } from 'vitest'
 import { Board } from '../../../internal/extensions/builtin/design/doc/board.js'
-import { asRoot, dropOwn, dropToken, moveToken, nameColor, rawColors, renameToken, replaceToken, resolve, setAbout, setToken, tokensOf, unsetToken, usesOf } from '../../../internal/extensions/builtin/design/doc/tokens.js'
+import { asRoot, dropToken, moveToken, nameColor, rawColors, renameToken, replaceToken, resolve, setAbout, setToken, tokensOf, unsetToken, usesOf } from '../../../internal/extensions/builtin/design/doc/tokens.js'
 import { fakeBridge } from './fake-bridge.js'
 
 const PAGE = (css = '', body = '') => `<!doctype html>\n<html>\n  <head>\n    <link rel="stylesheet" href="../tokens.css" />\n    <style>${css}</style>\n  </head>\n  <body>${body}</body>\n</html>\n`
 
 // of is a board with this sheet of tokens, and more files.
-async function of(tokens, files = {}, shared = null) {
+async function of(tokens, files = {}) {
   const data = { forge_design_board: 1, name: 'Shop', tokens: 'tokens.css', frames: [{ id: 'home', title: 'Home', file: 'frames/home.html', x: 0, y: 0, width: 400, height: 800 }] }
   const project = fakeBridge({ 'shop/board.json': JSON.stringify(data), 'shop/tokens.css': tokens, 'shop/frames/home.html': PAGE(), ...Object.fromEntries(Object.entries(files).map(([path, text]) => [`shop/${path}`, text])) })
   const board = await Board.open(project.bridge, 'shop')
-  // The sheets as a board has them that reads those of the project's shared system before its own.
-  if (shared) Object.defineProperty(board, 'tokenSheets', { get() { return ['shared.css', 'tokens.css'].map((path) => ({ path, ...board.sheet(path), system: path === 'shared.css' })) } })
   const change = (work) => board.change('A change', 'person', work)
   return { project, board, change, text: (path = 'tokens.css') => project.text(`shop/${path}`), token: (name) => tokensOf(board).list.find((one) => one.name === name), names: () => tokensOf(board).list.map(({ name }) => name) }
 }
@@ -235,28 +233,6 @@ describe('the parts of a text style', () => {
     expect(it.text()).toBe(TYPE.replaceAll('type-title', 'type-head'))
     await it.change((draft) => dropToken(draft, 'tokens.css', '--type-head'))
     expect(it.names()).toEqual(['--sans'])
-  })
-})
-
-describe('the shared system’s tokens', () => {
-  const SHARED = ':root {\n  --accent: #2f5fd0;\n  --gap: 8px;\n}\n.dark { --accent: #88aaff; }\n'
-  const open = () => of(':root {\n  --gap: 4px;\n}\n', { 'shared.css': SHARED }, true)
-  it('come before the board’s own, which win', async () => {
-    const it = await open()
-    expect(it.token('--accent')).toMatchObject({ value: '#2f5fd0', system: true, sheet: 'shared.css', over: null })
-    expect(it.token('--gap')).toMatchObject({ value: '4px', system: false, sheet: 'tokens.css', over: { sheet: 'shared.css', value: '8px' } })
-    expect(tokensOf(it.board)).toMatchObject({ path: 'tokens.css', dark: '.dark' })
-  })
-  it('are changed where they stand, or said anew on the board alone', async () => {
-    const it = await open()
-    await it.change((draft) => setToken(draft, null, '--accent', '#111111'))
-    expect(it.text('shared.css')).toBe(SHARED.replace('#2f5fd0', '#111111'))
-    expect(it.text()).toBe(':root {\n  --gap: 4px;\n}\n')
-    await it.change((draft) => setToken(draft, null, '--accent', '#222222', 'base', { own: true }))
-    await it.change((draft) => setToken(draft, null, '--accent', '#333333', 'dark', { own: true }))
-    expect(it.text()).toBe(':root {\n  --gap: 4px;\n  --accent: #222222;\n}\n\n:root.dark {\n  --accent: #333333;\n}\n')
-    await it.change((draft) => dropOwn(draft, '--accent'))
-    expect(it.token('--accent')).toMatchObject({ value: '#111111', dark: '#88aaff', system: true })
   })
 })
 

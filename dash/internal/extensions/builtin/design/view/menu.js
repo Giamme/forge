@@ -1,13 +1,14 @@
 // menu.js: the menus of the canvas and the layers: what the right button and More offer for what is picked.
 // The app draws them. What has a key there is a command (commands.js).
-import { componentsOf } from '../doc/components.js'
+import { componentOf } from '../doc/components.js'
 import { addressOf, isLocked, linkOf, nameOf, outerOf, within } from '../doc/edit.js'
 import { gridOf } from '../doc/grid.js'
+import { nameIn } from '../doc/home.js'
 import { value } from '../doc/markup.js'
 import { groups, SCREENS } from '../doc/sizes.js'
 import { hasThings, isForeign, paste } from './clipboard.js'
 import { allLocked, atSize, command, isHidden, linkTargets, setLink } from './commands.js'
-import { follow, leave, pickCopies } from './copies.js'
+import { follow, leave, pickCopies, systemEntry } from './copies.js'
 import { fileOf } from './elsewhere.js'
 import { newFrame } from './gestures.js'
 import { frameIcon, iconOf } from './layers.js'
@@ -43,7 +44,8 @@ function forElements(studio, event) {
   const run = (work) => () => studio.attempt(work)
   const under = event ? around(studio, event) : []
   const name = one && value(one.node, 'data-component')
-  const there = name && componentsOf(board).some((c) => c.name === name)
+  const there = name ? componentOf(board, name, one.file) : null
+  const to = there && systemEntry(studio, there)
   const picture = fileOf(board, one)
   const swap = swaps(studio)
   return [
@@ -77,6 +79,7 @@ function forElements(studio, event) {
             null,
             { title: 'Say what the component does', icon: 'rotate-ccw', disabled: readOnly || !there, run: run(() => follow(studio, [one], name)) },
             { title: 'Follow it no more', icon: 'unlink', disabled: readOnly, run: run(() => leave(studio, [one], name)) },
+            ...(to ? [null, to] : []),
           ],
         }
       : entry('component', items.length > 1 ? { title: 'Make them one component' } : {}),
@@ -120,6 +123,7 @@ function forFrames(studio) {
   const run = (work) => () => studio.attempt(work)
   const one = frames.length === 1 ? frames[0] : null
   const size = (p) => ({ title: `${p.title}, ${p.width} × ${p.height}`, icon: p.icon, run: run(() => atSize(studio, one, p)) })
+  const part = one && nameIn(one.file) ? componentOf(board, nameIn(one.file), one.file) : null
   return [
     one && { title: 'Play from here', icon: 'play', run: () => studio.canvas.onplay(one) },
     one && entry('rename'),
@@ -130,6 +134,7 @@ function forFrames(studio) {
     isForeign(studio) && entry('paste-match'),
     entry('duplicate'),
     one && { title: 'The same page at another size', icon: 'monitor-smartphone', disabled: readOnly, items: SCREENS.map(size) },
+    ...(part && systemEntry(studio, part) ? [null, systemEntry(studio, part)] : []),
     null,
     entry('fit-height'),
     one && entry('start', { checked: board.start?.id === one.id }),

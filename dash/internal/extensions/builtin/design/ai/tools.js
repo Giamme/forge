@@ -5,7 +5,7 @@ import { inCss, inHtml, led } from '../doc/addresses.js'
 import { alike } from '../doc/alike.js'
 import { contentHeight } from '../doc/box.js'
 import { looksOf, newBoard } from '../doc/begin.js'
-import { boardsOf, FOLDER, slug } from '../doc/board.js'
+import { boardsOf, isShared, placeOf, slug } from '../doc/board.js'
 import { pack, unpack } from '../doc/carry.js'
 import { listed } from '../doc/called.js'
 import { copiesOf, dropComponent, fits, markupOf, nameIn, renameComponent } from '../doc/components.js'
@@ -18,7 +18,7 @@ import { asked, calledGuise, each, guiseOf, isPlain, isWorn, sameGuise } from '.
 import { componentOf, markIn, rootOf } from '../doc/home.js'
 import { asksIcons, drawIcons, shortIcons } from '../doc/icons.js'
 import { libraryOf } from '../doc/library.js'
-import { linkSheet, SHEET, sheetsFor, tokensFile } from '../doc/links.js'
+import { SHEET, sheetsFor, tokensFile } from '../doc/links.js'
 import { moveIn } from '../doc/looks.js'
 import { makeComponent } from '../doc/making.js'
 import { elements, inside, texts, walk } from '../doc/markup.js'
@@ -86,6 +86,7 @@ export function toolsOf(desk, { picture, shown }) {
     if (!own || !componentOf(board, own)) {
       return changed.map((path) => {
         if (path === SHEET) return `This is said in ${SHEET}, so it holds for every copy on the board.`
+        if (isShared(path)) return `This is said in the design system (${placeOf(board.name, path)}), so it holds on every board that uses it.`
         const others = board.frames.filter((one) => one.file !== file && sheetsFor(board, one.file).some((sheet) => sheet.path === path)).map(({ id }) => id)
         return others.length ? `This is said in ${path}, so it holds on ${listed(others.length > 6 ? [...others.slice(0, 5), `${others.length - 5} more`] : others)} too.` : ''
       })
@@ -172,7 +173,7 @@ export function toolsOf(desk, { picture, shown }) {
       const all = await boardsOf(call)
       if (!all.length) return 'This project has no design board yet: new_board makes one.'
       const last = (await desk.picked(call))?.board
-      return all.map((one) => `- ${one.name} ${quoted(one.title)}: ${one.broken ? `it does not read (${one.broken})` : count(one.frames, 'frame')}${one.name === last ? ', the one the user has open' : ''}${one.about ? `. ${clip(one.about.replace(/\s+/g, ' '), 160)}` : ''}`).join('\n')
+      return all.map((one) => `- ${one.name} ${quoted(one.title)}: ${one.broken ? `it does not read (${one.broken})` : one.system ? `the project's design system, with ${count(one.components, 'component')}` : `${count(one.frames, 'frame')}${one.uses ? ', uses the design system' : ''}`}${one.name === last ? ', the one the user has open' : ''}${one.about ? `. ${clip(one.about.replace(/\s+/g, ' '), 160)}` : ''}`).join('\n')
     },
 
     async new_board({ title, about, tokens_from: from }, call) {
@@ -298,7 +299,7 @@ export function toolsOf(desk, { picture, shown }) {
           const made = wantedComponent(now, component)
           component = made.name
           if (!fits(now, component, one.file)) throw new Error('A component cannot stand in itself.')
-          html = markupOf(made)
+          html = markupOf(made, one.file, now)
         }
         const as = variant === undefined ? [] : wanted(now, component, variant)
         const { html: whole, lost } = await drawn(html)
@@ -326,7 +327,6 @@ export function toolsOf(desk, { picture, shown }) {
           if (parts.css) addCss(draft, one.file, parts.css)
         }
         if (component !== undefined) {
-          linkSheet(draft, one.file, SHEET)
           become(draft, one.file, keys[0], as)
         }
         linkTokens(draft, one.file)
@@ -546,7 +546,7 @@ export function toolsOf(desk, { picture, shown }) {
         const { paths, says } = await sheet.take(asked.filter((file) => FONT.test(file) && !here(file)))
         const fonts = asked.map((file) => paths.get(file) ?? file)
         const lost = fonts.find((file) => !FONT.test(file) || !here(file))
-        if (lost) throw new Error(says.length ? says.join(' ') : `There is no font file ${lost}, neither in ${FOLDER}/${sheet.board.name} nor elsewhere in the project: a woff2, woff, ttf or otf file has to be there first.`)
+        if (lost) throw new Error(says.length ? says.join(' ') : `There is no font file ${lost}, neither in ${sheet.board.place} nor elsewhere in the project: a woff2, woff, ttf or otf file has to be there first.`)
         // One that a stylesheet speaks of already stays as it is said there.
         const loose = looseFonts(sheet.board).flatMap(({ faces }) => faces.map((face) => face.path)).filter((file) => fonts.includes(file))
         if (!n && !loose.length) return 'Nothing changed: every page can use these already.'
@@ -557,8 +557,9 @@ export function toolsOf(desk, { picture, shown }) {
         for (const [color, to] of Object.entries(colors)) nameColor(draft, color, now(to))
         for (const [word, to] of Object.entries(set)) {
           const { value, dark } = typeof to === 'object' && to ? to : { value: to }
-          if (value !== undefined) setToken(draft, path, now(word), String(value))
-          if (dark !== undefined) setToken(draft, path, now(word), String(dark), 'dark')
+          // One of the design system is changed there, for every board.
+          if (value !== undefined) setToken(draft, null, now(word), String(value))
+          if (dark !== undefined) setToken(draft, null, now(word), String(dark), 'dark')
         }
         const what = [n && `set ${count(n, 'token')}`, families.length && `add the font${families.length > 1 ? 's' : ''} ${families.join(', ')}`].filter(Boolean).join(' and ')
         if (!(await sheet.commit(draft, title ?? what.replace(/^./, (first) => first.toUpperCase()), []))) return 'Nothing changed: the tokens said this already.'
@@ -651,9 +652,9 @@ export function toolsOf(desk, { picture, shown }) {
           const frame = sheet.board.frame(note.frame)
           const view = frame && sheet.board.page(frame.file) ? await sheet.draw(frame) : null
           const node = view && under(view, note)
-          lines.push(`- ${note.id}, on ${note.frame} at ${Math.round(note.x)},${Math.round(note.y)}${node ? `, over ${refOf(view.page, node)}` : ''}${note.done ? ', done' : ''}: ${note.text}`)
+          lines.push(`- ${note.id}, on ${note.frame} at ${Math.round(note.x)},${Math.round(note.y)}${node ? `, over ${refOf(view.page, node)}` : ''}${note.name ? `, from ${note.name}` : ''}${note.done ? ', done' : ''}: ${note.text}`)
           if (note.answer) lines.push(`  You: ${note.answer}`)
-          for (const one of note.replies ?? []) lines.push(`  ${one.by === 'person' ? 'The user' : 'You'}: ${one.text}`)
+          for (const one of note.replies ?? []) lines.push(`  ${one.by === 'person' ? (one.name ?? 'The user') : 'You'}: ${one.text}`)
         }
         return cut(lines.join('\n'), '')
       })

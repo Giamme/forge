@@ -1,15 +1,20 @@
 // boards.js: the project's boards, each with a picture of its first frame: to open one, make one, copy one or
-// take one away. It fills the page while no board is open, and what is there to say when there is none.
+// take one away. The project's design system stands before them, as its colours. It fills the page while no board is open,
+// and what is there to say when there is none.
 import { html, live, nothing, render, repeat } from '../~kit/html.js'
-import { Board, FOLDER } from '../doc/board.js'
+import { Board, FOLDER, placeOf } from '../doc/board.js'
 import { copyBoard, dropBoard, looksOf, newBoard } from '../doc/begin.js'
 import { shownIn } from '../doc/modes.js'
 import { named } from '../doc/sizes.js'
+import { resolve, tokensOf } from '../doc/tokens.js'
 import { bytesIn } from './files.js'
 import './preview.js'
+import { NAME } from '../doc/system.js'
 import { Shelf } from './shelf.js'
+import { begin, hasSystem } from './system.js'
 
 const SIZES = ['phone', 'tablet', 'laptop', 'desktop', 'slide'].map(named)
+const COLOURS = 12 // of the design system that its card shows
 const SAID = new Intl.RelativeTimeFormat('en-GB', { numeric: 'auto' })
 function ago(at) {
   const by = (at - Date.now()) / 1000
@@ -47,12 +52,13 @@ export class Boards {
     if (studio.alone) return studio.alone.page(false, studio.lost ? html`<button type="button" class="fd-key" data-variant="primary" ?disabled=${readOnly} @click=${() => this.restore()}>Put it back</button>` : nothing)
     if (!boards) return nothing
     const make = html`<button type="button" class="fd-key" data-variant="primary" ?disabled=${readOnly} @click=${() => this.ask()}><fd-icon name="plus" size="14"></fd-icon>New board</button>`
+    const start = html`<button type="button" class="fd-key" data-variant="ghost" ?disabled=${readOnly} @click=${() => this.start()}><fd-icon name="blocks" size="14"></fd-icon>Start a design system</button>`
     if (!boards.length && !this.gone && !studio.lost) {
       return html`<div class="first">
         <div class="drawing" aria-hidden="true"><i></i><i></i><i></i></div>
         <h1>Draw what ${project.name} should be</h1>
         <p>A board holds the screens of a flow side by side. Each is a plain HTML page in ${FOLDER}: your AI reads and changes it too, and git can keep it like your code.</p>
-        <div class="ways">${make}<button type="button" class="fd-key" ?disabled=${readOnly} @click=${() => studio.attempt(() => studio.bridge.chat.open({ chat: 'designer' }))}><fd-icon name="sparkles" size="14"></fd-icon>Talk it over with the Designer</button></div>
+        <div class="ways">${make}<button type="button" class="fd-key" ?disabled=${readOnly} @click=${() => studio.attempt(() => studio.bridge.chat.open({ chat: 'designer' }))}><fd-icon name="sparkles" size="14"></fd-icon>Talk it over with the Designer</button>${start}</div>
       </div>`
     }
     const list = boards.filter((one) => `${one.title} ${one.about}`.toLowerCase().includes(this.find.toLowerCase()))
@@ -60,6 +66,7 @@ export class Boards {
       <header>
         <h1>Boards</h1>
         <span class="fd-spacer"></span>
+        ${boards.some((one) => one.system) ? nothing : start}
         ${boards.length > 6 ? html`<fd-search placeholder="Find a board" @input=${({ detail }) => ((this.find = detail.value), this.draw())}></fd-search>` : nothing}
         ${make}
       </header>
@@ -85,14 +92,30 @@ export class Boards {
         @mousedown=${(event) => event.button === 1 && event.preventDefault()}
         @auxclick=${(event) => event.button === 1 && this.tab(one.name)}
       >
-        ${frame ? html`<design-view style="aspect-ratio: ${frame.width} / ${frame.height}" .what=${{ board: peek, file: frame.file, width: frame.width, height: frame.height, ...shownIn(frame, { scheme: this.studio.scheme }) }}></design-view>` : html`<span class="none"><fd-icon name=${one.broken ? 'warning' : 'frame'} size="22"></fd-icon></span>`}
+        ${one.system && peek ? this.colours(peek) : frame ? html`<design-view style="aspect-ratio: ${frame.width} / ${frame.height}" .what=${{ board: peek, file: frame.file, width: frame.width, height: frame.height, ...shownIn(frame, { scheme: this.studio.scheme }) }}></design-view>` : html`<span class="none"><fd-icon name=${one.broken ? 'warning' : one.system ? 'blocks' : 'frame'} size="22"></fd-icon></span>`}
       </button>
       <footer>
-        <div><b>${one.title}</b><small>${one.broken ? `board.json does not read: ${one.broken}` : `${one.frames === 1 ? 'one frame' : `${one.frames} frames`} · ${ago(one.modified)}`}</small></div>
+        <div><b>${one.title}</b><small>${one.broken ? `board.json does not read: ${one.broken}` : `${one.system ? `${one.title === NAME ? '' : `${NAME} · `}${one.components === 1 ? 'one component' : `${one.components} components`}` : one.frames === 1 ? 'one frame' : `${one.frames} frames`} · ${ago(one.modified)}`}</small></div>
         <button type="button" class="fd-tool" aria-label=${`More about ${one.title}`} @click=${(event) => this.menu(event.currentTarget, one)}><fd-icon name="ellipsis" size="16"></fd-icon></button>
       </footer>
     </article>`
   }
+
+  // colours are those of the design system, as it says them.
+  colours(system) {
+    const tokens = tokensOf(system)
+    const all = tokens.list.filter(({ kind }) => kind === 'color').slice(0, COLOURS)
+    return all.length ? html`<span class="colours">${all.map(({ name, value }) => html`<i style="background: ${resolve(tokens, value, this.studio.scheme)}" data-name=${name}></i>`)}</span>` : html`<span class="none"><fd-icon name="blocks" size="22"></fd-icon></span>`
+  }
+
+  // start begins the project's design system and opens it.
+  start = () =>
+    this.studio.attempt(async () => {
+      const name = await begin(this.studio)
+      if (!name) return
+      await this.studio.list()
+      await this.go(name)
+    })
 
   menu(at, one) {
     const { readOnly, bridge } = this.studio
@@ -101,17 +124,16 @@ export class Boards {
       { title: 'Open', icon: 'folder-open', disabled: !!one.broken, run: () => this.go(one.name) },
       { title: 'Open in a new tab', icon: 'panel-top', disabled: !!one.broken, run: () => this.tab(one.name) },
       { title: 'Rename', icon: 'pencil', disabled: readOnly || !!one.broken, run: run(() => this.rename(one)) },
-      { title: 'Copy it', icon: 'copy-plus', disabled: readOnly || !!one.broken, run: run(() => this.copy(one)) },
-      { title: 'Copy where it is', icon: 'link', run: () => this.studio.canvas.oncopy(`${FOLDER}/${one.name}`) },
-      null,
-      { title: 'Delete', icon: 'trash', danger: true, disabled: readOnly, run: run(() => this.drop(one)) },
-    ])
+      !one.system && { title: 'Copy it', icon: 'copy-plus', disabled: readOnly || !!one.broken, run: run(() => this.copy(one)) },
+      { title: 'Copy where it is', icon: 'link', run: () => this.studio.canvas.oncopy(placeOf(one.name)) },
+      ...(one.system ? [] : [null, { title: 'Delete', icon: 'trash', danger: true, disabled: readOnly, run: run(() => this.drop(one)) }]),
+    ].filter((entry) => entry !== false))
   }
 
   // rename gives a board another name. Its folder keeps the one it has: links and runs name that.
   async rename(one) {
     const { studio } = this
-    const { value } = await studio.bridge.ui.prompt({ title: `Rename ${one.title}`, text: `Its folder stays ${FOLDER}/${one.name}.`, label: 'Its name', value: one.title, confirm: 'Rename' })
+    const { value } = await studio.bridge.ui.prompt({ title: `Rename ${one.title}`, text: `Its folder stays ${placeOf(one.name)}.`, label: 'Its name', value: one.title, confirm: 'Rename' })
     const title = value?.trim().slice(0, 80)
     if (!title || title === one.title) return
     const work = (draft) => draft.set(null, { name: title })
@@ -162,8 +184,9 @@ export class Boards {
     const { studio } = this
     if (studio.readOnly) return studio.fail(new Error('The app runs read-only: nothing can be changed'))
     if (document.querySelector('dialog.ask')) return undefined
-    const said = { title: '', about: '', size: 'laptop', like: '' }
-    const others = studio.boards.filter((one) => !one.broken)
+    const system = hasSystem(studio)
+    const said = { title: '', about: '', size: 'laptop', like: '', system }
+    const others = studio.boards.filter((one) => !one.broken && !one.system)
     const dialog = Object.assign(document.createElement('dialog'), { className: 'ask' })
     dialog.setAttribute('aria-label', 'New board')
     const make = (draws) => (event) => {
@@ -174,8 +197,8 @@ export class Boards {
         try {
           const { width, height } = named(said.size)
           const title = said.title.trim()
-          const like = said.like && (await Board.peek(studio.own, said.like))
-          const name = await newBoard(studio.own, { title, about: said.about.trim(), ...(like && (await looksOf(like, bytesIn(like)))), frame: { title: 'Home', width, height } })
+          const like = !said.system && said.like && (await Board.peek(studio.own, said.like))
+          const name = await newBoard(studio.own, { title, about: said.about.trim(), system: said.system, ...(like && (await looksOf(like, bytesIn(like)))), frame: { title: 'Home', width, height } })
           dialog.close()
           studio.tab = 'layers'
           await this.go(name)
@@ -194,7 +217,8 @@ export class Boards {
           <div class="sizes" role="radiogroup" aria-label="The first frame">
             ${SIZES.map((size) => html`<label><input type="radio" name="size" value=${size.id} ?checked=${size.id === said.size} @change=${() => ((said.size = size.id), show())} /><span class="shape" style="aspect-ratio: ${size.width} / ${size.height}; ${size.width > size.height ? 'width: 46px' : 'height: 40px'}"></span><b>${size.title}</b><small>${size.width} × ${size.height}</small></label>`)}
           </div>
-          ${others.length
+          ${system ? html`<fd-switch label="Uses the project’s design system" ?checked=${live(said.system)} @change=${({ detail }) => ((said.system = detail.value), show())}></fd-switch>` : nothing}
+          ${others.length && !said.system
             ? html`<fd-field label="Its colours and type"><select @change=${(event) => (said.like = event.target.value)}><option value="">A fresh set</option>${others.map((one) => html`<option value=${one.name}>The ones of ${one.title}</option>`)}</select></fd-field>`
             : nothing}
           <footer>

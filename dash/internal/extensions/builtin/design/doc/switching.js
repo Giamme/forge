@@ -77,13 +77,19 @@ export function renameMode(draft, group, name, to) {
   const one = namesOf(tokens, group).find((it) => it.name === name)
   if (!one) throw new Error(`${calledMode(group)} has no ${name}`)
   if (one.worn.every((word) => word === 'media')) throw new Error(`${calledMode(name)} is the browser’s word for it: it has no other name`)
-  const [attribute, ...classes] = wordsFor(group, name, one.worn)
+  callMode(draft, group, name, to, one.worn)
+}
+
+// callMode has the files that isMeant names say another name for a mode, and the frames that show it. worn is what a root wears
+// for it.
+export function callMode(draft, group, name, to, worn, isMeant = () => true) {
+  const [attribute, ...classes] = wordsFor(group, name, worn)
   const next = nextClass(name, to)
   for (const file of draft.board.texts.keys()) {
-    if (!/\.(css|html)$/.test(file) || draft.text(file) === null) continue
+    if (!/\.(css|html)$/.test(file) || draft.text(file) === null || !isMeant(file)) continue
     const found = [[attribute, () => `[data-${group}="${to}"]`], ...classes.map((word) => [word, next])]
     draft.edit(file, found.flatMap(([word, make]) => [...draft.text(file).matchAll(word)].map((m) => ({ start: m.index, end: m.index + m[0].length, text: make(m[0]) }))))
-    if (file.endsWith('.html')) wearAnother(draft, file, group, name, to, one.worn)
+    if (file.endsWith('.html')) wearAnother(draft, file, group, name, to, worn)
   }
   const frames = draft.data.frames.filter(({ modes }) => modes?.[group] === name).map(({ id }) => id)
   setMode(draft, frames, group, to)

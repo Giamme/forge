@@ -2469,6 +2469,17 @@ input.plain:focus {
   place-items: center;
   color: var(--fd-muted);
 }
+/* The design system shows as its colours, each a chip of the same size. */
+.board .colours {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-auto-rows: 40px;
+  gap: 8px;
+}
+.board .colours > i {
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px var(--fd-stage-edge);
+}
 .board > footer {
   display: flex;
   align-items: center;

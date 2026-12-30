@@ -37,7 +37,7 @@ export function fontsOf(board) {
 // page can use them yet. They come as fontsOf has them.
 export function looseFonts(board) {
   const said = new Set(fontsOf(board).flatMap(({ faces }) => faces.map(({ path }) => path)))
-  const files = board.assets.filter(({ path }) => FONT.test(path) && !said.has(path) && !path.split('/').some((part) => part.startsWith('.')))
+  const files = board.assets.filter(({ path }) => FONT.test(path) && !said.has(path) && !/(^|\/)\.(?!\.\/)/.test(path))
   const read = files.map(({ path }) => ({ path, ...faceOf(path.split('/').at(-1)) }))
   return [...Map.groupBy(read, ({ family }) => family)].map(([family, faces]) => ({ family, faces }))
 }

@@ -12,6 +12,7 @@ import { makeComponent } from '../doc/making.js'
 import { value } from '../doc/markup.js'
 import { guisesOf, variantsOf } from '../doc/variants.js'
 import { showOwn } from './framing.js'
+import { give, keep } from './system.js'
 
 // canMake says that what is picked can become a component: one thing, or several of a page that are built alike.
 export function canMake({ items, picked }) {
@@ -82,6 +83,15 @@ export function goBack(studio, { item, place }) {
   studio.came = null
   studio.pick([item])
   studio.canvas.back(place)
+}
+
+// systemEntry is what a menu offers for a component to become one of the design system, or the board's own; null on the design
+// system itself, which has nothing to choose.
+export function systemEntry(studio, { name, system }) {
+  if (studio.board.isSystem) return null
+  const run = (work) => () => studio.attempt(() => work(studio, name))
+  if (system) return { title: 'Make it this board’s own', icon: 'component', disabled: studio.readOnly, run: run(keep) }
+  return { title: 'Move to the design system', icon: 'blocks', disabled: studio.readOnly, run: run(give) }
 }
 
 // sizesOf are the sizes a component has where it stands on the board, in the order of the frames.
