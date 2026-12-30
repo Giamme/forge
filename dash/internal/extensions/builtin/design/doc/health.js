@@ -3,6 +3,7 @@
 // and still used. It asks one board, or a system with the boards that use it, and needs no page: only files.
 import { areAlike } from './alike.js'
 import { whole } from './bits.js'
+import { Board, boardsOf } from './board.js'
 import * as css from './css.js'
 import { componentsOf, copiesOf, dropComponent, fits, isSpot, markupOf, nameIn, saysIn } from './components.js'
 import { idOf } from './found.js'
@@ -10,7 +11,7 @@ import { far, NEAR, SAME } from './hues.js'
 import { classes, elements, isText, Page, texts, value } from './markup.js'
 import { swapCopy } from './swap.js'
 import { dropToken, namesIn, setToken, tokensOf, usesOf } from './tokens.js'
-import { held, inStead, isOwn, pathsOf, scaleOf, sheetsOf, tokenNotes } from './values.js'
+import { held, inStead, isOwn, pathsOf, scaleOf, sheetsOf, tokenNotes, tokensFor } from './values.js'
 import { variantsOf } from './variants.js'
 
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -18,10 +19,9 @@ const all = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${
 const some = (list, most = 5) => (list.length > most + 1 ? `${list.slice(0, most).join(', ')} and ${list.length - most} more` : all(list))
 const px = (n) => String(Math.round(n * 100) / 100)
 
-export const isSystem = (board) => board.data.kind === 'system'
 // isStrict says that what stands on a board is held to its system: a board that uses the project's is, unless somebody said
 // otherwise (asked, true or false).
-export const isStrict = (board, asked = null) => asked ?? board.data.system === true
+export const isStrict = (board, asked = null) => asked ?? board.system
 
 // ---- what the files say of the components and the tokens
 
@@ -59,26 +59,27 @@ function renameUses(draft, name, to) {
 const stemOf = (name) => name.replace(/(?<=\w)-[a-z\d]+$/i, '')
 function* unusedTokens({ board, boards }) {
   const mine = tokensHere(board)
-  const seers = isSystem(board) ? boards : [board]
+  const seers = board.isSystem ? boards : [board]
   // What a system is used for only the boards that use it say; and a board that is just begun has not come to all of its tokens.
-  if ((isSystem(board) && boards.length < 2) || (!isSystem(board) && board.frames.length < 3)) return
+  if ((board.isSystem && boards.length < 2) || (!board.isSystem && board.frames.length < 3)) return
   const uses = seers.map(usesOf)
   const isUsed = ({ name }) => uses.some((one) => one.get(name))
   const isStep = (token) => mine.some((other) => other !== token && other.kind === token.kind && stemOf(other.name) === stemOf(token.name) && isUsed(other))
   const names = mine.filter((token) => !isUsed(token) && !isStep(token)).map(({ name }) => name)
   if (!names.length) return
   yield {
-    rule: 'unused', tab: 'tokens', about: names, title: names.length === 1 ? `Nobody uses ${names[0]}` : 'Tokens nobody uses', text: `${some(names, 8)} ${names.length > 1 ? 'stand' : 'stands'} in ${board.tokensPath}, and no page says ${names.length > 1 ? 'any of them' : 'it'}.`,
-    mend: { title: 'Delete them', takes: true, work: (draft) => names.forEach((name) => dropToken(draft, board.tokensPath, name)) },
+    rule: 'unused', tab: 'tokens', about: names, title: names.length === 1 ? `Nobody uses ${names[0]}` : 'Tokens nobody uses', text: `${some(names, 8)} ${names.length > 1 ? 'stand' : 'stands'} in ${board.tokensPath}, and no ${board.isSystem ? 'board' : 'page'} says ${names.length > 1 ? 'any of them' : 'it'}.`,
+    // Of a design system the code may use what no board does.
+    mend: board.isSystem ? null : { title: 'Delete them', takes: true, work: (draft) => names.forEach((name) => dropToken(draft, board.tokensPath, name)) },
   }
 }
 
 const isPlain = (token) => !/var\(/.test(token.value) && !/var\(/.test(token.dark ?? '')
-function* sameTokens({ board, scale }) {
+function* sameTokens({ board, boards, scale }) {
   const mine = tokensHere(board).filter(isPlain)
   const isMine = ({ name }) => mine.some((token) => token.name === name)
-  const uses = usesOf(board)
-  const n = ({ name }) => uses.get(name) ?? 0
+  const uses = (board.isSystem ? boards : [board]).map(usesOf)
+  const n = ({ name }) => uses.reduce((sum, one) => sum + (one.get(name) ?? 0), 0)
   const [near, twins] = [[], []]
   // Two of one row of shades or sizes are meant to be close, and a ground and the words on another one may well be one colour.
   const isKin = (a, b) => stemOf(a.name) === stemOf(b.name)
@@ -103,7 +104,8 @@ function* sameTokens({ board, scale }) {
     gone.add(goes.name)
     yield {
       rule: 'same', tab: 'tokens', about: [goes.name, stays.name], title: `${goes.name} is nearly ${stays.name}`, text: `${other} and ${told}: nobody sees which of the two it is. ${stays.name} is used ${count(n(stays), 'time')}, ${goes.name} ${count(n(goes), 'time')}.`,
-      mend: { title: `Merge it into ${stays.name}`, work: (draft) => (renameUses(draft, goes.name, stays.name), dropToken(draft, path, goes.name)) },
+      // The boards that use a design system, and the code, go on saying the name that they know.
+      mend: board.isSystem ? { title: `Have it say ${stays.name}`, work: (draft) => follow(draft, path, goes.name, stays.name) } : { title: `Merge it into ${stays.name}`, work: (draft) => (renameUses(draft, goes.name, stays.name), dropToken(draft, path, goes.name)) },
     }
   }
   const first = new Map() // a token -> the one that says the same before it
@@ -125,7 +127,7 @@ function follow(draft, path, name, to) {
 function* outdatedTokens({ board }) {
   const notes = new Map(sheetsOf(board).flatMap((path) => [...tokenNotes(board.text(path))]))
   const uses = usesOf(board)
-  const names = new Set(tokensOf(board).list.map(({ name }) => name))
+  const names = new Set(tokensFor(board).list.map(({ name }) => name))
   for (const [name, { isOutdated, instead }] of notes) {
     const n = isOutdated ? (uses.get(name) ?? 0) : 0
     if (!n) continue
@@ -292,13 +294,13 @@ function* outdatedComponents({ board }) {
 }
 
 function* unusedComponents({ board, boards }) {
-  if (isSystem(board) && boards.length < 2) return
-  const seers = isSystem(board) ? boards : [board]
-  const names = componentsOf(board).filter((one) => !one.system || isSystem(board)).map(({ name }) => name).filter((name) => !seers.some((one) => copiesOf(one, name).length))
+  if (board.isSystem && boards.length < 2) return
+  const seers = board.isSystem ? boards : [board]
+  const names = componentsOf(board).filter((one) => !one.system || board.isSystem).map(({ name }) => name).filter((name) => !seers.some((one) => copiesOf(one, name).length))
   if (!names.length) return
   yield {
-    rule: 'idle', tab: 'assets', about: names, title: names.length === 1 ? `Nobody uses ${names[0]}` : 'Components nobody uses', text: `${some(names, 8)} ${names.length > 1 ? 'have' : 'has'} no copy on any page.`,
-    mend: { title: names.length > 1 ? 'Delete them' : 'Delete it', takes: true, work: (draft) => names.forEach((name) => dropComponent(draft, name)) },
+    rule: 'idle', tab: 'assets', about: names, title: names.length === 1 ? `Nobody uses ${names[0]}` : 'Components nobody uses', text: `${some(names, 8)} ${names.length > 1 ? 'have' : 'has'} no copy on any ${board.isSystem ? 'board' : 'page'}.`,
+    mend: board.isSystem ? null : { title: names.length > 1 ? 'Delete them' : 'Delete it', takes: true, work: (draft) => names.forEach((name) => dropComponent(draft, name)) },
   }
 }
 
@@ -310,7 +312,7 @@ const RULES = [writtenValues, offScale, byHand, outdatedTokens, outdatedComponen
 function saysScore(boards, found, values) {
   const named = boards.reduce((sum, board) => sum + pathsOf(board).reduce((n, path) => n + (sheetsOf(board).includes(path) ? 0 : namesIn(board.text(path)).length), 0), 0)
   const out = values.filter(({ how }) => how !== null).length
-  const has = boards.some((board) => tokensOf(board).list.length)
+  const has = boards.some((board) => tokensFor(board).list.length)
   if (!has) return { word: 'No system yet', text: 'Give the colours, sizes and gaps names, and make what comes back a component.', named, out }
   if (!named && !out) return { word: 'Not used yet', text: 'No page says a colour, a size or a gap yet.', named, out }
   const share = named / (named + out)
@@ -321,26 +323,38 @@ function saysScore(boards, found, values) {
 // looking goes over the design system of a board, or of a system with the boards that use it, and yields where it may be
 // interrupted. It answers {findings, score}: each finding is {id, board, rule, title, text, grave, n, at, tab, mend}, at the places
 // it is about, {file, key, selector}, and mend a step that sees to it, {title, work(draft), takes}, where that is safe; score is
-// {word, text}. strict holds what stands on the boards to the system, and work reads a colour that only a browser can.
-export function* looking(boards, { strict = false, work } = {}) {
+// {word, text}. users are boards that use the system and are asked for that alone. strict holds what stands on the boards to the system, and work reads a colour that only a browser can.
+export function* looking(boards, { strict = false, work, users = [] } = {}) {
   const list = [boards].flat()
   const findings = []
   const written = []
   for (const board of list) {
     const values = yield* held(board, work)
     written.push(...values)
-    const at = { board, boards: list, values, scale: scaleOf(board, work), isHeld: strict, work }
+    const at = { board, boards: [...list, ...users], values, scale: scaleOf(board, work), isHeld: strict, work }
     for (const rule of RULES) {
       for (const one of rule(at)) {
         if (!one) {
           yield null
           continue
         }
-        const { about, grave = false, at: places = [], n = 1, tab = null, ...rest } = one
-        findings.push({ id: idOf('system', one.rule, ...about), board: board.name, kind: 'system', grave, n, at: places, tab, ...rest })
+        const { about, grave = false, at: places = [], n = 1, tab = null, mend = null, ...rest } = one
+        findings.push({ id: idOf('system', one.rule, ...about), board: board.name, kind: 'system', grave, n, at: places, tab, ...rest, ...(mend && { mend }) })
       }
     }
   }
   return { findings: findings.sort((a, b) => b.grave - a.grave), score: saysScore(list, findings, written) }
 }
 export const health = (boards, how) => whole(looking(boards, how))
+
+// usersOf opens the boards of a project that use its design system, to be asked what of it they say.
+export async function usersOf(bridge) {
+  const names = (await boardsOf(bridge)).filter((one) => one.uses && !one.broken).map(({ name }) => name)
+  return Promise.all(
+    names.map(async (name) => {
+      const board = new Board(bridge, name)
+      await board.load((path) => !path.endsWith('comments.json'))
+      return board
+    }),
+  )
+}

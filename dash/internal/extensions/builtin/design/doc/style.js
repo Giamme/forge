@@ -7,7 +7,6 @@ import { unique } from './board.js'
 import * as css from './css.js'
 import { asked, asks, isPlain, sameGuise } from './guise.js'
 import { componentOf, fileOf, homeOf, isOwnGround, linkOurs, marked, nameIn, ours, PLACE, rootOf } from './home.js'
-import { SHEET } from './links.js'
 import { classes, cut, elements, insert, setAttr, unit, value, walk } from './markup.js'
 import { isTighter, limitOf, sameLimit } from './reach.js'
 import { classesIn, classNamed } from './selector.js'
@@ -60,7 +59,7 @@ export function ownIn(view, el) {
   const home = homeOf(view.file)
   if (!home || el === view.el(view.page.body.key)) return ({ path }) => !path
   const name = el.closest('[data-component]')?.getAttribute('data-component')
-  const page = name && view.board.page(fileOf(name))
+  const page = name && view.board.page(fileOf(name, view.board, view.file))
   const theirs = new Set(page ? [...walk(page.body)].flatMap((node) => (node.type === 'element' ? classes(node) : [])) : [])
   const isTheirs = (selector) => !!name && (!classesIn(selector).length || classesIn(selector).some((one) => theirs.has(one)))
   const one = view.guise && componentOf(view.board, view.guise.name)
@@ -347,7 +346,7 @@ function freed(draft, view, key, values, rules) {
     const has = !(isMade(view, key) && PLACE.test(name)) && sets(inline.rule, name)
     return has ? [[name, has.value]] : []
   })
-  const base = rules.findLast((entry) => !entry.inline && !entry.state && entry.count === 1 && entry.sheet.path === SHEET && css.split(selectorOf(entry.rule)).every((part) => isPlain(asks(part, one))))
+  const base = rules.findLast((entry) => !entry.inline && !entry.state && entry.count === 1 && entry.sheet.path === homeOf(view.file) && css.split(selectorOf(entry.rule)).every((part) => isPlain(asks(part, one))))
   for (const [name, said] of says) {
     onElement(draft, view.file, key, { [name]: null })
     if (base) inRule(draft, view, base, name, said)
@@ -370,21 +369,22 @@ function partIn(draft, name, key) {
 // dressVariant writes what an element of a component looks like in one of its variants, in the words of components.css: key is
 // the element in the component's page, null for the component itself. With no values, the variant is there and says nothing.
 export function dressVariant(draft, name, guise, key, values, { state = '', wraps = [] } = {}) {
-  const file = fileOf(name)
+  const file = fileOf(name, draft)
+  const home = homeOf(file)
   linkOurs(draft, file)
   const mark = marked(draft, name)
   const selector = `.${mark}${asked(guise)}${key === null ? '' : partIn(draft, name, key)}${state}`
-  if (wraps.length) return addRule(draft, file, selector, values, SHEET, wraps)
-  const text = draft.text(SHEET) ?? ''
+  if (wraps.length) return addRule(draft, file, selector, values, home, wraps)
+  const text = draft.text(home) ?? ''
   const rules = [...css.walk(css.parse(text).items)].filter((item) => item.kind !== 'decl')
   const n = rules.findLastIndex((item) => item.kind === 'rule' && !item.parent && plain(item.selector) === selector)
   if (n >= 0) {
-    for (const [property, to] of Object.entries(values)) draft.edit(SHEET, css.setDecl(draft.text(SHEET), ruleAt(draft.text(SHEET), n), property, to))
+    for (const [property, to] of Object.entries(values)) draft.edit(home, css.setDecl(draft.text(home), ruleAt(draft.text(home), n), property, to))
     return undefined
   }
   // It stands with the others of its component.
   const after = rules.findLast((item) => item.kind === 'rule' && !item.parent && classesIn(item.selector).includes(mark)) ?? null
-  return draft.edit(SHEET, css.addBlock(text, css.ruleText(selector, values, css.step(text)), { after }))
+  return draft.edit(home, css.addBlock(text, css.ruleText(selector, values, css.step(text)), { after }))
 }
 
 // ---- rules and classes of a page's own
@@ -539,13 +539,14 @@ function placeOf(item, as = (selector) => selector) {
   return plain(names.join(' { '))
 }
 
-// classNames are the class names a board's files use. A pull asks for them at every move: a file is read again only when it says
+// classNames are the class names a board's files use, or those of them that isMeant picks. A pull asks for them at every move: a file is read again only when it says
 // something else.
-export function classNames(draft) {
+export function classNames(draft, isMeant = () => true) {
   const known = named.get(draft.board) ?? new Map()
   named.set(draft.board, known)
   const names = new Set()
   for (const path of draft.board.texts.keys()) {
+    if (!isMeant(path)) continue
     const text = draft.text(path) ?? ''
     if (known.get(path)?.text !== text) known.set(path, { text, names: namesIn(draft, path, text) })
     for (const name of known.get(path).names) names.add(name)
@@ -581,7 +582,7 @@ export function nameOwn(draft, file, key, name) {
 export function ownRule(draft, view, key, values, { name, state = null } = {}) {
   const passing = state ? `:${state === 'focus' ? 'focus-visible' : state}` : ''
   if (view.guise) {
-    const lead = leads(view.file, SHEET)
+    const lead = leads(view.file, homeOf(view.file))
     return dressVariant(draft, view.guise.name, view.guise, isMade(view, key) ? null : key, Object.fromEntries(Object.entries(values).map(([one, to]) => [one, inCss(to, lead)])), { state: passing })
   }
   const unlike = rulesOf(view, key).findLast((entry) => entry.own && !entry.inline && !entry.state && (entry.sheet.path ? /^[^,:&]+$/ : /^\.[\w-]+$/).test(entry.selector))

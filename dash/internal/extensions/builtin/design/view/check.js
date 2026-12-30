@@ -458,11 +458,11 @@ function saySheets(board, isHeld, say) {
     const on = (work) => (draft) => draft.edit(path, [{ start: 0, end: draft.text(path).length, text: work(draft.text(path)) }])
     for (const { title, text, same, mend } of slipped(slipsIn(board.text(path)), on, `in ${path}, `)) say(title, text, { about: `${path} ${same}`, tab: 'tokens', ...(mend && { mend }) })
   }
-  const { path } = tokensOf(board)
+  const hasTokens = board.tokenSheets.length > 0
   const raw = [...Map.groupBy(whole(held(board, rgba)).filter(({ kind, how }) => kind === 'color' && how === 'none'), ({ said }) => said.toLowerCase())].map(([color, { length: n }]) => ({ color, n })).sort((a, b) => b.n - a.n)
   const times = raw.reduce((sum, one) => sum + one.n, 0)
-  if (path && times && !isHeld) say('Colours without a name', `Written out although the board has tokens: ${raw.slice(0, 4).map(({ color, n }) => `${color}${n > 1 ? ` (${n} times)` : ''}`).join(', ')}${raw.length > 4 ? ` and ${raw.length - 4} more` : ''}.`, { tab: 'tokens' })
-  if (!path && times > 3) say('No tokens', 'Give the colours and sizes names, and a change of one changes every screen.', { tab: 'tokens' })
+  if (hasTokens && times && !isHeld) say('Colours without a name', `Written out although the board has tokens: ${raw.slice(0, 4).map(({ color, n }) => `${color}${n > 1 ? ` (${n} times)` : ''}`).join(', ')}${raw.length > 4 ? ` and ${raw.length - 4} more` : ''}.`, { tab: 'tokens' })
+  if (!hasTokens && times > 3) say('No tokens', 'Give the colours and sizes names, and a change of one changes every screen.', { tab: 'tokens' })
 }
 
 // checkBoard is what there is to say of the board as a whole, in the same way. isHeld says that it is held to its system: then
@@ -479,7 +479,8 @@ export function checkBoard(board, { isHeld = false } = {}) {
   if (covering) say('Frames lie over each other', `Move ${covering.title || covering.id} apart from the ones it covers.`, { frame: covering.id, mend: { title: 'Move it apart', work: (draft) => draft.set(covering.id, spotFor({ data: { frames: draft.data.frames.filter(({ id }) => id !== covering.id) } }, covering)) } })
   const start = board.data.start
   if (start && !board.frame(start)) say('The prototype starts nowhere', `start says ${start}, which is no frame of the board.`, frames.length ? { mend: { title: `Start at ${frames[0].title || frames[0].id}`, work: (draft) => draft.set(null, { start: frames[0].id }) } } : {})
-  for (const { name, file, page } of componentsOf(board)) {
+  // Those of the design system are its own matter.
+  for (const { name, file, page } of componentsOf(board).filter(({ system }) => !system)) {
     if (shownOn(page).length > 1) say('A component of two things', `${file} holds more than one element: only the first is the component.`, { about: `two ${name}` })
     if (isApart(board, file)) say(`The copies of ${name} look different`, `${file} dresses it in a <style> of its own, which no copy reads. It belongs in components.css.`, { grave: true, mend: { title: 'Move it there', work: (draft) => settle(draft, file) } })
   }

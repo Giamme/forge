@@ -6,7 +6,7 @@ import { componentsOf } from '../doc/components.js'
 import * as css from '../doc/css.js'
 import { folded, goesAlong, mendAll, titleOf, together } from '../doc/found.js'
 import { goalOf } from '../doc/goal.js'
-import { isStrict, looking } from '../doc/health.js'
+import { isStrict, looking, usersOf } from '../doc/health.js'
 import { nameIn } from '../doc/home.js'
 import { sheetsFor } from '../doc/links.js'
 import { notesOf } from '../doc/notes.js'
@@ -17,6 +17,7 @@ import { checkBoard, hasDark, reviewing } from './check.js'
 import { edit } from './copies.js'
 import { bitByBit } from './soon.js'
 import { spareView } from './spare.js'
+import { canMake, canUse, make, use } from './system.js'
 
 const MOST = 40 // problems and steps shown
 const FIRST = 6 // problems shown before somebody asks for all of them
@@ -44,8 +45,9 @@ export class Pane {
     this.checked = new Map() // frame id -> {said, view, came, found, when}
     this.looked = null // the view of the frame that is looked at, what it was drawn from and what had come of it
     this.shown = new Set() // the lists that show every problem, not only the first: 'check', 'system'
-    this.system = null // what there is to say of the board's design system: {said, findings, score}
+    this.kept = null // what there is to say of the board's design system: {said, findings, score}
     this.asked = null // whether somebody said that the board is held to its system: {board, value}
+    this.users = null // of a design system, the boards that use it: {board, list}
   }
 
   // look goes through the first frame that next names, as it is drawn, as its other scheme has it and, of a component, as each of
@@ -75,13 +77,13 @@ export class Pane {
     const said = this.saysSystem(board)
     let got = { findings: [], score: null }
     try {
-      got = yield* looking(board, { strict: this.isHeld(board), work: rgba })
+      got = yield* looking(board, { strict: this.isHeld(board), work: rgba, users: this.users?.board === board ? this.users.list : [] })
     } catch (error) {
       reportError(error)
     }
-    this.system = { said, ...got }
+    this.kept = { said, ...got }
   }
-  saysSystem = (board) => `${board.name} ${board.turns} ${this.isHeld(board)}`
+  saysSystem = (board) => `${board.name} ${board.turns} ${this.isHeld(board)} ${this.users?.board === board}`
   isHeld = (board) => isStrict(board, this.asked?.board === board ? this.asked.value : null)
 
   // sinceWhen says of what is newly found on a frame that a change on another frame made it, where that one shows the same page:
@@ -123,15 +125,16 @@ export class Pane {
     if (this.of !== board) {
       this.of = board
       checked.clear()
-      this.system = null
+      this.kept = null
       this.callOff?.()
       this.rest()
       this.readAsked(board)
+      if (board.isSystem) studio.attempt(() => this.readUsers(board))
     }
     const things = [...board.frames, ...unseen(board)]
     for (const id of checked.keys()) if (!things.some((frame) => frame.id === id)) checked.delete(id)
     const next = () => [...board.frames, ...unseen(board)].find((frame) => !this.isDone(frame)) ?? null
-    const isLeft = () => !!next() || this.system?.said !== this.saysSystem(board)
+    const isLeft = () => !!next() || this.kept?.said !== this.saysSystem(board)
     const isQuiet = () => studio.board === board && !studio.gesture && !board.over
     // It is asked for once, not anew with each drawing of the pane: while something moves it would never come. What changes
     // the frame while it is looked at has it looked at from the start.
@@ -144,7 +147,7 @@ export class Pane {
       }, isWanted)
     }
     const found = together(folded([...this.ofBoard(board), ...things.flatMap((frame) => checked.get(frame.id)?.found ?? [])]))
-    return { left: things.filter((frame) => !checked.has(frame.id)).length, found: found.sort((a, b) => !!b.since - !!a.since || b.grave - a.grave), system: this.system?.score ? this.system : null }
+    return { left: things.filter((frame) => !checked.has(frame.id)).length, found: found.sort((a, b) => !!b.since - !!a.since || b.grave - a.grave), kept: this.kept?.score ? this.kept : null }
   }
 
   // ofBoard is what there is to say of the board as a whole, until it is another.
@@ -166,6 +169,11 @@ export class Pane {
     this.asked = { board, value }
     if (value !== null && this.studio.board === board) this.studio.draw()
   }
+  // readUsers opens the boards that use this design system, to say what of it none of them does.
+  async readUsers(board) {
+    this.users = { board, list: await usersOf(this.studio.own) }
+    if (this.studio.board === board) this.studio.draw()
+  }
   hold(board, value) {
     this.asked = { board, value }
     this.studio.draw()
@@ -176,7 +184,7 @@ export class Pane {
     const { studio } = this
     const { board, readOnly } = studio
     if (!board) return nothing
-    const { left, found: all, system } = this.check()
+    const { left, found: all, kept } = this.check()
     // A board that somebody has only just begun has done nothing wrong.
     const blank = all.length > 0 && all.every((one) => one.blank)
     const found = blank ? [] : all
@@ -195,7 +203,7 @@ export class Pane {
       <div class="fd-scroll">
         <section class="fd-section">
           <textarea class="note fd-words" rows="2" maxlength="2000" aria-label="What the board is about" placeholder="What it designs, and for whom. Your AI reads this first." ?readonly=${readOnly} .value=${typing(board.data.about, board.name)} @change=${set('about', 'Say what the board is about')}></textarea>
-          <p class="fd-caption">${[count(board.frames.length, 'frame', 'frames'), count(componentsOf(board).length, 'component', 'components'), count(studio.tokens.list.length, 'token', 'tokens'), ...(notes ? [count(notes, 'open note', 'open notes')] : [])].join(', ')}</p>
+          <p class="fd-caption">${[...(board.isBare ? [] : [count(board.frames.length, 'frame', 'frames')]), count(componentsOf(board).length, 'component', 'components'), count(studio.tokens.list.length, 'token', 'tokens'), ...(notes ? [count(notes, 'open note', 'open notes')] : [])].join(', ')}</p>
           <div class="ways">
             <button type="button" class="fd-key" ?disabled=${readOnly || !board.frames.length} @click=${() => this.run()}><fd-icon name="rocket" size="14"></fd-icon>Start a run from it</button>
             <button type="button" class="fd-key" @click=${() => studio.attempt(() => studio.bridge.chat.open({ chat: 'designer' }))}><fd-icon name="sparkles" size="14"></fd-icon>Ask the Designer</button>
@@ -207,7 +215,7 @@ export class Pane {
           ${this.list('check', found)}
           ${found.length && !readOnly ? html`<div class="ways">${this.mendsAll(found)}<button type="button" class="fd-key" data-size="small" @click=${() => this.ask(found)}><fd-icon name="sparkles" size="13"></fd-icon>Have the Designer see to ${found.length === 1 ? 'it' : 'them'}</button></div>` : nothing}
         </section>
-        ${system && !blank ? this.ofSystem(board, system) : nothing}
+        ${this.system(board, blank ? null : kept)}
         ${list.length
           ? html`<section class="fd-section">
               <h3>What was done<span class="fd-spacer"></span>${['undo', 'redo'].map((id) => this.key(id))}</h3>
@@ -240,15 +248,34 @@ export class Pane {
     return html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.attempt(work)}><fd-icon name="wand-sparkles" size="13"></fd-icon>Mend ${can.length === found.length ? 'all of these' : `${can.length} of these`}</button>`
   }
 
-  // ofSystem is how well the board goes by its design system.
-  ofSystem(board, { findings, score }) {
+  // standing is how the board and the project's design system stand to each other, and what can be done about it: {words, key}; null
+  // where there is nothing to say of it.
+  standing() {
     const { studio } = this
+    const { board, readOnly } = studio
+    const key = (title, run) => html`<button type="button" class="fd-key" data-size="small" ?disabled=${readOnly} @click=${() => studio.attempt(run)}><fd-icon name="blocks" size="13"></fd-icon>${title}</button>`
+    if (canUse(studio)) return { words: 'The project has one, and this board does not use it.', key: key('Use the design system', () => use(studio)) }
+    if (canMake(studio) && !readOnly && (board.tokensPath || componentsOf(board).length)) return { words: 'The project has none yet. This board’s tokens and components can be it, for every board to use.', key: key('Make its look the design system', () => make(studio)) }
+    if (!board.system) return null
+    return {
+      words: 'This board uses the project’s: its tokens and components come from there, and what the board says otherwise is its own.',
+      key: html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.onsystem()}><fd-icon name="blocks" size="13"></fd-icon>Open it</button>`,
+    }
+  }
+
+  // system is that, and how well the board goes by its design system (kept), once it was looked at.
+  system(board, kept) {
+    const { studio } = this
+    const stands = this.standing()
+    if (!stands && !kept) return nothing
+    const { findings, score } = kept ?? { findings: [] }
     return html`<section class="fd-section">
-      <h3>Design system<span class="fd-spacer"></span>${lamp(findings)}</h3>
-      <p class="fd-caption"><b>${score.word}.</b> ${score.text}</p>
+      <h3>Design system<span class="fd-spacer"></span>${kept ? lamp(findings) : nothing}</h3>
+      ${stands ? html`<p class="fd-caption">${stands.words}</p><div class="ways">${stands.key}</div>` : nothing}
+      ${kept ? html`<p class="fd-caption"><b>${score.word}.</b> ${score.text}</p>` : nothing}
       ${this.list('system', findings)}
       ${studio.readOnly || !findings.some(goesAlong) ? nothing : html`<div class="ways">${this.mendsAll(findings)}</div>`}
-      <fd-switch class="only" label="Our system only" data-tip="What the system does not have is named, here and to your AI" ?checked=${live(this.isHeld(board))} ?disabled=${studio.readOnly} @change=${({ detail }) => studio.attempt(() => this.hold(board, detail.value))}></fd-switch>
+      ${kept && !board.isSystem ? html`<fd-switch class="only" label="Our system only" data-tip="What the system does not have is named, here and to your AI" ?checked=${live(this.isHeld(board))} ?disabled=${studio.readOnly} @change=${({ detail }) => studio.attempt(() => this.hold(board, detail.value))}></fd-switch>` : nothing}
     </section>`
   }
 

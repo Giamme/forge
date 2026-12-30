@@ -1,6 +1,8 @@
 // found.js: what a check found, as one thing that a person and an AI speak of alike: each finding has a name that stays while it
 // is there, and says how it is mended, where that is safe.
 
+import { isShared } from './board.js'
+
 // idOf is a short name for some words that say what was found and where: the same words have the same name, today and tomorrow.
 export function idOf(...words) {
   let hash = 0x811c9dc5
@@ -17,8 +19,9 @@ export const isMendable = ({ mend }) => !!mend
 export const goesAlong = ({ mend }) => !!mend && !mend.takes
 
 // mendAll has a draft see to some findings, one after the other, and answers which it did. One that cannot be mended leaves
-// nothing half done. seen are those that an earlier call for the same draft saw to.
-export function mendAll(draft, found, seen = new Set()) {
+// nothing half done. seen are those that an earlier call for the same draft saw to. What would change the project's design system
+// from a board that uses it, and so all the others, is left where nobody asked for just that (isNamed).
+export function mendAll(draft, found, { seen = new Set(), isNamed = false } = {}) {
   const [done, left] = [[], []]
   for (const one of found) {
     // What the text of a page has wrong is found on each of its frames, and mended once.
@@ -30,6 +33,7 @@ export function mendAll(draft, found, seen = new Set()) {
     const before = { texts: new Map(draft.texts), pages: new Map(draft.pages), assets: [...draft.assets], gone: [...draft.gone], reach: draft.reach }
     try {
       one.mend.work(draft, one.keys ?? [])
+      if (!isNamed && !draft.board.isSystem && [...draft.texts].some(([path, text]) => isShared(path) && text !== (before.texts.get(path) ?? draft.board.text(path)))) throw new Error('it changes the design system, and so every board that uses it: mend it by itself')
       done.push(one)
     } catch (error) {
       Object.assign(draft, before)

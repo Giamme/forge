@@ -6,7 +6,7 @@ import { whole } from '../doc/bits.js'
 import { componentsOf, copiesOf, fileOf, nameIn } from '../doc/components.js'
 import { linkOf, locksOf, outerOf } from '../doc/edit.js'
 import { folded, goesAlong, isMendable, mendAll, titleOf, together } from '../doc/found.js'
-import { health } from '../doc/health.js'
+import { health, usersOf } from '../doc/health.js'
 import { parse, value, walk } from '../doc/markup.js'
 import { isOnly, strays } from '../doc/only.js'
 import { goes, saysSlip, slipsIn, tokenSlip, without } from '../doc/slips.js'
@@ -49,7 +49,7 @@ export async function reviewed(sheet, name = null, see = () => {}) {
     take(whole(reviewing(board, one, view, (spare ??= spareView()))))
   }
   if (!name) {
-    const system = health(board, { strict: isHeld, work: rgba })
+    const system = health(board, { strict: isHeld, work: rgba, users: board.isSystem ? await usersOf(sheet.call) : [] })
     take(system.findings)
     ;({ score } = system)
   }
@@ -92,7 +92,7 @@ export async function mended(sheet, { frame = null, ids, title }) {
       if (!isMendable(one)) left.push({ ...one, why: 'it has no mend: do it by hand' })
       else if (isKept(page, one)) left.push({ ...one, why: 'the user locked it' })
       else {
-        const got = mendAll(draft, [one], seen)
+        const got = mendAll(draft, [one], { seen, isNamed: !!asked })
         done.push(...got.done)
         left.push(...got.left)
         if (one.frame && board.frame(one.frame)) touched.push({ frame: { id: one.frame }, keys: one.keys })

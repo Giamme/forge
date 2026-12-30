@@ -165,14 +165,23 @@ export function tokenNotes(text) {
 }
 
 // sheetsOf are the stylesheets that a board has its tokens in.
-export const sheetsOf = (board) => [...new Set([board.tokensPath, ...(board.tokenSheets ?? []).map(({ path }) => path)])].filter(Boolean)
+export const sheetsOf = (from) => [...new Set([(from.board ?? from).tokensPath, ...(from.tokenSheets ?? []).map(({ path }) => path)])].filter(Boolean)
+
+// tokensFor are all the tokens that a board, or a draft of one, may say: those of the design system that it uses, too, but for the
+// ones that it says itself.
+export function tokensFor(from) {
+  const own = from.board ? tokensIn(from) : tokensOf(from)
+  const has = new Set(own.list.map(({ name }) => name))
+  const theirs = (from.tokenSheets ?? []).filter(({ system }) => system).flatMap((sheet) => tokensOf({ tokensPath: sheet.path, tokenSheets: [sheet], sheet: () => sheet }).list)
+  return { ...own, list: [...theirs.filter(({ name }) => !has.has(name)), ...own.list] }
+}
 
 // scaleOf are the tokens of a board, or of a draft, to hold values against: colours, with what each comes to in the light and in the
 // dark, the steps of each kind of length, and typefaces. work reads a colour that only a browser can work out.
 export function scaleOf(from, work = () => null) {
-  const { list, ...tokens } = from.board ? tokensIn(from) : tokensOf(from)
+  const { list, ...tokens } = tokensFor(from)
   // Nobody is told to take an outdated one.
-  const outdated = new Set(sheetsOf(from.board ?? from).flatMap((path) => [...tokenNotes(from.text(path))].flatMap(([name, { isOutdated }]) => (isOutdated ? [name] : []))))
+  const outdated = new Set(sheetsOf(from).flatMap((path) => [...tokenNotes(from.text(path))].flatMap(([name, { isOutdated }]) => (isOutdated ? [name] : []))))
   tokens.list = list.filter(({ name }) => !outdated.has(name))
   const shows = (name, dark, depth = 0) => {
     const token = list.find((one) => one.name === name)

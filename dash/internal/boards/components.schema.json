@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Giamme/forge/dash/boards/components.schema.json",
+  "title": "components.json",
+  "description": "What a board or the design system says of its components beside their markup: what they are for, whether they are ready, what a copy may say for itself, and the code they stand for. What can be read from the markup and from components.css is not repeated here.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["forge_design_components", "components"],
+  "properties": {
+    "$schema": { "type": "string", "maxLength": 256 },
+    "forge_design_components": { "description": "The format's version.", "const": 1 },
+    "components": {
+      "description": "By the name of the component, which is that of its page in components/.",
+      "type": "object",
+      "maxProperties": 500,
+      "propertyNames": { "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]{0,79}$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "about": { "description": "What it is, in a line or two.", "type": "string", "maxLength": 600 },
+          "use": { "description": "When to take it.", "type": "string", "maxLength": 2000 },
+          "avoid": { "description": "When not to.", "type": "string", "maxLength": 2000 },
+          "status": { "enum": ["draft", "ready", "outdated"] },
+          "instead": { "description": "The component to take in place of one that is outdated.", "type": "string", "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]{0,79}$" },
+          "properties": {
+            "description": "What a copy says for itself, by what a person calls it.",
+            "type": "object",
+            "maxProperties": 60,
+            "propertyNames": { "pattern": "^\\S.{0,59}$" },
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind"],
+              "properties": {
+                "kind": { "description": "text: its words. switch and choice: an attribute, there or not, or with one of the values that components.css has rules for. icon, picture: what is drawn there. slot: whatever a copy holds in it.", "enum": ["text", "switch", "choice", "icon", "picture", "slot"] },
+                "about": { "type": "string", "maxLength": 600 },
+                "element": { "description": "The element it is said on: a CSS selector in the component. Its outer element when not given; for a slot, the one with data-slot of the property's name.", "type": "string", "minLength": 1, "maxLength": 400 },
+                "attribute": { "description": "The attribute that says it, such as data-kind.", "type": "string", "pattern": "^[a-z][a-z0-9-]{0,79}$" }
+              }
+            }
+          },
+          "source": {
+            "description": "The code that it stands for.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "file": { "description": "By its path from the project's root.", "type": "string", "minLength": 1, "maxLength": 400 },
+              "export": { "description": "What the file calls it.", "type": "string", "maxLength": 120 },
+              "import": { "description": "How the project's code imports it.", "type": "string", "maxLength": 400 },
+              "commit": { "description": "The commit it was last looked at.", "type": "string", "pattern": "^[0-9a-f]{7,64}$" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -7,7 +7,7 @@ import { texts, value, walk } from '../doc/markup.js'
 import { compounds } from '../doc/selector.js'
 import { addCss, envOf, selectorOf } from '../doc/style.js'
 import { clip } from '../doc/text.js'
-import { tokensOf } from '../doc/tokens.js'
+import { tokensFor } from '../doc/values.js'
 import { once, twins } from './shows.js'
 
 export const SAYS = { hover: 'under the pointer', focus: 'with the focus', active: 'pressed', disabled: 'off' }
@@ -167,7 +167,7 @@ export function* unseen({ board, file, view, page, nodes }) {
 
 // outlined has what those rules are for show the focus: by an outline in the colour that the board has for it.
 function outlined(draft, board, file, rules) {
-  const colours = tokensOf(board).list.filter(({ kind }) => kind === 'color')
+  const colours = tokensFor(board).list.filter(({ kind }) => kind === 'color')
   const token = [/focus|ring/, /^--(color-)?(accent|primary|brand)$/, /accent|primary|brand/].map((words) => colours.find(({ name }) => words.test(name) && !/text|on-|foreground/.test(name))).find(Boolean)
   for (const { by, sheet, important } of new Map(rules.map((rule) => [rule.by, rule])).values()) {
     const more = important ? ' !important' : ''

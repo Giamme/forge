@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { health } from '../../../internal/extensions/builtin/design/doc/health.js'
+import { Board, SYSTEM } from '../../../internal/extensions/builtin/design/doc/board.js'
+import { health, isStrict, usersOf } from '../../../internal/extensions/builtin/design/doc/health.js'
 import { goesAlong, mendAll } from '../../../internal/extensions/builtin/design/doc/found.js'
 import { far, read, SAME } from '../../../internal/extensions/builtin/design/doc/hues.js'
 import { askedOnly, askOnly, isOnly, strays } from '../../../internal/extensions/builtin/design/doc/only.js'
 import { boardOf } from './drawn-frame.js'
+import { fakeBridge } from './fake-bridge.js'
 
 const TOKENS = `:root {
   --ink: #222222;
@@ -136,5 +138,53 @@ describe('our system only', () => {
     expect(of('by hand', one)).toEqual([])
     expect(of('by hand', one, { strict: true })).toMatchObject([{ grave: true, at: [{ file: 'frames/home.html' }] }])
     expect(of('foreign', one, { strict: true })).toMatchObject([{ grave: true, text: expect.stringContaining('hotpink') }])
+  })
+})
+
+describe('with the project\'s design system', () => {
+  const page = (body, css = '') => `<!doctype html><html lang="en"><head><style>${css}</style></head><body>${body}</body></html>`
+  const frame = (id) => ({ id, title: id, file: `frames/${id}.html`, x: 0, y: 0, width: 400, height: 800 })
+  const project = (css = '') => fakeBridge({
+    'design/system/board.json': JSON.stringify({ forge_design_board: 1, kind: 'system', name: 'System', tokens: 'tokens.css', frames: [] }),
+    'design/system/tokens.css': TOKENS,
+    'design/system/components.css': '.buy { color: #222 }\n.old { color: var(--ink) }\n',
+    'design/system/components/buy.html': page('<button class="buy">Buy</button>'),
+    'design/system/components/old.html': page('<p class="old">Old</p>'),
+    'design/boards/shop/board.json': JSON.stringify({ forge_design_board: 1, name: 'Shop', system: true, tokens: 'tokens.css', frames: [frame('home')] }),
+    'design/boards/shop/tokens.css': ':root {\n  --mine: #123456;\n}\n',
+    'design/boards/shop/frames/home.html': page('<div><button class="buy" data-component="buy">Buy</button><button>Go</button></div>', css),
+  }, { rooted: true })
+
+  it('a board is held to it, by its tokens and its components, and what the system itself writes out is its own matter', async () => {
+    const { bridge } = project('p { color: #222; padding: var(--space-2) }')
+    const one = await Board.open(bridge, 'shop')
+    expect(await isOnly(bridge, one)).toBe(true)
+    const all = health(one, { strict: isStrict(one) }).findings
+    expect(all.filter(({ rule }) => rule === 'written')).toMatchObject([{ title: '#222 is --ink', n: 1, at: [{ file: 'frames/home.html' }] }])
+    expect(all.find(({ rule }) => rule === 'by hand')).toMatchObject({ title: expect.stringContaining('buy'), at: [{ file: 'frames/home.html' }] })
+    const { values: [value], drawn: [drawn] } = strays(one, { css: 'b { background: #fff }', html: '<button>Go</button>' })
+    expect([value.to, drawn.name]).toEqual(['var(--paper)', 'buy'])
+  })
+
+  it('a mend that would change every board is left for somebody to ask for by name', async () => {
+    const one = await Board.open(project().bridge, 'shop')
+    const found = [{ id: 'a', title: 'A', mend: { title: 'There', work: (draft) => draft.write('../../system/components.css', '') } }, { id: 'b', title: 'B', mend: { title: 'Here', work: (draft) => draft.write('tokens.css', '') } }]
+    const draft = one.draft()
+    const { done, left } = mendAll(draft, found)
+    expect([done.map(({ id }) => id), left.map(({ id }) => id)]).toEqual([['b'], ['a']])
+    expect(draft.text('../../system/components.css')).toContain('.buy')
+    expect(mendAll(one.draft(), found, { isNamed: true }).left).toEqual([])
+  })
+
+  it('the system hears from the boards that use it what none of them does, and takes no name away that they know', async () => {
+    const { bridge } = project('p { padding: var(--space-2) }')
+    const system = await Board.open(bridge, SYSTEM)
+    const { findings } = health(system, { users: await usersOf(bridge) })
+    const unused = findings.find(({ rule }) => rule === 'unused')
+    expect(unused.text).toContain('--spare')
+    expect(unused.mend).toBeUndefined()
+    expect(findings.find(({ rule }) => rule === 'idle').text).toMatch(/^old /)
+    // Alone it cannot tell.
+    expect(health(system).findings.filter(({ rule }) => /unused|idle/.test(rule))).toEqual([])
   })
 })

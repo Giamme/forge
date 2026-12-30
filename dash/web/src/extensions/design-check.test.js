@@ -248,7 +248,7 @@ it('comes on a page that is never quiet, one frame at a time, however often the 
   // Then comes the board's design system.
   expect([pane.check().left, asked.length]).toEqual([0, 3])
   asked[2][0]()
-  expect(pane.check().system.score).toMatchObject({ word: expect.any(String) })
+  expect(pane.check().kept.score).toMatchObject({ word: expect.any(String) })
   // A page that changed is looked at again, but not while something is pulled over the board.
   await studio.act('Write', (draft) => draft.write('frames/cart.html', draft.text('frames/cart.html').replace('Cart', 'Your bag')))
   expect(asked.length).toBe(4)
