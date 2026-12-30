@@ -159,6 +159,7 @@ class Live {
     const axes = [...new Set(p.mirror ?? [])].map((axis) => AXES.indexOf(axis)).sort()
     this.signs = axes.reduce((all, axis) => [...all, ...all.map((one) => one.map((n, k) => (k === axis ? -n : n)))], [[1, 1, 1]])
     this.axes = axes
+    if (form && p.detail) throw new Error('detail: a form only moves the points that the body has')
     this.fine = form ? 0 : (p.detail ?? (own.finer ? (p.brush === 'snake' ? Math.max(...this.radii) / 5 : (p.size ?? this.radii[0] / 4) / 5) : 0))
     this.list = [] // the points that it has touched
     this.path = [] // where a hand has been, with how wide the brush was there
@@ -293,7 +294,7 @@ class Live {
     const e = round5(state.edge)
     if (!least) return new Error(`the mesh is too coarse for a radius of ${round5(this.radii[0])} m: not one point of it lies under the brush, as its edges are some ${e} m long. remesh makes it finer, or detail under the brush alone`)
     const place = `[${least.place.map(round5).join(', ')}]`
-    return Object.assign(new Error(`${p.at ? `its place ${place}` : `no place of its path, such as ${place},`} is on the surface: that is ${round5(least.far)} m away, at [${least.near.map(round5).join(', ')}], and the radius is ${round5(least.r)} m`), { least })
+    return Object.assign(new Error(`it touches nothing: ${p.at ? `its place ${place}` : `of its path the place that comes nearest, ${place},`} is ${round5(least.far)} m from the surface, which is nearest at [${least.near.map(round5).join(', ')}], and its radius is ${round5(least.r)} m`), { least })
   }
 
   // around are the points under the brush: those within r of the line from one place to the next that hang together with the

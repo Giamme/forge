@@ -66,31 +66,36 @@ export const sculptTools = ({ desk, tell, known, nothing }) => ({
       const made = back ? await madeOf(asIs) : bench.builder.of(was, doc.scene)
       // A form begins as the body at rest, with what is done for the form so far.
       const bodyAs = (one) => (own === null ? bodyIn(one) : saidOf(asIs).reduce((of, each) => step(of, each, { form: true }), bodyIn(one)))
+      if (own !== null && (remesh || said.some((one) => one.detail))) throw new Error('A form only moves the points that the body has: give the body itself a finer mesh first, with remesh or detail and without form.')
       let state = begin(bodyAs(made))
       let modifiers = asIs
-      const coarse = own === null ? tooCoarse(state, said) : null
-      if (own !== null && remesh) throw new Error('A form only moves the points that the body has: give the body itself a finer mesh first, without form.')
-      if (coarse?.bad || typeof remesh === 'number' || (coarse && remesh)) {
-        const offer = coarse && offered(state, coarse)
-        if (!remesh) {
-          throw new Error(`Nothing was done: the mesh of ${name} is too coarse for stroke ${coarse.n + 1}. A brush of radius ${plain(coarse.r * frame.size)} m needs edges of about ${plain(offer.edge * frame.size)} m, and those there are ${plain(coarse.grain * frame.size)} m long. Say remesh true: that gives it an even mesh of about ${offer.faces} faces first. Or detail ${plain(offer.edge * frame.size)}: that makes it finer under the brush alone.`)
-        }
-        const edge = typeof remesh === 'number' ? remesh / frame.size : offer.edge
+      const evenly = async (edge) => {
         modifiers = [...asIs, { kind: 'remesh', edge }]
-        const even = await madeOf(modifiers)
-        state = begin(bodyIn(even))
-        notes.push(`It has an even mesh first, a remesh with edges of ${plain(edge * frame.size)} m: ${even.packed.starts.length - 1} faces.`)
-      } else if (coarse) {
-        notes.push(`The mesh is a little coarse for stroke ${coarse.n + 1}: its edges there are ${plain(coarse.grain * frame.size)} m long, for a radius of ${plain(coarse.r * frame.size)} m. detail makes it finer under a brush.`)
+        state = begin(bodyIn(await madeOf(modifiers)))
+        notes.push(`It has an even mesh first, a remesh with edges of ${plain(edge * frame.size)} m: ${state.whole} faces.`)
+      }
+      if (typeof remesh === 'number') await evenly(remesh / frame.size)
+      else if (remesh) {
+        const worst = coarsest(state, said)
+        if (worst) await evenly(offered(state, worst).edge)
       }
       const old = { faces: state.whole, box: boxOf(state.points), volume: fillOf(state) }
       const done = []
       said.forEach((one, n) => {
+        const which = `troke ${n + 1}, ${one.brush}`
+        // What the strokes before it have made finer counts.
+        const coarse = own === null ? coarsest(state, [one]) : null
+        const lengths = coarse && `edges there are ${plain(coarse.grain * frame.size)} m long, for a radius of ${plain(coarse.r * frame.size)} m`
+        if (coarse?.bad) {
+          const { edge, faces } = offered(state, coarse)
+          throw new Error(`Nothing was done: the mesh of ${name} is too coarse for s${which}: its ${lengths}, and it needs them at about ${plain(edge * frame.size)} m. Say remesh true: that first gives it an even mesh, of about ${faces} faces. Or say detail ${plain(edge * frame.size)} with the stroke: that makes the mesh finer under the brush alone.`)
+        }
+        if (coarse) notes.push(`The mesh is a little coarse for s${which}: its ${lengths}. detail makes it finer under a brush.`)
         try {
           const looks = placesOf(one).slice(0, 1).map((at) => lookAt(state, at))[0]
           done.push({ ...stroke(state, one, { form: own !== null }), looks })
         } catch (error) {
-          throw new Error(`Nothing was done. Stroke ${n + 1}, ${one.brush}: ${missed(error, frame, places) ?? error.message}`, { cause: error })
+          throw new Error(`Nothing was done. S${which}: ${missed(error, frame, places) ?? error.message}`, { cause: error })
         }
       })
 
@@ -127,19 +132,19 @@ function grown(modifiers, strokes) {
   return [...modifiers, { kind: 'sculpt', strokes }]
 }
 
-// tooCoarse is the stroke for which the mesh is the coarsest: { n, r, grain, bad }, or null where it does for all of them.
-// A stroke that makes its mesh itself asks for nothing.
-function tooCoarse(state, strokes) {
+// coarsest is the stroke for which the mesh is the coarsest: { r, grain, bad }, or null where it does for all of them. One
+// that makes its mesh itself asks for nothing.
+function coarsest(state, strokes) {
   let worst = null
-  strokes.forEach((one, n) => {
-    if (one.detail || ((one.brush === 'snake' || one.brush === 'pattern') && one.detail !== 0)) return
+  for (const one of strokes) {
+    if (one.detail || ((one.brush === 'snake' || one.brush === 'pattern') && one.detail !== 0)) continue
     const r = Math.min(...radiiOf(one).filter((radius) => radius > 0))
     for (const at of placesOf(one)) {
       const grain = grainAt(state, at)
       const few = r / grain
-      if (few < WANTED * 0.7 && (!worst || few < worst.few)) worst = { n, r, grain, few, bad: few < LEAST }
+      if (few < WANTED * 0.7 && (!worst || few < worst.few)) worst = { r, grain, few, bad: few < LEAST }
     }
-  })
+  }
   return worst
 }
 
@@ -155,7 +160,7 @@ function missed({ least }, frame, places) {
   if (!least) return null
   const at = (p) => (places === 'scene' ? point(frame.toScene(p)) : point(p))
   const size = places === 'scene' ? frame.size : 1
-  return `it touches nothing. Its place ${at(least.place)} is ${plain(least.far * size)} m from the surface, which is nearest at ${at(least.near)}, and its radius is ${plain(least.r * size)} m.`
+  return `it touches nothing: ${at(least.place)} is ${plain(least.far * size)} m from the surface, which is nearest at ${at(least.near)}, and its radius is ${plain(least.r * size)} m.`
 }
 
 const lookAt = (state, at) => {
@@ -176,11 +181,13 @@ function fillOf({ points, corners, first, sides, faces }) {
   return sum / 6
 }
 
+const percent = (part) => `${plain(Math.round(Math.abs(part) * 1000) / 10)} %`
+
 function changeSay(old, state) {
   const [now, was] = [boxSize(boxOf(state.points.subarray(0, state.count * 3))), boxSize(old.box)]
-  const more = ['wide', 'high', 'deep'].flatMap((word, k) => (was[k] > 0 && Math.abs(now[k] / was[k] - 1) > 0.005 ? [`${plain(Math.abs(now[k] / was[k] - 1) * 100)} % ${now[k] > was[k] ? 'more' : 'less'} ${word}`] : []))
+  const more = ['wide', 'high', 'deep'].flatMap((word, k) => (was[k] > 0 && Math.abs(now[k] / was[k] - 1) > 0.005 ? [`${percent(now[k] / was[k] - 1)} ${now[k] > was[k] ? 'more' : 'less'} ${word}`] : []))
   const volume = Math.abs(old.volume) > 1e-12 ? fillOf(state) / old.volume - 1 : 0
-  if (Math.abs(volume) > 0.0005) more.push(`it holds ${plain(Math.abs(volume) * 100)} % ${volume > 0 ? 'more' : 'less'}`)
+  if (Math.abs(volume) > 0.0005) more.push(`it holds ${percent(volume)} ${volume > 0 ? 'more' : 'less'}`)
   return more.length ? `; ${more.join(', ')}.` : '.'
 }
 
