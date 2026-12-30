@@ -96,7 +96,7 @@ const looks = {
   'worn painted metal': { color: '#8f9296', metalness: 1, roughness: 0.42, layers: [
     { kind: 'noise', scale: 0.03, color: '#a9acb0', color2: '#74777b', roughness: 0.5, height: 0 },
     { kind: 'fill', color: '#2f6f8f', roughness: 0.42, metalness: 0, height: 0.0004, mask: [{ by: 'edges', invert: true, ragged: 0.7 }, { by: 'noise', scale: 0.09, from: 0.24, to: 0.28 }] },
-    { kind: 'noise', scale: 0.2, color: '#255a75', opacity: 0.4, height: 0, mask: { by: 'relief', from: 0.4, to: 0.9 } },
+    { kind: 'noise', scale: 0.2, color: '#a9a9a9', blend: 'multiply', opacity: 0.5, height: 0, mask: { by: 'relief', from: 0.4, to: 0.9 } },
     { kind: 'rust', scale: 0.05, amount: 0.75, opacity: 0.9, mask: [{ by: 'relief', invert: true, from: 0.3, to: 0.7 }, { by: 'noise', scale: 0.1, from: 0.42, to: 0.55 }] },
     { kind: 'fill', color: '#33302b', roughness: 0.9, opacity: 0.55, mask: { by: 'hollows' } },
     { kind: 'scratches', scale: 0.08, amount: 0.35, width: 0.0006, color: '#c4c8cb', metalness: 1, roughness: 0.4 },

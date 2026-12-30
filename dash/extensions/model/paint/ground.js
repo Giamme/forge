@@ -63,6 +63,45 @@ export class Ground {
     return this.tree_
   }
 
+  // corners says which of the mesh's corners are one: in one place, and looking the same way. at the border of a piece there
+  // are several of them.
+  get corners() {
+    if (!this.corners_) {
+      const { normals } = this.mesh
+      const known = new Map()
+      const first = Uint32Array.from(this.points, (p, i) => {
+        const key = `${p} ${Math.round(normals[i * 3] * 50)} ${Math.round(normals[i * 3 + 1] * 50)} ${Math.round(normals[i * 3 + 2] * 50)}`
+        return known.get(key) ?? (known.set(key, i), i)
+      })
+      this.corners_ = { first, count: known.size }
+    }
+    return this.corners_
+  }
+
+  // isFine says whether the corners of the body are about as near to one another as `step`.
+  isFine(step) {
+    const { areas } = this.shell
+    const mean = this.list.reduce((sum, t) => sum + areas[t], 0) / (this.list.length || 1)
+    return this.list.length > 4000 && Math.sqrt(mean * 2.3) < step * 1.8
+  }
+
+  // atCorners gives what ask(place, look, n) answers for each corner of the mesh, evened out with those beside it. It is the
+  // same on both sides of the border of a piece.
+  atCorners(ask) {
+    const { mesh: { index, normals }, at, corners: { first }, points } = this
+    const own = new Float32Array(first.length)
+    for (let i = 0; i < first.length; i++) if (first[i] === i) own[i] = ask(at.slice(i * 3, i * 3 + 3), normals.subarray(i * 3, i * 3 + 3), points[i])
+    const [sum, all] = [own.map((n) => n * 2), new Float32Array(first.length).fill(2)]
+    for (let h = 0; h < index.length; h++) {
+      const [a, b] = [first[index[h]], first[index[nextOf(h)]]]
+      sum[a] += own[b]
+      sum[b] += own[a]
+      all[a]++
+      all[b]++
+    }
+    return Float32Array.from(first, (i) => sum[i] / all[i])
+  }
+
   // lookAt is where the body looks at the place of it that is nearest to p.
   lookAt([x, y, z]) {
     const t = this.tree.nearest(x, y, z)
@@ -421,6 +460,7 @@ export class Spots {
       for (let n = 0; n < this.count; n++) out[n] = one(n)
       return out
     }
+    if (this.ground.isFine(this.px * apart)) return this.between(this.ground.atCorners(ask))
     const { size } = this
     const wide = Math.ceil(size / apart)
     // The spot nearest to the middle of each block that is covered stands for it.
@@ -499,6 +539,16 @@ export class Spots {
       }
     }
     return out
+  }
+
+  // between has every spot take what lies between the corners of its triangle.
+  between(values) {
+    const { index } = this.ground.mesh
+    const { tri, u, v } = this
+    return Float32Array.from({ length: this.count }, (_, n) => {
+      const t = tri[n] * 3
+      return values[index[t]] * (1 - u[n] - v[n]) + values[index[t + 1]] * u[n] + values[index[t + 2]] * v[n]
+    })
   }
 
   keep(key, work) {

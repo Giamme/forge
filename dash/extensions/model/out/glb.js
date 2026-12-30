@@ -5,6 +5,7 @@ import { baked } from '../anim/clip.js'
 import { filled } from '../doc/fields.js'
 import { MAPS, MATERIAL, PLAIN, glowOf, linear } from '../doc/looks.js'
 import { saidIn } from '../doc/refs.js'
+import { stemOf } from '../doc/library.js'
 import { CAMERA, LIGHT, find, kindOf } from '../doc/scene.js'
 import { bodyIn, copiesOf, localOf, placed } from '../geo/build.js'
 import { RAD, SAME, aimed, inverse, matrixOf, partsOf, product, round, turnOf } from '../geo/vec.js'
@@ -84,14 +85,15 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
   const made = { meshes: new Map(), materials: new Map(), images: new Map() }
   const nodesOf = new Map() // the nodes that move, by the name of their object
 
-  // picture is how a material names one: a path, what a file brought, or a part of a texture. laid says how it lies.
-  const picture = (map, laid) => {
+  // picture is how a material names one: a path, what a file brought, or a part of a texture. laid says how it lies, and word
+  // what a part of a texture is called.
+  const picture = (map, laid, word) => {
     const found = typeof map === 'object' ? map : pictures.get(map)
     if (!found) return undefined
     if (!found.bytes) throw new Error(`the texture ${found.name} is not packed yet`)
     if (!made.images.has(map)) {
       doc.samplers[0] ??= { magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 }
-      const source = doc.images.push({ mimeType: found.mime, bufferView: pack.bytes(found.bytes) }) - 1
+      const source = doc.images.push({ name: typeof map === 'string' ? stemOf(map) : map.bytes && map.data ? word : map.name, mimeType: found.mime, bufferView: pack.bytes(found.bytes) }) - 1
       made.images.set(map, doc.textures.push({ sampler: 0, source }) - 1)
     }
     if (laid) used.add('KHR_texture_transform')
@@ -107,8 +109,9 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
     const { normal, rough, shade, glow: shine } = look.baked ?? look.maps ?? { normal: l.normalMap, rough: l.roughnessMap ?? l.metalnessMap, shade: l.occlusionMap, glow: l.emissiveMap }
     const colour = look.baked ? look.baked.colour : l.map
     const laid = laidAs(l)
-    const map = colour && picture(colour, laid)
-    const bumps = normal && picture(normal, laid)
+    const word = (what) => `${name ?? 'Plain'} ${what}`
+    const map = colour && picture(colour, laid, word('colour'))
+    const bumps = normal && picture(normal, laid, word('bumps'))
     const extensions = {}
     const put = (extension, value) => {
       extensions[extension] = value
@@ -132,10 +135,10 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
     if (l.anisotropy) put('KHR_materials_anisotropy', { anisotropyStrength: l.anisotropy, anisotropyRotation: round(l.anisotropyRotation * RAD, 6) })
     const at = doc.materials.push({
       name: name ?? 'Plain',
-      pbrMetallicRoughness: { baseColorFactor: [...(coloured || (l.map && !look.color) ? [1, 1, 1] : linearly(l.color)), l.opacity], metallicFactor: l.metalness, roughnessFactor: l.roughness, ...(map ? { baseColorTexture: map } : {}), ...(rough ? { metallicRoughnessTexture: picture(rough, laid) } : {}) },
+      pbrMetallicRoughness: { baseColorFactor: [...(coloured || (l.map && !look.color) ? [1, 1, 1] : linearly(l.color)), l.opacity], metallicFactor: l.metalness, roughnessFactor: l.roughness, ...(map ? { baseColorTexture: map } : {}), ...(rough ? { metallicRoughnessTexture: picture(rough, laid, word('surface')) } : {}) },
       ...(bumps ? { normalTexture: { ...bumps, ...(l.normalScale === 1 ? {} : { scale: l.normalScale }) } } : {}),
-      ...(shade ? { occlusionTexture: picture(shade, laid) } : {}),
-      ...(shine ? { emissiveTexture: picture(shine, laid) } : {}),
+      ...(shade ? { occlusionTexture: picture(shade, laid, word('surface')) } : {}),
+      ...(shine ? { emissiveTexture: picture(shine, laid, word('glow')) } : {}),
       ...(glow ? { emissiveFactor: linear(emissive).map((n) => round(n * Math.min(1, l.emissiveIntensity), 6)) } : {}),
       ...(l.cutout ? { alphaMode: 'MASK', alphaCutoff: l.cutout } : l.opacity < 1 || look.clear ? { alphaMode: 'BLEND' } : {}),
       ...(open || l.doubleSided ? { doubleSided: true } : {}),
