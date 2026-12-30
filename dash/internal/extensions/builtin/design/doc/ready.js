@@ -1,21 +1,20 @@
 // ready.js: a component that is of no element of a page: an empty box to begin with, or one of the ready parts (view/parts.js),
 // whose HTML says on its tags how it looks. As a component it says that in rules, each by a class of its own.
 import { SHARED, slug, unique } from './board.js'
-import { componentsOf, fits, markupOf } from './components.js'
+import { componentsOf, fits, markupOf, saysIn } from './components.js'
 import * as css from './css.js'
-import { written } from './dress.js'
 import { insertHtml } from './edit.js'
 import { calledGuise, guiseOf } from './guise.js'
 import { componentOf, fileOf, homeOf } from './home.js'
 import { linkSheet } from './links.js'
 import { pageOf } from './making.js'
-import { classes, elements, isText, Page, setAttr, setInner, value, walk } from './markup.js'
+import { classes, elements, isText, Page, setAttr, setInner, walk } from './markup.js'
 import { classNamed } from './selector.js'
 import { addRule, classNames, dressVariant } from './style.js'
 import { guisesOf, wear } from './variants.js'
 
 const isElement = (node) => node.type === 'element'
-const saysOf = (node) => Object.fromEntries(css.inline(value(node, 'style') ?? '').items.filter((item) => item.kind === 'decl').map((decl) => [decl.name, written(decl)]))
+const looksOf = (node) => Object.fromEntries(saysIn(node))
 
 // begin writes a component whose HTML says on its tags how it looks. calls is what its elements are called, by their tags, says
 // what the component says otherwise, and more what it does in some state: [[':hover', {...}]]. folder is where the design system
@@ -33,7 +32,7 @@ function begin(draft, name, { html, calls = {}, says = {}, more = [] }, folder =
   const [root] = elements(page.root)
   const rules = new Map() // what is said of an element -> the class that says it
   const edits = [...walk(root)].filter(isElement).flatMap((node) => {
-    const look = node === root ? { ...saysOf(node), ...says } : saysOf(node)
+    const look = node === root ? { ...looksOf(node), ...says } : looksOf(node)
     if (!Object.keys(look).length) return []
     const base = node === root ? name : `${name}-${calls[node.tag] ?? node.tag}`
     const what = JSON.stringify([base, look])

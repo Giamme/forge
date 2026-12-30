@@ -10,7 +10,7 @@ import { calledProp, isTurn } from './guise.js'
 import { componentOf } from './home.js'
 import { attr, classes, elements, escapeText, inside, isText, outer, Page, setAttr, setInner, value, walk } from './markup.js'
 import { flat, plainOf, sortOf } from './says.js'
-import { SLOT, slotsOf } from './slots.js'
+import { SLOT } from './slots.js'
 import { onElement } from './style.js'
 import { swapIcon } from './swap.js'
 import { twinsOf, wordsTwins } from './twins.js'
@@ -214,10 +214,4 @@ export function setProperty(draft, file, key, property, to, { library = null } =
   if (kind === 'icon') return swapIcon(draft, file, said.node.key, to, library)
   if (kind === 'switch') return draft.edit(file, setAttr(text, said.node, attribute, to ? true : null))
   return draft.edit(file, setAttr(text, said.node, kind === 'picture' ? 'src' : attribute, String(to)))
-}
-
-// hasSlots says that a component has places for its copies to fill in.
-export const hasSlots = (from, name) => {
-  const one = componentOf(from, name)
-  return !!one && slotsOf(one.node).size > 0
 }

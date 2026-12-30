@@ -399,9 +399,16 @@ export function placeAt(canvas, event, { page: from = null, nodes: moved = [] } 
     const node = page.node(k)
     return node && !isMoved(node) && !isLocked(node) && takes(page.text, node)
   })
-  let node = (key && page.node(key)) || page.body
-  if (node === page.root || node.tag === 'html') node = page.body
-  // Near the edge of a box, along the way its neighbours go, the place is beside it. A copy with slots is one box.
+  const node = boxAt(canvas, view, (key && page.node(key)) || page.body, local)
+  const slot = holderOf(node) && slotAt(view, holderOf(node), local)?.node
+  return placeIn(canvas, frame, view, slot && !isMoved(slot) ? slot : node, local, isMoved)
+}
+
+// boxAt is the box that takes a thing at a point of it: near its edge, along the way its neighbours go, the place is beside it. A
+// copy with slots is one box.
+function boxAt(canvas, view, node, local) {
+  const { page } = view
+  if (node === page.root || node.tag === 'html') return page.body
   while (node !== page.body && node.parent && node.parent !== page.root && !isFilledIn(node)) {
     node = holderOf(node) ?? node
     const { along } = flowOf(view, node.parent.key)
@@ -412,8 +419,7 @@ export function placeAt(canvas, event, { page: from = null, nodes: moved = [] } 
     if (at > edge && at < box[size] - edge) break
     node = node.parent
   }
-  const slot = holderOf(node) && slotAt(view, holderOf(node), local)?.node
-  return placeIn(canvas, frame, view, slot && !isMoved(slot) ? slot : node, local, isMoved)
+  return node
 }
 
 function placeIn(canvas, frame, view, node, local, isMoved = () => false) {

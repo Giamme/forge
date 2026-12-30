@@ -485,7 +485,7 @@ export class Canvas {
         ${gesture || editing || !studio.over || studio.isPicked(studio.over) ? nothing : this.outline(studio.over, 'hover')}
         ${repeat(studio.marks, (mark) => mark.id, (mark) => this.mark(mark))}
         ${editing || this.chosen.at ? this.outline(editing ?? this.chosen.at, 'words') : this.picks()}
-        ${gesture || editing || studio.readOnly ? nothing : slots(this)}
+        ${slots(this)}
         ${gesture ? this.guides(gesture) : this.alt ? this.distances() : nothing}
         ${this.notes(frames)}
         ${gesture || editing ? nothing : frames.map((frame) => this.hint(frame))}

@@ -72,53 +72,60 @@ export function listsOf(copy, was, twins) {
 // evened gives a component as it was, and as it is now, as many rows in each list as a copy has in its own: a row more is built
 // as the one before it. It answers both, and where its elements are now.
 function evened(copy, before, made, goes) {
+  const at = { before, made, goes: new Map(goes) }
   for (let turn = 0; turn < TURNS; turn++) {
-    const was = versionOf(before)
+    const was = versionOf(at.before)
     const twins = twinsOf(copy, was, { isNested: true })
-    const lists = listsOf(copy, was, twins).filter(({ its }) => goes.has(its.key) && elements(made.node(goes.get(its.key))).length)
-    if (!lists.length) return { before, made, goes, twins }
-    goes = new Map(goes)
-    const same = sameRow(copy, made, goes, lists, twins)
-    if (same) {
-      // The component has got by now what the copy had put there: that is one row, and no other.
-      const { its, index, row } = same
-      before = before.edit(insert(before.text, before.node(its.key), index, outer(made.text, row)))
-      const like = elements(before.node(its.key))[index]
-      for (const [mine, theirs] of twinsOf({ page: before, root: like }, { page: made, root: row })) goes.set(mine.key, theirs.key)
-      continue
-    }
-    for (const { rows, theirs, its } of lists) {
-      const there = goes.get(its.key)
-      const met = rows.map((row) => (theirs.includes(twins.get(row)) ? twins.get(row).key : null))
-      const kept = new Set(met)
-      const more = new Map() // the row of the component behind which rows of the copy's own stand, null for before them all -> how many
-      let last = null
-      for (const key of met) {
-        if (key === null) more.set(last, (more.get(last) ?? 0) + 1)
-        else last = key
-      }
-      for (const [after, n] of more) {
-        const like = before.node(after ?? met.find(Boolean) ?? theirs.at(-1).key)
-        const isIn = (key) => key && made.node(key)?.parent.key === there
-        const now = made.node(isIn(goes.get(like.key)) ? goes.get(like.key) : elements(made.node(there)).at(-1).key)
-        const place = (page, parent, key) => (key === null ? 0 : elements(page.node(parent)).findIndex((node) => node.key === key) + 1)
-        const [at, to] = [place(before, its.key, after), after !== null && !isIn(goes.get(after)) ? elements(made.node(there)).length : place(made, there, after === null ? null : goes.get(after))]
-        const [one, other] = [outer(before.text, like), outer(made.text, now)].map((html) => Array(n).fill(html).join('\n'))
-        before = before.edit(insert(before.text, before.node(its.key), at, one))
-        made = made.edit(insert(made.text, made.node(there), to, other))
-        for (let i = 0; i < n; i++) {
-          const [a, b] = [elements(before.node(its.key))[at + i], elements(made.node(there))[to + i]]
-          for (const [mine, theirs] of twinsOf({ page: before, root: a }, { page: made, root: b })) goes.set(mine.key, theirs.key)
-        }
-      }
-      for (const row of theirs.filter(({ key }) => !kept.has(key))) {
-        before = before.edit(cut(before.text, before.node(row.key)))
-        if (goes.has(row.key) && elements(made.node(there)).length > 1) made = made.edit(cut(made.text, made.node(goes.get(row.key))))
-        goes.delete(row.key)
-      }
-    }
+    const lists = listsOf(copy, was, twins).filter(({ its }) => at.goes.has(its.key) && elements(at.made.node(at.goes.get(its.key))).length)
+    if (!lists.length) return { ...at, twins }
+    const same = sameRow(copy, at.made, at.goes, lists, twins)
+    if (same) takeRow(at, same)
+    else for (const list of lists) evenRows(at, list, twins)
   }
-  return { before, made, goes, twins: twinsOf(copy, versionOf(before), { isNested: true }) }
+  return { ...at, twins: twinsOf(copy, versionOf(at.before), { isNested: true }) }
+}
+
+// joins notes that what two elements hold is one and the same, one of the component as it was and one of it now.
+function joins(at, was, now) {
+  for (const [mine, theirs] of twinsOf({ page: at.before, root: was }, { page: at.made, root: now })) at.goes.set(mine.key, theirs.key)
+}
+
+// takeRow has the component have had a row already that it has by now, and that the copy had put there: that is one, and no other.
+function takeRow(at, { its, index, row }) {
+  at.before = at.before.edit(insert(at.before.text, at.before.node(its.key), index, outer(at.made.text, row)))
+  joins(at, elements(at.before.node(its.key))[index], row)
+}
+
+// evenRows gives a list of both the rows that the copy's has more, and takes out those that it has not.
+function evenRows(at, { rows, theirs, its }, twins) {
+  const met = rows.map((row) => (theirs.includes(twins.get(row)) ? twins.get(row).key : null))
+  const more = new Map() // the row of the component behind which rows of the copy's own stand, null for before them all -> how many
+  let last = null
+  for (const key of met) {
+    if (key === null) more.set(last, (more.get(last) ?? 0) + 1)
+    else last = key
+  }
+  for (const [after, n] of more) addRows(at, its.key, { after, n, like: after ?? met.find(Boolean) ?? theirs.at(-1).key })
+  const there = at.goes.get(its.key)
+  for (const { key } of theirs.filter((row) => !met.includes(row.key))) {
+    at.before = at.before.edit(cut(at.before.text, at.before.node(key)))
+    if (at.goes.has(key) && elements(at.made.node(there)).length > 1) at.made = at.made.edit(cut(at.made.text, at.made.node(at.goes.get(key))))
+    at.goes.delete(key)
+  }
+}
+
+// addRows puts n rows behind one of a list (after, null for before them all), built as another is, like.
+function addRows(at, list, { after, n, like }) {
+  const there = at.goes.get(list)
+  const isIn = (key) => key && at.made.node(key)?.parent.key === there
+  const place = (page, parent, key) => (key === null ? 0 : elements(page.node(parent)).findIndex((node) => node.key === key) + 1)
+  const now = at.made.node(isIn(at.goes.get(like)) ? at.goes.get(like) : elements(at.made.node(there)).at(-1).key)
+  const index = place(at.before, list, after)
+  const to = after !== null && !isIn(at.goes.get(after)) ? elements(at.made.node(there)).length : place(at.made, there, after === null ? null : at.goes.get(after))
+  const [one, other] = [outer(at.before.text, at.before.node(like)), outer(at.made.text, now)].map((html) => Array(n).fill(html).join('\n'))
+  at.before = at.before.edit(insert(at.before.text, at.before.node(list), index, one))
+  at.made = at.made.edit(insert(at.made.text, at.made.node(there), to, other))
+  for (let i = 0; i < n; i++) joins(at, elements(at.before.node(list))[index + i], elements(at.made.node(there))[to + i])
 }
 const TURNS = 24 // lists that stand in rows of others, and rows that both have
 

@@ -50,10 +50,10 @@ function empties({ items }) {
   return [...found.values()].filter(({ box }) => box)
 }
 
-// slots draws them, each a key that picks it: what is put in next goes there.
+// slots draws them, while nothing is dragged or written, each a key that picks it: what is put in next goes there.
 export function slots(canvas) {
   const { studio } = canvas
-  if (!studio.items.length || studio.tool !== 'move') return nothing
+  if (!studio.items.length || studio.tool !== 'move' || studio.gesture || studio.editing || studio.readOnly) return nothing
   return empties(studio).map(({ frame, node, box }) => {
     const spot = canvas.screen({ ...box, x: box.x + frame.x, y: box.y + frame.y })
     const item = { frame: frame.id, key: node.key }
