@@ -464,11 +464,14 @@ export class Work {
   }
 }
 
-// kindsOf gives those of one look and the same tags one number. That a face is new is nothing it says of itself.
+// The tags that only say what the last change made, or what lies round that ("around"): nothing that a face says of itself.
+const PASSING = [NEW, FRESH, 'around', 'around!']
+
+// kindsOf gives the faces of one look and the same tags one number.
 export function kindsOf({ faces, looks, tags }) {
   const known = new Map()
   return Int32Array.from(faces, (_, f) => {
-    const own = tags?.[f]?.filter((tag) => tag !== NEW && tag !== FRESH)
+    const own = tags?.[f]?.filter((tag) => !PASSING.includes(tag))
     const key = JSON.stringify([looks?.[f] ?? null, own?.length ? own : null])
     if (!known.has(key)) known.set(key, known.size)
     return known.get(key)

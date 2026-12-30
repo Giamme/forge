@@ -73,7 +73,7 @@ const named = (key) => Object.keys(BRUSHES).filter((name) => BRUSHES[name][key])
 
 // STROKE is what a stroke says.
 export const STROKE = {
-  brush: { kind: 'choice', of: null, needed: true, from: Object.keys(BRUSHES), about: Object.entries(BRUSHES).map(([name, { about }]) => `${name} ${about}`).join('. ') },
+  brush: { kind: 'choice', of: null, needed: true, from: Object.keys(BRUSHES), about: 'what it does there' },
   at: { kind: 'point', place: true, of: null, about: 'the place on the surface where it works; it goes to the nearest place of it' },
   path: { kind: 'points', least: 1, of: null, about: 'or places that it goes through, one after the other. Between them it stays on the surface; only snake goes through the air' },
   curve: { kind: 'flag', of: true, about: 'a path of three places or more is a curve through them; false goes straight from one to the next' },
@@ -88,7 +88,7 @@ export const STROKE = {
   mask: { kind: 'select', of: null, about: 'only there: the name of a mark, or of a tag, or a choice; { "not": … } for all but that' },
   detail: { kind: 'length', of: null, about: `makes the mesh under it as fine as this, in metres, or as coarse. When left out the mesh stays as it is, but for ${named('finer')}, which make what they need; 0 keeps it there too` },
   through: { kind: 'flag', of: false, about: 'takes all within its radius, also what looks away or hangs together elsewhere: a thin wall is dented on both its sides' },
-  pattern: { kind: 'choice', of: 'pores', from: Object.keys(PATTERNS), about: `for pattern: ${Object.entries(PATTERNS).map(([name, { about }]) => `${name}, ${about}`).join('; ')}` },
+  pattern: { kind: 'choice', of: 'pores', from: Object.keys(PATTERNS), about: 'for pattern: which one' },
   size: { kind: 'length', of: null, about: 'for pattern: how wide one bump, scale or brick is, in metres; when left out a quarter of the radius' },
   turn: { kind: 'turn', of: [0, 0, 0], about: 'for pattern: how it is turned' },
   seed: { kind: 'count', of: 1, min: 0, max: 99999, about: 'for pattern: another number gives another one of the kind' },
@@ -105,6 +105,13 @@ export const start = (state, said, options) => new Live(state, said, options)
 export const dab = (live, to) => live.dab(to)
 export const finish = (live) => live.finish()
 export const cancel = (live) => live.cancel()
+
+// grainAt is how long the edges are, in the mean, where the surface is nearest to a place: 0 where there is none. A brush
+// wants four of them within its radius, and does hardly anything with two.
+export function grainAt(state, place) {
+  const hit = state.nearest(place)
+  return hit ? hit.corners.reduce((sum, i) => sum + state.edgeNear(i), 0) / 3 : 0
+}
 
 // stroke does one that is written down. form true moves points and makes no others.
 export function stroke(state, said, options = {}) {

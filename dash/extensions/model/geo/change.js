@@ -12,31 +12,36 @@ import { REMESH } from './ops/remesh.js'
 import { SCULPT } from './ops/sculpt.js'
 import { UNWRAP } from './ops/unwrap.js'
 import { noise } from './pattern.js'
-import { FRESH, NEW } from './select.js'
+import { FRESH, NEW, pointsOf } from './select.js'
 import { RAD, boxOf, unit } from './vec.js'
 
 export { noise }
 
 const AXES = ['x', 'y', 'z']
 const along = { kind: 'choice', of: 'y', from: AXES, about: 'the axis of the shape it goes along' }
+const range = {
+  from: { kind: 'part', of: 0, about: 'where along it that begins: 0 is its lower end; what is before stays as it is' },
+  until: { kind: 'part', of: 1, about: 'and where it ends: what comes after goes along as it is' },
+}
+const select = { kind: 'select', of: null, about: 'only these of its points, and those that soft has go along' }
 
 export const CHANGES = {
   bend: {
     label: 'Bend',
     about: 'bends it like a stem, from its lower end on',
-    fields: { angle: { kind: 'angle', of: 45, min: -720, max: 720, about: 'how far its end is turned' }, along, to: { kind: 'choice', of: 'x', from: AXES, about: 'the axis it leans to' } },
+    fields: { angle: { kind: 'angle', of: 45, min: -720, max: 720, about: 'how far its end is turned' }, along, to: { kind: 'choice', of: 'x', from: AXES, about: 'the axis it leans to' }, ...range, select },
     make: bend,
   },
   twist: {
     label: 'Twist',
     about: 'turns its end against its beginning',
-    fields: { angle: { kind: 'angle', of: 90, min: -3600, max: 3600, about: 'how far its end is turned' }, along },
+    fields: { angle: { kind: 'angle', of: 90, min: -3600, max: 3600, about: 'how far its end is turned' }, along, ...range, select },
     make: twist,
   },
   taper: {
     label: 'Taper',
     about: 'makes it thinner or wider towards its end',
-    fields: { to: { kind: 'factor', of: 0.5, min: 0, max: 100, about: 'how wide its end is against its beginning' }, along },
+    fields: { to: { kind: 'factor', of: 0.5, min: 0, max: 100, about: 'how wide its end is against its beginning' }, along, ...range, select },
     make: taper,
   },
   subdivide: {
@@ -52,6 +57,7 @@ export const CHANGES = {
       amount: { kind: 'length', of: 0.05, about: 'how far at most, in metres' },
       size: { kind: 'length', of: 0.3, some: true, about: 'how wide a bump is, in metres' },
       seed: { kind: 'count', of: 1, min: 0, max: 99999, about: 'another number gives other bumps' },
+      select,
     },
     make: roughen,
   },
@@ -99,64 +105,86 @@ export function step(of, change, context = {}) {
 
 const steps = (low, high, count) => Array.from({ length: count - 1 }, (_, i) => low + ((high - low) * (i + 1)) / count)
 
-// each moves every point of a body: move(point) gives where it goes.
-function each(of, move) {
+// each moves every point of a body, or some of them as strongly as they are chosen: move(point) gives where it goes.
+function each(of, move, chosen = null) {
+  const much = chosen && pointsOf(of, chosen)
+  if (much && !much.some((n) => n > 0)) throw new Error(`select finds none of its ${much.length} points`)
   const points = of.points.slice()
   for (let i = 0; i < points.length; i += 3) {
-    const [x, y, z] = move([points[i], points[i + 1], points[i + 2]])
-    points[i] = x
-    points[i + 1] = y
-    points[i + 2] = z
+    const p = [points[i], points[i + 1], points[i + 2]]
+    const to = move(p)
+    for (let k = 0; k < 3; k++) points[i + k] = much ? p[k] + (to[k] - p[k]) * much[i / 3] : to[k]
   }
   return { ...of, points }
 }
 
-// spanOf is where a body begins and ends along an axis.
-function spanOf(of, axis) {
+// spanOf is where a body begins and ends along an axis, or a part of it: { low, high }.
+function spanOf(of, axis, { from, until }) {
   const box = boxOf(of.points)
-  return [box.min[axis], box.max[axis]]
+  const [low, high] = [box.min[axis], box.max[axis]]
+  if (from === 0 && until === 1) return { low, high }
+  if (until <= from) throw new Error('until: a part of its length above from')
+  return { low: low + (high - low) * from, high: low + (high - low) * until }
 }
 
-function bend(of, { angle, along, to }) {
+// sliced cuts a body where it has to bend, and at both ends of that. A form only moves points: it bends where it can.
+function sliced(of, axis, { low, high }, { from, until }, count, form) {
+  if (form) return of
+  return slice(of, axis, [...(from > 0 ? [low] : []), ...steps(low, high, count), ...(until < 1 ? [high] : [])])
+}
+
+const part = (n) => Math.min(1, Math.max(0, n))
+
+function bend(of, change, { form = false } = {}) {
+  const { angle, along, to } = change
   const a = AXES.indexOf(along)
   // Leaning along itself is no lean: the next axis is meant.
   const t = to === along ? (a + 1) % 3 : AXES.indexOf(to)
-  const [low, high] = spanOf(of, a)
+  const span = spanOf(of, a, change)
+  const { low, high } = span
   const long = high - low
   if (long < 1e-9 || Math.abs(angle) < 1e-6) return of
-  const cut = slice(of, a, steps(low, high, Math.min(64, Math.max(4, Math.ceil(Math.abs(angle) / 6)))))
+  const cut = sliced(of, a, span, change, Math.min(64, Math.max(4, Math.ceil(Math.abs(angle) / 6))), form)
   const radius = long / (angle * RAD)
+  const whole = change.from === 0 && change.until === 1
   return each(cut, (p) => {
-    const turn = ((p[a] - low) / long) * angle * RAD
+    const at = whole ? (p[a] - low) / long : part((p[a] - low) / long)
+    const turn = at * angle * RAD
+    // Before it begins and after it ends it is straight.
+    const on = whole ? 0 : p[a] - low - at * long
     const out = p.slice()
-    out[t] = radius - (radius - p[t]) * Math.cos(turn)
-    out[a] = low + (radius - p[t]) * Math.sin(turn)
+    out[t] = radius - (radius - p[t]) * Math.cos(turn) + on * Math.sin(turn)
+    out[a] = low + (radius - p[t]) * Math.sin(turn) + on * Math.cos(turn)
     return out
-  })
+  }, change.select)
 }
 
-function twist(of, { angle, along }) {
+function twist(of, change, { form = false } = {}) {
+  const { angle, along } = change
   const a = AXES.indexOf(along)
   const [u, v] = [(a + 1) % 3, (a + 2) % 3]
-  const [low, high] = spanOf(of, a)
+  const span = spanOf(of, a, change)
+  const { low, high } = span
   if (high - low < 1e-9) return of
-  const cut = slice(of, a, steps(low, high, Math.min(96, Math.max(4, Math.ceil(Math.abs(angle) / 6)))))
+  const cut = sliced(of, a, span, change, Math.min(96, Math.max(4, Math.ceil(Math.abs(angle) / 6))), form)
   return each(cut, (p) => {
-    const turn = ((p[a] - low) / (high - low)) * angle * RAD
+    const turn = part((p[a] - low) / (high - low)) * angle * RAD
     const out = p.slice()
     out[u] = p[u] * Math.cos(turn) - p[v] * Math.sin(turn)
     out[v] = p[u] * Math.sin(turn) + p[v] * Math.cos(turn)
     return out
-  })
+  }, change.select)
 }
 
-function taper(of, { to, along }) {
+function taper(of, change, { form = false } = {}) {
+  const { to, along, from, until } = change
   const a = AXES.indexOf(along)
-  const [low, high] = spanOf(of, a)
+  const { low, high } = spanOf(of, a, change)
   if (high - low < 1e-9) return of
   // An end of no width would have its faces fall on one another: it keeps a hair of it.
   const end = Math.max(to, 1e-4)
-  return each(of, (p) => p.map((n, k) => (k === a ? n : n * (1 + ((end - 1) * (p[a] - low)) / (high - low)))))
+  const body = form || (from === 0 && until === 1) ? of : slice(of, a, [...(from > 0 ? [low] : []), ...(until < 1 ? [high] : [])])
+  return each(body, (p) => p.map((n, k) => (k === a ? n : n * (1 + ((end - 1) * Math.min(high - low, Math.max(0, p[a] - low))) / (high - low)))), change.select)
 }
 
 function soften(of, { times }) {
@@ -168,10 +196,12 @@ function soften(of, { times }) {
   return { ...out, crease: of.crease === 0 ? 0 : 180 }
 }
 
-function roughen(of, { amount, size, seed }) {
+function roughen(of, { amount, size, seed, select: chosen }, { form = false } = {}) {
   const box = boxOf(of.points)
   const large = Math.max(...box.max.map((n, k) => n - box.min[k]))
-  const fine = refine(of, Math.max(size / 4, large / 60))
+  const fine = form ? of : refine(of, Math.max(size / 4, large / 60))
+  const much = chosen && pointsOf(fine, chosen)
+  if (much && !much.some((n) => n > 0)) throw new Error(`select finds none of its ${much.length} points`)
   const count = fine.points.length / 3
   const looks = new Float64Array(count * 3)
   for (const face of fine.faces) {
@@ -183,7 +213,7 @@ function roughen(of, { amount, size, seed }) {
     const p = pointOf(points, i)
     const way = unit([looks[i * 3], looks[i * 3 + 1], looks[i * 3 + 2]], [0, 0, 0])
     const at = p.map((n) => n / size)
-    const push = (noise(at, seed) + noise(at.map((n) => n * 2.03 + 11.7), seed) * 0.5) * amount * 1.2
+    const push = (noise(at, seed) + noise(at.map((n) => n * 2.03 + 11.7), seed) * 0.5) * amount * 1.2 * (much ? much[i] : 1)
     for (let k = 0; k < 3; k++) points[i * 3 + k] = p[k] + way[k] * push
   }
   return { ...fine, points, crease: fine.crease === 0 ? 0 : Math.max(fine.crease ?? CREASE, 60) }
