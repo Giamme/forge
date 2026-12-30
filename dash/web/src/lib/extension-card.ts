@@ -124,7 +124,8 @@ export function cardLines(asks: Asks | undefined, programs?: Record<string, stri
   if (p.terminal) lines.push({ key: 'terminal', kind: 'terminal', text: 'Open terminals in the app' })
   for (const program of p.programs ?? []) {
     const full = programs?.[program]
-    let text = full === '' ? `Run ${program}, which is not on PATH here` : `Run ${program}, only as its actions below say`
+    const named = program === 'forge' ? 'forge, the command this app belongs to' : program
+    let text = full === '' ? `Run ${program}, which is not on PATH here` : `Run ${named}, only as its actions below say`
     if (unsure.includes(program)) {
       text += `. The app does not know ${program}’s commands, so it cannot tell which of them change something: it asks you first only for the ones the extension marks`
     }

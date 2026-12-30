@@ -651,9 +651,9 @@ export function toolsOf(desk, { picture, shown }) {
           const frame = sheet.board.frame(note.frame)
           const view = frame && sheet.board.page(frame.file) ? await sheet.draw(frame) : null
           const node = view && under(view, note)
-          lines.push(`- ${note.id}, on ${note.frame} at ${Math.round(note.x)},${Math.round(note.y)}${node ? `, over ${refOf(view.page, node)}` : ''}${note.done ? ', done' : ''}: ${note.text}`)
+          lines.push(`- ${note.id}, on ${note.frame} at ${Math.round(note.x)},${Math.round(note.y)}${node ? `, over ${refOf(view.page, node)}` : ''}${note.name ? `, from ${note.name}` : ''}${note.done ? ', done' : ''}: ${note.text}`)
           if (note.answer) lines.push(`  You: ${note.answer}`)
-          for (const one of note.replies ?? []) lines.push(`  ${one.by === 'person' ? 'The user' : 'You'}: ${one.text}`)
+          for (const one of note.replies ?? []) lines.push(`  ${one.by === 'person' ? (one.name ?? 'The user') : 'You'}: ${one.text}`)
         }
         return cut(lines.join('\n'), '')
       })
