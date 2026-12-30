@@ -1,0 +1,90 @@
+// within.js: places as an AI tells them, in the scene, taken into the place of the body they are about, where its changes
+// work (geo/change.js), and back. A field says what it is: a point with `place` is a place, and one without is a way with
+// a length; a way is a direction; a length is as long as it is in the scene.
+import { find } from '../doc/scene.js'
+import { WAYS, wayOf } from '../geo/select.js'
+import { STILL, aimed, determinant, inverse, matrixOf, moved, product, round } from '../geo/vec.js'
+
+const short = (list) => list.map((n) => round(n, 5))
+
+// frameOf is how a body lies in the scene: { matrix, size, upright, toBody, toScene, wayToBody, wayToScene }. space is a
+// Space of the scene (place.js); size is how much larger it is there than in its own place, and upright says that its sides
+// lie along the scene's.
+export function frameOf(space, name) {
+  const { object } = find(space.scene, name)
+  const made = space.builder.of(object, space.scene)
+  if (!made || made.error || !made.mesh.index.length) throw new Error(made?.error ?? `${name} has no body of its own: name a shape, a join or a file`)
+  const placed = space.parts(name).find((one) => one.object.name === name)?.matrix
+  if (!placed) throw new Error(`${name} cannot be seen, so it has no place in the scene`)
+  const matrix = product(placed, matrixOf(made.shift ?? [0, 0, 0], STILL, [1, 1, 1]))
+  const back = inverse(matrix)
+  if (!back) throw new Error(`${name} is flat: it has no place of its own`)
+  const size = Math.cbrt(Math.abs(determinant(matrix)))
+  const columns = [0, 4, 8].map((i) => matrix.slice(i, i + 3))
+  const upright = columns.every((one) => one.filter((n) => Math.abs(n) > 1e-6 * size).length === 1)
+  return {
+    made,
+    matrix,
+    size,
+    upright,
+    toBody: (p) => short(moved(back, p)),
+    toScene: (p) => short(moved(matrix, p)),
+    wayToBody: (v) => short(aimed(back, v)),
+    wayToScene: (v) => short(aimed(matrix, v)),
+  }
+}
+
+const isSame = ({ matrix }) => [0, 1, 2, 4, 5, 6, 8, 9, 10].every((i) => Math.abs(matrix[i] - (i % 5 ? 0 : 1)) < 1e-9)
+
+// intoBody gives what some fields say, as it is in the body's own place. A value that is not as it should be stays as it
+// is: whoever reads it says what is wrong.
+export function intoBody(fields, value, frame) {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return value
+  return Object.fromEntries(Object.entries(value).map(([key, one]) => [key, fields[key] && one !== null && one !== undefined ? taken(fields[key], one, frame) : one]))
+}
+
+const isPlace = (value) => Array.isArray(value) && value.length >= 3 && value.slice(0, 3).every((n) => typeof n === 'number' && Number.isFinite(n))
+const longs = (n, { size }) => (typeof n === 'number' ? round(n / size, 6) : n)
+const aim = (value, frame) => (isSame(frame) ? value : typeof value === 'string' ? (WAYS[value.trim().toLowerCase()] ? frame.wayToBody(wayOf(value.trim().toLowerCase())) : value) : isPlace(value) ? frame.wayToBody(value) : value)
+
+function taken(field, value, frame) {
+  const each = (work) => (Array.isArray(value) ? value.map(work) : value)
+  switch (field.kind) {
+    case 'length':
+    case 'offset':
+      return longs(value, frame)
+    case 'lengths':
+      return Array.isArray(value) ? value.map((n) => longs(n, frame)) : longs(value, frame)
+    case 'point':
+      return isPlace(value) ? (field.place ? frame.toBody(value) : frame.wayToBody(value)) : value
+    case 'points':
+      return each((p) => (isPlace(p) ? frame.toBody(p) : p))
+    case 'way':
+      return aim(value, frame)
+    case 'select':
+      return choiceIntoBody(value, frame)
+    case 'fields':
+      return intoBody(field.fields, value, frame)
+    case 'list':
+      return each((one) => intoBody(field.item, one, frame))
+    default:
+      return value
+  }
+}
+
+// choiceIntoBody is a choice (geo/select.js) told in the scene, as it is in the body's own place.
+export function choiceIntoBody(choice, frame) {
+  if (choice === null || typeof choice !== 'object' || Array.isArray(choice)) return choice
+  const out = { ...choice }
+  for (const key of ['near', 'loop', 'ring', 'part']) if (isPlace(out[key])) out[key] = frame.toBody(out[key])
+  for (const key of ['radius', 'soft']) if (out[key] !== undefined) out[key] = longs(out[key], frame)
+  if (out.facing !== undefined && out.facing !== null) out.facing = aim(out.facing, frame)
+  if (Array.isArray(out.box) && out.box.every(isPlace)) {
+    if (!frame.upright) throw new Error('a box lies along the sides of the scene, and this body is turned: say the box in the body\'s own place, with places "body", or choose with near and facing')
+    const [a, b] = out.box.map(frame.toBody)
+    out.box = [a.map((n, k) => Math.min(n, b[k])), a.map((n, k) => Math.max(n, b[k]))]
+  }
+  if (Array.isArray(out.any)) out.any = out.any.map((one) => choiceIntoBody(one, frame))
+  if (out.not) out.not = choiceIntoBody(out.not, frame)
+  return out
+}

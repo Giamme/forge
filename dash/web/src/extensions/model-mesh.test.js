@@ -12,6 +12,8 @@ import { edgesOf, facesOf, fresh, pointsOf, readChoice } from '../../../extensio
 import { shaped } from '../../../extensions/model/geo/shapes.js'
 import { filled } from '../../../extensions/model/doc/fields.js'
 import { SHAPES } from '../../../extensions/model/geo/shapes.js'
+import { Space } from '../../../extensions/model/ai/place.js'
+import { frameOf, intoBody } from '../../../extensions/model/ai/within.js'
 import { one, sceneOf } from './model-kit.js'
 
 const make = (kind, fields = {}) => shaped(kind, filled(SHAPES[kind].fields, fields))
@@ -219,5 +221,31 @@ describe('names within an object', () => {
   it('are told when a change does not know a field', () => {
     expect(() => change(scene(), 'B', { modifiers: [{ kind: 'twist', degrees: 20 }] })).toThrow(/no degrees for twist: it has angle, along/)
     expect(() => change(scene(), 'B', { modifiers: [{ kind: 'tag', name: 'x' }] })).toThrow(/select for tag/)
+  })
+})
+
+describe('places in the scene', () => {
+  const at = async (object) => {
+    const { scene, builder } = await one({ name: 'Group', position: [0, 1, 0], children: [{ name: 'A', shape: 'box', ...object }] })
+    return frameOf(new Space(scene, builder), 'A')
+  }
+
+  it('are taken into a body and back, whatever it lies in and wherever its origin is', async () => {
+    const frame = await at({ position: [2, 0, 0], rotation: [0, 90, 0], origin: 'bottom', scale: 2 })
+    expect(frame.toScene([0, 0.5, 0])).toEqual([2, 3, 0]) // the middle of its top
+    expect(frame.toBody([2, 3, 0])).toEqual([0, 0.5, 0])
+    expect(frame.size).toBeCloseTo(2)
+    const fields = { select: { kind: 'select' }, by: { kind: 'offset' }, about: { kind: 'point', place: true }, along: { kind: 'way' }, move: { kind: 'point' } }
+    const said = intoBody(fields, { select: { near: [2, 3, 0], radius: 0.4 }, by: -0.2, about: [2, 1, 0], along: 'up', move: [0, 1, 0], other: 1 }, frame)
+    expect(said).toMatchObject({ select: { near: [0, 0.5, 0], radius: 0.2 }, by: -0.1, about: [0, -0.5, 0], move: [0, 0.5, 0], other: 1 })
+    expect(said.along[1]).toBeGreaterThan(0)
+    expect(intoBody(fields, { select: { facing: 'right' } }, frame).select.facing[2]).toBeGreaterThan(0)
+  })
+
+  it('has a box only where the body stands straight', async () => {
+    const choice = { box: [[1, 0, -1], [3, 4, 1]] }
+    expect(intoBody({ select: { kind: 'select' } }, { select: choice }, await at({ rotation: [0, 180, 0] })).select.box).toEqual([[-3, -1, -1], [-1, 3, 1]])
+    const turned = await at({ rotation: [0, 30, 0] })
+    expect(() => intoBody({ select: { kind: 'select' } }, { select: choice }, turned)).toThrow(/this body is turned/)
   })
 })
