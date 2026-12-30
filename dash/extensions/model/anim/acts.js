@@ -292,13 +292,15 @@ export const ACTS = {
 }
 
 const PACE = 60 // moments a second that a movement is worked out at
+const SLOW = 24
 const CLOSE = 0.12 // degrees that a key may leave it off by: a foot does not slide by that
 
 // keysOf are the tracks of what a figure does: { name: { rotation, position } }, with few keys each. from is when in the clip
 // it begins, count how often it is done, and only the bones that keep it to some.
 export function keysOf(figure, act, { from = 0, count = 1, only = null, close = CLOSE } = {}) {
   const loops = (act.play ?? 'loop') === 'loop'
-  const steps = clamp(Math.round(act.length * PACE), 16, 600)
+  // What takes long goes slowly: it needs fewer moments a second.
+  const steps = clamp(Math.round(act.length * PACE), 16, clamp(Math.round(act.length * SLOW), 100, 600))
   const moments = Array.from({ length: steps + 1 }, (_, i) => (act.length * i) / steps)
   const stances = moments.map((time, i) => act.at(loops && i === steps ? 0 : time))
   const used = new Set(stances.flatMap((stance) => [...stance.turns.keys()]))

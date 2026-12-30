@@ -1,7 +1,7 @@
 // fit.js: finds in a body where the joints of a skeleton are. The body is looked at as cells of a grid (grid.js): legs
 // are what is apart below, the neck is where it is narrow above, an arm goes from the place that is furthest out to where it
 // widens into the trunk. What cannot be told is taken from how people and animals are built, and said in notes.
-import { boxOf, boxJoin, clamp, distance, mix, NOTHING } from '../geo/vec.js'
+import { boxOf, boxJoin, clamp, distance, dot, mix, mul, NOTHING, sub, unit } from '../geo/vec.js'
 import { Grid, along, joined, lineOf } from './grid.js'
 
 const [LEFT, RIGHT] = [1, -1] // a body looks to the front, +z: its left is at +x
@@ -511,17 +511,23 @@ export function fingersIn(solids, wrist, tip) {
   const on = (i) => grid.spot(i).reduce((sum, n, k) => sum + (n - wrist[k]) * way[k], 0) / (long * long)
   const cells = []
   for (let i = 0; i < grid.count; i++) if (grid.full[i] && on(i) > 0.05) cells.push(i)
-  const gone = new Set()
   const inside = new Set(cells)
-  const free = (i) => inside.has(i) && !gone.has(i)
+  const free = (i) => inside.has(i)
   const from = cells.filter((i) => on(i) < 0.12)
   if (!from.length) return []
+  // A tip is what is further from the wrist than all about it.
+  const far = grid.away(from, free)
+  const [nx, ny] = grid.many
+  const about = Math.max(2, Math.round((long * 0.05) / grid.cell))
+  const tops = (i) => {
+    for (let z = -about; z <= about; z++) for (let y = -about; y <= about; y++) for (let x = -about; x <= about; x++) {
+      const at = i + x + nx * (y + ny * z)
+      if (at !== i && inside.has(at) && far[at] < Infinity && (far[at] > far[i] || (far[at] === far[i] && at < i))) return false
+    }
+    return true
+  } // prettier-ignore
   const found = []
-  while (found.length < 5) {
-    const far = grid.away(from, free)
-    let end = -1
-    for (const i of cells) if (free(i) && far[i] < Infinity && (end < 0 || far[i] > far[end])) end = i
-    if (end < 0) break
+  for (const end of cells.filter((i) => far[i] < Infinity && far[i] > long * 0.3).filter(tops)) {
     const line = lineOf(grid, end, free, far[end])
     // It ends where it widens into the hand.
     let stop = line.length - 1
@@ -531,16 +537,26 @@ export function fingersIn(solids, wrist, tip) {
       break
     }
     const { far: length, at: base } = line[stop]
-    if (length < long * 0.17 || length < wideOf(line.slice(1, stop + 1)) * 2.4 || stop === line.length - 1) break
-    const near = grid.away([end], free)
-    for (const i of cells) if (near[i] * grid.cell <= length) gone.add(i)
-    found.push({ base, joints: [along(line, length + long * 0.04), along(line, length * 0.56), along(line, length * 0.28), grid.spot(end)], on: base.reduce((sum, n, k) => sum + (n - wrist[k]) * way[k], 0) / (long * long) })
+    if (length < long * 0.17 || length < wideOf(line.slice(1, stop + 1)) * 2.4 || stop === line.length - 1) continue
+    // The line bends into the palm at its end: a knuckle lies where the finger itself goes on to.
+    const [near, deep] = [along(line, length * 0.35), along(line, length * 0.75)]
+    const goes = unit(sub(near, deep))
+    const knuckle = deep.map((n, k) => n - goes[k] * (length * 0.25 + long * 0.04))
+    found.push({ base, way: goes, joints: [knuckle, along(line, length * 0.56), along(line, length * 0.28), grid.spot(end)], length, on: base.reduce((sum, n, k) => sum + (n - wrist[k]) * way[k], 0) / (long * long) })
   }
+  found.sort((a, b) => b.length - a.length).splice(5)
   if (found.length < 2) return []
   found.sort((a, b) => a.on - b.on)
+  // The thumb begins nearer to the wrist, and goes another way than the rest.
   const [first, ...others] = found
-  const thumb = found.length === 5 || first.on < others.reduce((sum, one) => sum + one.on, 0) / others.length - 0.12 ? first : null
+  const mean = unit(others.reduce((sum, one) => sum.map((n, k) => n + one.way[k]), [0, 0, 0]))
+  const apart = first.on < others.reduce((sum, one) => sum + one.on, 0) / others.length - 0.1
+  const thumb = found.length === 5 || (apart && dot(first.way, mean) < 0.94) ? first : null
   // The others lie side by side, from the thumb on; without one, from the front.
-  const rest = (thumb ? others : found).sort((a, b) => (thumb ? distance(a.base, thumb.base) - distance(b.base, thumb.base) : b.base[2] - a.base[2]))
+  const list = thumb ? others : found
+  const middleOne = mul(list.reduce((sum, one) => sum.map((n, k) => n + one.joints[1][k]), [0, 0, 0]), 1 / list.length)
+  const across = thumb ? sub(middleOne, thumb.joints[1]) : [0, 0, -1]
+  const side = unit(sub(across, mul(mean, dot(across, mean))))
+  const rest = list.sort((a, b) => dot(a.joints[1], side) - dot(b.joints[1], side))
   return [...(thumb ? [['thumb', thumb.joints]] : []), ...rest.slice(0, 4).map((one, i) => [NAMES[i], one.joints])]
 }

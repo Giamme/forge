@@ -38,6 +38,11 @@ turn soft.
 the timeline, or record: move the time, move the part. A model can have many clips, each with a name. On the first page
 it plays them while the pointer rests on its picture.
 
+**Give it bones.** Ask your AI to rig a character: it finds where the joints go in a person, an animal on four legs, a bird
+or a snake, and the body bends with them. Then it walks, runs, sits, waves or flaps its wings, as large as it is, with feet
+that stand still on the ground. Hands and feet reach for things, heads look at them, tails and hair swing. All of it goes
+into the `.glb` for a game, and a rigged `.glb` of somebody else comes in with its bones.
+
 **Bring something.** Drop a `.glb`, `.gltf` or `.obj` on it, a drawing (`.svg`), which gets a thickness, or a picture.
 Many downloads are several files, a `.gltf` with its `.bin` or an `.obj` with its `.mtl`, and pictures beside them: open
 the folder that they lie in, or drop them all together. A 3D file comes in one piece. Take it apart, and each of its
@@ -155,11 +160,13 @@ not read, the page shows the line where it stops, and goes back to the last text
 
 - It has no brush to sculpt with, and it does not move single corners of a mesh. Those are for Blender, which opens the
   `.glb`.
-- No bones and no skin that bends with them: groups turn about their joints, as a toy's do.
 - Its films are short and silent: one turn of a movement, or once round the model. For a longer one, with cuts and sound,
   open the `.glb` in Blender.
-- Of a 3D file it takes the bodies, their materials, the lights and cameras, and how the parts move. Bones, bodies that
-  change their form, points and lines stay behind, and it says so. So do pictures in the form of a graphics card (KTX2).
+- Of a 3D file it takes the bodies, their materials, the lights and cameras, bones with their skins, forms (morph
+  targets), and how all of it moves. Points and lines stay behind, and it says so. So do pictures in the form of a graphics
+  card (KTX2).
+- A skin bends as a game's does, each point with four bones at most: no muscles, and cloth does not fall. Tails, hair and
+  antennas swing by a spring, and do not bump into anything.
 - It does not make a mesh out of a photo, and no model guesses a shape: your AI builds it from parts, as you would.
 - It needs WebGL 2, which every browser of today has. Without it, it says so, and the files stay as they are.
 
@@ -172,7 +179,8 @@ below:
 |---|---|
 | `doc/` | A model. `scene.js` reads the file, out of the fields that `fields.js` knows, `format.js` writes it, `edit.js` is all that can be done to it, `doc.js` an open model that several write in, `check.js` what is likely wrong, `library.js` what the project has, `run.js` what a run changed |
 | `geo/` | From a shape to triangles. `shapes.js` has the shapes, `change.js` what bends and roughens them, `join.js` and `field.js` join and cut, hard and soft, `build.js` makes a scene of it |
-| `anim/` | Where everything is at a moment of a clip, and the ready movements |
+| `anim/` | Where everything is at a moment of a clip, the ready movements of things and of skeletons (`gaits.js`, `acts.js`), and poses |
+| `rig/` | Bones: a skeleton found in a body (`fit.js`), whose each point is (`weigh.js`), what bones do by themselves (`solve.js`, `swing.js`), and a body as it is bent (`bend.js`) |
 | `out/`, `in/` | `.glb`, `.stl` and pictures that move (`film.js`); files and drawings of others, one that lies in several (`pack.js`, `mtl.js`, `sets.js`), what of them is read beside the page (`aside.js`), the parts of a file (`apart.js`) and its movements (`moves.js`) |
 | `ai/` | The 25 tools, what they say, and the pictures they take |
 | `view/` | The page. `studio.js` is what its parts share, `stage.js` the view, `painter.js` what draws it, `commands.js` everything a key or a menu does, `wall.js` the first page, `pieces.js` what shows in the app's own pages |

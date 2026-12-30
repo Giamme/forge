@@ -40,6 +40,13 @@ function treeOf(file, part) {
   return { root, all }
 }
 
+// bends says whether a file has bones.
+export function bends({ three }) {
+  let has = false
+  three?.traverse((node) => (has ||= Boolean(node.isBone)))
+  return has
+}
+
 // splits says whether there is something to take apart in a file, or in a part of it: several things, or a movement.
 export function splits(file, part = null) {
   file.splits ??= new Map()

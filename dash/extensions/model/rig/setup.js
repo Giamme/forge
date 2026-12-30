@@ -43,7 +43,7 @@ export function solidsOf(scene, builder, names, back = SAME) {
 function homeOf(scene, names) {
   const lines = names.map((name) => need(scene, name).path)
   let home = null
-  for (let i = 0; lines.every((path) => path[i] && !path[i].join && path[i].name === lines[0][i]?.name); i++) home = lines[0][i]
+  for (let i = 0; lines.length && lines.every((path) => path[i] && !path[i].join && path[i].name === lines[0][i]?.name); i++) home = lines[0][i]
   return home?.name ?? null
 }
 
@@ -184,8 +184,9 @@ const MOST = 400 // corners of a body that are looked at
 
 // ownersOf says of each copy of some bodies which bone it is nearest to: { name: [{ bone, share, trunk, box }] }, bone being
 // the one that has the largest share of its surface. A chest of armour and a boot do not bend: the bones of the trunk count
-// as one there, with what only begins in it, such as a thigh, and the toes go with the foot.
-export function ownersOf(scene, builder, names, bones) {
+// as one there, with what only begins in it, such as a thigh, and the toes go with the foot. Where the others on it are soft,
+// a shirt is no armour: then a body belongs to one bone only where it is all near to that.
+export function ownersOf(scene, builder, names, bones, soft = false) {
   const segments = bones.map((name) => {
     const { object, path } = find(scene, name)
     const at = product(placeOf(path), localOf(object))
@@ -219,8 +220,8 @@ export function ownersOf(scene, builder, names, bones) {
     }
     const all = [...much.values()].reduce((sum, n) => sum + n, 0)
     // The part between two joints goes a little beyond both: it is that bone's all the same.
-    const parts = [...much].map(([bone, n]) => ({ ...segments.find((one) => one.name === bone), share: reaches.get(bone) >= seen * 0.88 ? 0.5 + n / all / 2 : n / all })).sort((x, y) => y.share - x.share)
-    const trunk = parts.filter((one) => one.trunk)
+    const parts = [...much].map(([bone, n]) => ({ ...segments.find((one) => one.name === bone), share: !soft && reaches.get(bone) >= seen * 0.88 ? 0.5 + n / all / 2 : n / all })).sort((x, y) => y.share - x.share)
+    const trunk = soft ? [] : parts.filter((one) => one.trunk)
     // Only what has a part of the back in it is a chest; a shoulder alone is none.
     const chest = segments.some((one) => one.trunk && !roleOf(one.name).endsWith('shoulder') && holds(one.from))
     const sum = parts.filter((one) => one.trunk || (chest && holds(one.from) && !holds(one.to))).reduce((total, { share }) => total + share, 0)
@@ -272,8 +273,10 @@ const DOMINANT = 0.6 // the share of a body that one bone has to have for the bo
 export function bound(scene, builder, { bodies, root, how = 'auto', skin = {} }) {
   const bones = under(scene, [root])
   let out = scene
-  const owners = how === 'skin' || (how === 'auto' && bodies.length === 1) ? {} : ownersOf(scene, builder, bodies, bones)
-  const parts = bodies.filter((name) => owners[name] && (how === 'parts' || owners[name].every(({ share }) => share >= DOMINANT)))
+  let soft = false
+  walk(scene, (object) => void (soft ||= !!object.skin && !bodies.includes(object.name) && object.skin.bones.some((one) => bones.includes(one))))
+  const owners = how === 'skin' || (how === 'auto' && bodies.length === 1) ? {} : ownersOf(scene, builder, bodies, bones, soft && how === 'auto')
+  const parts = bodies.filter((name) => owners[name] && (how === 'parts' || owners[name].every(({ share }) => share >= (soft ? 0.7 : DOMINANT))))
   const bends = bodies.filter((name) => !parts.includes(name))
   for (const name of bends) {
     const { object } = need(out, name)

@@ -9,7 +9,7 @@ import { saidIn } from '../doc/refs.js'
 import { FOLDER } from '../doc/steps.js'
 import { take } from '../doc/take.js'
 import { boxCentre, boxSize, distance, isNothing, sub } from '../geo/vec.js'
-import { modelFrom, splits, unpack } from '../in/apart.js'
+import { bends, modelFrom, splits, unpack } from '../in/apart.js'
 import { bodiesOf } from '../in/drawing.js'
 import { partsOf } from '../in/files.js'
 import { glbOf, stlOf } from '../out/glb.js'
@@ -567,6 +567,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
           opens = apart && splits(open, part)
           if (apart && !opens) notes.push(`${part ?? baseOf(path)} is all one piece: it is one object.`)
           else if (!apart && parts.length > 1 && part === undefined) notes.push(`Its parts: ${listed(parts, 60)}. part brings one of them by itself, and apart each as an object of its own.`)
+          if (!opens && part === undefined && (bends(open) || open.clips?.length)) notes.push(`It stands still: ${[bends(open) && 'its bones', open.clips?.length && `its ${count(open.clips.length, 'movement')}`].filter(Boolean).join(' and ')} come along with apart.`)
           brought = { objects: [{ name: label, shape: 'file', file: path, ...(part === undefined ? {} : { part }), ...(size === undefined ? {} : { size }) }] }
         }
         if (position) brought.objects = brought.objects.length === 1 ? [{ ...brought.objects[0], position }] : [{ name: label, position, children: brought.objects }]

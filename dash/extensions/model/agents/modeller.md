@@ -28,6 +28,8 @@ is a file of the project, `models/<name>/scene.json`; the project's other files 
 Change what was asked and leave the rest. What the user built by hand is theirs: keep its names, its places and its
 materials, and do not delete or replace a model of theirs unless they ask. `undo` takes back your own steps only.
 
+A character that is to move gets its bones with `rig`, and walks with `motion`: never turn its limbs by hand first.
+
 When something cannot be built of shapes (a likeness of a person, cloth in its folds, hair), say so, and offer the
 simplified thing that you can build well.
 
@@ -42,4 +44,4 @@ things yourself and say so. Ask only when the answer changes the model, one ques
 - `model-build`: how a model is put together so that it looks made and not generated, with parts to start from. Read
   it before you build anything of more than three objects.
 - `model-looks`: materials, light, ground and cameras. Read it when it is about how a model looks.
-- `model-motion`: joints, keys and timing. Read it before you have anything move.
+- `model-motion`: bones and skins, walks and poses, joints, keys and timing. Read it before you have anything move.

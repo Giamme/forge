@@ -207,6 +207,7 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
             ...(place.scale.some((n) => n !== 1) ? { scale: place.scale } : {}),
             ...(still ? holds : {}),
             ...(within.length ? { children: within } : {}),
+            ...(object.bone ? { extras: { bone: object.bone } } : {}), // where its tip is: for others a bone is only a place
           })
           nodesOf.set(object.name, [...(nodesOf.get(object.name) ?? []), node])
           if (of?.forms && holds.mesh !== undefined) skins.wear(object, still ? node : within[0])

@@ -29,6 +29,7 @@ export const rigTools = ({ desk, tell, known, nothing }) => ({
       const goes = asked ?? (skeleton && !['chain', 'custom'].includes(skeleton) ? bodiesOf(scene).filter((one) => find(scene, one).object.shape !== 'plane') : [])
       let own = goes.length ? bodiesOf(scene, goes) : []
       if (asked && !own.length) throw new Error(`${listed(asked)} ${asked.length === 1 ? 'has' : 'have'} no body: name shapes, joins or files, or a group with some in it`)
+      let binds = null // the bone that the bodies are bound to with all that hang on it
       let root = to === undefined ? null : rootOf(scene, known(scene, [to])[0])
       if (to !== undefined && !root) throw new Error(`${to} is no bone and has none: say skeleton to make some`)
       if (parent !== undefined && kindOf(find(scene, known(scene, [parent])[0]).object) !== 'bone') throw new Error(`${parent} is no bone: parent is the bone that a new chain hangs on`)
@@ -45,20 +46,23 @@ export const rigTools = ({ desk, tell, known, nothing }) => ({
         if (made.other.length) head.push(`Where a name was taken already the bone has another: ${odd.length ? odd.map(([from, one]) => `${from} is ${one}`).join(', ') : `${made.other[0][0]} is ${made.other[0][1]}, and so on`}.`)
         head.push(...made.notes)
         root = parent ? rootOf(scene, parent) : made.root
+        // Hair goes along with its own bones, and a body with a tail with all of them, as it does already.
+        binds = made.root
+        own = own.filter((one) => !parent || rootOf(scene, one) !== root)
         await bench.made(scene)
       } else if (Object.keys(joints).length) throw new Error('joints are for a new skeleton: say which skeleton as well. A bone that is there is moved with place')
 
       // ---- and what goes along with it
 
-      const binds = bind !== 'none' && root && own.length > 0 && (skeleton ? asked !== null || !parent : to !== undefined)
+      const goesOn = bind !== 'none' && root && own.length > 0 && (skeleton ? asked !== null || !parent : to !== undefined)
       let bends = []
-      if (binds) {
+      if (goesOn) {
         // What is there several times goes along with a bone each time.
         const single = singled(scene, own, { own: bind === 'parts' })
         ;({ scene, bodies: own } = single)
         head.push(...single.notes)
         await bench.made(scene)
-        const made = bound(scene, bench.builder, { bodies: own, root, how: bind })
+        const made = bound(scene, bench.builder, { bodies: own, root: binds ?? root, how: bind })
         ;({ scene, bends } = made)
         const by = new Map()
         for (const [one, bone] of made.held) by.set(bone, [...(by.get(bone) ?? []), one])
@@ -96,7 +100,7 @@ export const rigTools = ({ desk, tell, known, nothing }) => ({
         head.push(Object.keys(list).length ? `${count(Object.keys(list).length, 'joint')} turn only as far as a person’s.` : 'None of its joints is one that has a usual limit: say limits of a bone with set.')
       }
       const acts = Object.keys(set).length + handles.length
-      if (!skeleton && !binds && !weights && !acts && !limits && show === undefined) throw new Error('Say what to do: skeleton to make one, bodies and to for the bodies that go along with one that is there, weights, set, handles or limits. Or show, to look at the weights that are there.')
+      if (!skeleton && !goesOn && !weights && !acts && !limits && show === undefined) throw new Error('Say what to do: skeleton to make one, bodies and to for the bodies that go along with one that is there, weights, set, handles or limits. Or show, to look at the weights that are there.')
 
       await bench.made(scene)
       const wrong = bends.map((one) => bench.builder.of(find(scene, one).object, scene)?.error).find(Boolean)
@@ -110,7 +114,7 @@ export const rigTools = ({ desk, tell, known, nothing }) => ({
       // ---- how it holds
 
       const holds = bends.map((one) => [one, heldBy(doc.scene, bench.builder, one)]).filter(([, one]) => one)
-      head.push(...holdSay(doc.scene, holds))
+      head.push(...holdSay(doc.scene, holds, Boolean(skeleton)))
       const main = root ?? rootOf(doc.scene, about[0] ?? skinned(doc.scene)[0] ?? '')
       if (skeleton && ['humanoid', 'quadruped', 'bird'].includes(skeleton)) head.push(`Its bones stand unturned: a turn about x below 0 brings what hangs down to the front. ${skeleton === 'humanoid' ? 'The names are those of the humanoids of Unity, Godot and VRM in words, "Left upper arm" for LeftUpperArm. ' : ''}motion has it ${{ humanoid: 'walk, run, wave, sit', quadruped: 'walk, trot', bird: 'flap, walk' }[skeleton]} and more.`)
       return tell(bench, doc, done ?? { names: about, fresh: [] }, { head, look, shots: look ? shotsOf(bench, doc.scene, main, { show, bends }) : null, how: fitting(doc.scene, main, bends) })
@@ -177,12 +181,12 @@ function held(scene, bone, root) {
   return { scene: change(change(flat, name, { position: rounded(place, 5) }), bone, { reach: { to: name, bones: Math.min(2, deep), ...(/foot$/.test(roleOf(bone) ?? '') ? { turn: 'keep' } : {}) } }), name }
 }
 // holdSay says how bodies hold on to their bones, and what is wrong with that.
-function holdSay(scene, holds) {
+function holdSay(scene, holds, fresh) {
   if (!holds.length) return []
   const short = ([name, { most }]) => `${name} with ${listed([...most].sort((a, b) => b[1] - a[1]).map(([bone]) => bone), 4)}`
   const out = holds.length === 1 ? [`${holds[0][0]} bends with ${count(holds[0][1].most.size, 'bone')}: ${holds[0][1].points.toLocaleString('en')} points, each held by four at most.`] : [`${holds.length} bodies bend: ${holds.slice(0, 12).map(short).join('; ')}${holds.length > 12 ? '; …' : ''}.`]
   // A bone that holds nothing of any of them, and has nothing in it, is of no use or stands in the wrong place.
-  const bones = [...new Set(holds.flatMap(([, one]) => one.bones))]
+  const bones = fresh ? [...new Set(holds.flatMap(([, one]) => one.bones))] : []
   const idle = bones.filter((bone) => holds.every(([, one]) => one.idle.includes(bone) || !one.bones.includes(bone)) && !find(scene, bone).object.children?.some((one) => !one.bone))
   if (idle.length) out.push(`${listed(idle, TOLD * 2)} ${idle.length === 1 ? 'holds' : 'hold'} nothing: ${idle.length === 1 ? 'it stands' : 'they stand'} outside of the body, or others are nearer.`)
   for (const [name, { far, coarse }] of holds) {

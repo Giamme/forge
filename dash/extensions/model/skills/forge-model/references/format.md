@@ -300,7 +300,20 @@ Brushes:
 
 ## Bones
 
-A bone is a group with a tip: { "name": "Upper arm", "bone": [0, -0.3, 0], "position": […], "children": [ the next bone ] }. It turns about its own place, and a clip moves it as any other object. A body with a skin bends with bones.
+A bone is a group with a tip: { "name": "Upper arm", "bone": [0, -0.3, 0], "position": […], "children": [ the next bone ] }. It turns about its own place, and a clip moves it as any other object. What lies in it goes along as it is; a body with a skin bends with its bones, wherever it lies itself.
+
+The tool rig makes all of this. It finds the joints by the form of the body, which stands upright and looks to +z of its group, arms off the trunk and legs apart; arms 30 to 60 degrees out are best. Give a body that bends enough points at its joints: remesh or subdivide comes before the skin, and the limbs melt into the trunk with a join or blend.
+
+Ready skeletons, whose bones all stand unturned at rest: about x, below 0 brings what hangs down to the front and above 0 to the back (a knee bends by + about x); about y turns to the side; about z, + raises a left arm and - a right one.
+
+- `humanoid` (upright, on two legs, with two arms): Hips, Spine, Chest, Neck, Head, Left shoulder, Left upper arm, Left lower arm, Left hand, Left upper leg, Left lower leg, Left foot, Left toes; Right as Left
+- `quadruped` (a dog, a horse, a cat, with a tail where it has one): Hips, Spine, Chest, Neck, Head, Left front upper leg, Left front lower leg, Left front foot, Left back upper leg, Left back lower leg, Left back foot; Right as Left
+- `bird` (two legs and two wings, with a tail where it has one): Hips, Spine, Chest, Neck, Head, Left upper wing, Left lower wing, Left wing tip, Left upper leg, Left lower leg, Left foot, Left toes; Right as Left
+- with fingers: "Left thumb 1" to 3, index, middle, ring, little. A tail is Tail 1, Tail 2 and on.
+
+The names are those of the humanoids of Unity, Godot and VRM, in words, so that what maps names there finds them as a rule. What another program made works as well: motion knows the names of Mixamo, Unreal and Rigify.
+
+What a bone does by itself, after what a clip says of it:
 
 - `bone` ([x, y, z] in metres): where its tip is, from its own place: that makes a group a bone
 - `reach` ({ to, bones, tip, pole, turn, weight }): has it come to a place, by turning the bones above it: a hand on a cup, a foot that stays where it is put. A clip moves how much of that there is: "reach": [[0, 0], [1, 1]]
@@ -344,6 +357,8 @@ skin, on a body:
   - `how` (add | less | replace; when left out add): add gives the bone more hold there, less takes some away, replace has it be just so much
   - `value` (0 to 1; when left out 1): how much, 1 is all
 - `from` (file): the weights are those of its 3D file, and bones are the bones as they come there, one by one
+
+When a part goes along with the wrong bone: look at it with rig { "show": bone }; strength for the whole of a bone, adjust for a place, rigid for a helmet or teeth, without for a bone that is to hold nothing.
 
 ## Materials
 
@@ -413,7 +428,7 @@ A light inside a body lights nothing beyond it, unless that glows or is clear: g
 
 ## Movement
 
-A clip is { length, play, tracks: { object: { position | rotation | scale: [[time, value, ease], …] } } }: the value at a time in seconds, in the object's group, as its own field has it. play is loop, once or swing (there and back).
+A clip is { length, play, tracks: { object: { position | rotation | scale | "form smile" | reach | aim: [[time, value, ease], …] } } }: the value at a time in seconds, in the object's group, as its own field has it. play is loop, once or swing (there and back).
 
 Between keys it runs smoothly. An ease says how it goes from its key to the next:
 
@@ -443,3 +458,29 @@ Ready movements, for the tool motion:
 - `slide`: goes to one side and back; amount in metres, 0.5 of its size when left out; along x, 1 in the length
 - `orbit`: goes in a ring about the middle of its group; amount in degrees, 360 when left out; about y, 1 in the length
 - `arrive`: grows out of nothing and springs into its size; amount a part of its size, 1 when left out, 1 in the length
+
+Of a skeleton, about as large as it is; amount 1 is as usual:
+
+- `walk`: walks on its two legs, or on four; takes speed, arms, travel
+- `run`: runs on two legs; an animal trots; takes speed, arms, travel
+- `trot`: an animal on four legs, two and two; takes speed, travel
+- `idle`: stands, breathes and shifts its weight; takes arms
+- `jump`: crouches, jumps and lands on the spot; takes arms
+- `wave`: raises an arm and waves; takes side, arms
+- `sit`: sits down on something behind it, as high as its knees or as height says; takes height, arms
+- look around: looks to one side and to the other
+- `attack`: draws an arm back and strikes over the shoulder; takes side, arms
+- `flap`: a bird beats its wings
+- `slither`: a snake goes along in its bends; takes speed, travel
+- `nod`: says yes
+- `shake`: says no
+- `blink`: closes its eyes now and then, by a form such as "blink"
+- `talk`: moves its mouth as if it spoke, by a form such as "mouth open", or a bone called Jaw
+
+One goes over another with the same clip and bones: walk, then wave with bones ["right arm"], or talk. bones takes names and these words:
+
+- upper body, lower body, head, trunk, arms, legs, left arm, right arm, left leg, right leg, tail
+
+Whoever walks stays in its place, as games want it, and the answer says how fast the ground goes by. travel has it go ahead.
+
+Poses, for the tool animate: poses [[0, { "Left upper arm": { "by": [0, 0, 80] }, "Left lower arm": { "by": [-40, 0, 0] } }], [0.5, …]]. by is a turn from how the bone stands at rest, against the bone it hangs on. A bone that a pose does not say goes on to the next pose that says it; null is how it stands at rest. To close a loop, copy [{ "from": 0, "to": its length }].

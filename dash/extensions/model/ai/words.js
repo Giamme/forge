@@ -1,10 +1,13 @@
 // words.js: models as an AI reads them: a project's, the tree of one with where everything stands, its materials and
 // movements, and what the format takes, out of the same lists that the page and the reader of files use.
+import { ACTS } from '../anim/acts.js'
 import { EASES } from '../anim/ease.js'
 import { MOTIONS } from '../anim/motions.js'
+import { FACES } from '../anim/ready.js'
 import { alike, filled } from '../doc/fields.js'
 import { GROUPS, MATERIAL } from '../doc/looks.js'
 import { BONE, SKIN } from '../rig/fields.js'
+import { KINDS as SKELETONS, REGIONS } from '../rig/kinds.js'
 import { CAMERA, FILE, FORM, JOIN, LIGHT, LIGHTS, LOOKS, PLACE, REPEAT, SIDES, WORLD, fieldsOf, kindOf, walk } from '../doc/scene.js'
 import { usersOf } from '../doc/edit.js'
 import { write } from '../doc/format.js'
@@ -183,10 +186,17 @@ export const TOPICS = {
   ],
   sculpt: () => ['Brushes work on the points of a body, so it needs enough of them where a brush goes: remesh gives it an even mesh first. A stroke goes through places on the body, told in its own place; the tool sculpt also takes them as they are in the scene.', ...changesOf('sculpt')],
   bones: () => [
-    'A bone is a group with a tip: { "name": "Upper arm", "bone": [0, -0.3, 0], "position": […], "children": [ the next bone ] }. It turns about its own place, and a clip moves it as any other object. A body with a skin bends with bones.',
+    'A bone is a group with a tip: { "name": "Upper arm", "bone": [0, -0.3, 0], "position": […], "children": [ the next bone ] }. It turns about its own place, and a clip moves it as any other object. What lies in it goes along as it is; a body with a skin bends with its bones, wherever it lies itself.',
+    'The tool rig makes all of this. It finds the joints by the form of the body, which stands upright and looks to +z of its group, arms off the trunk and legs apart; arms 30 to 60 degrees out are best. Give a body that bends enough points at its joints: remesh or subdivide comes before the skin, and the limbs melt into the trunk with a join or blend.',
+    'Ready skeletons, whose bones all stand unturned at rest: about x, below 0 brings what hangs down to the front and above 0 to the back (a knee bends by + about x); about y turns to the side; about z, + raises a left arm and - a right one.',
+    ...Object.entries(SKELETONS).map(([name, { about, bones }]) => `  ${name} (${about}): ${bones.filter(([one]) => !one.startsWith('Right')).map(([one]) => one).join(', ')}${bones.some(([one]) => one.startsWith('Right')) ? '; Right as Left' : ''}`),
+    '  with fingers: "Left thumb 1" to 3, index, middle, ring, little. A tail is Tail 1, Tail 2 and on.',
+    'The names are those of the humanoids of Unity, Godot and VRM, in words, so that what maps names there finds them as a rule. What another program made works as well: motion knows the names of Mixamo, Unreal and Rigify.',
+    'What a bone does by itself, after what a clip says of it:',
     ...fieldsSay(BONE),
     'skin, on a body:',
     ...fieldsSay(SKIN),
+    'When a part goes along with the wrong bone: look at it with rig { "show": bone }; strength for the whole of a bone, adjust for a place, rigid for a helmet or teeth, without for a bone that is to hold nothing.',
   ],
   materials: () => [
     'An object\'s material is a name of the scene, a ready one, a colour, or a look of its own: { "name", "color", "roughness", … }, also from another: { "base": "oak", "color": "#8a5a33" }. One with none has that of its group. That of a join is on all of it, whatever its parts have.',
@@ -204,12 +214,19 @@ export const TOPICS = {
   ],
   cameras: () => ['{ "camera": true, "position", "look": the name of what it looks at }. It looks along its -z. look takes its name as a view.', ...fieldsSay(CAMERA)],
   movement: () => [
-    'A clip is { length, play, tracks: { object: { position | rotation | scale: [[time, value, ease], …] } } }: the value at a time in seconds, in the object\'s group, as its own field has it. play is loop, once or swing (there and back).',
+    'A clip is { length, play, tracks: { object: { position | rotation | scale | "form smile" | reach | aim: [[time, value, ease], …] } } }: the value at a time in seconds, in the object\'s group, as its own field has it. play is loop, once or swing (there and back).',
     'Between keys it runs smoothly. An ease says how it goes from its key to the next:',
     ...Object.entries(EASES).map(([name, one]) => `  ${name}: ${one.about ?? one.label ?? ''}`.trimEnd()),
     '  or the four numbers of a curve, as CSS has them: [0.3, 0, 0.2, 1]',
     'What turns has to be a group that stands at the joint, or a shape whose origin is there. A loop ends as it began. A full turn goes to 360, linear.',
     'Ready movements, for the tool motion:',
     ...Object.entries(MOTIONS).map(([name, one]) => `  ${name}: ${one.about}; ${amountSay(one)}, ${one.count} in the length`),
+    'Of a skeleton, about as large as it is; amount 1 is as usual:',
+    ...Object.entries(ACTS).map(([name, { about, takes }]) => `  ${name}: ${about}${takes.length ? `; takes ${takes.join(', ')}` : ''}`),
+    ...Object.entries(FACES).map(([name, { about }]) => `  ${name}: ${about}`),
+    'One goes over another with the same clip and bones: walk, then wave with bones ["right arm"], or talk. bones takes names and these words:',
+    `  ${Object.keys(REGIONS).join(', ')}`,
+    'Whoever walks stays in its place, as games want it, and the answer says how fast the ground goes by. travel has it go ahead.',
+    'Poses, for the tool animate: poses [[0, { "Left upper arm": { "by": [0, 0, 80] }, "Left lower arm": { "by": [-40, 0, 0] } }], [0.5, …]]. by is a turn from how the bone stands at rest, against the bone it hangs on. A bone that a pose does not say goes on to the next pose that says it; null is how it stands at rest. To close a loop, copy [{ "from": 0, "to": its length }].',
   ],
 }
