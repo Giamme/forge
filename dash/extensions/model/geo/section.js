@@ -46,13 +46,18 @@ export function left({ lists, index, runs = null }, plane) {
     }
     parts.push({ ...run, start: from, count: out.length - from })
   }
-  const lengthened = lists.map(({ list, wide }, i) => {
-    const whole = new Float32Array(list.length + more[i].length)
-    whole.set(list)
-    whole.set(more[i], list.length)
-    return { list: whole, wide }
+  // Only the corners that are still there go on.
+  const at = new Int32Array(next).fill(-1)
+  const kept = []
+  const small = Uint32Array.from(out, (n) => (at[n] < 0 ? (at[n] = kept.push(n) - 1) : at[n]))
+  const rest = lists.map(({ list, wide }, i) => {
+    const own = new Float32Array(kept.length * wide)
+    kept.forEach((n, k) => {
+      for (let j = 0; j < wide; j++) own[k * wide + j] = n < count ? list[n * wide + j] : more[i][(n - count) * wide + j]
+    })
+    return { list: own, wide }
   })
-  return { lists: lengthened, index: Uint32Array.from(out), runs: parts }
+  return { lists: rest, index: small, runs: parts }
 }
 
 // cutFace is where a plane goes through a body: { loops, triangles, area }: the lines round it, and the face that fills

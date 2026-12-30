@@ -1,4 +1,4 @@
-// surface.js: what a body is at a place of it: where a ray meets it, which of its faces lies nearest, where that looks, how
+// reach.js: what a body is at a place of it: where a ray meets it, which of its faces lies nearest, where that looks, how
 // thick the body is there and how it bends, and what a choice (select.js) means in numbers. A Reach is all that a scene
 // shows, copies too, for rays and places of the scene.
 import { CREASE, areaVector, cut, pointOf } from './body.js'

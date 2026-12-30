@@ -4,7 +4,7 @@
 import { areaVector, pointOf } from './body.js'
 import { bodyIn } from './build.js'
 import { netOf } from './net.js'
-import { chainsOf, piecesOf, surfaceOf } from './surface.js'
+import { chainsOf, piecesOf, surfaceOf } from './reach.js'
 import { boxOf, boxSize, cross, distance, dot, mul, sub } from './vec.js'
 
 const MOST = 120_000 // faces of a body that are looked at
@@ -180,9 +180,9 @@ export function fineOf(made) {
 }
 
 // layOf is how a picture lies on some faces of a body: { none } when they have no places in it at all; else { stretched,
-// at }: how much of their surface has it WARPED; and { over }: how much of the
-// picture is used twice.
-export function layOf(made, isIt = () => true) {
+// at }: how much of their surface has it WARPED; and { over }: how much of the picture is used twice. repeatOf is how often
+// the picture of a face's material goes on it, across and up: a plank that has it more often along its length is not stretched.
+export function layOf(made, isIt = () => true, repeatOf = () => [1, 1]) {
   const { body: { points, looks }, corners, uvs, faceOf } = surfaceOf(made) // prettier-ignore
   const own = corners.map((_, t) => t).filter((t) => isIt(looks?.[faceOf[t]] ?? null))
   if (!uvs) return { none: true }
@@ -196,7 +196,8 @@ export function layOf(made, isIt = () => true) {
     const area = Math.hypot(...cross(ab, ac)) / 2
     if (!(area > 0)) continue
     all += area
-    const [u1, v1, u2, v2] = [uv[2] - uv[0], uv[3] - uv[1], uv[4] - uv[0], uv[5] - uv[1]]
+    const [across, up] = repeatOf(looks?.[faceOf[t]] ?? null)
+    const [u1, v1, u2, v2] = [(uv[2] - uv[0]) * across, (uv[3] - uv[1]) * up, (uv[4] - uv[0]) * across, (uv[5] - uv[1]) * up]
     const det = u1 * v2 - u2 * v1
     if (Math.abs(det) < 1e-12) {
       flat += area

@@ -107,7 +107,7 @@ export function written(paper, text, x, y, { room, size, bold }) {
 
 // ---- numbers at places
 
-// placesSeen are places spread over what is seen in a picture: [{ x, y, hit }], from top to bottom. reach (surface.js) says
+// placesSeen are places spread over what is seen in a picture: [{ x, y, hit }], from top to bottom. reach (reach.js) says
 // what a ray meets. Each is as far from the others as it goes, and none is on a face that hardly shows.
 const RAYS = 44 // across a picture
 export function placesSeen(reach, camera, { w, h }, count) {

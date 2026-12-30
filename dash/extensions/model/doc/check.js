@@ -194,7 +194,8 @@ export function check(scene, builder, missing = []) {
 
 const place = (p) => `[${p.map(plain).join(', ')}]`
 const many = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`
-const hasPicture = (look) => Boolean(look?.map || look?.texture)
+// hasPicture says whether a material has a picture of the project on it. What is painted for each body by itself lies as it should.
+const hasPicture = (look) => Object.keys(look ?? {}).some((key) => (key === 'map' || key.endsWith('Map')) && look[key])
 
 // wasClosed says whether an object had no hole before anything was done to it: one that a hand makes open is told of, one
 // that was open is meant to be.
@@ -225,16 +226,16 @@ function meshes(all, scene, builder, { long, several }) {
     const [worked, given, joined] = [changes.length > 0, object.shape === 'mesh', Boolean(object.join)]
     if (worked || given || joined || object.shape === 'file') {
       const faults = faultsOf(made)
-      if (faults?.turned?.all) tell('turned', `${name} is inside out: its faces look inwards, and light falls on it the wrong way. mesh turns them round with flip.`)
+      if (faults?.turned?.all) tell('turned', `${name} is inside out: its faces look inwards, and light falls on it the wrong way. outward turns them round.`)
       if (faults && (object.shape !== 'file' || worked)) {
         const { rims, twice, forks, turned, none, bits, bent } = faults
-        if (twice) tell('seams', `${name} has a seam that is not joined: ${many(twice.count, 'point')} of its open edges lie at the same place as others, such as ${there(twice.at)}. weld makes them one.`)
+        if (twice) tell('seams', `${name} has a seam that is not joined: ${many(twice.count, 'point')} of its open edges lie at the same place as others, such as ${there(twice.at)}. merge makes them one.`)
         else if (rims.length && made.open && wasClosed(object, scene, builder)) tell('holes', `${name} is not closed any more: it has ${many(rims.length, 'hole')}, ${rims.length > 1 ? 'the largest ' : ''}with ${many(rims[0].edges, 'edge')}, at ${there(rims[0].at)}. Where that is not meant, fill closes it.`)
         if (forks) tell('forks', `${many(forks.count, 'edge')} of ${name} ha${forks.count === 1 ? 's' : 've'} more than two faces, such as at ${there(forks.at)}: take away the face inside, or the one that is there twice.`)
-        if (turned && !turned.all) tell('turned', `${many(turned.count, 'face')} of ${name} look${turned.count === 1 ? 's' : ''} the other way than those beside ${turned.count === 1 ? 'it' : 'them'}, such as at ${there(turned.at)}: flip turns them round.`)
+        if (turned && !turned.all) tell('turned', `${many(turned.count, 'face')} of ${name} look${turned.count === 1 ? 's' : ''} the other way than those beside ${turned.count === 1 ? 'it' : 'them'}, such as at ${there(turned.at)}: outward has all of them look out of it.`)
         // What goes over all of a body, as a taper to a point or bumps on a thin plate, leaves little things that nobody minds.
         const byHand = given || changes.some(({ kind }) => (CHANGES[kind].group ?? 'whole') !== 'whole')
-        if (none && byHand) tell('flat', `${many(none.count, 'face')} of ${name} ha${none.count === 1 ? 's' : 've'} no area, such as at ${there(none.at)}: weld takes them away.`)
+        if (none && byHand) tell('flat', `${many(none.count, 'face')} of ${name} ha${none.count === 1 ? 's' : 've'} no area, such as at ${there(none.at)}: merge takes them away.`)
         if (bits) tell('bits', `${bits.count === 1 ? 'A tiny piece' : `${bits.count} tiny pieces`} of ${name} hang${bits.count === 1 ? 's' : ''} loose beside the rest, such as at ${there(bits.at)}: delete ${bits.count === 1 ? 'it' : 'them'}, chosen with part.`)
         if (bent) tell('bent', `${bent.count === 1 ? 'A face' : `${bent.count} faces`} of ${name} with more than four corners ${bent.count === 1 ? 'is' : 'are'} not flat, up to ${metres(bent.far * Math.cbrt(Math.abs(det(matrix))))} off at ${there(bent.at)}: cut ${bent.count === 1 ? 'it' : 'them'} into quads, or it shows a crease.`)
         const through = byHand || changes.some(({ kind }) => kind === 'bend') ? crossingOf(made) : null
@@ -259,9 +260,10 @@ function meshes(all, scene, builder, { long, several }) {
 // layFor is how the pictures of an object's materials lie on it, or null where it wears none.
 function layFor(object, made, material, scene) {
   const own = new Set((made.mesh.runs ?? []).map((run) => run.material))
-  const wears = (name) => hasPicture(scene.materials[name ?? material])
+  const look = (name) => scene.materials[name ?? material]
+  const wears = (name) => hasPicture(look(name))
   if (![...own].some(wears) && !wears(null)) return null
-  return layOf(made, (name) => wears(name))
+  return layOf(made, wears, (name) => look(name).repeat ?? [1, 1])
 }
 
 // Together keeps which bodies hold together.

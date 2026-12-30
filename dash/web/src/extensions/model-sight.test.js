@@ -14,10 +14,15 @@ import { turnedOut } from '../../../extensions/model/geo/body.js'
 import { bodyIn, placed } from '../../../extensions/model/geo/build.js'
 import { CHANGES } from '../../../extensions/model/geo/change.js'
 import { facesOf } from '../../../extensions/model/geo/select.js'
+import { layOf } from '../../../extensions/model/geo/faults.js'
 import { cutFace, left } from '../../../extensions/model/geo/section.js'
-import { Reach, aboutMeant, bendAt, massOf, meant, placeAt, standing, surfaceOf, wallsOf } from '../../../extensions/model/geo/surface.js'
-import { matrixOf, turnOf } from '../../../extensions/model/geo/vec.js'
+import { Reach, aboutMeant, bendAt, massOf, meant, placeAt, standing, surfaceOf, wallsOf } from '../../../extensions/model/geo/reach.js'
+import { determinant, matrixOf, moved, turnOf } from '../../../extensions/model/geo/vec.js'
+import { BufferAttribute } from '../../../extensions/model/vendor/three.js'
 import { Eye, START } from '../../../extensions/model/view/eye.js'
+import { cutOpen } from '../../../extensions/model/view/opened.js'
+import { SHOWN, seamsOf, shownIn } from '../../../extensions/model/view/shown.js'
+import { MODES, World } from '../../../extensions/model/view/world.js'
 import { built, one, project, sceneOf, serve, worker } from './model-kit.js'
 
 const { drew, Painter } = vi.hoisted(() => {
@@ -221,6 +226,78 @@ describe('a body cut open', () => {
   })
 })
 
+describe('a world as a picture shows it', () => {
+  const worldOf = async (objects, mode) => {
+    const scene = sceneOf(objects)
+    const world = new World(await built(scene))
+    world.show(scene, { mode })
+    return world
+  }
+  const meshes = (world) => {
+    const out = []
+    world.root.traverse((mesh) => void (mesh.isMesh && out.push(mesh)))
+    return out
+  }
+  // What the bodies and the cut faces in it hold, all as one mesh in the scene.
+  const volume = (world) => {
+    const [positions, index] = [[], []]
+    for (const { geometry, matrixWorld, userData } of meshes(world)) {
+      if (userData.over) continue
+      const from = positions.length / 3
+      const { array } = geometry.attributes.position
+      const turned = determinant(matrixWorld.elements) < 0
+      for (let i = 0; i < array.length; i += 3) positions.push(...moved(matrixWorld.elements, array.slice(i, i + 3)))
+      for (let i = 0; i < geometry.index.count; i += 3) index.push(...(turned ? [0, 2, 1] : [0, 1, 2]).map((k) => from + geometry.index.array[i + k]))
+    }
+    return massOf({ positions, index }).volume
+  }
+
+  it('has the edges of a body as its faces were made, and its rims apart from them', async () => {
+    const world = await worldOf([box('A'), { name: 'P', shape: 'plane', position: [2, 0, 0], repeat: { count: 2, offset: [2, 0, 0] } }], 'mesh')
+    const lines = meshes(world).filter((mesh) => mesh.userData.over).map((mesh) => mesh.userData.over.groups.map(({ list }) => list.length / 6))
+    expect(lines).toEqual([[12, 0], [0, 4], [0, 4]])
+    // They are none of the bodies: nothing counts them, picks them, or sees them.
+    expect(world.count()).toEqual({ objects: 2, triangles: 16 })
+    expect(world.meshesOf(['A'])).toHaveLength(1)
+    world.show(world.scene, { mode: 'clay' })
+    expect(meshes(world)).toHaveLength(3)
+    expect(world.drawn.size).toBe(0)
+  })
+
+  it('shows inside-out faces, seams and colours in ways of their own', async () => {
+    const looks = async (mode) => (await worldOf([box('A', { material: 'red' })], mode)).meshesOf(['A'])[0].material
+    const [normals, flat, material] = [await looks('normals'), await looks('flat'), await looks('material')]
+    expect([normals.userData.shown, normals.side, flat.userData.shown, material.userData.shown]).toEqual(['normals', 2, 'flat', undefined])
+    expect([flat.color.getHex(), material.side]).toEqual([material.color.getHex(), 0])
+    const [seams] = seamsOf((await one({ name: 'A', shape: 'cylinder', sides: 8 })).made)
+    expect(seams.list.length / 6).toBe(8 * 2 + 1) // round each end, and once down its side
+    for (const [mode, { shown }] of Object.entries(MODES)) if (shown) expect(shownIn('void main() {\n#include <opaque_fragment>\n}', shown), mode).toContain(SHOWN[shown])
+  })
+
+  it('is cut open in every copy, closed where it was, and whole again afterwards', async () => {
+    const world = await worldOf([{ name: 'Row', shape: 'sphere', radius: 0.5, scale: [1, 1, 2], rotation: [0, 0, 30], repeat: { count: 3, offset: [2, 0, 0] }, mirror: 'x' }, { name: 'Sheet', shape: 'plane' }], 'mesh')
+    const [all, before] = [volume(world), meshes(world).length]
+    const undo = cutOpen(world, { at: [0, 0, 0], way: [0, 0, 1] })
+    expect(volume(world)).toBeCloseTo(all / 2, 4)
+    expect(world.boxOf().max[2]).toBeCloseTo(0, 6)
+    undo()
+    expect([volume(world), meshes(world).length]).toEqual([all, before])
+  })
+
+  it('is cut where a body is now, when it has turned into another form', async () => {
+    const world = await worldOf([box('A')], 'clay')
+    const [mesh] = world.meshesOf(['A'])
+    const { geometry } = mesh
+    // A form that has it twice as high.
+    geometry.morphAttributes.position = [new BufferAttribute(geometry.attributes.position.array.map((n, i) => (i % 3 === 1 ? n : 0)), 3)]
+    geometry.morphTargetsRelative = true
+    mesh.updateMorphTargets()
+    mesh.morphTargetInfluences[0] = 1
+    cutOpen(world, { at: [0, 0.75, 0], way: [0, 1, 0] })
+    expect(volume(world)).toBeCloseTo(1.75, 5)
+  })
+})
+
 describe('how heavy and how thick', () => {
   it('a body is, wherever it stands and however it is turned', async () => {
     const { made } = await one(box('A', { size: [2, 1, 0.5] }))
@@ -394,6 +471,12 @@ describe('the check of a mesh', () => {
     expect(long[0].say).toMatch(/^The picture on Plank is stretched more than six times as far one way as the other on 98 % of it/)
     expect(await only('lay', [box('Cube', { position: [0, 0.5, 0], material: 'Wood' })], scene)).toEqual([])
     expect((await only('lay', [mesh(CORNERS, SIDES, { material: 'Wood' })], scene)).map((one) => /wears a picture but has no places for it/.test(one.say))).toEqual([true])
+  })
+
+  it('knows that a picture which goes on a plank more often along its length is not stretched', async () => {
+    const { made } = await one(box('Plank', { size: [4, 0.2, 0.2] }))
+    expect(layOf(made).stretched).toBeGreaterThan(0.9)
+    expect(layOf(made, undefined, () => [20, 1]).stretched).toBeLessThan(0.05)
   })
 
   it('says the same thing once, though its numbers change', async () => {

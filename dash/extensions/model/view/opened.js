@@ -3,7 +3,7 @@
 import { bodyIn } from '../geo/build.js'
 import { netOf } from '../geo/net.js'
 import { cutFace, left } from '../geo/section.js'
-import { surfaceOf } from '../geo/surface.js'
+import { surfaceOf } from '../geo/reach.js'
 import { distance, inverse, moved } from '../geo/vec.js'
 import { BufferAttribute, BufferGeometry, Mesh, MeshBasicMaterial, Vector3 } from '../vendor/three.js'
 import { edgesOf, freed, linesOf, litOf, seamsOf } from './shown.js'
@@ -48,7 +48,7 @@ export function followed(world) {
   }
 }
 
-// litUp shows what a choice means of an object, on each of its copies: { faces, edges, points, as } as surface.js has it.
+// litUp shows what a choice means of an object, on each of its copies: { faces, edges, points, as } as reach.js has it.
 export function litUp(world, name, { faces, edges, points, as }, colour) {
   const made = world.builder.of(world.objectOf(name), world.scene)
   const { corners, faceOf } = surfaceOf(made)
