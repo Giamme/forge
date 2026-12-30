@@ -4,19 +4,20 @@
 import { html, nothing, render, repeat } from '../~kit/html.js'
 import { isShared } from '../doc/board.js'
 import { componentsOf, copiesOf, dropComponent, fits, markupOf } from '../doc/components.js'
+import { contractOf } from '../doc/contract.js'
 import { insertHtml, isUsed } from '../doc/edit.js'
 import { homeOf } from '../doc/home.js'
 import { linkSheet } from '../doc/links.js'
 import { add } from './adding.js'
 import { command } from './commands.js'
-import { edit, pickCopies, rename, systemEntry } from './copies.js'
+import { create, duplicate, edit, merging, pickCopies, rename, systemEntry } from './copies.js'
 import { askFiles } from './files.js'
 import { bringFonts, fontRows, FONTS } from './fonts.js'
 import { bring } from './gestures.js'
 import { seen } from './ground.js'
 import { iconOf } from '../doc/icons.js'
 import { findIcons, icons } from '../~kit/lucide.js'
-import { partsOf } from './parts.js'
+import { partsOf, thingOf } from './parts.js'
 import { Library } from './library.js'
 import { bringPictures, pictureOf } from './pictures.js'
 import { among, drawn, looks, stop } from './tiles.js'
@@ -73,11 +74,11 @@ export class Assets {
                 components.length
                   ? html`<div class="gallery wide">${repeat(components, (one) => one.name, (one, i) => this.component(one, i))}</div>`
                   : html`<p class="fd-caption">Pick something you use more than once and make it a component: its copies follow it when it changes.</p>`,
-                html`<button type="button" class="fd-tool" aria-label="Make a component of what is picked" data-tip="Make a component of what is picked" data-keys="Ctrl Alt K" ?disabled=${!command('component').when(studio)} @click=${() => studio.attempt(() => command('component').run(studio))}><fd-icon name="diamond-plus" size="15"></fd-icon></button>`,
+                html`<button type="button" class="fd-tool" aria-label="New component" data-tip="New component, from nothing" ?disabled=${readOnly} @click=${() => studio.attempt(() => create(studio))}><fd-icon name="plus" size="15"></fd-icon></button><button type="button" class="fd-tool" aria-label="Make a component of what is picked" data-tip="Make a component of what is picked" data-keys="Ctrl Alt K" ?disabled=${!command('component').when(studio)} @click=${() => studio.attempt(() => command('component').run(studio))}><fd-icon name="diamond-plus" size="15"></fd-icon></button>`,
               )
             : nothing}
           ${parts.length
-            ? part('Parts', html`<div class="parts">${parts.map((one, i) => html`<button type="button" class="part" data-tile tabindex=${stop(i)} ?disabled=${readOnly} @pointerdown=${(event) => this.take(event, one)} @click=${(event) => event.detail === 0 && this.put(one)}><fd-icon name=${one.icon} size="17"></fd-icon><span>${one.title}</span></button>`)}</div>`)
+            ? part('Parts', html`<div class="parts">${parts.map((one, i) => html`<button type="button" class="part" data-tile tabindex=${stop(i)} ?disabled=${readOnly} @pointerdown=${(event) => this.take(event, thingOf(board, one))} @click=${(event) => event.detail === 0 && this.put(thingOf(board, one))} @contextmenu=${(event) => (event.preventDefault(), event.stopPropagation(), this.partMenu(event, one))}><fd-icon name=${one.icon} size="17"></fd-icon><span>${one.title}</span></button>`)}</div>`)
             : nothing}
           ${pictures.length || !this.find
             ? part(
@@ -125,11 +126,23 @@ export class Assets {
     const { studio } = this
     const { board } = studio
     const n = copiesOf(board, one.name).length
+    const { about, status } = contractOf(board, one.name)
+    const isOut = status === 'outdated'
     const thing = { title: one.name, html: markupOf(one), unpack: (draft, file, parent, index) => insertHtml(draft, file, parent, index, markupOf(one, file, draft)), dress: (draft, file) => linkSheet(draft, file, homeOf(one.file)), fits: (file) => fits(board, one.name, file) }
-    return html`<button type="button" class="fd-card" data-tile tabindex=${stop(i)} aria-label=${`${one.name}, ${n} on the board`} @pointerdown=${(event) => this.take(event, thing)} @click=${(event) => event.detail === 0 && this.put(thing)} @contextmenu=${(event) => (event.preventDefault(), event.stopPropagation(), this.menu(event, one, thing))}>
+    return html`<button type="button" class="fd-card" data-tile tabindex=${stop(i)} ?data-outdated=${isOut} aria-label=${`${one.name}, ${n} on the board${isOut ? ', outdated' : ''}`} data-tip=${about || nothing} @pointerdown=${(event) => this.take(event, thing)} @click=${(event) => event.detail === 0 && this.put(thing)} @contextmenu=${(event) => (event.preventDefault(), event.stopPropagation(), this.menu(event, one, thing))}>
       ${looks(studio, one)}
-      <span class="fd-caption"><b>${one.name}</b>${n ? html`<small>${n}</small>` : nothing}</span>
+      <span class="fd-caption"><b>${one.name}</b>${isOut ? html`<small>outdated</small>` : status === 'draft' ? html`<small>draft</small>` : n ? html`<small>${n}</small>` : nothing}</span>
     </button>`
+  }
+
+  partMenu(event, one) {
+    const { studio } = this
+    const disabled = studio.readOnly
+    const thing = thingOf(studio.board, one)
+    studio.bridge.menu(event, [
+      { title: 'Put one on the page', icon: 'plus', disabled, run: () => this.put(thing) },
+      ...(one.own ? [{ title: 'Put in a loose one', icon: 'unlink', disabled, run: () => this.put(one) }] : []),
+    ])
   }
 
   menu(event, one, thing) {
@@ -141,7 +154,9 @@ export class Assets {
       { title: 'Put one on the page', icon: 'plus', disabled: readOnly, run: () => this.put(thing) },
       { title: 'Edit the component', icon: 'pencil', disabled: readOnly, run: run(() => edit(studio, one.name)) },
       { title: 'Rename', icon: 'text-cursor-input', disabled: readOnly, run: run(() => rename(studio, one.name)) },
+      { title: 'Duplicate', icon: 'copy', disabled: readOnly, run: run(() => duplicate(studio, one.name)) },
       { title: 'Pick its copies', icon: 'square-mouse-pointer', run: run(() => pickCopies(studio, one.name)) },
+      merging(studio, one.name),
       ...(to ? [null, to] : []),
       null,
       { title: one.system ? 'Delete it for every board' : 'Delete the component', icon: 'trash', danger: true, disabled: readOnly, run: run(() => studio.act(`Delete the component ${one.name}`, (draft) => dropComponent(draft, one.name))) },

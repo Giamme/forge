@@ -2,6 +2,7 @@
 // its own stylesheets, so that many frames share one document: they are looked at, measured and changed
 // without a window each. Nothing of a page runs here: Play shows it in a window of its own (play.js).
 import { rgba } from '../~kit/controls.js'
+import { LOADS } from '../doc/addresses.js'
 import { sayersOf, withImports } from '../doc/cascade.js'
 import * as css from '../doc/css.js'
 import { within } from '../doc/edit.js'
@@ -22,7 +23,6 @@ const BOX_ATTRS = /^(class|id|style|width|height|title|hidden|data-.*)$/
 const LEFT_OUT = /^(on.*|autofocus|autoplay|contenteditable|srcdoc|nonce|ping|is|slot|tabindex|controls|loading)$/
 const FOCUS = new Set(['a', 'button', 'input', 'select', 'textarea', 'summary', 'area', 'audio', 'video'])
 const NONE = { attrs: [] }
-const LOADS = { src: /^(img|input|source|video|audio|track|image)$/, poster: /^video$/, href: /^(image|use|feimage)$/, 'xlink:href': /^(image|use|feimage)$/ }
 
 // What a page says itself wins over the browser's own words for it, wherever it stands: those are in the first layer of all,
 // where what is important is stronger than anything else that is.
@@ -120,23 +120,6 @@ export function leadsTo(board, { file, width }, address) {
 const addressIn = (board, from) => (address) => {
   const path = within(from, address)
   return path === null ? address : `${board.address(path)}${/#.*$/s.exec(address.trim())?.[0] ?? ''}`
-}
-
-// rootedIn lists the stylesheets and pictures that a page names from the root of a site, /_next/app.css: nothing of them loads
-// from a board. Each is {key, address, isSheet}, key null for one of the page itself.
-const FROM_ROOT = /^\s*\/(?!\/)/
-export function rootedIn(page) {
-  const list = []
-  for (const { type, tag, svg, key, attrs } of walk(page.root)) {
-    if (type !== 'element') continue
-    const said = (name) => value({ attrs }, name) ?? ''
-    if (tag === 'link' && /\bstylesheet\b/i.test(said('rel')) && FROM_ROOT.test(said('href'))) list.push({ key: null, address: said('href').trim(), isSheet: true })
-    const loads = attrs.filter((a) => LOADS[a.name]?.test(tag.toLowerCase()) && (svg || a.name !== 'href')).map((a) => a.value ?? '')
-    const more = said('srcset').split(/,\s+/).map((one) => one.trim().split(/\s+/)[0])
-    const [address] = [...loads, ...more].filter((one) => FROM_ROOT.test(one))
-    if (address) list.push({ key, address: address.trim(), isSheet: false })
-  }
-  return list
 }
 
 const read = new Map() // the text of a <style> -> its rules
@@ -258,6 +241,7 @@ export class FrameView {
     this.onTheWay = new WeakMap() // a picture that is not there yet -> the size it has until then
     this.came = 0 // how often something came that the page was drawn without, and moved what is around it
     this.moves = null // is told of that, set by who draws something over the page
+    this.later = null // while the page is drawn in bits (drawing): what of it is still to be made
     const comes = ({ target }) => this.onTheWay.has(target) && this.onTheWay.get(target) !== sizeOf(target) && this.arrived()
     for (const name of ['load', 'error']) this.root.addEventListener(name, comes, true) // these do not go up by themselves
   }
@@ -323,6 +307,26 @@ export class FrameView {
     }
     for (const image of this.view.querySelectorAll('img')) if (!image.complete || !image.naturalWidth) this.onTheWay.set(image, sizeOf(image))
     return undefined
+  }
+
+  // drawing does so in bits, for a view that nobody looks at: a long page takes too long to be made in one go. It yields wherever
+  // it may be interrupted (soon.js). What is not drawn to its end is drawn from the start the next time.
+  *drawing(board, file, env) {
+    this.later = []
+    let isDone = false
+    try {
+      this.draw(board, file, env)
+      const [rest] = this.later
+      this.later = null
+      if (rest) {
+        yield* this.filling(...rest)
+        this.settle()
+      }
+      isDone = true
+    } finally {
+      this.later = null
+      if (!isDone) this.page = this.drawn = null
+    }
   }
 
   // arrived is once a picture or a typeface has come late: whoever measured the page before does so again.
@@ -452,7 +456,7 @@ export class FrameView {
   // fill gives an element what its tag holds in the file.
   fill(el, node, tools) {
     if (node.key === this.written) return
-    const { page } = tools
+    if (this.later) return void this.later.push([el, node, tools])
     const texts = [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE)
     const nodes = []
     for (const child of EMPTY.has(node.tag) || BOXES.has(node.tag) ? [] : childrenOf(node)) {
@@ -461,15 +465,29 @@ export class FrameView {
         this.fill(kid, child, tools)
         nodes.push(kid)
       } else if (child.type === 'text') {
-        let text = decode(page.text.slice(child.start, child.end))
-        // The line these start on is not part of what they say.
-        if (!nodes.length && /^(pre|textarea|listing)$/.test(node.tag)) text = text.replace(/^\r?\n/, '')
+        const text = wordsOf(tools.page, node, child, !nodes.length)
         const said = texts.shift() ?? document.createTextNode('')
         if (said.data !== text) said.data = text
         nodes.push(said)
       }
     }
     place(el, nodes)
+  }
+
+  // filling is that in bits, from nothing. A large element stands in its place before it is filled: so the browser, too, lays out
+  // a bit of the page at a time.
+  *filling(el, node, tools) {
+    el.replaceChildren()
+    for (const child of childrenOf(node)) {
+      if (child.type === 'element') {
+        const kid = this.element(child, tools)
+        const isWhole = EMPTY.has(child.tag) || BOXES.has(child.tag) || isSmall(child)
+        if (isWhole) this.fill(kid, child, tools)
+        el.append(kid)
+        if (!isWhole) yield* this.filling(kid, child, tools)
+      } else if (child.type === 'text') el.append(wordsOf(tools.page, node, child, !el.hasChildNodes()))
+      yield null
+    }
   }
 
   // settle does what a window does for its page: the ground of html, or of the body, fills it, the body's
@@ -712,6 +730,20 @@ function sizesIn(text, env) {
     return words.length < 2 || css.media(words.slice(0, -1).join(' '), env)
   })
   return one ? css.asPixels(css.split(one, ' ').at(-1), env) : text
+}
+
+// isSmall says that an element and all that it holds are made in no time.
+const isSmall = (node, most = 40) => {
+  let n = 0
+  for (const _ of walk(node)) if (++n > most) return false
+  return true
+}
+
+// wordsOf are the words of a text as its page shows them; isFirst says that nothing stands before it in its element. The line that
+// some elements start on is not part of what they say.
+function wordsOf(page, { tag }, { start, end }, isFirst) {
+  const words = decode(page.text.slice(start, end))
+  return isFirst && /^(pre|textarea|listing)$/.test(tag) ? words.replace(/^\r?\n/, '') : words
 }
 
 // worn are the attributes of a page's root in the dark, where the tokens have it by an attribute or a class

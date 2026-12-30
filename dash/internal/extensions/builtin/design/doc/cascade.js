@@ -110,7 +110,7 @@ export function nearIn(el, base, around, sheet) {
   let away = 0
   for (let up = el; up; up = up.parentElement, away++) {
     if (!finds(up, start || sheet.around || ':root')) continue
-    const ends = end ? all(up, /^[>+~]/.test(end) ? `:scope ${end}` : end) : []
+    const ends = end ? find(up, /^[>+~]/.test(end) ? `:scope ${end}` : end) : []
     if (!ends.some((one) => one === el || one.contains(el)) && isIn(up, own)) return away
   }
   return null
