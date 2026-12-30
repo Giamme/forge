@@ -3,22 +3,25 @@
 // follow it, and nothing else does.
 import { inCss, inHtml, leads } from './addresses.js'
 import * as css from './css.js'
-import { slug, unique } from './board.js'
+import { plainest } from './alike.js'
+import { isShared, SHARED, slug, unique } from './board.js'
 import { become, componentsOf, fileOf, isSpot } from './components.js'
+import { homeOf } from './home.js'
 import { asWords, dressing, find, last, lasts, moves, rulesIn, wornBy, written } from './dress.js'
-import { unlocked } from './edit.js'
-import { linkSheet, SHEET } from './links.js'
+import { addressOf, unlocked } from './edit.js'
+import { linkSheet } from './links.js'
 import { sayEach } from './looks.js'
-import { classes, elements, escapeText, indented, outer, Page, replace, setAttr, value, walk } from './markup.js'
+import { attr, classes, elements, escapeText, indented, outer, Page, replace, setAttr, value, walk } from './markup.js'
 import { around, classesIn, classNamed, compounds, lasting, renamed } from './selector.js'
 import { addBlock, addRule, classNames, dropRule } from './style.js'
 
-const pageOf = (name, links, html) => `<!doctype html>
+// pageOf is the page of a component: links are the addresses of the sheets that it links.
+export const pageOf = (name, links, html) => `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <title>${escapeText(name)}</title>
-${links.map((path) => `    <link rel="stylesheet" href="../${path}" />\n`).join('')}  </head>
+${links.map((address) => `    <link rel="stylesheet" href="${address}" />\n`).join('')}  </head>
   <body>
     ${indented(html, '    ')}
   </body>
@@ -31,13 +34,16 @@ const APART = /^(p|h[1-6]|ul|ol|dl|dd|menu|blockquote|figure|fieldset|pre|hr)$/
 const ofPlace = (decl) => isSpot(decl.name, decl.value)
 const asText = (decls) => decls.map((decl) => `${decl.name}: ${written(decl)}`).join('; ')
 // makeComponent makes an element of a frame a component, and the element its first copy. kin are the keys of others on the
-// page that are built like it (alike.js) and become copies too. It answers the component's name.
-export function makeComponent(draft, view, key, title, kin = []) {
+// page that are built like it (alike.js) and become copies too, and more those on other pages: [{view, keys}]. It answers the
+// component's name. What is made of a part of the design system's is one of that, too.
+export function makeComponent(draft, view, key, title, kin = [], more = []) {
   const { file, page: from } = view
   const node = from.node(key)
   const like = kin.map((one) => from.node(one))
   const taken = componentsOf(draft).map((one) => one.name)
   const name = unique(slug(title, 40) || 'component', (n) => taken.includes(n))
+  const home = `${isShared(file) ? SHARED : ''}${fileOf(name)}`
+  const sheet = homeOf(home)
   const { rules, own, moved, motion } = dressing(view, [node], { tags: false, kin: like })
   // Where it stands is its copy's to say.
   const mine = rules.filter((rule) => !rule.path).map((rule) => (rule.parts.every((part) => part.outer) ? { ...rule, decls: rule.decls.filter((decl) => !ofPlace(decl)) } : rule))
@@ -48,7 +54,9 @@ export function makeComponent(draft, view, key, title, kin = []) {
     return id
   }
 
-  const made = Page.of(outer(from.text, node))
+  const whole = outer(from.text, node)
+  const made = Page.of(partless(whole, rules))
+  const isPartless = made.text !== whole
   const isCopy = (at) => at.type === 'element' && at.parent.type === 'element' && (value(at, 'data-component') !== null || isCopy(at.parent))
   const all = [...walk(made.root)].filter(isElement).map((n, i) => ({ node: n, top: !i, copy: isCopy(n), names: classes(n) }))
   const others = elsewhere(draft, file, [node, ...like])
@@ -61,14 +69,14 @@ export function makeComponent(draft, view, key, title, kin = []) {
   // The class that is the component's alone: what is said of all in it goes by that.
   const theirs = () => (root.name ??= root.names.find((it) => [...names.values()].some((list) => list.at(-1) === it) || (it === name && sole(it))) ?? fresh(name))
 
-  const acts = new Map(motion.filter((one) => !one.path && draft.text(SHEET)?.includes(`@keyframes ${one.name}`)).map((one) => [one.name, fresh(`${name}-${one.name}`)]))
-  const there = leads(file, SHEET)
+  const acts = new Map(motion.filter((one) => !one.path && draft.text(sheet)?.includes(`@keyframes ${one.name}`)).map((one) => [one.name, fresh(`${name}-${one.name}`)]))
+  const there = leads(file, sheet)
   const say = (selector, decls, wraps = []) => {
     const said = decls.map((decl) => [decl.name, moves(decl) ? written(decl).replace(/[^\s,]+/g, (word) => acts.get(word) ?? word) : inCss(written(decl), there)])
-    if (said.length) addRule(draft, file, selector, Object.fromEntries(said), SHEET, wraps, { inTurn: true })
+    if (said.length) addRule(draft, file, selector, Object.fromEntries(said), sheet, wraps, { inTurn: true })
   }
-  if (draft.text(SHEET) === null) draft.write(SHEET, '')
-  for (const { name: act, path, text } of motion) if (!path) addBlock(draft, file, () => inCss(acts.has(act) ? text.replace(act, acts.get(act)) : text, there), SHEET, [])
+  if (draft.text(sheet) === null) draft.write(sheet, '')
+  for (const { name: act, path, text } of motion) if (!path) addBlock(draft, file, () => inCss(acts.has(act) ? text.replace(act, acts.get(act)) : text, there), sheet, [])
   for (const { parts, wraps, decls } of mine) {
     const held = parts.map((part) => ({ ...part, text: renamed(part.text, calls) }))
     say(around(held, parts.every((part) => part.named) ? null : theirs()), decls, wraps)
@@ -102,20 +110,68 @@ export function makeComponent(draft, view, key, title, kin = []) {
   const bare = dress(({ node: n, top }) => [...setAttr(made.text, n, 'style', null), ...(top ? ['id', 'data-component'].flatMap((it) => setAttr(made.text, n, it, null)) : [])])
   const spots = css.inline(value(node, 'style') ?? '').items.filter((item) => item.kind === 'decl' && ofPlace(item))
   const copy = dress(({ node: n, top }) => [...setAttr(made.text, n, 'style', (top && asText(spots)) || null), ...(top ? setAttr(made.text, n, 'data-component', name) : [])])
-  const links = [...new Set(view.sheets.map((sheet) => sheet.path).filter((path) => path && path !== SHEET))]
-  draft.write(fileOf(name), pageOf(name, [...links, SHEET], unlocked(inHtml(bare, leads(file, fileOf(name))))))
-  linkSheet(draft, file, SHEET)
+  const links = [...new Set(view.sheets.map((sheet) => sheet.path).filter((path) => path && path !== sheet))]
+  draft.write(home, pageOf(name, [...links, sheet].map((path) => addressOf(home, path)), unlocked(inHtml(bare, leads(file, home)))))
+  linkSheet(draft, file, sheet)
   const now = draft.page(file)
   draft.edit(file, replace(now.text, now.node(key), copy))
   // Where the others stand is theirs to say, also where this one said the same.
   const said = css.inline(value(root.node, 'style') ?? '').items.filter((item) => item.kind === 'decl' && !ofPlace(item))
   const was = css.apply(made.text, setAttr(made.text, root.node, 'style', asText(said) || null))
-  for (const one of kin) become(draft, file, one, name, was)
-  const marks = marksOf(view, node, like, calls)
+  const joins = (at, one) => {
+    if (isPartless) for (const { key: part } of [...walk(draft.page(at).node(one))].filter(isElement)) draft.edit(at, setAttr(draft.page(at).text, draft.page(at).node(part), 'data-slot', null))
+    become(draft, at, one, name, at === file ? was : inHtml(was, leads(file, at)))
+  }
+  for (const one of kin) joins(file, one)
+  const first = new Set([...walk(node)].filter(isElement).map((one) => view.el(one.key)))
+  const marks = marksOf(view, like, calls, ({ found }) => found.some((el) => first.has(el)))
   for (const rule of [...moved, ...marks.filter((one) => one.left)].sort((a, b) => b.n - a.n)) dropRule(draft.sheet(file, rule.sheet.node), rule)
   for (const { selector, decls, wraps } of marks) addRule(draft, file, selector, asWords(decls), null, wraps, { inTurn: true })
-  leave(draft, view, [node, ...like], `${name}-place`, ({ path, sheet, n, text }) => !path && (moved.some((rule) => rule.sheet === sheet && rule.n === n) || classesIn(text).some((it) => names.has(it) && !names.get(it).includes(it))))
+  const isLost = (text) => classesIn(text).some((it) => names.has(it) && !names.get(it).includes(it))
+  leave(draft, view, [node, ...like], `${name}-place`, ({ path, sheet, n, text }) => !path && (moved.some((rule) => rule.sheet === sheet && rule.n === n) || isLost(text)))
+  const known = new Set(mine.flatMap((rule) => rule.parts.map((part) => part.text)))
+  for (const { view: there, keys } of more) follow(draft, { view: there, keys }, { name, joins, names: calls, isLost, known })
   return name
+}
+
+// follow has things on another page become copies (joins) of a component that was made of one like them. What that page says itself of
+// all of them, by the names that they had, goes: the component says it. What it says of some of them alone stays.
+function follow(draft, { view, keys }, { name, joins, names, isLost, known }) {
+  const { file, page } = view
+  const nodes = keys.map((key) => page.node(key))
+  const theirs = new Set(nodes.flatMap((node) => [...walk(node)]).filter(isElement).map((one) => view.el(one.key)))
+  const isTheirs = (text) => isLost(text) && find(view.root, lasting(text).text).every((el) => theirs.has(el))
+  const marks = marksOf(view, nodes, names, ({ text }) => known.has(text))
+  const gone = rulesIn(view.sheets, file).filter(({ path, selector }) => !path && css.split(selector).every((text) => isTheirs(text) && !marks.some((one) => one.texts.includes(text))))
+  for (const key of keys) joins(file, key)
+  for (const rule of [...gone, ...marks.filter((one) => one.left)].sort((a, b) => b.n - a.n)) dropRule(draft.sheet(file, rule.sheet.node), { n: rule.n, left: rule.left ?? [] })
+  for (const { selector, decls, wraps } of marks) addRule(draft, file, selector, asWords(decls), null, wraps, { inTurn: true })
+  leave(draft, view, nodes, `${name}-place`, ({ path, text }) => !path && isLost(text))
+}
+
+// partless is the HTML of an element without what a library says there of its parts by the name that is a slot's here (slots.js), as
+// shadcn does: on the element itself, on what holds no box, or on one within another. Where a rule goes by it, it stays.
+const SLOTTED = /\[\s*data-slot/
+function partless(html, rules) {
+  const page = Page.of(html)
+  const said = [...walk(page.root)].filter((node) => isElement(node) && attr(node, 'data-slot'))
+  const isIn = (node, set) => !!node.parent && (set.includes(node.parent) || isIn(node.parent, set))
+  const isTheirs = said.some((node) => node.parent === page.root || node.svg || node.alone || /^(a|button|svg|textarea|select)$/.test(node.tag) || isIn(node, said))
+  if (!isTheirs || rules.some(({ parts }) => parts.some(({ text }) => SLOTTED.test(text)))) return html
+  return css.apply(html, said.flatMap((node) => setAttr(html, node, 'data-slot', null)))
+}
+
+// makeOfAll makes one component of things that are alike and stand on several pages, items being {file, key}: of the plainest, with
+// all others as its copies. viewOf(file) is a page as it is drawn. It answers its name.
+export function makeOfAll(draft, items, title, viewOf) {
+  const all = items.map(({ file, key }) => ({ file, key, node: viewOf(file).page.node(key) })).filter(({ node }) => node)
+  if (!all.length) throw new Error('None of these is on the board any more')
+  const plain = plainest(all.map(({ node }) => node))
+  const first = all.find(({ node }) => node === plain)
+  const others = Map.groupBy(all.filter((one) => one !== first), ({ file }) => file)
+  const kin = (others.get(first.file) ?? []).map(({ key }) => key)
+  others.delete(first.file)
+  return makeComponent(draft, viewOf(first.file), first.key, title, kin, [...others].map(([file, some]) => ({ view: viewOf(file), keys: some.map(({ key }) => key) })))
 }
 
 // firstOf is what a component says of itself before anything else: it keeps no distance from others by itself, which is each
@@ -204,23 +260,22 @@ function placing(view, [top, ...inner]) {
   })
 }
 
-// marksOf are the rules of the page that dress only some of those built like a component, as one that is late, and name
+// marksOf are the rules of a page that dress only some of those that become copies there, like, as one that is late, and name
 // classes that got other names, names: {selector, decls, wraps} by the new ones, and {sheet, n, left} of the old ones where nothing
-// else on the page is dressed by them.
-function marksOf(view, node, like, names) {
+// else on the page is dressed by them. isOfAll says of a selector, {text, found}, that the component says it already.
+function marksOf(view, like, names, isOfAll) {
   if (!like.length || !names.size) return []
-  const elsOf = (nodes) => new Set(nodes.flatMap((one) => [...walk(one)]).filter(isElement).map((one) => view.el(one.key)))
-  const [first, theirs] = [elsOf([node]), elsOf(like)]
+  const theirs = new Set(like.flatMap((one) => [...walk(one)]).filter(isElement).map((one) => view.el(one.key)))
   return rulesIn(view.sheets, view.file).flatMap(({ path, sheet, n, selector, wraps, decls }) => {
     if (path) return []
     const parts = css.split(selector).map((text) => {
       const found = find(view.root, lasting(text).text)
-      return { text, mark: classesIn(text).some((it) => names.has(it)) && found.some((el) => theirs.has(el)) && !found.some((el) => first.has(el)), alone: found.every((el) => theirs.has(el)) }
+      return { text, mark: classesIn(text).some((it) => names.has(it)) && found.some((el) => theirs.has(el)) && !isOfAll({ text, found }), alone: found.every((el) => theirs.has(el)) }
     })
     const marks = parts.filter((part) => part.mark)
     if (!marks.length) return []
     const said = marks.map(({ text }) => renamed(text, names))
-    return [{ sheet, n, selector: said.join(', '), wraps, decls, left: marks.every((part) => part.alone) ? parts.filter((part) => !part.mark).map((part) => part.text) : null }]
+    return [{ sheet, n, selector: said.join(', '), texts: marks.map(({ text }) => text), wraps, decls, left: marks.every((part) => part.alone) ? parts.filter((part) => !part.mark).map((part) => part.text) : null }]
   })
 }
 

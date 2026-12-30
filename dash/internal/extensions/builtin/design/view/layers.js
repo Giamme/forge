@@ -5,6 +5,7 @@ import { html, live, nothing, render } from '../~kit/html.js'
 import { flowOf } from '../doc/box.js'
 import { calledFrame } from '../doc/components.js'
 import { isRoot, kindOf, locksOf, nameOf } from '../doc/edit.js'
+import { isHome } from '../doc/framing.js'
 import { moveIn } from '../doc/looks.js'
 import { classes, elements, inside, isText, takes, texts, value, walk } from '../doc/markup.js'
 import { replaceWords, wordsOn } from '../doc/replace.js'
@@ -13,6 +14,7 @@ import { clip } from '../doc/text.js'
 import { hide, isHidden, lock } from './commands.js'
 import { call, callFrame } from './copies.js'
 import { carry } from './gestures.js'
+import { holderOf, slotAt } from './slots.js'
 
 const ICONS = { a: 'link', button: 'square-mouse-pointer', img: 'image', picture: 'image', video: 'video', svg: 'pen-tool', input: 'text-cursor-input', textarea: 'text-cursor-input', select: 'chevrons-up-down', ul: 'list', ol: 'list-ordered', table: 'table', hr: 'minus', iframe: 'app-window' }
 
@@ -26,7 +28,7 @@ export function iconOf(view, page, node) {
   const flow = flowOf(view, node.key)
   return flow.kind === 'grid' ? 'layout-grid' : flow.kind === 'flex' ? (flow.along === 'x' ? 'columns' : 'rows') : 'square'
 }
-export const frameIcon = (frame) => (frame.file.startsWith('components/') ? 'component' : sheetOf(frame)?.icon ?? (frame.width < 300 ? 'frame' : frame.width < 600 ? 'smartphone' : frame.width < 1100 ? 'tablet' : 'monitor'))
+export const frameIcon = (frame) => (isHome(frame) ? 'component' : sheetOf(frame)?.icon ?? (frame.width < 300 ? 'frame' : frame.width < 600 ? 'smartphone' : frame.width < 1100 ? 'tablet' : 'monitor'))
 
 // hintOf is what stands beside a name that only says the kind, such as those of three copies of one card: the first words in it.
 function hintOf(page, node) {
@@ -277,8 +279,11 @@ export class Layers {
     const items = moved.filter((m) => m.key && m.frame === moved[0].frame).map((m) => this.itemAt(idOf(m)))
     const place = this.itemAt(to)
     const { body } = place.page
-    const holder = !place.node ? body : where === 'into' ? place.node : place.node.parent
-    const index = !place.node || where === 'into' ? Infinity : elements(holder).indexOf(place.node) + (where === 'after' ? 1 : 0)
+    const beside = !place.node ? body : where === 'into' ? place.node : place.node.parent
+    // Into a copy, or among what its component gives it, is into its slot.
+    const copy = holderOf(beside)
+    const holder = (copy && place.view?.page && slotAt(place.view, copy)?.node) || beside
+    const index = !place.node || where === 'into' || holder !== beside ? Infinity : elements(holder).indexOf(place.node) + (where === 'after' ? 1 : 0)
     if (place.file === items[0].file && items.some((item) => inside(holder, item.node))) return undefined
     const names = items.length === 1 ? studio.called(items[0]) : `${items.length} things`
     this.told = '' // what they went into opens, though the same things stay picked

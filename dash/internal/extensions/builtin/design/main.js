@@ -7,7 +7,7 @@ import { html, live, nothing, render } from './~kit/html.js'
 import { pictureOf, toBlob } from './~kit/picture.js'
 import { shows } from './~kit/show.js'
 import { cameLast } from './~kit/tabs.js'
-import { FOLDER, slug } from './doc/board.js'
+import { FOLDER, slug, SYSTEM } from './doc/board.js'
 import { nameOf, outerOf, refOf } from './doc/edit.js'
 import { FONT } from './doc/fonts.js'
 import { boardIn } from './doc/goal.js'
@@ -33,6 +33,7 @@ import { Play } from './view/play.js'
 import { soon } from './view/soon.js'
 import { Studio } from './view/studio.js'
 import { Swap } from './view/swap.js'
+import { canMake, canUse, make, use } from './view/system.js'
 import { aloneOf, openAlone } from './view/tab.js'
 import { Theirs } from './view/theirs.js'
 import { Tokens } from './view/tokens.js'
@@ -63,6 +64,7 @@ const play = new Play(studio, $('play'), parts.app)
 const theirs = new Theirs(studio, { open: (name) => toBoard(name), wall: $('nothing') }) // what an AI does while a person looks on
 const sides = [...document.querySelectorAll('fd-pane-key')] // the left pane's and the right one's
 
+studio.onsystem = () => ownTab(SYSTEM)
 if (!studio.alone) studio.onback = (name) => openBoard(name) // a tab looks for its own itself
 Object.assign(canvas, {
   onmoved: () => keepSoon(),
@@ -70,7 +72,7 @@ Object.assign(canvas, {
   onnote: (id) => notes.open(id),
   onpin: (spot) => notes.begin(spot),
   onpicture: (one) => swapPicture(studio, one),
-  onswap: (anchor) => swap.open(anchor),
+  onswap: (anchor, items) => swap.open(anchor, items),
   onpictures: (files, event) => placePictures(studio, files, event),
   onrename: (one) => {
     show('layers')
@@ -147,14 +149,16 @@ function switcher(at) {
   const { board, readOnly, alone } = studio
   const names = (studio.boards ?? []).slice(0, 40)
   forge.menu(at, [
-    ...names.map((one) => ({ title: one.title, icon: 'pen-tool', checked: one.name === board.name, disabled: !!one.broken, run: () => openBoard(one.name) })),
+    ...names.map((one) => ({ title: one.title, icon: one.system ? 'blocks' : 'pen-tool', checked: one.name === board.name, disabled: !!one.broken, run: () => openBoard(one.name) })),
     null,
     { title: 'All boards', icon: 'layout-grid', run: toAll },
     { title: 'New board', icon: 'plus', disabled: readOnly, run: () => boards.ask() },
     null,
+    ...(canUse(studio) ? [{ title: 'Use the design system', icon: 'blocks', disabled: readOnly, run: () => studio.attempt(() => use(studio)) }, null] : []),
+    ...(canMake(studio) ? [{ title: 'Make its look the design system', icon: 'blocks', disabled: readOnly, run: () => studio.attempt(() => make(studio)) }, null] : []),
     ...(alone ? [] : [{ title: 'Open this board in a new tab', icon: 'panel-top', run: () => ownTab(board.name) }]),
     { title: 'Rename this board', icon: 'pencil', disabled: readOnly, run: () => studio.attempt(() => boards.rename({ name: board.name, title: board.title })) },
-    { title: 'Copy where it is', icon: 'link', run: () => canvas.oncopy(`${FOLDER}/${board.name}`) },
+    { title: 'Copy where it is', icon: 'link', run: () => canvas.oncopy(board.place) },
   ])
 }
 
@@ -164,7 +168,8 @@ function strip() {
   if (board.problem) return html`<div class="strip" role="status"><fd-lamp state="red" decorative></fd-lamp><span>${board.problem}</span></div>`
   if (!board.frames.length && !theirs.told) {
     return html`<div class="begin">
-      <h2>The first frame</h2>
+      <h2>${board.isSystem ? 'The design system has no components yet' : 'The first frame'}</h2>
+      ${board.isSystem ? html`<p class="fd-caption">Move one here from a board, by its menu under Assets. Or draw it in a frame, and make it a component.</p>` : nothing}
       <div class="chips">${SCREENS.map((p) => html`<button type="button" class="chip" ?disabled=${studio.readOnly} @click=${() => studio.attempt(() => (newFrame(studio, { x: 0, y: 0, width: p.width, height: p.height, title: 'Home' }), canvas.fit()))}><fd-icon name=${p.icon} size="13"></fd-icon>${p.title}</button>`)}</div>
       <p class="fd-caption">Or press F and draw one.</p>
     </div>`
@@ -227,7 +232,7 @@ function about() {
   const { board } = studio
   if (!board) return []
   const { items, frames } = studio
-  const where = `The board ${board.name} (${FOLDER}/${board.name})`
+  const where = board.isSystem ? `The project’s design system (${SYSTEM})` : `The board ${board.name} (${board.place})`
   const picked = [
     ...frames.map((frame) => ({ id: frame.id, title: frame.title || frame.id, icon: 'frame', ref: `the frame ${frame.id}`, text: `${frame.file}, ${frame.width} × ${frame.height}.` })),
     ...items.map(({ frame, page, node, key }) => ({ id: `${frame.id} ${key}`.slice(0, 120), title: nameOf(page, node), icon: 'square-mouse-pointer', ref: `${refOf(page, node)} in the frame ${frame.id} (${frame.file})`, node, page })),
@@ -236,7 +241,7 @@ function about() {
   const [first] = picked
   const names = new Set(picked.map(({ title }) => title))
   return [
-    { id: 'board', title: board.title, icon: 'pen-tool', text: `${where} is open in Design.` },
+    { id: 'board', title: board.title, icon: 'pen-tool', text: `${where} is open in Design.${board.system ? ` It uses the project’s design system, ${SYSTEM}.` : ''}` },
     ...(picked.length > FEW
       ? [{ id: 'picked', title: names.size === 1 ? `${picked.length} × ${first.title}` : `${picked.length} things`, icon: first.icon, text: `Picked, ${picked.length} things${picked.length > MANY ? `, of which these are ${MANY}` : ''}:\n${picked.slice(0, MANY).map(({ ref }) => `- ${ref.slice(0, 160)}`).join('\n')}\nThe first of them:\n${saysOf(first)}` }]
       : picked.map((one) => ({ id: one.id, title: one.title, icon: one.icon, text: `Picked: ${one.ref}:\n${saysOf(one)}` }))),
@@ -480,9 +485,10 @@ async function begin(project, context = null) {
   studio.opening = kept.boards[project.id] !== null
   try {
     const list = await studio.list()
-    await forge.files.watch({ folder: FOLDER })
+    await Promise.all([FOLDER, SYSTEM].map((folder) => forge.files.watch({ folder })))
     stayed = went === studio.went
-    const name = project.id in kept.boards ? kept.boards[project.id] : list.length === 1 ? list[0].name : null
+    const own = list.filter((one) => !one.system)
+    const name = project.id in kept.boards ? kept.boards[project.id] : own.length === 1 ? own[0].name : null
     there = list.find((one) => one.name === name)
     if (stayed && alone) await alone.show(where) // or it says why there is nothing to see
     else if (stayed && there && !there.broken) await openBoard(name, where)
@@ -510,11 +516,12 @@ const listSoon = soon(
   300,
 )
 forge.on('openers.changed', () => studio.elsewhere.changed())
-forge.on('files.changed', ({ paths = [] }) => {
+forge.on('files.changed', ({ folder, paths = [] }) => {
   if (waits()) return
   follow()
-  // The list of boards is read again when one comes, goes or is renamed.
-  if (!studio.board || paths.some((path) => /^[^/]+(\/board\.json)?$/.test(path))) listSoon()
+  // The list of boards is read again when one comes, goes or is renamed, and the design system too.
+  const isOne = folder === SYSTEM ? /^board\.json$/ : /^[^/]+(\/board\.json)?$/
+  if (!studio.board || paths.some((path) => isOne.test(path))) listSoon()
 })
 forge.on('visible.changed', (now) => {
   ;({ visible } = now)

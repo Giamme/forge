@@ -1,8 +1,8 @@
 // studio.js: what the parts of the page share: the board that is open, what is picked on it, the tool in
 // hand, and the changes a person makes. canvas.js, layers.js, inspector.js and the rest draw it.
-import { Board, boardsOf, FOLDER } from '../doc/board.js'
+import { Board, boardsOf } from '../doc/board.js'
 import { hold } from '../doc/box.js'
-import { nameIn, refreshAll } from '../doc/components.js'
+import { lostIn, nameIn, refreshAll } from '../doc/components.js'
 import { classFor, inOrder, nameOf, refOf } from '../doc/edit.js'
 import { rootOf } from '../doc/home.js'
 import { elements, inside, isText, texts, wordsOf } from '../doc/markup.js'
@@ -12,7 +12,8 @@ import { tokensOf } from '../doc/tokens.js'
 import { hasGuise } from '../doc/variants.js'
 import { ofAll, sweep } from '../doc/within.js'
 import { Elsewhere } from './elsewhere.js'
-import { keepUp, keepWhole } from './framing.js'
+import { keepUp, keepWhole, sizeParts } from './framing.js'
+import { sayAway, sayLost } from './lost.js'
 import { soon } from './soon.js'
 
 const AWAY = 900 // ms a board's folder may be away while git writes it anew
@@ -43,6 +44,7 @@ export class Studio {
     this.opening = false // whether one of the boards is about to open: the list of them waits
     this.lost = null // the board whose folder went while it was open: {board, went}
     this.onback = () => {} // set by the page: opens it again when it comes back
+    this.onsystem = () => {} // set by the page: opens the design system
     this.alone = null // the board that the page is open for alone (tab.js); null in the page that has them all
     this.last = true // whether this is the page of Design that the person came to last
     this.unsaved = new Set() // the changes that have been on their way to their files for a while (sends)
@@ -115,6 +117,7 @@ export class Studio {
     const went = ++this.went
     const board = await Board.open(this.own, name)
     if (went !== this.went) return null
+    sizeParts(this, board)
     this.clear()
     this.board = board
     this.lost = null
@@ -163,6 +166,7 @@ export class Studio {
       changed = await this.miss(board)
     }
     if (changed?.size && board === this.board) {
+      sizeParts(this, board, changed)
       this.held = null
       this.keep()
       this.draw()
@@ -190,7 +194,7 @@ export class Studio {
 
   get tokens() {
     const { board } = this
-    const text = board && (board.tokensPath ? board.text(board.tokensPath) : null)
+    const text = board && board.tokenSheets.map((sheet) => `${sheet.path} ${sheet.text}`).join('\n')
     if (!this.read || this.read.board !== board || this.read.text !== text) this.read = { board, text, tokens: board ? tokensOf(board) : { path: null, list: [], dark: null } }
     return this.read.tokens
   }
@@ -351,6 +355,7 @@ export class Studio {
     sweep(draft)
     keepUp(this, draft)
     keepWhole(this, draft)
+    const { spread } = board
     const done = board.commit(draft, { title: draft.reach && !isSized ? `${title}, ${saysReach(draft.reach).toLowerCase()}` : title, by: 'You', join })
     if (picks) this.pick(picks)
     this.keep()
@@ -358,13 +363,19 @@ export class Studio {
     this.draw()
     if (made) this.canvas.show({ frame: made.frame, key: null }, { fresh: true })
     if (done) {
-      this.sends(done.saved).then(
-        () => this.draw(),
-        (error) => {
-          this.keep() // what the change brought is gone again
-          this.fail(error)
-        },
-      )
+      sayLost(this, lostIn(draft))
+      this.sends(done.saved)
+        .then(
+          () => {
+            this.draw()
+            return board.spread === spread ? [] : board.spread
+          },
+          (error) => {
+            this.keep() // what the change brought is gone again
+            this.fail(error)
+          },
+        )
+        .then((told) => sayAway(this, told))
     }
     return done
   }
@@ -568,4 +579,3 @@ export function tops(items) {
   return inOrder(first.page, mine.map((item) => item.key)).map((node) => mine.find((item) => item.key === node.key))
 }
 
-export const folder = FOLDER

@@ -14,6 +14,11 @@ description: How a Design board is made and changed with its tools. Its frames, 
 
 `board` can be left out while the user has one open.
 
+A project can have a **design system**, the board `design/system`: tokens and components for every board. `read` says when a
+board uses it, and which components are from there. Use those first. A change of one of them changes it on every board: make
+it when that is what the user wants, and else say so and ask. What should differ on this board alone is a token of the
+board's own by the same name, or a variant.
+
 ## A new board, in this order
 
 1. `new_board`, with `tokens_from` where the project has a board to look like. Else `set_tokens` for the look: ground, raised ground, line, text, quiet text, accent, and the
@@ -24,8 +29,9 @@ description: How a Design board is made and changed with its tools. Its frames, 
    goes past the lower edge is lost, and the check says so.
 3. `make_component` of what the next screens need again: the header, a card, a row, the main button. For the rows of a
    list or a set of cards, `alike: true` makes all of them copies in one step.
-4. The other screens, with `add_frame` and `write` with `component`. `arrange` them in rows, a flow each.
-5. `check`.
+4. The other screens, with `add_frame` and `write` with `component`. `arrange` them in rows, a flow each: the frames
+   you do not name stay where they are.
+5. `check`, then `mend`.
 
 ## The HTML and CSS of a frame
 
@@ -71,7 +77,15 @@ description: How a Design board is made and changed with its tools. Its frames, 
 - A frame's columns and guides are what the user or you set things on: `read` says where they stand. Keep to them.
   `set_frame` with `grid` lays a frame out on columns, `{"columns": 12, "gap": 24, "margin": 40}`; with `guides` it
   sets single lines worth holding to.
-- The answer says what is there now, what the check finds in it, and which of your rules nothing fits. Read it.
+- The answer says what is there now, what the check finds in it, which of your rules nothing fits, what the change does
+  to another frame of the same page, and which of your CSS no browser takes: that is left out, with the line and the
+  word you may have meant. Read it.
+- `check` gives each finding a name in brackets, `[k3f9z]`, and says its mend. `mend` with `ids` does those, with
+  `ids: "all"` every one that takes nothing away. What has none is yours to see to. It looks at the light and the dark,
+  at each variant of a component, and at what is under the pointer, has the focus or is off.
+- Where the answer says **Our system only**, the board is held to its design system. What you wrote is there, and the
+  answer has the declaration to write instead, or the component to take: do that with `change` before you go on. If
+  nothing of the system fits, say so to the user and do not make a token up in silence.
 - `undo` takes back your own last steps, not the user's.
 
 ## Components

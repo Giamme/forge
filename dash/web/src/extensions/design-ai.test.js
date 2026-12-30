@@ -303,8 +303,18 @@ describe('tokens, components, notes and frames', () => {
     expect(await use('notes')).toContain('on cart at 24,24: Which currency?')
   })
   it('arranges and sets frames', async () => {
-    await use('arrange', { rows: [['cart']] })
-    expect(JSON.parse(text('board.json')).frames.map(({ id, x, y }) => [id, x, y])).toEqual([['cart', 0, 0], ['home', 0, 960]])
+    const places = () => JSON.parse(text('board.json')).frames.map(({ id, x, y }) => [id, x, y])
+    // What is not named stays where it is, and in its turn.
+    expect(await use('arrange', { rows: [['cart']] })).toBe('Nothing changed: they stand so already.')
+    expect(await use('arrange', { rows: [['cart'], ['home']] })).toBe('cart at 0,0\nhome at 0,960')
+    expect(places()).toEqual([['cart', 0, 0], ['home', 0, 960]])
+    await use('add_frame', { title: 'Pay', html: '<p>Pay</p>', beside: 'home' })
+    expect(await use('arrange', { rows: [['cart', 'pay']] })).toBe('cart at 0,0\npay at 1400,0\n1 other stands where it did.')
+    // One that would lie in the rows gives way.
+    await use('set_frame', { frame: 'home', x: 1400, y: 40 })
+    expect(await use('arrange', { rows: [['cart', 'pay']] })).toBe('cart at 0,0\nhome at 1400,960, out of the way of the rows\npay at 1400,0')
+    expect(await use('arrange', { rows: [['cart']], rest: true })).toBe('cart at 0,0\nhome at 0,960\npay at 1400,960')
+    await use('remove', { frame: 'pay' })
     expect(await use('set_frame', { frame: 'Bag', title: 'Your bag', note: 'Two teas', start: true })).toBe('cart "Your bag": 1280×800 at 0,0, where the prototype starts.')
     expect(JSON.parse(text('board.json'))).toMatchObject({ start: 'cart', frames: [{ title: 'Your bag', note: 'Two teas' }, {}] })
   })

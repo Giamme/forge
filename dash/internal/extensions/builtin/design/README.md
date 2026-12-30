@@ -8,6 +8,9 @@ A board is a folder of the project, `design/boards/<board>/`: `board.json`, a wh
 format's schemas and its check are in `dash/internal/boards` (`forge dash board schema|check`), and `starter/`
 holds the sheets that a new board begins with, the same as `forge dash board new` writes.
 
+`design/system/` is the project's one design system: a board of `"kind": "system"`, so all that works on a board works on
+it. `design/captures/` is for what `forge screens capture` takes of a running app; git leaves it out.
+
 ## How it is built
 
 Plain ES modules with no build step, on the kit (`~kit/`). Three layers, each of which knows only those under
@@ -41,6 +44,17 @@ Four rules hold it together:
   project's files and connect nowhere. The app has such a page say where it is and which link would leave the
   board (`dash/internal/server/live.js`), so Play follows it and no link breaks it.
 
+A board that uses the design system (`"system": true`) holds its files too, under `../../system/` (`SHARED` in
+`doc/board.js`), the one way out of a board's folder: `within` in `doc/edit.js` refuses every other. So a page, a token or a
+component of the system is a path like any other, a change of it is part of the step that makes it, and `at` alone knows
+which folder of the project a path is in. `board.tokenSheets` are the sheets with tokens, the weakest first. By a name,
+`fileOf` in `doc/home.js` finds the board's own component before the system's, and `homeOf` the sheet that dresses one.
+The copies on the project's other boards follow once the step is written (`doc/spread.js`), as a change that is no step
+there: it is taken back where it was made. `doc/system.js` has a board use the system, makes one of a board, and moves
+components there and back, all on a draft; what a draft cannot do, reading a system that the board does not use yet and
+copying pictures, comes before it (`board.meetSystem`, `share`). `view/system.js` is what a person does with it. A system
+without frames shows each component in one that is not written down (`stood` in `doc/board.js`) until somebody changes one.
+
 The board's fonts are files in `assets/` with an `@font-face` in the sheet of the tokens (`doc/fonts.js`). A
 shadow root does not load a font that a sheet inside it names, so `useFonts` in `view/frame.js` says those rules
 once more in the page's own sheet, with the addresses of the files.
@@ -57,7 +71,27 @@ An icon is said by its name, `<svg data-icon="truck">`: the tools draw its lines
 list (`doc/alike.js`), is picked together with Ctrl Alt A, and becomes copies of one component together.
 
 A component is a page with one element. When it changes, `refresh` in `doc/components.js` brings its markup to the copies,
-which keep what is their own. What it looks like stands in `components.css`, which every page with a copy links:
+which keep what is their own (`kept` in `doc/keeping.js`): the component is written anew for a copy, and what the copy says
+otherwise than the component did finds its place there. `doc/twins.js` pairs the elements, and the words, of two versions of a
+thing by what they have in common, wherever they went, and `doc/says.js` lists what a thing says. A list gets as many rows
+first as the copy has. What has no place is in the draft (`lostIn`), and `view/lost.js` or an AI's tool tells it. What
+dresses a copy that is detached goes to its page under classes of its own (`doc/apart.js`), for nothing to reach it.
+
+A slot, `data-slot="content"` (`doc/slots.js`), is a place in a component whose content is the copy's alone: everything that
+compares a copy with its component looks past it. `isGiven` says whether an element of a page is what a component gives it, and
+so nothing to put things beside; `view/slots.js` has what is let go over a copy go into its slot, and draws an empty one.
+
+`doc/copy.js` puts a copy beside its component (`besideOf`), and two things read that. `doc/properties.js` lists what can be set
+of a copy, as the markup and the rules say it, under the names that `components.json` (`doc/contract.js`) gives them, and sets
+one as an edit by hand would; `followElements` keeps those names on their elements when the component changes.
+`doc/differs.js` lists what a copy says otherwise, each with how to give it up and how to give it to the component. The pane
+of a copy is `view/filling.js`, that of a component `view/about.js`; `doc/telling.js` says a component in plain text.
+
+`doc/ready.js` makes a component of no element of a page: an empty box, or a ready part of `view/parts.js`, whose styles become
+rules. `doc/suggest.js` finds what would make good components (`suggestions`): things of one structure whose classes say that
+they are one, on all frames, without drawing any; `makeOfAll` in `doc/making.js` makes one of such a group.
+
+What a component looks like stands in `components.css`, which every page with a copy links:
 `doc/home.js` knows a component's rules by its *mark*, a class of its outer element that nothing else wears, and
 `doc/style.js` puts what its page is given there, held to that mark where a selector would find more. A variant is
 nothing but rules for it that ask for something more, `.button[data-kind="quiet"]`, and a copy that wears the same
@@ -104,6 +138,20 @@ element once (`still` in `view/shows.js`). On a long page that takes seconds, so
 order of CSS: layers, `z-index`, rows), and whether a point of the letters is really on them, with round corners, turns and what
 cuts them off. `isMeant` leaves alone what lies over a page for a reason.
 
+`reviewing` is the whole of it for one frame: the frame as it is drawn, then in the other scheme and, of a component, as each
+variant, on a view that nobody sees (`view/spare.js`, drawn in bits, too: `drawing` in `view/frame.js`). `view/states.js` puts one
+of all that look alike in a state that some rule has for it, measures and takes it out again within one step, so that no
+picture falls in between. What has nothing to do with how a page is laid out needs no view and stands in `doc/`, for a check that
+runs without the app: `spoken.js` (names, labels, headings, ids, landmarks, dialogs, tables), `pages.js` (what the files lack),
+`slips.js` (CSS that no browser takes, with the nearest right word) and `health.js` (the design system), on `hues.js` (colours as
+numbers, OKLab), `values.js` (what is written out, and which token says it) and `only.js` ("Our system only").
+
+A finding is `{id, frame, keys, title, text, grave, as, mend}`. Its `id` is made of what it is about (`idOf` in `doc/found.js`), so
+it is the same the next time, and `mend.work(draft, keys)` sees to it, for the press in the pane and for the tool `mend` alike
+(`ai/review.js`). `mend.takes` marks a mend that takes something away or is for somebody to want: `mendAll` has it only when it is
+named. `folded` leaves out of a copy what its component's page says, and `together` says once what several frames of a page have in
+common.
+
 What holds a free thing where it is, its left, its right, both or the middle, is read from `left`, `right`, its size and its
 margins (`pinOf` in `doc/box.js`), as a person or an AI wrote them; `setPin` says another one so that the thing does not move,
 and `shift`, `resize` and `setSizing` keep it. `view/pins.js` has the two lists and the dashed lines.
@@ -124,10 +172,11 @@ writer likes: `view/letters.js` asks the browser, `doc/faces.js` writes. Bold an
 into the page with what was typed. A colour and a link are steps of the board: the writing ends for one and goes on with
 the same words chosen, so Ctrl Z takes it back from within the words. Where an element puts what is in it in a row, such as
 a button with an icon, its words go into one `<span>` as soon as some of them have a face, else each piece would be a thing
-of that row; `follow` in `doc/components.js` and `say` in `ai/change.js` know such a `<span>` for the words it holds.
+of that row; `asWords` in `doc/keeping.js` and `say` in `ai/change.js` know such a `<span>` for the words it holds.
 
-`doc/swap.js` puts another icon in the place of one, or a copy of another component in the place of a copy: `saysOf` lists
-what a copy says, `pair` finds each thing its place in the other one, and what has none is answered, for an AI to be told.
+`doc/swap.js` puts another icon in the place of one, or a copy of another component in the place of a copy: `saysOf`
+(`doc/says.js`) lists what a copy says, `pair` finds each thing its place in the other one, and what has none is answered, to be
+told. A slot of the same name takes over what was in it. `mergeComponents` does so for all copies of one.
 `view/swap.js` is the panel. What it shows of a thing that is pointed at is a draft (`studio.preview`), so nothing is
 written before a press.
 

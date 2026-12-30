@@ -4,6 +4,7 @@
 import { html, live, nothing, render, repeat } from '../~kit/html.js'
 import { addressOf, within } from '../doc/edit.js'
 import { apartWords, colorWords, faceOf, lineLink, linkWords, plainWords, wordsAt } from '../doc/faces.js'
+import { isHome } from '../doc/framing.js'
 import { resolve } from '../doc/tokens.js'
 import { hexed } from './fields.js'
 import { holderOf, partIn, placeIn, rangeIn, rangeOf } from './letters.js'
@@ -299,7 +300,7 @@ export class Chosen {
     const { studio, at, find } = this
     const words = find.trim()
     const now = at.link && within(at.file, at.link)
-    const frames = studio.board.frames.filter((frame) => !frame.file.startsWith('components/') && `${frame.title ?? ''} ${frame.id}`.toLowerCase().includes(words.toLowerCase()))
+    const frames = studio.board.frames.filter((frame) => !isHome(frame) && `${frame.title ?? ''} ${frame.id}`.toLowerCase().includes(words.toLowerCase()))
     const to = addressIn(words)
     const row = (i, icon, title, press, on = false) => html`<button type="button" class="row" data-tile tabindex=${stop(i)} aria-pressed=${on} @click=${press}><fd-icon name=${icon} size="14"></fd-icon><span>${title}</span></button>`
     const rows = [

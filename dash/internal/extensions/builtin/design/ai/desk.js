@@ -1,8 +1,8 @@
 // desk.js: the boards an AI works on. The background page has no canvas: a frame that a tool measures, checks or
 // photographs is drawn out of sight, just as the canvas draws it for a person.
-import { at, Board, boardsOf, FOLDER } from '../doc/board.js'
+import { at, Board, boardsOf, isShared, placeOf } from '../doc/board.js'
 import { contentHeight } from '../doc/box.js'
-import { componentsOf, fileOf, refreshAll } from '../doc/components.js'
+import { componentsOf, fileOf, lostIn, refreshAll } from '../doc/components.js'
 import { addressOf, inOrder, isLocked, lockIn, locksOf, refOf, setHeight, within } from '../doc/edit.js'
 import { fitted, follows, freed, grows, isHome, longer, ownSize, sidesOf } from '../doc/framing.js'
 import { libraryOf, meant, pathIn } from '../doc/library.js'
@@ -41,7 +41,8 @@ export class Desk {
     if (!board) {
       const all = await boardsOf(call)
       const open = (await this.picked(call))?.board
-      board = all.find((one) => one.name === open)?.name ?? (all.length === 1 ? all[0].name : null)
+      const own = all.filter((one) => !one.system)
+      board = all.find((one) => one.name === open)?.name ?? (own.length === 1 ? own[0].name : own.length ? null : (all[0]?.name ?? null))
       if (!board) throw new Error(all.length ? `Say which board: ${all.map((one) => one.name).join(', ')}.` : 'This project has no design board yet: new_board makes one.')
     }
     const key = `${project.root}\n${board}`
@@ -130,12 +131,13 @@ class Sheet {
     const { frames } = this.board
     if (COMPONENT.test(name)) {
       const { name: own } = wantedComponent(this.board, name)
-      const frame = frames.find((f) => f.file === fileOf(own))
+      const file = fileOf(own, this.board)
+      const frame = frames.find((f) => f.file === file)
       if (!frame && placed) throw new Error(`The component ${own} has a page, but no frame on the board: this goes for frames.`)
-      return frame ?? { id: name, title: `the component ${own}`, file: fileOf(own), x: 0, y: 0, width: 640, height: 480 }
+      return frame ?? { id: name, title: `the component ${own}`, file, x: 0, y: 0, width: 640, height: 480 }
     }
     const words = String(name).toLowerCase()
-    const found = this.board.frame(name) ?? frames.find((f) => f.title?.toLowerCase() === words || f.file === name || `${FOLDER}/${this.board.name}/${f.file}` === name)
+    const found = this.board.frame(name) ?? frames.find((f) => f.title?.toLowerCase() === words || f.file === name || placeOf(this.board.name, f.file) === name)
     if (found) return found
     throw new Error(`There is no frame ${name} on ${this.board.name}. ${list(frames.map((f) => f.id), 'The frames are', 'It has none yet: add_frame makes one')}`)
   }
@@ -186,8 +188,9 @@ class Sheet {
   // ---- the project's own pictures and typefaces
 
   // take copies files of the project into the board, which shows only what is in its folder: by what an AI calls them. It
-  // answers the paths they have there, and says which it took and which it could not tell apart.
-  async take(names) {
+  // answers the paths they have there, and says which it took and which it could not tell apart. into is the page that is to
+  // show them: for one of the design system they go there.
+  async take(names, into = '') {
     const { board, call, project } = this
     const [paths, says] = [new Map(), []]
     const asked = new Map([...names].map((name) => [name, pathIn(name, project.root)]).filter(([, path]) => path))
@@ -199,11 +202,11 @@ class Sheet {
       if (found.length === 1) files.set(name, found[0])
       else if (found.length) says.push(`${name} may be ${list(found.map((one) => one.path), '', '').trim()} Say which one, by its path.`)
     }
-    const { names: here, added } = await takeIn({ board, bridge: call, follow: () => board.follow() }, [...new Set(files.values())])
+    const { names: here, added } = await takeIn({ board, bridge: call, follow: () => board.follow() }, [...new Set(files.values())], into)
     this.come.push(...added)
     for (const [name, { path }] of files) if (here.has(path)) paths.set(name, here.get(path))
     const told = new Map([...files.values()].filter(({ path }) => here.has(path)).map(({ path }) => [path, here.get(path)]))
-    if (told.size) says.unshift(`In the board's folder now: ${[...told].map(([path, own]) => `${path} as ${own}`).join(', ')}.`)
+    if (told.size) says.unshift(`In the ${isShared(into) ? 'design system' : 'board'}'s folder now: ${[...told].map(([path, own]) => `${path} as ${own}`).join(', ')}.`)
     return { paths, says }
   }
 
@@ -215,7 +218,7 @@ class Sheet {
       if (!this.board.assets.some(({ path }) => path === within(file, address))) strange.add(address)
       return address
     })
-    const { paths, says } = await this.take(strange)
+    const { paths, says } = await this.take(strange, file)
     return { said: paths.size ? say((address) => (paths.has(address) ? addressOf(file, paths.get(address)) : address)) : said, says }
   }
 
@@ -297,7 +300,7 @@ class Sheet {
   }
 
   // commit makes a draft what the board says, as one step in the AI's name, once it is written, and shows the
-  // person what changed. touched are {frame, keys}; all is for a change of the whole board. It answers {grown},
+  // person what changed. touched are {frame, keys}; all is for a change of the whole board. It answers {grown, lost, away},
   // or null when nothing changed.
   async commit(draft, title, touched = [], all = false) {
     draft.assets.push(...this.come)
@@ -305,17 +308,20 @@ class Sheet {
     sweep(draft)
     await this.keepUp(draft)
     const grown = await this.grow(draft)
+    const { spread } = this.board
     const done = this.board.commit(draft, { title: title.slice(0, 80), by: this.by })
     if (!done) return null
     this.come = []
     await done.saved
+    // As long as the call goes on, the files of its project can be written.
+    const away = this.board.spread === spread ? [] : await this.board.spread
     const marks = touched.flatMap(({ frame: { id }, keys = [] }) => {
       const frame = this.board.frame(id)
       const page = frame && this.board.page(frame.file)
       return frame ? [{ frame: id, refs: page ? inOrder(page, keys).slice(0, 12).map((node) => refOf(page, node)) : [] }] : []
     })
     this.tell(title, marks, { all })
-    return { grown }
+    return { grown, lost: lostIn(draft), away }
   }
 
   // tell has the page of the extension, if it is open, take in what was done and show where. all is for a change of the

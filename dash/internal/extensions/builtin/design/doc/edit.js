@@ -2,10 +2,11 @@
 // (board.js). The canvas, the layers, the keys and the AI's tools all do it through here.
 import { Page, classes, cut, elements, find, insert, inside, isText, outer, parse, place, replace, setAttr, setInner, takes, texts, unwrap, value, walk, wrap } from './markup.js'
 import { inHtml, leads } from './addresses.js'
-import { slug, unique } from './board.js'
+import { isShared, SHARED, slug, unique } from './board.js'
 import { gridFor } from './grid.js'
 import { nameIn, rootOf } from './home.js'
 import { ownIds } from './ids.js'
+import { systemSheets } from './links.js'
 import { clip } from './text.js'
 
 // ---- saying what an element is
@@ -68,12 +69,16 @@ function tally(page) {
   if (counts) return counts
   counts = new Map()
   const add = (selector) => counts.set(selector, (counts.get(selector) ?? 0) + 1)
+  const before = new Map() // an element -> how many of each tag it has held so far: a list may have thousands of rows
   for (const node of walk(page.body)) {
     if (node.type !== 'element') continue
     add(node.tag)
     if (value(node, 'id')) add(`#${value(node, 'id')}`)
     const names = new Set(classes(node))
-    const at = names.size && node.parent ? like(node).indexOf(node) + 1 : 1
+    if (!before.has(node.parent)) before.set(node.parent, new Map())
+    const held = before.get(node.parent)
+    const at = (held.get(node.tag) ?? 0) + 1
+    held.set(node.tag, at)
     for (const name of names) {
       add(`.${name}`)
       add(`.${name}:nth-of-type(${at})`)
@@ -271,7 +276,7 @@ ${links.map((path) => `    <link rel="stylesheet" href="../${path}" />\n`).join(
 export function addFrame(draft, { title, width, height, x, y, file, html, note, guides, grid, index }) {
   const id = frameId(draft, title)
   const path = file ?? frameFile(draft, title)
-  if (!file || html !== undefined) draft.write(path, html ?? blank(title, ['tokens.css', 'components.css'].filter((p) => draft.text(p) !== null)))
+  if (!file || html !== undefined) draft.write(path, html ?? blank(title, [...systemSheets(draft), ...['tokens.css', 'components.css'].filter((p) => draft.text(p) !== null)]))
   const spot = x === undefined ? spotFor(draft, { width, height }) : { x, y }
   draft.addFrame({ id, title, file: path, x: spot.x, y: spot.y, width, height, note, guides, grid }, index)
   return id
@@ -381,8 +386,13 @@ export function replaceWith(draft, file, key, html) {
   draft.edit(file, replace(page.text, page.node(key), clean(html)))
 }
 
-// addressOf is how one page of a board says where another one is.
+// addressOf is how one page of a board says where another one is. The design system, which other boards use too, says nothing of
+// what is this board's own.
 export function addressOf(from, to) {
+  if (isShared(from) && !isShared(to)) throw new Error(`The design system cannot use ${to}, which is this board’s own: bring that into the design system first`)
+  return wayTo(from, to)
+}
+function wayTo(from, to) {
   const a = from.split('/').slice(0, -1)
   const b = to.split('/')
   while (a.length && b.length > 1 && a[0] === b[0]) {
@@ -394,24 +404,27 @@ export function addressOf(from, to) {
 
 // isUsed says whether a page or a stylesheet of a board loads a file of it: a picture, a font.
 export function isUsed(board, path) {
-  const names = new Set([path, path.split('/').map(encodeURIComponent).join('/')])
   const loads = (text, name) => text.split(name).slice(0, -1).some((before) => !/[\w.%-]$/.test(before))
-  return [...board.texts].some(([file, text]) => /\.(html|css)$/.test(file) && [...names].some((name) => loads(text, name)))
+  return [...board.texts].some(([file, text]) => {
+    if (!/\.(html|css)$/.test(file) || (isShared(file) && !isShared(path))) return false
+    const names = isShared(file) ? [path.slice(SHARED.length)] : [path]
+    return names.flatMap((name) => [name, name.split('/').map(encodeURIComponent).join('/')]).some((name) => loads(text, name))
+  })
 }
 
-// within gives the path in the board that an address in one of its files leads to; null when it leads out.
+// within gives the path in the board that an address in one of its files leads to; null when it leads out. A file of the
+// project's design system has one too (SHARED of board.js).
 export function within(from, address) {
   const plain = address.trim()
   if (!plain || /^([a-z][a-z0-9+.-]*:|\/|#)/i.test(plain)) return null
   const parts = from.split('/').slice(0, -1)
   for (const part of plain.replace(/[?#].*$/, '').split('/')) {
-    if (part === '..') {
-      if (!parts.length) return null
-      parts.pop()
-    } else if (part && part !== '.') parts.push(part)
+    if (part === '..' && parts.length && parts.at(-1) !== '..') parts.pop()
+    else if (part && part !== '.') parts.push(part)
   }
   try {
-    return decodeURIComponent(parts.join('/'))
+    const path = decodeURIComponent(parts.join('/'))
+    return /(^|\/)\.\.(\/|$)/.test(isShared(path) ? path.slice(SHARED.length) : path) ? null : path
   } catch {
     return null
   }

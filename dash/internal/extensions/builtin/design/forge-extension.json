@@ -97,8 +97,14 @@
   "background": "background.html",
   "permissions": {
     "runs": "read",
+    "programs": [
+      "forge",
+      "git"
+    ],
     "folders": [
-      "design/boards"
+      "design/boards",
+      "design/system",
+      "design/captures"
     ],
     "files": {
       "read": [
@@ -114,6 +120,107 @@
         "ttf",
         "otf"
       ]
+    }
+  },
+  "actions": {
+    "capture": {
+      "title": "Take the screens of a running app into design/captures",
+      "run": [
+        "forge",
+        "screens",
+        "capture",
+        "--json",
+        "--name={name}",
+        "--url={url}",
+        "--routes={routes}",
+        "--widths={widths}",
+        "--schemes={schemes}",
+        "--{data}",
+        "--{start}",
+        "--{look}"
+      ],
+      "fields": {
+        "name": {
+          "title": "What the pictures are called",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "url": {
+          "title": "Where the app runs, such as http://localhost:5173",
+          "pattern": "^https?://[^\\s\\x00-\\x1f\"'<>\\\\]{1,900}$"
+        },
+        "routes": {
+          "title": "Which screens, with commas between; none for those that it finds",
+          "pattern": "^(/[^\\s\\x00-\\x1f,]*(,/[^\\s\\x00-\\x1f,]*)*)?$"
+        },
+        "widths": {
+          "title": "How wide, in pixels, with commas between",
+          "pattern": "^[1-9][0-9]{2,3}(,[1-9][0-9]{2,3}){0,7}$"
+        },
+        "schemes": {
+          "title": "In the light, in the dark, or both",
+          "pattern": "^(light|dark|light,dark)$"
+        },
+        "data": {
+          "title": "keep-data for names and amounts as they are, json for made-up ones",
+          "pattern": "^(keep-data|json)$"
+        },
+        "start": {
+          "title": "start to start the app first; json when it runs",
+          "pattern": "^(start|json)$"
+        },
+        "look": {
+          "title": "visible for a browser window to sign in with, json for none",
+          "pattern": "^(visible|json)$"
+        }
+      },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 600
+    },
+    "head": {
+      "title": "Find the commit that the project is at",
+      "run": [
+        "git",
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        "HEAD"
+      ],
+      "cwd": "project"
+    },
+    "changed": {
+      "title": "List the files that changed since a commit",
+      "run": [
+        "git",
+        "--no-optional-locks",
+        "diff",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--name-only",
+        "--no-renames",
+        "--relative",
+        "-z",
+        "{commit}",
+        "--"
+      ],
+      "fields": {
+        "commit": {
+          "title": "Commit",
+          "pattern": "^[0-9a-f]{7,64}$"
+        }
+      },
+      "cwd": "project",
+      "timeout": 60
+    },
+    "author": {
+      "title": "Find what git calls you, to sign your notes",
+      "run": [
+        "git",
+        "config",
+        "--get",
+        "user.name"
+      ],
+      "cwd": "project"
     }
   },
   "capabilities": [
@@ -939,7 +1046,7 @@
     },
     "arrange": {
       "title": "Arrange the frames",
-      "description": "Puts the frames in rows, with even room between them: a row for each flow, its screens in the order one meets them. Frames you leave out go to a last row.",
+      "description": "Puts the frames in rows, with even room between them: a row for each flow, its screens in the order one meets them. Frames that you do not name stay where they are, but for those that would lie in the rows: they give way, and the answer says so.",
       "handler": "page",
       "input": {
         "type": "object",
@@ -963,6 +1070,10 @@
             },
             "minItems": 1,
             "maxItems": 60
+          },
+          "rest": {
+            "type": "boolean",
+            "description": "Whether all the frames that you do not name go to a last row"
           }
         },
         "required": [
@@ -1208,7 +1319,7 @@
     },
     "check": {
       "title": "Check a design",
-      "description": "What a reviewer would say: words that are hard to read on their ground or lie under something else, what sticks out or is too small to press, fields without a label, pictures and links that lead nowhere, colours without a token. Run it before you say that you are done.",
+      "description": "What a reviewer would say, of each frame in the light and in the dark, of what is under the pointer, has the focus or is off, and of a component as each of its variants: words that are hard to read, what sticks out, is covered or too small to press, buttons, fields and dialogs without a name, headings out of order, links that lead nowhere, CSS that no browser takes. Without a frame also how well the board goes by its design system. Each finding has a name in brackets, [k3f9z], and says its mend where it has one. Run it before you say that you are done.",
       "handler": "page",
       "input": {
         "type": "object",
@@ -1226,6 +1337,52 @@
           }
         }
       }
+    },
+    "mend": {
+      "title": "Mend what the check found",
+      "description": "Sees to what check found, by the names it gave, as one step: the same as the user's press in the pane. It checks again and answers what is mended, what is left and what is new. \"all\" is all that has a mend, but for those that take something away, such as tokens nobody uses: name these.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "type": "string",
+            "description": "The board, by its name. Left out: the one the user has open, or the only one",
+            "maxLength": 80
+          },
+          "frame": {
+            "type": "string",
+            "description": "Only what is on this frame, by its id, title or file; component:<name> for the page of a component. Left out: wherever it is found",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "ids": {
+            "type": [
+              "array",
+              "string"
+            ],
+            "description": "The names of the findings, such as [\"k3f9z\", \"0ab2c\"], or \"all\"",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12
+            },
+            "minItems": 1,
+            "maxItems": 200,
+            "minLength": 1,
+            "maxLength": 12
+          },
+          "title": {
+            "type": "string",
+            "description": "What you did, in two to five words, for the history of the board: \"Quieter header\"",
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "ids"
+        ]
+      },
+      "changes": "document"
     },
     "notes": {
       "title": "Read the notes",

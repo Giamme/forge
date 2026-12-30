@@ -195,6 +195,7 @@ export class FrameView {
     this.onTheWay = new WeakMap() // a picture that is not there yet -> the size it has until then
     this.came = 0 // how often something came that the page was drawn without, and moved what is around it
     this.moves = null // is told of that, set by who draws something over the page
+    this.later = null // while the page is drawn in bits (drawing): what of it is still to be made
     const comes = ({ target }) => this.onTheWay.has(target) && this.onTheWay.get(target) !== sizeOf(target) && this.arrived()
     for (const name of ['load', 'error']) this.root.addEventListener(name, comes, true) // these do not go up by themselves
   }
@@ -251,6 +252,26 @@ export class FrameView {
     Object.assign(this, { board, file, page, dark, guise, stamp: board.assets, drawn: { size, uses: this.uses } })
     this.settle()
     for (const image of this.view.querySelectorAll('img')) if (!image.complete || !image.naturalWidth) this.onTheWay.set(image, sizeOf(image))
+  }
+
+  // drawing does so in bits, for a view that nobody looks at: a long page takes too long to be made in one go. It yields wherever
+  // it may be interrupted (soon.js). What is not drawn to its end is drawn from the start the next time.
+  *drawing(board, file, env) {
+    this.later = []
+    let isDone = false
+    try {
+      this.draw(board, file, env)
+      const [rest] = this.later
+      this.later = null
+      if (rest) {
+        yield* this.filling(...rest)
+        this.settle()
+      }
+      isDone = true
+    } finally {
+      this.later = null
+      if (!isDone) this.page = this.drawn = null
+    }
   }
 
   // arrived is once a picture or a typeface has come late: whoever measured the page before does so again.
@@ -358,7 +379,7 @@ export class FrameView {
   // fill gives an element what its tag holds in the file.
   fill(el, node, tools) {
     if (node.key === this.written) return
-    const { page } = tools
+    if (this.later) return void this.later.push([el, node, tools])
     const texts = [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE)
     const nodes = []
     for (const child of EMPTY.has(node.tag) || BOXES.has(node.tag) ? [] : childrenOf(node)) {
@@ -367,15 +388,29 @@ export class FrameView {
         this.fill(kid, child, tools)
         nodes.push(kid)
       } else if (child.type === 'text') {
-        let text = decode(page.text.slice(child.start, child.end))
-        // The line these start on is not part of what they say.
-        if (!nodes.length && /^(pre|textarea|listing)$/.test(node.tag)) text = text.replace(/^\r?\n/, '')
+        const text = wordsOf(tools.page, node, child, !nodes.length)
         const said = texts.shift() ?? document.createTextNode('')
         if (said.data !== text) said.data = text
         nodes.push(said)
       }
     }
     place(el, nodes)
+  }
+
+  // filling is that in bits, from nothing. A large element stands in its place before it is filled: so the browser, too, lays out
+  // a bit of the page at a time.
+  *filling(el, node, tools) {
+    el.replaceChildren()
+    for (const child of childrenOf(node)) {
+      if (child.type === 'element') {
+        const kid = this.element(child, tools)
+        const isWhole = EMPTY.has(child.tag) || BOXES.has(child.tag) || isSmall(child)
+        if (isWhole) this.fill(kid, child, tools)
+        el.append(kid)
+        if (!isWhole) yield* this.filling(kid, child, tools)
+      } else if (child.type === 'text') el.append(wordsOf(tools.page, node, child, !el.hasChildNodes()))
+      yield null
+    }
   }
 
   // settle does what a window does for its page: the ground of html, or of the body, fills it, the body's
@@ -415,8 +450,9 @@ export class FrameView {
     // Nothing white under a plain ground: it would come through along the edges of a page that is drawn smaller.
     this.ground.style.backgroundColor = !drawn && /^rgb\(/.test(backgroundColor) ? backgroundColor : ''
     this.mark(keys.body, 'through', html.overflow === 'visible' && body.overflow !== 'visible')
-    // What lets something through would be there twice, on the ground and on the element.
-    if (!drawn && /^rgb\(|^rgba\(.*, 0\)$/.test(backgroundColor)) return
+    // What lets something through would be there twice, on the ground and on the element. And past the frame of a component,
+    // which is no window, nothing of its page is to be seen but the component.
+    if (!drawn && !nameIn(this.file) && /^rgb\(|^rgba\(.*, 0\)$/.test(backgroundColor)) return
     this.kept = { key: keys[from], 'background-color': backgroundColor, 'background-image': backgroundImage }
     this.mark(keys[from], 'ground', true)
   }
@@ -560,6 +596,20 @@ export class FrameView {
 }
 
 const scopedTexts = new Map() // text -> Map(key -> {css, fonts})
+
+// isSmall says that an element and all that it holds are made in no time.
+const isSmall = (node, most = 40) => {
+  let n = 0
+  for (const _ of walk(node)) if (++n > most) return false
+  return true
+}
+
+// wordsOf are the words of a text as its page shows them; isFirst says that nothing stands before it in its element. The line that
+// some elements start on is not part of what they say.
+function wordsOf(page, { tag }, { start, end }, isFirst) {
+  const words = decode(page.text.slice(start, end))
+  return isFirst && /^(pre|textarea|listing)$/.test(tag) ? words.replace(/^\r?\n/, '') : words
+}
 
 // worn are the attributes of a page's root in the dark, where the tokens have it by an attribute or a class
 // there: a script of the product sets it, and none runs here.
