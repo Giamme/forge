@@ -671,6 +671,29 @@ describe('the tool mesh', () => {
     expect((await own.body()).points).toEqual((await scene.body()).points.map((n) => expect.closeTo(n, 9)))
   })
 
+  // A quarter turn about z has the body's right look up in the scene, and it is twice as large there.
+  it.each([
+    [{ kind: 'extrude', select: UP, through: [[10, 4, 0], [12, 6, 0]], size: 0.5 }, { kind: 'extrude', select: { facing: 'right' }, through: [[2, 0, 0], [3, -1, 0]], size: 0.5 }],
+    [{ kind: 'extrude', select: { near: [10, 2, 0] }, by: 2, bend: 45, to: 'left' }, { kind: 'extrude', select: { near: [1, 0, 0] }, by: 1, bend: 45, to: 'up' }],
+    [{ kind: 'inset', select: UP, by: 0.4, depth: -0.2 }, { kind: 'inset', select: { facing: 'right' }, by: 0.2, depth: -0.1 }],
+    [{ kind: 'bevel', select: { near: [12, 2, 0] }, width: 0.4 }, { kind: 'bevel', select: { near: [1, -1, 0] }, width: 0.2 }],
+    [{ kind: 'loopcut', near: [12, 0.5, 2], here: true }, { kind: 'loopcut', near: [0.25, -1, 1], here: true }],
+    [{ kind: 'knife', at: [10, 1, 0], way: 'up', keep: 'behind' }, { kind: 'knife', at: [0.5, 0, 0], way: 'right', keep: 'behind' }],
+    [{ kind: 'move', select: UP, by: [0, 1, 0], turn: [0, 30, 0], size: [1, 1, 2], about: [12, 2, 0] }, { kind: 'move', select: { facing: 'right' }, by: [0.5, 0, 0], turn: [30, 0, 0], size: [1, 1, 2], about: [1, -1, 0] }],
+    [{ kind: 'move', select: UP, size: [3, 1, 1], out: 0.2 }, { kind: 'move', select: { facing: 'right' }, size: [1, 3, 1], out: 0.1 }],
+    [{ kind: 'level', select: UP, way: [0, 1, 0], at: [10, 1, 0] }, { kind: 'level', select: { facing: 'right' }, way: 'right', at: [0.5, 0, 0] }],
+    [{ kind: 'circle', select: UP, radius: 1 }, { kind: 'circle', select: { facing: 'right' }, radius: 0.5 }],
+    [{ kind: 'slide', select: { near: [12, 2, 2], radius: 0.1 }, to: 'down' }, { kind: 'slide', select: { near: [1, -1, 1], radius: 0.05 }, to: 'left' }],
+    [{ kind: 'mirror', from: 'up', at: [10, 0.5, 0] }, { kind: 'mirror', from: 'right', at: [0.25, 0, 0] }],
+    [{ kind: 'solidify', by: 0.2 }, { kind: 'solidify', by: 0.1 }],
+  ])('has $kind told in the scene come to the same as in the body', async (inScene, inBody) => {
+    const turned = { ...BOX, position: [10, 0, 0], rotation: [0, 0, 90], scale: 2 }
+    const [one_, other] = [desk([turned]), desk([turned])]
+    await one_.mesh({ ops: [inScene] })
+    await other.mesh({ places: 'body', ops: [inBody] })
+    expect((await one_.body()).points).toEqual((await other.body()).points.map((n) => expect.closeTo(n, 6)))
+  })
+
   it('changes nothing when one of the ops cannot be done, and says which and why', async () => {
     const lab = desk([{ ...BOX, position: [0, 1, 0] }])
     await lab.mesh({ ops: [{ kind: 'inset', select: UP, by: 0.5 }] })
