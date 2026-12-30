@@ -8,7 +8,7 @@ import { placeOf } from './calling.js'
 import { found, readCapture } from './capture.js'
 import { refreshAll } from './components.js'
 import { addressOf } from './edit.js'
-import { ABOUT, baseOf, bytesOf, LARGEST, knownOf, originOf, remembered, sizeOf, sourceFor } from './landing.js'
+import { ABOUT, baseOf, bytesOf, LARGEST, knownOf, originOf, pictureFor, remembered, sizeOf, sourceFor } from './landing.js'
 import { Page } from './markup.js'
 import { pairsOf } from './pairing.js'
 import { changesOf, remark } from './remark.js'
@@ -34,7 +34,7 @@ const isOf = ({ url, state }, screen) => (screen.state ?? null) === state && pla
 // merged writes what became of the screens of a capture into a draft of the board. theirs is the set of the conflicts, by their
 // ids, that the app is to win, and words says whether what the texts say comes too. It answers {pages, conflicts, n, lost,
 // missing, about, files}.
-async function merged(board, draft, capture, { pages, about }, { theirs = new Set(), words = true } = {}) {
+async function merged(board, draft, capture, { pages, about }, { theirs = new Set(), words = true, ending } = {}) {
   const { data } = capture
   const all = pages.map((page) => ({ ...page, screen: data.screens.find((screen) => isOf(page, screen)) }))
   const wanted = all.filter(({ screen }) => screen)
@@ -91,7 +91,7 @@ async function merged(board, draft, capture, { pages, about }, { theirs = new Se
       const source = { ...frame.source, ...sourceFor(now, data) }
       // One that is as high as it came follows the page.
       draft.set(frame.id, { ...(was?.height === frame.height && height !== frame.height && { height }), source })
-      const picture = view.picture ? `imported/${frame.id}${/\.\w+$/.exec(view.picture)[0]}` : null
+      const picture = pictureFor(frame.id, view, ending)
       if (picture) result.pictures.set(picture, view.picture)
       result.about.frames[frame.id] = { ...was, match: view.match, ...(picture && { picture }), height }
     }
@@ -113,14 +113,14 @@ export async function compareAgain(board, { read }, { frames = null, theirs, wor
 }
 
 // bringAgain does it, as one step: {step, n, conflicts, lost, missing}. step is null where nothing changed anywhere.
-export async function bringAgain(board, { read, bytes }, { frames = null, theirs, words, how = {}, by = 'you' } = {}) {
+export async function bringAgain(board, { read, bytes, picture = bytes, ending }, { frames = null, theirs, words, how = {}, by = 'You' } = {}) {
   await board.follow()
   const capture = await readCapture(read)
   const again = await againOf(board, frames)
-  const probe = await merged(board, board.draft(), capture, again, { theirs, words })
+  const probe = await merged(board, board.draft(), capture, again, { theirs, words, ending })
   const there = new Set(board.assets.map(({ path }) => path))
   const files = await bytesOf(new Map(probe.assets.filter((path) => !there.has(path)).map((path) => [path, path])), bytes)
-  const pictures = await bytesOf(probe.pictures, bytes)
+  const pictures = await bytesOf(probe.pictures, picture)
   const added = []
   try {
     for (const [path, data] of files) {
@@ -132,7 +132,7 @@ export async function bringAgain(board, { read, bytes }, { frames = null, theirs
     await board.readAside(ABOUT)
     const draft = board.draft()
     draft.assets.push(...added)
-    const result = await merged(board, draft, capture, again, { theirs, words })
+    const result = await merged(board, draft, capture, again, { theirs, words, ending })
     draft.write(ABOUT, remembered(again.text, result.about, capture.data, { ...again.run, from: undefined, at: undefined, commit: undefined, ...how }))
     const titles = result.pages.filter(({ isSame }) => !isSame).map(({ title }) => title)
     const done = board.commit(draft, { title: titles.length === 1 ? `Bring in ${titles[0]} again` : `Bring in ${titles.length || result.pages.length} screens again`, by })

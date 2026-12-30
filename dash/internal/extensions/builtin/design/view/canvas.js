@@ -81,6 +81,7 @@ export class Canvas {
     this.layer = make('over')
     el.replaceChildren(this.world, this.surface, this.layer)
     this.shown = new Map() // frame id -> {frame, host, view}
+    this.marksOf = () => nothing // what else stands beside a frame's name, set by the page (source.js)
     // The frames' names stand over them.
     this.stage = stage(el, this.world, { least: 0.02, most: 32, padding: 64, head: NAME, about: () => this.around(), changed: (_, glides) => this.moved(glides) })
     this.surface.addEventListener('pointerdown', (event) => this.down(event))
@@ -552,6 +553,7 @@ export class Canvas {
         ${guise ? html`<small>${calledGuise(guise)}</small>` : nothing}
         ${sized ? html`<small>${frame.width} × ${frame.height}</small>` : nothing}
       </button>
+      ${this.marksOf(frame)}
       ${mark ? keyed(mark.id, html`<b class="by">${mark.by}</b>`) : nothing}
     </div>`
   }

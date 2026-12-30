@@ -21,16 +21,20 @@ import { copy, paste, pictures } from './view/clipboard.js'
 import { command, COMMANDS, press, remove, TOOLS } from './view/commands.js'
 import { ofComponent } from './view/component.js'
 import { bringFonts } from './view/fonts.js'
+import { FromApp } from './view/from-app.js'
 import { newFrame, placeAt } from './view/gestures.js'
 import { openHelp } from './view/help.js'
 import { Inspector } from './view/inspector.js'
 import { Layers } from './view/layers.js'
 import { entryOf, menuOf } from './view/menu.js'
 import { Notes } from './view/notes.js'
+import { hasOften, openOften } from './view/often.js'
 import { Pane } from './view/pane.js'
 import { bringPictures, placePictures, placeTheirs, swapPicture } from './view/pictures.js'
 import { Play } from './view/play.js'
+import { Again } from './view/resync.js'
 import { soon } from './view/soon.js'
+import { Code } from './view/source.js'
 import { Studio } from './view/studio.js'
 import { Swap } from './view/swap.js'
 import { canMake, canUse, make, use } from './view/system.js'
@@ -57,9 +61,13 @@ const layers = new Layers(studio, tabs.layers)
 const notes = new Notes(studio, tabs.notes, $('thread'))
 const lists = { layers, notes, assets: new Assets(studio, tabs.assets), tokens: new Tokens(studio, tabs.tokens) }
 const pane = new Pane(studio)
-const inspector = new Inspector(studio, $('right'), { components: ofComponent(studio), board: () => pane.draw() })
+const again = new Again(studio, { done: () => studio.attempt(() => code.look(true)) })
+const code = new Code(studio, { again: again.open }) // what the frames stand for in the project
+canvas.marksOf = code.mark
+const inspector = new Inspector(studio, $('right'), { components: ofComponent(studio), board: () => pane.draw(), code: (frame) => code.part(inspector, frame) })
 const swap = new Swap(studio)
-const boards = new Boards(studio, $('nothing'), { open: (name) => openBoard(name), tab: (name) => ownTab(name) })
+const boards = new Boards(studio, $('nothing'), { open: (name) => openBoard(name), tab: (name) => ownTab(name), bring: () => fromApp.open() })
+const fromApp = new FromApp(studio, { go: (name) => toBoard(name), often: () => studio.attempt(() => (code.look(true), openOften(studio, { quiet: true }))) })
 const play = new Play(studio, $('play'), parts.app)
 const theirs = new Theirs(studio, { open: (name) => toBoard(name), wall: $('nothing') }) // what an AI does while a person looks on
 const sides = [...document.querySelectorAll('fd-pane-key')] // the left pane's and the right one's
@@ -145,6 +153,8 @@ function show(tab) {
   studio.draw()
 }
 
+const cameFromApp = (board) => board.frames.some(({ source }) => source?.url)
+
 function switcher(at) {
   const { board, readOnly, alone } = studio
   const names = (studio.boards ?? []).slice(0, 40)
@@ -153,7 +163,12 @@ function switcher(at) {
     null,
     { title: 'All boards', icon: 'layout-grid', run: toAll },
     { title: 'New board', icon: 'plus', disabled: readOnly, run: () => boards.ask() },
+    { title: 'Bring in your app', icon: 'app-window', disabled: readOnly, run: () => fromApp.open() },
     null,
+    ...(board.isSystem ? [] : [{ title: 'Bring in more screens', icon: 'images', disabled: readOnly, run: () => fromApp.open(board) }]),
+    ...(cameFromApp(board) ? [{ title: 'Bring all of them in again', icon: 'refresh-cw', disabled: readOnly, run: () => again.open() }] : []),
+    ...(hasOften(board) ? [{ title: 'See what comes back often', icon: 'copy-plus', disabled: readOnly, run: () => openOften(studio) }] : []),
+    ...(board.isSystem ? [] : [null]),
     ...(canUse(studio) ? [{ title: 'Use the design system', icon: 'blocks', disabled: readOnly, run: () => studio.attempt(() => use(studio)) }, null] : []),
     ...(canMake(studio) ? [{ title: 'Make its look the design system', icon: 'blocks', disabled: readOnly, run: () => studio.attempt(() => make(studio)) }, null] : []),
     ...(alone ? [] : [{ title: 'Open this board in a new tab', icon: 'panel-top', run: () => ownTab(board.name) }]),
@@ -218,7 +233,8 @@ const tell = soon(() => {
   const { board, alone } = studio
   once('title', { title: board?.title ?? null, home: !!board, dirty: studio.unsaved.size > 0, ...(alone && { document: alone.name }) }, forge.panel.set)
   once('actions', { actions: actions() }, forge.panel.actions)
-  const can = board ? COMMANDS.filter((c) => c.icon && c.when(studio)).slice(0, 64) : studio.boards && !studio.readOnly ? [{ id: 'new', title: 'New board' }] : []
+  const more = studio.boards && !studio.readOnly ? [{ id: 'bring', title: board && !board.isSystem ? 'Bring in more screens of your app' : 'Bring in your app' }, ...(board && cameFromApp(board) ? [{ id: 'again', title: 'Bring the screens in again' }] : [])] : []
+  const can = board ? [...more, ...COMMANDS.filter((c) => c.icon && c.when(studio))].slice(0, 64) : more.length ? [{ id: 'new', title: 'New board' }, ...more] : []
   once('commands', { commands: can.map(({ id, title }) => ({ id, title })) }, forge.commands.set)
   // What is only shown, such as an icon that is pointed at, is not on the board.
   if (!board?.over) once('chat', { chat: 'designer', items: about() }, forge.chat.context)
@@ -255,6 +271,8 @@ const run = (id) => {
   studio.editing?.end(true)
   if (id === 'home') return toAll()
   if (id === 'new') return boards.ask()
+  if (id === 'bring') return fromApp.open(studio.board && !studio.board.isSystem ? studio.board : null)
+  if (id === 'again') return again.open()
   if (id === 'run') return pane.run()
   const found = command(id)
   return found?.when(studio) && studio.attempt(() => found.run(studio))
@@ -411,6 +429,7 @@ async function toBoard(name, { frame: id = null, file = null, element = null } =
     studio.now()
     canvas.back(kept.views[`${studio.project.id}/${name}`])
     canvas.el.focus({ preventScroll: true })
+    code.look().catch(() => {}) // git may be slow, and nobody waits for that
   }
   const keyOf = (frame, element) => (element && canvas.viewOf(frame).find(element)[0]) || null
   const frame = studio.board.frame(id) ?? (file && studio.board.frames.find((one) => one.file === file))
@@ -525,6 +544,8 @@ forge.on('files.changed', ({ folder, paths = [] }) => {
 })
 forge.on('visible.changed', (now) => {
   ;({ visible } = now)
+  // Somebody may have gone on with the code meanwhile.
+  if (visible) code.look(true).catch(() => {})
   if (!visible || !studio.alone) return
   follow()
   listSoon()

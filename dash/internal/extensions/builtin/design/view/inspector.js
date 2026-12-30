@@ -69,7 +69,7 @@ const round = (n) => Math.round(n * 100) / 100
 const upper = (word) => word[0].toUpperCase() + word.slice(1)
 const lower = (words) => words[0].toLowerCase() + words.slice(1)
 export class Inspector {
-  constructor(studio, el, { components, board }) {
+  constructor(studio, el, { components, board, code = () => nothing }) {
     this.studio = studio
     this.el = el
     this.fields = new Fields(studio)
@@ -78,6 +78,7 @@ export class Inspector {
     this.classes = new Classes(studio)
     this.components = components // what is said of copies of a component, and of what stands on its own page (component.js)
     this.boardPane = board // what shows with nothing picked (check.js and the rest)
+    this.code = code // which code of the project a frame stands for (source.js)
     this.tab = 'look'
     this.open = new Set() // the groups that show each side by itself, and the sections opened
   }
@@ -704,6 +705,7 @@ export class Inspector {
         ${isHome && styled.length ? this.looks(styled) : nothing}
         ${!isHome && styled.length ? html`${studio.reachOf(one.id) ? html`<div class="where">${this.sizes(styled)}</div>` : nothing}${this.layout(styled, { holds: true })}${this.part('Text in it', () => this.text(false), { shut: 'text' })}${this.paints.fill({})}` : nothing}
         ${this.recolor.part()}
+        ${one ? this.code(one) : nothing}
         ${one ? this.page(one, board) : nothing}
       </div>
     `

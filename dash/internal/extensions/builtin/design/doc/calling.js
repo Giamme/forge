@@ -1,7 +1,7 @@
 // calling.js: what the screens of an app are called on a board, and what their parts are.
 import { domOf, found } from './capture.js'
 
-const routeOf = ({ route }) => route || '/'
+export const routeOf = ({ route }) => route || '/'
 // An app may have its addresses behind the #: /#/orders is /orders.
 function pathOf(route) {
   const [before, after = ''] = route.split('#')

@@ -110,10 +110,11 @@ export const originOf = (url) => {
 // shared one that goes on, or null. It answers
 //   texts     a Map(path -> text) of the files that are new
 //   shared    the text of the shared sheet that goes on, null where there is none
-//   files     the pictures and typefaces to copy, a Map(path on the board -> path in the capture)
+//   files     the pictures and typefaces to copy, a Map(path on the board -> path in the capture), and pictures those of the
+//             screens, which are kept beside the pages as they came
 //   frames, sections, about    what board.json and imported/about.json get
 //   left      what could not come, [{title, why}]
-function landed(made, data, { paths = [], ids = [], sections: areas = [], frames: known = [], sheet = null, links = [TOKENS], spot, canvas } = {}) {
+function landed(made, data, { paths = [], ids = [], sections: areas = [], frames: known = [], sheet = null, links = [TOKENS], spot, canvas, ending } = {}) {
   const taken = new Set([...paths, TOKENS, 'components.css', 'board.json', 'comments.json', 'components.json'].map((path) => path.toLowerCase()))
   const texts = new Map()
   const left = []
@@ -154,14 +155,14 @@ function landed(made, data, { paths = [], ids = [], sections: areas = [], frames
   if (all.length > room) left.push({ title: `${all.length - room} frames`, why: `a board has at most ${FRAMES}` })
   const names = new Set(ids)
   const isTaken = (set) => (one) => set.has(one)
-  const about = { pages: {}, frames: {} }
-  const files = new Map(made.assets.map((path) => [path, path]))
+  const about = { pages: {}, frames: {}, components: Object.fromEntries(made.pages.flatMap(({ screen }) => (screen.hints ?? []).filter(({ component, file }) => component && file).map(({ component, file }) => [component, file]))) }
+  const [files, pictures] = [new Map(made.assets.map((path) => [path, path])), new Map()]
   const frames = all.slice(0, room).map(({ page, width, height, x, y }) => {
     const id = unique(width === page.widths[0] ? page.name : `${page.name}-${width}`, isTaken(names))
     names.add(id)
     const view = page.views.find((one) => one.width === width)
-    const picture = view.picture ? `${BASE}${id}${/\.\w+$/.exec(view.picture)[0]}` : null
-    if (picture) files.set(picture, view.picture)
+    const picture = pictureFor(id, view, ending)
+    if (picture) pictures.set(picture, view.picture)
     about.frames[id] = said({ match: view.match, picture, height })
     if (page.base) about.pages[page.file] = said({ base: page.base, from: originOf(page.screen.url) || data.from, sheet: sheets[0], title: cut(page.screen.title, 200), widths: page.widths })
     return said({ id, title: page.title, file: page.file, x, y, width, height, page: canvas, source: sourceFor(page, data) })
@@ -172,8 +173,10 @@ function landed(made, data, { paths = [], ids = [], sections: areas = [], frames
     parts.add(id)
     return said({ id, ...one, page: canvas })
   })
-  return { texts, shared, sheets, files, frames, sections: marked, about, left, places }
+  return { texts, shared, sheets, files, pictures, frames, sections: marked, about, left, places }
 }
+// pictureFor is where the picture of a view is kept for a frame.
+export const pictureFor = (id, view, ending) => (view.picture ? `${BASE}${id}${ending ?? /\.\w+$/.exec(view.picture)[0]}` : null)
 const slugOf = (title) => title.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'part'
 // A sheet stands above the pages, so what it shows is at another address.
 const inOwn = (rules) => rules.map((rule) => (rule.item ? rule : rule.kind === 'at' ? { ...rule, text: inRoot(rule.text) } : { ...rule, decls: rule.decls.map((decl) => ({ ...decl, value: inRoot(decl.value) })) }))
@@ -188,7 +191,7 @@ const withTokens = (text, made) => {
 export function remembered(text, about, data, how) {
   const was = text ? JSON.parse(text) : { forge_design_import: 1, runs: [], pages: {}, frames: {} }
   const run = said({ from: data.from, at: data.at, commit: data.commit, framework: data.framework, ...how })
-  return `${JSON.stringify({ ...was, runs: [...(was.runs ?? []), run].slice(-20), pages: { ...was.pages, ...about.pages }, frames: { ...was.frames, ...about.frames } }, null, 2)}\n`
+  return `${JSON.stringify({ ...was, runs: [...(was.runs ?? []), run].slice(-20), pages: { ...was.pages, ...about.pages }, frames: { ...was.frames, ...about.frames }, components: { ...was.components, ...about.components } }, null, 2)}\n`
 }
 
 const putAll = async (bridge, name, files) => {
@@ -203,12 +206,16 @@ export const bytesOf = async (files, bytes) => {
   return all
 }
 
+// noneOf says why nothing came.
+const noneOf = ([first]) => new Error(first ? `${first.title} did not come: ${first.why}` : 'None of the screens came')
+
 // ---- a new board
 
 // bringNew makes a board of the screens of a capture and answers {name, notes, left}. into says where the tokens go: 'board', or
 // 'system' for the project's design system, which begins with them where there is none. read(path) and bytes(path) answer a text
-// and the bytes of a file of the capture's folder, only are the ids of the screens to bring, and how is what the capture was asked for.
-export async function bringNew(bridge, { read, bytes }, { title, about = '', into = 'board', only = null, how = {}, apart } = {}) {
+// and the bytes of a file of the capture's folder; picture(path) those of the picture of a screen, which may be of another kind
+// (ending). only are the ids of the screens to bring, and how is what the capture was asked for.
+export async function bringNew(bridge, { read, bytes, picture = bytes, ending }, { title, about = '', into = 'board', only = null, how = {}, apart } = {}) {
   const capture = await readCapture(read, only)
   const { data } = capture
   const isSystem = into === 'system'
@@ -216,23 +223,23 @@ export async function bringNew(bridge, { read, bytes }, { title, about = '', int
   const system = theirs.length ? await Board.open(bridge, SYSTEM) : null
   const made = convert(capture, { apart, known: system ? [system.text(TOKENS) ?? ''] : [], isOver: false })
   const links = [...(isSystem ? [`${SHARED}${TOKENS}`] : []), TOKENS]
-  const all = landed(made, data, { links })
-  if (!all.frames.length) throw new Error(all.left.length ? `${all.left[0].title} is too large for a board: ${all.left[0].why}` : 'None of the screens came')
-  const files = await bytesOf(all.files, bytes)
+  const all = landed(made, data, { links, ending })
+  if (!all.frames.length) throw noneOf([...capture.left, ...all.left])
+  const files = new Map([...(await bytesOf(all.files, bytes)), ...(await bytesOf(all.pictures, picture))])
   const own = await starters()
   if (isSystem) {
     const shown = new Set(assetsIn([...made.faces, ...made.tokens].map((rule) => cssOf([rule])).join('\n')))
     await putAll(bridge, SYSTEM, [...files].filter(([path]) => shown.has(path)))
     if (system) {
       await system.follow()
-      await system.change(`Tokens of ${title}`, 'you', (draft) => draft.write(TOKENS, withTokens(draft.text(TOKENS) ?? '', made)))
+      await system.change(`Tokens of ${title}`, 'You', (draft) => draft.write(TOKENS, withTokens(draft.text(TOKENS) ?? '', made)))
     } else await newSystem(bridge, { sheets: { tokens: tokensText(made), components: own.components } })
   }
   const texts = new Map([...all.texts, [ABOUT, remembered(null, all.about, data, how)]])
   const more = { frames: all.frames, ...(all.sections.length && { sections: all.sections }), start: all.frames[0].id }
   const tokens = isSystem ? putTokens(own.own, made.other) : tokensText(made)
   const name = await newBoard(bridge, { title, about, tokens, files, texts, more, system: isSystem, frame: null })
-  return { name, notes: made.notes, left: all.left }
+  return { name, notes: made.notes, left: [...capture.left, ...all.left] }
 }
 
 // ---- a board that is there
@@ -260,7 +267,7 @@ function relead(draft, places) {
 
 // bringOn brings the screens of a capture onto a board as one step, and answers {step, saved, frames, notes, left}. What it is
 // given is as for bringNew; canvas is the page of the board that they go to, and by who does it.
-export async function bringOn(board, { read, bytes }, { into = 'board', only = null, how = {}, apart, canvas, by = 'you' } = {}) {
+export async function bringOn(board, { read, bytes, picture = bytes, ending }, { into = 'board', only = null, how = {}, apart, canvas, by = 'You' } = {}) {
   const capture = await readCapture(read, only)
   const { data } = capture
   await board.follow()
@@ -283,12 +290,12 @@ export async function bringOn(board, { read, bytes }, { into = 'board', only = n
   const onCanvas = board.frames.filter((frame) => (frame.page ?? null) === (canvas ?? null) || (!frame.page && canvas === board.data.pages?.[0]?.id))
   const spot = { x: Math.min(0, ...onCanvas.map(({ x }) => x)), y: onCanvas.length ? Math.max(...onCanvas.map(({ y, height }) => y + height)) + APART.row + EDGE : 0 }
   const paths = [...board.texts.keys(), ...board.assets.map(({ path }) => path), ...Object.values(past.pages ?? {}).map(({ base }) => baseOf(base).html)]
-  const all = landed(made, data, { paths, ids: board.frames.map(({ id }) => id), sections: board.data.sections, frames: knownOf(board, capture.data.screens[0]), sheet: isOn ? { path: sheetPath, text: goesOn } : null, links: [...system, own], spot, canvas })
-  if (!all.frames.length) throw new Error(all.left.length ? `${all.left[0].title} did not come: ${all.left[0].why}` : 'None of the screens came')
+  const all = landed(made, data, { paths, ids: board.frames.map(({ id }) => id), sections: board.data.sections, frames: knownOf(board, capture.data.screens[0]), sheet: isOn ? { path: sheetPath, text: goesOn } : null, links: [...system, own], spot, canvas, ending })
+  if (!all.frames.length) throw noneOf([...capture.left, ...all.left])
 
   const there = new Set(board.assets.map(({ path }) => path))
   const shown = isSystem ? assetsIn(cssOf([...made.faces, ...made.tokens])).map((path) => [SHARED + path, path]) : []
-  const files = await bytesOf([...all.files, ...shown].filter(([path]) => !there.has(path)), bytes)
+  const files = new Map([...(await bytesOf([...all.files, ...shown].filter(([path]) => !there.has(path)), bytes)), ...(await bytesOf(all.pictures, picture))])
   const added = []
   try {
     for (const [path, data] of files) {
@@ -312,7 +319,7 @@ export async function bringOn(board, { read, bytes }, { into = 'board', only = n
     const n = new Set(all.frames.map(({ file }) => file)).size
     const done = board.commit(draft, { title: n === 1 ? `Bring in ${all.frames[0].title}` : `Bring in ${n} screens`, by })
     await done.saved
-    return { step: done.step, frames: all.frames.map(({ id }) => id), notes: made.notes, left: all.left }
+    return { step: done.step, frames: all.frames.map(({ id }) => id), notes: made.notes, left: [...capture.left, ...all.left] }
   } catch (error) {
     for (const path of added) await board.bridge.files.remove(at(board.name, path)).catch(() => {})
     throw error

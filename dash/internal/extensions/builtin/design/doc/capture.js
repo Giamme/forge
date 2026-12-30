@@ -21,16 +21,29 @@ export async function readAbout(read) {
   return { ...data, screens: (data.screens ?? []).filter((screen) => screen.views?.length) }
 }
 
-// readCapture reads it whole: {data, texts}, texts a Map of the pages and sheets of its views by their paths. only are the ids of
-// the screens that are wanted.
+// readCapture reads it whole: {data, texts, left}, texts a Map of the pages and sheets of its views by their paths, and left the
+// screens that are too large to read, [{title, why}]. only are the ids of the screens that are wanted.
 export async function readCapture(read, only = null) {
   const about = await readAbout(read)
-  const screens = about.screens.filter(({ id }) => !only || only.includes(id))
-  const paths = [...new Set(screens.flatMap(({ views }) => views.flatMap(({ html, css: sheet }) => [html, sheet])))]
-  const texts = new Map(await Promise.all(paths.map(async (path) => [path, await read(path)])))
-  const lost = paths.find((path) => texts.get(path) === null)
-  if (lost) throw new Error(`The capture is not whole: ${lost} is not there. Take the screens again`)
-  return { data: { ...about, screens }, texts }
+  const [texts, left] = [new Map(), []]
+  const wanted = about.screens.filter(({ id }) => !only || only.includes(id))
+  const whole = await Promise.all(
+    wanted.map(async (screen) => {
+      try {
+        const paths = screen.views.flatMap(({ html, css: sheet }) => [html, sheet])
+        for (const [path, text] of await Promise.all(paths.map(async (one) => [one, await read(one)]))) {
+          if (text === null) throw new Error(`The capture is not whole: ${path} is not there. Take the screens again`)
+          texts.set(path, text)
+        }
+        return true
+      } catch (error) {
+        if (error.kind !== 'too_large') throw error
+        left.push({ title: screen.title || screen.route, why: 'its page has more than 2 MB of HTML or CSS. A list that shows fewer rows would do' })
+        return false
+      }
+    }),
+  )
+  return { data: { ...about, screens: wanted.filter((_, i) => whole[i]) }, texts, left }
 }
 
 // ---- words of an app that mean something else on a board
