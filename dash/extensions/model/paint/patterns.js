@@ -779,14 +779,16 @@ function scratched({ scale: s, amount, width, spread, seed }, room) {
       const [wu, wv] = [room.wraps[0] * k, room.wraps[1] * k]
       const [x, y] = [u / size, v / size]
       const [xi, yi] = [Math.floor(x), Math.floor(y)]
+      const near = (wide / size + 0.031) ** 2 // how far beside its line it is still seen; it is bent by 0.03 at most
       for (let j = -1; j <= 1; j++) {
         for (let i = -1; i <= 1; i++) {
           const [a, b] = [wrap(xi + i, wu), wrap(yi + j, wv)]
           if (chance(a, b, lot * 8, seed) > amount) continue
-          const turn = (chance(a, b, lot * 8 + 1, seed) - 0.5) * Math.PI * spread + (1 - spread) * 0.06 * (chance(a, b, lot * 8 + 5, seed) - 0.5)
           const half = 0.18 + 0.32 * chance(a, b, lot * 8 + 2, seed)
           const dx = x - xi - i - chance(a, b, lot * 8 + 3, seed)
           const dy = y - yi - j - chance(a, b, lot * 8 + 4, seed)
+          if (dx * dx + dy * dy > half * half + near) continue // it is too far off, whichever way it runs
+          const turn = (chance(a, b, lot * 8 + 1, seed) - 0.5) * Math.PI * spread + (1 - spread) * 0.06 * (chance(a, b, lot * 8 + 5, seed) - 0.5)
           const [c, n] = [Math.cos(turn), Math.sin(turn)]
           const along = dx * c + dy * n
           if (along > half || along < -half) continue
