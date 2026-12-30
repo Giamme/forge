@@ -6,7 +6,7 @@ import { KIND_TITLES, LEVEL_TITLES, acceptedOf } from '../map/health.js'
 import { today } from './story.js'
 import { evidence, mendKey, number, plural, sentence, talkKey } from './words.js'
 
-const ICONS = { rule: 'shield-alert', cycle: 'refresh-cw', door: 'door-open', together: 'link', hub: 'orbit', long: 'file-text', alone: 'circle-dashed', unlisted: 'package', lost: 'unlink', layer: 'layers', stale: 'eraser' }
+const ICONS = { rule: 'shield-alert', gap: 'phone-missed', cycle: 'refresh-cw', door: 'door-open', together: 'link', hub: 'orbit', long: 'file-text', alone: 'circle-dashed', unlisted: 'package', apart: 'git-fork', lost: 'unlink', layer: 'layers', stale: 'eraser' }
 const FEW = 6 // of one kind are shown at once
 
 export class Findings {

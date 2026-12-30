@@ -141,7 +141,7 @@ export class Code {
     try {
       if (got.view === 'diff') {
         const [now, then] = file ? [file.after.path, file.before.path] : [at.path, unmappedAt(atlas, at.path)?.from ?? at.path]
-        const text = await desk.git.diff(compare.one, compare.now ? null : compare.two, now, then)
+        const text = await desk.diffOf(compare, now, then)
         const pieces = piecesOf(at.path, text)
         if (/^Binary files .* differ$/m.test(text)) got.problem = 'It changed, but there is no text in it to show.'
         else if (!pieces.length) got.same = now === then ? 'Only its permissions changed.' : `It was ${then}.`
@@ -154,8 +154,7 @@ export class Code {
       } else {
         const state = got.view === 'before' ? compare.before : (compare?.after ?? studio.state)
         const path = got.view === 'before' ? (file?.before?.path ?? unmappedAt(atlas, at.path)?.from ?? at.path) : (file?.after?.path ?? at.path)
-        const blob = state.all.get(path)?.blob
-        got.text = (blob ? await desk.git.blob(blob) : (await desk.git.now([path])).get(path))?.replace(START, '') ?? null
+        got.text = (await desk.textOf(state, path))?.replace(START, '') ?? null
         if (got.text === null) got.problem = 'This file is not in that version, or is too large to show.'
         else if (got.text.includes('\0')) [got.text, got.problem] = [null, 'There is no text in this file to show.']
       }

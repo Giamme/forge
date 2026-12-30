@@ -4,6 +4,7 @@
 import { baseOf, dirOf } from '../read/resolve.js'
 import { runs, strongest } from './atlas.js'
 import { cyclesOf, round } from './cycles.js'
+import { gapsBetween } from './joins.js'
 import { listOf, many, titleOf } from './names.js'
 import { breakWords, brokenRules, freshOf, ruleWords } from './rules.js'
 import { OFFERS } from './sorts.js'
@@ -12,7 +13,7 @@ import { OFFERS } from './sorts.js'
 const BY = { type: [', for its types only'], name: [', by its name in a text'], call: [', over its addresses'], sent: [', by messages'] }
 
 // How much a change says of the architecture; the list is in this order.
-const WEIGHT = { rule: 100, cycle: 95, system: 80, part: 75, link: 60, moved: 50, route: 45, page: 45, table: 45, take: 44, command: 43, package: 40, setting: 35, size: 20, small: 10 }
+const WEIGHT = { rule: 100, gap: 98, cycle: 95, system: 80, part: 75, link: 60, moved: 50, route: 45, page: 45, table: 45, take: 44, command: 43, package: 40, setting: 35, size: 20, small: 10 }
 
 const lineUses = (link, side) => link[side].map(({ from, line, kind, names, text, to, answered }) => ({ path: from, line, side, kind, ...(names && { names }), ...(text && { text }), ...(answered && { to, answered }) }))
 const evidence = (links, side) => links.flatMap((link) => lineUses(link, side))
@@ -145,6 +146,24 @@ export function changesOf(atlas) {
     for (const [id, one] of wasBroken) {
       if (brokenRules(atlas, 'after').some((other) => other.id === id)) continue
       add('rule', 'gone', id, { tone: 'good', broken: one, say: one.rule ? ['The rule holds again: ', ...ruleWords(atlas, one.rule)] : [`The layers hold again between ${one.layers[0].title} and ${one.layers[1].title}`], links: one.links.map(({ link }) => link).filter(Boolean), weight: WEIGHT.rule - 25 })
+    }
+
+    // ---- what one repository of a system asks of another, and has no answer now, or has one again
+    for (const [side, other, was] of [['after', 'before', 'new'], ['before', 'after', 'gone']]) {
+      const had = new Set(gapsBetween(atlas, other).flatMap(({ gaps }) => gaps.map(({ key }) => key)))
+      for (const { from, to, gaps } of gapsBetween(atlas, side)) {
+        const own = gaps.filter(({ key }) => !had.has(key))
+        if (!own.length) continue
+        const asked = names(own.map((one) => one.asked))
+        add('gap', was, `${from} ${to}`, {
+          tone: was === 'new' ? 'bad' : 'good',
+          say: was === 'new' ? [{ part: from }, ' asks ', { part: to }, ' for what nothing there answers: ', ...asked] : [{ part: from }, ' no longer asks ', { part: to }, ' for what nothing answers: ', ...asked],
+          parts: [from, to],
+          links: atlas.between(from, to).filter((link) => own.some((gap) => link[side].some((use) => use.from === gap.from && use.line === gap.line))),
+          at: own.map(({ from: path, line }) => ({ path, line, side, kind: 'call' })),
+          weight: WEIGHT.gap - (was === 'gone' ? 25 : 0),
+        })
+      }
     }
 
     // ---- outside: systems, and the packages the manifests ask for
@@ -313,6 +332,7 @@ export function headline(atlas, changes = changesOf(atlas)) {
   const some = (n, one, more) => (n ? [many(n, one, more)] : [])
   const words = [
     ...some(count('rule', 'new'), 'broken rule'),
+    ...some(changes.filter((one) => one.kind === 'gap' && one.was === 'new').reduce((sum, { at }) => sum + at.length, 0), 'call without an answer', 'calls without an answer'),
     ...some(count('cycle', 'new'), 'new circle'),
     ...some(count('rule', 'gone'), 'rule holds again', 'rules hold again'),
     ...some(count('part', 'new'), 'new part'),

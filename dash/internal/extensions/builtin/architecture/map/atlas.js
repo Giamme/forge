@@ -91,12 +91,16 @@ export class Atlas {
     const folders = (this.tree = like?.tree ?? treeOf(files.keys()))
     const own = like && treeOf(files.keys())
     const [hasFolder, hasFile] = like ? [(path) => own.has(path), (path) => files.has(path)] : [() => true, () => true]
+    // A repository of a system stands for itself, however little is in it.
+    const repos = this.repos
     const deepest = (path) => {
       const through = []
       let at = path
-      while (!folders.get(at).files.length && folders.get(at).folders.size === 1) {
+      while (!folders.get(at).files.length && folders.get(at).folders.size === 1 && !repos.has(at)) {
+        const [next] = folders.get(at).folders
+        if (repos.has(next)) break
         through.push(at)
-        at = [...folders.get(at).folders][0]
+        at = next
       }
       return { at, through }
     }
@@ -193,10 +197,16 @@ export class Atlas {
   // each; keyOf is the one a new word goes to: where there are words already, else homeOf.
   said(id) {
     const all = this.book?.parts ?? {}
+    if (this.repos.has(id)) return all[id] ?? {}
     const { through = [], source = [] } = this.parts.get(id) ?? {}
     return through.length || source.length ? Object.assign({}, ...[...source, ...through].map((path) => all[path]), all[id]) : (all[id] ?? {})
   }
+  // repos are the folders at the top of a system that are repositories (read/join.js); of a single project there are none.
+  get repos() {
+    return this.once('repos', () => new Set([this.after, this.before].flatMap((state) => state?.members?.map(({ name }) => name) ?? [])))
+  }
   keyOf(id) {
+    if (this.repos.has(id)) return id
     const all = this.book?.parts ?? {}
     const { through = [], source = [] } = this.parts.get(id) ?? {}
     return [id, ...through.toReversed(), ...source].find((path) => all[path]) ?? this.homeOf(id)

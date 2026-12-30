@@ -281,6 +281,15 @@ export class Desk {
     if (plain.length) for (const [path, text] of await this.git.now(plain)) out.set(path, text)
     return out
   }
+  // textOf is one file of a state as it is written, null where there is none; diffOf the change of one in a comparison, then
+  // being where it was.
+  async textOf(state, path) {
+    const blob = state.all.get(path)?.blob
+    return (blob ? await this.git.blob(blob) : (await this.git.now([path])).get(path)) ?? null
+  }
+  diffOf({ one, two, now }, path, then = path) {
+    return this.git.diff(one, now ? null : two, path, then)
+  }
   // deep is what is in the files of a state, and how one gets from a function to the next (read/deep.js).
   deep(state) {
     return (state.deep ??= new Deep(state, {
