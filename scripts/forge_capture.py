@@ -356,6 +356,9 @@ class Page(Window):
             self.sheets[params['header']['styleSheetId']] = params['header']
         super().event(method, params)
 
+    def call(self, method: str, params=None, seconds: float = 60) -> dict:
+        return super().call(method, params, seconds)
+
     def run(self, what: str, *args, seconds: float = 60, own: bool = True, world: str = 'forge-capture'):
         """What one of forge_capture.js's functions answers: in a world of forge's own, or in the page's."""
         code = f'(globalThis.forgeCapture ??= {source()})' if own else source()
@@ -383,12 +386,16 @@ class Page(Window):
         if not address.startswith('blob:'):
             ways.append(lambda: self.loaded_anew(address))
         for way in ways:
-            with contextlib.suppress(Failed, KeyError):
+            try:
                 told = way()
-                text = told.get('body', told.get('content'))
-                data = base64.b64decode(text) if told.get('base64Encoded') else (text or '').encode()
-                if data:
-                    return data
+            except Silent:                            # it answers nothing any more, whatever else it is asked
+                raise
+            except (Failed, KeyError):
+                continue
+            text = told.get('body', told.get('content'))
+            data = base64.b64decode(text) if told.get('base64Encoded') else (text or '').encode()
+            if data:
+                return data
         return None
 
     def loaded_anew(self, address: str) -> dict:
@@ -413,8 +420,12 @@ class Page(Window):
             self.pause(0.2)
         found = []
         for number, head in list(self.sheets.items()):
-            with contextlib.suppress(Failed):
+            try:
                 found.append((head.get('sourceURL') or '', self.call('CSS.getStyleSheetText', dict(styleSheetId=number))['text']))
+            except Silent:
+                raise
+            except Failed:                            # one that the page has taken away
+                continue
         return found
 
     def shot(self, width: float, height: float, x: float = 0, y: float = 0) -> bytes:
@@ -735,12 +746,16 @@ class Capture:
                 face, wear = (worn, scheme) if worn != face else (face, None)
             page.run('wear', None)
             page.run('undress')
-            return wear, face
-        finally:
+        except Silent:
+            raise
+        except BaseException:
             page.freeze(False)
+            raise
+        page.freeze(False)
+        return wear, face
 
     def view(self, page, screen: dict, scheme: str, wear, hold: bool, hover: bool, fit: bool) -> dict:
-        marker = f'{page.width}-{scheme}'
+        marker, gone = f'{page.width}-{scheme}', False
         page.freeze(True)
         try:
             if page.used and not hover and not page.phone:        # the pointer is where it pressed: nobody means that
@@ -762,13 +777,19 @@ class Capture:
             tall = took['height']
             live = page.shot(page.width, tall)
             names = self.drawn(page, took)
+        except Silent:                                # this window is thrown away
+            gone = True
+            raise
         finally:
-            with contextlib.suppress(Failed):
-                page.run('undress')
-                page.run('wear', None)
-            page.freeze(False)
+            if not gone:
+                with contextlib.suppress(Failed):
+                    page.run('undress')
+                    page.run('wear', None)
+                page.freeze(False)
         for problem in took['problems']:
             self.problem(f'{screen["route"]}: {problem}')
+        if took['width'] > page.width + 2:
+            self.problem(f'{screen["route"]}: a phone lays it out {took["width"]} px wide and shows it small, since it has no viewport setting')
         names.update(self.files(page, took['files']))
         hints = page.run('hints') if page.framework else {}
         view = self.together(screen, marker, took, names, live, page, scheme)
@@ -827,7 +848,7 @@ class Capture:
             data = page.body_of(address)
             if data is None and address.startswith('blob:'):
                 with contextlib.suppress(Failed):
-                    data = page.body_of(page.run('blob', address) or 'data:,')
+                    data = page.body_of(page.run('blob', address, seconds=15) or 'data:,')
             if not data:
                 self.problem(f'the {file["kind"]} {address[:160]} did not come along')
                 names[f'forge-file:{i}'] = ''

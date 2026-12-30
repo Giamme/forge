@@ -125,7 +125,9 @@ class ScrubTests(unittest.TestCase):
                 shape = [re.sub('[a-z]', 'a', re.sub('[A-Z]', 'A', re.sub(r'\d', '0', part))) for part in (f'It is {text}, they say', now)]
                 self.assertEqual(*shape)
                 self.assertEqual(scrub.patterns(f'It is {text}, they say'), now)          # the same value, the same words
-                self.assertNotEqual(Scrubber(b'another computer').patterns(text * 1), text)
+
+    def test_nobody_else_can_try_which_number_it_was(self):
+        self.assertNotEqual(Scrubber(b'one computer').patterns('+39 347 123 4567'), Scrubber(b'another').patterns('+39 347 123 4567'))
 
     def test_what_is_nobodys_stays(self):
         for text in ('2026-12-30 at 10:30', 'v1.2.3', '1,234,567 rows', '2024-2025', '1012 of 1012 tests in 34.5 s', 'my-long-class-name-for-things-2', '127.0.0.1:5173', 'Page 3 of 12'):
