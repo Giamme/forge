@@ -29,11 +29,11 @@ export function mendAll(draft, found, { seen = new Set(), isNamed = false } = {}
       done.push(one)
       continue
     }
-    if (one.once) seen.add(one.once)
     const before = { texts: new Map(draft.texts), pages: new Map(draft.pages), assets: [...draft.assets], gone: [...draft.gone], reach: draft.reach }
     try {
       one.mend.work(draft, one.keys ?? [])
       if (!isNamed && !draft.board.isSystem && [...draft.texts].some(([path, text]) => isShared(path) && text !== (before.texts.get(path) ?? draft.board.text(path)))) throw new Error('it changes the design system, and so every board that uses it: mend it by itself')
+      if (one.once) seen.add(one.once)
       done.push(one)
     } catch (error) {
       Object.assign(draft, before)

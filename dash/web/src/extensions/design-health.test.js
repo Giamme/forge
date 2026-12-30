@@ -174,6 +174,10 @@ describe('with the project\'s design system', () => {
     expect([done.map(({ id }) => id), left.map(({ id }) => id)]).toEqual([['b'], ['a']])
     expect(draft.text('../../system/components.css')).toContain('.buy')
     expect(mendAll(one.draft(), found, { isNamed: true }).left).toEqual([])
+    // What two frames have in common is mended once, and left on both where it cannot be.
+    const both = (list) => list.flatMap((it) => ['home', 'phone'].map((id) => ({ ...it, frame: id, once: it.id })))
+    const twice = mendAll(one.draft(), both(found))
+    expect([twice.done.map(({ id }) => id), twice.left.map(({ id }) => id)]).toEqual([['b', 'b'], ['a', 'a']])
   })
 
   it('the system hears from the boards that use it what none of them does, and takes no name away that they know', async () => {
