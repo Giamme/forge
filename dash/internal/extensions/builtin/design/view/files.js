@@ -41,8 +41,8 @@ function inTurn(studio, work) {
 
 // keepFiles writes files into the board's folder and answers their paths. nameOf gives the name one gets there,
 // or nothing for one that is not taken. A step that then uses them names them (Draft.assets), so that they go
-// with it when it is taken back.
-export async function keepFiles(studio, files, nameOf) {
+// with it when it is taken back. They go where the page that is to show them can: into, its file, may be of the design system.
+export async function keepFiles(studio, files, nameOf, into = '') {
   const large = files.find((file) => file.size > MOST << 20)
   if (large) throw new Error(tooLarge(large.name, large.size))
   const paths = await inTurn(studio, async (board, place) => {
@@ -50,7 +50,7 @@ export async function keepFiles(studio, files, nameOf) {
     for (const file of files) {
       const name = nameOf(file)
       if (!name) continue
-      const path = place(`assets/${name}`)
+      const path = place(`${assetsFor(into)}${name}`)
       await board.bridge.files.put({ ...inBoard(board.name, path), data: await file.arrayBuffer() })
       kept.push(path)
     }
@@ -81,13 +81,16 @@ export function copyFiles(studio, from, paths) {
   return copyIn(studio, paths.map((path) => ({ name: path, path: as(path), address: there.address(path) })))
 }
 
-// takeIn copies files of the project (doc/library.js) into the board's folder.
-export function takeIn(studio, entries) {
+const assetsFor = (file) => `${isShared(file) ? SHARED : ''}assets/`
+
+// takeIn copies files of the project (doc/library.js) into the board's folder, or, for a page of the design system (into),
+// into that one's.
+export function takeIn(studio, entries, into = '') {
   const large = entries.find(({ size }) => size > MOST << 20)
   if (large) throw new Error(tooLarge(large.path, large.size))
   return copyIn(studio, entries.map(({ path, href, modified }) => {
     const name = path.split('/').at(-1)
-    return { name: path, path: `assets/${TYPEFACE.test(name) ? fontName(name) : pictureName(name)}`, address: `${href}?v=${modified}` }
+    return { name: path, path: `${assetsFor(into)}${TYPEFACE.test(name) ? fontName(name) : pictureName(name)}`, address: `${href}?v=${modified}` }
   }))
 }
 

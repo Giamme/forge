@@ -1,6 +1,6 @@
 // desk.js: the boards an AI works on. The background page has no canvas: a frame that a tool measures, checks or
 // photographs is drawn out of sight, just as the canvas draws it for a person.
-import { at, Board, boardsOf, placeOf } from '../doc/board.js'
+import { at, Board, boardsOf, isShared, placeOf } from '../doc/board.js'
 import { contentHeight } from '../doc/box.js'
 import { componentsOf, fileOf, refreshAll } from '../doc/components.js'
 import { addressOf, inOrder, isLocked, lockIn, locksOf, refOf, setHeight, within } from '../doc/edit.js'
@@ -188,8 +188,9 @@ class Sheet {
   // ---- the project's own pictures and typefaces
 
   // take copies files of the project into the board, which shows only what is in its folder: by what an AI calls them. It
-  // answers the paths they have there, and says which it took and which it could not tell apart.
-  async take(names) {
+  // answers the paths they have there, and says which it took and which it could not tell apart. into is the page that is to
+  // show them: for one of the design system they go there.
+  async take(names, into = '') {
     const { board, call, project } = this
     const [paths, says] = [new Map(), []]
     const asked = new Map([...names].map((name) => [name, pathIn(name, project.root)]).filter(([, path]) => path))
@@ -201,11 +202,11 @@ class Sheet {
       if (found.length === 1) files.set(name, found[0])
       else if (found.length) says.push(`${name} may be ${list(found.map((one) => one.path), '', '').trim()} Say which one, by its path.`)
     }
-    const { names: here, added } = await takeIn({ board, bridge: call, follow: () => board.follow() }, [...new Set(files.values())])
+    const { names: here, added } = await takeIn({ board, bridge: call, follow: () => board.follow() }, [...new Set(files.values())], into)
     this.come.push(...added)
     for (const [name, { path }] of files) if (here.has(path)) paths.set(name, here.get(path))
     const told = new Map([...files.values()].filter(({ path }) => here.has(path)).map(({ path }) => [path, here.get(path)]))
-    if (told.size) says.unshift(`In the board's folder now: ${[...told].map(([path, own]) => `${path} as ${own}`).join(', ')}.`)
+    if (told.size) says.unshift(`In the ${isShared(into) ? 'design system' : 'board'}'s folder now: ${[...told].map(([path, own]) => `${path} as ${own}`).join(', ')}.`)
     return { paths, says }
   }
 
@@ -217,7 +218,7 @@ class Sheet {
       if (!this.board.assets.some(({ path }) => path === within(file, address))) strange.add(address)
       return address
     })
-    const { paths, says } = await this.take(strange)
+    const { paths, says } = await this.take(strange, file)
     return { said: paths.size ? say((address) => (paths.has(address) ? addressOf(file, paths.get(address)) : address)) : said, says }
   }
 

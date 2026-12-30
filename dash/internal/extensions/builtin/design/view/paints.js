@@ -402,13 +402,13 @@ export class Paints {
       <div class="paint-gallery">
         ${mine.length ? html`<p class="fd-caption">On the board</p><div class="gallery small">${repeat(mine, ({ path }) => path, ({ path }) => card(path, board.address(path), () => ({ path })))}</div>` : nothing}
         ${theirs.length ? html`<p class="fd-caption">From the project</p><div class="gallery small">${repeat(theirs, ({ path }) => path, (one) => card(one.path, `${one.href}?v=${one.modified}`, async () => {
-          const { names, added } = await takeIn(studio, [one])
+          const { names, added } = await takeIn(studio, [one], this.fields.items[0].file)
           return { path: names.get(one.path), added }
         }))}</div>` : nothing}
         ${mine.length || theirs.length ? nothing : html`<p class="fd-caption">Neither the board nor the project has a picture yet.</p>`}
       </div>
       <button type="button" class="fd-key" data-size="small" @click=${() => askFiles('image/*', (files) => this.bring(async () => {
-        const [path] = await keepPictures(studio, files)
+        const [path] = await keepPictures(studio, files, this.fields.items[0].file)
         return { path, added: [path] }
       }), { multiple: false })}><fd-icon name="folder-open" size="13"></fd-icon>From your computer</button>`
   }

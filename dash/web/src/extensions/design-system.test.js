@@ -1,5 +1,5 @@
 // The project's design system, and the boards that use it: one document over two folders, and what goes from one to the other.
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Board, boardsOf, SHARED, SYSTEM } from '../../../internal/extensions/builtin/design/doc/board.js'
 import { componentOf, componentsOf, copiesOf, dropComponent, fits, markupOf, refreshAll, renameComponent } from '../../../internal/extensions/builtin/design/doc/components.js'
 import { addFrame, addressOf, within } from '../../../internal/extensions/builtin/design/doc/edit.js'
@@ -7,6 +7,8 @@ import { markIn } from '../../../internal/extensions/builtin/design/doc/home.js'
 import { setAttr, texts } from '../../../internal/extensions/builtin/design/doc/markup.js'
 import { makeSystem, needsOf, share, toBoard, toSystem, useSystem } from '../../../internal/extensions/builtin/design/doc/system.js'
 import { variantsOf } from '../../../internal/extensions/builtin/design/doc/variants.js'
+import { takeIn } from '../../../internal/extensions/builtin/design/view/files.js'
+import { write } from '../../../internal/extensions/builtin/design/view/gestures.js'
 import { fakeBridge } from './fake-bridge.js'
 
 const page = (sheets, body) => `<!doctype html>
@@ -67,7 +69,7 @@ const copyIn = (on, name = 'button') => {
   return { file, page: on.page(file), node: on.page(file).node(key) }
 }
 
-beforeEach(() => vi.useRealTimers())
+afterEach(() => vi.unstubAllGlobals())
 
 describe('a board that uses the design system', () => {
   beforeEach(() => files({ ...SYSTEM_FILES, ...uses('shop', COPY), ...uses('cart', `<p>Cart</p>${COPY}`) }))
@@ -339,6 +341,22 @@ describe('coming to use it', () => {
     expect(say('boards/shop/frames/home.html')).toContain('src="../../../system/assets/logo.svg" alt="" /><b>Tea</b>')
     await change(await open(SYSTEM), 'Alt', (draft) => at(draft, 'components/logo.html', 'alt=""', 'alt="Tea"'))
     expect(say('boards/shop/frames/home.html')).toContain('src="../../../system/assets/logo.svg" alt="Tea"')
+  })
+
+  it('gets its pictures itself, for others cannot show what is on one board', async () => {
+    vi.stubGlobal('fetch', async () => new Response('<svg>tea</svg>'))
+    files({ ...SYSTEM_FILES, ...uses('shop', COPY, { 'assets/own.svg': '<svg/>' }), 'brand/tea.svg': '<svg>tea</svg>' })
+    const shop = await open('shop')
+    const file = `${SHARED}components/button.html`
+    const [tea] = (await project.bridge.files.list({ folder: '.' })).entries.filter(({ path }) => path === 'brand/tea.svg')
+    const { added } = await takeIn({ board: shop, bridge: project.bridge, follow: () => shop.follow() }, [{ ...tea, href: '~project/brand/tea.svg' }], file)
+    expect(added).toEqual([`${SHARED}assets/tea.svg`])
+    expect(project.has('design/system/assets/tea.svg')).toBe(true)
+    const draft = shop.draft()
+    const put = (src) => write(draft, file, draft.page(file).body.key, Infinity, { html: `<img src="${src}" alt="" />` })
+    put('../../../system/assets/tea.svg')
+    expect(draft.text(file)).toContain('src="../assets/tea.svg"')
+    expect(() => put('../assets/own.svg')).toThrow('this board’s own')
   })
 
   it('keeps its own component within a copy of one of the system that changes there', async () => {

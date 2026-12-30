@@ -88,6 +88,7 @@ function reach(studio, name) {
     const mine = wearers(studio, name, guise).length
     return html`You change <b>${calledGuise(guise)}</b>: ${mine ? `${mine} of ${n} ${n === 1 ? 'copy' : 'copies'}` : 'no copy yet'}`
   }
+  if (studio.board.isSystem) return 'What you change here changes on every board that uses it'
   return n ? `${n === 1 ? 'One copy follows' : `${n} copies follow`} its changes` : 'It has no copy yet: put one on a page from Assets'
 }
 
