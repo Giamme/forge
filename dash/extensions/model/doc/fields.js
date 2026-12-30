@@ -137,8 +137,9 @@ const KINDS = {
     if (typeof value !== 'string' || !value.trim()) throw new Error('the name of an object')
     return value.replace(/\s+/g, ' ').trim().slice(0, 60)
   },
-  names: (value, { most = 200 }) => {
+  names: (value, { most = 200, from }) => {
     const out = [value].flat()
+    if (from && (!out.length || out.some((one) => !from.includes(one)))) throw new Error(`${from.join(', ')}, or a list of them`)
     if (!out.length || out.some((one) => typeof one !== 'string' || !one.trim())) throw new Error('a name, or a list of names')
     if (out.length > most) throw new Error(`${most} names at most`)
     return out.map((one) => one.trim())

@@ -11,8 +11,11 @@ import { MARKS } from './ops/marks.js'
 import { REMESH } from './ops/remesh.js'
 import { SCULPT } from './ops/sculpt.js'
 import { UNWRAP } from './ops/unwrap.js'
+import { noise } from './pattern.js'
 import { FRESH, NEW } from './select.js'
 import { RAD, boxOf, unit } from './vec.js'
+
+export { noise }
 
 const AXES = ['x', 'y', 'z']
 const along = { kind: 'choice', of: 'y', from: AXES, about: 'the axis of the shape it goes along' }
@@ -185,26 +188,3 @@ function roughen(of, { amount, size, seed }) {
   }
   return { ...fine, points, crease: fine.crease === 0 ? 0 : Math.max(fine.crease ?? CREASE, 60) }
 }
-
-// noise is a smooth number between about -1 and 1 for every place, the same each time for one seed.
-export function noise([x, y, z], seed = 1) {
-  const [xi, yi, zi] = [Math.floor(x), Math.floor(y), Math.floor(z)]
-  const [xf, yf, zf] = [x - xi, y - yi, z - zi]
-  const ease = (t) => t * t * t * (t * (t * 6 - 15) + 10)
-  const [u, v, w] = [ease(xf), ease(yf), ease(zf)]
-  const corner = (dx, dy, dz) => {
-    let h = Math.imul(xi + dx, 374761393) ^ Math.imul(yi + dy, 668265263) ^ Math.imul(zi + dz, 2147483647 - 1274126177) ^ Math.imul(seed + 1, 1103515245)
-    h = Math.imul(h ^ (h >>> 13), 1274126177)
-    h ^= h >>> 16
-    const [gx, gy, gz] = WAYS[(h >>> 0) % 12]
-    return gx * (xf - dx) + gy * (yf - dy) + gz * (zf - dz)
-  }
-  const mix = (a, b, t) => a + (b - a) * t
-  return mix(
-    mix(mix(corner(0, 0, 0), corner(1, 0, 0), u), mix(corner(0, 1, 0), corner(1, 1, 0), u), v),
-    mix(mix(corner(0, 0, 1), corner(1, 0, 1), u), mix(corner(0, 1, 1), corner(1, 1, 1), u), v),
-    w,
-  )
-}
-
-const WAYS = [[1, 1, 0], [-1, 1, 0], [1, -1, 0], [-1, -1, 0], [1, 0, 1], [-1, 0, 1], [1, 0, -1], [-1, 0, -1], [0, 1, 1], [0, -1, 1], [0, 1, -1], [0, -1, -1]] // prettier-ignore
