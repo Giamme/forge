@@ -196,7 +196,7 @@ describe('a brush in the hand', () => {
     const of = ball(0.05)
     const [state, again] = [begin(of), begin(of)]
     for (const more of [{ mirror: ['x'] }, { detail: 0.03 }]) {
-      const live = start(state, { brush, radius: 0.12, ...more })
+      const live = start(state, { brush, radius: 0.12, ...(brush === 'pattern' ? { size: 0.07 } : {}), ...more })
       if (HOLDS.includes(brush)) {
         dab(live, { at: way[8], ...(brush === 'grab' ? { by: [0, 0, 0.01] } : {}) })
         for (const part of [0.3, 0.8, 0.5]) dab(live, brush === 'grab' ? { by: [0, part * 0.1, part * 0.1] } : brush === 'twist' ? { angle: part * 80 } : { strength: part })
@@ -207,6 +207,15 @@ describe('a brush in the hand', () => {
     }
     expect(bytes(bodyOf(again))).toBe(bytes(bodyOf(state)))
     sound(bodyOf(state))
+  }, 20_000)
+
+  it('writes down how large a pattern was, where a pen has begun with another width', () => {
+    const state = begin(ball(0.05))
+    const live = start(state, { brush: 'pattern', radius: 0.12 })
+    dab(live, { at: way[0], radius: 0.06 })
+    const { stroke: said } = finish(live)
+    expect(said).toEqual({ brush: 'pattern', at: way[0].map((n) => Math.round(n * 1e5) / 1e5), radius: 0.06, size: 0.03, detail: 0.006 })
+    expect(bytes(stroked(ball(0.05), said))).toBe(bytes(bodyOf(state)))
   })
 
   it('can be taken back', () => {
