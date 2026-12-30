@@ -1,5 +1,6 @@
-// notes.js: the notes pinned on a board's frames, in comments.json: {id, frame, x, y, text, by, at, done,
-// answer, replies}. A person pins one, an AI answers it and marks it done; either may reply.
+// notes.js: the notes pinned on a board's frames, in comments.json: {id, frame, x, y, text, by, name, at, done,
+// answer, replies}. A person pins one, an AI answers it and marks it done; either may reply. name is what who wrote it is
+// called, where that is known: the file goes with the code to everyone who works on it.
 import * as json from './json.js'
 
 const FILE = 'comments.json'
@@ -39,10 +40,10 @@ export function update(draft, id, fields) {
   for (const [key, value] of Object.entries(fields)) draft.edit(FILE, json.set(draft.text(FILE), ['comments', place(draft, id), key], value))
 }
 
-export function reply(draft, id, { by, text }) {
+export function reply(draft, id, { by, name, text }) {
   const i = place(draft, id)
   const note = JSON.parse(draft.text(FILE)).comments[i]
-  const said = { by, text, at: new Date().toISOString() }
+  const said = { by, ...(name && { name }), text, at: new Date().toISOString() }
   if (Array.isArray(note.replies)) draft.edit(FILE, json.insert(draft.text(FILE), ['comments', i, 'replies'], Infinity, said))
   else update(draft, id, { replies: [said] })
 }

@@ -1,9 +1,11 @@
-// library.js: the pictures and typefaces that the project keeps outside of its boards: its logo, its icons, its photos.
+// library.js: the pictures and typefaces that the project keeps outside of its designs: its logo, its icons, its photos.
 // A board shows only what is in its own folder, so one that goes on a page is copied there first (view/files.js).
-import { FOLDER } from './board.js'
+import { FOLDER, SYSTEM } from './board.js'
 
 const PICTURES = ['svg', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'avif']
 const FONTS = ['woff2', 'woff', 'ttf', 'otf']
+// The files of these are of a board, of the design system, or pictures of screens as they were taken.
+const DESIGNS = [FOLDER, SYSTEM, 'design/captures']
 const ending = (kinds) => new RegExp(`\\.(${kinds.join('|')})$`, 'i')
 export const PICTURE = ending(PICTURES)
 export const TYPEFACE = ending(FONTS)
@@ -15,7 +17,7 @@ export async function libraryOf(bridge) {
     if (error.kind !== 'permission') throw error
     return { entries: [], truncated: false }
   })
-  const own = entries.filter(({ path }) => !path.startsWith(`${FOLDER}/`))
+  const own = entries.filter(({ path }) => !DESIGNS.some((folder) => path.startsWith(`${folder}/`)))
   return { pictures: own.filter(({ path }) => PICTURE.test(path)), fonts: own.filter(({ path }) => TYPEFACE.test(path)), truncated }
 }
 

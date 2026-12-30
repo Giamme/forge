@@ -19,12 +19,12 @@ export const ofComponent = (studio) => (items, inspector) => {
   if (names.size === 1 && name) return ofCopies(studio, name, items)
   const [{ file, node, frame }] = items
   const own = nameIn(file)
-  const it = own && componentOf(studio.board, own)
+  const it = own && componentOf(studio.board, own, file)
   if (!it || items.some((item) => item.file !== file)) return nothing
   const isWhole = items.length === 1 && (!node || node.key === it.node.key)
   const from = wayBack(studio, own)
   const back = from ? html`<div class="fd-tools"><button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => goBack(studio, from)}><fd-icon name="corner-up-left" size="13"></fd-icon>Back to the copy</button></div>` : nothing
-  return html`<div class="made"><fd-icon name="component" size="14"></fd-icon><span class="says">${reach(studio, own)}</span>${isWhole ? nothing : seenAs(studio, own)}${back}</div>
+  return html`<div class="made"><fd-icon name="component" size="14"></fd-icon><span class="says">${reach(studio, own)}${it.system ? html` <b>It is of the design system</b>: what you change here changes on every board that uses it.` : nothing}</span>${isWhole ? nothing : seenAs(studio, own)}${back}</div>
     ${isWhole ? gallery(studio, own, frame, inspector) : nothing}`
 }
 
@@ -88,6 +88,7 @@ function reach(studio, name) {
     const mine = wearers(studio, name, guise).length
     return html`You change <b>${calledGuise(guise)}</b>: ${mine ? `${mine} of ${n} ${n === 1 ? 'copy' : 'copies'}` : 'no copy yet'}`
   }
+  if (studio.board.isSystem) return 'What you change here changes on every board that uses it'
   return n ? `${n === 1 ? 'One copy follows' : `${n} copies follow`} its changes` : 'It has no copy yet: put one on a page from Assets'
 }
 
