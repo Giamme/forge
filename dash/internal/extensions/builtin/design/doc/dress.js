@@ -2,12 +2,14 @@
 // some width, and what is stronger than what. It is what a thing takes along to look the same in another place
 // (carry.js), and what a component says of itself (components.js).
 import { inCss, leads } from './addresses.js'
-import { beats, byStrength, layersOf, sayersOf } from './cascade.js'
+import { beats, byStrength, find, finds, layersOf, sayersOf } from './cascade.js'
 import * as css from './css.js'
 import { value, walk } from './markup.js'
 import { DRAWN, isNamed, isTag, lasting } from './selector.js'
 import { sets, wrapOf } from './style.js'
 import { namesIn } from './tokens.js'
+
+export { find, finds as isFound }
 
 // ---- what stylesheets say
 
@@ -47,24 +49,6 @@ export function rulesIn(sheets, file) {
 // markOf is one selector with what its rule says, as a text to compare: two pages that have the same say the same.
 export const markOf = (selector, { wraps, decls }) => [...wraps, selector, decls.map((decl) => `${decl.name}: ${written(decl)}`).join('; ')].join(' { ').replace(/\s+/g, ' ')
 
-// find is every element that a selector finds, none for one that this browser does not know.
-export function find(root, selector) {
-  try {
-    return [...root.querySelectorAll(css.scopedSelector(selector))]
-  } catch {
-    return []
-  }
-}
-
-// isFound says that a selector finds an element.
-export function isFound(el, selector) {
-  try {
-    return el.matches(css.scopedSelector(selector))
-  } catch {
-    return false
-  }
-}
-
 // What an element has of its surroundings when nothing says it of the element itself.
 export const HANDED = ['color', 'font-family', 'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'text-align', 'text-transform']
 
@@ -92,7 +76,7 @@ export function handed(rules, el, names = []) {
   const all = [...HANDED, ...names]
   const is = (up, selector) => {
     const { text, state } = lasting(selector)
-    return state === '' && isFound(up, text)
+    return state === '' && finds(up, text)
   }
   for (let up = el; up; up = up.parentElement) {
     const mine = rules.flatMap((rule) => {
@@ -200,7 +184,7 @@ export function wornBy(view, node) {
   const list = rulesIn(view.sheets, view.file).flatMap((rule) =>
     css.split(rule.selector).flatMap((text) => {
       const { text: base, state } = lasting(text)
-      return state !== null && !DRAWN.test(state) && isFound(el, base) ? [{ ...rule, wraps: conditions(rule), text, state, weight: css.weight(text) }] : []
+      return state !== null && !DRAWN.test(state) && finds(el, base) ? [{ ...rule, wraps: conditions(rule), text, state, weight: css.weight(text) }] : []
     }),
   )
   const sorted = inOrder(list)

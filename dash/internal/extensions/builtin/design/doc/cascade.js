@@ -89,7 +89,8 @@ export function finds(el, selector) {
     return false // a selector this browser does not know, or one of a pseudo-element
   }
 }
-const all = (root, selector) => {
+// find is every element that a selector finds, none for one that this browser does not know.
+export function find(root, selector) {
   try {
     return [...root.querySelectorAll(css.scopedSelector(selector))]
   } catch {
@@ -105,7 +106,7 @@ export function nearIn(el, base, around, sheet) {
   const { start, end } = css.scopeOf(scopes.at(-1))
   // A selector without a word for the scope finds what is in it, wherever that begins.
   const own = (/^[>+~]/.test(base) ? `:scope ${base}` : base).replace(/&/g, ':where(:scope)')
-  const isIn = (root, selector) => (el === root ? finds(el, selector) : all(root, selector).includes(el))
+  const isIn = (root, selector) => (el === root ? finds(el, selector) : find(root, selector).includes(el))
   let away = 0
   for (let up = el; up; up = up.parentElement, away++) {
     if (!finds(up, start || sheet.around || ':root')) continue

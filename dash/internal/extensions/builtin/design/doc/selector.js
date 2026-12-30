@@ -105,11 +105,11 @@ export function lasting(selector) {
 // classNamed is a name as a class can have it, for an element with a tag: none begins with a number.
 export const classNamed = (name, tag) => (/^-?\d/.test(name) ? `${tag}-${name}` : name)
 
-const unquoted = (selector) => masked(selector).replace(/\[[^\]]*\]/g, '')
-// classesIn are the classes that a selector names, as an element wears them.
-export const classesIn = (selector) => [...unquoted(selector).matchAll(CLASS)].map(([, name]) => nameIn(name))
 // classWords are all that reads like a class in some text, such as a whole stylesheet.
 export const classWords = (text) => [...masked(text).matchAll(CLASS)].map(([, name]) => nameIn(name))
+const unquoted = (selector) => masked(selector).replace(/\[[^\]]*\]/g, '')
+// classesIn are the classes that a selector names, as an element wears them.
+export const classesIn = (selector) => classWords(unquoted(selector))
 export const isNamed = (selector) => NAMED.test(unquoted(selector))
 export const isTag = (selector) => /(^|[\s>+~])[a-z]/i.test(unquoted(selector).replace(/:[\w-]+(\([^()]*\))?/g, ''))
 
