@@ -276,7 +276,7 @@ describe('a component made of a page with layers', () => {
   })
 
   it('does not give what one of it has for itself to those that are else alike', async () => {
-    const { looks, make } = await made('<main><nav id="nav"><a id="a" class="is:on">A</a><a id="b">B</a><a id="c">C</a></nav></main>', '      main a { left: 1px }\n      .is\\:on { color: red }\n', 'nav')
+    const { looks, make } = await made('<main><nav id="nav"><a id="a" class="link on">A</a><a id="b" class="link">B</a><a id="c" class="link">C</a></nav></main><b class="link on">D</b>', '      main a { left: 1px }\n      .link { top: 1px }\n      .on { color: red }\n', 'nav')
     await make()
     expect(looks('color', ['a', 'b', 'c'])).toEqual(['red', null, null])
     expect(looks('left', ['a', 'b', 'c'])).toEqual(['1px', '1px', '1px'])
