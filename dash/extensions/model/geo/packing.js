@@ -1,0 +1,158 @@
+// packing.js: sets flat pieces side by side into one square, all in the size that they have to one another and a little
+// apart. Each is turned so that its box is small, and lies on those below it as near as its outline lets it.
+const COLUMNS = 320 // in which the outlines are told, across the square
+const TRIES = [0.86, 0.93, 1, 1.08, 1.17, 1.28] // widths of the square that are tried, against what would hold all if none were lost
+
+// packed gives the places of the points of some pieces in a square from 0 to 1: a list for each. A piece is { uv, rims }:
+// two numbers a point, and the points at the ends of the lines around it. margin is a part of the square.
+export function packed(pieces, margin) {
+  const all = pieces.map(upright)
+  const whole = Math.sqrt(all.reduce((sum, { wide, high }) => sum + wide * high, 0)) || 1
+  const gap = margin * whole * 1.08
+  const room = Math.sqrt(all.reduce((sum, { wide, high }) => sum + (wide + gap) * (high + gap), 0))
+  const widest = Math.max(...all.map(({ wide, high }) => Math.min(wide, high))) + gap
+  const middling = all.map(({ wide, high }) => Math.min(wide, high)).sort((a, b) => a - b)[all.length >> 1] + gap
+  const cell = Math.min(room / COLUMNS, Math.max(middling / 3, room / 2048))
+  const order = all.map((_, i) => i).sort((a, b) => Math.max(all[b].wide, all[b].high) - Math.max(all[a].wide, all[a].high) || all[b].wide * all[b].high - all[a].wide * all[a].high || a - b)
+  const outlines = all.map((one) => [0, 1, 2, 3].map((turn) => outline(one, turn, cell, gap)))
+  let best = null
+  for (const part of all.length > 1 ? TRIES : [1]) {
+    const width = Math.max(room * part, widest)
+    if (best && width >= best.side) break
+    const tried = laidIn(outlines, order, Math.ceil(width / cell), cell)
+    if (!best || tried.side < best.side) best = tried
+  }
+  // One that is long and alone lies as it does: the square is as wide as that.
+  return all.map((one, i) => {
+    const { turn, x, y } = best.places[i]
+    const { uv, wide, high } = one
+    const out = new Float64Array(uv.length)
+    for (let k = 0; k < uv.length; k += 2) {
+      const [u, v] = turnedBy(turn, uv[k], uv[k + 1], wide, high)
+      out[k] = Math.min(1, Math.max(0, (u + x + gap / 2) / best.side))
+      out[k + 1] = Math.min(1, Math.max(0, (v + y + gap / 2) / best.side))
+    }
+    return out
+  })
+}
+
+const turnedBy = (turn, u, v, wide, high) => (turn === 0 ? [u, v] : turn === 1 ? [high - v, u] : turn === 2 ? [wide - u, high - v] : [v, wide - u])
+
+// upright turns a piece so that the box around it is the smallest, and sets it at 0, 0. One that hardly gains by it stays
+// as it is.
+function upright({ uv, rims }) {
+  const hull = hullOf(uv, rims)
+  const box = (c, s) => {
+    const out = [Infinity, Infinity, -Infinity, -Infinity]
+    for (const [x, y] of hull) {
+      const [u, v] = [x * c + y * s, y * c - x * s]
+      out[0] = Math.min(out[0], u)
+      out[1] = Math.min(out[1], v)
+      out[2] = Math.max(out[2], u)
+      out[3] = Math.max(out[3], v)
+    }
+    return out
+  }
+  let best = { c: 1, s: 0, box: box(1, 0) }
+  const size = ([a, b, c, d]) => (c - a) * (d - b)
+  let least = size(best.box) * 0.985
+  for (let i = 0; i < hull.length; i++) {
+    const [[ax, ay], [bx, by]] = [hull[i], hull[(i + 1) % hull.length]]
+    const long = Math.hypot(bx - ax, by - ay)
+    if (!(long > 0)) continue
+    const [c, s] = [(bx - ax) / long, (by - ay) / long]
+    const own = box(c, s)
+    if (size(own) >= least) continue
+    best = { c, s, box: own }
+    least = size(own) * (1 - 1e-9)
+  }
+  const out = new Float64Array(uv.length)
+  for (let k = 0; k < uv.length; k += 2) {
+    out[k] = uv[k] * best.c + uv[k + 1] * best.s - best.box[0]
+    out[k + 1] = uv[k + 1] * best.c - uv[k] * best.s - best.box[1]
+  }
+  return { uv: out, rims, wide: best.box[2] - best.box[0], high: best.box[3] - best.box[1] }
+}
+
+// hullOf is the outline of some points without its dents, counter-clockwise.
+function hullOf(uv, rims) {
+  const own = rims.length ? [...new Set(rims)] : Array.from({ length: uv.length / 2 }, (_, i) => i)
+  const points = own.map((i) => [uv[i * 2], uv[i * 2 + 1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  if (points.length < 3) return points
+  const half = (list) => {
+    const out = []
+    for (const p of list) {
+      while (out.length > 1) {
+        const [a, b] = [out.at(-2), out.at(-1)]
+        if ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) > 0) break
+        out.pop()
+      }
+      out.push(p)
+    }
+    return out.slice(0, -1)
+  }
+  return [...half(points), ...half(points.reverse())]
+}
+
+// outline tells of a piece, turned by so many quarters, how low and how high it goes in each column, with half the gap
+// around it.
+function outline({ uv, rims, wide, high }, turn, cell, gap) {
+  const [w, h] = turn % 2 ? [high, wide] : [wide, high]
+  const columns = Math.max(1, Math.ceil((w + gap) / cell - 1e-9))
+  const low = new Float64Array(columns).fill(Infinity)
+  const top = new Float64Array(columns).fill(-Infinity)
+  const reach = gap / 2
+  for (let i = 0; i < rims.length; i += 2) {
+    const [ax, ay] = turnedBy(turn, uv[rims[i] * 2], uv[rims[i] * 2 + 1], wide, high)
+    const [bx, by] = turnedBy(turn, uv[rims[i + 1] * 2], uv[rims[i + 1] * 2 + 1], wide, high)
+    const [x0, x1] = [Math.min(ax, bx), Math.max(ax, bx)]
+    const at = (x) => (x1 - x0 < 1e-12 ? null : ay + ((by - ay) * (Math.min(x1, Math.max(x0, x)) - ax)) / (bx - ax))
+    // A column hears of all that comes within half the gap of it.
+    const [from, to] = [Math.floor(x0 / cell), Math.floor((x1 + gap) / cell)]
+    for (let c = Math.max(0, from); c <= Math.min(columns - 1, to); c++) {
+      const [one, two] = [at(c * cell - gap), at((c + 1) * cell)]
+      const [y0, y1] = one === null ? [Math.min(ay, by), Math.max(ay, by)] : [Math.min(one, two), Math.max(one, two)]
+      low[c] = Math.min(low[c], y0)
+      top[c] = Math.max(top[c], y1 + reach * 2)
+    }
+  }
+  for (let c = 0; c < columns; c++) if (low[c] === Infinity) [low[c], top[c]] = [0, h + gap]
+  return { columns, low, top, high: h + gap }
+}
+
+// laidIn lays pieces down one after the other, each where it comes to lie lowest and loses the least below it:
+// { side, places }.
+function laidIn(outlines, order, columns, cell) {
+  const sky = new Float64Array(columns)
+  const places = []
+  let height = 0
+  let width = 0
+  for (const i of order) {
+    let best = null
+    for (let turn = 0; turn < 4; turn++) {
+      const { columns: wide, low, top, high } = outlines[i][turn]
+      if (wide > columns) continue
+      for (let x = 0; x + wide <= columns; x++) {
+        let y = 0
+        for (let c = 0; c < wide; c++) if (sky[x + c] - low[c] > y) y = sky[x + c] - low[c]
+        if (best && y > best.worth) continue
+        let lost = 0
+        for (let c = 0; c < wide; c++) lost += y + low[c] - sky[x + c]
+        const worth = y + high + (lost / wide) * 0.5
+        if (!best || worth < best.worth - 1e-12) best = { worth, turn, x, y, low, top, wide }
+      }
+    }
+    if (!best) {
+      // It is wider than the square whichever way it lies: it makes the square wider.
+      const turn = outlines[i][0].columns <= outlines[i][1].columns ? 0 : 1
+      return laidIn(outlines, order, outlines[i][turn].columns, cell)
+    }
+    for (let c = 0; c < best.wide; c++) {
+      sky[best.x + c] = best.y + best.top[c]
+      height = Math.max(height, best.y + best.top[c])
+    }
+    width = Math.max(width, (best.x + best.wide) * cell)
+    places[i] = { turn: best.turn, x: best.x * cell, y: best.y }
+  }
+  return { side: Math.max(height, width), places }
+}
