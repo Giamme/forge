@@ -2,7 +2,7 @@
 // what it says on one of them (doc/reach.js).
 import * as css from '../doc/css.js'
 import { nameIn } from '../doc/home.js'
-import { reachOf, saysReach } from '../doc/reach.js'
+import { isIn, reachOf, saysReach } from '../doc/reach.js'
 import { sets } from '../doc/style.js'
 import { elsewhere, limitIn } from '../doc/within.js'
 
@@ -69,7 +69,7 @@ export function waysSay(ways) {
 export function widthsSay(board, frame, view, { styled, reach, text = '' }) {
   const others = othersOf(board, frame)
   if (!others.length || nameIn(frame.file)) return []
-  const at = (limit) => others.filter(({ width }) => (limit.most !== undefined ? width <= limit.most : width >= limit.least)).map(({ id }) => id)
+  const at = (limit) => others.filter(({ width }) => isIn(limit, width)).map(({ id }) => id)
   const kept = new Map() // the words of a width -> {ids, names}
   for (const { keys, names } of styled) {
     for (const key of keys) {

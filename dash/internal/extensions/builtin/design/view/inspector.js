@@ -17,8 +17,9 @@ import { saysReach } from '../doc/reach.js'
 import { named, others, SIZES, sizeOf } from '../doc/sizes.js'
 import { righted, saysSlip, slipsIn } from '../doc/slips.js'
 import { inRule, pageSays, said, setStyle } from '../doc/style.js'
-import { elsewhere, limitIn, onlyHere } from '../doc/within.js'
+import { elsewhere, limitIn, onlyHere, whenSays } from '../doc/within.js'
 import { free, laidOut } from './boxes.js'
+import { Classes } from './classes.js'
 import { part as columnsPart } from './columns.js'
 import { atSize, command, fitHeight, linkTargets, setLink, tidy } from './commands.js'
 import { call } from './copies.js'
@@ -30,6 +31,7 @@ import { newFrame } from './new-frame.js'
 import { Paints } from './paints.js'
 import { pinLists } from './pins.js'
 import { Recolor } from './recolor.js'
+import { PARTS, partPane } from './parts-of.js'
 import { ofIcons } from './swap.js'
 import { dressed } from './turning.js'
 
@@ -66,7 +68,6 @@ const saysDecl = (d) => `${d.name}: ${d.value}${d.important ? ' !important' : ''
 const round = (n) => Math.round(n * 100) / 100
 const upper = (word) => word[0].toUpperCase() + word.slice(1)
 const lower = (words) => words[0].toLowerCase() + words.slice(1)
-
 export class Inspector {
   constructor(studio, el, { components, board }) {
     this.studio = studio
@@ -74,6 +75,7 @@ export class Inspector {
     this.fields = new Fields(studio)
     this.paints = new Paints(this)
     this.recolor = new Recolor(this)
+    this.classes = new Classes(studio)
     this.components = components // what is said of copies of a component, and of what stands on its own page (component.js)
     this.boardPane = board // what shows with nothing picked (check.js and the rest)
     this.tab = 'look'
@@ -83,7 +85,9 @@ export class Inspector {
   draw() {
     const { studio } = this
     const { items, frames } = studio
+    this.classes.about(this.about)
     render(studio.tool === 'frame' ? newFrame(studio) : items.length ? this.element(items) : frames.length ? this.frame(frames) : this.boardPane(), this.el)
+    this.classes.seen(this.el)
     this.paints.draw()
   }
 
@@ -122,7 +126,10 @@ export class Inspector {
   element(items) {
     const { studio } = this
     const one = items.length === 1 ? items[0] : null
-    this.fields.start(items)
+    this.fields.start(studio.parted(items))
+    // On a page that is dressed by utility classes, those say the most of a thing.
+    const worn = () => this.part('Classes', () => this.classes.part(items))
+    const isDressed = !studio.part && this.classes.isDressed(items)
     return html`
       <div class="fd-pane-head">
         <fd-icon name=${one ? iconOf(one.view, one.page, one.node) : 'layers'} size="15"></fd-icon>
@@ -137,11 +144,15 @@ export class Inspector {
         ? this.code(one)
         : html`<div class="fd-scroll">
             ${this.where(items)}
-            ${isDrawing(items) ? ofIcons(studio, items) : this.components(items, this)}
-            ${this.place(items, one)}
-            ${this.looks(items)}
-            ${this.recolor.part()}
-            ${one ? this.content(one) : nothing}
+            ${studio.part
+              ? partPane(this)
+              : html`${isDrawing(items) ? ofIcons(studio, items) : this.components(items, this)}
+                ${isDressed ? worn() : nothing}
+                ${this.place(items, one)}
+                ${this.looks(items)}
+                ${this.recolor.part()}
+                ${one ? this.content(one) : nothing}
+                ${isDressed ? nothing : worn()}`}
           </div>`}
     `
   }
@@ -204,10 +215,24 @@ export class Inspector {
         studio.held = null
         studio.draw()
       }}></fd-select>
-      <fd-select label="In which state" ?disabled=${studio.readOnly} .options=${STATES} .value=${live(studio.state ?? '')} @change=${({ detail }) => studio.setState(detail.value || null)}></fd-select>
+      <fd-select label="In which state, or which part of it" ?disabled=${studio.readOnly} .options=${this.states(items)} .value=${live(`${studio.part ?? ''}|${studio.state ?? ''}`)} @change=${({ detail }) => {
+        const [part, state] = detail.value.split('|')
+        studio.setPart(part || null)
+        studio.setState(state || null)
+      }}></fd-select>
       ${this.sizes(items)}
       ${at < 0 ? nothing : html`<p class="fd-caption">${this.tells(shared[at], studio.reachOf(items[0].frame.id))}</p>`}
     </div>`
+  }
+
+  // states are those that a thing can be styled in, and the parts of it that no tag stands for, with those of the one that is
+  // picked.
+  states(items) {
+    const { part: now } = this.studio
+    const drawn = new Set(items.flatMap(({ view, key }) => view.drawnParts?.(key) ?? []))
+    const of = (part, group, as = (title) => title) => STATES.map(({ value: state, title }) => ({ value: `${part ?? ''}|${state}`, title: as(title, state), group }))
+    const parts = PARTS.flatMap(({ value: part, title }) => (part === now ? of(part, title, (word, state) => (state ? `${title}, ${lower(word)}` : title)) : [{ value: `${part}|`, title, group: drawn.has(part) ? 'Drawn with it' : 'What can be drawn with it' }]))
+    return [...of(null, 'In a state'), ...parts]
   }
 
   // tells is what a change of a rule that others share comes to.
@@ -591,7 +616,7 @@ export class Inspector {
   code(one) {
     const { studio } = this
     const { page, node, file, key } = one
-    const [{ rules }] = this.fields.items
+    const [{ rules, view }] = this.fields.items
     const source = outerOf(page, node)
     return html`<div class="fd-scroll">
       <section class="fd-section">
@@ -601,7 +626,7 @@ export class Inspector {
       </section>
       <section class="fd-section">
         <h3>What dresses it<span class="fd-spacer"></span><small class="fd-caption">the strongest first</small></h3>
-        ${repeat([...rules].reverse(), (entry) => `${entry.sheet?.path ?? ''} ${entry.n ?? 'own'}`, (entry) => this.rule(one, entry, rules))}
+        ${repeat([...rules].reverse(), (entry) => `${entry.sheet?.path ?? ''} ${entry.n ?? 'own'}`, (entry) => this.rule({ ...one, view }, entry, rules))}
         ${rules.length ? nothing : html`<p class="fd-caption">No rule yet: it looks as the browser has it.</p>`}
       </section>
     </div>`
@@ -618,14 +643,15 @@ export class Inspector {
       const values = Object.fromEntries([...decls.map((d) => [d.name, null]), ...next.map((d) => [d.name, `${pageSays(entry, d.value)}${d.important ? ' !important' : ''}`])])
       // What is written in a rule stays in that one, whatever the frame.
       const view = Object.create(one.view, { reach: { value: null } })
-      studio.attempt(() => studio.act(`Edit ${entry.inline ? 'its own style' : entry.selector}`, (draft) => setStyle(draft, view, one.key, values, entry.inline ? 'element' : entry, rules)))
+      studio.attempt(() => studio.act(`Edit ${entry.inline ? 'its own style' : entry.selector}`, (draft) => setStyle(draft, view, one.key, values, entry.inline ? 'element' : entry, rules, true)))
       const none = slipsIn(words, { isInline: true }).filter(({ kind }) => kind === 'words')
       this.lost = none.length ? { about, slips: none } : null
       if (none.length) studio.draw()
     }
     const limit = entry.inline ? null : limitIn(entry.rule)
+    const when = entry.inline ? [] : whenSays(entry)
     return html`<div class="css-rule">
-      <header><code>${entry.inline ? 'style, on the element' : entry.selector}</code><small>${entry.inline ? '' : (entry.sheet.path ?? 'this page')}${limit ? ` · ${lower(saysReach(limit))}` : ''}${entry.count > 1 ? ` · ${entry.count}` : ''}</small></header>
+      <header><code>${entry.inline ? 'style, on the element' : entry.selector}</code><small>${entry.inline ? '' : (entry.sheet.path ?? 'this page')}${limit ? ` · ${lower(saysReach(limit))}` : ''}${when.map((words) => ` · ${words}`)}${entry.count > 1 ? ` · ${entry.count}` : ''}</small></header>
       <textarea class="source" spellcheck="false" rows=${Math.max(1, decls.length)} aria-label=${`What ${entry.inline ? 'its own style' : entry.selector} says`} ?readonly=${studio.readOnly} .value=${typing(text, about)} @change=${(event) => write(event.target.value)}></textarea>
       ${this.slips(about, text, write)}
       ${beaten.length ? html`<small class="fd-caption">A stronger rule says ${beaten.join(', ')}.</small>` : nothing}

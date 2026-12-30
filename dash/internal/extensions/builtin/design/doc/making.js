@@ -2,6 +2,7 @@
 // to components.css, under classes that nothing else on the board wears: so its copies look the same on every page, and
 // follow it, and nothing else does.
 import { inCss, inHtml, leads } from './addresses.js'
+import { layersOf } from './cascade.js'
 import * as css from './css.js'
 import { plainest } from './alike.js'
 import { isShared, SHARED, slug, unique } from './board.js'
@@ -14,6 +15,7 @@ import { sayEach } from './looks.js'
 import { attr, classes, elements, escapeText, indented, outer, Page, replace, setAttr, value, walk } from './markup.js'
 import { around, classesIn, classNamed, compounds, lasting, renamed } from './selector.js'
 import { addBlock, addRule, classNames, dropRule } from './style.js'
+import { nameFor } from './utility.js'
 
 // pageOf is the page of a component: links are the addresses of the sheets that it links.
 export const pageOf = (name, links, html) => `<!doctype html>
@@ -65,9 +67,10 @@ export function makeComponent(draft, view, key, title, kin = [], more = []) {
   const calls = new Map([...names].filter(([, is]) => is.length).map(([was, is]) => [was, is.at(-1)]))
   for (const one of all) if (!one.copy) one.names = one.names.flatMap((it) => names.get(it) ?? [it])
   const [root] = all
-  const sole = (it) => !others.has(it) && !names.has(it) && all.filter((one) => one.names.includes(it)).length === 1
+  const isAlone = (it) => all.filter((one) => one.names.includes(it)).length === 1
+  const sole = (it) => nameFor(view, [it]) !== null && !others.has(it) && !names.has(it) && isAlone(it)
   // The class that is the component's alone: what is said of all in it goes by that.
-  const theirs = () => (root.name ??= root.names.find((it) => [...names.values()].some((list) => list.at(-1) === it) || (it === name && sole(it))) ?? fresh(name))
+  const theirs = () => (root.name ??= root.names.find((it) => isAlone(it) && [...names.values()].some((list) => list.at(-1) === it) || (it === name && sole(it))) ?? fresh(name))
 
   const acts = new Map(motion.filter((one) => !one.path && draft.text(sheet)?.includes(`@keyframes ${one.name}`)).map((one) => [one.name, fresh(`${name}-${one.name}`)]))
   const there = leads(file, sheet)
@@ -76,6 +79,7 @@ export function makeComponent(draft, view, key, title, kin = [], more = []) {
     if (said.length) addRule(draft, file, selector, Object.fromEntries(said), sheet, wraps, { inTurn: true })
   }
   if (draft.text(sheet) === null) draft.write(sheet, '')
+  if (mine.some(({ wraps }) => wraps.some((wrap) => wrap.startsWith('@layer')))) inTurns(draft, sheet, layersOf(view.sheets).names)
   for (const { name: act, path, text } of motion) if (!path) addBlock(draft, file, () => inCss(acts.has(act) ? text.replace(act, acts.get(act)) : text, there), sheet, [])
   for (const { parts, wraps, decls } of mine) {
     const held = parts.map((part) => ({ ...part, text: renamed(part.text, calls) }))
@@ -94,13 +98,15 @@ export function makeComponent(draft, view, key, title, kin = [], more = []) {
       more = more.map((entry) => ({ ...entry, left: entry.left.filter((decl) => !ofPlace(decl)) })).filter((entry) => entry.left.length)
     }
     if (!look.length && !more.length) continue
-    const base = `${name}-${slug(one.names[0] ?? one.node.tag)}`
+    const base = `${name}-${slug(nameFor(view, one.names) ?? one.node.tag)}`
     const what = JSON.stringify([base, look.map((decl) => [decl.name, written(decl)]), more])
     const known = same.get(what)
-    const id = one.top ? theirs() : (known ?? one.names.find(sole) ?? fresh(base))
+    // Those that say the same share a class that says nothing else: what one of them has for itself alone stays its own.
+    const its = one.top ? theirs() : (known ?? one.names.find(sole))
+    const id = its ?? fresh(base)
     if (!one.names.includes(id)) one.names = [...one.names, id]
     if (known) continue
-    same.set(what, id)
+    if (!its) same.set(what, id)
     say(`.${id}`, look)
     for (const entry of more) say(`.${id}${entry.state}`, entry.left, entry.wraps)
   }
@@ -110,7 +116,7 @@ export function makeComponent(draft, view, key, title, kin = [], more = []) {
   const bare = dress(({ node: n, top }) => [...setAttr(made.text, n, 'style', null), ...(top ? ['id', 'data-component'].flatMap((it) => setAttr(made.text, n, it, null)) : [])])
   const spots = css.inline(value(node, 'style') ?? '').items.filter((item) => item.kind === 'decl' && ofPlace(item))
   const copy = dress(({ node: n, top }) => [...setAttr(made.text, n, 'style', (top && asText(spots)) || null), ...(top ? setAttr(made.text, n, 'data-component', name) : [])])
-  const links = [...new Set(view.sheets.map((sheet) => sheet.path).filter((path) => path && path !== sheet))]
+  const links = [...new Set(view.sheets.filter((one) => !one.via).map((one) => one.path).filter((path) => path && path !== sheet))]
   draft.write(home, pageOf(name, [...links, sheet].map((path) => addressOf(home, path)), unlocked(inHtml(bare, leads(file, home)))))
   linkSheet(draft, file, sheet)
   const now = draft.page(file)
@@ -132,6 +138,19 @@ export function makeComponent(draft, view, key, title, kin = [], more = []) {
   const known = new Set(mine.flatMap((rule) => rule.parts.map((part) => part.text)))
   for (const { view: there, keys } of more) follow(draft, { view: there, keys }, { name, joins, names: calls, isLost, known })
   return name
+}
+
+// inTurns has the sheet of a component name the layers of a page in their order, for every page reads it, and some of them
+// first.
+function inTurns(draft, sheet, names) {
+  const text = draft.text(sheet)
+  const { items } = css.parse(text)
+  const said = items.filter((item) => item.kind === 'at' && item.name === 'layer' && !item.items)
+  const more = names.filter((name) => !said.some(({ prelude }) => css.split(prelude).includes(name)))
+  if (!more.length) return
+  const line = `@layer ${more.join(', ')};\n`
+  const at = said.at(-1)?.end ?? items[0]?.start ?? text.length
+  draft.edit(sheet, [{ start: at, end: at, text: said.length ? `\n${line.trimEnd()}` : line }])
 }
 
 // follow has things on another page become copies (joins) of a component that was made of one like them. What that page says itself of
@@ -204,7 +223,8 @@ function standing(view, node, gone) {
   const said = worn.map((entry) => ({ ...entry, left: entry.left.filter(ofPlace) }))
   // A component of these keeps no distance by itself, whatever is said of its tag.
   const isApart = APART.test(node.tag)
-  const isWeaker = ({ path, weight }) => weight < CLASS || (weight === CLASS && path !== null)
+  const { top } = layersOf(view.sheets) // a component's own words stand in no layer
+  const isWeaker = ({ path, weight, rank }) => rank < top || weight < CLASS || (weight === CLASS && path !== null)
   const left = said.map((entry) => ({ ...entry, left: gone(entry) ? entry.left : entry.left.filter((decl) => isApart && isWeaker(entry) && isMargin(decl.name)) }))
   const [always, more] = [left.filter(lasts), left.filter((entry) => !lasts(entry) && entry.left.length)]
   // What a rule of the page still says of it would win over the component, where a stronger one that is gone said otherwise.
@@ -242,7 +262,8 @@ function namesFor({ all, mine, rules, others }, name, fresh) {
     if (copy) continue
     for (const [i, one] of list.entries()) {
       if (!said.has(one) || names.has(one) || !(others.has(one) || shared.has(one))) continue
-      const id = fresh(top && !i ? name : `${name}-${one}`)
+      const isFirst = top && !i && !all.some((other) => !other.top && other.names.includes(one))
+      const id = fresh(isFirst ? name : `${name}-${one}`)
       names.set(one, shared.has(one) ? [one, id] : [id])
     }
   }

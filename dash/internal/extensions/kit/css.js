@@ -260,21 +260,28 @@ export const inline = (text) => ({ kind: 'style', open: 0, close: text.length, i
 // ---- selectors
 
 // weight is a selector's specificity, as one number to compare.
+const WORD = /(::?|[#.])?([\w\u0080-\uffff-]+)(\()?|\[/gy
+const LISTS = /^(is|not|has|matches|-webkit-any|-moz-any|host|host-context|slotted)$/i // these weigh what the strongest in them does
 export function weight(selector) {
   const parts = split(selector)
   if (parts.length > 1) return Math.max(...parts.map(weight))
+  // What is escaped is a letter of a name: .md\:flex is one class.
+  const text = selector.replace(/\\(?:[0-9a-f]{1,6}\s?|[^])/gi, '_')
   let total = 0
-  const text = selector.replace(/\[[^\]]*\]/g, () => {
-    total += 1000
-    return ''
-  })
-  const plain = text.replace(/:(is|not|has|where|nth-child|nth-last-child)\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)/gi, (_, name, inner) => {
-    if (/^nth/i.test(name)) total += 1000 + (/\bof\b/.test(inner) ? weight(inner.split(/\bof\b/)[1]) : 0)
-    else if (!/^where$/i.test(name)) total += weight(inner)
-    return ''
-  })
-  total += (plain.match(/#[\w-]+/g)?.length ?? 0) * 1000000
-  total += (plain.match(/\.[\w-]+|(?<!:):(?!:)[\w-]+/g)?.length ?? 0) * 1000
-  total += plain.match(/::[\w-]+|(?<![\w.#:-])[a-zA-Z][\w-]*/g)?.length ?? 0
+  for (let i = 0; i < text.length; i++) {
+    WORD.lastIndex = i
+    const [whole, kind, name, opens] = WORD.exec(text) ?? []
+    if (!whole) continue
+    i += whole.length
+    const end = whole === '[' ? scan(text, i, text.length, ']') : opens ? scan(text, i, text.length, ')') : i - 1
+    const inner = opens ? text.slice(i, end) : ''
+    if (kind === '#') total += 1000000
+    else if (whole === '[' || kind === '.') total += 1000
+    else if (kind === '::' || /^:(before|after|first-line|first-letter)$/i.test(whole)) total += 1 + (LISTS.test(name) ? weight(inner) : 0)
+    else if (kind !== ':') total += 1
+    else if (opens && LISTS.test(name)) total += weight(inner) + (/^host/i.test(name) ? 1000 : 0)
+    else if (!/^where$/i.test(name) || !opens) total += 1000 + (/^nth-(last-)?child$/i.test(name) && /\bof\b/.test(inner) ? weight(inner.split(/\bof\b/)[1]) : 0)
+    i = end
+  }
   return total
 }
