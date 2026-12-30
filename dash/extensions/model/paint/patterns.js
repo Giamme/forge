@@ -55,7 +55,7 @@ export const LAYERS = {
       stretch: { kind: 'point', of: [1, 1, 1], about: 'how much longer it is along x, y and z: [1, 6, 1] runs down' },
       width: part(0.12, 'of cracks: how wide they are against a cell'),
     },
-    base: { color: '#8b8f94', color2: null },
+    base: { color: null, color2: null },
     high: ({ scale: s, style }) => (style === 'cracks' ? -s * 0.06 : style === 'cells' ? s * 0.12 : s * 0.05),
     make: noisy,
   },
@@ -315,7 +315,8 @@ function noisy({ scale: s, style, detail, contrast, amount, stretch, width, seed
       const bend = octaves > 1 ? 0.18 : 0
       const [px, py, pz] = [x / sx, y / sy, z / sz]
       const off = bend ? clouds(px * 2, py * 2, pz * 2, octaves - 1, seed + 7, wx * 2, wy * 2) * bend : 0
-      cells(px + off, py + off, pz - off, seed, wx, wy)
+      const more = bend ? clouds(px * 2, py * 2, pz * 2 + 4.7, octaves - 1, seed + 8, wx * 2, wy * 2) * bend : 0
+      cells(px + off, py + more, pz - off, seed, wx, wy)
       const edge = CELL[1] - CELL[0]
       if (cracks) {
         const v = 1 - step(width * 0.35, width, edge + (CELL[2] - 0.5) * width * 0.5)
@@ -421,16 +422,18 @@ function wooden({ along, scale: s, ...layer }, room) {
 function veined({ scale: s, veins, sharp, bent, seed }, room) {
   const [size, w] = fitted(s, room)
   const octaves = fine(s, 5, room)
-  const thin = 0.16 - 0.14 * sharp
+  const thin = 0.2 - 0.17 * sharp
+  const off = (t) => Math.abs(t - Math.floor(t) - 0.5) * 2
   return (x, y, z, out) => {
     const [px, py, pz] = [x / size, y / size, z / size]
     const a = clouds(px, py, pz, octaves, seed, w, w) * bent * 1.1
     const b = clouds(px + (w ? 0 : 5.2), py, pz + 1.3, octaves, seed + 11, w, w) * bent * 1.1
-    const strong = Math.abs(soft(px + a, py + b, pz + a * 0.5, seed + 23, w, w))
-    const faint = Math.abs(soft(px * 3 + b * 1.6, py * 3 + a * 1.6, pz * 3 - b, seed + 31, w * 3, w * 3))
+    // Veins run the same way, more or less: each is where a slanting plane that winds comes round again.
+    const strong = off((w ? px + py : px * 0.62 + py * 0.95) + pz * 0.55 + a * 1.5 + 0.13)
+    const faint = off((w ? px * 3 - py * 2 : px * 2.3 - py * 1.6) + pz * 1.9 + b * 3.4)
     const where = step(0.75 - veins, 1.15 - veins * 0.6, 0.5 + 0.6 * soft(px * 0.5 + 9, py * 0.5, pz * 0.5, seed + 41, w > 1 && w % 2 === 0 ? w / 2 : w, w > 1 && w % 2 === 0 ? w / 2 : w) + (w ? 0.05 : 0))
     const one = (1 - step(0, thin, strong)) * where
-    const two = (1 - step(0, thin * 1.3, faint)) * 0.45 * (0.3 + 0.7 * where)
+    const two = (1 - step(0, thin * 2, faint)) * 0.4 * step(0.1, 0.9, where + a * 0.6)
     const cloud = 0.14 * clamp(0.5 + a)
     out[0] = clamp(1 - Math.max(one * (0.6 + 0.4 * where), two) - cloud * veins)
     out[1] = 1
