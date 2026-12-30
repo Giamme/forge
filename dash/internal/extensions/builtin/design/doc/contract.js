@@ -9,6 +9,8 @@ import * as json from './json.js'
 export const STATUSES = ['draft', 'ready', 'outdated']
 const WORDS = ['about', 'use', 'avoid', 'status', 'instead']
 const FIELDS = [...WORDS, 'properties', 'source']
+// How long each may be: the format says the same (components.schema.json of dash/internal/boards).
+export const MOST = { about: 600, use: 2000, avoid: 2000, label: 60, file: 400, export: 120, import: 400 }
 
 const pageOf = (from, name) => fileOf(name, from)
 
@@ -84,6 +86,8 @@ export function setContract(draft, name, fields) {
   const wrong = Object.keys(fields).find((field) => !FIELDS.includes(field))
   if (wrong) throw new Error(`Nothing of a component is called ${wrong}: ${FIELDS.join(', ')}`)
   if (fields.status && !STATUSES.includes(fields.status)) throw new Error(`A component is ${STATUSES.join(', ')}, and not ${fields.status}`)
+  const long = [...Object.entries(fields), ...Object.entries(fields.source ?? {}), ...Object.entries(fields.properties ?? {}).flatMap(([label, one]) => [['label', label], ['about', one.about]])].find(([field, said]) => typeof said === 'string' && said.length > MOST[field])
+  if (long) throw new Error(`${long[0] === 'label' ? 'The name of what a copy can set' : `What is said as ${long[0]}`} has at most ${MOST[long[0]]} letters, and this has ${long[1].length}`)
   const path = wordsFor(pageOf(draft, name))
   const now = read(draft.text(path))[name]
   const next = { ...(isPlain(now) ? now : {}), ...fields }

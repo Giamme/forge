@@ -23,6 +23,14 @@ export function noticeOf(board, lost) {
   return { title: `Copies on ${places.length} pages said things that have no place any more`, description: `${places.map((one) => `${one.where}: ${one.names.join(', ')}`).join('. ')}. ${back}` }
 }
 
+// sayAway tells of what was lost on other boards of the project, by a change of the design system: told is as spread.js has it.
+export function sayAway({ bridge }, told) {
+  if (!told?.length) return
+  const names = some([...new Set(told.flatMap(({ lost }) => lost.map(calledLost)))])
+  const where = told.length === 1 ? `the board ${told[0].title}` : `${told.length} other boards`
+  bridge.ui.toast({ title: `${listed(names)} had no place on ${where}`, description: `${told.length === 1 ? '' : `${listed(some(told.map(({ title }) => title)))}. `}Taking the change back does not bring them back there: git has the files as they were.`, lamp: 'amber' }).catch(() => {})
+}
+
 // sayLost tells a person of it. Of copies that became some of another component, component is the name of that.
 export function sayLost({ board, bridge }, lost, component = null) {
   if (!lost.length) return

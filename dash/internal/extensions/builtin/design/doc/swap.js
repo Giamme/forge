@@ -118,9 +118,9 @@ export function swapCopy(draft, file, key, name) {
   return left
 }
 
-// mergeComponents has one component stand wherever another does, whose copies keep what they say, and takes that one away. It
-// answers what had no place in it: as saysOf lists it, with the file it stood in.
-export function mergeComponents(draft, name, into) {
+// swapAll has a component stand wherever another one does, whose copies keep what they say. It answers what had no place in it: as
+// saysOf lists it, with the file it stood in.
+export function swapAll(draft, name, into) {
   const [one, other] = [name, into].map((it) => componentOf(draft, it))
   if (!one || !other || name === into) throw new Error(`There are no two components ${name} and ${into} on the board`)
   const left = []
@@ -130,6 +130,12 @@ export function mergeComponents(draft, name, into) {
     if (!fits(draft, into, file)) throw new Error(`${into} is made of ${name}: it cannot stand in its place there`)
     left.unshift(...swapCopy(draft, file, key, into).map((it) => ({ ...it, component: into, file })))
   }
+  return left
+}
+
+// mergeComponents does so and takes that one away: two components become one.
+export function mergeComponents(draft, name, into) {
+  const left = swapAll(draft, name, into)
   dropComponent(draft, name)
   return left
 }

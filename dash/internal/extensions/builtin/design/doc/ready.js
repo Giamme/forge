@@ -1,6 +1,6 @@
 // ready.js: a component that is of no element of a page: an empty box to begin with, or one of the ready parts (view/parts.js),
 // whose HTML says on its tags how it looks. As a component it says that in rules, each by a class of its own.
-import { slug, unique } from './board.js'
+import { SHARED, slug, unique } from './board.js'
 import { componentsOf, fits, markupOf } from './components.js'
 import * as css from './css.js'
 import { written } from './dress.js'
@@ -14,15 +14,14 @@ import { classNamed } from './selector.js'
 import { addRule, classNames, dressVariant } from './style.js'
 import { guisesOf, wear } from './variants.js'
 
-// A ready part is for the whole project: where the board uses the design system, it goes there.
-const SYSTEM = '../../system/'
 const isElement = (node) => node.type === 'element'
 const saysOf = (node) => Object.fromEntries(css.inline(value(node, 'style') ?? '').items.filter((item) => item.kind === 'decl').map((decl) => [decl.name, written(decl)]))
 
 // begin writes a component whose HTML says on its tags how it looks. calls is what its elements are called, by their tags, says
-// what the component says otherwise, and more what it does in some state: [[':hover', {...}]].
-function begin(draft, name, { html, calls = {}, says = {}, more = [] }, { isShared = false } = {}) {
-  const file = `${isShared ? SYSTEM : ''}${fileOf(name)}`
+// what the component says otherwise, and more what it does in some state: [[':hover', {...}]]. folder is where the design system
+// is, for one of that.
+function begin(draft, name, { html, calls = {}, says = {}, more = [] }, folder = '') {
+  const file = `${folder}${fileOf(name)}`
   const sheet = homeOf(file)
   const used = classNames(draft)
   const fresh = (base, tag) => {
@@ -43,7 +42,7 @@ function begin(draft, name, { html, calls = {}, says = {}, more = [] }, { isShar
   })
   draft.write(file, pageOf(name, [], css.apply(page.text, edits)))
   if (draft.text(sheet) === null) draft.write(sheet, '')
-  const tokens = isShared ? `${SYSTEM}tokens.css` : draft.board.tokensPath
+  const tokens = folder ? `${folder}tokens.css` : draft.board.tokensPath
   for (const path of [tokens, sheet]) if (path && draft.text(path) !== null) linkSheet(draft, file, path)
   for (const { id, look } of rules.values()) addRule(draft, file, `.${id}`, look, sheet)
   const [{ id: mark }] = rules.values()
@@ -68,13 +67,14 @@ function guiseFor(draft, name, [thing, says]) {
   return there ?? guise
 }
 
-// putReady puts a copy of a ready part on a page, {html, own}, and makes its component the first time: own is {name, base, calls,
+// putReady puts a copy of a ready part on a page, {html, own}, and makes its component the first time: one of the design system,
+// where the board uses that. own is {name, base, calls,
 // says, more, variants, variant}, with base the HTML of the component where the part is another variant of it. It answers the
 // keys of what it put in.
 export function putReady(draft, file, parent, index, { html, own }) {
   const { name, base = html, variants = [], variant = null } = own
   if (!componentOf(draft, name)) {
-    begin(draft, name, { ...own, html: base }, { isShared: !!draft.system })
+    begin(draft, name, { ...own, html: base }, draft.system ? SHARED : '')
     for (const one of variants) guiseFor(draft, name, one)
   }
   const one = componentOf(draft, name)

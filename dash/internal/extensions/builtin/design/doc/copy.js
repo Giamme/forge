@@ -19,7 +19,7 @@ export function sightOf(page, root) {
 export function besideOf(from, file, key) {
   const page = from.page(file)
   const node = page?.node(key)
-  const one = node && value(node, 'data-component') !== null ? componentOf(from, value(node, 'data-component')) : null
+  const one = node && value(node, 'data-component') !== null ? componentOf(from, value(node, 'data-component'), file) : null
   if (!one) return null
   const [mine, its] = [sightOf(page, node), sightOf(one.page, one.node)]
   const twins = twinsOf(mine, its, { isNested: true })

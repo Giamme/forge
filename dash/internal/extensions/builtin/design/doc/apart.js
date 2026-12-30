@@ -65,7 +65,7 @@ export function detachAll(draft, file, keys) {
 
 function detachOf(draft, file, name, keys) {
   const page = draft.page(file)
-  const one = componentOf(draft, name)
+  const one = componentOf(draft, name, file)
   const roots = keys.map((key) => page.node(key))
   const worn = roots.flatMap((root) => wearsOf(draft, root))
   const doc = new DOMParser().parseFromString(css.apply(page.text, worn.flatMap(({ node }, i) => setAttr(page.text, node, 'data-n', String(i)))), 'text/html')

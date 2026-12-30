@@ -36,11 +36,13 @@ export function lostSay(name, lost) {
 }
 
 // goneSay tells what copies said of their own that their component has no place for since it changed (doc/keeping.js).
-export function goneSay(board, lost) {
-  if (!lost?.length) return ''
+// away is the same on the project's other boards, of a component of the design system.
+export function goneSay(board, { lost = [], away = [] }) {
+  const there = away.map(({ title, lost: all }) => `${[...new Set(all.map(calledLost))].slice(0, 8).join(', ')} on the board ${title}`).join('; ')
+  if (!lost.length) return there && `The component has no place any more for what copies of it said on other boards: ${there}. Undo does not bring that back there: tell the user.`
   const frames = (file) => board.frames.filter((frame) => frame.file === file).map(({ id }) => id).join(' and ') || file
   const said = [...Map.groupBy(lost, ({ file }) => file)].map(([file, all]) => `${[...new Set(all.map(calledLost))].slice(0, 8).join(', ')} on ${frames(file)}`)
-  return `The component has no place any more for what copies of it said: ${said.join('; ')}. That is gone from there: undo takes it back.`
+  return `The component has no place any more for what copies of it said: ${said.join('; ')}. That is gone from there: undo takes it back.${there ? ` On other boards, too, where undo does not bring it back: ${there}.` : ''}`
 }
 
 const PIXELS = /^(-?[\d.]+)px$/

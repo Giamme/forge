@@ -1339,8 +1339,8 @@ a layer on any frame, and Shift I something to put in: Enter takes the first.
   look like together. A variant is a rule of `components.css`, `.button[data-kind="quiet"]`, and a copy that is one says
   `data-kind="quiet"`: that is what a run builds from.
 - **Parts**: buttons, fields, cards, lists and more, in the board's own tokens. The first button you put in from Assets becomes
-  the component `button` of the board, with a quiet variant, and the next ones are copies of it. The right button's menu puts
-  in a loose one. A heading, a text, a link, a row, a column, a picture and a line are always loose.
+  the component `button` of the board, or of the design system where the board uses it, with a quiet variant, and the next ones
+  are copies of it. The right button's menu puts in a loose one. A heading, a text, a link, a row, a column, a picture and a line are always loose.
 - **Assets**: the board's pictures and fonts, those the project keeps elsewhere, such as its logo, its icons and its
   photos, and 2,199 line icons, to press or to drag in. What the project has is copied to the board when you use it, and
   an icon in the colour of the text has it on the page too. Drop a picture or a font file on the board, and every page

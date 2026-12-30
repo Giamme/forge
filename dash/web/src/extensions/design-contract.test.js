@@ -66,6 +66,7 @@ describe('what is said of a component', () => {
     expect(contractOf(shop, 'button')).toMatchObject({ status: 'draft', instead: '' })
     expect(() => setContract(shop.draft(), 'button', { status: 'old' })).toThrow('A component is draft, ready, outdated, and not old')
     expect(() => setContract(shop.draft(), 'button', { colour: 'red' })).toThrow('Nothing of a component is called colour')
+    expect(() => setContract(shop.draft(), 'button', { about: 'x'.repeat(601) })).toThrow('What is said as about has at most 600 letters, and this has 601')
   })
 
   it('leaves alone what others wrote there, and does not write over a file that does not read', async () => {

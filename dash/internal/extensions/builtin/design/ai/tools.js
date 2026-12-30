@@ -62,7 +62,7 @@ export function toolsOf(desk, { picture, shown }) {
       return own.length || one.under?.some(isMine) ? [{ ...one, keys: own.length ? own : one.keys }] : []
     })
     if (mine.length) lines.push('The check says:', problemsSay(mine, new Map([[frame.id, view]]), { most: 12 }))
-    return [...lines, sizeSay(sheet, view, frame, done), goneSay(sheet.board, done?.lost), ...more].filter(Boolean).join('\n')
+    return [...lines, sizeSay(sheet, view, frame, done), goneSay(sheet.board, done ?? {}), ...more].filter(Boolean).join('\n')
   }
 
   // sizeSay says that a frame grew with its page, or shows only a part of it.

@@ -13,7 +13,7 @@ import { hasGuise } from '../doc/variants.js'
 import { ofAll, sweep } from '../doc/within.js'
 import { Elsewhere } from './elsewhere.js'
 import { keepUp, keepWhole, sizeParts } from './framing.js'
-import { sayLost } from './lost.js'
+import { sayAway, sayLost } from './lost.js'
 import { soon } from './soon.js'
 
 const AWAY = 900 // ms a board's folder may be away while git writes it anew
@@ -355,6 +355,7 @@ export class Studio {
     sweep(draft)
     keepUp(this, draft)
     keepWhole(this, draft)
+    const { spread } = board
     const done = board.commit(draft, { title: draft.reach && !isSized ? `${title}, ${saysReach(draft.reach).toLowerCase()}` : title, by: 'You', join })
     if (picks) this.pick(picks)
     this.keep()
@@ -363,13 +364,18 @@ export class Studio {
     if (made) this.canvas.show({ frame: made.frame, key: null }, { fresh: true })
     if (done) {
       sayLost(this, lostIn(draft))
-      this.sends(done.saved).then(
-        () => this.draw(),
-        (error) => {
-          this.keep() // what the change brought is gone again
-          this.fail(error)
-        },
-      )
+      this.sends(done.saved)
+        .then(
+          () => {
+            this.draw()
+            return board.spread === spread ? [] : board.spread
+          },
+          (error) => {
+            this.keep() // what the change brought is gone again
+            this.fail(error)
+          },
+        )
+        .then((told) => sayAway(this, told))
     }
     return done
   }

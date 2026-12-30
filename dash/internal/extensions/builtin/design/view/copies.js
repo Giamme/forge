@@ -2,20 +2,21 @@
 // leave it with a copy. The assets, the inspector, the menu and the keys do it through here.
 import { caps } from '../~kit/controls.js'
 import { alike, areAlike, plainest } from '../doc/alike.js'
-import { SIDE, slug, unique } from '../doc/board.js'
+import { SHARED, SIDE, slug, unique } from '../doc/board.js'
 import { duplicateComponent } from '../doc/apart.js'
 import { calledFrame, componentsOf, copiesOf, detach, goesBy, renameComponent, reset, titleOf } from '../doc/components.js'
 import { isRoot, kindOf, rename as renameLayer, spotFor } from '../doc/edit.js'
 import { aloneIn, WIDER } from '../doc/framing.js'
 import { guiseIn, isWorn, sameGuise } from '../doc/guise.js'
-import { componentOf, nameIn } from '../doc/home.js'
+import { componentOf, fileOf, nameIn } from '../doc/home.js'
 import { makeComponent } from '../doc/making.js'
 import { value } from '../doc/markup.js'
 import { newComponent } from '../doc/ready.js'
-import { mergeComponents } from '../doc/swap.js'
+import { onOthers } from '../doc/spread.js'
+import { mergeComponents, swapAll } from '../doc/swap.js'
 import { guisesOf, variantsOf } from '../doc/variants.js'
 import { showOwn } from './framing.js'
-import { sayLost } from './lost.js'
+import { sayAway, sayLost } from './lost.js'
 import { give, keep } from './system.js'
 
 // canMake says that what is picked can become a component: one thing, or several of a page that are built alike.
@@ -159,15 +160,24 @@ export async function duplicate(studio, name) {
 
 // merging is the entry of a menu that has another component stand wherever one does.
 export const merging = (studio, name) => {
-  const others = componentsOf(studio.board).filter((one) => one.name !== name)
+  const { board } = studio
+  // One of the design system stands on other boards, too, which have only what else is of that.
+  const isShared = board.isSystem || componentOf(board, name)?.system
+  const others = componentsOf(board).filter((one) => one.name !== name && (!isShared || board.isSystem || one.system))
   return { title: 'Use another in its place everywhere', icon: 'replace', disabled: studio.readOnly || !others.length, items: others.map((one) => ({ title: one.name, icon: 'component', run: () => studio.attempt(() => merge(studio, name, one.name)) })) }
 }
 
 async function merge(studio, name, into) {
   const { board, bridge } = studio
   const n = copiesOf(board, name).length
-  const { confirmed } = await bridge.ui.confirm({ title: `Use ${into} in place of ${name}?`, text: `${n ? `${n === 1 ? 'Its one copy becomes' : `Its ${n} copies become`} ${into}, with ${n === 1 ? 'its' : 'their'} own words, icons and pictures. ` : ''}The component ${name} goes.`, confirm: 'Use it' })
+  const isShared = board.isSystem || componentOf(board, name).system
+  const { confirmed } = await bridge.ui.confirm({ title: `Use ${into} in place of ${name}?`, text: `${n ? `${n === 1 ? 'Its one copy becomes' : `Its ${n} copies become`} ${into}, with ${n === 1 ? 'its' : 'their'} own words, icons and pictures. ` : ''}The component ${name} goes${isShared ? ', and it is so on every board that uses the design system' : ''}.`, confirm: 'Use it' })
   if (!confirmed) return
+  if (board !== studio.board) return
+  // Those on other boards first: once the component is gone, they are copies of nothing.
+  const theirs = (draft) => (fileOf(name, draft) === `${SHARED}${fileOf(name)}` && componentOf(draft, into) ? swapAll(draft, name, into) : [])
+  mergeComponents(board.draft(), name, into) // it says so before anything is written where that cannot be
+  if (isShared) sayAway(studio, await onOthers(board.bridge, board.name, theirs))
   if (board !== studio.board) return
   let left = []
   studio.act(`Use ${into} in place of ${name}`, (draft) => (left = mergeComponents(draft, name, into)))

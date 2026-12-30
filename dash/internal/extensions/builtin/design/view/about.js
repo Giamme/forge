@@ -3,7 +3,7 @@
 // (doc/contract.js). For something in a component there is whether its copies fill it in, or may hide it.
 import { html, live, nothing, repeat, typing } from '../~kit/html.js'
 import { componentsOf } from '../doc/components.js'
-import { contractOf, setContract } from '../doc/contract.js'
+import { contractOf, MOST, setContract } from '../doc/contract.js'
 import { componentOf } from '../doc/home.js'
 import { elements, takes, value } from '../doc/markup.js'
 import { namedIn, propertiesOf, setProperties } from '../doc/properties.js'
@@ -24,8 +24,8 @@ export function aboutParts(studio, name, inspector) {
   const { board, readOnly } = studio
   const now = contractOf(board, name)
   const say = (title, fields) => studio.attempt(() => studio.act(title, (draft) => setContract(draft, name, fields)))
-  const words = (field, label, hint, { rows = 2 } = {}) => html`<textarea class="note fd-words" rows=${rows} maxlength="600" aria-label=${label} placeholder=${hint} ?readonly=${readOnly} .value=${typing(now[field], `${name} ${field}`)} @change=${(event) => say(`Say of ${name}: ${lower(label)}`, { [field]: event.target.value.trim() || null })}></textarea>`
-  const code = (field, label, hint) => html`<fd-field class="fd-wide" label=${label}><input spellcheck="false" placeholder=${hint} ?readonly=${readOnly} .value=${typing(now.source[field] ?? '', `${name} source ${field}`)} @change=${(event) => say(`Say the code of ${name}`, { source: { [field]: event.target.value.trim() || null } })} /></fd-field>`
+  const words = (field, label, hint, { rows = 2 } = {}) => html`<textarea class="note fd-words" rows=${rows} maxlength=${MOST[field]} aria-label=${label} placeholder=${hint} ?readonly=${readOnly} .value=${typing(now[field], `${name} ${field}`)} @change=${(event) => say(`Say of ${name}: ${lower(label)}`, { [field]: event.target.value.trim() || null })}></textarea>`
+  const code = (field, label, hint) => html`<fd-field class="fd-wide" label=${label}><input spellcheck="false" maxlength=${MOST[field]} placeholder=${hint} ?readonly=${readOnly} .value=${typing(now.source[field] ?? '', `${name} source ${field}`)} @change=${(event) => say(`Say the code of ${name}`, { source: { [field]: event.target.value.trim() || null } })} /></fd-field>`
   const others = componentsOf(board).filter((one) => one.name !== name)
   return html`
     ${inspector.part('What it is for', () => html`
@@ -56,7 +56,7 @@ function properties(studio, name) {
   const about = async (i) => {
     const { label, about: was } = list[i]
     const { value: text } = await bridge.ui.prompt({ title: `What ${label} is about`, label: 'In a line', value: was, confirm: 'Say it' })
-    if (text !== null && board === studio.board) put(`Say what ${lower(label)} is about`, i, { about: text })
+    if (text !== null && board === studio.board) put(`Say what ${lower(label)} is about`, i, { about: text.slice(0, MOST.about) })
   }
   const menu = (event, i) => {
     const one = list[i]
