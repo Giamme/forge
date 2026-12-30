@@ -96,7 +96,8 @@ export class Maker {
   }
 
   otherKey({ others = {} }, change) {
-    return Object.entries(CHANGES[change.kind].fields).filter(([field, { kind }]) => kind === 'object' && others[change[field]]).map(([field]) => others[change[field]].map(({ key, matrix }) => key + matrix.map((n) => Math.round(n * 1e6) / 1e6).join()).join()).join()
+    const named = Object.entries(CHANGES[change.kind].fields).filter(([, { kind, refers }]) => kind === 'object' || refers === 'object').flatMap(([field]) => change[field] ?? [])
+    return named.filter((name) => others[name]).map((name) => others[name].map(({ key, matrix }) => key + matrix.map((n) => Math.round(n * 1e6) / 1e6).join()).join()).join()
   }
 
   keep(key, body) {

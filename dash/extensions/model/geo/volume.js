@@ -12,6 +12,7 @@ import { Tree } from './tree.js'
 const LARGEST = 24_000_000 // places of a grid
 
 // closedUp gives triangles whose every hole has a lid: a fan from the middle of its rim. What has no hole stays as it is.
+// lids says how many there are, and gap how large they are together: next to nothing where only a sliver was missing.
 export function closedUp(points, index) {
   const count = points.length / 3
   const open = new Map() // an edge, one way less the other -> how often
@@ -24,12 +25,12 @@ export function closedUp(points, index) {
       else open.set(key, (open.get(key) ?? 0) + 1)
     }
   }
-  if (!open.size) return { points, index, lids: 0 }
+  if (!open.size) return { points, index, lids: 0, gap: 0 }
   // Every point of what is left is come to as often as it is left, so that all of it falls into rings.
   const from = new Map()
   for (const [key, many] of open) for (let n = 0; n < many; n++) from.set(Math.floor(key / count), [...(from.get(Math.floor(key / count)) ?? []), key % count])
   const [out, more] = [Array.from(points), Array.from(index)]
-  let lids = 0
+  let [lids, gap] = [0, 0]
   for (const start of from.keys()) {
     while (from.get(start)?.length) {
       const ring = [start]
@@ -40,11 +41,16 @@ export function closedUp(points, index) {
       }
       const middle = out.length / 3
       for (let k = 0; k < 3; k++) out.push(ring.reduce((sum, i) => sum + points[i * 3 + k], 0) / ring.length)
-      ring.forEach((a, i) => more.push(ring[(i + 1) % ring.length], a, middle))
+      ring.forEach((a, i) => {
+        const b = ring[(i + 1) % ring.length]
+        more.push(b, a, middle)
+        const [u, v] = [[0, 1, 2].map((k) => out[a * 3 + k] - out[middle * 3 + k]), [0, 1, 2].map((k) => out[b * 3 + k] - out[middle * 3 + k])]
+        gap += Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2
+      })
       lids++
     }
   }
-  return { points: out, index: Uint32Array.from(more), lids }
+  return { points: out, index: Uint32Array.from(more), lids, gap }
 }
 
 // Volume is a body in a grid whose steps are about `step` long; each axis has its own, so that the body's sides lie in the
@@ -340,9 +346,10 @@ function cornerOf(planes, from) {
 // ---- how far it is -------------------------------------------------------------------------------------------
 
 // distanceOf gives how far any place is from a body, less than nothing inside it, as a function of x, y and z. It is worked
-// out once for a grid with steps of about `step`, `reach` beyond its box, and read off between its places.
+// out once for a grid with steps of about `step`, `reach` beyond its box, and read off between its places, so that it
+// goes smoothly from one to the next: an edge comes out as round as a step is long.
 export function distanceOf(points, index, step, reach) {
-  const volume = new Volume(points, index, step, Math.ceil(reach / step) + 1)
+  const volume = new Volume(points, index, step, Math.ceil(reach / step) + 2)
   const { across, strides, inside } = volume
   const tree = new Tree(volume.points, volume.index)
   const [nx, ny, nz] = across
@@ -397,19 +404,34 @@ export function distanceOf(points, index, step, reach) {
   }
   for (let at = 0; at < far.length; at++) if (inside[at]) far[at] = -far[at]
   const [sx, sy, sz] = volume.step
+  const [wx, wy, wz] = [new Float64Array(4), new Float64Array(4), new Float64Array(4)]
   return (x, y, z) => {
     const u = x / sx - 0.5 - volume.low[0]
     const v = y / sy - 0.5 - volume.low[1]
     const w = z / sz - 0.5 - volume.low[2]
-    const [a, b, c] = [Math.min(nx - 1.000001, Math.max(0, u)), Math.min(ny - 1.000001, Math.max(0, v)), Math.min(nz - 1.000001, Math.max(0, w))]
+    const [a, b, c] = [Math.min(nx - 2.000001, Math.max(1, u)), Math.min(ny - 2.000001, Math.max(1, v)), Math.min(nz - 2.000001, Math.max(1, w))]
     const [i, j, k] = [Math.floor(a), Math.floor(b), Math.floor(c)]
-    const [fu, fv, fw] = [a - i, b - j, c - k]
-    const o = i + j * strides[1] + k * strides[2]
-    const row = (n) => far[n] + (far[n + 1] - far[n]) * fu
-    const low = row(o) + (row(o + strides[1]) - row(o)) * fv
-    const high = row(o + strides[2]) + (row(o + strides[2] + strides[1]) - row(o + strides[2])) * fv
-    return low + (high - low) * fw + Math.hypot((u - a) * sx, (v - b) * sy, (w - c) * sz)
+    weights(wx, a - i)
+    weights(wy, b - j)
+    weights(wz, c - k)
+    let sum = 0
+    for (let r = 0; r < 4; r++) {
+      for (let q = 0; q < 4; q++) {
+        const o = i - 1 + (j + q - 1) * strides[1] + (k + r - 1) * strides[2]
+        sum += (far[o] * wx[0] + far[o + 1] * wx[1] + far[o + 2] * wx[2] + far[o + 3] * wx[3]) * wy[q] * wz[r]
+      }
+    }
+    return sum + Math.hypot((u - a) * sx, (v - b) * sy, (w - c) * sz)
   }
+}
+
+// weights are how much four places in a row count for one between the second and the third: those of a cubic B-spline.
+function weights(out, t) {
+  const s = 1 - t
+  out[0] = (s * s * s) / 6
+  out[1] = (3 * t * t * t - 6 * t * t + 4) / 6
+  out[2] = (3 * s * s * s - 6 * s * s + 4) / 6
+  out[3] = (t * t * t) / 6
 }
 
 function farTriangle(p, index, t, x, y, z) {

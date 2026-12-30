@@ -280,7 +280,7 @@ export function linesFor(made) {
 }
 
 // namedIn are the objects that changes name.
-const namedIn = (changes) => new Set(changes.flatMap((change) => Object.entries(CHANGES[change.kind].fields).filter(([, { kind }]) => kind === 'object').map(([field]) => change[field])).filter(Boolean))
+const namedIn = (changes) => new Set(changes.flatMap((change) => Object.entries(CHANGES[change.kind].fields).filter(([, { kind, refers }]) => kind === 'object' || refers === 'object').flatMap(([field]) => change[field])).filter(Boolean))
 
 const WAITS = new Error('a part of it is not there yet')
 

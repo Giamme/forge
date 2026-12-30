@@ -372,7 +372,7 @@ class Live {
     if (!hits.length) return
     const lines = hits.map(({ at, from }) => lineOf(from, at))
     this.finer(hits, r, lines)
-    const { state, p, own, fall } = this
+    const { p, own, fall } = this
     const [was, looks, most, sum, way, mask] = ['was', 'looks', 'most', 'sum', 'way', 'mask'].map(this.layer)
     const high = own.plane ? (p.height ?? 0) : (p.height ?? this.much * r)
     const moved = []
