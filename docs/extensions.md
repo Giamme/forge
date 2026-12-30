@@ -137,7 +137,7 @@ not put it in, and says that it needs a newer one. Write the lowest that has wha
 | Version | From forge | What came with it |
 |---|---|---|
 | `1` | 0.50 | everything that is in no row below |
-| `2` | the one after 0.50 | `commit` in `ui.start_run`, and the colour `--fd-chip` |
+| `2` | the one after 0.50 | `commit` in `ui.start_run`, the colour `--fd-chip`, and the permission `projects` with `projects.list` |
 
 ### With TypeScript or React
 
@@ -804,6 +804,17 @@ await shop.files.update({ folder: 'notes', path: 'todo.md' }, add)
 ```
 
 What it asks still goes there for ten minutes after another project was picked, and is refused as `cancelled` later.
+
+**The projects that are not picked.** With `"projects": "read"` in its permissions an extension reads in all projects of the
+app, for what no single one of them tells:
+
+```js
+const { projects } = await forge.projects.list()
+for (const project of projects.filter((one) => !one.missing)) await forge.for(project).act('branches')
+```
+
+There it runs the actions that change nothing, reads the listed folders and kinds of files, and has what it stored for that
+project. Whatever changes something in such a project is refused as `permission`: that goes only where the user is.
 
 **Answers take their time, and come in any order.** On a busy computer each may take half a second, and git takes longer
 in a large repository than in a small one. Your page is used meanwhile, and what comes late must not undo what somebody
@@ -1640,6 +1651,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `permissions.hosts` | list of string |  | each `^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`; at most 32 |  |
 | `permissions.notify` | boolean |  |  |  |
 | `permissions.programs` | list of string |  | each `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`; at most 16 |  |
+| `permissions.projects` | one of the values |  | `read` | Also the projects that are not picked: "read" lists them all (projects.list), and has forge.for(project) read in any of them: its actions that change nothing, the folders and the kinds of files listed here, and what it stored for that project. It changes nothing there. |
 | `permissions.runs` | one of the values |  | `true`, `false`, `read`, `control` | Forge's runs, the picked project, the selection and the run events: true or "read" to read them, "control" to also ask for the commands listed in controls. |
 | `permissions.terminal` | boolean |  |  |  |
 | `capabilities` | list |  | each `wasm`, `workers`, `threads`, `fullscreen`, `pointer-lock`, `clipboard`, `large-files`, `own-files`, `sound`; at most 9 | What its frames may use beyond drawing. WebGL, canvas and WebGPU need nothing. wasm compiles WebAssembly; workers starts background threads from its own files (forge.worker); threads lets them share memory, which WebAssembly on several cores of the processor needs, in Chrome and Edge; fullscreen and pointer-lock let a view take the screen or hold the pointer; clipboard lets a page write to it on a click or key, and has the app's own Paste in its menus, which gives the text: no page reads the clipboard by itself; large-files lifts the 2 MB limit of files.* to 512 MB; own-files keeps up to 2 GB of files of its own on this computer, no project's, in the folder ~own of files.*; sound lets a page be heard with no click in it, also the background page. |
@@ -1764,6 +1776,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `runs.get` | runs | the page | One run with its tasks: {run}. The parts of a task that was split are in its decomposition.tasks. Wherever else a task is named, a part is by its path: cart/cart-code |
 | `runs.follow` | runs | the page | runs.changed for the list, or for one run with {run}; {on: false} stops it |
 | `project.get` | runs | the page | The picked project, or for a tab with a scope that of its page or run: {id, name, root}, with missing: true while its folder is not there; null when there is none. A page that asks while it is missing has the app look again: project.changed says when the folder is back |
+| `projects.list` | projects | the page | All projects of the app, the picked one among them: {projects: [{id, name, root}]}, each with missing: true while its folder is not there. forge.for(project) reads in any of them, and changes nothing in one that is not picked |
 | `selection.get` | runs | the page | The picked run and task |
 | `selection.pick` | runs | the page | Picks a run, and a task in it, for the user who just did in the extension: {run, task} |
 | `scope.get` | runs | the page | What a tab with a scope is about: {scope: 'project', project: {id, name, root}} on a project page, {scope: 'run', run} on a run page; {scope: null} for a panel without one |

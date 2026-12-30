@@ -14,6 +14,7 @@ export interface AskGroup {
 const GROUP_OF: Record<CardKind, AskGroupId> = {
   runs: 'forge',
   control: 'forge',
+  projects: 'forge',
   notify: 'forge',
   terminal: 'forge',
   capability: 'forge',
