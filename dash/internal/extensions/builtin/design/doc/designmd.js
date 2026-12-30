@@ -325,99 +325,125 @@ const same = (part, a, b) => {
   return ![a, b].some((text) => /[\d.]em$/.test(text)) && x !== null && x === y
 }
 
+// Update has a file say what a board says by now: edits are the ranges of its text that change.
+class Update {
+  constructor(text, tokens) {
+    this.text = text
+    this.page = new Page(text, tokens)
+    this.edits = []
+    this.changed = new Set()
+    this.added = []
+    this.missing = new Map() // a part of the file, or colors.dark -> the lines that it lacks, [key, value]
+    this.hasPairs = this.page.places.some(({ node }) => /^light-dark\(/.test(node.value ?? ''))
+    this.hasGroups = this.page.places.some(({ side }) => side)
+  }
+
+  write(name, node, value) {
+    this.changed.add(name)
+    this.edits.push({ start: node.start, end: node.end, text: value.startsWith('"') && node.quote !== "'" ? value : asText(value.replace(/^"|"$/g, ''), node.quote) })
+  }
+  lacks(path, ...line) {
+    this.missing.set(path, [...(this.missing.get(path) ?? []), line])
+  }
+  // ref is a side of a colour: the name of another one that the file has, in the group of that side if there is one, or its value.
+  ref(said, side) {
+    const { places } = this.page
+    const of = (alias) => places.filter(({ name }) => name === alias)
+    return refTo({ has: (alias) => of(alias).length > 0, get: (alias) => (of(alias).find((place) => place.side === side) ?? of(alias)[0]).path.join('.') }, said)
+  }
+
+  token(one) {
+    const places = this.page.places.filter(({ name }) => name === one.name)
+    if (!places.length && !isOutdated(one)) this.add(one)
+    for (const place of places) one.fields ? this.fields(one, place) : this.value(one, place, places)
+  }
+  add(one) {
+    this.added.push(one.name)
+    if (one.fields) return this.lacks(one.part, one.key, one.fields)
+    if (one.part !== 'colors') return this.lacks(one.part, one.key, asText(one.light.text, quoteLike(this.page, one.part)))
+    if (!one.dark) return this.lacks('colors', one.key, this.ref(one.light, null))
+    if (!this.hasGroups || this.hasPairs) return this.lacks('colors', one.key, asText(`light-dark(${one.light.text}, ${one.dark.text})`, '"'))
+    for (const side of ['light', 'dark']) this.lacks(`colors.${side}`, one.key, this.ref(one[side], side))
+    return undefined
+  }
+
+  // fields are the parts of a text style or a movement, each on a line of its own.
+  fields({ name, part, fields }, { node }) {
+    if (node.kind === 'text') return
+    const NONE = { delay: '0ms', letterSpacing: '0px' }
+    for (const [field, value] of Object.entries(fields)) {
+      const there = entryOf(node, field)
+      if (!there && value) {
+        this.changed.add(name)
+        this.edits.push({ start: node.end, end: node.end, text: `\n${lineOf(node.indent, field, asText(value, node.entries.at(-1)?.value.quote ?? ''))}` })
+      } else if (there?.kind === 'text' && value && !same(part, this.page.plain(there.value), value)) this.write(name, there, value)
+      else if (there?.kind === 'text' && !value && parseFloat(there.value)) this.write(name, there, NONE[field] ?? 'normal')
+    }
+  }
+
+  // value is a colour or a length, which may say the light and the dark in one.
+  value(one, { node, side }, places) {
+    const isSame = (a, b) => same(one.part, a, b)
+    const said = this.page.plain(node.value)
+    const [toLight, toDark] = [one.light, one.dark ?? one.light]
+    if (side) {
+      const to = side === 'dark' ? toDark : toLight
+      if (!isSame(said, to.text)) this.write(one.name, node, this.ref(to, side))
+      return
+    }
+    const pair = /^light-dark\(([\s\S]*)\)$/.exec(said)
+    const [light, dark = light] = pair ? css.split(pair[1]) : [said]
+    if (isSame(light, toLight.text) && isSame(dark, toDark.text)) return
+    const isBoth = one.dark && !places.some((place) => place.side === 'dark')
+    if (isBoth) this.write(one.name, node, `light-dark(${isSame(light, toLight.text) ? light : toLight.text}, ${isSame(dark, toDark.text) && pair ? dark : toDark.text})`)
+    else this.write(one.name, node, one.part === 'colors' ? this.ref(one.light, null) : toLight.text)
+  }
+
+  // look is how a component looks, where the file says something else of it.
+  look(name, look) {
+    const there = entryOf(this.page.tops.get('components')?.value, name)
+    if (!there) {
+      this.added.push(name)
+      this.lacks('components', name, look)
+      return
+    }
+    for (const [field, value] of Object.entries(look)) {
+      const node = entryOf(there, field)
+      if (node?.kind !== 'text' || node.value === value || this.isLook(field, node.value, value)) continue
+      this.changed.add(name)
+      this.edits.push({ start: node.start, end: node.end, text: asText(value, node.quote) })
+    }
+  }
+  isLook(field, was, now) {
+    if (field === 'typography') return false // a text style is no single value: there its name counts
+    try {
+      return same(/Color$/.test(field) ? 'colors' : 'spacing', this.page.plain(was), this.page.plain(now))
+    } catch {
+      return false
+    }
+  }
+
+  // done is the text with all of it: new names at the end of their parts, and new parts at the end of the front matter.
+  done() {
+    const written = [...this.missing].map(([path, lines]) => putIn(this.page, path, lines))
+    const tops = written.flatMap(({ top }) => (top ? [top] : [])).join('\n')
+    const front = blocksOf(this.text).find(({ isFront }) => isFront)
+    const edits = [...this.edits, ...written.filter(({ top }) => !top)]
+    if (tops) edits.push(front ? { start: front.to, end: front.to, text: `${this.text.slice(front.from, front.to).trim() ? '\n' : ''}${tops}` } : { start: 0, end: 0, text: `---\nversion: alpha\n${tops}\n---\n\n` })
+    return css.apply(this.text, edits)
+  }
+}
+
 // updateDesign has a DESIGN.md say what the board says by now: {text, changed, added, gone}. What it says the same of already
 // stays as it is written, gone are the tokens that the board does not have: they stay for whoever wrote them to take away.
 export function updateDesign(text, { tokens, board = null, components = [] }) {
-  const page = new Page(text, tokens)
+  const update = new Update(text, tokens)
   const list = boardSays(tokens)
-  const keys = keysOf(list, page)
-  const edits = []
-  const changed = new Set()
-  const added = []
-  const pairs = page.places.some(({ node }) => /^light-dark\(/.test(node.value ?? ''))
-  const isGrouped = page.places.some(({ side }) => side)
-  const write = (one, node, value) => {
-    changed.add(one.name)
-    edits.push({ start: node.start, end: node.end, text: value.startsWith('"') && node.quote !== "'" ? value : asText(value.replace(/^"|"$/g, ''), node.quote) })
-  }
-  const missing = new Map()
-  const lacks = (path, lines) => missing.set(path, [...(missing.get(path) ?? []), ...lines])
-  const refIn = (side, from) => refTo({ has: (alias) => page.places.some((place) => place.name === alias), get: (alias) => (page.places.find((place) => place.name === alias && place.side === from) ?? page.places.find((place) => place.name === alias)).path.join('.') }, side)
-
-  for (const one of list) {
-    const places = page.places.filter((place) => place.name === one.name)
-    if (!places.length) {
-      if (isOutdated(one)) continue
-      added.push(one.name)
-      if (one.part === 'colors' && one.dark && isGrouped && !pairs) for (const side of ['light', 'dark']) lacks(`colors.${side}`, [[one.key, refIn(one[side], side)]])
-      else lacks(one.part, one.fields ? [[one.key, one.fields]] : [[one.key, one.dark ? asText(`light-dark(${one.light.text}, ${one.dark.text})`, '"') : one.part === 'colors' ? refIn(one.light, null) : asText(one.light.text, quoteLike(page, one.part))]])
-      continue
-    }
-    for (const { node, side } of places) {
-      if (one.fields) {
-        if (node.kind === 'text') continue
-        for (const [field, value] of Object.entries(one.fields)) {
-          const there = entryOf(node, field)
-          if (there?.kind === 'text' && value && !same(one.part, page.plain(there.value), value)) write(one, there, value)
-          else if (there?.kind === 'text' && !value && parseFloat(there.value)) write(one, there, field === 'delay' ? '0ms' : field === 'letterSpacing' ? '0px' : 'normal')
-          else if (!there && value) {
-            changed.add(one.name)
-            edits.push({ start: node.end, end: node.end, text: `\n${lineOf(node.indent, field, asText(value, node.entries.at(-1)?.value.quote ?? ''))}` })
-          }
-        }
-        continue
-      }
-      const said = page.plain(node.value)
-      const pair = /^light-dark\(([\s\S]*)\)$/.exec(said)
-      const [light, dark = light] = pair ? css.split(pair[1]) : [said]
-      const [toLight, toDark] = [one.light.text, (one.dark ?? one.light).text]
-      if (side) {
-        if (!same(one.part, said, side === 'dark' ? toDark : toLight)) write(one, node, refIn(side === 'dark' ? (one.dark ?? one.light) : one.light, side))
-      } else if (!same(one.part, light, toLight) || !same(one.part, dark, toDark)) {
-        const isBoth = places.some((place) => place.side === 'dark')
-        write(one, node, one.dark && !isBoth ? `light-dark(${same(one.part, light, toLight) ? light : toLight}, ${same(one.part, dark, toDark) && pair ? dark : toDark})` : one.part === 'colors' ? refIn(one.light, null) : toLight)
-      }
-    }
-  }
+  for (const one of list) update.token(one)
+  for (const [name, look] of Object.entries(board ? looksOf(board, components, keysOf(list, update.page)) : {})) update.look(name, look)
   const has = new Set(list.map(({ name }) => name))
-  const gone = [...new Set(page.places.filter(({ name }) => !has.has(name)).map(({ where }) => where))]
-
-  if (board) {
-    const looks = looksOf(board, components, keys)
-    const all = page.tops.get('components')?.value
-    for (const [name, look] of Object.entries(looks)) {
-      const there = entryOf(all, name)
-      if (!there) {
-        added.push(name)
-        lacks('components', [[name, look]])
-        continue
-      }
-      for (const [field, value] of Object.entries(look)) {
-        const node = entryOf(there, field)
-        const plainly = (word) => {
-          try {
-            return page.plain(word)
-          } catch {
-            return word
-          }
-        }
-        // The look of a text style is no single value: there the name of it counts.
-        if (node?.kind === 'text' && node.value !== value && (field === 'typography' || !same(/Color$/.test(field) ? 'colors' : 'spacing', plainly(node.value), plainly(value)))) {
-          changed.add(name)
-          edits.push({ start: node.start, end: node.end, text: asText(value, node.quote) })
-        }
-      }
-    }
-  }
-  const written = [...missing].map(([path, lines]) => putIn(page, path, lines))
-  const tops = written.filter(({ top }) => top)
-  const front = blocksOf(text).find(({ isFront }) => isFront)
-  edits.push(...written.filter(({ top }) => !top))
-  if (tops.length) {
-    const more = tops.map(({ top }) => top).join('\n')
-    edits.push(front ? { start: front.to, end: front.to, text: `${text.slice(front.from, front.to).trim() ? '\n' : ''}${more}` } : { start: 0, end: 0, text: `---\nversion: alpha\n${more}\n---\n\n` })
-  }
-  return { text: css.apply(text, edits), changed: [...changed], added, gone }
+  const gone = [...new Set(update.page.places.filter(({ name }) => !has.has(name)).map(({ where }) => where))]
+  return { text: update.done(), changed: [...update.changed], added: update.added, gone }
 }
 
 const quoteLike = (page, part) => page.places.find((place) => place.part === part && place.node.kind === 'text')?.node.quote ?? ''

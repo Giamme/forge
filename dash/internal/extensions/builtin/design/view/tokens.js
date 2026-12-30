@@ -46,6 +46,7 @@ const FIRST = [
   ['--space-6', '24px'],
   ['--radius', '8px'],
 ]
+const FIRSTS = /^(color|type|space|radius|size)$/ // the kinds that show, for a first one, where there is none yet
 const MANY = 10 // tokens of a kind from which they stand in groups
 const PULLED = 4 // px from which a press on a name is a drag
 const plain = (value) => /^-?[\d.]+(px|rem|em|%|ms|s)?$/.exec(value)
@@ -104,24 +105,29 @@ export class Tokens {
     return scheme === 'dark' && isSaidIn(token, { ...when, [SCHEME]: 'dark' }) ? { ...when, [SCHEME]: 'dark' } : when
   }
 
+  // shows says that a token is one of those looked for, and one that the mode changes where only those are to show.
+  shows(token, words, isOn) {
+    if (this.isOnly && isOn && !this.looks(token).own) return false
+    return !words || [token.name, token.value, token.shows, token.about, token.outdated, token.outdated && 'outdated'].some((one) => String(one || '').toLowerCase().includes(words))
+  }
+
   draw() {
     const { studio } = this
-    const { tokens, scheme, readOnly, board } = studio
+    const { tokens, scheme, board } = studio
     const words = this.find.toLowerCase()
     const isOn = Object.keys(studio.modes).length > 0 || scheme === 'dark'
-    const isSaid = (token) => !this.isOnly || !isOn || (keyOf(this.modeOf(token)) !== 'base' && isSaidIn(token, this.modeOf(token)))
-    const says = (token) => isSaid(token) && (!words || [token.name, token.value, token.shows, token.about, token.outdated, token.outdated && 'outdated'].some((one) => String(one || '').toLowerCase().includes(words)))
-    const uses = (this.uses = usesOf(board))
-    const raw = this.find || this.isOnly ? [] : rawColors(board)
-    const isTheme = tokens.list.some((token) => token.isTheme && !token.system)
+    const isAll = !this.find && !(this.isOnly && isOn)
+    this.uses = usesOf(board)
+    const raw = isAll ? rawColors(board) : []
     this.sheet.draw()
     if (!tokens.list.length && !raw.length) {
-      render(html`<fd-empty heading="No tokens yet" description="Colours, sizes and spacing with a name: say each once, and every frame that uses it follows."><button type="button" class="fd-key" ?disabled=${readOnly} @click=${() => studio.attempt(() => this.begin())}>Start with a set</button><button type="button" class="fd-key" data-variant="ghost" ?disabled=${readOnly} @click=${() => studio.attempt(() => bringTokens(studio))}>Bring in tokens</button></fd-empty>`, this.el)
+      render(this.none(), this.el)
       return
     }
+    const isPart = (token) => !!token.of && tokens.list.some(({ name }) => name === token.of)
     const shown = KINDS.flatMap((kind) => {
-      const list = tokens.list.filter((token) => token.kind === kind.id && !(token.of && tokens.list.some(({ name }) => name === token.of)) && says(token))
-      return list.length || (!this.find && !this.isOnly && kind.value && /^(color|type|space|radius|size)$/.test(kind.id)) ? [{ ...kind, list }] : []
+      const list = tokens.list.filter((token) => token.kind === kind.id && !isPart(token) && this.shows(token, words, isOn))
+      return list.length || (isAll && FIRSTS.test(kind.id)) ? [{ ...kind, list }] : []
     })
     render(
       html`<div class="find">
@@ -129,22 +135,55 @@ export class Tokens {
           <fd-segmented label="Which values" .options=${[{ value: 'light', title: 'Light values', icon: 'sun' }, { value: 'dark', title: 'Dark values', icon: 'moon' }]} .value=${live(scheme)} @change=${({ detail }) => ((studio.scheme = detail.value), studio.draw())}></fd-segmented>
           <button type="button" class="fd-tool" aria-label="Bring in, copy and more" data-tip="Bring in, copy and more" @click=${(event) => this.more(event.currentTarget, isOn)}><fd-icon name="ellipsis" size="15"></fd-icon></button>
         </div>
-        ${tokens.groups.length ? html`<div class="modes">${tokens.groups.map((group) => modeRow(studio, group))}${Object.keys(studio.modes).length ? html`<p class="fd-caption">What you set now is of ${Object.values(studio.modes).map(calledMode).join(' or ')}.</p>` : nothing}${this.isOnly && isOn ? html`<button type="button" class="more" @click=${() => ((this.isOnly = false), studio.draw())}>Only what it changes: show all</button>` : nothing}</div>` : nothing}
+        ${this.switches(isOn)}
         <div class="fd-scroll">
-          ${tokens.list.some((token) => token.system) ? html`<div class="said"><p class="fd-caption">From the design system: a change here is one for every board. The menu of a token gives it another value on this board.</p></div>` : nothing}
-          ${isTheme ? html`<div class="said"><p class="fd-caption">Some stand in an @theme, which only Tailwind reads: a page by itself does not have them.</p><button type="button" class="fd-key" data-size="small" ?disabled=${readOnly} @click=${() => studio.attempt(() => studio.act('Say the tokens for every page', (draft) => tokens.sheets.filter(({ system }) => !system).forEach(({ path }) => asRoot(draft, path))))}>Write them as :root</button></div>` : nothing}
-          ${shown.map((kind) => this.kind(kind, uses))}
+          ${this.told()}
+          ${shown.map((kind) => this.kind(kind, this.uses))}
           ${!shown.length ? html`<fd-empty heading=${this.find ? 'No token says that' : 'It changes nothing yet'} description=${this.find ? 'The names, the values and what they are for were looked through.' : 'Set a value: it is of this mode then.'}></fd-empty>` : nothing}
-          ${raw.length
-            ? html`<section class="fd-section">
-                <h3>Colours without a name</h3>
-                <div class="raw">${raw.slice(0, 40).map((one) => html`<button type="button" class="swatch" style="--of: ${one.color}" ?disabled=${readOnly} aria-label=${`${one.color}, ${one.n} times: give it a name`} data-tip=${`${one.color}, ${one.n === 1 ? 'once' : `${one.n} times`}${one.token ? `: it is ${one.token.slice(2)}` : ''}`} @click=${() => studio.attempt(() => this.name(one))}></button>`)}</div>
-                <p class="fd-caption">Written out where they are used. Press one to name it: the token takes its place everywhere.</p>
-              </section>`
-            : nothing}
+          ${raw.length ? this.raw(raw) : nothing}
         </div>`,
       this.el,
     )
+  }
+
+  // none is the pane of a board without tokens.
+  none() {
+    const { studio } = this
+    const key = (title, work, variant = nothing) => html`<button type="button" class="fd-key" data-variant=${variant} ?disabled=${studio.readOnly} @click=${() => studio.attempt(work)}>${title}</button>`
+    return html`<fd-empty heading="No tokens yet" description="Colours, sizes and spacing with a name: say each once, and every frame that uses it follows.">${key('Start with a set', () => this.begin())}${key('Bring in tokens', () => bringTokens(studio), 'ghost')}</fd-empty>`
+  }
+
+  // switches are the modes that the canvas can be shown in, and what is set while it is in one.
+  switches(isOn) {
+    const { studio } = this
+    const { groups } = studio.tokens
+    const now = Object.values(studio.modes)
+    if (!groups.length) return nothing
+    return html`<div class="modes">
+      ${groups.map((group) => modeRow(studio, group))}
+      ${now.length ? html`<p class="fd-caption">What you set now is of ${now.map(calledMode).join(' or ')}.</p>` : nothing}
+      ${this.isOnly && isOn ? html`<button type="button" class="more" @click=${() => ((this.isOnly = false), studio.draw())}>Only what it changes: show all</button>` : nothing}
+    </div>`
+  }
+
+  // told is what there is to know of where the tokens stand.
+  told() {
+    const { studio } = this
+    const { list, sheets } = studio.tokens
+    const isTheme = list.some((token) => token.isTheme && !token.system)
+    const say = () => studio.act('Say the tokens for every page', (draft) => sheets.filter(({ system }) => !system).forEach(({ path }) => asRoot(draft, path)))
+    return html`${list.some((token) => token.system) ? html`<div class="said"><p class="fd-caption">From the design system: a change here is one for every board. The menu of a token gives it another value on this board.</p></div>` : nothing}
+      ${isTheme ? html`<div class="said"><p class="fd-caption">Some stand in an @theme, which only Tailwind reads: a page by itself does not have them.</p><button type="button" class="fd-key" data-size="small" ?disabled=${studio.readOnly} @click=${() => studio.attempt(say)}>Write them as :root</button></div>` : nothing}`
+  }
+
+  // raw are the colours that are written out.
+  raw(list) {
+    const { studio } = this
+    return html`<section class="fd-section">
+      <h3>Colours without a name</h3>
+      <div class="raw">${list.slice(0, 40).map((one) => html`<button type="button" class="swatch" style="--of: ${one.color}" ?disabled=${studio.readOnly} aria-label=${`${one.color}, ${one.n} times: give it a name`} data-tip=${`${one.color}, ${count(one.n)}${one.token ? `: it is ${one.token.slice(2)}` : ''}`} @click=${() => studio.attempt(() => this.name(one))}></button>`)}</div>
+      <p class="fd-caption">Written out where they are used. Press one to name it: the token takes its place everywhere.</p>
+    </section>`
   }
 
   // kind is a section of the pane: the tokens of a kind, in groups where they are many.

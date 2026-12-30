@@ -452,43 +452,47 @@ function besideOf(places) {
   return [...found.values()]
 }
 
+// mustFit says why a token cannot have a value: what is no value of CSS, and one that comes back to the token itself.
+function mustFit(tokens, name, value) {
+  mustBeName(name)
+  if (!css.isValue(value)) throw new Error(/\S/.test(value) ? `${name} cannot be ${value}: that is no value of CSS` : `${name} needs a value`)
+  const ring = ringOf(tokens.list, name, value)
+  if (ring) throw new Error(ring.length ? `${name} cannot be made of ${ring[0]}, which is made of it` : `${name} cannot be made of itself`)
+}
+
 // setToken gives a token a value, for always or in a mode (dark, density=compact). It goes where the token says it now; a
 // new one to the end of the tokens. path is the sheet, null for the one where the token stands. own has the board say it over
 // what the shared system says. A colour keeps the form that it has there, unless exact says that the value stays as it is.
 export function setToken(draft, path, name, value, mode = 'base', { own = false, exact = false } = {}) {
-  mustBeName(name)
-  if (!css.isValue(value)) throw new Error(/\S/.test(value) ? `${name} cannot be ${value}: that is no value of CSS` : `${name} needs a value`)
-  const board = path ?? (draft.board.tokensPath || null)
-  const tokens = tokensIn(draft, board ?? undefined)
+  const tokens = tokensIn(draft, path ?? (draft.board.tokensPath || undefined))
+  mustFit(tokens, name, value)
   const token = tokens.list.find((one) => one.name === name)
-  const ring = ringOf(tokens.list, name, value)
-  if (ring) throw new Error(ring.length ? `${name} cannot be made of ${ring[0]}, which is made of it` : `${name} cannot be made of itself`)
-  const when = whenOf(mode)
-  let key = keyOf(when)
   const home = path ?? (own || !token ? tokensFile(draft) : tokens.sheets.find((sheet) => sheet.path === token.sheet).root)
   const isHere = ({ place }) => place.sheet.path === home || place.sheet.root === home
-  const has = (one) => tokens.places.some((place) => place.key === one && isHere({ place }))
+  const has = (key) => tokens.places.some((place) => place.key === key && isHere({ place }))
+  const asked = keyOf(whenOf(mode))
   // Without rules for the light, what always holds is the light.
-  if (key === 'light' && !has('light')) key = 'base'
-  const said = (token?.says ?? []).filter((one) => one.key === key && isHere(one))
-  const winner = strongest(said)
-  const base = strongest((token?.says ?? []).filter((one) => one.key === 'base' && isHere(one)))
+  const key = asked === 'light' && !has('light') ? 'base' : asked
+  const saysAs = (one) => (token?.says ?? []).filter((word) => word.key === one && isHere(word))
+  const winner = strongest(saysAs(key))
   const to = token?.fn ? bareIn(tokens, token, value) : exact || !token ? value.trim() : inForm(value, winner?.value ?? token.value)
-
-  const paired = winner ? isPair(winner.raw) && winner : key === 'dark' && !has('dark') && isColour(to) && tokens.list.some((one) => one.says.some(({ isHalf }) => isHalf)) && base
-  if (paired) {
-    const [light, dark] = ['light', 'dark'].map((side) => sideOf(paired.raw, side))
-    const [a, b] = winner && !winner.isHalf ? [to, dark] : [light, to]
-    return write(draft, paired.place.sheet.path, [say(paired, a === b ? a : `light-dark(${a}, ${b})`)])
-  }
-  if (winner && !winner.isHalf) {
+  // The dark of a colour stands beside its light where the sheet has it so.
+  const isBeside = !winner && key === 'dark' && !has('dark') && isColour(to) && tokens.list.some((one) => one.says.some(({ isHalf }) => isHalf))
+  const pair = winner ? isPair(winner.raw) && winner : isBeside && strongest(saysAs('base'))
+  if (pair) setSide(draft, pair, to, winner && !winner.isHalf ? 'light' : 'dark')
+  else if (!winner || winner.isHalf) addTo(draft, tokens, home, key, [[name, to]])
+  else {
     const dark = winner.raw === winner.value ? null : sideOf(winner.raw, 'dark')
-    for (const [sheet, all] of Map.groupBy(said.filter((one) => one === winner || (!one.isHalf && one.raw === winner.raw)), (one) => one.place.sheet.path)) write(draft, sheet, all.map((one) => say(one, to)))
+    const same = saysAs(key).filter((one) => one === winner || (!one.isHalf && one.raw === winner.raw))
+    for (const [sheet, all] of Map.groupBy(same, (one) => one.place.sheet.path)) write(draft, sheet, all.map((one) => say(one, to)))
     // A value with a light-dark() somewhere in it, such as a shadow: its dark gets a word of its own.
     if (dark && !token.says.some((one) => one.key === 'dark' && !one.isHalf)) setToken(draft, home, name, dark, 'dark', { exact: true })
-    return undefined
   }
-  return addTo(draft, tokens, home, key, [[name, to]])
+}
+// setSide says one side of a light-dark(), or of a value that becomes one.
+function setSide(draft, word, to, side) {
+  const [light, dark] = ['light', 'dark'].map((one) => (one === side ? to : sideOf(word.raw, one)))
+  write(draft, word.place.sheet.path, [say(word, light === dark ? light : `light-dark(${light}, ${dark})`)])
 }
 
 // setTokens gives many tokens other values in one go, each [name, value, mode]: what setToken does for each, but where a line

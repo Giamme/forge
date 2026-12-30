@@ -126,6 +126,8 @@ function closeUp(draft, path) {
   const text = draft.text(path)
   const gaps = (body) => body.replace(/^\n(?:[ \t]*\n)+/, '\n').replace(/\n(?:[ \t]*\n)+([ \t]*)$/, '\n$1').replace(/\n(?:[ \t]*\n){2,}/g, '\n\n')
   const edits = css.parse(text).items.filter((item) => item.kind === 'rule' && isGround(item.selector)).map(({ open, close }) => ({ start: open, end: close, text: gaps(text.slice(open, close)) }))
+  const above = /^(?:[ \t]*\n)+/.exec(text)
+  if (above) edits.push({ start: 0, end: above[0].length, text: '' })
   draft.edit(path, edits.filter(({ start, end, text: said }) => said !== text.slice(start, end)))
 }
 

@@ -215,68 +215,73 @@ const measured = (value, units) => {
   return `${value.value}${value.unit}`
 }
 
+const needs = (value, ...names) => {
+  const missing = names.find((name) => value?.[name] === undefined)
+  if (missing) throw new Error(`has no ${missing}`)
+}
+const isNone = (length) => length === undefined || length?.value === 0
+
+// WRITES say how a value of a type is written in CSS. part writes a part of it, of another type.
+const WRITES = {
+  color: (value) => (typeof value === 'string' && readShade(value) ? value : shadeText(value)),
+  dimension: (value) => measured(value, /^(px|rem)$/),
+  duration: (value) => measured(value, /^(ms|s)$/),
+  number(value) {
+    if (!Number.isFinite(Number(value)) || value === '') throw new Error('is no number')
+    return String(value)
+  },
+  fontWeight(value) {
+    const weight = typeof value === 'number' ? value : (WEIGHTS[value] ?? Number(value))
+    if (!(weight >= 1 && weight <= 1000)) throw new Error(`has no weight ${value}`)
+    return value === 'bold' || value === 'normal' ? value : String(weight)
+  },
+  fontFamily(value, { ref }) {
+    const list = [value].flat()
+    if (!list.length || list.some((one) => typeof one !== 'string')) throw new Error('names no typeface')
+    return list.map((one) => (REF.test(one) ? ref(one) : quoted(one))).join(', ')
+  },
+  cubicBezier(value) {
+    if (typeof value === 'string' && css.isValue(value)) return value
+    if (!Array.isArray(value) || value.length !== 4 || value.some((n) => typeof n !== 'number')) throw new Error('needs four numbers')
+    return Object.entries(EASES).find(([, numbers]) => String(numbers) === String(value))?.[0] ?? `cubic-bezier(${value.join(', ')})`
+  },
+  strokeStyle(value) {
+    if (isObject(value)) return 'dashed' // CSS has no word for its dashes
+    if (!LINES.test(value)) throw new Error(`has no line ${value}`)
+    return value
+  },
+  border(value, { part }) {
+    needs(value, 'width', 'style', 'color')
+    return [part('dimension', value.width), part('strokeStyle', value.style), part('color', value.color)].join(' ')
+  },
+  transition(value, { part }) {
+    needs(value, 'duration', 'timingFunction')
+    return [part('duration', value.duration), part('cubicBezier', value.timingFunction), ...(isNone(value.delay) ? [] : [part('duration', value.delay)])].join(' ')
+  },
+  shadow(value, { part, ref }) {
+    const all = [value].flat().map((one) => {
+      if (typeof one === 'string' && REF.test(one)) return ref(one)
+      needs(one, 'color', 'offsetX', 'offsetY')
+      const lengths = ['offsetX', 'offsetY', 'blur'].map((name) => (isNone(one[name]) ? '0' : part('dimension', one[name])))
+      return [...(one.inset === true ? ['inset'] : []), ...lengths, ...(isNone(one.spread) ? [] : [part('dimension', one.spread)]), part('color', one.color)].join(' ')
+    })
+    return all.join(', ')
+  },
+  gradient(value, { part, ref }) {
+    const at = (position) => (typeof position === 'number' ? `${round(Math.min(1, Math.max(0, position)) * 100, 3)}%` : `calc(${part('number', position)} * 100%)`)
+    const stops = [value].flat().map((stop) => (typeof stop === 'string' ? ref(stop) : `${part('color', stop.color)} ${at(stop.position)}`))
+    return `linear-gradient(90deg, ${(stops.length === 1 ? [stops[0], stops[0]] : stops).join(', ')})`
+  },
+  typography(value, { part }) {
+    needs(value, 'fontFamily', 'fontSize')
+    const { fontWeight: weight, lineHeight: line } = value
+    return writeFont({ slant: null, weight: weight === undefined ? null : part('fontWeight', weight), size: part('dimension', value.fontSize), line: line === undefined ? null : part(isObject(line) ? 'dimension' : 'number', line), family: part('fontFamily', value.fontFamily) })
+  },
+}
+
 // cssFor writes a value of a type; ref gives what a reference to another token is.
 export function cssFor(type, value, ref) {
-  const part = (of, one) => cssFor(of, one, ref)
   if (typeof value === 'string' && REF.test(value)) return ref(value)
-  const parts = (...names) => {
-    const missing = names.find((name) => value?.[name] === undefined)
-    if (missing) throw new Error(`has no ${missing}`)
-  }
-  switch (type) {
-    case 'color':
-      return typeof value === 'string' && readShade(value) ? value : shadeText(value)
-    case 'dimension':
-      return measured(value, /^(px|rem)$/)
-    case 'duration':
-      return measured(value, /^(ms|s)$/)
-    case 'number':
-      if (!Number.isFinite(Number(value)) || value === '') throw new Error('is no number')
-      return String(value)
-    case 'fontWeight': {
-      const weight = typeof value === 'number' ? value : (WEIGHTS[value] ?? Number(value))
-      if (!(weight >= 1 && weight <= 1000)) throw new Error(`has no weight ${value}`)
-      return value === 'bold' || value === 'normal' ? value : String(weight)
-    }
-    case 'fontFamily': {
-      const list = [value].flat()
-      if (!list.length || list.some((one) => typeof one !== 'string')) throw new Error('names no typeface')
-      return list.map((one) => (REF.test(one) ? ref(one) : quoted(one))).join(', ')
-    }
-    case 'cubicBezier': {
-      if (typeof value === 'string' && css.isValue(value)) return value
-      if (!Array.isArray(value) || value.length !== 4 || value.some((n) => typeof n !== 'number')) throw new Error('needs four numbers')
-      return Object.entries(EASES).find(([, numbers]) => String(numbers) === String(value))?.[0] ?? `cubic-bezier(${value.join(', ')})`
-    }
-    case 'strokeStyle':
-      if (isObject(value)) return 'dashed' // CSS has no word for its dashes
-      if (!LINES.test(value)) throw new Error(`has no line ${value}`)
-      return value
-    case 'border':
-      parts('width', 'style', 'color')
-      return [part('dimension', value.width), part('strokeStyle', value.style), part('color', value.color)].join(' ')
-    case 'transition':
-      parts('duration', 'timingFunction')
-      return [part('duration', value.duration), part('cubicBezier', value.timingFunction), ...(value.delay === undefined || value.delay?.value === 0 ? [] : [part('duration', value.delay)])].join(' ')
-    case 'shadow':
-      return [value]
-        .flat()
-        .map((one) => {
-          if (typeof one === 'string' && REF.test(one)) return ref(one)
-          const missing = ['color', 'offsetX', 'offsetY'].find((name) => one?.[name] === undefined)
-          if (missing) throw new Error(`has a shadow without ${missing}`)
-          const spread = one.spread === undefined || one.spread?.value === 0 ? [] : [part('dimension', one.spread)]
-          return [...(one.inset === true ? ['inset'] : []), ...['offsetX', 'offsetY', 'blur'].map((name) => (one[name]?.value === 0 || one[name] === undefined ? '0' : part('dimension', one[name]))), ...spread, part('color', one.color)].join(' ')
-        })
-        .join(', ')
-    case 'gradient': {
-      const stops = [value].flat().map((stop) => (typeof stop === 'string' ? ref(stop) : `${part('color', stop.color)} ${typeof stop.position === 'number' ? `${round(Math.min(1, Math.max(0, stop.position)) * 100, 3)}%` : `calc(${part('number', stop.position)} * 100%)`}`))
-      return `linear-gradient(90deg, ${(stops.length === 1 ? [stops[0], stops[0]] : stops).join(', ')})`
-    }
-    case 'typography':
-      parts('fontFamily', 'fontSize')
-      return writeFont({ slant: null, weight: value.fontWeight === undefined ? null : part('fontWeight', value.fontWeight), size: part('dimension', value.fontSize), line: value.lineHeight === undefined ? null : isObject(value.lineHeight) ? part('dimension', value.lineHeight) : part('number', value.lineHeight), family: part('fontFamily', value.fontFamily) })
-    default:
-      throw new Error(type ? `is of the type ${type}, which the format does not have` : 'says no type, nor does its group')
-  }
+  if (!Object.hasOwn(WRITES, type ?? '')) throw new Error(type ? `is of the type ${type}, which the format does not have` : 'says no type, nor does its group')
+  return WRITES[type](value, { ref, part: (of, one) => cssFor(of, one, ref) })
 }
