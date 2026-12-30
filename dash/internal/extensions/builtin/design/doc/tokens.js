@@ -410,11 +410,19 @@ function behind(text, decl) {
   return noted(text, decl)?.end ?? (decl.ended ? decl.end + 1 : decl.end)
 }
 
-// added puts declarations, [name, value], at the end of a rule.
+const plainly = (said) => String(said ?? '').replace(/\*\//g, '* /').replace(/\s+/g, ' ').trim()
+// noteFor is what is said of a token, as the words of the comment behind it.
+export function noteFor({ about = null, outdated = null, instead = null }) {
+  const why = instead ? `use ${instead}` : outdated === true || !outdated ? '' : plainly(outdated)
+  return [plainly(about), ...(outdated || instead ? [['@deprecated', why].filter(Boolean).join(' ')] : [])].filter(Boolean).join(' ')
+}
+const lineOf = ([name, value, note]) => `${name}: ${value};${note ? ` /* ${note} */` : ''}`
+
+// added puts declarations, [name, value, what is said of it], at the end of a rule.
 function added(text, rule, lines) {
   const last = rule.items.findLast((item) => item.kind === 'decl')
   const near = last && bareOf(last)
-  const written = lines.map(([name, value]) => `${name}: ${value};`)
+  const written = lines.map(lineOf)
   if (!near) {
     const [edit] = css.setDecl(text, rule, ...lines[0])
     const indent = css.indentAt(text, rule.start) + css.step(text)
@@ -483,14 +491,25 @@ export function setToken(draft, path, name, value, mode = 'base', { own = false,
     if (dark && !token.says.some((one) => one.key === 'dark' && !one.isHalf)) setToken(draft, home, name, dark, 'dark', { exact: true })
     return undefined
   }
-  const there = tokens.places.filter((place) => place.key === key && isHere({ place }))
+  return addTo(draft, tokens, home, key, [[name, to]])
+}
+
+// addTo writes lines of a mode that the sheet does not say yet: to the end of its rules, or into one of their own.
+function addTo(draft, tokens, home, key, lines) {
+  const there = tokens.places.filter((place) => place.key === key && (place.sheet.path === home || place.sheet.root === home))
   const fit = there.filter(({ names }) => names.length)
   const places = key === 'base' ? [(fit.length ? fit : there).findLast(({ isTheme }) => !isTheme) ?? (fit.length ? fit : there).at(-1)].filter(Boolean) : besideOf(there)
-  if (places.length) {
-    for (const [sheet, all] of Map.groupBy(places, (place) => place.sheet.path)) write(draft, sheet, all.flatMap((place) => added(place.sheet.text, place.item, [[name, to]])))
-    return undefined
+  for (const [sheet, all] of Map.groupBy(places, (place) => place.sheet.path)) write(draft, sheet, all.flatMap((place) => added(place.sheet.text, place.item, lines)))
+  if (!places.length) addPlace(draft, tokens, home, whenOf(key), lines)
+}
+
+// addTokens writes many new tokens in one go, each [name, value, what is said of it], for always or in a mode.
+export function addTokens(draft, path, lines, mode = 'base') {
+  for (const [name, value] of lines) {
+    mustBeName(name)
+    if (!css.isValue(value)) throw new Error(`${name} cannot be ${value}: that is no value of CSS`)
   }
-  return addPlace(draft, tokens, home, whenOf(key), [[name, to]])
+  if (lines.length) addTo(draft, tokensIn(draft, path), path, keyOf(whenOf(mode)), lines)
 }
 const say = ({ decl }, to) => ({ start: decl.from, end: decl.to, text: to })
 const write = (draft, path, edits) => draft.edit(path, edits)
@@ -499,7 +518,7 @@ const write = (draft, path, edits) => draft.edit(path, edits)
 export function addPlace(draft, tokens, path, when, lines) {
   const text = draft.text(path) ?? ''
   const here = tokens.places.filter(({ sheet }) => sheet.path === path)
-  const said = lines.map(([name, value]) => `${name}: ${value};`)
+  const said = lines.map(lineOf)
   const unit = css.step(text)
   if (!Object.keys(when).length) {
     const top = css.parse(text).items
@@ -640,9 +659,7 @@ export function setAbout(draft, name, { about = null, outdated = null, instead =
   if (!token) throw new Error(`There is no token ${name}`)
   const word = strongest(token.says.filter(({ key }) => key === 'base')) ?? token.says[0]
   const { text, path } = word.place.sheet
-  const plain = (said) => String(said ?? '').replace(/\*\//g, '* /').replace(/\s+/g, ' ').trim()
-  const why = instead ? `use ${instead}` : outdated === true || !outdated ? '' : plain(outdated)
-  const words = [plain(about), ...(outdated || instead ? [['@deprecated', why].filter(Boolean).join(' ')] : [])].filter(Boolean).join(' ')
+  const words = noteFor({ about, outdated, instead })
   const has = noted(text, word.decl)
   const at = word.decl.ended ? word.decl.end + 1 : word.decl.end
   if (has) return write(draft, path, [{ start: words ? has.start : at, end: has.end, text: words && `/* ${words} */` }])
