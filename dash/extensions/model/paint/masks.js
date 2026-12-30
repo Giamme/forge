@@ -1,0 +1,168 @@
+// masks.js: where a layer of a texture is: at the edges of a body, in its hollows, on what looks up. A mask is an entry of
+// MASKS: { label, about, fields, usual, needs?, make }. usual are its from, to and ragged where it says none; needs names
+// what of the ground (ground.js) has to be reckoned for it; make(mask, room) gives at(i, bit), a number from 0 to 1 for
+// the i-th place of a bit of the ground. PLACED are those that have a place on one body, for its paint.
+import { cells, CELL, clouds, ridges, step } from './noise.js'
+import { RAD, distance, unit } from '../geo/vec.js'
+
+const scale = (of, about) => ({ kind: 'length', of, some: true, about })
+const part = (of, about) => ({ kind: 'part', of, about })
+const width = (about) => ({ kind: 'length', of: null, some: true, about })
+
+const SIDES = { right: [1, 0, 0], left: [-1, 0, 0], up: [0, 1, 0], down: [0, -1, 0], front: [0, 0, 1], back: [0, 0, -1], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1], '-x': [-1, 0, 0], '-y': [0, -1, 0], '-z': [0, 0, -1] }
+const wayOf = (way) => (typeof way === 'string' ? SIDES[way] : unit(way))
+
+export const MASKS = {
+  edges: {
+    label: 'Edges',
+    about: 'where the body turns outwards: worn paint, bright metal, light on corners',
+    fields: { width: width('how far it reaches from an edge; when left out a fiftieth of the body') },
+    usual: { from: 0.25, to: 0.6, ragged: 0.5 },
+    needs: 'bends',
+    make: (_, { bend }) => (i, { from }) => Math.max(0, bend[from + i]),
+  },
+  hollows: {
+    label: 'Hollows',
+    about: 'where little light comes to, and where it turns inwards: dirt, moss, rust, dust',
+    fields: { width: width('how far away the walls of a hollow may be; when left out a third of the body') },
+    usual: { from: 0.15, to: 0.6, ragged: 0.35 },
+    needs: 'both',
+    make: (_, { bend, shade }) => (i, { from }) => Math.min(1, Math.max(0, -bend[from + i]) * 0.6 + (1 - shade[from + i]) * 1.15),
+  },
+  height: {
+    label: 'Height',
+    about: 'from 0 at the foot of the body to 1 at its top, or along another axis: splashes from the ground, a fade',
+    fields: { along: { kind: 'choice', of: 'y', from: ['x', 'y', 'z'], about: 'the axis' } },
+    usual: { from: 0, to: 1, ragged: 0 },
+    make({ along }, { box }) {
+      const k = 'xyz'.indexOf(along)
+      const [low, long] = [box.min[k], box.max[k] - box.min[k] || 1]
+      return (i, bit) => (bit.at[i * 3 + k] - low) / long
+    },
+  },
+  facing: {
+    label: 'Facing',
+    about: 'what looks a way: snow and dust on top, moss to the north',
+    fields: { way: { kind: 'way', of: 'up', about: 'the way' }, within: { kind: 'angle', of: 70, min: 1, max: 180, about: 'how far past it faces may look until nothing is left' } },
+    usual: { from: 0.15, to: 0.6, ragged: 0.3 },
+    make({ way, within }) {
+      const [x, y, z] = wayOf(way)
+      const least = Math.cos(within * RAD)
+      return (i, { looks }) => Math.max(0, (looks[i * 3] * x + looks[i * 3 + 1] * y + looks[i * 3 + 2] * z - least) / (1 - least))
+    },
+  },
+  noise: {
+    label: 'Clouds',
+    about: 'by chance, in patches: from and to near one another have a sharp border',
+    fields: {
+      scale: scale(0.1, 'how wide a patch is'),
+      style: { kind: 'choice', of: 'soft', from: ['soft', 'ridged', 'cells', 'cracks'], about: 'as the layer noise has them' },
+      detail: { kind: 'count', of: 4, min: 1, max: 8, about: 'how many times finer ones lie over it' },
+      stretch: { kind: 'point', of: [1, 1, 1], about: 'how much longer it is along x, y and z' },
+      seed: { kind: 'count', of: 1, min: 0, max: 99999, about: 'another number gives other patches' },
+    },
+    usual: { from: 0.42, to: 0.58, ragged: 0 },
+    make({ scale: s, style, detail, stretch, seed }, { px, tile }) {
+      const size = tile ? tile / Math.max(1, Math.round(tile / s)) : s
+      const w = tile ? Math.max(1, Math.round(tile / s)) : 0
+      const [sx, sy, sz] = stretch.map((n) => size * (tile ? 1 : n || 1))
+      const octaves = Math.max(1, Math.min(detail, Math.floor(Math.log2(Math.max(1, s / (px * 1.6)))) + 1))
+      return (i, { at }) => {
+        const [x, y, z] = [at[i * 3] / sx, at[i * 3 + 1] / sy, at[i * 3 + 2] / sz]
+        if (style === 'soft') return 0.5 + 0.55 * clouds(x, y, z, octaves, seed, w, w)
+        if (style === 'ridged') return ridges(x, y, z, octaves, seed, w, w)
+        cells(x, y, z, seed, w, w)
+        return style === 'cells' ? CELL[2] : 1 - step(0.03, 0.14, CELL[1] - CELL[0])
+      }
+    },
+  },
+  relief: {
+    label: 'Relief',
+    about: 'how high what lies beneath stands: 1 on top of it, 0 in its joints and cracks. invert has moss in the joints of a wall',
+    fields: {},
+    usual: { from: 0.3, to: 0.7, ragged: 0 },
+    make: () => (i, { relief, low, high }) => (high > low ? (relief[i] - low) / (high - low) : 1),
+  },
+  mark: {
+    label: 'Mask of the body',
+    about: 'as strongly as a mark of the body says (guide mesh: mark)',
+    fields: { name: { kind: 'text', of: null, most: 60, needed: true, about: 'its name' } },
+    usual: { from: 0, to: 1, ragged: 0 },
+    needs: 'body',
+    make: ({ name }, { ground }) => ground.marked(name),
+  },
+  tag: {
+    label: 'Named faces',
+    about: 'on faces that were given a name (guide mesh: tag)',
+    fields: { name: { kind: 'text', of: null, most: 60, needed: true, about: 'the name' } },
+    usual: { from: 0, to: 1, ragged: 0 },
+    needs: 'body',
+    make: ({ name }, { ground }) => ground.chosen({ tag: name }),
+  },
+}
+
+export const PLACED = {
+  ...MASKS,
+  select: {
+    label: 'Choice',
+    about: 'on the faces that a choice means (guide mesh); with soft or a mark in it, as strongly as it says',
+    fields: { select: { kind: 'select', of: null, needed: true, about: 'the choice' } },
+    usual: { from: 0, to: 1, ragged: 0 },
+    needs: 'body',
+    make: ({ select }, { ground }) => ground.chosen(select),
+  },
+  near: {
+    label: 'Near a place',
+    about: 'in a ball about a place',
+    fields: { at: { kind: 'point', place: true, of: null, needed: true, about: 'the place' }, radius: scale(0.1, 'how far it reaches'), soft: part(0.5, 'how much of that it fades out over') },
+    usual: { from: 0, to: 1, ragged: 0 },
+    make: ({ at, radius, soft }) => (i, bit) => 1 - step(radius * (1 - soft), radius, Math.hypot(bit.at[i * 3] - at[0], bit.at[i * 3 + 1] - at[1], bit.at[i * 3 + 2] - at[2])),
+  },
+  stroke: {
+    label: 'Brush',
+    about: 'along a line over the body, as a brush goes',
+    fields: {
+      points: { kind: 'points', of: null, least: 1, needed: true, about: 'places on the body that it goes through' },
+      radius: scale(0.03, 'how wide the brush is, from its middle'),
+      soft: part(0.4, 'how much of that it fades out over'),
+      mirror: { kind: 'names', from: ['x', 'y', 'z'], of: null, most: 3, about: 'x, y or z, or a list of them: the same on the other side of the body’s own middle' },
+    },
+    usual: { from: 0, to: 1, ragged: 0 },
+    needs: 'tree',
+    make: brushed,
+  },
+}
+for (const table of [MASKS, PLACED]) for (const [kind, one] of Object.entries(table)) one.kind = kind
+
+// mirrored are some lines with those on the other side of the planes of some axes.
+export const mirrored = (lines, axes) => (axes ?? []).reduce((all, axis) => [...all, ...all.map((line) => line.map((p) => p.map((n, k) => (k === 'xyz'.indexOf(axis) ? -n : n))))], lines)
+
+// brushed is how strongly a brush was at a place: it does not go through a body to its other side.
+function brushed({ points, radius, soft, mirror }, { ground, px }) {
+  const lines = mirrored([points], mirror).map((line) => line.map((p) => ({ p, look: ground.lookAt(p) })))
+  const parts = lines.flatMap((line) => (line.length === 1 ? [[line[0], line[0]]] : line.slice(1).map((to, i) => [line[i], to])))
+  const inner = Math.min(radius * (1 - soft), radius - px)
+  const boxes = parts.map(([a, b]) => [0, 1, 2].flatMap((k) => [Math.min(a.p[k], b.p[k]) - radius, Math.max(a.p[k], b.p[k]) + radius]))
+  const whole = boxes.reduce((all, box) => all.map((n, i) => Math[i % 2 ? 'max' : 'min'](n, box[i])))
+  const ways = parts.map(([a, b]) => ({ way: b.p.map((n, k) => n - a.p[k]), square: distance(a.p, b.p) ** 2 }))
+  return (i, { at, looks }) => {
+    const [x, y, z] = [at[i * 3], at[i * 3 + 1], at[i * 3 + 2]]
+    if (x < whole[0] || x > whole[1] || y < whole[2] || y > whole[3] || z < whole[4] || z > whole[5]) return 0
+    let best = 0
+    for (let n = 0; n < parts.length; n++) {
+      const box = boxes[n]
+      if (x < box[0] || x > box[1] || y < box[2] || y > box[3] || z < box[4] || z > box[5]) continue
+      const [a, b] = parts[n]
+      const { way, square } = ways[n]
+      const [dx, dy, dz] = [x - a.p[0], y - a.p[1], z - a.p[2]]
+      const t = square > 0 ? Math.min(1, Math.max(0, (dx * way[0] + dy * way[1] + dz * way[2]) / square)) : 0
+      const d = Math.hypot(dx - way[0] * t, dy - way[1] * t, dz - way[2] * t)
+      if (d >= radius) continue
+      let away = 0
+      for (let k = 0; k < 3; k++) away += (a.look[k] + (b.look[k] - a.look[k]) * t) * looks[i * 3 + k]
+      const v = (1 - step(inner, radius, d)) * step(-0.25, 0.2, away)
+      if (v > best) best = v
+    }
+    return best
+  }
+}
