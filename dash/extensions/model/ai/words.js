@@ -10,8 +10,10 @@ import { usersOf } from '../doc/edit.js'
 import { write } from '../doc/format.js'
 import { around } from '../doc/json.js'
 import { slugOf } from '../doc/library.js'
+import { BRUSHES } from '../geo/brush.js'
 import { CHANGES, GROUPS as KINDS } from '../geo/change.js'
 import { JOINS } from '../geo/join.js'
+import { PATTERNS } from '../geo/pattern.js'
 import { CHOICES } from '../geo/select.js'
 import { SHAPES } from '../geo/shapes.js'
 import { LAYER, MASK, PAINTS } from '../paint/fields.js'
@@ -185,7 +187,16 @@ export const TOPICS = {
     'forms are what a body can turn into: { "smile": { "value": 0, "modifiers": […] } }, where modifiers only move its points. A clip moves how much there is of one: "form smile": [[0, 0], [1, 1]].',
     ...fieldsSay(FORM),
   ],
-  sculpt: () => ['Brushes work on the points of a body, so it needs enough of them where a brush goes: remesh gives it an even mesh first. A stroke goes through places on the body, told in its own place; the tool sculpt also takes them as they are in the scene.', ...changesOf('sculpt')],
+  sculpt: () => [
+    'Strokes push and pull the surface of a body as fingers do clay. The tool sculpt takes them, and looks at what came of them. The shortest one is { "brush": "draw", "at": [0, 0.2, 0.1], "radius": 0.05 }: its height goes by its radius. One that goes along has a "path" of places.',
+    'The brushes:',
+    ...Object.entries(BRUSHES).map(([name, { about }]) => `  ${name}: ${about}`),
+    'The patterns, of the brush pattern and of the modifier displace:',
+    ...Object.entries(PATTERNS).map(([name, { about }]) => `  ${name}: ${about}`),
+    'How to go about it: begin with a body that has about the form, a ball or a soft join of a few. Have remesh give it an even mesh, with edges a quarter as long as the narrowest brush, or say detail with a stroke, which makes the mesh finer under it alone. First the large forms with wide strokes (grab, draw, clay), then smaller ones, creases and patterns last, each some three times as narrow as before. Look after every few strokes. Take the last ones back rather than mend them with more. smooth between the steps, with the width of what it is to even out. mirror does both sides at once.',
+    'Places are told in the body\'s own place, as its modifiers have them; the tool sculpt takes them as they are in the scene, unless it is told places "body". They need not be on the surface, only nearer to it than the radius. mirror goes by the body\'s own axes.',
+    ...changesOf('sculpt'),
+  ],
   bones: () => [
     'A bone is a group with a tip: { "name": "Upper arm", "bone": [0, -0.3, 0], "position": […], "children": [ the next bone ] }. It turns about its own place, and a clip moves it as any other object. A body with a skin bends with bones.',
     ...fieldsSay(BONE),

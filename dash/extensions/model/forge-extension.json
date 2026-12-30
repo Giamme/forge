@@ -793,7 +793,7 @@
     },
     "sculpt": {
       "title": "Sculpt a body",
-      "description": "Works on a body with brushes: strokes through places on it that pull, push, smooth, pinch or crease it.",
+      "description": "Works on the surface of a body with brushes, as fingers do on clay: raises and lowers it, puts on clay, pulls out a nose or a horn, cuts folds, smooths, flattens, presses a pattern of skin, scales or bark into it. Strokes go through places as they are in the scene; { \"brush\": \"draw\", \"at\": [0, 1.2, 0.1], \"radius\": 0.05 } is enough for one, and guide sculpt has the brushes and what else a stroke can say. Strokes of one call after the other are one change of the body, whose last ones can be taken back. The answer says how far each has moved the surface and shows it from the side where it was. Nothing is done when a stroke misses the body, or its mesh is too coarse for a brush: then it says what would do.",
       "handler": "page",
       "changes": "document",
       "timeout": 300,
@@ -806,17 +806,40 @@
             "minLength": 1,
             "maxLength": 200
           },
-          "object": { "type": "string", "description": "The object, by its name", "minLength": 1, "maxLength": 200 },
+          "object": { "type": "string", "description": "The object, by its name: a shape, a join or a file", "minLength": 1, "maxLength": 200 },
           "strokes": {
             "type": "array",
-            "description": "Strokes in their order: see guide sculpt",
-            "items": { "type": "object" },
+            "description": "Strokes in their order. Each has a brush, at or path, and a radius; see guide sculpt for the rest",
+            "items": {
+              "type": "object",
+              "properties": {
+                "brush": { "enum": ["draw", "clay", "inflate", "layer", "crease", "pinch", "smooth", "flatten", "scrape", "fill", "pattern", "grab", "snake", "twist", "grow"] },
+                "at": { "type": "array", "description": "The place, [x, y, z]", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+                "path": {
+                  "type": "array",
+                  "description": "Or the places it goes through",
+                  "items": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+                  "minItems": 1,
+                  "maxItems": 2000
+                },
+                "radius": { "description": "How far it reaches, in metres, or a list: one for each place of the path" },
+                "strength": { "type": "number", "description": "1 is as much as usual, below 0 it goes the other way", "minimum": -4, "maximum": 4 },
+                "height": { "type": "number", "description": "How far it goes in its middle, in metres, in the place of strength" }
+              },
+              "required": ["brush", "radius"]
+            },
             "minItems": 1,
             "maxItems": 200
           },
-          "look": { "type": "boolean", "description": "false leaves out the picture of what came of it" }
+          "detail": { "type": "number", "description": "For all of them: makes the mesh under a brush as fine as this, in metres. A sixth of the radius does well", "minimum": 0, "maximum": 1000 },
+          "mirror": { "description": "For all of them: \"x\" does the same on the other side, across the middle of the body's own place; also y, z, or a list" },
+          "back": { "type": "integer", "description": "First takes back so many of the last strokes: with strokes beside it those take their place", "minimum": 0, "maximum": 2000 },
+          "remesh": { "description": "true gives the body an even mesh first where it is too coarse for a brush; a number is how long its edges are then, in metres" },
+          "form": { "type": "string", "description": "Sculpts a form that the body can take on, such as smile, and not the body itself. It only moves points: give the body its mesh before", "minLength": 1, "maxLength": 60 },
+          "places": { "description": "Whether places and lengths are told as they are in the scene, or in the body's own place; scene when left out", "enum": ["scene", "body"] },
+          "look": { "type": "boolean", "description": "false leaves out the pictures of what came of it" }
         },
-        "required": ["object", "strokes"]
+        "required": ["object"]
       }
     },
     "probe": {

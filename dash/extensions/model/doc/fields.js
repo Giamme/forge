@@ -139,6 +139,7 @@ const KINDS = {
   },
   names: (value, { most = 200, from }) => {
     const out = [value].flat()
+    if (from && (!out.length || out.some((one) => !from.includes(one)))) throw new Error(`${from.join(', ')}, or a list of them`)
     if (!out.length || out.some((one) => typeof one !== 'string' || !one.trim())) throw new Error('a name, or a list of names')
     if (from && out.some((one) => !from.includes(one.trim()))) throw new Error(`${from.join(', ')}, or a list of them`)
     if (out.length > most) throw new Error(`${most} names at most`)
