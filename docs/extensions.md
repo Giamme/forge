@@ -1350,19 +1350,37 @@ a layer on any frame, and Shift I something to put in: Enter takes the first.
 - **Notes**: pinned on a spot, answered by you or your AI, and marked done. A note is signed with the name that git has for
   you in the project, so that others see whose it is.
 - **Check**: words that are hard to read, run together or lie under something else, what sticks out or is squeezed by its
-  row, small targets, fields with no label, dead links, a typeface that nobody has, a copy that asks for a variant there is
+  row, small targets, dead links, a typeface that nobody has, a copy that asks for a variant there is
   not, and what a merge left to settle. What lies over a page for a reason, as a dialog, a menu or a bar along an edge does,
-  is left alone.
+  is left alone. It looks at each frame in the light and in the dark, at a component as each of its variants, and at what has
+  a rule for it under the pointer, with the focus, pressed or off: a finding says which, and a press on it shows that. For
+  who hears a page or goes by the keys it finds buttons, fields, pictures and dialogs without a name, headings out of order,
+  an id that two things have, a focus that does not show, a table without headers. Where a mend is safe a press does it, and
+  **Mend all of these** does all of them as one step. When a change on one frame makes trouble on another that shows the
+  same page, as on the phone's, the finding names that change.
+- **Design system**, below the check: how much of the board says a token, in plain words, and what does not. Colours, gaps,
+  type and corners written out though a token says them (`#fff`, `white` and `rgb(255 255 255)` are one colour), sizes off
+  the scale, tokens that nobody tells apart, nobody uses or that are outdated, things drawn again and again that are no
+  component, and copies that differ much from theirs. **Our system only** holds the board to it: every colour, size and
+  typeface that no token says is named then, and every part drawn by hand that a component does, to you and to your AI. The
+  switch is yours for this board, and nothing of it is in the board's files. On a board that uses the project's
+  [design system](#one-design-system-for-every-board) it is on from the start. The design system itself hears there which of
+  its tokens and components no board uses. A mend that would change it from a board, and so every other one, is never among
+  **Mend all**: press it by itself.
+- **CSS that no browser takes** is not passed over in silence. The Code tab says below a rule which line it is and which
+  word was meant, `font-siz: 12px`: `font-size`, a press away. The check finds it in the files, and an AI is told.
 - **Pictures**: any frame or element as a PNG, to save or to attach to a message.
 - **Room**: Ctrl \ puts the side panes away and brings them back. In a narrow panel, as with the chat open on a
   laptop, they give way by themselves, the left one first, and lie over the canvas when you ask for them.
 - **Branches**: check out a branch that does not have the open board, and Design closes it. It opens again by itself
   once the board is back, or you put it back into the branch you are on.
 
-**With an AI.** The Designer, in the chat beside the canvas, has 25 tools: it reads the board and what you have
+**With an AI.** The Designer, in the chat beside the canvas, has 26 tools: it reads the board and what you have
 picked, draws and changes frames, looks at them as pictures, checks them and answers your notes. Each of its
 changes shows on your canvas as it happens, with its name, as one step you can take back. What it changes on the frame of
-a phone holds there alone, too, and it is told so. The view goes along
+a phone holds there alone, too, and it is told so, as it is of what a change does to the other frames of that page. Each
+finding of the check has a name, and `mend` sees to those it names, or to all that can go without asking, as one step.
+`arrange` moves the frames that it is told of, and no other but one that lies in the way. The view goes along
 to what is out of sight, but not while you have a hand on the canvas; **Follow what an AI does**, beside the
 zoom, turns that off. While you look at all boards, one that it makes opens before you. Ask it where something is,
 and the canvas goes there. A picture or a font of the project it names by its path, and gets it on the board. Any AI you run

@@ -1265,6 +1265,17 @@ textarea:is(.source, .note):focus {
 .css-rule + .css-rule {
   margin-top: 10px;
 }
+.css-rule > .slip {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  margin-top: 6px;
+  color: var(--fd-ink-2);
+}
+.slip small {
+  overflow-wrap: anywhere;
+}
 .css-rule > header {
   display: flex;
   gap: 8px;
@@ -1961,6 +1972,9 @@ input.plain:focus {
   gap: 6px;
   margin-top: 10px;
 }
+.ways + .fd-caption {
+  margin-top: 10px;
+}
 #right > .fd-scroll > .fd-section:first-child {
   border-top: 0;
 }
@@ -1999,6 +2013,12 @@ input.plain:focus {
   font-size: 11px;
   overflow-wrap: anywhere;
 }
+.problem .since {
+  color: var(--fd-ink);
+}
+.fd-section > .only {
+  margin-top: 10px;
+}
 .problem b + small:not(:last-child) {
   color: var(--fd-ink-2);
 }
@@ -2028,6 +2048,10 @@ input.plain:focus {
 }
 .more:hover {
   text-decoration: underline;
+}
+.more.all {
+  display: block;
+  margin-left: 18px;
 }
 .steps {
   margin: 0 -6px;
