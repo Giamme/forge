@@ -362,6 +362,34 @@ function backgroundText(all) {
   return text === 'none' ? '' : text
 }
 
+// flowing gives what one says that names its sides by the way of the text, padding-inline or border-block-end-color: null for any
+// other.
+function flowing(name, value, parts) {
+  if (name in FLOWN) return { [FLOWN[name]]: value }
+  const line = /^border-(block|inline)(?:-(start|end))?(?:-(width|style|color))?$/.exec(name)
+  if (line) {
+    const flows = line[2] ? [line[2]] : ['start', 'end']
+    return Object.assign({}, ...flows.map((flow, i) => expand(`border-${FLOWS[`${line[1]}-${flow}`]}${line[3] ? `-${line[3]}` : ''}`, line[3] ? (parts[i] ?? parts[0]) : value)))
+  }
+  const box = /^(padding|margin|inset)-(block|inline)$/.exec(name)
+  if (!box) return null
+  const [a, b] = (box[2] === 'block' ? ['top', 'bottom'] : ['left', 'right']).map((side) => (box[1] === 'inset' ? side : `${box[1]}-${side}`))
+  return { [a]: parts[0], [b]: parts[1] ?? parts[0] }
+}
+
+// fontIn is what font: says of each of its longhands, and font itself where it is one of the system's.
+function fontIn(value) {
+  const [before, ...after] = split(value, '/')
+  const words = split(before, ' ')
+  // The size is the last word before the slash, or where there is none the first that is one.
+  const at = after.length ? words.length - 1 : words.findIndex((word) => /^([\d.]+[a-z%]+|var\(.*\)|(calc|min|max|clamp)\(.*\)|(xx?-)?(small|large)|xxx-large|medium|smaller|larger)$/i.test(word))
+  const rest = after.length ? split(after.join('/'), ' ') : ['normal', ...words.slice(at + 1)]
+  // A text style of the board, font: var(--type-title), says all of them.
+  if (at < 0 || rest.length < 2) return ALIAS.test(value) ? Object.fromEntries(FONT.map((one) => [one, value])) : { font: value }
+  const lead = words.slice(0, at)
+  return { 'font-size': words[at], 'line-height': rest[0], 'font-family': rest.slice(1).join(' '), 'font-weight': lead.find((p) => /^(\d{3}|bold|bolder|lighter)$/.test(p)) ?? '400', 'font-style': lead.includes('italic') ? 'italic' : 'normal' }
+}
+
 // expand gives what a declaration says of each longhand it sets: padding: 4px 8px says four things. isPicture says
 // whether a lone var() is a gradient or a picture.
 export function expand(name, value, isPicture) {
@@ -369,20 +397,11 @@ export function expand(name, value, isPicture) {
     const names = Object.keys(expand(name, name === 'font' ? '1px x' : '0', isPicture))
     return Object.fromEntries(names.map((one) => [one, value]))
   }
-  if (name in FLOWN) return { [FLOWN[name]]: value }
   const parts = split(value, ' ')
+  const byFlow = flowing(name, value, parts)
+  if (byFlow) return byFlow
   const sides = (make) => Object.fromEntries(SIDES.map((side, i) => [make(side), four(parts)[i]]))
-  const line = /^border-(block|inline)(?:-(start|end))?(?:-(width|style|color))?$/.exec(name)
-  if (line) {
-    const flows = line[2] ? [line[2]] : ['start', 'end']
-    return Object.assign({}, ...flows.map((flow, i) => expand(`border-${FLOWS[`${line[1]}-${flow}`]}${line[3] ? `-${line[3]}` : ''}`, line[3] ? (parts[i] ?? parts[0]) : value)))
-  }
-  const box = /^(padding|margin|inset)(?:-(block|inline))?$/.exec(name)
-  if (box && !box[2] && box[1] !== 'inset') return sides((side) => `${box[1]}-${side}`)
-  if (box?.[2]) {
-    const [a, b] = (box[2] === 'block' ? ['top', 'bottom'] : ['left', 'right']).map((side) => (box[1] === 'inset' ? side : `${box[1]}-${side}`))
-    return { [a]: parts[0], [b]: parts[1] ?? parts[0] }
-  }
+  if (name === 'padding' || name === 'margin') return sides((side) => `${name}-${side}`)
   if (name === 'inset') return sides((side) => side)
   if (name === 'border-radius' && !value.includes('/')) return Object.fromEntries(CORNERS.map((corner, i) => [`border-${corner}-radius`, four(parts)[i]]))
   if (name === 'gap' || name === 'grid-gap') return { 'row-gap': parts[0], 'column-gap': parts[1] ?? parts[0] }
@@ -408,22 +427,25 @@ export function expand(name, value, isPicture) {
     const numbers = parts.filter((p) => /^[\d.]+$/.test(p))
     return { 'flex-grow': numbers[0] ?? '1', 'flex-shrink': numbers[1] ?? '1', 'flex-basis': parts.find((p) => !/^[\d.]+$/.test(p)) ?? '0%' }
   }
-  if (name === 'font') {
-    const [before, ...after] = split(value, '/')
-    const words = split(before, ' ')
-    // The size is the last word before the slash, or where there is none the first that is one.
-    const at = after.length ? words.length - 1 : words.findIndex((word) => /^([\d.]+[a-z%]+|var\(.*\)|(calc|min|max|clamp)\(.*\)|(xx?-)?(small|large)|xxx-large|medium|smaller|larger)$/i.test(word))
-    const rest = after.length ? split(after.join('/'), ' ') : ['normal', ...words.slice(at + 1)]
-    // A text style of the board, font: var(--type-title), says all of them.
-    if (at < 0 || rest.length < 2) return ALIAS.test(value) ? Object.fromEntries(FONT.map((one) => [one, value])) : { font: value }
-    const lead = words.slice(0, at)
-    return { 'font-size': words[at], 'line-height': rest[0], 'font-family': rest.slice(1).join(' '), 'font-weight': lead.find((p) => /^(\d{3}|bold|bolder|lighter)$/.test(p)) ?? '400', 'font-style': lead.includes('italic') ? 'italic' : 'normal' }
-  }
+  if (name === 'font') return fontIn(value)
   return { [name]: value }
 }
 
 // covers are the shorthands that set a longhand, the nearest first, and before them what says the same by the way of the text.
 export function covers(name) {
+  return coversSide(name) ?? (FLOWING[name] ? [FLOWING[name]] : (COVERS.find(([is]) => is.test(name))?.[1](name) ?? []))
+}
+const COVERS = [
+  [/^(row|column)-gap$/, () => ['gap', 'grid-gap']],
+  [new RegExp(`^(${Object.keys(FIRST).join('|')})$`), () => ['background']],
+  [/^(align|justify)-(items|content|self)$/, (name) => [name.replace(/^\w+/, 'place')]],
+  [/^flex-(direction|wrap)$/, () => ['flex-flow']],
+  [/^flex-(grow|shrink|basis)$/, () => ['flex']],
+  [/^overflow-[xy]$/, () => ['overflow']],
+  [/^(font-(size|family|weight|style)|line-height)$/, () => ['font']],
+]
+// coversSide is that of one side or one corner of a box, null for any other.
+function coversSide(name) {
   const flow = FLOWING[name]
   const m = /^(padding|margin)-(?:(top|right|bottom|left)|(block|inline)(-start|-end)?)$/.exec(name)
   if (m) return [...(flow ? [flow] : []), ...(m[2] ? [`${m[1]}-${/top|bottom/.test(m[2]) ? 'block' : 'inline'}`] : m[4] ? [`${m[1]}-${m[3]}`] : []), m[1]]
@@ -435,17 +457,7 @@ export function covers(name) {
     const way = /top|bottom/.test(b[1]) ? 'block' : 'inline'
     return [flow, `border-${way}-${b[2]}`, flow.replace(/-\w+$/, ''), `border-${way}`, `border-${b[2]}`, `border-${b[1]}`, 'border']
   }
-  if (/^border-(block|inline)(-start|-end)?(-width|-style|-color)?$/.test(name)) return ['border']
-  if (flow) return [flow]
-  if (name === 'row-gap' || name === 'column-gap') return ['gap', 'grid-gap']
-  if (name in FIRST) return ['background']
-  const p = /^(?:align|justify)-(items|content|self)$/.exec(name)
-  if (p) return [`place-${p[1]}`]
-  if (/^flex-(direction|wrap)$/.test(name)) return ['flex-flow']
-  if (/^flex-(grow|shrink|basis)$/.test(name)) return ['flex']
-  if (/^overflow-[xy]$/.test(name)) return ['overflow']
-  if (/^(font-(size|family|weight|style)|line-height)$/.test(name)) return ['font']
-  return []
+  return /^border-(block|inline)(-start|-end)?(-width|-style|-color)?$/.test(name) ? ['border'] : null
 }
 
 // merge writes a box shorthand, or a background, with one or more of its longhands changed, as short as it goes; null for a
