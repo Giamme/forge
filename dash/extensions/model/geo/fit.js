@@ -59,7 +59,7 @@ export function fit(surface, seeds, want, { least = 0, coarser = null, place = s
   return { points, full: false }
 }
 
-class Work {
+export class Work {
   constructor(surface, place, skins) {
     this.on = surface
     this.place = place
@@ -284,7 +284,8 @@ class Work {
     if (kind && kind[on.from[f]] !== kind[on.from[g]]) return true
     if (!on.uvs) return false
     const apart = (x, y) => Math.abs(on.uvs[x * 2] - on.uvs[y * 2]) + Math.abs(on.uvs[x * 2 + 1] - on.uvs[y * 2 + 1]) > 1e-6
-    return apart(c, on.after(d)) || apart(on.after(c), d)
+    // At the pole of a ball each face has a uv of its own, and no seam goes from there.
+    return apart(c, on.after(d)) && apart(on.after(c), d)
   }
 
   // ---- drawing together
