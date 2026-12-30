@@ -417,7 +417,7 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   const pay = read('frames/pay.html')
   const strip = await frame.locator('#strip').textContent()
   await picture('design-ai')
-  if (listed !== 25 || !overview.includes('f01') || !added.includes('pay') || !change || !report || !shot || !existsSync(shot) || statSync(shot).size < 2000 || !pay.includes('42.00 in all') || !pay.includes('var(--text-lg)') || !strip.includes('Claude Code')) {
+  if (listed !== 26 || !overview.includes('f01') || !added.includes('pay') || !change || !report || !shot || !existsSync(shot) || statSync(shot).size < 2000 || !pay.includes('42.00 in all') || !pay.includes('var(--text-lg)') || !strip.includes('Claude Code')) {
     fail(`an AI at work: ${listed} tools, ${calls.join(', ')}, picture ${shot}, the strip says ${strip}, the page ${pay}`)
   } else step(`an AI draws a screen with the tools (${calls.join(', ').replaceAll(' 0', '')}): the canvas goes along to it, and says whose it is`)
   if (shot) rmSync(shot, { force: true })

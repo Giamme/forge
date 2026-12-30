@@ -15,6 +15,7 @@ import { turnOf, turnTo } from '../doc/lean.js'
 import { isText, takes, value } from '../doc/markup.js'
 import { saysReach } from '../doc/reach.js'
 import { named, others, SIZES, sizeOf } from '../doc/sizes.js'
+import { righted, saysSlip, slipsIn } from '../doc/slips.js'
 import { inRule, pageSays, said, setStyle } from '../doc/style.js'
 import { elsewhere, limitIn, onlyHere } from '../doc/within.js'
 import { free, laidOut } from './boxes.js'
@@ -61,6 +62,7 @@ const SIDES = ['top', 'right', 'bottom', 'left']
 const CORNERS = ['top-left', 'top-right', 'bottom-right', 'bottom-left']
 
 const isDrawing = (items) => items.every(({ node }) => node.tag === 'svg')
+const saysDecl = (d) => `${d.name}: ${d.value}${d.important ? ' !important' : ''};`
 const round = (n) => Math.round(n * 100) / 100
 const upper = (word) => word[0].toUpperCase() + word.slice(1)
 const lower = (words) => words[0].toLowerCase() + words.slice(1)
@@ -608,21 +610,38 @@ export class Inspector {
   rule(one, entry, rules) {
     const { studio } = this
     const decls = entry.rule.items.filter((item) => item.kind === 'decl')
-    const text = decls.map((d) => `${d.name}: ${d.value}${d.important ? ' !important' : ''};`).join('\n')
+    const text = decls.map(saysDecl).join('\n')
     const beaten = decls.filter((d) => d.name.startsWith('--') === false && said(rules, d.name)?.entry !== entry).map((d) => d.name)
-    const write = (event) => {
-      const next = css.inline(event.target.value).items.filter((item) => item.kind === 'decl')
+    const about = `${this.about} ${entry.sheet?.path} ${entry.selector}`
+    const write = (words) => {
+      const next = css.inline(words).items.filter((item) => item.kind === 'decl')
       const values = Object.fromEntries([...decls.map((d) => [d.name, null]), ...next.map((d) => [d.name, `${pageSays(entry, d.value)}${d.important ? ' !important' : ''}`])])
       // What is written in a rule stays in that one, whatever the frame.
       const view = Object.create(one.view, { reach: { value: null } })
       studio.attempt(() => studio.act(`Edit ${entry.inline ? 'its own style' : entry.selector}`, (draft) => setStyle(draft, view, one.key, values, entry.inline ? 'element' : entry, rules)))
+      const none = slipsIn(words, { isInline: true }).filter(({ kind }) => kind === 'words')
+      this.lost = none.length ? { about, slips: none } : null
+      if (none.length) studio.draw()
     }
     const limit = entry.inline ? null : limitIn(entry.rule)
     return html`<div class="css-rule">
       <header><code>${entry.inline ? 'style, on the element' : entry.selector}</code><small>${entry.inline ? '' : (entry.sheet.path ?? 'this page')}${limit ? ` · ${lower(saysReach(limit))}` : ''}${entry.count > 1 ? ` · ${entry.count}` : ''}</small></header>
-      <textarea class="source" spellcheck="false" rows=${Math.max(1, decls.length)} aria-label=${`What ${entry.inline ? 'its own style' : entry.selector} says`} ?readonly=${studio.readOnly} .value=${typing(text, `${this.about} ${entry.sheet?.path} ${entry.selector}`)} @change=${write}></textarea>
+      <textarea class="source" spellcheck="false" rows=${Math.max(1, decls.length)} aria-label=${`What ${entry.inline ? 'its own style' : entry.selector} says`} ?readonly=${studio.readOnly} .value=${typing(text, about)} @change=${(event) => write(event.target.value)}></textarea>
+      ${this.slips(about, text, write)}
       ${beaten.length ? html`<small class="fd-caption">A stronger rule says ${beaten.join(', ')}.</small>` : nothing}
     </div>`
+  }
+
+  // slips are what of a rule is no CSS. It stays where it is written, and is told; words that are no declaration have no place in the
+  // rule, and are told until something else is written. write puts other words into the rule.
+  slips(about, text, write) {
+    if (this.lost?.about === about && (this.lost.beside ??= text) !== text) this.lost = null
+    const lost = this.lost?.about === about ? this.lost.slips : []
+    const right = (slip) => write(lost.includes(slip) ? `${text}\n${slip.near};` : righted(text, ({ said: words }) => words === slip.said, { isInline: true }))
+    return [...slipsIn(text, { isInline: true }), ...lost].map((slip) => html`<div class="slip" role="status">
+      <fd-lamp state="hollow-amber" decorative></fd-lamp><small>${saysSlip(slip, { isLined: !lost.includes(slip) })}</small>
+      ${slip.near && !this.studio.readOnly ? html`<button type="button" class="fd-key" data-size="small" @click=${() => right(slip)}>Make it ${slip.near}</button>` : nothing}
+    </div>`)
   }
 
   // ---- frames

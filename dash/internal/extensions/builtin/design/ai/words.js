@@ -1,7 +1,8 @@
 // words.js: a board as an AI reads it: what is on it, what a frame holds, what dresses an element and what the
 // check finds. Each line begins with what to call the thing by in the next tool call.
-import { flowOf } from '../doc/box.js'
+import { rgba } from '../~kit/controls.js'
 import { SYSTEM } from '../doc/board.js'
+import { flowOf } from '../doc/box.js'
 import { componentsOf, copiesOf, nameIn } from '../doc/components.js'
 import { labelOf, linksOf, locksOf, nameOf, refOf } from '../doc/edit.js'
 import { facesSay, fontsOf, looseFonts } from '../doc/fonts.js'
@@ -12,7 +13,8 @@ import { ownOf, turnOf } from '../doc/lean.js'
 import { classes, decode, elements, isText, texts, value } from '../doc/markup.js'
 import { notesOf } from '../doc/notes.js'
 import { rulesOf, selectorOf } from '../doc/style.js'
-import { rawColors, tokensOf, usesOf } from '../doc/tokens.js'
+import { tokensOf, usesOf } from '../doc/tokens.js'
+import { spelled } from '../doc/values.js'
 import { variantRules } from '../doc/variants.js'
 import { elsewhere } from '../doc/within.js'
 import { missing } from '../view/fonts.js'
@@ -291,23 +293,46 @@ export function tokensSay(board, only = null) {
   else for (const [kind, all] of Map.groupBy(list, (token) => token.kind)) lines.push('', `${KINDS[kind] ?? kind}:`, ...all.map(told))
   const fonts = fontsSay(board)
   if (fonts.length) lines.push('', ...fonts)
-  const raw = rawColors(board)
-  if (raw.length) lines.push('', `Colours written out where a token should be: ${raw.slice(0, 20).map(({ color, n, token }) => `${color} (${n}${token ? `, the value of ${token}` : ''})`).join(', ')}. set_tokens names them, with name_colors.`)
+  const raw = spelled(board, rgba)
+  const saysRaw = ({ said, n, how, token }) => `${said.join(' = ')} (${n}${how === 'is' ? `, the value of ${token}` : how === 'near' ? `, nearly ${token}` : ''})`
+  if (raw.length) lines.push('', `Colours written out where a token should be: ${raw.slice(0, 20).map(saysRaw).join(', ')}${raw.length > 20 ? ` and ${raw.length - 20} more` : ''}. set_tokens names them, with name_colors.`)
   return lines.join('\n')
 }
 
 // ---- the check
 
-// problemsSay lists what the check found, the grave ones first.
-export function problemsSay(found, views, { most = 40 } = {}) {
-  const list = [...found].sort((a, b) => Number(b.grave) - Number(a.grave))
-  const lines = list.slice(0, most).map((one) => {
-    const page = views.get(one.frame)?.page
-    const refs = one.keys.map((key) => page?.node(key)).filter(Boolean).map((node) => refOf(page, node))
-    const where = [one.frame, refs.slice(0, 4).join(', ') + (refs.length > 4 ? ` and ${refs.length - 4} more` : '')].filter(Boolean).join(' ')
-    return `- ${where ? `${where}: ` : ''}${one.title}. ${one.text}`
-  })
-  if (list.length > most) lines.push(`… and ${list.length - most} more.`)
+const ROOM = 7000 // characters that a list of problems takes at most
+
+const some = (names, n = 4) => (names.length > n ? `${names.slice(0, n).join(', ')} and ${names.length - n} more` : names.join(', '))
+// aboutWhat calls the things that something was found of: by their selectors on the page as it is drawn, or by their files.
+function aboutWhat({ frame, keys, at, as }, pages, frameOf) {
+  const page = pages.get(frame)
+  const refs = (keys ?? []).map((key) => page?.node(key)).filter(Boolean).map((node) => refOf(page, node))
+  const places = (at ?? []).map(({ file, selector }) => `${frameOf.get(file) ?? file}${selector ? ` ${tidy(selector)}` : ''}`)
+  return [refs.length ? some(refs) : some([...new Set(places)]), as].filter(Boolean).join(', ')
+}
+function problemSay(same) {
+  const [{ one, what }] = same
+  const frames = [...new Set(same.map(({ one: { frame } }) => frame).filter(Boolean))]
+  const where = frames.length > 1 ? `${what ? `${what}, ` : ''}on ${some(frames, 6)}` : [frames[0], what].filter(Boolean).join(' ')
+  return `- ${where ? `${where}: ` : ''}${one.title}. ${one.text}${one.mend ? ` Mend: ${one.mend.title}.` : ''} [${one.id}]`
+}
+
+// problemsSay lists what the check found, the grave ones first, each with its name for mend, pages are the drawn ones by their
+// frames. What is the same on several frames is said once, with all of them.
+export function problemsSay(found, pages, { most = 40, more = 'ask with frame for those of one frame' } = {}) {
+  const frameOf = new Map([...pages].reverse().map(([id, page]) => [page.path, id]))
+  const told = found.map((one) => ({ one, what: aboutWhat(one, pages, frameOf) }))
+  const list = [...Map.groupBy(told, ({ one, what }) => `${one.id} ${what} ${one.title} ${one.text}`).values()].sort(([a], [b]) => Number(b.one.grave) - Number(a.one.grave))
+  const lines = []
+  let room = ROOM
+  for (const line of list.slice(0, most).map(problemSay)) {
+    room -= line.length
+    if (room < 0 && lines.length) break
+    lines.push(line)
+  }
+  const left = list.length - lines.length
+  if (left > 0) lines.push(`${left} more: ${more}.`)
   return lines.join('\n')
 }
 
