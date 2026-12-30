@@ -197,18 +197,24 @@ def place():
 
 
 class Browser:
-    """A headless browser with an empty profile, driven over its DevTools."""
+    """A browser driven over its DevTools: without a window and with an empty profile, unless the caller asks for a window that
+    somebody sees (`visible`), or for a profile that stays (`profile`, a folder: forge_capture.py, for a page behind a sign-in)."""
 
-    def __init__(self, path: str):
+    def __init__(self, path: str, profile=None, visible: bool = False):
         own = snapped(path)
         if own:
             own.mkdir(parents=True, exist_ok=True)
         self.home = Path(tempfile.mkdtemp(prefix='look-', dir=own or place()))
         self.windows, self.replies, self.last = {}, {}, 0
+        self.stays, self.profile = profile is not None, Path(profile) if profile else self.home / 'profile'
+        flags = [flag for flag in FLAGS if not visible or flag not in ('--headless=new', '--hide-scrollbars')]
+        if self.stays:                                # the port of the last time
+            with contextlib.suppress(OSError):
+                (self.profile / 'DevToolsActivePort').unlink()
         extra = shlex.split(os.environ.get('FORGE_BROWSER_ARGS', ''), posix=os.name != 'nt')
         self.errors = open(self.home / 'browser.log', 'wb')
         try:
-            self.proc = subprocess.Popen([path, *FLAGS, *extra, f'--user-data-dir={self.home / "profile"}', 'about:blank'],
+            self.proc = subprocess.Popen([path, *flags, *extra, f'--user-data-dir={self.profile}', 'about:blank'],
                                          stdin=subprocess.DEVNULL, stdout=self.errors, stderr=subprocess.STDOUT,
                                          **forge_proc.popen_group_kwargs())
         except OSError as error:
@@ -222,7 +228,7 @@ class Browser:
             raise
 
     def connect(self, path: str, until: float) -> Wire:
-        there = self.home / 'profile' / 'DevToolsActivePort'
+        there = self.profile / 'DevToolsActivePort'
         while time.monotonic() < until:
             with contextlib.suppress(OSError, ValueError, IndexError):
                 port, where = there.read_text(encoding='utf-8').split('\n')[:2]
@@ -269,7 +275,7 @@ class Browser:
     def close(self) -> None:
         with contextlib.suppress(Exception):
             self.post('Browser.close')
-            self.proc.wait(timeout=3)
+            self.proc.wait(timeout=15 if self.stays else 3)       # one that stays writes down first who is signed in
         forge_proc.kill_tree(self.proc.pid)
         with contextlib.suppress(subprocess.TimeoutExpired):
             self.proc.wait(timeout=5)
@@ -322,19 +328,19 @@ class Window:
     `url` is the server's address, without a path. After `open`, `needs` says what the page lacks where it is only given
     out as files (a script that is not there, or that a browser cannot run), and `built` that nothing but a server that
     builds it can give it that. After `notes`, `empty` says that it shows nothing at all; `tried` counts the controls that
-    were tried."""
+    were tried. It has nothing of any other window, unless it is a `shared` one: that has what the browser's profile has. `target` is a window that is open already."""
 
-    def __init__(self, browser: Browser, url: str, width: int):
+    def __init__(self, browser: Browser, url: str, width: int, height=None, shared: bool = False, target=None):
         self.browser, self.url, self.width = browser, url, width
         self.phone = width <= PHONE
-        self.height = HEIGHTS.get(width, 844 if self.phone else 800)
+        self.height = height or HEIGHTS.get(width, 844 if self.phone else 800)
         self.waiting, self.asked, self.loaded, self.changed = {}, {}, False, time.monotonic()
         self.errors, self.missing, self.said = [], [], []
         self.needs, self.built, self.empty, self.tried, self.frame = None, False, False, 0, None
-        self.context = browser.call('Target.createBrowserContext')['browserContextId']
-        target = browser.call('Target.createTarget', dict(url='about:blank', browserContextId=self.context,
-                                                          width=width, height=self.height))['targetId']
-        self.session = browser.call('Target.attachToTarget', dict(targetId=target, flatten=True))['sessionId']
+        self.context = None if shared else browser.call('Target.createBrowserContext')['browserContextId']
+        self.target = target or browser.call('Target.createTarget', dict(url='about:blank', width=width, height=self.height,
+                                                               **({} if shared else dict(browserContextId=self.context))))['targetId']
+        self.session = browser.call('Target.attachToTarget', dict(targetId=self.target, flatten=True))['sessionId']
         browser.windows[self.session] = self
         for domain in ('Page', 'Runtime', 'Network', 'Log'):
             self.call(f'{domain}.enable')
@@ -351,7 +357,10 @@ class Window:
     def close(self) -> None:
         self.browser.windows.pop(self.session, None)
         with contextlib.suppress(Failed, OSError):
-            self.browser.call('Target.disposeBrowserContext', dict(browserContextId=self.context), seconds=10)
+            if self.context:
+                self.browser.call('Target.disposeBrowserContext', dict(browserContextId=self.context), seconds=10)
+            else:
+                self.browser.call('Target.closeTarget', dict(targetId=self.target), seconds=10)
 
     def until(self, ready, seconds: float) -> bool:
         """Take in what the browser tells until `ready()`, for so many seconds at most."""
@@ -448,6 +457,7 @@ class Window:
         answer = self.call('Page.navigate', dict(url=self.url + route), seconds=OPEN_SECONDS)
         if answer.get('errorText'):
             raise Failed(f'{route} did not open: {answer["errorText"]}')
+        self.loaded = self.loaded or not answer.get('loaderId')       # another place of the page that is open: it loads nothing
         self.settle()
 
     def settle(self) -> None:
