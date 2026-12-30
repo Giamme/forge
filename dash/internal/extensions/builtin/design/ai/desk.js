@@ -2,7 +2,7 @@
 // photographs is drawn out of sight, just as the canvas draws it for a person.
 import { at, Board, boardsOf, isShared, placeOf } from '../doc/board.js'
 import { contentHeight } from '../doc/box.js'
-import { componentsOf, fileOf, refreshAll } from '../doc/components.js'
+import { componentsOf, fileOf, lostIn, refreshAll } from '../doc/components.js'
 import { addressOf, inOrder, isLocked, lockIn, locksOf, refOf, setHeight, within } from '../doc/edit.js'
 import { fitted, follows, freed, grows, isHome, longer, ownSize, sidesOf } from '../doc/framing.js'
 import { libraryOf, meant, pathIn } from '../doc/library.js'
@@ -300,7 +300,7 @@ class Sheet {
   }
 
   // commit makes a draft what the board says, as one step in the AI's name, once it is written, and shows the
-  // person what changed. touched are {frame, keys}; all is for a change of the whole board. It answers {grown},
+  // person what changed. touched are {frame, keys}; all is for a change of the whole board. It answers {grown, lost, away},
   // or null when nothing changed.
   async commit(draft, title, touched = [], all = false) {
     draft.assets.push(...this.come)
@@ -308,18 +308,20 @@ class Sheet {
     sweep(draft)
     await this.keepUp(draft)
     const grown = await this.grow(draft)
+    const { spread } = this.board
     const done = this.board.commit(draft, { title: title.slice(0, 80), by: this.by })
     if (!done) return null
     this.come = []
     await done.saved
-    await this.board.spread // as long as the call goes on, the files of its project can be written
+    // As long as the call goes on, the files of its project can be written.
+    const away = this.board.spread === spread ? [] : await this.board.spread
     const marks = touched.flatMap(({ frame: { id }, keys = [] }) => {
       const frame = this.board.frame(id)
       const page = frame && this.board.page(frame.file)
       return frame ? [{ frame: id, refs: page ? inOrder(page, keys).slice(0, 12).map((node) => refOf(page, node)) : [] }] : []
     })
     this.tell(title, marks, { all })
-    return { grown }
+    return { grown, lost: lostIn(draft), away }
   }
 
   // tell has the page of the extension, if it is open, take in what was done and show where. all is for a change of the

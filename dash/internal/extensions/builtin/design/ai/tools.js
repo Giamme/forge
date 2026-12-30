@@ -8,6 +8,7 @@ import { looksOf, newBoard } from '../doc/begin.js'
 import { boardsOf, isShared, placeOf, slug } from '../doc/board.js'
 import { pack, unpack } from '../doc/carry.js'
 import { listed } from '../doc/called.js'
+import { isTold } from '../doc/contract.js'
 import { copiesOf, dropComponent, fits, markupOf, nameIn, renameComponent } from '../doc/components.js'
 import { addFrame, copyFrame, copyOf, GAP, inOrder, lockIn, locksOf, nameOf, outerOf, refOf, removeAll, ROW, setHeight, spotFor, unlockIn } from '../doc/edit.js'
 import { addFonts, FONT, looseFonts } from '../doc/fonts.js'
@@ -27,16 +28,20 @@ import { saysReach } from '../doc/reach.js'
 import { replaceWords } from '../doc/replace.js'
 import { named, sheetOf } from '../doc/sizes.js'
 import { addCss, settle } from '../doc/style.js'
+import { tellComponent } from '../doc/telling.js'
 import { dropToken, nameColor, renameToken, setToken, tokensOf } from '../doc/tokens.js'
+import { sayAll, spelled } from '../doc/values.js'
 import { canRename, dropVariant, guisesOf, renameVariant } from '../doc/variants.js'
-import { checkBoard, checkFrame, checkOther, hasDark } from '../view/check.js'
+import { checkFrame } from '../view/check.js'
 import { bytesIn } from '../view/files.js'
+import { rgba } from '../~kit/controls.js'
 import { findIcons, icons } from '../~kit/lucide.js'
 import { change, idleRules, leftOut, linkTokens, mindRules, partsOf, place, strayRules, unknownTokens, valuesOf } from './change.js'
 import { boardShot, frameShot, lightBlob, sheetShot } from './look.js'
+import { besides, inTags, mended, ofSystem, reviewed, reviewSay, tidied, tidiedTokens } from './review.js'
 import { become, guiseSay, ruleFor, variantsSay, wanted, wantedComponent, wantedGuise } from './variants.js'
 import { pageSay, reaching, waysSay, widthsSay } from './widths.js'
-import { boxOf, called, clip, count, dressOf, guidesSay, lineOf, lostSay, outline, overview, problemsSay, quoted, tokensSay } from './words.js'
+import { boxOf, called, clip, count, dressOf, goneSay, guidesSay, lineOf, lostSay, outline, overview, problemsSay, quoted, tokensSay } from './words.js'
 
 const MOST = 60_000 // characters of one answer
 const NEW = 'frames/new.html' // a page that has no file yet stands with the others
@@ -47,9 +52,9 @@ const cut = (text, how) => (text.length > MOST ? `${text.slice(0, MOST)}\n… cu
 // toolsOf gives the handlers, by the tools' names. desk is where the boards lie (desk.js), picture makes a file a part
 // of an answer (forge.picture), and shown has an open page bring something before the person (~kit/show.js).
 export function toolsOf(desk, { picture, shown }) {
-  // tell answers a change: what is there now, and what the check says of it. done is what commit answered, and each
-  // has what stands in another one told as well.
-  async function tell(sheet, frame, keys, done, { more = [], each = false } = {}) {
+  // tell answers a change: what is there now, and what the check says of it. done is what commit answered, each has what stands in
+  // another one told as well, and beside says what the change does on other frames (review.js).
+  async function tell(sheet, frame, keys, done, { more = [], each = false, beside = null } = {}) {
     const view = await sheet.draw(frame)
     const nodes = each ? keys.map((key) => view.page.node(key)).filter(Boolean).sort((a, b) => a.start - b.start) : inOrder(view.page, keys)
     const lines = nodes.slice(0, 12).map((node) => lineOf(view, node, { board: sheet.board }))
@@ -59,8 +64,8 @@ export function toolsOf(desk, { picture, shown }) {
       const own = one.keys.filter(isMine)
       return own.length || one.under?.some(isMine) ? [{ ...one, keys: own.length ? own : one.keys }] : []
     })
-    if (mine.length) lines.push('The check says:', problemsSay(mine, new Map([[frame.id, view]]), { most: 12 }))
-    return [...lines, sizeSay(sheet, view, frame, done), ...more].filter(Boolean).join('\n')
+    if (mine.length) lines.push('The check says:', problemsSay(mine, new Map([[frame.id, view.page]]), { most: 12, more: 'check lists them all' }))
+    return [...lines, sizeSay(sheet, view, frame, done), goneSay(sheet.board, done ?? {}), beside ? await beside(new Set(mine.map(({ id }) => id))) : '', ...more].filter(Boolean).join('\n')
   }
 
   // sizeSay says that a frame grew with its page, or shows only a part of it.
@@ -127,10 +132,14 @@ export function toolsOf(desk, { picture, shown }) {
     ]
   }
 
-  // brought is what an AI wrote for a page, with the project's pictures and typefaces that it names copied into the board.
-  async function brought(sheet, file, parts) {
-    const { said, says } = await sheet.bring(file, (lead) => ({ html: inHtml(parts.html, lead), css: inCss(parts.css, lead) }))
-    return { parts: { ...parts, ...said }, says }
+  // brought is what an AI wrote for a page, taken apart, with the project's pictures and typefaces that it names copied into the
+  // board, and without what is no CSS in it. says has what is to be told of that.
+  async function brought(sheet, file, html, sheetText) {
+    const parts = partsOf(html, sheetText)
+    mindRules(parts.css)
+    const { css, says: slips } = tidied(parts.css, { isLined: !/<style\b/i.test(html) })
+    const { said, says } = await sheet.bring(file, (lead) => ({ html: inHtml(parts.html, lead), css: inCss(css, lead) }))
+    return { parts: { ...parts, ...said }, says: [...slips, ...inTags(parts.html), ...says] }
   }
 
   // drawn is HTML with the icons that it only names.
@@ -196,7 +205,8 @@ export function toolsOf(desk, { picture, shown }) {
         if (as === 'html') return cut(await sourceOf(element ? nodes.map((node) => outerOf(page, node)).join('\n') : page.text), 'Read one element, by element.')
         if (as === 'styles') return cut(nodes.slice(0, 6).map((node) => dressOf(view, node, { board: sheet.board })).join('\n\n'), 'Read fewer elements.')
         const own = nameIn(one.file) && variantsSay(sheet.board, nameIn(one.file))
-        const head = element ? '' : `${[`${one.id} ${quoted(one.title ?? one.id)}: ${one.width}×${one.height}`, one.file, guidesSay(one), pageSay(sheet.board, one)].filter(Boolean).join(', ')}\n${own ? `Its variants: ${own}. read as styles gives their rules, and look shows them side by side.\n` : ''}`
+        const told = nameIn(one.file) && isTold(sheet.board, nameIn(one.file)) ? `${tellComponent(sheet.board, nameIn(one.file), { icons: asksIcons(page.text) ? await icons() : null })}\n\n` : ''
+        const head = element ? '' : `${told}${[`${one.id} ${quoted(one.title ?? one.id)}: ${one.width}×${one.height}`, one.file, guidesSay(one), pageSay(sheet.board, one)].filter(Boolean).join(', ')}\n${own ? `Its variants: ${own}. read as styles gives their rules, and look shows them side by side.\n` : ''}`
         return cut(head + nodes.map((node) => outline(view, node, { board: sheet.board, depth })).join('\n'), 'Read one element, by element.')
       })
     },
@@ -266,8 +276,7 @@ export function toolsOf(desk, { picture, shown }) {
     add_frame({ board, title, html = '', css, size = 'laptop', width, height, below, beside, note, start }, call) {
       return desk.on(call, board, async (sheet) => {
         const { html: whole, lost } = await drawn(html)
-        const { parts, says } = await brought(sheet, NEW, partsOf(whole, css))
-        mindRules(parts.css)
+        const { parts, says } = await brought(sheet, NEW, whole, css)
         const draft = sheet.board.draft()
         const box = { width: width ?? named(size).width, height: height ?? named(size).height }
         const next = below ?? beside ? sheet.frame(below ?? beside, { placed: true }) : null
@@ -284,7 +293,7 @@ export function toolsOf(desk, { picture, shown }) {
         const made = sheet.frame(id)
         const view = await sheet.draw(made)
         const found = checkFrame(sheet.board, made, view)
-        return [`The frame ${id} is on the board, ${made.width}×${made.height} at ${made.x},${made.y}: ${made.file}`, outline(view, view.page.body, { board: sheet.board, depth: 3, most: 40 }), found.length ? `The check says:\n${problemsSay(found, new Map([[id, view]]), { most: 12 })}` : '', ...(await warnings(sheet, made, { text: `${html} ${css ?? ''}`, html: parts.whole ? '' : html, css: parts.css, lost })), ...says].filter(Boolean).join('\n')
+        return [`The frame ${id} is on the board, ${made.width}×${made.height} at ${made.x},${made.y}: ${made.file}`, outline(view, view.page.body, { board: sheet.board, depth: 3, most: 40 }), found.length ? `The check says:\n${problemsSay(found, new Map([[id, view.page]]), { most: 12, more: 'check lists them all' })}` : '', ...(await ofSystem(sheet, parts)), ...(await warnings(sheet, made, { text: `${html} ${css ?? ''}`, html: parts.whole ? '' : html, css: parts.css, lost })), ...says].filter(Boolean).join('\n')
       })
     },
 
@@ -303,9 +312,9 @@ export function toolsOf(desk, { picture, shown }) {
         }
         const as = variant === undefined ? [] : wanted(now, component, variant)
         const { html: whole, lost } = await drawn(html)
-        const { parts, says } = await brought(sheet, one.file, partsOf(whole, css))
-        mindRules(parts.css)
+        const { parts, says } = await brought(sheet, one.file, whole, css)
         const was = before(sheet, one)
+        const beside = await besides(sheet, one)
         const words = title ?? (component ? ['Add', component, variant === undefined ? '' : calledGuise(wantedGuise(now, component, variant)).toLowerCase()].filter(Boolean).join(' ') : `${where === 'replace' ? 'Write' : 'Add to'} ${one.title || one.id}`)
         let keys
         if (parts.whole) {
@@ -332,7 +341,8 @@ export function toolsOf(desk, { picture, shown }) {
         linkTokens(draft, one.file)
         const done = await sheet.commit(draft, words, [{ frame: one, keys }])
         if (!done) return 'Nothing changed: the frame said this already.'
-        return tell(sheet, one, keys, done, { more: [...reachSay(sheet, one, was), ...says, ...(await warnings(sheet, one, { text: `${parts.html} ${parts.css}`, html: parts.whole ? '' : html, css: parts.css, lost }))] })
+        const held = await ofSystem(sheet, component === undefined ? parts : { css: parts.css })
+        return tell(sheet, one, keys, done, { beside, more: [...held, ...reachSay(sheet, one, was), ...says, ...(await warnings(sheet, one, { text: `${parts.html} ${parts.css}`, html: parts.whole ? '' : html, css: parts.css, lost }))] })
       })
     },
 
@@ -342,9 +352,11 @@ export function toolsOf(desk, { picture, shown }) {
         mindRules(css)
         const library = changes.some((item) => item.attributes?.['data-icon']) ? await icons() : null
         const one = sheet.frame(frame)
-        const { said, says } = await sheet.bring(one.file, (lead) => ({ changes: changes.map((item) => led(item, lead)), css: css && inCss(css, lead) }))
-        const view = await sheet.draw(one)
+        const { css: clean, says: slips } = tidied(css)
+        const { said, says } = await sheet.bring(one.file, (lead) => ({ changes: changes.map((item) => led(item, lead)), css: clean && inCss(clean, lead) }))
         const was = before(sheet, one)
+        const beside = await besides(sheet, one)
+        const view = await sheet.draw(one)
         const draft = sheet.board.draft()
         const [touched, styled] = [[], []]
         const lost = new Map()
@@ -357,14 +369,15 @@ export function toolsOf(desk, { picture, shown }) {
           change(draft, at, one, keys, item.leads_to ? { ...item, leads_to: sheet.frame(item.leads_to).id } : item, sheet.board, library, (name, things) => lost.set(name, [...(lost.get(name) ?? []), ...things]))
           touched.push(...keys)
         }
-        if (css) addCss(draft, one.file, said.css)
+        if (clean) addCss(draft, one.file, said.css)
         linkTokens(draft, one.file)
         const keys = [...new Set(touched)]
         const words = title ?? `${keys.length ? `Change ${called(view.page, keys)}` : `Style ${one.title || one.id}`}${draft.reach ? `, ${saysReach(draft.reach).toLowerCase()}` : ''}`
         const done = await sheet.commit(draft, words, [{ frame: one, keys }])
-        if (!done) return 'Nothing changed: it was so already.'
-        const widths = widthsSay(sheet.board, one, await sheet.draw(one), { styled, reach: draft.reach, text: css })
-        return (await tell(sheet, one, keys, done, { each: true, more: [...[...lost].map(([name, things]) => lostSay(name, things)), ...widths, ...reachSay(sheet, one, was), ...says, ...(await warnings(sheet, one, { text: JSON.stringify(changes) + (css ?? ''), css }))] })) || 'Done.'
+        if (!done) return [...slips, 'Nothing changed: it was so already.'].join('\n')
+        const widths = widthsSay(sheet.board, one, await sheet.draw(one), { styled, reach: draft.reach, text: clean })
+        const held = await ofSystem(sheet, { css: clean, styles: changes.filter((item) => item.style) })
+        return (await tell(sheet, one, keys, done, { each: true, beside, more: [...[...lost].map(([name, things]) => lostSay(name, things)), ...slips, ...held, ...widths, ...reachSay(sheet, one, was), ...says, ...(await warnings(sheet, one, { text: JSON.stringify(changes) + (clean ?? ''), css: clean }))] })) || 'Done.'
       })
     },
 
@@ -421,7 +434,7 @@ export function toolsOf(desk, { picture, shown }) {
         // At another size other things stick out, are cut off or too small.
         const view = await sheet.draw(made)
         const found = made.width === one.width ? [] : checkFrame(sheet.board, made, view)
-        return [`The frame ${id} is on the board, ${made.width}×${made.height} at ${made.x},${made.y}, ${same ? pageSay(sheet.board, made) || `the same page as ${one.id}` : made.file}.${same ? ' Words, and what you put in, show in both.' : ''}`, waysSay(ways), found.length ? `The check says of it at this size:\n${problemsSay(found, new Map([[id, view]]), { most: 12 })}` : ''].filter(Boolean).join('\n')
+        return [`The frame ${id} is on the board, ${made.width}×${made.height} at ${made.x},${made.y}, ${same ? pageSay(sheet.board, made) || `the same page as ${one.id}` : made.file}.${same ? ' Words, and what you put in, show in both.' : ''}`, waysSay(ways), found.length ? `The check says of it at this size:\n${problemsSay(found, new Map([[id, view.page]]), { most: 12, more: 'check lists them all' })}` : ''].filter(Boolean).join('\n')
       })
     },
 
@@ -499,31 +512,27 @@ export function toolsOf(desk, { picture, shown }) {
       })
     },
 
-    arrange({ board, rows }, call) {
+    arrange({ board, rows, rest: last = false }, call) {
       return desk.on(call, board, async (sheet) => {
-        const named = rows.map((row) => row.map((id) => sheet.frame(id, { placed: true })))
+        const named = rows.map((row) => row.map((id) => sheet.frame(id, { placed: true }))).filter((row) => row.length)
+        const { frames } = sheet.board
         const ids = named.flat().map((frame) => frame.id)
         if (new Set(ids).size < ids.length) throw new Error('A frame is in the rows twice.')
-        const rest = sheet.board.frames.filter((frame) => !ids.includes(frame.id))
+        const others = frames.filter((frame) => !ids.includes(frame.id))
         const draft = sheet.board.draft()
-        let y = 0
-        for (const row of [...named, rest].filter((one) => one.length)) {
-          let x = 0
-          for (const frame of row) {
-            draft.set(frame.id, { x, y })
-            x += frame.width + GAP
-          }
-          y += Math.max(...row.map((frame) => frame.height)) + ROW
-        }
-        draft.order([...ids, ...rest.map((frame) => frame.id)])
-        await sheet.commit(draft, 'Arrange the frames', [], true)
-        return sheet.board.frames.map((frame) => `${frame.id} at ${frame.x},${frame.y}`).join('\n')
+        const { placed, away } = inRows(last && others.length ? [...named, others] : named, last ? [] : others)
+        for (const [id, spot] of [...placed, ...away]) draft.set(id, spot)
+        // Those that were not named keep their turn, and the others take the places among them in the order of the rows.
+        const order = last ? [...ids, ...others.map(({ id }) => id)] : [...ids]
+        draft.order(last ? order : frames.map(({ id }) => (ids.includes(id) ? order.shift() : id)))
+        if (!(await sheet.commit(draft, 'Arrange the frames', [], true))) return 'Nothing changed: they stand so already.'
+        return placesSay(sheet.board, last ? null : [...ids, ...away.keys()], away)
       })
     },
 
     tokens: ({ board }, call) => desk.on(call, board, (sheet) => tokensSay(sheet.board)),
 
-    set_tokens({ board, set = {}, rename = {}, remove = [], name_colors: colors = {}, fonts: asked = [], title }, call) {
+    set_tokens({ board, set: wanting = {}, rename = {}, remove = [], name_colors: colors = {}, fonts: asked = [], title }, call) {
       return desk.on(call, board, async (sheet) => {
         const draft = sheet.board.draft()
         const { list } = tokensOf(sheet.board)
@@ -533,6 +542,7 @@ export function toolsOf(desk, { picture, shown }) {
         // One that gets another name in the same call goes by either of them in the rest of it.
         const newly = new Map(Object.entries(rename).map(([from, to]) => [name(from), name(to)]))
         const now = (word) => newly.get(name(word)) ?? name(word)
+        const { set, says: wrong } = tidiedTokens(wanting, (word) => list.find((token) => token.name === name(word) || newly.get(token.name) === name(word)), name)
         const told = Object.keys(set).map(now)
         const twice = told.find((word, i) => told.indexOf(word) < i)
         if (twice) throw new Error(`set says ${twice} twice, once by its old name: say it once.`)
@@ -540,7 +550,7 @@ export function toolsOf(desk, { picture, shown }) {
         const torn = [...newly.keys(), ...told.filter((word) => ![...newly.values()].includes(word))].find((word) => gone.has(word))
         if (torn) throw new Error(`${torn} is in remove and in ${newly.has(torn) ? 'rename' : 'set'}: say one of them.`)
         const n = [set, rename, colors].reduce((sum, one) => sum + Object.keys(one).length, 0) + remove.length
-        if (!n && !asked.length) throw new Error('Say what to do: set, rename, remove, name_colors or fonts.')
+        if (!n && !asked.length) throw new Error(wrong ? `${wrong}\nNothing was changed.` : 'Say what to do: set, rename, remove, name_colors or fonts.')
         const here = (file) => sheet.board.assets.some((asset) => asset.path === file)
         // One of the project is copied into the board first.
         const { paths, says } = await sheet.take(asked.filter((file) => FONT.test(file) && !here(file)))
@@ -554,15 +564,20 @@ export function toolsOf(desk, { picture, shown }) {
         const families = addFonts(draft, loose)
         for (const word of remove) dropToken(draft, path, name(word))
         for (const [from, to] of newly) renameToken(draft, path, from, to)
-        for (const [color, to] of Object.entries(colors)) nameColor(draft, color, now(to))
+        // A colour is named in all of its spellings: #fff is white, too.
+        const raw = spelled(sheet.board, rgba)
+        for (const [color, to] of Object.entries(colors)) {
+          nameColor(draft, color, now(to))
+          sayAll(draft, raw.filter(({ said }) => said.includes(color.toLowerCase())).flatMap(({ said }) => said), now(to), rgba)
+        }
         for (const [word, to] of Object.entries(set)) {
           const { value, dark } = typeof to === 'object' && to ? to : { value: to }
           if (value !== undefined) setToken(draft, path, now(word), String(value))
           if (dark !== undefined) setToken(draft, path, now(word), String(dark), 'dark')
         }
         const what = [n && `set ${count(n, 'token')}`, families.length && `add the font${families.length > 1 ? 's' : ''} ${families.join(', ')}`].filter(Boolean).join(' and ')
-        if (!(await sheet.commit(draft, title ?? what.replace(/^./, (first) => first.toUpperCase()), []))) return 'Nothing changed: the tokens said this already.'
-        return tokensSay(sheet.board, [...told, ...newly.values(), ...Object.values(colors).map(now)])
+        if (!(await sheet.commit(draft, title ?? what.replace(/^./, (first) => first.toUpperCase()), []))) return [wrong, 'Nothing changed: the tokens said this already.'].filter(Boolean).join('\n')
+        return [wrong, tokensSay(sheet.board, [...told, ...newly.values(), ...Object.values(colors).map(now)])].filter(Boolean).join('\n')
       })
     },
 
@@ -624,22 +639,11 @@ export function toolsOf(desk, { picture, shown }) {
     },
 
     check({ board, frame }, call) {
-      return desk.on(call, board, async (sheet) => {
-        const found = frame ? [] : checkBoard(sheet.board)
-        const dark = hasDark(sheet.board)
-        const views = new Map()
-        const seen = new Set()
-        for (const one of frame ? [sheet.frame(frame)] : sheet.board.frames) {
-          // Two frames of one page and size say the same.
-          const same = `${one.file} ${one.width} ${one.height}`
-          if (seen.has(same)) continue
-          seen.add(same)
-          if (sheet.board.page(one.file)) views.set(one.id, await sheet.draw(one))
-          found.push(...checkFrame(sheet.board, one, views.get(one.id) ?? { page: null }))
-          if (dark && views.has(one.id)) found.push(...checkOther(sheet.board, one, await sheet.draw(one, { scheme: 'dark' })))
-        }
-        return found.length ? `${count(found.length, 'thing')} to see to:\n${problemsSay(found, views)}` : `Nothing to see to: the contrast${dark ? ', in the dark as well' : ''}, the sizes, fields, links and pictures are right.`
-      })
+      return desk.on(call, board, async (sheet) => reviewSay(sheet, frame, await reviewed(sheet, frame)))
+    },
+
+    mend({ board, frame, ids, title }, call) {
+      return desk.on(call, board, (sheet) => mended(sheet, { frame, ids, title }))
     },
 
     notes({ board, done = false }, call) {
@@ -719,6 +723,43 @@ export function toolsOf(desk, { picture, shown }) {
       })
     },
   }
+}
+
+// placesSay says where some frames of a board stand now, all of them without ids, and that the others were left alone.
+function placesSay(board, ids, away) {
+  const said = board.frames.filter(({ id }) => !ids || ids.includes(id)).map((frame) => `${frame.id} at ${frame.x},${frame.y}${away.has(frame.id) ? ', out of the way of the rows' : ''}`)
+  const stay = board.frames.length - said.length
+  return [...said, ...(stay ? [`${count(stay, 'other')} ${stay > 1 ? 'stand' : 'stands'} where ${stay > 1 ? 'they' : 'it'} did.`] : [])].join('\n')
+}
+
+// inRows says where the frames of some rows go, from where the first of them stands now, and where others go that stood in that
+// room: {placed, away}, each a Map(id -> {x, y}).
+function inRows(rows, others) {
+  const all = rows.flat()
+  const [left, top] = [Math.min(...all.map(({ x }) => x)), Math.min(...all.map(({ y }) => y))]
+  const placed = new Map()
+  let y = top
+  for (const row of rows) {
+    let x = left
+    for (const { id, width } of row) {
+      placed.set(id, { x, y })
+      x += width + GAP
+    }
+    y += Math.max(...row.map(({ height }) => height)) + ROW
+  }
+  const taken = all.map((frame) => ({ ...frame, ...placed.get(frame.id) }))
+  const isOver = (a, b) => (a.page ?? null) === (b.page ?? null) && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+  const [stay, go] = [others.filter((one) => !taken.some((other) => isOver(one, other))), others.filter((one) => taken.some((other) => isOver(one, other)))]
+  const away = new Map()
+  // They go below the rows, together, and then on until nothing is there.
+  const by = go.length ? y - Math.min(...go.map((one) => one.y)) : 0
+  for (const one of go) {
+    const next = { ...one, y: one.y + by }
+    for (let hit; (hit = [...stay, ...taken].find((other) => isOver(next, other))); ) next.y = hit.y + hit.height + ROW
+    taken.push(next)
+    away.set(one.id, { x: next.x, y: next.y })
+  }
+  return { placed, away }
 }
 
 // under is the innermost element at a spot of a frame.

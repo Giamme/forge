@@ -554,6 +554,27 @@
   display: grid;
   place-items: center;
 }
+/* A place in a copy with nothing in it yet. */
+.slot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 0;
+  border: 1px dashed var(--pick);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--pick) 10%, transparent);
+  color: var(--pick);
+  font: 11px / 1.2 var(--fd-font-sans);
+  white-space: nowrap;
+  cursor: var(--fd-hand, pointer);
+  pointer-events: auto;
+}
+.slot:is(:hover, :focus-visible, [data-on]) {
+  background: color-mix(in srgb, var(--pick) 20%, transparent);
+}
 .hint > p {
   max-width: 240px;
   overflow-wrap: anywhere;
@@ -1244,6 +1265,17 @@ textarea:is(.source, .note):focus {
 .css-rule + .css-rule {
   margin-top: 10px;
 }
+.css-rule > .slip {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  margin-top: 6px;
+  color: var(--fd-ink-2);
+}
+.slip small {
+  overflow-wrap: anywhere;
+}
 .css-rule > header {
   display: flex;
   gap: 8px;
@@ -1591,10 +1623,94 @@ design-view {
   align-items: center;
   gap: 8px;
 }
-.choose > label > span {
+.choose > .line {
+  display: grid;
+  flex: 1 0 100%;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: center;
+  justify-items: start;
+  gap: 8px;
+}
+.choose > :is(label, .line) > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.choose > .line > .swaps {
+  margin: 0;
+  background: var(--fd-key);
+  color: var(--fd-ink-2);
+}
+.choose > .line > .swaps:hover:not(:disabled) {
+  background: var(--fd-key-hover);
+}
+.choose textarea.fd-input {
+  height: auto;
+  padding-block: 4px;
+  line-height: 1.35;
+  resize: vertical;
+}
+/* A list of things, each with what can be done with it: what a copy says of its own, and what copies can set. */
+.owns {
+  display: grid;
+  gap: 2px;
+  margin: 0 -4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.owns > li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+}
+.owns > li > fd-icon {
+  flex: none;
+  margin-right: 2px;
+  color: var(--fd-muted);
+}
+.owns .says {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  font: 12px / 1.35 var(--fd-font-sans);
+}
+.owns :is(b, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.owns b {
+  color: var(--fd-ink);
+  font-weight: 500;
+}
+.owns small {
+  color: var(--fd-muted);
+  font-size: 11px;
+}
+.owns .bare {
+  width: 100%;
+  min-width: 0;
+  height: 22px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--fd-ink);
+  font: inherit;
+}
+.owns .bare:hover:not([readonly]) {
+  border-color: var(--fd-rule);
+}
+.owns .bare:focus {
+  border-color: var(--fd-route);
+  outline: 0;
+}
+.owns .bare + small {
+  padding-left: 5px;
+}
+.gallery > .fd-card[data-outdated] > design-view {
+  opacity: 0.45;
 }
 .variants > .fd-card {
   cursor: var(--fd-hand, pointer);
@@ -1856,6 +1972,9 @@ input.plain:focus {
   gap: 6px;
   margin-top: 10px;
 }
+.ways + .fd-caption {
+  margin-top: 10px;
+}
 #right > .fd-scroll > .fd-section:first-child {
   border-top: 0;
 }
@@ -1894,6 +2013,12 @@ input.plain:focus {
   font-size: 11px;
   overflow-wrap: anywhere;
 }
+.problem .since {
+  color: var(--fd-ink);
+}
+.fd-section > .only {
+  margin-top: 10px;
+}
 .problem b + small:not(:last-child) {
   color: var(--fd-ink-2);
 }
@@ -1923,6 +2048,10 @@ input.plain:focus {
 }
 .more:hover {
   text-decoration: underline;
+}
+.more.all {
+  display: block;
+  margin-left: 18px;
 }
 .steps {
   margin: 0 -6px;

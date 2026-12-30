@@ -72,7 +72,7 @@ Object.assign(canvas, {
   onnote: (id) => notes.open(id),
   onpin: (spot) => notes.begin(spot),
   onpicture: (one) => swapPicture(studio, one),
-  onswap: (anchor) => swap.open(anchor),
+  onswap: (anchor, items) => swap.open(anchor, items),
   onpictures: (files, event) => placePictures(studio, files, event),
   onrename: (one) => {
     show('layers')
