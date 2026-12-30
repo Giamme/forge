@@ -3,7 +3,7 @@
 import { rounded, STILL, add, anglesOf, between, clamp, distance, length, spin, sub, turnBetween, turned, unit } from '../geo/vec.js'
 import { valueAt } from './clip.js'
 import { Stance } from './figure.js'
-import { SIDES, about, armed, flap, legsOf, outFor, pace, planted, run, sideOf, slither, steady, tailed, trot, walk } from './gaits.js'
+import { SIDES, about, armed, flap, heightOf, legsOf, outFor, pace, planted, run, sideOf, slither, steady, tailed, trot, walk } from './gaits.js'
 import { softer } from './soft.js'
 
 const { PI, cos, max, min, sin, sqrt } = Math
@@ -21,8 +21,8 @@ const keyed = (keys) => (time) => valueAt(keys, time)
 function standing(stance, { pitch = 0, off = [0, 0, 0], legs = legsOf(stance.figure) } = {}) {
   for (const leg of legs) {
     const pivot = pitch > 0 ? leg.ball : leg.heel
-    const ankle = add(add(pivot, off), spin(about.x(pitch), sub(leg.ankle, pivot)))
-    planted(stance, leg, { ankle, pitch, toes: min(0, pitch) })
+    const [x, , z] = add(add(pivot, off), spin(about.x(pitch), sub(leg.ankle, pivot)))
+    planted(stance, leg, { ankle: [x, heightOf(leg, pitch, min(0, pitch)) + off[1], z], pitch, toes: min(0, pitch) })
   }
 }
 
@@ -180,7 +180,7 @@ function sit(figure, { amount = 1, time = 1.6, height, arms = null }) {
       stance.turn('spine', about.x(lean * 0.3 + 3 * goes))
       stance.turn('chest', about.x(lean * 0.15 + 2 * goes))
       standing(stance, { legs })
-      armsDown(stance, out, { swing: 26 * goes + lean * 0.6, bend: 14 + 52 * goes })
+      armsDown(stance, out, { swing: 20 * goes + lean * 0.6, bend: 14 + 36 * goes })
       steady(stance, 0.85)
       return stance
     },

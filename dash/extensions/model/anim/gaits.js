@@ -1,7 +1,7 @@
 // gaits.js: how a figure (figure.js) goes: on two legs, on four, on none. The feet come first: one that stands on the ground
 // goes back under the body just as fast as the ground does, so it never slides, and the rest of the body is put over the
 // feet. A figure stays where it is; speed says how fast the ground goes by, and so how fast it has to be moved on.
-import { STILL, add, between, clamp, distance, length, spin, sub, turnAbout, turnBetween, turned, unit } from '../geo/vec.js'
+import { STILL, add, between, clamp, cross, distance, length, moved, mul, spin, sub, turnAbout, turnBetween, turned, unit } from '../geo/vec.js'
 import { valueAt } from './clip.js'
 import { Stance } from './figure.js'
 
@@ -21,8 +21,9 @@ const round = (part) => part - Math.floor(part)
 
 // ---- feet
 
-// legsOf are the legs of a figure: { side, roles, long, at, ankle, heel, ball, tip, low, thin }. The last ones are where its
-// sole is at rest, from the skin of its foot, and low how high the ground is.
+// legsOf are the legs of a figure: { side, roles, long, hip, ankle, heel, ball, tip, low, wide, foot, front }. heel, ball and
+// tip are where its sole is at rest, from the skin of its foot, and low how high the ground is; foot and front are the
+// points of the skin of its foot from the ankle, and of its toes from the ball.
 export function legsOf(figure, end = '') {
   return SIDES.map((side) => {
     const own = (what) => `${side} ${end}${what}`
@@ -39,8 +40,22 @@ export function legsOf(figure, end = '') {
     const ball = paw ? tip[2] : figure.has(own('toes')) ? figure.place(own('toes'))[2] : back + (front - back) * 0.7
     const sole = (z) => [ankle[0], low, z]
     const wide = skin.length ? max(...skin.map((p) => (p[0] - ankle[0]) * -sideOf(side))) : long * 0.05 // to the middle
-    return { side, roles, toes: own('toes'), long, hip, ankle, heel: sole(paw ? ball : back), ball: sole(ball), tip: sole(paw ? ball : max(front, ball)), low, wide, paw }
+    const at = { heel: sole(paw ? ball : back), ball: sole(ball), tip: sole(paw ? ball : max(front, ball)) }
+    const joint = figure.has(own('toes')) ? figure.place(own('toes')) : at.ball
+    const foot = [...figure.skinOf(own('foot')), at.heel, at.ball].map((p) => sub(p, ankle))
+    const toes = [...figure.skinOf(own('toes')), at.tip].map((p) => sub(p, joint))
+    return { side, roles, toes: own('toes'), long, hip, ankle, ...at, joint, low, wide, paw, foot: lowest(foot), front: lowest(toes) }
   }).filter(Boolean)
+}
+
+// lowest are those of some points that can be the lowest when all are turned about x: the hull of them, seen from the side.
+function lowest(points) {
+  const out = new Set()
+  for (let a = 0; a < 360; a += 6) {
+    const [s, c] = [sin((a * PI) / 180), cos((a * PI) / 180)]
+    out.add(points.reduce((best, p) => (p[1] * c + p[2] * s < best[1] * c + best[2] * s ? p : best)))
+  }
+  return [...out]
 }
 
 // footAt is where the ankle of a leg is, and how its foot is turned about x, at a part of a step: { ankle, pitch, toes }. A
@@ -54,7 +69,8 @@ function footAt(leg, part, how) {
     const turn = pitch(at)
     const pivot = turn < 0 ? leg.heel : leg.ball
     const on = add([x, leg.low, pivot[2]], [0, 0, reach * (0.5 - at / duty) - behind])
-    return add(on, spin(about.x(turn), sub(leg.ankle, pivot)))
+    const [x_, , z] = add(on, spin(about.x(turn), sub(leg.ankle, pivot)))
+    return [x_, heightOf(leg, turn, min(turn, 0)), z] // its lowest point is on the ground
   }
   if (p <= duty) return { ankle: stands(p), pitch: pitch(p), toes: min(pitch(p), 0) }
   // Through the air it goes on as it left the ground, and comes down as the ground goes by.
@@ -77,12 +93,10 @@ function footAt(leg, part, how) {
 const hump = (u, when) => sin((PI / 2) * (u < when ? u / when : 1 + (u - when) / (1 - when))) ** 2
 
 // heightOf is how high an ankle is over the ground when the foot turned so just touches it.
-function heightOf(leg, turn, toes = 0) {
+export function heightOf(leg, turn, toes = 0) {
   const [foot, front] = [about.x(turn), about.x(toes)]
-  const down = (p) => spin(foot, sub(p, leg.ankle))
-  const ball = down(leg.ball)
-  const tip = add(ball, spin(front, sub(leg.tip, leg.ball)))
-  return leg.low - min(down(leg.heel)[1], ball[1], tip[1])
+  const joint = spin(foot, sub(leg.joint, leg.ankle))[1]
+  return leg.low - min(...leg.foot.map((p) => spin(foot, p)[1]), ...leg.front.map((p) => joint + spin(front, p)[1]))
 }
 
 // planted puts a leg of a stance on a foot.
@@ -287,8 +301,8 @@ export const run = (figure, how) => biped(RUN, figure, how)
 
 // off is when each foot comes down: left and right in front, left and right behind.
 const PACES = {
-  walk: { duty: 0.66, stride: 1.15, most: 0.8, time: 1.05, off: [0.25, 0.75, 0, 0.5], bob: { straight: 0.985, least: 0.004, most: 0.02, when: [0, 0.25] }, lift: { least: 0.05, high: 0.05, when: 0.4 }, bends: 34, yaw: 3 },
-  trot: { duty: 0.44, stride: 1.75, most: 0.8, time: 0.62, off: [0, 0.5, 0.5, 0], bob: { straight: 0.98, least: 0.02, most: 0.03, when: [0.2, 0.24] }, lift: { least: 0.08, high: 0.12, when: 0.4 }, bends: 55, yaw: 1.5 },
+  walk: { duty: 0.66, stride: 0.98, most: 0.8, time: 1.0, off: [0.25, 0.75, 0, 0.5], bob: { straight: 0.995, least: 0.002, most: 0.02, when: [0, 0.25] }, lift: { least: 0.05, high: 0.05, when: 0.4 }, bends: 34, yaw: 3 },
+  trot: { duty: 0.42, stride: 1.6, most: 0.8, time: 0.6, off: [0, 0.5, 0.5, 0], bob: { straight: 0.992, least: 0.015, most: 0.03, when: [0.2, 0.24] }, lift: { least: 0.08, high: 0.12, when: 0.4 }, bends: 55, yaw: 1.5 },
 }
 
 function beast(gait, figure, { amount = 1, speed, time }) {
@@ -324,7 +338,7 @@ function beast(gait, figure, { amount = 1, speed, time }) {
     length: whole,
     speed: fast,
     short,
-    plants: feet.map(([leg, , off]) => ({ bone: figure.bones.get(leg.roles[2]), from: round(0.05 - off + 1) * whole, to: (round(0.05 - off + 1) + duty - 0.1) * whole })),
+    plants: feet.map(([leg, , off]) => ({ bone: figure.bones.get(leg.roles[2]), tip: true, from: round(0.05 - off + 1) * whole, to: (round(0.05 - off + 1) + duty - 0.1) * whole })),
     at: (time_) => {
       const part = round(time_ / whole)
       const stance = posed(part, high(part))
@@ -348,31 +362,43 @@ export function slither(figure, { amount = 1, speed, time, waves = 1.5 }) {
   if (chain.length < 4) throw new Error('it takes a chain of four bones or more: a snake')
   const long = chain.map((name) => length(figure.places.get(name).object.bone))
   const whole = long.reduce((sum, n) => sum + n, 0)
-  const wide = 32 * amount // degrees that it goes to the side at the most
+  const wide = 34 * amount // degrees that it goes to the side at the most
   const lasts = time ?? (speed ? whole / waves / speed : 1.6 * sqrt(max(whole, 1e-6)))
   let far = 0
   const middles = long.map((n) => ((far += n), (far - n / 2) / whole))
-  const angle = (part, at) => wide * sin(2 * PI * (part + at * waves))
-  // How far to the side the head is: as far as it went the way that it looked.
-  const step = 1 / 240
-  const aside = [0]
-  for (let i = 0; i < 240; i++) aside.push(aside[i] + sin((angle((i + 0.5) * step, 0) * PI) / 180) * (whole / waves) * step)
-  const mean = aside.reduce((sum, n) => sum + n, 0) / aside.length
-  // Along the ground it goes only as far as its bends leave.
-  const ahead = Array.from({ length: 240 }, (_, i) => cos((angle(i * step, 0) * PI) / 180)).reduce((sum, n) => sum + n, 0) / 240
+  // Which way it goes, on the ground, and how each bone lies at rest.
+  const tips = chain.map((name) => figure.own(moved(figure.rest.of(name), figure.places.get(name).object.bone)))
+  const [head, end] = [figure.at.get(chain[0]), tips.at(-1)]
+  const ahead = unit([head[0] - end[0], 0, head[2] - end[2]], Z)
+  const aside = cross(Y, ahead)
+  const lies = chain.map((name, n) => unit(sub(tips[n], figure.at.get(name))))
+  const angle = (part, at) => (wide * PI * sin(2 * PI * (part - at * waves))) / 180
+  // Where the head is: as far to the side and ahead as it went the way that it looked. Along the ground it gets only as far as
+  // its bends leave.
+  const many = 240
+  const gets = Array.from({ length: many }, (_, i) => cos(angle((i + 0.5) / many, 0))).reduce((sum, n) => sum + n, 0) / many
+  const went = [[0, 0]]
+  for (let i = 0; i < many; i++) {
+    const a = angle((i + 0.5) / many, 0)
+    went.push([went[i][0] + (sin(a) * whole) / waves / many, went[i][1] + ((cos(a) - gets) * whole) / waves / many])
+  }
+  const mean = [0, 1].map((k) => went.reduce((sum, one) => sum + one[k], 0) / went.length)
+  // It lies where it lay: its middle stays in its place.
+  const lay = mul(add(head, end), 0.5)
+  const lain = add(head, mul(ahead, (-whole * gets) / 2))
   return {
     length: lasts,
-    speed: ((whole / waves) * ahead) / lasts,
+    speed: ((whole / waves) * gets) / lasts,
+    ahead,
     at: (time_) => {
       const part = round(time_ / lasts)
       const stance = new Stance(figure)
-      const i = Math.floor(part * 240)
-      stance.shift = [aside[i] + (aside[i + 1] - aside[i]) * (part * 240 - i) - mean, 0, 0]
-      let last = 0
+      const i = min(many - 1, Math.floor(part * many))
+      const [side, on] = [0, 1].map((k) => went[i][k] + (went[i + 1][k] - went[i][k]) * (part * many - i) - mean[k])
+      stance.shift = add([lay[0] - lain[0], 0, lay[2] - lain[2]], add(mul(aside, side), mul(ahead, on)))
       chain.forEach((name, n) => {
-        const now = angle(part, middles[n])
-        stance.put(name, about.y(now - last))
-        last = now
+        const a = angle(part, middles[n])
+        stance.set(name, turnBetween(lies[n], add(mul(ahead, -cos(a)), mul(aside, -sin(a)))))
       })
       return stance
     },

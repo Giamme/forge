@@ -170,8 +170,12 @@ export class Stance {
 
   face(role, turn) {
     const name = this.name(role)
-    if (name) this.put(name, turned(turnBack(this.whole(this.figure.up.get(name))), turn))
+    if (name) this.set(name, turn)
     return this
+  }
+
+  set(name, turn) {
+    this.put(name, turned(turnBack(this.whole(this.figure.up.get(name))), turn))
   }
 
   // place is where a bone stands now.
