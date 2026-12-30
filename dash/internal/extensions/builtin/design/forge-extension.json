@@ -169,7 +169,7 @@
           "pattern": "^(start|json)$"
         },
         "look": {
-          "title": "visible for a browser window to sign in with, signed-in to be who signed in there, json for neither",
+          "title": "visible to sign in in a window, signed-in as who did, json for neither",
           "pattern": "^(visible|signed-in|json)$"
         }
       },
