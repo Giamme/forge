@@ -7,7 +7,7 @@ import { readCapture } from '../../../internal/extensions/builtin/design/doc/cap
 import { nameOf } from '../../../internal/extensions/builtin/design/doc/edit.js'
 import { bringNew, bringOn } from '../../../internal/extensions/builtin/design/doc/landing.js'
 import { find, value } from '../../../internal/extensions/builtin/design/doc/markup.js'
-import { putRules, putTokens } from '../../../internal/extensions/builtin/design/doc/sheeting.js'
+import { putRules } from '../../../internal/extensions/builtin/design/doc/sheeting.js'
 import { captureOf, elementsOf } from './captured.js'
 import { fakeBridge, serveFiles } from './fake-bridge.js'
 
@@ -134,6 +134,15 @@ describe('a board of it', () => {
     expect(project.paths()).toEqual(expect.arrayContaining([`${at}assets/own-1.woff2`, `${at}imported/home.html`, `${at}imported/home.css`, `${at}imported/home.webp`, `${at}shared.css`]))
   })
 
+  it('goes by the files of the project where these say the same token', async () => {
+    const own = [{ name: '--ink', value: '#111111', about: 'Text', outdated: null, instead: null, modes: { 'contrast=more': '#000' } }, { name: '--else', value: '1px', about: null, modes: {} }]
+    const { name } = await bringNew(project.bridge, near(shop()), { title: 'Shop', own })
+    const text = flat(project.text(`design/boards/${name}/tokens.css`))
+    expect(text).toContain('Text')
+    expect(text).toMatch(/contrast.*--ink: #000/)
+    expect(text).not.toContain('--else')
+  })
+
   it('gives its tokens to the design system where a person wants that, and says itself what that one says otherwise', async () => {
     await bringNew(project.bridge, near(shop()), { title: 'Shop', into: 'system', only: ['home'] })
     expect(project.text('design/system/tokens.css')).toContain('--ink: #111')
@@ -170,6 +179,14 @@ describe('a board of it', () => {
     expect(project.text('design/boards/mine/tokens.css')).toContain('--ink: #f00')
   })
 
+  it('says a token of the dark where the board says its own, however the app marks it', async () => {
+    project = fakeBridge({ 'design/boards/mine/board.json': JSON.stringify({ forge_design_board: 1, name: 'Mine', tokens: 'tokens.css', frames: [] }), 'design/boards/mine/tokens.css': ':root {\n  --own: #fff;\n}\n\n@media (prefers-color-scheme: dark) {\n  :root {\n    --own: #000;\n  }\n}\n' }, { rooted: true })
+    const board = await Board.open(project.bridge, 'mine')
+    const css = ':root { --ink: #111; }\n.dark { --ink: #eee; }\n.a { color: var(--ink); }'
+    await bringOn(board, captureOf([{ id: 'home', views: [{ body: '<p class="a">A</p>', css }, { body: '<p class="a">A</p>', css, scheme: 'dark', attrs: 'class="dark"' }] }]))
+    expect(flat(project.text('design/boards/mine/tokens.css'))).toBe(':root { --own: #fff; --ink: #111; } @media (prefers-color-scheme: dark) { :root { --own: #000; --ink: #eee; } }')
+  })
+
   it('leaves nothing behind where a file cannot be written', async () => {
     const { name } = await bringNew(project.bridge, near(shop()), { title: 'Shop', only: ['home'] })
     const board = await Board.open(project.bridge, name)
@@ -190,11 +207,6 @@ describe('a sheet that is there', () => {
     const [a, c] = rulesIn(text)
     const [b, d] = rulesIn('.b { gap: 2px; }\n@media (min-width: 9px) { .d { gap: 3px; } }')
     expect(putRules(text, [a, { ...b, item: null }, c, { ...d, item: null }])).toBe('/* mine */\n.a {\n  color: red; /* why */\n}\n.b {\n  gap: 2px;\n}\n\n@media (min-width: 9px) {\n  .c {\n    gap: 1px;\n  }\n  .d {\n    gap: 3px;\n  }\n}\n')
-  })
-
-  it('says a token of the dark behind that of the light', () => {
-    const now = putTokens('.dark {\n  --a: 1;\n}\n\n:root {\n  --a: 2;\n}\n', rulesIn(':root { --b: 1; }\n.dark { --b: 2; }'))
-    expect(flat(now)).toBe('.dark { --a: 1; } :root { --a: 2; --b: 1; } .dark { --b: 2; }')
   })
 })
 

@@ -6,21 +6,27 @@ import { blendRules, cssOf, declText, htmlOf, isSaying, kidsOf, nodesIn, ruleOf,
 import { callLayers, flowsOf, placeOf, titlesOf } from './calling.js'
 import { domOf, found, still } from './capture.js'
 import { slug, unique } from './board.js'
+import { compare, readTokens } from './bringing.js'
 import * as css from './css.js'
 import { bodyIn, rootIn, screenPages } from './joining.js'
-import { compounds } from './selector.js'
-import { namesIn } from './tokens.js'
+import { contextsOf } from './modes.js'
+import { namesIn, readCss } from './tokens.js'
 
 // ---- what of the rules is a token
 
-const ROOT = /^(:root|html|:host)(?![\w(-])/
-const MODE = /^(\.(dark|light)(-(mode|theme|scheme))?|\.(theme|mode)-[\w-]+|\[data-[\w-]*(theme|mode|scheme|appearance|density|contrast)=[^\]]+\])$/i
-const ASKS = /^@media\s+\(\s*prefers-(color-scheme|contrast)\s*:\s*[\w-]+\s*\)$|^@supports/
 // What a tool made for itself, and nobody chose.
 const MACHINERY = /^--(tw|un|lightningcss)-|^--default-(transition|font|mono)-/
-const isRoot = (selector) => compounds(selector).length === 1 && (ROOT.test(selector) || MODE.test(selector))
 const isVariable = ({ name }) => name.startsWith('--')
 const isTheme = (decl) => (isVariable(decl) ? !MACHINERY.test(decl.name) : decl.name === 'color-scheme')
+// rootsOf are the selectors of a rule that mean the root of a page, always or in a mode that it wears (modes.js); a class that
+// could be anything's is none.
+function rootsOf({ wraps, selectors }) {
+  const parent = wraps.reduce((up, wrap) => ({ kind: 'at', name: /^@([\w-]+)/.exec(wrap)[1], prelude: wrap.replace(/^@[\w-]+\s*/, ''), parent: up }), null)
+  return selectors.filter((selector) => {
+    const all = contextsOf({ kind: 'rule', selector, parent })
+    return all.length > 0 && all.every(({ isRoot, when }) => isRoot || Object.keys(when).some((group) => group !== 'theme'))
+  })
+}
 
 // apart takes the tokens and the typefaces out of the rules of a page: {tokens, faces, rules}.
 function apart(all) {
@@ -28,10 +34,9 @@ function apart(all) {
   for (const rule of all) {
     if (rule.kind === 'at') (rule.name === 'font-face' ? faces : rules).push(rule)
     else {
-      const roots = rule.selectors.filter(isRoot)
       const theme = rule.decls.filter(isTheme)
-      const isTold = roots.length && theme.length && rule.wraps.every((wrap) => ASKS.test(wrap)) && (rule.selectors.some((one) => ROOT.test(one)) || theme.length === rule.decls.length)
-      if (!isTold) {
+      const roots = theme.length ? rootsOf(rule) : []
+      if (!roots.length) {
         rules.push(rule)
         continue
       }
@@ -145,29 +150,20 @@ function shareOut(pages, there, isTheirs = () => false) {
 
 // ---- on a board that is there
 
-// placesIn is what some rules say of tokens: a Map(name -> Map(where -> words)).
 const flat = (text) => text.replace(/\s+/g, ' ').trim()
-function placesIn(rules) {
-  const all = new Map()
-  for (const rule of rules) {
-    if (rule.kind !== 'rule') continue
-    for (const decl of rule.decls.filter(isTheme)) {
-      if (!all.has(decl.name)) all.set(decl.name, new Map())
-      for (const one of rule.selectors.filter(isRoot)) all.get(decl.name).set(flat([...rule.wraps, one.replace(/^html(?=$|[[.:])/, ':root')].join(' { ')), flat(declText(decl)))
-    }
-  }
-  return all
-}
-const isAlike = (one, two) => !!one && !!two && one.size === two.size && [...one].every(([place, words]) => two.get(place) === words)
+const saidIn = (text) => (/--[\w-]+\s*:/.test(text) ? readTokens([{ name: 'tokens.css', text }]).tokens : [])
 
-// against tells tokens that come from those that a board knows: fresh are those that it does not, and other those that it says
-// otherwise, unless it does so of one that came this way before (was) and is the person's by now.
-function against(tokens, known, was) {
-  const [coming, has, had] = [tokens, known, was].map(placesIn)
-  const isFresh = (name) => !has.has(name)
-  const isOther = (name) => has.has(name) && !isAlike(coming.get(name), has.get(name)) && !isAlike(coming.get(name), had.get(name))
-  const only = (is) => tokens.map((rule) => ({ ...rule, decls: rule.decls.filter(({ name }) => is(name)) })).filter(({ decls }) => decls.length)
-  return { fresh: only(isFresh), other: only(isOther) }
+// against holds tokens that come against those that a board has (now, as tokens.js reads them): {rows, other}. rows are the new
+// ones, for takeIn of bringing.js, and other the rules of those that the board says otherwise, unless it does so of one that
+// came this way before (was) and is the person's by now.
+function against(tokens, now, was) {
+  const coming = saidIn(cssOf(tokens))
+  const kept = new Set(compare(readCss(was), coming).filter(({ state }) => state === 'same').map(({ token }) => token.name))
+  const all = compare(now, coming)
+  const isGood = ({ token }) => [token.value, ...Object.values(token.modes)].every((value) => value === null || css.isValue(value))
+  const rows = all.filter((row) => !row.was && !row.isRing && isGood(row))
+  const fine = new Set([...rows, ...all.filter(({ state, token }) => state === 'same' || kept.has(token.name))].map(({ token }) => token.name))
+  return { rows, other: tokens.map((rule) => ({ ...rule, decls: rule.decls.filter(({ name }) => !fine.has(name)) })).filter(({ decls }) => decls.length) }
 }
 
 // asKept has a page say what the board says by now, where a rule came this way before and somebody has changed it since.
@@ -216,19 +212,21 @@ const ASSET = /(?:\.\.\/)+(assets\/[^"'\s,)?#&\\]+)/g
 export const assetsIn = (text) => [...new Set([...text.matchAll(ASSET)].map(([, path]) => decodeURIComponent(path)))]
 
 // convert makes pages of a capture. apart says which widths are to be pages of their own, a Map(screen id -> widths), and isOne that no others are. taken are
-// titles that frames have, and titles those that other screens had in the app. known are the texts of the sheets that these pages link before their own, as those of the tokens,
+// titles that frames have, and titles those that other screens had in the app. known are the texts of the sheets that these pages
+// link before their own, as those of the tokens, and now what these say, as tokens.js reads them, null on a new board;
 // there is that of the shared sheet that goes on, null for none, and was what came this way before, of all pages. It answers
 //   pages    {id, screen, title, flow, widths, heights, views, tree, own, over, all, worn, files, sign}: own are the rules that a
 //            page says itself, over the tokens that it has otherwise, all everything that dressed it in the app, files those of
 //            the project that made it, and sign knows it again
 //   shared   the rules that several pages have in common, with those that are there; isStray says that some of these are for
 //            something on a new page that they did not dress in the app
-//   tokens   the rules that say the tokens, and faces the @font-face of the typefaces: those that are not known
-//   other    the rules of those that are known as something else: they stand before all else on the pages (isOver), unless the
+//   tokens   the rules that say the tokens, for a board that has none, or else rows, those that it does not know, to take in; and
+//            faces the @font-face of the typefaces
+//   other    the rules of those that it knows as something else: they stand before all else on the pages (isOver), unless the
 //            board is to say them
 //   assets   the pictures and typefaces that all this shows, as the capture's folder has them
 //   notes    what there is to know of it, in words
-export function convert({ data, texts }, { apart: alone = new Map(), isOne = false, taken = [], titles: others = [], known = [], there = null, was = [], isOver = true } = {}) {
+export function convert({ data, texts }, { apart: alone = new Map(), isOne = false, taken = [], titles: others = [], known = [], now = null, there = null, was = [], isOver = true } = {}) {
   const { screens } = data
   const [titles, flows, notes, ids] = [titlesOf(screens, { taken, known: others }), flowsOf(screens), [], new Set()]
   let [tokens, faces] = [[], []]
@@ -248,7 +246,8 @@ export function convert({ data, texts }, { apart: alone = new Map(), isOne = fal
   const [base, mine, had] = [known.flatMap((text) => rulesIn(text)), there === null ? [] : rulesIn(there), was.flatMap((text) => rulesIn(text))]
   const said = pages.flatMap((page) => [htmlOf(page.tree), cssOf(page.rules)])
   const used = inUse(tokens, [...said, ...pages.map(({ over }) => cssOf(over))])
-  const { fresh, other } = against(used.tokens, base, had)
+  const { rows, other } = now ? against(used.tokens, now, was.join('\n')) : { rows: [], other: [] }
+  const fresh = now ? [] : used.tokens
   for (const page of pages) {
     page.over = inUse(page.over, said).tokens
     page.all = [...page.faces, ...inUse(page.tokens, [htmlOf(page.tree), cssOf(page.rules)]).tokens, ...page.rules]
@@ -259,10 +258,10 @@ export function convert({ data, texts }, { apart: alone = new Map(), isOne = fal
   for (const page of pages) page.own = own.get(page)
   // A board shows the dark by what its tokens say: where they say nothing of it, they say at least that there is one.
   const worn = pages.find((page) => page.worn)?.worn
-  if (worn && ![...used.tokens, ...base].some(({ selectors }) => selectors?.some((one) => one.includes(worn.selector)))) fresh.push(ruleOf([`:root${worn.selector}`], [{ name: 'color-scheme', value: 'dark', important: false }]))
+  if (worn && ![...used.tokens, ...base].some(({ selectors }) => selectors?.some((one) => one.includes(worn.selector)))) (now ? other : fresh).push(ruleOf([`:root${worn.selector}`], [{ name: 'color-scheme', value: 'dark', important: false }]))
   if (used.left) notes.push(`${used.left === 1 ? 'One variable that nothing uses' : `${used.left} variables that nothing uses`} stayed behind`)
   const brought = blendRules([], faces).filter(({ text }) => !base.some((rule) => rule.kind === 'at' && flat(rule.text) === flat(text)))
-  return { pages, shared, isStray, tokens: together(fresh), other: together(other), faces: brought, assets: assetsIn([...said, ...[shared, faces, used.tokens].map((rules) => cssOf(rules))].join('\n')), notes }
+  return { pages, shared, isStray, tokens: together(fresh), rows, other: together(other), faces: brought, assets: assetsIn([...said, ...[shared, faces, used.tokens].map((rules) => cssOf(rules))].join('\n')), notes }
 }
 
 // ---- a page as its file has it

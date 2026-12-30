@@ -1,12 +1,14 @@
 // restyle.js: what became of the rules of a screen in its app, in the sheets of the board as they are now. base are the rules that
 // the page came with, theirs those that it has in the app by now. A rule is looked for where it stands by now: in a sheet that
 // the page links, among the tokens, or, where a component was made of what it dressed, among the rules of that.
-import { declText, inOrder, ruleOf, rulesIn, signOf } from './blend.js'
+import { cssOf, declText, inOrder, ruleOf, rulesIn, signOf } from './blend.js'
+import { compare, readTokens, takeIn } from './bringing.js'
 import * as css from './css.js'
 import { sheetsFor } from './links.js'
 import { Page, setAttr, walk } from './markup.js'
 import { found, isFound } from './capture.js'
-import { putRules, putTokens } from './sheeting.js'
+import { putRules } from './sheeting.js'
+import { tokensIn } from './tokens.js'
 
 const flat = (text) => text.replace(/\s+/g, ' ').trim()
 const wordsOf = (decls) => flat(decls.map(({ value, important }) => `${value}${important ? ' !important' : ''}`).join('; '))
@@ -55,6 +57,9 @@ function seen(page) {
   return { doc, elOf: (key) => doc.querySelector(`[data-forge-n="${key}"]`) }
 }
 export const documentOf = (page) => seen(Page.of(page.text ?? page))
+
+// say has the sheet of the tokens say some more, each in the light, the dark or the mode that its rule is for.
+const say = (draft, path, rules) => takeIn(draft, compare(tokensIn(draft), readTokens([{ name: 'tokens.css', text: cssOf(rules) }]).tokens), path)
 
 function write(draft, file, sheet, rule, name, to) {
   const { text, edit } = editor(draft, file, sheet)
@@ -110,8 +115,7 @@ export function restyle(draft, file, changes, { base, pairs, swaps = [], theirs 
     const hits = all.flatMap((sheet) => sheet.rules.filter((one) => one.kind === 'rule' && isOver(rule, one)).map((one) => ({ sheet, rule: one })))
     const saying = hits.filter((hit) => saysOf(hit.rule, name) !== null)
     if (from === null && isToken(rule, name) && !saying.length) {
-      const next = putTokens(draft.text(tokens) ?? '', [ruleOf(rule.selectors, [{ name, value: to.replace(/\s*!important$/, ''), important: /!important$/.test(to) }], rule.wraps)])
-      draft.write(tokens, next)
+      say(draft, tokens, [ruleOf(rule.selectors, [{ name, value: to.replace(/\s*!important$/, ''), important: false }], rule.wraps)])
       n++
     } else if (saying.length || (from === null && hits.length)) put(change.id, rule, name, from, to, saying.length ? saying : hits)
     else if (from !== null) put(change.id, rule, name, from, to, byThing(keysOf(rule), rule.wraps, name, from), true)
@@ -141,7 +145,7 @@ function added(draft, file, fresh, tokens) {
     if (all.some((sheet) => sheet.rules.some((one) => signOf(one) === signOf(rule)))) continue
     n++
     if (rule.kind === 'rule' && rule.decls.every((decl) => isToken(rule, decl.name))) {
-      draft.write(tokens, putTokens(draft.text(tokens) ?? '', [rule]))
+      say(draft, tokens, [rule])
       continue
     }
     const isAt = (sheet) => after && sheet.rules.some((one) => signOf(one) === signOf(after))

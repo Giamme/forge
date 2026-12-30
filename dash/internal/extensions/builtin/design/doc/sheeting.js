@@ -1,6 +1,6 @@
 // sheeting.js: rules that go into a stylesheet that is there, each to its place in the order: which of two rules wins is often
 // a matter of which one comes later. What somebody wrote in the sheet stays as it is.
-import { cssOf, declText, ruleOf, rulesIn, signOf } from './blend.js'
+import { cssOf, declText } from './blend.js'
 import * as css from './css.js'
 
 const wrapsOf = (item) => {
@@ -54,25 +54,4 @@ function more(text, rule) {
     ...(others.length ? [{ start: rule.item.start, end: rule.item.start, text: `${others.join(', ')}, ` }] : []),
     ...(lacks.length && last ? [{ start: last.end + (last.ended ? 1 : 0), end: last.end + (last.ended ? 1 : 0), text: `${last.ended ? '' : ';'}${lacks.map((decl) => `\n${css.indentAt(text, last.start)}${declText(decl)}`).join('')}` }] : []),
   ]
-}
-
-// putTokens has a sheet say the tokens of some rules: each where the sheet says others for the same, and else at its end.
-export function putTokens(text, rules) {
-  let now = text
-  const at = new Map() // a name -> how far down the sheet it is said last
-  for (const { selectors, wraps, decls } of rules) {
-    for (const decl of decls) {
-      const list = rulesIn(now)
-      const sign = signOf(ruleOf(selectors, [], wraps))
-      const i = list.findLastIndex((rule) => rule.kind === 'rule' && signOf(rule) === sign)
-      if (i >= 0 && i > (at.get(decl.name) ?? -1)) {
-        now = css.apply(now, css.setDecl(now, list[i].item, decl.name, decl.value, { important: decl.important }))
-        at.set(decl.name, i)
-      } else {
-        now = `${now.trimEnd()}${now.trim() ? '\n\n' : ''}${cssOf([ruleOf(selectors, [decl], wraps)], css.step(now))}`
-        at.set(decl.name, rulesIn(now).length - 1)
-      }
-    }
-  }
-  return now
 }
