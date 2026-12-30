@@ -1,6 +1,7 @@
 // fields.js: what a field of a model's document may hold. A field is { kind, of, about, ... }: `of` is what it is when
 // nothing is said, and stays out of the file. read takes what a file, a person or an AI gave and gives it back in the
 // one way it is written, or throws an Error that says what the field takes.
+import { readChoice, way } from '../geo/select.js'
 import { round } from '../geo/vec.js'
 
 const FAR = 100_000 // metres; what is further away than this is a slip
@@ -41,6 +42,11 @@ const KINDS = {
     const n = within(number(value, what), 0, FAR, what)
     if (some && n < 1e-6) throw new Error(what)
     return round(n, 5)
+  },
+  // offset is a way along a line, in or out.
+  offset: (value, { min = -FAR, max = FAR }) => {
+    const what = 'a length in metres; below 0 it goes the other way'
+    return round(within(number(value, what), min, max, what), 5)
   },
   size: (value) => {
     const what = 'three lengths in metres above 0, such as [1, 0.5, 2]'
@@ -125,6 +131,31 @@ const KINDS = {
     return out
   },
   colour: (value) => colour(value),
+  select: (value) => readChoice(value),
+  way: (value) => way(value),
+  object: (value) => {
+    if (typeof value !== 'string' || !value.trim()) throw new Error('the name of an object')
+    return value.replace(/\s+/g, ' ').trim().slice(0, 60)
+  },
+  names: (value, { most = 200 }) => {
+    const out = [value].flat()
+    if (!out.length || out.some((one) => typeof one !== 'string' || !one.trim())) throw new Error('a name, or a list of names')
+    if (out.length > most) throw new Error(`${most} names at most`)
+    return out.map((one) => one.trim())
+  },
+  // fields is an object with fields of its own, list a list of such objects: item is what each may say.
+  fields: (value, { fields }) => readStrictly(fields, value),
+  list: (value, { item, least = 1, most = 1000 }) => {
+    const out = list(value, least, `a list of ${least} or more, each { ${Object.keys(item).join(', ')} }`)
+    if (out.length > most) throw new Error(`a list of ${most} at most`)
+    return out.map((one, i) => {
+      try {
+        return readStrictly(item, one)
+      } catch (error) {
+        throw new Error(`a list, whose ${i + 1}. has a fault: ${error.message}`, { cause: error })
+      }
+    })
+  },
   backdrop: (value) => {
     if (['plain', 'sky', 'clear'].includes(value)) return value
     try {
@@ -152,6 +183,19 @@ export function readAll(fields, from, problem) {
       problem(name, `${name} takes ${error.message}`)
     }
   }
+  return out
+}
+
+// readStrictly reads an object of which every field has to be right, and known, or throws an Error that says what is not.
+export function readStrictly(fields, value) {
+  const all = `{ ${Object.keys(fields).join(', ')} }`
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new Error(all)
+  const strange = Object.keys(value).filter((key) => !(key in fields) && value[key] !== undefined && value[key] !== null)
+  if (strange.length) throw new Error(`${all}, and no ${strange.join(', ')}`)
+  const out = readAll(fields, value, (_, message) => {
+    throw new Error(message)
+  })
+  for (const [name, field] of Object.entries(fields)) if (field.needed && out[name] === undefined) throw new Error(`${name}, which has to be said: ${field.about}`)
   return out
 }
 

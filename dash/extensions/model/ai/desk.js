@@ -38,7 +38,7 @@ export class Bench {
     this.joins = new Joins(() => worker('./geo/worker.js', { name: 'joins' }))
     this.scene = null // the scene that was made ready last
     this.shelf = new Shelf((path) => this.library.bytes(path), () => worker('./in/worker.js', { name: 'files' }), () => this.files)
-    this.builder = new Builder({ join: (tree, scene) => this.joins.join(tree, scene.materials), load: (...of) => this.shelf.load(...of) })
+    this.builder = new Builder({ join: (tree, scene) => this.joins.join(tree, scene.materials), load: (...of) => this.shelf.load(...of), make: (name, order) => this.joins.make(name, order) })
     this.pictures = new Pictures((path) => this.library.bytes(path), () => {})
     this.last = new Map() // who -> the model they worked on last
     this.checked = null // { scene, found }: what the check said last

@@ -2,11 +2,12 @@
 // clip that plays, and how a change is made and told. wall.js, stage.js, outliner.js, inspector.js and timeline.js
 // draw it.
 import * as acts from '../doc/acts.js'
-import { placeIn, poseAt } from '../anim/clip.js'
+import { placeIn } from '../anim/clip.js'
+import { poseOf } from '../anim/pose.js'
 import { Doc } from '../doc/doc.js'
 import { change, outermost, setKey } from '../doc/edit.js'
 import { FILES, Library, baseOf } from '../doc/library.js'
-import { TRACKS, filesOf, find, walk } from '../doc/scene.js'
+import { filesOf, find, trackOf, walk } from '../doc/scene.js'
 import { Steps } from '../doc/steps.js'
 import { Bench } from '../geo/bench.js'
 import { Builder } from '../geo/build.js'
@@ -43,6 +44,7 @@ export class Studio {
     this.builder = new Builder({
       join: (tree, scene) => this.bench.join(tree, scene.materials),
       load: (...of) => this.shelf.load(...of),
+      make: (name, order) => this.bench.make(name, order),
       changed: (name) => this.built(name),
     })
     this.pictures = new Pictures((path) => this.library.bytes(path), () => this.built()) // those on materials
@@ -322,7 +324,7 @@ export class Studio {
   // pose is where the open clip has everything now, or null at rest.
   get pose() {
     const clip = this.clip && this.scene?.clips[this.clip]
-    return clip ? poseAt(clip, placeIn(clip, this.time)) : null
+    return this.scene ? poseOf(this.scene, clip || null, this.time) : null
   }
 
   showClip(name) {
@@ -392,7 +394,7 @@ export class Studio {
   // at is where an object stands in its group now: as it is, or as the open clip has it.
   at(name, field) {
     const object = this.scene && find(this.scene, name)?.object
-    return object ? (this.pose?.[name]?.[field] ?? object[field] ?? TRACKS[field].of) : TRACKS[field].of
+    return object ? (this.pose?.[name]?.[field] ?? object[field] ?? trackOf(field).of) : trackOf(field).of
   }
 
   // moves says whether a field of an object moves in the open clip, so that a hand on it sets a key.

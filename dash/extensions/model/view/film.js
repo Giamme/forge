@@ -1,6 +1,7 @@
 // film.js: a model that moves as a file that everybody can see: one turn of a clip, or the eye once round it. It is the
 // page's own painter that takes the pictures, one after the other, and out/film.js that makes a file of them.
-import { placeIn, poseAt } from '../anim/clip.js'
+import { placeIn } from '../anim/clip.js'
+import { poseOf } from '../anim/pose.js'
 import { filled } from '../doc/fields.js'
 import { CAMERA } from '../doc/scene.js'
 import { clamp } from '../geo/vec.js'
@@ -50,7 +51,7 @@ export async function filmed({ painter, builder, pictures }, scene, { clip = nul
   const moments = momentsOf(moves)
   const world = new World(builder, { patch: painter.patch, picture: (map) => pictures.texture(map) })
   const eye = new Eye()
-  const pose = (time) => world.pose(moves && poseAt(moves, time))
+  const pose = (time) => world.pose(poseOf(scene, moves, time))
   try {
     world.show(scene, { mode })
     const state = standing(world, { moves, from, shape: width / height, pose })

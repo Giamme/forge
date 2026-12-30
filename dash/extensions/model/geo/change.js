@@ -1,6 +1,17 @@
-// change.js: what bends, turns and roughens a body after its shape is made. Each change is { kind, ... } in an object's
-// list of modifiers, and they are done one after the other.
+// change.js: what is done to a body after its shape is made. Each change is { kind, ... } in an object's list of
+// modifiers, and they are done one after the other. Those that shape all of a body in one go are here, the others in
+// ops/. A change is { label, about, group, fields, make }: make(body, change, context) gives another body, where
+// context.others has the bodies that it names. One that takes long says `heavy`, and is done beside the page (make.js);
+// one of many small steps may say steps(change), a list of changes that come to the same, so that one more step is not
+// all of them again.
 import { CREASE, areaVector, pointOf, refine, slice, subdivide } from './body.js'
+import { DEFORM } from './ops/deform.js'
+import { EDITS } from './ops/edit.js'
+import { MARKS } from './ops/marks.js'
+import { REMESH } from './ops/remesh.js'
+import { SCULPT } from './ops/sculpt.js'
+import { UNWRAP } from './ops/unwrap.js'
+import { FRESH, NEW } from './select.js'
 import { RAD, boxOf, unit } from './vec.js'
 
 const AXES = ['x', 'y', 'z']
@@ -41,19 +52,46 @@ export const CHANGES = {
     },
     make: roughen,
   },
+  ...DEFORM,
+  ...EDITS,
+  ...MARKS,
+  ...SCULPT,
+  ...REMESH,
+  ...UNWRAP,
 }
-for (const [kind, change] of Object.entries(CHANGES)) change.kind = kind
+for (const [kind, change] of Object.entries(CHANGES)) Object.assign(change, { kind, group: change.group ?? 'whole' })
 
-const LARGEST = 120_000 // faces
+// GROUPS are the kinds of changes, as the guide and the page tell them.
+export const GROUPS = {
+  whole: 'What shapes all of a body',
+  mesh: 'What works on its faces, edges and points',
+  sculpt: 'Brushes',
+  remesh: 'Another mesh of the same form',
+  unwrap: 'A place for pictures and paint',
+}
+
+export const LARGEST = 250_000 // faces
 
 // changed is a body after a list of changes, each with all its fields.
-export function changed(of, changes) {
-  let out = of
-  for (const change of changes) {
-    out = CHANGES[change.kind].make(out, change)
-    if (out.faces.length > LARGEST) throw new Error(`${change.kind} makes ${out.faces.length} faces of it, more than the ${LARGEST} it may have`)
+export const changed = (of, changes, context = {}) => changes.reduce((out, change) => step(out, change, context), of)
+
+// step does one change. Faces that it made and tagged as FRESH are the "new" ones from then on, until another makes some.
+export function step(of, change, context = {}) {
+  let out
+  try {
+    out = CHANGES[change.kind].make(of, change, context)
+  } catch (error) {
+    throw new Error(`${change.kind}: ${error.message}`, { cause: error })
   }
-  return out
+  if (out.faces.length > LARGEST) throw new Error(`${change.kind} makes ${out.faces.length} faces of it, more than the ${LARGEST} it may have`)
+  if (!out.tags?.some((tags) => tags?.includes(FRESH))) return out
+  const now = (tags) => {
+    if (!tags) return tags
+    const rest = tags.filter((one) => one !== NEW && one !== FRESH)
+    if (tags.includes(FRESH)) rest.push(NEW)
+    return rest.length ? rest : null
+  }
+  return { ...out, tags: out.tags.map(now) }
 }
 
 const steps = (low, high, count) => Array.from({ length: count - 1 }, (_, i) => low + ((high - low) * (i + 1)) / count)

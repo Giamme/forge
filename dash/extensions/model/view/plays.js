@@ -1,6 +1,6 @@
 // plays.js: on the first page a model plays its movements while the pointer rests on its small picture, or the keyboard is
 // on it: one after the other, seen from where the picture was taken.
-import { placeIn, poseAt } from '../anim/clip.js'
+import { poseOf } from '../anim/pose.js'
 import { HIGH, WIDE, staged } from './small.js'
 
 const RESTS = 160 // ms on a picture before it plays
@@ -75,7 +75,7 @@ export class Plays {
       if (time < free) return undefined
       if (time - since >= longOf(clips[i])) [i, since] = [(i + 1) % clips.length, time]
       const began = performance.now()
-      world.pose(poseAt(clips[i], placeIn(clips[i], (time - since) / 1000)))
+      world.pose(poseOf(now.scene, clips[i], (time - since) / 1000))
       canvas.getContext('2d').putImageData(painter.shoot(world, eye, size), 0, 0)
       if (!canvas.isConnected) now.at.append(canvas)
       // The first ones find out how soft the light can be here. Then it stays so, or the shadows would flicker.

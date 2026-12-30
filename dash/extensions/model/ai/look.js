@@ -1,6 +1,6 @@
 // look.js: pictures of a model for an AI: from some sides, at some moments of a clip, of some of its objects, or with
 // their names beside them, together on one sheet. It is the page's own painter that takes them.
-import { placeIn, poseAt } from '../anim/clip.js'
+import { poseOf } from '../anim/pose.js'
 import { filled } from '../doc/fields.js'
 import { CAMERA, find, kindOf, walk } from '../doc/scene.js'
 import { RAD, boxCentre, dot, isNothing, sub } from '../geo/vec.js'
@@ -46,9 +46,9 @@ export function sheet({ painter, builder, pictures }, scene, shots, { mode = 'ma
     const samples = painter.soft ? (shots.length > 4 ? 4 : 7) : shots.length > 4 ? 16 : 32
     // Moments of one movement are seen from one place, which has room for all of them.
     const moving = shots.some(({ clip }) => clip)
-    const points = moving ? shots.flatMap((shot) => (world.pose(poseOf(scene, shot)), world.pointsOf(there(world, fit)))) : null
+    const points = moving ? shots.flatMap((shot) => (world.pose(poseOf(scene, shot.clip, shot.time)), world.pointsOf(there(world, fit)))) : null
     shots.forEach((shot, i) => {
-      world.pose(poseOf(scene, shot))
+      world.pose(poseOf(scene, shot.clip, shot.time))
       const eye = new Eye(stateOf(world, shot, { points: points ?? world.pointsOf(there(world, shot.fit ?? fit)), shape: w / h, names }))
       const picture = painter.picture(world, eye, { width: w, height: h, samples, grid, clear })
       const [x, y] = [(i % across) * (w + GAP), Math.floor(i / across) * (h + GAP)]
@@ -74,7 +74,7 @@ export function sheet({ painter, builder, pictures }, scene, shots, { mode = 'ma
 export function sideFor(scene, builder, clip, times) {
   const names = Object.keys(scene.clips[clip].tracks)
   const places = times.map((time) => {
-    const space = new Space(scene, builder, poseAt(scene.clips[clip], placeIn(scene.clips[clip], time)))
+    const space = new Space(scene, builder, poseOf(scene, clip, time))
     return names.flatMap((name) => {
       const box = space.around([name])
       return isNothing(box) ? [space.pivot(name)] : [box.min, box.max, boxCentre(box)]
@@ -93,7 +93,6 @@ export function sideFor(scene, builder, clip, times) {
 }
 const SIDES = [{ turn: 34, lift: 22 }, { turn: 0, lift: 8 }, { turn: 90, lift: 8 }, { turn: 0, lift: 89 }]
 
-const poseOf = (scene, { clip, time = 0 }) => (clip ? poseAt(scene.clips[clip], placeIn(scene.clips[clip], time)) : null)
 // A part of a join has no body of its own: the join is looked at in its place.
 const there = (world, names) => names?.filter((name) => world.nodes.has(name)) ?? undefined
 

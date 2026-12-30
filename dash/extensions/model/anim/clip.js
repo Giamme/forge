@@ -1,12 +1,14 @@
 // clip.js: movement: where an object is at a moment of a clip, and a clip as evenly spaced moments for files that know
 // no curves. A track is a list of keys [time, value] or [time, value, ease], in the order of their times.
 import { alike } from '../doc/fields.js'
-import { mix, turnOf } from '../geo/vec.js'
+import { turnOf } from '../geo/vec.js'
 import { easeOf } from './ease.js'
 
 // valueAt is a track's value at a time. round says that the clip begins again at its end: a track that ends as it
 // began goes through that place without a stop.
 export function valueAt(keys, time, round = false) {
+  // How much there is of a form is one number: it goes as a list of one does.
+  if (typeof keys[0][1] === 'number') return valueAt(keys.map(([t, value, ...ease]) => [t, [value], ...ease]), time, round)[0]
   const last = keys.length - 1
   if (time <= keys[0][0] || last === 0) return keys[0][1]
   if (time >= keys[last][0]) return keys[last][1]
@@ -19,7 +21,10 @@ export function valueAt(keys, time, round = false) {
   }
   const [from, to] = [keys[i], keys[i + 1]]
   const t = (time - from[0]) / (to[0] - from[0])
-  if (from[2] && from[2] !== 'smooth') return mix(from[1], to[1], easeOf(from[2])(t))
+  if (from[2] && from[2] !== 'smooth') {
+    const by = easeOf(from[2])(t)
+    return from[1].map((n, k) => n + (to[1][k] - n) * by)
+  }
   const wide = to[0] - from[0]
   const ring = round && alike(keys[0][1], keys[last][1])
   return from[1].map((a, k) => {

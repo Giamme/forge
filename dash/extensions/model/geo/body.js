@@ -4,14 +4,59 @@
 // as point numbers, counter-clockwise seen from outside, three or more; uvs has two numbers a corner beside it, or is
 // null. An edge whose two faces turn by more than `crease` degrees stays an edge; all others are smooth.
 //
-// A mesh is { positions, normals, uvs, index, runs }: flat arrays, three corners a triangle, and runs of triangles
-// { start, count, material } that are made of one material each.
+// What else its faces and points say goes along through everything that is done to it (carry), and is there only where
+// something says it:
+//   looks    a face each: the name of its material, or null for that of the object
+//   tags     a face each: a list of the names that it was given (select.js finds it by them), or null
+//   colours  a point each: three linear numbers
+//   marks    { name: a number from 0 to 1 a point }: masks, and what a brush or a bone holds of it
+//
+// A mesh is { positions, normals, uvs, index, runs, from }: flat arrays, three corners a triangle, runs of triangles
+// { start, count, material } that are made of one material each, and for each corner the point of the body it came from.
 import earcut from '../vendor/earcut.js'
 import { RAD, boxOf, cross, distance, dot, length, sub, unit } from './vec.js'
 
 export const CREASE = 40
 
 export const body = (points = [], faces = [], uvs = null, crease = CREASE) => ({ points, faces, uvs, crease })
+
+// carry gives a body that was made of another what the other's faces and points said. Its points are those of the other,
+// in their places, and more after them: made is what is another now, faceOf[f] the old face that a new one came from, or
+// -1, and mixed(n) what the n-th new point lies between, as [point, part, point, part, …].
+export function carry(of, made, faceOf, mixed = () => []) {
+  const out = { ...of, ...made }
+  for (const key of ['looks', 'tags']) if (of[key]) out[key] = faceOf.map((f) => of[key][f] ?? null)
+  if (!of.colours && !of.marks) return out
+  const before = of.points.length / 3
+  const more = Array.from({ length: out.points.length / 3 - before }, (_, n) => mixed(n))
+  const longer = (list, wide) => {
+    const next = Array.from(list)
+    for (const between of more) for (let k = 0; k < wide; k++) {
+      let sum = 0
+      for (let i = 0; i < between.length; i += 2) sum += next[between[i] * wide + k] * between[i + 1]
+      next.push(sum)
+    }
+    return next
+  }
+  if (of.colours) out.colours = longer(of.colours, 3)
+  if (of.marks) out.marks = Object.fromEntries(Object.entries(of.marks).map(([name, list]) => [name, longer(list, 1)]))
+  return out
+}
+
+// some keeps those faces of a body that keep(face) says, and the points that they need.
+export function some(of, keep) {
+  const kept = of.faces.map((_, f) => f).filter(keep)
+  const to = new Int32Array(of.points.length / 3).fill(-1)
+  const from = []
+  const faces = kept.map((f) => of.faces[f].map((i) => (to[i] < 0 ? ((to[i] = from.length), from.push(i), to[i]) : to[i])))
+  const those = (list, wide) => from.flatMap((i) => Array.from({ length: wide }, (_, k) => list[i * wide + k]))
+  const out = { ...of, points: those(of.points, 3), faces, uvs: of.uvs && kept.map((f) => of.uvs[f]) }
+  for (const key of ['looks', 'tags']) if (of[key]) out[key] = kept.map((f) => of[key][f])
+  if (of.colours) out.colours = those(of.colours, 3)
+  if (of.marks) out.marks = Object.fromEntries(Object.entries(of.marks).map(([name, list]) => [name, those(list, 1)]))
+  return out
+}
+
 export const pointOf = (points, i) => [points[i * 3], points[i * 3 + 1], points[i * 3 + 2]]
 
 // areaVector is the direction a face looks in, as long as twice its area.
@@ -69,31 +114,37 @@ function convex(at, up) {
 
 // cut has every face made of three corners.
 export function cut(of) {
+  if (of.faces.every((face) => face.length === 3)) return of
   const faces = []
   const uvs = of.uvs && []
+  const faceOf = []
   of.faces.forEach((face, f) => {
     if (face.length === 3) {
       faces.push(face)
+      faceOf.push(f)
       uvs?.push(of.uvs[f])
       return
     }
     const t = triangles(of.points, face)
     for (let i = 0; i < t.length; i += 3) {
       faces.push([face[t[i]], face[t[i + 1]], face[t[i + 2]]])
+      faceOf.push(f)
       uvs?.push([0, 1, 2].flatMap((k) => [of.uvs[f][t[i + k] * 2], of.uvs[f][t[i + k] * 2 + 1]]))
     }
   })
-  return { ...of, faces, uvs }
+  return carry(of, { faces, uvs }, faceOf)
 }
 
 // ---- to a mesh -----------------------------------------------------------------------------------------------
 
-// finish makes the mesh of a body: normals that keep its edges, each corner once.
-export function finish(of, material = null) {
+// finish makes the mesh of a body: normals that keep its edges, each corner once. Another form of a body has its corners in
+// the same order when it is finished with `rest`, the body whose form it is: that says where the edges are.
+export function finish(of, material = null, rest = of) {
   const { points, faces } = of
   const count = points.length / 3
   const looks = faces.map((face) => areaVector(points, face))
-  const units = looks.map((v) => unit(v, [0, 0, 0]))
+  const still = rest === of ? looks : faces.map((face) => areaVector(rest.points, face))
+  const units = still.map((v) => unit(v, [0, 0, 0]))
   const start = new Uint32Array(faces.length + 1)
   faces.forEach((face, f) => (start[f + 1] = start[f] + face.length))
   const corners = start[faces.length]
@@ -144,7 +195,8 @@ export function finish(of, material = null) {
   const positions = []
   const normals = []
   const uvs = []
-  const index = []
+  const colours = of.colours && []
+  const from = []
   const made = new Map()
   const vertex = (f, i) => {
     const r = root(start[f] + i)
@@ -157,19 +209,33 @@ export function finish(of, material = null) {
     positions.push(points[p], points[p + 1], points[p + 2])
     normals.push(...unit([sums[r * 3], sums[r * 3 + 1], sums[r * 3 + 2]], units[f]))
     uvs.push(u, v)
+    colours?.push(of.colours[p], of.colours[p + 1], of.colours[p + 2])
+    from.push(faces[f][i])
     known.push({ u, v, at })
     return at
   }
+  // Triangles of one material stand side by side.
+  const byLook = new Map()
   faces.forEach((face, f) => {
-    if (length(looks[f]) < 1e-14) return // a face with no area draws nothing
-    for (const i of triangles(points, face)) index.push(vertex(f, i))
+    if (length(still[f]) < 1e-14) return // a face with no area draws nothing
+    const look = of.looks?.[f] ?? material
+    const list = byLook.get(look) ?? byLook.set(look, []).get(look)
+    for (const i of triangles(rest.points, face)) list.push(vertex(f, i))
   })
+  const runs = []
+  const index = []
+  for (const [look, list] of byLook) {
+    runs.push({ start: index.length, count: list.length, material: look })
+    for (const i of list) index.push(i)
+  }
   return {
     positions: new Float32Array(positions),
     normals: new Float32Array(normals),
     uvs: new Float32Array(uvs),
     index: new Uint32Array(index),
-    runs: index.length ? [{ start: 0, count: index.length, material }] : [],
+    runs,
+    from: new Uint32Array(from),
+    ...(colours ? { colours: new Float32Array(colours) } : {}),
   }
 }
 
@@ -180,6 +246,7 @@ export function weld(mesh, crease = CREASE) {
   const step = size * 1e-6
   const known = new Map()
   const points = []
+  const colours = mesh.colours && []
   const to = new Uint32Array(mesh.positions.length / 3)
   for (let i = 0; i < to.length; i++) {
     const p = pointOf(mesh.positions, i)
@@ -188,20 +255,44 @@ export function weld(mesh, crease = CREASE) {
     if (at === undefined) {
       at = points.length / 3
       points.push(...p)
+      colours?.push(...pointOf(mesh.colours, i))
       known.set(key, at)
     }
     to[i] = at
   }
   const faces = []
   const uvs = []
+  const looks = mesh.runs?.some((run) => run.material) ? [] : null
+  let run = 0
   for (let i = 0; i < mesh.index.length; i += 3) {
     const at = [mesh.index[i], mesh.index[i + 1], mesh.index[i + 2]]
     const face = at.map((n) => to[n])
     if (face[0] === face[1] || face[1] === face[2] || face[0] === face[2]) continue
     faces.push(face)
     uvs.push(at.flatMap((n) => [mesh.uvs?.[n * 2] ?? 0, mesh.uvs?.[n * 2 + 1] ?? 0]))
+    if (!looks) continue
+    while (run < mesh.runs.length - 1 && i >= mesh.runs[run].start + mesh.runs[run].count) run++
+    looks.push(mesh.runs[run].material ?? null)
   }
-  return body(points, faces, uvs, crease)
+  return { ...body(points, faces, uvs, crease), ...(looks ? { looks } : {}), ...(colours ? { colours } : {}) }
+}
+
+// pack is a body in few pieces, to send it from one thread to another; unpack gives it back.
+export function pack({ points, faces, uvs, ...rest }) {
+  const starts = new Uint32Array(faces.length + 1)
+  faces.forEach((face, f) => (starts[f + 1] = starts[f] + face.length))
+  const corners = new Uint32Array(starts[faces.length])
+  const places = uvs && new Float32Array(corners.length * 2)
+  faces.forEach((face, f) => {
+    corners.set(face, starts[f])
+    places?.set(uvs[f], starts[f] * 2)
+  })
+  return { ...rest, points: Float64Array.from(points), starts, corners, uvs: places }
+}
+
+export function unpack({ points, starts, corners, uvs, ...rest }) {
+  const each = (list, wide) => Array.from({ length: starts.length - 1 }, (_, f) => Array.from(list.subarray(starts[f] * wide, starts[f + 1] * wide)))
+  return { ...rest, points: Array.from(points), faces: each(corners, 1), uvs: uvs && each(uvs, 2) }
 }
 
 // edges are the lines where a body is not smooth, and its open rims: six numbers a line.
@@ -242,8 +333,12 @@ function flat(of) {
   const bent = (face) => face.length > 4 && !convex(face.map((i) => pointOf(of.points, i)), unit(areaVector(of.points, face)))
   const keep = of.faces.map((face) => !bent(face))
   if (keep.every(Boolean)) return of
-  const rest = cut({ ...of, faces: of.faces.filter((_, f) => !keep[f]), uvs: of.uvs?.filter((_, f) => !keep[f]) ?? null })
-  return { ...of, faces: [...of.faces.filter((_, f) => keep[f]), ...rest.faces], uvs: of.uvs && [...of.uvs.filter((_, f) => keep[f]), ...rest.uvs] }
+  const part = (which) => {
+    const own = of.faces.map((_, f) => f).filter(which)
+    return { ...of, faces: own.map((f) => of.faces[f]), uvs: of.uvs && own.map((f) => of.uvs[f]), ...Object.fromEntries(['looks', 'tags'].filter((key) => of[key]).map((key) => [key, own.map((f) => of[key][f])])) }
+  }
+  const [whole, rest] = [part((f) => keep[f]), cut(part((f) => !keep[f]))]
+  return { ...of, ...Object.fromEntries(['faces', 'uvs', 'looks', 'tags'].filter((key) => of[key]).map((key) => [key, [...whole[key], ...rest[key]]])) }
 }
 
 function cutAt(of, axis, place) {
@@ -255,21 +350,25 @@ function cutAt(of, axis, place) {
     return Math.abs(d) < near ? 0 : d
   }
   const middle = new Map()
+  const lies = []
   const between = (a, b) => {
     const key = a < b ? a * count + b : b * count + a
     if (!middle.has(key)) {
       const t = side(a) / (side(a) - side(b))
       middle.set(key, points.length / 3)
+      lies.push([a, 1 - t, b, t])
       for (let k = 0; k < 3; k++) points.push(points[a * 3 + k] + (points[b * 3 + k] - points[a * 3 + k]) * t)
     }
     return middle.get(key)
   }
   const faces = []
   const uvs = of.uvs && []
+  const faceOf = []
   of.faces.forEach((face, f) => {
     const sides = face.map(side)
     if (!sides.some((d) => d > 0) || !sides.some((d) => d < 0)) {
       faces.push(face)
+      faceOf.push(f)
       uvs?.push(of.uvs[f])
       return
     }
@@ -298,10 +397,11 @@ function cutAt(of, axis, place) {
     for (const half of halves) {
       if (half.face.length < 3) continue
       faces.push(half.face)
+      faceOf.push(f)
       uvs?.push(half.uv)
     }
   })
-  return { ...of, points, faces, uvs }
+  return carry(of, { points, faces, uvs }, faceOf, (n) => lies[n])
 }
 
 // refine cuts a body until no edge is longer than `most`, or it has as many faces as is sensible.
@@ -312,26 +412,30 @@ export function refine(of, most, limit = 60_000) {
     const count = points.length / 3
     const long = (a, b) => distance(pointOf(points, a), pointOf(points, b)) > most * 1.0001
     const middle = new Map()
+    const lies = []
     const between = (a, b) => {
       const key = a < b ? a * count + b : b * count + a
       if (!middle.has(key)) {
         middle.set(key, points.length / 3)
+        lies.push([a, 0.5, b, 0.5])
         for (let k = 0; k < 3; k++) points.push((points[a * 3 + k] + points[b * 3 + k]) / 2)
       }
       return middle.get(key)
     }
     const faces = []
     const uvs = out.uvs && []
-    let some = false
+    const faceOf = []
+    let finer = false
     out.faces.forEach((face, f) => {
       const cuts = [0, 1, 2].filter((i) => long(face[i], face[(i + 1) % 3]))
       const uv = out.uvs?.[f]
       if (!cuts.length) {
         faces.push(face)
+        faceOf.push(f)
         uvs?.push(uv)
         return
       }
-      some = true
+      finer = true
       // Its corners and the middles of its long edges, going round; an ear at each corner between two middles.
       const ring = []
       for (let i = 0; i < 3; i++) {
@@ -341,6 +445,7 @@ export function refine(of, most, limit = 60_000) {
       }
       const push = (...three) => {
         faces.push(three.map((one) => one.at))
+        faceOf.push(f)
         uvs?.push(three.flatMap((one) => one.uv))
       }
       if (cuts.length === 3) {
@@ -367,8 +472,8 @@ export function refine(of, most, limit = 60_000) {
         push(r(0), r(2), r(3))
       }
     })
-    out = { ...out, points, faces, uvs }
-    if (!some || faces.length > limit) break
+    out = carry(out, { points, faces, uvs }, faceOf, (n) => lies[n])
+    if (!finer || faces.length > limit) break
   }
   return out
 }
@@ -423,6 +528,7 @@ export function subdivide(of) {
     }
   })
   const next = []
+  const faceOf = []
   const uvs = of.uvs && []
   faces.forEach((face, f) => {
     const n = face.length
@@ -433,6 +539,7 @@ export function subdivide(of) {
       const before = (i + n - 1) % n
       const line = (p, q) => lines.get(p < q ? p * count + q : q * count + p).at
       next.push([a, line(a, face[after]), middles[f], line(face[before], a)])
+      faceOf.push(f)
       if (uv) {
         const at = (j) => [uv[j * 2], uv[j * 2 + 1]]
         const half = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]
@@ -440,7 +547,10 @@ export function subdivide(of) {
       }
     })
   })
-  return { ...of, points: out, faces: next, uvs }
+  // After the points there were come the middles of the faces, and then those of the lines.
+  const ends = [...lines.values()]
+  const lies = (n) => (n < faces.length ? faces[n].flatMap((i) => [i, 1 / faces[n].length]) : [ends[n - faces.length].a, 0.5, ends[n - faces.length].b, 0.5])
+  return carry(of, { points: out, faces: next, uvs }, faceOf, lies)
 }
 
 // ---- about bodies --------------------------------------------------------------------------------------------
@@ -453,9 +563,15 @@ export const together = (bodies) => {
     const from = points.length / 3
     for (const n of one.points) points.push(n)
     for (const face of one.faces) faces.push(face.map((i) => i + from))
-    if (uvs) uvs.push(...one.uvs)
+    if (uvs) for (const uv of one.uvs) uvs.push(uv)
   }
-  return body(points, faces, uvs, bodies[0]?.crease)
+  const out = body(points, faces, uvs, bodies[0]?.crease)
+  const all = (key, many, none) => bodies.flatMap((one) => (one[key] ? Array.from(one[key]) : Array.from({ length: many(one) }, () => none)))
+  for (const key of ['looks', 'tags']) if (bodies.some((one) => one[key])) out[key] = all(key, (one) => one.faces.length, null)
+  if (bodies.some((one) => one.colours)) out.colours = all('colours', (one) => one.points.length, 1)
+  const marks = new Set(bodies.flatMap((one) => Object.keys(one.marks ?? {})))
+  if (marks.size) out.marks = Object.fromEntries([...marks].map((name) => [name, bodies.flatMap((one) => (one.marks?.[name] ? Array.from(one.marks[name]) : Array.from({ length: one.points.length / 3 }, () => 0)))]))
+  return out
 }
 
 // inside out: faces look the other way.

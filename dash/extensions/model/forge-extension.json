@@ -75,7 +75,7 @@
         "properties": {
           "about": {
             "description": "objects when left out",
-            "enum": ["objects", "shapes", "joins", "modifiers", "materials", "world", "lights", "cameras", "movement", "build", "looks", "motion"]
+            "enum": ["objects", "shapes", "joins", "modifiers", "mesh", "sculpt", "bones", "materials", "world", "lights", "cameras", "movement", "build", "looks", "motion"]
           }
         }
       }
@@ -720,6 +720,162 @@
             "minLength": 1,
             "maxLength": 100
           }
+        }
+      }
+    },
+    "mesh": {
+      "title": "Edit a mesh",
+      "description": "Works on the faces, edges and points of a body: extrude, inset, bevel, cut, bridge, move and more. The changes go to the end of its modifiers, so that each can be changed or taken back later.",
+      "handler": "page",
+      "changes": "document",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "The model, by its name. Left out: the one the user has open, or the one you worked on last",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "object": { "type": "string", "description": "The object, by its name", "minLength": 1, "maxLength": 200 },
+          "ops": {
+            "type": "array",
+            "description": "Changes in their order, each { kind, … }: see guide mesh and guide modifiers",
+            "items": { "type": "object" },
+            "minItems": 1,
+            "maxItems": 200
+          },
+          "look": { "type": "boolean", "description": "false leaves out the picture of what came of it" }
+        },
+        "required": ["object", "ops"]
+      }
+    },
+    "sculpt": {
+      "title": "Sculpt a body",
+      "description": "Works on a body with brushes: strokes through places on it that pull, push, smooth, pinch or crease it.",
+      "handler": "page",
+      "changes": "document",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "The model, by its name. Left out: the one the user has open, or the one you worked on last",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "object": { "type": "string", "description": "The object, by its name", "minLength": 1, "maxLength": 200 },
+          "strokes": {
+            "type": "array",
+            "description": "Strokes in their order: see guide sculpt",
+            "items": { "type": "object" },
+            "minItems": 1,
+            "maxItems": 200
+          },
+          "look": { "type": "boolean", "description": "false leaves out the picture of what came of it" }
+        },
+        "required": ["object", "strokes"]
+      }
+    },
+    "probe": {
+      "title": "Ask what is at a place",
+      "description": "Says what of a body is at a place: the point of its surface, where that looks, its face, and what a choice means.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "The model, by its name. Left out: the one the user has open, or the one you worked on last",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "object": { "type": "string", "description": "The object, by its name", "minLength": 1, "maxLength": 200 }
+        },
+        "required": ["object"]
+      }
+    },
+    "texture": {
+      "title": "Make a texture",
+      "description": "Gives a material a texture of layers.",
+      "handler": "page",
+      "changes": "document",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "The model, by its name. Left out: the one the user has open, or the one you worked on last",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "material": { "type": "string", "description": "The material, by its name", "minLength": 1, "maxLength": 60 },
+          "look": { "type": "boolean", "description": "false leaves out the picture of what came of it" }
+        },
+        "required": ["material"]
+      }
+    },
+    "paint": {
+      "title": "Paint on a body",
+      "description": "Paints on a body itself.",
+      "handler": "page",
+      "changes": "document",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "The model, by its name. Left out: the one the user has open, or the one you worked on last",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "object": { "type": "string", "description": "The object, by its name", "minLength": 1, "maxLength": 200 },
+          "look": { "type": "boolean", "description": "false leaves out the picture of what came of it" }
+        },
+        "required": ["object"]
+      }
+    },
+    "bake": {
+      "title": "Bake a body",
+      "description": "Writes what was made of steps down as a file.",
+      "handler": "page",
+      "changes": "document",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "The model, by its name. Left out: the one the user has open, or the one you worked on last",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "object": { "type": "string", "description": "The object, by its name", "minLength": 1, "maxLength": 200 },
+          "look": { "type": "boolean", "description": "false leaves out the picture of what came of it" }
+        },
+        "required": ["object"]
+      }
+    },
+    "rig": {
+      "title": "Rig a body",
+      "description": "Gives a body bones to bend with.",
+      "handler": "page",
+      "changes": "document",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "The model, by its name. Left out: the one the user has open, or the one you worked on last",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "look": { "type": "boolean", "description": "false leaves out the picture of what came of it" }
         }
       }
     }

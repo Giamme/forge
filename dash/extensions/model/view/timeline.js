@@ -5,7 +5,7 @@ import { html, live, nothing, render, repeat } from '../~kit/html.js'
 import { EASES } from '../anim/ease.js'
 import { valueAt } from '../anim/clip.js'
 import { removeClip, renameClip, setKey, setLength, track, withClip } from '../doc/edit.js'
-import { TRACKS, walk } from '../doc/scene.js'
+import { tracksIn, walk } from '../doc/scene.js'
 import { clamp, round } from '../geo/vec.js'
 import { command, copyClip, fitLength, newClip, removeKeys } from './commands.js'
 import { motionsMenu } from './menu.js'
@@ -165,7 +165,7 @@ export class Timeline {
     const out = []
     walk(studio.scene, ({ name }) => {
       const tracks = clip.tracks[name]
-      if (tracks) for (const field of Object.keys(TRACKS)) if (tracks[field]) out.push({ name, field, keys: tracks[field], first: out.at(-1)?.name !== name })
+      if (tracks) for (const field of tracksIn(tracks)) out.push({ name, field, keys: tracks[field], first: out.at(-1)?.name !== name })
     })
     return out
   }

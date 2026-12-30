@@ -5,16 +5,20 @@
 import { CHANGES } from '../geo/change.js'
 import { JOINS } from '../geo/join.js'
 import { SHAPES } from '../geo/shapes.js'
+import { SIDES } from '../geo/sides.js'
 import { EASES } from '../anim/ease.js'
-import { alike, colour, read, readAll } from './fields.js'
+import { readPaint } from '../paint/fields.js'
+import { BONE, SKIN } from '../rig/fields.js'
+import { alike, colour, read, readAll, readStrictly } from './fields.js'
 import { faultIn } from './json.js'
 import { MATERIAL, readyFor } from './looks.js'
+import { named } from './refs.js'
 
 export const VERSION = 1
-export const MOST = { objects: 3000, deep: 32, copies: 500, clips: 40, keys: 2000 }
+export const MOST = { objects: 3000, deep: 32, copies: 500, clips: 40, keys: 2000, changes: 500, forms: 100 }
 
+export { SIDES }
 const AXES = ['x', 'y', 'z']
-export const SIDES = { center: [0, 0, 0], bottom: [0, -1, 0], top: [0, 1, 0], left: [-1, 0, 0], right: [1, 0, 0], front: [0, 0, 1], back: [0, 0, -1] }
 
 // ---- what an object can say ----------------------------------------------------------------------------------
 
@@ -81,16 +85,19 @@ export const WORLD = {
 }
 
 // What an object is, by what it says.
-export const kindOf = (object) => (object.shape === 'file' ? 'file' : object.shape ? 'shape' : object.light ? 'light' : object.camera ? 'camera' : object.join ? 'join' : 'group')
+export const kindOf = (object) => (object.shape === 'file' ? 'file' : object.shape ? 'shape' : object.light ? 'light' : object.camera ? 'camera' : object.join ? 'join' : object.bone ? 'bone' : 'group')
+
+// holds says whether an object is there for what lies in it, and turns about its own place: a group, a bone or a join.
+export const holds = (object) => ['group', 'bone', 'join'].includes(kindOf(object))
 
 // fieldsOf names the fields that say what an object is, besides its place and its looks.
 export function fieldsOf(object) {
   const kind = kindOf(object)
-  return { shape: SHAPES[object.shape]?.fields, file: FILE, light: LIGHT, camera: CAMERA, join: JOIN, group: {} }[kind] ?? {}
+  return { shape: SHAPES[object.shape]?.fields, file: FILE, light: LIGHT, camera: CAMERA, join: JOIN, bone: BONE, group: {} }[kind] ?? {}
 }
 
 // known are all names an object of its kind may say.
-const ALWAYS = ['name', 'about', 'origin', 'mirror', 'repeat', 'modifiers', 'look', 'children', 'shape', 'light', 'camera', 'join']
+const ALWAYS = ['name', 'about', 'origin', 'mirror', 'repeat', 'modifiers', 'look', 'children', 'shape', 'light', 'camera', 'join', 'forms', 'skin', 'paint']
 export const knownFields = (object) => [...ALWAYS, ...Object.keys(PLACE), ...Object.keys(LOOKS), ...Object.keys(fieldsOf(object))]
 
 // ---- reading -------------------------------------------------------------------------------------------------
@@ -140,7 +147,8 @@ function dressed(scene, raw, say) {
   const out = { ...raw }
   if (typeof raw.material === 'string' || isPlain(raw.material)) out.material = worn(scene, raw, say(cleanName(raw.name ?? '') || labelOf(raw)))
   if (Array.isArray(raw.children)) out.children = raw.children.map((child) => dressed(scene, child, say))
-  return out
+  if (!Array.isArray(raw.modifiers)) return out
+  return named(out, (what, one) => (what === 'material' ? worn(scene, { name: raw.name, material: one }, say(cleanName(raw.name ?? '') || labelOf(raw))) : one))
 }
 
 function worn({ materials }, { name: object, material }, problem) {
@@ -224,27 +232,28 @@ export function readObject(from, { used, count = { objects: 0 }, say, deep = 0, 
     if (LIGHTS[raw.light]) out.light = raw.light
     else problem('light', `there is no light ${JSON.stringify(raw.light)}: there are ${Object.keys(LIGHTS).join(', ')}`)
   } else if (raw.camera) out.camera = true
-  const fields = fieldsOf(raw.join !== undefined && !out.shape && !out.light && !out.camera ? { join: raw.join } : out)
+  const bare = !out.shape && !out.light && !out.camera
+  const fields = fieldsOf(bare && raw.join !== undefined ? { join: raw.join } : bare && raw.bone ? { bone: raw.bone } : out)
   Object.assign(out, readAll(fields, raw, problem))
   if (strict) for (const key of Object.keys(raw)) if (raw[key] !== undefined && !knownFields(out).includes(key)) problem(key, `${whatIs(out)} has no ${key}: it has ${Object.keys(fields).join(', ') || 'only its place'}`)
   Object.assign(out, readAll(PLACE, raw, problem))
-  readRest(out, raw, problem)
+  readRest(out, raw, problem, strict)
   Object.assign(out, readAll(LOOKS, raw, problem))
   const known = new Set([...knownFields(out), 'children'])
   for (const [key, value] of Object.entries(raw)) if (!known.has(key) && !(key in out) && value !== undefined) out[key] = value
   if (Array.isArray(raw.children) && raw.children.length) {
     if (deep >= MOST.deep) problem('children', `it lies ${MOST.deep} groups deep: what is in it is left out`)
     else out.children = raw.children.map((child) => readObject(child, { used, count, say, deep: deep + 1, strict })).filter(Boolean)
-  } else if (kindOf(out) === 'group' || kindOf(out) === 'join') out.children = []
+  } else if (holds(out)) out.children = []
   return out
 }
 
-const labelOf = (raw) => (isPlain(raw) && (SHAPES[raw.shape]?.label ?? LIGHTS[raw.light]?.label ?? (raw.shape === 'file' ? 'File' : raw.camera ? 'Camera' : raw.join ? JOINS[raw.join]?.label : 'Group'))) || 'Object'
+const labelOf = (raw) => (isPlain(raw) && (SHAPES[raw.shape]?.label ?? LIGHTS[raw.light]?.label ?? (raw.shape === 'file' ? 'File' : raw.camera ? 'Camera' : raw.join ? JOINS[raw.join]?.label : raw.bone ? 'Bone' : 'Group'))) || 'Object'
 
-export const whatIs = (object) => ({ shape: `a ${object.shape}`, file: 'a file', light: `a ${object.light} light`, camera: 'a camera', join: 'a join', group: 'a group' })[kindOf(object)]
+export const whatIs = (object) => ({ shape: `a ${object.shape}`, file: 'a file', light: `a ${object.light} light`, camera: 'a camera', join: 'a join', bone: 'a bone', group: 'a group' })[kindOf(object)]
 
 // readRest reads what has a form of its own: the origin, the copies, the changes, and where it looks.
-function readRest(out, raw, problem) {
+function readRest(out, raw, problem, strict) {
   const attempt = (field, work) => {
     if (raw[field] === undefined || raw[field] === null || raw[field] === false) return
     try {
@@ -275,17 +284,45 @@ function readRest(out, raw, problem) {
     return all.length === 1 ? all[0] : all
   })
   attempt('modifiers', (value) => {
-    if (!Array.isArray(value)) throw new Error(`a list of changes, each { kind }, where kind is one of ${Object.keys(CHANGES).join(', ')}`)
-    const list = value.map((one) => {
-      if (!isPlain(one) || !CHANGES[one.kind]) throw new Error(`a list of changes, each { kind }, where kind is one of ${Object.keys(CHANGES).join(', ')}`)
-      const got = readAll(CHANGES[one.kind].fields, one, (_, message) => {
-        throw new Error(message.replace(/ takes /, ` of ${one.kind}: `))
-      })
-      return { kind: one.kind, ...got }
-    })
+    const list = readChanges(value, strict)
     return list.length ? list : undefined
   })
+  attempt('forms', (value) => readForms(value, strict))
+  attempt('skin', (value) => readStrictly(SKIN, value))
+  attempt('paint', (value) => readPaint(value, strict))
   attempt('look', (value) => (typeof value === 'string' ? cleanName(value) : read(PLACE.position, value)))
+}
+
+// readChanges reads a list of changes. With strict, what a change does not know is a fault.
+export function readChanges(value, strict = false) {
+  const kinds = `a list of changes, each { kind }, where kind is one of ${Object.keys(CHANGES).join(', ')}`
+  if (!Array.isArray(value)) throw new Error(kinds)
+  if (value.length > MOST.changes) throw new Error(`${MOST.changes} changes at most`)
+  return value.map((one) => {
+    if (!isPlain(one) || !CHANGES[one.kind]) throw new Error(kinds)
+    const { fields } = CHANGES[one.kind]
+    const got = readAll(fields, one, (_, message) => {
+      throw new Error(message.replace(/ takes /, ` of ${one.kind}: `))
+    })
+    for (const [name, field] of Object.entries(fields)) if (field.needed && got[name] === undefined) throw new Error(`${name} for ${one.kind}: ${field.about}`)
+    const strange = strict ? Object.keys(one).filter((key) => key !== 'kind' && !(key in fields) && one[key] !== undefined && one[key] !== null) : []
+    if (strange.length) throw new Error(`no ${strange.join(', ')} for ${one.kind}: it has ${Object.keys(fields).join(', ')}`)
+    return { kind: one.kind, ...got }
+  })
+}
+
+// Forms are what a body can turn into, wholly or in part: { name: { value, modifiers } }, where modifiers move its points.
+export const FORM = { value: { kind: 'factor', of: 0, min: -2, max: 2, about: 'how much of it there is at rest: 0 none, 1 all' } }
+
+export function readForms(value, strict) {
+  if (!isPlain(value)) throw new Error('forms by their names, each { value, modifiers }')
+  const all = Object.entries(value).map(([name, one]) => {
+    if (!isPlain(one)) throw new Error(`forms by their names, each { value, modifiers }, and ${name} is none`)
+    const { modifiers = [], ...rest } = one
+    return [cleanName(name) || 'form', { ...readStrictly(FORM, rest), modifiers: readChanges(modifiers, strict) }]
+  })
+  if (all.length > MOST.forms) throw new Error(`${MOST.forms} forms at most`)
+  return all.length ? Object.fromEntries(all) : undefined
 }
 
 export function readOrigin(value) {
@@ -304,8 +341,19 @@ export function readOrigin(value) {
 // ---- clips ---------------------------------------------------------------------------------------------------
 
 export const TRACKS = { position: PLACE.position, rotation: PLACE.rotation, scale: PLACE.scale }
+
+// trackOf is the field that a track moves: a place, a turn or a size, or how much there is of a form, "form smile". It is
+// undefined where there is no such thing.
+const FORMED = /^form (.+)$/
+export const formOf = (field) => FORMED.exec(field)?.[1] ?? null
+export const trackOf = (field) => TRACKS[field] ?? (formOf(field) ? FORM.value : undefined)
+
+// tracksIn are the fields that some tracks have, in the order in which they are told.
+export const tracksIn = (tracks) => [...Object.keys(TRACKS), ...Object.keys(tracks).filter((field) => !TRACKS[field])].filter((field) => tracks[field])
+
 export const REPLAY = ['loop', 'once', 'swing']
 const NOTHING = 0.001 // the least size that a key has
+export const MOVES = `${Object.keys(TRACKS).join(', ')} and forms, such as "form smile",`
 
 // readClip reads a clip: { length, play, tracks: { object: { position: [[time, value, ease]] } } }. names are the
 // objects there are: what moves another is left out.
@@ -320,8 +368,8 @@ export function readClip(raw, names, say) {
     }
     const of = {}
     for (const [field, keys] of Object.entries(isPlain(tracks) ? tracks : {})) {
-      if (!TRACKS[field]) {
-        say(name, `${name}: only ${Object.keys(TRACKS).join(', ')} can move, not ${field}`)
+      if (!trackOf(field)) {
+        say(name, `${name}: only ${MOVES} can move, not ${field}`)
         continue
       }
       try {
@@ -352,7 +400,7 @@ export function readKeys(field, keys) {
     if (!Number.isFinite(t) || t < 0 || t > 3600) throw new Error('a key is [time in seconds, value]')
     // What grows out of nothing begins as next to nothing: a size of 0 has no way back.
     const some = (n) => (n === 0 ? NOTHING : n)
-    const got = read(TRACKS[field], field === 'scale' ? (Array.isArray(value) ? value.map(some) : some(value)) : value)
+    const got = read(trackOf(field), field === 'scale' ? (Array.isArray(value) ? value.map(some) : some(value)) : value)
     if (ease !== undefined && ease !== null && !easeOk(ease)) throw new Error(`there is no ease ${JSON.stringify(ease)}: there are ${Object.keys(EASES).join(', ')}, or four numbers of a curve`)
     const time3 = Math.round(t * 1000) / 1000
     at.set(time3, ease && ease !== 'smooth' ? [time3, got, ease] : [time3, got])

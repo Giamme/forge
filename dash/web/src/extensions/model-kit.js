@@ -8,6 +8,7 @@ import Module from '../../../extensions/model/vendor/manifold.js'
 import { readScene } from '../../../extensions/model/doc/scene.js'
 import { Builder, colourIn } from '../../../extensions/model/geo/build.js'
 import { joined } from '../../../extensions/model/geo/join.js'
+import { Maker } from '../../../extensions/model/geo/make.js'
 import { fakeBridge } from './fake-bridge.js'
 
 let ready
@@ -27,7 +28,8 @@ export function sceneOf(objects, more = {}) {
 
 export async function built(scene, load) {
   const kit = await solids()
-  const builder = new Builder({ join: async (tree) => joined(kit, tree, colourIn(scene)), load })
+  const maker = new Maker()
+  const builder = new Builder({ join: async (tree) => joined(kit, tree, colourIn(scene)), load, make: async (_, order) => maker.make(order, kit) })
   await builder.ready(scene)
   return builder
 }
@@ -39,10 +41,19 @@ export async function one(object, more) {
   return { scene, builder, made: builder.of(scene.objects[0], scene) }
 }
 
-// worker stands in for geo/worker.js: it joins in this thread.
+// worker stands in for geo/worker.js: it joins and makes in this thread.
 export function worker() {
+  const maker = new Maker()
+  const make = async (id, order) => {
+    try {
+      const made = maker.make(structuredClone(order), await solids())
+      own.onmessage({ data: { id, made: structuredClone(made) } })
+    } catch (error) {
+      own.onmessage({ data: { id, wrong: error.message } })
+    }
+  }
   const own = {
-    postMessage: ({ id, tree, colours }) => void solids().then((kit) => joined(kit, tree, (material) => colours[material] ?? colours[''])).then((mesh) => own.onmessage({ data: { id, mesh } }), (error) => own.onmessage({ data: { id, wrong: error.message } })),
+    postMessage: ({ id, tree, colours, order }) => void (order ? make(id, order) : solids().then((kit) => joined(kit, tree, (material) => colours[material] ?? colours[''])).then((mesh) => own.onmessage({ data: { id, mesh } }), (error) => own.onmessage({ data: { id, wrong: error.message } }))),
     terminate: () => {},
   }
   return own

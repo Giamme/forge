@@ -207,7 +207,9 @@ With blend the parts melt into one another: limbs into a body, a spout into a po
 
 ## Modifiers
 
-modifiers is a list; each works on what the one before left, along the shape's own axes.
+modifiers is a list; each works on what the one before left, along the shape's own axes. A shape, a join and a file take them. guide mesh has those that work on faces, edges and points, guide sculpt the brushes.
+
+What shapes all of a body:
 
 **bend**: bends it like a stem, from its lower end on
 
@@ -234,6 +236,76 @@ modifiers is a list; each works on what the one before left, along the shape's o
 - `amount` (metres; when left out 0.05): how far at most, in metres
 - `size` (metres; when left out 0.3): how wide a bump is, in metres
 - `seed` (a whole number, from 0 to 99999; when left out 1): another number gives other bumps
+
+Another mesh of the same form:
+
+A place for pictures and paint:
+
+## Mesh
+
+What works on parts of a body stands in its modifiers with all else, and the tool mesh adds to them. Places are told in the body's own place, before its origin, position, rotation and scale; the tools mesh, sculpt and probe also take and tell them in the scene.
+
+What works on its faces, edges and points:
+
+**tag**: gives faces a name, which a choice of what comes after finds them by, also when they were cut since
+
+- `select` (a choice: see guide mesh; needed): which faces
+- `name` (a text; when left out part): the name
+
+**mark**: marks points from 0 to 1 under a name: a mask for brushes and for what moves points
+
+- `select` (a choice: see guide mesh; needed): which points; soft lets it fade out
+- `name` (a text; when left out mask): the name
+- `value` (0 to 1; when left out 1): how strongly
+- `how` (add | less | only; when left out add): add takes the stronger of what was there and this, less takes this away from it, only forgets what was there
+
+**dress**: gives some of its faces a material of their own
+
+- `select` (a choice: see guide mesh; needed): which faces
+- `material` (a text): the name of a material of the scene, or nothing for that of the object
+
+A choice says which faces, edges or points: { "facing": "up" }, { "near": [0, 1, 0], "radius": 0.1 }, a name for a tag, or "all". What it says holds all at once:
+
+- `all` (true): all of it
+- `facing` (up | down | left | right | front | back, or [x, y, z]): faces that look that way
+- `within` (degrees; when left out 45): with facing: how far they may look past it
+- `box` ([[x, y, z], [x, y, z]]): what lies in a box, by its least and its greatest corner
+- `near` ([x, y, z]): the one nearest to a place; with radius, all that lie in a ball about it
+- `radius` (metres): with near: how large that ball is
+- `loop` ([x, y, z]): the loop of edges that goes through the edge nearest to a place
+- `ring` ([x, y, z]): the band of faces across the edge nearest to a place, or the edges that it crosses
+- `part` ([x, y, z]): all that hangs together with the face nearest to a place
+- `sharp` (degrees): edges whose faces turn by at least that much
+- `rim` (true): open edges, with a face on one side only
+- `tag` (a name, or a list): faces that were given that name; "new" are those that the change before made
+- `mark` (a name): points as strongly as a mark says
+- `material` (a name, or a list): faces of that material
+- `faces` ([0, 4, …]): faces by their numbers
+- `points` ([0, 4, …]): points by their numbers
+- `grow` (a whole number): that many rows more round it, or fewer when it is below 0
+- `soft` (metres): points beyond it go along, less and less up to that far
+- `any` ([choice, …]): what one of several choices says
+- `not` (choice): without what that choice says
+
+forms are what a body can turn into: { "smile": { "value": 0, "modifiers": […] } }, where modifiers only move its points. A clip moves how much there is of one: "form smile": [[0, 0], [1, 1]].
+
+- `value` (a number, from -2 to 2; when left out 0): how much of it there is at rest: 0 none, 1 all
+
+## Sculpt
+
+Brushes work on the points of a body, so it needs enough of them where a brush goes: remesh gives it an even mesh first. A stroke goes through places on the body, told in its own place; the tool sculpt also takes them as they are in the scene.
+
+Brushes:
+
+## Bones
+
+A bone is a group with a tip: { "name": "Upper arm", "bone": [0, -0.3, 0], "position": […], "children": [ the next bone ] }. It turns about its own place, and a clip moves it as any other object. A body with a skin bends with bones.
+
+- `bone` ([x, y, z] in metres): where its tip is, from its own place: that makes a group a bone
+
+skin, on a body:
+
+- `bones` (a name, or a list): the bones it goes along with: a name stands for that bone and all that hang on it
 
 ## Materials
 

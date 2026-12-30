@@ -6,6 +6,7 @@ import * as acts from '../doc/acts.js'
 import * as edit from '../doc/edit.js'
 import { FILES, baseOf, folderOf, placeOf, slugOf, titleOf, wordsOf } from '../doc/library.js'
 import { EMPTY, find, kindOf, namesOf, readScene, walk } from '../doc/scene.js'
+import { saidIn } from '../doc/refs.js'
 import { FOLDER } from '../doc/steps.js'
 import { take } from '../doc/take.js'
 import { boxCentre, boxSize, distance, isNothing, sub } from '../geo/vec.js'
@@ -15,6 +16,11 @@ import { partsOf } from '../in/files.js'
 import { glbOf, stlOf } from '../out/glb.js'
 import { stampFor } from '../out/stamp.js'
 import { STARTERS } from '../starter/list.js'
+import { meshTools } from './mesh.js'
+import { paintTools } from './paint.js'
+import { rigTools } from './rig.js'
+import { sculptTools } from './sculpt.js'
+import { sightTools } from './sight.js'
 import { filmed, momentsOf, secondsOf } from '../view/film.js'
 import { picturesOf } from '../view/pictures.js'
 import { Space, beside, goBy, pointOf, turnBy } from './place.js'
@@ -125,7 +131,16 @@ export function toolsOf(desk, { picture, starter, shown }) {
     return lines
   }
 
+  // What the tools of a kind of their own work with (mesh.js, sculpt.js, paint.js, rig.js, sight.js).
+  const kit = { desk, seen, taken, blind, tell, known, nothing, moving, clipIn, called }
+
   return {
+    ...meshTools(kit),
+    ...sculptTools(kit),
+    ...paintTools(kit),
+    ...rigTools(kit),
+    ...sightTools(kit),
+
     // ---- reading
 
     models(_input, call) {
@@ -724,7 +739,9 @@ const replayed = ({ play: _, ...clip }, play) => (play === 'loop' ? clip : { ...
 // looksOf are the materials that some objects say, by name.
 function looksOf(scene, names) {
   const out = {}
-  walk({ objects: names.map((name) => find(scene, name).object) }, (object) => void (object.material && (out[object.material] = scene.materials[object.material] ?? {})))
+  walk({ objects: names.map((name) => find(scene, name).object) }, (object) => {
+    for (const name of saidIn(object, 'material')) out[name] = scene.materials[name] ?? {}
+  })
   return out
 }
 

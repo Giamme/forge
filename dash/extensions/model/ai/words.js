@@ -4,13 +4,15 @@ import { EASES } from '../anim/ease.js'
 import { MOTIONS } from '../anim/motions.js'
 import { alike, filled } from '../doc/fields.js'
 import { GROUPS, MATERIAL } from '../doc/looks.js'
-import { CAMERA, FILE, JOIN, LIGHT, LIGHTS, LOOKS, PLACE, REPEAT, SIDES, WORLD, fieldsOf, kindOf, walk } from '../doc/scene.js'
+import { BONE, SKIN } from '../rig/fields.js'
+import { CAMERA, FILE, FORM, JOIN, LIGHT, LIGHTS, LOOKS, PLACE, REPEAT, SIDES, WORLD, fieldsOf, kindOf, walk } from '../doc/scene.js'
 import { usersOf } from '../doc/edit.js'
 import { write } from '../doc/format.js'
 import { around } from '../doc/json.js'
 import { slugOf } from '../doc/library.js'
-import { CHANGES } from '../geo/change.js'
+import { CHANGES, GROUPS as KINDS } from '../geo/change.js'
 import { JOINS } from '../geo/join.js'
+import { CHOICES } from '../geo/select.js'
 import { SHAPES } from '../geo/shapes.js'
 import { boxSize, isNothing, round } from '../geo/vec.js'
 
@@ -44,15 +46,15 @@ const saidBy = (object, fields) => Object.keys(fields).filter((key) => object[ke
 export function lineOf(object, { box, pivot } = {}) {
   const kind = kindOf(object)
   const own = kind === 'join' ? saidBy(object, { blend: JOIN.blend, detail: JOIN.detail }) : saidBy(object, fieldsOf(object))
-  const words = [kind === 'join' ? `join (${object.join})` : kind === 'group' ? 'group' : kind === 'light' ? `${object.light} light` : kind === 'camera' ? 'camera' : object.shape, ...own]
+  const words = [kind === 'join' ? `join (${object.join})` : kind === 'group' ? 'group' : kind === 'light' ? `${object.light} light` : kind === 'camera' ? 'camera' : kind === 'bone' ? 'bone' : object.shape, ...own]
   if (object.material) words.push(`material ${object.material}`)
   words.push(...saidBy(object, PLACE))
   if (object.origin) words.push(`origin ${value(object.origin)}`)
-  for (const field of ['modifiers', 'mirror', 'repeat', 'look']) if (object[field] !== undefined) words.push(`${field} ${value(object[field])}`)
+  for (const field of ['modifiers', 'forms', 'skin', 'paint', 'mirror', 'repeat', 'look']) if (object[field] !== undefined) words.push(`${field} ${value(object[field])}`)
   if (object.hidden) words.push('hidden')
   if (object.locked) words.push('locked')
   const where = box && !isNothing(box) ? `in the scene ${boxSay(box)}` : ''
-  const turns = pivot && (kind === 'group' || kind === 'light' || kind === 'camera') ? `${kind === 'group' ? 'turns about' : 'stands at'} ${point(pivot)}` : ''
+  const turns = pivot && ['group', 'bone', 'light', 'camera'].includes(kind) ? `${kind === 'group' || kind === 'bone' ? 'turns about' : 'stands at'} ${point(pivot)}` : ''
   return `${object.name}: ${words.join(', ')}${[where, turns].filter(Boolean).map((one) => `; ${one}`).join('')}${object.about ? ` (${clip(object.about, 120)})` : ''}`
 }
 
@@ -126,14 +128,18 @@ const RULE = {
   length: 'metres', count: 'a whole number', angle: 'degrees', part: '0 to 1', factor: 'a number', flag: 'true or false', colour: 'a colour such as #d9a83a',
   text: 'a text', point: '[x, y, z] in metres', turn: '[x, y, z] in degrees', scale: 'one number or [x, y, z]', size: '[width, height, depth]', sheet: '[width, depth]',
   profile: '[[out, up], …]', points: '[[x, y, z], …]', faces: '[[0, 1, 2], …]', path: 'SVG path data or [[x, y], …]', lengths: 'metres, or a list', detail: 'low, normal, high or a number', backdrop: 'a word or a colour',
+  offset: 'metres, below 0 the other way', select: 'a choice: see guide mesh', way: 'up, down, left, right, front, back, or [x, y, z]', object: 'the name of an object', names: 'a name, or a list',
 } // prettier-ignore
 
-const fieldSay = ([name, { kind, of, from, min, max, about }]) => {
+const fieldSay = ([name, { kind, of, from, min, max, about, needed, item, fields }]) => {
+  if (item || fields) return [`  ${name} (${item ? 'a list of ' : ''}{ ${Object.keys(item ?? fields).join(', ')} }${needed ? ', needed' : ''}): ${about}`, ...Object.entries(item ?? fields).map((one) => `  ${fieldSay(one)}`)].join('\n')
   const takes = from ? from.join(' | ') : `${RULE[kind] ?? kind}${min !== undefined || max !== undefined ? `, ${min !== undefined ? `from ${min}` : ''}${min !== undefined && max !== undefined ? ' ' : ''}${max !== undefined ? `to ${max}` : ''}` : ''}`
-  return `  ${name} (${takes}${of === null || of === undefined ? '' : `; when left out ${value(of)}`}): ${about}`
+  return `  ${name} (${takes}${of === null || of === undefined ? (needed ? '; needed' : '') : `; when left out ${value(of)}`}): ${about}`
 }
 const fieldsSay = (fields) => Object.entries(fields).map(fieldSay)
 const table = (of) => Object.entries(of).flatMap(([name, { about, fields = {} }]) => [`${name}: ${about}`, ...fieldsSay(fields)])
+
+const changesOf = (group) => [`${KINDS[group]}:`, ...table(Object.fromEntries(Object.entries(CHANGES).filter(([, one]) => one.group === group)))]
 
 export const TOPICS = {
   objects: () => [
@@ -159,7 +165,27 @@ export const TOPICS = {
     'Cut: the first child is what is cut, all others are taken away from it. Have them reach a little past its surface, or a thin skin stays. A child with a material gives it to the cut. A join with a material of its own is all of that.',
     'With blend the parts melt into one another: limbs into a body, a spout into a pot. Several materials then run from one colour into the other.',
   ],
-  modifiers: () => ['modifiers is a list; each works on what the one before left, along the shape\'s own axes.', ...table(CHANGES)],
+  modifiers: () => [
+    'modifiers is a list; each works on what the one before left, along the shape\'s own axes. A shape, a join and a file take them. guide mesh has those that work on faces, edges and points, guide sculpt the brushes.',
+    ...changesOf('whole'),
+    ...changesOf('remesh'),
+    ...changesOf('unwrap'),
+  ],
+  mesh: () => [
+    'What works on parts of a body stands in its modifiers with all else, and the tool mesh adds to them. Places are told in the body\'s own place, before its origin, position, rotation and scale; the tools mesh, sculpt and probe also take and tell them in the scene.',
+    ...changesOf('mesh'),
+    'A choice says which faces, edges or points: { "facing": "up" }, { "near": [0, 1, 0], "radius": 0.1 }, a name for a tag, or "all". What it says holds all at once:',
+    ...Object.entries(CHOICES).map(([name, { takes, about }]) => `  ${name} (${takes}): ${about}`),
+    'forms are what a body can turn into: { "smile": { "value": 0, "modifiers": […] } }, where modifiers only move its points. A clip moves how much there is of one: "form smile": [[0, 0], [1, 1]].',
+    ...fieldsSay(FORM),
+  ],
+  sculpt: () => ['Brushes work on the points of a body, so it needs enough of them where a brush goes: remesh gives it an even mesh first. A stroke goes through places on the body, told in its own place; the tool sculpt also takes them as they are in the scene.', ...changesOf('sculpt')],
+  bones: () => [
+    'A bone is a group with a tip: { "name": "Upper arm", "bone": [0, -0.3, 0], "position": […], "children": [ the next bone ] }. It turns about its own place, and a clip moves it as any other object. A body with a skin bends with bones.',
+    ...fieldsSay(BONE),
+    'skin, on a body:',
+    ...fieldsSay(SKIN),
+  ],
   materials: () => [
     'An object\'s material is a name of the scene, a ready one, a colour, or a look of its own: { "name", "color", "roughness", … }, also from another: { "base": "oak", "color": "#8a5a33" }. One with none has that of its group. That of a join is on all of it, whatever its parts have.',
     ...fieldsSay(MATERIAL),
