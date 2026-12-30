@@ -61,7 +61,7 @@ function unwrap(of, change) {
     const own = sheet.corners.flatMap(([f, k]) => seen.at.get(f).slice(k * 2, k * 2 + 2))
     if (size) places = own.map((n) => n / size)
     else if (seen.sides) places = layDown(points, sheet.tris, own, { group: sheet.group, margin, apart: (a, b) => seen.sides.get(sheet.group[a]) !== seen.sides.get(sheet.group[b]) }).uvs
-    else places = filled(own, how === 'plane')
+    else places = filled(own)
   }
   if (turn) places = turnedAbout(places, turn, size ? 0 : 0.5)
   const uvs = of.uvs ? of.uvs.slice() : of.faces.map((face) => face.map(() => [0, 0]).flat())
@@ -141,7 +141,7 @@ function round(of, faces, { how, along }) {
   return { at }
 }
 
-// filled has places reach from 0 to 1 both ways, or, with `whole`, as far as one of them does and the other in the same size.
+// filled has places reach from 0 to 1 both ways: a picture fills what is seen from there.
 function filled(places) {
   const box = [Infinity, Infinity, -Infinity, -Infinity]
   for (let i = 0; i < places.length; i += 2) {

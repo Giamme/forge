@@ -156,15 +156,23 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
     const known = `${key}|${looks.map(({ name, look }) => name ?? told(look)).join('|')}`
     if (made.meshes.has(known)) return made.meshes.get(known)
     const attributes = { POSITION: pack.accessor(m.positions, 'VEC3', { target: 34962, bounds: true }), NORMAL: pack.accessor(m.normals, 'VEC3', { target: 34962 }) }
-    if (looks.some(({ look }) => look.maps || look.baked || look.anisotropy || MAPS.some((slot) => look[slot]))) attributes.TEXCOORD_0 = pack.accessor(m.uvs.map((n, i) => (i % 2 ? 1 - n : n)), 'VEC2', { target: 34962 })
-    if (looks.some(({ look }) => look.baked?.normal || look.normalMap || look.maps?.normal || look.anisotropy)) attributes.TANGENT = pack.accessor(tangentsOf(m), 'VEC4', { target: 34962 })
     if (m.colours && looks.some(({ look }) => look.colours !== false)) attributes.COLOR_0 = pack.accessor(m.colours, 'VEC3', { target: 34962 })
     const { marks = {}, ...extras } = of.held ?? {}
     Object.values(marks).forEach((values, i) => (attributes[`_MARK_${i}`] = pack.accessor(values, 'SCALAR', { target: 34962 })))
+    // Places on pictures, and the ways that bumps are told by, are only there for what asks for them.
+    const held_ = new Map()
+    const once = (key, work) => held_.get(key) ?? (held_.set(key, work()), held_.get(key))
+    const places = ({ look }) => {
+      const bumps = look.baked?.normal || look.normalMap || look.maps?.normal || look.anisotropy
+      return {
+        ...(bumps || look.maps || look.baked || MAPS.some((slot) => look[slot]) ? { TEXCOORD_0: once('places', () => pack.accessor(m.uvs.map((n, i) => (i % 2 ? 1 - n : n)), 'VEC2', { target: 34962 })) } : {}),
+        ...(bumps ? { TANGENT: once('ways', () => pack.accessor(tangentsOf(m), 'VEC4', { target: 34962 })) } : {}),
+      }
+    }
     const small = m.positions.length / 3 < 65_535
     const primitives = m.runs.map(({ start, count }, i) => {
       const index = m.index.subarray(start, start + count)
-      return { attributes, indices: pack.accessor(small ? Uint16Array.from(index) : Uint32Array.from(index), 'SCALAR', { target: 34963, componentType: small ? SHORT : LONG }), material: material(looks[i], { open, coloured: Boolean(m.colours) }) }
+      return { attributes: { ...attributes, ...places(looks[i]) }, indices: pack.accessor(small ? Uint16Array.from(index) : Uint32Array.from(index), 'SCALAR', { target: 34963, componentType: small ? SHORT : LONG }), material: material(looks[i], { open, coloured: Boolean(m.colours) }) }
     })
     const at = doc.meshes.push({ name: object.name, primitives, ...(of.held ? { extras: { ...extras, marks: Object.keys(marks) } } : {}) }) - 1
     made.meshes.set(known, at)
@@ -289,8 +297,10 @@ export function frozenOf(scene, name, made) {
   const { marks = {}, tags } = bodyIn(made)
   const worn = looksOf(scene, object, made, object.material).map((one, i) => {
     const run = mesh.runs[i].material
-    const own = made.looks?.[run] === one.look
-    return own ? one : { name: one.name, look: Object.fromEntries(Object.entries(one.look).filter(([key]) => !MAPS.includes(key) && key !== 'layers')), scene: one.name && one.name !== object.material ? one.name : null }
+    if (made.looks?.[run] === one.look) return one
+    const look = Object.fromEntries(Object.entries(one.look).filter(([key]) => !MAPS.includes(key) && key !== 'layers'))
+    // What it has of the object goes by a name that no material of the scene has: its faces may be given one of those.
+    return one.name && one.name !== object.material ? { name: one.name, look, scene: one.name } : { name: `${one.name ?? 'Plain'} of ${name}`, look, scene: null }
   })
   // Faces by their names, as from which triangle on how many have it.
   const named = {}

@@ -195,13 +195,15 @@ function unread(path, error) {
 async function imagesOf(parser) {
   const { json } = parser
   const images = new Map()
+  const read = new Map() // one that several textures show is one
   for (const [texture, { textures } = {}] of parser.associations) {
     if (textures === undefined || !texture.isTexture) continue
     const { source, extensions } = json.textures[textures]
     const at = source ?? extensions?.EXT_texture_webp?.source
     const image = json.images?.[at]
     if (!image) continue
-    images.set(texture, { name: image.name || `picture ${at + 1}`, mime: image.mimeType, bytes: new Uint8Array(await parser.getDependency('bufferView', image.bufferView)) })
+    if (!read.has(at)) read.set(at, { name: image.name || `picture ${at + 1}`, mime: image.mimeType, bytes: new Uint8Array(await parser.getDependency('bufferView', image.bufferView)) })
+    images.set(texture, read.get(at))
   }
   return images
 }

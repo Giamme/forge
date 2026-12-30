@@ -415,8 +415,9 @@ export class Spots {
     }
   }
 
-  // fill says of some spots, from one on, where they are and where the body looks there: three numbers each.
-  fill(from, count, places, looks) {
+  // fill says of some spots, from one on, where they are and where the body looks there: three numbers each. One beyond the
+  // edge of its piece is off the body, unless on asks for the place on it that is next to that.
+  fill(from, count, places, looks, on = false) {
     const { mesh, at } = this.ground
     const { index, normals } = mesh
     const { tri, u, v } = this
@@ -425,9 +426,16 @@ export class Spots {
       const a = index[t] * 3
       const b = index[t + 1] * 3
       const c = index[t + 2] * 3
-      const q = u[from + i]
-      const r = v[from + i]
-      const p = 1 - q - r
+      let q = u[from + i]
+      let r = v[from + i]
+      let p = 1 - q - r
+      if (on && (p < 0 || q < 0 || r < 0)) {
+        const [x, y, z] = [Math.max(0, p), Math.max(0, q), Math.max(0, r)]
+        const all = x + y + z
+        p = x / all
+        q = y / all
+        r = z / all
+      }
       places[i * 3] = at[a] * p + at[b] * q + at[c] * r
       places[i * 3 + 1] = at[a + 1] * p + at[b + 1] * q + at[c + 1] * r
       places[i * 3 + 2] = at[a + 2] * p + at[b + 2] * q + at[c + 2] * r
@@ -453,7 +461,7 @@ export class Spots {
     const out = new Float32Array(this.count)
     const room = { at: new Float32Array(3), looks: new Float32Array(3) }
     const one = (n) => {
-      this.fill(n, 1, room.at, room.looks)
+      this.fill(n, 1, room.at, room.looks, true)
       return ask(room.at, room.looks, n)
     }
     if (apart <= 1) {
