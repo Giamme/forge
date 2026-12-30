@@ -2,7 +2,7 @@
 // the board shows a draft made from where it started (studio.show); the drag's end writes it, as one step.
 import { sizing } from '../~kit/cursor.js'
 import { inside as holds, middle, snap, spread, touch, union } from '../~kit/snap.js'
-import { flowOf, hold, isFree, lift, resize as sizeTo, shift } from '../doc/box.js'
+import { drop as ground, flowOf, hold, isFree, lift, resize as sizeTo, shift } from '../doc/box.js'
 import { inHtml, leads } from '../doc/addresses.js'
 import { isShared, SIDE } from '../doc/board.js'
 import { pack, unpack } from '../doc/carry.js'
@@ -13,12 +13,13 @@ import { isBare } from '../doc/laying.js'
 import { linkTo } from '../doc/linking.js'
 import { moveIn } from '../doc/looks.js'
 import { elements, inside, isText, takes } from '../doc/markup.js'
-import { LEAST, moveSection, setSection } from '../doc/pages.js'
+import { LEAST, moveSection, setSection } from '../doc/leaves.js'
 import { setStyle } from '../doc/style.js'
 import { AREA, copies, put as putSection } from './areas.js'
 import { drawnAround } from './boxes.js'
 import { sizer } from './framing.js'
 import { rulesOf } from './rulers.js'
+import { holderOf, isFilledIn, slotAt, slotBox } from './slots.js'
 import { spotIn } from './spot.js'
 import { stand } from './stand.js'
 import { tops } from './studio.js'
@@ -309,12 +310,15 @@ function moveFree(canvas, event, items, click) {
 }
 
 // homeAt is the box that free things go into when they are let go at the pointer, as into a frame of Figma, {key, node, box}: the
-// innermost one there, when nothing stands in its flow and it is another than they stand in. A copy of a component is none.
+// innermost one there, when nothing stands in its flow and it is another than they stand in. A copy of a component is none, but its
+// slots are, whatever is in them: there the things go into the flow, at index.
 function homeAt(canvas, event, items, moved) {
   const { frame, view, keys } = canvas.at(event)
   if (frame?.id !== items[0].frame.id || !view.page) return null
   const { page } = view
   const mine = moved.map((key) => page.node(key)).filter(Boolean)
+  const fills = placeAt(canvas, event, { page, nodes: mine })
+  if (fills?.fills) return { key: fills.parent, node: page.node(fills.parent), index: fills.index, box: fills.into, fills: true }
   const node = keys.map((key) => page.node(key)).find((one) => one && one.tag !== 'html' && takes(page.text, one) && !mine.some((other) => inside(one, other))) ?? page.body
   const [own, all] = [view.box(node.key), union(items.map((item) => view.box(item.key)))]
   // What is larger than the box lies over it.
@@ -325,15 +329,20 @@ function homeAt(canvas, event, items, moved) {
 }
 
 // enter puts free things, or copies of them, into a box of their page, and they stand where they were let go.
-function enter({ studio }, items, held, { key, node, far, copies }, names) {
+function enter({ studio }, items, held, { key, node, index = Infinity, fills = false, far, copies }, names) {
   const [{ frame, file, page }] = items
   const keys = items.map((item) => item.key)
   const draft = studio.board.draft()
   const made = copies ? copyOf(draft, file, keys) : keys
-  moveIn(draft, items[0], keys, key, Infinity, { made })
+  moveIn(draft, items[0], keys, key, index, { made })
   const to = node === page.body || node.tag === 'body' ? `out of ${studio.called({ page, node: items[0].node.parent })}` : `into ${studio.called({ page, node })}`
   const now = held.map((one, i) => ({ ...one, key: made[i] }))
-  return stand(studio, draft, frame, made, held.map(({ box }) => box && { x: box.x + far.x, y: box.y + far.y }), `${copies ? 'Copy' : 'Move'} ${names} ${to}`, now)
+  const title = `${copies ? 'Copy' : 'Move'} ${names} ${to}`
+  if (fills) {
+    for (const one of now) ground(draft, one)
+    return studio.commit(draft, title, { picks: made.map((one) => ({ frame: frame.id, key: one })) })
+  }
+  return stand(studio, draft, frame, made, held.map(({ box }) => box && { x: box.x + far.x, y: box.y + far.y }), title, now)
 }
 
 // moveAlong drags what stands in the flow of its page: a line says between which two it goes. Ctrl or Cmd
@@ -404,7 +413,8 @@ function takeOver(canvas, items, { frame, parent, index, boxes }, names, copies 
 }
 
 // placeAt is where in a page's flow a thing goes that is let go at the pointer: {frame, file, view, parent,
-// index, flow, kids, into, line}. moved are the nodes that are being moved, of page.
+// index, flow, kids, fills, into, line}, with fills for a slot of a copy, where all goes in the flow. moved are the nodes that are
+// being moved, of page.
 export function placeAt(canvas, event, { page: from = null, nodes: moved = [] } = {}) {
   const hit = canvas.at(event)
   const { frame, view, p } = hit
@@ -416,10 +426,18 @@ export function placeAt(canvas, event, { page: from = null, nodes: moved = [] } 
     const node = page.node(k)
     return node && !isMoved(node) && !isLocked(node) && takes(page.text, node)
   })
-  let node = (key && page.node(key)) || page.body
-  if (node === page.root || node.tag === 'html') node = page.body
-  // Near the edge of a box, along the way its neighbours go, the place is beside it.
-  while (node !== page.body && node.parent && node.parent !== page.root) {
+  const node = boxAt(canvas, view, (key && page.node(key)) || page.body, local)
+  const slot = holderOf(node) && slotAt(view, holderOf(node), local)?.node
+  return placeIn(canvas, frame, view, slot && !isMoved(slot) ? slot : node, local, isMoved)
+}
+
+// boxAt is the box that takes a thing at a point of it: near its edge, along the way its neighbours go, the place is beside it. A
+// copy with slots is one box.
+function boxAt(canvas, view, node, local) {
+  const { page } = view
+  if (node === page.root || node.tag === 'html') return page.body
+  while (node !== page.body && node.parent && node.parent !== page.root && !isFilledIn(node)) {
+    node = holderOf(node) ?? node
     const { along } = flowOf(view, node.parent.key)
     const box = view.box(node.key)
     const size = along === 'x' ? 'width' : 'height'
@@ -428,19 +446,20 @@ export function placeAt(canvas, event, { page: from = null, nodes: moved = [] } 
     if (at > edge && at < box[size] - edge) break
     node = node.parent
   }
-  return placeIn(canvas, frame, view, node, local, isMoved)
+  return node
 }
 
 function placeIn(canvas, frame, view, node, local, isMoved = () => false) {
   const { page } = view
   const kids = elements(node).filter((kid) => !isMoved(kid) && view.style(kid.key)?.display !== 'none' && !isFree(view, kid.key) && view.box(kid.key))
-  const box = view.box(node.key) ?? { x: 0, y: 0, width: frame.width, height: frame.height }
+  const fills = isFilledIn(node)
+  const box = (fills && slotBox(view, node)) || (view.box(node.key) ?? { x: 0, y: 0, width: frame.width, height: frame.height })
   const flow = flowOf(view, node.key)
   const spot = spotIn(box, kids.map((kid) => view.box(kid.key)), flow.along, flow.back, local)
   const all = elements(node)
   const index = !kids.length ? all.length : spot.index < kids.length ? all.indexOf(kids[spot.index]) : all.indexOf(kids.at(-1)) + 1
   const on = (b) => b && { ...b, x: b.x + frame.x, y: b.y + frame.y }
-  return { frame, file: frame.file, view, page, parent: node.key, index, flow, kids: kids.length, into: on(box), line: on(spot.line), local }
+  return { frame, file: frame.file, view, page, parent: node.key, index, flow, kids: kids.length, fills, into: on(box), line: on(spot.line), local }
 }
 
 // ---- picking by a drag
@@ -583,8 +602,9 @@ function putDown(canvas, hit, thing, at, title) {
   const spot = placeAt(canvas, { clientX: 0, clientY: 0, ...eventAt(canvas, hit.p) })
   if (!spot) return undefined
   const draft = studio.board.draft()
-  const made = write(draft, frame.file, spot.parent, spot.flow.kind === 'block' ? Infinity : spot.index, thing)
-  if (spot.flow.kind !== 'block') return studio.commit(draft, title, { picks: made.map((key) => ({ frame: frame.id, key })) })
+  const isLoose = spot.flow.kind === 'block' && !spot.fills
+  const made = write(draft, frame.file, spot.parent, isLoose ? Infinity : spot.index, thing)
+  if (!isLoose) return studio.commit(draft, title, { picks: made.map((key) => ({ frame: frame.id, key })) })
   studio.show(draft)
   const drawn = canvas.viewOf(frame.id)
   // What had a size where it was copied keeps it.
@@ -630,8 +650,8 @@ export function bring(canvas, event, thing, click) {
   })
 }
 
-// isOpen says that nothing lays out what a box holds: a thing stands there where it is put.
-const isOpen = (spot) => spot.flow.kind === 'block' && !spot.kids
+// isOpen says that nothing lays out what a box holds: a thing stands there where it is put. A slot does, as its component has it.
+const isOpen = (spot) => spot.flow.kind === 'block' && !spot.kids && !spot.fills
 
 // filled says that a thing takes the whole of the box it is let go in: a picture, in an empty one.
 const filled = (spot, thing) => !!thing.fill && isOpen(spot) && spot.parent !== spot.page.body.key

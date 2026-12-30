@@ -1,7 +1,7 @@
 // leaves.js: the pages of a board as a list over its layers: to go to one, to add, name, order and delete them, and to move
-// what is picked to another (doc/pages.js).
+// what is picked to another (doc/leaves.js).
 import { html, live, nothing } from '../~kit/html.js'
-import { addPage, dropPage, on, orderPages, pagesOf, renamePage, toPage } from '../doc/pages.js'
+import { addPage, dropPage, on, orderPages, pagesOf, renamePage, toPage } from '../doc/leaves.js'
 
 const titleOf = (studio, id) => pagesOf(studio.board).find((one) => one.id === id)?.title ?? 'The page'
 

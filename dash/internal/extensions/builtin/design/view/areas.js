@@ -1,9 +1,9 @@
-// areas.js: the sections of a board on the canvas (doc/pages.js): a quiet ground under some frames with its name over it. One is
+// areas.js: the sections of a board on the canvas (doc/leaves.js): a quiet ground under some frames with its name over it. One is
 // picked by its ground or its name, goes with what is in it, and is drawn, sized and named as a frame is.
 import { html, repeat } from '../~kit/html.js'
 import { touch, union } from '../~kit/snap.js'
 import { copyFrames } from '../doc/edit.js'
-import { addSection, dropSection, framesIn, nextTitle, roomAround, setSection } from '../doc/pages.js'
+import { addSection, dropSection, framesIn, nextTitle, roomAround, setSection } from '../doc/leaves.js'
 
 const HUES = 5 // the grounds take turns, so that two beside each other are told apart
 const AFAR = 0.3 // a zoom from which on the names of sections are what a board is read by

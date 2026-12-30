@@ -120,7 +120,7 @@ export class Draft {
     this.base = new Map(board.texts)
     this.texts = new Map()
     this.pages = new Map()
-    this.onto = board.onto ?? null // the page of the board that what is new comes onto (doc/pages.js)
+    this.onto = board.onto ?? null // the page of the board that what is new comes onto (doc/leaves.js)
     this.assets = [] // the paths of pictures and fonts written along the way
     this.gone = [] // those of such files that are to go
   }
@@ -243,8 +243,8 @@ export class Board {
     this.near = false // whether the board uses the design system, as its file was last read: that one's files are read then
     this.meets = false // whether they are read all the same (meetSystem)
     this.sizes = new Map() // the page of a component -> how large it is by itself, for one that has no frame yet (stood)
-    this.onto = null // the id of the page that somebody is on: what is new comes there (pages.js)
-    this.spread = Promise.resolve() // what brings a change of the design system to the project's other boards (spread.js)
+    this.onto = null // the id of the page that somebody is on: what is new comes there (leaves.js)
+    this.spread = Promise.resolve([]) // what brings a change of the design system to the project's other boards, and tells what was lost there (spread.js)
     this.over = null // the draft being shown, such as during a drag
     this.hand = false // whether something of it is held on the canvas
     this.turns = 0 // how often a file of it came to say something else
@@ -710,7 +710,7 @@ export class Board {
     const { bridge, name } = this
     const told = parts.map(([path, { before, now }]) => [PART.exec(path)[1], { was: before, now }])
     // What they do not get by it, as in a project that only reads, stays as it was there.
-    this.spread = this.spread.then(() => import('./spread.js')).then(({ spread }) => spread(bridge, name, new Map(told))).catch(() => {})
+    this.spread = this.spread.then(() => import('./spread.js')).then(({ spread }) => spread(bridge, name, new Map(told))).catch(() => [])
   }
 
   // toTrash takes a file of a step that is no text out of the folder, and fromTrash puts it back. One that

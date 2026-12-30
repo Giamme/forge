@@ -5,7 +5,7 @@ import * as css from './css.js'
 import { calledFrame } from './components.js'
 import { nameOf } from './edit.js'
 import { Page, attr, isText, texts, value, walk } from './markup.js'
-import { pageOf, pagesOf, sectionsOf } from './pages.js'
+import { pageOf, pagesOf, sectionsOf } from './leaves.js'
 import { clip } from './text.js'
 
 const MOST = 40 // of what is said of one page

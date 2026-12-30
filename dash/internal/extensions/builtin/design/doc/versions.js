@@ -2,7 +2,7 @@
 // are what the board itself is made of. What the design system says, the notes and the pictures are not in it: those are as they
 // are now. A version is no step of the board. It stands aside, and is read when somebody asks for it.
 import { at as placed, Board, isAside, isShared, slug, unique } from './board.js'
-import { pageOf, pagesOf } from './pages.js'
+import { pageOf, pagesOf } from './leaves.js'
 
 const FILE = /^versions\/[^/]+\.json$/
 const LARGEST = 2_000_000 // characters: the app reads no larger file as text

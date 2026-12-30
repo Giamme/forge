@@ -1,8 +1,10 @@
 // words.js: a board as an AI reads it: what is on it, what a frame holds, what dresses an element and what the
 // check finds. Each line begins with what to call the thing by in the next tool call.
-import { flowOf } from '../doc/box.js'
+import { rgba } from '../~kit/controls.js'
 import { SYSTEM } from '../doc/board.js'
+import { flowOf } from '../doc/box.js'
 import { componentsOf, copiesOf, nameIn } from '../doc/components.js'
+import { contractOf } from '../doc/contract.js'
 import { labelOf, linksOf, locksOf, nameOf, refOf } from '../doc/edit.js'
 import { facesSay, fontsOf, looseFonts } from '../doc/fonts.js'
 import { columnsOf, gridOf } from '../doc/grid.js'
@@ -11,11 +13,13 @@ import { componentOf, rootOf } from '../doc/home.js'
 import { ownOf, turnOf } from '../doc/lean.js'
 import { classes, decode, elements, isText, texts, value } from '../doc/markup.js'
 import { notesOf } from '../doc/notes.js'
-import { framesIn, on, pageOf, pagesOf, sectionsOf } from '../doc/pages.js'
+import { framesIn, on, pageOf, pagesOf, sectionsOf } from '../doc/leaves.js'
+import { calledLost } from '../doc/says.js'
 import { rulesOf, selectorOf } from '../doc/style.js'
-import { rawColors, tokensOf, usesOf } from '../doc/tokens.js'
+import { tokensOf, usesOf } from '../doc/tokens.js'
+import { spelled } from '../doc/values.js'
 import { variantRules } from '../doc/variants.js'
-import { elsewhere } from '../doc/within.js'
+import { elsewhere, whenSays } from '../doc/within.js'
 import { missing } from '../view/fonts.js'
 import { leadsTo } from '../view/frame.js'
 import { copySay, guiseSay, variantsSay } from './variants.js'
@@ -32,6 +36,16 @@ const SORTS = { picture: 'a picture', field: 'a field', icon: 'an icon' }
 export function lostSay(name, lost) {
   const said = [...new Set(lost.map(({ sort, said: html }) => (sort === 'words' ? quoted(decode(html.replace(/<[^>]*>/g, ''))) : SORTS[sort])))]
   return said.length ? `${name} has no place for ${said.slice(0, 8).join(', ')}${said.length > 8 ? ` and ${said.length - 8} more` : ''}, so that is gone from there. undo takes it back.` : ''
+}
+
+// goneSay tells what copies said of their own that their component has no place for since it changed (doc/keeping.js).
+// away is the same on the project's other boards, of a component of the design system.
+export function goneSay(board, { lost = [], away = [] }) {
+  const there = away.map(({ title, lost: all }) => `${[...new Set(all.map(calledLost))].slice(0, 8).join(', ')} on the board ${title}`).join('; ')
+  if (!lost.length) return there && `The component has no place any more for what copies of it said on other boards: ${there}. Undo does not bring that back there: tell the user.`
+  const frames = (file) => board.frames.filter((frame) => frame.file === file).map(({ id }) => id).join(' and ') || file
+  const said = [...Map.groupBy(lost, ({ file }) => file)].map(([file, all]) => `${[...new Set(all.map(calledLost))].slice(0, 8).join(', ')} on ${frames(file)}`)
+  return `The component has no place any more for what copies of it said: ${said.join('; ')}. That is gone from there: undo takes it back.${there ? ` On other boards, too, where undo does not bring it back: ${there}.` : ''}`
 }
 
 const PIXELS = /^(-?[\d.]+)px$/
@@ -176,7 +190,7 @@ export function dressOf(view, node, { board = null } = {}) {
   const rules = rulesOf(view, node.key)
   for (const entry of rules) {
     const decls = entry.rule.items.filter((item) => item.kind === 'decl').map((d) => `${d.name}: ${d.value}${d.important ? ' !important' : ''}`)
-    const when = entry.inline ? '' : whenSay(entry.rule)
+    const when = entry.inline ? '' : [whenSay(entry.rule), ...whenSays(entry)].filter(Boolean).join(', ')
     if (entry.inline) lines.push(`  its style attribute { ${decls.join('; ')} }`)
     else lines.push(`  ${entry.sheet.path ?? 'the page'}${when ? `, ${when}` : ''}: ${tidy(selectorOf(entry.rule))} { ${clip(decls.join('; '), 600)} }${entry.count > 1 ? `, for ${entry.count} elements` : ''}`)
   }
@@ -272,7 +286,9 @@ export function overview(board, { open = false, library = null } = {}) {
   const components = componentsOf(board)
   const about = ({ name }) => {
     const variants = variantsSay(board, name)
-    return `${count(copiesOf(board, name).length, 'copy', 'copies')}${variants ? `; variants: ${variants}` : ''}`
+    const { about: is, status, instead } = contractOf(board, name)
+    const said = [is && clip(tidy(is), 120), status === 'outdated' ? `outdated${instead ? `: use ${instead}` : ''}` : status === 'draft' ? 'a draft' : ''].filter(Boolean)
+    return `${count(copiesOf(board, name).length, 'copy', 'copies')}${variants ? `; variants: ${variants}` : ''}${said.map((one) => `; ${one}`).join('')}`
   }
   lines.push('', components.length ? `Components: ${components.map((one) => `${one.name} (${one.system ? 'design system; ' : ''}${about(one)})`).join(', ')}` : 'No components yet.')
   const tokens = tokensOf(board)
@@ -301,23 +317,46 @@ export function tokensSay(board, only = null) {
   else for (const [kind, all] of Map.groupBy(list, (token) => token.kind)) lines.push('', `${KINDS[kind] ?? kind}:`, ...all.map(told))
   const fonts = fontsSay(board)
   if (fonts.length) lines.push('', ...fonts)
-  const raw = rawColors(board)
-  if (raw.length) lines.push('', `Colours written out where a token should be: ${raw.slice(0, 20).map(({ color, n, token }) => `${color} (${n}${token ? `, the value of ${token}` : ''})`).join(', ')}. set_tokens names them, with name_colors.`)
+  const raw = spelled(board, rgba)
+  const saysRaw = ({ said, n, how, token }) => `${said.join(' = ')} (${n}${how === 'is' ? `, the value of ${token}` : how === 'near' ? `, nearly ${token}` : ''})`
+  if (raw.length) lines.push('', `Colours written out where a token should be: ${raw.slice(0, 20).map(saysRaw).join(', ')}${raw.length > 20 ? ` and ${raw.length - 20} more` : ''}. set_tokens names them, with name_colors.`)
   return lines.join('\n')
 }
 
 // ---- the check
 
-// problemsSay lists what the check found, the grave ones first.
-export function problemsSay(found, views, { most = 40 } = {}) {
-  const list = [...found].sort((a, b) => Number(b.grave) - Number(a.grave))
-  const lines = list.slice(0, most).map((one) => {
-    const page = views.get(one.frame)?.page
-    const refs = one.keys.map((key) => page?.node(key)).filter(Boolean).map((node) => refOf(page, node))
-    const where = [one.frame, refs.slice(0, 4).join(', ') + (refs.length > 4 ? ` and ${refs.length - 4} more` : '')].filter(Boolean).join(' ')
-    return `- ${where ? `${where}: ` : ''}${one.title}. ${one.text}`
-  })
-  if (list.length > most) lines.push(`… and ${list.length - most} more.`)
+const ROOM = 7000 // characters that a list of problems takes at most
+
+const some = (names, n = 4) => (names.length > n ? `${names.slice(0, n).join(', ')} and ${names.length - n} more` : names.join(', '))
+// aboutWhat calls the things that something was found of: by their selectors on the page as it is drawn, or by their files.
+function aboutWhat({ frame, keys, at, as }, pages, frameOf) {
+  const page = pages.get(frame)
+  const refs = (keys ?? []).map((key) => page?.node(key)).filter(Boolean).map((node) => refOf(page, node))
+  const places = (at ?? []).map(({ file, selector }) => `${frameOf.get(file) ?? file}${selector ? ` ${tidy(selector)}` : ''}`)
+  return [refs.length ? some(refs) : some([...new Set(places)]), as].filter(Boolean).join(', ')
+}
+function problemSay(same) {
+  const [{ one, what }] = same
+  const frames = [...new Set(same.map(({ one: { frame } }) => frame).filter(Boolean))]
+  const where = frames.length > 1 ? `${what ? `${what}, ` : ''}on ${some(frames, 6)}` : [frames[0], what].filter(Boolean).join(' ')
+  return `- ${where ? `${where}: ` : ''}${one.title}. ${one.text}${one.mend ? ` Mend: ${one.mend.title}.` : ''} [${one.id}]`
+}
+
+// problemsSay lists what the check found, the grave ones first, each with its name for mend, pages are the drawn ones by their
+// frames. What is the same on several frames is said once, with all of them.
+export function problemsSay(found, pages, { most = 40, more = 'ask with frame for those of one frame' } = {}) {
+  const frameOf = new Map([...pages].reverse().map(([id, page]) => [page.path, id]))
+  const told = found.map((one) => ({ one, what: aboutWhat(one, pages, frameOf) }))
+  const list = [...Map.groupBy(told, ({ one, what }) => `${one.id} ${what} ${one.title} ${one.text}`).values()].sort(([a], [b]) => Number(b.one.grave) - Number(a.one.grave))
+  const lines = []
+  let room = ROOM
+  for (const line of list.slice(0, most).map(problemSay)) {
+    room -= line.length
+    if (room < 0 && lines.length) break
+    lines.push(line)
+  }
+  const left = list.length - lines.length
+  if (left > 0) lines.push(`${left} more: ${more}.`)
   return lines.join('\n')
 }
 

@@ -1,7 +1,7 @@
 // The pages of a board and the sections on them, as board.json has them.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { addFrame, copyFrame, setHeight, spotFor } from '../../../internal/extensions/builtin/design/doc/edit.js'
-import { addPage, addSection, dropPage, dropSection, framesIn, moveSection, on, orderPages, pageOf, pagesOf, renamePage, roomAround, sectionOf, sectionsOf, setSection, toPage } from '../../../internal/extensions/builtin/design/doc/pages.js'
+import { addPage, addSection, dropPage, dropSection, framesIn, moveSection, on, orderPages, pageOf, pagesOf, renamePage, roomAround, sectionOf, sectionsOf, setSection, toPage } from '../../../internal/extensions/builtin/design/doc/leaves.js'
 import { deskOf, drawsInJsdom } from './design-desk.js'
 import { boardOf } from './drawn-frame.js'
 

@@ -13,7 +13,7 @@ import { FONT } from './doc/fonts.js'
 import { boardIn } from './doc/goal.js'
 import { gridOf } from './doc/grid.js'
 import { libraryOf } from './doc/library.js'
-import { framesIn } from './doc/pages.js'
+import { framesIn } from './doc/leaves.js'
 import { SCREENS } from './doc/sizes.js'
 import { Assets } from './view/assets.js'
 import { Boards } from './view/boards.js'
@@ -74,7 +74,7 @@ Object.assign(canvas, {
   onnote: (id) => notes.open(id),
   onpin: (spot) => notes.begin(spot),
   onpicture: (one) => swapPicture(studio, one),
-  onswap: (anchor) => swap.open(anchor),
+  onswap: (anchor, items) => swap.open(anchor, items),
   onpictures: (files, event) => placePictures(studio, files, event),
   onrename: (one) => {
     show('layers')

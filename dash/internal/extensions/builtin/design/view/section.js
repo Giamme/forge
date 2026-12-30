@@ -1,6 +1,6 @@
 // section.js: the right pane while sections are picked: what one is called and for, where it is, and what is in it.
 import { html, live, nothing, typing } from '../~kit/html.js'
-import { framesIn, LEAST, moveSection, setSection } from '../doc/pages.js'
+import { framesIn, LEAST, moveSection, setSection } from '../doc/leaves.js'
 import { rename } from './areas.js'
 import { command } from './commands.js'
 import { frameIcon } from './layers.js'

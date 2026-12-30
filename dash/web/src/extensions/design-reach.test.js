@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { Board } from '../../../internal/extensions/builtin/design/doc/board.js'
 import { value, walk } from '../../../internal/extensions/builtin/design/doc/markup.js'
+import { media } from '../../../internal/extensions/builtin/design/doc/css.js'
 import { limitOf, reachOf, reachTo, saysReach, windowOf } from '../../../internal/extensions/builtin/design/doc/reach.js'
 import { addCss, ownRule, rulesOf, said, setStyle, unsaid } from '../../../internal/extensions/builtin/design/doc/style.js'
 import { ofAll, sweep } from '../../../internal/extensions/builtin/design/doc/within.js'
@@ -67,7 +68,22 @@ describe('how far a change goes', () => {
   it('is read from a condition that asks for a width and nothing else', () => {
     expect(['(max-width: 768px)', 'screen and (max-width: 40em)', '(width <= 640px)', '(width<640px)'].map(limitOf)).toEqual([{ most: 768 }, { most: 640 }, { most: 640 }, { most: 639.98 }])
     expect(['(min-width: 64rem)', '(width > 480px)'].map(limitOf)).toEqual([{ least: 1024 }, { least: 480.02 }])
-    expect(['', 'print', '(orientation: landscape)', '(min-width: 1px) and (max-width: 9px)', '(prefers-color-scheme: dark)', '(max-height: 9px)'].map(limitOf)).toEqual(Array(6).fill(null))
+    expect(['', 'print', '(orientation: landscape)', '(min-width: 9px) and (max-width: 1px)', '(prefers-color-scheme: dark)', '(max-height: 9px)', '(max-width: 9px), print', 'not all', '(min-width: 50vw)'].map(limitOf)).toEqual(Array(9).fill(null))
+  })
+
+  it.each([
+    ['(min-width: 640px) and (max-width: 1023px)', { least: 640, most: 1023 }],
+    ['(400px <= width < 900px)', { least: 400, most: 899.98 }],
+    ['(width >= 40rem)', { least: 640 }],
+    ['(48rem > width)', { most: 767.98 }],
+    ['not all and (min-width: 768px)', { most: 767.98 }],
+    ['not (max-width: 600px)', { least: 600.02 }],
+    ['(min-width: calc(40rem + 1px))', { least: 641 }],
+    ['(min-width: 640px)and (min-width: 768px)', { least: 768 }],
+  ])('is read from %s, too', (query, limit) => {
+    expect(limitOf(query)).toEqual(limit)
+    // At its edge a browser would say the same.
+    for (const [width, isIn] of [[limit.least, true], [limit.least - 0.05, false], [limit.most, true], [limit.most + 0.05, false]]) if (width) expect(media(query, { width, height: 800 })).toBe(isIn)
   })
 
   it('is every size on the first frame of a page, and on one that is as wide', async () => {
@@ -191,7 +207,7 @@ describe('a change on a narrower frame', () => {
     // A page that begins with the phone: the rule for every size is seen only there.
     await open('<p id="p" class="card">Hi</p>', '      .card { width: 100%; color: red; }\n      @media (min-width: 640px) { .card { width: 384px; } }\n')
     await change(390, 'p', { width: '90%', color: 'blue' })
-    expect(css()).toBe('.card { width: 90%; color: red; }\n@media (min-width: 640px) { .card { width: 384px; } }\n@media (max-width: 768px) {\n  .card {\n    color: blue;\n  }\n}\n')
+    expect(css()).toBe('.card { width: 90%; color: red; }\n@media (min-width: 640px) { .card { width: 384px; } }\n@media (max-width: 639.98px) {\n  .card {\n    color: blue;\n  }\n}\n')
     // Begun on the phone, a wider frame says what holds from a width on.
     await open('<p id="p" class="card">Hi</p>', '      .card { color: red; }\n', [390, 1280])
     await change(1280, 'p', { color: 'blue' })
