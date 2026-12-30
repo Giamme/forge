@@ -214,6 +214,7 @@ async function bytes(studio, kind) {
   const title = scene.title ?? wordsOf(name)
   await studio.builder.ready(scene)
   if (kind === 'stl') return stlOf(scene, studio.builder, { title })
+  await studio.coats.packed(scene)
   return glbOf(scene, studio.builder, { title, stamp: stampFor(text, folder), pictures: await picturesOf(scene, (path) => studio.library.bytes(path)) })
 }
 

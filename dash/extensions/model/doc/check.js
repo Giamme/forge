@@ -112,7 +112,7 @@ export function check(scene, builder, missing = []) {
     if (['group', 'join'].includes(kindOf(object)) && !object.children?.length) say('empty', [object.name], `${object.name} is a group with nothing in it.`)
     return !object.join
   })
-  for (const { name, why } of missing) say('broken', usersOf(scene, name), `The material ${name} shows without its picture: ${why}.`)
+  for (const { name, why, object } of missing) say('broken', object ? [name] : usersOf(scene, name), object ? `${name} shows without its paint: ${why}.` : `The material ${name} shows without its picture: ${why}.`)
   if (isNothing(whole)) return [...out, ...clipsOf(scene)]
   if (long > 1000 || long < 0.002) say('size', [], `The model is ${metres(long)} long. All is measured in metres.`)
 

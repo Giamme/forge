@@ -144,6 +144,6 @@ function holding({ from }, held) {
 
 // buffersOf are the arrays of what was made, to hand them to another thread without a copy.
 export function buffersOf({ mesh, packed, forms, skin }) {
-  const all = [mesh.positions, mesh.normals, mesh.uvs, mesh.index, mesh.from, mesh.colours, packed.points, packed.starts, packed.corners, packed.uvs, skin?.joints, skin?.weights, ...Object.values(forms ?? {}).flatMap((one) => [one.positions, one.normals])]
+  const all = [mesh.positions, mesh.normals, mesh.uvs, mesh.index, mesh.from, mesh.faces, mesh.colours, packed.points, packed.starts, packed.corners, packed.uvs, skin?.joints, skin?.weights, ...Object.values(forms ?? {}).flatMap((one) => [one.positions, one.normals])]
   return [...new Set(all.filter(Boolean).map((one) => one.buffer))]
 }

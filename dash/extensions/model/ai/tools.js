@@ -58,9 +58,10 @@ export function toolsOf(desk, { picture, starter, shown }) {
   }
 
   // taken is a sheet of pictures of a scene, or null where there is no WebGL to take them with.
-  async function taken({ painter, builder, pictures }, scene, shots, how) {
+  async function taken({ painter, builder, pictures, coats }, scene, shots, how) {
     if (!painter) return null
     await pictures.ready(scene)
+    await coats.ready(scene)
     return sheet({ painter, builder, pictures }, scene, shots, how)
   }
   const blind = (bench) => (bench.painter ? '' : 'There is no picture: this window has no WebGL.')
@@ -648,6 +649,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
         let what
         if (as === 'glb') {
           const pictures = await picturesOf(scene, (one) => bench.library.bytes(one))
+          await bench.coats.packed(scene)
           bytes = glbOf(scene, bench.builder, { title, pictures, stamp: stampFor(text, folder) })
           what = `a binary glTF 2.0 that browsers, game engines and other modellers open, with its objects by name${clips.length ? ` and ${clips.length === 1 ? 'the clip' : 'the clips'} ${listed(clips)}` : ''}`
         } else if (as === 'stl') {
@@ -657,6 +659,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
           const [wide, high] = [width ?? 480, height ?? 360]
           if (Math.max(wide, high) > WIDEST) throw new Error(`A picture that moves is at most ${WIDEST} pixels wide and high.`)
           await bench.pictures.ready(scene)
+          await bench.coats.ready(scene)
           bytes = (await filmed(bench, scene, { clip: moves, from: from().view, width: wide, height: high, clear, room: roomFor(scene.world) })).data
           const moments = momentsOf(moves && scene.clips[moves])
           const others = clip === undefined && !round ? clips.slice(1) : []

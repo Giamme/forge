@@ -12,7 +12,8 @@
 //   marks    { name: a number from 0 to 1 a point }: masks, and what a brush or a bone holds of it
 //
 // A mesh is { positions, normals, uvs, index, runs, from }: flat arrays, three corners a triangle, runs of triangles
-// { start, count, material } that are made of one material each, and for each corner the point of the body it came from.
+// { start, count, material } that are made of one material each, and for each corner the point of the body it came from,
+// and for each triangle its face.
 import earcut from '../vendor/earcut.js'
 import { RAD, boxOf, cross, distance, dot, length, sub, unit } from './vec.js'
 
@@ -219,14 +220,19 @@ export function finish(of, material = null, rest = of) {
   faces.forEach((face, f) => {
     if (length(still[f]) < 1e-14) return // a face with no area draws nothing
     const look = of.looks?.[f] ?? material
-    const list = byLook.get(look) ?? byLook.set(look, []).get(look)
-    for (const i of triangles(rest.points, face)) list.push(vertex(f, i))
+    const { list, whose } = byLook.get(look) ?? byLook.set(look, { list: [], whose: [] }).get(look)
+    triangles(rest.points, face).forEach((i, n) => {
+      list.push(vertex(f, i))
+      if (n % 3 === 0) whose.push(f)
+    })
   })
   const runs = []
   const index = []
-  for (const [look, list] of byLook) {
+  const own = []
+  for (const [look, { list, whose }] of byLook) {
     runs.push({ start: index.length, count: list.length, material: look })
     for (const i of list) index.push(i)
+    for (const f of whose) own.push(f)
   }
   return {
     positions: new Float32Array(positions),
@@ -235,6 +241,7 @@ export function finish(of, material = null, rest = of) {
     index: new Uint32Array(index),
     runs,
     from: new Uint32Array(from),
+    faces: new Uint32Array(own),
     ...(colours ? { colours: new Float32Array(colours) } : {}),
   }
 }

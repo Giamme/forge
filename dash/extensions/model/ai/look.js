@@ -37,7 +37,7 @@ export function sheet({ painter, builder, pictures }, scene, shots, { mode = 'ma
     paper.fillStyle = room.ink
     paper.fillRect(0, 0, canvas.width, canvas.height)
   }
-  const world = new World(builder, { patch: painter.patch, picture: (map) => pictures.texture(map) })
+  const world = new World(builder, { patch: painter.patch, picture: (...of) => pictures.texture(...of) })
   const worn = { ...painter.colours }
   Object.assign(painter.colours, room)
   try {

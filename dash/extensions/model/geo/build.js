@@ -51,7 +51,7 @@ const MORE = 1.25 // times as many before it looks again what can go
 export const shapeKey = (object) => JSON.stringify([object.shape, filled(SHAPES[object.shape].fields, object), object.modifiers ?? 0, object.origin ?? 0])
 
 const sum = (list) => list.reduce((all, one) => all + (one?.byteLength ?? 0), 0)
-const bytesOf = ({ mesh, packed, forms }) => sum(['positions', 'normals', 'uvs', 'colours', 'index', 'from'].map((key) => mesh[key])) + sum(packed ? [packed.points, packed.corners, packed.uvs] : []) + sum(Object.values(forms ?? {}).flatMap((one) => [one.positions, one.normals]))
+const bytesOf = ({ mesh, packed, forms }) => sum(['positions', 'normals', 'uvs', 'colours', 'index', 'from', 'faces'].map((key) => mesh[key])) + sum(packed ? [packed.points, packed.corners, packed.uvs] : []) + sum(Object.values(forms ?? {}).flatMap((one) => [one.positions, one.normals]))
 
 // said are the changes of an object, each with all its fields.
 export const saidOf = (changes = []) => changes.map((one) => ({ kind: one.kind, ...filled(CHANGES[one.kind].fields, one) }))

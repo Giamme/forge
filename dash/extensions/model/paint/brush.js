@@ -176,7 +176,7 @@ function put(to, at, [low, top], a, b, c, d) {
 }
 
 // beneath is what lies under all layers: the numbers of a material, and its pictures as they lie on the body.
-function beneath({ color, roughness, metalness, glow, opacity, maps = {}, repeat = [1, 1], offset = [0, 0], turn = 0, heightScale = 0, normalScale = 1, colours = false }, { ground, spots, tile, pictures }) {
+function beneath({ color, roughness, metalness, glow, opacity, maps = {}, repeat = [1, 1], offset = [0, 0], turn = 0, heightScale = 0, normalScale = 1, colours = false }, { ground, tile, pictures }) {
   const own = Object.fromEntries(Object.entries(maps).filter(([, name]) => pictures[name]).map(([key, name]) => [key, pictures[name]]))
   const some = Object.keys(own).length > 0
   const [cos, sin] = [Math.cos(turn * RAD), Math.sin(turn * RAD)]
@@ -201,7 +201,8 @@ function beneath({ color, roughness, metalness, glow, opacity, maps = {}, repeat
       state.eb[i] = glow[2]
       if (tilts) for (let k = 0; k < 3; k++) tilts[(bit.from + i) * 3 + k] = bit.looks[i * 3 + k]
       if (!some && !colours) continue
-      let [u, v] = [0, 0]
+      let u
+      let v
       if (tile) [u, v] = [bit.at[i * 3] / tile, bit.at[i * 3 + 1] / tile]
       else {
         const t = bit.tri[i] * 3
@@ -216,8 +217,8 @@ function beneath({ color, roughness, metalness, glow, opacity, maps = {}, repeat
         if (!some) continue
         const x = (mesh.uvs[a * 2] * p + mesh.uvs[b * 2] * q + mesh.uvs[c * 2] * r) * repeat[0]
         const y = (mesh.uvs[a * 2 + 1] * p + mesh.uvs[b * 2 + 1] * q + mesh.uvs[c * 2 + 1] * r) * repeat[1]
-        u = x * cos - y * sin + offset[0]
-        v = x * sin + y * cos + offset[1]
+        u = x * cos + y * sin + offset[0]
+        v = y * cos - x * sin + offset[1]
       }
       if (own.colour) {
         sample(own.colour, u, v)
@@ -618,8 +619,8 @@ function tilted(ground, spots, high, tilts) {
       const own = high[n]
       let hu
       let hv
-      let nx = 0
-      let ny = 0
+      let nx
+      let ny
       let nz = 1
       if (flat) {
         const row = y * size
@@ -731,4 +732,10 @@ function spread(map, { size, of }) {
       if (there) there[c] = 1
     }
   }
+}
+
+// memoryOf are the arrays of what was made, to hand them to another thread without a copy.
+export function memoryOf({ mesh, was, maps }) {
+  const all = [was, ...(mesh ? ['positions', 'normals', 'uvs', 'index', 'from', 'faces', 'colours'].map((key) => mesh[key]) : []), ...(maps ? ['colour', 'normal', 'rough', 'glow'].map((key) => maps[key]) : [])]
+  return [...new Set(all.filter(Boolean).map((one) => one.buffer))]
 }

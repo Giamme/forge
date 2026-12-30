@@ -13,6 +13,7 @@ import { Bench } from '../geo/bench.js'
 import { Builder } from '../geo/build.js'
 import { clamp } from '../geo/vec.js'
 import { Shelf } from '../in/files.js'
+import { Coats, Hands } from '../paint/coats.js'
 import { Pictures } from './pictures.js'
 import { soon } from './soon.js'
 
@@ -48,6 +49,8 @@ export class Studio {
       changed: (name) => this.built(name),
     })
     this.pictures = new Pictures((path) => this.library.bytes(path), () => this.built()) // those on materials
+    this.hands = new Hands(() => bridge.worker('./paint/worker.js', { name: 'paint' }))
+    this.coats = new Coats(this.builder, { bytesOf: (path) => this.library.bytes(path), make: this.hands.make, changed: () => this.built(), quick: true })
     // How a person likes the page; it is kept.
     this.tool = 'move'
     this.mode = 'material'
@@ -141,7 +144,8 @@ export class Studio {
   forget(paths) {
     const bodies = this.shelf.forget(paths)
     if (bodies) this.builder.forget()
-    if (this.pictures.forget(paths) || bodies) this.stage?.update()
+    const [pictures, coats] = [this.pictures.forget(paths), this.coats.forget(paths)]
+    if (pictures || coats || bodies) this.stage?.update()
   }
 
   // reload takes in what changed in the project's files. paths are those that are known to have: a project may hold more
@@ -200,6 +204,7 @@ export class Studio {
     this.marked = new Set([doc.one?.path ?? doc.folder].filter((path) => this.library.model(path)))
     this.pictures.clear()
     this.builder.begin()
+    this.coats.begin()
     this.stage?.begin(doc)
     this.draw()
     this.tellPicked()
