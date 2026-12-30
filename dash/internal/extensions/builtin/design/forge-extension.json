@@ -221,6 +221,30 @@
         "user.name"
       ],
       "cwd": "project"
+    },
+    "print": {
+      "title": "Print frames of a board into a PDF",
+      "run": [
+        "forge",
+        "dash",
+        "board",
+        "shot",
+        "{board}",
+        "--pdf",
+        "--frames={frames}",
+        "--out=-"
+      ],
+      "fields": {
+        "board": {
+          "title": "The board's folder",
+          "pattern": "^design/(boards/[a-z0-9][a-z0-9-]{0,63}|system)$"
+        },
+        "frames": {
+          "title": "Which frames, with commas between",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}(,[a-z0-9][a-z0-9-]{0,63})*$"
+        }
+      },
+      "cwd": "project"
     }
   },
   "capabilities": [

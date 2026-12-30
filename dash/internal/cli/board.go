@@ -35,6 +35,8 @@ func board(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	case "shot":
 		takes["out"] = true
 		takes["scale"] = true
+		takes["frames"] = true
+		bare["pdf"] = true
 	}
 	flags, positional, err := options(args[1:], takes, bare)
 	if err != nil {
@@ -77,8 +79,16 @@ func board(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		}
 		return c.checkBoards(positional)
 	case "shot":
-		if len(positional) != 2 {
+		pdf := flags["pdf"] == "true"
+		switch {
+		case !pdf && len(positional) != 2:
 			return usageError(stderr, "board shot takes a board's folder and a frame's id")
+		case pdf && len(positional) == 0:
+			return usageError(stderr, "board shot --pdf takes a board's folder, and the ids of its frames or none for all")
+		case !pdf && flags["frames"] != "":
+			return usageError(stderr, "--frames is for --pdf: a picture is of one frame")
+		case pdf && flags["scale"] != "":
+			return usageError(stderr, "a PDF has no --scale: it is as large as its frames, and sharp at any size")
 		}
 		scale := 1.0
 		if s := flags["scale"]; s != "" {
@@ -90,6 +100,13 @@ func board(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		defer stop()
 		ctx, cancel := context.WithTimeout(ctx, shotTimeout)
 		defer cancel()
+		if pdf {
+			frames := positional[1:]
+			if flags["frames"] != "" {
+				frames = append(frames, strings.Split(flags["frames"], ",")...)
+			}
+			return c.pdf(ctx, boardDir(positional[0]), frames, flags["out"])
+		}
 		return c.shot(ctx, boardDir(positional[0]), positional[1], flags["out"], scale)
 	}
 	return usageError(stderr, "unknown board command: %s", verb)
@@ -179,6 +196,39 @@ func (c *extCmd) checkBoards(paths []string) int {
 		c.emit(results)
 	}
 	return code
+}
+
+// pdf prints frames into one file; "-" gives the file itself on the standard output and leaves none.
+func (c *extCmd) pdf(ctx context.Context, dir string, frames []string, out string) int {
+	gives := out == "-"
+	if gives {
+		work, err := os.MkdirTemp("", "forge-pdf-")
+		if err != nil {
+			return c.fail(launcher.ExitState, "%v", err)
+		}
+		defer os.RemoveAll(work)
+		out = filepath.Join(work, "board.pdf")
+	}
+	paper, err := boards.PDF(ctx, browser.This(runtime.GOOS), dir, frames, out)
+	if err != nil {
+		return c.fail(launcher.ExitState, "%v", err)
+	}
+	if gives {
+		data, err := os.ReadFile(out)
+		if err == nil {
+			_, err = c.stdout.Write(data)
+		}
+		if err != nil {
+			return c.fail(launcher.ExitState, "%v", err)
+		}
+		return launcher.ExitOK
+	}
+	if c.json {
+		c.emit(paper)
+		return launcher.ExitOK
+	}
+	fmt.Fprintf(c.stdout, "Wrote %s: %s, a sheet for each, printed by %s.\n", paper.File, strings.Join(paper.Frames, ", "), paper.Browser)
+	return launcher.ExitOK
 }
 
 func (c *extCmd) shot(ctx context.Context, dir, frame, out string, scale float64) int {

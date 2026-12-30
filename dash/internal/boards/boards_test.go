@@ -376,7 +376,7 @@ func TestAVersionThisAppDoesNotKnowSaysSo(t *testing.T) {
 }
 
 // fakeBrowser is a program that stands in for Chrome: it writes its arguments beside it and copies a
-// picture to where --screenshot asks.
+// picture to where --screenshot asks, or keeps the page that is to be printed.
 func fakeBrowser(t *testing.T) (string, string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -388,7 +388,7 @@ func fakeBrowser(t *testing.T) (string, string) {
 	dir := t.TempDir()
 	write(t, dir, "picture.png", "\x89PNG\r\n\x1a\nstand-in")
 	args := filepath.Join(dir, "args.txt")
-	script := "#!/bin/sh\nhere=\"${0%/*}\"\nfor a in \"$@\"; do echo \"$a\" >> \"$here/args.txt\"; case \"$a\" in --screenshot=*) cp \"$here/picture.png\" \"${a#--screenshot=}\";; esac; done\n"
+	script := "#!/bin/sh\nhere=\"${0%/*}\"\nfor a in \"$@\"; do echo \"$a\" >> \"$here/args.txt\"; case \"$a\" in --screenshot=*) cp \"$here/picture.png\" \"${a#--screenshot=}\";; --print-to-pdf=*) cp \"$(dirname \"${a#--print-to-pdf=}\")/sheets.html\" \"$here/sheets.html\"; echo %PDF > \"${a#--print-to-pdf=}\";; esac; done\n"
 	program := filepath.Join(dir, "chrome")
 	if err := os.WriteFile(program, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
@@ -472,6 +472,42 @@ func TestAShotDrawsTheFrameAtItsSizeWithNoNetwork(t *testing.T) {
 		t.Error("a .gitignore in a folder that is not the board's")
 	}
 	if _, err := Shot(context.Background(), machine(program), dir, "cart", "", 1); err == nil || !strings.Contains(err.Error(), "[home]") {
+		t.Errorf("an unknown frame: %v", err)
+	}
+}
+
+func TestAPDFHasASheetOfItsSizeForEachFrame(t *testing.T) {
+	program, argsFile := fakeBrowser(t)
+	dir, _, err := New(filepath.Join(t.TempDir(), "design", "boards"), "Phone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, dir, "frames/a b.html", "<p>A</p>")
+	write(t, dir, "components/button.html", "<a>Go</a>")
+	write(t, dir, BoardName, `{"forge_design_board": 1, "name": "Phone", "frames": [
+	  {"id": "home", "title": "Home", "file": "frames/home.html", "x": 0, "y": 0, "width": 390, "height": 844},
+	  {"id": "ab", "title": "A b", "file": "frames/a b.html", "x": 0, "y": 0, "width": 1280, "height": 800},
+	  {"id": "button", "title": "Button", "file": "components/button.html", "x": 0, "y": 0, "width": 100, "height": 40}]}`)
+	paper, err := PDF(context.Background(), machine(program), dir, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if paper.File != filepath.Join(dir, ShotsDir, "phone.pdf") || fmt.Sprint(paper.Frames) != "[home ab]" {
+		t.Errorf("paper %+v", paper)
+	}
+	page, _ := os.ReadFile(filepath.Join(filepath.Dir(argsFile), "sheets.html"))
+	for _, want := range []string{"@page s0 { size: 390px 844px; margin: 0 }", "@page s1 { size: 1280px 800px; margin: 0 }", `<iframe width="1280" height="800" src="file:///`, "/frames/a%20b.html\""} {
+		if !strings.Contains(string(page), want) {
+			t.Errorf("no %s in %s", want, page)
+		}
+	}
+	if args, _ := os.ReadFile(argsFile); !strings.Contains(string(args), "--host-resolver-rules=MAP * ~NOTFOUND\n") || strings.Contains(string(args), "--screenshot") {
+		t.Errorf("args %s", args)
+	}
+	if paper, err = PDF(context.Background(), machine(program), dir, []string{"ab"}, ""); err != nil || paper.File != filepath.Join(dir, ShotsDir, "ab.pdf") {
+		t.Errorf("one frame: %+v %v", paper, err)
+	}
+	if _, err = PDF(context.Background(), machine(program), dir, []string{"cart"}, ""); err == nil || !strings.Contains(err.Error(), "[home ab button]") {
 		t.Errorf("an unknown frame: %v", err)
 	}
 }
