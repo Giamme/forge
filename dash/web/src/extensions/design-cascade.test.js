@@ -6,6 +6,7 @@ import { makeComponent } from '../../../internal/extensions/builtin/design/doc/m
 import { value, walk } from '../../../internal/extensions/builtin/design/doc/markup.js'
 import { reachOf } from '../../../internal/extensions/builtin/design/doc/reach.js'
 import { ofPart, ownRule, rulesOf, said, setState, setStyle } from '../../../internal/extensions/builtin/design/doc/style.js'
+import { alikes, catalogue } from '../../../internal/extensions/builtin/design/doc/utility.js'
 import { sweep } from '../../../internal/extensions/builtin/design/doc/within.js'
 import { sheetsOf } from '../../../internal/extensions/builtin/design/view/frame.js'
 import { boardOf, drawnFrame } from './drawn-frame.js'
@@ -14,14 +15,19 @@ import { fakeBridge } from './fake-bridge.js'
 const FILE = 'frames/home.html'
 let project
 let board
+let folder // of the board, in the project
 
 // open makes a board of one page, seen at some widths: head stands in it before its <style>, sheets are files beside it.
-async function open(body, css = '', { sheets = {}, head = '', widths = [1280] } = {}) {
+// system are files of the project's design system, which the board uses then.
+async function open(body, css = '', { sheets = {}, head = '', widths = [1280], system = null } = {}) {
+  folder = system ? 'design/boards/shop' : 'shop'
   project = fakeBridge({
-    'shop/board.json': JSON.stringify({ forge_design_board: 1, name: 'Shop', frames: widths.map((width, i) => ({ id: `w${width}`, title: `${width}`, file: FILE, x: i * 2000, y: 0, width, height: 800 })) }),
-    [`shop/${FILE}`]: `<!doctype html>\n<html>\n  <head>\n${head}    <style>\n${css}    </style>\n  </head>\n  <body>\n    ${body}\n  </body>\n</html>\n`,
-    ...Object.fromEntries(Object.entries(sheets).map(([path, text]) => [`shop/${path}`, text])),
-  })
+    [`${folder}/board.json`]: JSON.stringify({ forge_design_board: 1, name: 'Shop', ...(system && { system: true }), frames: widths.map((width, i) => ({ id: `w${width}`, title: `${width}`, file: FILE, x: i * 2000, y: 0, width, height: 800 })) }),
+    [`${folder}/${FILE}`]: `<!doctype html>\n<html>\n  <head>\n${head}    <style>\n${css}    </style>\n  </head>\n  <body>\n    ${body}\n  </body>\n</html>\n`,
+    ...Object.fromEntries(Object.entries(sheets).map(([path, text]) => [`${folder}/${path}`, text])),
+    ...(system && { 'design/system/board.json': JSON.stringify({ forge_design_board: 1, kind: 'system', name: 'Harbour', tokens: 'tokens.css', frames: [] }), 'design/system/tokens.css': ':root {\n}\n' }),
+    ...Object.fromEntries(Object.entries(system ?? {}).map(([path, text]) => [`design/system/${path}`, text])),
+  }, { rooted: !!system })
   board = await Board.open(project.bridge, 'shop')
 }
 // at is the page as a frame has it: held are the conditions of containers that hold, over the elements under the pointer.
@@ -53,7 +59,7 @@ async function change(id, values, { width = 1280, more = {}, work = (draft, view
     sweep(draft)
   })
 }
-const text = () => project.text(`shop/${FILE}`)
+const text = () => project.text(`${folder}/${FILE}`)
 const css = () => /<style>\n([\s\S]*?) *<\/style>/.exec(text())[1].replace(/^ {6}/gm, '')
 const tag = (id) => new RegExp(`<[^>]*id="${id}"[^>]*>`).exec(text())[0]
 
@@ -280,5 +286,48 @@ describe('a component made of a page with layers', () => {
     await make()
     expect(looks('color', ['a', 'b', 'c'])).toEqual(['red', null, null])
     expect(looks('left', ['a', 'b', 'c'])).toEqual(['1px', '1px', '1px'])
+  })
+})
+
+describe('a page that uses the design system', () => {
+  const LINKS = ['../../../system/tokens.css', '../../../system/components.css'].map((href) => `    <link rel="stylesheet" href="${href}" />\n`).join('')
+  const SHEET = '@layer base, components, utilities;\n@layer components {\n  .card { padding: 24px; color: red }\n  .late { left: 9px !important }\n}\n@layer utilities {\n  .p-4 { padding: 16px }\n  .p-6 { padding: 24px }\n}\n.over { top: 1px }\n'
+  const use = (body, css = '') => open(body, css, { head: LINKS, system: { 'components.css': SHEET } })
+
+  it('has its layers in the turns that the design system gives them', async () => {
+    await use('<p id="a" class="card p-4 over">A</p>', '      @layer utilities { .over { color: teal; top: 2px } }\n      @layer base { #a { color: gray; padding: 1px } }\n')
+    expect(['color', 'padding', 'top'].map((name) => shows('a', name))).toEqual(['teal', '16px', '1px'])
+    expect(says('a', 'padding').entry).toMatchObject({ layer: 'utilities', sheet: { path: '../../system/components.css' } })
+  })
+
+  it('says a change of one element itself, and the design system stays as it is', async () => {
+    await use('<p id="a" class="card late over">A</p><p class="card">B</p>')
+    await change('a', { color: 'blue', left: '1px', top: '3px' })
+    expect(['color', 'left', 'top'].map((name) => shows('a', name))).toEqual(['blue', '1px', '3px'])
+    expect(tag('a')).toMatch(/style="/)
+    expect(project.text('design/system/components.css')).toBe(SHEET)
+  })
+
+  it('has a state of one element win over what the design system says of all', async () => {
+    await use('<p id="a" class="card late">A</p><p class="card late">B</p>')
+    await change('a', {}, { more: { over: ['a'] }, work: (draft, view) => setState(draft, view, key('a'), { color: 'blue', left: '1px' }, 'hover') })
+    const over = at(1280, { over: ['a'] })
+    expect(['color', 'left'].map((name) => shows('a', name, over))).toEqual(['blue', '1px'])
+    expect(['color', 'left'].map((name) => shows('a', name))).toEqual(['red', '9px'])
+    expect(project.text('design/system/components.css')).toBe(SHEET)
+  })
+
+  it('has a rule of the design system that a person chose change there, for every board', async () => {
+    await use('<p id="a" class="card">A</p>')
+    await change('a', {}, { work: (draft, view) => setStyle(draft, view, key('a'), { color: 'blue' }, rulesOf(view, key('a')).find(({ selector }) => selector === '.card')) })
+    await board.spread
+    expect(project.text('design/system/components.css')).toBe(SHEET.replace('color: red', 'color: blue'))
+    expect(tag('a')).toBe('<p id="a" class="card">')
+  })
+
+  it('has its classes on offer', async () => {
+    await use('<p id="a" class="p-6">A</p>')
+    expect(alikes(at(), 'p-6')).toEqual(['p-4', 'p-6'])
+    expect(catalogue(at()).get('p-4').isUtility).toBe(true)
   })
 })
