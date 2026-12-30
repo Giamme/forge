@@ -1867,6 +1867,9 @@ input.plain:focus {
   gap: 6px;
   margin-top: 10px;
 }
+.ways + .fd-caption {
+  margin-top: 10px;
+}
 #right > .fd-scroll > .fd-section:first-child {
   border-top: 0;
 }
