@@ -201,12 +201,14 @@ export class Bench {
 
   // change makes a change of a model as one step: work gets the scene and gives another. What comes of it is
   // { names, fresh }: the objects it is about, and what the check says now that it did not say before; or null when
-  // nothing changed. names(scene) says which objects those are.
-  async change(doc, title, work, { names = () => [], clip: moves = null } = {}) {
+  // nothing changed. names(scene) says which objects those are. files are those that the scene is made of besides, as
+  // [path, bytes]: work may add to them.
+  async change(doc, title, work, { names = () => [], clip: moves = null, files = [] } = {}) {
     const before = doc.scene
     const said = this.found(before)
-    const step = await doc.change(clip(title, 80), this.by, work)
+    const step = await doc.change(clip(title, 80), this.by, work, { files })
     if (!step) return null
+    if (files.length) await this.library.load()
     await this.made(doc.scene)
     const about = names(doc.scene)
     this.tell(title, { path: doc.folder, names: about, clip: moves })

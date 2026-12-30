@@ -67,6 +67,10 @@ function taken(field, value, frame) {
       return intoBody(field.fields, value, frame)
     case 'list':
       return each((one) => intoBody(field.item, one, frame))
+    case 'kinds': {
+      const one = (it) => intoBody({ ...field.table[it?.[field.by]]?.fields, ...field.common }, it, frame)
+      return Array.isArray(value) ? value.map(one) : one(value)
+    }
     default:
       return value
   }

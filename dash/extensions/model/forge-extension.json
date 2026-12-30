@@ -68,14 +68,14 @@
     },
     "guide": {
       "title": "Read how a model is made",
-      "description": "What a model can say, with every field, what it takes and what it is when left out: objects tells how things are placed and is the one to read first; shapes, joins (one body of several, cuts, soft joins), modifiers (bend, twist, taper …), materials (also the ready ones), world (light and ground), lights, cameras, movement (keys, eases and the ready movements). And how it is done well: build (sizes, parts that hold together, tested parts to start from), looks (materials, light, pictures) and motion (joints, keys, timing).",
+      "description": "What a model can say, with every field, what it takes and what it is when left out: objects tells how things are placed and is the one to read first; shapes, joins (one body of several, cuts, soft joins), modifiers (bend, twist, taper …), materials (also the ready ones), textures (layers, masks, paint and pictures), world (light and ground), lights, cameras, movement (keys, eases and the ready movements). And how it is done well: build (sizes, parts that hold together, tested parts to start from), looks (materials, light, pictures) and motion (joints, keys, timing).",
       "handler": "page",
       "input": {
         "type": "object",
         "properties": {
           "about": {
             "description": "objects when left out",
-            "enum": ["objects", "shapes", "joins", "modifiers", "mesh", "sculpt", "bones", "materials", "world", "lights", "cameras", "movement", "build", "looks", "motion"]
+            "enum": ["objects", "shapes", "joins", "modifiers", "mesh", "sculpt", "bones", "materials", "textures", "world", "lights", "cameras", "movement", "build", "looks", "motion"]
           }
         }
       }
@@ -799,7 +799,7 @@
     },
     "texture": {
       "title": "Make a texture",
-      "description": "Gives a material a texture of layers.",
+      "description": "Gives a material a texture of layers, from the lowest up: wood, stone, brick, cloth, leather, scales, brushed metal, rust, scratches, noise, pictures and more, each with its own colours, roughness, metalness, bumps and glow, and a mask that says where it is: on edges, in hollows, on what looks up, by chance. The patterns run through the body, so there are no seams and nothing has to be unwrapped. Begin from a ready one with base (oak wood, worn painted metal, mossy stone …: guide materials lists them), or put one over another: add [{ \"from\": \"rusty iron\", \"mask\": { \"by\": \"edges\" } }]. add puts layers on top, change and drop take their numbers, layers says all of them anew. set has the other fields of the material: color, roughness, scale for all patterns at once, tile for a ground or a wall, size in pixels, and maps for pictures of the project. The answer lists the layers with how much of the body each is on, says which are too large or too fine to show, and shows the body from near with a lamp at its side. Read guide textures first.",
       "handler": "page",
       "changes": "document",
       "timeout": 300,
@@ -812,7 +812,44 @@
             "minLength": 1,
             "maxLength": 200
           },
-          "material": { "type": "string", "description": "The material, by its name", "minLength": 1, "maxLength": 60 },
+          "material": { "type": "string", "description": "The material, by its name: one of the scene, a ready one, or a new name", "minLength": 1, "maxLength": 60 },
+          "base": { "type": "string", "description": "Begin anew from this one: a ready material or one of the scene", "minLength": 1, "maxLength": 60 },
+          "layers": { "type": "array", "description": "All its layers, from the lowest up, in place of those it has; [] for none", "items": { "type": ["object", "string"] }, "maxItems": 40 },
+          "add": {
+            "type": "array",
+            "description": "Layers to put on it: { \"kind\", … }, a kind alone, or { \"from\": the name of a material, \"mask\", \"opacity\" } for all of that one",
+            "items": { "type": ["object", "string"] },
+            "minItems": 1,
+            "maxItems": 20
+          },
+          "change": {
+            "type": "array",
+            "description": "Fields of layers that are there, by their number from 1 for the lowest; null for what a field is when left out",
+            "items": {
+              "type": "object",
+              "properties": { "at": { "type": "integer", "minimum": 1, "maximum": 40 }, "set": { "type": "object" } },
+              "required": ["at", "set"]
+            },
+            "minItems": 1,
+            "maxItems": 40
+          },
+          "drop": {
+            "type": "array",
+            "description": "Layers to take away, by their numbers",
+            "items": { "type": "integer", "minimum": 1, "maximum": 40 },
+            "minItems": 1,
+            "maxItems": 40
+          },
+          "at": { "type": "integer", "description": "The number that what add brings gets; on top when left out", "minimum": 1, "maximum": 41 },
+          "set": { "type": "object", "description": "Other fields of the material, as guide materials has them; null for what a field is when left out" },
+          "objects": {
+            "type": "array",
+            "description": "Give it to these objects",
+            "items": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "minItems": 1,
+            "maxItems": 200
+          },
+          "maps": { "type": "boolean", "description": "Show the pictures that came of it as well: colour, bumps, roughness, metalness, occlusion, glow" },
           "look": { "type": "boolean", "description": "false leaves out the picture of what came of it" }
         },
         "required": ["material"]
@@ -820,7 +857,7 @@
     },
     "paint": {
       "title": "Paint on a body",
-      "description": "Paints on a body itself.",
+      "description": "Paints on one body itself, over its material: brush strokes along places on it (kind stroke: points, radius, soft), pictures of the project pressed on (decal: file, at, size, turn), words and numbers (text: text, at, size), and every layer that texture takes, all over it, on a choice of its faces (select, as guide mesh has it), near a place or along a line (mask by near or stroke). mirror does the same on the other side. A stroke can also glow, be metal, stand out or cut in (height), or make holes (alpha 0, with cutout on the material). Places are on the surface, in the scene as probe tells them, or with places \"body\" in the body's own place. add puts layers on top, change and drop take their numbers from 1 for the lowest, layers says all of them anew. The answer lists them with how much of the body each is on, and shows the body from near. Read guide textures first.",
       "handler": "page",
       "changes": "document",
       "timeout": 300,
@@ -833,7 +870,37 @@
             "minLength": 1,
             "maxLength": 200
           },
-          "object": { "type": "string", "description": "The object, by its name", "minLength": 1, "maxLength": 200 },
+          "object": { "type": "string", "description": "The body, by its name: a shape, a join or a file", "minLength": 1, "maxLength": 200 },
+          "layers": { "type": "array", "description": "All that is painted on it, from the lowest up, in place of what there is; [] takes all of it away", "items": { "type": ["object", "string"] }, "maxItems": 40 },
+          "add": {
+            "type": "array",
+            "description": "Layers to paint over what is there, such as { \"kind\": \"stroke\", \"points\": [[x, y, z], …], \"radius\": 0.02, \"color\": \"#c7382c\" }",
+            "items": { "type": ["object", "string"] },
+            "minItems": 1,
+            "maxItems": 40
+          },
+          "change": {
+            "type": "array",
+            "description": "Fields of layers that are there, by their number from 1 for the lowest; null for what a field is when left out",
+            "items": {
+              "type": "object",
+              "properties": { "at": { "type": "integer", "minimum": 1, "maximum": 40 }, "set": { "type": "object" } },
+              "required": ["at", "set"]
+            },
+            "minItems": 1,
+            "maxItems": 40
+          },
+          "drop": {
+            "type": "array",
+            "description": "Layers to take away, by their numbers",
+            "items": { "type": "integer", "minimum": 1, "maximum": 40 },
+            "minItems": 1,
+            "maxItems": 40
+          },
+          "at": { "type": "integer", "description": "The number that what add brings gets; on top when left out", "minimum": 1, "maximum": 41 },
+          "size": { "type": "integer", "description": "How many pixels wide its picture is: 256 to 4096", "minimum": 256, "maximum": 4096 },
+          "places": { "description": "Where places, ways and lengths are told: scene when left out, or the body's own place", "enum": ["scene", "body"] },
+          "maps": { "type": "boolean", "description": "Show the pictures that came of it as well: colour, bumps, roughness, metalness, occlusion, glow" },
           "look": { "type": "boolean", "description": "false leaves out the picture of what came of it" }
         },
         "required": ["object"]
@@ -841,7 +908,7 @@
     },
     "bake": {
       "title": "Bake a body",
-      "description": "Writes what was made of steps down as a file.",
+      "description": "Writes down as files what was made of steps. what maps: the texture of a body, of its material and its paint, as pictures in the model's folder (colour, bumps, a surface with occlusion, roughness and metalness, glow), and a plain material that uses them; for games, and to go on in a program that paints. With from the pictures are of other bodies that stand in the same place: a fine sculpted one gives its bumps, colours and hollows to a coarse one with few faces. A body whose faces have no room of their own on a picture gets an unwrap. what form: the body with all its changes as one .glb in the model's folder, which the object stands for from then on, with its materials, paint, forms, bones, marks and names of faces; quicker to open where many heavy changes are on it, but they cannot be changed one by one any more. Neither is needed to export: the .glb has all textures anyway.",
       "handler": "page",
       "changes": "document",
       "timeout": 300,
@@ -854,7 +921,19 @@
             "minLength": 1,
             "maxLength": 200
           },
-          "object": { "type": "string", "description": "The object, by its name", "minLength": 1, "maxLength": 200 },
+          "object": { "type": "string", "description": "The body, by its name: a shape, a join or a file", "minLength": 1, "maxLength": 200 },
+          "what": { "description": "maps when left out", "enum": ["maps", "form"] },
+          "from": {
+            "type": "array",
+            "description": "Of maps: the bodies whose looks it takes, by name, which stand where it stands",
+            "items": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "minItems": 1,
+            "maxItems": 20
+          },
+          "size": { "type": "integer", "description": "Of maps: how many pixels wide they are, 1024 when left out", "minimum": 256, "maximum": 4096 },
+          "occlusion": { "type": "number", "description": "Of maps: how dark hollows are in them, from 0, when left out, to 1", "minimum": 0, "maximum": 1 },
+          "reach": { "type": "number", "description": "Of maps with from: how far from the body to look for the others, in metres; as far as they are when left out", "minimum": 0 },
+          "material": { "type": "string", "description": "Of maps: the name of the new material", "minLength": 1, "maxLength": 60 },
           "look": { "type": "boolean", "description": "false leaves out the picture of what came of it" }
         },
         "required": ["object"]
