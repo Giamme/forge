@@ -332,11 +332,11 @@ it('has the other pages looked at where one makes a check fail, and that one aga
 
 describe('the pane', () => {
   // A studio whose frames are looked at at once, with the pane drawn into an element.
-  async function open(pages, files) {
+  async function open(pages, files, said = {}) {
     const asked = []
     vi.stubGlobal('requestIdleCallback', (work) => asked.push(work))
     vi.stubGlobal('cancelIdleCallback', () => {})
-    const made = await studioOf(pages, {}, files)
+    const made = await studioOf(pages, said, files)
     const { studio, board } = made
     const views = new Map()
     const { viewOf } = studio.canvas
@@ -376,13 +376,15 @@ describe('the pane', () => {
 
   it('names the change on one frame that made trouble on another of the same page', async () => {
     const both = [{ id: 'home', title: 'Home', file: 'frames/home.html', x: 0, y: 0, width: 1280, height: 800 }, { id: 'phone', title: 'Phone', file: 'frames/home.html', x: 1400, y: 0, width: 390, height: 800 }]
-    const { studio, el, settle, key } = await open({ home: ['<h1>Tea</h1><p id="a">Hi</p>'] }, { 'shop/board.json': JSON.stringify({ forge_design_board: 1, name: 'Shop', frames: both }) })
+    const { studio, el, settle, key } = await open({ home: ['<h1>Tea</h1><p id="a">Hi</p>'] }, { 'shop/board.json': JSON.stringify({ forge_design_board: 1, name: 'Shop', frames: both }) }, { home: { boxes: { wide: [0, 90, 600, 24] } }, phone: { boxes: { wide: [0, 90, 600, 24] } } })
     expect(el.querySelector('.since')).toBe(null)
     studio.pick([{ frame: 'home', key: key('a') }])
-    await studio.act('Make it a turn', (draft) => draft.write('frames/home.html', draft.text('frames/home.html').replace('<p id="a">', '<p id="a" tabindex="4">')))
+    // Both frames have one, and the other sticks out of the phone alone.
+    await studio.act('Say more', (draft) => draft.write('frames/home.html', draft.text('frames/home.html').replace('<p id="a">Hi</p>', '<p id="a" tabindex="4">Hi</p><p id="wide">Wide</p>')))
     studio.pick([])
     await settle()
-    expect([...el.querySelectorAll('.since')].map((one) => one.textContent)).toEqual(['New since “Make it a turn” on Home'])
+    const said = [...el.querySelectorAll('.problem')].map((one) => [one.querySelector('b').textContent, one.querySelector('small').textContent, one.querySelector('.since')?.textContent])
+    expect(said).toEqual([['Sticks out', 'Wide, on Phone', 'New since “Say more” on Home'], ['Its turn is out of order', 'Hi, on Home and Phone', undefined]])
   })
 
   it('says how the design system is kept, and holds the board to it once somebody says so', async () => {

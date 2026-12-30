@@ -193,7 +193,7 @@ export function scaleOf(from, work = () => null) {
 
 // A line may have the colour of the words, as an underline has.
 const fitsRole = (wants, has) => !wants || !has || wants === has || wants === 'line' || (wants !== 'text' && has !== 'text')
-const AFAR = 0.3 // apart: no colour that somebody would take for the other
+const AFAR = 0.15 // apart: no colour that somebody would take for the other
 
 // tokenFor is what the tokens say of one thing that is written out: {how, token, says}. how is 'is' for the very same, 'near' for
 // what nobody tells from it, 'none' for a value that is no token's, with the nearest one as token, and null for what is no
@@ -211,7 +211,9 @@ export function tokenFor(scale, { kind, name, colour, n, family, dark }) {
     return { how: best.by < SAME ? 'is' : best.by < NEAR ? 'near' : 'none', token: best.one.name, says: best.one.value }
   }
   if (kind === 'font') {
-    if (/^(inherit|initial|unset|revert)$/i.test(family)) return { how: null, token: null, says: null }
+    // What every computer has a typeface for is none of its own.
+    const isPlain = /^(system-ui|ui-[\w-]+|sans-serif|serif|monospace|-apple-system|blinkmacsystemfont)$/i.test(family)
+    if (/^(inherit|initial|unset|revert)$/i.test(family) || (isPlain && !scale.fonts.length)) return { how: null, token: null, says: null }
     const token = scale.fonts.find((one) => one.family.toLowerCase() === family.toLowerCase())
     const isMono = (words) => /mono|code|courier|menlo|consolas/i.test(words)
     const near = scale.fonts.find((one) => isMono(`${one.name} ${one.family}`) === isMono(family))

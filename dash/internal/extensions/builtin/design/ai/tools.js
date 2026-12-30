@@ -11,7 +11,7 @@ import { listed } from '../doc/called.js'
 import { copiesOf, dropComponent, fits, markupOf, nameIn, renameComponent } from '../doc/components.js'
 import { addFrame, copyFrame, copyOf, GAP, inOrder, lockIn, locksOf, nameOf, outerOf, refOf, removeAll, ROW, setHeight, spotFor, unlockIn } from '../doc/edit.js'
 import { addFonts, FONT, looseFonts } from '../doc/fonts.js'
-import { goesAlong, isMendable } from '../doc/found.js'
+import { goesAlong, isMendable, together } from '../doc/found.js'
 import { isHome, ownSize } from '../doc/framing.js'
 import { gridFor, gridOf, setGrid } from '../doc/grid.js'
 import { guidesOf, setGuides } from '../doc/guides.js'
@@ -659,7 +659,7 @@ export function toolsOf(desk, { picture, shown }) {
         if (!found.length) return [`Nothing to see to: the contrast${hasDark(sheet.board) ? ', in the dark as well' : ''}, the states, the names, sizes, fields, links and pictures are right.`, system].filter(Boolean).join('\n')
         const [along, alone] = [found.filter(goesAlong), found.filter((one) => isMendable(one) && !goesAlong(one))].map((list) => new Set(list.map(({ id }) => id)).size)
         const how = along || alone ? `mend sees to those with a mend, by their names in brackets${along ? `, or to ${along > 1 ? `all ${along}` : 'the one'} that can go without asking with ids "all"` : ''}.${alone ? ` ${count(alone, 'mend')} that ${alone > 1 ? 'take' : 'takes'} something away ${alone > 1 ? 'are' : 'is'} only done by name.` : ''}` : ''
-        return [`${count(found.length, 'thing')} to see to:`, problemsSay(found, pages, frame ? { more: 'mend these first' } : {}), system, how].filter(Boolean).join('\n')
+        return [`${count(together(found).length, 'thing')} to see to:`, problemsSay(found, pages, frame ? { more: 'mend these first' } : {}), system, how].filter(Boolean).join('\n')
       })
     },
 

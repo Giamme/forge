@@ -374,11 +374,12 @@ export function* checking(board, frame, view, kinds = Object.keys(CHECKS), hand 
       }
       const node = key && page.node(key)
       const [part, copy] = [nameIn(frame.file), node && DRAWN.includes(kind) ? copyIn(node) : null]
+      const id = idOf(kind, title.replace(/[\d.]+/g, ''), node ? refOf(page, node) : (same ?? text), state ?? '')
+      const isWritten = kind in SPOKEN || kind in PAGES
       const work = mend && ((draft, those) => mend.work(draft, those, { file: frame.file, keep: keeping(draft, hand) }))
       found.push({
-        id: idOf(kind, title.replace(/[\d.]+/g, ''), node ? refOf(page, node) : (same ?? text), state ?? ''),
-        frame: frame.id, key, keys: [...keys], kind, title, text, grave, name: node ? nameOf(page, node) : '', same: same && `${kind} ${same}`,
-        ...(part && { part }), ...(copy && { copyOf: value(copy, 'data-component') }), ...((kind in SPOKEN || kind in PAGES) && { once: `${frame.file} ${node?.key} ${kind}` }), ...(under && { under }), ...(mend && { mend: { ...mend, work } }), ...(blank && { blank }), ...(state && { state, as: SAYS[state] }),
+        id, frame: frame.id, key, keys: [...keys], kind, title, text, grave, name: node ? nameOf(page, node) : '', same: same && `${kind} ${same}`,
+        ...(part && { part }), ...(copy && { copyOf: value(copy, 'data-component') }), once: `${frame.file} ${id}${isWritten ? '' : ` ${text}`}`, ...(under && { under }), ...(mend && { mend: { ...mend, work } }), ...(blank && { blank }), ...(state && { state, as: SAYS[state] }),
       })
     }
   }
@@ -395,7 +396,7 @@ export const hasDark = (board) => !!tokensOf(board).dark || [...board.texts].som
 export function* checkingOther(board, frame, view, hand = view) {
   if (!view.page) return []
   const found = yield* checking(board, frame, view, ['words', 'states'], hand)
-  return found.filter((one) => one.title === 'Hard to read').map((one) => ({ ...one, id: idOf(one.id, view.scheme), title: `Hard to read in the ${view.scheme}`, scheme: view.scheme }))
+  return found.filter((one) => one.title === 'Hard to read').map((one) => ({ ...one, base: one.id, id: idOf(one.id, view.scheme), once: `${one.once} ${view.scheme}`, title: `Hard to read in the ${view.scheme}`, scheme: view.scheme }))
 }
 export const checkOther = (board, frame, view) => whole(checkingOther(board, frame, view))
 
@@ -420,7 +421,13 @@ export function* reviewing(board, frame, view, spare) {
       // What is mended there is said to the variant.
       const hand = guise ? Object.create(view, { guise: { value: { name, ...guise } } }) : view
       const more = yield* other === scheme ? checking(board, frame, spare, GUISED, hand) : checkingOther(board, frame, spare, hand)
-      for (const one of more) {
+      for (const { base = null, ...one } of more) {
+        // What cannot be read in either scheme is said once.
+        const both = base && known.get(base)
+        if (both && (guise ? both.guises?.includes(guise) : !both.guises)) {
+          both.text = `${both.text} It is so in the ${other}, too.`
+          continue
+        }
         const mine = known.get(one.id)
         if (mine && !mine.guises) continue // so it is as it is, too
         const as = guise ? [lower(calledGuise(guise)), one.as].filter(Boolean).join(', ') : one.as

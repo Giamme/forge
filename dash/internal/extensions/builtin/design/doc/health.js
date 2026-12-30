@@ -7,7 +7,7 @@ import * as css from './css.js'
 import { componentsOf, copiesOf, dropComponent, fits, isSpot, markupOf, nameIn, saysIn } from './components.js'
 import { idOf } from './found.js'
 import { far, NEAR, SAME } from './hues.js'
-import { classes, elements, isText, Page, value } from './markup.js'
+import { classes, elements, isText, Page, texts, value } from './markup.js'
 import { swapCopy } from './swap.js'
 import { dropToken, namesIn, setToken, tokensOf, usesOf } from './tokens.js'
 import { held, inStead, isOwn, pathsOf, scaleOf, sheetsOf, tokenNotes } from './values.js'
@@ -156,7 +156,7 @@ function* writtenValues({ values, isHeld, work: reads }) {
     const isMeant = (one) => one.kind === kind && one.how === how && one.token === token
     yield {
       rule: 'written', grave: isHeld, about: [kind, how, token], n: list.length, at: atOf(list), title: `${some(said, 3)} ${verb} ${how === 'near' ? 'nearly ' : ''}${token}`,
-      text: `Written out in ${wherever(list)}. ${how === 'near' ? `The token says ${says}.` : 'The token says the same, and what says it follows when it changes.'}`,
+      text: `Written out in ${wherever(list)}.${how === 'near' ? ` The token says ${says}.` : ''}`,
       mend: { title: `Say ${token}`, work: (draft) => inStead(draft, isMeant, reads) },
     }
   }
@@ -190,9 +190,13 @@ function* offScale({ values, scale, isHeld }) {
 const isPress = ({ tag }) => tag === 'a' || tag === 'button'
 const WHOLE = /^(header|footer|nav|table|dialog|input|select|textarea)$/
 const isSimple = (node) => elements(node).every((kid) => kid.tag === 'svg' || (kid.tag === 'span' && !elements(kid).length))
-// doneBy is the component that does what an element is that somebody drew by hand: one that is built alike, or another button,
-// another header, another field; null for none.
-export const doneBy = (components, node) => components.find((one) => areAlike([one.node, node])) ?? components.find((one) => (isPress(node) && isPress(one.node) && isSimple(node) && isSimple(one.node)) || (WHOLE.test(node.tag) && one.node.tag === node.tag)) ?? null
+const speaks = (page, node) => /[\p{L}\p{N}]/u.test(texts(page.text, node))
+// doneBy is the component that does what an element of a page is that somebody drew by hand: one that is built alike, or another
+// button that has words or has none as this one, another header, another field; null for none.
+export function doneBy(components, page, node) {
+  const isSuch = (one) => (isPress(node) && isPress(one.node) && isSimple(node) && isSimple(one.node) && speaks(page, node) === speaks(one.page, one.node)) || (WHOLE.test(node.tag) && one.node.tag === node.tag)
+  return components.find((one) => areAlike([one.node, node])) ?? components.find(isSuch) ?? null
+}
 
 const pagesOf = (board) => [...new Set(board.frames.map(({ file }) => file))].filter((file) => !nameIn(file) && board.page(file))
 function* byHand({ board, isHeld }) {
@@ -201,13 +205,14 @@ function* byHand({ board, isHeld }) {
   const found = new Map()
   for (const file of pagesOf(board)) {
     yield null
+    const page = board.page(file)
     const look = (node) => {
       if (value(node, 'data-component') !== null || node.svg) return
-      const one = node.parent && !/^(html|body|main)$/.test(node.tag) ? doneBy(components, node) : null
+      const one = node.parent && !/^(html|body|main)$/.test(node.tag) ? doneBy(components, page, node) : null
       if (one) found.set(one.name, [...(found.get(one.name) ?? []), { file, key: node.key }])
       else elements(node).forEach(look)
     }
-    look(board.page(file).body)
+    look(page.body)
   }
   for (const [name, at] of found) yield { rule: 'by hand', grave: true, about: [name], n: at.length, at, title: `Drawn by hand, though ${name} does it`, text: `${count(at.length, 'thing')} ${at.length > 1 ? 'are' : 'is'} built as the component ${name} is, and ${at.length > 1 ? 'follow' : 'follows'} none.` }
 }

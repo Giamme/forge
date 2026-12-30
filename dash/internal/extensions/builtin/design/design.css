@@ -1941,6 +1941,10 @@ input.plain:focus {
 .more:hover {
   text-decoration: underline;
 }
+.more.all {
+  display: block;
+  margin-left: 18px;
+}
 .steps {
   margin: 0 -6px;
   padding: 0;

@@ -49,3 +49,22 @@ export function folded(found) {
   const told = new Set(found.filter(({ part }) => part).map((one) => `${one.part} ${plain(one)}`))
   return found.filter((one) => one.part || !one.copyOf || !told.has(`${one.copyOf} ${plain(one)}`))
 }
+
+// together has what several frames of one page have in common once, with the frames in frames.
+export function together(found) {
+  const list = []
+  const first = new Map()
+  for (const one of found) {
+    const mine = one.once && first.get(one.once)
+    if (mine) {
+      mine.frames.push(one.frame)
+      mine.since ??= one.since
+      continue
+    }
+    const next = one.once ? { ...one, frames: [one.frame] } : one
+    if (one.once) first.set(one.once, next)
+    list.push(next)
+  }
+  // What the frame that was changed has as well is no trouble that it made elsewhere.
+  return list.map(({ since, ...one }) => (since && !one.frames?.includes(since.frame) ? { ...one, since } : one))
+}

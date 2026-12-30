@@ -5,7 +5,7 @@ import { rgba } from '../~kit/controls.js'
 import { whole } from '../doc/bits.js'
 import { componentsOf, copiesOf, fileOf, nameIn } from '../doc/components.js'
 import { linkOf, locksOf, outerOf } from '../doc/edit.js'
-import { folded, goesAlong, isMendable, mendAll, titleOf } from '../doc/found.js'
+import { folded, goesAlong, isMendable, mendAll, titleOf, together } from '../doc/found.js'
 import { health } from '../doc/health.js'
 import { parse, value, walk } from '../doc/markup.js'
 import { isOnly, strays } from '../doc/only.js'
@@ -96,7 +96,7 @@ export async function mended(sheet, { frame = null, ids, title }) {
     still.length ? `Still so after its mend: ${said(those(still))}.` : '',
     left.length ? `Not mended: ${said([...new Set(left.map(({ id, title: what, why }) => `${id} ${what}, for ${why}`))])}.` : '',
     fresh.length ? `New since then:\n${problemsSay(fresh, after.pages, { most: 12, more: 'check lists them all' })}` : '',
-    after.found.length ? `${after.found.length} left: check lists them.` : 'Nothing is left to see to.',
+    after.found.length ? `${together(after.found).length} left: check lists them.` : 'Nothing is left to see to.',
   )
   return lines.filter(Boolean).join('\n')
 }

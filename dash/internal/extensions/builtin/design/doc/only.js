@@ -38,7 +38,7 @@ export function strays(board, { css = '', styles = [], html = '' }, work) {
   const drawn = []
   const look = (node) => {
     if (node.type === 'element' && (value(node, 'data-component') !== null || node.svg)) return
-    const one = node.type === 'element' ? doneBy(components, node) : null
+    const one = node.type === 'element' ? doneBy(components, page, node) : null
     if (one) drawn.push({ name: one.name, node, page })
     else elements(node).forEach(look)
   }

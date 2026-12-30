@@ -4,7 +4,7 @@ import { rgba } from '../~kit/controls.js'
 import { html, live, nothing, typing } from '../~kit/html.js'
 import { componentsOf, fileOf } from '../doc/components.js'
 import * as css from '../doc/css.js'
-import { folded, goesAlong, mendAll, titleOf } from '../doc/found.js'
+import { folded, goesAlong, mendAll, titleOf, together } from '../doc/found.js'
 import { goalOf } from '../doc/goal.js'
 import { isStrict, looking } from '../doc/health.js'
 import { nameIn } from '../doc/home.js'
@@ -85,7 +85,7 @@ export class Pane {
   isHeld = (board) => isStrict(board, this.asked?.board === board ? this.asked.value : null)
 
   // sinceWhen says of what is newly found on a frame that a change on another frame made it, where that one shows the same page:
-  // since is {title, frame}, the step and where it was made.
+  // since is {title, by, frame}, the step and where it was made, null where nobody can tell any more.
   sinceWhen(board, frame, found) {
     const before = this.checked.get(frame.id)
     if (!before) return found
@@ -93,10 +93,12 @@ export class Pane {
     // The last one may still be on its way to the files.
     const step = [...list.slice(0, at), board.last?.step].filter(Boolean).findLast((one) => one.when >= before.when && one.files.some(({ path }) => path === frame.file))
     const look = step && this.studio.looks.get(step.id)
-    const from = [...(look?.after ?? []), ...(look?.before ?? [])].map((item) => board.frame(item.frame)).find((one) => one?.file === frame.file)
+    // Where an AI made one, its marks say (theirs.js).
+    const marks = step && step.by !== 'You' ? this.studio.marks.filter(({ by }) => by === step.by) : []
+    const from = [...(look?.after ?? []), ...(look?.before ?? []), ...marks].map((item) => board.frame(item.frame)).find((one) => one?.file === frame.file)
     return found.map((one) => {
       const was = before.found.find(({ id }) => id === one.id)
-      const since = was ? was.since : step && from && from.id !== frame.id ? { title: step.title, frame: from.id } : null
+      const since = was ? was.since : step && (from ? from.id !== frame.id : step.by !== 'You') ? { title: step.title, by: step.by, frame: from?.id ?? null } : null
       return since ? { ...one, since } : one
     })
   }
@@ -141,7 +143,7 @@ export class Pane {
         if (studio.board && !studio.picked.length) studio.draw()
       }, isWanted)
     }
-    const found = folded([...this.ofBoard(board), ...things.flatMap((frame) => checked.get(frame.id)?.found ?? [])])
+    const found = together(folded([...this.ofBoard(board), ...things.flatMap((frame) => checked.get(frame.id)?.found ?? [])]))
     return { left: things.filter((frame) => !checked.has(frame.id)).length, found: found.sort((a, b) => !!b.since - !!a.since || b.grave - a.grave), system: this.system?.score ? this.system : null }
   }
 
@@ -222,7 +224,7 @@ export class Pane {
     const isAll = shown.has(name)
     const turn = () => (isAll ? shown.delete(name) : shown.add(name), studio.draw())
     return html`${found.slice(0, isAll ? 200 : FIRST).map((one) => this.problem(one))}
-      ${found.length > FIRST ? html`<button type="button" class="more" aria-expanded=${isAll} @click=${turn}>${isAll ? 'Fewer' : `${found.length - FIRST} more`}</button>` : nothing}`
+      ${found.length > FIRST ? html`<button type="button" class="more all" aria-expanded=${isAll} @click=${turn}>${isAll ? 'Fewer' : `${found.length - FIRST} more`}</button>` : nothing}`
   }
 
   // mendsAll is the press that sees to all of some findings that can be mended without asking, as one step.
@@ -269,7 +271,11 @@ export class Pane {
     else studio.draw()
     const own = nameIn(frame?.file ?? fileOf(one.own ?? ''))
     if (one.guise && own) studio.setGuise({ name: own, ...one.guise })
-    if (one.state && one.state !== 'disabled') studio.setState(one.state)
+    if (!one.state || one.state === 'disabled') return
+    // A frame that was only just put on the board is drawn a moment later.
+    const picked = studio.picked
+    const show = () => studio.picked === picked && studio.items.every(({ view }) => view) && (studio.setState(one.state), true)
+    if (!show()) setTimeout(() => studio.attempt(show), 60)
   }
 
   // placesOf are the things on the frames that are at some places of the files: {file, key, selector}.
@@ -290,13 +296,15 @@ export class Pane {
     const { studio } = this
     const { board } = studio
     const { mend, since } = one
-    const frame = one.frame && board.frame(one.frame)
     const from = since && board.frame(since.frame)
     const n = one.n ?? one.keys?.length ?? 0
-    const where = [one.own ?? one.name, one.as].filter(Boolean).join(', ')
+    const what = [one.own ?? (one.name || one.part), one.as].filter(Boolean).join(', ')
+    // The frame of a component is called as it is.
+    const on = (one.part ? [] : (one.frames ?? [one.frame])).map((id) => board.frame(id)).filter(Boolean).map(({ id, title }) => title || id)
+    const where = [what, on.length > 3 ? `${on.slice(0, 2).join(', ')} and ${on.length - 2} more` : on.join(' and ')].filter(Boolean).join(', on ')
     return html`<button type="button" class="problem" @click=${() => studio.attempt(() => this.go(one))}>
       <fd-lamp state=${one.grave ? 'red' : 'hollow-amber'} label=${one.grave ? 'to mend' : 'worth a look'}></fd-lamp>
-      <span><b>${one.title}${n > 1 ? html` <i>× ${n}</i>` : nothing}</b>${frame || one.own ? html`<small>${[where, frame && (frame.title || frame.id)].filter(Boolean).join(', on ')}</small>` : nothing}<small>${one.text}</small>${from ? html`<small class="since">New since “${since.title}” on ${from.title || from.id}</small>` : nothing}</span>
+      <span><b>${one.title}${n > 1 ? html` <i>× ${n}</i>` : nothing}</b>${where ? html`<small>${where}</small>` : nothing}<small>${one.text}</small>${since ? html`<small class="since">New since “${since.title}”${from ? ` on ${from.title || from.id}` : ''}${since.by === 'You' ? '' : `, by ${since.by}`}</small>` : nothing}</span>
     </button>${mend && !studio.readOnly ? html`<button type="button" class="fd-key mend" data-size="small" @click=${() => studio.attempt(() => studio.act(mend.title, (draft) => mend.work(draft, one.keys ?? [])))}>${mend.title}</button>` : nothing}`
   }
 
