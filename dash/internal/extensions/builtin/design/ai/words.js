@@ -4,6 +4,7 @@ import { rgba } from '../~kit/controls.js'
 import { SYSTEM } from '../doc/board.js'
 import { flowOf } from '../doc/box.js'
 import { componentsOf, copiesOf, nameIn } from '../doc/components.js'
+import { contractOf } from '../doc/contract.js'
 import { labelOf, linksOf, locksOf, nameOf, refOf } from '../doc/edit.js'
 import { facesSay, fontsOf, looseFonts } from '../doc/fonts.js'
 import { columnsOf, gridOf } from '../doc/grid.js'
@@ -12,6 +13,7 @@ import { componentOf, rootOf } from '../doc/home.js'
 import { ownOf, turnOf } from '../doc/lean.js'
 import { classes, decode, elements, isText, texts, value } from '../doc/markup.js'
 import { notesOf } from '../doc/notes.js'
+import { calledLost } from '../doc/says.js'
 import { rulesOf, selectorOf } from '../doc/style.js'
 import { tokensOf, usesOf } from '../doc/tokens.js'
 import { spelled } from '../doc/values.js'
@@ -33,6 +35,16 @@ const SORTS = { picture: 'a picture', field: 'a field', icon: 'an icon' }
 export function lostSay(name, lost) {
   const said = [...new Set(lost.map(({ sort, said: html }) => (sort === 'words' ? quoted(decode(html.replace(/<[^>]*>/g, ''))) : SORTS[sort])))]
   return said.length ? `${name} has no place for ${said.slice(0, 8).join(', ')}${said.length > 8 ? ` and ${said.length - 8} more` : ''}, so that is gone from there. undo takes it back.` : ''
+}
+
+// goneSay tells what copies said of their own that their component has no place for since it changed (doc/keeping.js).
+// away is the same on the project's other boards, of a component of the design system.
+export function goneSay(board, { lost = [], away = [] }) {
+  const there = away.map(({ title, lost: all }) => `${[...new Set(all.map(calledLost))].slice(0, 8).join(', ')} on the board ${title}`).join('; ')
+  if (!lost.length) return there && `The component has no place any more for what copies of it said on other boards: ${there}. Undo does not bring that back there: tell the user.`
+  const frames = (file) => board.frames.filter((frame) => frame.file === file).map(({ id }) => id).join(' and ') || file
+  const said = [...Map.groupBy(lost, ({ file }) => file)].map(([file, all]) => `${[...new Set(all.map(calledLost))].slice(0, 8).join(', ')} on ${frames(file)}`)
+  return `The component has no place any more for what copies of it said: ${said.join('; ')}. That is gone from there: undo takes it back.${there ? ` On other boards, too, where undo does not bring it back: ${there}.` : ''}`
 }
 
 const PIXELS = /^(-?[\d.]+)px$/
@@ -264,7 +276,9 @@ export function overview(board, { open = false, library = null } = {}) {
   const components = componentsOf(board)
   const about = ({ name }) => {
     const variants = variantsSay(board, name)
-    return `${count(copiesOf(board, name).length, 'copy', 'copies')}${variants ? `; variants: ${variants}` : ''}`
+    const { about: is, status, instead } = contractOf(board, name)
+    const said = [is && clip(tidy(is), 120), status === 'outdated' ? `outdated${instead ? `: use ${instead}` : ''}` : status === 'draft' ? 'a draft' : ''].filter(Boolean)
+    return `${count(copiesOf(board, name).length, 'copy', 'copies')}${variants ? `; variants: ${variants}` : ''}${said.map((one) => `; ${one}`).join('')}`
   }
   lines.push('', components.length ? `Components: ${components.map((one) => `${one.name} (${one.system ? 'design system; ' : ''}${about(one)})`).join(', ')}` : 'No components yet.')
   const tokens = tokensOf(board)

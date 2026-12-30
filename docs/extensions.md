@@ -1239,6 +1239,7 @@ board** in Ctrl K begins one from anywhere in the app.
 | `board.json` | the board's name, what it designs, and where each frame stands |
 | `frames/*.html` | a page for each screen, or for each state of one |
 | `components/*.html`, `components.css` | what comes back on several pages, and what dresses it and its variants |
+| `components.json` | what each component is for, how the things that its copies can set are called, and the code it stands for |
 | `tokens.css` | the colours, type, spacing and corners that every page shares |
 | `assets/` | pictures and fonts |
 | `comments.json` | the notes pinned on the frames |
@@ -1310,10 +1311,24 @@ a layer on any frame, and Shift I something to put in: Enter takes the first.
 - **Tokens**: a token you change shows on every frame that uses it. A new board can begin with the colours and the type
   of another.
 - **Components**: the copies of a component follow it, in how it looks, also under the pointer, and in what it holds.
-  They keep the words, icons, pictures and links that are their own, and what you styled on one copy alone. Ctrl Alt A
+  They keep the words, icons, pictures and links that are their own, and what you styled on one copy alone, also when the
+  component is built another way: words find their place in a new box, and a list keeps its rows. What has no place any more
+  is told by name. Ctrl Alt A
   picks everything built like what you have picked, such as the rows of a list, and Ctrl Alt K makes them all copies of
   one component. A component's own frame is a look at it: as large as the component, with which it grows, and whose size its
-  edges set. To name it there names the component, and Delete puts the frame away; the component stays under Assets.
+  edges set. To name it there names the component, and Delete puts the frame away; the component stays under Assets. **New
+  component** there begins one from an empty box, and a component's menu duplicates it, or uses another one in its place
+  everywhere.
+- **What a copy says**: with one picked, the pane is a form of what can be set of it: its texts, icons, pictures, variants and
+  what is on or off. **Its own** lists what it says otherwise than its component: reset one thing alone, or **Change the
+  component to match**, and all copies follow. **Detach** cuts it off: it looks as it did, and nothing that the component says
+  later reaches it.
+- **Slots**: pick something in a component and say **Let copies fill this in**. A copy then holds there what you drag, draw or
+  put into it, other components too, and keeps it through every change. While it is empty and the copy is picked, it says
+  "Put something here". In the HTML it is `data-slot="content"`.
+- **What a component is for**: its page takes a line about it, when to use it and when not, whether it is a draft, ready or
+  outdated, and what to use instead, names for what its copies can set, in your order, and the file, the export and the import of
+  the code it stands for. Your AI reads all of that before it puts one in.
 - **Another in its place**: the name in the pane, "A copy of button" or "Icon truck", opens the others. What you point at
   shows on the board, and a press takes it. A copy that becomes one of another component keeps its place, its words, its
   pictures, its links, and the variant it was where the other has such a one. A double press on an icon, or Enter, asks for
@@ -1323,6 +1338,9 @@ a layer on any frame, and Shift I something to put in: Enter takes the first.
   component shows all of its variants as pictures: press one to change it, or a second with Shift to say what the two
   look like together. A variant is a rule of `components.css`, `.button[data-kind="quiet"]`, and a copy that is one says
   `data-kind="quiet"`: that is what a run builds from.
+- **Parts**: buttons, fields, cards, lists and more, in the board's own tokens. The first button you put in from Assets becomes
+  the component `button` of the board, or of the design system where the board uses it, with a quiet variant, and the next ones
+  are copies of it. The right button's menu puts in a loose one. A heading, a text, a link, a row, a column, a picture and a line are always loose.
 - **Assets**: the board's pictures and fonts, those the project keeps elsewhere, such as its logo, its icons and its
   photos, and 2,199 line icons, to press or to drag in. What the project has is copied to the board when you use it, and
   an icon in the colour of the text has it on the page too. Drop a picture or a font file on the board, and every page

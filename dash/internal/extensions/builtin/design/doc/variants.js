@@ -1,12 +1,13 @@
 // variants.js: the variants of a component (guise.js says how its rules name them): which there are, one that a copy wears,
 // one made of how a copy looks, and another name for one, or none.
 import { inCss, leads } from './addresses.js'
+import { besideOf } from './copy.js'
 import * as css from './css.js'
 import { find, rulesIn, written } from './dress.js'
 import { asks, each, guiseOf, isPlain, isSaid, isWorn, named, sameGuise } from './guise.js'
 import { componentOf, copiesOf, homeOf, PLACE } from './home.js'
 import { sheetsFor } from './links.js'
-import { attr, classes, elements, setAttr, value } from './markup.js'
+import { attr, classes, setAttr, value } from './markup.js'
 import { compounds, lasting } from './selector.js'
 import { dressVariant, dropEmpty, inRule, onElement, selectorOf } from './style.js'
 
@@ -107,7 +108,7 @@ export function lostOn(from, file, node) {
 
 // lookOf is what an element of a frame says of its look by itself, on its tag and in rules of the page that find nothing else:
 // {decls, state, wraps, entry}, with entry where it stands. Where the copy stands is no part of its look.
-function lookOf(view, node, all, isOuter) {
+export function lookOf(view, node, all, isOuter) {
   const looks = (decls) => decls.filter((decl) => !(isOuter && PLACE.test(decl.name)))
   const inline = looks(css.inline(value(node, 'style') ?? '').items.filter((item) => item.kind === 'decl'))
   const own = all.flatMap(({ path, sheet, rule, n, selector, wraps, decls }) => {
@@ -125,26 +126,22 @@ export function makeVariant(draft, name, guise, copy = null) {
   if (!guisesOf(draft, name).some((one) => sameGuise(one, guise))) dressVariant(draft, name, guise, null, {})
   if (!copy) return 0
   const { view, key } = copy
-  const { file, page } = view
+  const { file } = view
   const all = rulesIn(view.sheets, file)
   const lead = leads(file, homeOf(componentOf(draft, name).file))
   const gone = []
   const left = new Map() // the key of a <style> -> the numbers of its rules that say less now
-  const meet = (node, twin, isOuter) => {
-    for (const { decls, state, wraps, entry } of lookOf(view, node, all, isOuter)) {
+  const { twins, mine } = besideOf(draft, file, key)
+  // What stands in a copy of another component in it follows that one.
+  const isOfOther = (node) => node !== mine.root && node.parent !== mine.root && (value(node.parent, 'data-component') !== null || isOfOther(node.parent))
+  for (const [node, twin] of [...twins].sort(([a], [b]) => a.start - b.start)) {
+    if (isOfOther(node)) continue
+    for (const { decls, state, wraps, entry } of lookOf(view, node, all, node === mine.root)) {
       dressVariant(draft, name, guise, twin.key, Object.fromEntries(decls.map((decl) => [decl.name, inCss(written(decl), lead)])), { state, wraps })
       for (const decl of decls) gone.push(() => (entry ? inRule(draft, view, entry, decl.name, null) : onElement(draft, file, node.key, { [decl.name]: null })))
       if (entry) left.set(entry.sheet.node.key, [...(left.get(entry.sheet.node.key) ?? []), entry.n])
     }
-    // A copy of another component in it follows that one.
-    if (!isOuter && value(node, 'data-component')) return
-    for (const kid of elements(twin)) {
-      const nth = elements(twin).filter((one) => one.tag === kid.tag).indexOf(kid)
-      const like = elements(node).filter((one) => one.tag === kid.tag)[nth]
-      if (like) meet(like, kid, false)
-    }
   }
-  meet(page.node(key), componentOf(draft, name).node, true)
   for (const go of gone) go()
   for (const [style, ns] of left) dropEmpty(() => draft.sheet(file, draft.page(file).node(style)), ns)
   for (const thing of each(guise)) wear(draft, file, key, thing)

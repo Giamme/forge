@@ -8,6 +8,7 @@ import { looksOf, newBoard } from '../doc/begin.js'
 import { boardsOf, isShared, placeOf, slug } from '../doc/board.js'
 import { pack, unpack } from '../doc/carry.js'
 import { listed } from '../doc/called.js'
+import { isTold } from '../doc/contract.js'
 import { copiesOf, dropComponent, fits, markupOf, nameIn, renameComponent } from '../doc/components.js'
 import { addFrame, copyFrame, copyOf, GAP, inOrder, lockIn, locksOf, nameOf, outerOf, refOf, removeAll, ROW, setHeight, spotFor, unlockIn } from '../doc/edit.js'
 import { addFonts, FONT, looseFonts } from '../doc/fonts.js'
@@ -27,6 +28,7 @@ import { saysReach } from '../doc/reach.js'
 import { replaceWords } from '../doc/replace.js'
 import { named, sheetOf } from '../doc/sizes.js'
 import { addCss, settle } from '../doc/style.js'
+import { tellComponent } from '../doc/telling.js'
 import { dropToken, nameColor, renameToken, setToken, tokensOf } from '../doc/tokens.js'
 import { sayAll, spelled } from '../doc/values.js'
 import { canRename, dropVariant, guisesOf, renameVariant } from '../doc/variants.js'
@@ -39,7 +41,7 @@ import { boardShot, frameShot, lightBlob, sheetShot } from './look.js'
 import { besides, inTags, mended, ofSystem, reviewed, reviewSay, tidied, tidiedTokens } from './review.js'
 import { become, guiseSay, ruleFor, variantsSay, wanted, wantedComponent, wantedGuise } from './variants.js'
 import { pageSay, reaching, waysSay, widthsSay } from './widths.js'
-import { boxOf, called, clip, count, dressOf, guidesSay, lineOf, lostSay, outline, overview, problemsSay, quoted, tokensSay } from './words.js'
+import { boxOf, called, clip, count, dressOf, goneSay, guidesSay, lineOf, lostSay, outline, overview, problemsSay, quoted, tokensSay } from './words.js'
 
 const MOST = 60_000 // characters of one answer
 const NEW = 'frames/new.html' // a page that has no file yet stands with the others
@@ -63,7 +65,7 @@ export function toolsOf(desk, { picture, shown }) {
       return own.length || one.under?.some(isMine) ? [{ ...one, keys: own.length ? own : one.keys }] : []
     })
     if (mine.length) lines.push('The check says:', problemsSay(mine, new Map([[frame.id, view.page]]), { most: 12, more: 'check lists them all' }))
-    return [...lines, sizeSay(sheet, view, frame, done), beside ? await beside(new Set(mine.map(({ id }) => id))) : '', ...more].filter(Boolean).join('\n')
+    return [...lines, sizeSay(sheet, view, frame, done), goneSay(sheet.board, done ?? {}), beside ? await beside(new Set(mine.map(({ id }) => id))) : '', ...more].filter(Boolean).join('\n')
   }
 
   // sizeSay says that a frame grew with its page, or shows only a part of it.
@@ -203,7 +205,8 @@ export function toolsOf(desk, { picture, shown }) {
         if (as === 'html') return cut(await sourceOf(element ? nodes.map((node) => outerOf(page, node)).join('\n') : page.text), 'Read one element, by element.')
         if (as === 'styles') return cut(nodes.slice(0, 6).map((node) => dressOf(view, node, { board: sheet.board })).join('\n\n'), 'Read fewer elements.')
         const own = nameIn(one.file) && variantsSay(sheet.board, nameIn(one.file))
-        const head = element ? '' : `${[`${one.id} ${quoted(one.title ?? one.id)}: ${one.width}×${one.height}`, one.file, guidesSay(one), pageSay(sheet.board, one)].filter(Boolean).join(', ')}\n${own ? `Its variants: ${own}. read as styles gives their rules, and look shows them side by side.\n` : ''}`
+        const told = nameIn(one.file) && isTold(sheet.board, nameIn(one.file)) ? `${tellComponent(sheet.board, nameIn(one.file), { icons: asksIcons(page.text) ? await icons() : null })}\n\n` : ''
+        const head = element ? '' : `${told}${[`${one.id} ${quoted(one.title ?? one.id)}: ${one.width}×${one.height}`, one.file, guidesSay(one), pageSay(sheet.board, one)].filter(Boolean).join(', ')}\n${own ? `Its variants: ${own}. read as styles gives their rules, and look shows them side by side.\n` : ''}`
         return cut(head + nodes.map((node) => outline(view, node, { board: sheet.board, depth })).join('\n'), 'Read one element, by element.')
       })
     },
