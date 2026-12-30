@@ -8,6 +8,7 @@ import { FIRST, split } from '../doc/css.js'
 import { addressOf, within } from '../doc/edit.js'
 import { PICTURE } from '../doc/library.js'
 import * as paint from '../doc/paint.js'
+import { valueIn } from '../doc/tokens.js'
 import { aliasOf, UNITS } from './fields.js'
 import { askFiles, takeIn } from './files.js'
 import { seen } from './ground.js'
@@ -220,7 +221,7 @@ export class Paints {
     const [r, g, b, a] = rgba(fields.look('background-color').shown) ?? [0, 0, 0, 0]
     if (a || this.list('background')?.length) return paint.layerOf(a && r * 0.3 + g * 0.6 + b * 0.1 < 90 ? 'linear-gradient(180deg, #ffffff40, #ffffff00)' : 'linear-gradient(180deg, #00000000, #00000040)')
     const token = fields.tokens(['color']).find(({ name }) => /accent|brand|primary/.test(name))
-    const strong = token ? `var(${token.name})` : '#2f5fd0'
+    const strong = token?.use ?? '#2f5fd0'
     return this.texted ? { ...paint.layerOf(`linear-gradient(90deg, ${strong}, currentcolor)`), clip: 'text' } : paint.layerOf(`linear-gradient(180deg, ${strong}, transparent)`)
   }
 
@@ -465,7 +466,7 @@ export class Paints {
     const bound = aliasOf(list[i].text)
     const of = name === 'background' ? paint.layerOf : paint.shadowOf
     const token = studio.tokens.list.find((one) => one.name === bound)
-    const free = () => this.write(name, `Keep ${bound.slice(2)} without the token`, list.toSpliced(i, 1, ...split((studio.scheme === 'dark' && token.dark) || token.value).map((text) => ({ ...list[i], ...of(text) }))))
+    const free = () => this.write(name, `Keep ${bound.slice(2)} without the token`, list.toSpliced(i, 1, ...split(valueIn(token, studio.look)).map((text) => ({ ...list[i], ...of(text) }))))
     return html`<div class="choices">
         ${fields.tokens([name === 'background' ? 'gradient' : 'shadow']).map((one) => html`<button type="button" class="choice" aria-current=${one.name === bound} ?disabled=${studio.readOnly} @click=${() => this.write(name, `Give it ${one.name.slice(2)}`, list.with(i, { ...list[i], ...of(`var(${one.name})`) }))}><span>${one.name.slice(2)}</span></button>`)}
       </div>

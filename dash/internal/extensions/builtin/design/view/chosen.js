@@ -92,7 +92,7 @@ export class Chosen {
         @pointerdown=${(event) => event.stopPropagation()} @mousedown=${(event) => event.preventDefault()} @dblclick=${(event) => event.stopPropagation()} @keydown=${this.keys}>
         ${FACES.map(({ id, title, icon, keys }) => key(title, icon, () => this.face(id), { id, keys, on: now.faces.has(id), off: !!this.at }))}
         <i class="split"></i>
-        <fd-color label="Colour of these words" .resolve=${(said) => resolve(studio.tokens, said, studio.scheme)} .swatches=${this.swatches()} .value=${live(ink.said ?? hexed(ink.shown))}
+        <fd-color label="Colour of these words" .resolve=${(said) => resolve(studio.tokens, said, studio.look)} .swatches=${this.swatches()} .value=${live(ink.said ?? hexed(ink.shown))}
           @click=${this.color} @input=${({ detail }) => this.ink(detail.value, true)} @change=${({ detail }) => this.ink(detail.value)}></fd-color>
         ${key(isLink ? 'Change the link' : 'Link', 'link', (event) => this.ask(event.currentTarget), { on: isLink, off: !this.links(now), keys: 'Ctrl K' })}
         ${key('Plain words', 'eraser', () => this.plain(), { off: !!this.at })}
@@ -100,8 +100,8 @@ export class Chosen {
   }
 
   swatches() {
-    const { tokens, scheme } = this.studio
-    return tokens.list.filter(({ kind }) => kind === 'color').map(({ name }) => ({ value: `var(${name})`, title: name.slice(2), token: name, shows: resolve(tokens, `var(${name})`, scheme) }))
+    const { tokens, look } = this.studio
+    return tokens.list.filter(({ kind }) => kind === 'color').map(({ name, use }) => ({ value: use, title: name.slice(2), token: name, shows: resolve(tokens, use, look) }))
   }
 
   // links says that these words can be a link: they stand in none, nor in a button.

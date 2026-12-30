@@ -205,7 +205,7 @@ Does one thing.
     const made = readDesign(writeDesign({ tokens, name: 'Shop', board, components: componentsOf(board) }), tokens)
     expect(made.problems).toEqual([])
     // What a file has no word for is written as what it comes to.
-    expect(compare(tokens, made.tokens).flatMap(({ token, state }) => (state === 'same' ? [] : [[token.name, token.value]]))).toEqual([['--type-title', '650 28px/1.2 Inter, "Segoe UI", sans-serif'], ['--gap', '8px']])
+    expect(compare(tokens, made.tokens).flatMap(({ token, state }) => (state === 'same' ? [] : [[token.name, token.value]]))).toEqual([['--gap', '8px'], ['--type-title', '650 28px/1.2 Inter, "Segoe UI", sans-serif']])
   })
 })
 

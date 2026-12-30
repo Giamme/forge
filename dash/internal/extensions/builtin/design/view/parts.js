@@ -4,7 +4,7 @@
 // use finds a token of the board for a part's need, and falls back on a plain value.
 const use = (tokens, kind, names, plain) => {
   const token = names.map((name) => tokens.find((t) => t.kind === kind && name.test(t.name))).find(Boolean)
-  return token ? `var(${token.name})` : plain
+  return token?.use ?? plain
 }
 
 export function partsOf({ list }) {

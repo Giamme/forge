@@ -193,7 +193,7 @@ export function dressOf(view, node, { board = null } = {}) {
 
 // ---- a board
 
-const KINDS = { color: 'colours', gradient: 'gradients and pictures', font: 'typefaces', size: 'text sizes', weight: 'weights', line: 'line heights', space: 'spacing', radius: 'corners', shadow: 'shadows', length: 'lengths', number: 'numbers', time: 'times', other: 'others' }
+const KINDS = { color: 'colours', gradient: 'gradients and pictures', font: 'typefaces', size: 'text sizes', weight: 'weights', line: 'line heights', space: 'spacing', radius: 'corners', shadow: 'shadows', length: 'lengths', number: 'numbers', time: 'times', ease: 'easings', type: 'text styles, used as font: var(--name)', tracking: 'letter spacing', case: 'capitals', border: 'lines', other: 'others' }
 
 const HOW = `How to work on it:
 - Take colours, type, space and corners from the tokens, as var(--name). set_tokens adds what is missing.
