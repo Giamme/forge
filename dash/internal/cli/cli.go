@@ -97,7 +97,8 @@ commands:
   board shot PATH --pdf [FRAME…]
                      print frames of the board, or all, into one PDF, a sheet of its size for each, with
                      their words as words (--out FILE, else the board's .shots; --out - gives the PDF
-                     itself; --frames A,B names them as well)
+                     itself; --frames A,B names them as well; --looks JSON shows some in
+                     the dark, or with a class or data- attribute at their root)
   board schema       print the schemas of board.json, comments.json and components.json as one JSON text
   mcp                serve the extensions' tools to a harness session over MCP, on the standard input
                      and output (--project DIR, else the folder it starts in; --extension ID and

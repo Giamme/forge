@@ -488,7 +488,7 @@ func TestAPDFHasASheetOfItsSizeForEachFrame(t *testing.T) {
 	  {"id": "home", "title": "Home", "file": "frames/home.html", "x": 0, "y": 0, "width": 390, "height": 844},
 	  {"id": "ab", "title": "A b", "file": "frames/a b.html", "x": 0, "y": 0, "width": 1280, "height": 800},
 	  {"id": "button", "title": "Button", "file": "components/button.html", "x": 0, "y": 0, "width": 100, "height": 40}]}`)
-	paper, err := PDF(context.Background(), machine(program), dir, nil, "")
+	paper, err := PDF(context.Background(), machine(program), dir, nil, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -504,11 +504,50 @@ func TestAPDFHasASheetOfItsSizeForEachFrame(t *testing.T) {
 	if args, _ := os.ReadFile(argsFile); !strings.Contains(string(args), "--host-resolver-rules=MAP * ~NOTFOUND\n") || strings.Contains(string(args), "--screenshot") {
 		t.Errorf("args %s", args)
 	}
-	if paper, err = PDF(context.Background(), machine(program), dir, []string{"ab"}, ""); err != nil || paper.File != filepath.Join(dir, ShotsDir, "ab.pdf") {
+	if paper, err = PDF(context.Background(), machine(program), dir, []string{"ab"}, nil, ""); err != nil || paper.File != filepath.Join(dir, ShotsDir, "ab.pdf") {
 		t.Errorf("one frame: %+v %v", paper, err)
 	}
-	if _, err = PDF(context.Background(), machine(program), dir, []string{"cart"}, ""); err == nil || !strings.Contains(err.Error(), "[home ab button]") {
+	if _, err = PDF(context.Background(), machine(program), dir, []string{"cart"}, nil, ""); err == nil || !strings.Contains(err.Error(), "[home ab button]") {
 		t.Errorf("an unknown frame: %v", err)
+	}
+}
+
+func TestAPageIsCopiedAsItIsSeenInTheDark(t *testing.T) {
+	dir, _, err := New(filepath.Join(t.TempDir(), "design", "boards"), "Phone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, dir, "versions/a.json", "{}")
+	write(t, dir, "tokens.css", "@media (prefers-color-scheme: dark) { :root { --a: #000 } }")
+	write(t, dir, "../../system/tokens.css", "@media (prefers-color-scheme: light) { :root { --b: #fff } }")
+	write(t, dir, BoardName, `{"forge_design_board": 1, "name": "Phone", "system": true, "frames": [
+	  {"id": "home", "title": "Home", "file": "frames/home.html", "x": 0, "y": 0, "width": 390, "height": 844}]}`)
+	b, err := Read(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	to, err := b.dressed(dir, t.TempDir(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for file, want := range map[string]string{"tokens.css": "min-width:0", "../../system/tokens.css": "max-width:0"} {
+		if data, _ := os.ReadFile(filepath.Join(to, file)); !strings.Contains(string(data), want) {
+			t.Errorf("%s: %s", file, data)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(to, "versions")); err == nil {
+		t.Error("the versions were copied")
+	}
+	look := Look{}
+	if err := json.Unmarshal([]byte(`{"wears": [{"name": "class", "value": "</script>"}]}`), &look); err != nil {
+		t.Fatal(err)
+	}
+	page := filepath.Join(to, "frames", "home.html")
+	if err := wear(page, look); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(page); strings.Count(string(data), "</script>") != 1 {
+		t.Errorf("what it wears ends its script: %s", data)
 	}
 }
 

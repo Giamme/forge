@@ -11,6 +11,7 @@ import { hasThings, isForeign, paste } from './clipboard.js'
 import { allLocked, atSize, command, isHidden, linkTargets, setLink } from './commands.js'
 import { follow, leave, pickCopies, systemEntry } from './copies.js'
 import { fileOf } from './elsewhere.js'
+import { copies } from './export.js'
 import { newFrame } from './gestures.js'
 import { frameIcon, iconOf } from './layers.js'
 import { moves } from './leaves.js'
@@ -94,8 +95,9 @@ function forElements(studio, event) {
     null,
     { title: 'Ask the Designer', icon: 'sparkles', run: run(() => bridge.chat.open({ chat: 'designer' })) },
     entry('reference'),
-    one && { title: 'Copy its HTML', icon: 'code', run: run(() => studio.canvas.oncopy(outerOf(one.page, one.node))) },
+    { title: 'Copy as', icon: 'copy', items: [one && { title: 'HTML, as the page has it', icon: 'code', run: run(() => studio.canvas.oncopy(outerOf(one.page, one.node))) }, ...copies(studio)].filter(Boolean) },
     entry('picture'),
+    entry('export'),
     null,
     entry('delete'),
   ]
@@ -149,8 +151,9 @@ function forFrames(studio) {
     { title: 'Start a run from it', icon: 'rocket', disabled: readOnly, run: () => studio.canvas.onrun(frames) },
     { title: 'Ask the Designer', icon: 'sparkles', run: run(() => bridge.chat.open({ chat: 'designer' })) },
     entry('reference'),
-    one && { title: 'Copy its HTML', icon: 'code', run: run(() => studio.canvas.oncopy(board.text(one.file))) },
+    one && { title: 'Copy as', icon: 'copy', items: [{ title: 'HTML, as the page has it', icon: 'code', run: run(() => studio.canvas.oncopy(board.text(one.file))) }, ...copies(studio)] },
     entry('picture'),
+    entry('export'),
     null,
     entry('delete'),
   ]
@@ -170,6 +173,7 @@ function forSections(studio) {
     { title: 'Start a run from it', icon: 'rocket', disabled: readOnly || !standing.length, run: () => studio.canvas.onrun(standing) },
     { title: 'Ask the Designer', icon: 'sparkles', run: () => studio.attempt(() => bridge.chat.open({ chat: 'designer' })) },
     entry('reference'),
+    entry('export'),
     null,
     entry('delete', { title: standing.length ? 'Delete, with the frames in it' : 'Delete' }),
   ]

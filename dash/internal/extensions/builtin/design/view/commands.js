@@ -19,6 +19,7 @@ import { toggle } from './columns.js'
 import { canMake, edit, hasAlike, make, pickAlike } from './copies.js'
 import { flip } from './flip.js'
 import { showAll, sizer } from './framing.js'
+import { openExport } from './export.js'
 import { editable, tops } from './studio.js'
 import { swaps } from './swap.js'
 import { aligned, face, hasWords, resized } from './type.js'
@@ -409,6 +410,7 @@ export const COMMANDS = [
   { id: 'compare', title: 'Compare these two', icon: 'columns-2', when: (s) => s.frames.length === 2 && s.picked.length === 2, run: compareFrames },
   { id: 'version', title: 'Save a version', icon: 'save', when: writes(on.board), run: saveVersion },
   { id: 'rename', title: 'Rename', icon: 'pencil', keys: 'F2', when: writes((s) => s.picked.length === 1), run: (s) => (s.one ? s.canvas.onrename(s.one) : s.canvas.rename(s.sections.length ? `section ${s.sections[0].id}` : s.frames[0].id)) },
+  { id: 'export', title: 'Save as…', icon: 'download', keys: 'Ctrl Alt E', when: (s) => on.board(s) && s.placed.length > 0, run: openExport },
   { id: 'picture', title: 'Save as a picture', icon: 'image', keys: 'Ctrl Shift E', when: (s) => s.picked.length === 1 && !s.sections.length, run: (s) => s.canvas.onexport(s.one ?? s.frames[0]) },
   { id: 'find', title: 'Find a layer or words', icon: 'search', keys: 'Ctrl F', when: on.board, run: (s) => s.canvas.onfind('layers') },
   { id: 'find-asset', title: 'Find something to put in', icon: 'shapes', keys: 'Shift I', when: writes((s) => !!s.board), run: (s) => s.canvas.onfind('assets') },

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/Giamme/forge/dash/internal/browser"
@@ -75,8 +76,9 @@ type Paper struct {
 }
 
 // PDF prints frames of the board in dir into one PDF, a sheet of its size for each: those of frameIDs in their order,
-// or all of them, a component's page aside. It returns where it went: out, else the board's .shots/<board or frame>.pdf.
-func PDF(ctx context.Context, m browser.Machine, dir string, frameIDs []string, out string) (Paper, error) {
+// or all of them, a component's page aside. looks says how to show some of them, by their ids; of the others what their modes
+// say of the dark holds. It returns where it went: out, else the board's .shots/<board or frame>.pdf.
+func PDF(ctx context.Context, m browser.Machine, dir string, frameIDs []string, looks map[string]Look, out string) (Paper, error) {
 	b, err := Read(dir)
 	if err != nil {
 		return Paper{}, err
@@ -91,17 +93,38 @@ func PDF(ctx context.Context, m browser.Machine, dir string, frameIDs []string, 
 	if len(frameIDs) == 0 {
 		return Paper{}, errors.New("the board has no frame to print")
 	}
+	c, err := drawer(m)
+	if err != nil {
+		return Paper{}, err
+	}
+	work, err := os.MkdirTemp("", "forge-looks-")
+	if err != nil {
+		return Paper{}, err
+	}
+	defer os.RemoveAll(work)
 	sheets := make([]browser.Sheet, len(frameIDs))
 	for i, id := range frameIDs {
 		f, page, err := b.page(dir, id)
 		if err != nil {
 			return Paper{}, err
 		}
+		look, said := looks[id]
+		if !said {
+			look.Dark = f.Modes["scheme"] == "dark"
+		}
+		if !look.plain() {
+			// Each has a copy of its own: two frames may show one page in two looks.
+			to, err := b.dressed(dir, filepath.Join(work, strconv.Itoa(i)), look.Dark)
+			if err != nil {
+				return Paper{}, err
+			}
+			root, rel := b.place(to, f.File)
+			page = filepath.Join(root, filepath.FromSlash(rel))
+			if err := wear(page, look); err != nil {
+				return Paper{}, err
+			}
+		}
 		sheets[i] = browser.Sheet{Page: page, Width: f.Width, Height: f.Height}
-	}
-	c, err := drawer(m)
-	if err != nil {
-		return Paper{}, err
 	}
 	if out == "" {
 		name := filepath.Base(dir)

@@ -3092,6 +3092,29 @@ dialog.compare[open] {
 }
 
 /* ---- dialogs */
+.saves {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  color: var(--fd-ink-2);
+  font: 12px / 1.4 var(--fd-font-sans);
+  list-style: none;
+}
+.saves > li {
+  display: flex;
+  gap: var(--fd-space-3);
+  justify-content: space-between;
+}
+.saves span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.saves small {
+  color: var(--fd-muted);
+  font: 11px / 1.4 var(--fd-font-mono);
+}
 dialog:is(.ask, .help, .compare) {
   padding: 0;
   border: 1px solid var(--fd-rule-2);

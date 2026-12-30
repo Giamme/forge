@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -36,6 +37,7 @@ func board(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		takes["out"] = true
 		takes["scale"] = true
 		takes["frames"] = true
+		takes["looks"] = true
 		bare["pdf"] = true
 	}
 	flags, positional, err := options(args[1:], takes, bare)
@@ -85,8 +87,8 @@ func board(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			return usageError(stderr, "board shot takes a board's folder and a frame's id")
 		case pdf && len(positional) == 0:
 			return usageError(stderr, "board shot --pdf takes a board's folder, and the ids of its frames or none for all")
-		case !pdf && flags["frames"] != "":
-			return usageError(stderr, "--frames is for --pdf: a picture is of one frame")
+		case !pdf && (flags["frames"] != "" || flags["looks"] != ""):
+			return usageError(stderr, "--frames and --looks are for --pdf: a picture is of one frame")
 		case pdf && flags["scale"] != "":
 			return usageError(stderr, "a PDF has no --scale: it is as large as its frames, and sharp at any size")
 		}
@@ -105,7 +107,13 @@ func board(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			if flags["frames"] != "" {
 				frames = append(frames, strings.Split(flags["frames"], ",")...)
 			}
-			return c.pdf(ctx, boardDir(positional[0]), frames, flags["out"])
+			looks := map[string]boards.Look{}
+			if said := flags["looks"]; said != "" {
+				if err := json.Unmarshal([]byte(said), &looks); err != nil {
+					return usageError(stderr, "--looks is JSON, {\"<frame>\": {\"dark\": true, \"wears\": [{\"name\": \"class\", \"value\": \"dark\"}]}}: %v", err)
+				}
+			}
+			return c.pdf(ctx, boardDir(positional[0]), frames, looks, flags["out"])
 		}
 		return c.shot(ctx, boardDir(positional[0]), positional[1], flags["out"], scale)
 	}
@@ -199,7 +207,7 @@ func (c *extCmd) checkBoards(paths []string) int {
 }
 
 // pdf prints frames into one file; "-" gives the file itself on the standard output and leaves none.
-func (c *extCmd) pdf(ctx context.Context, dir string, frames []string, out string) int {
+func (c *extCmd) pdf(ctx context.Context, dir string, frames []string, looks map[string]boards.Look, out string) int {
 	gives := out == "-"
 	if gives {
 		work, err := os.MkdirTemp("", "forge-pdf-")
@@ -209,7 +217,7 @@ func (c *extCmd) pdf(ctx context.Context, dir string, frames []string, out strin
 		defer os.RemoveAll(work)
 		out = filepath.Join(work, "board.pdf")
 	}
-	paper, err := boards.PDF(ctx, browser.This(runtime.GOOS), dir, frames, out)
+	paper, err := boards.PDF(ctx, browser.This(runtime.GOOS), dir, frames, looks, out)
 	if err != nil {
 		return c.fail(launcher.ExitState, "%v", err)
 	}
