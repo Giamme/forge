@@ -276,7 +276,7 @@ export class Atlas {
   // [{path, was, from}], from being where one that moved was before.
   get unmapped() {
     const { before, after, files, renamed } = this
-    if (!before) return []
+    if (!before || this.plan) return []
     return this.once('unmapped', () => {
       const from = new Map([...renamed].map(([old, now]) => [now, old]))
       const out = []

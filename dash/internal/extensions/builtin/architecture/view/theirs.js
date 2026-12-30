@@ -29,7 +29,8 @@ export class Theirs {
     if (!title) return
     if (await studio.desk.reread()) studio.use()
     const goes = where && fits && performance.now() - this.touched > HANDS && !studio.fields.writing
-    this.tell({ by, title, where: goes || !fits ? null : where }, STAYS)
+    // A presentation says beside the map whose it is.
+    this.tell(goes && where.talk ? null : { by, title, where: goes || !fits ? null : where }, STAYS)
     if (goes) await this.go(where)
   }
 
@@ -63,7 +64,7 @@ export class Theirs {
   follow() {
     const { by, title, where } = this.told ?? {}
     if (!where) return undefined
-    if (by) this.tell({ by, title, where: null }, STAYS)
+    if (by && !where.talk) this.tell({ by, title, where: null }, STAYS)
     else this.done()
     return this.studio.attempt(() => this.go(where))
   }

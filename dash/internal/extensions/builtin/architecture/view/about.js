@@ -5,6 +5,7 @@ import { stepWords } from '../map/found.js'
 import { nameOfThing, refOf } from '../map/names.js'
 import { layerOf } from '../map/rules.js'
 import { THINGS } from '../map/sorts.js'
+import { answerWords } from '../map/talks.js'
 import { noteKey } from '../map/told.js'
 import { spelled } from '../read/hidden.js'
 import { plainPictureOf } from './pictures.js'
@@ -15,7 +16,7 @@ const NAMED = 12
 
 // openNow is what is open on the page, by the names that the tools take; here is the part in the middle of the map.
 export function openNow(studio, here) {
-  const { atlas, compare, picked, road, change, finding, step, view, ref, film, aimed, system } = studio
+  const { atlas, compare, picked, road, change, finding, step, view, ref, film, aimed, system, talks } = studio
   const isGroup = (id) => !!atlas.get(id)?.group
   // Who stands together the map alone knows: the tools hear of the parts themselves.
   const told = (id) => (isGroup(id) ? atlas.get(id).parts : [id])
@@ -24,6 +25,7 @@ export function openNow(studio, here) {
   return {
     ref: film.stop?.commit ?? ref,
     ...(system && { system: true }),
+    ...(talks?.on && { talk: { id: talks.talk.id, scene: talks.at } }),
     at: isGroup(here) ? atlas.get(here).over : here,
     tab: view.tab,
     compare: compare && !film.first ? versionsOf(compare) : null,
@@ -36,7 +38,7 @@ export function openNow(studio, here) {
     ...(reach !== null && { reach }),
   }
 }
-const versionsOf = ({ title, of, from, to, direct, run, task }) => ({ title, ...(of && { of }), from, to, ...(direct && { direct: true }), ...(run && { run }), ...(task && { task }) })
+const versionsOf = ({ title, of, from, to, direct, run, task, plan }) => ({ title, ...(of && { of }), ...(plan && { plan }), from, to, ...(direct && { direct: true }), ...(run && { run }), ...(task && { task }) })
 
 // wayNow is the way through the code that is open, and the step one is at; null while no such way is.
 function wayNow({ openFlow: flow, openStep: step }) {
@@ -54,7 +56,7 @@ function wayNow({ openFlow: flow, openStep: step }) {
 // aboutOf is the same for the Architect: { id, title, icon, text }, the most general first.
 export function aboutOf(studio) {
   if (!studio.atlas) return []
-  return [mapOf(studio), ...picksOf(studio), roadOf(studio), flowOf(studio), reachOf(studio), lineOf(studio)]
+  return [mapOf(studio), talkOf(studio), ...picksOf(studio), roadOf(studio), flowOf(studio), reachOf(studio), lineOf(studio)]
     .filter(Boolean)
     .slice(0, ITEMS)
     .map((item) => ({ ...item, id: item.id.slice(0, 120), title: item.title.slice(0, 80), text: spelled(item.text).slice(0, 1100) }))
@@ -93,6 +95,12 @@ function partPicked(studio, id) {
   const layer = layerOf(atlas, id)
   const names = (side) => atlas.neighbours(id, side).slice(0, NAMED).map((one) => one.part).join(', ') || 'nothing'
   return { id, title: studio.nameOf(id), icon: plainPictureOf(atlas, id), text: `Picked: ${what}${layer ? `, in the layer ${layer.title}` : ''}. Uses: ${names('from')}. Used by: ${names('to')}.` }
+}
+
+function talkOf({ talks }) {
+  if (!talks?.on) return null
+  const { talk, at, scene } = talks
+  return { id: 'talk', title: talk.title, icon: 'presentation', text: `Open: the presentation ${talk.title} (${talk.id}) by ${talk.by}, at scene ${at + 1} of ${talk.scenes.length}${scene.title ? `, ${scene.title}` : ''}. ${scene.ask ? `It asks: ${scene.ask.question} ${talk.answers[at] ? `The answer: ${answerWords(talk.answers[at])}.` : 'There is no answer yet.'}` : ''}` }
 }
 
 function roadOf(studio) {

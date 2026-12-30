@@ -32,6 +32,7 @@ import { save } from './view/save.js'
 import { Small } from './view/small.js'
 import { soon } from './view/soon.js'
 import { Studio } from './view/studio.js'
+import { Pins } from './view/talk.js'
 import { Theirs } from './view/theirs.js'
 import { SHARED, systemsOf } from './system.js'
 
@@ -73,8 +74,10 @@ const inspector = new Inspector(studio, $('right'))
 const code = new Code(studio, $('code'))
 const forms = new Forms(studio, $('form'))
 const small = new Small(studio, $('small'))
+const pins = new Pins(studio, $('pins'))
 const arrivals = new Arrivals(studio, { scoped, find: (text) => lists.parts.look(text), say: (...what) => theirs.say(...what) })
 const theirs = new Theirs(studio, { go: (context) => arrivals.show(context), fits: (context) => arrivals.fits(context), seen: (ask) => visible && forge.bus.send({ topic: 'seen', data: { ask } }) })
+studio.talks.go = (context) => arrivals.show(context)
 let visible = true
 const sides = [...document.querySelectorAll('fd-pane-key')]
 
@@ -199,6 +202,7 @@ Object.assign(studio, {
     if (code.at) return code.close(), true
     if (studio.record) return (studio.record = null), studio.draw(), true
     if (theirs.told) return theirs.done(), true
+    if (studio.talks.strayed) return studio.attempt(() => studio.talks.to(studio.talks.at)), true
     if (studio.step) return lists.flows.leave(), true
     if (studio.aimed) return studio.reach(studio.aimed), true
     if (studio.picked.length || studio.road || studio.change || studio.finding) {
@@ -299,6 +303,7 @@ for (const id of ['left', 'right', 'code', 'film', 'strip', 'legend']) watch.obs
 function moved() {
   if (!studio.atlas || !map.size.width) return
   small.draw()
+  pins.draw(render)
   const { here } = map
   if (here !== studio.here || studio.scene !== studio.hereIn) {
     studio.here = here
@@ -584,8 +589,10 @@ async function enter(project, system = null) {
     if (at && studio.atlas.get(at.id)) map.hold(at)
     else map.fit('', { smooth: false })
   }
+  if (project?.id !== studio.project?.id) studio.talks.clear()
   await studio.open(project, { first, system })
   if (!project || project.missing) return
+  if (!scoped) studio.attempt(() => studio.talks.read())
   forge.files.watch({ folder: FOLDER }).catch(() => {}) // the folder comes with the first word that is written
   if (studio.atlas && !studio.compare && !there) {
     room()
@@ -637,7 +644,7 @@ const reread = () => studio.attempt(async () => {
   else studio.draw()
 })
 forge.on('files.changed', reread)
-forge.on('store.changed', ({ key }) => (key === 'steps' || key === 'system steps' ? reread() : key === 'ended' && ended()))
+forge.on('store.changed', ({ key }) => (key === 'talks' ? studio.attempt(() => studio.talks.read()) : key === 'steps' || key === 'system steps' ? reread() : key === 'ended' && ended()))
 forge.on('bus.message', ({ topic, data }) => topic === 'done' && studio.attempt(() => theirs.take(data)))
 forge.on('theme.changed', (theme) => {
   drawnAt(theme)

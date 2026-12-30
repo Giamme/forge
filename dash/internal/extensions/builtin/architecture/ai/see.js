@@ -120,58 +120,9 @@ export function seeingOf(desks, { picture, shown }) {
         return { content: [`${what}. In the picture ${keys.join('; ')}.`, await picture(canvas)] }
       }),
 
-    show: ({ parts = [], link, file, finding, flow, step, reach, past, solid, open: asOpen = false, say, ...asked }, call) =>
+    show: ({ open: asOpen = false, say, ...asked }, call) =>
       desks.at(call, async (desk, project) => {
-        if (past && (flow || reach || finding)) throw new Error('past goes by itself: a flow, a finding and what a change reaches are of the project as it is.')
-        const pair = asOpen ? (await openOf(call))?.compare : compares(asked) ? await pairOf(desk, call, asked) : null
-        const { atlas, compare: two } = pair ? await comparisonOf(desk, project, pair) : { atlas: await atlasAt(desk, project), compare: null }
-        const where = { ...(two && placeFor(two)), ...(desk.system && { system: true }) }
-        const says = [] // what each of these is called, the closest first
-        const called = ({ id, thing }) => (thing ? nameOfThing(thing) : titleOf(atlas, id))
-        if (link) {
-          const road = [partOf(atlas, link.from), partOf(atlas, link.to)]
-          if (!atlas.road(...road)) throw new Error(`${nameOf(atlas, road[0])} does not use ${nameOf(atlas, road[1])}: links tells how they are joined.`)
-          where.road = road
-          says.push(road.map((id) => titleOf(atlas, id)).join(' → '))
-        } else if (parts.length) {
-          const found = []
-          for (const one of parts) found.push(await meantBy(desk, atlas, one))
-          where.parts = found.map(({ id }) => id)
-          says.push(list(found.map(called), 3))
-        }
-        if (file) {
-          if (atlas.at(file.replace(/(:\d+)+$/, '')) === null) partOf(atlas, file) // says what is near
-          where.file = file
-          says.push(file.split('/').pop())
-        }
-        if (flow) {
-          const one = flowNamed(atlas, flow) ?? (await wayFrom(desk, atlas, flow))
-          const at = Math.min(step ?? (one.found ? 0 : 1), one.steps?.length ?? 1)
-          Object.assign(where, one.found ? { way: one.id } : { flow: one.id }, at && { step: at - 1 })
-          says.push(at ? `step ${at} of ${quoted(one.title)}` : `what happens from ${quoted(one.title)} on`)
-        }
-        if (reach === 'changes') {
-          if (!two && !(await openOf(call))?.compare) throw new Error('Nothing is compared: say which two versions, or name the part that is to change.')
-          where.reach = true
-          says.push(`what ${two ? quoted(two.title) : 'the comparison'} reaches`)
-        } else if (reach) {
-          const found = await meantBy(desk, atlas, reach)
-          where.reach = found.id
-          says.push(`what a change of ${called(found)} reaches`)
-        }
-        if (finding) {
-          if (!findingsOf(atlas, await desk.history()).some((one) => one.id === finding)) throw new Error(`There is no finding ${finding}: health tells them with their keys.`)
-          where.found = finding
-          says.push('what is to be mended')
-        }
-        if (past) {
-          where.past = past === 'start' || (await desk.resolve(past)).commit
-          says.push(`the project ${past === 'start' ? 'when it began' : `as it was at ${past}`}`)
-        }
-        if (solid !== undefined) {
-          where.solid = solid
-          says.push(solid ? 'the map in 3D' : 'the map from above')
-        }
+        const { where, says, two } = await whereOf(desk, project, call, { ...asked, open: asOpen })
         if (!says.length && !two && !desk.system) throw new Error('Say what to show: parts, a link, a file, a finding, a flow, what a change reaches, how the project grew, or a comparison.')
         const by = nameOfAI(call)
         const title = say ?? `shows ${says[0] ?? two?.title ?? `the system ${desk.title}`}`
@@ -196,4 +147,62 @@ async function pickedIn(desk, atlas, parts = []) {
     if (found) out.push({ name: `${nameOfThing(found.thing)} (${found.path}:${found.thing.line})`, tell: () => thingWords(atlas, found, { most: 12 }) })
   }
   return out
+}
+
+// whereOf is what the page is opened for to show something (view/wish.js): {where, says, two}, says being what each of it is
+// called, the closest first, and two the comparison it is in. What is not there is said.
+export async function whereOf(desk, project, call, { parts = [], link, file, finding, flow, step, reach, past, solid, layers, lens, open: asOpen = false, ...asked }) {
+  if (past && (flow || reach || finding)) throw new Error('past goes by itself: a flow, a finding and what a change reaches are of the project as it is.')
+  const pair = asOpen ? (await openOf(call))?.compare : compares(asked) ? await pairOf(desk, call, asked) : null
+  const { atlas, compare: two } = pair ? await comparisonOf(desk, project, pair) : { atlas: await atlasAt(desk, project), compare: null }
+  const where = { ...(two && placeFor(two)), ...(desk.system && { system: true }) }
+  const says = [] // what each of these is called, the closest first
+  const called = ({ id, thing }) => (thing ? nameOfThing(thing) : titleOf(atlas, id))
+  if (link) {
+    const road = [partOf(atlas, link.from), partOf(atlas, link.to)]
+    if (!atlas.road(...road)) throw new Error(`${nameOf(atlas, road[0])} does not use ${nameOf(atlas, road[1])}: links tells how they are joined.`)
+    where.road = road
+    says.push(road.map((id) => titleOf(atlas, id)).join(' → '))
+  } else if (parts.length) {
+    const found = []
+    for (const one of parts) found.push(await meantBy(desk, atlas, one))
+    where.parts = found.map(({ id }) => id)
+    says.push(list(found.map(called), 3))
+  }
+  if (file) {
+    if (atlas.at(file.replace(/(:\d+)+$/, '')) === null) partOf(atlas, file) // says what is near
+    where.file = file
+    says.push(file.split('/').pop())
+  }
+  if (flow) {
+    const one = flowNamed(atlas, flow) ?? (await wayFrom(desk, atlas, flow))
+    const at = Math.min(step ?? (one.found ? 0 : 1), one.steps?.length ?? 1)
+    Object.assign(where, one.found ? { way: one.id } : { flow: one.id }, at && { step: at - 1 })
+    says.push(at ? `step ${at} of ${quoted(one.title)}` : `what happens from ${quoted(one.title)} on`)
+  }
+  if (reach === 'changes') {
+    if (!two && !(await openOf(call))?.compare) throw new Error('Nothing is compared: say which two versions, or name the part that is to change.')
+    where.reach = true
+    says.push(`what ${two ? quoted(two.title) : 'the comparison'} reaches`)
+  } else if (reach) {
+    const found = await meantBy(desk, atlas, reach)
+    where.reach = found.id
+    says.push(`what a change of ${called(found)} reaches`)
+  }
+  if (finding) {
+    if (!findingsOf(atlas, await desk.history()).some((one) => one.id === finding)) throw new Error(`There is no finding ${finding}: health tells them with their keys.`)
+    where.found = finding
+    says.push('what is to be mended')
+  }
+  if (past) {
+    where.past = past === 'start' || (await desk.resolve(past)).commit
+    says.push(`the project ${past === 'start' ? 'when it began' : `as it was at ${past}`}`)
+  }
+  if (solid !== undefined) {
+    where.solid = solid
+    says.push(solid ? 'the map in 3D' : 'the map from above')
+  }
+  if (layers !== undefined) where.layers = layers
+  if (lens !== undefined) where.lens = lens
+  return { where, says, two, atlas }
 }

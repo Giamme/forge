@@ -74,7 +74,7 @@ describe('a system', () => {
   })
   it('takes the words of each on its own map, and its own before them', async () => {
     const desk = await deskOf()
-    const { parts } = desk.bookOf
+    const { parts } = desk.words
     expect([parts.pay, parts['pay/src'], parts['shop/src']]).toEqual([{ about: 'Takes the money.' }, { title: 'Till' }, { title: 'Counter' }])
   })
   it('reads the text of a file, and what changed in it, where it is', async () => {

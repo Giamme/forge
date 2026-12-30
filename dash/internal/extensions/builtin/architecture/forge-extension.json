@@ -148,7 +148,7 @@
     },
     "changes": {
       "title": "Compare two versions",
-      "description": "What a run, a branch, or any two versions change in the architecture, in words, with files and lines: parts that are new or gone, links that are new, gone or turned round, circles, and what goes against a rule or the layers. Then which files changed in each part. With nothing named it takes the comparison the user has open, else what is not committed yet, else the branch that is checked out.",
+      "description": "What a run, a branch, any two versions, or a plan change in the architecture, in words, with files and lines: parts that are new or gone, links that are new, gone or turned round, circles, and what goes against a rule or the layers. Then which files changed in each part. With nothing named it takes the comparison the user has open, else what is not committed yet, else the branch that is checked out.",
       "handler": "page",
       "timeout": 300,
       "input": {
@@ -160,6 +160,7 @@
           "from": { "type": "string", "description": "The version to compare from: a branch, a tag or a commit", "minLength": 1, "maxLength": 250 },
           "to": { "type": "string", "description": "The version to compare to. Left out: what is there now, with what is not committed", "minLength": 1, "maxLength": 250 },
           "direct": { "type": "boolean", "description": "Compare from and to as they are, and not from where the two parted" },
+          "plan": { "type": "object", "description": "A change that nobody has made yet, against what there is: it is shown and judged like any comparison, by the rules, the layers and the circles. add: folders or files that are to come. remove, move, link and unlink are by path; what is outside is system:postgres or package:npm:zod", "properties": { "add": { "type": "array", "maxItems": 60, "items": { "type": "object", "properties": { "path": { "type": "string", "minLength": 1, "maxLength": 1000 }, "about": { "type": "string", "description": "What it is for", "maxLength": 600 } }, "required": ["path"] } }, "remove": { "type": "array", "maxItems": 60, "items": { "type": "string", "minLength": 1, "maxLength": 1000 } }, "move": { "type": "array", "maxItems": 60, "items": { "type": "object", "properties": { "from": { "type": "string", "minLength": 1, "maxLength": 1000 }, "to": { "type": "string", "minLength": 1, "maxLength": 1000 } }, "required": ["from", "to"] } }, "link": { "type": "array", "maxItems": 120, "items": { "type": "object", "properties": { "from": { "type": "string", "minLength": 1, "maxLength": 1000 }, "to": { "type": "string", "minLength": 1, "maxLength": 1000 } }, "required": ["from", "to"] } }, "unlink": { "type": "array", "maxItems": 120, "items": { "type": "object", "properties": { "from": { "type": "string", "minLength": 1, "maxLength": 1000 }, "to": { "type": "string", "minLength": 1, "maxLength": 1000 } }, "required": ["from", "to"] } } } },
           "system": { "type": "boolean", "description": "Of the whole system this project belongs to, and not of the project alone: a path then begins with the repository it is in" }
         }
       }
@@ -467,6 +468,42 @@
           "to": { "type": "string", "description": "The version to compare to. Left out: what is there now, with what is not committed", "minLength": 1, "maxLength": 250 },
           "direct": { "type": "boolean", "description": "Compare from and to as they are, and not from where the two parted" },
           "system": { "type": "boolean", "description": "Of the whole system this project belongs to, and not of the project alone: a path then begins with the repository it is in" }
+        }
+      }
+    },
+    "present": {
+      "title": "Present something on the map",
+      "description": "Takes the user through something on their map, scene by scene at their own pace: a design before you build it, what a change does, how a part works, choices to make. Each scene is a view of the map, as show takes it, with your words, notes pinned to parts, a plan drawn onto what there is, or a question with options. Use it to agree on something before work that is hard to undo, and whenever a picture says it better than a message. Three to seven scenes; one thought in each. The answers are read with answers.",
+      "handler": "page",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "about": { "type": "string", "description": "What this is about and what you need from them, in a sentence or two", "maxLength": 2000 },
+          "scenes": { "type": "array", "minItems": 1, "maxItems": 24, "items": { "type": "object", "properties": { "title": { "type": "string", "description": "The scene in a few words", "minLength": 1, "maxLength": 200 }, "text": { "type": "string", "description": "What to know while looking at it, in Markdown: a few sentences", "maxLength": 8000 }, "parts": { "type": "array", "description": "Parts, by path or name, or functions, as path#name", "items": { "type": "string", "minLength": 1, "maxLength": 1000 }, "minItems": 1, "maxItems": 20 }, "link": { "type": "object", "description": "What one part uses of another", "properties": { "from": { "type": "string", "description": "The part that uses the other", "minLength": 1, "maxLength": 1000 }, "to": { "type": "string", "description": "The part it uses", "minLength": 1, "maxLength": 1000 } }, "required": ["from", "to"] }, "file": { "type": "string", "description": "A file and its line, as path:line", "minLength": 1, "maxLength": 1000 }, "finding": { "type": "string", "description": "A finding, by its key", "minLength": 1, "maxLength": 2000 }, "flow": { "type": "string", "description": "A flow, by its id or title. Or a place where something comes in, or a function, as follow takes it: the way the code takes from there", "minLength": 1, "maxLength": 1000 }, "step": { "type": "integer", "description": "Which step of the flow, from 1. Left out: the first, or all of the way where the flow comes from the code", "minimum": 1, "maximum": 200 }, "reach": { "type": "string", "description": "What a change of this would reach: a file, or a function as path#name. The word changes stands for the comparison", "minLength": 1, "maxLength": 1000 }, "past": { "type": "string", "description": "The project as it was, in how it grew: at a commit or a tag that grew tells, or start for its first code", "minLength": 1, "maxLength": 250 }, "solid": { "type": "boolean", "description": "Stand the map up in 3D, or with false lay it flat again" }, "lens": { "type": "string", "enum": ["language", "busy", "tests", "layer"], "description": "What the colours say" }, "layers": { "type": "boolean", "description": "Stand the parts in their layers" }, "run": { "type": "string", "minLength": 1, "maxLength": 80 }, "task": { "type": "string", "minLength": 1, "maxLength": 200 }, "branch": { "type": "string", "minLength": 1, "maxLength": 250 }, "from": { "type": "string", "minLength": 1, "maxLength": 250 }, "to": { "type": "string", "minLength": 1, "maxLength": 250 }, "direct": { "type": "boolean" }, "plan": { "type": "object", "description": "A plan, as changes takes it" }, "pins": { "type": "array", "maxItems": 20, "description": "Notes at parts of the map, numbered in this order", "items": { "type": "object", "properties": { "at": { "type": "string", "description": "The part, by its path or name", "minLength": 1, "maxLength": 1000 }, "text": { "type": "string", "minLength": 1, "maxLength": 600 } }, "required": ["at", "text"] } }, "ask": { "type": "object", "description": "A question to answer there, besides in their own words", "properties": { "question": { "type": "string", "minLength": 1, "maxLength": 1000 }, "options": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "title": { "type": "string", "minLength": 1, "maxLength": 200 }, "about": { "type": "string", "description": "What follows from it", "maxLength": 600 } }, "required": ["title"] } }, "several": { "type": "boolean", "description": "More than one may be chosen" } }, "required": ["question"] } } } },
+          "run": { "type": "string", "description": "What every scene compares that names nothing else: a run, by its id", "minLength": 1, "maxLength": 80 },
+          "task": { "type": "string", "description": "One task of that run by its id, or a part of one that was split by its path, cart/cart-code: what it changes from where it began", "minLength": 1, "maxLength": 200 },
+          "branch": { "type": "string", "description": "A branch, against the one the others start from", "minLength": 1, "maxLength": 250 },
+          "from": { "type": "string", "description": "The version to compare from: a branch, a tag or a commit", "minLength": 1, "maxLength": 250 },
+          "to": { "type": "string", "description": "The version to compare to. Left out: what is there now, with what is not committed", "minLength": 1, "maxLength": 250 },
+          "direct": { "type": "boolean", "description": "Compare from and to as they are, and not from where the two parted" },
+          "plan": { "type": "object", "description": "A plan, as changes takes it" },
+          "system": { "type": "boolean", "description": "Of the whole system this project belongs to, and not of the project alone: a path then begins with the repository it is in" }
+        },
+        "required": ["title", "scenes"]
+      }
+    },
+    "answers": {
+      "title": "Read the answers",
+      "description": "What the user said to a presentation: what they chose and wrote at each question, and which have no answer yet. With wait it answers once all of them have one, or the user is done.",
+      "handler": "page",
+      "timeout": 600,
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "description": "The presentation, by the id that present gave. Left out: the last one", "minLength": 1, "maxLength": 80 },
+          "wait": { "type": "integer", "description": "Seconds to wait for the answers, 0 when left out", "minimum": 0, "maximum": 570 }
         }
       }
     }

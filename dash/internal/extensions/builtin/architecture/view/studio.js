@@ -7,6 +7,7 @@ import { doorOfThing, doorsOf } from '../map/found.js'
 import { findingsOf } from '../map/health.js'
 import { titleOf } from '../map/names.js'
 import { enter, fileOf, pairsOf } from '../map/things.js'
+import { placesIn } from '../read/plan.js'
 import { Aside } from '../aside.js'
 import { Desk } from '../desk.js'
 import { SystemDesk } from '../system.js'
@@ -15,6 +16,7 @@ import { Film } from './film.js'
 import { heightsOf, heightsOfFelt } from './heights.js'
 import { learn } from './pictures.js'
 import { Scene } from './scene.js'
+import { Talks } from './talk.js'
 import { againstOf, lensOf, lensOfFelt, marksOf, spotFor, spotOfFelt, spotOfParts, wrongOf } from './spot.js'
 
 // groups: in a crowded folder those that have most to do with each other stand together. every: all roads show, not only
@@ -41,6 +43,7 @@ export class Studio {
     this.waits = new Set()
     this.fields = new Fields({ draw: () => this.draw(), fail: (error) => this.fail(error) })
     this.film = new Film(this) // how the project grew, while one looks at that
+    this.talks = new Talks(this) // what is presented on the map
     this.clear()
   }
 
@@ -523,7 +526,7 @@ export class Studio {
       this.use()
     })
     if (!this.compare || desk !== this.desk) return
-    if (show) this.map?.fit(placeOf(this.atlas))
+    if (show) this.map?.fit(this.compare.plan ? placesIn(this.atlas, this.compare.plan) : placeOf(this.atlas))
     this.attempt(() => this.readChanged())
   }
   // bring compares what a branch brings to another, such as a pull request (desk.pullPair). One this clone has not waits

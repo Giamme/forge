@@ -17,6 +17,7 @@ import { atlasAt, comparisonOf, isSame, namedOf, nearIn, pairOf, partOf, restIn 
 import { begins, endOf, feltFrom, feltOf, insideOf, lifeOf, meantBy, telling, wayFrom } from './code.js'
 import { seeingOf } from './see.js'
 import { standWords, systemsFor } from './systems.js'
+import { talksFor } from './talks.js'
 
 // The history says what a step does, "Describe 4 parts", and the line over the open map who did it: "described 4 parts".
 const DID = { Accept: 'accepted', Change: 'changed', Delete: 'deleted', Describe: 'described', Drop: 'dropped', Explain: 'explained', Make: 'made', Set: 'set', Take: 'took', Write: 'wrote' }
@@ -51,6 +52,7 @@ export function toolsOf(desks, { picture, shown }) {
   const tools = {
     ...seeingOf(desks, { picture, shown }),
     ...systemsFor(desks),
+    ...talksFor(desks, { shown }),
 
     // ---- reading
 

@@ -77,6 +77,7 @@ export class Flows {
         ? this.hits()
         : html`<div class="fd-scroll list ways">
             <div class="lead"><p>How something goes through the project: an order, a login, a page that opens. Press one to follow it on the map.</p></div>
+            ${studio.talks.rows()}
             ${flows.length || !readOnly
               ? html`<h3>Written<span class="fd-spacer"></span>${readOnly
                   ? nothing

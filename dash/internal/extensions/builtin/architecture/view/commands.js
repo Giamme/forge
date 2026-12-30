@@ -20,6 +20,7 @@ const SHOWS = ['before', 'both', 'after']
 // step goes to the change or finding after the one that is open, or before it; in an open flow to its next step.
 function step(studio, by) {
   if (studio.openFlow) return studio.play({ by })
+  if (studio.talks.on) return studio.talks.step(by)
   if (studio.film.on) return studio.film.step(by)
   const list = studio.compare ? studio.compare.changes : studio.findings
   if (!list.length) return undefined
@@ -70,6 +71,7 @@ export const COMMANDS = [
   { id: 'last', title: 'The one before', icon: 'arrow-up', keys: 'Shift N', group: 'What changed', when: shown, run: (studio) => step(studio, -1) },
   { id: 'play', title: 'Play, or have it rest', icon: 'play', keys: 'K', group: 'What is picked', when: (studio) => !!studio.openFlow || studio.film.shown, run: (studio) => (studio.openFlow ? studio.play() : studio.film.toggle()) },
   { id: 'grew', title: 'See how it grew', icon: 'history', keys: 'G', group: 'What changed', when: (studio) => shown(studio) && !studio.home && !studio.system, on: (studio) => studio.film.on, run: (studio) => (studio.film.on ? studio.film.leave() : studio.film.open()) },
+  { id: 'talk', title: 'Open the last presentation', icon: 'presentation', group: 'What changed', when: (studio) => shown(studio) && studio.talks.list.length > 0 && !studio.talks.on, run: (studio) => studio.talks.open(studio.talks.list[0].id) },
   { id: 'explain', title: 'Explain what changed', icon: 'sparkles', keys: 'E', group: 'What changed', when: (studio) => !!studio.compare && !studio.mute, run: (studio) => studio.talk(toExplain(studio.compare)) },
   { id: 'leave', title: 'Leave the comparison', icon: 'x', group: 'What changed', when: (studio) => studio.canLeave && !studio.film.on, run: (studio) => studio.leaveCompare() },
 

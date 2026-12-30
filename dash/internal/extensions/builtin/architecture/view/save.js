@@ -4,10 +4,12 @@ import { toBlob } from '../~kit/picture.js'
 import { aboutOf, labelOf, titleOf } from '../map/names.js'
 import { layerOf, ruleWords } from '../map/rules.js'
 import { wordsOf } from '../map/compare.js'
+import { paperOf } from '../map/talks.js'
 import { markdownOf } from '../map/told.js'
 import { flowText } from './flows.js'
 import { Painter } from './paint.js'
 import { SvgPen } from './pen.js'
+import { paperName } from './talk.js'
 import { Solid } from './solid.js'
 
 const slug = (words) => fileName(words, 60) || 'architecture'
@@ -24,6 +26,7 @@ async function fileOf(studio, what) {
   const { atlas, map } = studio
   if (what === 'text') return { name: `${slug(studio.title)}-architecture.md`, text: architectureOf(studio) }
   if (what === 'changes') return { name: `${slug(studio.compare.title)}.md`, text: markdownOf({ compare: studio.compare, atlas, book: studio.book, felt: studio.felt }) }
+  if (what === 'talk') return { name: `${paperName(studio.talks.talk)}.md`, text: paperOf(studio.talks.talk) }
   if (what === 'flow') return { name: `${slug(studio.openFlow.title)}.md`, text: flowText(studio, studio.openFlow) }
   const name = slug(`${studio.title} ${map.here === '' ? 'architecture' : titleOf(atlas, map.here)}`)
   if (what === 'svg') return { name: `${name}.svg`, text: svgOf(studio) }

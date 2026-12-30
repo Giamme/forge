@@ -37,7 +37,9 @@ export class Inspector {
     // On the way through a flow the function one stands at.
     const step = studio.openStep && studio.atlas.at(studio.openStep.to)
     const { shown, away } = studio.film
-    render(html`<div class="fd-scroll inspect">${road ? this.road(road) : picked.length > 1 ? this.several(picked) : picked.length && picked[0] !== '' ? this.part(picked[0]) : step ? this.part(step) : shown ? (away ? absent(this, away) : atStop(this)) : studio.compare ? this.comparison() : this.project()}</div>`, this.el)
+    const { talks } = studio
+    if (talks.on && !talks.strayed) return render(talks.pane(), this.el)
+    render(html`${talks.on ? talks.bar() : nothing}<div class="fd-scroll inspect">${road ? this.road(road) : picked.length > 1 ? this.several(picked) : picked.length && picked[0] !== '' ? this.part(picked[0]) : step ? this.part(step) : shown ? (away ? absent(this, away) : atStop(this)) : studio.compare ? this.comparison() : this.project()}</div>`, this.el)
     return undefined
   }
 

@@ -12,6 +12,7 @@ import { Deep } from './read/deep.js'
 import { Git, MOST_BYTES } from './read/git.js'
 import { hash, Keep } from './read/keep.js'
 import { isNear, nearBy } from './read/near.js'
+import { planned } from './read/plan.js'
 import { more, planOf, scan, stateOf } from './read/scan.js'
 import { dirOf } from './read/resolve.js'
 
@@ -72,8 +73,8 @@ export class Desk {
     return this.book.read()
   }
   // before are the last commits that led to what a comparison ends with.
-  before({ two }, count) {
-    return this.git.history(two, 0, count)
+  before({ two, plan }, count) {
+    return plan ? [] : this.git.history(two, 0, count)
   }
 
   // ---- what there is
@@ -172,7 +173,8 @@ export class Desk {
 
   // between reads two states, what moved from one to the other, and how many lines came and went in each file. Of a
   // branch the comparison begins where it left the other, unless direct is set.
-  async between({ from, to, direct = false, work, signal }) {
+  async between({ from, to, direct = false, plan = null, work, signal }) {
+    if (plan) return this.meant({ plan, from, work, signal })
     const two = await this.resolve(to)
     const start = await this.resolve(from)
     const one = direct || start.now ? start.commit : ((await this.git.base(start.commit, two.commit)) ?? start.commit)
@@ -182,6 +184,14 @@ export class Desk {
     const { moved, sizes } = movesOf(changed)
     if (two.now) for (const { path, from: old } of this.last.files) if (old) moved.set(old, path)
     return { one, two: two.commit, now: two.now, before, after, moved, sizes }
+  }
+
+  // meant is a plan against what there is: the project as it would be with it (read/plan.js).
+  async meant({ plan, from = this.usual, work, signal }) {
+    const { commit, now } = await this.resolve(from)
+    const before = await this.state(commit, { now, work, signal })
+    const { state: after, moved } = planned(before, plan)
+    return { one: commit, two: after.commit, now: false, before, after, moved, sizes: new Map(), plan }
   }
 
   // past is the project's life up to a commit, its stops chosen and not yet read (map/past.js). The same life is the
@@ -207,8 +217,15 @@ export class Desk {
   }
 
   // atlas makes the parts and links of a state, or of two.
-  atlas({ after, before = null, moved, sizes, tests = false, packages = false, name = '' }) {
-    return new Atlas({ after, before, moved, sizes, book: this.book.data, tests, packages, name })
+  atlas({ after, before = null, moved, sizes, plan = null, tests = false, packages = false, name = '' }) {
+    const { words: book } = this
+    // What a plan says of a part that is to come stands on the map as if it were written there.
+    const about = Object.fromEntries((plan?.add ?? []).filter((one) => one.about).map((one) => [one.path, { about: one.about }]))
+    return Object.assign(new Atlas({ after, before, moved, sizes, book: plan ? { ...book, parts: { ...about, ...book.parts } } : book, tests, packages, name }), { plan })
+  }
+  // words are what is said of the project on its map.
+  get words() {
+    return this.book.data
   }
 
   // near reads what the files of some folders use of each other where that needs no import, and adds it to the state.
@@ -307,8 +324,8 @@ export class Desk {
     const blob = state.all.get(path)?.blob
     return (blob ? await this.git.blob(blob) : (await this.git.now([path])).get(path)) ?? null
   }
-  diffOf({ one, two, now }, path, then = path) {
-    return this.git.diff(one, now ? null : two, path, then)
+  diffOf({ one, two, now, plan }, path, then = path) {
+    return plan ? '' : this.git.diff(one, now ? null : two, path, then)
   }
   // deep is what is in the files of a state, and how one gets from a function to the next (read/deep.js).
   deep(state) {

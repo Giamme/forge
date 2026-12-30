@@ -3,7 +3,6 @@
 // them together, stands in docs/architecture/system.json of the one that keeps the system. Each is read where the person
 // has it as a project of the app; one that is not there is left out, and said to be.
 import { Desk, plain, tell } from './desk.js'
-import { Atlas } from './map/atlas.js'
 import { Book, FOLDER, SYSTEM, tidy } from './map/book.js'
 import { joined } from './read/join.js'
 import { hash } from './read/keep.js'
@@ -242,7 +241,8 @@ export class SystemDesk extends Desk {
 
   // between is what differs in one member, of, between two of its versions; or in all of them between what is shared and
   // what is on this computer.
-  async between({ of = '', from, to, direct = false, work = () => {}, signal }) {
+  async between({ of = '', from, to, direct = false, plan = null, work = () => {}, signal }) {
+    if (plan) return this.meant({ plan, from, work, signal })
     const { here } = this
     if (of && !here.some(({ id }) => id === of)) throw new Error(`${of} is not one of the repositories here: ${here.map(({ id }) => id).join(', ')}.`)
     let done = 0
@@ -277,8 +277,8 @@ export class SystemDesk extends Desk {
     const pair = await own.desk.pullPair(asked)
     return { ...pair, of: own.id, ...(pair.id && { id: `${pair.id} in ${own.id}` }) }
   }
-  before({ of, two }, count) {
-    return this.member(of).desk.before({ two }, count)
+  before({ of, two, plan }, count) {
+    return plan ? [] : this.member(of).desk.before({ two }, count)
   }
   // told says in a few words what a comparison does to all of them. It is kept while the page is open.
   async told(pair, { known = false } = {}) {
@@ -287,9 +287,9 @@ export class SystemDesk extends Desk {
     return both && tell(this.atlas({ ...both, name: this.title }))
   }
 
-  // bookOf is what is said of all: what each member says of itself on its own map, and what is said here, which counts for
+  // words are what is said of all: what each member says of itself on its own map, and what is said here, which counts for
   // more. The layers and rules of a member are its own affair.
-  get bookOf() {
+  get words() {
     const own = this.book.data
     const parts = {}
     const [links, hidden] = [[], []]
@@ -303,9 +303,6 @@ export class SystemDesk extends Desk {
     }
     for (const [path, said] of Object.entries(own.parts)) parts[path] = { ...parts[path], ...said }
     return { ...own, parts, links: [...links, ...own.links], hidden: [...hidden, ...own.hidden] }
-  }
-  atlas({ after, before = null, moved, sizes, tests = false, packages = false, name = '' }) {
-    return new Atlas({ after, before, moved, sizes, book: this.bookOf, tests, packages, name })
   }
 
   // ---- what is asked of the files goes to the member they are in
@@ -359,7 +356,7 @@ export class SystemDesk extends Desk {
     const member = state.members.find(({ name }) => name === headOf(path))
     return member ? this.member(member.name).desk.textOf(member.state, restOf(path)) : null
   }
-  async diffOf({ ends }, path, then = path) {
+  async diffOf({ ends = [] }, path, then = path) {
     const end = ends.find(({ id }) => id === headOf(path))
     return end ? this.member(end.id).desk.git.diff(end.one, end.two, restOf(path), restOf(then)) : ''
   }

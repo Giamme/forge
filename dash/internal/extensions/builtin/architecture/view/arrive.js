@@ -17,19 +17,21 @@ export class Arrivals {
   }
 
   // fits says whether this page can show what a context names: a run's page keeps to its run.
-  fits({ run, compare, branch, commit, found, flow, way, past }) {
+  fits({ run, compare, branch, commit, found, flow, way, past, talk, system }) {
     const { scoped, studio } = this
-    return !scoped || (!compare && !found && !flow && !way && !past && (run ? run === studio.home?.run : !branch && !commit))
+    return !scoped || (!talk && !system && !compare && !found && !flow && !way && !past && (run ? run === studio.home?.run : !branch && !commit))
   }
 
   async show(context) {
-    if (!context) return
+    if (!context) return undefined
     const { studio } = this
     const wish = wishOf(context)
+    // A presentation says itself what each of its scenes is about.
+    if (wish.talk) return studio.talks.open(wish.talk, wish.scene)
     // What is named is of the project, or of the system it belongs to.
     if (!!wish.system !== !!studio.system && !this.scoped) await studio.turn(wish.system || null)
     await this.open(wish)
-    if (!studio.atlas) return
+    if (!studio.atlas) return undefined
     const { solid, past, tab, find, road, parts, reach, change, found, flow, step, way, file } = wish
     if (solid !== undefined && solid !== studio.view.solid) studio.set({ solid })
     if (past) await studio.film.open({ at: past })
@@ -55,6 +57,7 @@ export class Arrivals {
     }
     if (way) await this.way(way, step)
     if (file) await this.file(file)
+    return undefined
   }
 
   // open has the map show the version, or the two, that all the rest is of.

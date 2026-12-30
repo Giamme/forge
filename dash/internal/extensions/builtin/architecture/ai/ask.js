@@ -5,6 +5,7 @@ import { changesOf, headline } from '../map/compare.js'
 import { search } from '../map/find.js'
 import { isCalled } from '../map/names.js'
 import { nameOfEnd } from '../map/told.js'
+import { planOf, wrongIn } from '../read/plan.js'
 import { SHARED } from '../system.js'
 
 export const NO_COMMIT = 'Nothing is committed in this project yet. The map reads it through git, so it begins with the first commit.'
@@ -100,8 +101,13 @@ export async function openOf(call) {
 }
 
 // pairOf is which two versions are meant: a run or one of its tasks, a branch against the one the others start from, any
-// two; or when nothing is named the comparison the person has open, else what is not committed, else this branch.
-export async function pairOf(desk, call, { run, task, branch, from, to, direct }) {
+// two, or a plan against what there is; or when nothing is named the comparison the person has open, else what is not committed, else this branch.
+export async function pairOf(desk, call, { run, task, branch, from, to, direct, plan }) {
+  if (plan) {
+    const made = planOf(plan)
+    if (!made) throw new Error('The plan is empty: say in it what to add, remove, move, link or unlink.')
+    return { plan: made, from: from ?? desk.usual, to: 'the plan', title: 'The plan', called: ['now', 'the plan'] }
+  }
   if (task && !run) throw new Error('Say which run the task is of.')
   if (desk.system && !run) return pairIn(desk, call, { branch, from, to, direct })
   if (run) {
@@ -155,6 +161,8 @@ async function pairIn(desk, call, { branch, from, to, direct }) {
 // comparisonOf reads two versions: {atlas, compare}, as the page has them.
 export async function comparisonOf(desk, project, pair) {
   const both = await desk.between(pair)
+  const wrong = pair.plan ? wrongIn(desk.atlas({ after: both.before, name: project.name }), pair.plan) : []
+  if (wrong.length) throw new Error(`The plan speaks of what is not there: ${wrong.join(', ')}. What is to come is named in add.`)
   const atlas = desk.atlas({ ...both, name: project.name })
   const changes = changesOf(atlas)
   return { atlas, compare: { ...pair, ...both, changes, headline: headline(atlas, changes) } }
