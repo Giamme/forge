@@ -22,8 +22,8 @@ export const ABOUT = `${BASE}about.json`
 export const baseOf = (name) => ({ html: `${BASE}${name}.html`, css: `${BASE}${name}.css` })
 
 // A text goes to a file in one call, which has room for so much of it.
-const LARGEST = 950_000
-const sizeOf = (text) => JSON.stringify(text).length
+export const LARGEST = 950_000
+export const sizeOf = (text) => JSON.stringify(text).length
 const FRAMES = 200 // of a board
 const mb = (size) => `${(size / 2 ** 20).toFixed(1)} MB`
 
@@ -87,7 +87,7 @@ const cut = (text, most) => (text === undefined || text === null ? undefined : S
 const isDay = (text) => !Number.isNaN(Date.parse(text ?? ''))
 
 // sourceFor is what a frame says of where it is from.
-const sourceFor = (page, data) =>
+export const sourceFor = (page, data) =>
   said({
     url: page.screen.url?.length <= 2000 ? page.screen.url : undefined,
     route: cut(page.screen.route, 400),
@@ -98,7 +98,7 @@ const sourceFor = (page, data) =>
     at: isDay(data.at) ? data.at : undefined,
   })
 
-const originOf = (url) => {
+export const originOf = (url) => {
   try {
     return new URL(url).origin
   } catch {
@@ -162,8 +162,8 @@ function landed(made, data, { paths = [], ids = [], sections: areas = [], frames
     const view = page.views.find((one) => one.width === width)
     const picture = view.picture ? `${BASE}${id}${/\.\w+$/.exec(view.picture)[0]}` : null
     if (picture) files.set(picture, view.picture)
-    about.frames[id] = said({ match: view.match, picture })
-    if (page.base) about.pages[page.file] = said({ base: page.base, from: originOf(page.screen.url) || data.from, sheet: sheets[0], title: cut(page.screen.title, 200) })
+    about.frames[id] = said({ match: view.match, picture, height })
+    if (page.base) about.pages[page.file] = said({ base: page.base, from: originOf(page.screen.url) || data.from, sheet: sheets[0], title: cut(page.screen.title, 200), widths: page.widths })
     return said({ id, title: page.title, file: page.file, x, y, width, height, page: canvas, source: sourceFor(page, data) })
   })
   const parts = new Set(areas.map(({ id }) => id))
@@ -184,8 +184,8 @@ const withTokens = (text, made) => {
   const faces = cssOf(inOwn(made.faces))
   return putTokens(faces ? `${text.trimEnd()}\n\n${faces}` : text, inOwn(made.tokens))
 }
-// remembered is imported/about.json with what a capture adds to it.
-function remembered(text, about, data, how) {
+// remembered is imported/about.json with what a capture adds to it, how being what this was asked for.
+export function remembered(text, about, data, how) {
   const was = text ? JSON.parse(text) : { forge_design_import: 1, runs: [], pages: {}, frames: {} }
   const run = said({ from: data.from, at: data.at, commit: data.commit, framework: data.framework, ...how })
   return `${JSON.stringify({ ...was, runs: [...(was.runs ?? []), run].slice(-20), pages: { ...was.pages, ...about.pages }, frames: { ...was.frames, ...about.frames } }, null, 2)}\n`
@@ -194,7 +194,7 @@ function remembered(text, about, data, how) {
 const putAll = async (bridge, name, files) => {
   for (const [path, data] of files) await bridge.files.put({ ...at(name, path), data })
 }
-const bytesOf = async (files, bytes) => {
+export const bytesOf = async (files, bytes) => {
   const all = new Map()
   for (const [path, from] of files) {
     const data = await bytes(from)
@@ -238,7 +238,7 @@ export async function bringNew(bridge, { read, bytes }, { title, about = '', int
 // ---- a board that is there
 
 // knownOf are the frames of a board that came from an app, by the address that they had there.
-const knownOf = (board, screen) =>
+export const knownOf = (board, screen) =>
   board.frames.flatMap(({ file, source }) => {
     const url = source?.url && !source.state ? placeOf(source.url, screen) : null
     return url === null ? [] : [{ url, file }]

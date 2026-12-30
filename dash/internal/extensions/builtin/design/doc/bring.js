@@ -215,7 +215,7 @@ export function signFor(text) {
 const ASSET = /(?:\.\.\/)+(assets\/[^"'\s,)?#&\\]+)/g
 export const assetsIn = (text) => [...new Set([...text.matchAll(ASSET)].map(([, path]) => decodeURIComponent(path)))]
 
-// convert makes pages of a capture. apart says which widths are to be pages of their own, a Map(screen id -> widths). taken are
+// convert makes pages of a capture. apart says which widths are to be pages of their own, a Map(screen id -> widths), and isOne that no others are. taken are
 // titles that frames have, and titles those that other screens had in the app. known are the texts of the sheets that these pages link before their own, as those of the tokens,
 // there is that of the shared sheet that goes on, null for none, and was what came this way before, of all pages. It answers
 //   pages    {id, screen, title, flow, widths, heights, views, tree, own, over, all, worn, files, sign}: own are the rules that a
@@ -228,12 +228,12 @@ export const assetsIn = (text) => [...new Set([...text.matchAll(ASSET)].map(([, 
 //            board is to say them
 //   assets   the pictures and typefaces that all this shows, as the capture's folder has them
 //   notes    what there is to know of it, in words
-export function convert({ data, texts }, { apart: alone = new Map(), taken = [], titles: others = [], known = [], there = null, was = [], isOver = true } = {}) {
+export function convert({ data, texts }, { apart: alone = new Map(), isOne = false, taken = [], titles: others = [], known = [], there = null, was = [], isOver = true } = {}) {
   const { screens } = data
   const [titles, flows, notes, ids] = [titlesOf(screens, { taken, known: others }), flowsOf(screens), [], new Set()]
   let [tokens, faces] = [[], []]
   const pages = screens.flatMap((screen) =>
-    screenPages(screen, texts, { apart: alone.get(screen.id), call: (view) => callLayers(view, screen.hints) }).map((page, i) => {
+    screenPages(screen, texts, { apart: alone.get(screen.id), isOne, call: (view) => callLayers(view, screen.hints) }).map((page, i) => {
       const { widths } = page
       if (i) notes.push(`${titles.get(screen)} is built another way at ${widths[0]} px: that is a page of its own`)
       const id = unique(slug([screen.id, i && widths[0]].filter(Boolean).join('-'), 56) || 'screen', (one) => ids.has(one))

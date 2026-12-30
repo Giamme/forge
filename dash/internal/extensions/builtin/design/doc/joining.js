@@ -88,8 +88,9 @@ function atWidth({ width, views }) {
 export const ONLY = 'data-only'
 const APART = 0.2 // of the elements of a page: where more than that is another at another width, that is a page of its own
 
-// join has the views of a narrower width on the same page, null where the app builds the screen another way there.
-function join(page, next) {
+// join has the views of a narrower width on the same page, null where the app builds the screen another way there, unless it is
+// to be one page all the same (isOne).
+function join(page, next, isOne) {
   const views = [...page.views, ...next.views]
   const [widths, heights] = [[...page.widths, ...next.widths], [...page.heights, ...next.heights]]
   const worn = page.worn ?? next.worn
@@ -127,7 +128,7 @@ function join(page, next) {
   look(tree, views)
   const count = (node) => [...nodesIn(node)].filter(({ tag }) => tag).length
   off += scripted.reduce((sum, node) => sum + count(node), 0)
-  if (off / count(tree) > APART) return null
+  if (!isOne && off / count(tree) > APART) return null
   for (const node of scripted) node.attrs = new Map([...node.attrs, [ONLY, widths.filter((width) => isIn(node, viewsAt(width))).join(' ')]])
   const dressed = [...conditioned(rules, dom, widths, viewsAt, every), ...hiding(widths, scripted, every)]
   return { widths, heights, views, tree: without(tree, (node) => astray.has(node)), rules: dressed, worn }
@@ -156,16 +157,16 @@ function hiding(widths, scripted, every) {
 }
 
 // screenPages are the pages of a screen: one for all of its widths, or several where it is built another way at some of them.
-// apart are the widths that are to be a page of their own in any case, and call(view) may give the elements of the widest view
+// apart are the widths that are to be a page of their own in any case, all others are on one where isOne is said, and call(view) may give the elements of the widest view
 // their names.
-export function screenPages(screen, texts, { apart = [], call = () => {} } = {}) {
+export function screenPages(screen, texts, { apart = [], isOne = false, call = () => {} } = {}) {
   const pages = []
   const all = viewsOf(screen, texts)
   call(all[0].views[0])
   for (const at of all) {
     const next = atWidth(at)
     const last = pages.at(-1)
-    const both = last && !apart.includes(at.width) ? join({ ...last, rules: last.rules.filter((rule) => !isHiding(rule)) }, next) : null
+    const both = last && !apart.includes(at.width) ? join({ ...last, rules: last.rules.filter((rule) => !isHiding(rule)) }, next, isOne) : null
     if (both) pages[pages.length - 1] = both
     else pages.push(next)
   }
