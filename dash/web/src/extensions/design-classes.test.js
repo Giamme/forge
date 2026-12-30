@@ -249,6 +249,56 @@ describe('a component dressed by such classes', () => {
   })
 })
 
+describe('a part that CSS draws with a thing', () => {
+  const where = () => $('fd-select[label="In which state, or which part of it"]')
+  const choose = (value) => {
+    where().dispatchEvent(new CustomEvent('change', { detail: { value } }))
+    on.studio.now()
+  }
+  const says = async (words) => {
+    const input = $('input[aria-label="What it shows"]')
+    input.value = words
+    input.dispatchEvent(new Event('change'))
+    await settle()
+  }
+
+  it('is picked beside the states, says something, is dressed, and goes', async () => {
+    await open('<p id="a" class="note">A</p>\n    <p class="note">B</p>', '')
+    pick('a')
+    choose('::before|')
+    await says('New')
+    expect(await on.text()).toMatch(/\.note-2::before \{\s+content: "New";\s+\}/)
+    on.studio.style('Style', { color: 'red' })
+    await settle()
+    choose('::before|hover')
+    on.studio.style('Style', { color: 'blue' })
+    await settle()
+    expect((await on.text()).replace(/\s+/g, ' ')).toContain('.note-2::before { content: "New"; color: red; } .note-2:hover::before { color: blue; }')
+    // The element itself is as it was.
+    choose('|')
+    expect(await tag('a')).toBe('<p id="a" class="note note-2">')
+    expect($('input[aria-label="What it shows"]')).toBeNull()
+  })
+})
+
+it('a change of a rule that a stronger one hides on what is picked is not made in silence', async () => {
+  await open('<p id="a" class="card x">A</p>', '      .card { font-size: 12px; }\n      p.x { font-size: 14px; }\n')
+  const toast = vi.fn(async () => {})
+  on.studio.bridge.ui.toast = toast
+  pick('a')
+  on.studio.target = { selector: '.card', path: null }
+  on.studio.now()
+  on.studio.style('Style', { 'font-size': '20px' })
+  await settle()
+  expect(await on.text()).toContain('.card { font-size: 20px; }')
+  expect(toast).toHaveBeenCalledTimes(1)
+  expect(toast.mock.calls[0][0].title).toContain('p.x')
+  on.studio.target = { selector: 'p.x', path: null }
+  on.studio.style('Style', { 'font-size': '21px' })
+  await settle()
+  expect(toast).toHaveBeenCalledTimes(1)
+})
+
 describe('a page without such classes', () => {
   it('goes on having rules that are one thing’s own, however few words they have', async () => {
     const small = Array.from({ length: 14 }, (_, i) => `      .box-${i + 2} { padding: ${i}px }\n`).join('')
