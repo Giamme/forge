@@ -51,7 +51,8 @@ func Shot(ctx context.Context, m browser.Machine, dir, frameID, out string, scal
 		}
 		return Picture{}, fmt.Errorf("the board has no frame %q (its frames: %v)", frameID, ids)
 	}
-	page, err := extensions.Inside(dir, filepath.FromSlash(f.File))
+	root, rel := b.place(dir, f.File)
+	page, err := extensions.Inside(root, filepath.FromSlash(rel))
 	if err != nil {
 		return Picture{}, fmt.Errorf("the frame's file %s is not in the board's folder", f.File)
 	}

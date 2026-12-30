@@ -27,15 +27,16 @@ func board(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return usageError(stderr, "board needs new, check, shot or schema")
 	}
 	verb := args[0]
-	takes := map[string]bool{}
+	takes, bare := map[string]bool{}, map[string]bool{"json": true}
 	switch verb {
 	case "new":
 		takes["in"] = true
+		bare["system"] = true
 	case "shot":
 		takes["out"] = true
 		takes["scale"] = true
 	}
-	flags, positional, err := options(args[1:], takes, map[string]bool{"json": true})
+	flags, positional, err := options(args[1:], takes, bare)
 	if err != nil {
 		return usageError(stderr, "%v", err)
 	}
@@ -48,6 +49,20 @@ func board(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		_, _ = stdout.Write(boards.SchemaText())
 		return launcher.ExitOK
 	case "new":
+		if flags["system"] == "true" {
+			if len(positional) > 1 {
+				return usageError(stderr, "board new --system takes one name at most")
+			}
+			name := "Design system"
+			if len(positional) == 1 {
+				name = positional[0]
+			}
+			dir := flags["in"]
+			if dir == "" {
+				dir = filepath.FromSlash(boards.SystemFolder)
+			}
+			return c.newSystem(dir, name)
+		}
 		if len(positional) != 1 {
 			return usageError(stderr, "board new takes one name")
 		}
@@ -105,6 +120,20 @@ func (c *extCmd) newBoard(name, in string) int {
 	}
 	fmt.Fprintf(c.stdout, "Wrote %s: %s.\n", dir, strings.Join(files, ", "))
 	fmt.Fprintf(c.stdout, "Next: draw the frames, then forge dash board check %s, and forge dash board shot %s home to see one.\n", dir, dir)
+	return launcher.ExitOK
+}
+
+func (c *extCmd) newSystem(in, name string) int {
+	dir, files, err := boards.NewSystem(in, name)
+	if err != nil {
+		return c.fail(launcher.ExitState, "%v", err)
+	}
+	if c.json {
+		c.emit(map[string]any{"dir": dir, "files": files})
+		return launcher.ExitOK
+	}
+	fmt.Fprintf(c.stdout, "Wrote %s: %s.\n", dir, strings.Join(files, ", "))
+	fmt.Fprintf(c.stdout, "Next: say the tokens, write the components, then forge dash board check %s. The boards that you make from now on use it.\n", dir)
 	return launcher.ExitOK
 }
 
