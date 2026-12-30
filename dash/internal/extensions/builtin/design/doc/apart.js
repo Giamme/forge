@@ -1,13 +1,13 @@
 // apart.js: the look of a component under other names. A copy that is detached takes it to its own page, so that nothing the
 // component says later reaches it, and a component that is duplicated has one that goes its own way from there.
 import { inCss, leads } from './addresses.js'
-import { isDressing, pageBeside, sheetFor } from './beside.js'
+import { isDressing, pageBeside } from './beside.js'
 import { slug, unique } from './board.js'
 import { moveContract } from './contract.js'
 import * as css from './css.js'
 import { asWords, find, isMotion, moves, rulesIn, written } from './dress.js'
 import { asks, isPlain, isWorn } from './guise.js'
-import { componentOf, copyIn, nameIn } from './home.js'
+import { componentOf, copyIn, homeOf, nameIn } from './home.js'
 import { sheetsFor } from './links.js'
 import { classes, elements, find as findNode, Page, setAttr, setInner, value, walk } from './markup.js'
 import { classesIn, classNamed, lasting, renamed } from './selector.js'
@@ -134,7 +134,7 @@ export function duplicateComponent(draft, name, title) {
   const one = componentOf(draft, name)
   if (!one) throw new Error(`There is no component ${name} on the board`)
   const to = unique(slug(title, 40) || name, (taken) => draft.has(pageBeside(one.file, taken)) || !!componentOf(draft, taken))
-  const sheet = sheetFor(one.file)
+  const sheet = homeOf(one.file)
   const { items } = css.parse(draft.text(sheet) ?? '')
   const rules = [...css.walk(items)].filter((item) => item.kind === 'rule')
   const said = new Set(rules.flatMap((rule) => classesIn(selectorOf(rule))))

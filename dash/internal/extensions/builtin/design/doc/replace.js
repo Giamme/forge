@@ -1,5 +1,7 @@
 // replace.js: some words said another way wherever they stand on a board: in what its frames and components say, in the
-// titles of their pages, and in the hints, labels and descriptions that the canvas does not show.
+// titles of their pages, and in the hints, labels and descriptions that the canvas does not show. What the design system says
+// is said to all of the project's boards, and stays.
+import { isShared } from './board.js'
 import { isLocked } from './edit.js'
 import { setAttr, walk } from './markup.js'
 import { squeeze, typed } from './text.js'
@@ -26,7 +28,7 @@ export function wordsOn(board, asked, words = asked) {
   const all = { n: 0, locked: 0, files: [] }
   if (!wanted) return all
   const finder = new RegExp(`${/^[\p{L}\p{N}]/u.test(wanted) ? '(?<![\\p{L}\\p{N}])' : ''}${wanted.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&')}`, 'giu')
-  for (const file of [...board.texts.keys()].filter((path) => PAGE.test(path)).sort()) {
+  for (const file of [...board.texts.keys()].filter((path) => PAGE.test(path) && !isShared(path)).sort()) {
     const { text, root } = board.page(file)
     const one = { file, n: 0, edits: [] }
     const take = (node, said, edit) => {

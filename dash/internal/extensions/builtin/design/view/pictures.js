@@ -22,8 +22,8 @@ export const pictureOf = (studio, path) => {
 }
 
 // keepPictures writes pictures into the board's folder and answers their paths, none when the person left the board
-// meanwhile. What the browser cannot show is no picture.
-export async function keepPictures(studio, files) {
+// meanwhile. What the browser cannot show is no picture. into is the page that is to show them (keepFiles).
+export async function keepPictures(studio, files, into = '') {
   const { board } = studio
   for (const file of files) {
     const address = URL.createObjectURL(file)
@@ -35,7 +35,7 @@ export async function keepPictures(studio, files) {
   const paths = await keepFiles(studio, files, (file) => {
     const ending = extensionOf(file) ?? /\.(\w+)$/.exec(file.name)?.[1].toLowerCase()
     return ending && pictureName(`${file.name.replace(/\.\w+$/, '')}.${ending}`)
-  })
+  }, into)
   return studio.board === board ? paths : []
 }
 
@@ -63,7 +63,7 @@ async function sizeOf(address) {
 // pages, each gets a frame of its own.
 export async function placePictures(studio, files, event = null) {
   const where = whereOf(studio, event)
-  const paths = await keepPictures(studio, files)
+  const paths = await keepPictures(studio, files, pageAt(studio, where))
   return paths.length ? putPictures(studio, paths, where, { added: paths }) : undefined
 }
 
@@ -79,7 +79,7 @@ export async function placeTheirs(studio, entries, event = null) {
     const html = answer.ok ? inkOf(await answer.text(), titleOf(path)) : null
     if (html) drawn.set(path, html)
   }
-  const { names, added } = await takeIn(studio, entries.filter(({ path }) => !drawn.has(path)))
+  const { names, added } = await takeIn(studio, entries.filter(({ path }) => !drawn.has(path)), pageAt(studio, where))
   if (studio.board !== board) return undefined
   const lost = entries.find(({ path }) => !drawn.has(path) && !names.has(path))
   if (lost) throw new Error(`${lost.path} is not there any more`)
@@ -102,6 +102,9 @@ function inkOf(text, name) {
 
 // whereOf is where the pointer is: the page may have moved on by the time the files are written.
 const whereOf = ({ canvas }, event) => ({ spot: event && { clientX: event.clientX, clientY: event.clientY }, at: event && canvas.stage.world(event) })
+
+// pageAt is the file of the page that is there.
+const pageAt = (studio, { spot }) => (spot ? placeAt(studio.canvas, spot) : target(studio))?.frame.file
 
 // putPictures puts pictures of the board, by their paths, where whereOf said, in one step with the files that were added
 // for it. drawn has the HTML of those that stand on the page themselves.

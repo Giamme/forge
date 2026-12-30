@@ -23,6 +23,7 @@
           "y": { "type": "number", "minimum": 0, "maximum": 20000 },
           "text": { "type": "string", "minLength": 1, "maxLength": 2000 },
           "by": { "description": "Who wrote it.", "enum": ["person", "ai"] },
+          "name": { "description": "What the author is called, as plain text.", "type": "string", "minLength": 1, "maxLength": 80 },
           "at": { "description": "When, as an RFC 3339 time.", "type": "string", "maxLength": 40 },
           "done": { "description": "Marked done once the frame was changed for it.", "type": "boolean" },
           "answer": { "description": "What was done about it, in a line.", "type": "string", "maxLength": 2000 },
@@ -36,6 +37,7 @@
               "required": ["by", "text"],
               "properties": {
                 "by": { "enum": ["person", "ai"] },
+                "name": { "description": "What the author is called, as plain text.", "type": "string", "minLength": 1, "maxLength": 80 },
                 "text": { "type": "string", "minLength": 1, "maxLength": 2000 },
                 "at": { "type": "string", "maxLength": 40 }
               }

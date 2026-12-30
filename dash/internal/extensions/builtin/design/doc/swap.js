@@ -1,10 +1,10 @@
 // swap.js: another thing in the place of one on a page: another icon of the library, or a copy of another component. Where it
 // stands stays, and so does what the page says there: the words, the pictures, and where they lead.
-import { sheetFor } from './beside.js'
 import { asStyle, componentOf, copiesOf, dropComponent, fits, leadsBy, markupOf, PLACE, saysIn } from './components.js'
 import { each, guiseIn, guiseOf } from './guise.js'
 import { iconOf } from './icons.js'
 import { AROUND, leadFrom, linked } from './linking.js'
+import { homeOf } from './home.js'
 import { linkSheet } from './links.js'
 import { attr, classes, elements, outer, Page, replace, setAttr, value } from './markup.js'
 import { saysOf } from './says.js'
@@ -57,12 +57,12 @@ const flat = ({ text }, node) => outer(text, node).replace(/\s+/g, ' ')
 export function swapCopy(draft, file, key, name) {
   const page = draft.page(file)
   const node = page.node(key)
-  const [to, from] = [name, value(node, 'data-component')].map((one) => componentOf(draft, one))
+  const [to, from] = [name, value(node, 'data-component')].map((one) => componentOf(draft, one, file))
   if (!to) throw new Error(`There is no component ${name} on the board`)
   if (!fits(draft, name, file)) throw new Error('A component cannot stand in itself')
-  const was = from && Page.of(markupOf(from, file))
+  const was = from && Page.of(markupOf(from, file, draft))
   const [old] = was ? elements(was.root) : [null]
-  let made = Page.of(markupOf(to, file))
+  let made = Page.of(markupOf(to, file, draft))
   const root = () => elements(made.root)[0]
 
   // What somebody put into it goes to the slot of the same name, or to the only one there is.
@@ -114,7 +114,7 @@ export function swapCopy(draft, file, key, name) {
   draft.edit(file, replace(page.text, node, made.text))
   for (const thing of each(guiseIn(node, variantsOf(draft, name)))) if (hasGuise(draft, { name, ...guiseOf(thing) })) wear(draft, file, key, thing)
   if (leadsBy(node)) leadFrom(draft, file, key, leadsBy(node))
-  linkSheet(draft, file, sheetFor(to.file))
+  linkSheet(draft, file, homeOf(to.file))
   return left
 }
 

@@ -8,8 +8,7 @@ const lastOf = (path) => path.split('/').at(-1)
 
 // pageBeside is the page of another component, by its name, in the folder of one.
 export const pageBeside = (file, name) => [...file.split('/').slice(0, -1), lastOf(fileOf(name))].join('/')
-// sheetFor is the stylesheet that dresses a component, and wordsFor the file with what is said of it.
-export const sheetFor = (file) => [...folderOf(file), SHEET].join('/')
+// wordsFor is the file with what is said of a component.
 export const wordsFor = (file) => [...folderOf(file), 'components.json'].join('/')
 // isDressing says that a stylesheet is one that dresses components.
 export const isDressing = (path) => !!path && lastOf(path) === SHEET

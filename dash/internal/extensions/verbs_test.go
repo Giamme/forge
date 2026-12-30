@@ -128,6 +128,8 @@ func TestTheAppTellsWhichCommandsChangeSomething(t *testing.T) {
 		{"glab mr list --{how}", VerbChanges},
 		// others
 		{"jq .name", VerbUnknown},
+		{"forge screens capture --url={url}", VerbChanges},
+		{"forge runs", VerbUnknown},
 	}
 	for _, c := range cases {
 		got, words := Judge(strings.Fields(c.line))

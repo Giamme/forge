@@ -1,14 +1,13 @@
 // differs.js: what a copy says otherwise than its component, one thing at a time. Each can be given up, for the component to say
 // it, or given to the component, for all copies to say it. What stands in a slot is none of it: that was never the component's.
 import { inCss, inHtml, leads } from './addresses.js'
-import { sheetFor } from './beside.js'
 import { calledPart } from './called.js'
 import { besideOf } from './copy.js'
 import * as css from './css.js'
 import { rulesIn, written } from './dress.js'
 import { nameOf } from './edit.js'
 import { calledProp, calledValue, each, isTurn, isWorn } from './guise.js'
-import { componentOf, isSpot, PLACE } from './home.js'
+import { componentOf, homeOf, isSpot, PLACE } from './home.js'
 import { asDrawn, listsOf, ownDrawing, saysIn } from './keeping.js'
 import { isAround, leadFrom, linked } from './linking.js'
 import { attr, classes, cut, elements, insert, inside, outer, Page, replace, setAttr, setInner, unwrap, value } from './markup.js'
@@ -187,7 +186,7 @@ class Differences {
   // restyle has the component look so: as the variant that the copy is, where that says something of the same.
   restyle(draft, mine, its, known, some) {
     const { name, file } = this.one
-    const [to, sheet] = [this.there, leads(this.file, sheetFor(file))]
+    const [to, sheet] = [this.there, leads(this.file, homeOf(file))]
     const worn = guisesOf(draft, name).filter((guise) => isWorn(this.node, guise))
     for (const { decl, state, wraps } of some) {
       if (known.has(decl.name) && !state && !wraps.length) {

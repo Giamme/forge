@@ -1,6 +1,6 @@
 // elsewhere.js: a picture of the board in another extension of the app that opens such files: a drawing in SVG Studio,
 // say. The app knows who does; they come and go as the user turns them on and off.
-import { FOLDER } from '../doc/board.js'
+import { placeOf } from '../doc/board.js'
 import { within } from '../doc/edit.js'
 import { value } from '../doc/markup.js'
 
@@ -44,7 +44,7 @@ export class Elsewhere {
   // board, or of the project when it is not the board's own.
   entries(path, { own = true } = {}) {
     const { studio } = this
-    const file = own ? `${FOLDER}/${studio.board.name}/${path}` : path
+    const file = own ? placeOf(studio.board.name, path) : path
     return this.of(path).map(({ id, title, icon }) => ({ title: `Open in ${title}`, icon, run: () => studio.attempt(() => studio.bridge.ui.open({ file, with: id })) }))
   }
 }

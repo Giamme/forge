@@ -3,7 +3,8 @@
 import { sizing } from '../~kit/cursor.js'
 import { inside as holds, snap, spread, touch, union } from '../~kit/snap.js'
 import { drop as ground, flowOf, hold, isFree, lift, resize as sizeTo, shift } from '../doc/box.js'
-import { SIDE } from '../doc/board.js'
+import { inHtml, leads } from '../doc/addresses.js'
+import { isShared, SIDE } from '../doc/board.js'
 import { pack, unpack } from '../doc/carry.js'
 import { addFrame, addressOf, copyFrame, copyOf, insertHtml, isLocked, removeAll } from '../doc/edit.js'
 import { leaned, turned } from '../doc/lean.js'
@@ -542,10 +543,11 @@ function newElement(canvas, hit, tool, box) {
 
 // What is new on a page is a thing {title, html, fill, dress, fits, unpack}: fill is its HTML in an empty box
 // it is let go in, dress(draft, file) sees to what the page needs for it, fits(file) says that it can stand
-// there, and unpack writes one that is more than its HTML.
+// there, and unpack writes one that is more than its HTML. That says its addresses as a page of the board does.
+const onPage = (html, file) => (isShared(file) ? inHtml(html, leads('frames/any.html', file)) : html)
 export const write = (draft, file, parent, index, thing) => {
   thing.dress?.(draft, file)
-  return thing.unpack ? thing.unpack(draft, file, parent, index) : insertHtml(draft, file, parent, index, thing.html)
+  return thing.unpack ? thing.unpack(draft, file, parent, index) : insertHtml(draft, file, parent, index, onPage(thing.html, file))
 }
 
 // comes has something new come to a frame: what is new is on its page at every size, and what is said of it first holds there,

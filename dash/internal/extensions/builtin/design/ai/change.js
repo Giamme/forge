@@ -6,7 +6,7 @@ import { find } from '../doc/dress.js'
 import { asks, isPlain } from '../doc/guise.js'
 import { componentOf, componentsOf, markIn } from '../doc/home.js'
 import { leadFrom, linkTo } from '../doc/linking.js'
-import { linkSheet } from '../doc/links.js'
+import { linkSheet, linkSystem } from '../doc/links.js'
 import { cut, elements, escapeText, insert, isText, parse, takes, value, walk } from '../doc/markup.js'
 import { classesIn, compounds, isGround, lasting } from '../doc/selector.js'
 import { addCss, addRule, onElement, ownRule, rulesOf, said, setStyle } from '../doc/style.js'
@@ -60,10 +60,12 @@ export function place(draft, file, key, where, html) {
   return insertHtml(draft, file, node.key, where === 'first' ? 0 : Infinity, html)
 }
 
-// linkTokens has a page that uses the board's tokens link them.
+// linkTokens has a page that uses the board's tokens link them, and those of the design system before them.
 export function linkTokens(draft, file) {
+  if (!/var\(\s*--/.test(draft.text(file) ?? '')) return
+  linkSystem(draft, file)
   const path = draft.board.tokensPath ?? (draft.text('tokens.css') === null ? null : 'tokens.css')
-  if (path && /var\(\s*--/.test(draft.text(file) ?? '')) linkSheet(draft, file, path)
+  if (path) linkSheet(draft, file, path)
 }
 
 // ---- one element, or all that a selector finds

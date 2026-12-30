@@ -83,14 +83,18 @@ commands:
                      the kit's elements and icons as one JSON text (--types: the kit's types instead,
                      for an extension written in TypeScript)
   board new NAME     write a starter design board in a new folder of design/boards (--in DIR: of DIR):
-                     board.json, one frame, tokens.css, components.css, comments.json
+                     board.json, one frame, tokens.css, components.css, comments.json; it uses the
+                     project's design system where there is one
+  board new --system [NAME]
+                     write a starter design system in design/system (--in DIR: in DIR): the tokens and
+                     the components that every board of the project may use
   board check PATH…  check design boards as Design shows them: problems (exit 5), such as a page that
                      loads something from the network or links to no frame, and warnings
   board shot PATH FRAME
                      draw a frame of the board to a PNG at its size, with no network, using the
                      browser the app's window uses (--out FILE, else the board's .shots/FRAME.png;
                      --scale N: pixels per CSS pixel, 1 by default); exit 4 when there is no browser
-  board schema       print the schemas of board.json and comments.json as one JSON text
+  board schema       print the schemas of board.json, comments.json and components.json as one JSON text
   mcp                serve the extensions' tools to a harness session over MCP, on the standard input
                      and output (--project DIR, else the folder it starts in; --extension ID and
                      --tools A,B offer only those): claude mcp add forge-dash -- forge dash mcp

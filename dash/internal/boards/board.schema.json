@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/Giamme/forge/dash/boards/board.schema.json",
   "title": "board.json",
-  "description": "A design board of the Forge dashboard app: a folder in the repository with this file, its pages and components as HTML files, comments.json, tokens.css and components.css. Every field not named here is a problem.",
+  "description": "A design board of the Forge dashboard app: a folder in the repository with this file, its pages and components as HTML files, comments.json, tokens.css, components.css and components.json. The project's design system, design/system, is one too. Every field not named here is a problem.",
   "type": "object",
   "additionalProperties": false,
   "required": ["forge_design_board", "name", "frames"],
@@ -11,8 +11,44 @@
     "forge_design_board": { "description": "The format's version.", "const": 1 },
     "name": { "description": "Shown as plain text.", "type": "string", "minLength": 1, "maxLength": 80 },
     "about": { "description": "What the board designs, and for whom. A run started from the board is told it.", "type": "string", "maxLength": 2000 },
+    "kind": { "description": "A board, when not given. \"system\" is the project's design system, the board in design/system: its tokens and components are for every board that says system. Its frames may be none.", "enum": ["board", "system"] },
+    "system": { "description": "The board uses the project's design system: its pages link ../../../system/tokens.css and ../../../system/components.css before the board's own sheets, which may override them, and its frames hold copies of the system's components.", "type": "boolean" },
     "tokens": { "description": "The board's design tokens: a CSS file of the board that its frames link to.", "type": "string", "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\\.css$", "maxLength": 200 },
     "start": { "description": "The frame a prototype starts at; the first frame when not given.", "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" },
+    "pages": {
+      "description": "Several canvases of one board, each with frames of its own.",
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title"],
+        "properties": {
+          "id": { "description": "Unique among the pages; frames and sections name the page by it.", "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" },
+          "title": { "type": "string", "minLength": 1, "maxLength": 80 }
+        }
+      }
+    },
+    "sections": {
+      "description": "Labelled areas of the canvas. The frames whose middle lies in one are in it.",
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "x", "y", "width", "height"],
+        "properties": {
+          "id": { "description": "Unique among the sections.", "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" },
+          "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "x": { "description": "Its place on the canvas, in CSS pixels.", "type": "number", "minimum": -200000, "maximum": 200000 },
+          "y": { "type": "number", "minimum": -200000, "maximum": 200000 },
+          "width": { "type": "integer", "minimum": 16, "maximum": 200000 },
+          "height": { "type": "integer", "minimum": 16, "maximum": 200000 },
+          "page": { "description": "The id of the page it lies on; the first when not given.", "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" },
+          "note": { "description": "What stands in it, in a line or two.", "type": "string", "maxLength": 600 }
+        }
+      }
+    },
     "frames": {
       "description": "The screens, each a whole HTML page of the board, placed on the canvas. Later ones lie over those before them.",
       "type": "array",
@@ -24,12 +60,35 @@
         "properties": {
           "id": { "description": "Unique on the board; shot and comments name the frame by it.", "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" },
           "title": { "type": "string", "minLength": 1, "maxLength": 80 },
-          "file": { "description": "An HTML file of the board: a page in frames/, or a component in components/. Several frames may show one page, each at a size of its own.", "type": "string", "pattern": "^(frames|components)/[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\\.html$", "maxLength": 200 },
+          "file": { "description": "An HTML file of the board: a page in frames/, or a component in components/, which on a board that uses the design system may be one of that, ../../system/components/<name>.html. Several frames may show one page, each at a size of its own.", "type": "string", "pattern": "^(frames|(\\.\\./\\.\\./system/)?components)/[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\\.html$", "maxLength": 200 },
           "x": { "description": "Its place on the canvas, in CSS pixels.", "type": "number", "minimum": -200000, "maximum": 200000 },
           "y": { "type": "number", "minimum": -200000, "maximum": 200000 },
           "width": { "description": "Its viewport, in CSS pixels: 1280 x 800 for a laptop, 390 x 844 for a phone.", "type": "integer", "minimum": 16, "maximum": 20000 },
           "height": { "type": "integer", "minimum": 16, "maximum": 20000 },
           "note": { "description": "What the frame is for, in a line or two.", "type": "string", "maxLength": 600 },
+          "page": { "description": "The id of the page of pages it stands on; the first when not given.", "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" },
+          "modes": {
+            "description": "Which modes of the tokens it shows, by their group: {\"density\": \"compact\"} for the rules under :root[data-density=\"compact\"].",
+            "type": "object",
+            "maxProperties": 12,
+            "propertyNames": { "pattern": "^[a-z][a-z0-9-]{0,39}$" },
+            "additionalProperties": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$" }
+          },
+          "source": {
+            "description": "The code it was imported from, or stands for.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "url": { "description": "The address it was taken from.", "type": "string", "maxLength": 2000 },
+              "route": { "description": "The route of the app, such as /settings/:tab.", "type": "string", "maxLength": 400 },
+              "state": { "description": "Which state of the screen it is, such as empty.", "type": "string", "maxLength": 80 },
+              "files": { "description": "The files of the project that build it, by their paths from its root.", "type": "array", "maxItems": 50, "items": { "type": "string", "minLength": 1, "maxLength": 400 } },
+              "export": { "description": "What the first of them exports.", "type": "string", "maxLength": 120 },
+              "commit": { "description": "The commit it was taken at.", "type": "string", "pattern": "^[0-9a-f]{7,64}$" },
+              "hash": { "description": "A short sign of what it was then.", "type": "string", "maxLength": 128 },
+              "at": { "description": "When, as an RFC 3339 time.", "type": "string", "maxLength": 40 }
+            }
+          },
           "guides": {
             "description": "Lines that things on the frame stand on, in CSS pixels from its top left corner: x those that run down it, y those across it. They are not a part of the page.",
             "type": "object",

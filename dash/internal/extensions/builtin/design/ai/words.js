@@ -1,7 +1,7 @@
 // words.js: a board as an AI reads it: what is on it, what a frame holds, what dresses an element and what the
 // check finds. Each line begins with what to call the thing by in the next tool call.
-import { FOLDER } from '../doc/board.js'
 import { flowOf } from '../doc/box.js'
+import { SYSTEM } from '../doc/board.js'
 import { componentsOf, copiesOf, nameIn } from '../doc/components.js'
 import { contractOf } from '../doc/contract.js'
 import { labelOf, linksOf, locksOf, nameOf, refOf } from '../doc/edit.js'
@@ -250,8 +250,10 @@ function librarySay({ pictures, fonts }) {
 
 export function overview(board, { open = false, library = null } = {}) {
   const { frames, data } = board
-  const lines = [`${board.title} (${FOLDER}/${board.name})${open ? ', which the user has open in the app' : ''}`]
+  const lines = [`${board.title} (${board.place})${open ? ', which the user has open in the app' : ''}`]
   if (data.about) lines.push(String(data.about))
+  if (board.isSystem) lines.push('This is the project\'s design system: what you change here changes on every board that uses it.')
+  if (board.system) lines.push(`It uses the project's design system (${SYSTEM}): the tokens and components from there are said as such below, and a change of one of them changes it on every board.`)
   if (board.problem) lines.push(`Something is wrong: ${board.problem}`)
   lines.push('', frames.length ? `${count(frames.length, 'frame')}, in their order:` : 'No frames yet: add_frame makes one.')
   for (const frame of frames) {
@@ -274,14 +276,14 @@ export function overview(board, { open = false, library = null } = {}) {
     const said = [is && clip(tidy(is), 120), status === 'outdated' ? `outdated${instead ? `: use ${instead}` : ''}` : status === 'draft' ? 'a draft' : ''].filter(Boolean)
     return `${count(copiesOf(board, name).length, 'copy', 'copies')}${variants ? `; variants: ${variants}` : ''}${said.map((one) => `; ${one}`).join('')}`
   }
-  lines.push('', components.length ? `Components: ${components.map((one) => `${one.name} (${about(one)})`).join(', ')}` : 'No components yet.')
+  lines.push('', components.length ? `Components: ${components.map((one) => `${one.name} (${one.system ? 'design system; ' : ''}${about(one)})`).join(', ')}` : 'No components yet.')
   const tokens = tokensOf(board)
   if (tokens.list.length) {
     lines.push(`Tokens, in ${tokens.path}${tokens.dark ? ', some with another value in the dark' : ''}:`)
     for (const [kind, all] of Map.groupBy(tokens.list, (token) => token.kind)) lines.push(`- ${KINDS[kind] ?? kind}: ${all.map((token) => `${token.name} ${clip(token.value, 60)}`).join('; ')}`)
   } else lines.push('No tokens yet: set_tokens makes them.')
   lines.push(...fontsSay(board))
-  const pictures = board.assets.filter(({ path }) => /\.(png|jpe?g|webp|gif|svg|avif)$/i.test(path) && !path.split('/').some((part) => part.startsWith('.')))
+  const pictures = board.assets.filter(({ path }) => /\.(png|jpe?g|webp|gif|svg|avif)$/i.test(path) && !path.split('/').some((part) => /^\.(?!\.$)/.test(part)))
   if (pictures.length) lines.push(`Pictures in its folder: ${pictures.slice(0, 40).map((one) => one.path).join(', ')}. From a frame: ../${pictures[0].path}`)
   if (library) lines.push(...librarySay(library))
   const notes = notesOf(board).filter((note) => !note.done)

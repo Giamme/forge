@@ -1,13 +1,12 @@
 // ready.js: a component that is of no element of a page: an empty box to begin with, or one of the ready parts (view/parts.js),
 // whose HTML says on its tags how it looks. As a component it says that in rules, each by a class of its own.
 import { slug, unique } from './board.js'
-import { sheetFor } from './beside.js'
 import { componentsOf, fits, markupOf } from './components.js'
 import * as css from './css.js'
 import { written } from './dress.js'
 import { insertHtml } from './edit.js'
 import { calledGuise, guiseOf } from './guise.js'
-import { componentOf, fileOf } from './home.js'
+import { componentOf, fileOf, homeOf } from './home.js'
 import { linkSheet } from './links.js'
 import { pageOf } from './making.js'
 import { classes, elements, isText, Page, setAttr, setInner, value, walk } from './markup.js'
@@ -24,7 +23,7 @@ const saysOf = (node) => Object.fromEntries(css.inline(value(node, 'style') ?? '
 // what the component says otherwise, and more what it does in some state: [[':hover', {...}]].
 function begin(draft, name, { html, calls = {}, says = {}, more = [] }, { isShared = false } = {}) {
   const file = `${isShared ? SYSTEM : ''}${fileOf(name)}`
-  const sheet = sheetFor(file)
+  const sheet = homeOf(file)
   const used = classNames(draft)
   const fresh = (base, tag) => {
     const id = unique(classNamed(base, tag), (one) => used.has(one))
@@ -80,7 +79,7 @@ export function putReady(draft, file, parent, index, { html, own }) {
   }
   const one = componentOf(draft, name)
   const guise = variant && guiseFor(draft, name, variants.find(([[, to]]) => to === variant))
-  linkSheet(draft, file, sheetFor(one.file))
+  linkSheet(draft, file, homeOf(one.file))
   const made = insertHtml(draft, file, parent, index, markupOf(one, file))
   if (!guise) return made
   for (const key of made) {

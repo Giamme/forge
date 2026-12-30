@@ -2,6 +2,10 @@
 // frames as HTML pages, their stylesheets, the notes pinned on them and its pictures. The canvas and the
 // background page (the AI's tools) both open it through here, so that what a person does and what an AI
 // does is written, told and taken back in the same way.
+//
+// A project's design system is a board too, in a folder of its own (SYSTEM). Another board that says that it uses it
+// holds that one's files beside its own, under ../../system/ (SHARED): it draws with them, and a change of one of them is
+// a part of the step that makes it.
 import * as css from './css.js'
 import * as json from './json.js'
 import { Page } from './markup.js'
@@ -12,17 +16,36 @@ import { noted } from '../~kit/steps.js'
 import { difference, ended, fresh, isLeft, noteOf, restOf, stepsIn, stepsKey, without, withNew, withoutStep, withStep } from './steps.js'
 
 export const FOLDER = 'design/boards'
+// SYSTEM is where a project has its design system, and what that is called among the boards: no other has a name with a /.
+export const SYSTEM = 'design/system'
+// SHARED is how a board says a file of it: the only way out of a board's folder.
+export const SHARED = '../../system/'
+export const isShared = (path) => path.startsWith(SHARED)
 
 // The files of a board that are kept as text; the rest are its assets.
-const TEXT = /^(board\.json|comments\.json|components\.json|.*\.(css|html))$/i
-const FRAME = /^(frames|components)\/[A-Za-z0-9_-][^?#]*\.html$/
+const TEXT = /^(\.\.\/\.\.\/system\/)?(board|comments|components)\.json$|\.(css|html)$/i
+// What a board was once, or was made from, stands aside: nobody draws it, and it is read only when somebody asks (readAside).
+export const isAside = (path) => /^(\.\.\/\.\.\/system\/)?(imported|versions)\//.test(path)
+const FRAME = /^(frames|(\.\.\/\.\.\/system\/)?components)\/[A-Za-z0-9_-][^?#]*\.html$/
+const PART = /^(?:\.\.\/\.\.\/system\/)?components\/([^/]+)\.html$/ // the page of a component
 const JOIN = 1200 // ms: changes of the same thing within it are one step
 const KEPT = 600_000 // characters of steps kept
 const AT_ONCE = 12 // files read or written at once
 const PAST = 60 // pages kept as they were
 const PAUSE = 50 // ms between two looks at whether a hand has let go
 
-export const at = (name, path = '') => ({ folder: FOLDER, path: path ? `${name}/${path}` : name })
+// at is where a file of a board is, as the app takes it: a folder that Design may open, and the path in there.
+export function at(name, path = '') {
+  if (name === SYSTEM) return { folder: SYSTEM, path }
+  if (isShared(path)) return { folder: SYSTEM, path: path.slice(SHARED.length) }
+  return { folder: FOLDER, path: path ? `${name}/${path}` : name }
+}
+
+// placeOf is the path that a board, or a file of it, has in the project.
+export function placeOf(name, path = '') {
+  const { folder, path: inside } = at(name, path)
+  return inside ? `${folder}/${inside}` : folder
+}
 
 // slug is a name for what a person calls something, in plain letters only: files, classes and ids are called so.
 export const slug = (text, most = 48) =>
@@ -39,34 +62,40 @@ export function unique(name, taken) {
   return next
 }
 
-// boardsOf lists a project's boards, the one changed last first: {name, title, about, frames, modified}. None
-// when the folder is not there yet.
+// boardsOf lists a project's boards, the one changed last first: {name, title, about, frames, modified}. One that uses the
+// design system says so (uses), and when that changed (with). That one stands before them all, where the project has it, with
+// system and how many components it has. None when the folder is not there yet.
 export async function boardsOf({ files }) {
-  let lists
-  try {
-    lists = await Promise.all([files.list({ folder: FOLDER }), files.list({ folder: FOLDER, deep: true })])
-  } catch (error) {
-    if (error.kind === 'unavailable') return []
-    throw error
+  const listed = async (what) => {
+    try {
+      return (await files.list(what)).entries
+    } catch (error) {
+      if (error.kind === 'unavailable') return []
+      throw error
+    }
   }
-  const [{ entries }, all] = lists
+  const [entries, all, theirs] = await Promise.all([listed({ folder: FOLDER }), listed({ folder: FOLDER, deep: true }), listed({ folder: SYSTEM, deep: true })])
   const last = new Map(entries.filter((entry) => entry.dir).map((entry) => [entry.path, 0])) // name -> when a file of it changed
-  for (const { path, dir, modified } of all.entries) {
+  for (const { path, dir, modified } of all) {
     const [name] = path.split('/')
     if (!dir && last.has(name)) last.set(name, Math.max(last.get(name), modified))
   }
-  const found = await Promise.all(
-    [...last].map(async ([name, modified]) => {
-      try {
-        const data = JSON.parse((await files.read(at(name, 'board.json'))).text)
-        return { name, title: String(data.name || name), about: String(data.about ?? ''), frames: data.frames?.length ?? 0, modified }
-      } catch (error) {
-        // A folder with no board.json is no board; one that does not read is shown, to be mended.
-        return error.kind === 'unavailable' ? null : { name, title: name, about: '', frames: 0, modified, broken: error.message }
-      }
-    }),
-  )
-  return found.filter(Boolean).sort((a, b) => b.modified - a.modified)
+  const its = theirs.filter(({ dir }) => !dir)
+  const latest = Math.max(0, ...its.map(({ modified }) => modified))
+  const read = async (name, title, modified, more = {}) => {
+    try {
+      const data = JSON.parse((await files.read(at(name, 'board.json'))).text)
+      return { name, title: String(data.name || title), about: String(data.about ?? ''), frames: data.frames?.length ?? 0, modified, ...(data.system === true && { uses: true, with: latest }), ...more }
+    } catch (error) {
+      // A folder with no board.json is no board; one that does not read is shown, to be mended.
+      return error.kind === 'unavailable' ? null : { name, title, about: '', frames: 0, modified, broken: error.message, ...more }
+    }
+  }
+  const [system, ...found] = await Promise.all([
+    its.some(({ path }) => path === 'board.json') ? read(SYSTEM, 'Design system', latest, { system: true, components: its.filter(({ path }) => PART.test(path)).length }) : null,
+    ...[...last].map(([name, modified]) => read(name, name, modified)),
+  ])
+  return [system, ...found.sort((a, b) => (b?.modified ?? 0) - (a?.modified ?? 0))].filter(Boolean)
 }
 
 // What a frame's numbers may be in board.json, in px: its place on the board, and a side of its page.
@@ -134,12 +163,32 @@ export class Draft {
     return { text: page.text.slice(now.open, now.close), edit: (edits) => this.edit(path, edits.map((e) => ({ ...e, start: e.start + now.open, end: e.end + now.open }))) }
   }
 
+  get tokenSheets() {
+    return tokenSheetsOf(this)
+  }
+
   get data() {
-    return JSON.parse(this.text('board.json'))
+    return stood(JSON.parse(this.text('board.json')), this)
+  }
+
+  // system says whether the board uses the design system.
+  get system() {
+    const text = this.texts.get('board.json')
+    if (!text) return !!this.board.system
+    if (this.says?.text !== text) this.says = { text, system: saysSystem(text) === true && this.board.name !== SYSTEM }
+    return this.says.system
+  }
+
+  // land writes down where the components of a design system stand that has shown them by itself so far (stood).
+  land() {
+    const data = JSON.parse(this.text('board.json'))
+    if (!isBare(data)) return
+    for (const frame of stood(data, this).frames) this.edit('board.json', json.insert(this.text('board.json'), ['frames'], Infinity, frame))
   }
 
   // set changes a frame's fields in board.json, or the board's own (frame null).
   set(frame, fields) {
+    if (frame !== null) this.land()
     for (const [key, value] of Object.entries(fields)) {
       const path = frame === null ? [] : ['frames', this.data.frames.findIndex((f) => f.id === frame)]
       this.edit('board.json', json.set(this.text('board.json'), [...path, key], frame === null ? value : taken(key, value)))
@@ -147,12 +196,14 @@ export class Draft {
   }
 
   addFrame(frame, index = Infinity) {
+    this.land()
     const said = Object.fromEntries(Object.entries(frame).map(([key, value]) => [key, taken(key, value)]))
     this.edit('board.json', json.insert(this.text('board.json'), ['frames'], index, said))
   }
 
   // order puts the frames in another order: a later one lies over those before it.
   order(ids) {
+    this.land()
     ids.forEach((id, i) => {
       const from = this.data.frames.findIndex((f) => f.id === id)
       if (from === i) return
@@ -163,6 +214,7 @@ export class Draft {
   }
 
   dropFrame(id) {
+    this.land()
     const { frames, start } = this.data
     const i = frames.findIndex((f) => f.id === id)
     if (i < 0) return
@@ -170,7 +222,7 @@ export class Draft {
     if (start === id) this.edit('board.json', json.remove(this.text('board.json'), ['start']))
     // Another size of the same page keeps the file, and a component is there without a frame.
     const { file } = frames[i]
-    if (!file.startsWith('components/') && !frames.some((f, j) => j !== i && f.file === file)) this.write(file, null)
+    if (!PART.test(file) && !frames.some((f, j) => j !== i && f.file === file)) this.write(file, null)
   }
 }
 
@@ -185,7 +237,11 @@ export class Board {
     this.past = [] // the pages before those, {path, page}, the newest last
     this.sheets = new Map() // path -> {text, items}
     this.assets = [] // {path, size, modified}
-    this.base = `~project/${FOLDER}/` // where its files load from: an AI may work in another project than the page
+    this.root = '~project/' // where the project's files load from: an AI may work in another one than the page
+    this.near = false // whether the board uses the design system, as its file was last read: that one's files are read then
+    this.meets = false // whether they are read all the same (meetSystem)
+    this.sizes = new Map() // the page of a component -> how large it is by itself, for one that has no frame yet (stood)
+    this.spread = Promise.resolve() // what brings a change of the design system to the project's other boards (spread.js)
     this.over = null // the draft being shown, such as during a drag
     this.hand = false // whether something of it is held on the canvas
     this.turns = 0 // how often a file of it came to say something else
@@ -268,11 +324,37 @@ export class Board {
   get data() {
     const text = this.text('board.json') ?? ''
     if (this.read?.text !== text) this.read = { text, ...readBoard(text) }
-    return this.read.data
+    const { data } = this.read
+    if (!isBare(data)) return data
+    const { stands, turns, over } = this
+    if (stands?.of !== data || stands.turns !== turns || stands.over !== over || stands.sizes !== this.sizes) this.stands = { of: data, turns, over, sizes: this.sizes, data: stood(data, this) }
+    return this.stands.data
   }
 
   get problem() {
-    return this.data && this.read.problem
+    if (this.data && this.read.problem) return this.read.problem
+    return this.system && !this.hasSystem ? `This board uses the project’s design system, which is not there: ${SYSTEM} has no board.json. It shows without it` : ''
+  }
+
+  // isBare says that this is a design system whose components have no place on the canvas yet: their frames are only shown.
+  get isBare() {
+    return !!this.data && isBare(this.read.data)
+  }
+
+  // isSystem says that this is the design system itself. system says that the board uses that, and hasSystem that it is there.
+  get isSystem() {
+    return this.name === SYSTEM
+  }
+  get system() {
+    return !this.isSystem && this.data.system === true
+  }
+  get hasSystem() {
+    return this.text(`${SHARED}board.json`) !== null
+  }
+
+  // place is the path that the board's folder has in the project.
+  get place() {
+    return placeOf(this.name)
   }
 
   get title() {
@@ -296,10 +378,16 @@ export class Board {
     return [tokens, 'tokens.css'].find((path) => typeof path === 'string' && this.text(path) !== null) ?? null
   }
 
+  // tokenSheets are the stylesheets that say its tokens, the weakest first: {path, text, items, system}. The design system's
+  // stands before the board's own, which may say some of them otherwise.
+  get tokenSheets() {
+    return tokenSheetsOf(this)
+  }
+
   // address is where a file of the board loads from, another one each time the file changes.
   address(path) {
     const asset = this.assets.find((a) => a.path === path)
-    return `${this.base}${[this.name, ...path.split('/')].map(encodeURIComponent).join('/')}${asset ? `?v=${asset.modified}` : ''}`
+    return `${this.root}${placeOf(this.name, path).split('/').map(encodeURIComponent).join('/')}${asset ? `?v=${asset.modified}` : ''}`
   }
 
   // ---- the folder
@@ -332,11 +420,11 @@ export class Board {
   follow = () => this.queue(() => this.load())
 
   async load(wanted = () => true) {
-    const { files, base, news } = await this.still(() => this.look(wanted))
+    const { files, root, news } = await this.still(() => this.look(wanted))
     if (!files.some((file) => file.path === 'board.json')) throw nowhere(this.name)
-    if (base) this.base = base
+    this.root = root ?? this.root
     const changed = new Set()
-    const assets = files.filter((file) => !TEXT.test(file.path)).map(({ path, size, modified }) => ({ path, size, modified }))
+    const assets = files.filter((file) => !TEXT.test(file.path) && !isAside(file.path)).map(({ path, size, modified }) => ({ path, size, modified }))
     const had = new Map(this.assets.map((a) => [a.path, stamp(a)]))
     for (const a of assets) if (had.get(a.path) !== stamp(a)) changed.add(a.path)
     for (const a of this.assets) if (!assets.some((b) => b.path === a.path)) changed.add(a.path)
@@ -350,16 +438,46 @@ export class Board {
     return changed
   }
 
-  // look reads the folder: its files, where they load from, and what is new in those wanted.
+  // look reads the folder: its files, where the project's load from, and what is new in those wanted. With it, it reads that
+  // of the design system where the board uses it. A board.json that does not read leaves that as it was.
   async look(wanted) {
-    const { entries } = await this.bridge.files.list({ ...at(this.name), deep: true })
+    const own = await this.lookIn('', wanted)
+    this.near = saysSystem(own.news.find(({ file }) => file.path === 'board.json')?.text ?? this.disk.get('board.json')) ?? this.near
+    if (this.isSystem || !(this.near || this.meets)) return own
+    if (this.near) this.meets = false
+    const theirs = await this.lookIn(SHARED, wanted)
+    return { root: own.root, files: [...own.files, ...theirs.files], news: [...own.news, ...theirs.news] }
+  }
+
+  async lookIn(before, wanted) {
+    const place = at(this.name, before)
+    let entries = []
+    try {
+      entries = (await this.bridge.files.list({ ...place, deep: true })).entries
+    } catch (error) {
+      if (!before || error.kind !== 'unavailable') throw error // the project has no design system
+    }
     const known = entries.find((entry) => entry.href)
-    const files = entries.filter((entry) => !entry.dir).map((entry) => ({ ...entry, path: entry.path.slice(this.name.length + 1) }))
-    const reads = files.filter((file) => TEXT.test(file.path) && wanted(file.path) && this.seen.get(file.path) !== stamp(file))
+    const files = entries.filter((entry) => !entry.dir).map((entry) => ({ ...entry, path: `${before}${entry.path.slice(place.path ? place.path.length + 1 : 0)}` }))
+    const reads = files.filter((file) => TEXT.test(file.path) && !isAside(file.path) && wanted(file.path) && this.seen.get(file.path) !== stamp(file))
     const news = await atOnce(reads, async (file) => ({ file, text: (await this.fetch(file.path)).text }))
     // Where they load from is what stands before the parts of a path: an address says each part in its own way.
-    const base = known?.href.split('/').slice(0, -known.path.split('/').length).map((part) => `${part}/`).join('')
-    return { files, base, news }
+    const above = known?.href.split('/').slice(0, -known.path.split('/').length).map((part) => `${part}/`).join('') ?? ''
+    const root = above.endsWith(`${place.folder}/`) ? above.slice(0, -place.folder.length - 1) : null
+    return { files, root, news }
+  }
+
+  // meetSystem has the board hold the files of the project's design system for some work, also where it does not use that yet:
+  // the work may be a change by which it does.
+  async meetSystem(work) {
+    this.meets = !this.near
+    if (this.meets) await this.follow()
+    try {
+      return await work()
+    } catch (error) {
+      this.meets = false
+      throw error
+    }
   }
 
   // meet brings into the board what somebody else wrote in a file, and answers whether the board says something else by
@@ -374,6 +492,19 @@ export class Board {
     if (text === mine) return false
     this.say(path, text)
     return true
+  }
+
+  // readAside answers what a file says that stands aside, null where there is none, and holds it for a draft to change. Once a
+  // step is written the board lets go of it.
+  readAside = (path) =>
+    this.queue(async () => {
+      const { text } = await this.fetch(path)
+      this.meet(path, text)
+      return this.texts.get(path) ?? null
+    })
+
+  letGo(paths) {
+    for (const path of paths) if (isAside(path)) for (const has of [this.texts, this.disk, this.seen, this.changes, this.pages]) has.delete(path)
   }
 
   changesOf(path) {
@@ -398,7 +529,7 @@ export class Board {
   }
 
   // putBack writes the board's pages, sheets and notes again after its folder went, and answers the files that it cannot
-  // write, for it holds only where they were: its pictures and fonts.
+  // write, for it holds only where they were: its pictures and fonts. The design system is not the board's to bring back.
   putBack = () =>
     this.queue(async () => {
       if ((await this.fetch('board.json')).text !== null) return []
@@ -406,11 +537,11 @@ export class Board {
       this.seen.clear()
       this.changes.clear()
       this.last = null
-      for (const [path, text] of [...this.texts].sort(([a], [b]) => (a === 'board.json') - (b === 'board.json'))) {
+      for (const [path, text] of [...this.texts].filter(([path]) => !isShared(path)).sort(([a], [b]) => (a === 'board.json') - (b === 'board.json'))) {
         await this.bridge.files.write({ ...at(this.name, path), text })
         this.disk.set(path, text)
       }
-      const lost = this.assets.map(({ path }) => path)
+      const lost = this.assets.map(({ path }) => path).filter((path) => !isShared(path))
       await this.load()
       return lost.filter((path) => !this.assets.some((asset) => asset.path === path))
     })
@@ -540,9 +671,32 @@ export class Board {
         this.assets = [...this.assets, ...goes.filter(({ path }) => stay.some((file) => file.path === path))]
       }
       step.files = [...done.filter(Boolean), ...assets]
+      this.letGo(changes.keys())
+      this.tellOthers(changes)
       await noted(() => this.keep(step, note), wrong)
     })
     return { step, saved }
+  }
+
+  // bring makes a draft what the board and its files say, and no step: it goes with a change that somebody made elsewhere.
+  bring(draft) {
+    const texts = new Map([...draft.texts].filter(([path, text]) => text !== (draft.base.get(path) ?? null)))
+    return this.queue(async () => {
+      if (!texts.size) return
+      await this.here()
+      await this.writeAll(texts)
+    })
+  }
+
+  // tellOthers has the project's other boards follow what became of the design system's components (spread.js). changes is a
+  // Map(path -> {before, now}).
+  tellOthers(changes) {
+    const parts = [...changes].filter(([path, { failed, lost }]) => PART.test(path) && isShared(path) !== this.isSystem && !failed && !lost)
+    if (!parts.length) return
+    const { bridge, name } = this
+    const told = parts.map(([path, { before, now }]) => [PART.exec(path)[1], { was: before, now }])
+    // What they do not get by it, as in a project that only reads, stays as it was there.
+    this.spread = this.spread.then(() => import('./spread.js')).then(({ spread }) => spread(bridge, name, new Map(told))).catch(() => {})
   }
 
   // toTrash takes a file of a step that is no text out of the folder, and fromTrash puts it back. One that
@@ -671,8 +825,11 @@ export class Board {
     await this.still(() => this.readSteps())
     const step = back ? this.undoes : this.redoes
     if (!step) return null
-    // The step may be another page's, whose files were not read here yet.
+    // The step may be another page's, whose files were not read here yet. It may be about the design system on a board that
+    // does not use that any more.
+    this.meets ||= step.files.some(({ path }) => isShared(path))
     await this.load()
+    for (const { path, asset } of step.files) if (!asset && isAside(path)) this.meet(path, (await this.fetch(path)).text)
     const texts = new Map()
     for (const file of step.files) {
       if (file.asset) continue
@@ -702,12 +859,13 @@ export class Board {
       next.files = [...files.filter(Boolean), ...others]
     }
     try {
-      noteAnew(
-        await this.writeAll(texts, (changes) => {
-          noteAnew(changes)
-          return this.begin(next, back, changes)
-        }),
-      )
+      const changes = await this.writeAll(texts, (changes) => {
+        noteAnew(changes)
+        return this.begin(next, back, changes)
+      })
+      noteAnew(changes)
+      this.letGo(texts.keys())
+      this.tellOthers(changes)
     } catch (error) {
       await this.changeSteps((steps) => without(steps, step.id)).catch(() => {})
       throw error
@@ -715,6 +873,7 @@ export class Board {
     try {
       for (const file of goes) await this.toTrash(file)
     } finally {
+      this.meets = false
       await this.changeSteps((steps) => ({ ...(back ? withoutStep(steps, next) : withStep(steps, next)), ...without(steps, step.id) }))
     }
     return next
@@ -738,6 +897,49 @@ export class Board {
     }
     return changes
   }
+}
+
+// saysSystem is whether a board.json says that the board uses the design system, null for one that does not read.
+function saysSystem(text) {
+  try {
+    return JSON.parse(text)?.system === true
+  } catch {
+    return null
+  }
+}
+
+// tokenSheetsOf is what a board, or a draft of one, says its tokens in (Board.tokenSheets).
+function tokenSheetsOf(from) {
+  const own = [from.data.tokens, 'tokens.css'].find((path) => typeof path === 'string' && from.text(path) !== null)
+  return [from.system && `${SHARED}tokens.css`, own].flatMap((path) => {
+    const text = path ? from.text(path) : null
+    return text === null ? [] : [{ path, text, items: css.parse(text).items, system: isShared(path) }]
+  })
+}
+
+// isBare says that a board is a design system which has given its components no place on the canvas yet. They show all the
+// same, each in a frame of its own (stood), and are written down with the first change of one (Draft.land).
+const isBare = (data) => data.kind === 'system' && Array.isArray(data.frames) && !data.frames.length
+const ACROSS = 1600 // px that a row of them goes before the next one begins
+const APART = 120 // px between two of them
+const ALONE = { width: 390, height: 240 } // one that nobody has measured
+
+function stood(data, from) {
+  if (!isBare(data)) return data
+  const board = from.board ?? from
+  const files = [...new Set([...board.texts.keys(), ...(from.board ? from.texts.keys() : [])])].filter((path) => PART.test(path) && from.text(path) !== null).sort()
+  const frames = []
+  let [x, y, high] = [0, 0, 0]
+  for (const file of files) {
+    const [, name] = PART.exec(file)
+    const { width, height } = board.sizes.get(file) ?? ALONE
+    if (x && x + width > ACROSS) [x, y, high] = [0, y + high + APART, 0]
+    const id = unique(slug(`component-${name}`, 60), (one) => frames.some((frame) => frame.id === one))
+    frames.push({ id, title: `Component: ${name}`.slice(0, 80), file, x, y, width, height })
+    x += width + APART
+    high = Math.max(high, height)
+  }
+  return { ...data, frames }
 }
 
 // atOnce has some work done for each of a list, a few at a time, and answers what came of them, in their order. Once one has
@@ -773,7 +975,7 @@ function readBoard(text) {
     return { data: { name: '', frames: [] }, problem: isTorn(text) ? 'board.json has a merge conflict in it: once it is settled, the board shows again' : `board.json does not read: ${error.message}` }
   }
   if (!data || typeof data !== 'object' || !Array.isArray(data.frames)) return { data: { name: '', frames: [] }, problem: 'board.json has no list of frames' }
-  const fine = (f) => typeof f?.id === 'string' && FRAME.test(f.file ?? '') && !f.file.split('/').some((part) => !part || part.startsWith('.')) && ['x', 'y', 'width', 'height'].every((k) => Number.isFinite(f[k]))
+  const fine = (f) => typeof f?.id === 'string' && FRAME.test(f.file ?? '') && !f.file.replace(SHARED, '').split('/').some((part) => !part || part.startsWith('.')) && ['x', 'y', 'width', 'height'].every((k) => Number.isFinite(f[k]))
   const bad = data.frames.filter((f) => !fine(f))
-  return { data: { ...data, frames: data.frames.filter(fine) }, problem: bad.length ? `board.json: the frame ${JSON.stringify(bad[0]?.id ?? bad[0])} needs an id, a file in frames/ and x, y, width and height` : '' }
+  return { data: { ...data, frames: data.frames.filter(fine) }, problem: bad.length ? `board.json: the frame ${JSON.stringify(bad[0]?.id ?? bad[0])} needs an id, a file in frames/ or components/ and x, y, width and height` : '' }
 }

@@ -3,7 +3,7 @@
 import { contentHeight, hold, setSizing, sizing } from '../doc/box.js'
 import { setHeight } from '../doc/edit.js'
 import { narrowed, outermost, roomFor } from '../doc/fitting.js'
-import { fitted, follows, freed, grows, isFull, isHome, longer, ownSize, sidesOf } from '../doc/framing.js'
+import { aloneIn, fitted, follows, freed, grows, isFull, isHome, longer, ownSize, sidesOf, WIDER } from '../doc/framing.js'
 import { rootOf } from '../doc/home.js'
 import { reachOf } from '../doc/reach.js'
 import { sheetOf } from '../doc/sizes.js'
@@ -123,6 +123,32 @@ export function showOwn({ board, scheme }, draft, id, wider = []) {
   view.stop()
   board.show(over)
   if (size) draft.set(id, size)
+}
+
+// sizeParts measures the components of a design system that has given them no frames yet, for those that show them to be as
+// large as they are by themselves: all of them, or with changed those whose files, or a sheet, say something else now.
+const ONCE = 60 // components: past these a page would be slow to open, and they get the size of any
+export function sizeParts({ scheme }, board, changed = null) {
+  if (!board.isBare) return
+  const isSame = ({ file }) => changed && board.sizes.has(file) && !changed.has(file) && ![...changed].some((path) => path.endsWith('.css'))
+  const list = board.frames.filter((frame) => !isSame(frame)).slice(0, ONCE)
+  if (!list.length) return
+  const sizes = new Map(board.sizes)
+  const view = (spares[0] ??= spareView())
+  for (const frame of list) {
+    const node = rootOf(board.page(frame.file))
+    if (!node) continue
+    let size = null
+    for (const width of [aloneIn(board, node), ...WIDER]) {
+      if (size && width <= size.width) continue
+      view.draw(board, frame.file, { width, height: frame.height, scheme })
+      size = ownSize({ ...frame, width }, view)
+      if (!isFull(view.page && view.el(rootOf(view.page)?.key))) break
+    }
+    if (size) sizes.set(frame.file, size)
+  }
+  view.stop()
+  board.sizes = sizes
 }
 
 // partOf is the component that a frame shows the page of, as what a change of it starts from; null for a frame of a page.

@@ -75,7 +75,7 @@ These hold for every extension, built in or not:
 |---|---|---|
 | **GitHub** | The project's pull requests, issues and milestones as an app of its own: what waits for you, each conversation, the changes with your review on their lines, the checks with their logs, and a maintainer to work with ([more](#github)). In the app's own pages, a run's pull request, **File as an issue** on a finding and **From an issue** in a message | `gh`, which you are already signed in to, and `git`, to read the project's branches and push one. Every change asks first. When a run is finished, the bell offers to open its pull request |
 | **CI** | The project's GitHub Actions as an app of its own: which branches pass, why something failed and since when, the logs, the workflows, and a mechanic to work with ([more](#ci)). In the app's own pages, the checks of a run and of the main branch, and **From a failed check** in a message | `gh`. Run again, cancel, start, approve, delete and turn a workflow on or off ask first. The bell tells of your runs that failed and of those that wait for your approval |
-| **Design** | A design tool for the project's screens, by hand and with an AI: a canvas, layers, styles, tokens, components, a prototype and notes, over boards of plain HTML and CSS in `design/boards/` ([more](#design-and-its-boards)) | Nothing: it reads and writes the boards' files |
+| **Design** | A design tool for the project's screens, by hand and with an AI: a canvas, layers, styles, tokens, components, a design system, a prototype and notes, over boards of plain HTML and CSS in `design/` ([more](#design-and-its-boards)) | `git`, to read which commit the project is at, what changed since another one, and your name for your notes. `forge screens capture` takes the screens of your running app, and asks first |
 | **SVG Studio** | The project's icons, logos and illustrations on one wall, an editor for each, and three ways to make new ones: a tracer, a small model on your computer, and your AI ([more](#svg-studio-the-projects-drawings)). In the app's own pages, the drawings that a run changed, before and after, and **Attach a drawing** in a message | `git`, to read what a run changed. It reads and writes the project's `.svg` files, reads its pictures, and writes an app's icons (`.png`, `.ico`). The small model is a download of 2.5 GB that you start yourself |
 | **Architecture** | What the project is made of, as a map, flat or in 3D, that you can zoom from the whole down to a function and its code; what a branch or a run does to it, in words and on the map; how its code runs, step by step; what is worth mending ([more](#architecture-the-map-of-a-project)) | `git`, to read. It asks first before it fetches a branch that is not in the clone yet. What you and your AI write on the map is one file, `docs/architecture/map.json` |
 
@@ -750,8 +750,8 @@ fields:
   and may not start with `-`. Arguments go to the program as a list: there is no shell.
 - An action that reads runs at once (4 at a time, 30 seconds, 4 MB of output). One with
   `changes: true` goes through the confirm dialog with its exact line. `check` knows which verbs of
-  `git`, `gh` and `glab` change something, and refuses an action that uses one without saying so. It takes these for a
-  change too: an option whose name a field fills (`--{how}`, `-n{count}`: give it a value behind `=` or as the next
+  `git`, `gh` and `glab` change something, and that `forge screens capture` does, and refuses an action that uses one
+  without saying so. It takes these for a change too: an option whose name a field fills (`--{how}`, `-n{count}`: give it a value behind `=` or as the next
   argument), one of git's that writes a file or starts a program (`--output`, grep's `-O`), and `git -C` and `git -c`, but
   for settings that no program can stand in, such as `core.quotePath`.
 - What a program prints is a text. For a picture, or any other bytes, ask for base64:
@@ -1244,6 +1244,9 @@ board** in Ctrl K begins one from anywhere in the app.
 | `assets/` | pictures and fonts |
 | `comments.json` | the notes pinned on the frames |
 
+What all boards of the project share is its **design system**, in `design/system/`: the same kinds of files, and
+nothing else to learn (see [below](#one-design-system-for-every-board)).
+
 **On the canvas** you pick, move, resize, draw, group and link things, and edit words where they stand. Things
 in a row or a column move within it, with a line that shows where; what stands free lines up with what is
 near. A hand edit changes the few characters of HTML or CSS it is about and leaves the rest of the file as it
@@ -1344,7 +1347,8 @@ a layer on any frame, and Shift I something to put in: Enter takes the first.
   can use it, also with no network. **Open in SVG Studio** leads from a drawing to the place where it is drawn.
 - **Play**: the frames as a prototype. Links and forms lead from frame to frame, each in its own size or all
   in one you pick, in the light and the dark. A press beside a link shows where the links are.
-- **Notes**: pinned on a spot, answered by you or your AI, and marked done.
+- **Notes**: pinned on a spot, answered by you or your AI, and marked done. A note is signed with the name that git has for
+  you in the project, so that others see whose it is.
 - **Check**: words that are hard to read, run together or lie under something else, what sticks out or is squeezed by its
   row, small targets, fields with no label, dead links, a typeface that nobody has, a copy that asks for a variant there is
   not, and what a merge left to settle. What lies over a page for a reason, as a dialog, a menu or a bar along an edge does,
@@ -1374,15 +1378,53 @@ Design** leads to them. **Attach from** in a message takes a frame, or a whole b
 
 ```bash
 forge dash board new checkout                       # a starter board: board.json, one frame, the stylesheets
+forge dash board new --system                       # the project's design system; the next new board uses it
 forge dash board check design/boards/checkout       # problems (exit 5) and warnings, with a fix for each
 forge dash board shot design/boards/checkout home   # a PNG of the frame, from your browser, offline
 ```
 
-**What a page may do.** On the canvas nothing of a page runs and nothing loads from the network. Play shows it
-in a sandboxed window, where its own scripts run: they load only files of the board's folder and reach neither
-Design, the app nor the network. Its forms send nothing, and a link out of the board is not followed: Play says
+**What a page may do.** On the canvas nothing of a page runs and nothing loads from the network. A page shows
+files of its board's folder, and of the design system if the board uses it. Play shows it in a sandboxed window, where its
+own scripts run: they load only files of the project that Design reads and reach neither Design, the app nor the network. Its forms send nothing, and a link out of the board is not followed: Play says
 where it goes. One known limit: full Chrome may open a connection (a DNS lookup and a TLS handshake) to the host
 of an outside page that a press or a script there leads to, before the app stops it; nothing is sent over it.
+
+### One design system for every board
+
+A project can have one design system, in `design/system/`: its tokens, its components with what dresses them, and their
+pictures and typefaces. A board that uses it says `"system": true` in its `board.json`, and its pages link the system's
+sheets before the board's own:
+
+```html
+<link rel="stylesheet" href="../../../system/tokens.css" />
+<link rel="stylesheet" href="../../../system/components.css" />
+<link rel="stylesheet" href="../tokens.css" />
+<link rel="stylesheet" href="../components.css" />
+```
+
+So the look comes from there, and what a board says otherwise in its own `tokens.css` or `components.css` holds on that
+board alone. A component of the board goes before one of the system by the same name.
+
+- **To begin one**: **Start a design system** on the page of all boards gives you the tokens of a new board.
+  **Make its look the design system**, in a board's menu and in its pane, takes that board's tokens and components, with
+  the pictures and typefaces that they name. The board looks as it did, and uses the system from then on.
+- **On a new board** it is on where the project has one; **Uses the project's design system** in the form turns it off.
+- **On a board from before**, **Use the design system** links it. Tokens that say the same in both come from the system
+  then, and those that differ stay the board's own: you are told how many.
+- **Components** go either way, from their menu under Assets or on the canvas. **Move to the design system** takes one there,
+  with those that it is made of, its rules, and the tokens and pictures that only the board had. **Make it this board's own**
+  gives the board one that looks the same and follows the system no more.
+- **Change it anywhere**: to edit a component of the system on a board changes the system, and its copies on every board
+  follow. The change is one step of the board where you made it, and is taken back there. What somebody does on another
+  board at the same time stays.
+- **On the canvas** it opens like a board, from the page of all boards, where it stands first, or from the menu of the
+  boards. Until you give it frames of its own it shows its components, each as large as it is. It cannot be
+  deleted or copied in the app: it is a folder that boards link.
+
+When `design/system` is not there, as on another branch, a board that uses it says so and shows what it has itself.
+
+Design asks you to allow it once more after the update that brings this: it reads and writes two more folders,
+`design/system` and `design/captures`, and runs `git` and `forge`, as its card lists it.
 
 ## SVG Studio, the project's drawings
 

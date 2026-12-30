@@ -8,6 +8,9 @@ A board is a folder of the project, `design/boards/<board>/`: `board.json`, a wh
 format's schemas and its check are in `dash/internal/boards` (`forge dash board schema|check`), and `starter/`
 holds the sheets that a new board begins with, the same as `forge dash board new` writes.
 
+`design/system/` is the project's one design system: a board of `"kind": "system"`, so all that works on a board works on
+it. `design/captures/` is for what `forge screens capture` takes of a running app; git leaves it out.
+
 ## How it is built
 
 Plain ES modules with no build step, on the kit (`~kit/`). Three layers, each of which knows only those under
@@ -40,6 +43,17 @@ Four rules hold it together:
   browser does, in a frame of its own from `~project-light/` or `~project-dark/`, whose rules let it load only the
   project's files and connect nowhere. The app has such a page say where it is and which link would leave the
   board (`dash/internal/server/live.js`), so Play follows it and no link breaks it.
+
+A board that uses the design system (`"system": true`) holds its files too, under `../../system/` (`SHARED` in
+`doc/board.js`), the one way out of a board's folder: `within` in `doc/edit.js` refuses every other. So a page, a token or a
+component of the system is a path like any other, a change of it is part of the step that makes it, and `at` alone knows
+which folder of the project a path is in. `board.tokenSheets` are the sheets with tokens, the weakest first. By a name,
+`fileOf` in `doc/home.js` finds the board's own component before the system's, and `homeOf` the sheet that dresses one.
+The copies on the project's other boards follow once the step is written (`doc/spread.js`), as a change that is no step
+there: it is taken back where it was made. `doc/system.js` has a board use the system, makes one of a board, and moves
+components there and back, all on a draft; what a draft cannot do, reading a system that the board does not use yet and
+copying pictures, comes before it (`board.meetSystem`, `share`). `view/system.js` is what a person does with it. A system
+without frames shows each component in one that is not written down (`stood` in `doc/board.js`) until somebody changes one.
 
 The board's fonts are files in `assets/` with an `@font-face` in the sheet of the tokens (`doc/fonts.js`). A
 shadow root does not load a font that a sheet inside it names, so `useFonts` in `view/frame.js` says those rules

@@ -3,14 +3,14 @@
 // and the rules say already is not said there again (properties.js reads both).
 import { apply } from '../~kit/css.js'
 import { calledIn, wordsFor } from './beside.js'
-import { componentOf, fileOf } from './home.js'
+import { fileOf } from './home.js'
 import * as json from './json.js'
 
 export const STATUSES = ['draft', 'ready', 'outdated']
 const WORDS = ['about', 'use', 'avoid', 'status', 'instead']
 const FIELDS = [...WORDS, 'properties', 'source']
 
-const pageOf = (from, name) => componentOf(from, name)?.file ?? fileOf(name)
+const pageOf = (from, name) => fileOf(name, from)
 
 function read(text) {
   try {
