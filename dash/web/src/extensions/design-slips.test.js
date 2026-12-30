@@ -9,7 +9,7 @@ import { boardOf, studioOf } from './drawn-frame.js'
 const COLOUR = /^(#([\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})|red|blue|white|rgb\(.+\)|oklch\(.+\))$/i
 const LENGTH = /^(0|-?[\d.]+(px|rem|em|%))$/
 const KNOWN = { color: COLOUR, background: COLOUR, 'font-size': LENGTH, padding: LENGTH, width: LENGTH, display: /^(block|flex|grid|none)$/, gap: LENGTH, 'transition-duration': /^[\d.]+m?s$/ }
-const supports = (name, value) => (value === undefined ? !/:(hoverr|focuss)/.test(name) : name in KNOWN && (/^(initial|inherit)$|var\(/.test(value) || KNOWN[name].test(value)))
+const supports = (name, value) => (value === undefined ? !/:(hoverr|focuss)|\(\s*[>+~]/.test(name) : name in KNOWN && (/^(initial|inherit)$|var\(/.test(value) || KNOWN[name].test(value)))
 
 beforeEach(() => {
   vi.stubGlobal('CSS', { supports, escape: (text) => text })
@@ -35,6 +35,9 @@ describe('slips of CSS', () => {
   })
   it('are none in what is for one browser, for a build, or the board\'s own', () => {
     expect(told('@tailwind base;\n@theme { --color-ink: 12 }\n:root { --anything: at all }\np { -webkit-line-clamp: 2; color: var(--ink); width: calc(100% - var(--gap)) }\n@font-face { font-family: Inter; src: url(a.woff2) }')).toEqual([])
+  })
+  it('are none in a selector that goes on from the rule or the scope around it', () => {
+    expect(told('.a { > b { color: red } }\n@scope (.a) { + b { color: red } }\n> b { color: red }')).toEqual([['selector', 3, null]])
   })
   it('go, and the rest stays; what was forgotten is put there', () => {
     const text = 'p {\n  font-siz: 12px;\n  color: red;\n}\nb { gap: 4px'

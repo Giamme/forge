@@ -1,5 +1,5 @@
 // The design tool's CSS module (dash/internal/extensions/builtin/design/doc/css.js).
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { apply } from '../../../internal/extensions/kit/css.js'
 import * as css from '../../../internal/extensions/builtin/design/doc/css.js'
 
@@ -19,6 +19,8 @@ const SHEET = `/* tokens { } */
 `
 const rules = (text) => [...css.walk(css.parse(text).items)].filter((item) => item.kind === 'rule')
 const rule = (text, selector, n = 0) => rules(text).filter((r) => r.selector === selector)[n]
+
+afterEach(() => vi.unstubAllGlobals())
 
 describe('parse', () => {
   it('reads rules, declarations and what is nested in them, each with its place', () => {
@@ -97,6 +99,47 @@ describe('scoped', () => {
   })
 })
 
+describe('scoped, of what a newer sheet says', () => {
+  const env = { width: 1000, height: 800, scheme: 'light' }
+  const said = (text, more = {}, e = env) => css.scoped(text, e, more).css.replace(/\s+/g, ' ').trim()
+  it('keeps the layer of what is imported, and leaves out what the browser does not know', () => {
+    vi.stubGlobal('CSS', { supports: (condition) => !/nonsense/.test(condition) })
+    const sheet = (href) => ({ text: `.${href} { top: 1px }`, url: (u) => u })
+    expect(said('@layer a, b; @import "x" layer(b) (min-width: 900px); @import "y" layer; @import "z" supports(display: nonsense); @import "w" layer(c) print; @import "gone" layer(d);', { sheet: (href) => (href === 'gone' ? null : sheet(href)) })).toBe('@layer a, b; @layer b { .x { top: 1px; } } @layer { .y { top: 1px; } } @layer d;')
+  })
+  it('asks a container in pixels, for its page has its own rem', () => {
+    expect(said('@container side (width >= 20rem) { a { top: 1px } }', {}, { ...env, rem: 10 })).toBe('@container side (width >= 200px) { a { top: 1px; } }')
+  })
+  it('finds what is escaped or stands in a rule, with a state that is only shown', () => {
+    expect(said('.hover\\:x { &:hover { @media (width > 999px) { top: 1px } } }')).toBe('.hover\\:x { &[data-design~="hover"] { top: 1px; } }')
+  })
+  it('has a scope that names no beginning start at what holds its sheet', () => {
+    expect(said('@scope { :scope { top: 1px } } @scope (.a:hover) to (.end) { b { top: 1px } }', { around: 'body > :nth-child(2)' })).toBe('@scope (body > :nth-child(2)) { :scope { top: 1px; } } @scope (.a[data-design~="hover"]) to (.end) { b { top: 1px; } }')
+  })
+})
+
+describe('what a value comes to', () => {
+  it.each([
+    ['calc(4px * 6)', 24],
+    ['calc((1rem - 2px) / 2)', 9],
+    ['min(40rem, 100px)', 100],
+    ['clamp(1px, 3em, 20px)', 20],
+    ['1.5rem', 30],
+    ['0', 0],
+  ])('%s is %i pixels', (text, n) => {
+    expect(css.lengthOf(text, { em: 10, rem: 20 })).toBe(n)
+  })
+  it('is nothing where only a box can say', () => {
+    expect(['50%', 'auto', 'calc(100% - 2px)', 'var(--a)'].map((text) => css.lengthOf(text, { em: 10, rem: 16 }))).toEqual([NaN, NaN, NaN, NaN])
+  })
+  it('is in the longhands of what says it by the way of the text, or all of it at once', () => {
+    expect(css.expand('padding-inline', '1px 2px')).toEqual({ 'padding-left': '1px', 'padding-right': '2px' })
+    expect(css.expand('margin-block-end', '3px')).toEqual({ 'margin-bottom': '3px' })
+    expect(css.expand('font', 'inherit')).toMatchObject({ 'font-size': 'inherit', 'line-height': 'inherit' })
+    expect(css.expand('font', 'italic 600 13px/calc(1.45 - 0.1) "A B", serif')).toMatchObject({ 'font-size': '13px', 'line-height': 'calc(1.45 - 0.1)', 'font-family': '"A B", serif', 'font-weight': '600', 'font-style': 'italic' })
+  })
+})
+
 describe('selectors and values', () => {
   it('tells a sheet that has only other colours', () => {
     const sheet = '#fade { color: #123456; border: 1px solid rgb(0 0 0 / 10%) }\n@media (width > 600px) { #fade { background: linear-gradient(#fff, oklch(70% 0.1 200)) } }\n'
@@ -124,7 +167,7 @@ describe('selectors and values', () => {
     expect(css.merge('padding', '4px 8px 4px 2px', { 'padding-left': '8px' })).toBe('4px 8px')
     expect(css.merge('border-radius', '4px', { 'border-top-left-radius': '0' })).toBe('0 4px 4px')
     expect(css.merge('gap', '4px 8px', { 'column-gap': '4px' })).toBe('4px')
-    expect(css.covers('padding-left')).toEqual(['padding-inline', 'padding'])
+    expect(css.covers('padding-left')).toEqual(['padding-inline-start', 'padding-inline', 'padding'])
   })
   it('reads a background into its layers, and writes it again as short as it goes', () => {
     const parts = (value) => Object.fromEntries(Object.entries(css.expand('background', value)).filter(([name, said]) => said !== css.FIRST[name]).map(([name, said]) => [name.slice(11), said]))

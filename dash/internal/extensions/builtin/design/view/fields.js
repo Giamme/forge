@@ -4,8 +4,12 @@ import { html, live, nothing, render } from '../~kit/html.js'
 import { rulesOf, said, unsaid } from '../doc/style.js'
 import { paints, resolve } from '../doc/tokens.js'
 
-const ALIAS = /^var\(\s*(--[\w-]+)\s*\)$/
-export const aliasOf = (value) => ALIAS.exec(value ?? '')?.[1] ?? null
+// A token may hold only the numbers of a colour: hsl(var(--accent)) is the token --accent then.
+const ALIAS = /^(?:(?:rgb|hsl|hwb|lab|lch|oklab|oklch)a?\(\s*var\(\s*(--[\w-]+)\s*\)\s*\)|var\(\s*(--[\w-]+)\s*\))$/
+export function aliasOf(value) {
+  const found = ALIAS.exec(value ?? '')
+  return found?.[1] ?? found?.[2] ?? null
+}
 const round = (n, digits = 2) => Number(n.toFixed(digits))
 
 // inUnit writes a length in the unit the file has there: rem stays rem, the rest is pixels.
@@ -64,7 +68,7 @@ export class Fields {
   // another value than the board does.
   shows(value) {
     const [{ shows }] = this.items
-    return resolve(this.studio.tokens, String(value).replace(/var\((--[\w-]+)\)/g, (whole, name) => shows(name)?.trim() || whole), this.studio.scheme)
+    return resolve(this.studio.tokens, String(value).replace(/var\((--[\w-]+)\)/g, (whole, name) => shows(name)?.trim() || whole), this.studio.look)
   }
 
   set = (title, values, live = false) => this.studio.style(title, values, { live })
@@ -126,14 +130,17 @@ export class Fields {
   }
 
   // swatches are the board's colours, to be chosen by their names.
-  swatches = () => this.tokens(['color']).map((token) => ({ value: `var(${token.name})`, title: token.name.slice(2), token: token.name, shows: this.shows(`var(${token.name})`) }))
+  swatches = () => this.tokens(['color']).map((token) => ({ value: token.use, title: token.name.slice(2), token: token.name, shows: this.shows(token.use) }))
+
+  // useOf is what a style says to have a token.
+  useOf = (name) => this.studio.tokens.list.find((token) => token.name === name)?.use ?? `var(${name})`
 
   // color is a colour, or nothing: of a property, or of several that have the same one.
   color(name, { label, title = label, none = 'transparent', more = {}, clears = true, wide = true }) {
     const names = [name].flat()
     const now = this.look(names[0])
     const mixed = this.isMixed(names)
-    const shows = now.token ? `var(${now.token})` : (now.said ?? now.shown)
+    const shows = now.token ? this.useOf(now.token) : (now.said ?? now.shown)
     const empty = /^(transparent|none|rgba\(0, 0, 0, 0\))$/.test(now.shown)
     const { studio } = this
     const write = (to) => ({ ...Object.fromEntries(names.map((one) => [one, to ?? this.gone(one, none)])), ...(to === null ? {} : more) })
@@ -155,7 +162,8 @@ export class Fields {
   pick(name, { label, title = label, options, kinds = [], read = (now) => now.shown, write = (value) => ({ [name]: value }) }) {
     const now = this.look(name)
     const tokens = this.tokens(kinds).map((token) => ({ value: `var(${token.name})`, title: token.name.slice(2), group: 'Tokens' }))
-    const value = now.mixed ? '' : now.token ? `var(${now.token})` : read(now)
+    // A token that is none of these, such as one that a class library keeps for itself, is what it comes to.
+    const value = now.mixed ? '' : now.token && tokens.some((token) => token.value === `var(${now.token})`) ? `var(${now.token})` : read(now)
     return html`<fd-select
       label=${label}
       ?disabled=${this.studio.readOnly}

@@ -2,11 +2,14 @@
 // some width, and what is stronger than what. It is what a thing takes along to look the same in another place
 // (carry.js), and what a component says of itself (components.js).
 import { inCss, leads } from './addresses.js'
+import { beats, byStrength, find, finds, layersOf, sayersOf } from './cascade.js'
 import * as css from './css.js'
 import { value, walk } from './markup.js'
 import { DRAWN, isNamed, isTag, lasting } from './selector.js'
-import { selectorOf, sets, wrapOf } from './style.js'
+import { sets, wrapOf } from './style.js'
 import { namesIn } from './tokens.js'
+
+export { find, finds as isFound }
 
 // ---- what stylesheets say
 
@@ -23,28 +26,21 @@ export function last(decls) {
   return [...kept.values()]
 }
 
-function wrapsOf(rule) {
-  const wraps = []
-  for (let up = rule.parent; up; up = up.parent) if (up.kind === 'at') wraps.unshift(wrapOf(up))
-  return wraps
-}
-
 // sayIn gives what a stylesheet of a page says as the page would say it itself.
 const sayIn = ({ path }, file) => (path ? (text) => inCss(text, leads(path, file)) : (text) => text)
 
-// rulesIn lists the rules of a page's stylesheets: {path, sheet, rule, n, selector, wraps, decls}. n is a rule's number in its
-// sheet, and wraps are the conditions it stands in, outermost first. Its addresses are as the page, a file, says them.
+// rulesIn lists the rules of a page's stylesheets: {path, sheet, rule, n, selector, wraps, decls, rank, order}. rule is what has
+// the words, a rule or a condition within one, n its number in its sheet, and wraps are the at-rules it stands in, outermost
+// first; rank is the turn of its layer (cascade.js). Its addresses are as the page, a file, says them.
 export function rulesIn(sheets, file) {
   const list = []
-  for (const sheet of sheets) {
+  const turns = layersOf(sheets)
+  for (const [order, sheet] of sheets.entries()) {
     const say = sayIn(sheet, file)
     const media = /^(all|screen)?$/i.test(sheet.media.trim()) ? [] : [`@media ${sheet.media.trim()}`]
-    let n = -1
-    for (const rule of css.walk(sheet.items)) {
-      if (rule.kind === 'decl') continue
-      n++
-      const decls = rule.kind === 'rule' ? rule.items.filter((item) => item.kind === 'decl').map(({ name, value: said, important = false }) => ({ name, value: say(said), important })) : []
-      if (decls.length) list.push({ path: sheet.path, sheet, rule, n, selector: selectorOf(rule), wraps: [...media, ...wrapsOf(rule)], decls })
+    for (const { item, n, selector, around } of sayersOf(sheet.items)) {
+      const decls = item.items.filter((one) => one.kind === 'decl').map(({ name, value: said, important = false }) => ({ name, value: say(said), important }))
+      if (decls.length) list.push({ path: sheet.path, sheet, rule: item, n, selector, wraps: [...media, ...around.map(wrapOf)], decls, rank: turns.of(sheet, around).rank, order })
     }
   }
   return list
@@ -52,24 +48,6 @@ export function rulesIn(sheets, file) {
 
 // markOf is one selector with what its rule says, as a text to compare: two pages that have the same say the same.
 export const markOf = (selector, { wraps, decls }) => [...wraps, selector, decls.map((decl) => `${decl.name}: ${written(decl)}`).join('; ')].join(' { ').replace(/\s+/g, ' ')
-
-// find is every element that a selector finds, none for one that this browser does not know.
-export function find(root, selector) {
-  try {
-    return [...root.querySelectorAll(css.scopedSelector(selector))]
-  } catch {
-    return []
-  }
-}
-
-// isFound says that a selector finds an element.
-export function isFound(el, selector) {
-  try {
-    return el.matches(css.scopedSelector(selector))
-  } catch {
-    return false
-  }
-}
 
 // What an element has of its surroundings when nothing says it of the element itself.
 export const HANDED = ['color', 'font-family', 'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'text-align', 'text-transform']
@@ -81,6 +59,16 @@ export function madeOf(rules, text) {
   return [...names]
 }
 
+// strongest is what holds of a property among places by strength, {items, rank, i}, as sets has it: null for nothing.
+function strongest(places, name) {
+  let best = null
+  for (const place of places) {
+    const has = sets(place, name)
+    if (has && (!best || beats(place, best.place, !!has.decl.important, !!best.decl.important))) best = { ...has, place }
+  }
+  return best
+}
+
 // handed is what an element of a page hands down of that to what stands in it, and of some custom properties, names:
 // {name: value}, as the nearest that says it says it. rules are rulesIn's.
 export function handed(rules, el, names = []) {
@@ -88,19 +76,18 @@ export function handed(rules, el, names = []) {
   const all = [...HANDED, ...names]
   const is = (up, selector) => {
     const { text, state } = lasting(selector)
-    return state === '' && isFound(up, text)
+    return state === '' && finds(up, text)
   }
   for (let up = el; up; up = up.parentElement) {
-    const mine = rules.flatMap((rule, i) => {
-      const weights = rule.wraps.length ? [] : css.split(rule.selector).filter((one) => is(up, one)).map(css.weight)
-      return weights.length ? [{ rule, i, weight: Math.max(...weights) }] : []
+    const mine = rules.flatMap((rule) => {
+      const weights = conditions(rule).length ? [] : css.split(rule.selector).filter((one) => is(up, one)).map(css.weight)
+      return weights.length ? [{ ...rule, weight: Math.max(...weights) }] : []
     })
-    const said = mine.sort((a, b) => a.weight - b.weight || a.i - b.i).map(({ rule }) => ({ items: rule.decls.map((decl) => ({ kind: 'decl', ...decl })) }))
-    for (const place of [css.inline(up.getAttribute('style') ?? ''), ...said.reverse()]) {
-      for (const name of all) {
-        const has = found[name] === undefined && sets(place, name)
-        if (has && has.value !== 'inherit') found[name] = has.value
-      }
+    const places = [...mine.sort(byStrength), { inline: true, rank: Infinity, decls: css.inline(up.getAttribute('style') ?? '').items.filter((item) => item.kind === 'decl') }].map((one, i) => ({ ...one, i, items: one.decls.map((decl) => ({ kind: 'decl', ...decl })) }))
+    for (const name of all) {
+      if (found[name] !== undefined) continue
+      const has = strongest(places, name)
+      if (has && has.value !== 'inherit') found[name] = has.value
     }
   }
   return found
@@ -108,9 +95,10 @@ export function handed(rules, el, names = []) {
 
 // ---- what elements wear
 
-const isLayered = ({ wraps }) => wraps.some((wrap) => wrap.startsWith('@layer'))
+// conditions are the at-rules around a rule that it hangs on: a layer says which one wins, and not when.
+export const conditions = ({ wraps }) => wraps.filter((wrap) => !wrap.startsWith('@layer'))
 // lasts says that a rule holds at any time.
-export const lasts = ({ state, wraps }) => state === '' && !wraps.length
+export const lasts = (rule) => rule.state === '' && !conditions(rule).length
 const longs = (decl) => css.expand(decl.name, decl.value)
 
 // dressing gives what dresses some elements of a page, and all that is in them.
@@ -120,7 +108,8 @@ const longs = (decl) => css.expand(decl.name, decl.value)
 // only, and nothing in them.
 // own is what each of them wears only where it stands, by its number among them all: {at, says: [{text, base, state,
 // wraps, decls, left}], alone}, the weakest first. left is what holds of decls past what is stronger, and alone says that
-// no other rule has a say in it: then the element can say it itself.
+// no other rule has a say in it: then the element can say it itself. Its wraps name no layer: who takes these words along has
+// them in their order.
 // moved are the rules of the page's own that dress nothing else there: {sheet, n, left}, with the selectors in left that
 // find nothing now. motion is the movements that the rules name.
 // tags: false has what the page itself says of tags alone be the elements' own.
@@ -143,7 +132,7 @@ export function dressing(view, nodes, { tags = true, kin = [] } = {}) {
   const rules = []
   const moved = []
   const worn = all.map(() => [])
-  for (const { path, sheet, n, selector, wraps, decls } of rulesIn(view.sheets, view.file)) {
+  for (const { path, sheet, n, selector, wraps, decls, rank, order } of rulesIn(view.sheets, view.file)) {
     const parts = css.split(selector).map((text) => {
       const { text: base, state } = lasting(text)
       const found = find(view.root, base)
@@ -154,7 +143,7 @@ export function dressing(view, nodes, { tags = true, kin = [] } = {}) {
       return { text, base, state, named, hits, others: found.filter((el) => !numbers.has(el) && !near.has(el)).length, goes }
     })
     const go = new Set(parts.flatMap((part) => part.goes))
-    for (const { text, base, state, hits, goes } of parts) for (const at of hits) if (!go.has(at) || goes.includes(at)) worn[at].push({ text, base, state, wraps, decls, goes: go.has(at), weight: css.weight(text) })
+    for (const { text, base, state, hits, goes } of parts) for (const at of hits) if (!go.has(at) || goes.includes(at)) worn[at].push({ text, base, state, wraps, decls, goes: go.has(at), weight: css.weight(text), rank, order, n })
     const kept = parts.filter((part) => part.goes.length)
     if (kept.length) rules.push({ path, wraps, decls, parts: kept.map(({ text, state, named, goes }) => ({ text, named, outer: goes.every((i) => roots.has(i)) && !DRAWN.test(state ?? '') })) })
     if (!path && parts.some((part) => part.hits.length) && parts.every((part) => part.named && !part.others)) moved.push({ sheet, n, left: parts.filter((part) => !part.hits.length).map((part) => part.text) })
@@ -166,16 +155,17 @@ export function dressing(view, nodes, { tags = true, kin = [] } = {}) {
   return { rules, own, moved, motion: motionOf(view, worn.flat()) }
 }
 
-// inOrder has all that dresses an element, the weakest first. Its place in the list is where its sheet has it.
-const inOrder = (list) => list.map((entry, i) => ({ ...entry, i })).sort((a, b) => isLayered(b) - isLayered(a) || a.weight - b.weight || a.i - b.i)
+// inOrder has all that dresses an element, the weakest first.
+const inOrder = (list) => list.toSorted(byStrength)
 
 // pastIn answers of one of those what it says that holds past what is stronger: the others, and what the element says itself.
 function pastIn(sorted, inline) {
+  const places = [...sorted.map((entry) => (lasts(entry) ? { ...entry, items: entry.decls.map((decl) => ({ kind: 'decl', ...decl })) } : { items: [] })), { ...inline, inline: true, rank: Infinity }].map((one, i) => ({ ...one, i }))
   return (entry) => {
-    const over = [...sorted.slice(sorted.indexOf(entry) + 1).filter(lasts).map(({ decls }) => ({ items: decls.map((decl) => ({ kind: 'decl', ...decl })) })), inline]
-    const hidden = (name, important) => over.some((rule) => {
-      const has = sets(rule, name)
-      return has && (has.decl.important || !important)
+    const own = { ...entry, i: sorted.indexOf(entry) }
+    const hidden = (name, important) => places.some((place) => {
+      const has = place.i !== own.i && sets(place, name)
+      return has && beats(place, own, !!has.decl.important, !!important)
     })
     return entry.decls.flatMap((decl) => {
       const each = Object.entries(longs(decl))
@@ -188,13 +178,13 @@ function pastIn(sorted, inline) {
 }
 
 // wornBy is what the stylesheets of a page say of an element, the weakest first: {path, sheet, n, text, state, wraps, weight,
-// decls, left}. left is what holds of it, as in dressing.
+// rank, decls, left}. left is what holds of it, and wraps names no layer, as in dressing.
 export function wornBy(view, node) {
   const el = view.el(node.key)
   const list = rulesIn(view.sheets, view.file).flatMap((rule) =>
     css.split(rule.selector).flatMap((text) => {
       const { text: base, state } = lasting(text)
-      return state !== null && !DRAWN.test(state) && isFound(el, base) ? [{ ...rule, text, state, weight: css.weight(text) }] : []
+      return state !== null && !DRAWN.test(state) && finds(el, base) ? [{ ...rule, wraps: conditions(rule), text, state, weight: css.weight(text) }] : []
     }),
   )
   const sorted = inOrder(list)
@@ -207,7 +197,7 @@ function ownOf(list, inline) {
   const left = pastIn(sorted, inline)
   const says = sorted
     .filter((entry) => !entry.goes && entry.state !== null)
-    .map((entry) => ({ text: entry.text, base: entry.base, state: entry.state, wraps: entry.wraps, decls: entry.decls, left: left(entry) }))
+    .map((entry) => ({ text: entry.text, base: entry.base, state: entry.state, wraps: conditions(entry), decls: entry.decls, left: left(entry) }))
     .filter((entry) => entry.left.length)
   const names = new Set(says.filter(lasts).flatMap((entry) => entry.left.flatMap((decl) => Object.keys(longs(decl)))))
   const alone = says.every(lasts) && !sorted.some((entry) => entry.goes && !lasts(entry) && entry.decls.some((decl) => Object.keys(longs(decl)).some((name) => names.has(name))))

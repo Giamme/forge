@@ -276,7 +276,7 @@ func (c *checker) checkModes() {
 			if says == "" {
 				says = " " + blank(c.read(c.tokens())+"\n"+c.read(systemPath+"tokens.css"), cssComment)
 			}
-			known := regexp.MustCompile(`\[\s*data-` + regexp.QuoteMeta(group) + `\s*=\s*["']?` + regexp.QuoteMeta(mode) + `["'\s\]]|\.` + regexp.QuoteMeta(mode) + `(?:[^\w-]|$)`)
+			known := regexp.MustCompile(`\[\s*data-` + regexp.QuoteMeta(group) + `\s*=\s*["']?` + regexp.QuoteMeta(mode) + `["'\s\]]|\.(?:` + regexp.QuoteMeta(group) + `-)?` + regexp.QuoteMeta(mode) + `(?:[^\w-]|$)`)
 			if !known.MatchString(says) {
 				c.warning(BoardName, field(i, "modes")+"/"+group, 0, fmt.Sprintf("no tokens are said for the mode %s of %s", mode, group),
 					fmt.Sprintf(`write them under :root[data-%s="%s"] { … }, or take the mode away`, group, mode))

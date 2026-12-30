@@ -25,6 +25,7 @@ import { clip } from '../doc/text.js'
 import { tokensOf } from '../doc/tokens.js'
 import { held, pathsOf, scaleOf } from '../doc/values.js'
 import { guisesOf } from '../doc/variants.js'
+import { isAnyones } from '../doc/within.js'
 import * as css from '../doc/css.js'
 import { covered } from './cover.js'
 import { missing } from './fonts.js'
@@ -105,32 +106,32 @@ function judging(view) {
 }
 
 // readable is the colour for words among a board's tokens that can be read on a ground, the nearest to the one they have: {name,
-// got, by}. A colour that means something, as danger does, is none for them.
+// use, got, by}. A colour that means something, as danger does, is none for them.
 const MEANS = /danger|error|warn|success|alert|negative|positive|info/
 function readable(board, view) {
   const colours = once(() => {
-    const all = scaleOf(board, rgba).colours.filter(({ name }) => !MEANS.test(name)).map((one) => ({ ...one, is: view.scheme === 'dark' ? one.dark : one.light })).filter(({ is }) => is[3] === 1)
+    const all = scaleOf(board, rgba, view.modes).colours.filter(({ name }) => !MEANS.test(name)).map((one) => ({ ...one, is: view.scheme === 'dark' ? one.dark : one.light })).filter(({ is }) => is[3] === 1)
     const own = all.filter(({ role }) => role === 'text')
     return own.length ? own : all.filter(({ role }) => role === null)
   })
   return ({ ink, ground, least, solid }) =>
     colours(null)
-      .map(({ name, is }) => ({ name, is: over([...is.slice(0, 3), solid], ground) }))
-      .map(({ name, is }) => ({ name, got: contrast(is, ground), by: far(is, ink) }))
+      .map(({ is, ...one }) => ({ ...one, is: over([...is.slice(0, 3), solid], ground) }))
+      .map(({ name, use, is }) => ({ name, use, got: contrast(is, ground), by: far(is, ink) }))
       .filter(({ got }) => got >= least)
       .sort((a, b) => a.by - b.by)[0] ?? null
 }
 const ALIKE = 0.3 // apart: another shade of a colour, and not another colour
 
-// sayAlike gives some things of a page a style: in the rule that says it of them, where that finds nothing else, and else each by
-// itself.
+// sayAlike gives some things of a page a style: in the rule that says it of them, where that finds nothing else and is no class for
+// whatever wears it, and else each by itself.
 function sayAlike(draft, view, keys, values) {
   const left = new Set(keys)
   for (const key of keys) {
     if (!left.has(key)) continue
     const rules = rulesOf(view, key)
     const entries = Object.keys(values).map((name) => said(rules, name)?.entry)
-    const found = entries.every((entry) => entry && !entry.inline && entry.at?.every((is) => is) !== false) && entries.map((entry) => view.find(css.scopedSelector(selectorOf(entry.rule))))
+    const found = entries.every((entry) => entry && !entry.inline && !isAnyones(view, entry.selector) && entry.at?.every((is) => is) !== false) && entries.map((entry) => view.find(css.scopedSelector(selectorOf(entry.rule))))
     const mine = found && found.every((list) => list.every((one) => keys.includes(one))) ? found[0] : null
     if (mine && (!view.reach || view.reach.wide)) Object.entries(values).forEach(([name, to], i) => inRule(draft, view, entries[i], name, to))
     else setStyle(draft, view, key, values, null, rules)
@@ -207,7 +208,7 @@ const CHECKS = {
       if (got >= least) return found
       const what = hint ? 'The hint in it: the contrast' : 'The contrast'
       const other = isDead ? null : near(is)
-      const mend = other && !hint && other.by < ALIKE ? { title: `Take ${other.name}`, work: (draft, keys) => sayAlike(draft, hand, keys, { color: `var(${other.name})` }) } : null
+      const mend = other && !hint && other.by < ALIKE ? { title: `Take ${other.name}`, work: (draft, keys) => sayAlike(draft, hand, keys, { color: other.use }) } : null
       return [...found, { key: node.key, title: 'Hard to read', text: `${what} with its ground is ${round(got)} to 1; ${least} to 1 is the least${isDead ? ', also for what is off' : ''}.${other ? ` ${other.name} has ${round(other.got)}.` : is.solid < 1 && !isDead ? ` It lets ${Math.round((1 - is.solid) * 100)} % of its ground through.` : ''}`, grave: got < 3 && !isDead, same: `${hint} ${[...is.ink, ...is.ground].map(Math.round)}`, ...(mend && { mend }) }]
     })
   },
@@ -418,14 +419,14 @@ const lower = (words) => words[0].toLowerCase() + words.slice(1)
 export function* reviewing(board, frame, view, spare) {
   const found = yield* checking(board, frame, view)
   if (!view.page) return found
-  const { width, height, scheme } = view
+  const { width, height, scheme, modes } = view
   const schemes = hasDark(board) ? [scheme, scheme === 'dark' ? 'light' : 'dark'] : [scheme]
   const name = nameIn(frame.file)
   const known = new Map(found.map((one) => [one.id, one]))
   for (const guise of [null, ...(name ? guisesOf(board, name) : [])]) {
     for (const other of schemes) {
       if (!guise && other === scheme) continue
-      yield* spare.drawing(board, frame.file, { width, height, scheme: other, guise })
+      yield* spare.drawing(board, frame.file, { width, height, scheme: other, modes, guise })
       // What is mended there is said to the variant.
       const hand = guise ? Object.create(view, { guise: { value: { name, ...guise } } }) : view
       const more = yield* other === scheme ? checking(board, frame, spare, GUISED, hand) : checkingOther(board, frame, spare, hand)

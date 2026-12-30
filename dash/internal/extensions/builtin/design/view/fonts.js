@@ -109,7 +109,7 @@ function menu(studio, font, at) {
         ...tokens.list
           .filter(({ kind, shows }) => kind === 'font' && firstOf(shows) !== family)
           .slice(0, 6)
-          .map(({ name }) => ({ title: `Use it for ${name.slice(2)}`, icon: 'palette', disabled: readOnly, run: act(`Set ${name.slice(2)} to ${family}`, (draft) => setToken(draft, tokens.path, name, valueOf(family))) })),
+          .map(({ name }) => ({ title: `Use it for ${name.slice(2)}`, icon: 'palette', disabled: readOnly, run: act(`Set ${name.slice(2)} to ${family}`, (draft) => setToken(draft, null, name, valueOf(family))) })),
       ]
   bridge.menu(at, [
     ...uses,

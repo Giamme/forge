@@ -2,7 +2,8 @@
 // nobody knows, words that are no declaration. A browser passes over all of that without a word. Each slip has its line, and the
 // nearest right word where one is near. What is for one browser alone (-webkit-…) and the board's own (--…) pass.
 import * as css from './css.js'
-import { colourNames, read } from './hues.js'
+import { read } from './hues.js'
+import { colourNames } from './shade.js'
 import { apart } from './text.js'
 
 // ---- what this browser knows
@@ -86,9 +87,11 @@ function ofDecl(text, { name, value, start, from, end }) {
   return takes(name, value) || isTheirs(value) ? null : { ...one, kind: 'value', near: nearValue(name, value) }
 }
 
+// isWithin says that something stands in a rule or in a scope, where a selector may begin with how it goes on: > b.
+const isWithin = (up) => !!up && (up.kind === 'rule' || up.name === 'scope' || isWithin(up.parent))
 // ofSelector says of a rule that a browser passes over it, for one of its selectors that it does not know.
-function ofSelector({ selector, start, end }) {
-  const part = css.split(selector).find((one) => !/&|::?-(webkit|moz|ms|o)-/.test(one) && !finds(one))
+function ofSelector({ selector, start, end, parent }) {
+  const part = css.split(selector).find((one) => !/&|::?-(webkit|moz|ms|o)-/.test(one) && !finds(isWithin(parent) && /^[>+~]/.test(one) ? `:scope ${one}` : one))
   if (!part) return null
   const [, colons, word] = [...part.matchAll(/(::?)([a-z-]+)/gi)].find(([, , one]) => !PSEUDO.includes(one.toLowerCase())) ?? []
   const near = word ? nearest(word.toLowerCase(), PSEUDO) : null

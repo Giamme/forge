@@ -49,6 +49,14 @@ describe('the health of a design system', () => {
     expect(of('written', one)).toEqual([])
   })
 
+  it('says a token of bare numbers in the function that it stands in', async () => {
+    const one = await board(three('p { color: hsl(var(--brand)); background: #2f5fd0 }\n'), { 'shop/tokens.css': ':root {\n  --brand: 222.1 63.1% 50%;\n}\n' })
+    const [written] = of('written', one)
+    expect(written.title).toBe('#2f5fd0 is --brand')
+    await mended(one, [written])
+    expect(one.text('frames/home.html')).toContain('p { color: hsl(var(--brand)); background: hsl(var(--brand)) }')
+  })
+
   it('names sizes that no step is near, without a mend', async () => {
     const one = await board(three('p { padding: 51px; gap: 0 }\n'))
     expect(of('off', one)).toMatchObject([{ title: 'Gaps off the scale', text: expect.stringContaining('51px'), at: [{ file: 'frames/home.html', selector: 'p' }] }])
@@ -67,6 +75,10 @@ describe('the health of a design system', () => {
     const [twins] = of('twins', await board(three(''), { 'shop/tokens.css': TOKENS.replace('--accent-hot', '--brand') }))
     expect(twins.text).toContain('--accent and --brand')
     expect(goesAlong(twins)).toBe(false)
+  })
+  it('takes two that a mode tells apart for two', async () => {
+    const tokens = `${TOKENS.replace('--accent-hot', '--brand')}:root[data-theme="leaf"] {\n  --brand: #2f8f4a;\n}\n`
+    expect(of('twins', await board(three(''), { 'shop/tokens.css': tokens })).filter(({ about }) => about.includes('--brand'))).toEqual([])
   })
 
   it('has what is outdated give way to what its note names', async () => {

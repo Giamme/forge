@@ -55,6 +55,25 @@ components there and back, all on a draft; what a draft cannot do, reading a sys
 copying pictures, comes before it (`board.meetSystem`, `share`). `view/system.js` is what a person does with it. A system
 without frames shows each component in one that is not written down (`stood` in `doc/board.js`) until somebody changes one.
 
+A token is what the sheets of `board.tokenSheets` say of a custom property for the root of a page. `tokensOf` in `doc/tokens.js`
+reads them as a browser does, by layer, selector and order, and each token keeps the places that say it (`says`), so that a
+change goes where the value stands. `doc/modes.js` tells when a rule holds: always, in the light or the dark, or in a mode of a
+group, in one word as `density=compact`. A look is `{scheme, modes}`: `valueIn` and `resolve` answer for one, `shownIn` has the one
+of a frame, and `wearing` what a page's root wears for it, on the canvas (`dressed` in `view/frame.js`), for an AI's pictures and
+in Play, which hands it to `live.js`. `use` of a token is what a style writes to have it: not always `var(--name)`, for a token may
+hold only the numbers of `hsl()`. `doc/shade.js` reads a colour in every form of CSS, and `inForm` says another one in the form
+of the first. `doc/lettering.js` knows text styles, `doc/switching.js` changes modes, `doc/uses.js` finds where a token is used.
+
+What comes from elsewhere and goes there passes through `doc/bringing.js`: every reader answers `{tokens, problems}`, `compare` holds
+that against the board and `takeIn` writes it in one step; `give` makes files. The readers know nothing of a page, and none runs what it
+reads: `doc/dtcg.js` with `doc/dtcgvalues.js` (design tokens), `doc/tokensstudio.js`, `doc/tailwind.js`, `doc/scss.js`, and
+`doc/designmd.js` on `doc/yaml.js`, which keeps where each value stands. A value that a format cannot say goes along in its own words
+under `$extensions`, and counts for as long as nobody changed what stands beside it (`asWritten`).
+
+The names of the system's tokens and modes are followed on the other boards by what stood in the sheet and what stands there now
+(`followed` in `doc/spread.js`), so to take a step back does the same. That one token took the place of another is written in no
+sheet: `replaceOnOthers` makes it a step of each board.
+
 The board's fonts are files in `assets/` with an `@font-face` in the sheet of the tokens (`doc/fonts.js`). A
 shadow root does not load a font that a sheet inside it names, so `useFonts` in `view/frame.js` says those rules
 once more in the page's own sheet, with the addresses of the files.
@@ -99,8 +118,30 @@ attribute: `doc/guise.js` reads and writes that, `doc/variants.js` makes, rename
 place that says which variants there are, and what somebody wrote by hand is one too. `view/component.js` is the part of
 the right pane, `ai/variants.js` how an AI names them.
 
+**What a page's CSS says** is read in two places. `doc/selector.js` and the kit's `css.js` read a selector, with whatever is
+escaped in a name: while it is taken apart such a letter stands as one of no alphabet (`masked`), so that `.md\:w-1\/2` is one
+name. Never look for a class with `[\w-]+`: ask `classesIn`, and write one with `classText`. `doc/cascade.js` says which rule
+wins: `sayersOf` lists what says something, a rule or a condition within one, with its number in its sheet; `layersOf` gives the
+layers of all sheets of a page their turn; `byStrength` and `beats` are the order. `rulesOf` in `doc/style.js` is that for an
+element, and `setStyle`, `setState` and `ownRule` write where it shows. What an element wears for itself goes by layer, too: a rule of
+its own in no layer wins over every layer, but for what is important, which goes into the layer where it wins (`tiers` in
+`doc/within.js`).
+
+Whether a container is as a rule asks for, only the browser knows. `view/frame.js` puts one more sheet into the frame that asks the
+same of every element and has it wear the answer in a property that is handed to nobody (`probeOf`); `view.meets` reads it. What the
+frame itself says of a page, so that it stands still, is in a layer before all of the page's (`design-first`). The canvas loads
+nothing by itself, so a part of a drawing that a page takes from a file, `<use href="icons.svg#cart">`, is read and put into the frame
+by `view/sprites.js`. For `::before` and `::after` a view knows a `part` (`ofPart` in `doc/style.js`), as it knows its reach.
+
+`doc/utility.js` tells a class that says one small thing of whatever wears it, as Tailwind's do, from one that is somebody's own:
+by its layer, or by the names and the words of many in the same sheet. Such a rule is never changed for one element, and nothing is
+named after it. `doc/wearing.js` says a style by such a class where the sheets have it, `view/classes.js` is the row in the pane.
+A page's compiled stylesheet belongs in a file of the board that its pages link: what a component takes along of a page's own
+`<style>` gets names of its own.
+
 One page may stand in several frames, each a window of another width. `doc/reach.js` says how far a change on one of them
-goes: the first frame is for every size, another one for its width alone, as a rule in `@media (max-width: 768px)`. A frame's
+goes: the first frame is for every size, another one for its width alone, as a rule in `@media (max-width: 768px)`, or in the words of the page's own widths, `(width <
+48rem)` where it says something from 48rem on. A frame's
 view knows its reach, and `doc/within.js` writes such a rule when `setStyle` is given that view, under a selector that wins
 there; so nothing else that changes a style needs to know of widths. `studio.throughout` is for what is one for all sizes, such
 as words, structure and new things. `ai/widths.js` tells an AI where what it did holds.
@@ -143,8 +184,8 @@ variant, on a view that nobody sees (`view/spare.js`, drawn in bits, too: `drawi
 of all that look alike in a state that some rule has for it, measures and takes it out again within one step, so that no
 picture falls in between. What has nothing to do with how a page is laid out needs no view and stands in `doc/`, for a check that
 runs without the app: `spoken.js` (names, labels, headings, ids, landmarks, dialogs, tables), `pages.js` (what the files lack),
-`slips.js` (CSS that no browser takes, with the nearest right word) and `health.js` (the design system), on `hues.js` (colours as
-numbers, OKLab), `values.js` (what is written out, and which token says it) and `only.js` ("Our system only").
+`slips.js` (CSS that no browser takes, with the nearest right word) and `health.js` (the design system), on `hues.js` (how far two
+colours are apart for the eye, by what `shade.js` reads), `values.js` (what is written out, and which token says it) and `only.js` ("Our system only").
 
 A finding is `{id, frame, keys, title, text, grave, as, mend}`. Its `id` is made of what it is about (`idOf` in `doc/found.js`), so
 it is the same the next time, and `mend.work(draft, keys)` sees to it, for the press in the pane and for the tool `mend` alike
