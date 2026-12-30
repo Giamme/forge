@@ -8,8 +8,9 @@ import { Stand, copyIn, placesIn, restOf } from './rest.js'
 const KEPT = 6 // poses of one body that are kept
 const NEAR = 1e-7
 
-const binds = new WeakMap() // a skin -> for a scene, the way from each copy of the body into the place of each bone
-function bindsOf(scene, object, made) {
+// bindsOf is the way from each copy of a body into the place of each of its bones, at rest.
+const binds = new WeakMap() // a skin -> for a scene, those
+export function bindsOf(scene, object, made) {
   const { skin } = made
   if (skin.binds) return [skin.binds]
   const known = binds.get(skin)

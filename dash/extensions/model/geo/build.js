@@ -8,6 +8,7 @@ import { linear } from '../doc/looks.js'
 import { FILE, JOIN, REPEAT, find, kindOf } from '../doc/scene.js'
 import { filled } from '../doc/fields.js'
 import { Bends } from '../rig/bend.js'
+import { brought, fleshIn } from '../rig/bring.js'
 import { skinOf } from '../rig/rest.js'
 import { solved } from '../rig/solve.js'
 import { NOTHING, SAME, add, boxAfter, boxCentre, boxJoin, boxOf, boxSize, isNothing, lookAt, matrixOf, moved, mul, product, turnOf, inverse } from './vec.js'
@@ -115,7 +116,7 @@ export class Builder {
     if (['shape', 'join', 'file'].includes(kind) && isWorked(object)) return this.worked(object, scene, slot)
     if (kind === 'shape') return this.shape(object)
     if (kind === 'join') return this.later(object, () => treeOf(object, this, scene), (tree) => this.join(tree, scene), slot)
-    if (kind === 'file') return this.later(object, () => ({ file: object.file, part: object.part ?? null, alone: !!object.alone, size: object.size ?? 0, origin: object.origin ?? 0 }), () => this.file(object), slot)
+    if (kind === 'file') return this.later(object, () => ({ file: object.file, part: object.part ?? null, alone: !!object.alone, size: object.size ?? 0, origin: object.origin ?? 0, flesh: object.flesh }), () => this.file(object), slot)
     return null
   }
 
@@ -126,15 +127,17 @@ export class Builder {
     const wait = () => ({ ...(this.last.get(slot) ?? NONE), waiting: true })
     let base
     let more = {}
+    let open = false
     if (kindOf(object) === 'shape') {
       const fields = filled(SHAPES[object.shape].fields, object)
       base = { key: JSON.stringify([object.shape, fields]), shape: object.shape, fields }
     } else {
-      const made = this.of(plainly, scene, `${slot}\n`)
+      const made = this.of({ ...plainly, flesh: fleshIn(object) }, scene, `${slot}\n`)
       if (made.waiting) return wait()
       if (made.error) return this.keep(slot, made.key, made)
-      base = { key: made.key, mesh: made.mesh }
+      base = { key: made.key, mesh: made.mesh, flesh: made.flesh }
       more = { looks: made.looks, parts: made.parts, note: made.note }
+      open = made.open
     }
     const changes = saidOf(modifiers)
     const others = {}
@@ -162,8 +165,20 @@ export class Builder {
     } catch (error) {
       return { ...NONE, key: `wrong ${object.name}`, error: error.message }
     }
-    const order = { ...base, origin, changes, others, skin, forms: forms && Object.fromEntries(Object.entries(forms).map(([name, one]) => [name, saidOf(one.modifiers)])) }
-    const key = JSON.stringify([base.key, origin ?? 0, changes, order.forms ?? 0, skin, Object.entries(others).map(([name, parts]) => [name, parts.map((one) => [one.key, one.matrix.map((n) => Math.round(n * 1e6) / 1e6)])])])
+    // What only has what its file has for it stays as it came, corner for corner.
+    if (base.flesh && !changes.length && (!skin || skin.from) && Object.values(forms ?? {}).every((one) => one.from && !one.modifiers?.length)) {
+      const key = JSON.stringify([base.key, origin ?? 0, skin?.bones ?? 0, forms ? Object.entries(forms).map(([name, { from }]) => [name, from]) : 0])
+      const known = this.known.get(key)
+      if (known) return this.keep(slot, key, known)
+      try {
+        const own = settled(base.mesh, origin)
+        return this.keep(slot, key, { ...own, ...brought(base.flesh, { bones: skin?.bones, forms }, own.shift), ...more, open, key })
+      } catch (error) {
+        return this.keep(slot, key, { ...NONE, key, error: `${object.name}: ${error.message}` })
+      }
+    }
+    const order = { ...base, brought: base.flesh && Object.fromEntries(Object.entries(forms ?? {}).filter(([, one]) => one.from).map(([name, { from }]) => [name, from])), origin, changes, others, skin, forms: forms && Object.fromEntries(Object.entries(forms).map(([name, one]) => [name, saidOf(one.modifiers)])) }
+    const key = JSON.stringify([base.key, origin ?? 0, changes, order.forms ?? 0, order.brought ?? 0, skin, Object.entries(others).map(([name, parts]) => [name, parts.map((one) => [one.key, one.matrix.map((n) => Math.round(n * 1e6) / 1e6)])])])
     return this.later(object, () => ({ key }), async () => ({ ...(await this.make(object.name, order)), ...more }), slot)
   }
 
@@ -199,7 +214,7 @@ export class Builder {
         .then(() => work(what))
         .then(
           // What make.js made stands where it has to; a mesh alone does not yet.
-          (made) => (made.mesh ? { ...made, key } : { ...settled(made, object.origin), open: made.open ?? false, looks: made.looks, parts: made.parts, note: made.note, key }),
+          (made) => (made.mesh ? { ...made, key } : { ...settled(made, object.origin), open: made.open ?? false, looks: made.looks, parts: made.parts, note: made.note, ...(made.flesh ? { flesh: made.flesh } : {}), key }),
           (error) => (error?.name === 'AbortError' ? null : { ...NONE, key, error: error.message.startsWith(object.name) ? error.message : `${object.name}: ${error.message}` }),
         )
         .then((made) => {
@@ -216,12 +231,12 @@ export class Builder {
   async file(object) {
     if (!this.load) throw new Error('files cannot be read here')
     if (!object.file) throw new Error('it names no file')
-    const mesh = await this.load(object.file, object.part ?? null, !!object.alone)
+    const mesh = await this.load(object.file, object.part ?? null, !!object.alone, object.flesh)
     const { size } = filled(FILE, object)
     if (!size) return mesh
     const box = boxOf(mesh.positions)
     const k = size / (Math.max(...boxSize(box)) || 1)
-    return { ...mesh, positions: mesh.positions.map((n) => n * k) }
+    return { ...mesh, positions: mesh.positions.map((n) => n * k), ...(mesh.flesh ? { flesh: sized(mesh.flesh, k) } : {}) }
   }
 
   // forget lets go of what was read from files, or could not be, and of what is just being read, when one of them changed.
@@ -249,6 +264,12 @@ export class Builder {
     }
   }
 }
+
+// sized is what bends a body that was made so much larger.
+const sized = ({ skin, forms }, k) => ({
+  ...(skin ? { skin: { ...skin, binds: skin.binds.map((one) => product(one, matrixOf([0, 0, 0], [0, 0, 0, 1], [1 / k, 1 / k, 1 / k]))) } } : {}),
+  ...(forms ? { forms: Object.fromEntries(Object.entries(forms).map(([name, one]) => [name, { ...one, positions: one.positions.map((n) => n * k) }])) } : {}),
+})
 
 function* allOf(scene) {
   const stack = scene.objects.slice().reverse()

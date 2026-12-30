@@ -8,7 +8,8 @@ import { CAMERA, EMPTY, LIGHT, MOST, cleanName, find, freshName, namesOf } from 
 import { take } from '../doc/take.js'
 import { settled } from '../geo/build.js'
 import { SAME, boxOf, boxSize, clamp, inverse, isNothing, matrixOf, partsOf as valuesOf, product, round, rounded, seatOf, turnOf } from '../geo/vec.js'
-import { Box3 } from '../vendor/three.js'
+import { Box3, Vector3 } from '../vendor/three.js'
+import { formsAs, jointsOf, tipOf } from './flesh.js'
 import { isThing, namedIn, paintOf, partsOf } from './files.js'
 import { LOOKED, MANY, clipsOf } from './moves.js'
 
@@ -45,7 +46,7 @@ export function splits(file, part = null) {
   if (!file.splits.has(part)) {
     const { root, all } = treeOf(file, part)
     const things = [root, ...all].reduce((sum, one) => sum + Boolean(one.meshes.length) + Boolean(one.light) + Boolean(one.camera), 0)
-    file.splits.set(part, things > 1 || (part === null && file.clips.length > 0 && all.length > 0))
+    file.splits.set(part, things > 1 || all.some(({ node }) => node.isBone) || (part === null && file.clips.length > 0 && all.length > 0))
   }
   return file.splits.get(part)
 }
@@ -57,10 +58,12 @@ export function splits(file, part = null) {
 export function apart(file, path, { part = null, name = 'Body', most = MANY, dress = false, material } = {}) {
   file.three.updateMatrixWorld(true)
   const { root, all } = treeOf(file, part)
+  const size = all.some(({ node }) => node.isBone) ? Math.max(...new Box3().setFromObject(file.three).getSize(new Vector3()).toArray(), 1e-6) : 1
   const bodies = new Set((file.parts ??= partsOf(file)).map((one) => one.name))
 
   // ---- each of them as an object
 
+  const left = new Set()
   const used = new Set()
   const fresh = (wanted) => {
     const own = freshName(used, cleanName(wanted) || 'Part')
@@ -70,7 +73,17 @@ export function apart(file, path, { part = null, name = 'Body', most = MANY, dre
   for (const one of all) one.name = fresh(one.part)
   // A body keeps the meshes it is made of until all is settled: see dressed.
   const insideOf = (one) => [...one.meshes, ...one.inside.flatMap(insideOf)]
-  const body = (one, meshes = insideOf(one)) => ({ shape: 'file', file: path, ...(one.part === null ? {} : { part: one.part }), meshes })
+  const body = (one, meshes = insideOf(one)) => ({ shape: 'file', file: path, ...(one.part === null ? {} : { part: one.part }), ...bending(one, meshes), meshes })
+  // bending is what of a body its file bends: the bones it holds on to, where all of them come along, and its forms.
+  const bending = (one, meshes) => {
+    const { nodes } = jointsOf(meshes)
+    const bones = nodes.map((node) => all.find((it) => it.node === node && !it.gone)?.name)
+    const forms = formsAs(meshes)
+    Object.assign(one, { own: meshes, forms })
+    const comes = nodes.length > 0 && !bones.includes(undefined)
+    if (nodes.length && !comes) left.add('bones and the skin on them')
+    return { ...(comes ? { skin: { from: 'file', bones } } : {}), ...(forms ? { forms } : {}) }
+  }
   // holds are the things that a part is itself: its body, a light, a camera.
   const holds = (one) => [
     ...(one.meshes.length ? [{ word: 'body', object: { ...body(one, one.meshes), ...(one.inside.length ? { alone: true } : {}) } }] : []),
@@ -80,17 +93,30 @@ export function apart(file, path, { part = null, name = 'Body', most = MANY, dre
   // objectOf is a part as an object, or null for one that leans in the group it lies in, which nothing here tells.
   const objectOf = (one) => {
     const own = holds(one)
-    if (own.length === 1 && !one.inside.length) {
+    if (own.length === 1 && !one.inside.length && !one.node.isBone) {
       one.after = own[0].after ?? SAME
       one.place = placeIn(one)
       return one.place && { name: one.name, ...own[0].object, ...one.place }
     }
     one.after = SAME
     one.place = placeIn(one)
+    if (one.node.isBone) return bone(one)
     if (!one.place) return null
     const children = one.inside.map(objectOf)
     if (children.includes(null)) return whole(one)
     return { name: one.name, ...one.place, children: [...others(one, (word) => `${one.name} ${word}`), ...children] }
+  }
+  // bone is one with all that hangs on it. None is left out: where one leans in what it lies in, it stands as near to that as
+  // a place, a turn and a size say it.
+  const bone = (one) => {
+    one.place ??= nearly(one)
+    const children = one.inside.map((it) => {
+      const own = objectOf(it)
+      if (own) return own
+      it.place ??= nearly(it)
+      return whole(it)
+    })
+    return { name: one.name, bone: tipOf(one.node, size), ...one.place, children: [...others(one, (word) => `${one.name} ${word}`), ...children] }
   }
   // whole is a part that stays in one piece, with all that lies in it.
   const whole = (one) => {
@@ -99,12 +125,16 @@ export function apart(file, path, { part = null, name = 'Body', most = MANY, dre
     return { name: one.name, ...(bodies.has(one.part) ? body(one) : { children: [] }), ...one.place }
   }
   // What has no name of its own goes by that of the file.
-  const others = (one, called) => holds(one).map((it) => ({ name: fresh(called(it.word)), ...it.object, ...(it.after ? seatOf(it.after, 6) : {}) }))
+  const others = (one, called) => holds(one).map((it) => {
+    const own = fresh(called(it.word))
+    if (it.word === 'body') one.body = own
+    return { name: own, ...it.object, ...(it.after ? seatOf(it.after, 6) : {}) }
+  })
   let objects = all.length < MOST.objects / 2 ? root.inside.map(objectOf) : [null]
   if (objects.includes(null) || !objects.length) {
     for (const one of all) one.gone = true
     used.clear()
-    objects = [{ name: fresh(name), ...body(root) }]
+    objects = [{ name: (root.body = fresh(name)), ...body(root) }]
   } else objects = [...others(root, (word) => (word === 'body' ? name : `${name} ${word}`)), ...objects]
 
   // ---- and what each is made of
@@ -122,15 +152,22 @@ export function apart(file, path, { part = null, name = 'Body', most = MANY, dre
     }
     return paints.get(key)
   }
+  const there = new Set(all.filter((one) => !one.gone).map((one) => one.name))
   const dressed = ({ meshes, children, ...object }) => {
     const own = meshes && paintFor(meshes)
+    // Some of its bones may have gone in a part that stays in one piece.
+    if (object.skin?.bones.some((bone) => !there.has(bone))) {
+      delete object.skin
+      left.add('bones and the skin on them')
+    }
     return { ...object, ...(own ? { material: own } : {}), ...(children ? { children: children.map(dressed) } : {}) }
   }
   objects = objects.map(dressed)
 
   const parts = all.filter((one) => !one.gone)
-  const { clips, coarse } = clipsOf(file, parts, most)
-  return { objects, materials, clips, count: Math.max(1, parts.length), left: [...leftOf(root.node), ...file.left, ...(coarse ? ['the finer part of its movements'] : [])] }
+  const bones = parts.filter(({ node }) => node.isBone).length
+  const { clips, coarse } = clipsOf(file, parts, most, [root, ...parts])
+  return { objects, materials, clips, count: Math.max(1, parts.length - bones), bones, left: [...left, ...leftOf(root.node), ...file.left, ...(coarse ? ['the finer part of its movements'] : [])] }
 }
 
 // sceneOf is a file as a scene of its parts, to be looked at: { scene, count, left, box }. A file may reach below where a
@@ -186,7 +223,7 @@ export async function unpack(shelf, scene, name) {
 
 const isSomething = (node) => {
   let is = false
-  node.traverse((one) => void (is ||= Boolean((one.isMesh && one.geometry.attributes.position) || one.isLight || one.isCamera)))
+  node.traverse((one) => void (is ||= Boolean((one.isMesh && one.geometry.attributes.position) || one.isLight || one.isCamera || one.isBone)))
   return is
 }
 
@@ -205,8 +242,6 @@ function lightOf(light) {
 function leftOf(top) {
   const left = new Set()
   top.traverse((one) => {
-    if (one.isSkinnedMesh) left.add('bones and the skin on them')
-    if (one.isMesh && Object.keys(one.geometry.morphAttributes).length) left.add('bodies that change their form')
     if (one.isPoints || one.isLine) left.add('points and lines')
   })
   return [...left]
@@ -227,3 +262,5 @@ function placeIn(one) {
   const large = Math.max(...scale.map(Math.abs))
   return large && again.every((n, i) => Math.abs(n - matrix[i]) < large * 1e-3) ? seatOf(matrix, 6) : null
 }
+
+const nearly = (one) => seatOf(product(product(inverse(one.up.node.matrixWorld.elements) ?? SAME, one.node.matrixWorld.elements), one.after ?? SAME), 6)

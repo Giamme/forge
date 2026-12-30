@@ -23,6 +23,7 @@ export class Sight {
     }
     keys.sort()
     this.at = new Float64Array(count * 9)
+    this.order = Uint32Array.from(keys, (key) => key % 2 ** 21) // which triangle each of them is
     keys.forEach((key, i) => {
       const t = key % 2 ** 21
       for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) this.at[i * 9 + j * 3 + k] = points[corners[t * 3 + j] * 3 + k]
@@ -117,6 +118,36 @@ export class Sight {
     return far.length
   }
 
+  // nearest is where on the skin the place is that is nearest to another: { triangle, parts, far }, parts being how much it is
+  // each corner of that triangle.
+  nearest(px, py, pz) {
+    const { at, boxes, leaves, count } = this
+    const p = [px, py, pz]
+    const off = (node) => {
+      let sum = 0
+      for (let k = 0; k < 3; k++) sum += Math.max(boxes[node * 6 + k] - p[k], 0, p[k] - boxes[node * 6 + 3 + k]) ** 2
+      return sum
+    }
+    let best = { far: Infinity, triangle: 0, parts: [1, 0, 0] }
+    const go = (node, far) => {
+      if (!(far < best.far)) return
+      if (node < leaves) {
+        const [a, b] = [off(node * 2), off(node * 2 + 1)]
+        if (a <= b) go(node * 2, a), go(node * 2 + 1, b)
+        else go(node * 2 + 1, b), go(node * 2, a)
+        return
+      }
+      for (let t = (node - leaves) * LEAF; t < Math.min((node - leaves + 1) * LEAF, count); t++) {
+        const parts = nearestOn(at, t * 9, p)
+        let sum = 0
+        for (let k = 0; k < 3; k++) sum += (p[k] - parts[0] * at[t * 9 + k] - parts[1] * at[t * 9 + 3 + k] - parts[2] * at[t * 9 + 6 + k]) ** 2
+        if (sum < best.far) best = { far: sum, triangle: this.order[t], parts }
+      }
+    }
+    if (count) go(1, off(1))
+    return { ...best, far: Math.sqrt(best.far) }
+  }
+
   // outside is which part of the way between two places inside a body lies outside of it, from 0 to 1.
   outside(px, py, pz, dx, dy, dz) {
     const many = this.meets(px, py, pz, dx, dy, dz, 1)
@@ -131,6 +162,30 @@ export class Sight {
     }
     return deep <= 0 ? sum + 1 - since : sum
   }
+}
+
+// nearestOn is the place on a triangle that is nearest to p: how much of each corner it is.
+function nearestOn(at, i, p) {
+  const [a, b, c] = [at.subarray(i, i + 3), at.subarray(i + 3, i + 6), at.subarray(i + 6, i + 9)]
+  const less = (v, w) => [v[0] - w[0], v[1] - w[1], v[2] - w[2]]
+  const dot = (v, w) => v[0] * w[0] + v[1] * w[1] + v[2] * w[2]
+  const [ab, ac, ap] = [less(b, a), less(c, a), less(p, a)]
+  const [d1, d2] = [dot(ab, ap), dot(ac, ap)]
+  if (d1 <= 0 && d2 <= 0) return [1, 0, 0]
+  const bp = less(p, b)
+  const [d3, d4] = [dot(ab, bp), dot(ac, bp)]
+  if (d3 >= 0 && d4 <= d3) return [0, 1, 0]
+  const vc = d1 * d4 - d3 * d2
+  if (vc <= 0 && d1 >= 0 && d3 <= 0) return [1 - d1 / (d1 - d3), d1 / (d1 - d3), 0]
+  const cp = less(p, c)
+  const [d5, d6] = [dot(ab, cp), dot(ac, cp)]
+  if (d6 >= 0 && d5 <= d6) return [0, 0, 1]
+  const vb = d5 * d2 - d1 * d6
+  if (vb <= 0 && d2 >= 0 && d6 <= 0) return [1 - d2 / (d2 - d6), 0, d2 / (d2 - d6)]
+  const va = d3 * d6 - d5 * d4
+  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) return [0, 1 - (d4 - d3) / (d4 - d3 + d5 - d6), (d4 - d3) / (d4 - d3 + d5 - d6)]
+  const sum = va + vb + vc || 1
+  return [va / sum, vb / sum, vc / sum]
 }
 
 // spread puts two empty bits between the ten bits of a number.

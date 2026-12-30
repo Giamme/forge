@@ -5,12 +5,13 @@ import { fewer } from '../anim/clip.js'
 import { softer, widthOf } from '../anim/soft.js'
 import { alike } from '../doc/fields.js'
 import { MOST, freshName } from '../doc/scene.js'
-import { SAME, clamp, inverse, product, rounded, seatOf } from '../geo/vec.js'
+import { SAME, clamp, inverse, product, round, rounded, seatOf } from '../geo/vec.js'
 import { Box3, InterpolateDiscrete, InterpolateLinear, Vector3 } from '../vendor/three.js'
 
 // How many keys a file's movements may have all together, and how many moments may be looked at to find them: in a model,
 // whose text has to fit in its file, and in a file that is only looked at, which has to open at once.
 export const MANY = { keys: 6000, work: 1_000_000 }
+const BONED = 15_000 // keys that a movement of bones may have: each of them has its own
 export const LOOKED = { keys: 60_000, work: 100_000 }
 
 const STEP = 1 / 30
@@ -18,12 +19,14 @@ const FILM = 0.07 // seconds between two pictures of a film, at the most
 const MOMENTS = 1200 // of a movement that are looked at
 const JUMP = 0.001 // seconds that a jump takes
 const SEEN = 32 // times as far from where it was as nobody sees: from here on somebody may
+const MUCH = 'morphTargetInfluences'
 const FIELDS = { position: 'position', quaternion: 'rotation', scale: 'scale' }
 
 // clipsOf are the clips that a file's movements make of its parts: { clips, coarse }. coarse says that they had to leave
 // something out that somebody may see.
-export function clipsOf(file, parts, { keys, work }) {
-  const moves = movesOf(file, parts)
+export function clipsOf(file, parts, { keys: many, work }, bodies = parts) {
+  const keys = parts.some(({ node }) => node.isBone) ? Math.max(many, BONED) : many
+  const moves = movesOf(file, parts, bodies)
   const lines = moves.flatMap((one) => one.lines)
   // written is all of them, each line as `how` tells it: { few, soft }, the moments that are keys, and whether it runs
   // softly between them.
@@ -34,7 +37,7 @@ export function clipsOf(file, parts, { keys, work }) {
       const tracks = {}
       for (const line of lines) {
         const { few, soft } = how(line)
-        const track = few.map(({ time, value }, i) => [ms(time) / 1000, rounded(value, 5), ...(soft || i === few.length - 1 ? [] : ['linear'])])
+        const track = few.map(({ time, value }, i) => [ms(time) / 1000, line.much ? round(value[0], 4) : rounded(value, 5), ...(soft || i === few.length - 1 ? [] : ['linear'])])
         ;(tracks[line.name] ??= {})[line.field] = soft ? track : held(track)
         all += track.length
         most = Math.max(most, track.length)
@@ -64,8 +67,8 @@ export function clipsOf(file, parts, { keys, work }) {
 // the moments that tell of it, how far it goes, and how close to that nobody sees a difference. What moves a part may be a
 // node that has no name, or several, one in the other: so everything is put where it is at many moments, and what the
 // parts do meanwhile is written down.
-function movesOf({ three, clips }, parts) {
-  if (!clips.length || !parts.length) return []
+function movesOf({ three, clips }, parts, bodies) {
+  if (!clips.length || !(parts.length || bodies.length)) return []
   const nodes = new Map()
   three.traverse((node) => {
     nodes.set(node.uuid, node)
@@ -82,13 +85,15 @@ function movesOf({ three, clips }, parts) {
     const moving = clip.tracks.flatMap((track) => {
       const at = track.name.lastIndexOf('.')
       const [node, field] = [nodes.get(track.name.slice(0, at)), track.name.slice(at + 1)]
-      return node && FIELDS[field] ? [{ node, field, track, value: track.createInterpolant() }] : []
+      return node && (FIELDS[field] || field === MUCH) ? [{ node, field, track, value: track.createInterpolant() }] : []
     })
+    const formed = moving.filter(({ field }) => field === MUCH)
+    for (const one of formed) moving.splice(moving.indexOf(one), 1)
     const moved = new Set(moving.map((one) => one.node))
     const touched = parts.filter((one) => over(one).some((node) => moved.has(node)))
-    if (!touched.length) continue
+    if (!touched.length && !formed.length) continue
     const were = [...moved].map((node) => [node, node.position.clone(), node.quaternion.clone(), node.scale.clone()])
-    const times = timesOf(clip, moving)
+    const times = timesOf(clip, [...moving, ...formed])
     const places = new Map(touched.map((one) => [one, []]))
     for (const time of times) {
       for (const { node, field, value } of moving) node[field].fromArray(value.evaluate(time))
@@ -113,10 +118,35 @@ function movesOf({ three, clips }, parts) {
         if (!moments.some(({ value }) => value.some((n, k) => Math.abs(n - one.place[field][k]) > least[field]))) return []
         const far = Math.max(...[0, 1, 2].map((k) => widthOf(moments.map(({ value }) => value[k]))))
         // What goes far may be a little further off, but not by much.
-        return [{ name: one.name, field, moments, far, close: clamp(far * 0.002, least[field], least[field] * 10) }]
+        // What hangs on a bone goes by many times as much as it is off.
+        return [{ name: one.name, field, moments, far, close: one.node.isBone ? clamp(far * 0.0005, least[field] / 4, least[field] * 1.5) : clamp(far * 0.002, least[field], least[field] * 10) }]
       })
     })
+    lines.push(...formsBy(formed, bodies, times))
     if (lines.length) out.push({ name: freshName(new Set(out.map((one) => one.name)), clip.name || 'Movement'), length: ms(times.at(-1)) / 1000 || 1, lines })
+  }
+  return out
+}
+
+// formsBy are the lines of the forms that bodies turn into: how much there is of each.
+function formsBy(formed, bodies, times) {
+  const out = []
+  for (const part of bodies) {
+    const seen = new Set()
+    for (const move of formed) {
+      const names = part.own?.includes(move.node) ? move.node.morphTargetDictionary : null
+      if (!names) continue
+      const values = toldBy([move], times).map((i) => ({ time: times[i], value: [...move.value.evaluate(times[i])] }))
+      for (const [from, i] of Object.entries(names)) {
+        const name = Object.entries(part.forms ?? {}).find(([, one]) => one.from === from)?.[0]
+        if (!name || seen.has(name)) continue
+        seen.add(name)
+        const moments = values.map(({ time, value }) => ({ time, value: [clamp(value[i], -2, 2)] }))
+        const rest = move.node.morphTargetInfluences[i] ?? 0
+        if (moments.every(({ value: [n] }) => Math.abs(n - rest) < 1e-4)) continue
+        out.push({ name: part.body ?? part.name, field: `form ${name}`, much: true, moments, far: widthOf(moments.map(({ value }) => value[0])), close: 1e-3 })
+      }
+    }
   }
   return out
 }

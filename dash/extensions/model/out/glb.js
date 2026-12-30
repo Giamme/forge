@@ -6,11 +6,13 @@ import { filled } from '../doc/fields.js'
 import { MATERIAL, PLAIN, linear } from '../doc/looks.js'
 import { CAMERA, LIGHT, kindOf } from '../doc/scene.js'
 import { copiesOf, localOf, placed } from '../geo/build.js'
+import { Skins, flipped, formsOf, holding } from './skins.js'
 import { SAME, aimed, inverse, matrixOf, partsOf, product, round, turnOf } from '../geo/vec.js'
 
 const FLOAT = 5126
 const SHORT = 5123
 const LONG = 5125
+const FINER = 1 / 60 // seconds between two moments of a bone: what hangs on it goes far
 
 // Pack collects what goes in the binary part, and the views and accessors that say where it is.
 class Pack {
@@ -35,7 +37,7 @@ class Pack {
   }
 
   accessor(data, type, { target, componentType = FLOAT, bounds = false } = {}) {
-    const wide = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[type]
+    const wide = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }[type]
     const one = { bufferView: this.bytes(data, target), componentType, count: data.length / wide, type }
     if (bounds) {
       one.min = Array.from({ length: wide }, (_, k) => data.reduce((least, n, i) => (i % wide === k ? Math.min(least, n) : least), Infinity))
@@ -65,7 +67,7 @@ const isStill = (m) => m === SAME || m.every((n, i) => Math.abs(n - SAME[i]) < 1
 // is hidden is left out.
 export function glbOf(scene, builder, { pictures = new Map(), clips = Object.keys(scene.clips), title = scene.title, stamp } = {}) {
   const pack = new Pack()
-  const doc = { nodes: [], meshes: [], materials: [], images: [], textures: [], samplers: [], cameras: [], lights: [], animations: [] }
+  const doc = { nodes: [], meshes: [], materials: [], images: [], textures: [], samplers: [], cameras: [], lights: [], animations: [], skins: [] }
   const used = new Set()
   const made = { meshes: new Map(), materials: new Map(), images: new Map() }
   const nodesOf = new Map() // the nodes that move, by the name of their object
@@ -117,21 +119,26 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
     return at
   }
 
-  const mesh = (object, of, over) => {
+  // hold says that it goes along with bones: { copy, flip }, which of its copies it is, and whether it stands in a mirror.
+  const mesh = (object, given, over, hold = null) => {
+    const of = hold?.flip ? flipped(given) : given
     const { mesh: m, open, key } = of
     if (!m.index.length) return undefined
     const looks = looksOf(scene, object, of, over)
-    const known = `${key}|${looks.map(({ name, look }) => name ?? told(look)).join('|')}`
+    const forms = of.forms && Object.keys(of.forms).map((name) => object.forms[name]?.value ?? 0)
+    const known = `${key}|${looks.map(({ name, look }) => name ?? told(look)).join('|')}|${hold ? hold.copy : ''}|${forms ?? ''}`
     if (made.meshes.has(known)) return made.meshes.get(known)
     const attributes = { POSITION: pack.accessor(m.positions, 'VEC3', { target: 34962, bounds: true }), NORMAL: pack.accessor(m.normals, 'VEC3', { target: 34962 }) }
     if (looks.some(({ look }) => look.map || look.maps)) attributes.TEXCOORD_0 = pack.accessor(m.uvs.map((n, i) => (i % 2 ? 1 - n : n)), 'VEC2', { target: 34962 })
     if (m.colours) attributes.COLOR_0 = pack.accessor(m.colours, 'VEC3', { target: 34962 })
+    if (hold) Object.assign(attributes, holding(of, hold.copy, pack))
+    const shapes = formsOf(object, of, pack)
     const small = m.positions.length / 3 < 65_535
     const primitives = m.runs.map(({ start, count }, i) => {
       const index = m.index.subarray(start, start + count)
-      return { attributes, indices: pack.accessor(small ? Uint16Array.from(index) : Uint32Array.from(index), 'SCALAR', { target: 34963, componentType: small ? SHORT : LONG }), material: material(looks[i], { open, coloured: Boolean(m.colours) }) }
+      return { attributes, indices: pack.accessor(small ? Uint16Array.from(index) : Uint32Array.from(index), 'SCALAR', { target: 34963, componentType: small ? SHORT : LONG }), material: material(looks[i], { open, coloured: Boolean(m.colours) }), ...(shapes ? { targets: shapes.targets } : {}) }
     })
-    const at = doc.meshes.push({ name: object.name, primitives }) - 1
+    const at = doc.meshes.push({ name: object.name, primitives, ...(shapes ? { weights: shapes.weights, extras: { targetNames: shapes.names } } : {}) }) - 1
     made.meshes.set(known, at)
     return at
   }
@@ -156,19 +163,26 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
   if (hasLook(scene)) for (const { object, matrix, copy } of placed(scene, builder)) if (object.look) looking.set(`${object.name} ${copy}`, matrix)
 
   const add = (node) => doc.nodes.push(node) - 1
-  const go = (list, over, matrix) =>
+  const skins = new Skins(scene, builder)
+  // path is which copy it is of all that it lies in.
+  const go = (list, over, matrix, path = []) =>
     list
       .filter((object) => !object.hidden)
-      .flatMap((object) => {
+      .flatMap((said) => {
+        const object = skins.at(said)
         const kind = kindOf(object)
         const own = object.material ?? over
         const copies = copiesOf(object)
         return copies.map(({ pre, post }, copy) => {
           const at = product(product(matrix, pre), localOf(object))
           const inner = isStill(post) ? at : product(at, post)
-          const children = object.children && !object.join ? go(object.children, own, inner) : []
+          const children = object.children && !object.join ? go(object.children, own, inner, [...path, [object.name, copy]]) : []
           const holds = {}
           const of = builder.of(object, scene)
+          if (of?.skin && of.mesh.index.length) {
+            skins.body({ object, made: of, copy, path, matrix: matrix16(inner), material: own })
+            return null
+          }
           if (of) {
             const index = mesh(object, of, own)
             if (index !== undefined) holds.mesh = index
@@ -195,31 +209,39 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
             ...(within.length ? { children: within } : {}),
           })
           nodesOf.set(object.name, [...(nodesOf.get(object.name) ?? []), node])
+          if (of?.forms && holds.mesh !== undefined) skins.wear(object, still ? node : within[0])
+          skins.bone(object, node, path)
           return isStill(pre) ? node : add({ name: `${name} place`, matrix: matrix16(pre), children: [node] })
-        })
+        }).filter((node) => node !== null)
       })
   const roots = go(scene.objects, null, SAME)
+  roots.push(...skins.nodes({ pack, doc, mesh, roots }))
 
   for (const name of clips) {
     const clip = scene.clips[name]
     const channels = []
     const samplers = []
+    const moves = (nodes, path, moments, type) => {
+      const times = Float32Array.from(moments.map(({ time }) => time))
+      // Two moments that are the same number in the file are one.
+      const kept = moments.filter((_, i) => !i || times[i] > times[i - 1])
+      const sampler = samplers.push({
+        input: pack.accessor(Float32Array.from(kept.map(({ time }) => time)), 'SCALAR', { bounds: true }),
+        interpolation: 'LINEAR',
+        output: pack.accessor(Float32Array.from(kept.flatMap(({ value }) => value)), type),
+      }) - 1 // prettier-ignore
+      for (const node of nodes) channels.push({ sampler, target: { node, path } })
+    }
+    const bent = clip ? skins.bent(clip) : new Map() // what bones do by themselves goes over their keys
     for (const [object, tracks] of Object.entries(clip?.tracks ?? {})) {
       const nodes = nodesOf.get(object)
       if (!nodes) continue
       for (const [field, keys] of Object.entries(tracks)) {
-        const moments = baked(clip, field, keys)
-        const times = Float32Array.from(moments.map(({ time }) => time))
-        // Two moments that are the same number in the file are one.
-        const kept = moments.filter((_, i) => !i || times[i] > times[i - 1])
-        const sampler = samplers.push({
-          input: pack.accessor(Float32Array.from(kept.map(({ time }) => time)), 'SCALAR', { bounds: true }),
-          interpolation: 'LINEAR',
-          output: pack.accessor(Float32Array.from(kept.flatMap(({ value }) => value)), field === 'rotation' ? 'VEC4' : 'VEC3'),
-        }) - 1 // prettier-ignore
-        for (const node of nodes) channels.push({ sampler, target: { node, path: { position: 'translation', rotation: 'rotation', scale: 'scale' }[field] } })
+        const path = { position: 'translation', rotation: 'rotation', scale: 'scale' }[field]
+        if (path && !(field === 'rotation' && bent.has(object))) moves(nodes, path, baked(clip, field, keys, skins.bones.has(object) ? FINER : undefined), field === 'rotation' ? 'VEC4' : 'VEC3')
       }
     }
+    if (clip) for (const { node, path, type, moments } of skins.moves(clip, bent)) moves([node], path, moments, type)
     if (channels.length) doc.animations.push({ name, channels, samplers })
   }
 
@@ -235,6 +257,7 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
     samplers: bare(doc.samplers),
     cameras: bare(doc.cameras),
     animations: bare(doc.animations),
+    skins: bare(doc.skins),
     accessors: bare(pack.accessors),
     bufferViews: bare(pack.views),
     buffers: pack.size ? [{ byteLength: pack.size }] : undefined,

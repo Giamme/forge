@@ -6,6 +6,7 @@ import { body as bodyFrom, closed, finish, pack, weld } from './body.js'
 import { shaped } from './shapes.js'
 import { boxCentre, boxOf, boxSize, isNothing, add, matrixOf, mul, product, times, STILL } from './vec.js'
 import { SIDES } from './sides.js'
+import { Carried } from '../rig/bring.js'
 import { weighed } from '../rig/weigh.js'
 
 const MANY = 24 // bodies that are kept
@@ -39,6 +40,7 @@ export class Maker {
   //   forms     { name: changes }: what moves its points to another form
   //   others    { name: [{ mesh, matrix }] }: the bodies that changes name, in the object's place
   //   skin      see rig/rest.js
+  //   flesh, brought    what a file has to bend it, and which of its forms are the forms of these names (rig/bring.js)
   // kit is Manifold's module, for changes that cut one body with another: context.kit.
   make(order, kit = null) {
     const { key, origin, changes, forms, skin } = order
@@ -61,7 +63,12 @@ export class Maker {
     const mesh = finish(body)
     const out = { mesh, shift, open: !closed(body), packed: pack(body) }
     if (forms) out.forms = Object.fromEntries(Object.entries(forms).map(([name, how]) => [name, this.form(body, mesh, name, apart(how), context)]))
-    if (skin) out.skin = this.skin(body, mesh, skin, shift)
+    if (order.flesh) {
+      const carried = new Carried(order.mesh, order.flesh, this.until(order, list, keys, 0), body, mesh)
+      if (skin?.from) out.skin = carried.skin(skin.bones, shift)
+      for (const [name, from] of Object.entries(order.brought)) out.forms[name] = carried.form(from, forms[name].length ? out.forms[name] : null)
+    }
+    if (skin && !skin.from) out.skin = this.skin(body, mesh, skin, shift)
     if (shift.some((n) => n)) mesh.positions = mesh.positions.map((n, i) => n + shift[i % 3])
     out.box = boxOf(mesh.positions)
     return out

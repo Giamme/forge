@@ -5,6 +5,7 @@ import { MATERIAL } from '../doc/looks.js'
 import { determinant, round } from '../geo/vec.js'
 import { BufferAttribute, BufferGeometry, GLTFLoader, MeshoptDecoder, Texture, Vector3 } from '../vendor/three.js'
 import { Aside } from './aside.js'
+import { boned, fleshOf, placedAs } from './flesh.js'
 import { dressed } from './mtl.js'
 import { readObj } from './obj.js'
 import { gathered, kindOfFile, opened } from './pack.js'
@@ -81,11 +82,11 @@ export class Shelf {
   }
 
   // load is a file, or one part of it, as a mesh: see meshOf.
-  async load(path, part = null, alone = false) {
+  async load(path, part = null, alone = false, flesh = null) {
     const file = await this.open(path)
     file.meshes ??= new Map()
-    const key = `${alone ? 'alone' : 'whole'} ${part ?? ''}`
-    if (!file.meshes.has(key)) file.meshes.set(key, meshOf(file, part, alone))
+    const key = `${alone ? 'alone' : 'whole'} ${flesh ? `${flesh.skin} ${flesh.forms}` : ''} ${part ?? ''}`
+    if (!file.meshes.has(key)) file.meshes.set(key, meshOf(file, part, alone, flesh))
     return file.meshes.get(key)
   }
 }
@@ -154,6 +155,7 @@ async function gltfOf(doc, aside, left) {
     // A node without a name goes by that of its mesh.
     else one.userData.name ??= json.meshes?.[meshes]?.name ?? ''
   }
+  boned(gltf.scene)
   return { three: whole(gltf.scene), images: await imagesOf(gltf.parser), clips: gltf.animations, shares, left }
 }
 
@@ -246,8 +248,9 @@ export const partsOf = (file) =>
 
 // meshOf makes one mesh of a file, or of a part of it, in its own place: { positions, normals, uvs, index, runs, looks,
 // open, parts, note }. alone leaves out the parts that lie in it. looks are its materials by name, as doc/looks.js has them;
-// `three` in one is how three.js draws it. parts are the names of all parts of the file.
-export function meshOf(file, part = null, alone = false) {
+// `three` in one is how three.js draws it. parts are the names of all parts of the file. flesh asks for what bends it, which
+// comes in a field of that name (flesh.js).
+export function meshOf(file, part = null, alone = false, flesh = null) {
   file.parts ??= partsOf(file)
   let root = file.three
   if (part) {
@@ -271,7 +274,7 @@ export function meshOf(file, part = null, alone = false) {
       }
       count += geometry.attributes.position.count
       lost += one.geometry.userData.lost ?? 0
-      found.push({ geometry, matrix: back ? one.matrixWorld.clone().premultiply(back) : one.matrixWorld, materials: [one.material].flat() })
+      found.push({ mesh: one, ...placedAs(one, geometry, back, flesh), materials: [one.material].flat() })
     }
     one.children.forEach(go)
   }
@@ -341,7 +344,7 @@ export function meshOf(file, part = null, alone = false) {
     }
     runs.push({ start: from, count: start - from, material })
   }
-  return { positions, normals, uvs, index, runs, looks, ...(colours ? { colours } : {}), open: Object.values(looks).some((look) => look.both), parts: file.parts.map((one) => one.name), ...(lost ? { note: `${lost.toLocaleString('en')} of its triangles ${lost === 1 ? 'is' : 'are'} left out: they have corners that are no numbers` } : {}) }
+  return { positions, normals, uvs, index, runs, looks, ...(colours ? { colours } : {}), ...(flesh ? { flesh: fleshOf(found, count, flesh) } : {}), open: Object.values(looks).some((look) => look.both), parts: file.parts.map((one) => one.name), ...(lost ? { note: `${lost.toLocaleString('en')} of its triangles ${lost === 1 ? 'is' : 'are'} left out: they have corners that are no numbers` } : {}) }
 }
 
 // paintOf is what bodies of a file are made of, as a material of a scene: { name, look }. Or null: for several, for colours

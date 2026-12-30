@@ -1,7 +1,7 @@
 // clip.js: movement: where an object is at a moment of a clip, and a clip as evenly spaced moments for files that know
 // no curves. A track is a list of keys [time, value] or [time, value, ease], in the order of their times.
 import { alike } from '../doc/fields.js'
-import { turnOf } from '../geo/vec.js'
+import { clamp, turnOf } from '../geo/vec.js'
 import { easeOf } from './ease.js'
 
 // valueAt is a track's value at a time. round says that the clip begins again at its end: a track that ends as it
@@ -77,8 +77,8 @@ export const lastKey = (clip) => Math.max(0, ...Object.values(clip.tracks).flatM
 const STEP = 1 / 30
 
 // baked is a track as moments with straight lines between them: { times, values }, turns as quaternions. A clip that
-// swings goes there and back.
-export function baked(clip, field, keys) {
+// swings goes there and back. step is how far apart they are at the most where it goes along a curve, in seconds.
+export function baked(clip, field, keys, step = STEP) {
   const round = (clip.play ?? 'loop') === 'loop'
   const times = new Set()
   keys.forEach((key, i) => {
@@ -89,15 +89,31 @@ export function baked(clip, field, keys) {
     if (key[2] === 'hold') return times.add(next[0] - Math.min(0.001, long / 2))
     // Between two keys at one speed nothing is needed, but a turn of more than a third of a round has more than one way.
     const wide = field === 'rotation' ? Math.max(...next[1].map((n, k) => Math.abs(n - key[1][k]))) : 0
-    const steps = key[2] === 'linear' ? Math.ceil(wide / 30) : Math.max(Math.ceil(long / STEP), Math.ceil(wide / 30))
-    for (let step = 1; step < steps; step++) times.add(key[0] + (long * step) / steps)
+    const steps = key[2] === 'linear' ? Math.ceil(wide / 30) : Math.max(Math.ceil(long / step), Math.ceil(wide / 30))
+    for (let i = 1; i < steps; i++) times.add(key[0] + (long * i) / steps)
   })
   const own = new Set(keys.map(([time]) => time))
-  const moments = [...times].sort((a, b) => a - b).map((time) => ({ time, value: field === 'rotation' ? turnOf(valueAt(keys, time, round)) : valueAt(keys, time, round), stays: own.has(time) }))
+  const moments = [...times].sort((a, b) => a - b).map((time) => ({ time, value: field === 'rotation' ? turnOf(valueAt(keys, time, round)) : [valueAt(keys, time, round)].flat(), stays: own.has(time) }))
   if (field === 'rotation') near(moments)
   const few = fewer(moments, field === 'rotation' ? 1e-4 : 1e-5)
   return clip.play === 'swing' ? [...few, ...few.slice(0, -1).reverse().map(({ time, value }) => ({ time: clip.length * 2 - time, value }))] : few
 }
+
+// sampled are the moments of a turn that no key says, such as that of a bone that reaches: at(seconds) is a quaternion, after
+// so many seconds of the clip.
+export function sampled(clip, at) {
+  const { length, play = 'loop' } = clip
+  const whole = play === 'swing' ? length * 2 : length
+  const count = clamp(Math.ceil(whole * PACE), 2, 7200)
+  // The very end of one that begins again is its beginning.
+  const last = play === 'once' ? whole : whole * (1 - 1e-9)
+  const moments = Array.from({ length: count + 1 }, (_, i) => ({ time: (whole * i) / count, value: at(i === count ? last : (whole * i) / count) }))
+  near(moments)
+  const few = fewer(moments, 1e-4)
+  const [first] = few
+  return few.every(({ value }) => value.every((n, k) => Math.abs(n - first.value[k]) < 1e-6)) ? [first] : few
+}
+const PACE = 60 // moments a second
 
 // near has every quaternion be the one of the two that say the same turn that is nearer to that before it.
 function near(moments) {
