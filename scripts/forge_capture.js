@@ -4,7 +4,7 @@
 //   facts()            what the page is: its title, its links, whether it asks to sign in, shows an error or nothing
 //   roll(), top()      one window further down, so that what loads late does; everything back to its start
 //   rest(keep)         movements at their end, and nothing focused unless `keep`
-//   face(), wear(to)   how the page is coloured, in a word; the class or attribute that turns it dark or light
+//   face(), dark(), wear(to)   how the page is coloured, in a word; the class or attribute that turns it dark or light
 //   gather()           every text, field and picture that may hold personal data, for forge_scrub.py to look at
 //   dress(new, base), undress()   put the harmless ones in their place; and the page's own back
 //   needs()            what the page itself cannot read: another site's stylesheet, a picture in another file
@@ -297,7 +297,7 @@
     for (const el of all(document)) if (el.localName === 'img' && el.loading === 'lazy') el.loading = 'eager'
     const el = scroller(), was = el?.scrollTop
     el?.scrollTo({ top: was + innerHeight * 0.8, behavior: 'instant' })
-    return Boolean(el) && el.scrollTop > was
+    return el && el.scrollTop > was ? el.scrollHeight : 0
   }
   const top = () => {
     for (const el of [document.scrollingElement, ...all(document, true)]) {
@@ -358,6 +358,17 @@
       out.push(cs.backgroundColor + cs.color)
     }
     return out.join('|')
+  }
+  // Whether the page stands on a dark ground: at most of a few places all over the window.
+  const dark = () => {
+    const pen = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })
+    const light = (colour) => { pen.clearRect(0, 0, 1, 1); pen.fillStyle = colour; pen.fillRect(0, 0, 1, 1); const [r, g, b, a] = pen.getImageData(0, 0, 1, 1).data; return a < 128 ? null : (r * 0.3 + g * 0.6 + b * 0.1) / 255 }
+    const bare = /dark/.test(getComputedStyle(document.documentElement).colorScheme) && !/light/.test(getComputedStyle(document.documentElement).colorScheme) ? 0 : 1
+    const spots = [0.03, 0.25, 0.5, 0.75, 0.97].flatMap((x) => [0.1, 0.5, 0.9].map((y) => {
+      for (const el of document.elementsFromPoint(innerWidth * x, innerHeight * y)) { const found = light(getComputedStyle(el).backgroundColor); if (found !== null) return found }
+      return bare
+    }))
+    return spots.filter((one) => one < 0.42).length > spots.length / 2
   }
   const DARK = /\.(dark|theme-dark|dark-mode|dark-theme|darkmode|night)(?![\w-])|\[(data-[\w-]*(?:theme|mode|scheme|appearance)[\w-]*|theme|color-scheme)\s*[~|^*]?=\s*["']?(dark|night|black)["']?\s*\]/
   // The class or attribute that the page's own rules turn dark by, the one that most of them ask for.
@@ -1598,5 +1609,5 @@
     return null
   }
 
-  return { begin, blob, fill, only, bar, says, facts, roll, top, rest, face, wear, gather, dress, undress, needs, ready, take, hints, told, ways, finish, off, differ, smaller, hovered, numbered: (n) => numbered(n)?.outerHTML }
+  return { begin, blob, fill, only, bar, says, facts, roll, top, rest, face, dark, wear, gather, dress, undress, needs, ready, take, hints, told, ways, finish, off, differ, smaller, hovered, numbered: (n) => numbered(n)?.outerHTML }
 })()

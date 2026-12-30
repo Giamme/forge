@@ -480,8 +480,11 @@ class Page(Window):
     def through(self) -> None:
         """Once down the page and back, so that what loads late is there."""
         self.run('top')
+        first = 0
         for _ in range(ROLLS):
-            if not self.run('roll'):
+            tall = self.run('roll')
+            first = first or tall
+            if not tall or tall > first * 1.7 + 2000:         # a list that never ends
                 break
             self.pause(0.15)
         self.run('top')
@@ -694,37 +697,47 @@ class Capture:
         asked = page.run('needs')
         if asked['closed'] or asked['gaps']:              # the browser looks for the texts of its sheets, and not while the page stands still
             page.texts_of_sheets()
-        for scheme in schemes:
+        if not said:
             page.call('Emulation.setEmulatedMedia', dict(features=[dict(name='prefers-color-scheme', value='light')]))
-            if light is None:
-                page.pause(0.15)
-                page.settle()
-                light = page.run('face') if len(schemes) > 1 or scheme == 'dark' else ''
-            wear = None
-            if scheme == 'dark':
-                page.call('Emulation.setEmulatedMedia', dict(features=[dict(name='prefers-color-scheme', value='dark')]))
-                page.pause(0.3)
-                page.settle()
-                page.freeze(True)
-                try:                                  # a page that asks for a class or an attribute, whatever the system says
-                    page.run('rest', hold)
-                    if page.run('face') == light:
-                        wear = 'dark'
-                        if not page.run('wear', wear) or not page.run('rest', hold) or page.run('face') == light:
-                            page.run('wear', None)
-                            self.problem(f'{screen["route"]} looks the same in the dark: only its light look was taken')
-                            self.at += 1
-                            continue
-                finally:
-                    page.freeze(False)
-            elif said and page.run('face') == light and len(schemes) == 1:
-                wear = 'light'
+            page.pause(0.15)
+        for scheme in schemes:
+            wear, face = self.dressed(page, scheme, hold) if said else (None, '')
+            if scheme == 'light':
+                light = face
+            elif light is None:
+                light = self.dressed(page, 'light', hold)[1]
+                wear, face = self.dressed(page, scheme, hold)
+            if scheme == 'dark' and face == light:
+                self.problem(f'{screen["route"]} looks the same in the dark' + (': only its light look was taken' if len(schemes) > 1 else ''))
+                if len(schemes) > 1:
+                    self.at += 1
+                    continue
             self.at += 1
             view = self.view(page, screen, scheme, wear, hold, hover, fit)
             taken.append(view)
             self.tell(at=self.at, of=of or self.of, screen=screen['id'], title=screen['title'], width=view['width'], scheme=scheme, match=view['match'])
         page.call('Emulation.setEmulatedMedia', dict(features=[]))
         return taken
+
+    def dressed(self, page, scheme: str, hold: bool) -> tuple:
+        """Ask the page for its light or its dark look. -> (the look that its class or attribute has to be set for, or None where it
+        follows the system by itself; how it is coloured then)."""
+        page.call('Emulation.setEmulatedMedia', dict(features=[dict(name='prefers-color-scheme', value=scheme)]))
+        page.pause(0.3)
+        page.settle()
+        page.freeze(True)
+        try:
+            page.run('rest', hold)
+            face, wear = page.run('face'), None
+            if page.run('dark') != (scheme == 'dark') and page.run('wear', scheme):
+                page.run('rest', hold)
+                worn = page.run('face')
+                face, wear = (worn, scheme) if worn != face else (face, None)
+            page.run('wear', None)
+            page.run('undress')
+            return wear, face
+        finally:
+            page.freeze(False)
 
     def view(self, page, screen: dict, scheme: str, wear, hold: bool, hover: bool, fit: bool) -> dict:
         marker = f'{page.width}-{scheme}'

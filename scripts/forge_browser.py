@@ -226,7 +226,7 @@ class Browser:
             shutil.rmtree(self.home, ignore_errors=True)
             raise Unseen(f'{path} did not start: {error}') from None
         try:
-            self.wire = self.connect(path, time.monotonic() + 30)
+            self.wire = self.connect(path, time.monotonic() + 60)
         except BaseException:
             self.close()
             raise
