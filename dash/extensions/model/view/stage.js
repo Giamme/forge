@@ -2,8 +2,9 @@
 // alone when all is still. A hand on it turns the eye, picks and moves things (hands.js); what lies over it (over.js)
 // is drawn with it.
 import { placeIn } from '../anim/clip.js'
+import { rootOf } from '../anim/figure.js'
 import { filled } from '../doc/fields.js'
-import { CAMERA, EMPTY } from '../doc/scene.js'
+import { CAMERA, EMPTY, find } from '../doc/scene.js'
 import { Builder } from '../geo/build.js'
 import { RAD, SAME, anglesOf, clamp, inverse, isNothing, partsOf, product, rounded } from '../geo/vec.js'
 import { Vector3 } from '../vendor/three.js'
@@ -21,6 +22,13 @@ const EDGE = 8 // px that something has to be off the view's edge to be in it
 // is still gets no finer.
 const SLUGGISH = 70
 const SLOW = 250
+
+// boned are the skeletons that are shown, by their innermost bones, and the bones that are picked: those of a picked bone
+// and of a picked body that bends.
+function boned({ scene, picked }) {
+  const own = picked.map((name) => find(scene, name)?.object).filter((one) => one && (one.bone || one.skin))
+  return [own.length ? [...new Set(own.map(({ name }) => rootOf(scene, name)).filter(Boolean))] : null, own.filter(({ bone }) => bone).map(({ name }) => name)]
+}
 
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -267,6 +275,7 @@ export class Stage {
     }
     world.pose(studio.pose)
     world.ghost(studio.picked) // the parts of joins, which are no bodies of their own in the picture
+    world.skeleton(...boned(studio))
   }
 
   // draw makes the picture anew, at half the size if it is a small one.
@@ -300,7 +309,8 @@ export class Stage {
   mark() {
     const { painter, world, studio } = this
     this.marked = false
-    if (world.ghost(studio.picked) || (painter && !painter.mark(world, this.options()))) return this.draw(this.slow)
+    const bones = world.skeleton(...boned(studio))
+    if (world.ghost(studio.picked) || bones || (painter && !painter.mark(world, this.options()))) return this.draw(this.slow)
     this.over.draw()
   }
 

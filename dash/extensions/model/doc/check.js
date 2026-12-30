@@ -214,7 +214,8 @@ function flying(scene) {
 // that come from films end a picture short of where they began.
 function jumps(field, keys, length) {
   const turns = field === 'rotation'
-  const [first, last, before] = [keys[0][1], keys[keys.length - 1][1], valueAt(keys, Math.max(0, length - PICTURE))]
+  // How much there is of a form is one number.
+  const [first, last, before] = [keys[0][1], keys[keys.length - 1][1], valueAt(keys, Math.max(0, length - PICTURE))].map((value) => [value].flat())
   return first.some((n, k) => {
     const off = turns ? ((((n - last[k]) % 360) + 540) % 360) - 180 : n - last[k]
     const pace = last[k] - before[k]

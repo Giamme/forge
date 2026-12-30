@@ -7,7 +7,7 @@ import { poseOf } from '../anim/pose.js'
 import { Doc } from '../doc/doc.js'
 import { change, outermost, setKey } from '../doc/edit.js'
 import { FILES, Library, baseOf } from '../doc/library.js'
-import { atRest, filesOf, find, trackOf, walk } from '../doc/scene.js'
+import { atRest, filesOf, find, trackOf, walk, withRest } from '../doc/scene.js'
 import { Steps } from '../doc/steps.js'
 import { Bench } from '../geo/bench.js'
 import { Builder } from '../geo/build.js'
@@ -407,7 +407,7 @@ export class Studio {
     const still = {}
     for (const [field, value] of Object.entries(fields)) {
       if (this.moves(name, field)) next = setKey(next, this.clip, name, field, placeIn(next.clips[this.clip], this.time), value)
-      else still[field] = value
+      else Object.assign(still, withRest({ ...find(next, name).object, ...still }, field, value))
     }
     return Object.keys(still).length ? change(next, name, still) : next
   }

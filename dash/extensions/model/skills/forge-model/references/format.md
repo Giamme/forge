@@ -290,6 +290,7 @@ A choice says which faces, edges or points: { "facing": "up" }, { "near": [0, 1,
 forms are what a body can turn into: { "smile": { "value": 0, "modifiers": […] } }, where modifiers only move its points. A clip moves how much there is of one: "form smile": [[0, 0], [1, 1]].
 
 - `value` (a number, from -2 to 2; when left out 0): how much of it there is at rest: 0 none, 1 all
+- `from` (a text): of a body out of a 3D file, which form of the file it is
 
 ## Sculpt
 
@@ -302,10 +303,47 @@ Brushes:
 A bone is a group with a tip: { "name": "Upper arm", "bone": [0, -0.3, 0], "position": […], "children": [ the next bone ] }. It turns about its own place, and a clip moves it as any other object. A body with a skin bends with bones.
 
 - `bone` ([x, y, z] in metres): where its tip is, from its own place: that makes a group a bone
+- `reach` ({ to, bones, tip, pole, turn, weight }): has it come to a place, by turning the bones above it: a hand on a cup, a foot that stays where it is put. A clip moves how much of that there is: "reach": [[0, 0], [1, 1]]
+  - `to` (the name of an object, or [x, y, z] in the scene; needed): where to: the name of an object, whose own place is meant, or a place in the scene. A group with nothing in it does, and a clip can move it
+  - `bones` (a whole number, from 1 to 24; when left out 2): how many bones turn for it: 2 for an arm or a leg
+  - `tip` (true or false; when left out false): its tip comes there and it turns itself as well, as the last of them; else it is its own place that does: the wrist of a hand
+  - `pole` (the name of an object, or [x, y, z] in the scene): what the elbow or the knee points to: an object, or a place in the scene. Left out, it bends as it is bent at rest
+  - `turn` (along | keep | take; when left out along): how it is turned itself then: along goes with the bone above it, keep leaves it turned in the scene as it was, as a foot on the ground, take turns it as what it reaches for
+  - `weight` (0 to 1; when left out 1): how much of it there is where no clip says it
+- `aim` ({ at, front, most, weight }): has it look at something: a head, an eye, a gun
+  - `at` (the name of an object, or [x, y, z] in the scene; needed): the name of an object, or a place in the scene
+  - `front` (up, down, left, right, front, back, or [x, y, z]; when left out front): which side of it looks there, as it stands in the scene at rest
+  - `most` (degrees, from 1 to 180; when left out 180): how far it turns for it at most
+  - `weight` (0 to 1; when left out 1): how much of it there is where no clip says it
+- `copy` ({ of, part, axis }): follows the turn of another bone by a part of it: a bone that spreads a twist, an eye that goes with the other
+  - `of` (the name of an object; needed): the bone that it follows
+  - `part` (a number, from -4 to 4; when left out 0.5): how much of its turn; below 0 the other way
+  - `axis` (x | y | z | along): only what of that turn is about this axis of the bone; along is about the bone itself, its twist
+- `limits` ({ low, high }): how far it may turn from how it stands at rest, whatever a clip or a reach wants
+  - `low` ([x, y, z] in degrees; when left out [-180,-180,-180]): the least about x, y and z
+  - `high` ([x, y, z] in degrees; when left out [180,180,180]): the most: a knee that only bends has low [0, 0, 0] and high [150, 0, 0]
+- `spring` ({ speed, calm, hang }): it and the bones that hang on it lag behind what moves them and swing: a tail, hair, an ear, an antenna
+  - `speed` (a number, from 0.1 to 12; when left out 2): how often it swings in a second: 1 is long and heavy, 2 a tail, 4 an ear, 8 a stiff antenna
+  - `calm` (0 to 1; when left out 0.3): how soon it comes to rest: 0 swings on for long, 1 does not swing at all
+  - `hang` (0 to 1; when left out 0): how much it hangs down from its place at rest
 
 skin, on a body:
 
-- `bones` (a name, or a list): the bones it goes along with: a name stands for that bone and all that hang on it
+- `bones` (a name, or a list; needed): the bones it goes along with: a name stands for that bone and all that hang on it
+- `without` (a name, or a list): bones of those that hold nothing of it
+- `smooth` (a number, to 6; when left out 1): how far a bend spreads about a joint: 0 is a hinge, 1 flesh, 3 rubber
+- `strength` (a list of { bone, by }): bones that take more or less than is theirs by their place
+  - `bone` (the name of an object; needed): the bone
+  - `by` (a number, from 0.05 to 20; when left out 1): above 1 it reaches further, below 1 less far
+- `rigid` (a list of { select, bone }): parts that one bone holds alone, so that they never bend: a helmet, teeth, a buckle
+  - `select` (a choice: see guide mesh; needed): which part
+  - `bone` (the name of an object; needed): the bone
+- `adjust` (a list of { select, bone, how, value }): corrections, one after the other
+  - `select` (a choice: see guide mesh; needed): which points; soft lets it fade out
+  - `bone` (the name of an object; needed): the bone
+  - `how` (add | less | replace; when left out add): add gives the bone more hold there, less takes some away, replace has it be just so much
+  - `value` (0 to 1; when left out 1): how much, 1 is all
+- `from` (file): the weights are those of its 3D file, and bones are the bones as they come there, one by one
 
 ## Materials
 

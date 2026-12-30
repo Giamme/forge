@@ -320,10 +320,11 @@ export class World {
 
   // skeleton shows bones, thin, over all else: all of them for true, or those of some names with all that hang on them, and
   // the picked ones in another colour. null shows none; nothing at all leaves what is shown and puts it where it stands
-  // now. It says whether there are any, or were.
+  // now. It says whether that is another picture for it.
   skeleton(names = this.boned?.names ?? null, picked = this.boned?.picked ?? []) {
     const had = Boolean(this.boned?.mesh.parent)
     if (!names && !had) return false
+    const before = JSON.stringify([this.boned?.names, this.boned?.picked])
     this.boned ??= { mesh: Object.assign(new Mesh(new BufferGeometry(), new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.92, depthTest: false, depthWrite: false })), { renderOrder: 6, frustumCulled: false, raycast: () => {} }) }
     Object.assign(this.boned, { names, picked })
     const list = []
@@ -343,7 +344,7 @@ export class World {
     mesh.geometry = bonesForm(list)
     if (list.length && !mesh.parent) this.three.add(mesh)
     else if (!list.length) mesh.removeFromParent()
-    return had || list.length > 0
+    return (had || list.length > 0) && JSON.stringify([names, picked]) !== before
   }
 
   objectOf(name) {

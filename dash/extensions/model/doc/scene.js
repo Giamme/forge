@@ -358,6 +358,14 @@ export function atRest(object, field) {
   return own ?? trackOf(field).of
 }
 
+// withRest are the fields that an object is given for that to be another value.
+export function withRest(object, field, value) {
+  if (TRACKS[field]) return { [field]: value }
+  const form = formOf(field)
+  if (form) return { forms: { ...object.forms, [form]: { ...object.forms?.[form], value } } }
+  return { [field]: { ...object[field], weight: value } }
+}
+
 // tracksIn are the fields that some tracks have, in the order in which they are told.
 export const tracksIn = (tracks) => [...Object.keys(TRACKS), ...Object.keys(tracks).filter((field) => !TRACKS[field])].filter((field) => tracks[field])
 

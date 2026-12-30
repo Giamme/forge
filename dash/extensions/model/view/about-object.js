@@ -5,11 +5,12 @@ import { placeIn } from '../anim/clip.js'
 import { change, track } from '../doc/edit.js'
 import { alike, filled } from '../doc/fields.js'
 import { baseOf } from '../doc/library.js'
-import { FILE, JOIN, LIGHTS, REPEAT, SIDES, fieldsOf, find, kindOf } from '../doc/scene.js'
+import { FILE, FORM, JOIN, LIGHTS, REPEAT, SIDES, fieldsOf, find, kindOf } from '../doc/scene.js'
 import { CHANGES } from '../geo/change.js'
 import { JOINS } from '../geo/join.js'
 import { SHAPES } from '../geo/shapes.js'
-import { round } from '../geo/vec.js'
+import { length, round } from '../geo/vec.js'
+import { BONE } from '../rig/fields.js'
 import { canUnpack, command, lined, spread } from './commands.js'
 import { choice, control, labelOf, number, row, text, three } from './fields.js'
 import { Outline } from './outline.js'
@@ -42,9 +43,10 @@ export class AboutObject {
     const all = (test) => objects.every(test)
     const bodies = all((o) => ['shape', 'join', 'group', 'file'].includes(kindOf(o)))
     return html`${this.place(objects)}
-      ${one ? { shape: () => this.shape(first), light: () => this.light(first), camera: () => this.camera(first), file: () => this.file(first), join: () => this.join(first), group: () => this.group(first) }[kind]() : this.several(objects)}
+      ${one ? { shape: () => this.shape(first), light: () => this.light(first), camera: () => this.camera(first), file: () => this.file(first), join: () => this.join(first), group: () => this.group(first), bone: () => this.bone(first) }[kind]() : this.several(objects)}
       ${bodies ? this.look.ofObjects(objects) : nothing}
       ${one && kind === 'shape' ? this.changes(first) : nothing}
+      ${one && (first.forms || first.skin) ? this.bends(first) : nothing}
       ${one && bodies ? this.copies(first) : nothing}
       ${one ? this.note(first) : nothing}`
   }
@@ -274,6 +276,38 @@ export class AboutObject {
           ${Object.entries(fields).map(([key, field]) => row(labelOf(key), control(field, { name: key, value: has[key], disabled: readOnly, of: `${object.name} ${i}`, set: (value, now) => put(list.with(i, tidy(fields, { ...one, [key]: value })), label, now) }), field.about))}
         </div>`
       })}
+    </section>`
+  }
+
+  // bends are the forms of a body, each with how much there is of it now, and the bones it goes along with.
+  bends(object) {
+    const { studio } = this
+    const forms = Object.keys(object.forms ?? {})
+    const made = studio.builder.of(object, studio.scene)
+    return html`<section class="fd-section"><h3>${forms.length ? 'Forms' : 'Skin'}</h3>
+      ${forms.map((name) => {
+        const field = `form ${name}`
+        const set = (value, now) => studio.edit(`${name} of ${object.name}`, (scene) => studio.placed(scene, object.name, { [field]: value }), { live: now })
+        return html`<div class="field keyed"><span class="name">${name}</span><div class="value">${control({ ...FORM.value, min: 0, max: 1 }, { name, value: studio.at(object.name, field), disabled: studio.readOnly, of: object.name, set })}</div>${this.key([object], field)}</div>`
+      })}
+      ${object.skin ? html`<p class="fd-caption">It bends with ${made.skin ? `${made.skin.bones.length} bones` : 'bones'} of ${object.skin.bones[0]}.</p>` : nothing}
+    </section>`
+  }
+
+  // bone says what a bone does by itself, and how much of its reach and its aim there is now.
+  bone(object) {
+    const { studio } = this
+    const spot = (one) => (Array.isArray(one) ? `[${one.map((n) => round(n, 3)).join(', ')}]` : one)
+    const says = [
+      object.reach && `It reaches for ${spot(object.reach.to)}.`,
+      object.aim && `It looks at ${spot(object.aim.at)}.`,
+      object.copy && `It follows the turn of ${object.copy.of} by ${round((object.copy.part ?? 0.5) * 100, 1)} %.`,
+      object.limits && 'It turns only so far.',
+      object.spring && 'It lags behind and swings.',
+    ].filter(Boolean)
+    return html`<section class="fd-section"><h3>Bone</h3>
+      ${['reach', 'aim'].filter((field) => object[field]).map((field) => html`<div class="field keyed"><span class="name">${labelOf(field)}</span><div class="value">${control(BONE[field].fields.weight, { name: field, value: studio.at(object.name, field), disabled: studio.readOnly, of: object.name, set: (value, now) => studio.edit(`${labelOf(field)} of ${object.name}`, (scene) => studio.placed(scene, object.name, { [field]: value }), { live: now }) })}</div>${this.key([object], field)}</div>`)}
+      <p class="fd-caption">${says.join(' ') || `${round(length(object.bone), 3)} m long. Bodies that have it in their skin bend with it.`}</p>
     </section>`
   }
 
