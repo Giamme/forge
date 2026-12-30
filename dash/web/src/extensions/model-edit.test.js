@@ -372,6 +372,14 @@ describe('two bodies', () => {
     solid(joining(box(), box(), [1, 1, 1], { kind: 'boolean', with: 'B' }, { kind: 'bevel', select: { sharp: 30 }, width: 0.1, steps: 3 }))
   })
 
+  it('stays sound where the two touch along an edge only', () => {
+    const { volume } = solid(joining(box(), box(), [2, 2, 0], { kind: 'boolean', with: 'B', how: 'union' }), { doubles: false })
+    expect(volume).toBeCloseTo(16, 5)
+    // Two halves that a cut leaves with one edge of the body between them.
+    const cut = joining(joining(box(), box(), [1, 1, 0], { kind: 'boolean', with: 'B' }), box(), [-1, -1, 0], { kind: 'boolean', with: 'B' })
+    expect(solid(cut, { doubles: false }).volume).toBeCloseTo(4, 5)
+  })
+
   it('says so when they do not meet', () => {
     expect(() => joining(box(), box(), [5, 0, 0], { kind: 'boolean', with: 'B' })).toThrow('B does not reach into it')
   })

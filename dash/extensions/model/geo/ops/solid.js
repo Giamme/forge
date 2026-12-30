@@ -101,15 +101,19 @@ function restored(of, guests, out, first, { how, name }) {
     }
   }
   const at = (v) => [0, 1, 2].map((k) => out.vertProperties[v * out.numProp + k])
-  // A point that was there before is that one again.
+  // A point that was there before is that one again, but for one corner only: where a surface touches itself Manifold has two
+  // in one place, and as one point they would have more than two faces at an edge.
   const known = new Map()
+  const taken = new Set()
   for (const { body, f, list } of groups.values()) {
     if (body !== 0) continue
     for (const three of list) for (const v of three) {
       if (known.has(v)) continue
       const p = at(v)
-      const old = of.faces[f].find((i) => distance(pointOf(of.points, i), p) < size * 3e-7)
-      if (old !== undefined) known.set(v, old)
+      const old = of.faces[f].find((i) => !taken.has(i) && distance(pointOf(of.points, i), p) < size * 3e-7)
+      if (old === undefined) continue
+      known.set(v, old)
+      taken.add(old)
     }
   }
   const exact = [0, 1, 2].map((k) => new Map(Array.from({ length: of.points.length / 3 }, (_, i) => [Math.fround(of.points[i * 3 + k]), of.points[i * 3 + k]])))
