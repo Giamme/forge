@@ -11,7 +11,7 @@ import { classes, elements, value, walk } from './markup.js'
 import { limitOf, narrower } from './reach.js'
 import { classesIn, classText, drawnIn, isGround, isPlainName } from './selector.js'
 import { addRule, envOf, hides, inRule, isMine, matches, nameOwn, onElement, partOf, plain, ruleIn, rulesOf, said, saidOf, selectorOf, sets, spotIn, strong, styleOf, wrapOf } from './style.js'
-import { catalogue } from './utility.js'
+import { catalogue, wordFor } from './utility.js'
 
 const conditionsOf = aroundOf
 // isHere says that a rule holds at no width that a change leaves alone, where there are such.
@@ -228,7 +228,7 @@ function freshClass(draft, view, key) {
   const was = view.page.node(key)
   const now = draft.page(view.file).node(key)
   const had = was ? classes(was) : []
-  return classes(now).find((name) => !had.includes(name)) ?? nameOwn(draft, view.file, key, classFor(was ? view.page : draft.page(view.file), was ?? now))
+  return classes(now).find((name) => !had.includes(name)) ?? nameOwn(draft, view.file, key, wordFor(view, had, now.tag, classFor(was ? view.page : draft.page(view.file), was ?? now)))
 }
 
 // takes is the stylesheet that new rules of a page go to, {path, node}: its own <style>, or components.css for the page of a

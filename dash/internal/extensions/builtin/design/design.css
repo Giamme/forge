@@ -1318,7 +1318,8 @@ button.paint-open:hover {
   cursor: var(--fd-hand, pointer);
 }
 .class-list > [aria-selected="true"] {
-  background: var(--fd-key);
+  background: var(--fd-module-2);
+  box-shadow: inset 0 0 0 1px var(--fd-rule-2);
   color: var(--fd-ink-strong);
 }
 .class-list > [role="option"] > span {

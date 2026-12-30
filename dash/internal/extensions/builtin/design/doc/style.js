@@ -13,7 +13,7 @@ import { classes, cut, elements, insert, setAttr, unit, value, walk } from './ma
 import { isTighter, limitOf, sameLimit } from './reach.js'
 import { classesIn, classNamed, classText, classWords, isPlainName, stateIn } from './selector.js'
 import { paints, tokensOf } from './tokens.js'
-import { isUtility, nameFor } from './utility.js'
+import { isUtility, nameFor, wordFor } from './utility.js'
 import { asBase, elsewhere, forEverySize, heavier, offTag, setWithin, tiers, widened } from './within.js'
 
 export { selectorOf }
@@ -113,11 +113,11 @@ export const stateOf = stateIn
 // sets is what a rule says of a property: {decl, value}, through a shorthand or not; null when nothing. isPicture tells
 // the tokens that are a gradient or a picture from the colours (paints of tokens.js).
 export function sets(rule, name, isPicture) {
-  const names = [name, ...css.covers(name)]
+  const names = [name, ...css.covers(name), ...(/^(--|direction$|unicode-bidi$)/.test(name) ? [] : ['all'])]
   const those = rule.items.filter((item) => item.kind === 'decl' && names.includes(item.name))
   const decl = those.findLast((item) => item.important) ?? those.at(-1)
   if (!decl) return null
-  const said = decl.name === name ? decl.value : css.expand(decl.name, decl.value, isPicture)[name]
+  const said = decl.name === name || decl.name === 'all' ? decl.value : css.expand(decl.name, decl.value, isPicture)[name]
   return said === undefined ? null : { decl, value: said }
 }
 
@@ -175,6 +175,8 @@ function put(text, rule, name, value, isPicture, isExact = false) {
   if (to === null) return [...edits, ...css.dropDecl(text, rule, name), ...covers.flatMap((item) => leave(text, rule, item, name, isPicture))]
   if (css.declOf(rule, name)) return [...edits, ...css.setDecl(text, rule, name, to)]
   const cover = covers.at(-1)
+  // The same side by the way of the text, margin-block-start.
+  if (cover && Object.keys(css.expand(cover.name, cover.value)).join() === name) return css.setDecl(text, rule, cover.name, to)
   const important = !!cover?.important
   const plain = to.replace(/\s*!\s*important$/i, '')
   // One side alone that is important says so by itself.
@@ -643,7 +645,7 @@ export function ownRule(draft, view, key, values, { name = null, state = null, r
   const isPlain = ({ sheet, selector }) => (sheet.path ? /^[^,:&]+$/ : /^\.(?:[\w-]|\\.)+$/).test(selector)
   const unlike = (part ? rulesOf(Object.create(view, { part: { value: null } }), key) : rules).findLast((entry) => entry.own && !entry.inline && !entry.state && isPlain(entry))
   const node = view.page.node(key)
-  const base = unlike?.selector ?? classText(isMade(view, key) ? marked(draft, nameIn(view.file)) : nameOwn(draft, view.file, key, name ?? nameFor(view, classes(node)) ?? node.tag))
+  const base = unlike?.selector ?? classText(isMade(view, key) ? marked(draft, nameIn(view.file)) : nameOwn(draft, view.file, key, wordFor(view, classes(node), node.tag, name ?? nameFor(view, classes(node)) ?? node.tag)))
   // The tag would win over it in any state: what it says of that goes to a rule for the element as it is.
   const inline = state && rules.find((entry) => entry.inline)
   const onTag = inline ? Object.keys(values).filter((one) => sets(inline.rule, one)) : []

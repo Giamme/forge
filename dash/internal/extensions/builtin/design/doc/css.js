@@ -284,6 +284,21 @@ export const FIRST = {
 }
 const LAYERED = Object.keys(FIRST).slice(1).map((name) => name.slice(11)) // image, position, size and so on, of each layer
 const ALIAS = /^var\([^()]*\)$/
+const WIDE = /^(inherit|initial|unset|revert|revert-layer)$/i // words that mean the same for all that a shorthand sets
+// Words that say a side by the way that the text goes, as the frames of a board have it: from the left, and down.
+const FLOWS = { 'block-start': 'top', 'block-end': 'bottom', 'inline-start': 'left', 'inline-end': 'right' }
+const FLOWN = {
+  'inline-size': 'width',
+  'block-size': 'height',
+  ...Object.fromEntries(['min', 'max'].flatMap((most) => [[`${most}-inline-size`, `${most}-width`], [`${most}-block-size`, `${most}-height`]])),
+  ...Object.fromEntries(Object.entries(FLOWS).flatMap(([flow, side]) => [[`padding-${flow}`, `padding-${side}`], [`margin-${flow}`, `margin-${side}`], [`inset-${flow}`, side], ...['width', 'style', 'color'].map((part) => [`border-${flow}-${part}`, `border-${side}-${part}`])])),
+  'border-start-start-radius': 'border-top-left-radius',
+  'border-start-end-radius': 'border-top-right-radius',
+  'border-end-end-radius': 'border-bottom-right-radius',
+  'border-end-start-radius': 'border-bottom-left-radius',
+}
+const FLOWING = Object.fromEntries(Object.entries(FLOWN).map(([flow, name]) => [name, flow]))
+const FONT = ['font-size', 'line-height', 'font-family', 'font-weight', 'font-style']
 const PICTURE = /^(url|image|image-set|-webkit-image-set|cross-fade|element|paint|[\w-]*gradient)\(/i
 
 // layerOf reads one layer of a background: what each of LAYERED is there, where the layer says it, and its colour. null
@@ -349,13 +364,23 @@ function backgroundText(all) {
 // expand gives what a declaration says of each longhand it sets: padding: 4px 8px says four things. isPicture says
 // whether a lone var() is a gradient or a picture.
 export function expand(name, value, isPicture) {
+  if (WIDE.test(value) && !WIDE.test(name)) {
+    const names = Object.keys(expand(name, name === 'font' ? '1px x' : '0', isPicture))
+    return Object.fromEntries(names.map((one) => [one, value]))
+  }
+  if (name in FLOWN) return { [FLOWN[name]]: value }
   const parts = split(value, ' ')
   const sides = (make) => Object.fromEntries(SIDES.map((side, i) => [make(side), four(parts)[i]]))
-  const box = /^(padding|margin)(?:-(block|inline))?$/.exec(name)
-  if (box && !box[2]) return sides((side) => `${box[1]}-${side}`)
-  if (box) {
-    const [a, b] = box[2] === 'block' ? ['top', 'bottom'] : ['left', 'right']
-    return { [`${box[1]}-${a}`]: parts[0], [`${box[1]}-${b}`]: parts[1] ?? parts[0] }
+  const line = /^border-(block|inline)(?:-(start|end))?(?:-(width|style|color))?$/.exec(name)
+  if (line) {
+    const flows = line[2] ? [line[2]] : ['start', 'end']
+    return Object.assign({}, ...flows.map((flow, i) => expand(`border-${FLOWS[`${line[1]}-${flow}`]}${line[3] ? `-${line[3]}` : ''}`, line[3] ? (parts[i] ?? parts[0]) : value)))
+  }
+  const box = /^(padding|margin|inset)(?:-(block|inline))?$/.exec(name)
+  if (box && !box[2] && box[1] !== 'inset') return sides((side) => `${box[1]}-${side}`)
+  if (box?.[2]) {
+    const [a, b] = (box[2] === 'block' ? ['top', 'bottom'] : ['left', 'right']).map((side) => (box[1] === 'inset' ? side : `${box[1]}-${side}`))
+    return { [a]: parts[0], [b]: parts[1] ?? parts[0] }
   }
   if (name === 'inset') return sides((side) => side)
   if (name === 'border-radius' && !value.includes('/')) return Object.fromEntries(CORNERS.map((corner, i) => [`border-${corner}-radius`, four(parts)[i]]))
@@ -383,22 +408,34 @@ export function expand(name, value, isPicture) {
     return { 'flex-grow': numbers[0] ?? '1', 'flex-shrink': numbers[1] ?? '1', 'flex-basis': parts.find((p) => !/^[\d.]+$/.test(p)) ?? '0%' }
   }
   if (name === 'font') {
-    const m = /^(.*?)\s*((?:[\d.]+[a-z%]+)|var\([^)]*\)|calc\(.*?\)|small|medium|large)(?:\s*\/\s*([^\s]+))?\s+([^/].*)$/s.exec(value)
-    if (!m) return { font: value }
-    const weightOf = split(m[1], ' ').find((p) => /^(\d{3}|bold|bolder|lighter)$/.test(p))
-    return { 'font-size': m[2], 'line-height': m[3] ?? 'normal', 'font-family': m[4], 'font-weight': weightOf ?? '400', 'font-style': /\bitalic\b/.test(m[1]) ? 'italic' : 'normal' }
+    const [before, ...after] = split(value, '/')
+    const words = split(before, ' ')
+    // The size is the last word before the slash, or where there is none the first that is one.
+    const at = after.length ? words.length - 1 : words.findIndex((word) => /^([\d.]+[a-z%]+|var\(.*\)|(calc|min|max|clamp)\(.*\)|(xx?-)?(small|large)|xxx-large|medium|smaller|larger)$/i.test(word))
+    const rest = after.length ? split(after.join('/'), ' ') : ['normal', ...words.slice(at + 1)]
+    // A text style of the board, font: var(--type-title), says all of them.
+    if (at < 0 || rest.length < 2) return ALIAS.test(value) ? Object.fromEntries(FONT.map((one) => [one, value])) : { font: value }
+    const lead = words.slice(0, at)
+    return { 'font-size': words[at], 'line-height': rest[0], 'font-family': rest.slice(1).join(' '), 'font-weight': lead.find((p) => /^(\d{3}|bold|bolder|lighter)$/.test(p)) ?? '400', 'font-style': lead.includes('italic') ? 'italic' : 'normal' }
   }
   return { [name]: value }
 }
 
-// covers are the shorthands that set a longhand, the nearest first.
+// covers are the shorthands that set a longhand, the nearest first, and before them what says the same by the way of the text.
 export function covers(name) {
-  const m = /^(padding|margin)-(top|right|bottom|left)$/.exec(name)
-  if (m) return [`${m[1]}-${/top|bottom/.test(m[2]) ? 'block' : 'inline'}`, m[1]]
-  if (SIDES.includes(name)) return ['inset']
-  if (/^border-.*-radius$/.test(name)) return ['border-radius']
+  const flow = FLOWING[name]
+  const m = /^(padding|margin)-(?:(top|right|bottom|left)|(block|inline)(-start|-end)?)$/.exec(name)
+  if (m) return [...(flow ? [flow] : []), ...(m[2] ? [`${m[1]}-${/top|bottom/.test(m[2]) ? 'block' : 'inline'}`] : m[4] ? [`${m[1]}-${m[3]}`] : []), m[1]]
+  if (SIDES.includes(name)) return [flow, `inset-${/top|bottom/.test(name) ? 'block' : 'inline'}`, 'inset']
+  if (/^inset-(block|inline)(-start|-end)?$/.test(name)) return [...(/(start|end)$/.test(name) ? [name.replace(/-\w+$/, '')] : []), 'inset']
+  if (/^border-.*-radius$/.test(name)) return [...(flow ? [flow] : []), 'border-radius']
   const b = /^border-(top|right|bottom|left)-(width|style|color)$/.exec(name)
-  if (b) return [`border-${b[2]}`, `border-${b[1]}`, 'border']
+  if (b) {
+    const way = /top|bottom/.test(b[1]) ? 'block' : 'inline'
+    return [flow, `border-${way}-${b[2]}`, flow.replace(/-\w+$/, ''), `border-${way}`, `border-${b[2]}`, `border-${b[1]}`, 'border']
+  }
+  if (/^border-(block|inline)(-start|-end)?(-width|-style|-color)?$/.test(name)) return ['border']
+  if (flow) return [flow]
   if (name === 'row-gap' || name === 'column-gap') return ['gap', 'grid-gap']
   if (name in FIRST) return ['background']
   const p = /^(?:align|justify)-(items|content|self)$/.exec(name)
@@ -433,6 +470,8 @@ export function merge(name, value, change, isPicture) {
 export function without(name, value, gone, isPicture) {
   const text = name === 'background' && merge(name, value, { [gone]: FIRST[gone] }, isPicture)
   if (text) return text === 'none' ? {} : { [name]: text }
+  // What a text style of the board says is one word.
+  if (name === 'font' && ALIAS.test(value)) return { [name]: value }
   const all = expand(name, value, isPicture)
   delete all[gone]
   if (name !== 'font' || !/^font-(style|weight)$/.test(gone)) return all

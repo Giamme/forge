@@ -4,7 +4,7 @@
 import { html, live, nothing } from '../~kit/html.js'
 import { classes } from '../doc/markup.js'
 import { setClasses } from '../doc/style.js'
-import { catalogue, offered, saysOf } from '../doc/utility.js'
+import { alikes, catalogue, offered, saysOf } from '../doc/utility.js'
 import { lengthOn, plainly } from '../doc/wearing.js'
 
 const LIST = 'class-list'
@@ -117,6 +117,7 @@ export class Classes {
   swap(name, chip) {
     this.shut()
     Object.assign(this, { old: name, text: name, open: true })
+    this.studio.draw()
     this.studio.now()
     const field = chip.closest('.classes').querySelector('input')
     field.focus()
@@ -135,6 +136,10 @@ export class Classes {
     const shows = this.shows(first)
     const likes = this.old ?? (this.text && all.has(this.text.trim()) ? this.text.trim() : null)
     this.list = this.open ? offered(first.view, this.text, { like: likes, worn: names }) : []
+    // The one that is to be swapped stands among those of its kind, and the keys go on from there.
+    const isAll = this.old && this.text === this.old
+    if (isAll) this.list = alikes(first.view, this.old).map((name) => ({ name, isKin: true }))
+    if (isAll && this.i < 0) this.i = this.list.findIndex(({ name }) => name === this.old)
     if (likes && !this.old && this.open && !names.includes(likes)) this.list.unshift({ name: likes, isKin: true })
     const says = (name) => (all.has(name) ? saysOf(all.get(name), shows) : 'No rule of this page speaks of it')
     const chip = (name) => {

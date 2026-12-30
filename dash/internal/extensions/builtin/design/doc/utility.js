@@ -1,6 +1,7 @@
 // utility.js: the classes that a page's stylesheets have: what each says, and when. On a page that is dressed by utility classes,
 // as Tailwind makes them, a class says one small thing of whatever wears it, p-6 the space within: such a rule is nobody's own,
 // and another one of its kind says another amount (wearing.js).
+import { slug } from './board.js'
 import { layersOf, sayersOf } from './cascade.js'
 import * as css from './css.js'
 import { classesIn, classText, compounds, isPlainName } from './selector.js'
@@ -134,6 +135,10 @@ export function saysOf(one, shows = (value) => value) {
 // nameFor is a class of an element that says what it is, for one of its own to be named after: no utility, and one that needs no
 // escape; null for none.
 export const nameFor = (view, names) => names.find((name) => isPlainName(name) && !(view && catalogue(view).get(name)?.isUtility)) ?? null
+// wordFor is a name for something, unless it is that only by a utility class that it wears, as mt-4 for one with a margin: then it
+// goes by its tag.
+export const wordFor = (view, names, tag, word) => (names.some((name) => catalogue(view).get(name)?.isUtility && [name, slug(name, 24)].includes(word)) ? tag : word)
+
 // isMark says that a class can stand for one thing alone: a name as a person gives one, and no utility of a sheet of the board.
 export function isMark(from, name) {
   const board = from.board ?? from

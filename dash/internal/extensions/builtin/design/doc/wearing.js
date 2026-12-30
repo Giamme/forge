@@ -43,7 +43,7 @@ export function wear(draft, view, key, values, { rules, state = null }) {
   const has = names.flatMap((name) => (all.get(name)?.isUtility && all.get(name).says.length === 1 ? [{ name, ...all.get(name).says[0] }] : []))
   if (partOf(view, key) || !has.length) return values
   const want = new Map() // a single property -> what it is to say, null for nothing
-  for (const [name, to] of Object.entries(values)) for (const [one, says] of Object.entries(to === null ? css.expand(name, '0') : css.expand(name, to))) want.set(one, to === null ? null : says)
+  for (const [name, to] of Object.entries(values)) for (const [one, says] of Object.entries(to === null ? css.expand(name, 'inherit') : css.expand(name, to))) want.set(one, to === null ? null : says)
   if ([...want.values()].some((to) => /!\s*important$/i.test(to ?? ''))) return values
   const inSheets = rules.filter((entry) => !entry.inline)
   const wornBy = (entry) => has.find((one) => entry && one.sayer.item === entry.rule)
@@ -115,7 +115,7 @@ export function wear(draft, view, key, values, { rules, state = null }) {
   // A word on the tag would hide what the class says.
   if (!state && value(view.page.node(key), 'style') !== null) onElement(draft, view.file, key, Object.fromEntries([...want.keys()].filter((name) => !left.has(name)).map((name) => [name, null])))
   return Object.fromEntries(Object.entries(values).flatMap(([name, to]) => {
-    const parts = Object.keys(to === null ? css.expand(name, '0') : css.expand(name, to))
+    const parts = Object.keys(to === null ? css.expand(name, 'inherit') : css.expand(name, to))
     const stay = parts.filter((one) => left.has(one))
     return stay.length === parts.length ? [[name, to]] : stay.map((one) => [one, left.get(one)])
   }))

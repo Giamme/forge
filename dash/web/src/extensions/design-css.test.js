@@ -124,7 +124,7 @@ describe('selectors and values', () => {
     expect(css.merge('padding', '4px 8px 4px 2px', { 'padding-left': '8px' })).toBe('4px 8px')
     expect(css.merge('border-radius', '4px', { 'border-top-left-radius': '0' })).toBe('0 4px 4px')
     expect(css.merge('gap', '4px 8px', { 'column-gap': '4px' })).toBe('4px')
-    expect(css.covers('padding-left')).toEqual(['padding-inline', 'padding'])
+    expect(css.covers('padding-left')).toEqual(['padding-inline-start', 'padding-inline', 'padding'])
   })
   it('reads a background into its layers, and writes it again as short as it goes', () => {
     const parts = (value) => Object.fromEntries(Object.entries(css.expand('background', value)).filter(([name, said]) => said !== css.FIRST[name]).map(([name, said]) => [name.slice(11), said]))
