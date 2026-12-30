@@ -6,7 +6,8 @@
 // One tool does what belongs together, with do for which part of it, for an AI reads the list of them with every message:
 //   reading.js   read, find          drawing.js   add_frame, write, change
 //   seeing.js    look, matrix, compare    placing.js   move, layout, copy, remove, set_frame, arrange
-//   parts.js     component           boards.js    board, set_tokens
+//   parts.js     component           boards.js    board
+//   tokening.js  set_tokens
 //   history.js   history             handing.js   note, show, hand_off
 //   review.js    check, mend
 import { asking } from './asks.js'
@@ -19,6 +20,7 @@ import { placing } from './placing.js'
 import { reading } from './reading.js'
 import { mended, reviewed, reviewSay } from './review.js'
 import { seeing } from './seeing.js'
+import { tokening } from './tokening.js'
 
 // toolsOf has a handler per tool, for the forge.tools.handle of a page. picture makes the part of an answer that is one, shown
 // brings something before the person (kit/show.js), and bridge is the page's own, which hears what a person answers (asks.js).
@@ -30,6 +32,7 @@ export function toolsOf(desk, { picture, shown, bridge }) {
     ...placing(desk),
     ...parting(desk),
     ...boarding(desk, { ask }),
+    ...tokening(desk),
     ...seeing(desk, { picture }),
     ...pasting(desk, { ask }),
     ...handing(desk, { shown }),

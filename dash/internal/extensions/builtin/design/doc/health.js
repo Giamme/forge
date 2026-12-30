@@ -4,14 +4,13 @@
 import { areAlike } from './alike.js'
 import { whole } from './bits.js'
 import { Board, boardsOf } from './board.js'
-import * as css from './css.js'
 import { componentsOf, copiesOf, dropComponent, fits, isSpot, markupOf, nameIn, saysIn } from './components.js'
 import { idOf } from './found.js'
 import { far, NEAR, SAME } from './hues.js'
 import { classes, elements, isText, Page, texts, value } from './markup.js'
 import { swapCopy } from './swap.js'
-import { dropToken, namesIn, setToken, tokensOf, usesOf } from './tokens.js'
-import { held, inStead, isOwn, pathsOf, scaleOf, sheetsOf, tokenNotes, tokensFor } from './values.js'
+import { dropToken, namesIn, replaceToken, setToken, tokensOf, usesOf } from './tokens.js'
+import { held, inStead, isOwn, pathsOf, scaleOf, tokensFor } from './values.js'
 import { variantsOf } from './variants.js'
 
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -39,19 +38,7 @@ export function componentNotes(board) {
 }
 
 // tokensHere are the tokens that a board says itself, not those it has of the project's system.
-function tokensHere(board) {
-  const own = new Set(sheetsOf(board).filter(isOwn).flatMap((path) => [...css.walk(css.parse(board.text(path) ?? '').items)].flatMap((item) => (item.kind === 'decl' ? [item.name] : []))))
-  return tokensOf(board).list.filter(({ name }) => own.has(name))
-}
-
-// renameUses has a draft say another token wherever it uses one; the token itself stays as it is.
-function renameUses(draft, name, to) {
-  const used = new RegExp(`(var\\(\\s*)${name}(?![\\w-])`, 'g')
-  for (const path of pathsOf(draft)) {
-    const text = draft.text(path)
-    draft.edit(path, [...text.matchAll(used)].map((m) => ({ start: m.index + m[1].length, end: m.index + m[0].length, text: to })))
-  }
-}
+const tokensHere = (board) => tokensOf(board).list.filter(({ system }) => !system)
 
 // ---- the tokens
 
@@ -74,7 +61,7 @@ function* unusedTokens({ board, boards }) {
   }
 }
 
-const isPlain = (token) => !/var\(/.test(token.value) && !/var\(/.test(token.dark ?? '')
+const isPlain = (token) => !/var\(/.test(token.value) && !/var\(/.test(token.dark ?? '') && !Object.keys(token.modes).length
 function* sameTokens({ board, boards, scale }) {
   const mine = tokensHere(board).filter(isPlain)
   const isMine = ({ name }) => mine.some((token) => token.name === name)
@@ -105,7 +92,7 @@ function* sameTokens({ board, boards, scale }) {
     yield {
       rule: 'same', tab: 'tokens', about: [goes.name, stays.name], title: `${goes.name} is nearly ${stays.name}`, text: `${other} and ${told}: nobody sees which of the two it is. ${stays.name} is used ${count(n(stays), 'time')}, ${goes.name} ${count(n(goes), 'time')}.`,
       // The boards that use a design system, and the code, go on saying the name that they know.
-      mend: board.isSystem ? { title: `Have it say ${stays.name}`, work: (draft) => follow(draft, path, goes.name, stays.name) } : { title: `Merge it into ${stays.name}`, work: (draft) => (renameUses(draft, goes.name, stays.name), dropToken(draft, path, goes.name)) },
+      mend: board.isSystem ? { title: `Have it say ${stays.name}`, work: (draft) => follow(draft, path, goes.name, stays.name) } : { title: `Merge it into ${stays.name}`, work: (draft) => (replaceToken(draft, goes.name, stays.name, isOwn), dropToken(draft, path, goes.name)) },
     }
   }
   const first = new Map() // a token -> the one that says the same before it
@@ -125,16 +112,16 @@ function follow(draft, path, name, to) {
 }
 
 function* outdatedTokens({ board }) {
-  const notes = new Map(sheetsOf(board).flatMap((path) => [...tokenNotes(board.text(path))]))
+  const { list } = tokensFor(board)
   const uses = usesOf(board)
-  const names = new Set(tokensFor(board).list.map(({ name }) => name))
-  for (const [name, { isOutdated, instead }] of notes) {
-    const n = isOutdated ? (uses.get(name) ?? 0) : 0
+  const names = new Set(list.map(({ name }) => name))
+  for (const { name, outdated, instead } of list) {
+    const n = outdated ? (uses.get(name) ?? 0) : 0
     if (!n) continue
     const to = instead && names.has(instead) ? instead : null
     yield {
       rule: 'outdated', tab: 'tokens', about: [name], title: `${name} is outdated`, text: `It still stands in ${count(n, 'place')}. ${to ? `${to} takes its place.` : 'What takes its place is not said.'}`, at: atUses(board, name),
-      ...(to && { mend: { title: `Take ${to}`, work: (draft) => renameUses(draft, name, to) } }),
+      ...(to && { mend: { title: `Take ${to}`, work: (draft) => replaceToken(draft, name, to, isOwn) } }),
     }
   }
 }
@@ -310,7 +297,10 @@ const RULES = [writtenValues, offScale, byHand, outdatedTokens, outdatedComponen
 
 // saysScore says in plain words how much of a board goes by its system, with what was counted.
 function saysScore(boards, found, values) {
-  const named = boards.reduce((sum, board) => sum + pathsOf(board).reduce((n, path) => n + (sheetsOf(board).includes(path) ? 0 : namesIn(board.text(path)).length), 0), 0)
+  const named = boards.reduce((sum, board) => {
+    const { sheets } = tokensOf(board)
+    return sum + pathsOf(board).reduce((n, path) => n + (sheets.some((sheet) => sheet.path === path) ? 0 : namesIn(board.text(path)).length), 0)
+  }, 0)
   const out = values.filter(({ how }) => how !== null).length
   const has = boards.some((board) => tokensFor(board).list.length)
   if (!has) return { word: 'No system yet', text: 'Give the colours, sizes and gaps names, and make what comes back a component.', named, out }

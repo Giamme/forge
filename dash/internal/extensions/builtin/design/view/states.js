@@ -171,6 +171,6 @@ function outlined(draft, board, file, rules) {
   const token = [/focus|ring/, /^--(color-)?(accent|primary|brand)$/, /accent|primary|brand/].map((words) => colours.find(({ name }) => words.test(name) && !/text|on-|foreground/.test(name))).find(Boolean)
   for (const { by, sheet, important } of new Map(rules.map((rule) => [rule.by, rule])).values()) {
     const more = important ? ' !important' : ''
-    addCss(draft, file, `${by}:focus-visible {\n  outline: 2px solid ${token ? `var(${token.name})` : 'currentcolor'}${more};\n  outline-offset: 2px${more};\n}`, sheet.path)
+    addCss(draft, file, `${by}:focus-visible {\n  outline: 2px solid ${token ? token.use : 'currentcolor'}${more};\n  outline-offset: 2px${more};\n}`, sheet.path)
   }
 }

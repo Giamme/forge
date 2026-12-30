@@ -18,6 +18,7 @@ import { suggestions } from '../doc/suggest.js'
 import { tellComponent } from '../doc/telling.js'
 import { partIn } from './change.js'
 import { flowSay } from './flow.js'
+import { givesSay } from './tokening.js'
 import { cut, said, sourceOf } from './told.js'
 import { guiseSay, variantsSay } from './variants.js'
 import { pageSay } from './widths.js'
@@ -96,7 +97,7 @@ export function reading(desk) {
   }
 
   const WHOLE = {
-    tokens: ({ board }) => tokensSay(board),
+    tokens: (sheet, { form, was }) => (form ? cut(givesSay(sheet, form, was), '') : tokensSay(sheet.board)),
     components,
     suggestions: suggested,
     flow: ({ board }) => flowSay(board),

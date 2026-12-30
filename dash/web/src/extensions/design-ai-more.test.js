@@ -250,3 +250,30 @@ describe('the user', () => {
     expect(flow).toContain('paid')
   })
 })
+
+describe('the tokens', () => {
+  it('take modes and text styles, each with its own words', async () => {
+    await use('set_tokens', { set: { '--gap': { value: '16px', about: 'Between things' } }, modes: { 'density=compact': true }, styles: { Title: { size: '28px', weight: 700 } } })
+    await use('set_tokens', { set: { '--gap': { modes: { 'density=compact': '8px' } } } })
+    const css = text('tokens.css')
+    expect(css).toMatch(/\[data-density="compact"\][^}]*--gap: 8px/)
+    expect(css).toMatch(/--type-title: 700 28px/)
+    expect(await use('read', { of: 'tokens' })).toMatch(/--gap: 16px.*density=compact: 8px.*Between things/)
+    expect(await use('set_frame', { frame: 'home', modes: { density: 'compact' } })).toContain('shown in density compact')
+    await use('set_tokens', { modes: { 'density=compact': null } })
+    expect(text('tokens.css')).not.toContain('compact')
+    expect(JSON.parse(text('board.json')).frames[0].modes).toBeUndefined()
+  })
+  it('come from the text of a file, told in a few lines, and go out as one', async () => {
+    const said = await use('set_tokens', { bring: { 'theme.css': ':root { --ink: #222; --accent: #ff0000; --paper: #ffffff; }' } })
+    expect(said).toContain('1 new, 1 changed, 1 the same')
+    expect(text('tokens.css')).toMatch(/--accent: #ff0000;[\s\S]*--paper: #ffffff;/)
+    expect(await use('read', { of: 'tokens', form: 'dtcg' })).toContain('"$value"')
+    await expect(use('set_tokens', { bring: { 'x.txt': 'hello' } })).rejects.toThrow('holds no tokens')
+  })
+  it('give way to one another wherever they are used', async () => {
+    await use('set_tokens', { name_colors: { '#0f766e': '--accent' } })
+    await use('set_tokens', { replace: { accent: 'ink' } })
+    expect(text('frames/home.html')).toContain('var(--ink)')
+  })
+})

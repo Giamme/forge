@@ -49,11 +49,11 @@ function partsSay(board) {
 const KINDS = [['color', 'Colours'], ['type', 'Text styles'], ['font', 'Typefaces'], ['size', 'Text sizes'], ['weight', 'Weights'], ['line', 'Line heights'], ['space', 'Spacing'], ['radius', 'Corners'], ['shadow', 'Shadows'], ['gradient', 'Gradients'], ['border', 'Lines']]
 
 function tokensSay(board, room) {
-  const { list } = tokensOf(board)
+  const { list, groups = [] } = tokensOf(board)
   const uses = usesOf(board)
-  const lines = []
+  const lines = groups.length ? [listed('Modes: ', groups.map(({ id, names }) => `${id} (${names.map(({ name }) => name).join(', ')})`), 160)] : []
   const kinds = KINDS.map(([kind, title]) => [title, list.filter((token) => token.kind === kind && !token.outdated).sort((a, b) => (uses.get(b.name) ?? 0) - (uses.get(a.name) ?? 0))]).filter(([, all]) => all.length)
-  let left = room
+  let left = room - (lines[0]?.length ?? 0)
   kinds.forEach(([title, all], i) => {
     // Each kind has its share of what is left, colours twice as much.
     const share = Math.floor((left * (title === 'Colours' ? 2 : 1)) / (kinds.length - i + (title === 'Colours' ? 1 : 0)))

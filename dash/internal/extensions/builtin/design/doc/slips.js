@@ -2,7 +2,8 @@
 // nobody knows, words that are no declaration. A browser passes over all of that without a word. Each slip has its line, and the
 // nearest right word where one is near. What is for one browser alone (-webkit-…) and the board's own (--…) pass.
 import * as css from './css.js'
-import { colourNames, read } from './hues.js'
+import { read } from './hues.js'
+import { colourNames } from './shade.js'
 import { apart } from './text.js'
 
 // ---- what this browser knows

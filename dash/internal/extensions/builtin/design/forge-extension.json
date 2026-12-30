@@ -303,6 +303,22 @@
           "all": {
             "type": "boolean",
             "description": "Of notes: those that are done, too"
+          },
+          "form": {
+            "description": "Of tokens: as a file for the project",
+            "enum": [
+              "css",
+              "dtcg",
+              "files",
+              "figma",
+              "theme",
+              "config",
+              "design"
+            ]
+          },
+          "was": {
+            "type": "string",
+            "description": "Of the form design: the DESIGN.md that is there, to bring up to date"
           }
         }
       }
@@ -416,6 +432,13 @@
               "dark"
             ]
           },
+          "modes": {
+            "type": "object",
+            "description": "In modes of the tokens: {\"density\": \"compact\"}",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
           "state": {
             "description": "The element in this state",
             "enum": [
@@ -505,6 +528,13 @@
               ]
             },
             "maxItems": 2
+          },
+          "modes": {
+            "type": "object",
+            "description": "In modes of the tokens: {\"density\": \"compact\"}",
+            "additionalProperties": {
+              "type": "string"
+            }
           },
           "put": {
             "type": "boolean",
@@ -1295,7 +1325,7 @@
     },
     "set_frame": {
       "title": "Set a frame",
-      "description": "The title, note, size, place, columns or guides of a frame, or where the prototype starts. On component:<name> a title renames the component, or with variant that variant.",
+      "description": "The title, note, size, place, columns, guides or modes of a frame, or where the prototype starts. On component:<name> a title renames the component, or with variant that variant.",
       "handler": "page",
       "input": {
         "type": "object",
@@ -1401,6 +1431,16 @@
                 "minimum": 16,
                 "maximum": 20000
               }
+            }
+          },
+          "modes": {
+            "type": "object",
+            "description": "What it is shown in: {\"density\": \"compact\", \"scheme\": \"dark\"}; null for none",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "start": {
@@ -1659,8 +1699,8 @@
       "changes": "document"
     },
     "set_tokens": {
-      "title": "Set tokens",
-      "description": "Makes, changes, renames and deletes tokens, shown on every frame at once. It also names colours that are written out, and makes typefaces of font files.",
+      "title": "Set tokens, text styles and modes",
+      "description": "Makes, changes, renames and deletes tokens, shown on every frame at once; text styles; and modes, such as density=compact. bring takes tokens of a file you read: CSS variables, W3C tokens, a Tailwind or Tokens Studio file, Sass, a DESIGN.md. A token of the design system changes there, for every board, unless own.",
       "handler": "page",
       "input": {
         "type": "object",
@@ -1671,7 +1711,7 @@
           },
           "set": {
             "type": "object",
-            "description": "{\"--accent\": \"#0f766e\", \"--paper\": {\"value\": \"#ffffff\", \"dark\": \"#101418\"}}",
+            "description": "{\"--accent\": \"#0f766e\", \"--paper\": {\"value\": \"#ffffff\", \"dark\": \"#101418\", \"about\": \"Behind all\", \"modes\": {\"density=compact\": \"…\"}}}. outdated and instead say what takes its place",
             "additionalProperties": {
               "type": [
                 "string",
@@ -1680,9 +1720,38 @@
               ]
             }
           },
+          "own": {
+            "type": "boolean",
+            "description": "On this board alone, over the design system"
+          },
+          "styles": {
+            "type": "object",
+            "description": "Text styles, whole or a part: {\"Title\": {\"size\": \"28px\", \"weight\": 700, \"line\": 1.2, \"family\": \"var(--font)\", \"tracking\": \"-0.01em\", \"case\": null}}. Worn as font: var(--type-title)",
+            "additionalProperties": {
+              "type": "object"
+            }
+          },
+          "modes": {
+            "type": "object",
+            "description": "{\"density=compact\": true} makes one, null deletes it, a word renames it",
+            "additionalProperties": {
+              "type": [
+                "boolean",
+                "string",
+                "null"
+              ]
+            }
+          },
           "rename": {
             "type": "object",
             "description": "Old names to new ones, wherever they are used",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "replace": {
+            "type": "object",
+            "description": "A token to the one that stands wherever it was used",
             "additionalProperties": {
               "type": "string"
             }
@@ -1702,9 +1771,16 @@
               "type": "string"
             }
           },
+          "bring": {
+            "type": "object",
+            "description": "Files by name, with their text: {\"theme.css\": \"…\"}",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
           "fonts": {
             "type": "array",
-            "description": "Font files, by their paths in the board or the project",
+            "description": "Font files to make typefaces of, by their paths in the board or the project",
             "items": {
               "type": "string"
             },

@@ -1,18 +1,12 @@
 // boards.js: the boards of a project and its design system, for an AI: made, copied, called something else, taken away and
-// brought back, and a board that uses the design system, or is what it is made of. And the tokens that a board shows itself in.
-import { rgba } from '../~kit/controls.js'
+// brought back, and a board that uses the design system, or is what it is made of.
 import { copyBoard, looksOf, newBoard, sheets } from '../doc/begin.js'
 import { at, boardsOf, placeOf, slug, SYSTEM, unique } from '../doc/board.js'
 import { clean } from '../doc/edit.js'
-import { addFonts, FONT, looseFonts } from '../doc/fonts.js'
 import { PICTURE } from '../doc/library.js'
-import { tokensFile } from '../doc/links.js'
 import { doneOf } from '../doc/past.js'
 import { makeSystem, NAME, needsOf, newSystem, share, useSystem } from '../doc/system.js'
-import { dropToken, nameColor, renameToken, setToken, tokensOf } from '../doc/tokens.js'
-import { sayAll, spelled } from '../doc/values.js'
 import { bytesIn } from '../view/files.js'
-import { tidiedTokens } from './review.js'
 import { said } from './told.js'
 import { clip, count, overview, quoted, tokensSay } from './words.js'
 
@@ -185,54 +179,5 @@ export function boarding(desk, { ask }) {
 
   return {
     board: (input, call) => DO[input.do](input, call),
-
-    set_tokens({ board, set: wanting = {}, rename = {}, remove = [], name_colors: colors = {}, fonts: asked = [], title }, call) {
-      return desk.on(call, board, async (sheet) => {
-        const draft = sheet.board.draft()
-        const { list: tokens } = tokensOf(sheet.board)
-        const name = (word) => (word.startsWith('--') ? word : `--${word}`)
-        const has = (word) => tokens.some((token) => token.name === name(word))
-        for (const word of [...Object.keys(rename), ...remove]) if (!has(word)) throw new Error(`There is no token ${name(word)}.`)
-        // One that gets another name in the same call goes by either of them in the rest of it.
-        const newly = new Map(Object.entries(rename).map(([from, to]) => [name(from), name(to)]))
-        const now = (word) => newly.get(name(word)) ?? name(word)
-        const { set, says: wrong } = tidiedTokens(wanting, (word) => tokens.find((token) => token.name === name(word) || newly.get(token.name) === name(word)), name)
-        const told = Object.keys(set).map(now)
-        const twice = told.find((word, i) => told.indexOf(word) < i)
-        if (twice) throw new Error(`set says ${twice} twice, once by its old name: say it once.`)
-        const gone = new Set(remove.map(name))
-        const torn = [...newly.keys(), ...told.filter((word) => ![...newly.values()].includes(word))].find((word) => gone.has(word))
-        if (torn) throw new Error(`${torn} is in remove and in ${newly.has(torn) ? 'rename' : 'set'}: say one of them.`)
-        const n = [set, rename, colors].reduce((sum, group) => sum + Object.keys(group).length, 0) + remove.length
-        if (!n && !asked.length) throw new Error(wrong ? `${wrong}\nNothing was changed.` : 'Say what to do: set, rename, remove, name_colors or fonts.')
-        const here = (file) => sheet.board.assets.some((asset) => asset.path === file)
-        // One of the project is copied into the board first.
-        const { paths, says } = await sheet.take(asked.filter((file) => FONT.test(file) && !here(file)))
-        const fonts = asked.map((file) => paths.get(file) ?? file)
-        const lost = fonts.find((file) => !FONT.test(file) || !here(file))
-        if (lost) throw new Error(says.length ? says.join(' ') : `There is no font file ${lost}, neither in ${sheet.board.place} nor elsewhere in the project: a woff2, woff, ttf or otf file has to be there first.`)
-        // One that a stylesheet speaks of already stays as it is said there.
-        const loose = looseFonts(sheet.board).flatMap(({ faces }) => faces.map((face) => face.path)).filter((file) => fonts.includes(file))
-        if (!n && !loose.length) return 'Nothing changed: every page can use these already.'
-        const path = tokensFile(draft)
-        const families = addFonts(draft, loose)
-        for (const word of remove) dropToken(draft, path, name(word))
-        for (const [from, to] of newly) renameToken(draft, path, from, to)
-        // A colour is named in all of its spellings: #fff is white, too.
-        const raw = spelled(sheet.board, rgba)
-        for (const [color, to] of Object.entries(colors)) {
-          nameColor(draft, color, now(to))
-          sayAll(draft, raw.filter((one) => one.said.includes(color.toLowerCase())).flatMap((one) => one.said), now(to), rgba)
-        }
-        for (const [word, to] of Object.entries(set)) {
-          const { value, dark } = typeof to === 'object' && to ? to : { value: to }
-          if (value !== undefined) setToken(draft, path, now(word), String(value))
-          if (dark !== undefined) setToken(draft, path, now(word), String(dark), 'dark')
-        }
-        const what = [n && `set ${count(n, 'token')}`, families.length && `add the font${families.length > 1 ? 's' : ''} ${families.join(', ')}`].filter(Boolean).join(' and ')
-        if (!(await sheet.commit(draft, title ?? what.replace(/^./, (first) => first.toUpperCase()), []))) return said(wrong, 'Nothing changed: the tokens said this already.')
-        return said(wrong, tokensSay(sheet.board, [...told, ...newly.values(), ...Object.values(colors).map(now)]))
-      })
-    },
   }
 }

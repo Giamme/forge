@@ -5,7 +5,7 @@ import * as css from './css.js'
 import { far, NEAR, read, SAME } from './hues.js'
 import { firstOf } from './fonts.js'
 import { walk } from './markup.js'
-import { isColour, stepsOf, tokensIn, tokensOf } from './tokens.js'
+import { isColour, resolve, stepsOf, tokensIn, tokensOf } from './tokens.js'
 
 // A board, or a draft of one, is asked the same way. pathsOf are the files that say how things look; those of the shared system,
 // and what is kept of a page as it was imported or was once, are none of the board's own.
@@ -95,9 +95,8 @@ function inTag(node, text) {
 
 const known = new Map() // a file and its text -> what it writes out
 const isTokensOf = (from) => {
-  const own = from.board ?? from
-  const paths = [own.tokensPath ?? 'tokens.css', ...(own.tokenSheets ?? []).map(({ path }) => path)]
-  return (path) => paths.includes(path)
+  const paths = new Set(tokensFor(from).sheets.map(({ path }) => path))
+  return (path) => paths.has(path)
 }
 
 // writtenOut goes over the files of a board, or of a draft of one, and answers all that they write out: {file, kind, name, said, dark,
@@ -149,51 +148,22 @@ export const roleOf = (name) => ROLES.find(([, words]) => words.test(name.replac
 // roleIn is that by the property that says it.
 const roleIn = (name) => (/^(color|caret-color|text-decoration.*)$/.test(name) ? 'text' : /^(border|outline)/.test(name) ? 'line' : /^background/.test(name) ? 'ground' : null)
 
-const NOTE = /^[ \t]*\/\*\s*([\s\S]*?)\s*\*\//
-const OUTDATED = /\bdeprecated\b[^]*?(--[\w-]+)|\bdeprecated\b/i
-// tokenNotes are the words behind the tokens of a sheet, on their lines: name -> {about, isOutdated, instead}.
-export function tokenNotes(text) {
-  const notes = new Map()
-  for (const item of css.walk(css.parse(text ?? '').items)) {
-    if (item.kind !== 'decl' || !item.name.startsWith('--')) continue
-    const said = NOTE.exec(text.slice(item.ended ? item.end + 1 : item.end))?.[1]
-    if (!said) continue
-    const outdated = OUTDATED.exec(said)
-    notes.set(item.name, { about: said, isOutdated: !!outdated, instead: outdated?.[1] ?? null })
-  }
-  return notes
-}
-
-// sheetsOf are the stylesheets that a board has its tokens in.
-export const sheetsOf = (from) => [...new Set([(from.board ?? from).tokensPath, ...(from.tokenSheets ?? []).map(({ path }) => path)])].filter(Boolean)
-
-// tokensFor are all the tokens that a board, or a draft of one, may say: those of the design system that it uses, too, but for the
-// ones that it says itself.
-export function tokensFor(from) {
-  const own = from.board ? tokensIn(from) : tokensOf(from)
-  const has = new Set(own.list.map(({ name }) => name))
-  const theirs = (from.tokenSheets ?? []).filter(({ system }) => system).flatMap((sheet) => tokensOf({ tokensPath: sheet.path, tokenSheets: [sheet], sheet: () => sheet }).list)
-  return { ...own, list: [...theirs.filter(({ name }) => !has.has(name)), ...own.list] }
-}
+// tokensFor are all the tokens that a board, or a draft of one, may say: those of the design system that it uses, too.
+export const tokensFor = (from) => (from.board ? tokensIn(from) : tokensOf(from))
 
 // scaleOf are the tokens of a board, or of a draft, to hold values against: colours, with what each comes to in the light and in the
 // dark, the steps of each kind of length, and typefaces. work reads a colour that only a browser can work out.
-export function scaleOf(from, work = () => null) {
-  const { list, ...tokens } = tokensFor(from)
+export function scaleOf(from, work = () => null, modes = {}) {
+  const all = tokensFor(from)
   // Nobody is told to take an outdated one.
-  const outdated = new Set(sheetsOf(from).flatMap((path) => [...tokenNotes(from.text(path))].flatMap(([name, { isOutdated }]) => (isOutdated ? [name] : []))))
-  tokens.list = list.filter(({ name }) => !outdated.has(name))
-  const shows = (name, dark, depth = 0) => {
-    const token = list.find((one) => one.name === name)
-    const said = token && ((dark && token.dark) || token.value)
-    const alias = /^var\((--[\w-]+)\)$/.exec(said ?? '')
-    return alias && depth < 8 ? shows(alias[1], dark, depth + 1) : said
-  }
-  const colour = (text) => (text ? (read(text) ?? work(text)) : null)
+  const tokens = { ...all, list: all.list.filter(({ outdated }) => !outdated) }
   const colours = tokens.list.flatMap((token) => {
     if (token.kind !== 'color' && !isColour(token.shows ?? '')) return []
-    const [light, dark] = [colour(shows(token.name, false)), colour(shows(token.name, true))]
-    return light ? [{ name: token.name, value: token.value, light, dark: dark ?? light, role: roleOf(token.name) }] : []
+    const [light, dark] = ['light', 'dark'].map((scheme) => {
+      const said = resolve(all, token.use, { scheme, modes })
+      return read(said) ?? work(said)
+    })
+    return light ? [{ name: token.name, value: token.value, use: token.use, light, dark: dark ?? light, role: roleOf(token.name) }] : []
   })
   const steps = Object.fromEntries(['space', 'size', 'radius'].map((kind) => [kind, stepsOf({ tokens }, kind).sort((a, b) => a.n - b.n)]))
   const fonts = tokens.list.filter(({ kind }) => kind === 'font').map((token) => ({ name: token.name, family: firstOf(token.shows) }))
@@ -204,7 +174,7 @@ export function scaleOf(from, work = () => null) {
 const fitsRole = (wants, has) => !wants || !has || wants === has || wants === 'line' || (wants !== 'text' && has !== 'text')
 const AFAR = 0.15 // apart: no colour that somebody would take for the other
 
-// tokenFor is what the tokens say of one thing that is written out: {how, token, says}. how is 'is' for the very same, 'near' for
+// tokenFor is what the tokens say of one thing that is written out: {how, token, use, says}, use what a style says to have it. how is 'is' for the very same, 'near' for
 // what nobody tells from it, 'none' for a value that is no token's, with the nearest one as token, and null for what is no
 // matter of theirs, as a line of one pixel.
 export function tokenFor(scale, { kind, name, colour, n, family, dark }) {
@@ -217,7 +187,7 @@ export function tokenFor(scale, { kind, name, colour, n, family, dark }) {
       .sort((a, b) => (a.by < SAME && b.by < SAME ? 0 : a.by - b.by) || a.off - b.off)
     const [best] = ranked
     if (!best || best.by > AFAR) return none()
-    return { how: best.by < SAME ? 'is' : best.by < NEAR ? 'near' : 'none', token: best.one.name, says: best.one.value }
+    return { how: best.by < SAME ? 'is' : best.by < NEAR ? 'near' : 'none', token: best.one.name, use: best.one.use, says: best.one.value }
   }
   if (kind === 'font') {
     // What every computer has a typeface for is none of its own.
@@ -226,7 +196,7 @@ export function tokenFor(scale, { kind, name, colour, n, family, dark }) {
     const token = scale.fonts.find((one) => one.family.toLowerCase() === family.toLowerCase())
     const isMono = (words) => /mono|code|courier|menlo|consolas/i.test(words)
     const near = scale.fonts.find((one) => isMono(`${one.name} ${one.family}`) === isMono(family))
-    return token ? { how: 'is', token: token.name, says: token.family } : none(near?.name ?? null, near?.family ?? null)
+    return token ? { how: 'is', token: token.name, use: `var(${token.name})`, says: token.family } : none(near?.name ?? null, near?.family ?? null)
   }
   if ((kind === 'space' && n < 3) || n === 0 || (kind === 'radius' && (n < 2 || n >= 99))) return { how: null, token: null, says: null }
   const steps = scale.steps[kind]
@@ -234,7 +204,7 @@ export function tokenFor(scale, { kind, name, colour, n, family, dark }) {
   // Between two steps that are as near, the larger one.
   const best = steps.reduce((a, b) => (Math.abs(b.n - n) <= Math.abs(a.n - n) ? b : a))
   const by = Math.abs(best.n - n)
-  return { how: by < 0.05 ? 'is' : by <= 1 ? 'near' : 'none', token: best.name, says: `${best.n}px` }
+  return { how: by < 0.05 ? 'is' : by <= 1 ? 'near' : 'none', token: best.name, use: `var(${best.name})`, says: `${best.n}px` }
 }
 
 // held is all that a board, or a draft of one, writes out, each with what the tokens say of it: [{...written, how, token, says}].
@@ -274,11 +244,5 @@ export function spelled(from, work) {
 
 // inStead has a draft say a token wherever it writes out what isMeant picks, of those that its tokens say or nearly say.
 export function inStead(draft, isMeant, work) {
-  for (const [file, all] of Map.groupBy(whole(held(draft, work)).filter((one) => /^(is|near)$/.test(one.how) && isMeant(one)), (one) => one.file)) draft.edit(file, all.map(({ start, end, token }) => ({ start, end, text: `var(${token})` })))
-}
-
-// sayAll has a draft say a token wherever a colour is written out, in any of its spellings (spelled).
-export function sayAll(draft, spellings, token, work) {
-  const isIts = (one) => one.kind === 'color' && spellings.includes(one.said.toLowerCase())
-  for (const [file, all] of Map.groupBy(whole(held(draft, work)).filter(isIts), (one) => one.file)) draft.edit(file, all.map(({ start, end }) => ({ start, end, text: `var(${token})` })))
+  for (const [file, all] of Map.groupBy(whole(held(draft, work)).filter((one) => /^(is|near)$/.test(one.how) && isMeant(one)), (one) => one.file)) draft.edit(file, all.map(({ start, end, use }) => ({ start, end, text: use })))
 }

@@ -12,6 +12,7 @@ import { guidesOf, setGuides } from '../doc/guides.js'
 import { calledGuise, each, guiseOf } from '../doc/guise.js'
 import { moveIn } from '../doc/looks.js'
 import { elements, inside } from '../doc/markup.js'
+import { setMode } from '../doc/modes.js'
 import { drop as dropNote, notesOf } from '../doc/notes.js'
 import { named, sheetOf } from '../doc/sizes.js'
 import { canRename, dropVariant, renameVariant } from '../doc/variants.js'
@@ -267,7 +268,7 @@ export function placing(desk) {
       })
     },
 
-    set_frame({ board, frame, frames, title, note, x, y, width, height, guides, grid, start, variant }, call) {
+    set_frame({ board, frame, frames, title, note, x, y, width, height, guides, grid, start, modes, variant }, call) {
       return desk.on(call, board, async (sheet) => {
         const draft = sheet.board.draft()
         const names = frames ?? [frame]
@@ -280,14 +281,14 @@ export function placing(desk) {
           await sheet.commit(draft, `Rename the variant ${calledGuise(guise)} to ${calledGuise(to)}`, [], true)
           return `The variant ${guiseSay(guise)} of ${own} is ${guiseSay(to)} now${worn ? `, in its ${count(worn, 'copy', 'copies')} too` : ''}.`
         }
-        const isPlaced = [x, y, width, height, guides, grid, start].some((one) => one !== undefined)
+        const isPlaced = [x, y, width, height, guides, grid, start, modes].some((one) => one !== undefined)
         if (names[0] === undefined) throw new Error('Say which frame. What the board itself is called is set by board, with do "set".')
         if (own && title !== undefined && !isPlaced && note === undefined) {
           const to = renameComponent(draft, own, title)
           await sheet.commit(draft, `Rename ${own} to ${to}`, [], true)
           return `The component ${own} is called ${to} now, in its ${count(copiesOf(sheet.board, to).length, 'copy', 'copies')} too.`
         }
-        if (names.length > 1 && [title, x, y].some((one) => one !== undefined)) throw new Error('A title and a place are of one frame. Several can take note, width, height, guides and grid.')
+        if (names.length > 1 && [title, x, y].some((one) => one !== undefined)) throw new Error('A title and a place are of one frame. Several can take note, width, height, guides, grid and modes.')
         const ids = []
         for (const name of names) {
           const one = sheet.placed(draft, name)
@@ -298,12 +299,13 @@ export function placing(desk) {
           if (guides) setGuides(draft, one.id, { ...guidesOf(one), ...guides })
           if (grid) setGrid(draft, one.id, grid.columns === 0 ? null : { ...(gridOf(one) ?? gridFor({ width: width ?? one.width })), ...grid })
           if (start) draft.set(null, { start: one.id })
+          for (const [group, to] of Object.entries(modes ?? {})) setMode(draft, [one.id], group, to || null)
         }
         const [first] = ids
         await sheet.commit(draft, ids.length > 1 ? `Set ${count(ids.length, 'frame')}` : `Set ${draft.data.frames.find(({ id }) => id === first).title || first}`, ids.map((id) => ({ frame: { id } })))
         return ids.map((id) => {
           const now = sheet.frame(id)
-          return `${[`${now.id} ${quoted(now.title ?? now.id)}: ${now.width}×${now.height} at ${now.x},${now.y}`, guidesSay(now), sheet.board.start === now ? 'where the prototype starts' : ''].filter(Boolean).join(', ')}.`
+          return `${[`${now.id} ${quoted(now.title ?? now.id)}: ${now.width}×${now.height} at ${now.x},${now.y}`, guidesSay(now), sheet.board.start === now ? 'where the prototype starts' : '', now.modes ? `shown in ${Object.entries(now.modes).map(([group, to]) => `${group} ${to}`).join(', ')}` : ''].filter(Boolean).join(', ')}.`
         }).join('\n')
       })
     },
