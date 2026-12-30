@@ -87,7 +87,7 @@ export function bonesOf(object, scene) {
     // What stands in several places at once cannot say where the body goes.
     for (let one = at; one && !own.has(one.object.name); one = places.get(one.up)) {
       if (one.object.name === object.name) throw new Error(`${name} lies in the body that it is to bend`)
-      if (one.object.mirror || one.object.repeat) throw new Error(`${one.object.name} is there more than once, and a bone that bends a body is there once: ungroup makes its copies objects of their own`)
+      if (one.object.mirror || one.object.repeat) throw new Error(`${one.object.name} is there more than once, and a bone that bends a body is there once: the tool rig makes its copies objects of their own, and so does the page`)
     }
   }
   return out

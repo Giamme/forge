@@ -106,14 +106,15 @@ export const LIMITS = {
   chest: both([-20, -30, -20], [35, 30, 20]),
 }
 
-// readBones reads a skeleton that somebody says bone by bone: [{ name, from, to, parent }], places in the scene.
-export function readBones(list) {
+// readBones reads a skeleton that somebody says bone by bone: [{ name, from, to, parent }], places in the scene. isBone says
+// of a name whether there is a bone of it already: one may hang on that.
+export function readBones(list, isBone = () => false) {
   const names = new Set()
   return list.map((one) => {
     const { name, bone } = readObject({ name: one?.name, bone: one?.to, position: one?.from }, { used: new Set(), say: () => (_, message) => fail(`${one?.name ?? 'a bone'}: ${message}`) }) ?? fail('bones are a list, each { name, from, to, parent }')
     if (!one.name || !bone || !Array.isArray(one.from)) fail(`a bone takes a name, from and to, both places in the scene, and the parent that it hangs on: ${JSON.stringify(one)}`)
     if (names.has(name)) fail(`there are two bones called ${name}`)
-    if (one.parent !== undefined && one.parent !== null && !names.has(one.parent)) fail(`${name} hangs on ${one.parent}, which has to come before it in the list`)
+    if (one.parent !== undefined && one.parent !== null && !names.has(one.parent) && !isBone(one.parent)) fail(`${name} hangs on ${one.parent}, which has to come before it in the list, or be a bone of the scene`)
     names.add(name)
     return { name, up: one.parent ?? null, from: one.from.map(Number), to: one.to.map(Number) }
   })

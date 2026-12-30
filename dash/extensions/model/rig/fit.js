@@ -253,7 +253,7 @@ function upright(form) {
       Object.assign(places, { [`${side} upper leg`]: hip, [`${side} lower leg`]: knee, [`${side} foot`]: ankle, [`${side} toes`]: ball, [`${side} toe end`]: toe })
     })
   } else {
-    notes.push('No gap between two legs was found, so where they are is a guess: say places for "Left upper leg", "Left lower leg" and "Left foot".')
+    notes.push('No gap between two legs was found, so where they are is a guess: say joints for "Left upper leg", "Left lower leg" and "Left foot".')
     const wide = runAt(form, grid.level(form.at(0.2)), middle).wide * grid.cell
     const z = form.middle(grid.level(form.at(0.3)))?.at[2] ?? 0
     for (const [side, m] of [['Left', LEFT], ['Right', RIGHT]]) {
@@ -266,7 +266,7 @@ function upright(form) {
   if (!neck) {
     const over = form.box.max[1] - hipY
     neck = { chin: hipY + over * 0.68, base: hipY + over * 0.6 }
-    notes.push('No neck was found, so where the head begins is a guess: say places for "Neck" and "Head".')
+    notes.push('No neck was found, so where the head begins is a guess: say joints for "Neck" and "Head".')
   }
   return { places, middle, hipY, crotch, neck, holds }
 }
@@ -322,9 +322,9 @@ function person(form) {
     Object.assign(places, { [`${side} upper arm`]: shoulder, [`${side} lower arm`]: elbow, [`${side} hand`]: wrist, [`${side} hand end`]: end })
   })
   const shoulders = arms.flatMap((arm, n) => (arm ? [places[`${n ? 'Right' : 'Left'} upper arm`]] : []))
-  if (shoulders.length === 1) notes.push('Only one arm was found: the other mirrors it. Say places for "Left upper arm", "Left lower arm" and "Left hand", or the right ones, where that is not so.')
+  if (shoulders.length === 1) notes.push('Only one arm was found: the other mirrors it. Say joints for "Left upper arm", "Left lower arm" and "Left hand", or the right ones, where that is not so.')
   if (!shoulders.length) {
-    notes.push('No arms were found that stand out from the body, so where they are is a guess: say places for "Left upper arm", "Left lower arm" and "Left hand".')
+    notes.push('No arms were found that stand out from the body, so where they are is a guess: say joints for "Left upper arm", "Left lower arm" and "Left hand".')
     const y = hipY + (neck.base - hipY) * 0.86
     const x = middle + Math.max(1, runAt(form, level(y), middle).wide * 0.42) * grid.cell
     const z = form.middle(level(y))?.at[2] ?? 0
@@ -420,7 +420,7 @@ function beast(form) {
       })
     })
   } else {
-    notes.push(`${feet.length} feet were found and not four, so where the legs are is a guess: say places for "Left front upper leg", "Left front foot", "Left back upper leg" and "Left back foot".`)
+    notes.push(`${feet.length} feet were found and not four, so where the legs are is a guess: say joints for "Left front upper leg", "Left front foot", "Left back upper leg" and "Left back foot".`)
     const [x, z] = [(form.box.max[0] - middle) * 0.6, (form.box.max[2] - back) * 0.5]
     for (const [side, m] of [['Left', LEFT], ['Right', RIGHT]]) for (const [end, n] of [['front', 1], ['back', -1]]) {
       const at = (part, off = 0) => [middle + m * x, form.at(part), back + n * z + off * form.high]
@@ -454,12 +454,16 @@ function beast(form) {
     const { line, long, end } = head
     const tip = [middle, end[1], end[2]]
     const neck = along(line, long)
-    // The head is what is thicker at the end of the neck, or its last third.
-    const thin = line.slice(3).reduce((a, b) => (b.wide < a.wide && b.far < long * 0.85 ? b : a), line.at(-1))
-    const skull = thin.far > long * 0.25 && thin.far < long * 0.8 ? thin.at : along(line, long * 0.4)
+    // The head is what is thicker at the end of the neck, up to where that is thinnest behind it; else its last third.
+    let [most, valley] = [0, null]
+    for (const one of line.slice(2)) {
+      most = Math.max(most, one.wide)
+      if (one.far > long * 0.2 && one.far < long * 0.85 && one.wide < most * 0.93 && (!valley || one.wide / most < valley.wide)) valley = { at: one.at, wide: one.wide / most }
+    }
+    const skull = valley?.at ?? along(line, long * 0.4)
     Object.assign(places, { Neck: [middle, neck[1], neck[2]], Head: [middle, skull[1], skull[2]], 'Head end': tip })
   } else {
-    notes.push('No head was found that stands out: say places for "Neck" and "Head".')
+    notes.push('No head was found that stands out: say joints for "Neck" and "Head".')
     Object.assign(places, { Neck: [middle, chest[1], chest[2] + form.high * 0.1], Head: [middle, form.at(0.8), chest[2] + form.high * 0.2], 'Head end': [middle, form.at(0.8), form.box.max[2]] })
   }
   Object.assign(places, tailOf(form, hips, (at, i) => free(i) && at[2] < hind.at[2] - grid.cell * 2, thick * 1.1))
@@ -491,4 +495,52 @@ export function fitted(kind, bodies, { count = 8 } = {}) {
   if (kind === 'snake') return { line: snake(form, count), notes: form.notes }
   const places = { humanoid: person, bird, quadruped: beast }[kind](form)
   return { places, notes: form.notes, form }
+}
+
+// ---- fingers
+
+const NAMES = ['index', 'middle', 'ring', 'little']
+
+// fingersIn finds the fingers of a hand between its wrist and its tip: [[finger, [three joints, its end]], …].
+export function fingersIn(solids, wrist, tip) {
+  const way = tip.map((n, k) => n - wrist[k])
+  const long = Math.hypot(...way)
+  if (!(long > 0)) return []
+  const middle = mix(wrist, tip, 0.55)
+  const grid = new Grid(solids, { min: middle.map((n) => n - long * 0.85), max: middle.map((n) => n + long * 0.85) }, 100)
+  const on = (i) => grid.spot(i).reduce((sum, n, k) => sum + (n - wrist[k]) * way[k], 0) / (long * long)
+  const cells = []
+  for (let i = 0; i < grid.count; i++) if (grid.full[i] && on(i) > 0.05) cells.push(i)
+  const gone = new Set()
+  const inside = new Set(cells)
+  const free = (i) => inside.has(i) && !gone.has(i)
+  const from = cells.filter((i) => on(i) < 0.12)
+  if (!from.length) return []
+  const found = []
+  while (found.length < 5) {
+    const far = grid.away(from, free)
+    let end = -1
+    for (const i of cells) if (free(i) && far[i] < Infinity && (end < 0 || far[i] > far[end])) end = i
+    if (end < 0) break
+    const line = lineOf(grid, end, free, far[end])
+    // It ends where it widens into the hand.
+    let stop = line.length - 1
+    for (let n = 5; n < line.length; n++) {
+      if (line[n].far < long * 0.12 || line[n].wide < wideOf(line.slice(2, n)) * 1.5) continue
+      stop = n - 1
+      break
+    }
+    const { far: length, at: base } = line[stop]
+    if (length < long * 0.17 || length < wideOf(line.slice(1, stop + 1)) * 2.4 || stop === line.length - 1) break
+    const near = grid.away([end], free)
+    for (const i of cells) if (near[i] * grid.cell <= length) gone.add(i)
+    found.push({ base, joints: [along(line, length + long * 0.04), along(line, length * 0.56), along(line, length * 0.28), grid.spot(end)], on: base.reduce((sum, n, k) => sum + (n - wrist[k]) * way[k], 0) / (long * long) })
+  }
+  if (found.length < 2) return []
+  found.sort((a, b) => a.on - b.on)
+  const [first, ...others] = found
+  const thumb = found.length === 5 || first.on < others.reduce((sum, one) => sum + one.on, 0) / others.length - 0.12 ? first : null
+  // The others lie side by side, from the thumb on; without one, from the front.
+  const rest = (thumb ? others : found).sort((a, b) => (thumb ? distance(a.base, thumb.base) - distance(b.base, thumb.base) : b.base[2] - a.base[2]))
+  return [...(thumb ? [['thumb', thumb.joints]] : []), ...rest.slice(0, 4).map((one, i) => [NAMES[i], one.joints])]
 }

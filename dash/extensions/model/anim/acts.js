@@ -345,3 +345,39 @@ export function onwards([x, y, z], last) {
   return far[1] < far[0] - 1e-6 ? ways[1] : ways[0]
 }
 
+
+// tried is a pose that shows how a skin bends: one arm raised with a bent elbow, one to the front, a knee lifted, the head
+// turned; and of what is no person, each limb bent a little. It is a clip that stands still.
+export function tried(figure) {
+  const stance = new Stance(figure)
+  const has = (...roles) => figure.has(...roles)
+  if (has('left upper arm', 'left lower arm')) {
+    const s = 1
+    raised(stance, 'left', unit([s * 0.94, 0.3, 0.1]), unit([s * 0.1, 1, 0.12]), 1)
+    if (has('right upper arm', 'right lower arm')) raised(stance, 'right', unit([-s * 0.35, -0.55, 0.75]), unit([s * 0.25, 0.1, 1]), 1)
+    stance.turn('spine', about.y(8))
+    stance.turn('chest', about.y(10))
+    stance.turn('head', about.y(24))
+  }
+  if (has('left upper leg', 'left lower leg', 'left foot') && !has('left upper wing')) {
+    stance.turn('left upper leg', about.x(-75))
+    stance.turn('left lower leg', about.x(88))
+    stance.turn('right upper leg', about.x(10))
+  } else if (has('left back upper leg')) {
+    for (const [role, a, b] of [['left front', -38, 60], ['right front', 24, 10], ['left back', 28, 24], ['right back', -34, 40]]) {
+      stance.turn(`${role} upper leg`, about.x(a))
+      stance.turn(`${role} lower leg`, about.x(b))
+    }
+    stance.turn('neck', about.x(-14))
+    stance.turn('head', about.y(24))
+    tailed(stance, 0.3, { much: 16 })
+  } else if (has('left upper wing')) {
+    for (const side of SIDES) for (const [wing, turn] of [['upper wing', 32], ['lower wing', 18], ['wing tip', 22]]) stance.turn(`${side} ${wing}`, about.z(sideOf(side) * turn))
+  } else if (!has('left upper arm', 'left lower arm')) {
+    // A chain rolls up by a half.
+    const chain = figure.names
+    chain.slice(1).forEach((name) => stance.put(name, about[Math.abs(figure.places.get(name).object.bone[1]) > 0.8 * length(figure.places.get(name).object.bone) ? 'z' : 'y'](100 / Math.max(1, chain.length - 1))))
+  }
+  const tracks = Object.fromEntries([...stance.turns].map(([name, turn]) => [name, { rotation: [[0, rounded(anglesOf(figure.told(name, turn)), 3)]] }]))
+  return { length: 1, play: 'once', tracks }
+}

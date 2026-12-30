@@ -553,7 +553,7 @@
     },
     "motion": {
       "title": "Give a ready movement",
-      "description": "Has objects nod, shake, sway, spin, bob, bounce, pulse, slide, orbit or arrive, as one clip, about their own pivots. The shortest way to a movement that looks right; animate changes its keys then.",
+      "description": "A movement that looks right without keys by hand, as one clip or into one. For any object, about its own pivot: nod, shake, sway, spin, bob, bounce, pulse, slide, orbit, arrive. For a skeleton (objects: any bone of it, its body, or the group it is in), fitted to its size: walk, run, idle, jump, wave, sit, look around, attack, nod, shake; walk, run and trot of an animal on four legs; flap of a bird; slither of a snake. Planted feet stand still on the ground: the answer says how fast that goes by. For faces, by their forms: blink, talk. A movement goes into a clip that is there for some bones only with bones, such as a wave over a walk; that alone replaces their keys. animate changes the keys then.",
       "handler": "page",
       "changes": "document",
       "timeout": 300,
@@ -568,12 +568,12 @@
           },
           "objects": {
             "type": "array",
-            "description": "What moves, by name: the group at the joint, not its parts",
+            "description": "What moves, by name: the group at the joint, not its parts; of a skeleton any bone, or the body that it bends",
             "items": { "type": "string", "minLength": 1, "maxLength": 200 },
             "minItems": 1,
             "maxItems": 40
           },
-          "kind": { "description": "Which movement", "enum": ["nod", "shake", "sway", "spin", "bob", "bounce", "pulse", "slide", "orbit", "arrive"] },
+          "kind": { "description": "Which movement", "enum": ["nod", "shake", "sway", "spin", "bob", "bounce", "pulse", "slide", "orbit", "arrive", "walk", "run", "trot", "idle", "jump", "wave", "sit", "look around", "attack", "flap", "slither", "blink", "talk"] },
           "clip": {
             "type": "string",
             "description": "The movement it goes into, new or there already; the kind’s own name when left out",
@@ -581,11 +581,17 @@
             "maxLength": 60
           },
           "length": { "type": "number", "description": "Seconds of the clip", "minimum": 0.1, "maximum": 600 },
-          "amount": { "type": "number", "description": "How far: degrees, metres, or a part of the size, as guide movement says of each" },
+          "amount": { "type": "number", "description": "How far: degrees, metres, or a part of the size, as guide movement says of each; of a skeleton 1 is as usual, 0.5 half of it" },
           "axis": { "description": "The axis it turns about or goes along", "enum": ["x", "y", "z"] },
           "count": { "type": "integer", "description": "How often in that time", "minimum": 1, "maximum": 50 },
           "from": { "type": "number", "description": "Begins at this second of the clip", "minimum": 0, "maximum": 600 },
           "lasts": { "type": "number", "description": "Seconds it goes on; to the end when left out", "minimum": 0.05, "maximum": 600 },
+          "speed": { "type": "number", "description": "walk, run, trot, slither: metres in a second", "minimum": 0.001, "maximum": 100 },
+          "bones": { "type": "array", "description": "Only these bones of the skeleton: upper body, lower body, head, trunk, arms, legs, left arm, right arm, left leg, right leg, tail, or bones by their names", "items": { "type": "string", "minLength": 1, "maxLength": 200 }, "minItems": 1, "maxItems": 200 },
+          "arms": { "type": "number", "description": "How far the arms hang from the body, in degrees; found by the body when left out", "minimum": 0, "maximum": 90 },
+          "side": { "description": "wave, attack: which arm; right when left out", "enum": ["left", "right"] },
+          "height": { "type": "number", "description": "sit: how high the seat is, in metres; the knees’ height when left out", "minimum": 0, "maximum": 1000 },
+          "travel": { "type": "boolean", "description": "true: it goes on over the ground, and does not stay in its place; plays once" },
           "look": { "type": "boolean", "description": "false leaves out the picture of what came of it" }
         },
         "required": ["objects", "kind"]
@@ -593,7 +599,7 @@
     },
     "animate": {
       "title": "Set keys of a movement",
-      "description": "Makes a clip or changes one: keys of an object’s position, rotation or scale over time. A field given replaces its keys, null takes it away, all else stays. It answers with some moments on one sheet.",
+      "description": "Makes a clip or changes one: keys of an object’s position, rotation or scale over time, of how much there is of a form (\"form smile\") and of a bone’s reach and aim (0 to 1). A field given in tracks replaces its keys, null takes it away, all else stays. poses says many bones at a time: [[seconds, { bone: { rotation } }, ease], …]; there by turns from how it stands at rest, about the scene’s axes: x below 0 brings a hanging limb to the front. mirror swaps left and right in a pose; copy takes one from a clip and a time. Then delay shifts tracks, so that one follows another, and reverse turns the clip round. In that order. It answers with some moments on one sheet.",
       "handler": "page",
       "changes": "document",
       "timeout": 300,
@@ -607,7 +613,23 @@
             "maxLength": 200
           },
           "clip": { "type": "string", "description": "The movement, new or there already", "minLength": 1, "maxLength": 60 },
-          "tracks": { "type": "object", "description": "{ object: { position | rotation | scale: [[seconds, value, ease], …] } }: see guide movement" },
+          "tracks": { "type": "object", "description": "{ object: { position | rotation | scale | \"form smile\" | reach | aim: [[seconds, value, ease], …] } }: see guide movement" },
+          "poses": {
+            "type": "array",
+            "description": "Keys of many at a time: [[seconds, { bone: { by: [x, y, z] } | { rotation, position, scale, \"form smile\", reach } }, ease], …]. The keys at other times stay",
+            "items": { "type": "array", "minItems": 2, "maxItems": 3 },
+            "minItems": 1,
+            "maxItems": 200
+          },
+          "copy": {
+            "type": "array",
+            "description": "Poses from elsewhere: [{ from: seconds, clip, to: seconds, mirror: true, objects: [names], ease }]. clip is this one when left out; mirror has left and right change places, so half a walk makes the other",
+            "items": { "type": "object" },
+            "minItems": 1,
+            "maxItems": 100
+          },
+          "delay": { "type": "array", "description": "[{ objects: [names], by: seconds }]: their keys come so much later, and in a loop go on round its end; below 0 earlier", "items": { "type": "object" }, "minItems": 1, "maxItems": 100 },
+          "reverse": { "type": "boolean", "description": "true: it runs the other way round, from its end to its beginning" },
           "length": { "type": "number", "description": "Seconds it lasts", "minimum": 0.1, "maximum": 600 },
           "play": { "description": "How it goes on at its end; loop when left out", "enum": ["loop", "once", "swing"] },
           "stretch": { "type": "boolean", "description": "With length: all keys go along, so it is slower or faster" },
@@ -862,7 +884,7 @@
     },
     "rig": {
       "title": "Rig a body",
-      "description": "Gives a body bones to bend with.",
+      "description": "Gives bodies bones to bend with. skeleton makes one fitted to them and has them hold on to it: humanoid (hips, spine, chest, neck, head, shoulders, arms, hands, legs, feet, toes; fingers when asked), quadruped, bird, snake (a chain along a long body), chain (through the places of line: a tail, hair, a rope; parent is the bone it hangs on), custom (bones). It finds the limbs by the form of the body, which has to look to the front (+z of its group), arms and legs apart; joints corrects single ones. One body alone gets a skin and bends; of several parts, as a robot has, each goes into the bone that has nearly all of it, unless bind says else. Later calls: bodies with to for more bodies on a skeleton that is there (clothes, hair); weights to correct a skin; set for what bones do by themselves (reach, aim, copy, limits, spring); handles. It answers with the bones through the body, whose each part is, and a pose to try it; show gives the weights of one bone. Then motion has it walk, and animate poses it. See guide bones.",
       "handler": "page",
       "changes": "document",
       "timeout": 300,
@@ -875,7 +897,43 @@
             "minLength": 1,
             "maxLength": 200
           },
-          "look": { "type": "boolean", "description": "false leaves out the picture of what came of it" }
+          "skeleton": { "description": "Makes a skeleton of this kind", "enum": ["humanoid", "quadruped", "bird", "snake", "chain", "custom"] },
+          "bodies": {
+            "type": "array",
+            "description": "What it is for: shapes, joins, files, or groups of them. Left out with skeleton: all bodies of the model",
+            "items": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "minItems": 1,
+            "maxItems": 200
+          },
+          "joints": { "type": "object", "description": "Joints of a new skeleton that you know better, in the scene: { \"Left hand\": [x, y, z] }, by the names of the bones, and \"Head end\", \"Left hand end\", \"Left toe end\" for tips" },
+          "even": { "type": "boolean", "description": "false: a joint said of one side is not mirrored to the other" },
+          "fingers": { "type": "boolean", "description": "true finds the fingers of a humanoid as well, three bones each" },
+          "line": {
+            "type": "array",
+            "description": "chain, snake: the places in the scene that it goes through, from where it hangs to its end",
+            "items": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+            "minItems": 2,
+            "maxItems": 200
+          },
+          "bones": { "type": "array", "description": "custom: { name, from, to, parent }, from and to as places in the scene, a parent before those that hang on it", "items": { "type": "object" }, "minItems": 1, "maxItems": 500 },
+          "count": { "type": "integer", "description": "chain, snake: how many bones", "minimum": 1, "maximum": 100 },
+          "name": { "type": "string", "description": "What the bones of a chain are called, with a number each; goes before the names of others, for a second figure", "minLength": 1, "maxLength": 40 },
+          "parent": { "type": "string", "description": "The bone that a chain or custom bones hang on", "minLength": 1, "maxLength": 200 },
+          "to": { "type": "string", "description": "A bone of the skeleton that is there: bodies go along with that skeleton", "minLength": 1, "maxLength": 200 },
+          "bind": { "description": "skin: they bend. parts: each lies in one bone and stays as it is. none: only the bones. auto when left out", "enum": ["auto", "skin", "parts", "none"] },
+          "weights": { "type": "object", "description": "Corrects a skin: { smooth, without: [bones], strength: [{ bone, by }], rigid: [{ select, bone }], adjust: [{ select, bone, how: add | less | replace, value }] }. rigid and adjust go on after those there are; null takes a field away" },
+          "places": { "description": "Whether the places in choices of weights are in the scene or in the body's own place; scene when left out", "enum": ["scene", "body"] },
+          "set": { "type": "object", "description": "What bones do by themselves: { bone: { reach: { to, bones, pole, turn }, aim: { at, front }, copy: { of, part, axis }, limits: { low, high }, spring: { speed, calm, hang } } }; null takes one away" },
+          "limits": { "type": "boolean", "description": "true: the joints of a person turn only as far as they do" },
+          "handles": {
+            "type": "array",
+            "description": "Hands, feet or other ends that get an empty group to reach for: a clip moves that, and the limb follows",
+            "items": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "minItems": 1,
+            "maxItems": 20
+          },
+          "show": { "type": "string", "description": "weights, or the name of a bone: the picture shows how much it holds", "minLength": 1, "maxLength": 200 },
+          "look": { "type": "boolean", "description": "false leaves out the pictures of what came of it" }
         }
       }
     }

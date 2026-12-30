@@ -1,0 +1,365 @@
+// setup.js: gives bodies a skeleton and has them hold on to it: finds where the bones go, puts them in the scene, and says of
+// each body whether it bends with them or is held by one bone as it is. All of it gives another scene; nothing is written.
+import { Cannot, insert, move, need, separate } from '../doc/edit.js'
+import { find, freshName, kindOf, namesOf, readObject, walk } from '../doc/scene.js'
+import { localOf, placed } from '../geo/build.js'
+import { SAME, add, boxCentre, boxOf, distance, dot, inverse, moved, mul, product, sub } from '../geo/vec.js'
+import { fingersIn, fitted } from './fit.js'
+import { FINGERS, roleOf } from './kinds.js'
+import { under } from './rest.js'
+import { LIMITS, bonesFor, chainFor, corrected, readBones, treeOf } from './skeleton.js'
+
+const placeOf = (path) => path.reduce((matrix, one) => product(matrix, localOf(one)), SAME)
+
+// bodiesOf are the bodies that some names mean, or all of a scene that are no part of its ground: shapes, joins and files.
+export function bodiesOf(scene, names) {
+  const out = []
+  const look = (object) => {
+    if (object.hidden || object.locked) return false
+    if (object.shape || object.join) out.push(object.name)
+    return !object.join
+  }
+  if (names?.length) for (const name of names) walk({ objects: [need(scene, name).object] }, look)
+  else walk(scene, look)
+  return [...new Set(out)]
+}
+
+// solidsOf are bodies as fit.js wants them, in the place that `back` leads into: [{ name, positions, index }].
+export function solidsOf(scene, builder, names, back = SAME) {
+  const has = new Set(names)
+  const at = new Map()
+  return placed(scene, builder).filter(({ object, made }) => has.has(object.name) && made?.mesh.index.length).map(({ object, matrix, made }) => {
+    const to = product(back, matrix)
+    const { positions, index } = made.mesh
+    const out = new Float32Array(positions.length)
+    for (let i = 0; i < positions.length; i += 3) out.set(moved(to, [positions[i], positions[i + 1], positions[i + 2]]), i)
+    at.set(object.name, (at.get(object.name) ?? 0) + 1)
+    return { name: object.name, positions: out, index }
+  })
+}
+
+// homeOf is the innermost group that all of some objects lie in, or null.
+function homeOf(scene, names) {
+  const lines = names.map((name) => need(scene, name).path)
+  let home = null
+  for (let i = 0; lines.every((path) => path[i] && !path[i].join && path[i].name === lines[0][i]?.name); i++) home = lines[0][i]
+  return home?.name ?? null
+}
+
+// begun puts a skeleton in a scene: { scene, root, names, notes, other }: names are its bones, root the first of them, and
+// other says which got another name than they are called by. how says
+//   kind      humanoid, quadruped, bird, snake, chain or custom
+//   bodies    what it is for
+//   places    { joint: [x, y, z] }: joints that somebody knows better, in the scene
+//   line      the places that a chain goes through
+//   bones     those of a custom one: [{ name, from, to, parent }]
+//   parent    the bone that it hangs on
+//   count     how many bones a chain has
+//   fingers   whether a hand gets them
+//   name      what the bones of a chain are called, and what goes before the names of others
+//   even      whether what is said of one side holds for the other
+export function begun(scene, builder, { kind, bodies, places = {}, line, bones, parent = null, count, fingers = false, name, even = true }) {
+  const home = parent ?? homeOf(scene, bodies.length ? bodies : [])
+  if (parent) need(scene, parent)
+  const over = home ? product(placeOf(need(scene, home).path), localOf(need(scene, home).object)) : SAME
+  const back = inverse(over)
+  if (!back) throw new Cannot(`${home} has no size in one direction, so no skeleton can lie in it`)
+  // It is made in the group that the bodies lie in: there it looks to the front.
+  const into = (p) => moved(back, p)
+  const notes = []
+  let list
+  if (kind === 'custom') {
+    if (!bones?.length) throw new Cannot('a custom skeleton takes bones, each { name, from, to, parent }, with from and to as places in the scene')
+    list = readBones(bones, (one) => kindOf(find(scene, one)?.object ?? {}) === 'bone').map((one) => ({ ...one, from: into(one.from), to: into(one.to) }))
+  } else if (kind === 'chain' || (kind === 'snake' && line)) {
+    if (!line || line.length < 2) throw new Cannot('a chain takes line: the places in the scene that it goes through, from where it hangs to its end')
+    list = chainFor(name ?? 'Chain', evened(line.map(into), count))
+  } else {
+    const solids = solidsOf(scene, builder, bodies, back)
+    if (!solids.length) throw new Cannot('there is no body to find a skeleton in: name one, or say the bones yourself with the kind custom')
+    const got = fitted(kind, solids, { count })
+    if (kind === 'snake') list = chainFor(name ?? 'Snake', got.line)
+    else {
+      const said = Object.fromEntries(Object.entries(places).map(([joint, at]) => [joint, into(at)]))
+      const own = corrected(jointed(scene, bodies, got.places, back), said, { even, middle: got.places.Hips[0] })
+      // What somebody says themselves is no guess.
+      const known = Object.keys(places).map((one) => one.toLowerCase())
+      notes.push(...got.notes.filter((note) => !known.some((one) => note.toLowerCase().includes(`"${one}"`))))
+      const hands = []
+      if (fingers && kind === 'humanoid') {
+        for (const side of ['Left', 'Right']) {
+          const found = fingersIn(solids, own[`${side} hand`], own[`${side} hand end`])
+          if (!found.length) {
+            notes.push(`No fingers were found on the ${side.toLowerCase()} hand.`)
+            continue
+          }
+          hands.push(side)
+          for (const [finger, joints] of found) joints.forEach((at, i) => (own[`${side} ${finger} ${i === 3 ? 'end' : i + 1}`] = at))
+        }
+      }
+      list = bonesFor(kind, own, { fingers: hands })
+      if (name) list = list.map((one) => ({ ...one, name: `${name} ${one.name}`, up: one.up && `${name} ${one.up}` }))
+    }
+  }
+  // A name that is taken already gets one more word, which says what it is.
+  const used = namesOf(scene)
+  const names = new Map()
+  for (const one of list) {
+    const own = used.has(one.name) ? freshName(used, `${one.name} bone`) : one.name
+    used.add(own)
+    names.set(one.name, own)
+  }
+  const told = list.map((one) => ({ ...one, name: names.get(one.name), up: names.get(one.up) ?? one.up }))
+  const inside = new Set(names.values())
+  // Those that hang on a bone that is there already go into it.
+  let out = scene
+  const groups = new Map()
+  for (const one of told) if (!inside.has(one.up)) groups.set(one.up ?? home, [...(groups.get(one.up ?? home) ?? []), one.name])
+  for (const [to, tops] of groups) {
+    const own = to === home ? SAME : product(back, product(placeOf(need(scene, to).path), localOf(need(scene, to).object)))
+    const branch = told.filter((one) => reaches(told, one, tops))
+    const tree = treeOf(branch.map((one) => (inside.has(one.up) ? one : { ...one, up: null })), own)
+    const problems = []
+    const read = tree.map((one) => readObject(one, { used: new Set(), say: (where) => (_, message) => problems.push(`${where}: ${message}`) }))
+    if (problems.length) throw new Cannot(problems[0])
+    out = insert(out, read, { into: to })
+  }
+  return { scene: out, root: told[0].name, names: told.map((one) => one.name), notes, other: [...names].filter(([from, to]) => from !== to) }
+}
+
+// jointed has the joints of a skeleton be where a model of separate parts has its own: a group turns about its place, so an
+// arm in one says itself where its shoulder is.
+const JOINTS = ['upper arm', 'lower arm', 'hand', 'upper leg', 'lower leg', 'foot', 'front upper leg', 'front lower leg', 'front foot', 'back upper leg', 'back lower leg', 'back foot', 'upper wing', 'lower wing', 'wing tip']
+function jointed(scene, bodies, places, back) {
+  if (bodies.length < 3) return places
+  const pivots = []
+  const seen = new Set()
+  for (const name of bodies) {
+    for (let { path } = find(scene, name); path.length; path = path.slice(0, -1)) {
+      const group = path.at(-1)
+      if (seen.has(group.name) || group.mirror || group.repeat || path.some((one) => one.bone)) continue
+      seen.add(group.name)
+      pivots.push(moved(back, product(placeOf(path.slice(0, -1)), localOf(group)).slice(12, 15)))
+    }
+  }
+  const out = { ...places }
+  const taken = new Set()
+  for (const side of ['Left', 'Right']) {
+    JOINTS.forEach((joint, i) => {
+      const limb = [0, 1, 2].map((n) => places[`${side} ${JOINTS[i - (i % 3) + n]}`])
+      if (limb.includes(undefined)) return
+      const name = `${side} ${joint}`
+      const near = pivots.filter((p) => !taken.has(p)).map((p) => ({ p, far: distance(p, places[name]) })).sort((x, y) => x.far - y.far)[0]
+      if (!near || near.far > (distance(limb[0], limb[1]) + distance(limb[1], limb[2])) * 0.3) return
+      taken.add(near.p)
+      out[name] = near.p
+    })
+  }
+  return out
+}
+const reaches = (list, one, tops) => {
+  for (let at = one; at; at = list.find(({ name }) => name === at.up)) if (tops.includes(at.name)) return true
+  return false
+}
+
+// evened has a line go through so many places as there are to be bones, one more: evenly along it, or just those said.
+function evened(line, count) {
+  if (!count || count === line.length - 1) return line
+  const far = [0]
+  for (let i = 1; i < line.length; i++) far.push(far[i - 1] + distance(line[i - 1], line[i]))
+  return Array.from({ length: count + 1 }, (_, n) => {
+    const at = (far.at(-1) * n) / count
+    const i = Math.max(1, far.findIndex((one) => one >= at - 1e-12))
+    const t = (at - far[i - 1]) / (far[i] - far[i - 1] || 1)
+    return line[i - 1].map((v, k) => v + (line[i][k] - v) * t)
+  })
+}
+
+// ---- whose a body is
+
+const MOST = 400 // corners of a body that are looked at
+
+// ownersOf says of each copy of some bodies which bone it is nearest to: { name: [{ bone, share, trunk, box }] }, bone being
+// the one that has the largest share of its surface. A chest of armour and a boot do not bend: the bones of the trunk count
+// as one there, with what only begins in it, such as a thigh, and the toes go with the foot.
+export function ownersOf(scene, builder, names, bones) {
+  const segments = bones.map((name) => {
+    const { object, path } = find(scene, name)
+    const at = product(placeOf(path), localOf(object))
+    const role = roleOf(name) ?? ''
+    return { name, trunk: ['hips', 'trunk'].includes(role) || role.endsWith('shoulder'), up: role.endsWith('toes') ? path.findLast((one) => one.bone)?.name : null, from: at.slice(12, 15), to: moved(at, object.bone) }
+  })
+  const out = {}
+  for (const { name, positions } of solidsOf(scene, builder, names)) {
+    const box = boxOf(positions)
+    const size = Math.max(distance(box.min, box.max), 1e-9)
+    const middle = boxCentre(box)
+    const holds = (p) => p.every((n, k) => n > box.min[k] - size * 0.02 && n < box.max[k] + size * 0.02)
+    const much = new Map()
+    const step = Math.max(1, Math.ceil(positions.length / 3 / MOST)) * 3
+    for (let i = 0; i < positions.length; i += step) {
+      const p = [positions[i], positions[i + 1], positions[i + 2]]
+      let best = null
+      for (const one of segments) {
+        // Of two that meet in it, a ball at a joint goes with the one that turns there.
+        const far = toSegment(p, one) - (distance(one.from, middle) < size * 0.25 ? size * 0.25 : distance(p, one.from) < distance(p, one.to) ? size * 1e-3 : 0)
+        if (!best || far < best.far - 1e-9) best = { far, one }
+      }
+      const own = best.one.up ?? best.one.name
+      much.set(own, (much.get(own) ?? 0) + 1)
+    }
+    const all = [...much.values()].reduce((sum, n) => sum + n, 0)
+    const parts = [...much].map(([bone, n]) => ({ ...segments.find((one) => one.name === bone), share: n / all })).sort((x, y) => y.share - x.share)
+    const trunk = parts.filter((one) => one.trunk)
+    // Only what has a part of the back in it is a chest; a shoulder alone is none.
+    const chest = segments.some((one) => one.trunk && !roleOf(one.name).endsWith('shoulder') && holds(one.from))
+    const sum = parts.filter((one) => one.trunk || (chest && holds(one.from) && !holds(one.to))).reduce((total, { share }) => total + share, 0)
+    ;(out[name] ??= []).push(trunk.length && sum > parts[0].share ? { bone: trunk[0].name, share: sum, trunk: true, box } : { bone: parts[0].name, share: parts[0].share, trunk: parts[0].trunk, box })
+  }
+  return out
+}
+function toSegment(p, { from, to }) {
+  const way = sub(to, from)
+  const t = Math.max(0, Math.min(1, dot(sub(p, from), way) / (dot(way, way) || 1)))
+  return distance(p, add(from, mul(way, t)))
+}
+
+// singled makes the copies of all that some bodies lie in objects of their own, since each of them goes along with other
+// bones: { scene, bodies, notes }. With own, the bodies' own copies as well.
+export function singled(scene, bodies, { own = false } = {}) {
+  let out = scene
+  const all = new Set(bodies)
+  const notes = []
+  for (;;) {
+    const next = [...all].flatMap((name) => {
+      const { object, path } = find(out, name)
+      return [...path, ...(own ? [object] : [])].filter((one) => one.mirror || one.repeat).slice(0, 1)
+    })[0]
+    if (!next) break
+    const inside = []
+    walk({ objects: [next] }, (one) => void (all.has(one.name) && inside.push(one.name)))
+    const { scene: made, name } = separate(out, next.name)
+    out = made
+    for (const one of inside) all.delete(one)
+    // Which of the new ones were bodies: what stands where one of those stood.
+    const group = find(out, name).object
+    const orders = []
+    walk({ objects: [next] }, (one) => void orders.push(all.has(one.name) || inside.includes(one.name)))
+    for (const copy of group.children) {
+      let i = 0
+      walk({ objects: [copy] }, (one) => void (orders[i++] && all.add(one.name)))
+    }
+    notes.push(`The copies of ${next.name} are objects of their own now: ${group.children.map((one) => one.name).join(', ')}.`)
+  }
+  return { scene: out, bodies: [...all], notes }
+}
+
+const DOMINANT = 0.6 // the share of a body that one bone has to have for the body to be a part of it
+
+// bound has bodies go along with a skeleton: { scene, bends, held, notes }, bends being the bodies that bend and held
+// [body, bone] those that one bone holds as they are. how is "skin", "parts" or "auto": then one body alone bends, and of
+// several each is a part where one bone has nearly all of it.
+export function bound(scene, builder, { bodies, root, how = 'auto', skin = {} }) {
+  const bones = under(scene, [root])
+  let out = scene
+  const owners = how === 'skin' || (how === 'auto' && bodies.length === 1) ? {} : ownersOf(scene, builder, bodies, bones)
+  const parts = bodies.filter((name) => owners[name] && (how === 'parts' || owners[name].every(({ share }) => share >= DOMINANT)))
+  const bends = bodies.filter((name) => !parts.includes(name))
+  for (const name of bends) {
+    const { object } = need(out, name)
+    if (find(out, name).path.some((one) => one.bone && bones.includes(one.name))) out = move(out, [name], { into: find(out, root).path.at(-1)?.name ?? null })
+    out = replaced(out, name, { ...(object.skin?.from ? {} : object.skin), ...skin, bones: [root] })
+  }
+  // What sits on a chest that does not bend goes along with that, and not with the bone that it is nearest to itself.
+  const chests = parts.map((name) => owners[name][0]).filter((one) => one.trunk).sort((a, b) => distance(b.box.min, b.box.max) - distance(a.box.min, a.box.max))
+  const on = (one) => chests.find(({ box }) => boxCentre(one.box).every((n, k) => n > box.min[k] - 0.1 * (box.max[k] - box.min[k]) && n < box.max[k] + 0.1 * (box.max[k] - box.min[k])))
+  const held = parts.map((name) => [name, (owners[name][0].trunk && on(owners[name][0])?.bone) || owners[name][0].bone])
+  // What lies in one group and goes to one bone goes there as that group.
+  const goes = new Map(held)
+  const whole = (object) => {
+    if (goes.has(object.name)) return goes.get(object.name)
+    if (!object.children || object.join || object.bone) return null
+    const all = new Set(object.children.map(whole))
+    return all.size === 1 ? [...all][0] : null
+  }
+  const moves = []
+  const go = (object) => {
+    if (object.bone) return
+    const to = whole(object)
+    if (to) moves.push([object.name, to])
+    else if (!object.join) object.children?.forEach(go)
+  }
+  for (const object of out.objects) go(object)
+  for (const [name, bone] of moves) out = move(out, [name], { into: bone })
+  return { scene: emptied(out, scene), bends, held }
+}
+
+// emptied takes away the groups that had something in them before and have nothing now.
+function emptied(scene, before) {
+  const had = new Set()
+  walk(before, (object) => void (object.children?.length && !object.bone && had.add(object.name)))
+  const used = new Set(Object.values(scene.clips).flatMap(({ tracks }) => Object.keys(tracks)))
+  const go = (list) => list.map((object) => (object.children && !object.join ? { ...object, children: go(object.children) } : object)).filter((object) => !(had.has(object.name) && object.children && !object.children.length && !used.has(object.name)))
+  return { ...scene, objects: go(scene.objects) }
+}
+
+function replaced(scene, name, skin) {
+  const go = (list) => list.map((object) => (object.name === name ? { ...object, skin } : object.children ? { ...object, children: go(object.children) } : object))
+  return { ...scene, objects: go(scene.objects) }
+}
+
+// ---- what is wrong with it
+
+// heldBy says how a body holds on to its bones: { bones, points, most, idle, far, coarse }: most is how many of its points
+// each bone has the most of, idle are bones that hold nothing, far [[bone, how many, where]] where points hold on to one that
+// is far off, and coarse are the joints about which there are too few points to bend.
+export function heldBy(scene, builder, name) {
+  const { object, path } = find(scene, name)
+  const made = builder.of(object, scene)
+  if (!made?.skin || !made.mesh.from) return null
+  const { joints, weights, bones } = made.skin
+  const matrix = product(placeOf(path), localOf(object))
+  const segments = bones.map((bone) => {
+    const { object: one, path: line } = find(scene, bone)
+    const at = product(placeOf(line), localOf(one))
+    return { name: bone, up: line.findLast((over) => over.bone)?.name, from: at.slice(12, 15), to: moved(at, one.bone) }
+  })
+  const [most, near, far] = [new Map(), new Map(), new Map()]
+  const seen = new Set()
+  const p = made.mesh.positions
+  const size = distance(moved(matrix, made.box.min), moved(matrix, made.box.max))
+  const long = Math.max(...segments.map(({ from, to }) => distance(from, to)), 0)
+  for (let i = 0; i < joints.length / 4; i++) {
+    const point = made.mesh.from[i]
+    if (seen.has(point)) continue
+    seen.add(point)
+    let best = 0
+    for (let j = 1; j < 4; j++) if (weights[i * 4 + j] > weights[i * 4 + best]) best = j
+    const bone = segments[joints[i * 4 + best]]
+    most.set(bone.name, (most.get(bone.name) ?? 0) + 1)
+    const at = moved(matrix, [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]])
+    if (toSegment(at, bone) > Math.max(size * 0.3, long * 0.8)) far.set(bone.name, [(far.get(bone.name)?.[0] ?? 0) + 1, at])
+    // About a joint both bones have a part of what is there.
+    for (let j = 0; j < 4; j++) if (weights[i * 4 + j] > 0.12 && weights[i * 4 + j] < 0.88) near.set(segments[joints[i * 4 + j]].name, (near.get(segments[joints[i * 4 + j]].name) ?? 0) + 1)
+  }
+  const idle = bones.filter((bone) => !most.has(bone) && !near.has(bone))
+  const coarse = segments.filter(({ name: bone, up }) => up && bones.includes(up) && most.has(bone) && most.has(up) && (near.get(bone) ?? 0) < 6).map((one) => one.name)
+  return { bones, points: seen.size, most, idle, far: [...far].map(([bone, [n, at]]) => [bone, n, at]), coarse }
+}
+
+// limitsFor are how far the joints of a skeleton of ours turn: { bone: limits }.
+export function limitsFor(scene, names) {
+  const out = {}
+  for (const name of names) {
+    const [x, y, z] = find(scene, name).object.bone
+    // One that stands out to the side, as in a T, bends about other axes.
+    if (/arm|leg/.test(roleOf(name) ?? '') && -y < Math.hypot(x, y, z) * 0.7) continue
+    const role = roleOf(name)
+    if (!role || / front | back |finger/.test(role) || FINGERS.some((one) => role.includes(one))) continue
+    const own = LIMITS[role.replace(/^(left|right) /, '')] ?? (role === 'trunk' ? LIMITS.spine : null)
+    if (!own) continue
+    out[name] = own
+  }
+  return out
+}
+
