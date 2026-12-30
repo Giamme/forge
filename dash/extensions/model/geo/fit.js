@@ -12,6 +12,7 @@ const LONG = 4 / 3 // of the length that is wanted: an edge longer than that is 
 const SHORT = 1 / 2 // and one shorter than that is drawn together
 const SHARP = Math.cos(50 * RAD) // an edge that turns by more keeps its place
 const PASSES = 24
+const STAYS = 0.005 // of its length: how far a surface may move where a long edge is turned
 
 // fit works round some points until each edge is about as long as want(a, b) says: 0 leaves an edge as it is, and least is
 // the shortest that it says. coarser says which edges may go: those between points for which it is true. `place(i)` is told of each point that is new, and stands
@@ -19,6 +20,7 @@ const PASSES = 24
 // skins are the places of the points with their normals, where there is more than one of each: the ground and what it is now.
 export function fit(surface, seeds, want, { least = 0, coarser = null, place = surface.place, most = Infinity, skins = null } = {}) {
   const work = new Work(surface, place, skins)
+  work.short = least * 2
   const all = new Set()
   let list = seeds.filter((i) => !surface.gone[i])
   for (let pass = 0; pass < PASSES; pass++) {
@@ -47,6 +49,7 @@ export function fit(surface, seeds, want, { least = 0, coarser = null, place = s
       const short = work.edges(pass ? list : [...new Set([...seeds, ...all])], (a, b, far) => ((!least || far < least * SHORT) && coarser(a) && coarser(b) && far < want(a, b) * SHORT ? 1 / (far + 1e-12) : 0))
       if (!short.length) break
       const touched = new Set()
+      if (!pass) for (const { a, b } of short) for (const one of work.images(a, b)) if (one) work.cutRound(one, touched)
       for (const { a, b } of short) if (work.join(a, b, touched, (p, q, far) => far > want(p, q) * LONG)) work.done++
       if (!touched.size) break
       work.even(touched)
@@ -65,6 +68,7 @@ export class Work {
     this.place = place
     this.skins = skins ?? [[() => surface.points, () => surface.normals]]
     this.done = 0
+    this.short = 0
     this.axes = [...(surface.twins?.keys() ?? [])]
     this.tiny = Math.max(surface.edge, 1e-9) * 1e-5
     const { of } = surface
@@ -176,6 +180,16 @@ export class Work {
     }
   }
 
+  // cutRound cuts all faces round some points in triangles: only those can be drawn together.
+  cutRound(points, touched) {
+    const { on } = this
+    for (const i of points) {
+      const faces = new Set()
+      for (let c = on.head[i]; c >= 0; c = on.next[c]) if (on.sides[on.owner[c]] > 3) faces.add(on.owner[c])
+      for (const f of faces) this.cutFace(f, touched)
+    }
+  }
+
   // halve cuts an edge between two triangles, or at a rim, in its middle.
   halve(a, b, touched) {
     const { on } = this
@@ -209,24 +223,49 @@ export class Work {
   }
 
   // curve moves a new point from the middle of its edge to where the round skin goes that the normals of its ends tell of,
-  // so that a coarse ball that is made finer does not stay a stone with flat sides. Beside a sharp edge all stays flat.
+  // so that a coarse ball that is made finer does not stay a stone with flat sides. What is flat stays flat, up to a sharp
+  // edge.
   curve(m, a, b, sides) {
     const { on } = this
-    let round = 1
-    if (sides.some((c) => c < 0)) return
-    const faces = sides.map((c) => unit(on.areaOf(on.owner[c], on.points)))
-    for (const face of faces) for (const i of [a, b]) round = Math.min(round, (face[0] * on.normals[i * 3] + face[1] * on.normals[i * 3 + 1] + face[2] * on.normals[i * 3 + 2] - 0.77) / 0.15)
-    if (!(round > 0)) return
+    if (on.of.crease === 0 || sides.some((c) => c < 0)) return
+    const faces = sides.map((c) => on.owner[c])
     for (const [at, looks] of this.skins) {
       const [p, n] = [at(), looks()]
-      let [one, two] = [0, 0]
+      const [one, two] = faces.map((f) => unit(on.areaOf(f, p)))
+      if (dot(one, two) < SHARP) continue
+      const middle = unit([0, 1, 2].map((k) => one[k] + two[k]))
+      const [u, v] = [this.lookOf(a, p, n, middle), this.lookOf(b, p, n, middle)]
+      let [up, down] = [0, 0]
       for (let k = 0; k < 3; k++) {
         const along = p[b * 3 + k] - p[a * 3 + k]
-        one += along * n[a * 3 + k]
-        two += along * n[b * 3 + k]
+        up += along * u[k]
+        down += along * v[k]
       }
-      for (let k = 0; k < 3; k++) p[m * 3 + k] += ((two * n[b * 3 + k] - one * n[a * 3 + k]) / 8) * Math.min(1, round)
+      const now = unit([0, 1, 2].map((k) => u[k] + v[k]))
+      for (let k = 0; k < 3; k++) {
+        p[m * 3 + k] += (down * v[k] - up * u[k]) / 8
+        n[m * 3 + k] = now[k]
+      }
     }
+  }
+
+  // lookOf is the normal of a point as faces that look one way have it: at a sharp edge that is of those alone that lie on
+  // the same side of it.
+  lookOf(i, p, n, middle) {
+    const { on } = this
+    const sum = [0, 0, 0]
+    let all = true
+    for (let c = on.head[i]; c >= 0; c = on.next[c]) {
+      const area = on.areaOf(on.owner[c], p)
+      if (dot(unit(area), middle) > SHARP) {
+        const [y, z] = [on.corners[on.after(c)] * 3, on.corners[on.before(c)] * 3]
+        const [d, e] = [y, z].map((j) => [0, 1, 2].map((k) => p[j + k] - p[i * 3 + k]))
+        // By how wide it is there, so that it does not matter in how many triangles a face was cut.
+        const much = Math.acos(Math.min(1, Math.max(-1, dot(unit(d), unit(e))))) * Math.sqrt(dot(area, area))
+        for (let k = 0; k < 3; k++) sum[k] += area[k] * much
+      } else if (dot(area, area) > 0) all = false
+    }
+    return all ? [n[i * 3], n[i * 3 + 1], n[i * 3 + 2]] : unit(sum)
   }
 
   // ---- turning edges
@@ -260,6 +299,12 @@ export class Work {
     if (wide > -1e-4 || on.edgeAt(y, z) >= 0 || on.edgeAt(z, y) >= 0) return 0
     const [one, two] = [normal(p, a, b, y), normal(p, b, a, z)]
     if (dot(one, two) < SHARP) return 0
+    // A turn cuts across what is round there. Where the mesh is as fine as it gets that is nothing; a long edge is turned
+    // only where the surface stays.
+    const up = [0, 1, 2].map((k) => one[k] + two[k])
+    const off = Math.abs([0, 1, 2].reduce((sum, k) => sum + (p[a * 3 + k] + p[b * 3 + k] - p[y * 3 + k] - p[z * 3 + k]) * up[k], 0)) / 4
+    const far = Math.sqrt(far2(p, a, b))
+    if (far > this.short && off > STAYS * far) return 0
     const [three, four] = [normal(p, a, z, y), normal(p, z, b, y)]
     if (dot(three, four) < SHARP || Math.min(dot(one, three), dot(one, four), dot(two, three), dot(two, four)) < 0.3) return 0
     return Math.min(-wide, 1e6)
@@ -478,6 +523,7 @@ export function kindsOf({ faces, looks, tags }) {
   })
 }
 
+const far2 = (p, a, b) => (p[a * 3] - p[b * 3]) ** 2 + (p[a * 3 + 1] - p[b * 3 + 1]) ** 2 + (p[a * 3 + 2] - p[b * 3 + 2]) ** 2
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 const unit = ([x, y, z]) => {
   const size = Math.hypot(x, y, z) || 1

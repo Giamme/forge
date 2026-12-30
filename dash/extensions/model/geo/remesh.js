@@ -149,6 +149,7 @@ function evened({ points, faces, sharp }, { step }, on, whole) {
 // taken gives a new body what the faces and points of the old one said, by the place of the old one that is nearest.
 export function taken(made, of, tree) {
   const out = { ...of, ...made }
+  delete out.held // edges of the old one, by the numbers of its points
   const count = made.points.length / 3
   if (of.colours || of.marks) {
     const at = new Float64Array(count * 3)

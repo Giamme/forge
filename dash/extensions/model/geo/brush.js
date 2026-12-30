@@ -23,6 +23,10 @@
 //                                             other numbers now
 //   cancel(live)                              takes it back; a stroke that has made other faces cannot be: begin again
 //
+// shown.js draws a state while a stroke goes on: new Shown(state).follow(dab(live, place)). state.nearest(place) says where the
+// surface is nearest to a place, and grainAt how fine its mesh is there. Strokes that a form is made of go by
+// start(state, said, { form: true }): they make no other faces.
+//
 // A stroke does not pile up on itself: how far a point goes is told from where it was before the stroke, by the nearest
 // place of the brush's way over it. So a stroke is as high all along, however quickly the hand went. A second one goes on
 // from there. What a point gets of several places of the brush is weighed by how near they came: see `Live`.
@@ -58,7 +62,7 @@ export const BRUSHES = {
   layer: { about: 'raises all under it by the same height, with a steep rim: a plate, a badge, a lip; below 0 a recess', usual: 0.14, falloff: 'flat', high: true },
   crease: { about: 'cuts a sharp fold and draws its sides together; below 0 a sharp ridge', usual: 0.25, falloff: 'sharp', high: true },
   pinch: { about: 'draws the surface together toward the stroke, so that an edge gets sharper; below 0 it spreads it', usual: 0.6, falloff: 'soft', most: 1 },
-  smooth: { about: 'smooths out what is small against its radius', usual: 1, falloff: 'soft', most: 1, least: 0 },
+  smooth: { about: 'smooths out what is small against its radius, only where it goes: the modifier smooth does all of a body', usual: 1, falloff: 'soft', most: 1, least: 0 },
   flatten: { about: 'makes it flat: what stands out goes down, what lies deep comes up', usual: 1, falloff: 'flat', most: 1, least: 0, plane: true },
   scrape: { about: 'takes off what stands out, down to a plane', usual: 1, falloff: 'flat', most: 1, least: 0, plane: true },
   fill: { about: 'fills what lies deep, up to a plane', usual: 1, falloff: 'flat', most: 1, least: 0, plane: true },
@@ -160,7 +164,8 @@ class Live {
     this.signs = axes.reduce((all, axis) => [...all, ...all.map((one) => one.map((n, k) => (k === axis ? -n : n)))], [[1, 1, 1]])
     this.axes = axes
     if (form && p.detail) throw new Error('detail: a form only moves the points that the body has')
-    this.fine = form ? 0 : (p.detail ?? (own.finer ? (p.brush === 'snake' ? Math.max(...this.radii) / 5 : (p.size ?? this.radii[0] / 4) / 5) : 0))
+    this.size = p.size ?? least(this.radii[0] / 4)
+    this.fine = form ? 0 : (p.detail ?? (own.finer ? least((p.brush === 'snake' ? Math.max(...this.radii) : this.size) / 5) : 0))
     this.list = [] // the points that it has touched
     this.path = [] // where a hand has been, with how wide the brush was there
     this.least = null // the place that came nearest to the surface of those that missed it
@@ -177,7 +182,7 @@ class Live {
     }
     if (p.mask) add('mask', 1, maskOf(state, p.mask))
     state.pair(axes)
-    if (p.brush === 'pattern') this.pattern = patternOf(p.pattern, p.size ?? this.radii[0] / 4, p.seed, p.turn.some((n) => n) ? turnOf(p.turn) : null)
+    if (p.brush === 'pattern') this.pattern = patternOf(p.pattern, this.size, p.seed, p.turn.some((n) => n) ? turnOf(p.turn) : null)
     if (p.way) this.way = wayOf(p.way)
   }
 
@@ -235,6 +240,11 @@ class Live {
     const { at: _, path: _path, ...said } = this.said
     const radii = this.path.map(([, r]) => r)
     const radius = radii.every((r) => r === radii[0]) ? radii[0] : radii
+    // What went by how wide the brush was at first is said, where the file would have it go by another width.
+    if (this.own.finer && (Math.max(...radii) !== this.radii[0] || radii[0] !== this.radii[0])) {
+      if (this.p.brush === 'pattern') said.size = this.size
+      if (!this.form) said.detail = this.fine
+    }
     if (this.path.length === 1) return { ...said, at: this.path[0][0], radius }
     return { ...said, path: this.path.map(([place]) => place), ...(this.path.length > 2 ? { curve: false } : {}), radius }
   }
@@ -726,6 +736,7 @@ class Live {
 // ---- sums ----------------------------------------------------------------------------------------------------
 
 const round5 = (n) => Math.round(n * 1e5) / 1e5 || 0
+const least = (n) => Math.max(round5(n), 1e-5)
 const farFrom = (at, i, p) => Math.hypot(at[i * 3] - p[0], at[i * 3 + 1] - p[1], at[i * 3 + 2] - p[2])
 const unit = (v) => {
   const size = Math.hypot(...v)

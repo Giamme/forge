@@ -313,7 +313,7 @@ What shapes all of a body:
 - `select` (a choice: see guide mesh): only these of its points, and those that soft has go along; when left out all
 - `detail` (metres): how short its edges are made first, in metres; when left out a sixth of the size, and 0 leaves them
 
-**relax**: smooths out what is small and does not shrink it: for what is bumpy or came uneven out of a cut
+**smooth**: takes small bumps out of all of a body, and leaves its form and what it holds as they are. relax evens out chosen points between those beside them; the brush smooth of sculpt does it where it goes
 
 - `size` (metres): what is smaller than that goes, in metres; when left out twice as long as its edges are
 - `part` (0 to 1; when left out 1): how much of it
@@ -417,7 +417,7 @@ The brushes:
 - `layer`: raises all under it by the same height, with a steep rim: a plate, a badge, a lip; below 0 a recess
 - `crease`: cuts a sharp fold and draws its sides together; below 0 a sharp ridge
 - `pinch`: draws the surface together toward the stroke, so that an edge gets sharper; below 0 it spreads it
-- `smooth`: smooths out what is small against its radius
+- `smooth`: smooths out what is small against its radius, only where it goes: the modifier smooth does all of a body
 - `flatten`: makes it flat: what stands out goes down, what lies deep comes up
 - `scrape`: takes off what stands out, down to a plane
 - `fill`: fills what lies deep, up to a plane

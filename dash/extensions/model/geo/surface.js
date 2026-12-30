@@ -95,8 +95,12 @@ export class Surface {
     let long = 0
     let edges = 0
     for (let f = 0; f < faces; f++) {
-      const [x, y, z] = this.areaOf(f, points)
-      area += Math.sqrt(x * x + y * y + z * z) / 2
+      let [x, y, z] = this.areaOf(f, points)
+      const size = Math.sqrt(x * x + y * y + z * z)
+      area += size / 2
+      // A large flat face beside the narrow ones that round its edge off counts for much more than those, so that it stays
+      // flat when it is made finer.
+      ;[x, y, z] = [x * size, y * size, z * size]
       for (let c = first[f], end = c + sides[f]; c < end; c++) {
         const i = corners[c] * 3
         const j = corners[c + 1 < end ? c + 1 : first[f]] * 3
@@ -368,6 +372,8 @@ export class Surface {
     const { of } = this
     const out = { ...of, crease: crease ?? of.crease, points: Array.from(this.points.subarray(0, this.count * 3)) }
     if (!this.cut) return out
+    // Edges that are held (body.js) are told by the numbers of their points, which are other ones now.
+    delete out.held
     const each = (work) => Array.from({ length: this.faces }, (_, f) => work(f))
     const list = (data, f, wide) => Array.from(data.subarray(this.first[f] * wide, (this.first[f] + this.sides[f]) * wide))
     out.faces = each((f) => list(this.corners, f, 1))

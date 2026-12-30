@@ -172,9 +172,11 @@ export function quads(of, turn = 30) {
   const corner = (f, i) => of.faces[f].indexOf(i)
   const uvOf = (f, n) => of.uvs[f].slice(n * 2, n * 2 + 2)
   const same = (f, g, i) => distance2(uvOf(f, corner(f, i)), uvOf(g, corner(g, i))) < 1e-6
+  const held = new Set() // edges that stay sharp (body.js) stay edges
+  for (let i = 0; i < (of.held?.length ?? 0); i += 3) held.add(net.edge(of.held[i], of.held[i + 1]))
   const pairs = []
   net.edges.forEach(({ a, b, faces }, e) => {
-    if (faces.length !== 2) return
+    if (faces.length !== 2 || held.has(e)) return
     const [f, g] = faces
     if (of.faces[f].length !== 3 || of.faces[g].length !== 3 || (kind && kind[f] !== kind[g]) || dot(net.looks[f], net.looks[g]) < least) return
     if (of.uvs && !(same(f, g, a) && same(f, g, b))) return

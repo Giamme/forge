@@ -1,5 +1,5 @@
 // deform.js: bends a body as a whole: by a lattice, along a line, onto another body.
-import { CREASE, areaVector, pointOf, slice } from '../body.js'
+import { CREASE, areaOf, areaVector, closed, finish, pointOf, slice, volumeOf } from '../body.js'
 import { faired } from '../brush.js'
 import { drape, solidsOf } from '../cloth.js'
 import { finer } from '../finer.js'
@@ -173,16 +173,16 @@ export const DEFORM = {
     },
     make: displace,
   },
-  relax: {
-    label: 'Relax',
-    about: 'smooths out what is small and does not shrink it: for what is bumpy or came uneven out of a cut',
+  smooth: {
+    label: 'Smooth out',
+    about: 'takes small bumps out of all of a body, and leaves its form and what it holds as they are. relax evens out chosen points between those beside them; the brush smooth of sculpt does it where it goes',
     heavy: true,
     fields: {
       size: { kind: 'length', of: null, about: 'what is smaller than that goes, in metres; when left out twice as long as its edges are' },
       part: { kind: 'part', of: 1, about: 'how much of it' },
       select: only,
     },
-    make: relax,
+    make: smooth,
   },
   drape: {
     label: 'Drape',
@@ -419,7 +419,7 @@ function displace(of, { pattern, height, size, turn, seed, way, select, detail }
   return { ...out, crease: rounder(out, 60) }
 }
 
-function relax(of, { size, part, select }) {
+function smooth(of, { size, part, select }) {
   const held = holding(of, select)
   const on = new Surface(of)
   const list = Array.from({ length: on.count }, (_, i) => i).filter((i) => !held || held[i] > 0)
@@ -433,5 +433,14 @@ function relax(of, { size, part, select }) {
   const [once, twice] = [go().slice(), go()]
   const at = new Int32Array(on.count).fill(-1)
   list.forEach((i, l) => (at[i] = l))
-  return movedBy(of, held, (p, i) => (at[i] < 0 ? p : [0, 1, 2].map((k) => p[k] + (once[at[i] * 3 + k] * 2 - twice[at[i] * 3 + k] - p[k]) * part)))
+  const out = movedBy(of, held, (p, i) => (at[i] < 0 ? p : [0, 1, 2].map((k) => p[k] + (once[at[i] * 3 + k] * 2 - twice[at[i] * 3 + k] - p[k]) * part)))
+  return held || !closed(of) ? out : asFull(out, of)
+}
+
+// asFull has a closed body hold as much as another one: all of its points go out, or in, by the little that is missing.
+function asFull(out, of) {
+  const [now, mesh] = [finish(out), finish(of)]
+  const by = (volumeOf(mesh) - volumeOf(now)) / Math.max(areaOf(now), 1e-30)
+  const looks = looksOf(out)
+  return movedBy(out, null, (p, i) => add(p, mul(looks(i), by)))
 }
