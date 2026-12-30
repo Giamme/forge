@@ -9,6 +9,7 @@ import { find, freshName, kindOf, namesOf, walk } from '../doc/scene.js'
 import { placed } from '../geo/build.js'
 import { inverse, moved, rounded } from '../geo/vec.js'
 import { BONE, SKIN } from '../rig/fields.js'
+import { roleOf } from '../rig/kinds.js'
 import { restOf, under } from '../rig/rest.js'
 import { begun, bodiesOf, bound, heldBy, limitsFor, singled } from '../rig/setup.js'
 import { choiceIntoBody, frameOf } from './within.js'
@@ -26,7 +27,7 @@ export const rigTools = ({ desk, tell, known, nothing }) => ({
       const head = []
       const asked = bodies ? known(scene, bodies) : null
       const goes = asked ?? (skeleton && !['chain', 'custom'].includes(skeleton) ? bodiesOf(scene).filter((one) => find(scene, one).object.shape !== 'plane') : [])
-      let own = bodiesOf(scene, goes.length ? goes : ['']).filter(Boolean)
+      let own = goes.length ? bodiesOf(scene, goes) : []
       if (asked && !own.length) throw new Error(`${listed(asked)} ${asked.length === 1 ? 'has' : 'have'} no body: name shapes, joins or files, or a group with some in it`)
       let root = to === undefined ? null : rootOf(scene, known(scene, [to])[0])
       if (to !== undefined && !root) throw new Error(`${to} is no bone and has none: say skeleton to make some`)
@@ -40,7 +41,8 @@ export const rigTools = ({ desk, tell, known, nothing }) => ({
         ;({ scene } = made)
         fresh.push(...made.names)
         head.push(`A skeleton of ${count(made.names.length, 'bone')}: ${listed(made.names, 40)}${parent ? `. It hangs on ${parent}` : ''}.`)
-        if (made.other.length) head.push(`Of another name, as theirs was taken: ${made.other.map(([from, one]) => `${from} is ${one}`).join(', ')}.`)
+        const odd = made.other.filter(([from, one]) => one !== `${from} bone`)
+        if (made.other.length) head.push(`Where a name was taken already the bone has another: ${odd.length ? odd.map(([from, one]) => `${from} is ${one}`).join(', ') : `${made.other[0][0]} is ${made.other[0][1]}, and so on`}.`)
         head.push(...made.notes)
         root = parent ? rootOf(scene, parent) : made.root
         await bench.made(scene)
@@ -60,7 +62,8 @@ export const rigTools = ({ desk, tell, known, nothing }) => ({
         ;({ scene, bends } = made)
         const by = new Map()
         for (const [one, bone] of made.held) by.set(bone, [...(by.get(bone) ?? []), one])
-        for (const [bone, list] of by) head.push(`${bone} holds ${listed(list, 12)}: ${list.length === 1 ? 'it stays' : 'they stay'} as ${list.length === 1 ? 'it is' : 'they are'} and lie${list.length === 1 ? 's' : ''} in it now.`)
+        head.push(...made.notes)
+        if (by.size) head.push(`Held by one bone as they are, and in it now: ${[...by].map(([bone, list]) => `${listed(list, 12)} by ${bone}`).join('; ')}.`)
       }
 
       // ---- its weights
@@ -76,16 +79,18 @@ export const rigTools = ({ desk, tell, known, nothing }) => ({
 
       // ---- what its bones do by themselves
 
-      for (const [bone, does] of Object.entries(set)) scene = doing(scene, bone, does)
       if (handles.length) {
         for (const one of handles) {
           const made = held(scene, known(scene, [one])[0], root ?? rootOf(scene, one))
           ;({ scene } = made)
+          fresh.push(made.name)
           head.push(`${one} reaches for ${made.name}, an empty group at its place: move that, in the scene or in a clip.`)
         }
       }
+      // What a bone looks at may be one of those.
+      for (const [bone, does] of Object.entries(set)) scene = doing(scene, bone, does)
       if (limits) {
-        const of = fresh.length ? fresh : root ? under(scene, [root]) : walked(scene)
+        const of = fresh.length && skeleton ? walked(scene).filter((one) => fresh.includes(one)) : root ? under(scene, [root]) : walked(scene)
         const list = limitsFor(scene, of)
         for (const [bone, one] of Object.entries(list)) scene = change(scene, bone, { limits: one })
         head.push(Object.keys(list).length ? `${count(Object.keys(list).length, 'joint')} turn only as far as a person’s.` : 'None of its joints is one that has a usual limit: say limits of a bone with set.')
@@ -97,7 +102,7 @@ export const rigTools = ({ desk, tell, known, nothing }) => ({
       const wrong = bends.map((one) => bench.builder.of(find(scene, one).object, scene)?.error).find(Boolean)
       if (wrong) throw new Error(`Nothing was done. ${wrong}`)
       const title = skeleton ? `Skeleton for ${listed(own.length ? own : fresh, 2)}` : bends.length ? `Weights of ${listed(bends, 2)}` : `Bones of ${listed([...Object.keys(set), ...handles], 2)}`
-      const about = [...(root ? [root] : []), ...bends, ...Object.keys(set)].filter((one, i, all) => all.indexOf(one) === i)
+      const about = [...(root ? [root] : []), ...bends, ...Object.keys(set), ...(skeleton ? [] : fresh)].filter((one, i, all) => all.indexOf(one) === i)
       const seen = scene !== doc.scene
       const done = seen ? await bench.change(doc, title, () => scene, { names: () => about }) : null
       if (seen && !done) return nothing
@@ -152,7 +157,7 @@ function doing(scene, name, does) {
   const read = readStrictly(DOES, taken)
   for (const [key, field] of [['reach', 'to'], ['reach', 'pole'], ['aim', 'at'], ['copy', 'of']]) {
     const spot = read[key]?.[field]
-    if (typeof spot === 'string' && !find(scene, spot)) throw new Error(`${name} cannot ${key === 'reach' ? 'reach for' : key === 'aim' ? 'look at' : 'follow'} ${spot}: there is no object called that${near(spot, namesOf(scene))}`)
+    if (typeof spot === 'string' && !find(scene, spot)) throw new Error(`${name} cannot ${key === 'reach' ? 'reach for' : key === 'aim' ? 'look at' : 'follow'} ${spot}: there is no object called that${near(spot, [...namesOf(scene)])}`)
   }
   return change(scene, name, { ...read, ...Object.fromEntries(Object.entries(does).filter(([, value]) => value === null)) })
 }
@@ -169,7 +174,7 @@ function held(scene, bone, root) {
   const place = home ? moved(inverse(stand.of(home)), at) : at
   const deep = path.filter((one) => one.bone).length
   if (!deep) throw new Error(`${bone} hangs on no bone, so there is none that turns to bring it somewhere`)
-  return { scene: change(change(flat, name, { position: rounded(place, 5) }), bone, { reach: { to: name, bones: Math.min(2, deep), ...(/foot|hand/i.test(bone) ? { turn: 'keep' } : {}) } }), name }
+  return { scene: change(change(flat, name, { position: rounded(place, 5) }), bone, { reach: { to: name, bones: Math.min(2, deep), ...(/foot$/.test(roleOf(bone) ?? '') ? { turn: 'keep' } : {}) } }), name }
 }
 // holdSay says how bodies hold on to their bones, and what is wrong with that.
 function holdSay(scene, holds) {

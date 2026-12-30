@@ -15,7 +15,7 @@ const ms = (n) => Math.round(n * 1000) / 1000
 //   travel   whether it goes on over the ground instead of staying where it is
 //   whole    how long the clip is, or null for a new one; busy says that others move in it already
 export function performed(figure, kind, { count, from = 0, lasts, length, bones, travel = false, whole = null, busy = false, ...how }) {
-  const { label, make, goes } = ACTS[kind]
+  const { label, make, takes, counts } = ACTS[kind]
   const attempt = (more) => {
     try {
       return make(figure, more)
@@ -23,20 +23,28 @@ export function performed(figure, kind, { count, from = 0, lasts, length, bones,
       throw new Cannot(`${figure.root}: ${error.message}`, { cause: error })
     }
   }
-  if (how.speed !== undefined && !goes) throw new Cannot(`${label.toLowerCase()} goes nowhere, so it takes no speed`)
   const given = Object.fromEntries(Object.entries(how).filter(([, value]) => value !== undefined))
-  const natural = attempt(given)
+  const idle = Object.keys({ ...given, ...(travel ? { travel } : {}) }).filter((key) => key !== 'amount' && key !== 'time' && !takes.includes(key))
+  if (idle.length) throw new Cannot(`${kind} takes no ${idle.join(' and no ')}: ${takes.length ? `beside amount, count and times it takes ${takes.join(', ')}` : 'it takes only amount, count and times'}`)
+  if (given.amount !== undefined && !(given.amount > 0 && given.amount <= 4)) throw new Cannot(`the amount of what a skeleton does is a part of what is usual, 0 to 4: 1 is as usual, 0.5 half of it. ${given.amount} is not`)
+  let natural = attempt(given)
+  if (counts && count !== undefined) {
+    // So many waves are one movement with so many waves in it.
+    Object.assign(given, { count })
+    natural = attempt({ ...given, time: natural.length * (0.35 + (0.65 * count) / counts) })
+    count = undefined
+  }
   const loops = (natural.play ?? 'loop') === 'loop'
   const room = lasts ?? (whole ?? length ?? Infinity) - from
   if (!(room > 0)) throw new Cannot(`the clip ends at ${ms(whole ?? length)} s: say from before that, or a length`)
   let [act, times] = [natural, count ?? 1]
-  if (loops) {
+  if (loops && !counts) {
     // As often as it goes into the time there is, and just as long that it comes out even.
     if (room < Infinity) {
       times = count ?? Math.max(1, Math.round(room / natural.length))
       act = attempt({ ...given, time: room / times })
     }
-  } else if (room < Infinity && natural.length * times > room + 1e-9) act = attempt({ ...given, time: room / times })
+  } else if (room < Infinity && (lasts !== undefined || natural.length * times > room + 1e-9)) act = attempt({ ...given, time: room / times })
   const only = bones !== undefined ? figure.chosen(bones) : busy && act.roles ? figure.chosen(act.roles[0]) : null
   const tracks = keysOf(figure, act, { from, count: travel ? 1 : times, only })
   const done = act.length * times

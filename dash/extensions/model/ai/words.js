@@ -82,7 +82,9 @@ export const jsonOf = (objects) => objects.map((object) => write(object).trimEnd
 // ---- a model as a whole
 
 export const clipSay = (name, { length, play = 'loop', tracks }) =>
-  `${name}: ${plain(length)} s, ${{ loop: 'over and over', once: 'once', swing: 'there and back' }[play]}; moves ${Object.entries(tracks).map(([object, fields]) => `${object} (${Object.entries(fields).map(([field, keys]) => `${field}, ${count(keys.length, 'key')}`).join('; ')})`).join(', ') || 'nothing'}`
+  `${name}: ${plain(length)} s, ${{ loop: 'over and over', once: 'once', swing: 'there and back' }[play]}; moves ${movedSay(Object.entries(tracks)) || 'nothing'}`
+// Of a whole skeleton the names are enough.
+const movedSay = (tracks) => (tracks.length > 8 ? `${count(tracks.length, 'object')}, with ${count(tracks.flatMap(([, fields]) => Object.values(fields)).reduce((sum, keys) => sum + keys.length, 0), 'key')}: ${listed(tracks.map(([object]) => object), 40)}` : tracks.map(([object, fields]) => `${object} (${Object.entries(fields).map(([field, keys]) => `${field}, ${count(keys.length, 'key')}`).join('; ')})`).join(', '))
 
 export const lookSay = (scene, name) => {
   const users = usersOf(scene, name)

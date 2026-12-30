@@ -105,11 +105,14 @@ export function check(scene, builder, missing = []) {
 
   // ---- what does not come to be
 
+  // An empty group is of use where a bone reaches for it or looks at it.
+  const marks = new Set()
+  walk(scene, ({ reach, aim }) => void [reach?.to, reach?.pole, aim?.at].forEach((one) => marks.add(one)))
   walk(scene, (object) => {
     const made = object.hidden ? null : builder.of(object, scene)
     const words = made?.error ?? made?.note
     if (words) say('broken', [object.name], words.startsWith(object.name) ? words : `${object.name}: ${words}`)
-    if (['group', 'join'].includes(kindOf(object)) && !object.children?.length) say('empty', [object.name], `${object.name} is a group with nothing in it.`)
+    if (['group', 'join'].includes(kindOf(object)) && !object.children?.length && !marks.has(object.name)) say('empty', [object.name], `${object.name} is a group with nothing in it.`)
     return !object.join
   })
   for (const { name, why } of missing) say('broken', usersOf(scene, name), `The material ${name} shows without its picture: ${why}.`)

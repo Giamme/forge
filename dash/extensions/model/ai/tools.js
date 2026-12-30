@@ -1,7 +1,6 @@
 // tools.js: what an AI can do with the project's models. Each tool is in forge-extension.json under its name, with what
 // it takes; here is what it does. A tool that changes something makes one step of it, in the AI's name, which the
 // person sees at once and can take back; it answers what stands where now, what the check newly finds, and a picture.
-import { MOTIONS, amountFor, motionFor } from '../anim/motions.js'
 import * as acts from '../doc/acts.js'
 import * as edit from '../doc/edit.js'
 import { FILES, baseOf, folderOf, placeOf, slugOf, titleOf, wordsOf } from '../doc/library.js'
@@ -17,6 +16,7 @@ import { glbOf, stlOf } from '../out/glb.js'
 import { stampFor } from '../out/stamp.js'
 import { STARTERS } from '../starter/list.js'
 import { meshTools } from './mesh.js'
+import { moveTools } from './move.js'
 import { paintTools } from './paint.js'
 import { rigTools } from './rig.js'
 import { sculptTools } from './sculpt.js'
@@ -542,54 +542,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
 
     // ---- movement
 
-    animate({ model, clip, tracks = {}, length, play, stretch = false, look = true }, call) {
-      return desk.on(call, async (bench) => {
-        const doc = await bench.doc(model)
-        let own = null
-        const names = known(doc.scene, Object.keys(tracks))
-        const done = await bench.change(doc, `Movement ${clip}`, (scene) => {
-          let next = scene
-          own = Object.keys(scene.clips).find((one) => one.toLowerCase() === clip.trim().toLowerCase()) ?? null
-          if (!own) ({ scene: next, name: own } = edit.addClip(scene, clip, { length, play, tracks: {} }))
-          else if (length !== undefined) next = edit.setLength(next, own, length, stretch)
-          if (play !== undefined) next = edit.withClip(next, own, replayed(next.clips[own], play))
-          Object.entries(tracks).forEach(([, fields], i) => {
-            if (fields === null) for (const field of Object.keys(next.clips[own].tracks[names[i]] ?? {})) next = edit.track(next, own, names[i], field, null)
-            else for (const [field, keys] of Object.entries(fields)) next = edit.track(next, own, names[i], field, keys)
-          })
-          return next
-        }, { names: () => names, clip: clip.trim() }) // prettier-ignore
-        if (!done) return nothing
-        return moved(bench, doc, done, own, look)
-      })
-    },
-
-    motion({ model, objects, kind, clip, length, amount, axis, count: times, from = 0, lasts, look = true }, call) {
-      return desk.on(call, async (bench) => {
-        const doc = await bench.doc(model)
-        const names = known(doc.scene, objects)
-        const space = bench.space(doc)
-        const { label, play } = MOTIONS[kind]
-        const wanted = clip ?? kind
-        let own = null
-        const done = await bench.change(doc, `${label}: ${called(names)}`, (scene) => {
-          let next = scene
-          own = Object.keys(scene.clips).find((one) => one.toLowerCase() === wanted.trim().toLowerCase()) ?? null
-          if (!own) ({ scene: next, name: own } = edit.addClip(scene, wanted, { length: length ?? Math.max(2, from + (lasts ?? 0)), play, tracks: {} }))
-          else if (length !== undefined) next = edit.setLength(next, own, length)
-          const whole = next.clips[own].length
-          for (const name of names) {
-            const long = lasts ?? whole - from
-            if (!(long > 0)) throw new edit.Cannot(`the clip ${own} ends at ${plain(whole)} s: say from before that, or a length`)
-            const far = amount ?? amountFor(kind, boxSize(space.around([name])))
-            const made = motionFor(kind, find(next, name).object, { length: long, axis, amount: far, count: times })
-            for (const [field, keys] of Object.entries(made)) next = edit.track(next, own, name, field, keys.map(([time, ...rest]) => [time + from, ...rest]))
-          }
-          return next
-        }, { names: () => names, clip: wanted.trim() }) // prettier-ignore
-        return done ? moved(bench, doc, done, own, look) : nothing
-      })
-    },
+    ...moveTools(kit),
 
     // ---- files
 
@@ -702,15 +655,6 @@ export function toolsOf(desk, { picture, starter, shown }) {
       })
     },
   }
-
-  // ---- parts of the above
-
-  // moved answers what was done to a clip, with pictures of some of its moments.
-  async function moved(bench, doc, done, clip, look) {
-    const { scene } = doc
-    const pivots = done.names.filter((name) => scene.clips[clip].tracks[name]?.rotation).map((name) => `${name} turns about ${point(bench.space(doc).pivot(name))}`)
-    return tell(bench, doc, done, { head: [`Clip ${clipSay(clip, scene.clips[clip])}`, ...pivots], look, shots: look && bench.painter ? moving(bench, scene, clip) : null })
-  }
 }
 
 // takenSay tells which objects got another name than they came with, and what else was not as it was written.
@@ -733,8 +677,6 @@ function clipIn(scene, said) {
   edit.clipNamed(scene, key) // says which there are
   return key
 }
-
-const replayed = ({ play: _, ...clip }, play) => (play === 'loop' ? clip : { ...clip, play })
 
 // looksOf are the materials that some objects say, by name.
 function looksOf(scene, names) {

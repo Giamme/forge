@@ -192,7 +192,8 @@ const RUN = {
 function goes(gait, long, { amount, speed, time }) {
   const size = long / LONG
   let stride = gait.stride * long * amount
-  let own = gait.time * sqrt(size)
+  // A toy on short legs would patter: what is small is seen as something larger that is far away, so its steps take longer.
+  let own = gait.time * (size < 1 ? size ** 0.25 : sqrt(size))
   if (time) own = time
   if (speed) {
     if (!time) stride *= sqrt(speed / (stride / own))

@@ -274,20 +274,21 @@ function strike(figure, { amount = 1, time = 1.25, side = 'right', arms = null }
 
 // ---- all of them
 
+// takes is what of a movement can be said beside its amount and its time; counts how often it is done in one go by itself.
 export const ACTS = {
-  walk: { label: 'Walk', about: 'walks on its two legs, or on four', make: (figure, how) => (figure.has('left back upper leg') ? pace : walk)(figure, how), goes: true },
-  run: { label: 'Run', about: 'runs on two legs; an animal trots', make: (figure, how) => (figure.has('left back upper leg') ? trot : run)(figure, how), goes: true },
-  trot: { label: 'Trot', about: 'an animal on four legs, two and two', make: trot, goes: true },
-  idle: { label: 'Stand', about: 'stands, breathes and shifts its weight', make: idle },
-  jump: { label: 'Jump', about: 'crouches, jumps and lands on the spot', make: jump },
-  wave: { label: 'Wave', about: 'raises an arm and waves', make: wave },
-  sit: { label: 'Sit down', about: 'sits down on something behind it, as high as its knees or as height says', make: sit },
-  'look around': { label: 'Look about', about: 'looks to one side and to the other', make: lookAround },
-  attack: { label: 'Strike', about: 'draws an arm back and strikes over the shoulder', make: strike },
-  flap: { label: 'Flap', about: 'a bird beats its wings', make: flap },
-  slither: { label: 'Slither', about: 'a snake goes along in its bends', make: slither, goes: true },
-  nod: { label: 'Nod', about: 'says yes', make: nods('x', 26) },
-  shake: { label: 'Shake', about: 'says no', make: nods('y', 34) },
+  walk: { label: 'Walk', about: 'walks on its two legs, or on four', make: (figure, how) => (figure.has('left back upper leg') ? pace : walk)(figure, how), goes: true, takes: ['speed', 'arms', 'travel'] },
+  run: { label: 'Run', about: 'runs on two legs; an animal trots', make: (figure, how) => (figure.has('left back upper leg') ? trot : run)(figure, how), goes: true, takes: ['speed', 'arms', 'travel'] },
+  trot: { label: 'Trot', about: 'an animal on four legs, two and two', make: trot, goes: true, takes: ['speed', 'travel'] },
+  idle: { label: 'Stand', about: 'stands, breathes and shifts its weight', make: idle, takes: ['arms'] },
+  jump: { label: 'Jump', about: 'crouches, jumps and lands on the spot', make: jump, takes: ['arms'] },
+  wave: { label: 'Wave', about: 'raises an arm and waves', make: wave, takes: ['side', 'arms'], counts: 3 },
+  sit: { label: 'Sit down', about: 'sits down on something behind it, as high as its knees or as height says', make: sit, takes: ['height', 'arms'] },
+  'look around': { label: 'Look about', about: 'looks to one side and to the other', make: lookAround, takes: [] },
+  attack: { label: 'Strike', about: 'draws an arm back and strikes over the shoulder', make: strike, takes: ['side', 'arms'] },
+  flap: { label: 'Flap', about: 'a bird beats its wings', make: flap, takes: [] },
+  slither: { label: 'Slither', about: 'a snake goes along in its bends', make: slither, goes: true, takes: ['speed', 'travel'] },
+  nod: { label: 'Nod', about: 'says yes', make: nods('x', 26), takes: [], counts: 2 },
+  shake: { label: 'Shake', about: 'says no', make: nods('y', 34), takes: [], counts: 2 },
 }
 
 const PACE = 60 // moments a second that a movement is worked out at

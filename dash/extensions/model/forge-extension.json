@@ -599,7 +599,7 @@
     },
     "animate": {
       "title": "Set keys of a movement",
-      "description": "Makes a clip or changes one: keys of an object’s position, rotation or scale over time, of how much there is of a form (\"form smile\") and of a bone’s reach and aim (0 to 1). A field given in tracks replaces its keys, null takes it away, all else stays. poses says many bones at a time: [[seconds, { bone: { rotation } }, ease], …]; there by turns from how it stands at rest, about the scene’s axes: x below 0 brings a hanging limb to the front. mirror swaps left and right in a pose; copy takes one from a clip and a time. Then delay shifts tracks, so that one follows another, and reverse turns the clip round. In that order. It answers with some moments on one sheet.",
+      "description": "Makes a clip or changes one: keys of an object’s position, rotation or scale over time, of how much there is of a form (\"form smile\") and of a bone’s reach and aim (0 to 1). A field given in tracks replaces its keys, null takes it away, all else stays. poses says many bones at a time: [[seconds, { bone: { rotation } }, ease], …]; there by turns from how it stands at rest, about the scene’s axes: x below 0 brings a hanging limb to the front. copy takes a pose from a clip and a time, also with left and right changed over. mirror does that to all of the clip, delay shifts tracks, so that one follows another, and reverse turns the clip round; all in this order. like begins a new clip as another one is. It answers with some moments on one sheet.",
       "handler": "page",
       "changes": "document",
       "timeout": 300,
@@ -613,6 +613,7 @@
             "maxLength": 200
           },
           "clip": { "type": "string", "description": "The movement, new or there already", "minLength": 1, "maxLength": 60 },
+          "like": { "type": "string", "description": "For a new clip: it begins as this one is", "minLength": 1, "maxLength": 60 },
           "tracks": { "type": "object", "description": "{ object: { position | rotation | scale | \"form smile\" | reach | aim: [[seconds, value, ease], …] } }: see guide movement" },
           "poses": {
             "type": "array",
@@ -628,6 +629,7 @@
             "minItems": 1,
             "maxItems": 100
           },
+          "mirror": { "type": "boolean", "description": "true: left and right change places in all of the clip, so a wave is of the other arm" },
           "delay": { "type": "array", "description": "[{ objects: [names], by: seconds }]: their keys come so much later, and in a loop go on round its end; below 0 earlier", "items": { "type": "object" }, "minItems": 1, "maxItems": 100 },
           "reverse": { "type": "boolean", "description": "true: it runs the other way round, from its end to its beginning" },
           "length": { "type": "number", "description": "Seconds it lasts", "minimum": 0.1, "maximum": 600 },

@@ -29,26 +29,39 @@ export function meant(scene, said) {
 
 // told is a turn about the scene's axes, from how an object stands at rest, as its own field has it; last are the angles
 // before it, from which it goes on.
-function told(rest, object, turn, last) {
+export function told(rest, object, turn, last) {
   const at = partsOf(rest.of(object.name)).turn
   return onwards(anglesOf(turned(turnOf(object.rotation ?? [0, 0, 0]), turned(turned(turnBack(at), turn), at))), last ?? object.rotation ?? [0, 0, 0])
 }
 // turnSince is that turn out of what the field says.
-function turnSince(rest, object, angles) {
+export function turnSince(rest, object, angles) {
   const at = partsOf(rest.of(object.name)).turn
   return turned(turned(at, turned(turnBack(turnOf(object.rotation ?? [0, 0, 0])), turnOf(angles))), turnBack(at))
 }
 
 const before = (scene, clip, name, field, time) => scene.clips[clip].tracks[name]?.[field]?.findLast(([at]) => at < time - 5e-4)?.[1]
 
+// put puts one key of a pose. What had none so far stood at rest until the pose before: `moments` are the times of those that
+// were said, to which this one is added when the pose is done.
+function put(scene, clip, name, field, time, value, ease, moments) {
+  const { tracks } = scene.clips[clip]
+  let out = scene
+  if (!tracks[name]?.[field] && time > 0) {
+    const last = moments.filter((at) => at < time - 5e-4)
+    const from = last.length ? Math.max(...last) : Object.values(tracks).some((fields) => Object.values(fields).some(([key]) => key[0] < time - 5e-4)) ? 0 : null
+    if (from !== null) out = setKey(out, clip, name, field, from, atRest(find(scene, name).object, field))
+  }
+  return setKey(out, clip, name, field, time, value, ease)
+}
+
 // ---- many at a time
 
 // posed puts poses into a clip: [[time, { object: { rotation, position, scale, "form …", reach, aim } | { by } }, ease], …]. by is a
 // turn from how it stands at rest, about the scene's axes. null for an object is how it stands at rest.
-export function posed(scene, clip, poses) {
+export function posed(scene, clip, poses, moments = []) {
   const rest = restOf(scene)
   let out = scene
-  for (const [time, pose, ease] of poses) {
+  for (const [time, pose, ease] of poses.toSorted((a, b) => a[0] - b[0])) {
     if (typeof time !== 'number' || !(time >= 0) || !pose || typeof pose !== 'object' || Array.isArray(pose)) throw new Cannot('a pose is [seconds, { object: { by: [x, y, z] } or { rotation, position, … } }, ease]')
     for (const [said, fields] of Object.entries(pose)) {
       const { object } = need(scene, said)
@@ -59,15 +72,16 @@ export function posed(scene, clip, poses) {
       const own = fields ?? Object.fromEntries(['rotation', ...tracksIn(out.clips[clip].tracks[name] ?? {})].map((field) => [field, atRest(object, field)]))
       for (const [field, value] of Object.entries(own)) {
         if (field !== 'by') {
-          out = setKey(out, clip, name, field, time, value, ease)
+          out = put(out, clip, name, field, time, value, ease, moments)
           continue
         }
         if (!Array.isArray(value) || value.length !== 3 || value.some((n) => typeof n !== 'number' || !Number.isFinite(n))) throw new Cannot(`${name} at ${time} s: by is three angles in degrees, about the scene's x, y and z`)
         // Where nothing is turned at rest the angles are as they were said, whole rounds and all.
         const plain = still(object.rotation) && partsOf(rest.of(name)).turn.every((n, k) => Math.abs(n - STILL[k]) < 1e-9)
-        out = setKey(out, clip, name, 'rotation', time, plain ? value : round('rotation', told(rest, object, turnOf(value), before(out, clip, name, 'rotation', time))), ease)
+        out = put(out, clip, name, 'rotation', time, plain ? value : round('rotation', told(rest, object, turnOf(value), before(out, clip, name, 'rotation', time))), ease, moments)
       }
     }
+    moments.push(time)
   }
   return out
 }
@@ -138,7 +152,7 @@ export function mirrored(scene, clip) {
 }
 
 // copied puts poses of a clip at other times, or into another one: [{ from, clip, to, mirror, objects, ease }].
-export function copied(scene, clip, list) {
+export function copied(scene, clip, list, moments = []) {
   let out = scene
   for (const one of list) {
     const { from, clip: source = clip, to, mirror = false, objects, ease } = one ?? {}
@@ -153,14 +167,23 @@ export function copied(scene, clip, list) {
     // What the clip moves and the pose does not say is as it stands at rest there.
     if (name !== clip) for (const [object, fields] of Object.entries(out.clips[clip].tracks)) for (const field of Object.keys(fields)) if (!of.tracks[object]?.[field]) pose.push([object, field, atRest(find(out, object).object, field)])
     const side = mirror ? new Mirror(out) : null
+    // What one side does and the other does not goes to the other, which stands at rest here.
+    if (side) {
+      const has = new Set(pose.map(([object, field]) => `${object}\n${field}`))
+      for (const [object, field] of [...pose]) {
+        const [goes, as] = side.other(object, field)
+        if (!has.has(`${goes}\n${as}`)) pose.push([goes, as, atRest(find(out, goes).object, as)])
+      }
+    }
     let count = 0
     for (const [object, field, value] of pose) {
       if (only && !only.has(object)) continue
       const [goes, as] = side ? side.other(object, field) : [object, field]
       const last = before(out, clip, goes, as, to)
-      out = setKey(out, clip, goes, as, to, side ? side.value(object, field, value, goes, last) : field === 'rotation' ? round3(onwards(value, last ?? value)) : value, ease)
+      out = put(out, clip, goes, as, to, side ? side.value(object, field, value, goes, last) : field === 'rotation' ? round3(onwards(value, last ?? value)) : value, ease, moments)
       count++
     }
+    moments.push(to)
     if (!count) throw new Cannot(`${name} moves none of ${objects?.join(', ') ?? 'its objects'}, so there is no pose of them to copy`)
   }
   return out
@@ -253,3 +276,17 @@ export function reversed(scene, clip) {
   return withClip(scene, clip, { ...rest, length, tracks: others })
 }
 
+
+// repeated is a loop that goes round so many times in one: what is to go beside it may be longer than one round.
+export function repeated(scene, clip, times) {
+  const { length, tracks, ...rest } = clipNamed(scene, clip)
+  const more = (keys, field) => {
+    if (keys.length < 2) return keys
+    const gain = field === 'rotation' ? keys.at(-1)[1].map((n, k) => 360 * Math.round((n - keys[0][1][k]) / 360)) : null
+    // The last key of a round is the first one of the next.
+    const ends = keys.at(-1)[0] >= length - 5e-4
+    return Array.from({ length: times }, (_, n) => (ends && n < times - 1 ? keys.slice(0, -1) : keys).map(([time, value, ...ease]) => [ms(time + n * length), gain ? value.map((v, k) => v + n * gain[k]) : value, ...ease])).flat()
+  }
+  const all = Object.fromEntries(Object.entries(tracks).map(([name, fields]) => [name, Object.fromEntries(Object.entries(fields).map(([field, keys]) => [field, more(keys, field)]))]))
+  return withClip(scene, clip, { ...rest, length: ms(length * times), tracks: all })
+}

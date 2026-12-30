@@ -1,12 +1,13 @@
 // setup.js: gives bodies a skeleton and has them hold on to it: finds where the bones go, puts them in the scene, and says of
 // each body whether it bends with them or is held by one bone as it is. All of it gives another scene; nothing is written.
+import { told, turnSince } from '../anim/poses.js'
 import { Cannot, insert, move, need, separate } from '../doc/edit.js'
 import { find, freshName, kindOf, namesOf, readObject, walk } from '../doc/scene.js'
 import { localOf, placed } from '../geo/build.js'
-import { SAME, add, boxCentre, boxOf, distance, dot, inverse, moved, mul, product, sub } from '../geo/vec.js'
+import { SAME, add, boxCentre, boxOf, distance, dot, inverse, length, moved, mul, product, rounded, sub } from '../geo/vec.js'
 import { fingersIn, fitted } from './fit.js'
 import { FINGERS, roleOf } from './kinds.js'
-import { under } from './rest.js'
+import { restOf, under } from './rest.js'
 import { LIMITS, bonesFor, chainFor, corrected, readBones, treeOf } from './skeleton.js'
 
 const placeOf = (path) => path.reduce((matrix, one) => product(matrix, localOf(one)), SAME)
@@ -155,6 +156,8 @@ function jointed(scene, bodies, places, back) {
       out[name] = near.p
     })
   }
+  const skull = pivots.filter((p) => !taken.has(p) && places['Head end'] && distance(p, places.Head) < distance(places.Neck, places['Head end']) * 0.2 && p[1] > places.Neck[1]).sort((a, b) => distance(a, places.Head) - distance(b, places.Head))[0]
+  if (skull) out.Head = skull
   return out
 }
 const reaches = (list, one, tops) => {
@@ -196,20 +199,27 @@ export function ownersOf(scene, builder, names, bones) {
     const middle = boxCentre(box)
     const holds = (p) => p.every((n, k) => n > box.min[k] - size * 0.02 && n < box.max[k] + size * 0.02)
     const much = new Map()
+    const reaches = new Map() // corners that are about as near to a bone as to that which is nearest
+    let seen = 0
     const step = Math.max(1, Math.ceil(positions.length / 3 / MOST)) * 3
     for (let i = 0; i < positions.length; i += step) {
       const p = [positions[i], positions[i + 1], positions[i + 2]]
       let best = null
+      const fars = []
       for (const one of segments) {
         // Of two that meet in it, a ball at a joint goes with the one that turns there.
         const far = toSegment(p, one) - (distance(one.from, middle) < size * 0.25 ? size * 0.25 : distance(p, one.from) < distance(p, one.to) ? size * 1e-3 : 0)
+        fars.push([one.name, far])
         if (!best || far < best.far - 1e-9) best = { far, one }
       }
+      seen++
+      for (const [bone, far] of fars) if (far < best.far + size * 0.12) reaches.set(bone, (reaches.get(bone) ?? 0) + 1)
       const own = best.one.up ?? best.one.name
       much.set(own, (much.get(own) ?? 0) + 1)
     }
     const all = [...much.values()].reduce((sum, n) => sum + n, 0)
-    const parts = [...much].map(([bone, n]) => ({ ...segments.find((one) => one.name === bone), share: n / all })).sort((x, y) => y.share - x.share)
+    // The part between two joints goes a little beyond both: it is that bone's all the same.
+    const parts = [...much].map(([bone, n]) => ({ ...segments.find((one) => one.name === bone), share: reaches.get(bone) >= seen * 0.88 ? 0.5 + n / all / 2 : n / all })).sort((x, y) => y.share - x.share)
     const trunk = parts.filter((one) => one.trunk)
     // Only what has a part of the back in it is a chest; a shoulder alone is none.
     const chest = segments.some((one) => one.trunk && !roleOf(one.name).endsWith('shoulder') && holds(one.from))
@@ -291,7 +301,49 @@ export function bound(scene, builder, { bodies, root, how = 'auto', skin = {} })
   }
   for (const object of out.objects) go(object)
   for (const [name, bone] of moves) out = move(out, [name], { into: bone })
-  return { scene: emptied(out, scene), bends, held }
+  const went = carried(out, scene, bones)
+  return { scene: emptied(went.scene, scene), bends, held, notes: went.notes }
+}
+
+// carried has the clips that moved the joints of a model of separate parts move the bones that are there now: a group whose
+// parts all went into bones turned about the place where one of those begins.
+function carried(scene, before, bones) {
+  const [was, now] = [restOf(before), restOf(scene)]
+  const empty = []
+  walk(before, (object) => {
+    const after = find(scene, object.name)?.object
+    if (object.bone || object.join || !object.children?.length || !after) return
+    let full = false
+    walk({ objects: [after] }, (one) => void (full ||= kindOf(one) !== 'group'))
+    if (!full) empty.push(object)
+  })
+  const clips = { ...scene.clips }
+  const [goes, lost] = [[], []]
+  for (const [clip, { tracks }] of Object.entries(scene.clips)) {
+    const next = { ...tracks }
+    for (const object of empty) {
+      const { rotation, ...others } = next[object.name] ?? {}
+      const at = was.of(object.name).slice(12, 15)
+      const bone = rotation && bones.find((one) => !next[one]?.rotation && distance(now.of(one).slice(12, 15), at) < length(find(scene, one).object.bone) * 0.05)
+      if (bone) {
+        let last
+        const into = find(scene, bone).object
+        next[bone] = { ...next[bone], rotation: rotation.map(([time, value, ...ease]) => [time, (last = rounded(told(now, into, turnSince(was, object, value), last), 3)), ...ease]) }
+        delete next[object.name]
+        if (Object.keys(others).length) next[object.name] = others
+        if (!goes.includes(clip)) goes.push(clip)
+      }
+      if (next[object.name]) lost.push(`${object.name} in ${clip}`)
+    }
+    clips[clip] = { ...scene.clips[clip], tracks: next }
+  }
+  return {
+    scene: { ...scene, clips },
+    notes: [
+      ...(goes.length ? [`${goes.length === 1 ? 'The clip' : 'The clips'} ${goes.join(', ')} ${goes.length === 1 ? 'moves' : 'move'} the bones now, where the parts turned by themselves before.`] : []),
+      ...(lost.length ? [`Clips still move groups that hold nothing now, so that shows no more: ${lost.join(', ')}. Say it anew for the bones there, with animate or motion.`] : []),
+    ],
+  }
 }
 
 // emptied takes away the groups that had something in them before and have nothing now.
@@ -343,7 +395,9 @@ export function heldBy(scene, builder, name) {
     for (let j = 0; j < 4; j++) if (weights[i * 4 + j] > 0.12 && weights[i * 4 + j] < 0.88) near.set(segments[joints[i * 4 + j]].name, (near.get(segments[joints[i * 4 + j]].name) ?? 0) + 1)
   }
   const idle = bones.filter((bone) => !most.has(bone) && !near.has(bone))
-  const coarse = segments.filter(({ name: bone, up }) => up && bones.includes(up) && most.has(bone) && most.has(up) && (near.get(bone) ?? 0) < 6).map((one) => one.name)
+  // What one bone alone is told to hold does not bend, and is not meant to.
+  const stiff = new Set(object.skin.rigid?.map((one) => one.bone))
+  const coarse = segments.filter(({ name: bone, up }) => up && !stiff.has(bone) && !stiff.has(up) && bones.includes(up) && most.has(bone) && most.has(up) && (near.get(bone) ?? 0) < 6).map((one) => one.name)
   return { bones, points: seen.size, most, idle, far: [...far].map(([bone, [n, at]]) => [bone, n, at]), coarse }
 }
 
