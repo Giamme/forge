@@ -52,7 +52,7 @@ export const CHOICES = {
   box: { takes: '[[x, y, z], [x, y, z]]', about: 'what lies in a box, by its least and its greatest corner', read: (value) => (Array.isArray(value) && value.length === 2 ? value.map((one) => triple(one, 'two corners')) : fail('two corners, [[x, y, z], [x, y, z]]')) },
   near: { takes: '[x, y, z]', about: 'the one nearest to a place; with radius, all that lie in a ball about it', read: place },
   radius: { takes: 'metres', about: 'with near: how large that ball is', read: number(0, 1e5, 'a length in metres') },
-  loop: { takes: '[x, y, z]', about: 'the loop of edges that goes through the edge nearest to a place', read: place },
+  loop: { takes: '[x, y, z]', about: 'the loop of edges that goes through the edge nearest to a place: one near the middle of an edge, as at a corner several are as near', read: place },
   ring: { takes: '[x, y, z]', about: 'the band of faces across the edge nearest to a place, or the edges that it crosses', read: place },
   part: { takes: '[x, y, z]', about: 'all that hangs together with the face nearest to a place', read: place },
   side: { takes: '[x, y, z]', about: 'the whole flat or gently curved side that the face nearest to a place is of, up to where it turns: one side of a box, all round a pipe', read: place },

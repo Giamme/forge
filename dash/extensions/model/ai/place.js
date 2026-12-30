@@ -19,7 +19,7 @@ export class Space {
     const { scene, builder, pose } = this
     const { object, path } = need(scene, name)
     const base = this.base(path)
-    const parts = placed({ ...scene, objects: [object] }, builder, pose, (one) => !one.hidden || one === object).map((one) => ({ ...one, matrix: product(base, one.matrix) }))
+    const parts = placed({ ...scene, objects: [object] }, builder, pose, (one) => !one.hidden || one === object, scene).map((one) => ({ ...one, matrix: product(base, one.matrix) }))
     this.known.set(name, parts)
     return parts
   }

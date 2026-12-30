@@ -145,7 +145,7 @@ export class Builder {
         if (name === object.name || found.path.some((one) => one.name === object.name) || this.making?.has(name)) throw new Error(`${object.name}: ${name} is made of it, so it cannot be made by ${name}`)
         this.making = new Set([...(this.making ?? []), object.name])
         try {
-          const parts = placed({ ...scene, objects: [found.object] }, this, null, () => true).filter(({ made }) => made)
+          const parts = placed({ ...scene, objects: [found.object] }, this, null, () => true, scene).filter(({ made }) => made)
           if (parts.some(({ made }) => made.waiting)) return wait()
           const wrong = parts.find(({ made }) => made.error)
           if (wrong) throw new Error(wrong.made.error)
@@ -368,8 +368,9 @@ export const colourIn = (scene) => (name) => linear(scene?.materials[name]?.colo
 // ---- all of a scene ------------------------------------------------------------------------------------------
 
 // placed lists what a scene shows, copies and all, at rest or in a pose: { object, matrix, made, material, copy }.
-// The parts of a join are not in it: they are in the join. seen(object) false leaves an object out with all in it.
-export function placed(scene, builder, pose, seen = (object) => !object.hidden) {
+// The parts of a join are not in it: they are in the join. seen(object) false leaves an object out with all in it. Where
+// the scene is only a part of one, whole is that: a body may be made with another one that lies elsewhere in it.
+export function placed(scene, builder, pose, seen = (object) => !object.hidden, whole = scene) {
   const out = []
   const go = (list, matrix, over) => {
     for (const object of list) {
@@ -378,7 +379,7 @@ export function placed(scene, builder, pose, seen = (object) => !object.hidden) 
       copiesOf(object).forEach(({ pre, post }, copy) => {
         const at = product(product(product(matrix, pre), own), post)
         const material = object.material ?? over
-        const made = builder.of(object, scene)
+        const made = builder.of(object, whole)
         out.push({ object, matrix: at, made, material, copy })
         if (object.children && !object.join) go(object.children, at, material)
       })
