@@ -309,7 +309,7 @@ const toggle = (name) => (s) => {
   s.draw()
 }
 const cycle = (s) => {
-  const all = Object.keys(MODES)
+  const all = Object.keys(MODES).filter((mode) => !MODES[mode].apart)
   s.mode = all[(all.indexOf(s.mode) + 1) % all.length]
   s.stage.update()
   s.draw()

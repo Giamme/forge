@@ -7,7 +7,7 @@ import { modesMenu, viewsMenu } from './menu.js'
 import { TOOLS } from './studio.js'
 import { MODES } from './world.js'
 
-const SIGNS = { material: 'circle-dot', clay: 'circle', lines: 'box', wire: 'shape-icosphere' }
+const SIGNS = { material: 'circle-dot', clay: 'circle', lines: 'box', wire: 'shape-icosphere', mesh: 'shape-mesh', relief: 'sun', flat: 'palette', normals: 'axis-3d', uv: 'grid-3x3', depth: 'layers', silhouette: 'eye' }
 
 export class Bar {
   // on: { add(anchor) }

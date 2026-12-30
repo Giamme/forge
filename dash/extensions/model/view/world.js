@@ -9,15 +9,25 @@ import { NOTHING, SAME, STILL, boxAfter, boxJoin, isNothing, matrixOf, product, 
 import { picturesOn } from '../in/files.js'
 import { looksOf } from '../out/glb.js'
 import { BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, FrontSide, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, PointLight, Quaternion, Raycaster, Scene, SpotLight, Vector2, Vector3 } from '../vendor/three.js'
+import { checkerOf, edgesOf, freed, linesOf, seamsOf } from './shown.js'
 
 export const MODES = {
   material: { label: 'Materials', about: 'as it will look' },
   clay: { label: 'Clay', about: 'only its form' },
   lines: { label: 'Lines', about: 'its form with its edges' },
   wire: { label: 'Wire', about: 'every triangle' },
+  mesh: { label: 'Mesh', about: 'its faces as they were made, open edges in red' },
+  relief: { label: 'Relief', about: 'a low light from the side: how a sculpted form goes up and down', shown: 'relief' },
+  // The key that goes from one to the next leaves these out: they answer a question that somebody has.
+  flat: { label: 'Flat', about: 'its colours and pictures without any light', shown: 'flat', apart: true },
+  normals: { label: 'Normals', about: 'each way it looks in its own colour, the back of a face hatched in red', shown: 'normals', apart: true },
+  uv: { label: 'UV', about: 'numbered squares that show how a picture lies on it, with its seams', shown: 'uv', apart: true },
+  depth: { label: 'Depth', about: 'near is light, far is dark', shown: 'depth', apart: true },
+  silhouette: { label: 'Silhouette', about: 'only its outline', shown: 'silhouette', apart: true },
 }
 
 const CLAY = { color: '#b9bcc0', roughness: 0.7 }
+const isBody = (one) => one.isMesh && !one.userData.over // and not what is drawn over one
 const isStill = (m) => m === SAME || m.every((n, i) => Math.abs(n - SAME[i]) < 1e-9)
 
 export class World {
@@ -38,6 +48,12 @@ export class World {
     this.maps = new WeakMap() // a material -> what its picture is, where it has one of the project's
     this.posed = null
     this.lamps = [] // the scene's own lights
+    this.drawn = new Set() // the lines over the bodies, each of which is one body's alone
+  }
+
+  // shown is how a surface is drawn where that is not as light makes it (shown.js), or undefined.
+  get shown() {
+    return MODES[this.mode].shown
   }
 
   // ---- in line with a scene ----------------------------------------------------------------------------------
@@ -111,7 +127,13 @@ export class World {
     for (const node of record.copies) {
       holder.remove(node.pre)
       node.light?.dispose?.()
+      node.pre.traverse((one) => this.bare(one))
     }
+  }
+
+  // bare takes the lines from over a body.
+  bare(mesh) {
+    for (const one of mesh?.children.slice() ?? []) if (this.drawn.delete(one)) freed(one)
   }
 
   place(own, object) {
@@ -128,16 +150,19 @@ export class World {
   // fill gives a node the mesh of its object with its materials.
   fill(node, object, made, over) {
     if (node.mesh) node.post.remove(node.mesh)
+    this.bare(node.mesh)
     node.mesh = null
     if (!made.mesh.index.length) return
-    const looks = this.mode === 'material' ? looksOf(this.scene, object, made, over).map(({ look }) => look) : made.mesh.runs.map(() => CLAY)
-    const coloured = Boolean(made.mesh.colours) && this.mode === 'material'
+    const real = this.mode === 'material' || this.mode === 'flat'
+    const looks = real ? looksOf(this.scene, object, made, over).map(({ look }) => look) : made.mesh.runs.map(() => CLAY)
+    const coloured = Boolean(made.mesh.colours) && real
     const materials = looks.map((look) => this.material(look, made.open, coloured))
     const mesh = new Mesh(this.form(made), materials.length === 1 ? materials[0] : materials)
     mesh.castShadow = !looks.every(isBright)
     mesh.receiveShadow = true
     mesh.userData = { name: object.name }
     if (this.mode === 'lines') mesh.add(this.lines(made))
+    if (this.mode === 'mesh' || this.mode === 'uv') mesh.add(this.edges(made))
     node.mesh = mesh
     node.post.add(mesh)
   }
@@ -166,8 +191,18 @@ export class World {
     return lines
   }
 
+  // edges are the lines between a body's faces as they were made: a face of four corners has four. In the mode for
+  // pictures they are only those where the picture on it is cut.
+  edges(made) {
+    const seams = this.mode === 'uv'
+    const lines = linesOf(seams ? (made.seams ??= seamsOf(made)) : (made.edged ??= edgesOf(made)), { fades: !seams })
+    this.drawn.add(lines)
+    return lines
+  }
+
   material(look, open, coloured) {
-    const key = look.three ?? JSON.stringify([look, open, coloured, this.mode === 'wire'])
+    const { shown } = this
+    const key = look.three ? (shown ? `${shown} ${look.three.uuid}` : look.three) : JSON.stringify([look, open, coloured, this.mode === 'wire', shown])
     if (this.looks.has(key)) return this.looks.get(key)
     if (look.three) return this.brought(key, look, coloured)
     const l = filled(MATERIAL, look ?? PLAIN)
@@ -184,15 +219,17 @@ export class World {
       clearcoatRoughness: 0.08,
       sheen: l.sheen,
       sheenRoughness: 0.5,
-      side: open || this.mode === 'wire' ? DoubleSide : FrontSide,
+      side: open || this.mode === 'wire' || shown === 'normals' ? DoubleSide : FrontSide,
       vertexColors: coloured,
       wireframe: this.mode === 'wire',
     })
     if (l.sheen) material.sheenColor = new Color(l.color).multiplyScalar(0.6).addScalar(0.3)
     if (l.opacity < 1) Object.assign(material, { transparent: true, opacity: l.opacity, depthWrite: l.opacity > 0.5 })
     if (l.map) this.maps.set(material, l.map)
+    if (shown === 'uv') Object.assign(material, { map: checkerOf() }).color.set('#ffffff')
     // Edges drawn on a surface need it to stand back a hair.
-    if (this.mode === 'lines') Object.assign(material, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
+    if (this.mode === 'lines' || this.mode === 'mesh' || shown === 'uv') Object.assign(material, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
+    material.userData.shown = shown
     this.patch(material)
     this.looks.set(key, material)
     return material
@@ -217,6 +254,7 @@ export class World {
     material.defines = { STANDARD: '', PHYSICAL: '' }
     if (coloured) material.color.set('#ffffff')
     material.vertexColors = coloured
+    material.userData.shown = this.shown
     this.patch(material)
     this.looks.set(key, material)
     return material
@@ -374,7 +412,7 @@ export class World {
   // pointsOf are places on the surface of objects as they stand now, a few thousand at most, one after the other.
   pointsOf(names) {
     const meshes = names ? this.meshesOf(names) : []
-    if (!names) this.root.traverseVisible((one) => void (one.isMesh && meshes.push(one)))
+    if (!names) this.root.traverseVisible((one) => void (isBody(one) && meshes.push(one)))
     const count = meshes.reduce((sum, one) => sum + one.geometry.attributes.position.count, 0)
     const step = Math.max(1, Math.floor(count / 6000))
     const out = []
@@ -455,7 +493,7 @@ export class World {
   count() {
     let triangles = 0
     this.root.traverseVisible((one) => {
-      if (one.isMesh) triangles += one.geometry.index.count / 3
+      if (isBody(one)) triangles += one.geometry.index.count / 3
     })
     return { objects: this.nodes.size, triangles }
   }
@@ -466,7 +504,7 @@ export class World {
     for (const name of names) {
       for (const { own } of this.nodes.get(name) ?? []) {
         own.traverseVisible((one) => {
-          if (one.isMesh) out.push(one)
+          if (isBody(one)) out.push(one)
         })
       }
     }
@@ -481,6 +519,8 @@ export class World {
       material.dispose()
     }
     for (const lamp of this.lamps) lamp.dispose?.()
+    for (const lines of this.drawn) freed(lines)
+    this.drawn.clear()
     this.lineLook?.dispose()
     this.ghostLook?.dispose()
     this.forms.clear()

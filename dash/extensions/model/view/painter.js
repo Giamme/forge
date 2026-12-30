@@ -43,8 +43,10 @@ import {
   WebGLRenderTarget,
   WebGLRenderer,
 } from '../vendor/three.js'
+import { Eye } from './eye.js'
 import { Pace } from './pace.js'
 import { Programs } from './programs.js'
+import { shownIn } from './shown.js'
 import { HIGH, SKIES, WIDE, lampsOf, pictureOf } from './skies.js'
 
 export const SAMPLES = 96 // pictures whose mean is shown when all is still
@@ -103,7 +105,7 @@ void main() {
 // The last step: light to the numbers of a screen (Khronos's neutral curve, which keeps the colours of a material),
 // what is behind it, the glow about what is brighter than white, and the lines round what is picked.
 const SCREEN = `uniform sampler2D image, mask, near, wide, sky;
-uniform float exposure, glow, lines;
+uniform float exposure, glow, lines, plainly;
 uniform vec4 back, spot;
 uniform int behind;
 uniform mat4 unproject;
@@ -126,7 +128,7 @@ void main() {
   // Light with nothing solid behind it, as on glass, covers as much as it is bright.
   float a = clamp( max( c.a, max( c.r, max( c.g, c.b ) ) * exposure ), 0.0, 1.0 );
   vec3 halo = glow > 0.0 ? ( texture2D( near, vUv ).rgb * 0.55 + texture2D( wide, vUv ).rgb * 0.45 ) * glow : vec3( 0.0 );
-  vec3 front = a > 0.0 ? encode( neutral( c.rgb / a * exposure + halo ) ) : vec3( 0.0 );
+  vec3 front = a > 0.0 ? encode( plainly > 0.0 ? c.rgb / a : neutral( c.rgb / a * exposure + halo ) ) : vec3( 0.0 );
   vec4 ground = back;
   if ( behind == 1 ) {
     vec4 p = unproject * vec4( vUv * 2.0 - 1.0, 1.0, 1.0 );
@@ -266,7 +268,7 @@ export class Painter {
     const clear = this.renderer.setClearColor.bind(this.renderer)
     this.renderer.setClearColor = (colour, alpha = 1) => (alpha === 0.5 ? clear(0x000000, 0) : clear(colour, alpha))
     Object.assign(this.renderer.shadowMap, { enabled: true, type: PCFShadowMap, autoUpdate: false })
-    this.uniforms = { skyShare: { value: 1 }, skyFrom: { value: new Vector3() } }
+    this.uniforms = { skyShare: { value: 1 }, skyFrom: { value: new Vector3() }, reach: { value: new Vector2(0, 1) } }
     this.skies = new Map()
     this.taken = 0
     this.pace = new Pace(gl)
@@ -301,7 +303,7 @@ export class Painter {
     const shader = (fragmentShader, uniforms) => new ShaderMaterial({ vertexShader: QUAD, fragmentShader, uniforms: Object.fromEntries(Object.entries(uniforms).map(([name, value]) => [name, { value }])), depthTest: false, depthWrite: false, blending: NoBlending })
     this.mean = shader(MEAN, { past: null, now: null, share: 1 })
     this.blur = shader(BLUR, { image: null, way: new Vector2() })
-    this.screen = shader(SCREEN, { image: null, mask: null, near: null, wide: null, sky: null, exposure: 1, glow: 0, lines: 0, spot: { x: 0, y: 0, z: 1, w: 1 }, back: { x: 0, y: 0, z: 0, w: 1 }, behind: 0, unproject: new Matrix4(), eye: new Vector3(), picked: new Vector3(), pointed: new Vector3(), texel: new Vector2(), turn: 0 })
+    this.screen = shader(SCREEN, { image: null, mask: null, near: null, wide: null, sky: null, exposure: 1, glow: 0, lines: 0, plainly: 0, spot: { x: 0, y: 0, z: 1, w: 1 }, back: { x: 0, y: 0, z: 0, w: 1 }, behind: 0, unproject: new Matrix4(), eye: new Vector3(), picked: new Vector3(), pointed: new Vector3(), texel: new Vector2(), turn: 0 })
     this.dark = new MeshBasicMaterial({ color: '#000000' })
     this.inMask = [new MeshBasicMaterial({ color: new Color(1, 0, 0) }), new MeshBasicMaterial({ color: new Color(0, 1, 0) })]
     this.colours = { back: '#0e1210', grid: '#4f5b54', lines: 1, picked: '#f4efdf', pointed: '#f4efdf', floor: '#8c9490', pool: '#c9d4ce', light: 0.09 }
@@ -309,14 +311,16 @@ export class Painter {
 
   // patch has a material of a world drawn as this painter needs it.
   patch = (material) => {
+    const { shown } = material.userData
     material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, this.uniforms)
       shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_pars_fragment>', DIRECT).replace('#include <lights_fragment_maps>', MAPS)
       // What shines in glass is added to what is seen through it.
       if (material.transmission) shader.fragmentShader = shader.fragmentShader.replace('#include <premultiplied_alpha_fragment>', '')
+      if (shown) shader.fragmentShader = shownIn(shader.fragmentShader, shown)
     }
     if (material.transmission) Object.assign(material, { transparent: true, premultipliedAlpha: true })
-    material.customProgramCacheKey = () => (material.transmission ? 'model glass' : 'model')
+    material.customProgramCacheKey = () => `model${material.transmission ? ' glass' : ''}${shown ? ` ${shown}` : ''}`
   }
 
   groundLook() {
@@ -373,6 +377,8 @@ export class Painter {
     const w = filled(WORLD, world.scene?.world ?? {})
     if (ground) w.ground = ground
     if (kind) w.light = kind
+    // Where a colour says something there is no shadow, no glow and nothing behind it that could be taken for one.
+    if (world.shown) Object.assign(w, { ground: 'none', background: 'plain' })
     const { env, sky, lamps, level } = this.sky(w.light)
     if (this.rig.parent !== world.three) {
       // The key and the lamp come first, before the lights of the scene: the ground's shader counts on it.
@@ -392,6 +398,12 @@ export class Painter {
     }
     const key = sky.key && { ...sky.key, from: unit(turned(sky.key.from)) }
     const far = size * 14
+    if (eye) {
+      const at = Eye.at(eye)
+      const way = unit(eye.target.map((n, k) => n - at[k]))
+      const far = Array.from({ length: 8 }, (_, i) => [0, 1, 2].reduce((sum, k) => sum + ((i & (1 << k) ? box.max : box.min)[k] - at[k]) * way[k], 0))
+      this.uniforms.reach.value.set(Math.max(Math.min(...far), 0), Math.max(...far))
+    }
     for (const light of [this.key, this.lamp]) {
       light.target.position.fromArray(centre)
       const { camera } = light.shadow
@@ -447,7 +459,7 @@ export class Painter {
       light.shadow.radius = 3
       light.shadow.mapSize.setScalar(light.isPointLight ? 512 : 1024)
     })
-    const bright = [...world.looks.values()].some((look) => look.emissiveIntensity > 1 && look.emissive.getHex())
+    const bright = !world.shown && [...world.looks.values()].some((look) => look.emissiveIntensity > 1 && look.emissive.getHex())
     return { world, w, centre, size, far, key, lamps, up, level: level * w.strength, turned, bright }
   }
 
@@ -532,6 +544,7 @@ export class Painter {
       turn: (w.turn * Math.PI) / 180,
       exposure: w.exposure,
       glow: bright ? 0.2 : 0,
+      plainly: world.shown ? 1 : 0,
       lines: outline ? lines : 0,
       spot: { x: spot[0] - (lines + 1) * texel.x, y: spot[1] - (lines + 1) * texel.y, z: spot[2] + (lines + 1) * texel.x, w: spot[3] + (lines + 1) * texel.y },
       back: { x: r, y: g, z: b, w: clear ? 0 : 1 },

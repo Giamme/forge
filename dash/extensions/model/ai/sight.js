@@ -1,6 +1,470 @@
-// sight.js: the tool that says what is at a place of a picture or of a body.
-export const sightTools = (_kit) => ({
-  probe() {
-    throw new Error('not there yet')
-  },
-})
+// sight.js: what an AI sees and is told, to judge its own work by: pictures of a model (look), how large, heavy and thick
+// things are (measure), and what is at a place, behind a dot of a picture, or meant by a choice (probe).
+import { poseOf } from '../anim/pose.js'
+import { find, readScene } from '../doc/scene.js'
+import { before } from '../doc/steps.js'
+import { bodyIn, boxAround, placed } from '../geo/build.js'
+import { netOf } from '../geo/net.js'
+import { WAYS, readChoice, way as wayOf, wayOf as unitOf } from '../geo/select.js'
+import { Reach, aboutMeant, massOf, meant, placeAt, standing, surfaceOf, wallsOf } from '../geo/surface.js'
+import { RAD, STILL, add, aimed, boxCentre, boxSize, clamp, distance, dot, isNothing, matrixOf, moved, mul, product, round, sub, unit } from '../geo/vec.js'
+import { START, Eye } from '../view/eye.js'
+import { mimeOf } from '../view/pictures.js'
+import { momentsFor, nearer, shownWith, sideFor, sidesFor, tileFor, timesOf, widthOf } from './look.js'
+import { rayOf } from './notes.js'
+import { Space } from './place.js'
+import { choiceIntoBody, frameOf } from './within.js'
+import { boxSay, clipSay, count, headOf, lineOf, listed, plain, point, sizeSay } from './words.js'
+
+const IMAGES = ['png', 'jpg', 'jpeg', 'webp']
+
+// ---- numbers and views in words
+
+// fine says numbers as closely as a thing of that size needs them: a place on an eyelid as well as one on a tower.
+const fine = (size) => {
+  const places = clamp(Math.ceil(3.3 - Math.log10(Math.max(size, 1e-6))), 1, 7)
+  const one = (n) => String(round(n, places))
+  return Object.assign((p) => `[${p.map(one).join(', ')}]`, { one, places })
+}
+const wayPoint = (v) => `[${v.map((n) => round(n, 3)).join(', ')}]`
+const measured = (n, units) => {
+  const [size, name] = units.find(([least]) => Math.abs(n) >= least * 0.1) ?? units.at(-1)
+  return `${Number((n / size).toPrecision(3))} ${name}`
+}
+const volumeSay = (n) => measured(n, [[1, 'm³'], [1e-3, 'litres'], [1e-6, 'cm³'], [1e-9, 'mm³']])
+const areaSay = (n) => measured(n, [[1, 'm²'], [1e-4, 'cm²'], [1e-6, 'mm²']])
+const weightSay = (n) => measured(n, [[1, 'kg'], [1e-3, 'g'], [1e-6, 'mg']])
+
+// viewOf is where the eye was for a picture as look and probe take it: { turn, lift, at, wide }, with the angle of the
+// lens where that is not the usual one.
+export function viewOf({ state, w, h }) {
+  const say = fine(widthOf(state, w / h))
+  return { turn: round(state.turn, 1), lift: round(state.lift, 1), at: state.target.map((n) => Number(say.one(n))), wide: Number(say.one(widthOf(state, w / h))), ...(Math.abs(state.fov - START.fov) > 0.01 ? { fov: round(state.fov, 1) } : {}), size: [w, h] }
+}
+const spanOf = ({ x, y, w, h }) => `x ${x} to ${x + w - 1}, y ${y} to ${y + h - 1}`
+
+// tilesSay is where on a sheet each picture is, in a line; tilesList also has from where each was taken, a line each.
+export const tilesSay = (tiles) => `In the picture: ${tiles.map((one) => `${one.caption || 'all of it'} is ${spanOf(one)}`).join('; ')}. probe tells of a dot x, y of it.`
+const tilesList = (tiles) => ['The picture, each part with its dots and its view. probe tells of a dot x, y of it:', ...tiles.map((one) => `- ${one.caption || 'all'}: ${spanOf(one)}; view ${JSON.stringify(viewOf(one))}`)]
+
+// turnedTo is the view that looks at what looks a way, a little from the side so that its form shows.
+const turnedTo = (looks, aside = 18) => (Math.hypot(looks[0], looks[2]) < 0.15 ? { turn: 20, lift: looks[1] > 0 ? 70 : -70 } : { turn: Math.atan2(looks[0], looks[2]) / RAD + aside, lift: clamp(Math.asin(clamp(looks[1], -1, 1)) / RAD + 12, -75, 75) })
+
+const choose = (said) => {
+  try {
+    return readChoice(said)
+  } catch (error) {
+    throw new Error(`select takes ${error.message}`, { cause: error })
+  }
+}
+const readWay = (said, name) => {
+  try {
+    return unitOf(wayOf(said))
+  } catch (error) {
+    throw new Error(`${name} takes ${error.message}`, { cause: error })
+  }
+}
+
+// meantOf is what a choice means of an object: { made, frame, body, meant, about }, about in the scene. It throws where that
+// is nothing, and says what there is.
+function meantOf(space, name, said, { places = 'scene', as } = {}) {
+  const frame = frameOf(space, name)
+  const body = bodyIn(frame.made)
+  const own = choose(said)
+  const found = meant(body, places === 'body' ? own : choiceIntoBody(own, frame), as)
+  const empty = { faces: !found.faces.length, edges: !found.edges.length, points: !found.points.some((n) => n > 0) }
+  if (empty[found.as]) throw new Error(`${JSON.stringify(said)} means ${{ faces: 'no face', edges: 'no edge', points: 'no point' }[found.as]} of ${name}. ${hasSay(space, name, body)}`)
+  return { frame, body, meant: found, about: aboutMeant(body, found, frame.matrix) }
+}
+
+// hasSay is what of a body a choice could find.
+function hasSay(space, name, body) {
+  const tags = [...new Set((body.tags ?? []).flat().filter(Boolean))].filter((tag) => tag !== 'new')
+  const looks = [...new Set((body.looks ?? []).filter(Boolean))]
+  const marks = Object.keys(body.marks ?? {})
+  return `It has ${count(body.faces.length, 'face')}, ${boxSay(space.around([name]))}${tags.length ? `; tags ${listed(tags, 20)}` : ''}${marks.length ? `; marks ${listed(marks, 20)}` : ''}${looks.length ? `; materials on faces ${listed(looks, 20)}` : ''}.`
+}
+
+const manySay = (one, more = `${one}s`) => (n) => count(n, one, more)
+const [facesSay, edgesSay, pointsSay] = [manySay('face'), manySay('edge'), manySay('point')]
+
+// meantSay tells what a choice means, in lines.
+function meantSay(name, said, { body, meant: found, about }, say) {
+  const { faces, edges, points, as } = found
+  const own = Array.from(points).filter((n) => n > 0)
+  const partly = own.filter((n) => n < 1).length
+  const net = netOf(body)
+  const long = as === 'edges' ? edges.reduce((sum, e) => sum + distance(...[net.edges[e].a, net.edges[e].b].map((i) => body.points.slice(i * 3, i * 3 + 3))), 0) : 0
+  const { box, centre, looks, area, pieces, loops, rim } = about
+  const open = loops.filter(({ closed }) => !closed).length
+  const lines = [`${name}, ${JSON.stringify(said)}: ${facesSay(faces.length)}, ${edgesSay(edges.length)} or ${pointsSay(own.length)}${partly ? `, ${partly} of them only partly` : ''}, by what a change takes; shown and told as ${as}.`]
+  const words = [boxSay(box), `middle ${say(centre)}`]
+  if (as === 'faces') words.push(`${areaSay(area)}${looks ? `, looking ${wayPoint(looks)} on the whole` : ', looking every way'}`, pieces === 1 ? 'one piece' : `${pieces} pieces that do not hang together`)
+  if (as === 'edges') words.push(`${say.one(long)} m long in the body’s own measure`)
+  if (loops.length && loops.length < 200) words.push(`${as === 'faces' ? 'bounded by ' : ''}${count(loops.length, as === 'faces' ? 'line' : 'way')} of ${listed(loops.map(({ points: p, closed }) => String(closed ? p.length : p.length - 1)), 6)} edges, ${open ? (open === loops.length ? 'not closed' : `${open} not closed`) : loops.length === 1 ? 'closed' : 'each closed'}`)
+  words.push(rim ? 'it touches an open edge' : 'no open edge')
+  return [...lines, `  ${words.join('; ')}`]
+}
+
+// ---- the tools
+
+export const sightTools = ({ desk, seen, taken, blind, known, clipIn, FRAMES }) => {
+  // reference is a picture of the project, ready to be set beside a model.
+  async function reference(bench, said) {
+    const path = bench.file(said, IMAGES)
+    if (!IMAGES.some((kind) => path.toLowerCase().endsWith(`.${kind}`))) throw new Error(`${said} is no picture: beside takes a .png, .jpg or .webp of the project.`)
+    const image = await createImageBitmap(new Blob([await bench.library.bytes(path)], { type: mimeOf(path) }), { imageOrientation: 'from-image' }).catch(() => {
+      throw new Error(`${path} cannot be read as a picture.`)
+    })
+    // A mask needs no more than this of it.
+    const k = Math.min(1, 512 / Math.max(image.width, image.height))
+    const [w, h] = [Math.max(1, Math.round(image.width * k)), Math.max(1, Math.round(image.height * k))]
+    const paper = Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext('2d', { willReadFrequently: true })
+    paper.drawImage(image, 0, 0, w, h)
+    return { path, image, width: image.width, height: image.height, dots: paper.getImageData(0, 0, w, h) }
+  }
+
+  // besideSay is how far the outline of a model is from that of its reference.
+  function besideSay({ path }, { how, found, spot, place }, view) {
+    if (!found) return [`${path} has neither a clear nor a plain background, so the outlines cannot be set against one another: judge it by eye. One with nothing behind the thing tells more.`]
+    const { overlap, tall, missing, much, mirrored } = found
+    const percent = (n) => `${Math.round(n * 100)} %`
+    const side = (what, one) => (one.share < 0.01 ? null : `${what.replace('%', percent(one.share))}, most of that ${one.where === 'middle' ? 'in the middle' : `at the ${one.where}`}, about ${point(place(spot(one.at)))}`)
+    const words = [side('The model lacks % of it', missing), side('% is too much', much)].filter(Boolean)
+    const lines = [`Against ${path}, ${view}: the outlines share ${percent(overlap)}, where the same would be 100. ${words.length ? `${words.join('; ')} (in the plane through what the eye looks at).` : 'Hardly anything differs.'}`]
+    if (Math.abs(tall[0] / tall[1] - 1) > 0.03) lines.push(`The reference is ${plain(tall[0])} times as high as wide, the model ${plain(tall[1])}.`)
+    if (mirrored) lines.push(`Turned left for right it would share ${percent(mirrored)}: perhaps it shows the other side.`)
+    if (how === 'plain') lines.push('What is the thing in it was told by the plain colour round it. Where blue or red covers what is plainly the same in both, that was mistaken: believe your eye there.')
+    if (overlap < 0.55) lines.push('That is far apart: see first whether it is the same side, and all of the thing.')
+    return lines
+  }
+
+  // earlier is the model as it was some steps ago, as a scene that is ready.
+  async function earlier(bench, doc, steps) {
+    if (doc.file) throw new Error('before is of a model: a 3D file has no steps here.')
+    const was = before(bench.steps, `${doc.folder}/scene.json`, doc.text, steps)
+    if (!was) throw new Error(`There is no step before this one in ${doc.name} that could be shown.`)
+    const { scene } = readScene(was.text)
+    await Promise.all([bench.builder.ready(scene), bench.pictures.ready(scene)])
+    return { scene, gone: was.steps }
+  }
+
+  return {
+    look({ model, views, turn, lift, objects, only, names = false, mode, clip, times, grid = false, at, wide, from, inside, choose: chosen, marks, rulers = false, beside, before: ago }, call) {
+      return desk.on(call, async (bench) => {
+        const doc = await bench.doc(model, { reads: true, files: true })
+        const { scene } = doc
+        if (!bench.painter) return blind(bench)
+        const space = bench.space(doc)
+        const lines = [headOf(doc.name, scene, bench.measured(scene))]
+        const person = bench.person(doc)?.view ?? null
+        const said = clip === undefined ? null : clipIn(scene, clip)
+
+        let lit = null
+        if (chosen) {
+          const [name] = known(scene, [chosen.object])
+          lit = { name, ...meantOf(space, name, chosen.select, chosen) }
+        }
+        const fit = objects?.length ? known(scene, objects) : lit ? [lit.name] : null
+        if (fit && !lit) lines.push(...fit.map((name) => `- ${lineOf(find(scene, name).object, space.where(name))}`))
+        const box = space.around(fit ?? scene.objects.map((one) => one.name))
+        const plane = inside && { at: inside.at ?? boxCentre(box), way: readWay(inside.way ?? 'front', 'inside.way') }
+        const near = Object.fromEntries(Object.entries({ at, wide, from }).filter(([, value]) => value !== undefined))
+        const close = Object.keys(near).length > 0
+
+        // From which sides: those that were asked for, and else what shows best what was asked for.
+        const free = turn !== undefined || lift !== undefined ? { turn: turn ?? 34, lift: lift ?? 22 } : null
+        const freely = free && { caption: `turn ${plain(free.turn)}, lift ${plain(free.lift)}`, view: free }
+        let shots
+        if (said) {
+          const moments = times?.length ? times : timesOf(scene.clips[said], FRAMES)
+          shots = momentsFor(said, moments, free ?? (views?.length ? sidesFor(scene, views.slice(0, 1), { user: person })[0].view : sideFor(scene, bench.builder, said, moments)))
+          lines.push(`Clip ${clipSay(said, scene.clips[said])}`)
+        } else if (views?.length || free) shots = [...(views?.length ? sidesFor(scene, views, { user: person }) : []), ...(free ? [freely] : [])]
+        else if (from) shots = [{ caption: `from ${point(from)}`, view: {} }]
+        else if (at) {
+            const looks = new Reach(partsIn(bench, scene, null)).nearest(at)?.looks ?? [0, 0.4, 1]
+          shots = [{ caption: `at ${point(at)}`, view: turnedTo(looks, 0) }, { caption: 'the same from the side', view: { ...turnedTo(looks, 55), lift: 12 } }]
+        } else if (plane) shots = [{ caption: 'cut open', view: { ...turnedTo(plane.way, 24), ...(Math.abs(plane.way[1]) > 0.8 ? { lift: 55 * Math.sign(plane.way[1]) } : { lift: 16 }) } }]
+        else if (lit) shots = litShots(lit, space)
+        else if (ago) shots = sidesFor(scene, ['corner', 'front'])
+        else if (beside || marks || rulers) shots = sidesFor(scene, [beside ? 'front' : 'corner'], {})
+        else shots = sidesFor(scene, names ? ['corner'] : fit ? ['corner', 'front'] : ['corner', 'front', 'right', 'top'])
+        if (close) shots = shots.map((shot) => (typeof shot.view === 'string' ? shot : { ...shot, view: { turn: shot.view.turn, lift: shot.view.lift, ...near } }))
+
+        let drawn = null
+        if (beside) {
+          drawn = await reference(bench, beside)
+          shots = shots.slice(0, 1)
+        }
+        if (ago) {
+          const was = await earlier(bench, doc, ago)
+          shots = shots.slice(0, 4).flatMap((shot) => [{ ...shot, caption: `before: ${shot.caption}`, scene: was.scene, was: true }, { ...shot, caption: `now: ${shot.caption}`, scene }])
+          lines.push(`Before: as it was ahead of ${was.gone.map((step) => `“${step.title}”`).join(', ')}.${was.gone.length < ago ? ` There are only ${was.gone.length} steps that can be taken back for a look.` : ''}`)
+        }
+
+        if (lit) lines.push(...meantSay(lit.name, chosen.select, lit, fine(Math.max(...boxSize(lit.about.box), Math.max(...boxSize(box)) / 50))))
+        if (plane) lines.push(`Cut open at ${point(plane.at)}: what lies to ${wayPoint(plane.way)} of that is taken away, and the cut faces are filled in colours of their own.`)
+        const how = { mode: mode ?? (lit ? (lit.body.faces.length < 4000 ? 'mesh' : 'clay') : undefined), fit, only: only ?? Boolean(lit && !objects), names, grid, plane, marks, rulers, reference: drawn, chosen: lit && { name: lit.name, meant: lit.meant }, of: doc.folder }
+        const told = {}
+        const canvas = await taken(bench, scene, shots, { ...how, told: (made) => Object.assign(told, made) })
+        if (rulers) lines.push(`Its size: ${sizeSay(boxSize(box))}.`)
+        lines.push(...tilesList(told.tiles))
+        if (told.beside) lines.push(...besideSay(drawn, told.beside, shots[0].caption))
+        if (marks) lines.push(...marksSay(told.marks, told.tiles, Math.max(...boxSize(box)), (part) => firstOf(bench, scene, null, part)))
+        return seen(lines, canvas)
+      })
+    },
+
+    measure({ model, objects, more = false, density }, call) {
+      return desk.on(call, async (bench) => {
+        const doc = await bench.doc(model, { reads: true, files: true })
+        const names = known(doc.scene, objects)
+        const space = bench.space(doc)
+        const lines = names.flatMap((name) => {
+          const { box, pivot } = space.where(name)
+          return [`${name}: ${isNothing(box) ? 'no body' : `${sizeSay(boxSize(box))}, ${boxSay(box)}, its middle at ${point(boxCentre(box))}`}, it turns about ${point(pivot)}`, ...(isNothing(box) ? [] : bodySay(space, name, { more, density }))]
+        })
+        const pairs = names.flatMap((one, i) => names.slice(i + 1).map((other) => [one, other])).slice(0, 15)
+        for (const [one, other] of pairs) {
+          const [a, b] = [space.around([one]), space.around([other])]
+          if (isNothing(a) || isNothing(b)) {
+            lines.push(`${one} and ${other}: ${plain(distance(space.pivot(one), space.pivot(other)))} m from place to place`)
+            continue
+          }
+          const gap = space.gap(one, other)
+          const middles = `from the middle of ${one} to that of ${other} it is ${point(sub(boxCentre(b), boxCentre(a)))}`
+          if (gap.far < 1e-5) lines.push(`${one} and ${other} touch or run into one another; ${middles}`)
+          else if (gap.inside) lines.push(`${gap.inside === 'one' ? one : other} lies inside ${gap.inside === 'one' ? other : one}, ${plain(gap.far)} m below its surface; ${middles}`)
+          else lines.push(`${one} and ${other} are ${plain(gap.far)} m apart${gap.from ? `, between ${point(gap.from)} and ${point(gap.to)}` : ''}; ${middles}`)
+        }
+        return lines.join('\n')
+      })
+    },
+
+    probe({ model, object, asks, places = 'scene', view, clip, time = 0, picture = false }, call) {
+      return desk.on(call, async (bench) => {
+        const doc = await bench.doc(model, { reads: true, files: true })
+        const { scene } = doc
+        const own = object === undefined ? null : known(scene, [object])[0]
+        const pose = clip === undefined ? null : poseOf(scene, clipIn(scene, clip), time)
+        const last = bench.sheets.get(bench.by)
+        const answers = []
+        const shown = []
+        let failed = 0
+        asks.forEach((ask, i) => {
+          try {
+            const name = ask.object === undefined ? own : known(scene, [ask.object])[0]
+            const { lines, shot } = ask.select !== undefined ? chosenAt(bench, doc, pose, ask, name, places) : pointAt(bench, doc, pose, ask, name, places, { view, last })
+            answers.push(`${i + 1}. ${lines[0]}`, ...lines.slice(1))
+            shown.push({ ...shot, n: i + 1 })
+          } catch (error) {
+            failed++
+            answers.push(`${i + 1}. ${error.message}`)
+          }
+        })
+        if (failed === asks.length) throw new Error(answers.length === 1 ? answers[0].slice(3) : answers.join('\n'))
+        if (!picture) return answers.join('\n')
+        if (!bench.painter) return [...answers, blind(bench)].join('\n')
+        const shots = shown.slice(0, 9).map(({ n, name, view: from, chosen, spot }) => ({ caption: `${n}: ${name}`, view: from, chosen, alone: [name], spots: spot ? [{ at: spot, n }] : [], ...(clip === undefined ? {} : { clip: clipIn(scene, clip), time }) }))
+        const told = {}
+        const canvas = await taken(bench, scene, shots, { mode: 'mesh', of: doc.folder, told: (made) => Object.assign(told, made) })
+        return seen([...answers, ...tilesList(told.tiles)], canvas)
+      })
+    },
+  }
+}
+
+// litShots are the pictures of what a choice means: from where most of it is seen, and nearer where it is a small part.
+function litShots({ name, about, frame }, space) {
+  const whole = space.around([name])
+  const looks = about.looks ?? unit(sub(about.centre, boxCentre(whole)), [0.5, 0.35, 0.8])
+  const view = turnedTo(looks)
+  const size = Math.max(...boxSize(whole))
+  const own = Math.max(...boxSize(about.box), size * 0.02, frame.size * 1e-4)
+  const all = { caption: `chosen of ${name}`, view }
+  if (own > size * 0.6) return about.looks ? [all] : [all, { caption: 'from the other side', view: { turn: view.turn + 180, lift: view.lift } }]
+  return [all, { caption: 'nearer', view: { ...view, at: about.centre, wide: own * 2.2 } }]
+}
+
+function marksSay(marks, tiles, size, isFirst) {
+  if (!marks.length) return ['No place for a number: nothing is seen from there.']
+  const say = fine(size)
+  const one = ({ n, x, y, tile, hit }) => `  ${n}: ${hit.part.name}${hit.cut ? ', cut open there,' : ''} at ${say(hit.at)}, looks ${wayPoint(hit.looks)}${isFirst(hit.part) ? '' : ' (on a copy: probe says where that is on the first one)'}; dot ${Math.round(x + tiles[tile].x)}, ${Math.round(y + tiles[tile].y)}`
+  return ['The numbered places, as mesh, sculpt and probe take them:', ...marks.map(one)]
+}
+
+// bodySay is what of a body is measured beyond its box, for all that lies in an object.
+function bodySay(space, name, { more, density }) {
+  const parts = space.parts(name).filter(({ made }) => made?.mesh.index.length)
+  if (parts.some(({ made }) => made.error)) return []
+  const masses = parts.map(({ made, matrix }) => massOf(made.mesh, matrix))
+  const closed = parts.every(({ made }) => !made.open)
+  const area = masses.reduce((sum, one) => sum + one.area, 0)
+  const volume = masses.reduce((sum, one) => sum + Math.abs(one.volume), 0)
+  const bodies = parts.map(({ made }) => bodyIn(made))
+  const faces = bodies.reduce((sum, one) => sum + one.faces.length, 0)
+  const quads = bodies.reduce((sum, one) => sum + one.faces.filter((face) => face.length === 4).length, 0)
+  const triangles = parts.reduce((sum, { made }) => sum + made.mesh.index.length / 3, 0)
+  const points = bodies.reduce((sum, one) => sum + one.points.length / 3, 0)
+  const words = [closed ? `closed, holds ${volumeSay(volume)}` : parts.length === 1 ? 'not closed' : `${parts.filter(({ made }) => made.open).length} of its ${parts.length} bodies are not closed`, `surface ${areaSay(area)}`, `${facesSay(faces)}${quads ? ` (${quads === faces ? '' : `${quads} `}of four corners)` : ''}, ${pointsSay(points)}, ${count(triangles, 'triangle')}`]
+  if (parts.length > 1) words.unshift(`${parts.length} bodies${closed ? ', those that run into one another counted twice' : ''}`)
+  const lines = [`  ${words.join('; ')}`]
+  if (density && closed) lines.push(`  at ${plain(density)} kg/m³ it weighs ${weightSay(volume * density)}`)
+  else if (density) lines.push('  it holds nothing that could weigh: only a closed body does')
+  if (!more) return lines
+  // The middle of all, each as heavy as it is large.
+  const heavy = masses.map((one) => (closed ? Math.abs(one.volume) : one.area))
+  const all = heavy.reduce((sum, n) => sum + n, 0) || 1
+  const middle = masses.reduce((sum, one, i) => add(sum, mul(one.middle, heavy[i] / all)), [0, 0, 0])
+  const foot = standing(parts, middle)
+  const side = foot?.to && Object.entries(WAYS).slice(0, 6).filter(([word]) => word !== 'up' && word !== 'down').reduce((a, b) => (dot(b[1], foot.to) > dot(a[1], foot.to) ? b : a))[0]
+  lines.push(`  the middle of its ${closed ? 'mass' : 'surface'} is ${point(middle)}: by itself it ${foot && foot.within > 1e-6 ? `stands, ${plain(foot.within)} m from tipping over${side ? ` to the ${side}` : ''}` : 'does not stand on what it touches the ground with'}`)
+  const seen = new Set()
+  for (const { made, matrix, object } of parts) {
+    if (seen.has(made) || seen.size >= 8) continue
+    seen.add(made)
+    const walls = wallsOf(made)
+    if (!walls) continue
+    const [part] = new Reach([{ made, matrix, object }]).parts
+    lines.push(`  ${parts.length > 1 ? `${object.name}: ` : ''}its walls are ${plain(walls.usual * part.size)} m thick for the most, and at the thinnest ${plain(walls.least * part.size)} m, at ${point(moved(part.matrix, walls.at))}`)
+  }
+  return lines
+}
+
+// ---- what probe answers
+
+const skinSay = (scene, name, pose) => (pose && find(scene, name).object.skin ? ['  it bends with bones: this is told of it as it is at rest'] : [])
+
+// chosenAt answers what a choice means.
+function chosenAt(bench, doc, pose, { select, as }, name, places) {
+  if (!name) throw new Error('Say of which object: a choice is about one body.')
+  const space = bench.space(doc, pose)
+  const found = meantOf(space, name, select, { places, as })
+  const say = fine(Math.max(...boxSize(found.about.box), 1e-4))
+  const copies = space.parts(name).filter((one) => one.object.name === name).length
+  const lines = [...meantSay(name, select, found, say), ...(copies > 1 ? [`  it is there ${copies} times: this is told of the first, and a change is of all`] : []), ...skinSay(doc.scene, name, pose)]
+  const { meant: m, about } = found
+  if (m.as === 'faces' && m.faces.length <= 24) lines.push(`  by their numbers, which change with the mesh: ${JSON.stringify({ faces: m.faces })}`)
+  lines.push(`  to pass on: ${JSON.stringify({ object: name, select, ...(places === 'body' ? { places } : {}) })}`)
+  const [shot] = litShots({ name, about, frame: found.frame }, space).slice(-1)
+  return { lines, shot: { name, view: { ...shot.view, at: about.centre, wide: Math.max(...boxSize(about.box), found.frame.size * 1e-3) * 2.2 }, chosen: { name, meant: m } } }
+}
+
+// partsIn are the bodies that a ray can meet: of all that a scene shows, of some of it, or of one object.
+function partsIn(bench, scene, pose, { name = null, only = null } = {}) {
+  if (name) return new Space(scene, bench.builder, pose).parts(name)
+  const seen = only && shownWith(scene, only)
+  return placed(scene, bench.builder, pose, (one) => !one.hidden && (!seen || seen(one)))
+}
+
+// tileAt is the picture that a dot lies in: of the last that this AI got of the model, or as a view says.
+function tileAt({ x, y }, view, last, doc) {
+  if (view) {
+    if (!view.at || !view.wide) throw new Error('view takes what look says of a picture: { turn, lift, at, wide, size }.')
+    const [w, h] = view.size ?? tileFor(1).slice(1)
+    const { turn = START.turn, lift = START.lift, at, wide, fov = START.fov } = view
+    return { x: 0, y: 0, w, h, state: nearer({ ...START, turn, lift, fov, target: at }, { wide }, w / h), caption: 'in that view', only: null, plane: null }
+  }
+  if (!last || last.folder !== doc.folder) throw new Error(`You have no picture of ${doc.name} yet that a dot could be in: look first, or say the view.`)
+  const tile = last.tiles.find((one) => x >= one.x && y >= one.y && x < one.x + one.w && y < one.y + one.h)
+  if (!tile) throw new Error(`The dot ${x}, ${y} is in none of the last pictures: ${last.tiles.map((one) => `${one.caption || 'all'} is ${spanOf(one)}`).join('; ')}.`)
+  return { ...tile, plane: last.plane, changed: !tile.was && JSON.stringify(tile.scene) !== JSON.stringify(doc.scene) }
+}
+
+// pointAt answers what is at a dot of a picture, at a place, or where a ray goes.
+function pointAt(bench, doc, pose, ask, name, places, { view, last }) {
+  const words = []
+  let { scene } = doc
+  let now = pose
+  let hit
+  let asked
+  if (ask.x !== undefined || ask.y !== undefined) {
+    if (ask.x === undefined || ask.y === undefined) throw new Error('A dot of a picture is x and y.')
+    const tile = tileAt(ask, view, last, doc)
+    if (tile.changed) words.push('  the model was changed since that picture: this is what is there now')
+    if (tile.was) ((scene = tile.scene), words.push('  this is of the model as it was'))
+    if (tile.clip) now = poseOf(scene, scene.clips[tile.clip] ? tile.clip : null, tile.time)
+    const camera = new Eye(tile.state).frame(tile.w / tile.h)
+    const { from, way } = rayOf(camera, ask.x - tile.x + 0.5, ask.y - tile.y + 0.5, tile)
+    asked = `the dot ${ask.x}, ${ask.y}${tile.caption ? ` (${tile.caption})` : ''}`
+    hit = new Reach(partsIn(bench, scene, now, { name, only: tile.only }), tile.plane).meet(from, way)
+    if (!hit) throw new Error(`At ${asked} there is ${name ? `nothing of ${name}` : 'nothing but what is behind'}.`)
+  } else if (ask.from !== undefined) {
+    if (ask.way === undefined) throw new Error('A ray is from, a place, and way: a direction, or up, down, left, right, front or back.')
+    const way = readWay(ask.way, 'way')
+    asked = `the ray from ${point(ask.from)} along ${wayPoint(way)}`
+    hit = new Reach(partsIn(bench, scene, now, { name })).meet(ask.from, way)
+    if (!hit) throw new Error(`${asked[0].toUpperCase()}${asked.slice(1)} meets ${name ? `nothing of ${name}` : 'nothing'}.`)
+    words.push(`  it goes ${plain(hit.far)} m until there`)
+  } else if (ask.at !== undefined) {
+    const reach = new Reach(partsIn(bench, scene, now, { name }))
+    if (!reach.parts.length) throw new Error(`${name ?? doc.name} has no body.`)
+    if (places === 'body' && !name) throw new Error('Say of which object: a place of its own is about one body.')
+    const at = places === 'body' ? moved(reach.parts[0].matrix, ask.at) : ask.at
+    hit = reach.nearest(at)
+    asked = `nearest to ${point(ask.at)}`
+    if (hit.far > 1e-6) words.push(`  the place itself is ${plain(hit.far)} m ${!hit.part.made.open && surfaceOf(hit.part.made).skin.holds(moved(hit.part.back, at)) ? 'inside it, below its surface' : 'off its surface'}`)
+  } else throw new Error('Ask with x and y (a dot of a picture), with at (a place), with from and way (a ray), or with select (a choice).')
+  const { lines, edge, head } = placeSay(bench, scene, now, hit, places)
+  const long = Math.max(...boxSize(boxAround([{ made: hit.part.made, matrix: product(hit.part.matrix, matrixOf(mul(hit.part.made.shift ?? [0, 0, 0], -1), STILL, [1, 1, 1])) }])))
+  return { lines: [`${asked}: ${hit.part.name}${hit.cut ? ', inside of it, where it is cut open' : ''}, ${head}`, ...words, ...lines, ...skinSay(scene, hit.part.name, now)], shot: { name: hit.part.name, view: { ...turnedTo(hit.looks), at: hit.at, wide: clamp(edge * 14, long * 0.02, long * 1.2) }, spot: hit.at } }
+}
+
+// placeSay tells of a place on a surface: { head, lines, edge }, edge being how long the edges of its face are.
+function placeSay(bench, scene, pose, hit, places) {
+  const { part, face } = hit
+  const surface = surfaceOf(part.made)
+  const { body } = surface
+  const inBody = places === 'body'
+  const told = placeAt(surface, hit)
+  const corners = body.faces[face]
+  const own = (i) => [body.points[i * 3], body.points[i * 3 + 1], body.points[i * 3 + 2]]
+  const there = (p) => (inBody ? p : moved(part.matrix, p))
+  const along = (v) => (inBody ? v : unit(aimed(part.matrix, v)))
+  const size = inBody ? 1 : part.size // of a length there
+  const edge = corners.reduce((sum, i, k) => sum + distance(moved(part.matrix, own(i)), moved(part.matrix, own(corners[(k + 1) % corners.length]))), 0) / corners.length
+  const say = fine(edge * 4)
+  const [at, looks] = inBody ? [hit.body, told.looks] : [hit.at, hit.looks]
+
+  const words = [`face ${face} of ${body.faces.length}, ${corners.length} corners: ${corners.slice(0, 6).map((i) => `${i} ${say(there(own(i)))}`).join(', ')}${corners.length > 6 ? ' …' : ''}`]
+  words.push(`material ${body.looks?.[face] ?? part.material ?? 'none'}`)
+  if (body.tags?.[face]?.length) words.push(`tags ${listed(body.tags[face], 10)}`)
+  const close = corners.reduce((a, b) => (distance(own(b), hit.body) < distance(own(a), hit.body) ? b : a))
+  const marks = Object.entries(body.marks ?? {}).filter(([, list]) => list[close] > 0)
+  if (marks.length) words.push(`marks ${marks.map(([name, list]) => `${name} ${plain(list[close])}`).join(', ')}`)
+  const { a, b, far, turn } = told.edge
+  const second = [`nearest edge ${a} to ${b}, ${say.one(far * size)} m off, ${say(there(own(a)))} to ${say(there(own(b)))}, ${turn === null ? (told.edge.faces === 1 ? 'open' : `with ${told.edge.faces} faces`) : `its faces turn by ${Math.round(turn)}°`}`]
+  if (told.uv) second.unshift(`uv [${told.uv.map((n) => round(n, 3)).join(', ')}]`)
+  const third = [part.made.open ? (told.thick ? `${say.one(told.thick * size)} m through to the next face behind it; not closed` : 'open: nothing behind it') : told.thick ? `${say.one(told.thick * size)} m thick, straight through` : 'of no thickness', bendSay(told.bend, size, say, along)]
+  const lines = [words.join('; '), second.join('; '), third.join('; ')]
+
+  // Tools take a place of the first of several copies.
+  const first = firstOf(bench, scene, pose, part)
+  // Of a large face the nearest is meant, and of small ones a few round the place.
+  const radius = edge * 1.5
+  const about = (r) => (surface.corners.length > 60 ? { radius: Number(say.one(r)) } : {})
+  const pass = first && !inBody ? { object: part.name, select: { near: at.map((n) => Number(say.one(n))), ...about(radius) } } : { object: part.name, places: 'body', select: { near: hit.body.map((n) => Number(say.one(n))), ...about(radius / part.size) } }
+  if (!first) lines.push('on a copy: a change is made on the first one, so the place below is told in the body’s own')
+  else if (!inBody && !isPlain(part.matrix)) lines.push(`in the body’s own place ${say(hit.body)}, looking ${wayPoint(told.looks)}`)
+  lines.push(`to pass on: ${JSON.stringify(pass)}`)
+  return { head: `at ${say(at)}, looking ${wayPoint(looks)}`, lines: lines.map((line) => `  ${line}`), edge }
+}
+
+const isPlain = (m) => m.every((n, i) => Math.abs(n - (i % 5 ? 0 : 1)) < 1e-9)
+
+// firstOf says whether a body is the first of the copies that there are of it, the one that a change is told on.
+function firstOf(bench, scene, pose, part) {
+  const [one] = new Reach(new Space(scene, bench.builder, pose).parts(part.name).filter(({ object }) => object.name === part.name)).parts
+  return Boolean(one) && one.matrix.every((n, i) => Math.abs(n - part.matrix[i]) < 1e-6)
+}
+
+function bendSay({ kind, radius, other, along }, size, say, there) {
+  const r = `${say.one(radius * size)} m`
+  if (kind === 'flat') return 'flat there'
+  if (kind === 'ball') return `it bulges like a ball of about ${r} radius`
+  if (kind === 'bowl') return `it is hollow like a bowl of about ${r} radius`
+  if (kind === 'ridge') return `it is round like a rod of about ${r} radius that runs along ${wayPoint(there(along))}`
+  if (kind === 'groove') return `it is a groove of about ${r} radius that runs along ${wayPoint(there(along))}`
+  return `it is a saddle, of about ${r} radius one way and ${say.one(other * size)} m the other`
+}

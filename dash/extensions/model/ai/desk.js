@@ -41,6 +41,7 @@ export class Bench {
     this.builder = new Builder({ join: (tree, scene) => this.joins.join(tree, scene.materials), load: (...of) => this.shelf.load(...of), make: (name, order) => this.joins.make(name, order) })
     this.pictures = new Pictures((path) => this.library.bytes(path), () => {})
     this.last = new Map() // who -> the model they worked on last
+    this.sheets = new Map() // who -> what the last picture they got was of: { folder, tiles, plane }, see look.js
     this.checked = null // { scene, found }: what the check said last
   }
 

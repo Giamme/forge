@@ -9,7 +9,7 @@ import { EMPTY, find, kindOf, namesOf, readScene, walk } from '../doc/scene.js'
 import { saidIn } from '../doc/refs.js'
 import { FOLDER } from '../doc/steps.js'
 import { take } from '../doc/take.js'
-import { boxCentre, boxSize, distance, isNothing, sub } from '../geo/vec.js'
+import { boxCentre, boxSize, isNothing, sub } from '../geo/vec.js'
 import { modelFrom, splits, unpack } from '../in/apart.js'
 import { bodiesOf } from '../in/drawing.js'
 import { partsOf } from '../in/files.js'
@@ -20,12 +20,12 @@ import { meshTools } from './mesh.js'
 import { paintTools } from './paint.js'
 import { rigTools } from './rig.js'
 import { sculptTools } from './sculpt.js'
-import { sightTools } from './sight.js'
+import { sightTools, tilesSay } from './sight.js'
 import { filmed, momentsOf, secondsOf } from '../view/film.js'
 import { picturesOf } from '../view/pictures.js'
 import { Space, beside, goBy, pointOf, turnBy } from './place.js'
-import { momentsFor, roomFor, sheet, sideFor, sidesFor, timesOf } from './look.js'
-import { TOPICS, boxSay, broughtSay, clipSay, copiesSay, count, headOf, jsonOf, lineOf, listed, lookSay, outline, plain, point, quoted, sizeSay, worldSay } from './words.js'
+import { momentsFor, pictured, roomFor, sideFor, sidesFor, timesOf } from './look.js'
+import { TOPICS, broughtSay, clipSay, copiesSay, count, headOf, jsonOf, lineOf, listed, lookSay, outline, plain, point, quoted, worldSay } from './words.js'
 
 const MOST = 60_000 // characters of one answer
 const LINES = 14 // objects told of after a change
@@ -57,11 +57,17 @@ export function toolsOf(desk, { picture, starter, shown }) {
     return canvas ? { content: [text, await picture(canvas, JPEG)] } : text
   }
 
-  // taken is a sheet of pictures of a scene, or null where there is no WebGL to take them with.
-  async function taken({ painter, builder, pictures }, scene, shots, how) {
+  // taken is a sheet of pictures of a scene, or null where there is no WebGL to take them with. how.of is the folder of the
+  // model: then the desk knows afterwards what was seen in it (bench.sheets), so that probe can be asked about a dot of it.
+  // how.told hears what else there is to say of the pictures (look.js).
+  async function taken(bench, scene, shots, how) {
+    const { painter, builder, pictures } = bench
     if (!painter) return null
     await pictures.ready(scene)
-    return sheet({ painter, builder, pictures }, scene, shots, how)
+    const made = pictured({ painter, builder, pictures }, scene, shots, how)
+    how?.told?.(made)
+    if (how?.of) bench.sheets.set(bench.by, { folder: how.of, tiles: made.tiles, plane: how.plane ?? null })
+    return made.canvas
   }
   const blind = (bench) => (bench.painter ? '' : 'There is no picture: this window has no WebGL.')
 
@@ -80,7 +86,8 @@ export function toolsOf(desk, { picture, starter, shown }) {
     const older = all.length - (done?.fresh.length ?? 0)
     if (older > 0) lines.push(`The check still finds ${count(older, 'thing')} from before.`)
     if (!look) return seen(lines, null)
-    return seen([...lines, blind(bench)], await taken(bench, scene, shots ?? around(space, scene, names, at), how))
+    const canvas = await taken(bench, scene, shots ?? around(space, scene, names, at), { ...how, of: doc.folder })
+    return seen([...lines, blind(bench), canvas && tilesSay(bench.sheets.get(bench.by).tiles)], canvas)
   }
 
   // around are two pictures: all of it from a corner, and what changed from nearer; or, where that is most of it, all of
@@ -132,7 +139,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
   }
 
   // What the tools of a kind of their own work with (mesh.js, sculpt.js, paint.js, rig.js, sight.js).
-  const kit = { desk, seen, taken, blind, tell, known, nothing, moving, clipIn, called }
+  const kit = { desk, seen, taken, blind, tell, known, nothing, moving, clipIn, called, FRAMES }
 
   return {
     ...meshTools(kit),
@@ -219,58 +226,6 @@ export function toolsOf(desk, { picture, starter, shown }) {
         }
         const marked = (picked?.marked ?? []).map((path) => library.model(path)?.name ?? library.file(path)?.path).filter(Boolean)
         return marked.length ? `No model is open. Marked among the models: ${listed(marked, 60)}` : 'The user has no model open and none marked.'
-      })
-    },
-
-    look({ model, views, turn, lift, objects, only = false, names = false, mode, clip, times, grid = false }, call) {
-      return desk.on(call, async (bench) => {
-        const doc = await bench.doc(model, { reads: true, files: true })
-        const { scene } = doc
-        if (!bench.painter) return blind(bench)
-        const fit = objects?.length ? known(scene, objects) : null
-        const free = turn !== undefined || lift !== undefined ? { turn: turn ?? 34, lift: lift ?? 22 } : null
-        const person = bench.person(doc)?.view ?? null
-        const said = clip === undefined ? null : clipIn(scene, clip)
-        let shots
-        if (said) {
-          const moments = times?.length ? times : timesOf(scene.clips[said], FRAMES)
-          const side = free ?? (views?.length ? sidesFor(scene, views.slice(0, 1), { user: person })[0].view : sideFor(scene, bench.builder, said, moments))
-          shots = momentsFor(said, moments, side)
-        } else {
-          shots = views?.length ? sidesFor(scene, views, { user: person }) : free ? [] : sidesFor(scene, names ? ['corner'] : fit ? ['corner', 'front'] : ['corner', 'front', 'right', 'top'])
-          if (free) shots.push({ caption: `turn ${plain(free.turn)}, lift ${plain(free.lift)}`, view: free })
-        }
-        const space = bench.space(doc)
-        const lines = [headOf(doc.name, scene, bench.measured(scene))]
-        if (fit) lines.push(...fit.map((name) => `- ${lineOf(find(scene, name).object, space.where(name))}`))
-        if (said) lines.push(`Clip ${clipSay(said, scene.clips[said])}`)
-        return seen(lines, await taken(bench, scene, shots, { mode, fit, only, names, grid }))
-      })
-    },
-
-    measure({ model, objects }, call) {
-      return desk.on(call, async (bench) => {
-        const doc = await bench.doc(model, { reads: true, files: true })
-        const names = known(doc.scene, objects)
-        const space = bench.space(doc)
-        const lines = names.map((name) => {
-          const { box, pivot } = space.where(name)
-          return `${name}: ${isNothing(box) ? 'no body' : `${sizeSay(boxSize(box))}, ${boxSay(box)}, its middle at ${point(boxCentre(box))}`}, it turns about ${point(pivot)}`
-        })
-        const pairs = names.flatMap((one, i) => names.slice(i + 1).map((other) => [one, other])).slice(0, 15)
-        for (const [one, other] of pairs) {
-          const [a, b] = [space.around([one]), space.around([other])]
-          if (isNothing(a) || isNothing(b)) {
-            lines.push(`${one} and ${other}: ${plain(distance(space.pivot(one), space.pivot(other)))} m from place to place`)
-            continue
-          }
-          const gap = space.gap(one, other)
-          const middles = `from the middle of ${one} to that of ${other} it is ${point(sub(boxCentre(b), boxCentre(a)))}`
-          if (gap.far < 1e-5) lines.push(`${one} and ${other} touch or run into one another; ${middles}`)
-          else if (gap.inside) lines.push(`${gap.inside === 'one' ? one : other} lies inside ${gap.inside === 'one' ? other : one}, ${plain(gap.far)} m below its surface; ${middles}`)
-          else lines.push(`${one} and ${other} are ${plain(gap.far)} m apart${gap.from ? `, between ${point(gap.from)} and ${point(gap.to)}` : ''}; ${middles}`)
-        }
-        return lines.join('\n')
       })
     },
 
