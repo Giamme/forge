@@ -2826,11 +2826,48 @@ dialog h2 {
   border-radius: 6px;
   box-shadow: 0 0 0 1px var(--fd-stage-edge), var(--fd-shadow-float);
 }
+#play .window > div {
+  position: relative;
+}
 #play iframe {
+  position: absolute;
+  top: 0;
+  left: 0;
   display: block;
   border: 0;
   background: Canvas;
   transform-origin: 0 0;
+}
+/* A frame that opens over the page, and what is beside it. */
+#play .layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+#play .layer > button {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: 0;
+  background: rgb(0 0 0 / 0.45);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+#play .layer[data-shown]:not([data-goes]) > button {
+  opacity: 1;
+}
+#play .layer[data-opens="menu"] > button {
+  background: transparent;
+}
+#play .layer > iframe {
+  opacity: 0;
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.3);
+}
+#play .layer:not([data-opens="sheet"]) > iframe {
+  border-radius: 8px;
+}
+#play .layer[data-shown] > iframe {
+  opacity: 1;
 }
 #play .fd-middle > fd-select {
   width: 190px;

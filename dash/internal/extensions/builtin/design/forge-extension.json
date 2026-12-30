@@ -673,6 +673,56 @@
                   "description": "The frame a press on it opens in the prototype; null for none",
                   "maxLength": 200
                 },
+                "goes": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "How the link, or the form, goes there when the user plays the prototype. Only what you name changes; null takes all of it away",
+                  "properties": {
+                    "way": {
+                      "type": "string",
+                      "enum": [
+                        "none",
+                        "fade",
+                        "slide-left",
+                        "slide-right",
+                        "slide-up",
+                        "alike"
+                      ],
+                      "description": "How the next frame comes in: slide-left comes from the right. alike moves what stands on both: elements of one name, or copies of one component with the same words"
+                    },
+                    "opens": {
+                      "type": "string",
+                      "enum": [
+                        "none",
+                        "dialog",
+                        "sheet",
+                        "menu"
+                      ],
+                      "description": "The frame opens over this one instead of in its place, and Escape or a press beside it closes it. Draw it as wide as it is to be"
+                    },
+                    "back": {
+                      "type": "boolean",
+                      "description": "It leads back: it closes the frame that lies over, or shows the screen before"
+                    },
+                    "time": {
+                      "type": "string",
+                      "maxLength": 80,
+                      "description": "250ms, or a token as var(--time)"
+                    },
+                    "ease": {
+                      "type": "string",
+                      "maxLength": 120,
+                      "description": "ease-out, or a token as var(--ease)"
+                    },
+                    "keep_scroll": {
+                      "type": "boolean",
+                      "description": "The next frame is scrolled as far as this one"
+                    }
+                  },
+                  "additionalProperties": false
+                },
                 "component": {
                   "type": "string",
                   "description": "For a copy of a component: another one, which it becomes a copy of. What it says stays, and so do its place, its pictures and its links",

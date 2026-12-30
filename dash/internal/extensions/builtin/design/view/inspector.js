@@ -21,12 +21,13 @@ import { elsewhere, limitIn, onlyHere, whenSays } from '../doc/within.js'
 import { free, laidOut } from './boxes.js'
 import { Classes } from './classes.js'
 import { part as columnsPart } from './columns.js'
-import { atSize, command, fitHeight, linkTargets, setLink, tidy } from './commands.js'
+import { atSize, command, fitHeight, linkTargets, tidy } from './commands.js'
 import { call } from './copies.js'
 import { fileOf } from './elsewhere.js'
 import { Fields, OTHER, UNITS } from './fields.js'
 import { isSnug } from './framing.js'
 import { frameIcon, iconOf } from './layers.js'
+import { BACK, goes, lead, leadsBack } from './goes.js'
 import { newFrame } from './new-frame.js'
 import { Paints } from './paints.js'
 import { pinLists } from './pins.js'
@@ -605,11 +606,11 @@ export class Inspector {
     const path = address && within(one.file, address)
     const targets = linkTargets(studio, one)
     const to = targets.find((frame) => frame.file === path)
-    const options = [{ value: '', title: 'Nowhere' }, ...targets.map((frame) => ({ value: frame.file, title: frame.title || frame.id, group: 'Frames' })), ...(address && address !== '#' && !to ? [{ value: address, title: address, group: 'Elsewhere' }] : [])]
-    return this.part('Leads to', () => html`<fd-select label="Where a click leads" ?disabled=${studio.readOnly} .options=${options} .value=${live(to ? to.file : address === '#' ? '' : address)} @change=${({ detail }) => {
+    const options = [{ value: '', title: 'Nowhere' }, { value: BACK, title: 'Back to where one was' }, ...targets.map((frame) => ({ value: frame.file, title: frame.title || frame.id, group: 'Frames' })), ...(address && address !== '#' && !to ? [{ value: address, title: address, group: 'Elsewhere' }] : [])]
+    return this.part('Leads to', () => html`<fd-select label="Where a click leads" ?disabled=${studio.readOnly} .options=${options} .value=${live(leadsBack(one) ? BACK : to ? to.file : address === '#' ? '' : address)} @change=${({ detail }) => {
       const next = targets.some((f) => f.file === detail.value) ? addressOf(one.file, detail.value) : detail.value
-      studio.attempt(() => setLink(studio, one, next || null))
-    }}></fd-select>`)
+      studio.attempt(() => lead(studio, one, next || null))
+    }}></fd-select>${goes(studio, one)}`)
   }
 
   // ---- the code

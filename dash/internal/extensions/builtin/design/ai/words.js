@@ -14,6 +14,7 @@ import { ownOf, turnOf } from '../doc/lean.js'
 import { classes, decode, elements, isText, texts, value } from '../doc/markup.js'
 import { notesOf } from '../doc/notes.js'
 import { framesIn, on, pageOf, pagesOf, sectionsOf } from '../doc/leaves.js'
+import { saysMotion } from '../doc/motion.js'
 import { calledLost } from '../doc/says.js'
 import { rulesOf, selectorOf } from '../doc/style.js'
 import { tokensOf, usesOf } from '../doc/tokens.js'
@@ -132,7 +133,7 @@ export function lineOf(view, node, { board = null, within = null } = {}) {
     if (isText(page.text, node) && tidy(texts(page.text, node))) more.push(`type ${px(style.fontSize)}/${style.fontWeight}`)
   }
   const to = value(node, { a: 'href', form: 'action' }[node.tag])
-  if (to && !to.startsWith('#')) more.push(`leads to ${(board && leadsTo(board, view, to)?.id) ?? to}${node.tag === 'form' ? ' once it is sent' : ''}`)
+  if (to && !to.startsWith('#')) more.push(`leads to ${(board && leadsTo(board, view, to)?.id) ?? to}${node.tag === 'form' ? ' once it is sent' : ''}${saysMotion(node) && `, ${saysMotion(node)}`}`)
   return `${words.join(' ')} · ${more.join(', ')}`
 }
 
