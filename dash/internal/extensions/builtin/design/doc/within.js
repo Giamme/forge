@@ -109,6 +109,12 @@ export const offTag = (draft, view, key, names, rules) => lasting(draft, view, k
 // limitIn is how far the conditions go that a rule stands in: {most}, {least} or both, null for none that asks for a width alone.
 export const limitIn = (rule) => conditionsOf(rule).filter((item) => item.name === 'media').map((item) => limitOf(item.prelude)).filter(Boolean).reduce((a, b) => (a ? (narrower(a, b) ?? b) : b), null)
 
+// whenSays is what a rule stands in beside the widths that it is for: its layer, a container, another condition.
+export const whenSays = ({ rule, layer }) => [
+  ...(layer ? [`layer ${layer}`] : []),
+  ...aroundOf(rule).flatMap(({ name, prelude }) => (name === 'layer' || (name === 'media' && limitOf(prelude)) ? [] : [name === 'media' ? prelude : `${name} ${prelude}`])),
+]
+
 // elsewhere are the rules of an element that hold only at other widths than its frame has: [{rule, sheet}].
 export function elsewhere(view, key) {
   const el = view.el(key)

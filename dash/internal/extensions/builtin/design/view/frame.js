@@ -10,6 +10,7 @@ import { styleText } from '../doc/links.js'
 import { decode, elements, find, value, walk } from '../doc/markup.js'
 import { windowOf } from '../doc/reach.js'
 import { tokensOf } from '../doc/tokens.js'
+import { Sprites } from './sprites.js'
 
 const SVG = 'http://www.w3.org/2000/svg'
 const HTML = 'http://www.w3.org/1999/xhtml'
@@ -240,6 +241,7 @@ export class FrameView {
     this.ground = document.createElement('div')
     this.ground.className = 'design-ground'
     this.paint = this.ground.appendChild(document.createElement('div'))
+    this.sprites = null // the parts of other drawings that this page takes (sprites.js)
     this.kept = null // what the element said whose background is the ground's
     this.root.replaceChildren(this.view)
     this.els = new Map() // key -> element
@@ -370,7 +372,7 @@ export class FrameView {
     this.body = this.element(body, tools)
     place(this.html, [this.element(head, tools), this.body])
     this.fill(this.body, body, tools)
-    place(this.view, [this.html, this.ground])
+    place(this.view, [this.html, this.ground, ...(this.sprites ? [this.sprites.el] : [])])
     for (const key of this.els.keys()) if (!tools.seen.has(key)) this.els.delete(key)
   }
 
@@ -408,7 +410,7 @@ export class FrameView {
       if (LEFT_OUT.test(a.name) || EMPTY.has(tag) || (BOXES.has(tag) && !BOX_ATTRS.test(a.name))) continue
       let to = a.value
       if (a.name === 'style') to = css.inline(a.value).items.filter((item) => item.kind === 'decl').map((decl) => css.scopedDecl(decl, env, url)).join(' ')
-      else if (LOADS[a.name]?.test(tag.toLowerCase())) to = url(a.value)
+      else if (LOADS[a.name]?.test(tag.toLowerCase())) to = tag === 'use' ? this.takes(el, key, url(a.value)) : url(a.value)
       // Which picture is taken goes by the frame, which is the window of its page.
       else if (a.name === 'media' && tag === 'source') to = css.media(a.value, env) ? 'all' : 'not all'
       else if (a.name === 'sizes') to = sizesIn(a.value, env)
@@ -431,6 +433,20 @@ export class FrameView {
       }
     }
     if (tag === 'input') el.checked = el.hasAttribute('checked')
+  }
+
+  // takes is what a <use> points at on this frame, for an address in another drawing: nothing until that one is there.
+  takes(el, key, address) {
+    if (!address?.includes('#') || address.startsWith('#') || /^data:/i.test(address)) return address
+    this.sprites ??= new Sprites()
+    const come = () => {
+      const node = this.els.get(key) === el && this.page?.node(key)
+      if (!node) return
+      this.said.delete(el)
+      this.dress(el, node, this.tools)
+      this.arrived()
+    }
+    return this.sprites.idFor(address, come) ?? ''
   }
 
   // fill gives an element what its tag holds in the file.

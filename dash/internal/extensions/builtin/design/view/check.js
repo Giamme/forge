@@ -261,7 +261,7 @@ const CHECKS = {
       if (path && !has(path)) found.push({ key: null, title: 'A stylesheet is not there', text: `The page links ${path}.`, grave: true })
       if (/^(https?:)?\/\//.test(href)) found.push({ key: null, title: 'A stylesheet from elsewhere', text: `${href.slice(0, 80)} does not load here: keep what it says in the board’s folder.`, grave: true })
     }
-    for (const { key, address, isSheet } of rootedIn(page)) found.push({ key, title: isSheet ? 'A stylesheet from the root of a site' : 'A picture from the root of a site', text: `${clip(address, 80)} counts from where the product is served, and the board is a folder: keep the file in it, and say its path from this page.`, grave: true, same: `root ${isSheet}` })
+    for (const { key, address, isSheet } of rootedIn(page)) found.push({ key, title: isSheet ? 'A stylesheet from the root of a site' : 'A picture from the root of a site', text: `${clip(address, 80)} counts from where the product is served, and the board is a folder: keep the file in it, and say its path from this page.`, grave: true, ...(!isSheet && { same: 'root' }) })
     if (/@import\s+(url\()?["']?https?:|src:\s*url\(["']?https?:/i.test(page.text)) found.push({ key: null, title: 'A font from elsewhere', text: 'Fonts load only from the board’s folder.', grave: true })
     return found
   },

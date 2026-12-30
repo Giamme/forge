@@ -5,7 +5,6 @@ import { html, live, nothing, render, repeat, typing } from '../~kit/html.js'
 import { SIDE } from '../doc/board.js'
 import { holderOf, setSizing, shift, sizing } from '../doc/box.js'
 import { calledPart, listed } from '../doc/called.js'
-import { aroundOf } from '../doc/cascade.js'
 import * as css from '../doc/css.js'
 import { addressOf, isRoot, kindOf, linkOf, nameOf, outerOf, replaceWith, setAttribute, within } from '../doc/edit.js'
 import { firstOf, fontsOf, valueOf } from '../doc/fonts.js'
@@ -14,10 +13,10 @@ import { nameIn } from '../doc/home.js'
 import { WIDE } from '../doc/laying.js'
 import { turnOf, turnTo } from '../doc/lean.js'
 import { isText, takes, value } from '../doc/markup.js'
-import { limitOf, saysReach } from '../doc/reach.js'
+import { saysReach } from '../doc/reach.js'
 import { named, others, SIZES, sizeOf } from '../doc/sizes.js'
 import { inRule, pageSays, said, setStyle } from '../doc/style.js'
-import { elsewhere, limitIn, onlyHere } from '../doc/within.js'
+import { elsewhere, limitIn, onlyHere, whenSays } from '../doc/within.js'
 import { free, laidOut } from './boxes.js'
 import { Classes } from './classes.js'
 import { part as columnsPart } from './columns.js'
@@ -67,12 +66,6 @@ const isDrawing = (items) => items.every(({ node }) => node.tag === 'svg')
 const round = (n) => Math.round(n * 100) / 100
 const upper = (word) => word[0].toUpperCase() + word.slice(1)
 const lower = (words) => words[0].toLowerCase() + words.slice(1)
-// whenSays is what a rule stands in beside the widths that it is for: its layer, a container, another condition.
-const whenSays = ({ rule, layer }) => [
-  ...(layer ? [`layer ${layer}`] : []),
-  ...aroundOf(rule).flatMap(({ name, prelude }) => (name === 'layer' || (name === 'media' && limitOf(prelude)) ? [] : [name === 'media' ? prelude : `${name} ${prelude}`])),
-]
-
 export class Inspector {
   constructor(studio, el, { components, board }) {
     this.studio = studio

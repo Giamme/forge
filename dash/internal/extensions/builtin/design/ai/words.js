@@ -14,7 +14,7 @@ import { notesOf } from '../doc/notes.js'
 import { rulesOf, selectorOf } from '../doc/style.js'
 import { rawColors, tokensOf, usesOf } from '../doc/tokens.js'
 import { variantRules } from '../doc/variants.js'
-import { elsewhere } from '../doc/within.js'
+import { elsewhere, whenSays } from '../doc/within.js'
 import { missing } from '../view/fonts.js'
 import { leadsTo } from '../view/frame.js'
 import { copySay, guiseSay, variantsSay } from './variants.js'
@@ -175,7 +175,7 @@ export function dressOf(view, node, { board = null } = {}) {
   const rules = rulesOf(view, node.key)
   for (const entry of rules) {
     const decls = entry.rule.items.filter((item) => item.kind === 'decl').map((d) => `${d.name}: ${d.value}${d.important ? ' !important' : ''}`)
-    const when = entry.inline ? '' : whenSay(entry.rule)
+    const when = entry.inline ? '' : [whenSay(entry.rule), ...whenSays(entry)].filter(Boolean).join(', ')
     if (entry.inline) lines.push(`  its style attribute { ${decls.join('; ')} }`)
     else lines.push(`  ${entry.sheet.path ?? 'the page'}${when ? `, ${when}` : ''}: ${tidy(selectorOf(entry.rule))} { ${clip(decls.join('; '), 600)} }${entry.count > 1 ? `, for ${entry.count} elements` : ''}`)
   }
