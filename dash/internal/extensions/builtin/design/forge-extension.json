@@ -245,7 +245,7 @@
           "pattern": "^[a-z0-9][a-z0-9-]{0,63}(,[a-z0-9][a-z0-9-]{0,63})*$"
         },
         "looks": {
-          "title": "Which of them are in the dark, or wear a class or an attribute at their root, as JSON",
+          "title": "Which are in the dark, or wear something at their root, as JSON",
           "pattern": "^\\{[ -~]*\\}$"
         }
       },
