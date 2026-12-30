@@ -274,6 +274,17 @@ class CommandTests(Folder):
         self.assertIn('the server answered 500', done.stderr)
 
     @needs_browser
+    def test_an_app_that_starts_dark_has_a_light_look_and_one_without_colours_has_only_one(self):
+        style = '<style>:root { --bg: #fff } .dark { --bg: #101418 } body { background: var(--bg) }</style>'
+        site = self.site({'/night': simple('Night', style).replace('<html ', '<html class="dark" '), '/plain': simple('Plain')})
+        done = self.forge('--name', 'x', '--url', site.url, '--routes=/night,/plain', '--width', '800', '--schemes=light,dark', '--json')
+        told = self.told(done)[1]
+        self.assertEqual([[view['scheme'] for view in one['views']] for one in told['screens']], [['light', 'dark'], ['light']], done.stderr)
+        self.assertEqual(told['problems'], ['/plain looks the same in the dark: only its light look was taken'])
+        heads = [(self.repo / f'design/captures/x/night/800-{scheme}.html').read_text(encoding='utf-8') for scheme in ('light', 'dark')]
+        self.assertEqual(['class="dark"' in head for head in heads], [False, True])
+
+    @needs_browser
     def test_a_walk_finds_the_pages_and_never_signs_anybody_out(self):
         site = self.site({'/': simple('Home', '<a href="/orders/1">One</a><a href="/orders/2">Two</a><a href="/logout">Log out</a><a href="https://example.com/">Out</a><a href="/about">About</a>'),
                           '/orders/1': simple('Order'), '/orders/2': simple('Order'), '/logout': simple('Bye'), '/about': simple('About', '<a href="/team">Team</a>'), '/team': simple('Team', '<p>Us</p>'),

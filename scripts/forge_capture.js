@@ -363,7 +363,9 @@
   const dark = () => {
     const pen = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })
     const light = (colour) => { pen.clearRect(0, 0, 1, 1); pen.fillStyle = colour; pen.fillRect(0, 0, 1, 1); const [r, g, b, a] = pen.getImageData(0, 0, 1, 1).data; return a < 128 ? null : (r * 0.3 + g * 0.6 + b * 0.1) / 255 }
-    const bare = /dark/.test(getComputedStyle(document.documentElement).colorScheme) && !/light/.test(getComputedStyle(document.documentElement).colorScheme) ? 0 : 1
+    // The page's own ground goes all over the window, whatever its height is.
+    const under = light(getComputedStyle(document.documentElement).backgroundColor) ?? light(getComputedStyle(document.body).backgroundColor)
+    const bare = under ?? (/dark/.test(getComputedStyle(document.documentElement).colorScheme) && !/light/.test(getComputedStyle(document.documentElement).colorScheme) ? 0 : 1)
     const spots = [0.03, 0.25, 0.5, 0.75, 0.97].flatMap((x) => [0.1, 0.5, 0.9].map((y) => {
       for (const el of document.elementsFromPoint(innerWidth * x, innerHeight * y)) { const found = light(getComputedStyle(el).backgroundColor); if (found !== null) return found }
       return bare
