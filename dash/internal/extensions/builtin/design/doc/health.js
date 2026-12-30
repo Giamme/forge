@@ -10,7 +10,7 @@ import { far, NEAR, SAME } from './hues.js'
 import { classes, elements, isText, Page, value } from './markup.js'
 import { swapCopy } from './swap.js'
 import { dropToken, namesIn, setToken, tokensOf, usesOf } from './tokens.js'
-import { held, inStead, isOwn, pathsOf, scaleOf, tokenFor } from './values.js'
+import { held, inStead, isOwn, pathsOf, scaleOf } from './values.js'
 import { variantsOf } from './variants.js'
 
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -355,28 +355,3 @@ export function* looking(boards, { strict = false, work } = {}) {
   return { findings: findings.sort((a, b) => b.grave - a.grave), score: saysScore(list, findings, written) }
 }
 export const health = (boards, how) => whole(looking(boards, how))
-
-// ---- holding what somebody writes to the system
-
-// strays lists what somebody writes, in CSS, in styles or in HTML, that the board's system would say, or does not know:
-// {said, to, component}. to is what to write instead, null where no token is near.
-export function strays(board, { written = [], html = '' }, work) {
-  const scale = scaleOf(board, work)
-  const list = []
-  for (const one of written) {
-    const { how, token, says } = tokenFor(scale, one)
-    if (how === null) continue
-    list.push({ kind: one.kind, said: one.said, name: one.name, selector: one.selector, how, token, says })
-  }
-  const components = componentsOf(board)
-  const drawn = []
-  const page = html ? Page.of(html) : null
-  const look = (node) => {
-    if (node.type === 'element' && (value(node, 'data-component') !== null || node.svg)) return
-    const one = node.type === 'element' ? doneBy(components, node) : null
-    if (one) drawn.push({ name: one.name, node, page })
-    else elements(node).forEach(look)
-  }
-  if (page && components.length) look(page.root)
-  return { values: list, drawn }
-}

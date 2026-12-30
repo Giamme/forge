@@ -48,7 +48,7 @@ describe('words', () => {
     const dark = { color: 'rgb(60, 60, 60)' }
     const body = (style) => `<section style="background-color: rgb(255, 255, 255)"><ul style="background-color: rgb(255, 255, 255)"><li style="${style}"><p id="a">One</p></li></ul></section>`
     expect(await check(body(''), { styles: { a: dark } })).toEqual([])
-    expect(await check(body('opacity: 0.5'), { styles: { a: dark } })).toMatchObject([{ title: 'Hard to read', text: 'The contrast with its ground is 2.7 to 1; 4.5 to 1 is the least. --ink has 15.9.' }])
+    expect(await check(body('opacity: 0.5'), { styles: { a: dark } })).toMatchObject([{ title: 'Hard to read', text: 'The contrast with its ground is 2.7 to 1; 4.5 to 1 is the least. It lets 50 % of its ground through.' }])
     expect(await check(body('opacity: 0'), { styles: { a: dark } })).toEqual([])
   })
   it('of a hint are judged while the field is empty', async () => {
@@ -233,6 +233,7 @@ describe('words in a row', () => {
 // A page that is busy with every frame never has a quiet moment, and each drawing of the pane used to ask for one anew.
 it('comes on a page that is never quiet, one frame at a time, however often the pane is drawn', async () => {
   const asked = []
+  vi.spyOn(performance, 'now').mockReturnValue(0) // a frame is looked at in one go
   vi.stubGlobal('requestIdleCallback', (work, more) => asked.push([work, more]))
   vi.stubGlobal('cancelIdleCallback', (n) => (asked[n - 1] = null))
   const { studio, board } = await studioOf({ home: ['<p id="bag">Bag</p>'], cart: ['<p>Cart</p>'] })

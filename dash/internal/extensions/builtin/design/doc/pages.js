@@ -24,7 +24,7 @@ function language(board) {
 }
 
 // mended is CSS with the nearest right word in the place of a slip.
-const mended = (text, isMeant) => css.apply(text, slipsIn(text).filter((slip) => isMeant(slip) && slip.near && slip.kind !== 'end').map((slip) => ({ start: slip.start, end: slip.end, text: rightOf(slip) })))
+const mended = (text, isMeant, how) => css.apply(text, slipsIn(text, how).filter((slip) => isMeant(slip) && slip.near && slip.kind !== 'end').map((slip) => ({ start: slip.start, end: slip.end, text: rightOf(slip) })))
 const rightOf = ({ kind, name, value: said, near }) => (kind === 'property' ? `${near}: ${said}` : kind === 'value' ? `${name}: ${near}` : near)
 
 export const PAGES = {
@@ -102,7 +102,10 @@ export const PAGES = {
       const style = value(node, 'style')
       if (!style) continue
       yield null
-      for (const slip of slipsIn(style, { isInline: true })) yield { key: node.key, title: 'CSS that no browser takes', text: `On its tag, ${saysSlip(slip, { isLined: false })}.`, same: `style ${slip.said}` }
+      for (const slip of slipsIn(style, { isInline: true })) {
+        const mend = slip.near && slip.kind !== 'end' && { title: `Make it ${slip.near}`, work: (draft, keys) => keys.forEach((key) => setAttribute(draft, file, key, 'style', mended(value(draft.page(file).node(key), 'style') ?? '', (other) => other.said === slip.said, { isInline: true }))) }
+        yield { key: node.key, title: 'CSS that no browser takes', text: `On its tag, ${saysSlip(slip, { isLined: false })}.`, same: `style ${slip.said}`, ...(mend && { mend }) }
+      }
     }
   },
 }

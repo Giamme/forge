@@ -296,16 +296,33 @@ export function tokensSay(board, only = null) {
 
 // ---- the check
 
-// problemsSay lists what the check found, the grave ones first.
-export function problemsSay(found, views, { most = 40 } = {}) {
-  const list = [...found].sort((a, b) => Number(b.grave) - Number(a.grave))
-  const lines = list.slice(0, most).map((one) => {
-    const page = views.get(one.frame)?.page
-    const refs = one.keys.map((key) => page?.node(key)).filter(Boolean).map((node) => refOf(page, node))
-    const where = [one.frame, refs.slice(0, 4).join(', ') + (refs.length > 4 ? ` and ${refs.length - 4} more` : '')].filter(Boolean).join(' ')
-    return `- ${where ? `${where}: ` : ''}${one.title}. ${one.text}`
+const ROOM = 7000 // characters that a list of problems takes at most
+
+// problemsSay lists what the check found, the grave ones first, each with its name for mend, pages are the drawn ones by their
+// frames. What is the same on several frames is said once, with all of them.
+export function problemsSay(found, pages, { most = 40, more = 'ask with frame for those of one frame' } = {}) {
+  const frameOf = new Map([...pages].reverse().map(([id, page]) => [page.path, id]))
+  const some = (names, n = 4) => (names.length > n ? `${names.slice(0, n).join(', ')} and ${names.length - n} more` : names.join(', '))
+  const told = found.map((one) => {
+    const page = pages.get(one.frame)
+    const refs = (one.keys ?? []).map((key) => page?.node(key)).filter(Boolean).map((node) => refOf(page, node))
+    const at = (one.at ?? []).map(({ file, selector }) => `${frameOf.get(file) ?? file}${selector ? ` ${tidy(selector)}` : ''}`)
+    return { one, what: [refs.length ? some(refs) : some([...new Set(at)]), one.as].filter(Boolean).join(', ') }
   })
-  if (list.length > most) lines.push(`… and ${list.length - most} more.`)
+  const list = [...Map.groupBy(told, ({ one, what }) => `${one.id} ${what} ${one.title} ${one.text}`).values()].sort(([a], [b]) => Number(b.one.grave) - Number(a.one.grave))
+  const lines = []
+  let room = ROOM
+  for (const same of list.slice(0, most)) {
+    const [{ one, what }] = same
+    const frames = [...new Set(same.map(({ one: { frame } }) => frame).filter(Boolean))]
+    const where = frames.length > 1 ? `${what ? `${what}, ` : ''}on ${some(frames, 6)}` : [frames[0], what].filter(Boolean).join(' ')
+    const line = `- ${where ? `${where}: ` : ''}${one.title}. ${one.text}${one.mend ? ` Mend: ${one.mend.title}.` : ''} [${one.id}]`
+    room -= line.length
+    if (room < 0 && lines.length) break
+    lines.push(line)
+  }
+  const left = list.length - lines.length
+  if (left > 0) lines.push(`${left} more: ${more}.`)
   return lines.join('\n')
 }
 

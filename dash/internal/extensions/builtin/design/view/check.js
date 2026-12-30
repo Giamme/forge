@@ -42,8 +42,8 @@ const SMALL = 12 // px that small type is made at least
 const round = (n) => Math.round(n * 10) / 10
 const holds = (a, b) => a.x <= b.x + 1 && a.y <= b.y + 1 && a.x + a.width >= b.x + b.width - 1 && a.y + a.height >= b.y + b.height - 1
 
-// eye sees the words of the elements of a view: seen(key, color) is [their colour as it shows, the one behind them],
-// with how faint an element and those around it are. It is null when a picture is behind them, or something that lies
+// eye sees the words of the elements of a view: seen(key, color) is [their colour as it shows, the one behind them, how solid they
+// are], with how faint an element and those around it are. It is null when a picture is behind them, or something that lies
 // under them without holding them, and when they do not show at all.
 function eye(view) {
   const boxOf = once((el) => (view.keyOf(el) ? view.box(view.keyOf(el)) : null))
@@ -76,7 +76,7 @@ function eye(view) {
       if (paint.backgroundImage !== 'none') return null
       for (const one of [colour(paint.backgroundColor), colour(getComputedStyle(view.ground).backgroundColor), [255, 255, 255, 1]]) lie(one)
     }
-    return [ink, ground]
+    return [ink, ground, shows]
   }
 }
 
@@ -85,7 +85,7 @@ const isOff = (node) => value(node, 'disabled') !== null || value(node, 'aria-di
 const isEmptyField = (page, node) => /^(input|textarea)$/.test(node.tag) && !!value(node, 'placeholder')?.trim() && !value(node, 'value') && !says(page, node)
 
 const OFF = 2 // to 1: what is off need not be as easy to read, but it is to be seen
-// judging answers a function that says of an element how well its words are read: {got, least, ink, ground, hint, size}, null
+// judging answers a function that says of an element how well its words are read: {got, least, ink, ground, solid, hint, size}, null
 // where nobody can tell, or there are none.
 function judging(view) {
   const seen = eye(view)
@@ -97,10 +97,10 @@ function judging(view) {
     const style = hint ? view.hint(key) : view.style(key)
     const size = parseFloat(style.fontSize)
     const color = colour(style.color)
-    const [ink, ground] = (color?.[3] && seen(key, color)) || []
+    const [ink, ground, solid = 1] = (color?.[3] && seen(key, color)) || []
     const isDead = isOff(node) || (node.parent && isOff(node.parent)) || view.el(key).matches?.(':disabled, :disabled *')
     const least = isDead ? OFF : size >= 24 || (size >= 18.66 && Number(style.fontWeight) >= 700) ? 3 : 4.5
-    return { hint, size, isDead, least, ink, ground, got: ground ? contrast(ink, ground) : Infinity }
+    return { hint, size, isDead, least, ink, ground, solid, got: ground ? contrast(ink, ground) : Infinity }
   }
 }
 
@@ -113,8 +113,9 @@ function readable(board, view) {
     const own = all.filter(({ role }) => role === 'text')
     return own.length ? own : all.filter(({ role }) => role === null)
   })
-  return ({ ink, ground, least }) =>
+  return ({ ink, ground, least, solid }) =>
     colours(null)
+      .map(({ name, is }) => ({ name, is: over([...is.slice(0, 3), solid], ground) }))
       .map(({ name, is }) => ({ name, got: contrast(is, ground), by: far(is, ink) }))
       .filter(({ got }) => got >= least)
       .sort((a, b) => a.by - b.by)[0] ?? null
@@ -146,7 +147,9 @@ const keeping = (draft, view) => (key, tag, names) => {
   for (const { name, value: to } of el.attributes) if (name !== 'id') twin.setAttribute(name, to)
   el.after(twin)
   const next = getComputedStyle(twin)
-  const now = names.filter((name) => was.getPropertyValue?.(name) !== next.getPropertyValue(name)).map((name) => [name, was.getPropertyValue(name)])
+  // The room that a browser leaves around a tag goes by its size: it is about the same, and no words are worth it.
+  const rules = rulesOf(view, key)
+  const now = names.filter((name) => !/^(margin|padding)/.test(name) || said(rules, name)).filter((name) => was.getPropertyValue?.(name) !== next.getPropertyValue(name)).map((name) => [name, was.getPropertyValue(name)])
   twin.remove()
   return () => now.length && setStyle(draft, view, key, Object.fromEntries(now))
 }
@@ -205,7 +208,7 @@ const CHECKS = {
       const what = hint ? 'The hint in it: the contrast' : 'The contrast'
       const other = isDead ? null : near(is)
       const mend = other && !hint && other.by < ALIKE ? { title: `Take ${other.name}`, work: (draft, keys) => sayAlike(draft, hand, keys, { color: `var(${other.name})` }) } : null
-      return [...found, { key: node.key, title: 'Hard to read', text: `${what} with its ground is ${round(got)} to 1; ${least} to 1 is the least${isDead ? ', also for what is off' : ''}.${other ? ` ${other.name} has ${round(other.got)}.` : ''}`, grave: got < 3 && !isDead, same: `${hint} ${[...is.ink, ...is.ground].map(Math.round)}`, ...(mend && { mend }) }]
+      return [...found, { key: node.key, title: 'Hard to read', text: `${what} with its ground is ${round(got)} to 1; ${least} to 1 is the least${isDead ? ', also for what is off' : ''}.${other ? ` ${other.name} has ${round(other.got)}.` : is.solid < 1 && !isDead ? ` It lets ${Math.round((1 - is.solid) * 100)} % of its ground through.` : ''}`, grave: got < 3 && !isDead, same: `${hint} ${[...is.ink, ...is.ground].map(Math.round)}`, ...(mend && { mend }) }]
     })
   },
 
@@ -339,6 +342,9 @@ function isCut(view, node) {
   return false
 }
 
+// DRAWN are the checks that a page's size and looks have a say in: two frames of one page have all others in common.
+export const DRAWN = Object.keys(CHECKS).filter((kind) => !(kind in SPOKEN || kind in PAGES))
+
 // checking goes through a frame as it is drawn, and yields where it may be interrupted (bitByBit). It answers
 // [{id, frame, key, keys, kind, title, text, grave, name, under, state, as, mend}], id the same each time that it is found, name
 // what the element is called, under the keys of what it is in the way of, as in which state it is so, and mend a step that sees to
@@ -351,7 +357,7 @@ export function* checking(board, frame, view, kinds = Object.keys(CHECKS), hand 
   // A mend works later, on the page as it is then: for it the view goes along as it lives.
   const at = { board, frame, file: frame.file, view: still(view), live: view, hand, page, nodes }
   // What stands beside something is asked for all at once: each has been measured by then.
-  if (!kinds.every((kind) => kind in PAGES || kind in SPOKEN)) yield* each(nodes, ({ key }) => (at.view.box(key), []))
+  if (kinds.some((kind) => DRAWN.includes(kind))) yield* each(nodes, ({ key }) => (at.view.box(key), []))
   const found = []
   for (const kind of kinds) {
     for (const one of CHECKS[kind](at)) {
@@ -367,11 +373,12 @@ export function* checking(board, frame, view, kinds = Object.keys(CHECKS), hand 
         continue
       }
       const node = key && page.node(key)
+      const [part, copy] = [nameIn(frame.file), node && DRAWN.includes(kind) ? copyIn(node) : null]
       const work = mend && ((draft, those) => mend.work(draft, those, { file: frame.file, keep: keeping(draft, hand) }))
       found.push({
         id: idOf(kind, title.replace(/[\d.]+/g, ''), node ? refOf(page, node) : (same ?? text), state ?? ''),
         frame: frame.id, key, keys: [...keys], kind, title, text, grave, name: node ? nameOf(page, node) : '', same: same && `${kind} ${same}`,
-        ...(under && { under }), ...(mend && { mend: { ...mend, work } }), ...(blank && { blank }), ...(state && { state, as: SAYS[state] }),
+        ...(part && { part }), ...(copy && { copyOf: value(copy, 'data-component') }), ...((kind in SPOKEN || kind in PAGES) && { once: `${frame.file} ${node?.key} ${kind}` }), ...(under && { under }), ...(mend && { mend: { ...mend, work } }), ...(blank && { blank }), ...(state && { state, as: SAYS[state] }),
       })
     }
   }

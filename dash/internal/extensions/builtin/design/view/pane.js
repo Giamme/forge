@@ -4,7 +4,7 @@ import { rgba } from '../~kit/controls.js'
 import { html, live, nothing, typing } from '../~kit/html.js'
 import { componentsOf, fileOf } from '../doc/components.js'
 import * as css from '../doc/css.js'
-import { goesAlong, mendAll, titleOf } from '../doc/found.js'
+import { folded, goesAlong, mendAll, titleOf } from '../doc/found.js'
 import { goalOf } from '../doc/goal.js'
 import { isStrict, looking } from '../doc/health.js'
 import { nameIn } from '../doc/home.js'
@@ -141,7 +141,7 @@ export class Pane {
         if (studio.board && !studio.picked.length) studio.draw()
       }, isWanted)
     }
-    const found = [...this.ofBoard(board), ...things.flatMap((frame) => checked.get(frame.id)?.found ?? [])]
+    const found = folded([...this.ofBoard(board), ...things.flatMap((frame) => checked.get(frame.id)?.found ?? [])])
     return { left: things.filter((frame) => !checked.has(frame.id)).length, found: found.sort((a, b) => !!b.since - !!a.since || b.grave - a.grave), system: this.system?.score ? this.system : null }
   }
 

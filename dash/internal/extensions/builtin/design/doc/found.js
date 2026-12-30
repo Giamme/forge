@@ -17,10 +17,16 @@ export const isMendable = ({ mend }) => !!mend
 export const goesAlong = ({ mend }) => !!mend && !mend.takes
 
 // mendAll has a draft see to some findings, one after the other, and answers which it did. One that cannot be mended leaves
-// nothing half done.
-export function mendAll(draft, found) {
+// nothing half done. seen are those that an earlier call for the same draft saw to.
+export function mendAll(draft, found, seen = new Set()) {
   const [done, left] = [[], []]
   for (const one of found) {
+    // What the text of a page has wrong is found on each of its frames, and mended once.
+    if (one.once && seen.has(one.once)) {
+      done.push(one)
+      continue
+    }
+    if (one.once) seen.add(one.once)
     const before = { texts: new Map(draft.texts), pages: new Map(draft.pages), assets: [...draft.assets], gone: [...draft.gone], reach: draft.reach }
     try {
       one.mend.work(draft, one.keys ?? [])
@@ -35,3 +41,11 @@ export function mendAll(draft, found) {
 
 // titleOf is what the step is called that sees to some of them.
 export const titleOf = (found) => (found.length === 1 ? found[0].mend.title : `Mend ${found.length} things the check found`)
+
+// folded leaves out what a copy has from its component where that one's own page says it, too: it is mended there. part is the
+// component whose page a finding is on, and copyOf the one that the thing it found is a copy of, or stands in one.
+const plain = ({ title, state, text }) => `${title} ${state ?? ''} ${text.replace(/“[^”]*”/g, '')}`
+export function folded(found) {
+  const told = new Set(found.filter(({ part }) => part).map((one) => `${one.part} ${plain(one)}`))
+  return found.filter((one) => one.part || !one.copyOf || !told.has(`${one.copyOf} ${plain(one)}`))
+}

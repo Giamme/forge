@@ -84,8 +84,8 @@ export function during(view, key, state, work) {
 }
 
 // inStates looks at the words of what a rule has in some state. judging() answers a function that says of an element, by its key,
-// how well its words are read as it is then: {got, least, ink, ground}, or null for no matter. It gives what is only then hard to
-// read: {key, keys, state, words, got, least, ink, ground}.
+// how well its words are read as it is then: {got, least, ink, ground, solid}, or null for no matter. It gives what is only then
+// hard to read: {key, keys, state, words} with that.
 export function* inStates({ view, page, nodes }, judging) {
   const isShown = (key) => !!view.box(key)
   const seen = new Set()

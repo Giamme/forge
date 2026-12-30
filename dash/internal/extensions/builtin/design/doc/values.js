@@ -52,15 +52,15 @@ const isApart = (item) => {
   return false
 }
 
-// inDecl lists what one declaration writes out: {kind, name, said, start, end}, with colour the numbers of a colour, and n the
-// pixels of a length. Places count from where from is.
+// inDecl lists what one declaration writes out: {kind, name, said, whole, at, start, end}, with colour the numbers of a colour, n the
+// pixels of a length, and at where it stands in the whole value. Places count from where from is.
 function inDecl({ name, value: text, from }) {
   const plain = blanked(text)
   const list = []
   if (COLOURED.test(name) && !/radius$|(width|style|offset)$|^background-(size|position|repeat|clip|origin)/.test(name)) {
     for (const m of plain.matchAll(COLOUR)) {
       const colour = KEYWORDS.test(m[0]) || (/^[a-z]+$/i.test(m[0]) && name.startsWith('--')) ? null : read(m[0])
-      if (colour) list.push({ kind: 'color', name, said: text.slice(m.index, m.index + m[0].length), colour, start: from + m.index, end: from + m.index + m[0].length })
+      if (colour) list.push({ kind: 'color', name, said: text.slice(m.index, m.index + m[0].length), whole: text, at: m.index, colour, start: from + m.index, end: from + m.index + m[0].length })
     }
   }
   const [kind] = KINDS.find(([, names]) => names.test(name)) ?? []
@@ -68,10 +68,10 @@ function inDecl({ name, value: text, from }) {
     // Of a whole font only what stands before its line height is its size.
     for (const m of plain.matchAll(LENGTH)) {
       if (name === 'font' && /\/\s*$/.test(plain.slice(0, m.index))) continue
-      list.push({ kind, name, said: m[0], n: Number(m[1]) * (m[2] === 'rem' ? 16 : 1), start: from + m.index, end: from + m.index + m[0].length })
+      list.push({ kind, name, said: m[0], whole: text, at: m.index, n: Number(m[1]) * (m[2] === 'rem' ? 16 : 1), start: from + m.index, end: from + m.index + m[0].length })
     }
   }
-  if (name === 'font-family' && !/var\(/.test(text)) list.push({ kind: 'font', name, said: text, family: firstOf(text), start: from, end: from + text.length })
+  if (name === 'font-family' && !/var\(/.test(text)) list.push({ kind: 'font', name, said: text, whole: text, at: 0, family: firstOf(text), start: from, end: from + text.length })
   return list
 }
 
@@ -131,9 +131,11 @@ export function* writtenOut(from, paths = pathsOf(from)) {
   return all
 }
 
-// ofText lists it for a piece of CSS, or of a style {name: value}, that belongs to no file yet.
-export const ofText = (text) => inCss(text)
-export const ofStyle = (values) => Object.entries(values).flatMap(([name, to]) => (to === null ? [] : inDecl({ name, value: String(to), from: 0 }).map((one) => ({ ...one, dark: false, key: null, selector: null, text: `${name}: ${to}` }))))
+// ofCss lists it for a piece of CSS, ofStyle for a style, {name: value}, and ofHtml for the style attributes of a piece of HTML: for
+// what somebody is about to write, and no file has yet.
+export const ofCss = (text) => inCss(text)
+export const ofStyle = (values, selector = null) => Object.entries(values).flatMap(([name, to]) => (to === null ? [] : inDecl({ name, value: String(to), from: 0 }).map((one) => ({ ...one, dark: false, key: null, selector }))))
+export const ofHtml = (page) => [...walk(page.root)].flatMap((node) => (node.type === 'element' ? inTag(node, page.text).map((one) => ({ ...one, selector: `<${node.tag}>` })) : []))
 
 // ---- which token says it
 
