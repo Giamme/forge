@@ -23,7 +23,7 @@ export function swapIcon(draft, file, key, name, library) {
   const page = draft.page(file)
   const node = page.node(key)
   if (node.tag !== 'svg') throw new Error(`<${node.tag}> shows no icon: data-icon is for an <svg>.`)
-  if (!library.has(name)) throw new Error(`No icon is called ${name}: icons finds one.`)
+  if (!library.has(name)) throw new Error(`No icon is called ${name}: find, with icons, looks for one.`)
   draft.edit(file, replace(page.text, node, iconOf(name, library.get(name)[1], isLines(node) ? node.attrs : node.attrs.filter((one) => !isPaint(one)))))
 }
 

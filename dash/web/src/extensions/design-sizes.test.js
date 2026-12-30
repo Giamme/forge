@@ -98,7 +98,7 @@ describe('a frame of an AI', () => {
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ x: 0, y: 0, left: 0, top: 0, right: 1280, bottom: 900, width: 1280, height: 900 })
     on = await studioOf({ home: ['<p>Home</p>', ''] })
     call = { ...on.project.bridge, by: 'Claude Code', project: { get: async () => ({ id: 'p1', name: 'shop', root: '/shop' }) }, bus: { send: async () => {} }, ui: { open: async () => {} } }
-    tools = toolsOf(new Desk(document.body), { picture: async () => null })
+    tools = toolsOf(new Desk(document.body), { bridge: { on() {} }, picture: async () => null })
   })
   afterEach(() => {
     vi.restoreAllMocks()

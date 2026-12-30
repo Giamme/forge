@@ -145,7 +145,7 @@ describe('an AI', () => {
 
   it('names a colour in all of its spellings', async () => {
     await use('change', { frame: 'cart', css: 'b { color: #fff; background: white }\ni { fill: rgb(255 255 255) }' })
-    expect(await use('tokens')).toContain('#fff = white = rgb(255 255 255) (3)')
+    expect(await use('read', { of: 'tokens' })).toContain('#fff = white = rgb(255 255 255) (3)')
     await use('set_tokens', { name_colors: { white: 'paper' } })
     expect(text('frames/cart.html')).toContain('b { color: var(--paper); background: var(--paper) }')
     expect(text('frames/cart.html')).toContain('i { fill: var(--paper) }')

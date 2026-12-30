@@ -14,8 +14,9 @@ import { ownOf, turnOf } from '../doc/lean.js'
 import { classes, decode, elements, isText, texts, value } from '../doc/markup.js'
 import { notesOf } from '../doc/notes.js'
 import { calledLost } from '../doc/says.js'
-import { rulesOf, selectorOf } from '../doc/style.js'
+import { partOf, rulesOf, selectorOf } from '../doc/style.js'
 import { tokensOf, usesOf } from '../doc/tokens.js'
+import { alikes, catalogue } from '../doc/utility.js'
 import { spelled } from '../doc/values.js'
 import { variantRules } from '../doc/variants.js'
 import { elsewhere, whenSays } from '../doc/within.js'
@@ -34,7 +35,7 @@ export const count = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}
 const SORTS = { picture: 'a picture', field: 'a field', icon: 'an icon' }
 export function lostSay(name, lost) {
   const said = [...new Set(lost.map(({ sort, said: html }) => (sort === 'words' ? quoted(decode(html.replace(/<[^>]*>/g, ''))) : SORTS[sort])))]
-  return said.length ? `${name} has no place for ${said.slice(0, 8).join(', ')}${said.length > 8 ? ` and ${said.length - 8} more` : ''}, so that is gone from there. undo takes it back.` : ''
+  return said.length ? `${name} has no place for ${said.slice(0, 8).join(', ')}${said.length > 8 ? ` and ${said.length - 8} more` : ''}, so that is gone from there. history with do "undo" takes it back.` : ''
 }
 
 // goneSay tells what copies said of their own that their component has no place for since it changed (doc/keeping.js).
@@ -44,7 +45,7 @@ export function goneSay(board, { lost = [], away = [] }) {
   if (!lost.length) return there && `The component has no place any more for what copies of it said on other boards: ${there}. Undo does not bring that back there: tell the user.`
   const frames = (file) => board.frames.filter((frame) => frame.file === file).map(({ id }) => id).join(' and ') || file
   const said = [...Map.groupBy(lost, ({ file }) => file)].map(([file, all]) => `${[...new Set(all.map(calledLost))].slice(0, 8).join(', ')} on ${frames(file)}`)
-  return `The component has no place any more for what copies of it said: ${said.join('; ')}. That is gone from there: undo takes it back.${there ? ` On other boards, too, where undo does not bring it back: ${there}.` : ''}`
+  return `The component has no place any more for what copies of it said: ${said.join('; ')}. That is gone from there: history with do "undo" takes it back.${there ? ` On other boards, too, where that does not bring it back: ${there}.` : ''}`
 }
 
 const PIXELS = /^(-?[\d.]+)px$/
@@ -185,7 +186,18 @@ const LOOK = ['display', 'position', 'flex-direction', 'flex-wrap', 'grid-templa
 const USUAL = /^(none|normal|auto|static|visible|0px|0|1|start|row|nowrap|rgba\(0, 0, 0, 0\)|0 1 auto|fill|stretch|0px none .*|repeat|baseline)$/
 
 export function dressOf(view, node, { board = null } = {}) {
-  const lines = [lineOf(view, node, { board }), '', 'The rules that dress it, the strongest last:']
+  const part = partOf(view, node.key)
+  const shown = part ? [] : (view.drawnParts?.(node.key) ?? [])
+  const small = part ? [] : classes(node).filter((name) => catalogue(view).get(name)?.isUtility)
+  const kin = small.map((name) => [name, alikes(view, name).filter((other) => other !== name)]).filter(([, list]) => list.length)
+  const lines = [
+    `${part ? `${part} of ` : ''}${lineOf(view, node, { board })}`,
+    ...(small.length ? [`Dressed by utility classes: ${classes(node).join(' ')}`] : []),
+    ...(kin.length ? [`Others of a kind: ${kin.slice(0, 8).map(([name, list]) => `${name} → ${list.slice(0, 8).join(' ')}`).join('; ')}`] : []),
+    ...(shown.length ? [`${shown.join(' and ')} ${shown.length > 1 ? 'show' : 'shows'} too: read element "…${shown[0]}" for its styles.`] : []),
+    '',
+    'The rules that dress it, the strongest last:',
+  ]
   const rules = rulesOf(view, node.key)
   for (const entry of rules) {
     const decls = entry.rule.items.filter((item) => item.kind === 'decl').map((d) => `${d.name}: ${d.value}${d.important ? ' !important' : ''}`)
@@ -213,7 +225,7 @@ const HOW = `How to work on it:
 - Take colours, type, space and corners from the tokens, as var(--name). set_tokens adds what is missing.
 - Write plain HTML with real words, and dress it by class in css. No scripts, and nothing from the network.
 - An icon is <svg data-icon="truck"></svg>, by its name in Lucide: its lines are drawn for you.
-- What comes back on more than one screen is a component: make_component, then write with component. Its variants, such as a quiet button, are rules of its page: .button[data-kind="quiet"] { … }; write and change take variant.
+- What comes back on more than one screen is a component: component with do "make", then write with component, and rows for several with their words. Its variants, such as a quiet button, are rules of its page: .button[data-kind="quiet"] { … }; write and change take variant.
 - Lay out with flex and grid, with gap: absolute positions only for what lies over something else.
 - After a change, look at the frame. When you are done, check says what is left to see to.`
 

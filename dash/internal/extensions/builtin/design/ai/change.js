@@ -8,14 +8,16 @@ import { asks, isPlain } from '../doc/guise.js'
 import { componentOf, componentsOf, markIn } from '../doc/home.js'
 import { leadFrom, linkTo } from '../doc/linking.js'
 import { linkSheet, linkSystem } from '../doc/links.js'
-import { cut, elements, escapeText, insert, isText, parse, takes, value, walk } from '../doc/markup.js'
-import { classesIn, compounds, isGround, lasting } from '../doc/selector.js'
+import { classes, cut, elements, escapeText, insert, isText, parse, takes, value, walk } from '../doc/markup.js'
+import { classesIn, classText, compounds, isGround, lasting } from '../doc/selector.js'
 import { nearProperty, nearValue } from '../doc/slips.js'
-import { addCss, addRule, envOf, onElement, ownRule, rulesOf, said, setStyle } from '../doc/style.js'
+import { addCss, addRule, envOf, ofPart, onElement, ownRule, rulesOf, said, setClasses, setState, setStyle } from '../doc/style.js'
 import { wordsIn } from '../doc/says.js'
 import { swapCopy, swapIcon } from '../doc/swap.js'
 import { tokensOf } from '../doc/tokens.js'
+import { alikes, catalogue, offered } from '../doc/utility.js'
 import { plainOf } from '../doc/variants.js'
+import { wear } from '../doc/wearing.js'
 import { widened } from '../doc/within.js'
 import { become, wanted, wantedComponent } from './variants.js'
 
@@ -74,12 +76,20 @@ export function linkTokens(draft, file) {
 
 const LEFT_ALONE = /^(on.*|style|srcdoc)$/i
 
+// partIn takes the part of an element that a selector is about, ::before or ::after, off it: {selector, part}.
+export function partIn(selector) {
+  const found = /^(.*[^:\s>+~]):{1,2}(before|after)\s*$/s.exec(selector)
+  return found ? { selector: found[1], part: `::${found[2]}` } : { selector, part: null }
+}
+
 // change makes one of the changes an AI lists, of the elements with these keys, which selector found. icons is the
 // library, where one of them asks for another icon. What a copy said that has no place in the component it becomes is told
 // to lost.
 export function change(draft, view, frame, keys, one, board, icons, lost = () => {}) {
   const { file } = view
-  const { element: selector, style, state = null, text, attributes, name, leads_to: to, variant, component } = one
+  const { style, state = null, text, attributes, name, leads_to: to, variant, component, classes: worn } = one
+  const { selector, part } = partIn(one.element)
+  if (part && [text, attributes, name, to, variant, component, worn].some((other) => other !== undefined)) throw new Error(`${part} of ${selector} is drawn by CSS alone: it takes style, and its words are the content of that.`)
   if (component !== undefined) {
     if (style) throw new Error('A copy of a component looks as that does. Give it a style of its own in another call, once it is one.')
     const { name: other } = wantedComponent(draft, component)
@@ -89,8 +99,9 @@ export function change(draft, view, frame, keys, one, board, icons, lost = () =>
       if (own !== other) lost(other, swapCopy(draft, file, key, other))
     }
   }
-  if (style) dress(draft, view, keys, selector, valuesOf(style), state)
+  if (style) dress(draft, part ? ofPart(view, keys, part) : view, keys, { selector, part }, valuesOf(style), state)
   for (const key of keys) {
+    if (worn) reclass(draft, view, key, worn)
     if (variant !== undefined) {
       const node = draft.page(file).node(key)
       const own = value(node, 'data-component')
@@ -141,17 +152,56 @@ function meant(name, value) {
   return to || own !== name ? `${own}: ${to ?? value}` : null
 }
 
+// reclass gives an element other classes: worn is {add, remove}, lists of names.
+function reclass(draft, view, key, { add = [], remove = [] }) {
+  const { file } = view
+  const had = classes(draft.page(file).node(key))
+  const words = (list) => [list].flat().flatMap((one) => String(one).trim().split(/\s+/)).filter(Boolean)
+  const [come, go] = [words(add), words(remove)]
+  const strange = go.filter((name) => !had.includes(name))
+  if (strange.length) throw new Error(`It does not wear ${strange.join(', ')}. Its classes are ${had.join(' ') || 'none'}.`)
+  // One that comes stands where the one of its kind stood that goes.
+  const next = [...had]
+  for (const name of go) {
+    const kin = alikes(view, name)
+    const one = come.find((other) => kin.includes(other) && !next.includes(other))
+    next.splice(next.indexOf(name), 1, ...(one ? [one] : []))
+  }
+  setClasses(draft, file, key, [...new Set([...next, ...come])])
+}
+
+// unknownClasses are the utility classes that an AI had elements wear and that no sheet of their page has: [{name, near}]. A page
+// that is dressed by names of its own knows none, and a name there is for a rule to come.
+export function unknownClasses(view, names) {
+  const all = catalogue(view)
+  if (![...all.values()].some(({ isUtility }) => isUtility)) return []
+  return names.filter((name) => !all.has(name) && !all.asides.has(name)).map((name) => ({ name, near: offered(view, name.replace(/-?[^-]*$/, ''), { most: 6 }).map((one) => one.name) }))
+}
+
 // dress changes how elements look. A selector that a rule has by name means that rule; one element is changed
-// where its style is said; several get one rule for them all where that holds, and each its own word where not.
-function dress(draft, view, keys, selector, values, state) {
+// where its style is said; several get one rule for them all where that holds, and each its own word where not. On a page that is
+// dressed by utility classes an element says by them what they have (doc/wearing.js).
+function dress(draft, view, keys, { selector: plainly, part }, values, state) {
   const { file, reach } = view
   const isHere = reach && !reach.wide // the style holds only at widths like that of the frame
   const rules = keys.map((key) => rulesOf(view, key))
-  // body is the page of this frame, and not what the board's tokens.css says of every page.
-  const isNamed = (entry) => !entry.inline && plain(entry.selector) === plain(selector) && !(entry.sheet.path && isGround(selector))
+  const selector = `${plainly}${part ?? ''}`
+  // body is the page of this frame, and not what the board's tokens.css says of every page. What a utility class says is for all
+  // that wear it, whoever is named by it here.
+  const isNamed = (entry) => !entry.inline && plain(entry.selector) === plain(selector) && !(entry.sheet.path && isGround(selector)) && !isUtilityOf(view, selector)
+  if (!part && !rules[0].some(isNamed)) {
+    const left = keys.map((key, i) => wear(draft, view, key, values, { rules: rules[i], state }))
+    if (left.some((one) => one !== values)) {
+      return keys.forEach((key, i) => {
+        if (!Object.keys(left[i]).length) return
+        if (state) setState(draft, view, key, left[i], state, { name: classFor(view.page, view.page.node(key)), rules: rules[i] })
+        else setStyle(draft, view, key, left[i], null, rules[i])
+      })
+    }
+  }
   if (state) {
     const written = Object.fromEntries(Object.entries(values).filter(([, to]) => to !== null))
-    const full = `${selector}:${state === 'focus' ? 'focus-visible' : state}`
+    const full = `${plainly}:${state === 'focus' ? 'focus-visible' : state}${part ?? ''}`
     if (rules[0].some(isNamed) || keys.length > 1) {
       const text = css.ruleText(full, written)
       if (isHere) draft.reach = reach
@@ -169,18 +219,21 @@ function dress(draft, view, keys, selector, values, state) {
     return keys.forEach((key, i) => setStyle(draft, alike, key, values, null, rules[i]))
   }
   if (reach) keys.forEach((_, i) => (rules[i] = widened(draft, view, Object.keys(values), null, rules[i]).rules))
-  const written = Object.entries(values).filter(([, to]) => to !== null)
+  // A part that shows nothing yet gets an empty text, or it would go on showing nothing.
+  const isBare = part && !('content' in values) && !rules.every((list) => said(list, 'content'))
+  const written = Object.entries({ ...(isBare && { content: '""' }), ...values }).filter(([, to]) => to !== null)
   const { top } = layersOf(view.sheets, envOf(view)) // the page's own rules stand in no layer
   const wins = rules.every((list) => written.every(([name]) => {
     const now = said(list, name)
     return !now || now.entry.inline || (!now.decl.important && (now.entry.rank < top || css.weight(selector) >= now.entry.weight))
   }))
-  if (!wins || written.length < Object.keys(values).length) return keys.forEach((key, i) => setStyle(draft, view, key, values, null, rules[i]))
+  if (!wins || written.length < Object.keys(values).length + (isBare ? 1 : 0)) return keys.forEach((key, i) => setStyle(draft, view, key, values, null, rules[i]))
   addRule(draft, file, selector, Object.fromEntries(written))
   // A word of an element's own would hide the rule.
-  for (const key of keys) onElement(draft, file, key, Object.fromEntries(written.map(([name]) => [name, null])))
+  if (!part) for (const key of keys) onElement(draft, file, key, Object.fromEntries(written.map(([name]) => [name, null])))
   return undefined
 }
+const isUtilityOf = (view, selector) => [...catalogue(view).values()].some(({ name, isUtility }) => isUtility && classText(name) === selector.trim())
 
 // say gives an element its words. One that holds other elements keeps them, when only one piece of it is words.
 function say(draft, file, key, text) {

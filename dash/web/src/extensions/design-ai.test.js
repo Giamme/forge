@@ -53,30 +53,31 @@ beforeEach(() => {
 
 describe('the manifest', () => {
   it('has a tool for each handler, and a board to say in each that works on one', () => {
-    expect(Object.keys(manifest.tools).sort()).toEqual(Object.keys(tools).sort())
-    const without = Object.keys(manifest.tools).filter((name) => !manifest.tools[name].input?.properties.board)
-    expect(without.sort()).toEqual(['boards', 'icons', 'new_board', 'selection'])
+    expect(Object.keys(manifest.tools).filter((name) => manifest.tools[name].handler === 'page').sort()).toEqual(Object.keys(tools).sort())
+    // Those that run an action are the app's to answer.
+    const live = Object.keys(manifest.tools).filter((name) => manifest.tools[name].handler === 'page')
+    expect(live.filter((name) => !manifest.tools[name].input?.properties.board)).toEqual([])
   })
 })
 
 describe('a board', () => {
   it('is the one that is named, the one the person has open, or the only one', async () => {
-    expect(await use('boards')).toBe('- shop "Shop": 2 frames')
+    expect(await use('read', { of: 'boards' })).toBe('- shop "Shop": 2 frames')
     expect(await use('read')).toContain('- home "Home": 1280×800 at 0,0, frames/home.html, where the prototype starts, leads to cart')
     project.put('other/board.json', '{ "frames": [] }')
     await expect(use('read')).rejects.toThrow('Say which board: other, shop.')
     await project.bridge.store.set({ key: 'picked', scope: 'project', value: { board: 'shop', items: [] } })
     expect(await use('read')).toContain('Shop (design/boards/shop), which the user has open in the app')
-    expect(await use('boards')).toContain('- shop "Shop": 2 frames, the one the user has open')
+    expect(await use('read', { of: 'boards' })).toContain('- shop "Shop": 2 frames, the one the user has open')
     await expect(use('read', { board: 'nope' })).rejects.toThrow('There is no board nope. The boards are other, shop.')
   })
   it('is made with tokens, those of another when that is said, and has no frame yet', async () => {
     serveFiles()
-    expect(await use('new_board', { title: 'Check out', about: 'Paying' })).toContain('The board check-out is made')
+    expect(await use('board', { do: 'new', title: 'Check out', about: 'Paying' })).toContain('The board check-out is made')
     expect(sent).toEqual([{ topic: 'done', data: { project: 'p1', board: 'check-out', by: 'Claude Code', title: 'New board: Check out', marks: [], fresh: true } }])
     expect(JSON.parse(project.text('check-out/board.json'))).toMatchObject({ name: 'Check out', about: 'Paying', frames: [] })
     expect(project.text('check-out/tokens.css')).toMatch(/--accent: #\w+;/)
-    await use('new_board', { title: 'Like it', tokens_from: 'shop' })
+    await use('board', { do: 'new', title: 'Like it', tokens_from: 'shop' })
     expect(project.text('like-it/tokens.css')).toBe(text('tokens.css'))
   })
   it('works on one thing at a time', async () => {
@@ -104,9 +105,9 @@ describe('reading', () => {
     await expect(use('read', { frame: 'hom' })).rejects.toThrow('There is no frame hom on shop. The frames are home, cart.')
   })
   it('gives what the person picked', async () => {
-    expect(await use('selection')).toBe('The user has no board open.')
+    expect(await use('read', { of: 'picked' })).toBe('The user has no board open.')
     await project.bridge.store.set({ key: 'picked', scope: 'project', value: { board: 'shop', items: [{ frame: 'home', element: '.go', name: 'Go' }, { frame: 'gone' }] } })
-    expect(await use('selection')).toBe('Picked on the board shop:\nin home: .go button "Go" · not shown\n<button class="go" type="button"><svg viewBox="0 0 1 1"></svg> Go</button>')
+    expect(await use('read', { of: 'picked' })).toBe('Picked on the board shop:\nin home: .go button "Go" · not shown\n<button class="go" type="button"><svg viewBox="0 0 1 1"></svg> Go</button>')
   })
 })
 
@@ -223,7 +224,7 @@ describe('icons', () => {
     await swap('package')
     expect(text('frames/home.html')).toMatch(/<svg data-icon="package" [^>]*aria-label="Sent"><path/)
     expect(text('frames/home.html')).not.toContain('aria-hidden')
-    await expect(swap('nope')).rejects.toThrow('No icon is called nope: icons finds one.')
+    await expect(swap('nope')).rejects.toThrow('No icon is called nope: find, with icons, looks for one.')
     await expect(use('change', { frame: 'home', changes: [{ element: '.go', attributes: { 'data-icon': 'truck' } }] })).rejects.toThrow('<button> shows no icon')
   })
 })
@@ -259,7 +260,7 @@ describe('tokens, components, notes and frames', () => {
     expect(lines('--sea')).toEqual(['--sea: #fb0', '--sea: #fd4'])
   })
   it('makes a component whose copies follow it', async () => {
-    expect(await use('make_component', { frame: 'home', element: '.card:nth-of-type(1)', name: 'Tea card' })).toContain('tea-card is a component')
+    expect(await use('component', { do: 'make', frame: 'home', element: '.card:nth-of-type(1)', name: 'Tea card' })).toContain('tea-card is a component')
     await use('write', { frame: 'cart', element: 'main', component: 'tea-card' })
     expect(text('frames/cart.html')).toContain('data-component="tea-card"')
     await use('change', { frame: 'component:tea-card', changes: [{ element: 'b', attributes: { class: 'title big' } }] })
@@ -267,22 +268,24 @@ describe('tokens, components, notes and frames', () => {
     await expect(use('write', { frame: 'cart', component: 'nope' })).rejects.toThrow('There is no component nope. The components are tea-card.')
     expect(await use('set_frame', { frame: 'component:tea-card', title: 'Offer' })).toBe('The component tea-card is called offer now, in its 2 copies too.')
     expect(text('frames/cart.html')).toContain('data-component="offer"')
-    await expect(use('set_frame', { frame: 'component:offer', width: 300 })).rejects.toThrow('has a page, but no frame on the board')
-    expect(await use('remove', { frame: 'component:offer' })).toBe('The component offer is gone. Its 2 copies stay on the frames as they look, and follow nothing any more. undo brings it back.')
+    // It has no frame on the canvas yet, and gets one for that.
+    expect(await use('set_frame', { frame: 'component:offer', width: 360 })).toMatch(/^component-offer "[^"]*": 360×/)
+    await use('history', { do: 'undo' })
+    expect(await use('remove', { frame: 'component:offer' })).toBe('The component offer is gone. Its 2 copies stay on the frames as they look, and follow nothing any more. history with do "undo" brings it back.')
     expect(text('components/offer.html')).toBeNull()
     expect(text('frames/cart.html')).not.toContain('data-component')
   })
   it('says what else is built like a new component, and makes that copies too when asked', async () => {
-    expect(await use('make_component', { frame: 'home', element: '.card:nth-of-type(1)', name: 'Offer' })).toContain('1 more on the page is built like it. To have it follow too: undo, and make it again with alike true.')
-    await use('undo')
-    expect(await use('make_component', { frame: 'home', element: '.card:nth-of-type(1)', name: 'Offer', alike: true })).toContain('with the 1 built like it its first copies.')
+    expect(await use('component', { do: 'make', frame: 'home', element: '.card:nth-of-type(1)', name: 'Offer' })).toContain('1 more on the page is built like it. To have it follow too: undo, and make it again with alike true.')
+    await use('history', { do: 'undo' })
+    expect(await use('component', { do: 'make', frame: 'home', element: '.card:nth-of-type(1)', name: 'Offer', alike: true })).toContain('with the 1 built like it its first copies.')
     expect(text('frames/home.html').match(/data-component="offer"/g)).toHaveLength(2)
     expect(text('frames/home.html')).toMatch(/data-component="offer"><b class="offer-title">Two<\/b>/)
     expect(text('frames/home.html')).not.toContain('.card {')
     expect(text('components.css')).toMatch(/\.offer \{\s*padding: 16px;\s*color: #222;?\s*\}/)
   })
-  it('names the board and says what it is for, without a frame', async () => {
-    expect(await use('set_frame', { title: 'Tea shop', note: 'Find a tea, buy it' })).toBe('The board shop is called "Tea shop". Find a tea, buy it')
+  it('names the board and says what it is for', async () => {
+    expect(await use('board', { do: 'set', title: 'Tea shop', about: 'Find a tea, buy it' })).toBe('The board shop is called "Tea shop". Find a tea, buy it')
     expect(JSON.parse(text('board.json'))).toMatchObject({ name: 'Tea shop', about: 'Find a tea, buy it' })
     await expect(use('set_frame', { width: 300 })).rejects.toThrow('Say which frame')
   })
@@ -294,13 +297,13 @@ describe('tokens, components, notes and frames', () => {
   })
   it('reads, pins and answers notes', async () => {
     project.put('shop/comments.json', JSON.stringify({ forge_design_comments: 1, comments: [{ id: 'n1', frame: 'home', x: 5, y: 6, text: 'Bigger', by: 'person' }] }))
-    expect(await use('notes')).toBe('- n1, on home at 5,6: Bigger')
-    expect(await use('answer_note', { note: 'n1', text: 'It is 24 px now.' })).toBe('Answered, and marked done.')
+    expect(await use('read', { of: 'notes' })).toBe('- n1, on home at 5,6: Bigger')
+    expect(await use('note', { note: 'n1', text: 'It is 24 px now.' })).toBe('Answered, and marked done.')
     expect(JSON.parse(text('comments.json')).comments[0]).toMatchObject({ answer: 'It is 24 px now.', done: true })
-    await use('answer_note', { note: 'n1', text: 'Or 28?', done: false })
+    await use('note', { note: 'n1', text: 'Or 28?', done: false })
     expect(JSON.parse(text('comments.json')).comments[0]).toMatchObject({ done: false, replies: [{ by: 'ai', text: 'Or 28?' }] })
-    await use('pin_note', { frame: 'cart', text: 'Which currency?' })
-    expect(await use('notes')).toContain('on cart at 24,24: Which currency?')
+    await use('note', { frame: 'cart', text: 'Which currency?' })
+    expect(await use('read', { of: 'notes' })).toContain('on cart at 24,24: Which currency?')
   })
   it('arranges and sets frames', async () => {
     const places = () => JSON.parse(text('board.json')).frames.map(({ id, x, y }) => [id, x, y])
@@ -337,9 +340,9 @@ describe('tokens, components, notes and frames', () => {
     await board.change('By hand', 'You', (draft) => draft.set('home', { title: 'Start' }))
     await use('set_frame', { frame: 'cart', x: 2000 })
     await use('remove', { frame: 'cart' })
-    expect(await use('undo', { steps: 5 })).toBe('Undone: "Delete Bag", "Set Bag".')
+    expect(await use('history', { do: 'undo', steps: 5 })).toBe('Undone: "Delete Bag", "Set Bag".')
     expect(text('frames/cart.html')).toBe(CART)
-    await expect(use('undo')).rejects.toThrow('The last step, "By hand", is the user\'s, not yours')
+    await expect(use('history', { do: 'undo' })).rejects.toThrow('The last step, "By hand", is the user\'s, not yours')
   })
 })
 
@@ -363,7 +366,7 @@ describe('what the person locked', () => {
       ['remove', { elements: ['.bar'] }],
       ['move', { elements: ['.bar'], to: 'main' }],
       ['move', { elements: ['.go'], to: '.bar' }],
-      ['make_component', { element: '.bar', name: 'bar' }],
+      ['component', { do: 'make', element: '.bar', name: 'bar' }],
     ]
     for (const [name, input] of tries) await expect(use(name, { frame: 'home', ...input }), `${name} ${JSON.stringify(input)}`).rejects.toThrow(HERS)
     expect(text('frames/home.html')).toBe(before)
@@ -380,13 +383,13 @@ describe('what the person locked', () => {
 })
 
 it('says some words another way everywhere, but for what the user locked', async () => {
-  expect(await use('replace_words', { words: 'bag', instead: 'basket' })).toBe('2 places say "basket" now: cart 1, home 1. Longer words may stick out: check tells.')
+  expect(await use('change', { words: { bag: 'basket' } })).toBe('2 places say "basket" now: cart 1, home 1. Longer words may stick out: check tells.')
   expect(text('frames/home.html')).toContain('<a href="cart.html">Basket</a>')
   expect((await steps()).at(-1)).toBe('Claude Code: Say “basket” instead of “bag”')
-  expect(await use('replace_words', { words: 'nowhere', instead: 'x' })).toBe('Nothing on shop says "nowhere".')
+  expect(await use('change', { words: { nowhere: 'x' } })).toBe('Nothing on shop says "nowhere".')
   project.put('shop/frames/home.html', text('frames/home.html').replace('<header class="bar">', '<header class="bar" data-locked>'))
-  expect(await use('replace_words', { words: 'basket', instead: 'bag', frames: ['home'] })).toBe('Nothing there says "basket". One place is locked by the user and stays.')
-  await expect(use('replace_words', { words: 'basket', instead: 'x', frames: ['gone'] })).rejects.toThrow('There is no frame gone')
+  expect(await use('change', { words: { basket: 'bag' }, frames: ['home'] })).toBe('Nothing there says "basket". One place is locked by the user and stays.')
+  await expect(use('change', { words: { basket: 'x' }, frames: ['gone'] })).rejects.toThrow('There is no frame gone')
 })
 
 describe('fonts and guides', () => {
