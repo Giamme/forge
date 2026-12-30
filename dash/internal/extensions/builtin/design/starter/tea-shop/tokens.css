@@ -1,0 +1,87 @@
+/* The tea shop's tokens. Every frame links this file, so a change here changes every screen.
+   Name what a value is for, not what it looks like. */
+:root {
+  color-scheme: light dark;
+
+  --surface: #ffffff;
+  --surface-raised: #f1f5ef; /* What lies on the page: the ground of a cup, a sum */
+  --border: #d3dbce;
+  --text: #18211b;
+  --text-quiet: #55615a;
+  --accent: #1d6a45; /* What can be pressed, and what is on */
+  --accent-text: #ffffff;
+  --danger: #b23a2c;
+
+  /* The tea in the cup, by its kind */
+  --cup: #ffffff;
+  --cup-green: #b7c458;
+  --cup-white: #ead79a;
+  --cup-oolong: #d79c3f;
+  --cup-black: #9a3f1b;
+  --cup-herbal: #c85a4b;
+
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  --text-sm: 14px;
+  --text-md: 16px;
+  --text-lg: 20px;
+  --text-xl: 32px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+
+  --radius: 6px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #121714;
+    --surface-raised: #1c241f;
+    --border: #344038;
+    --text: #e8ede9;
+    --text-quiet: #a2b0a7;
+    --accent: #84d3a8;
+    --accent-text: #0b2016;
+    --danger: #ff9180;
+
+    --cup: #dfe6e0;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--surface);
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: var(--text-xl);
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+h2 {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 1.3;
+}
