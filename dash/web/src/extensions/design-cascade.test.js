@@ -2,11 +2,13 @@
 // within rules, imports and what is important, as a browser has them. A stand-in for a drawn frame answers for the containers.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Board } from '../../../internal/extensions/builtin/design/doc/board.js'
+import { makeComponent } from '../../../internal/extensions/builtin/design/doc/making.js'
 import { value, walk } from '../../../internal/extensions/builtin/design/doc/markup.js'
 import { reachOf } from '../../../internal/extensions/builtin/design/doc/reach.js'
 import { ofPart, ownRule, rulesOf, said, setState, setStyle } from '../../../internal/extensions/builtin/design/doc/style.js'
 import { sweep } from '../../../internal/extensions/builtin/design/doc/within.js'
 import { sheetsOf } from '../../../internal/extensions/builtin/design/view/frame.js'
+import { boardOf, drawnFrame } from './drawn-frame.js'
 import { fakeBridge } from './fake-bridge.js'
 
 const FILE = 'frames/home.html'
@@ -238,5 +240,45 @@ describe('on a page that is made for the phone first', () => {
     expect(reachOf(board, board.frame('w768'))).toMatchObject({ least: 640, others: [1280, 390] })
     await change('a', { color: 'blue' }, { width: 768 })
     expect([1280, 768, 390].map((width) => shows('a', 'color', at(width)))).toEqual(['red', 'blue', 'red'])
+  })
+})
+
+describe('a component made of a page with layers', () => {
+  // made makes the element with an id a component, and tells what holds of others then.
+  async function made(body, css, id, files) {
+    const { project: at, board: on } = await boardOf({ home: [body, css] }, files)
+    const { view, key: keyOf } = drawnFrame(on, 'home')
+    const looks = (name, ids) => ids.map((of) => said(rulesOf(view, keyOf(of)), name)?.value ?? null)
+    return {
+      looks,
+      async make() {
+        await on.change('Make', 'You', (draft) => makeComponent(draft, view, keyOf(id), 'Tile'))
+        view.draw(on, 'frames/home.html', { width: 400, height: 800, scheme: 'light' })
+        return at.text('shop/components.css')
+      },
+    }
+  }
+
+  it('looks as it did: the layers keep their turns, and what only its place said of it is over them', async () => {
+    const { looks, make } = await made('<nav id="nav"><a id="a" class="x y">A</a></nav>\n    <p id="b" class="y">B</p>', '      @layer base, parts;\n      @layer parts { .y { color: blue } nav .x { left: 1px } }\n      @layer base { #a.x { color: red; top: 1px } }\n      nav a { top: 2px }\n', 'a')
+    const was = ['color', 'left', 'top'].map((name) => looks(name, ['a'])[0])
+    expect(was).toEqual(['blue', '1px', '2px'])
+    const sheet = await make()
+    expect(['color', 'left', 'top'].map((name) => looks(name, ['a'])[0])).toEqual(was)
+    expect(sheet.trimStart()).toMatch(/^(\/\*.*\*\/\s*)?@layer base, parts;/)
+    expect(looks('color', ['b'])).toEqual(['blue'])
+  })
+
+  it('has a copy stand where a rule in a layer put it', async () => {
+    const { looks, make } = await made('<section id="s"><p id="a">A</p><p>B</p></section>', '      @layer utilities { #s > p { margin-top: 16px } }\n', 'a')
+    await make()
+    expect(looks('margin-top', ['a'])).toEqual(['16px'])
+  })
+
+  it('does not give what one of it has for itself to those that are else alike', async () => {
+    const { looks, make } = await made('<main><nav id="nav"><a id="a" class="is:on">A</a><a id="b">B</a><a id="c">C</a></nav></main>', '      main a { left: 1px }\n      .is\\:on { color: red }\n', 'nav')
+    await make()
+    expect(looks('color', ['a', 'b', 'c'])).toEqual(['red', null, null])
+    expect(looks('left', ['a', 'b', 'c'])).toEqual(['1px', '1px', '1px'])
   })
 })

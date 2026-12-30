@@ -225,7 +225,8 @@ export function scoped(text, env, { url = (u) => u, sheet = () => null, around =
         }
         if (item.name === 'import') {
           const said = importOf(item)
-          const other = depth < 5 && media(said.media, env) && (said.supports === null || supports(said.supports)) ? sheet(said.address) : null
+          if (!media(said.media, env) || (said.supports !== null && !supports(said.supports))) return ''
+          const other = depth < 5 ? sheet(said.address) : null
           // Its layer has its turn from here on, whether the sheet is there or not.
           if (!other) return said.layer ? `@layer ${said.layer};` : ''
           const inner = scoped(other.text, env, other, depth + 1)

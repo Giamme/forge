@@ -2,7 +2,7 @@
 // one made of how a copy looks, and another name for one, or none.
 import { inCss, leads } from './addresses.js'
 import * as css from './css.js'
-import { find, rulesIn, written } from './dress.js'
+import { conditions, find, rulesIn, written } from './dress.js'
 import { asked, asks, each, guiseOf, isPlain, isSaid, isWorn, named, sameGuise } from './guise.js'
 import { componentOf, copiesOf, fileOf, PLACE } from './home.js'
 import { SHEET, sheetsFor } from './links.js'
@@ -110,11 +110,11 @@ export function lostOn(from, file, node) {
 function lookOf(view, node, all, isOuter) {
   const looks = (decls) => decls.filter((decl) => !(isOuter && PLACE.test(decl.name)))
   const inline = looks(css.inline(value(node, 'style') ?? '').items.filter((item) => item.kind === 'decl'))
-  const own = all.flatMap(({ path, sheet, rule, n, selector, wraps, decls }) => {
+  const own = all.toSorted((a, b) => a.rank - b.rank).flatMap(({ path, sheet, rule, n, selector, wraps, decls }) => {
     if (path || css.split(selector).length > 1 || !looks(decls).length) return []
     const { text, state } = lasting(selector)
     const found = state === null ? [] : find(view.root, text)
-    return found.length === 1 && found[0] === view.el(node.key) ? [{ decls: looks(decls), state, wraps, entry: { sheet, rule, n } }] : []
+    return found.length === 1 && found[0] === view.el(node.key) ? [{ decls: looks(decls), state, wraps: conditions({ wraps }), entry: { sheet, rule, n } }] : []
   })
   return [...own, ...(inline.length ? [{ decls: inline, state: '', wraps: [], entry: null }] : [])]
 }

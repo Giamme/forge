@@ -124,7 +124,8 @@ const longs = (decl) => css.expand(decl.name, decl.value)
 // only, and nothing in them.
 // own is what each of them wears only where it stands, by its number among them all: {at, says: [{text, base, state,
 // wraps, decls, left}], alone}, the weakest first. left is what holds of decls past what is stronger, and alone says that
-// no other rule has a say in it: then the element can say it itself.
+// no other rule has a say in it: then the element can say it itself. Its wraps name no layer: who takes these words along has
+// them in their order.
 // moved are the rules of the page's own that dress nothing else there: {sheet, n, left}, with the selectors in left that
 // find nothing now. motion is the movements that the rules name.
 // tags: false has what the page itself says of tags alone be the elements' own.
@@ -193,13 +194,13 @@ function pastIn(sorted, inline) {
 }
 
 // wornBy is what the stylesheets of a page say of an element, the weakest first: {path, sheet, n, text, state, wraps, weight,
-// decls, left}. left is what holds of it, as in dressing.
+// rank, decls, left}. left is what holds of it, and wraps names no layer, as in dressing.
 export function wornBy(view, node) {
   const el = view.el(node.key)
   const list = rulesIn(view.sheets, view.file).flatMap((rule) =>
     css.split(rule.selector).flatMap((text) => {
       const { text: base, state } = lasting(text)
-      return state !== null && !DRAWN.test(state) && isFound(el, base) ? [{ ...rule, text, state, weight: css.weight(text) }] : []
+      return state !== null && !DRAWN.test(state) && isFound(el, base) ? [{ ...rule, wraps: conditions(rule), text, state, weight: css.weight(text) }] : []
     }),
   )
   const sorted = inOrder(list)
@@ -212,7 +213,7 @@ function ownOf(list, inline) {
   const left = pastIn(sorted, inline)
   const says = sorted
     .filter((entry) => !entry.goes && entry.state !== null)
-    .map((entry) => ({ text: entry.text, base: entry.base, state: entry.state, wraps: entry.wraps, decls: entry.decls, left: left(entry) }))
+    .map((entry) => ({ text: entry.text, base: entry.base, state: entry.state, wraps: conditions(entry), decls: entry.decls, left: left(entry) }))
     .filter((entry) => entry.left.length)
   const names = new Set(says.filter(lasts).flatMap((entry) => entry.left.flatMap((decl) => Object.keys(longs(decl)))))
   const alone = says.every(lasts) && !sorted.some((entry) => entry.goes && !lasts(entry) && entry.decls.some((decl) => Object.keys(longs(decl)).some((name) => names.has(name))))

@@ -88,6 +88,7 @@ export function lasting(selector) {
       return ''
     }
     const rest = simples(one).map((word) => {
+      if (word.startsWith('[')) return word.search(PASSING) ? word : out(word)
       if (!OF_OTHERS.test(word)) return word.replace(PASSING, out)
       const bare = word.replace(PASSING, '')
       if (bare === word) return word
@@ -142,7 +143,7 @@ export function holder(selector) {
 }
 
 // stateIn is the state that a selector asks for, as a person picks one: hover, focus or active; null for none.
-export const stateIn = (selector) => /:(hover|active|focus)(-visible)?(?![\w(\u0080-\uffff-])/.exec(masked(selector).replace(/:not\([^()]*\)/g, ''))?.[1] ?? null
+export const stateIn = (selector) => /:(hover|active|focus)(-visible)?(?![\w(\u0080-\uffff-])/.exec(unquoted(selector).replace(/:not\([^()]*\)/g, ''))?.[1] ?? null
 
 // isGround says that a selector is for a page itself, and not for what stands on it.
 export const isGround = (part) => /^(html|body|:root)(?![\w-])[^\s>+~]*$/.test(masked(part).trim())

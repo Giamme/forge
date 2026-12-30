@@ -118,7 +118,8 @@ export function nearIn(el, base, around, sheet) {
 // ---- which wins
 
 // layersOf gives the layers of a page's stylesheets their turn, as the page first names them: rankOf(sheet, around) is that of
-// what stands in some at-rules, {rank, name}, the weakest first, and name null for what stands in none, which is the last.
+// what stands in some at-rules, {rank, name}, the weakest first, and name null for what stands in none, which is the last, top. names are all that have one, in
+// the order in which another sheet would name them for the same turns.
 const ordered = new WeakMap() // the sheets of a page -> a Map of what their conditions are asked -> their layers
 export function layersOf(sheets, env = null) {
   const answers = ordered.get(sheets) ?? new Map()
@@ -170,8 +171,10 @@ function layers(sheets, env) {
     layer.rank = rank++
   }
   count(root)
+  const all = (layer) => layer.kids.flatMap((kid) => (kid.word ? [kid.name, ...all(kid)] : []))
   return {
     top: root.rank,
+    names: all(root),
     of: (sheet, around) => own.get(sheet)?.get(around.findLast(({ name, items }) => name === 'layer' && items)) ?? homes.get(sheet) ?? root,
   }
 }
