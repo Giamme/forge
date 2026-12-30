@@ -1,5 +1,6 @@
 // spot.js: what the map lights: a part with all it uses and all that use it, a road, a change or a finding with its
 // links; and what the rest is tinted by. It says which, the painter how.
+import { percent, shareOf } from '../map/covered.js'
 import { brokenRules, layerOf } from '../map/rules.js'
 import { fileOf } from '../map/things.js'
 import { turnsOf } from './heights.js'
@@ -110,11 +111,12 @@ export const LENSES = [
   { value: 'language', title: 'By language' },
   { value: 'busy', title: 'By how often it changes' },
   { value: 'tests', title: 'By what tests reach' },
+  { value: 'coverage', title: 'By what the tests ran' },
   { value: 'layer', title: 'By layer' },
 ]
 
 // lensOf answers {tint(id) -> [colour, share] or null, legend: [{colour, title}]}, or null for none.
-export function lensOf(atlas, lens, { colours, history }) {
+export function lensOf(atlas, lens, { colours, history, covered }) {
   const charts = [colours.chart1, colours.chart2, colours.chart3, colours.chart4, colours.chart5, colours.chart6]
   if (lens === 'language') {
     const all = Object.entries(atlas.root.languages).sort((a, b) => b[1] - a[1]).map(([id]) => id)
@@ -156,6 +158,20 @@ export function lensOf(atlas, lens, { colours, history }) {
         return share < 0.02 ? [colours.red, 0.14] : [colours.green, 0.06 + share * 0.3]
       },
       legend: [{ colour: colours.green, share: 0.4, title: 'a test imports it, or what it is used by' }, { colour: colours.red, share: 0.25, title: 'no test does' }],
+    }
+  }
+  if (lens === 'coverage') {
+    if (!covered) return { tint: () => null, legend: [{ title: covered === undefined ? 'Looking for coverage reports' : 'No coverage report here: run the tests with coverage' }] }
+    const all = shareOf(atlas, covered, '')
+    return {
+      tint: (id) => {
+        const own = shareOf(atlas, covered, id)
+        if (!own?.total) return null
+        const share = own.covered / own.total
+        // From red over amber to green: half of it is not half as good.
+        return share >= 0.8 ? [colours.green, 0.12 + (share - 0.8) * 1.4] : share >= 0.5 ? [colours.amber, 0.1 + (0.8 - share) * 0.5] : [colours.red, 0.14 + (0.5 - share) * 0.4]
+      },
+      legend: [{ colour: colours.green, share: 0.4, title: 'at least 80% of its lines ran' }, { colour: colours.amber, share: 0.25, title: 'at least half' }, { colour: colours.red, share: 0.34, title: 'less than half' }, { title: `${percent(all)}% in all${all.stale ? `; ${all.stale} changed since` : ''}` }],
     }
   }
   if (lens === 'layer') {

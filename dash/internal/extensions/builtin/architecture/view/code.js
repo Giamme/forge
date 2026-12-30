@@ -206,22 +206,27 @@ export class Code {
   lines(at) {
     const diff = at.view === 'diff'
     const marks = this.marked(at)
-    return html`<div class="fd-scroll code" tabindex="0" role="region" aria-label=${diff ? `What changed in ${at.path}` : at.path}>${guard([at.text, at.line, diff, [...marks].join()], () => (diff ? this.changed(at, marks) : this.written(at, marks)))}</div>`
+    const ran = this.ran(at)
+    return html`<div class="fd-scroll code" tabindex="0" role="region" aria-label=${diff ? `What changed in ${at.path}` : at.path}>${guard([at.text, at.line, diff, [...marks].join(), ran], () => (diff ? this.changed(at, marks, ran) : this.written(at, marks, ran)))}</div>`
   }
   // changed writes the pieces of the file that changed, one under the other.
-  changed({ pieces, line: here, side }, marks) {
+  changed({ pieces, line: here, side }, marks, ran) {
     const digits = String(Math.max(...pieces.flatMap(({ lines }) => lines.map(({ n }) => n)))).length
     return pieces.map(({ words, lines }, i) => html`
       ${i || lines[0].n > 1 ? html`<p class="gap" style=${`--digits: ${digits}`}>${words || nothing}</p>` : nothing}
-      ${inBlocks(lines, digits, ({ was, n, ink }) => html`<span class="l" data-was=${was || nothing} ?data-here=${n === here && (was === 'gone') === (side === 'before')} ?data-mark=${was !== 'gone' && marks.has(n)}><i>${n}</i><b>${{ new: '+', gone: '−' }[was] ?? ''}</b>${inked(ink)}\n</span>`)}`)
+      ${inBlocks(lines, digits, ({ was, n, ink }) => html`<span class="l" data-was=${was || nothing} data-ran=${was === 'gone' ? nothing : ranOf(ran, n)} ?data-here=${n === here && (was === 'gone') === (side === 'before')} ?data-mark=${was !== 'gone' && marks.has(n)}><i>${n}</i><b>${{ new: '+', gone: '−' }[was] ?? ''}</b>${inked(ink)}\n</span>`)}`)
   }
-  written({ path, text, line: here }, marks) {
+  written({ path, text, line: here }, marks, ran) {
     const language = languageOf(path)
     const lines = inkOf(text, { id: language, ...LANGUAGES[language] })
     if (!lines[lines.length - 1].length) lines.pop()
     const shown = lines.slice(0, MOST)
-    return html`${inBlocks(shown, String(shown.length).length, (line, i) => html`<span class="l" ?data-here=${i + 1 === here} ?data-mark=${marks.has(i + 1)}><i>${i + 1}</i>${inked(line)}\n</span>`)}
+    return html`${inBlocks(shown, String(shown.length).length, (line, i) => html`<span class="l" data-ran=${ranOf(ran, i + 1)} ?data-here=${i + 1 === here} ?data-mark=${marks.has(i + 1)}><i>${i + 1}</i>${inked(line)}\n</span>`)}
       ${lines.length > MOST ? html`<p class="fd-caption pad">The rest of the file, ${lines.length - MOST} lines, is left out here.</p>` : nothing}`
+  }
+  // ran is which lines of the open file the tests ran, null where that is not known of this version of it.
+  ran({ path, view }) {
+    return view === 'before' ? null : (this.studio.ran?.files.get(path)?.lines ?? null)
   }
   marked({ path, view }) {
     const { studio } = this
@@ -231,3 +236,6 @@ export class Code {
     return new Set([...(one?.at ?? []).filter((at) => at.path === path && (at.side ?? side) === side).map((at) => at.line), ...links.flatMap((link) => link[side]).filter((use) => use.from === path).map((use) => use.line)])
   }
 }
+
+// ranOf marks a line the tests ran, and one they did not; one with nothing to run has no mark.
+const ranOf = (ran, line) => (ran?.has(line) ? (ran.get(line) ? 'yes' : 'no') : nothing)

@@ -645,6 +645,13 @@ kbd {
   -webkit-user-select: none;
   user-select: none;
 }
+/* Beside its number a line says whether the tests ran it, where a report tells. */
+.code .l[data-ran] > i {
+  box-shadow: inset -3px 0 0 var(--fd-lamp-green);
+}
+.code .l[data-ran="no"] > i {
+  box-shadow: inset -3px 0 0 var(--fd-lamp-red);
+}
 .code .l > em {
   color: var(--fd-muted);
   font-style: normal;

@@ -336,6 +336,20 @@ export class SystemDesk extends Desk {
     const member = state?.members.find(({ name }) => name === headOf(path))
     return !!member && this.member(member.name).desk.within(member.state, restOf(path))
   }
+  // covered puts together what the reports of each say.
+  async covered(state) {
+    const all = await inTurn(state?.members ?? [], async ({ name, state: own }) => [name, await this.member(name).desk.covered(own)])
+    const out = { files: new Map(), stale: new Set(), reports: [], large: [] }
+    for (const [id, one] of all) {
+      if (!one) continue
+      for (const [path, said] of one.files) out.files.set(`${id}/${path}`, said)
+      for (const path of one.stale) out.stale.add(`${id}/${path}`)
+      out.reports.push(...one.reports.map((report) => ({ ...report, path: `${id}/${report.path}` })))
+      out.large.push(...one.large.map((path) => `${id}/${path}`))
+    }
+    return out.reports.length ? out : null
+  }
+
   // history is how often each file changed, in the last commits of each.
   async history() {
     const all = await inTurn(this.here, async ({ id, desk }) => [id, await desk.history()])

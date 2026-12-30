@@ -15,6 +15,7 @@ import { known } from '../view/pictures.js'
 import { compares, cut, nameOfAI, placeFor, plainly, quoted } from './answer.js'
 import { atlasAt, comparisonOf, isSame, namedOf, nearIn, pairOf, partOf, restIn } from './ask.js'
 import { begins, endOf, feltFrom, feltOf, insideOf, lifeOf, meantBy, telling, wayFrom } from './code.js'
+import { bareWords, ranFor } from './ran.js'
 import { seeingOf } from './see.js'
 import { standWords, systemsFor } from './systems.js'
 import { talksFor } from './talks.js'
@@ -51,6 +52,7 @@ export function toolsOf(desks, { picture, shown }) {
 
   const tools = {
     ...seeingOf(desks, { picture, shown }),
+    ...ranFor(desks),
     ...systemsFor(desks),
     ...talksFor(desks, { shown }),
 
@@ -118,7 +120,8 @@ export function toolsOf(desks, { picture, shown }) {
       desks.at(call, async (desk, project) => {
         const pair = await pairOf(desk, call, asked)
         const { atlas, compare } = await comparisonOf(desk, project, pair)
-        return cut(changeWords(atlas, compare), 'Compare one task of it, or read one part of it.')
+        const bare = await desk.bare(atlas, compare).catch(() => null) // the rest is worth telling without
+        return cut([changeWords(atlas, compare), bare && bareWords(bare)].filter(Boolean).join('\n\n'), 'Compare one task of it, or read one part of it.')
       }),
 
     follow: ({ from, ref }, call) =>

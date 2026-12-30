@@ -14,6 +14,7 @@ import { hash, Keep } from './read/keep.js'
 import { isNear, nearBy } from './read/near.js'
 import { planned } from './read/plan.js'
 import { more, planOf, scan, stateOf } from './read/scan.js'
+import { addedOf, Ran } from './read/ran.js'
 import { dirOf } from './read/resolve.js'
 
 const STATES = 8 // held at once: a state of a large project takes some megabytes
@@ -43,6 +44,7 @@ export class Desk {
     this.states = new Map()
     this.pairs = new Map()
     this.steps = new Map()
+    this.ran = new Ran(this) // what the tests ran, by their reports
     this.recent = new Map() // the mark of a file's contents to its text
     this.kept = null
     this.plan = null // which files of a very large project are read (scan.js: planOf), the same in all its states
@@ -404,6 +406,18 @@ export class Desk {
       const sides = id && atlas.files.has(at) && this.sides(atlas, at)
       return [at, sides ? nowIn(sides)(id) : id]
     })
+  }
+
+  // covered is which lines of a state the tests ran, null where no report says it; added are the lines a comparison brings,
+  // and bare those of them that no test ran.
+  covered(state) {
+    return this.ran.of(state)
+  }
+  added(atlas, compare, covered) {
+    return addedOf(this, atlas, compare, covered)
+  }
+  bare(atlas, compare) {
+    return this.ran.bare(atlas, compare)
   }
 
   // history says how often each file changed in the last commits, and which change together.

@@ -225,6 +225,7 @@ export class Changes {
         ${atlas.root.changed && !groups.length ? html`<p class="fd-caption">They have the same parts, and the same links between them.</p>` : nothing}
         ${atlas.unmapped.length ? html`<p class="fd-caption">${unmappedWords(atlas)}</p>` : nothing}
         ${felt?.doors.length ? html`<p class="fd-caption">${feltIn(felt)}</p>` : nothing}
+        ${compare.bare?.lines ? html`<p class="fd-caption">No test ran ${plural(compare.bare.lines, 'changed line')} of ${compare.bare.told}.</p>` : nothing}
         ${note ? html`<div class="note"><fd-markdown .text=${note.text}></fd-markdown><small>Written by ${within(note.by)}</small></div>` : nothing}
         ${atlas.root.changed || atlas.unmapped.length ? html`<div class="keys">
           ${talkKey(studio, note ? 'Explain it again' : 'Explain it', toExplain(compare), { variant: '' })}

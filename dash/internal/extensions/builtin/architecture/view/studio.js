@@ -61,7 +61,7 @@ export class Studio {
     this.abort?.abort()
     clearTimeout(this.soon)
     this.film.clear()
-    Object.assign(this, { desk: null, state: null, sketch: false, ref: 'now', compare: null, away: null, atlas: null, scene: null, history: null, problem: null, work: null, find: '', abort: null, shape: undefined, opened: [], ways: null, older: null, trailing: null, hinted: null, before: null, reached: null, listed: null })
+    Object.assign(this, { desk: null, state: null, sketch: false, ref: 'now', compare: null, away: null, atlas: null, scene: null, history: null, problem: null, work: null, find: '', abort: null, shape: undefined, opened: [], ways: null, older: null, trailing: null, hinted: null, before: null, reached: null, listed: null, covered: null })
     this.letGo()
   }
   // letGo picks nothing.
@@ -210,6 +210,29 @@ export class Studio {
       },
       () => {}, // the findings do without it
     )
+    this.attempt(() => this.cover())
+  }
+
+  // cover reads which lines the tests ran, of what the map shows, and in a comparison which of its new lines they did not.
+  async cover() {
+    const { desk, compare, atlas } = this
+    if (this.home && !compare) return
+    const of = compare?.after ?? this.state
+    if (!of || compare?.plan) return
+    const covered = await desk.covered(of).catch(() => null) // the map does without
+    if (desk !== this.desk || of !== (this.compare?.after ?? this.state)) return
+    this.covered = { of, covered }
+    this.draw()
+    if (!covered || !compare) return
+    const bare = await desk.bare(atlas, compare).catch(() => null)
+    if (compare !== this.compare || desk !== this.desk) return
+    compare.bare = bare
+    this.draw()
+  }
+  // ran is that of what the map shows now: undefined while it is not known, null where no report says it.
+  get ran() {
+    const { covered, compare, state } = this
+    return covered?.of === (compare?.after ?? state) ? covered.covered : undefined
   }
 
   // refresh looks whether something was written or committed since. It answers whether something was.
@@ -528,6 +551,7 @@ export class Studio {
     if (!this.compare || desk !== this.desk) return
     if (show) this.map?.fit(this.compare.plan ? placesIn(this.atlas, this.compare.plan) : placeOf(this.atlas))
     this.attempt(() => this.readChanged())
+    this.attempt(() => this.cover())
   }
   // bring compares what a branch brings to another, such as a pull request (desk.pullPair). One this clone has not waits
   // beside the map until somebody has it fetched.
@@ -925,10 +949,10 @@ export class Studio {
   }
   // lens is what the parts are tinted by, worked out again when that is another, or the theme is.
   get lens() {
-    const { atlas, view, history, map } = this
+    const { atlas, view, history, map, ran: covered } = this
     const { made } = this
-    if (made?.atlas === atlas && made.name === view.lens && made.history === history && made.colours === map.colours) return made.lens
-    this.made = { atlas, name: view.lens, history, colours: map.colours, lens: lensOf(atlas, view.lens, { colours: map.colours, history }) }
+    if (made?.atlas === atlas && made.name === view.lens && made.history === history && made.colours === map.colours && made.covered === covered) return made.lens
+    this.made = { atlas, name: view.lens, history, covered, colours: map.colours, lens: lensOf(atlas, view.lens, { colours: map.colours, history, covered }) }
     return this.made.lens
   }
 

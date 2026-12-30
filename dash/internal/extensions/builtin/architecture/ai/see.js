@@ -25,6 +25,7 @@ const LENSES = {
   language: 'the colours are the languages',
   busy: 'the warmer a part, the more often it changed in the last commits',
   tests: 'green is what a test comes to by the links, red what none does',
+  coverage: 'by the coverage reports green is where the tests ran at least 80% of the lines, amber at least half, red less; what has no colour is in no report',
   layer: 'the colours are the layers',
   reach: 'the stronger the amber, the nearer to the change, and what is dim does not feel it',
 }
@@ -94,8 +95,9 @@ export function seeingOf(desks, { picture, shown }) {
         const spread = felt ? [...new Set([...felt.far.keys()].filter((id) => atlas.get(id)?.kind === 'file').map((id) => atlas.get(id).over || id))].slice(0, REACHED) : []
         const place = spread.length ? around(atlas, spread) : files && inside ? [...new Set(parts.map(fileOf))] : files ? around(atlas, parts) : parts.length ? parts : steps.length ? around(atlas, steps) : [compare ? placeOf(atlas) : '']
         const history = lens || health || solid ? await desk.history() : null
+        const covered = lens === 'coverage' ? await desk.covered(atlas.after) : null
         await learn(desk.book.data)
-        const canvas = still(document.createElement('canvas'), atlas, { size: PICTURE, least: LEAST, scale: SHARP, of: place, only: some, changes: compare ? show : '', layers, lens, health, history, solid, flow, step: at, felt, parts: files ? parts : [], ground: 'desk' })
+        const canvas = still(document.createElement('canvas'), atlas, { size: PICTURE, least: LEAST, scale: SHARP, of: place, only: some, changes: compare ? show : '', layers, lens, health, history, covered, solid, flow, step: at, felt, parts: files ? parts : [], ground: 'desk' })
         const where = place.length === 1 && place[0] === '' ? 'the whole project' : list(place.map((id) => nameOf(atlas, id)), 4)
         const said = at === null ? '' : `, step ${at + 1} of ${flow.steps.length}, ${quoted(sayOf(flow.steps[at]))}`
         const what = some
