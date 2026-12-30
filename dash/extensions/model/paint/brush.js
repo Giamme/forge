@@ -160,25 +160,23 @@ function closed(spots, out, normal, span) {
   const plain = {}
   for (const key of ['colour', 'rough', 'glow']) {
     const [low, top] = span[key]
-    if (!low.every((n, k) => top[k] - n < 2)) continue
-    plain[key] = low.map((n, k) => (n + top[k]) / 2 / 255)
+    if (!low.every((n, k) => top[k] - n < 0.008)) continue
+    plain[key] = low.map((n, k) => Number(((n + top[k]) / 2).toFixed(4)))
     out[key] = null
   }
-  const maps = { size: spots.size, colour: out.colour, normal, rough: out.rough, glow: out.glow, plain, clear: span.colour[0][3] < 254 }
+  const maps = { size: spots.size, colour: out.colour, normal, rough: out.rough, glow: out.glow, plain, clear: span.colour[0][3] < 0.996 }
   if (!spots.flat) for (const key of ['colour', 'normal', 'rough', 'glow']) if (maps[key]) spread(maps[key], spots)
   for (const key of ['colour', 'normal', 'rough', 'glow']) if (maps[key]) maps[key] = new Uint8Array(maps[key].buffer)
   return maps
 }
 
-const spanOf = () => [[255, 255, 255, 255], [0, 0, 0, 0]]
+const spanOf = () => [[1, 1, 1, 1], [0, 0, 0, 0]]
 
-function put(to, at, [low, top], a, b, c, d) {
-  to[at] = a * 255
-  to[at + 1] = b * 255
-  to[at + 2] = c * 255
-  to[at + 3] = d * 255
+// put writes four numbers from 0 to 1 at a spot, and keeps in a span between which they lie.
+function put(to, at, [low, top], ...values) {
   for (let k = 0; k < 4; k++) {
-    const n = to[at + k]
+    const n = values[k]
+    to[at + k] = n * 255
     if (n < low[k]) low[k] = n
     if (n > top[k]) top[k] = n
   }

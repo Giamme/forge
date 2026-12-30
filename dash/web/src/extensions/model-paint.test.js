@@ -473,21 +473,29 @@ describe('a body that was frozen', () => {
     const scene = sceneOf([box], { materials: { A: { color: '#ff0000' }, B: { color: '#00ff00' }, C: { color: '#0000ff' } } })
     const builder = await built(scene)
     const made = builder.of(scene.objects[0], scene)
-    const glb = frozenOf(scene, 'Box', made)
+    const { bytes: glb, dressed } = frozenOf(scene, 'Box', made)
+    expect(dressed).toEqual(['B'])
     expect((await validator.validateBytes(glb)).issues.messages.filter(({ severity }) => severity < 2)).toEqual([])
-    const after = sceneOf([{ name: 'Box', shape: 'file', file: 'b.glb', material: 'C', modifiers: [{ kind: 'dress', select: { mark: 'wet' }, material: 'A' }] }, { name: 'As it is', shape: 'file', file: 'b.glb' }], { materials: scene.materials })
+    const lid = { kind: 'dress', select: { tag: 'made of B' }, material: 'B' }
+    const file = { shape: 'file', file: 'b.glb' }
+    const after = sceneOf([{ name: 'Box', ...file, material: 'C', modifiers: [lid] }, { name: 'Bare', ...file }, { name: 'Wet', ...file, modifiers: [{ kind: 'dress', select: { mark: 'wet' }, material: 'A' }] }, { name: 'Lid', ...file, modifiers: [{ kind: 'dress', select: { tag: 'lid' }, material: 'A' }] }], { materials: scene.materials })
     const shelf = new Shelf(async () => glb)
     const own = await built(after, (...of) => shelf.load(...of))
-    const [again, bare] = after.objects.map((object) => own.of(object, after))
-    expect(again.error).toBeUndefined()
-    const area = (of, name, material) => looksOf(after, after.objects.find((one) => one.name === name), of, material).map((run, i) => [run.name, of.mesh.runs[i].count / 3])
-    // What had a material of its own keeps it; the rest has that of the object, whatever that is now.
-    const all = Object.fromEntries(area(again, 'Box', 'C'))
-    expect(Object.keys(all).sort()).toEqual(['A', 'B', 'C'])
-    expect(all.B + all.A + all.C).toBe(made.mesh.index.length / 3)
-    expect(area(bare, 'As it is', null).map(([name]) => name).sort()).toEqual(['B', null].sort())
-    const tagged = await built(sceneOf([{ name: 'T', shape: 'file', file: 'b.glb', modifiers: [{ kind: 'dress', select: { tag: 'lid' }, material: 'A' }] }], { materials: scene.materials }), (...of) => shelf.load(...of))
-    expect(tagged).toBeDefined()
+    const triangles = (i) => {
+      const object = after.objects[i]
+      const of = own.of(object, after)
+      expect(of.error).toBeUndefined()
+      const out = {}
+      looksOf(after, object, of, object.material).forEach(({ name }, r) => (out[name] = (out[name] ?? 0) + of.mesh.runs[r].count / 3))
+      return out
+    }
+    const all = made.mesh.index.length / 3
+    const top = triangles(0).B
+    // What had a material for itself keeps it; the rest has that of the object, whatever that is now.
+    expect(triangles(0)).toEqual({ B: top, C: all - top })
+    expect(triangles(1)).toEqual({ null: all })
+    expect(triangles(3)).toEqual({ A: top, null: all - top })
+    expect(triangles(2).A).toBeGreaterThan(0)
   })
 })
 

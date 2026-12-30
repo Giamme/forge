@@ -54,11 +54,10 @@ export function looksOf(scene, object, made, material) {
   const said = made.looks && object.modifiers ? saidIn(object, 'material') : null
   return made.mesh.runs.map((run) => {
     const brought = made.looks?.[run.material]
-    let dressed = brought ? said?.has(run.material) && scene.materials[run.material] && run.material : run.material
-    // What was frozen says of which material of the scene it was, or that it has that of its object (frozenOf).
-    if (!dressed && brought?.scene && scene.materials[brought.scene]) dressed = brought.scene
-    if (!dressed && brought && !object.material && brought.scene !== null) return { name: run.material, look: brought }
-    const name = dressed || material
+    const dressed = brought ? said?.has(run.material) && scene.materials[run.material] : run.material
+    // What was frozen has the material of its object, whatever that is (frozenOf).
+    if (!dressed && brought && !object.material && !brought.own) return { name: run.material, look: brought }
+    const name = dressed ? run.material : material
     return { name: name && scene.materials[name] ? name : null, look: (name && scene.materials[name]) || PLAIN }
   })
 }
@@ -100,9 +99,9 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
     return { index: made.images.get(map), ...(laid ? { extensions: { KHR_texture_transform: laid } } : {}) }
   }
 
-  const material = ({ name, look, scene: of }, { open, coloured: tinted }) => {
+  const material = ({ name, look, own }, { open, coloured: tinted }) => {
     const coloured = tinted && look.colours !== false
-    const key = `${name ?? ''}|${told(look)}|${open}|${coloured}|${of}`
+    const key = `${name ?? ''}|${told(look)}|${open}|${coloured}`
     if (made.materials.has(key)) return made.materials.get(key)
     const l = filled(MATERIAL, look)
     // What a file brought beside its colour, or was made for it: its bumps, its roughness, its shade and its glow.
@@ -143,7 +142,7 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
       ...(l.cutout ? { alphaMode: 'MASK', alphaCutoff: l.cutout } : l.opacity < 1 || look.clear ? { alphaMode: 'BLEND' } : {}),
       ...(open || l.doubleSided ? { doubleSided: true } : {}),
       ...(Object.keys(extensions).length ? { extensions } : {}),
-      ...(of === undefined ? {} : { extras: { scene: of } }),
+      ...(own ? { extras: { own } } : {}),
     }) - 1 // prettier-ignore
     made.materials.set(key, at)
     return at
@@ -289,21 +288,22 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
 }
 
 // frozenOf is the body of an object with all that is done to it, in its own place, as a .glb that the object can stand for
-// from then on: with the names of its faces, its marks, and which material of the scene is where. The pictures of those
-// stay with the scene.
+// from then on: { bytes, dressed }. It keeps its marks and the names of its faces. Faces that have a material of the scene
+// for themselves are named after it (dressedAs), and dressed says which materials those are; all others go on having that
+// of the object. The pictures of all of them stay with the scene.
 export function frozenOf(scene, name, made) {
   const { object } = find(scene, name)
   const { mesh } = made
-  const { marks = {}, tags } = bodyIn(made)
+  const { marks = {}, tags, crease } = bodyIn(made)
+  const dressed = []
   const worn = looksOf(scene, object, made, object.material).map((one, i) => {
     const run = mesh.runs[i].material
     if (made.looks?.[run] === one.look) return one
-    const look = Object.fromEntries(Object.entries(one.look).filter(([key]) => !MAPS.includes(key) && key !== 'layers'))
-    // What it has of the object goes by a name that no material of the scene has: its faces may be given one of those.
-    return one.name && one.name !== object.material ? { name: one.name, look, scene: one.name } : { name: `${one.name ?? 'Plain'} of ${name}`, look, scene: null }
+    if (one.name && one.name !== object.material) dressed.push([one.name, mesh.runs[i]])
+    return { name: `${one.name ?? 'Plain'} of ${name}`, look: Object.fromEntries(Object.entries(one.look).filter(([key]) => !MAPS.includes(key) && key !== 'layers')), own: true }
   })
   // Faces by their names, as from which triangle on how many have it.
-  const named = {}
+  const named = Object.fromEntries(dressed.map(([material, { start, count }]) => [dressedAs(material), [[start / 3, count / 3]]]))
   for (const [t, f] of tags && mesh.faces ? mesh.faces.entries() : []) {
     for (const tag of tags[f] ?? []) {
       const ranges = (named[tag] ??= [])
@@ -311,10 +311,11 @@ export function frozenOf(scene, name, made) {
       else ranges.push([t, 1])
     }
   }
-  const held = { marks: mesh.from ? Object.fromEntries(Object.entries(marks).map(([mark, values]) => [mark, Float32Array.from(mesh.from, (p) => values[p])])) : {}, tags: named, triangles: mesh.index.length / 3 }
+  const held = { marks: mesh.from ? Object.fromEntries(Object.entries(marks).map(([mark, values]) => [mark, Float32Array.from(mesh.from, (p) => values[p])])) : {}, tags: named, triangles: mesh.index.length / 3, crease }
   const whole = { mesh, open: made.open, key: name, worn, held }
-  return glbOf({ materials: scene.materials, clips: {}, objects: [{ name, shape: 'file' }] }, { of: () => whole })
+  return { bytes: glbOf({ materials: scene.materials, clips: {}, objects: [{ name, shape: 'file' }] }, { of: () => whole }), dressed: dressed.map(([material]) => material) }
 }
+export const dressedAs = (material) => `made of ${material}`
 
 // restamped is a .glb of ours that says other things of itself, as stamp has them.
 export function restamped(bytes, stamp) {

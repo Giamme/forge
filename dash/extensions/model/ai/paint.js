@@ -9,7 +9,7 @@ import { saidIn } from '../doc/refs.js'
 import { bodyIn } from '../geo/build.js'
 import { CHANGES } from '../geo/change.js'
 import { STILL, boxCentre, boxSize, inverse, isNothing, matrixOf, moved, product, round } from '../geo/vec.js'
-import { frozenOf, looksOf } from '../out/glb.js'
+import { dressedAs, frozenOf, looksOf } from '../out/glb.js'
 import { Sheet, bodiesOf, textured } from '../paint/coats.js'
 import { PAINTED, PAINTS, readPaint, sizeFor } from '../paint/fields.js'
 import { LAYERS } from '../paint/patterns.js'
@@ -361,7 +361,7 @@ export function paintTools({ desk, seen, taken, blind, tell, known, nothing, cal
       const there = bench.library.now
       let path = `${doc.folder}/${BAKED}/${slug}.glb`
       for (let i = 2; there.has(path); i++) path = `${doc.folder}/${BAKED}/${slug}-${i}.glb`
-      const bytes = frozenOf(scene, name, made)
+      const { bytes, dressed } = frozenOf(scene, name, made)
       files.push([path, bytes])
       // In the file the body stands where its origin put it: places on it go along.
       const by = made.shift ?? [0, 0, 0]
@@ -371,6 +371,7 @@ export function paintTools({ desk, seen, taken, blind, tell, known, nothing, cal
         name,
         shape: 'file',
         file: path,
+        ...(dressed.length ? { modifiers: dressed.map((material) => ({ kind: 'dress', select: { tag: dressedAs(material) }, material })) } : {}),
         ...Object.fromEntries(STAYS.filter((key) => object[key] !== undefined).map((key) => [key, object[key]])),
         ...(forms ? { forms: Object.fromEntries(Object.entries(forms).map(([form, one]) => [form, { ...one, modifiers: one.modifiers?.map((change) => goes(CHANGES[change.kind].fields, change)) }])) } : {}),
         ...(skin ? { skin } : {}),

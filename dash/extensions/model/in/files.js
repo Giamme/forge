@@ -331,7 +331,7 @@ export function meshOf(file, part = null, alone = false) {
     }
     base += position.count
   }
-  const { marks, tags } = heldIn(found, count)
+  const { marks, tags, crease } = heldIn(found, count)
   const index = new Uint32Array([...byLook.values()].flat().reduce((sum, list) => sum + list.length, 0))
   if (lost && !index.length) throw new Error('its corners are no numbers: there is nothing to draw')
   const runs = []
@@ -344,13 +344,13 @@ export function meshOf(file, part = null, alone = false) {
     }
     runs.push({ start: from, count: start - from, material })
   }
-  return { positions, normals, uvs, index, runs, looks, ...(colours ? { colours } : {}), ...(marks ? { marks } : {}), ...(tags && !lost ? { tags } : {}), open: Object.values(looks).some((look) => look.both), parts: file.parts.map((one) => one.name), ...(lost ? { note: `${lost.toLocaleString('en')} of its triangles ${lost === 1 ? 'is' : 'are'} left out: they have corners that are no numbers` } : {}) }
+  return { positions, normals, uvs, index, runs, looks, ...(colours ? { colours } : {}), ...(marks ? { marks } : {}), ...(tags && !lost ? { tags } : {}), ...(crease === undefined ? {} : { crease }), open: Object.values(looks).some((look) => look.both), parts: file.parts.map((one) => one.name), ...(lost ? { note: `${lost.toLocaleString('en')} of its triangles ${lost === 1 ? 'is' : 'are'} left out: they have corners that are no numbers` } : {}) }
 }
 
-// heldIn is what a body that was frozen (out/glb.js) says of its points and faces: { marks, tags }, where all that was
+// heldIn is what a body that was frozen (out/glb.js) says of its points and faces: { marks, tags, crease }, where all that was
 // found is that one.
 function heldIn(found, count) {
-  const { marks, tags, triangles } = found[0].held
+  const { marks, tags, crease, triangles } = found[0].held
   if (!Array.isArray(marks) || !triangles || found.some(({ held }) => held.triangles !== triangles)) return {}
   if (found.reduce((sum, { geometry }) => sum + (geometry.index?.count ?? geometry.attributes.position.count) / 3, 0) !== triangles) return {}
   const own = {}
@@ -363,7 +363,7 @@ function heldIn(found, count) {
       base += attributes.position.count
     }
   })
-  return { ...(marks.length ? { marks: own } : {}), ...(tags && Object.keys(tags).length ? { tags } : {}) }
+  return { ...(marks.length ? { marks: own } : {}), ...(tags && Object.keys(tags).length ? { tags } : {}), ...(typeof crease === 'number' ? { crease } : {}) }
 }
 
 // paintOf is what bodies of a file are made of, as a material of a scene: { name, look, pictures }, pictures being those that
@@ -394,7 +394,7 @@ function saidOf(material, images) {
   // Where it is clear a picture says it, but not that it is so by halves.
   if (material.transparent && material.map && !material.alphaTest && !(material.opacity < 1)) return null
   if (new Set(textures.map(([, one]) => JSON.stringify(laidOf(one)))).size > 1) return null
-  const { three, both: _, map: __, maps: ___, scene: ____, ...look } = lookOf(material, images)
+  const { three, both: _, map: __, maps: ___, own: ____, ...look } = lookOf(material, images)
   if (three && Object.entries(UNSAID).some(([key, of]) => (three[key] ?? of) !== of)) return null
   if (three?.iridescence && Math.abs((three.iridescenceIOR ?? 1.3) - 1.3) > 0.01) return null
   if (look.sheen) {
@@ -458,7 +458,7 @@ function lookOf(material, images) {
     ...laidOf([material.map, material.normalMap, material.roughnessMap, material.emissiveMap].find(Boolean) ?? { userData: { laid: {} } }),
     map: picture(material.map) ?? null,
     both: material.side === 2,
-    ...(material.userData.scene === undefined ? {} : { scene: material.userData.scene }), // see frozenOf in out/glb.js
+    ...(material.userData.own === true ? { own: true } : {}), // see frozenOf in out/glb.js
   }
   const others = { normal: picture(material.normalMap), rough: picture(material.roughnessMap ?? material.metalnessMap), shade: picture(material.aoMap), glow: picture(material.emissiveMap) }
   if (Object.values(others).some(Boolean)) look.maps = Object.fromEntries(Object.entries(others).filter(([, one]) => one))

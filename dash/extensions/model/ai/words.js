@@ -99,7 +99,7 @@ export function broughtSay(scene, looksOf) {
   walk(scene, (object) => {
     if (object.shape !== 'file' || object.material) return
     for (const [name, look] of Object.entries(looksOf(object) ?? {})) {
-      if (look.scene !== undefined) continue // it is frozen, and has that of the scene
+      if (look.own) continue // it is frozen, and has that of its object
       const key = look.three ?? `${object.file} ${name}`
       if (!all.has(key)) all.set(key, { name, look, file: object.file, on: [] })
       all.get(key).on.push(object.name)

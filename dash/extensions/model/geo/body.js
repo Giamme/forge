@@ -291,7 +291,7 @@ export function weld(mesh, crease = CREASE) {
     while (run < mesh.runs.length - 1 && i >= mesh.runs[run].start + mesh.runs[run].count) run++
     looks.push(mesh.runs[run].material ?? null)
   }
-  return { ...body(points, faces, uvs, crease), ...(looks ? { looks } : {}), ...(colours ? { colours } : {}), ...(marks ? { marks } : {}), ...(tags ? { tags } : {}) }
+  return { ...body(points, faces, uvs, mesh.crease ?? crease), ...(looks ? { looks } : {}), ...(colours ? { colours } : {}), ...(marks ? { marks } : {}), ...(tags ? { tags } : {}) }
 }
 
 // pack is a body in few pieces, to send it from one thread to another; unpack gives it back.

@@ -1,0 +1,168 @@
+// The tools that give a model textures and paint and write them down as files, as an AI calls them: what they answer, what
+// is in the scene and beside it afterwards, as one step each, and what they refuse.
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { deskOf } from '../../../extensions/model/ai/desk.js'
+import { toolsOf } from '../../../extensions/model/ai/tools.js'
+import { pngOf, readPicture } from '../../../extensions/model/paint/png.js'
+import { project, serve, worker } from './model-kit.js'
+
+const PICTURE = await pngOf(Uint8Array.from({ length: 64 }, (_, i) => (i % 4 === 3 ? 255 : 200)), 4)
+const model = (objects, more = {}) => JSON.stringify({ forge_model: 1, objects, ...more })
+const CRATE = [
+  { name: 'Crate', shape: 'box', size: [0.6, 0.6, 0.6], position: [1, 0.3, 0], rotation: [0, 90, 0] },
+  { name: 'Ball', shape: 'sphere', radius: 0.3, position: [3, 0.3, 0] },
+  { name: 'Things', position: [0, 0, 2], children: [{ name: 'Peg', shape: 'cylinder', radius: 0.05, height: 0.4 }] },
+]
+
+function desk(objects = CRATE, more = {}) {
+  const lab = project({ 'models/box/scene.json': model(objects, more), 'art/label.png': PICTURE })
+  serve(lab)
+  const tools = toolsOf(deskOf({ worker }), { picture: vi.fn(), starter: null, shown: null })
+  const call = (name, input) => tools[name]({ look: false, ...(name === 'models' ? {} : { model: 'box' }), ...input }, { ...lab.bridge, by: 'Claude Code' })
+  const scene = () => lab.scene('box')
+  const steps = async () => (await lab.bridge.store.get({ key: 'steps', scope: 'project' })).value.list
+  const has = async (path) => (await lab.bridge.files.list({ folder: 'models', deep: true })).entries.some((one) => `models/${one.path}` === path)
+  return { ...lab, call, scene, steps, has }
+}
+afterEach(() => vi.unstubAllGlobals())
+
+describe('texture', () => {
+  it('begins from a ready material, puts it on objects, and tells each layer with how much of the body it is on', async () => {
+    const { call, scene, steps } = desk()
+    const said = await call('texture', { material: 'worn painted metal', set: { size: 256 }, objects: ['Crate'] })
+    expect(said).toContain('Material worn painted metal: color #8f9296, metalness 1')
+    expect(said).toMatch(/ {2}2\. fill: .*on \d+ %/)
+    expect(scene().objects[0].material).toBe('worn painted metal')
+    expect(scene().materials['worn painted metal']).toMatchObject({ size: 256, metalness: 1 })
+    expect((await steps()).map((one) => one.title)).toEqual(['Texture worn painted metal on Crate'])
+  })
+
+  it('adds, changes and drops layers by their numbers, which are those from before', async () => {
+    const { call, scene } = desk()
+    const kinds = () => scene().materials.Mine.layers.map((one) => one.kind)
+    await call('texture', { material: 'Mine', layers: ['wood', { kind: 'speckle' }, 'rust'], set: { size: 256 }, objects: ['Crate'] })
+    expect(kinds()).toEqual(['wood', 'speckle', 'rust'])
+    await call('texture', { material: 'mine', change: [{ at: 1, set: { color: '#aa7744', knots: 0.4 } }], drop: [2], add: [{ kind: 'scratches' }], at: 1 })
+    expect(kinds()).toEqual(['scratches', 'wood', 'rust'])
+    expect(scene().materials.Mine.layers[1]).toEqual({ kind: 'wood', knots: 0.4, color: '#aa7744' })
+    await call('texture', { material: 'Mine', change: [{ at: 2, set: { knots: null } }], set: { scale: 0.5 } })
+    expect(scene().materials.Mine.layers[1]).toEqual({ kind: 'wood', color: '#aa7744' })
+    await expect(call('texture', { material: 'Mine', drop: [7] })).rejects.toThrow('Mine has no layer 7: it has 3 layers, and 1 is the lowest')
+    await call('texture', { material: 'Mine', layers: [] })
+    expect(scene().materials.Mine.layers).toBeUndefined()
+  })
+
+  it('puts a whole material over another where a mask says', async () => {
+    const { call, scene } = desk()
+    await call('texture', { material: 'Mine', add: ['wood', { from: 'rusty iron', opacity: 0.5, mask: { by: 'facing' } }], set: { size: 256 }, objects: ['Crate'] })
+    const { layers } = scene().materials.Mine
+    expect(layers.map((one) => one.kind)).toEqual(['wood', 'fill', 'noise', 'rust', 'noise'])
+    expect(layers[1]).toMatchObject({ metalness: 1, opacity: 0.5, mask: [{ by: 'facing' }] })
+    expect(layers[4].mask.map((one) => one.by)).toEqual(['noise', 'facing'])
+    await expect(call('texture', { material: 'Mine', add: ['nonsense'] })).rejects.toThrow(/nonsense is no kind of layer and no material: layers are fill, noise/)
+  })
+
+  it('refuses a layer that would show nowhere, says why, and leaves all as it was', async () => {
+    const { call, scene } = desk()
+    const before = JSON.stringify(scene())
+    await expect(call('texture', { material: 'Mine', layers: ['wood', { kind: 'fill', mask: { by: 'edges' } }], set: { size: 256 }, objects: ['Ball'] })).rejects.toThrow(/layer 2 \(fill\) would show nowhere on Ball: its mask by edges finds none that is sharp enough/)
+    await expect(call('texture', { material: 'Mine', layers: [{ kind: 'fill', mask: { by: 'edges' } }], set: { tile: 1, size: 256 }, objects: ['Ball'] })).rejects.toThrow(/a mask by edges is about the form of a body/)
+    await expect(call('texture', { material: 'Mine', layers: [{ kind: 'picture', file: 'art/none.png' }], objects: ['Ball'] })).rejects.toThrow('art/none.png is not there')
+    expect(JSON.stringify(scene())).toBe(before)
+  })
+
+  it('says of patterns that are too large or too fine for the body', async () => {
+    const { call } = desk()
+    expect(await call('texture', { material: 'cobblestones', set: { size: 256 }, objects: ['Peg'] })).not.toContain('larger than')
+    expect(await call('texture', { material: 'Mine', layers: [{ kind: 'checker', scale: 3 }, 'denim'], set: { size: 256 }, objects: ['Crate'] })).toMatch(/Layer 1 \(checker\) is 3 m from one to the next, larger than Crate.*\n?.*Layer 2 \(denim\) is 0.0012 m from one to the next, finer than the texture of Crate can show/s)
+  })
+})
+
+describe('paint', () => {
+  it('takes places as they are in the scene, and keeps them in the body’s own place', async () => {
+    const { call, scene } = desk()
+    // The crate is turned: its own right side looks to the back.
+    const said = await call('paint', { object: 'Crate', size: 256, add: [{ kind: 'stroke', points: [[1, 0.3, 0.3], [1.1, 0.3, 0.3]], radius: 0.05 }, { kind: 'text', text: 'A7', at: [1.3, 0.3, 0], size: 0.2 }, { kind: 'fill', color: '#224466', select: { facing: 'up' } }] }) // prettier-ignore
+    expect(said).toMatch(/3\. fill: .*; on 1[67] %/)
+    const { paint } = scene().objects[0]
+    const near = (p, q) => p.forEach((n, k) => expect(n).toBeCloseTo(q[k], 4))
+    near(paint.layers[0].points[0], [-0.3, 0, 0])
+    near(paint.layers[1].at, [0, 0, 0.3])
+    expect(paint.size).toBe(256)
+    await call('paint', { object: 'Crate', drop: [1, 2], change: [{ at: 3, set: { color: '#ff0000' } }] })
+    expect(scene().objects[0].paint.layers).toEqual([{ kind: 'fill', color: '#ff0000', select: { facing: [0, 1, 0] } }])
+    expect(await call('paint', { object: 'Crate', layers: [] })).toContain('There is no paint on Crate.')
+    expect(scene().objects[0].paint).toBeUndefined()
+  })
+
+  it('refuses what lies beside the body, what finds no face, and an object without a body', async () => {
+    const { call, scene } = desk()
+    await expect(call('paint', { object: 'Ball', size: 256, add: [{ kind: 'stroke', points: [[3, 0.3, 0.3], [3, 2, 0.3]] }] })).rejects.toThrow(/layer 1 \(stroke\): its 2\. place lies 1\.4\d* m from the body/)
+    await expect(call('paint', { object: 'Ball', size: 256, add: [{ kind: 'fill', select: { tag: 'lid' } }] })).rejects.toThrow('no face of the body is called lid')
+    await expect(call('paint', { object: 'Things', add: ['rust'] })).rejects.toThrow('Things has no body of its own')
+    await expect(call('paint', { object: 'Ball', add: [{ kind: 'decal', at: [3, 0.3, 0.3] }] })).rejects.toThrow(/decal: .*file/)
+    expect(scene().objects[1].paint).toBeUndefined()
+  })
+})
+
+describe('bake', () => {
+  it('writes the texture as pictures beside the scene, has a plain material use them, and undo takes all of it back at once', async () => {
+    const { call, scene, steps, has, bridge } = desk()
+    await call('texture', { material: 'mossy stone', objects: ['Ball'], set: { size: 256 } })
+    await call('paint', { object: 'Ball', add: [{ kind: 'text', text: '7', at: [3, 0.3, 0.3], size: 0.2 }] })
+    const before = scene()
+    const said = await call('bake', { object: 'Ball', size: 256, occlusion: 0.5 })
+    expect(said).toContain('Ball is made of Ball baked now.')
+    expect(said).toContain('3 pictures of 256 by 256: models/box/textures/ball-colour.png')
+    const ball = scene().objects[1]
+    expect(ball).toMatchObject({ material: 'Ball baked' })
+    expect(ball.paint).toBeUndefined()
+    const look = scene().materials['Ball baked']
+    expect(look).toEqual({ metalness: 1, roughness: 1, map: 'models/box/textures/ball-colour.png', normalMap: 'models/box/textures/ball-bumps.png', roughnessMap: 'models/box/textures/ball-surface.png', metalnessMap: 'models/box/textures/ball-surface.png', occlusionMap: 'models/box/textures/ball-surface.png' })
+    const { data } = await bridge.files.read({ folder: 'models', path: 'box/textures/ball-colour.png' })
+    expect((await readPicture({ bytes: new Uint8Array(data) })).width).toBe(256)
+    expect((await steps()).at(-1).title).toBe('Bake the texture of Ball')
+    await call('undo', {})
+    expect(scene()).toEqual(before)
+    expect(await has('models/box/textures/ball-colour.png')).toBe(false)
+  })
+
+  it('gives a body places for its pictures where it has none, and takes the looks of a fine body', async () => {
+    const rock = (name, detail, more) => ({ name, shape: 'icosphere', radius: 0.5, detail, position: [0, 0.5, 0], modifiers: [{ kind: 'noise', amount: 0.05, size: 0.4 }], ...more })
+    const { call, scene } = desk([rock('Fine', 4, { material: 'Red' }), rock('Coarse', 1), { name: 'Far', shape: 'box', position: [9, 0, 0] }], { materials: { Red: { color: '#ff0000', roughness: 0.3 } } })
+    const said = await call('bake', { object: 'Coarse', from: ['Fine'], size: 256, material: 'Rock' })
+    expect(said).toContain('Coarse got places for a picture, by an unwrap')
+    expect(scene().objects[1].modifiers.at(-1)).toEqual({ kind: 'unwrap' })
+    // One colour is no picture; the bumps are.
+    expect(scene().materials.Rock).toEqual({ color: '#ff0000', roughness: 0.3, normalMap: 'models/box/textures/coarse-bumps.png' })
+    await expect(call('bake', { object: 'Coarse', from: ['Far'], size: 256 })).rejects.toThrow('Far does not lie over Coarse')
+    await expect(call('bake', { object: 'Far' })).rejects.toThrow('Far looks the same everywhere, so there is nothing to put on a picture')
+    await expect(call('bake', { object: 'Coarse', from: ['Coarse'] })).rejects.toThrow('cannot be baked from itself')
+  })
+
+  it('freezes a body as a file that no model of its own is made of, with all that it says besides', async () => {
+    const worked = { name: 'Worked', shape: 'box', origin: 'bottom', position: [0, 1, 0], material: 'A', modifiers: [{ kind: 'tag', select: { facing: 'up' }, name: 'lid' }, { kind: 'dress', select: { facing: 'up' }, material: 'B' }], paint: { size: 256, layers: [{ kind: 'stroke', points: [[0, 0, 0.5]], radius: 0.1 }] } }
+    const { call, scene, has } = desk([worked], { materials: { A: { color: '#ff0000' }, B: { color: '#00ff00' } }, clips: { spin: { length: 1, tracks: { Worked: { rotation: [[0, [0, 0, 0]], [1, [0, 360, 0], 'linear']] } } } } })
+    const box = (await call('measure', { objects: ['Worked'] })).match(/x .*?z [^;\n]*/)[0]
+    const said = await call('bake', { object: 'Worked', what: 'form' })
+    expect(said).toContain('Worked stands for models/box/baked/worked.glb now')
+    const [object] = scene().objects
+    // The body stands where its origin put it, and so do the places of its paint.
+    expect(object).toEqual({ name: 'Worked', shape: 'file', file: 'models/box/baked/worked.glb', modifiers: [{ kind: 'dress', select: { tag: 'made of B' }, material: 'B' }], paint: { size: 256, layers: [{ kind: 'stroke', points: [[0, 0.5, 0.5]], radius: 0.1 }] }, position: [0, 1, 0], material: 'A' })
+    expect((await call('measure', { objects: ['Worked'] })).match(/x .*?z [^;\n]*/)[0]).toBe(box)
+    expect(scene().clips.spin.tracks.Worked).toBeDefined()
+    expect(await call('models', {})).not.toContain('worked.glb')
+    expect(await call('check', {})).not.toContain('Nothing is made of B')
+    expect(await call('read', { as: 'materials' })).not.toContain('From its 3D files')
+    await call('undo', {})
+    expect(scene().objects[0].shape).toBe('box')
+    expect(await has('models/box/baked/worked.glb')).toBe(false)
+    await expect(call('bake', { object: 'Worked', what: 'form', size: 512 })).rejects.toThrow('are for what maps')
+  })
+
+  it('does not freeze a join while something else needs a part of it', async () => {
+    const mug = { name: 'Mug', join: 'subtract', children: [{ name: 'Outside', shape: 'cylinder' }, { name: 'Inside', shape: 'cylinder', radius: 0.3 }] }
+    const { call } = desk([mug, { name: 'Eye', camera: true, position: [2, 1, 2], look: 'Inside' }])
+    await expect(call('bake', { object: 'Mug', what: 'form' })).rejects.toThrow('Eye needs Outside, Inside, which are gone once Mug is one file')
+  })
+})
