@@ -23,6 +23,7 @@ import { moveIn } from '../doc/looks.js'
 import { makeComponent } from '../doc/making.js'
 import { elements, inside, texts, walk } from '../doc/markup.js'
 import { notesOf, pin, reply, update } from '../doc/notes.js'
+import { addPage, addSection, dropSection, framesIn, on, pageOf, pagesOf, ROOM, roomAround, sectionsOf, setSection, toPage } from '../doc/pages.js'
 import { saysReach } from '../doc/reach.js'
 import { replaceWords } from '../doc/replace.js'
 import { named, sheetOf } from '../doc/sizes.js'
@@ -43,6 +44,11 @@ const NEW = 'frames/new.html' // a page that has no file yet stands with the oth
 const MANY = 23 // variants of a component in one picture
 
 const cut = (text, how) => (text.length > MOST ? `${text.slice(0, MOST)}\n… cut here, ${text.length - MOST} characters more. ${how}` : text)
+
+// pageCalled is the page of a board that goes by a title, by its id: a draft gets it where there is none. pageSaid is the title of
+// the one that a frame is on.
+const pageCalled = (draft, title) => pagesOf(draft).find((one) => one.id === title || one.title.toLowerCase() === title.trim().toLowerCase())?.id ?? addPage(draft, title)
+const pageSaid = (board, frame) => pagesOf(board).find(({ id }) => id === pageOf(board, frame))?.title ?? ''
 
 // toolsOf gives the handlers, by the tools' names. desk is where the boards lie (desk.js), picture makes a file a part
 // of an answer (forge.picture), and shown has an open page bring something before the person (~kit/show.js).
@@ -263,7 +269,7 @@ export function toolsOf(desk, { picture, shown }) {
       })
     },
 
-    add_frame({ board, title, html = '', css, size = 'laptop', width, height, below, beside, note, start }, call) {
+    add_frame({ board, title, html = '', css, size = 'laptop', width, height, below, beside, page, note, start }, call) {
       return desk.on(call, board, async (sheet) => {
         const { html: whole, lost } = await drawn(html)
         const { parts, says } = await brought(sheet, NEW, partsOf(whole, css))
@@ -271,14 +277,16 @@ export function toolsOf(desk, { picture, shown }) {
         const draft = sheet.board.draft()
         const box = { width: width ?? named(size).width, height: height ?? named(size).height }
         const next = below ?? beside ? sheet.frame(below ?? beside, { placed: true }) : null
-        const id = addFrame(draft, { title, ...box, x: 0, y: 0, note, html: parts.whole ? parts.html : undefined })
+        const there = page === undefined ? pageOf(sheet.board, next ?? {}) : pageCalled(draft, page)
+        const id = addFrame(draft, { title, ...box, x: 0, y: 0, note, page: there, html: parts.whole ? parts.html : undefined })
         const file = draft.data.frames.find((f) => f.id === id).file
         if (!parts.whole && parts.html) place(draft, file, null, 'inside', parts.html)
         if (parts.css) addCss(draft, file, parts.css)
         linkTokens(draft, file)
         // Without a height it is as high as what it holds, and as its size at least; a slide is as high as a slide.
         if (height === undefined && !sheetOf(box)) box.height = Math.max(box.height, await sheet.heightIn(draft, id))
-        draft.set(id, { ...spotFor(sheet.board.draft(), box, next, { under: !!below }), height: box.height })
+        const isThere = page === undefined || pagesOf(sheet.board).some((one) => one.id === there)
+        draft.set(id, { ...(isThere ? spotFor(sheet.board.draft(), box, next && pageOf(sheet.board, next) === there ? next : null, { under: !!below, page: there }) : { x: 0, y: 0 }), height: box.height })
         if (start || sheet.board.frames.length === 0) draft.set(null, { start: id })
         await sheet.commit(draft, `New frame ${title}`, [{ frame: { id, file } }])
         const made = sheet.frame(id)
@@ -461,7 +469,7 @@ export function toolsOf(desk, { picture, shown }) {
       })
     },
 
-    set_frame({ board, frame, title, note, x, y, width, height, guides, grid, start, variant }, call) {
+    set_frame({ board, frame, title, note, x, y, width, height, page, guides, grid, start, variant }, call) {
       return desk.on(call, board, async (sheet) => {
         const draft = sheet.board.draft()
         const own = frame === undefined ? null : sheet.component(frame)
@@ -473,7 +481,7 @@ export function toolsOf(desk, { picture, shown }) {
           await sheet.commit(draft, `Rename the variant ${calledGuise(guise)} to ${calledGuise(to)}`, [], true)
           return `The variant ${guiseSay(guise)} of ${own} is ${guiseSay(to)} now${worn ? `, in its ${count(worn, 'copy', 'copies')} too` : ''}.`
         }
-        const placed = [x, y, width, height, guides, grid, start].some((one) => one !== undefined)
+        const placed = [x, y, width, height, page, guides, grid, start].some((one) => one !== undefined)
         if (frame === undefined) {
           if (placed) throw new Error('Say which frame: without one, only the title and the note are set, of the board.')
           if (title !== undefined) draft.set(null, { name: title })
@@ -487,6 +495,7 @@ export function toolsOf(desk, { picture, shown }) {
           return `The component ${own} is called ${to} now, in its ${count(copiesOf(sheet.board, to).length, 'copy', 'copies')} too.`
         }
         const one = sheet.frame(frame, { placed: true })
+        if (page !== undefined) toPage(draft, pageCalled(draft, page), { frames: [one.id] })
         draft.set(one.id, Object.fromEntries(Object.entries({ title, x, y, width }).filter(([, to]) => to !== undefined)))
         if (note !== undefined) draft.set(one.id, { note: note.trim() || undefined })
         if (height !== undefined) setHeight(draft, one.id, height === 'fit' ? await sheet.heightIn(draft, one.id) : height)
@@ -495,29 +504,43 @@ export function toolsOf(desk, { picture, shown }) {
         if (start) draft.set(null, { start: one.id })
         await sheet.commit(draft, `Set ${one.title || one.id}`)
         const now = sheet.frame(one.id)
-        return `${[`${now.id} ${quoted(now.title ?? now.id)}: ${now.width}×${now.height} at ${now.x},${now.y}`, guidesSay(now), sheet.board.start === now ? 'where the prototype starts' : ''].filter(Boolean).join(', ')}.`
+        return `${[`${now.id} ${quoted(now.title ?? now.id)}: ${now.width}×${now.height} at ${now.x},${now.y}`, page === undefined ? '' : `on the page ${quoted(pageSaid(sheet.board, now))}`, guidesSay(now), sheet.board.start === now ? 'where the prototype starts' : ''].filter(Boolean).join(', ')}.`
       })
     },
 
-    arrange({ board, rows }, call) {
+    arrange({ board, rows, sections }, call) {
       return desk.on(call, board, async (sheet) => {
         const named = rows.map((row) => row.map((id) => sheet.frame(id, { placed: true })))
         const ids = named.flat().map((frame) => frame.id)
         if (new Set(ids).size < ids.length) throw new Error('A frame is in the rows twice.')
-        const rest = sheet.board.frames.filter((frame) => !ids.includes(frame.id))
+        const page = pageOf(sheet.board, named.flat()[0])
+        const other = named.flat().find((frame) => pageOf(sheet.board, frame) !== page)
+        if (other) throw new Error(`${other.id} is on another page of the board than ${ids[0]}: arrange one page at a time, or move it with set_frame.`)
+        const here = on(sheet.board, sheet.board.frames, page)
+        const rest = here.filter((frame) => !ids.includes(frame.id))
         const draft = sheet.board.draft()
+        // Those there are go with their frames, or make room for the ones that are asked for.
+        const had = on(sheet.board, sectionsOf(sheet.board), page).map((one) => ({ id: one.id, frames: framesIn(sheet.board, one).map(({ id }) => id) }))
         let y = 0
-        for (const row of [...named, rest].filter((one) => one.length)) {
+        for (const [i, row] of [...named, rest].entries()) {
+          if (!row.length) continue
           let x = 0
           for (const frame of row) {
             draft.set(frame.id, { x, y })
             x += frame.width + GAP
           }
-          y += Math.max(...row.map((frame) => frame.height)) + ROW
+          y += Math.max(...row.map((frame) => frame.height)) + ROW + (sections?.[i] || sections?.[i + 1] ? ROOM : 0)
         }
-        draft.order([...ids, ...rest.map((frame) => frame.id)])
+        const now = (list) => draft.data.frames.filter((frame) => list.includes(frame.id))
+        for (const one of had.filter(({ frames }) => frames.length)) {
+          if (sections) dropSection(draft, one.id)
+          else setSection(draft, one.id, roomAround(now(one.frames)))
+        }
+        for (const [i, title] of (sections ?? []).entries()) if (title.trim() && named[i]?.length) addSection(draft, { title, page, ...roomAround(now(named[i].map(({ id }) => id))) })
+        draft.order([...ids, ...rest.map((frame) => frame.id), ...sheet.board.frames.filter((frame) => !here.includes(frame)).map((frame) => frame.id)])
         await sheet.commit(draft, 'Arrange the frames', [], true)
-        return sheet.board.frames.map((frame) => `${frame.id} at ${frame.x},${frame.y}`).join('\n')
+        const areas = on(sheet.board, sectionsOf(sheet.board), page)
+        return [...on(sheet.board, sheet.board.frames, page).map((frame) => `${frame.id} at ${frame.x},${frame.y}`), ...areas.map((one) => `the section ${quoted(one.title)} round ${framesIn(sheet.board, one).map(({ id }) => id).join(', ') || 'nothing'}`)].join('\n')
       })
     },
 
@@ -593,13 +616,17 @@ export function toolsOf(desk, { picture, shown }) {
       return find.map((words) => `${words}: ${findIcons(all, words).slice(0, each).join(', ') || 'no icon is called that'}`).join('\n')
     },
 
-    look({ board, frame, element, scheme = 'light', state, scale, variant }, call) {
+    look({ board, frame, page, element, scheme = 'light', state, scale, variant }, call) {
       return desk.on(call, board, async (sheet) => {
-        const { frames } = sheet.board
+        const pages = pagesOf(sheet.board)
+        const there = page === undefined ? pages[0] : pages.find(({ id, title }) => id === page || title.toLowerCase() === page.toLowerCase())
+        if (page !== undefined && !there) throw new Error(`The board has no page ${quoted(page)}. ${pages.length ? `Its pages are ${pages.map(({ title }) => quoted(title)).join(', ')}.` : 'It is one page.'}`)
+        const frames = on(sheet.board, sheet.board.frames, there?.id)
         if (!frame) {
-          if (!frames.length) return 'The board has no frames yet: add_frame makes one.'
+          if (!sheet.board.frames.length) return 'The board has no frames yet: add_frame makes one.'
+          if (!frames.length) return `The page ${quoted(there.title)} has no frames yet.`
           const canvas = await boardShot(frames, (one) => sheet.draw(one, { scheme }), { dark: scheme === 'dark' })
-          return { content: [`The board ${sheet.board.name}, ${count(frames.length, 'frame')}, ${scheme}.`, await picture(await lightBlob(canvas))] }
+          return { content: [`The board ${sheet.board.name}${there ? `, its page ${quoted(there.title)}` : ''}, ${count(frames.length, 'frame')}, ${scheme}.${pages.length > 1 ? ` Its pages are ${pages.map(({ title }) => quoted(title)).join(', ')}: look at another with page.` : ''}`, await picture(await lightBlob(canvas))] }
         }
         const one = sheet.frame(frame)
         const own = nameIn(one.file)

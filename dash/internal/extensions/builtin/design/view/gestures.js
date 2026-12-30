@@ -1,7 +1,7 @@
 // gestures.js: what a drag on the canvas does: it moves, resizes, draws, links and picks. While one goes on,
 // the board shows a draft made from where it started (studio.show); the drag's end writes it, as one step.
 import { sizing } from '../~kit/cursor.js'
-import { inside as holds, snap, spread, touch, union } from '../~kit/snap.js'
+import { inside as holds, middle, snap, spread, touch, union } from '../~kit/snap.js'
 import { flowOf, hold, isFree, lift, resize as sizeTo, shift } from '../doc/box.js'
 import { inHtml, leads } from '../doc/addresses.js'
 import { isShared, SIDE } from '../doc/board.js'
@@ -13,7 +13,9 @@ import { isBare } from '../doc/laying.js'
 import { linkTo } from '../doc/linking.js'
 import { moveIn } from '../doc/looks.js'
 import { elements, inside, isText, takes } from '../doc/markup.js'
+import { LEAST, moveSection, setSection } from '../doc/pages.js'
 import { setStyle } from '../doc/style.js'
+import { AREA, copies, put as putSection } from './areas.js'
 import { drawnAround } from './boxes.js'
 import { sizer } from './framing.js'
 import { rulesOf } from './rulers.js'
@@ -58,35 +60,60 @@ function aligned(canvas, box, others, free) {
 
 // ---- frames
 
-const others = (canvas, ids) => canvas.studio.board.frames.filter((f) => !ids.includes(f.id))
+const others = (canvas, ids) => canvas.studio.placed.filter((f) => !ids.includes(f.id))
 
+// moveFrames moves the frames that are picked, and the sections with the frames in them.
 export function moveFrames(canvas, event, { click }) {
   const { studio } = canvas
   if (studio.readOnly) return canvas.drag(event, { click })
-  const frames = studio.frames
-  const start = union(frames)
-  const near = others(canvas, frames.map((f) => f.id))
+  const { standing: frames, sections } = studio
+  const loose = studio.frames.filter((frame) => !sections.length || frames.indexOf(frame) >= frames.length - studio.frames.length)
+  const start = union([...sections, ...frames])
+  const near = [...others(canvas, frames.map((f) => f.id)), ...studio.areas.filter((one) => !sections.includes(one))]
+  const [one] = sections.length ? sections : frames
+  const called = count(sections.length || frames.length, sections.length ? `the section ${one.title}` : one.title || one.id, sections.length ? 'sections' : 'frames')
   let last = null
   return canvas.drag(event, {
     click,
     move: ({ x, y, shift: straight, alt, free }) => {
       const by = line({ x, y }, straight)
-      const got = aligned(canvas, { ...start, x: start.x + by.x, y: start.y + by.y }, alt ? studio.board.frames : near, free)
+      const got = aligned(canvas, { ...start, x: start.x + by.x, y: start.y + by.y }, alt ? [...studio.placed, ...studio.areas] : near, free)
       const to = { x: Math.round(by.x + got.x), y: Math.round(by.y + got.y) }
-      let made = []
       last = studio.board.draft()
-      for (const f of frames) {
-        if (alt) made.push(copyFrame(last, f.id, { x: f.x + to.x, y: f.y + to.y }))
-        else last.set(f.id, { x: f.x + to.x, y: f.y + to.y })
+      last.made = []
+      if (alt && sections.length) last.made = copies(studio, last, to)
+      else if (alt) last.made = frames.map((f) => ({ frame: copyFrame(last, f.id, { x: f.x + to.x, y: f.y + to.y }) }))
+      else {
+        for (const { id } of sections) moveSection(last, id, to)
+        for (const f of loose) last.set(f.id, { x: f.x + to.x, y: f.y + to.y })
       }
-      last.made = made
       studio.show(last)
-      studio.gesture = { lines: got.lines, gaps: got.gaps }
+      const into = sections.length ? null : canvas.areaAt(middle({ ...start, x: start.x + to.x, y: start.y + to.y }))
+      studio.gesture = { lines: got.lines, gaps: got.gaps, into }
     },
     drop: () => {
       const { made } = last
-      studio.commit(last, `${made.length ? 'Copy' : 'Move'} ${count(frames.length, frames[0].title || frames[0].id, 'frames')}`, { picks: made.length ? made.map((frame) => ({ frame })) : null })
+      studio.commit(last, `${made.length ? 'Copy' : 'Move'} ${called}`, { picks: made.length ? made : null })
     },
+  })
+}
+
+// resizeSection sizes the ground of a section. What is in it by then is in it.
+export function resizeSection(canvas, event, section, side) {
+  const { studio } = canvas
+  const near = [...studio.placed, ...studio.areas.filter((one) => one !== section)]
+  let last = null
+  canvas.drag(event, {
+    cursor: `${side}-resize`,
+    move: (by) => {
+      const { box, lines } = snapped(canvas, section, side, by, { ...by, least: LEAST }, near)
+      last = studio.board.draft()
+      setSection(last, section.id, box)
+      studio.show(last)
+      studio.gesture = { lines }
+    },
+    drop: () => studio.commit(last, `Resize the section ${section.title}`),
+    click: () => {},
   })
 }
 
@@ -427,7 +454,7 @@ export function marquee(canvas, event, item, { had = [], click }) {
     click,
     move: ({ start, to }) => {
       const box = rectOf(start, to)
-      const found = frame ? elementsIn(canvas, frame, box) : studio.board.frames.filter((f) => touch(f, box)).map((f) => ({ frame: f.id, key: null }))
+      const found = frame ? elementsIn(canvas, frame, box) : studio.placed.filter((f) => touch(f, box)).map((f) => ({ frame: f.id, key: null }))
       const now = [...had.filter((p) => !!p.key === !!frame && !found.some((f) => f.frame === p.frame && f.key === p.key)), ...found]
       studio.pick(now)
       studio.gesture = { box: { ...box, kind: 'pick' }, carries: true }
@@ -466,16 +493,18 @@ export const FRAME = { width: 390, height: 844 }
 export function draw(canvas, event, tool) {
   const { studio } = canvas
   const hit = canvas.at(event)
-  const near = tool === 'frame' ? studio.board.frames : hit.frame ? [hit.frame, ...rulesOf(studio, hit.frame)] : []
+  const stands = /^(frame|section)$/.test(tool) // beside the pages, not on one
+  const near = stands ? [...studio.placed, ...studio.areas] : hit.frame ? [hit.frame, ...rulesOf(studio, hit.frame)] : []
   const loose = tool === 'box' ? looseAt(canvas, hit) : []
   let box = null
   const at = { x: Math.round(hit.p.x), y: Math.round(hit.p.y) }
-  if (tool !== 'frame' && !hit.frame) {
+  if (!stands && !hit.frame) {
     studio.bridge.ui.toast({ title: 'Draw it in a frame', description: 'A new frame comes with F.' })
     return undefined
   }
   const end = (size) => {
     studio.tool = 'move'
+    if (tool === 'section') return putSection(studio, size)
     return tool === 'frame' ? newFrame(studio, size) : newElement(canvas, hit, tool, size)
   }
   return canvas.drag(event, {
@@ -493,7 +522,7 @@ export function draw(canvas, event, tool) {
       studio.tool = 'move'
       return around(canvas, hit, keys, box)
     },
-    click: () => studio.attempt(() => end(tool === 'frame' ? { ...at, ...FRAME } : { ...at, width: null, height: null })),
+    click: () => studio.attempt(() => end(stands ? { ...at, ...(tool === 'frame' ? FRAME : AREA) } : { ...at, width: null, height: null })),
   })
 }
 

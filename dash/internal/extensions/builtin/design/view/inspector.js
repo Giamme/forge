@@ -29,6 +29,7 @@ import { newFrame } from './new-frame.js'
 import { Paints } from './paints.js'
 import { pinLists } from './pins.js'
 import { Recolor } from './recolor.js'
+import { sectionPane } from './section.js'
 import { ofIcons } from './swap.js'
 import { dressed } from './turning.js'
 
@@ -81,7 +82,7 @@ export class Inspector {
   draw() {
     const { studio } = this
     const { items, frames } = studio
-    render(studio.tool === 'frame' ? newFrame(studio) : items.length ? this.element(items) : frames.length ? this.frame(frames) : this.boardPane(), this.el)
+    render(studio.tool === 'frame' ? newFrame(studio) : items.length ? this.element(items) : studio.sections.length ? sectionPane(studio) : frames.length ? this.frame(frames) : this.boardPane(), this.el)
     this.paints.draw()
   }
 

@@ -486,6 +486,12 @@
             "description": "Put it right of this frame",
             "maxLength": 200
           },
+          "page": {
+            "type": "string",
+            "description": "The page of the board it goes on, by its title. One that is not there yet is made. Left out: that of the frame it goes beside, or the first",
+            "minLength": 1,
+            "maxLength": 80
+          },
           "note": {
             "type": "string",
             "description": "What the frame shows or leaves open, for who builds it",
@@ -980,6 +986,12 @@
             "maximum": 20000,
             "pattern": "^fit$"
           },
+          "page": {
+            "type": "string",
+            "description": "Move it to this page of the board, by its title. One that is not there yet is made",
+            "minLength": 1,
+            "maxLength": 80
+          },
           "guides": {
             "type": "object",
             "description": "Lines on the frame for things to stand on, in px from its top left corner: {\"x\": [24, 366], \"y\": [96]}. They take the place of those it has; an empty list takes them away",
@@ -1046,7 +1058,7 @@
     },
     "arrange": {
       "title": "Arrange the frames",
-      "description": "Puts the frames in rows, with even room between them: a row for each flow, its screens in the order one meets them. Frames you leave out go to a last row.",
+      "description": "Puts the frames of a page in rows, with even room between them: a row for each flow, its screens in the order one meets them. Frames you leave out go to a last row. With sections, each row gets a titled ground round it.",
       "handler": "page",
       "input": {
         "type": "object",
@@ -1069,6 +1081,15 @@
               "maxItems": 100
             },
             "minItems": 1,
+            "maxItems": 60
+          },
+          "sections": {
+            "type": "array",
+            "description": "What the section round each row is called, in the order of the rows; \"\" for a row without one. Left out: the sections there are stay round their frames",
+            "items": {
+              "type": "string",
+              "maxLength": 80
+            },
             "maxItems": 60
           }
         },
@@ -1251,7 +1272,7 @@
     },
     "look": {
       "title": "Look at a frame",
-      "description": "A picture of a frame, or of an element with a little around it, just as the user sees it. Without a frame: the whole board. Of a component that has variants: all of them, side by side. Look after you drew or changed something, and mend what you see.",
+      "description": "A picture of a frame, or of an element with a little around it, just as the user sees it. Without a frame: the whole board, or one of its pages. Of a component that has variants: all of them, side by side. Look after you drew or changed something, and mend what you see.",
       "handler": "page",
       "input": {
         "type": "object",
@@ -1266,6 +1287,12 @@
             "description": "The frame, by its id, title or file; component:<name> for the page of a component",
             "minLength": 1,
             "maxLength": 200
+          },
+          "page": {
+            "type": "string",
+            "description": "Without a frame: this page of the board, by its title. Left out: the first",
+            "minLength": 1,
+            "maxLength": 80
           },
           "element": {
             "type": "string",

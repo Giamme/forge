@@ -7,6 +7,7 @@ import { gridFor } from './grid.js'
 import { nameIn, rootOf } from './home.js'
 import { ownIds } from './ids.js'
 import { systemSheets } from './links.js'
+import { on, pageOf, pagesOf } from './pages.js'
 import { clip } from './text.js'
 
 // ---- saying what an element is
@@ -243,8 +244,9 @@ export const GAP = 120 // px between two frames
 export const ROW = 160 // px between two rows of them
 
 // spotFor is a free place for a frame of a size: right of a frame, or of them all; under says under the frame.
-export function spotFor(draft, size, beside = null, { under = false } = {}) {
-  const { frames } = draft.data
+// On a board of several pages it is one of the page that the other frame is on, or that is drawn on.
+export function spotFor(draft, size, beside = null, { under = false, page = draft.onto } = {}) {
+  const frames = on(draft, draft.data.frames, pageOf(draft, beside ?? { page }))
   if (!frames.length) return { x: 0, y: 0 }
   const row = beside ?? frames.reduce((a, b) => (b.y < a.y || (b.y === a.y && b.x > a.x) ? b : a))
   const spot = under ? { x: row.x, y: row.y + row.height + ROW } : { x: row.x + row.width + GAP, y: row.y }
@@ -268,13 +270,15 @@ ${links.map((path) => `    <link rel="stylesheet" href="../${path}" />\n`).join(
 </html>
 `
 
-// addFrame makes a frame, with a page of its own when no file is given, and answers its id.
-export function addFrame(draft, { title, width, height, x, y, file, html, note, guides, grid, index }) {
+// addFrame makes a frame, with a page of its own when no file is given, and answers its id. page is the page of the board that it
+// is on, the one that is drawn on where none is said.
+export function addFrame(draft, { title, width, height, x, y, file, html, note, guides, grid, index, page = draft.onto }) {
   const id = frameId(draft, title)
   const path = file ?? frameFile(draft, title)
   if (!file || html !== undefined) draft.write(path, html ?? blank(title, [...systemSheets(draft), ...['tokens.css', 'components.css'].filter((p) => draft.text(p) !== null)]))
-  const spot = x === undefined ? spotFor(draft, { width, height }) : { x, y }
-  draft.addFrame({ id, title, file: path, x: spot.x, y: spot.y, width, height, note, guides, grid }, index)
+  const there = pageOf(draft, { page })
+  const spot = x === undefined ? spotFor(draft, { width, height }, null, { page: there }) : { x, y }
+  draft.addFrame({ id, title, file: path, x: spot.x, y: spot.y, width, height, note, guides, grid, page: there === pagesOf(draft)[0]?.id ? undefined : (there ?? undefined) }, index)
   return id
 }
 
@@ -289,7 +293,7 @@ export function copyFrame(draft, id, { same = false, file, ...more } = {}) {
   // At another width its guides would stand elsewhere on the page, and it has the columns that such a width has.
   const guides = size.width === frame.width ? frame.guides : undefined
   const grid = frame.grid && size.width !== frame.width ? gridFor(size) : frame.grid
-  return addFrame(draft, { ...size, ...(more.x === undefined ? spotFor(draft, size, frame) : { x: more.x, y: more.y }), title, guides, grid, index, ...(same || file ? { file: file ?? frame.file } : { html: draft.text(frame.file) ?? undefined }) })
+  return addFrame(draft, { ...size, ...(more.x === undefined ? spotFor(draft, size, frame) : { x: more.x, y: more.y }), title, guides, grid, index, page: pageOf(draft, frame), ...(same || file ? { file: file ?? frame.file } : { html: draft.text(frame.file) ?? undefined }) })
 }
 
 // copyFrames copies several frames: two that show one page at two sizes still do, and links between them lead from copy
@@ -319,7 +323,7 @@ export function setHeight(draft, id, height) {
   const frame = frames.find((f) => f.id === id)
   const [was, now] = [frame.y + frame.height, frame.y + height]
   draft.set(id, { height })
-  const under = frames.filter((f) => f !== frame && f.y >= was)
+  const under = on(draft, frames, pageOf(draft, frame)).filter((f) => f !== frame && f.y >= was)
   const near = Math.min(...under.filter((f) => f.x < frame.x + frame.width && f.x + f.width > frame.x).map((f) => f.y))
   if (now + ROW / 2 <= near || near === Infinity) return
   for (const f of under) draft.set(f.id, { y: f.y + now - was })

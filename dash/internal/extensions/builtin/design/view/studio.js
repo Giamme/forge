@@ -6,6 +6,7 @@ import { nameIn, refreshAll } from '../doc/components.js'
 import { classFor, inOrder, nameOf, refOf } from '../doc/edit.js'
 import { rootOf } from '../doc/home.js'
 import { elements, inside, isText, texts, wordsOf } from '../doc/markup.js'
+import { framesIn, on, pageOf, sectionsOf } from '../doc/pages.js'
 import { reachOf, saysReach } from '../doc/reach.js'
 import { ownRule, setStyle } from '../doc/style.js'
 import { tokensOf } from '../doc/tokens.js'
@@ -19,7 +20,7 @@ const AWAY = 900 // ms a board's folder may be away while git writes it anew
 const LONG = 300 // ms that a change may be on its way to its files before the page says that it is not saved
 const LOOKS = 2500 // ms until the page looks again at a step that somebody may still be at
 
-export const sameItem = (a, b) => a?.frame === b?.frame && a?.key === b?.key
+export const sameItem = (a, b) => a?.frame === b?.frame && a?.key === b?.key && a?.section === b?.section
 
 export class Studio {
   constructor(bridge, { readOnly = false, draw = () => {} } = {}) {
@@ -63,7 +64,9 @@ export class Studio {
 
   clear() {
     this.board = null
-    this.picked = [] // {frame, key}; key is null for the frame itself
+    this.leaf = null // the page of the board that was gone to last (doc/pages.js)
+    this.places = new Map() // a page -> where the view was on it
+    this.picked = [] // {frame, key}; key is null for the frame itself. A section is {frame: null, key: null, section}
     this.over = null // what the pointer is on, on the canvas or in a list
     this.tool = 'move'
     this.state = null // 'hover' and the like, when a person styles an element in it
@@ -198,6 +201,41 @@ export class Studio {
     return this.read.tokens
   }
 
+  // page is the page of the board that shows, by its id: null on a board of one. placed are the frames on it, and areas its
+  // sections.
+  get page() {
+    return this.board && pageOf(this.board, { page: this.leaf })
+  }
+  get placed() {
+    return this.lying()[0]
+  }
+  get areas() {
+    return this.lying()[1]
+  }
+  lying() {
+    const { board, page } = this
+    if (!board) return [[], []]
+    const { data } = board
+    if (this.laid?.data !== data || this.laid.page !== page) this.laid = { data, page, all: [on(board, board.frames, page), on(board, sectionsOf(board), page)] }
+    return this.laid.all
+  }
+
+  // toPage goes to another page of the board, where the view was on it, and answers whether it did. What is new comes there.
+  // lets has it let go of what is picked.
+  toPage(id, { back = true, lets = true } = {}) {
+    const { board, page, canvas, places } = this
+    if (!board || id === page || pageOf(board, { page: id }) !== id) return false
+    if (canvas.stage) places.set(page, canvas.stage.place)
+    this.leaf = id
+    board.onto = id
+    this.over = null
+    if (lets && this.picked.length) this.pick([])
+    if (back) canvas.back(places.get(id))
+    this.draw()
+    return true
+  }
+  pageOfItem = ({ frame, section }) => pageOf(this.board, (section ? sectionsOf(this.board).find((one) => one.id === section) : this.board.frame(frame)) ?? {})
+
   // ---- what is picked
 
   // items are the elements picked: {frame, key, view, page, node, file}; frames, the frames.
@@ -218,6 +256,15 @@ export class Studio {
 
   get frames() {
     return this.picked.filter((item) => !item.key).map((item) => this.board?.frame(item.frame)).filter(Boolean)
+  }
+
+  // sections are the sections picked. standing are the frames that go where those and the frames picked do.
+  get sections() {
+    return this.picked.filter((item) => item.section).map((item) => this.areas.find((one) => one.id === item.section)).filter(Boolean)
+  }
+  get standing() {
+    const inside = this.sections.flatMap((one) => framesIn(this.board, one))
+    return [...inside, ...this.frames.filter((frame) => !inside.some((one) => one.id === frame.id))]
   }
 
   // styled are the elements a style is for: those picked, or the page of the only frame that is. The frame of a component
@@ -248,7 +295,7 @@ export class Studio {
 
   // pick picks these and nothing else; show brings the first into view. A page is picked as its frame.
   pick(list, { show = false } = {}) {
-    const all = list.filter(Boolean).map(({ frame, key = null }) => ({ frame, key: this.isGround(frame, key) ? null : key }))
+    const all = list.filter(Boolean).map(({ frame, key = null, section }) => (section ? { frame: null, key: null, section } : { frame, key: this.isGround(frame, key) ? null : key }))
     const unique = all.filter((item, i) => all.findIndex((other) => sameItem(other, item)) === i)
     if (unique.length !== this.picked.length || unique.some((item, i) => !sameItem(item, this.picked[i]))) {
       if (this.state) this.setState(null)
@@ -259,6 +306,7 @@ export class Studio {
     this.held = null
     this.chose++
     this.picked = unique
+    if (unique.length) this.toPage(this.pageOfItem(unique[0]), { lets: false })
     if (show && this.picked.length) this.canvas.show(this.picked[0])
     this.draw()
     this.tellPicked()
@@ -282,7 +330,8 @@ export class Studio {
     return !!page && inside(page.body, page.node(key))
   }
 
-  isThere = ({ frame, key }) => {
+  isThere = ({ frame, key, section }) => {
+    if (section) return !!this.board && sectionsOf(this.board).some((one) => one.id === section)
     const now = this.board?.frame(frame)
     return !!now && (!key || !!this.board.page(now.file)?.node(key))
   }
@@ -293,6 +342,7 @@ export class Studio {
     if (this.editing && !this.isThere(this.editing)) this.editing.end(false)
     if (!this.picked.every(this.isThere)) this.pick(this.picked.filter(this.isThere))
     if (this.over && !this.isThere(this.over)) this.over = null
+    if (this.board) this.board.onto = this.page
   }
 
   // sayPicked writes down which board is open and what is picked on it, for the AI's tools to work on. Another board is
@@ -327,7 +377,7 @@ export class Studio {
       return guise && { variant: { attributes: guise.attributes, words: guise.words } }
     }
     return [
-      ...this.frames.map((frame) => ({ frame: frame.id, title: frame.title ?? frame.id, ...as(frame) })),
+      ...this.standing.map((frame) => ({ frame: frame.id, title: frame.title ?? frame.id, ...as(frame) })),
       ...this.items.slice(0, 40).map(({ frame, page, node }) => ({ frame: frame.id, element: refOf(page, node), name: nameOf(page, node), ...as(frame) })),
     ]
   }

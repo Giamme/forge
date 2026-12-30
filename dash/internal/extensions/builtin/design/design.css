@@ -34,6 +34,33 @@
   background: var(--fd-module-2);
   box-shadow: 0 0 0 1px var(--fd-stage-edge);
 }
+/* A section is a quiet ground under its frames; the grounds of two beside each other differ a little. */
+.area {
+  --tint: var(--fd-ink-2);
+  border: 1px solid color-mix(in srgb, var(--tint) 34%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--tint) 7%, transparent);
+}
+.area[data-hue="1"] {
+  --tint: var(--fd-chart-1);
+}
+.area[data-hue="2"] {
+  --tint: var(--fd-chart-3);
+}
+.area[data-hue="3"] {
+  --tint: var(--fd-chart-2);
+}
+.area[data-hue="4"] {
+  --tint: var(--fd-chart-4);
+}
+/* A picture of a frame that is seen from far away, in its place (view/kept.js). */
+.still {
+  position: absolute;
+  pointer-events: none;
+}
+.still[hidden] {
+  display: none;
+}
 .surface,
 .over {
   position: absolute;
@@ -50,7 +77,7 @@
 [data-tool="hand"] > .surface {
   cursor: grab;
 }
-:is([data-tool="frame"], [data-tool="box"], [data-tool="ellipse"], [data-tool="note"]) > .surface {
+:is([data-tool="frame"], [data-tool="section"], [data-tool="box"], [data-tool="ellipse"], [data-tool="note"]) > .surface {
   cursor: crosshair;
 }
 [data-tool="text"] > .surface {
@@ -106,6 +133,17 @@
 }
 .label[data-on] > button {
   font-weight: 600;
+}
+.label.section {
+  height: 24px;
+}
+.label.section > button {
+  color: var(--fd-ink);
+  font-weight: 600;
+}
+/* From afar the names of the sections are what a board is read by. */
+.label.section[data-afar] {
+  font-size: 14px;
 }
 .label small {
   color: var(--fd-muted);
@@ -724,6 +762,29 @@ kbd {
 .find {
   flex: none;
   padding: var(--fd-space-2);
+}
+/* The board's pages, over the layers of the one that shows. */
+.leaves {
+  flex: none;
+  padding: 0 0 var(--fd-space-2);
+  border-bottom: 1px solid var(--fd-rule);
+}
+.leaves > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--fd-space-2) 0 var(--fd-space-3);
+}
+.leaves h3 {
+  margin: 0;
+  color: var(--fd-muted);
+  font: 500 12px / 1.3 var(--fd-font-sans);
+}
+.leaves > fd-tree {
+  flex: none;
+}
+.leaves + fd-tree {
+  margin-top: var(--fd-space-1);
 }
 /* The first words in a box stand right behind its name. */
 #layers .fd-title:has(+ .fd-note) {

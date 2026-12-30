@@ -10,6 +10,7 @@ import { isSqueezed, isTooLong, outermost, roomFor } from '../doc/fitting.js'
 import { calledProp, calledValue } from '../doc/guise.js'
 import { attr, find, inside, isText, parse, texts, value, walk } from '../doc/markup.js'
 import { edgesIn, widthOf, wordsIn } from '../doc/measure.js'
+import { pageOf } from '../doc/pages.js'
 import { waySaid } from '../doc/room.js'
 import { sheetOf } from '../doc/sizes.js'
 import { isApart, settle } from '../doc/style.js'
@@ -365,7 +366,7 @@ export function checkBoard(board) {
   if (!path && times > 3) say('No tokens', 'Give the colours and sizes names, and a change of one changes every screen.', { tab: 'tokens' })
   for (const { family, shows, file } of missing(board)) say(`${family} is not here`, `${file ? `${file} is not in the board’s folder` : 'Neither the board nor this computer has this typeface'}: its words show in ${shows ?? 'another'} instead. The board needs its font file.`, { tab: 'assets' })
   const { frames } = board
-  const over = frames.find((a, i) => frames.some((b, j) => j > i && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height))
+  const over = frames.find((a, i) => frames.some((b, j) => j > i && pageOf(board, a) === pageOf(board, b) && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height))
   if (over) say('Frames lie over each other', `Move ${over.title || over.id} apart from the ones it covers.`, { frame: over.id })
   const start = board.data.start
   if (start && !board.frame(start)) say('The prototype starts nowhere', `start says ${start}, which is no frame of the board.`)

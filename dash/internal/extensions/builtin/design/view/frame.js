@@ -170,6 +170,9 @@ const old = (value) => (typeof value === 'string' && value.includes('flow-') ? v
 export const inOldWords = (style, isNew = NEW) =>
   isNew ? new Proxy(style, { get: (of, name) => (typeof of[name] === 'function' ? (...said) => old(of[name](...said)) : old(of[name])) }) : style
 
+// said is how a frame is looked at, in one word.
+const said = ({ width, height, scheme = 'light', guise = null }, port) => `${width} ${height} ${port.width} ${port.height} ${scheme} ${JSON.stringify(guise)}`
+
 const sizeOf = (el) => `${el.offsetWidth} ${el.offsetHeight}`
 
 export class FrameView {
@@ -193,6 +196,8 @@ export class FrameView {
     this.page = null
     this.reaches = null // answers how far a change on this frame goes (doc/reach.js), set where frames are changed by hand
     this.onTheWay = new WeakMap() // a picture that is not there yet -> the size it has until then
+    this.isClear = false // whether it has let go of its elements (clear)
+    this.isHeld = false // whether somebody is at it for a while, bit by bit: it keeps them until then
     this.came = 0 // how often something came that the page was drawn without, and moved what is around it
     this.moves = null // is told of that, set by who draws something over the page
     const comes = ({ target }) => this.onTheWay.has(target) && this.onTheWay.get(target) !== sizeOf(target) && this.arrived()
@@ -225,10 +230,9 @@ export class FrameView {
       this.root.adoptedStyleSheets = [sheetOf(BASE)]
       return
     }
-    // Nothing it was drawn from says anything else now.
-    const size = `${sizes} ${scheme} ${JSON.stringify(guise)}`
-    const { drawn } = this
-    if (drawn && page === this.page && board === this.board && this.stamp === board.assets && drawn.size === size && drawn.uses.every(([path, text]) => board.text(path) === text)) return
+    if (!this.isClear && this.isAs(board, file, { ...env, port })) return
+    const { isClear } = this
+    this.isClear = false
     this.uses = []
     const env2 = { ...port, scheme }
     this.sheets = sheetsOf(board, page, file, this.uses)
@@ -247,15 +251,31 @@ export class FrameView {
     if (adopted.length !== now.length || adopted.some((sheet, i) => sheet !== now[i])) this.root.adoptedStyleSheets = adopted
     useFonts(this, loaded)
     const dark = scheme === 'dark' ? tokensOf(board).dark : null
-    if (page !== this.page || board !== this.board || this.stamp !== board.assets || dark !== this.dark || guise !== this.guise) this.build(board, page, file, { ...env2, guise }, dark)
-    Object.assign(this, { board, file, page, dark, guise, stamp: board.assets, drawn: { size, uses: this.uses } })
+    if (page !== this.page || board !== this.board || this.stamp !== board.assets || dark !== this.dark || guise !== this.guise || isClear) this.build(board, page, file, { ...env2, guise }, dark)
+    Object.assign(this, { board, file, page, dark, guise, stamp: board.assets, drawn: { size: said(env, port), uses: this.uses } })
     this.settle()
     for (const image of this.view.querySelectorAll('img')) if (!image.complete || !image.naturalWidth) this.onTheWay.set(image, sizeOf(image))
   }
 
+  // isAs says that it was drawn as a page of the board is now: nothing it was drawn from says anything else.
+  isAs(board, file, env) {
+    const { drawn } = this
+    return !!drawn && file === this.file && board.page(file) === this.page && board === this.board && this.stamp === board.assets && drawn.size === said(env, env.port ?? windowOf(board, file, env)) && drawn.uses.every(([path, text]) => board.text(path) === text)
+  }
+
+  // clear lets go of its elements and keeps what they were made from (isAs): draw makes them again.
+  clear() {
+    if (this.isHeld) return
+    this.isClear = true
+    this.html = this.body = null
+    this.view.replaceChildren()
+    this.els.clear()
+    this.marks.clear()
+  }
+
   // arrived is once a picture or a typeface has come late: whoever measured the page before does so again.
   arrived() {
-    if (!this.drawn) return
+    if (!this.drawn || this.isClear) return
     this.came += 1
     this.settle()
     this.moves?.()

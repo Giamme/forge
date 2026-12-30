@@ -39,6 +39,7 @@ export class Pane {
     const said = this.says(frame)
     const view = this.studio.canvas.viewOf(frame.id)
     if (!view) return
+    view.isHeld = true
     const { drawn, came } = view
     this.looked = { view, drawn, came }
     let found = []
@@ -92,6 +93,7 @@ export class Pane {
 
   // rest is once no frame is looked at any more.
   rest() {
+    if (this.looked) this.looked.view.isHeld = false
     this.callOff = this.looked = null
     this.spare?.stop()
   }
