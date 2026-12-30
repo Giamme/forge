@@ -1260,6 +1260,18 @@ a layer on any frame, and Shift I something to put in: Enter takes the first.
 - **Layers and the inspector**: a page's elements as a tree, and each one's place, size, layout, type, fill,
   border, each side of it on its own, and shadow. Any value can take a token. Words you look for in the layers can be
   replaced on every frame at once.
+- **Before it and After it**, in the list of states, are the two parts that CSS can draw with an element, `::before` and
+  `::after`: pick one, say what it shows, and style it like anything else.
+- **Classes**: the pane lists the classes of what you picked, one thing or several. The dot of one takes it off for a look, and
+  the cross takes it away. A press on its name offers those of its kind, `p-4` beside `p-6`, and the field below has every class
+  of the page's stylesheets, by its name or by what it says. The arrow keys try one on the canvas, Enter takes it, and Escape goes
+  back.
+- **Pages dressed by utility classes**, as with Tailwind: a value that you change in the pane swaps the class for the one that says
+  it, `p-6` for `p-4`, also `md:p-6` on the wide frame and `hover:` classes in a state. Where no class says it, it is written on the
+  element as on any other page. The class itself stays as it is for everything else that wears it.
+- **What a stylesheet can say** is read as a browser reads it: cascade layers, container queries, rules within rules, `@scope`,
+  `@supports` and `!important`. The code of an element names the layer, the container and the width of each rule, and a
+  change goes where it shows: into the rule that says it, or into one that wins over that.
 - **Laying out**: put things where you like, and press Shift A on the frame, a box or several of them. What stands side by
   side becomes a row and even rows a grid, nested as they stand, and nothing moves: the gaps and the room around them stay,
   as tokens where one fits. A card takes in the picture and the words that lie on it. What is in the middle of a page, or at
@@ -1279,7 +1291,8 @@ a layer on any frame, and Shift I something to put in: Enter takes the first.
   header keeps its name and its buttons in one line. Things that are alike do so alike, and a component does so in the
   component, for every page that has it: it says so then. A page on which you only placed things is laid out in rows and
   columns first, as Shift A does it, and nothing on it moves. The first frame of a page is for every size, and a change on another one holds up to its width
-  alone, "Up to 768 px", unless you choose **Every size** in the pane. **Only here** lists what is said for that width, and
+  alone, "Up to 768 px", unless you choose **Every size** in the pane. Where the page has widths of its own, as one made for the
+  phone first has, it goes by those: "Under 640 px", "640 to 1023 px". **Only here** lists what is said for that width, and
   a press takes it back. Words, and what is new, are on all of them. What you make too wide there later, the check names,
   and a press puts it right.
 - **Some words of a text**: choose them while you write, and a bar over them makes them bold, italic, underlined or struck
@@ -1402,7 +1415,8 @@ forge dash board shot design/boards/checkout home   # a PNG of the frame, from y
 ```
 
 **What a page may do.** On the canvas nothing of a page runs and nothing loads from the network. A page shows
-files of its board's folder, and of the design system if the board uses it. Play shows it in a sandboxed window, where its
+files of its board's folder, and of the design system if the board uses it: the check names a stylesheet or a picture that
+counts from the root of a site, such as `/_next/app.css`. Play shows it in a sandboxed window, where its
 own scripts run: they load only files of the project that Design reads and reach neither Design, the app nor the network. Its forms send nothing, and a link out of the board is not followed: Play says
 where it goes. One known limit: full Chrome may open a connection (a DNS lookup and a TLS handshake) to the host
 of an outside page that a press or a script there leads to, before the app stops it; nothing is sent over it.

@@ -1,6 +1,7 @@
 // pages.js: what there is to say of a page of a board by its files alone: what it asks for that is not there, copies of what is
 // gone, CSS that no browser takes, a page with nothing on it. Nothing has to be drawn for it (view/check.js has what does). Each
 // rule answers {key, title, text, grave, same, mend} for what it finds.
+import { LOADS } from './addresses.js'
 import { setAttribute, linksOf, within } from './edit.js'
 import { calledProp, calledValue } from './guise.js'
 import { componentOf, nameIn } from './home.js'
@@ -8,7 +9,7 @@ import { sheetsFor } from './links.js'
 import { attr, find, value, walk } from './markup.js'
 import { goes, righted, saysSlip, slipsIn, without } from './slips.js'
 import { says } from './spoken.js'
-import { apart } from './text.js'
+import { apart, clip } from './text.js'
 import { lostOn, wear } from './variants.js'
 
 const FAR = /^(https?:)?\/\//
@@ -20,6 +21,23 @@ function language(board) {
     if (html && value(html, 'lang')) return value(html, 'lang')
   }
   return null
+}
+
+// rootedIn lists the stylesheets and pictures that a page names from the root of a site, /_next/app.css: nothing of them loads
+// from a board. Each is {key, address, isSheet}, key null for one of the page itself.
+const FROM_ROOT = /^\s*\/(?!\/)/
+function rootedIn(page) {
+  const list = []
+  for (const { type, tag, svg, key, attrs } of walk(page.root)) {
+    if (type !== 'element') continue
+    const said = (name) => value({ attrs }, name) ?? ''
+    if (tag === 'link' && /\bstylesheet\b/i.test(said('rel')) && FROM_ROOT.test(said('href'))) list.push({ key: null, address: said('href').trim(), isSheet: true })
+    const loads = attrs.filter((a) => LOADS[a.name]?.test(tag.toLowerCase()) && (svg || a.name !== 'href')).map((a) => a.value ?? '')
+    const more = said('srcset').split(/,\s+/).map((one) => one.trim().split(/\s+/)[0])
+    const [address] = [...loads, ...more].filter((one) => FROM_ROOT.test(one))
+    if (address) list.push({ key, address: address.trim(), isSheet: false })
+  }
+  return list
 }
 
 export const PAGES = {
@@ -43,6 +61,7 @@ export const PAGES = {
       if (path && !has(path)) found.push({ key: null, title: 'A stylesheet is not there', text: `The page links ${path}.`, grave: true })
       if (FAR.test(href)) found.push({ key: null, title: 'A stylesheet from elsewhere', text: `${href.slice(0, 80)} does not load here: keep what it says in the board’s folder.`, grave: true })
     }
+    for (const { key, address, isSheet } of rootedIn(page)) found.push({ key, title: isSheet ? 'A stylesheet from the root of a site' : 'A picture from the root of a site', text: `${clip(address, 80)} counts from where the product is served, and the board is a folder: keep the file in it, and say its path from this page.`, grave: true, ...(!isSheet && { same: 'root' }) })
     if (/@import\s+(url\()?["']?https?:|src:\s*url\(["']?https?:/i.test(page.text)) found.push({ key: null, title: 'A font from elsewhere', text: 'Fonts load only from the board’s folder.', grave: true })
     return found
   },
