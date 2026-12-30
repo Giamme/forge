@@ -173,6 +173,7 @@ export const TOPICS = {
   ],
   mesh: () => [
     'What works on parts of a body stands in its modifiers with all else, and the tool mesh adds to them. Places are told in the body\'s own place, before its origin, position, rotation and scale; the tools mesh, sculpt and probe also take and tell them in the scene.',
+    'Each op works on what the one before left. Numbers of faces and points change with every cut, so choose by where things look and lie, by { "tag": "new" }, or by a name that tag gave. A limb: inset a face, circle and extrude { "tag": "new" } with a smaller size, bend or through. A panel: inset with each and a depth below 0, then bevel { "tag": "new", "outline": true }. A mug\'s handle: loopcut the wall into rows, then bridge two of its faces with bow 1. A soft form: a rough cage of four-cornered faces, hold or two loopcuts near what stays crisp, then subdivide. A symmetrical one: work on one half, then mirror.',
     ...changesOf('mesh'),
     'A choice says which faces, edges or points: { "facing": "up" }, { "near": [0, 1, 0], "radius": 0.1 }, a name for a tag, or "all". What it says holds all at once:',
     ...Object.entries(CHOICES).map(([name, { takes, about }]) => `  ${name} (${takes}): ${about}`),

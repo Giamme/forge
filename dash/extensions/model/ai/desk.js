@@ -170,7 +170,7 @@ export class Bench {
   measured(scene) {
     const parts = placed(scene, this.builder)
     const bodies = parts.filter(({ made }) => made?.mesh.index.length)
-    return { box: new Space(scene, this.builder).around(scene.objects.map((one) => one.name)), triangles: bodies.reduce((sum, { made }) => sum + made.mesh.index.length / 3, 0) }
+    return { box: new Space(scene, this.builder).around(scene.objects.filter((one) => !one.hidden).map((one) => one.name)), triangles: bodies.reduce((sum, { made }) => sum + made.mesh.index.length / 3, 0) }
   }
 
   // found is what the check says of a scene.

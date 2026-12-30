@@ -755,7 +755,7 @@
     },
     "mesh": {
       "title": "Edit a mesh",
-      "description": "Works on the faces, edges and points of a body: extrude, inset, bevel, cut, bridge, move and more. The changes go to the end of its modifiers, so that each can be changed or taken back later.",
+      "description": "Models on the faces, edges and points of a body: a shape, a join or a file. Each op is { kind, … } and goes to the end of its modifiers, where it can be changed or taken back later. All of them are made or none. Pull: extrude (a limb, a horn: by, size, bend, through), inset. Edges: bevel, hold, dissolve. Cut: loopcut, knife, divide, connect. Join: bridge (a tunnel, a handle), fill, merge, boolean with another object. Move: move, level, circle, slide, relax. Whole: solidify, mirror, subdivide, outward. Name: tag, dress. A select says which faces, edges or points: { \"facing\": \"up\" }, { \"near\": [x, y, z] }, { \"loop\": [x, y, z] }, { \"tag\": \"new\" } for what the op before made. guide mesh has every op with its fields, and every word of a choice. The answer says what each op met, whether the body is closed, and where the new faces are.",
       "handler": "page",
       "changes": "document",
       "timeout": 300,
@@ -771,14 +771,24 @@
           "object": { "type": "string", "description": "The object, by its name", "minLength": 1, "maxLength": 200 },
           "ops": {
             "type": "array",
-            "description": "Changes in their order, each { kind, … }: see guide mesh and guide modifiers",
+            "description": "Changes in their order, each { kind, … }: see guide mesh, and guide modifiers for those of all of a body",
             "items": { "type": "object" },
             "minItems": 1,
             "maxItems": 200
           },
+          "before": { "type": "integer", "description": "Puts the ops before the change of that number, as the answer counts them from 1, and not at the end", "minimum": 1, "maximum": 500 },
+          "drop": {
+            "type": "array",
+            "description": "Changes that go, by their numbers from 1. Without ops they are just taken away; with ops these stand where the first of them was",
+            "items": { "type": "integer", "minimum": 1, "maximum": 500 },
+            "minItems": 1,
+            "maxItems": 500
+          },
+          "form": { "type": "string", "description": "Works on this form of the body (guide mesh) and not on the body, and begins it where there is none. Its ops only move points", "minLength": 1, "maxLength": 60 },
+          "places": { "description": "Whether places, ways and lengths are told as they are in the scene, or in the body's own place, as its modifiers keep them; scene when left out", "enum": ["scene", "body"] },
           "look": { "type": "boolean", "description": "false leaves out the picture of what came of it" }
         },
-        "required": ["object", "ops"]
+        "required": ["object"]
       }
     },
     "sculpt": {

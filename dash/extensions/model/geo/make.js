@@ -87,7 +87,7 @@ export class Maker {
     const other = changes.reduce((of, change) => step(of, change, { ...context, form: true }), body)
     if (other.points.length !== body.points.length || other.faces.length !== body.faces.length) throw new Error(`the form ${name} makes another mesh of it: a form only moves its points`)
     const there = finish({ ...body, points: other.points }, null, body)
-    return { positions: there.positions.map((n, i) => n - mesh.positions[i]), normals: there.normals.map((n, i) => n - mesh.normals[i]) }
+    return { positions: there.positions.map((n, i) => n - mesh.positions[i]), normals: there.normals.map((n, i) => n - mesh.normals[i]), told: other.told }
   }
 
   others({ others = {} }, shift) {
