@@ -17,6 +17,10 @@ A board is a folder of the repository, `design/boards/<board>/`:
 | `assets/` | The board's pictures and fonts |
 | `comments.json` | The notes pinned on the frames, with what was answered |
 
+`design/system/` holds the same files once more: the project's **design system**, for all boards. A board with
+`"system": true` in its `board.json` uses it: its pages link the system's `tokens.css` and `components.css` before their own.
+Take a token or a component from there before you make one, and change one there only when it should change everywhere.
+
 The person sees it in **Design**, an app inside the dashboard: every page is a frame on one canvas, where
 they pick, move and change things by hand, and play the frames as a prototype. Their changes and yours go to
 the same files. What you write is what they see, a moment later.
@@ -66,14 +70,15 @@ the app is open, the canvas follows within a second.
 
 ## On the files
 
-1. **Read the format:** `forge dash board schema` gives every field of `board.json` and `comments.json`, with
-   its bounds. Do not guess a field: only the schema's exist.
+1. **Read the format:** `forge dash board schema` gives every field of `board.json`, `comments.json` and
+   `components.json`, with its bounds. Do not guess a field: only the schema's exist.
 2. **Open the board.** Read its `board.json`, `tokens.css` and `comments.json` first. For a new one, run
    `forge dash board new "<Name>"` in the project's root. (`--in DIR` puts it elsewhere, but the app shows only
-   `design/boards`.)
+   `design/boards`.) It uses the project's design system where there is one; `forge dash board new --system` makes that.
 3. **Draw a frame:** a whole page in `frames/<id>.html`, with `<!doctype html>`, `lang`, a `<title>` and
    `<link rel="stylesheet" href="../tokens.css">` in its head. Link `../components.css` too where it has a copy
-   of a component. A copy is the component's own HTML with `data-component="<name>"` on its outer element. What
+   of a component. On a board that uses the design system `../../../system/tokens.css` and
+   `../../../system/components.css` come before these. A copy is the component's own HTML with `data-component="<name>"` on its outer element. What
    dresses it goes in `components.css`: a `<style>` in the component's own page reaches no copy. A variant is a rule
    there, `.button[data-kind="quiet"]`, and a copy that is one says `data-kind="quiet"`. When you change a component's
    HTML on the files, change its copies as well.
@@ -104,7 +109,8 @@ Then tell the person which frames you added or changed and which notes you answe
   script for a tab or a menu runs only in the prototype.)
 - **The tokens**, as `var(--…)`, for every colour, size of type, gap and corner. A value used twice that has no
   token gets one in `tokens.css`. Name what it is for, not what it looks like.
-- **Nothing from the network:** no CDN, web font or remote picture, and nothing from outside the board's folder.
+- **Nothing from the network:** no CDN, web font or remote picture, and nothing from outside the board's folder, but for `design/system` on a board that
+  uses it.
   On the files, copy what you need into `assets/` and load it by a path relative to the page. A font gets an
   `@font-face` in `tokens.css`, with `src: url("assets/<file>")`, so that every page has it; name it in a token such
   as `--font-display`. The tools do both when you name a file of the project.
@@ -117,11 +123,12 @@ Then tell the person which frames you added or changed and which notes you answe
 
 ## Hard rules
 
-- Stay inside the board's folder. Do not change another board unless asked.
+- Stay inside the board's folder. Do not change another board, nor the design system, unless asked: every board that uses
+  it changes with it.
 - Do not take away a frame that the person made, or move one on the canvas, without asking.
 - An element with the attribute `data-locked` is locked, with all that is in it: the person wants it to stay as it
   is. Leave it, and never write or take off the attribute. Design's tools refuse to touch it.
-- Keep each file under 2 MB. The app never shows a file or folder whose name begins with a dot.
+- Keep each page and sheet under 2 MB, and a picture or a font under 20 MB. The app never shows a file or folder whose name begins with a dot.
 - A board shows the product, it is not its code. When the person wants it built, they start a run from it in
   Design, or with `forge run`: the run is told the frames, what leads where, the tokens and the open notes.
 
@@ -129,8 +136,9 @@ Then tell the person which frames you added or changed and which notes you answe
 
 | Command | What it does |
 |---|---|
-| `forge dash board schema` | The schemas of `board.json` and `comments.json` |
+| `forge dash board schema` | The schemas of `board.json`, `comments.json` and `components.json` |
 | `forge dash board new NAME` | A starter board in `design/boards/<name>` (`--in DIR`: elsewhere) |
+| `forge dash board new --system` | The project's design system, in `design/system` |
 | `forge dash board check PATH…` | Problems (exit 5) and warnings, each with its file, field or line, and a fix; `--json` |
 | `forge dash board shot PATH FRAME` | The frame as a PNG at its size, with no network (`--out FILE`, `--scale N`); exit 4 with no browser |
 | `forge dash ext tools` | The tools of the extensions that are on; exit 1 when the app is not open |

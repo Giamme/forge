@@ -1,8 +1,11 @@
 // home.js: where the components of a board stand, and what they say of their looks. A frame says that in a <style> of
 // its own. A component's page says it in components.css, which its copies read too: a rule that stood in its own page
 // would never reach them.
+//
+// A board that uses the design system has that one's components beside its own, each with its rules in the system's
+// components.css. A name means the board's own first; to the system's pages it means the system's.
 import { inCss, leads } from './addresses.js'
-import { unique } from './board.js'
+import { isAside, isShared, SHARED, unique } from './board.js'
 import * as css from './css.js'
 import { linkSheet, SHEET } from './links.js'
 import { classes, elements, setAttr, value, walk } from './markup.js'
@@ -14,14 +17,24 @@ export const PLACE = /^(position|inset|left|top|right|bottom|margin(-.*)?|z-inde
 // isSpot says that a word is about where an element stands. That things may be placed in it is a matter of its look.
 export const isSpot = (name, to) => PLACE.test(name) && !(name === 'position' && to === 'relative')
 
-const FILE = /^components\/([A-Za-z0-9_-][A-Za-z0-9._-]*)\.html$/
+const FILE = /^(?:\.\.\/\.\.\/system\/)?components\/([A-Za-z0-9_-][A-Za-z0-9._-]*)\.html$/
 
 // nameIn is the name of the component that a page is of, null for a frame's.
 export const nameIn = (path) => FILE.exec(path)?.[1] ?? null
-export const fileOf = (name) => `components/${name}.html`
+// fileOf is the page of a component: the one that a board has itself, or, with from, a board or a draft of one, the one that
+// the name means there, to the page by.
+export function fileOf(name, from = null, by = '') {
+  const own = `components/${name}.html`
+  if (!from?.system) return own
+  return isShared(by) || (from.text(own) === null && from.text(SHARED + own) !== null) ? SHARED + own : own
+}
 
-// A board, or a draft of one, is asked the same way. pagesOf are its pages: {file, page}.
-const pathsOf = (from) => [...new Set([...(from.board ?? from).texts.keys(), ...(from.board ? from.texts.keys() : [])])]
+// A board, or a draft of one, is asked the same way. pathsOf are its files, with those of the design system where it uses
+// that, and pagesOf its pages: {file, page}.
+export function pathsOf(from) {
+  const { system } = from
+  return [...new Set([...(from.board ?? from).texts.keys(), ...(from.board ? from.texts.keys() : [])])].filter((path) => !isAside(path) && (system || !isShared(path)))
+}
 const pagesOf = (from) => pathsOf(from).filter((path) => /\.html$/.test(path) && from.text(path) !== null).map((file) => ({ file, page: from.page(file) }))
 
 const isElement = (node) => node.type === 'element'
@@ -32,21 +45,33 @@ export const rootOf = (page) => shownOn(page)[0] ?? null
 export const copyIn = (node) => (node?.type !== 'element' ? null : value(node, 'data-component') !== null ? node : copyIn(node.parent))
 export const isInCopy = (node) => copyIn(node) !== null
 
-// componentsOf lists a board's components: {name, file, page, node}.
-export const componentsOf = (from) =>
-  pathsOf(from)
-    .filter((path) => FILE.test(path) && from.text(path) !== null)
-    .sort()
-    .map((file) => ({ name: nameIn(file), file, page: from.page(file) }))
-    .map((one) => ({ ...one, node: rootOf(one.page) }))
-    .filter((one) => one.node)
+// partAt is the component that a page of a board is: {name, file, page, node, system}, system for one of the design system;
+// null where there is none.
+function partAt(from, file) {
+  const page = from.text(file) === null ? null : from.page(file)
+  const node = page && rootOf(page)
+  return node ? { name: nameIn(file), file, page, node, system: isShared(file) } : null
+}
 
-export const componentOf = (from, name) => componentsOf(from).find((one) => one.name === name) ?? null
+// componentsOf lists the components that a board has, its own and then the design system's, but for those of a name that one
+// of its own has.
+export function componentsOf(from) {
+  const files = pathsOf(from).filter((path) => FILE.test(path))
+  const own = files.filter((file) => !isShared(file)).sort().map((file) => partAt(from, file)).filter(Boolean)
+  const theirs = files.filter((file) => isShared(file) && from.text(fileOf(nameIn(file))) === null).sort()
+  return [...own, ...theirs.map((file) => partAt(from, file)).filter(Boolean)]
+}
 
-// copiesOf lists where a board has copies of a component: {file, key}. Its own page is none of them.
-export const copiesOf = (from, name) =>
+// componentOf is the one that a name means, to the page by; null for none.
+export const componentOf = (from, name, by = '') => partAt(from, fileOf(name, from, by))
+
+// copiesOf lists where a board has copies of a component: {file, key}. Its own page is none of them. of is its page, where it
+// is not the one that the name means on the board.
+export const copiesOf = (from, name, of = fileOf(name, from)) => copiesOn(from, name, (file) => file !== of && fileOf(name, from, file) === of)
+// copiesOn lists those that say a name on the pages that isMeant picks, whether there is such a component or not.
+export const copiesOn = (from, name, isMeant) =>
   pagesOf(from)
-    .filter(({ file }) => file !== fileOf(name))
+    .filter(({ file }) => isMeant(file))
     .flatMap(({ file, page }) => [...walk(page.body)].filter((node) => isElement(node) && value(node, 'data-component') === name).map((node) => ({ file, key: node.key })))
 
 // ---- by which class the rules of a component go
@@ -55,7 +80,7 @@ export const copiesOf = (from, name) =>
 function others(from, name) {
   const found = new Set()
   for (const { file, page } of pagesOf(from)) {
-    if (file === fileOf(name)) continue
+    if (file === fileOf(name, from)) continue
     const look = (node) => {
       if (isElement(node)) {
         if (value(node, 'data-component') === name) return
@@ -69,12 +94,13 @@ function others(from, name) {
   return found
 }
 
-// markIn is the class of a component's outer element that its rules go by: one that components.css names, best one that
+// markIn is the class of a component's outer element that its rules go by: one that its sheet names, best one that
 // nothing else on the board wears, and none that another component goes by; null when there is none.
 export function markIn(from, name) {
-  const names = classes(componentOf(from, name)?.node ?? { attrs: [] }).filter((one) => isMark(from, one))
+  const one = componentOf(from, name)
+  const names = one ? classes(one.node).filter((it) => isMark(from, it)) : []
   if (!names.length) return null
-  const said = new Set([...css.walk(css.parse(from.text(SHEET) ?? '').items)].flatMap((item) => (item.kind === 'rule' ? classesIn(item.selector) : [])))
+  const said = new Set([...css.walk(css.parse(from.text(homeOf(one.file)) ?? '').items)].flatMap((item) => (item.kind === 'rule' ? classesIn(item.selector) : [])))
   const worn = others(from, name)
   const theirs = new Set(componentsOf(from).flatMap((one) => (one.name === name ? [] : classes(one.node))))
   const rank = (one) => (theirs.has(one) ? 0 : (said.has(one) ? 2 : 0) + (worn.has(one) ? 0 : 1))
@@ -96,7 +122,7 @@ export function marked(draft, name) {
 // ---- where a page's rules go
 
 // homeOf is the stylesheet that the rules of a page go to: null for its own <style>.
-export const homeOf = (file) => (nameIn(file) ? SHEET : null)
+export const homeOf = (file) => (nameIn(file) ? (isShared(file) ? SHARED + SHEET : SHEET) : null)
 
 // isOwnGround says that a rule is for a component's page itself, as how far the component stands from its edge: that is no
 // matter of the copies, and stays there.
@@ -119,10 +145,10 @@ export function ours(draft, file, text) {
     }
   }
   look(css.parse(text).items)
-  return inCss(css.apply(text, edits), leads(file, SHEET))
+  return inCss(css.apply(text, edits), leads(file, homeOf(file)))
 }
 
-// linkOurs has a component's page read components.css, and every page that has a copy of it.
+// linkOurs has a component's page read the sheet that dresses it, and every page that has a copy of it.
 export function linkOurs(draft, file) {
-  for (const one of new Set([file, ...copiesOf(draft, nameIn(file)).map((copy) => copy.file)])) linkSheet(draft, one, SHEET)
+  for (const one of new Set([file, ...copiesOf(draft, nameIn(file), file).map((copy) => copy.file)])) linkSheet(draft, one, homeOf(file))
 }

@@ -60,10 +60,10 @@ func TestANewBoardIsOneTheCheckTakes(t *testing.T) {
 	if _, _, err := New(in, strings.Repeat("ä", maxName-1)+"a"); err != nil {
 		t.Error(err)
 	}
-	// Both schemas read and come out as one JSON text.
-	var both map[string]any
-	if err := json.Unmarshal(SchemaText(), &both); err != nil || both["board"] == nil || both["comments"] == nil {
-		t.Errorf("schema text: %v %v", err, both)
+	// The schemas read and come out as one JSON text.
+	var all map[string]any
+	if err := json.Unmarshal(SchemaText(), &all); err != nil || all["board"] == nil || all["comments"] == nil || all["components"] == nil {
+		t.Errorf("schema text: %v %v", err, all)
 	}
 }
 
@@ -314,8 +314,8 @@ func TestGuidesAndFontsAreAPartOfABoard(t *testing.T) {
 // A board starts with the same tokens and the same sheet of its components, whether the command line
 // or the app makes it.
 func TestTheAppsBoardsStartWithTheSameSheets(t *testing.T) {
-	for _, name := range []string{"tokens.css", "components.css"} {
-		ours, err := starter.ReadFile("template/" + name)
+	for name, from := range map[string]string{"tokens.css": "template/tokens.css", "components.css": "template/components.css", "own.css": "own.css"} {
+		ours, err := os.ReadFile(filepath.FromSlash(from))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -324,7 +324,7 @@ func TestTheAppsBoardsStartWithTheSameSheets(t *testing.T) {
 			t.Fatal(err)
 		}
 		if string(ours) != string(theirs) {
-			t.Errorf("template/%s is not Design's starter/%s: copy one over the other", name, name)
+			t.Errorf("%s is not Design's starter/%s: copy one over the other", from, name)
 		}
 	}
 }
@@ -417,7 +417,7 @@ func machine(chrome string) browser.Machine {
 
 func TestAShotDrawsTheFrameAtItsSizeWithNoNetwork(t *testing.T) {
 	program, argsFile := fakeBrowser(t)
-	dir, _, err := New(t.TempDir(), "Phone")
+	dir, _, err := New(filepath.Join(t.TempDir(), "design", "boards"), "Phone")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -448,6 +448,21 @@ func TestAShotDrawsTheFrameAtItsSizeWithNoNetwork(t *testing.T) {
 	if strings.Contains(string(args), "no-sandbox") {
 		t.Error("the sandbox was turned off")
 	}
+	// A component of the design system is drawn where it is, and only on a board that uses that.
+	system := filepath.Join(dir, "..", "..", "system")
+	write(t, system, "components/button.html", "<a>Go</a>")
+	shows := `{"forge_design_board": 1, "name": "Phone", "system": %t, "frames": [
+	  {"id": "button", "title": "Button", "file": "../../system/components/button.html", "x": 0, "y": 0, "width": 200, "height": 60}]}`
+	write(t, dir, BoardName, fmt.Sprintf(shows, true))
+	if picture, err := Shot(context.Background(), machine(program), dir, "button", "", 1); err != nil || picture.File != filepath.Join(dir, ShotsDir, "button.png") {
+		t.Errorf("a component of the system: %+v %v", picture, err)
+	}
+	write(t, dir, BoardName, fmt.Sprintf(shows, false))
+	if _, err := Shot(context.Background(), machine(program), dir, "button", "", 1); err == nil {
+		t.Error("a component of a system that the board does not use")
+	}
+	write(t, dir, BoardName, `{"forge_design_board": 1, "name": "Phone", "frames": [
+	  {"id": "home", "title": "Home", "file": "frames/home.html", "x": 0, "y": 0, "width": 390, "height": 844}]}`)
 	// Elsewhere when told; a frame the board does not have says which it has.
 	out := filepath.Join(t.TempDir(), "shots", "phone.png")
 	if picture, err := Shot(context.Background(), machine(program), dir, "home", out, 1); err != nil || picture.File != out {
@@ -480,3 +495,205 @@ func TestAShotWithNoBrowserSaysSoPlainly(t *testing.T) {
 
 // The board's problems are the extensions' Problem, so the app shows both the same way.
 var _ = extensions.Problem{}
+
+// said lists what a check found, a line for each.
+func said(r Result) []string {
+	var got []string
+	for _, p := range r.Problems {
+		got = append(got, "problem "+p.String())
+	}
+	for _, w := range r.Warnings {
+		got = append(got, "warning "+w.String())
+	}
+	return got
+}
+
+// tells fails unless a check found these, in this order, and nothing else.
+func tells(t *testing.T, r Result, want ...string) {
+	t.Helper()
+	got := said(r)
+	for i := range max(len(got), len(want)) {
+		switch {
+		case i >= len(got):
+			t.Errorf("missing %s", want[i])
+		case i >= len(want):
+			t.Errorf("too much: %s", got[i])
+		case !strings.HasPrefix(got[i], want[i]):
+			t.Errorf("got  %s\nwant %s", got[i], want[i])
+		}
+	}
+}
+
+// A project's design system is a board of its own, which the boards made after it use.
+func TestABoardMayUseTheDesignSystem(t *testing.T) {
+	root := t.TempDir()
+	system, files, err := NewSystem(filepath.Join(root, "design", "system"), "Harbour")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(files, ","); got != "board.json,comments.json,components.css,tokens.css" {
+		t.Errorf("files %s", got)
+	}
+	tells(t, Check(system))
+	if b, _ := Read(system); b.Kind != KindSystem || b.Name != "Harbour" || b.Frames == nil {
+		t.Errorf("system %+v", b)
+	}
+	if _, _, err := NewSystem(system, "Again"); err == nil {
+		t.Error("a design system over another")
+	}
+	dir, _, err := New(filepath.Join(root, "design", "boards"), "Shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tells(t, Check(dir))
+	if b, _ := Read(dir); !b.System {
+		t.Errorf("board %+v", b)
+	}
+	home, _ := os.ReadFile(filepath.Join(dir, "frames", "home.html"))
+	order := []string{"../../../system/tokens.css", "../../../system/components.css", `"../tokens.css"`, `"../components.css"`}
+	for i := 1; i < len(order); i++ {
+		if a, b := strings.Index(string(home), order[i-1]), strings.Index(string(home), order[i]); a < 0 || b < a {
+			t.Errorf("%s does not stand before %s in\n%s", order[i-1], order[i], home)
+		}
+	}
+
+	// It has copies of the system's components, and a frame that shows one of them.
+	page := func(links, body string) string {
+		head := ""
+		for _, sheet := range strings.Fields(links) {
+			head += `<link rel="stylesheet" href="` + sheet + `">`
+		}
+		return head + body
+	}
+	write(t, system, "components/button.html", page("../tokens.css ../components.css", `<a class="button" data-kind="main">Go</a>`))
+	write(t, system, "components.css", `.button { color: red } .button[data-kind="quiet"] { color: gray }`)
+	write(t, system, "assets/logo.svg", "<svg/>")
+	write(t, dir, "frames/home.html", page("../../../system/tokens.css ../../../system/components.css ../tokens.css",
+		`<a class="button" data-component="button" data-kind="quiet">Pay</a><a data-component="button" data-kind="odd">x</a><a data-component="card">x</a><img src="../../../system/assets/logo.svg" alt=""><img src="../../../system/assets/gone.svg" alt="">`))
+	write(t, dir, BoardName, `{"forge_design_board": 1, "name": "Shop", "system": true, "tokens": "tokens.css", "frames": [
+	  {"id": "home", "title": "Home", "file": "frames/home.html", "x": 0, "y": 0, "width": 390, "height": 844},
+	  {"id": "button", "title": "Button", "file": "../../system/components/button.html", "x": 500, "y": 0, "width": 200, "height": 60},
+	  {"id": "gone", "title": "Gone", "file": "../../system/components/gone.html", "x": 900, "y": 0, "width": 200, "height": 60}]}`)
+	tells(t, Check(dir),
+		"problem board.json /frames/2/file: ../../system/components/gone.html is not in the design system's folder",
+		"problem frames/home.html:1: it loads ../../../system/assets/gone.svg, which is not in the design system's folder",
+		`warning frames/home.html:1: a copy of the component "button" says data-kind="odd"`,
+		`warning frames/home.html:1: it has a copy of the component "card", which is not in components, nor in the design system`)
+	// The board's own component goes before the system's.
+	write(t, dir, "components/card.html", page("../../../system/tokens.css ../tokens.css", "<i>x</i>"))
+	if got := said(Check(dir)); len(got) != 3 {
+		t.Errorf("%d findings: %v", len(got), got)
+	}
+
+	// The same files are out of the reach of a board that does not say that it uses them.
+	write(t, dir, "frames/home.html", page("../../../system/tokens.css ../tokens.css", ""))
+	write(t, dir, "components/card.html", page("../tokens.css", ""))
+	write(t, dir, BoardName, `{"forge_design_board": 1, "name": "Shop", "tokens": "tokens.css", "frames": [
+	  {"id": "home", "title": "Home", "file": "frames/home.html", "x": 0, "y": 0, "width": 390, "height": 844},
+	  {"id": "button", "title": "Button", "file": "../../system/components/button.html", "x": 500, "y": 0, "width": 200, "height": 60}]}`)
+	tells(t, Check(dir),
+		"problem board.json /frames/1/file: ../../system/components/button.html is a component of the design system, which the board does not say it uses",
+		"problem frames/home.html:1: ../../../system/tokens.css: it is a file of the design system, which the board does not say it uses (say \"system\": true in board.json")
+
+	// It says so where it should be linked, and in which order.
+	write(t, dir, "frames/home.html", page("../tokens.css ../../../system/components.css", ""))
+	write(t, dir, BoardName, `{"forge_design_board": 1, "name": "Shop", "system": true, "tokens": "tokens.css", "frames": [
+	  {"id": "home", "title": "Home", "file": "frames/home.html", "x": 0, "y": 0, "width": 390, "height": 844}]}`)
+	tells(t, Check(dir),
+		"warning components/card.html: it does not link the tokens of the design system",
+		"warning frames/home.html: it does not link the tokens of the design system",
+		"warning frames/home.html:1: it links ../../../system/components.css after a sheet of the board")
+
+	// No other way leads out of the board's folder, and the system's has none.
+	write(t, root, "design/boards/other/tokens.css", "")
+	write(t, dir, "components/card.html", page("../../../system/tokens.css ../tokens.css ../../other/tokens.css ../../../system/../secret.css", ""))
+	write(t, dir, "frames/home.html", page("../../../system/tokens.css ../tokens.css", ""))
+	write(t, system, "components/button.html", page("../tokens.css ../../boards/other/tokens.css", ""))
+	tells(t, Check(dir),
+		"problem components/card.html:1: ../../other/tokens.css: it leads out of the board's folder",
+		"problem components/card.html:1: ../../../system/../secret.css: it leads out of the board's folder")
+	tells(t, Check(system), "problem components/button.html:1: ../../boards/other/tokens.css: it leads out of the board's folder")
+
+	// Without one, a board that says that it uses it is told so.
+	if err := os.RemoveAll(system); err != nil {
+		t.Fatal(err)
+	}
+	if got := said(Check(dir)); len(got) == 0 || !strings.HasPrefix(got[0], "problem board.json /system: the project's design system cannot be read") || !strings.Contains(got[0], "forge dash board new --system") {
+		t.Errorf("no system: %v", got)
+	}
+}
+
+// Pages, sections and modes name each other by their ids. What a board was stays in folders that nobody draws.
+func TestPagesSectionsAndModesAreChecked(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, BoardName, `{"forge_design_board": 1, "name": "Shop", "tokens": "tokens.css",
+	  "pages": [{"id": "flow", "title": "The flow"}, {"id": "parts", "title": "Parts"}, {"id": "parts", "title": "Again"}],
+	  "sections": [
+	    {"id": "start", "title": "Start", "x": -40, "y": -40, "width": 2000, "height": 1000, "note": "Where it begins"},
+	    {"id": "start", "title": "Start", "x": -40, "y": -40, "width": 2000, "height": 1000, "page": "nowhere"}],
+	  "frames": [
+	    {"id": "home", "title": "Home", "file": "frames/home.html", "x": 0, "y": 0, "width": 390, "height": 844, "modes": {"density": "compact", "brand": "acme", "scheme": "dark"},
+	     "source": {"url": "http://localhost:5173/", "route": "/", "state": "empty", "files": ["src/Home.tsx"], "export": "Home", "commit": "0a1b2c3", "hash": "x1", "at": "2026-12-30T10:00:00Z"}},
+	    {"id": "wide", "title": "Wide", "file": "frames/home.html", "x": 0, "y": 0, "width": 1280, "height": 844, "page": "parts"},
+	    {"id": "lost", "title": "Lost", "file": "frames/home.html", "x": 0, "y": 0, "width": 800, "height": 844, "page": "gone", "modes": {"density": "roomy"}},
+	    {"id": "same", "title": "Same", "file": "frames/home.html", "x": 0, "y": 0, "width": 700, "height": 844, "page": "flow"}]}`)
+	write(t, dir, "tokens.css", `:root { --gap: 8px } :root[data-density="compact"] { --gap: 4px } .acme { --gap: 5px } /* [data-density="roomy"] */`)
+	write(t, dir, "frames/home.html", `<link rel="stylesheet" href="../tokens.css">`)
+	write(t, dir, "imported/home.html", `<img src="https://example.com/a.png">`)
+	write(t, dir, "versions/first.json", `not JSON`)
+	tells(t, Check(dir),
+		`problem board.json /frames/2/page: no page has the id "gone"`,
+		`problem board.json /pages/2/id: another page has the id "parts" too`,
+		`problem board.json /sections/1/id: another section has the id "start" too`,
+		`problem board.json /sections/1/page: no page has the id "nowhere"`,
+		`warning board.json /frames/2/modes/density: no tokens are said for the mode roomy of density`,
+		`warning board.json /frames/3: the frames "home" and "same" cover each other on the canvas`)
+}
+
+// components.json says more of components that are there, and of what is in them.
+func TestWhatIsSaidOfComponentsIsChecked(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, BoardName, `{"forge_design_board": 1, "name": "Shop", "frames": []}`)
+	write(t, dir, "components/card.html", `<article class="card wide" title="a > b"><h2 class="title">Tea</h2><div data-slot="actions"></div><input disabled></article>`)
+	about := func(card string) {
+		write(t, dir, ComponentsName, `{"forge_design_components": 1, "components": {"card": `+card+`, "gone": {"about": "Nothing"}}}`)
+	}
+	about(`{"about": "A thing to buy", "use": "In a list", "avoid": "In a dialog", "status": "ready", "properties": {
+	  "Title": {"kind": "text", "element": ".card.wide[title] > h2.title, .never"}, "Actions": {"kind": "slot"}, "Off": {"kind": "switch", "element": "input[disabled]:not(.x)", "attribute": "disabled"},
+	  "Wide": {"kind": "switch", "attribute": "data-wide"}},
+	  "source": {"file": "src/Card.tsx", "export": "Card", "import": "import { Card } from '@/ui'", "commit": "0a1b2c3"}}`)
+	gone := `warning components.json /components/gone: the component "gone", components/gone.html, is not in the board's folder`
+	tells(t, Check(dir), gone)
+	about(`{"status": "outdated", "instead": "tile", "properties": {"Price": {"kind": "text", "element": ".card .price"}, "Title": {"kind": "text", "element": "h2.wide"}, "Foot": {"kind": "slot"}}}`)
+	tells(t, Check(dir),
+		`warning components.json /components/card/instead: there is no component "tile"`,
+		`warning components.json /components/card/properties/Foot: components/card.html has no slot "Foot" (write data-slot="foot"`,
+		`warning components.json /components/card/properties/Price/element: nothing in components/card.html fits .card .price`,
+		`warning components.json /components/card/properties/Title/element: nothing in components/card.html fits h2.wide`,
+		gone)
+	about(`{"status": "done", "properties": {"Title": {}}}`)
+	tells(t, Check(dir),
+		`problem components.json /components/card/properties/Title/kind: it is missing`,
+		`problem components.json /components/card/status: it must be one of "draft", "ready", "outdated"`,
+		gone)
+}
+
+// A picture may weigh what the app takes, and a value in quotes hold any sign.
+func TestLargePicturesAndOddAttributesAreRead(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, BoardName, `{"forge_design_board": 1, "name": "Shop", "frames": [{"id": "home", "title": "Home", "file": "frames/home.html", "x": 0, "y": 0, "width": 390, "height": 844}]}`)
+	write(t, dir, "frames/home.html", `<img alt="a > b" src="../assets/large.png"><img alt='3 > 2' src="../assets/larger.png"><p title=it's>x</p><img alt="1 > 0" src="gone.png">`)
+	for name, size := range map[string]int64{"large.png": MaxAsset, "larger.png": MaxAsset + 1} {
+		write(t, dir, "assets/"+name, "")
+		if err := os.Truncate(filepath.Join(dir, "assets", name), size); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tells(t, Check(dir),
+		"problem frames/home.html:1: it loads ../assets/larger.png, which is over 20 MB",
+		"problem frames/home.html:1: it loads gone.png, which is not in the board's folder")
+	if err := os.Truncate(filepath.Join(dir, "frames", "home.html"), MaxFile+1); err != nil {
+		t.Fatal(err)
+	}
+	tells(t, Check(dir), "problem board.json /frames/0/file: frames/home.html is over 2 MB")
+}

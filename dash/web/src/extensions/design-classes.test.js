@@ -1,7 +1,6 @@
 // The classes of what is picked, in Design's right pane, on a page that is dressed by utility classes as Tailwind writes them:
 // taken away, done without for a look, swapped for one of the same kind; and a style that the pane changes, said by a class.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { marked } from '../../../internal/extensions/builtin/design/doc/home.js'
 import { makeComponent } from '../../../internal/extensions/builtin/design/doc/making.js'
 import { alikes, catalogue } from '../../../internal/extensions/builtin/design/doc/utility.js'
 import { makeVariant } from '../../../internal/extensions/builtin/design/doc/variants.js'
@@ -225,13 +224,11 @@ describe('a component dressed by such classes', () => {
   it('goes by a class of its own, and by none that others wear as well', async () => {
     await open('<div id="a" class="group peer flex p-6"><b class="group-hover:flex">A</b></div>\n    <div id="b" class="group peer p-2">B</div>')
     const view = on.studio.canvas.viewOf('home')
-    await on.board.change('Make', 'You', (draft) => {
-      const name = makeComponent(draft, view, on.key('a'), 'Tile')
-      makeVariant(draft, name, { attributes: { 'data-kind': 'quiet' }, words: [] })
-      expect(marked(draft, name)).toBe('tile')
-    })
+    on.studio.act('Make', (draft) => makeComponent(draft, view, on.key('a'), 'Tile'))
+    on.studio.act('Add a variant', (draft) => makeVariant(draft, 'tile', { attributes: { 'data-kind': 'quiet' }, words: [] }))
+    await settle()
     expect(on.project.text('shop/components/tile.html')).toContain('class="group peer flex p-6 tile"')
-    expect(await classes('a')).toBe('group peer flex p-6 tile')
+    expect(await tag('a')).toContain('class="group peer flex p-6 tile"')
     expect(on.project.text('shop/components.css')).toContain('.tile[data-kind="quiet"]')
     expect(on.project.text('shop/app.css')).toBe(SHEET)
   })

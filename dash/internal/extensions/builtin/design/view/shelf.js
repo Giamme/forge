@@ -5,14 +5,15 @@ export class Shelf {
   constructor(read, came) {
     this.read = read
     this.came = came
-    this.kept = new Map() // name -> {modified, board}
+    this.kept = new Map() // name -> {as, board}, as is when it and what it is drawn with changed last
   }
 
   // get is a board of the project's list, null until it came.
-  get({ name, modified, broken }) {
+  get({ name, modified, with: other = 0, broken }) {
     const had = this.kept.get(name)
-    if (had?.modified === modified || broken) return had?.board ?? null
-    const next = { modified, board: had?.board ?? null }
+    const as = `${modified} ${other}`
+    if (had?.as === as || broken) return had?.board ?? null
+    const next = { as, board: had?.board ?? null }
     this.kept.set(name, next)
     this.read(name).then(
       (board) => {

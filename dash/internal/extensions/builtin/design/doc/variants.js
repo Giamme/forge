@@ -4,8 +4,8 @@ import { inCss, leads } from './addresses.js'
 import * as css from './css.js'
 import { conditions, find, rulesIn, written } from './dress.js'
 import { asked, asks, each, guiseOf, isPlain, isSaid, isWorn, named, sameGuise } from './guise.js'
-import { componentOf, copiesOf, fileOf, PLACE } from './home.js'
-import { SHEET, sheetsFor } from './links.js'
+import { componentOf, copiesOf, homeOf, PLACE } from './home.js'
+import { sheetsFor } from './links.js'
 import { attr, classes, elements, setAttr, value } from './markup.js'
 import { compounds, lasting, renamed as withNames } from './selector.js'
 import { dressVariant, dropEmpty, inRule, onElement, selectorOf } from './style.js'
@@ -127,7 +127,7 @@ export function makeVariant(draft, name, guise, copy = null) {
   const { view, key } = copy
   const { file, page } = view
   const all = rulesIn(view.sheets, file)
-  const lead = leads(file, SHEET)
+  const lead = leads(file, homeOf(componentOf(draft, name).file))
   const gone = []
   const left = new Map() // the key of a <style> -> the numbers of its rules that say less now
   const meet = (node, twin, isOuter) => {
@@ -195,7 +195,7 @@ export const plainOf = (part, guise) =>
 
 // wearers are the component itself and its copies that say one thing of a variant.
 const wearers = (draft, name, thing) =>
-  [{ file: fileOf(name), key: componentOf(draft, name).node.key }, ...copiesOf(draft, name)].filter(({ file, key }) => isWorn(draft.page(file).node(key), guiseOf(thing)))
+  [componentOf(draft, name), ...copiesOf(draft, name)].map(({ file, key, node }) => ({ file, key: key ?? node.key })).filter(({ file, key }) => isWorn(draft.page(file).node(key), guiseOf(thing)))
 
 // canRename says that a variant has a name of the board's own: what an element says of its state, such as disabled, has not.
 export const canRename = (guise) => each(guise).length === 1 && each(guise).every(([attribute]) => attribute === null || attribute.startsWith('data-'))
