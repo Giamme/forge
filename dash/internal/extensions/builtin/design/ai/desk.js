@@ -2,7 +2,7 @@
 // photographs is drawn out of sight, just as the canvas draws it for a person.
 import { at, Board, boardsOf, FOLDER } from '../doc/board.js'
 import { contentHeight } from '../doc/box.js'
-import { componentsOf, fileOf, refreshAll } from '../doc/components.js'
+import { componentsOf, fileOf, lostIn, refreshAll } from '../doc/components.js'
 import { addressOf, inOrder, isLocked, lockIn, locksOf, refOf, setHeight, within } from '../doc/edit.js'
 import { fitted, follows, freed, grows, isHome, longer, ownSize, sidesOf } from '../doc/framing.js'
 import { libraryOf, meant, pathIn } from '../doc/library.js'
@@ -297,7 +297,7 @@ class Sheet {
   }
 
   // commit makes a draft what the board says, as one step in the AI's name, once it is written, and shows the
-  // person what changed. touched are {frame, keys}; all is for a change of the whole board. It answers {grown},
+  // person what changed. touched are {frame, keys}; all is for a change of the whole board. It answers {grown, lost},
   // or null when nothing changed.
   async commit(draft, title, touched = [], all = false) {
     draft.assets.push(...this.come)
@@ -315,7 +315,7 @@ class Sheet {
       return frame ? [{ frame: id, refs: page ? inOrder(page, keys).slice(0, 12).map((node) => refOf(page, node)) : [] }] : []
     })
     this.tell(title, marks, { all })
-    return { grown }
+    return { grown, lost: lostIn(draft) }
   }
 
   // tell has the page of the extension, if it is open, take in what was done and show where. all is for a change of the

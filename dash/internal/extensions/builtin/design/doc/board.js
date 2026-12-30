@@ -14,7 +14,7 @@ import { difference, ended, fresh, isLeft, noteOf, restOf, stepsIn, stepsKey, wi
 export const FOLDER = 'design/boards'
 
 // The files of a board that are kept as text; the rest are its assets.
-const TEXT = /^(board\.json|comments\.json|.*\.(css|html))$/i
+const TEXT = /^(board\.json|comments\.json|components\.json|.*\.(css|html))$/i
 const FRAME = /^(frames|components)\/[A-Za-z0-9_-][^?#]*\.html$/
 const JOIN = 1200 // ms: changes of the same thing within it are one step
 const KEPT = 600_000 // characters of steps kept

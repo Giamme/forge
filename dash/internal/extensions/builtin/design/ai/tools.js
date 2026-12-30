@@ -36,7 +36,7 @@ import { change, idleRules, leftOut, linkTokens, mindRules, partsOf, place, stra
 import { boardShot, frameShot, lightBlob, sheetShot } from './look.js'
 import { become, guiseSay, ruleFor, variantsSay, wanted, wantedComponent, wantedGuise } from './variants.js'
 import { pageSay, reaching, waysSay, widthsSay } from './widths.js'
-import { boxOf, called, clip, count, dressOf, guidesSay, lineOf, lostSay, outline, overview, problemsSay, quoted, tokensSay } from './words.js'
+import { boxOf, called, clip, count, dressOf, goneSay, guidesSay, lineOf, lostSay, outline, overview, problemsSay, quoted, tokensSay } from './words.js'
 
 const MOST = 60_000 // characters of one answer
 const NEW = 'frames/new.html' // a page that has no file yet stands with the others
@@ -60,7 +60,7 @@ export function toolsOf(desk, { picture, shown }) {
       return own.length || one.under?.some(isMine) ? [{ ...one, keys: own.length ? own : one.keys }] : []
     })
     if (mine.length) lines.push('The check says:', problemsSay(mine, new Map([[frame.id, view]]), { most: 12 }))
-    return [...lines, sizeSay(sheet, view, frame, done), ...more].filter(Boolean).join('\n')
+    return [...lines, sizeSay(sheet, view, frame, done), goneSay(sheet.board, done?.lost), ...more].filter(Boolean).join('\n')
   }
 
   // sizeSay says that a frame grew with its page, or shows only a part of it.

@@ -1,11 +1,14 @@
 // swap.js: another thing in the place of one on a page: another icon of the library, or a copy of another component. Where it
 // stands stays, and so does what the page says there: the words, the pictures, and where they lead.
-import { asStyle, componentOf, fits, leadsBy, markupOf, PLACE, saysIn } from './components.js'
+import { sheetFor } from './beside.js'
+import { asStyle, componentOf, copiesOf, dropComponent, fits, leadsBy, markupOf, PLACE, saysIn } from './components.js'
 import { each, guiseIn, guiseOf } from './guise.js'
 import { iconOf } from './icons.js'
 import { AROUND, leadFrom, linked } from './linking.js'
-import { linkSheet, SHEET } from './links.js'
-import { attr, classes, elements, isText, outer, Page, replace, runsIn, setAttr, value } from './markup.js'
+import { linkSheet } from './links.js'
+import { attr, classes, elements, outer, Page, replace, setAttr, value } from './markup.js'
+import { saysOf } from './says.js'
+import { filled, isBareSlot, slotsOf } from './slots.js'
 import { hasGuise, variantsOf, wear } from './variants.js'
 
 // ---- an icon
@@ -25,45 +28,6 @@ export function swapIcon(draft, file, key, name, library) {
 }
 
 // ---- what a copy says
-
-const HEADING = /^(h[1-6]|legend|summary|caption|dt|th)$/
-const FIELD = /^(input|textarea|select)$/
-
-// pressOf is the link or the button that an element is or stands in, within root.
-function pressOf(node, root) {
-  for (let at = node; ; at = at.parent) {
-    if (/^(a|button)$/.test(at.tag)) return at
-    if (at === root) return null
-  }
-}
-
-// saysOf lists what an element of a page says, in its order: {sort, node, press}, with sort words, picture, field or icon.
-// Words have the text they are, from start to end, and a role: a heading, the words of a button, or a text.
-function saysOf({ text }, root) {
-  const list = []
-  const words = (node, start, end) => {
-    const said = text.slice(start, end)
-    list.push({ sort: 'words', node, said: said.trim(), start: end - said.trimStart().length, end: start + said.trimEnd().length })
-  }
-  const look = (node) => {
-    const sort = node.tag === 'svg' ? 'icon' : node.tag === 'img' ? 'picture' : FIELD.test(node.tag) ? 'field' : null
-    if (sort) return list.push({ sort, node })
-    if (isText(text, node)) return words(node, node.open, node.close)
-    for (const run of runsIn(node)) {
-      if (run.some((child) => child.type === 'text' && /\S/.test(text.slice(child.start, child.end)))) words(node, run[0].start, run.at(-1).end)
-      else run.filter((child) => child.type === 'element').forEach(look)
-    }
-    return undefined
-  }
-  look(root)
-  for (const one of list) one.press = pressOf(one.node, root)
-  const isAlone = (one) => !!one.press && list.every((other) => other === one || other.sort !== 'words' || other.press !== one.press)
-  for (const one of list) one.role = isAlone(one) ? 'press' : HEADING.test(one.node.tag) ? 'heading' : 'text'
-  return list
-}
-
-// wordsIn are the texts of an element, each from its start to its end in the page.
-export const wordsIn = (page, node) => saysOf(page, node).filter(({ sort }) => sort === 'words')
 
 // What goes where: to the same tag first, then to what has the same role, and at last a heading to a text, or a text to one.
 const MEETS = [(a, b) => a.role === b.role && a.node.tag === b.node.tag, (a, b) => a.role === b.role, (a, b) => a.role !== 'press' && b.role !== 'press']
@@ -101,8 +65,16 @@ export function swapCopy(draft, file, key, name) {
   let made = Page.of(markupOf(to))
   const root = () => elements(made.root)[0]
 
-  // What it says.
-  const [mine, places, theirs] = [saysOf(page, node), saysOf(made, root()), old ? saysOf(was, old) : []]
+  // What somebody put into it goes to the slot of the same name, or to the only one there is.
+  const [slots, others] = [slotsOf(node), slotsOf(root())]
+  const slotFor = (name) => others.get(name) ?? (slots.size === 1 && others.size === 1 ? [...others.values()][0] : null)
+  const given = [...slots].filter(([, slot]) => !isBareSlot(page, slot))
+  const fills = given.flatMap(([name, slot]) => (slotFor(name) ? [[slotFor(name).key, page.text.slice(slot.open, slot.close)]] : []))
+  const apart = (all, but = []) => ((set) => (one) => set.has(one))(new Set([...all.values()].filter((one) => !but.includes(one))))
+
+  // What it says. Of a slot that has no place, each thing is looked after by itself.
+  const loose = given.flatMap(([name, slot]) => (slotFor(name) ? [] : [slot]))
+  const [mine, places, theirs] = [saysOf(page, node, apart(slots, loose)), saysOf(made, root(), apart(others)), old ? saysOf(was, old, apart(slotsOf(old))) : []]
   const of = (list, sort) => list.filter((one) => one.sort === sort)
   const edits = []
   const left = []
@@ -126,6 +98,7 @@ export function swapCopy(draft, file, key, name) {
     edits.push(...replace(made.text, place.node, drawn.text))
   })
   made = linked(made.edit(edits))
+  for (const [key, html] of fills) made = filled(made, key, html)
 
   // Who it is, where it stands, and what the page has it wear for that.
   const say = (said, what) => (made = made.edit(setAttr(made.text, root(), said, what)))
@@ -141,6 +114,22 @@ export function swapCopy(draft, file, key, name) {
   draft.edit(file, replace(page.text, node, made.text))
   for (const thing of each(guiseIn(node, variantsOf(draft, name)))) if (hasGuise(draft, { name, ...guiseOf(thing) })) wear(draft, file, key, thing)
   if (leadsBy(node)) leadFrom(draft, file, key, leadsBy(node))
-  linkSheet(draft, file, SHEET)
+  linkSheet(draft, file, sheetFor(to.file))
+  return left
+}
+
+// mergeComponents has one component stand wherever another does, whose copies keep what they say, and takes that one away. It
+// answers what had no place in it: as saysOf lists it, with the file it stood in.
+export function mergeComponents(draft, name, into) {
+  const [one, other] = [name, into].map((it) => componentOf(draft, it))
+  if (!one || !other || name === into) throw new Error(`There are no two components ${name} and ${into} on the board`)
+  const left = []
+  // One in another copy of it goes first: that one takes along what is in it.
+  for (const { file, key } of copiesOf(draft, name).reverse()) {
+    if (!draft.page(file).node(key)) continue
+    if (!fits(draft, into, file)) throw new Error(`${into} is made of ${name}: it cannot stand in its place there`)
+    left.push(...swapCopy(draft, file, key, into).map((it) => ({ ...it, component: into, file })))
+  }
+  dropComponent(draft, name)
   return left
 }

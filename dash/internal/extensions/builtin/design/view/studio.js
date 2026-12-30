@@ -2,7 +2,7 @@
 // hand, and the changes a person makes. canvas.js, layers.js, inspector.js and the rest draw it.
 import { Board, boardsOf, FOLDER } from '../doc/board.js'
 import { hold } from '../doc/box.js'
-import { nameIn, refreshAll } from '../doc/components.js'
+import { lostIn, nameIn, refreshAll } from '../doc/components.js'
 import { classFor, inOrder, nameOf, refOf } from '../doc/edit.js'
 import { rootOf } from '../doc/home.js'
 import { elements, inside, isText, texts, wordsOf } from '../doc/markup.js'
@@ -13,6 +13,7 @@ import { hasGuise } from '../doc/variants.js'
 import { ofAll, sweep } from '../doc/within.js'
 import { Elsewhere } from './elsewhere.js'
 import { keepUp, keepWhole } from './framing.js'
+import { sayLost } from './lost.js'
 import { soon } from './soon.js'
 
 const AWAY = 900 // ms a board's folder may be away while git writes it anew
@@ -358,6 +359,7 @@ export class Studio {
     this.draw()
     if (made) this.canvas.show({ frame: made.frame, key: null }, { fresh: true })
     if (done) {
+      sayLost(this, lostIn(draft))
       this.sends(done.saved).then(
         () => this.draw(),
         (error) => {

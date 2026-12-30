@@ -11,6 +11,7 @@ import { componentOf, rootOf } from '../doc/home.js'
 import { ownOf, turnOf } from '../doc/lean.js'
 import { classes, decode, elements, isText, texts, value } from '../doc/markup.js'
 import { notesOf } from '../doc/notes.js'
+import { calledLost } from '../doc/says.js'
 import { rulesOf, selectorOf } from '../doc/style.js'
 import { rawColors, tokensOf, usesOf } from '../doc/tokens.js'
 import { variantRules } from '../doc/variants.js'
@@ -31,6 +32,14 @@ const SORTS = { picture: 'a picture', field: 'a field', icon: 'an icon' }
 export function lostSay(name, lost) {
   const said = [...new Set(lost.map(({ sort, said: html }) => (sort === 'words' ? quoted(decode(html.replace(/<[^>]*>/g, ''))) : SORTS[sort])))]
   return said.length ? `${name} has no place for ${said.slice(0, 8).join(', ')}${said.length > 8 ? ` and ${said.length - 8} more` : ''}, so that is gone from there. undo takes it back.` : ''
+}
+
+// goneSay tells what copies said of their own that their component has no place for since it changed (doc/keeping.js).
+export function goneSay(board, lost) {
+  if (!lost?.length) return ''
+  const frames = (file) => board.frames.filter((frame) => frame.file === file).map(({ id }) => id).join(' and ') || file
+  const said = [...Map.groupBy(lost, ({ file }) => file)].map(([file, all]) => `${[...new Set(all.map(calledLost))].slice(0, 8).join(', ')} on ${frames(file)}`)
+  return `The component has no place any more for what copies of it said: ${said.join('; ')}. That is gone from there: undo takes it back.`
 }
 
 const PIXELS = /^(-?[\d.]+)px$/

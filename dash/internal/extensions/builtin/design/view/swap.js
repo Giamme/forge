@@ -7,6 +7,7 @@ import { componentsOf, fits } from '../doc/components.js'
 import { kinOf } from '../doc/icons.js'
 import { value } from '../doc/markup.js'
 import { swapCopy, swapIcon } from '../doc/swap.js'
+import { sayLost } from './lost.js'
 import { among, drawn, looks, stop } from './tiles.js'
 
 const MOST = 210 // icons shown at once
@@ -118,8 +119,8 @@ export class Swap {
     this.studio.preview(null)
   }
 
-  // work writes a name in the place of all that is picked.
-  work = (name) => (draft) => this.at.items.forEach(({ file, key }) => (this.at.kind === 'icon' ? swapIcon(draft, file, key, name, this.library) : swapCopy(draft, file, key, name)))
+  // work writes a name in the place of all that is picked. What a copy said that has no place in the other component goes to left.
+  work = (name, left = []) => (draft) => this.at.items.forEach(({ file, key }) => (this.at.kind === 'icon' ? swapIcon(draft, file, key, name, this.library) : left.push(...swapCopy(draft, file, key, name))))
 
   // try shows one on the board for as long as it is pointed at. The pointer may go over many: the last one counts.
   try(name) {
@@ -132,9 +133,15 @@ export class Swap {
   take(name) {
     const { studio, at } = this
     cancelAnimationFrame(this.soon)
-    const work = this.work(name)
+    const left = []
+    const work = this.work(name, left)
     const title = at.kind === 'icon' ? `Show the icon ${name}` : `Swap ${at.now ?? `${at.items.length} copies`} for ${name}`
-    studio.attempt(() => (name === at.now ? studio.preview(null) : studio.act(title, work)))
+    studio.attempt(() => {
+      if (name === at.now) return studio.preview(null)
+      const done = studio.act(title, work)
+      sayLost(studio, left, name)
+      return done
+    })
     this.at = null
     this.tried = null
     this.close()
