@@ -190,7 +190,7 @@ function ownSelector(draft, view, key, rules, against, { query = null, made = nu
 const oneClass = (selector) => /^\.(?:[\w\u0080-\uffff-]|\\[0-9a-f]{1,6}\s?|\\[^\n])+$/i.exec(plain(selector))?.[0] ?? null
 
 // isAnyones says that a selector is a class that says one small thing of whatever wears it (utility.js): no name of these alone.
-const isAnyones = (view, selector) => !!oneClass(selector) && !!catalogue(view).get(classesIn(selector)[0])?.isUtility
+export const isAnyones = (view, selector) => !!oneClass(selector) && !!catalogue(view).get(classesIn(selector)[0])?.isUtility
 
 // beyond is a selector of an element's own that weighs more than any of those against it: with the words of the heaviest one.
 function beyond(view, key, name, against) {

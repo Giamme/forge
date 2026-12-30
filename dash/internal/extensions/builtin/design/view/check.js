@@ -25,6 +25,7 @@ import { clip } from '../doc/text.js'
 import { tokensOf } from '../doc/tokens.js'
 import { held, pathsOf, scaleOf } from '../doc/values.js'
 import { guisesOf } from '../doc/variants.js'
+import { isAnyones } from '../doc/within.js'
 import * as css from '../doc/css.js'
 import { covered } from './cover.js'
 import { missing } from './fonts.js'
@@ -122,15 +123,15 @@ function readable(board, view) {
 }
 const ALIKE = 0.3 // apart: another shade of a colour, and not another colour
 
-// sayAlike gives some things of a page a style: in the rule that says it of them, where that finds nothing else, and else each by
-// itself.
+// sayAlike gives some things of a page a style: in the rule that says it of them, where that finds nothing else and is no class for
+// whatever wears it, and else each by itself.
 function sayAlike(draft, view, keys, values) {
   const left = new Set(keys)
   for (const key of keys) {
     if (!left.has(key)) continue
     const rules = rulesOf(view, key)
     const entries = Object.keys(values).map((name) => said(rules, name)?.entry)
-    const found = entries.every((entry) => entry && !entry.inline && entry.at?.every((is) => is) !== false) && entries.map((entry) => view.find(css.scopedSelector(selectorOf(entry.rule))))
+    const found = entries.every((entry) => entry && !entry.inline && !isAnyones(view, entry.selector) && entry.at?.every((is) => is) !== false) && entries.map((entry) => view.find(css.scopedSelector(selectorOf(entry.rule))))
     const mine = found && found.every((list) => list.every((one) => keys.includes(one))) ? found[0] : null
     if (mine && (!view.reach || view.reach.wide)) Object.entries(values).forEach(([name, to], i) => inRule(draft, view, entries[i], name, to))
     else setStyle(draft, view, key, values, null, rules)

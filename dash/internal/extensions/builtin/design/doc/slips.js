@@ -86,9 +86,11 @@ function ofDecl(text, { name, value, start, from, end }) {
   return takes(name, value) || isTheirs(value) ? null : { ...one, kind: 'value', near: nearValue(name, value) }
 }
 
+// isWithin says that something stands in a rule or in a scope, where a selector may begin with how it goes on: > b.
+const isWithin = (up) => !!up && (up.kind === 'rule' || up.name === 'scope' || isWithin(up.parent))
 // ofSelector says of a rule that a browser passes over it, for one of its selectors that it does not know.
-function ofSelector({ selector, start, end }) {
-  const part = css.split(selector).find((one) => !/&|::?-(webkit|moz|ms|o)-/.test(one) && !finds(one))
+function ofSelector({ selector, start, end, parent }) {
+  const part = css.split(selector).find((one) => !/&|::?-(webkit|moz|ms|o)-/.test(one) && !finds(isWithin(parent) && /^[>+~]/.test(one) ? `:scope ${one}` : one))
   if (!part) return null
   const [, colons, word] = [...part.matchAll(/(::?)([a-z-]+)/gi)].find(([, , one]) => !PSEUDO.includes(one.toLowerCase())) ?? []
   const near = word ? nearest(word.toLowerCase(), PSEUDO) : null

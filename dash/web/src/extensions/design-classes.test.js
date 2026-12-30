@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeComponent } from '../../../internal/extensions/builtin/design/doc/making.js'
 import { alikes, catalogue } from '../../../internal/extensions/builtin/design/doc/utility.js'
 import { makeVariant } from '../../../internal/extensions/builtin/design/doc/variants.js'
+import { checkFrame } from '../../../internal/extensions/builtin/design/view/check.js'
 import { Inspector } from '../../../internal/extensions/builtin/design/view/inspector.js'
 import { nothing } from '../../../internal/extensions/kit/html.js'
 import { studioOf } from './drawn-frame.js'
@@ -24,6 +25,7 @@ const SHEET = `/* what a compiler wrote */
   .py-4 { padding-block: 16px }
   .text-base { font-size: 16px; line-height: 24px }
   .text-xl { font-size: 20px; line-height: 28px }
+  .text-tiny { font-size: 9px }
   .bg-red-600 { background-color: red }
   .bg-blue-600 { background-color: blue }
   .hover\\:bg-red-600 { &:hover { @media (hover: hover) { background-color: red } } }
@@ -43,10 +45,10 @@ const PAGE = '<div id="a" class="card flex p-6 bg-red-600 hover:bg-red-600">A</d
 
 let on
 let el
-async function open(body = PAGE, css = '      @import "../app.css";\n      .card { color: gray; }\n') {
+async function open(body = PAGE, css = '      @import "../app.css";\n      .card { color: gray; }\n', drawn = {}) {
   vi.stubGlobal('CSS', { supports: (name) => name !== 'color' }) // jsdom paints no colour to read it from
   vi.stubGlobal('matchMedia', () => ({ matches: true }))
-  on = await studioOf({ home: [body, css] }, {}, BOARD)
+  on = await studioOf({ home: [body, css] }, { home: drawn }, BOARD)
   el = document.body.appendChild(document.createElement('div'))
   const inspector = new Inspector(on.studio, el, { components: () => nothing, board: () => '' })
   on.studio.paint = () => inspector.draw()
@@ -218,6 +220,19 @@ describe('a style that the pane changes', () => {
     await settle()
     expect(await classes('a')).toBe('card flex p-6 bg-red-600 hover:bg-blue-600')
   })
+})
+
+it('a mend of the check changes no class that others may wear', async () => {
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ clearRect() {}, fillRect() {}, getImageData: () => ({ data: [0, 0, 0, 255] }) })
+  await open('<p id="a" class="text-tiny">A</p>', undefined, { styles: { a: { fontSize: '9px' } } })
+  const { board, studio } = on
+  const view = studio.canvas.viewOf('home')
+  const [small] = checkFrame(board, board.frame('home'), view, ['words'])
+  studio.act('Mend', (draft) => small.mend.work(draft, small.keys))
+  await settle()
+  expect(on.project.text('shop/app.css')).toBe(SHEET)
+  expect(await tag('a')).toMatch(/style="font-size: /)
+  vi.restoreAllMocks()
 })
 
 describe('a component dressed by such classes', () => {
