@@ -7,6 +7,7 @@ import { pointOf } from './body.js'
 
 const STEP = 1 / 60 // seconds
 const ROUNDS = 16 // times a step that the threads are pulled back to their length
+const LAST = 20 // and this often it is evened out at the end
 const PULL = 9.81
 const SLOW = 0.985 // of its speed that it keeps each step
 const AIR = 3 // how much the air pushes at a cloth, for how heavy that is
@@ -85,6 +86,47 @@ export function drape(of, { solids, pins, down, gap, stiff, time, wind }) {
     }
   }
   const { tree, lookAt } = solids ?? {}
+  // near are the points that have the solid close by: threads between those are looked at as well.
+  const near = new Uint8Array(count)
+  const reach = Math.max(gap * 3, longs.slice(0, net.edges.length).reduce((sum, n) => sum + n, 0) / Math.max(1, net.edges.length))
+  const pulled = (rounds) => {
+    for (let round = 0; round < rounds; round++) {
+      // Once from the first to the last and once back, so that a pull goes through all of the cloth.
+      for (let m = 0; m < longs.length; m++) {
+        const n = round & 1 ? longs.length - 1 - m : m
+        const [a, b] = [ends[n * 2], ends[n * 2 + 1]]
+        const both = free[a] + free[b]
+        if (!both) continue
+        const [i, j] = [a * 3, b * 3]
+        const [x, y, z] = [now[j] - now[i], now[j + 1] - now[i + 1], now[j + 2] - now[i + 2]]
+        const far = Math.sqrt(x * x + y * y + z * z)
+        if (far < 1e-12) continue
+        const much = ((far - longs[n]) / far) * firms[n]
+        const [p, q] = [(much * free[a]) / both, (much * free[b]) / both]
+        now[i] += x * p
+        now[i + 1] += y * p
+        now[i + 2] += z * p
+        now[j] -= x * q
+        now[j + 1] -= y * q
+        now[j + 2] -= z * q
+      }
+    }
+  }
+  // out takes a place of the cloth out of the solid when it is a little within it. The place is a mean of some points, of
+  // each a part.
+  const out = (points, parts) => {
+    const own = points.reduce((sum, i, l) => sum + parts[l] * parts[l] * free[i], 0)
+    if (!own || points.some((i) => !near[i])) return
+    const [x, y, z] = [0, 1, 2].map((k) => points.reduce((sum, i, l) => sum + now[i * 3 + k] * parts[l], 0))
+    if (!tree.nearest(x, y, z, reach)) return
+    const n = lookAt()
+    const deep = gap * 0.6 - dot([x - tree.at[0], y - tree.at[1], z - tree.at[2]], n)
+    // One that is far within it has come there from another side than the nearest.
+    if (!(deep > 0 && deep < reach * 0.6)) return
+    points.forEach((i, l) => {
+      for (let k = 0; k < 3; k++) now[i * 3 + k] += (n[k] * deep * free[i] * parts[l]) / own
+    })
+  }
   const blows = length(wind) > 0
   const steps = Math.round(time / STEP)
   for (let step = 0; step < steps; step++) {
@@ -112,27 +154,7 @@ export function drape(of, { solids, pins, down, gap, stiff, time, wind }) {
       }
     }
     was.set(before)
-    for (let round = 0; round < ROUNDS; round++) {
-      // Once from the first to the last and once back, so that a pull goes through all of the cloth.
-      for (let m = 0; m < longs.length; m++) {
-        const n = round & 1 ? longs.length - 1 - m : m
-        const [a, b] = [ends[n * 2], ends[n * 2 + 1]]
-        const both = free[a] + free[b]
-        if (!both) continue
-        const [i, j] = [a * 3, b * 3]
-        const [x, y, z] = [now[j] - now[i], now[j + 1] - now[i + 1], now[j + 2] - now[i + 2]]
-        const far = Math.sqrt(x * x + y * y + z * z)
-        if (far < 1e-12) continue
-        const much = ((far - longs[n]) / far) * firms[n]
-        const [p, q] = [(much * free[a]) / both, (much * free[b]) / both]
-        now[i] += x * p
-        now[i + 1] += y * p
-        now[i + 2] += z * p
-        now[j] -= x * q
-        now[j + 1] -= y * q
-        now[j + 2] -= z * q
-      }
-    }
+    pulled(ROUNDS)
     if (pins) for (let i = 0; i < count; i++) {
       if (!free[i] || tied[i] < 0) continue
       const [o, p] = [i * 3, tied[i] * 3]
@@ -141,8 +163,12 @@ export function drape(of, { solids, pins, down, gap, stiff, time, wind }) {
     }
     if (!tree) continue
     for (let i = 0; i < count; i++) {
-      if (!free[i]) continue
+      if (!free[i]) {
+        near[i] = 1
+        continue
+      }
       const o = i * 3
+      near[i] = 0
       const [x, y, z] = [before[o], before[o + 1], before[o + 2]]
       const way = [now[o] - x, now[o + 1] - y, now[o + 2] - z]
       const far = Math.hypot(...way)
@@ -150,8 +176,10 @@ export function drape(of, { solids, pins, down, gap, stiff, time, wind }) {
       if (far > gap * 0.5 && tree.ray(x, y, z, way[0] / far, way[1] / far, way[2] / far, far)) {
         const n = lookAt()
         if (dot(n, way) < 0) met = { at: Array.from(tree.at), n }
+        near[i] = 1
       }
-      if (!met && tree.nearest(now[o], now[o + 1], now[o + 2], gap * 3)) {
+      if (!met && tree.nearest(now[o], now[o + 1], now[o + 2], reach)) {
+        near[i] = 1
         const n = lookAt()
         const off = [now[o] - tree.at[0], now[o + 1] - tree.at[1], now[o + 2] - tree.at[2]]
         if (dot(off, n) < gap) met = { at: Array.from(tree.at), n }
@@ -166,6 +194,33 @@ export function drape(of, { solids, pins, down, gap, stiff, time, wind }) {
       const into = Math.min(0, dot(speed, met.n))
       for (let k = 0; k < 3; k++) was[o + k] += met.n[k] * into
     }
+    // A thread whose ends are both outside may still go through a thin rim: its middle does not go in either, from where it
+    // was, and takes them along.
+    for (const { a, b } of net.edges) {
+      if (!near[a] || !near[b] || !(free[a] + free[b])) continue
+      const [i, j] = [a * 3, b * 3]
+      const mid = (at) => [0, 1, 2].map((k) => (at[i + k] + at[j + k]) / 2)
+      const [from, to] = [mid(before), mid(now)]
+      const way = sub(to, from)
+      const far = length(way)
+      if (far < 1e-9 || !tree.ray(...from, way[0] / far, way[1] / far, way[2] / far, far + gap * 0.5)) continue
+      const n = lookAt()
+      if (dot(n, way) >= 0) continue
+      const deep = gap * 0.5 - dot([to[0] - tree.at[0], to[1] - tree.at[1], to[2] - tree.at[2]], n)
+      if (!(deep > 0)) continue
+      const much = (deep * 2) / (free[a] + free[b])
+      for (const [o, own] of [[i, free[a]], [j, free[b]]]) for (let k = 0; k < 3; k++) {
+        now[o + k] += n[k] * much * own
+        was[o + k] += n[k] * much * own
+      }
+    }
+  }
+  // At the end it is evened out where it lies: what still shows through it goes out, and the threads get their length back.
+  for (let round = 0; tree && round < LAST; round++) {
+    pulled(2)
+    for (let i = 0; i < count; i++) out([i], [1])
+    for (const { a, b } of net.edges) for (const part of [0.25, 0.5, 0.75]) out([a, b], [part, 1 - part])
+    for (const face of of.faces) out(face, face.map(() => 1 / face.length))
   }
   return Array.from(now)
 }

@@ -196,7 +196,7 @@ export const DEFORM = {
       time: { kind: 'factor', of: 3, min: 0.1, max: 20, about: 'for how many seconds it falls: less is still in the air' },
       wind: { kind: 'point', of: [0, 0, 0], about: 'the wind that blows at it, in metres a second, such as [4, 0, 1] for a flag' },
       way: { kind: 'way', of: 'down', about: 'which way it falls' },
-      detail: { kind: 'length', of: null, about: 'how short its edges are made first, in metres: folds need several each; when left out a 32nd of its longest side, and 0 leaves them' },
+      detail: { kind: 'length', of: null, about: 'how short its edges are made first, in metres: folds need several each, and to lie around a thin rim they are no longer than that is thick; when left out a 32nd of its longest side, and 0 leaves them' },
     },
     make: (of, { over, pin, gap, stiff, time, wind, way, detail }, { others = {}, form = false } = {}) => {
       const cloth = fine(of, detail ?? Math.max(...boxSize(boxOf(of.points))) / 32, form)

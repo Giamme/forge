@@ -328,7 +328,7 @@ What shapes all of a body:
 - `time` (a number, from 0.1 to 20; when left out 3): for how many seconds it falls: less is still in the air
 - `wind` ([x, y, z] in metres; when left out [0,0,0]): the wind that blows at it, in metres a second, such as [4, 0, 1] for a flag
 - `way` (up, down, left, right, front, back, or [x, y, z]; when left out down): which way it falls
-- `detail` (metres): how short its edges are made first, in metres: folds need several each; when left out a 32nd of its longest side, and 0 leaves them
+- `detail` (metres): how short its edges are made first, in metres: folds need several each, and to lie around a thin rim they are no longer than that is thick; when left out a 32nd of its longest side, and 0 leaves them
 
 Another mesh of the same form:
 

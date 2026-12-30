@@ -18,7 +18,7 @@ import { Tree } from '../../../extensions/model/geo/tree.js'
 import { SAME, boxOf, matrixOf } from '../../../extensions/model/geo/vec.js'
 import { starterOf } from '../../../extensions/model/starter/list.js'
 import { healthOf } from './model-health.js'
-import { one, project, serve, worker } from './model-kit.js'
+import { built, one, project, sceneOf, serve, worker } from './model-kit.js'
 
 const make = (kind, fields = {}) => shaped(kind, filled(SHAPES[kind].fields, fields))
 const done = (of, kind, said = {}, context = {}) => step(of, { kind, ...filled(CHANGES[kind].fields, readStrictly(CHANGES[kind].fields, said)) }, context)
@@ -431,6 +431,29 @@ describe('changes of a whole body', () => {
     expect(least).toBeGreaterThan(-0.002)
     expect(low).toBeLessThan(0.2) // its corners hang down
     expect(low).toBeGreaterThan(-0.2)
+  })
+
+  it('lay a cloth around the thin rim of a table that is a group in the scene, and again when that is moved', async () => {
+    const lain = async (x) => {
+      const scene = sceneOf([
+        { name: 'Table', position: [x, 0, 0], children: [{ name: 'Top', shape: 'cylinder', radius: 0.4, height: 0.04, position: [0, 0.72, 0] }, { name: 'Leg', shape: 'cylinder', radius: 0.04, height: 0.7, position: [0, 0.35, 0] }] },
+        { name: 'Cloth', shape: 'plane', size: [1, 1], position: [0, 0.8, 0], modifiers: [{ kind: 'drape', over: ['Table'], detail: 0.04 }] },
+      ])
+      const made = (await built(scene)).of(scene.objects[1], scene)
+      expect(made.error).toBeUndefined()
+      return bodyIn(made).points
+    }
+    const [there, moved] = [await lain(0), await lain(0.1)]
+    expect(moved).not.toEqual(there)
+    // Beside the table it hangs outside of the rim, and not under the top.
+    let hangs = 0
+    for (let i = 0; i < there.length; i += 3) {
+      const [far, y] = [Math.hypot(there[i], there[i + 2]), there[i + 1] + 0.8]
+      if (y > 0.735 || y < 0.7) continue
+      hangs++
+      expect(far).toBeGreaterThan(0.395)
+    }
+    expect(hangs).toBeGreaterThan(20)
   })
 
   it('hang a cloth where it is pinned', () => {
