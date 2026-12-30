@@ -22,12 +22,12 @@ export const SHOWN = {
   relief: `{
     vec3 at = - vViewPosition;
     vec3 n = normalize( normal );
-    float key = pow( max( dot( n, normalize( vec3( - 0.86, 0.42, 0.3 ) ) ), 0.0 ), 0.9 );
-    float back = max( dot( n, normalize( vec3( 0.9, - 0.2, 0.25 ) ) ), 0.0 );
+    float key = pow( 0.5 + 0.5 * dot( n, normalize( vec3( - 0.84, 0.46, 0.28 ) ) ), 1.7 );
+    float back = pow( max( dot( n, normalize( vec3( 0.86, - 0.34, 0.12 ) ) ), 0.0 ), 2.0 );
     vec3 dx = dFdx( at ), dy = dFdy( at );
     float bend = dot( dFdx( n ), dx ) / max( dot( dx, dx ), 1e-12 ) + dot( dFdy( n ), dy ) / max( dot( dy, dy ), 1e-12 );
     float round = clamp( bend * length( vViewPosition ) * 0.012, - 1.0, 1.0 );
-    outgoingLight = ink( vec3( 0.1, 0.11, 0.14 ) + vec3( 0.86, 0.8, 0.7 ) * key + vec3( 0.1, 0.19, 0.32 ) * back + vec3( 0.12 ) * max( n.z, 0.0 ) * ( 1.0 - key ) + round * ( round < 0.0 ? 0.11 : 0.06 ) );
+    outgoingLight = ink( mix( vec3( 0.1, 0.12, 0.2 ), vec3( 1.0, 0.95, 0.87 ), key ) + vec3( 0.13, 0.22, 0.36 ) * back + round * ( round < 0.0 ? 0.14 : 0.08 ) );
   }`,
   uv: 'outgoingLight = diffuseColor.rgb * ( 0.6 + 0.4 * abs( normalize( normal ).z ) );',
   depth: 'outgoingLight = ink( vec3( mix( 0.97, 0.06, clamp( ( vViewPosition.z - reach.x ) / max( reach.y - reach.x, 1e-6 ), 0.0, 1.0 ) ) ) );',

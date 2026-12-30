@@ -112,7 +112,7 @@
     },
     "look": {
       "title": "Look at a model",
-      "description": "A picture. Left out how: from a corner, the front, the right and the top, on one sheet. Or from sides you name, from any angle, of some objects only, with their names beside them, or of some moments of a movement. Judge a model by it, never by its numbers.",
+      "description": "A picture. Left out how: from a corner, the front, the right and the top, on one sheet. Or from sides you name, from any angle, of some objects only, with their names beside them, or of some moments of a movement. Near: at a place, so many metres wide. Cut open (inside), to see walls and hollows. With what a choice means lit up (choose), before mesh or sculpt use it. With numbered places on the surface (marks), whose coordinates the answer has: take those rather than guess any. Beside a picture that it is made after (beside), with how far the outlines are apart, or beside how it was some steps ago (before). The answer says where each picture is on the sheet and from where it was taken; probe tells what is at a dot of it. Judge a model by it, never by its numbers.",
       "handler": "page",
       "input": {
         "type": "object",
@@ -142,8 +142,8 @@
           "only": { "type": "boolean", "description": "With objects: all else is left out, to see what is hidden" },
           "names": { "type": "boolean", "description": "Writes each object’s name beside it" },
           "mode": {
-            "description": "material when left out; clay has all in one grey, to judge form; lines adds the edges; wire shows the triangles",
-            "enum": ["material", "clay", "lines", "wire"]
+            "description": "material when left out; clay has all in one grey, to judge form; lines adds the edges; wire shows the triangles; mesh its faces as they were made, open edges in red; relief a low light from the side, for sculpted forms; flat its colours and pictures without light; normals where each face looks, with the back of a face hatched in red; uv numbered squares that show how a picture lies on it, stretched or cut; depth near light and far dark; silhouette only the outline",
+            "enum": ["material", "clay", "lines", "wire", "mesh", "relief", "flat", "normals", "uv", "depth", "silhouette"]
           },
           "clip": { "type": "string", "description": "A movement: some moments of it on one sheet", "minLength": 1, "maxLength": 100 },
           "times": {
@@ -153,13 +153,41 @@
             "minItems": 1,
             "maxItems": 12
           },
-          "grid": { "type": "boolean", "description": "Shows the ground’s grid" }
+          "grid": { "type": "boolean", "description": "Shows the ground’s grid" },
+          "at": { "type": "array", "description": "Near: the place [x, y, z] in the scene that is in the middle. Without a side it is seen straight on, and from aside", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+          "wide": { "type": "number", "description": "How many metres of it the picture is wide", "minimum": 1e-05, "maximum": 100000 },
+          "from": { "type": "array", "description": "The place [x, y, z] of the eye, in place of a side; it looks to at, or to the middle", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+          "inside": {
+            "type": "object",
+            "description": "Cuts it open: what lies to one side of a place is taken away, and the cut faces are filled",
+            "properties": {
+              "at": { "type": "array", "description": "The place; the middle when left out", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+              "way": { "description": "Which side goes: front when left out, up, down, left, right, back, or [x, y, z]" }
+            },
+            "additionalProperties": false
+          },
+          "choose": {
+            "type": "object",
+            "description": "Lights up what a choice means of an object, and says how many faces, edges and points that is",
+            "properties": {
+              "object": { "type": "string", "description": "The object, by its name", "minLength": 1, "maxLength": 200 },
+              "select": { "description": "The choice, as mesh takes it: { \"facing\": \"up\" }, { \"near\": [x, y, z], \"radius\": 0.1 } …; see guide mesh" },
+              "as": { "description": "What of it is shown, when it could be several", "enum": ["faces", "edges", "points"] },
+              "places": { "description": "Whether its places are in the scene, as when left out, or in the body’s own place", "enum": ["scene", "body"] }
+            },
+            "required": ["object", "select"],
+            "additionalProperties": false
+          },
+          "marks": { "type": "integer", "description": "So many numbered places on what is seen, 12 to 24 for one picture; the answer has where each is and where it looks", "minimum": 1, "maximum": 60 },
+          "rulers": { "type": "boolean", "description": "Draws how wide, high and deep it is beside it" },
+          "beside": { "type": "string", "description": "A .png, .jpg or .webp of the project that it is made after: beside it, over it, and how far the outlines are apart. From the front when no side is said", "minLength": 1, "maxLength": 300 },
+          "before": { "type": "integer", "description": "Beside each picture the same as it was so many steps ago", "minimum": 1, "maximum": 50 }
         }
       }
     },
     "measure": {
       "title": "Measure objects",
-      "description": "How large objects are, where they stand, what they turn about, and how far they are from one another: the gap between their surfaces, or whether they touch.",
+      "description": "How large objects are, where they stand, what they turn about, whether they are closed, what they hold, how much surface and how many faces they have, and how far they are from one another: the gap between their surfaces, or whether they touch.",
       "handler": "page",
       "input": {
         "type": "object",
@@ -176,14 +204,16 @@
             "items": { "type": "string", "minLength": 1, "maxLength": 200 },
             "minItems": 1,
             "maxItems": 12
-          }
+          },
+          "more": { "type": "boolean", "description": "Also the middle of its mass, whether it stands by itself, and how thick its walls are and where the thinnest is" },
+          "density": { "type": "number", "description": "Also what it weighs, of a material of so many kg/m³: water 1000, oak 700, plastic 1050, aluminium 2700, steel 7850", "minimum": 0.001, "maximum": 100000 }
         },
         "required": ["objects"]
       }
     },
     "check": {
       "title": "Check a model",
-      "description": "What is wrong with a model as far as numbers tell: parts that hang in the air or hardly miss one another, surfaces that flicker, what lies under the ground, joins that fail, movements that jump or move nothing, lights shut in. Run it before you say that you are done.",
+      "description": "What is wrong with a model as far as numbers tell: parts that hang in the air or hardly miss one another, surfaces that flicker, what lies under the ground, joins that fail, movements that jump or move nothing, lights shut in; and of bodies that were worked on: holes, seams that are not joined, faces inside out or of no area, loose bits, a surface that runs through itself, long thin triangles, more of them than anybody sees, pictures that lie stretched. Run it before you say that you are done.",
       "handler": "page",
       "input": {
         "type": "object",
@@ -781,20 +811,58 @@
     },
     "probe": {
       "title": "Ask what is at a place",
-      "description": "Says what of a body is at a place: the point of its surface, where that looks, its face, and what a choice means.",
+      "description": "Points at a model and says what is there: at a dot of the picture you got last, at a place, where a ray goes, or what a choice means. Of a place: the object, the point of its surface, where that looks, its face with its corners, material, tags and marks, the uv, the nearest edge, how thick the body is there and how it bends. Of a choice: how many faces, edges and points, their box, middle, area and way, the lines round them, whether they are one piece and touch an open edge. And a line to pass on to mesh or sculpt. Point first, then change. Several questions in one call.",
       "handler": "page",
       "input": {
         "type": "object",
         "properties": {
           "model": {
             "type": "string",
-            "description": "The model, by its name. Left out: the one the user has open, or the one you worked on last",
+            "description": "The model, by its name, or a 3D file of the project, by its path. Left out: what the user has open, or the model you worked on last",
             "minLength": 1,
-            "maxLength": 200
+            "maxLength": 300
           },
-          "object": { "type": "string", "description": "The object, by its name", "minLength": 1, "maxLength": 200 }
+          "asks": {
+            "type": "array",
+            "description": "The questions, each one of: { x, y } a dot of the last picture, counted on the whole sheet; { at } the place of the surface nearest to a place; { from, way } what a ray meets first; { select } what a choice means",
+            "items": {
+              "type": "object",
+              "properties": {
+                "x": { "type": "number", "description": "Dots from the left of the picture", "minimum": 0, "maximum": 20000 },
+                "y": { "type": "number", "description": "Dots from its top", "minimum": 0, "maximum": 20000 },
+                "at": { "type": "array", "description": "A place [x, y, z]", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+                "from": { "type": "array", "description": "Where a ray begins, in the scene", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+                "way": { "description": "Where it goes: up, down, left, right, front, back, or [x, y, z]" },
+                "select": { "description": "A choice, as mesh takes it: see guide mesh" },
+                "as": { "description": "With select: what of it is told of", "enum": ["faces", "edges", "points"] },
+                "object": { "type": "string", "description": "Of this object only", "minLength": 1, "maxLength": 200 }
+              },
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 24
+          },
+          "object": { "type": "string", "description": "The object that all questions are about; needed with select. Else whatever is there", "minLength": 1, "maxLength": 200 },
+          "places": { "description": "Whether places are given and told as they are in the scene, as when left out, or in the body’s own place, where its modifiers have them", "enum": ["scene", "body"] },
+          "view": {
+            "type": "object",
+            "description": "For x and y without a picture: a view as look tells it",
+            "properties": {
+              "turn": { "type": "number", "minimum": -360, "maximum": 360 },
+              "lift": { "type": "number", "minimum": -90, "maximum": 90 },
+              "at": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+              "wide": { "type": "number", "minimum": 1e-05, "maximum": 100000 },
+              "fov": { "type": "number", "minimum": 1, "maximum": 150 },
+              "size": { "type": "array", "description": "The dots of the picture, [across, down]", "items": { "type": "integer", "minimum": 1, "maximum": 20000 }, "minItems": 2, "maxItems": 2 }
+            },
+            "required": ["at", "wide"],
+            "additionalProperties": false
+          },
+          "clip": { "type": "string", "description": "Asks of a moment of this movement", "minLength": 1, "maxLength": 100 },
+          "time": { "type": "number", "description": "With clip: which moment, in seconds", "minimum": 0, "maximum": 600 },
+          "picture": { "type": "boolean", "description": "true also shows each place from near, with its faces" }
         },
-        "required": ["object"]
+        "required": ["asks"]
       }
     },
     "texture": {

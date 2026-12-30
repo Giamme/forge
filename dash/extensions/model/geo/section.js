@@ -69,22 +69,25 @@ export function cutFace(points, corners, plane) {
     if (!at.has(key)) at.set(key, add(place(a), mul(sub(place(b), place(a)), far[a] / (far[a] - far[b]))))
     return key
   }
-  // Each triangle that the plane goes through has one line of it, from where it goes out to where it comes in again.
+  // Each triangle that the plane goes through has one line of it, from where its edge comes in to where it goes out.
   const after = new Map()
   for (const face of corners) {
     let [from, to] = [null, null]
     for (let k = 0; k < 3; k++) {
       const [a, b] = [face[k], face[(k + 1) % 3]]
       if (far[a] < 0 === far[b] < 0) continue
-      if (far[a] < 0) from = crossing(a, b)
-      else to = crossing(a, b)
+      if (far[a] < 0) to = crossing(a, b)
+      else from = crossing(a, b)
     }
     if (from === null) continue
     if (after.has(from)) after.get(from).push(to)
     else after.set(from, [to])
   }
+  // A line that does not close is followed from its beginning.
+  const ends = new Set([...after.values()].flat())
+  const starts = [...after].sort(([a], [b]) => ends.has(a) - ends.has(b))
   const loops = []
-  for (const [start, list] of after) {
+  for (const [start, list] of starts) {
     while (list.length) {
       const loop = [start]
       let key = list.pop()

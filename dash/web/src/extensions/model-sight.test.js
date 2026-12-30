@@ -1,24 +1,572 @@
-import { describe, expect, it } from 'vitest'
+// What an AI sees of a model and is told of it: that a dot of a picture is the place that it shows, what is at a place of
+// a body, what a choice means, how a body is cut open and how heavy it is, each set against sums done by hand; how far a
+// model is from the picture it is made after; and what the check finds wrong with a mesh, once where it is so and not
+// where it only nearly is. How it looks is for the pass in a browser: here the painter is a stand-in.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { besideOf, boundsOf, laidOn, maskOf, setAgainst } from '../../../extensions/model/ai/beside.js'
+import { deskOf } from '../../../extensions/model/ai/desk.js'
+import { nearer, tileFor, widthOf } from '../../../extensions/model/ai/look.js'
+import { onto, placesSeen, rayOf, rulersFor } from '../../../extensions/model/ai/notes.js'
+import { toolsOf } from '../../../extensions/model/ai/tools.js'
+import { check, fresh } from '../../../extensions/model/doc/check.js'
+import { Steps, before } from '../../../extensions/model/doc/steps.js'
+import { turnedOut } from '../../../extensions/model/geo/body.js'
+import { bodyIn, placed } from '../../../extensions/model/geo/build.js'
+import { CHANGES } from '../../../extensions/model/geo/change.js'
+import { facesOf } from '../../../extensions/model/geo/select.js'
 import { cutFace, left } from '../../../extensions/model/geo/section.js'
-import { Reach, aboutMeant, bendAt, massOf, meant, placeAt, standing, surfaceOf, wallsOf, wayIn } from '../../../extensions/model/geo/surface.js'
-import { placed } from '../../../extensions/model/geo/build.js'
-import { built, one, sceneOf } from './model-kit.js'
+import { Reach, aboutMeant, bendAt, massOf, meant, placeAt, standing, surfaceOf, wallsOf } from '../../../extensions/model/geo/surface.js'
+import { matrixOf, turnOf } from '../../../extensions/model/geo/vec.js'
+import { Eye, START } from '../../../extensions/model/view/eye.js'
+import { built, one, project, sceneOf, serve, worker } from './model-kit.js'
 
-it('tmp', async () => {
-  const { made } = await one({ name: 'T', shape: 'lathe', profile: [[0, 0], [0.5, 0], [0.5, 1]], wall: 0.1, sides: 64 })
-  const s = surfaceOf(made)
-  for (const way of [[1, 0, 0], [0, 1, 0], [0.3, 0.5, 0.2]]) {
-    const f = cutFace(s.body.points, s.corners, { at: [0, 0.5, 0], way })
-    console.log(f.loops.length, f.loops.map((l) => [l.closed, l.points.length]), f.area)
+const { drew, Painter } = vi.hoisted(() => {
+  const drew = [] // what each picture was taken of
+  class Painter {
+    colours = { back: '#112233' }
+    soft = false
+    patch() {}
+    dispose() {}
+    picture(world, eye, { width, height }) {
+      eye.frame(width / height)
+      const meshes = []
+      world.root.traverseVisible((mesh) => void (mesh.isMesh && !mesh.userData.over && meshes.push(mesh.userData.name)))
+      const over = []
+      world.root.traverseVisible((mesh) => void (mesh.userData.over && over.push(mesh)))
+      drew.push({ mode: world.mode, scene: world.scene, eye: eye.state, size: [width, height], meshes, over: over.length })
+      return document.createElement('canvas')
+    }
+    // Its outline is a box of 100 by 200 in the middle.
+    shoot(_, __, { width, height }) {
+      const data = new Uint8ClampedArray(width * height * 4)
+      for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (Math.abs(x + 0.5 - width / 2) < 50 && Math.abs(y + 0.5 - height / 2) < 100) data[(y * width + x) * 4 + 3] = 255
+      return { width, height, data }
+    }
   }
-  console.log(wallsOf(made), massOf(made.mesh))
-  for (const shape of [{ shape: 'sphere', radius: 0.3 }, { shape: 'cylinder', radius: 0.2, height: 1 }, { shape: 'torus', radius: 1, tube: 0.2 }, { shape: 'box' }]) {
-    const scene = sceneOf([{ name: 'A', ...shape, position: [1, 0, 0], rotation: [0, 0, 20] }])
-    const builder = await built(scene)
-    const parts = placed(scene, builder)
-    const r = new Reach(parts)
-    const hit = r.meet([5, 0.05, 0.01], [-1, 0, 0])
-    console.log(shape.shape, hit?.at, hit?.face, hit && placeAt(surfaceOf(hit.part.made), hit), wayIn(hit.part, [1, 0, 0]))
-    console.log(standing(parts, massOf(parts[0].made.mesh, parts[0].matrix).middle))
+  return { drew, Painter }
+})
+vi.mock('../../../extensions/model/view/painter.js', () => ({ Painter, SAMPLES: 96 }))
+
+const box = (name, more = {}) => ({ name, shape: 'box', ...more })
+const reachOf = async (objects, plane) => {
+  const scene = sceneOf(objects)
+  const builder = await built(scene)
+  return new Reach(placed(scene, builder), plane)
+}
+const round = (list, places = 5) => list.map((n) => Number(n.toFixed(places)) + 0)
+
+describe('a dot of a picture', () => {
+  const size = { w: 640, h: 480 }
+  const looks = { 'from a corner': {}, 'from above': { lift: 90, turn: 20 }, 'without a vanishing point': { flat: true }, 'from below, near': { lift: -40, far: 0.02, target: [1, 2, 3] } }
+
+  it.each(Object.entries(looks))('is a ray that goes through what is drawn there: %s', (_, more) => {
+    const state = { ...START, ...more }
+    const camera = new Eye(state).frame(size.w / size.h)
+    for (const p of [[0, 0, 0], [0.1, 0.05, -0.2], [-0.15, 0.1, 0.1]].map((q) => q.map((n, k) => state.target[k] + n * state.far * 0.5))) {
+      const at = onto(camera, p, size)
+      const { from, way } = rayOf(camera, at.x, at.y, size)
+      const far = p.reduce((sum, n, k) => sum + (n - from[k]) * way[k], 0)
+      expect(Math.hypot(...p.map((n, k) => from[k] + way[k] * far - n)) / state.far).toBeLessThan(1e-6)
+    }
+  })
+
+  it('says how wide a picture is where the eye looks, from wherever that is', () => {
+    const shape = 4 / 3
+    const state = nearer({ ...START, target: [0, 1, 0] }, { wide: 0.05 }, shape)
+    expect(widthOf(state, shape)).toBeCloseTo(0.05, 9)
+    const camera = new Eye(state).frame(shape)
+    const [a, b] = [0, 640].map((x) => rayOf(camera, x, 240, size))
+    expect(Math.hypot(...[0, 1, 2].map((k) => a.from[k] + (a.way[k] - b.way[k]) * 0 - b.from[k])) * 100).toBeCloseTo(0.05, 3) // the near side of what it sees is a hundredth of the way
+    const from = nearer({ ...START, target: [0, 0, 0] }, { from: [3, 4, 0] }, shape)
+    expect([from.turn, from.far]).toEqual([90, 5])
+    expect(from.lift).toBeCloseTo(53.13, 2)
+    expect(round(Eye.at(from))).toEqual([3, 4, 0])
+  })
+
+  it('has numbers spread over what is seen, none of them twice in one place', async () => {
+    const reach = await reachOf([{ name: 'Ball', shape: 'sphere', radius: 0.5 }])
+    const camera = new Eye({ ...START, target: [0, 0, 0], far: 2.5 }).frame(size.w / size.h)
+    const places = placesSeen(reach, camera, size, 16)
+    expect(places).toHaveLength(16)
+    for (const { x, y, hit } of places) {
+      expect(Math.hypot(...hit.at)).toBeGreaterThan(0.49)
+      const back = onto(camera, hit.at, size)
+      expect(Math.hypot(back.x - x, back.y - y)).toBeLessThan(0.01)
+    }
+    const nearest = Math.min(...places.flatMap((a, i) => places.slice(i + 1).map((b) => Math.hypot(a.x - b.x, a.y - b.y))))
+    expect(nearest).toBeGreaterThan(40)
+    expect(placesSeen(reach, new Eye({ ...START, target: [9, 0, 0], turn: -90, lift: 0, far: 1 }).frame(1), size, 16)).toHaveLength(0)
+  })
+
+  it('has rulers beside a box that say its sizes, and none for what is seen end on', () => {
+    const [min, max] = [[-1, 0, -0.5], [1, 0.5, 0.5]]
+    const front = new Eye({ ...START, turn: 0, lift: 0, target: [0, 0.25, 0], far: 6, flat: true }).frame(4 / 3)
+    expect(rulersFor(front, { min, max }, size).map((one) => one.text)).toEqual(['2 m', '0.5 m'])
+    const corner = new Eye({ ...START, target: [0, 0.25, 0], far: 6 }).frame(4 / 3)
+    expect(rulersFor(corner, { min, max }, size).map((one) => one.text)).toEqual(['2 m', '0.5 m', '1 m'])
+  })
+})
+
+describe('what is at a place', () => {
+  it('of a body is its surface there, in the scene and in the body’s own place, on a copy as well', async () => {
+    const reach = await reachOf([{ name: 'Group', position: [0, 1, 0], children: [box('A', { size: [1, 1, 1], position: [2, 0, 0], rotation: [0, 0, 90], origin: 'bottom', mirror: 'x' })] }])
+    const hit = reach.meet([9, 1.2, 0.1], [-1, 0, 0])
+    expect([hit.part.name, hit.part.copy, hit.far, round(hit.at), round(hit.looks)]).toEqual(['A', 0, 7, [2, 1.2, 0.1], [1, 0, 0]])
+    // It lies on its side: its bottom, at -0.5 of its own, is where its origin is.
+    expect(round(hit.body)).toEqual([0.2, -0.5, 0.1])
+    const other = reach.meet([-9, 1.2, 0.1], [1, 0, 0])
+    expect([other.part.copy, round(other.at), round(other.looks), round(other.body)]).toEqual([1, [-2, 1.2, 0.1], [-1, 0, 0], [0.2, -0.5, 0.1]])
+    expect(reach.meet([9, 5, 0], [-1, 0, 0])).toBeNull()
+    const near = reach.nearest([5, 1, 0])
+    expect([near.part.copy, near.far, round(near.at)]).toEqual([0, 3, [2, 1, 0]])
+  })
+
+  it('is on the cut where a body is cut open, and not on what was taken away', async () => {
+    const plane = { at: [0, 0, 0], way: [0, 0, 1] }
+    const reach = await reachOf([{ name: 'Cup', shape: 'lathe', profile: [[0, 0], [0.5, 0], [0.5, 1]], wall: 0.1, sides: 64 }], plane)
+    const [wall, hollow] = [reach.meet([0.45, 0.5, 5], [0, 0, -1]), reach.meet([0, 0.5, 5], [0, 0, -1])]
+    expect([wall.cut, round(wall.at), wall.looks]).toEqual([true, [0.45, 0.5, 0], [0, 0, 1]])
+    expect([hollow.cut, hollow.at[2] < -0.39]).toEqual([undefined, true])
+  })
+
+  it('has a thickness, a nearest edge and a place in a picture', async () => {
+    const { made } = await one(box('A', { size: [2, 0.2, 1] }))
+    const surface = surfaceOf(made)
+    const hit = { ...surface.skin.near([0.9, 5, 0.1]) }
+    const at = { triangle: surface.skin.order[hit.triangle], face: surface.faceOf[surface.skin.order[hit.triangle]], body: hit.at }
+    const told = placeAt(surface, at)
+    expect(round(told.looks)).toEqual([0, 1, 0])
+    expect(told.thick).toBeCloseTo(0.2, 6)
+    expect([told.edge.far, told.edge.turn].map((n) => Number(n.toFixed(4)))).toEqual([0.1, 90])
+    expect(round(told.uv)).toEqual([0.95, 0.4])
+    expect(told.bend.kind).toBe('flat')
+  })
+
+  it('bends as the shape does: a ball, a rod, the inside of a bowl, a saddle', async () => {
+    const at = async (object, from, way) => {
+      const { made } = await one({ name: 'A', ...object })
+      const surface = surfaceOf(made)
+      let best = null
+      surface.skin.hits(from, way, (far, t) => ((best = { far, t }), far))
+      const triangle = surface.skin.order[best.t]
+      return bendAt(surface.body, surface.faceOf[triangle], from.map((n, k) => n + way[k] * best.far))
+    }
+    const ball = await at({ shape: 'sphere', radius: 0.3, detail: 'high' }, [5, 0.05, 0.02], [-1, 0, 0])
+    expect([ball.kind, Math.abs(ball.radius - 0.3) < 0.02]).toEqual(['ball', true])
+    const rod = await at({ shape: 'cylinder', radius: 0.2, height: 1, detail: 'high' }, [5, 0.05, 0.02], [-1, 0, 0])
+    expect([rod.kind, Math.abs(rod.radius - 0.2) < 0.015, Math.abs(rod.along[1]).toFixed(3)]).toEqual(['ridge', true, '1.000'])
+    const bowl = await at({ shape: 'torus', radius: 1, tube: 0.2, detail: 'high' }, [0.02, 0.05, 0.01], [1, 0, 0])
+    const lid = await at({ shape: 'box', size: [1, 0.6, 1], bevel: 0.05 }, [0.1, 5, 0.2], [0, -1, 0])
+    expect(lid.kind).toBe('flat')
+    expect([bowl.kind, Math.abs(bowl.radius - 0.2) < 0.02]).toEqual(['saddle', true]) // the inside of a ring
+  })
+})
+
+describe('what a choice means', () => {
+  it('is told in numbers, as it lies in the scene', async () => {
+    const { made } = await one(box('A', { size: [2, 1, 1] }))
+    const body = bodyIn(made)
+    const top = meant(body, { facing: 'up' })
+    expect([top.as, top.faces.length, top.edges.length, top.points.filter((n) => n > 0).length]).toEqual(['faces', 1, 4, 4])
+    const about = aboutMeant(body, top, matrixOf([0, 1, 0], turnOf([0, 0, 90]), [1, 1, 1]))
+    expect([round([about.area]), round(about.looks), round(about.centre), about.pieces, about.rim]).toEqual([[2], [-1, 0, 0], [-0.5, 1, 0], 1, false])
+    expect(about.loops.map(({ points, closed }) => [points.length, closed])).toEqual([[4, true]])
+    // Two sides that face one another are two pieces, and look nowhere on the whole.
+    const both = aboutMeant(body, meant(body, { any: [{ facing: 'up' }, { facing: 'down' }] }))
+    expect([both.pieces, both.looks, both.loops.length]).toEqual([2, null, 2])
+    const loop = meant(body, { sharp: 80 })
+    expect([loop.as, loop.edges.length]).toEqual(['edges', 12])
+    expect(meant(body, { near: [1, 0.5, 0.5], radius: 0.1, soft: 1.5 }).as).toBe('points')
+  })
+
+  it('touches an open edge where the body ends', async () => {
+    const { made } = await one({ name: 'A', shape: 'plane', size: [1, 1] })
+    const body = bodyIn(made)
+    expect(aboutMeant(body, meant(body, { all: true })).rim).toBe(true)
+  })
+})
+
+describe('a body cut open', () => {
+  const cutOf = async (object, plane) => {
+    const { made } = await one({ name: 'A', ...object })
+    const { body, corners } = surfaceOf(made)
+    return { made, face: cutFace(body.points, corners, plane) }
   }
+
+  it('has the face that the plane makes, with its holes', async () => {
+    const straight = await cutOf({ shape: 'box', size: [2, 1, 0.5] }, { at: [0.3, 0, 0], way: [1, 0, 0] })
+    expect([straight.face.area, straight.face.loops.length]).toEqual([0.5, 1])
+    const pipe = await cutOf({ shape: 'torus', radius: 1, tube: 0.2, sides: 96, detail: 'high' }, { at: [0, 0, 0], way: [0, 1, 0] })
+    expect(pipe.face.loops.map((one) => one.closed)).toEqual([true, true])
+    expect(Math.abs(pipe.face.area - Math.PI * (1.2 ** 2 - 0.8 ** 2)) / pipe.face.area).toBeLessThan(0.01)
+    // It looks the way of what was taken away.
+    const [a, b, c] = pipe.face.triangles
+    expect((b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2])).toBeGreaterThan(0)
+    const open = await cutOf({ shape: 'plane', size: [1, 1] }, { at: [0, 0, 0], way: [1, 0, 0] })
+    expect([open.face.loops.map((one) => one.closed), open.face.area]).toEqual([[false], 0])
+  })
+
+  it('is closed again by it, and holds what is left', async () => {
+    const plane = { at: [0, 0.2, 0], way: [0.3, 0.9, 0.1].map((n) => n / Math.hypot(0.3, 0.9, 0.1)) }
+    const [whole, rest] = await Promise.all([plane, { ...plane, way: plane.way.map((n) => -n) }].map(async (own) => {
+      const { made, face } = await cutOf({ shape: 'sphere', radius: 0.5 }, own)
+      const kept = left({ lists: [{ list: made.mesh.positions, wide: 3 }, { list: made.mesh.uvs, wide: 2 }], index: made.mesh.index }, own)
+      expect(kept.lists[1].list.length / 2).toBe(kept.lists[0].list.length / 3)
+      const positions = [...kept.lists[0].list, ...face.triangles.flat()]
+      const from = kept.lists[0].list.length / 3
+      return { part: massOf({ positions, index: [...kept.index, ...face.triangles.map((_, i) => from + i)] }).volume, all: massOf(made.mesh).volume }
+    })) // prettier-ignore
+    expect(whole.part + rest.part).toBeCloseTo(whole.all, 5)
+    expect(whole.part).toBeGreaterThan(rest.part)
+  })
+})
+
+describe('how heavy and how thick', () => {
+  it('a body is, wherever it stands and however it is turned', async () => {
+    const { made } = await one(box('A', { size: [2, 1, 0.5] }))
+    const told = massOf(made.mesh, matrixOf([100, 5, 0], turnOf([20, 30, 40]), [2, 1, -1]))
+    expect([told.volume, ...told.middle].map((n) => Number(n.toFixed(5)))).toEqual([2, 100, 5, 0])
+    expect(massOf(made.mesh).area).toBeCloseTo(7, 6)
+  })
+
+  it('its walls are: the thinnest is found, and an edge is no thin wall', async () => {
+    const cup = await one({ name: 'Cup', shape: 'lathe', profile: [[0.4, 0], [0.4, 1]], wall: 0.05, sides: 48 })
+    const walls = wallsOf(cup.made)
+    expect(walls.usual).toBeCloseTo(0.05, 2)
+    const wedge = await one({ name: 'W', shape: 'extrude', path: [[0, 0], [1, 0], [0, 1]], depth: 0.4 })
+    expect(wallsOf(wedge.made).least).toBeCloseTo(0.4, 3)
+    expect(wallsOf((await one({ name: 'P', shape: 'plane' })).made)).toBeNull()
+  })
+
+  it('it stands when its middle is over its foot', async () => {
+    const stands = async (object) => {
+      const scene = sceneOf([{ name: 'A', ...object }])
+      const parts = placed(scene, await built(scene))
+      return standing(parts, massOf(parts[0].made.mesh, parts[0].matrix).middle)
+    }
+    expect((await stands({ shape: 'box' })).within).toBeCloseTo(0.5, 6)
+    const leans = await stands({ shape: 'extrude', path: [[0, 0], [0.2, 0], [1.2, 1], [1, 1]], depth: 0.4 })
+    expect([leans.within < 0, round(leans.to)]).toEqual([true, [1, 0, 0]])
+    expect((await stands({ shape: 'box', rotation: [45, 0, 45] })).within).toBeLessThanOrEqual(1e-6)
+  })
+})
+
+describe('beside what it is made after', () => {
+  // drawing is a picture of a few boxes, [x, y, w, h], on a ground that is clear or of one colour.
+  const drawing = (w, h, boxes, { ground = null, colour = [200, 30, 30], grain = 0 } = {}) => {
+    const data = new Uint8ClampedArray(w * h * 4)
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const inside = boxes.some(([a, b, c, d]) => x >= a && x < a + c && y >= b && y < b + d)
+        const noise = grain * (((x * 7919 + y * 104729) % 17) / 8 - 1)
+        data.set(inside ? [...colour, 255] : ground ? [...ground.map((n) => n + noise), 255] : [0, 0, 0, 0], (y * w + x) * 4)
+      }
+    }
+    return { width: w, height: h, data }
+  }
+
+  it('finds the thing on a clear ground and on a plain one, and says when it cannot', () => {
+    const thing = [[30, 20, 40, 60]]
+    for (const more of [{}, { ground: [250, 250, 248] }, { ground: [90, 120, 90], grain: 6 }]) {
+      const mask = maskOf(drawing(100, 100, thing, more))
+      expect([mask.how, boundsOf(mask)]).toEqual([more.ground ? 'plain' : 'clear', { x: 30, y: 20, w: 40, h: 60, area: 2400 }])
+    }
+    const photo = drawing(100, 100, [[0, 0, 100, 50]], { ground: [20, 60, 200] })
+    expect(maskOf(photo).how).toBeNull()
+    expect(maskOf(drawing(100, 100, [], { ground: [9, 9, 9] })).how).toBeNull()
+  })
+
+  it('lays the one on the other whatever their sizes, and counts what they share', () => {
+    const [a, b] = [maskOf(drawing(100, 100, [[30, 20, 40, 60]])), maskOf(drawing(180, 120, [[100, 10, 60, 90]]))]
+    const to = laidOn(a, b)
+    expect(to.overlap).toBeGreaterThan(0.97)
+    expect(to.size).toBeCloseTo(1.5, 1)
+    expect(setAgainst(a, b)).toMatchObject({ tall: [1.5, 1.5], mirrored: null })
+  })
+
+  it('says where most is missing and where there is too much', () => {
+    // A body with an arm to the right and a hat; the model has no arm, and is fatter at its foot.
+    const wanted = maskOf(drawing(120, 120, [[40, 20, 30, 90], [70, 50, 40, 12]]))
+    const is = maskOf(drawing(120, 120, [[40, 20, 30, 90], [22, 92, 18, 18]]))
+    const told = setAgainst(wanted, is)
+    expect([told.missing.where, told.much.where]).toEqual(['right', 'bottom left'])
+    expect(told.missing.share).toBeCloseTo(480 / 3180, 1)
+    expect(told.overlap).toBeLessThan(0.85)
+    // Seen from the other side its arm is to the left.
+    const other = maskOf(drawing(120, 120, [[50, 20, 30, 90], [10, 50, 40, 12]]))
+    expect(setAgainst(wanted, other).mirrored).toBeGreaterThan(0.95)
+  })
+
+  it('draws the picture as large as the model', () => {
+    const put = []
+    const dots = drawing(50, 50, [[10, 10, 20, 40]])
+    const outline = drawing(400, 400, [[150, 100, 100, 200]])
+    const beside = besideOf({ image: 'it', width: 100, height: 100, dots }, outline)
+    beside.draw({ fillRect() {}, drawImage: (...of) => put.push(of) }, { back: '#fff' })
+    const [, x, y, w, h] = put[0]
+    // The thing is 40 by 80 of 100 dots, and 100 by 200 in the model's picture.
+    expect([w, h].map((n) => Math.round(n / 5) * 5)).toEqual([250, 250])
+    expect([x + w * 0.2, y + h * 0.2].map((n) => Math.round(n / 4))).toEqual([150 / 4, 100 / 4].map(Math.round))
+  })
+})
+
+describe('the check of a mesh', () => {
+  const says = async (objects, more) => {
+    const scene = sceneOf(objects, more)
+    return check(scene, await built(scene))
+  }
+  const CORNERS = [[-1, 0, -1], [1, 0, -1], [1, 2, -1], [-1, 2, -1], [-1, 0, 1], [1, 0, 1], [1, 2, 1], [-1, 2, 1]]
+  const SIDES = [[3, 2, 1, 0], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]]
+  const mesh = (points, faces, more = {}) => ({ name: 'Crate', shape: 'mesh', points, faces, ...more })
+  const only = async (kind, objects, more) => (await says(objects, more)).filter((found) => found.kind === kind)
+
+  it('has nothing to say of a mesh that is as it should be, nor of one that is open and meant to be', async () => {
+    expect(await says([mesh(CORNERS, SIDES)])).toEqual([])
+    expect(await says([mesh(CORNERS, SIDES.filter((_, i) => i !== 4))])).toEqual([]) // a crate without a lid
+    expect(await says([{ name: 'Sheet', shape: 'plane', size: [1, 1], modifiers: [{ kind: 'noise', amount: 0.01 }] }], { world: { ground: 'none' } })).toEqual([])
+    expect(await says([{ name: 'Cone', shape: 'cylinder', radius: 0.5, height: 1, origin: 'bottom', modifiers: [{ kind: 'taper', to: 0 }] }])).toEqual([])
+  })
+
+  it('finds what a change opened, how large the hole is and where', async () => {
+    CHANGES.lid = { label: 'Lid', group: 'mesh', fields: {}, make: (of) => ({ ...of, faces: of.faces.filter((_, f) => f !== facesOf(of, { facing: 'up' })[0]), uvs: null }) }
+    try {
+      const [found, ...more] = await says([box('Cup', { position: [3, 0.5, 0], modifiers: [{ kind: 'lid' }] })])
+      expect(more).toEqual([])
+      expect(found).toMatchObject({ kind: 'holes', names: ['Cup'] })
+      expect(found.say).toContain('Cup is not closed any more: it has 1 hole, with 4 edges, at [3, 1, 0].')
+      // One that was open before anybody touched it is as it was made.
+      expect(await says([{ name: 'Sheet', shape: 'plane', modifiers: [{ kind: 'lid' }] }, box('Floor', { position: [0, 0.5, 2] })])).not.toContainEqual(expect.objectContaining({ kind: 'holes' }))
+    } finally {
+      delete CHANGES.lid
+    }
+  })
+
+  it('finds faces the wrong way round, all of them or some', async () => {
+    CHANGES.out = { label: 'Out', group: 'mesh', fields: {}, make: turnedOut }
+    try {
+      const [all] = await only('turned', [mesh(CORNERS, SIDES, { modifiers: [{ kind: 'out' }] })])
+      expect(all.say).toContain('Crate is inside out')
+    } finally {
+      delete CHANGES.out
+    }
+    const [some] = await only('turned', [mesh(CORNERS, SIDES.map((face, i) => (i === 4 ? face.toReversed() : face)))])
+    expect(some.say).toContain('1 face of Crate looks the other way than those beside it, such as at [0, 2, 0]')
+  })
+
+  it('finds edges of three faces, faces of no area, and seams that only look joined', async () => {
+    const [fork] = await only('forks', [mesh([...CORNERS, [-1, 1, 0], [1, 1, 0]], [...SIDES, [0, 1, 9, 8]])])
+    expect(fork.say).toMatch(/^1 edge of Crate has more than two faces, such as at \[0, 0, -1\]/)
+    const [flat] = await only('flat', [mesh([...CORNERS, [0, 2, 1]], [...SIDES.slice(1), [3, 2, 1, 0], [7, 6, 8]])])
+    expect(flat.say).toContain('1 face of Crate has no area')
+    // Each side with corners of its own: it looks whole, and holds nothing.
+    const [seam, ...more] = await says([mesh(SIDES.flatMap((face) => face.map((i) => CORNERS[i])), SIDES.map((_, i) => [0, 1, 2, 3].map((k) => i * 4 + k)))])
+    expect([seam.kind, seam.say.includes('16 points of its open edges lie at the same place as others'), more]).toEqual(['seams', true, []])
+  })
+
+  it('finds bits that came off, and corners that are not flat', async () => {
+    const bit = CORNERS.map((p) => [p[0] * 0.02 + 1.2, p[1] * 0.02 + 1, p[2] * 0.02])
+    const [found] = await only('bits', [mesh([...CORNERS, ...bit], [...SIDES, ...SIDES.map((face) => face.map((i) => i + 8))])])
+    expect(found.say).toMatch(/^A tiny piece of Crate hangs loose beside the rest, such as at \[1\.2, 1\.02, 0\]/)
+    // A lid of six corners, one of them up in the air; two halves of the crate are no bits.
+    const six = [[1, 0, 0], [0.5, 0, 0.9], [-0.5, 0, 0.9], [-1, 0.5, 0], [-0.5, 0, -0.9], [0.5, 0, -0.9]]
+    const [bent] = await only('bent', [mesh(six, [[0, 5, 4, 3, 2, 1]])])
+    expect(bent.say).toMatch(/^A face of Crate with more than four corners is not flat, up to 0\.\d+ m off/)
+    expect(await only('bits', [mesh([...CORNERS, ...CORNERS.map((p) => [p[0] * 0.5 + 4, p[1], p[2]])], [...SIDES, ...SIDES.map((face) => face.map((i) => i + 8))])])).toEqual([])
+  })
+
+  it('finds a surface that runs through itself, and not two bodies in one that stand in one another', async () => {
+    // A strip of a tube, folded so that its end goes through its beginning.
+    const ring = (x, y, turn) => [[0, -0.1, -0.1], [0, 0.1, -0.1], [0, 0.1, 0.1], [0, -0.1, 0.1]].map(([, b, c]) => [x - Math.sin(turn) * b, y + 1 + Math.cos(turn) * b, c])
+    const way = [[-1, 0, 0], [0, 0, 0], [1, 0, 0], [1.6, 0.6, Math.PI / 2], [1, 1.2, Math.PI], [0.4, 0.6, Math.PI * 1.5], [0.4, -0.6, Math.PI * 1.5]]
+    const points = way.flatMap(([x, y, turn]) => ring(x, y, turn))
+    const faces = [[3, 2, 1, 0], ...way.slice(1).flatMap((_, i) => [0, 1, 2, 3].map((k) => [i * 4 + k, i * 4 + ((k + 1) % 4), i * 4 + 4 + ((k + 1) % 4), i * 4 + 4 + k])), [24, 25, 26, 27]]
+    const [found] = await only('through', [mesh(points, faces)])
+    expect(found.say).toMatch(/^The surface of Crate runs through itself at \[0\.\d+, [01](\.\d+)?, /)
+    expect(await only('through', [mesh(points.slice(0, 24), [...faces.slice(0, 21), [20, 21, 22, 23]])])).toEqual([])
+    const twice = [...CORNERS, ...CORNERS.map((p) => p.map((n) => n + 0.7))]
+    expect(await only('through', [mesh(twice, [...SIDES, ...SIDES.map((face) => face.map((i) => i + 8))])])).toEqual([])
+  })
+
+  it('finds a picture that lies stretched, or has no place to lie', async () => {
+    const materials = { Wood: { map: 'wood.png' } }
+    const scene = { materials }
+    const long = await only('lay', [box('Plank', { size: [4, 0.2, 0.2], position: [0, 0.1, 0], material: 'Wood' })], scene)
+    expect(long[0].say).toMatch(/^The picture on Plank is stretched more than six times as far one way as the other on 98 % of it/)
+    expect(await only('lay', [box('Cube', { position: [0, 0.5, 0], material: 'Wood' })], scene)).toEqual([])
+    expect((await only('lay', [mesh(CORNERS, SIDES, { material: 'Wood' })], scene)).map((one) => /wears a picture but has no places for it/.test(one.say))).toEqual([true])
+  })
+
+  it('says the same thing once, though its numbers change', async () => {
+    const at = (x) => [{ kind: 'holes', names: ['Cup'], say: `at ${x}` }]
+    expect(fresh(at(1), at(2))).toEqual([])
+  })
+})
+
+describe('the tools', () => {
+  const HOUSE = { forge_model: 1, objects: [box('Wall', { size: [2, 1, 0.2], position: [0, 0.5, 0] }), { name: 'Knob', shape: 'sphere', radius: 0.1, position: [0.6, 0.5, 0.1], mirror: 'x', material: 'red' }, { name: 'Lid', shape: 'plane', size: [0.4, 0.4], position: [0, 1.5, 0] }] } // prettier-ignore
+  const desk = (scene = HOUSE, files = {}) => {
+    const lab = project({ 'models/house/scene.json': JSON.stringify(scene), ...files })
+    serve(lab)
+    const tools = toolsOf(deskOf({ worker }), { picture: async () => 'a picture', starter: null, shown: async () => false })
+    const call = async (name, input = {}, as = 'Claude Code') => {
+      const told = await tools[name]({ model: 'house', ...input }, { ...lab.bridge, by: as })
+      return typeof told === 'string' ? told : told.content[0]
+    }
+    return { ...lab, call }
+  }
+  // What a canvas is told to write; it draws nothing.
+  const wrote = []
+  beforeEach(() => {
+    drew.length = 0
+    wrote.length = 0
+    const paper = new Proxy({}, { get: (own, key) => own[key] ?? (key === 'measureText' ? () => ({ width: 20 }) : key === 'createImageData' || key === 'getImageData' ? (...of) => ({ data: new Uint8ClampedArray(of.at(-2) * of.at(-1) * 4) }) : key === 'fillText' ? (text) => wrote.push(text) : () => {}) })
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => paper)
+  })
+  afterEach(() => (vi.restoreAllMocks(), vi.unstubAllGlobals()))
+  const views = (told) => [...told.matchAll(/view (\{.*\})/g)].map(([, json]) => JSON.parse(json))
+
+  it('look says of each picture where it is and from where it was taken, and probe finds its dots again', async () => {
+    const { call } = desk()
+    const told = await call('look', { marks: 24, views: ['front', 'corner', 'right', 'top'] })
+    expect(told).toContain('- corner: x 646 to 1285, y 0 to 479; view {"turn":34,"lift":22,')
+    const marks = [...told.matchAll(/^ {2}(\d+): (\w+) at (\[.*?\]), looks (\[.*?\]).*; dot (\d+), (\d+)$/gm)].map(([, n, name, at, looks, x, y]) => ({ n: Number(n), name, at: JSON.parse(at), looks: JSON.parse(looks), x: Number(x), y: Number(y) }))
+    expect(marks.length).toBeGreaterThan(15)
+    expect(wrote).toEqual(expect.arrayContaining(marks.map(({ n }) => String(n))))
+    const answer = await call('probe', { asks: marks.map(({ x, y }) => ({ x, y })) })
+    const lines = answer.split('\n').filter((line) => /^\d+\. the dot/.test(line))
+    expect(lines).toHaveLength(marks.length)
+    lines.forEach((line, i) => {
+      const [, name, at] = line.match(/\): (\w+), at (\[.*?\]), looking/)
+      expect(name).toBe(marks[i].name)
+      expect(Math.hypot(...JSON.parse(at).map((n, k) => n - marks[i].at[k])), line).toBeLessThan(0.02) // a dot is so wide
+    })
+    // The same view, told again, needs no picture; and another AI has none.
+    const [front] = views(told)
+    const [{ x, y, name }] = marks
+    expect(await call('probe', { asks: [{ x, y }], view: front }, 'Codex')).toContain(`in that view): ${name}, at`)
+    await expect(call('probe', { asks: [{ x, y }] }, 'Codex')).rejects.toThrow('You have no picture of house yet that a dot could be in: look first, or say the view.')
+    await expect(call('probe', { asks: [{ x: 5000, y: 1 }] })).rejects.toThrow('The dot 5000, 1 is in none of the last pictures: front is x 0 to 639, y 0 to 479;')
+    await expect(call('probe', { asks: [{ x: 2, y: 2 }] })).rejects.toThrow('At the dot 2, 2 (front) there is nothing but what is behind.')
+  })
+
+  it('look comes near a place, from where one likes, and shows it straight on when nobody says from where', async () => {
+    const { call } = desk()
+    await call('look', { at: [0.3, 0.5, 0.1], wide: 0.2 })
+    expect(drew.map(({ eye }) => [eye.target, Math.abs(eye.turn) < 60, widthOf(eye, 640 / 560).toFixed(6)])).toEqual([[[0.3, 0.5, 0.1], true, '0.200000'], [[0.3, 0.5, 0.1], true, '0.200000']])
+    await call('look', { from: [0, 0.5, 5], at: [0, 0.5, 0] })
+    expect(drew.at(-1).eye).toMatchObject({ turn: 0, lift: 0, far: 5, target: [0, 0.5, 0] })
+  })
+
+  it('look lights up a choice by itself, and tells what it means', async () => {
+    const { call } = desk()
+    const told = await call('look', { choose: { object: 'Wall', select: { facing: 'front' } } })
+    expect(told).toContain('Wall, {"facing":"front"}: 1 face, 4 edges or 4 points, by what a change takes; shown and told as faces.')
+    expect(told).toContain('2 m², looking [0, 0, 1] on the whole; one piece; bounded by 1 line of 4 edges, closed; no open edge')
+    expect(drew[0]).toMatchObject({ mode: 'mesh', meshes: ['Wall'] })
+    expect(drew[0].over).toBe(3) // the lines of its mesh, the face, and the line round that
+    await expect(call('look', { choose: { object: 'Wall', select: { tag: 'door' } } })).rejects.toThrow('{"tag":"door"} means nothing of Wall. It has 6 faces, x -1 to 1, y 0 to 1, z -0.1 to 0.1.')
+    await expect(call('look', { choose: { object: 'Wall', select: { near: [0, 3, 0], radius: 0.1 } } })).rejects.toThrow('Its surface is nearest to that place at [0, 1, 0], 2 m away.')
+    await expect(call('look', { choose: { object: 'Wall', select: { up: 1 } } })).rejects.toThrow('select takes a choice of all, facing')
+  })
+
+  it('look cuts a model open, and a dot of the cut is the inside of it', async () => {
+    const { call } = desk()
+    const told = await call('look', { inside: { at: [0, 0, 0], way: 'front' }, views: ['front'] })
+    expect(told).toContain('Cut open at [0, 0, 0]: what lies to [0, 0, 1] of that is taken away')
+    const [view] = views(told)
+    const camera = new Eye(nearer({ ...START, ...view, target: view.at }, view, view.size[0] / view.size[1])).frame(view.size[0] / view.size[1])
+    const at = onto(camera, [0.2, 0.3, 0], { w: view.size[0], h: view.size[1] })
+    const answer = await call('probe', { asks: [{ x: Math.round(at.x), y: Math.round(at.y) }] })
+    const [, x, y, z] = answer.match(/Wall, inside of it, where it is cut open, at \[(.*), (.*), (.*)\], looking \[0, 0, 1\]/)
+    expect([Math.abs(x - 0.2) < 0.006, Math.abs(y - 0.3) < 0.006, z]).toEqual([true, true, '0'])
+  })
+
+  it('look sets a model beside a picture of the project', async () => {
+    const { call } = desk(HOUSE, { 'art/house.png': new Uint8Array([1]), 'notes.txt': 'x' })
+    const outline = new Painter().shoot(null, null, { width: 480, height: 460 })
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 480, height: 460 }))
+    HTMLCanvasElement.prototype.getContext().getImageData = () => outline
+    const told = await call('look', { beside: 'art/house.png' })
+    expect(told).toContain('Against art/house.png, front: the outlines share 100 %, where the same would be 100. Hardly anything differs.')
+    expect(told).toContain('- the model, front: x 486 to 965, y 0 to 459; view {"turn":0')
+    await expect(call('look', { beside: 'notes.txt' })).rejects.toThrow('There is no file notes.txt')
+  })
+
+  it('look has the model as it was some steps ago beside it', async () => {
+    const { call } = desk()
+    await expect(call('look', { before: 1 })).rejects.toThrow('There is no step before this one in house that could be shown.')
+    for (const y of [2, 3]) await call('change', { objects: [{ name: 'Lid', position: [0, y, 0] }], look: false })
+    drew.length = 0
+    const told = await call('look', { before: 2, views: ['corner'] })
+    expect(told).toContain('Before: as it was ahead of “Change Lid”, “Change Lid”.')
+    expect(drew.map(({ scene }) => scene.objects[2].position[1])).toEqual([1.5, 3])
+    expect(drew[0].eye).toEqual(drew[1].eye)
+    expect(await call('look', { before: 9, views: ['corner'] })).toContain('There are only 2 steps')
+  })
+
+  it('probe answers several questions at once, and what one of them has not', async () => {
+    const { call } = desk()
+    const told = await call('probe', { asks: [{ from: [0.9, 0.2, 5], way: 'back' }, { at: [0, 0.5, 0] }, { from: [0, 5, 5], way: 'up' }, { select: { facing: 'up' }, object: 'Wall' }, { select: 'all' }] })
+    const [ray, place, none, choice, whose] = told.split(/\n(?=\d\. )/)
+    expect(ray).toMatch(/^1\. the ray from \[0\.9, 0\.2, 5\] along \[0, 0, -1\]: Wall, at \[0\.9, 0\.2, 0\.1\], looking \[0, 0, 1\]\n {2}it goes 4\.9 m until there\n {2}face \d of 6, 4 corners: /)
+    expect(ray).toContain('0.2 m thick, straight through; flat there')
+    expect(ray).toContain('its faces turn by 90°')
+    expect(place).toContain('the place itself is 0.1 m inside it, below its surface')
+    expect(none).toBe('3. The ray from [0, 5, 5] along [0, 1, 0] meets nothing.')
+    expect(choice).toContain('0.4 m², looking [0, 1, 0]')
+    expect(choice).toContain('to pass on: {"object":"Wall","select":{"facing":"up"}}')
+    expect(whose).toBe('5. Say of which object: a choice is about one body.')
+    await expect(call('probe', { asks: [{}] })).rejects.toThrow('Ask with x and y (a dot of a picture), with at (a place), with from and way (a ray), or with select (a choice).')
+  })
+
+  it('probe gives what a change can be told, on the first of several copies', async () => {
+    const { call } = desk()
+    const pass = (told) => JSON.parse(told.match(/to pass on: (.*)$/m)[1])
+    const [first, second] = [await call('probe', { asks: [{ from: [0.6, 0.5, 5], way: 'back' }] }), await call('probe', { asks: [{ from: [-0.62, 0.53, 5], way: 'back' }] })]
+    expect(pass(first)).toMatchObject({ object: 'Knob', select: { near: [0.6, 0.5, 0.2] } })
+    expect(second).toContain('on a copy: a change is made on the first one')
+    const { places, select } = pass(second)
+    expect([places, select.near.slice(0, 2)]).toEqual(['body', [0.02, 0.03]])
+    // It finds the same faces again.
+    const back = await call('probe', { asks: [{ select, object: 'Knob' }], places })
+    expect(back).not.toContain('means no')
+  })
+
+  it('probe asks of a moment of a movement', async () => {
+    const { call } = desk({ ...HOUSE, clips: { rise: { length: 1, play: 'once', tracks: { Wall: { position: [[0, [0, 0.5, 0], 'linear'], [1, [0, 4.5, 0]]] } } } } })
+    const ask = { asks: [{ from: [0.9, 9, 0], way: 'down' }] }
+    expect(await call('probe', ask)).toContain('Wall, at [0.9, 1, 0]')
+    expect(await call('probe', { ...ask, clip: 'rise', time: 0.5 })).toContain('Wall, at [0.9, 3, 0]')
+  })
+
+  it('measure says what a body holds, and when it is asked how it stands and how thick it is', async () => {
+    const { call } = desk()
+    const told = await call('measure', { objects: ['Wall', 'Knob', 'Lid'] })
+    expect(told).toContain('  closed, holds 0.4 m³; surface 5.2 m²; 6 faces (of four corners), 8 points, 12 triangles')
+    expect(told).toMatch(/2 bodies, those that run into one another counted twice; closed, holds 8\.\d+ litres/)
+    expect(told).toContain('  not closed; surface 0.16 m²; 1 face')
+    expect(told).not.toContain('stands')
+    const more = await call('measure', { objects: ['Wall'], more: true, density: 700 })
+    expect(more).toContain('at 700 kg/m³ it weighs 280 kg')
+    expect(more).toContain('the middle of its mass is [0, 0.5, 0]: by itself it stands, 0.1 m from tipping over')
+    expect(more).toMatch(/it is (0\.2|1|2) m thick for the most, and at the thinnest, \[.*\], 0\.2 m/)
+  })
+})
+
+it('what a file said some steps ago goes back as far as its steps do', async () => {
+  const { bridge } = project({ 'models/a/scene.json': 'one\n', 'models/b/scene.json': 'x\n' })
+  const steps = await Steps.open(bridge)
+  const path = 'models/a/scene.json'
+  for (const [title, text] of [['Two', 'one\ntwo\n'], ['Three', 'one\ntwo\nthree\n']]) await steps.run({ title, by: 'You' }, (work) => work.write(path, text))
+  await steps.run({ title: 'Other', by: 'You' }, (work) => work.write('models/b/scene.json', 'y\n'))
+  const said = (count, text = 'one\ntwo\nthree\n') => before(steps, path, text, count)
+  expect([said(1).text, said(1).steps.map((one) => one.title)]).toEqual(['one\ntwo\n', ['Three']])
+  expect(said(9).text).toBe('one\n')
+  expect(before(steps, 'models/c/scene.json', '', 1)).toBeNull()
+  // What somebody wrote over it since cannot be taken back.
+  expect(said(1, 'all else\n')).toBeNull()
+})
+
+it('a sheet has room for as many pictures as are asked for', () => {
+  expect([1, 2, 5, 12].map((n) => tileFor(n)[0])).toEqual([1, 2, 6, 12])
 })

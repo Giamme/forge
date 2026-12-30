@@ -7,7 +7,7 @@ import { bodyIn, boxAround, placed } from '../geo/build.js'
 import { netOf } from '../geo/net.js'
 import { WAYS, readChoice, way as wayOf, wayOf as unitOf } from '../geo/select.js'
 import { Reach, aboutMeant, massOf, meant, placeAt, standing, surfaceOf, wallsOf } from '../geo/surface.js'
-import { RAD, STILL, add, aimed, boxCentre, boxSize, clamp, distance, dot, isNothing, matrixOf, moved, mul, product, round, sub, unit } from '../geo/vec.js'
+import { RAD, STILL, add, aimed, boxCentre, boxOf, boxSize, clamp, distance, dot, isNothing, matrixOf, moved, mul, product, round, sub, unit } from '../geo/vec.js'
 import { START, Eye } from '../view/eye.js'
 import { mimeOf } from '../view/pictures.js'
 import { momentsFor, nearer, shownWith, sideFor, sidesFor, tileFor, timesOf, widthOf } from './look.js'
@@ -73,16 +73,18 @@ function meantOf(space, name, said, { places = 'scene', as } = {}) {
   const own = choose(said)
   const found = meant(body, places === 'body' ? own : choiceIntoBody(own, frame), as)
   const empty = { faces: !found.faces.length, edges: !found.edges.length, points: !found.points.some((n) => n > 0) }
-  if (empty[found.as]) throw new Error(`${JSON.stringify(said)} means ${{ faces: 'no face', edges: 'no edge', points: 'no point' }[found.as]} of ${name}. ${hasSay(space, name, body)}`)
+  if (empty[found.as]) throw new Error(`${JSON.stringify(said)} means ${empty.points ? 'nothing' : { faces: 'no face', edges: 'no edge', points: 'no point' }[found.as]} of ${name}. ${hasSay(space, name, body, frame, own.near && (places === 'body' ? own.near : frame.toBody(own.near)))}`)
   return { frame, body, meant: found, about: aboutMeant(body, found, frame.matrix) }
 }
 
-// hasSay is what of a body a choice could find.
-function hasSay(space, name, body) {
+// hasSay is what of a body a choice could find; near is a place of its own that one was about.
+function hasSay(space, name, body, frame, near) {
   const tags = [...new Set((body.tags ?? []).flat().filter(Boolean))].filter((tag) => tag !== 'new')
   const looks = [...new Set((body.looks ?? []).filter(Boolean))]
   const marks = Object.keys(body.marks ?? {})
-  return `It has ${count(body.faces.length, 'face')}, ${boxSay(space.around([name]))}${tags.length ? `; tags ${listed(tags, 20)}` : ''}${marks.length ? `; marks ${listed(marks, 20)}` : ''}${looks.length ? `; materials on faces ${listed(looks, 20)}` : ''}.`
+  const found = near && surfaceOf(frame.made).skin.near(near)
+  const say = fine(frame.size * 0.1)
+  return `${found ? `Its surface is nearest to that place at ${say(moved(frame.matrix, found.at))}, ${say.one(found.far * frame.size)} m away. ` : ''}It has ${count(body.faces.length, 'face')}, ${boxSay(space.around([name]))}${tags.length ? `; tags ${listed(tags, 20)}` : ''}${marks.length ? `; marks ${listed(marks, 20)}` : ''}${looks.length ? `; materials on faces ${listed(looks, 20)}` : ''}.`
 }
 
 const manySay = (one, more = `${one}s`) => (n) => count(n, one, more)
@@ -100,6 +102,7 @@ function meantSay(name, said, { body, meant: found, about }, say) {
   const lines = [`${name}, ${JSON.stringify(said)}: ${facesSay(faces.length)}, ${edgesSay(edges.length)} or ${pointsSay(own.length)}${partly ? `, ${partly} of them only partly` : ''}, by what a change takes; shown and told as ${as}.`]
   const words = [boxSay(box), `middle ${say(centre)}`]
   if (as === 'faces') words.push(`${areaSay(area)}${looks ? `, looking ${wayPoint(looks)} on the whole` : ', looking every way'}`, pieces === 1 ? 'one piece' : `${pieces} pieces that do not hang together`)
+  if (as === 'points' && looks) words.push(`the faces there look ${wayPoint(looks)} on the whole`)
   if (as === 'edges') words.push(`${say.one(long)} m long in the body’s own measure`)
   if (loops.length && loops.length < 200) words.push(`${as === 'faces' ? 'bounded by ' : ''}${count(loops.length, as === 'faces' ? 'line' : 'way')} of ${listed(loops.map(({ points: p, closed }) => String(closed ? p.length : p.length - 1)), 6)} edges, ${open ? (open === loops.length ? 'not closed' : `${open} not closed`) : loops.length === 1 ? 'closed' : 'each closed'}`)
   words.push(rim ? 'it touches an open edge' : 'no open edge')
@@ -307,7 +310,7 @@ function bodySay(space, name, { more, density }) {
   const quads = bodies.reduce((sum, one) => sum + one.faces.filter((face) => face.length === 4).length, 0)
   const triangles = parts.reduce((sum, { made }) => sum + made.mesh.index.length / 3, 0)
   const points = bodies.reduce((sum, one) => sum + one.points.length / 3, 0)
-  const words = [closed ? `closed, holds ${volumeSay(volume)}` : parts.length === 1 ? 'not closed' : `${parts.filter(({ made }) => made.open).length} of its ${parts.length} bodies are not closed`, `surface ${areaSay(area)}`, `${facesSay(faces)}${quads ? ` (${quads === faces ? '' : `${quads} `}of four corners)` : ''}, ${pointsSay(points)}, ${count(triangles, 'triangle')}`]
+  const words = [closed ? `closed, holds ${volumeSay(volume)}` : parts.length === 1 ? 'not closed' : `${parts.filter(({ made }) => made.open).length} of its ${parts.length} bodies are not closed`, `surface ${areaSay(area)}`, `${facesSay(faces)}${quads ? ` (${quads === faces ? '' : `${quads} `}of four corners)` : ''}, ${pointsSay(points)}${triangles === faces ? '' : `, ${count(triangles, 'triangle')}`}`]
   if (parts.length > 1) words.unshift(`${parts.length} bodies${closed ? ', those that run into one another counted twice' : ''}`)
   const lines = [`  ${words.join('; ')}`]
   if (density && closed) lines.push(`  at ${plain(density)} kg/m³ it weighs ${weightSay(volume * density)}`)
@@ -327,7 +330,7 @@ function bodySay(space, name, { more, density }) {
     const walls = wallsOf(made)
     if (!walls) continue
     const [part] = new Reach([{ made, matrix, object }]).parts
-    lines.push(`  ${parts.length > 1 ? `${object.name}: ` : ''}its walls are ${plain(walls.usual * part.size)} m thick for the most, and at the thinnest ${plain(walls.least * part.size)} m, at ${point(moved(part.matrix, walls.at))}`)
+    lines.push(`  ${parts.length > 1 ? `${object.name}: ` : ''}it is ${plain(walls.usual * part.size)} m thick for the most, and at the thinnest, ${point(moved(part.matrix, walls.at))}, ${plain(walls.least * part.size)} m`)
   }
   return lines
 }
@@ -441,9 +444,10 @@ function placeSay(bench, scene, pose, hit, places) {
 
   // Tools take a place of the first of several copies.
   const first = firstOf(bench, scene, pose, part)
-  // Of a large face the nearest is meant, and of small ones a few round the place.
-  const radius = edge * 1.5
-  const about = (r) => (surface.corners.length > 60 ? { radius: Number(say.one(r)) } : {})
+  // Of small faces a few round the place are meant, and of a large one it is that one.
+  const span = Math.max(...boxSize(boxOf(body.points))) * part.size
+  const radius = Math.min(edge * 1.5, span * 0.15)
+  const about = (r) => (radius > edge * 0.7 ? { radius: Number(say.one(r)) } : {})
   const pass = first && !inBody ? { object: part.name, select: { near: at.map((n) => Number(say.one(n))), ...about(radius) } } : { object: part.name, places: 'body', select: { near: hit.body.map((n) => Number(say.one(n))), ...about(radius / part.size) } }
   if (!first) lines.push('on a copy: a change is made on the first one, so the place below is told in the body’s own')
   else if (!inBody && !isPlain(part.matrix)) lines.push(`in the body’s own place ${say(hit.body)}, looking ${wayPoint(told.looks)}`)

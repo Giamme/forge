@@ -250,7 +250,7 @@ function meshes(all, scene, builder, { long, several }) {
     if (fine < long / 1500) tell('fine', `${name} has ${Math.round(count / 1000)} thousand triangles, each about ${metres(fine)} wide: with all of the model in the picture that is less than a dot. Fewer would look the same.`)
     const lay = layFor(object, made, material, scene)
     if (lay?.none) tell('lay', `${name} wears a picture but has no places for it, so it shows one colour of it: unwrap lays it out.`)
-    else if (lay?.stretched > 0.35) tell('lay', `The picture on ${name} is stretched more than three times as wide as high, or as high as wide, on ${Math.round(lay.stretched * 100)} % of it, such as at ${there(lay.at)}: unwrap lays it out evenly.`)
+    else if (lay?.stretched > 0.5) tell('lay', `The picture on ${name} is stretched more than six times as far one way as the other on ${Math.round(lay.stretched * 100)} % of it, such as at ${there(lay.at)}: unwrap lays it out evenly.`)
     else if (lay?.over > 0.03 && object.paint) tell('lay', `${Math.round(lay.over * 100)} % of what is painted on ${name} shows in two places of it: unwrap gives each its own.`)
   }
   for (const [kind, list] of Object.entries(found)) several(kind, list, (one) => one, (more) => `${more.length} more bodies have the same: ${listed(more.flatMap(({ names }) => names), 12)}.`)

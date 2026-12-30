@@ -11,6 +11,8 @@ import { edgesOf, freed, linesOf, litOf, seamsOf } from './shown.js'
 // Colours of cut faces, so that two bodies that touch are told apart. None is that of a usual material.
 const CUT = ['#f0703a', '#f2a93b', '#e4577d', '#b678dd', '#4fa3e0', '#5bb98c']
 
+const DOTS = 300 // points that are chosen softly and still get a dot each
+
 const bodiesOf = (world) => {
   const out = []
   world.root.traverseVisible((one) => void (one.isMesh && !one.userData.over && one.geometry.userData.mesh && out.push(one)))
@@ -65,7 +67,9 @@ export function litUp(world, name, { faces, edges, points, as }, colour) {
       if (!soft) groups.push({ list: net.edges.filter((edge) => edge.faces.filter((f) => own.has(f)).length === 1).flatMap(({ a, b }) => [...at(a), ...at(b)]), colour, wide: 3 })
     }
     if (as === 'edges') groups.push({ list: edges.flatMap((e) => [...at(net.edges[e].a), ...at(net.edges[e].b)]), colour, wide: 5 })
-    if (as === 'points') groups.push({ list: Array.from(points, (n, i) => (n > 0 ? [...at(i), ...at(i)] : [])).flat(), colour, wide: soft ? 5 : 10 })
+    // Of points that go along softly the surface shows how strongly; many dots would hide it.
+    const dots = Array.from(points, (n, i) => (n > 0 ? i : -1)).filter((i) => i >= 0)
+    if (as === 'points' && (!soft || dots.length <= DOTS)) for (const [low, high] of [[0, 0.34], [0.34, 0.67], [0.67, 1]]) groups.push({ list: dots.filter((i) => points[i] > low && points[i] <= high).flatMap((i) => [...at(i), ...at(i)]), colour, alpha: high, wide: 3 + high * 5 })
     if (groups.some(({ list }) => list.length)) added.push([mesh, linesOf(groups)])
   }
   for (const [mesh, one] of added) mesh.add(one)

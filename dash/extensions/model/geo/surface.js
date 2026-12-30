@@ -172,7 +172,7 @@ export function bendAt(body, face, at) {
   const near = [...new Set([...seen].flatMap((f) => body.faces[f]))].map((i) => sub(pointOf(body.points, i), at))
   const wide = Math.max(...near.map((p) => Math.hypot(...p)))
   const flat = { kind: 'flat', radius: Infinity, other: Infinity, along: null }
-  if (near.length < 5 || !(wide > 0)) return flat
+  if (near.length < 5 || !(wide > 0) || levelAt(body, net, face, at) > wide * 0.25) return flat
   const x = unit(cross(Math.abs(up[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], up))
   const y = cross(up, x)
   // z = a x² + b x y + c y² + d x + e y + f, as near to the points as it goes.
@@ -193,6 +193,25 @@ export function bendAt(body, face, at) {
   if (Math.abs(weak) < Math.abs(strong) * 0.2) return { kind: strong < 0 ? 'ridge' : 'groove', radius, other, along }
   if (weak * strong < 0) return { kind: 'saddle', radius, other, along, out: strong < 0 }
   return { kind: strong < 0 ? 'ball' : 'bowl', radius, other, along }
+}
+
+// levelAt is how far it is from a place of a flat face to where the surface begins to turn: a large flat side that goes over
+// into a round edge is flat in its middle.
+function levelAt({ points }, net, face, at) {
+  const level = [face]
+  const seen = new Set(level)
+  let far = Infinity
+  for (const f of level) {
+    for (const e of net.sides(f)) {
+      const next = net.edges[e].faces.filter((g) => !seen.has(g))
+      if (net.edges[e].faces.length === 2 && next.length && dot(net.looks[face], net.looks[next[0]]) > 0.9999) {
+        seen.add(next[0])
+        level.push(next[0])
+      } else if (next.length || net.edges[e].faces.length !== 2) far = Math.min(far, farFrom(points, net.edges[e], at))
+    }
+    if (level.length > 200) break
+  }
+  return far
 }
 
 // solvedFor is what times each row comes nearest to what is wanted: the least squares, or null where the rows say too little.
@@ -257,7 +276,7 @@ export function chainsOf(edges) {
 }
 
 // aboutMeant tells of what a choice means, as it lies after a matrix: { box, centre, looks, area, pieces, loops, rim }. looks
-// is where its faces look on the whole, null where that is nowhere; loops are the lines round its faces, or along its
+// is where its faces, or those beside its edges and points, look on the whole, null where that is nowhere; loops are the lines round its faces, or along its
 // edges; rim says whether it touches an open edge.
 export function aboutMeant(body, { faces, edges, points, as }, matrix = SAME) {
   const net = netOf(body)
@@ -268,11 +287,17 @@ export function aboutMeant(body, { faces, edges, points, as }, matrix = SAME) {
   let looks = [0, 0, 0]
   let area = 0
   let centre = [0, 0, 0]
-  for (const f of as === 'faces' ? faces : []) {
+  // Of edges and points it is the faces beside them that look somewhere, each as strongly as its points are meant.
+  const beside = as === 'faces' ? faces : [...new Set(own.flatMap((i) => net.around(i)))]
+  let all = 0
+  for (const f of beside) {
     const corners = body.faces[f].map((i) => moved(matrix, pointOf(body.points, i)))
-    const way = mul(areaVector(corners.flat(), corners.map((_, i) => i)), flip / 2)
+    const part = as === 'faces' ? 1 : as === 'points' ? body.faces[f].reduce((sum, i) => sum + points[i], 0) / corners.length : 1
+    const way = mul(areaVector(corners.flat(), corners.map((_, i) => i)), (flip / 2) * part)
     const size = Math.hypot(...way)
     looks = add(looks, way)
+    all += size
+    if (as !== 'faces') continue
     area += size
     centre = add(centre, mul(corners.reduce(add, [0, 0, 0]), size / corners.length))
   }
@@ -282,7 +307,7 @@ export function aboutMeant(body, { faces, edges, points, as }, matrix = SAME) {
   return {
     box,
     centre: area > 0 ? mul(centre, 1 / area) : isNothing(box) ? null : boxCentre(box),
-    looks: Math.hypot(...looks) > area * 0.05 && area > 0 ? unit(looks) : null,
+    looks: Math.hypot(...looks) > all * 0.05 && all > 0 ? unit(looks) : null,
     area,
     pieces: as === 'faces' ? piecesOf(body, faces).length : null,
     loops: chainsOf(lines),
@@ -350,7 +375,7 @@ export function wallsOf(made) {
       const [u, v] = [(n * 0.7548776662) % 1, (n * 0.5698402910) % 1]
       const [s, w] = u + v > 1 ? [1 - u, 1 - v] : [u, v]
       const at = add(a, add(mul(sub(b, a), s), mul(sub(c, a), w)))
-      const far = thickAt(skin, at, looks, 0.5)
+      const far = thickAt(skin, at, looks, 0.9)
       if (far !== null) found.push([far, at])
       next += step
     }

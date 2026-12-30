@@ -10,6 +10,7 @@ import { boxOf, boxSize, cross, distance, dot, mul, sub } from './vec.js'
 const MOST = 120_000 // faces of a body that are looked at
 const CLOSE = 60_000 // triangles of one that is set against itself
 const BITS = 0.004 // of the whole surface: a piece with less than that is a bit that came off
+const WARPED = 6 // times as wide one way as the other: a picture that is stretched so much looks wrong whatever it shows
 const RASTER = 160 // cells a side, for what lies twice on a picture
 
 const kept = new WeakMap()
@@ -179,14 +180,14 @@ export function fineOf(made) {
 }
 
 // layOf is how a picture lies on some faces of a body: { none } when they have no places in it at all; else { stretched,
-// at }: how much of their surface has it more than three times as wide one way as the other; and { over }: how much of the
+// at }: how much of their surface has it WARPED; and { over }: how much of the
 // picture is used twice.
 export function layOf(made, isIt = () => true) {
   const { body: { points, looks }, corners, uvs, faceOf } = surfaceOf(made) // prettier-ignore
   const own = corners.map((_, t) => t).filter((t) => isIt(looks?.[faceOf[t]] ?? null))
   if (!uvs) return { none: true }
   const cells = new Uint8Array(RASTER * RASTER)
-  let [all, long, flat, worst, at] = [0, 0, 0, 1, null]
+  let [all, long, flat, worst, at] = [0, 0, 0, 0, null]
   let [once_, twice] = [0, 0]
   for (const t of own) {
     const [a, b, c] = corners[t].map((i) => pointOf(points, i))
@@ -206,8 +207,8 @@ export function layOf(made, isIt = () => true) {
     const [e, f, g] = [dot(du, du), dot(du, dv), dot(dv, dv)]
     const half = Math.hypot((e - g) / 2, f)
     const ratio = Math.sqrt(((e + g) / 2 + half) / Math.max((e + g) / 2 - half, 1e-18))
-    if (ratio > 3) long += area
-    if (ratio > 3 && ratio * area > worst) [worst, at] = [ratio * area, mul([0, 1, 2].map((k) => a[k] + b[k] + c[k]), 1 / 3)]
+    if (ratio > WARPED) long += area
+    if (ratio > WARPED && ratio * area > worst) [worst, at] = [ratio * area, mul([0, 1, 2].map((k) => a[k] + b[k] + c[k]), 1 / 3)]
     covered(uv, (cell) => {
       if (cells[cell] === 1) twice++
       if (cells[cell] === 0) once_++
