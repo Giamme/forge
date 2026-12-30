@@ -237,7 +237,7 @@ function formSay(name, form, { from }, { size }) {
   const far = new Map()
   from.forEach((i, corner) => far.set(i, Math.hypot(...form.positions.subarray(corner * 3, corner * 3 + 3))))
   const moves = [...far.values()].filter((n) => n > 1e-7)
-  return `The form ${name} moves ${moves.length} of ${count(far.size, 'point')}, ${plain(moves.reduce((most, n) => Math.max(most, n), 0) * size)} m at most. How much of it there is says its value, or a clip with "form ${name}".`
+  return `The form ${name} moves ${moves.length} of ${count(far.size, 'point')}, ${plain(moves.reduce((most, n) => Math.max(most, n), 0) * size)} m at most. Its value says how much of it is there, and a clip moves that as "form ${name}".`
 }
 
 // ---- how it looks --------------------------------------------------------------------------------------------

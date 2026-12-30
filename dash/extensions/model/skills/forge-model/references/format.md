@@ -245,7 +245,172 @@ A place for pictures and paint:
 
 What works on parts of a body stands in its modifiers with all else, and the tool mesh adds to them. Places are told in the body's own place, before its origin, position, rotation and scale; the tools mesh, sculpt and probe also take and tell them in the scene.
 
+Each op works on what the one before left. Numbers of faces and points change with every cut, so choose by where things look and lie, by { "tag": "new" }, or by a name that tag gave. A limb: inset a face, circle and extrude { "tag": "new" } with a smaller size, bend or through. A panel: inset with each and a depth below 0, then bevel { "tag": "new", "outline": true }. A mug's handle: loopcut the wall into rows, then bridge two of its faces with bow 1. A soft form: a rough cage of four-cornered faces, hold or two loopcuts near what stays crisp, then subdivide. A symmetrical one: work on one half, then mirror.
+
 What works on its faces, edges and points:
+
+**extrude**: pulls faces out of the body, or pushes them into it, with walls behind them: a limb, a horn, a chimney, a recess. Its end is "new", its walls are "around". Open edges are pulled into new faces
+
+- `select` (a choice: see guide mesh; needed): which faces; or which open edges, such as { "rim": true }
+- `by` (metres, below 0 the other way): how far, in metres: above 0 outwards, below 0 into the body
+- `along` (up, down, left, right, front, back, or [x, y, z]): which way; when left out each part goes where its faces look, and an edge where its surface goes on
+- `each` (true or false; when left out false): pulls every face by itself, in place of all that hang together as one
+- `swell` (true or false; when left out false): has each point go along its own normal, so that a curved part or a band round a body grows evenly
+- `steps` (a whole number, from 1 to 128): rows of walls; when left out 1, and more where it bends
+- `size` (a number, from 0 to 100; when left out 1): how large its end is against its beginning; 0 makes a tip
+- `twist` (degrees, from -3600 to 3600; when left out 0): how far its end is turned about the way it goes
+- `bend` (degrees, from -720 to 720; when left out 0): how far it bends on its way, as a horn or a finger does
+- `to` (up, down, left, right, front, back, or [x, y, z]): which way it bends; when left out up, or to the front where it goes up or down
+- `through` ([[x, y, z], …]): places that it goes through one after the other, in place of by: an arm, a tail, a handle
+
+**inset**: makes faces smaller within their own outline, with a frame around them: a panel, a window, the ground for a limb. What is inside is "new", the frame is "around"
+
+- `select` (a choice: see guide mesh; needed): which faces
+- `by` (metres; when left out 0.05): how wide the frame is, in metres
+- `depth` (metres, below 0 the other way; when left out 0): how far what is inside then goes out, or in when it is below 0
+- `each` (true or false; when left out false): gives every face a frame of its own, in place of one around all that hang together
+
+**bevel**: cuts edges off, flat or round, or corners: what makes a thing look made. The strips are "new"
+
+- `select` (a choice: see guide mesh; needed): which edges, such as { "sharp": 30 } for all of a box, or { "tag": "new", "outline": true }
+- `width` (metres; when left out 0.02): how far from the edge it begins on both faces, in metres
+- `steps` (a whole number, from 1 to 16; when left out 1): rows of faces across it: 1 is one flat cut, 3 is round
+- `round` (0 to 1; when left out 1): with steps: 1 is truly round, 0 flat
+- `what` (edges | points; when left out edges): points cuts the chosen corners off, and leaves the edges
+
+**loopcut**: cuts a band of four-cornered faces across, all round the body: rows to pull, move and bend. Two of them near an edge keep it crisp under subdivide. With more than one the bands between them are "new", those beside them "around"
+
+- `near` ([x, y, z] in metres; needed): a place on or near one of the edges that are cut across: to cut a pillar in rings, a place on one of its upright edges
+- `count` (a whole number, from 1 to 64; when left out 1): how many cuts
+- `here` (true or false; when left out false): has a single cut go through that very place, in place of the middle
+- `slide` (a number, from -0.98 to 0.98; when left out 0): moves them along: towards 1 to the end of the edge that is nearer to the place, towards -1 to the other
+- `spread` (0 to 1): with more than one: how much of the edge lies between the first and the last, 0.9 has them near both ends; when left out they are even
+
+**knife**: cuts straight through along a plane, and takes one side away when it is told to. The face that closes the cut is "new"; without one the faces that were cut are
+
+- `at` ([x, y, z] in metres; when left out [0,0,0]): a place that the plane goes through
+- `way` (up, down, left, right, front, back, or [x, y, z]; when left out up): which way the plane looks: up is a level cut
+- `keep` (both | ahead | behind; when left out both): what stays: all of it, only what lies ahead of the plane, where it looks, or only what lies behind it
+- `close` (true or false; when left out true): closes the hole where a side was taken away
+- `select` (a choice: see guide mesh): cuts only these faces; when left out all
+
+**divide**: cuts faces in smaller ones and keeps their form: detail where it is needed, for a brush, a limb or a dent. The small ones are "new"
+
+- `select` (a choice: see guide mesh; needed): which faces
+- `times` (a whole number, from 1 to 6; when left out 1): how often: each time every face becomes as many as it has corners
+
+**connect**: cuts faces from point to point, or from the middle of one edge to that of the next: a new edge just where it is wanted. The faces that were cut are "new"
+
+- `select` (a choice: see guide mesh; needed): which points, two or more of a face; or which edges
+- `what` (points | edges; when left out points): edges goes from the middle of each chosen edge to that of the next one of the same face
+
+**bridge**: joins two open rims, or two groups of faces which it takes away, by a tunnel or a handle: a hole through a body when they lie on two sides of it, a handle when they look the same way and it bows, one limb with another. What is between them is "new"
+
+- `from` (a choice: see guide mesh; needed): the faces at one end, all in one piece; or an open rim, by a place near it: { "rim": [0, 1, 0] }
+- `to` (a choice: see guide mesh; needed): the faces at the other end, or the other rim: as many edges round it give the best mesh
+- `steps` (a whole number, from 1 to 128): rows of faces between them; when left out 1, and 12 where it bows
+- `bow` (a number, from 0 to 5; when left out 0): how far it goes out before it turns to the other end: 0 is straight, 1 is as round as half a circle, for the handle of a mug
+- `twist` (degrees, from -3600 to 3600; when left out 0): turns it on its way: by whole edges, as near to this as they allow
+- `size` (a number, from 0.01 to 100; when left out 1): how thick it is in the middle, against its ends
+
+**fill**: closes open rims with faces, which are "new"
+
+- `select` (a choice: see guide mesh): which rims, by any of their edges, or a place near one: { "rim": [0, 1, 0] }; when left out all that are open
+- `how` (face | fan | grid; when left out face): face is one face with as many corners as the rim has, fan has a point in the middle, grid is rows of four-cornered faces, for what is to be bent, brushed or subdivided
+- `out` (metres, below 0 the other way; when left out 0): with fan and grid: how far its middle stands out, in metres
+
+**delete**: takes faces away and leaves the body open there: fill, bridge or solidify go on from the rim
+
+- `select` (a choice: see guide mesh; needed): which faces
+
+**dissolve**: takes edges, points or faces out and leaves the surface closed: what was beside them is one face, which is "new"
+
+- `select` (a choice: see guide mesh; needed): which faces, edges or points
+- `what` (faces | edges | points; when left out faces): faces makes all that hang together one; edges makes the two faces beside each one; points makes all faces round each one
+
+**merge**: makes points one: those that lie very near to one another, which welds seams and doubles, or all that are chosen
+
+- `select` (a choice: see guide mesh): which points; when left out all
+- `how` (near | one | parts; when left out near): near makes those one that lie closer together than within says, one makes all of them one in their middle, parts makes each patch that hangs together one point
+- `within` (metres; when left out 0.001): with near: how close, in metres
+
+**split**: sets faces loose from the rest, as a sheet of their own in the same place; it is "new". With copy the body stays whole and the sheet lies on it: solidify makes a plate or a cover of it
+
+- `select` (a choice: see guide mesh; needed): which faces
+- `copy` (true or false; when left out false): leaves those faces where they are as well
+
+**move**: moves, turns and sizes faces, edges or points, all with one centre. With soft in the choice what lies around goes along, less and less
+
+- `select` (a choice: see guide mesh; needed): what moves; soft in it has the points beyond go along, such as { "near": [0, 1, 0], "radius": 0.1, "soft": 0.3 }
+- `by` ([x, y, z] in metres; when left out [0,0,0]): how far, [x, y, z] in metres
+- `turn` ([x, y, z] in degrees; when left out [0,0,0]): how it is turned about x, y and z, in degrees
+- `size` (one number or [x, y, z]; when left out [1,1,1]): how large it becomes, one number or one for each axis
+- `out` (metres, below 0 the other way; when left out 0): how far each point goes along its own normal, in metres: above 0 swells it, below 0 draws it in
+- `about` ([x, y, z] in metres): the place that it is turned and sized about; when left out the middle of what is chosen
+- `each` (true or false; when left out false): turns and sizes each patch that hangs together about its own middle
+
+**level**: lays points on one plane: a flat top, a straight cut, a foot that stands
+
+- `select` (a choice: see guide mesh; needed): which faces, edges or points
+- `way` (up, down, left, right, front, back, or [x, y, z]): which way the plane looks, up for a level one; when left out as they lie on the whole
+- `at` ([x, y, z] in metres): a place that the plane goes through; when left out their middle
+- `part` (0 to 1; when left out 1): how far they go there: 0.5 is half of the way
+
+**circle**: makes the outline of faces, or loops of edges, a circle: the ground for a limb, a neck, a spout or a hole
+
+- `select` (a choice: see guide mesh; needed): faces, whose outline becomes round, or a loop of edges, such as { "loop": [0, 1, 0.5] }; each patch by itself
+- `radius` (metres): its radius in metres; when left out as far out as they are on the whole
+- `even` (true or false; when left out true): spreads the points evenly round it
+- `flat` (true or false; when left out true): lays it on a plane
+- `part` (0 to 1; when left out 1): how far they go there: 0.5 is half of the way
+
+**slide**: moves a loop of edges, or points, along the edges that lead away from it: a seam or a row goes elsewhere and the form stays
+
+- `select` (a choice: see guide mesh; needed): which edges or points, such as { "loop": [0.5, 0, 0.5] }
+- `to` (up, down, left, right, front, back, or [x, y, z]; needed): which way
+- `part` (a number, from 0.001 to 0.98; when left out 0.5): how far along the edge that leads there: 0.5 is half of it
+
+**relax**: evens points out between those beside them: takes dents and crowding away after moving things about. What is not chosen stays, and holds the rest
+
+- `select` (a choice: see guide mesh; needed): which faces, edges or points; all of a body draws it together a little
+- `times` (a whole number, from 1 to 200; when left out 5): how often: the more, the smoother
+- `part` (0 to 1; when left out 0.5): how far each goes at a time
+- `keep` (true or false; when left out false): has them slide over the surface only, so that the form stays and just the faces get even
+
+**solidify**: gives a surface a thickness: an open one becomes a closed body with an edge all round, a closed one becomes hollow. The new side is "new", the edge is "around"
+
+- `by` (metres; when left out 0.02): how thick, in metres
+- `side` (in | out | both; when left out in): to which side of the surface it grows
+- `select` (a choice: see guide mesh): only some pieces that hang together with nothing else, such as a sheet that split set loose; when left out all
+
+**mirror**: makes one side of the body the mirror of the other: it is cut in the middle, and what stays is there a second time, in one piece with it. Work on one half of a face or a creature, then mirror. The mirrored half is "new"
+
+- `from` (up, down, left, right, front, back, or [x, y, z]; when left out right): the side that stays; the other one goes, and becomes its mirror
+- `at` ([x, y, z] in metres): a place in the middle, where the mirror stands; when left out the middle that the body was made about
+
+**boolean**: cuts another object out of the body, joins it on, or leaves what both share. That object stays as it is, so hide it: hidden true. The faces that come of it are "new" and have its material when it has one. Both have to be closed
+
+- `with` (the name of an object; needed): the other object, by its name: a shape, a join, a file, or a group of them. Have it reach a little past the surface
+- `how` (subtract | union | intersect; when left out subtract): subtract takes it away, union joins it on, intersect leaves what both share
+
+**hold**: keeps edges sharp under every subdivide that comes after it, wholly or in part, and has them drawn as edges
+
+- `select` (a choice: see guide mesh; needed): which edges, such as { "sharp": 60 }
+- `part` (0 to 1; when left out 1): how strongly: 1 stays as it is, 0.5 gets a small round, 0 lets go of them again
+
+**shade**: says from which turn on an edge is drawn as an edge: 0 shows every face flat, 180 draws all as one smooth surface. The form stays
+
+- `angle` (degrees, from 0 to 180; when left out 40): how far two faces have to turn, in degrees
+
+**triangulate**: cuts faces in triangles, for a game or a printer that takes no others, or for a low-poly look. It is seldom needed: what is drawn and exported is cut anyway
+
+- `select` (a choice: see guide mesh): which faces; when left out all
+
+**flip**: has faces look the other way. outward does it for a whole body, just where it is needed
+
+- `select` (a choice: see guide mesh): which faces; when left out all
+
+**outward**: has all faces look out of the body, and those round a hollow into it: mends a file whose faces look all ways
 
 **tag**: gives faces a name, which a choice of what comes after finds them by, also when they were cut since
 
@@ -268,20 +433,23 @@ A choice says which faces, edges or points: { "facing": "up" }, { "near": [0, 1,
 
 - `all` (true): all of it
 - `facing` (up | down | left | right | front | back, or [x, y, z]): faces that look that way
-- `within` (degrees; when left out 45): with facing: how far they may look past it
+- `within` (degrees; when left out 45, and 20 with side): with facing: how far they may look past it; with side: how far two faces of it may turn
 - `box` ([[x, y, z], [x, y, z]]): what lies in a box, by its least and its greatest corner
 - `near` ([x, y, z]): the one nearest to a place; with radius, all that lie in a ball about it
 - `radius` (metres): with near: how large that ball is
-- `loop` ([x, y, z]): the loop of edges that goes through the edge nearest to a place
+- `loop` ([x, y, z]): the loop of edges that goes through the edge nearest to a place: one near the middle of an edge, as at a corner several are as near
 - `ring` ([x, y, z]): the band of faces across the edge nearest to a place, or the edges that it crosses
 - `part` ([x, y, z]): all that hangs together with the face nearest to a place
+- `side` ([x, y, z]): the whole flat or gently curved side that the face nearest to a place is of, up to where it turns: one side of a box, all round a pipe
 - `sharp` (degrees): edges whose faces turn by at least that much
-- `rim` (true): open edges, with a face on one side only
-- `tag` (a name, or a list): faces that were given that name; "new" are those that the change before made
+- `rim` (true, or [x, y, z]): open edges, with a face on one side only; with a place the whole of the rim that is nearest to it
+- `outline` (true): only the edges around the faces that the rest says, not those between them
+- `tag` (a name, or a list): faces that were given that name; "new" are those that the change before made: the end of an extrude or an inset, the strips of a bevel; "around" are the walls that it made around them
 - `mark` (a name): points as strongly as a mark says
 - `material` (a name, or a list): faces of that material
 - `faces` ([0, 4, …]): faces by their numbers
 - `points` ([0, 4, …]): points by their numbers
+- `every` (a whole number): only each second, third … of them, in the order of their numbers, such as every other side of a cylinder
 - `grow` (a whole number): that many rows more round it, or fewer when it is below 0
 - `soft` (metres): points beyond it go along, less and less up to that far
 - `any` ([choice, …]): what one of several choices says
