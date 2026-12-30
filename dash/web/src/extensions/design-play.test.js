@@ -71,6 +71,23 @@ describe('what it shows', () => {
     play.draw()
     expect(frame().getAttribute('src')).toContain('~project-dark/')
   })
+  it('has the page wear the modes that its frame shows, from its first picture on, and tells it of others', async () => {
+    const worn = () => frame().getAttribute('name')
+    expect(worn()).toBe('wears []')
+    await studio.board.change('Modes', 'person', (d) => {
+      d.write('tokens.css', ':root { --gap: 8px; --ink: #111; }\n.dark { --ink: #eee; }\n:root[data-density="compact"] { --gap: 4px; }\n')
+      d.set('home', { modes: { scheme: 'dark' } })
+      d.set('cart', { modes: { density: 'compact', scheme: 'dark' } })
+    })
+    play.draw()
+    key('ArrowRight')
+    expect(JSON.parse(worn().slice(6))).toEqual([{ name: 'class', value: 'dark' }, { name: 'data-density', value: 'compact' }])
+    expect(frame().getAttribute('src')).toContain('~project-dark/')
+    // By a link the page comes from another one: the frame keeps its name, and the page hears what it is to wear.
+    const told = vi.spyOn(play.window, 'postMessage')
+    shows('frames/home.html')
+    expect(told).toHaveBeenLastCalledWith({ forge: 'wear', words: [{ name: 'class', value: 'dark' }] }, '*')
+  })
 })
 
 describe('what the page says', () => {

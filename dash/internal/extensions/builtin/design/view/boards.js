@@ -4,6 +4,7 @@
 import { html, live, nothing, render, repeat } from '../~kit/html.js'
 import { Board, FOLDER, placeOf } from '../doc/board.js'
 import { copyBoard, dropBoard, looksOf, newBoard } from '../doc/begin.js'
+import { shownIn } from '../doc/modes.js'
 import { named } from '../doc/sizes.js'
 import { resolve, tokensOf } from '../doc/tokens.js'
 import { bytesIn } from './files.js'
@@ -96,7 +97,7 @@ export class Boards {
         @mousedown=${(event) => event.button === 1 && event.preventDefault()}
         @auxclick=${(event) => event.button === 1 && this.tab(one.name)}
       >
-        ${one.system && peek ? this.colours(peek) : frame ? html`<design-view style="aspect-ratio: ${frame.width} / ${frame.height}" .what=${{ board: peek, file: frame.file, width: frame.width, height: frame.height, scheme: this.studio.scheme }}></design-view>` : html`<span class="none"><fd-icon name=${one.broken ? 'warning' : one.system ? 'blocks' : 'frame'} size="22"></fd-icon></span>`}
+        ${one.system && peek ? this.colours(peek) : frame ? html`<design-view style="aspect-ratio: ${frame.width} / ${frame.height}" .what=${{ board: peek, file: frame.file, width: frame.width, height: frame.height, ...shownIn(frame, { scheme: this.studio.scheme }) }}></design-view>` : html`<span class="none"><fd-icon name=${one.broken ? 'warning' : one.system ? 'blocks' : 'frame'} size="22"></fd-icon></span>`}
       </button>
       <footer>
         <div><b>${one.title}</b><small>${one.broken ? `board.json does not read: ${one.broken}` : `${one.system ? `${one.title === NAME ? '' : `${NAME} · `}${one.components === 1 ? 'one component' : `${one.components} components`}` : one.frames === 1 ? 'one frame' : `${one.frames} frames`} · ${ago(one.modified)}`}</small></div>

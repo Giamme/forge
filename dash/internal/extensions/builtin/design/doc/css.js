@@ -129,6 +129,7 @@ function meets({ name, from, to, text }, env) {
   const said = /:\s*(.+)$/.exec(text)?.[1]
   if (name === 'orientation') return said === (env.width > env.height ? 'landscape' : 'portrait')
   if (name === 'prefers-color-scheme') return said === undefined || said === (env.scheme ?? 'light')
+  if (name === 'prefers-contrast' && env.modes?.contrast) return said ? said === env.modes.contrast : env.modes.contrast !== 'no-preference'
   if (name === 'prefers-reduced-motion') return said === 'no-preference'
   return typeof matchMedia === 'function' && matchMedia(`(${text})`).matches
 }
@@ -140,7 +141,7 @@ const isMet = (tree, env) => {
   return tree.type ? /^(all|screen)$/.test(tree.type) : meets(tree, env)
 }
 
-// media says whether a media query holds in a frame: env is {width, height, scheme}.
+// media says whether a media query holds in a frame: env is {width, height, scheme, modes}, modes as doc/modes.js has them.
 export const media = (query, env) => isMet(queryOf(query), env)
 
 // supports says whether this browser knows what a condition of @supports asks for, or what an @import does, which may leave out

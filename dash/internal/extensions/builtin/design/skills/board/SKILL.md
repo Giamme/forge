@@ -17,7 +17,7 @@ description: How a Design board is made and changed with its tools. Its frames, 
 A project can have a **design system**, the board `design/system`: tokens and components for every board. `read` says when a
 board uses it, and which components are from there. Use those first. A change of one of them changes it on every board: make
 it when that is what the user wants, and else say so and ask. What should differ on this board alone is a token of the
-board's own by the same name, or a variant.
+board's own by the same name, `set_tokens` with `own: true`, or a variant.
 
 ## A new board, in this order
 

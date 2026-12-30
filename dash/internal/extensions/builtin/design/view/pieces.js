@@ -7,6 +7,7 @@ import { html, nothing, render, repeat } from '../~kit/html.js'
 import { boardShot, frameShot, lightBlob, loaded } from '../ai/look.js'
 import { Board, boardsOf, FOLDER, SYSTEM } from '../doc/board.js'
 import { aboutBoard, aboutFrame, boardIn } from '../doc/goal.js'
+import { shownIn } from '../doc/modes.js'
 import { FrameView } from './frame.js'
 import './preview.js'
 import { Shelf } from './shelf.js'
@@ -39,7 +40,7 @@ const attempt = async (work) => {
 // ---- a picture of a frame
 
 // One that is longer than its card goes on below it, and a shorter one stands in the middle (pieces.css).
-const picture = (board, frame) => html`<design-view style="aspect-ratio: ${frame.width} / ${frame.height}; width: ${frame.height > frame.width ? 48 : 100}%" .what=${{ board, file: frame.file, width: frame.width, height: frame.height, scheme: 'light' }}></design-view>`
+const picture = (board, frame) => html`<design-view style="aspect-ratio: ${frame.width} / ${frame.height}; width: ${frame.height > frame.width ? 48 : 100}%" .what=${{ board, file: frame.file, width: frame.width, height: frame.height, ...shownIn(frame) }}></design-view>`
 
 const card = ({ face, title, note = '', label, press, on = false, more = nothing }) => html`<div class="fd-card" ?data-on=${on}>
   <button type="button" class="face" aria-label=${label} @click=${press}>${face ?? html`<fd-icon name="frame" size="20"></fd-icon>`}</button>

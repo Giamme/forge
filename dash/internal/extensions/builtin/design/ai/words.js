@@ -207,7 +207,7 @@ export function dressOf(view, node, { board = null } = {}) {
 
 // ---- a board
 
-const KINDS = { color: 'colours', gradient: 'gradients and pictures', font: 'typefaces', size: 'text sizes', weight: 'weights', line: 'line heights', space: 'spacing', radius: 'corners', shadow: 'shadows', length: 'lengths', number: 'numbers', time: 'times', other: 'others' }
+const KINDS = { color: 'colours', gradient: 'gradients and pictures', font: 'typefaces', size: 'text sizes', weight: 'weights', line: 'line heights', space: 'spacing', radius: 'corners', shadow: 'shadows', length: 'lengths', number: 'numbers', time: 'times', ease: 'easings', type: 'text styles, used as font: var(--name)', tracking: 'letter spacing', case: 'capitals', border: 'lines', other: 'others' }
 
 const HOW = `How to work on it:
 - Take colours, type, space and corners from the tokens, as var(--name). set_tokens adds what is missing.
@@ -283,8 +283,8 @@ export function overview(board, { open = false, library = null } = {}) {
   lines.push('', components.length ? `Components: ${components.map((one) => `${one.name} (${one.system ? 'design system; ' : ''}${about(one)})`).join(', ')}` : 'No components yet.')
   const tokens = tokensOf(board)
   if (tokens.list.length) {
-    lines.push(`Tokens, in ${tokens.path}${tokens.dark ? ', some with another value in the dark' : ''}:`)
-    for (const [kind, all] of Map.groupBy(tokens.list, (token) => token.kind)) lines.push(`- ${KINDS[kind] ?? kind}: ${all.map((token) => `${token.name} ${clip(token.value, 60)}`).join('; ')}`)
+    lines.push(`Tokens, in ${sheetsSay(tokens)}${tokens.dark ? ', some with another value in the dark' : ''}:`)
+    for (const [kind, all] of Map.groupBy(tokens.list, (token) => token.kind)) lines.push(`- ${KINDS[kind] ?? kind}: ${all.map((token) => `${token.name} ${clip(token.value, 60)}${token.system ? ' (design system)' : ''}${token.outdated ? ' (outdated)' : ''}`).join('; ')}`)
   } else lines.push('No tokens yet: set_tokens makes them.')
   lines.push(...fontsSay(board))
   const pictures = board.assets.filter(({ path }) => /\.(png|jpe?g|webp|gif|svg|avif)$/i.test(path) && !path.split('/').some((part) => /^\.(?!\.$)/.test(part)))
@@ -296,13 +296,16 @@ export function overview(board, { open = false, library = null } = {}) {
   return lines.join('\n')
 }
 
+const sheetsSay = ({ sheets }) => sheets.filter(({ path, root }) => path === root).map(({ path, system }) => `${path}${system ? ' (design system)' : ''}`).join(' and ')
+
 // tokensSay lists the tokens with their use, and the colours that have none. With only, it tells those alone.
 export function tokensSay(board, only = null) {
-  const { path, list, dark } = tokensOf(board)
+  const tokens = tokensOf(board)
+  const { list, dark } = tokens
   if (!list.length) return ['The board has no tokens yet: set_tokens makes them.', ...fontsSay(board)].join('\n')
   const uses = usesOf(board)
-  const lines = [`${count(list.length, 'token')} in ${path}${dark ? `; the second value holds in the dark (${dark === 'media' ? 'prefers-color-scheme' : dark})` : ''}`]
-  const told = (token) => `- ${token.name}: ${token.value}${token.dark ? ` / ${token.dark}` : ''}${uses.get(token.name) ? `, used ${uses.get(token.name) > 1 ? `${uses.get(token.name)} times` : 'once'}` : ', not used'}`
+  const lines = [`${count(list.length, 'token')} in ${sheetsSay(tokens)}${dark ? `; the second value holds in the dark (${dark === 'media' ? 'prefers-color-scheme' : dark})` : ''}`]
+  const told = (token) => `- ${token.name}: ${token.value}${token.dark ? ` / ${token.dark}` : ''}${uses.get(token.name) ? `, used ${uses.get(token.name) > 1 ? `${uses.get(token.name)} times` : 'once'}` : ', not used'}${token.system ? ', of the design system' : ''}${Object.entries(token.modes).map(([mode, value]) => `, ${mode}: ${value}`).join('')}${token.about ? `. ${token.about}` : ''}${token.outdated ? `. Outdated${token.instead ? `: use ${token.instead}` : ''}` : ''}`
   if (only) lines.push(...list.filter((token) => only.includes(token.name)).map(told))
   else for (const [kind, all] of Map.groupBy(list, (token) => token.kind)) lines.push('', `${KINDS[kind] ?? kind}:`, ...all.map(told))
   const fonts = fontsSay(board)

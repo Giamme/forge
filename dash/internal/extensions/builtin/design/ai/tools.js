@@ -30,11 +30,9 @@ import { named, sheetOf } from '../doc/sizes.js'
 import { addCss, settle } from '../doc/style.js'
 import { tellComponent } from '../doc/telling.js'
 import { dropToken, nameColor, renameToken, setToken, tokensOf } from '../doc/tokens.js'
-import { sayAll, spelled } from '../doc/values.js'
 import { canRename, dropVariant, guisesOf, renameVariant } from '../doc/variants.js'
 import { checkFrame } from '../view/check.js'
 import { bytesIn } from '../view/files.js'
-import { rgba } from '../~kit/controls.js'
 import { findIcons, icons } from '../~kit/lucide.js'
 import { change, idleRules, leftOut, linkTokens, mindRules, partsOf, place, strayRules, unknownTokens, valuesOf } from './change.js'
 import { boardShot, frameShot, lightBlob, sheetShot } from './look.js'
@@ -532,7 +530,7 @@ export function toolsOf(desk, { picture, shown }) {
 
     tokens: ({ board }, call) => desk.on(call, board, (sheet) => tokensSay(sheet.board)),
 
-    set_tokens({ board, set: wanting = {}, rename = {}, remove = [], name_colors: colors = {}, fonts: asked = [], title }, call) {
+    set_tokens({ board, set: wanting = {}, rename = {}, remove = [], name_colors: colors = {}, fonts: asked = [], own = false, title }, call) {
       return desk.on(call, board, async (sheet) => {
         const draft = sheet.board.draft()
         const { list } = tokensOf(sheet.board)
@@ -564,16 +562,13 @@ export function toolsOf(desk, { picture, shown }) {
         const families = addFonts(draft, loose)
         for (const word of remove) dropToken(draft, path, name(word))
         for (const [from, to] of newly) renameToken(draft, path, from, to)
-        // A colour is named in all of its spellings: #fff is white, too.
-        const raw = spelled(sheet.board, rgba)
-        for (const [color, to] of Object.entries(colors)) {
-          nameColor(draft, color, now(to))
-          sayAll(draft, raw.filter(({ said }) => said.includes(color.toLowerCase())).flatMap(({ said }) => said), now(to), rgba)
-        }
+        // In all of its spellings: #fff is white, too.
+        for (const [color, to] of Object.entries(colors)) nameColor(draft, color, now(to))
         for (const [word, to] of Object.entries(set)) {
           const { value, dark } = typeof to === 'object' && to ? to : { value: to }
-          if (value !== undefined) setToken(draft, path, now(word), String(value))
-          if (dark !== undefined) setToken(draft, path, now(word), String(dark), 'dark')
+          // One of the design system is changed there, for every board, unless this board is to have its own.
+          if (value !== undefined) setToken(draft, null, now(word), String(value), 'base', { own })
+          if (dark !== undefined) setToken(draft, null, now(word), String(dark), 'dark', { own })
         }
         const what = [n && `set ${count(n, 'token')}`, families.length && `add the font${families.length > 1 ? 's' : ''} ${families.join(', ')}`].filter(Boolean).join(' and ')
         if (!(await sheet.commit(draft, title ?? what.replace(/^./, (first) => first.toUpperCase()), []))) return [wrong, 'Nothing changed: the tokens said this already.'].filter(Boolean).join('\n')
