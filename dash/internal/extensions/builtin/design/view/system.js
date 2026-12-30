@@ -51,7 +51,7 @@ const none = () => []
 export const use = (studio) =>
   step(studio, 'Use the design system', none, useSystem, ({ dropped, kept }) => ({
     title: 'This board uses the design system now',
-    text: [dropped.length ? `${many(dropped.length, 'token is', 'tokens are')} the same there and followed.` : '', kept.length ? `${many(kept.length, 'token says', 'tokens say')} something else here and ${kept.length === 1 ? 'stays' : 'stay'} this board’s own.` : ''].filter(Boolean).join(' ') || 'Its components are among the assets.',
+    text: [dropped.length ? `${many(dropped.length, 'token', 'tokens')} said the same here and ${dropped.length === 1 ? 'comes' : 'come'} from there now.` : '', kept.length ? `${many(kept.length, 'token says', 'tokens say')} something else here and ${kept.length === 1 ? 'stays' : 'stay'} this board’s own.` : ''].filter(Boolean).join(' ') || 'Its components are among the assets.',
   }))
 
 // make has the design system begin as how the open board looks.

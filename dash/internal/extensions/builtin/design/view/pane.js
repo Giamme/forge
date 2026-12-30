@@ -119,7 +119,7 @@ export class Pane {
       <div class="fd-scroll">
         <section class="fd-section">
           <textarea class="note fd-words" rows="2" maxlength="2000" aria-label="What the board is about" placeholder="What it designs, and for whom. Your AI reads this first." ?readonly=${readOnly} .value=${typing(board.data.about, board.name)} @change=${set('about', 'Say what the board is about')}></textarea>
-          <p class="fd-caption">${[count(board.frames.length, 'frame', 'frames'), count(componentsOf(board).length, 'component', 'components'), count(studio.tokens.list.length, 'token', 'tokens'), ...(notes ? [count(notes, 'open note', 'open notes')] : [])].join(', ')}</p>
+          <p class="fd-caption">${[...(board.isBare ? [] : [count(board.frames.length, 'frame', 'frames')]), count(componentsOf(board).length, 'component', 'components'), count(studio.tokens.list.length, 'token', 'tokens'), ...(notes ? [count(notes, 'open note', 'open notes')] : [])].join(', ')}</p>
           <div class="ways">
             <button type="button" class="fd-key" ?disabled=${readOnly || !board.frames.length} @click=${() => this.run()}><fd-icon name="rocket" size="14"></fd-icon>Start a run from it</button>
             <button type="button" class="fd-key" @click=${() => studio.attempt(() => studio.bridge.chat.open({ chat: 'designer' }))}><fd-icon name="sparkles" size="14"></fd-icon>Ask the Designer</button>

@@ -96,10 +96,10 @@ function dropSame(draft, path, theirs) {
 // drop takes some declarations out of a sheet, and the rules that say nothing by that, but for the first of the tokens: the
 // next one goes there.
 function drop(draft, path, isMeant) {
-  for (;;) {
+  for (let any = false; ; any = true) {
     const text = draft.text(path)
     const found = saysIn(css.parse(text).items).find(isMeant)
-    if (!found) return
+    if (!found) return any && closeUp(draft, path)
     const { rule } = found
     const isLast = rule.items.length === 1
     const isBase = !rule.parent && isGround(rule.selector) && found.decl.name.startsWith('--')
@@ -111,6 +111,14 @@ function drop(draft, path, isMeant) {
     while (gone.parent?.items.length === 1) gone = gone.parent
     draft.edit(path, css.dropBlock(text, gone))
   }
+}
+
+// closeUp takes out the empty lines that a drop leaves where groups of tokens stood.
+function closeUp(draft, path) {
+  const text = draft.text(path)
+  const gaps = (body) => body.replace(/^\n(?:[ \t]*\n)+/, '\n').replace(/\n(?:[ \t]*\n)+([ \t]*)$/, '\n$1').replace(/\n(?:[ \t]*\n){2,}/g, '\n\n')
+  const edits = css.parse(text).items.filter((item) => item.kind === 'rule' && isGround(item.selector)).map(({ open, close }) => ({ start: open, end: close, text: gaps(text.slice(open, close)) }))
+  draft.edit(path, edits.filter(({ start, end, text: said }) => said !== text.slice(start, end)))
 }
 
 // bringTokens has the design system say some tokens of the board that it does not know, in the places where the board says them,

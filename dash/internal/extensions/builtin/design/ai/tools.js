@@ -299,7 +299,7 @@ export function toolsOf(desk, { picture, shown }) {
           const made = wantedComponent(now, component)
           component = made.name
           if (!fits(now, component, one.file)) throw new Error('A component cannot stand in itself.')
-          html = markupOf(made)
+          html = markupOf(made, one.file, now)
         }
         const as = variant === undefined ? [] : wanted(now, component, variant)
         const { html: whole, lost } = await drawn(html)

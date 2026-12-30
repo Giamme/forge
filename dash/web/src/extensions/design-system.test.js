@@ -1,7 +1,7 @@
 // The project's design system, and the boards that use it: one document over two folders, and what goes from one to the other.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Board, boardsOf, SHARED, SYSTEM } from '../../../internal/extensions/builtin/design/doc/board.js'
-import { componentOf, componentsOf, copiesOf, dropComponent, fits, refreshAll, renameComponent } from '../../../internal/extensions/builtin/design/doc/components.js'
+import { componentOf, componentsOf, copiesOf, dropComponent, fits, markupOf, refreshAll, renameComponent } from '../../../internal/extensions/builtin/design/doc/components.js'
 import { addFrame, addressOf, within } from '../../../internal/extensions/builtin/design/doc/edit.js'
 import { markIn } from '../../../internal/extensions/builtin/design/doc/home.js'
 import { setAttr, texts } from '../../../internal/extensions/builtin/design/doc/markup.js'
@@ -204,7 +204,7 @@ describe('the design system on the canvas', () => {
 })
 
 describe('coming to use it', () => {
-  const TOKENS = ':root {\n  --accent: #2f5fd0;\n  --paper: #ffffff;\n  --ink: #222222;\n}\n\nbody {\n  margin: 0;\n}\n'
+  const TOKENS = ':root {\n  --accent: #2f5fd0;\n\n  --paper: #ffffff;\n  --ink: #222222;\n}\n\nbody {\n  margin: 0;\n}\n'
   const OLD = {
     'design/boards/old/board.json': board('old'),
     'design/boards/old/tokens.css': TOKENS,
@@ -302,7 +302,11 @@ describe('coming to use it', () => {
   it('begins with the first component where there is none, and refuses one that it has', async () => {
     files(OLD)
     const old = await open('old')
+    // A frame that shows its page goes on to.
+    await change(old, 'Show', (draft) => draft.addFrame({ id: 'component-tile', file: 'components/tile.html', x: 900, y: 0, width: 80, height: 40 }))
     await old.meetSystem(() => change(old, 'Move', (draft) => toSystem(draft, 'tile')))
+    expect(old.problem).toBe('')
+    expect(old.frame('component-tile').file).toBe(`${SHARED}components/tile.html`)
     expect(JSON.parse(say('system/board.json')).kind).toBe('system')
     expect(say('system/components.css')).toBe('.tile {\n  padding: 8px;\n}\n')
     expect(JSON.parse(say('boards/old/board.json')).system).toBe(true)
@@ -323,5 +327,33 @@ describe('coming to use it', () => {
     const cart = await open('cart')
     await change(cart, 'Quiet', relabel('quiet'))
     expect(say('boards/shop/frames/home.html')).not.toContain('data-kind')
+  })
+
+  it('says where the system has its pictures on every page with a copy', async () => {
+    const PART = '<div class="logo"><img src="../assets/logo.svg" alt="" /></div>'
+    files({ ...SYSTEM_FILES, 'design/system/components/logo.html': page(OWN, PART), ...uses('shop', PART.replace('<div', '<div data-component="logo"').replace('../assets', '../../../system/assets')) })
+    const shop = await open('shop')
+    expect(markupOf(componentOf(shop, 'logo'))).toContain('src="../../../system/assets/logo.svg"')
+    const at = (draft, path, words, text) => draft.edit(path, [{ start: draft.text(path).indexOf(words), end: draft.text(path).indexOf(words) + words.length, text }])
+    await change(shop, 'Words', (draft) => at(draft, `${SHARED}components/logo.html`, '</div>', '<b>Tea</b></div>'))
+    expect(say('boards/shop/frames/home.html')).toContain('src="../../../system/assets/logo.svg" alt="" /><b>Tea</b>')
+    await change(await open(SYSTEM), 'Alt', (draft) => at(draft, 'components/logo.html', 'alt=""', 'alt="Tea"'))
+    expect(say('boards/shop/frames/home.html')).toContain('src="../../../system/assets/logo.svg" alt="Tea"')
+  })
+
+  it('keeps its own component within a copy of one of the system that changes there', async () => {
+    const CARD = `<div class="card"><b>Tea</b>${COPY}</div>`
+    files({ ...SYSTEM_FILES, 'design/system/components/card.html': page(OWN, CARD), ...uses('shop', CARD.replace('class="card"', 'class="card" data-component="card"')) })
+    const shop = await open('shop')
+    await change(shop, 'Its own', (draft) => toBoard(draft, 'button'))
+    const system = await open(SYSTEM)
+    await change(system, 'Wide', (draft) => {
+      const one = componentOf(draft, 'card')
+      draft.edit(one.file, setAttr(one.page.text, one.node, 'data-size', 'wide'))
+    })
+    await shop.follow()
+    expect(say('boards/shop/frames/home.html')).toContain('data-size="wide"')
+    expect(say('boards/shop/frames/home.html')).toContain('<a class="button-2" data-component="button">Pay</a>')
+    expect(say('system/components/card.html')).toContain('class="button"')
   })
 })

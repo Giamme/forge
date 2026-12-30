@@ -19,11 +19,11 @@ export async function onOthers(bridge, from, work) {
   }
 }
 
-// partIn is a component by the text of its page, as home.js says it; null where there is none.
+// partIn is a component of the design system by the text of its page, as home.js says it; null where there is none.
 function partIn(name, text) {
   const page = text === null ? null : Page.of(text)
   const node = page && rootOf(page)
-  return node ? { name, page, node } : null
+  return node ? { name, file: SHARED + fileOf(name), page, node } : null
 }
 const bodyOf = ({ page, node }) => outer(page.text, node)
 
@@ -66,7 +66,7 @@ async function bringAll(bridge, from, changes) {
     for (const { name, was, now } of matters) {
       // The copies on a board that has one of that name itself are of that one.
       const copies = draft.text(fileOf(name)) === null ? copiesOn(draft, name, (file) => !isShared(file)) : []
-      if (now) catchUp(draft, copies, SHARED + fileOf(name), markupOf(now), () => markupOf(was))
+      if (now) catchUp(draft, copies, () => now, () => was)
       else for (const copy of copies) call(draft, copy, names.get(name))
     }
   })

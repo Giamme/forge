@@ -2,6 +2,7 @@
 // in its body, and what dresses it in components.css. A frame has copies of it: elements that say which one
 // they are (data-component). When the component changes, its copies follow and keep what is their own: their
 // words, pictures, links, and what was styled on them. The design system's components are the same (home.js).
+import { inHtml, leads } from './addresses.js'
 import * as css from './css.js'
 import { isShared, slug } from './board.js'
 import { written } from './dress.js'
@@ -29,13 +30,30 @@ export const calledFrame = (frame) => goesBy(frame) ?? (frame.title || frame.id)
 
 const nodesOf = (page) => [...walk(page.body)].filter((node) => node.type === 'element')
 
-// markupOf is the HTML of a component for a copy, with its name on it. What is locked in the component is not in
-// its copies: each has locks of its own. Nor is where the component stands in its page, but that things may be placed in it.
-export function markupOf(one) {
-  const copy = Page.of(unlocked(outer(one.page.text, one.node)))
+// markupOf is the HTML of a component for a copy on a page, a file, with its name on it. What is locked in the component is not
+// in its copies: each has locks of its own. Nor is where the component stands in its page, but that things may be placed in it.
+// from is the board that the page is on, for what the component is made of: that is there what its names mean there.
+export function markupOf(one, file = 'frames/any.html', from = null) {
+  const isAway = isShared(one.file) && !isShared(file)
+  const html = unlocked(outer(one.page.text, one.node))
+  const copy = Page.of(isAway ? inHtml(html, leads(one.file, file)) : html)
   const style = saysIn(one.node).filter(([name, to]) => !isSpot(name, to))
   const [root] = elements(copy.root)
-  return copy.edit([...setAttr(copy.text, root, 'data-component', one.name), ...setAttr(copy.text, root, 'style', asStyle(style))]).text
+  const made = copy.edit([...setAttr(copy.text, root, 'data-component', one.name), ...setAttr(copy.text, root, 'style', asStyle(style))])
+  return (isAway && from ? withOwn(made, one, file, from) : made).text
+}
+
+// withOwn gives a component of the design system that is made of others those of the board in their place, where the board has
+// one of the same name itself.
+function withOwn(page, one, file, from) {
+  let made = page
+  const [root] = elements(made.root)
+  for (const { key } of [...walk(root)].filter((node) => node !== root && node.type === 'element' && value(node, 'data-component') !== null)) {
+    const node = made.node(key)
+    const [mine, theirs] = node ? [file, one.file].map((by) => componentOf(from, value(node, 'data-component'), by)) : []
+    if (mine && theirs && mine.file !== theirs.file) made = made.edit(replace(made.text, node, follow(markupOf(mine, file, from), markupOf(theirs, file), made, node)))
+  }
+  return made
 }
 
 // saysIn is what an element's style says, [name, value] of each, and asStyle is that as an attribute, null for nothing.
@@ -127,7 +145,7 @@ export function become(draft, file, key, name, was) {
   const now = draft.page(file)
   const node = now.node(key)
   const one = componentOf(draft, name, file)
-  draft.edit(file, replace(now.text, node, follow(markupOf(one), was, now, node)))
+  draft.edit(file, replace(now.text, node, follow(markupOf(one, file, draft), was, now, node)))
   linkSheet(draft, file, homeOf(one.file))
 }
 
@@ -137,31 +155,31 @@ export function become(draft, file, key, name, was) {
 export function refresh(draft, name, of = fileOf(name, draft)) {
   const one = componentOf(draft, name, of)
   if (!one) return 0
-  const markup = markupOf(one)
-  const before = new Map() // where a copy stands: in the design system or not -> what its component was made of
-  const wasIn = (file) => {
-    const by = isShared(file) ? file : ''
-    if (!before.has(by)) before.set(by, componentOf(draft.board, name, by))
-    return before.get(by)
-  }
-  return catchUp(draft, copiesOf(draft, name, one.file), one.file, markup, (file) => wasIn(file) && markupOf(wasIn(file)))
+  return catchUp(draft, copiesOf(draft, name, one.file), () => one, (file) => componentOf(draft.board, name, file))
 }
 
-// catchUp has copies follow a component of that page, which is made of a markup now and was of another before, by wasIn(file),
-// and answers how many said something else. One that was not there before, or not under this name, has its copies as they were
+// catchUp has copies follow a component: now(file) and was(file) are what it is for a page of the board, and what it was before.
+// It answers how many said something else. One that was not there before, or not under this name, has its copies as they were
 // just made.
-export function catchUp(draft, copies, page, markup, wasIn) {
+export function catchUp(draft, copies, now, was) {
   let n = 0
+  const folders = new Map() // where a page is says how it calls the files that the component shows -> [the markup, what it was]
+  const markups = (file) => {
+    const folder = file.replace(/[^/]*$/, '')
+    const old = folders.has(folder) ? null : was(file)
+    if (!folders.has(folder)) folders.set(folder, [markupOf(now(file), file, draft), old && markupOf(old, file, draft.board)])
+    return folders.get(folder)
+  }
   for (const { file, key } of copies) {
-    const was = wasIn(file)
-    const now = draft.page(file)
-    const copy = now.node(key)
+    const [markup, was] = markups(file)
+    const page = draft.page(file)
+    const copy = page.node(key)
     // What changed is only of its own page.
     if (!copy || !was || was === markup) continue
-    const next = follow(markup, was, now, copy)
-    if (next === outer(now.text, copy)) continue
-    draft.edit(file, replace(now.text, copy, next))
-    linkSheet(draft, file, homeOf(page))
+    const next = follow(markup, was, page, copy)
+    if (next === outer(page.text, copy)) continue
+    draft.edit(file, replace(page.text, copy, next))
+    linkSheet(draft, file, homeOf(now(file).file))
     n++
   }
   return n
@@ -202,7 +220,7 @@ export function reset(draft, file, key) {
   const node = now.node(key)
   const one = componentOf(draft, value(node, 'data-component'), file)
   if (!one) throw new Error('Its component is not on the board any more')
-  let made = Page.of(markupOf(one))
+  let made = Page.of(markupOf(one, file, draft))
   const place = saysIn(node).filter(([name]) => PLACE.test(name))
   if (place.length) made = made.edit(setAttr(made.text, elements(made.root)[0], 'style', asStyle(place)))
   const { attributes, words } = guiseIn(node, variantsOf(draft, one.name))

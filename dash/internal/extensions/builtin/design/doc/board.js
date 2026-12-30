@@ -975,7 +975,7 @@ function readBoard(text) {
     return { data: { name: '', frames: [] }, problem: isTorn(text) ? 'board.json has a merge conflict in it: once it is settled, the board shows again' : `board.json does not read: ${error.message}` }
   }
   if (!data || typeof data !== 'object' || !Array.isArray(data.frames)) return { data: { name: '', frames: [] }, problem: 'board.json has no list of frames' }
-  const fine = (f) => typeof f?.id === 'string' && FRAME.test(f.file ?? '') && !f.file.split('/').some((part) => !part || part.startsWith('.')) && ['x', 'y', 'width', 'height'].every((k) => Number.isFinite(f[k]))
+  const fine = (f) => typeof f?.id === 'string' && FRAME.test(f.file ?? '') && !f.file.replace(SHARED, '').split('/').some((part) => !part || part.startsWith('.')) && ['x', 'y', 'width', 'height'].every((k) => Number.isFinite(f[k]))
   const bad = data.frames.filter((f) => !fine(f))
   return { data: { ...data, frames: data.frames.filter(fine) }, problem: bad.length ? `board.json: the frame ${JSON.stringify(bad[0]?.id ?? bad[0])} needs an id, a file in frames/ or components/ and x, y, width and height` : '' }
 }
