@@ -12,7 +12,7 @@ export const declText = (decl) => `${decl.name}: ${saysOf(decl)};`
 const declsKey = (decls) => decls.map((decl) => plain(declText(decl))).join(' ')
 
 // ruleOf is a rule by itself: {kind: 'rule', wraps, selectors, decls, in}. wraps are the conditions around it, outermost first,
-// and in is a set of the views that have it.
+// and in is a set of the views that have it. One that was read has its item, by which it is found in its sheet.
 export const ruleOf = (selectors, decls, wraps = [], from = new Set()) => ({ kind: 'rule', wraps, selectors, decls, in: from })
 
 // rulesIn reads a stylesheet into such rules, in its order. What is no rule for elements, as @font-face and @keyframes, comes
@@ -24,9 +24,9 @@ export function rulesIn(text, view = null) {
     for (const item of items) {
       if (item.kind === 'rule') {
         const decls = item.items.filter(({ kind }) => kind === 'decl').map(({ name, value, important }) => ({ name, value, important }))
-        if (decls.length) list.push(ruleOf(css.split(item.selector), decls, wraps, from()))
+        if (decls.length) list.push({ ...ruleOf(css.split(item.selector), decls, wraps, from()), item })
       } else if (item.kind === 'at' && item.items && /^(media|supports|container|layer|scope|starting-style)$/.test(item.name)) look(item.items, [...wraps, plain(`@${item.name} ${item.prelude}`)])
-      else if (item.kind === 'at') list.push({ kind: 'at', name: item.name, prelude: item.prelude, wraps, text: css.moved(text, item), in: from() })
+      else if (item.kind === 'at') list.push({ kind: 'at', name: item.name, prelude: item.prelude, wraps, text: css.moved(text, item), in: from(), item })
     }
   }
   look(css.parse(text).items, [])
@@ -68,6 +68,14 @@ function keyOf(rule) {
   }
   return keys.get(rule)
 }
+
+// signOf is what a rule speaks of, whatever it says: its conditions and its selectors.
+export const signOf = (rule) => {
+  const { wraps, selectors, all } = keyOf(rule)
+  return `${wraps} { ${selectors ?? all}`
+}
+// isSaying says that two rules say the same of the same.
+export const isSaying = (a, b) => near(a, b) === SAME
 
 const clashes = (a, b) => a.decls.some((one) => {
   // Of several words for one thing the last holds: each may be there for another browser.
