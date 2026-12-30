@@ -372,6 +372,52 @@ describe('the objects of a scene', () => {
     expect(coats.missing(scene)).toEqual([{ name: 'Sign', why: 'art/a.png is not there' }])
   })
 
+  it('in the live view first show in the colour they will have, then a small texture, then the whole one', async () => {
+    const scene = sceneOf([{ name: 'A', shape: 'box', material: 'R' }], { materials: { R: { layers: [{ kind: 'fill', color: '#ff0000' }, { kind: 'speckle' }] } } })
+    const builder = await built(scene)
+    const brush = new Brush()
+    const sizes = []
+    const waits = []
+    const make = (_, order) => new Promise((done) => waits.push(() => (sizes.push(order.size), done(brush.make(order)))))
+    const changed = vi.fn()
+    const coats = new Coats(builder, { bytesOf: null, make, changed, quick: true })
+    const now = () => coats.of(scene.objects[0], builder.of(scene.objects[0], scene), 'R', scene).worn[0].look
+    expect(now()).toEqual({ color: '#ff0000' })
+    await vi.waitFor(() => expect(waits.length).toBe(2))
+    waits[0]()
+    await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(1))
+    expect(now().baked.colour.size).toBe(256)
+    waits[1]()
+    await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(2))
+    expect(now().baked.colour.size).toBe(1024)
+    expect(sizes).toEqual([256, 1024])
+    // While the next one is made, the one before shows.
+    const next = { ...scene, objects: [{ ...scene.objects[0], paint: readPaint('rust') }] }
+    expect(coats.of(next.objects[0], builder.of(next.objects[0], next), 'R', next).worn[0].look.baked.colour.size).toBe(1024)
+  })
+
+  it('have their forms and what holds on to bones for each corner that the texture needs', async () => {
+    const leg = { name: 'Leg', shape: 'cylinder', radius: 0.2, height: 1, forms: { bent: { modifiers: [{ kind: 'noise', amount: 0.05, size: 0.4, seed: 2 }] } }, paint: { size: 256, layers: [{ kind: 'wood' }] }, modifiers: [{ kind: 'subdivide', times: 1 }, { kind: 'noise', amount: 0.02, size: 0.2 }] }
+    const scene = sceneOf([leg])
+    const builder = await built(scene)
+    const bare = builder.of(scene.objects[0], scene)
+    const many = bare.mesh.positions.length / 3
+    // Each corner says its number, as what it holds on to.
+    bare.skin = { bones: ['Hip'], joints: Uint16Array.from({ length: many * 4 }, (_, i) => Math.floor(i / 4)), weights: new Float32Array(many * 4).fill(0.25) }
+    const brush = new Brush()
+    const coats = new Coats(builder, { bytesOf: async () => null, make: async (_, order) => brush.make(order) })
+    await coats.ready(scene)
+    const { mesh, forms, skin } = coats.of(scene.objects[0], bare, null, scene)
+    const count = mesh.positions.length / 3
+    expect(count).toBeGreaterThan(many)
+    expect([forms.bent.positions.length, forms.bent.normals.length, skin.joints.length, skin.weights.length]).toEqual([count * 3, count * 3, count * 4, count * 4])
+    for (const i of [0, count >> 1, count - 1]) {
+      const was = skin.joints[i * 4]
+      expect([...mesh.positions.subarray(i * 3, i * 3 + 3)]).toEqual([...bare.mesh.positions.subarray(was * 3, was * 3 + 3)])
+      expect([...forms.bent.positions.subarray(i * 3, i * 3 + 3)]).toEqual([...bare.forms.bent.positions.subarray(was * 3, was * 3 + 3)])
+    }
+  })
+
   it('all ready materials read, and those with a texture show each of their layers somewhere or are made for edges', async () => {
     for (const [name, look] of Object.entries(READY)) {
       const { scene, problems } = readScene(JSON.stringify({ forge_model: 1, objects: [], materials: { [name]: look } }))
