@@ -58,7 +58,7 @@ export function slots(canvas) {
     const spot = canvas.screen({ ...box, x: box.x + frame.x, y: box.y + frame.y })
     const item = { frame: frame.id, key: node.key }
     const pick = (event) => (event.stopPropagation(), studio.pick([item]))
-    const has = spot.width >= ROOM.width && spot.height >= ROOM.height
+    const has = spot.width >= ROOM.width && spot.height >= ROOM.height && !studio.isPicked(item) // its size stands there then
     return html`<button type="button" class="slot" ?data-on=${studio.isPicked(item)} aria-label=${`Put something here: ${value(node, 'data-slot')}`} data-tip=${has ? nothing : 'Put something here'} style="transform: translate(${spot.x}px, ${spot.y}px); width: ${spot.width}px; height: ${spot.height}px" @pointerdown=${(event) => event.stopPropagation()} @click=${pick}>${has ? 'Put something here' : ''}</button>`
   })
 }

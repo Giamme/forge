@@ -128,7 +128,7 @@ export function mergeComponents(draft, name, into) {
   for (const { file, key } of copiesOf(draft, name).reverse()) {
     if (!draft.page(file).node(key)) continue
     if (!fits(draft, into, file)) throw new Error(`${into} is made of ${name}: it cannot stand in its place there`)
-    left.push(...swapCopy(draft, file, key, into).map((it) => ({ ...it, component: into, file })))
+    left.unshift(...swapCopy(draft, file, key, into).map((it) => ({ ...it, component: into, file })))
   }
   dropComponent(draft, name)
   return left

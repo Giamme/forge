@@ -90,7 +90,7 @@ describe('a slot', () => {
     const root = find(shop.page('components/card.html').root, (node) => value(node, 'class') === 'card-body')
     await change((draft) => setSlot(draft, 'components/card.html', root.key, 'content'))
     expect(html('one')).toMatch(/data-slot="content">\s*<p id="own">Green tea<\/p>/)
-    expect(await edit('card', /<div.*<\/div>/, '')).toEqual(['“Deep”', '“Green tea”', '“Buy”', '“In it”'])
+    expect(await edit('card', /<div.*<\/div>/, '')).toEqual(['“Green tea”', '“Buy”', '“In it”', '“Deep”'])
   })
 
   it('stays through a reset, and another component in the place of this one', async () => {

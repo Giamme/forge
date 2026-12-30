@@ -563,17 +563,17 @@
   place-items: center;
   overflow: hidden;
   padding: 0;
-  border: 1px dashed var(--fd-route);
+  border: 1px dashed var(--pick);
   border-radius: 3px;
-  background: color-mix(in srgb, var(--fd-route) 10%, transparent);
-  color: var(--fd-route);
+  background: color-mix(in srgb, var(--pick) 10%, transparent);
+  color: var(--pick);
   font: 11px / 1.2 var(--fd-font-sans);
   white-space: nowrap;
   cursor: var(--fd-hand, pointer);
   pointer-events: auto;
 }
 .slot:is(:hover, :focus-visible, [data-on]) {
-  background: color-mix(in srgb, var(--fd-route) 20%, transparent);
+  background: color-mix(in srgb, var(--pick) 20%, transparent);
 }
 .hint > p {
   max-width: 240px;

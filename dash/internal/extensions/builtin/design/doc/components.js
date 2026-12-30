@@ -57,7 +57,8 @@ function keeps(draft, name, component, file, key) {
   const now = draft.page(file)
   const node = now.node(key)
   const { html, lost } = kept(component, now, node)
-  if (lost.length) (draft.lost ??= []).push(...lost.map((one) => ({ ...one, component: name, file })))
+  // The last copy comes first (refresh).
+  if (lost.length) draft.lost = [...lost.map((one) => ({ ...one, component: name, file })), ...lostIn(draft)]
   if (html === outer(now.text, node)) return false
   draft.edit(file, replace(now.text, node, html))
   linkSheet(draft, file, sheetFor(componentOf(draft, name).file))

@@ -57,7 +57,27 @@ An icon is said by its name, `<svg data-icon="truck">`: the tools draw its lines
 list (`doc/alike.js`), is picked together with Ctrl Alt A, and becomes copies of one component together.
 
 A component is a page with one element. When it changes, `refresh` in `doc/components.js` brings its markup to the copies,
-which keep what is their own. What it looks like stands in `components.css`, which every page with a copy links:
+which keep what is their own (`kept` in `doc/keeping.js`): the component is written anew for a copy, and what the copy says
+otherwise than the component did finds its place there. `doc/twins.js` pairs the elements, and the words, of two versions of a
+thing by what they have in common, wherever they went, and `doc/says.js` lists what a thing says. A list gets as many rows
+first as the copy has. What has no place is in the draft (`lostIn`), and `view/lost.js` or an AI's tool tells it. What
+dresses a copy that is detached goes to its page under classes of its own (`doc/apart.js`), for nothing to reach it.
+
+A slot, `data-slot="content"` (`doc/slots.js`), is a place in a component whose content is the copy's alone: everything that
+compares a copy with its component looks past it. `isGiven` says whether an element of a page is what a component gives it, and
+so nothing to put things beside; `view/slots.js` has what is let go over a copy go into its slot, and draws an empty one.
+
+`doc/copy.js` puts a copy beside its component (`besideOf`), and two things read that. `doc/properties.js` lists what can be set
+of a copy, as the markup and the rules say it, under the names that `components.json` (`doc/contract.js`) gives them, and sets
+one as an edit by hand would; `followElements` keeps those names on their elements when the component changes.
+`doc/differs.js` lists what a copy says otherwise, each with how to give it up and how to give it to the component. The pane
+of a copy is `view/filling.js`, that of a component `view/about.js`; `doc/telling.js` says a component in plain text.
+
+`doc/ready.js` makes a component of no element of a page: an empty box, or a ready part of `view/parts.js`, whose styles become
+rules. `doc/suggest.js` finds what would make good components (`suggestions`): things of one structure whose classes say that
+they are one, on all frames, without drawing any; `makeOfAll` in `doc/making.js` makes one of such a group.
+
+What a component looks like stands in `components.css`, which every page with a copy links:
 `doc/home.js` knows a component's rules by its *mark*, a class of its outer element that nothing else wears, and
 `doc/style.js` puts what its page is given there, held to that mark where a selector would find more. A variant is
 nothing but rules for it that ask for something more, `.button[data-kind="quiet"]`, and a copy that wears the same
@@ -124,10 +144,11 @@ writer likes: `view/letters.js` asks the browser, `doc/faces.js` writes. Bold an
 into the page with what was typed. A colour and a link are steps of the board: the writing ends for one and goes on with
 the same words chosen, so Ctrl Z takes it back from within the words. Where an element puts what is in it in a row, such as
 a button with an icon, its words go into one `<span>` as soon as some of them have a face, else each piece would be a thing
-of that row; `follow` in `doc/components.js` and `say` in `ai/change.js` know such a `<span>` for the words it holds.
+of that row; `asWords` in `doc/keeping.js` and `say` in `ai/change.js` know such a `<span>` for the words it holds.
 
-`doc/swap.js` puts another icon in the place of one, or a copy of another component in the place of a copy: `saysOf` lists
-what a copy says, `pair` finds each thing its place in the other one, and what has none is answered, for an AI to be told.
+`doc/swap.js` puts another icon in the place of one, or a copy of another component in the place of a copy: `saysOf`
+(`doc/says.js`) lists what a copy says, `pair` finds each thing its place in the other one, and what has none is answered, to be
+told. A slot of the same name takes over what was in it. `mergeComponents` does so for all copies of one.
 `view/swap.js` is the panel. What it shows of a thing that is pointed at is a draft (`studio.preview`), so nothing is
 written before a press.
 

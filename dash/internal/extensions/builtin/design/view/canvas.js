@@ -484,8 +484,8 @@ export class Canvas {
         ${studio.rulers ? guides(this, frames) : nothing}
         ${gesture || editing || !studio.over || studio.isPicked(studio.over) ? nothing : this.outline(studio.over, 'hover')}
         ${repeat(studio.marks, (mark) => mark.id, (mark) => this.mark(mark))}
-        ${gesture?.carries || editing || studio.readOnly ? nothing : slots(this)}
         ${editing || this.chosen.at ? this.outline(editing ?? this.chosen.at, 'words') : this.picks()}
+        ${gesture || editing || studio.readOnly ? nothing : slots(this)}
         ${gesture ? this.guides(gesture) : this.alt ? this.distances() : nothing}
         ${this.notes(frames)}
         ${gesture || editing ? nothing : frames.map((frame) => this.hint(frame))}
