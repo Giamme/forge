@@ -13,7 +13,7 @@ import { classes, cut, elements, insert, setAttr, unit, value, walk } from './ma
 import { isTighter, limitOf, sameLimit } from './reach.js'
 import { classesIn, classNamed, classText, classWords, isPlainName, stateIn } from './selector.js'
 import { paints, tokensOf } from './tokens.js'
-import { isUtility, nameFor, wordFor } from './utility.js'
+import { catalogue, isUtility, nameFor, wordFor } from './utility.js'
 import { asBase, elsewhere, forEverySize, heavier, offTag, setWithin, tiers, widened } from './within.js'
 
 export { selectorOf }
@@ -645,7 +645,10 @@ export function ownRule(draft, view, key, values, { name = null, state = null, r
   const isPlain = ({ sheet, selector }) => (sheet.path ? /^[^,:&]+$/ : /^\.(?:[\w-]|\\.)+$/).test(selector)
   const unlike = (part ? rulesOf(Object.create(view, { part: { value: null } }), key) : rules).findLast((entry) => entry.own && !entry.inline && !entry.state && isPlain(entry))
   const node = view.page.node(key)
-  const base = unlike?.selector ?? classText(isMade(view, key) ? marked(draft, nameIn(view.file)) : nameOwn(draft, view.file, key, wordFor(view, classes(node), node.tag, name ?? nameFor(view, classes(node)) ?? node.tag)))
+  // For a state or a part of it, a class that only this one wears and that has a rule for another one of them.
+  const isOwn = passing && !unlike ? ownIn(view, view.el(key)) : null
+  const its = isOwn && classes(node).find((one) => catalogue(view).get(one)?.says.some(({ sheet, sayer }) => isOwn(sheet, sayer.selector, sayer)) && view.root.querySelectorAll(classText(one)).length === 1)
+  const base = unlike?.selector ?? classText(isMade(view, key) ? marked(draft, nameIn(view.file)) : its || nameOwn(draft, view.file, key, wordFor(view, classes(node), node.tag, name ?? nameFor(view, classes(node)) ?? node.tag)))
   // The tag would win over it in any state: what it says of that goes to a rule for the element as it is.
   const inline = state && rules.find((entry) => entry.inline)
   const onTag = inline ? Object.keys(values).filter((one) => sets(inline.rule, one)) : []

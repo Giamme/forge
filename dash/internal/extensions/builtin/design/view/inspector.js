@@ -220,8 +220,8 @@ export class Inspector {
         studio.held = null
         studio.draw()
       }}></fd-select>
-      <fd-select label="In which state, or which part of it" ?disabled=${studio.readOnly} .options=${this.states(items)} .value=${live(`${studio.part ?? ''} ${studio.state ?? ''}`)} @change=${({ detail }) => {
-        const [part, state] = detail.value.split(' ')
+      <fd-select label="In which state, or which part of it" ?disabled=${studio.readOnly} .options=${this.states(items)} .value=${live(`${studio.part ?? ''}|${studio.state ?? ''}`)} @change=${({ detail }) => {
+        const [part, state] = detail.value.split('|')
         studio.setPart(part || null)
         studio.setState(state || null)
       }}></fd-select>
@@ -235,8 +235,8 @@ export class Inspector {
   states(items) {
     const { part: now } = this.studio
     const drawn = new Set(items.flatMap(({ view, key }) => view.drawnParts?.(key) ?? []))
-    const of = (part, group, as = (title) => title) => STATES.map(({ value: state, title }) => ({ value: `${part ?? ''} ${state}`, title: as(title, state), group }))
-    const parts = PARTS.flatMap(({ value: part, title }) => (part === now ? of(part, title, (word, state) => (state ? `${title}, ${lower(word)}` : title)) : [{ value: `${part} `, title, group: drawn.has(part) ? 'Drawn with it' : 'What can be drawn with it' }]))
+    const of = (part, group, as = (title) => title) => STATES.map(({ value: state, title }) => ({ value: `${part ?? ''}|${state}`, title: as(title, state), group }))
+    const parts = PARTS.flatMap(({ value: part, title }) => (part === now ? of(part, title, (word, state) => (state ? `${title}, ${lower(word)}` : title)) : [{ value: `${part}|`, title, group: drawn.has(part) ? 'Drawn with it' : 'What can be drawn with it' }]))
     return [...of(null, 'In a state'), ...parts]
   }
 

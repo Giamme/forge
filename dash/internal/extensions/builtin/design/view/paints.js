@@ -8,6 +8,7 @@ import { FIRST, split } from '../doc/css.js'
 import { addressOf, within } from '../doc/edit.js'
 import { PICTURE } from '../doc/library.js'
 import * as paint from '../doc/paint.js'
+import { namesIn } from '../doc/tokens.js'
 import { aliasOf, UNITS } from './fields.js'
 import { askFiles, takeIn } from './files.js'
 import { seen } from './ground.js'
@@ -80,9 +81,12 @@ export class Paints {
       return paint.readLayers(of, (word) => fields.shows(word))
     }
     // The shadow of a text comes from what it stands in, too, and is said there.
+    // One that is put together of words that only a class library knows is what it comes to, without those that show nothing.
+    const isPut = !!now.said && namesIn(now.said).some((token) => !this.studio.tokens.list.some((one) => one.name === token))
+    if (isPut && name.endsWith('-shadow')) return paint.readShadows(now.shown).filter(({ shadow }) => shadow && (rgba(shadow.color)?.[3] ?? 1) > 0)
     const text = now.said ?? (name === 'text-shadow' ? null : now.shown)
     if (name in BLURS) {
-      const blur = paint.readBlur(text)
+      const blur = paint.readBlur(isPut ? now.shown : text)
       return blur === null ? [] : [{ text, blur }]
     }
     return paint.readShadows(text)

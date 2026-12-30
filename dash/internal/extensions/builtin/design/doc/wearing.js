@@ -87,9 +87,8 @@ export function wear(draft, view, key, values, { rules, state = null }) {
       const props = Object.keys(one.longs)
       const [here, more] = [props.filter((name) => mine.includes(name)), props.filter((name) => !mine.includes(name))]
       if (!here.length || here.some((name) => want.get(name) === null || !left.has(name))) return false
-      // One that says more is one of the same kind as that which goes: a size of type with the height of its lines.
-      const before = those.find((other) => Object.keys(other.longs).sort().join() === [...props].sort().join())
-      if (more.length && !before) return false
+      // A size of type may come with the height of its lines, where the one that goes has said both.
+      if (more.length && !(more.join() === 'line-height' && those.some((other) => more[0] in other.longs && here.every((name) => name in other.longs)))) return false
       return here.every((name) => sameOn(view, key, name, one.longs[name], want.get(name)))
     }
     const isLike = (one) => those.some((other) => stemOf(other.name) === stemOf(one.name))
@@ -105,9 +104,12 @@ export function wear(draft, view, key, values, { rules, state = null }) {
         olds.forEach((other) => gone.delete(other.name))
         continue
       }
-      come.push({ name: one.name, at: olds[0]?.name ?? null })
+      come.push({ ...one, at: olds[0]?.name ?? null })
       for (const name of props) left.delete(name)
     }
+    // One of which nothing is left to say goes, too: p-6 beside px-4 and py-2.
+    const isOver = (one, name) => [...come, ...those].some((other) => other !== one && !gone.has(other.name) && other.when === one.when && name in other.longs && byStrength(one, other) < 0)
+    for (const one of come.length ? those : []) if (!gone.has(one.name) && Object.keys(one.longs).length && Object.keys(one.longs).every((name) => isOver(one, name))) gone.add(one.name)
   }
   if (left.size === want.size) return values
   const next = names.flatMap((name) => [...come.filter((one) => one.at === name).map((one) => one.name), ...(gone.has(name) ? [] : [name])])

@@ -121,6 +121,23 @@ const addressIn = (board, from) => (address) => {
   return path === null ? address : `${board.address(path)}${/#.*$/s.exec(address.trim())?.[0] ?? ''}`
 }
 
+// rootedIn lists the stylesheets and pictures that a page names from the root of a site, /_next/app.css: nothing of them loads
+// from a board. Each is {key, address, isSheet}, key null for one of the page itself.
+const FROM_ROOT = /^\s*\/(?!\/)/
+export function rootedIn(page) {
+  const list = []
+  for (const { type, tag, svg, key, attrs } of walk(page.root)) {
+    if (type !== 'element') continue
+    const said = (name) => value({ attrs }, name) ?? ''
+    if (tag === 'link' && /\bstylesheet\b/i.test(said('rel')) && FROM_ROOT.test(said('href'))) list.push({ key: null, address: said('href').trim(), isSheet: true })
+    const loads = attrs.filter((a) => LOADS[a.name]?.test(tag.toLowerCase()) && (svg || a.name !== 'href')).map((a) => a.value ?? '')
+    const more = said('srcset').split(/,\s+/).map((one) => one.trim().split(/\s+/)[0])
+    const [address] = [...loads, ...more].filter((one) => FROM_ROOT.test(one))
+    if (address) list.push({ key, address: address.trim(), isSheet: false })
+  }
+  return list
+}
+
 const read = new Map() // the text of a <style> -> its rules
 function rulesIn(text) {
   let items = read.get(text)
