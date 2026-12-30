@@ -13,6 +13,7 @@ import { Desk } from '../desk.js'
 import { SystemDesk } from '../system.js'
 import { Fields } from './fields.js'
 import { Film } from './film.js'
+import { meantBy, specsBetween } from '../map/specs.js'
 import { heightsOf, heightsOfFelt } from './heights.js'
 import { learn } from './pictures.js'
 import { Scene } from './scene.js'
@@ -61,12 +62,12 @@ export class Studio {
     this.abort?.abort()
     clearTimeout(this.soon)
     this.film.clear()
-    Object.assign(this, { desk: null, state: null, sketch: false, ref: 'now', compare: null, away: null, atlas: null, scene: null, history: null, problem: null, work: null, find: '', abort: null, shape: undefined, opened: [], ways: null, older: null, trailing: null, hinted: null, before: null, reached: null, listed: null, covered: null })
+    Object.assign(this, { desk: null, state: null, sketch: false, ref: 'now', compare: null, away: null, atlas: null, scene: null, history: null, problem: null, work: null, find: '', abort: null, shape: undefined, opened: [], ways: null, older: null, trailing: null, hinted: null, before: null, reached: null, listed: null, covered: null, said: null })
     this.letGo()
   }
   // letGo picks nothing.
   letGo() {
-    Object.assign(this, { picked: [], road: null, change: null, finding: null, step: null, guest: null, aimed: null })
+    Object.assign(this, { picked: [], road: null, change: null, finding: null, step: null, guest: null, aimed: null, requirement: null })
   }
 
   // ---- drawing, once for all who ask until the next frame
@@ -211,6 +212,7 @@ export class Studio {
       () => {}, // the findings do without it
     )
     this.attempt(() => this.cover())
+    this.attempt(() => this.specify())
   }
 
   // cover reads which lines the tests ran, of what the map shows, and in a comparison which of its new lines they did not.
@@ -233,6 +235,29 @@ export class Studio {
   get ran() {
     const { covered, compare, state } = this
     return covered?.of === (compare?.after ?? state) ? covered.covered : undefined
+  }
+
+  // specify reads what the project says it is to do, of what the map shows, and in a comparison what becomes of that.
+  async specify() {
+    const { desk, compare, atlas } = this
+    if (this.home && !compare) return
+    const of = compare?.after ?? this.state
+    if (!of || compare?.plan) return
+    const read = await desk.specs(of).catch(() => null) // the map does without
+    if (desk !== this.desk || of !== (this.compare?.after ?? this.state)) return
+    this.said = { of, read }
+    if (!read && this.view.tab === 'specs') this.view = { ...this.view, tab: 'parts' }
+    this.draw()
+    if (!compare) return
+    const before = await desk.specs(compare.before).catch(() => null)
+    if (compare !== this.compare || desk !== this.desk) return
+    compare.specs = specsBetween(atlas, before, read)
+    this.draw()
+  }
+  // specced is {specs, joined} of what the map shows now: undefined while it is not known, null where nothing is specified.
+  get specced() {
+    const { said, compare, state } = this
+    return said?.of === (compare?.after ?? state) ? said.read : undefined
   }
 
   // refresh looks whether something was written or committed since. It answers whether something was.
@@ -552,6 +577,7 @@ export class Studio {
     if (show) this.map?.fit(this.compare.plan ? placesIn(this.atlas, this.compare.plan) : placeOf(this.atlas))
     this.attempt(() => this.readChanged())
     this.attempt(() => this.cover())
+    this.attempt(() => this.specify())
   }
   // bring compares what a branch brings to another, such as a pull request (desk.pullPair). One this clone has not waits
   // beside the map until somebody has it fetched.
@@ -623,6 +649,13 @@ export class Studio {
     if (show) this.reveal()
     this.draw()
   }
+  // pickRequirement lights the code that answers to a requirement, or that a change proposal names.
+  pickRequirement(id, { show = true } = {}) {
+    this.letGo()
+    this.requirement = id
+    if (show) this.reveal()
+    this.draw()
+  }
   // pickStep goes to a step of a flow, from 0 on, or with -1 to all of it. The functions a step goes through show then:
   // their files are opened, those of all steps at once, so that the map is laid out only once.
   pickStep(flow, step) {
@@ -677,7 +710,7 @@ export class Studio {
     const of = (steps) => [...new Set(steps.flatMap(({ from, to }) => [from, to]).map((path) => path && atlas.at(path)))]
     // Of a whole flow the folders its files are in say where it goes.
     const homes = (ids) => [...new Set(ids.map((id) => (id && atlas.get(fileOf(id))?.kind === 'file' ? atlas.get(fileOf(id)).over || id : id)))]
-    const some = road ? [road.from, road.to] : picked.length ? picked : step ? of([step]) : flow ? homes(of(flow.steps ?? [])) : ((this.openChange ?? this.openFinding)?.parts ?? [])
+    const some = road ? [road.from, road.to] : picked.length ? picked : step ? of([step]) : flow ? homes(of(flow.steps ?? [])) : (this.openOne?.parts ?? [])
     return some.filter((id) => id && atlas.get(id)).slice(0, flow ? 60 : 12)
   }
   reveal() {
@@ -692,6 +725,18 @@ export class Studio {
   }
   get openFinding() {
     return this.finding ? (this.findings.find((one) => one.id === this.finding) ?? null) : null
+  }
+  // openRequirement is what is picked under Specs, with the files that answer to it.
+  get openRequirement() {
+    const { requirement, specced, atlas } = this
+    if (!requirement || !specced) return null
+    const change = specced.specs.changes.find(({ id }) => `change ${id}` === requirement)
+    const at = change ? (({ named, linked }) => [...named, ...linked].map((path) => ({ path })))(meantBy(change, specced.joined)) : (specced.joined.of.get(requirement) ?? [])
+    return { id: requirement, at, parts: [...new Set(at.map(({ path }) => atlas.at(path)).filter((id) => id))], links: [] }
+  }
+  // openOne is the line of a list that is open: a change, a finding or a requirement.
+  get openOne() {
+    return this.openChange ?? this.openFinding ?? this.openRequirement
   }
   get openFlow() {
     if (!this.step) return null
@@ -898,9 +943,9 @@ export class Studio {
   // ---- what the map lights
 
   get spot() {
-    const { scene, picked, road, change, finding, step, guest, hinted, radius, aimed } = this
+    const { scene, picked, road, change, finding, requirement, step, guest, hinted, radius, aimed, specced } = this
     if (!scene) return null
-    const name = JSON.stringify([picked, road, change, finding, step, guest, hinted?.id, radius && [radius.of, radius.nodes.size, radius.done, aimed]])
+    const name = JSON.stringify([picked, road, change, finding, requirement && [requirement, specced?.sign], step, guest, hinted?.id, radius && [radius.of, radius.nodes.size, radius.done, aimed]])
     const { history, lights } = this
     const flow = this.openFlow ?? hinted
     if (lights?.name !== name || lights.scene !== scene || lights.flow !== flow || lights.history !== history) this.lights = { name, scene, flow, history, spot: this.makeSpot() }
@@ -908,9 +953,9 @@ export class Studio {
   }
   makeSpot() {
     const { radius } = this
-    const other = this.road || this.picked.length || this.change || this.finding
+    const other = this.road || this.picked.length || this.change || this.finding || this.requirement
     if (radius && !this.openFlow && !this.hinted && (this.aimed || !other)) return spotOfFelt(this.atlas, this.scene.atlas, radius)
-    return spotFor(this.atlas, this.scene.atlas, { road: this.road, parts: this.picked, one: this.openChange ?? this.openFinding, step: this.openStep, flow: this.openFlow ?? this.hinted })
+    return spotFor(this.atlas, this.scene.atlas, { road: this.road, parts: this.picked, one: this.openOne, step: this.openStep, flow: this.openFlow ?? this.hinted })
   }
 
   // spotUnder is what a part joins that the pointer is on: the same for as long as it is.
@@ -1019,6 +1064,7 @@ export class Studio {
     }
     this.aka = aka
     this.use()
+    this.attempt(() => this.specify())
   }
 
   nameOf(id) {

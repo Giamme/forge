@@ -87,6 +87,7 @@ export const COMMANDS = [
   { id: 'tab-changes', title: 'The changes', keys: '2', group: 'The panes', when: shown, run: (studio) => studio.tab('changes') },
   { id: 'tab-health', title: 'The findings', keys: '3', group: 'The panes', when: shown, run: (studio) => studio.tab('health') },
   { id: 'tab-flows', title: 'The flows', keys: '4', group: 'The panes', when: shown, run: (studio) => studio.tab('flows') },
+  { id: 'tab-specs', title: 'The specs', keys: '5', group: 'The panes', when: (studio) => shown(studio) && !!studio.specced, run: (studio) => studio.tab('specs') },
   { id: 'panes', title: 'Show or hide the panes', icon: 'panel-left', keys: 'Ctrl \\', group: 'The panes', when: () => true, run: (studio) => studio.panes() },
   { id: 'help', title: 'All keys', icon: 'keyboard', keys: '?', group: 'The panes', when: () => true, run: (studio) => studio.help() },
 

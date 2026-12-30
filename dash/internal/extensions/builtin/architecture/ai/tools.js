@@ -9,6 +9,7 @@ import { LEVEL_TITLES, acceptedOf, findingsOf } from '../map/health.js'
 import { many, titleOf } from '../map/names.js'
 import { brokenRules, layerOf, ruleWords } from '../map/rules.js'
 import { doorsWords, flowWords, groupWords, insideRows, pastWords, reachWords, thingWords } from '../map/tales.js'
+import { specsBetween } from '../map/specs.js'
 import { noteKey } from '../map/told.js'
 import { bareOf, changeWords, digestWords, foundWords, linkWords, list, nameOf, overviewWords, partWords } from '../map/words.js'
 import { known } from '../view/pictures.js'
@@ -17,6 +18,7 @@ import { atlasAt, comparisonOf, isSame, namedOf, nearIn, pairOf, partOf, restIn 
 import { begins, endOf, feltFrom, feltOf, insideOf, lifeOf, meantBy, telling, wayFrom } from './code.js'
 import { bareWords, ranFor } from './ran.js'
 import { seeingOf } from './see.js'
+import { againstWords, specsFor } from './specs.js'
 import { standWords, systemsFor } from './systems.js'
 import { talksFor } from './talks.js'
 
@@ -54,6 +56,7 @@ export function toolsOf(desks, { picture, shown }) {
     ...seeingOf(desks, { picture, shown }),
     ...ranFor(desks),
     ...systemsFor(desks),
+    ...specsFor(desks, { write }),
     ...talksFor(desks, { shown }),
 
     // ---- reading
@@ -121,7 +124,8 @@ export function toolsOf(desks, { picture, shown }) {
         const pair = await pairOf(desk, call, asked)
         const { atlas, compare } = await comparisonOf(desk, project, pair)
         const bare = await desk.bare(atlas, compare).catch(() => null) // the rest is worth telling without
-        return cut([changeWords(atlas, compare), bare && bareWords(bare)].filter(Boolean).join('\n\n'), 'Compare one task of it, or read one part of it.')
+        const specs = compare.plan ? null : specsBetween(atlas, ...(await Promise.all([compare.before, compare.after].map((state) => desk.specs(state).catch(() => null)))))
+        return cut([changeWords(atlas, compare), bare && bareWords(bare), specs && againstWords(specs)].filter(Boolean).join('\n\n'), 'Compare one task of it, or read one part of it.')
       }),
 
     follow: ({ from, ref }, call) =>

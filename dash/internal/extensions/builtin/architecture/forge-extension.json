@@ -243,6 +243,27 @@
         }
       }
     },
+    "specs": {
+      "title": "Read what is specified",
+      "description": "What the project is to do, by its OpenSpec folder, joined with its code and tests. Alone: the capabilities and the open changes. With of: one capability, requirement, scenario or change in full, by name, by a scenario's code or by words in it. With path: the requirements a folder or file answers to, worth reading before changing it. Of a run, a branch or two versions: which requirements changed, whose code changed without a word of them changing, and what of a proposal was built or not.",
+      "handler": "page",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "of": { "type": "string", "description": "A capability, a requirement, a scenario's code such as SHOP-001, a change, or words to look for", "minLength": 1, "maxLength": 300 },
+          "path": { "type": "string", "description": "One folder or file, by its path", "minLength": 1, "maxLength": 1000 },
+          "ref": { "type": "string", "description": "A branch, a tag or a commit. Left out: the project as it stands on the disk, with what is not committed yet", "minLength": 1, "maxLength": 250 },
+          "run": { "type": "string", "description": "A run of the project, by its id", "minLength": 1, "maxLength": 80 },
+          "task": { "type": "string", "description": "One task of that run by its id, or a part of one that was split by its path, cart/cart-code: what it changes from where it began", "minLength": 1, "maxLength": 200 },
+          "branch": { "type": "string", "description": "A branch, against the one the others start from", "minLength": 1, "maxLength": 250 },
+          "from": { "type": "string", "description": "The version to compare from: a branch, a tag or a commit", "minLength": 1, "maxLength": 250 },
+          "to": { "type": "string", "description": "The version to compare to. Left out: what is there now, with what is not committed", "minLength": 1, "maxLength": 250 },
+          "direct": { "type": "boolean", "description": "Compare from and to as they are, and not from where the two parted" },
+          "system": { "type": "boolean", "description": "Of the whole system this project belongs to, and not of the project alone: a path then begins with the repository it is in" }
+        }
+      }
+    },
     "system": {
       "title": "Read the system",
       "description": "The system this project belongs to, several repositories read as one: which ones and at which branch, what one calls, imports or sends of another, and the calls that nobody answers. Read it before you change something that another repository uses, such as an address or a shared package. The other tools tell of all of it with system.",
@@ -305,6 +326,22 @@
         }
       },
       "changes": "document"
+    },
+    "link_spec": {
+      "title": "Join a requirement with its code",
+      "description": "Write on the map which code and tests answer to a requirement of the project's OpenSpec folder, where no index and no scenario's code says it. The specs themselves stay as they are.",
+      "handler": "page",
+      "timeout": 300,
+      "changes": "document",
+      "input": {
+        "type": "object",
+        "properties": {
+          "requirement": { "type": "string", "description": "Its name, as specs gives it: capability/requirement", "minLength": 1, "maxLength": 300 },
+          "code": { "type": "array", "minItems": 1, "maxItems": 40, "items": { "type": "string", "description": "A file or folder by its path, a function as path#name", "minLength": 1, "maxLength": 1000 } },
+          "drop": { "type": "boolean", "description": "Take these away instead" }
+        },
+        "required": ["requirement", "code"]
+      }
     },
     "set_system": {
       "title": "Say which repositories make a system",
@@ -714,6 +751,20 @@
       "title": "Read a coverage report",
       "run": ["git", "grep", "--untracked", "--no-exclude-standard", "--no-recurse-submodules", "-I", "-h", "--no-line-number", "--no-column", "--no-heading", "--no-color", "-e", "", "--", ":(literal){path}"],
       "fields": { "path": { "title": "File", "pattern": "^[^\\x00-\\x1f]{1,1000}$" } },
+      "cwd": "project",
+      "timeout": 60
+    },
+    "codes": {
+      "title": "Find the names of scenarios in a commit",
+      "run": ["git", "grep", "--no-recurse-submodules", "-I", "-n", "--no-column", "-z", "--no-heading", "--no-color", "-o", "-E", "-e", "({starts})-[A-Z0-9-]*[0-9]+", "{commit}", "--", ".", ":(exclude,glob)**/openspec/**", ":(exclude,glob)openspec/**", ":(exclude,icase)*.md"],
+      "fields": { "starts": { "title": "Beginnings of names", "pattern": "^[A-Z0-9|]{1,400}$" }, "commit": { "title": "Commit", "pattern": "^[0-9a-f]{7,64}$" } },
+      "cwd": "project",
+      "timeout": 60
+    },
+    "codes-now": {
+      "title": "Find the names of scenarios in the files",
+      "run": ["git", "grep", "--no-recurse-submodules", "--untracked", "-I", "-n", "--no-column", "-z", "--no-heading", "--no-color", "-o", "-E", "-e", "({starts})-[A-Z0-9-]*[0-9]+", "--", ".", ":(exclude,glob)**/openspec/**", ":(exclude,glob)openspec/**", ":(exclude,icase)*.md"],
+      "fields": { "starts": { "title": "Beginnings of names", "pattern": "^[A-Z0-9|]{1,400}$" } },
       "cwd": "project",
       "timeout": 60
     },

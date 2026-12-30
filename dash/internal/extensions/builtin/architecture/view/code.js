@@ -230,7 +230,7 @@ export class Code {
   }
   marked({ path, view }) {
     const { studio } = this
-    const one = studio.openChange ?? studio.openFinding
+    const one = studio.openOne
     const links = studio.openRoad?.links ?? []
     const side = view === 'before' ? 'before' : 'after'
     return new Set([...(one?.at ?? []).filter((at) => at.path === path && (at.side ?? side) === side).map((at) => at.line), ...links.flatMap((link) => link[side]).filter((use) => use.from === path).map((use) => use.line)])

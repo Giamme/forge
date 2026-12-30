@@ -13,6 +13,7 @@ import { groupPane, pairs } from './group.js'
 import { membersOf, whoseOf } from './members.js'
 import { pictureOf } from './pictures.js'
 import { reached, reachKey } from './reached.js'
+import { specified, specsChanged } from './specs.js'
 import { absent, atStop, overTime } from './story.js'
 import { followKey, insideList, thingPane } from './thing.js'
 import { runsIn } from '../read/coverage.js'
@@ -102,6 +103,7 @@ export class Inspector {
       ${inner.length ? this.section('In it', html`<div class="tos">${this.some(`in ${id}`, inner, (row) => row, 14)}</div>`, { count: studio.inside(id).length }) : nothing}
       ${file ? reached(this, studio.felts.get(id)) : nothing}
       ${this.bare(id)}
+      ${specified(this, id)}
       ${this.uses(id, 'from', 'Uses')}
       ${this.uses(id, 'to', 'Used by')}
       ${offers.map(({ title, list }) => this.section(title, html`<ul class="proof short">${this.some(`${title} ${id}`, list, (one) => html`<li ?data-long=${one.text.length > 25}><button type="button" class=${one.kind === 'page' ? 'line words' : 'line'} title=${one.text} @click=${() => studio.attempt(() => studio.into(one.path, { line: one.line }))}>${one.text}</button><small title=${`${one.path}:${one.line}`}>${file ? '' : baseOf(one.path)}:${one.line}</small>${followKey(studio, one)}</li>`, 10)}</ul>`, { count: list.length, open: list.length < 30 }))}
@@ -216,7 +218,7 @@ export class Inspector {
     const { root, unmapped } = studio.atlas
     return html`
       <header class="who"><span class="picture"><fd-icon name="git-compare" size="18"></fd-icon></span><b class="name">What it reaches</b><small class="where words">${root.changed ? html`${plural(root.changed, 'file')} ${sizes(root)}` : unmapped.length ? 'nothing on the map' : 'no file'}</small></header>
-      ${root.changed ? html`${reached(this, studio.felts.get(''))}${this.notRun()}${this.section('Changed', this.touched(''), { count: root.changed })}` : unmapped.length ? nothing : html`<div class="pad"><p class="fd-caption">The two versions hold the same code.</p></div>`}
+      ${root.changed ? html`${reached(this, studio.felts.get(''))}${this.notRun()}${specsChanged(this)}${this.section('Changed', this.touched(''), { count: root.changed })}` : unmapped.length ? nothing : html`<div class="pad"><p class="fd-caption">The two versions hold the same code.</p></div>`}
       ${unmapped.length ? this.section('Not on the map', this.some('unmapped', unmapped, (one) => this.plain(one)), { count: unmapped.length, open: !root.changed }) : nothing}`
   }
   // plain is a file that has no place on the map, as a key that opens it.

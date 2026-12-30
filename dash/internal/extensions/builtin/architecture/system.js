@@ -336,6 +336,26 @@ export class SystemDesk extends Desk {
     const member = state?.members.find(({ name }) => name === headOf(path))
     return !!member && this.member(member.name).desk.within(member.state, restOf(path))
   }
+  // specs puts together what each says it is to do: a capability goes by its repository too.
+  async specs(state) {
+    const all = (await inTurn(state?.members ?? [], async ({ name, state: own }) => [name, await this.member(name).desk.specs(own)])).filter(([, one]) => one)
+    if (!all.length) return null
+    const at = (id, one) => ({ ...one, id: `${id}/${one.id}`, cap: `${id}/${one.cap}`, path: `${id}/${one.path}` })
+    const specs = { caps: [], changes: [], past: [], lists: [] }
+    const joined = { all: new Map(), of: new Map(), at: new Map(), others: new Map(), proved: new Map(), state }
+    for (const [id, one] of all) {
+      specs.caps.push(...one.specs.caps.map((cap) => ({ ...cap, id: `${id}/${cap.id}`, path: `${id}/${cap.path}`, requirements: cap.requirements.map((own) => at(id, own)) })))
+      specs.changes.push(...one.specs.changes.map((change) => ({ ...change, id: `${id}/${change.id}`, path: `${id}/${change.path}`, names: change.names.map((path) => `${id}/${path}`), papers: change.papers.map((path) => `${id}/${path}`), tasks: change.tasks.map((task) => ({ ...task, path: `${id}/${task.path}` })), deltas: change.deltas.map((own) => at(id, own)) })))
+      specs.past.push(...one.specs.past.map((name) => `${id}/${name}`))
+      for (const [key, own] of one.joined.all) joined.all.set(`${id}/${key}`, at(id, own))
+      for (const [key, own] of one.joined.of) joined.of.set(`${id}/${key}`, own.map((ref) => ({ ...ref, path: `${id}/${ref.path}`, ref: `${id}/${ref.ref}` })))
+      for (const [path, ids] of one.joined.at) joined.at.set(`${id}/${path}`, new Set([...ids].map((key) => `${id}/${key}`)))
+      for (const [key, own] of one.joined.others) joined.others.set(`${id}/${key}`, own)
+      for (const [code, own] of one.joined.proved) joined.proved.set(code, own.map((place) => ({ ...place, path: `${id}/${place.path}` })))
+    }
+    return { specs, joined }
+  }
+
   // covered puts together what the reports of each say.
   async covered(state) {
     const all = await inTurn(state?.members ?? [], async ({ name, state: own }) => [name, await this.member(name).desk.covered(own)])

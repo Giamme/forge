@@ -31,6 +31,7 @@ import { Parts } from './view/parts.js'
 import { save } from './view/save.js'
 import { Small } from './view/small.js'
 import { soon } from './view/soon.js'
+import { Specs } from './view/specs.js'
 import { Studio } from './view/studio.js'
 import { Pins } from './view/talk.js'
 import { Theirs } from './view/theirs.js'
@@ -68,8 +69,8 @@ const map = (studio.map = new MapView($('map'), {
 // A map that stood up does so again, seen from where one looked last.
 if (studio.view.solid) map.stand(kept.camera)
 
-const TABS = scoped ? { changes: 'Changes', parts: 'Parts' } : { parts: 'Parts', changes: 'Changes', health: 'Health', flows: 'Flows' }
-const lists = { parts: new Parts(studio, $('parts')), changes: new Changes(studio, $('changes')), health: new Findings(studio, $('health')), flows: new Flows(studio, $('flows')) }
+const TABS = scoped ? { changes: 'Changes', parts: 'Parts' } : { parts: 'Parts', changes: 'Changes', health: 'Health', flows: 'Flows', specs: 'Specs' }
+const lists = { parts: new Parts(studio, $('parts')), changes: new Changes(studio, $('changes')), health: new Findings(studio, $('health')), flows: new Flows(studio, $('flows')), specs: new Specs(studio, $('specs')) }
 const inspector = new Inspector(studio, $('right'))
 const code = new Code(studio, $('code'))
 const forms = new Forms(studio, $('form'))
@@ -137,6 +138,7 @@ Object.assign(studio, {
     if (!sides[0].open) sides[0].set?.(true)
     if (tab !== 'flows') lists.flows.stop()
     if (tab !== 'health') studio.finding = null
+    if (tab !== 'specs') studio.requirement = null
     return studio.set({ tab })
   },
   // All that shows goes away; then what stands beside the map comes back, or what is picked over it.
@@ -205,7 +207,7 @@ Object.assign(studio, {
     if (studio.talks.strayed) return studio.attempt(() => studio.talks.to(studio.talks.at)), true
     if (studio.step) return lists.flows.leave(), true
     if (studio.aimed) return studio.reach(studio.aimed), true
-    if (studio.picked.length || studio.road || studio.change || studio.finding) {
+    if (studio.picked.length || studio.road || studio.change || studio.finding || studio.requirement) {
       studio.letGo()
       studio.draw()
       return true
@@ -347,7 +349,7 @@ function head() {
         : html`<fd-icon name=${system ? 'network' : now ? 'map' : 'git-branch'} size="14"></fd-icon><b ?data-long=${system || !now}>${label}</b>${branch ? html`<small>${branch}</small>` : nothing}`}<span class="unseen">, choose another version</span><fd-icon name="chevrons-up-down" size="13"></fd-icon></button>
       ${mute || studio.readOnly ? html`<fd-badge title=${studio.desk.locked || nothing}>look only</fd-badge>` : nothing}
     </div>
-    <div class="tabs"><fd-segmented label="What to see of the project" .options=${Object.entries(TABS).map(([value, title]) => ({ value, title: count[value] ? `${title} ${count[value]}` : title }))} .value=${studio.view.tab} @change=${({ detail }) => studio.tab(detail.value)}></fd-segmented></div>`
+    <div class="tabs"><fd-segmented label="What to see of the project" .options=${Object.entries(TABS).filter(([value]) => value !== 'specs' || studio.specced).map(([value, title]) => ({ value, title: count[value] ? `${title} ${count[value]}` : title }))} .value=${studio.view.tab} @change=${({ detail }) => studio.tab(detail.value)}></fd-segmented></div>`
 }
 
 // versions offers what else the map can show: a branch, a tag, or any commit.

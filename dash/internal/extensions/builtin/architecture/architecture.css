@@ -833,6 +833,20 @@ fd-tree [data-tone="gone"] :is(.fd-row-title, .fd-row-note),
 fd-tree [data-tone="gone"] fd-icon {
   color: var(--fd-del-ink);
 }
+.specs > details > summary > small {
+  color: var(--fd-muted);
+  font-variant-numeric: tabular-nums;
+}
+.specs .row[data-was="proved"] > fd-icon {
+  color: var(--fd-add-ink);
+}
+.specs .row[data-was="bare"] > fd-icon {
+  color: var(--fd-muted);
+}
+.scenarios > summary {
+  color: var(--fd-muted);
+  cursor: pointer;
+}
 .hits {
   padding: 0 6px 12px;
 }

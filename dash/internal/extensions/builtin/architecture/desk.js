@@ -5,6 +5,7 @@ import { Book } from './map/book.js'
 import { changesOf, headline, wordsOf } from './map/compare.js'
 import { Found } from './map/found.js'
 import { movesOf, Past } from './map/past.js'
+import { joinedOf } from './map/specs.js'
 import { joinsOf, nowIn } from './map/things.js'
 import { tiesBoth } from './map/ties.js'
 import { turnsOf } from './map/together.js'
@@ -15,6 +16,7 @@ import { isNear, nearBy } from './read/near.js'
 import { planned } from './read/plan.js'
 import { more, planOf, scan, stateOf } from './read/scan.js'
 import { addedOf, Ran } from './read/ran.js'
+import { codesOf, papersIn, specsOf } from './read/specs.js'
 import { dirOf } from './read/resolve.js'
 
 const STATES = 8 // held at once: a state of a large project takes some megabytes
@@ -418,6 +420,28 @@ export class Desk {
   }
   bare(atlas, compare) {
     return this.ran.bare(atlas, compare)
+  }
+
+  // specs is what a state says the project is to do, joined with its code (map/specs.js): {specs, joined}, null where
+  // there is no openspec folder.
+  async specs(state) {
+    if (!state) return null
+    const said = this.words.specs ?? {}
+    const sign = JSON.stringify(said)
+    state.specs ??= this.specsIn(state)
+    state.specs.catch(() => (state.specs = null))
+    const read = await state.specs
+    if (!read) return null
+    if (read.sign !== sign) Object.assign(read, { sign, joined: joinedOf(read.specs, state, { said, found: read.found }) })
+    return read
+  }
+  async specsIn(state) {
+    const { read, past } = papersIn(state.all.keys(), (path) => state.all.get(path).size)
+    if (!read.length && !past.length) return null
+    const texts = await this.texts(state, read)
+    const specs = specsOf(new Map(read.filter((path) => texts.has(path)).map((path) => [path, texts.get(path)])), past)
+    const codes = specs ? codesOf(specs) : []
+    return specs && { specs, found: codes.length ? await this.git.codes(state.now ? null : state.commit, codes) : [], sign: null, joined: null }
   }
 
   // history says how often each file changed in the last commits, and which change together.

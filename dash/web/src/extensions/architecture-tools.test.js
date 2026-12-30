@@ -81,7 +81,7 @@ describe('the manifest', () => {
   it('has a tool for each handler, and says which of them write', () => {
     expect(Object.keys(manifest.tools).sort()).toEqual(Object.keys(tools).sort())
     const writing = Object.keys(manifest.tools).filter((name) => manifest.tools[name].changes === 'document')
-    expect(writing.sort()).toEqual(['accept', 'add_link', 'describe', 'explain', 'set_flow', 'set_layers', 'set_rule', 'set_scan', 'set_system', 'undo'])
+    expect(writing.sort()).toEqual(['accept', 'add_link', 'describe', 'explain', 'link_spec', 'set_flow', 'set_layers', 'set_rule', 'set_scan', 'set_system', 'undo'])
   })
 })
 

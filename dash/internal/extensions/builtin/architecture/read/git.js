@@ -236,6 +236,17 @@ export class Git {
     return text
   }
 
+  // codes finds names such as SHOP-ORD-001 in the files of a commit, or of the disk for null, given what they begin with:
+  // [{path, line, code}]. What is written of them in papers is left out.
+  async codes(commit, starts) {
+    const out = await this.ask(commit ? 'codes' : 'codes-now', { starts: starts.join('|'), ...(commit && { commit }) }, { codes: [0, 1] })
+    return out.split('\n').flatMap((row) => {
+      const [path, line, code] = fields0(row)
+      const [found] = /[A-Z][A-Z0-9-]*-\d+/.exec(code ?? '') ?? []
+      return found ? [{ path: commit ? path.slice(commit.length + 1) : path, line: Number(line), code: found }] : []
+    })
+  }
+
   // reports are the files with a name that coverage reports have (read/coverage.js), those that git ignores too; report is
   // one of them as it stands on the disk.
   async reports() {

@@ -132,8 +132,13 @@ function reachOf(studio) {
   }
 }
 
-function lineOf({ openChange, openFinding }) {
+function lineOf({ openChange, openFinding, openRequirement, specced }) {
   const one = openChange ?? openFinding
+  if (!one && openRequirement) {
+    const { id, at } = openRequirement
+    const { path, line } = specced.joined.all.get(id) ?? specced.specs.changes.find((change) => `change ${change.id}` === id) ?? {}
+    return { id: 'line', title: id.startsWith('change ') ? 'The open proposal' : 'The open requirement', icon: 'book-open', text: `Open: ${id}${path ? ` (${path}${line ? `:${line}` : ''})` : ''}${at.length ? `\n${at.slice(0, 20).map((ref) => `${ref.path}${ref.line ? `:${ref.line}` : ''}`).join('\n')}` : ''}` }
+  }
   if (!one) return null
   const words = one.say.map((word) => (typeof word === 'string' ? word : (word.part ?? word.name ?? word.file))).join('')
   return { id: 'line', title: openChange ? 'The open change' : 'The open finding', icon: openChange ? 'git-compare' : 'activity', text: `Open: ${words}${one.at.length ? `\n${one.at.slice(0, 20).map(({ path, line }) => `${path}:${line}`).join('\n')}` : ''}` }
