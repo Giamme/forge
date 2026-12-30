@@ -13,6 +13,7 @@ import { setSection } from '../doc/pages.js'
 import { isMine, onElement, rulesOf, said, sets, setStyle } from '../doc/style.js'
 import { copies, loosen, remove as removeSections, round } from './areas.js'
 import { boxed, canLay, canUnbox, free, laid, laidFor, shown, unboxed } from './boxes.js'
+import { compareFrames } from './compare.js'
 import { copy, hasCopied, hasThings, isForeign, paste, pasteOver } from './clipboard.js'
 import { toggle } from './columns.js'
 import { canMake, edit, hasAlike, make, pickAlike } from './copies.js'
@@ -21,6 +22,7 @@ import { showAll, sizer } from './framing.js'
 import { editable, tops } from './studio.js'
 import { swaps } from './swap.js'
 import { aligned, face, hasWords, resized } from './type.js'
+import { save as saveVersion } from './versions.js'
 
 const named = (studio, items, more = 'things') => (items.length === 1 ? studio.called(items[0]) : `${items.length} ${more}`)
 const picks = (frame, keys) => keys.map((key) => ({ frame: frame.id, key }))
@@ -404,6 +406,8 @@ export const COMMANDS = [
   { id: 'dress', title: 'Paste the style', icon: 'paintbrush', keys: 'Ctrl Alt V', when: writes((s) => !!worn && s.items.length > 0), run: (s) => s.act('Paste a style', (draft) => s.dress(draft, worn)) },
   { id: 'fit-height', title: 'Fit the frame to what is in it', icon: 'move-vertical', when: writes(on.frames), run: (s) => fitHeight(s) },
   { id: 'start', title: 'Start the prototype here', icon: 'play', when: writes((s) => s.frames.length === 1), run: (s) => s.act('Start here', (draft) => draft.set(null, { start: s.frames[0].id })) },
+  { id: 'compare', title: 'Compare these two', icon: 'columns-2', when: (s) => s.frames.length === 2 && s.picked.length === 2, run: compareFrames },
+  { id: 'version', title: 'Save a version', icon: 'save', when: writes(on.board), run: saveVersion },
   { id: 'rename', title: 'Rename', icon: 'pencil', keys: 'F2', when: writes((s) => s.picked.length === 1), run: (s) => (s.one ? s.canvas.onrename(s.one) : s.canvas.rename(s.sections.length ? `section ${s.sections[0].id}` : s.frames[0].id)) },
   { id: 'picture', title: 'Save as a picture', icon: 'image', keys: 'Ctrl Shift E', when: (s) => s.picked.length === 1 && !s.sections.length, run: (s) => s.canvas.onexport(s.one ?? s.frames[0]) },
   { id: 'find', title: 'Find a layer or words', icon: 'search', keys: 'Ctrl F', when: on.board, run: (s) => s.canvas.onfind('layers') },
@@ -421,7 +425,7 @@ export const COMMANDS = [
   { id: 'panes', title: 'Show or hide the side panes', icon: 'panel-left', keys: 'Ctrl \\', also: 'Ctrl .', when: on.board, run: (s) => s.canvas.onpanes() },
   { id: 'follow', title: 'Follow what an AI does', icon: 'crosshair', when: on.board, run: (s) => ((s.follows = !s.follows), s.draw()) },
   { id: 'dark', title: 'Show it in the dark', icon: 'moon', keys: 'Shift D', when: on.board, run: (s) => ((s.scheme = s.scheme === 'dark' ? 'light' : 'dark'), s.draw()) },
-  { id: 'play', title: 'Play the prototype', icon: 'play', keys: 'Shift P', when: on.board, run: (s) => s.canvas.onplay(s.frames[0] ?? s.one?.frame ?? s.board.start) },
+  { id: 'play', title: 'Play the prototype', icon: 'play', keys: 'Shift P', when: (s) => on.board(s) && !s.past, run: (s) => s.canvas.onplay(s.frames[0] ?? s.one?.frame ?? s.board.start) },
   { id: 'help', title: 'The keys', icon: 'keyboard', keys: '?', when: () => true, run: (s) => s.canvas.onhelp() },
   { id: 'reference', title: 'Copy where it is, for an AI', icon: 'link', when: on.any, run: (s) => s.canvas.oncopy(s.words().map((w) => `${s.board.name}, frame ${w.frame}${w.element ? `, ${w.element}` : ''}`).join('\n')) },
 ]

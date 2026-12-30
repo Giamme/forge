@@ -35,6 +35,12 @@
   box-shadow: 0 0 0 1px var(--fd-stage-edge);
 }
 /* A section is a quiet ground under its frames; the grounds of two beside each other differ a little. */
+.floor {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
 .area {
   --tint: var(--fd-ink-2);
   border: 1px solid color-mix(in srgb, var(--tint) 34%, transparent);
@@ -87,7 +93,7 @@
 [data-editing] > .surface {
   pointer-events: none;
 }
-.over > * {
+:is(.over, .floor) > * {
   position: absolute;
   top: 0;
   left: 0;
@@ -2198,8 +2204,228 @@ input.plain:focus {
   content: "";
 }
 
+/* A version among the steps: two keys in one row. */
+.step.version {
+  padding: 0;
+}
+.step.version:hover {
+  background: var(--fd-row-hover);
+}
+.step.version[data-on] {
+  background: var(--fd-row-on, var(--fd-row-hover));
+}
+.version > button:first-child {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 0 0 6px;
+  border: 0;
+  background: transparent;
+  color: var(--fd-ink);
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  cursor: var(--fd-hand, pointer);
+}
+.version > button > span {
+  flex: 1;
+  overflow: hidden;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.version > button > :is(small, fd-icon) {
+  color: var(--fd-muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+/* ---- two states of a frame beside each other */
+dialog.compare {
+  width: calc(100vw - 32px);
+  max-width: none;
+  height: calc(100vh - 32px);
+  max-height: none;
+  overflow: hidden;
+}
+dialog.compare[open] {
+  display: flex;
+  flex-direction: column;
+}
+.compare > header {
+  flex: none;
+  gap: var(--fd-space-3);
+  padding: var(--fd-space-2) var(--fd-space-3);
+  border-bottom: 1px solid var(--fd-rule);
+}
+.compare > header > h2 {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.compare > .body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(200px, 280px) 1fr;
+  min-height: 0;
+}
+.compare nav {
+  padding: var(--fd-space-2);
+  border-right: 1px solid var(--fd-rule);
+}
+.compare nav h3 {
+  margin: var(--fd-space-3) 6px 0;
+  font: 600 12px / 1.3 var(--fd-font-sans);
+}
+.compare nav ul {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 var(--fd-space-2);
+  padding: 0 6px;
+  color: var(--fd-ink-2);
+  font: 12px / 1.45 var(--fd-font-sans);
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.compare nav .fd-key {
+  margin: 0 6px var(--fd-space-2);
+}
+.pair {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  width: 100%;
+  min-height: 28px;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: var(--fd-radius-small);
+  background: transparent;
+  color: var(--fd-ink);
+  font: 500 12px / 1.4 var(--fd-font-sans);
+  text-align: left;
+  cursor: var(--fd-hand, pointer);
+}
+.pair > small {
+  color: var(--fd-muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+.pair:hover,
+.pair[aria-current] {
+  background: var(--fd-row-hover);
+}
+.compare .stage {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--fd-desk);
+  place-items: center;
+}
+.pair-of {
+  position: relative;
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+}
+.side {
+  width: var(--wide);
+  margin: 0;
+}
+.side > figcaption {
+  display: flex;
+  gap: 7px;
+  align-items: baseline;
+  height: 24px;
+  overflow: hidden;
+  color: var(--fd-ink);
+  font: 12px / 24px var(--fd-font-sans);
+  white-space: nowrap;
+}
+.side small {
+  color: var(--fd-muted);
+  font: 11px / 1 var(--fd-font-mono);
+}
+.side-view {
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px var(--fd-stage-edge);
+}
+.side-view > div {
+  transform: scale(var(--scale));
+  transform-origin: 0 0;
+}
+.side > .none {
+  display: grid;
+  width: var(--wide);
+  height: var(--high);
+  border: 1px dashed var(--fd-rule-2);
+  color: var(--fd-muted);
+  font: 12px / 1.4 var(--fd-font-sans);
+  place-items: center;
+}
+[data-how="over"] > .pair-of {
+  min-height: calc(var(--high) + 24px);
+}
+[data-how="over"] .side[data-side="1"] {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+[data-how="over"] .side[data-side="1"] > figcaption {
+  justify-content: flex-end;
+}
+/* The edge between the two, and over all of it the slider that moves it. */
+.edge {
+  position: absolute;
+  top: 24px;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--pick);
+}
+.edge::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 10px;
+  height: 28px;
+  border: 2px solid var(--pick);
+  border-radius: 6px;
+  background: var(--fd-field);
+  content: "";
+  translate: -50% -50%;
+}
+.pair-of > input {
+  position: absolute;
+  inset: 24px 0 0;
+  width: 100%;
+  height: calc(100% - 24px);
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+}
+.pair-of:has(> input:focus-visible) > .edge::after {
+  outline: 2px solid var(--fd-route);
+  outline-offset: 2px;
+}
+@media (width < 720px) {
+  .compare > .body {
+    grid-template-rows: minmax(0, 38%) 1fr;
+    grid-template-columns: 1fr;
+  }
+  .compare nav {
+    border-right: 0;
+    border-bottom: 1px solid var(--fd-rule);
+  }
+}
+
 /* ---- dialogs */
-dialog:is(.ask, .help) {
+dialog:is(.ask, .help, .compare) {
   padding: 0;
   border: 1px solid var(--fd-rule-2);
   border-radius: var(--fd-radius-panel);

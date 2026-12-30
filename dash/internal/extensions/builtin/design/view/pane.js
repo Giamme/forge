@@ -9,6 +9,7 @@ import { canMake, canUse, make, use } from './system.js'
 import { checkBoard, checking, checkingOther, hasDark } from './check.js'
 import { bitByBit } from './soon.js'
 import { spareView } from './spare.js'
+import { deleted, row, versionsOf } from './versions.js'
 
 const MOST = 40 // problems and steps shown
 
@@ -107,7 +108,6 @@ export class Pane {
     const blank = all.length > 0 && all.every((one) => one.blank)
     const found = blank ? [] : all
     const notes = notesOf(board).filter((note) => !note.done).length
-    const { list, at } = board.steps
     const set = (name, title) => (event) => {
       const next = event.target.value.trim()
       if (name === 'name' && !next) event.target.value = board.title
@@ -134,14 +134,24 @@ export class Pane {
           ${found.length > 6 ? html`<button type="button" class="more" @click=${() => ((this.shown = !this.shown), studio.draw())}>${this.shown ? 'Fewer' : `${found.length - 6} more`}</button>` : nothing}
           ${found.length && !readOnly ? html`<div class="ways"><button type="button" class="fd-key" data-size="small" @click=${() => this.ask(found)}><fd-icon name="sparkles" size="13"></fd-icon>Have the Designer see to ${found.length === 1 ? 'it' : 'them'}</button></div>` : nothing}
         </section>
-        ${list.length
-          ? html`<section class="fd-section">
-              <h3>What was done<span class="fd-spacer"></span>${['undo', 'redo'].map((id) => this.key(id))}</h3>
-              <ol class="steps">${list.slice(-MOST).map((step, i, shown) => this.step(step, list.length - shown.length + i + 1, at)).reverse()}</ol>
-            </section>`
-          : nothing}
+        ${this.history()}
       </div>
     `
+  }
+
+  // history is what was done, the last first, with the versions that were saved among it.
+  history() {
+    const { studio } = this
+    const { list, at } = (studio.past?.now ?? studio.board).steps
+    const versions = versionsOf(studio)
+    if (!list.length && !versions.length && (studio.readOnly || !studio.board.frames.length)) return nothing
+    const steps = list.slice(-MOST).map((step, i, shown) => ({ when: step.when, draw: () => this.step(step, list.length - shown.length + i + 1, at) }))
+    const all = [...steps, ...versions.map((one) => ({ when: one.when, draw: () => row(studio, one) }))].sort((a, b) => a.when - b.when)
+    return html`<section class="fd-section">
+      <h3>What was done<span class="fd-spacer"></span>${['version', 'undo', 'redo'].map((id) => this.key(id))}</h3>
+      ${deleted(studio)}
+      ${all.length ? html`<ol class="steps">${all.map((one) => one.draw()).reverse()}</ol>` : html`<p class="fd-caption">Nothing yet. A version keeps the board as it is, under a name.</p>`}
+    </section>`
   }
 
   // system says how the board and the project's design system stand to each other, and what can be done about it.

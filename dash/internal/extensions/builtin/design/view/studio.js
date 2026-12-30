@@ -11,6 +11,7 @@ import { reachOf, saysReach } from '../doc/reach.js'
 import { ownRule, setStyle } from '../doc/style.js'
 import { tokensOf } from '../doc/tokens.js'
 import { hasGuise } from '../doc/variants.js'
+import { boardAt } from '../doc/versions.js'
 import { ofAll, sweep } from '../doc/within.js'
 import { Elsewhere } from './elsewhere.js'
 import { keepUp, keepWhole, sizeParts } from './framing.js'
@@ -62,8 +63,17 @@ export class Studio {
     this.own = this.bridge.for(project)
   }
 
+  // readOnly says that nothing can be changed: the app only reads, or an earlier version of the board shows.
+  get readOnly() {
+    return this.reads || !!this.past
+  }
+  set readOnly(on) {
+    this.reads = on
+  }
+
   clear() {
     this.board = null
+    this.past = null // the earlier version that shows in the place of the board: {version, now, board} (lookAt)
     this.leaf = null // the page of the board that was gone to last (doc/pages.js)
     this.places = new Map() // a page -> where the view was on it
     this.picked = [] // {frame, key}; key is null for the frame itself. A section is {frame: null, key: null, section}
@@ -157,8 +167,33 @@ export class Studio {
     this.sayPicked()
   }
 
+  // lookAt has the canvas show the board as a version had it (doc/versions.js), to look at; null goes back to how it is now.
+  lookAt(version) {
+    const now = this.past?.now ?? this.board
+    this.editing?.end(false)
+    this.pick([])
+    this.over = this.guise = this.held = null
+    this.tool = 'move'
+    this.past = version && { version, now, board: this.boardOf(now, version) }
+    this.board = this.past?.board ?? now
+    this.draw()
+  }
+  boardOf = boardAt
+
   // follow takes in what somebody else wrote in the board's folder.
   async follow() {
+    const { past } = this
+    if (past) {
+      try {
+        const changed = await past.now.follow()
+        Object.assign(past.board, { assets: past.now.assets, aside: past.now.aside })
+        this.draw()
+        return changed
+      } catch (error) {
+        if (error.kind !== 'unavailable') throw error
+        this.lookAt(null) // its folder is gone, and that is looked at below
+      }
+    }
     const { board } = this
     let changed
     try {
@@ -350,7 +385,7 @@ export class Studio {
   // that they came to last says it, and none that is about to open a board says that there is none.
   sayPicked() {
     const { board, own, project } = this
-    if (!project || !this.last || (!board && this.opening)) return
+    if (!project || !this.last || this.past || (!board && this.opening)) return
     const value = board && { board: board.name, items: this.words() }
     const said = `${project.id} ${JSON.stringify(value)}`
     if (said === this.told) return

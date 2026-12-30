@@ -38,6 +38,7 @@ import { canMake, canUse, make, use } from './view/system.js'
 import { aloneOf, openAlone } from './view/tab.js'
 import { Theirs } from './view/theirs.js'
 import { Tokens } from './view/tokens.js'
+import { line as pastLine, said as saidWhen } from './view/versions.js'
 
 const $ = (id) => document.getElementById(id)
 const hello = await forge.hello
@@ -166,6 +167,7 @@ function switcher(at) {
 // strip says over the canvas what is wrong with the board, and what an AI just did to it.
 function strip() {
   const { board } = studio
+  if (studio.past) return pastLine(studio)
   if (board.problem) return html`<div class="strip" role="status"><fd-lamp state="red" decorative></fd-lamp><span>${board.problem}</span></div>`
   if (!studio.placed.length && !studio.areas.length && !theirs.told) {
     return html`<div class="begin">
@@ -233,7 +235,8 @@ function about() {
   const { board } = studio
   if (!board) return []
   const { items, standing, sections } = studio
-  const where = board.isSystem ? `The project’s design system (${SYSTEM})` : `The board ${board.name} (${board.place})`
+  const which = board.isSystem ? `The project’s design system (${SYSTEM})` : `The board ${board.name} (${board.place})`
+  const where = studio.past ? `An earlier version of the board ${board.name}, “${studio.past.version.title}” of ${saidWhen(studio.past.version.at)}, which can only be looked at,` : which
   const picked = [
     ...sections.map((one) => ({ id: `section ${one.id}`, title: one.title, icon: 'square-dashed', ref: `the section ${one.title}`, text: `It has the frames ${framesIn(board, one).map(({ id }) => id).join(', ') || 'none yet'}.` })),
     ...standing.map((frame) => ({ id: frame.id, title: frame.title || frame.id, icon: 'frame', ref: `the frame ${frame.id}`, text: `${frame.file}, ${frame.width} × ${frame.height}.` })),

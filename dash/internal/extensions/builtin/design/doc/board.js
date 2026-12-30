@@ -238,6 +238,7 @@ export class Board {
     this.past = [] // the pages before those, {path, page}, the newest last
     this.sheets = new Map() // path -> {text, items}
     this.assets = [] // {path, size, modified}
+    this.aside = [] // the files that stand aside (isAside), {path, size, modified}
     this.root = '~project/' // where the project's files load from: an AI may work in another one than the page
     this.near = false // whether the board uses the design system, as its file was last read: that one's files are read then
     this.meets = false // whether they are read all the same (meetSystem)
@@ -427,6 +428,7 @@ export class Board {
     this.root = root ?? this.root
     const changed = new Set()
     const assets = files.filter((file) => !TEXT.test(file.path) && !isAside(file.path)).map(({ path, size, modified }) => ({ path, size, modified }))
+    this.aside = files.filter((file) => isAside(file.path)).map(({ path, size, modified }) => ({ path, size, modified }))
     const had = new Map(this.assets.map((a) => [a.path, stamp(a)]))
     for (const a of assets) if (had.get(a.path) !== stamp(a)) changed.add(a.path)
     for (const a of this.assets) if (!assets.some((b) => b.path === a.path)) changed.add(a.path)
@@ -503,6 +505,16 @@ export class Board {
       const { text } = await this.fetch(path)
       this.meet(path, text)
       return this.texts.get(path) ?? null
+    })
+
+  // putAside writes a file that stands aside, or takes it away (null), and answers how that is put back. It is no step.
+  putAside = (path, text) =>
+    this.queue(async () => {
+      await this.here()
+      const place = at(this.name, path)
+      const { trash } = text === null ? await this.bridge.files.remove(place) : await this.bridge.files.write({ ...place, text })
+      await this.load()
+      return trash ? () => this.queue(async () => void (await this.bridge.files.restore({ ...place, trash }), await this.load())) : null
     })
 
   letGo(paths) {

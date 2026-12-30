@@ -77,7 +77,7 @@ export class Canvas {
   constructor(studio, el) {
     this.studio = studio
     this.el = el
-    this.floor = make('over') // the sections, under the frames
+    this.floor = make('floor') // the sections, under the frames
     this.world = make('world')
     this.surface = make('surface')
     this.layer = make('over')

@@ -128,7 +128,7 @@ function forFrames(studio) {
   const size = (p) => ({ title: `${p.title}, ${p.width} × ${p.height}`, icon: p.icon, run: run(() => atSize(studio, one, p)) })
   const part = one && nameIn(one.file) ? componentOf(board, nameIn(one.file), one.file) : null
   return [
-    one && { title: 'Play from here', icon: 'play', run: () => studio.canvas.onplay(one) },
+    one && { title: 'Play from here', icon: 'play', disabled: !!studio.past, run: () => studio.canvas.onplay(one) },
     one && entry('rename'),
     null,
     entry('cut'),
@@ -143,6 +143,7 @@ function forFrames(studio) {
     one && entry('start', { checked: board.start?.id === one.id }),
     frames.length > 1 && { title: 'Align', icon: 'align-start-vertical', disabled: readOnly, items: group(studio, ALIGN) },
     entry('section', one ? { title: 'Put a section round it' } : {}),
+    frames.length === 2 && entry('compare'),
     moves(studio),
     null,
     { title: 'Start a run from it', icon: 'rocket', disabled: readOnly, run: () => studio.canvas.onrun(frames) },
