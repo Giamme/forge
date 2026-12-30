@@ -357,7 +357,7 @@ export class Tokens {
   }
 
   async rename(token) {
-    const { value } = await this.studio.bridge.ui.prompt({ title: `Rename ${token.name.slice(2)}`, text: 'Wherever the board uses it, it gets the new name.', label: 'Its name', value: token.name, confirm: 'Rename' })
+    const { value } = await this.studio.bridge.ui.prompt({ title: `Rename ${token.name.slice(2)}`, text: `Wherever ${token.system ? 'a board' : 'the board'} uses it, it gets the new name.`, label: 'Its name', value: token.name, confirm: 'Rename' })
     if (value === null || !value.trim() || value.trim() === token.name) return
     const to = named(value)
     if (this.sheet.name === token.name) this.sheet.name = to
