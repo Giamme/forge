@@ -104,6 +104,20 @@ element once (`still` in `view/shows.js`). On a long page that takes seconds, so
 order of CSS: layers, `z-index`, rows), and whether a point of the letters is really on them, with round corners, turns and what
 cuts them off. `isMeant` leaves alone what lies over a page for a reason.
 
+`reviewing` is the whole of it for one frame: the frame as it is drawn, then in the other scheme and, of a component, as each
+variant, on a view that nobody sees (`view/spare.js`, drawn in bits, too: `drawing` in `view/frame.js`). `view/states.js` puts one
+of all that look alike in a state that some rule has for it, measures and takes it out again within one step, so that no
+picture falls in between. What has nothing to do with how a page is laid out needs no view and stands in `doc/`, for a check that
+runs without the app: `spoken.js` (names, labels, headings, ids, landmarks, dialogs, tables), `pages.js` (what the files lack),
+`slips.js` (CSS that no browser takes, with the nearest right word) and `health.js` (the design system), on `hues.js` (colours as
+numbers, OKLab), `values.js` (what is written out, and which token says it) and `only.js` ("Our system only").
+
+A finding is `{id, frame, keys, title, text, grave, as, mend}`. Its `id` is made of what it is about (`idOf` in `doc/found.js`), so
+it is the same the next time, and `mend.work(draft, keys)` sees to it, for the press in the pane and for the tool `mend` alike
+(`ai/review.js`). `mend.takes` marks a mend that takes something away or is for somebody to want: `mendAll` has it only when it is
+named. `folded` leaves out of a copy what its component's page says, and `together` says once what several frames of a page have in
+common.
+
 What holds a free thing where it is, its left, its right, both or the middle, is read from `left`, `right`, its size and its
 margins (`pinOf` in `doc/box.js`), as a person or an AI wrote them; `setPin` says another one so that the thing does not move,
 and `shift`, `resize` and `setSizing` keep it. `view/pins.js` has the two lists and the dashed lines.
