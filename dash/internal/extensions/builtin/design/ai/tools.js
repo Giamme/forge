@@ -523,7 +523,7 @@ export function toolsOf(desk, { picture, shown }) {
 
     tokens: ({ board }, call) => desk.on(call, board, (sheet) => tokensSay(sheet.board)),
 
-    set_tokens({ board, set = {}, rename = {}, remove = [], name_colors: colors = {}, fonts: asked = [], title }, call) {
+    set_tokens({ board, set = {}, rename = {}, remove = [], name_colors: colors = {}, fonts: asked = [], own = false, title }, call) {
       return desk.on(call, board, async (sheet) => {
         const draft = sheet.board.draft()
         const { list } = tokensOf(sheet.board)
@@ -557,9 +557,9 @@ export function toolsOf(desk, { picture, shown }) {
         for (const [color, to] of Object.entries(colors)) nameColor(draft, color, now(to))
         for (const [word, to] of Object.entries(set)) {
           const { value, dark } = typeof to === 'object' && to ? to : { value: to }
-          // One of the design system is changed there, for every board.
-          if (value !== undefined) setToken(draft, null, now(word), String(value))
-          if (dark !== undefined) setToken(draft, null, now(word), String(dark), 'dark')
+          // One of the design system is changed there, for every board, unless this board is to have its own.
+          if (value !== undefined) setToken(draft, null, now(word), String(value), 'base', { own })
+          if (dark !== undefined) setToken(draft, null, now(word), String(dark), 'dark', { own })
         }
         const what = [n && `set ${count(n, 'token')}`, families.length && `add the font${families.length > 1 ? 's' : ''} ${families.join(', ')}`].filter(Boolean).join(' and ')
         if (!(await sheet.commit(draft, title ?? what.replace(/^./, (first) => first.toUpperCase()), []))) return 'Nothing changed: the tokens said this already.'

@@ -1794,7 +1794,6 @@ design-view {
   gap: 8px;
   justify-items: start;
   padding: 10px var(--fd-space-3);
-  border-bottom: 1px solid var(--fd-rule);
 }
 .said > .fd-caption {
   margin: 0;

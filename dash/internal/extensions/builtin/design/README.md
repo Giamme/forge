@@ -55,6 +55,25 @@ components there and back, all on a draft; what a draft cannot do, reading a sys
 copying pictures, comes before it (`board.meetSystem`, `share`). `view/system.js` is what a person does with it. A system
 without frames shows each component in one that is not written down (`stood` in `doc/board.js`) until somebody changes one.
 
+A token is what the sheets of `board.tokenSheets` say of a custom property for the root of a page. `tokensOf` in `doc/tokens.js`
+reads them as a browser does, by layer, selector and order, and each token keeps the places that say it (`says`), so that a
+change goes where the value stands. `doc/modes.js` tells when a rule holds: always, in the light or the dark, or in a mode of a
+group, in one word as `density=compact`. A look is `{scheme, modes}`: `valueIn` and `resolve` answer for one, `shownIn` has the one
+of a frame, and `wearing` what a page's root wears for it, on the canvas (`dressed` in `view/frame.js`), for an AI's pictures and
+in Play, which hands it to `live.js`. `use` of a token is what a style writes to have it: not always `var(--name)`, for a token may
+hold only the numbers of `hsl()`. `doc/shade.js` reads a colour in every form of CSS, and `inForm` says another one in the form
+of the first. `doc/lettering.js` knows text styles, `doc/switching.js` changes modes, `doc/uses.js` finds where a token is used.
+
+What comes from elsewhere and goes there passes through `doc/bringing.js`: every reader answers `{tokens, problems}`, `compare` holds
+that against the board and `takeIn` writes it in one step; `give` makes files. The readers know nothing of a page, and none runs what it
+reads: `doc/dtcg.js` with `doc/dtcgvalues.js` (design tokens), `doc/tokensstudio.js`, `doc/tailwind.js`, `doc/scss.js`, and
+`doc/designmd.js` on `doc/yaml.js`, which keeps where each value stands. A value that a format cannot say goes along in its own words
+under `$extensions`, and counts for as long as nobody changed what stands beside it (`asWritten`).
+
+The names of the system's tokens and modes are followed on the other boards by what stood in the sheet and what stands there now
+(`followed` in `doc/spread.js`), so to take a step back does the same. That one token took the place of another is written in no
+sheet: `replaceOnOthers` makes it a step of each board.
+
 The board's fonts are files in `assets/` with an `@font-face` in the sheet of the tokens (`doc/fonts.js`). A
 shadow root does not load a font that a sheet inside it names, so `useFonts` in `view/frame.js` says those rules
 once more in the page's own sheet, with the addresses of the files.

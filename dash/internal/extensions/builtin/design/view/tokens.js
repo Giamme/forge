@@ -131,6 +131,7 @@ export class Tokens {
         </div>
         ${tokens.groups.length ? html`<div class="modes">${tokens.groups.map((group) => modeRow(studio, group))}${Object.keys(studio.modes).length ? html`<p class="fd-caption">What you set now is of ${Object.values(studio.modes).map(calledMode).join(' or ')}.</p>` : nothing}${this.isOnly && isOn ? html`<button type="button" class="more" @click=${() => ((this.isOnly = false), studio.draw())}>Only what it changes: show all</button>` : nothing}</div>` : nothing}
         <div class="fd-scroll">
+          ${tokens.list.some((token) => token.system) ? html`<div class="said"><p class="fd-caption">From the design system: a change here is one for every board. The menu of a token gives it another value on this board.</p></div>` : nothing}
           ${isTheme ? html`<div class="said"><p class="fd-caption">Some stand in an @theme, which only Tailwind reads: a page by itself does not have them.</p><button type="button" class="fd-key" data-size="small" ?disabled=${readOnly} @click=${() => studio.attempt(() => studio.act('Say the tokens for every page', (draft) => tokens.sheets.filter(({ system }) => !system).forEach(({ path }) => asRoot(draft, path))))}>Write them as :root</button></div>` : nothing}
           ${shown.map((kind) => this.kind(kind, uses))}
           ${!shown.length ? html`<fd-empty heading=${this.find ? 'No token says that' : 'It changes nothing yet'} description=${this.find ? 'The names, the values and what they are for were looked through.' : 'Set a value: it is of this mode then.'}></fd-empty>` : nothing}
@@ -170,7 +171,7 @@ export class Tokens {
 
   // what is the name of a token, with what it is for: a press shows all of it, a pull puts it elsewhere.
   what(token, body = nothing) {
-    const about = token.outdated ? (token.instead ? `Outdated: use ${token.instead.slice(2)}` : token.outdated === true ? 'Outdated' : `Outdated: ${token.outdated}`) : token.about
+    const about = token.outdated ? (token.instead ? `Outdated: use ${token.instead.slice(2)}` : token.outdated === true ? 'Outdated' : `Outdated: ${token.outdated}`) : [token.over && 'Only here', token.about].filter(Boolean).join(': ')
     return html`<button type="button" class="what" ?data-outdated=${!!token.outdated} data-tip=${`${token.name}${token.system ? ', of the design system' : token.over ? `, on this board only: the design system says ${token.over.value}` : ''}`} aria-haspopup="dialog" @pointerdown=${(event) => this.pull(event, token)} @keydown=${(event) => this.keys(event, token)} @click=${(event) => !this.pulled && this.sheet.open(event.currentTarget, token.name)}>
       ${body === nothing ? html`<span>${token.name.slice(2)}</span>` : body}${about ? html`<small>${about}</small>` : nothing}
     </button>`

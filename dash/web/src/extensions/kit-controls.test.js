@@ -147,6 +147,15 @@ describe('a colour field', () => {
     expect(input.value).toBe('bare')
   })
 
+  it('shows what a token stands for by now', () => {
+    const color = colored(['--accent'])
+    color.value = 'var(--accent)'
+    const chip = color.querySelector('button')
+    expect(chip.style.getPropertyValue('--of')).toBe('#2e6b4f')
+    color.resolve = () => '#88ddaa' // in the dark
+    expect(chip.style.getPropertyValue('--of')).toBe('#88ddaa')
+  })
+
   it('lists the tokens with their names, and finds one where they are many', () => {
     const many = Array.from({ length: 9 }, (_, n) => `--gray-${n + 1}`)
     const color = colored(['--accent', ...many])

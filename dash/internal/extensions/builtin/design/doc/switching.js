@@ -16,7 +16,9 @@ export const GROUPS = [
 // calledMode is a group or a name as a person reads it: high-contrast is High contrast.
 export const calledMode = (word) => word.replace(/[-_]+/g, ' ').replace(/^./, (first) => first.toUpperCase())
 
-const isWord = (word) => /^[A-Za-z][\w-]*$/.test(word)
+// What board.json takes for a group and for a name of it (board.schema.json).
+const isGroup = (word) => /^[a-z][a-z0-9-]{0,39}$/.test(word)
+const isWord = (word) => /^[A-Za-z][\w-]{0,39}$/.test(word)
 
 const namesOf = (tokens, group) => tokens.groups.find(({ id }) => id === group)?.names ?? []
 const placesOf = (tokens, group, name) => {
@@ -40,7 +42,7 @@ function said(selector, { group, from, to, worn, next }) {
 const nextClass = (from, to) => (word) => word.replace(from, to)
 
 function mustBeNew(tokens, group, name) {
-  if (!isWord(group) || !isWord(name)) throw new Error(`${isWord(group) ? name : group} is not a name for a mode: begin with a letter, and use letters, numbers and dashes`)
+  if (!isGroup(group) || !isWord(name)) throw new Error(`${isGroup(group) ? name : group} is not a name for a mode: begin with a small letter, and use letters, numbers and dashes, 40 at most`)
   if (/^(scheme|state|name|component|slot|locked|icon|design)$/.test(group)) throw new Error(`${group} means something else on a board: call the group another way`)
   if (namesOf(tokens, group).some((one) => one.name === name)) throw new Error(`${calledMode(group)} has ${name} already`)
 }

@@ -931,7 +931,16 @@ define(
       this._value = value || null
       if (this.chip) this.draw()
     }
-    // shows is the colour a var(--token) stands for, when the page knows it (el.resolve).
+    // resolve is how the page reads a value with a var(--token) in it. The same token may stand for another colour by now, as
+    // in the dark: the chip shows that one.
+    get resolve() {
+      return this._resolve
+    }
+    set resolve(read) {
+      this._resolve = read
+      if (this.chip) this.tint()
+    }
+    // shows is the colour a var(--token) stands for, when the page knows it.
     get shows() {
       const value = this.value
       return value ? (this.resolve?.(value) ?? value) : null
@@ -965,10 +974,14 @@ define(
       if (token?.title && value.includes('var(')) return token.title
       return value.startsWith('#') ? value.slice(1).toUpperCase() : value
     }
+    tint() {
+      const { shows } = this
+      this.chip.style.setProperty('--of', shows ?? 'transparent')
+      this.chip.toggleAttribute('data-none', !shows)
+    }
     draw(force) {
       const label = this.getAttribute('label') ?? 'Colour'
-      this.chip.style.setProperty('--of', this.shows ?? 'transparent')
-      this.chip.toggleAttribute('data-none', !this.shows)
+      this.tint()
       this.chip.toggleAttribute('data-mixed', !this.shows && this.getAttribute('placeholder') === 'Mixed')
       this.chip.setAttribute('aria-label', `${label}: ${this.value ?? 'none'}`)
       this.off(this.chip, this.input)

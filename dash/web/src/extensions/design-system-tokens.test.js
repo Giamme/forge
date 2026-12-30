@@ -1,6 +1,8 @@
 // The tokens of the project's design system, on the boards that use it: read before the board's own, changed where they stand,
 // and called otherwise on every board; and what is said of a board's own as they go there.
 import { beforeEach, describe, expect, it } from 'vitest'
+import { Desk } from '../../../internal/extensions/builtin/design/ai/desk.js'
+import { toolsOf } from '../../../internal/extensions/builtin/design/ai/tools.js'
 import { Board } from '../../../internal/extensions/builtin/design/doc/board.js'
 import { compare, readTokens, takeIn } from '../../../internal/extensions/builtin/design/doc/bringing.js'
 import { setMode, shownIn, wearing } from '../../../internal/extensions/builtin/design/doc/modes.js'
@@ -9,6 +11,7 @@ import { dropMode, newMode, renameMode } from '../../../internal/extensions/buil
 import { makeSystem, toSystem, useSystem } from '../../../internal/extensions/builtin/design/doc/system.js'
 import { dropOwn, dropToken, rawColors, renameToken, setToken, tokensOf, usesOf } from '../../../internal/extensions/builtin/design/doc/tokens.js'
 import { placesOf } from '../../../internal/extensions/builtin/design/doc/uses.js'
+import { drawsInJsdom } from './design-desk.js'
 import { fakeBridge } from './fake-bridge.js'
 
 const SHARED = '../../system/tokens.css'
@@ -74,6 +77,17 @@ describe('on a board that uses the design system', () => {
     expect(say('boards/shop/tokens.css')).toBe(':root {\n  --gap: 6px;\n  --accent: #222222;\n}\n\n:root.dark {\n  --accent: #333333;\n}\n')
     await change(shop, (draft) => dropOwn(draft, '--accent'))
     expect(token(shop, '--accent')).toMatchObject({ value: '#111111', dark: '#88aaff', system: true })
+  })
+  it('an AI sets it for every board, or with own for this one', async () => {
+    drawsInJsdom()
+    const tools = toolsOf(new Desk(document.body), { picture: async () => null, shown: async () => false })
+    const call = { ...project.bridge, by: 'Claude Code', project: { get: async () => ({ id: 'p1', name: 'shop', root: '/shop' }) }, bus: { send: async () => {} }, ui: { open: async () => {} } }
+    const use = (input) => tools.set_tokens({ board: 'shop', ...input }, call)
+    expect(await use({ set: { accent: '#111111' } })).toContain('of the design system')
+    expect(say('system/tokens.css')).toContain('--accent: #111111')
+    await use({ set: { accent: { value: '#222222', dark: '#333333' } }, own: true })
+    expect(say('system/tokens.css')).toContain('--accent: #111111')
+    expect(token(await open('shop'), '--accent')).toMatchObject({ value: '#222222', dark: '#333333', system: false })
   })
   it('to delete the board’s own word for one gives the system’s back', async () => {
     const shop = await open('shop')

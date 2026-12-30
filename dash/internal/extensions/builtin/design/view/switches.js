@@ -7,7 +7,7 @@ import { calledMode, changedBy, dropMode, GROUPS, newMode, renameMode } from '..
 import { openSheet } from './sheet.js'
 
 const count = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`
-const worded = (text) => latin(text).trim().toLowerCase().replace(/[^a-z0-9_]+/g, '-').replace(/^-+|-+$/g, '')
+const worded = (text) => latin(text).trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
 
 // modeRow is the choice of a group's mode for the whole canvas, with what can be done with it.
 export function modeRow(studio, { id, names }) {

@@ -885,7 +885,9 @@ extension sends is a wish: look it up, show it, and change nothing because of it
 A page shown in a colour scheme also tells the page around it where it is, with a window message:
 `{forge: 'page', path, title}` when a page shows, `{forge: 'away', href}` for a link out of the folders,
 which is not followed, `{forge: 'press'}` for a press on nothing, and `{forge: 'escape'}`. Send it
-`{forge: 'links'}` and it shows for a moment where its links are. Take a message only from your frame
+`{forge: 'links'}` and it shows for a moment where its links are. Send it `{forge: 'wear', words: [{name, value}]}` and its
+root wears those words, a class or an attribute `data-…`, as a theme needs that a script of the product sets; from the first
+picture on it does so when the frame's `name` is `wears ` and that list as JSON. Take a message only from your frame
 (`event.source === frame.contentWindow`), and trust what it says as little as the page itself.
 
 **Secrets.** A secret (a token for a listed host, say) is typed into a box the app owns, kept in a file
@@ -1308,7 +1310,15 @@ a layer on any frame, and Shift I something to put in: Enter takes the first.
 - **Rulers and guides**: Shift R shows the rulers. Drag a guide out of one, and what you move or draw on that
   frame lines up with it.
 - **Tokens**: a token you change shows on every frame that uses it. A new board can begin with the colours and the type
-  of another.
+  of another. The number beside one is how often it is used: a press on it lists where, and leads there. What a token is for,
+  that it is outdated and what to use instead are said there too, and another one can take its place everywhere, in one step
+  (see [below](#the-tokens-of-a-board)).
+- **Text styles**: a whole way of setting text as one token, with its size, weight, lines, typeface, spacing and capitals.
+  Pick a text and press **+** beside **Text style** to make one of how it is set, or choose one from the list. A change of the
+  style changes every text that has it. To let go of it leaves the text as it looks.
+- **Modes**: the tokens may have other values for a density, a theme or a brand, as for the dark. The switches over the tokens
+  show the whole canvas in one, and what you set then is of that mode. **What it shows** in a frame's pane has that frame show
+  one by itself: the same page beside itself, compact and in the dark.
 - **Components**: the copies of a component follow it, in how it looks, also under the pointer, and in what it holds.
   They keep the words, icons, pictures and links that are their own, and what you styled on one copy alone. Ctrl Alt A
   picks everything built like what you have picked, such as the rows of a list, and Ctrl Alt K makes them all copies of
@@ -1371,6 +1381,53 @@ own scripts run: they load only files of the project that Design reads and reach
 where it goes. One known limit: full Chrome may open a connection (a DNS lookup and a TLS handshake) to the host
 of an outside page that a press or a script there leads to, before the app stops it; nothing is sent over it.
 
+### The tokens of a board
+
+A token is a custom property of CSS that a page's root has. The sheet may be the one that your product has: Design reads `:root`,
+`:host`, `html`, `:where(:root)` and Tailwind's `@theme`, in several rules, layers and the board's files that it imports, and what
+wins in a browser is the value. It changes a value where it stands, in the form it has there: a colour may be written in any way
+that CSS knows, also as the bare numbers that a style puts into `hsl(var(--accent))`.
+
+```css
+:root {
+  --accent: #2f5fd0; /* What can be pressed */
+  --brand: #2f5fd0; /* @deprecated use --accent */
+  --space-4: 16px;
+  --type-title: 650 28px/1.2 var(--font-sans);
+  --type-title-tracking: -0.01em;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --accent: #8fb0ff;
+  }
+}
+:root[data-density="compact"] {
+  --space-4: 10px;
+}
+```
+
+- **What it is for** is the comment behind it on its line, and `@deprecated` says that it is outdated.
+- **Another value in the dark** stands under `prefers-color-scheme`, a class such as `.dark`, an attribute such as
+  `data-theme="dark"`, or in a `light-dark()`: Design goes on in the way that the sheet has.
+- **A mode** is a rule for the root with `data-<group>="<name>"` or a class such as `.theme-ocean`. `prefers-contrast` is the group
+  `contrast`. A frame says in `board.json` which it shows, `"modes": {"density": "compact", "scheme": "dark"}`, and Play has the
+  page's root wear that attribute or class. In your product a script of yours does.
+- **A text style** is worn as `font: var(--type-title); letter-spacing: var(--type-title-tracking)`; `--type-title-case` holds its
+  capitals.
+- **Names** that begin alike stand together. Drag a name, or press Alt with an arrow on it, to put it elsewhere: the lines of
+  the file have that order.
+
+**Bring in tokens**, in the menu over them, takes what you paste, or a file: CSS variables, an `@theme` or a config of Tailwind
+(read as it is written, never run), design tokens in the [format of the W3C's group](https://www.designtokens.org/tr/2025.10/format/)
+(2025.10, with its resolver; what Tokens Studio writes, too), Sass variables, or a
+[DESIGN.md](https://github.com/google-labs-code/design.md). You see first what is new, what changes and what clashes, and leave out
+what you do not want. A file can also be let go of on the pane.
+
+**Copy or save as** gives them as CSS, as design tokens in one file or in one for each mode, for Figma's import of variables, as
+a Tailwind theme or config that has its classes use them, or as a DESIGN.md with the components and what is said of them. Design
+tokens come back as they were: what the format has no word for, such as a `clamp()`, goes along beside the nearest that it can say.
+A DESIGN.md that you have is brought up to date: its values change, and no word of its text.
+
 ### One design system for every board
 
 A project can have one design system, in `design/system/`: its tokens, its components with what dresses them, and their
@@ -1393,6 +1450,8 @@ board alone. A component of the board goes before one of the system by the same 
 - **On a new board** it is on where the project has one; **Uses the project's design system** in the form turns it off.
 - **On a board from before**, **Use the design system** links it. Tokens that say the same in both come from the system
   then, and those that differ stay the board's own: you are told how many.
+- **Its tokens** stand among the board's own. To change one changes it for every board; **Another value on this board**, in
+  its menu, says it anew here alone. Another name for a token or a mode, and a token that goes, reach every board that uses it.
 - **Components** go either way, from their menu under Assets or on the canvas. **Move to the design system** takes one there,
   with those that it is made of, its rules, and the tokens and pictures that only the board had. **Make it this board's own**
   gives the board one that looks the same and follows the system no more.
