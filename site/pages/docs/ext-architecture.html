@@ -27,11 +27,21 @@ side: Architecture, built in
 <p><kbd>C</kbd> compares two versions: branches, commits, runs, or your files as they are now. New parts and links are green and those that are gone red, and the list begins with what goes against a rule or closes a circle.</p>
 <p>Every run has an <strong>Architecture</strong> tab that does this for its work. A mark on its row says when a rule broke, and the bell tells you when the run ends.</p>
 
+<h2>Several repositories, one map</h2>
+<p><kbd>S</kbd> puts the repositories that work together on one map, each at the branch you choose. It shows which calls the addresses of which, and lists a call that no repository answers before you merge either side.</p>
+
+<h2>Tests and specs</h2>
+<dl class="terms">
+  <dt>What the tests ran</dt><dd>The coverage reports of your own test tools colour the map and mark each line of the code. A comparison lists the changed lines that no test ran.</dd>
+  <dt>What is specified</dt><dd>With an OpenSpec folder, each requirement leads to the code and the tests that answer to it, and a comparison tells what of a proposal was built.</dd>
+</dl>
+
 <h2>Say what it should be</h2>
 <p>The code shows what uses what. You and your AI say the rest: what a part is for, the layers and who may use whom, and rules such as "Only Storage uses PostgreSQL". It is all one file of the repository, <code>docs/architecture/map.json</code>, so git keeps it and a change of it is a small diff.</p>
 
 <h2>With the Architect</h2>
-<p>The Architect has 22 tools. It follows a way through the code, asks who would feel a change, tells what two versions differ in, and writes names, layers and rules, each as one step that you can take back.</p>
+<p>The Architect has 31 tools. It follows a way through the code, asks who would feel a change, tells what two versions differ in, and writes names, layers and rules, each as one step that you can take back.</p>
+<p>An AI can also present on the map: scenes with notes, a design that is not written yet, and questions that you answer right there. The AI in your terminal has the same tools. <code>brief</code> tells it what to know before it changes a place, and <code>check</code> answers PASS or FAIL when it is done.</p>
 
 <h2>What it reads</h2>
 <p>More than twenty-five languages, among them JavaScript, TypeScript, Python, Go, Rust, Java, C#, PHP, Ruby, Swift and Kotlin, with their frameworks' pages and templates. It reads them from git, at any commit, runs nothing of the project, and sends nothing away. What a program puts together only while it runs, it cannot see: write such a link down by hand.</p>

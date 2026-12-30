@@ -37,16 +37,23 @@ and rules hold; what uses what you find in the imports yourself.
 
 ## Before you change code
 
-1. `architecture__overview`: the parts, the layers from the top, the rules. Put what you add where it belongs.
-2. `architecture__part` for what you are about to change: a folder, a file, or a function as `path#name`. "Used by"
-   is who calls it.
-3. `architecture__reach of=path#name` before you change what others use. It says from which pages, addresses and
-   commands it is felt, and which tests call it.
+1. `architecture__brief` with `of`, the files or functions (`path#name`) you are about to touch, up to ten at once. One
+   answer has the layer and the rules that bind them, who uses them and on which line, the pages and addresses that feel a
+   change, the tests that would notice, the lines no test runs, the requirements they answer to, and what usually
+   changes with them. A file you are about to write is told by its folder.
+2. `architecture__overview` when you don't know the project yet: the parts, the layers from the top, the rules.
+3. When the change is large, or there is something to decide, show it first: `architecture__present` puts the design on the
+   person's map as a `plan`, with your questions, and `architecture__answers` has what they said.
+   `architecture__check` with the `plan` says before a line is written whether it breaks a rule.
 4. Before one part uses another that it did not use before, `architecture__links` says whether they are joined
    already, and in which direction. A link that goes up a layer or against a rule needs another way: move what both
    need down a layer, or hand it in from above.
 
 ## After it
+
+`architecture__check` answers PASS or FAIL for what is not committed yet, or else for the branch. Run it before you say
+that you are done. FAIL names each broken rule, new circle or unanswered call with its lines: mend them. What stands under
+"Look at these" does not fail it: changed lines no test ran, requirements whose code changed. Go through them all the same.
 
 `architecture__changes from=HEAD` tells what your change, not committed yet, does to the architecture;
 `from=main` tells it for the whole branch. Mend what stands under "Look at these first" before you say that you are
@@ -68,6 +75,12 @@ no test comes to: write one, or say that there is none.
 - **What does this change do?** `changes` with a `run`, a `branch`, or `from` and `to`. Say what it means, not what is
   in the list: what it moves, whether that is good, the smallest mend for what is not. `explain` keeps that as a note
   over the change, in three to eight sentences.
+- **Does it touch another repository?** Nearly every tool takes `system=true` where several repositories are on one map:
+  `reach`, `changes` and `check` then tell who calls an address from outside, and which call has no answer.
+- **What do the tests cover?** `coverage`, by the reports the project's own test tools left, of a folder, a file, or the
+  lines of a change. It says so where a report is older than the file.
+- **What is it to do?** `specs`: the requirements and proposals of an OpenSpec folder, with the code and tests that answer to
+  each. `link_spec` joins a requirement with its code where nothing says it.
 - **What is wrong with it?** `health`: circles, broken rules, hidden links and more, each with what would mend it.
 - **Say what the parts are for.** `undescribed` lists those without a word, with what their code says; `describe`
   writes many at once. One sentence for somebody who never opened the folder: what it does for the rest and where it

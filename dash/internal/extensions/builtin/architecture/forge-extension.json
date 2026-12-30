@@ -603,7 +603,7 @@
       "title": "Architect",
       "about": "Reads the project's architecture with you, and writes down what its parts are for",
       "file": "agents/architect.md",
-      "skills": ["skills/map", "skills/trace", "skills/review", "skills/layers"]
+      "skills": ["skills/map", "skills/trace", "skills/review", "skills/present", "skills/layers"]
     }
   },
   "permissions": {
