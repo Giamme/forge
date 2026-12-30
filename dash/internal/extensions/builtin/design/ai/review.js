@@ -9,10 +9,10 @@ import { folded, goesAlong, isMendable, mendAll, titleOf, together } from '../do
 import { health } from '../doc/health.js'
 import { parse, value, walk } from '../doc/markup.js'
 import { isOnly, strays } from '../doc/only.js'
-import { goes, saysSlip, slipsIn, without } from '../doc/slips.js'
-import { checkBoard, checkFrame, DRAWN, reviewing } from '../view/check.js'
+import { goes, saysSlip, slipsIn, tokenSlip, without } from '../doc/slips.js'
+import { checkBoard, checkFrame, DRAWN, hasDark, reviewing } from '../view/check.js'
 import { spareView } from '../view/spare.js'
-import { clip, problemsSay } from './words.js'
+import { clip, count, problemsSay } from './words.js'
 
 let spare = null
 
@@ -54,6 +54,25 @@ export async function reviewed(sheet, name = null, see = () => {}) {
     ;({ score } = system)
   }
   return { found: folded(found), pages, score, isHeld }
+}
+
+// reviewSay tells what reviewed found, on one frame or on all.
+export function reviewSay(sheet, name, { found, pages, score, isHeld }) {
+  const system = score ? `The design system: ${score.word.toLowerCase()}. ${score.text}${isHeld ? ' The board is held to it: what it does not have is named.' : ''}` : ''
+  const lines = found.length
+    ? [`${count(together(found).length, 'thing')} to see to:`, problemsSay(found, pages, name ? { more: 'mend these first' } : {}), system, mendsSay(found)]
+    : [`Nothing to see to: the contrast${hasDark(sheet.board) ? ', in the dark as well' : ''}, the states, the names, sizes, fields, links and pictures are right.`, system]
+  return lines.filter(Boolean).join('\n')
+}
+
+// mendsSay says how to have what was found mended, '' where nothing of it can be.
+function mendsSay(found) {
+  const n = (isMeant) => new Set(found.filter(isMeant).map(({ id }) => id)).size
+  const [along, alone] = [n(goesAlong), n((one) => isMendable(one) && !goesAlong(one))]
+  if (!along && !alone) return ''
+  const all = along ? `, or to ${along > 1 ? `all ${along}` : 'the one'} that can go without asking with ids "all"` : ''
+  const named = alone > 1 ? ` ${alone} mends that take something away are only done by name.` : alone ? ' A mend that takes something away is only done by name.' : ''
+  return `mend sees to those with a mend, by their names in brackets${all}.${named}`
 }
 
 // isKept says that the user locked something of what a mend would change.
@@ -152,6 +171,25 @@ export function tidied(css, { isLined = true } = {}) {
       kept.length ? `This browser does not know these. They stay as you wrote them, and do nothing here:\n${said(kept)}` : '',
     ].filter(Boolean),
   }
+}
+
+// tidiedTokens are values for tokens without those that no browser takes, and what is to be said of them. was finds the token that a
+// word means, and nameOf its name.
+export function tidiedTokens(wanted, was, nameOf) {
+  const set = {}
+  const slips = []
+  for (const [word, to] of Object.entries(wanted)) {
+    const said = typeof to === 'object' && to ? to : { value: to }
+    const token = was(word)
+    const isNone = (mode) => {
+      const slip = said[mode] === undefined ? null : tokenSlip(nameOf(word), said[mode], (mode === 'dark' && token?.dark) || token?.shows)
+      if (slip) slips.push(`- ${saysSlip(slip, { isLined: false })}${mode === 'dark' ? ', in the dark' : ''}`)
+      return !!slip
+    }
+    const left = Object.entries(said).filter(([mode]) => !isNone(mode))
+    if (left.length || !Object.keys(said).length) set[word] = Object.fromEntries(left)
+  }
+  return { set, says: slips.length ? `Not CSS, so left out:\n${slips.join('\n')}` : '' }
 }
 
 // inTags says what is no CSS in the style attributes of some HTML, which stays as it was written.

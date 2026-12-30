@@ -613,15 +613,6 @@ export class Inspector {
     const text = decls.map(saysDecl).join('\n')
     const beaten = decls.filter((d) => d.name.startsWith('--') === false && said(rules, d.name)?.entry !== entry).map((d) => d.name)
     const about = `${this.about} ${entry.sheet?.path} ${entry.selector}`
-    // What is no CSS stays where it is written, and is told; words that are no declaration have no place in the rule, and are
-    // told until something else is written.
-    if (this.lost?.about === about && (this.lost.beside ??= text) !== text) this.lost = null
-    const lost = this.lost?.about === about ? this.lost.slips : []
-    const slips = [...slipsIn(text, { isInline: true }), ...lost]
-    const right = (slip) => {
-      const isIt = (other) => other.said === slip.said
-      write(lost.includes(slip) ? `${text}\n${slip.near};` : righted(text, isIt, { isInline: true }))
-    }
     const write = (words) => {
       const next = css.inline(words).items.filter((item) => item.kind === 'decl')
       const values = Object.fromEntries([...decls.map((d) => [d.name, null]), ...next.map((d) => [d.name, `${pageSays(entry, d.value)}${d.important ? ' !important' : ''}`])])
@@ -636,9 +627,21 @@ export class Inspector {
     return html`<div class="css-rule">
       <header><code>${entry.inline ? 'style, on the element' : entry.selector}</code><small>${entry.inline ? '' : (entry.sheet.path ?? 'this page')}${limit ? ` · ${lower(saysReach(limit))}` : ''}${entry.count > 1 ? ` · ${entry.count}` : ''}</small></header>
       <textarea class="source" spellcheck="false" rows=${Math.max(1, decls.length)} aria-label=${`What ${entry.inline ? 'its own style' : entry.selector} says`} ?readonly=${studio.readOnly} .value=${typing(text, about)} @change=${(event) => write(event.target.value)}></textarea>
-      ${slips.map((slip) => html`<div class="slip" role="status"><fd-lamp state="hollow-amber" decorative></fd-lamp><small>${saysSlip(slip, { isLined: !lost.includes(slip) })}</small>${slip.near && !studio.readOnly ? html`<button type="button" class="fd-key" data-size="small" @click=${() => right(slip)}>Make it ${slip.near}</button>` : nothing}</div>`)}
+      ${this.slips(about, text, write)}
       ${beaten.length ? html`<small class="fd-caption">A stronger rule says ${beaten.join(', ')}.</small>` : nothing}
     </div>`
+  }
+
+  // slips are what of a rule is no CSS. It stays where it is written, and is told; words that are no declaration have no place in the
+  // rule, and are told until something else is written. write puts other words into the rule.
+  slips(about, text, write) {
+    if (this.lost?.about === about && (this.lost.beside ??= text) !== text) this.lost = null
+    const lost = this.lost?.about === about ? this.lost.slips : []
+    const right = (slip) => write(lost.includes(slip) ? `${text}\n${slip.near};` : righted(text, ({ said: words }) => words === slip.said, { isInline: true }))
+    return [...slipsIn(text, { isInline: true }), ...lost].map((slip) => html`<div class="slip" role="status">
+      <fd-lamp state="hollow-amber" decorative></fd-lamp><small>${saysSlip(slip, { isLined: !lost.includes(slip) })}</small>
+      ${slip.near && !this.studio.readOnly ? html`<button type="button" class="fd-key" data-size="small" @click=${() => right(slip)}>Make it ${slip.near}</button>` : nothing}
+    </div>`)
   }
 
   // ---- frames

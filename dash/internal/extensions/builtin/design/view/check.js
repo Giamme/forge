@@ -345,6 +345,23 @@ function isCut(view, node) {
 // DRAWN are the checks that a page's size and looks have a say in: two frames of one page have all others in common.
 export const DRAWN = Object.keys(CHECKS).filter((kind) => !(kind in SPOKEN || kind in PAGES))
 
+const keysOf = ({ key, keys = key ? [key] : [] }) => keys
+// told is what one check found on a frame, with its name, what it is called and how it is mended (checking).
+function told({ frame, page, hand }, kind, one) {
+  const { same = null, key, grave = false, title, text, under, mend, blank, state } = one
+  const node = key && page.node(key)
+  const [part, copy] = [nameIn(frame.file), node && DRAWN.includes(kind) ? copyIn(node) : null]
+  const id = idOf(kind, title.replace(/[\d.]+/g, ''), node ? refOf(page, node) : (same ?? text), state ?? '')
+  const work = (draft, keys) => mend.work(draft, keys, { file: frame.file, keep: keeping(draft, hand) })
+  return {
+    id, frame: frame.id, key, keys: [...keysOf(one)], kind, title, text, grave, name: node ? nameOf(page, node) : '',
+    same: same && `${kind} ${same}`,
+    once: `${frame.file} ${id}${DRAWN.includes(kind) ? ` ${text}` : ''}`,
+    ...(part && { part }), ...(copy && { copyOf: value(copy, 'data-component') }),
+    ...(under && { under }), ...(mend && { mend: { ...mend, work } }), ...(blank && { blank }), ...(state && { state, as: SAYS[state] }),
+  }
+}
+
 // checking goes through a frame as it is drawn, and yields where it may be interrupted (bitByBit). It answers
 // [{id, frame, key, keys, kind, title, text, grave, name, under, state, as, mend}], id the same each time that it is found, name
 // what the element is called, under the keys of what it is in the way of, as in which state it is so, and mend a step that sees to
@@ -365,22 +382,13 @@ export function* checking(board, frame, view, kinds = Object.keys(CHECKS), hand 
         yield
         continue
       }
-      const { same = null, key, keys = key ? [key] : [], grave = false, title, text, under = null, mend = null, blank = false, state = null } = one
-      const other = same && found.find((earlier) => earlier.same === `${kind} ${same}`)
+      const other = one.same && found.find((earlier) => earlier.same === `${kind} ${one.same}`)
       if (other) {
-        other.keys.push(...keys)
-        if (under) other.under.push(...under)
+        other.keys.push(...keysOf(one))
+        if (one.under) other.under.push(...one.under)
         continue
       }
-      const node = key && page.node(key)
-      const [part, copy] = [nameIn(frame.file), node && DRAWN.includes(kind) ? copyIn(node) : null]
-      const id = idOf(kind, title.replace(/[\d.]+/g, ''), node ? refOf(page, node) : (same ?? text), state ?? '')
-      const isWritten = kind in SPOKEN || kind in PAGES
-      const work = mend && ((draft, those) => mend.work(draft, those, { file: frame.file, keep: keeping(draft, hand) }))
-      found.push({
-        id, frame: frame.id, key, keys: [...keys], kind, title, text, grave, name: node ? nameOf(page, node) : '', same: same && `${kind} ${same}`,
-        ...(part && { part }), ...(copy && { copyOf: value(copy, 'data-component') }), once: `${frame.file} ${id}${isWritten ? '' : ` ${text}`}`, ...(under && { under }), ...(mend && { mend: { ...mend, work } }), ...(blank && { blank }), ...(state && { state, as: SAYS[state] }),
-      })
+      found.push(told(at, kind, one))
     }
   }
   return found.map(({ same: _, ...one }) => one)
@@ -443,13 +451,8 @@ export function* reviewing(board, frame, view, spare) {
   spare.stop()
   return [...known.values()]
 }
-// checkBoard is what there is to say of the board as a whole, in the same way. isHeld says that it is held to its system: then
-// each colour that this does not know is told there (doc/health.js).
-export function checkBoard(board, { isHeld = false } = {}) {
-  const found = []
-  const say = (title, text, { about = title, ...more } = {}) => found.push({ id: idOf('board', about), frame: null, key: null, keys: [], kind: 'board', title, text, grave: false, name: '', ...more })
-  if (board.problem) say('board.json does not read right', board.problem, { grave: true })
-  for (const [path, text] of board.texts) if (path !== 'board.json' && isTorn(text)) say('A merge conflict', `Git left both versions of a place in ${path}, between <<<<<<< and >>>>>>>. Keep one of them.`, { about: `torn ${path}`, grave: true, frame: board.frames.find(({ file }) => file === path)?.id ?? null })
+// saySheets says of the board's stylesheets what of them no browser takes, and which colours have no token.
+function saySheets(board, isHeld, say) {
   for (const path of pathsOf(board)) {
     if (!path.endsWith('.css') || isTorn(board.text(path))) continue
     const on = (work) => (draft) => draft.edit(path, [{ start: 0, end: draft.text(path).length, text: work(draft.text(path)) }])
@@ -460,6 +463,16 @@ export function checkBoard(board, { isHeld = false } = {}) {
   const times = raw.reduce((sum, one) => sum + one.n, 0)
   if (path && times && !isHeld) say('Colours without a name', `Written out although the board has tokens: ${raw.slice(0, 4).map(({ color, n }) => `${color}${n > 1 ? ` (${n} times)` : ''}`).join(', ')}${raw.length > 4 ? ` and ${raw.length - 4} more` : ''}.`, { tab: 'tokens' })
   if (!path && times > 3) say('No tokens', 'Give the colours and sizes names, and a change of one changes every screen.', { tab: 'tokens' })
+}
+
+// checkBoard is what there is to say of the board as a whole, in the same way. isHeld says that it is held to its system: then
+// each colour that this does not know is told there (doc/health.js).
+export function checkBoard(board, { isHeld = false } = {}) {
+  const found = []
+  const say = (title, text, { about = title, ...more } = {}) => found.push({ id: idOf('board', about), frame: null, key: null, keys: [], kind: 'board', title, text, grave: false, name: '', ...more })
+  if (board.problem) say('board.json does not read right', board.problem, { grave: true })
+  for (const [path, text] of board.texts) if (path !== 'board.json' && isTorn(text)) say('A merge conflict', `Git left both versions of a place in ${path}, between <<<<<<< and >>>>>>>. Keep one of them.`, { about: `torn ${path}`, grave: true, frame: board.frames.find(({ file }) => file === path)?.id ?? null })
+  saySheets(board, isHeld, say)
   for (const { family, shows, file } of missing(board)) say(`${family} is not here`, `${file ? `${file} is not in the board’s folder` : 'Neither the board nor this computer has this typeface'}: its words show in ${shows ?? 'another'} instead. The board needs its font file.`, { tab: 'assets' })
   const { frames } = board
   const covering = frames.find((a, i) => frames.some((b, j) => j > i && (a.page ?? null) === (b.page ?? null) && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height))

@@ -2,7 +2,7 @@
 // was done to it, and the way from here to a run.
 import { rgba } from '../~kit/controls.js'
 import { html, live, nothing, typing } from '../~kit/html.js'
-import { componentsOf, fileOf } from '../doc/components.js'
+import { componentsOf } from '../doc/components.js'
 import * as css from '../doc/css.js'
 import { folded, goesAlong, mendAll, titleOf, together } from '../doc/found.js'
 import { goalOf } from '../doc/goal.js'
@@ -257,24 +257,31 @@ export class Pane {
     return html`<button type="button" class="fd-tool" aria-label=${title} data-tip=${title} data-keys=${keys} ?disabled=${!can(this.studio)} @click=${() => this.studio.attempt(() => run(this.studio))}><fd-icon name=${icon} size="15"></fd-icon></button>`
   }
 
-  // go shows what was found: the thing itself, in the scheme, as the variant and in the state in which it is so.
-  go(one) {
+  // show brings what was found before the person: the thing itself, in the scheme, as the variant and in the state in which it is so.
+  show(one) {
     const { studio } = this
-    const { board } = studio
-    const frame = one.frame && board.frame(one.frame)
-    const items = one.at?.length ? this.placesOf(one.at) : null
     if (one.tab) studio.tab = one.tab
     if (one.scheme) studio.scheme = one.scheme
-    if (one.own && !studio.readOnly) edit(studio, one.own)
-    else if (items?.length) studio.pick(items, { show: true })
-    else if (frame) studio.pick(one.keys.length ? one.keys.map((key) => ({ frame: frame.id, key })) : [{ frame: frame.id }], { show: true })
+    this.pick(one)
+    const name = one.own ?? one.part
+    if (one.guise && name) studio.setGuise({ name, ...one.guise })
+    if (one.state && one.state !== 'disabled') this.showState(one.state)
+  }
+
+  pick({ own, frame: id, keys, at }) {
+    const { studio } = this
+    const items = at?.length ? this.placesOf(at) : []
+    if (own && !studio.readOnly) edit(studio, own)
+    else if (items.length) studio.pick(items, { show: true })
+    else if (studio.board.frame(id)) studio.pick((keys.length ? keys : [null]).map((key) => ({ frame: id, ...(key && { key }) })), { show: true })
     else studio.draw()
-    const own = nameIn(frame?.file ?? fileOf(one.own ?? ''))
-    if (one.guise && own) studio.setGuise({ name: own, ...one.guise })
-    if (!one.state || one.state === 'disabled') return
-    // A frame that was only just put on the board is drawn a moment later.
-    const picked = studio.picked
-    const show = () => studio.picked === picked && studio.items.every(({ view }) => view) && (studio.setState(one.state), true)
+  }
+
+  // showState has what is picked be in a state. A frame that was only just put on the board is drawn a moment later.
+  showState(state) {
+    const { studio } = this
+    const { picked } = studio
+    const show = () => studio.picked === picked && studio.items.every(({ view }) => view) && (studio.setState(state), true)
     if (!show()) setTimeout(() => studio.attempt(show), 60)
   }
 
@@ -292,20 +299,27 @@ export class Pane {
     return [...items.values()].slice(0, 200)
   }
 
+  // whereIs calls what was found, and the frames that it is on. The frame of a component is called as it is.
+  whereIs(one) {
+    const frames = one.part ? [] : (one.frames ?? [one.frame]).map((id) => this.studio.board.frame(id)).filter(Boolean).map(({ id, title }) => title || id)
+    const on = frames.length > 3 ? `${frames.slice(0, 2).join(', ')} and ${frames.length - 2} more` : frames.join(' and ')
+    return [[one.own ?? (one.name || one.part), one.as].filter(Boolean).join(', '), on].filter(Boolean).join(', on ')
+  }
+
+  // whenIs says whose change made it.
+  whenIs({ title, by, frame: id }) {
+    const from = this.studio.board.frame(id)
+    return `New since “${title}”${from ? ` on ${from.title || from.id}` : ''}${by === 'You' ? '' : `, by ${by}`}`
+  }
+
   problem(one) {
     const { studio } = this
-    const { board } = studio
-    const { mend, since } = one
-    const from = since && board.frame(since.frame)
-    const n = one.n ?? one.keys?.length ?? 0
-    const what = [one.own ?? (one.name || one.part), one.as].filter(Boolean).join(', ')
-    // The frame of a component is called as it is.
-    const on = (one.part ? [] : (one.frames ?? [one.frame])).map((id) => board.frame(id)).filter(Boolean).map(({ id, title }) => title || id)
-    const where = [what, on.length > 3 ? `${on.slice(0, 2).join(', ')} and ${on.length - 2} more` : on.join(' and ')].filter(Boolean).join(', on ')
-    return html`<button type="button" class="problem" @click=${() => studio.attempt(() => this.go(one))}>
+    const { mend, since, keys = [], n = keys.length } = one
+    const where = this.whereIs(one)
+    return html`<button type="button" class="problem" @click=${() => studio.attempt(() => this.show(one))}>
       <fd-lamp state=${one.grave ? 'red' : 'hollow-amber'} label=${one.grave ? 'to mend' : 'worth a look'}></fd-lamp>
-      <span><b>${one.title}${n > 1 ? html` <i>× ${n}</i>` : nothing}</b>${where ? html`<small>${where}</small>` : nothing}<small>${one.text}</small>${since ? html`<small class="since">New since “${since.title}”${from ? ` on ${from.title || from.id}` : ''}${since.by === 'You' ? '' : `, by ${since.by}`}</small>` : nothing}</span>
-    </button>${mend && !studio.readOnly ? html`<button type="button" class="fd-key mend" data-size="small" @click=${() => studio.attempt(() => studio.act(mend.title, (draft) => mend.work(draft, one.keys ?? [])))}>${mend.title}</button>` : nothing}`
+      <span><b>${one.title}${n > 1 ? html` <i>× ${n}</i>` : nothing}</b>${where ? html`<small>${where}</small>` : nothing}<small>${one.text}</small>${since ? html`<small class="since">${this.whenIs(since)}</small>` : nothing}</span>
+    </button>${mend && !studio.readOnly ? html`<button type="button" class="fd-key mend" data-size="small" @click=${() => studio.attempt(() => studio.act(mend.title, (draft) => mend.work(draft, keys)))}>${mend.title}</button>` : nothing}`
   }
 
   // step is one thing that was done: a press goes back to the board as it was after it.

@@ -301,25 +301,30 @@ export function tokensSay(board, only = null) {
 
 const ROOM = 7000 // characters that a list of problems takes at most
 
+const some = (names, n = 4) => (names.length > n ? `${names.slice(0, n).join(', ')} and ${names.length - n} more` : names.join(', '))
+// aboutWhat calls the things that something was found of: by their selectors on the page as it is drawn, or by their files.
+function aboutWhat({ frame, keys, at, as }, pages, frameOf) {
+  const page = pages.get(frame)
+  const refs = (keys ?? []).map((key) => page?.node(key)).filter(Boolean).map((node) => refOf(page, node))
+  const places = (at ?? []).map(({ file, selector }) => `${frameOf.get(file) ?? file}${selector ? ` ${tidy(selector)}` : ''}`)
+  return [refs.length ? some(refs) : some([...new Set(places)]), as].filter(Boolean).join(', ')
+}
+function problemSay(same) {
+  const [{ one, what }] = same
+  const frames = [...new Set(same.map(({ one: { frame } }) => frame).filter(Boolean))]
+  const where = frames.length > 1 ? `${what ? `${what}, ` : ''}on ${some(frames, 6)}` : [frames[0], what].filter(Boolean).join(' ')
+  return `- ${where ? `${where}: ` : ''}${one.title}. ${one.text}${one.mend ? ` Mend: ${one.mend.title}.` : ''} [${one.id}]`
+}
+
 // problemsSay lists what the check found, the grave ones first, each with its name for mend, pages are the drawn ones by their
 // frames. What is the same on several frames is said once, with all of them.
 export function problemsSay(found, pages, { most = 40, more = 'ask with frame for those of one frame' } = {}) {
   const frameOf = new Map([...pages].reverse().map(([id, page]) => [page.path, id]))
-  const some = (names, n = 4) => (names.length > n ? `${names.slice(0, n).join(', ')} and ${names.length - n} more` : names.join(', '))
-  const told = found.map((one) => {
-    const page = pages.get(one.frame)
-    const refs = (one.keys ?? []).map((key) => page?.node(key)).filter(Boolean).map((node) => refOf(page, node))
-    const at = (one.at ?? []).map(({ file, selector }) => `${frameOf.get(file) ?? file}${selector ? ` ${tidy(selector)}` : ''}`)
-    return { one, what: [refs.length ? some(refs) : some([...new Set(at)]), one.as].filter(Boolean).join(', ') }
-  })
+  const told = found.map((one) => ({ one, what: aboutWhat(one, pages, frameOf) }))
   const list = [...Map.groupBy(told, ({ one, what }) => `${one.id} ${what} ${one.title} ${one.text}`).values()].sort(([a], [b]) => Number(b.one.grave) - Number(a.one.grave))
   const lines = []
   let room = ROOM
-  for (const same of list.slice(0, most)) {
-    const [{ one, what }] = same
-    const frames = [...new Set(same.map(({ one: { frame } }) => frame).filter(Boolean))]
-    const where = frames.length > 1 ? `${what ? `${what}, ` : ''}on ${some(frames, 6)}` : [frames[0], what].filter(Boolean).join(' ')
-    const line = `- ${where ? `${where}: ` : ''}${one.title}. ${one.text}${one.mend ? ` Mend: ${one.mend.title}.` : ''} [${one.id}]`
+  for (const line of list.slice(0, most).map(problemSay)) {
     room -= line.length
     if (room < 0 && lines.length) break
     lines.push(line)

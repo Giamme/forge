@@ -11,7 +11,6 @@ import { listed } from '../doc/called.js'
 import { copiesOf, dropComponent, fits, markupOf, nameIn, renameComponent } from '../doc/components.js'
 import { addFrame, copyFrame, copyOf, GAP, inOrder, lockIn, locksOf, nameOf, outerOf, refOf, removeAll, ROW, setHeight, spotFor, unlockIn } from '../doc/edit.js'
 import { addFonts, FONT, looseFonts } from '../doc/fonts.js'
-import { goesAlong, isMendable, together } from '../doc/found.js'
 import { isHome, ownSize } from '../doc/framing.js'
 import { gridFor, gridOf, setGrid } from '../doc/grid.js'
 import { guidesOf, setGuides } from '../doc/guides.js'
@@ -27,18 +26,17 @@ import { notesOf, pin, reply, update } from '../doc/notes.js'
 import { saysReach } from '../doc/reach.js'
 import { replaceWords } from '../doc/replace.js'
 import { named, sheetOf } from '../doc/sizes.js'
-import { saysSlip, tokenSlip } from '../doc/slips.js'
 import { addCss, settle } from '../doc/style.js'
 import { dropToken, nameColor, renameToken, setToken, tokensOf } from '../doc/tokens.js'
 import { sayAll, spelled } from '../doc/values.js'
 import { canRename, dropVariant, guisesOf, renameVariant } from '../doc/variants.js'
-import { checkFrame, hasDark } from '../view/check.js'
+import { checkFrame } from '../view/check.js'
 import { bytesIn } from '../view/files.js'
 import { rgba } from '../~kit/controls.js'
 import { findIcons, icons } from '../~kit/lucide.js'
 import { change, idleRules, leftOut, linkTokens, mindRules, partsOf, place, strayRules, unknownTokens, valuesOf } from './change.js'
 import { boardShot, frameShot, lightBlob, sheetShot } from './look.js'
-import { besides, inTags, mended, ofSystem, reviewed, tidied } from './review.js'
+import { besides, inTags, mended, ofSystem, reviewed, reviewSay, tidied, tidiedTokens } from './review.js'
 import { become, guiseSay, ruleFor, variantsSay, wanted, wantedComponent, wantedGuise } from './variants.js'
 import { pageSay, reaching, waysSay, widthsSay } from './widths.js'
 import { boxOf, called, clip, count, dressOf, guidesSay, lineOf, lostSay, outline, overview, problemsSay, quoted, tokensSay } from './words.js'
@@ -525,15 +523,13 @@ export function toolsOf(desk, { picture, shown }) {
         const order = last ? [...ids, ...others.map(({ id }) => id)] : [...ids]
         draft.order(last ? order : frames.map(({ id }) => (ids.includes(id) ? order.shift() : id)))
         if (!(await sheet.commit(draft, 'Arrange the frames', [], true))) return 'Nothing changed: they stand so already.'
-        const said = sheet.board.frames.filter(({ id }) => last || ids.includes(id) || away.has(id)).map((frame) => `${frame.id} at ${frame.x},${frame.y}${away.has(frame.id) ? ', out of the way of the rows' : ''}`)
-        const stay = last ? 0 : others.length - away.size
-        return [...said, stay ? `${count(stay, 'other')} ${stay > 1 ? 'stand' : 'stands'} where ${stay > 1 ? 'they' : 'it'} did.` : ''].filter(Boolean).join('\n')
+        return placesSay(sheet.board, last ? null : [...ids, ...away.keys()], away)
       })
     },
 
     tokens: ({ board }, call) => desk.on(call, board, (sheet) => tokensSay(sheet.board)),
 
-    set_tokens({ board, set = {}, rename = {}, remove = [], name_colors: colors = {}, fonts: asked = [], title }, call) {
+    set_tokens({ board, set: wanting = {}, rename = {}, remove = [], name_colors: colors = {}, fonts: asked = [], title }, call) {
       return desk.on(call, board, async (sheet) => {
         const draft = sheet.board.draft()
         const { list } = tokensOf(sheet.board)
@@ -543,20 +539,7 @@ export function toolsOf(desk, { picture, shown }) {
         // One that gets another name in the same call goes by either of them in the rest of it.
         const newly = new Map(Object.entries(rename).map(([from, to]) => [name(from), name(to)]))
         const now = (word) => newly.get(name(word)) ?? name(word)
-        // What no browser takes for a value is left out, and the rest is done.
-        const slips = Object.entries(set).flatMap(([word, to]) => {
-          const was = list.find((token) => token.name === name(word)) ?? list.find((token) => newly.get(token.name) === name(word))
-          const said = typeof to === 'object' && to ? to : { value: to }
-          return ['value', 'dark'].flatMap((mode) => {
-            const slip = said[mode] === undefined ? null : tokenSlip(name(word), said[mode], mode === 'dark' ? (was?.dark ?? was?.shows) : was?.shows)
-            return slip ? [{ word, mode, slip }] : []
-          })
-        })
-        for (const { word, mode } of slips) {
-          const { [mode]: _, ...left } = typeof set[word] === 'object' ? set[word] : { value: set[word] }
-          set = Object.fromEntries(Object.entries(set).flatMap(([one, to]) => (one !== word ? [[one, to]] : Object.keys(left).length ? [[one, left]] : [])))
-        }
-        const wrong = slips.length ? `Not CSS, so left out:\n${slips.map(({ mode, slip }) => `- ${saysSlip(slip, { isLined: false })}${mode === 'dark' ? ', in the dark' : ''}`).join('\n')}` : ''
+        const { set, says: wrong } = tidiedTokens(wanting, (word) => list.find((token) => token.name === name(word) || newly.get(token.name) === name(word)), name)
         const told = Object.keys(set).map(now)
         const twice = told.find((word, i) => told.indexOf(word) < i)
         if (twice) throw new Error(`set says ${twice} twice, once by its old name: say it once.`)
@@ -653,14 +636,7 @@ export function toolsOf(desk, { picture, shown }) {
     },
 
     check({ board, frame }, call) {
-      return desk.on(call, board, async (sheet) => {
-        const { found, pages, score, isHeld } = await reviewed(sheet, frame)
-        const system = score ? `The design system: ${score.word.toLowerCase()}. ${score.text}${isHeld ? ' The board is held to it: what it does not have is named.' : ''}` : ''
-        if (!found.length) return [`Nothing to see to: the contrast${hasDark(sheet.board) ? ', in the dark as well' : ''}, the states, the names, sizes, fields, links and pictures are right.`, system].filter(Boolean).join('\n')
-        const [along, alone] = [found.filter(goesAlong), found.filter((one) => isMendable(one) && !goesAlong(one))].map((list) => new Set(list.map(({ id }) => id)).size)
-        const how = along || alone ? `mend sees to those with a mend, by their names in brackets${along ? `, or to ${along > 1 ? `all ${along}` : 'the one'} that can go without asking with ids "all"` : ''}.${alone ? ` ${count(alone, 'mend')} that ${alone > 1 ? 'take' : 'takes'} something away ${alone > 1 ? 'are' : 'is'} only done by name.` : ''}` : ''
-        return [`${count(together(found).length, 'thing')} to see to:`, problemsSay(found, pages, frame ? { more: 'mend these first' } : {}), system, how].filter(Boolean).join('\n')
-      })
+      return desk.on(call, board, async (sheet) => reviewSay(sheet, frame, await reviewed(sheet, frame)))
     },
 
     mend({ board, frame, ids, title }, call) {
@@ -744,6 +720,13 @@ export function toolsOf(desk, { picture, shown }) {
       })
     },
   }
+}
+
+// placesSay says where some frames of a board stand now, all of them without ids, and that the others were left alone.
+function placesSay(board, ids, away) {
+  const said = board.frames.filter(({ id }) => !ids || ids.includes(id)).map((frame) => `${frame.id} at ${frame.x},${frame.y}${away.has(frame.id) ? ', out of the way of the rows' : ''}`)
+  const stay = board.frames.length - said.length
+  return [...said, ...(stay ? [`${count(stay, 'other')} ${stay > 1 ? 'stand' : 'stands'} where ${stay > 1 ? 'they' : 'it'} did.`] : [])].join('\n')
 }
 
 // inRows says where the frames of some rows go, from where the first of them stands now, and where others go that stood in that
