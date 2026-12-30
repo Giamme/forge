@@ -1218,6 +1218,125 @@ button.paint-open:hover {
   background: transparent;
   color: var(--fd-muted);
 }
+.classes {
+  display: grid;
+  gap: 6px;
+}
+.class-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+/* A class: a light that is on, its name, and the way to take it away. */
+.class-chip {
+  display: inline-flex;
+  align-items: stretch;
+  max-width: 100%;
+  height: 24px;
+  border: 1px solid var(--fd-rule);
+  border-radius: var(--fd-radius-small);
+  background: var(--fd-module-2);
+}
+.class-chip:hover {
+  border-color: var(--fd-rule-2);
+}
+.class-chip[data-old] {
+  border-color: var(--fd-ink-2);
+}
+.class-chip[data-some] {
+  border-style: dashed;
+}
+.class-chip > button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--fd-muted);
+  cursor: var(--fd-hand, pointer);
+}
+.class-chip > button:hover:not(:disabled) {
+  color: var(--fd-ink-strong);
+}
+.class-chip > .word {
+  flex: 0 1 auto;
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fd-ink-2);
+  font: 11px / 22px var(--fd-font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.class-chip[data-idle] > .word {
+  color: var(--fd-muted);
+}
+.class-chip[data-off] > .word {
+  color: var(--fd-muted);
+  text-decoration: line-through;
+}
+.class-chip > .look > i {
+  width: 6px;
+  height: 6px;
+  border: 1px solid currentcolor;
+  border-radius: 50%;
+  background: currentcolor;
+}
+.class-chip[data-off] > .look > i {
+  background: transparent;
+}
+.classes > input {
+  width: 100%;
+  font-family: var(--fd-font-mono);
+}
+.class-list {
+  max-height: 232px;
+  margin: 0;
+  padding: 3px;
+  border: 1px solid var(--fd-rule);
+  border-radius: var(--fd-radius-small);
+  background: var(--fd-module);
+  list-style: none;
+  overflow: auto;
+}
+.class-list > .fd-caption {
+  margin: 0;
+  padding: 5px 5px 3px;
+}
+.class-list > [role="option"] {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0 5px;
+  border-radius: 3px;
+  color: var(--fd-ink-2);
+  font: 11px / 24px var(--fd-font-mono);
+  cursor: var(--fd-hand, pointer);
+}
+.class-list > [aria-selected="true"] {
+  background: var(--fd-key);
+  color: var(--fd-ink-strong);
+}
+.class-list > [role="option"] > span {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.class-list > [role="option"] > small {
+  flex: 1;
+  overflow: hidden;
+  color: var(--fd-muted);
+  font: inherit;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 textarea:is(.source, .note) {
   display: block;
   width: 100%;

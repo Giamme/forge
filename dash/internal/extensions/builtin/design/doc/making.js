@@ -12,6 +12,7 @@ import { sayEach } from './looks.js'
 import { classes, elements, escapeText, indented, outer, Page, replace, setAttr, value, walk } from './markup.js'
 import { around, classesIn, classNamed, compounds, lasting, renamed } from './selector.js'
 import { addBlock, addRule, classNames, dropRule } from './style.js'
+import { nameFor } from './utility.js'
 
 const pageOf = (name, links, html) => `<!doctype html>
 <html lang="en">
@@ -57,7 +58,7 @@ export function makeComponent(draft, view, key, title, kin = []) {
   const calls = new Map([...names].filter(([, is]) => is.length).map(([was, is]) => [was, is.at(-1)]))
   for (const one of all) if (!one.copy) one.names = one.names.flatMap((it) => names.get(it) ?? [it])
   const [root] = all
-  const sole = (it) => !others.has(it) && !names.has(it) && all.filter((one) => one.names.includes(it)).length === 1
+  const sole = (it) => nameFor(view, [it]) !== null && !others.has(it) && !names.has(it) && all.filter((one) => one.names.includes(it)).length === 1
   // The class that is the component's alone: what is said of all in it goes by that.
   const theirs = () => (root.name ??= root.names.find((it) => [...names.values()].some((list) => list.at(-1) === it) || (it === name && sole(it))) ?? fresh(name))
 
@@ -86,7 +87,7 @@ export function makeComponent(draft, view, key, title, kin = []) {
       more = more.map((entry) => ({ ...entry, left: entry.left.filter((decl) => !ofPlace(decl)) })).filter((entry) => entry.left.length)
     }
     if (!look.length && !more.length) continue
-    const base = `${name}-${slug(one.names[0] ?? one.node.tag)}`
+    const base = `${name}-${slug(nameFor(view, one.names) ?? one.node.tag)}`
     const what = JSON.stringify([base, look.map((decl) => [decl.name, written(decl)]), more])
     const known = same.get(what)
     const id = one.top ? theirs() : (known ?? one.names.find(sole) ?? fresh(base))
@@ -102,7 +103,7 @@ export function makeComponent(draft, view, key, title, kin = []) {
   const bare = dress(({ node: n, top }) => [...setAttr(made.text, n, 'style', null), ...(top ? ['id', 'data-component'].flatMap((it) => setAttr(made.text, n, it, null)) : [])])
   const spots = css.inline(value(node, 'style') ?? '').items.filter((item) => item.kind === 'decl' && ofPlace(item))
   const copy = dress(({ node: n, top }) => [...setAttr(made.text, n, 'style', (top && asText(spots)) || null), ...(top ? setAttr(made.text, n, 'data-component', name) : [])])
-  const links = [...new Set(view.sheets.map((sheet) => sheet.path).filter((path) => path && path !== SHEET))]
+  const links = [...new Set(view.sheets.filter((sheet) => !sheet.via).map((sheet) => sheet.path).filter((path) => path && path !== SHEET))]
   draft.write(fileOf(name), pageOf(name, [...links, SHEET], unlocked(inHtml(bare, leads(file, fileOf(name))))))
   linkSheet(draft, file, SHEET)
   const now = draft.page(file)

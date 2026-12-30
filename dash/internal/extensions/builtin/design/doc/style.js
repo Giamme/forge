@@ -1,79 +1,59 @@
 // style.js: what a page's stylesheets say of one of its elements, and where a change of its style is
 // written: in the rule that is this element's alone, in the rule a person picked, or on the element itself.
-// It asks a drawn frame (view/frame.js) which rules hold. The rules of a component's page are in components.css
-// (home.js).
+// It asks a drawn frame (view/frame.js) which rules hold; cascade.js says which of them wins. The rules of a component's
+// page are in components.css (home.js).
 import { inCss, leads } from './addresses.js'
-import { unique } from './board.js'
+import { slug, unique } from './board.js'
+import { beats, byStrength, finds, isMet, isOn, layersOf, nearIn, sayersOf, selectorOf } from './cascade.js'
 import * as css from './css.js'
 import { asked, asks, isPlain, sameGuise } from './guise.js'
 import { componentOf, fileOf, homeOf, isOwnGround, linkOurs, marked, nameIn, ours, PLACE, rootOf } from './home.js'
 import { SHEET } from './links.js'
 import { classes, cut, elements, insert, setAttr, unit, value, walk } from './markup.js'
 import { isTighter, limitOf, sameLimit } from './reach.js'
-import { classesIn, classNamed } from './selector.js'
+import { classesIn, classNamed, classText, classWords, isPlainName, stateIn } from './selector.js'
 import { paints, tokensOf } from './tokens.js'
-import { asBase, elsewhere, forEverySize, setWithin, widened } from './within.js'
+import { isUtility, nameFor } from './utility.js'
+import { asBase, elsewhere, forEverySize, heavier, offTag, setWithin, tiers, widened } from './within.js'
 
-// selectorOf is a rule's selector with those of the rules around it in it.
-export function selectorOf(rule) {
-  let up = rule.parent
-  while (up && up.kind !== 'rule') up = up.parent
-  if (!up) return rule.selector
-  const outer = `:is(${selectorOf(up)})`
-  return css
-    .split(rule.selector)
-    .map((part) => (/&/.test(part) ? part.replace(/&/g, outer) : `${outer} ${part}`))
-    .join(', ')
-}
+export { selectorOf }
 
 // envOf is what the conditions of a page ask a drawn frame for.
 export const envOf = ({ port, width, height, scheme }) => ({ width, height, ...port, scheme })
-// holds says whether the conditions a rule stands in are met in a frame.
-function holds(rule, env) {
-  for (let up = rule.parent; up; up = up.parent) {
-    if (up.kind !== 'at') continue
-    if (up.name === 'media' && !css.media(up.prelude, env)) return false
-    if (up.name === 'supports' && !CSS.supports(up.prelude)) return false
-    if (!/^(media|supports|layer|scope)$/.test(up.name)) return false
-  }
-  return true
-}
-
-const layered = (rule) => {
-  for (let up = rule.parent; up; up = up.parent) if (up.kind === 'at' && up.name === 'layer') return true
-  return false
-}
 
 // matches says that a selector of a stylesheet finds an element of a drawn page.
-export const matches = (el, selector) => {
-  try {
-    return el.matches(css.scopedSelector(selector))
-  } catch {
-    return false // a selector this browser does not know, or one of a pseudo-element
-  }
-}
+export const matches = finds
 
 // ownIn tells which rules that find only one element of a page are that one's: those of the page itself, and on a
 // component's page those of components.css too. What stands there as a copy of another component is dressed by that one's
-// rules as well, which are not its own; and a component that is seen as a variant has only the rules of that variant.
+// rules as well, which are not its own; and a component that is seen as a variant has only the rules of that variant. A class
+// that says one small thing of whatever wears it is nobody's own (utility.js).
 export function ownIn(view, el) {
   const home = homeOf(view.file)
-  if (!home || el === view.el(view.page.body.key)) return ({ path }) => !path
+  const isAnyones = (sheet, sayer) => !!sayer && isUtility(sheet, sayer)
+  if (!home || el === view.el(view.page.body.key)) return (sheet, _, sayer) => !sheet.path && !isAnyones(sheet, sayer)
   const name = el.closest('[data-component]')?.getAttribute('data-component')
   const page = name && view.board.page(fileOf(name))
   const theirs = new Set(page ? [...walk(page.body)].flatMap((node) => (node.type === 'element' ? classes(node) : [])) : [])
   const isTheirs = (selector) => !!name && (!classesIn(selector).length || classesIn(selector).some((one) => theirs.has(one)))
   const one = view.guise && componentOf(view.board, view.guise.name)
   const isSeen = (selector) => !one || css.split(selector).every((part) => sameGuise(asks(part, one) ?? NONE, view.guise))
-  return ({ path }, selector) => (!path || (path === home && !isTheirs(selector))) && isSeen(selector)
+  return (sheet, selector, sayer) => (!sheet.path || (sheet.path === home && !isTheirs(selector))) && isSeen(selector) && !isAnyones(sheet, sayer)
 }
 const NONE = { attributes: {}, words: [] }
 
+// partOf is the part of an element that a view is about, ::before or ::after, where somebody changes that: null for the element.
+export const partOf = (view, key) => (view.part?.keys.includes(key) ? view.part.name : null)
+// ofPart is a view of a frame that is about a part of some of its elements: what it says of their style is about that part.
+export const ofPart = (view, keys, name) => Object.create(view, { part: { value: { keys, name } } })
+
 // rulesOf lists the rules that hold for an element, the weakest first: {rule, n, sheet, selector, weight,
-// count, own}. count is how many elements of the page a rule is for; own says it is this one's alone, in the
-// page's own <style>, or in components.css for a component's page. The element's style attribute is the last one, when
+// count, own}. rule is what has the words: a rule, or a condition within one. count is how many elements of the page a rule is
+// for; own says it is this one's alone, in the page's own <style>, or in components.css for a component's page. rank is the turn
+// of the layer that it stands in, and layer its name, null for none. The element's style attribute is the last one, when
 // it has one: {inline: true}. Where a change goes only so far (view.reach), at says of each width that it leaves alone
-// whether the rule holds there too, and above are the rules that win over it only there.
+// whether the rule holds there too, and above are the rules that win over it only there. Of a view that is about a part of the
+// element (ofPart), they are those of that part.
 export function rulesOf(view, key) {
   const el = view.el(key)
   const list = []
@@ -81,43 +61,61 @@ export function rulesOf(view, key) {
   const env = envOf(view)
   const others = view.reach?.others.map((width) => ({ ...env, width })) ?? []
   const isOwn = ownIn(view, el)
+  const part = partOf(view, key)
+  const turns = layersOf(view.sheets, env)
+  const meets = (query) => view.meets?.(key, query, part) ?? false
   view.sheets.forEach((sheet, order) => {
-    const isIn = (one) => css.media(sheet.media, one)
-    if (![env, ...others].some(isIn)) return
-    let n = -1
-    for (const rule of css.walk(sheet.items)) {
-      if (rule.kind === 'decl') continue
-      n++
-      if (rule.kind !== 'rule') continue
-      const selector = selectorOf(rule)
-      const hit = css.split(selector).filter((part) => matches(el, part))
+    if (![env, ...others].some((one) => isOn(sheet, one))) return
+    for (const sayer of sayersOf(sheet.items)) {
+      const { item, n, rule, selector, around } = sayer
+      const hit = sayer.parts.flatMap((one) => {
+        const near = one.drawn === part ? nearIn(el, one.base, around, sheet) : null
+        return near === null ? [] : [{ ...one, near }]
+      })
       if (!hit.length) continue
-      const [here, ...at] = [env, ...others].map((one) => isIn(one) && holds(rule, one))
+      const [here, ...at] = [env, ...others].map((one) => isOn(sheet, one) && isMet(around, one, meets))
       if (!here && !at.includes(true)) continue
-      const count = view.root.querySelectorAll(css.scopedSelector(selector)).length
-      list.push({ rule, n, sheet, file: view.file, order, selector: rule.selector, weight: Math.max(...hit.map(css.weight)), layer: layered(rule) ? 0 : 1, count, own: count === 1 && isOwn(sheet, selector), state: stateOf(rule.selector), here, at })
+      const best = hit.reduce((most, one) => (one.weight > most.weight || (one.weight === most.weight && one.near < most.near) ? one : most))
+      const { rank, name: layer } = turns.of(sheet, around)
+      const count = countOf(view, sayer, part, sheet)
+      list.push({ rule: item, n, sheet, file: view.file, order, selector: rule.selector, weight: best.weight, near: best.near, rank, layer, count, own: count === 1 && isOwn(sheet, selector, sayer), state: stateOf(selector), here, at })
     }
   })
-  list.sort((a, b) => a.layer - b.layer || a.weight - b.weight || a.order - b.order || a.n - b.n)
+  list.sort(byStrength)
   const now = list.filter(({ here }) => here)
   for (const entry of now) entry.above = list.slice(list.indexOf(entry) + 1).filter(({ here }) => !here)
   const node = view.page.node(key)
-  const style = value(node, 'style')
-  if (style !== null) now.push({ inline: true, rule: css.inline(style), selector: '', count: 1, own: true, at: others.map(() => true), above: [] })
+  const style = part ? null : value(node, 'style')
+  if (style !== null) now.push({ inline: true, rule: css.inline(style), selector: '', count: 1, own: true, rank: Infinity, layer: null, at: others.map(() => true), above: [] })
   return now
+}
+
+// countOf is how many elements of a page a rule is for.
+function countOf({ root }, { parts, around }, drawn, sheet) {
+  const those = parts.filter((one) => one.drawn === drawn)
+  if (around.some(({ name }) => name === 'scope')) return [...root.querySelectorAll('*')].filter((el) => those.some((one) => nearIn(el, one.base, around, sheet) !== null)).length
+  const known = those.flatMap(({ base }) => {
+    try {
+      return [...root.querySelectorAll(css.scopedSelector(base))]
+    } catch {
+      return []
+    }
+  })
+  return those.length > 1 ? new Set(known).size : known.length
 }
 
 // isMine says that a word of a rule is an element's own as far as a change goes: no other element has it, nor the page at a
 // width that the change leaves alone, unless something else wins there.
 export const isMine = (entry, name) => entry.own && !entry.at?.some((holds, i) => holds && !entry.above.some((other) => other.at[i] && sets(other.rule, name)))
 
-export const stateOf = (selector) => /:(hover|active|focus-visible|focus)\b/.exec(selector)?.[1].replace('focus-visible', 'focus') ?? null
+export const stateOf = stateIn
 
 // sets is what a rule says of a property: {decl, value}, through a shorthand or not; null when nothing. isPicture tells
 // the tokens that are a gradient or a picture from the colours (paints of tokens.js).
 export function sets(rule, name, isPicture) {
   const names = [name, ...css.covers(name)]
-  const decl = rule.items.findLast((item) => item.kind === 'decl' && names.includes(item.name))
+  const those = rule.items.filter((item) => item.kind === 'decl' && names.includes(item.name))
+  const decl = those.findLast((item) => item.important) ?? those.at(-1)
   if (!decl) return null
   const said = decl.name === name ? decl.value : css.expand(decl.name, decl.value, isPicture)[name]
   return said === undefined ? null : { decl, value: said }
@@ -127,19 +125,29 @@ export function sets(rule, name, isPicture) {
 // folder, and counts its addresses from there.
 export const pageSays = ({ sheet, file }, text) => (sheet?.path ? inCss(text, leads(sheet.path, file)) : text)
 
+// isOver says that of two words that rules say, {decl, entry}, the first one holds. rules is rulesOf's list.
+const isOver = (rules, a, b) => beats({ ...a.entry, i: rules.indexOf(a.entry) }, { ...b.entry, i: rules.indexOf(b.entry) }, !!a.decl.important, !!b.decl.important)
+
 // said is what sets a property of an element, as its page says it: {value, entry, decl}, null when no rule does and it is
 // inherited or its first value. rules is rulesOf's list.
 export function said(rules, name, isPicture) {
   let best = null
   for (const entry of rules) {
     const has = sets(entry.rule, name, isPicture)
-    if (has && (!best?.decl.important || has.decl.important)) best = { ...has, entry }
+    if (has && (!best || isOver(rules, { ...has, entry }, best))) best = { ...has, entry }
   }
   return best && { ...best, value: pageSays(best.entry, best.value) }
 }
 
 // saidOf is what sets a property, or the strongest of those that set a part of it.
-export const saidOf = (rules, name) => [name, ...(WHOLES[name] ?? [])].map((one) => said(rules, one)).reduce((most, one) => (one && (!most || rules.indexOf(one.entry) > rules.indexOf(most.entry)) ? one : most), null)
+export const saidOf = (rules, name) => [name, ...(WHOLES[name] ?? [])].map((one) => said(rules, one)).reduce((most, one) => (one && (!most || isOver(rules, one, most)) ? one : most), null)
+
+// hides says that what sets a property of an element now, as said has it, wins over what another of its rules would say in the
+// same way.
+export const hides = (rules, now, entry) => !!now && now.entry !== entry && !isOver(rules, { entry, decl: now.decl }, now)
+
+// strong says a value so that it holds past what says the same now (saidOf): where that is important, it is too.
+export const strong = (now, value) => (value !== null && now?.decl.important && !/!\s*important$/i.test(value) ? `${value} !important` : value)
 
 // unsaid is what to write for a property of an element to be as if nobody had said it: nothing, or its first value where what
 // is not the element's own says another. held has the element's rules, and the view that they are of.
@@ -155,8 +163,11 @@ const BOX = /^(padding|margin|inset|border-radius|gap|border-(width|style|color)
 const EDGE = /^border(-top|-right|-bottom|-left)?$/
 
 // put says how a rule, or a style attribute read as one, comes to say something else of a property.
-function put(text, rule, name, to, isPicture) {
+function put(text, rule, name, value, isPicture, isExact = false) {
   const decls = rule.items.filter((item) => item.kind === 'decl')
+  // Words that win over others by being important go on doing so, unless somebody writes the rule itself.
+  const had = css.declOf(rule, name) ?? decls.findLast((item) => css.covers(name).includes(item.name))
+  const to = isExact ? value : strong(had && { decl: had }, value)
   // What a shorthand sets needs no word of its own.
   const within = decls.filter((item) => item.name !== name && (css.covers(item.name).includes(name) || item.name === `${name}-block` || item.name === `${name}-inline`))
   const edits = within.flatMap((item) => css.dropDecl(text, rule, item.name))
@@ -164,18 +175,22 @@ function put(text, rule, name, to, isPicture) {
   if (to === null) return [...edits, ...css.dropDecl(text, rule, name), ...covers.flatMap((item) => leave(text, rule, item, name, isPicture))]
   if (css.declOf(rule, name)) return [...edits, ...css.setDecl(text, rule, name, to)]
   const cover = covers.at(-1)
-  if (cover && BOX.test(cover.name)) return css.setDecl(text, rule, cover.name, css.merge(cover.name, cover.value, { [name]: to }))
+  const important = !!cover?.important
+  const plain = to.replace(/\s*!\s*important$/i, '')
+  // One side alone that is important says so by itself.
+  if (plain !== to && !important) return [...edits, ...css.setDecl(text, rule, name, to)]
+  if (cover && BOX.test(cover.name)) return css.setDecl(text, rule, cover.name, css.merge(cover.name, cover.value, { [name]: plain }), { important })
   if (cover?.name === 'background') {
-    const whole = css.merge(cover.name, cover.value, { [name]: to }, isPicture)
-    if (whole) return css.setDecl(text, rule, cover.name, whole)
+    const whole = css.merge(cover.name, cover.value, { [name]: plain }, isPicture)
+    if (whole) return css.setDecl(text, rule, cover.name, whole, { important })
   }
   const edge = EDGE.exec(cover?.name ?? '') ?? (/^border-(width|style|color)$/.test(name) ? EDGE.exec(css.declOf(rule, 'border')?.name ?? '') : null)
   const part = /^border(-\w+)?-(width|style|color)$/.exec(name)
   if (edge && part && (part[1] ?? '') === (edge[1] ?? '')) {
     const all = css.expand(edge[0], css.declOf(rule, edge[0]).value)
     const side = edge[1] ?? '-top'
-    const parts = Object.fromEntries(['width', 'style', 'color'].map((p) => [p, p === part[2] ? to : all[`border${side}-${p}`]]))
-    return css.setDecl(text, rule, edge[0], `${parts.width} ${parts.style} ${parts.color}`)
+    const parts = Object.fromEntries(['width', 'style', 'color'].map((p) => [p, p === part[2] ? plain : all[`border${side}-${p}`]]))
+    return css.setDecl(text, rule, edge[0], `${parts.width} ${parts.style} ${parts.color}`, { important: !!css.declOf(rule, edge[0]).important })
   }
   // A longhand said before its shorthand would not hold: it goes after it.
   return [...edits, ...css.setDecl(text, rule, name, to)]
@@ -200,27 +215,28 @@ export const ruleAt = (text, n) => numbered(css.parse(text).items)[n]
 // ruleIn is the rule of an entry of rulesOf in its sheet as a draft has it: others may have come before it, or gone.
 export function ruleIn(text, { rule, n, sheet }) {
   const place = placeOf(rule)
-  const isIt = (one) => one?.kind === 'rule' && placeOf(one) === place
+  const isIt = (one) => !!one && placeOf(one) === place
   const all = numbered(css.parse(text).items)
   return isIt(all[n]) ? all[n] : all.filter(isIt)[numbered(sheet.items).filter(isIt).indexOf(rule)]
 }
 
-// inRule writes a value that a page says into a rule, which may stand in another file.
-export function inRule(draft, view, entry, name, to) {
+// inRule writes a value that a page says into a rule, which may stand in another file. isExact says that the words are all that
+// it is to say, as somebody writes them: else what was important stays so.
+export function inRule(draft, view, entry, name, to, isExact = false) {
   const { path, node } = entry.sheet
   const sheet = draft.sheet(path ?? view.file, node)
   const rule = ruleIn(sheet.text, entry)
   const says = path && to !== null ? inCss(to, leads(view.file, path)) : to
-  if (rule) sheet.edit(put(sheet.text, rule, name, says, pictured(draft)))
+  if (rule) sheet.edit(put(sheet.text, rule, name, says, pictured(draft), isExact))
 }
 
 // onElement writes in the element's own style attribute; the attribute goes when nothing is left in it.
-export function onElement(draft, file, key, values) {
+export function onElement(draft, file, key, values, isExact = false) {
   for (const [name, to] of Object.entries(values)) {
     const page = draft.page(file)
     const node = page.node(key)
     const text = value(node, 'style') ?? ''
-    const edits = put(text, css.inline(text), name, to, pictured(draft))
+    const edits = put(text, css.inline(text), name, to, pictured(draft), isExact)
     if (!edits.length) continue
     let next = text
     for (const edit of [...edits].sort((a, b) => b.start - a.start)) next = next.slice(0, edit.start) + edit.text + next.slice(edit.end)
@@ -277,8 +293,10 @@ function together(values) {
 // where: 'element' for the element itself, one of rulesOf's entries for that rule, and nothing for the place
 // each belongs to: where it is said now when that is this element's alone, else a rule that is, else the
 // element itself; on a component's page a rule of its own, which the copies read. rules are those of the element in the
-// page the draft started from. On a frame whose changes go only so far (view.reach) it is said in a condition (within.js).
-export function setStyle(draft, view, key, values, to = null, rules = rulesOf(view, key)) {
+// page the draft started from. On a frame whose changes go only so far (view.reach) it is said in a condition (within.js). isExact
+// says that values are all that a rule is to say, as somebody writes them.
+export function setStyle(draft, view, key, values, to = null, rules = rulesOf(view, key), isExact = false) {
+  if (partOf(view, key)) return setPart(draft, view, key, together(values), to, rules, isExact)
   if (view.guise && !to) rules = freed(draft, view, key, values, rules)
   if (view.reach && to !== 'element') {
     if (!view.reach.wide) return setWithin(draft, view, key, together(values), to, rules)
@@ -298,23 +316,57 @@ export function setStyle(draft, view, key, values, to = null, rules = rulesOf(vi
       // The rule is what the person changes: a word of the element's own would hide it.
       if (inline && sets(inline.rule, name)) onElement(draft, view.file, key, { [name]: null })
     } else if (!to) {
-      const stronger = now && own && rules.indexOf(now.entry) > rules.indexOf(own)
-      place = now?.entry.own ? (now.entry.inline ? 'element' : now.entry) : own && !stronger ? own : 'element'
+      place = now?.entry.own ? (now.entry.inline ? 'element' : now.entry) : own && !hides(rules, now, own) ? own : 'element'
     }
     // Where a component stands in its page is no matter of its copies.
     if (!to && !now?.entry.own && PLACE.test(name) && isMade(view, key)) place = 'element'
     // Nothing of its own to take away.
     if (next === null && !to && !now?.entry.own) continue
     const isNew = place === 'element' && !to && next !== null && !now?.entry.inline
-    if (isNew && takesRule(view, key, name)) fresh[name] = { to: next, over: now?.entry.weight ?? 0 }
+    const says = place === now?.entry || isExact ? next : strong(place === 'element' || !to ? now : null, next)
+    if (isNew && takesRule(view, key, name)) fresh[name] = { to: next, now }
     // On its tag it would win over what a rule says of it at another width.
-    else if (isNew && elsewhere(view, key).some(({ rule }) => sets(rule, name))) lasting[name] = next
-    else if (place === 'element') onElement(draft, view.file, key, { [name]: next })
-    else inRule(draft, view, place, name, next)
+    else if (isNew && elsewhere(view, key).some(({ rule }) => sets(rule, name))) lasting[name] = says
+    else if (place === 'element') onElement(draft, view.file, key, { [name]: says }, isExact)
+    else inRule(draft, view, place, name, says, isExact)
   }
   if (Object.keys(fresh).length) firstRule(draft, view, key, fresh)
   if (Object.keys(lasting).length) forEverySize(draft, view, key, lasting, rules)
   return undefined
+}
+
+// setPart writes what a part of an element looks like, ::before or ::after, which no tag can say: in the rule that says it now
+// where that is this element's alone, else in one of its own. One that shows nothing yet gets an empty text, or it would go on
+// showing nothing, whatever is said of it.
+function setPart(draft, view, key, values, to, rules, isExact) {
+  if (to && to !== 'element') return Object.entries(values).forEach(([name, next]) => inRule(draft, view, to, name, next, isExact))
+  const reach = view.reach && !view.reach.wide ? view.reach : null
+  const isIts = (entry) => entry.own && !entry.state && (!reach || (entry.at.length > 0 && !entry.at.includes(true)))
+  const own = rules.findLast(isIts)
+  const fresh = {}
+  for (const [name, next] of Object.entries(values)) {
+    const now = saidOf(rules, name)
+    const place = now && isMine(now.entry, name) ? now.entry : own && !hides(rules, now, own) ? own : null
+    if (place) inRule(draft, view, place, name, place === now?.entry ? next : strong(now, next))
+    else if (next !== null) fresh[name] = next
+  }
+  if (!Object.keys(fresh).length) return undefined
+  const isBare = /^::(before|after)$/.test(partOf(view, key)) && !('content' in values) && !said(rules, 'content')
+  return void ownRule(draft, view, key, { ...(isBare && { content: '""' }), ...fresh }, { rules })
+}
+
+// setState writes what an element looks like in a state, such as under the pointer: in the rule for it that is this element's
+// alone, unless something else wins over that, and else in one of its own.
+export function setState(draft, view, key, values, state, { name = null, rules = rulesOf(view, key) } = {}) {
+  const own = rules.findLast((entry) => entry.own && entry.state === state)
+  const isHidden = (one) => {
+    const now = saidOf(rules, one)
+    return !own || hides(rules, now, own)
+  }
+  const fresh = Object.entries(values).filter(([one, to]) => to !== null && isHidden(one))
+  const there = Object.entries(values).filter(([one]) => own && !fresh.some(([other]) => other === one))
+  if (there.length) setStyle(draft, view, key, Object.fromEntries(there), own, rules)
+  if (fresh.length) ownRule(draft, view, key, Object.fromEntries(fresh), { name, state, rules })
 }
 
 // isMade says that an element is the component that its page is of.
@@ -329,11 +381,12 @@ function takesRule(view, key, name) {
 // firstRule gives an element of a component's page the first rule that is its alone. Where another rule would win over
 // it, the element says the words itself.
 function firstRule(draft, view, key, fresh) {
-  const node = view.page.node(key)
   if (view.guise) return void ownRule(draft, view, key, Object.fromEntries(Object.entries(fresh).map(([name, { to }]) => [name, to])))
-  const says = (wins) => Object.fromEntries(Object.entries(fresh).filter(([, { over }]) => over <= css.weight('.a') === wins).map(([name, { to }]) => [name, to]))
+  // A rule in no layer wins over any that is in one, but for what is important there.
+  const isWeak = ({ now }) => !now || (now.entry.layer === null ? now.entry.weight <= css.weight('.a') : !now.decl.important)
+  const says = (wins) => Object.fromEntries(Object.entries(fresh).filter(([, one]) => isWeak(one) === wins).map(([name, { to, now }]) => [name, strong(now, to)]))
   const [rule, words] = [says(true), says(false)]
-  if (Object.keys(rule).length) ownRule(draft, view, key, rule, { name: classes(node)[0] ?? node.tag })
+  if (Object.keys(rule).length) ownRule(draft, view, key, rule)
   return onElement(draft, view.file, key, words)
 }
 
@@ -351,7 +404,7 @@ function freed(draft, view, key, values, rules) {
   for (const [name, said] of says) {
     onElement(draft, view.file, key, { [name]: null })
     if (base) inRule(draft, view, base, name, said)
-    else addRule(draft, view.file, `.${marked(draft, one.name)}${partIn(draft, one.name, key)}`, { [name]: said })
+    else addRule(draft, view.file, `${classText(marked(draft, one.name))}${partIn(draft, one.name, key)}`, { [name]: said })
   }
   return rules.filter((entry) => !entry.inline)
 }
@@ -362,9 +415,9 @@ function partIn(draft, name, key) {
   const node = draft.page(file).node(key)
   if (key === root.key) return ''
   const all = [...walk(root)].filter((one) => one.type === 'element' && one !== root)
-  const own = classes(node).find((name) => all.filter((other) => classes(other).includes(name)).length === 1)
+  const own = classes(node).find((name) => isPlainName(name) && all.filter((other) => classes(other).includes(name)).length === 1)
   if (own) return ` .${own}`
-  return all.filter((other) => other.tag === node.tag).length === 1 ? ` ${node.tag}` : ` .${nameOwn(draft, file, key, classes(node)[0] ?? node.tag)}`
+  return all.filter((other) => other.tag === node.tag).length === 1 ? ` ${node.tag}` : ` ${classText(nameOwn(draft, file, key, nameFor(null, classes(node)) ?? node.tag))}`
 }
 
 // dressVariant writes what an element of a component looks like in one of its variants, in the words of components.css: key is
@@ -373,7 +426,7 @@ export function dressVariant(draft, name, guise, key, values, { state = '', wrap
   const file = fileOf(name)
   linkOurs(draft, file)
   const mark = marked(draft, name)
-  const selector = `.${mark}${asked(guise)}${key === null ? '' : partIn(draft, name, key)}${state}`
+  const selector = `${classText(mark)}${asked(guise)}${key === null ? '' : partIn(draft, name, key)}${state}`
   if (wraps.length) return addRule(draft, file, selector, values, SHEET, wraps)
   const text = draft.text(SHEET) ?? ''
   const rules = [...css.walk(css.parse(text).items)].filter((item) => item.kind !== 'decl')
@@ -490,7 +543,7 @@ export function addCss(draft, file, text, path = null) {
   const bring = (items, wraps) => {
     for (const item of items) {
       if (item.kind === 'decl') continue
-      if (item.kind === 'at' && item.items && /^(media|supports|container|layer)$/.test(item.name)) {
+      if (item.kind === 'at' && item.items && /^(media|supports|container|layer|scope)$/.test(item.name)) {
         bring(item.items, [...wraps, wrapOf(item)])
         continue
       }
@@ -556,7 +609,7 @@ const named = new WeakMap() // board -> a Map of path -> {text, names}
 function namesIn(draft, path, text) {
   const names = new Set()
   if (path.endsWith('.html')) for (const node of walk(draft.page(path).root)) if (node.type === 'element') for (const name of classes(node)) names.add(name)
-  if (/\.(html|css)$/.test(path)) for (const [, name] of text.matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)) names.add(name)
+  if (/\.(html|css)$/.test(path)) for (const name of classWords(text)) names.add(name)
   return names
 }
 
@@ -570,22 +623,37 @@ export function setClasses(draft, file, key, list) {
 export function nameOwn(draft, file, key, name) {
   const taken = classNames(draft)
   const node = draft.page(file).node(key)
-  const own = unique(classNamed(nameIn(file) ? `${nameIn(file)}-${name}` : name, node.tag), (one) => taken.has(one))
+  const word = isPlainName(name) ? name : slug(name, 24) || node.tag
+  const own = unique(classNamed(nameIn(file) ? `${nameIn(file)}-${word}` : word, node.tag), (one) => taken.has(one))
   setClasses(draft, file, key, [...classes(node), own])
   return own
 }
 
 // ownRule gives an element a class of its own, named for it, with a rule in its page: values is what the
-// rule says at first, state the state it is for. A component goes by the class that its rules have already. It answers
-// the rule's selector.
-export function ownRule(draft, view, key, values, { name, state = null } = {}) {
-  const passing = state ? `:${state === 'focus' ? 'focus-visible' : state}` : ''
+// rule says at first, state the state it is for. A component goes by the class that its rules have already, and a view of a part
+// of the element has the rule be for that. What says the same of it in that state now does not hide it, be it stronger, important
+// or on the tag. It answers the rule's selector.
+export function ownRule(draft, view, key, values, { name = null, state = null, rules = rulesOf(view, key) } = {}) {
+  const part = partOf(view, key)
+  const passing = `${state ? `:${state === 'focus' ? 'focus-visible' : state}` : ''}${part ?? ''}`
   if (view.guise) {
     const lead = leads(view.file, SHEET)
     return dressVariant(draft, view.guise.name, view.guise, isMade(view, key) ? null : key, Object.fromEntries(Object.entries(values).map(([one, to]) => [one, inCss(to, lead)])), { state: passing })
   }
-  const unlike = rulesOf(view, key).findLast((entry) => entry.own && !entry.inline && !entry.state && (entry.sheet.path ? /^[^,:&]+$/ : /^\.[\w-]+$/).test(entry.selector))
-  const selector = unlike?.selector ?? `.${isMade(view, key) ? marked(draft, nameIn(view.file)) : nameOwn(draft, view.file, key, name)}`
-  addRule(draft, view.file, `${selector}${passing}`, values, null, view.reach && !view.reach.wide ? [`@media ${view.reach.query}`] : [])
-  return `${selector}${passing}`
+  const isPlain = ({ sheet, selector }) => (sheet.path ? /^[^,:&]+$/ : /^\.(?:[\w-]|\\.)+$/).test(selector)
+  const unlike = (part ? rulesOf(Object.create(view, { part: { value: null } }), key) : rules).findLast((entry) => entry.own && !entry.inline && !entry.state && isPlain(entry))
+  const node = view.page.node(key)
+  const base = unlike?.selector ?? classText(isMade(view, key) ? marked(draft, nameIn(view.file)) : nameOwn(draft, view.file, key, name ?? nameFor(view, classes(node)) ?? node.tag))
+  // The tag would win over it in any state: what it says of that goes to a rule for the element as it is.
+  const inline = state && rules.find((entry) => entry.inline)
+  const onTag = inline ? Object.keys(values).filter((one) => sets(inline.rule, one)) : []
+  const lead = (onTag.length && offTag(draft, view, key, onTag, rules)) || base
+  const wraps = view.reach && !view.reach.wide ? [`@media ${view.reach.query}`] : []
+  let selector = `${lead}${passing}`
+  for (const { layer, says } of tiers(values, rules)) {
+    const against = rules.filter((entry) => !entry.inline && Object.keys(says).some((one) => sets(entry.rule, one)))
+    selector = `${heavier(view, key, lead, passing, against, layer)}${passing}`
+    addRule(draft, view.file, selector, says, null, [...wraps, ...(layer ? [`@layer ${layer}`] : [])])
+  }
+  return selector
 }

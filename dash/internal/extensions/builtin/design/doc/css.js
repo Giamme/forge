@@ -1,67 +1,156 @@
 // css.js: what a stylesheet says to a frame on the canvas, which is not a window of its own, and what its values
 // are made of. Reading a sheet and changing it in place are the kit's.
 import { parse, split, walk } from '../~kit/css.js'
+import { masked, unmasked } from './selector.js'
 
 export * from '../~kit/css.js'
 
 // ---- what a sheet says to a frame
 
-const px = (text) => {
-  const m = /^(-?[\d.]+)(px|em|rem)?$/.exec(text.trim())
-  return m ? parseFloat(m[1]) * (m[2] && m[2] !== 'px' ? 16 : 1) : NaN
+// lengthOf is a length in px, also one that is worked out: calc(40rem - 1px). em is what one em is, rem what one rem is: in a
+// condition both are the browser's 16 px. NaN for one that hangs on something else, such as a part of a box or a token.
+const WORKED = /\s*(?:(-?\d*\.?\d+(?:e[-+]?\d+)?)(px|r?em)?(?![\w%])|(infinity)|(calc|min|max|clamp)?(\()|([-+*/,)]))\s*/iy
+export function lengthOf(text, { em = 16, rem = 16 } = {}) {
+  let i = 0
+  const next = () => {
+    WORKED.lastIndex = i
+    const found = WORKED.exec(text)
+    return found && { n: found[1] && parseFloat(found[1]) * { px: 1, em, rem }[found[2]?.toLowerCase() ?? 'px'], endless: !!found[3], work: found[4]?.toLowerCase(), sign: found[5] ?? found[6], end: WORKED.lastIndex }
+  }
+  const take = (signs) => {
+    const one = next()
+    if (!one?.sign || !signs.includes(one.sign)) return null
+    i = one.end
+    return one
+  }
+  const single = () => {
+    const one = next()
+    if (one?.sign === '-' || one?.sign === '+') {
+      i = one.end
+      return one.sign === '-' ? -single() : single()
+    }
+    if (!one || (one.sign && one.sign !== '(')) return NaN
+    i = one.end
+    if (one.endless) return Infinity
+    if (one.sign !== '(') return one.n
+    const list = [added()]
+    while (take(',')) list.push(added())
+    if (!take(')')) return NaN
+    if (one.work === 'clamp') return Math.max(list[0], Math.min(list[1], list[2]))
+    return one.work === 'min' || one.work === 'max' ? Math[one.work](...list) : list.length > 1 ? NaN : list[0]
+  }
+  const times = () => {
+    let sum = single()
+    for (let one = take('*/'); one; one = take('*/')) sum = one.sign === '*' ? sum * single() : sum / single()
+    return sum
+  }
+  const added = () => {
+    let sum = times()
+    for (let one = take('+-'); one; one = take('+-')) sum = one.sign === '+' ? sum + times() : sum - times()
+    return sum
+  }
+  const sum = added()
+  return i === text.length && text.trim() ? sum : NaN
 }
+
 const ratio = (text) => {
   const [a, b = 1] = text.split('/').map(Number)
   return a / b
 }
 
-function feature(text, env) {
-  const range = /^(?:(.+?)\s*(<=|>=|<|>|=)\s*)?(width|height|aspect-ratio)\s*(?:(<=|>=|<|>|=)\s*(.+))?$/.exec(text)
-  const sizes = { width: env.width, height: env.height, 'aspect-ratio': env.width / env.height }
-  if (range && (range[2] || range[4])) {
-    const it = sizes[range[3]]
-    const read = range[3] === 'aspect-ratio' ? ratio : px
-    const holds = (a, op, b) => ({ '<=': a <= b, '>=': a >= b, '<': a < b, '>': a > b, '=': a === b })[op]
-    return (!range[2] || holds(read(range[1]), range[2], it)) && (!range[4] || holds(it, range[4], read(range[5])))
-  }
-  const [, name, said] = /^([\w-]+)\s*(?::\s*(.+))?$/.exec(text) ?? []
-  const size = /^(min-|max-)?(width|height|aspect-ratio)$/.exec(name ?? '')
-  if (size) {
-    if (!said) return true
-    const to = size[2] === 'aspect-ratio' ? ratio(said) : px(said)
-    return size[1] === 'min-' ? sizes[size[2]] >= to : size[1] === 'max-' ? sizes[size[2]] <= to : sizes[size[2]] === to
-  }
-  if (name === 'orientation') return said === (env.width > env.height ? 'landscape' : 'portrait')
-  if (name === 'prefers-color-scheme') return said === (env.scheme ?? 'light')
-  if (name === 'prefers-reduced-motion') return said === 'no-preference'
-  return typeof matchMedia === 'function' && matchMedia(`(${text})`).matches
-}
-
-// media says whether a media query holds in a frame: env is {width, height, scheme}.
-export function media(query, env) {
+// queryOf reads a media query: {any: [...]} for a list, {all: [...]} and {not: …} of others, {type: 'screen'}, and for one thing
+// that it asks {name, from, to, text}: from and to are what a size may be at least and at most, each {is, open}, with open for
+// one that it may not be itself.
+const read = new Map()
+export function queryOf(query) {
   const text = query.trim().toLowerCase()
-  if (!text) return true
-  const any = split(text)
-  if (any.length > 1) return any.some((part) => media(part, env))
-  return condition(text.replace(/^only\s+/, ''), env)
+  let tree = read.get(text)
+  if (!tree) {
+    const any = split(text.replace(/\)(?=[a-z])/g, ') ')).map(oneQuery)
+    tree = any.length === 1 ? any[0] : any.length ? { any } : { all: [] }
+    if (read.size > 500) read.clear()
+    read.set(text, tree)
+  }
+  return tree
 }
 
-function condition(text, env) {
+function oneQuery(text) {
+  // not before a kind of screen is about all that comes after it: not all and (min-width: 600px).
+  const [, how, rest] = /^(?:(not|only)\s+(?!\())?(.*)$/s.exec(text)
+  return how === 'not' ? { not: condition(rest) } : condition(rest)
+}
+
+function condition(text) {
   const words = split(text, ' ')
-  for (const [word, all] of [['or', false], ['and', true]]) {
+  for (const [word, how] of [['or', 'any'], ['and', 'all']]) {
     if (!words.includes(word)) continue
     const parts = [[]]
     for (const w of words) if (w === word) parts.push([])
       else parts.at(-1).push(w)
-    const holds = (part) => condition(part.join(' '), env)
-    return all ? parts.every(holds) : parts.some(holds)
+    return { [how]: parts.map((part) => condition(part.join(' '))) }
   }
-  if (words[0] === 'not') return !condition(words.slice(1).join(' '), env)
-  if (/^(all|screen)$/.test(text)) return true
-  if (/^[a-z]+$/.test(text)) return false
+  if (words[0] === 'not') return { not: condition(words.slice(1).join(' ')) }
+  if (/^[a-z]+$/.test(text)) return { type: text }
   const inner = /^\((.*)\)$/s.exec(text)?.[1].trim()
-  if (inner === undefined) return true
-  return /^(\(|not\b)/.test(inner) ? condition(inner, env) : feature(inner, env)
+  if (inner === undefined) return { all: [] }
+  return /^(\(|not\b)/.test(inner) ? condition(inner) : feature(inner)
+}
+
+const SIZE = 'width|height|aspect-ratio'
+const RANGE = new RegExp(`^(?:(.+?)\\s*([<>]=?|=)\\s*)?(${SIZE})\\s*(?:([<>]=?|=)\\s*(.+))?$`)
+const LIMITS = new RegExp(`^(min-|max-)?(${SIZE})\\s*:\\s*(.+)$`)
+function feature(text) {
+  const sizeOf = (name, said) => (name === 'aspect-ratio' ? ratio(said) : lengthOf(said))
+  const range = RANGE.exec(text)
+  if (range?.[2] || range?.[4]) {
+    const [, before, first, name, second, after] = range
+    const sides = {}
+    const say = (sign, said) => {
+      const end = { is: sizeOf(name, said), open: sign.length === 1 && sign !== '=' }
+      if (sign !== '<' && sign !== '<=') sides.from = end
+      if (sign !== '>' && sign !== '>=') sides.to = end
+    }
+    if (first) say({ '<': '>', '<=': '>=', '>': '<', '>=': '<=' }[first] ?? first, before)
+    if (second) say(second, after)
+    return { name, ...sides, text }
+  }
+  const [, side, name, said] = LIMITS.exec(text) ?? []
+  if (!name) return { name: /^[\w-]+/.exec(text)?.[0] ?? '', text }
+  const end = { is: sizeOf(name, said), open: false }
+  return { name, ...(side !== 'max-' && { from: end }), ...(side !== 'min-' && { to: end }), text }
+}
+
+function meets({ name, from, to, text }, env) {
+  if (from || to) {
+    const is = name === 'aspect-ratio' ? env.width / env.height : env[name]
+    return (!from || (from.open ? is > from.is : is >= from.is)) && (!to || (to.open ? is < to.is : is <= to.is))
+  }
+  if (/^(width|height|aspect-ratio)$/.test(name)) return true
+  const said = /:\s*(.+)$/.exec(text)?.[1]
+  if (name === 'orientation') return said === (env.width > env.height ? 'landscape' : 'portrait')
+  if (name === 'prefers-color-scheme') return said === undefined || said === (env.scheme ?? 'light')
+  if (name === 'prefers-reduced-motion') return said === 'no-preference'
+  return typeof matchMedia === 'function' && matchMedia(`(${text})`).matches
+}
+
+const isMet = (tree, env) => {
+  if (tree.any) return tree.any.some((one) => isMet(one, env))
+  if (tree.all) return tree.all.every((one) => isMet(one, env))
+  if (tree.not) return !isMet(tree.not, env)
+  return tree.type ? /^(all|screen)$/.test(tree.type) : meets(tree, env)
+}
+
+// media says whether a media query holds in a frame: env is {width, height, scheme}.
+export const media = (query, env) => isMet(queryOf(query), env)
+
+// supports says whether this browser knows what a condition of @supports asks for, or what an @import does, which may leave out
+// the brackets of one declaration.
+export function supports(condition) {
+  try {
+    return CSS.supports(condition) || (/^[\w-]+\s*:/.test(condition) && CSS.supports(`(${condition})`))
+  } catch {
+    return false
+  }
 }
 
 // What a value has that means something else on a canvas than in a window: addresses, and lengths that count
@@ -79,11 +168,11 @@ const scopedValue = (value, url) =>
 // weighs as a class. What the pointer does to the page is shown when a person asks for that state.
 const STATES = { hover: 'hover', active: 'active', focus: 'focus', 'focus-visible': 'focus' }
 export const scopedSelector = (selector) =>
-  selector.replace(/"[^"]*"|'[^']*'|:root\b|:(focus-visible|focus-within|focus|hover|active|target)(?![\w-])/g, (whole, state) => {
+  unmasked(masked(selector).replace(/"[^"]*"|'[^']*'|:root(?![\w\u0080-\uffff-])|:(focus-visible|focus-within|focus|hover|active|target)(?![\w\u0080-\uffff-])/g, (whole, state) => {
     if (whole === ':root') return ':is(html, .design-root)'
     if (!state) return whole
     return STATES[state] ? `[data-design~="${STATES[state]}"]` : ':not(*)'
-  })
+  }))
 
 // scopedDecl writes a declaration for a frame: env is {width, height, scheme}, url makes an address whole.
 export function scopedDecl({ name, value, important = false }, env, url = (u) => u) {
@@ -92,10 +181,37 @@ export function scopedDecl({ name, value, important = false }, env, url = (u) =>
   return `${name}: ${said}${important ? ' !important' : ''};`
 }
 
+// importOf reads an @import: {address, layer, supports, media}. layer is null for none, and '' for one without a name.
+export function importOf({ prelude }) {
+  const [, a, b, c, rest = ''] = /^(?:url\(\s*)?(?:"([^"]*)"|'([^']*)'|([^)\s;]*))\s*\)?\s*(.*)$/s.exec(prelude) ?? []
+  const words = split(rest, ' ')
+  const layer = /^layer(?:\(([^)]*)\))?$/i.exec(words[0] ?? '')
+  if (layer) words.shift()
+  const known = /^supports\((.*)\)$/is.exec(words[0] ?? '')
+  if (known) words.shift()
+  return { address: a ?? b ?? c ?? '', layer: layer ? (layer[1] ?? '').trim() : null, supports: known?.[1].trim() ?? null, media: words.join(' ') }
+}
+
+// scopeOf reads what an @scope is for: {start, end}, '' for what it does not say.
+export function scopeOf({ prelude }) {
+  const words = split(prelude, ' ')
+  const inner = (word) => /^\((.*)\)$/s.exec(word ?? '')?.[1].trim() ?? ''
+  const to = words.indexOf('to')
+  return { start: to === 0 ? '' : inner(words[0]), end: to < 0 ? '' : inner(words[to + 1]) }
+}
+
+// What a condition of a container counts from the page's own type size, or from its window, says so in pixels.
+const FROM_PAGE = /(-?\d*\.?\d+)(rem|[sld]?v(?:w|h|min|max|i|b))\b/gi
+export const asPixels = (text, { width, height, rem = 16 }) =>
+  text.replace(FROM_PAGE, (_, n, unit) => {
+    const side = { w: width, i: width, h: height, b: height, min: Math.min(width, height), max: Math.max(width, height) }[/v(\w+)$/i.exec(unit)?.[1].toLowerCase()]
+    return `${Math.round(parseFloat(n) * (/^rem$/i.test(unit) ? rem : side / 100) * 1000) / 1000}px`
+  })
+
 // scoped writes a sheet for a frame of a size: media queries are answered, addresses made whole, and what
 // belongs to a window (its fonts) is given apart. url makes an address whole, sheet gives an imported
-// sheet as {text, url}, or null.
-export function scoped(text, env, { url = (u) => u, sheet = () => null } = {}, depth = 0) {
+// sheet as {text, url}, or null, and around is a selector of the element that a <style> stands in: what a scope is that names none.
+export function scoped(text, env, { url = (u) => u, sheet = () => null, around = ':root' } = {}, depth = 0) {
   const fonts = []
   const write = (items) =>
     items
@@ -108,20 +224,25 @@ export function scoped(text, env, { url = (u) => u, sheet = () => null } = {}, d
           return ''
         }
         if (item.name === 'import') {
-          const [, a, b, c, rest] = /^(?:url\(\s*)?(?:"([^"]*)"|'([^']*)'|([^)\s]*))\s*\)?\s*(.*)$/s.exec(item.prelude) ?? []
-          const other = depth < 5 && media(rest?.replace(/^(layer(\([^)]*\))?|supports\([^)]*\))\s*/, '') ?? '', env) ? sheet(a ?? b ?? c ?? '') : null
-          if (!other) return ''
+          const said = importOf(item)
+          const other = depth < 5 && media(said.media, env) && (said.supports === null || supports(said.supports)) ? sheet(said.address) : null
+          // Its layer has its turn from here on, whether the sheet is there or not.
+          if (!other) return said.layer ? `@layer ${said.layer};` : ''
           const inner = scoped(other.text, env, other, depth + 1)
           fonts.push(...inner.fonts)
-          return inner.css
+          return said.layer === null ? inner.css : `@layer ${said.layer} { ${inner.css} }`
         }
+        if (item.name === 'scope' && item.items) {
+          const { start, end } = scopeOf(item)
+          return `@scope (${scopedSelector(start || around)})${end ? ` to (${scopedSelector(end)})` : ''} { ${write(item.items)} }`
+        }
+        if (item.name === 'container' && item.items) return `@container ${asPixels(item.prelude, env)} { ${write(item.items)} }`
         return item.items ? `@${item.name} ${item.prelude} { ${write(item.items)} }` : item.name === 'layer' ? `@layer ${item.prelude};` : ''
       })
       .join('\n')
   return { css: write(parse(text).items), fonts }
 }
 
-// queries are the media queries of a sheet: what its text for a frame depends on.
 // isValue says that a text can stand as the value of something: its quotes and brackets close, and nothing in it ends the
 // rule around it.
 export function isValue(text) {
@@ -134,6 +255,7 @@ export function isValue(text) {
   return !open.length && /\S/.test(text)
 }
 
+// queries are the media queries of a sheet: what its text for a frame depends on.
 export const queries = (sheet) => [...walk(sheet.items)].filter((item) => item.kind === 'at' && (item.name === 'media' || item.name === 'import')).map((item) => (item.name === 'media' ? item.prelude : ''))
 
 // isRecolored says that a sheet differs from what it was by nothing but colours: all that it dresses takes the room it took. A

@@ -7,6 +7,7 @@ import * as css from './css.js'
 import { linkSheet, SHEET } from './links.js'
 import { classes, elements, setAttr, value, walk } from './markup.js'
 import { classesIn, classNamed, held, isGround } from './selector.js'
+import { isMark } from './utility.js'
 
 // What of an element's style is about its place, not its look: a copy's, not the component's.
 export const PLACE = /^(position|inset|left|top|right|bottom|margin(-.*)?|z-index|align-self|justify-self|flex|flex-(grow|shrink|basis)|order|grid-(row|column|area)(-.*)?|rotate)$/
@@ -71,7 +72,7 @@ function others(from, name) {
 // markIn is the class of a component's outer element that its rules go by: one that components.css names, best one that
 // nothing else on the board wears, and none that another component goes by; null when there is none.
 export function markIn(from, name) {
-  const names = classes(componentOf(from, name)?.node ?? { attrs: [] })
+  const names = classes(componentOf(from, name)?.node ?? { attrs: [] }).filter((one) => isMark(from, one))
   if (!names.length) return null
   const said = new Set([...css.walk(css.parse(from.text(SHEET) ?? '').items)].flatMap((item) => (item.kind === 'rule' ? classesIn(item.selector) : [])))
   const worn = others(from, name)

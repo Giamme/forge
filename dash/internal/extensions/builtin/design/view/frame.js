@@ -1,9 +1,12 @@
 // frame.js: draws a frame of a board on the canvas. The page's HTML becomes elements of a shadow root, with
 // its own stylesheets, so that many frames share one document: they are looked at, measured and changed
 // without a window each. Nothing of a page runs here: Play shows it in a window of its own (play.js).
+import { rgba } from '../~kit/controls.js'
+import { sayersOf, withImports } from '../doc/cascade.js'
 import * as css from '../doc/css.js'
 import { within } from '../doc/edit.js'
 import { nameIn, rootOf } from '../doc/home.js'
+import { styleText } from '../doc/links.js'
 import { decode, elements, find, value, walk } from '../doc/markup.js'
 import { windowOf } from '../doc/reach.js'
 import { tokensOf } from '../doc/tokens.js'
@@ -20,11 +23,15 @@ const FOCUS = new Set(['a', 'button', 'input', 'select', 'textarea', 'summary', 
 const NONE = { attrs: [] }
 const LOADS = { src: /^(img|input|source|video|audio|track|image)$/, poster: /^video$/, href: /^(image|use|feimage)$/, 'xlink:href': /^(image|use|feimage)$/ }
 
+// What a page says itself wins over the browser's own words for it, wherever it stands: those are in the first layer of all,
+// where what is important is stronger than anything else that is.
+//
 // The frame's box is its window: nothing comes in from the page around it but its size, what is fixed stands
 // in it, and what moves is shown where it ends. Every element can be pointed at, one the page lets clicks
 // through as well. A page that names no colours has those of the browser, for the scheme that it says, and
 // keeps them in high contrast.
 const BASE = `
+@layer design-first;
 .design-view {
   all: initial;
   forced-color-adjust: none;
@@ -56,25 +63,31 @@ const BASE = `
   overflow: visible;
   contain: size layout style;
 }
-html { display: flow-root; color: CanvasText }
 @media (forced-colors: active) {
   .design-ground { background-color: light-dark(#ffffff, #121212) }
-  html { color: light-dark(#000000, #ffffff) }
 }
-/* What is chosen of the words shows on any page, a light or a dark one, and in the colour that the words have. */
-::selection { background: color-mix(in srgb, var(--pick, Highlight) 38%, transparent); color: currentcolor }
+@layer design-first {
+  html { display: flow-root; color: CanvasText }
+  @media (forced-colors: active) {
+    html { color: light-dark(#000000, #ffffff) }
+  }
+  /* What is chosen of the words shows on any page, a light or a dark one, and in the colour that the words have. */
+  ::selection { background: color-mix(in srgb, var(--pick, Highlight) 38%, transparent); color: currentcolor }
+}
 `
 const STILL = `
-*, *::before, *::after {
-  animation-duration: 0s !important;
-  animation-delay: 0s !important;
-  transition: none !important;
-  scroll-behavior: auto !important;
-  pointer-events: auto !important;
+@layer design-first {
+  *, *::before, *::after {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+    pointer-events: auto !important;
+  }
+  [data-design~="through"] { overflow: visible !important }
+  [data-design~="ground"] { background: none !important }
+  [data-design~="hugs"] { width: max-content !important; min-width: 100% !important }
 }
-[data-design~="through"] { overflow: visible !important }
-[data-design~="ground"] { background: none !important }
-[data-design~="hugs"] { width: max-content !important; min-width: 100% !important }
 `
 
 const made = new Map() // css -> CSSStyleSheet
@@ -102,10 +115,10 @@ export function leadsTo(board, { file, width }, address) {
   return path === null || path === file ? null : frameOf(board, path, width)
 }
 
-// addressIn makes an address in a file one that loads from the canvas.
+// addressIn makes an address in a file one that loads from the canvas. The part of it that is meant, sprite.svg#cart, stays.
 const addressIn = (board, from) => (address) => {
   const path = within(from, address)
-  return path === null ? address : board.address(path)
+  return path === null ? address : `${board.address(path)}${/#.*$/s.exec(address.trim())?.[0] ?? ''}`
 }
 
 const read = new Map() // the text of a <style> -> its rules
@@ -119,23 +132,33 @@ function rulesIn(text) {
 }
 
 // sheetsOf lists a page's stylesheets in the order they weigh: {path, node, text, items, media}. A linked one
-// has its path, a <style> its node in the page. uses takes what was read of the board, a file that is not
-// there as well.
+// has its path, a <style> its node in the page, one in a drawing too, and one that a sheet imports stands before that one,
+// via. around is a selector of the element that a <style> stands in, for a scope that names none. uses takes what was read of
+// the board, a file that is not there as well.
 export function sheetsOf(board, page, file, uses = []) {
   const list = []
+  const read = (path) => {
+    const sheet = board.sheet(path)
+    uses.push([path, sheet?.text ?? null])
+    return sheet
+  }
   for (const node of walk(page.root)) {
-    if (node.type !== 'element' || node.svg) continue
+    if (node.type !== 'element' || (node.svg && node.tag !== 'style')) continue
     if (node.tag === 'style') {
-      const text = page.text.slice(node.open, node.close)
-      list.push({ path: null, node, from: file, text, items: rulesIn(text), media: value(node, 'media') ?? '' })
+      const text = styleText(page, node)
+      list.push(...withImports({ path: null, node, from: file, text, items: rulesIn(text), media: value(node, 'media') ?? '', ...(/@scope\b/i.test(text) && { around: spotOf(page, node.parent) }) }, read, within))
     } else if (node.tag === 'link' && /\bstylesheet\b/i.test(value(node, 'rel') ?? '') && !/\balternate\b/i.test(value(node, 'rel'))) {
       const path = within(file, value(node, 'href') ?? '')
-      const sheet = path && board.sheet(path)
-      if (path) uses.push([path, sheet?.text ?? null])
-      if (sheet) list.push({ path, node: null, from: path, ...sheet, media: value(node, 'media') ?? '' })
+      const sheet = path && read(path)
+      if (sheet) list.push(...withImports({ path, node: null, from: path, ...sheet, media: value(node, 'media') ?? '' }, read, within))
     }
   }
   return list
+}
+// spotOf is a selector of an element by its place on the page.
+function spotOf(page, node) {
+  if (node === page.body || node.type !== 'element' || /^(html|head)$/.test(node.tag)) return node.tag === 'head' ? 'head' : 'body'
+  return `${spotOf(page, node.parent)} > :nth-child(${elements(node.parent).indexOf(node) + 1})`
 }
 
 // as are the attributes of a component seen as one of its variants.
@@ -172,6 +195,24 @@ export const inOldWords = (style, isNew = NEW) =>
 
 const sizeOf = (el) => `${el.offsetWidth} ${el.offsetHeight}`
 
+// Which container an element stands in, and whether it is as a rule asks for, only the browser knows: a sheet of our own asks
+// the same of every element, and has it wear the answer. No element hands such a word down.
+const ANSWER = '--design-held-'
+let answers = 0
+function probeOf(queries) {
+  for (; answers < queries.length; answers++) {
+    try {
+      CSS.registerProperty({ name: `${ANSWER}${answers}`, syntax: '*', inherits: false })
+    } catch {
+      break // a browser without them, or a page that has them already
+    }
+  }
+  return queries.map((query, i) => `@container ${query} { *, *::before, *::after { ${ANSWER}${i}: 1 } }`).join('\n')
+}
+const containersIn = (sheets) => [...new Set(sheets.flatMap(({ items }) => sayersOf(items).flatMap(({ around }) => around.filter(({ name }) => name === 'container').map(({ prelude }) => prelude))))]
+// Words of a page that go by its window without being CSS: which picture it takes.
+const BY_WINDOW = /<source\b[^>]*\smedia\s*=|\ssizes\s*=/i
+
 export class FrameView {
   // host is the element the frame is drawn in.
   constructor(host) {
@@ -188,6 +229,9 @@ export class FrameView {
     this.keys = new WeakMap() // element -> key
     this.said = new WeakMap() // element -> its attributes, as they were set
     this.marks = new Map() // key -> the words STILL and the rules for a state look for
+    this.held = new Map() // key -> what it stands in that is in its state with it, [key, state] (pretend)
+    this.off = new Map() // key -> the classes that it does without for a look
+    this.asked = [] // what the rules of the page ask of containers, as they say it (meets)
     this.written = null // the key of the element whose words somebody writes here (words.js): it stays as they have it
     this.rem = 16
     this.page = null
@@ -223,18 +267,19 @@ export class FrameView {
       this.page = this.drawn = null
       this.view.replaceChildren()
       this.root.adoptedStyleSheets = [sheetOf(BASE)]
-      return
+      return undefined
     }
     // Nothing it was drawn from says anything else now.
     const size = `${sizes} ${scheme} ${JSON.stringify(guise)}`
     const { drawn } = this
-    if (drawn && page === this.page && board === this.board && this.stamp === board.assets && drawn.size === size && drawn.uses.every(([path, text]) => board.text(path) === text)) return
+    if (drawn && page === this.page && board === this.board && this.stamp === board.assets && drawn.size === size && drawn.uses.every(([path, text]) => board.text(path) === text)) return undefined
     this.uses = []
-    const env2 = { ...port, scheme }
+    const env2 = { ...port, scheme, rem: this.rem }
     this.sheets = sheetsOf(board, page, file, this.uses)
+    this.asked = containersIn(this.sheets)
     const loaded = []
     const texts = this.sheets
-      .filter((sheet) => css.media(sheet.media, env2))
+      .filter((sheet) => !sheet.via && css.media(sheet.media, env2))
       .map((sheet) => {
         const { css: text, fonts: own } = this.scoped(board, sheet, env2)
         loaded.push(...own)
@@ -242,15 +287,23 @@ export class FrameView {
       })
     const schemes = value(find(page.root, (n) => n.tag === 'meta' && value(n, 'name') === 'color-scheme') ?? NONE, 'content')
     if (schemes) texts.unshift(`html { ${css.scopedDecl({ name: 'color-scheme', value: schemes }, env2)} }`)
-    const adopted = [BASE, ...texts, STILL].map(sheetOf)
+    const probe = probeOf(this.asked.map((query) => css.asPixels(query, env2)))
+    const adopted = [BASE, ...texts, STILL, ...(probe ? [probe] : [])].map(sheetOf)
     const now = this.root.adoptedStyleSheets
     if (adopted.length !== now.length || adopted.some((sheet, i) => sheet !== now[i])) this.root.adoptedStyleSheets = adopted
     useFonts(this, loaded)
     const dark = scheme === 'dark' ? tokensOf(board).dark : null
-    if (page !== this.page || board !== this.board || this.stamp !== board.assets || dark !== this.dark || guise !== this.guise) this.build(board, page, file, { ...env2, guise }, dark)
+    const isResized = drawn?.size !== size && BY_WINDOW.test(page.text)
+    if (page !== this.page || board !== this.board || this.stamp !== board.assets || dark !== this.dark || guise !== this.guise || isResized) this.build(board, page, file, { ...env2, guise }, dark)
     Object.assign(this, { board, file, page, dark, guise, stamp: board.assets, drawn: { size, uses: this.uses } })
     this.settle()
+    // What a page asks of its containers in rem counts from the size of its type, which shows only now.
+    if (this.rem !== env2.rem && this.asked.some((query) => /rem\b/i.test(query)) && !env.again) {
+      this.drawn = null
+      return this.draw(board, file, { ...env, again: true })
+    }
     for (const image of this.view.querySelectorAll('img')) if (!image.complete || !image.naturalWidth) this.onTheWay.set(image, sizeOf(image))
+    return undefined
   }
 
   // arrived is once a picture or a typeface has come late: whoever measured the page before does so again.
@@ -265,9 +318,11 @@ export class FrameView {
     const url = addressIn(board, sheet.from)
     const answers = css.queries(sheet).map((query) => (css.media(query, env) ? 1 : 0))
     const imports = sheet.items.some((item) => item.name === 'import')
-    const key = `${sheet.from}|${answers.join('')}|${env.scheme}`
+    // A condition of a container is told in pixels, and those hang on the window and on the type of the page.
+    const sizes = /@container\b[^{]*\d(rem|[sld]?v[whmib])/i.test(sheet.text) ? `|${env.width} ${env.height} ${env.rem}` : ''
+    const key = `${sheet.from}|${answers.join('')}|${env.scheme}${sizes}`
     // One text means the same to every frame that gives the same answers, but for the addresses in it.
-    const keeps = !imports && !/url\(/i.test(sheet.text)
+    const keeps = !imports && !sheet.around && !/url\(/i.test(sheet.text)
     const kept = keeps ? scopedTexts.get(sheet.text) : null
     if (kept?.has(key)) return kept.get(key)
     const imported = (from) => (address) => {
@@ -276,7 +331,7 @@ export class FrameView {
       if (path) this.uses.push([path, text])
       return text ? { text, url: addressIn(board, path), sheet: imported(path) } : null
     }
-    const out = css.scoped(sheet.text, env, { url, sheet: imported(sheet.from) })
+    const out = css.scoped(sheet.text, env, { url, sheet: imported(sheet.from), around: sheet.around })
     if (keeps) {
       if (scopedTexts.size > 300) scopedTexts.clear()
       if (!scopedTexts.has(sheet.text)) scopedTexts.set(sheet.text, new Map())
@@ -289,6 +344,7 @@ export class FrameView {
 
   build(board, page, file, env, dark) {
     const tools = { page, env, url: addressIn(board, file), seen: new Set(), guised: env.guise ? rootOf(page)?.key : null }
+    this.tools = tools
     const html = whole(page)
     html.attrs = worn(html.attrs, dark)
     const [head, body] = html.children
@@ -328,12 +384,17 @@ export class FrameView {
   dress(el, { key, attrs: own }, { env, url, guised }) {
     const tag = el.localName
     const list = []
-    const attrs = guised === key ? as(own, env.guise) : own
+    const off = this.off.get(key)
+    const seen = guised === key ? as(own, env.guise) : own
+    const attrs = off ? seen.map((a) => (a.name === 'class' ? { ...a, value: a.value.split(/\s+/).filter((name) => !off.has(name)).join(' ') } : a)) : seen
     for (const a of attrs) {
       if (LEFT_OUT.test(a.name) || EMPTY.has(tag) || (BOXES.has(tag) && !BOX_ATTRS.test(a.name))) continue
       let to = a.value
       if (a.name === 'style') to = css.inline(a.value).items.filter((item) => item.kind === 'decl').map((decl) => css.scopedDecl(decl, env, url)).join(' ')
       else if (LOADS[a.name]?.test(tag.toLowerCase())) to = url(a.value)
+      // Which picture is taken goes by the frame, which is the window of its page.
+      else if (a.name === 'media' && tag === 'source') to = css.media(a.value, env) ? 'all' : 'not all'
+      else if (a.name === 'sizes') to = sizesIn(a.value, env)
       else if (a.name === 'srcset') to = a.value.replace(/(^|,\s+)([^\s,]+)/g, (_, before, address) => before + url(address))
       list.push([a.source, to])
     }
@@ -497,9 +558,35 @@ export class FrameView {
     return { x, y, width: Math.max(...all.map((one) => one.right)) - x, height: Math.max(...all.map((one) => one.bottom)) - y }
   }
 
+  // style is what the browser says of the style of an element: of a view that is about a part of it, ::before, that one's.
   style(key) {
     const el = this.els.get(key)
-    return el ? inOldWords(getComputedStyle(el)) : null
+    const part = this.part?.keys.includes(key) ? this.part.name : undefined
+    return el ? inOldWords(getComputedStyle(el, part)) : null
+  }
+
+  // meets says whether the container that an element stands in, or a part of it, is as a condition of a rule asks for.
+  meets(key, query, part = null) {
+    const el = this.els.get(key)
+    const i = this.asked.indexOf(query)
+    return !!el && i >= 0 && getComputedStyle(el, part ?? undefined).getPropertyValue(`${ANSWER}${i}`).trim() === '1'
+  }
+
+  // drawnParts are the parts of an element that show without a tag of their own.
+  drawnParts(key) {
+    const el = this.els.get(key)
+    return el ? ['::before', '::after'].filter((part) => !/^(none|normal|)$/.test(getComputedStyle(el, part).content)) : []
+  }
+
+  // comesTo is what a style of an element would come to if that said a value, a colour in numbers whatever its words are.
+  comesTo(key, name, value) {
+    const el = this.els.get(key)
+    const had = el.getAttribute('style')
+    el.style.setProperty(name, css.scopedDecl({ name, value }, { scheme: this.scheme }).slice(name.length + 2, -1), 'important')
+    const is = inOldWords(getComputedStyle(el)).getPropertyValue(name)
+    if (had === null) el.removeAttribute('style')
+    else el.setAttribute('style', had)
+    return /color$|^(fill|stroke)$/.test(name) ? (rgba(is)?.join() ?? is) : is
   }
 
   // hint is the style of the words that an empty field shows.
@@ -526,9 +613,32 @@ export class FrameView {
     return keys
   }
 
-  // pretend shows an element as it is under the pointer, or in another state; null for as it is.
+  // pretend shows an element as it is under the pointer, or in another state; null for as it is. The pointer is on all that it
+  // stands in, too, and only there does a rule for a group around it hold.
   pretend(key, state) {
+    for (const [at, one] of this.held.get(key) ?? []) this.mark(at, one, false)
+    this.held.delete(key)
     for (const one of ['hover', 'focus', 'active']) this.mark(key, one, one === state)
+    if (!/^(hover|active)$/.test(state)) return
+    const around = []
+    for (let up = this.els.get(key)?.parentElement; up && up !== this.view; up = up.parentElement) {
+      const at = this.keys.get(up)
+      if (!at || this.marks.get(at)?.split(' ').includes(state)) continue
+      this.mark(at, state, true)
+      around.push([at, state])
+    }
+    this.held.set(key, around)
+  }
+
+  // without shows an element without some of its classes, for a look: none for as it is.
+  without(key, names = []) {
+    if (names.length) this.off.set(key, new Set(names))
+    else if (!this.off.delete(key)) return
+    const [el, node] = [this.els.get(key), this.page?.node(key)]
+    if (!el || !node) return
+    this.dress(el, node, this.tools)
+    if (el === this.html) el.classList.add('design-root')
+    this.settle()
   }
 
   mark(key, word, on) {
@@ -560,6 +670,15 @@ export class FrameView {
 }
 
 const scopedTexts = new Map() // text -> Map(key -> {css, fonts})
+
+// sizesIn is how wide a picture says that it is, in the frame: the first of its sizes whose condition holds there.
+function sizesIn(text, env) {
+  const one = css.split(text).find((part) => {
+    const words = css.split(part, ' ')
+    return words.length < 2 || css.media(words.slice(0, -1).join(' '), env)
+  })
+  return one ? css.asPixels(css.split(one, ' ').at(-1), env) : text
+}
 
 // worn are the attributes of a page's root in the dark, where the tokens have it by an attribute or a class
 // there: a script of the product sets it, and none runs here.

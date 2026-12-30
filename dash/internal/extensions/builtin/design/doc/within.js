@@ -2,20 +2,18 @@
 // @media (max-width: 768px). What stands on the element's tag holds at every size and wins over any rule: what is said of the
 // same there goes to a rule of its own first, so that the page looks as it did at the other widths.
 import { inCss, leads } from './addresses.js'
+import { aroundOf, isMet, ruleOf, sayersOf } from './cascade.js'
 import * as css from './css.js'
 import { written } from './dress.js'
 import { classFor } from './edit.js'
 import { homeOf, linkOurs, ours } from './home.js'
 import { classes, elements, value, walk } from './markup.js'
-import { limitOf } from './reach.js'
-import { isGround } from './selector.js'
-import { addRule, envOf, inRule, isMine, matches, nameOwn, onElement, plain, ruleIn, rulesOf, said, saidOf, selectorOf, sets, spotIn, styleOf, wrapOf } from './style.js'
+import { limitOf, narrower } from './reach.js'
+import { classesIn, classText, drawnIn, isGround, isPlainName } from './selector.js'
+import { addRule, envOf, hides, inRule, isMine, matches, nameOwn, onElement, partOf, plain, ruleIn, rulesOf, said, saidOf, selectorOf, sets, spotIn, strong, styleOf, wrapOf } from './style.js'
+import { catalogue } from './utility.js'
 
-const conditionsOf = (rule) => {
-  const list = []
-  for (let up = rule.parent; up; up = up.parent) if (up.kind === 'at') list.unshift(up)
-  return list
-}
+const conditionsOf = aroundOf
 // isHere says that a rule holds at no width that a change leaves alone, where there are such.
 const isHere = ({ inline, at }) => !inline && at.length > 0 && !at.includes(true)
 
@@ -29,32 +27,49 @@ export function setWithin(draft, view, key, values, to, rules) {
   const own = rules.findLast((entry) => isHere(entry) && isOne(entry))
   const rest = rules.filter((entry) => !(isHere(entry) && isOne(entry)))
   const isSaid = (name, next) => Object.entries(css.expand(name, next)).every(([one, says]) => said(rest, one)?.value === says)
-  const wins = (a, b) => rules.indexOf(a) > rules.indexOf(b)
   const [fresh, shared] = [{}, {}]
   for (const [name, value] of Object.entries(values)) {
     const next = value !== null && isSaid(name, value) ? null : value
     const now = saidOf(rules, name)
-    const weighs = (says) => (says !== null && now?.decl.important ? `${says} !important` : says)
+    const weighs = (says) => strong(now, says)
     if (to) {
       if (isHere(to)) inRule(draft, view, to, name, next)
       else if (next === null && own) inRule(draft, view, own, name, null)
       else if (next !== null) shared[name] = next
       // What wins over that rule on this element would hide the change of it.
-      if (next !== null && now && now.entry !== to && now.entry !== own && wins(now.entry, to)) fresh[name] = weighs(next)
+      if (next !== null && now && now.entry !== to && now.entry !== own && hides(rules, now, to)) fresh[name] = weighs(next)
       continue
     }
-    const place = now && (isMine(now.entry, name) || now.entry === own) ? now.entry : own && !(now && wins(now.entry, own)) ? own : null
-    if (place) inRule(draft, view, place, name, next)
+    const place = now && (isMine(now.entry, name) || now.entry === own) ? now.entry : own && !hides(rules, now, own) ? own : null
+    if (place) inRule(draft, view, place, name, place === now?.entry ? next : weighs(next))
     else if (next !== null) fresh[name] = weighs(next)
   }
   if (Object.keys(shared).length) sayIn(draft, view, selectorOf(to.rule), shared, reach.query, { path: to.sheet.path, wraps: conditionsOf(to.rule).map(wrapOf) })
   draft.reach = reach
+  for (const { layer, says } of tiers(fresh, rules)) sayHere(draft, view, key, says, rules, layer)
+}
+
+// tiers sorts values by the layer that a rule has to stand in to win over what says the same of an element now: [{layer, says}],
+// layer null for a rule in none. That wins over all layers, but for what is important in one: there it takes another word in it.
+export function tiers(values, rules) {
+  const list = new Map()
+  for (const [name, to] of Object.entries(values)) {
+    const now = saidOf(rules, name)
+    const layer = now?.decl.important && now.entry.layer && !now.entry.layer.includes('(') ? now.entry.layer : null
+    list.set(layer, { ...list.get(layer), [name]: strong(now, to) })
+  }
+  return [...list].map(([layer, says]) => ({ layer, says }))
+}
+
+// sayHere has a rule of the element's own say something for the widths of the reach alone.
+function sayHere(draft, view, key, fresh, rules, layer) {
+  const { reach } = view
+  const { all = null } = reach
   const names = Object.keys(fresh)
-  if (!names.length) return
   const words = spoken(draft, view, key, names)
   const base = lasting(draft, view, key, words, rules, all && sayAlike(view, all, words) ? all : null)
   const against = rules.filter((entry) => !entry.inline && names.some((name) => sets(entry.rule, name)))
-  sayIn(draft, view, ownSelector(draft, view, key, rules, against, { query: reach.query, made: base, all }), fresh, reach.query)
+  sayIn(draft, view, ownSelector(draft, view, key, rules, against, { query: reach.query, made: base, all, layer }), fresh, reach.query, { wraps: layer ? [`@layer ${layer}`] : [] })
 }
 
 // isFor says that a rule is one with the selector of the rule that is meant, or with none one of the element's own; isIts, that
@@ -87,16 +102,22 @@ export function forEverySize(draft, view, key, values, rules) {
   lasting(draft, view, key, { ...moved, ...values }, rules)
 }
 
-// limitIn is how far the condition goes that a rule stands in: {most} or {least}, null for none that asks for a width alone.
-export const limitIn = (rule) => conditionsOf(rule).filter((item) => item.name === 'media').map((item) => limitOf(item.prelude)).findLast(Boolean) ?? null
+// offTag has what an element says of some properties on its tag stand in a rule of its own, for every size. It answers the
+// rule's selector, null where the tag says nothing of them.
+export const offTag = (draft, view, key, names, rules) => lasting(draft, view, key, spoken(draft, view, key, names), rules)
+
+// limitIn is how far the conditions go that a rule stands in: {most}, {least} or both, null for none that asks for a width alone.
+export const limitIn = (rule) => conditionsOf(rule).filter((item) => item.name === 'media').map((item) => limitOf(item.prelude)).filter(Boolean).reduce((a, b) => (a ? (narrower(a, b) ?? b) : b), null)
 
 // elsewhere are the rules of an element that hold only at other widths than its frame has: [{rule, sheet}].
 export function elsewhere(view, key) {
   const el = view.el(key)
   const env = envOf(view)
-  const isAway = (rule) => conditionsOf(rule).some((item) => item.name === 'media' && limitOf(item.prelude) && !css.media(item.prelude, env))
-  const isIt = (rule) => rule.kind === 'rule' && isAway(rule) && css.split(selectorOf(rule)).some((part) => matches(el, part))
-  return view.sheets.flatMap((sheet) => [...css.walk(sheet.items)].filter(isIt).map((rule) => ({ rule, sheet })))
+  const part = partOf(view, key)
+  const asks = (item) => item.name === 'media' && limitOf(item.prelude)
+  const isAway = ({ around }) => around.some((item) => asks(item) && !css.media(item.prelude, env)) && isMet(around.filter((item) => !asks(item)), env, (query) => view.meets?.(key, query, part) ?? false)
+  const isIt = (sayer) => isAway(sayer) && sayer.parts.some((one) => one.drawn === part && matches(el, one.base))
+  return view.sheets.flatMap((sheet) => sayersOf(sheet.items).filter(isIt).map(({ item }) => ({ rule: item, sheet })))
 }
 
 // ---- the element's own words
@@ -135,7 +156,7 @@ function lasting(draft, view, key, values, rules, shared = null) {
 // already, made if it was made before in this draft, body for the page itself, or its own class. query is the condition that
 // its rule is to stand in. all is one for those that are changed alike with it: that goes first, unless what this one says by
 // itself (made) would win.
-function ownSelector(draft, view, key, rules, against, { query = null, made = null, all = null } = {}) {
+function ownSelector(draft, view, key, rules, against, { query = null, made = null, all = null, layer = null } = {}) {
   const { path, node } = takes(draft, view.file, key === view.page.body.key)
   const { text } = draft.sheet(path ?? view.file, node)
   const spot = spotIn(css.parse(text).items, query)
@@ -144,21 +165,38 @@ function ownSelector(draft, view, key, rules, against, { query = null, made = nu
   const isBefore = (entry) => (entry.order === order ? (ruleIn(text, entry)?.start ?? 0) < at : order < 0 || entry.order < order)
   const wins = (selector) => {
     const weight = css.weight(selector)
-    return against.every((entry) => weight > entry.weight || (weight === entry.weight && isBefore(entry)))
+    // What stands in another layer than this one is stronger or weaker for that alone.
+    return against.every((entry) => entry.layer !== layer || weight > entry.weight || (weight === entry.weight && isBefore(entry)))
   }
-  const isAlone = ({ rule, sheet }) => (sheet.path ?? null) === path && /^\.[\w-]+$/.test(selectorOf(rule)) && view.root.querySelectorAll(rule.selector).length === 1
+  const isAlone = ({ rule, sheet }) => (sheet.path ?? null) === path && oneClass(selectorOf(rule)) && !isAnyones(view, selectorOf(rule)) && view.root.querySelectorAll(selectorOf(rule)).length === 1
   const own = [
-    ...rules.filter((entry) => entry.own && !entry.inline && !entry.state && !/[,&]/.test(entry.selector) && entry.rule.parent?.kind !== 'rule').reverse(),
-    ...elsewhere(view, key).filter(isAlone).map(({ rule }) => rule),
+    ...rules.filter((entry) => entry.own && !entry.inline && !entry.state && !/[,&]/.test(entry.selector) && !ruleOf(ruleOf(entry.rule).parent)).reverse(),
+    ...elsewhere(view, key).filter(isAlone).map(({ rule }) => ruleOf(rule)),
   ].map(({ selector }) => plain(selector))
   const shared = all && (!made || css.weight(all) >= css.weight(made)) ? (path ? held(draft, view.file, all) : all) : null
   const found = [shared, made, ...own, key === view.page.body.key && 'body'].find((selector) => selector && wins(selector))
   if (found) return found
-  const name = own.map((selector) => /^\.([\w-]+)$/.exec(selector)?.[1]).find(Boolean) ?? freshClass(draft, view, key)
-  if (wins(`.${name}`)) return path ? held(draft, view.file, `.${name}`) : `.${name}`
+  const name = own.map(oneClass).find(Boolean) ?? classText(freshClass(draft, view, key))
+  if (wins(name)) return path ? held(draft, view.file, name) : name
+  return beyond(view, key, name, against.filter((entry) => entry.layer === layer))
+}
+// oneClass is a selector that is one class and nothing else, null for any other.
+const oneClass = (selector) => /^\.(?:[\w\u0080-\uffff-]|\\[0-9a-f]{1,6}\s?|\\[^\n])+$/i.exec(plain(selector))?.[0] ?? null
+
+// isAnyones says that a selector is a class that says one small thing of whatever wears it (utility.js): no name of these alone.
+const isAnyones = (view, selector) => !!oneClass(selector) && !!catalogue(view).get(classesIn(selector)[0])?.isUtility
+
+// beyond is a selector of an element's own that weighs more than any of those against it: with the words of the heaviest one.
+function beyond(view, key, name, against) {
   const most = against.reduce((a, b) => (b.weight > a.weight ? b : a))
-  const parts = css.split(selectorOf(most.rule)).filter((part) => matches(view.el(key), part))
-  return `${parts.reduce((a, b) => (css.weight(b) > css.weight(a) ? b : a))}.${name}`
+  const parts = css.split(selectorOf(most.rule)).map((part) => drawnIn(part).base).filter((part) => matches(view.el(key), part))
+  return parts.length ? `${parts.reduce((a, b) => (css.weight(b) > css.weight(a) ? b : a))}${name}` : name
+}
+// heavier is a selector of an element's own as it is, or one that weighs enough for a rule in a layer, null for none, to win over
+// others with all that passes behind it, such as :hover::before.
+export function heavier(view, key, selector, passing, against, layer = null) {
+  const those = against.filter((entry) => entry.layer === layer)
+  return those.every((entry) => css.weight(`${selector}${passing}`) >= entry.weight) || !oneClass(selector) ? selector : beyond(view, key, selector, those)
 }
 
 // ofAll is a selector that finds some elements of a page and nothing else on it: a class that they alone have, what a rule says
@@ -166,9 +204,9 @@ function ownSelector(draft, view, key, rules, against, { query = null, made = nu
 // table, as "tbody > tr > :nth-child(3)". null for none.
 export function ofAll(view, keys) {
   const [first, ...more] = keys.map((key) => classes(view.page.node(key)))
-  const name = first.find((one) => /^[a-zA-Z_][\w-]*$/.test(one) && more.every((list) => list.includes(one)) && view.root.querySelectorAll(`.${one}`).length === keys.length)
+  const name = first.find((one) => isPlainName(one) && !isAnyones(view, `.${one}`) && more.every((list) => list.includes(one)) && view.root.querySelectorAll(`.${one}`).length === keys.length)
   if (name) return `.${name}`
-  const isTheirs = ({ inline, state, selector, count, rule }) => !inline && !state && count === keys.length && !/[,&]/.test(selector) && rule.parent?.kind !== 'rule' && keys.every((key) => matches(view.el(key), selector))
+  const isTheirs = ({ inline, state, selector, count, rule }) => !inline && !state && count === keys.length && !/[,&]/.test(selector) && !ruleOf(ruleOf(rule).parent) && !isAnyones(view, selector) && keys.every((key) => matches(view.el(key), selector))
   const theirs = rulesOf(view, keys[0]).findLast(isTheirs)
   return theirs ? plain(theirs.selector) : byPlace(view, keys)
 }

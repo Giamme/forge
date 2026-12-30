@@ -3,11 +3,11 @@
 import { inCss, leads } from './addresses.js'
 import * as css from './css.js'
 import { find, rulesIn, written } from './dress.js'
-import { asks, each, guiseOf, isPlain, isSaid, isWorn, named, sameGuise } from './guise.js'
+import { asked, asks, each, guiseOf, isPlain, isSaid, isWorn, named, sameGuise } from './guise.js'
 import { componentOf, copiesOf, fileOf, PLACE } from './home.js'
 import { SHEET, sheetsFor } from './links.js'
 import { attr, classes, elements, setAttr, value } from './markup.js'
-import { compounds, lasting } from './selector.js'
+import { compounds, lasting, renamed as withNames } from './selector.js'
 import { dressVariant, dropEmpty, inRule, onElement, selectorOf } from './style.js'
 
 // rulesFor are the rules that say something of a variant of a component: {path, node, n, rule, i, part, guise}, one for each
@@ -178,16 +178,18 @@ function change(draft, name, isMeant, work) {
 }
 const holds = ([attribute, to]) => (guise) => (attribute === null ? guise.words.includes(to) : guise.attributes[attribute] === to)
 
-// inPart finds what a selector says of one thing of a variant. One that is only on may be said without a word.
-function inPart([attribute, was]) {
-  if (attribute === null) return new RegExp(`\\.${literal(was)}(?![\\w-])`, 'g')
+// saying is a selector that says something else, to, of one thing of a variant: null for nothing. One that is only on may be said
+// without a word.
+function saying(part, [attribute, was], to) {
+  if (attribute === null) return withNames(part, new Map([[was, to && to[1]]]))
   const said = `=\\s*["']?${literal(was)}["']?\\s*[is]?\\s*`
-  return new RegExp(`\\[\\s*${attribute}\\s*${/^(true)?$/.test(was) ? `(${said})?` : said}\\]`, 'g')
+  const is = new RegExp(`\\[\\s*${attribute}\\s*${/^(true)?$/.test(was) ? `(${said})?` : said}\\]`, 'g')
+  return part.replace(is, to === null ? '' : asked(guiseOf(to)))
 }
 
 // plainOf is a selector without what it asks of a variant: it finds the same things while no variant is worn.
 export const plainOf = (part, guise) =>
-  compounds(each(guise).reduce((text, thing) => text.replace(inPart(thing), ''), part))
+  compounds(each(guise).reduce((text, thing) => saying(text, thing, null), part))
     .map((one, i) => (i % 2 ? one : one || '*'))
     .join('')
 
@@ -212,8 +214,7 @@ export function renameVariant(draft, name, thing, title) {
   if (!to || sameGuise(guiseOf(to), guiseOf(thing))) return thing
   if (guisesOf(draft, name).some((guise) => holds(to)(guise))) throw new Error('A variant is called that already')
   const worn = wearers(draft, name, thing)
-  const [next, value] = to
-  change(draft, name, holds(thing), (part) => part.replace(inPart(thing), next === null ? `.${value}` : value === '' ? `[${next}]` : `[${next}="${value}"]`))
+  change(draft, name, holds(thing), (part) => saying(part, thing, to))
   for (const { file, key } of worn) {
     wear(draft, file, key, thing, false)
     wear(draft, file, key, to)
