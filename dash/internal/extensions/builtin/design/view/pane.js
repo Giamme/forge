@@ -1,53 +1,104 @@
 // pane.js: the right pane with nothing picked: the board itself: what it is about, what the check found, what
 // was done to it, and the way from here to a run.
-import { html, nothing, typing } from '../~kit/html.js'
+import { rgba } from '../~kit/controls.js'
+import { html, live, nothing, typing } from '../~kit/html.js'
+import { componentsOf, fileOf } from '../doc/components.js'
+import * as css from '../doc/css.js'
+import { goesAlong, mendAll, titleOf } from '../doc/found.js'
 import { goalOf } from '../doc/goal.js'
-import { componentsOf } from '../doc/components.js'
+import { isStrict, looking } from '../doc/health.js'
+import { nameIn } from '../doc/home.js'
+import { sheetsFor } from '../doc/links.js'
 import { notesOf } from '../doc/notes.js'
+import { askedOnly, askOnly } from '../doc/only.js'
+import { lasting } from '../doc/selector.js'
 import { command } from './commands.js'
-import { checkBoard, checking, checkingOther, hasDark } from './check.js'
+import { checkBoard, hasDark, reviewing } from './check.js'
+import { edit } from './copies.js'
 import { bitByBit } from './soon.js'
 import { spareView } from './spare.js'
 
 const MOST = 40 // problems and steps shown
+const FIRST = 6 // problems shown before somebody asks for all of them
 
 const count = (n, one, more) => `${n} ${n === 1 ? one : more}`
 const day = new Intl.DateTimeFormat('en-GB', { month: 'short', day: 'numeric' })
 const hour = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
 const when = (at) => (Date.now() - at < 20 * 3600_000 ? hour : day).format(at)
+const lamp = (found) => html`<fd-lamp state=${found.some((one) => one.grave) ? 'red' : found.length ? 'hollow-amber' : 'green'} label=${found.length ? `${found.length} to see to` : 'nothing to mend'}></fd-lamp>`
+// foundBy are the things that the selector of a rule finds on a frame, whatever their state.
+const foundBy = (view, selector) => {
+  try {
+    return view?.find(css.scopedSelector(lasting(selector).text)) ?? []
+  } catch {
+    return [] // one that this browser does not know
+  }
+}
+
+// unseen are the components that have no frame on the board, as frames: the check looks at them, too.
+const unseen = (board) => componentsOf(board).filter(({ name, file, system }) => !system && !board.frames.some((frame) => frame.file === file) && nameIn(file) === name).map(({ name, file }) => ({ id: `component:${name}`, title: name, file, width: 640, height: 480, own: name }))
 
 export class Pane {
   constructor(studio) {
     this.studio = studio
-    this.checked = new Map() // frame id -> {said, view, came, found}
+    this.checked = new Map() // frame id -> {said, view, came, found, when}
     this.looked = null // the view of the frame that is looked at, what it was drawn from and what had come of it
-    this.shown = false // every problem, not only the first
+    this.shown = new Set() // the lists that show every problem, not only the first: 'check', 'system'
+    this.system = null // what there is to say of the board's design system: {said, findings, score}
+    this.asked = null // whether somebody said that the board is held to its system: {board, value}
   }
 
-  // other is a frame as it is in the scheme that the canvas does not show, drawn where nobody sees it.
-  other(frame) {
-    const { board, scheme } = this.studio
-    this.spare ??= spareView()
-    this.spare.draw(board, frame.file, { width: frame.width, height: frame.height, scheme: scheme === 'dark' ? 'light' : 'dark' })
-    return this.spare
-  }
-
-  // look goes through the first frame that next names, as it is drawn, in bits (soon.js).
+  // look goes through the first frame that next names, as it is drawn, as its other scheme has it and, of a component, as each of
+  // its variants, in bits (soon.js). Those are drawn where nobody sees them. Once no frame is left it looks at the design system.
   *look(board, next) {
     const frame = next()
-    const said = this.says(frame)
-    const view = this.studio.canvas.viewOf(frame.id)
+    if (!frame) return yield* this.lookAtSystem(board)
+    const [said, when] = [this.says(frame), Date.now()]
+    const view = frame.own ? (this.apart ??= spareView()) : this.studio.canvas.viewOf(frame.id)
     if (!view) return
+    const env = { width: frame.width, height: frame.height, scheme: this.studio.scheme }
+    if (frame.own) yield* view.drawing(board, frame.file, env)
     const { drawn, came } = view
     this.looked = { view, drawn, came }
     let found = []
     try {
-      found = yield* checking(board, frame, view)
-      if (hasDark(board)) found.push(...(yield* checkingOther(board, frame, this.other(frame))))
+      found = yield* reviewing(board, frame, view, (this.spare ??= spareView()))
     } catch (error) {
       reportError(error) // no more is said of this one until it changes, and the others have their turn
     }
-    this.checked.set(frame.id, { said, view, came, found })
+    // One view shows all of these components, one after the other: a mend has its own drawn again.
+    if (frame.own) found = found.map((one) => ({ ...one, own: frame.own, ...(one.mend && { mend: { ...one.mend, work: (draft, keys) => (view.draw(board, frame.file, env), one.mend.work(draft, keys)) } }) }))
+    this.checked.set(frame.id, { said, view, came: frame.own ? view.came : came, found: this.sinceWhen(board, frame, found), when })
+  }
+
+  *lookAtSystem(board) {
+    const said = this.saysSystem(board)
+    let got = { findings: [], score: null }
+    try {
+      got = yield* looking(board, { strict: this.isHeld(board), work: rgba })
+    } catch (error) {
+      reportError(error)
+    }
+    this.system = { said, ...got }
+  }
+  saysSystem = (board) => `${board.name} ${board.turns} ${this.isHeld(board)}`
+  isHeld = (board) => isStrict(board, this.asked?.board === board ? this.asked.value : null)
+
+  // sinceWhen says of what is newly found on a frame that a change on another frame made it, where that one shows the same page:
+  // since is {title, frame}, the step and where it was made.
+  sinceWhen(board, frame, found) {
+    const before = this.checked.get(frame.id)
+    if (!before) return found
+    const { list, at } = board.steps
+    // The last one may still be on its way to the files.
+    const step = [...list.slice(0, at), board.last?.step].filter(Boolean).findLast((one) => one.when >= before.when && one.files.some(({ path }) => path === frame.file))
+    const look = step && this.studio.looks.get(step.id)
+    const from = [...(look?.after ?? []), ...(look?.before ?? [])].map((item) => board.frame(item.frame)).find((one) => one?.file === frame.file)
+    return found.map((one) => {
+      const was = before.found.find(({ id }) => id === one.id)
+      const since = was ? was.since : step && from && from.id !== frame.id ? { title: step.title, frame: from.id } : null
+      return since ? { ...one, since } : one
+    })
   }
 
   // isDone says that a frame was looked at as it is, with all its pictures and typefaces that have come.
@@ -70,23 +121,35 @@ export class Pane {
     if (this.of !== board) {
       this.of = board
       checked.clear()
+      this.system = null
       this.callOff?.()
       this.rest()
+      this.readAsked(board)
     }
-    for (const id of checked.keys()) if (!board.frame(id)) checked.delete(id)
-    const next = () => board.frames.find((frame) => !this.isDone(frame))
+    const things = [...board.frames, ...unseen(board)]
+    for (const id of checked.keys()) if (!things.some((frame) => frame.id === id)) checked.delete(id)
+    const next = () => [...board.frames, ...unseen(board)].find((frame) => !this.isDone(frame)) ?? null
+    const isLeft = () => !!next() || this.system?.said !== this.saysSystem(board)
     const isQuiet = () => studio.board === board && !studio.gesture && !board.over
     // It is asked for once, not anew with each drawing of the pane: while something moves it would never come. What changes
     // the frame while it is looked at has it looked at from the start.
     const isSame = ({ view, drawn, came }) => view.drawn === drawn && view.came === came
-    const isWanted = () => isQuiet() && (this.looked ? isSame(this.looked) : !!next())
-    if (!this.callOff && isQuiet() && next()) {
+    const isWanted = () => isQuiet() && (this.looked ? isSame(this.looked) : isLeft())
+    if (!this.callOff && isQuiet() && isLeft()) {
       this.callOff = bitByBit(this.look(board, next), () => {
         this.rest()
         if (studio.board && !studio.picked.length) studio.draw()
       }, isWanted)
     }
-    return { left: board.frames.filter((frame) => !checked.has(frame.id)).length, found: [...checkBoard(board), ...board.frames.flatMap((frame) => checked.get(frame.id)?.found ?? [])].sort((a, b) => b.grave - a.grave) }
+    const found = [...this.ofBoard(board), ...things.flatMap((frame) => checked.get(frame.id)?.found ?? [])]
+    return { left: things.filter((frame) => !checked.has(frame.id)).length, found: found.sort((a, b) => !!b.since - !!a.since || b.grave - a.grave), system: this.system?.score ? this.system : null }
+  }
+
+  // ofBoard is what there is to say of the board as a whole, until it is another.
+  ofBoard(board) {
+    const said = `${this.saysSystem(board)} ${board.assets.length} ${document.fonts?.size ?? 0} ${!!board.over}`
+    if (this.whole?.board !== board || this.whole.said !== said) this.whole = { board, said, found: checkBoard(board, { isHeld: this.isHeld(board) }) }
+    return this.whole.found
   }
 
   // rest is once no frame is looked at any more.
@@ -95,11 +158,23 @@ export class Pane {
     this.spare?.stop()
   }
 
+  // whether somebody said that this board is held to its system.
+  async readAsked(board) {
+    const value = await askedOnly(this.studio.own ?? this.studio.bridge, board)
+    this.asked = { board, value }
+    if (value !== null && this.studio.board === board) this.studio.draw()
+  }
+  hold(board, value) {
+    this.asked = { board, value }
+    this.studio.draw()
+    return askOnly(this.studio.own, board, value)
+  }
+
   draw() {
     const { studio } = this
     const { board, readOnly } = studio
     if (!board) return nothing
-    const { left, found: all } = this.check()
+    const { left, found: all, system } = this.check()
     // A board that somebody has only just begun has done nothing wrong.
     const blank = all.length > 0 && all.every((one) => one.blank)
     const found = blank ? [] : all
@@ -125,11 +200,12 @@ export class Pane {
           </div>
         </section>
         <section class="fd-section">
-          <h3>Check<span class="fd-spacer"></span>${left ? html`<small class="fd-caption">${left} to go</small>` : blank ? nothing : html`<fd-lamp state=${found.some((one) => one.grave) ? 'red' : found.length ? 'hollow-amber' : 'green'} label=${found.length ? `${found.length} to see to` : 'nothing to mend'}></fd-lamp>`}</h3>
-          ${found.length ? found.slice(0, this.shown ? 200 : 6).map((one) => this.problem(one)) : left ? nothing : html`<p class="fd-caption">${blank ? 'As you draw, it says here what sticks out, is hard to read or leads nowhere.' : `Nothing sticks out, is hard to read or leads nowhere${hasDark(board) ? ', in the light and in the dark' : ''}.`}</p>`}
-          ${found.length > 6 ? html`<button type="button" class="more" @click=${() => ((this.shown = !this.shown), studio.draw())}>${this.shown ? 'Fewer' : `${found.length - 6} more`}</button>` : nothing}
-          ${found.length && !readOnly ? html`<div class="ways"><button type="button" class="fd-key" data-size="small" @click=${() => this.ask(found)}><fd-icon name="sparkles" size="13"></fd-icon>Have the Designer see to ${found.length === 1 ? 'it' : 'them'}</button></div>` : nothing}
+          <h3>Check<span class="fd-spacer"></span>${left ? html`<small class="fd-caption">${left} to go</small>` : blank ? nothing : lamp(found)}</h3>
+          ${found.length ? nothing : left ? nothing : html`<p class="fd-caption">${blank ? 'As you draw, it says here what sticks out, is hard to read or leads nowhere.' : `Nothing sticks out, is hard to read or leads nowhere${hasDark(board) ? ', in the light and in the dark' : ''}.`}</p>`}
+          ${this.list('check', found)}
+          ${found.length && !readOnly ? html`<div class="ways">${this.mendsAll(found)}<button type="button" class="fd-key" data-size="small" @click=${() => this.ask(found)}><fd-icon name="sparkles" size="13"></fd-icon>Have the Designer see to ${found.length === 1 ? 'it' : 'them'}</button></div>` : nothing}
         </section>
+        ${system && !blank ? this.ofSystem(board, system) : nothing}
         ${list.length
           ? html`<section class="fd-section">
               <h3>What was done<span class="fd-spacer"></span>${['undo', 'redo'].map((id) => this.key(id))}</h3>
@@ -140,25 +216,88 @@ export class Pane {
     `
   }
 
+  // list are some findings, the first of them until somebody asks for all.
+  list(name, found) {
+    const { studio, shown } = this
+    const isAll = shown.has(name)
+    const turn = () => (isAll ? shown.delete(name) : shown.add(name), studio.draw())
+    return html`${found.slice(0, isAll ? 200 : FIRST).map((one) => this.problem(one))}
+      ${found.length > FIRST ? html`<button type="button" class="more" aria-expanded=${isAll} @click=${turn}>${isAll ? 'Fewer' : `${found.length - FIRST} more`}</button>` : nothing}`
+  }
+
+  // mendsAll is the press that sees to all of some findings that can be mended without asking, as one step.
+  mendsAll(found) {
+    const { studio } = this
+    const can = found.filter(goesAlong)
+    if (can.length < 2) return nothing
+    const work = () => {
+      let left = []
+      studio.act(titleOf(can), (draft) => ({ left } = mendAll(draft, can)), { isSized: true })
+      if (left.length) studio.bridge.ui.toast({ title: `${count(left.length, 'thing', 'things')} could not be mended along with the others`, description: left[0].why, lamp: 'amber' }).catch(() => {})
+    }
+    return html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.attempt(work)}><fd-icon name="wand-sparkles" size="13"></fd-icon>Mend ${can.length === found.length ? 'all of these' : `${can.length} of these`}</button>`
+  }
+
+  // ofSystem is how well the board goes by its design system.
+  ofSystem(board, { findings, score }) {
+    const { studio } = this
+    return html`<section class="fd-section">
+      <h3>Design system<span class="fd-spacer"></span>${lamp(findings)}</h3>
+      <p class="fd-caption"><b>${score.word}.</b> ${score.text}</p>
+      ${this.list('system', findings)}
+      ${studio.readOnly || !findings.some(goesAlong) ? nothing : html`<div class="ways">${this.mendsAll(findings)}</div>`}
+      <fd-switch class="only" label="Our system only" data-tip="What the system does not have is named, here and to your AI" ?checked=${live(this.isHeld(board))} ?disabled=${studio.readOnly} @change=${({ detail }) => studio.attempt(() => this.hold(board, detail.value))}></fd-switch>
+    </section>`
+  }
+
   key(id) {
     const { title, icon, keys, when: can, run } = command(id)
     return html`<button type="button" class="fd-tool" aria-label=${title} data-tip=${title} data-keys=${keys} ?disabled=${!can(this.studio)} @click=${() => this.studio.attempt(() => run(this.studio))}><fd-icon name=${icon} size="15"></fd-icon></button>`
   }
 
+  // go shows what was found: the thing itself, in the scheme, as the variant and in the state in which it is so.
+  go(one) {
+    const { studio } = this
+    const { board } = studio
+    const frame = one.frame && board.frame(one.frame)
+    const items = one.at?.length ? this.placesOf(one.at) : null
+    if (one.tab) studio.tab = one.tab
+    if (one.scheme) studio.scheme = one.scheme
+    if (one.own && !studio.readOnly) edit(studio, one.own)
+    else if (items?.length) studio.pick(items, { show: true })
+    else if (frame) studio.pick(one.keys.length ? one.keys.map((key) => ({ frame: frame.id, key })) : [{ frame: frame.id }], { show: true })
+    else studio.draw()
+    const own = nameIn(frame?.file ?? fileOf(one.own ?? ''))
+    if (one.guise && own) studio.setGuise({ name: own, ...one.guise })
+    if (one.state && one.state !== 'disabled') studio.setState(one.state)
+  }
+
+  // placesOf are the things on the frames that are at some places of the files: {file, key, selector}.
+  placesOf(at) {
+    const { board, canvas } = this.studio
+    const items = new Map()
+    for (const { file, key, selector } of at) {
+      for (const frame of board.frames) {
+        const isIts = frame.file === file
+        if (key ? !isIts : !selector || !(isIts || (file.endsWith('.css') && board.page(frame.file) && sheetsFor(board, frame.file).some(({ path }) => path === file)))) continue
+        for (const one of key ? [key] : foundBy(canvas.viewOf(frame.id), selector)) items.set(`${frame.id} ${one}`, { frame: frame.id, key: one })
+      }
+    }
+    return [...items.values()].slice(0, 200)
+  }
+
   problem(one) {
     const { studio } = this
-    const frame = one.frame && studio.board.frame(one.frame)
-    const go = () => {
-      if (one.tab) studio.tab = one.tab
-      if (one.scheme) studio.scheme = one.scheme
-      if (frame) studio.pick(one.keys.length ? one.keys.map((key) => ({ frame: frame.id, key })) : [{ frame: frame.id }], { show: true })
-      else studio.draw()
-    }
-    const { mend } = one
-    return html`<button type="button" class="problem" @click=${go}>
+    const { board } = studio
+    const { mend, since } = one
+    const frame = one.frame && board.frame(one.frame)
+    const from = since && board.frame(since.frame)
+    const n = one.n ?? one.keys?.length ?? 0
+    const where = [one.own ?? one.name, one.as].filter(Boolean).join(', ')
+    return html`<button type="button" class="problem" @click=${() => studio.attempt(() => this.go(one))}>
       <fd-lamp state=${one.grave ? 'red' : 'hollow-amber'} label=${one.grave ? 'to mend' : 'worth a look'}></fd-lamp>
-      <span><b>${one.title}${one.keys.length > 1 ? html` <i>× ${one.keys.length}</i>` : nothing}</b>${frame ? html`<small>${[one.name, frame.title || frame.id].filter(Boolean).join(', on ')}</small>` : nothing}<small>${one.text}</small></span>
-    </button>${mend && !studio.readOnly ? html`<button type="button" class="fd-key mend" data-size="small" @click=${() => studio.attempt(() => studio.act(mend.title, (draft) => mend.work(draft, one.keys)))}>${mend.title}</button>` : nothing}`
+      <span><b>${one.title}${n > 1 ? html` <i>× ${n}</i>` : nothing}</b>${frame || one.own ? html`<small>${[where, frame && (frame.title || frame.id)].filter(Boolean).join(', on ')}</small>` : nothing}<small>${one.text}</small>${from ? html`<small class="since">New since “${since.title}” on ${from.title || from.id}</small>` : nothing}</span>
+    </button>${mend && !studio.readOnly ? html`<button type="button" class="fd-key mend" data-size="small" @click=${() => studio.attempt(() => studio.act(mend.title, (draft) => mend.work(draft, one.keys ?? [])))}>${mend.title}</button>` : nothing}`
   }
 
   // step is one thing that was done: a press goes back to the board as it was after it.
@@ -180,7 +319,7 @@ export class Pane {
   ask(found) {
     const { studio } = this
     const { board } = studio
-    const lines = found.slice(0, 60).map((one) => `- ${one.frame ? `${one.frame}: ` : ''}${one.title.toLowerCase()}${one.name ? ` (${one.name}${one.keys.length > 1 ? `, and ${one.keys.length - 1} like it` : ''})` : ''}. ${one.text}`)
-    return studio.attempt(() => studio.bridge.chat.send({ chat: 'designer', text: `The check of the board ${board.name} found this. See to each, and run the check again until it is clean:\n${lines.join('\n')}` }))
+    const lines = found.slice(0, 60).map((one) => `- ${one.frame ? `${one.frame}: ` : ''}${one.title.toLowerCase()}${one.name ? ` (${[one.name, one.as].filter(Boolean).join(', ')}${one.keys.length > 1 ? `, and ${one.keys.length - 1} like it` : ''})` : ''}. ${one.text} [${one.id}]`)
+    return studio.attempt(() => studio.bridge.chat.send({ chat: 'designer', text: `The check of the board ${board.name} found this. See to each, with mend by its id where that does it, and run the check again until it is clean:\n${lines.join('\n')}` }))
   }
 }

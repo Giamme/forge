@@ -68,12 +68,16 @@ function tally(page) {
   if (counts) return counts
   counts = new Map()
   const add = (selector) => counts.set(selector, (counts.get(selector) ?? 0) + 1)
+  const before = new Map() // an element -> how many of each tag it has held so far: a list may have thousands of rows
   for (const node of walk(page.body)) {
     if (node.type !== 'element') continue
     add(node.tag)
     if (value(node, 'id')) add(`#${value(node, 'id')}`)
     const names = new Set(classes(node))
-    const at = names.size && node.parent ? like(node).indexOf(node) + 1 : 1
+    if (!before.has(node.parent)) before.set(node.parent, new Map())
+    const held = before.get(node.parent)
+    const at = (held.get(node.tag) ?? 0) + 1
+    held.set(node.tag, at)
     for (const name of names) {
       add(`.${name}`)
       add(`.${name}:nth-of-type(${at})`)

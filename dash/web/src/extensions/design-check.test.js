@@ -34,7 +34,7 @@ describe('words', () => {
     expect(found).toHaveLength(1)
     expect(found[0]).toMatchObject({ frame: 'home', title: 'Hard to read', grave: true, kind: 'words' })
     expect(found[0].keys).toHaveLength(2)
-    expect(found[0].text).toBe('The contrast with its ground is 3 to 1; 4.5 to 1 is the least.')
+    expect(found[0].text).toBe('The contrast with its ground is 3 to 1; 4.5 to 1 is the least. --ink has 15.9.')
   })
   it('may be nearer to it where they are large', async () => {
     const said = { styles: { a: { color: 'rgb(130, 130, 130)', fontSize: '24px' }, b: { color: 'rgb(130, 130, 130)' } } }
@@ -42,19 +42,19 @@ describe('words', () => {
     expect(found.map((one) => one.name)).toEqual(['Two'])
   })
   it('are not judged on a picture, or where a control is off', async () => {
-    expect(await check('<section style="background-image: url(a.png)"><p id="a">One</p></section><button disabled id="b">Two</button>', { styles: { a: grey, b: grey } })).toEqual([])
+    expect(await check('<section style="background-image: url(a.png)"><p id="a">One</p></section><button disabled id="b" style="background-color: rgb(255, 255, 255)">Two</button>', { styles: { a: grey, b: grey } })).toEqual([])
   })
   it('are fainter where they, or what holds them, are not solid, and not judged where they do not show', async () => {
     const dark = { color: 'rgb(60, 60, 60)' }
     const body = (style) => `<section style="background-color: rgb(255, 255, 255)"><ul style="background-color: rgb(255, 255, 255)"><li style="${style}"><p id="a">One</p></li></ul></section>`
     expect(await check(body(''), { styles: { a: dark } })).toEqual([])
-    expect(await check(body('opacity: 0.5'), { styles: { a: dark } })).toMatchObject([{ title: 'Hard to read', text: 'The contrast with its ground is 2.7 to 1; 4.5 to 1 is the least.' }])
+    expect(await check(body('opacity: 0.5'), { styles: { a: dark } })).toMatchObject([{ title: 'Hard to read', text: 'The contrast with its ground is 2.7 to 1; 4.5 to 1 is the least. --ink has 15.9.' }])
     expect(await check(body('opacity: 0'), { styles: { a: dark } })).toEqual([])
   })
   it('of a hint are judged while the field is empty', async () => {
     const said = { styles: { mail: { hint: { color: 'rgb(170, 170, 170)' } } } }
     const field = (more) => `<section style="background-color: rgb(255, 255, 255)"><input id="mail" aria-label="Mail" placeholder="you@example.com"${more} /></section>`
-    expect(await check(field(''), said)).toMatchObject([{ title: 'Hard to read', text: 'The hint in it: the contrast with its ground is 2.3 to 1; 4.5 to 1 is the least.' }])
+    expect(await check(field(''), said)).toMatchObject([{ title: 'Hard to read', text: 'The hint in it: the contrast with its ground is 2.3 to 1; 4.5 to 1 is the least. --ink has 15.9.' }])
     expect(await check(field(' value="ada@example.com"'), said)).toEqual([])
   })
   it('are too small under 11 px, and cut off where they do not fit', async () => {
@@ -243,18 +243,21 @@ it('comes on a page that is never quiet, one frame at a time, however often the 
   asked[0][0]()
   expect(pane.check().left).toBe(1)
   asked[1][0]()
-  expect([pane.check().left, asked.length]).toEqual([0, 2])
+  // Then comes the board's design system.
+  expect([pane.check().left, asked.length]).toEqual([0, 3])
+  asked[2][0]()
+  expect(pane.check().system.score).toMatchObject({ word: expect.any(String) })
   // A page that changed is looked at again, but not while something is pulled over the board.
   await studio.act('Write', (draft) => draft.write('frames/cart.html', draft.text('frames/cart.html').replace('Cart', 'Your bag')))
-  expect(asked.length).toBe(3)
+  expect(asked.length).toBe(4)
   const cart = pane.checked.get('cart')
   board.show(board.draft())
-  asked[2][0]()
+  asked[3][0]()
   pane.check()
-  expect([asked.length, pane.checked.get('cart') === cart]).toEqual([3, true])
+  expect([asked.length, pane.checked.get('cart') === cart]).toEqual([4, true])
   board.show(null)
   pane.check()
-  asked[3][0]()
+  asked[4][0]()
   expect(pane.checked.get('cart')).not.toBe(cart)
   studio.close()
   vi.unstubAllGlobals()
