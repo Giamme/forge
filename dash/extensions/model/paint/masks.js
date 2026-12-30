@@ -120,7 +120,7 @@ export const PLACED = {
   },
   stroke: {
     label: 'Brush',
-    about: 'along a line over the body, as a brush goes',
+    about: 'along a line over the body, as a brush goes: between its places it stays on the surface',
     fields: {
       points: { kind: 'points', of: null, least: 1, needed: true, about: 'places on the body that it goes through' },
       radius: scale(0.03, 'how wide the brush is, from its middle'),
@@ -139,7 +139,7 @@ export const mirrored = (lines, axes) => (axes ?? []).reduce((all, axis) => [...
 
 // brushed is how strongly a brush was at a place: it does not go through a body to its other side.
 function brushed({ points, radius, soft, mirror }, { ground, px }) {
-  const lines = mirrored([points], mirror).map((line) => line.map((p) => ({ p, look: ground.lookAt(p) })))
+  const lines = mirrored([points], mirror).map((line) => ground.along(line, Math.max(radius, ground.long / 60)).map((p) => ({ p, look: ground.lookAt(p) })))
   const parts = lines.flatMap((line) => (line.length === 1 ? [[line[0], line[0]]] : line.slice(1).map((to, i) => [line[i], to])))
   const inner = Math.min(radius * (1 - soft), radius - px)
   const boxes = parts.map(([a, b]) => [0, 1, 2].flatMap((k) => [Math.min(a.p[k], b.p[k]) - radius, Math.max(a.p[k], b.p[k]) + radius]))

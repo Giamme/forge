@@ -74,6 +74,26 @@ export class Ground {
     return out.map((n) => n / long)
   }
 
+  // onto is the place of the body that is nearest to p.
+  onto(p) {
+    const t = this.tree.nearest(...p)
+    if (t < 0) return p
+    const { index } = this.mesh
+    const [u, v] = [this.tree.hitU, this.tree.hitV]
+    return [0, 1, 2].map((k) => this.at[index[t * 3] * 3 + k] * (1 - u - v) + this.at[index[t * 3 + 1] * 3 + k] * u + this.at[index[t * 3 + 2] * 3 + k] * v)
+  }
+
+  // along has a line through some places lie on the body all the way, also between them. Steps are about so long.
+  along(line, step) {
+    const out = [this.onto(line[0])]
+    line.slice(1).forEach((to, i) => {
+      const from = line[i]
+      const count = Math.min(80, Math.max(1, Math.ceil(Math.hypot(...to.map((n, k) => n - from[k])) / step)))
+      for (let n = 1; n <= count; n++) out.push(this.onto(to.map((one, k) => from[k] + ((one - from[k]) * n) / count)))
+    })
+    return out
+  }
+
   // spots are those of a square of so many across that the body covers: see Spots.
   spots(size) {
     if (!this.sizes.has(size)) this.sizes.set(size, new Spots(this, size))
@@ -503,33 +523,39 @@ export class Spots {
   })
 
   // shade is how much of the light all around comes to each spot, from 0 to 1, past what of the body is within so many metres.
-  shade = (far = this.ground.long / 3) => this.keep(`shade ${far}`, () => {
-    const { tree, long } = this.ground
-    const off = long * 1e-4
-    const ways = Array.from({ length: RAYS }, (_, i) => {
-      let [turn, bits] = [0, i]
-      for (let k = 0.5; bits; k /= 2, bits >>= 1) turn += (bits & 1) * k
-      const r = Math.sqrt((i + 0.5) / RAYS)
-      return [r * Math.cos(turn * 2 * Math.PI), r * Math.sin(turn * 2 * Math.PI), Math.sqrt(1 - r * r)]
-    })
-    const ask = (at, look, n) => {
-      const [nx, ny, nz] = look
-      const s = nz < 0 ? -1 : 1
-      const a = -1 / (s + nz)
-      const b = nx * ny * a
-      const [tx, ty, tz, bx, by, bz] = [1 + s * nx * nx * a, s * b, -s * nx, b, s + ny * ny * a, -ny]
-      const turn = chance(n, 1, 1, 5) * 2 * Math.PI
-      const [cos, sin] = [Math.cos(turn), Math.sin(turn)]
-      let dark = 0
-      for (const [x, y, z] of ways) {
-        const [u, v] = [x * cos - y * sin, x * sin + y * cos]
-        const d = tree.ray(at[0] + nx * off, at[1] + ny * off, at[2] + nz * off, tx * u + bx * v + nx * z, ty * u + by * v + ny * z, tz * u + bz * v + nz * z, far)
-        if (d < far) dark += 1 - (d / far) ** 2
-      }
-      return 1 - dark / RAYS
-    }
-    return this.reckoned(ask, Math.max(1, Math.ceil(Math.sqrt(this.inner / PLACES))))
+  shade = (far = this.ground.long / 3) => this.keep(`shade ${far}`, () => this.reckoned(lightIn(this.ground.tree, far, this.ground.long * 1e-4), this.sparsely))
+
+  // sparsely is how far those spots are apart that are asked for what takes long.
+  get sparsely() {
+    return Math.max(1, Math.ceil(Math.sqrt(this.inner / PLACES)))
+  }
+}
+
+// lightIn asks how much of the light all around comes to a place that looks some way, past the triangles of a tree that are
+// within `far`; off is how far from the surface it begins.
+export function lightIn(tree, far, off) {
+  const ways = Array.from({ length: RAYS }, (_, i) => {
+    let [turn, bits] = [0, i]
+    for (let k = 0.5; bits; k /= 2, bits >>= 1) turn += (bits & 1) * k
+    const r = Math.sqrt((i + 0.5) / RAYS)
+    return [r * Math.cos(turn * 2 * Math.PI), r * Math.sin(turn * 2 * Math.PI), Math.sqrt(1 - r * r)]
   })
+  return (at, look, n) => {
+    const [nx, ny, nz] = look
+    const s = nz < 0 ? -1 : 1
+    const a = -1 / (s + nz)
+    const b = nx * ny * a
+    const [tx, ty, tz, bx, by, bz] = [1 + s * nx * nx * a, s * b, -s * nx, b, s + ny * ny * a, -ny]
+    const turn = chance(n, 1, 1, 5) * 2 * Math.PI
+    const [cos, sin] = [Math.cos(turn), Math.sin(turn)]
+    let dark = 0
+    for (const [x, y, z] of ways) {
+      const [u, v] = [x * cos - y * sin, x * sin + y * cos]
+      const d = tree.ray(at[0] + nx * off, at[1] + ny * off, at[2] + nz * off, tx * u + bx * v + nx * z, ty * u + by * v + ny * z, tz * u + bz * v + nz * z, far)
+      if (d < far) dark += 1 - (d / far) ** 2
+    }
+    return 1 - dark / RAYS
+  }
 }
 
 // bendsOf has the edges of a body at hand, cut in short pieces, each by how much its faces turn there, so that all of them

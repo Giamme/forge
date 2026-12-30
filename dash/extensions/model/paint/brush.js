@@ -5,11 +5,12 @@ import { unpack } from '../geo/body.js'
 import { lit } from '../doc/looks.js'
 import { RAD } from '../geo/vec.js'
 import { coatedWith } from './fields.js'
-import { Ground, placed } from './ground.js'
+import { Ground, lightIn, placed } from './ground.js'
 import { letteredBy } from './letters.js'
 import { PLACED, mirrored } from './masks.js'
 import { clouds, step } from './noise.js'
 import { LAYERS, PIXEL, sample } from './patterns.js'
+import { Tree } from './tree.js'
 
 const BIT = 2048 // spots at a time
 const KEPT = 3 // grounds that are kept
@@ -33,6 +34,7 @@ export class Brush {
   make(order) {
     const { key, mesh, shift, body, coats, tiles = [], size, pictures = {} } = order
     if (order.square) return { maps: this.square(order) }
+    if (order.sources) return onto(order)
     const own = coats.map((coat, r) => Boolean(coat) && !tiles[r])
     let ground = null
     if (own.some(Boolean)) {
@@ -108,6 +110,7 @@ class Square {
 
 // painted gives the maps of a ground, whose runs have a coat each, or null: { size, colour, normal, rough, glow, plain },
 // each four bytes a spot, row by row from below, or null where it would say the same everywhere: plain says that then.
+// covers says for each run how much of it each of its layers is on, from 0 to 1.
 export function painted(ground, coats, size, pictures) {
   const spots = ground.spots(size)
   const { count, cell } = spots
@@ -116,6 +119,7 @@ export function painted(ground, coats, size, pictures) {
   const high = new Float32Array(count)
   let tilts = null
   const span = { colour: spanOf(), rough: spanOf(), glow: spanOf(), high: [Infinity, -Infinity] }
+  const covers = coats.map((coat) => coat && coat.layers.map(() => 0))
   const state = Object.fromEntries(['r', 'g', 'b', 'a', 'rough', 'metal', 'high', 'dark', 'er', 'eg', 'eb'].map((key) => [key, new Float32Array(BIT)]))
   const bit = { at: new Float32Array(BIT * 3), looks: new Float32Array(BIT * 3), relief: state.high }
   coats.forEach((coat, r) => {
@@ -123,7 +127,7 @@ export function painted(ground, coats, size, pictures) {
     if (!coat || begin === end) return
     const { tile = 0 } = ground
     const room = { ground, spots, box: ground.box, px: spots.px, tile, pictures }
-    const layers = coat.layers.map((layer) => ready(layer, room))
+    const layers = coat.layers.map((layer, n) => ready(layer, room, (part) => (covers[r][n] += part / (end - begin))))
     const under = beneath(coat.under, room)
     if (under.normal) tilts ??= new Float32Array(count * 3)
     const shade = coat.occlusion && !tile ? spots.shade() : null
@@ -148,6 +152,11 @@ export function painted(ground, coats, size, pictures) {
   })
   const bumped = span.high[1] - span.high[0] > spots.px * 1e-3 || tilts !== null
   const normal = bumped ? tilted(ground, spots, high, tilts) : null
+  return { ...closed(spots, out, normal, span), covers }
+}
+
+// closed are the maps in the end: without those that say the same everywhere, and with what lies beside the pieces filled.
+function closed(spots, out, normal, span) {
   const plain = {}
   for (const key of ['colour', 'rough', 'glow']) {
     const [low, top] = span[key]
@@ -155,7 +164,7 @@ export function painted(ground, coats, size, pictures) {
     plain[key] = low.map((n, k) => (n + top[k]) / 2 / 255)
     out[key] = null
   }
-  const maps = { size, colour: out.colour, normal, rough: out.rough, glow: out.glow, plain, clear: span.colour[0][3] < 254 }
+  const maps = { size: spots.size, colour: out.colour, normal, rough: out.rough, glow: out.glow, plain, clear: span.colour[0][3] < 254 }
   if (!spots.flat) for (const key of ['colour', 'normal', 'rough', 'glow']) if (maps[key]) spread(maps[key], spots)
   for (const key of ['colour', 'normal', 'rough', 'glow']) if (maps[key]) maps[key] = new Uint8Array(maps[key].buffer)
   return maps
@@ -182,7 +191,6 @@ function beneath({ color, roughness, metalness, glow, opacity, maps = {}, repeat
   const [cos, sin] = [Math.cos(turn * RAD), Math.sin(turn * RAD)]
   const linear = color.map(lit)
   const shine = glow.map(lit)
-  const back = (n) => (n <= 0.0031308 ? n * 12.92 : 1.055 * n ** (1 / 2.4) - 0.055)
   const { mesh } = ground
   // Which way the picture of bumps lies on each triangle: as its places go.
   const ways = own.normal && !tile ? waysIn(ground) : null
@@ -286,7 +294,7 @@ function waysIn({ at, mesh: { index, uvs } }) {
 }
 
 // ready makes of a layer what lays it on a bit: work(state, bit).
-function ready(raw, room) {
+function ready(raw, room, told) {
   const layer = coatedWith(raw)
   const { kind, color, color2, roughness, roughness2, metalness, glow, alpha, opacity, blend, levels, mask } = layer
   const high = layer.height
@@ -303,6 +311,7 @@ function ready(raw, room) {
     const decal = kind === 'decal' && layer.file
     // How high what was there stands, for masks and for what fills it up.
     const [low, top] = [bit.low, bit.high]
+    let sum = 0
     for (let i = 0; i < count; i++) {
       let w = opacity
       if (covers) w *= covers(i, bit)
@@ -311,6 +320,7 @@ function ready(raw, room) {
       pattern(i, bit, out)
       const v = out[0]
       const there = out[2]
+      sum += w * there
       const wc = w * (allColour ? (picture ? there : 1) : there)
       if (wc > 0.002 && (color || picture || decal)) {
         let r
@@ -362,6 +372,7 @@ function ready(raw, room) {
       if (levels > 0) state.high[i] += (low + (top - low) * 0.9 - state.high[i]) * levels * w * there
       if (high) state.high[i] += out[1] * high * w
     }
+    told(sum)
     bit.low = Math.min(low, low + Math.min(0, high))
     bit.high = Math.max(top, top + Math.max(0, high))
   }
@@ -514,7 +525,8 @@ function pressed(layer, room) {
   const [cos, sin] = [Math.cos(turn * RAD), Math.sin(turn * RAD)]
   const wide = layer.kind === 'text' ? (size * picture.width) / picture.em : size
   const high = (wide * picture.height) / picture.width
-  const places = mirrored([[at]], mirror).map(([p], n) => {
+  const places = mirrored([[at]], mirror).map(([place], n) => {
+    const p = ground.onto(place)
     const look = facing && !n ? wayOf(facing) : ground.lookAt(p)
     const flat = Math.hypot(look[0], look[2])
     const right = flat > 0.05 ? [look[2] / flat, 0, -look[0] / flat] : [1, 0, 0]
@@ -596,6 +608,132 @@ function maskOf(masks, room) {
     }
     return v
   }
+}
+
+// ---- one body onto another
+
+// onto has a body wear what others look like that lie about it, as a fine one gives its bumps and colours to a coarse one:
+// { fresh } where its places on the square will not do, or { maps, missed }. mesh and shift are as in Ground. sources are
+// the others: { positions, normals, uvs, index, runs, looks }, in the place of the body, with looks saying for each run what it is made of, and
+// slots of pictures { width, height, data, up, laid }. reach is how far from the body they are looked for, or null for as
+// far as they are; occlusion how dark their hollows become. missed is the part of the body that finds nothing before it.
+function onto({ mesh, shift, size, sources, reach, occlusion }) {
+  const ground = new Ground({ mesh, shift, wanted: mesh.runs.map(() => true) })
+  if (ground.fresh) return { fresh: true }
+  const spots = ground.spots(size)
+  const { count, cell } = spots
+  const corners = sources.reduce((sum, one) => sum + one.positions.length / 3, 0)
+  const [points, looks] = [new Float32Array(corners * 3), new Float32Array(corners * 3)]
+  const uvs = new Float32Array(corners * 2)
+  const index = []
+  const runs = [] // of all of them: { end, look }
+  let base = 0
+  for (const one of sources) {
+    points.set(one.positions, base * 3)
+    looks.set(one.normals, base * 3)
+    uvs.set(one.uvs, base * 2)
+    one.runs.forEach(({ start, count: many }, r) => {
+      for (let i = start; i < start + many; i++) index.push(one.index[i] + base)
+      runs.push({ end: index.length, look: one.looks[r] })
+    })
+    base += one.positions.length / 3
+  }
+  const lookOf = new Uint16Array(index.length / 3)
+  let from = 0
+  runs.forEach(({ end }, r) => (lookOf.fill(r, from / 3, end / 3), (from = end)))
+  const tris = Uint32Array.from(index)
+  const tree = new Tree(points, tris)
+  const [at, look] = [new Float32Array(3), new Float32Array(3)]
+  let far = reach
+  if (far === null) {
+    // As far as the furthest of some hundred places, and a little more.
+    far = ground.long * 0.002
+    for (let n = 0; n < count; n += Math.max(1, Math.floor(count / 600))) {
+      spots.fill(n, 1, at, look)
+      if (tree.nearest(...at) >= 0) far = Math.max(far, tree.far * 1.3)
+    }
+    far = Math.min(far, ground.long * 0.25)
+  }
+  const [hits, ways] = [new Float32Array(count * 3), new Float32Array(count * 3)]
+  const tilts = new Float32Array(count * 3)
+  const all = size * size * 4
+  const out = { colour: new Uint8ClampedArray(all), rough: new Uint8ClampedArray(all), glow: new Uint8ClampedArray(all) }
+  const span = { colour: spanOf(), rough: spanOf(), glow: spanOf() }
+  const own = Array.from({ length: count }, () => null)
+  let missed = 0
+  for (let n = 0; n < count; n++) {
+    spots.fill(n, 1, at, look)
+    let t = tree.ray(at[0] + look[0] * far, at[1] + look[1] * far, at[2] + look[2] * far, -look[0], -look[1], -look[2], far * 2) < far * 2 ? tree.hit : -1
+    if (t < 0) {
+      missed++
+      t = tree.nearest(...at)
+    }
+    const [q, r] = [tree.hitU, tree.hitV]
+    const p = 1 - q - r
+    const [a, b, c] = [tris[t * 3], tris[t * 3 + 1], tris[t * 3 + 2]]
+    const normal = [0, 1, 2].map((k) => looks[a * 3 + k] * p + looks[b * 3 + k] * q + looks[c * 3 + k] * r)
+    const long = Math.hypot(...normal) || 1
+    for (let k = 0; k < 3; k++) {
+      hits[n * 3 + k] = points[a * 3 + k] * p + points[b * 3 + k] * q + points[c * 3 + k] * r
+      ways[n * 3 + k] = tilts[n * 3 + k] = normal[k] / long
+    }
+    const { color, roughness, metalness, glow, opacity, maps = {} } = runs[lookOf[t]].look
+    const [u, v] = [uvs[a * 2] * p + uvs[b * 2] * q + uvs[c * 2] * r, uvs[a * 2 + 1] * p + uvs[b * 2 + 1] * q + uvs[c * 2 + 1] * r]
+    const seen = { color, opacity, rough: roughness, metal: metalness, dark: 1, glow }
+    if (maps.colour) {
+      taken(maps.colour, u, v)
+      seen.color = color.map((one, k) => back(lit(PIXEL[k]) * lit(one)))
+      seen.opacity = opacity * PIXEL[3]
+    }
+    if (maps.rough) {
+      taken(maps.rough, u, v)
+      seen.rough = roughness * PIXEL[1]
+      seen.metal = metalness * PIXEL[2]
+    }
+    if (maps.shade) seen.dark = (taken(maps.shade, u, v), PIXEL[0])
+    if (maps.glow) {
+      taken(maps.glow, u, v)
+      seen.glow = glow.map((one, k) => back(lit(PIXEL[k]) * lit(one)))
+    }
+    if (maps.normal) {
+      taken(maps.normal, u, v)
+      const [x, y, z] = [PIXEL[0] * 2 - 1, PIXEL[1] * 2 - 1, PIXEL[2] * 2 - 1]
+      const [e, f] = [[0, 1, 2].map((k) => points[b * 3 + k] - points[a * 3 + k]), [0, 1, 2].map((k) => points[c * 3 + k] - points[a * 3 + k])]
+      const [u1, v1, u2, v2] = [uvs[b * 2] - uvs[a * 2], uvs[b * 2 + 1] - uvs[a * 2 + 1], uvs[c * 2] - uvs[a * 2], uvs[c * 2 + 1] - uvs[a * 2 + 1]]
+      const det = u1 * v2 - u2 * v1
+      const nn = [ways[n * 3], ways[n * 3 + 1], ways[n * 3 + 2]]
+      let right = e.map((one, k) => (one * v2 - f[k] * v1) * Math.sign(det))
+      const along = right[0] * nn[0] + right[1] * nn[1] + right[2] * nn[2]
+      right = right.map((one, k) => one - nn[k] * along)
+      const wide = Math.hypot(...right)
+      if (wide > 0 && det) {
+        const s = Math.sign(det)
+        const up = [nn[1] * right[2] - nn[2] * right[1], nn[2] * right[0] - nn[0] * right[2], nn[0] * right[1] - nn[1] * right[0]].map((one) => (one * s) / wide)
+        for (let k = 0; k < 3; k++) tilts[n * 3 + k] = (right[k] / wide) * x + up[k] * y + nn[k] * z
+      }
+    }
+    own[n] = seen
+  }
+  const light = occlusion ? spots.reckoned(((ask) => (_, __, n) => ask(hits.subarray(n * 3, n * 3 + 3), ways.subarray(n * 3, n * 3 + 3), n))(lightIn(tree, ground.long / 3, ground.long * 1e-4)), spots.sparsely) : null
+  for (let n = 0; n < count; n++) {
+    const { color, opacity, rough, metal, dark, glow } = own[n]
+    const to = cell[n] * 4
+    put(out.colour, to, span.colour, ...color, opacity)
+    put(out.rough, to, span.rough, dark * (light ? 1 - (1 - light[n]) * occlusion : 1), rough, metal, 1)
+    put(out.glow, to, span.glow, ...glow, 1)
+  }
+  return { maps: closed(spots, out, tilted(ground, spots, new Float32Array(count), tilts), span), missed: missed / count }
+}
+
+const back = (n) => (n <= 0.0031308 ? n * 12.92 : 1.055 * n ** (1 / 2.4) - 0.055)
+
+// taken reads a picture as it lies on a body: up says that its rows begin at the foot.
+function taken({ laid, ...picture }, u, v) {
+  const { repeat = [1, 1], offset = [0, 0], turn = 0 } = laid ?? {}
+  const [cos, sin] = [Math.cos(turn * RAD), Math.sin(turn * RAD)]
+  const [x, y] = [u * repeat[0], v * repeat[1]]
+  const [a, b] = [x * cos + y * sin + offset[0], y * cos - x * sin + offset[1]]
+  sample(picture, a, picture.up ? 1 - b : b)
 }
 
 // ---- from heights to bumps

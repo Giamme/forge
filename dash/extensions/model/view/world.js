@@ -147,7 +147,7 @@ export class World {
     if (!made.mesh.index.length) return
     const looks = this.mode === 'material' ? looksOf(this.scene, object, made, over).map(({ look }) => look) : made.mesh.runs.map(() => CLAY)
     const coloured = Boolean(made.mesh.colours) && this.mode === 'material'
-    const materials = looks.map((look) => this.material(look, made.open, coloured))
+    const materials = looks.map((look) => this.material(look, made.open, coloured && look.colours !== false))
     const mesh = new Mesh(this.form(made), materials.length === 1 ? materials[0] : materials)
     mesh.castShadow = !looks.every(isBright)
     mesh.receiveShadow = true

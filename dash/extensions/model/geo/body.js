@@ -267,6 +267,15 @@ export function weld(mesh, crease = CREASE) {
     }
     to[i] = at
   }
+  const marks = mesh.marks && Object.fromEntries(Object.entries(mesh.marks).map(([name, values]) => {
+    const own = new Array(points.length / 3).fill(0)
+    values.forEach((n, i) => (own[to[i]] = n))
+    return [name, own]
+  }))
+  // The names of its triangles: { name: [[from which on, how many], …] }.
+  const names = mesh.tags && new Map()
+  for (const [name, ranges] of Object.entries(mesh.tags ?? {})) for (const [first, count] of ranges) for (let t = first; t < first + count; t++) names.set(t, [...(names.get(t) ?? []), name])
+  const tags = names && []
   const faces = []
   const uvs = []
   const looks = mesh.runs?.some((run) => run.material) ? [] : null
@@ -276,12 +285,13 @@ export function weld(mesh, crease = CREASE) {
     const face = at.map((n) => to[n])
     if (face[0] === face[1] || face[1] === face[2] || face[0] === face[2]) continue
     faces.push(face)
+    tags?.push(names.get(i / 3) ?? null)
     uvs.push(at.flatMap((n) => [mesh.uvs?.[n * 2] ?? 0, mesh.uvs?.[n * 2 + 1] ?? 0]))
     if (!looks) continue
     while (run < mesh.runs.length - 1 && i >= mesh.runs[run].start + mesh.runs[run].count) run++
     looks.push(mesh.runs[run].material ?? null)
   }
-  return { ...body(points, faces, uvs, crease), ...(looks ? { looks } : {}), ...(colours ? { colours } : {}) }
+  return { ...body(points, faces, uvs, crease), ...(looks ? { looks } : {}), ...(colours ? { colours } : {}), ...(marks ? { marks } : {}), ...(tags ? { tags } : {}) }
 }
 
 // pack is a body in few pieces, to send it from one thread to another; unpack gives it back.

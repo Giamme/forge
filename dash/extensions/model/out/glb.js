@@ -4,9 +4,9 @@
 import { baked } from '../anim/clip.js'
 import { filled } from '../doc/fields.js'
 import { MAPS, MATERIAL, PLAIN, glowOf, linear } from '../doc/looks.js'
-import { CAMERA, LIGHT, kindOf } from '../doc/scene.js'
-import { copiesOf, localOf, placed } from '../geo/build.js'
-import { CHANGES } from '../geo/change.js'
+import { saidIn } from '../doc/refs.js'
+import { CAMERA, LIGHT, find, kindOf } from '../doc/scene.js'
+import { bodyIn, copiesOf, localOf, placed } from '../geo/build.js'
 import { RAD, SAME, aimed, inverse, matrixOf, partsOf, product, round, turnOf } from '../geo/vec.js'
 
 const FLOAT = 5126
@@ -46,19 +46,18 @@ class Pack {
   }
 }
 
-// saidIn are the materials that the changes of an object put on its faces.
-const saidIn = ({ modifiers = [] }) => new Set(modifiers.flatMap((one) => Object.entries(CHANGES[one.kind]?.fields ?? {}).flatMap(([key, { kind }]) => (kind === 'material' && one[key] ? [one[key]] : []))))
-
 // looksOf is what each run of a mesh is made of: { name, look }. An object's material goes over what a file brought, and
 // what its changes put on some faces over that. What was dressed with its texture says it itself (paint/coats.js).
 export function looksOf(scene, object, made, material) {
   if (made.worn) return made.worn
-  const said = made.looks ? saidIn(object) : null
+  const said = made.looks && object.modifiers ? saidIn(object, 'material') : null
   return made.mesh.runs.map((run) => {
-    const dressed = said ? said.has(run.material) && scene.materials[run.material] : run.material
-    const own = dressed || object.material ? null : made.looks?.[run.material]
-    if (own) return { name: run.material, look: own }
-    const name = dressed ? run.material : material
+    const brought = made.looks?.[run.material]
+    let dressed = brought ? said?.has(run.material) && scene.materials[run.material] && run.material : run.material
+    // What was frozen says of which material of the scene it was, or that it has that of its object (frozenOf).
+    if (!dressed && brought?.scene && scene.materials[brought.scene]) dressed = brought.scene
+    if (!dressed && brought && !object.material && brought.scene !== null) return { name: run.material, look: brought }
+    const name = dressed || material
     return { name: name && scene.materials[name] ? name : null, look: (name && scene.materials[name]) || PLAIN }
   })
 }
@@ -99,8 +98,9 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
     return { index: made.images.get(map), ...(laid ? { extensions: { KHR_texture_transform: laid } } : {}) }
   }
 
-  const material = ({ name, look }, { open, coloured }) => {
-    const key = `${name ?? ''}|${told(look)}|${open}|${coloured}`
+  const material = ({ name, look, scene: of }, { open, coloured: tinted }) => {
+    const coloured = tinted && look.colours !== false
+    const key = `${name ?? ''}|${told(look)}|${open}|${coloured}|${of}`
     if (made.materials.has(key)) return made.materials.get(key)
     const l = filled(MATERIAL, look)
     // What a file brought beside its colour, or was made for it: its bumps, its roughness, its shade and its glow.
@@ -140,6 +140,7 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
       ...(l.cutout ? { alphaMode: 'MASK', alphaCutoff: l.cutout } : l.opacity < 1 || look.clear ? { alphaMode: 'BLEND' } : {}),
       ...(open || l.doubleSided ? { doubleSided: true } : {}),
       ...(Object.keys(extensions).length ? { extensions } : {}),
+      ...(of === undefined ? {} : { extras: { scene: of } }),
     }) - 1 // prettier-ignore
     made.materials.set(key, at)
     return at
@@ -154,13 +155,15 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
     const attributes = { POSITION: pack.accessor(m.positions, 'VEC3', { target: 34962, bounds: true }), NORMAL: pack.accessor(m.normals, 'VEC3', { target: 34962 }) }
     if (looks.some(({ look }) => look.maps || look.baked || look.anisotropy || MAPS.some((slot) => look[slot]))) attributes.TEXCOORD_0 = pack.accessor(m.uvs.map((n, i) => (i % 2 ? 1 - n : n)), 'VEC2', { target: 34962 })
     if (looks.some(({ look }) => look.baked?.normal || look.normalMap || look.maps?.normal || look.anisotropy)) attributes.TANGENT = pack.accessor(tangentsOf(m), 'VEC4', { target: 34962 })
-    if (m.colours) attributes.COLOR_0 = pack.accessor(m.colours, 'VEC3', { target: 34962 })
+    if (m.colours && looks.some(({ look }) => look.colours !== false)) attributes.COLOR_0 = pack.accessor(m.colours, 'VEC3', { target: 34962 })
+    const { marks = {}, ...extras } = of.held ?? {}
+    Object.values(marks).forEach((values, i) => (attributes[`_MARK_${i}`] = pack.accessor(values, 'SCALAR', { target: 34962 })))
     const small = m.positions.length / 3 < 65_535
     const primitives = m.runs.map(({ start, count }, i) => {
       const index = m.index.subarray(start, start + count)
       return { attributes, indices: pack.accessor(small ? Uint16Array.from(index) : Uint32Array.from(index), 'SCALAR', { target: 34963, componentType: small ? SHORT : LONG }), material: material(looks[i], { open, coloured: Boolean(m.colours) }) }
     })
-    const at = doc.meshes.push({ name: object.name, primitives }) - 1
+    const at = doc.meshes.push({ name: object.name, primitives, ...(of.held ? { extras: { ...extras, marks: Object.keys(marks) } } : {}) }) - 1
     made.meshes.set(known, at)
     return at
   }
@@ -272,6 +275,32 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
     extensions: doc.lights.length ? { KHR_lights_punctual: { lights: doc.lights } } : undefined,
   }
   return bound(json, pack)
+}
+
+// frozenOf is the body of an object with all that is done to it, in its own place, as a .glb that the object can stand for
+// from then on: with the names of its faces, its marks, and which material of the scene is where. The pictures of those
+// stay with the scene.
+export function frozenOf(scene, name, made) {
+  const { object } = find(scene, name)
+  const { mesh } = made
+  const { marks = {}, tags } = bodyIn(made)
+  const worn = looksOf(scene, object, made, object.material).map((one, i) => {
+    const run = mesh.runs[i].material
+    const own = made.looks?.[run] === one.look
+    return own ? one : { name: one.name, look: Object.fromEntries(Object.entries(one.look).filter(([key]) => !MAPS.includes(key) && key !== 'layers')), scene: one.name && one.name !== object.material ? one.name : null }
+  })
+  // Faces by their names, as from which triangle on how many have it.
+  const named = {}
+  for (const [t, f] of tags && mesh.faces ? mesh.faces.entries() : []) {
+    for (const tag of tags[f] ?? []) {
+      const ranges = (named[tag] ??= [])
+      if (ranges.length && ranges.at(-1)[0] + ranges.at(-1)[1] === t) ranges.at(-1)[1]++
+      else ranges.push([t, 1])
+    }
+  }
+  const held = { marks: mesh.from ? Object.fromEntries(Object.entries(marks).map(([mark, values]) => [mark, Float32Array.from(mesh.from, (p) => values[p])])) : {}, tags: named, triangles: mesh.index.length / 3 }
+  const whole = { mesh, open: made.open, key: name, worn, held }
+  return glbOf({ materials: scene.materials, clips: {}, objects: [{ name, shape: 'file' }] }, { of: () => whole })
 }
 
 // restamped is a .glb of ours that says other things of itself, as stamp has them.

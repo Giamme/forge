@@ -123,14 +123,15 @@ export class Doc {
   }
 
   // commit makes a scene the model's, at once, and has it written: a promise of the step, or null when nothing changed.
-  // A change of the same thing (join) soon after another is one step with it.
-  commit(scene, { title, by, join = null }) {
+  // A change of the same thing (join) soon after another is one step with it. files are [path, bytes] of what the scene is
+  // made of besides, which are written with it: one that is there is replaced.
+  commit(scene, { title, by, join = null, files = [] }) {
     this.over = null
     if (this.problem) throw new Error(`the file does not read: ${this.problem}`)
     const before = this.text
-    if (scene === this.scene) return null
+    if (scene === this.scene && !files.length) return null
     const now = write(scene)
-    if (now === before) return null
+    if (now === before && !files.length) return null
     const { last } = this
     const joined = join && last && last.join === join && last.by === by && Date.now() - last.when < JOIN ? last : null
     this.scene = scene
@@ -139,6 +140,10 @@ export class Doc {
     this.last = mine
     // By the time this one is written, the one before it is, and has its id.
     this.saved = this.steps.run({ title: mine.title, by, join, id: () => joined?.id ?? null }, async (work) => {
+      for (const [path, bytes] of files) {
+        if (await work.has(path)) await work.remove(path)
+        await work.create(path, bytes)
+      }
       let clash = false
       for (let written = false; !written; ) {
         let seen = null
@@ -157,7 +162,7 @@ export class Doc {
         if (written) this.disk = text
       }
       if (clash) throw new Error('Somebody else changed the same place meanwhile: what they wrote stays')
-      work.notes.push({ path: this.path, hunks: diff(mine.before, now) })
+      if (now !== mine.before) work.notes.push({ path: this.path, hunks: diff(mine.before, now) })
     })
     return this.saved.then((step) => {
       mine.id = step?.id ?? null
@@ -165,7 +170,7 @@ export class Doc {
     })
   }
 
-  // change makes a change as one step: work gets the scene and gives another.
+  // change makes a change as one step: work gets the scene and gives another. What it puts in how.files goes with it.
   async change(title, by, work, how = {}) {
     return (await this.commit(await work(this.scene), { title, by, ...how })) ?? null
   }

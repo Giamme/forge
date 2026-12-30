@@ -3,11 +3,12 @@
 // texture: whatever draws or writes a scene asks for that.
 import { filled } from '../doc/fields.js'
 import { MAPS, MATERIAL } from '../doc/looks.js'
+import { saidIn } from '../doc/refs.js'
 import { kindOf } from '../doc/scene.js'
 import { Bench } from '../geo/bench.js'
 import { bodyIn, placed } from '../geo/build.js'
 import { pack } from '../geo/body.js'
-import { boxSize, isNothing } from '../geo/vec.js'
+import { boxSize, inverse, isNothing, moved } from '../geo/vec.js'
 import { looksOf } from '../out/glb.js'
 import { Brush } from './brush.js'
 import { needsOf } from './fields.js'
@@ -164,7 +165,7 @@ export class Coats {
   sizeOf(object, scene) {
     if (!this.sizes.has(scene)) {
       const long = new Map()
-      const painted = (one, material) => one.paint || scene.materials[material]?.layers || JSON.stringify(one.modifiers ?? 0).includes('"dress"')
+      const painted = (one, material) => one.paint || [material, ...(one.modifiers ? saidIn(one, 'material') : [])].some((name) => scene.materials[name]?.layers)
       let waits = false
       for (const { object: one, matrix, made, material } of placed(scene, this.builder)) {
         if (!made || !painted(one, material)) continue
@@ -271,7 +272,69 @@ export class Coats {
     return this.read.get(name)
   }
 
+  // ---- once and for all
+
+  // bake makes one set of pictures out of all that an object is made of, on the places that its body brings: { maps, runs },
+  // or { fresh } where those will not do for it.
+  async bake(object, made, over, scene, { size, occlusion }) {
+    const runs = looksOf(scene, object, made, over).map(({ name, look }) => {
+      const l = filled(MATERIAL, look)
+      const layers = [...(look.layers ?? []).map((layer) => ({ times: l.scale, ...layer })), ...(object.paint?.layers ?? [])]
+      return { name, look, own: true, coat: { ...coatOf(look, l, layers), occlusion, colours: Boolean(made.mesh.colours) } }
+    })
+    const { mesh, maps } = await this.onBody(object.name, { size, runs, mesh: made.mesh, shift: made.shift ?? [0, 0, 0], made })
+    return mesh ? { fresh: true } : { maps, runs }
+  }
+
+  // onto makes pictures for a body of what others look like that lie about it: { maps, missed }, or { fresh }. parts are
+  // those, each { made, matrix }: as they are with their textures, and how they lie in the body's own place.
+  async onto(object, { mesh, shift = [0, 0, 0] }, parts, { size, occlusion, reach }) {
+    const sources = await Promise.all(parts.map(async ({ made, matrix, looks }) => {
+      const turned = inverse(matrix)
+      const { positions, normals, uvs, index, runs } = made.mesh
+      const [points, ways] = [new Float32Array(positions.length), new Float32Array(positions.length)]
+      for (let i = 0; i < positions.length; i += 3) {
+        points.set(moved(matrix, [positions[i], positions[i + 1], positions[i + 2]]), i)
+        // A normal goes by the other way round of how the body is stretched.
+        for (let k = 0; k < 3; k++) ways[i + k] = turned[k * 4] * normals[i] + turned[k * 4 + 1] * normals[i + 1] + turned[k * 4 + 2] * normals[i + 2]
+      }
+      return { positions: points, normals: ways, uvs, index, runs: runs.map(({ start, count }) => ({ start, count })), looks: await Promise.all(looks.map(({ look }) => this.plainly(look))) }
+    }))
+    const { fresh, maps, missed } = await this.make(object.name, { key: `onto ${object.name}`, mesh: { positions: mesh.positions, normals: mesh.normals, uvs: mesh.uvs, index: mesh.index, ...(mesh.from ? { from: mesh.from } : {}), runs: mesh.runs.map(({ start, count }) => ({ start, count })) }, shift, size, occlusion, reach, sources })
+    return fresh ? { fresh } : { maps: sheetsOf(maps), missed }
+  }
+
+  // plainly is a material in numbers from 0 to 1, with its pictures read: what brush.js needs to look at one.
+  async plainly(look) {
+    const coat = coatOf(look, filled(MATERIAL, look), [])
+    const { maps = {}, whole: _, repeat, offset, turn, ...rest } = coat.under
+    const laid = { repeat, offset, turn }
+    if (look.baked) {
+      const { repeat: by = [1, 1], offset: off = [0, 0], turn: round = 0 } = look
+      return { ...rest, maps: Object.fromEntries(Object.entries(look.baked).map(([slot, { size, data }]) => [slot, { width: size, height: size, data, up: true, laid: { repeat: by, offset: off, turn: round } }])) }
+    }
+    const read = await this.pictures([{ coat }])
+    return { ...rest, maps: Object.fromEntries(Object.entries(maps).map(([slot, name]) => [slot, { ...read[name], laid }])) }
+  }
+
   // ---- what came of it
+
+  // coversOf says how much of an object each layer of its paint is on, and each of its materials' own: { paint, materials }.
+  coversOf(object) {
+    const { runs } = this.plans.get(object) ?? {}
+    const { found } = this.last.get(object.name) ?? {}
+    const materials = {}
+    let paint = null
+    runs?.forEach((run, r) => {
+      const covers = run.own ? found?.maps?.covers?.[r] : found?.runs?.[r]?.covers?.[0]
+      if (!covers) return
+      const many = run.look.layers?.length ?? 0
+      const most = (list, more) => more.map((n, i) => Math.max(n, list?.[i] ?? 0))
+      if (many) materials[run.name] = most(materials[run.name], covers.slice(0, many))
+      if (covers.length > many) paint = most(paint, covers.slice(many))
+    })
+    return { paint, materials }
+  }
 
   keep(key, done) {
     this.known.set(key, done)
@@ -449,7 +512,7 @@ const quiet = (value) => Object.defineProperty(value, 'toJSON', { value: () => u
 
 // textured is a material as it is drawn and written with its texture: baked has the pictures, and what they say is 1 beside
 // them.
-function textured({ look, coat, joined }, { plain, colour, normal, rough, glow, clear }) {
+export function textured({ look, coat, joined }, { plain, colour, normal, rough, glow, clear }) {
   const gone = new Set(['layers', 'tile', 'scale', 'size', 'occlusion', 'maps', 'three', 'heightScale', ...MAPS, ...(joined ? [] : ['repeat', 'offset', 'turn'])])
   if (coat.under.maps?.normal) gone.add('normalScale') // it is in the picture
   const out = Object.fromEntries(Object.entries(look).filter(([key]) => !gone.has(key)))

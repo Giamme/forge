@@ -41,6 +41,7 @@ export const MATERIAL = {
   turn: { kind: 'angle', of: 0, min: -360, max: 360, about: 'how far they are turned' },
   cutout: { kind: 'part', of: 0, about: 'what is less solid than this is not there, with a clean edge: leaves, grilles, lace' },
   doubleSided: { kind: 'flag', of: false, about: 'shows its back as well: leaves, paper, cloth' },
+  colours: { kind: 'flag', of: true, about: 'whether colours that a body has at its corners show through it, as those of a soft join' },
   clearcoatRoughness: { kind: 'part', of: 0.08, about: 'how rough the varnish is' },
   sheenColor: { kind: 'colour', of: null, about: 'the colour of that light on cloth; left out a lighter one of its own' },
   sheenRoughness: { kind: 'part', of: 0.5, about: 'how wide it spreads: 0.3 satin, 0.8 velvet' },
