@@ -1,7 +1,10 @@
 // The classes of what is picked, in Design's right pane, on a page that is dressed by utility classes as Tailwind writes them:
 // taken away, done without for a look, swapped for one of the same kind; and a style that the pane changes, said by a class.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { marked } from '../../../internal/extensions/builtin/design/doc/home.js'
+import { makeComponent } from '../../../internal/extensions/builtin/design/doc/making.js'
 import { alikes, catalogue } from '../../../internal/extensions/builtin/design/doc/utility.js'
+import { makeVariant } from '../../../internal/extensions/builtin/design/doc/variants.js'
 import { Inspector } from '../../../internal/extensions/builtin/design/view/inspector.js'
 import { nothing } from '../../../internal/extensions/kit/html.js'
 import { studioOf } from './drawn-frame.js'
@@ -29,6 +32,8 @@ const SHEET = `/* what a compiler wrote */
   .md\\:p-2 { @media (width >= 48rem) { padding: 8px } }
   .md\\:p-6 { @media (width >= 48rem) { padding: 24px } }
   .w-1\\/2 { width: 50% }
+  .group-hover\\:flex { &:is(:where(.group):hover *) { display: flex } }
+  @media (hover: hover) { :is(:where(.peer):hover ~ .peer-hover\\:grid) { display: grid } }
 }
 `
 const BOARD = {
@@ -136,7 +141,7 @@ describe('the classes of a thing', () => {
     type('w-')
     expect(list()).toEqual([['w-1/2', 'width: 50%']])
     type('display')
-    expect(list().map(([name]) => name)).toEqual(['flex', 'grid'])
+    expect(list().map(([name]) => name)).toEqual(['flex', 'grid', 'group-hover:flex', 'peer-hover:grid'])
     await press('ArrowDown')
     await press('Enter')
     type('nothing-has-it')
@@ -213,6 +218,22 @@ describe('a style that the pane changes', () => {
     on.studio.style('Style', { 'background-color': 'blue' })
     await settle()
     expect(await classes('a')).toBe('card flex p-6 bg-red-600 hover:bg-blue-600')
+  })
+})
+
+describe('a component dressed by such classes', () => {
+  it('goes by a class of its own, and by none that others wear as well', async () => {
+    await open('<div id="a" class="group peer flex p-6"><b class="group-hover:flex">A</b></div>\n    <div id="b" class="group peer p-2">B</div>')
+    const view = on.studio.canvas.viewOf('home')
+    await on.board.change('Make', 'You', (draft) => {
+      const name = makeComponent(draft, view, on.key('a'), 'Tile')
+      makeVariant(draft, name, { attributes: { 'data-kind': 'quiet' }, words: [] })
+      expect(marked(draft, name)).toBe('tile')
+    })
+    expect(on.project.text('shop/components/tile.html')).toContain('class="group peer flex p-6 tile"')
+    expect(await classes('a')).toBe('group peer flex p-6 tile')
+    expect(on.project.text('shop/components.css')).toContain('.tile[data-kind="quiet"]')
+    expect(on.project.text('shop/app.css')).toBe(SHEET)
   })
 })
 

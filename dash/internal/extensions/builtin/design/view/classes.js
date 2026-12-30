@@ -99,6 +99,7 @@ export class Classes {
     if (step) {
       event.preventDefault()
       this.open = true
+      this.studio.now() // what was typed just now has its list
       const n = this.list.length
       if (n) this.try(this.i < 0 && step < 0 ? n - 1 : (this.i + step + n) % n)
       else this.studio.draw()

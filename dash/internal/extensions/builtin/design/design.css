@@ -1244,6 +1244,7 @@ button.paint-open:hover {
   border-color: var(--fd-ink-2);
 }
 .class-chip[data-some] {
+  border-color: var(--fd-rule-2);
   border-style: dashed;
 }
 .class-chip > button {

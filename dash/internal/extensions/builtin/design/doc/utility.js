@@ -33,18 +33,27 @@ function aboutOf(name, decls) {
   return found < 0 ? null : found
 }
 
-// one says of a selector which class it is that wears what a rule says, and when it does: .md\:p-4 of md:p-4 has the word & for
+// closes says that no bracket in a text shuts one before it.
+const closes = (text) => {
+  let depth = 0
+  return [...text].every((letter) => (depth += (letter === '(') - (letter === ')')) >= 0)
+}
+
+// worn says of a selector which class it is that wears what a rule says, and when it does: .md\:p-4 of md:p-4 has the word & for
 // it. null for a rule for more than one thing.
 function worn({ parts }) {
   if (parts.length !== 1) return null
   const [{ text, drawn }] = parts
-  const [name] = classesIn(compounds(text).at(-1).replace(/:(is|where|not|has)\(.*\)/, ''))
+  // A compiler may have put all of it in one bracket, :is(:where(.group):hover .x).
+  const whole = /^:is\((.*)\)$/s.exec(text.trim())?.[1]
+  const inner = whole && closes(whole) && css.split(whole).length === 1 ? whole : text
+  const [name] = classesIn(compounds(inner).at(-1).replace(/:(is|where|not|has)\(.*\)/, ''))
   return name === undefined ? null : { name, drawn, as: text.replace(classText(name), '&') }
 }
 
 // ofSheet are the classes of one sheet, by their names: {name, says: [{item, n, when, decls, longs}], isUtility}. when is all that
 // has to be so for its words to hold, as one text, with the layer that they stand in left out; longs are they as single
-// properties, {name: value}, without what only such classes tell each other.
+// properties, {name: value}, without what only such classes tell each other. asides are classes that those ask for around them.
 const known = new WeakMap()
 function ofSheet(items) {
   let found = known.get(items)
@@ -66,9 +75,13 @@ function ofSheet(items) {
   const about = new Map(all.filter(isSmall).map((one) => [one, aboutOf(one.name, one.says[0].decls)]).filter(([, is]) => is !== null))
   const isDressing = about.size >= FEW.names && about.size >= all.length * FEW.share && new Set(about.values()).size >= FEW.kinds
   for (const one of all) one.isUtility = one.says.every(({ isLayered }) => isLayered) || (isDressing && (about.has(one) || (isSmall(one) && !isPlainName(one.name))))
+  // Such a class may hang on one around it, group or peer, which says nothing itself, and is no name for what wears it.
+  const around = (sayer) => (found.get(worn(sayer)?.name)?.isUtility ? classesIn(sayer.selector) : [])
+  found.asides = new Set(sayersOf(items).flatMap(around).filter((name) => !found.has(name)))
   known.set(items, found)
   return found
 }
+const isNoName = (all, name) => !!all.get(name)?.isUtility || all.asides.has(name)
 
 // isUtility says that what a rule of a sheet says is for whatever wears its class.
 export const isUtility = (sheet, sayer) => {
@@ -83,9 +96,12 @@ export function catalogue(view) {
   const { sheets } = view
   if (listed.has(sheets)) return listed.get(sheets)
   const all = new Map()
+  all.asides = new Set()
   const turns = layersOf(sheets, { width: view.width, height: view.height, ...view.port, scheme: view.scheme })
   sheets.forEach((sheet, order) => {
-    for (const { name, says, isUtility: is } of ofSheet(sheet.items).values()) {
+    const its = ofSheet(sheet.items)
+    for (const name of its.asides) all.asides.add(name)
+    for (const { name, says, isUtility: is } of its.values()) {
       const had = all.get(name)
       const more = says.map((one) => ({ ...one, sheet, order, near: Infinity, n: one.sayer.n, weight: one.sayer.parts[0].weight, rank: turns.of(sheet, one.sayer.around).rank }))
       all.set(name, { name, says: [...(had?.says ?? []), ...more], isUtility: is && (had?.isUtility ?? true) })
@@ -134,13 +150,13 @@ export function saysOf(one, shows = (value) => value) {
 
 // nameFor is a class of an element that says what it is, for one of its own to be named after: no utility, and one that needs no
 // escape; null for none.
-export const nameFor = (view, names) => names.find((name) => isPlainName(name) && !(view && catalogue(view).get(name)?.isUtility)) ?? null
+export const nameFor = (view, names) => names.find((name) => isPlainName(name) && !(view && isNoName(catalogue(view), name))) ?? null
 // wordFor is a name for something, unless it is that only by a utility class that it wears, as mt-4 for one with a margin: then it
 // goes by its tag.
-export const wordFor = (view, names, tag, word) => (names.some((name) => catalogue(view).get(name)?.isUtility && [name, slug(name, 24)].includes(word)) ? tag : word)
+export const wordFor = (view, names, tag, word) => (names.some((name) => isNoName(catalogue(view), name) && [name, slug(name, 24)].includes(word)) ? tag : word)
 
 // isMark says that a class can stand for one thing alone: a name as a person gives one, and no utility of a sheet of the board.
 export function isMark(from, name) {
   const board = from.board ?? from
-  return isPlainName(name) && ![...board.texts.keys()].some((path) => path.endsWith('.css') && ofSheet(board.sheet(path)?.items ?? []).get(name)?.isUtility)
+  return isPlainName(name) && ![...board.texts.keys()].some((path) => path.endsWith('.css') && isNoName(ofSheet(board.sheet(path)?.items ?? []), name))
 }
