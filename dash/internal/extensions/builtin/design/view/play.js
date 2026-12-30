@@ -6,8 +6,10 @@
 // to be trusted as the page.
 import { html, live, nothing, render, repeat } from '../~kit/html.js'
 import { isHome } from '../doc/framing.js'
+import { shownIn, wearing } from '../doc/modes.js'
 import { goingOf, placed } from '../doc/motion.js'
 import { named, SCREENS } from '../doc/sizes.js'
+import { tokensOf } from '../doc/tokens.js'
 import { frameOf } from './frame.js'
 
 const LATE = 500 // ms that a page has to say where it is, once it has loaded
@@ -97,10 +99,21 @@ export class Play {
     studio.draw()
   }
 
+  // look is what the page shows in: the scheme, and the modes that its frame shows or the canvas is switched to. wears is what
+  // its root wears for that, for a script of the product sets it, which is not there.
+  lookOf = ({ id }) => shownIn(id && this.board.frame(id), this.studio)
+  wearsOf = (one) => wearing(tokensOf(this.board), this.lookOf(one))
+  get look() {
+    return this.lookOf(this.at)
+  }
+  get wears() {
+    return this.wearsOf(this.at)
+  }
+  addressOf = (one) => this.board.address(one.file).replace('~project/', `~project-${this.lookOf(one).scheme}/`)
+
   // load has the page loaded anew.
   load() {
-    const { board } = this
-    const { scheme } = this.studio
+    this.scheme = this.look.scheme
     clearTimeout(this.waits)
     this.waits = 0
     this.heard = false // whether it said where it is, since it last loaded
@@ -109,16 +122,16 @@ export class Play {
     this.turn += 1
     this.leaving = this.coming = null
     this.from = this.behind()
-    this.address = board.address(this.at.file).replace('~project/', `~project-${scheme}/`)
+    this.address = this.addressOf(this.at)
   }
 
   // behind is all that the page shows from, as it is on the disk: once any of it is another, it is loaded anew.
   behind() {
     const { board } = this
-    const { scheme } = this.studio
-    const shown = [this.at, ...this.over].map(({ file }) => file)
-    const texts = [...board.disk].filter(([path]) => shown.includes(path) || path.endsWith('.css')).map(([, text]) => text)
-    return [scheme, ...texts, ...board.assets.map(({ path, size, modified }) => `${path} ${size} ${modified}`)]
+    const shown = [this.at, ...this.over]
+    const files = shown.map(({ file }) => file)
+    const texts = [...board.disk].filter(([path]) => files.includes(path) || path.endsWith('.css')).map(([, text]) => text)
+    return [JSON.stringify(shown.map((one) => [this.lookOf(one), this.wearsOf(one)])), ...texts, ...board.assets.map(({ path, size, modified }) => `${path} ${size} ${modified}`)]
   }
 
   step(by) {
@@ -141,10 +154,10 @@ export class Play {
     const { forge, path, href } = data
     const from = layer ? this.windowOf(`over ${layer.n}`).contentWindow : this.window
     if (forge === 'page') {
+      // In one that lies over the page every link is Play's to follow: it may lead the page on.
+      from.postMessage({ forge: 'moves', all: !!layer }, '*')
       if (layer) this.arriveOver(layer, String(path))
       else this.arrive(String(path))
-      // In one that lies over the page every link is Play's to follow: it may lead the page on.
-      from?.postMessage({ forge: 'moves', all: !!layer }, '*')
     }
     if (forge === 'away') this.say(`That link leaves the board: ${String(href).slice(0, 300)}`)
     if (forge === 'press') from.postMessage({ forge: 'links' }, '*')
@@ -179,7 +192,7 @@ export class Play {
 
   // move shows a frame in the place of the one that shows. goes says that this one goes the way it came, and the other is under it.
   move(to, going, { scroll = null, goes = false }) {
-    const leaving = going.way && !isStill() ? { turn: this.turn, address: this.address, title: this.titleOf(this.at) } : null
+    const leaving = going.way && !isStill() ? { turn: this.turn, address: this.address, title: this.titleOf(this.at), wears: this.wears } : null
     this.at = to
     this.over = []
     this.tell(null)
@@ -216,7 +229,7 @@ export class Play {
   lay({ id, file, width, height }, going) {
     const way = going.way && going.way !== 'alike' ? going.way : { sheet: 'slide-left' }[going.opens] ?? 'fade'
     const n = (this.laid = (this.laid ?? 0) + 1)
-    this.over.push({ n, id, file, width, height, going: { ...going, way }, address: this.board.address(file).replace('~project/', `~project-${this.studio.scheme}/`), shown: false })
+    this.over.push({ n, id, file, width, height, going: { ...going, way }, address: this.addressOf({ id, file }), shown: false })
     this.from = this.behind()
     setTimeout(() => this.shows(n), LOADS)
     this.draw()
@@ -276,6 +289,9 @@ export class Play {
     const frame = frameOf(board, file, at.width)
     this.trail.push({ ...at, scroll: null, going: goingOf() })
     this.at = { id: frame?.id ?? null, file, width: frame?.width ?? at.width, height: frame?.height ?? at.height }
+    // A frame that shows in the dark whatever the canvas does has an address of its own there.
+    if (this.look.scheme !== this.scheme) this.load()
+    else this.window?.postMessage({ forge: 'wear', words: this.wears }, '*')
     this.from = this.behind()
     this.tell(null)
     return this.draw()
@@ -335,7 +351,7 @@ export class Play {
   anew() {
     const { over } = this
     this.load()
-    this.over = over.filter((one) => !one.goes).map((one) => ({ ...one, n: (this.laid += 1), address: this.board.address(one.file).replace('~project/', `~project-${this.studio.scheme}/`) }))
+    this.over = over.filter((one) => !one.goes).map((one) => ({ ...one, n: (this.laid += 1), address: this.addressOf(one) }))
   }
 
   // layer is a frame that lies over the page, and what is beside it, which closes it.
@@ -343,17 +359,17 @@ export class Play {
     const spot = placed({ ...one.going, width: one.width, height: one.height }, port)
     return html`<div class="layer" data-opens=${one.going.opens} ?data-shown=${one.shown} ?data-goes=${one.goes}>
       <button type="button" aria-label=${`Close ${this.titleOf(one)}`} tabindex="-1" @click=${() => this.shut()}></button>
-      <iframe data-is=${`over ${one.n}`} title=${this.titleOf(one)} sandbox="allow-scripts allow-forms" src=${one.address} style="left: ${spot.x * scale}px; top: ${spot.y * scale}px; width: ${spot.width}px; height: ${spot.height}px; transform: scale(${scale})" @load=${() => this.shows(one.n)}></iframe>
+      <iframe data-is=${`over ${one.n}`} title=${this.titleOf(one)} sandbox="allow-scripts allow-forms" name=${`wears ${JSON.stringify(this.wearsOf(one))}`} src=${one.address} style="left: ${spot.x * scale}px; top: ${spot.y * scale}px; width: ${spot.width}px; height: ${spot.height}px; transform: scale(${scale})" @load=${() => this.shows(one.n)}></iframe>
     </div>`
   }
 
   // windows are the page that shows, over it or under it the one that is on its way out, and what lies over them.
   windows({ width, height, scale }) {
     const { leaving, coming, over } = this
-    const page = { turn: this.turn, address: this.address, title: this.titleOf(this.at) }
+    const page = { turn: this.turn, address: this.address, title: this.titleOf(this.at), wears: this.wears }
     const under = this.isBack ? [page, leaving] : [leaving, page]
     return html`${repeat(under.filter(Boolean), ({ turn }) => turn, (one) => html`<iframe
-        data-is=${`page ${one.turn}`} title=${one.title} sandbox="allow-scripts allow-forms" src=${one.address} ?inert=${one === leaving || over.some(({ goes }) => !goes)}
+        data-is=${`page ${one.turn}`} title=${one.title} sandbox="allow-scripts allow-forms" name=${`wears ${JSON.stringify(one.wears)}`} src=${one.address} ?inert=${one === leaving || over.some(({ goes }) => !goes)}
         style="width: ${width}px; height: ${height}px; transform: scale(${scale})${one === page && coming?.going.way ? '; opacity: 0' : ''}" @load=${() => one.turn === this.turn && this.loaded()}></iframe>`)}
       ${repeat(over, ({ n }) => n, (one) => this.layer(one, { width, height }, scale))}`
   }

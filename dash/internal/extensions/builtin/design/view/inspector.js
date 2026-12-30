@@ -32,9 +32,11 @@ import { newFrame } from './new-frame.js'
 import { Paints } from './paints.js'
 import { pinLists } from './pins.js'
 import { Recolor } from './recolor.js'
+import { styleRow } from './styles.js'
 import { PARTS, partPane } from './parts-of.js'
 import { sectionPane } from './section.js'
 import { ofIcons } from './swap.js'
+import { framePart } from './switches.js'
 import { dressed } from './turning.js'
 
 const MODES = [
@@ -489,6 +491,7 @@ export class Inspector {
     const keysOf = (id) => (texted ? command(id).keys : '')
     const flip = (word) => fields.set(word === 'underline' ? 'Underline' : 'Strike through', { 'text-decoration': decor.includes(word) ? 'none' : word })
     return html`<div class="fd-props">
+      ${styleRow(this)}
       <div class="fd-wide">${fields.pick('font-family', { label: 'Typeface', title: 'Set the typeface', options: fonts, kinds: ['font'], read: (now) => fonts.find((f) => f.value === now.said)?.value ?? now.said ?? now.shown })}</div>
       ${fields.pick('font-weight', { label: 'Weight', title: 'Set the weight', kinds: ['weight'], options: WEIGHTS.map(([value, title]) => ({ value: String(value), title })) })}
       ${fields.number(['font-size'], { icon: 'a-large-small', tip: 'Size', kinds: ['size'], min: 1, title: 'Set the text size' })}
@@ -565,7 +568,7 @@ export class Inspector {
       {
         keys: has
           ? this.key('Take the border away', 'minus', () => fields.set('Take the border away', { ...bare, border: null, 'border-width': of('width').map((name) => fields.gone(name, '0')).find(Boolean) ?? null }))
-          : this.key('Add a border', 'plus', () => fields.set('Add a border', { ...bare, border: `1px solid ${line ? `var(${line.name})` : '#d0d0d5'}` })),
+          : this.key('Add a border', 'plus', () => fields.set('Add a border', { ...bare, border: `1px solid ${line?.use ?? '#d0d0d5'}` })),
       },
     )
   }
@@ -701,6 +704,7 @@ export class Inspector {
             ${field('x', 'X', 'From the left')}${field('y', 'Y', 'From the top')}${field('width', 'W', 'Width', true)}${field('height', 'H', 'Height', true)}
           </div>
         `, { keys: html`${frames.length > 2 ? this.key('Space evenly', 'align-horizontal-space-between', () => tidy(studio)) : nothing}${this.key('Fit the height to what is in it', 'move-vertical', () => fitHeight(studio))}` })}
+        ${framePart(this, frames)}
         ${isHome ? nothing : columnsPart(this, frames)}
         ${one && (studio.rulers || one.guides) ? this.guides(one) : nothing}
         ${isHome && styled.length ? this.looks(styled) : nothing}

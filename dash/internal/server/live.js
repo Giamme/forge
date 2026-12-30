@@ -1,14 +1,37 @@
 // What the app puts at the head of a page of the project that a frame shows (live.go). The page tells the one
 // around it which page it is. A link out of the project is told and not followed: the frame's rules would stop
 // it as well, and leave the browser's error in its place. A form leads where it says, as a link does. In return
-// the page is told to show where its links are, how far it is scrolled, and to leave a link that says how it
-// goes (data-motion and the like) to the one around it, which has the next page come in that way.
+// the page is told to show where its links are, how far it is scrolled, what its root wears (the dark, or a mode of
+// a design's tokens, which a script of the product sets there), and to leave a link that says how it goes
+// (data-motion and the like) to the one around it, which has the next page come in that way.
 ;(() => {
   document.currentScript.remove()
   delete window.RTCPeerConnection // as in watch.js
   delete window.webkitRTCPeerConnection
   const base = /^.*?\/~project-\w+\//.exec(location.href)[0]
   const tell = (forge, more) => parent.postMessage({ forge, ...more }, '*')
+
+  // The frame has that as its name, [{name, value}], so that the page wears it from its first picture on.
+  let worn = []
+  const wear = (words) => {
+    const root = document.documentElement
+    const isWord = ({ name, value }) => (name === 'class' ? /^\S+$/.test(value) : /^data-[\w-]+$/.test(name)) && typeof value === 'string'
+    for (const { name, value, was } of worn) {
+      if (name === 'class') root.classList.remove(value)
+      else if (was === null) root.removeAttribute(name)
+      else root.setAttribute(name, was)
+    }
+    worn = words.filter(isWord).map((word) => ({ ...word, was: root.getAttribute(word.name) }))
+    for (const { name, value } of worn) {
+      if (name === 'class') root.classList.add(value)
+      else root.setAttribute(name, value)
+    }
+  }
+  try {
+    if (name.startsWith('wears ')) wear(JSON.parse(name.slice(6)))
+  } catch {
+    // The name is one of the page's own.
+  }
 
   addEventListener('DOMContentLoaded', () => {
     const path = decodeURIComponent(location.href.slice(base.length).split(/[?#]/)[0])
@@ -145,6 +168,7 @@
   const boxes = (el) => (getComputedStyle(el).display === 'contents' ? [...el.children].flatMap(boxes) : [el])
   addEventListener('message', ({ source, data }) => {
     if (source !== parent) return
+    if (data?.forge === 'wear' && Array.isArray(data.words)) wear(data.words)
     if (data?.forge === 'moves') moves = { all: data.all === true }
     if (data?.forge === 'scroll') scrollTo({ left: data.x, top: data.y, behavior: 'instant' })
     if (data?.forge === 'from') from(data)

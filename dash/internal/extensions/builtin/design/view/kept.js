@@ -5,6 +5,7 @@
 import { pictureOf } from '../~kit/picture.js'
 import { touch } from '../~kit/snap.js'
 import { FrameView } from './frame.js'
+import { shownIn } from '../doc/modes.js'
 import { idle } from './soon.js'
 
 const MOST = 24 // frames that are drawn at least, however far away: a board of no more has all of them
@@ -107,7 +108,7 @@ export class Kept {
     return one.view
   }
 
-  as = (frame, guise = undefined) => ({ width: frame.width, height: frame.height, scheme: this.studio.scheme, guise: guise === undefined ? this.studio.guiseOf(frame.file) : guise })
+  as = (frame, guise = undefined) => ({ width: frame.width, height: frame.height, ...shownIn(frame, this.studio), guise: guise === undefined ? this.studio.guiseOf(frame.file) : guise })
   isAs = ({ view, frame }) => view.isAs(this.studio.board, frame.file, this.as(frame))
   isDrawn = (one) => !one.view.isClear && this.isAs(one)
   hasStill = (one) => !!one.still && one.stillOf === one.view.drawn && this.isAs(one)

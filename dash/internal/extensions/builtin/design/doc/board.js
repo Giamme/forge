@@ -702,15 +702,25 @@ export class Board {
     })
   }
 
-  // tellOthers has the project's other boards follow what became of the design system's components (spread.js). changes is a
-  // Map(path -> {before, now}).
+  // tellOthers has the project's other boards follow what became of the design system's components and of the names of its
+  // tokens (spread.js). changes is a Map(path -> {before, now}).
   tellOthers(changes) {
-    const parts = [...changes].filter(([path, { failed, lost }]) => PART.test(path) && isShared(path) !== this.isSystem && !failed && !lost)
-    if (!parts.length) return
+    const theirs = [...changes].filter(([path, { failed, lost }]) => isShared(path) !== this.isSystem && !failed && !lost)
+    const parts = theirs.filter(([path]) => PART.test(path))
+    const sheets = theirs.filter(([path]) => /(^|\/)tokens\.css$/.test(path))
+    if (!parts.length && !sheets.length) return
     const { bridge, name } = this
     const told = parts.map(([path, { before, now }]) => [PART.exec(path)[1], { was: before, now }])
-    // What they do not get by it, as in a project that only reads, stays as it was there.
-    this.spread = this.spread.then(() => import('./spread.js')).then(({ spread }) => spread(bridge, name, new Map(told))).catch(() => [])
+    this.goesOn(async ({ spread, spreadTokens }) => {
+      for (const [, { before, now }] of sheets) await spreadTokens(bridge, name, before, now)
+      return told.length ? spread(bridge, name, new Map(told)) : []
+    })
+  }
+
+  // goesOn has work go on for the project's other boards, one after the other. What they do not get by it, as in a project
+  // that only reads, stays as it was there.
+  goesOn(work) {
+    this.spread = this.spread.then(() => import('./spread.js')).then(work).then((lost) => lost ?? []).catch(() => [])
   }
 
   // toTrash takes a file of a step that is no text out of the folder, and fromTrash puts it back. One that
@@ -927,7 +937,9 @@ function tokenSheetsOf(from) {
   const own = [from.data.tokens, 'tokens.css'].find((path) => typeof path === 'string' && from.text(path) !== null)
   return [from.system && `${SHARED}tokens.css`, own].flatMap((path) => {
     const text = path ? from.text(path) : null
-    return text === null ? [] : [{ path, text, items: css.parse(text).items, system: isShared(path) }]
+    if (text === null) return []
+    // A board has its sheets read already; one of a draft is read once somebody asks for what it says.
+    return [{ path, text, system: isShared(path), get items() { return from.board ? css.parse(text).items : from.sheet(path).items } }]
   })
 }
 

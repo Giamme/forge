@@ -4,6 +4,7 @@
 import { html, live, nothing, render, repeat } from '../~kit/html.js'
 import { calledFrame } from '../doc/components.js'
 import { pageChanges } from '../doc/changes.js'
+import { shownIn } from '../doc/modes.js'
 import { FrameView } from './frame.js'
 
 const HOWS = [
@@ -45,7 +46,7 @@ export function compare(studio, { title, names, pairs, all = [], keys = () => no
     said.forEach((one, i) => {
       const { host, view } = sides[i]
       host.hidden = !one
-      if (one) view.draw(one.board, one.frame.file, { width: one.frame.width, height: one.frame.height, scheme: studio.scheme })
+      if (one) view.draw(one.board, one.frame.file, { width: one.frame.width, height: one.frame.height, ...shownIn(one.frame, studio) })
       if (one) Object.assign(host.style, { width: `calc(${one.frame.width}px * var(--scale))`, height: `calc(${one.frame.height}px * var(--scale))` })
     })
     const isOver = how === 'over' && said.every(Boolean)

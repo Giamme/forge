@@ -9,6 +9,7 @@ import { goalOf } from '../doc/goal.js'
 import { isStrict, looking, usersOf } from '../doc/health.js'
 import { nameIn } from '../doc/home.js'
 import { sheetsFor } from '../doc/links.js'
+import { shownIn } from '../doc/modes.js'
 import { notesOf } from '../doc/notes.js'
 import { askedOnly, askOnly } from '../doc/only.js'
 import { lasting } from '../doc/selector.js'
@@ -60,7 +61,7 @@ export class Pane {
     const view = frame.own ? (this.apart ??= spareView()) : this.studio.canvas.viewOf(frame.id)
     if (!view) return
     view.isHeld = true
-    const env = { width: frame.width, height: frame.height, scheme: this.studio.scheme }
+    const env = { width: frame.width, height: frame.height, ...shownIn(frame, this.studio) }
     if (frame.own) yield* view.drawing(board, frame.file, env)
     const { drawn, came } = view
     this.looked = { view, drawn, came }
@@ -115,8 +116,8 @@ export class Pane {
 
   // says is all that a frame shows itself by.
   says(frame) {
-    const { board, scheme } = this.studio
-    return [frame.file, frame.width, frame.height, scheme, board.text(frame.file), ...[...board.texts].filter(([path]) => path.endsWith('.css')).map(([, text]) => text), board.assets.length, board.frames.length].join('\u0000')
+    const { board } = this.studio
+    return [frame.file, frame.width, frame.height, JSON.stringify(shownIn(frame, this.studio)), board.text(frame.file), ...[...board.texts].filter(([path]) => path.endsWith('.css')).map(([, text]) => text), board.assets.length, board.frames.length].join('\u0000')
   }
 
   // check goes through the frames when there is nothing else to do, one at a time, and again through those

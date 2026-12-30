@@ -1,20 +1,28 @@
-// spread.js: the design system's components have copies on every board that uses it. Those on the board where a component is
-// changed follow as a part of that step (refreshAll of components.js). Those on the project's other boards follow here, once
-// the step is written, and are no step there: whoever takes the change back does so where it was made, and they follow again.
+// spread.js: the design system's components have copies on every board that uses it, and its tokens are named there. Those on
+// the board where something is changed follow as a part of that step (refreshAll of components.js, renameToken of tokens.js).
+// Those on the project's other boards follow here, once the step is written, and are no step there: whoever takes the change
+// back does so where it was made, and they follow again.
 import { Board, boardsOf, isShared, SHARED } from './board.js'
 import { catchUp, lostIn, markupOf, release } from './components.js'
 import { copiesOn, fileOf, rootOf } from './home.js'
 import { outer, Page, setAttr } from './markup.js'
+import { callMode } from './switching.js'
+import { callAnew, rawOf, readCss, replaceToken, writeOut } from './tokens.js'
 
 // onOthers does some work on each of the project's other boards that use the design system, as a change without a step: work
-// gets a draft. from is the board that it comes from. It answers what copies there had no place for any more, [{title, lost}], of
-// those boards alone where there is any: as lostIn lists it, or as work answers it.
-export async function onOthers(bridge, from, work) {
+// gets a draft. from is the board that it comes from. With the name of a step it is one there, for what they could not follow back. It
+// answers what copies there had no place for any more, [{title, lost}], of those boards alone where there is any: as lostIn lists
+// it, or as work answers it.
+export async function onOthers(bridge, from, work, step = null) {
   const told = []
   const others = (await boardsOf(bridge)).filter((one) => one.uses && one.name !== from && !one.broken)
   for (const { name, title } of others) {
     const board = new Board(bridge, name)
     await board.load((path) => !path.endsWith('comments.json'))
+    if (step) {
+      await board.change(step, 'person', work)
+      continue
+    }
     const draft = board.draft()
     const left = work(draft)
     const lost = Array.isArray(left) ? left : lostIn(draft)
@@ -82,3 +90,53 @@ function call(draft, { file, key }, name) {
   const page = draft.page(file)
   return draft.edit(file, setAttr(page.text, page.node(key), 'data-component', name))
 }
+
+// ---- the names of tokens
+
+const isOwn = (path) => !isShared(path)
+
+// followed is what became of the names in the design system's sheet of tokens: names is a Map(was -> now) of the tokens that are
+// called otherwise, gone are those that went, and modes, [{group, from, to, worn}], those that are called otherwise. A name
+// that went and one that came are one token where they stand in the same place and say the same.
+export function followed(was, now) {
+  const [before, after] = [was, now].map((text) => readCss(text ?? ''))
+  const [went, came] = [[before, after], [after, before]].map(([one, other]) => one.list.filter(({ name }) => !other.list.some((token) => token.name === name)))
+  const names = new Map()
+  const bare = (token, calls) => JSON.stringify(token.says.map(({ key, raw }) => [key, raw.replace(/--[\w-]+/g, (name) => calls.get(name) ?? name)]))
+  const places = ({ list }, { name }) => list.findIndex((token) => token.name === name)
+  for (let some = true; some; ) {
+    some = false
+    for (const token of went.filter(({ name }) => !names.has(name))) {
+      const like = came.filter((one) => ![...names.values()].includes(one.name) && bare(one, new Map()) === bare(token, names))
+      const [to] = like.sort((a, b) => Math.abs(places(after, a) - places(before, token)) - Math.abs(places(after, b) - places(before, token)))
+      if (to) (names.set(token.name, to.name), (some = true))
+    }
+  }
+  const modes = before.groups.flatMap(({ id, names: all }) => {
+    const other = after.groups.find((group) => group.id === id)?.names ?? []
+    const [lost, fresh] = [all.filter(({ name }) => !other.some((one) => one.name === name)), other.filter(({ name }) => !all.some((one) => one.name === name))]
+    return lost.length === 1 && fresh.length === 1 && lost[0].changes === fresh[0].changes ? [{ group: id, from: lost[0].name, to: fresh[0].name, worn: lost[0].worn }] : []
+  })
+  return { names, gone: went.filter(({ name }) => !names.has(name)), modes }
+}
+
+// spreadTokens has the other boards call the design system's tokens and their modes as it does by now. One that went leaves its
+// value where they used it. What a board says of a token itself goes along, or stays.
+export async function spreadTokens(bridge, from, was, now) {
+  if (was === null || now === null) return
+  const { names, gone, modes } = followed(was, now)
+  if (!names.size && !gone.length && !modes.length) return
+  const values = readCss(was)
+  await onOthers(bridge, from, (draft) => {
+    const own = new Set(draft.board.tokenSheets.filter(({ system }) => !system).flatMap(({ text }) => readCss(text).list.map(({ name }) => name)))
+    // Where the board has a token of its own by the new name, that is another one: what it used says itself then.
+    const isTaken = (name) => own.has(names.get(name)) && !own.has(name)
+    for (const token of [...gone, ...[...names.keys()].filter(isTaken).map((name) => values.list.find((one) => one.name === name))]) if (!own.has(token.name)) writeOut(draft, token.name, rawOf(token), isOwn)
+    callAnew(draft, new Map([...names].filter(([name]) => !isTaken(name))), isOwn)
+    for (const { group, from: called, to, worn } of modes) callMode(draft, group, called, to, worn, isOwn)
+  })
+}
+
+// replaceOnOthers has the other boards use a token of the design system in the place of another one. Nothing in the design system
+// says that this was done, so that they could follow it back: each has it as a step of its own.
+export const replaceOnOthers = (bridge, from, name, to, title) => onOthers(bridge, from, (draft) => replaceToken(draft, name, to, isOwn), title)

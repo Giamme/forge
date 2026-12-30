@@ -18,7 +18,7 @@ import { asBase, elsewhere, forEverySize, heavier, offTag, setWithin, tiers, wid
 export { selectorOf }
 
 // envOf is what the conditions of a page ask a drawn frame for.
-export const envOf = ({ port, width, height, scheme }) => ({ width, height, ...port, scheme })
+export const envOf = ({ port, width, height, scheme, modes }) => ({ width, height, ...port, scheme, modes })
 
 // matches says that a selector of a stylesheet finds an element of a drawn page.
 export const matches = finds
@@ -277,6 +277,7 @@ const WHOLES = {
   margin: SIDES.map((side) => `margin-${side}`),
   'border-radius': ['top-left', 'top-right', 'bottom-right', 'bottom-left'].map((corner) => `border-${corner}-radius`),
   gap: ['row-gap', 'column-gap'],
+  font: ['font-size', 'font-weight', 'line-height', 'font-family', 'font-style'],
   ...Object.fromEntries(['width', 'style', 'color'].map((part) => [`border-${part}`, SIDES.map((side) => `border-${side}-${part}`)])),
 }
 // together says what is the same all around in one word: padding: 8px, and not each side by itself.

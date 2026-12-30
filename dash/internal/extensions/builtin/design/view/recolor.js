@@ -7,7 +7,7 @@ import { hexed } from './fields.js'
 const FEW = 8 // colours shown before "more"
 
 const count = (n, one, more) => `${n} ${n === 1 ? one : more}`
-const named = (value) => /^var\(--([\w-]+)\)$/.exec(value)?.[1] ?? value
+const named = (value) => /^(?:\w+\()?var\(--([\w-]+)\)+$/.exec(value)?.[1] ?? value
 
 export class Recolor {
   constructor(pane) {
@@ -33,12 +33,12 @@ export class Recolor {
   // list is found once for a board as it is: while a colour moves, what it was stays the start of it.
   list(tops) {
     const { studio } = this
-    const { board, tokens, scheme } = studio
-    const said = `${board.turns} ${scheme} ${tops.map(({ frame, node }) => `${frame.id} ${node.key}`)}`
+    const { board, tokens, scheme, modes } = studio
+    const said = `${board.turns} ${JSON.stringify([scheme, modes])} ${tops.map(({ frame, node }) => `${frame.id} ${node.key}`)}`
     if (this.kept?.said !== said || this.kept.board !== board) {
       const views = Map.groupBy(tops, ({ frame }) => frame)
       const found = [...views].flatMap(([frame, all]) => colorsIn(all[0].view, all.map(({ node }) => node.key), tokens).map((one) => ({ ...one, frame })))
-      const list = [...Map.groupBy(found, ({ value }) => value)].map(([value, parts]) => ({ value, parts, n: parts.reduce((sum, { keys }) => sum + keys.length, 0) }))
+      const list = [...Map.groupBy(found, ({ is }) => is)].map(([is, parts]) => ({ value: parts.every(({ value }) => value === parts[0].value) ? parts[0].value : is, parts, n: parts.reduce((sum, { keys }) => sum + keys.length, 0) }))
       this.kept = { said, board, list: list.sort((a, b) => b.n - a.n) }
     }
     return this.kept.list

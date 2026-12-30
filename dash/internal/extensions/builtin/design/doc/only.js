@@ -31,7 +31,7 @@ export function strays(board, { css = '', styles = [], html = '' }, work) {
     if (!told.length) continue
     const [{ selector, name, whole }] = all
     const known = told.filter(({ how }) => how !== 'none').sort((a, b) => b.at - a.at)
-    const to = known.length ? known.reduce((text, { at, said, token }) => `${text.slice(0, at)}var(${token})${text.slice(at + said.length)}`, whole) : null
+    const to = known.length ? known.reduce((text, { at, said, use }) => text.slice(0, at) + use + text.slice(at + said.length), whole) : null
     values.push({ selector, name, was: whole, to, foreign: told.filter(({ how }) => how === 'none').map(({ said, token, says }) => ({ said, token, says })) })
   }
   const components = componentsOf(board)

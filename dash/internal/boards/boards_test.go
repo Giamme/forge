@@ -668,12 +668,12 @@ func TestPagesSectionsAndModesAreChecked(t *testing.T) {
 	    {"id": "start", "title": "Start", "x": -40, "y": -40, "width": 2000, "height": 1000, "note": "Where it begins"},
 	    {"id": "start", "title": "Start", "x": -40, "y": -40, "width": 2000, "height": 1000, "page": "nowhere"}],
 	  "frames": [
-	    {"id": "home", "title": "Home", "file": "frames/home.html", "x": 0, "y": 0, "width": 390, "height": 844, "modes": {"density": "compact", "brand": "acme", "scheme": "dark"},
+	    {"id": "home", "title": "Home", "file": "frames/home.html", "x": 0, "y": 0, "width": 390, "height": 844, "modes": {"density": "compact", "brand": "acme", "theme": "ocean", "scheme": "dark"},
 	     "source": {"url": "http://localhost:5173/", "route": "/", "state": "empty", "files": ["src/Home.tsx"], "export": "Home", "commit": "0a1b2c3", "hash": "x1", "at": "2026-12-30T10:00:00Z"}},
 	    {"id": "wide", "title": "Wide", "file": "frames/home.html", "x": 0, "y": 0, "width": 1280, "height": 844, "page": "parts"},
 	    {"id": "lost", "title": "Lost", "file": "frames/home.html", "x": 0, "y": 0, "width": 800, "height": 844, "page": "gone", "modes": {"density": "roomy"}},
 	    {"id": "same", "title": "Same", "file": "frames/home.html", "x": 0, "y": 0, "width": 700, "height": 844, "page": "flow"}]}`)
-	write(t, dir, "tokens.css", `:root { --gap: 8px } :root[data-density="compact"] { --gap: 4px } .acme { --gap: 5px } /* [data-density="roomy"] */`)
+	write(t, dir, "tokens.css", `:root { --gap: 8px } :root[data-density="compact"] { --gap: 4px } .acme { --gap: 5px } .theme-ocean { --gap: 6px } /* [data-density="roomy"] */`)
 	write(t, dir, "frames/home.html", `<link rel="stylesheet" href="../tokens.css">`)
 	write(t, dir, "imported/home.html", `<img src="https://example.com/a.png">`)
 	write(t, dir, "versions/first.json", `not JSON`)

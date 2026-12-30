@@ -20,6 +20,9 @@ import (
 // and takes from it
 //
 //	{forge: 'links'}               to show for a moment where its links are
+//	{forge: 'wear', words}         what the root of the page wears, [{name, value}]: a class or a data- attribute, as a
+//	                               script of the product sets one for the dark. A frame that is called "wears " and that
+//	                               list as JSON has it from its first picture on
 //	{forge: 'moves', all}          to leave the links that say how they go (data-motion and the like, or all of
 //	                               them) to the page around it: before it is told so, it follows them itself
 //	{forge: 'scroll', x, y}        to be scrolled that far

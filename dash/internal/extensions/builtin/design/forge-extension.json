@@ -1204,6 +1204,10 @@
             "description": "The board, by its name. Left out: the one the user has open, or the only one",
             "maxLength": 80
           },
+          "own": {
+            "type": "boolean",
+            "description": "true: what set says of a token of the design system holds on this board alone. Left out, it changes there, for every board"
+          },
           "set": {
             "type": "object",
             "description": "Tokens by name: {\"--accent\": \"#0f766e\", \"--paper\": {\"value\": \"#ffffff\", \"dark\": \"#101418\"}}",

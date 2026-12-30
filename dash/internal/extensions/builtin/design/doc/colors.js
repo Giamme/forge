@@ -2,6 +2,7 @@
 // written out, and another one in the place of one, wherever they say it and nowhere else.
 import { setAttribute } from './edit.js'
 import { value, walk } from './markup.js'
+import { alikeOf, inForm, seenBy, shadeOf } from './shade.js'
 import { ownIn, pageSays, rulesOf, said, setStyle } from './style.js'
 import { isColour, paints } from './tokens.js'
 
@@ -10,18 +11,26 @@ const NAMES = ['color', 'background-color', 'background-image', ...LINES.map((li
 const DRAWN = ['fill', 'stroke', 'stop-color'] // what the tag of a part of a drawing says
 
 // eachIn gives a value with what change makes of every colour in it. What is no colour of its own stays: an address, and the
-// words transparent and currentcolor.
-const PART = /url\((?:"[^"]*"|'[^']*'|[^)]*)\)|var\(\s*(--[\w-]+)\s*(?:,[^()]*)?\)|#[0-9a-f]{3,8}\b|\b(?:rgb|hsl)a?\([^()]*\)|\b(?:hwb|lab|lch|oklab|oklch)\([^()]*\)|(?<![\w.#-])[a-z]+(?![\w(.-])/gi
+// words transparent and currentcolor. A token of bare numbers is one with the function that it stands in: hsl(var(--ink) / 0.5).
+const BARE = String.raw`\b(?:rgb|hsl|hwb|lab|lch|oklab|oklch)a?\(\s*var\(\s*(--[\w-]+)\s*\)\s*(?:[/,]\s*([\d.]+%?)\s*)?\)`
+const PART = new RegExp(String.raw`url\((?:"[^"]*"|'[^']*'|[^)]*)\)|${BARE}|var\(\s*(--[\w-]+)\s*(?:,[^()]*)?\)|#[0-9a-f]{3,8}\b|\b(?:rgb|hsl)a?\([^()]*\)|\b(?:hwb|lab|lch|oklab|oklch|color)\([^()]*\)|(?<![\w.#-])[a-z]+(?![\w(.-])`, 'gi')
 const eachIn = (text, isToken, change) =>
-  text.replace(PART, (part, token) => ((token ? isToken(token) : !/^(url\(|transparent$|currentcolor$)/i.test(part) && isColour(part)) ? change(part) : part))
+  text.replace(PART, (part, bare, more, token) => {
+    const name = bare ?? token
+    return (name ? isToken(name) : !/^(url\(|transparent$|currentcolor$)/i.test(part) && isColour(part)) ? change(part, more) : part
+  })
 
-// plain is a colour in the one way it is listed: #FFF and #ffffff are one, and so is a token with what stands in for it.
+// plain is a colour in the one way it is listed: #FFF, #ffffff and white are one, and so is a token with what stands in for it.
 function plain(part) {
+  const bare = /^(\w+)\(\s*var\(\s*(--[\w-]+)/.exec(part)
+  if (bare) return `${bare[1].toLowerCase().replace(/a$/, '')}(var(${bare[2]}))`
   const token = /^var\(\s*(--[\w-]+)/.exec(part)?.[1]
-  const text = part.toLowerCase()
   if (token) return `var(${token})`
-  return /^#[0-9a-f]{3,4}$/.test(text) ? `#${[...text.slice(1)].map((one) => one + one).join('')}` : text
+  // In its own words, but for a hex or a name, which has one that is as good.
+  return /\(/.test(part) || !shadeOf(part) ? part.toLowerCase() : alikeOf(part)
 }
+// alike says that two of them are one colour, in whichever words.
+const alike = (part) => (/var\(/.test(part) ? plain(part) : alikeOf(part))
 
 // colorsIn lists the colours of some elements and of all that is in them, the most used first: {value, keys, uses}. Of several
 // rules the one that wins counts. A colour that the elements have from the box around them is among them, too.
@@ -35,9 +44,12 @@ export function colorsIn(view, tops, tokens) {
   const rules = new Map(tops.flatMap((key) => [...walk(page.node(key))]).flatMap((node) => (node.type === 'element' && view.el(node.key) ? [[node.key, rulesOf(view, node.key)]] : [])))
   const add = (text, use) =>
     eachIn(text, isToken, (part) => {
-      const is = plain(part)
-      if (!found.has(is)) found.set(is, [])
-      found.get(is).push({ ...use, says: text })
+      const is = alike(part)
+      if (!found.has(is)) found.set(is, { value: plain(part), uses: [] })
+      const one = found.get(is)
+      // In several ways of saying it, it is listed in the one that all know.
+      if (one.value !== plain(part)) one.value = is
+      one.uses.push({ ...use, says: text })
       return part
     })
   for (const [key, all] of rules) {
@@ -57,7 +69,7 @@ export function colorsIn(view, tops, tokens) {
     if (from) add(from, { key, name: 'color' })
   }
   return [...found]
-    .map(([is, uses]) => ({ value: is, uses, keys: [...new Set(uses.map(({ key }) => key))], view, rules, within, isToken }))
+    .map(([is, { value: shown, uses }]) => ({ value: shown, is, uses, keys: [...new Set(uses.map(({ key }) => key))], view, rules, within, isToken }))
     .sort((a, b) => b.keys.length - a.keys.length)
 }
 
@@ -83,9 +95,9 @@ function writes(view, rules, node) {
 }
 
 // recolor has another colour stand wherever one of colorsIn's is said. A rule that finds nothing else on its page says it
-// itself; where one is shared with others, the elements do.
-export function recolor(draft, { value: from, uses, view, rules, within, isToken }, to) {
-  const other = (text) => eachIn(text, isToken, (part) => (plain(part) === from ? to : part))
+// itself; where one is shared with others, the elements do. A colour picked by eye is said in the form that was there.
+export function recolor(draft, { is, uses, view, rules, within, isToken }, to) {
+  const other = (text) => eachIn(text, isToken, (part, more) => (alike(part) !== is ? part : more ? seenBy(to, more.endsWith('%') ? parseFloat(more) / 100 : Number(more)) : inForm(to, part)))
   const done = new Set()
   const alone = new Map()
   for (const { key, name, says, entry, decl, isDrawn } of uses) {

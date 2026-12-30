@@ -6,6 +6,7 @@ import { contractOf } from '../doc/contract.js'
 import { calledGuise, calledProp, each, isPlain, isTurn, isWorn, named, propertyFor, sameGuise } from '../doc/guise.js'
 import { componentOf, copiesOf, nameIn } from '../doc/home.js'
 import { value } from '../doc/markup.js'
+import { shownIn } from '../doc/modes.js'
 import { canRename, dropVariant, guisesOf, makeVariant, renameVariant, variantsOf } from '../doc/variants.js'
 import { aboutParts, innerPart } from './about.js'
 import { edit, follow, goBack, leave, pickCopies, wayBack } from './copies.js'
@@ -78,7 +79,7 @@ function seenAs(studio, name) {
 
 // gallery shows a component as each of its variants. The one that is pressed shows on the board, and a change is for that one.
 function gallery(studio, name, frame, { part }) {
-  const { board, scheme, readOnly } = studio
+  const { board, readOnly } = studio
   const one = componentOf(board, name)
   const now = isPlain(studio.guiseOf(one.file)) ? null : studio.guise
   const made = guisesOf(board, name)
@@ -93,7 +94,7 @@ function gallery(studio, name, frame, { part }) {
     const n = guise ? wearers(studio, name, guise).length : 0
     const on = guise ? !!now && sameGuise(guise, now) : !now
     return html`<button type="button" class="fd-card" aria-pressed=${on} data-tip=${title} aria-label=${n ? `${title}, ${n} on the board` : title} @click=${(event) => see(event, guise)} @contextmenu=${(event) => (event.preventDefault(), event.stopPropagation(), guise && studio.bridge.menu(event, entries(studio, name, guise)))}>
-      <design-view .what=${{ board, file: one.file, width: frame.width, height: frame.height, scheme, key: one.node.key, guise: guise && { name, attributes: guise.attributes, words: guise.words } }}></design-view>
+      <design-view .what=${{ board, file: one.file, width: frame.width, height: frame.height, ...shownIn(frame, studio), key: one.node.key, guise: guise && { name, attributes: guise.attributes, words: guise.words } }}></design-view>
       <span class="fd-caption"><b>${title}</b>${n ? html`<small>${n}</small>` : nothing}</span>
     </button>`
   }
