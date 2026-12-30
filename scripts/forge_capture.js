@@ -17,6 +17,7 @@
 //   finish(work)       takes out the wrappers that do nothing, mends what looks otherwise, and writes HTML and CSS
 //   off(live)          what does not stand where it stood in the live page
 //   differ(a, b)       the share of the pixels of two pictures that differ
+//   stitch(...)        pictures that lie one under the other, as one
 //   smaller(...)       a picture again, with fewer pixels
 (() => {
   // --- selectors and values ------------------------------------------------------------------------------------------
@@ -689,7 +690,7 @@
 
   // --- the page's elements -------------------------------------------------------------------------------------------
 
-  const TALLEST = 16000      // pixels: what a browser can take a picture of
+  const TALLEST = 20000      // pixels: as high as a frame of a board can be
   const OVER = '2147483001'
   const NOW = ['hover', 'focus', 'focus-visible', 'focus-within', 'active', 'target', 'popover-open', 'modal', 'indeterminate', 'user-invalid', 'user-valid', 'autofill']
   const is = (el, selector) => { try { return el.matches(selector) } catch { return false } }
@@ -1030,7 +1031,7 @@
     const fixed = covered || [wide, document.body].some((el) => /hidden|clip/.test(getComputedStyle(el).overflowY) && el.clientHeight <= innerHeight + 1)
     const story = given.fit && !fixed ? document.querySelector('#storybook-root, #root') : null, box = story?.getBoundingClientRect()
     const height = story && !/flex|grid/.test(getComputedStyle(document.body).display) ? Math.min(TALLEST, Math.max(16, Math.ceil(box.bottom + scrollY + Math.max(8, box.left)))) : fixed ? innerHeight : Math.max(innerHeight, Math.min(TALLEST, scroll.scrollHeight))
-    if (scroll.scrollHeight > TALLEST && !fixed) problems.push(`it is ${scroll.scrollHeight} px high: its picture ends after ${TALLEST}`)
+    if (scroll.scrollHeight > TALLEST && !fixed) problems.push(`it is ${scroll.scrollHeight} px high: a frame shows the first ${TALLEST}`)
     const faces = [...document.fonts].filter((one) => one.status === 'loaded')
     const plainName = (name) => name.replace(/^["']|["']$/g, '').toLowerCase()
     const known = new Set()
@@ -1601,6 +1602,15 @@
     for (let i = 0; i < x.length; i += 4) if (Math.abs(x[i] - y[i]) + Math.abs(x[i + 1] - y[i + 1]) + Math.abs(x[i + 2] - y[i + 2]) > 48) other += 1
     return other / whole
   }
+  // Pictures of one page, one under the other, as one.
+  const stitch = async (addresses, w, h) => {
+    const canvas = document.createElement('canvas'), pen = canvas.getContext('2d')
+    canvas.width = w
+    canvas.height = h
+    let y = 0
+    for (const image of await Promise.all(addresses.map(pictured))) { pen.drawImage(image, 0, y); y += image.height }
+    return canvas.toDataURL('image/png')
+  }
   const smaller = async (address, most) => {
     const image = await pictured(address)
     let side = Math.min(1, 2400 / Math.max(image.width, image.height))
@@ -1611,5 +1621,5 @@
     return null
   }
 
-  return { begin, blob, fill, only, bar, says, facts, roll, top, rest, face, dark, wear, gather, dress, undress, needs, ready, take, hints, told, ways, finish, off, differ, smaller, hovered, numbered: (n) => numbered(n)?.outerHTML }
+  return { begin, blob, fill, only, bar, says, facts, roll, top, rest, face, dark, wear, gather, dress, undress, needs, ready, take, hints, told, ways, finish, off, differ, stitch, smaller, hovered, numbered: (n) => numbered(n)?.outerHTML }
 })()

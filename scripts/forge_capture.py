@@ -775,7 +775,7 @@ class Capture:
                     self.problem(f'the stylesheet {address} could not be read')
             took = page.run('take', given, seconds=180)
             tall = took['height']
-            live = page.shot(page.width, tall)
+            live = self.whole_picture(page, tall)
             names = self.drawn(page, took)
         except Silent:                                # this window is thrown away
             gone = True
@@ -891,6 +891,17 @@ class Capture:
             self.bench = Bench(self.apart or self.browser, self.shelf.url, width, height)
         self.bench.open(path)
 
+    def whole_picture(self, page, height: int) -> bytes:
+        """The picture of a page from its top on. A browser draws 16384 pixels at once, and then begins again."""
+        if height <= 16000:
+            return page.shot(page.width, height)
+        parts = [f'/.part{y}.png' for y in range(0, height, 8000)]
+        for y, name in zip(range(0, height, 8000), parts):
+            self.shelf.more[name] = page.shot(page.width, min(8000, height - y), 0, y)
+        if page is not self.bench:
+            self.on_bench('/.blank.html', page.width, page.height)
+        return base64.b64decode(self.bench.run('stitch', parts, page.width, height, seconds=60).partition(',')[2])
+
     def together(self, screen: dict, marker: str, took: dict, names: dict, live: bytes, page, scheme: str) -> dict:
         """Write the view, look at what was written, and say how much of it is as it was."""
         def filled(text: str) -> str:
@@ -923,7 +934,7 @@ class Capture:
             self.bench.call('Emulation.setEmulatedMedia', dict(features=[dict(name='prefers-color-scheme', value=scheme)]))
             self.bench.settle()
             told = self.bench.run('off', dict(rows=took['rows'], values=took['values']))
-            self.shelf.more['/.mine.png'] = self.bench.shot(page.width, took['height'])
+            self.shelf.more['/.mine.png'] = self.whole_picture(self.bench, took['height'])
             found.update(mine=self.shelf.more['/.mine.png'], off=told['off'], all=told['all'], first=told['first'], differ=self.bench.run('differ', '/.live.png', '/.mine.png'))
             if best is None or (found['off'], found['differ']) < (best['off'], best['differ']):
                 best = found

@@ -186,12 +186,14 @@ class Wire:
                     return text.decode('utf-8', 'replace')
 
 
-# A window of its own, with nothing of the person's: a new empty profile, no sync, no keychain, nothing fetched for itself.
+# A window of its own, with nothing of the person's: a new empty profile, no sync, no keychain, nothing fetched for itself. A window
+# that lies behind another one gets as much of the computer as the one in front: else it stands almost still where much is going on.
 FLAGS = ('--headless=new', '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--mute-audio',
          '--disable-background-networking', '--disable-component-update', '--disable-default-apps', '--disable-sync',
          '--disable-extensions', '--disable-features=Translate,MediaRouter,OptimizationHints', '--disable-popup-blocking',
          '--hide-scrollbars', '--metrics-recording-only', '--password-store=basic', '--use-mock-keychain',
-         '--enable-unsafe-swiftshader')
+         '--enable-unsafe-swiftshader', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
+         '--disable-background-timer-throttling')
 
 
 def place():
