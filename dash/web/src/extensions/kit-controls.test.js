@@ -140,6 +140,13 @@ describe('a colour field', () => {
     expect(input.value).toBe('accent')
   })
 
+  it('names a token that holds the numbers of a colour, where a function stands around it', () => {
+    const color = colored(['--accent'])
+    color.swatches = [{ value: 'hsl(var(--bare))', title: 'bare', token: '--bare' }]
+    color.value = 'hsl(var(--bare))'
+    expect(input.value).toBe('bare')
+  })
+
   it('lists the tokens with their names, and finds one where they are many', () => {
     const many = Array.from({ length: 9 }, (_, n) => `--gray-${n + 1}`)
     const color = colored(['--accent', ...many])

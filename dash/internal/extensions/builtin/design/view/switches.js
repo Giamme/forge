@@ -98,6 +98,7 @@ export function framePart(pane, frames) {
       const options = [{ value: '', title: 'As the canvas' }, ...[...new Set([...names, ...(value ? [value] : [])])].map((name) => ({ value: name, title: calledMode(name) }))]
       return html`<label class="mode-row fd-wide"><span>${title}</span><fd-select label=${title} placeholder="Mixed" ?disabled=${readOnly} .options=${options} .value=${live(value)} @change=${({ detail }) => studio.attempt(() => studio.act(detail.value ? `Show ${calledMode(detail.value)}` : `${title} as the canvas`, (draft) => setMode(draft, ids, id, detail.value || null)))}></fd-select></label>`
     })}</div>`,
-    { shut: 'modes' },
+    // The light and the dark alone are for few frames.
+    { shut: tokens.groups.length || frames.some(({ modes }) => modes) ? null : 'modes' },
   )
 }

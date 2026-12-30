@@ -899,7 +899,7 @@ define(
           const read = /^[0-9a-f]{3,8}$/i.test(text) ? `#${text}` : text
           if (text === '' && this.hasAttribute('clearable')) this.set(null, 'change')
           else if (token) this.set(token.value, 'change', { token: token.token })
-          else if (/^var\(--/.test(read) ? this.knows(read) : rgba(read)) this.set(read, 'change')
+          else if (/^var\(--/.test(read) ? this.knows(read) : rgba(read) && this.knows(read)) this.set(read, 'change')
           else this.draw(true)
           return undefined
         }
@@ -962,7 +962,7 @@ define(
       const value = this.value
       if (!value) return ''
       const token = this.swatches.find((s) => s.value === value || s.token === value)
-      if (token?.title && value.startsWith('var(')) return token.title
+      if (token?.title && value.includes('var(')) return token.title
       return value.startsWith('#') ? value.slice(1).toUpperCase() : value
     }
     draw(force) {

@@ -129,7 +129,7 @@ export class Tokens {
           <fd-segmented label="Which values" .options=${[{ value: 'light', title: 'Light values', icon: 'sun' }, { value: 'dark', title: 'Dark values', icon: 'moon' }]} .value=${live(scheme)} @change=${({ detail }) => ((studio.scheme = detail.value), studio.draw())}></fd-segmented>
           <button type="button" class="fd-tool" aria-label="Bring in, copy and more" data-tip="Bring in, copy and more" @click=${(event) => this.more(event.currentTarget, isOn)}><fd-icon name="ellipsis" size="15"></fd-icon></button>
         </div>
-        ${tokens.groups.length ? html`<div class="modes">${tokens.groups.map((group) => modeRow(studio, group))}${this.isOnly && isOn ? html`<button type="button" class="more" @click=${() => ((this.isOnly = false), studio.draw())}>Only what it changes: show all</button>` : nothing}</div>` : nothing}
+        ${tokens.groups.length ? html`<div class="modes">${tokens.groups.map((group) => modeRow(studio, group))}${Object.keys(studio.modes).length ? html`<p class="fd-caption">What you set now is of ${Object.values(studio.modes).map(calledMode).join(' or ')}.</p>` : nothing}${this.isOnly && isOn ? html`<button type="button" class="more" @click=${() => ((this.isOnly = false), studio.draw())}>Only what it changes: show all</button>` : nothing}</div>` : nothing}
         <div class="fd-scroll">
           ${isTheme ? html`<div class="said"><p class="fd-caption">Some stand in an @theme, which only Tailwind reads: a page by itself does not have them.</p><button type="button" class="fd-key" data-size="small" ?disabled=${readOnly} @click=${() => studio.attempt(() => studio.act('Say the tokens for every page', (draft) => tokens.sheets.filter(({ system }) => !system).forEach(({ path }) => asRoot(draft, path))))}>Write them as :root</button></div>` : nothing}
           ${shown.map((kind) => this.kind(kind, uses))}
@@ -215,7 +215,7 @@ export class Tokens {
     const { soft, own } = this.looks(token)
     const size = resolve(tokens, style.size, look)
     return html`<div class="token-row style" data-token=${token.name} ?data-soft=${soft} ?data-own=${own} ?data-system=${token.system} @contextmenu=${(event) => (event.preventDefault(), event.stopPropagation(), this.menu(event, token, uses))}>
-      ${this.what(token, html`<span class="speaks" style=${speaks(tokens, style, look, `clamp(12px, ${size}, 24px)`)}>${style.title}</span>`)}${this.tail(token, uses)}<small class="size">${size}${style.line ? ` / ${resolve(tokens, style.line, look)}` : ''}</small>
+      ${this.what(token, html`<span class="speaks" style=${speaks(tokens, style, look, `clamp(12px, ${size}, 24px)`)}>${style.title}</span>`)}${this.tail(token, uses)}<small class="set">${size}${style.line ? ` / ${resolve(tokens, style.line, look)}` : ''}</small>
     </div>`
   }
 

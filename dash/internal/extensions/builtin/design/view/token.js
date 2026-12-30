@@ -33,7 +33,11 @@ export class TokenSheet {
     this.to = ''
     this.kept = null
     this.draw()
-    this.popover.open(anchor, { side: 'right', gap: 12 })
+    const { popover } = this
+    popover.open(anchor, { side: 'right', gap: 12 })
+    // Beside the whole pane: the value of the token stays in sight.
+    const edge = anchor.closest?.('.fd-pane')?.getBoundingClientRect().right ?? 0
+    popover.style.left = `${Math.max(parseFloat(popover.style.left), Math.min(edge + 8, innerWidth - popover.offsetWidth - 6))}px`
   }
 
   // draw shows it as the board has it by now; one that went closes it.

@@ -92,9 +92,11 @@ function preview(tokens, said, draw) {
       else off.add(name)
     draw()
   }
-  const swatch = (value) => {
-    const shows = value === null ? '' : resolve(both, value)
-    return CSS.supports('color', shows) ? html`<i class="swatch" style="--of: ${shows}"></i>` : nothing
+  // fn is the function that the numbers of a colour stand in, where the board has them so.
+  const swatch = (value, fn = null) => {
+    const said = value === null ? '' : resolve(both, value)
+    const shows = fn && !CSS.supports('color', said) ? `${fn}(${said})` : said
+    return !/var\(/.test(shows) && CSS.supports('color', shows) ? html`<i class="swatch" style="--of: ${shows}"></i>` : nothing
   }
   const row = ({ token, was, modes, why, state }) => {
     const value = token.value ?? Object.values(token.modes)[0]
@@ -102,8 +104,8 @@ function preview(tokens, said, draw) {
     return html`<label class="coming" ?data-off=${off.has(token.name)}>
       <input type="checkbox" .checked=${live(!off.has(token.name))} @change=${(event) => turn([token.name], event.target.checked)} />
       <b>${token.name.slice(2)}</b>
-      <span>${was && isValue ? html`${swatch(was.value)}<s>${was.value}</s><fd-icon name="arrow-right" size="11"></fd-icon>` : nothing}${isValue ? html`${swatch(value)}${value}` : token.about && !modes.length ? token.about : nothing}${(state === 'new' ? Object.keys(token.modes) : modes).map((key) => html`<em>${key.split('&').map((word) => calledMode(word.split('=').at(-1))).join(', ')} ${swatch(token.modes[key])}${token.modes[key]}</em>`)}</span>
-      ${why ? html`<small>It clashes: ${why}.</small>` : nothing}
+      <span>${was && isValue ? html`${swatch(was.value, was.fn)}<s>${was.value}</s><fd-icon name="arrow-right" size="11"></fd-icon>` : nothing}${isValue ? html`${swatch(value, was?.fn)}${value}` : token.about && !modes.length ? token.about : nothing}${(state === 'new' ? Object.keys(token.modes) : modes).map((key) => html`<em>${key.split('&').map((word) => calledMode(word.split('=').at(-1))).join(', ')} ${swatch(token.modes[key], was?.fn)}${token.modes[key]}</em>`)}</span>
+      ${why ? html`<small>${why.replace(/^./, (first) => first.toUpperCase())}.</small>` : nothing}
     </label>`
   }
   return html`<div class="preview">
@@ -147,7 +149,7 @@ export function giveTokens(studio) {
       return html`<div class="gives" role="radiogroup" aria-label="As what">${GIVES.map(({ id, title, about }) => html`<label><input type="radio" name="form" value=${id} .checked=${live(id === said.form)} @change=${() => change({ form: id, at: 0 })} /><b>${title}</b><small>${about}</small></label>`)}</div>
         ${said.form === 'design' ? html`<div class="was"><button type="button" class="fd-key" data-size="small" @click=${() => askFiles('.md', (list) => studio.attempt(async () => change({ was: (await textsOf(list))[0].text })), { multiple: false })}>Bring one up to date</button>${said.was === null ? html`<span class="fd-caption">Choose the DESIGN.md that you have: only its values change, no word of its text.</span>` : html`<span class="fd-caption">${[changed?.length && `${count(changed.length, 'value')} changed`, added?.length && `${added.length} new`, gone?.length && `${count(gone.length, 'name')} that the board does not have stay: ${gone.slice(0, 4).join(', ')}`].filter(Boolean).join(', ') || 'It says what the board says already'}.</span><button type="button" class="more" @click=${() => change({ was: null })}>Write a new one</button>`}</div>` : nothing}
         ${said.error ? html`<p class="fd-caption" role="alert" data-lamp="red">${said.error}</p>` : nothing}
-        ${files.length > 1 ? html`<fd-segmented label="Which file" .options=${files.map(({ name }, i) => ({ value: String(i), title: name }))} .value=${live(String(said.at))} @change=${({ detail }) => ((said.at = Number(detail.value)), sheet.draw())}></fd-segmented>` : nothing}
+        ${files.length > 1 ? html`<fd-select label="Which file" .options=${files.map(({ name }, i) => ({ value: String(i), title: name }))} .value=${live(String(said.at))} @change=${({ detail }) => ((said.at = Number(detail.value)), sheet.draw())}></fd-select>` : nothing}
         <pre class="code" tabindex="0" aria-label="What it says">${files[said.at]?.text ?? ''}</pre>
         ${left?.length ? html`<p class="fd-caption">It has no word for ${left.slice(0, 6).map((name) => name.slice(2)).join(', ')}${left.length > 6 ? ` and ${left.length - 6} more` : ''}${said.form === 'figma' ? ': they are left out' : ', which only Design reads again'}.</p>` : nothing}`
     },

@@ -1713,10 +1713,13 @@ design-view {
 .token-row:is(:hover, :focus-within) > .fd-tool {
   opacity: 1;
 }
-.token-row > .size {
+.token-row > .set {
+  overflow: hidden;
   color: var(--fd-muted);
   font: 11px / 1.3 var(--fd-font-mono);
   text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .token-row.style {
   min-height: 36px;

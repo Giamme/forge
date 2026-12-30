@@ -104,7 +104,7 @@ export function compare(now, coming) {
     const lost = [...new Set(values.flatMap((value) => namesIn(value.replace(/var\(\s*--[\w-]+\s*,/g, '('))))].filter((name) => !theirs.has(name) && !byName.has(name))
     const said = (key) => (key === 'dark' || key === 'light' ? was?.[key] : was?.modes[key]) ?? null
     const modes = Object.keys(token.modes).filter((key) => !isSame(token.modes[key], said(key)) && !(said(key) === null && isSame(token.modes[key], token.value ?? was?.value ?? null)))
-    const is = (state, why = null) => ({ token, state, was: was && { value: was.value, about: was.about }, modes, why })
+    const is = (state, why = null) => ({ token, state, was: was && { value: was.value, about: was.about, fn: was.fn ?? null }, modes, why })
     if (isRound(token.name)) return is('clash', 'it would be made of itself')
     if (lost.length) return is('clash', `it is made of ${lost.join(' and ')}, which ${lost.length === 1 ? 'is' : 'are'} not there`)
     if (!was) return is('new')
