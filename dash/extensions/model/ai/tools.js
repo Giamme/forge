@@ -61,9 +61,10 @@ export function toolsOf(desk, { picture, starter, shown }) {
   // model: then the desk knows afterwards what was seen in it (bench.sheets), so that probe can be asked about a dot of it.
   // how.told hears what else there is to say of the pictures (look.js).
   async function taken(bench, scene, shots, how) {
-    const { painter, builder, pictures } = bench
+    const { painter, builder, pictures, coats } = bench
     if (!painter) return null
     await pictures.ready(scene)
+    await coats.ready(scene)
     const made = pictured({ painter, builder, pictures }, scene, shots, how)
     how?.told?.(made)
     if (how?.of) bench.sheets.set(bench.by, { folder: how.of, tiles: made.tiles, plane: how.plane ?? null })
@@ -112,13 +113,13 @@ export function toolsOf(desk, { picture, starter, shown }) {
 
   // ---- new models
 
-  // begun is what a new model begins as: { scene, left }: a starter, another model, the parts of a 3D file, or nothing.
-  // left is what of a file does not come along.
-  async function begun(bench, from) {
+  // begun is what a new model begins as: { scene, left, files }: a starter, another model, the parts of a 3D file, or nothing.
+  // left is what of a file does not come along, and files are the pictures of its materials, which go into the folder `into`.
+  async function begun(bench, from, into) {
     if (from === undefined) return { scene: EMPTY }
     const id = String(from).trim().toLowerCase()
     if (STARTERS.some((one) => one.id === id)) return { scene: await starter(id) }
-    if (FILES.some((kind) => id.endsWith(`.${kind}`))) return modelFrom(bench.shelf, bench.file(from, FILES))
+    if (FILES.some((kind) => id.endsWith(`.${kind}`))) return modelFrom(bench.shelf, bench.file(from, FILES), into)
     const { scene } = await bench.doc(from, { reads: true })
     return { scene }
   }
@@ -242,17 +243,18 @@ export function toolsOf(desk, { picture, starter, shown }) {
 
     create({ name, title, about, objects = [], materials, clips, world, from, replace = false, look = true }, call) {
       return desk.on(call, async (bench) => {
-        const { scene: base, left } = await begun(bench, from)
         const there = replace ? bench.library.find(name) : null
+        const { scene: base, left, files = [] } = await begun(bench, from, there?.path ?? acts.NEW)
         const made = take(edit.worded(base, { title, ...(about === undefined ? {} : { about }) }), { objects, materials, clips }, { strict: true })
         const scene = world ? edit.changeWorld(made.scene, world) : made.scene
         if (there) {
           const doc = await bench.doc(there.path, { broken: true })
           if (doc.problem) {
+            if (files.length) await bench.act((on, by) => acts.put(on, files, by, `Pictures of ${there.name}`))
             await bench.act((on, by) => acts.rewrite(on, there.path, scene, by, `Write ${there.name} anew`))
             await doc.follow()
-          } else await doc.change(`Write ${there.name} anew`, bench.by, () => acts.titled(scene, there.path))
-        } else bench.last.set(bench.by, await bench.act((on, by) => acts.create(on, name, scene, by)))
+          } else await doc.change(`Write ${there.name} anew`, bench.by, () => acts.titled(scene, there.path), { files })
+        } else bench.last.set(bench.by, await bench.act((on, by) => acts.create(on, name, scene, by, undefined, files)))
         const doc = await bench.doc(there?.path ?? bench.last.get(bench.by))
         bench.tell(there ? `Write ${doc.name} anew` : `New model: ${doc.name}`, { path: doc.folder, show: true })
         const head = there ? `${doc.name} is written anew. undo brings back what was there.` : `${doc.path} is there now.${slugOf(name) !== doc.name ? ` There was a model of that name: this one is ${doc.name}. replace true writes over one.` : ''}`
@@ -362,6 +364,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
         const [name] = known(doc.scene, [object])
         const notes = []
         let came = []
+        const files = []
         const done = await bench.change(doc, `Take ${name} apart`, async (scene) => {
           const { object: one } = find(scene, name)
           if (one.repeat || one.mirror) {
@@ -370,7 +373,8 @@ export function toolsOf(desk, { picture, starter, shown }) {
             return made.scene
           }
           if (one.shape === 'file') {
-            const made = await unpack(bench.shelf, scene, name)
+            const made = await unpack(bench.shelf, scene, name, doc.folder)
+            files.push(...made.files)
             came = made.names
             notes.push(...apartSay(name, made))
             return made.scene
@@ -378,7 +382,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
           const made = edit.ungroup(scene, name)
           came = made.names
           return made.scene
-        }, { names: () => came }) // prettier-ignore
+        }, { names: () => came, files }) // prettier-ignore
         return tell(bench, doc, done, { head: [`${name} is taken apart: ${listed(came)}.`, ...notes], look })
       })
     },
@@ -573,14 +577,16 @@ export function toolsOf(desk, { picture, starter, shown }) {
         }
         if (position) brought.objects = brought.objects.length === 1 ? [{ ...brought.objects[0], position }] : [{ name: label, position, children: brought.objects }]
         let made
+        const files = []
         const done = await bench.change(doc, `Bring in ${path ? baseOf(path) : label}`, async (scene) => {
           made = take(scene, brought, { where: { into: into ? known(scene, [into])[0] : null } })
           if (!opens) return made.scene
           const [{ name: own }] = made.objects
-          const parted = await unpack(bench.shelf, made.scene, own)
+          const parted = await unpack(bench.shelf, made.scene, own, doc.folder)
+          files.push(...parted.files)
           notes.push(...apartSay(own, parted))
           return parted.scene
-        }, { names: () => made.objects.map((one) => one.name) }) // prettier-ignore
+        }, { names: () => made.objects.map((one) => one.name), files }) // prettier-ignore
         return tell(bench, doc, done, { head: [...notes, ...takenSay(made)], look })
       })
     },
@@ -603,6 +609,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
         let what
         if (as === 'glb') {
           const pictures = await picturesOf(scene, (one) => bench.library.bytes(one))
+          await bench.coats.packed(scene)
           bytes = glbOf(scene, bench.builder, { title, pictures, stamp: stampFor(text, folder) })
           what = `a binary glTF 2.0 that browsers, game engines and other modellers open, with its objects by name${clips.length ? ` and ${clips.length === 1 ? 'the clip' : 'the clips'} ${listed(clips)}` : ''}`
         } else if (as === 'stl') {
@@ -612,6 +619,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
           const [wide, high] = [width ?? 480, height ?? 360]
           if (Math.max(wide, high) > WIDEST) throw new Error(`A picture that moves is at most ${WIDEST} pixels wide and high.`)
           await bench.pictures.ready(scene)
+          await bench.coats.ready(scene)
           bytes = (await filmed(bench, scene, { clip: moves, from: from().view, width: wide, height: high, clear, room: roomFor(scene.world) })).data
           const moments = momentsOf(moves && scene.clips[moves])
           const others = clip === undefined && !round ? clips.slice(1) : []

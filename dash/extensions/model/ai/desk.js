@@ -12,6 +12,7 @@ import { Bench as Joins } from '../geo/bench.js'
 import { Builder, placed } from '../geo/build.js'
 import { sceneOf } from '../in/apart.js'
 import { Shelf } from '../in/files.js'
+import { Coats, Hands } from '../paint/coats.js'
 import { Painter } from '../view/painter.js'
 import { Pictures } from '../view/pictures.js'
 import { Space } from './place.js'
@@ -40,6 +41,8 @@ export class Bench {
     this.shelf = new Shelf((path) => this.library.bytes(path), () => worker('./in/worker.js', { name: 'files' }), () => this.files)
     this.builder = new Builder({ join: (tree, scene) => this.joins.join(tree, scene.materials), load: (...of) => this.shelf.load(...of), make: (name, order) => this.joins.make(name, order) })
     this.pictures = new Pictures((path) => this.library.bytes(path), () => {})
+    this.hands = new Hands(() => worker('./paint/worker.js', { name: 'paint' }))
+    this.coats = new Coats(this.builder, { bytesOf: (path) => this.library.bytes(path), make: this.hands.make })
     this.last = new Map() // who -> the model they worked on last
     this.sheets = new Map() // who -> what the last picture they got was of: { folder, tiles, plane }, see look.js
     this.checked = null // { scene, found }: what the check said last
@@ -49,6 +52,7 @@ export class Bench {
     const { library, steps } = this
     // What the last call had to do with stays at hand as far as this one may have to as well.
     this.builder.begin()
+    this.coats.begin()
     this.pictures.keep(this.files)
     this.call = call
     this.by = call.by || 'An AI'
@@ -62,6 +66,7 @@ export class Bench {
   forget(paths) {
     if (this.shelf.forget(paths)) this.builder.forget()
     this.pictures.forget(paths)
+    this.coats.forget(paths)
   }
 
   // painter takes the pictures; null where the window has no WebGL.
@@ -78,6 +83,8 @@ export class Bench {
 
   dispose() {
     this.joins.dispose()
+    this.hands.dispose()
+    this.coats.clear()
     this.pictures.clear()
     this.brush?.dispose()
     this.brush = undefined
@@ -122,6 +129,18 @@ export class Bench {
   made(scene) {
     this.scene = scene
     return Promise.all([this.builder.ready(scene), this.pictures.ready(scene)])
+  }
+
+  // seen waits for the textures as well, which only a picture and a file need.
+  async seen(scene) {
+    await this.made(scene)
+    await this.coats.ready(scene)
+  }
+
+  // missing are the pictures and the textures that a scene goes without.
+  missing = (scene) => {
+    const pictures = this.pictures.missing(scene)
+    return [...pictures, ...this.coats.missing(scene).filter(({ why }) => !pictures.some((one) => one.why === why)).map((one) => ({ ...one, object: true }))]
   }
 
   // files are those that the scene at hand names.
@@ -175,7 +194,7 @@ export class Bench {
 
   // found is what the check says of a scene.
   found(scene) {
-    if (this.checked?.scene !== scene) this.checked = { scene, found: check(scene, this.builder, this.pictures.missing(scene)) }
+    if (this.checked?.scene !== scene) this.checked = { scene, found: check(scene, this.builder, this.missing(scene)) }
     return this.checked.found
   }
 
@@ -183,12 +202,14 @@ export class Bench {
 
   // change makes a change of a model as one step: work gets the scene and gives another. What comes of it is
   // { names, fresh }: the objects it is about, and what the check says now that it did not say before; or null when
-  // nothing changed. names(scene) says which objects those are.
-  async change(doc, title, work, { names = () => [], clip: moves = null } = {}) {
+  // nothing changed. names(scene) says which objects those are. files are those that the scene is made of besides, as
+  // [path, bytes]: work may add to them.
+  async change(doc, title, work, { names = () => [], clip: moves = null, files = [] } = {}) {
     const before = doc.scene
     const said = this.found(before)
-    const step = await doc.change(clip(title, 80), this.by, work)
+    const step = await doc.change(clip(title, 80), this.by, work, { files })
     if (!step) return null
+    if (files.length) await this.library.load()
     await this.made(doc.scene)
     const about = names(doc.scene)
     this.tell(title, { path: doc.folder, names: about, clip: moves })

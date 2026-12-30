@@ -14,7 +14,8 @@
 //   told     what each change that was done to it said of itself (told.js)
 //
 // A mesh is { positions, normals, uvs, index, runs, from }: flat arrays, three corners a triangle, runs of triangles
-// { start, count, material } that are made of one material each, and for each corner the point of the body it came from.
+// { start, count, material } that are made of one material each, and for each corner the point of the body it came from,
+// and for each triangle its face.
 import earcut from '../vendor/earcut.js'
 import { RAD, boxOf, cross, distance, dot, length, sub, unit } from './vec.js'
 
@@ -341,14 +342,19 @@ export function finish(of, material = null, rest = of) {
   faces.forEach((face, f) => {
     if (length(still[f]) < 1e-14) return // a face with no area draws nothing
     const look = of.looks?.[f] ?? material
-    const list = byLook.get(look) ?? byLook.set(look, []).get(look)
-    for (const i of triangles(rest.points, face)) list.push(vertex(f, i))
+    const { list, whose } = byLook.get(look) ?? byLook.set(look, { list: [], whose: [] }).get(look)
+    triangles(rest.points, face).forEach((i, n) => {
+      list.push(vertex(f, i))
+      if (n % 3 === 0) whose.push(f)
+    })
   })
   const runs = []
   const index = []
-  for (const [look, list] of byLook) {
+  const own = []
+  for (const [look, { list, whose }] of byLook) {
     runs.push({ start: index.length, count: list.length, material: look })
     for (const i of list) index.push(i)
+    for (const f of whose) own.push(f)
   }
   return {
     positions: new Float32Array(positions),
@@ -357,6 +363,7 @@ export function finish(of, material = null, rest = of) {
     index: new Uint32Array(index),
     runs,
     from: new Uint32Array(from),
+    faces: new Uint32Array(own),
     ...(colours ? { colours: new Float32Array(colours) } : {}),
   }
 }
@@ -382,6 +389,15 @@ export function weld(mesh, crease = CREASE) {
     }
     to[i] = at
   }
+  const marks = mesh.marks && Object.fromEntries(Object.entries(mesh.marks).map(([name, values]) => {
+    const own = new Array(points.length / 3).fill(0)
+    values.forEach((n, i) => (own[to[i]] = n))
+    return [name, own]
+  }))
+  // The names of its triangles: { name: [[from which on, how many], …] }.
+  const names = mesh.tags && new Map()
+  for (const [name, ranges] of Object.entries(mesh.tags ?? {})) for (const [first, count] of ranges) for (let t = first; t < first + count; t++) names.set(t, [...(names.get(t) ?? []), name])
+  const tags = names && []
   const faces = []
   const uvs = []
   const looks = mesh.runs?.some((run) => run.material) ? [] : null
@@ -391,12 +407,13 @@ export function weld(mesh, crease = CREASE) {
     const face = at.map((n) => to[n])
     if (face[0] === face[1] || face[1] === face[2] || face[0] === face[2]) continue
     faces.push(face)
+    tags?.push(names.get(i / 3) ?? null)
     uvs.push(at.flatMap((n) => [mesh.uvs?.[n * 2] ?? 0, mesh.uvs?.[n * 2 + 1] ?? 0]))
     if (!looks) continue
     while (run < mesh.runs.length - 1 && i >= mesh.runs[run].start + mesh.runs[run].count) run++
     looks.push(mesh.runs[run].material ?? null)
   }
-  return { ...body(points, faces, uvs, crease), ...(looks ? { looks } : {}), ...(colours ? { colours } : {}) }
+  return { ...body(points, faces, uvs, mesh.crease ?? crease), ...(looks ? { looks } : {}), ...(colours ? { colours } : {}), ...(marks ? { marks } : {}), ...(tags ? { tags } : {}) }
 }
 
 // pack is a body in few pieces, to send it from one thread to another; unpack gives it back.

@@ -51,7 +51,7 @@ const MORE = 1.25 // times as many before it looks again what can go
 export const shapeKey = (object) => JSON.stringify([object.shape, filled(SHAPES[object.shape].fields, object), object.modifiers ?? 0, object.origin ?? 0])
 
 const sum = (list) => list.reduce((all, one) => all + (one?.byteLength ?? 0), 0)
-const bytesOf = ({ mesh, packed, forms }) => sum(['positions', 'normals', 'uvs', 'colours', 'index', 'from'].map((key) => mesh[key])) + sum(packed ? [packed.points, packed.corners, packed.uvs] : []) + sum(Object.values(forms ?? {}).flatMap((one) => [one.positions, one.normals]))
+const bytesOf = ({ mesh, packed, forms }) => sum(['positions', 'normals', 'uvs', 'colours', 'index', 'from', 'faces'].map((key) => mesh[key])) + sum(packed ? [packed.points, packed.corners, packed.uvs] : []) + sum(Object.values(forms ?? {}).flatMap((one) => [one.positions, one.normals]))
 
 // said are the changes of an object, each with all its fields.
 export const saidOf = (changes = []) => changes.map((one) => ({ kind: one.kind, ...filled(CHANGES[one.kind].fields, one) }))
@@ -282,8 +282,9 @@ export function linesFor(made) {
 // namedIn are the objects that changes name.
 const namedIn = (changes) => new Set(changes.flatMap((change) => Object.entries(CHANGES[change.kind].fields).filter(([, { kind }]) => kind === 'object').map(([field]) => change[field])).filter(Boolean))
 
-// sent is a mesh as another thread takes it: without the materials and all else that a file brought with it.
-const sent = ({ positions, normals, uvs, index, runs, colours }) => ({ positions, normals, uvs, index, runs, ...(colours ? { colours } : {}) })
+// sent is a mesh as another thread takes it: without the materials and all else that a file brought with it, but with what
+// its faces and points say (weld).
+const sent = ({ positions, normals, uvs, index, runs, colours, marks, tags, crease }) => ({ positions, normals, uvs, index, runs, ...Object.fromEntries(Object.entries({ colours, marks, tags, crease }).filter(([, one]) => one !== undefined && one !== null)) })
 
 const WAITS = new Error('a part of it is not there yet')
 

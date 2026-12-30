@@ -14,6 +14,9 @@ import { CHANGES, GROUPS as KINDS } from '../geo/change.js'
 import { JOINS } from '../geo/join.js'
 import { CHOICES } from '../geo/select.js'
 import { SHAPES } from '../geo/shapes.js'
+import { LAYER, MASK, PAINTS } from '../paint/fields.js'
+import { MASKS, PLACED } from '../paint/masks.js'
+import { LAYERS } from '../paint/patterns.js'
 import { boxSize, isNothing, round } from '../geo/vec.js'
 
 const LONG = 90 // characters of a field's value in a line
@@ -96,6 +99,7 @@ export function broughtSay(scene, looksOf) {
   walk(scene, (object) => {
     if (object.shape !== 'file' || object.material) return
     for (const [name, look] of Object.entries(looksOf(object) ?? {})) {
+      if (look.own) continue // it is frozen, and has that of its object
       const key = look.three ?? `${object.file} ${name}`
       if (!all.has(key)) all.set(key, { name, look, file: object.file, on: [] })
       all.get(key).on.push(object.name)
@@ -128,12 +132,13 @@ const RULE = {
   length: 'metres', count: 'a whole number', angle: 'degrees', part: '0 to 1', factor: 'a number', flag: 'true or false', colour: 'a colour such as #d9a83a',
   text: 'a text', point: '[x, y, z] in metres', turn: '[x, y, z] in degrees', scale: 'one number or [x, y, z]', size: '[width, height, depth]', sheet: '[width, depth]',
   profile: '[[out, up], …]', points: '[[x, y, z], …]', faces: '[[0, 1, 2], …]', path: 'SVG path data or [[x, y], …]', lengths: 'metres, or a list', detail: 'low, normal, high or a number', backdrop: 'a word or a colour',
-  offset: 'metres, below 0 the other way', select: 'a choice: see guide mesh', way: 'up, down, left, right, front, back, or [x, y, z]', object: 'the name of an object', names: 'a name, or a list',
+  offset: 'metres, below 0 the other way', select: 'a choice: see guide mesh', way: 'up, down, left, right, front, back, or [x, y, z]', object: 'the name of an object', names: 'a name, or a list', pair: 'a number, or two',
 } // prettier-ignore
 
-const fieldSay = ([name, { kind, of, from, min, max, about, needed, item, fields }]) => {
+const fieldSay = ([name, { kind, of, from, min, max, about, needed, item, fields, by }]) => {
+  if (by) return `  ${name} (one { ${by}, … } or a list of them${needed ? ', needed' : ''}): ${about}`
   if (item || fields) return [`  ${name} (${item ? 'a list of ' : ''}{ ${Object.keys(item ?? fields).join(', ')} }${needed ? ', needed' : ''}): ${about}`, ...Object.entries(item ?? fields).map((one) => `  ${fieldSay(one)}`)].join('\n')
-  const takes = from ? from.join(' | ') : `${RULE[kind] ?? kind}${min !== undefined || max !== undefined ? `, ${min !== undefined ? `from ${min}` : ''}${min !== undefined && max !== undefined ? ' ' : ''}${max !== undefined ? `to ${max}` : ''}` : ''}`
+  const takes = from ? `${from.join(' | ')}${kind === 'names' ? ', or a list' : ''}` : `${RULE[kind] ?? kind}${min !== undefined || max !== undefined ? `, ${min !== undefined ? `from ${min}` : ''}${min !== undefined && max !== undefined ? ' ' : ''}${max !== undefined ? `to ${max}` : ''}` : ''}`
   return `  ${name} (${takes}${of === null || of === undefined ? (needed ? '; needed' : '') : `; when left out ${value(of)}`}): ${about}`
 }
 const fieldsSay = (fields) => Object.entries(fields).map(fieldSay)
@@ -157,7 +162,7 @@ export const TOPICS = {
     '  look (the name of an object, or [x, y, z]): a camera looks at it, a light shines on it, all else turns its front to it',
     '  modifiers ([{ kind, … }], one after the other): what is done to a shape. guide modifiers lists them.',
   ],
-  shapes: () => ['The shapes and their own fields, all in metres. Every one also takes what guide objects says.', ...table(SHAPES), 'file: a .glb, .gltf or .obj of the project as it is, in one piece. bring with apart, or ungroup later, makes a group of its parts, which are objects like all others then. Their materials come along as those of the scene, but for one with pictures, or with more to it than a material here can say: that stays in the file, and a part shows it for as long as it has none of the scene.', ...fieldsSay(FILE)],
+  shapes: () => ['The shapes and their own fields, all in metres. Every one also takes what guide objects says.', ...table(SHAPES), 'file: a .glb, .gltf or .obj of the project as it is, in one piece. bring with apart, or ungroup later, makes a group of its parts, which are objects like all others then. Their materials come along as those of the scene, with their pictures as files in the folder of the model, but for one with more to it than a material here can say: that stays in the file, and a part shows it for as long as it has none of the scene.', ...fieldsSay(FILE)],
   joins: () => [
     'A group with "join" is one body made of what lies in it. Its children stay: change one, and it is joined anew. The tool group makes one of objects that are there.',
     ...table(JOINS),
@@ -193,6 +198,24 @@ export const TOPICS = {
     'Ready ones:',
     ...Object.entries(GROUPS).map(([group, names]) => `  ${group}: ${names.join(', ')}`),
     'Bare metal has metalness 1 and shows what is around it. Glass has transmission 1 and a thickness.',
+  ],
+  textures: () => [
+    'A material has a texture when it has layers: a list from the lowest up, each { "kind", … } with the fields of its kind and those that every layer takes. The tool texture makes one, best from a ready material with base. Patterns run through the body in its own place, all lengths in metres as of the real thing: no seams, nothing to unwrap. scale on the material makes all of them larger or smaller at once: 0.1 for a toy.',
+    'Every layer takes:',
+    ...fieldsSay(LAYER),
+    'The kinds of layers:',
+    ...table(LAYERS),
+    'A mask says where a layer is: { "by", … }, or a list of them that work together. Every one takes:',
+    ...fieldsSay(MASK),
+    ...table(MASKS),
+    'Worn paint, for one: bare metal on the material (color, metalness 1), over it a fill in the colour of the paint with metalness 0 and { "by": "edges", "invert": true, "ragged": 0.7 }, then rust with { "by": "relief", "invert": true }, dirt with { "by": "hollows" }.',
+    `Paint is on one body, over its material: "paint": { "layers": […], "size" } on the object, which the tool paint adds to. It takes all of these layers, also with "select" (a choice of faces: guide mesh), and besides, with places in the body's own place:`,
+    ...table(Object.fromEntries(['stroke', 'decal', 'text'].map((kind) => [kind, PAINTS[kind]]))),
+    'and masks by:',
+    ...table(Object.fromEntries(['select', 'near', 'stroke'].map((by) => [by, PLACED[by]]))),
+    'The texture of a body is as many pixels wide as size says, 1024 for what is large in the model: what is finer than one of them does not show. For a ground or a wall say tile: one square of so many metres that goes on into itself; masks by the form of the body do not work with it.',
+    'Pictures of the project go on a body by its own places for them: map, normalMap, roughnessMap, metalnessMap, occlusionMap, emissiveMap, heightMap, opacityMap of the material, with repeat, offset and turn. Shapes have such places; the change unwrap gives any body good ones. A layer of the kind picture needs none.',
+    'Export writes every texture into the .glb. bake writes them as .png files.',
   ],
   world: () => ['The light all around, the ground and what is behind.', ...fieldsSay(WORLD), 'A lamp shows its pool of light with ground "floor", and strength about 0.4.'],
   lights: () => [

@@ -178,7 +178,7 @@ The shapes and their own fields, all in metres. Every one also takes what guide 
 - `smooth` (true or false; when left out false): shades it as one smooth surface
 - `flat` (true or false; when left out false): draws every face flat, for a low-poly look
 
-**file**: a .glb, .gltf or .obj of the project as it is, in one piece. bring with apart, or ungroup later, makes a group of its parts, which are objects like all others then. Their materials come along as those of the scene, but for one with pictures, or with more to it than a material here can say: that stays in the file, and a part shows it for as long as it has none of the scene.
+**file**: a .glb, .gltf or .obj of the project as it is, in one piece. bring with apart, or ungroup later, makes a group of its parts, which are objects like all others then. Their materials come along as those of the scene, with their pictures as files in the folder of the model, but for one with more to it than a material here can say: that stays in the file, and a part shows it for as long as it has none of the scene.
 
 - `file` (a text): a .glb, .gltf or .obj file, by its path in the project
 - `part` (a text): only this part of it, by the name the file gives it, with the parts that lie in it
@@ -240,6 +240,18 @@ What shapes all of a body:
 Another mesh of the same form:
 
 A place for pictures and paint:
+
+**unwrap**: gives each face a place on the square of a picture. Only pictures of the project need it (map, normalMap, …): layers and paint find their places by themselves
+
+- `how` (smart | box | cylinder | ball | plane | keep; when left out smart): smart in pieces that look about one way and end at sharp edges, with little stretch; box from the six sides, as a box is wrapped; cylinder once round an axis, as a label on a tin; ball as a map of the world; plane as it is seen from one side, what lies behind with it; keep the pieces it has already, only packed anew
+- `select` (a choice: see guide mesh): only these faces, the others keep their places; all when left out
+- `seams` (a choice: see guide mesh): with smart: the edges along which it is cut open, in the place of those it would find, such as { "sharp": 60 } or { "loop": [0, 1, 0] }
+- `angle` (degrees, from 10 to 85; when left out 60): with smart: how far the faces of one piece look away from its middle: less makes more pieces with less stretch
+- `size` (metres; when left out 0): how many metres of the body one picture covers, which goes on beyond that again and again; 0 has all of the body in one picture
+- `margin` (0 to 1; when left out 0.006): how far apart the pieces stand, as a part of the square
+- `from` (up, down, left, right, front, back, or [x, y, z]; when left out front): with plane: the side that it is seen from
+- `along` (x | y | z; when left out y): with cylinder and ball: the axis it goes round
+- `turn` (degrees, from -360 to 360; when left out 0): turns the picture on it
 
 ## Mesh
 
@@ -491,6 +503,38 @@ An object's material is a name of the scene, a ready one, a colour, or a look of
 - `clearcoat` (0 to 1; when left out 0): a coat of clear varnish over it
 - `sheen` (0 to 1; when left out 0): the soft light on the rim of cloth
 - `map` (a text): a picture on it: a .png, .jpg or .webp file of the project
+- `layers` (one { kind, … } or a list of them): a texture that is made of layers, from below up, each { kind, … }: see guide textures
+- `scale` (a number, from 0.0001 to 10000; when left out 1): how much larger all patterns of its layers are than they say: 0.1 on a toy
+- `tile` (metres; when left out 0): has its layers make one square of so many metres that goes on into itself, for what is large: a ground, a wall. 0 paints each body by itself, with no seam and with masks by its form
+- `size` (256 | 512 | 1024 | 2048 | 4096): how many pixels wide its texture is; left out it goes by how large the body is in the model
+- `occlusion` (0 to 1; when left out 0): how dark the hollows of the body are in its texture: for games, whose light does not reckon it
+- `normalMap` (a text): a picture of bumps, as games have them: blue, with green up
+- `roughnessMap` (a text): a picture of how rough it is, by its green; roughness goes over all of it
+- `metalnessMap` (a text): a picture of where it is metal, by its blue; metalness goes over all of it. One file can be this and roughnessMap and occlusionMap
+- `occlusionMap` (a text): a picture of where little light comes to, by its red
+- `emissiveMap` (a text): a picture of where it glows, and in which colours; emissive goes over all of it
+- `heightMap` (a text): a picture of how high it is, light and dark: it becomes bumps, as deep as heightScale says
+- `opacityMap` (a text): a picture of how solid it is, light and dark
+- `normalScale` (a number, from -10 to 10; when left out 1): how strongly its bumps show
+- `heightScale` (metres; when left out 0.01): how far it is from the darkest to the lightest of heightMap, in metres
+- `repeat` (a number, or two, from -1000 to 1000; when left out [1,1]): how often its pictures go on it, across and up
+- `offset` (a number, or two, from -1000 to 1000; when left out [0,0]): how far they are moved, as a part of the picture
+- `turn` (degrees, from -360 to 360; when left out 0): how far they are turned
+- `cutout` (0 to 1; when left out 0): what is less solid than this is not there, with a clean edge: leaves, grilles, lace
+- `doubleSided` (true or false; when left out false): shows its back as well: leaves, paper, cloth
+- `colours` (true or false; when left out true): whether colours that a body has at its corners show through it, as those of a soft join
+- `clearcoatRoughness` (0 to 1; when left out 0.08): how rough the varnish is
+- `sheenColor` (a colour such as #d9a83a): the colour of that light on cloth; left out a lighter one of its own
+- `sheenRoughness` (0 to 1; when left out 0.5): how wide it spreads: 0.3 satin, 0.8 velvet
+- `specularIntensity` (0 to 1; when left out 1): how much what is no metal mirrors
+- `specularColor` (a colour such as #d9a83a; when left out #ffffff): the colour in which it does
+- `iridescence` (0 to 1; when left out 0): colours that change with the side it is seen from: soap, beetles, oil
+- `iridescenceThickness` (a number, from 50 to 1500; when left out 400): how thick that film is, in millionths of a millimetre: other colours
+- `anisotropy` (0 to 1; when left out 0): draws its highlights out into lines, as on brushed metal, records and hair
+- `anisotropyRotation` (degrees, from -360 to 360; when left out 0): which way: 0 along its pictures
+- `attenuationColor` (a colour such as #d9a83a; when left out #ffffff): the colour that light takes on in glass, the more the further it goes
+- `attenuationDistance` (metres; when left out 0): how far it goes in it until it has that colour, in metres; 0 is never
+- `dispersion` (a number, to 20; when left out 0): how much glass parts light into its colours: 0.4 diamond
 
 Ready ones:
 
@@ -500,8 +544,284 @@ Ready ones:
 - Soft: cloth, leather, paper, skin
 - Outdoors: leaf, grass, earth, sand, snow, water
 - Clear and bright: glass, frosted glass, warm light, cold light, neon, screen
+- Textured: wood: oak wood, walnut wood, pine wood, floor boards, old planks, tree bark
+- Textured: stone: rough stone, mossy stone, granite, white marble, dark marble, terrazzo, bare concrete, plaster, brick wall, floor tiles, cobblestones, roof tiles
+- Textured: metal: brushed steel, scratched metal, worn painted metal, rusty iron, old copper, hammered brass, carbon fibre
+- Textured: cloth and hide: linen, tweed, knitted wool, denim, grained leather, worn leather, human skin, dragon scales
+- Textured: ground: grass ground, dry earth, forest floor, desert sand, fresh snow, lava
 
 Bare metal has metalness 1 and shows what is around it. Glass has transmission 1 and a thickness.
+
+## Textures
+
+A material has a texture when it has layers: a list from the lowest up, each { "kind", … } with the fields of its kind and those that every layer takes. The tool texture makes one, best from a ready material with base. Patterns run through the body in its own place, all lengths in metres as of the real thing: no seams, nothing to unwrap. scale on the material makes all of them larger or smaller at once: 0.1 for a toy.
+
+Every layer takes:
+
+- `color` (a colour such as #d9a83a): its colour; of a pattern with two, that of what stands out
+- color2 (a colour such as #d9a83a): the other colour of the pattern. Where neither the layer nor its kind has one, what lies beneath shows there
+- `opacity` (0 to 1; when left out 1): how much it covers
+- `blend` (normal | multiply | screen | overlay | soft | add | darken | lighten; when left out normal): how its colour goes with what lies beneath
+- `roughness` (0 to 1): how rough it is; left out it is what suits the pattern, or as beneath
+- roughness2 (0 to 1): how rough it is where the other colour is
+- `metalness` (0 to 1): 1 has it be bare metal, 0 paint, rust or dirt on metal
+- `height` (metres, below 0 the other way): how far it stands out in metres, or below 0 goes in; left out it is what suits the pattern, 0 is flat
+- `levels` (0 to 1; when left out 0): how far it fills up the bumps beneath: snow, plaster, thick paint
+- `glow` (a colour such as #d9a83a): the colour it glows in; the emissiveIntensity of the material says how brightly
+- `alpha` (0 to 1): how solid the material is there: 0 makes holes, with cutout on the material
+- `turn` (degrees, from -360 to 360; when left out 0): turns the pattern on its side of the body
+- `warp` (a number, to 5; when left out 0): how much the pattern is pushed about, so that nothing in it is straight
+- `seed` (a whole number, from 0 to 99999; when left out 1): another number gives another one of the same kind
+- `mask` (one { by, … } or a list of them): where it is: one { by, … } or a list of them, by one of the masks; everywhere when left out
+
+The kinds of layers:
+
+**fill**: the same everywhere: a coat of paint, dust, a stain, most often with a mask; or only another roughness, metalness or glow
+
+**noise**: by chance: clouds and stains, sharp crests, pebbles, or a net of cracks. With color2 it covers all, without only where it is strong
+
+- `scale` (metres; when left out 0.1): how wide one cloud is
+- `style` (soft | ridged | cells | cracks; when left out soft): soft clouds, ridged crests, cells as pebbles lie, cracks between them
+- `detail` (a whole number, from 1 to 8; when left out 4): how many times finer ones lie over it
+- `contrast` (0 to 1; when left out 0.5): how hard it goes from one to the other: 1 has a sharp border
+- `amount` (0 to 1; when left out 0.5): how much of it there is
+- `stretch` ([x, y, z] in metres; when left out [1,1,1]): how much longer it is along x, y and z: [1, 6, 1] runs down
+- `width` (0 to 1; when left out 0.12): of cracks: how wide they are against a cell
+
+**wood**: cut from a trunk: its rings run through the body, with fibres along it, pores and knots
+
+- `scale` (metres; when left out 0.008): how far apart the rings are
+- `along` (long | x | y | z; when left out long): the axis that it grew along; long is the longest side of the body
+- `grain` (0 to 1; when left out 0.5): how much of its fibres and pores shows
+- `rings` (0 to 1; when left out 0.6): how much of its rings shows
+- `knots` (0 to 1; when left out 0): how many knots it has
+
+**planks**: boards side by side, each of its own wood. They lie along x: turn 90 stands them up
+
+- `scale` (metres; when left out 0.14): how wide a board is
+- `length` (metres; when left out 1.6): how long it is
+- `gap` (metres; when left out 0.003): how wide the gaps are
+- `vary` (0 to 1; when left out 0.35): how much one differs from the other
+- `grain` (0 to 1; when left out 0.6): how much of the wood shows
+- `knots` (0 to 1; when left out 0.2): how many knots they have
+- `lay` (sides | around | front | top | places; when left out sides): how it lies on a body: sides from all six sides, around once about its upright axis with no seam, front or top as seen from there, places by those of the unwrap
+
+**marble**: veins that run through it, a few strong ones and many fine
+
+- `scale` (metres; when left out 0.25): how far the strong veins are apart
+- `veins` (0 to 1; when left out 0.5): how many there are
+- `sharp` (0 to 1; when left out 0.6): how thin they are
+- `bent` (0 to 1; when left out 0.5): how much they wind
+
+**brick**: a wall of bricks: color is theirs, color2 that of the mortar
+
+- `scale` (metres; when left out 0.22): how long a brick is
+- `tall` (0 to 1; when left out 0.31): how high it is against its length
+- `gap` (0 to 1; when left out 0.05): how wide the mortar is against its length
+- `shift` (0 to 1; when left out 0.5): how far each row is moved against the one below
+- `vary` (0 to 1; when left out 0.35): how much one differs from the other
+- `worn` (0 to 1; when left out 0.5): how uneven their edges are
+- `lay` (sides | around | front | top | places; when left out sides): how it lies on a body: sides from all six sides, around once about its upright axis with no seam, front or top as seen from there, places by those of the unwrap
+
+**tiles**: square tiles, six-sided ones, or round cobbles: color is theirs, color2 that of the joints
+
+- `scale` (metres; when left out 0.2): how wide a tile is
+- `form` (square | hexagon | cobble; when left out square): their form
+- `gap` (0 to 1; when left out 0.03): how wide the joints are against a tile
+- `vary` (0 to 1; when left out 0.12): how much one differs from the other
+- `round` (0 to 1; when left out 0.15): how round their edges are
+- `lay` (sides | around | front | top | places; when left out sides): how it lies on a body: sides from all six sides, around once about its upright axis with no seam, front or top as seen from there, places by those of the unwrap
+
+**weave**: threads over and under one another: linen, twill, a basket. color runs one way, color2 the other
+
+- `scale` (metres; when left out 0.002): how far apart the threads are
+- `form` (plain | twill | basket; when left out plain): how they cross: one by one, in slanting lines, two by two
+- `loose` (0 to 1; when left out 0.25): how much of what is under it shows between the threads, and how uneven they are
+- `lay` (sides | around | front | top | places; when left out sides): how it lies on a body: sides from all six sides, around once about its upright axis with no seam, front or top as seen from there, places by those of the unwrap
+
+**knit**: stitches of wool in rows
+
+- `scale` (metres; when left out 0.008): how wide a stitch is
+- `loose` (0 to 1; when left out 0.3): how uneven they are
+- `lay` (sides | around | front | top | places; when left out sides): how it lies on a body: sides from all six sides, around once about its upright axis with no seam, front or top as seen from there, places by those of the unwrap
+
+**denim**: blue threads over white ones in slanting lines, worn unevenly
+
+- `scale` (metres; when left out 0.0012): how far apart the threads are
+- `loose` (0 to 1; when left out 0.5): how much of the white shows
+- `lay` (sides | around | front | top | places; when left out sides): how it lies on a body: sides from all six sides, around once about its upright axis with no seam, front or top as seen from there, places by those of the unwrap
+
+**leather**: grained skin: small cushions with creases between them, and longer folds
+
+- `scale` (metres; when left out 0.004): how wide a cushion is
+- `folds` (0 to 1; when left out 0.4): how much of the longer folds shows
+
+**scales**: of a fish or a dragon, or shingles: each lies over the next one below it
+
+- `scale` (metres; when left out 0.03): how wide a scale is
+- `form` (round | pointed | square; when left out round): the form of their ends
+- `vary` (0 to 1; when left out 0.25): how much one differs from the other
+- `lay` (sides | around | front | top | places; when left out sides): how it lies on a body: sides from all six sides, around once about its upright axis with no seam, front or top as seen from there, places by those of the unwrap
+
+**brushed**: fine lines side by side, as a brush leaves them on metal. It runs along x: turn 90 stands it up
+
+- `scale` (metres; when left out 0.0015): how far apart the lines are
+- `length` (metres; when left out 0.15): how long they are
+- `lay` (sides | around | front | top | places; when left out sides): how it lies on a body: sides from all six sides, around once about its upright axis with no seam, front or top as seen from there, places by those of the unwrap
+
+**scratches**: thin lines that something has left, all ways or along one
+
+- `scale` (metres; when left out 0.06): how long the longest are
+- `amount` (0 to 1; when left out 0.4): how many there are
+- `width` (metres; when left out 0.0005): how wide they are
+- `spread` (0 to 1; when left out 1): 1 has them go all ways, 0 along x, or as turn says
+- `lay` (sides | around | front | top | places; when left out sides): how it lies on a body: sides from all six sides, around once about its upright axis with no seam, front or top as seen from there, places by those of the unwrap
+
+**rust**: patches that eat into metal, orange at their rims and dark within, over what is beneath
+
+- `scale` (metres; when left out 0.08): how wide a patch is
+- `amount` (0 to 1; when left out 0.5): how much of it there is
+- `pitted` (0 to 1; when left out 0.5): how much it has eaten into it
+
+**speckle**: grains strewn about: granite, terrazzo, splashes, freckles, sand
+
+- `scale` (metres; when left out 0.01): how far apart they are
+- `amount` (0 to 1; when left out 0.6): how many there are
+- `width` (0 to 1; when left out 0.5): how large they are against that
+- `vary` (0 to 1; when left out 0.4): how much they differ in size and shade
+- `angular` (0 to 1; when left out 0): 0 has them round, 1 broken, as chips of stone are
+
+**dots**: round dots in rows: a pattern on cloth, rivets, holes
+
+- `scale` (metres; when left out 0.05): how far apart they are
+- `width` (0 to 1; when left out 0.5): how wide a dot is against that
+- `form` (grid | shifted; when left out shifted): rows under one another, or each moved by half
+- `edge` (0 to 1; when left out 0.05): how soft their edges are; 1 makes domes
+- `lay` (sides | around | front | top | places; when left out sides): how it lies on a body: sides from all six sides, around once about its upright axis with no seam, front or top as seen from there, places by those of the unwrap
+
+**stripes**: upright stripes: turn 90 lays them down, which are rings on what is round
+
+- `scale` (metres; when left out 0.05): how far from one to the next
+- `width` (0 to 1; when left out 0.5): how wide one is against that
+- `edge` (0 to 1; when left out 0.02): how soft its edges are; 1 makes waves
+- `lay` (sides | around | front | top | places; when left out sides): how it lies on a body: sides from all six sides, around once about its upright axis with no seam, front or top as seen from there, places by those of the unwrap
+
+**checker**: squares of two colours
+
+- `scale` (metres; when left out 0.1): how wide a square is
+- `lay` (sides | around | front | top | places; when left out sides): how it lies on a body: sides from all six sides, around once about its upright axis with no seam, front or top as seen from there, places by those of the unwrap
+
+**gradient**: from color2 at one end of the body to color at the other; without color2 it fades out
+
+- `along` (up, down, left, right, front, back, or [x, y, z]; when left out up): which way it goes
+- `from` (0 to 1; when left out 0): where on the way it begins
+- `to` (0 to 1; when left out 1): where it ends
+
+**picture**: a .png, .jpg or .webp of the project, again and again. Where it is clear, what lies beneath shows. For one in one place there is decal in paint
+
+- `file` (a text; needed): the picture, by its path in the project
+- `scale` (metres; when left out 0.5): how wide it is on the body
+- `as` (colour | height | both; when left out colour): colour shows it; height takes its light and dark for high and low, and goes from color2 to color by it
+- `lay` (sides | around | front | top | places; when left out sides): how it lies on a body: sides from all six sides, around once about its upright axis with no seam, front or top as seen from there, places by those of the unwrap
+
+A mask says where a layer is: { "by", … }, or a list of them that work together. Every one takes:
+
+- `from` (0 to 1): what is less than this is nothing
+- `to` (0 to 1): what is more than this is all
+- `ragged` (0 to 1): how uneven its border is
+- `invert` (true or false; when left out false): all but that
+- `how` (times | plus | less; when left out times): with those before it in the list: only where both are, also there, or not there
+
+**edges**: where the body turns outwards: worn paint, bright metal, light on corners
+
+- `width` (metres): how far it reaches from an edge; when left out a fiftieth of the body
+
+**hollows**: where little light comes to, and where it turns inwards: dirt, moss, rust, dust
+
+- `width` (metres): how far away the walls of a hollow may be; when left out a third of the body
+
+**height**: from 0 at the foot of the body to 1 at its top, or along another axis: splashes from the ground, a fade
+
+- `along` (x | y | z; when left out y): the axis
+
+**facing**: what looks a way: snow and dust on top, moss to the north
+
+- `way` (up, down, left, right, front, back, or [x, y, z]; when left out up): the way
+- `within` (degrees, from 1 to 180; when left out 70): how far past it faces may look until nothing is left
+
+**noise**: by chance, in patches: from and to near one another have a sharp border
+
+- `scale` (metres; when left out 0.1): how wide a patch is
+- `style` (soft | ridged | cells | cracks; when left out soft): as the layer noise has them
+- `detail` (a whole number, from 1 to 8; when left out 4): how many times finer ones lie over it
+- `stretch` ([x, y, z] in metres; when left out [1,1,1]): how much longer it is along x, y and z
+- `seed` (a whole number, from 0 to 99999; when left out 1): another number gives other patches
+
+**relief**: how high what lies beneath stands: 1 on top of it, 0 in its joints and cracks. invert has moss in the joints of a wall
+
+**mark**: as strongly as a mark of the body says (guide mesh: mark)
+
+- `name` (a text; needed): its name
+
+**tag**: on faces that were given a name (guide mesh: tag)
+
+- `name` (a text; needed): the name
+
+Worn paint, for one: bare metal on the material (color, metalness 1), over it a fill in the colour of the paint with metalness 0 and { "by": "edges", "invert": true, "ragged": 0.7 }, then rust with { "by": "relief", "invert": true }, dirt with { "by": "hollows" }.
+
+Paint is on one body, over its material: "paint": { "layers": […], "size" } on the object, which the tool paint adds to. It takes all of these layers, also with "select" (a choice of faces: guide mesh), and besides, with places in the body's own place:
+
+**stroke**: a line of paint over the body, as a brush goes. Every other kind can go along a line as well, with a mask by stroke
+
+- `points` ([[x, y, z], …]; needed): places on the body that it goes through
+- `radius` (metres; when left out 0.03): how wide the brush is, from its middle
+- `soft` (0 to 1; when left out 0.4): how much of that it fades out over
+- `mirror` (x | y | z, or a list): x, y or z, or a list of them: the same on the other side of the body’s own middle
+
+**decal**: a picture of the project pressed on in one place: a label, a sign, a face. Where it is clear, the body shows
+
+- `file` (a text; needed): the picture, a .png, .jpg or .webp, by its path in the project
+- `at` ([x, y, z] in metres; needed): the place on the body that its middle is at
+- `size` (metres; when left out 0.1): how wide it is
+- `facing` (up, down, left, right, front, back, or [x, y, z]): where it is seen from; when left out from where the body looks there
+- `depth` (metres): how deep it goes into the body: more lets it lie on what is strongly bent
+- `mirror` (x | y | z, or a list): x, y or z, or a list of them: the same on the other side of the body’s own middle
+
+**text**: words or a number pressed on in one place, in plain rounded letters
+
+- `text` (a text; needed): the words; \n begins a new line
+- `at` ([x, y, z] in metres; needed): the place on the body that its middle is at
+- `size` (metres; when left out 0.05): how tall a capital is
+- `weight` (0 to 1; when left out 0.4): how bold it is
+- `align` (left | center | right; when left out center): how its lines stand to one another
+- `facing` (up, down, left, right, front, back, or [x, y, z]): where it is seen from; when left out from where the body looks there
+- `depth` (metres): how deep it goes into the body: more lets it lie on what is strongly bent
+- `mirror` (x | y | z, or a list): x, y or z, or a list of them: the same on the other side of the body’s own middle
+
+and masks by:
+
+**select**: on the faces that a choice means (guide mesh); with soft or a mark in it, as strongly as it says
+
+- `select` (a choice: see guide mesh; needed): the choice
+
+**near**: in a ball about a place
+
+- `at` ([x, y, z] in metres; needed): the place
+- `radius` (metres; when left out 0.1): how far it reaches
+- `soft` (0 to 1; when left out 0.5): how much of that it fades out over
+
+**stroke**: along a line over the body, as a brush goes: between its places it stays on the surface
+
+- `points` ([[x, y, z], …]; needed): places on the body that it goes through
+- `radius` (metres; when left out 0.03): how wide the brush is, from its middle
+- `soft` (0 to 1; when left out 0.4): how much of that it fades out over
+- `mirror` (x | y | z, or a list): x, y or z, or a list of them: the same on the other side of the body’s own middle
+
+The texture of a body is as many pixels wide as size says, 1024 for what is large in the model: what is finer than one of them does not show. For a ground or a wall say tile: one square of so many metres that goes on into itself; masks by the form of the body do not work with it.
+
+Pictures of the project go on a body by its own places for them: map, normalMap, roughnessMap, metalnessMap, occlusionMap, emissiveMap, heightMap, opacityMap of the material, with repeat, offset and turn. Shapes have such places; the change unwrap gives any body good ones. A layer of the kind picture needs none.
+
+Export writes every texture into the .glb. bake writes them as .png files.
 
 ## World
 

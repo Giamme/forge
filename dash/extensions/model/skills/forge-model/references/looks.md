@@ -19,6 +19,23 @@ Three to five for a model: a main one, a second, a metal or a dark one, an accen
 - **What glows** has `emissive` and `emissiveIntensity` 2 to 5. It lights nothing by itself: put a light into it.
 - **A picture on it**: `map`, a .png, .jpg or .webp of the project.
 
+## Textures
+
+What is seen from near needs more than one colour. The tool `texture` gives a material layers, `guide textures` has them
+all.
+
+- **Begin from a ready one** and change what is wrong: `{ "material": "Hull", "base": "worn painted metal", "change":
+  [{ "at": 2, "set": { "color": "#b3261e" } }] }`. Four to six layers do.
+- **From what it is to what happened to it**: the stuff (wood, stone, bare metal), what was put on it (paint, varnish),
+  what wore it down (`edges`), what gathered on it (`hollows`, `facing` up), and last a few scratches.
+- **Sizes are those of the real thing.** Growth rings are 5 mm apart, a brick is 22 cm long. A model that is smaller than
+  the thing says `scale` on the material, once for all layers. The answer says which layers are too large or too fine.
+- **Quiet beats loud.** Two colours of one pattern lie near one another; stains have an `opacity` of 0.2 to 0.5; `height`
+  is a few millimetres. Vary the roughness as well: it shows where light runs over it.
+- **A ground or a wall** has `tile`, one to four metres, and a pattern large enough that it is not seen to come again.
+- **One thing alone** is painted: `paint` puts strokes, words, pictures and stains on one body, over its material.
+- **Judge it from near**, in the picture with the lamp at its side, and once more in the whole scene.
+
 ## Light
 
 `world` sets it for all of the scene.

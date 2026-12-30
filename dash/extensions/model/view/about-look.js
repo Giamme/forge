@@ -6,11 +6,14 @@ import { filled } from '../doc/fields.js'
 import { folderOf } from '../doc/library.js'
 import { GROUPS, MATERIAL, PLAIN } from '../doc/looks.js'
 import { find, freshName } from '../doc/scene.js'
+import { LAYERS } from '../paint/patterns.js'
 import { elsewhere } from './elsewhere.js'
 import { control, labelOf, row } from './fields.js'
 
 const FIRST = ['color', 'metalness', 'roughness']
 const MORE = { Glow: ['emissive', 'emissiveIntensity'], 'Glass and see-through': ['transmission', 'opacity', 'ior', 'thickness'], Coat: ['clearcoat', 'sheen'] }
+
+const LAID = ['scale', 'tile', 'occlusion'] // of one that has a texture of layers
 
 export class AboutLook {
   constructor(studio, balls) {
@@ -105,6 +108,7 @@ export class AboutLook {
     if (this.of !== of) for (const [title, is] of this.shown) if (!is) this.shown.delete(title)
     this.of = of
     return html`${FIRST.map(line)}
+      ${look.layers?.length ? html`<details class="more" ?open=${open('Texture', LAID)}><summary @click=${turn('Texture', LAID)}>Texture</summary><p class="quiet">From the lowest up: ${look.layers.map(({ kind }) => LAYERS[kind].label).join(', ')}</p>${LAID.map(line)}</details>` : nothing}
       ${Object.entries(MORE).map(([title, keys]) => html`<details class="more" ?open=${open(title, keys)}><summary @click=${turn(title, keys)}>${title}</summary>${keys.map(line)}</details>`)}
       ${this.picture(has.map, set, called)}`
   }

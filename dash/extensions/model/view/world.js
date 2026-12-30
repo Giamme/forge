@@ -2,10 +2,10 @@
 // is another object than before; pose(pose) moves what a clip moves. A copy of an object is a node of its own that
 // shares its mesh.
 import { filled } from '../doc/fields.js'
-import { MATERIAL, PLAIN, isBright } from '../doc/looks.js'
+import { MATERIAL, PLAIN, glowOf, isBright } from '../doc/looks.js'
 import { LIGHT, find, kindOf } from '../doc/scene.js'
 import { copiesOf, linesFor, localOf, turnToward } from '../geo/build.js'
-import { NOTHING, SAME, STILL, boxAfter, boxJoin, isNothing, matrixOf, product, turnOf } from '../geo/vec.js'
+import { NOTHING, RAD, SAME, STILL, boxAfter, boxJoin, isNothing, matrixOf, product, turnOf } from '../geo/vec.js'
 import { picturesOn } from '../in/files.js'
 import { looksOf } from '../out/glb.js'
 import { BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, FrontSide, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, PointLight, Quaternion, Raycaster, Scene, SpotLight, Vector2, Vector3 } from '../vendor/three.js'
@@ -28,11 +28,20 @@ export const MODES = {
 
 const CLAY = { color: '#b9bcc0', roughness: 0.7 }
 const isBody = (one) => one.isMesh && !one.userData.over // and not what is drawn over one
+
+// mapsOf are the pictures of a material as three.js names them: those of a texture that was made for it, or its own.
+function mapsOf({ repeat, offset, turn, ...l }, baked) {
+  const own = baked
+    ? { map: baked.colour, normalMap: baked.normal, roughnessMap: baked.rough, metalnessMap: baked.rough, aoMap: baked.shade, emissiveMap: baked.glow }
+    : { map: l.map, normalMap: l.normalMap, roughnessMap: l.roughnessMap, metalnessMap: l.metalnessMap, aoMap: l.occlusionMap, emissiveMap: l.emissiveMap }
+  return Object.entries(own).filter(([, map]) => map).map(([slot, map]) => ({ slot, map, how: { linear: slot !== 'map' && slot !== 'emissiveMap', repeat, offset, turn } }))
+}
+
 const isStill = (m) => m === SAME || m.every((n, i) => Math.abs(n - SAME[i]) < 1e-9)
 
 export class World {
-  // patch(material) lets the painter change how a material is drawn; picture(path) gives a texture, or null until
-  // it has one.
+  // patch(material) lets the painter change how a material is drawn; picture(map, how) gives a texture, or null until
+  // it has one (Pictures.texture).
   constructor(builder, { patch = () => {}, picture = () => null } = {}) {
     this.builder = builder
     this.patch = patch
@@ -45,7 +54,7 @@ export class World {
     this.scene = null
     this.forms = new Map()
     this.looks = new Map()
-    this.maps = new WeakMap() // a material -> what its picture is, where it has one of the project's
+    this.maps = new WeakMap() // a material -> its pictures: [{ slot, map, how }], slot being what three.js calls it
     this.posed = null
     this.lamps = [] // the scene's own lights
     this.drawn = new Set() // the lines over the bodies, each of which is one body's alone
@@ -88,7 +97,7 @@ export class World {
       if (record !== old && old) this.end(holder, old)
       next.set(object.name, record)
       const material = object.material ?? over
-      const made = this.builder.of(object, this.scene)
+      const made = this.madeOf(object, material)
       copies.forEach(({ pre, post }, i) => {
         const node = record.copies[i]
         if (node.pre.parent !== holder) holder.add(node.pre)
@@ -108,6 +117,12 @@ export class World {
     }
     for (const gone of known.values()) this.end(holder, gone)
     holder.userData.own = next
+  }
+
+  // madeOf is what an object is made of; as it will look, with its texture.
+  madeOf(object, material) {
+    const made = this.builder.of(object, this.scene)
+    return (this.mode === 'material' && this.builder.coats?.of(object, made, material, this.scene)) || made
   }
 
   begin(object, count) {
@@ -156,7 +171,7 @@ export class World {
     const real = this.mode === 'material' || this.mode === 'flat'
     const looks = real ? looksOf(this.scene, object, made, over).map(({ look }) => look) : made.mesh.runs.map(() => CLAY)
     const coloured = Boolean(made.mesh.colours) && real
-    const materials = looks.map((look) => this.material(look, made.open, coloured))
+    const materials = looks.map((look) => this.material(look, made.open, coloured && look.colours !== false))
     const mesh = new Mesh(this.form(made), materials.length === 1 ? materials[0] : materials)
     mesh.castShadow = !looks.every(isBright)
     mesh.receiveShadow = true
@@ -206,26 +221,40 @@ export class World {
     if (this.looks.has(key)) return this.looks.get(key)
     if (look.three) return this.brought(key, look, coloured)
     const l = filled(MATERIAL, look ?? PLAIN)
+    const maps = mapsOf(l, look?.baked)
     const material = new MeshPhysicalMaterial({
       color: coloured || (l.map && !look.color) ? '#ffffff' : l.color,
       metalness: l.metalness,
       roughness: Math.max(l.roughness, 0.02),
-      emissive: l.emissive,
+      emissive: glowOf(look, l),
       emissiveIntensity: l.emissiveIntensity,
       transmission: l.transmission,
       ior: l.ior,
       thickness: l.thickness,
+      attenuationColor: l.attenuationColor,
+      attenuationDistance: l.attenuationDistance || Infinity,
+      dispersion: l.dispersion,
       clearcoat: l.clearcoat,
-      clearcoatRoughness: 0.08,
+      clearcoatRoughness: l.clearcoatRoughness,
       sheen: l.sheen,
-      sheenRoughness: 0.5,
-      side: open || this.mode === 'wire' || shown === 'normals' ? DoubleSide : FrontSide,
+      sheenRoughness: l.sheenRoughness,
+      specularIntensity: l.specularIntensity,
+      specularColor: l.specularColor,
+      iridescence: l.iridescence,
+      iridescenceIOR: 1.3,
+      iridescenceThicknessMinimum: Math.min(100, l.iridescenceThickness),
+      iridescenceThicknessMaximum: l.iridescenceThickness,
+      anisotropy: l.anisotropy,
+      anisotropyRotation: l.anisotropyRotation * RAD,
+      normalScale: new Vector2(l.normalScale, l.normalScale),
+      alphaTest: l.cutout,
+      side: open || l.doubleSided || this.mode === 'wire' || shown === 'normals' ? DoubleSide : FrontSide,
       vertexColors: coloured,
       wireframe: this.mode === 'wire',
     })
-    if (l.sheen) material.sheenColor = new Color(l.color).multiplyScalar(0.6).addScalar(0.3)
-    if (l.opacity < 1) Object.assign(material, { transparent: true, opacity: l.opacity, depthWrite: l.opacity > 0.5 })
-    if (l.map) this.maps.set(material, l.map)
+    if (l.sheen) material.sheenColor = l.sheenColor ? new Color(l.sheenColor) : new Color(l.color).multiplyScalar(0.6).addScalar(0.3)
+    if (l.opacity < 1 || (look?.clear && !l.cutout)) Object.assign(material, { transparent: true, opacity: l.opacity, depthWrite: l.opacity > 0.5 })
+    if (maps.length) this.maps.set(material, maps)
     if (shown === 'uv') Object.assign(material, { map: checkerOf() }).color.set('#ffffff')
     // Edges drawn on a surface need it to stand back a hair.
     if (this.mode === 'lines' || this.mode === 'mesh' || shown === 'uv') Object.assign(material, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
@@ -238,11 +267,12 @@ export class World {
   // paint has the materials show their pictures as they are now: one may come, change or go long after its material was made.
   paint() {
     for (const material of this.looks.values()) {
-      if (!this.maps.has(material)) continue
-      const map = this.picture(this.maps.get(material)) ?? null
-      if (material.map === map) continue
-      material.needsUpdate = !material.map || !map // it is drawn in another way with one than without
-      material.map = map
+      for (const { slot, map, how } of this.maps.get(material) ?? []) {
+        const texture = this.picture(map, how) ?? null
+        if (material[slot] === texture) continue
+        if (!material[slot] || !texture) material.needsUpdate = true // it is drawn in another way with one than without
+        material[slot] = texture
+      }
     }
   }
 

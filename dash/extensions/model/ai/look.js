@@ -68,7 +68,7 @@ export function pictured({ painter, builder, pictures }, scene, shots, how = {})
   const worldOf = ({ scene: one = scene, alone = only ? fit : null }) => {
     const known = worlds.find((it) => it.one === one && String(it.alone) === String(alone))
     if (known) return known.world
-    const world = new World(builder, { patch: painter.patch, picture: (map) => pictures.texture(map) })
+    const world = new World(builder, { patch: painter.patch, picture: (...of) => pictures.texture(...of) })
     worlds.push({ one, alone, world })
     // A form is judged in good light, whatever light the scene has.
     world.show(mode !== 'material' && roomFor(one.world) === ROOMS.dark ? { ...one, world: { ...one.world, ...FORM } } : one, { mode, seen: alone ? shownWith(one, alone.filter((name) => find(one, name))) : null })

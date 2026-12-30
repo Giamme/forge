@@ -29,9 +29,12 @@ outline with a thickness. Round their edges, make them hollow, bend, twist, tape
 bodies, cut one out of another, or have them run into one another like clay. Each keeps its parts, so that you can
 still move the hole. Copies in a row, round a circle or in a mirror stay one object.
 
-**Give it a look.** 44 ready materials, from walnut to neon: drag one onto a part. Change its colour, how rough it is,
+**Give it a look.** 83 ready materials, from walnut to neon: drag one onto a part. Change its colour, how rough it is,
 how clear, or lay a picture over it: one of the project, or one that Imagine makes from your words, where that extension
-is on. Six kinds of light all around, and lamps, spots and suns of your own. Hold still for a moment, and the shadows
+is on. 39 of them have a texture, such as mossy stone, worn painted metal or denim. It is made of layers: wood under
+varnish under dust, each with its colours, its bumps, and where it is, as on edges, in hollows or on what looks up. It
+runs through the body, so there are no seams and nothing to unwrap. Your AI makes others, paints on a body, writes words
+on it, and bakes all of it into pictures where a game wants those. Six kinds of light all around, and lamps, spots and suns of your own. Hold still for a moment, and the shadows
 turn soft.
 
 **Have it move.** Ten ready movements: nod, shake, sway, spin, bob, bounce, pulse, slide, orbit, arrive. Or set keys in

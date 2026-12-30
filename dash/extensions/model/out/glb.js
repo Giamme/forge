@@ -3,10 +3,12 @@
 // with these extensions where a material or a light needs them, all of the Khronos Group's own.
 import { baked } from '../anim/clip.js'
 import { filled } from '../doc/fields.js'
-import { MATERIAL, PLAIN, linear } from '../doc/looks.js'
-import { CAMERA, LIGHT, kindOf } from '../doc/scene.js'
-import { copiesOf, localOf, placed } from '../geo/build.js'
-import { SAME, aimed, inverse, matrixOf, partsOf, product, round, turnOf } from '../geo/vec.js'
+import { MAPS, MATERIAL, PLAIN, glowOf, linear } from '../doc/looks.js'
+import { saidIn } from '../doc/refs.js'
+import { stemOf } from '../doc/library.js'
+import { CAMERA, LIGHT, find, kindOf } from '../doc/scene.js'
+import { bodyIn, copiesOf, localOf, placed } from '../geo/build.js'
+import { RAD, SAME, aimed, inverse, matrixOf, partsOf, product, round, turnOf } from '../geo/vec.js'
 
 const FLOAT = 5126
 const SHORT = 5123
@@ -45,12 +47,17 @@ class Pack {
   }
 }
 
-// looksOf is what each run of a mesh is made of: { name, look }. An object's material goes over what a file brought.
+// looksOf is what each run of a mesh is made of: { name, look }. An object's material goes over what a file brought, and
+// what its changes put on some faces over that. What was dressed with its texture says it itself (paint/coats.js).
 export function looksOf(scene, object, made, material) {
+  if (made.worn) return made.worn
+  const said = made.looks && object.modifiers ? saidIn(object, 'material') : null
   return made.mesh.runs.map((run) => {
-    const own = object.material ? null : made.looks?.[run.material]
-    if (own) return { name: run.material, look: own }
-    const name = (made.looks?.[run.material] ? null : run.material) ?? material
+    const brought = made.looks?.[run.material]
+    const dressed = brought ? said?.has(run.material) && scene.materials[run.material] : run.material
+    // What was frozen has the material of its object, whatever that is (frozenOf).
+    if (!dressed && brought && !object.material && !brought.own) return { name: run.material, look: brought }
+    const name = dressed ? run.material : material
     return { name: name && scene.materials[name] ? name : null, look: (name && scene.materials[name]) || PLAIN }
   })
 }
@@ -58,10 +65,17 @@ export function looksOf(scene, object, made, material) {
 // told is a look as a text, to know it again: its pictures by their names.
 const told = (look) => JSON.stringify(look, (key, value) => (key === 'three' ? undefined : value?.bytes ? value.name : value))
 const bare = (list) => (list.length ? list : undefined)
+
+// laidAs is how the pictures of a material lie as glTF says it, where the picture begins at the top and not at the foot.
+function laidAs({ repeat: [across, up], offset: [x, y], turn }) {
+  if (across === 1 && up === 1 && !x && !y && !turn) return undefined
+  const [cos, sin] = [Math.cos(turn * RAD), Math.sin(turn * RAD)]
+  return { offset: [round(x + sin * up, 6), round(1 - cos * up - y, 6)], ...(turn ? { rotation: round(-turn * RAD, 6) } : {}), scale: [across, up] }
+}
 const isStill = (m) => m === SAME || m.every((n, i) => Math.abs(n - SAME[i]) < 1e-9)
 
 // glbOf gives the bytes of the file. builder has to be ready (see build.js); pictures gives { bytes, mime } for the
-// path of a material's picture; title is what others call the scene, and stamp says of what it was made (stampFor). What
+// path of a material's picture, and where the builder has coats they have to be packed; title is what others call the scene, and stamp says of what it was made (stampFor). What
 // is hidden is left out.
 export function glbOf(scene, builder, { pictures = new Map(), clips = Object.keys(scene.clips), title = scene.title, stamp } = {}) {
   const pack = new Pack()
@@ -70,48 +84,65 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
   const made = { meshes: new Map(), materials: new Map(), images: new Map() }
   const nodesOf = new Map() // the nodes that move, by the name of their object
 
-  const picture = (map) => {
+  // picture is how a material names one: a path, what a file brought, or a part of a texture. laid says how it lies, and word
+  // what a part of a texture is called.
+  const picture = (map, laid, word) => {
     const found = typeof map === 'object' ? map : pictures.get(map)
     if (!found) return undefined
+    if (!found.bytes) throw new Error(`the texture ${found.name} is not packed yet`)
     if (!made.images.has(map)) {
       doc.samplers[0] ??= { magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 }
-      const source = doc.images.push({ mimeType: found.mime, bufferView: pack.bytes(found.bytes) }) - 1
+      const source = doc.images.push({ name: typeof map === 'string' ? stemOf(map) : map.bytes && map.data ? word : map.name, mimeType: found.mime, bufferView: pack.bytes(found.bytes) }) - 1
       made.images.set(map, doc.textures.push({ sampler: 0, source }) - 1)
     }
-    return { index: made.images.get(map) }
+    if (laid) used.add('KHR_texture_transform')
+    return { index: made.images.get(map), ...(laid ? { extensions: { KHR_texture_transform: laid } } : {}) }
   }
 
-  const material = ({ name, look }, { open, coloured }) => {
+  const material = ({ name, look, own }, { open, coloured: tinted }) => {
+    const coloured = tinted && look.colours !== false
     const key = `${name ?? ''}|${told(look)}|${open}|${coloured}`
     if (made.materials.has(key)) return made.materials.get(key)
     const l = filled(MATERIAL, look)
-    const map = l.map ? picture(l.map) : undefined
-    // What a file brought beside its colour: its bumps, its roughness, its shade and its glow.
-    const { normal, rough, shade, glow: shine } = look.maps ?? {}
+    // What a file brought beside its colour, or was made for it: its bumps, its roughness, its shade and its glow.
+    const { normal, rough, shade, glow: shine } = look.baked ?? look.maps ?? { normal: l.normalMap, rough: l.roughnessMap ?? l.metalnessMap, shade: l.occlusionMap, glow: l.emissiveMap }
+    const colour = look.baked ? look.baked.colour : l.map
+    const laid = laidAs(l)
+    const word = (what) => `${name ?? 'Plain'} ${what}`
+    const map = colour && picture(colour, laid, word('colour'))
+    const bumps = normal && picture(normal, laid, word('bumps'))
     const extensions = {}
     const put = (extension, value) => {
       extensions[extension] = value
       used.add(extension)
     }
-    const glow = l.emissive !== '#000000'
+    const emissive = glowOf(look, l)
+    const glow = emissive !== '#000000'
+    const linearly = (hex) => linear(hex).map((n) => round(n, 6))
     if (glow && l.emissiveIntensity > 1) put('KHR_materials_emissive_strength', { emissiveStrength: l.emissiveIntensity })
     if (l.transmission) {
       put('KHR_materials_transmission', { transmissionFactor: l.transmission })
-      if (l.thickness) put('KHR_materials_volume', { thicknessFactor: l.thickness })
+      const takes = l.attenuationDistance > 0 ? { attenuationDistance: l.attenuationDistance, attenuationColor: linearly(l.attenuationColor) } : {}
+      if (l.thickness || l.dispersion) put('KHR_materials_volume', { thicknessFactor: l.thickness, ...takes })
+      if (l.dispersion) put('KHR_materials_dispersion', { dispersion: l.dispersion })
     }
     if (l.ior !== 1.5) put('KHR_materials_ior', { ior: l.ior })
-    if (l.clearcoat) put('KHR_materials_clearcoat', { clearcoatFactor: l.clearcoat, clearcoatRoughnessFactor: 0.08 })
-    if (l.sheen) put('KHR_materials_sheen', { sheenColorFactor: linear(l.color).map((n) => round(Math.min(1, n * 0.6 + 0.3) * l.sheen, 5)), sheenRoughnessFactor: 0.5 })
+    if (l.clearcoat) put('KHR_materials_clearcoat', { clearcoatFactor: l.clearcoat, clearcoatRoughnessFactor: l.clearcoatRoughness })
+    if (l.sheen) put('KHR_materials_sheen', { sheenColorFactor: (l.sheenColor ? linear(l.sheenColor) : linear(l.color).map((n) => Math.min(1, n * 0.6 + 0.3))).map((n) => round(n * l.sheen, 5)), sheenRoughnessFactor: l.sheenRoughness })
+    if (l.specularIntensity !== 1 || l.specularColor !== '#ffffff') put('KHR_materials_specular', { specularFactor: l.specularIntensity, specularColorFactor: linearly(l.specularColor) })
+    if (l.iridescence) put('KHR_materials_iridescence', { iridescenceFactor: l.iridescence, iridescenceIor: 1.3, iridescenceThicknessMaximum: l.iridescenceThickness })
+    if (l.anisotropy) put('KHR_materials_anisotropy', { anisotropyStrength: l.anisotropy, anisotropyRotation: round(l.anisotropyRotation * RAD, 6) })
     const at = doc.materials.push({
       name: name ?? 'Plain',
-      pbrMetallicRoughness: { baseColorFactor: [...(coloured || (l.map && !look.color) ? [1, 1, 1] : linear(l.color).map((n) => round(n, 6))), l.opacity], metallicFactor: l.metalness, roughnessFactor: l.roughness, ...(map ? { baseColorTexture: map } : {}), ...(rough ? { metallicRoughnessTexture: picture(rough) } : {}) },
-      ...(normal ? { normalTexture: picture(normal) } : {}),
-      ...(shade ? { occlusionTexture: picture(shade) } : {}),
-      ...(shine ? { emissiveTexture: picture(shine) } : {}),
-      ...(glow ? { emissiveFactor: linear(l.emissive).map((n) => round(n * Math.min(1, l.emissiveIntensity), 6)) } : {}),
-      ...(l.opacity < 1 ? { alphaMode: 'BLEND' } : {}),
-      ...(open ? { doubleSided: true } : {}),
+      pbrMetallicRoughness: { baseColorFactor: [...(coloured || (l.map && !look.color) ? [1, 1, 1] : linearly(l.color)), l.opacity], metallicFactor: l.metalness, roughnessFactor: l.roughness, ...(map ? { baseColorTexture: map } : {}), ...(rough ? { metallicRoughnessTexture: picture(rough, laid, word('surface')) } : {}) },
+      ...(bumps ? { normalTexture: { ...bumps, ...(l.normalScale === 1 ? {} : { scale: l.normalScale }) } } : {}),
+      ...(shade ? { occlusionTexture: picture(shade, laid, word('surface')) } : {}),
+      ...(shine ? { emissiveTexture: picture(shine, laid, word('glow')) } : {}),
+      ...(glow ? { emissiveFactor: linear(emissive).map((n) => round(n * Math.min(1, l.emissiveIntensity), 6)) } : {}),
+      ...(l.cutout ? { alphaMode: 'MASK', alphaCutoff: l.cutout } : l.opacity < 1 || look.clear ? { alphaMode: 'BLEND' } : {}),
+      ...(open || l.doubleSided ? { doubleSided: true } : {}),
       ...(Object.keys(extensions).length ? { extensions } : {}),
+      ...(own ? { extras: { own } } : {}),
     }) - 1 // prettier-ignore
     made.materials.set(key, at)
     return at
@@ -124,14 +155,25 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
     const known = `${key}|${looks.map(({ name, look }) => name ?? told(look)).join('|')}`
     if (made.meshes.has(known)) return made.meshes.get(known)
     const attributes = { POSITION: pack.accessor(m.positions, 'VEC3', { target: 34962, bounds: true }), NORMAL: pack.accessor(m.normals, 'VEC3', { target: 34962 }) }
-    if (looks.some(({ look }) => look.map || look.maps)) attributes.TEXCOORD_0 = pack.accessor(m.uvs.map((n, i) => (i % 2 ? 1 - n : n)), 'VEC2', { target: 34962 })
-    if (m.colours) attributes.COLOR_0 = pack.accessor(m.colours, 'VEC3', { target: 34962 })
+    if (m.colours && looks.some(({ look }) => look.colours !== false)) attributes.COLOR_0 = pack.accessor(m.colours, 'VEC3', { target: 34962 })
+    const { marks = {}, ...extras } = of.held ?? {}
+    Object.values(marks).forEach((values, i) => (attributes[`_MARK_${i}`] = pack.accessor(values, 'SCALAR', { target: 34962 })))
+    // Places on pictures, and the ways that bumps are told by, are only there for what asks for them.
+    const held_ = new Map()
+    const once = (key, work) => held_.get(key) ?? (held_.set(key, work()), held_.get(key))
+    const places = ({ look }) => {
+      const bumps = look.baked?.normal || look.normalMap || look.maps?.normal || look.anisotropy
+      return {
+        ...(bumps || look.maps || look.baked || MAPS.some((slot) => look[slot]) ? { TEXCOORD_0: once('places', () => pack.accessor(m.uvs.map((n, i) => (i % 2 ? 1 - n : n)), 'VEC2', { target: 34962 })) } : {}),
+        ...(bumps ? { TANGENT: once('ways', () => pack.accessor(tangentsOf(m), 'VEC4', { target: 34962 })) } : {}),
+      }
+    }
     const small = m.positions.length / 3 < 65_535
     const primitives = m.runs.map(({ start, count }, i) => {
       const index = m.index.subarray(start, start + count)
-      return { attributes, indices: pack.accessor(small ? Uint16Array.from(index) : Uint32Array.from(index), 'SCALAR', { target: 34963, componentType: small ? SHORT : LONG }), material: material(looks[i], { open, coloured: Boolean(m.colours) }) }
+      return { attributes: { ...attributes, ...places(looks[i]) }, indices: pack.accessor(small ? Uint16Array.from(index) : Uint32Array.from(index), 'SCALAR', { target: 34963, componentType: small ? SHORT : LONG }), material: material(looks[i], { open, coloured: Boolean(m.colours) }) }
     })
-    const at = doc.meshes.push({ name: object.name, primitives }) - 1
+    const at = doc.meshes.push({ name: object.name, primitives, ...(of.held ? { extras: { ...extras, marks: Object.keys(marks) } } : {}) }) - 1
     made.meshes.set(known, at)
     return at
   }
@@ -168,7 +210,8 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
           const inner = isStill(post) ? at : product(at, post)
           const children = object.children && !object.join ? go(object.children, own, inner) : []
           const holds = {}
-          const of = builder.of(object, scene)
+          const bare = builder.of(object, scene)
+          const of = builder.coats?.of(object, bare, own, scene) ?? bare
           if (of) {
             const index = mesh(object, of, own)
             if (index !== undefined) holds.mesh = index
@@ -244,12 +287,74 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
   return bound(json, pack)
 }
 
+// frozenOf is the body of an object with all that is done to it, in its own place, as a .glb that the object can stand for
+// from then on: { bytes, dressed }. It keeps its marks and the names of its faces. Faces that have a material of the scene
+// for themselves are named after it (dressedAs), and dressed says which materials those are; all others go on having that
+// of the object. The pictures of all of them stay with the scene.
+export function frozenOf(scene, name, made) {
+  const { object } = find(scene, name)
+  const { mesh } = made
+  const { marks = {}, tags, crease } = bodyIn(made)
+  const dressed = []
+  const worn = looksOf(scene, object, made, object.material).map((one, i) => {
+    const run = mesh.runs[i].material
+    if (made.looks?.[run] === one.look) return one
+    if (one.name && one.name !== object.material) dressed.push([one.name, mesh.runs[i]])
+    return { name: `${one.name ?? 'Plain'} of ${name}`, look: Object.fromEntries(Object.entries(one.look).filter(([key]) => !MAPS.includes(key) && key !== 'layers')), own: true }
+  })
+  // Faces by their names, as from which triangle on how many have it.
+  const named = Object.fromEntries(dressed.map(([material, { start, count }]) => [dressedAs(material), [[start / 3, count / 3]]]))
+  for (const [t, f] of tags && mesh.faces ? mesh.faces.entries() : []) {
+    for (const tag of tags[f] ?? []) {
+      const ranges = (named[tag] ??= [])
+      if (ranges.length && ranges.at(-1)[0] + ranges.at(-1)[1] === t) ranges.at(-1)[1]++
+      else ranges.push([t, 1])
+    }
+  }
+  const held = { marks: mesh.from ? Object.fromEntries(Object.entries(marks).map(([mark, values]) => [mark, Float32Array.from(mesh.from, (p) => values[p])])) : {}, tags: named, triangles: mesh.index.length / 3, crease }
+  const whole = { mesh, open: made.open, key: name, worn, held }
+  return { bytes: glbOf({ materials: scene.materials, clips: {}, objects: [{ name, shape: 'file' }] }, { of: () => whole }), dressed: dressed.map(([material]) => material) }
+}
+export const dressedAs = (material) => `made of ${material}`
+
 // restamped is a .glb of ours that says other things of itself, as stamp has them.
 export function restamped(bytes, stamp) {
   const end = 20 + new DataView(bytes.buffer, bytes.byteOffset).getUint32(12, true)
   const { asset, ...json } = JSON.parse(new TextDecoder().decode(bytes.subarray(20, end)))
   const pack = bytes.subarray(end + 8) // behind the eight bytes that say how long it is, and what
   return bound({ asset: { ...asset, extras: { ...asset.extras, ...stamp } }, ...json }, { size: pack.length, parts: [pack] })
+}
+
+// tangentsOf are the ways to the right of the picture at each corner of a mesh, four numbers each, the last of which says
+// whether its up is the other way round: what bumps are told by, the same in every program that reads the file.
+function tangentsOf({ positions: p, normals, uvs, index }) {
+  const count = p.length / 3
+  const right = new Float64Array(count * 3)
+  const hands = new Float64Array(count)
+  for (let i = 0; i < index.length; i += 3) {
+    const [a, b, c] = [index[i], index[i + 1], index[i + 2]]
+    const [du, dv] = [uvs[b * 2] - uvs[a * 2], uvs[b * 2 + 1] - uvs[a * 2 + 1]]
+    const [eu, ev] = [uvs[c * 2] - uvs[a * 2], uvs[c * 2 + 1] - uvs[a * 2 + 1]]
+    const det = du * ev - eu * dv
+    if (!det) continue
+    const area = Math.sign(det)
+    for (const j of [a, b, c]) {
+      hands[j] += det
+      for (let k = 0; k < 3; k++) right[j * 3 + k] += ((p[b * 3 + k] - p[a * 3 + k]) * ev - (p[c * 3 + k] - p[a * 3 + k]) * dv) * area
+    }
+  }
+  const out = new Float32Array(count * 4)
+  for (let i = 0; i < count; i++) {
+    const n = [normals[i * 3], normals[i * 3 + 1], normals[i * 3 + 2]]
+    let t = [right[i * 3], right[i * 3 + 1], right[i * 3 + 2]]
+    const along = t[0] * n[0] + t[1] * n[1] + t[2] * n[2]
+    t = t.map((one, k) => one - n[k] * along)
+    // One without places has any way across.
+    if (Math.hypot(...t) < 1e-12) t = Math.abs(n[1]) < 0.9 ? [n[2], 0, -n[0]] : [1 - n[0] * n[0], -n[0] * n[1], -n[0] * n[2]]
+    const long = Math.hypot(...t) || 1
+    out.set([...t.map((one) => one / long), hands[i] < 0 ? -1 : 1], i * 4)
+  }
+  return out
 }
 
 const matrix16 = (m) => m.map((n) => round(n, 7))

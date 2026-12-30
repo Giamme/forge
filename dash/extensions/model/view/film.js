@@ -49,7 +49,7 @@ const breath = () =>
 export async function filmed({ painter, builder, pictures }, scene, { clip = null, from = {}, width, height, clear = false, mode = 'material', room = null, samples = painter.soft ? 5 : 24, drawn = () => true }) {
   const moves = clip === null ? null : scene.clips[clip]
   const moments = momentsOf(moves)
-  const world = new World(builder, { patch: painter.patch, picture: (map) => pictures.texture(map) })
+  const world = new World(builder, { patch: painter.patch, picture: (...of) => pictures.texture(...of) })
   const eye = new Eye()
   const pose = (time) => world.pose(poseOf(scene, moves, time))
   try {
