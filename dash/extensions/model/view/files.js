@@ -1,7 +1,7 @@
 // files.js: what comes into a model from outside, and what goes out of it: 3D files, drawings, pictures, a part that was
 // copied; the model as a .glb, an .stl or a picture. And what is done to models on the wall.
 import { html, nothing } from '../~kit/html.js'
-import { create, duplicate, out, put as putFile, remove } from '../doc/acts.js'
+import { NEW, create, duplicate, out, put as putFile, remove } from '../doc/acts.js'
 import { copiesSay, listed } from '../ai/words.js'
 import { baseOf, folderOf, placeOf, slugOf, titleOf, wordsOf } from '../doc/library.js'
 import { ordered } from '../doc/edit.js'
@@ -167,8 +167,8 @@ async function pictureIn(studio, path, bytes, how) {
 
 // fresh makes a new model of a scene, and opens it unless the person has gone elsewhere since they asked for it: went is
 // where they were then.
-export async function fresh(studio, name, scene = EMPTY, went = studio.went) {
-  const path = await studio.act((on) => create(on, name, scene, YOU))
+export async function fresh(studio, name, scene = EMPTY, went = studio.went, files = []) {
+  const path = await studio.act((on) => create(on, name, scene, YOU, undefined, files))
   if (went === studio.went) return studio.open(path)
   studio.say(`${wordsOf(baseOf(path))} is among the models now`)
   return null
@@ -177,8 +177,8 @@ export async function fresh(studio, name, scene = EMPTY, went = studio.went) {
 // modelOf makes a model of a 3D file of the project: of its parts, with the movements it brings.
 export async function modelOf(studio, path) {
   const { went } = studio
-  const { scene } = await modelFrom(studio.shelf, path)
-  return fresh(studio, titleOf(path), scene, went)
+  const { scene, files } = await modelFrom(studio.shelf, path, NEW)
+  return fresh(studio, titleOf(path), scene, went, files)
 }
 
 // dropped is what becomes of files that a person lets go of over the wall: each a model of its own.

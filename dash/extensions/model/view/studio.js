@@ -419,14 +419,16 @@ export class Studio {
 
   // ---- changes
 
-  // commit makes a scene what the open model says, as one step; pick are the names that are picked from then on.
-  commit(scene, title, { pick, join } = {}) {
+  // commit makes a scene what the open model says, as one step; pick are the names that are picked from then on, and files
+  // what it is made of besides (Doc.commit).
+  commit(scene, title, { pick, join, files } = {}) {
     this.must()
-    const saved = this.doc.commit(scene, { title, by: YOU, join })
+    const saved = this.doc.commit(scene, { title, by: YOU, join, files })
     if (pick) this.pick(pick)
     this.keep()
     this.draw()
-    saved?.then(() => this.draw(), (error) => this.fail(error))
+    // The view may have asked for a file before it was there.
+    saved?.then(() => (files?.length && this.forget(files.map(([path]) => path)), this.draw()), (error) => this.fail(error))
     return saved
   }
 
