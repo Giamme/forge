@@ -37,7 +37,7 @@ export function packPage(board, file) {
   const doc = new DOMParser().parseFromString(page.text, 'text/html')
   const edits = sheetsFor(board, file).flatMap((sheet) => {
     if (!sheet.path) return []
-    const text = inCss(wornOf(sheet, doc, page.text, sheet.path === board.tokensPath), leads(sheet.path, file))
+    const text = inCss(wornOf(sheet, doc, page.text, board.tokenSheets.some(({ path }) => path === sheet.path)), leads(sheet.path, file))
     const media = sheet.media ? ` media="${sheet.media}"` : ''
     return text ? replace(page.text, sheet.node, `<style${media}>\n${text}\n</style>`) : cut(page.text, sheet.node)
   })

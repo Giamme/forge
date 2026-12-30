@@ -1,6 +1,5 @@
 // words.js: a board as an AI reads it: what is on it, what a frame holds, what dresses an element and what the
 // check finds. Each line begins with what to call the thing by in the next tool call.
-import { FOLDER } from '../doc/board.js'
 import { flowOf } from '../doc/box.js'
 import { componentsOf, copiesOf, nameIn } from '../doc/components.js'
 import { labelOf, linksOf, locksOf, nameOf, refOf } from '../doc/edit.js'
@@ -240,7 +239,7 @@ function librarySay({ pictures, fonts }) {
 
 export function overview(board, { open = false, library = null } = {}) {
   const { frames, data } = board
-  const lines = [`${board.title} (${FOLDER}/${board.name})${open ? ', which the user has open in the app' : ''}`]
+  const lines = [`${board.title} (${board.place})${open ? ', which the user has open in the app' : ''}`]
   if (data.about) lines.push(String(data.about))
   if (board.problem) lines.push(`Something is wrong: ${board.problem}`)
   lines.push('', frames.length ? `${count(frames.length, 'frame')}, in their order:` : 'No frames yet: add_frame makes one.')

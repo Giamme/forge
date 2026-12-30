@@ -1,6 +1,6 @@
 // desk.js: the boards an AI works on. The background page has no canvas: a frame that a tool measures, checks or
 // photographs is drawn out of sight, just as the canvas draws it for a person.
-import { at, Board, boardsOf, FOLDER } from '../doc/board.js'
+import { at, Board, boardsOf, placeOf } from '../doc/board.js'
 import { contentHeight } from '../doc/box.js'
 import { componentsOf, fileOf, refreshAll } from '../doc/components.js'
 import { addressOf, inOrder, isLocked, lockIn, locksOf, refOf, setHeight, within } from '../doc/edit.js'
@@ -130,12 +130,13 @@ class Sheet {
     const { frames } = this.board
     if (COMPONENT.test(name)) {
       const { name: own } = wantedComponent(this.board, name)
-      const frame = frames.find((f) => f.file === fileOf(own))
+      const file = fileOf(own, this.board)
+      const frame = frames.find((f) => f.file === file)
       if (!frame && placed) throw new Error(`The component ${own} has a page, but no frame on the board: this goes for frames.`)
-      return frame ?? { id: name, title: `the component ${own}`, file: fileOf(own), x: 0, y: 0, width: 640, height: 480 }
+      return frame ?? { id: name, title: `the component ${own}`, file, x: 0, y: 0, width: 640, height: 480 }
     }
     const words = String(name).toLowerCase()
-    const found = this.board.frame(name) ?? frames.find((f) => f.title?.toLowerCase() === words || f.file === name || `${FOLDER}/${this.board.name}/${f.file}` === name)
+    const found = this.board.frame(name) ?? frames.find((f) => f.title?.toLowerCase() === words || f.file === name || placeOf(this.board.name, f.file) === name)
     if (found) return found
     throw new Error(`There is no frame ${name} on ${this.board.name}. ${list(frames.map((f) => f.id), 'The frames are', 'It has none yet: add_frame makes one')}`)
   }
@@ -309,6 +310,7 @@ class Sheet {
     if (!done) return null
     this.come = []
     await done.saved
+    await this.board.spread // as long as the call goes on, the files of its project can be written
     const marks = touched.flatMap(({ frame: { id }, keys = [] }) => {
       const frame = this.board.frame(id)
       const page = frame && this.board.page(frame.file)

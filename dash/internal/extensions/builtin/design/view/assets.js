@@ -4,7 +4,8 @@
 import { html, nothing, render, repeat } from '../~kit/html.js'
 import { componentsOf, copiesOf, dropComponent, fits, markupOf } from '../doc/components.js'
 import { isUsed } from '../doc/edit.js'
-import { linkSheet, SHEET } from '../doc/links.js'
+import { homeOf } from '../doc/home.js'
+import { linkSheet } from '../doc/links.js'
 import { add } from './adding.js'
 import { command } from './commands.js'
 import { edit, pickCopies, rename } from './copies.js'
@@ -120,7 +121,7 @@ export class Assets {
     const { studio } = this
     const { board } = studio
     const n = copiesOf(board, one.name).length
-    const thing = { title: one.name, html: markupOf(one), dress: (draft, file) => linkSheet(draft, file, SHEET), fits: (file) => fits(board, one.name, file) }
+    const thing = { title: one.name, html: markupOf(one), dress: (draft, file) => linkSheet(draft, file, homeOf(one.file)), fits: (file) => fits(board, one.name, file) }
     return html`<button type="button" class="fd-card" data-tile tabindex=${stop(i)} aria-label=${`${one.name}, ${n} on the board`} @pointerdown=${(event) => this.take(event, thing)} @click=${(event) => event.detail === 0 && this.put(thing)} @contextmenu=${(event) => (event.preventDefault(), event.stopPropagation(), this.menu(event, one, thing))}>
       ${looks(studio, one)}
       <span class="fd-caption"><b>${one.name}</b>${n ? html`<small>${n}</small>` : nothing}</span>

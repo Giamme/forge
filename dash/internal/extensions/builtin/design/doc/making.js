@@ -3,22 +3,24 @@
 // follow it, and nothing else does.
 import { inCss, inHtml, leads } from './addresses.js'
 import * as css from './css.js'
-import { slug, unique } from './board.js'
+import { isShared, SHARED, slug, unique } from './board.js'
 import { become, componentsOf, fileOf, isSpot } from './components.js'
+import { homeOf } from './home.js'
 import { asWords, dressing, find, last, lasts, moves, rulesIn, wornBy, written } from './dress.js'
-import { unlocked } from './edit.js'
-import { linkSheet, SHEET } from './links.js'
+import { addressOf, unlocked } from './edit.js'
+import { linkSheet } from './links.js'
 import { sayEach } from './looks.js'
 import { classes, elements, escapeText, indented, outer, Page, replace, setAttr, value, walk } from './markup.js'
 import { around, classesIn, classNamed, compounds, lasting, renamed } from './selector.js'
 import { addBlock, addRule, classNames, dropRule } from './style.js'
 
-const pageOf = (name, links, html) => `<!doctype html>
+// pageOf is the page of a component: links are the addresses of the sheets that it links.
+export const pageOf = (name, links, html) => `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
     <title>${escapeText(name)}</title>
-${links.map((path) => `    <link rel="stylesheet" href="../${path}" />\n`).join('')}  </head>
+${links.map((address) => `    <link rel="stylesheet" href="${address}" />\n`).join('')}  </head>
   <body>
     ${indented(html, '    ')}
   </body>
@@ -31,13 +33,16 @@ const APART = /^(p|h[1-6]|ul|ol|dl|dd|menu|blockquote|figure|fieldset|pre|hr)$/
 const ofPlace = (decl) => isSpot(decl.name, decl.value)
 const asText = (decls) => decls.map((decl) => `${decl.name}: ${written(decl)}`).join('; ')
 // makeComponent makes an element of a frame a component, and the element its first copy. kin are the keys of others on the
-// page that are built like it (alike.js) and become copies too. It answers the component's name.
+// page that are built like it (alike.js) and become copies too. It answers the component's name. What is made of a part of the
+// design system's is one of that, too.
 export function makeComponent(draft, view, key, title, kin = []) {
   const { file, page: from } = view
   const node = from.node(key)
   const like = kin.map((one) => from.node(one))
   const taken = componentsOf(draft).map((one) => one.name)
   const name = unique(slug(title, 40) || 'component', (n) => taken.includes(n))
+  const home = `${isShared(file) ? SHARED : ''}${fileOf(name)}`
+  const sheet = homeOf(home)
   const { rules, own, moved, motion } = dressing(view, [node], { tags: false, kin: like })
   // Where it stands is its copy's to say.
   const mine = rules.filter((rule) => !rule.path).map((rule) => (rule.parts.every((part) => part.outer) ? { ...rule, decls: rule.decls.filter((decl) => !ofPlace(decl)) } : rule))
@@ -61,14 +66,14 @@ export function makeComponent(draft, view, key, title, kin = []) {
   // The class that is the component's alone: what is said of all in it goes by that.
   const theirs = () => (root.name ??= root.names.find((it) => [...names.values()].some((list) => list.at(-1) === it) || (it === name && sole(it))) ?? fresh(name))
 
-  const acts = new Map(motion.filter((one) => !one.path && draft.text(SHEET)?.includes(`@keyframes ${one.name}`)).map((one) => [one.name, fresh(`${name}-${one.name}`)]))
-  const there = leads(file, SHEET)
+  const acts = new Map(motion.filter((one) => !one.path && draft.text(sheet)?.includes(`@keyframes ${one.name}`)).map((one) => [one.name, fresh(`${name}-${one.name}`)]))
+  const there = leads(file, sheet)
   const say = (selector, decls, wraps = []) => {
     const said = decls.map((decl) => [decl.name, moves(decl) ? written(decl).replace(/[^\s,]+/g, (word) => acts.get(word) ?? word) : inCss(written(decl), there)])
-    if (said.length) addRule(draft, file, selector, Object.fromEntries(said), SHEET, wraps, { inTurn: true })
+    if (said.length) addRule(draft, file, selector, Object.fromEntries(said), sheet, wraps, { inTurn: true })
   }
-  if (draft.text(SHEET) === null) draft.write(SHEET, '')
-  for (const { name: act, path, text } of motion) if (!path) addBlock(draft, file, () => inCss(acts.has(act) ? text.replace(act, acts.get(act)) : text, there), SHEET, [])
+  if (draft.text(sheet) === null) draft.write(sheet, '')
+  for (const { name: act, path, text } of motion) if (!path) addBlock(draft, file, () => inCss(acts.has(act) ? text.replace(act, acts.get(act)) : text, there), sheet, [])
   for (const { parts, wraps, decls } of mine) {
     const held = parts.map((part) => ({ ...part, text: renamed(part.text, calls) }))
     say(around(held, parts.every((part) => part.named) ? null : theirs()), decls, wraps)
@@ -102,9 +107,9 @@ export function makeComponent(draft, view, key, title, kin = []) {
   const bare = dress(({ node: n, top }) => [...setAttr(made.text, n, 'style', null), ...(top ? ['id', 'data-component'].flatMap((it) => setAttr(made.text, n, it, null)) : [])])
   const spots = css.inline(value(node, 'style') ?? '').items.filter((item) => item.kind === 'decl' && ofPlace(item))
   const copy = dress(({ node: n, top }) => [...setAttr(made.text, n, 'style', (top && asText(spots)) || null), ...(top ? setAttr(made.text, n, 'data-component', name) : [])])
-  const links = [...new Set(view.sheets.map((sheet) => sheet.path).filter((path) => path && path !== SHEET))]
-  draft.write(fileOf(name), pageOf(name, [...links, SHEET], unlocked(inHtml(bare, leads(file, fileOf(name))))))
-  linkSheet(draft, file, SHEET)
+  const links = [...new Set(view.sheets.map((sheet) => sheet.path).filter((path) => path && path !== sheet))]
+  draft.write(home, pageOf(name, [...links, sheet].map((path) => addressOf(home, path)), unlocked(inHtml(bare, leads(file, home)))))
+  linkSheet(draft, file, sheet)
   const now = draft.page(file)
   draft.edit(file, replace(now.text, now.node(key), copy))
   // Where the others stand is theirs to say, also where this one said the same.

@@ -2,8 +2,9 @@
 import { Board, at as inBoard, slug, unique } from '../doc/board.js'
 import { TYPEFACE } from '../doc/library.js'
 
-// The most a file may have, in MB: a board stands in the project's repository.
-const MOST = 20
+// The most a file may have, in MB: a board stands in the project's repository. `forge dash board check` says the same
+// (MaxAsset of dash/internal/boards).
+export const MOST = 20
 const tooLarge = (name, size) => `${name} is ${Math.round(size / 2 ** 20)} MB: a board keeps files of up to ${MOST} MB`
 
 // askFiles has a person choose files.

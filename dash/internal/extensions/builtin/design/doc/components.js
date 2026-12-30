@@ -1,15 +1,15 @@
 // components.js: the components of a board. Each is a page of its own in components/, with the thing itself
 // in its body, and what dresses it in components.css. A frame has copies of it: elements that say which one
 // they are (data-component). When the component changes, its copies follow and keep what is their own: their
-// words, pictures, links, and what was styled on them.
+// words, pictures, links, and what was styled on them. The design system's components are the same (home.js).
 import * as css from './css.js'
-import { slug } from './board.js'
+import { isShared, slug } from './board.js'
 import { written } from './dress.js'
 import { unlocked } from './edit.js'
 import { guiseIn } from './guise.js'
-import { componentOf, componentsOf, copiesOf, fileOf, isSpot, nameIn, PLACE } from './home.js'
+import { componentOf, componentsOf, copiesOf, fileOf, homeOf, isSpot, nameIn, PLACE } from './home.js'
 import { leadFrom, linked, unlinked } from './linking.js'
-import { linkSheet, SHEET } from './links.js'
+import { linkSheet } from './links.js'
 import { attr, classes, elements, find, isText, outer, Page, replace, setAttr, setInner, value, walk } from './markup.js'
 import { variantsOf } from './variants.js'
 
@@ -126,30 +126,42 @@ function follow(markup, was, page, copy) {
 export function become(draft, file, key, name, was) {
   const now = draft.page(file)
   const node = now.node(key)
-  draft.edit(file, replace(now.text, node, follow(markupOf(componentOf(draft, name)), was, now, node)))
-  linkSheet(draft, file, SHEET)
+  const one = componentOf(draft, name, file)
+  draft.edit(file, replace(now.text, node, follow(markupOf(one), was, now, node)))
+  linkSheet(draft, file, homeOf(one.file))
 }
 
-// refresh has the copies of a component follow it, and answers how many said something else before.
-export function refresh(draft, name) {
-  const one = componentOf(draft, name)
+// refresh has the copies of a component follow it, and answers how many said something else before. of is its page, where the
+// name means another one on the board. It may be another one than they were of before: the board's own in place of the design
+// system's, or the other way round.
+export function refresh(draft, name, of = fileOf(name, draft)) {
+  const one = componentOf(draft, name, of)
   if (!one) return 0
   const markup = markupOf(one)
-  const old = componentOf(draft.board, name)
-  // One that was not there before, or not under this name, has its copies as they were just made.
-  if (!old) return 0
-  const was = markupOf(old)
-  // What changed is only of its own page.
-  if (was === markup) return 0
+  const before = new Map() // where a copy stands: in the design system or not -> what its component was made of
+  const wasIn = (file) => {
+    const by = isShared(file) ? file : ''
+    if (!before.has(by)) before.set(by, componentOf(draft.board, name, by))
+    return before.get(by)
+  }
+  return catchUp(draft, copiesOf(draft, name, one.file), one.file, markup, (file) => wasIn(file) && markupOf(wasIn(file)))
+}
+
+// catchUp has copies follow a component of that page, which is made of a markup now and was of another before, by wasIn(file),
+// and answers how many said something else. One that was not there before, or not under this name, has its copies as they were
+// just made.
+export function catchUp(draft, copies, page, markup, wasIn) {
   let n = 0
-  for (const { file, key } of copiesOf(draft, name)) {
+  for (const { file, key } of copies) {
+    const was = wasIn(file)
     const now = draft.page(file)
     const copy = now.node(key)
-    if (!copy) continue
+    // What changed is only of its own page.
+    if (!copy || !was || was === markup) continue
     const next = follow(markup, was, now, copy)
     if (next === outer(now.text, copy)) continue
     draft.edit(file, replace(now.text, copy, next))
-    linkSheet(draft, file, SHEET)
+    linkSheet(draft, file, homeOf(page))
     n++
   }
   return n
@@ -160,26 +172,27 @@ export function refreshAll(draft) {
   const done = new Set()
   let n = 0
   for (;;) {
-    const name = [...draft.texts.keys()].map(nameIn).find((one) => one && !done.has(one) && draft.text(fileOf(one)) !== null)
-    if (!name) return n
-    done.add(name)
-    n += refresh(draft, name)
+    const file = [...draft.texts.keys()].find((one) => nameIn(one) && !done.has(one) && draft.text(one) !== null)
+    if (!file) return n
+    done.add(file)
+    n += refresh(draft, nameIn(file), file)
   }
 }
 
 // fits says that a copy of a component can stand in a file: not in its own, nor in what it is made of.
 export function fits(from, name, file) {
-  const own = nameIn(file)
-  if (!own) return true
+  if (!nameIn(file)) return true
+  // The design system has nothing that is this board's own.
+  if (isShared(file) && from.text(fileOf(name, from, file)) === null) return false
   const used = new Set()
   const look = (one) => {
     if (used.has(one)) return
     used.add(one)
-    const page = from.page(fileOf(one))
-    if (page) for (const node of nodesOf(page)) if (value(node, 'data-component')) look(value(node, 'data-component'))
+    const page = from.page(one)
+    if (page) for (const node of nodesOf(page)) if (value(node, 'data-component')) look(fileOf(value(node, 'data-component'), from, one))
   }
-  look(name)
-  return !used.has(own)
+  look(fileOf(name, from, file))
+  return !used.has(file)
 }
 
 // reset makes a copy say what its component does, in its place, under its own name, as the variant it is, and leading where it
@@ -187,7 +200,7 @@ export function fits(from, name, file) {
 export function reset(draft, file, key) {
   const now = draft.page(file)
   const node = now.node(key)
-  const one = componentOf(draft, value(node, 'data-component'))
+  const one = componentOf(draft, value(node, 'data-component'), file)
   if (!one) throw new Error('Its component is not on the board any more')
   let made = Page.of(markupOf(one))
   const place = saysIn(node).filter(([name]) => PLACE.test(name))
@@ -213,24 +226,28 @@ export function detach(draft, file, key) {
 export function renameComponent(draft, name, title) {
   const to = slug(title, 40)
   if (!to || to === name) return name
-  if (draft.has(fileOf(to))) throw new Error(`There is a component ${to} already`)
-  const text = draft.text(fileOf(name))
+  const was = fileOf(name, draft)
+  if (draft.text(fileOf(to, draft)) !== null) throw new Error(`There is a component ${to} already`)
+  const now = was.replace(/[^/]+$/, `${to}.html`)
+  const text = draft.text(was)
   const page = Page.of(text)
   const head = find(page.root, (n) => n.tag === 'title')
-  draft.write(fileOf(to), page.edit(head && text.slice(head.open, head.close).trim() === name ? setInner(text, head, to) : []).text)
-  for (const { file, key } of copiesOf(draft, name)) {
-    const now = draft.page(file)
-    draft.edit(file, setAttr(now.text, now.node(key), 'data-component', to))
+  const copies = copiesOf(draft, name)
+  draft.write(now, page.edit(head && text.slice(head.open, head.close).trim() === name ? setInner(text, head, to) : []).text)
+  for (const { file, key } of copies) {
+    const page = draft.page(file)
+    draft.edit(file, setAttr(page.text, page.node(key), 'data-component', to))
   }
-  for (const frame of draft.data.frames.filter((f) => f.file === fileOf(name))) draft.set(frame.id, { file: fileOf(to), ...(frame.title === titleOf(name) ? { title: titleOf(to) } : {}) })
-  draft.write(fileOf(name), null)
+  for (const frame of draft.data.frames.filter((f) => f.file === was)) draft.set(frame.id, { file: now, ...(frame.title === titleOf(name) ? { title: titleOf(to) } : {}) })
+  draft.write(was, null)
   return to
 }
 
 // dropComponent takes a component away; its copies stay as they are, and are none any more.
 export function dropComponent(draft, name) {
+  const page = fileOf(name, draft)
   for (const { file, key } of copiesOf(draft, name)) detach(draft, file, key)
-  for (const frame of draft.data.frames.filter((f) => f.file === fileOf(name))) draft.dropFrame(frame.id)
-  draft.write(fileOf(name), null)
+  for (const frame of draft.data.frames.filter((f) => f.file === page)) draft.dropFrame(frame.id)
+  draft.write(page, null)
 }
 
