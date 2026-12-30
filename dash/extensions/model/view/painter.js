@@ -43,6 +43,7 @@ import {
   WebGLRenderTarget,
   WebGLRenderer,
 } from '../vendor/three.js'
+import { boxBy } from './flesh.js'
 import { Pace } from './pace.js'
 import { Programs } from './programs.js'
 import { HIGH, SKIES, WIDE, lampsOf, pictureOf } from './skies.js'
@@ -200,11 +201,11 @@ function placeOf(meshes, camera) {
   if (!meshes.length || meshes.length > 300) return WHOLE
   const out = [1, 1, 0, 0]
   const v = new Vector3()
-  for (const { geometry, matrixWorld } of meshes) {
-    if (!geometry.boundingBox) geometry.computeBoundingBox()
-    const { min, max } = geometry.boundingBox
+  for (const mesh of meshes) {
+    const { matrixWorld } = mesh
+    const { min, max } = boxBy(mesh)
     for (let i = 0; i < 8; i++) {
-      v.set(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z).applyMatrix4(matrixWorld).applyMatrix4(camera.matrixWorldInverse)
+      v.fromArray([0, 1, 2].map((k) => (i & (1 << k) ? max[k] : min[k]))).applyMatrix4(matrixWorld).applyMatrix4(camera.matrixWorldInverse)
       if (camera.isPerspectiveCamera && -v.z <= camera.near) return WHOLE
       v.applyMatrix4(camera.projectionMatrix)
       const [x, y] = [(v.x + 1) / 2, (v.y + 1) / 2]

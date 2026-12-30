@@ -5,10 +5,13 @@ import { filled } from '../doc/fields.js'
 import { MATERIAL, PLAIN, isBright } from '../doc/looks.js'
 import { LIGHT, find, kindOf } from '../doc/scene.js'
 import { copiesOf, linesFor, localOf, turnToward } from '../geo/build.js'
-import { NOTHING, SAME, STILL, boxAfter, boxJoin, isNothing, matrixOf, product, turnOf } from '../geo/vec.js'
+import { NOTHING, SAME, STILL, boxAfter, boxJoin, isNothing, matrixOf, moved, product, turnOf } from '../geo/vec.js'
 import { picturesOn } from '../in/files.js'
 import { looksOf } from '../out/glb.js'
+import { Bends, holdOf } from '../rig/bend.js'
+import { solved } from '../rig/solve.js'
 import { BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, FrontSide, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, PointLight, Quaternion, Raycaster, Scene, SpotLight, Vector2, Vector3 } from '../vendor/three.js'
+import { bend, bonesForm, boxBy, drop, flesh, held, linesBy, weightsOn, wornBy } from './flesh.js'
 
 export const MODES = {
   material: { label: 'Materials', about: 'as it will look' },
@@ -18,6 +21,7 @@ export const MODES = {
 }
 
 const CLAY = { color: '#b9bcc0', roughness: 0.7 }
+const BONE = { plain: '#e8b64c', picked: '#ff6a3d' }
 const isStill = (m) => m === SAME || m.every((n, i) => Math.abs(n - SAME[i]) < 1e-9)
 
 export class World {
@@ -42,11 +46,13 @@ export class World {
 
   // ---- in line with a scene ----------------------------------------------------------------------------------
 
-  show(scene, { mode = this.mode, seen = null } = {}) {
-    const anew = mode !== this.mode || seen !== this.seen || (this.scene && this.scene.materials !== scene.materials)
+  // weights shows who holds a skin: "all", or the name of one bone, of which it shows how much.
+  show(scene, { mode = this.mode, seen = null, weights = null } = {}) {
+    const anew = mode !== this.mode || seen !== this.seen || weights !== (this.weights ?? null) || (this.scene && this.scene.materials !== scene.materials)
     this.scene = scene
     this.mode = mode
     this.seen = seen
+    this.weights = weights
     this.used = { forms: new Set(), looks: new Set() }
     this.nodes.clear()
     this.lamps = []
@@ -102,7 +108,7 @@ export class World {
       pre.add(own)
       own.add(post)
       own.userData = { name: object.name, copy }
-      return { pre, own, post, mesh: null }
+      return { pre, own, post, copy, mesh: null }
     })
     return { kind: kindOf(object), copies }
   }
@@ -110,6 +116,7 @@ export class World {
   end(holder, record) {
     for (const node of record.copies) {
       holder.remove(node.pre)
+      drop(node.mesh)
       node.light?.dispose?.()
     }
   }
@@ -128,12 +135,13 @@ export class World {
   // fill gives a node the mesh of its object with its materials.
   fill(node, object, made, over) {
     if (node.mesh) node.post.remove(node.mesh)
+    drop(node.mesh)
     node.mesh = null
     if (!made.mesh.index.length) return
-    const looks = this.mode === 'material' ? looksOf(this.scene, object, made, over).map(({ look }) => look) : made.mesh.runs.map(() => CLAY)
-    const coloured = Boolean(made.mesh.colours) && this.mode === 'material'
+    const looks = this.mode === 'material' && !this.weights ? looksOf(this.scene, object, made, over).map(({ look }) => look) : made.mesh.runs.map(() => CLAY)
+    const coloured = this.weights ? Boolean(made.skin) : Boolean(made.mesh.colours) && this.mode === 'material'
     const materials = looks.map((look) => this.material(look, made.open, coloured))
-    const mesh = new Mesh(this.form(made), materials.length === 1 ? materials[0] : materials)
+    const mesh = flesh(this.form(made, node.copy), made, node.copy, materials.length === 1 ? materials[0] : materials)
     mesh.castShadow = !looks.every(isBright)
     mesh.receiveShadow = true
     mesh.userData = { name: object.name }
@@ -142,19 +150,22 @@ export class World {
     node.post.add(mesh)
   }
 
-  form(made) {
+  form(made, copy = 0) {
     const { mesh } = made
-    let form = this.forms.get(mesh)
+    const tint = this.weights && made.skin ? weightsOn(made, copy, this.weights) : null
+    const key = tint ?? (copy && made.skin?.more ? holdOf(made, copy) : mesh)
+    let form = this.forms.get(key)
     if (form) return form
     form = new BufferGeometry()
     form.setAttribute('position', new BufferAttribute(mesh.positions, 3))
     form.setAttribute('normal', new BufferAttribute(mesh.normals, 3))
     form.setAttribute('uv', new BufferAttribute(mesh.uvs, 2))
-    if (mesh.colours) form.setAttribute('color', new BufferAttribute(mesh.colours, 3))
+    if (tint ?? mesh.colours) form.setAttribute('color', new BufferAttribute(tint ?? mesh.colours, 3))
+    held(form, made, copy)
     form.setIndex(new BufferAttribute(mesh.index, 1))
     if (mesh.runs.length > 1) mesh.runs.forEach((run, i) => form.addGroup(run.start, run.count, i))
     form.userData.mesh = mesh
-    this.forms.set(mesh, form)
+    this.forms.set(key, form)
     return form
   }
 
@@ -264,8 +275,9 @@ export class World {
 
   // ---- movement ----------------------------------------------------------------------------------------------
 
-  // pose moves the objects a pose names, and puts those of the last one back.
-  pose(pose) {
+  // pose moves the objects a pose names, and puts those of the last one back. At rest bones may do something as well.
+  pose(given) {
+    const pose = given ?? (this.scene && solved(this.scene, null))
     const byName = new Map()
     if (this.posed || pose) for (const name of new Set([...Object.keys(this.posed ?? {}), ...Object.keys(pose ?? {})])) byName.set(name, pose?.[name] ?? null)
     for (const [name, now] of byName) {
@@ -280,6 +292,58 @@ export class World {
     this.posed = pose
     this.root.updateMatrixWorld()
     this.aim()
+    this.bend()
+  }
+
+  // bend has the bodies with bones or forms be as they are in the pose.
+  bend() {
+    if (!this.scene) return
+    this.bends = new Bends(this.scene, this.posed)
+    for (const [name, nodes] of this.nodes) {
+      for (const { mesh, copy } of nodes) {
+        if (!mesh?.flesh) continue
+        const { made, warp } = mesh.flesh
+        const now = this.bends.of(this.objectOf(name), made, copy)
+        bend(mesh, now)
+        const [lines] = mesh.children
+        if (!lines || (!warp && !now)) continue
+        // Edges are no body: they are put where they are, one by one.
+        if (lines.geometry === made.form) lines.geometry = new BufferGeometry().setAttribute('position', new BufferAttribute(linesBy(mesh), 3))
+        else {
+          lines.geometry.attributes.position.array.set(linesBy(mesh))
+          lines.geometry.attributes.position.needsUpdate = true
+        }
+      }
+    }
+    this.skeleton()
+  }
+
+  // skeleton shows bones, thin, over all else: all of them for true, or those of some names with all that hang on them, and
+  // the picked ones in another colour. null shows none; nothing at all leaves what is shown and puts it where it stands
+  // now. It says whether there are any, or were.
+  skeleton(names = this.boned?.names ?? null, picked = this.boned?.picked ?? []) {
+    const had = Boolean(this.boned?.mesh.parent)
+    if (!names && !had) return false
+    this.boned ??= { mesh: Object.assign(new Mesh(new BufferGeometry(), new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.92, depthTest: false, depthWrite: false })), { renderOrder: 6, frustumCulled: false, raycast: () => {} }) }
+    Object.assign(this.boned, { names, picked })
+    const list = []
+    const { stand } = this.bends
+    const go = (object, inside) => {
+      const shown = inside || names === true || Boolean(names?.includes(object.name))
+      if (object.hidden) return
+      if (shown && kindOf(object) === 'bone') {
+        const at = stand.of(object.name)
+        list.push({ from: at.slice(12, 15), to: moved(at, object.bone), colour: picked.includes(object.name) ? BONE.picked : BONE.plain })
+      }
+      if (!object.join) for (const child of object.children ?? []) go(child, shown)
+    }
+    if (names) for (const object of this.scene.objects) go(object, false)
+    const { mesh } = this.boned
+    mesh.geometry.dispose()
+    mesh.geometry = bonesForm(list)
+    if (list.length && !mesh.parent) this.three.add(mesh)
+    else if (!list.length) mesh.removeFromParent()
+    return had || list.length > 0
   }
 
   objectOf(name) {
@@ -341,7 +405,7 @@ export class World {
   aim() {
     for (const [name, nodes] of this.nodes) {
       const object = this.objectOf(name)
-      if (!object?.look) continue
+      if (!object?.look || object.bone) continue // a bone that looks has turned already
       const to = Array.isArray(object.look) ? object.look : this.middleOf(object.look)
       if (!to) continue
       for (const { own } of nodes) {
@@ -363,8 +427,7 @@ export class World {
     const add = (three) =>
       three.traverseVisible((one) => {
         if (!one.isMesh || !one.geometry.userData.mesh) return
-        const { boundingBox } = one.geometry.boundingBox ? one.geometry : (one.geometry.computeBoundingBox(), one.geometry)
-        box = boxJoin(box, boxAfter(one.matrixWorld.elements, { min: boundingBox.min.toArray(), max: boundingBox.max.toArray() }))
+        box = boxJoin(box, boxAfter(one.matrixWorld.elements, boxBy(one)))
       })
     if (!names) add(this.root)
     else for (const name of names) for (const { own } of this.nodes.get(name) ?? []) add(own)
@@ -380,7 +443,7 @@ export class World {
     const out = []
     const at = new Vector3()
     for (const one of meshes) {
-      const { position } = one.geometry.attributes
+      const position = one.flesh?.warp ? new BufferAttribute(wornBy(one).mesh.positions, 3) : one.geometry.attributes.position
       for (let i = 0; i < position.count; i += position.count > 24 ? step : 1) out.push(...at.fromBufferAttribute(position, i).applyMatrix4(one.matrixWorld).toArray())
     }
     return out
@@ -476,6 +539,9 @@ export class World {
   // dispose has the card let go of all of it: of the pictures on materials too, where nothing else shows them.
   dispose({ pictures = false } = {}) {
     for (const form of this.forms.values()) form.dispose()
+    for (const nodes of this.nodes.values()) for (const { mesh } of nodes) drop(mesh)
+    this.boned?.mesh.geometry.dispose()
+    this.boned?.mesh.material.dispose()
     for (const material of this.looks.values()) {
       if (pictures) for (const one of picturesOn(material)) one.dispose()
       material.dispose()

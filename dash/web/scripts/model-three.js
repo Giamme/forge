@@ -75,6 +75,8 @@ export {
   ShaderChunk,
   ShaderMaterial,
   ShadowMaterial,
+  Skeleton,
+  SkinnedMesh,
   Sphere,
   SphereGeometry,
   SpotLight,

@@ -372,10 +372,10 @@ export function placed(scene, builder, posed, seen = (object) => !object.hidden,
 
 // aimed turns what looks at something: a camera's front, a light's rays.
 function aimed(scene, list) {
-  if (!list.some(({ object }) => object.look)) return list
+  if (!list.some(({ object }) => object.look && !object.bone)) return list
   return list.map((one) => {
     const { object, matrix } = one
-    if (!object.look) return one
+    if (!object.look || object.bone) return one // a bone that looks has turned already
     const to = targetOf(object.look, list)
     if (!to) return one
     const from = [matrix[12], matrix[13], matrix[14]]

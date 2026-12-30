@@ -26,8 +26,9 @@ export const roomFor = ({ light = 'studio', strength = 1 }) => (light === 'night
 // sheet takes pictures of a scene, all on one canvas. tools is { painter, builder, pictures }, with all ready for the
 // scene. Each shot is { caption, view: { turn, lift, … } or the name of a camera, clip, time, fit }. fit are the objects
 // that fill a picture, of one shot or of all, only has just those shown, names writes the objects' names beside them, and
-// clear leaves out what is behind them.
-export function sheet({ painter, builder, pictures }, scene, shots, { mode = 'material', fit = null, only = false, names = false, width, height, grid = false, clear = false, room = roomFor(scene.world) } = {}) {
+// clear leaves out what is behind them. bones shows those of true or of some names over all else, and weights whose a skin is:
+// "all", or how much one bone holds; both also of one shot.
+export function sheet({ painter, builder, pictures }, scene, shots, { mode = 'material', fit = null, only = false, names = false, width, height, grid = false, clear = false, bones = null, weights = null, room = roomFor(scene.world) } = {}) {
   const [, wide, high, across] = TILES.find(([most]) => shots.length <= most) ?? TILES.at(-1)
   const [w, h] = [width ?? wide, height ?? high]
   const rows = Math.ceil(shots.length / across)
@@ -42,12 +43,15 @@ export function sheet({ painter, builder, pictures }, scene, shots, { mode = 'ma
   Object.assign(painter.colours, room)
   try {
     const seen = only && fit ? shownWith(scene, fit) : null
-    world.show(scene, { mode, seen })
+    world.show(scene, { mode, seen, weights })
     const samples = painter.soft ? (shots.length > 4 ? 4 : 7) : shots.length > 4 ? 16 : 32
     // Moments of one movement are seen from one place, which has room for all of them.
     const moving = shots.some(({ clip }) => clip)
     const points = moving ? shots.flatMap((shot) => (world.pose(poseOf(scene, shot.clip, shot.time)), world.pointsOf(there(world, fit)))) : null
     shots.forEach((shot, i) => {
+      const held = shot.weights === undefined ? weights : shot.weights
+      if (held !== world.weights) world.show(scene, { mode, seen, weights: held })
+      world.skeleton(shot.bones === undefined ? bones : shot.bones)
       world.pose(poseOf(scene, shot.clip, shot.time))
       const eye = new Eye(stateOf(world, shot, { points: points ?? world.pointsOf(there(world, shot.fit ?? fit)), shape: w / h, names }))
       const picture = painter.picture(world, eye, { width: w, height: h, samples, grid, clear })
