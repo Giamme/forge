@@ -321,19 +321,24 @@ export class Coats {
 
   // coversOf says how much of an object each layer of its paint is on, and each of its materials' own: { paint, materials }.
   coversOf(object) {
-    const { runs } = this.plans.get(object) ?? {}
+    const { runs, mesh } = this.plans.get(object) ?? {}
     const { found } = this.last.get(object.name) ?? {}
     const materials = {}
-    let paint = null
+    const paint = { covers: [], area: 0 }
     runs?.forEach((run, r) => {
       const covers = run.own ? found?.maps?.covers?.[r] : found?.runs?.[r]?.covers?.[0]
       if (!covers) return
       const many = run.look.layers?.length ?? 0
-      const most = (list, more) => more.map((n, i) => Math.max(n, list?.[i] ?? 0))
-      if (many) materials[run.name] = most(materials[run.name], covers.slice(0, many))
-      if (covers.length > many) paint = most(paint, covers.slice(many))
+      const area = areaOf(mesh, mesh.runs[r])
+      const add = (to, more) => {
+        more.forEach((n, i) => (to.covers[i] = (to.covers[i] ?? 0) + n * area))
+        to.area += area
+      }
+      if (many) add((materials[run.name] ??= { covers: [], area: 0 }), covers.slice(0, many))
+      if (covers.length > many) add(paint, covers.slice(many))
     })
-    return { paint, materials }
+    const share = ({ covers, area }) => covers.map((n) => (area ? n / area : 0))
+    return { paint: paint.covers.length ? share(paint) : null, materials: Object.fromEntries(Object.entries(materials).map(([name, one]) => [name, share(one)])) }
   }
 
   keep(key, done) {
@@ -541,6 +546,18 @@ function meanIn(data) {
   let count = 0
   for (let i = 0; i < data.length; i += step, count++) for (let k = 0; k < 3; k++) sum[k] += data[i + k]
   return sum.map((n) => n / count / 255)
+}
+
+// areaOf is the area of a run of a mesh.
+function areaOf({ positions, index }, { start, count }) {
+  let sum = 0
+  for (let i = start; i < start + count; i += 3) {
+    const [a, b, c] = [index[i] * 3, index[i + 1] * 3, index[i + 2] * 3]
+    const [x, y, z] = [0, 1, 2].map((k) => positions[b + k] - positions[a + k])
+    const [u, v, w] = [0, 1, 2].map((k) => positions[c + k] - positions[a + k])
+    sum += Math.hypot(y * w - z * v, z * u - x * w, x * v - y * u) / 2
+  }
+  return sum
 }
 
 // meanOf guesses the colour of a coat that nobody has painted yet: that of its lowest layer that covers all.

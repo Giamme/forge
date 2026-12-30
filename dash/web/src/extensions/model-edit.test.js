@@ -742,6 +742,18 @@ describe('the tool mesh', () => {
     expect(object().modifiers).toBeUndefined()
   })
 
+  it('changes fields of a change that is there, or of one of its strokes', async () => {
+    const { mesh, object } = desk([{ ...BOX, position: [5, 0, 0] }])
+    await mesh({ ops: [{ kind: 'inset', select: UP, by: 0.5 }, { kind: 'extrude', select: { tag: 'new' }, by: 1, size: 0.5 }, { kind: 'remesh', edge: 0.1 }, { kind: 'sculpt', strokes: [{ brush: 'draw', at: [5, 0, 1], radius: 0.4 }] }] })
+    const text = await mesh({ change: [{ at: 2, set: { by: 0.25, size: null } }, { at: 4, stroke: 1, set: { at: [5.5, 0, 1], height: 0.1 } }] })
+    expect(text).toContain('Change 2, extrude: by 0.25, size is what it is when left out.\nChange 4, sculpt, stroke 1: at [5.5,0,1], height 0.1.')
+    expect(object().modifiers[1]).toEqual({ kind: 'extrude', select: { tag: 'new' }, by: 0.25 })
+    expect(object().modifiers[3].strokes).toEqual([{ brush: 'draw', at: [0.5, 0, 1], radius: 0.4, height: 0.1 }])
+    await expect(mesh({ change: [{ at: 9, set: { by: 1 } }] })).rejects.toThrow('There is no change 9')
+    await expect(mesh({ change: [{ at: 2, set: { width: 1 } }] })).rejects.toThrow('Change 2, extrude: it takes select, by')
+    await expect(mesh({ change: [{ at: 2, stroke: 1, set: { by: 1 } }] })).rejects.toThrow('Change 2, extrude, has no strokes')
+  })
+
   it('works on a form, which only moves points', async () => {
     const { mesh, object } = desk([{ ...BOX, modifiers: [{ kind: 'loopcut', near: [1, 0, 1], count: 3 }] }])
     const text = await mesh({ form: 'wide', ops: [{ kind: 'move', select: { facing: 'right' }, out: 0.2 }] })

@@ -648,6 +648,35 @@ describe('the tool sculpt', () => {
     expect(objectOf().modifiers.map(({ kind }) => kind)).toEqual(['remesh', 'sculpt'])
   })
 
+  it('changes and drops strokes of its last change by their numbers, and says what those do now', async () => {
+    const { sculpt, objectOf, body } = desk({ ...BALL, position: [1, 0, 0] })
+    const strokes = [[0, 0, 0.5], [0, 0.5, 0], [0.5, 0, 0]].map(([x, y, z], i) => ({ brush: 'draw', at: [x + 1, y, z], radius: 0.2, height: 0.05 + i / 100 }))
+    await sculpt({ object: 'Ball', strokes })
+    expect(await sculpt({ object: 'Ball', change: [{ at: 2, set: { height: -0.1, at: [1, 0.52, 0] } }] })).toMatch(/^2\. draw moved the surface by 0\.1 m at most.*\nBall has 3 strokes/m)
+    const now = () => objectOf().modifiers[1].strokes
+    expect(now().map(({ height }) => height)).toEqual([0.05, -0.1, 0.07])
+    expect(now()[1].at).toEqual([0, 0.52, 0])
+    // It is the same body as if it had been said so at once.
+    const again = desk({ ...BALL, position: [1, 0, 0] })
+    await again.sculpt({ object: 'Ball', strokes: [strokes[0], { ...strokes[1], height: -0.1, at: [1, 0.52, 0] }, strokes[2]] })
+    expect((await body()).points).toEqual((await again.body()).points)
+    expect(await sculpt({ object: 'Ball', drop: [1], change: [{ at: 3, set: { height: null } }], strokes: [{ brush: 'smooth', at: [1, 0, 0.5], radius: 0.2 }] })).toMatch(/Stroke 1 is gone.*\n2\. draw.*\n3\. smooth/)
+    expect(now().map(({ brush, height }) => [brush, height])).toEqual([['draw', -0.1], ['draw', undefined], ['smooth', undefined]])
+    await expect(sculpt({ object: 'Ball', change: [{ at: 4, set: { height: 1 } }] })).rejects.toThrow('There is no stroke 4 to change: the last change of Ball has 3 strokes')
+    await expect(sculpt({ object: 'Ball', change: [{ at: 1, set: { depth: 1 } }] })).rejects.toThrow('Stroke 1: it takes brush, at')
+  })
+
+  it('makes a mesh finer under a stroke that it is a little too coarse for, and takes a place near the surface to it', async () => {
+    const { sculpt, objectOf } = desk(BALL)
+    const said = await sculpt({ object: 'Ball', strokes: [{ brush: 'draw', at: [0, 0, 0.5], radius: 0.09 }, { brush: 'draw', at: [0, 0.5, 0], radius: 0.09, detail: 0 }, { brush: 'draw', at: [0.65, 0, 0], radius: 0.1 }] })
+    expect(said).toMatch(/The mesh was a little coarse for strokes 1, 3, so it is made finer there: detail 0\.018, 0\.02 m\./)
+    expect(said).toMatch(/\[0\.65, 0, 0\] of stroke 3, draw, is 0\.15\d* m off the surface, further than its radius: it is taken to the nearest place, \[0\.5, 0, 0\]/)
+    expect(objectOf().modifiers[1].strokes.map(({ detail }) => detail)).toEqual([0.018, 0, 0.02])
+    expect(objectOf().modifiers[1].strokes[2].at[0]).toBeCloseTo(0.5, 2)
+    // Of a path that leaves the body it says so.
+    expect(await sculpt({ object: 'Ball', strokes: [{ brush: 'draw', path: [[0, -0.5, 0], [0.2, -0.45, 0], [2, 0, 0]], radius: 0.15 }] })).toContain('does nothing at 1 place of its path, which is too far off the surface: [2, 0, 0]')
+  })
+
   it('sculpts a form of the body, and leaves the body as it is', async () => {
     const { sculpt, objectOf, body } = desk({ ...BALL, forms: { dent: { value: 0 } } })
     const before = await body()
@@ -660,7 +689,7 @@ describe('the tool sculpt', () => {
 
   it('says what it cannot sculpt', async () => {
     const { sculpt } = desk({ name: 'Set', children: [{ name: 'Ball', shape: 'sphere' }] })
-    await expect(sculpt({ object: 'Set', strokes: [{ brush: 'draw', at: [0, 0, 0], radius: 1 }] })).rejects.toThrow('name a shape')
+    await expect(sculpt({ object: 'Set', strokes: [{ brush: 'draw', at: [0, 0, 0], radius: 1 }] })).rejects.toThrow('Set is a group, which has no surface of its own. Name one of the bodies in it: Ball')
     await expect(sculpt({ object: 'Ball' })).rejects.toThrow('Say strokes')
     await expect(sculpt({ object: 'Ball', strokes: [{ brush: 'shovel', at: [0, 0, 0], radius: 1 }] })).rejects.toThrow('Stroke 1')
   })

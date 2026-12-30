@@ -99,7 +99,7 @@ describe('paint', () => {
     const { call, scene } = desk()
     await expect(call('paint', { object: 'Ball', size: 256, add: [{ kind: 'stroke', points: [[3, 0.3, 0.3], [3, 2, 0.3]] }] })).rejects.toThrow(/layer 1 \(stroke\): its 2\. place lies 1\.4\d* m from the body/)
     await expect(call('paint', { object: 'Ball', size: 256, add: [{ kind: 'fill', select: { tag: 'lid' } }] })).rejects.toThrow('no face of the body is called lid')
-    await expect(call('paint', { object: 'Things', add: ['rust'] })).rejects.toThrow('Things has no body of its own')
+    await expect(call('paint', { object: 'Things', add: ['rust'] })).rejects.toThrow(/Things is a group, which has no body of its own\. Name one of the bodies in it: /)
     await expect(call('paint', { object: 'Ball', add: [{ kind: 'decal', at: [3, 0.3, 0.3] }] })).rejects.toThrow(/decal: .*file/)
     expect(scene().objects[1].paint).toBeUndefined()
   })

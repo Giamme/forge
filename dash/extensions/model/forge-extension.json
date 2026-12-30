@@ -784,6 +784,21 @@
             "minItems": 1,
             "maxItems": 500
           },
+          "change": {
+            "type": "array",
+            "description": "Other fields for changes that are there, by their numbers from 1: { \"at\": 3, \"set\": { \"width\": 0.004 } }. With stroke, for that stroke of a sculpt change",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": { "type": "integer", "minimum": 1, "maximum": 500 },
+                "stroke": { "type": "integer", "minimum": 1, "maximum": 2000 },
+                "set": { "type": "object", "description": "The fields that are other than before; null for what a field is when left out" }
+              },
+              "required": ["at", "set"]
+            },
+            "minItems": 1,
+            "maxItems": 100
+          },
           "form": { "type": "string", "description": "Works on this form of the body (guide mesh) and not on the body, and begins it where there is none. Its ops only move points", "minLength": 1, "maxLength": 60 },
           "places": { "description": "Whether places, ways and lengths are told as they are in the scene, or in the body's own place, as its modifiers keep them; scene when left out", "enum": ["scene", "body"] },
           "look": { "type": "boolean", "description": "false leaves out the picture of what came of it" }
@@ -833,6 +848,24 @@
           },
           "detail": { "type": "number", "description": "For all of them: makes the mesh under a brush as fine as this, in metres. A sixth of the radius does well", "minimum": 0, "maximum": 1000 },
           "mirror": { "description": "For all of them: \"x\" does the same on the other side, across the middle of the body's own place; also y, z, or a list" },
+          "change": {
+            "type": "array",
+            "description": "Other fields for strokes of the last change, by their numbers from 1: { \"at\": 3, \"set\": { \"height\": 0.004 } }; null for what a field is when left out. All after it is made anew",
+            "items": {
+              "type": "object",
+              "properties": { "at": { "type": "integer", "minimum": 1, "maximum": 2000 }, "set": { "type": "object" } },
+              "required": ["at", "set"]
+            },
+            "minItems": 1,
+            "maxItems": 200
+          },
+          "drop": {
+            "type": "array",
+            "description": "Strokes of the last change that go, by their numbers",
+            "items": { "type": "integer", "minimum": 1, "maximum": 2000 },
+            "minItems": 1,
+            "maxItems": 2000
+          },
           "back": { "type": "integer", "description": "First takes back so many of the last strokes: with strokes beside it those take their place", "minimum": 0, "maximum": 2000 },
           "remesh": { "description": "true gives the body an even mesh first where it is too coarse for a brush; a number is how long its edges are then, in metres" },
           "form": { "type": "string", "description": "Sculpts a form that the body can take on, such as smile, and not the body itself. It only moves points: give the body its mesh before", "minLength": 1, "maxLength": 60 },

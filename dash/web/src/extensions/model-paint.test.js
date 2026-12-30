@@ -418,6 +418,13 @@ describe('the objects of a scene', () => {
     }
   })
 
+  it('says of how much of the whole body a layer of its paint is, where the body is of several materials', async () => {
+    // A tenth of the area is of another material, and painted wholly.
+    const body = { name: 'Post', shape: 'box', size: [1, 2, 1], modifiers: [{ kind: 'dress', select: { facing: 'up' }, material: 'Gold' }], paint: { size: 256, layers: [{ kind: 'fill', color: '#ff0000', select: { facing: 'up' } }] } }
+    const { coats, scene } = await coated([body], { materials: { Gold: { metalness: 1 } } })
+    expect(coats.coversOf(scene.objects[0]).paint[0]).toBeCloseTo(0.1, 2)
+  })
+
   it('all ready materials read, and those with a texture show each of their layers somewhere or are made for edges', async () => {
     for (const [name, look] of Object.entries(READY)) {
       const { scene, problems } = readScene(JSON.stringify({ forge_model: 1, objects: [], materials: { [name]: look } }))

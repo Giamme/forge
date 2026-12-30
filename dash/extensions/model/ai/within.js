@@ -2,17 +2,30 @@
 // work (geo/change.js), and back. A field says what it is: a point with `place` is a place, and one without is a way with
 // a length; a way is a direction; a turn is about the axes of the scene, and a size along them; a length is as long as it is
 // in the scene.
-import { find } from '../doc/scene.js'
+import { find, kindOf, walk, whatIs } from '../doc/scene.js'
 import { WAYS, wayOf } from '../geo/select.js'
 import { STILL, aimed, anglesOf, determinant, inverse, matrixOf, moved, partsOf, plainAngles, product, round, turnOf } from '../geo/vec.js'
 
 const short = (list) => list.map((n) => round(n, 5))
+
+export const hasBody = (object) => ['shape', 'join', 'file'].includes(kindOf(object))
+
+// noBody says of an object that it has no body to work on, and which of those in it have one.
+export function noBody(object, what = 'body') {
+  const names = []
+  walk({ objects: object.children ?? [] }, (one) => {
+    if (hasBody(one)) names.push(one.name)
+    return !one.join
+  })
+  return `${object.name} is ${whatIs(object)}, which has no ${what} of its own${names.length ? `. Name one of the bodies in it: ${names.slice(0, 12).join(', ')}${names.length > 12 ? ` and ${names.length - 12} more` : ''}` : ': name a shape, a join or a file'}`
+}
 
 // frameOf is how a body lies in the scene: { matrix, size, upright, toBody, toScene, wayToBody, wayToScene }. space is a
 // Space of the scene (place.js); size is how much larger it is there than in its own place, and upright says that its sides
 // lie along the scene's.
 export function frameOf(space, name) {
   const { object } = find(space.scene, name)
+  if (!hasBody(object)) throw new Error(noBody(object))
   const made = space.builder.of(object, space.scene)
   if (!made || made.error || !made.mesh.index.length) throw new Error(made?.error ?? `${name} has no body of its own: name a shape, a join or a file`)
   const placed = space.parts(name).find((one) => one.object.name === name)?.matrix
@@ -43,6 +56,21 @@ const isSame = ({ matrix }) => [0, 1, 2, 4, 5, 6, 8, 9, 10].every((i) => Math.ab
 export function intoBody(fields, value, frame) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return value
   return Object.fromEntries(Object.entries(value).map(([key, one]) => [key, fields[key] && one !== null && one !== undefined ? taken(fields[key], one, frame) : one]))
+}
+
+// tunedOf is what a change, or a stroke of one, is with some of its fields said anew; null has one be what it is when left
+// out. frame is null where they are told in the body's own place.
+export function tunedOf(fields, was, set, frame, name) {
+  try {
+    const said = frame ? intoBody(fields, set, frame) : set
+    const strange = Object.keys(said).filter((key) => !(key in fields))
+    if (strange.length) throw new Error(`it takes ${Object.keys(fields).join(', ')}, and no ${strange.join(', ')}`)
+    const next = { ...was, ...said }
+    for (const key of Object.keys(next)) if (next[key] === null || next[key] === undefined) delete next[key]
+    return next
+  } catch (error) {
+    throw new Error(`${name}: ${error.message}`, { cause: error })
+  }
 }
 
 const isPlace = (value) => Array.isArray(value) && value.length >= 3 && value.slice(0, 3).every((n) => typeof n === 'number' && Number.isFinite(n))
