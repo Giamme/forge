@@ -3,6 +3,7 @@
 import { html, nothing, typing } from '../~kit/html.js'
 import { goalOf } from '../doc/goal.js'
 import { componentsOf } from '../doc/components.js'
+import { shownIn } from '../doc/modes.js'
 import { notesOf } from '../doc/notes.js'
 import { command } from './commands.js'
 import { checkBoard, checking, checkingOther, hasDark } from './check.js'
@@ -26,9 +27,10 @@ export class Pane {
 
   // other is a frame as it is in the scheme that the canvas does not show, drawn where nobody sees it.
   other(frame) {
-    const { board, scheme } = this.studio
+    const { board } = this.studio
+    const { scheme, modes } = shownIn(frame, this.studio)
     this.spare ??= spareView()
-    this.spare.draw(board, frame.file, { width: frame.width, height: frame.height, scheme: scheme === 'dark' ? 'light' : 'dark' })
+    this.spare.draw(board, frame.file, { width: frame.width, height: frame.height, scheme: scheme === 'dark' ? 'light' : 'dark', modes })
     return this.spare
   }
 
@@ -58,8 +60,8 @@ export class Pane {
 
   // says is all that a frame shows itself by.
   says(frame) {
-    const { board, scheme } = this.studio
-    return [frame.file, frame.width, frame.height, scheme, board.text(frame.file), ...[...board.texts].filter(([path]) => path.endsWith('.css')).map(([, text]) => text), board.assets.length, board.frames.length].join('\u0000')
+    const { board } = this.studio
+    return [frame.file, frame.width, frame.height, JSON.stringify(shownIn(frame, this.studio)), board.text(frame.file), ...[...board.texts].filter(([path]) => path.endsWith('.css')).map(([, text]) => text), board.assets.length, board.frames.length].join('\u0000')
   }
 
   // check goes through the frames when there is nothing else to do, one at a time, and again through those

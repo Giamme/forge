@@ -7,6 +7,7 @@ import { addressOf, inOrder, isLocked, lockIn, locksOf, refOf, setHeight, within
 import { fitted, follows, freed, grows, isHome, longer, ownSize, sidesOf } from '../doc/framing.js'
 import { libraryOf, meant, pathIn } from '../doc/library.js'
 import { elements, find } from '../doc/markup.js'
+import { shownIn } from '../doc/modes.js'
 import { reachOf } from '../doc/reach.js'
 import { apart } from '../doc/text.js'
 import { sweep } from '../doc/within.js'
@@ -141,8 +142,8 @@ class Sheet {
   }
 
   // draw shows a frame as the board has it now, and waits for its pictures. guise is the variant that a component's page is
-  // shown as.
-  async draw(frame, { scheme = 'light', guise = null } = {}) {
+  // shown as. A frame that says its modes, or its scheme, shows those.
+  async draw(frame, { scheme = 'light', modes = {}, guise = null } = {}) {
     let view = this.views.get(frame.id)
     this.views.delete(frame.id)
     if (!view) {
@@ -158,7 +159,7 @@ class Sheet {
       this.views.delete(id)
     }
     Object.assign(view.host.style, { width: `${frame.width}px`, height: `${frame.height}px` })
-    view.draw(this.board, frame.file, { width: frame.width, height: frame.height, scheme, guise })
+    view.draw(this.board, frame.file, { width: frame.width, height: frame.height, ...shownIn(frame, { scheme, modes }), guise })
     if (!view.page) throw new Error(`${frame.file}, the page of ${frame.id}, is not in the board's folder: write makes it, with where "replace" and no element.`)
     await loaded(view)
     return view

@@ -5,6 +5,7 @@ import { setHeight } from '../doc/edit.js'
 import { narrowed, outermost, roomFor } from '../doc/fitting.js'
 import { fitted, follows, freed, grows, isFull, isHome, longer, ownSize, sidesOf } from '../doc/framing.js'
 import { rootOf } from '../doc/home.js'
+import { shownIn } from '../doc/modes.js'
 import { reachOf } from '../doc/reach.js'
 import { sheetOf } from '../doc/sizes.js'
 import { checkFrame } from './check.js'
@@ -80,16 +81,17 @@ export function giveWay(draft, board, frame, view, wide, keeps = () => false) {
 // showAll gives a frame that a draft puts on the board for a page at another size, by its id, the height that shows all of it.
 // Where it is narrower than was, what has too little room there gives way first. It answers the names of the components that did.
 const spares = [] // where a page is drawn that no frame shows
-export function showAll({ board, scheme }, draft, id, was) {
+export function showAll({ board, scheme, modes }, draft, id, was) {
   const frame = draft.data.frames.find((one) => one.id === id)
+  const look = shownIn(frame, { scheme, modes })
   if (isHome(frame) || sheetOf(frame)) return []
   const { over } = board
   const [view, wide] = [0, 1].map((i) => (spares[i] ??= spareView()))
   view.reaches = () => reachOf(draft, frame)
   const draw = () => {
     board.show(draft)
-    view.draw(board, frame.file, { width: frame.width, height: frame.height, scheme })
-    if (frame.width < was.width) wide.draw(board, was.file, { width: was.width, height: was.height, scheme })
+    view.draw(board, frame.file, { width: frame.width, height: frame.height, ...look })
+    if (frame.width < was.width) wide.draw(board, was.file, { width: was.width, height: was.height, ...look })
   }
   draw()
   const names = new Set()
@@ -109,14 +111,14 @@ export function showAll({ board, scheme }, draft, id, was) {
 
 // showOwn gives a frame that a draft puts on the board for a component, by its id, the size that this has by itself. wider are
 // widths to try where it has no room at that of the frame.
-export function showOwn({ board, scheme }, draft, id, wider = []) {
+export function showOwn({ board, scheme, modes }, draft, id, wider = []) {
   const frame = draft.data.frames.find((one) => one.id === id)
   const { over } = board
   const view = (spares[0] ??= spareView())
   let size = null
   board.show(draft)
   for (const width of [frame.width, ...wider.filter((one) => one > frame.width)]) {
-    view.draw(board, frame.file, { width, height: frame.height, scheme })
+    view.draw(board, frame.file, { width, height: frame.height, ...shownIn(frame, { scheme, modes }) })
     size = ownSize({ ...frame, width }, view)
     if (!isFull(view.page && view.el(rootOf(view.page)?.key))) break
   }

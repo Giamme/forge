@@ -65,6 +65,7 @@ export class Studio {
     this.picked = [] // {frame, key}; key is null for the frame itself
     this.over = null // what the pointer is on, on the canvas or in a list
     this.tool = 'move'
+    this.modes = {} // the modes of the tokens that the whole canvas is switched to for a look: {group: name}
     this.state = null // 'hover' and the like, when a person styles an element in it
     this.target = null // the rule a style goes to: {selector, path}, or null for the element's own
     this.guise = null // the variant that a component's own page is seen as, and changed for: {name, attributes, words}
@@ -189,10 +190,19 @@ export class Studio {
   }
 
   get tokens() {
-    const { board } = this
-    const text = board && (board.tokensPath ? board.text(board.tokensPath) : null)
-    if (!this.read || this.read.board !== board || this.read.text !== text) this.read = { board, text, tokens: board ? tokensOf(board) : { path: null, list: [], dark: null } }
-    return this.read.tokens
+    return this.board ? tokensOf(this.board) : { path: null, list: [], dark: null, groups: [], sheets: [] }
+  }
+
+  // look is what the whole canvas is seen in: the light or the dark, and the modes of the tokens that it is switched to.
+  get look() {
+    return { scheme: this.scheme, modes: this.modes }
+  }
+  // setLook switches it to a mode of a group, or, with null, back to what each frame says.
+  setLook(group, name) {
+    const { [group]: _, ...rest } = this.modes
+    this.modes = name === null ? rest : { ...rest, [group]: name }
+    this.held = null
+    this.draw()
   }
 
   // ---- what is picked

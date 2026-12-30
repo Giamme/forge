@@ -5,6 +5,7 @@ import * as css from '../doc/css.js'
 import { within } from '../doc/edit.js'
 import { nameIn, rootOf } from '../doc/home.js'
 import { decode, elements, find, value, walk } from '../doc/markup.js'
+import { wearing } from '../doc/modes.js'
 import { windowOf } from '../doc/reach.js'
 import { tokensOf } from '../doc/tokens.js'
 
@@ -203,12 +204,12 @@ export class FrameView {
     return this.reaches?.() ?? null
   }
 
-  // draw shows a page of a board: file is its path, env its {width, height, scheme, guise}, guise the variant that a
-  // component's page is seen as (doc/variants.js). port is the window that it is seen in, {width, height}: that of its frame
-  // where env says none.
+  // draw shows a page of a board: file is its path, env its {width, height, scheme, modes, guise}, modes those of the tokens that
+  // it shows (doc/modes.js), guise the variant that a component's page is seen as (doc/variants.js). port is the window that it
+  // is seen in, {width, height}: that of its frame where env says none.
   draw(board, file, env) {
     const page = board.page(file)
-    const { width, height, scheme = 'light', guise = null } = env
+    const { width, height, scheme = 'light', modes = {}, guise = null } = env
     const { port = windowOf(board, file, env) } = env
     const sizes = `${width} ${height} ${port.width} ${port.height}`
     if (this.sizes !== sizes || this.scheme !== scheme || this.sized !== this.rem) {
@@ -217,6 +218,7 @@ export class FrameView {
       Object.assign(this.view.style, { width: `${width}px`, height: `${height}px` })
       for (const [name, size] of Object.entries({ vw, vh, vmin: Math.min(vw, vh), vmax: Math.max(vw, vh), rem: this.rem })) this.view.style.setProperty(`--design-${name}`, `${size}px`)
     }
+    this.modes = modes
     this.missing = !page
     this.host.toggleAttribute('data-part', !!nameIn(file))
     if (!page) {
@@ -226,11 +228,11 @@ export class FrameView {
       return
     }
     // Nothing it was drawn from says anything else now.
-    const size = `${sizes} ${scheme} ${JSON.stringify(guise)}`
+    const size = `${sizes} ${scheme} ${JSON.stringify([modes, guise])}`
     const { drawn } = this
     if (drawn && page === this.page && board === this.board && this.stamp === board.assets && drawn.size === size && drawn.uses.every(([path, text]) => board.text(path) === text)) return
     this.uses = []
-    const env2 = { ...port, scheme }
+    const env2 = { ...port, scheme, modes }
     this.sheets = sheetsOf(board, page, file, this.uses)
     const loaded = []
     const texts = this.sheets
@@ -246,9 +248,11 @@ export class FrameView {
     const now = this.root.adoptedStyleSheets
     if (adopted.length !== now.length || adopted.some((sheet, i) => sheet !== now[i])) this.root.adoptedStyleSheets = adopted
     useFonts(this, loaded)
-    const dark = scheme === 'dark' ? tokensOf(board).dark : null
-    if (page !== this.page || board !== this.board || this.stamp !== board.assets || dark !== this.dark || guise !== this.guise) this.build(board, page, file, { ...env2, guise }, dark)
-    Object.assign(this, { board, file, page, dark, guise, stamp: board.assets, drawn: { size, uses: this.uses } })
+    // What a script of the product has the page's root wear, for the dark or a mode: none runs here.
+    const words = wearing(tokensOf(board), { scheme, modes })
+    const worn = JSON.stringify(words)
+    if (page !== this.page || board !== this.board || this.stamp !== board.assets || worn !== this.worn || guise !== this.guise) this.build(board, page, file, { ...env2, guise }, words)
+    Object.assign(this, { board, file, page, worn, guise, stamp: board.assets, drawn: { size, uses: this.uses } })
     this.settle()
     for (const image of this.view.querySelectorAll('img')) if (!image.complete || !image.naturalWidth) this.onTheWay.set(image, sizeOf(image))
   }
@@ -287,10 +291,10 @@ export class FrameView {
 
   // ---- the elements
 
-  build(board, page, file, env, dark) {
+  build(board, page, file, env, words) {
     const tools = { page, env, url: addressIn(board, file), seen: new Set(), guised: env.guise ? rootOf(page)?.key : null }
     const html = whole(page)
-    html.attrs = worn(html.attrs, dark)
+    html.attrs = dressed(html.attrs, words)
     const [head, body] = html.children
     this.html = this.element(html, tools)
     this.html.classList.add('design-root')
@@ -561,13 +565,13 @@ export class FrameView {
 
 const scopedTexts = new Map() // text -> Map(key -> {css, fonts})
 
-// worn are the attributes of a page's root in the dark, where the tokens have it by an attribute or a class
-// there: a script of the product sets it, and none runs here.
-function worn(attrs, dark) {
-  const [, name, to] = /^\[([\w-]+)=["']?(\w+)["']?\]$/.exec(dark ?? '') ?? (dark?.startsWith('.') ? [null, 'class', dark.slice(1)] : [])
-  if (!name) return attrs
-  const said = name === 'class' ? attrs.find((a) => a.name === 'class')?.value : null
-  return [...attrs.filter((a) => a.name !== name), { name, source: name, value: said ? `${said} ${to}` : to }]
+// dressed are the attributes of a page's root with those that it wears for the dark or a mode, words: classes come to its own, and
+// another attribute takes the place of one that the page says.
+function dressed(attrs, words) {
+  const names = words.filter(({ name }) => name === 'class').map(({ value }) => value)
+  const said = [...new Map(words.filter(({ name }) => name !== 'class').map((one) => [one.name, { ...one, source: one.name }])).values()]
+  if (names.length) said.push({ name: 'class', source: 'class', value: [attrs.find(({ name }) => name === 'class')?.value, ...names].filter(Boolean).join(' ') })
+  return said.length ? [...attrs.filter(({ name }) => !said.some((one) => one.name === name)), ...said] : attrs
 }
 
 // whole is a page as a browser has it: html with a head and a body, written in the file or not.

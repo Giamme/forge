@@ -4,7 +4,9 @@
 // that leaves the board. What such a page says is as little to be trusted as the page.
 import { html, keyed, live, nothing, render } from '../~kit/html.js'
 import { FOLDER } from '../doc/board.js'
+import { shownIn, wearing } from '../doc/modes.js'
 import { named, SCREENS } from '../doc/sizes.js'
+import { tokensOf } from '../doc/tokens.js'
 import { frameOf } from './frame.js'
 
 const LATE = 500 // ms that a page has to say where it is, once it has loaded
@@ -70,10 +72,20 @@ export class Play {
     studio.draw()
   }
 
+  // look is what the page shows in: the scheme, and the modes that its frame shows or the canvas is switched to. wears is what
+  // its root wears for that, for a script of the product sets it, which is not there.
+  get look() {
+    return shownIn(this.at.id && this.board.frame(this.at.id), this.studio)
+  }
+  get wears() {
+    return wearing(tokensOf(this.board), this.look)
+  }
+
   // load has the page loaded anew.
   load() {
     const { board } = this
-    const { scheme } = this.studio
+    const { scheme } = this.look
+    this.scheme = scheme
     clearTimeout(this.waits)
     this.waits = 0
     this.heard = false // whether it said where it is, since it last loaded
@@ -87,9 +99,8 @@ export class Play {
   // behind is all that the page shows from, as it is on the disk: once any of it is another, it is loaded anew.
   behind() {
     const { board } = this
-    const { scheme } = this.studio
     const texts = [...board.disk].filter(([path]) => path === this.at.file || path.endsWith('.css')).map(([, text]) => text)
-    return [scheme, ...texts, ...board.assets.map(({ path, size, modified }) => `${path} ${size} ${modified}`)]
+    return [JSON.stringify([this.look, this.wears]), ...texts, ...board.assets.map(({ path, size, modified }) => `${path} ${size} ${modified}`)]
   }
 
   step(by) {
@@ -125,6 +136,9 @@ export class Play {
     if (file === at.file) return undefined
     const frame = frameOf(board, file, at.width)
     this.at = { id: frame?.id ?? null, file, width: frame?.width ?? at.width, height: frame?.height ?? at.height }
+    // A frame that shows in the dark whatever the canvas does has an address of its own there.
+    if (this.look.scheme !== this.scheme) this.load()
+    else this.window?.postMessage({ forge: 'wear', words: this.wears }, '*')
     this.from = this.behind()
     this.tell(null)
     return this.draw()
@@ -202,7 +216,7 @@ export class Play {
           <div style="width: ${width * scale}px; height: ${height * scale}px">
             ${gone
               ? html`<fd-empty heading=${gone[0]} description=${gone[1]}></fd-empty>`
-              : keyed(this.turn, html`<iframe title=${`The prototype: ${board.frame(at.id)?.title || at.file}`} sandbox="allow-scripts allow-forms" src=${this.address} style="width: ${width}px; height: ${height}px; transform: scale(${scale})" @load=${() => this.loaded()}></iframe>`)}
+              : keyed(this.turn, html`<iframe title=${`The prototype: ${board.frame(at.id)?.title || at.file}`} sandbox="allow-scripts allow-forms" name=${`wears ${JSON.stringify(this.wears)}`} src=${this.address} style="width: ${width}px; height: ${height}px; transform: scale(${scale})" @load=${() => this.loaded()}></iframe>`)}
           </div>
           <p class="strip" role="status" ?hidden=${!this.said}><span>${this.said ?? nothing}</span></p>
         </div>`,

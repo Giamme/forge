@@ -33,11 +33,12 @@ function feature(text, env) {
   }
   if (name === 'orientation') return said === (env.width > env.height ? 'landscape' : 'portrait')
   if (name === 'prefers-color-scheme') return said === (env.scheme ?? 'light')
+  if (name === 'prefers-contrast' && env.modes?.contrast) return said ? said === env.modes.contrast : env.modes.contrast !== 'no-preference'
   if (name === 'prefers-reduced-motion') return said === 'no-preference'
   return typeof matchMedia === 'function' && matchMedia(`(${text})`).matches
 }
 
-// media says whether a media query holds in a frame: env is {width, height, scheme}.
+// media says whether a media query holds in a frame: env is {width, height, scheme, modes}, modes as doc/modes.js has them.
 export function media(query, env) {
   const text = query.trim().toLowerCase()
   if (!text) return true

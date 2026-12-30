@@ -3,6 +3,7 @@
 import { html, live, nothing, render, repeat } from '../~kit/html.js'
 import { Board, FOLDER } from '../doc/board.js'
 import { copyBoard, dropBoard, looksOf, newBoard } from '../doc/begin.js'
+import { shownIn } from '../doc/modes.js'
 import { named } from '../doc/sizes.js'
 import { bytesIn } from './files.js'
 import './preview.js'
@@ -84,7 +85,7 @@ export class Boards {
         @mousedown=${(event) => event.button === 1 && event.preventDefault()}
         @auxclick=${(event) => event.button === 1 && this.tab(one.name)}
       >
-        ${frame ? html`<design-view style="aspect-ratio: ${frame.width} / ${frame.height}" .what=${{ board: peek, file: frame.file, width: frame.width, height: frame.height, scheme: this.studio.scheme }}></design-view>` : html`<span class="none"><fd-icon name=${one.broken ? 'warning' : 'frame'} size="22"></fd-icon></span>`}
+        ${frame ? html`<design-view style="aspect-ratio: ${frame.width} / ${frame.height}" .what=${{ board: peek, file: frame.file, width: frame.width, height: frame.height, ...shownIn(frame, { scheme: this.studio.scheme }) }}></design-view>` : html`<span class="none"><fd-icon name=${one.broken ? 'warning' : 'frame'} size="22"></fd-icon></span>`}
       </button>
       <footer>
         <div><b>${one.title}</b><small>${one.broken ? `board.json does not read: ${one.broken}` : `${one.frames === 1 ? 'one frame' : `${one.frames} frames`} · ${ago(one.modified)}`}</small></div>
