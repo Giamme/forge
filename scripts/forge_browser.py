@@ -45,6 +45,10 @@ class Failed(Exception):
     """The page should open here and did not. The text says why."""
 
 
+class Silent(Failed):
+    """The browser did not answer in time. On a computer that is busy it may the next time."""
+
+
 # --- which browser ----------------------------------------------------------------------------------------------------
 
 MAC_APPS = ('Google Chrome', 'Chromium', 'Microsoft Edge', 'Brave Browser', 'Google Chrome for Testing', 'Vivaldi')
@@ -206,7 +210,7 @@ class Browser:
             own.mkdir(parents=True, exist_ok=True)
         self.home = Path(tempfile.mkdtemp(prefix='look-', dir=own or place()))
         self.windows, self.replies, self.last = {}, {}, 0
-        self.stays, self.profile = profile is not None, Path(profile) if profile else self.home / 'profile'
+        self.visible, self.stays, self.profile = visible, profile is not None, Path(profile) if profile else self.home / 'profile'
         flags = [flag for flag in FLAGS if not visible or flag not in ('--headless=new', '--hide-scrollbars')]
         if self.stays:                                # the port of the last time
             with contextlib.suppress(OSError):
@@ -266,7 +270,7 @@ class Browser:
         number, until = self.post(method, params, session), time.monotonic() + seconds
         while number not in self.replies:
             if not self.step(until):
-                raise Failed(f'the browser did not answer within {seconds:g} s ({method})')
+                raise Silent(f'the browser did not answer within {seconds:g} s ({method})')
         reply = self.replies.pop(number)
         if 'error' in reply:
             raise Failed(f'the browser refused {method}: {reply["error"].get("message")}')
@@ -339,7 +343,7 @@ class Window:
         self.needs, self.built, self.empty, self.tried, self.frame = None, False, False, 0, None
         self.context = None if shared else browser.call('Target.createBrowserContext')['browserContextId']
         self.target = target or browser.call('Target.createTarget', dict(url='about:blank', width=width, height=self.height,
-                                                               **({} if shared else dict(browserContextId=self.context))))['targetId']
+                                                               **(dict(newWindow=True) if shared else dict(browserContextId=self.context))))['targetId']
         self.session = browser.call('Target.attachToTarget', dict(targetId=self.target, flatten=True))['sessionId']
         browser.windows[self.session] = self
         for domain in ('Page', 'Runtime', 'Network', 'Log'):

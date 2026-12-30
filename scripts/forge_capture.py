@@ -13,26 +13,30 @@ does not take in; Design makes boards of it.
 
   --url        the address of the app that runs already (http://localhost:5173)
   --start      starts it: with COMMAND, the one that `forge screens on` keeps, or package.json's. In a throwaway copy of the
-               project, as for a review; with --here in the project's own folder, which has its .env.local and the like
+               project, as for a review; --here does it in the project's own folder, which has its .env.local and the like
   --route      a page of it (default /). --crawl finds them: the links of the pages it comes to, N pages at most (20), one of
                each kind (/orders/1, not /orders/2 too). --list only says which there are
   --width      the window's width (default 1440 and 390). --scheme light, dark or both
   --step       what to do before the picture is taken, in this order: press "Filter", type "Search" "tea", hover "Menu",
                wait "Saved", scroll. --state gives the screen a name of its own beside the page as it opens
   --stories    each story of a Storybook, one screen each (--match "Button*", at most --limit 60)
+  --routes, --widths, --schemes   the same as lists with commas: --routes=/,/orders --widths=1440,390 --schemes=light,dark. --routes= with
+               nothing after it finds them, as --crawl does
   --visible    opens a window for you: sign in, walk around, press "Take this screen". The sign-in stays in a browser profile
                of this project, in forge's own data; --signed-in uses it again, --forget deletes it
   --keep-data  leaves personal data as it is. Else names, email addresses, telephone numbers, amounts, ids and keys are
                replaced by others of the same shape, and people's pictures by a drawing (forge_scrub.py)
 
-A screen that is taken again takes the place of the old one; the others stay. --json prints a line for each view,
-{"at", "of", "screen", "width", "scheme"}, then one with {status, reason, dir, name, match, screens, scrubbed, kept, problems}.
+A screen that is taken again takes the place of the old one; the others stay. With --json, where a program waits, no new screen is
+begun after nine minutes, and what is left out is said. --json prints a line for each view,
+{"at", "of", "screen", "width", "scheme"}, then one with {status, reason, dir, name, match, screens, scrubbed, kept, problems}; with --list also {routes: [{route, title, like}]}.
 Exit codes: 0 there are screens, 1 none came out of it, 2 usage, 3 it cannot be done here as things are.
 """
 from __future__ import annotations
 
 import argparse
 import base64
+from collections import Counter
 import contextlib
 import datetime
 import fnmatch
@@ -41,7 +45,6 @@ import hashlib
 import http.client
 import http.server
 import json
-import mimetypes
 import os
 from pathlib import Path
 import re
@@ -52,13 +55,13 @@ import sys
 import tempfile
 import threading
 import time
-from urllib.parse import parse_qs, quote, unquote, urljoin, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import forge_look  # noqa: E402
 import forge_proc  # noqa: E402
 import forge_registry  # noqa: E402
-from forge_browser import Browser, Failed, Unseen, Window, clean, find_browser, snapped  # noqa: E402
+from forge_browser import Browser, Failed, Silent, Unseen, Window, clean, find_browser, snapped  # noqa: E402
 from forge_scrub import Scrubber, plain_address  # noqa: E402
 
 SCRIPT = Path(__file__).with_name('forge_capture.js')
@@ -70,6 +73,7 @@ NAME = re.compile(r'[a-z0-9][a-z0-9-]{0,63}')
 MOST = 2 << 20                  # bytes of one file of a board
 CRAWL = 20
 STORIES = 60
+WAITED_FOR = 540                # seconds after which no new screen is begun while a program waits: Forge's app gives it ten minutes
 PATIENCE = 6                    # seconds for a page that shows nothing yet, or says that it is loading
 ROLLS = 25                      # windows further down, at most, so that what loads late does
 
@@ -119,7 +123,7 @@ def slug_of(route: str, state=None) -> str:
 
 
 MADE = re.compile(r'\d+|[0-9a-f]{8,}|[0-9a-fA-F]{8}-[0-9a-fA-F-]{27}|[A-Za-z]{1,6}[-_]\d+|[a-z]{2,8}_[A-Za-z0-9]{5,}|(?=[\w-]*\d)[\w-]{10,}|[\w.+-]+@[\w.-]+')
-NOT_PAGES = re.compile(r'\.(?!html?$|php$|aspx?$)[a-z0-9]{2,5}$', re.IGNORECASE)
+NOT_PAGES = re.compile(r'\.(?:pdf|zip|gz|tgz|csv|xlsx?|docx?|pptx?|png|jpe?g|gif|webp|avif|svg|ico|bmp|mp[34]|webm|mov|ogg|wav|xml|json|ya?ml|txt|md|m?js|css|map|woff2?|ttf|exe|dmg|pkg|apk|rss|atom|ics)$', re.IGNORECASE)
 # A visit to one of these does something. A capture only looks.
 DOES = re.compile(r'(?:^|[/_-])(?:log-?out|sign-?out|log-?off|delete|remove|destroy|unsubscribe|revoke|cancel|impersonate|download|export|api|auth/callback|oauth)(?:$|[/_-])', re.IGNORECASE)
 SIGN_IN = re.compile(r'(?:^|[/_.-])(?:log-?in|sign-?in|auth|authorize|sso|session/new|account/login|identity|oauth2?)(?:$|[/_.?-])', re.IGNORECASE)
@@ -236,7 +240,7 @@ def source_file(told: str, repo: Path) -> str:
     text = unquote(re.sub(r'\?.*$', '', told or ''))
     text = re.sub(r'^(?:webpack-internal:///(?:\([\w-]+\)/)?|rsc://React/\w+/|about://React/\w+/|turbopack://|\[project\]/|file://)', '', text)
     text = re.sub(r'^https?://[^/]+/', '', text).replace('\\', '/')
-    text = re.sub(r'^(?:@fs|_next/static/chunks)/', '/', text)
+    text = re.sub(r'^/?(?:@fs|_next/static/chunks)/', '/', text)
     root = repo.as_posix().rstrip('/')
     for base in (root, os.path.realpath(root)):
         if text.startswith(base + '/'):
@@ -338,7 +342,7 @@ class Page(Window):
     """A page of the app, or of what forge has written of it."""
 
     def __init__(self, browser, url: str, width: int, height=None, shared: bool = False, target=None):
-        self.status, self.numbers, self.kinds, self.sheets, self.framework = None, {}, {}, None, ''
+        self.status, self.numbers, self.kinds, self.sheets, self.framework, self.used = None, {}, {}, None, '', False
         super().__init__(browser, url, width, height or HEIGHTS.get(width), shared, target)
 
     def event(self, method: str, params: dict) -> None:
@@ -421,6 +425,7 @@ class Page(Window):
 
     def act(self, step: tuple) -> None:
         verb, *words = step
+        self.used = True
         if verb == 'press':
             told = self.press(words[0])
         elif verb == 'hover':
@@ -457,7 +462,20 @@ class Page(Window):
         self.call('Input.dispatchMouseEvent', dict(type='mouseMoved', x=x, y=y, button='none', clickCount=0))
         self.pause(0.5)
         self.settle()
+        self.stay_hovered()
         return None
+
+    def stay_hovered(self) -> None:
+        """What the pointer is over now stays so, also when the page goes back to its start under it."""
+        self.texts_of_sheets()
+        self.call('DOM.getDocument', dict(depth=0))
+        world = self.call('Page.createIsolatedWorld', dict(frameId=self.frame, worldName='forge-capture'))['executionContextId']
+        found = self.call('Runtime.evaluate', dict(expression='forgeCapture.hovered()', contextId=world))['result'].get('objectId')
+        for one in self.call('Runtime.getProperties', dict(objectId=found, ownProperties=True))['result'] if found else ():
+            if one['name'].isdigit() and one['value'].get('objectId'):
+                with contextlib.suppress(Failed):
+                    number = self.call('DOM.requestNode', dict(objectId=one['value']['objectId']))['nodeId']
+                    self.call('CSS.forcePseudoState', dict(nodeId=number, forcedPseudoClasses=['hover']))
 
     def through(self) -> None:
         """Once down the page and back, so that what loads late is there."""
@@ -508,13 +526,17 @@ class Capture:
                 self.data = was
         self.assets = {one['path']: one for one in self.data.get('files') or []}
         self.kept = list(self.data.get('kept') or [])
+        self.said = list(self.data.get('problems') or [])
         self.new, self.problems, self.framework, self.at, self.of = [], [], self.data.get('framework') or '', 0, 0
+        self.counted = Counter()                      # what was replaced before this screen
         self.door = None                              # an address that lets somebody in, with a token in it: each window goes through it first
-        self.shelf, self.bench = Shelf(out), None
+        self.shelf, self.bench, self.apart = Shelf(out), None, None
 
     def close(self) -> None:
         if self.bench:
             self.bench.close()
+        if self.apart:
+            self.apart.close()
         self.shelf.close()
 
     def problem(self, text: str) -> None:
@@ -569,27 +591,30 @@ class Capture:
 
     def take(self, route: str, widths, schemes=None, steps=(), state=None, title='', component='', file='', fit=False) -> bool:
         """One screen, at each width and in each scheme. -> whether it came out."""
-        views, screen = [], None
-        for width in widths:
-            page = None
-            try:
-                page, facts = self.open(route, width)
-                if not steps and not fit:
-                    page.through()
-                elif steps:
-                    page.through()
+        views, screen, before, each = [], None, self.at, len(schemes or ('light',))
+        for i, width in enumerate(widths):
+            for turn in range(2):
+                self.at, page = before + i * each, None
+                try:
+                    page, facts = self.open(route, width)
+                    if not fit:
+                        page.through()
                     for step in steps:
                         page.act(step)
-                    facts = dict(page.run('facts'), why=None)
-                screen = screen or self.screen(route, state, facts, title, component, file)
-                views += self.views(page, screen, schemes or ('light',), bool(schemes), hold=bool(steps), hover=any(step[0] == 'hover' for step in steps), fit=fit)
-            except Failed as error:
-                self.problem(f'{state}: {error}' if state else str(error))
-                self.at += len(schemes or ('light',))
-                self.tell(at=self.at, of=self.of, screen=screen['id'] if screen else slug_of(route, state), problem=self.problems[-1])
-            finally:
-                if page:
-                    page.close()
+                    facts = page.run('facts') if steps else facts
+                    screen = screen or self.screen(route, state, facts, title, component, file)
+                    views += self.views(page, screen, schemes or ('light',), bool(schemes), hold=bool(steps), hover=any(step[0] == 'hover' for step in steps), fit=fit)
+                    break
+                except Failed as error:
+                    if isinstance(error, Silent) and not turn:        # a computer with much to do: once more
+                        continue
+                    self.at, name = before + (i + 1) * each, plain_address(route)
+                    self.problem(': '.join(filter(None, [state, str(error) if name in str(error) else f'{name}: {error}'])))
+                    self.tell(at=self.at, of=self.of, screen=screen['id'] if screen else slug_of(name, state), problem=self.problems[-1])
+                    break
+                finally:
+                    if page:
+                        page.close()
         if views:
             self.add(screen, views)
         return bool(views)
@@ -613,7 +638,9 @@ class Capture:
         links, hints = views[0].pop('links'), views[0].pop('hints')
         for view in views[1:]:
             view.pop('links'), view.pop('hints')
-        screen = dict(screen, views=list(order.values()), links=links, hints=hints)
+        now = Counter(self.scrubber.told())
+        screen = dict(screen, views=list(order.values()), links=links, hints=hints, **(dict(keep_data=True) if self.scrubber.keep else dict(scrubbed=dict(now - self.counted))))
+        self.counted = now
         before = [one for one in self.data['screens'] if one['id'] == screen['id']]
         if before:
             gone = {view[key] for one in before for view in one['views'] for key in ('html', 'css', 'picture')} - \
@@ -644,8 +671,12 @@ class Capture:
         screens = [dict(screen) for screen in self.data['screens']]
         titles(screens)
         self.kept = list(dict.fromkeys([*self.kept, *self.scrubber.kept]))[:100]
+        scrubbed, again = Counter(), tuple(f'{screen["route"]}{mark}' for screen in self.new for mark in (':', ' '))
+        for screen in self.data['screens']:
+            scrubbed.update(screen.get('scrubbed') or {})
+        problems = list(dict.fromkeys([*(text for text in self.said if not text.startswith(again or ('\0',))), *self.problems]))[:100]
         data = dict(forge_capture=1, at=datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'), commit=forge_look.git(self.repo, 'rev-parse', 'HEAD').strip() or None,
-                    screens=screens, files=[self.assets[name] for name in sorted(self.assets)], scrubbed=self.scrubber.told(), kept=self.kept, problems=self.problems, match=share(every))
+                    screens=screens, files=[self.assets[name] for name in sorted(self.assets)], scrubbed=dict(scrubbed), kept=self.kept, problems=problems, match=share(every))
         data = {'forge_capture': 1, 'from': self.origin, **{key: value for key, value in data.items() if key != 'forge_capture'}}
         if self.framework:
             data['framework'] = self.framework
@@ -657,6 +688,12 @@ class Capture:
         """The page as it stands in this window, in each scheme."""
         self.framework = self.framework or page.framework
         taken, light = [], None
+        if hold:                                      # while what floats beside a button can still come along
+            page.run('top')
+            page.pause(0.2)
+        asked = page.run('needs')
+        if asked['closed'] or asked['gaps']:              # the browser looks for the texts of its sheets, and not while the page stands still
+            page.texts_of_sheets()
         for scheme in schemes:
             page.call('Emulation.setEmulatedMedia', dict(features=[dict(name='prefers-color-scheme', value='light')]))
             if light is None:
@@ -693,8 +730,10 @@ class Capture:
         marker = f'{page.width}-{scheme}'
         page.freeze(True)
         try:
-            if not hover and not page.phone:          # the pointer is where it pressed: nobody means that
-                page.call('Input.dispatchMouseEvent', dict(type='mouseMoved', x=-1, y=-1, button='none', clickCount=0))
+            if page.used and not hover and not page.phone:        # the pointer is where it pressed: nobody means that
+                # Nobody waits for the answer: with its scripts at rest a page does not always give one.
+                page.browser.post('Input.dispatchMouseEvent', dict(type='mouseMoved', x=-1, y=-1, button='none', clickCount=0), page.session)
+                page.pause(0.1)
             if wear:
                 page.run('wear', wear)
             page.run('rest', hold)
@@ -813,7 +852,9 @@ class Capture:
             self.bench.close()
             self.bench = None
         if not self.bench:
-            self.bench = Bench(self.browser, self.shelf.url, width, height)
+            if self.browser.visible and not self.apart:       # nobody wants to see forge's own windows come and go
+                self.apart = Browser(find_browser())
+            self.bench = Bench(self.apart or self.browser, self.shelf.url, width, height)
         self.bench.open(path)
 
     def together(self, screen: dict, marker: str, took: dict, names: dict, live: bytes, page, scheme: str) -> dict:
@@ -1038,6 +1079,7 @@ class Guide:
         finally:
             self.free(page)
         capture.add(screen, views)
+        stay_signed_in(self.browser)                  # nobody knows how this window will end
         return f'Taken: {screen["title"]}'
 
 
@@ -1051,11 +1093,11 @@ class Refused(Exception):
 def server(repo: Path, args, copy_of):
     """The address of the app: the one that is given, or the server that this starts and ends. `copy_of(repo, folder)` makes a
     throwaway copy of the project in a folder, and says where."""
-    if args.url:
+    if args.url and args.start is None:
         yield args.url
         return
     state = forge_look.state(repo)
-    if args.start is None and state['by'] == 'files':
+    if not args.start and state['by'] == 'files' and not (args.start == '' and state['offer']):
         files = forge_look.Files(repo, repo / forge_look.page_folder(forge_look.Commit(repo)))
         try:
             yield files.url
@@ -1122,6 +1164,8 @@ def parser() -> argparse.ArgumentParser:
     made.add_argument('--scheme', choices=('light', 'dark', 'both'), help=argparse.SUPPRESS)
     for name in ('--route', '--step'):
         made.add_argument(name, action='append', default=[], help=argparse.SUPPRESS)
+    for name in ('--routes', '--widths', '--schemes'):
+        made.add_argument(name, help=argparse.SUPPRESS)
     made.add_argument('--width', action='append', default=[], type=int, help=argparse.SUPPRESS)
     made.add_argument('--crawl', nargs='?', const=CRAWL, type=int, help=argparse.SUPPRESS)
     made.add_argument('--limit', type=int, default=STORIES, help=argparse.SUPPRESS)
@@ -1142,6 +1186,7 @@ def read(argv) -> argparse.Namespace:
         return args
     try:
         args.steps = tuple(step_of(text) for text in args.step)
+        lists(args)
         args.door = None
         if args.url:
             args.url, route = address(args.url)
@@ -1156,10 +1201,8 @@ def read(argv) -> argparse.Namespace:
         made.error('--name says what the capture is called: --name shop')
     if args.name is not None and not NAME.fullmatch(args.name):
         made.error('--name has lower case letters, digits and dashes: --name shop-orders')
-    if args.url and args.start is not None:
-        made.error('--url takes an app that runs, --start starts one: only one of the two')
     if args.here and args.start is None:
-        made.error('--here goes with --start')
+        args.start = ''
     if any(not 240 <= width <= 3840 for width in args.width):
         made.error('--width is between 240 and 3840')
     if (args.steps or args.state) and (args.crawl or args.stories or len(args.route) > 1):
@@ -1168,8 +1211,25 @@ def read(argv) -> argparse.Namespace:
         made.error('--crawl takes 1 to 200 pages')
     if args.visible and (args.crawl or args.stories or args.list or args.steps):
         made.error('--visible is for you to walk through the app: it goes with --url or --start, --route, --width and --scheme')
-    args.schemes = {None: None, 'both': ('light', 'dark')}.get(args.scheme, (args.scheme,))
+    args.schemes = args.schemes or {None: None, 'both': ('light', 'dark')}.get(args.scheme, (args.scheme,))
     return args
+
+
+def lists(args) -> None:
+    """What stands in one word with commas, as Forge's app says it, beside what is said one by one."""
+    def parts(text) -> list:
+        return [part.strip() for part in (text or '').split(',') if part.strip()]
+    if args.routes is not None:
+        args.route += parts(args.routes)
+        if not args.route and args.crawl is None and not args.visible:
+            args.crawl = CRAWL
+    for width in parts(args.widths):
+        if not width.isdigit():
+            raise Wrong(f'--widths has numbers with commas between: --widths=1440,390, not "{clean(width, 20)}"')
+        args.width.append(int(width))
+    args.schemes = tuple(dict.fromkeys(parts(args.schemes)))
+    if set(args.schemes) - {'light', 'dark'}:
+        raise Wrong('--schemes is light, dark or light,dark')
 
 
 def work(args, copy_of, tell) -> dict:
@@ -1187,7 +1247,7 @@ def work(args, copy_of, tell) -> dict:
         if shared:
             profile.mkdir(parents=True, exist_ok=True, mode=0o700)
         if args.list:
-            scratch = Path(tempfile.mkdtemp(prefix='forge-screens-list-', dir=snapped(path)))
+            scratch = Path(tempfile.mkdtemp(prefix='forge-screens-list-'))
         try:
             browser = Browser(path, profile if shared else None, args.visible)
         except Unseen as error:
@@ -1233,7 +1293,10 @@ def taken(args, capture: Capture, tell) -> dict:
         if more > 0:
             capture.problem(f'{more} more stories are left out: --limit takes more of them, --match others')
         capture.of = len(stories) * len(widths or STORY_WIDTHS) * len(args.schemes or (0,))
-        for ident, title, name, file in stories:
+        for i, (ident, title, name, file) in enumerate(stories):
+            if time.monotonic() > args.until:
+                capture.problem(f'{len(stories) - i} more stories would have taken too long: take them on their own, with --match')
+                break
             capture.take(story_route(ident), widths or STORY_WIDTHS, args.schemes, title=name, component=title.rpartition('/')[2].strip() or title, file=file.lstrip('./'), fit=True)
         return outcome(args, capture)
     if args.crawl or args.list:
@@ -1244,7 +1307,11 @@ def taken(args, capture: Capture, tell) -> dict:
         capture.problems = [] if found.found else capture.problems
     capture.asked = routes
     capture.of = len(routes) * len(widths or WIDTHS) * len(args.schemes or (0,))
-    for route in routes:
+    for i, route in enumerate(routes):
+        if time.monotonic() > args.until:
+            left = [plain_address(one) for one in routes[i:]]
+            capture.problem(f'{len(left)} more {"screens" if len(left) > 1 else "screen"} would have taken too long: {", ".join(left[:8])}{" ..." if len(left) > 8 else ""}. Take them on their own')
+            break
         capture.take(route, widths or WIDTHS, args.schemes, args.steps, args.state or (', '.join(' '.join(map(str, step)) for step in args.steps) if args.steps else None))
     return outcome(args, capture)
 
@@ -1303,7 +1370,7 @@ def main(argv, copy_of) -> int:
             print(json.dumps(what, ensure_ascii=False), flush=True)
         elif what.get('open'):
             print('A window is open: walk through the app, press "Take this screen" where you want one, and "Done" at the end.', file=sys.stderr, flush=True)
-    code = 0
+    code, args.until = 0, time.monotonic() + WAITED_FOR if args.json and not args.visible else float('inf')
     try:
         told = work(args, copy_of, tell)
         code = 0 if told['status'] == 'ok' else 1

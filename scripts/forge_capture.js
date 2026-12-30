@@ -330,6 +330,7 @@
     return true
   }
 
+  const hovered = () => [...all(document)].filter((el) => el.matches(':hover'))
   const says = (words) => tidy(document.body?.innerText).toLowerCase().includes(tidy(words).toLowerCase())
   // The field that has the focus takes a text: what was in it goes, and a list takes the choice of that name.
   const fill = (words) => {
@@ -440,9 +441,9 @@
     let at = el
     for (let i = 0; i < 6 && at.parentElement && at.parentElement !== document.body; i++) {
       at = at.parentElement
-      const words = tidy(at.textContent)
-      if (words.length > 400) return null
-      if (words.length > text.length + 2 || at.matches('tr,li,article,[role=row],[role=listitem]')) break
+      const words = tidy(at.textContent), row = at.matches('tr,[role=row]')
+      if (words.length > (row ? 600 : 200)) return null
+      if (words.length > text.length + 2 || row) break
     }
     if (!groups.has(at)) groups.set(at, groups.size + 1)
     return groups.get(at)
@@ -675,6 +676,7 @@
 
   // --- the page's elements -------------------------------------------------------------------------------------------
 
+  const TALLEST = 16000      // pixels: what a browser can take a picture of
   const OVER = '2147483001'
   const NOW = ['hover', 'focus', 'focus-visible', 'focus-within', 'active', 'target', 'popover-open', 'modal', 'indeterminate', 'user-invalid', 'user-valid', 'autofill']
   const is = (el, selector) => { try { return el.matches(selector) } catch { return false } }
@@ -888,6 +890,7 @@
     for (const id of names(asked.text, /url\(\s*["']?#([^"')]+)/g)) wanted.add(id)
 
     const attributesOf = (node) => {
+      let written = ''
       const { el, tag } = node, out = [], drawing = el.namespaceURI === 'http://www.w3.org/2000/svg'
       const add = (name, value) => out.push(attribute(name, value))
       for (const { name, value } of el.attributes) {
@@ -896,7 +899,9 @@
         if (name === 'style') {
           const text = declared(value).filter((one) => !one.name.startsWith('--') || asked.vars.has(one.name))
             .map((one) => `${one.name}: ${addressed(tidyValue(one.value), document.baseURI)}${one.important ? ' !important' : ''}`).join('; ')
-          node.style = text
+          written = text
+        } else if (name === 'class') {
+          if (value.trim()) add(name, tidy(value))
         } else if (name === 'id') {
           if (mentioned || wanted.has(value) || asked.text.includes(`#${CSS.escape(value)}`) || !MADE.test(value)) add(name, value)
         } else if (name === 'href' && /^(a|area)$/.test(tag)) add('href', linkTo(value))
@@ -925,8 +930,8 @@
       if (node.host) add('data-host', node.host.name)
       if (node.slotted) add('data-slotted', [...node.slotted].join(' '))
       if (node.now?.size) add('data-now', [...node.now].join(' '))
-      if (node.over) node.style = [node.style, `z-index: ${OVER}`].filter(Boolean).join('; ')
-      if (node.style) add('style', node.style)
+      const style = [written, node.over && `z-index: ${OVER}`].filter(Boolean).join('; ')
+      if (style) add('style', style)
       return out.join('')
     }
     const linkTo = (value) => {
@@ -977,7 +982,7 @@
       let again = misfits(copy)
       if (again) continue
       for (const unit of units) {
-        if (unit.scope.name || !COUNTS.test(unit.test)) continue
+        if (unit.scope.name || !COUNTS.test(unit.test.replace(/\[[^\]]*\]/g, ''))) continue
         const live = new Set(), here = new Set()
         try {
           for (const el of document.querySelectorAll(unit.asked)) { const node = byEl.get(el); if (node && !node.gone && !node.scope.name) live.add(el) }
@@ -1011,7 +1016,8 @@
     })
     const fixed = covered || [wide, document.body].some((el) => /hidden|clip/.test(getComputedStyle(el).overflowY) && el.clientHeight <= innerHeight + 1)
     const story = given.fit && !fixed ? document.querySelector('#storybook-root, #root') : null, box = story?.getBoundingClientRect()
-    const height = story && !/flex|grid/.test(getComputedStyle(document.body).display) ? Math.min(20000, Math.max(16, Math.ceil(box.bottom + scrollY + Math.max(8, box.left)))) : fixed ? innerHeight : Math.max(innerHeight, Math.min(20000, scroll.scrollHeight))
+    const height = story && !/flex|grid/.test(getComputedStyle(document.body).display) ? Math.min(TALLEST, Math.max(16, Math.ceil(box.bottom + scrollY + Math.max(8, box.left)))) : fixed ? innerHeight : Math.max(innerHeight, Math.min(TALLEST, scroll.scrollHeight))
+    if (scroll.scrollHeight > TALLEST && !fixed) problems.push(`it is ${scroll.scrollHeight} px high: its picture ends after ${TALLEST}`)
     const faces = [...document.fonts].filter((one) => one.status === 'loaded')
     const plainName = (name) => name.replace(/^["']|["']$/g, '').toLowerCase()
     const known = new Set()
@@ -1045,6 +1051,10 @@
     return left.length <= 2 && left.every((simple) => /^[.[]/.test(simple) || /^:(is|where)\([.[][^\s>+~]*\)$/.test(simple)) && (rooted || (left.length > 0 && left.every((simple) => MODES.test(simple))))
   })()
 
+  // What an element has to be, for a rule to ask whether it is in this state.
+  const wearers = (selector, state) => cut(selector, ',').flatMap((one) => parse(one).flatMap(({ simples }) => [
+    ...(simples.includes(state) ? [strip(simples.join(''))] : []),
+    ...simples.flatMap((simple) => { const held = inner(simple); return held ? wearers(held.text, state) : [] })]))
   // Rules as units of one selector each, in the shape that they have on a page without layers and shadow trees.
   const unitsOf = (rules, { byEl, scopes, problems }) => {
     const units = []
@@ -1071,8 +1081,9 @@
           if (!selector) continue
           for (const [name, list] of now) {
             if (!new RegExp(`:${name}(?![\\w-])`).test(selector)) continue
+            const where = wearers(selector, `:${name}`)
             selector = every(selector, (simple) => (simple === `:${name}` ? `:is(:${name}, [data-now~="${name}"])` : simple))
-            for (const node of list) (node.now ||= new Set()).add(name)
+            for (const node of list) if (where.some((one) => is(node.el, one))) (node.now ||= new Set()).add(name)
           }
           const test = parted(strip(selector), pseudoOf(selector))
           units.push({ selector, test, asked, decls, props: rule.props, wrap: rule.wrap, scope, rule: from, base: rule.base, order: rule.order, weight: weigh(selector), boost: 0,
@@ -1545,9 +1556,9 @@
   }
   const finish = () => {
     still()
-    const first = off(work).off
+    let mended = mend(work)
     const flat = work.tidy === false ? 0 : flatten(work.units)
-    const mended = mend(work)
+    if (flat) mended += mend(work)
     const paths = theirs().map((el) => [numberOf(el), pathOf(el)])
     const markup = (numbers) => {
       const body = text(document.body, numbers, 1), html = document.documentElement
@@ -1555,7 +1566,7 @@
       return { attrs, body }
     }
     const plain = markup(false)
-    return { ...plain, numbered: markup(true), css: sheet(work, work.units, plain.body + plain.attrs), first, flat, mended, elements: paths.length, paths }
+    return { ...plain, numbered: markup(true), css: sheet(work, work.units, plain.body + plain.attrs), flat, mended, elements: paths.length, paths }
   }
 
   // --- pictures ------------------------------------------------------------------------------------------------------
@@ -1587,5 +1598,5 @@
     return null
   }
 
-  return { begin, blob, fill, only, bar, says, facts, roll, top, rest, face, wear, gather, dress, undress, needs, ready, take, hints, told, ways, finish, off, differ, smaller, numbered: (n) => numbered(n)?.outerHTML }
+  return { begin, blob, fill, only, bar, says, facts, roll, top, rest, face, wear, gather, dress, undress, needs, ready, take, hints, told, ways, finish, off, differ, smaller, hovered, numbered: (n) => numbered(n)?.outerHTML }
 })()

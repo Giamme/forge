@@ -297,16 +297,16 @@ class Scrubber:
             if item['kind'] == 'picture' and looks_like_a_name(re.sub(r"(?i)(?:['’]s)?\s*(?:avatar|photo|picture|profile)(?: of)?\s*", ' ', text).strip(), True):
                 self.person(re.sub(r"(?i)(?:['’]s)?\s*(?:avatar|photo|picture|profile)(?: of)?\s*", ' ', text).strip())
         for row in rows.values():
-            emails = [email for item in row for email in EMAIL.findall(item.get('text') or '')]
-            if not emails and not any(item['kind'] == 'picture' or item.get('round') for item in row):
-                continue
-            texts = [' '.join((item.get('text') or '').split()) for item in row if item['kind'] == 'text']
-            parts = {part.lower() for email in emails for part in re.split(r'[._+%\d-]+', email.split('@')[0]) if len(part) > 2}
-            names = [text for text in texts if looks_like_a_name(text) or MAYBE.match(text) is None and ONE_NAME.fullmatch(text) and text.lower() in parts]
-            sure = [name for name in names if any(word.lower() in part or part in word.lower() for word in name.split() if len(word) > 2 for part in parts)]
+            texts = [(i, ' '.join((item.get('text') or '').split())) for i, item in enumerate(row) if item['kind'] == 'text']
+            emails = [(i, email) for i, item in enumerate(row) if item['kind'] != 'value' for email in EMAIL.findall(item.get('text') or '')]
             pinned = [item for item in row if item.get('round') and (item.get('text') or '').strip().isalpha()]
-            sure += [name for name in names if any(initials(name) == item['text'].strip().upper() for item in pinned)]
-            for name in sure or names[:1]:
+            spots = [i for i, _email in emails] + [i for i, item in enumerate(row) if item['kind'] == 'picture' or item in pinned]
+            parts = {part.lower() for _i, email in emails for part in re.split(r'[._+%\d-]+', email.split('@')[0]) if len(part) > 2}
+            names = [(i, text) for i, text in texts if looks_like_a_name(text) or ONE_NAME.fullmatch(text) and text.lower() in parts]
+            sure = [text for _i, text in names if any(word.lower() in part or part in word.lower() for word in text.split() if len(word) > 2 for part in parts)]
+            sure += [text for _i, text in names if any(initials(text) == item['text'].strip().upper() for item in pinned)]
+            near = [text for i, text in sorted(names, key=lambda one: min((abs(one[0] - spot) for spot in spots), default=99)) if any(abs(i - spot) <= 2 for spot in spots)]
+            for name in sure or near[:1]:
                 self.person(name)
 
     def doubt(self, text: str) -> None:
