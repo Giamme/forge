@@ -85,6 +85,7 @@ type fileParams struct {
 	Text   *string  `json:"text"`
 	Data   *string  `json:"data"`  // base64, for a file that is not text
 	Kinds  []string `json:"kinds"` // files.list across the project: only files of these
+	After  string   `json:"after"` // and only what comes after this path, to go on where a listing ended
 	// files.write: what the file is to say still, by files.read's version, "" for one that is not there yet.
 	Version *string `json:"version"`
 }
@@ -960,8 +961,8 @@ func (m *Manager) ProjectFile(e Extension, id, name string) (*os.File, error) {
 		}
 		return openShown(root, rest)
 	}
-	// A file of a kind it opens wherever it is.
-	if e.Manifest.Permissions.Files.reads(name) && localPath(name) && !DotPart(name) {
+	// A file of a kind it opens wherever it is. No frame loads what a program is built from: a script among it would run.
+	if e.Manifest.Permissions.Files.reads(name) && !isSource(name) && localPath(name) && !DotPart(name) {
 		return openShown(project, name)
 	}
 	return nil, fs.ErrNotExist
