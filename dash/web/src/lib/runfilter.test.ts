@@ -1,9 +1,9 @@
 // The run filters of Every run (E2): which runs match by state, repository, kind, model, age and final
 // review, and the order and words of the run lists.
 import { describe, expect, it } from 'vitest'
-import { runSummary } from '@/test/runs'
+import { inTwo, runSummary } from '@/test/runs'
 import { waitsForApproval, type RunSummary } from './forge'
-import { filtering, isRunFilter, matches, NO_FILTER, type RunFilter } from './runfilter'
+import { filtering, isRunFilter, matches, namesOf, NO_FILTER, type RunFilter } from './runfilter'
 import { orderRuns, runAge, runTag, runTitle, takenIn, tookOf } from './runview'
 
 const NOW = Date.UTC(2026, 11, 16, 15, 0, 0) // ms
@@ -37,6 +37,12 @@ describe('matches', () => {
     expect([working, waiting, passed, failed].filter((run) => matches(run, f, NOW)).map((run) => run.key)).toEqual(['n', 'p'])
     expect(matches(passed, filter({ hiddenRepos: ['web'] }), NOW)).toBe(false)
     expect(matches(working, filter({ hiddenRepos: ['web'] }), NOW)).toBe(true)
+  })
+
+  it('leaves a run in several repositories out once all of these are', () => {
+    const both = runSummary({ ...inTwo(), key: 'both', created: at(1), updated: at(1) })
+    expect(namesOf(both)).toEqual(['web', 'api'])
+    expect([['web'], ['api'], ['web', 'api']].map((hiddenRepos) => matches(both, filter({ hiddenRepos }), NOW))).toEqual([true, true, false])
   })
 
   it('keeps to one kind, one model, a start date and a final review verdict', () => {
@@ -126,6 +132,21 @@ describe('the run lists', () => {
     expect(runAge(again, true, NOW)).toBe('42s')
     expect(runAge({ ...again, worked: 60 }, true, NOW)).toBe('1m42s')
     expect(runAge(passed, false, NOW)).toBe('9 d ago')
+  })
+
+  it('names each repository of a run in several, and the branch that they share', () => {
+    const both = (web: object, api: object, over: Partial<RunSummary> = {}) => runSummary({ ...inTwo(web, api), key: 'both', ...over })
+    const [web, api] = [{ branch: 'main', at: 1 }, { branch: 'develop', at: 1 }]
+    // As a whole it is in none by name: which it is in each says its repository.
+    const landed = { branch: null, at: 1 }
+    expect(takenIn(both({ landed: web }, { landed: web }, { landed }))).toBe('In main')
+    expect(takenIn(both({ landed: web }, { landed: api }, { landed }))).toBe('Taken in')
+    expect(takenIn(both({ landed: web }, { changed: false }, { landed }))).toBe('In main')
+    expect(takenIn(both({ landed: web }, {}))).toBeNull()
+    const not = (branches: Record<string, string>) => runTag(both({}, {}, { not_taken: { branch: 'main', state: 'conflict', at: 1, repo: 'web', branches } }))?.text
+    expect([not({ web: 'main', api: 'main' }), not({ web: 'main', api: 'develop' })]).toEqual(['Not in main', 'Not in your branches'])
+    const list = [both({}, { branch: 'cards' }), runSummary({ key: 'shop', repo: '/src/shop', repo_root: '/src/shop', repo_branch: 'main' })]
+    for (const words of ['web', 'api', 'cards', 'web + api']) expect(orderRuns(list, 'all', words, NOW).map((r) => r.key)).toEqual(['both'])
   })
 
   it('tells how long forge worked on a run, not how long ago it began', () => {

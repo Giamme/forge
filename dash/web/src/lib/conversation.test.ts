@@ -58,6 +58,7 @@ describe('conversation', () => {
     expect(relPath('/w/tree/src/a.py', '/w/tree/', '/repo')).toBe('src/a.py')
     expect(relPath('/repo/src/a.py', null, '/repo')).toBe('src/a.py')
     expect(relPath('/elsewhere/a.py', '/w/tree')).toBe('/elsewhere/a.py')
+    expect(relPath('/src/api/codes.py', ['/src/web', 'web'], ['/src/api/', 'api'])).toBe('api/codes.py')
     expect(patchCounts('-a\n+b\n+c\n…\n-d')).toEqual({ add: 2, del: 2 })
     expect(folds('a\n'.repeat(14))).toBe(true)
     expect(folds('a\n'.repeat(13))).toBe(false)

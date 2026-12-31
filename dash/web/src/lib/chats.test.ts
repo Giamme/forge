@@ -1,7 +1,7 @@
 // What the page knows of a chat beside what forge says: which answers a try again takes back, and whether what a key
 // answered is ahead of the chat as it was read.
 import { describe, expect, it } from 'vitest'
-import { isNewer, saidIn, type Chat, type ChatMessage } from './chats'
+import { alsoIn, chatRepos, isNewer, others, saidIn, type Chat, type ChatMessage } from './chats'
 
 const user = (n: number, at = n): ChatMessage => ({ n, role: 'user', kind: 'message', text: 'hi', at })
 const answer = (n: number, kind: ChatMessage['kind'] = 'message', at = n): ChatMessage => ({ n, role: 'assistant', kind, text: 'yes', at })
@@ -16,6 +16,14 @@ describe('a chat', () => {
     expect(saidIn([user(1), answer(2), user(3), answer(4, 'stopped'), answer(5, 'error')]).map((m) => m.n)).toEqual([1, 2, 3])
     expect(saidIn([user(1), answer(2, 'error'), user(3), answer(4, 'goal')]).map((m) => m.n)).toEqual([1, 2, 3, 4])
     expect(saidIn([])).toEqual([])
+  })
+
+  it('about several repositories names them, and says of a message only where others were picked', () => {
+    const both = chat([], { repo: '/src/web', repos: ['web', 'api'].map((name) => ({ name, path: `/src/${name}` })) })
+    expect([alsoIn(both), chatRepos(both)]).toEqual([['/src/api'], 'web + api'])
+    const one = chat([], { repo: '/src/web' })
+    expect([alsoIn(one), chatRepos(one), chatRepos({ repo: null })]).toEqual([[], 'web', ''])
+    expect([others(both, null), others(both, ['/src/api']), others(both, []), others(both, ['/src/api', '/src/docs']), others(one, ['/src/api'])]).toEqual([undefined, undefined, [], ['/src/api', '/src/docs'], ['/src/api']])
   })
 
   it('as a key answered it stands until it is read again', () => {

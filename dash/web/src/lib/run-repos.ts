@@ -119,5 +119,11 @@ export const fileIn = (run: Placed, path: string): { project: string; file: stri
 export const bareOf = (run: Pick<RunDetail, 'repos'>): string[] =>
   run.repos?.filter((repo) => repo.changed && repo.verification?.status === 'UNVERIFIED').map((repo) => repo.name) ?? []
 
+// failText says that a run's checks fail, of several repositories in which: "the checks of api fail".
+export function failText(run: Pick<RunDetail, 'repos'>): string {
+  const names = run.repos?.filter((repo) => repo.verification?.status === 'FAIL').map((repo) => repo.name) ?? []
+  return `the checks${names.length ? ` of ${reposIn(names)}` : ''} fail`
+}
+
 // folderOf is the folder of one of a run's repositories, or of its only one.
 export const folderOf = (run: Pick<RunDetail, 'repo' | 'repos'>, name?: string | null): string | null => run.repos?.find((repo) => repo.name === name)?.path ?? run.repo

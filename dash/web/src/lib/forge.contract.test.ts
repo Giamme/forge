@@ -8,15 +8,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { AgentList, Controls, ExecutionDetail, FinalReviewDetail, GroupDetail, RunDetail, RunList, type RunSummary, SkillNames, TaskChecks, TaskDetail, Transcript } from './forge'
+import { AgentList, Controls, ExecutionDetail, FinalReviewDetail, GroupDetail, RunDetail, RunLanding, RunList, type RunSummary, SkillNames, TaskChecks, TaskDetail, Transcript } from './forge'
 import { DiffDetail } from './diff'
 import { FilesAnswer, RunFindings } from './files'
-import { notesOf, screensOf, type Pictures, unseenIn } from './looks'
+import { checksGoal } from './fix-goal'
+import { notesOf, pageName, screensOf, type Pictures, unseenIn } from './looks'
+import { nextOf } from './next'
 import { onlyOpened } from './opened-folders'
 import { pagesOf, PlanScreens, ProjectScreens, Tried } from './project-screens'
 import { Findings, Memories, ProjectDetail, ProjectList, Triage } from './projects'
 import { RunChat } from './run-chat'
 import { problemsOf, type Shape } from './shape'
+import { VerificationLines, VerificationLog, type VerifyView } from './verification'
 
 const ROOT = fileURLToPath(new URL('../../../..', import.meta.url))
 const BOOTSTRAP = 'import sys; sys.path.insert(0, sys.argv.pop(1)); from forge_ui.__main__ import main; sys.exit(main(sys.argv[1:]))'
@@ -24,7 +27,8 @@ const BOOTSTRAP = 'import sys; sys.path.insert(0, sys.argv.pop(1)); from forge_u
 // decomposition module, as forge-ui's decomposition tests make it. The solo run and the split plan
 // worked in repositories that are here: the first has a memory, the second has none yet. A task of the rich plan has
 // pictures of its pages, of every kind that forge takes, and so have a group of it, its newest final review and the solo
-// run; another task's review saw none.
+// run; another task's review saw none. The last one works in two repositories, web and api: its review saw the pages of both,
+// and the checks of the api kept it out of their branches.
 const FIXTURES = `
 import json, shutil, sys, pathlib
 root, base = sys.argv[1], pathlib.Path(sys.argv[2])
@@ -86,6 +90,15 @@ first = dict(child('a', ['src/a/']), split={'reason': 'two steps', 'tasks': [chi
 forge_decompose.split(plan, 'd', {'reason': 'two halves', 'tasks': [first, child('b', ['docs/'])]}, by='planner')
 forge_decompose.settle(plan, by='planner')
 print(plan)
+import several_fixture
+shop = several_fixture.Shop()
+(base / 'both').mkdir()
+print(shop.build(base / 'both'))
+shop.checked(web='PASS', api='FAIL')
+shop.review()
+shop.pictures()
+shop.try_it(web='held', api='checks')
+shop.checked(several_fixture.TRY + '/', web='PASS', api='FAIL')
 `
 
 function python(): string | null {
@@ -271,6 +284,38 @@ describe.skipIf(!PYTHON)("forge-ui's answers fit the app's shapes", () => {
     expect(seen.executions).toBeGreaterThan(seen.tasks)
   }, 120_000)
 
+  it('a run in several repositories, with what is of each', async () => {
+    const { runs } = await fits('/api/runs', RunList)
+    const listed = runs.find((run) => run.repos)!
+    expect(listed).toMatchObject({ repos: [{ name: 'web', branch: 'main' }, { name: 'api', branch: 'main' }], not_taken: { repo: 'api', branches: { web: 'main', api: 'main' } } })
+    const run = await fits(`/api/runs/${listed.key}`, RunDetail)
+    expect(run.tasks.map(({ id, repo }) => [id, repo])).toEqual([['a', 'api'], ['b', 'web']])
+    expect(run.repos!.map(({ verification }) => verification?.status)).toEqual(['PASS', 'FAIL'])
+    const landing = await fits(`/api/runs/${run.key}/landing`, RunLanding)
+    expect(landing.repos!.map(({ name, has, change }) => [name, has, change?.files])).toEqual([['web', false, 1], ['api', false, 1]])
+    // What it says of them is what the page says: whose checks fail, and with whose branch.
+    const [tried] = run.integration!.integrations
+    expect(checksGoal(run)).toContain('What ran in api:\n\n```\ntest api\n```')
+    expect(checksGoal(run, tried)).toContain('with "Both sides" in main of api')
+    expect(nextOf(run, Date.now() / 1000, landing)).toMatchObject({ act: { do: 'fix' }, text: 'Both tasks are in, but the checks of api fail.' })
+    // The output of each one's checks, alone and with the branch.
+    const { default: view } = (await import('@forge-ui-static/verifyview.js')) as unknown as { default: VerifyView }
+    for (const within of [{ repo: 'api' }, { try: tried.name, repo: 'api' }]) {
+      expect((await fits(view.logPath(run.key, null, null, within), VerificationLog)).tail).toContain('api says FAIL')
+      expect((await fits(view.linesPath(run.key, null, 1, within), VerificationLines)).lines).toEqual(['api says FAIL'])
+    }
+    for (const { id, repo } of run.timeline.verifications) expect((await fits(`/api/runs/${run.key}/executions/${enc(id)}`, ExecutionDetail)).repo).toBe(repo)
+    const review = `/api/runs/${run.key}/final-reviews/${enc(run.final_reviews[0].name)}`
+    expect(screensOf(review, await fits(review, FinalReviewDetail)).screens.map(pageName)).toEqual(['Start page of web', 'Start page of api'])
+    // It is a run of each project.
+    const { projects } = await fits('/api/projects', ProjectList)
+    for (const { name, root } of run.repos!) {
+      const project = projects.find((one) => one.root === root)!
+      const detail = await fits(`/api/projects/${project.id}`, ProjectDetail)
+      expect(detail.runs.map(({ key }) => key), name).toEqual([run.key])
+    }
+  }, 60_000)
+
   it('the chat that started each run, of every kind, and an agent’s for nobody but the app', async () => {
     const { runs } = await fits('/api/runs', RunList)
     const chats = await Promise.all(runs.map(async (run) => ({ run, chat: await fits(`/api/runs/${run.key}/chat`, RunChat) })))
@@ -304,7 +349,7 @@ describe.skipIf(!PYTHON)("forge-ui's answers fit the app's shapes", () => {
       if (project.exists) await fits(`${at}/triage`, Triage)
     }
     expect(seen.findings).toBeGreaterThan(0)
-    expect(seen.checkouts).toBe(3) // one with a memory, one without, and the opened folder
+    expect(seen.checkouts).toBe(5) // one with a memory, one without, the two that one run worked in, and the opened folder
   }, 60_000)
 })
 

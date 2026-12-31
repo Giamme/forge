@@ -1,7 +1,7 @@
 import { act, screen } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import { renderPanel } from '@/test/panel'
-import { runSummary } from '@/test/runs'
+import { inTwo, runSummary } from '@/test/runs'
 import { useRepos } from './repos'
 
 const List = ({ current = '' }) => <output>{useRepos(current).map(({ label }) => label).join(' ')}</output>
@@ -14,6 +14,13 @@ it('a run may start where one worked last, in a project that none worked in, and
   h.send('runs', { runs: [run('gone', 9), run('shop', 5), run('site', 7)] })
   await act(async () => {})
   expect(await screen.findByText('typed site shop opened older notes')).toBeInTheDocument()
+})
+
+it('has each repository of a run that worked in several', async () => {
+  const h = await renderPanel(<List />, { routes: { '/api/projects': { projects: [] } } })
+  h.send('runs', { runs: [runSummary({ ...inTwo(), key: 'both', updated: 9 }), runSummary({ key: 'shop', repo: '/src/shop', repo_root: '/src/shop', updated: 5 })] })
+  await act(async () => {})
+  expect(await screen.findByText('web api shop')).toBeInTheDocument()
 })
 
 it('names a repository once on Windows, where git writes its folder with / and the system does not', async () => {

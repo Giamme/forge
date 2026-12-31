@@ -12,7 +12,7 @@ import { findTask, partsLeft, triesOn, withParts } from './parts'
 import { notesInWords, pictured, unseenInWords, type Note } from './looks'
 import { letThrough } from './reach'
 import { foundIn, foundWords, leftToYou, said, sizeOf } from './results'
-import { bareOf, branchesIn, inText, triedText, waitingOf } from './run-repos'
+import { bareOf, branchesIn, failText, inText, triedText, waitingOf } from './run-repos'
 import { nextOfSolo } from './solo'
 import { splitSaid } from './splits'
 import { allDone, countTasks, isDone, judged, taskLook, verdictOn } from './status'
@@ -451,7 +451,7 @@ function notTaken(run: RunDetail): Next | null {
       return {
         ...next,
         text: `${Branch} and this run changed the same lines.`,
-        why: joined(last.conflicts.length > 0 && `In ${some(last.conflicts)}.`, 'Bring the two together by hand: a terminal opens with the line typed for you.'),
+        why: joined(last.conflicts.length > 0 && `In ${some(last.conflicts)}.`, all && kept, 'Bring the two together by hand: a terminal opens with the line typed for you.'),
         act: { do: 'by-hand' },
         also: [{ do: 'take-in' }, SEE],
       }
@@ -495,9 +495,9 @@ const GOES_ON: Record<Link['state'], { lamp: LampState; text: string }> = {
 }
 
 // What is wrong with a run whose tasks are in, after they are said to be.
-const WRONG: Record<Fix, (branch: string) => string> = {
-  checks: () => ', but the checks fail',
-  together: (branch) => `, but the checks fail on ${branch} and this run together`,
+const WRONG: Record<Fix, (run: RunDetail, branch: string) => string> = {
+  checks: (run) => `, but ${failText(run)}`,
+  together: (_, branch) => `, but the checks fail on ${branch} and this run together`,
   review: () => ', and the final review asks for changes',
 }
 
@@ -560,7 +560,7 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
     const broke = then.state === 'failed' || then.state === 'stopped'
     return {
       lamp: GOES_ON[then.state].lamp,
-      text: `${all}${wrong ? WRONG[wrong](triedWith(run, landing)) : ''}.`,
+      text: `${all}${wrong ? WRONG[wrong](run, triedWith(run, landing)) : ''}.`,
       why: `${quoted(then.title)} ${GOES_ON[then.state].text}`,
       act: goTo(then),
       also: [...(broke && wrong ? [{ do: 'fix', of: wrong } as const] : []), ...(well ? [{ do: 'take-in' } as const] : []), ...see],
@@ -569,7 +569,7 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
   if (fails) {
     return {
       lamp: 'red',
-      text: `${all}, but the checks fail.`,
+      text: `${all}${WRONG.checks(run, '')}.`,
       why: joined(failing(run.verification)),
       act: { do: 'fix', of: 'checks' },
       also: [FAILED, { do: 'checks' }],
