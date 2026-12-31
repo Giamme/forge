@@ -13,7 +13,7 @@ import { filled } from './fields.js'
 import { isBright, PLAIN } from './looks.js'
 import { find, kindOf, walk } from './scene.js'
 import { unused, usersOf } from './edit.js'
-import { bakedState, formOf, highsIn, lightsIn } from './pair.js'
+import { bakedState, formOf, highsIn, isOver, lightsIn } from './pair.js'
 
 const MOST = 60_000 // triangles of a body that are looked at closely; of a larger one only its box
 const MANY = 1500 // bodies that are set against one another
@@ -223,7 +223,7 @@ function paired(scene, pairs, all, say) {
   const said = new Set()
   for (const { name, object, made } of all) {
     const count = made.mesh.index.length / 3
-    if (said.has(name) || !(object.budget < count)) continue
+    if (said.has(name) || !isOver(object, count)) continue
     said.add(name)
     say('budget', [name], `${name} has ${count} triangles, more than its budget of ${object.budget}: ${object.looksOf ? 'light with fewer triangles' : 'fewer'} brings it there.`)
   }

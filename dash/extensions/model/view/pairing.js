@@ -6,7 +6,7 @@ import { listed } from '../ai/words.js'
 import { change, remove } from '../doc/edit.js'
 import { HIGH, LIGHTENED } from '../doc/high.js'
 import { BAKED } from '../doc/library.js'
-import { SEEN, bakedState, forGame, highsIn, leftWithout, pairsOf, seenAs, seenOf } from '../doc/pair.js'
+import { SEEN, bakedState, forGame, highsIn, isOver, leftWithout, pairsOf, seenAs, seenOf } from '../doc/pair.js'
 import { find, kindOf } from '../doc/scene.js'
 import { bakedAgain } from '../out/lightened.js'
 import { control, number, row } from './fields.js'
@@ -145,7 +145,7 @@ export function pairPage(studio, object) {
     ${mine ? row('Sculpt', html`<div class="lines">${mine.of.map(line)}</div>`, 'the high-poly bodies whose bumps and colours it wears') : nothing}
     ${lights.length ? row('Light', html`<div class="lines">${lights.map((one) => line(one.object.name))}</div>`, 'what the game gets, with its triangles') : nothing}
     ${looksOf ? row('Budget', number({ tip: 'Budget in triangles', value: object.budget ?? null, min: 1, max: LIGHTENED.budget.max, digits: 0, step: 100, clearable: true, placeholder: 'none', disabled: readOnly, set: (n, now) => studio.attempt(() => studio.edit(`Budget of ${name}`, (one) => change(one, name, { budget: n }), { live: now })) }), LIGHTENED.budget.about) : nothing}
-    ${mine && object.budget < count(studio, name) ? html`<p class="wrong">It has ${thousands(count(studio, name))} triangles, more than its budget.</p>` : nothing}
+    ${mine && isOver(object, count(studio, name)) ? html`<p class="wrong">It has ${thousands(count(studio, name))} triangles, more than its budget.</p>` : nothing}
     ${pairs.length ? html`<fd-segmented class="wide-choice" label="Which of the two shows" ?disabled=${readOnly} .options=${Object.entries(SEEN).map(([value, { label, about }]) => ({ value, title: label, tip: about }))} .value=${live(seenOf(scene, pairs))} @change=${({ detail }) => studio.attempt(() => show(studio, detail.value, pairs))}></fd-segmented>` : nothing}
     ${wrong.map(([one, says]) => html`<p class="wrong">${lights.length > 1 ? `${one.object.name}: ` : ''}${says}</p>`)}
     ${readOnly ? nothing : html`<div class="keys">${pairs.length ? html`<button type="button" class="fd-key" data-size="small" data-variant=${wrong.length ? 'primary' : nothing} ?disabled=${Boolean(studio.busy)} data-tip="Its bumps, colours and hollows as the sculpt has them now" @click=${does(() => bakeAgain(studio, pairs))}><fd-icon name="refresh-cw" size="13"></fd-icon>${studio.busy ? 'At work…' : 'Bake again'}</button>` : nothing}

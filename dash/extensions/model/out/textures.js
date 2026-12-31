@@ -119,6 +119,12 @@ export async function bakedOn(coats, builder, scene, name, { size, most = Infini
 // MAPS are the pictures of such a set as Model's own materials take them: a sheet, the field for it, and what its file is called.
 export const MAPS = [['colour', 'map', 'colour'], ['normal', 'normalMap', 'bumps'], ['rough', 'roughnessMap', 'surface'], ['glow', 'emissiveMap', 'glow']]
 
+// dressOf is the material that some changes leave all of a body in, as after it was baked before, or undefined.
+export function dressOf(modifiers = []) {
+  const last = modifiers.findLast((one) => saidIn({ modifiers: [one] }, 'material').size > 0)
+  return last?.kind === 'dress' && (last.select === 'all' || last.select?.all) ? last.material : undefined
+}
+
 // dressedIn has an object made of one plain material alone, which takes what was baked: { scene, material, files }, files being
 // [path, bytes], in folder.
 export async function dressedIn({ scene, body: { object, made }, look: { baked, clear, ...rest }, bright, name = object.name }, { material, folder, occlusion }) {
@@ -138,8 +144,9 @@ export async function dressedIn({ scene, body: { object, made }, look: { baked, 
   if (made.mesh.colours) its.colours = false // they are in the picture
   const plainly = Object.fromEntries(Object.entries(its).filter(([key, value]) => key in MATERIAL && value !== MATERIAL[key].of))
   const next = edit.made(scene, { name: material, ...plainly }).scene
-  const several = object.shape === undefined || object.shape === 'file' || saidIn({ ...object, material: undefined }, 'material').size > 0
-  const dress = several ? { modifiers: [...(find(next, name).object.modifiers ?? []), { kind: 'dress', select: 'all', material }] } : { material }
+  const several = object.shape === undefined || object.shape === 'file' || made.mesh.runs.some((run) => run.material) || saidIn({ ...object, material: undefined }, 'material').size > 0
+  const { modifiers = [] } = find(next, name).object
+  const dress = several ? (dressOf(modifiers) === material ? {} : { modifiers: [...modifiers, { kind: 'dress', select: 'all', material }] }) : { material }
   return { scene: edit.change(next, name, { paint: null, ...dress }), material, files }
 }
 

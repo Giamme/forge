@@ -314,6 +314,14 @@ describe('light', { timeout: 120_000 }, () => {
     expect((await steps()).at(-1)).toBe('Bake Rock high onto Rock')
   })
 
+  it('covers faces that have a material of their own, and once is enough', async () => {
+    const own = { name: 'Rock', shape: 'icosphere', radius: 0.51, detail: 1, position: ROCK.position, looksOf: ['Rock high'], modifiers: [{ kind: 'dress', select: { facing: 'up' }, material: 'Moss' }] }
+    const { call, object } = desk([{ ...SMALL, high: true, hidden: true }, own], { ...MATERIALS, Moss: { color: '#00ff00' } })
+    await call('bake', { object: 'Rock', size: 256, material: 'Pebbled' })
+    await call('bake', { object: 'Rock' })
+    expect(object('Rock').modifiers).toEqual([own.modifiers[0], { kind: 'unwrap' }, { kind: 'dress', select: { all: true }, material: 'Pebbled' }])
+  })
+
   it('stays when its sculpt is removed, with its form and its pictures', async () => {
     const { call, object, bytes } = desk([SMALL])
     await call('light', { object: 'Rock high', triangles: 300, size: 256 })

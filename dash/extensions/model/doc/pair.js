@@ -115,6 +115,9 @@ function along(scene, from, to) {
   return clips.some(([key, clip]) => clip !== scene.clips[key]) ? { ...scene, clips: Object.fromEntries(clips) } : scene
 }
 
+// isOver says whether a body has more triangles than its budget. A mesh along lines comes out at about what it was asked for.
+export const isOver = ({ budget }, triangles) => triangles > budget * 1.02
+
 // ---- which of the two shows
 
 const bare = ({ hidden: _, ...object }) => object

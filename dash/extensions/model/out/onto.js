@@ -1,7 +1,7 @@
 // onto.js: the looks of high-poly bodies, their bumps, colours and hollows, as pictures for a light one that stands for
 // them: what the tools bake and light do, and the page by its keys.
 import { looksOf } from './glb.js'
-import { bakedOn, dressedIn } from './textures.js'
+import { bakedOn, dressOf, dressedIn } from './textures.js'
 import { TEXTURES } from '../doc/library.js'
 import { aloneIn, hiding, notedOn } from '../doc/pair.js'
 import { find } from '../doc/scene.js'
@@ -10,9 +10,13 @@ import { STILL, determinant, inverse, matrixOf, product } from '../geo/vec.js'
 
 const listed = (names) => names.join(', ')
 
-// wornOf is the material that an object has already for what is baked onto it: one whose pictures lie in the folder of the
-// model. Another one of the scene is left alone.
-export const wornOf = (scene, { material, baked }, folder) => (baked && Object.values(scene.materials[material] ?? {}).some((one) => typeof one === 'string' && one.startsWith(`${folder}/${TEXTURES}/`)) ? material : undefined)
+// wornOf is the material that an object has already for what is baked onto it, on itself or on its faces: one whose pictures
+// lie in the folder of the model. Another one of the scene is left alone.
+export function wornOf(scene, { material, modifiers, baked }, folder) {
+  if (!baked) return undefined
+  const own = (name) => Object.values(scene.materials[name] ?? {}).some((one) => typeof one === 'string' && one.startsWith(`${folder}/${TEXTURES}/`))
+  return [dressOf(modifiers), material].find(own)
+}
 
 // bakedFrom has a body of a scene wear what others look like: { scene, material, files, missed, across, unwrapped, several },
 // where files are [path, bytes] for `folder`, and the scene names them. from are the others, hidden or not. reach is how far
