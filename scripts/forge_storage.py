@@ -503,7 +503,7 @@ def report(repo=None, home=None, budget_s: float = 600.0, progress=None) -> dict
     """What forge takes on disk, for one repository (a path) or, None, every one (`forge du`, forge-ui's Disk screen).
 
     {repo, computed, complete, runs: [{path, run_id, repo, updated, total, snapshots, snapshot_count, logs, gz,
-     compressible, strays, other, reclaimable, held, complete}],
+     compressible, strays, other, reclaimable, held, complete, repos?: [path] of a run in several repositories}],
      strays: [{path, bytes, kind, run}], worktrees: [{repo, run_id, path, bytes, complete}],
      data_home: {path, bytes, parts} | None, totals: {runs, worktrees, data_home, reclaimable, later, snapshots, logs},
      removed: [{name, path, bytes, since, complete}]}
@@ -539,6 +539,8 @@ def report(repo=None, home=None, budget_s: float = 600.0, progress=None) -> dict
                          compressible=scanned['logs']['compressible_bytes'],
                          strays=sum(s['bytes'] for s in scanned['strays']), other=scanned['other'],
                          reclaimable=reclaimable(scanned), held=held(path), complete=scanned['complete']))
+        if forge_repos.several(path):
+            runs[-1]['repos'] = [one.path for one in forge_repos.all_of(path)]
         strays.extend(dict(s, run=path) for s in scanned['strays'])
         if named and forge_worktrees.RUN_ID.fullmatch(run_id):
             root, own = forge_worktrees.wt_root(named, run_id), forge_repos.of_path(path, named)

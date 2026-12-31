@@ -139,10 +139,13 @@ window.ForgeConvo = (() => {
   }
   // a path in the worktree the agent ran in (or the run's repo) as the diff names it
   function rel(D, path, run) {
-    for (const r of [D.repo, run && run.repo]) {
-      const root = String(r || '').replace(/\/+$/, '');
-      if (root && path.startsWith(root + '/')) return path.slice(root.length + 1);
-    }
+    const inside = r => { const root = String(r || '').replace(/\/+$/, ''); return root && path.startsWith(root + '/') ? path.slice(root.length + 1) : null; };
+    const own = inside(D.repo);
+    if (own !== null) return own;
+    // a run in several repositories puts the repository's name in front of a path, as its diff does
+    for (const one of list(run && run.repos)) { const at = inside(one && one.path); if (at !== null) return `${one.name}/${at}`; }
+    const at = inside(run && run.repo);
+    if (at !== null) return at;
     return path;
   }
   function eventNode(ctx, D, ev, i, v, t0) {

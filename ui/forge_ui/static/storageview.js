@@ -78,6 +78,8 @@
     return Object.keys(HOME_LABEL).filter(k => p[k] > 0).map(k => ({ key: k, label: HOME_LABEL[k], bytes: p[k] })).sort((a, b) => b.bytes - a.bytes);
   }
   const repoName = p => typeof p === 'string' && p ? p.replace(/\/+$/, '').split('/').pop() : '—';
+  // Of a run: its repository, or each of those that a run in several works in.
+  const reposName = run => list(run && run.repos).map(repoName).join(', ') || repoName(run && run.repo);
   // The chart's parts, in a fixed order that fixes their colours (--disk-1 … --disk-6): a part keeps its colour
   // whatever else is on screen.
   const PARTS = [
@@ -257,7 +259,7 @@
       { id: 'run', label: 'Run', value: r => r.run_id, cell: r => {
         const href = r.key && ctx.runHref ? ctx.runHref(r.key) : null;
         const n = el(href ? 'a' : 'span', r.run_id, 'mono'); if (href) n.href = href; n.title = r.path; return n; } },
-      { id: 'repo', label: 'Repository', value: r => repoName(r.repo), cell: r => { const n = el('span', repoName(r.repo)); if (r.repo) n.title = r.repo; return n; } },
+      { id: 'repo', label: 'Repository', value: r => reposName(r), cell: r => { const n = el('span', reposName(r)); if (r.repo) n.title = list(r.repos).join('\n') || r.repo; return n; } },
       { id: 'total', label: 'Total', value: r => r.total, cell: r => humanBytes(r.total) },
       { id: 'snapshots', label: 'Snapshots', title: 'review snapshots: nothing reads one once its review ended', value: r => r.snapshots, cell: r => bytesCell(r.snapshots) },
       { id: 'logs', label: 'Logs', value: r => r.logs + r.gz, cell: r => bytesCell(r.logs + r.gz) },

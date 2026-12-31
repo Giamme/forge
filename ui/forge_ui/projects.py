@@ -5,7 +5,8 @@ A project is one repository root, as repos.py resolves it, and its id is the one
 (cloudmodel.js hashId: FNV-1a over the root's UTF-16 code units), so links between the two views match.
 
 Sources, run dirs first:
-  runs       the catalog's run dirs, grouped by their identity's root
+  runs       the catalog's run dirs, grouped by their identity's root. A run in several repositories (scripts/forge_repos.py)
+             is in the project of each, with that one's checkout, branch and findings, and `in_repo`: its name in the run
   folders    what the person opened as a project before any run was in it: the file FOLDERS_ENV names, which the
              dashboard app keeps ({"folders": [{"root": ..., "opened": <epoch seconds>}]}). It is only read here
   findings   every review of every run dir (each attempt, shadow reviews, final reviews), parsed by forge's
@@ -35,6 +36,7 @@ import inspect
 import json
 import os
 from pathlib import Path
+import posixpath
 import sys
 import threading
 import time
@@ -199,6 +201,9 @@ def _catalog_runs(catalog):
         summary['identity_source'] = identity['source']
         summary['dataset_uid'] = repos._read_line(os.path.join(str(path), 'dataset.uid')) or None
         summary['no_memory'] = os.path.exists(os.path.join(str(path), 'no_memory'))
+        for at, item in enumerate(summary.get('repos') or ()):      # a person chooses it for each repository of a run
+            home = os.path.join(str(path), reader.forge_repos.FOLDER, item['name']) if at else str(path)
+            item['no_memory'] = os.path.exists(os.path.join(home, 'no_memory'))
         out.append(summary)
     out.sort(key=lambda r: r['updated'] if r['updated'] is not None else float('-inf'), reverse=True)
     return out
@@ -250,6 +255,22 @@ def _name(root):
     return os.path.basename(root.rstrip('/')) or root
 
 
+def _in_each(run):
+    """[(root, the run as that project lists it)]: one, or one for each repository of a run in several."""
+    root = reader.repo_root(dict(root=run.get('repo_root')), run.get('repo'))
+    if not run.get('repos'):
+        return [(root, run)] if root else []
+    return [(item['root'], dict(run, repo=item['path'], repo_root=item['root'], repo_worktree=item['worktree'],
+                                repo_branch=item['branch'], no_memory=item.get('no_memory'), in_repo=item['name']))
+            for item in run['repos'] if item['root']]
+
+
+def _here(run, found):
+    """Those of a run's findings that are in the project which lists it: all of them, or in a run in several repositories
+    the ones in its own."""
+    return [row for row in found if row['repo'] == run['in_repo']] if 'in_repo' in run else found
+
+
 def group(runs, opened=None):
     """{project id: project} for the catalog's runs, and for the folders `opened` as projects ({root: when})."""
     out = {}
@@ -261,10 +282,7 @@ def group(runs, opened=None):
 
     for root, when in (opened or {}).items():
         at(root)['opened'] = when
-    for run in runs:
-        root = reader.repo_root(dict(root=run.get('repo_root')), run.get('repo'))
-        if not root:
-            continue
+    for root, run in (pair for run in runs for pair in _in_each(run)):
         p = at(root)
         p['runs'].append(run)
         if (run.get('counts') or {}).get('RUNNING'):
@@ -367,15 +385,47 @@ def run_occurrences(run, give_way=lambda: None):
                                                      item[3] + '/qa.last', [], summary['execution'])))
         finals.reverse()                                   # oldest first: a later PASS supersedes
         out += _review_rows(rd, run, None, [review for _, review in finals], names=[item[0] for item, _ in finals])
+    if reader.forge_repos.several(rd.path):
+        for row in out:
+            _give_repo(row, lambda file, task=row['task']: reader.forge_repos.locate(rd.path, task, file) if task
+                       else reader.forge_repos.placed(rd.path, file))
     return out
 
 
+def _give_repo(row, place):
+    """Give a finding of a run in several repositories the one that it is in (`repo`, its name in the run), and write its file as
+    that one has it, as `forge issues` does (in_repositories in scripts/forge-issues.py): what the review of the whole run calls
+    api/src/a.ts is src/a.ts in the api. `place` says it: (the repository, the file there) of a file as the finding names it."""
+    first, end, rest = (row['text'] or '').partition('\n')
+    parsed = parsed_finding(first)
+    file = parsed['file'] if parsed else str(row['location'] or '').rsplit(':', 1)[0]
+    row['repo'], there = place(file)
+    if there != file and file:
+        first = first.replace(file, there, 1)
+        row.update({key: row[key].replace(file, there, 1) for key in ('location', 'summary') if row[key]},
+                   text=first + end + rest, fp=fingerprint(first))
+
+
+def _place_in_gone(folders, own, final, file):
+    """(the repository, the file there) of a file that a review named in a run in several repositories whose dir is gone: what
+    forge_repos.py's placed and locate say of one that is here. `folders` is {name: folder}, `own` the one that the review was in."""
+    plain = posixpath.normpath(file.replace('\\', '/'))
+    up = plain.startswith('../')
+    first, _, rest = (plain[3:] if up else plain).partition('/')
+    if first not in folders or (not final and not up and os.path.exists(os.path.join(folders.get(own) or '', first))):
+        return own, file
+    return first, rest or '.'
+
+
 def _dataset_occurrences(hist, runs_here):
-    """Rows from the dataset for runs whose dir is gone: no link, labelled `dataset`."""
+    """Rows from the dataset for runs whose dir is gone: no link, labelled `dataset`. `runs_here`: _dataset_runs."""
     out = []
-    by_run = {}
+    by_run, folders, here = {}, {}, {run for run, _repo in runs_here}
+    for run in hist.get('runs') or []:
+        if run.get('repo'):
+            folders.setdefault(run['run'], {})[run['repo']] = run.get('repo_path')
     for review in hist.get('findings') or []:
-        if review.get('run') in runs_here:
+        if review.get('run') in here:
             by_run.setdefault((review['run'], review.get('task')), []).append(review)
     for (run, task), reviews in by_run.items():
         reviews.sort(key=lambda r: r.get('ts') or 0)
@@ -401,6 +451,10 @@ def _dataset_occurrences(hist, runs_here):
                                 confidence=item.get('status'), location=match.group(0) if match else None,
                                 summary=F.headline(head), text=head, fp=fingerprint(head), superseded=superseded,
                                 href=None))
+                if run in folders:
+                    _give_repo(out[-1], functools.partial(_place_in_gone, folders[run], review.get('repo'), not task))
+                    if (run, out[-1]['repo']) not in runs_here:
+                        out.pop()
     return out
 
 
@@ -570,7 +624,7 @@ class Screen:
         with self.lock:
             projects = sorted(self.projects(catalog).values(), key=lambda p: max(p['last'] or 0, p['opened'] or 0), reverse=True)
             if patience is not None and self.counting is None:
-                missing = [run for p in projects for run in p['runs'] if not self._counted(run)]
+                missing = list({run['path']: run for p in projects for run in p['runs'] if not self._counted(run)}.values())
                 if missing:
                     self.counting = threading.Thread(target=self._count, args=(missing,), daemon=True)
                     self.counting.start()
@@ -594,11 +648,11 @@ class Screen:
             found, known = [], True
             for run in p['runs']:
                 if read or self._counted(run):
-                    found += self.occurrences(run)
+                    found += _here(run, self.occurrences(run))
                 else:
                     hit, later = self.runs.get(run['path']), True
                     known = known and hit is not None       # what it had before it changed does until then
-                    found += hit[1] if hit is not None else []
+                    found += _here(run, hit[1]) if hit is not None else []
             # Rows the finding record and the review rules call open (or to-file): not shadow, unlabelled,
             # superseded, nor closed in the record. The listing of issues needs GitHub, so filed and swept
             # findings are not known here: the Findings tab's own count can be lower still.
@@ -662,7 +716,7 @@ class Screen:
                     memory_off_runs=sum(1 for r in p['runs'] if r.get('no_memory')))
 
     def _dataset_runs(self, p, hist, all_projects):
-        """Dataset uids of the project's runs whose dir is gone."""
+        """{(dataset uid, the repository's name in a run in several of them, else None)} of the project's runs whose dir is gone."""
         existing = {r['dataset_uid'] for q in all_projects.values() for r in q['runs'] if r.get('dataset_uid')}
         known_ids = {(r.get('run_id'), r.get('repo')) for r in p['runs']}
         here = {c['path'] for c in checkouts(p)} | {p['root']}
@@ -673,12 +727,12 @@ class Screen:
                 continue
             path = run.get('repo_path')
             if path in here:
-                out.add(run['run'])
+                out.add((run['run'], run.get('repo')))
             elif path and not _isdir(path) and run.get('base') and p['exists']:
                 # the rule repos.py uses for a run whose checkout is gone: its base commit in exactly one known root
                 matches = [root for root in roots if _has_commit(root, run['base'])]
                 if matches == [p['root']]:
-                    out.add(run['run'])
+                    out.add((run['run'], run.get('repo')))
         return out
 
     def _read_issues(self, p, issues, refresh, now):
@@ -724,7 +778,7 @@ class Screen:
                 self.runs.clear()
             occ = []
             for run in p['runs']:
-                occ += self.occurrences(run)
+                occ += _here(run, self.occurrences(run))
             hist = self._cli('history', history, refresh, now)
             gone = self._dataset_runs(p, hist, projects) if hist else set()
             if hist:
@@ -849,7 +903,7 @@ def _merge_learnings(sources, project, hist, gone_runs):
                 m['rows'].append(dict(row, source='ledger', **{'from': [s['path']]}))
     norm = _norm_key
     for item in (hist or {}).get('learnings') or []:
-        if item.get('run') not in gone_runs or item.get('category') not in ('verify', 'trap', 'finding'):
+        if (item.get('run'), item.get('repo')) not in gone_runs or item.get('category') not in ('verify', 'trap', 'finding'):
             continue
         key = (item['category'], norm(item['text']))
         ts = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(item['ts'])) if isinstance(item.get('ts'), (int, float)) else None

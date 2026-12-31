@@ -43,6 +43,14 @@ test('the project filter names a root and matches every checkout of it; a saved 
   assert.equal(L('/gone').totals.tasks, 0);
 });
 
+test('the review of a run in several repositories is in the project of each, and a task\'s in its own', () => {
+  const data = { tasks: [task('r', 'a', '/shop/web', '/shop/web'), task('r', 'b', '/shop/api', '/shop/api')], reviews: [
+    { run: 'r', task: null, kind: 'final', repo_root: '/shop/web', repo_roots: ['/shop/web', '/shop/api'], alias: 'opus', spec: 'opus', verdict: 'PASS' },
+    { run: 'r', task: 'b', n: 1, kind: 'primary', repo_root: '/shop/api', alias: 'opus', spec: 'opus', verdict: 'PASS' }] };
+  const counted = project => { const L = MS.leaderboard(data, { project }, NOW, []); return [L.totals.tasks, L.totals.reviews]; };
+  assert.deepEqual(['/shop/web', '/shop/api', '/shop/docs'].map(counted), [[1, 1], [1, 2], [0, 0]]);
+});
+
 test('a final review whose run summary is not loaded yet still follows its own repo_root into the project filter', () => {
   // /api/models can load before /api/runs: the review row is then the only place its repository is named
   const data = { tasks: [], reviews: [{ run: 'r', task: null, kind: 'final', repo_root: '/dev/forge', alias: 'opus', spec: 'opus', verdict: 'PASS' }] };

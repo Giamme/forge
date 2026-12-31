@@ -287,7 +287,7 @@ window.ForgeCloudUI = (() => {
       card.replaceChildren();
       const head = el('div', undefined, 'cloud-card-head');
       head.append(el('span', STATE[f.state] ? STATE[f.state].label : f.state, 'chip st-' + (STATE[f.state] || { st: 'unknown' }).st),
-        el('span', `${proj ? proj.name : RM.basename(r.repo)} · ${r.kind || 'plan'}`, 'muted'));
+        el('span', `${proj ? proj.name : RM.repoNames(r)} · ${r.kind || 'plan'}`, 'muted'));
       const shut = button('', 'cloud-card-close', () => ctx.route({ sel: null, focus: S.focus }), 'Close (Esc)');
       shut.setAttribute('aria-label', 'Close (Esc)'); if (window.ForgeIcons) shut.append(window.ForgeIcons.icon('close'));
       head.append(shut);

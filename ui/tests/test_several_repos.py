@@ -2,7 +2,9 @@
 lazy answers say of each one. `web` is the plan's first repository and `api` the other; both are real, and task `a` changed
 a.txt in the api and `b` b.txt in the web."""
 import http.client
+import json
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -11,7 +13,7 @@ import threading
 import unittest
 from unittest.mock import patch
 
-from forge_ui import landing, reader, server
+from forge_ui import export, landing, models, projects, reader, server, storage, worktrees
 import run_fixture as F
 
 ENV = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1', GIT_AUTHOR_NAME='Ada', GIT_AUTHOR_EMAIL='ada@example.com',
@@ -376,6 +378,153 @@ class RecordTests(Several):
         self.write({'tasks/a/prompt.md': 'Fixes #7', 'tasks/b/prompt.md': 'Fixes #7'})
         urls = {task['id']: [link['url'] for link in task['header']['links']] for task in self.detail()['tasks']}
         self.assertEqual(urls, {'a': ['https://github.com/shop/api/issues/7'], 'b': ['https://github.com/shop/web/issues/7']})
+
+
+class ProjectTests(Several):
+    """The run is one of the web's and one of the api's, and each has what is its own."""
+
+    def setUp(self):
+        super().setUp()
+        self.ids = {name: projects.project_id(str(repo)) for name, repo in self.repos.items()}
+        self.screen = projects.Screen()
+
+    def reviewed(self):
+        """Findings of both tasks and of the run's review: two in the web, and in the api one that a task on the web saw too."""
+        for at, (task, last) in enumerate((('a', 'a.txt:1 — No unit.'), ('b', 'b.txt:1 — Lower case.\n- [P3][CONFIRMED] ../api/base.txt:2 — No version.'))):
+            F.execution(self.plan / 'tasks' / task, 'qa-' + F.uid(20 + at), 10.0, 20.0, spec=('opus', None, 'claude'),
+                        last=f'- [P2][CONFIRMED] {last}\n\nFORGE_VERDICT: FAIL\n')
+        self.write({f'{REVIEW}/verdict': 'FAIL', f'{REVIEW}/review.meta': 'spec=opus',
+                    f'{REVIEW}/qa.last': '- [P1][CONFIRMED] api/a.txt:4 — They do not agree.\n  The web says 3.\n'
+                                         '- [P2][CONFIRMED] web/b.txt:5 — Not told.\n\nFORGE_VERDICT: FAIL'})
+
+    def findings(self, name, history=None, issues=None):
+        found = self.screen.findings(self.catalog, self.ids[name], lambda: history, lambda path: issues, refresh=True)
+        return {(row['task'], row['location'], row['status']) for row in found['rows']}, found
+
+    def test_each_lists_it_as_a_run_of_its_own(self):
+        self.write({'repos/api/no_memory': ''})
+        self.assertEqual({project['root']: (project['runs'], project['last'] is not None) for project in self.screen.listing(self.catalog)['projects']},
+                         {str(repo): (1, True) for repo in self.repos.values()})
+        for name, forgets in (('web', 0), ('api', 1)):
+            detail = self.screen.detail(self.catalog, self.ids[name])
+            [run] = detail['runs']
+            self.assertEqual((run['key'], run['in_repo'], run['repo'], run['repo_root'], run['repo_branch']),
+                             (self.key, name, str(self.repos[name]), str(self.repos[name]), 'main'))
+            self.assertEqual((detail['memory_off_runs'], [checkout['path'] for checkout in detail['checkouts']]), (forgets, [str(self.repos[name])]))
+
+    def test_a_finding_is_one_of_the_project_that_its_file_is_in(self):
+        self.reviewed()
+        self.assertEqual(self.findings('web')[0], {('b', 'b.txt:1', 'open'), (None, 'b.txt:5', 'open')})
+        api, found = self.findings('api')
+        self.assertEqual(api, {('a', 'a.txt:1', 'open'), ('b', 'base.txt:2', 'open'), (None, 'a.txt:4', 'open')})
+        [whole] = [row for row in found['rows'] if row['task'] is None]
+        self.assertEqual((whole['text'], whole['summary']), ('- [P1][CONFIRMED] a.txt:4 — They do not agree.\n  The web says 3.',
+                                                             '- [P1][CONFIRMED] a.txt:4 — They do not agree.'))
+        for patience in (None, 30):
+            listed = projects.Screen().listing(self.catalog, patience=patience)['projects']
+            self.assertEqual({project['name']: project['open_findings'] for project in listed}, {'web': 2, 'api': 3})
+        # Their state is the one that `forge issues` tells of a finding of that repository.
+        entry = dict(file='a.txt', text='They do not agree.', task=None, plan_dir=str(self.plan), repo='api', dismissed={'at': 't', 'reason': 'by design'})
+        self.assertIn((None, 'a.txt:4', 'dismissed'), self.findings('api', issues=dict(findings=[entry]))[0])
+
+    def test_a_run_whose_folder_is_gone(self):
+        """The dataset has a run of three: what it says of the docs is in no project that is here."""
+        said = lambda head: dict(head=f'- [P2][CONFIRMED] {head}', severity=2, status='CONFIRMED', line=1)
+        folders = dict(self.repos, docs=self.base / 'shop/docs')
+        history = dict(enabled=True, ledger=[], runs=[
+            dict(run='gone', run_id='r0', mode='parallel', repo=name, repo_path=str(folder), base=None, first=1.0, last=2.0)
+            for name, folder in folders.items()], findings=[
+                dict(dict(run='gone', run_id='r0', attempt=1, role='qa', scope='task', reviewer='opus', verdict='FAIL', ts=1.5), **row) for row in (
+                    dict(task='t', repo='api', findings=[said('a.txt:9 — One.'), said('web/b.txt:9 — Two.'), said('docs/c.md:9 — Three.')]),
+                    dict(task=None, repo='web', scope='final_review', findings=[said('api/a.txt:8 — Four.'), said('b.txt:8 — Five.')]))],
+            learnings=[dict(run='gone', run_id='r0', task='t', role='dwarf', model='luna', ts=1.5, category='trap', text='a.txt is made', repo='api')])
+        self.assertEqual(self.findings('web', history)[0], {('t', 'b.txt:9', 'open'), (None, 'b.txt:8', 'open')})
+        rows, found = self.findings('api', history)
+        self.assertEqual((rows, found['dataset_runs']), ({('t', 'a.txt:9', 'open'), (None, 'a.txt:8', 'open')}, 1))
+        learned = {name: [one['text'] for one in self.screen.memories(self.catalog, self.ids[name], lambda path: {'memory': []}, lambda: history)['learnings']]
+                   for name in self.repos}
+        self.assertEqual(learned, {'web': [], 'api': ['a.txt is made']})
+
+
+class WorktreeTests(Several):
+    """Those of the first repository stand in the run's folder, and those of the other one in a folder of that."""
+
+    def setUp(self):
+        super().setUp()
+        config = patch.dict(os.environ, {'XDG_CONFIG_HOME': str(self.base / 'config'), 'FORGE_DATA_HOME': str(self.base / 'data')})
+        config.start()
+        self.addCleanup(config.stop)
+        self.root = self.base / 'shop/.forge-worktrees/r1'
+        self.trees = {'web': self.root, 'api': self.root / '_repo-api'}
+        for name, task in (('web', 'b'), ('api', 'a')):
+            self.git(name, 'worktree', 'add', '-q', str(self.trees[name] / '_integration'), 'forge/r1-integration')
+            self.git(name, 'worktree', 'add', '-q', '-b', f'forge/r1/{task}', str(self.trees[name] / task), self.ended[name])
+
+    def rows(self, history=None):
+        found = worktrees.compute(self.catalog, history)
+        return {(Path(row['repo']).name if row['repo'] else None, Path(row['path']).relative_to(self.root).as_posix()): row for row in found['rows']}, found
+
+    def test_each_is_one_of_its_repository(self):
+        self.write({'tasks/a/status': 'FAIL'})
+        (self.plan / 'tasks/a/merged').unlink()
+        (self.trees['api'] / 'left').mkdir()
+        self.git('api', 'worktree', 'add', '-q', '--detach', str(self.trees['api'] / '_group-w1'))
+        self.merge('web')
+        rows, found = self.rows()
+        self.assertEqual({at: (row['kind'], row['task'], row['status']) for at, row in rows.items()}, {
+            ('web', '_integration'): ('integration', None, 'finished'), ('web', 'b'): ('task', 'b', 'finished'),
+            ('api', '_repo-api/_integration'): ('integration', None, 'needed'), ('api', '_repo-api/a'): ('task', 'a', 'failed'),
+            ('api', '_repo-api/_group-w1'): ('candidate', None, 'finished'), ('api', '_repo-api/left'): ('task', 'left', 'unknown')})
+        self.assertEqual({row['run'] for row in rows.values()}, {self.key})
+        self.assertEqual([(group['key'], group['repos']) for group in found['runs']], [(self.key, [str(self.repos['web']), str(self.repos['api'])])])
+        self.assertEqual(found['repos'], sorted(str(repo) for repo in self.repos.values()))
+        # What an integrate of the api took in is not needed any more.
+        history = dict(enabled=True, since=1.0, repos=[], attempts=[], events=[], integrated=[dict(repo_path=str(self.repos['api']), run_id='r1')])
+        self.assertEqual(self.rows(history)[0]['api', '_repo-api/_integration']['status'], 'finished')
+
+    def test_those_that_are_gone_were_in_the_same_place(self):
+        for name, task in (('web', 'b'), ('api', 'a')):
+            self.git(name, 'worktree', 'remove', str(self.trees[name] / task))
+        event = dict(name='worktree_created', ts=10.0, run='u', run_id='r1', task='a', path=str(self.trees['api'] / 'a'), branch='forge/r1/a',
+                     kind='task', repo_path=str(self.repos['api']), by=None)
+        for history in (None, dict(enabled=True, since=1.0, repos=[], attempts=[], integrated=[], events=[event])):
+            rows = self.rows(history)[0]
+            self.assertEqual({at: (row['task'], row['status'], row['derived'], row['run']) for at, row in rows.items() if row['status'] == 'removed'},
+                             {('web', 'b'): ('b', 'removed', True, self.key), ('api', '_repo-api/a'): ('a', 'removed', history is None, self.key)})
+        # The run's folder went, and the dataset still knows them: each repository is asked, and nothing stands in for a worktree.
+        shutil.rmtree(self.plan)
+        rows = self.rows(dict(history, repos=[dict(repo=name, path=str(repo)) for name, repo in self.repos.items()]))[0]
+        self.assertEqual({at: (row['kind'], row['status']) for at, row in rows.items()}, {
+            ('web', '_integration'): ('integration', 'finished'), ('api', '_repo-api/_integration'): ('integration', 'finished'),
+            ('api', '_repo-api/a'): ('task', 'removed')})
+
+
+class OtherPagesTests(Several):
+    def test_the_statistics_count_each_task_for_its_repository(self):
+        F.execution(self.plan / 'tasks/a', 'qa-' + F.uid(12), 10.0, 20.0, spec=('opus', None, 'claude'), last='FORGE_VERDICT: PASS\n')
+        self.write({f'{REVIEW}/verdict': 'PASS', f'{REVIEW}/review.meta': 'spec=opus', f'{REVIEW}/qa.last': 'FORGE_VERDICT: PASS'})
+        web, api = (str(self.repos[name]) for name in ('web', 'api'))
+        told = models.collect(reader.discover(**self.catalog.options))
+        self.assertEqual({row['task']: (row['repo'], row['repo_root']) for row in told['tasks']}, {'a': (api, api), 'b': (web, web)})
+        self.assertEqual({row['task']: (row['repo_root'], row.get('repo_roots')) for row in told['reviews']}, {'a': (api, None), None: (web, [web, api])})
+
+    def test_the_page_that_is_sent_to_somebody_names_no_folder(self):
+        self.write({f'repos/{name}/verification.{kind}': value for name in ('web', 'api') for kind, value in
+                    dict(status='PASS', command=f'cd {self.repos[name]} && make test', log='all good').items()})
+        self.write({'verification.status': 'PASS', 'verification.command': f"web: ls {self.repos['web']}/src\napi: ls {self.repos['api']}/src"})
+        for shown in (False, True):
+            page = export.build(self.catalog, self.key, texts=shown, paths=shown)[1].decode('utf-8')
+            told = json.loads(re.search(r'<script type="application/json" id="forge-snapshot">(.*?)</script>', page, re.S)[1])['api']
+            self.assertEqual(str(self.base) in json.dumps(told).replace('\\\\', '\\'), shown)
+        self.assertIn(f'/api/runs/{self.key}/repos/api/verification/log', told)
+        self.assertEqual(told[f'/api/runs/{self.key}']['repos'][1]['path'], str(self.repos['api']))
+
+    def test_the_disk_report_names_them_all(self):
+        rules = storage.rules()
+        with patch.object(rules, 'run_dirs', lambda repo: [(str(self.plan), str(self.repos['web']))]), \
+                patch.dict(os.environ, {'XDG_CONFIG_HOME': str(self.base / 'config'), 'FORGE_DATA_HOME': str(self.base / 'data')}):
+            [run] = rules.report()['runs']
+        self.assertEqual((run['repo'], run['repos']), (str(self.repos['web']), [str(repo) for repo in self.repos.values()]))
 
 
 if __name__ == '__main__':
