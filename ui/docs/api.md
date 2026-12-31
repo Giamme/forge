@@ -1673,6 +1673,7 @@ lines follow, a line was cut, or reaching them took more than 64 MB of reading.
 - `dir`: the folder in which the harness goes on with it, `there` whether that is still a folder. `home`: the harness's own folder
   when it was not the usual one.
 - `cut`: the file has more than 128 MB, and only its end was read.
+- `same_title`: true when Codex calls another chat the same, else absent. A Codex terminal is told by the chat's title alone.
 
 A session's file is read on from where it was read to, and never changed. None of the harness's other files is opened, but for
 the names of its sessions and which of them are open now.

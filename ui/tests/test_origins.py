@@ -245,7 +245,11 @@ class CodexTests(Home):
         self.assertEqual(talk['messages'][8]['model'], 'gpt-6.2-astra')
         self.lines(self.home / '.codex/session_index.jsonl', dict(id=CODEX, thread_name='First', updated_at=stamp(T0)),
                    dict(id=ASKS, thread_name='Another', updated_at=stamp(T0)), dict(id=CODEX, thread_name='Dark theme', updated_at=stamp(T0)))
-        self.assertEqual(self.talk('codex', CODEX)['title'], 'Dark theme')
+        talk = self.talk('codex', CODEX)
+        self.assertEqual((talk['title'], 'same_title' in talk), ('Dark theme', False))
+        with open(self.home / '.codex/session_index.jsonl', 'a') as names:      # as it calls another one now
+            names.write(json.dumps(dict(id=ASKS, thread_name='Dark theme', updated_at=stamp(T0))) + '\n')
+        self.assertTrue(self.talk('codex', CODEX)['same_title'])
 
     def test_questions_changes_and_commands(self):
         self.keep('codex-asks.jsonl')
@@ -300,6 +304,17 @@ class CodexTests(Home):
         self.assertFalse(self.talk('codex', OTHER)['busy'])
         self.lines(path, dict(type='event_msg', timestamp=stamp(T0 + 9), payload=dict(type='task_complete')))
         self.assertFalse(self.talk('codex', OTHER)['busy'])
+
+    def test_a_helper_leads_to_the_session_that_the_person_talks_in(self):
+        path = self.codex / f'rollout-2026-12-31T19-00-00-{OTHER}.jsonl'
+        self.lines(path, dict(type='session_meta', timestamp=stamp(T0), payload=dict(id=OTHER, session_id=ASKS, cwd='/work/shop')),
+                   dict(type='event_msg', timestamp=stamp(T0 + 1), payload=dict(type='user_message', message='Plan the dark theme')))
+        self.assertEqual((self.talk('codex', OTHER)['session'], told(self.talk('codex', OTHER))), (OTHER, [('user', 'Plan the dark theme')]))
+        self.keep('codex-asks.jsonl')
+        origins._FOUND.clear()
+        talk = self.talk('codex', OTHER)
+        self.assertEqual((talk['session'], talk['state']), (ASKS, 'read'))
+        self.assertEqual(told(talk), told(self.talk('codex', ASKS)))
 
     def test_a_session_put_aside(self):
         self.keep('codex-asks.jsonl')

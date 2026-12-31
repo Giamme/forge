@@ -378,7 +378,7 @@ class _Codex(_Talk):
 
     def __init__(self):
         super().__init__()
-        self.model, self.base, self.newer = None, None, False
+        self.model, self.base, self.root, self.newer = None, None, None, False
 
     def take(self, value, end):
         kind, what = value.get('type'), value.get('payload')
@@ -388,6 +388,7 @@ class _Codex(_Talk):
         self.began = self.began or at
         if kind == 'session_meta':
             self.dir = self.dir or (what.get('cwd') if isinstance(what.get('cwd'), str) else None)
+            self.root = self.root or (what.get('session_id') if isinstance(what.get('session_id'), str) else None)
             base = what.get('history_base')
             if self.base is None and isinstance(base, dict) and isinstance(base.get('thread_id'), str) and type(base.get('end_byte_offset')) is int:
                 self.base = base['thread_id'], base['end_byte_offset']
@@ -525,16 +526,17 @@ def _codex_files(home, ident):
 
 
 def _codex_name(home, session):
-    name = None
+    """What codex calls a chat, and whether it calls another one the same."""
+    names = {}
     try:
         with forge_posix.open_read(home / 'session_index.jsonl', 'rb') as lines:
-            for line in lines:
-                if session.encode() in line:
-                    value = _parsed(line)
-                    name = value.get('thread_name') if value.get('id') == session and isinstance(value.get('thread_name'), str) else name
+            for value in map(_parsed, lines):
+                if isinstance(value.get('id'), str) and isinstance(value.get('thread_name'), str):
+                    names[value['id']] = value['thread_name']
     except OSError:
         pass
-    return name
+    name = names.pop(session, None)
+    return name, name is not None and name in names.values()
 
 
 # --- pi -----------------------------------------------------------------------------------------------------------
@@ -837,22 +839,32 @@ def _read_claude(origin):
 
 
 def _read_codex(origin):
-    home, session = _codex_home(origin), origin['session']
+    found = _codex_thread(origin, origin['session'])
+    root = found and found.pop('root')
+    if root and root != origin['session'] and _SESSION.fullmatch(root):      # a helper's: the person talks in the one that it is of
+        whole = _codex_thread(origin, root)
+        found = dict(whole, session=root) if whole else found
+    return found
+
+
+def _codex_thread(origin, session):
+    home = _codex_home(origin)
     paths = _files(_codex_files, home, session)
     if not paths:
         return None
-    parts, path, limit, title, folder, cut, busy = [], paths[0], None, None, None, False, False
+    parts, path, limit, title, folder, cut, busy, root = [], paths[0], None, None, None, False, False, None
     while path and len(parts) < PARTS:
         talk = _file(path, _Codex)
-        busy = busy if parts else talk.unanswered()
+        busy, root = (busy, root) if parts else (talk.unanswered(), talk.root)
         parts.append(talk.live(limit))
         title, folder, cut = title or talk.named(), folder or talk.dir, talk.cut
         if talk.base is None:
             break
         ident, limit = talk.base
         path = next((p for p in _files(_codex_files, home, ident) if p.endswith(f'{ident}.jsonl')), None)
-    return dict(records=[record for part in reversed(parts) for record in part], title=_codex_name(home, session) or title, dir=folder,
-                cut=cut, open=None, path=paths[0], busy=busy)
+    name, twice = _codex_name(home, session)
+    return dict(records=[record for part in reversed(parts) for record in part], title=name or title, twice=twice, dir=folder,
+                cut=cut, open=None, path=paths[0], busy=busy, root=root)
 
 
 def _read_pi(origin):
@@ -906,8 +918,9 @@ def talk_of(origin, starts, first=None):
         first = first if first > BEFORE else 1
     given = messages[first - 1:first - 1 + PAGE]
     said = next((m['text'] for m in messages if m['role'] == 'user'), '')
-    return dict(out, title=(found['title'] or ' '.join(said.split()))[:200] or None, dir=folder, there=bool(folder) and os.path.isdir(folder),
-                open=found['open'], busy=busy, messages=given, before=first - 1 if given else 0, after=max(0, len(messages) - first + 1 - len(given)), cut=found['cut'],
+    return dict(out, session=found.get('session') or origin['session'], title=(found['title'] or ' '.join(said.split()))[:200] or None,
+                **({'same_title': True} if found.get('twice') else {}), dir=folder, there=bool(folder) and os.path.isdir(folder), open=found['open'], busy=busy, messages=given,
+                before=first - 1 if given else 0, after=max(0, len(messages) - first + 1 - len(given)), cut=found['cut'],
                 starts=[dict(run=key, message=n) for key, n in placed if n is not None])
 
 

@@ -69,6 +69,11 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(self.agent(['bash', 'codex', 'zsh', 'claude'], **both), ('codex', 'inner'))
         self.assertEqual(self.agent(['bash', 'claude', 'zsh', 'codex'], **both), ('claude', 'outer'))
         self.assertEqual(self.agent(['bash'], **both), ('codex', 'inner'))      # nothing tells: one of them it was
+        # Codex's server keeps what it was started with, here in a shell of Claude Code's, for all the sessions to come.
+        self.assertEqual(self.agent(['bash', forge_origin.SERVER, 'codex', 'bash', 'claude'], **both), ('codex', 'inner'))
+
+    def test_what_codex_has_a_helper_do_is_the_persons_session(self):
+        self.assertEqual(self.agent(CODEX_CI='1', CODEX_THREAD_ID='helper', CODEX_SESSION_ID='root'), ('codex', 'root'))
 
     def test_an_id_that_is_none(self):
         for value in ('', '--resume', '../../etc', 'a b', 'x' * 201):
@@ -77,6 +82,8 @@ class AgentTests(unittest.TestCase):
     def test_a_program_by_its_command(self):
         for words, name in ((['/opt/node22/bin/node', '/usr/local/bin/openclaude', '-p'], 'openclaude'), (['claude'], 'claude'),
                             (['node', '--max-old-space-size=8192', '/x/claude.js'], 'claude'), ([r'C:\Users\x\claude.exe'], 'claude'),
+                            (['/x/bin/codex', 'app-server', '--listen', 'unix://', '--managed-daemon'], forge_origin.SERVER),
+                            (['node', '/x/codex.js', 'app-server'], forge_origin.SERVER), (['codex', 'exec', 'app-server'], 'codex'),
                             (['-zsh'], ''), ([], ''), (['bash', '/home/x/.claude/skills/forge/scripts/forge-solo.sh'], 'bash')):
             self.assertEqual(forge_origin._program(words), name)
 
@@ -121,6 +128,12 @@ class NoteTests(unittest.TestCase):
         found = origin(self.run_dir)
         self.assertEqual((found['kind'], found['terminal']), ('hand', '0f3a5b7c9d1e2f40'))
         self.assertNotIn('dir', found)
+
+    def test_no_terminal_is_told_by_the_server_of_codex(self):
+        env = dict(CODEX_CI='1', CODEX_THREAD_ID=SESSION, FORGE_DASH_TERMINAL='0f3a5b7c9d1e2f40')
+        self.assertEqual(forge_origin.here(env, lambda: ['bash', 'codex', 'forge-dash'])['terminal'], '0f3a5b7c9d1e2f40')
+        found = forge_origin.here(env, lambda: ['bash', forge_origin.SERVER, 'codex', 'forge-dash'])
+        self.assertEqual((found['harness'], found['session'], found.get('terminal')), ('codex', SESSION, None))
 
     def test_it_is_written_once_and_only_for_a_new_run(self):
         self.note(self.run_dir, CODEX_THREAD_ID='first')
