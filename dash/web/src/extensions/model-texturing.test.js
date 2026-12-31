@@ -268,6 +268,17 @@ describe('what is taken off the shelf', () => {
     expect(paint().layers[0].mask.map(({ by }) => by)).toEqual(['edges', 'hollows'])
   })
 
+  it('is a tip for the brush wherever it is let go of, and a stencil for the layer that it is let go of on', async () => {
+    const { studio, paint, ways, paints } = await textured([FILL])
+    const stock = new Stock(studio)
+    await paints(HERE)
+    stock.onRow(find(stock, 'tips', 'chalk'), { to: 'paint/0', where: 'on' })
+    expect([ways.set.paint.tip.form, paint().layers[0]]).toEqual(['chalk', FILL])
+    for (const to of ['paint/0', 'paint/1']) stock.onRow(find(stock, 'stencils', 'dots'), { to, where: 'on' })
+    const [fill, strokes] = paint().layers
+    expect([fill.mask, strokes.stencil?.kind, strokes.mask]).toEqual([[{ by: 'pattern', pattern: expect.objectContaining({ kind: 'dots' }) }], 'dots', undefined])
+  })
+
   it('goes to the body that it is dropped on, whichever is painted', async () => {
     const { studio } = await textured()
     const stock = new Stock(studio)

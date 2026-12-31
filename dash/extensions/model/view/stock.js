@@ -12,6 +12,7 @@ import { MASKS } from '../paint/masks.js'
 import { LAYERS } from '../paint/patterns.js'
 import { SmartShelf, layerFrom, maskFrom, materialFrom } from '../paint/shelf.js'
 import { followed } from '../paint/smart.js'
+import { titleOf } from '../paint/stack.js'
 import { adopt, give } from './about-look.js'
 import { DRAWS, GOES_THROUGH } from './paint-tools.js'
 import { stencilsFor, tipOf, tipsFor } from './tips.js'
@@ -141,11 +142,23 @@ export class Stock {
   onRow(entry, { to, where }) {
     const { works } = this
     this.sound(entry)
+    if (entry.kind === 'tips') return this.use(entry)
     if (entry.kind === 'masks') return works.addMask(works.placeOf(to), this.maskOf(entry), `Mask: ${entry.name}`)
+    if (entry.kind === 'stencils') return this.through(works.placeOf(to), entry)
     const { look, path } = works.placeOf(to)
     // On the row of a material the other one takes its place; between layers it is a group of its own.
     if (look !== null && !path && where === 'into') return this.give(entry, [works.held.name])
     return this.layer(entry, works.goalOf(to, where))
+  }
+
+  // through has a layer show only through a stencil: strokes have a place for one, all else a mask by its pattern.
+  through(place, entry) {
+    const { works } = this
+    const title = `${titleOf(works.layerAt(place))} through ${entry.name}`
+    const pattern = this.partOf(entry)
+    if (works.layerAt(place).kind === 'strokes') works.change(place, { stencil: pattern }, title)
+    else works.addMask(place, { by: 'pattern', pattern }, title)
+    works.pick([place])
   }
 
   // layer puts a material on as a group of layers, over what lies beneath.
