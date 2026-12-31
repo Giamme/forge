@@ -104,8 +104,7 @@ export function serve(lab) {
   vi.stubGlobal('fetch', async (url) => {
     const { protocol, pathname } = new URL(url, 'http://localhost')
     if (protocol === 'file:') return new Response(readFileSync(fileURLToPath(`file://${pathname.replace(/^\/@fs(?=\/)/, '')}`)))
-    const { text, data } = await lab.bridge.files.read({ folder: '.', path: decodeURIComponent(pathname.slice(1)) })
-    return new Response(text ?? data)
+    return new Response(lab.served(decodeURIComponent(pathname.slice(1))))
   })
 }
 
