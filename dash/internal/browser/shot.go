@@ -81,6 +81,15 @@ func (m Machine) sheetsPage(sheets []Sheet) string {
 		"body { margin: 0 }\ndiv { break-after: page; overflow: hidden }\ndiv:last-child { break-after: auto }\niframe { display: block; border: 0 }\n</style>\n" + body.String()
 }
 
+// reached is where a page is asked for, and the hosts that count: one at an address, forge's own, is asked for there and nowhere
+// else, and for a file there are none.
+func (m Machine) reached(page string) (address, hosts string) {
+	if strings.HasPrefix(page, "http://127.0.0.1:") {
+		return page, onlyHere
+	}
+	return fileURL(m.OS, page), "--host-resolver-rules=MAP * ~NOTFOUND"
+}
+
 // headless has c write a file of that name for a page, in a profile of its own that is deleted after, with no
 // network (every host name resolves to nothing, so a page shows what it would show on the design board), and
 // moves it to out. ask gives the page and what is said for it, in the folder that c works in.
@@ -107,11 +116,7 @@ func (m Machine) headless(ctx context.Context, c *Chromium, to, name string, ask
 	if strings.HasSuffix(name, ".pdf") {
 		how = "--print-to-pdf="
 	}
-	// A page at an address, forge's own, is asked for there and nowhere else.
-	address, hosts := page, onlyHere
-	if !strings.HasPrefix(page, "http://127.0.0.1:") {
-		address, hosts = fileURL(m.OS, page), "--host-resolver-rules=MAP * ~NOTFOUND"
-	}
+	address, hosts := m.reached(page)
 	args := append([]string{
 		"--headless=new",
 		"--disable-gpu",

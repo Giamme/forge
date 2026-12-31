@@ -81,18 +81,6 @@ type Full struct {
 	Findings   []Finding `json:"findings"`
 }
 
-// fullBrowser is the browser that the full check draws with, or why there is none.
-func fullBrowser(m browser.Machine) (*browser.Chromium, error) {
-	c, err := m.FindChromium()
-	if err != nil {
-		return nil, fmt.Errorf("%w: the full check draws the board with the browser the app's window uses", err)
-	}
-	if c == nil {
-		return nil, ErrNoBrowserToCheck
-	}
-	return c, nil
-}
-
 // ErrNoBrowserToCheck is CheckFull's answer when this computer has no browser to draw with.
 var ErrNoBrowserToCheck = errors.New("no Chrome, Edge, Brave or Chromium was found: the full check draws the board with the browser the app's window uses. " +
 	"Install one, name it with " + browser.ChromeVariable + ", or leave --full out for what the files alone tell")
@@ -101,7 +89,7 @@ var ErrNoBrowserToCheck = errors.New("no Chrome, Edge, Brave or Chromium was fou
 // it: the rules of the app, from the app's files. systemOnly holds the board to its design system, as the switch in the app
 // does; a board that uses the project's one is held to it anyway.
 func CheckFull(ctx context.Context, m browser.Machine, dir string, systemOnly bool) (Full, error) {
-	c, err := fullBrowser(m)
+	c, err := drawer(m, "the full check draws the board", ErrNoBrowserToCheck)
 	if err != nil {
 		return Full{}, err
 	}

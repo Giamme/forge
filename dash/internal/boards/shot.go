@@ -112,14 +112,14 @@ func (b *Board) page(dir, frameID string) (Frame, string, error) {
 	return f, page, nil
 }
 
-// drawer is the browser that draws a board's frames.
-func drawer(m browser.Machine) (*browser.Chromium, error) {
+// drawer is the browser that draws a board's frames: what says who draws with it, and none is the answer where there is no such.
+func drawer(m browser.Machine, what string, none error) (*browser.Chromium, error) {
 	c, err := m.FindChromium()
 	if err != nil {
-		return nil, fmt.Errorf("%w: shot draws a frame with the browser the app's window uses", err)
+		return nil, fmt.Errorf("%w: %s with the browser the app's window uses", err, what)
 	}
 	if c == nil {
-		return nil, ErrNoBrowser
+		return nil, none
 	}
 	return c, nil
 }
@@ -149,7 +149,7 @@ func PDF(ctx context.Context, m browser.Machine, dir string, frameIDs []string, 
 	if len(frameIDs) == 0 {
 		return Paper{}, errors.New("the board has no frame to print")
 	}
-	c, err := drawer(m)
+	c, err := drawer(m, "shot draws a frame", ErrNoBrowser)
 	if err != nil {
 		return Paper{}, err
 	}
@@ -218,7 +218,7 @@ func ShotIn(ctx context.Context, m browser.Machine, dir, frameID, out string, sc
 	if err := look.checked(&checker{dir: dir, board: b}); err != nil {
 		return Picture{}, err
 	}
-	c, err := drawer(m)
+	c, err := drawer(m, "shot draws a frame", ErrNoBrowser)
 	if err != nil {
 		return Picture{}, err
 	}

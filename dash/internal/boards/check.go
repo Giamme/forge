@@ -315,14 +315,6 @@ func sheetsIn(dir string) string {
 	return all.String()
 }
 
-// tokens is the board's own sheet of tokens.
-func (c *checker) tokens() string {
-	if c.board.Tokens != "" {
-		return c.board.Tokens
-	}
-	return "tokens.css"
-}
-
 func (c *checker) checkFrames() {
 	b := c.board
 	type size struct {

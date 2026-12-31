@@ -214,19 +214,9 @@ func (c *extCmd) checkBoards(ctx context.Context, paths []string, how checking) 
 	code := launcher.ExitOK
 	results := map[string]boardChecked{}
 	for _, path := range paths {
-		dir := boardDir(path)
-		r := boardChecked{Dir: dir, Result: boards.Check(dir)}
-		if r.Board != nil {
-			r.Name, r.Frames = r.Board.Name, len(r.Board.Frames)
-		}
-		if how.full && r.Board != nil {
-			ctx, cancel := context.WithTimeout(ctx, fullTimeout)
-			full, err := boards.CheckFull(ctx, browser.This(runtime.GOOS), dir, how.systemOnly)
-			cancel()
-			if err != nil {
-				return c.fail(launcher.ExitState, "%v", err)
-			}
-			r.Full = &full
+		r, err := checkBoard(ctx, boardDir(path), how)
+		if err != nil {
+			return c.fail(launcher.ExitState, "%v", err)
 		}
 		problems, warnings := r.all()
 		r.OK = len(problems) == 0 && (!how.strict || len(warnings) == 0)
@@ -234,35 +224,56 @@ func (c *extCmd) checkBoards(ctx context.Context, paths []string, how checking) 
 			code = ExitProblems
 		}
 		results[path] = r
-		if c.json {
-			continue
-		}
-		switch {
-		case len(problems) > 0:
-			fmt.Fprintf(c.stdout, "%s: %d problem(s)\n", path, len(problems))
-		case !r.OK:
-			fmt.Fprintf(c.stdout, "%s: %d warning(s), and --strict lets none pass\n", path, len(warnings))
-		default:
-			fmt.Fprintf(c.stdout, "%s: a board the app shows (%q, %d frame(s))\n", path, r.Name, r.Frames)
-		}
-		for _, p := range problems {
-			fmt.Fprintf(c.stdout, "  problem: %s\n", p)
-		}
-		for _, w := range warnings {
-			fmt.Fprintf(c.stdout, "  warning: %s\n", w)
-		}
-		if f := r.Full; f != nil {
-			fmt.Fprintf(c.stdout, "  %s drew %d page(s) of it.", f.Browser, f.Drawn)
-			if f.Score != nil {
-				fmt.Fprintf(c.stdout, " Its design system: %s. %s", strings.ToLower(f.Score.Word), f.Score.Text)
-			}
-			fmt.Fprintln(c.stdout)
+		if !c.json {
+			c.tell(path, r, problems, warnings)
 		}
 	}
 	if c.json {
 		c.emit(results)
 	}
 	return code
+}
+
+// checkBoard is the check of the board in dir.
+func checkBoard(ctx context.Context, dir string, how checking) (boardChecked, error) {
+	r := boardChecked{Dir: dir, Result: boards.Check(dir)}
+	if r.Board == nil {
+		return r, nil
+	}
+	r.Name, r.Frames = r.Board.Name, len(r.Board.Frames)
+	if !how.full {
+		return r, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, fullTimeout)
+	defer cancel()
+	full, err := boards.CheckFull(ctx, browser.This(runtime.GOOS), dir, how.systemOnly)
+	r.Full = &full
+	return r, err
+}
+
+// tell says in words what the check of a board found.
+func (c *extCmd) tell(path string, r boardChecked, problems, warnings []extensions.Problem) {
+	switch {
+	case len(problems) > 0:
+		fmt.Fprintf(c.stdout, "%s: %d problem(s)\n", path, len(problems))
+	case !r.OK:
+		fmt.Fprintf(c.stdout, "%s: %d warning(s), and --strict lets none pass\n", path, len(warnings))
+	default:
+		fmt.Fprintf(c.stdout, "%s: a board the app shows (%q, %d frame(s))\n", path, r.Name, r.Frames)
+	}
+	for _, p := range problems {
+		fmt.Fprintf(c.stdout, "  problem: %s\n", p)
+	}
+	for _, w := range warnings {
+		fmt.Fprintf(c.stdout, "  warning: %s\n", w)
+	}
+	if f := r.Full; f != nil {
+		fmt.Fprintf(c.stdout, "  %s drew %d page(s) of it.", f.Browser, f.Drawn)
+		if f.Score != nil {
+			fmt.Fprintf(c.stdout, " Its design system: %s. %s", strings.ToLower(f.Score.Word), f.Score.Text)
+		}
+		fmt.Fprintln(c.stdout)
+	}
 }
 
 // all is what is wrong with a board and what is likely so, from its files and from how it is drawn.
