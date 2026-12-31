@@ -14,9 +14,12 @@ import { Coats } from '../../../extensions/model/paint/coats.js'
 import { flatOf } from '../../../extensions/model/paint/flat.js'
 import { readPaint } from '../../../extensions/model/paint/fields.js'
 import { parametersOf, sound, turned, withParameter } from '../../../extensions/model/paint/smart.js'
+import { readPicture } from '../../../extensions/model/paint/png.js'
 import * as stack from '../../../extensions/model/paint/stack.js'
 import { SmartShelf, layerFrom, maskFrom, materialFrom, stencilFrom, tipFrom } from '../../../extensions/model/paint/shelf.js'
 import { thinned } from '../../../extensions/model/paint/strokes.js'
+import { Tree } from '../../../extensions/model/paint/tree.js'
+import { texturesFor } from '../../../extensions/model/out/textures.js'
 import { fakeBridge } from './fake-bridge.js'
 import { built, sceneOf } from './model-kit.js'
 import { UNDER, bodyOf, painted, seenAt } from './model-paint-kit.js'
@@ -746,5 +749,84 @@ describe('layers that take what lies beneath from elsewhere', () => {
     // Both strokes taken back.
     coats.of(scene.objects[0], builder.of(scene.objects[0], scene), 'M', scene)
     await vi.waitFor(() => expect(apart(pad.found.maps.colour.data, first)).toBeLessThan(3))
+  })
+})
+
+describe('pictures for other programs', () => {
+  const scene = () =>
+    sceneOf(
+      [
+        { name: 'Big crate', shape: 'box', material: 'Steel', paint: { size: 256, layers: [{ kind: 'strokes', color: '#ffffff', roughness: 1, metalness: 0, strokes: [{ points: [[0, 0, 0.5]], radius: 0.2, soft: 0 }] }] } },
+        { name: 'Lamp', shape: 'sphere', position: [2, 0, 0], material: 'Lit' },
+      ],
+      { materials: { Steel: { color: '#336699', metalness: 1, roughness: 0.25, clearcoat: 0.5, layers: [{ kind: 'brick', color: '#336699', height: 0.01, metalness: 1, roughness: 0.25 }] }, Lit: { color: '#ffeecc', emissive: '#ffaa00', emissiveIntensity: 4 } } },
+    )
+  const given = async (whom, more = {}) => {
+    const it = scene()
+    const { coats, builder } = await coatsOf(it)
+    const out = await texturesFor(coats, builder, it, more.names, { for: whom, size: 256, ...more })
+    const at = async (part) => {
+      const file = out.files.find(({ name }) => name.includes(part))
+      return file && readPicture({ bytes: file.bytes, mime: 'image/png' })
+    }
+    return { ...out, it, coats, builder, names: out.files.map(({ name }) => name), at }
+  }
+  // Where on the picture the middle of the front of the box lies.
+  const middle = async ({ files }, { width, height, data }) => {
+    const { bytes } = files.find(({ name }) => name.endsWith('.glb'))
+    const long = new DataView(bytes.buffer, bytes.byteOffset).getUint32(12, true)
+    const doc = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + long)))
+    const list = (n) => {
+      const { bufferView, componentType, count, type } = doc.accessors[n]
+      const at = bytes.byteOffset + 28 + long + doc.bufferViews[bufferView].byteOffset
+      return new { 5126: Float32Array, 5125: Uint32Array, 5123: Uint16Array }[componentType](bytes.slice(at - bytes.byteOffset).buffer, 0, count * { SCALAR: 1, VEC2: 2, VEC3: 3 }[type])
+    }
+    const [{ attributes, indices }] = doc.meshes[doc.nodes.find(({ name }) => name === 'Big crate').mesh].primitives
+    const [positions, uvs, index] = [attributes.POSITION, attributes.TEXCOORD_0, indices].map(list)
+    const tree = new Tree(positions, index)
+    const t = tree.nearest(0.02, 0.01, 0.5)
+    const [u, v] = [0, 1].map((k) => uvs[index[t * 3] * 2 + k] * (1 - tree.hitU - tree.hitV) + uvs[index[t * 3 + 1] * 2 + k] * tree.hitU + uvs[index[t * 3 + 2] * 2 + k] * tree.hitV)
+    const i = (Math.min(height - 1, Math.floor(v * height)) * width + Math.min(width - 1, Math.floor(u * width))) * 4
+    return [...data.subarray(i, i + 4)]
+  }
+
+  it.each([
+    ['unity', ['BigCrate_BaseMap.png', 'BigCrate_Normal.png', 'BigCrate_MaskMap.png', 'Lamp_BaseMap.png', 'Lamp_MaskMap.png', 'Lamp_Emission.png', 'it.glb'], 'MaskMap', ([metal, shade, detail, smooth]) => [metal, detail, smooth, shade > 200]],
+    ['unreal', ['T_BigCrate_BaseColor.png', 'T_BigCrate_Normal.png', 'T_BigCrate_ORM.png', 'T_Lamp_BaseColor.png', 'T_Lamp_ORM.png', 'T_Lamp_Emissive.png', 'it.glb'], 'ORM', null],
+    ['godot', ['big_crate_albedo.png', 'big_crate_normal.png', 'big_crate_orm.png', 'lamp_albedo.png', 'lamp_orm.png', 'lamp_emission.png', 'it.glb'], 'orm.png', null],
+    ['gltf', ['big-crate_baseColor.png', 'big-crate_normal.png', 'big-crate_occlusionRoughnessMetallic.png', 'lamp_baseColor.png', 'lamp_occlusionRoughnessMetallic.png', 'lamp_emissive.png', 'it.glb'], 'occlusion', null],
+    ['web', ['big-crate-color.png', 'big-crate-normal.png', 'big-crate-orm.png', 'lamp-color.png', 'lamp-orm.png', 'lamp-emissive.png', 'it.glb'], 'orm.png', null],
+  ])('%s has its names, its channels and a .glb that goes with them', async (whom, names, surface, unpacked) => {
+    const out = await given(whom, { glb: 'it' })
+    expect(out.names).toEqual(names)
+    // The dab is white, rough and no metal.
+    expect((await middle(out, await out.at(names[0]))).slice(0, 3)).toEqual([255, 255, 255])
+    const [r, g, b, a] = await middle(out, await out.at(surface))
+    if (unpacked) expect(unpacked([r, g, b, a])).toEqual([0, 0, 0, true])
+    else expect([r > 200, g, b, a]).toEqual([true, 255, 0, 255])
+    expect(out.notes.join()).toContain('clearcoat 0.5')
+    expect(out.notes.join()).toContain('Lamp: what no picture has is for the material itself: its glow 4 times as bright')
+    expect(out.use.length).toBeGreaterThan(40)
+    // The model is as it was.
+    expect(write(out.it)).toBe(write(scene()))
+  })
+
+  it('has green of the bumps look the way that each program takes it', async () => {
+    const [up, down] = await Promise.all(['unity', 'unreal'].map(async (whom) => (await given(whom, { names: ['Big crate'] })).at('Normal')))
+    let most = 0
+    for (let i = 0; i < up.data.length; i += 4) {
+      expect(up.data[i + 1] + down.data[i + 1]).toBe(255)
+      most = Math.max(most, Math.abs(up.data[i + 1] - 128))
+    }
+    expect(most).toBeGreaterThan(40)
+  })
+
+  it('makes no larger pictures for the web than it says, and says what is wrong', async () => {
+    const it = sceneOf([{ name: 'A', shape: 'box', material: 'M', paint: { size: 2048, layers: [{ kind: 'dots' }] } }], { materials: { M: {} } })
+    const { coats, builder } = await coatsOf(it)
+    const { files } = await texturesFor(coats, builder, it, null, { for: 'web' })
+    expect((await readPicture({ bytes: files[0].bytes, mime: 'image/png' })).width).toBe(1024)
+    await expect(texturesFor(coats, builder, it, ['B'], { for: 'web' })).rejects.toThrow('B has no body of its own to make pictures of: there are A')
+    await expect(texturesFor(coats, builder, it, null, { for: 'blender' })).rejects.toThrow('there is no preset blender: it is for unity, unreal, godot, gltf, web')
   })
 })

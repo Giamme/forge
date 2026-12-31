@@ -37,9 +37,11 @@ export function placeOf(said) {
   return path
 }
 
-// isBaked says whether a file is the frozen body of an object, which lies in the folder of its model (ai/paint.js).
+// isBaked says whether a file was made of a model as a piece of it, and lies in its folder: the frozen body of an object
+// (ai/paint.js), or a .glb beside pictures for a program (out/textures.js).
 export const BAKED = 'baked'
-const isBaked = (path) => path.startsWith(`${FOLDER}/`) && path.split('/')[2] === BAKED
+export const TEXTURES = 'textures'
+const isBaked = (path) => path.startsWith(`${FOLDER}/`) && [BAKED, TEXTURES].includes(path.split('/')[2])
 
 // modelsIn are the models among files of models/, the last one first.
 const modelsIn = (files) =>
