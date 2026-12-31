@@ -11,13 +11,11 @@ import { placed } from '../../../extensions/model/geo/build.js'
 import { Skin } from '../../../extensions/model/geo/near.js'
 import { SAME, add, boxCentre, boxOf, clamp, distance, dot, mix, moved, mul, sub } from '../../../extensions/model/geo/vec.js'
 import { restOf } from '../../../extensions/model/rig/rest.js'
-import { rigged } from './model-rig-kit.js'
+import { rigged, sides, tube } from './model-rig-kit.js'
 
-const tube = (name, points, radius) => ({ name, shape: 'tube', points, radius, round: true, sides: 12 })
 const ball = (name, position, radius, more = {}) => ({ name, shape: 'sphere', radius, position, ...more })
-const both = (make) => [['L', 1], ['R', -1]].flatMap(([side, m]) => make(side, ([x, y, z]) => [x * m, y, z]))
 const legs = (x, top, front, hind, r) =>
-  both((s, at) => [
+  sides((s, at) => [
     tube(`${s} fore`, [at([x, top, front]), at([x * 1.05, top * 0.5, front - 0.02]), at([x * 1.05, 0.05, front + 0.01])], [r * 1.5, r * 0.9, r * 0.75]),
     ball(`${s} fore paw`, at([x * 1.05, 0.03, front + 0.03]), r, { scale: [0.95, 0.75, 1.3] }),
     tube(`${s} hind`, [at([x, top, hind]), at([x * 1.1, top * 0.58, hind + 0.05]), at([x * 1.1, top * 0.3, hind - 0.05]), at([x * 1.1, 0.05, hind - 0.02])], [r * 1.8, r * 1.2, r * 0.7, r * 0.7]),
@@ -31,20 +29,20 @@ const BEASTS = {
     head: [
       ball('Skull', [0, 0.8, 0.5], 0.085),
       tube('Snout', [[0, 0.79, 0.54], [0, 0.72, 0.68]], [0.055, 0.036]),
-      ...both((s, at) => [tube(`${s} horn`, [at([0.035, 0.86, 0.49]), at([0.06, 1, 0.44]), at([0.09, 1.08, 0.3]), at([0.11, 1.05, 0.14])], [0.03, 0.026, 0.02, 0.014]), tube(`${s} ear`, [at([0.07, 0.82, 0.46]), at([0.19, 0.8, 0.42])], [0.022, 0.014])]),
+      ...sides((s, at) => [tube(`${s} horn`, [at([0.035, 0.86, 0.49]), at([0.06, 1, 0.44]), at([0.09, 1.08, 0.3]), at([0.11, 1.05, 0.14])], [0.03, 0.026, 0.02, 0.014]), tube(`${s} ear`, [at([0.07, 0.82, 0.46]), at([0.19, 0.8, 0.42])], [0.022, 0.014])]),
     ],
     trunk: [tube('Trunk', [[0, 0.52, -0.34], [0, 0.5, 0], [0, 0.54, 0.28]], [0.12, 0.13, 0.13]), tube('Throat', [[0, 0.56, 0.3], [0, 0.76, 0.46]], [0.09, 0.06])],
     more: [...spikes([[0.6, 0.1], [0.6, 0], [0.6, -0.1], [0.61, -0.2]]), ...legs(0.08, 0.46, 0.27, -0.31, 0.04)],
     eye: [0.066, 0.825, 0.545, 0.022],
   },
   'with a long neck': {
-    head: [ball('Skull', [0, 1.75, 0.72], 0.075), tube('Snout', [[0, 1.74, 0.75], [0, 1.66, 0.94]], [0.055, 0.036]), ...both((s, at) => [tube(`${s} horn`, [at([0.03, 1.8, 0.7]), at([0.035, 1.92, 0.68])], [0.02, 0.018])])],
+    head: [ball('Skull', [0, 1.75, 0.72], 0.075), tube('Snout', [[0, 1.74, 0.75], [0, 1.66, 0.94]], [0.055, 0.036]), ...sides((s, at) => [tube(`${s} horn`, [at([0.03, 1.8, 0.7]), at([0.035, 1.92, 0.68])], [0.02, 0.018])])],
     trunk: [tube('Trunk', [[0, 0.95, -0.36], [0, 0.97, 0], [0, 1.05, 0.28]], [0.15, 0.16, 0.16]), tube('Throat', [[0, 1.08, 0.3], [0, 1.4, 0.5], [0, 1.72, 0.68]], [0.12, 0.075, 0.055])],
     more: legs(0.1, 0.9, 0.27, -0.32, 0.045),
     eye: [0.06, 1.775, 0.755, 0.018],
   },
   'with a large head on short legs': {
-    head: [ball('Skull', [0, 0.5, 0.36], 0.17), ball('Snout', [0, 0.45, 0.52], 0.07, { scale: [1, 0.8, 1] }), ...both((s, at) => [ball(`${s} ear`, at([0.15, 0.6, 0.32]), 0.09, { scale: [0.4, 1, 0.7] })])],
+    head: [ball('Skull', [0, 0.5, 0.36], 0.17), ball('Snout', [0, 0.45, 0.52], 0.07, { scale: [1, 0.8, 1] }), ...sides((s, at) => [ball(`${s} ear`, at([0.15, 0.6, 0.32]), 0.09, { scale: [0.4, 1, 0.7] })])],
     trunk: [tube('Trunk', [[0, 0.24, -0.24], [0, 0.23, 0], [0, 0.25, 0.18]], [0.11, 0.12, 0.12]), tube('Throat', [[0, 0.28, 0.2], [0, 0.42, 0.31]], [0.09, 0.09])],
     more: legs(0.085, 0.18, 0.16, -0.2, 0.045),
     eye: [0.075, 0.53, 0.5, 0.035],

@@ -31,11 +31,7 @@ export function weighed(of, { bones, smooth = 1, strength, rigid, adjust }) {
   if (many === 1) hold = new Float32Array(count).fill(1)
   else {
     const net = netOf(of)
-    const { first, near, seen } = firstOf(of, net, bones, strengthsOf(bones, strength))
-    const heads = names.flatMap((name, b) => (roleOf(name) === 'head' ? [b] : []))
-    for (const b of heads) for (let i = 0; i < count; i++) whole(first, i * many, many, b)
-    const loose = seen.reduce((sum, one) => sum + one, 0) > count * SEEN ? grown(of, net, first, near, seen, many) : []
-    for (const b of heads) for (let i = 0; i < count; i++) near[i] /= 1 + (FIRM - 1) * first[i * many + b]
+    const { first, near, loose } = standing(of, net, bones, strengthsOf(bones, strength))
     hold = smooth > 0 ? warmed(net, first, near, many, smooth) : first
     for (const { cells, by } of loose) for (const i of cells) hold.copyWithin(i * many, by * many, (by + 1) * many)
   }
@@ -60,6 +56,18 @@ function put(hold, at, many, bone, how, value, much) {
   if (rest < 1e-6) return void (hold[at + bone] = 1) // there is nobody else to take it
   hold[at + bone] = now
   for (let b = 0; b < many; b++) if (b !== bone) hold[at + b] *= (1 - now) / rest
+}
+
+// standing is what each point holds on to before any of that runs out over the skin: { first, near, loose }, near being how
+// firmly it stays so, as the way to its bone, and loose the pieces that grown gives.
+function standing(of, net, bones, strengths) {
+  const { first, near, seen } = firstOf(of, net, bones, strengths)
+  const [count, many] = [near.length, bones.length]
+  const heads = bones.flatMap(({ name }, b) => (roleOf(name) === 'head' ? [b] : []))
+  for (const b of heads) for (let i = 0; i < count; i++) whole(first, i * many, many, b)
+  const loose = seen.reduce((sum, one) => sum + one, 0) > count * SEEN ? grown(of, net, first, near, seen, many) : []
+  for (const b of heads) for (let i = 0; i < count; i++) near[i] /= 1 + (FIRM - 1) * first[i * many + b]
+  return { first, near, loose }
 }
 
 // whole has what is for the most part one bone's be all its own: a little of another bone, far away, would pull on it.
@@ -136,7 +144,8 @@ function netOf({ points, faces }) {
 
 // firstOf is what each point holds on to by its place alone, how far its bone is, and whether that is seen from there, with
 // nothing but the body between them: { first, near, seen }.
-function firstOf({ points }, { from, end, to, normals, corners }, bones, strengths) {
+function firstOf({ points }, net, bones, strengths) {
+  const { normals, corners } = net
   const count = points.length / 3
   const many = bones.length
   const first = new Float32Array(count * many)
@@ -221,14 +230,18 @@ function firstOf({ points }, { from, end, to, normals, corners }, bones, strengt
     }
     for (let k = 0; k < tried; k++) first[i * many + order[k]] /= sum
   }
-  // From the end of a horn one may look down through it on a bone that is far behind the one it grows by. At its very tip
-  // it is as thick as beside it.
+  doubted(net, near, seen, thick)
+  return { first, near, seen }
+}
+
+// doubted has those points see no bone that look at it down through a horn from its end: one that is far behind the one it
+// grows by. thick says how thick the body is there; at its very tip it is as thick as beside it.
+function doubted({ from, end, to }, near, seen, thick) {
   for (const [i, own] of thick) {
     let least = own
     for (let k = from[i]; k < end[i]; k++) least = Math.min(least, thick.get(to[k]) ?? least)
     if (near[i] > least * 4) seen[i] = 0
   }
-  return { first, near, seen }
 }
 
 // through is how far it is from a place under the skin straight through the body, or most where it is further.

@@ -6,9 +6,9 @@ import { moved } from '../../../extensions/model/geo/vec.js'
 import { begun, bodiesOf, held as holding } from '../../../extensions/model/rig/setup.js'
 import { built, sceneOf } from './model-kit.js'
 
-const tube = (name, points, radius) => ({ name, shape: 'tube', points, radius, round: true, sides: 12 })
+export const tube = (name, points, radius) => ({ name, shape: 'tube', points, radius, round: true, sides: 12 })
 const join = (children) => ({ name: 'Body', join: 'union', blend: 0.03, detail: 'low', children })
-const sides = (make) => [['L', 1], ['R', -1]].flatMap(([side, m]) => make(side, ([x, y, z]) => [x * m, y, z]))
+export const sides = (make) => [['L', 1], ['R', -1]].flatMap(([side, m]) => make(side, ([x, y, z]) => [x * m, y, z]))
 
 export const JOINTS = { shoulder: [0.185, 1.42, 0], elbow: [0.36, 1.19, 0], wrist: [0.51, 0.98, 0.02], hip: [0.105, 0.95, 0], knee: [0.105, 0.5, 0.01], ankle: [0.105, 0.08, -0.01] }
 // person is one of 1.77 m, its arms 37 degrees from its sides.
