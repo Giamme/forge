@@ -461,13 +461,22 @@ plans_chain_store() { # plans_chain_store <plan> <run id>
 
 # `auto` on a chained plan: its planner reads the code the plan starts from, which the user's checkout does not have
 # before the plan it follows was taken in. That is a checkout of CHAIN_BASE in the plan's own directory, there while
-# the planner works; one for each repository that the two plans share.
+# the planner works; one for each repository that the two plans share. The plan's repositories are given in their order:
+# a plan of one does not name it before it is made.
 plans_chain_tree_at() { [ "$2" = . ] && printf '%s\n' "$1/planner.tree" || printf '%s\n' "$1/planner.tree.$2"; } # plans_chain_tree_at <plan> <name>
-plans_chain_trees() { # plans_chain_trees <plan>
-  local plan="$1" i tree repo err
-  plans_chain_trees_drop "$plan"
+plans_chain_repo() { # plans_chain_repo <plan> <name> <repo>...
+  local plan="$1" want="$2" name; shift 2
+  for name in $(repos_each "$plan"); do
+    [ "$name" != "$want" ] || { printf '%s\n' "$1"; return 0; }
+    shift
+  done
+}
+
+plans_chain_trees() { # plans_chain_trees <plan> <repo>...
+  local plan="$1" i tree repo err; shift
+  plans_chain_trees_drop "$plan" "$@"
   for i in ${!CHAIN_NAME[@]}; do
-    tree="$(plans_chain_tree_at "$plan" "${CHAIN_NAME[$i]}")"; repo="$(cat "$(repos_home "$plan" "${CHAIN_NAME[$i]}")/repo")"
+    tree="$(plans_chain_tree_at "$plan" "${CHAIN_NAME[$i]}")"; repo="$(plans_chain_repo "$plan" "${CHAIN_NAME[$i]}" "$@")"
     err="$(forge_worktree_add "$repo" "$tree" --detach "${CHAIN_BASE[$i]}" 2>&1 >/dev/null)" \
       || die "$(repos_label "${CHAIN_NAME[$i]}")could not check out $(plans_short "${CHAIN_BASE[$i]}") for the planner to read: $(printf '%s\n' "$err" | forge_worktree_why)" 3
     populate_submodules "$repo" "$tree" "$plan" planner >&2
@@ -475,14 +484,13 @@ plans_chain_trees() { # plans_chain_trees <plan>
   done
 }
 
-plans_chain_trees_drop() { # plans_chain_trees_drop <plan>
-  local name tree repo
-  for name in $(repos_each "$1"); do
-    tree="$(plans_chain_tree_at "$1" "$name")"
-    [ -e "$tree" ] || continue
-    repo="$(cat "$(repos_home "$1" "$name")/repo")"
-    forge_worktree_remove "$repo" --force "$tree" >/dev/null 2>&1 \
-      || { rm -rf "$tree"; forge_worktree_forget "$repo" "$tree"; }
+plans_chain_trees_drop() { # plans_chain_trees_drop <plan> <repo>...
+  local plan="$1" name tree; shift
+  for name in $(repos_each "$plan"); do
+    tree="$(plans_chain_tree_at "$plan" "$name")"
+    [ ! -e "$tree" ] || forge_worktree_remove "$1" --force "$tree" >/dev/null 2>&1 \
+      || { rm -rf "$tree"; forge_worktree_forget "$1" "$tree"; }
+    shift
   done
   return 0
 }

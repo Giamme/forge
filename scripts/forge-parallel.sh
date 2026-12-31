@@ -5353,10 +5353,11 @@ forge_auto_record_planner() { # forge_auto_record_planner <plan>
 # One planner dispatch: prompt in $PLAN/planner.prompt, reply in $PLAN/planner.last. Sets
 # AUTO_RC (0, 4 or 8) for the caller instead of exiting, so a send-back can reuse it.
 forge_auto_dispatch() { # forge_auto_dispatch <plan-dir> <spec> <fast-option-or-empty> <repo>...
-  local plan="$1" spec="$2" tier="$3" rc=0 reads=() name at; shift 3
+  local plan="$1" spec="$2" tier="$3" rc=0 reads=() name at repos; shift 3
+  repos=("$@")
   AUTO_RC=0
   AUTO_PLANNER_RECORDED=0
-  [ -z "${CHAIN_PREV:-}" ] || plans_chain_trees "$plan"
+  [ -z "${CHAIN_PREV:-}" ] || plans_chain_trees "$plan" "${repos[@]}"
   # It is started in the first repository and reads the others where they are.
   for name in $(repos_each "$plan"); do
     at="$(plans_chain_tree_at "$plan" "$name")"
@@ -5370,7 +5371,7 @@ forge_auto_dispatch() { # forge_auto_dispatch <plan-dir> <spec> <fast-option-or-
   forge_retro_prompt "$plan" planner >> "$plan/planner.prompt"
   bash "$DISPATCH" planner "$spec" "${reads[@]}" --run-dir "$plan" --prompt-file "$plan/planner.prompt" \
     --output summary ${tier:+$tier} >&2 || rc=$?
-  [ -z "${CHAIN_PREV:-}" ] || plans_chain_trees_drop "$plan"
+  [ -z "${CHAIN_PREV:-}" ] || plans_chain_trees_drop "$plan" "${repos[@]}"
   # No task: the planner is the whole plan. Its result is AUTO_RC, set below, not this.
   # run_id is written by `plan`, which has not run yet on a new directory. Record now only
   # when that file is already there (a send-back); otherwise the caller records after `plan`.
