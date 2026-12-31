@@ -353,6 +353,26 @@ Another mesh of the same form:
 
 - `angle` (degrees, from 0 to 90; when left out 30): by how much two of them may turn at most
 
+**flow**: gives it a light mesh, or makes one over a dense object, all of faces with four corners, whose edges run along lines that you draw and along the form elsewhere: long loops, few points without four edges, faces that are smaller where the form is. What a sculpt becomes for a game, for bones and for a uv. A closed body stays closed, and one with walls keeps both their sides. Sharp edges that are there stay
+
+- `over` (the name of an object): takes its form of this object, or of a group of them, instead of itself: so the sculpt stays, and the light body is an object of its own with { "shape": "mesh" }
+- `faces` (a whole number, from 8 to 62500): about how many faces it has, each of them two triangles; 3000 when neither this nor edge is said
+- `edge` (metres): or how long its edges are where the form is plain
+- `mirror` (x | y | z, or a list): makes the side where x (or y, z) is above 0, and has the other be that one in a mirror, to the last bit; there is a line in the middle then. Lines need to be said on one side only
+- `dense` (a list of { at, radius, times }): where the faces are smaller than elsewhere, as at a face or a hand
+  - `at` ([x, y, z] in metres; needed): the middle of the place
+  - `radius` (metres; needed): how far it goes
+  - `times` (a number, from 1 to 6; when left out 2): how many times as short their edges are
+- `lines` (a list of { path, closed, ring, way, round, radius, rings, sharp }): lines on its surface that its edges run along, each one of path, ring, round, sharp
+  - `path` ([[x, y, z], …]): places on the surface that the line goes through, in a smooth curve
+  - `closed` (true or false; when left out false): with path: it goes on from its last place to its first, as round a mouth
+  - `ring` ([x, y, z] in metres): or a place: the line goes from there all the way round, as round a neck, a wrist or an elbow
+  - `way` (up, down, left, right, front, back, or [x, y, z]): with ring: which way that looks, as up for a level one; when left out the way in which it is shortest
+  - `round` ([x, y, z] in metres): or a place that rings lie about, as an eye
+  - `radius` (metres): with round: how far from the place the outermost lies
+  - `rings` (a whole number, from 1 to 12; when left out 2): with round: how many, evenly from the place out to there
+  - `sharp` (degrees, from 5 to 170): or its sharp edges: all that turn by more than this
+
 A place for pictures and paint:
 
 **unwrap**: gives each face a place on the square of a picture. Only pictures of the project need it (map, normalMap, …): layers and paint find their places by themselves
