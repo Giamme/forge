@@ -78,34 +78,44 @@ export class Work {
 
   // lower puts points in an order that says nothing of their numbers, and is the same on both sides of a mirror.
   lower = (i, j) => {
-    const { points } = this.on
+    const { on, tiny, axes } = this
+    const { points } = on
     for (let k = 0; k < 3; k++) {
-      const [a, b] = [points[i * 3 + k], points[j * 3 + k]].map((n) => Math.round((this.on.twins?.has(k) ? Math.abs(n) : n) / this.tiny))
+      let [a, b] = [points[i * 3 + k], points[j * 3 + k]]
+      if (axes.length && axes.includes(k)) [a, b] = [Math.abs(a), Math.abs(b)]
+      a = Math.round(a / tiny)
+      b = Math.round(b / tiny)
       if (a !== b) return a < b
     }
     return i < j
   }
 
-  // edges are those round some points for which much(a, b, far) is above 0, the greatest first.
+  // edges are those round some points for which much(a, b, far) is above 0, the greatest first. Each is looked at once.
   edges(list, much) {
     const { on } = this
-    const out = []
-    const known = new Set()
-    const look = (a, b) => {
-      const p = on.points
-      const n = much(a, b, Math.hypot(p[a * 3] - p[b * 3], p[a * 3 + 1] - p[b * 3 + 1], p[a * 3 + 2] - p[b * 3 + 2]))
-      if (!(n > 0)) return
-      const key = a < b ? a * 0x4000000 + b : b * 0x4000000 + a
-      if (known.has(key)) return
-      known.add(key)
-      const [low, high] = this.lower(a, b) ? [a, b] : [b, a]
-      out.push({ a: low, b: high, much: Number(n.toPrecision(7)) })
-    }
+    const { points: p, corners, head, next, rim, gone, stamp } = on
+    const mark = ++on.now
+    const own = []
     for (const i of list) {
-      if (on.gone[i]) continue
-      for (let c = on.head[i]; c >= 0; c = on.next[c]) {
-        look(i, on.corners[on.after(c)])
-        if (on.rim[i]) look(on.corners[on.before(c)], i)
+      if (gone[i] || stamp[i] === mark) continue
+      stamp[i] = mark
+      own.push(i)
+    }
+    const out = []
+    const look = (a, b) => {
+      // What differs by chance alone counts as the same, so that both sides of a mirror have one order.
+      const n = Math.fround(much(a, b, long(p[a * 3] - p[b * 3], p[a * 3 + 1] - p[b * 3 + 1], p[a * 3 + 2] - p[b * 3 + 2])))
+      if (!(n > 0)) return
+      out.push(this.lower(a, b) ? { a, b, much: n } : { a: b, b: a, much: n })
+    }
+    for (const i of own) {
+      for (let c = head[i]; c >= 0; c = next[c]) {
+        const n = corners[on.after(c)]
+        // The other end sees it too, unless it is a rim: that goes one way alone.
+        if (n > i || stamp[n] !== mark || (rim[i] && rim[n] && on.edgeAt(n, i) < 0)) look(i, n)
+        if (!rim[i]) continue
+        const b = corners[on.before(c)]
+        if (stamp[b] !== mark && on.edgeAt(i, b) < 0) look(b, i)
       }
     }
     return out.sort((x, y) => y.much - x.much || (x.a !== y.a ? (this.lower(x.a, y.a) ? -1 : 1) : x.b === y.b ? 0 : this.lower(x.b, y.b) ? -1 : 1))
@@ -227,45 +237,65 @@ export class Work {
   // edge.
   curve(m, a, b, sides) {
     const { on } = this
-    if (on.of.crease === 0 || sides.some((c) => c < 0)) return
-    const faces = sides.map((c) => on.owner[c])
+    if (on.of.crease === 0 || sides[0] < 0 || sides[1] < 0) return
+    const [f, g] = [on.owner[sides[0]], on.owner[sides[1]]]
     for (const [at, looks] of this.skins) {
       const [p, n] = [at(), looks()]
-      const [one, two] = faces.map((f) => unit(on.areaOf(f, p)))
-      if (dot(one, two) < SHARP) continue
-      const middle = unit([0, 1, 2].map((k) => one[k] + two[k]))
-      const [u, v] = [this.lookOf(a, p, n, middle), this.lookOf(b, p, n, middle)]
+      facing(on, f, p, ONE)
+      facing(on, g, p, TWO)
+      if (ONE[0] * TWO[0] + ONE[1] * TWO[1] + ONE[2] * TWO[2] < SHARP) continue
+      for (let k = 0; k < 3; k++) MIDDLE[k] = ONE[k] + TWO[k]
+      toUnit(MIDDLE)
+      this.lookOf(a, p, n, MIDDLE, ONE)
+      this.lookOf(b, p, n, MIDDLE, TWO)
       let [up, down] = [0, 0]
       for (let k = 0; k < 3; k++) {
         const along = p[b * 3 + k] - p[a * 3 + k]
-        up += along * u[k]
-        down += along * v[k]
+        up += along * ONE[k]
+        down += along * TWO[k]
       }
-      const now = unit([0, 1, 2].map((k) => u[k] + v[k]))
+      for (let k = 0; k < 3; k++) MIDDLE[k] = ONE[k] + TWO[k]
+      toUnit(MIDDLE)
       for (let k = 0; k < 3; k++) {
-        p[m * 3 + k] += (down * v[k] - up * u[k]) / 8
-        n[m * 3 + k] = now[k]
+        p[m * 3 + k] += (down * TWO[k] - up * ONE[k]) / 8
+        n[m * 3 + k] = MIDDLE[k]
       }
     }
   }
 
-  // lookOf is the normal of a point as faces that look one way have it: at a sharp edge that is of those alone that lie on
-  // the same side of it.
-  lookOf(i, p, n, middle) {
+  // lookOf writes the normal of a point into `out`, as faces that look one way have it: at a sharp edge that is of those alone that
+  // lie on the same side of it.
+  lookOf(i, p, n, middle, out) {
     const { on } = this
-    const sum = [0, 0, 0]
+    const { corners, owner, next, head } = on
+    const [x, y, z] = [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]]
+    let [u, v, w] = [0, 0, 0]
     let all = true
-    for (let c = on.head[i]; c >= 0; c = on.next[c]) {
-      const area = on.areaOf(on.owner[c], p)
-      if (dot(unit(area), middle) > SHARP) {
-        const [y, z] = [on.corners[on.after(c)] * 3, on.corners[on.before(c)] * 3]
-        const [d, e] = [y, z].map((j) => [0, 1, 2].map((k) => p[j + k] - p[i * 3 + k]))
+    for (let c = head[i]; c >= 0; c = next[c]) {
+      facing(on, owner[c], p, FACE)
+      if (FACE[0] * middle[0] + FACE[1] * middle[1] + FACE[2] * middle[2] > SHARP) {
+        const [q, r] = [corners[on.after(c)] * 3, corners[on.before(c)] * 3]
+        let [dx, dy, dz] = [p[q] - x, p[q + 1] - y, p[q + 2] - z]
+        let [ex, ey, ez] = [p[r] - x, p[r + 1] - y, p[r + 2] - z]
+        const [d, e] = [long(dx, dy, dz) || 1, long(ex, ey, ez) || 1]
+        ;[dx, dy, dz, ex, ey, ez] = [dx / d, dy / d, dz / d, ex / e, ey / e, ez / e]
         // By how wide it is there, so that it does not matter in how many triangles a face was cut.
-        const much = Math.acos(Math.min(1, Math.max(-1, dot(unit(d), unit(e))))) * Math.sqrt(dot(area, area))
-        for (let k = 0; k < 3; k++) sum[k] += area[k] * much
-      } else if (dot(area, area) > 0) all = false
+        const much = Math.acos(Math.min(1, Math.max(-1, dx * ex + dy * ey + dz * ez))) * Math.sqrt(FACE[3] * FACE[3] + FACE[4] * FACE[4] + FACE[5] * FACE[5])
+        u += FACE[3] * much
+        v += FACE[4] * much
+        w += FACE[5] * much
+      } else if (FACE[3] !== 0 || FACE[4] !== 0 || FACE[5] !== 0) all = false
     }
-    return all ? [n[i * 3], n[i * 3 + 1], n[i * 3 + 2]] : unit(sum)
+    if (all) {
+      out[0] = n[i * 3]
+      out[1] = n[i * 3 + 1]
+      out[2] = n[i * 3 + 2]
+      return
+    }
+    out[0] = u
+    out[1] = v
+    out[2] = w
+    toUnit(out)
   }
 
   // ---- turning edges
@@ -288,25 +318,29 @@ export class Work {
 
   // bad is above 0 for an edge that is better turned: when the two corners across from it are wider than half a round.
   bad(a, b) {
-    const { on } = this
+    const { on, axes } = this
+    const { corners, owner, sides, points: p } = on
     const [c, d] = [on.edgeAt(a, b), on.edgeAt(b, a)]
-    if (c < 0 || d < 0 || on.sides[on.owner[c]] !== 3 || on.sides[on.owner[d]] !== 3 || this.border(c, d)) return 0
-    if (this.axes.some((axis) => on.twin(axis, a) === a && on.twin(axis, b) === b)) return 0
-    const [y, z] = [on.corners[on.before(c)], on.corners[on.before(d)]]
+    if (c < 0 || d < 0 || sides[owner[c]] !== 3 || sides[owner[d]] !== 3) return 0
+    const [y, z] = [corners[on.before(c)], corners[on.before(d)]]
     if (y === z) return 0
-    const p = on.points
     const wide = cot(p, a, y, b) + cot(p, b, z, a)
-    if (wide > -1e-4 || on.edgeAt(y, z) >= 0 || on.edgeAt(z, y) >= 0) return 0
-    const [one, two] = [normal(p, a, b, y), normal(p, b, a, z)]
-    if (dot(one, two) < SHARP) return 0
+    if (wide > -1e-4 || this.border(c, d) || on.edgeAt(y, z) >= 0 || on.edgeAt(z, y) >= 0) return 0
+    if (axes.length && axes.some((axis) => on.twin(axis, a) === a && on.twin(axis, b) === b)) return 0
+    turnedTo(p, a, b, y, ONE)
+    turnedTo(p, b, a, z, TWO)
+    if (dot(ONE, TWO) < SHARP) return 0
     // A turn cuts across what is round there. Where the mesh is as fine as it gets that is nothing; a long edge is turned
     // only where the surface stays.
-    const up = [0, 1, 2].map((k) => one[k] + two[k])
-    const off = Math.abs([0, 1, 2].reduce((sum, k) => sum + (p[a * 3 + k] + p[b * 3 + k] - p[y * 3 + k] - p[z * 3 + k]) * up[k], 0)) / 4
     const far = Math.sqrt(far2(p, a, b))
-    if (far > this.short && off > STAYS * far) return 0
-    const [three, four] = [normal(p, a, z, y), normal(p, z, b, y)]
-    if (dot(three, four) < SHARP || Math.min(dot(one, three), dot(one, four), dot(two, three), dot(two, four)) < 0.3) return 0
+    if (far > this.short) {
+      let off = 0
+      for (let k = 0; k < 3; k++) off += (p[a * 3 + k] + p[b * 3 + k] - p[y * 3 + k] - p[z * 3 + k]) * (ONE[k] + TWO[k])
+      if (Math.abs(off) / 4 > STAYS * far) return 0
+    }
+    turnedTo(p, a, z, y, THREE)
+    turnedTo(p, z, b, y, FOUR)
+    if (dot(THREE, FOUR) < SHARP || dot(ONE, THREE) < 0.3 || dot(ONE, FOUR) < 0.3 || dot(TWO, THREE) < 0.3 || dot(TWO, FOUR) < 0.3) return 0
     return Math.min(-wide, 1e6)
   }
 
@@ -342,11 +376,19 @@ export class Work {
     for (let c = on.head[i]; c >= 0; c = on.next[c]) {
       const n = on.corners[on.after(c)]
       const d = on.edgeAt(n, i)
-      if (d < 0 || this.border(c, d) || dot(unit(on.areaOf(on.owner[c], on.points)), unit(on.areaOf(on.owner[d], on.points))) < SHARP) out.push(n)
+      if (d < 0 || this.border(c, d) || this.sharp(c, d)) out.push(n)
       const back = on.before(c)
       if (on.edgeAt(i, on.corners[back]) < 0) out.push(on.corners[back])
     }
     return out
+  }
+
+  // sharp says whether the faces of two corners look apart.
+  sharp(c, d) {
+    const { on } = this
+    facing(on, on.owner[c], on.points, ONE)
+    facing(on, on.owner[d], on.points, TWO)
+    return dot(ONE, TWO) < SHARP
   }
 
   // where is how far from a to b the point is that both become, or -1 when they have to stay two.
@@ -401,9 +443,8 @@ export class Work {
           if (y === other || z === other) continue
           const far = Math.hypot(at[0] - on.points[y * 3], at[1] - on.points[y * 3 + 1], at[2] - on.points[y * 3 + 2])
           if (tooLong(own, y, far)) return -1
-          const was = unit(on.areaOf(f, on.points))
-          const now = normalAt(at, on.points, y, z)
-          if (now[3] < 1e-14 || dot(was, now) < 0.5) return -1
+          facing(on, f, on.points, ONE)
+          if (turnedFrom(at[0], at[1], at[2], on.points, y, z, TWO) < 1e-14 || dot(ONE, TWO) < 0.5) return -1
         }
       }
       return to
@@ -524,25 +565,59 @@ export function kindsOf({ faces, looks, tags }) {
 }
 
 const far2 = (p, a, b) => (p[a * 3] - p[b * 3]) ** 2 + (p[a * 3 + 1] - p[b * 3 + 1]) ** 2 + (p[a * 3 + 2] - p[b * 3 + 2]) ** 2
-const unit = ([x, y, z]) => {
-  const size = Math.hypot(x, y, z) || 1
-  return [x / size, y / size, z / size]
+const long = (x, y, z) => Math.sqrt(x * x + y * y + z * z) // which every browser reckons to the same last bit
+
+// What is asked some hundred thousand times for one print is written into these, so that nothing has to be made for it.
+const [ONE, TWO, THREE, FOUR, MIDDLE] = Array.from({ length: 5 }, () => new Float64Array(3))
+const FACE = new Float64Array(6)
+
+function toUnit(v) {
+  const size = long(v[0], v[1], v[2]) || 1
+  for (let k = 0; k < 3; k++) v[k] /= size
+}
+
+// facing writes where a face looks into `out`, and where there is room for it after that the same as long as twice its area.
+function facing(on, f, p, out) {
+  const from = on.first[f]
+  let [x, y, z] = [0, 0, 0]
+  if (on.sides[f] === 3) {
+    const { corners } = on
+    const [a, b, c] = [corners[from] * 3, corners[from + 1] * 3, corners[from + 2] * 3]
+    const [ux, uy, uz] = [p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]]
+    const [vx, vy, vz] = [p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]]
+    x = uy * vz - uz * vy
+    y = uz * vx - ux * vz
+    z = ux * vy - uy * vx
+  } else [x, y, z] = on.areaOf(f, p)
+  const size = long(x, y, z) || 1
+  out[0] = x / size
+  out[1] = y / size
+  out[2] = z / size
+  if (out.length < 6) return
+  out[3] = x
+  out[4] = y
+  out[5] = z
 }
 
 // cot is how wide a corner is, at b between a and c, as its cotangent.
 function cot(p, a, b, c) {
-  const [ux, uy, uz] = [p[a * 3] - p[b * 3], p[a * 3 + 1] - p[b * 3 + 1], p[a * 3 + 2] - p[b * 3 + 2]]
-  const [vx, vy, vz] = [p[c * 3] - p[b * 3], p[c * 3 + 1] - p[b * 3 + 1], p[c * 3 + 2] - p[b * 3 + 2]]
-  return (ux * vx + uy * vy + uz * vz) / Math.max(Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx), 1e-30)
+  const [i, j, k] = [a * 3, b * 3, c * 3]
+  const [ux, uy, uz] = [p[i] - p[j], p[i + 1] - p[j + 1], p[i + 2] - p[j + 2]]
+  const [vx, vy, vz] = [p[k] - p[j], p[k + 1] - p[j + 1], p[k + 2] - p[j + 2]]
+  return (ux * vx + uy * vy + uz * vz) / Math.max(long(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx), 1e-30)
 }
 
-const normal = (p, a, b, c) => normalAt([p[a * 3], p[a * 3 + 1], p[a * 3 + 2]], p, b, c)
+const turnedTo = (p, a, b, c, out) => turnedFrom(p[a * 3], p[a * 3 + 1], p[a * 3 + 2], p, b, c, out)
 
-// normalAt is the normal of a triangle from a place to two points, and after it twice its area.
-function normalAt([x, y, z], p, b, c) {
-  const [ux, uy, uz] = [p[b * 3] - x, p[b * 3 + 1] - y, p[b * 3 + 2] - z]
-  const [vx, vy, vz] = [p[c * 3] - x, p[c * 3 + 1] - y, p[c * 3 + 2] - z]
+// turnedFrom writes where a triangle from a place to two points looks into `out`, and answers twice its area.
+function turnedFrom(x, y, z, p, b, c, out) {
+  const [i, j] = [b * 3, c * 3]
+  const [ux, uy, uz] = [p[i] - x, p[i + 1] - y, p[i + 2] - z]
+  const [vx, vy, vz] = [p[j] - x, p[j + 1] - y, p[j + 2] - z]
   const [nx, ny, nz] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]
-  const size = Math.hypot(nx, ny, nz)
-  return [nx / (size || 1), ny / (size || 1), nz / (size || 1), size]
+  const size = long(nx, ny, nz)
+  out[0] = nx / (size || 1)
+  out[1] = ny / (size || 1)
+  out[2] = nz / (size || 1)
+  return size
 }
