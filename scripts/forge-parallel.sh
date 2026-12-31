@@ -1724,7 +1724,8 @@ EOF
       # The approach is shown here because this gate is the only moment a human can
       # change the plan for free. After dispatch, changing it costs a whole run.
       if [ -s "$PLAN/tasks/$id/approach.md" ]; then
-        sed "s/^/${pad}| /" "$PLAN/tasks/$id/approach.md"
+        # awk ends the last line also where the file does not: with GNU sed the next task stood behind it.
+        awk -v pad="$pad| " '{ print pad $0 }' "$PLAN/tasks/$id/approach.md"
       fi
     done
     echo

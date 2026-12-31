@@ -196,6 +196,26 @@ class WatchTests(unittest.TestCase):
             self.assertEqual((self.events(), err.count('not running')), ([], 0))
             self.assertNotIn('did not start', err)   # skipped quietly, never attempted
 
+    def test_a_run_in_several_repositories_has_the_hook_of_each(self):
+        web = self.base / 'web'; web.mkdir()
+        subprocess.run(['git', 'init', '-q', str(web)], check=True)
+        for repo in (self.repo, web):
+            hook = repo / '.forge' / 'on-finish'
+            hook.parent.mkdir()
+            hook.write_text('#!/bin/sh\n' + HOOK.replace('"$FORGE_WATCH_GOAL"', '"$(pwd)=$FORGE_WATCH_REPO"') + '\n'); hook.chmod(0o755)
+        run = self.make_run('r1', 'RUNNING', 'RUNNING')
+        (run / 'repos.tsv').write_text('repo\t%s\nweb\t%s\n' % (self.repo, web))
+        for task, name in (('t1', 'repo'), ('t2', 'web')):
+            (run / 'tasks' / task / 'repo.name').write_text(name + '\n')
+        proc = self.start(str(run), '--exec', HOOK.replace('"$FORGE_WATCH_GOAL"', '"$FORGE_WATCH_REPO"'))
+        self.wait_for(proc, '  following ')
+        self.set_status(run, 2, 'FAIL')
+        self.wait_for(proc, 'FAIL    run r1: task t2 FAIL')
+        self.set_status(run, 1, 'MERGED')
+        self.finish(proc, 1)
+        self.assertEqual(self.events(), ['task-failed|r1|FAIL|t2|%s' % web, 'run-failed|r1|FAIL||%s' % self.repo,
+                                         'run-failed|r1|FAIL||%s=%s' % (self.repo, self.repo), 'run-failed|r1|FAIL||%s=%s' % (web, web)])
+
     def test_a_failing_hook_is_reported_and_does_not_stop_the_watch(self):
         run = self.make_run('r1', 'RUNNING')
         proc = self.start(str(run), '--exec', 'exit 7')

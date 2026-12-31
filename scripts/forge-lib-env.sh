@@ -149,14 +149,16 @@ _forge_python3_windows() {
 # that it makes, and gets it by itself.) For forge any Python does: the one that the person has everywhere else, or the next one
 # on PATH. The wrapper asks the starter first each time, since the checks of a project that has its Python run with that one.
 _forge_python3_starters() { # _forge_python3_starters [argument...]: a folder among them, and a plan's repository, is looked at too
-  local starter exe="" dir text missing=0
+  local starter exe="" dir repo text missing=0
   case ":$PATH:" in */shims:*) ;; *) return 0 ;; esac
   starter="$(command -v python3 2>/dev/null || true)"
   case "$starter" in */shims/python3) ;; *) return 0 ;; esac
   for dir in . "$@"; do
     [ -d "$dir" ] || continue
     (cd "$dir" && "$starter" -c '') </dev/null >/dev/null 2>&1 || missing=1
-    [ ! -f "$dir/repo" ] || (cd "$(cat "$dir/repo")" 2>/dev/null || exit 0; "$starter" -c '') </dev/null >/dev/null 2>&1 || missing=1
+    for repo in "$dir/repo" "$dir"/repos/*/repo; do       # the second: of a run in several repositories
+      [ ! -f "$repo" ] || (cd "$(cat "$repo")" 2>/dev/null || exit 0; "$starter" -c '') </dev/null >/dev/null 2>&1 || missing=1
+    done
     [ "$missing" = 0 ] || break
   done
   [ "$missing" = 1 ] || return 0
@@ -287,10 +289,11 @@ forge_need_writing() { # forge_need_writing <folder>...
 # The same for what a command does to a plan's repository: branches and worktrees are made in its .git, and the worktrees stand
 # in a folder of their own.
 forge_need_writing_for() { # forge_need_writing_for <plan or repository>
-  local repo="$1" common trees=""
+  local repo="$1" common trees="" home
   if [ -f "$1/repo" ]; then
     repo="$(cat "$1/repo")"
     trees="$(head -1 "$1/wt_root" 2>/dev/null)"
+    for home in "$1"/repos/*; do [ ! -f "$home/repo" ] || forge_need_writing_for "$home"; done      # a run in several repositories
   fi
   common="$(cd "$repo" 2>/dev/null && cd "$(git rev-parse --git-common-dir 2>/dev/null)" 2>/dev/null && pwd)" || return 0
   forge_need_writing "$common"
