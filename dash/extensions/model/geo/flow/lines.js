@@ -174,8 +174,9 @@ export function drawn(on, { points, closed }, which, step, onto) {
   const known = places.map((p) => pointFor(on, p))
   const all = closed ? [...known, known[0]] : known
   for (let k = 1; k < all.length; k++) if (all[k] !== all[k - 1]) joined(on, all[k - 1], all[k], which)
-  // It may have gone there and back again on its way: only the shortest way from stop to stop stays.
-  const stops = closed ? [0, 1 / 3, 2 / 3, 1].map((t) => all[Math.round(t * (all.length - 1))]) : [all[0], all.at(-1)]
+  // It may have gone there and back again on its way: only the shortest way from stop to stop stays. Some stops on the way have it
+  // go round where its ends are close together.
+  const stops = [0, 1 / 4, 1 / 2, 3 / 4, 1].map((t) => all[Math.round(t * (all.length - 1))])
   const kept = new Set()
   for (let k = 1; k < stops.length; k++) for (const e of shortest(on, stops[k - 1], stops[k], which)) kept.add(e)
   for (let e = 0; e < on.faces * 3; e++) if (on.line[e] === which && !kept.has(e) && !kept.has(on.across[e])) on.line[e] = 0
@@ -209,7 +210,7 @@ function shortest(on, from, to, which) {
     if (on.isRim(i)) edges.push([back(edges.at(-1)[0]), on.corners[back(edges.at(-1)[0])]])
     for (const [e, j] of edges) {
       if (!on.line[e]) continue
-      const way = far.get(i) + on.far(i, j) * (on.line[e] === which ? 1 : 1.5)
+      const way = far.get(i) + on.far(i, j) * (on.line[e] === which ? 1 : 4)
       if (way >= (far.get(j) ?? Infinity)) continue
       far.set(j, way)
       came.set(j, [e, i])

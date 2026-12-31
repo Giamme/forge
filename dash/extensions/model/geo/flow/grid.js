@@ -9,28 +9,58 @@ import { back, faceOf, next } from './triangles.js'
 
 const EVEN = 0.4 // how much it counts that faces are as large as is wanted, against that they lie along the crosses
 const NEVER = 1e-7
+const FIRMER = 6 // times that it is made firmer at most where it folds
+const SQUEEZED = 0.2 // of the room that a triangle should have in the grid: with less it is as good as folded
+const TUBE = 5.5 // squares: a limb that is no further round than that is seen to
+const THIN = 0.85 // radians by which a face bends round where a limb may be so thin
+const ROUND = 4 // squares that go round a limb at least
+const PAIRS = 16 // others that a whole number is tried together with
 const CLOSE = 1.6 // squares: lines and poles that are nearer to one another are seen to
 
 // gridOn lays the grid: on.on, on.turn and on.shift (triangles.js) say it afterwards. finer(f) is how many times as fine it is
-// wanted at a triangle, `count` about how many squares there are in the end, and ways where the lines go (waysOf). It gives { squares, edge }.
-export function gridOn(on, { frames, turn, steps, poles, finer, count, ways }) {
+// wanted at a triangle, `count` about how many squares there are in the end, and ways where the lines go (waysOf). tubes(f) is how much the surface bends
+// at a triangle, with which it sees to it that thin limbs stay round. It gives { squares, edge }.
+export function gridOn(on, { frames, turn, steps, poles, finer, count, ways, tubes = null }) {
   const open = opened(on, frames, turn, steps, poles)
   const all = relationsOf(on, ways, open, poles)
   let area = 0
   for (let f = 0; f < on.faces; f++) area += frames.area[f] * finer(f) ** 2
   // As large as it is wanted it comes out a little larger or smaller, which is made good.
   let edge = Math.sqrt(area / count)
-  const work = assembled(on, frames, open, all, finer, crowdedOn(on, frames, open, all, poles, (f) => (edge / finer(f)) * CLOSE))
+  const wide = (f) => edge / finer(f)
+  const crowded = [...crowdedOn(on, frames, open, all, poles, (f) => wide(f) * CLOSE), ...(tubes ? tubesOn(on, frames, open, all, wide, tubes) : [])]
+  // Where the grid would fold over itself, as where many of its lines have to go through between two limbs, it counts for more
+  // that it does not: until it lies there as it should.
+  const firm = new Float64Array(on.faces).fill(1)
+  let work = assembled(on, frames, open, all, finer, crowded, firm)
+  for (let round = 0; round < FIRMER && firmer(on, work.squeezed(work.loose(edge), edge), firm); round++) work = assembled(on, frames, open, all, finer, crowded, firm)
   let best = null
-  for (let round = 0; round < 6; round++) {
+  for (let round = 0; round < 5; round++) {
     const made = work.solved(edge)
     const off = Math.abs(Math.log(Math.max(made.squares, 1) / count))
     if (!best || off < best.off - 1e-9) best = { ...made, edge, off }
-    if (off < 0.04) break
+    if (off < 0.05) break
     edge *= Math.sqrt(Math.max(made.squares, count / 4) / count)
   }
   work.write(best)
   return best
+}
+
+// firmer has the triangles that are squeezed, and those round them, count for more, and says whether there were any to speak of.
+function firmer(on, squeezed, firm) {
+  if (squeezed.length <= on.faces * 2e-4) return false
+  let list = squeezed
+  const seen = new Set(list)
+  for (let ring = 0; ring < 4; ring++) {
+    for (const f of list) firm[f] = Math.min(1e3, firm[f] * (ring ? 1.6 : 2.5))
+    const out = []
+    for (const f of list) for (let e = f * 3; e < f * 3 + 3; e++) {
+      const g = on.across[e] < 0 ? f : faceOf(on.across[e])
+      if (!seen.has(g)) seen.add(g), out.push(g)
+    }
+    list = out
+  }
+  return true
 }
 
 // ---- cut open ------------------------------------------------------------------------------------------------
@@ -244,7 +274,7 @@ function relationsOf(on, ways, { cut, ends, turn, over }, poles) {
 
 // crowdedOn finds lines that run closely beside one another, as the two edges of a thin wall do, and poles that lie close to
 // others: rounded they could come to lie on one line of the grid, or in one place, and what is between them would be gone. It
-// gives sums that have to be 1 at least. reach(f) is how near is close.
+// gives sums that have to be 1 at least: { sum, sign, least }. reach(f) is how near is close.
 function crowdedOn(on, { angle }, { turn, over }, { sumOf, relations, isAny }, poles, reach) {
   const { corners, count, points: p } = on
   // From all of them outwards over the points: which of them is nearest, how far, and over which edge one came.
@@ -260,38 +290,17 @@ function crowdedOn(on, { angle }, { turn, over }, { sumOf, relations, isAny }, p
     far[i] = 0
     queue.push(i)
   }
-  // Each edge at a point: from it to the one across, as a corner here and a corner there in one triangle.
-  const stepsAt = (i) => {
-    const many = on.spokes(i)
-    const out = []
-    for (let k = 0; k < many; k++) out.push([on.round[k], next(on.round[k])])
-    if (on.isRim(i)) out.push([on.round[many - 1], back(on.round[many - 1])])
-    return out
-  }
   for (let k = 0; k < queue.length; k++) {
     const i = queue[k]
-    for (const [a, b] of stepsAt(i)) {
+    for (const [a, b] of stepsAt(on, i)) {
       const j = corners[b]
       const to = far[i] + on.far(i, j)
       if (to >= far[j] - 1e-12 || to > reach(faceOf(a))) continue
       far[j] = to
       from[j] = from[i]
-      came[j] = a * 4 + (b === next(a) ? 1 : 2)
+      came[j] = a * 2 + (b === next(a) ? 0 : 1)
       queue.push(j)
     }
-  }
-  const stepTo = (j) => {
-    const a = came[j] >> 2
-    return [a, (came[j] & 3) === 1 ? next(a) : back(a)]
-  }
-  // quarters are the turns from the triangle of one corner at a point to that of another one there.
-  const quarters = (a, b) => {
-    const many = on.spokes(corners[a])
-    const [first, last] = [on.round.indexOf(a), on.round.indexOf(b)]
-    let sum = 0
-    if (on.isRim(corners[a]) && last < first) for (let k = last; k < first; k++) sum += over[back(on.round[k])]
-    else for (let k = first; k % many !== last; k++) sum -= over[back(on.round[k % many])]
-    return sum
   }
   const known = new Map()
   const out = []
@@ -302,28 +311,8 @@ function crowdedOn(on, { angle }, { turn, over }, { sumOf, relations, isAny }, p
     const [a, b] = [from[x], from[y]]
     if (poles[a] * poles[b] < 0 || lined[a] !== lined[b]) continue
     // The way from the one to the other, over x and y.
-    const way = [[e, next(e)]]
-    for (let i = x; i !== a; ) {
-      const step = stepTo(i)
-      way.unshift(step)
-      i = corners[step[0]]
-    }
-    for (let i = y, list = []; ; ) {
-      if (i === b) {
-        way.push(...list)
-        break
-      }
-      const step = stepTo(i)
-      list.push([step[1], step[0]])
-      i = corners[step[0]]
-    }
-    const sum = [new Map(), new Map()]
-    let turns = 0
-    way.forEach(([c, d], k) => {
-      if (k) turns += quarters(way[k - 1][1], c)
-      const by = turnedSums(-turns & 3, [0, 1].map((n) => plus(sumOf(d, n), sumOf(c, n), -1)))
-      for (const n of [0, 1]) sum[n] = plus(sum[n], by[n])
-    })
+    const way = [...wayBack(on, came, x), [e, next(e)], ...wayBack(on, came, y).map(([c, d]) => [d, c]).reverse()]
+    const { sum } = alongWay(on, over, sumOf, way)
     const plain = sum.map((one) => relations.plain(one))
     const isWhole = plain.map((one) => ![...one.keys()].some(isAny))
     if (!isWhole[0] && !isWhole[1]) continue
@@ -342,10 +331,127 @@ function crowdedOn(on, { angle }, { turn, over }, { sumOf, relations, isAny }, p
     const other = key.replace(/:(-?)/g, (_, minus) => (minus ? ':' : ':-'))
     if (known.has(key) || known.has(other)) continue
     known.set(key, true)
-    out.push({ sum: plain[k], sign, far: far[x] + far[y] + on.far(x, y) })
+    out.push({ sum: plain[k], sign, least: 1, far: far[x] + far[y] + on.far(x, y) })
   }
   return out.sort((a, b) => a.far - b.far)
 }
+
+// stepsAt are the edges at a point: from it to the one across, as a corner here and a corner there in one triangle.
+function stepsAt(on, i) {
+  const many = on.spokes(i)
+  const out = []
+  for (let k = 0; k < many; k++) out.push([on.round[k], next(on.round[k])])
+  if (on.isRim(i)) out.push([on.round[many - 1], back(on.round[many - 1])])
+  return out
+}
+
+// wayBack are the steps from where a search began to a point: came[j] says over which edge it came to j.
+function wayBack(on, came, i) {
+  const out = []
+  for (let j = i; came[j] >= 0; j = on.corners[out[0][0]]) {
+    const a = came[j] >> 1
+    out.unshift([a, came[j] & 1 ? back(a) : next(a)])
+  }
+  return out
+}
+
+// alongWay is how far it is in the grid from the beginning of some steps to their end, told in the triangle of the first of them:
+// two sums, and by how many quarters one has turned.
+function alongWay(on, over, sumOf, way) {
+  // The turns from the triangle of one corner at a point to that of another one there.
+  const quarters = (a, b) => {
+    const i = on.corners[a]
+    const many = on.spokes(i)
+    const [first, last] = [on.round.indexOf(a), on.round.indexOf(b)]
+    let sum = 0
+    if (on.isRim(i) && last < first) for (let k = last; k < first; k++) sum += over[back(on.round[k])]
+    else for (let k = first; k % many !== last; k++) sum -= over[back(on.round[k % many])]
+    return sum
+  }
+  let sum = [new Map(), new Map()]
+  let turns = 0
+  way.forEach(([c, d], k) => {
+    if (k) turns += quarters(way[k - 1][1], c)
+    const by = turnedSums(-turns & 3, [0, 1].map((n) => plus(sumOf(d, n), sumOf(c, n), -1)))
+    sum = sum.map((one, n) => plus(one, by[n]))
+  })
+  if (way.length && on.corners[way[0][0]] === on.corners[way.at(-1)[1]]) turns += quarters(way.at(-1)[1], way[0][0])
+  return { sum, turns }
+}
+
+// tubesOn finds where a limb is so thin that only a few squares go round it: there have to be four at least, or nothing would be
+// left of it, and they have to close, so that its rings are rings and no spring. It gives sums as crowdedOn does.
+function tubesOn(on, { angle, looks }, { turn, over }, { sumOf, relations, isAny }, wide, bends) {
+  const { corners, count, points: p } = on
+  const known = new Set()
+  const out = []
+  const far = new Float64Array(count).fill(Infinity)
+  const came = new Int32Array(count).fill(-1)
+  const near = new Uint8Array(count) // points close to one that was looked at already
+  const first = new Int32Array(count) // the first point on the way to one
+  const ahead = (i, j) => [0, 1, 2].map((k) => p[j * 3 + k] - p[i * 3 + k])
+  for (let i = 0; i < count; i++) {
+    if (on.at[i] < 0 || near[i]) continue
+    const f = faceOf(on.at[i])
+    if (Math.abs(bends(f)) * wide(f) < THIN) continue
+    const reach = wide(f) * TUBE
+    // Outwards from it, until two ways meet that went off to opposite sides: they go round a limb then.
+    const list = [i]
+    far[i] = 0
+    for (let k = 0; k < list.length; k++) {
+      const j = list[k]
+      for (const [a, b] of stepsAt(on, j)) {
+        const l = corners[b]
+        const to = far[j] + on.far(j, l)
+        if (to >= far[l] - 1e-12 || to > reach * 0.6) continue
+        far[l] = to
+        came[l] = a * 2 + (b === next(a) ? 0 : 1)
+        first[l] = j === i ? l : first[j]
+        list.push(l)
+      }
+    }
+    let best = null
+    const n = [0, 1, 2].map((k) => looks[f * 3 + k])
+    for (const j of list) {
+      if (far[j] < wide(f) * 0.4) near[j] = 1
+      for (const [a, b] of stepsAt(on, j)) {
+        const l = corners[b]
+        const long = far[j] + far[l] + on.far(j, l)
+        if (!(j < l && long < reach) || (best && long >= best.long) || came[l] === a * 2 + (b === next(a) ? 0 : 1)) continue
+        // On the far side the surface looks the other way.
+        const other = on.area(faceOf(a), AWAY)
+        if (AWAY[0] * n[0] + AWAY[1] * n[1] + AWAY[2] * n[2] > -0.5 * other || j === i) continue
+        const [u, v] = [ahead(i, first[j]), ahead(i, first[l])]
+        if (u[0] * v[0] + u[1] * v[1] + u[2] * v[2] > -0.5 * Math.hypot(...u) * Math.hypot(...v)) continue
+        best = { long, a, b, j, l }
+      }
+    }
+    if (best) {
+      const [one, two] = [wayBack(on, came, best.j), wayBack(on, came, best.l)]
+      const way = [...one, [best.a, best.b], ...two.map(([c, d]) => [d, c]).reverse()]
+      const { sum, turns } = alongWay(on, over, sumOf, way)
+      const plain = sum.map((one) => relations.plain(one))
+      if ((turns & 3) === 0 && !plain.some((one) => [...one.keys()].some(isAny))) {
+        const u = ahead(i, first[best.j] || best.j)
+        const [x, y] = armsOf(on, faceOf(way[0][0]), angle, turn).map((arm) => arm[0] * u[0] + arm[1] * u[1] + arm[2] * u[2])
+        const k = Math.abs(x) >= Math.abs(y) ? 0 : 1
+        const sign = Math.sign(k ? y : x)
+        const key = [...plain[k]].sort((s, t) => s[0] - t[0]).map(([v, m]) => `${v}:${m * sign}`).join()
+        if (plain[k].size && !known.has(key)) {
+          known.add(key)
+          out.push({ sum: plain[k], sign, least: ROUND, far: best.long })
+          if (plain[1 - k].size) out.push({ sum: plain[1 - k], sign: 1, is: 0, far: best.long })
+        }
+      }
+    }
+    for (const j of list) {
+      far[j] = Infinity
+      came[j] = -1
+    }
+  }
+  return out
+}
+const AWAY = [0, 0, 0]
 
 // armsOf are the two arms of the cross of a triangle.
 function armsOf(on, f, angle, turn) {
@@ -363,7 +469,7 @@ function armsOf(on, f, angle, turn) {
 
 // ---- the sums ------------------------------------------------------------------------------------------------
 
-function assembled(on, { angle, area }, { cut, turn, over }, { sumOf, shiftOf, sector, relations, isAny }, finer, crowded) {
+function assembled(on, { angle, area }, { cut, turn, over }, { sumOf, shiftOf, sector, relations, isAny }, finer, crowded, firm) {
   const { faces, corners, points } = on
   // Unknowns that may be any number come first, then the whole ones.
   const place = new Map()
@@ -413,14 +519,14 @@ function assembled(on, { angle, area }, { cut, turn, over }, { sumOf, shiftOf, s
     for (let k = 0; k < 2; k++) {
       for (let i = 0; i < 3; i++) {
         const a = pairsOf(f * 3 + i, k)
-        const much = area[f] * EVEN * fine * slope[i * 2 + k]
+        const much = firm[f] * area[f] * EVEN * fine * slope[i * 2 + k]
         for (let p = 0; p < a.length; p += 2) {
           if (a[p] >= 0) right[a[p]] += much * a[p + 1]
           else rightWhole[-a[p] - 1] += much * a[p + 1]
         }
         for (let j = 0; j < 3; j++) {
           const b = pairsOf(f * 3 + j, k)
-          const sum = area[f] * (EVEN * slope[i * 2 + k] * slope[j * 2 + k] + slope[i * 2 + 1 - k] * slope[j * 2 + 1 - k])
+          const sum = firm[f] * area[f] * (EVEN * slope[i * 2 + k] * slope[j * 2 + k] + slope[i * 2 + 1 - k] * slope[j * 2 + 1 - k])
           for (let p = 0; p < a.length; p += 2) for (let q = 0; q < b.length; q += 2) put(a[p], a[p + 1], b[q], b[q + 1], sum)
         }
       }
@@ -455,22 +561,30 @@ function assembled(on, { angle, area }, { cut, turn, over }, { sumOf, shiftOf, s
     for (let p = 0; p < pairs.length; p += 2) sum += pairs[p + 1] * (pairs[p] >= 0 ? any[pairs[p]] : round[-pairs[p] - 1])
     return sum
   }
-  // Sums that have to be 1 at least, as pairs of a whole one and how often.
-  const apart = crowded.filter(({ sum }) => [...sum.keys()].every((v) => place.get(v) < 0)).map(({ sum, sign }) => [...sum].map(([v, n]) => [-place.get(v) - 1, n * sign]))
+  // Sums that have to be so much at least, or just that, as pairs of a whole one and how often.
+  const apart = crowded.filter(({ sum }) => [...sum.keys()].every((v) => place.get(v) < 0)).map(({ sum, sign, least, is }) => ({ pairs: [...sum].map(([v, n]) => [-place.get(v) - 1, n * sign]), least, is }))
+  const rounding = new Rounding(left, many, apart)
+  // roomOf is how much room a triangle has in a grid, in squares: less than nothing where it lies the other way round.
+  const roomOf = (f, made) => {
+    const [a, b, c] = [0, 1, 2].map((i) => [0, 1].map((k) => valueOf(pairsOf(f * 3 + i, k), made)))
+    return ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2
+  }
+  const laid = (round, edge) => {
+    const less = new Float64Array(free.length)
+    for (let i = 0; i < many; i++) for (let k = 0; k < mixed[i].length; k += 2) less[mixed[i][k]] += mixed[i][k + 1] * round[i]
+    const by = solver.solve(less)
+    return { any: alone.map((n, i) => n / edge - by[i]), round }
+  }
   return {
+    // loose is the grid as it lies when nothing has to be a whole number.
+    loose: (edge) => laid(rounding.loose(wants.map((n) => n / edge)), edge),
+    // squeezed are the triangles that have next to no room in a grid.
+    squeezed: (made, edge) => Array.from({ length: faces }, (_, f) => f).filter((f) => roomOf(f, made) < (SQUEEZED * area[f] * finer(f) ** 2) / edge ** 2),
     // solved finds the grid whose squares are so wide.
     solved(edge) {
-      const round = rounded(left, wants.map((n) => n / edge), many, apart)
-      const less = new Float64Array(free.length)
-      for (let i = 0; i < many; i++) for (let k = 0; k < mixed[i].length; k += 2) less[mixed[i][k]] += mixed[i][k + 1] * round[i]
-      const by = solver.solve(less)
-      const any = alone.map((n, i) => n / edge - by[i])
-      const out = { any, round }
+      const out = laid(rounding.of(wants.map((n) => n / edge)), edge)
       let squares = 0
-      for (let f = 0; f < faces; f++) {
-        const [a, b, c] = [0, 1, 2].map((i) => [0, 1].map((k) => valueOf(pairsOf(f * 3 + i, k), out)))
-        squares += ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2
-      }
+      for (let f = 0; f < faces; f++) squares += roomOf(f, out)
       return { ...out, squares }
     },
     write(made) {
@@ -493,11 +607,28 @@ function assembled(on, { angle, area }, { cut, turn, over }, { sumOf, shiftOf, s
 
 // ---- whole numbers -------------------------------------------------------------------------------------------
 
-// rounded finds whole numbers z for which z · S z / 2 - w · z is about as small as can be, and each of the sums `apart` is 1 at
-// least, as far as that goes.
-function rounded(s, w, many, apart) {
-  if (!many) return new Float64Array(0)
-  const cost = (z) => {
+// Rounding finds whole numbers z for which z · S z / 2 - w · z is about as small as can be, and each of the sums `apart` is 1 at
+// least, or as much as it says, as far as that goes. What it learns for one w it goes on with for the next, which is much the same.
+class Rounding {
+  constructor(s, many, apart) {
+    Object.assign(this, { s, many, apart })
+    this.inverse = many ? inverted(s, many) : null
+    this.held = new Set(apart.filter((one) => one.is !== undefined)) // sums that are held at what they have to be: those that would fall together otherwise, too
+    this.ways = [true, false] // of rounding, the surest first or the cheapest: the better one is gone on with
+  }
+
+  // loose are the numbers for which it is as small as can be, whole or not.
+  loose(w) {
+    const { many, inverse } = this
+    return Float64Array.from({ length: many }, (_, i) => {
+      let sum = 0
+      for (let j = 0; j < many; j++) sum += inverse[i * many + j] * w[j]
+      return sum
+    })
+  }
+
+  cost(z, w) {
+    const { s, many } = this
     let sum = 0
     for (let i = 0; i < many; i++) {
       let row = 0
@@ -506,30 +637,60 @@ function rounded(s, w, many, apart) {
     }
     return sum
   }
-  const inverse = inverted(s, many)
-  const valueOf = (sum, z) => sum.reduce((all, [i, n]) => all + z[i] * n, 0)
-  // What falls together is held apart, and all is rounded anew.
-  const held = new Set()
-  let best = null
-  for (let round = 0; round < 24; round++) {
-    let own = null
-    for (const surest of [true, false]) {
-      const z = better(s, w, many, inTurn(inverse, w, many, surest, [...held]), apart)
-      const one = { z, much: cost(z), wrong: apart.filter((sum) => valueOf(sum, z) < 0.5) }
-      if (!own || one.wrong.length < own.wrong.length || (one.wrong.length === own.wrong.length && one.much < own.much - 1e-9)) own = one
+
+  of(w) {
+    const { s, many, apart, held, inverse } = this
+    if (!many) return new Float64Array(0)
+    const isLess = (one, other) => !other || one.wrong.length < other.wrong.length || (one.wrong.length === other.wrong.length && one.much < other.much - 1e-9)
+    let best = null
+    for (let round = 0; round < 12; round++) {
+      let own = null
+      for (const surest of this.ways) {
+        const z = better(s, w, many, inTurn(inverse, w, many, surest, lastOf(held)), apart)
+        const one = { z, surest, much: this.cost(z, w), wrong: apart.filter((sum) => offOf(sum, z) < -0.5) }
+        if (isLess(one, own)) own = one
+      }
+      this.ways = [own.surest]
+      if (isLess(own, best)) best = own
+      const more = own.wrong.filter((sum) => !held.has(sum))
+      if (!more.length) break
+      // The nearest ones first: with those apart others often are as well.
+      for (const sum of more.slice(0, Math.max(1, Math.ceil(more.length / 2)))) held.add(sum)
     }
-    if (!best || own.wrong.length < best.wrong.length || (own.wrong.length === best.wrong.length && own.much < best.much - 1e-9)) best = own
-    const more = own.wrong.filter((sum) => !held.has(sum))
-    if (!more.length) break
-    // The nearest ones first: with those apart others often are as well.
-    for (const sum of more.slice(0, Math.max(1, Math.ceil(more.length / 3)))) held.add(sum)
+    return best.z
   }
-  return best.z
+}
+
+// offOf is how far a sum is above what it has to be: less than nothing where it falls short, or is not just that.
+function offOf({ pairs, least, is }, z) {
+  let sum = 0
+  for (const [i, n] of pairs) sum += z[i] * n
+  return is === undefined ? sum - least : -Math.abs(sum - is)
+}
+
+// lastOf gives of some sums that are held those that go together, and of each a number that is in it just once: that one is
+// left for the end, when it follows from the others and is a whole one because they are.
+function lastOf(held) {
+  const own = []
+  const last = new Map() // such a number -> what it is, as a Map of the others; '' is a number by itself
+  for (const sum of held) {
+    let rest = new Map([['', -(sum.is ?? sum.least)]].filter(([, n]) => n))
+    for (const [i, n] of sum.pairs) rest = plus(rest, last.get(i) ?? [[i, 1]], n)
+    const [found] = [...rest].filter(([i, n]) => i !== '' && Math.abs(n) === 1).sort(([i], [j]) => i - j)
+    if (!found) continue
+    const [i, n] = found
+    rest.delete(i)
+    const is = n > 0 ? less(rest) : rest
+    for (const [j, other] of last) if (other.has(i)) last.set(j, plus(new Map([...other].filter(([k]) => k !== i)), is, other.get(i)))
+    last.set(i, is)
+    own.push(sum)
+  }
+  return { held: own, last: new Set(last.keys()) }
 }
 
 // inTurn rounds one number after the other: the one that is nearest to a whole one, or that costs least. The others follow it.
-// The sums that are held are 1 from the beginning.
-function inTurn(inverse, w, many, surest, held) {
+// The sums that are held are so from the beginning, and the numbers `last` come at the end (lastOf).
+function inTurn(inverse, w, many, surest, { held, last }) {
   const p = inverse.slice()
   const z = new Float64Array(many)
   for (let i = 0; i < many; i++) for (let j = 0; j < many; j++) z[i] += p[i * many + j] * w[j]
@@ -553,9 +714,11 @@ function inTurn(inverse, w, many, surest, held) {
       if (share) for (let j = 0; j < many; j++) p[i * many + j] -= share * row[j]
     }
   }
-  for (const sum of held) hold(sum, 1)
-  const left = new Set(z.keys())
-  while (left.size) {
+  for (const { pairs, least, is } of held) hold(pairs, is ?? least)
+  const left = new Set([...z.keys()].filter((i) => !last.has(i)))
+  const end = [...last]
+  while (left.size || end.length) {
+    if (!left.size) left.add(end.pop())
     let [k, least] = [-1, Infinity]
     for (const i of left) {
       const off = Math.abs(z[i] - Math.round(z[i]))
@@ -577,24 +740,33 @@ function better(s, w, many, z, apart) {
     for (let j = 0; j < many; j++) sum += s[i * many + j] * z[j]
     return sum
   })
+  // How far each of the sums is from falling together, and which of them a number is in.
   const sumsWith = Array.from({ length: many }, () => [])
-  for (const sum of apart) for (const [i] of sum) sumsWith[i].push(sum)
+  const room = apart.map((sum) => offOf(sum, z))
+  apart.forEach(({ pairs }, k) => pairs.forEach(([i, n]) => sumsWith[i].push([k, n])))
+  const isBad = (k, by) => (apart[k].is === undefined ? by < 0 && room[k] + by < 0 : by !== 0 && room[k] === 0)
   const fits = (i, a, j, b) => {
-    for (const k of j < 0 ? [i] : [i, j]) {
-      for (const sum of sumsWith[k]) {
-        let [was, now] = [0, 0]
-        for (const [l, n] of sum) {
-          was += z[l] * n
-          now += (z[l] + (l === i ? a : 0) + (l === j ? b : 0)) * n
-        }
-        if (now < 1 && now < was) return false
-      }
+    for (const [k, n] of sumsWith[i]) {
+      let by = n * a
+      if (j >= 0) for (const [l, m] of sumsWith[j]) if (l === k) by += m * b
+      if (isBad(k, by)) return false
+    }
+    if (j >= 0) for (const [k, n] of sumsWith[j]) {
+      let by = n * b
+      for (const [l, m] of sumsWith[i]) if (l === k) by += m * a
+      if (isBad(k, by)) return false
     }
     return true
   }
+  // Of two at once only those are tried that have much to do with one another.
+  const pairs = Array.from({ length: many }, (_, i) => {
+    const share = (j) => Math.abs(s[i * many + j]) / Math.sqrt(Math.max(s[i * many + i] * s[j * many + j], 1e-30))
+    return Array.from({ length: many }, (__, j) => j).filter((j) => j !== i).sort((j, k) => share(k) - share(j) || j - k).slice(0, PAIRS)
+  })
   const move = (i, by) => {
     z[i] += by
     for (let j = 0; j < many; j++) slope[j] += s[i * many + j] * by
+    for (const [k] of sumsWith[i]) room[k] = offOf(apart[k], z)
   }
   for (let round = 0; round < many * 4; round++) {
     let best = [-1e-7, -1, 0, -1, 0]
@@ -602,7 +774,7 @@ function better(s, w, many, z, apart) {
       for (const a of [1, -1]) {
         const one = a * slope[i] + s[i * many + i] / 2
         if (one < best[0] && fits(i, a, -1, 0)) best = [one, i, a, -1, 0]
-        for (let j = i + 1; j < many; j++) {
+        for (const j of pairs[i]) {
           const by = slope[j] + a * s[i * many + j] > 0 ? -1 : 1
           const both = one - Math.abs(slope[j] + a * s[i * many + j]) + s[j * many + j] / 2
           if (both < best[0] && fits(i, a, j, by)) best = [both, i, a, j, by]

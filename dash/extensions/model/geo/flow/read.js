@@ -5,10 +5,10 @@
 // crossing to the one across the square.
 import { back, faceOf, next, turned } from './triangles.js'
 
-const FINE = 0.5 // squares: how long an edge of the surface may be in the grid
+const FINE = 0.45 // squares: how long an edge of the surface may be in the grid
 
-// readOff gives { points, faces, lines, on }: the mesh that a grid makes, faces of four corners and a few of three; lines are
-// its edges that lie on a line, [a, b, which], and on[i] the number of the line that a point lies on.
+// readOff gives { points, faces, lines }: the mesh that a grid makes, faces of four corners and a few of three; lines are its
+// edges that lie on a line, [a, b, which].
 export function readOff(on) {
   finer(on)
   const { place, isThere } = belonging(on)

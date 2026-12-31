@@ -261,7 +261,7 @@ export class Triangles {
     const last = this.each(a, look)
     if (last >= 0) look(last)
     // Of a body of four points nothing would be left.
-    return clear && !(other >= 0 && many === 3 && all === 3 && last < 0)
+    return clear && !(other >= 0 && many === 3 && all === 3 && last < 0 && !this.isRim(b))
   }
 
   // mark stamps the points beside another, and says how many they are.

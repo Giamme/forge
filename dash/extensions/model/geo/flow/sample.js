@@ -180,6 +180,15 @@ export function even(on, long, put, { onto, drawn, rounds = 4 }) {
   return on
 }
 
+// parted cuts each triangle that has two edges on lines, so that the corner between them has a point of its own to go to.
+export function parted(on) {
+  for (let e = 0; e < on.faces * 3; e++) {
+    if (on.corners[e] < 0 || !on.line[e] || !on.line[back(e)] || on.line[next(e)]) continue
+    on.split(next(e))
+  }
+  return on
+}
+
 const wanted = (on, long, e) => Math.min(long(on.corners[e]), long(on.corners[next(e)]))
 
 function cutLong(on, long) {
@@ -309,4 +318,37 @@ function along(on, i, onto, drawn) {
   if (which < drawn || ends.length !== 2) return
   const at = onto(which, [0, 1, 2].map((k) => p[i * 3 + k] / 2 + (p[ends[0] * 3 + k] + p[ends[1] * 3 + k]) / 4))
   if (at) for (let k = 0; k < 3; k++) p[i * 3 + k] = at[k]
+}
+
+// calmed gives the places of the points of a surface without what is smaller than some of its edges: bumps that a light mesh
+// cannot have say nothing of where its edges go. What lies on a line stays on it.
+export function calmed(on, rounds, drawn) {
+  const holds = pinned(on, drawn)
+  let now = on.points.slice(0, on.count * 3)
+  for (let round = 0; round < rounds; round++) {
+    // Once in, once out: so that a limb does not get thinner by it.
+    for (const by of [0.6, -0.62]) {
+      const to = now.slice()
+      for (let i = 0; i < on.count; i++) {
+        if (holds[i] && holds[i] !== 2) continue
+        const many = on.spokes(i)
+        const last = back(on.round[many - 1])
+        let [x, y, z, all] = [0, 0, 0, 0]
+        const take = (j) => {
+          x += now[j * 3]
+          y += now[j * 3 + 1]
+          z += now[j * 3 + 2]
+          all++
+        }
+        for (let k = 0; k < many; k++) if (!holds[i] || on.line[on.round[k]]) take(on.corners[next(on.round[k])])
+        if (on.isRim(i) && (!holds[i] || on.line[last])) take(on.corners[last])
+        if (!all) continue
+        to[i * 3] += (x / all - now[i * 3]) * by
+        to[i * 3 + 1] += (y / all - now[i * 3 + 1]) * by
+        to[i * 3 + 2] += (z / all - now[i * 3 + 2]) * by
+      }
+      now = to
+    }
+  }
+  return now
 }

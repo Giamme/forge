@@ -12,25 +12,29 @@
 // What is the same on both sides of a middle is made on one side only, and the other is that one in a mirror.
 import { CREASE, cut, some } from './body.js'
 import { finenessOf } from './flow/fine.js'
-import { bendsOf, carriesOf, crossesOn, framesOf, polesOf, stepsOf, waysOf } from './flow/field.js'
+import { bendsOf, carriesOf, crossesOn, framesOf, openCorners, partPoles, polesOf, stepsOf, waysOf } from './flow/field.js'
 import { gridOn } from './flow/grid.js'
 import { Ground, drawn, longOf } from './flow/lines.js'
+import { mended } from './flow/mend.js'
 import { readOff } from './flow/read.js'
-import { coarser, even, pinned } from './flow/sample.js'
+import { calmed, coarser, even, parted as opened, pinned } from './flow/sample.js'
 import { Curves, settle } from './flow/settle.js'
 import { Triangles, faceOf, next } from './flow/triangles.js'
 import { topOf } from './groups.js'
 import { remeshed, taken } from './remesh.js'
 import { say } from './told.js'
 import { Tree } from './tree.js'
-import { RAD, distance } from './vec.js'
+import { RAD, distance, dot, sub, unit } from './vec.js'
 
 const GRAIN = 0.5 // of the edge of a face: how long the edges of the coarse surface are
 // The numbers of lines: a rim of the body itself, a sharp edge, the middle that x, y or z parts, and from there on the drawn ones.
 const [RIM, SHARP, MIDDLE, DRAWN] = [1, 2, 3, 6]
 const EDGED = 10 // degrees more than its crease that an edge turns at least which nobody asked for
 const LONG = 3 // faces: a sharp edge that is shorter is none
+const TURNS = 40 // degrees by which one turns where it has a corner
+const CALM = 10 // times that the surface is evened out for that
 const TWICE = 0.5 // of a face: a line that runs so near to another one all along is that one again
+const WORKED = 9000 // faces that are worked out one by one
 const SMOOTH = 80 // degrees: what turns by less is smooth on a light body of a sculpt
 const MENDED = 120_000 // faces that the skin has at most that is laid round a body which is none
 const AXES = ['x', 'y', 'z']
@@ -69,7 +73,10 @@ export function meshOver(given, { faces = null, edge: said = null, mirror = [], 
   const axes = mirror.map((name) => AXES.indexOf(name))
   for (const axis of axes) raw = half(raw, axis)
   const all = areaOf(raw)
-  const count = Math.max(6, faces ? faces / 2 ** axes.length : all / (said * said))
+  const wished = Math.max(6, faces ? faces / 2 ** axes.length : all / (said * said))
+  // Of very many faces a quarter is worked out, or a sixteenth, and each of those is cut in four then.
+  const times4 = Math.max(0, Math.ceil(Math.log(wished / WORKED) / Math.log(4)))
+  const count = wished / 4 ** times4
   const ground = new Ground(raw, axes.length ? new Tree(raw.points.subarray(0, raw.count * 3), Uint32Array.from(raw.corners)) : dense.tree, axes)
   const curves = new Curves()
   let edge = Math.sqrt(all / count)
@@ -83,7 +90,7 @@ export function meshOver(given, { faces = null, edge: said = null, mirror = [], 
 
   let on = coarser(raw, edge * GRAIN).settled().out
   for (let e = 0; e < on.faces * 3; e++) if (on.across[e] < 0) on.line[e] = rimAt(on, e, axes)
-  sharpened(on, angle, edge, edges, curves)
+  sharpened(on, angle, edge, edges, curves, asked.length > 0)
   for (const { which, line } of drawings) drawn(on, line, which, edge * GRAIN, (p) => curves.near(which, p))
 
   // How fine it becomes where, and with that how long an edge is at all; then triangles that are as fine as that.
@@ -94,19 +101,39 @@ export function meshOver(given, { faces = null, edge: said = null, mirror = [], 
     const near = ground.near(placeOf(on, i))
     if (near.looks[0] * x + near.looks[1] * y + near.looks[2] * z > 0) for (let k = 0; k < 3; k++) on.points[i * 3 + k] = near.at[k]
   }, { drawn: DRAWN, onto: (which, p) => curves.near(which, p) }) // prettier-ignore
-  on = on.settled().out
+  on = opened(on).settled().out
 
+  // Which way the edges go is found on the surface without its small bumps.
+  const real = on.points
+  on.points = calmed(on, CALM, DRAWN)
   const frames = framesOf(on)
   const { fine, edge: own } = finenessOf(on, frames, wanted)
   edge = own
   const times = (f) => Math.exp((fine[on.corners[f * 3]] + fine[on.corners[f * 3 + 1]] + fine[on.corners[f * 3 + 2]]) / 3)
   const carries = carriesOf(on, frames, fine)
   const ways = waysOf(on, frames, pinned(on, DRAWN))
-  const turn = crossesOn(on, frames, bendsOf(on, frames), carries, (f) => edge / times(f), ways)
+  const bends = bendsOf(on, frames)
+  const turn = crossesOn(on, frames, bends, carries, (f) => edge / times(f), ways)
   const steps = stepsOf(on, turn, carries)
-  gridOn(on, { frames, turn, steps, poles: polesOf(on, turn, carries, steps, frames, fine), finer: times, count, ways })
-  const mesh = readOff(on)
+  const poles = polesOf(on, turn, carries, steps, frames, fine)
+  partPoles(on, steps, poles)
+  openCorners(on, { turn, ways, steps, poles, size: (f) => edge / times(f) })
+  // A form that is too fine for so few faces asks for more than goes together: then it is tried without some of it as well.
+  let best = null
+  for (const tubes of [(f) => bends.most[f], null]) {
+    const own = on.settled().out
+    gridOn(own, { frames, turn, steps, poles, finer: times, count, ways, tubes })
+    own.points = real
+    const read = readOff(own)
+    const threes = read.faces.filter((face) => face.length === 3).length
+    const off = Math.abs(Math.log(read.faces.length / count))
+    const much = threes + off * count * 0.2
+    if (!best || much < best.much) best = { mesh: mended(read), much }
+    if (!threes && off < 0.12) break
+  }
+  let { mesh } = best
   settle(mesh, { ground, curves, rough: [SHARP] })
+  for (let k = 0; k < times4; k++) settle((mesh = quartered(mesh)), { ground, curves, rough: [SHARP], rounds: 2 })
   return { mesh: whole(mesh, axes), dense, drawings }
 }
 
@@ -172,6 +199,25 @@ function whole({ points, faces, lines }, axes) {
     lines = [...lines.filter(([, , which]) => which !== MIDDLE + axis), ...lines.map(([a, b, which]) => [other[b], other[a], which])]
   }
   return { points, faces, lines }
+}
+
+// quartered cuts each face of a mesh in as many as it has corners, at the middles of its edges.
+function quartered({ points, faces, lines }) {
+  const count = points.length / 3
+  const out = points.slice()
+  const known = new Map()
+  const middle = (list) => out.push(...[0, 1, 2].map((k) => list.reduce((sum, i) => sum + points[i * 3 + k], 0) / list.length)) / 3 - 1
+  const between = (a, b) => {
+    const key = Math.min(a, b) * count + Math.max(a, b)
+    if (!known.has(key)) known.set(key, middle([a, b]))
+    return known.get(key)
+  }
+  const more = faces.flatMap((face) => {
+    const at = middle(face)
+    const halves = face.map((a, k) => between(a, face[(k + 1) % face.length]))
+    return face.map((a, k) => [a, halves[k], at, halves[(k + face.length - 1) % face.length]])
+  })
+  return { points: out, faces: more, lines: lines.flatMap(([a, b, which]) => [[a, between(a, b), which], [between(a, b), b, which]]) }
 }
 
 // ---- lines -----------------------------------------------------------------------------------------------------
@@ -243,15 +289,9 @@ function sharpOf(on, angle) {
 
 // sharpened has the sharp edges of a coarse surface be lines, where enough of them hang together. dense are those of the dense one:
 // where some of them lie there, that is the line, and else the edges themselves are, as where the form is round and only
-// a face is too wide for it.
-function sharpened(on, angle, edge, dense, curves) {
-  const sharp = sharpOf(on, angle).map(([, , e]) => e)
-  if (!sharp.length) return
-  const up = Int32Array.from({ length: on.count }, (_, i) => i)
-  for (const e of sharp) up[topOf(up, on.corners[e])] = topOf(up, on.corners[next(e)])
-  const long = new Map()
-  for (const e of sharp) long.set(topOf(up, on.corners[e]), (long.get(topOf(up, on.corners[e])) ?? 0) + on.long(e))
-  const own = sharp.filter((e) => long.get(topOf(up, on.corners[e])) >= edge * LONG)
+// a face is too wide for it. The bumps of a rock make a tangle of short ones: such are no lines, unless somebody asked for them.
+function sharpened(on, angle, edge, dense, curves, isAsked) {
+  const own = ridgesOf(on, sharpOf(on, angle).map(([, , e]) => e), edge, isAsked ? 1 : 2) // prettier-ignore
   if (!own.length) return
   for (const e of own) on.line[e] = on.line[on.across[e]] = SHARP
   const near = new Tree(on.points.slice(0, on.count * 3), Uint32Array.from(own.flatMap((e) => [on.corners[e], on.corners[next(e)], on.corners[next(e)]])))
@@ -265,6 +305,53 @@ function sharpened(on, angle, edge, dense, curves) {
     const [a, b] = [placeOf(on, on.corners[e]), placeOf(on, on.corners[next(e)])]
     const there = isTrue.has(k) || (isTrue.size && distance(curves.near(SHARP, a.map((n, d) => (n + b[d]) / 2)), a.map((n, d) => (n + b[d]) / 2)) < edge * GRAIN * 0.4)
     if (!there) curves.add(SHARP, a, b)
+  })
+}
+
+// ridgesOf are those of some edges that make lines: without the short ends that branch off, and only where they go on for `many` faces
+// in the mean from one corner to the next.
+function ridgesOf(on, edges, edge, many) {
+  const cos = Math.cos(TURNS * RAD)
+  const left = new Set(edges)
+  const at = new Map() // a point -> the edges there
+  for (const e of edges) for (const i of [on.corners[e], on.corners[next(e)]]) at.has(i) ? at.get(i).add(e) : at.set(i, new Set([e]))
+  const other = (e, i) => (on.corners[e] === i ? on.corners[next(e)] : on.corners[e])
+  const drop = (e) => {
+    left.delete(e)
+    for (const i of [on.corners[e], on.corners[next(e)]]) at.get(i).delete(e)
+  }
+  for (let round = 0; round < 4; round++) {
+    let gone = 0
+    for (const [first, list] of at) {
+      if (list.size !== 1) continue
+      const way = []
+      let [i, long] = [first, 0]
+      for (let e = [...list][0]; e !== undefined; ) {
+        way.push(e)
+        long += on.long(e)
+        i = other(e, i)
+        e = at.get(i).size === 2 ? [...at.get(i)].find((one) => one !== e) : undefined
+      }
+      if (long >= edge * LONG) continue
+      way.forEach(drop)
+      gone++
+    }
+    if (!gone) break
+  }
+  // What hangs together: how long it is, and how many corners it has.
+  const up = Int32Array.from({ length: on.count }, (_, i) => i)
+  for (const e of left) up[topOf(up, on.corners[e])] = topOf(up, on.corners[next(e)])
+  const parts = new Map()
+  const partOf = (i) => parts.get(topOf(up, i)) ?? parts.set(topOf(up, i), { long: 0, corners: 0 }).get(topOf(up, i))
+  for (const e of left) partOf(on.corners[e]).long += on.long(e)
+  for (const [i, list] of at) {
+    if (!list.size) continue
+    const [a, b] = [...list].map((e) => unit(sub(placeOf(on, other(e, i)), placeOf(on, i))))
+    if (list.size !== 2 || -dot(a, b) < cos) partOf(i).corners++
+  }
+  return [...left].filter((e) => {
+    const { long, corners } = partOf(on.corners[e])
+    return long >= edge * LONG && long >= corners * edge * many
   })
 }
 

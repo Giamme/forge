@@ -273,13 +273,13 @@ export function crossesOn(on, frames, bends, carries, size, ways) {
       sums.add(g * 2 + 1, f * 2, -s)
       sums.add(g * 2 + 1, f * 2 + 1, -c)
     }
-    const solver = sums.solver(middle, 2)
-    return (was) => solver.solve(Float64Array.from(wanted, (n, i) => n + (was ? was[i] * hold(i >> 1) : 0)))
+    return sums
   }
-  let now = unit(least(() => 0)(null))
+  let now = unit(least(() => 0).solver(middle, 2).solve(wanted))
   for (const wide of [SOFT, SOFT / 2]) {
-    const go = least((f) => area[f] / (size(f) * wide) ** 2)
-    for (let round = 0; round < ROUNDS / 2; round++) now = unit(go(now))
+    const hold = (f) => area[f] / (size(f) * wide) ** 2
+    const go = least(hold).nearer()
+    for (let round = 0; round < ROUNDS / 2; round++) now = unit(go(wanted.map((n, i) => n + now[i] * hold(i >> 1)), now))
   }
   return Float64Array.from({ length: faces }, (_, f) => Math.atan2(now[f * 2 + 1], now[f * 2]) / 4)
 }
@@ -312,6 +312,96 @@ export function stepsOf(on, turn, carries) {
     out[other] = -out[e]
   }
   return out
+}
+
+// partPoles has no point be a pole of more than a quarter where it can be helped: with two quarters missing only two faces would
+// meet there, and with four none. The others go to points beside it. It changes steps and poles.
+export function partPoles(on, steps, poles) {
+  for (let i = 0; i < on.count; i++) {
+    if (!(poles[i] > 1)) continue
+    const many = on.spokes(i)
+    const free = []
+    for (let k = 0; k < many; k++) {
+      const e = on.round[k]
+      const j = on.corners[next(e)]
+      if (!on.line[e] && !poles[j] && !on.isRim(j)) free.push(e)
+    }
+    const goes = Math.min(poles[i] - 1, free.length)
+    for (let k = 0; k < goes; k++) {
+      // Spread evenly round it.
+      const e = free[Math.floor((k * free.length) / goes)]
+      steps[on.across[e]]++
+      steps[e]--
+      poles[i]--
+      poles[on.corners[next(e)]]++
+    }
+  }
+}
+
+// openCorners sees to the corners where two lines meet at less than half a right angle, as at the point of a wedge: each needs a
+// quarter of its own there, or no face would have room between them. It is taken from a pole further in, where the two are
+// a face apart. size(f) is how long an edge of the light mesh is. It changes steps and poles.
+export function openCorners(on, { turn, ways, steps, poles, size }) {
+  const { corners, across, points: p } = on
+  const from = (i, j) => [0, 1, 2].map((k) => p[j * 3 + k] - p[i * 3 + k])
+  // go has a quarter go along an edge, from where it begins to where it ends.
+  const go = (e) => {
+    steps[e]--
+    steps[across[e]]++
+    poles[corners[e]]--
+    poles[corners[next(e)]]++
+  }
+  const quarter = Math.PI / 2
+  for (let i = 0; i < on.count; i++) {
+    const many = on.spokes(i)
+    const spokes = Array.from(on.round.subarray(0, many))
+    const isRim = on.isRim(i)
+    const starts = spokes.flatMap((e, k) => (on.line[e] ? [k] : []))
+    if (starts.length + (isRim ? 1 : 0) < 2) continue
+    for (const first of starts) {
+      // From one line to the next, counter-clockwise.
+      let [k, wide, sum] = [first, 0, 0]
+      const between = []
+      for (;;) {
+        const e = spokes[k % many]
+        wide += Math.acos(Math.max(-1, Math.min(1, cosAt(on, e))))
+        if (on.line[back(e)]) break
+        sum += steps[back(e)]
+        k++
+        if (k >= first + many) break
+        between.push(spokes[k % many])
+      }
+      if (wide > quarter / 2 || !between.length) continue
+      const [e, last] = [spokes[first], back(spokes[k % many])]
+      const has = Math.round((ways[last] + Math.PI - turn[faceOf(last)]) / quarter) + sum - Math.round((ways[e] - turn[faceOf(e)]) / quarter)
+      if ((((has % 4) + 4) & 3) !== 0) continue
+      let to = between[between.length >> 1]
+      if (on.isRim(corners[next(to)])) continue
+      const way = from(i, corners[next(to)])
+      go(to)
+      for (let step = 0; step < 40; step++) {
+        const j = corners[next(to)]
+        const far = Math.hypot(...from(i, j))
+        if (2 * far * Math.tan(wide / 2) > size(faceOf(to)) * 1.5) break
+        let [best, much] = [-1, 0.5]
+        for (let n = 0, all = on.spokes(j); n < all; n++) {
+          const own = on.round[n]
+          const l = corners[next(own)]
+          const v = from(j, l)
+          const along = (v[0] * way[0] + v[1] * way[1] + v[2] * way[2]) / (Math.hypot(...v) * Math.hypot(...way))
+          if (along > much && !on.isRim(l) && !poles[l] && !on.line[own] && !isLined(on, l)) [best, much] = [own, along]
+        }
+        if (best < 0) break
+        go((to = best))
+      }
+    }
+  }
+}
+
+function isLined(on, i) {
+  const many = on.spokes(i)
+  for (let k = 0; k < many; k++) if (on.line[on.round[k]] || on.line[back(on.round[k])]) return true
+  return false
 }
 
 // polesOf gives for each point within the surface how many quarters are missing round it: 1 where three faces meet, -1 where

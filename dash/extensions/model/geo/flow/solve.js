@@ -30,6 +30,67 @@ export class Sums {
     this.numbers[k] = n
   }
 
+  // nearer solves it step by step from a guess, for one in which what stands in the middle counts for much: a few steps do then.
+  nearer() {
+    const { size: n, many, rows, columns, numbers } = this
+    const middle = new Float64Array(n)
+    const start = new Int32Array(n + 1)
+    for (let k = 0; k < many; k++) {
+      if (rows[k] === columns[k]) middle[rows[k]] += numbers[k]
+      else {
+        start[rows[k] + 1]++
+        start[columns[k] + 1]++
+      }
+    }
+    for (let i = 0; i < n; i++) start[i + 1] += start[i]
+    const fill = start.slice()
+    const [at, much] = [new Int32Array(start[n]), new Float64Array(start[n])]
+    for (let k = 0; k < many; k++) {
+      const [i, j] = [rows[k], columns[k]]
+      if (i === j) continue
+      at[fill[i]] = j
+      much[fill[i]++] = numbers[k]
+      at[fill[j]] = i
+      much[fill[j]++] = numbers[k]
+    }
+    const by = (x, out) => {
+      for (let i = 0; i < n; i++) {
+        let sum = middle[i] * x[i]
+        for (let p = start[i]; p < start[i + 1]; p++) sum += much[p] * x[at[p]]
+        out[i] = sum
+      }
+      return out
+    }
+    return (right, guess) => {
+      const x = Float64Array.from(guess)
+      const way = new Float64Array(n)
+      const moved = new Float64Array(n)
+      const left = by(x, new Float64Array(n))
+      let [was, first] = [0, 0]
+      for (let i = 0; i < n; i++) {
+        left[i] = right[i] - left[i]
+        first += (right[i] * right[i]) / middle[i]
+      }
+      for (let step = 0; step < 200; step++) {
+        let now = 0
+        for (let i = 0; i < n; i++) now += (left[i] * left[i]) / middle[i]
+        if (now <= first * 1e-12) break
+        const share = step ? now / was : 0
+        for (let i = 0; i < n; i++) way[i] = left[i] / middle[i] + way[i] * share
+        by(way, moved)
+        let bend = 0
+        for (let i = 0; i < n; i++) bend += way[i] * moved[i]
+        const far = now / bend
+        for (let i = 0; i < n; i++) {
+          x[i] += way[i] * far
+          left[i] -= moved[i] * far
+        }
+        was = now
+      }
+      return x
+    }
+  }
+
   // solver is what solves it. places says where the unknowns lie, three numbers for each group of `wide` that follow one another.
   solver(places, wide = 1) {
     return new Solver(this, places, wide)

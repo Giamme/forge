@@ -1,15 +1,17 @@
 // settle.js: lays the points of a light mesh on the dense surface that it is of, evenly: each goes between those beside it,
 // over the surface. One on a line goes along that line only, and where lines meet or have a corner it stays.
-import { RAD } from '../vec.js'
+import { distance, dot, RAD, sub, unit } from '../vec.js'
 
 const ROUNDS = 6
 const PART = 0.5 // of the way that a point goes at a time
 const TURNS = 40 // degrees by which a line turns where it has a corner
+const BENT = 50 // degrees by which a drawn line turns within a face and a half, where it is to have a point of the mesh
 
 // Curves are the lines as they lie on the dense surface: for each number of a line the pieces that it is of, six numbers each.
 export class Curves {
   constructor() {
     this.pieces = new Map()
+    this.lines = new Map() // those that somebody drew, whole
   }
 
   add(which, a, b) {
@@ -18,7 +20,38 @@ export class Curves {
   }
 
   line(which, { points, closed }) {
+    if (!this.lines.has(which)) this.lines.set(which, [])
+    this.lines.get(which).push({ points, closed })
     points.forEach((p, i) => (i || closed) && this.add(which, points[(i + points.length - 1) % points.length], p))
+  }
+
+  // bends are the places where a drawn line turns most, for faces that are so long: without a point there its corner would be cut off.
+  bends(which, long) {
+    return (this.lines.get(which) ?? []).flatMap(({ points, closed }) => {
+      const count = points.length
+      const far = [0]
+      for (let i = 1; i <= count; i++) far.push(far[i - 1] + distance(points[i - 1], points[i % count]))
+      const all = closed ? far[count] : far[count - 1]
+      // The place so far along it, and how far two of them are apart on it.
+      const placeAt = (t) => {
+        const own = closed ? ((t % all) + all) % all : t
+        let i = 1
+        while (i < count - (closed ? 0 : 1) && far[i] < own) i++
+        const part = (own - far[i - 1]) / (far[i] - far[i - 1] || 1)
+        return points[i - 1].map((n, k) => n + (points[i % count][k] - n) * part)
+      }
+      const apart = (i, j) => (closed ? Math.min(Math.abs(far[i] - far[j]), all - Math.abs(far[i] - far[j])) : Math.abs(far[i] - far[j]))
+      const wide = long * 0.75
+      const found = []
+      for (let i = 0; i < count; i++) {
+        if (!closed && (far[i] < wide || all - far[i] < wide)) continue
+        const turn = Math.acos(Math.max(-1, Math.min(1, dot(unit(sub(points[i], placeAt(far[i] - wide))), unit(sub(placeAt(far[i] + wide), points[i]))))))
+        if (turn > BENT * RAD) found.push([turn, i])
+      }
+      const out = []
+      for (const [, i] of found.sort(([s, i], [t, j]) => t - s || i - j)) if (out.every((j) => apart(i, j) > long)) out.push(i)
+      return out.map((i) => points[i])
+    })
   }
 
   // near is the place of a line that is nearest to another, or null where there is no such line.
@@ -70,8 +103,9 @@ export function settle({ points, faces, lines }, { ground, curves, rough = [], r
     const [u, v] = [at(i).map((n, k) => n - at(a)[k]), at(b).map((n, k) => n - at(i)[k])]
     return u[0] * v[0] + u[1] * v[1] + u[2] * v[2] < cos * Math.hypot(...u) * Math.hypot(...v)
   }
-  // Which line a point goes along: 0 for one that goes freely, -1 for one that stays.
-  const which = on.map((list, i) => (!list.length ? 0 : list.length !== 2 || list[0][1] !== list[1][1] || bent(list[0][0], i, list[1][0]) ? -1 : list[0][1]))
+  // Which line a point goes along: 0 for one that goes freely, -1 for one that stays. Where a drawn line has its corners is
+  // known from the line.
+  const which = on.map((list, i) => (!list.length ? 0 : list.length !== 2 || list[0][1] !== list[1][1] || (!curves.lines.has(list[0][1]) && bent(list[0][0], i, list[1][0])) ? -1 : list[0][1]))
   // Each is laid on what it belongs to first: one where lines meet to the first of them.
   const lay = (i, p) => {
     const line = which[i] > 0 ? which[i] : (on[i][0]?.[1] ?? 0)
@@ -79,6 +113,21 @@ export function settle({ points, faces, lines }, { ground, curves, rough = [], r
     return rough.includes(line) ? ground.near(to).at : to
   }
   for (let i = 0; i < count; i++) put(i, which[i] ? lay(i, at(i)) : ground.near(at(i)).at)
+  // Where a drawn line bends the nearest point on it goes, and stays.
+  for (const line of new Set(which.filter((one) => one > 0))) {
+    const own = lines.filter((one) => one[2] === line)
+    const long = own.reduce((sum, [a, b]) => sum + distance(at(a), at(b)), 0) / own.length
+    for (const place of curves.bends(line, long)) {
+      let [best, least] = [-1, long]
+      which.forEach((one, i) => {
+        const far = one === line ? distance(at(i), place) : Infinity
+        if (far < least) [best, least] = [i, far]
+      })
+      if (best < 0) continue
+      put(best, place)
+      which[best] = -1
+    }
+  }
   const rims = new Set()
   for (const [key, many] of edges) if (many === 1) rims.add(key % count).add(Math.floor(key / count))
   for (let round = 0; round < rounds; round++) {
