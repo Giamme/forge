@@ -5,8 +5,8 @@
 //
 //   walled(state, list, print, { off, row, skins, place, most })
 //     list       the points about which it looks
-//     print      { sides, isFine(a, b, g), far(i, g), between(a, b, t, g) }: for each side of a mirror whether there is much in the picture
-//                between two points, how far a point goes, and how far one would that lies a part t of the way from one to another
+//     print      { isFine(a, b), far(i), between(a, b, t) }: whether there is much in the picture between two points, how far a point goes, and
+//                how far one would that lies a part t of the way from one to another
 //     off        how far the picture may be from an edge, in metres,
 //     row        and how far apart two rows are
 //   gives the points that it has touched, as fit does
@@ -49,7 +49,7 @@ export function walled(state, list, print, { off, row, skins, place, most }) {
 class Walls extends Work {
   constructor(state, print, { off, row, skins, place }) {
     super(state, place, skins)
-    Object.assign(this, { print, off, row, side: 0, part: 0.5 })
+    Object.assign(this, { print, off, row, at: 0.5 })
   }
 
   long(a, b) {
@@ -66,14 +66,21 @@ class Walls extends Work {
   // turns has an edge go the other way through its two faces where the points across from it already stand as they should, and
   // answers whether it did: that needs no other point.
   turns(a, b, touched, stands) {
-    const { on } = this
+    const images = this.images(a, b)
+    if (images.some((one) => !one || !this.canTurn(...one, stands))) return false
+    this.together(a, b, (p, q) => this.turn(p, q, touched))
+    return true
+  }
+
+  canTurn(a, b, stands) {
+    const { on, axes } = this
     const [c, d] = [on.edgeAt(a, b), on.edgeAt(b, a)]
     if (c < 0 || d < 0 || on.sides[on.owner[c]] !== 3 || on.sides[on.owner[d]] !== 3) return false
     const [y, z] = [on.corners[on.before(c)], on.corners[on.before(d)]]
     if (y === z || !stands(a, b, y, z) || on.edgeAt(y, z) >= 0 || on.edgeAt(z, y) >= 0 || this.border(c, d)) return false
-    if (this.axes.length || !this.isWhole(this.skins[1][0](), a, b, y, z)) return false
-    this.turn(a, b, touched)
-    return true
+    // The middle of a body that mirrors itself stays an edge.
+    if (axes.some((axis) => on.twin(axis, a) === a && on.twin(axis, b) === b)) return false
+    return this.isWhole(this.skins[1][0](), a, b, y, z)
   }
 
   // isTaken says whether one of the points across from an edge stands where that is to be cut: of two edges side by side that both come
@@ -105,34 +112,28 @@ class Walls extends Work {
   }
 
   // leaves is how far the picture is from an edge at the most: square to it, as one that goes up steeply is near to all beside it. It
-  // keeps by which side of a mirror that is, and where.
+  // keeps where that is.
   leaves(a, b, far) {
     const { print } = this
+    if (this.along(a, b) < this.off * CLOSE || !print.isFine(a, b)) return 0
+    const [one, two] = [print.far(a), print.far(b)]
     let out = 0
-    if (this.along(a, b) < this.off * CLOSE) return 0
-    for (let g = 0; g < print.sides; g++) {
-      if (!print.isFine(a, b, g)) continue
-      const [one, two] = [print.far(a, g), print.far(b, g)]
-      const flat = Math.sqrt(Math.max(0, 1 - ((one - two) / far) ** 2))
-      for (let n = 1; n < LOOKS; n++) {
-        const by = Math.abs(print.between(a, b, n / LOOKS, g) - one - ((two - one) * n) / LOOKS) * flat
-        if (by <= out) continue
-        out = by
-        this.side = g
-        this.at = n / LOOKS
-      }
+    for (let n = 1; n < LOOKS; n++) {
+      const by = Math.abs(print.between(a, b, n / LOOKS) - one - ((two - one) * n) / LOOKS)
+      if (by <= out) continue
+      out = by
+      this.at = n / LOOKS
     }
-    return out
+    return out * Math.sqrt(Math.max(0, 1 - ((one - two) / far) ** 2))
   }
 
   // bend is the part of an edge where it is furthest from the picture.
   bend(a, b) {
     const { print } = this
     this.leaves(a, b, this.long(a, b))
-    const { side: g, at } = this
-    const [one, two] = [print.far(a, g), print.far(b, g)]
-    const by = (t) => Math.abs(print.between(a, b, t, g) - one - (two - one) * t)
-    let [from, end] = [at - 1 / LOOKS, at + 1 / LOOKS]
+    const [one, two] = [print.far(a), print.far(b)]
+    const by = (t) => Math.abs(print.between(a, b, t) - one - (two - one) * t)
+    let [from, end] = [this.at - 1 / LOOKS, this.at + 1 / LOOKS]
     for (let n = 0; n < CUTS; n++) {
       const third = (end - from) / 3
       if (by(from + third) < by(end - third)) from += third
@@ -144,43 +145,31 @@ class Walls extends Work {
   // ---- rows
 
   get rows() {
+    const { far } = this.print
     return {
-      much: (a, b, far) => (this.rowIn(a, b) === null ? 0 : far),
-      holds: (a, b, y, z) => {
-        const g = this.steepest(y, z)
-        if (g < 0) return this.bends.holds(a, b, y, z)
-        const [one, two, low, high] = [a, b, y, z].map((i) => this.print.far(i, g))
-        return (Math.abs(one - two) > this.row * NEAR || (low - one) * (high - one) >= 0) && this.bends.holds(a, b, y, z)
-      },
+      much: (a, b, long) => (this.rowIn(a, b) === null ? 0 : long),
+      // An edge along a row is not turned to go up across it.
+      holds: (a, b, y, z) => (!this.isWall(y, z) || Math.abs(far(a) - far(b)) > this.row * NEAR || (far(y) - far(a)) * (far(z) - far(a)) >= 0) && this.bends.holds(a, b, y, z),
       stands: (a, b, y, z) => {
         const to = this.rowIn(a, b)
-        return [y, z].every((i) => Math.abs(this.print.far(i, this.side) - to) < this.row * NEAR)
+        return [y, z].every((i) => Math.abs(far(i) - to) < this.row * NEAR)
       },
       part: (a, b) => this.reach(a, b, this.rowIn(a, b)),
     }
   }
 
-  // steepest is by which side of a mirror an edge goes up a wall, or -1 for one that does not.
-  steepest(a, b) {
-    const { print } = this
-    let [out, most] = [-1, 0]
-    for (let g = 0; g < print.sides; g++) {
-      const up = Math.abs(print.far(a, g) - print.far(b, g))
-      if (up > most) [out, most] = [g, up]
-    }
-    if (out < 0) return -1
+  // isWall says whether an edge goes up a wall.
+  isWall(a, b) {
     const flat = this.along(a, b)
-    return most > flat * STEEP && flat > this.off * CLOSE ? out : -1
+    return flat > this.off * CLOSE && Math.abs(this.print.far(a) - this.print.far(b)) > flat * STEEP
   }
 
   // rowIn is the height of a row that lies between the ends of an edge, or null: of several that which is the half of the most, so
   // that all edges of a wall are cut in the same order.
   rowIn(a, b) {
+    if (!this.isWall(a, b)) return null
     const { print, row } = this
-    const g = this.steepest(a, b)
-    if (g < 0) return null
-    this.side = g
-    const [one, two] = [print.far(a, g) / row, print.far(b, g) / row]
+    const [one, two] = [print.far(a) / row, print.far(b) / row]
     const [from, end] = [Math.ceil(Math.min(one, two) + NEAR), Math.floor(Math.max(one, two) - NEAR)]
     if (from > end) return null
     for (let size = 2 ** Math.ceil(Math.log2(Math.max(Math.abs(from), Math.abs(end), 1))); size > 1; size /= 2) {
@@ -192,12 +181,12 @@ class Walls extends Work {
 
   // reach is how far from a to b the picture comes to a height.
   reach(a, b, to) {
-    const { print, side: g } = this
-    const isUp = print.far(b, g) > print.far(a, g)
+    const { print } = this
+    const isUp = print.far(b) > print.far(a)
     let [from, end] = [0, 1]
     for (let n = 0; n < CUTS; n++) {
       const middle = (from + end) / 2
-      if (print.between(a, b, middle, g) < to === isUp) from = middle
+      if (print.between(a, b, middle) < to === isUp) from = middle
       else end = middle
     }
     return this.inside((from + end) / 2, a, b)

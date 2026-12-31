@@ -19,6 +19,7 @@ const RIM = 0.03 // of its shorter side: how far from its rim a print is all the
 const OFF = 0.13 // of the shortest edge: how far the picture may be from the mesh where it goes up steeply,
 const ROW = 1.3 // and how far apart the rows of points on a wall are at the least;
 const ROWS = 10 // as many of them it has at the most
+const COARSER = 1.7 // times as coarse as the shortest edge: where the picture asks for no more than that it has no walls
 const WALL = 3.5 // triangles of a row for each edge that it is long
 const BLUR = 0.5 // of the shortest edge: what of the picture is smaller than that is evened out
 const MOST = 3000 // prints of one stroke
@@ -47,7 +48,7 @@ export class Stamp {
     const { state, signs } = live
     // Of each point, for each side that it is mirrored to: where it lies on the print, and where the form beneath looks.
     state.layers.set('spots', { wide: 2 * signs.length, data: new Float64Array(state.gone.length * 2 * signs.length).fill(FAR) })
-    state.layers.set('fars', { wide: signs.length, data: new Float64Array(state.gone.length * signs.length) }) // and how far it goes there
+    state.layers.set('fars', { wide: 1, data: new Float64Array(state.gone.length) }) // how far a print has it go
     state.layers.set('ways', { wide: 3 * signs.length, data: new Float64Array(state.gone.length * 3 * signs.length) })
   }
 
@@ -137,23 +138,33 @@ export class Stamp {
 
   // steep is the print as walls.js asks for it.
   steep(print) {
-    const { layers } = this.live.state
-    const { least, wide } = print
-    const many = this.live.signs.length
+    const { live, relief } = this
+    const { layers } = live.state
+    const { hits, least, wide } = print
+    const all = live.signs.length
+    const between = (a, b, t, g) => {
+      const { data } = layers.get('spots')
+      const [i, j] = [(a * all + g) * 2, (b * all + g) * 2]
+      for (let k = 0; k < 2; k++) SPOT[k] = data[i + k] * (1 - t) + data[j + k] * t
+    }
     return {
-      sides: print.hits.length,
-      isFine: (a, b, g) => {
-        const spots = layers.get('spots').data
-        const [i, j] = [(a * many + g) * 2, (b * many + g) * 2]
-        const [u, v] = [(spots[i] + spots[j]) / 2, (spots[i + 1] + spots[j + 1]) / 2]
-        return u > 0 && u < 1 && v > 0 && v < 1 && this.relief.farAt(u, v, 0) * wide < least * 1.7
+      isFine: (a, b) => {
+        for (let g = 0; g < hits.length; g++) {
+          between(a, b, 0.5, g)
+          if (SPOT[0] > 0 && SPOT[0] < 1 && SPOT[1] > 0 && SPOT[1] < 1 && relief.farAt(SPOT[0], SPOT[1], 0) * wide < least * COARSER) return true
+        }
+        return false
       },
-      far: (i, g) => layers.get('fars').data[i * many + g],
-      between: (a, b, t, g) => {
-        const spots = layers.get('spots').data
-        const [i, j] = [(a * many + g) * 2, (b * many + g) * 2]
+      far: (i) => layers.get('fars').data[i],
+      between: (a, b, t) => {
+        let out = 0
+        for (let g = 0; g < hits.length; g++) {
+          between(a, b, t, g)
+          const far = this.farOf(print, SPOT[0], SPOT[1])
+          if (Math.abs(far) > Math.abs(out)) out = far
+        }
         const mask = layers.get('mask')?.data
-        return this.farOf(print, spots[i] * (1 - t) + spots[j] * t, spots[i + 1] * (1 - t) + spots[j + 1] * t) * (mask ? mask[a] * (1 - t) + mask[b] * t : 1)
+        return mask ? out * (mask[a] * (1 - t) + mask[b] * t) : out
       },
     }
   }
@@ -212,19 +223,20 @@ export class Stamp {
   }
 
   // goes writes which way a print has a point go, all of that way, and answers how far: of the sides of a mirror the one that goes furthest.
-  goes({ hits }, i) {
+  goes(print, i) {
     const { live } = this
-    const [ways, fars] = ['ways', 'fars'].map(live.layer)
+    const [spots, ways, fars, mask] = ['spots', 'ways', 'fars', 'mask'].map(live.layer)
     const all = live.signs.length
-    let most = 0
-    for (let g = 0; g < hits.length; g++) {
-      const far = fars[i * all + g]
-      if (Math.abs(far) <= Math.abs(most)) continue
-      most = far
-      const o = (i * all + g) * 3
-      const size = live.way ? 1 : Math.sqrt(ways[o] ** 2 + ways[o + 1] ** 2 + ways[o + 2] ** 2) || 1
-      for (let k = 0; k < 3; k++) GOES[k] = ((live.way ? live.way[k] * hits[g].sign[k] : ways[o + k]) / size) * far
+    let [most, side] = [0, 0]
+    for (let g = 0; g < print.hits.length; g++) {
+      const far = this.farOf(print, spots[(i * all + g) * 2], spots[(i * all + g) * 2 + 1])
+      if (Math.abs(far) > Math.abs(most)) [most, side] = [far, g]
     }
+    if (mask) most *= mask[i]
+    fars[i] = most
+    const o = (i * all + side) * 3
+    const size = live.way ? 1 : Math.sqrt(ways[o] ** 2 + ways[o + 1] ** 2 + ways[o + 2] ** 2) || 1
+    for (let k = 0; k < 3; k++) GOES[k] = ((live.way ? live.way[k] * print.hits[side].sign[k] : ways[o + k]) / size) * most
     return Math.abs(most)
   }
 
@@ -232,9 +244,7 @@ export class Stamp {
   put(print, i) {
     const { live } = this
     const { points } = live.state
-    const [was, most, sum, way, spots, fars, mask] = ['was', 'most', 'sum', 'way', 'spots', 'fars', 'mask'].map(live.layer)
-    const all = live.signs.length
-    for (let g = 0; g < print.hits.length; g++) fars[i * all + g] = this.farOf(print, spots[(i * all + g) * 2], spots[(i * all + g) * 2 + 1]) * (mask ? mask[i] : 1)
+    const [was, most, sum, way] = ['was', 'most', 'sum', 'way'].map(live.layer)
     const isHigher = this.goes(print, i) > Math.max(sum[i], 1e-9)
     const part = !isHigher && sum[i] ? most[i] / sum[i] : 0
     for (let k = 0; k < 3; k++) points[i * 3 + k] = was[i * 3 + k] + (isHigher ? GOES[k] : way[i * 3 + k] * part)
@@ -252,7 +262,7 @@ export class Stamp {
       if (state.gone[i]) continue
       const far = this.goes(print, i)
       spots.fill(FAR, i * all, i * all + all)
-      fars.fill(0, i * live.signs.length, (i + 1) * live.signs.length)
+      fars[i] = 0
       if (!(far > 1e-9) || far <= sum[i]) continue
       if (!known.has(i)) live.list.push(i)
       most[i] = sum[i] = far
@@ -265,6 +275,7 @@ export class Stamp {
 }
 
 const GOES = new Float64Array(3)
+const SPOT = new Float64Array(2)
 
 // scattered is how far off the surface a print may be meant: one that is thrown beside its path may come down beyond an edge.
 const scattered = ({ scatter }, r) => r * (1 + scatter)
