@@ -57,7 +57,7 @@ export function pairsOf(scene, names) {
 // ---- making one
 
 const LEAST = CHANGES.lighter.fields.triangles.of
-const ENDS = /[\s_-]*\b(high[\s_-]?poly|high|hi|sculpt|hp)$/i
+const ENDS = /[\s_-]+(high[\s_-]?poly|high|hi|sculpt|hp)$/i
 
 // lightName is what the light version of an object is called when nobody says it: as that without "high" at its end, or with
 // "light" there.

@@ -201,7 +201,7 @@ export function check(scene, builder, missing = []) {
 // ---- high-poly bodies and their light versions
 
 // sculptSay is what there is to know of one that was worked on by brushes, or has a mesh made for them: it may be meant so.
-const sculptSay = (scene, names) => (names.some((name) => find(scene, name).object.modifiers?.some(({ kind }) => ['sculpt', 'remesh'].includes(CHANGES[kind].group))) ? ' One that is there to be baked from says high true, and light makes the version for the game.' : '')
+const sculptSay = (scene, names) => (names.some((name) => (({ looksOf, modifiers = [] }) => !looksOf && modifiers.some(({ kind }) => ['sculpt', 'remesh'].includes(CHANGES[kind].group)))(find(scene, name).object)) ? ' One that is there to be baked from says high true, and light makes the version for the game.' : '')
 
 // coveredBy says whether a high-poly body has a light version that shows as well.
 const coveredBy = (scene, pairs, name) => pairs.some(({ object, of }) => !object.hidden && of.some((one) => one === name || find(scene, name).path.some((up) => up.name === one)))
