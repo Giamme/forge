@@ -167,6 +167,134 @@ export function layerTools({ desk, seen, taken, tell, known, nothing, called }, 
   const PLACED_AT = { project: 'of this project', mine: 'the user’s own', ready: 'ready' }
   const lineSay = (own) => `- ${own.name} (${PLACED_AT[own.place]})${own.about ? `: ${own.about}` : ''}${own.wrong ? `; cannot be used: ${own.wrong}` : own.parameters.length ? `; turns ${turnsSay(own.thing, own.kind === 'material' ? MATERIAL : undefined)}` : ''}`
 
+  // ---- what can be done with the shelf, a function each. They take what the tool was called with, the bench and the shelf.
+
+  const namedOf = ({ shelf, name, kind }) => {
+    if (!name) throw new Error('name says which one: list has them all')
+    return shelf.find(name, kind ?? null)
+  }
+  const pictureOf = async ({ bench, look }, own, values) => {
+    if (!look || !bench.painter) return null
+    const scene = sampled(own, values)
+    await bench.seen(scene)
+    const flat = ['tip', 'stencil'].includes(own.kind)
+    return taken(bench, scene, [{ caption: own.name, view: flat ? { turn: 0, lift: 0 } : { turn: 16, lift: 24 }, fit: ['Sample'] }], { fit: ['Sample'], only: true })
+  }
+  const TURNS = ['material', 'mask'] // the kinds that have parameters
+
+  // turnedOn turns the parameters of a material, or of a group of layers, or lets it go from the shelf.
+  async function turnedOn(input) {
+    const { does, bench, model, material, object, layer, turn, look } = input
+    if (does === 'turn' && !turn) throw new Error('turn says what: { "Wear": 0.7 }')
+    const doc = await bench.doc(model)
+    const of = stackOn(bench, doc.scene, { material, object })
+    const whole = Boolean(of.look) && layer === undefined && !of.user?.layer
+    const change = (own, table) => (does === 'turn' ? turned(own, turn, table) : letGo(own))
+    const itsPath = (scene) => {
+      const layers = of.layers(scene)
+      const path = layerOf(of, layers, layer)
+      if (at(layers, path).kind !== 'group') throw new Error(`layer ${saidOf(path)} (${titleOf(at(layers, path))}) has no parameters: a material has, and a group from the shelf; the tool mask turns those of a mask`)
+      return path
+    }
+    const done = await bench.change(doc, does === 'turn' ? `Turn ${Object.keys(turn).join(', ')} of ${of.look ?? of.object}` : `Let ${of.look ?? of.object} go`, (scene) => {
+      if (whole) {
+        const next = change(scene.materials[of.look], MATERIAL)
+        return same(next, scene.materials[of.look]) ? scene : edit.withLook(scene, of.look, next)
+      }
+      const [layers, path] = [of.layers(scene), itsPath(scene)]
+      const next = stack.change(layers, path, { from: null, parameters: null, ...change(at(layers, path)) }).layers
+      return same(next, layers) ? scene : of.write(scene, next)
+    }, { names: () => (of.object ? [of.object] : []) }) // prettier-ignore
+    const now = whole ? doc.scene.materials[of.look] : at(of.layers(doc.scene), itsPath(doc.scene))
+    return told(bench, doc, done, of, { head: [does === 'turn' ? `Its parameters: ${turnsSay(now, whole ? MATERIAL : undefined)}.` : 'It says no more where it came from, and has no parameters: its layers are its own.'], look })
+  }
+
+  // givenTo makes objects of a material of the shelf, laidOver puts it as a group of layers over what is there.
+  async function givenTo(users, own, { bench, doc, turn, look }) {
+    let label = own.name
+    const done = await bench.change(doc, `${own.name} on ${called(users)}`, (scene) => {
+      const its = materialFrom(own, turn)
+      // One of that name may be there and be something else by now.
+      for (let i = 2; scene.materials[label] && !same(scene.materials[label], its); i++) label = `${own.name} ${i}`
+      return edit.paint(scene.materials[label] ? scene : edit.withLook(scene, label, its), users, label)
+    }, { names: () => users }) // prettier-ignore
+    return told(bench, doc, done, stackOn(bench, doc.scene, { material: label }), { head: [`Material ${lookSay(doc.scene, label)}`], look })
+  }
+  async function laidOver(own, { bench, doc, material, object, turn, look }) {
+    const of = stackOn(bench, doc.scene, { material, object })
+    const { layer: group, lost } = layerFrom(own, turn)
+    const done = await bench.change(doc, `${own.name} over ${of.look ?? of.object}`, (scene) => of.write(scene, stack.put(of.layers(scene), readPaint({ layers: [group] }).layers).layers), { names: () => (of.object ? [of.object] : []) })
+    return told(bench, doc, done, of, { head: [`${own.name} lies over it as one group, all over until it gets a mask.`, ...(lost.length ? [`Not in it, as it is of a whole material: ${lost.join(', ')}.`] : [])], look })
+  }
+
+  const SHELVING = {
+    list({ shelf, kind, find: words }) {
+      const has = (own) => !words || words.toLowerCase().split(/\s+/).some((word) => `${own.name} ${own.about} ${own.tags.join(' ')}`.toLowerCase().includes(word))
+      const out = (kind ? [kind] : Object.keys(KINDS)).flatMap((each) => {
+        const all = shelf.list(each).filter(has)
+        // Of everything at once only the names: of a kind alone, what each is and turns.
+        return all.length ? [`${KINDS[each].label}:`, ...(kind || words ? all.map(lineSay) : [`  ${listed(all.map((own) => own.name), 60)}`])] : []
+      })
+      return out.length ? [...out, ...(kind || words ? [] : ['kind or find tells more of some; do look shows one.'])].join('\n') : `The shelf has nothing ${words ? `for ${words}` : 'of that kind'}.`
+    },
+
+    async look(input) {
+      const own = namedOf(input)
+      return seen([lineSay(own), `kind ${own.kind}, id ${own.id}${own.tags.length ? `, tags ${own.tags.join(', ')}` : ''}. What it is:`, clip(JSON.stringify(own.thing), 6000)], await pictureOf(input, own, input.turn))
+    },
+
+    async save(input) {
+      const { bench, shelf, kind, name, model, material, object, layer, thing, parameters, about, tags, place, replace } = input
+      if (!kind || !name) throw new Error('save takes kind (material, mask, tip or stencil) and name')
+      if (parameters && !TURNS.includes(kind)) throw new Error(`a ${kind} has no parameters: materials and masks have`)
+      const scene = thing === undefined ? (await bench.doc(model, { reads: true })).scene : EMPTY
+      let value = thingFrom(bench, scene, kind, { material, object, layer, thing })
+      if (parameters) value = { ...(kind === 'mask' && (Array.isArray(value) || (value.by && value.by !== 'group')) ? { masks: value } : value), parameters }
+      const there = replace ? shelf.list(kind).find((own) => own.place === place && own.name.toLowerCase() === name.trim().toLowerCase()) : null
+      const { one: own } = await shelf.save(kind, { name, about: about ?? there?.about, tags: tags ?? there?.tags, thing: value }, { place, replace, by: bench.by })
+      bench.tell(`Keep ${own.name} on the shelf`, {})
+      // What it was made from is that thing of the shelf from now on, with its parameters.
+      const is = thing === undefined && kind !== 'stencil' ? await linked(bench, await bench.doc(model), own, { material, object, layer }) : null
+      const said = JSON.stringify(own.name)
+      const use = { material: `material ${said} gives it to any object, in any model${place === 'mine' ? ' of any project' : ''}`, mask: `the tool mask with mask ${said} puts it on a layer`, tip: `brush with tip ${said} paints with it`, stencil: `brush with stencil ${said} paints through it` }[kind]
+      const bare = TURNS.includes(kind) && !own.parameters.length
+      return seen([`${own.name} is on the shelf, ${PLACED_AT[place]}: ${use}.`, lineSay(own), ...(is ? [is] : []), ...(bare ? ['It turns nothing yet: save it again with replace and parameters { "Wear": { "sets": "Paint/mask/1/from" } }, and the user gets a slider for each.'] : [])], await pictureOf(input, own))
+    },
+
+    async remove(input) {
+      const { bench, shelf } = input
+      const own = namedOf(input)
+      await shelf.remove(own.id, { by: bench.by })
+      bench.tell(`Take ${own.name} off the shelf`, {})
+      return `${own.name} is off the shelf. Models that use it keep what they have. undo brings it back.`
+    },
+
+    async rename(input) {
+      const { bench, shelf, to, about, tags } = input
+      const own = namedOf(input)
+      const more = said_({ name: to, about, tags })
+      if (!Object.keys(more).length) throw new Error('rename takes to, its new name, or about, or tags')
+      const { one: next } = await shelf.rename(own.id, more, { by: bench.by })
+      bench.tell(`Rename ${own.name} on the shelf`, {})
+      return `It is there as:\n${lineSay(next)}`
+    },
+
+    async put(input) {
+      const { bench, model, material, object, objects } = input
+      const doc = await bench.doc(model)
+      const own = namedOf(input)
+      const said = JSON.stringify(own.name)
+      if (own.kind !== 'material') throw new Error({ mask: `a mask goes on a layer: the tool mask, with layer and mask ${said}`, tip: `a tip goes into the hand: the tool brush, with tip ${said}`, stencil: `a stencil goes before the brush: the tool brush, with stencil ${said}` }[own.kind])
+      const users = known(doc.scene, objects)
+      if (users.length) return givenTo(users, own, { ...input, doc })
+      if (material === undefined && object === undefined) throw new Error('put says where it goes: objects, which are made of it then; or material or object, over whose layers it goes as one group')
+      return laidOver(own, { ...input, doc })
+    },
+
+    turn: turnedOn,
+    free: turnedOn,
+  }
+
   return {
     layers({ model, material, object, do: does = 'list', at: said, to, into, name, look = true }, call) {
       return desk.on(call, async (bench) => {
@@ -225,35 +353,10 @@ export function layerTools({ desk, seen, taken, tell, known, nothing, called }, 
         const title = titleOf(at(of.layers(doc.scene), path))
         const done = !changes ? null : await bench.change(doc, `Mask of ${title}`, async (scene) => {
           const layers = of.layers(scene)
-          const was = listOf(at(layers, path).mask)
-          const numbered = (n) => {
-            if (!was[n - 1]) throw new Error(was.length ? `the layer ${title} has ${count(was.length, 'mask')}, 1 being the first, and no ${n}` : `the layer ${title} has no mask yet`)
-            return n - 1
-          }
           // Places on one body are told in the scene.
           const frame = of.object && frameOf(bench.space({ scene }), of.object)
           const into = (by, value) => (frame ? intoBody({ ...PLACED[by]?.fields, ...MASK }, value, frame) : value)
-          let masks = was
-          for (const { at: n, set } of other ?? []) masks = masks.with(numbered(n), Object.fromEntries(Object.entries({ ...masks[numbered(n)], ...into(set.by ?? was[n - 1].by, set) }).filter(([, value]) => value !== null)))
-          const gone = listOf(drop).map(numbered)
-          masks = masks.filter((_, i) => !gone.includes(i))
-          if (mask === null) masks = []
-          else if (mask !== undefined) {
-            const fresh = listOf(mask).map((own) => {
-              const named = typeof own === 'string' ? own : own.by === undefined ? own.from : null
-              if (named === null) return into(own.by, own)
-              if (typeof named !== 'string') throw new Error('a mask is the name of one on the shelf, or { "by", … }: guide textures has them')
-              if (PLACED[named] && !shelf.list('mask').some((one) => one.name.toLowerCase() === named.toLowerCase())) return { by: named }
-              return { ...maskFrom(shelf.find(named, 'mask'), own.turn), ...(typeof own === 'string' ? {} : without(own, 'from', 'turn')) }
-            })
-            masks = how === undefined || !masks.length ? fresh : [...masks, ...fresh.map((own) => ({ ...own, how: own.how ?? how }))]
-          }
-          if (turn) {
-            const names = Object.keys(turn)
-            const lost = names.filter((name) => !masks.some((own) => own.by === 'group' && parameterOf(own, name)))
-            if (lost.length) throw new Error(`no mask of ${title} has a parameter ${lost.join(', ')}: ${masks.flatMap((own) => (own.by === 'group' ? parametersOf(own).map(({ name }) => name) : [])).join(', ') || 'they have none'}`)
-            masks = masks.map((own) => (own.by === 'group' ? turned(own, Object.fromEntries(names.filter((name) => parameterOf(own, name)).map((name) => [name, turn[name]]))) : own))
-          }
+          const masks = masksAfter(listOf(at(layers, path).mask), { mask, how, turn, change: other, drop }, { shelf, title, into })
           const table = of.look ? MATERIAL.layers.common.mask : PAINTED.mask
           const read = masks.length ? readStrictly({ mask: table }, { mask: masks }).mask : null
           const next = stack.change(layers, path, { mask: read }).layers
@@ -341,117 +444,49 @@ export function layerTools({ desk, seen, taken, tell, known, nothing, called }, 
       })
     },
 
-    shelf({ do: does = 'list', kind, name, find: words, model, material, object, layer, objects = [], thing, turn, parameters, about, tags, to, place = 'project', replace = false, look = true }, call) {
+    shelf({ do: does = 'list', place = 'project', replace = false, look = true, objects = [], ...input }, call) {
       return desk.on(call, async (bench) => {
-        const shelf = await bench.smart()
-        const named = () => {
-          if (!name) throw new Error('name says which one: list has them all')
-          return shelf.find(name, kind ?? null)
-        }
-        const picture = async (own, values) => {
-          if (!look || !bench.painter) return null
-          const scene = sampled(own, values)
-          await bench.seen(scene)
-          const flat = ['tip', 'stencil'].includes(own.kind)
-          return taken(bench, scene, [{ caption: own.name, view: flat ? { turn: 0, lift: 0 } : { turn: 16, lift: 24 }, fit: ['Sample'] }], { fit: ['Sample'], only: true })
-        }
-
-        if (does === 'list') {
-          const has = (own) => !words || words.toLowerCase().split(/\s+/).some((word) => `${own.name} ${own.about} ${own.tags.join(' ')}`.toLowerCase().includes(word))
-          const out = (kind ? [kind] : Object.keys(KINDS)).flatMap((each) => {
-            const all = shelf.list(each).filter(has)
-            // Of everything at once only the names: of a kind alone, what each is and turns.
-            return all.length ? [`${KINDS[each].label}:`, ...(kind || words ? all.map(lineSay) : [`  ${listed(all.map((own) => own.name), 60)}`])] : []
-          })
-          return out.length ? [...out, ...(kind || words ? [] : ['kind or find tells more of some; do look shows one.'])].join('\n') : `The shelf has nothing ${words ? `for ${words}` : 'of that kind'}.`
-        }
-
-        if (does === 'look') {
-          const own = named()
-          return seen([lineSay(own), `kind ${own.kind}, id ${own.id}${own.tags.length ? `, tags ${own.tags.join(', ')}` : ''}. What it is:`, clip(JSON.stringify(own.thing), 6000)], await picture(own, turn))
-        }
-
-        if (does === 'save') {
-          if (!kind || !name) throw new Error('save takes kind (material, mask, tip or stencil) and name')
-          const scene = thing === undefined ? (await bench.doc(model, { reads: true })).scene : EMPTY
-          let value = thingFrom(bench, scene, kind, { material, object, layer, thing })
-          if (parameters && !['material', 'mask'].includes(kind)) throw new Error(`a ${kind} has no parameters: materials and masks have`)
-          if (parameters) value = { ...(kind === 'mask' && (Array.isArray(value) || (value.by && value.by !== 'group')) ? { masks: value } : value), parameters }
-          const there = replace ? shelf.list(kind).find((own) => own.place === place && own.name.toLowerCase() === name.trim().toLowerCase()) : null
-          const { one: own } = await shelf.save(kind, { name, about: about ?? there?.about, tags: tags ?? there?.tags, thing: value }, { place, replace, by: bench.by })
-          bench.tell(`Keep ${own.name} on the shelf`, {})
-          const said = JSON.stringify(own.name)
-          // What it was made from is that thing of the shelf from now on, with its parameters.
-          const is = thing === undefined && kind !== 'stencil' ? await linked(bench, await bench.doc(model), own, { material, object, layer }) : null
-          const use = { material: `material ${said} gives it to any object, in any model${place === 'mine' ? ' of any project' : ''}`, mask: `the tool mask with mask ${said} puts it on a layer`, tip: `brush with tip ${said} paints with it`, stencil: `brush with stencil ${said} paints through it` }[kind]
-          const bare = ['material', 'mask'].includes(kind) && !own.parameters.length
-          return seen([`${own.name} is on the shelf, ${PLACED_AT[place]}: ${use}.`, lineSay(own), ...(is ? [is] : []), ...(bare ? ['It turns nothing yet: save it again with replace and parameters { "Wear": { "sets": "Paint/mask/1/from" } }, and the user gets a slider for each.'] : [])], await picture(own))
-        }
-
-        if (does === 'remove') {
-          const own = named()
-          await shelf.remove(own.id, { by: bench.by })
-          bench.tell(`Take ${own.name} off the shelf`, {})
-          return `${own.name} is off the shelf. Models that use it keep what they have. undo brings it back.`
-        }
-        if (does === 'rename') {
-          const own = named()
-          const more = said_({ name: to, about, tags })
-          if (!Object.keys(more).length) throw new Error('rename takes to, its new name, or about, or tags')
-          const { one: next } = await shelf.rename(own.id, more, { by: bench.by })
-          bench.tell(`Rename ${own.name} on the shelf`, {})
-          return `It is there as:\n${lineSay(next)}`
-        }
-
-        // What is left is done to a model.
-        const doc = await bench.doc(model)
-        if (does === 'put') {
-          const own = named()
-          const said = JSON.stringify(own.name)
-          if (own.kind !== 'material') throw new Error({ mask: `a mask goes on a layer: the tool mask, with layer and mask ${said}`, tip: `a tip goes into the hand: the tool brush, with tip ${said}`, stencil: `a stencil goes before the brush: the tool brush, with stencil ${said}` }[own.kind])
-          const users = known(doc.scene, objects)
-          if (users.length) {
-            let label = own.name
-            const done = await bench.change(doc, `${own.name} on ${called(users)}`, (scene) => {
-              const its = materialFrom(own, turn)
-              // One of that name may be there and be something else by now.
-              for (let i = 2; scene.materials[label] && !same(scene.materials[label], its); i++) label = `${own.name} ${i}`
-              return edit.paint(scene.materials[label] ? scene : edit.withLook(scene, label, its), users, label)
-            }, { names: () => users }) // prettier-ignore
-            return told(bench, doc, done, stackOn(bench, doc.scene, { material: label }), { head: [`Material ${lookSay(doc.scene, label)}`], look })
-          }
-          if (material === undefined && object === undefined) throw new Error('put says where it goes: objects, which are made of it then; or material or object, over whose layers it goes as one group')
-          const of = stackOn(bench, doc.scene, { material, object })
-          const { layer: group, lost } = layerFrom(own, turn)
-          const done = await bench.change(doc, `${own.name} over ${of.look ?? of.object}`, (scene) => of.write(scene, stack.put(of.layers(scene), readPaint({ layers: [group] }).layers).layers), { names: () => (of.object ? [of.object] : []) })
-          return told(bench, doc, done, of, { head: [`${own.name} lies over it as one group, all over until it gets a mask.`, ...(lost.length ? [`Not in it, as it is of a whole material: ${lost.join(', ')}.`] : [])], look })
-        }
-
-        // turn and free are for a material, or for a group of layers, with parameters of its own.
-        if (does === 'turn' && !turn) throw new Error('turn says what: { "Wear": 0.7 }')
-        const of = stackOn(bench, doc.scene, { material, object })
-        const whole = Boolean(of.look) && layer === undefined && !of.user?.layer
-        const change = (own, table) => (does === 'turn' ? turned(own, turn, table) : letGo(own))
-        const itsPath = (scene) => {
-          const layers = of.layers(scene)
-          const path = layerOf(of, layers, layer)
-          if (at(layers, path).kind !== 'group') throw new Error(`layer ${saidOf(path)} (${titleOf(at(layers, path))}) has no parameters: a material has, and a group from the shelf; the tool mask turns those of a mask`)
-          return path
-        }
-        const done = await bench.change(doc, does === 'turn' ? `Turn ${Object.keys(turn).join(', ')} of ${of.look ?? of.object}` : `Let ${of.look ?? of.object} go`, (scene) => {
-          if (whole) {
-            const next = change(scene.materials[of.look], MATERIAL)
-            return same(next, scene.materials[of.look]) ? scene : edit.withLook(scene, of.look, next)
-          }
-          const [layers, path] = [of.layers(scene), itsPath(scene)]
-          const next = stack.change(layers, path, { from: null, parameters: null, ...change(at(layers, path)) }).layers
-          return same(next, layers) ? scene : of.write(scene, next)
-        }, { names: () => (of.object ? [of.object] : []) }) // prettier-ignore
-        const now = whole ? doc.scene.materials[of.look] : at(of.layers(doc.scene), itsPath(doc.scene))
-        return told(bench, doc, done, of, { head: [does === 'turn' ? `Its parameters: ${turnsSay(now, whole ? MATERIAL : undefined)}.` : 'It says no more where it came from, and has no parameters: its layers are its own.'], look })
+        const said = { does, bench, shelf: await bench.smart(), place, replace, look, objects, ...input }
+        return SHELVING[does](said)
       })
     },
   }
+}
+
+// masksAfter is the list of masks of a layer once some were changed, taken away, put on or turned. into has a place on a body
+// in the body's own frame.
+function masksAfter(was, { mask, how, turn, change: other, drop }, { shelf, title, into }) {
+  const numbered = (n) => {
+    if (!was[n - 1]) throw new Error(was.length ? `the layer ${title} has ${count(was.length, 'mask')}, 1 being the first, and no ${n}` : `the layer ${title} has no mask yet`)
+    return n - 1
+  }
+  let masks = was
+  for (const { at: n, set } of other ?? []) masks = masks.with(numbered(n), Object.fromEntries(Object.entries({ ...masks[numbered(n)], ...into(set.by ?? was[n - 1].by, set) }).filter(([, value]) => value !== null)))
+  const gone = listOf(drop).map(numbered)
+  masks = masks.filter((_, i) => !gone.includes(i))
+  if (mask === null) masks = []
+  else if (mask !== undefined) {
+    const fresh = listOf(mask).map((own) => maskSaid(own, shelf, into))
+    masks = how === undefined || !masks.length ? fresh : [...masks, ...fresh.map((own) => ({ ...own, how: own.how ?? how }))]
+  }
+  return turn ? masksTurned(masks, turn, title) : masks
+}
+
+// maskSaid is a mask as somebody says it: by the name of one on the shelf, by a kind alone, or whole.
+function maskSaid(own, shelf, into) {
+  const named = typeof own === 'string' ? own : own.by === undefined ? own.from : null
+  if (named === null) return into(own.by, own)
+  if (typeof named !== 'string') throw new Error('a mask is the name of one on the shelf, or { "by", … }: guide textures has them')
+  if (PLACED[named] && !shelf.list('mask').some((one) => one.name.toLowerCase() === named.toLowerCase())) return { by: named }
+  return { ...maskFrom(shelf.find(named, 'mask'), own.turn), ...(typeof own === 'string' ? {} : without(own, 'from', 'turn')) }
+}
+
+// masksTurned turns the parameters of those masks that have them.
+function masksTurned(masks, turn, title) {
+  const names = Object.keys(turn)
+  const lost = names.filter((name) => !masks.some((own) => own.by === 'group' && parameterOf(own, name)))
+  if (lost.length) throw new Error(`no mask of ${title} has a parameter ${lost.join(', ')}: ${masks.flatMap((own) => (own.by === 'group' ? parametersOf(own).map(({ name }) => name) : [])).join(', ') || 'they have none'}`)
+  return masks.map((own) => (own.by === 'group' ? turned(own, Object.fromEntries(names.filter((name) => parameterOf(own, name)).map((name) => [name, turn[name]]))) : own))
 }
 
 const tipped = (shelf, said) => (typeof said !== 'string' || STROKE.tip.fields.form.from.includes(said) ? said : tipFrom(shelf.find(said, 'tip')))
