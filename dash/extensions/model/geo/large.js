@@ -11,6 +11,10 @@
 // A surface that cools for a while loses what is small (`faired` in brush.js), but a fine mesh needs hundreds of rounds for a
 // wide size. Here points that lie together become one, and those again, until a few of them lie within the size; what is
 // smooth there is spread over all of them on the way back, which needs a handful of rounds, however fine the mesh is.
+//
+// A leg that is thinner than the size is not a detail of anything: smoothed like that it would be a needle, and what rides on a needle
+// is torn when that turns. So where hardly anything of the surface is left, the form is that of half the size, or of half of that:
+// what a brush keeps is never much wider than the part that it is on.
 import { between2 } from './vec.js'
 
 const WIDE = 0.17 // of the size: with edges as long as that nothing more is put together,
@@ -18,8 +22,96 @@ const FIRST = .45 // but once it is, where they are no longer than that to begin
 const FEW = 48 // points that are too few to put together
 const SPREAD = 8 // rounds that spread what is smooth over the points that it was found for
 const MOST = 16 // levels
+const HALVES = 5 // times that the size is halved for what is thin
+const [GONE, THERE] = [0.2, 0.45] // of its area is left where a form is none of a part any more, and where it is one
+const BIT = 0.02 // of a part that goes by another size is as good as nothing
+const ABOUT = 6 // rounds in which the area is told about a place, on the last level
 
 export function largeOf(state, size, list = null) {
+  const { at, levels } = smoothed(state, size, list)
+  if (!list) thicker(state, size, at, levels)
+  return { at, looks: looksOf(state, at, list) }
+}
+
+// thicker has the form of what is thinner than the size be that of a finer one, bit by bit.
+function thicker(state, size, at, levels) {
+  let left = leftOf(state, at, levels) // how much of a point goes by the finer sizes
+  for (let n = 1; n <= HALVES && left; n++) {
+    const finer = smoothed(state, size / 2 ** n)
+    for (let i = 0; i < state.count; i++) for (let k = i * 3; k < i * 3 + 3; k++) at[k] += (finer.at[k] - at[k]) * left[i]
+    const more = leftOf(state, finer.at, finer.levels)?.map((one, i) => one * left[i])
+    left = more?.some((one) => one > BIT) ? more : null
+  }
+}
+
+// leftOf says of each point how much of the part that it is on a form has lost, 0 to 1, or null where that is nothing anywhere.
+function leftOf(state, at, levels) {
+  const { count, faces, first, sides, corners, ground } = state
+  let [was, now] = [new Float64Array(count), new Float64Array(count)]
+  for (let f = 0; f < faces; f++) {
+    const o = first[f]
+    for (let n = 1; n < sides[f] - 1; n++) {
+      const [a, b, c] = [corners[o], corners[o + n], corners[o + n + 1]]
+      was[a] += areaOf(ground, a, b, c)
+      now[a] += areaOf(at, a, b, c)
+    }
+  }
+  for (const { owner, count: many } of levels.slice(1)) [was, now] = [was, now].map((list) => summed(list, owner, many))
+  const last = levels.at(-1)
+  for (let round = 0; round < ABOUT; round++) [was, now] = [was, now].map((list) => shared(last, list))
+  let lost = was.map((n, i) => {
+    const t = Math.min(1, Math.max(0, ((n > 0 ? now[i] / n : 1) - GONE) / (THERE - GONE)))
+    return 1 - t * t * (3 - 2 * t)
+  })
+  if (!lost.some((n) => n > BIT)) return null
+  // Back to the points, and evened out on the way: what goes by another size beside what does not has to go over into it.
+  for (let l = levels.length - 1; l >= 0; l--) {
+    for (let round = 0; round < SPREAD / 2; round++) lost = evened(levels[l], lost)
+    if (l) lost = Float64Array.from(levels[l].owner, (o) => lost[o])
+  }
+  return lost
+}
+
+function areaOf(at, a, b, c) {
+  const [i, j, k] = [a * 3, b * 3, c * 3]
+  const [ux, uy, uz] = [at[j] - at[i], at[j + 1] - at[i + 1], at[j + 2] - at[i + 2]]
+  const [vx, vy, vz] = [at[k] - at[i], at[k + 1] - at[i + 1], at[k + 2] - at[i + 2]]
+  return Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx)
+}
+
+function summed(list, owner, many) {
+  const out = new Float64Array(many)
+  for (let i = 0; i < owner.length; i++) out[owner[i]] += list[i]
+  return out
+}
+
+// shared has each point of a level give half of what it has to those beside it, and evened has it be half what they are in the mean.
+function shared({ count, start, near, weight }, list) {
+  const out = new Float64Array(count)
+  for (let i = 0; i < count; i++) {
+    let all = 0
+    for (let e = start[i]; e < start[i + 1]; e++) all += weight ? weight[e] : 1
+    out[i] += all ? list[i] / 2 : list[i]
+    for (let e = start[i]; e < start[i + 1]; e++) out[near[e]] += ((weight ? weight[e] : 1) / all) * (list[i] / 2)
+  }
+  return out
+}
+
+function evened({ count, start, near, weight }, list) {
+  const out = new Float64Array(count)
+  for (let i = 0; i < count; i++) {
+    let [sum, all] = [0, 0]
+    for (let e = start[i]; e < start[i + 1]; e++) {
+      const w = weight ? weight[e] : 1
+      sum += list[near[e]] * w
+      all += w
+    }
+    out[i] = all ? (list[i] + sum / all) / 2 : list[i]
+  }
+  return out
+}
+
+function smoothed(state, size, list = null) {
   const levels = [finest(state, size, list)]
   while (levels.length < MOST) {
     const next = coarser(levels.at(-1), size)
@@ -32,7 +124,7 @@ export function largeOf(state, size, list = null) {
   const twice = cooled(last, once)
   let at = once.map((n, i) => n * 2 - twice[i])
   for (let l = levels.length - 2; l >= 0; l--) at = spread(levels[l], at, levels[l + 1].owner)
-  return { at, looks: looksOf(state, at, list) }
+  return { at, levels }
 }
 
 // ---- levels: { count, at, mass, start, near, weight, heat, owner }: near are the points beside each, weight how much each of them

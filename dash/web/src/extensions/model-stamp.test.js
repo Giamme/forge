@@ -11,6 +11,7 @@ import { filesOf } from '../../../extensions/model/doc/scene.js'
 import { BRUSHES, HOLDS, KEEPERS, begin, bodyOf, close, dab, finish, start, stroke } from '../../../extensions/model/geo/brush.js'
 import { CHANGES, step } from '../../../extensions/model/geo/change.js'
 import { heightsOf, reliefOf } from '../../../extensions/model/geo/picture.js'
+import { formOf } from '../../../extensions/model/geo/riding.js'
 import { SHAPES, shaped } from '../../../extensions/model/geo/shapes.js'
 import { unrolled } from '../../../extensions/model/geo/unroll.js'
 import { Tray } from '../../../extensions/model/view/tray.js'
@@ -159,31 +160,6 @@ describe('a stamp', () => {
     expect([along[0], along.at(-1)].map(Math.abs)).toEqual([expect.closeTo(0.2, 1), expect.closeTo(0.2, 1)])
     expect(Math.max(...along.slice(1).map((n, i) => n - along[i]))).toBeLessThan(0.02)
     expect(Math.max(...up.map((p) => Math.abs(p[2 - long])))).toBeLessThan(seam * 0.2 * 0.6)
-  })
-
-  it('leaves a bulge that is drawn beneath it as smooth right beside it as one on a bare plate', () => {
-    const bulge = { brush: 'draw', at: [0, 0.1, 0], radius: 0.4, strength: 0.6 }
-    const print = { brush: 'stamp', file: 'ring.png', at: [0, 0.1, 0], radius: 0.1, height: 0.01 }
-    // rough is how unevenly the points beside the print look, in degrees: each against those that share an edge with it.
-    const rough = (list) => {
-      const state = begin(done(make('box', { size: [1, 0.2, 1] }), 'remesh', { edge: 0.02 }))
-      for (const said of list) stroke(state, said, { pictures })
-      const { corners, head, next, normals, points } = state
-      let [sum, many] = [0, 0]
-      for (let i = 0; i < state.count; i++) {
-        const far = Math.hypot(points[i * 3], points[i * 3 + 2])
-        if (points[i * 3 + 1] < 0.09 || far < 0.12 || far > 0.2) continue
-        const mean = [0, 0, 0]
-        let all = 0
-        for (let c = head[i]; c >= 0; c = next[c], all++) for (let k = 0; k < 3; k++) mean[k] += normals[corners[state.after(c)] * 3 + k]
-        sum += mean.reduce((far, n, k) => far + (n / all - normals[i * 3 + k]) ** 2, 0)
-        many++
-      }
-      return (Math.sqrt(sum / many) * 180) / Math.PI
-    }
-    const bare = rough([bulge])
-    const [without, keeping] = [rough([print, bulge]), rough([print, { ...bulge, keep: 0.25 }])]
-    expect(keeping).toBeLessThan(Math.max(bare, without) * 1.3)
   })
 
   // A cup without a floor: 20 cm wide, its wall 6 mm thick, with its lower rim at -0.05.
@@ -355,6 +331,51 @@ describe('a stroke that keeps what is fine', () => {
   it('is measured on pores that are there', () => {
     expect(pores.length).toBeGreaterThan(40)
     expect(middleOf(was)).toBeLessThan(-0.003)
+  })
+
+  it('goes by a finer form on a leg that is thinner than what is kept, which would be a needle otherwise', () => {
+    const table = done(make('lathe', { profile: [[0, 0.3], [0.2, 0.3], [0.2, 0.25], [0.02, 0.2], [0.02, -0.3], [0, -0.3]] }), 'remesh', { edge: 0.008 })
+    const isLeg = (state, i) => Math.abs(state.ground[i * 3 + 1] + 0.1) < 0.12
+    const [bare, on] = [begin(table), begin(table)]
+    // Its form is a leg as well,
+    const { base } = formOf(bare, 0.12)
+    const legs = Array.from({ length: bare.count }, (_, i) => i).filter((i) => isLeg(bare, i))
+    expect(middleOf(legs.map((i) => Math.hypot(base[i * 3], base[i * 3 + 2])))).toBeGreaterThan(0.007)
+    // and all of it that is under the brush goes outward from there, without any of it being torn away.
+    stroke(on, { brush: 'inflate', path: [[0.02, 0, 0], [0.02, -0.2, 0]], radius: 0.06, keep: 0.12 }, {})
+    for (const i of legs) {
+      for (let c = on.head[i]; c >= 0; c = on.next[c]) {
+        const j = on.corners[on.after(c)]
+        const [now, was] = [on.points, on.ground].map((p) => Math.hypot(...[0, 1, 2].map((k) => p[i * 3 + k] - p[j * 3 + k])))
+        expect(now).toBeLessThan(Math.max(was, 0.004) * 4)
+      }
+    }
+    sound(bodyOf(on))
+  })
+
+  it('leaves a bulge that is drawn beneath a print as smooth right beside that as one on a bare plate', () => {
+    const bulge = { brush: 'draw', at: [0, 0.1, 0], radius: 0.4, strength: 0.6 }
+    const print = { brush: 'stamp', file: 'ring.png', at: [0, 0.1, 0], radius: 0.1, height: 0.01 }
+    // rough is how unevenly the points beside the print look, in degrees: each against those that share an edge with it.
+    const rough = (list) => {
+      const state = begin(done(make('box', { size: [1, 0.2, 1] }), 'remesh', { edge: 0.02 }))
+      for (const said of list) stroke(state, said, { pictures })
+      const { corners, head, next, normals, points } = state
+      let [sum, many] = [0, 0]
+      for (let i = 0; i < state.count; i++) {
+        const far = Math.hypot(points[i * 3], points[i * 3 + 2])
+        if (points[i * 3 + 1] < 0.09 || far < 0.12 || far > 0.2) continue
+        const mean = [0, 0, 0]
+        let all = 0
+        for (let c = head[i]; c >= 0; c = next[c], all++) for (let k = 0; k < 3; k++) mean[k] += normals[corners[state.after(c)] * 3 + k]
+        sum += mean.reduce((far, n, k) => far + (n / all - normals[i * 3 + k]) ** 2, 0)
+        many++
+      }
+      return (Math.sqrt(sum / many) * 180) / Math.PI
+    }
+    const bare = rough([bulge])
+    const [without, keeping] = [rough([print, bulge]), rough([print, { ...bulge, keep: 0.25 }])]
+    expect(keeping).toBeLessThan(Math.max(bare, without) * 1.3)
   })
 
   it.each(Object.entries(FORMS))('%s: the pores are as deep as they were', (brush, fields) => {
