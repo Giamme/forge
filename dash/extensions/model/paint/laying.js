@@ -382,9 +382,11 @@ function patternOf(layer, room) {
   const [cos, sin] = [Math.cos(turn * RAD), Math.sin(turn * RAD)]
   const size = layer.scale ?? 0.1
   if (!one.flat) {
-    const at = one.make(layer, { ...room, wraps: [0, 0] })
+    const made = one.make(layer, { ...room, wraps: [0, 0] })
+    const at = one.whole ? made : (_, bit, x, y, z, out) => made(x, y, z, out)
     const bend = warp > 0 && !tile
-    return (i, { at: places }, out) => {
+    return (i, bit, out) => {
+      const { at: places } = bit
       let x = places[i * 3]
       let y = places[i * 3 + 1]
       let z = places[i * 3 + 2]
@@ -401,7 +403,7 @@ function patternOf(layer, room) {
         z = z * cos - x * sin
         x = w
       }
-      at(x, y, z, out)
+      at(i, bit, x, y, z, out)
     }
   }
   const [unitU, unitV] = one.unit(layer, { picture })
