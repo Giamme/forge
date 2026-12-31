@@ -2184,6 +2184,15 @@ design-view {
 .ask footer > .fd-caption {
   margin: 0;
 }
+/* In a low window the form scrolls, and what ends it stays in sight. */
+.ask[data-wide] footer {
+  position: sticky;
+  z-index: 1;
+  bottom: -18px;
+  padding: 10px 0 18px;
+  margin: -10px 0 -18px;
+  background: var(--fd-module-2);
+}
 .ask .code {
   font: 11.5px / 1.5 var(--fd-font-mono);
 }

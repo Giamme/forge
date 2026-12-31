@@ -207,7 +207,7 @@ export function fromTailwind(text) {
     for (const [part, node] of Object.entries(from)) {
       if (PARTS[part] && isObject(node)) through(part, node, [part])
       else if (PARTS[part] && node instanceof Part) tell(part, `is ${node.words.replace(/\s+/g, ' ').slice(0, 60)}, which only running the config would tell`)
-      else if (PARTS[part] === undefined && from !== config && isObject(node)) other.push(part)
+      else if (PARTS[part] === undefined && from !== config && isObject(node) && part !== 'container') other.push(part) // that is how one class of Tailwind's stands
     }
   }
   if (other.length) tell(other.join(', '), `${other.length === 1 ? 'has' : 'have'} no tokens of a board in ${other.length === 1 ? 'it' : 'them'}`)

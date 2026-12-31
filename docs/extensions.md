@@ -1333,7 +1333,7 @@ a layer on any frame, and Shift I something to put in: Enter takes the first.
 - **Rulers and guides**: Shift R shows the rulers. Drag a guide out of one, and what you move or draw on that
   frame lines up with it.
 - **Tokens**: a token you change shows on every frame that uses it. A new board can begin with the colours and the type
-  of another. The number beside one is how often it is used: a press on it lists where, and leads there. What a token is for,
+  of the project, or of another board. The number beside one is how often it is used: a press on it lists where, and leads there. What a token is for,
   that it is outdated and what to use instead are said there too, and another one can take its place everywhere, in one step
   (see [below](#the-tokens-of-a-board)).
 - **Text styles**: a whole way of setting text as one token, with its size, weight, lines, typeface, spacing and capitals.
@@ -1476,11 +1476,27 @@ that CSS knows, also as the bare numbers that a style puts into `hsl(var(--accen
 - **Names** that begin alike stand together. Drag a name, or press Alt with an arrow on it, to put it elsewhere: the lines of
   the file have that order.
 
-**Bring in tokens**, in the menu over them, takes what you paste, or a file: CSS variables, an `@theme` or a config of Tailwind
-(read as it is written, never run), design tokens in the [format of the W3C's group](https://www.designtokens.org/tr/2025.10/format/)
-(2025.10, with its resolver; what Tokens Studio writes, too), Sass variables, or a
-[DESIGN.md](https://github.com/google-labs-code/design.md). You see first what is new, what changes and what clashes, and leave out
-what you do not want. A file can also be let go of on the pane.
+**The project's own.** Design finds by itself which files of the project say its look: stylesheets, Sass, Less, an `@theme` or a
+config of Tailwind, token files, a `DESIGN.md`. The best come first, by how many tokens they say, how often the other sheets use
+those names, and where the styles begin; what was built, what came with a package and what is an example by its name stay behind.
+A large repository takes a second or two. **Begin with this project's look**, in the forms of a new board and of a design system,
+names the files and is on where there are some. The board then has the product's colours, sizes and typefaces, with the font files
+that the project has, and its page is dressed as the project dresses its own. It is the first step on the board: undone, the board
+has the set that every new one has.
+
+**Bring in tokens**, in the menu over them, opens with those files, each to be read or not. Or paste some, choose a file or let one
+go on the pane: CSS variables, an `@theme` or a config of Tailwind (read as it is written, never run), design tokens in the
+[format of the W3C's group](https://www.designtokens.org/tr/2025.10/format/) (2025.10, with its resolver; what Tokens Studio
+writes, too), variables of Sass or Less, or a [DESIGN.md](https://github.com/google-labs-code/design.md). You see first what is
+new, what changes and what clashes, and leave out what you do not want.
+
+**Look again**, over the tokens, compares them with what the project's files say now: what is new there, what says something else
+and what is gone, in one step. What you changed on the board, too, is a clash and stays as it is unless you tick it; what you leave
+out comes up the next time. Design only reads these files. A theme in `.ts` or `.js`, other than Tailwind's config, it cannot read:
+such files may hold keys. Your AI can, and gives the board what they say.
+
+Of Sass and Less, a sum such as `$space * 2` becomes a `calc()`, and `darken`, `lighten`, `rgba`, `mix`, `tint` and `shade` become
+the colour functions of CSS. What only Sass can count, such as `map-get`, is named and left out.
 
 **Copy or save as** gives them as CSS, as design tokens in one file or in one for each mode, for Figma's import of variables, as
 a Tailwind theme or config that has its classes use them, or as a DESIGN.md with the components and what is said of them. Design
@@ -1534,7 +1550,8 @@ sheets before the board's own:
 So the look comes from there, and what a board says otherwise in its own `tokens.css` or `components.css` holds on that
 board alone. A component of the board goes before one of the system by the same name.
 
-- **To begin one**: **Start a design system** on the page of all boards gives you the tokens of a new board.
+- **To begin one**: **Start a design system** on the page of all boards begins with the project's own look, or with the tokens of a
+  new board.
   **Make its look the design system**, in a board's menu and in its pane, takes that board's tokens and components, with
   the pictures and typefaces that they name. The board looks as it did, and uses the system from then on.
 - **On a new board** it is on where the project has one; **Uses the project's design system** in the form turns it off.

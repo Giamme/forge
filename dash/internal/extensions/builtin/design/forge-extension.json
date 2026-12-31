@@ -171,11 +171,11 @@
           "pattern": "^(keep-data|json)$"
         },
         "start": {
-          "title": "start to start the app first; json when it runs",
-          "pattern": "^(start|json)$"
+          "title": "start it in a copy of the project, or here in the project; json when it runs",
+          "pattern": "^(start|here|json)$"
         },
         "look": {
-          "title": "visible to sign in in a window, signed-in as who did, json for neither",
+          "title": "visible to sign in in a window, signed-in for the last sign-in, json for none",
           "pattern": "^(visible|signed-in|json)$"
         }
       },
