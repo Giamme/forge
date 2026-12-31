@@ -5,12 +5,16 @@ import { html, live, nothing, render } from '../~kit/html.js'
 import { FALLOFFS, BRUSHES } from '../geo/brush.js'
 import { PATTERNS } from '../geo/pattern.js'
 import { choice, number, row } from './fields.js'
+import { signFor } from './menu.js'
 import { SCOPES, TOOLS } from './painting.js'
 import { LABELS, MASK } from './sculpting.js'
 import { wayCommand } from './way-commands.js'
 import { WAYS } from './ways.js'
 
 const cap = (words) => words[0].toUpperCase() + words.slice(1)
+// What is done to a mesh most, and the rest of it: a narrow strip has that behind one key.
+const FIRST = ['extrude', 'inset', 'bevel', 'loopcut', 'knife', 'bridge', 'fill']
+const RARE = ['merge', 'divide', 'split', 'flip', 'thicken', 'mirror-mesh', 'boolean', 'dress', 'name']
 const WIDE = [4, 400] // px that a brush reaches, from its middle
 
 export class Tray {
@@ -48,10 +52,16 @@ export class Tray {
   }
 
   // act is a command as a key of the strip.
-  act = (id) => {
+  act = (id, name = '') => {
     const { studio } = this
     const one = wayCommand(id)
-    return html`<button type="button" class="fd-tool" aria-pressed=${one.check ? !!one.check(studio) : nothing} aria-haspopup=${one.menu ? 'menu' : nothing} aria-label=${one.title} data-tip=${one.title} data-keys=${one.keys ?? nothing} ?disabled=${!one.when(studio)} @click=${(event) => studio.attempt(() => one.run(studio, event.currentTarget))}><fd-icon name=${one.icon} size="17"></fd-icon></button>`
+    return html`<button type="button" class=${`fd-tool ${name}`} aria-pressed=${one.check ? !!one.check(studio) : nothing} aria-haspopup=${one.menu ? 'menu' : nothing} aria-label=${one.title} data-tip=${one.title} data-keys=${one.keys ?? nothing} ?disabled=${!one.when(studio)} @click=${(event) => studio.attempt(() => one.run(studio, event.currentTarget))}><fd-icon name=${one.icon} size="17"></fd-icon></button>`
+  }
+
+  // others are those of the mesh that have no room in a narrow strip.
+  others(anchor) {
+    const { studio } = this
+    return studio.bridge.menu(anchor, RARE.map(wayCommand).map((one) => ({ title: one.title, icon: signFor(one.icon), keys: one.keys, disabled: !one.when(studio), run: () => studio.attempt(() => one.run(studio, anchor)) })))
   }
 
   // more is the key that opens the rest of what a tool can be told.
@@ -109,8 +119,8 @@ export class Tray {
     const { hand } = this.ways
     const { size } = hand.picked
     const cuts = own.cuts
-    return html`<div class="fd-tools" role="group" aria-label="What to pick">${['points', 'edges', 'faces', 'pick-box'].map(act)}</div>
-      <div class="fd-tools brushes" role="group" aria-label="What to do with it">${['extrude', 'inset', 'bevel', 'loopcut', 'knife', 'bridge', 'fill', 'merge', 'divide', 'split', 'flip', 'thicken', 'mirror-mesh', 'boolean', 'dress', 'name', 'remove'].map(act)}</div>
+    return html`<div class="fd-tools" role="group" aria-label="What to pick">${['points', 'edges', 'faces', 'pick-box'].map((id) => act(id))}</div>
+      <div class="fd-tools brushes" role="group" aria-label="What to do with it">${FIRST.map((id) => act(id))}${RARE.map((id) => act(id, 'rare'))}${act('remove')}<button type="button" class="fd-tool others" aria-haspopup="menu" aria-label="More of these" data-tip="More of these" @click=${(event) => this.others(event.currentTarget)}><fd-icon name="ellipsis" size="16"></fd-icon></button></div>
       <div class="fd-tools amounts" role="group" aria-label="How it works">
         ${hand.tool === 'loopcut' ? number({ label: 'Cuts', tip: 'How many cuts beside one another', value: cuts, min: 1, max: 64, digits: 0, set: (n) => n && this.set({ cuts: Math.round(n) }) }) : number({ label: 'Soft', tip: 'How far round it things go along when it is moved', unit: 'm', value: own.soft, clearable: true, placeholder: 'none', digits: 4, min: 0, step: 0.01, set: (n) => this.set({ soft: n || null }) })}
         <output class="many">${hand.tool === 'loopcut' ? 'Press an edge' : hand.tool === 'knife' ? 'Press two places' : size ? hand.called : 'Nothing picked'}</output>
@@ -157,7 +167,7 @@ export class Tray {
       decal: () => html`${choice({ label: 'Picture', placeholder: 'Choose a picture', value: own.file, options: (studio.images ?? []).slice(0, 400).map((value) => ({ value, title: value })), set: (file) => set({ file }) })}${wide}`,
       text: () => html`<input class="fd-input words" data-size="small" type="text" aria-label="The words" placeholder="The words" .value=${live(own.text)} @input=${(event) => set({ text: event.target.value })} />${wide}`,
     }
-    return html`<div class="fd-tools" role="group" aria-label="What to paint with">${['paint-brush', 'paint-fill', 'paint-decal', 'paint-text'].map(act)}</div>
+    return html`<div class="fd-tools" role="group" aria-label="What to paint with">${['paint-brush', 'paint-fill', 'paint-decal', 'paint-text'].map((id) => act(id))}</div>
       ${own.tool === 'decal' ? nothing : html`<fd-color label="Colour" .value=${live(own.color)} .swatches=${this.colours()} @input=${({ detail }) => detail.value && set({ color: detail.value.slice(0, 7) })} @change=${({ detail }) => detail.value && set({ color: detail.value.slice(0, 7) })}></fd-color>`}
       <div class="fd-tools amounts" role="group" aria-label="How it works">${parts[own.tool]()}${act('unpaint')}${this.more('More about the paint')}</div>`
   }

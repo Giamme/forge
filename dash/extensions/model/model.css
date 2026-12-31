@@ -116,6 +116,18 @@
   left: 0;
   background: var(--fd-stage-bg);
   box-shadow: 0 1px 0 var(--fd-rule);
+  container: tray / inline-size;
+}
+.strip-tools .others {
+  display: none;
+}
+@container tray (max-width: 860px) {
+  .strip-tools .rare {
+    display: none;
+  }
+  .strip-tools .others {
+    display: inline-flex;
+  }
 }
 #tray[hidden] {
   display: none;

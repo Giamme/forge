@@ -14,7 +14,7 @@ import { WAYS } from './ways.js'
 // The app draws its menus with its own icons: the page's own ones have one there that means about the same.
 const THEIRS = { 'to-ground': 'chevrons-down', pivot: 'crosshair', 'axis-3d': 'move', 'move-3d': 'move', 'scale-3d': 'scaling', 'skip-back': 'chevrons-left', record: 'circle-dot', repeat: 'refresh-cw', swing: 'move-horizontal', once: 'chevron-right', turntable: 'rotate-cw' }
 // What only this page draws, the app's menus have not.
-const signFor = (name) => (/^(way|brush|op)-|^mirrored$/.test(name) ? undefined : icon(name))
+export const signFor = (name) => (/^(way|brush|op)-|^mirrored$/.test(name) ? undefined : icon(name))
 const icon = (name) => (name?.startsWith('shape-') ? 'box' : (THEIRS[name] ?? name))
 
 const run = (studio, work) => () => studio.attempt(() => work())
