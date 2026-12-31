@@ -77,6 +77,8 @@ describe('layers', () => {
     const said = await call('selection')
     expect(said).toContain('they see one map alone: roughness')
     expect(said).toContain('They are painting on Crate, in the Texture workspace, and have the mask of layer 2.1 (Bare) of the material Hull picked: layers, mask, texture and shelf take material "Hull", layer "2.1"')
+    await picks({ object: 'Crate', look: 'Hull' })
+    expect(await call('selection')).toContain('They are painting on Crate, in the Texture workspace, and have the whole material Hull picked: layers, mask, texture and shelf take material "Hull".')
   })
 })
 

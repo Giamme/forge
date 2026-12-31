@@ -155,7 +155,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
     const { object, look, layer, name, mask } = texture
     const stack = look ? `material ${JSON.stringify(look)}` : `object ${JSON.stringify(object)}`
     const layers = (look ? scene.materials[look]?.layers : find(scene, object).object.paint?.layers) ?? []
-    lines.push(`They are painting on ${object}, in the Texture workspace${layer ? `, and have ${mask ? 'the mask of ' : ''}layer ${layer} (${name}) of ${look ? `the material ${look}` : 'its paint'} picked: layers, mask, texture and shelf take ${stack}, layer "${layer}", and brush the object, too` : ''}.`)
+    lines.push(`They are painting on ${object}, in the Texture workspace${layer ? `, and have ${mask ? 'the mask of ' : ''}layer ${layer} (${name}) of ${look ? `the material ${look}` : 'its paint'} picked: layers, mask, texture and shelf take ${stack}, layer "${layer}", and brush the object, too` : look && scene.materials[look] ? `, and have the whole material ${look} picked: layers, mask, texture and shelf take ${stack}` : ''}.`)
     if (layer) {
       const own = at(layers, layer.split('.').map((n) => Number(n) - 1))
       if (own) lines.push(clipped(JSON.stringify(own), 1500))
