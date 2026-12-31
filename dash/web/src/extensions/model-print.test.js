@@ -3,7 +3,7 @@
 // picture shows beforehand where the print will lie.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { finish as drawn } from '../../../extensions/model/geo/body.js'
-import { change } from '../../../extensions/model/doc/edit.js'
+import { change, remove, rename } from '../../../extensions/model/doc/edit.js'
 import { filled, readStrictly } from '../../../extensions/model/doc/fields.js'
 import { begin, bodyOf, close, dab, finish, goOn, start, stroke } from '../../../extensions/model/geo/brush.js'
 import { CHANGES, step } from '../../../extensions/model/geo/change.js'
@@ -256,6 +256,38 @@ describe('in the view', () => {
     await rest()
     await back
     expect(own().modifiers.at(-1).strokes).toHaveLength(2)
+  })
+
+  it('a change of the body that comes meanwhile stands on all of them', async () => {
+    const { ways, drag, rest, own, studio, toasts } = await view()
+    const begun = () => {
+      drag(WAY)
+      expect(ways.busy).toBe(true)
+    }
+    // By a field of the pane, say.
+    begun()
+    studio.edit('Taper', (scene) => change(scene, 'Ball', { modifiers: [...own().modifiers, { kind: 'taper', to: 0.6 }] }))
+    await rest()
+    expect(own().modifiers.map(({ kind }) => kind)).toEqual(['remesh', 'sculpt', 'taper'])
+    expect(own().modifiers[1].strokes).toHaveLength(1)
+    // Whoever changes the scene otherwise has pressed something for that, somewhere else in the page.
+    begun()
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    studio.commit(rename(studio.doc.scene, 'Ball', 'Globe'), 'Rename', { pick: ['Globe'] })
+    await rest()
+    const [globe] = studio.scene.objects
+    expect([globe.name, globe.modifiers.map(({ kind }) => kind)]).toEqual(['Globe', ['remesh', 'sculpt', 'taper', 'sculpt']])
+    expect(toasts).toEqual([])
+  })
+
+  it('what was printed on a body that somebody took away meanwhile is told of in words', async () => {
+    const { ways, drag, rest, studio, toasts } = await view()
+    drag(WAY)
+    expect(ways.busy).toBe(true)
+    studio.commit(remove(studio.doc.scene, ['Ball']), 'Delete')
+    await rest()
+    expect(studio.scene.objects).toEqual([])
+    expect(toasts).toEqual(['Ball is not there any more, and what the brush did last went with it'])
   })
 
   it('a click is a click, whatever the pointer did after a stroke was taken back', async () => {

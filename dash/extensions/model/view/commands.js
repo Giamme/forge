@@ -398,7 +398,7 @@ export function press(studio, event) {
   const { ways } = studio
   if (ways?.on) {
     // What is still pressed in of a stroke that is done is done at once; Escape takes it back.
-    if (keys !== 'Escape') ways.hand.hurry?.()
+    if (keys !== 'Escape') ways.hurry()
     if (ways.busy) {
       if (keys === 'Escape') ways.release(true) // the stroke that is under way is taken back
       return true

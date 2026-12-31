@@ -39,6 +39,9 @@ export class Ways {
     this.chosen = null // the faces that were picked in Mesh last, for paint: { name, key, choice, many }
     for (const type of ['keydown', 'keyup']) window.addEventListener(type, (event) => this.modified(event), true)
     window.addEventListener('blur', () => this.modified({}))
+    // Whatever is done elsewhere in the page is done to a body that has all of the last stroke. Escape takes that back.
+    const isOver = (target) => target instanceof Node && this.stage?.el.contains(target)
+    for (const type of ['pointerdown', 'keydown', 'drop', 'paste']) window.addEventListener(type, ({ target, key }) => key === 'Escape' || isOver(target) || this.hurry(), true)
   }
 
   get stage() {
@@ -51,6 +54,11 @@ export class Ways {
 
   get busy() {
     return Boolean(this.hand?.stroke || this.hand?.ending)
+  }
+
+  // hurry has a stroke whose brush is up be done at once, where the last of its prints are just being pressed in.
+  hurry() {
+    this.hand?.hurry?.()
   }
 
   // waits says whether a hand is over a body whose texture is just being made ready to paint on.

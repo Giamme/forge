@@ -90,6 +90,7 @@ export class Sculpting {
     this.stroke = null
     this.late = null // a stroke whose brush is up, while the last of its prints are pressed in: `ending` waits for that
     this.ending = null
+    this.isAtIt = false // while it is just being worked on, and written down
     this.queue = [] // where the pointer has been since the last picture
     this.at = null // where the ring lies
     this.coarse = null // why a brush does nothing here: { edge, faces }
@@ -304,11 +305,14 @@ export class Sculpting {
     const { late: stroke, studio } = this
     const until = performance.now() + ms
     let isDone = true
+    this.isAtIt = true
     try {
       isDone = stroke.end(() => performance.now() >= until)
     } catch (error) {
       stroke.undo()
       studio.fail(error)
+    } finally {
+      this.isAtIt = false
     }
     if (isDone) this.ended()
     return isDone
@@ -337,7 +341,7 @@ export class Sculpting {
 
   // hurry has all of it be done at once, for what comes next.
   hurry() {
-    while (this.late) this.end(Infinity)
+    while (this.late && !this.isAtIt) this.end(Infinity)
   }
 
   cancel() {
@@ -386,6 +390,7 @@ export class Sculpting {
   write(title, strokes) {
     const { held, studio } = this
     const { name, form } = held
+    if (!held.object) throw new Error(`${name} is not there any more, and what the brush did last went with it`)
     studio.edit(title, (scene) => {
       const { forms, modifiers } = held.object
       return change(scene, name, form === null ? { modifiers: grown(modifiers, strokes) } : { forms: { ...forms, [form]: { ...forms[form], modifiers: grown(forms[form].modifiers, strokes) } } })

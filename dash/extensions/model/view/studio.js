@@ -448,9 +448,11 @@ export class Studio {
     return saved
   }
 
-  // edit makes what work does to the scene what the open model says; live only shows it, while a hand is on a control.
+  // edit makes what work does to the scene what the open model says; live only shows it, while a hand is on a control. Who has
+  // the next scene already gives it to commit, and has asked ways.hurry before they made it, or attempt.
   edit(title, work, { live = false, ...how } = {}) {
     this.must()
+    this.ways?.hurry()
     if (this.doc.problem) throw new Error('The file does not read: mend it first')
     const next = work(this.doc.scene)
     if (!live) return this.commit(next, title, how)
@@ -501,6 +503,7 @@ export class Studio {
   // attempt runs what a person asked for, and says what went wrong.
   async attempt(work) {
     try {
+      this.ways?.hurry()
       return await work()
     } catch (error) {
       this.fail(error)
