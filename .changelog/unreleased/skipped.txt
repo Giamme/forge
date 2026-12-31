@@ -4,3 +4,6 @@ a92f4bf	fix(design): a field's title within the length that the app takes
 e0e4d63	fix(design): the pages take from each module only what it gives
 708ca2a	fix(design): the end-to-end test of Design can be read again
 538dd7d	fix(design): the end-to-end test of Design parses
+9aba9d1	fix(design): take what an AI plainly means, as real sessions said it
+cac6eae	fix(design): the frames of a new design system are as large as its components
+457caf2	test(dash): the stand-in browser is a shell script, which Windows does not start
