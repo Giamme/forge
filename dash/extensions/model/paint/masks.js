@@ -4,6 +4,7 @@
 // the i-th place of a bit of the ground. PLACED are those that have a place on one body, for its paint.
 import { cells, CELL, clouds, ridges, step } from './noise.js'
 import { RAD, distance, sub, unit } from '../geo/vec.js'
+import { LAYERS } from './patterns.js'
 import { STROKES, laid, mirrored } from './strokes.js'
 
 const scale = (of, about) => ({ kind: 'length', of, some: true, about })
@@ -102,6 +103,22 @@ export const MASKS = {
   },
 }
 
+// PATTERNS are the layers whose pattern can say where something is: in a mask, or as a stencil that strokes go through. PATTERN
+// is what each of them can say there besides its own.
+export const PATTERNS = Object.fromEntries(Object.entries(LAYERS).filter(([kind, { filter }]) => kind !== 'fill' && !filter))
+export const PATTERN = {
+  turn: { kind: 'angle', of: 0, min: -360, max: 360, about: 'turns it on its side of the body' },
+  warp: { kind: 'factor', of: 0, max: 5, about: 'how much it is pushed about, so that nothing in it is straight' },
+  seed: { kind: 'count', of: 1, min: 0, max: 99999, about: 'another number gives another one of the same kind' },
+}
+export const patterned = (about, more = {}) => ({ kind: 'kinds', by: 'kind', table: PATTERNS, common: PATTERN, single: true, of: null, about, ...more })
+MASKS.pattern = {
+  label: 'Pattern',
+  about: 'by any of the patterns that a layer can have: bricks, dots, wood, or what is light in a picture',
+  fields: { pattern: patterned('{ "kind": "dots", "scale": 0.02 }: a kind of layer with its own fields; where its first colour would be, there is the layer', { needed: true }) },
+  usual: { from: 0, to: 1, ragged: 0 },
+}
+
 export const PLACED = {
   ...MASKS,
   select: {
@@ -163,8 +180,8 @@ export const PLACED = {
     },
     usual: { from: 0, to: 1, ragged: 0 },
     needs: 'tree',
-    make({ strokes, full, live }, { spots, pad }) {
-      const own = live ? pad.take(spots, strokes, full) : { ...laid(spots, strokes), full }
+    make({ strokes, full, live }, { spots, pad, pictures }) {
+      const own = live ? pad.take(spots, strokes, full, pictures) : { ...laid(spots, strokes, pictures), full }
       const { keep, add } = own
       return Object.assign((i, { n }) => (own.full ? keep[n[i]] : 0) + add[n[i]], { over: (v, i, { n }) => keep[n[i]] * v + add[n[i]] })
     },

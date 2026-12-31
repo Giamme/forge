@@ -2,7 +2,7 @@
 // hand: so a dab has only those spots made anew that it is on, in a few thousandths of a second. It runs beside the page, as
 // brush.js does; live.js is the page's side of it.
 import { closed, tilted, tiltOf, Work } from './brush.js'
-import { covered, filledStroke, laid, mirrored, partsOf, put } from './strokes.js'
+import { Hand, filledStroke, laid, put } from './strokes.js'
 
 const APART = 8 // places on the square that are told by themselves when a dab is on several of its pieces
 const MARGIN = 8 // spots around each piece that go along with it: what is seen from afar takes some of them in
@@ -13,6 +13,7 @@ export class Pad {
   constructor(ground, coats, size, pictures, { glows, stand }) {
     this.glows = glows
     this.coats = coats
+    this.pictures = { ...pictures }
     this.named = !Object.keys(pictures).length
     this.own = null // keep and add of the strokes (strokes.js), as they are now
     this.work = new Work(ground, coats, size, pictures, { pad: this })
@@ -36,10 +37,10 @@ export class Pad {
 
   // take is asked by the mask that is live for what its strokes leave: the same for every run of the body.
   // full is whether they begin with all of the layer.
-  take(spots, strokes, full) {
+  take(spots, strokes, full, pictures) {
     if (!this.own) {
       this.strokes = strokes
-      const { keep, add } = laid(spots, strokes)
+      const { keep, add } = laid(spots, strokes, pictures)
       this.own = { keep: keep.slice(), add: add.slice(), full }
       this.before = { keep: keep.slice(), add: add.slice() }
     }
@@ -55,20 +56,24 @@ export class Pad {
   }
 
   // begin is a new stroke: what it says without its places. full may be another than before, as the first one decides.
-  begin({ stroke, full }) {
+  // pictures are those that its tip needs.
+  begin({ stroke, full, pictures = {} }) {
     this.settle()
+    Object.assign(this.pictures, pictures)
     this.stroke = filledStroke(stroke)
+    this.hand = new Hand(this.spots, this.stroke, this.pictures)
     this.last = null
     return this.redo(this.fills(full))
   }
 
   // set has other strokes be there than those that were painted, after somebody took one back or changed one.
-  set({ strokes, full }) {
+  set({ strokes, full, pictures = {} }) {
+    Object.assign(this.pictures, pictures)
     this.back()
     this.stroke = null
     this.strokes = strokes
     const { own, before } = this
-    const { keep, add } = laid(this.spots, strokes)
+    const { keep, add } = laid(this.spots, strokes, this.pictures)
     const hit = []
     for (let n = 0; n < keep.length; n++) if (keep[n] !== own.keep[n] || add[n] !== own.add[n]) hit.push(n)
     for (const list of [own, before]) {
@@ -95,25 +100,26 @@ export class Pad {
 
   // cover puts a line of the stroke on the spots, and gives those that there is more on than before.
   cover(line) {
-    const { stroke, spots, now, own, before } = this
-    const { radius, strength, erase, mirror } = stroke
-    const hit = []
-    covered(spots, partsOf(spots.ground, mirrored([line], mirror), radius), stroke, (n, v) => {
+    const { stroke, now, own, before } = this
+    const { strength, erase } = stroke
+    const hit = new Set()
+    this.hand.go(line, (n, v) => {
       if (v <= now[n]) return
       if (!now[n]) this.touched.push(n)
       now[n] = v
       own.keep[n] = before.keep[n]
       own.add[n] = before.add[n]
       put(own.keep, own.add, n, v * strength, erase)
-      hit.push(n)
+      hit.add(n)
     })
-    return hit
+    return [...hit]
   }
 
   // end closes the stroke with the places that are written down of it, which may be fewer: from then on the pad is as the
   // texture that is made of the file.
   end({ points }) {
     const were = this.back()
+    this.hand = new Hand(this.spots, this.stroke, this.pictures)
     this.cover(points)
     const patch = this.redo([...new Set([...were, ...this.touched])])
     this.settle()

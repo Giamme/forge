@@ -8,13 +8,14 @@ import { MATERIAL } from '../../../extensions/model/doc/looks.js'
 import { Library } from '../../../extensions/model/doc/library.js'
 import { readScene } from '../../../extensions/model/doc/scene.js'
 import { Steps } from '../../../extensions/model/doc/steps.js'
+import { curveOf } from '../../../extensions/model/paint/adjust.js'
 import { Brush } from '../../../extensions/model/paint/brush.js'
 import { Coats } from '../../../extensions/model/paint/coats.js'
 import { flatOf } from '../../../extensions/model/paint/flat.js'
 import { readPaint } from '../../../extensions/model/paint/fields.js'
 import { parametersOf, sound, turned, withParameter } from '../../../extensions/model/paint/smart.js'
 import * as stack from '../../../extensions/model/paint/stack.js'
-import { SmartShelf, layerFrom, maskFrom, materialFrom } from '../../../extensions/model/paint/shelf.js'
+import { SmartShelf, layerFrom, maskFrom, materialFrom, stencilFrom, tipFrom } from '../../../extensions/model/paint/shelf.js'
 import { thinned } from '../../../extensions/model/paint/strokes.js'
 import { fakeBridge } from './fake-bridge.js'
 import { built, sceneOf } from './model-kit.js'
@@ -554,11 +555,97 @@ describe('the shelf', () => {
     expect(readPaint([layer, { kind: 'fill', mask: maskFrom(rain) }]).layers).toHaveLength(2)
   })
 
+  it('keeps tips and stencils, which a stroke and a layer of strokes take', async () => {
+    const { shelf } = await shelfOf()
+    const { one: tip } = await shelf.save('tip', { name: 'Splash', thing: { form: 'spatter', scatter: 1 } })
+    const { one: stencil } = await shelf.save('stencil', { name: 'Holes', thing: { kind: 'dots', scale: 0.1 } })
+    const [layer] = readPaint([{ kind: 'strokes', stencil: stencilFrom(stencil), strokes: [{ points: [[0, 0, 0]], tip: tipFrom(tip) }] }]).layers
+    expect(layer).toMatchObject({ stencil: { kind: 'dots', scale: 0.1 }, strokes: [{ tip: { form: 'spatter', scatter: 1, from: 'Splash' } }] })
+    await expect(shelf.save('tip', { name: 'X', thing: {} })).rejects.toThrow('a tip says something of')
+    await expect(shelf.save('stencil', { name: 'X', thing: { kind: 'fill' } })).rejects.toThrow(/one of noise/)
+  })
+
   it('has ready ones that all read, and whose parameters all turn something', async () => {
     const { shelf } = await shelfOf()
     for (const one of shelf.list()) {
       expect(one.parameters.filter(({ wrong }) => wrong), one.name).toEqual([])
       for (const { name, field, value } of one.parameters) expect(withParameter(one.thing, name, field.kind === 'part' ? 1 : value, MATERIAL), `${one.name}: ${name}`).toBeTruthy()
     }
+  })
+})
+
+describe('what a brush leaves', () => {
+  const at = (of, x, y) => 1 - seenAt(of, 'colour', [x, y, 0.5], [0, 0, 1])[1] / 0.8
+  const line = { points: [[-0.35, 0, 0.5], [0.35, 0, 0.5]], radius: 0.1, soft: 0 }
+  const dabbed = (tip, more = {}) => painted(BOX(), [{ kind: 'strokes', color: '#ff0000', strokes: [{ ...line, tip, ...more }] }])
+  const share = (of) => of.maps.covers[0][0]
+
+  it('is a line when it is round, and streaks, grains and drops with other tips, each the same every time', () => {
+    const plain = share(dabbed(undefined))
+    expect(off(dabbed({ form: 'round' }), dabbed(undefined))).toBe(0)
+    for (const form of ['square', 'flat', 'bristle', 'chalk', 'sponge', 'spatter']) {
+      const own = dabbed(form)
+      expect(share(own), form).toBeGreaterThan(plain * 0.04)
+      expect(share(own), form).toBeLessThan(plain * 1.12)
+      expect(off(own, dabbed({ form })), form).toBe(0)
+      if (['bristle', 'chalk', 'sponge', 'spatter'].includes(form)) expect(share(own), form).toBeLessThan(plain * 0.92)
+    }
+    // A square tip reaches into the corners of a line, and a flat one is thin along it.
+    expect(at(dabbed('square'), 0.43, 0.08)).toBeGreaterThan(0.8)
+    expect(at(dabbed(undefined), 0.43, 0.08)).toBeLessThan(0.2)
+    expect(at(dabbed('flat', { points: [[0, -0.3, 0.5], [0, 0.3, 0.5]] }), 0.08, 0)).toBeGreaterThan(0.8)
+  })
+
+  it('is a picture, whose light paints, turned with the stroke or not, and thrown about as it is told', () => {
+    // Its right half is light.
+    const picture = { width: 2, height: 1, data: Uint8Array.of(0, 0, 0, 255, 255, 255, 255, 255) }
+    const print = (tip, points = [[0, 0, 0.5]]) => painted(BOX(), [{ kind: 'strokes', color: '#ff0000', strokes: [{ points, radius: 0.2, soft: 0, tip: { file: 'a.png', ...tip } }] }], { pictures: { 'a.png': picture } })
+    expect([at(print(), 0.12, 0), at(print(), -0.12, 0)].map(Math.round)).toEqual([1, 0])
+    expect([at(print({ invert: true }), 0.12, 0), at(print({ invert: true }), -0.12, 0)].map(Math.round)).toEqual([0, 1])
+    expect([at(print({ turn: 180 }), 0.12, 0), at(print({ turn: 180 }), -0.12, 0)].map(Math.round)).toEqual([0, 1])
+    const far = print({ scatter: 3, spacing: 0.3, vary: 0.8 }, line.points)
+    expect(off(far, print({ scatter: 3, spacing: 0.3, vary: 0.8, seed: 2 }, line.points))).toBeGreaterThan(100)
+    expect(() => readPaint([{ kind: 'strokes', strokes: [{ points: [[0, 0, 0]], tip: 'fluffy' }] }])).toThrow(/one of round, square/)
+  })
+
+  it('goes through a stencil, and a mask can be any pattern', () => {
+    const dots = { kind: 'checker', scale: 0.25 }
+    const through = painted(BOX(), [{ kind: 'strokes', color: '#ff0000', stencil: dots, strokes: [{ points: [[0, 0, 0.5]], radius: 0.7, soft: 0 }] }])
+    const masked = painted(BOX(), [{ ...RED, mask: { by: 'pattern', pattern: dots } }])
+    const seen = [[-0.1, -0.1], [0.1, -0.1], [0.1, 0.1], [0.3, 0.1]].map(([x, y]) => Math.round(at(masked, x, y)))
+    expect(seen.slice().sort()).toEqual([0, 0, 1, 1])
+    expect([[-0.1, -0.1], [0.1, -0.1], [0.1, 0.1], [0.3, 0.1]].map(([x, y]) => Math.round(at(through, x, y)))).toEqual(seen)
+    expect(share(painted(BOX(), [{ ...RED, mask: { by: 'pattern', pattern: 'dots', invert: true } }]))).toBeGreaterThan(0.5)
+  })
+})
+
+describe('a layer that adjusts', () => {
+  const on = (layer, under = { kind: 'fill', color: '#ff8000', roughness: 0.5, metalness: 0.2 }) => {
+    const { maps } = painted(BOX(), [under, { kind: 'adjust', ...layer }])
+    return [...maps.plain.colour.slice(0, 3), ...maps.plain.rough.slice(1, 3)].map((n) => Number(n.toFixed(2)))
+  }
+
+  it('changes the colour beneath, or only what it names', () => {
+    expect(on({})).toEqual([1, 0.5, 0, 0.5, 0.2])
+    expect(on({ hue: 120 })).toEqual([0, 1, 0.5, 0.5, 0.2])
+    expect(on({ saturation: 0 })[0]).toBeCloseTo(0.57, 1)
+    expect(on({ lightness: -0.5 })).toEqual([0.5, 0.25, 0, 0.5, 0.2])
+    expect(on({ invert: true })).toEqual([0, 0.5, 1, 0.5, 0.2])
+    expect(on({ darkest: 0.2, lightest: 0.6 })).toEqual([0.6, 0.4, 0.2, 0.5, 0.2])
+    expect(on({ only: ['roughness'], darkest: 0.6 })).toEqual([1, 0.5, 0, 0.8, 0.2])
+    expect(on({ only: ['roughness', 'metalness'], invert: true, opacity: 0.5 })).toEqual([1, 0.5, 0, 0.5, 0.5])
+    expect(on({ gradient: ['#0000ff', '#00ff00'] }, { kind: 'fill', color: '#ffffff' }).slice(0, 3)).toEqual([0, 1, 0])
+    expect(on({ curve: [[0, 0], [0.5, 0.8], [1, 1]] })[1]).toBeCloseTo(0.8, 1)
+    expect(() => readPaint([{ kind: 'adjust', color: 'red' }])).toThrow(/and no color/)
+  })
+
+  it('has a curve that never turns back between its places', () => {
+    const line = curveOf([[0, 0], [0.4, 0.05], [0.6, 0.95], [1, 1]])
+    let last = -1
+    for (let x = 0; x <= 1; x += 0.01) {
+      expect(line(x)).toBeGreaterThanOrEqual(last - 1e-9)
+      last = line(x)
+    }
+    expect(line(0.4)).toBeCloseTo(0.05, 6)
   })
 })

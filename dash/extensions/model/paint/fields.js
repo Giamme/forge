@@ -1,7 +1,7 @@
 // fields.js: what a layer of a texture can say, that of a material as well as the paint on one object, and reading it. What
 // the patterns are is in patterns.js, and where a layer is in masks.js.
 import { fieldsFor, filled, read, readStrictly } from '../doc/fields.js'
-import { MASK, MASKS, PLACED, SMART } from './masks.js'
+import { MASK, MASKS, PATTERN, PATTERNS, PLACED, SMART, patterned } from './masks.js'
 import { LAYERS } from './patterns.js'
 import { STROKES } from './strokes.js'
 
@@ -27,7 +27,7 @@ export const LAYER = {
   color: some('colour', 'its colour; of a pattern with two, that of what stands out'),
   color2: some('colour', 'the other colour of the pattern. Where neither the layer nor its kind has one, what lies beneath shows there'),
   opacity: { kind: 'part', of: 1, about: 'how much it covers' },
-  blend: { kind: 'choice', of: 'normal', from: ['normal', 'multiply', 'screen', 'overlay', 'soft', 'add', 'darken', 'lighten'], about: 'how its colour goes with what lies beneath' },
+  blend: { kind: 'choice', of: 'normal', from: ['normal', 'multiply', 'screen', 'overlay', 'soft', 'add', 'darken', 'lighten', 'subtract', 'difference', 'dodge', 'burn'], about: 'how its colour goes with what lies beneath' },
   roughness: some('part', 'how rough it is; left out it is what suits the pattern, or as beneath'),
   roughness2: some('part', 'how rough it is where the other colour is'),
   metalness: some('part', '1 has it be bare metal, 0 paint, rust or dirt on metal'),
@@ -47,6 +47,8 @@ const facing = some('way', 'where it is seen from; when left out from where the 
 const mirror = PLACED.stroke.fields.mirror
 const depth = some('length', 'how deep it goes into the body: more lets it lie on what is strongly bent', { some: true })
 
+const STENCIL = patterned('a pattern that the paint goes through, fixed on the body: { "kind": "picture", "file": …, "scale": 0.3 }, where what is light lets it through, or any other: { "kind": "dots" }')
+
 // What paint on one object has besides: layers with a place.
 export const PAINTS = {
   stroke: {
@@ -58,7 +60,7 @@ export const PAINTS = {
   strokes: {
     label: 'Brush strokes',
     about: 'many strokes of one look, painted by hand one over the other: { "strokes": [{ "points", "radius", "erase" }, …] }',
-    fields: { strokes: STROKES },
+    fields: { strokes: STROKES, stencil: STENCIL },
     base: { color: '#c7382c' },
   },
   decal: {
@@ -176,7 +178,7 @@ export function coatedWith({ times = 1, ...raw }) {
   const large = longer(fields, { ...layer, color, color2, glow: rgb(layer.glow) }, times)
   // Relief that suits the pattern goes by how large that is.
   large.height = layer.height === null || layer.height === undefined ? (own.high?.(large) ?? 0) : layer.height * times
-  const masks = [...(layer.mask ?? []), ...(layer.select ? [{ by: 'select', select: layer.select }] : []), ...(raw.kind === 'stroke' ? [{ by: 'stroke', points: layer.points, radius: layer.radius, soft: layer.soft, dash: layer.dash, mirror: layer.mirror }] : []), ...(raw.kind === 'strokes' ? [{ by: 'strokes', strokes: layer.strokes, how: 'times', live: raw.live }] : [])]
+  const masks = [...(layer.mask ?? []), ...(layer.stencil ? [{ by: 'pattern', pattern: layer.stencil, how: 'times' }] : []), ...(layer.select ? [{ by: 'select', select: layer.select }] : []), ...(raw.kind === 'stroke' ? [{ by: 'stroke', points: layer.points, radius: layer.radius, soft: layer.soft, dash: layer.dash, mirror: layer.mirror }] : []), ...(raw.kind === 'strokes' ? [{ by: 'strokes', strokes: layer.strokes, how: 'times', live: raw.live }] : [])]
   large.mask = masks.map((one) => maskedWith(one, times))
   return layer.only ? onlyOn(large) : large
 }
@@ -194,6 +196,12 @@ function onlyOn(layer) {
   return out
 }
 
+// patternWith is a pattern that says where something is, with all its fields.
+export function patternWith(raw, times = 1) {
+  const fields = fieldsFor({ table: PATTERNS, common: PATTERN }, raw.kind)
+  return longer(fields, { ...PATTERNS[raw.kind].base, color2: null, ...filled(fields, raw), kind: raw.kind, ...(raw.kind === 'picture' ? { as: 'height' } : {}) }, times)
+}
+
 export function maskedWith(raw, times = 1) {
   const { fields, usual } = PLACED[raw.by]
   const out = { by: raw.by, ...filled(fieldsFor({ table: PLACED, common: MASK }, raw.by), raw) }
@@ -201,6 +209,7 @@ export function maskedWith(raw, times = 1) {
   if (raw.live) out.live = true
   if (raw.by === 'group') return { ...out, from: 0, to: 1, ragged: 0, masks: out.masks.map((one) => maskedWith(one, times)) }
   for (const key of ['from', 'to', 'ragged']) out[key] ??= usual[key]
+  if (raw.by === 'pattern') out.pattern = patternWith(raw.pattern, times)
   // Another end alone goes along with the one that is said, where they would lie the wrong way round.
   if (out.to < out.from) out.to = raw.to === undefined ? Math.min(1, out.from + 0.1) : out.to
   if (out.from > out.to && raw.from === undefined) out.from = Math.max(0, out.to - 0.1)
