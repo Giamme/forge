@@ -1,6 +1,6 @@
 <!--
 title: Design
-description: Design, an extension of Forge's dashboard app: draw the project's screens by hand and with an AI on one canvas. A board is a folder of plain HTML and CSS, so git keeps it and a run can build from it.
+description: Design, an extension of Forge's dashboard app: begin with the screens of your app, draw by hand and with an AI on one canvas, and keep one design system. A board is a folder of plain HTML and CSS, so git keeps it and a run can build from it.
 source: docs/extensions.md
 area: extensions
 side: Design, built in
@@ -13,30 +13,54 @@ side: Design, built in
   <figcaption><b>A board</b><span>The canvas, the layers, the styles, and the Designer.</span></figcaption>
 </figure>
 
-<h2>Begin a board</h2>
-<p><strong>New design board</strong> in <kbd>Ctrl K</kbd> begins one from anywhere in the app. A board is a folder, <code>design/boards/&lt;board&gt;/</code>, that git keeps like any other: a page for each screen, the components, the tokens they share, the pictures and fonts, and the notes. Nothing has to be exported.</p>
+<h2>Begin</h2>
+<dl class="terms">
+  <dt>With your app</dt><dd><strong>Bring in your app</strong> takes the screens of an app that runs, at the widths you choose, in the light and the dark, and makes a board of them under your own class names and variables. Names, addresses and amounts are replaced by made-up ones first. Once the code has moved on, a mark says so, and <strong>Bring in again</strong> adds what is new and keeps what you changed.</dd>
+  <dt>With a common screen</dt><dd>Settings, sign in, a checkout, a landing page, a phone app and more, in your colours and type. The tea shop is a finished board to look around in.</dd>
+  <dt>With an empty frame</dt><dd>It begins with your product's look: Design finds your stylesheets, Tailwind theme, token files or <code>DESIGN.md</code> by itself.</dd>
+</dl>
+<p>A board is a folder, <code>design/boards/&lt;board&gt;/</code>, that git keeps like any other: a page for each screen, the components, the tokens they share, the pictures and fonts, and the notes. Nothing has to be exported.</p>
 
 <h2>Draw</h2>
 <dl class="terms">
   <dt>The canvas</dt><dd>Pick, move, size, draw and group things, and edit words where they stand. A hand edit changes the few characters it is about, and every step can be taken back.</dd>
   <dt>Layout</dt><dd><kbd>Shift A</kbd> turns things that you placed freely into rows, columns and grids. Nothing on the page moves by it.</dd>
   <dt>Other sizes</dt><dd>One press adds the same page as a phone, a tablet or a desktop shows it. A change there holds for that width alone, unless you say otherwise.</dd>
-  <dt>Tokens</dt><dd>Colours, type and spacing that every page shares. Change one, and every frame follows.</dd>
-  <dt>Components</dt><dd>Copies follow their component and keep their own words and pictures. Variants, such as a quiet button, are one list away.</dd>
+  <dt>Tailwind</dt><dd>On a page made with utility classes, a value that you change swaps the class: <code>p-6</code> for <code>p-4</code>.</dd>
   <dt>Assets</dt><dd>The board's pictures and fonts, those the project has elsewhere, and 2,199 line icons.</dd>
-  <dt>Play</dt><dd>The frames as a prototype: links and forms lead from one to the next.</dd>
-  <dt>Check</dt><dd>What is hard to read, sticks out, has no name or leads nowhere, in the light, the dark and under the pointer. A press mends what can be mended.</dd>
-  <dt>Design system</dt><dd>How much of the board says a token, and what does not. <strong>Our system only</strong> holds you and your AI to it.</dd>
 </dl>
 <p><kbd>?</kbd> lists the keys. They are the ones that design tools share.</p>
 
+<h2>Build a system</h2>
+<dl class="terms">
+  <dt>Components</dt><dd>Copies follow their component and keep their own words and pictures. Variants, slots for what a copy holds, and what a component is for are said in one place.</dd>
+  <dt>Tokens</dt><dd>Colours, type, spacing and whole text styles that every page shares, with other values for the dark, a density or a brand. They come in from CSS, Tailwind, Sass, design tokens and <code>DESIGN.md</code>, and go out to them and to Figma.</dd>
+  <dt>Design system</dt><dd>One for all boards of the project. Change a button once, and it changes on every board. Its page shows all of it, with each component to try and where it is used.</dd>
+  <dt>Check</dt><dd>What is hard to read, sticks out, has no name or leads nowhere, in the light, the dark and under the pointer, and what your design system does not have. A press mends what can be mended.</dd>
+</dl>
+
 <h2>With the Designer</h2>
-<p>The Designer, in the chat beside the canvas, has 26 tools. It reads the board and what you have picked, draws and changes frames, looks at them as pictures, checks them, and answers the notes that you pin on them. Each change shows on your canvas as it happens. A layer that you lock, it leaves alone.</p>
+<p>The Designer, in the chat beside the canvas, has 25 tools, and can do on a board what you can. It knows the open board and what you have picked, and each of its changes shows on your canvas as it happens, as one step you can take back. A layer that you lock, it leaves alone.</p>
+<ul>
+  <li><strong>Ask about this</strong> (<kbd>Q</kbd>): press things on the canvas, or draw a line around them, and write what you want of each.</li>
+  <li>Ask it to set up the design system from your code, to bring your app in, for three directions, or for a review.</li>
+  <li>Ask it to show you first, and it draws the change without making it.</li>
+</ul>
+
+<h2>Look at it</h2>
+<dl class="terms">
+  <dt>Versions</dt><dd>Save the board under a name, hold it against today's, and bring back all of it or one frame.</dd>
+  <dt>Play</dt><dd>The frames as a prototype: links and forms lead from one to the next, and the next one fades in, slides in or opens over it as a dialog.</dd>
+</dl>
+
+<h2>Take it out</h2>
+<p><strong>Copy as</strong> gives a frame, or a part of one, as a React or Vue component that imports what your code has already. <strong>Save as</strong> gives PNG, JPG, WebP, SVG or one PDF.</p>
 
 <h2>Build it</h2>
-<p><strong>Start a run</strong> on a board writes its frames, what leads where, its tokens and its open notes into a goal. A run starts from your last commit, so commit the board first: the page says so when you have not. The page of a run that builds a board shows its frames.</p>
+<p><strong>Start a run</strong> on a board writes the goal: its frames, what leads where, its tokens and its open notes. For a screen that came from your app it names the files to change, so the run builds nothing a second time. A run starts from your last commit, so commit the board first: the page says so when you have not.</p>
+<p>Once it is built, the run's page holds each frame against the screen that came of it, and the reviewer sees both as well.</p>
 
-<h2>From a terminal</h2>
+<h2>From a terminal, and in CI</h2>
 <pre>forge dash board new checkout                       <span class="c"># a board to begin with</span>
 forge dash board check design/boards/checkout       <span class="c"># what is wrong with it</span>
 forge dash board check design/boards/checkout --full   <span class="c"># and with its pages as they are drawn</span>
