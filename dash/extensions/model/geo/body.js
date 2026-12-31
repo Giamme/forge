@@ -195,7 +195,7 @@ function isAcross(points, face, taken) {
 }
 
 // turnAt is twice the area of a triangle as it is seen from a direction: less than nothing where it looks away.
-function turnAt(p, a, b, c, x, y, z) {
+export function turnAt(p, a, b, c, x, y, z) {
   const [ux, uy, uz] = [p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]]
   const [vx, vy, vz] = [p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]]
   return (uy * vz - uz * vy) * x + (uz * vx - ux * vz) * y + (ux * vy - uy * vx) * z
@@ -484,6 +484,26 @@ function wideAt(points, p, a, b) {
   return Math.acos(Math.min(1, Math.max(-1, ax * bx + ay * by + az * bz)))
 }
 
+// namesOf are the names of the triangles of a mesh, which says them as { name: [[from which on, how many], …] }: a Map of lists.
+function namesOf(tags) {
+  const names = new Map()
+  for (const [name, ranges] of Object.entries(tags)) for (const [first, count] of ranges) for (let t = first; t < first + count; t++) names.set(t, [...(names.get(t) ?? []), name])
+  return names
+}
+
+// pairsOf has a 1 for each triangle that is one face of four corners with the next. A body that was frozen says which are, as
+// [[from which on, how many], …]; to is the point of each corner: a face is of four that are not the same.
+function pairsOf({ index, quads }, to) {
+  const pairs = new Uint8Array(quads ? index.length / 3 : 0)
+  for (const [first, count] of quads ?? []) {
+    for (let t = first; t + 1 < Math.min(first + count, pairs.length); t += 2) {
+      const [a, b, c, , , d] = index.subarray(t * 3, t * 3 + 6)
+      if (index[t * 3 + 3] === a && index[t * 3 + 4] === c && new Set([to[a], to[b], to[c], to[d]]).size === 4) pairs[t] = 1
+    }
+  }
+  return pairs
+}
+
 // weld makes a body of a mesh: corners at one place are one point again.
 export function weld(mesh, crease = CREASE) {
   const box = boxOf(mesh.positions)
@@ -505,9 +525,7 @@ export function weld(mesh, crease = CREASE) {
     values.forEach((n, i) => (own[to[i]] = n))
     return [name, own]
   }))
-  // The names of its triangles: { name: [[from which on, how many], …] }.
-  const names = mesh.tags && new Map()
-  for (const [name, ranges] of Object.entries(mesh.tags ?? {})) for (const [first, count] of ranges) for (let t = first; t < first + count; t++) names.set(t, [...(names.get(t) ?? []), name])
+  const names = mesh.tags && namesOf(mesh.tags)
   const tags = names && []
   const faces = []
   // One that was frozen without places on a picture has none: a list for each of a million faces would take more room than those.
@@ -515,13 +533,10 @@ export function weld(mesh, crease = CREASE) {
   const uvAt = (i, k) => mesh.uvs?.[i * 2 + k] ?? 0
   const looks = mesh.runs?.some((run) => run.material) ? [] : null
   let run = 0
-  // A body that was frozen says which two of its triangles are one face of four corners: { from which on, how many }.
-  const pairs = new Uint8Array(mesh.quads ? mesh.index.length / 3 : 0)
-  for (const [first, count] of mesh.quads ?? []) for (let t = first; t + 1 < first + count; t += 2) pairs[t] = 1
-  const isOne = (...corners) => new Set(corners.map((i) => to[i])).size === corners.length
+  const pairs = pairsOf(mesh, to)
   for (let i = 0; i < mesh.index.length; i += 3) {
     const [a, b, c] = [mesh.index[i], mesh.index[i + 1], mesh.index[i + 2]]
-    const isPair = pairs[i / 3] === 1 && mesh.index[i + 3] === a && mesh.index[i + 4] === c && isOne(a, b, c, mesh.index[i + 5])
+    const isPair = pairs[i / 3] === 1
     const d = isPair ? mesh.index[i + 5] : -1
     if (to[a] === to[b] || to[b] === to[c] || to[a] === to[c]) continue
     faces.push(isPair ? [to[a], to[b], to[c], to[d]] : [to[a], to[b], to[c]])
@@ -762,20 +777,27 @@ export function subdivide(of) {
   const { points, faces } = of
   const count = points.length / 3
   const held = heldIn(of)
-  // Its edges, the first two faces at each, and at how many it has one.
-  const links = new Links(points.length / 3, faces.length * 2)
+  const links = new Links(count, faces.length * 2)
   const edge = new Uint32Array(faces.reduce((sum, face) => sum + face.length, 0)) // from each corner to the next
   for (let f = 0, c = 0; f < faces.length; f++) {
     const face = faces[f]
     for (let i = 0; i < face.length; i++) edge[c++] = links.of(face[i], face[i + 1 === face.length ? 0 : i + 1])
   }
-  const beside = new Uint32Array(links.many * 2)
-  const many = new Uint32Array(links.many)
   // What each point has around it: how many faces, edges, open edges and held ones, and the sums of their middles.
-  const sides = new Uint32Array(count * 4)
-  const sums = new Float64Array(count * 12)
-  const much = held && new Float64Array(count)
+  const around = { sides: new Uint32Array(count * 4), sums: new Float64Array(count * 12), much: held && new Float64Array(count) }
   const out = points.slice()
+  const beside = middlesOfFaces(of, { edge, links }, around, out)
+  middlesOfEdges(points, { links, beside, held }, around, out)
+  movedBetween(points, around, out)
+  // What each of the new points lies between: the middle of a face its corners, that of an edge its ends.
+  const lies = (n) => (n < faces.length ? faces[n].flatMap((i) => [i, 1 / faces[n].length]) : [links.ends[(n - faces.length) * 2], 0.5, links.ends[(n - faces.length) * 2 + 1], 0.5])
+  const made = quartersOf(of, edge)
+  return carry(of, { points: out, faces: made.faces, uvs: made.uvs }, made.faceOf, lies)
+}
+
+// middlesOfFaces puts a point in the middle of each face, and gives the first two faces at each edge with how many it has.
+function middlesOfFaces({ points, faces }, { edge, links }, { sides, sums }, out) {
+  const [first, many] = [new Uint32Array(links.many * 2), new Uint32Array(links.many)]
   for (let f = 0, c = 0; f < faces.length; f++) {
     const face = faces[f]
     const n = face.length
@@ -789,17 +811,22 @@ export function subdivide(of) {
       sides[face[i] * 4]++
       for (let k = 0; k < 3; k++) sums[face[i] * 12 + k] += out[middle + k]
       const e = edge[c++]
-      if (many[e] < 2) beside[e * 2 + many[e]] = f
+      if (many[e] < 2) first[e * 2 + many[e]] = f
       many[e]++
     }
   }
-  const first = count + faces.length // the points of the edges come after those of the faces
+  return { first, many }
+}
+
+// middlesOfEdges puts one on each edge, behind those: between its ends and the middles of its two faces.
+function middlesOfEdges(points, { links, beside: { first, many }, held }, { sides, sums, much }, out) {
+  const count = points.length / 3
   const half = [0, 0, 0]
   for (let e = 0; e < links.many; e++) {
     const [a, b] = [links.ends[e * 2], links.ends[e * 2 + 1]]
     const rim = many[e] !== 2
     const holds = rim || !held ? 0 : held(a, b)
-    const [p, q] = [(count + beside[e * 2]) * 3, (count + beside[e * 2 + 1]) * 3]
+    const [p, q] = [(count + first[e * 2]) * 3, (count + first[e * 2 + 1]) * 3]
     for (let k = 0; k < 3; k++) {
       half[k] = (points[a * 3 + k] + points[b * 3 + k]) / 2
       out.push(rim ? half[k] : half[k] * holds + (half[k] / 2 + (out[p + k] + out[q + k]) / 4) * (1 - holds))
@@ -819,7 +846,11 @@ export function subdivide(of) {
       }
     }
   }
-  for (let i = 0; i < count; i++) {
+}
+
+// movedBetween moves the points that there were to where what is around them has them be.
+function movedBetween(points, { sides, sums, much }, out) {
+  for (let i = 0; i * 3 < points.length; i++) {
     const [face, line, rims, holds] = [sides[i * 4], sides[i * 4 + 1], sides[i * 4 + 2], sides[i * 4 + 3]]
     if (!face) continue
     const strong = holds ? much[i] / holds : 0
@@ -834,14 +865,21 @@ export function subdivide(of) {
       out[i * 3 + k] = to
     }
   }
-  const next = []
+}
+
+// quartersOf are the faces that each face becomes, one for each of its corners: { faces, faceOf, uvs }.
+function quartersOf(of, edge) {
+  const { faces } = of
+  const count = of.points.length / 3
+  const first = count + faces.length // the points of the edges come after those of the faces
+  const out = []
   const faceOf = []
   const uvs = of.uvs && []
   for (let f = 0, c = 0; f < faces.length; f++) {
     const face = faces[f]
     const n = face.length
     for (let i = 0; i < n; i++) {
-      next.push([face[i], first + edge[c + i], count + f, first + edge[c + (i ? i - 1 : n - 1)]])
+      out.push([face[i], first + edge[c + i], count + f, first + edge[c + (i ? i - 1 : n - 1)]])
       faceOf.push(f)
     }
     c += n
@@ -851,9 +889,7 @@ export function subdivide(of) {
     const at = (i) => [uv[i * 2], uv[i * 2 + 1]]
     for (let i = 0; i < n; i++) uvs.push([...at(i), ...halfway(at(i), at((i + 1) % n)), ...mid, ...halfway(at((i + n - 1) % n), at(i))])
   }
-  // What each of the new points lies between: the middle of a face its corners, that of an edge its ends.
-  const lies = (n) => (n < faces.length ? faces[n].flatMap((i) => [i, 1 / faces[n].length]) : [links.ends[(n - faces.length) * 2], 0.5, links.ends[(n - faces.length) * 2 + 1], 0.5])
-  return carry(of, { points: out, faces: next, uvs }, faceOf, lies)
+  return { faces: out, faceOf, uvs }
 }
 
 // ---- about bodies --------------------------------------------------------------------------------------------

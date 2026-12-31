@@ -11,7 +11,7 @@
 //   live.form                                 the geometry
 //   live.plain = places                       draws the points where these have them, as the form without its fine detail does; null
 //                                             where they are. follow says for which points that is looked at anew
-import { heldIn, triangles } from '../geo/body.js'
+import { heldIn, triangles, turnAt } from '../geo/body.js'
 import { finish } from '../geo/brush.js'
 import { Places } from '../geo/links.js'
 import { fade } from '../geo/select.js'
@@ -457,13 +457,8 @@ export class Live {
     const [ex, ey, ez] = [p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]]
     const [fx, fy, fz] = [p[d] - p[b], p[d + 1] - p[b + 1], p[d + 2] - p[b + 2]]
     const [ux, uy, uz] = [ey * fz - ez * fy, ez * fx - ex * fz, ex * fy - ey * fx]
-    const turns = (i, j, k) => {
-      const [x, y, z] = [p[j] - p[i], p[j + 1] - p[i + 1], p[j + 2] - p[i + 2]]
-      const [r, s, t] = [p[k] - p[i], p[k + 1] - p[i + 1], p[k + 2] - p[i + 2]]
-      return (y * t - z * s) * ux + (z * r - x * t) * uy + (x * s - y * r) * uz
-    }
-    const one = Math.min(turns(a, b, c), turns(a, c, d))
-    const two = Math.min(turns(b, c, d), turns(b, d, a))
+    const one = Math.min(turnAt(p, a, b, c, ux, uy, uz), turnAt(p, a, c, d, ux, uy, uz))
+    const two = Math.min(turnAt(p, b, c, d, ux, uy, uz), turnAt(p, b, d, a, ux, uy, uz))
     if (one > 0 && two > 0) return Math.sqrt(ex * ex + ey * ey + ez * ez) <= Math.sqrt(fx * fx + fy * fy + fz * fz) * 1.0001
     return one >= two
   }

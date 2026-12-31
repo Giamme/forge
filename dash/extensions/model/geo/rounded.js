@@ -33,22 +33,26 @@ function bentTo(points, i, j, looks, n, m, out) {
   out[2] += (c / size) * on - z
 }
 
-// rounded takes a solid as remesh.js has it: { points, index, looks, corners, of }, and gives a body of triangles that is nowhere
-// further than `least` from the round one, or null where the solid is that itself.
-export function rounded({ points, index, looks, corners, of }, least) {
-  const many = index.length / 3
-  const links = new Links(points.length / 3, many * 1.5 + 8)
-  const edgeOf = new Int32Array(index.length) // the edge from each corner to the next one of its triangle
+// edgesOf are the edges between the triangles of a solid: { links, edgeOf, sides, faces }: edgeOf is that from each corner to the next one of
+// its triangle; sides are the corners from which its two triangles have it, and faces how many do, where three stands for more.
+function edgesOf({ points, index }) {
+  const links = new Links(points.length / 3, index.length / 2 + 8)
+  const edgeOf = new Int32Array(index.length)
   for (let h = 0; h < index.length; h++) edgeOf[h] = links.of(index[h], index[nextOf(h)])
-  const sides = new Int32Array(links.many * 2).fill(-1) // the corners from which its two triangles have it
+  const sides = new Int32Array(links.many * 2).fill(-1)
   const faces = new Uint8Array(links.many)
   for (let h = 0; h < index.length; h++) {
     const e = edgeOf[h]
     if (faces[e] < 2) sides[e * 2 + faces[e]] = h
     if (faces[e] < 3) faces[e]++
   }
-  // How far each edge bends: a place on it is s * (1 - s) times that from where the flat one is. A rim stays straight, and so
-  // does an edge of more than two faces: what lies there holds on to it.
+  return { links, edgeOf, sides, faces }
+}
+
+// bendsOf says how far each edge bends: a place on it is s * (1 - s) times that from where the flat one is. top is how far the
+// middle of the one that bends most is off. A rim stays straight, and so does an edge of more than two faces: what lies there
+// holds on to it.
+function bendsOf({ points, index, looks, corners }, { links, sides, faces }) {
   const bends = new Float64Array(links.many * 3)
   const bend = [0, 0, 0]
   let top = 0
@@ -64,10 +68,19 @@ export function rounded({ points, index, looks, corners, of }, least) {
     for (let k = 0; k < 3; k++) bends[e * 3 + k] = bend[k] * SHARE
     top = Math.max(top, Math.hypot(...bend) * SHARE * 0.25)
   }
-  const parts = Math.min(Math.ceil(Math.sqrt(top / least)), Math.floor(Math.sqrt(MOST / many)))
+  return { bends, top }
+}
+
+// rounded takes a solid as remesh.js has it: { points, index, looks, corners, of }, and gives a body of triangles that is nowhere
+// further than `least` from the round one, or null where the solid is that itself.
+export function rounded(solid, least) {
+  const { points, index, of } = solid
+  const edges = edgesOf(solid)
+  const { bends, top } = bendsOf(solid, edges)
+  const parts = Math.min(Math.ceil(Math.sqrt(top / least)), Math.floor(Math.sqrt((MOST * 3) / index.length)))
   if (parts < 2) return null
+  const { links, edgeOf } = edges
   const out = Array.from(points)
-  const onEdges = points.length / 3
   for (let e = 0; e < links.many; e++) {
     const [a, b] = [links.ends[e * 2] * 3, links.ends[e * 2 + 1] * 3]
     for (let m = 1; m < parts; m++) {
@@ -76,31 +89,32 @@ export function rounded({ points, index, looks, corners, of }, least) {
     }
   }
   // onEdge is the point of an edge so many parts from the corner at which a triangle has it.
-  const onEdge = (h, m) => onEdges + edgeOf[h] * (parts - 1) + (index[h] === links.ends[edgeOf[h] * 2] ? m : parts - m) - 1
-  const made = []
-  const rows = Array.from({ length: parts + 1 }, () => new Int32Array(parts + 1))
-  for (let t = 0; t < many; t++) {
-    const h = t * 3
+  const onEdge = (h, m) => points.length / 3 + edgeOf[h] * (parts - 1) + (index[h] === links.ends[edgeOf[h] * 2] ? m : parts - m) - 1
+  // within is a new point of a triangle, so many parts from its first corner toward its second and its third.
+  const within = (h, i, j) => {
     const [a, b, c] = [index[h] * 3, index[h + 1] * 3, index[h + 2] * 3]
-    for (let j = 0; j <= parts; j++) {
-      for (let i = 0; i + j <= parts; i++) {
-        if (j === 0) rows[0][i] = i === 0 ? index[h] : i === parts ? index[h + 1] : onEdge(h, i)
-        else if (j === parts) rows[j][0] = index[h + 2]
-        else if (i + j === parts) rows[j][i] = onEdge(h + 1, j)
-        else if (i === 0) rows[j][0] = onEdge(h + 2, parts - j)
-        else {
-          const [v, w] = [i / parts, j / parts]
-          const u = 1 - v - w
-          rows[j][i] = out.length / 3
-          for (let k = 0; k < 3; k++) out.push(points[a + k] * u + points[b + k] * v + points[c + k] * w + u * v * bends[edgeOf[h] * 3 + k] + v * w * bends[edgeOf[h + 1] * 3 + k] + w * u * bends[edgeOf[h + 2] * 3 + k])
-        }
-      }
-    }
-    for (let j = 0; j < parts; j++) {
-      for (let i = 0; i + j < parts; i++) {
-        made.push([rows[j][i], rows[j][i + 1], rows[j + 1][i]])
-        if (i + j + 1 < parts) made.push([rows[j][i + 1], rows[j + 1][i + 1], rows[j + 1][i]])
-      }
+    const [v, w] = [i / parts, j / parts]
+    const u = 1 - v - w
+    for (let k = 0; k < 3; k++) out.push(points[a + k] * u + points[b + k] * v + points[c + k] * w + u * v * bends[edgeOf[h] * 3 + k] + v * w * bends[edgeOf[h + 1] * 3 + k] + w * u * bends[edgeOf[h + 2] * 3 + k])
+    return out.length / 3 - 1
+  }
+  const at = (h, i, j) => {
+    if (i === parts) return index[h + 1]
+    if (j === parts) return index[h + 2]
+    if (j === 0) return i === 0 ? index[h] : onEdge(h, i)
+    if (i === 0) return onEdge(h + 2, parts - j)
+    return i + j === parts ? onEdge(h + 1, j) : within(h, i, j)
+  }
+  const made = []
+  for (let h = 0; h < index.length; h += 3) {
+    let row = Array.from({ length: parts + 1 }, (_, i) => at(h, i, 0))
+    for (let j = 1; j <= parts; j++) {
+      const next = Array.from({ length: parts + 1 - j }, (_, i) => at(h, i, j))
+      next.forEach((p, i) => {
+        made.push([row[i], row[i + 1], p])
+        if (i + 1 < next.length) made.push([row[i + 1], next[i + 1], p])
+      })
+      row = next
     }
   }
   return { points: out, faces: made, uvs: null, crease: of.crease }

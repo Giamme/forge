@@ -301,53 +301,54 @@ function plain(volume) {
 
 // crossed are the places that are missing round such squares, in all of a volume, by row and place in it.
 function crossed({ across: [nx, ny, nz], rows }) {
-  const { start, turns } = rows
   const more = new Set()
   const miss = (row, x) => more.add(row * nx + x)
-  const has = (row) => start[row + 1] > start[row]
-  // Of two rows side by side: where both turn at one place, and not the same way.
-  const beside = (row, next) => {
-    let [a, b] = [start[row], start[next]]
-    while (a < start[row + 1] && b < start[next + 1]) {
-      if (turns[a] === turns[b]) {
-        const [here, there] = [(a - start[row]) & 1, (b - start[next]) & 1] // whether they are inside before that
-        const x = turns[a]
-        if (here !== there) here ? (miss(row, x), miss(next, x - 1)) : (miss(row, x - 1), miss(next, x))
-        a++
-        b++
-      } else if (turns[a] < turns[b]) a++
-      else b++
-    }
-  }
-  // Of four rows round one line: where the first and the last are inside and the others are not, or the other way round.
-  const round = (four) => {
-    const at = four.map((row) => start[row])
-    const isInside = [0, 0, 0, 0]
-    for (;;) {
-      let x = Infinity
-      for (let k = 0; k < 4; k++) if (at[k] < start[four[k] + 1]) x = Math.min(x, turns[at[k]])
-      if (x === Infinity) return
-      let end = Infinity
-      for (let k = 0; k < 4; k++) {
-        if (at[k] < start[four[k] + 1] && turns[at[k]] === x) {
-          isInside[k] ^= 1
-          at[k]++
-        }
-        if (at[k] < start[four[k] + 1]) end = Math.min(end, turns[at[k]])
-      }
-      if (isInside[0] !== isInside[3] || isInside[1] !== isInside[2] || isInside[0] === isInside[1]) continue
-      for (; x < end; x++) for (const k of isInside[0] ? [1, 2] : [0, 3]) miss(four[k], x)
-    }
-  }
+  const has = (row) => rows.start[row + 1] > rows.start[row]
   for (let z = 0, row = 0; z < nz; z++) {
     for (let y = 0; y < ny; y++, row++) {
       const [up, on] = [y + 1 < ny, z + 1 < nz]
-      if (has(row) && up) beside(row, row + 1)
-      if (has(row) && on) beside(row, row + ny)
-      if (up && on && ((has(row) && has(row + ny + 1)) || (has(row + 1) && has(row + ny)))) round([row, row + 1, row + ny, row + ny + 1])
+      if (has(row) && up) crossedBeside(rows, row, row + 1, miss)
+      if (has(row) && on) crossedBeside(rows, row, row + ny, miss)
+      if (up && on && ((has(row) && has(row + ny + 1)) || (has(row + 1) && has(row + ny)))) crossedRound(rows, [row, row + 1, row + ny, row + ny + 1], miss)
     }
   }
   return more
+}
+
+// crossedBeside looks at two rows side by side: where both turn at one place, and not the same way.
+function crossedBeside({ start, turns }, row, next, miss) {
+  let [a, b] = [start[row], start[next]]
+  while (a < start[row + 1] && b < start[next + 1]) {
+    if (turns[a] < turns[b]) a++
+    else if (turns[b] < turns[a]) b++
+    else {
+      const [here, there] = [(a - start[row]) & 1, (b - start[next]) & 1] // whether they are inside before that
+      const x = turns[a]
+      if (here !== there) here ? (miss(row, x), miss(next, x - 1)) : (miss(row, x - 1), miss(next, x))
+      a++
+      b++
+    }
+  }
+}
+
+// crossedRound looks at four rows round one line: where the first and the last are inside and the others are not, or the other
+// way round.
+function crossedRound({ start, turns }, four, miss) {
+  const at = four.map((row) => start[row])
+  const isInside = [0, 0, 0, 0]
+  const next = (k) => (at[k] < start[four[k] + 1] ? turns[at[k]] : Infinity) // where a row turns next
+  for (;;) {
+    let x = Math.min(next(0), next(1), next(2), next(3))
+    if (x === Infinity) return
+    for (let k = 0; k < 4; k++) {
+      if (next(k) !== x) continue
+      isInside[k] ^= 1
+      at[k]++
+    }
+    if (isInside[0] !== isInside[3] || isInside[1] !== isInside[2] || isInside[0] === isInside[1]) continue
+    const end = Math.min(next(0), next(1), next(2), next(3))
+    for (; x < end; x++) for (const k of isInside[0] ? [1, 2] : [0, 3]) miss(four[k], x)
+  }
 }
 
 // crossedAt are the same, only round some places.
@@ -442,6 +443,40 @@ export function facesIn(volume) {
   return sum
 }
 
+// Cells are those of a grid that the skin of its volume goes through: each has a point for every sheet of the skin in it, by the
+// numbers that they come in.
+class Cells {
+  constructor({ across, rows }, many) {
+    this.ny = across[1]
+    this.rows = rows
+    this.cells = new Places(many)
+    this.bits = new Uint8Array(many * 2 + 64) // of each cell which of its corners are inside,
+    this.pointsAt = new Int32Array((many * 2 + 64) * 4).fill(-1) // and the points of its sheets
+    this.points = 0
+  }
+
+  // point is that of a cell for the sheet of one of its edges.
+  point(x, y, z, edge) {
+    const { bits, pointsAt } = this
+    const cell = this.cells.of(x, y, z)
+    if (!bits[cell]) bits[cell] = this.corners(x, y, z)
+    const at = cell * 4 + sheetsOf(bits[cell])[edge]
+    if (pointsAt[at] < 0) pointsAt[at] = this.points++
+    return pointsAt[at]
+  }
+
+  corners(x, y, z) {
+    const { rows, ny } = this
+    let bits = 0
+    for (let c = 0; c < 4; c++) {
+      const own = z * ny + y + (c & 1) + (c & 2 ? ny : 0)
+      if (isIn(rows, own, x)) bits |= 1 << (c * 2)
+      if (isIn(rows, own, x + 1)) bits |= 2 << (c * 2)
+    }
+    return bits
+  }
+}
+
 // skinned gives the skin of a volume as quads: { points, corners, sharp }, corners being four points for each of them. A point
 // stands in the middle of where the lines go through the skin round it. Where the triangles there turn by more than `edge`
 // degrees it stands in their corner, and sharp says so.
@@ -452,25 +487,8 @@ export function skinned(volume, edge = 0) {
   const corners = new Int32Array(many * 4)
   const places = new Float64Array(many * 3) // where the line of each face goes through the skin,
   const through = new Int32Array(many) // and through which triangle
-  const cells = new Places(many)
-  const bits = new Uint8Array(many * 2 + 64)
-  const pointsAt = new Int32Array((many * 2 + 64) * 4).fill(-1) // of each cell the points of its sheets
-  let [points, count] = [0, 0]
-  // take is the point of a cell for the sheet of one of its edges.
-  const take = (x, y, z, n) => {
-    const cell = cells.of(x, y, z)
-    if (!bits[cell]) {
-      const row = z * ny + y
-      for (let c = 0; c < 4; c++) {
-        const own = row + (c & 1) + (c & 2 ? ny : 0)
-        if (isIn(rows, own, x)) bits[cell] |= 1 << (c * 2)
-        if (isIn(rows, own, x + 1)) bits[cell] |= 2 << (c * 2)
-      }
-    }
-    const at = cell * 4 + sheetsOf(bits[cell])[n]
-    if (pointsAt[at] < 0) pointsAt[at] = points++
-    return pointsAt[at]
-  }
+  const cells = new Cells(volume, many)
+  let count = 0
   const [up, on] = [new Apart(rows), new Apart(rows)]
   for (let row = 0; row + 1 < start.length; row++) {
     const [y, z] = [row % ny, Math.floor(row / ny)]
@@ -496,14 +514,14 @@ export function skinned(volume, edge = 0) {
         const [du, dv] = [(axis + 1) % 3, (axis + 2) % 3]
         for (let k = 0; k < 4; k++) {
           const [back, down] = [k === 0 || k === 3, k < 2]
-          const own = take(x - (back && du === 0) - (down && dv === 0), y - (back && du === 1) - (down && dv === 1), z - (back && du === 2) - (down && dv === 2), ROUND[axis][k])
+          const own = cells.point(x - (back && du === 0) - (down && dv === 0), y - (back && du === 1) - (down && dv === 1), z - (back && du === 2) - (down && dv === 2), ROUND[axis][k])
           corners[count * 4 + (isInside ? k : 3 - k)] = own
         }
         count++
       }
     }
   }
-  return cornered({ places, through, corners, count: points }, volume, edge, step)
+  return cornered({ places, through, corners, count: cells.points }, volume, edge, step)
 }
 
 // cornered finds where the points of a skin stand, by where the lines of the faces round them go through it.

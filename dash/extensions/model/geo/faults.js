@@ -146,10 +146,8 @@ const isBehind = (sizes, first, a, b) => sizes[a].many < sizes[b].many || (sizes
 // inward says whether the whole of it looks into itself.
 function waysOf({ points, faces }, net, areas, size) {
   const { ends, first, own, start, all } = net.rows
-  const none = []
   const way = new Int8Array(faces.length)
   const turned = []
-  let volume = 0
   // along says whether a face goes along an edge from its lower point to its higher one.
   const along = (f, e) => {
     const face = faces[f]
@@ -158,10 +156,6 @@ function waysOf({ points, faces }, net, areas, size) {
   }
   const piece = new Uint32Array(faces.length)
   for (let f = 0; f < faces.length; f++) {
-    const looks = areaVector(points, faces[f])
-    // Far below what a hand or a rounded number makes: such a face is a line, or a point.
-    if (areas[f] * 2 < size * size * 1e-11) none.push(f)
-    volume += dot(pointOf(points, faces[f][0]), looks) / 6
     if (way[f]) continue
     way[f] = 1
     piece[0] = f
@@ -182,6 +176,10 @@ function waysOf({ points, faces }, net, areas, size) {
     const wrong = others > many / 2 ? 1 : -1
     for (let i = 0; i < many; i++) if (way[piece[i]] === wrong) turned.push(piece[i])
   }
+  // Far below what a hand or a rounded number makes: such a face is a line, or a point.
+  const none = []
+  areas.forEach((n, f) => n * 2 < size * size * 1e-11 && none.push(f))
+  const volume = faces.reduce((sum, face) => sum + dot(pointOf(points, face[0]), areaVector(points, face)) / 6, 0)
   return { none, turned, inward: volume < 0 }
 }
 

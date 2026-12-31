@@ -81,7 +81,7 @@ export function remeshed(body, { edge = null, faces = null, sharp = true, wall =
   const whole = volume.lids ? { points: volume.points, index: volume.index, corners: [], looks: null } : solid
   const outside = volume.lids ? new Tree(volume.points, volume.index) : tree
   volume.lines = volume.rows = null // of a body of a million faces they take the room that the rest needs
-  const made = evened(skin, volume.step, outside, solid, whole, isFine)
+  const made = evened(skin, { step: volume.step, outside, solid, whole, isFine })
   for (const axis of [0, 1, 2]) alike(made, axis, Math.min(...volume.step) * 0.1)
   const quads = []
   for (let c = 0; c < skin.corners.length; c += 4) quads.push([skin.corners[c], skin.corners[c + 1], skin.corners[c + 2], skin.corners[c + 3]])
@@ -205,20 +205,25 @@ function alike(points, axis, near) {
   }
 }
 
-// evened moves the points of a skin to where they lie evenly, each on the body still. outside is the tree of the body as it is
-// closed (whole); solid is the body itself, whose triangles come first in it. isFine says that where the body looks is told by its
-// normals, and not by the triangle: where those are one over an edge there is none.
-function evened({ points, corners, sharp }, step, outside, solid, whole, isFine) {
-  const count = points.length / 3
-  const most = Math.max(...step)
-  let now = Float64Array.from(points)
-  // The points that each has an edge to, one after the other.
+// besideIn are the points to which each has an edge, one after the other: those of i are beside[start[i]] up to start[i + 1].
+function besideIn(corners, count) {
   const start = new Int32Array(count + 1)
   for (let c = 0; c < corners.length; c++) start[corners[c] + 1]++
   for (let i = 0; i < count; i++) start[i + 1] += start[i]
   const beside = new Int32Array(corners.length)
   const next = start.slice()
   for (let c = 0; c < corners.length; c++) beside[next[corners[c]]++] = corners[c % 4 === 3 ? c - 3 : c + 1]
+  return { start, beside }
+}
+
+// evened moves the points of a skin to where they lie evenly, each on the body still. outside is the tree of the body as it is
+// closed (whole); solid is the body itself, whose triangles come first in it. isFine says that where the body looks is told by its
+// normals, and not by the triangle: where those are one over an edge there is none.
+function evened({ points, corners, sharp }, { step, outside, solid, whole, isFine }) {
+  const count = points.length / 3
+  const most = Math.max(...step)
+  let now = Float64Array.from(points)
+  const { start, beside } = besideIn(corners, count)
   // Over an edge of the body the skin goes from the one side to the other: a point there belongs to neither, and stays.
   const looks = new Float64Array(count * 3)
   for (let c = 0; c < corners.length; c += 4) {
