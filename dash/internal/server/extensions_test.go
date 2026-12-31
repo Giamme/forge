@@ -373,7 +373,7 @@ func TestTheSkillsOfAnExtensionAreRead(t *testing.T) {
 			t.Errorf("%s: %d %s, not %d", query, response.StatusCode, body, want)
 		}
 	}
-	if !slices.Contains(asked, "user:draw "+project) {
+	if !slices.Contains(asked, "user:draw "+filepath.ToSlash(project)) { // as the app names each folder, on Windows too
 		t.Errorf("asked %q", asked)
 	}
 	without := newFixture(t, nil, func(o *Options) { o.Extensions = manager })

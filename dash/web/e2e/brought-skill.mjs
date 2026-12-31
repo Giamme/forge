@@ -20,6 +20,13 @@ export async function broughtSkill({ page, step, fail, shots, bin, env, box, hom
   const says = (file, text) => existsSync(file) && readFileSync(file, 'utf8').includes(text)
   const part = page.locator('[data-slot=extension-skill]')
   const dialog = page.getByRole('alertdialog')
+  // confirms presses a key of the dialog once it can be pressed: until its command is prepared, which takes a slow computer a
+  // moment, a press on it is for nothing.
+  const confirms = async (name) => {
+    const key = dialog.getByRole('button', { name, exact: true })
+    await until(() => key.isEnabled({ timeout: 500 }).catch(() => false), 30)
+    await pressOn(page, key)
+  }
 
   await manageExtension('Logbook')
   const offer = page.locator('[data-slot=skill-offer]')
@@ -43,9 +50,9 @@ export async function broughtSkill({ page, step, fail, shots, bin, env, box, hom
   const untold = !says(inCodex, 'Sign each note.')
   await picture('update')
   await pressOn(page, update)
-  await pressOn(page, dialog.getByRole('button', { name: 'Update it' }))
+  await confirms('Update it')
   const updated = await until(() => says(inCodex, 'Sign each note.'), 60)
-  await pressOn(page, dialog.getByRole('button', { name: 'Close' }))
+  await confirms('Close')
   if (!waits || !untold || !updated) fail(`an update of the skill: it waits ${!!waits}, unasked it changed nothing ${untold}, asked it came ${!!updated}`)
   else if (!says(inClaude, 'Mine.') || says(inClaude, 'Sign each note.')) fail('an update wrote over the copy that was changed by hand')
   else step('a changed skill waits on the page with what is different, and leaves the copy that was changed by hand')
@@ -53,7 +60,7 @@ export async function broughtSkill({ page, step, fail, shots, bin, env, box, hom
   await pressOn(page, page.getByRole('button', { name: 'Remove…' }))
   const told = (await shown(dialog, /Its skill goes from your agents too/)) && (await shown(dialog, /was changed by hand, so it stays/))
   await picture('remove')
-  await pressOn(page, dialog.getByRole('button', { name: 'Remove', exact: true }))
+  await confirms('Remove')
   const gone = await until(() => !existsSync(join(dash, 'extensions', 'logbook')) && !existsSync(inCodex), 60)
   if (!told || !gone || !says(inClaude, 'Mine.')) fail(`the skill at a removal: told ${told}, gone ${!!gone}, mine kept ${says(inClaude, 'Mine.')}`)
   else step('a removal takes the skill along, but for the copy that was changed by hand')
