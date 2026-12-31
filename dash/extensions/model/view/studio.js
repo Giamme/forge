@@ -11,6 +11,7 @@ import { atRest, filesOf, find, trackOf, walk, withRest } from '../doc/scene.js'
 import { Steps } from '../doc/steps.js'
 import { Bench } from '../geo/bench.js'
 import { Builder } from '../geo/build.js'
+import { Heights } from '../geo/picture.js'
 import { clamp } from '../geo/vec.js'
 import { Shelf } from '../in/files.js'
 import { Coats, Hands } from '../paint/coats.js'
@@ -43,10 +44,12 @@ export class Studio {
     this.wanted = null // { why, went, choose }: what did not come in without the folder that it lies in (files.js)
     this.bench = new Bench(() => bridge.worker('./geo/worker.js', { name: 'joins' }))
     this.shelf = new Shelf((path) => this.library.bytes(path), () => bridge.worker('./in/worker.js', { name: 'files' }), () => (this.scene ? filesOf(this.scene) : []))
+    this.heights = new Heights((path) => this.library.bytes(path), () => this.draw('panes')) // pictures that brushes press in
     this.builder = new Builder({
       join: (tree, scene) => this.bench.join(tree, scene.materials),
       load: (...of) => this.shelf.load(...of),
       make: (name, order) => this.bench.make(name, order),
+      pictures: this.heights,
       changed: (name) => this.built(name),
     })
     this.pictures = new Pictures((path) => this.library.bytes(path), () => this.built()) // those on materials
@@ -156,8 +159,8 @@ export class Studio {
   forget(paths) {
     const bodies = this.shelf.forget(paths)
     if (bodies) this.builder.forget()
-    const [pictures, coats] = [this.pictures.forget(paths), this.coats.forget(paths)]
-    if (pictures || coats || bodies) this.stage?.update()
+    const [pictures, coats, heights] = [this.pictures.forget(paths), this.coats.forget(paths), this.heights.forget(paths)]
+    if (pictures || coats || bodies || heights) this.stage?.update()
   }
 
   // reload takes in what changed in the project's files. paths are those that are known to have: a project may hold more

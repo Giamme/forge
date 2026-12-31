@@ -1,17 +1,19 @@
 // make.js: a body with all that is done to it, made in a thread of its own (worker.js) where that takes long. It keeps
 // what came of the last steps: one more stroke of a brush begins where the last one ended, and does not do all of them
 // again.
-import { CHANGES, step } from './change.js'
+import { CHANGES, namedBy, step } from './change.js'
 import { body as bodyFrom, closed, finish, pack, weld } from './body.js'
 import { shaped } from './shapes.js'
 import { boxCentre, boxOf, boxSize, isNothing, add, matrixOf, mul, product, sub, times, STILL } from './vec.js'
 import { SIDES } from './sides.js'
+import { saidIn } from '../doc/refs.js'
 import { Carried } from '../rig/bring.js'
 import { weighed } from '../rig/weigh.js'
 
 const MANY = 24 // bodies that are kept
 const LAST = 3 // steps of one object whose bodies are
 const ROOM = 1_500_000 // faces that they have at the most, all together
+const PICTURES = 24 // pictures that are kept
 
 // isHeavy says whether an object's body is made beside the page.
 export const isHeavy = (object) => Boolean(object.forms || object.skin || object.modifiers?.some(({ kind }) => CHANGES[kind].heavy))
@@ -29,6 +31,7 @@ const apart = (changes) => changes.flatMap((change) => CHANGES[change.kind].step
 export class Maker {
   constructor() {
     this.kept = new Map() // what was done, as a text -> the body that came of it
+    this.seen = new Map() // the key of a picture -> it
   }
 
   // make takes an order, and gives { mesh, box, shift, open, packed, forms, skin }:
@@ -39,6 +42,7 @@ export class Maker {
   //   changes   each with all its fields
   //   forms     { name: changes }: what moves its points to another form
   //   others    { name: [{ mesh, matrix }] }: the bodies that changes name, in the object's place
+  //   pictures  { file: picture } as picture.js reads them: those that changes name
   //   skin      see rig/rest.js
   //   flesh, brought    what a file has to bend it, and which of its forms are the forms of these names (rig/bring.js)
   // kit is Manifold's module, for changes that cut one body with another: context.kit.
@@ -55,7 +59,7 @@ export class Maker {
     let at = list.length
     while (at > upTo && !this.kept.has(keys[at])) at--
     let body = at === upTo ? early : this.keep(keys[at], this.kept.get(keys[at]))
-    const context = { kit, others: this.others(order, shift) }
+    const context = { kit, others: this.others(order, shift), pictures: this.pictures(order) }
     for (let i = at; i < list.length; i++) {
       body = step(body, list[i], context)
       if (i >= list.length - LAST) this.keep(keys[i + 1], body)
@@ -109,9 +113,20 @@ export class Maker {
     return Object.fromEntries(Object.entries(others).map(([name, parts]) => [name, parts.map((one) => ({ ...one, matrix: product(back, one.matrix) }))]))
   }
 
-  otherKey({ others = {} }, change) {
-    const named = Object.entries(CHANGES[change.kind].fields).filter(([, { kind, refers }]) => kind === 'object' || refers === 'object').flatMap(([field]) => change[field] ?? [])
-    return named.filter((name) => others[name]).map((name) => others[name].map(({ key, matrix }) => key + matrix.map((n) => Math.round(n * 1e6) / 1e6).join()).join()).join()
+  // pictures are those of an order. One that was in an order before is that very one again: what was reckoned of it stays at hand.
+  pictures({ pictures = {} }) {
+    return Object.fromEntries(Object.entries(pictures).map(([file, one]) => {
+      const own = this.seen.get(one.key) ?? one
+      this.seen.delete(one.key)
+      this.seen.set(one.key, own)
+      if (this.seen.size > PICTURES) this.seen.delete(this.seen.keys().next().value)
+      return [file, own]
+    }))
+  }
+
+  otherKey({ others = {}, pictures = {} }, change) {
+    const seen = [...saidIn({ modifiers: [change] }, 'picture')].map((file) => pictures[file]?.key).join()
+    return seen + namedBy(change).filter(({ key }) => others[key]).map((one) => others[one.key].map(({ key, matrix }) => key + matrix.map((n) => Math.round(n * 1e6) / 1e6).join()).join()).join()
   }
 
   keep(key, body) {
@@ -129,7 +144,7 @@ export class Maker {
 }
 
 // short is a long text as a few letters that no other text has, as far as anybody will ever see.
-function short(text) {
+export function short(text) {
   let [a, b] = [0xdeadbeef, 0x41c6ce57]
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i)

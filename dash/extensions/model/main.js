@@ -154,7 +154,7 @@ const fresh = pressOnce(async (id) => {
 let landed = null // where in the view something was let go of last
 const into = async (list, spot) => {
   const { hand, way } = studio.ways
-  if (way !== 'paint' || !landed || !/\.(png|jpe?g|webp)$/i.test(list[0]?.path ?? '')) return files.bring(studio, list, spot)
+  if (!['paint', 'sculpt'].includes(way) || !landed || !/\.(png|jpe?g|webp)$/i.test(list[0]?.path ?? '')) return files.bring(studio, list, spot)
   const at = landed
   const file = await files.pictureFor(studio, list)
   return hand === studio.ways.hand ? hand.land(at, file) : undefined
@@ -187,8 +187,8 @@ function choose(take, folder = false, spot) {
 
 // ---- drawing it
 
-// While somebody paints, the pane of materials has all that a texture is made with.
-const panes = () => [{ value: 'objects', title: 'Objects' }, { value: 'materials', title: studio.ways.way === 'paint' ? 'Shelf' : 'Materials' }]
+// While somebody paints or sculpts, the pane of materials has all that the brush can take.
+const panes = () => [{ value: 'objects', title: 'Objects' }, { value: 'materials', title: ['paint', 'sculpt'].includes(studio.ways.way) ? 'Shelf' : 'Materials' }]
 // A 3D file that is only looked at has no materials of a scene: those of its parts stand in the pane beside it.
 const paned = () => !studio.doc.fixed || Object.keys(studio.scene.materials).length > 0
 // Whoever paints wants the shelf beside them, whatever pane they had before; each keeps its own.

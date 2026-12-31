@@ -1,7 +1,8 @@
-// refs.js: the names of objects and materials that lie within an object: in its changes, its skin, its bones. Whoever
-// gives something another name has them say the new one.
+// refs.js: the names of objects and materials that lie within an object: in its changes, its skin, its bones, and of a light
+// body those of its sculpts. Whoever gives something another name has them say the new one.
 import { CHANGES } from '../geo/change.js'
 import { BONE, SKIN } from '../rig/fields.js'
+import { LIGHTENED } from './high.js'
 
 // A field names something when it is of the kind object, or a spot that is no place, or says what it refers to.
 const refersTo = (field) => (field.kind === 'object' || field.kind === 'spot' ? 'object' : field.refers)
@@ -45,6 +46,7 @@ export function named(object, name) {
   }
   if (object.skin) put('skin', through(SKIN, object.skin, name))
   if (object.bone) out = through(BONE, out, name)
+  if (object.looksOf) out = through(LIGHTENED, out, name)
   return out
 }
 

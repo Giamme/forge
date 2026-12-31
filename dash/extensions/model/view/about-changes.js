@@ -4,7 +4,7 @@
 import { html, nothing } from '../~kit/html.js'
 import { filled } from '../doc/fields.js'
 import { CHANGES, GROUPS } from '../geo/change.js'
-import { STROKE } from '../geo/brush.js'
+import { BRUSHES, STROKE } from '../geo/brush.js'
 import { round } from '../geo/vec.js'
 import { control, labelOf, row } from './fields.js'
 import { LABELS } from './sculpting.js'
@@ -74,7 +74,7 @@ export class AboutChanges {
     const has = filled(STROKE, last)
     const several = Array.isArray(last.radius)
     const set = (field) => (value, now) => put({ ...rest, strokes: strokes.with(-1, { brush: last.brush, ...tidy(STROKE, { ...last, [field]: value }) }) }, `The last stroke: ${labelOf(field).toLowerCase()}`, now)
-    const shown = [...(several ? [] : ['radius']), 'strength', 'falloff', ...(last.angle === undefined ? [] : ['angle']), ...(last.by ? ['by'] : [])]
+    const shown = [...(several ? [] : ['radius']), 'strength', ...(BRUSHES[last.brush].falloff ? ['falloff'] : []), ...['file', 'keep'].filter((field) => last[field] !== undefined), ...(typeof last.turn === 'number' ? ['turn'] : []), ...(last.angle === undefined ? [] : ['angle']), ...(last.by ? ['by'] : [])]
     return html`<p class="fd-caption">The last of them: ${(LABELS[last.brush] ?? last.brush).toLowerCase()}${last.path ? ` along ${last.path.length} places` : ''}${several ? `, up to ${round(Math.max(...last.radius), 3)} m wide` : ''}.</p>
       ${shown.map((field) => row(labelOf(field), control(STROKE[field], { name: field, value: has[field], disabled: readOnly, of, set: set(field) }), STROKE[field].about))}
       ${readOnly ? nothing : html`<button type="button" class="fd-key wide-key" data-size="small" @click=${() => this.studio.attempt(() => put(strokes.length > 1 ? { ...rest, strokes: strokes.slice(0, -1) } : null, 'Take the last stroke back'))}><fd-icon name="undo" size="13"></fd-icon>Take the last one back</button>`}`

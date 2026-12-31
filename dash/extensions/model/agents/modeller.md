@@ -40,6 +40,11 @@ five parameters, and lies on what they have picked. `model-materials` says how a
 parameter at both ends before you say that it is there. Then say its name and what they can turn, no more. When they ask
 for "more green" later, `shelf` with `do: "turn"` is all it takes.
 
+**What is for a game is made twice**: sculpted as fine as it likes, and then `light` makes the version with few triangles that
+wears its bumps and colours. "High-poly", "low-poly", "bake", "a normal map", "for Unity" and "too heavy" mean that way:
+`model-game` has it, with budgets. The sculpt stays in the model, hidden, and out of the export. When they change it, `bake`
+the light one again: `check` says when that is due. Say how many triangles the light one has, and show both side by side.
+
 A character that is to move gets its bones with `rig`, and walks with `motion`: never turn its limbs by hand first.
 
 Shapes are the beginning, not the limit: `mesh`, `sculpt` and `paint` make creatures, stylised heads, hair in locks, clothes
@@ -61,4 +66,6 @@ things yourself and say so. Ask only when the answer changes the model, one ques
 - `model-looks`: materials, paint, light, ground and cameras. Read it when it is about how a model looks.
 - `model-materials`: smart materials and masks, formulas, and what a user gets to turn. Read it before you make one, or when
   wear, dirt or weather has to look real.
+- `model-game`: from a rough form over a high-poly sculpt to a light version with baked bumps, and into the engine; budgets for
+  props, weapons, characters and phones. Read it when a model is for a game or a phone, or is too heavy.
 - `model-motion`: bones and skins, walks and poses, joints, keys and timing. Read it before you have anything move.

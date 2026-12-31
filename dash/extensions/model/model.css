@@ -987,6 +987,19 @@ textarea.words {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* high-poly bodies and their light versions, with how many triangles each has */
+.pair .lines {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.pair .much {
+  flex: none;
+  margin-left: auto;
+  color: var(--fd-ink);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
 .wide-choice {
   width: 100%;
   margin: 2px 0;
@@ -2035,6 +2048,15 @@ dialog h2 {
 }
 .shelf-none {
   padding: 16px 12px;
+}
+.level-ends {
+  display: flex;
+  justify-content: space-between;
+  margin-top: -4px;
+}
+.lines .stamp-face {
+  opacity: 0.6;
+  pointer-events: none;
 }
 .tip-key span {
   max-width: 88px;

@@ -10,6 +10,7 @@ import { DEFORM } from './ops/deform.js'
 import { EDITS } from './ops/edit.js'
 import { FLOW } from './ops/flow.js'
 import { LAY } from './ops/lay.js'
+import { LIGHTER } from './ops/light.js'
 import { MARKS } from './ops/marks.js'
 import { REMESH } from './ops/remesh.js'
 import { SCULPT } from './ops/sculpt.js'
@@ -73,6 +74,7 @@ export const CHANGES = {
   ...SCULPT,
   ...REMESH,
   ...FLOW,
+  ...LIGHTER,
   ...UNWRAP,
 }
 for (const [kind, change] of Object.entries(CHANGES)) Object.assign(change, { kind, group: change.group ?? 'whole' })
@@ -87,6 +89,11 @@ export const GROUPS = {
 }
 
 export { LARGEST }
+
+// namedBy are the objects that a change names, each { name, own, key }, key being what context.others has it under. own says
+// that it is meant as it is by itself, and not where it stands against the body that is changed.
+export const namedBy = (change) =>
+  Object.entries(CHANGES[change.kind].fields).flatMap(([field, { kind, refers, own = false }]) => (kind === 'object' || refers === 'object' ? [change[field] ?? []].flat().map((name) => ({ name, own, key: own ? `${name} by itself` : name })) : []))
 
 // changed is a body after a list of changes, each with all its fields.
 export const changed = (of, changes, context = {}) => changes.reduce((out, change) => step(out, change, context), of)

@@ -5,6 +5,7 @@ import { EASES } from '../anim/ease.js'
 import { MOTIONS } from '../anim/motions.js'
 import { FACES } from '../anim/ready.js'
 import { alike, filled } from '../doc/fields.js'
+import { HIGH, LIGHTENED } from '../doc/high.js'
 import { GROUPS, MATERIAL } from '../doc/looks.js'
 import { BONE, SKIN } from '../rig/fields.js'
 import { KINDS as SKELETONS, REGIONS } from '../rig/kinds.js'
@@ -63,6 +64,9 @@ export function lineOf(object, { box, pivot } = {}) {
   words.push(...saidBy(object, PLACE))
   if (object.origin) words.push(`origin ${value(object.origin)}`)
   for (const field of ['modifiers', 'forms', 'skin', 'paint', 'mirror', 'repeat', 'look']) if (object[field] !== undefined) words.push(`${field} ${value(object[field])}`)
+  if (object.high) words.push('high-poly')
+  if (object.looksOf) words.push(`light version of ${listed(object.looksOf)}`)
+  if (object.budget) words.push(`budget ${object.budget}`)
   if (object.hidden) words.push('hidden')
   if (object.locked) words.push('locked')
   const where = box && !isNothing(box) ? `in the scene ${boxSay(box)}` : ''
@@ -126,13 +130,13 @@ export function broughtSay(scene, looksOf) {
 
 export const worldSay = (world) => `The world: ${Object.entries(filled(WORLD, world)).map(([key, one]) => `${key} ${one}`).join(', ')}`
 
-// headOf is a model in a line. at is { box, triangles }.
-export function headOf(name, scene, { box, triangles } = {}) {
+// headOf is a model in a line. at is { box, triangles, high }: high are those of high-poly bodies, which are not among triangles.
+export function headOf(name, scene, { box, triangles, high } = {}) {
   let objects = 0
   walk(scene, () => void objects++)
   const words = [count(objects, 'object')]
   if (box && !isNothing(box)) words.push(sizeSay(boxSize(box)), `${boxSay(box)}`)
-  if (triangles) words.push(count(triangles, 'triangle'))
+  if (triangles || high) words.push(`${count(triangles, 'triangle')}${high ? `, and ${high} that are high-poly` : ''}`)
   const clips = Object.keys(scene.clips)
   if (clips.length) words.push(`${clips.length === 1 ? 'clip' : 'clips'} ${listed(clips)}`)
   return `${name}${scene.title && slugOf(scene.title) !== name ? ` ${quoted(scene.title)}` : ''}: ${words.join('; ')}`
@@ -155,7 +159,7 @@ const fieldSay = ([name, { kind, of, from, min, max, about, needed, item, fields
   if (by) return `  ${name} (one { ${by}, … }${single ? '' : ' or a list of them'}${needed ? ', needed' : ''}): ${about}`
   if (kind === 'named') return [`  ${name} ({ a name: { ${Object.keys(item).join(', ')} }, … }): ${about}`, ...Object.entries(item).map((one) => `  ${fieldSay(one)}`)].join('\n')
   if (item || fields) return [`  ${name} (${item ? 'a list of ' : ''}{ ${Object.keys(item ?? fields).join(', ')} }${needed ? ', needed' : ''}): ${about}`, ...Object.entries(item ?? fields).map((one) => `  ${fieldSay(one)}`)].join('\n')
-  const takes = from ? `${from.join(' | ')}${kind === 'names' ? ', or a list' : ''}` : `${RULE[kind] ?? kind}${min !== undefined || max !== undefined ? `, ${min !== undefined ? `from ${min}` : ''}${min !== undefined && max !== undefined ? ' ' : ''}${max !== undefined ? `to ${max}` : ''}` : ''}`
+  const takes = from ? `${from.join(' | ')}${kind === 'names' ? ', or a list' : ''}` : `${kind === 'turn' && single ? 'degrees, or [x, y, z] of them' : (RULE[kind] ?? kind)}${min !== undefined || max !== undefined ? `, ${min !== undefined ? `from ${min}` : ''}${min !== undefined && max !== undefined ? ' ' : ''}${max !== undefined ? `to ${max}` : ''}` : ''}`
   return `  ${name} (${takes}${of === null || of === undefined ? (needed ? '; needed' : '') : `; when left out ${value(of)}`}): ${about}`
 }
 const fieldsSay = (fields) => Object.entries(fields).map(fieldSay)
@@ -172,12 +176,16 @@ export const TOPICS = {
     'For every object:',
     ...fieldsSay(PLACE),
     ...fieldsSay(LOOKS),
+    ...fieldsSay(HIGH),
     `  origin (${Object.keys(SIDES).join(' | ')}, two of them such as "bottom left", or three numbers from -1 to 1): the point of its box that its position is about, and that it turns about`,
     '  mirror ("x" | "y" | "z", or a list of them): it is there a second time, mirrored across the middle of its group. Both are one object: a change is of both.',
     '  repeat ({ count, offset, turn, grow } for a row, { count, around, angle } for a ring, or a list of them): live copies.',
     ...fieldsSay(REPEAT).map((line) => `  ${line}`),
     '  look (the name of an object, or [x, y, z]): a camera looks at it, a light shines on it, all else turns its front to it',
     '  modifiers ([{ kind, … }], one after the other): what is done to a shape. guide modifiers lists them.',
+    'A body with few faces that stands for a high-poly one in a game says so; the tool light writes all of it, and guide game has the whole way:',
+    ...fieldsSay({ looksOf: LIGHTENED.looksOf, budget: LIGHTENED.budget }),
+    `  baked: ${LIGHTENED.baked.about}`,
   ],
   shapes: () => ['The shapes and their own fields, all in metres. Every one also takes what guide objects says.', ...table(SHAPES), 'file: a .glb, .gltf or .obj of the project as it is, in one piece. bring with apart, or ungroup later, makes a group of its parts, which are objects like all others then. Their materials come along as those of the scene, with their pictures as files in the folder of the model, but for one with more to it than a material here can say: that stays in the file, and a part shows it for as long as it has none of the scene.', ...fieldsSay(FILE)],
   joins: () => [
@@ -206,9 +214,11 @@ export const TOPICS = {
     'Strokes push and pull the surface of a body as fingers do clay. The tool sculpt takes them, and looks at what came of them. The shortest one is { "brush": "draw", "at": [0, 0.2, 0.1], "radius": 0.05 }: its height goes by its radius. One that goes along has a "path" of places.',
     'The brushes:',
     ...Object.entries(BRUSHES).map(([name, { about }]) => `  ${name}: ${about}`),
+    'stamp presses a picture of the project in, and pattern and the modifier displace take one with file in the place of a pattern. Light goes out by the height and dark stays, or goes in where the ground is grey; what is clear is left alone. A .png of 16 bits is best, one of 8 bits is evened out, .jpg and .webp work as well. A print lies on the surface as a sticker, so nothing is smeared over a round form; the longer side of the picture is as wide as twice the radius. It stands upright, turn turns it, a path has one print after the other. The mesh gets as fine under it as the picture needs.',
+    'keep says what a stroke leaves alone: with keep 0.02 it shapes the form beneath, and all that is smaller than 2 cm, pores, folds, a scar, stays on top as it is, goes along and turns with it. So a nose can still be moved once the skin is done. It goes with every brush that shapes a form, on any mesh, and adds no points. A brush should be wider than keep. The tool shows with without how the body is when that detail is left out.',
     'The patterns, of the brush pattern and of the modifier displace:',
     ...Object.entries(PATTERNS).map(([name, { about }]) => `  ${name}: ${about}`),
-    'How to go about it: begin with a body that has about the form, a ball or a soft join of a few. Have remesh give it an even mesh, with edges a quarter as long as the narrowest brush, or say detail with a stroke, which makes the mesh finer under it alone. First the large forms with wide strokes (grab, draw, clay), then smaller ones, creases and patterns last, each some three times as narrow as before. Look after every few strokes. Take the last ones back rather than mend them with more. smooth between the steps, with the width of what it is to even out. mirror does both sides at once.',
+    'How to go about it: begin with a body that has about the form, a ball or a soft join of a few. Have remesh give it an even mesh, with edges a quarter as long as the narrowest brush, or say detail with a stroke, which makes the mesh finer under it alone. First the large forms with wide strokes (grab, draw, clay), then smaller ones and creases, each some three times as narrow as before, stamps and patterns last. To change a large form after that, say keep. Look after every few strokes. Take the last ones back rather than mend them with more. smooth between the steps, with the width of what it is to even out. mirror does both sides at once.',
     'Places are told in the body\'s own place, as its modifiers have them; the tool sculpt takes them as they are in the scene, unless it is told places "body". They need not be on the surface, only nearer to it than the radius. mirror goes by the body\'s own axes.',
     ...changesOf('sculpt'),
   ],
