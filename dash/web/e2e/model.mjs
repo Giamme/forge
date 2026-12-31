@@ -583,7 +583,7 @@ async function onItsTexture({ page, step, fail, picture, read, dir, axe, frame, 
   if (!masked?.layers[0].mask[0].full || !grouped || !wooden || !worn) fail(`the layers of a texture: ${JSON.stringify({ masked: !!masked, grouped: !!grouped, wooden: !!wooden, worn: !!worn, paint: paint() })}`)
   else step('a mask is rubbed out by hand, layers are copied and grouped by keys, a material is dragged off the shelf over them, and a mask onto that')
   // The brush takes a tip and a stencil off the shelf; what it looks like then is kept there for all models of the project.
-  await tree.getByRole('treeitem', { name: /^oak wood/ }).click() // and not its mask, which is picked since it came
+  await frame.getByRole('radio', { name: 'The layer', exact: true }).click() // and not its mask, which is picked since it came
   const shelf = frame.locator('#materials')
   for (const [kind, name] of [['Tips', 'chalk'], ['Stencils', 'dots']]) {
     await shelf.getByRole('radio', { name: kind }).click()
@@ -601,7 +601,7 @@ async function onItsTexture({ page, step, fail, picture, read, dir, axe, frame, 
   const kept = await until(() => existsSync(join(dir, 'models/shelf/materials/buoy-red.json')) && JSON.parse(read('models/shelf/materials/buoy-red.json')).material.color, 10)
   await shelf.getByRole('button', { name: 'Undo', exact: true }).click()
   const gone = await until(() => !existsSync(join(dir, 'models/shelf/materials/buoy-red.json')), 10)
-  if (!printed || !kept || !gone) fail(`the shelf beside whoever paints: ${JSON.stringify({ printed: !!printed, kept: !!kept, gone: !!gone })}`)
+  if (!printed || !kept || !gone) fail(`the shelf beside whoever paints: ${JSON.stringify({ printed: !!printed, kept: !!kept, gone: !!gone, paint: paint() })}`)
   else step('a tip and a stencil come off the shelf into the brush, and a material goes on it and off again')
   // Its looks go to another program as pictures that are called and packed as that wants them.
   await page.getByRole('button', { name: /^Export/ }).click()
