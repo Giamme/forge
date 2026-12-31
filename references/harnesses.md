@@ -604,8 +604,9 @@ Note codex reports line numbers relative to the frontmatter body, i.e. excluding
    prompt is delivered.
 4. Add it to `known_harness()` and to `doctor()`.
 5. Teach `forge_runtime.py` its log (the final message, tokens, errors), `ui/forge_ui/transcripts.py` its
-   events, `forge_skills.py` and `forge_skillset.py` its skills, `forge-models.py` its list of models and
-   `dash/internal/harness/catalogue.json` its facts.
+   events, `forge_skills.py` and `forge_skillset.py` its skills, `forge-models.py` its list of models,
+   `forge_origin.py` how a command in its shell knows its session, `ui/forge_ui/origins.py` to read that
+   session, and `dash/internal/harness/catalogue.json` its facts.
 6. Prove it end to end before trusting it — a dwarf that really edits a scratch repo and a
    QA that really finds a planted bug. Every trap documented above was found this way and
    none of them were visible from `--help`.

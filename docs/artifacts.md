@@ -238,6 +238,7 @@ can anybody tell; the dashboard app [opens the chat](dashboard.md#the-chat-that-
   session's own file, which Pi names.
 - `hand`: a person, in a terminal.
 
-`at` is when, in seconds since 1970, and `terminal` names the app's terminal that it happened in. A run that goes on from another
+`at` is when, in seconds since 1970, and `terminal` names the app's terminal that it happened in. Codex can run the commands of all its
+terminals from one background process, which knows only the first of them: then there is no `terminal`. A run that goes on from another
 one, `--after` or `next`, has the origin of that one, unless an agent's session starts it. Nothing of the chat itself is copied, and
 the file stays on your computer: it is in no export and no dataset.
