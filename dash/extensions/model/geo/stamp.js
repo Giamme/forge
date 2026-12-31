@@ -3,11 +3,16 @@
 // form and not on each pore of it, so what was there stays on top.
 //
 // Nobody has to think of the mesh: where the picture has much in it, the surface gets as fine as it needs, and elsewhere it stays
-// as it is. A stroke does not pile up: where two prints lie over one another the one that goes further counts.
+// as it is, and what goes up steeply is built of rows (walls.js). A stroke does not pile up: where two prints lie over one another
+// the one that goes further counts.
+//
+// One print takes longer than a picture on the screen may. So a stroke only notes where they go (`waiting`), and presses them in bit
+// by bit, one after the other (goOn): at once for a file, and from picture to picture for a hand. Either gives the same body.
 import { mixed } from './pattern.js'
 import { fade } from './select.js'
 import { unrolled } from './unroll.js'
 import { RAD, cross, dot, tangent, unit } from './vec.js'
+import { STEEP } from './walls.js'
 
 const ALONE = 20_000 // triangles of one print at the most,
 const AMONG = 8000 // and of one among others along a path
@@ -15,6 +20,12 @@ const FIRST = 1 / 9 // of the radius: how fine the mesh is made before it is tol
 const SMALL = 0.2 // of the radius: what of the surface is smaller than that is not seen by a print
 const BEYOND = 1.25 // times as far as a print goes, how much of the surface is laid flat for it
 const RIM = 0.03 // of its shorter side: how far from its rim a print is all there
+const OFF = 0.13 // of the shortest edge: how far the picture may be from the mesh where it goes up steeply,
+const ROW = 1.3 // and how far apart the rows of points on a wall are at the least;
+const ROWS = 10 // as many of them it has at the most
+const COARSER = 1.7 // times as coarse as the shortest edge: where the picture asks for no more than that it has no walls
+const WALL = 3.5 // triangles of a row for each edge that it is long
+const BLUR = 0.5 // of the shortest edge: what of the picture is smaller than that is evened out
 const MOST = 3000 // prints of one stroke
 const FAR = 9 // widths away: a point that no print has reached
 
@@ -31,14 +42,19 @@ export function leanOf(look, up) {
 export class Stamp {
   constructor(live) {
     const { relief, p } = live
-    Object.assign(this, { live, relief, count: 0, left: 0, last: null, way: null })
+    Object.assign(this, { live, relief, count: 0, left: 0, last: null, way: null, job: null })
+    this.waiting = [] // the prints that are not pressed in yet, in their order: { place, r, up, across, turn, own, high, aside }
     const [w, h] = relief.shape > 1 ? [1 / relief.shape, 1] : [1, relief.shape]
     this.half = [w, h] // of a print, as parts of its radius
     this.turn = typeof p.turn === 'number' ? p.turn : p.turn[2]
     const [cos, sin] = [Math.abs(Math.cos(this.turn * RAD)), Math.abs(Math.sin(this.turn * RAD))]
     // Side by side they are as far apart as a print is long that way.
     this.gap = p.spacing ?? 2 * (p.follow ? h * cos + w * sin : Math.max(w, h))
-    live.state.layers.set('spots', { wide: 2 * live.signs.length, data: new Float64Array(live.state.gone.length * 2 * live.signs.length).fill(FAR) })
+    const { state, signs } = live
+    // Of each point, for each side that it is mirrored to: where it lies on the print, and where the form beneath looks.
+    state.layers.set('spots', { wide: 2 * signs.length, data: new Float64Array(state.gone.length * 2 * signs.length).fill(FAR) })
+    state.layers.set('fars', { wide: 1, data: new Float64Array(state.gone.length) }) // how far a print has it go
+    state.layers.set('ways', { wide: 3 * signs.length, data: new Float64Array(state.gone.length * 3 * signs.length) })
   }
 
   // go goes on to a place of the path, and prints on the way there. The first print waits until it is known which way the path goes.
@@ -73,124 +89,224 @@ export class Stamp {
     return (mixed(this.count, k, 0, this.live.p.seed) >>> 0) / 4294967296
   }
 
-  // print is the next one.
+  // print notes where the next one goes, and has it pressed in at once unless there is time for that later.
   print(place, r) {
-    const { live, half, way } = this
-    const { p, state, much } = live
+    const { live, way } = this
+    const { p, much } = live
     if (this.count >= MOST) throw new Error(`more than ${MOST} prints lie on that path: say a larger spacing, or fewer places`)
     this.left = this.gap * r
-    const vary = p.vary
-    const up = p.follow && way ? way : [0, 1, 0]
-    if (p.scatter) {
-      const { at, corners, parts } = state.nearest(place)
-      const look = unit([0, 1, 2].map((k) => corners.reduce((sum, i, n) => sum + live.layer('looks')[i * 3 + k] * parts[n], 0)))
-      const across = way ?? [1, 0, 0]
-      const side = [look[1] * across[2] - look[2] * across[1], look[2] * across[0] - look[0] * across[2], look[0] * across[1] - look[1] * across[0]]
-      const [a, b] = [this.by(0) * 2 - 1, this.by(1) * 2 - 1].map((n) => n * p.scatter * r)
-      place = at.map((n, k) => n + side[k] * a + across[k] * b)
-    }
-    const turn = this.turn + (vary ? (this.by(2) * 2 - 1) * 180 * vary : 0)
-    const own = r * (1 - vary * 0.6 * this.by(3))
-    const high = (p.height ?? much * r) * (1 - vary * 0.5 * this.by(4))
+    const { vary } = p
+    this.waiting.push({
+      place,
+      r,
+      up: p.follow && way ? way : [0, 1, 0],
+      across: way ?? [1, 0, 0],
+      turn: this.turn + (vary ? (this.by(2) * 2 - 1) * 180 * vary : 0),
+      own: r * (1 - vary * 0.6 * this.by(3)),
+      high: (p.height ?? much * r) * (1 - vary * 0.5 * this.by(4)),
+      aside: p.scatter ? [this.by(0) * 2 - 1, this.by(1) * 2 - 1].map((n) => n * p.scatter * r) : null,
+    })
     this.count++
+    if (!live.later) while (this.waiting.length) this.goOn()
+  }
+
+  // goOn does a bit of the first one that waits.
+  goOn() {
+    this.job ??= this.pressing(this.waiting[0])
+    if (!this.job.next().done) return
+    this.job = null
+    this.waiting.shift()
+  }
+
+  // pressing has the surface go out and in as the picture says. First it is made fine enough to be laid flat, and as fine as the picture
+  // needs it. Then each point goes where the picture has it, and where that goes up steeply more come between them, which go there as
+  // well: so a wall is as straight as it is drawn.
+  *pressing({ place, r, up, across, turn, own, high, aside }) {
+    const { live, relief, half } = this
+    const { p, state, form } = live
+    if (aside) {
+      const { at, corners, parts } = state.nearest(place)
+      place = thrown(at, unit([0, 1, 2].map((k) => corners.reduce((sum, i, n) => sum + live.layer('looks')[i * 3 + k] * parts[n], 0))), across, aside)
+    }
     const hits = live.hits(place, scattered(p, r))
     if (!hits.length) return
     const size = half.map((n) => n * own)
     const reach = Math.hypot(...size) * BEYOND
-    const print = { hits, size, reach, up, turn, r: own }
-    const least = this.fit(print)
-    this.press(print, high, least)
-  }
-
-  // fit has the mesh be as fine as the picture needs it, and answers how far its points lie apart where that is finest, in metres.
-  fit(print) {
-    const { live, relief } = this
-    const { p, state, form } = live
-    const { hits, size, reach } = print
     const wide = size[0] * 2
     const lines = hits.map(({ at }) => away(at))
-    if (form || p.detail === 0) return 0
-    if (p.detail) {
-      live.finer(hits, reach, lines)
-      return p.detail
+    let least = 0
+    if (!form && p.detail) live.finer(hits, reach, lines)
+    else if (!form && p.detail === null) {
+      const [steep, long] = [Math.abs(high) / wide, relief.outline(Math.abs(high) / wide, STEEP)]
+      least = Math.max(relief.leastFor(this.way ? AMONG : ALONE, (e) => (long / e) * (Math.min(ROWS, steep / (e * ROW)) + 2) * WALL) * wide, 1e-5)
+      live.finer(hits, reach, lines, { fine: Math.max(least, own * FIRST), isCoarser: false })
     }
-    const least = Math.max(relief.leastFor(this.way ? AMONG : ALONE) * wide, 1e-5)
-    live.finer(hits, reach, lines, { fine: Math.max(least, print.r * FIRST), isCoarser: false })
-    this.lay(print)
-    const { wide: many } = state.layers.get('spots')
-    // What lies between two points lies between them on the picture as well.
-    const want = (a, b) => {
-      const spots = state.layers.get('spots').data
+    yield
+    const grain = least || p.detail || Math.max(...hits.flatMap(({ corners }) => corners.map((i) => state.edgeNear(i, state.ground))))
+    const print = { hits, size, reach, up, turn, high, least, wide, tall: size[1] * 2, apart: grain / wide, rim: Math.max(Math.min(...size) * 2 * RIM, grain * 1.5) }
+    const under = new Set(this.lay(print))
+    yield
+    if (least) for (const i of yield* live.refitting([...under], this.wanted(print), null, least)) under.add(i)
+    yield
+    for (const i of under) {
+      this.put(print, i)
+      live.dirty?.push(i)
+    }
+    if (least && Math.abs(high) > least) {
+      yield
+      const row = Math.abs(high) / Math.min(ROWS, Math.max(1, Math.floor(Math.abs(high) / (least * ROW))))
+      for (const i of yield* live.walling([...under], this.steep(print), { off: least * OFF, row, place: (i) => (this.put(print, i), state.place(i)) })) under.add(i)
+      yield
+    }
+    this.settle(print, under)
+  }
+
+  // steep is the print as walls.js asks for it.
+  steep(print) {
+    const { live, relief } = this
+    const { layers } = live.state
+    const { hits, least, wide } = print
+    const all = live.signs.length
+    const between = (a, b, t, g) => {
+      const { data } = layers.get('spots')
+      const [i, j] = [(a * all + g) * 2, (b * all + g) * 2]
+      for (let k = 0; k < 2; k++) SPOT[k] = data[i + k] * (1 - t) + data[j + k] * t
+    }
+    return {
+      isFine: (a, b) => {
+        for (let g = 0; g < hits.length; g++) {
+          between(a, b, 0.5, g)
+          if (SPOT[0] > 0 && SPOT[0] < 1 && SPOT[1] > 0 && SPOT[1] < 1 && relief.farAt(SPOT[0], SPOT[1], 0) * wide < least * COARSER) return true
+        }
+        return false
+      },
+      far: (i) => layers.get('fars').data[i],
+      between: (a, b, t) => {
+        let out = 0
+        for (let g = 0; g < hits.length; g++) {
+          between(a, b, t, g)
+          const far = this.farOf(print, SPOT[0], SPOT[1])
+          if (Math.abs(far) > Math.abs(out)) out = far
+        }
+        const mask = layers.get('mask')?.data
+        return mask ? out * (mask[a] * (1 - t) + mask[b] * t) : out
+      },
+    }
+  }
+
+  // wanted is how long an edge may be: what lies between two points lies between them on the picture as well, and that says how
+  // much of it there is to see.
+  wanted({ hits, least, wide }) {
+    const { state, signs } = this.live
+    const all = signs.length * 2
+    return (a, b) => {
+      const { data } = state.layers.get('spots')
       let out = Infinity
       for (let g = 0; g < hits.length; g++) {
-        const [i, j] = [a * many + g * 2, b * many + g * 2]
-        const [u, v] = [(spots[i] + spots[j]) / 2, (spots[i + 1] + spots[j + 1]) / 2]
+        const [i, j] = [a * all + g * 2, b * all + g * 2]
+        const [u, v] = [(data[i] + data[j]) / 2, (data[i + 1] + data[j + 1]) / 2]
         const off = Math.max(-u, u - 1, -v, v - 1, 0)
-        out = Math.min(out, (relief.farAt(u, v, least / wide) + off * 0.6) * wide)
+        out = Math.min(out, (this.relief.farAt(u, v, least / wide) + off * 0.6) * wide)
       }
       return out
     }
-    const seeds = new Set(hits.flatMap((hit, g) => live.around(hit, reach, lines[g])))
-    live.refit([...seeds], want, null, least)
-    live.again(hits)
-    state.layers.get('spots').data.fill(FAR)
-    return least
   }
 
-  // lay says of each point about a print where it lies on it, from 0 to 1 to the right and up: in the layer `spots`.
+  // lay says of each point about a print where it lies on it, from 0 to 1 to the right and up, and where the form looks there. It
+  // answers which points those are.
   lay({ hits, size, reach, up, turn }) {
     const { live } = this
     const { state } = live
-    const { data, wide: many } = state.layers.get('spots')
+    const [spots, ways] = ['spots', 'ways'].map(live.layer)
+    const many = live.signs.length
     const [cos, sin] = [Math.cos(turn * RAD), Math.sin(turn * RAD)]
-    return hits.map((hit, g) => {
+    const out = new Set()
+    hits.forEach((hit, g) => {
       const { at, corners, sign } = hit
       const list = [...new Set([...corners, ...live.around(hit, reach, away(at))])]
-      const laid = unrolled(state, { place: at, corners, list, size: size[0] > size[1] ? size[0] * SMALL : size[1] * SMALL, up: up.map((n, k) => n * sign[k]), flip: sign[0] * sign[1] * sign[2] < 0 })
+      const laid = unrolled(state, { place: at, corners, list, size: Math.max(...size) * SMALL, up: up.map((n, k) => n * sign[k]), flip: sign[0] * sign[1] * sign[2] < 0 })
       list.forEach((i, l) => {
+        out.add(i)
         const [x, y] = [laid.spots[l * 2], laid.spots[l * 2 + 1]]
+        const [o, w] = [(i * many + g) * 2, (i * many + g) * 3]
         const known = Number.isFinite(x)
-        data[i * many + g * 2] = known ? (x * cos + y * sin) / (size[0] * 2) + 0.5 : FAR
-        data[i * many + g * 2 + 1] = known ? (y * cos - x * sin) / (size[1] * 2) + 0.5 : FAR
+        spots[o] = known ? (x * cos + y * sin) / (size[0] * 2) + 0.5 : FAR
+        spots[o + 1] = known ? (y * cos - x * sin) / (size[1] * 2) + 0.5 : FAR
+        for (let k = 0; k < 3; k++) ways[w + k] = laid.looks[l * 3 + k]
       })
-      return { list, looks: laid.looks, sign }
     })
+    return [...out]
   }
 
-  // press has the surface go out and in as the picture says.
-  press(print, high, least) {
+  // farOf is how far a print goes out at a place of its picture.
+  farOf({ apart, rim, wide, tall, high }, u, v) {
+    if (!(u > 0 && u < 1 && v > 0 && v < 1)) return 0
     const { live, relief } = this
-    const { state, fall, way: whole } = live
-    const { size, hits } = print
-    const wide = size[0] * 2
-    const grain = Math.max(...hits.flatMap(({ corners }) => corners.map((i) => state.edgeNear(i, state.ground))))
-    const apart = (least && least < grain ? least : grain) / wide
-    const rim = Math.max(Math.min(...size) * 2 * RIM, apart * wide * 1.5)
-    const sides = this.lay(print)
-    const { data, wide: many } = state.layers.get('spots')
-    const [most, sum, way, mask] = ['most', 'sum', 'way', 'mask'].map(live.layer)
+    const inside = Math.min(Math.min(u, 1 - u) * wide, Math.min(v, 1 - v) * tall)
+    const far = relief.at(u, v, apart * BLUR) * high * (inside < rim ? 1 - fade(inside / rim) : 1)
+    return live.fall ? far * live.fall(Math.min(1, Math.hypot(u * 2 - 1, v * 2 - 1))) : far
+  }
+
+  // goes writes which way a print has a point go, all of that way, and answers how far: of the sides of a mirror the one that goes furthest.
+  goes(print, i) {
+    const { live } = this
+    const [spots, ways, fars, mask] = ['spots', 'ways', 'fars', 'mask'].map(live.layer)
+    const all = live.signs.length
+    let [most, side] = [0, 0]
+    for (let g = 0; g < print.hits.length; g++) {
+      const far = this.farOf(print, spots[(i * all + g) * 2], spots[(i * all + g) * 2 + 1])
+      if (Math.abs(far) > Math.abs(most)) [most, side] = [far, g]
+    }
+    if (mask) most *= mask[i]
+    fars[i] = most
+    const o = (i * all + side) * 3
+    const size = live.way ? 1 : Math.sqrt(ways[o] ** 2 + ways[o + 1] ** 2 + ways[o + 2] ** 2) || 1
+    for (let k = 0; k < 3; k++) GOES[k] = ((live.way ? live.way[k] * print.hits[side].sign[k] : ways[o + k]) / size) * most
+    return Math.abs(most)
+  }
+
+  // put has a point stand where the print has it, or where those before it left it where they went further.
+  put(print, i) {
+    const { live } = this
+    const { points } = live.state
+    const [was, most, sum, way] = ['was', 'most', 'sum', 'way'].map(live.layer)
+    const isHigher = this.goes(print, i) > Math.max(sum[i], 1e-9)
+    const part = !isHigher && sum[i] ? most[i] / sum[i] : 0
+    for (let k = 0; k < 3; k++) points[i * 3 + k] = was[i * 3 + k] + (isHigher ? GOES[k] : way[i * 3 + k] * part)
+  }
+
+  // settle ends a print: what it did is told as a brush tells it (settleAt), all of one way, as strongly as it is far.
+  settle(print, list) {
+    const { live } = this
+    const { state } = live
+    const [spots, fars, most, sum, way] = ['spots', 'fars', 'most', 'sum', 'way'].map(live.layer)
+    const all = live.signs.length * 2
+    const known = new Set(live.list)
     const moved = []
-    sides.forEach(({ list, looks, sign }, g) => {
-      list.forEach((i, l) => {
-        const [u, v] = [data[i * many + g * 2], data[i * many + g * 2 + 1]]
-        data[i * many + g * 2] = data[i * many + g * 2 + 1] = FAR
-        if (!(u > 0 && u < 1 && v > 0 && v < 1)) return
-        const inside = Math.min(Math.min(u, 1 - u) * wide, Math.min(v, 1 - v) * size[1] * 2)
-        let far = relief.at(u, v, apart) * high * (1 - fade(inside / rim))
-        if (fall) far *= fall(Math.min(1, Math.hypot(u * 2 - 1, v * 2 - 1)))
-        if (mask) far *= mask[i]
-        // It is told as a brush tells what it does (settleAt): all of this way, as strongly as it is far.
-        const much = Math.abs(far)
-        if (!(much > 1e-9) || much <= sum[i]) return
-        if (!most[i]) live.list.push(i)
-        most[i] = sum[i] = much
-        for (let k = 0; k < 3; k++) way[i * 3 + k] = (whole ? whole[k] * sign[k] : looks[l * 3 + k]) * far
-        moved.push(i)
-      })
-    })
+    for (const i of list) {
+      if (state.gone[i]) continue
+      const far = this.goes(print, i)
+      spots.fill(FAR, i * all, i * all + all)
+      fars[i] = 0
+      if (!(far > 1e-9) || far <= sum[i]) continue
+      if (!known.has(i)) live.list.push(i)
+      most[i] = sum[i] = far
+      for (let k = 0; k < 3; k++) way[i * 3 + k] = GOES[k]
+      moved.push(i)
+    }
     live.settleAt(moved)
     live.turned(moved)
   }
+}
+
+const GOES = new Float64Array(3)
+const SPOT = new Float64Array(2)
+
+// thrown is where a print comes down that is thrown beside its place, where the surface looks to `look`: so far to the side of the way
+// that the path goes, and along it.
+export function thrown(at, look, across, [a, b]) {
+  const side = cross(look, across)
+  return at.map((n, k) => n + side[k] * a + across[k] * b)
 }
 
 // scattered is how far off the surface a print may be meant: one that is thrown beside its path may come down beyond an edge.

@@ -380,6 +380,20 @@ describe('the tool sculpt', () => {
     expect(await sculpt({ strokes: [{ brush: 'stamp', file: 'textures/letter.png', path: [[-0.3, 0.8, 0.27], [0.3, 0.8, 0.27]], radius: 0.05 }] })).toMatch(/2\. stamp: \d+ prints of textures\/letter\.png along 2 places/)
   })
 
+  // A stamp that the project has on its shelf, and a tip there that is no picture.
+  const SHELF = { 'models/shelf/tips/old-scar.json': { name: 'Old scar', tip: { file: 'textures/letter.png' } }, 'models/shelf/tips/splat.json': { name: 'Splat', tip: { form: 'splatter' } }, 'models/shelf/stencils/weave.json': { name: 'Weave', stencil: { kind: 'picture', file: 'textures/letter.png' } } }
+  const shelf = Object.fromEntries(Object.entries(SHELF).map(([path, one]) => [path, JSON.stringify({ forge_shelf: 1, ...one })]))
+
+  it('takes one off the shelf by its name, however that is written, and says which there are', async () => {
+    const { sculpt, strokes } = open([BALL], shelf)
+    const at = { at: [0, 0.5, 0.5], radius: 0.2 }
+    expect(await sculpt({ strokes: [{ brush: 'stamp', file: ' old SCAR', ...at }] })).toContain('stamp: one print of textures/letter.png')
+    await sculpt({ strokes: [{ brush: 'pattern', file: 'Weave', size: 0.1, ...at }] })
+    // What is written down is the picture itself: it stays what it is when the shelf is another one.
+    expect(strokes().map(({ brush, file }) => [brush, file])).toEqual([['stamp', 'textures/letter.png'], ['pattern', 'textures/letter.png']])
+    await expect(sculpt({ strokes: [{ brush: 'stamp', file: 'Splat', ...at }] })).rejects.toThrow(/or one of these from the shelf: Old scar, Weave, and Splat is none/)
+  })
+
   it('says what is wrong with a picture before anything is done', async () => {
     const { sculpt, text } = open()
     const was = text('models/thing/scene.json')

@@ -640,8 +640,18 @@ export class World {
   }
 
   isLocked(name) {
+    return this.around(name).some((one) => one.locked)
+  }
+
+  // isHidden says whether the picture leaves an object out: for itself, or with a group that it is in.
+  isHidden(name) {
+    return this.around(name).some((one) => one.hidden || (this.seen && !this.seen(one)))
+  }
+
+  // around is an object and the groups that it is in.
+  around(name) {
     const found = find(this.scene, name)
-    return !!found && [found.object, ...found.path].some((one) => one.locked)
+    return found ? [found.object, ...found.path] : []
   }
 
   count() {

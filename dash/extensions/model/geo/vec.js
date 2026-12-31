@@ -14,6 +14,8 @@ export const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * 
 // round clockwise as seen from outside.
 export const tripleOf = (a, b, c) => a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])
 export const length = (a) => Math.hypot(a[0], a[1], a[2])
+// between2 is how far two points of a flat list of them are apart, times itself: from it every browser has the same root to the last bit.
+export const between2 = (p, a, b) => (p[a * 3] - p[b * 3]) ** 2 + (p[a * 3 + 1] - p[b * 3 + 1]) ** 2 + (p[a * 3 + 2] - p[b * 3 + 2]) ** 2
 export const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 export const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
 export const clamp = (value, low, high) => Math.min(high, Math.max(low, value))
@@ -24,12 +26,15 @@ export function unit(a, other = [0, 1, 0]) {
   return size > 1e-12 ? [a[0] / size, a[1] / size, a[2] / size] : other
 }
 
+const ALONG = 0.05 // of its length: how much of a way has to go along a surface to say which way that is
+
 // tangent is a way along a surface that looks to `look`, as near to another as can be. Of upwards it is the way to the back on
-// what looks up, as on a map that lies before one, and to the front on what looks down.
+// what looks up, as on a map that lies before one, and to the front on what looks down: also where that is a few degrees off, as a
+// hair more to one side would have a picture lie there the other way round else.
 export function tangent(way, look) {
   const on = (v) => sub(v, mul(look, dot(v, look)))
   const own = on(way)
-  return length(own) > length(way) * 1e-3 ? unit(own) : unit(on(Math.abs(look[2]) < 0.9 ? [0, 0, look[1] > 0 ? -1 : 1] : [1, 0, 0]))
+  return length(own) > length(way) * ALONG ? unit(own) : unit(on(Math.abs(look[2]) < 0.9 ? [0, 0, look[1] > 0 ? -1 : 1] : [1, 0, 0]))
 }
 
 // ---- in a plane ----------------------------------------------------------------------------------------------

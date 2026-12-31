@@ -1,7 +1,7 @@
 // frozen.js: an object with all that is done to it as one file, which it stands for from then on.
 import { ordered, update } from '../doc/edit.js'
 import { slugOf } from '../doc/library.js'
-import { bakedState, lightsIn, notedOn } from '../doc/pair.js'
+import { bakedState, isBrought, lightsIn, notedOn } from '../doc/pair.js'
 import { saidIn } from '../doc/refs.js'
 import { find } from '../doc/scene.js'
 import { bodyIn } from '../geo/build.js'
@@ -40,7 +40,7 @@ export function frozenIn({ builder }, scene, name, { folder, taken }) {
     file: path,
     ...(dressed.length ? { modifiers: dressed.map((material) => ({ kind: 'dress', select: { tag: dressedAs(material) }, material })) } : {}),
     ...Object.fromEntries(STAYS.filter((key) => object[key] !== undefined).map((key) => [key, object[key]])),
-    ...(forms ? { forms: Object.fromEntries(Object.entries(forms).map(([form, one]) => [form, one.from ? { ...(one.value === undefined ? {} : { value: one.value }), from: form } : { ...one, modifiers: one.modifiers?.map((change) => goes(CHANGES[change.kind].fields, change)) }])) } : {}),
+    ...(forms ? { forms: Object.fromEntries(Object.entries(forms).map(([form, one]) => [form, isBrought(one) ? { ...(one.value === undefined ? {} : { value: one.value }), from: form } : { ...one, modifiers: one.modifiers?.map((change) => goes(CHANGES[change.kind].fields, change)) }])) } : {}),
     ...(skin ? { skin: skin.from ? skin : { ...skin, ...Object.fromEntries(['rigid', 'adjust'].filter((key) => skin[key]).map((key) => [key, skin[key].map((one) => goes(SKIN[key].item, one))])) } } : {}),
     ...(paint ? { paint: goes(PAINT, paint) } : {}),
   }))

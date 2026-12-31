@@ -61,6 +61,8 @@ All in metres of a head 0.22 high; go by the radius for other sizes.
 - Take `keep` some two to four times as wide as the detail, and the brush wider than `keep`. More than about a third of the
   body leaves no form to work on: the tool says how much it takes.
 - `without: 0.02` alone changes nothing and shows the body as it is, and without that detail. Judge the large forms there.
+- A `grab` along the skin that goes further than about half its radius pushes what lies ahead on before it, so that nothing folds.
+  To carry a whole part far, take a radius as wide as the part.
 - `keep` adds no points, so what is too coarse for the detail stays so. It goes with all brushes but `pattern`, `stamp`, `snake`.
 - **`stamp` presses a picture in**: `file`, a place, a `radius` (half the picture's longer side) and a `height`. For a scar,
   letters, a bolt, a buckle, a wound. `turn` turns it to the left. It lies on the body as a sticker, round forms and all.
@@ -72,9 +74,9 @@ All in metres of a head 0.22 high; go by the radius for other sizes.
   wide; one of 8 bits is evened out, and a `.jpg` shows its blocks in a high print. It has to be heights: the blue picture
   of normals is refused, and a photograph gives its light and shadow, not its form.
 - A print makes the mesh fine enough by itself, up to some 20 000 triangles. Press ten bolts in as one `path`, not as ten bodies.
-- On a plain box with a round edge say `remesh` first, some 1 % of its size: a mesh that gets finer in one place alone leaves
-  the light on that edge uneven.
-- One that is too high for its width gets steep, ragged walls: letters some 0.05 to 0.1 of their radius, a scar 0.1.
+- On a plain box with a round edge that shines say `remesh` first, some 1 % of its size. Without it polished metal shows a
+  slightly ragged light beside the print, where the round meets the flat side; dull things show nothing of it.
+- Letters read well some 0.05 to 0.1 of their radius high, a scar 0.1. Walls stay straight in higher ones as well.
 
 ## Faces and edges
 

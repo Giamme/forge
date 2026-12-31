@@ -4,7 +4,7 @@ import { html, nothing, render, repeat, svg } from '../~kit/html.js'
 import { filled } from '../doc/fields.js'
 import { CAMERA, LIGHT, find, kindOf, walk } from '../doc/scene.js'
 import { RAD, add, dot, moved, mul } from '../geo/vec.js'
-import { AXES, around, pivotOf, sidesOf } from './gesture.js'
+import { AXES, around, freeOf, pivotOf, sidesOf } from './gesture.js'
 import { signOf } from './signs.js'
 import { newSize } from './spot.js'
 import { VIEWS, seenFrom } from './eye.js'
@@ -63,7 +63,7 @@ export class Over {
     const { stage, studio } = this
     const { gesture, playing } = studio
     render(
-      html`<svg class="lines" aria-hidden="true">${this.lights()}${playing ? nothing : this.handles()}${gesture ? this.guide(gesture) : nothing}${this.box()}${this.lands ? this.ring() : nothing}${studio.ways?.over() ?? nothing}</svg>
+      html`${studio.ways?.clothes() ?? nothing}<svg class="lines" aria-hidden="true">${this.lights()}${playing ? nothing : this.handles()}${gesture ? this.guide(gesture) : nothing}${this.box()}${this.lands ? this.ring() : nothing}${studio.ways?.over() ?? nothing}</svg>
         ${playing ? nothing : this.signs()}${gesture?.told ? this.told(gesture) : nothing}${stage.through ? nothing : this.compass()}${this.making()}`,
       this.el,
     )
@@ -95,7 +95,7 @@ export class Over {
     if (studio.ways?.on) return studio.ways.handles()
     const names = studio.tops
     if (!names.length || stage.through === names[0]) return null
-    const free = names.filter((name) => !stage.world.isLocked(name))
+    const free = freeOf(stage, studio)
     return free.length ? { pivot: pivotOf(stage, free), sides: sidesOf(stage, studio, free), several: free.length > 1 } : null
   }
 

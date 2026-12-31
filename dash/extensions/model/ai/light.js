@@ -2,7 +2,7 @@
 import { hiding, withLight } from '../doc/pair.js'
 import { find } from '../doc/scene.js'
 import { boxSize } from '../geo/vec.js'
-import { lightened, toldOf } from '../out/lightened.js'
+import { formsSay, lightened, toldOf } from '../out/lightened.js'
 import { bakedSay } from './paint.js'
 import { count, listed, plain, point } from './words.js'
 
@@ -28,6 +28,7 @@ export const lightTools = ({ desk, known, nothing, tell }, { must, given }) => (
       const { name: own, isNew } = withLight(doc.scene, high, want)
       const files = []
       let got = null
+      let forms = []
       const ready = async (scene) => {
         await bench.seen(scene)
         must(bench, [own, high])
@@ -36,6 +37,7 @@ export const lightTools = ({ desk, known, nothing, tell }, { must, given }) => (
         const made = await lightened({ builder: bench.builder, coats: bench.coats, ready }, scene, high, want, doc.folder)
         files.push(...made.files)
         got = made.got
+        forms = made.forms
         return made.scene
       }, { names: () => [own], files }) // prettier-ignore
       if (!done) return nothing
@@ -49,7 +51,7 @@ export const lightTools = ({ desk, known, nothing, tell }, { must, given }) => (
         formSay(own, high, made, larger),
         ...(got ? (files.length ? [`It is made of ${light.material}. ${bakedSay(own, light.looksOf, got)[0]}`, ...bakedSay(own, light.looksOf, got).slice(1)] : [`Nothing was put on a picture: ${high} is smooth, and of one colour.`]) : [`Nothing was baked: bake ${own} does it.`]),
         `When ${high} is another, bake ${own} brings its looks up to it; light with other numbers makes it anew.`,
-        ...(find(doc.scene, high).object.forms ? [`${high} has forms, and those are not in ${own}: say them there anew.`] : []),
+        ...formsSay(own, high, forms),
         ...(whom ? ['', ...(await given(bench, doc, [own], { whom, size, occlusion, onto: done.step }))] : []),
       ]
       if (!look || !bench.painter) return tell(bench, doc, done, { head, look })

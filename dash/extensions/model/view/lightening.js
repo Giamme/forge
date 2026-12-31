@@ -4,7 +4,7 @@ import { html, live, nothing, render } from '../~kit/html.js'
 import { CHANGES } from '../geo/change.js'
 import { lightName, lightsIn, formOf } from '../doc/pair.js'
 import { find } from '../doc/scene.js'
-import { DARK, lightened, toldOf } from '../out/lightened.js'
+import { DARK, formsSay, lightened, toldOf } from '../out/lightened.js'
 import { choice, control, number, row, text } from './fields.js'
 import { makers, worked } from './pairing.js'
 
@@ -55,7 +55,7 @@ export function openLightening(studio, name = studio.picked[0]) {
       if (made) {
         const body = studio.builder.of(find(studio.scene, own).object, studio.scene)
         const told = toldOf(body)
-        studio.say(`${own} has ${(body.mesh.index.length / 3).toLocaleString('en')} triangles`, told ? `${high} has ${told.of.toLocaleString('en')}. ${high} is hidden, and stays out of what you export.` : undefined)
+        studio.say(`${own} has ${(body.mesh.index.length / 3).toLocaleString('en')} triangles`, [...(told ? [`${high} has ${told.of.toLocaleString('en')}. ${high} is hidden, and stays out of what you export.`] : []), ...formsSay(own, high, made.forms)].join(' ') || undefined)
       }
       if (open) dialog.close()
     } catch (error) {

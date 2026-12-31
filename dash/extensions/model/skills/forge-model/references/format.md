@@ -341,6 +341,11 @@ What shapes all of a body:
 - `way` (up, down, left, right, front, back, or [x, y, z]; when left out down): which way it falls
 - `detail` (metres): how short its edges are made first, in metres: folds need several each, and to lie around a thin rim they are no longer than that is thick; when left out a 32nd of its longest side, and 0 leaves them
 
+**like**: moves as another object does in one of its forms, each point as far as the place of that object goes that is nearest to it. It is for the forms of a light version: "forms": { "smile": { "modifiers": [{ "kind": "like", "over": "Head high", "form": "smile" }] } }. The tool light makes them
+
+- `over` (the name of an object; needed): the object that it goes along with, or a group: as it is by itself, wherever the two stand
+- `form` (a text; needed): which form of that object, all of it
+
 Another mesh of the same form:
 
 **remesh**: gives it an even mesh, nearly all of faces with four corners, by what it fills: parts that overlap become one skin, holes are closed. What brushes work on best. Materials, tags, masks and colours stay where they were, a uv does not
@@ -663,7 +668,7 @@ The brushes:
 - `fill`: fills what lies deep, up to a plane
 - `pattern`: puts a pattern in it: pores, scales, bark, cracks
 - `stamp`: presses a picture in, one print of it or one after the other along a path: scars, letters, bolts, stitches, skin; below 0 the other way
-- `grab`: takes hold of what is under it and moves it `by` so much, on both sides of a thin part
+- `grab`: takes hold of what is under it and moves it `by` so much, on both sides of a thin part. On a way that is long for its radius it pushes on what lies ahead, and folds nothing
 - `snake`: pulls a horn, a tentacle or a branch out along its path; radius says how thick it is at each place
 - `twist`: turns what is under it by an `angle` about the way it looks there, or about `way`
 - `grow`: makes what is under it larger about its place, or smaller with a strength below 0

@@ -190,6 +190,7 @@ export class Held {
     this.dirty = false
     // The builder has the body at rest: a form of it is only drawn from here.
     if (this.form !== null) this.live.follow({ points: Array.from({ length: this.state.count }, (_, i) => i), faces: null })
+    this.stage.update() // which takes the mesh from here (before, after), also while a brush is down
     return this.live
   }
 

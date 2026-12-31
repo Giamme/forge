@@ -26,7 +26,8 @@ again, and the game has it.
 5. **Look at it** as below. Other numbers are the same call again: what you did to the light body since stays.
 6. **Changed the sculpt?** `check` says that the bake is old. `{ "object": "Helmet" }` for `bake` is all it takes: it knows
    from what, how large and how dark.
-7. **Bones** (`rig`) and movement are for the light one.
+7. **Bones** (`rig`) and movement are for the light one. Forms, a smile or a blink, are made on the sculpt: `light` has the light one
+   go along with them, says how far, and leaves out what is finer than its faces. A clip that moves the sculpt's moves both.
 8. **`export`** with `for` your program writes the pictures as it takes them, and a .glb. High-poly bodies stay out by themselves.
 
 ## Budgets

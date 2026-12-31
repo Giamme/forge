@@ -14,9 +14,11 @@ import { opened } from '../../../extensions/model/in/pack.js'
 import { flatOf } from '../../../extensions/model/paint/flat.js'
 import { readPicture } from '../../../extensions/model/paint/png.js'
 import { command } from '../../../extensions/model/view/commands.js'
+import { openLightening } from '../../../extensions/model/view/lightening.js'
 import { exportMenu, objectMenu } from '../../../extensions/model/view/menu.js'
 import { Outliner } from '../../../extensions/model/view/outliner.js'
 import { World } from '../../../extensions/model/view/world.js'
+import { opened as openedInView } from './model-hand-kit.js'
 import { built, project, sceneOf, serve, studioOf, worker } from './model-kit.js'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -384,6 +386,105 @@ describe('light', { timeout: 120_000 }, () => {
     expect(Math.max(...after.TEXCOORD_0)).toBeCloseTo(Math.max(...before.TEXCOORD_0), 4)
     await call('undo', { steps: 2 })
     expect(object('Rock').modifiers[0].over).toBe('Rock high')
+  })
+})
+
+describe('the forms of a sculpt', { timeout: 120_000 }, () => {
+  // A stone that swells on one side and has a dent on the other, and a pimple that no light body can have.
+  const swell = { modifiers: [{ kind: 'sculpt', strokes: [{ brush: 'inflate', at: [0.5, 0, 0], radius: 0.4, strength: 1 }] }] }
+  const FORMS = { swell, dent: { value: 0.25, modifiers: [{ kind: 'move', select: { near: [-0.5, 0, 0], radius: 0.2, soft: 0.3 }, by: [0.12, 0, 0] }] }, pimple: { modifiers: [{ kind: 'sculpt', strokes: [{ brush: 'draw', at: [0, 0.5, 0], radius: 0.03 }] }] } }
+  const HEAD = { ...SMALL, name: 'Head high', forms: FORMS }
+  const clips = { chew: { length: 2, tracks: { 'Head high': { position: [[0, [0, 0.6, 0]], [2, [0, 0.7, 0]]], 'form swell': [[0, 0], [1, 1], [2, 0]], 'form pimple': [[0, 0], [2, 1]] } } } }
+
+  // apart is how far the surface of one body lies from that of another where a form is there wholly: the mean and the most over its
+  // places, as parts of how far the form goes.
+  const apart = async (scene, [one, a], [two, b], form) => {
+    const builder = await built(scene)
+    const [light, high] = [one, two].map((name) => builder.of(find(scene, name).object, scene))
+    const formed = ({ mesh, forms }, by) => mesh.positions.map((n, i) => n + (by ? forms[form].positions[i] : 0) )
+    const off = (whole) => {
+      const tree = new Tree(formed(high, whole).map((n, i) => n + b[i % 3]), high.mesh.index)
+      const at = formed(light, whole).map((n, i) => n + a[i % 3])
+      return Array.from({ length: at.length / 3 }, (_, i) => (tree.nearest(at[i * 3], at[i * 3 + 1], at[i * 3 + 2]), tree.far))
+    }
+    const [rest, now] = [off(false), off(true)]
+    const goes = Math.max(...Array.from({ length: high.mesh.positions.length / 3 }, (_, i) => Math.hypot(...high.forms[form].positions.subarray(i * 3, i * 3 + 3))))
+    return Math.max(...now.map((n, i) => n - rest[i])) / goes
+  }
+
+  it('go along to the light version, with the clips that move them, but for what is finer than its faces', async () => {
+    const lab = desk([HEAD])
+    lab.put('models/box/scene.json', JSON.stringify({ ...lab.scene(), clips }))
+    const said = await lab.call('light', { object: 'Head high', triangles: 800, bake: false })
+    expect(said).toMatch(/Head has the forms of Head high too: swell, which moves it \d+(\.\d+)? mm at most \(Head high: \d+(\.\d+)? mm\); dent, /)
+    expect(said).toMatch(/Left out is the form pimple \(\d+(\.\d+)? mm of \d+(\.\d+)? mm\): what it moves is finer than the faces of Head\./)
+    const like = (form) => [{ kind: 'like', over: 'Head high', form }]
+    expect(lab.object('Head').forms).toEqual({ swell: { modifiers: like('swell') }, dent: { value: 0.25, modifiers: like('dent') } })
+    const { tracks } = lab.scene().clips.chew
+    expect(tracks.Head).toEqual({ position: tracks['Head high'].position, 'form swell': tracks['Head high']['form swell'] })
+    const { scene } = readScene(lab.text('models/box/scene.json'))
+    for (const form of ['swell', 'dent']) expect(await apart(scene, ['Head', [0, 0, 0]], ['Head high', [0, 0, 0]], form)).toBeLessThan(0.12)
+    expect(await lab.call('check')).not.toMatch(/form/)
+    await lab.call('undo', {})
+    expect(lab.object('Head')).toBeUndefined()
+  })
+
+  it('come from the parts of a group as well, wherever these stand, and stay right when the sculpt is worked on', async () => {
+    const group = { name: 'Hero high', children: [{ ...HEAD, name: 'Skull', origin: 'bottom', position: [0, 1, 0], scale: [0.5, 0.5, 0.5], forms: { swell } }, { name: 'Trunk', shape: 'capsule', radius: 0.3, height: 0.8, detail: 'high', position: [0, 0.4, 0] }] }
+    const { call, object, scene } = desk([group])
+    await call('light', { object: 'Hero high', triangles: 1200, bake: false })
+    expect(object('Hero').forms).toEqual({ swell: { modifiers: [{ kind: 'like', over: 'Hero high', form: 'swell' }] } })
+    const goes = async () => {
+      const now = sceneOf(scene().objects, { materials: MATERIALS })
+      const { mesh, forms } = (await built(now)).of(find(now, 'Hero').object, now)
+      let [most, low] = [0, Infinity]
+      for (let i = 0; i < mesh.positions.length; i += 3) {
+        const far = Math.hypot(...forms.swell.positions.subarray(i, i + 3))
+        most = Math.max(most, far)
+        if (far > 1e-4) low = Math.min(low, mesh.positions[i + 1])
+      }
+      return { most, low }
+    }
+    const was = await goes()
+    expect(was.low).toBeGreaterThan(0.95) // the trunk stays where it is
+    await call('change', { objects: [{ name: 'Skull', forms: { swell: { modifiers: [{ kind: 'sculpt', strokes: [{ ...swell.modifiers[0].strokes[0], strength: 2 }] }] } } }] })
+    expect((await goes()).most / was.most).toBeCloseTo(2, 0)
+  })
+
+  it('that are there already stay as somebody made them, and new ones come with the next call', async () => {
+    const { call, object } = desk([{ ...HEAD, forms: { swell } }])
+    await call('light', { object: 'Head high', triangles: 800, bake: false })
+    const own = { modifiers: [{ kind: 'move', select: { near: [0, 0.5, 0], radius: 0.3 }, by: [0, 0.1, 0] }] }
+    await call('change', { objects: [{ name: 'Head', forms: { swell: own } }, { name: 'Head high', forms: { swell, dent: FORMS.dent } }] })
+    await call('light', { object: 'Head high', bake: false })
+    expect(object('Head').forms.swell.modifiers[0].kind).toBe('move')
+    expect(object('Head').forms.dent.modifiers).toEqual([{ kind: 'like', over: 'Head high', form: 'dent' }])
+    await call('light', { object: 'Head high', triangles: 1500, bake: false })
+    expect(Object.keys(object('Head').forms)).toEqual(['swell', 'dent'])
+  })
+
+  it('stay when the sculpt is removed, and one that is gone is missed by its name', async () => {
+    const { call, object, bytes } = desk([{ ...HEAD, forms: { swell } }])
+    await call('light', { object: 'Head high', triangles: 800, bake: false })
+    await expect(call('change', { objects: [{ name: 'Head', forms: { smile: { modifiers: [{ kind: 'like', over: 'Head high', form: 'smile' }] } } }] })).resolves.toMatch(/Head high has no form called smile: it has swell/)
+    await call('undo', {})
+    await call('remove', { objects: ['Head high'] })
+    expect(object('Head')).toMatchObject({ shape: 'file', forms: { swell: { from: 'swell' } } })
+    await call('export', {})
+    expect(opened(await bytes('models/box/box.glb')).meshes[0].extras.targetNames).toEqual(['swell'])
+  })
+
+  it('go along by the dialog of the page too, which says so', async () => {
+    const { studio } = await openedInView([{ ...HEAD, forms: { swell } }])
+    const said = vi.spyOn(studio, 'say').mockImplementation(() => {})
+    HTMLDialogElement.prototype.showModal ??= () => {} // jsdom has none
+    HTMLDialogElement.prototype.close ??= () => {}
+    const dialog = openLightening(studio, 'Head high')
+    dialog.querySelector('fd-switch').dispatchEvent(new CustomEvent('change', { detail: { value: false } }))
+    dialog.querySelector('footer [data-variant="primary"]').click()
+    await vi.waitFor(() => expect(said.mock.calls.length || dialog.querySelector('.wrong')?.textContent).toBeTruthy(), 30_000)
+    expect(said.mock.lastCall[1]).toContain('Head has the form of Head high too: swell')
+    expect(find(studio.scene, 'Head').object.forms.swell.modifiers[0]).toEqual({ kind: 'like', over: 'Head high', form: 'swell' })
   })
 })
 
