@@ -170,21 +170,56 @@ const KINDS = {
     return list(Array.isArray(value) ? value : [value, value], 2, what).slice(0, 2).map((n) => round(within(number(n, what), field.min ?? -FAR, field.max ?? FAR, what), 5))
   },
   // kinds is a list of objects of several kinds, each with the fields of its kind and those that all have: `by` is the field
-  // that says which one of `table` it is. One alone is a list too, and a name alone is one that says nothing else.
-  kinds: (value, { by, table, common, least = 1, most = 1000 }) => {
+  // that says which one of `table` it is. One alone is a list too, and a name alone is one that says nothing else. first are
+  // fields that all have and that stand before the others; what a kind has a field of its own for goes before what all have;
+  // without names those that it has no use for. single takes one, and gives it as it is.
+  kinds: (value, { by, table, common, first = {}, single = false, least = 1, most = 1000 }) => {
     const kinds = Object.keys(table).join(', ')
-    const out = list(Array.isArray(value) ? value : [value], least, `a list, each { "${by}": one of ${kinds}, … }`)
+    const out = list(Array.isArray(value) ? value : [value], least, single ? `{ "${by}": one of ${kinds}, … }` : `a list, each { "${by}": one of ${kinds}, … }`)
+    if (single && out.length > 1) throw new Error(`one { "${by}", … }, and no list`)
     if (out.length > most) throw new Error(`a list of ${most} at most`)
-    return out.map((one, i) => {
+    const all = out.map((one, i) => {
       const where = out.length > 1 ? `the ${i + 1}. of the list: ` : ''
       const { [by]: kind, ...rest } = typeof one === 'string' ? { [by]: one } : (one ?? {})
       if (typeof kind !== 'string' || !Object.hasOwn(table, kind)) throw new Error(`${where}{ "${by}" }, which is one of ${kinds}${typeof kind === 'string' ? `, and not ${kind}` : ''}`)
       try {
-        return { [by]: kind, ...readStrictly({ ...table[kind].fields, ...common }, rest) }
+        return { [by]: kind, ...readStrictly(fieldsFor({ table, common, first }, kind), rest) }
       } catch (error) {
         throw new Error(`${where}${kind}: ${error.message}`, { cause: error })
       }
     })
+    return single ? all[0] : all
+  },
+  // named is an object by names that somebody gives, whose entries have the fields of item.
+  named: (value, { item, most = 24 }) => {
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new Error(`an object by their names, each { ${Object.keys(item).join(', ')} }`)
+    const all = Object.entries(value).map(([name, one]) => {
+      const own = name.replace(/\s+/g, ' ').trim().slice(0, 40)
+      if (!own) throw new Error('names with at least one letter')
+      try {
+        return [own, readStrictly(item, one)]
+      } catch (error) {
+        throw new Error(`${own}: ${error.message}`, { cause: error })
+      }
+    })
+    if (all.length > most) throw new Error(`${most} names at most`)
+    return all.length ? Object.fromEntries(all) : null
+  },
+  // targets are the fields that a parameter turns (paint/smart.js): "Rust/opacity", or { at, low, high } for one that goes from
+  // one number to another while the parameter goes from 0 to 1; or a list of them.
+  targets: (value) => {
+    const what = '"Rust/opacity", or { "at": "Rust/opacity", "low": 0, "high": 0.8 }, or a list of them: a layer by its name or number, then its field; a field alone is of the material itself'
+    const one = (it) => {
+      const said = typeof it === 'string' ? { at: it } : it
+      if (said === null || typeof said !== 'object' || typeof said.at !== 'string' || !said.at.trim() || said.at.length > 200) throw new Error(what)
+      const strange = Object.keys(said).filter((key) => !['at', 'low', 'high'].includes(key))
+      if (strange.length || (said.low === undefined) !== (said.high === undefined)) throw new Error(what)
+      const at = said.at.trim()
+      return said.low === undefined ? at : { at, low: round(number(said.low, what), 5), high: round(number(said.high, what), 5) }
+    }
+    if (!Array.isArray(value)) return one(value)
+    if (!value.length || value.length > 24) throw new Error(what)
+    return value.length === 1 ? one(value[0]) : value.map(one)
   },
   backdrop: (value) => {
     if (['plain', 'sky', 'clear'].includes(value)) return value
@@ -196,8 +231,19 @@ const KINDS = {
   },
 }
 
+// check is asked of what was read, where a field has more to say than its kind.
 export function read(field, value) {
-  return KINDS[field.kind](value, field)
+  const out = KINDS[field.kind](value, field)
+  field.check?.(out)
+  return out
+}
+
+// fieldsFor are the fields that one of a field of the kind `kinds` takes.
+export function fieldsFor({ table, common = {}, first = {} }, kind) {
+  const { fields = {}, without = [] } = table[kind]
+  const all = { ...first, ...fields, ...common, ...fields }
+  for (const key of without) if (!(key in fields)) delete all[key]
+  return all
 }
 
 // readAll reads the fields of an object that `fields` names, one after the other. problem(field, message) is told of
@@ -208,7 +254,7 @@ export function readAll(fields, from, problem) {
     if (from[name] === undefined || (from[name] === null && field.of === null)) continue
     try {
       const value = read(field, from[name])
-      if (!alike(value, field.of)) out[name] = value
+      if (value !== null && !alike(value, field.of)) out[name] = value
     } catch (error) {
       problem(name, `${name} takes ${error.message}`)
     }

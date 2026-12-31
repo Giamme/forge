@@ -6,6 +6,7 @@
 //   flat     it lies on a surface, as tiles do, and is told how far along it a place is; all others go through a body, as
 //            wood does, and are told a place in it
 //   unit     of a flat one: after how far, both ways, it begins again
+//   without  what every layer can say and this one has no use for
 //   make     (layer, room) => at(x, y, z, out), which says of a place, in metres:
 //            out[0] from 1, its first colour, to 0, its second; out[1] how high it is, from 0 to 1; out[2] how much of it
 //            is there; out[3] how much lighter or darker it is there, 0 being not at all
@@ -292,7 +293,6 @@ export const LAYERS = {
     make: pictured,
   },
 }
-for (const [kind, one] of Object.entries(LAYERS)) one.kind = kind
 
 // turnsIn is after how many rows that are each moved by so much one lies as the first does.
 function turnsIn(shift) {

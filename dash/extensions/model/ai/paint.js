@@ -12,7 +12,7 @@ import { wayOf } from '../geo/select.js'
 import { STILL, boxCentre, boxSize, cross, dot, inverse, isNothing, matrixOf, moved, product, round, sub, unit } from '../geo/vec.js'
 import { dressedAs, frozenOf, looksOf } from '../out/glb.js'
 import { Sheet, bodiesOf, textured } from '../paint/coats.js'
-import { PAINTED, PAINTS, readPaint, sizeFor } from '../paint/fields.js'
+import { PAINT, PAINTED, PAINTS, readPaint, sizeFor } from '../paint/fields.js'
 import { LAYERS } from '../paint/patterns.js'
 import { letteredBy } from '../paint/letters.js'
 import { Tree } from '../paint/tree.js'
@@ -384,7 +384,7 @@ export function paintTools({ desk, seen, taken, blind, tell, known, nothing, cal
         ...Object.fromEntries(STAYS.filter((key) => object[key] !== undefined).map((key) => [key, object[key]])),
         ...(forms ? { forms: Object.fromEntries(Object.entries(forms).map(([form, one]) => [form, one.from ? { ...(one.value === undefined ? {} : { value: one.value }), from: form } : { ...one, modifiers: one.modifiers?.map((change) => goes(CHANGES[change.kind].fields, change)) }])) } : {}),
         ...(skin ? { skin: skin.from ? skin : { ...skin, ...Object.fromEntries(['rigid', 'adjust'].filter((key) => skin[key]).map((key) => [key, skin[key].map((one) => goes(SKIN[key].item, one))])) } } : {}),
-        ...(paint ? { paint: { ...paint, layers: paint.layers.map((layer) => goes({ ...PAINTS[layer.kind].fields, ...PAINTED }, layer)) } } : {}),
+        ...(paint ? { paint: goes(PAINT, paint) } : {}),
       }))
       const { marks, tags } = bodyIn(made)
       const kept = [marks && Object.keys(marks).length ? `the marks ${listed(Object.keys(marks))}` : '', tags?.some((one) => one?.length) ? `the names ${listed([...new Set(tags.flat().filter(Boolean))])}` : ''].filter(Boolean)

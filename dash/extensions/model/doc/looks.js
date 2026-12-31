@@ -1,9 +1,10 @@
 // looks.js: what things are made of. A material has the fields of three.js and glTF, and is kept in the scene by its
 // name; READY has common ones to begin with, which a scene takes in when an object asks for one. A material may have a
 // texture of layers besides (paint/fields.js), and pictures of the project on it.
-import { LAYER, layered } from '../paint/fields.js'
-import { TEXTURED } from '../paint/ready.js'
+import { LAYER, layered, needsOf } from '../paint/fields.js'
+import { SMART } from '../paint/masks.js'
 import { LAYERS } from '../paint/patterns.js'
+import { TEXTURED } from '../paint/ready.js'
 
 export const PLAIN = { color: '#c9ccd0', metalness: 0, roughness: 0.62 }
 
@@ -22,6 +23,7 @@ export const MATERIAL = {
   clearcoat: { kind: 'part', of: 0, about: 'a coat of clear varnish over it' },
   sheen: { kind: 'part', of: 0, about: 'the soft light on the rim of cloth' },
   map: { kind: 'text', of: null, about: 'a picture on it: a .png, .jpg or .webp file of the project' },
+  ...SMART,
   layers: layered(LAYERS, LAYER, 'a texture that is made of layers, from below up, each { kind, … }: see guide textures'),
   scale: { kind: 'factor', of: 1, min: 0.0001, max: 10_000, about: 'how much larger all patterns of its layers are than they say: 0.1 on a toy' },
   tile: { kind: 'length', of: 0, about: 'has its layers make one square of so many metres that goes on into itself, for what is large: a ground, a wall. 0 paints each body by itself, with no seam and with masks by its form' },
@@ -61,7 +63,7 @@ export const MAPS = Object.keys(MATERIAL).filter((key) => key === 'map' || key.e
 
 // filesIn are the pictures that a material names, on it or in its layers.
 export const filesIn = (look) => [...new Set([...MAPS.map((key) => look[key]), ...layersFiles(look.layers)].filter((one) => typeof one === 'string'))]
-export const layersFiles = (layers) => (Array.isArray(layers) ? layers.map((layer) => layer?.file).filter(Boolean) : [])
+export const layersFiles = (layers) => (Array.isArray(layers) ? needsOf(layers).files : [])
 
 const metal = (color, roughness) => ({ color, metalness: 1, roughness })
 const matt = (color, roughness = 0.75) => ({ color, roughness })
