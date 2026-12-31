@@ -23,12 +23,13 @@ const FIRST = 1 / 9 // of the radius: how fine the mesh is made before it is tol
 const SMALL = 0.2 // of the radius: what of the surface is smaller than that is not seen by a print
 const BEYOND = 1.25 // times as far as a print goes, how much of the surface is laid flat for it
 const RIM = 0.03 // of its shorter side: how far from its rim a print is all there
-const OFF = 0.13 // of the shortest edge: how far the picture may be from the mesh where it goes up steeply,
+const OFF = 0.05 // of the shortest edge: how far the picture may be from the mesh where it goes up steeply,
+const HEM = 0.33 // how wide the hem of a wall is,
 const ROW = 1.3 // and how far apart the rows of points on a wall are at the least;
 const ROWS = 10 // as many of them it has at the most
 const COARSER = 1.7 // times as coarse as the shortest edge: where the picture asks for no more than that it has no walls
 const WALL = 3.5 // triangles of a row for each edge that it is long
-const BLUR = 0.5 // of the shortest edge: what of the picture is smaller than that is evened out
+const BLUR = 0.25 // of the shortest edge: what of the picture is smaller than that is evened out
 const MOST = 3000 // prints of one stroke
 const FAR = 9 // widths away: a point that no print has reached
 
@@ -151,13 +152,15 @@ export class Stamp {
       return
     }
     const wide = size[0] * 2
+    // Where there is nothing in the picture the surface is left as it is: a rounded edge beside a print keeps its light.
+    const [far, first] = [relief.wide * Math.max(...size), own * FIRST]
     const lines = hits.map(({ at }) => away(at))
     let least = 0
-    if (!form && p.detail) live.finer(hits, reach, lines)
+    if (!form && p.detail) live.finer(hits, far + p.detail, lines)
     else if (!form && p.detail === null) {
       const [steep, long] = [Math.abs(high) / wide, relief.outline(Math.abs(high) / wide, STEEP)]
       least = Math.max(relief.leastFor(Math.min(share, this.way ? AMONG : ALONE), (e) => (long / e) * (Math.min(ROWS, steep / (e * ROW)) + 2) * WALL) * wide, 1e-5)
-      live.finer(hits, reach, lines, { fine: Math.max(least, own * FIRST), isCoarser: false })
+      live.finer(hits, far + first, lines, { fine: Math.max(least, first), isCoarser: false })
     }
     yield
     const grain = least || p.detail || Math.max(...hits.flatMap(({ corners }) => corners.map((i) => state.edgeNear(i, state.ground))))
@@ -173,7 +176,7 @@ export class Stamp {
     if (least && Math.abs(high) > least) {
       yield
       const row = Math.abs(high) / Math.min(ROWS, Math.max(1, Math.floor(Math.abs(high) / (least * ROW))))
-      for (const i of yield* live.walling([...under], this.steep(print), { off: least * OFF, row, place: (i) => (this.put(print, i), state.place(i)) })) under.add(i)
+      for (const i of yield* live.walling([...under], this.steep(print), { off: least * OFF, hem: least * HEM, row, place: (i) => (this.put(print, i), state.place(i)) })) under.add(i)
       yield
     }
     this.settle(print, under)
@@ -225,7 +228,7 @@ export class Stamp {
         const [i, j] = [a * all + g * 2, b * all + g * 2]
         const [u, v] = [(data[i] + data[j]) / 2, (data[i + 1] + data[j + 1]) / 2]
         const off = Math.max(-u, u - 1, -v * high, (v - 1) * high, 0)
-        out = Math.min(out, (this.relief.farAt(u, v, least / wide) + off * 0.6) * wide)
+        out = Math.min(out, (this.relief.farAt(u, v, least / wide) + off) * wide)
       }
       return out
     }

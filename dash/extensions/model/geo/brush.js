@@ -509,7 +509,7 @@ class Live {
         for (const line of lines) over = Math.min(over, line(at[i] * (1 - t) + at[j] * t, at[i + 1] * (1 - t) + at[j + 1] * t, at[i + 2] * (1 - t) + at[j + 2] * t) - r)
       }
       const steep = flat ? Math.max(1, farFrom(state.points, a, state.points.subarray(j, j + 3)) / Math.max(far, 1e-12)) : 1
-      return (fine + Math.max(0, over) * 0.6) * steep
+      return (fine + Math.max(0, over) * (isCoarser ? 0.6 : 1)) * steep
     }
     const under = (i) => {
       const at = state.ground
