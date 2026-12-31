@@ -405,13 +405,13 @@ export class Held {
     this.touch.letGo(false)
   }
 
-  // moves shows some points elsewhere: to(place, much) says where. unmove puts them back.
+  // moves shows some points elsewhere: to(place, much, i) says where. unmove puts them back.
   moves(ids, to, much) {
     const live = this.wear()
     const { state, body } = this
     this.stroke ??= 'move'
     for (const i of ids) {
-      const at = to([body.points[i * 3], body.points[i * 3 + 1], body.points[i * 3 + 2]], much[i])
+      const at = to([body.points[i * 3], body.points[i * 3 + 1], body.points[i * 3 + 2]], much[i], i)
       for (let k = 0; k < 3; k++) state.points[i * 3 + k] = at[k]
     }
     this.round ??= live.round(ids)

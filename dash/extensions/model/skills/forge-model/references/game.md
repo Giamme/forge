@@ -72,6 +72,11 @@ Triangles of the light version, for a computer or a console. For a phone or a we
 - **What bends** (faces, shoulders, knees) needs rings of faces round its eyes, mouth and joints. The tool `flow` draws them:
   `light` with `flow: { "mirror": "x", "lines": [{ "round": [0.03, 1.6, 0.1], "radius": 0.02 }] }` makes the light body of
   four-cornered faces along those lines. `lay` puts single faces down by hand.
+- **A person draws it in the page**, and it is the same text in the file: `Draw the edge flow…` on the sculpt, then lines, rings
+  and smaller faces by dragging. Say so when somebody wants to place a loop by eye. Read the file again before you go on: lines
+  that a hand has drawn are places in `lines` like yours, so `flow` with `add` and `drop` keeps them, and `lines` alone would not.
+- **Faces one by one** begin with a mesh that has nothing in it: `{ "shape": "mesh", "points": [], "faces": [], "looksOf": ["Head high"] }`,
+  then `mesh` with `lay`. Of a piece that is the same on both sides say both: `lay` has no mirror.
 - **By hand is right for plain things.** A crate is a box with a `bevel`: 44 triangles. Build it over the high one, say
   `change` with `looksOf: ["Crate high"]`, then `bake`. It has to stand in the same place, and be about as large.
 - Moving the light one moves it away from the sculpt, no more. Bake it all the same: it knows its place.

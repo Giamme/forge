@@ -85,7 +85,7 @@ export function openLightening(studio, name = studio.picked[0]) {
             ${row('Hollows', control({ kind: 'part', of: DARK }, { name: 'hollows', value: want.occlusion, disabled: works, of: 'light hollows', set: set('occlusion') }), 'how dark hollows are in the pictures')}` : nothing}
         </div>
         <div class="fd-scroll outcome" role="group" aria-label="What comes out" aria-busy=${works}>
-          ${wrong ? html`<p class="wrong" role="alert"><fd-icon name="triangle-alert" size="14"></fd-icon>${wrong}</p>` : nothing}
+          ${wrong ? html`<p class="wrong" role="alert"><fd-icon name="alert" size="14"></fd-icon>${wrong}</p>` : nothing}
           ${works ? html`<fd-progress label="Making the light version"></fd-progress>` : html`<p class="quiet">${mesh ? `${high} has ${(mesh.index.length / 3).toLocaleString('en')} triangles. ` : ''}The light one has its form, stands in the same place, and is what you export. A prop has 500 to 3,000 triangles, a weapon in the hand 5,000 to 20,000, a hero 15,000 to 60,000, and on a phone a quarter to a half of that.</p>`}
         </div>
         <footer><button type="button" class="fd-key" @click=${() => dialog.close()}>${works ? 'Close' : 'Cancel'}</button><button type="button" class="fd-key" data-variant="primary" ?disabled=${works} @click=${begin}>${want.to === FRESH ? 'Make it' : 'Make it anew'}</button></footer>`,

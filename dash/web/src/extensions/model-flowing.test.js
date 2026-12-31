@@ -13,7 +13,18 @@ import { starterOf } from '../../../extensions/model/starter/list.js'
 import { healthOf } from './model-health.js'
 import { built, project, serve, solids, worker } from './model-kit.js'
 
-afterEach(() => vi.unstubAllGlobals())
+// The pictures need WebGL: what would be in them is what the tools ask for.
+const { taken } = vi.hoisted(() => ({ taken: [] }))
+vi.mock('../../../extensions/model/view/painter.js', () => ({ Painter: class {}, SAMPLES: 96 }))
+vi.mock('../../../extensions/model/ai/look.js', async (original) => ({
+  ...(await original()),
+  pictured: (_, scene, shots, how) => (taken.push({ scene, shots, how }), { canvas: {}, tiles: [] }),
+}))
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  taken.length = 0
+})
 beforeAll(solids)
 
 const { input: takes } = JSON.parse(readFileSync(join(import.meta.dirname, '../../../extensions/model/forge-extension.json'), 'utf8')).tools.flow
@@ -39,7 +50,8 @@ function desk(objects = [FIGURE]) {
     expect(made.error).toBeUndefined()
     return bodyIn(made)
   }
-  return { ...lab, flow, object, body }
+  const mesh = (input) => tools.mesh({ model: 'it', look: false, ...input }, { ...lab.bridge, by: 'Claude Code' })
+  return { ...lab, flow, mesh, object, body }
 }
 
 describe('the tool flow', () => {
@@ -113,5 +125,44 @@ describe('the tool flow', () => {
     await expect(lab.flow({ object: 'Figure high', lines: [{ ring: [0, 4, 0] }] })).rejects.toThrow(/line 1: the place \[0,6,0\] is [\d.]+ m off the surface/)
     await expect(lab.flow({ object: 'Figure high', lines: [{ round: [0, 1, 0.15], radius: 3 }] })).rejects.toThrow('Nothing was changed.')
     expect(lab.text('models/it/scene.json')).toBe(before)
+  })
+})
+
+describe('the tool mesh on a light mesh', () => {
+  const EMPTY = { name: 'Figure', shape: 'mesh', points: [], faces: [], looksOf: ['Figure high'], position: [0, 1, 0], scale: 0.5 }
+  const EYE = { kind: 'lay', over: 'Figure high', faces: [{ ring: [0.04, 1.2, 0.14], radius: 0.02, width: 0.015, count: 8, mirror: ['x'] }] }
+
+  it('lays the first faces of one in which there is nothing yet, by places of the scene', async () => {
+    const lab = desk([FIGURE, EMPTY])
+    const text = await lab.mesh({ object: 'Figure', ops: [EYE] })
+    expect(text).toContain('1 lay: laid 16 faces')
+    // Half as large and a metre up, as the body lies.
+    const [{ faces: [piece] }] = lab.object('Figure').modifiers // prettier-ignore
+    expect(piece).toEqual({ ring: [0.08, 0.4, 0.28], radius: 0.04, width: 0.03, count: 8, mirror: ['x'] })
+    expect((await lab.body('Figure')).faces).toHaveLength(16)
+  })
+
+  it('shows what was laid by itself with its edges, and a body that lies over none as it was', async () => {
+    const lab = desk([FIGURE, EMPTY, { name: 'Box', shape: 'box', position: [3, 0.5, 0] }])
+    await lab.mesh({ object: 'Figure', ops: [EYE], look: true })
+    await lab.mesh({ object: 'Figure', ops: [{ kind: 'relax', select: { all: true }, on: 'Figure high' }], look: true })
+    await lab.mesh({ object: 'Box', ops: [{ kind: 'bevel', select: { sharp: 30 }, width: 0.05 }], look: true })
+    const [laid, relaxed, box] = taken
+    for (const { shots, how } of [laid, relaxed]) {
+      expect(how.mode).toBe('mesh')
+      expect(shots.map(({ alone }) => alone)).toEqual(shots.map(() => ['Figure']))
+    }
+    expect([box.how.mode, box.shots.some(({ alone }) => alone)]).toEqual([undefined, false])
+  })
+
+  it('says of a change that tells faces by their numbers that these are others after the next line', async () => {
+    const lab = desk()
+    await lab.flow({ object: 'Figure high', faces: 400 })
+    const text = await lab.mesh({ object: 'Figure', ops: [{ kind: 'delete', select: { faces: [4, 5] } }] })
+    expect(text).toMatch(/Figure has its mesh from Figure high, and its change 2 \(delete\) tells faces or points by their numbers, .*Say where they lie/)
+    expect(await lab.flow({ object: 'Figure', faces: 500 })).toMatch(/Its change 2 \(delete\) tells faces or points by their numbers, and these are others now/)
+    // Told by where they lie they are the same ones.
+    await lab.mesh({ object: 'Figure', drop: [2], ops: [{ kind: 'delete', select: { near: [0, 1.2, 0.15], radius: 0.05 } }] })
+    expect(await lab.flow({ object: 'Figure', faces: 400 })).not.toContain('by their numbers')
   })
 })

@@ -67,9 +67,16 @@ hollows are pictures on it. Look at the one, the other, or both, the edges of th
 sculpt later, and the pane says that the pictures are old; `Bake again` is one press. What you export has the light one
 alone. A sculpt that can smile has a light version that smiles along. Your AI does all of it with one call, and knows how many triangles a crate, a sword or a hero may have.
 
-**Draw the edge flow.** For what bends, your AI lays a light mesh over the sculpt whose edges run along lines that it says: rings
-round the eyes, the mouth, a neck, an elbow. All its faces have four corners, both sides are the same, and the sculpt stays as it
-is. Or it lays the faces by hand, one strip after the other, and points that it moves stay on the sculpt.
+**Draw the edge flow of a light body.** What bends and speaks needs its edges in the right places. Pick the sculpt and press
+`Draw the edge flow…`: a mesh of four-cornered faces lies on it, the same on both sides, and a line over the view says what comes
+next. Drag along a brow or round the lips, press a neck for a ring, drag from the middle of an eye outward for rings
+about it: each time the mesh follows in a moment. Press a line to pick it, pull its dots, or `Delete` it. Say how many faces
+there are, and drag out the places where they are smaller. Under **Lay faces** you put down single faces, rows, bands and
+fields by hand, on what is there or on a bare sculpt (`Lay a light mesh by hand…`), and see each before you let go. Under
+**Points** they stay on the sculpt while you move, slide and even them out, and `E` pulls the next row of faces out of an open
+edge. What you moved or deleted stays where it was when a line comes later or the sculpt changes. The pane says how good it is, and
+shows the points that do not have four edges, and what lies on one side only when the mirror would leave that out. `Light`, `High` and `Both` say what you see of the two. Your AI has the same with the tools `flow` and
+`mesh`, and what either of you writes the other can go on with.
 
 Each time you let go there is one change more in the file, which you and your AI can read, and one step to undo. The pane
 lists all that was done to a body, its forms and its layers: open a line to change any number, put it earlier or later, or
@@ -218,12 +225,12 @@ below:
 | Folder | What it is |
 |---|---|
 | `doc/` | A model. `scene.js` reads the file, out of the fields that `fields.js` knows, `format.js` writes it, `edit.js` is all that can be done to it, `doc.js` an open model that several write in, `check.js` what is likely wrong, `pair.js` which body is the light version of which sculpt, `library.js` what the project has, `run.js` what a run changed |
-| `geo/` | From a shape to triangles. `shapes.js` has the shapes, `change.js` what bends and roughens them, `join.js` and `field.js` join and cut, hard and soft, `build.js` makes a scene of it. `brush.js` sculpts: `stamp.js`, `picture.js` and `unroll.js` lay a picture on a surface, `walls.js` and `loops.js` give it straight walls, `drag.js` keeps a grab from folding it, `large.js` and `riding.js` find the large form and have the detail ride on it. `flow.js`, with `flow/`, makes the light mesh of a sculpt along lines, `lay.js` lays faces on one by hand. `reach.js` says what is at a place of a body, `section.js` cuts one open, `faults.js` finds what is wrong with a mesh |
+| `geo/` | From a shape to triangles. `shapes.js` has the shapes, `change.js` what bends and roughens them, `join.js` and `field.js` join and cut, hard and soft, `build.js` makes a scene of it. `brush.js` sculpts: `stamp.js`, `picture.js` and `unroll.js` lay a picture on a surface, `walls.js` and `loops.js` give it straight walls, `drag.js` keeps a grab from folding it, `large.js` and `riding.js` find the large form and have the detail ride on it. `flow.js`, with `flow/`, makes the light mesh of a sculpt along lines, `lay.js` lays faces on one by hand. `reach.js` says what is at a place of a body, `section.js` cuts one open, `faults.js` finds what is wrong with a mesh, `across.js` has both sides of a mirror be the same |
 | `anim/` | Where everything is at a moment of a clip, the ready movements of things and of skeletons (`gaits.js`, `acts.js`), and poses |
 | `rig/` | Bones: a skeleton found in a body (`fit.js`), whose each point is (`weigh.js`), what bones do by themselves (`solve.js`, `swing.js`), and a body as it is bent (`bend.js`) |
 | `out/`, `in/` | `.glb`, `.stl` and pictures that move (`film.js`), the looks of a sculpt on its light version (`onto.js`, `lightened.js`); files and drawings of others, one that lies in several (`pack.js`, `mtl.js`, `sets.js`), what of them is read beside the page (`aside.js`), the parts of a file (`apart.js`) and its movements (`moves.js`) |
 | `ai/` | The 37 tools, what they say, and the pictures they take |
-| `view/` | The page. `studio.js` is what its parts share, `stage.js` the view, `painter.js` what draws it, `commands.js` everything a key or a menu does, `ways.js` the ways to work on one body by hand (`meshing.js`, `sculpting.js`, `painting.js`, with `held.js` and `live.js` for what is drawn under the hand, `draped.js` for the picture that lies there before it is pressed in, `flat.js` for the texture laid flat, `texturing.js` and `layer-tree.js` for its layers, `stock.js` and `shelf-pane.js` for the shelf, `handing.js` for textures that go to another program, `pairing.js` and `lightening.js` for sculpts and their light versions), `wall.js` the first page, `pieces.js` what shows in the app's own pages |
+| `view/` | The page. `studio.js` is what its parts share, `stage.js` the view, `painter.js` what draws it, `commands.js` everything a key or a menu does, `ways.js` the ways to work on one body by hand (`meshing.js`, `sculpting.js`, `painting.js`, with `held.js` and `live.js` for what is drawn under the hand, `draped.js` for the picture that lies there before it is pressed in, `flat.js` for the texture laid flat, `texturing.js` and `layer-tree.js` for its layers, `stock.js` and `shelf-pane.js` for the shelf, `handing.js` for textures that go to another program, `pairing.js` and `lightening.js` for sculpts and their light versions, `flow-start.js`, `flowing.js`, `laying.js` and `beneath.js` for a light mesh that is drawn over one, `lying.js` for how that shows on it, and `covering.js` for what is picked of it, told by where it lies), `wall.js` the first page, `pieces.js` what shows in the app's own pages |
 | `starter/` | The six starters, models as any other |
 | `vendor/` | three.js, Manifold, earcut and the decoder of Draco |
 

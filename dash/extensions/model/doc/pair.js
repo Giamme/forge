@@ -3,6 +3,7 @@
 import { localOf, placeOf } from '../geo/build.js'
 import { CHANGES, namedBy } from '../geo/change.js'
 import { short } from '../geo/make.js'
+import { byNumbers } from '../geo/select.js'
 import { inverse, product, round } from '../geo/vec.js'
 import { Cannot, change, insert, need, ordered, update } from './edit.js'
 import { named } from './refs.js'
@@ -35,6 +36,22 @@ export const aloneIn = ({ modifiers }, name) => Boolean(modifiers?.flatMap(named
 const likes = ({ modifiers = [] }) => modifiers.filter(({ kind }) => kind === 'like')
 // isBrought says of a form that what it does comes from a file or from another body, and not from what is said of it here.
 export const isBrought = (form) => Boolean(form.from || likes(form).length)
+
+// sculptOf is the name of the object that a light body lies over, or null: what has its form from another says it, then what
+// is laid on one, then what looks like one.
+export function sculptOf(scene, object) {
+  if (!object) return null
+  const laid = object.modifiers?.find(({ kind, over }) => kind === 'lay' && over)?.over
+  return [formOf(object), laid, ...(object.looksOf ?? [])].find((name) => name && name !== object.name && find(scene, name)) ?? null
+}
+
+// numbered are the changes of a light body after the one that it has its form of which tell faces or points by their numbers, as
+// '3 (delete)': these are others whenever its mesh is made anew, for another sculpt or another line.
+export function numbered({ modifiers = [] }) {
+  const form = formOf({ modifiers })
+  const first = modifiers.findIndex(({ over }) => over && over === form)
+  return first < 0 ? [] : modifiers.flatMap(({ kind, select }, i) => (i > first && byNumbers(select) ? [`${i + 1} (${kind})`] : []))
+}
 
 // leftWithout are the bodies that would have no form any more once some objects are gone, as they take it from those.
 export function leftWithout(scene, names) {

@@ -31,6 +31,12 @@ export class Bench {
     return this.ask(`${name}\n`, { order }, 'what is done to it takes too long: have it work on fewer faces')
   }
 
+  // measure says how good a light mesh is over its sculpt, as flow/measure.js has it: light is its body, packed, parts the bodies
+  // of the sculpt as a change gets them (packedIn in build.js), and mirror the axes that its other side was made across.
+  measure(name, { light, parts, mirror }) {
+    return this.ask(`${name}\nmeasured`, { light, parts, mirror }, 'its sculpt takes too long to look at')
+  }
+
   ask(name, order, late) {
     for (const [id, one] of [...this.orders].slice(1)) {
       if (one.name !== name) continue

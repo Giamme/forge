@@ -11,6 +11,7 @@ import { SEEN, bakedState, forGame, highsIn, isOver, leftWithout, pairsOf, seenA
 import { find } from '../doc/scene.js'
 import { bakedAgain } from '../out/lightened.js'
 import { control, number, row } from './fields.js'
+import { openFlow } from './flow-start.js'
 import { openLightening } from './lightening.js'
 
 const holdsBodies = (object) => hasBody(object) || Boolean(object.children?.some(holdsBodies))
@@ -18,7 +19,7 @@ const thousands = (n) => Math.round(n).toLocaleString('en')
 const its = (names, one, many) => (names.length === 1 ? one : many)
 
 // pairsHere are the pairs that what is picked has to do with, or all of the model where nothing is.
-const pairsHere = (studio) => (studio.doc ? pairsOf(studio.scene, studio.picked) : [])
+export const pairsHere = (studio) => (studio.doc ? pairsOf(studio.scene, studio.picked) : [])
 
 // on is what the out/ functions work with, as the page has it.
 export const makers = (studio) => ({
@@ -95,7 +96,8 @@ export function game(scene, how) {
 }
 
 const writes = (test) => (studio) => Boolean(studio.doc) && !studio.readOnly && test(studio)
-const see = (way) => ({ id: `see-${way}`, title: { light: 'Only the light version', high: 'Only the high-poly body', both: 'Both, one over the other' }[way], check: (s) => seenOf(s.scene, pairsHere(s)) === way, when: writes((s) => pairsHere(s).length > 0), run: (s) => show(s, way) })
+// Which of the two shows can be said in every way to work: it is about the view.
+const see = (way) => ({ id: `see-${way}`, view: true, title: { light: 'Only the light version', high: 'Only the high-poly body', both: 'Both, one over the other' }[way], check: (s) => seenOf(s.scene, pairsHere(s)) === way, when: writes((s) => pairsHere(s).length > 0), run: (s) => show(s, way) })
 const next = (s) => {
   const ways = Object.keys(SEEN)
   return show(s, ways[(ways.indexOf(seenOf(s.scene, pairsHere(s))) + 1) % ways.length])
@@ -108,7 +110,7 @@ export const PAIR_COMMANDS = [
   see('light'),
   see('high'),
   see('both'),
-  { id: 'see-next', title: 'Light, high-poly, both', icon: 'eye', keys: 'Alt L', when: writes((s) => pairsHere(s).length > 0), run: next },
+  { id: 'see-next', title: 'Light, high-poly, both', icon: 'eye', keys: 'Alt L', view: true, when: writes((s) => pairsHere(s).length > 0), run: next },
 ]
 
 // ---- the pane
@@ -149,6 +151,7 @@ export function pairPage(studio, object) {
     ${pairs.length ? html`<fd-segmented class="wide-choice" label="Which of the two shows" ?disabled=${readOnly} .options=${Object.entries(SEEN).map(([value, { label, about }]) => ({ value, title: label, tip: about }))} .value=${live(seenOf(scene, pairs))} @change=${({ detail }) => studio.attempt(() => show(studio, detail.value, pairs))}></fd-segmented>` : nothing}
     ${wrong.map(([one, says]) => html`<p class="wrong">${lights.length > 1 ? `${one.object.name}: ` : ''}${says}</p>`)}
     ${readOnly ? nothing : html`<div class="keys">${pairs.length ? html`<button type="button" class="fd-key" data-size="small" data-variant=${wrong.length ? 'primary' : nothing} ?disabled=${Boolean(studio.busy)} data-tip="Its bumps, colours and hollows as the sculpt has them now" @click=${does(() => bakeAgain(studio, pairs))}><fd-icon name="refresh-cw" size="13"></fd-icon>${studio.busy ? 'At work…' : 'Bake again'}</button>` : nothing}
-      <button type="button" class="fd-key" data-size="small" ?disabled=${Boolean(studio.busy)} data-tip="A body with few faces that looks like this one" @click=${does(() => openLightening(studio, name))}><fd-icon name="feather" size="13"></fd-icon>${mine ? 'Make it anew…' : 'Make the light version…'}</button></div>`}
+      <button type="button" class="fd-key" data-size="small" ?disabled=${Boolean(studio.busy)} data-tip="A body with few faces that looks like this one" @click=${does(() => openLightening(studio, name))}><fd-icon name="feather" size="13"></fd-icon>${mine ? 'Make it anew…' : 'Make the light version…'}</button>
+      ${studio.ways?.on ? nothing : html`<button type="button" class="fd-key" data-size="small" ?disabled=${Boolean(studio.busy)} data-tip="Lines that the edges of its light mesh follow, and faces laid by hand" @click=${does(() => openFlow(studio))}><fd-icon name="way-flow" size="13"></fd-icon>Draw the edge flow…</button>`}</div>`}
   </section>`
 }

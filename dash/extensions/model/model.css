@@ -184,6 +184,27 @@
   flex: none;
   color: var(--fd-lamp-amber);
 }
+/* A light body over its sculpt: what one does to it, and a line that says what comes next. */
+.strip-tools > .parts {
+  flex: none;
+}
+.quiet-says > fd-icon {
+  color: var(--fd-muted);
+}
+.many[data-waits] {
+  color: var(--fd-ink-strong);
+  animation: at-work 1.4s ease-in-out infinite;
+}
+@keyframes at-work {
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .many[data-waits] {
+    animation: none;
+  }
+}
 .more-tools {
   display: grid;
   gap: 6px;
@@ -582,6 +603,14 @@
 }
 .lines .knife-dot {
   fill: var(--fd-lamp-amber);
+}
+.lines .flow-knob {
+  fill: var(--fd-stage-bg);
+  stroke: #c65f00;
+  stroke-width: 2;
+}
+.lines .flow-knob[data-on] {
+  fill: #ff9d2e;
 }
 .lines .paint-dot {
   stroke: var(--fd-stage-bg);
@@ -987,6 +1016,99 @@ textarea.words {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* a light body over its sculpt: its lines, and how good its mesh is */
+.about-flow .much {
+  align-self: center;
+  color: var(--fd-ink-2);
+  font: 12px / 1.4 var(--fd-font-sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.about-flow .part {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.flow-lines {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  margin: 4px 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.flow-lines > li {
+  display: flex;
+  align-items: center;
+  border-radius: var(--fd-radius-small);
+}
+.flow-lines > li[data-on] {
+  background: var(--fd-key);
+}
+.flow-lines .folder {
+  flex: 1;
+  min-width: 0;
+  padding-left: 4px;
+}
+.flow-lines .folder::before {
+  display: none;
+}
+.flow-lines fd-icon {
+  align-self: center;
+}
+.flow-lines .odd-line {
+  color: var(--fd-lamp-amber);
+}
+.goodness {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+  font: 12px / 1.5 var(--fd-font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.goodness > div {
+  display: flex;
+  align-items: center;
+  min-height: 26px;
+}
+.goodness dt {
+  flex: 0 0 94px;
+  color: var(--fd-ink-2);
+}
+.goodness dd {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  color: var(--fd-ink);
+  white-space: nowrap;
+}
+.goodness dd > :is(.fd-key, .fd-tool) {
+  margin-left: auto;
+}
+.goodness[aria-busy="true"] {
+  opacity: 0.55;
+}
+.other-side {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+.other-side > p {
+  margin: 0;
+  color: var(--fd-ink-2);
+  font: 12px / 1.5 var(--fd-font-sans);
+}
+.odd-says > i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin: 0 5px 0 0;
+  border-radius: 50%;
+}
+.odd-says > i + i {
+  margin-left: 10px;
+}
 /* high-poly bodies and their light versions, with how many triangles each has */
 .pair .lines {
   display: grid;
@@ -1231,6 +1353,12 @@ textarea.words {
 }
 .items .field {
   grid-template-columns: 62px minmax(0, 1fr);
+}
+/* a list of things with fields, and places in it, have all of the width below their name */
+.field:has(> .value > .items),
+.items .field:has(> .value > .three, > .value > .wide-field > .points) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
 }
 .done-to .fd-section {
   padding-inline: 0;

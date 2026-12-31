@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { filled } from '../../../extensions/model/doc/fields.js'
 import { readChanges } from '../../../extensions/model/doc/scene.js'
-import { body, pack, pointOf } from '../../../extensions/model/geo/body.js'
+import { areaVector, body, pack, pointOf } from '../../../extensions/model/geo/body.js'
 import { CHANGES, changed } from '../../../extensions/model/geo/change.js'
 import { denseIn, groundOf, onto, pieceOn } from '../../../extensions/model/geo/lay.js'
 import { netOf } from '../../../extensions/model/geo/net.js'
@@ -133,6 +133,51 @@ describe('points that stay on another body', () => {
     expect(() => doing(band, pipe, { kind: 'move', select: some, out: 0.1, on: 'Sculpt' })).toThrow('say one of them')
     const aside = { ...band, points: band.points.map((n, i) => (i % 3 ? n : n + 3)) }
     expect(() => doing(aside, pipe, { kind: 'relax', select: { all: true }, on: 'Sculpt' })).toThrow('what it moves does not lie on Sculpt, as the two are by themselves')
+  })
+
+  const areaOf = (of) => of.faces.reduce((sum, face) => sum + length(areaVector(of.points, face)), 0)
+  const twins = (of) => {
+    const all = Array.from({ length: of.points.length / 3 }, (_, i) => pointOf(of.points, i).join())
+    return all.every((p) => all.includes(p.split(',').map((n, k) => (k ? n : -n || 0)).join()))
+  }
+
+  it('evens a band out without drawing its open rims together, however often', () => {
+    const eye = laying(ball, [{ ring: [0, 0, 0.5], radius: 0.15, width: 0.08, count: 10 }])
+    // One of its points stands askew along the rim, which is what there is to even out.
+    const askew = doing(eye, ball, { kind: 'slide', select: { near: [0.15, 0, 0.48] }, to: 'up', part: 0.4, on: 'Sculpt' })
+    const again = Array.from({ length: 4 }).reduce((of) => doing(of, ball, { kind: 'relax', select: { all: true }, on: 'Sculpt' }), askew)
+    expect(areaOf(again) / areaOf(askew)).toBeGreaterThan(0.99)
+    const long = (of) => netOf(of).edges.filter(({ faces }) => faces.length === 1).map(({ a, b }) => distance(pointOf(of.points, a), pointOf(of.points, b)))
+    expect(Math.max(...long(again)) - Math.min(...long(again))).toBeLessThan(Math.max(...long(askew)) - Math.min(...long(askew)))
+    expect(sheet(again)).toEqual({ faces: 10, points: 20, rim: 20 })
+  })
+
+  it('does the same on both sides of a mirror to the last bit, with the middle in the middle', () => {
+    const mouth = laying(ball, [{ strip: [[0, 0.15, 0.48], [0.14, 0.05, 0.48], [0.13, -0.08, 0.48], [0, -0.15, 0.48]], width: 0.06, mirror: ['x'] }]) // prettier-ignore
+    const eyes = laying(ball, [{ ring: [0.2, 0.2, 0.4], radius: 0.06, width: 0.04, count: 8, mirror: ['x'] }])
+    const middles = (of) => Array.from({ length: of.points.length / 3 }, (_, i) => of.points[i * 3]).filter((x) => x === 0).length
+    for (const [of, middle] of [[mouth, 4], [eyes, 0]]) {
+      expect([twins(of), middles(of)]).toEqual([true, middle])
+      sheet(of)
+      const on = { on: 'Sculpt', mirror: ['x'] }
+      for (const change of [{ kind: 'relax', select: { all: true }, ...on }, { kind: 'extrude', what: 'edges', select: { rim: [0.3, 0.2, 0.4] }, by: 0.03, ...on }]) {
+        const out = doing(of, ball, change)
+        // What goes on from a rim that comes through the middle comes through it too.
+        expect([change.kind, twins(out), middles(out)]).toEqual([change.kind, true, middle && change.by ? middle + 2 : middle])
+        expect(farIn(out, ball)).toBeLessThan(1e-3)
+        sheet(out)
+      }
+    }
+  })
+
+  it('has an open rim go on over the surface as a new row, and says so where that folds', () => {
+    const eye = laying(ball, [{ ring: [0, 0, 0.5], radius: 0.15, width: 0.06, count: 12 }])
+    const rim = { rim: [0.2, 0, 0.45] }
+    const out = doing(eye, ball, { kind: 'extrude', what: 'edges', select: rim, by: 0.06, on: 'Sculpt' })
+    expect(sheet(out)).toEqual({ faces: 24, points: 36, rim: 24 })
+    expect(farIn(out, ball)).toBeLessThan(1e-6)
+    // Inward there is no more room than to the middle.
+    expect(() => doing(eye, ball, { kind: 'extrude', what: 'edges', select: { rim: [0.1, 0, 0.49] }, by: 0.3, on: 'Sculpt' })).toThrow('folds over')
   })
 
   it('stays on the side of a thin wall that it is on', () => {

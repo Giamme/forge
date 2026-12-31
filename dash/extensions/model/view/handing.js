@@ -86,7 +86,7 @@ export function openHanding(studio) {
         </div>
         <div class="fd-scroll outcome" role="group" tabindex="0" aria-label="What comes out" aria-busy=${works}>
           ${!want.glb && !job?.done ? html`<p class="quiet">Without the .glb the pictures only fit a body that was laid flat before: Model lays the others flat for that file.</p>` : nothing}
-          ${job?.wrong ? html`<p class="wrong" role="alert"><fd-icon name="triangle-alert" size="14"></fd-icon>${job.wrong}</p>` : nothing}
+          ${job?.wrong ? html`<p class="wrong" role="alert"><fd-icon name="alert" size="14"></fd-icon>${job.wrong}</p>` : nothing}
           ${works ? html`<fd-progress label="Making the pictures"></fd-progress>` : nothing}
           ${job?.done ? after(job.done) : before()}
         </div>

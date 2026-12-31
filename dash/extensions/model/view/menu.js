@@ -17,7 +17,7 @@ import { WAYS } from './ways.js'
 // The app draws its menus with its own icons: the page's own ones have one there that means about the same.
 const THEIRS = { 'to-ground': 'chevrons-down', pivot: 'crosshair', 'axis-3d': 'move', 'move-3d': 'move', 'scale-3d': 'scaling', 'skip-back': 'chevrons-left', record: 'circle-dot', repeat: 'refresh-cw', swing: 'move-horizontal', once: 'chevron-right', turntable: 'rotate-cw' }
 // What only this page draws, the app's menus have not.
-export const signFor = (name) => (/^(way|brush|op|tool|map)-|^mirrored$/.test(name) ? undefined : icon(name))
+export const signFor = (name) => (/^(way|brush|op|tool|map|flow|lay)-|^mirrored$/.test(name) ? undefined : icon(name))
 const icon = (name) => (name?.startsWith('shape-') ? 'box' : (THEIRS[name] ?? name))
 
 const run = (studio, work) => () => studio.attempt(() => work())
@@ -74,7 +74,7 @@ export function viewsMenu(studio) {
 }
 
 // pairMenu is about high-poly bodies and their light versions.
-const pairMenu = (studio) => tidy([...there(studio, ['light', 'bake-again']), null, ...there(studio, ['see-light', 'see-high', 'see-both']), null, ...there(studio, ['high'])])
+const pairMenu = (studio) => tidy([...there(studio, ['light', 'edge-flow', 'flow-other', 'lay-light', 'bake-again']), null, ...there(studio, ['see-light', 'see-high', 'see-both']), null, ...there(studio, ['high'])])
 
 // objectMenu is for what is picked.
 export function objectMenu(studio, { ask, rename, paste }) {

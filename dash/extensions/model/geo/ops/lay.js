@@ -1,4 +1,5 @@
 // lay.js: lays faces on the surface of another body by hand: a light mesh over a sculpt, piece by piece (lay.js one folder up).
+import { MIRROR } from '../across.js'
 import { areaVector, body } from '../body.js'
 import { Draft, NEW, fail, square } from '../draft.js'
 import { denseIn, groundOf, joinedTo, pieceOn, placeSay, weldOf } from '../lay.js'
@@ -21,6 +22,7 @@ const PIECE = {
   patch: { kind: 'paths', many: 4, of: null, about: 'or four paths, the sides of a field of faces, one after the other round it. A side along points that are there already goes from one of them to the next' },
   along: { kind: 'count', of: null, min: 1, max: 500, about: 'with patch: how many faces lie along its first side and its third' },
   across: { kind: 'count', of: null, min: 1, max: 500, about: 'with patch: how many lie along its second side and its fourth' },
+  mirror: { ...MIRROR, about: 'lays the same on the other side of the middle, where x (or y, z) is 0, to the last bit. What goes over the middle is said on one side only, and what ends there meets its mirror' },
 }
 
 function checked(faces) {
@@ -60,7 +62,7 @@ export const lay = {
         throw new Error(faces.length > 1 ? `piece ${n + 1}, ${KINDS.find((key) => piece[key])}: ${error.message}` : error.message, { cause: error })
       }
     })
-    apart(draft, before, ofPiece)
+    apart(draft, before, ofPiece, faces)
     say({ laid: draft.faces.length - before, welded })
     return draft.done()
   },
@@ -126,8 +128,8 @@ function flatUv(places) {
   return places.flatMap((p) => [dot(sub(p, places[0]), x), dot(sub(p, places[0]), y)])
 }
 
-// apart sees to it that no face that was laid lies on another one. ofPiece says which piece each of them is of.
-function apart(draft, first, ofPiece) {
+// apart sees to it that no face that was laid lies on another one. ofPiece says which of the pieces each of them is of.
+function apart(draft, first, ofPiece, pieces) {
   const many = draft.faces.length
   const middles = draft.faces.map((face) => face.reduce((sum, i) => sum.map((n, k) => n + draft.points[i * 3 + k] / face.length), [0, 0, 0]))
   const longs = draft.faces.map((face) => face.reduce((sum, i, k) => sum + distance(draft.at(i), draft.at(face[(k + 1) % face.length])), 0) / face.length)
@@ -147,7 +149,7 @@ function apart(draft, first, ofPiece) {
         if (g === f || distance(middles[f], middles[g]) > Math.min(longs[f], longs[g]) * OVER) continue
         if (dot(areaVector(draft.points, draft.faces[f]), areaVector(draft.points, draft.faces[g])) <= 0) continue
         const [one, two] = [ofPiece[f - first], ofPiece[g - first]]
-        fail(`two faces would lie on one another at ${placeSay(middles[f])}: ${two === undefined ? 'one is there already' : one === two ? `the line of piece ${one + 1} turns more tightly there than it is wide, or comes back over itself` : `the pieces ${Math.min(one, two) + 1} and ${Math.max(one, two) + 1} cover the same place`}`)
+        fail(`two faces would lie on one another at ${placeSay(middles[f])}: ${two === undefined ? 'one is there already' : one === two && pieces[one].mirror ? `piece ${one + 1} comes over the middle and lies on what the mirror lays on the other side: make it smaller, or keep it further away from the middle` : one === two ? `the line of piece ${one + 1} turns more tightly there than it is wide, or comes back over itself` : `the pieces ${Math.min(one, two) + 1} and ${Math.max(one, two) + 1} cover the same place`}`)
       }
     }
   }

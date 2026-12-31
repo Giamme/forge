@@ -3,6 +3,7 @@
 // them into a mesh. Each of it is asked by itself as well while a hand moves, so nothing here looks at all of a dense body
 // but denseIn and groundOf, which keep what they found. All places are those of the body itself, which a light mesh has in
 // common with its sculpt, wherever the two stand in the scene.
+import { acrossIn, alike, axesOf, flipped, partedAt } from './across.js'
 import { areaVector, pointOf, together, unpack } from './body.js'
 import { Curves, settle } from './flow/settle.js'
 import { Ground, longOf, spread } from './flow/lines.js'
@@ -76,11 +77,12 @@ export function onto(ground, p, look = null) {
 // ---- what is laid ----------------------------------------------------------------------------------------------
 
 // pieceOn is what one piece makes: { points, faces }, on the surface and looking out of it. The piece is { quad: four places },
-// { strip: places, closed, width, count }, { ring: place, way or radius, width, count } or { patch: four paths, along, across }.
-// there are the places of points that a patch may go along, and near how near to its sides they lie.
+// { strip: places, closed, width, count }, { ring: place, way or radius, width, count } or { patch: four paths, along, across },
+// each with mirror where the same is to lie on the other side of a middle. there are the places of points that a patch may go along, and near how near to its sides they lie.
 export function pieceOn(ground, piece, { there = [], near = null } = {}) {
   for (const p of saidIn(piece)) ground.meant(p)
-  const made = piece.quad ? quadOn(ground, piece) : piece.strip ? bandOn(ground, ground.path(piece.strip, { closed: piece.closed, step: piece.width / 4 }), piece) : piece.ring ? ringOn(ground, piece) : patchOn(ground, piece, { there, near })
+  const one = piece.quad ? quadOn(ground, piece) : piece.strip ? stripOn(ground, piece) : piece.ring ? ringOn(ground, piece) : patchOn(ground, piece, { there, near })
+  const made = axesOf(piece.mirror).reduce((all, axis) => bothSidesOf(ground, all, axis), one)
   for (const face of made.faces) {
     const middle = middleOf(face.map((i) => made.points[i]))
     if (dot(areaVector(made.points.flat(), face), ground.near(middle).looks) <= 0) throw new Error(`a face of it folds over at ${placeSay(middle)}: ${piece.quad ? 'its four places make no quad' : piece.patch ? 'its four sides cross, or make no patch' : 'the line turns more tightly there than it is wide; make it narrower'}`)
@@ -106,8 +108,66 @@ function ringOn(ground, piece) {
   const { ring, way = null, radius = null, width } = piece
   const line = radius ? ground.round(ring, radius) : ground.ring(ring, way)
   if (!line.closed && !radius) throw new Error(`no ring goes round at ${placeSay(ring)}: the surface ends before it is round. Say another way for it, or lay a strip`)
+  for (const axis of radius ? axesOf(piece.mirror) : []) if (Math.abs(ring[axis]) > width * PART && partedAt(line, axis).length > 1) throw new Error(`it would lie on ${OWN_MIRROR}, as it goes over the middle at ${placeSay(line.points.reduce((a, b) => (Math.abs(b[axis]) < Math.abs(a[axis]) ? b : a)))}: take a smaller radius, a place further away, or one in the middle`)
   // An even number of faces, so that what lies within it can be filled with quads.
-  return bandOn(ground, line, { ...piece, count: piece.count ?? Math.max(6, 2 * Math.round(longOf(line) / width / 2)) })
+  return halfOn(ground, line, { ...piece, count: piece.count ?? Math.max(6, 2 * Math.round(longOf(line) / width / 2)) })
+}
+
+const stripOn = (ground, piece) => halfOn(ground, ground.path(piece.strip, { closed: piece.closed, step: piece.width / 4 }), piece)
+
+// halfOn is a row of faces along a line. Of one that goes over a middle, on both sides of which it is to be the same, it is the row
+// on one side alone, with its ends in the middle.
+function halfOn(ground, line, piece) {
+  const { width, mirror } = piece
+  let [own, { count }] = [line, piece]
+  const axes = axesOf(mirror)
+  for (const axis of axes) {
+    const parts = partedAt(own, axis)
+    if (parts.length < 2) continue
+    // The side above 0 says how it goes, unless there is much more of it on the other one.
+    const much = (part) => longOf(part) * (part.points.reduce((sum, p) => sum + p[axis], 0) > 0 ? 1.2 : 1)
+    ;[own] = parts.toSorted((a, b) => much(b) - much(a))
+    if (count) count = Math.max(1, Math.round(count / 2))
+  }
+  if (own.closed || !axes.length) return bandOn(ground, own, { width, count })
+  const ends = [own.points[0], own.points.at(-1)].map((p) => axes.filter((axis) => Math.abs(p[axis]) < width * PART))
+  const sides = axes.map((axis) => Math.sign(own.points.reduce((sum, p) => sum + p[axis], 0)))
+  const points = own.points.map((p, i) => (i === 0 ? inMiddle(ground, p, ends[0]) : i === own.points.length - 1 ? inMiddle(ground, p, ends[1]) : p))
+  const made = bandOn(ground, { points, closed: false }, { width, count })
+  const { length: many } = made.points
+  const ended = new Set() // the axes in whose middle it ends
+  ;[[0, 1], [many - 2, many - 1]].forEach((row, n) => {
+    const [a, b] = row.map((i) => made.points[i])
+    // Where the line runs along the middle its end lies across it.
+    const own = ends[n].filter((axis) => Math.abs(a[axis] - b[axis]) < distance(a, b) * 0.75)
+    for (const i of row) made.points[i] = inMiddle(ground, made.points[i], own)
+    for (const axis of own) ended.add(axis)
+  })
+  // A wide one that turns near the middle goes no further than that: what lies beyond is the other half.
+  return { ...made, points: made.points.map((p) => inMiddle(ground, p, axes.filter((axis, n) => ended.has(axis) && p[axis] * sides[n] < 0))) }
+}
+
+// inMiddle is a place of the surface in the middle of some axes, near to another.
+const inMiddle = (ground, p, axes) => axes.reduce((out, axis) => ground.near(out.with(axis, 0)).at.with(axis, 0), p)
+
+const OWN_MIRROR = 'what the mirror lays on the other side'
+
+// bothSidesOf is what is laid with the same on the other side of a middle, to the last bit. What comes near to the middle lies in it,
+// and what lies on both sides already is made the same there.
+function bothSidesOf(ground, { points, faces }, axis) {
+  const near = weldOf({ points, faces })
+  const own = points.map((p) => (Math.abs(p[axis]) <= near ? inMiddle(ground, p, [axis]) : p))
+  const sideOf = (p) => Math.sign(p[axis])
+  if (own.some((p) => sideOf(p) > 0) && own.some((p) => sideOf(p) < 0)) {
+    const across = acrossIn(own, axis, near * 2)
+    const lone = across.indexOf(-1)
+    if (lone >= 0) throw new Error(`it lies on both sides of the middle where ${'xyz'[axis]} is 0, and is not the same on both, at ${placeSay(own[lone])}: say it on one side, or leave out its mirror`)
+    alike(across, axis, (i) => own[i], (i, p) => (own[i] = p))
+    return { points: own, faces }
+  }
+  const all = own.slice()
+  const other = own.map((p, i) => (sideOf(p) ? all.push(flipped(p, axis)) - 1 : i))
+  return { points: all, faces: [...faces, ...faces.map((face) => face.map((i) => other[i]).reverse())] }
 }
 
 // bandOn is a row of faces along a line that lies on the surface.
@@ -133,7 +193,7 @@ function bandOn(ground, line, { width, count }) {
 }
 
 // outFrom goes so far over the surface from a place, in a few steps that each go on the way of the one before.
-function outFrom(ground, from, way, far) {
+export function outFrom(ground, from, way, far) {
   let [p, side] = [from, way]
   for (let k = 0; k < WALKS; k++) {
     const { looks } = ground.near(p)

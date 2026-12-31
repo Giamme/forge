@@ -526,6 +526,8 @@ export class Studio {
   async back(undo = true) {
     const { ending } = this.ways?.hand ?? {}
     if (ending) await ending // a stroke that is just being written down is the last thing done
+    if (undo && this.ways?.drops()) return null // what was only begun goes first
+    if (this.ways) this.ways.told = null // what was said of the step that goes
     const { doc, tab } = this
     const lead = this.leading()
     this.gesture?.cancel()
@@ -540,7 +542,7 @@ export class Studio {
 
   get canBack() {
     const { doc, steps, tab } = this
-    return { undo: !!(doc ? doc.undoes : steps?.undoes(tab?.own)), redo: !!(doc ? doc.redoes : steps?.redoes(tab?.own)) }
+    return { undo: Boolean(this.ways?.hand?.begun) || !!(doc ? doc.undoes : steps?.undoes(tab?.own)), redo: !!(doc ? doc.redoes : steps?.redoes(tab?.own)) }
   }
 
   // ---- asking

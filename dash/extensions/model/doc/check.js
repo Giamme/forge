@@ -13,7 +13,7 @@ import { filled } from './fields.js'
 import { isBright, PLAIN } from './looks.js'
 import { find, kindOf, walk } from './scene.js'
 import { unused, usersOf } from './edit.js'
-import { bakedState, formOf, highsIn, isOver, lightsIn } from './pair.js'
+import { bakedState, formOf, highsIn, isOver, lightsIn, numbered } from './pair.js'
 
 const MOST = 60_000 // triangles of a body that are looked at closely; of a larger one only its box
 const MANY = 1500 // bodies that are set against one another
@@ -219,6 +219,11 @@ function paired(scene, pairs, all, say) {
   walk(scene, ({ name, looksOf = [] }) => {
     const lost = looksOf.filter((one) => !find(scene, one))
     if (lost.length) say('broken', [name], `${name} takes its looks from ${listed(lost)}, and there is no object of that name: looksOf says from whom.`)
+  })
+  // A mesh that comes of another object is made anew whenever that changes, or the lines that it follows.
+  walk(scene, (object) => {
+    const [own, form] = [numbered(object), formOf(object)]
+    if (own.length) say('numbers', [object.name], `${object.name} has its mesh from ${form}, and its change${own.length === 1 ? '' : 's'} ${listed(own)} tell${s(own)} faces or points by their numbers, and these are others as soon as ${form} or a line changes. Say where they lie, as { "near": [x, y, z], "radius": … }, or several of those in any.`)
   })
   const said = new Set()
   for (const { name, object, made } of all) {

@@ -3,8 +3,9 @@
 // more or less, another number of faces. The answer says what a game artist looks for: how many faces have four corners, where
 // the points are that do not have four edges, how far it lies from the sculpt, and shows the mesh on it.
 import { change } from '../doc/edit.js'
-import { formOf, seenAs, withLight } from '../doc/pair.js'
+import { formOf, numbered, seenAs, withLight } from '../doc/pair.js'
 import { find, kindOf, whatIs } from '../doc/scene.js'
+import { axesOf } from '../geo/across.js'
 import { bodyAlone, bodyIn, localOf, packedIn } from '../geo/build.js'
 import { CHANGES } from '../geo/change.js'
 import { measured } from '../geo/flow/measure.js'
@@ -12,7 +13,7 @@ import { denseIn } from '../geo/lay.js'
 import { boxOf, boxSize, product } from '../geo/vec.js'
 import { START, fitting } from '../view/eye.js'
 import { framed, frameOf, tunedOf } from './within.js'
-import { count, plain, point } from './words.js'
+import { count, listed, plain, point } from './words.js'
 
 const PLACED = 6 // points of a kind that are told of by their place
 const SHAPE = 640 / 560 // of one of two pictures (look.js)
@@ -44,7 +45,7 @@ export const flowTools = ({ desk, tell, known, nothing }) => ({
       }, { names: () => [name] }) // prettier-ignore
       if (!step) return nothing
       const seen = overlook(bench, doc, name, high, next)
-      const head = [`${name} ${isNew ? `is the light mesh over ${high} now, a body of its own in the same place, and ${high} is hidden and marked as high-poly` : `lies over ${high}`}.`, ...flowSay(seen, next)]
+      const head = [`${name} ${isNew ? `is the light mesh over ${high} now, a body of its own in the same place, and ${high} is hidden and marked as high-poly` : `lies over ${high}`}.`, ...othersSay(numbered(find(doc.scene, name).object)), ...flowSay(seen, next)]
       return tell(bench, doc, step, { head, look, shots: look ? shotsOf(seen, name, next) : null, how: { mode: 'mesh' } })
     })
   },
@@ -97,12 +98,14 @@ function overlook(bench, doc, name, over, { mirror }) {
   return { frame, body, told: body.told?.find(({ kind }) => kind === 'flow') ?? {}, found: measured(body, dense, axesOf(mirror)), dense: dense.index.length / 3, over }
 }
 
-const axesOf = (mirror) => [mirror ?? []].flat().map((axis) => ['x', 'y', 'z'].indexOf(axis))
-
 const lineSay = (line) => ['path', 'ring', 'round', 'sharp'].filter((key) => line[key] !== undefined).map((key) => (key === 'path' ? `a ${line.closed ? 'closed ' : ''}path` : key === 'round' ? `${count(line.rings ?? 2, 'ring')} about a place` : key === 'ring' ? 'a ring' : `edges sharper than ${line.sharp} degrees`))[0]
 
+// othersSay tells of changes by numbers that these mean others now.
+const othersSay = (own) => (own.length ? [`Its change${own.length === 1 ? '' : 's'} ${listed(own)} tell${own.length === 1 ? 's' : ''} faces or points by their numbers, and these are others now: look at them, and say with mesh where they lie, as { "near": [x, y, z], "radius": … }.`] : [])
+
 function flowSay({ frame, found, told, dense, over }, { lines = [], mirror }) {
-  const { faces, quads, odd, mean, most, at, own } = found
+  const { faces, quads, mean, most, at, own } = found
+  const [odd, rims] = [found.odd.filter(({ rim }) => !rim), found.odd.filter(({ rim }) => rim)]
   const mm = (n) => `${plain(n * frame.size * 1000)} mm`
   const out = [`It has ${count(faces, 'face')}, ${count(quads + faces, 'triangle')}, for the ${dense} triangles of ${over}. ${quads === faces ? 'All of its faces have four corners.' : `${plain((quads / faces) * 100)} % of its faces have four corners: ${count(faces - quads, 'face')} ${faces - quads === 1 ? 'does' : 'do'} not.`}`]
   const kinds = [...new Set(odd.map(({ edges }) => edges))].sort((a, b) => a - b).map((edges) => ({ edges, list: odd.filter((one) => one.edges === edges) }))
@@ -111,6 +114,7 @@ function flowSay({ frame, found, told, dense, over }, { lines = [], mirror }) {
   const one = (list) => list.filter((it) => axes.every((k) => it.at[k] >= 0))
   if (!odd.length) out.push('Every point has four edges.')
   else out.push(`${count(odd.length, 'point')} ${odd.length === 1 ? 'has' : 'have'} not four edges${axes.length ? ', counted on both sides and told of on one' : ''}: ${kinds.map(({ edges, list }) => `${list.length} with ${edges}, at ${one(list).slice(0, PLACED).map((it) => point(frame.toScene(it.at))).join(', ')}${one(list).length > PLACED ? ' …' : ''}`).join('; ')}. A closed form needs some; they do well on flat and still places, and badly where it bends.`)
+  if (rims.length) out.push(`Besides, ${count(rims.length, 'point')} at its open rims ${rims.length === 1 ? 'has' : 'have'} more than three edges, as the corners of a hole have, at ${one(rims).slice(0, PLACED).map((it) => point(frame.toScene(it.at))).join(', ')}${one(rims).length > PLACED ? ' …' : ''}.`)
   const isOther = most > own * 1.5
   out.push(`${over} lies ${mm(mean)} from it in the mean and ${mm(most)} at most${at ? `, at ${point(frame.toScene(at))}` : ''}. ${isOther ? 'That is on the side that the mirror makes: where the sculpt is another there, leave mirror out. ' : ''}Where that is too much, dense has smaller faces there, or a line goes along the form that it misses.`)
   if (lines.length) out.push(`Its lines: ${lines.map((line, i) => `${i + 1}: ${lineSay(line)}, ${told.flow?.lines?.[i] ? count(told.flow.lines[i], 'edge') : 'which no edge runs along: it lies on another one, or goes over nothing'}`).join('; ')}. add puts more to them, drop takes some away by their numbers.`)

@@ -1,12 +1,15 @@
 // pull.js: what pulls faces and open edges out of a body, or into it: extrude and inset. Both leave the outline of the chosen
 // faces where it is, make as many rows of walls from there as they are told, and put the faces themselves at the end.
+import { MIRROR, acrossOf, alike, axesOf } from '../across.js'
 import { areaVector, pointOf } from '../body.js'
 import { crossesItself } from '../cap.js'
 import { AROUND, BARE, Draft, NEW, aboutLines, below, fail, middleOf, outOf, partsOf, plain, rimsOf, someEdges, someFaces, unrolled, uvAt } from '../draft.js'
+import { outFrom, placeSay } from '../lay.js'
 import { netOf } from '../net.js'
 import { through } from '../path.js'
 import { edgesOf, wayOf } from '../select.js'
 import { say } from '../told.js'
+import { ON, groundIn } from './shift.js'
 import { RAD, add, cross, distance, dot, halfway, length, mul, spin, sub, turnAbout, turnBetween, turned, unit } from '../vec.js'
 
 // ---- the rows of walls ---------------------------------------------------------------------------------------
@@ -145,6 +148,7 @@ export const extrude = {
   fields: {
     select: { kind: 'select', of: null, needed: true, about: 'which faces; or which open edges, such as { "rim": true }' },
     by: far,
+    what: { kind: 'choice', of: null, from: ['faces', 'edges'], about: 'which of the two is chosen; when left out edges where the choice has a word that is about them, as rim, loop or outline, and else faces' },
     along: { kind: 'way', of: null, about: 'which way; when left out each part goes where its faces look, and an edge where its surface goes on' },
     each: { kind: 'flag', of: false, about: 'pulls every face by itself, in place of all that hang together as one' },
     swell: { kind: 'flag', of: false, about: 'has each point go along its own normal, so that a curved part or a band round a body grows evenly' },
@@ -154,14 +158,18 @@ export const extrude = {
     bend: { kind: 'angle', of: 0, min: -720, max: 720, about: 'how far it bends on its way, as a horn or a finger does' },
     to: { kind: 'way', of: null, about: 'which way it bends; when left out up, or to the front where it goes up or down' },
     through: { kind: 'points', of: null, least: 1, about: 'places that it goes through one after the other, in place of by: an arm, a tail, a handle' },
+    on: { ...ON, about: 'with open edges: has the new faces go on over the surface of this object, as that is by itself: the next row of a light mesh on its sculpt. Each point goes its own way there, unless along says one for all' },
+    mirror: { ...MIRROR, about: `with on: ${MIRROR.about}` },
   },
-  make: (of, change) => {
-    const { select, each } = change
+  make: (of, change, context) => {
+    const { select, each, what, on } = change
     if (change.by === null && !change.through) fail('say by, how far it goes, or through, places on its way')
     if (!change.by && !change.through && change.size === 1) fail('by 0 pulls nothing out')
     if (change.swell && (change.size !== 1 || change.twist || change.bend || change.through || change.along)) fail('swell has each point go its own way: size, twist, bend, along and through do not go with it')
     // A ring is the band of faces as well: without an open edge that is what is meant.
-    if (aboutLines(select) && !(select.ring && !edgesOf(of, select).some((e) => netOf(of).edges[e].faces.length === 1))) return pulledEdges(of, change)
+    const isLines = what ? what === 'edges' : aboutLines(select) && !(select.ring && !edgesOf(of, select).some((e) => netOf(of).edges[e].faces.length === 1))
+    if (on) overable(change, isLines)
+    if (isLines) return pulledEdges(of, change, context)
     const chosen = someFaces(of, select)
     const net = netOf(of)
     const parts = each ? chosen.map((f) => [f]) : partsOf(of, chosen)
@@ -257,39 +265,83 @@ function curve(places, many) {
   })
 }
 
+// overable says what does not go with new faces that go on over the surface of another object.
+function overable({ by, size, twist, bend, through: places }, isLines) {
+  if (!isLines) fail('on has a row of new faces go on over a surface from open edges, and faces are pulled off it: choose edges, or leave on out')
+  if (size !== 1 || twist || bend || places) fail('on has the new faces go on over a surface: size, twist, bend and through do not go with it')
+  if (!(by > 0)) fail('with on by is above 0: back there it would lie on the faces that are there')
+}
+
+// onBothSides are some edges, and those that the mirror has for them.
+function onBothSides(net, some, sides) {
+  const chosen = new Set(some)
+  for (const { across } of sides) for (const e of [...chosen]) {
+    const [a, b] = [across[net.edges[e].a], across[net.edges[e].b]]
+    const other = a >= 0 && b >= 0 ? net.edge(a, b) : undefined
+    if (other !== undefined) chosen.add(other)
+  }
+  return chosen
+}
+
+// evenedOut has new points on a surface be the same on both sides: what comes of a point in the middle lies there too, and what
+// comes of two that are one another's is one another's. made has { i, k, point } of each, the k-th that comes of point i.
+function evenedOut(draft, made, sides) {
+  const first = new Map(made.map(({ i, k }, n) => [`${i} ${k}`, n]))
+  for (const { axis, across } of sides) {
+    const twin = made.map(({ i, k }, n) => (across[i] === i ? n : (first.get(`${across[i]} ${k}`) ?? -1)))
+    alike(twin, axis, (n) => draft.at(made[n].point), (n, p) => draft.put(made[n].point, p))
+  }
+}
+
+// unfolded says where one of the new faces, which begin with a number, looks into the surface that it is to lie on.
+function unfolded(draft, from, ground) {
+  for (let f = from; f < draft.faces.length; f++) {
+    const middle = middleOf(draft.points, draft.faces[f])
+    if (dot(areaVector(draft.points, draft.faces[f]), ground.near(middle).looks) <= 0) fail(`a new face folds over at ${placeSay(middle)}: go less far, or choose fewer edges`)
+  }
+}
+
 // pulledEdges makes new faces from open edges on.
-function pulledEdges(of, change) {
+function pulledEdges(of, change, context) {
   const net = netOf(of)
-  const chosen = someEdges(of, change.select)
-  const open = chosen.filter((e) => net.edges[e].faces.length === 1)
-  if (!open.length) fail(`the ${chosen.length} edges that it meets have faces on both sides: only open edges are pulled out. Choose faces, or cut it open first`)
+  const sides = change.on ? axesOf(change.mirror).map((axis) => ({ axis, across: acrossOf(of, axis) })) : []
+  const chosen = onBothSides(net, someEdges(of, change.select), sides)
+  const open = [...chosen].filter((e) => net.edges[e].faces.length === 1)
+  if (!open.length) fail(`the ${chosen.size} edges that it meets have faces on both sides: only open edges are pulled out. Choose faces, or cut it open first`)
   const lines = rimsOf(of, open)
   say({ edges: open.length, parts: lines.length })
   const draft = new Draft(of)
   of.faces.forEach((_, f) => draft.keep(f))
+  const ground = groundIn(of, [...new Set(lines.flatMap(({ points }) => points))], change.on, context)
+  const made = [] // the new points on a surface: { i, k, point }, the k-th that comes of point i
   for (const { points, closed } of lines) {
     const many = points.length
     const last = closed ? many : many - 1
     // Each edge with its face, and the way in which the surface goes on there.
-    const sides = Array.from({ length: last }, (_, i) => {
+    const edges = Array.from({ length: last }, (_, i) => {
       const [a, b] = [points[i], points[(i + 1) % many]]
       const [f] = net.edges[net.edge(a, b)].faces
       const side = of.faces[f].indexOf(b) // the face has it the other way round
       const goes = sub(pointOf(of.points, a), pointOf(of.points, b))
       return { f, side, long: length(goes), out: unit(cross(goes, net.looks[f]), [0, 0, 0]) }
     })
-    const near = (i) => [sides[closed ? (i + many - 1) % many : i - 1], sides[i]].filter(Boolean)
-    const go = change.swell ? null : stations(change, () => mainWay(sides.map(({ out, long }) => mul(out, long))), middleOf(of.points, points))
+    const near = (i) => [edges[closed ? (i + many - 1) % many : i - 1], edges[i]].filter(Boolean)
+    const go = change.swell || ground ? null : stations(change, () => mainWay(edges.map(({ out, long }) => mul(out, long))), middleOf(of.points, points))
     const steps = change.steps ?? 1
     const tip = change.size === 0
     let end = null
     const rows = points.map((p, i) => {
       const at = pointOf(of.points, p)
-      const out = go ? null : mul(outOf(near(i).map((one) => one.out)), change.by)
+      const out = go ? null : ground && change.along ? mul(wayOf(change.along), change.by) : mul(outOf(near(i).map((one) => one.out)), change.by)
+      if (ground) {
+        const ids = Array.from({ length: steps }, (_, k) => draft.point(outFrom(ground, at, unit(out), (length(out) * (k + 1)) / steps), [p, 1]))
+        ids.forEach((point, k) => made.push({ i: p, k, point }))
+        return ids
+      }
       const places = go ? go.map((to) => to(at)) : Array.from({ length: steps }, (_, k) => add(at, mul(out, (k + 1) / steps)))
       return places.map((place, k) => (tip && k === places.length - 1 ? (end ??= draft.point(place, [p, 1])) : draft.point(place, [p, 1])))
     })
-    sides.forEach(({ f, side }, i) => {
+    edges.forEach(({ f, side }, i) => {
       const j = (i + 1) % many
       const flat = unrolled(of, f, side)
       let [a, b] = [points[i], points[j]]
@@ -305,6 +357,8 @@ function pulledEdges(of, change) {
       })
     })
   }
+  evenedOut(draft, made, sides)
+  if (ground) unfolded(draft, of.faces.length, ground)
   return draft.done()
 }
 

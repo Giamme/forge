@@ -2,7 +2,9 @@
 // its mesh, a brush that shapes it, and paint. Each is a hand of its own (meshing.js, sculpting.js, painting.js) that gets
 // the pointer where that is on the body; all else in the view goes on as before.
 import { nothing } from '../~kit/html.js'
+import { sculptOf } from '../doc/pair.js'
 import { find, kindOf } from '../doc/scene.js'
+import { shows } from './beneath.js'
 import { fitting } from './eye.js'
 import { Held } from './held.js'
 import { Meshing, USUAL as MESH } from './meshing.js'
@@ -76,8 +78,8 @@ export class Ways {
 
   // ---- which way
 
-  // why says what keeps a body from being worked on in another way than as an object, or null.
-  why(names = this.studio.picked) {
+  // why says what keeps a body from being worked on in a way that is not for whole objects, or null.
+  why(names = this.studio.picked, way = null) {
     const { studio } = this
     if (studio.readOnly) return 'Nothing can be changed here'
     if (names.length !== 1) return names.length ? 'Pick one body alone' : 'Pick a body first'
@@ -87,7 +89,9 @@ export class Ways {
     if (!['shape', 'join', 'file'].includes(kindOf(object))) return `${object.name} has no body of its own: pick a shape, a join or a file`
     if (path.some((one) => one.join)) return `${object.name} is a part of ${path.find((one) => one.join).name}: pick that`
     if ([object, ...path].some((one) => one.locked)) return `${object.name} is locked`
-    if ([object, ...path].some((one) => one.hidden)) return `${object.name} is hidden`
+    // A light mesh is worked on over its sculpt also while only that shows.
+    const isBeneath = way === 'mesh' && !path.some((one) => one.hidden) && shows(studio.scene, sculptOf(studio.scene, object))
+    if ([object, ...path].some((one) => one.hidden) && !isBeneath) return `${object.name} is hidden`
     return null
   }
 
@@ -95,7 +99,7 @@ export class Ways {
   go(way, { form = null } = {}) {
     const { studio, stage } = this
     if (way !== 'objects') {
-      const why = this.why()
+      const why = this.why(undefined, way)
       if (why) throw new Error(why)
     }
     const [name] = studio.picked
@@ -134,7 +138,7 @@ export class Ways {
   look() {
     if (!this.on || this.busy) return
     const { studio } = this
-    if (!studio.doc || studio.place !== 'edit' || this.why()) return this.leave()
+    if (!studio.doc || studio.place !== 'edit' || this.why(undefined, this.way)) return this.leave()
     const { name, form, object } = this.held
     if (name !== studio.picked[0]) return this.go(this.way)
     // Where the form is gone that somebody worked into, what comes next would land in the body itself.
@@ -223,6 +227,15 @@ export class Ways {
     this.hand?.release(lost)
   }
 
+  // drops lets go of what a hand has begun and not done yet, and says whether there was something.
+  drops() {
+    if (!this.hand?.begun) return false
+    this.hand.drops()
+    this.told = null
+    this.studio.draw()
+    return true
+  }
+
   point(at, flat = null) {
     if (!this.hand) return
     this.hand.point(at, flat)
@@ -233,7 +246,7 @@ export class Ways {
 
   // click is one beside the body: on another one, which is worked on from then on, or on nothing.
   click(name, shift) {
-    if (name && name !== this.held.name) this.studio.pick([name])
+    if (name && name !== this.held.name && !this.hand.owns?.(name)) this.studio.pick([name])
     else this.hand.click?.(shift)
   }
 
