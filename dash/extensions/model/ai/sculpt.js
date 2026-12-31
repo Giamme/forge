@@ -27,6 +27,7 @@ const WANTED = 4 // edges within the radius of a brush, for it to work well
 const FINE = 5 // and so many where a stroke makes them itself
 const LEAST = 1.6 // and fewer than that is no use
 const NEAR = 2 // radii that a place may lie off the surface to be taken to it
+const JUST = 0.05 // of how thick a wall is: a place that is no further than that from one side of it is meant to be on that side
 const MOST = LARGEST / 2 // faces that a remesh gives by itself
 const MANY = 2000 // strokes of one change
 
@@ -257,7 +258,7 @@ class Sculpting {
   }
 
   // walled is a stroke on the outside of a thin wall, where its place may mean either side: one that lies in the wall or right behind it. A
-  // place further in means the inside. It tells of a stroke that goes through to the other side.
+  // place further in means the inside, and so does one that is just on it. It tells of a stroke that goes through to the other side.
   walled(one, which) {
     const { state, frame, notes } = this
     const { holds, moves } = BRUSHES[one.brush]
@@ -267,7 +268,7 @@ class Sculpting {
     if (!wall) return one
     const thick = plain(wall.thick * frame.size)
     if (deepOf(one) >= wall.thick) notes.push(`S${which}, goes deeper than the wall, which is ${thick} m thick there: it comes out on the other side.`)
-    if (!isInner(state, wall)) return one
+    if (Math.abs(wall.off) < wall.thick * JUST || !isInner(state, wall)) return one
     if (wall.off >= wall.thick) {
       notes.push(`S${which}, is on the inside of ${this.name}, which is hollow there: on the outside it would be at ${this.toScene(wall.behind)}.`)
       return one
