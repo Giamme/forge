@@ -97,7 +97,7 @@ describe('a try', () => {
     expect(text('frames/home.html')).toBe(before)
     // The next call sees the board as it is.
     expect(await use('read', { frame: 'home' })).toContain('"Teas"')
-    await expect(at.steps()).rejects.toThrow()
+    expect(await at.steps()).toEqual([])
   })
 })
 

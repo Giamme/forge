@@ -31,6 +31,12 @@ function write(draft, id, fields) {
   draft.set(id, { source: Object.keys(said).length ? said : undefined })
 }
 
+// gitOf asks git, by the extension's own action, which files of the project are another now than at a commit.
+export const gitOf = (bridge) => async (commit) => {
+  const { stdout, code } = await bridge.act('changed', { commit })
+  return code ? [] : stdout.split('\0').filter(Boolean)
+}
+
 // movedOn says which frames of a board have code that changed since they were taken: a Map(frame id -> the files that did).
 // changed(commit) answers the files of the project that are another now than at a commit, and is asked once for each.
 export async function movedOn(board, changed) {

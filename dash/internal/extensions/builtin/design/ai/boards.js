@@ -43,8 +43,8 @@ export async function inSystem(sheet, title, files, work) {
 
 const list = (names, most = 12) => `${names.slice(0, most).join(', ')}${names.length > most ? ` and ${names.length - most} more` : ''}`
 
-// remember keeps which AI made a board: that one may take it away again, as long as nobody else has touched it.
-export const remember = (call, name) => call.store.update(MADE, (value) => ({ ...value, [name]: call.by || 'An AI' }))
+// signs keeps which AI made a board: that one may take it away again, as long as nobody else has touched it.
+export const signs = (call, name) => call.store.update(MADE, (value) => ({ ...value, [name]: call.by || 'An AI' }))
 
 export function boarding(desk, { ask }) {
   const noTry = (call) => {
@@ -65,7 +65,7 @@ export function boarding(desk, { ask }) {
       const point = start ? await pointOf(start) : null // it fails here where there is none, before anything is made
       const looks = from && from !== PLAIN ? await desk.on(call, from, ({ board }) => looksOf(board, bytesIn(board))) : {}
       const name = await newBoard(call, { title, about, ...looks, frame: null })
-      await remember(call, name)
+      await signs(call, name)
       // Without a design system it looks as the product does, unless it is to look like another board, or like none.
       const hasOne = !from && (await boardsOf(call)).some((board) => board.system)
       const begins = from || hasOne ? '' : await beginsWith(call, name, call.by)
@@ -81,7 +81,7 @@ export function boarding(desk, { ask }) {
       const from = await one(call, board)
       if (from.system) throw new Error('The design system is one for the whole project: it is not copied. component with do "duplicate" copies one of it.')
       const name = await desk.on(call, from.name, (sheet) => copyBoard(call, from.name, title ?? `${from.title} copy`, bytesIn(sheet.board)))
-      await remember(call, name)
+      await signs(call, name)
       return desk.on(call, name, (sheet) => {
         sheet.tell(`Copy of ${clip(from.title, 60)}`, [], { fresh: true })
         return `The board ${name} is as ${from.name} is now, with ${count(sheet.board.frames.length, 'frame')}: change it as you like, ${from.name} stays.`

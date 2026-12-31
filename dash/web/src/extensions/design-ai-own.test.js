@@ -118,10 +118,11 @@ describe('the look of the project', () => {
 
 describe('the screens of the app', () => {
   const ROW = (name) => `<li class="row"><b>${name}</b><span>$1</span></li>`
-  const appOf = (title = 'Orders') => captureOf([
+  const appOf = (title = 'Orders', about = {}) => captureOf([
     { id: 'orders', route: '/orders', title: 'Orders', views: [{ body: `<h1 class="top">${title}</h1><ul>${ROW('Ann')}${ROW('Bob')}</ul><a href="/new">New</a>`, css: ':root { --brand: #0a0; }\n.top { color: var(--brand); }' }] },
     { id: 'new', route: '/new', title: 'New order', views: [{ body: '<h1 class="top">New</h1>', css: ':root { --brand: #0a0; }\n.top { color: var(--brand); }' }] },
-  ])
+  ], about)
+  const LATER = { at: '2026-11-21T10:00:00Z' }
   const take = (name, app = appOf()) => { for (const [path, text] of app.files) at.project.put(`design/captures/${name}/${path}`, text) }
   beforeEach(() => {
     serveFiles()
@@ -160,7 +161,7 @@ describe('the screens of the app', () => {
     take('one')
     await use('bring_in', { capture: 'one', title: 'Shop' })
     await use('change', { board: 'shop', frame: 'new', changes: [{ element: 'h1', text: 'A new order' }] })
-    take('two', appOf('Your orders'))
+    take('two', appOf('Your orders', LATER))
     const tried = await use('bring_in', { board: 'shop', again: true, try: true })
     expect(tried).toContain('It would bring')
     expect(at.text('frames/orders.html')).toContain('>Orders<')
@@ -174,7 +175,7 @@ describe('the screens of the app', () => {
     take('one')
     await use('bring_in', { capture: 'one', title: 'Shop' })
     await use('change', { board: 'shop', frame: 'orders', changes: [{ element: 'h1', text: 'All orders' }] })
-    take('two', appOf('Your orders'))
+    take('two', appOf('Your orders', LATER))
     const said = await use('bring_in', { board: 'shop', again: true })
     const [, name] = /\[(\w+)\][^\n]*"All orders"[^\n]*"Your orders"/.exec(said)
     expect(at.text('frames/orders.html')).toContain('All orders')
@@ -182,6 +183,40 @@ describe('the screens of the app', () => {
     await expect(use('bring_in', { board: 'shop', again: true, theirs: ['zzzzz'] })).rejects.toThrow(name)
     await use('bring_in', { board: 'shop', again: true, theirs: [name] })
     expect(at.text('frames/orders.html')).toContain('Your orders')
+  })
+
+  it('are taken again the way they were the last time, and what is older than that is not taken for new', async () => {
+    take('one')
+    await use('bring_in', { capture: 'one', title: 'Shop', start: 'start', keep: true })
+    const said = await use('bring_in', { board: 'shop', again: true }).catch(({ message }) => message)
+    const fields = JSON.parse(/take_screens with (\{.*?\})/.exec(said)[1])
+    expect(fields).toMatchObject({ routes: '/orders,/new', start: 'start', data: 'json', schemes: 'light' })
+    // The app would take each of them as it is.
+    const { actions } = JSON.parse(readFileSync(`${HERE}forge-extension.json`, 'utf8'))
+    for (const [name, value] of Object.entries(fields)) expect(value).toMatch(new RegExp(actions.capture.fields[name].pattern))
+    expect(captures().some((path) => path.includes(`/${fields.name}/`))).toBe(false)
+  })
+
+  it('say when the code behind them has changed since', async () => {
+    take('one', captureOf([{ id: 'orders', route: '/orders', title: 'Orders', views: [{ body: '<h1>Orders</h1>', css: '' }] }], { commit: 'abc1234' }))
+    await use('bring_in', { capture: 'one', title: 'Shop' })
+    await use('set_frame', { board: 'shop', frame: 'orders', source: { files: ['src/Orders.tsx'] } })
+    at.call.act = async (name, { commit }) => ({ code: name === 'changed' && commit === 'abc1234' ? 0 : 1, stdout: 'src/Orders.tsx\0README.md\0' })
+    const said = await use('read', { board: 'shop' })
+    expect(said).toMatch(/moved on[^\n]*orders \(src\/Orders\.tsx\)/)
+    expect(said).not.toContain('README.md')
+  })
+
+  it('give their components in one step, a part of a larger one among them', async () => {
+    take('one', captureOf([{ id: 'orders', route: '/orders', title: 'Orders', views: [{ body: `<main>${['Ann', 'Bob', 'Cid'].map((name) => `<article class="card"><h2>${name}</h2><button class="go">Open</button><p>More of ${name}</p></article>`).join('')}<button class="go">New</button></main>`, css: '.card { padding: 8px; }\n.go { color: red; }' }] }]))
+    await use('bring_in', { capture: 'one', title: 'Shop' })
+    const list = [...(await use('read', { board: 'shop', of: 'suggestions' })).matchAll(/^- ([\w-]+): \d+ built alike/gm)].map(([, name]) => name)
+    const before = (await at.steps()).length
+    const said = await use('component', { board: 'shop', do: 'take', names: Object.fromEntries(list.map((name, i) => [name, i ? '' : 'order-card'])) })
+    expect(said).toMatch(/- order-card: \d copies/)
+    expect(await at.steps()).toHaveLength(before + 1)
+    expect(at.text('frames/orders.html').match(/data-component="order-card"/g).length).toBeGreaterThan(2)
+    await expect(use('component', { board: 'shop', do: 'take', names: { nothing: '' } })).rejects.toThrow('nothing')
   })
 
   it('are asked for where there are none, and a board that came from no app says so', async () => {

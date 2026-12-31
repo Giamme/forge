@@ -18,7 +18,7 @@ import { suggestions } from '../doc/suggest.js'
 import { tellComponent } from '../doc/telling.js'
 import { partIn } from './change.js'
 import { flowSay } from './flow.js'
-import { projectSay } from './own.js'
+import { movedIn, projectSay } from './own.js'
 import { givesSay } from './tokening.js'
 import { cut, said, sourceOf } from './told.js'
 import { guiseSay, variantsSay } from './variants.js'
@@ -130,7 +130,8 @@ export function reading(desk) {
         if (element && !frame) throw new Error('Say which frame the element is in.')
         if (frame) return frameSay(sheet, input)
         if (WHOLE[of]) return WHOLE[of](sheet, input)
-        return overview(sheet.board, { open: (await desk.picked(call))?.board === sheet.board.name, library: await libraryOf(call) })
+        const open = (await desk.picked(call))?.board === sheet.board.name
+        return said(overview(sheet.board, { open, library: await libraryOf(call) }), await movedIn(call, sheet.board))
       })
     },
 

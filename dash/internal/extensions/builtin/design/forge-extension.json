@@ -1499,7 +1499,7 @@
     },
     "component": {
       "title": "Make and manage components",
-      "description": "Components: copies follow them and keep their own words, icons, pictures and links. do: make one of an element (alike: with all built like it), new of html, take a suggestion, describe what it is for, rename, duplicate, merge into another, slot: a part that copies fill in, show it on the canvas, to_system or to_board. For copies, by frame and element: reset them, detach them, match the component to one, variant of how one looks.",
+      "description": "Components: copies follow them and keep their own words, icons, pictures and links. do: make one of an element (alike: with all built like it), new of html, take what read suggests, describe what it is for, rename, duplicate, merge into another, slot: a part that copies fill in, show it on the canvas, to_system or to_board. For copies, by frame and element: reset them, detach them, match the component to one, variant of how one looks.",
       "handler": "page",
       "input": {
         "type": "object",
@@ -1559,6 +1559,13 @@
           "title": {
             "type": "string",
             "description": "The new name"
+          },
+          "names": {
+            "type": "object",
+            "description": "Of take: several, each with the name it gets: {\"row\": \"order-row\"}",
+            "additionalProperties": {
+              "type": "string"
+            }
           },
           "about": {
             "type": "string",
@@ -1922,7 +1929,7 @@
     },
     "bring_in": {
       "title": "Bring in the app's screens",
-      "description": "Makes frames of the screens that take_screens took, with their tokens, links and source files: a new board, or on board. again brings what changed in the app since, and keeps what was changed here. Without title, board and capture: what was taken.",
+      "description": "Makes frames of the screens that take_screens took, with their tokens, links and source files: a new board, or on board. again brings what changed in the app since, keeps what was changed here, and says how to take the same screens. Without title, board and capture: what was taken.",
       "handler": "page",
       "input": {
         "type": "object",
@@ -1972,6 +1979,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "start": {
+            "description": "As take_screens had it, to remember",
+            "enum": [
+              "start",
+              "here"
+            ]
           },
           "keep": {
             "type": "boolean",

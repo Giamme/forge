@@ -41,6 +41,6 @@ export function deskOf(files, { rooted = false } = {}) {
     tools,
     use: (name, input = {}) => tools[name](input, call),
     text: (path) => project.text(`${rooted ? 'design/boards/' : ''}shop/${path}`),
-    steps: async () => (await project.bridge.store.get({ key: 'steps:shop', scope: 'project' })).value.list.map((step) => `${step.by}: ${step.title}`),
+    steps: async () => ((await project.bridge.store.get({ key: 'steps:shop', scope: 'project' })).value?.list ?? []).map((step) => `${step.by}: ${step.title}`),
   }
 }

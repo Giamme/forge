@@ -5,12 +5,12 @@ import { alike } from '../doc/alike.js'
 import { duplicateComponent } from '../doc/apart.js'
 import { slug } from '../doc/board.js'
 import { componentOf, copiesOf, detach, nameIn, renameComponent, reset } from '../doc/components.js'
-import { setContract, STATUSES } from '../doc/contract.js'
+import { contractOf, setContract, STATUSES } from '../doc/contract.js'
 import { differencesOf, giveUp, matchTo } from '../doc/differs.js'
 import { lockIn, locksOf, refOf } from '../doc/edit.js'
 import { calledGuise, guiseOf, named, propertyFor } from '../doc/guise.js'
 import { asksIcons } from '../doc/icons.js'
-import { makeComponent, makeOfAll } from '../doc/making.js'
+import { makeComponent } from '../doc/making.js'
 import { elements as kidsOf, value } from '../doc/markup.js'
 import { propertiesOf, propertyBy, setProperties } from '../doc/properties.js'
 import { newComponent } from '../doc/ready.js'
@@ -22,6 +22,7 @@ import { mergeComponents, swapAll } from '../doc/swap.js'
 import { needsOf, toBoard, toSystem } from '../doc/system.js'
 import { tellComponent } from '../doc/telling.js'
 import { makeVariant, variantsOf } from '../doc/variants.js'
+import { makeAll } from '../view/makeall.js'
 import { inSystem } from './boards.js'
 import { place } from './change.js'
 import { before, brought, drawn, reachSay, said, tell, warnings } from './told.js'
@@ -113,20 +114,36 @@ export function parting(desk) {
       }),
 
     // take makes one component of all that is built alike on the board, as read says it of suggestions.
-    take: ({ board, name, title }, call) =>
+    // Several at once are one step, and each is made of what the ones before it left, so that a part of a card is a copy in it.
+    take: ({ board, name, title, names }, call) =>
       desk.on(call, board, async (sheet) => {
         const list = suggestions(sheet.board)
-        const found = list.find((one) => one.name === name)
-        if (!found) throw new Error(`Nothing is suggested as ${name}. ${list.length ? `There are ${list.map((one) => one.name).join(', ')}.` : 'Nothing is, just now.'}`)
-        const views = new Map()
-        for (const { file } of found.items) {
-          if (!views.has(file)) views.set(file, await sheet.draw(sheet.board.frames.find((frame) => frame.file === file)))
-        }
-        for (const [file, { page }] of views) sheet.mind(page, found.items.filter((item) => item.file === file).map(({ key }) => key), { whole: true })
-        const draft = sheet.board.draft()
-        const made = makeOfAll(draft, found.items, title ?? found.name, (file) => views.get(file))
-        await sheet.commit(draft, `Make ${made} a component`, found.frames.map((id) => ({ frame: { id } })))
-        return `${made} is a component now, and what was built alike are its ${count(copiesOf(sheet.board, made).length, 'copy', 'copies')}, on ${found.frames.join(', ')}. Look at one of them, and say what ${made} is for: component with do "describe".`
+        const wanted = names ? Object.entries(names) : [[name, title]]
+        const chosen = wanted.map(([one, called]) => {
+          const found = list.find((other) => other.name === one)
+          if (!found) throw new Error(`Nothing is suggested as ${one}. ${list.length ? `There are ${list.map((other) => other.name).join(', ')}.` : 'Nothing is, just now.'}`)
+          return { ...found, title: called || found.name }
+        })
+        const byFile = Map.groupBy(chosen.flatMap(({ items }) => items), ({ file }) => file)
+        for (const [file, items] of byFile) sheet.mind(sheet.board.page(file), items.map(({ key }) => key), { whole: true })
+        const frames = [...new Set(chosen.flatMap((one) => one.frames))]
+        let made = []
+        const failed = await makeAll(sheet.board, chosen, {
+          commit: async (draft, step, called) => {
+            made = called
+            await sheet.commit(draft, step, frames.map((id) => ({ frame: { id } })))
+          },
+        })
+        const lost = failed.map(({ title: called, why }) => `${called}: ${why}`)
+        if (!made.length) throw new Error(`No component was made. ${lost.join('; ')}`)
+        return said(
+          made.map((one) => {
+            const { source } = contractOf(sheet.board, one)
+            return `- ${one}: ${count(copiesOf(sheet.board, one).length, 'copy', 'copies')}${source?.file ? `, in the code ${source.file}` : ''}`
+          }),
+          lost.length ? `Not made: ${lost.join('; ')}.` : '',
+          `What was built alike are copies now, on ${frames.join(', ')}, each with its own words. Look at one frame, and say what each is for${made.some((one) => !contractOf(sheet.board, one).source?.file) ? ' and where the code has it' : ''}: do "describe".`,
+        )
       }),
 
     new: ({ board, name, html, css, title }, call) =>

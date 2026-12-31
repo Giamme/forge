@@ -174,7 +174,7 @@ description and its modes come along (`goBy`), and a new board gets the tokens t
 `doc/restyle.js` what changed in the rules, wherever these stand by now. Both only write where the app says something else than the base does,
 and ask `decide` where the board does too. `doc/source.js` is what a frame says of its code. In `view/`, `captures.js` alone talks to
 the command and its folder and turns what goes wrong into words, `from-app.js` and `resync.js` are the two dialogs, `often.js` the
-list of what comes back often, and `source.js` the pane, the mark on a frame and the picture over it.
+list of what comes back often (`makeall.js` makes components of several, for an AI as well), and `source.js` the pane, the mark on a frame and the picture over it.
 
 **What a page's CSS says** is read in two places. `doc/selector.js` and the kit's `css.js` read a selector, with whatever is
 escaped in a name: while it is taken apart such a letter stands as one of no alphabet (`masked`), so that `.md\:w-1\/2` is one

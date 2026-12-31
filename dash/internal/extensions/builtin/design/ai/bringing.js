@@ -1,11 +1,12 @@
 // bringing.js: the screens of an app that runs, as frames, for an AI: those that take_screens took, or a person before (doc/landing.js),
 // and the same screens once more when the app has moved on (doc/resync.js). What it answers is what a clean board needs next.
+import { unique } from '../doc/board.js'
 import { idOf } from '../doc/found.js'
 import { bringNew, bringOn } from '../doc/landing.js'
 import { againOf, bringAgain, compareAgain } from '../doc/resync.js'
 import { suggestions } from '../doc/suggest.js'
-import { captureAt, capturesOf, dropCapture } from '../view/captures.js'
-import { remember } from './boards.js'
+import { captureAt, capturesOf, dropCapture, fieldsOf } from '../view/captures.js'
+import { signs } from './boards.js'
 import { said } from './told.js'
 import { clip, count, quoted } from './words.js'
 
@@ -15,12 +16,31 @@ const FIRST = 'take_screens takes them of the running app, once the user confirm
 const tellOne = ({ name, about }) => `- ${name}, of ${about.from}, ${String(about.at ?? '').slice(0, 16).replace('T', ' ')}: ${about.screens.map(({ id, title, route }) => `${id} ${quoted(clip(title || route || id, 40))}`).join(', ')}`
 const leftSay = (left) => (left.length ? `Left out: ${left.slice(0, 8).map(({ title, why }) => `${title} (${why})`).join('; ')}.` : '')
 
+// howOf is what is remembered of a capture, for the next time that its screens are taken. start is what take_screens was told of it: how
+// it was started is no matter of what it took.
+function howOf({ from: url, screens }, start) {
+  const views = screens.flatMap((screen) => screen.views)
+  const all = (field) => [...new Set(views.map((view) => view[field]).filter(Boolean))]
+  const starts = { start: 'copy', here: 'here' }[start]
+  const schemes = all('scheme').join(',')
+  return { url, widths: all('width').sort((a, b) => b - a), ...(schemes && { schemes }), ...(screens.some((screen) => screen.keep_data) && { replaces: false }), ...(starts && { starts }) }
+}
+
+// askAgain is how take_screens takes the same screens as the last time.
+function askAgain({ pages, run }, there) {
+  const routes = [...new Set(pages.filter(({ state }) => !state).map(({ route }) => route).filter(Boolean))]
+  const widths = [...new Set(pages.flatMap((page) => page.widths))].sort((a, b) => b - a).slice(0, 8)
+  const name = unique('again', (one) => there.includes(one))
+  const fields = fieldsOf({ name, url: run.starts ? 'http://localhost' : (run.url ?? pages[0].from), routes, widths, schemes: (run.schemes ?? 'light').split(','), keeps: run.replaces === false, starts: run.starts, look: run.look })
+  return `Its screens as they are by now are not taken yet: take_screens with ${JSON.stringify(fields)} takes the same ones as the last time. Then call this again.`
+}
+
 // sumOf says what is to be made of a board that came from an app, by what is on it.
 function sumOf(board) {
   const often = suggestions(board).slice(0, 6).map(({ name, count: n }) => `${name} ×${n}`)
   return said(
     board.frames.slice(0, 40).filter(({ source }) => source?.url).map(({ id, title, width, height, source }) => `- ${id} ${quoted(clip(title ?? id, 40))}, ${width}×${height}, from ${source.route ?? source.url}${source.state ? ` (${source.state})` : ''}${source.files?.length ? `, made by ${list(source.files, 2)}` : ''}`),
-    often.length ? `Drawn alike and no component yet: ${often.join(', ')}. read with of "suggestions" tells more, component with do "take" takes one.` : '',
+    often.length ? `Drawn alike and no component yet: ${often.join(', ')}. read with of "suggestions" tells more, and component with do "take" and names takes several at once.` : '',
     'look at them now. The names, near-equal colours, components and source files are yours to put in order.',
   )
 }
@@ -49,19 +69,24 @@ export function bringing(desk) {
     return screens
   }
 
-  async function again(sheet, { capture, frames, theirs, keep }) {
+  async function again(sheet, { capture, frames, theirs, keep, start }) {
     const { board, call } = sheet
     const ids = frames?.length ? frames.map((name) => sheet.frame(name, { placed: true }).id) : null
-    if (!(await againOf(board, ids)).pages.length) throw new Error(`Nothing ${ids ? 'of these frames' : `on ${board.name}`} came from an app: bring_in without again makes frames of a capture.`)
+    const came = await againOf(board, ids)
+    if (!came.pages.length) throw new Error(`Nothing ${ids ? 'of these frames' : `on ${board.name}`} came from an app: bring_in without again makes frames of a capture.`)
+    // One that was taken before the last bringing in has nothing new to say, unless it is meant by its name.
+    const all = await capturesOf(call)
+    if (!capture && !all.some(({ about }) => !(about.at <= came.run.at))) throw new Error(askAgain(came, all.map(({ name }) => name)))
     const one = await sourceOf(call, capture)
-    const would = await compareAgain(board, one.source, { frames: ids })
+    const { widths: _widths, ...how } = howOf(one.about, start ?? { copy: 'start', here: 'here' }[came.run.starts])
+    const would = await compareAgain(board, one.source, { frames: ids, how })
     const clashes = would.conflicts.map((clash) => ({ ...clash, sign: idOf(clash.id) }))
     const strange = theirs?.find((sign) => !clashes.some((clash) => clash.sign === sign))
     if (strange) throw new Error(`Both changed nothing that is called ${strange}. ${clashes.length ? `There are ${clashes.map(({ sign }) => sign).join(', ')}.` : 'Leave theirs out.'}`)
     const clashSay = clashes.slice(0, 20).map(({ sign, title, called, name, kind, mine, theirs: its }) => `- [${sign}] ${title}, ${called}, ${name || kind}: here ${quoted(clip(mine ?? 'gone', 60))}, there ${quoted(clip(its ?? 'gone', 60))}`)
     // What is brought in once is not asked about again, so what both changed is told before anything is written.
     if (clashes.length && !theirs) return said(`Nothing is written yet, for the board and the app both changed ${count(clashes.length, 'thing')}:`, clashSay, 'Call this again with theirs: the names in brackets of those where the app is right, [] for none. Ask the user where you cannot tell.')
-    const choices = { frames: ids, theirs: new Set(clashes.filter(({ sign }) => theirs?.includes(sign)).map(({ id }) => id)) }
+    const choices = { frames: ids, how, theirs: new Set(clashes.filter(({ sign }) => theirs?.includes(sign)).map(({ id }) => id)) }
     const { n, lost, missing, step } = call.tries ? await compareAgain(board, one.source, choices) : await bringAgain(board, one.source, { ...choices, by: sheet.by })
     sheet.brought(step, ids ?? [])
     return said(
@@ -83,7 +108,7 @@ export function bringing(desk) {
       }
       const one = await sourceOf(call, capture)
       const only = wanted(one.about, screens)
-      const how = { url: one.about.from }
+      const how = howOf(one.about, input.start)
       if (board) {
         return desk.on(call, board, async (sheet) => {
           if (into === 'system' && !sheet.board.system) throw new Error('This board does not use the design system: board with do "use_system" has it do so first.')
@@ -94,7 +119,7 @@ export function bringing(desk) {
       }
       const project = await call.project.get()
       const { name, notes, left } = await bringNew(call, one.source, { title: title ?? project?.name ?? 'The app', about, into, only, how })
-      await remember(call, name)
+      await signs(call, name)
       return desk.on(call, name, async (sheet) => {
         sheet.tell(`Bring in the app: ${clip(sheet.board.title, 50)}`, [], { fresh: true })
         return said(`The board ${name} has ${count(sheet.board.frames.length, 'frame')} of the app.`, notes, leftSay(left), sumOf(sheet.board), await done(call, one, only, keep))

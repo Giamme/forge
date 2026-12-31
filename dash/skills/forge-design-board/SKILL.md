@@ -86,8 +86,9 @@ for the person. `try: true` shows a change and writes nothing.
 8. `design__show` gives the person a key that opens the board where you worked. `design__hand_off` opens **Start a run** for them.
 
 **An app that exists**, as frames: `design__take_screens` opens it in a browser, once the person confirms the command, and
-`design__bring_in` makes frames of what it took. Then give them the names, sections, components and source files of the code.
-With `again` it brings what changed in the app since. Cannot it run? Draw its screens from their code, and say so.
+`design__bring_in` makes frames of what it took. Then give them the names, sections, components and source files of the code:
+`design__component` with `do: "take"` and `names` takes at once what `design__read` of `suggestions` found. With `again` it says
+how to take the same screens, and then brings what changed in the app since. Cannot it run? Draw its screens from their code, and say so.
 
 ## On the files
 

@@ -16,6 +16,7 @@ import { notesOf } from '../doc/notes.js'
 import { framesIn, on, pageOf, pagesOf, sectionsOf } from '../doc/leaves.js'
 import { saysMotion } from '../doc/motion.js'
 import { calledLost } from '../doc/says.js'
+import { sourceOf } from '../doc/source.js'
 import { partOf, rulesOf, selectorOf } from '../doc/style.js'
 import { tokensOf, usesOf } from '../doc/tokens.js'
 import { alikes, catalogue } from '../doc/utility.js'
@@ -266,6 +267,11 @@ export function librarySay({ pictures, fonts }) {
   ].filter(Boolean)
 }
 
+const codeSay = (board, { id }) => {
+  const files = sourceOf(board, id)?.files ?? []
+  return files.length ? `, in the code ${files[0]}${files.length > 1 ? ` and ${count(files.length - 1, 'other')}` : ''}` : ''
+}
+
 export function overview(board, { open = false, library = null } = {}) {
   const { frames, data } = board
   const lines = [`${board.title} (${board.place})${open ? ', which the user has open in the app' : ''}`]
@@ -290,6 +296,7 @@ export function overview(board, { open = false, library = null } = {}) {
       board.start === frame ? ', where the prototype starts' : '',
       same ? `, ${same}` : '',
       to.length ? `, leads to ${to.join(', ')}` : '',
+      codeSay(board, frame),
       frame.note ? `. ${clip(tidy(String(frame.note)), 200)}` : '',
     ].join(''))
   }

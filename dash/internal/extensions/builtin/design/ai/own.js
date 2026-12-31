@@ -4,6 +4,7 @@
 import { compare } from '../doc/bringing.js'
 import { libraryOf } from '../doc/library.js'
 import { begin, beginWith, fromProject, lookAgain, lookIn, lookOf } from '../doc/project.js'
+import { gitOf, movedOn } from '../doc/source.js'
 import { tokensOf } from '../doc/tokens.js'
 import { capturesOf } from '../view/captures.js'
 import { bytesThere } from '../view/files.js'
@@ -82,6 +83,17 @@ export async function takeLook(sheet, project, { own = false, title } = {}) {
     ],
   }
 }
+
+// movedSay says which screens stand for code that has changed since they came, as the page's own mark over a frame does. moved is a
+// Map(frame id -> its files), of movedOn (doc/source.js).
+export function movedSay(moved) {
+  if (!moved?.size) return ''
+  const files = [...new Set([...moved.values()].flat())]
+  return `The code has moved on since these came from it: ${names([...moved.keys()], 8)} (${names(files, 6)}). bring_in with again: true brings what the app shows by now, and keeps what was changed here.`
+}
+
+// movedIn asks that of git. Where the project has none, or it may not be asked, nobody can say.
+export const movedIn = (call, board) => movedOn(board, gitOf(call)).then(movedSay, () => '')
 
 // unusedLook says in a line what the project has that a board does not use yet, or uses as it was before, for a chat to begin with.
 // It is empty where the board has it all.

@@ -3,7 +3,7 @@
 // AI's tools are in background.js.
 import { asked } from './ai/asks.js'
 import { contextOf } from './ai/context.js'
-import { unusedLook } from './ai/own.js'
+import { movedSay, unusedLook } from './ai/own.js'
 import { chord, isTyping, keysBack, undoes } from './~kit/controls.js'
 import { forge } from './~kit/forge-kit.js'
 import { html, live, nothing, render } from './~kit/html.js'
@@ -260,7 +260,7 @@ const tell = soon(() => {
 }, 200)
 
 // about is what the person has before them, for the Designer to read with their next message.
-const about = () => contextOf(studio, { isHeld: !!studio.board && pane.isHeld(studio.board), asked: studio.asks.sent, look: theirLook.board === studio.board ? theirLook.text : '', page: book.at ? book.says() : null })
+const about = () => contextOf(studio, { isHeld: !!studio.board && pane.isHeld(studio.board), asked: studio.asks.sent, look: theirLook.board === studio.board ? theirLook.text : '', page: book.at ? book.says() : null, moved: movedSay(code.of === studio.board ? code.moved : null) })
 
 // What the look of the project's code has that the board does not: found once a board is open, and when the page is in sight again,
 // for the Designer to begin with it by itself.

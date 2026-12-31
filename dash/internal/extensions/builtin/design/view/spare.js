@@ -7,3 +7,9 @@ export function spareView() {
   host.className = 'spare'
   return new FrameView(host.appendChild(document.createElement('div')))
 }
+
+// away ends such a frame.
+export function away(view) {
+  view.stop()
+  view.root.host.closest('.spare')?.remove()
+}
