@@ -73,12 +73,20 @@ export class Painting {
 
   // radius is how far the brush reaches at a place, in the body's own metres: as wide as it shows where the pointer is.
   radius(hit) {
-    return tidied(hit.flat ? this.own.size * this.studio.flat.metre(hit) : (this.own.size * this.stage.pixel(hit.place)) / hit.copy.size)
+    const { own, ways, stage, studio, held } = this
+    if (hit.flat) return tidied(own.wide ? own.wide / (held.copies()[0]?.size ?? 1) : own.size * studio.flat.metre(hit))
+    return tidied(ways.reach(stage.pixel(hit.place)) / hit.copy.size)
+  }
+
+  // pixels are how many of them it reaches in the view.
+  get pixels() {
+    const pixel = this.stage.pixel(this.ways.middle())
+    return this.ways.reach(pixel) / pixel
   }
 
   // meet is what lies under the pointer, on the body or on its flat texture.
   meet(x, y, flat, only = null) {
-    return flat ? flat.meet(x, y, this.own.size * 0.75) : this.held.meet(x, y, only)
+    return flat ? flat.meet(x, y, this.pixels * 0.75) : this.held.meet(x, y, only)
   }
 
   point(at, flat = null) {
@@ -130,7 +138,7 @@ export class Painting {
   // texture straight across that.
   straight(from, to, hit) {
     if (!from) return this.lay(hit)
-    const steps = Math.ceil(distance(from, to) / Math.max(1, this.own.size * APART))
+    const steps = Math.ceil(distance(from, to) / Math.max(1, this.pixels * APART))
     for (let i = 1; i <= steps; i++) this.move(...from.map((n, k) => n + ((to[k] - n) * i) / steps))
     return this.work()
   }

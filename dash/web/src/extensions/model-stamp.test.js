@@ -12,6 +12,7 @@ import { BRUSHES, HOLDS, KEEPERS, begin, bodyOf, close, dab, finish, start, stro
 import { CHANGES, step } from '../../../extensions/model/geo/change.js'
 import { heightsOf, reliefOf } from '../../../extensions/model/geo/picture.js'
 import { SHAPES, shaped } from '../../../extensions/model/geo/shapes.js'
+import { Tray } from '../../../extensions/model/view/tray.js'
 import { opened } from './model-hand-kit.js'
 import { healthOf } from './model-health.js'
 import { built, project, sceneOf, serve, worker } from './model-kit.js'
@@ -508,6 +509,33 @@ describe('in the view', () => {
     expect(held.length).toBe(points.length)
     expect(Math.max(...held.map((n, i) => Math.abs(n - points[i])))).toBe(0)
     key('z', { ctrlKey: true })
+  })
+
+  it('a radius that somebody typed is that of the print, however near they look, and the field follows the eye', async () => {
+    const { ways, stage, studio, drag, rest, kept, key } = await view()
+    const el = document.createElement('div')
+    document.body.append(el)
+    const tray = new Tray(studio, el)
+    const field = () => (tray.draw(), Number(el.querySelector('fd-number').value))
+    const last = async () => (await kept()).modifiers.at(-1).strokes.at(-1)
+    tray.draw()
+    el.querySelector('fd-number').dispatchEvent(new CustomEvent('change', { detail: { value: 0.12 } }))
+    for (const far of [stage.goal.far, stage.goal.far / 2, stage.goal.far * 1.5]) {
+      stage.go({ far }, { fast: true })
+      await rest()
+      drag([middle])
+      await rest()
+      expect([(await last()).radius, field()]).toEqual([0.12, 0.12])
+    }
+    key(']')
+    expect(field()).toBeGreaterThan(0.12)
+    // One that goes by the view is as large there as before, and says how long that is now.
+    ways.change({ size: 60 })
+    const [draws, was] = [vi.spyOn(studio, 'draw'), field()]
+    stage.go({ far: stage.goal.far / 2 }, { fast: true })
+    await rest()
+    await vi.waitFor(() => expect(draws).toHaveBeenCalledWith('panes'))
+    expect(field() / was).toBeCloseTo(0.5, 1)
   })
 
   it('works on the forms while the level says so, and shows them alone', async () => {

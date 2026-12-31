@@ -16,7 +16,7 @@ const go = (way) => (s) => s.ways.go(s.ways.way === way ? 'objects' : way)
 
 // ---- for a brush
 
-const widen = (by) => (s) => s.ways.change({ size: Math.min(600, Math.max(4, own(s).size * by)) })
+const widen = (by) => (s) => s.ways.change(own(s).wide ? { wide: Number((own(s).wide * by).toPrecision(3)) } : { size: Math.min(600, Math.max(4, own(s).size * by)) })
 const mirrored = (s) => {
   const { mirror } = own(s)
   s.ways.change({ mirror: mirror.includes('x') ? mirror.filter((one) => one !== 'x') : [...mirror, 'x'] })

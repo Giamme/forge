@@ -84,16 +84,17 @@ export class Tray {
     render(html`<div class="more-tools">${this[about]?.() ?? nothing}</div>`, this.pop)
   }
 
-  // wide is how far a brush reaches, told in the scene's metres where the body is now.
+  // wide is how far a brush reaches, told in the scene's metres where the body is now. What is typed is the radius from then on, wherever
+  // the brush comes down and however near one looks; the slider and the keys have it be so large in the view again.
   wide(withSlider = false) {
     const { ways, own, studio } = this
     const pixel = studio.stage.pixel(ways.middle())
-    const value = Number((own.size * pixel).toPrecision(2))
-    const field = number({ label: withSlider ? null : 'Radius', tip: 'How far the brush reaches', unit: 'm', value, digits: 5, min: 0.00001, step: 10 ** Math.floor(Math.log10(value || 1) - 0.5), set: (n) => n > 0 && this.set({ size: Math.min(4000, Math.max(1, n / pixel)) }) })
+    const value = own.wide ?? Number((own.size * pixel).toPrecision(2))
+    const field = number({ label: withSlider ? null : 'Radius', tip: 'How far the brush reaches', unit: 'm', value, digits: 5, min: 0.00001, step: 10 ** Math.floor(Math.log10(value || 1) - 0.5), set: (n) => n > 0 && this.set({ wide: n }) })
     if (!withSlider) return field
     // As much more at each place of the slider: a small brush is set as finely as a wide one.
     const long = Math.log(WIDE[1] / WIDE[0])
-    const at = Math.round((Math.log(Math.min(WIDE[1], Math.max(WIDE[0], own.size)) / WIDE[0]) / long) * 100)
+    const at = Math.round((Math.log(Math.min(WIDE[1], Math.max(WIDE[0], ways.reach(pixel) / pixel)) / WIDE[0]) / long) * 100)
     const go = ({ detail }) => this.set({ size: WIDE[0] * Math.exp((detail.value / 100) * long) })
     return html`<div class="part"><fd-slider label="Radius" .value=${live(at)} @input=${go} @change=${go}></fd-slider>${field}</div>`
   }

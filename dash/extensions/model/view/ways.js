@@ -19,6 +19,7 @@ export const WAYS = {
   sculpt: { title: 'Sculpt', icon: 'way-sculpt', keys: 'C', about: 'Shape it with brushes' },
   paint: { title: 'Texture', icon: 'paintbrush', keys: 'P', about: 'Paint on it and layer what it is made of' },
 }
+const RESTS = 90 // ms
 const HANDS = { mesh: Meshing, sculpt: Sculpting, paint: Painting }
 const USUAL = { mesh: MESH, sculpt: BRUSH, paint: PAINT }
 
@@ -65,9 +66,16 @@ export class Ways {
     return this.whole
   }
 
+  // reach is how far the brush in the hand reaches, in the scene's metres, where a pixel of the view is so long: as far as somebody typed,
+  // however near they look, or else as many pixels as it was drawn.
+  reach(pixel) {
+    const { wide, size } = this.set[this.way]
+    return wide ?? size * pixel
+  }
+
   // change sets some of the tool of the way that is on.
   change(fields) {
-    Object.assign(this.set[this.way], fields)
+    Object.assign(this.set[this.way], 'size' in fields ? { wide: null } : {}, fields)
     this.told = null
     this.hand?.changed?.()
     this.studio.draw('panes')
@@ -169,6 +177,17 @@ export class Ways {
 
   work() {
     this.hand?.work?.()
+    this.follow()
+  }
+
+  // follow has the strip say how far the brush reaches once the eye has come nearer or gone away, and rests.
+  follow() {
+    if (this.way !== 'sculpt' && this.way !== 'paint') return
+    const pixel = this.stage.pixel(this.middle())
+    if (pixel === this.seen) return
+    this.seen = pixel
+    clearTimeout(this.rests)
+    this.rests = setTimeout(() => this.on && this.studio.draw('panes'), RESTS)
   }
 
   // middle is a place of the body, for what is told where no pointer is.

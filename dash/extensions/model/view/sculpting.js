@@ -24,9 +24,9 @@ export const LEVELS = [
 ]
 const ALL = LEVELS.length - 1
 
-// file is the picture that is stamped, tile one that is laid again and again in the place of a pattern. along says that a drag prints
+// size is how many pixels of the view a brush reaches, and wide how many metres where somebody has said that. file is the picture that is stamped, tile one that is laid again and again in the place of a pattern. along says that a drag prints
 // one after the other, and does not turn and size one print; bare that only the form shows, without what rides on it.
-export const USUAL = { brush: 'draw', size: 64, strength: 1, falloff: null, mirror: [], less: false, detail: null, pattern: 'pores', grain: null, file: null, tile: null, turned: 0, along: false, spacing: null, scatter: 0, vary: 0, follow: true, ground: null, round: false, level: ALL, bare: false }
+export const USUAL = { brush: 'draw', size: 64, wide: null, strength: 1, falloff: null, mirror: [], less: false, detail: null, pattern: 'pores', grain: null, file: null, tile: null, turned: 0, along: false, spacing: null, scatter: 0, vary: 0, follow: true, ground: null, round: false, level: ALL, bare: false }
 export const MASK = 'mask' // the mark that keeps brushes off, and the brush that paints it
 const APART = 0.3 // of its radius: how far the places of a stroke that are written down lie from one another
 const ENOUGH = 4 // edges that a brush wants within its radius,
@@ -124,9 +124,9 @@ export class Sculpting {
     return this.own.less !== (this.ways.keys.ctrl || this.ways.keys.alt)
   }
 
-  // radius is how wide the brush is on the body, in its own place: it stays as large on the screen.
+  // radius is how wide the brush is on the body, in its own place: it stays as large on the screen, unless somebody has said it in metres.
   radius(hit) {
-    return tidied((this.own.size * this.stage.pixel(hit.place)) / hit.copy.size)
+    return tidied(this.ways.reach(this.stage.pixel(hit.place)) / hit.copy.size)
   }
 
   // ---- the picture that is pressed in
@@ -372,7 +372,7 @@ export class Sculpting {
   // refine gives the body a mesh that is fine enough for the brush: it says of what kind and why where that is asked for.
   refine() {
     const { held, studio } = this
-    const { edge, kind } = this.coarse ?? this.finer((this.own.size * this.stage.pixel(this.ways.middle())) / (held.copies()[0]?.size ?? 1))
+    const { edge, kind } = this.coarse ?? this.finer(this.ways.reach(this.stage.pixel(this.ways.middle())) / (held.copies()[0]?.size ?? 1))
     const { modifiers = [] } = held.object
     // One that is the last still can be made finer itself.
     const before = modifiers.at(-1)?.kind === kind ? modifiers.slice(0, -1) : modifiers
