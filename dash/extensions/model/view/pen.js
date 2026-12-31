@@ -3,7 +3,7 @@
 // while its tools are out, and gets the pointer in its place. What it draws lies on the sculpt itself, wherever that or the
 // light body stands.
 import { longOf } from '../geo/flow.js'
-import { cross, distance, sub, unit } from '../geo/vec.js'
+import { cross, distance, dot, sub, unit } from '../geo/vec.js'
 import { Group } from '../vendor/three.js'
 import { freed, linesOf, litOf } from './shown.js'
 import { isItself, onSide, partedAt, sidesOf } from './tracing.js'
@@ -11,6 +11,7 @@ import { isItself, onSide, partedAt, sidesOf } from './tracing.js'
 export const SLACK = 4 // px a press may wander and still be a click
 const WAYS = 12 // that are tried for a ring that is to be the same on both sides
 const ASKEW = 0.35 // how much a ring may lean and still be meant to be the same on both sides
+const FLAT = 0.5 // how much a ring may look the way that the surface does where it begins
 const LIFT = 0.006 // of the size of a sculpt: how deep in it a line on it is still seen
 export const INKS = { line: '#1673e6', dense: '#8e44d6', pointed: '#ffd9a0', picked: '#ff9d2e', trial: '#ffb224', under: '#ffffff', wrong: '#e0162b' }
 
@@ -76,8 +77,11 @@ export class Pen {
       const signs = [1, 1, 1].with(axis, -1)
       const free = ground.ring(at)
       if (partedAt(free, axis).length < 2 || isItself(free.points, free.closed, signs, long * 0.002)) continue
+      const { looks } = ground.near(at)
       const cutAt = (angle) => {
         const way = [Math.cos(angle), Math.sin(angle)].toSpliced(axis, 0, 0).map((n) => Math.round(n * 1000) / 1000 || 0)
+        // One that lies nearly flat on the surface goes round a dent in it, and not round the limb.
+        if (Math.abs(dot(way, looks)) > FLAT) return { way, angle, far: Infinity }
         try {
           const line = ground.ring(at, way)
           return { way, angle, far: ground.isRound(line) ? longOf(line) : Infinity }

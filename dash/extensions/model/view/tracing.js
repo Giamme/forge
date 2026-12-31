@@ -4,6 +4,7 @@ import { through } from '../geo/path.js'
 import { cross, distance, dot, mix, sub, unit } from '../geo/vec.js'
 import { digitsFor, shortly } from './sculpting.js'
 
+const TINY = 1e-9 // metres from the middle that are none
 const MANY = 40 // places that a line has at the most
 const AXES = ['x', 'y', 'z']
 
@@ -65,17 +66,25 @@ export const onSide = (p, signs) => p.map((n, k) => n * signs[k] || 0)
 
 const longOf = (points) => points.reduce((sum, p, i) => sum + (i ? distance(p, points[i - 1]) : 0), 0)
 
-// partedAt cuts a line where it goes through a middle: [{ points, closed }], the line itself where it does not.
+// partedAt cuts a line where it goes through a middle: [{ points, closed }], the line itself where it does not. It may go through
+// at one of its places, and touch the middle without going through.
 export function partedAt({ points, closed = false }, axis) {
-  const list = closed ? [...points, points[0]] : points
+  const sideOf = (p) => (Math.abs(p[axis]) < TINY ? 0 : Math.sign(p[axis]))
+  const first = closed ? Math.max(0, points.findIndex(sideOf)) : 0
+  const list = closed ? [...points.slice(first), ...points.slice(0, first), points[first]] : points
   const pieces = [[]]
+  let side = 0
   list.forEach((p, i) => {
-    const before = list[i - 1]
-    if (i && before[axis] * p[axis] < 0) {
-      const middle = mix(before, p, before[axis] / (before[axis] - p[axis])).with(axis, 0)
+    const own = sideOf(p)
+    if (own && side && own !== side) {
+      const before = list[i - 1]
+      const isAt = !sideOf(before)
+      const middle = (isAt ? before : mix(before, p, before[axis] / (before[axis] - p[axis]))).with(axis, 0)
+      if (isAt) pieces.at(-1).pop()
       pieces.at(-1).push(middle)
       pieces.push([middle])
     }
+    side = own || side
     pieces.at(-1).push(p)
   })
   if (pieces.length < 2) return [{ points, closed }]

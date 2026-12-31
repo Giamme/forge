@@ -13,6 +13,7 @@ import { distance } from '../../../extensions/model/geo/vec.js'
 import { command, press } from '../../../extensions/model/view/commands.js'
 import { Goodness } from '../../../extensions/model/view/goodness.js'
 import { oddIn } from '../../../extensions/model/view/meshing.js'
+import { partedAt } from '../../../extensions/model/view/tracing.js'
 import { wayCommand } from '../../../extensions/model/view/way-commands.js'
 import { opened } from './model-hand-kit.js'
 import { project, serve, worker } from './model-kit.js'
@@ -29,8 +30,8 @@ const LIGHT = { name: 'Trunk', shape: 'mesh', looksOf: ['Trunk high'], modifiers
 const EMPTY = { name: 'Trunk', shape: 'mesh', points: [], faces: [], looksOf: ['Trunk high'] }
 
 // open has the light body in the way Mesh, its sculpt ready beneath it. On gives places of the view for places of the sculpt.
-async function open(light = LIGHT, tools = {}) {
-  const lab = await opened([light, TRUNK], { way: 'mesh' })
+async function open(light = LIGHT, tools = {}, high = TRUNK) {
+  const lab = await opened([light, high], { way: 'mesh' })
   const { ways, stage, rest, studio } = lab
   if (Object.keys(tools).length) ways.change(tools)
   ways.hand.beneath.ready(true)
@@ -82,6 +83,26 @@ function besides(of, points) {
     return distance(p, from.map((n, k) => n + way[k] * part))
   })))) / long // prettier-ignore
 }
+
+describe('a line that goes through the middle', () => {
+  const RING = Array.from({ length: 8 }, (_, i) => [Math.round(Math.sin((i * Math.PI) / 4) * 1000) / 1000 || 0, Math.round(Math.cos((i * Math.PI) / 4) * 1000) / 1000 || 0, 0])
+
+  it.each([0, 1, 3, 4])('is cut in two halves where it has a place in it, wherever it begins: at %i', (from) => {
+    const pieces = partedAt({ points: [...RING.slice(from), ...RING.slice(0, from)], closed: true }, 0)
+    expect(pieces).toHaveLength(2)
+    for (const { points, closed } of pieces) {
+      expect(closed).toBe(false)
+      expect([points[0], points.at(-1)].map(([x, y]) => [x, Math.abs(y)])).toEqual([[0, 1], [0, 1]])
+      expect(points).toHaveLength(5)
+      expect(new Set(points.slice(1, -1).map(([x]) => Math.sign(x))).size).toBe(1)
+    }
+  })
+
+  it('stays whole where it only touches the middle', () => {
+    const points = RING.map(([x, y]) => [x + 1, y, 0])
+    expect(partedAt({ points, closed: true }, 0)).toEqual([{ points, closed: true }])
+  })
+})
 
 describe('a line that the edges follow', () => {
   const DOWN = [[0.12, 0.35, 0.3], [0.13, 0.2, 0.3], [0.12, 0.05, 0.3], [0.1, -0.1, 0.3], [0.12, -0.3, 0.3]]
@@ -139,6 +160,14 @@ describe('a line that the edges follow', () => {
     expect(besides(of, hand.pen.lyingOf('lines', own().modifiers[0].lines[0])[0].points)).toBeLessThan(0.15)
     drag([[0.02, 0.3, 0.3], [0.1, 0.33, 0.3], [0.2, 0.36, 0.25]])
     expect(own().modifiers[0].lines[1].way.every((n) => Math.abs(n) < 0.99)).toBe(true)
+  })
+
+  it('goes round the limb also near its end, where the surface looks down', async () => {
+    const { click, own, hand } = await open(LIGHT, { pen: 'ring' }, { name: 'Trunk high', shape: 'capsule', radius: 0.3, height: 1.4, high: true, modifiers: TRUNK.modifiers })
+    await click([0.1, -0.52, 0.29])
+    const [line] = own().modifiers[0].lines
+    const [{ points }] = hand.pen.lyingOf('lines', line)
+    expect(Math.min(...points.map(([, , z]) => z))).toBeLessThan(-0.15) // it comes by at the back
   })
 
   it('lies in rings about a place by a drag from its middle outward, as many as somebody says', async () => {
