@@ -25,14 +25,15 @@ function briefly(board, isHeld) {
 }
 
 // contextOf lists it for a page that has a board open. asked are the marks that go along, as items, in place of what is picked,
-// and look is what the project has that the board does not use yet, in words.
-export function contextOf(studio, { isHeld = false, asked = null, look = '' } = {}) {
+// look is what the project has that the board does not use yet, in words, and page is what a page that lies over the canvas shows, as
+// that of a design system does, {title, icon, text}.
+export function contextOf(studio, { isHeld = false, asked = null, look = '', page = null } = {}) {
   const { board, past = null } = studio
   if (!board) return []
   // An earlier version can only be looked at: the tools go on with the board as it is.
   const seen = past ? `The user looks at an earlier version of it in Design, “${past.version.title}”: the tools change the board as it is now.` : 'It is open in Design, before the user.'
   const text = [briefly(board, isHeld).slice(0, MOST), look, `${seen}${board.isSystem ? ` The tools call it ${SYSTEM}.` : ''}`]
-  return [{ id: 'board', title: board.title, icon: 'pen-tool', text: text.filter(Boolean).join('\n') }, ...(asked ?? pickedOf(studio))]
+  return [{ id: 'board', title: board.title, icon: 'pen-tool', text: text.filter(Boolean).join('\n') }, ...(page ? [{ id: 'page', ...page }] : []), ...(asked ?? pickedOf(studio))]
 }
 
 function pickedOf({ board, items, frames, standing = frames, sections = [] }) {

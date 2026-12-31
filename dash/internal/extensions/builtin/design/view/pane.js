@@ -2,11 +2,12 @@
 // was done to it, and the way from here to a run.
 import { rgba } from '../~kit/controls.js'
 import { html, live, nothing, typing } from '../~kit/html.js'
+import { SYSTEM } from '../doc/board.js'
 import { componentsOf } from '../doc/components.js'
 import * as css from '../doc/css.js'
-import { folded, goesAlong, mendAll, titleOf, together } from '../doc/found.js'
+import { folded, goesAlong, together } from '../doc/found.js'
 import { goalOf } from '../doc/goal.js'
-import { isStrict, looking, usersOf } from '../doc/health.js'
+import { isStrict, looking } from '../doc/health.js'
 import { nameIn } from '../doc/home.js'
 import { sheetsFor } from '../doc/links.js'
 import { shownIn } from '../doc/modes.js'
@@ -16,19 +17,18 @@ import { lasting } from '../doc/selector.js'
 import { command } from './commands.js'
 import { checkBoard, hasDark, reviewing } from './check.js'
 import { edit } from './copies.js'
+import { findings as rowsOf, lamp, mendsAll } from './findings.js'
 import { bitByBit } from './soon.js'
 import { spareView } from './spare.js'
 import { canMake, canUse, make, use } from './system.js'
 import { deleted, row, versionsOf } from './versions.js'
 
-const MOST = 40 // problems and steps shown
-const FIRST = 6 // problems shown before somebody asks for all of them
+const MOST = 40 // steps shown
 
 const count = (n, one, more) => `${n} ${n === 1 ? one : more}`
 const day = new Intl.DateTimeFormat('en-GB', { month: 'short', day: 'numeric' })
 const hour = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
 const when = (at) => (Date.now() - at < 20 * 3600_000 ? hour : day).format(at)
-const lamp = (found) => html`<fd-lamp state=${found.some((one) => one.grave) ? 'red' : found.length ? 'hollow-amber' : 'green'} label=${found.length ? `${found.length} to see to` : 'nothing to mend'}></fd-lamp>`
 // foundBy are the things that the selector of a rule finds on a frame, whatever their state.
 const foundBy = (view, selector) => {
   try {
@@ -49,7 +49,6 @@ export class Pane {
     this.shown = new Set() // the lists that show every problem, not only the first: 'check', 'system'
     this.kept = null // what there is to say of the board's design system: {said, findings, score}
     this.asked = null // whether somebody said that the board is held to its system: {board, value}
-    this.users = null // of a design system, the boards that use it: {board, list}
   }
 
   // look goes through the first frame that next names, as it is drawn, as its other scheme has it and, of a component, as each of
@@ -80,13 +79,15 @@ export class Pane {
     const said = this.saysSystem(board)
     let got = { findings: [], score: null }
     try {
-      got = yield* looking(board, { strict: this.isHeld(board), work: rgba, users: this.users?.board === board ? this.users.list : [] })
+      got = yield* looking(board, { strict: this.isHeld(board), work: rgba, users: this.usersOf(board) })
     } catch (error) {
       reportError(error)
     }
     this.kept = { said, ...got }
   }
-  saysSystem = (board) => `${board.name} ${board.turns} ${this.isHeld(board)} ${this.users?.board === board}`
+  // The boards that use a design system are asked what of it none of them does.
+  usersOf = (board) => (board.isSystem && this.studio.users.isWhole ? this.studio.users.all : [])
+  saysSystem = (board) => `${board.name} ${board.turns} ${this.isHeld(board)} ${this.usersOf(board).map((one) => `${one.name} ${one.turns}`)}`
   isHeld = (board) => isStrict(board, this.asked?.board === board ? this.asked.value : null)
 
   // sinceWhen says of what is newly found on a frame that a change on another frame made it, where that one shows the same page:
@@ -132,7 +133,6 @@ export class Pane {
       this.callOff?.()
       this.rest()
       this.readAsked(board)
-      if (board.isSystem) studio.attempt(() => this.readUsers(board))
     }
     const things = [...board.frames, ...unseen(board)]
     for (const id of checked.keys()) if (!things.some((frame) => frame.id === id)) checked.delete(id)
@@ -173,11 +173,6 @@ export class Pane {
     this.asked = { board, value }
     if (value !== null && this.studio.board === board) this.studio.draw()
   }
-  // readUsers opens the boards that use this design system, to say what of it none of them does.
-  async readUsers(board) {
-    this.users = { board, list: await usersOf(this.studio.own) }
-    if (this.studio.board === board) this.studio.draw()
-  }
   hold(board, value) {
     this.asked = { board, value }
     this.studio.draw()
@@ -216,7 +211,7 @@ export class Pane {
           <h3>Check<span class="fd-spacer"></span>${left ? html`<small class="fd-caption">${left} to go</small>` : blank ? nothing : lamp(found)}</h3>
           ${found.length ? nothing : left ? nothing : html`<p class="fd-caption">${blank ? 'As you draw, it says here what sticks out, is hard to read or leads nowhere.' : `Nothing sticks out, is hard to read or leads nowhere${hasDark(board) ? ', in the light and in the dark' : ''}.`}</p>`}
           ${this.list('check', found)}
-          ${found.length && !readOnly ? html`<div class="ways">${this.mendsAll(found)}<button type="button" class="fd-key" data-size="small" @click=${() => this.ask(found)}><fd-icon name="sparkles" size="13"></fd-icon>Have the Designer see to ${found.length === 1 ? 'it' : 'them'}</button></div>` : nothing}
+          ${found.length && !readOnly ? html`<div class="ways">${mendsAll(studio, found, this.act)}<button type="button" class="fd-key" data-size="small" @click=${() => this.ask(found)}><fd-icon name="sparkles" size="13"></fd-icon>Have the Designer see to ${found.length === 1 ? 'it' : 'them'}</button></div>` : nothing}
         </section>
         ${this.system(board, blank ? null : kept)}
         ${this.history()}
@@ -243,23 +238,23 @@ export class Pane {
   list(name, found) {
     const { studio, shown } = this
     const isAll = shown.has(name)
-    const turn = () => (isAll ? shown.delete(name) : shown.add(name), studio.draw())
-    return html`${found.slice(0, isAll ? 200 : FIRST).map((one) => this.problem(one))}
-      ${found.length > FIRST ? html`<button type="button" class="more all" aria-expanded=${isAll} @click=${turn}>${isAll ? 'Fewer' : `${found.length - FIRST} more`}</button>` : nothing}`
+    return rowsOf(found, { isAll, turn: () => (isAll ? shown.delete(name) : shown.add(name), studio.draw()), says: this.saysOf })
   }
 
-  // mendsAll is the press that sees to all of some findings that can be mended without asking, as one step.
-  mendsAll(found) {
+  // says is what there is to say of a finding beside its own words, and what a press on it does.
+  saysOf = (one) => {
     const { studio } = this
-    const can = found.filter(goesAlong)
-    if (can.length < 2) return nothing
-    const work = async () => {
-      let left = []
-      await studio.act(titleOf(can), (draft) => ({ left } = mendAll(draft, can)), { isSized: true })
-      if (left.length) studio.bridge.ui.toast({ title: `${count(left.length, 'thing', 'things')} could not be mended along with the others`, description: left[0].why, lamp: 'amber' }).catch(() => {})
+    const { mend, keys = [] } = one
+    return {
+      where: this.whereIs(one),
+      since: one.since ? this.whenIs(one.since) : '',
+      show: () => studio.attempt(() => this.show(one)),
+      mend: studio.readOnly ? null : () => studio.attempt(() => studio.act(mend.title, (draft) => mend.work(draft, keys))),
     }
-    return html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.attempt(work)}><fd-icon name="wand-sparkles" size="13"></fd-icon>Mend ${can.length === found.length ? 'all of these' : `${can.length} of these`}</button>`
   }
+
+  // act makes a step of what is mended for every size of a page.
+  act = (title, work) => this.studio.act(title, work, { isSized: true })
 
   // standing is how the board and the project's design system stand to each other, and what can be done about it: {words, key}; null
   // where there is nothing to say of it.
@@ -272,7 +267,7 @@ export class Pane {
     if (!board.system) return null
     return {
       words: 'This board uses the project’s: its tokens and components come from there, and what the board says otherwise is its own.',
-      key: html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.onsystem()}><fd-icon name="blocks" size="13"></fd-icon>Open it</button>`,
+      key: html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.onbook(SYSTEM)}><fd-icon name="blocks" size="13"></fd-icon>Open it</button>`,
     }
   }
 
@@ -287,7 +282,7 @@ export class Pane {
       ${stands ? html`<p class="fd-caption">${stands.words}</p><div class="ways">${stands.key}</div>` : nothing}
       ${kept ? html`<p class="fd-caption"><b>${score.word}.</b> ${score.text}</p>` : nothing}
       ${this.list('system', findings)}
-      ${studio.readOnly || !findings.some(goesAlong) ? nothing : html`<div class="ways">${this.mendsAll(findings)}</div>`}
+      ${studio.readOnly || !findings.some(goesAlong) ? nothing : html`<div class="ways">${mendsAll(studio, findings, this.act)}</div>`}
       ${kept && !board.isSystem ? html`<fd-switch class="only" label="Our system only" data-tip="What the system does not have is named, here and to your AI" ?checked=${live(this.isHeld(board))} ?disabled=${studio.readOnly} @change=${({ detail }) => studio.attempt(() => this.hold(board, detail.value))}></fd-switch>` : nothing}
     </section>`
   }
@@ -300,6 +295,7 @@ export class Pane {
   // show brings what was found before the person: the thing itself, in the scheme, as the variant and in the state in which it is so.
   show(one) {
     const { studio } = this
+    studio.onuncover()
     if (one.tab) studio.tab = one.tab
     if (one.scheme) studio.scheme = one.scheme
     this.pick(one)
@@ -350,16 +346,6 @@ export class Pane {
   whenIs({ title, by, frame: id }) {
     const from = this.studio.board.frame(id)
     return `New since “${title}”${from ? ` on ${from.title || from.id}` : ''}${by === 'You' ? '' : `, by ${by}`}`
-  }
-
-  problem(one) {
-    const { studio } = this
-    const { mend, since, keys = [], n = keys.length } = one
-    const where = this.whereIs(one)
-    return html`<button type="button" class="problem" @click=${() => studio.attempt(() => this.show(one))}>
-      <fd-lamp state=${one.grave ? 'red' : 'hollow-amber'} label=${one.grave ? 'to mend' : 'worth a look'}></fd-lamp>
-      <span><b>${one.title}${n > 1 ? html` <i>× ${n}</i>` : nothing}</b>${where ? html`<small>${where}</small>` : nothing}<small>${one.text}</small>${since ? html`<small class="since">${this.whenIs(since)}</small>` : nothing}</span>
-    </button>${mend && !studio.readOnly ? html`<button type="button" class="fd-key mend" data-size="small" @click=${() => studio.attempt(() => studio.act(mend.title, (draft) => mend.work(draft, keys)))}>${mend.title}</button>` : nothing}`
   }
 
   // step is one thing that was done: a press goes back to the board as it was after it.

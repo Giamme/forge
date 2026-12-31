@@ -119,7 +119,9 @@ export class Canvas {
   // ---- the frames
 
   draw() {
-    const { board, placed } = this.studio
+    const { board, placed, covered } = this.studio
+    // Under another page (book.js) nobody sees them: who measures one asks for its view, which draws it.
+    if (covered) return
     this.kept.draw(board ? placed : [], { seen: this.stage.seen(), zoom: this.stage.at.zoom, moves: !!this.resting })
     this.drawOver()
   }

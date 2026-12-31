@@ -83,6 +83,7 @@ export class Asks {
 
   // mark adds one, or goes on with that which is there: of a thing, {frame, key}, or of what a line goes around, {frame, path}.
   mark({ frame, key = null, path = null }) {
+    if (this.studio.covered) this.studio.reveal({ frame, key }) // a page lies over the canvas that it is to be on
     const had = !path && this.list.find((one) => one.frame === frame && one.key === key && !one.path)
     if (had) return this.open(had)
     if (this.list.length >= MOST) throw new Error(`Send these ${MOST} marks first`)

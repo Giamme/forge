@@ -49,7 +49,7 @@ function* unusedTokens({ board, boards }) {
   const seers = board.isSystem ? boards : [board]
   // What a system is used for only the boards that use it say; and a board that is just begun has not come to all of its tokens.
   if ((board.isSystem && boards.length < 2) || (!board.isSystem && board.frames.length < 3)) return
-  const uses = seers.map(usesOf)
+  const uses = seers.map((one) => usesOf(one))
   const isUsed = ({ name }) => uses.some((one) => one.get(name))
   const isStep = (token) => mine.some((other) => other !== token && other.kind === token.kind && stemOf(other.name) === stemOf(token.name) && isUsed(other))
   const names = mine.filter((token) => !isUsed(token) && !isStep(token)).map(({ name }) => name)
@@ -65,7 +65,7 @@ const isPlain = (token) => !/var\(/.test(token.value) && !/var\(/.test(token.dar
 function* sameTokens({ board, boards, scale }) {
   const mine = tokensHere(board).filter(isPlain)
   const isMine = ({ name }) => mine.some((token) => token.name === name)
-  const uses = (board.isSystem ? boards : [board]).map(usesOf)
+  const uses = (board.isSystem ? boards : [board]).map((one) => usesOf(one))
   const n = ({ name }) => uses.reduce((sum, one) => sum + (one.get(name) ?? 0), 0)
   const [near, twins] = [[], []]
   // Two of one row of shades or sizes are meant to be close, and a ground and the words on another one may well be one colour.
@@ -311,9 +311,10 @@ function saysScore(boards, found, values) {
 }
 
 // looking goes over the design system of a board, or of a system with the boards that use it, and yields where it may be
-// interrupted. It answers {findings, score}: each finding is {id, board, rule, title, text, grave, n, at, tab, mend}, at the places
-// it is about, {file, key, selector}, and mend a step that sees to it, {title, work(draft), takes}, where that is safe; score is
-// {word, text}. users are boards that use the system and are asked for that alone. strict holds what stands on the boards to the system, and work reads a colour that only a browser can.
+// interrupted. It answers {findings, score}: each finding is {id, board, rule, about, title, text, grave, n, at, tab, mend}, about the
+// names that it is of, at the places it is about, {file, key, selector}, and mend a step that sees to it, {title, work(draft), takes}, where that is safe; score is
+// {word, text}. users are boards that use the system and are asked for that alone. strict holds what stands on the boards to the
+// system, or answers for each whether it does, and work reads a colour that only a browser can.
 export function* looking(boards, { strict = false, work, users = [] } = {}) {
   const list = [boards].flat()
   const findings = []
@@ -321,7 +322,7 @@ export function* looking(boards, { strict = false, work, users = [] } = {}) {
   for (const board of list) {
     const values = yield* held(board, work)
     written.push(...values)
-    const at = { board, boards: [...list, ...users], values, scale: scaleOf(board, work), isHeld: strict, work }
+    const at = { board, boards: [...list, ...users], values, scale: scaleOf(board, work), isHeld: typeof strict === 'function' ? strict(board) : strict, work }
     for (const rule of RULES) {
       for (const one of rule(at)) {
         if (!one) {
@@ -329,7 +330,7 @@ export function* looking(boards, { strict = false, work, users = [] } = {}) {
           continue
         }
         const { about, grave = false, at: places = [], n = 1, tab = null, mend = null, ...rest } = one
-        findings.push({ id: idOf('system', one.rule, ...about), board: board.name, kind: 'system', grave, n, at: places, tab, ...rest, ...(mend && { mend }) })
+        findings.push({ id: idOf('system', one.rule, ...about), board: board.name, kind: 'system', about, grave, n, at: places, tab, ...rest, ...(mend && { mend }) })
       }
     }
   }
@@ -337,14 +338,13 @@ export function* looking(boards, { strict = false, work, users = [] } = {}) {
 }
 export const health = (boards, how) => whole(looking(boards, how))
 
-// usersOf opens the boards of a project that use its design system, to be asked what of it they say.
+// userOf opens a board to be asked what it says of the design system, and usersOf all of a project that use that.
+export async function userOf(bridge, name) {
+  const board = new Board(bridge, name)
+  await board.load((path) => !path.endsWith('comments.json'))
+  return board
+}
 export async function usersOf(bridge) {
   const names = (await boardsOf(bridge)).filter((one) => one.uses && !one.broken).map(({ name }) => name)
-  return Promise.all(
-    names.map(async (name) => {
-      const board = new Board(bridge, name)
-      await board.load((path) => !path.endsWith('comments.json'))
-      return board
-    }),
-  )
+  return Promise.all(names.map((name) => userOf(bridge, name)))
 }

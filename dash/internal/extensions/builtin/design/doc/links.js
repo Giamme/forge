@@ -13,21 +13,26 @@ export const systemSheets = (from) => (from.system ? ['tokens.css', SHEET].map((
 
 const isLink = (node) => node.type === 'element' && node.tag === 'link' && /stylesheet/i.test(value(node, 'rel') ?? '')
 
+// sheetIn reads a sheet by its path, {text, items}, null for none. A board has its own read already.
+const sheetIn = (draft) => (path) => {
+  if (!draft.board && draft.sheet) return draft.sheet(path)
+  const text = draft.text(path)
+  return text === null ? null : { text, items: parse(text).items }
+}
+
 // sheetsFor lists what dresses a page as a draft has it, in the order it weighs: {path, node, text, items, media}. path is
 // a linked sheet's, null for a <style> of the page's own, and node the element that links it or holds it. What a sheet imports
 // stands before it, with no element of its own and that sheet as via.
 export function sheetsFor(draft, file) {
   const page = draft.page(file)
   const list = []
-  const read = (path) => {
-    const text = draft.text(path)
-    return text === null ? null : { text, items: parse(text).items }
-  }
+  const read = sheetIn(draft)
   for (const node of walk(page.root)) {
     if (node.type !== 'element' || (node.svg && node.tag !== 'style')) continue
     const path = isLink(node) ? within(file, value(node, 'href') ?? '') : null
-    const text = node.tag === 'style' ? styleText(page, node) : path && draft.text(path)
-    if (typeof text === 'string') list.push(...withImports({ path, node, from: path ?? file, text, items: parse(text).items, media: value(node, 'media') ?? '' }, read, within))
+    const own = node.tag === 'style' ? styleText(page, node) : null
+    const sheet = own === null ? path && read(path) : { text: own, items: parse(own).items }
+    if (sheet) list.push(...withImports({ path, node, from: path ?? file, ...sheet, media: value(node, 'media') ?? '' }, read, within))
   }
   return list
 }
