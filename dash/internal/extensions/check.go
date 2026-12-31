@@ -187,6 +187,8 @@ func (r *Runs) UnmarshalJSON(data []byte) error {
 type Permissions struct {
 	Runs     Runs     `json:"runs,omitempty"`
 	Controls []string `json:"controls,omitempty"`
+	// Projects is "read" for one that may read the projects that are not picked too.
+	Projects string   `json:"projects,omitempty"`
 	Notify   bool     `json:"notify,omitempty"`
 	Terminal bool     `json:"terminal,omitempty"`
 	Programs []string `json:"programs,omitempty"`

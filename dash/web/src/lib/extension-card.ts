@@ -12,6 +12,7 @@ import { secretPlace, type Asks, type ManifestAction, type ManifestPanel } from 
 export type CardKind =
   | 'runs'
   | 'control'
+  | 'projects'
   | 'notify'
   | 'terminal'
   | 'program'
@@ -120,6 +121,7 @@ export function cardLines(asks: Asks | undefined, programs?: Record<string, stri
   for (const kind of p.controls ?? []) {
     lines.push({ key: `control:${kind}`, kind: 'control', text: `Ask to ${CONTROLS[kind] ?? kind}`, code: kind })
   }
+  if (p.projects) lines.push({ key: 'projects', kind: 'projects', text: 'Read your other projects in the app too, not only the picked one: with the actions below that change nothing, and in the folders listed here' })
   if (p.notify) lines.push({ key: 'notify', kind: 'notify', text: 'Put notifications in the bell' })
   if (p.terminal) lines.push({ key: 'terminal', kind: 'terminal', text: 'Open terminals in the app' })
   for (const program of p.programs ?? []) {

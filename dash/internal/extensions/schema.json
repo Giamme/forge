@@ -122,6 +122,7 @@
       "properties": {
         "runs": { "description": "Forge's runs, the picked project, the selection and the run events: true or \"read\" to read them, \"control\" to also ask for the commands listed in controls.", "enum": [true, false, "read", "control"] },
         "controls": { "description": "With runs: \"control\", forge's control commands the extension may ask for; each goes through the app's confirm dialog.", "type": "array", "maxItems": 16, "uniqueItems": true, "items": { "type": "string", "pattern": "^(control\\.[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*|handoff\\.note)$" } },
+        "projects": { "description": "Also the projects that are not picked: \"read\" lists them all (projects.list), and has forge.for(project) read in any of them: its actions that change nothing, the folders and the kinds of files listed here, and what it stored for that project. It changes nothing there.", "enum": ["read"] },
         "notify": { "type": "boolean" },
         "terminal": { "type": "boolean" },
         "programs": { "type": "array", "maxItems": 16, "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$" } },

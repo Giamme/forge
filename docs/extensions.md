@@ -137,7 +137,7 @@ not put it in, and says that it needs a newer one. Write the lowest that has wha
 | Version | From forge | What came with it |
 |---|---|---|
 | `1` | 0.50 | everything that is in no row below |
-| `2` | the one after 0.50 | `commit` in `ui.start_run`, the colour `--fd-chip`, and up to 96 tools in place of 32, in an extension and in one of its chats |
+| `2` | the one after 0.50 | `commit` in `ui.start_run`, the colour `--fd-chip`, the permission `projects` with `projects.list`, and up to 96 tools in place of 32, in an extension and in one of its chats |
 
 ### With TypeScript or React
 
@@ -804,6 +804,17 @@ await shop.files.update({ folder: 'notes', path: 'todo.md' }, add)
 ```
 
 What it asks still goes there for ten minutes after another project was picked, and is refused as `cancelled` later.
+
+**The projects that are not picked.** With `"projects": "read"` in its permissions an extension reads in all projects of the
+app, for what no single one of them tells:
+
+```js
+const { projects } = await forge.projects.list()
+for (const project of projects.filter((one) => !one.missing)) await forge.for(project).act('branches')
+```
+
+There it runs the actions that change nothing, reads the listed folders and kinds of files, and has what it stored for that
+project. Whatever changes something in such a project is refused as `permission`: that goes only where the user is.
 
 **Answers take their time, and come in any order.** On a busy computer each may take half a second, and git takes longer
 in a large repository than in a small one. Your page is used meanwhile, and what comes late must not undo what somebody
@@ -1473,7 +1484,8 @@ main lines are drawn, and the others when you look at a part (`A` draws them all
 | **Parts** | The folders, the files and what is in them, as a tree |
 | **Changes** | What two versions differ in: what to look at first, then each part and link that is new or gone, with its lines of code |
 | **Health** | What is worth mending: broken rules and layers, circles, packages that reach into each other's files, parts that keep changing together although nothing joins them, files that too much goes through, files nothing uses. Each says what it costs and what would mend it, and **Mend it with a run** hands it to a run, which goes on from the run that is compared. What may stay is accepted, with a reason |
-| **Flows** | How something goes through the project, played step by step on the map: the ways found in its code, and those you or your AI wrote |
+| **Flows** | How something goes through the project, played step by step on the map: the ways found in its code, those you or your AI wrote, and what an AI presented |
+| **Specs** | Where the project has an `openspec` folder: what it is to do, with the code and the tests that answer to it |
 
 **The ways through the code.** Wherever something comes in, be it an address that is asked, a page that opens, a command,
 a message or a program that starts, Flows follows it from function to function, down to the tables it reads and the
@@ -1509,18 +1521,46 @@ Letters in the code that do not show, or turn the words around them, stand there
 **Explain it** has the Architect write a note over the change, which stays with it, and **Copy as text** takes all of it
 along. With GitHub on, the menu of a comparison leads to the branch's pull request, or starts one with this text.
 
+**Several repositories as one system.** `S` puts the repositories that work together on one map, each at the branch you
+choose. A line goes from one to another where its code calls an address that the other answers, uses a package that the
+other makes, or sends a message that it takes. A call that no repository answers is the first thing under Health: each
+of the two builds and passes its tests, and only together do they fail. Changes tells what your branch in one of them does
+to the others before either is merged. Which repositories belong to it is written in `docs/architecture/system.json`, in
+the one of them that you choose, by their address on the server, so it is the same map for everybody who has them cloned.
+For this Architecture reads your other projects in the app, which it asks for on its card under Extensions.
+
+**What an AI wants to show you.** An AI can present on the map: scenes that you go through with the arrow keys, each at the
+parts it speaks of, with notes beside them. A scene can show a design that nobody has written yet. New parts and links
+are green then, and the map says already whether it breaks a rule or closes a circle. A scene may ask you something, and
+you answer it there. The AI reads the answers when it goes on.
+
+**What the tests ran.** Architecture reads the coverage reports that your own test tools leave in the project, also where
+git ignores them: lcov, Istanbul (Jest, Vitest), Cobertura, coverage.py, JaCoCo, Go, Clover and SimpleCov. It runs nothing
+itself. **By what the tests ran** among the colours shows it on the map, the code has a green or a red mark beside its line
+numbers, and a comparison lists the changed lines that no test ran. A file that changed since Architecture first saw the
+report, or whose lines the report does not fit, counts as not known, and not as covered.
+
+**What is specified.** With an [OpenSpec](https://openspec.dev) folder in the project, the tab **Specs** lists its
+requirements and the change proposals that are open. A requirement is joined with code where a scenario's name, such as
+`SHOP-ORD-001`, stands in a test or another file, where a JSON file under `openspec` lists what each requirement is about
+(`{"orders/Place an order": ["src/orders.ts"]}`), or where you or your AI said so on the map. A press on one lights its
+code. A comparison tells which places a proposal names that were changed or not, and asks of each requirement whose code
+changed whether it still holds.
+
 **In the app's own pages.** Every run has a tab **Architecture** and a section in its Run tab. A mark on its row and
 in its header says when a rule broke or a circle closed, and the bell tells you when the run ends (a switch in the
 extension's settings): a press on it opens that run on the map. A task's menu shows what that task alone did, a key over
 a diff finds the file on the map, and a finding leads to its place. A project's page shows its map and what is worth
 mending. **Attach from** in a message takes a part, with what it is for, what it uses and what uses it.
 
-**With an AI.** The Architect, in the chat beside the map, has 22 tools. It reads the parts, their functions and their
+**With an AI.** The Architect, in the chat beside the map, has 31 tools. It reads the parts, their functions and their
 links, follows a way through the code, asks who would feel a change, how the project grew and what two versions differ
-in, and looks at the map as a picture, flat or in 3D. It writes names, layers, rules and flows. What it writes shows on
+in, what the tests ran and what is specified, and looks at the map as a picture, flat or in 3D. It writes names, layers,
+rules and flows. Two of the tools are for whoever writes code: `brief` tells in one answer what to know of a place before
+changing it, and `check` holds a change against the architecture and answers PASS or FAIL. What it writes shows on
 your map at once, as one step you can take back, and the view goes along with it unless you have a hand on the map.
 Any AI you run in a terminal can have the same tools (see [Tools for your AI](#tools-for-your-ai)). The
-`forge-architecture` skill tells it to read the map before it changes code, and to see afterwards what its change did.
+`forge-architecture` skill tells it to ask for the brief before it changes code, and for the check afterwards.
 
 **To take along**: the map as a picture, as SVG or as a Mermaid diagram for a README, and all of it as Markdown.
 
@@ -1640,6 +1680,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `permissions.hosts` | list of string |  | each `^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`; at most 32 |  |
 | `permissions.notify` | boolean |  |  |  |
 | `permissions.programs` | list of string |  | each `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`; at most 16 |  |
+| `permissions.projects` | one of the values |  | `read` | Also the projects that are not picked: "read" lists them all (projects.list), and has forge.for(project) read in any of them: its actions that change nothing, the folders and the kinds of files listed here, and what it stored for that project. It changes nothing there. |
 | `permissions.runs` | one of the values |  | `true`, `false`, `read`, `control` | Forge's runs, the picked project, the selection and the run events: true or "read" to read them, "control" to also ask for the commands listed in controls. |
 | `permissions.terminal` | boolean |  |  |  |
 | `capabilities` | list |  | each `wasm`, `workers`, `threads`, `fullscreen`, `pointer-lock`, `clipboard`, `large-files`, `own-files`, `sound`; at most 9 | What its frames may use beyond drawing. WebGL, canvas and WebGPU need nothing. wasm compiles WebAssembly; workers starts background threads from its own files (forge.worker); threads lets them share memory, which WebAssembly on several cores of the processor needs, in Chrome and Edge; fullscreen and pointer-lock let a view take the screen or hold the pointer; clipboard lets a page write to it on a click or key, and has the app's own Paste in its menus, which gives the text: no page reads the clipboard by itself; large-files lifts the 2 MB limit of files.* to 512 MB; own-files keeps up to 2 GB of files of its own on this computer, no project's, in the folder ~own of files.*; sound lets a page be heard with no click in it, also the background page. |
@@ -1764,6 +1805,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `runs.get` | runs | the page | One run with its tasks: {run}. The parts of a task that was split are in its decomposition.tasks. Wherever else a task is named, a part is by its path: cart/cart-code |
 | `runs.follow` | runs | the page | runs.changed for the list, or for one run with {run}; {on: false} stops it |
 | `project.get` | runs | the page | The picked project, or for a tab with a scope that of its page or run: {id, name, root}, with missing: true while its folder is not there; null when there is none. A page that asks while it is missing has the app look again: project.changed says when the folder is back |
+| `projects.list` | projects | the page | All projects of the app, the picked one among them: {projects: [{id, name, root}]}, each with missing: true while its folder is not there. forge.for(project) reads in any of them, and changes nothing in one that is not picked |
 | `selection.get` | runs | the page | The picked run and task |
 | `selection.pick` | runs | the page | Picks a run, and a task in it, for the user who just did in the extension: {run, task} |
 | `scope.get` | runs | the page | What a tab with a scope is about: {scope: 'project', project: {id, name, root}} on a project page, {scope: 'run', run} on a run page; {scope: null} for a panel without one |
