@@ -5,6 +5,7 @@ import { MATERIAL } from '../doc/looks.js'
 import { determinant, round } from '../geo/vec.js'
 import { BufferAttribute, BufferGeometry, GLTFLoader, MeshoptDecoder, Texture, Vector3 } from '../vendor/three.js'
 import { Aside } from './aside.js'
+import { boned, fleshOf, placedAs } from './flesh.js'
 import { dressed } from './mtl.js'
 import { readObj } from './obj.js'
 import { gathered, kindOfFile, opened } from './pack.js'
@@ -81,11 +82,11 @@ export class Shelf {
   }
 
   // load is a file, or one part of it, as a mesh: see meshOf.
-  async load(path, part = null, alone = false) {
+  async load(path, part = null, alone = false, flesh = null) {
     const file = await this.open(path)
     file.meshes ??= new Map()
-    const key = `${alone ? 'alone' : 'whole'} ${part ?? ''}`
-    if (!file.meshes.has(key)) file.meshes.set(key, meshOf(file, part, alone))
+    const key = `${alone ? 'alone' : 'whole'} ${flesh ? `${flesh.skin} ${flesh.forms}` : ''} ${part ?? ''}`
+    if (!file.meshes.has(key)) file.meshes.set(key, meshOf(file, part, alone, flesh))
     return file.meshes.get(key)
   }
 }
@@ -154,6 +155,7 @@ async function gltfOf(doc, aside, left) {
     // A node without a name goes by that of its mesh.
     else one.userData.name ??= json.meshes?.[meshes]?.name ?? ''
   }
+  boned(gltf.scene)
   return { three: whole(gltf.scene), images: await imagesOf(gltf.parser), clips: gltf.animations, shares, left }
 }
 
@@ -195,13 +197,15 @@ function unread(path, error) {
 async function imagesOf(parser) {
   const { json } = parser
   const images = new Map()
+  const read = new Map() // one that several textures show is one
   for (const [texture, { textures } = {}] of parser.associations) {
     if (textures === undefined || !texture.isTexture) continue
     const { source, extensions } = json.textures[textures]
     const at = source ?? extensions?.EXT_texture_webp?.source
     const image = json.images?.[at]
     if (!image) continue
-    images.set(texture, { name: image.name || `picture ${at + 1}`, mime: image.mimeType, bytes: new Uint8Array(await parser.getDependency('bufferView', image.bufferView)) })
+    if (!read.has(at)) read.set(at, { name: image.name || `picture ${at + 1}`, mime: image.mimeType, bytes: new Uint8Array(await parser.getDependency('bufferView', image.bufferView)) })
+    images.set(texture, read.get(at))
   }
   return images
 }
@@ -246,8 +250,9 @@ export const partsOf = (file) =>
 
 // meshOf makes one mesh of a file, or of a part of it, in its own place: { positions, normals, uvs, index, runs, looks,
 // open, parts, note }. alone leaves out the parts that lie in it. looks are its materials by name, as doc/looks.js has them;
-// `three` in one is how three.js draws it. parts are the names of all parts of the file.
-export function meshOf(file, part = null, alone = false) {
+// `three` in one is how three.js draws it. parts are the names of all parts of the file. flesh asks for what bends it, which
+// comes in a field of that name (flesh.js).
+export function meshOf(file, part = null, alone = false, flesh = null) {
   file.parts ??= partsOf(file)
   let root = file.three
   if (part) {
@@ -271,7 +276,7 @@ export function meshOf(file, part = null, alone = false) {
       }
       count += geometry.attributes.position.count
       lost += one.geometry.userData.lost ?? 0
-      found.push({ geometry, matrix: back ? one.matrixWorld.clone().premultiply(back) : one.matrixWorld, materials: [one.material].flat() })
+      found.push({ mesh: one, held: one.userData, ...placedAs(one, geometry, back, flesh), materials: [one.material].flat() })
     }
     one.children.forEach(go)
   }
@@ -329,6 +334,7 @@ export function meshOf(file, part = null, alone = false) {
     }
     base += position.count
   }
+  const { marks, tags, crease } = heldIn(found, count)
   const index = new Uint32Array([...byLook.values()].flat().reduce((sum, list) => sum + list.length, 0))
   if (lost && !index.length) throw new Error('its corners are no numbers: there is nothing to draw')
   const runs = []
@@ -341,49 +347,91 @@ export function meshOf(file, part = null, alone = false) {
     }
     runs.push({ start: from, count: start - from, material })
   }
-  return { positions, normals, uvs, index, runs, looks, ...(colours ? { colours } : {}), open: Object.values(looks).some((look) => look.both), parts: file.parts.map((one) => one.name), ...(lost ? { note: `${lost.toLocaleString('en')} of its triangles ${lost === 1 ? 'is' : 'are'} left out: they have corners that are no numbers` } : {}) }
+  return { positions, normals, uvs, index, runs, looks, ...(colours ? { colours } : {}), ...(marks ? { marks } : {}), ...(tags && !lost ? { tags } : {}), ...(crease === undefined ? {} : { crease }), ...(flesh ? { flesh: fleshOf(found, count, flesh) } : {}), open: Object.values(looks).some((look) => look.both), parts: file.parts.map((one) => one.name), ...(lost ? { note: `${lost.toLocaleString('en')} of its triangles ${lost === 1 ? 'is' : 'are'} left out: they have corners that are no numbers` } : {}) }
 }
 
-// paintOf is what bodies of a file are made of, as a material of a scene: { name, look }. Or null: for several, for colours
-// at their corners, and for one that has more to it than doc/looks.js can say, such as a picture.
+// heldIn is what a body that was frozen (out/glb.js) says of its points and faces: { marks, tags, crease }, where all that was
+// found is that one.
+function heldIn(found, count) {
+  const { marks, tags, crease, triangles } = found[0].held
+  if (!Array.isArray(marks) || !triangles || found.some(({ held }) => held.triangles !== triangles)) return {}
+  if (found.reduce((sum, { geometry }) => sum + (geometry.index?.count ?? geometry.attributes.position.count) / 3, 0) !== triangles) return {}
+  const own = {}
+  marks.forEach((name, i) => {
+    own[name] = new Float32Array(count)
+    let base = 0
+    for (const { geometry: { attributes } } of found) {
+      const values = attributes[`_mark_${i}`]
+      for (let k = 0; values && k < values.count; k++) own[name][base + k] = values.getX(k)
+      base += attributes.position.count
+    }
+  })
+  return { ...(marks.length ? { marks: own } : {}), ...(tags && Object.keys(tags).length ? { tags } : {}), ...(typeof crease === 'number' ? { crease } : {}) }
+}
+
+// paintOf is what bodies of a file are made of, as a material of a scene: { name, look, pictures }, pictures being those that
+// belong in it, by the field that takes each. Or null: for several, for colours at their corners, and for one that has more
+// to it than doc/looks.js can say.
 export function paintOf(file, meshes) {
   const [material, ...others] = new Set(meshes.flatMap((mesh) => mesh.material))
   if (!material || others.length || meshes.some(({ geometry }) => geometry.attributes.color)) return null
   file.paints ??= new Map()
-  if (!file.paints.has(material)) file.paints.set(material, saidOf(material))
-  const look = file.paints.get(material)
+  if (!file.paints.has(material)) file.paints.set(material, saidOf(material, file.images))
+  const said = file.paints.get(material)
   const name = material.name?.trim() || 'Material'
   // Model writes what is made of nothing as Plain: it is made of nothing again.
-  return look && (name !== 'Plain' || Object.keys(look).length) ? { name, look } : null
+  return said && (name !== 'Plain' || Object.keys(said.look).length || said.pictures) ? { name, ...said } : null
 }
 
 // What three.js knows of a surface and we have no word for has to be as it is anyway.
-const UNSAID = { iridescence: 0, anisotropy: 0, dispersion: 0, retroreflectivity: 0, specularIntensity: 1, attenuationDistance: Infinity }
-const NEARLY = 0.05 // that much more or less gloss on varnish or cloth nobody sees
+const UNSAID = { retroreflectivity: 0 }
+const SLOTS = { map: 'map', normalMap: 'normalMap', roughnessMap: 'roughnessMap', metalnessMap: 'metalnessMap', aoMap: 'occlusionMap', emissiveMap: 'emissiveMap' } // what three.js calls a picture, and we
+const REPEATS = 1000 // how three.js says that a picture goes on beside itself
 
-// saidOf is a material of three.js in the fields of doc/looks.js that are not as they are anyway, or null where they do
-// not say all of it. world.js draws it from them as it draws the material itself.
-function saidOf(material) {
-  if (Object.values(material).some((value) => value?.isTexture) || material.alphaTest > material.opacity) return null
-  const { three, both: _, map: __, ...look } = lookOf(material, new Map())
-  if (three?.isMeshPhysicalMaterial) {
-    if (Object.entries(UNSAID).some(([key, of]) => (three[key] ?? of) !== of) || three.specularColor.getHex() !== 0xffffff) return null
-    if (three.clearcoat && Math.abs(three.clearcoatRoughness - 0.08) > NEARLY) return null
-    if (three.sheen) {
-      // Ours is a part of a lighter kind of its colour.
-      const rim = three.color.clone().multiplyScalar(0.6).addScalar(0.3)
-      const parts = ['r', 'g', 'b'].map((c) => (three.sheenColor[c] * three.sheen) / rim[c])
-      if (Math.max(...parts) - Math.min(...parts) > 0.01 || (parts[0] && Math.abs(three.sheenRoughness - 0.5) > NEARLY)) return null
+// saidOf is a material of three.js in the fields of doc/looks.js that are not as they are anyway: { look, pictures }, or
+// null where they do not say all of it. world.js draws it from them as it draws the material itself.
+function saidOf(material, images) {
+  const textures = Object.entries(material).filter(([, value]) => value?.isTexture)
+  if (material.alphaTest > material.opacity) return null
+  if (textures.some(([slot, one]) => !SLOTS[slot] || !images.has(one) || !PICTURES[images.get(one).mime] || one.wrapS !== REPEATS || one.wrapT !== REPEATS || one.channel)) return null
+  // Where it is clear a picture says it, but not that it is so by halves.
+  if (material.transparent && material.map && !material.alphaTest && !(material.opacity < 1)) return null
+  if (new Set(textures.map(([, one]) => JSON.stringify(laidOf(one)))).size > 1) return null
+  const { three, both: _, map: __, maps: ___, own: ____, ...look } = lookOf(material, images)
+  if (three && Object.entries(UNSAID).some(([key, of]) => (three[key] ?? of) !== of)) return null
+  if (three?.iridescence && Math.abs((three.iridescenceIOR ?? 1.3) - 1.3) > 0.01) return null
+  if (look.sheen) {
+    // Ours is a part of a lighter kind of its colour, unless it says one.
+    const rim = material.color.clone().multiplyScalar(0.6).addScalar(0.3)
+    const parts = ['r', 'g', 'b'].map((c) => (three.sheenColor[c] * three.sheen) / rim[c])
+    if (Math.max(...parts) - Math.min(...parts) < 0.01 && parts[1] <= 1) {
       look.sheen = parts[1]
+      delete look.sheenColor
     }
   }
   const out = {}
   for (const [key, { kind, of, min = 0, max = kind === 'part' ? 1 : Infinity }] of Object.entries(MATERIAL)) {
     const value = typeof look[key] === 'number' ? round(look[key], 4) : look[key]
     if (typeof value === 'number' && !(value >= min && value <= max)) return null
-    if (value !== undefined && value !== of) out[key] = value
+    if (value !== undefined && JSON.stringify(value) !== JSON.stringify(of)) out[key] = value
   }
-  return out
+  if (material.map && out.color === '#ffffff') delete out.color // as it is with a picture
+  if (material.emissiveMap && out.emissive === '#ffffff') delete out.emissive
+  return { look: out, ...(textures.length ? { pictures: Object.fromEntries(textures.map(([slot, one]) => [SLOTS[slot], images.get(one)])) } : {}) }
+}
+
+// PICTURES are the kinds of pictures that a material takes from the project, by what a file calls them.
+export const PICTURES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }
+
+// laidOf is how a picture of a file lies on a body: { repeat, offset, turn }, only what is not so anyway. Those of a file
+// begin at the top, and ours at the foot.
+function laidOf(texture) {
+  return (texture.userData.laid ??= (() => {
+    const { repeat, offset, rotation } = texture
+    const turn = -rotation
+    const at = [offset.x - Math.sin(turn) * repeat.y, 1 - Math.cos(turn) * repeat.y - offset.y].map((n) => round(n, 5) || 0)
+    return { ...(repeat.x === 1 && repeat.y === 1 ? {} : { repeat: [round(repeat.x, 5), round(repeat.y, 5)] }), ...(at.some((n) => n) ? { offset: at } : {}), ...(turn ? { turn: round((turn * 180) / Math.PI, 3) } : {}) }
+  })())
 }
 
 // lookOf is a material of three.js as ours: its numbers, and its pictures as they came.
@@ -401,9 +449,19 @@ function lookOf(material, images) {
     ior: material.ior ?? 1.5,
     thickness: material.thickness ?? 0,
     clearcoat: material.clearcoat ?? 0,
-    sheen: material.sheen ?? 0,
+    ...(material.clearcoat ? { clearcoatRoughness: material.clearcoatRoughness } : {}),
+    ...(material.sheen && material.sheenColor.getHex() ? { sheen: material.sheen, sheenColor: hexOf(material.sheenColor.getHex()), sheenRoughness: material.sheenRoughness } : { sheen: 0 }),
+    ...(material.isMeshPhysicalMaterial ? { specularIntensity: material.specularIntensity, specularColor: hexOf(material.specularColor.getHex()) } : {}),
+    ...(material.iridescence ? { iridescence: material.iridescence, iridescenceThickness: material.iridescenceThicknessMaximum } : {}),
+    ...(material.anisotropy ? { anisotropy: material.anisotropy, anisotropyRotation: (material.anisotropyRotation * 180) / Math.PI } : {}),
+    ...(material.attenuationDistance && material.attenuationDistance !== Infinity ? { attenuationDistance: material.attenuationDistance, attenuationColor: hexOf(material.attenuationColor.getHex()) } : {}),
+    ...(material.dispersion ? { dispersion: material.dispersion } : {}),
+    ...(material.alphaTest ? { cutout: material.alphaTest } : {}),
+    ...(material.normalMap && material.normalScale.x !== 1 ? { normalScale: material.normalScale.x } : {}),
+    ...laidOf([material.map, material.normalMap, material.roughnessMap, material.emissiveMap].find(Boolean) ?? { userData: { laid: {} } }),
     map: picture(material.map) ?? null,
     both: material.side === 2,
+    ...(material.userData.own === true ? { own: true } : {}), // see frozenOf in out/glb.js
   }
   const others = { normal: picture(material.normalMap), rough: picture(material.roughnessMap ?? material.metalnessMap), shade: picture(material.aoMap), glow: picture(material.emissiveMap) }
   if (Object.values(others).some(Boolean)) look.maps = Object.fromEntries(Object.entries(others).filter(([, one]) => one))
@@ -413,6 +471,7 @@ function lookOf(material, images) {
     for (const map of [material.map, material.normalMap, material.roughnessMap, material.metalnessMap, material.aoMap, material.emissiveMap]) {
       if (!map || map.userData.turned) continue
       map.userData.turned = true
+      map.anisotropy = 8 // so that it stays sharp where it is seen from the side
       map.offset.x += map.repeat.x * Math.sin(map.rotation)
       map.offset.y += map.repeat.y * Math.cos(map.rotation)
       map.repeat.y *= -1

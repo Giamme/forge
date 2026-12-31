@@ -92,7 +92,7 @@ func TestNewWritesAnAppThatPassesTheCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	slices.Sort(files)
-	if !reflect.DeepEqual(files, []string{"README.md", "agents/writer.md", "background.html", "background.js", "forge-extension.json", "index.html", "main.js", "notes.js", "skills/writing/SKILL.md", "style.css"}) {
+	if !reflect.DeepEqual(files, []string{"README.md", "agents/writer.md", "background.html", "background.js", "forge-extension.json", "index.html", "main.js", "notes.js", "skills/tom-s-b-notes-b/SKILL.md", "skills/writing/SKILL.md", "style.css"}) {
 		t.Fatalf("files %v", files)
 	}
 	m, problems := Check(os.DirFS(to), to)

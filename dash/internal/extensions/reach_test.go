@@ -96,6 +96,7 @@ func TestAnUpdateThatReachesFurtherAsksAgain(t *testing.T) {
 		"calls": [{"method": "GET", "path": "/api/tags"}, {"method": "POST", "path": "/api/pull", "changes": true}]}], "background"`).Replace(good)
 	for what, change := range map[string][2]string{
 		"the runs":              {`"runs": true`, `"runs": "control", "controls": ["control.answer"]`},
+		"the other projects":    {`"notify": true`, `"notify": true, "projects": "read"`},
 		"a terminal":            {`"notify": true`, `"notify": true, "terminal": true`},
 		"a program":             {`"programs": ["gh"]`, `"programs": ["gh", "git"]`},
 		"a host":                {`"uploads.github.com"], "folders"`, `"uploads.github.com", "example.com"], "folders"`},

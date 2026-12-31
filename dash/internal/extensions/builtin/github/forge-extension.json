@@ -1210,6 +1210,7 @@
       "fields": { "noun": "pr for a pull request, issue for an issue", "number": "Its number" }
     }
   },
+  "skills": ["skills/forge-github"],
   "agents": {
     "maintainer": {
       "title": "Maintainer",

@@ -92,6 +92,8 @@ export interface FrameEnv {
   projectRoot?: () => string
   // projectAt is the project with that root folder, for a call that works in another than the picked one.
   projectAt?: (root: string) => FrameProject | null
+  // projects are all that the app knows; undefined until it has read them.
+  projects?: () => FrameProject[] | undefined
   // lookAgain has forge look again whether the projects' folders are there, and ends when that is known; onProject tells
   // what changed.
   lookAgain?: () => Promise<unknown>
@@ -373,6 +375,11 @@ export function frameMethods(env: FrameEnv): PageMethods {
       )
       if (env.project()?.missing) void env.lookAgain?.() // its folder may be back
       return env.project()
+    },
+
+    'projects.list': async () => {
+      if (!env.projects?.()) await env.lookAgain?.()
+      return { projects: env.projects?.() ?? [] }
     },
 
     'selection.get': (_params, call) => {

@@ -11,6 +11,7 @@ const PARTS = ['bin', 'mtl', 'png', 'jpg', 'jpeg', 'webp'] // what lies beside t
 const FULL = 2000 // entries the app lists at once
 const MOMENT = 400 // ms that the project's .glb files get to say of which model they are, before the rest goes on
 
+export const SHELF = 'shelf'
 export const baseOf = (path) => path.slice(path.lastIndexOf('/') + 1)
 export const folderOf = (path) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '')
 export const stemOf = (path) => baseOf(path).replace(/\.[^.]+$/, '')
@@ -35,6 +36,12 @@ export function placeOf(said) {
   if (path.split('/').some((one) => one === '..' || !one)) throw new Error(`${said} is not in the project.`)
   return path
 }
+
+// isBaked says whether a file was made of a model as a piece of it, and lies in its folder: the frozen body of an object
+// (ai/paint.js), or a .glb beside pictures for a program (out/textures.js).
+export const BAKED = 'baked'
+export const TEXTURES = 'textures'
+const isBaked = (path) => path.startsWith(`${FOLDER}/`) && [BAKED, TEXTURES].includes(path.split('/')[2])
 
 // modelsIn are the models among files of models/, the last one first.
 const modelsIn = (files) =>
@@ -159,15 +166,15 @@ export class Library {
     return !!scene && scene !== stampOf(text)
   }
 
-  // others are the 3D files that no model of this project made.
+  // others are the 3D files that no model of this project made. What a part of one was baked to is a piece of that model.
   get others() {
-    return this.files.filter((one) => !this.madeOf(one))
+    return this.files.filter((one) => !this.madeOf(one) && !isBaked(one.path))
   }
 
   // freshPath is a folder for a new model that is not there yet, nor taken.
   freshPath(name, taken = () => false) {
     const slug = slugOf(name) || 'model'
-    const used = new Set(this.models.map((one) => one.name))
+    const used = new Set([...this.models.map((one) => one.name), SHELF]) // which holds what is no model (paint/shelf.js)
     let own = slug
     for (let i = 2; used.has(own) || taken(`${FOLDER}/${own}`); i++) own = `${slug}-${i}`
     return `${FOLDER}/${own}`

@@ -52,7 +52,9 @@ commands:
                      --template app: an app of its own, with a page, a document in the project, an AI
                      beside it and tools for it
   ext check PATH…    check extensions as the app does: problems (exit 5), and warnings from their
-                     pages' code (a method whose permission is not asked for, a permission not used);
+                     pages' code (a method whose permission is not asked for, a permission not used)
+                     and their skills (tools and no skill, or one that names a tool or a field which
+                     is not there);
                      --live: also load its pages in the running app and report what they met (exit 4
                      when it could not)
   ext dev PATH       load the folder in the running app, reload its panels on every save and print what
@@ -69,7 +71,8 @@ commands:
                      for more than before is off until its card is accepted again
   ext list           the extensions, their state and key (--project DIR: with that project's own)
   ext enable ID      turn an allowed extension on again; ext disable ID turns it off (ID or key)
-  ext rm ID          delete an extension of the extensions folder, and its consent
+  ext rm ID          delete an extension of the extensions folder, its consent, and the skill it brought
+                     for your agents, unless you changed that
   ext models         the models that the extensions that are on bring, and what of each is here; you
                      get and delete them in the app
   ext tools          the tools the extensions that are on offer AIs in this project (--project DIR)

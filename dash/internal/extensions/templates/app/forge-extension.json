@@ -64,6 +64,7 @@
       "changes": "document"
     }
   },
+  "skills": ["skills/__ID__"],
   "agents": {
     "writer": {
       "title": "Writer",

@@ -1,7 +1,8 @@
 // take.js: objects as somebody wrote them, a person's clipboard or an AI, taken into a scene: with the materials and the
 // movements they bring, under names that the scene does not have yet.
 import { alike } from './fields.js'
-import { Cannot, addClip, insert, made, renamed, track, withLook } from './edit.js'
+import { Cannot, addClip, adopted, insert, made, renamed, track, withLook } from './edit.js'
+import { named } from './refs.js'
 import { cleanName, freshName, namesOf, readLook, readObject, walk } from './scene.js'
 
 const isPlain = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -88,7 +89,18 @@ export function take(scene, { objects, materials = {}, clips = {} }, { where = {
   const used = new Set()
   const read = objects.map((raw) => readObject(dressed(raw), { used, say, strict })).filter(Boolean)
   if (strict && wrong.length) throw new Cannot(told(wrong))
-  const fresh = renamed(out, read.map(seat))
+  const clad = (object) => {
+    let next = object
+    attempt(object.name, () => {
+      const own = adopted(out, named(object, (what, one) => (what === 'material' ? (looks.get(one) ?? one) : one)))
+      out = own.scene
+      next = own.object
+    })
+    return next.children ? { ...next, children: next.children.map(clad) } : next
+  }
+  const inside = read.map(clad)
+  if (strict && wrong.length) throw new Cannot(told(wrong))
+  const fresh = renamed(out, inside.map(seat))
   out = insert(out, fresh.objects, where)
   const there = namesOf(out)
   const lost = []

@@ -5,14 +5,16 @@ import { html, live, nothing, render, repeat } from '../~kit/html.js'
 import { EASES } from '../anim/ease.js'
 import { valueAt } from '../anim/clip.js'
 import { removeClip, renameClip, setKey, setLength, track, withClip } from '../doc/edit.js'
-import { TRACKS, walk } from '../doc/scene.js'
+import { formOf, tracksIn, walk } from '../doc/scene.js'
 import { clamp, round } from '../geo/vec.js'
 import { command, copyClip, fitLength, newClip, removeKeys } from './commands.js'
 import { motionsMenu } from './menu.js'
 import { number } from './fields.js'
 
 const REPLAYS = { loop: { title: 'Again and again', icon: 'repeat' }, once: { title: 'Once', icon: 'once' }, swing: { title: 'There and back', icon: 'swing' } }
-const FIELDS = { position: 'Place', rotation: 'Turn', scale: 'Size' }
+const FIELDS = { position: 'Place', rotation: 'Turn', scale: 'Size', reach: 'Reach', aim: 'Aim' }
+const labelOf = (field) => FIELDS[field] ?? formOf(field) ?? field
+const listOf = (value) => [value].flat() // how much there is of a form is one number
 const STEP = 0.05 // seconds a key snaps to
 
 const same = (a, b) => a.name === b.name && a.field === b.field && Math.abs(a.time - b.time) < 5e-4
@@ -165,7 +167,7 @@ export class Timeline {
     const out = []
     walk(studio.scene, ({ name }) => {
       const tracks = clip.tracks[name]
-      if (tracks) for (const field of Object.keys(TRACKS)) if (tracks[field]) out.push({ name, field, keys: tracks[field], first: out.at(-1)?.name !== name })
+      if (tracks) for (const field of tracksIn(tracks)) out.push({ name, field, keys: tracks[field], first: out.at(-1)?.name !== name })
     })
     return out
   }
@@ -191,12 +193,12 @@ export class Timeline {
     const { studio } = this
     const picked = studio.picked.includes(name)
     return html`<div class="track" ?data-picked=${picked} ?data-first=${first}>
-      <button type="button" class="who" title=${`${name}: ${FIELDS[field]}`} @click=${(event) => studio.pick([name], { add: event.shiftKey })}><span>${first ? name : ''}</span><small>${FIELDS[field]}</small></button>
+      <button type="button" class="who" title=${`${name}: ${labelOf(field)}`} @click=${(event) => studio.pick([name], { add: event.shiftKey })}><span>${first ? name : ''}</span><small>${labelOf(field)}</small></button>
       <div class="keys-row" @dblclick=${(event) => this.make(event, name, field)}>
         ${keys.slice(0, -1).map((key, i) => html`<i class="span" ?data-still=${JSON.stringify(key[1]) === JSON.stringify(keys[i + 1][1])} style=${`left: ${this.part(key[0])}; right: ${(100 - (keys[i + 1][0] / this.clip.length) * 100).toFixed(3)}%`}></i>`)}
         ${keys.map((key) => {
           const one = { name, field, time: key[0] }
-          return html`<button type="button" class="key" data-ease=${typeof key[2] === 'string' ? key[2] : nothing} aria-pressed=${studio.keys.some((other) => same(other, one))} aria-label=${`${name}, ${FIELDS[field].toLowerCase()} at ${clock(key[0])} seconds: ${key[1].map((n) => round(n, 2)).join(', ')}`} style=${`left: ${this.part(key[0])}`} @pointerdown=${(event) => this.hold(event, one)} @focus=${() => this.focus(one)} @keydown=${(event) => this.press(event, one)}></button>`
+          return html`<button type="button" class="key" data-ease=${typeof key[2] === 'string' ? key[2] : nothing} aria-pressed=${studio.keys.some((other) => same(other, one))} aria-label=${`${name}, ${labelOf(field).toLowerCase()} at ${clock(key[0])} seconds: ${listOf(key[1]).map((n) => round(n, 2)).join(', ')}`} style=${`left: ${this.part(key[0])}`} @pointerdown=${(event) => this.hold(event, one)} @focus=${() => this.focus(one)} @keydown=${(event) => this.press(event, one)}></button>`
         })}
       </div>
     </div>`
@@ -326,7 +328,8 @@ export class Timeline {
     if (this.studio.readOnly || event.target.closest('.key')) return
     const { studio } = this
     const time = round(round(this.timeAt(event, event.currentTarget) / STEP, 0) * STEP, 3)
-    const value = valueAt(this.clip.tracks[name][field], time, field === 'rotation').map((n) => round(n, 4))
+    const now = valueAt(this.clip.tracks[name][field], time, field === 'rotation')
+    const value = Array.isArray(now) ? now.map((n) => round(n, 4)) : round(now, 4)
     studio.keys = [{ name, field, time }]
     studio.attempt(() => studio.commit(setKey(studio.doc.scene, studio.clip, name, field, time, value), `Set a key: ${name}`))
     studio.seek(time)

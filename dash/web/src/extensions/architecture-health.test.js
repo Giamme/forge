@@ -140,7 +140,7 @@ describe('other findings', () => {
     expect(found(atlas)).toEqual([])
   })
   it('have a title for each kind and level', () => {
-    expect(Object.keys(KIND_TITLES)).toHaveLength(11)
+    expect(Object.keys(KIND_TITLES)).toHaveLength(13)
     expect(LEVEL_TITLES.high).toBe('Mend these first')
   })
 })

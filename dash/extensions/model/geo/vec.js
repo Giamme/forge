@@ -10,6 +10,9 @@ export const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k]
 export const times = (a, b) => [a[0] * b[0], a[1] * b[1], a[2] * b[2]]
 export const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 export const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+// tripleOf is a · (b x c), six times what the body between these three and nothing holds: less than nothing where they go
+// round clockwise as seen from outside.
+export const tripleOf = (a, b, c) => a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0])
 export const length = (a) => Math.hypot(a[0], a[1], a[2])
 export const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 export const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
@@ -20,6 +23,19 @@ export function unit(a, other = [0, 1, 0]) {
   const size = length(a)
   return size > 1e-12 ? [a[0] / size, a[1] / size, a[2] / size] : other
 }
+
+// ---- in a plane ----------------------------------------------------------------------------------------------
+
+// These take places of a plane, [x, y] with y going up.
+export const distance2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1])
+export const halfway = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+
+// leftOf is above 0 where c lies on the left of the line from a to b, and below on its right: twice the area of the three,
+// which is how far c is from the line times how long that is.
+export const leftOf = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+// areaWithin is what an outline holds, less than nothing for one that goes clockwise.
+export const areaWithin = (flat) => flat.reduce((sum, [x, y], i) => sum + x * flat[(i + 1) % flat.length][1] - flat[(i + 1) % flat.length][0] * y, 0) / 2
 
 // ---- turns ---------------------------------------------------------------------------------------------------
 

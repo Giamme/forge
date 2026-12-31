@@ -35,6 +35,7 @@ export interface BrokerAnswer {
 export interface CallScope {
   project: string // the project's root
   reads?: boolean // an AI's call of a tool that only reads: no file of the project is changed for its answer
+  other?: boolean // a project that is not picked, which the extension may read in (the permission projects) and nothing else
 }
 
 // What a page method gets besides its parameters.
@@ -112,6 +113,8 @@ function carriedBy(method: string, params: Params): string | undefined {
   if (method === 'ui.save' && typeof params.text === 'string') return 'text'
   return name !== undefined && isBytes(params[name]) ? name : undefined
 }
+
+const ONLY_READS = 'changes something in a project that is not the picked one: there an extension only reads'
 
 // buffersOf are the bytes that a message to the frame hands over: it needs no copy of what the page keeps nothing of.
 function buffersOf(value: unknown): ArrayBuffer[] {
@@ -383,8 +386,8 @@ export class BridgeHost {
   private async run(id: string | number, method: string, params: Params, signal: AbortSignal, scope?: CallScope): Promise<unknown> {
     const def = methodDef(method)
     const own = this.left?.methods[method] ?? this.options.methods[method]
-    if (scope?.reads && def?.changes && params.folder !== '~own') {
-      const why = `${method} from a tool that only reads: the manifest says "changes": "document" of one that changes files`
+    if ((scope?.reads || scope?.other) && def?.changes && params.folder !== '~own') {
+      const why = scope.other ? `${method} ${ONLY_READS}` : `${method} from a tool that only reads: the manifest says "changes": "document" of one that changes files`
       this.options.report(method, 'permission', why)
       throw new BridgeError('permission', why)
     }
@@ -400,6 +403,12 @@ export class BridgeHost {
       if (answer.error?.off) return new Promise<never>(() => {})
       if (answer.error) throw new BridgeError(answer.error.kind in ERRORS ? answer.error.kind : 'unavailable', answer.error.message)
       if (!answer.page) return answer.result
+      // The broker ran an action that reads itself: this one changes something.
+      if (scope?.other && method === 'act') {
+        const why = `act ${JSON.stringify(params.name)} ${ONLY_READS}`
+        this.options.report(method, 'permission', why)
+        throw new BridgeError('permission', why)
+      }
     }
     if (!own) throw new BridgeError('unavailable', `${method} comes with a later version of the app`)
     return await own(params, {

@@ -24,7 +24,7 @@ the page of the pieces in the app's own panels: a run's frames, a project's boar
 the check with no app: `forge dash board check --full` serves it with the board's files to a browser that it starts
 (`dash/internal/boards/bench.go`), `doc/folder.js` answers there in place of the app's bridge, and `inAll` of `ai/review.js`
 gives what the pane would show as plain data. `wear.js` has a page that `shot` draws wear the dark, or a mode.
-`agents/` and `skills/` are the Designer's.
+`agents/` and `skills/` are the Designer's; `skills/forge-design-board` is for an AI in a terminal.
 
 Four rules hold it together:
 

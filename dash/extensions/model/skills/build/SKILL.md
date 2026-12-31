@@ -29,7 +29,8 @@ You cannot see while you write, so build a model that is right by its numbers, t
 | a cable, a handle, a branch, a tail, a spring | `tube` through points, with a `radius` for each when it thins out |
 | a stone, a treetop, a gem, a cloud | `icosphere`, `flat: true`, with `noise` |
 | a limb, a pill, a cushion's edge | `capsule` |
-| anything else with corners | `mesh`: a rough cage of few faces, then `subdivide` |
+| anything else with corners | `mesh`: a rough cage of few faces, then `subdivide`; or a `box` that is cut and bevelled (skill `model-form`) |
+| a creature, a face, hair, a shoe, a helmet, a case with panels | a body that is worked on by hand: skill `model-form` |
 | in the project already as a `.glb`, `.gltf` or `.obj` | `bring` it, with `apart` where its parts or its colours are to change, or something moves |
 
 **Several into one.** `join: "subtract"` cuts all others out of the first: a mug's inside, a window, a screw hole. Let
@@ -63,7 +64,8 @@ the thickness of the thinner one. `hull` wraps parts tightly: a bar of soap from
 
 Keep it light: `read` says how many triangles there are. A prop has 500 to 5,000, a hero 10,000 to 30,000. `detail:
 "low"` on round things that stay small, `sides: 6` to `12` and `flat: true` for a low-poly look, no `subdivide` above
-2. Few materials: each is one more thing to draw.
+2. Few materials: each is one more thing to draw. A fine body becomes a light one that looks the same
+by `fewer` and `bake` (skill `model-looks`).
 
 ## Parts to start from
 
@@ -141,8 +143,8 @@ All tested; take one, then change its numbers. Materials are ready ones.
 ```
 
 A bottle is a `lathe` of glass with a label of paper around it, a `cylinder` with a `wall` of 0.4 mm. A bicycle's wheel
-is two rings and 24 spokes by `repeat`. A person is a body turned on the lathe, a ball for the head, arms in groups at
-the shoulders, and a leg with `mirror: "x"`.
+is two rings and 24 spokes by `repeat`. A simple person is a body turned on the lathe, a ball for the head, arms in groups
+at the shoulders, and a leg with `mirror: "x"`; one with a face is a matter for skill `model-form`.
 
 ## What gives a generated model away
 
@@ -156,3 +158,18 @@ the shoulders, and a leg with `mirror: "x"`.
 
 In this order: What would a stranger call it? Does something float or stick through? Is the outline good from the
 corner, also in `mode: "clay"`? Are the thicknesses right? What can go? Mend the worst one and look again.
+
+**See a place before you work on it, and do not guess its numbers.**
+
+- `look` with `marks: 16` puts numbers on the surface and says where each is and which way it looks there. `at` with
+  `wide` goes near one place, and `mode: "mesh"` shows the faces that there are.
+- `look` with `choose: { "object": "Cup", "select": { "facing": "up" } }` lights up what a choice means before a change
+  uses it.
+- `probe` tells of a dot of the last picture, of a place or of a ray: the face, how thick the wall is, how it bends, and
+  the choice to pass on to the next tool.
+- `look` with `inside: { "way": "front" }` cuts it open: walls that are too thin, parts that do not reach one another.
+- `mode: "relief"` shows dents and lumps, `normals` faces that are turned round, `uv` how a picture will lie.
+
+**Is it better than before?** `look` with `before: 1` sets it beside itself as it was a step ago. **Is it like the
+picture?** `beside: "art/lamp.png"` sets it beside that and says where the outline has too much and where too little.
+Turn it the way the picture is taken first (`turn`, `lift`), or that is all it finds.

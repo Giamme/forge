@@ -29,6 +29,10 @@ func sandbox(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	t.Setenv("XDG_STATE_HOME", filepath.Join(home, "state"))
+	// Where the harnesses of whoever runs the tests keep their skills: no test comes near them.
+	for _, own := range []string{"CLAUDE_CONFIG_DIR", "CODEX_HOME", "GROK_HOME"} {
+		t.Setenv(own, "")
+	}
 }
 
 func runCLI(args ...string) (int, string, string) {

@@ -2,16 +2,18 @@
 // clip that plays, and how a change is made and told. wall.js, stage.js, outliner.js, inspector.js and timeline.js
 // draw it.
 import * as acts from '../doc/acts.js'
-import { placeIn, poseAt } from '../anim/clip.js'
+import { placeIn } from '../anim/clip.js'
+import { poseOf } from '../anim/pose.js'
 import { Doc } from '../doc/doc.js'
 import { change, outermost, setKey } from '../doc/edit.js'
 import { FILES, Library, baseOf } from '../doc/library.js'
-import { TRACKS, filesOf, find, walk } from '../doc/scene.js'
+import { atRest, filesOf, find, trackOf, walk, withRest } from '../doc/scene.js'
 import { Steps } from '../doc/steps.js'
 import { Bench } from '../geo/bench.js'
 import { Builder } from '../geo/build.js'
 import { clamp } from '../geo/vec.js'
 import { Shelf } from '../in/files.js'
+import { Coats, Hands } from '../paint/coats.js'
 import { Pictures } from './pictures.js'
 import { soon } from './soon.js'
 
@@ -34,6 +36,7 @@ export class Studio {
     this.parts = new Set()
     this.frame = 0
     this.stage = null // the view, once the page has one
+    this.ways = null // how it is worked on: as objects, or one body by its mesh, a brush or paint (ways.js), once the page has it
     this.theirs = null // what an AI does meanwhile (theirs.js), once the page has it
     this.tab = null // what the page is open for alone (tab.js); null in the page that has the wall
     this.ready = null // { name, data }: a file that was made and waits for a press to be saved (files.js)
@@ -43,9 +46,12 @@ export class Studio {
     this.builder = new Builder({
       join: (tree, scene) => this.bench.join(tree, scene.materials),
       load: (...of) => this.shelf.load(...of),
+      make: (name, order) => this.bench.make(name, order),
       changed: (name) => this.built(name),
     })
     this.pictures = new Pictures((path) => this.library.bytes(path), () => this.built()) // those on materials
+    this.hands = new Hands(() => bridge.worker('./paint/worker.js', { name: 'paint' }))
+    this.coats = new Coats(this.builder, { bytesOf: (path) => this.library.bytes(path), make: this.hands.make, changed: () => this.built(), quick: true })
     // How a person likes the page; it is kept.
     this.tool = 'move'
     this.mode = 'material'
@@ -53,6 +59,8 @@ export class Studio {
     this.snaps = true
     this.own = false // whether the handles lie along the object's own sides
     this.pane = 'objects' // or materials: what the left pane shows
+    this.map = null // the map of a texture that shows alone (flat.js), or null for all of it
+    this.hold = null // how the tools of each way to work are set (ways.js)
     this.follows = true // whether the view goes along with an AI
     this.last = true // whether this is the page of Model that the person came to last
     this.went = 0 // how often the page has gone somewhere: what comes late leaves a person where they went since
@@ -95,6 +103,14 @@ export class Studio {
     return this.locked || !!this.doc?.problem || !!this.doc?.fixed
   }
 
+  // showMap has one map of the textures show alone, on the bodies and laid flat, or all of them again.
+  showMap(map) {
+    this.map = map
+    this.stage?.update()
+    this.tellPicked()
+    this.draw()
+  }
+
   // draw has the page drawn again before the next picture: all of it, only its 'panes', or only what goes along with the
   // 'view'.
   draw(part = 'all') {
@@ -126,6 +142,7 @@ export class Studio {
     if (this.project !== project) return
     Object.assign(this, { library, steps, loaded: true })
     this.draw()
+    this.attempt(() => this.stock?.open(own, steps)) // which nothing waits for
   }
 
   // openLook has the pane of materials show one of the scene's.
@@ -139,7 +156,8 @@ export class Studio {
   forget(paths) {
     const bodies = this.shelf.forget(paths)
     if (bodies) this.builder.forget()
-    if (this.pictures.forget(paths) || bodies) this.stage?.update()
+    const [pictures, coats] = [this.pictures.forget(paths), this.coats.forget(paths)]
+    if (pictures || coats || bodies) this.stage?.update()
   }
 
   // reload takes in what changed in the project's files. paths are those that are known to have: a project may hold more
@@ -198,6 +216,7 @@ export class Studio {
     this.marked = new Set([doc.one?.path ?? doc.folder].filter((path) => this.library.model(path)))
     this.pictures.clear()
     this.builder.begin()
+    this.coats.begin()
     this.stage?.begin(doc)
     this.draw()
     this.tellPicked()
@@ -207,6 +226,7 @@ export class Studio {
   leave() {
     if (!this.doc) return
     this.gesture?.cancel()
+    this.ways?.leave()
     this.doc.show(null)
     this.stage?.end()
     this.close()
@@ -297,7 +317,7 @@ export class Studio {
     const { project, bridge, doc, stage } = this
     if (!project || !this.loaded || !this.last) return
     const value = doc
-      ? { ...(doc.told ?? { place: 'edit', open: doc.folder }), picked: this.picked.slice(0, SAID), many: this.picked.length, look: this.look, clip: this.clip, time: this.clip ? Math.round(this.time * 1000) / 1000 : null, view: stage?.told ?? null }
+      ? { ...(doc.told ?? { place: 'edit', open: doc.folder }), picked: this.picked.slice(0, SAID), many: this.picked.length, look: this.look, clip: this.clip, time: this.clip ? Math.round(this.time * 1000) / 1000 : null, view: stage?.told ?? null, map: this.map, texture: this.texturing?.told ?? null }
       : { place: 'wall', marked: [...this.marked].slice(0, SAID), many: this.marked.size }
     const said = `${project.id} ${JSON.stringify(value)}`
     if (said === this.told) return
@@ -322,7 +342,7 @@ export class Studio {
   // pose is where the open clip has everything now, or null at rest.
   get pose() {
     const clip = this.clip && this.scene?.clips[this.clip]
-    return clip ? poseAt(clip, placeIn(clip, this.time)) : null
+    return this.scene ? poseOf(this.scene, clip || null, this.time) : null
   }
 
   showClip(name) {
@@ -392,7 +412,7 @@ export class Studio {
   // at is where an object stands in its group now: as it is, or as the open clip has it.
   at(name, field) {
     const object = this.scene && find(this.scene, name)?.object
-    return object ? (this.pose?.[name]?.[field] ?? object[field] ?? TRACKS[field].of) : TRACKS[field].of
+    return object ? (this.pose?.[name]?.[field] ?? atRest(object, field)) : trackOf(field).of
   }
 
   // moves says whether a field of an object moves in the open clip, so that a hand on it sets a key.
@@ -405,21 +425,23 @@ export class Studio {
     const still = {}
     for (const [field, value] of Object.entries(fields)) {
       if (this.moves(name, field)) next = setKey(next, this.clip, name, field, placeIn(next.clips[this.clip], this.time), value)
-      else still[field] = value
+      else Object.assign(still, withRest({ ...find(next, name).object, ...still }, field, value))
     }
     return Object.keys(still).length ? change(next, name, still) : next
   }
 
   // ---- changes
 
-  // commit makes a scene what the open model says, as one step; pick are the names that are picked from then on.
-  commit(scene, title, { pick, join } = {}) {
+  // commit makes a scene what the open model says, as one step; pick are the names that are picked from then on, and files
+  // what it is made of besides (Doc.commit).
+  commit(scene, title, { pick, join, files } = {}) {
     this.must()
-    const saved = this.doc.commit(scene, { title, by: YOU, join })
+    const saved = this.doc.commit(scene, { title, by: YOU, join, files })
     if (pick) this.pick(pick)
     this.keep()
     this.draw()
-    saved?.then(() => this.draw(), (error) => this.fail(error))
+    // The view may have asked for a file before it was there.
+    saved?.then(() => (files?.length && this.forget(files.map(([path]) => path)), this.draw()), (error) => this.fail(error))
     return saved
   }
 
@@ -499,6 +521,8 @@ export class Studio {
   // it was about are marked then. One that got another name has the one before again, and the other way round. A tab whose
   // model is gone has the steps of that one.
   async back(undo = true) {
+    const { ending } = this.ways?.hand ?? {}
+    if (ending) await ending // a stroke that is just being written down is the last thing done
     const { doc, tab } = this
     const lead = this.leading()
     this.gesture?.cancel()

@@ -1,6 +1,7 @@
 // icons.js: the picture a change stands with in a list.
 const ICONS = {
   rule: ['shield-alert', 'shield-check'],
+  gap: ['unplug', 'plug'],
   cycle: ['refresh-cw', 'refresh-cw'],
   system: ['plug-zap', 'unplug'],
   part: ['package-plus', 'package-minus'],

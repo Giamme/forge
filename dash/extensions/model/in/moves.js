@@ -1,15 +1,17 @@
 // moves.js: a file's movements as clips of its parts, in keys that a person can go on with. A file knows only straight
 // lines, so what somebody drew with three keys lies in it as a film of thirty pictures a second: it is put back into as few
 // keys as say the same, and mostly those are the ones that it was drawn with.
-import { fewer, valueAt } from '../anim/clip.js'
+import { fewer } from '../anim/clip.js'
+import { softer, widthOf } from '../anim/soft.js'
 import { alike } from '../doc/fields.js'
 import { MOST, freshName } from '../doc/scene.js'
-import { SAME, clamp, inverse, product, rounded, seatOf } from '../geo/vec.js'
+import { SAME, clamp, inverse, product, round, rounded, seatOf } from '../geo/vec.js'
 import { Box3, InterpolateDiscrete, InterpolateLinear, Vector3 } from '../vendor/three.js'
 
 // How many keys a file's movements may have all together, and how many moments may be looked at to find them: in a model,
 // whose text has to fit in its file, and in a file that is only looked at, which has to open at once.
 export const MANY = { keys: 6000, work: 1_000_000 }
+const BONED = 15_000 // keys that a movement of bones may have: each of them has its own
 export const LOOKED = { keys: 60_000, work: 100_000 }
 
 const STEP = 1 / 30
@@ -17,12 +19,14 @@ const FILM = 0.07 // seconds between two pictures of a film, at the most
 const MOMENTS = 1200 // of a movement that are looked at
 const JUMP = 0.001 // seconds that a jump takes
 const SEEN = 32 // times as far from where it was as nobody sees: from here on somebody may
+const MUCH = 'morphTargetInfluences'
 const FIELDS = { position: 'position', quaternion: 'rotation', scale: 'scale' }
 
 // clipsOf are the clips that a file's movements make of its parts: { clips, coarse }. coarse says that they had to leave
 // something out that somebody may see.
-export function clipsOf(file, parts, { keys, work }) {
-  const moves = movesOf(file, parts)
+export function clipsOf(file, parts, { keys: many, work }, bodies = parts) {
+  const keys = parts.some(({ node }) => node.isBone) ? Math.max(many, BONED) : many
+  const moves = movesOf(file, parts, bodies)
   const lines = moves.flatMap((one) => one.lines)
   // written is all of them, each line as `how` tells it: { few, soft }, the moments that are keys, and whether it runs
   // softly between them.
@@ -33,7 +37,7 @@ export function clipsOf(file, parts, { keys, work }) {
       const tracks = {}
       for (const line of lines) {
         const { few, soft } = how(line)
-        const track = few.map(({ time, value }, i) => [ms(time) / 1000, rounded(value, 5), ...(soft || i === few.length - 1 ? [] : ['linear'])])
+        const track = few.map(({ time, value }, i) => [ms(time) / 1000, line.much ? round(value[0], 4) : rounded(value, 5), ...(soft || i === few.length - 1 ? [] : ['linear'])])
         ;(tracks[line.name] ??= {})[line.field] = soft ? track : held(track)
         all += track.length
         most = Math.max(most, track.length)
@@ -63,8 +67,8 @@ export function clipsOf(file, parts, { keys, work }) {
 // the moments that tell of it, how far it goes, and how close to that nobody sees a difference. What moves a part may be a
 // node that has no name, or several, one in the other: so everything is put where it is at many moments, and what the
 // parts do meanwhile is written down.
-function movesOf({ three, clips }, parts) {
-  if (!clips.length || !parts.length) return []
+function movesOf({ three, clips }, parts, bodies) {
+  if (!clips.length || !(parts.length || bodies.length)) return []
   const nodes = new Map()
   three.traverse((node) => {
     nodes.set(node.uuid, node)
@@ -81,13 +85,15 @@ function movesOf({ three, clips }, parts) {
     const moving = clip.tracks.flatMap((track) => {
       const at = track.name.lastIndexOf('.')
       const [node, field] = [nodes.get(track.name.slice(0, at)), track.name.slice(at + 1)]
-      return node && FIELDS[field] ? [{ node, field, track, value: track.createInterpolant() }] : []
+      return node && (FIELDS[field] || field === MUCH) ? [{ node, field, track, value: track.createInterpolant() }] : []
     })
+    const formed = moving.filter(({ field }) => field === MUCH)
+    for (const one of formed) moving.splice(moving.indexOf(one), 1)
     const moved = new Set(moving.map((one) => one.node))
     const touched = parts.filter((one) => over(one).some((node) => moved.has(node)))
-    if (!touched.length) continue
+    if (!touched.length && !formed.length) continue
     const were = [...moved].map((node) => [node, node.position.clone(), node.quaternion.clone(), node.scale.clone()])
-    const times = timesOf(clip, moving)
+    const times = timesOf(clip, [...moving, ...formed])
     const places = new Map(touched.map((one) => [one, []]))
     for (const time of times) {
       for (const { node, field, value } of moving) node[field].fromArray(value.evaluate(time))
@@ -112,15 +118,38 @@ function movesOf({ three, clips }, parts) {
         if (!moments.some(({ value }) => value.some((n, k) => Math.abs(n - one.place[field][k]) > least[field]))) return []
         const far = Math.max(...[0, 1, 2].map((k) => widthOf(moments.map(({ value }) => value[k]))))
         // What goes far may be a little further off, but not by much.
-        return [{ name: one.name, field, moments, far, close: clamp(far * 0.002, least[field], least[field] * 10) }]
+        // What hangs on a bone goes by many times as much as it is off.
+        return [{ name: one.name, field, moments, far, close: one.node.isBone ? clamp(far * 0.0005, least[field] / 4, least[field] * 1.5) : clamp(far * 0.002, least[field], least[field] * 10) }]
       })
     })
+    lines.push(...formsBy(formed, bodies, times))
     if (lines.length) out.push({ name: freshName(new Set(out.map((one) => one.name)), clip.name || 'Movement'), length: ms(times.at(-1)) / 1000 || 1, lines })
   }
   return out
 }
 
-const widthOf = (list) => Math.max(...list) - Math.min(...list)
+// formsBy are the lines of the forms that bodies turn into: how much there is of each.
+function formsBy(formed, bodies, times) {
+  const out = []
+  for (const part of bodies) {
+    const seen = new Set()
+    for (const move of formed) {
+      const names = part.own?.includes(move.node) ? move.node.morphTargetDictionary : null
+      if (!names) continue
+      const values = toldBy([move], times).map((i) => ({ time: times[i], value: [...move.value.evaluate(times[i])] }))
+      for (const [from, i] of Object.entries(names)) {
+        const name = Object.entries(part.forms ?? {}).find(([, one]) => one.from === from)?.[0]
+        if (!name || seen.has(name)) continue
+        seen.add(name)
+        const moments = values.map(({ time, value }) => ({ time, value: [clamp(value[i], -2, 2)] }))
+        const rest = move.node.morphTargetInfluences[i] ?? 0
+        if (moments.every(({ value: [n] }) => Math.abs(n - rest) < 1e-4)) continue
+        out.push({ name: part.body ?? part.name, field: `form ${name}`, much: true, moments, far: widthOf(moments.map(({ value }) => value[0])), close: 1e-3 })
+      }
+    }
+  }
+  return out
+}
 
 // ---- the moments that are looked at --------------------------------------------------------------------------
 
@@ -181,94 +210,5 @@ function held(keys) {
     if (before && next && next[0] - key[0] < JUMP * 1.5 && alike(before[1], key[1])) before[2] = 'hold'
     else out.push(key)
   })
-  return out
-}
-
-// softer tells moments by a few keys of a track that runs softly through them, never further off than `close`. It is null
-// where that takes more than `most`, or more than budget.left moments to look at.
-export function softer(moments, close, most, budget = { left: Infinity }) {
-  const end = moments.length - 1
-  // off is how far a track through some of the moments goes by those between two of them, as far as that matters.
-  const off = (places, from, to, enough = Infinity) => {
-    const keys = places.map((i) => [moments[i].time, moments[i].value])
-    let far = 0
-    for (let i = places[Math.max(0, from)]; i <= places[Math.min(places.length - 1, to)] && far < enough; i++) {
-      const value = valueAt(keys, moments[i].time, true)
-      moments[i].value.forEach((n, k) => (far = Math.max(far, Math.abs(n - value[k]))))
-      budget.left--
-    }
-    return far
-  }
-  // better puts one more key between two of them, where it does the most: { places, far }.
-  const better = (places, gap) => {
-    let best = { far: Infinity }
-    const attempt = (i) => {
-      const tried = places.toSpliced(gap + 1, 0, i)
-      const far = off(tried, gap - 1, gap + 3, best.far)
-      if (far < best.far) best = { places: tried, far, i }
-    }
-    const [from, to] = [places[gap] + 1, places[gap + 1]]
-    const step = Math.ceil((to - from) / 40)
-    for (let i = from; i < to; i += step) attempt(i)
-    if (step > 1) for (let i = Math.max(from, best.i - step + 1), last = Math.min(to, best.i + step); i < last; i++) attempt(i)
-    return best
-  }
-
-  // It begins with keys where the numbers turn round, come to rest and go on.
-  const lines = moments[0].value.map((_, k) => moments.map(({ value }) => value[k])).filter((line) => widthOf(line) > close)
-  let places = [...new Set([0, end, ...lines.flatMap((line) => [...turns(line, close), ...rests(line, close)])])].sort((a, b) => a - b)
-  // It gets one more for as long as it goes astray somewhere, and then those around that may stand better.
-  const far = places.slice(1).map((_, gap) => off(places, gap, gap + 1))
-  for (;;) {
-    const gap = far.indexOf(Math.max(...far))
-    if (far[gap] <= close) break
-    if (places.length >= most || budget.left < 0) return null
-    places = better(places, gap).places
-    for (let round = 0, moved = true; moved && round < 4; round++) {
-      moved = false
-      for (let i = Math.max(1, gap - 1); i <= Math.min(places.length - 2, gap + 3); i++) {
-        const now = off(places, i - 2, i + 2)
-        if (now <= close) continue
-        const other = better(places.toSpliced(i, 1), i - 1)
-        if (other.far < now * 0.95) [places, moved] = [other.places, true]
-      }
-    }
-    far.splice(gap, 0, 0)
-    for (let i = Math.max(0, gap - 3); i < Math.min(far.length, gap + 6); i++) far[i] = off(places, i, i + 1)
-  }
-  // Now that they are all there, one may do for two of them, or none for one.
-  for (let i = 1; i < places.length - 1 && budget.left > 0; ) {
-    const without = places.toSpliced(i, 1)
-    const less = off(without, i - 2, i + 1) <= close ? { places: without, far: 0 } : i < without.length - 1 ? better(without.toSpliced(i, 1), i - 1) : { far: Infinity }
-    if (less.far <= close) [places, i] = [less.places, Math.max(1, i - 2)]
-    else i++
-  }
-  return places.length > most ? null : places.map((i) => moments[i])
-}
-
-// turns are the places where a number turns round, and goes back by more than `close`.
-function turns(line, close) {
-  const out = []
-  let [way, far] = [0, 0] // where it goes, and the furthest it came that way
-  line.forEach((n, i) => {
-    const on = n - line[far]
-    if (way && on * way >= 0) far = i
-    else if (Math.abs(on) > close) {
-      if (way) out.push(far)
-      ;[way, far] = [Math.sign(on), i]
-    }
-  })
-  return out
-}
-
-// rests are the places where it comes to rest, and where it goes on.
-function rests(line, close) {
-  const out = []
-  let since = 0
-  for (let i = 1; i <= line.length; i++) {
-    if (Math.abs(line[i] - line[since]) < close / 50) continue
-    if (i - since > 3) out.push(since, i - 1)
-    since = i
-  }
   return out
 }

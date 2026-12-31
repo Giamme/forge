@@ -33,6 +33,12 @@ describe('the consent card', () => {
     ])
   })
 
+  it('says that it reads the projects that are not picked', () => {
+    const [line, ...others] = cardLines({ permissions: { projects: 'read' } })
+    expect([line.kind, line.text, others]).toEqual(['projects', 'Read your other projects in the app too, not only the picked one: with the actions below that change nothing, and in the folders listed here', []])
+    expect(cardDiff({ permissions: {} }, { permissions: { projects: 'read' } }).map(({ kind, change }) => [kind, change])).toEqual([['projects', 'new']])
+  })
+
   it('says which program of this computer it talks to, each call, and which of them ask first', () => {
     const lines = cardLines({
       permissions: {},

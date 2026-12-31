@@ -5,6 +5,7 @@ import { Book } from './map/book.js'
 import { changesOf, headline, wordsOf } from './map/compare.js'
 import { Found } from './map/found.js'
 import { movesOf, Past } from './map/past.js'
+import { joinedOf } from './map/specs.js'
 import { joinsOf, nowIn } from './map/things.js'
 import { tiesBoth } from './map/ties.js'
 import { turnsOf } from './map/together.js'
@@ -12,7 +13,10 @@ import { Deep } from './read/deep.js'
 import { Git, MOST_BYTES } from './read/git.js'
 import { hash, Keep } from './read/keep.js'
 import { isNear, nearBy } from './read/near.js'
+import { planned } from './read/plan.js'
 import { more, planOf, scan, stateOf } from './read/scan.js'
+import { addedOf, Ran } from './read/ran.js'
+import { codesOf, papersIn, specsOf } from './read/specs.js'
 import { dirOf } from './read/resolve.js'
 
 const STATES = 8 // held at once: a state of a large project takes some megabytes
@@ -42,6 +46,7 @@ export class Desk {
     this.states = new Map()
     this.pairs = new Map()
     this.steps = new Map()
+    this.ran = new Ran(this) // what the tests ran, by their reports
     this.recent = new Map() // the mark of a file's contents to its text
     this.kept = null
     this.plan = null // which files of a very large project are read (scan.js: planOf), the same in all its states
@@ -56,9 +61,31 @@ export class Desk {
     this.book.bridge = bridge
   }
 
+  // usual is the version one sees first; locked says why nothing can be written of it, '' where it can.
+  get usual() {
+    return 'now'
+  }
+  get locked() {
+    return ''
+  }
+  // sign is what of the map file decides how the project is read: with another one it is read anew.
+  get sign() {
+    return JSON.stringify(this.book.data.aliases)
+  }
+  // reread takes in what somebody wrote of it since; it answers whether something was.
+  reread() {
+    this.ran.again()
+    return this.book.read()
+  }
+  // before are the last commits that led to what a comparison ends with.
+  before({ two, plan }, count) {
+    return plan ? [] : this.git.history(two, 0, count)
+  }
+
   // ---- what there is
 
   async open() {
+    this.ran.again()
     await this.book.read()
     this.names = null
     this.said = null
@@ -152,7 +179,8 @@ export class Desk {
 
   // between reads two states, what moved from one to the other, and how many lines came and went in each file. Of a
   // branch the comparison begins where it left the other, unless direct is set.
-  async between({ from, to, direct = false, work, signal }) {
+  async between({ from, to, direct = false, plan = null, work, signal }) {
+    if (plan) return this.meant({ plan, from, work, signal })
     const two = await this.resolve(to)
     const start = await this.resolve(from)
     const one = direct || start.now ? start.commit : ((await this.git.base(start.commit, two.commit)) ?? start.commit)
@@ -162,6 +190,14 @@ export class Desk {
     const { moved, sizes } = movesOf(changed)
     if (two.now) for (const { path, from: old } of this.last.files) if (old) moved.set(old, path)
     return { one, two: two.commit, now: two.now, before, after, moved, sizes }
+  }
+
+  // meant is a plan against what there is: the project as it would be with it (read/plan.js).
+  async meant({ plan, from = this.usual, work, signal }) {
+    const { commit, now } = await this.resolve(from)
+    const before = await this.state(commit, { now, work, signal })
+    const { state: after, moved } = planned(before, plan)
+    return { one: commit, two: after.commit, now: false, before, after, moved, sizes: new Map(), plan }
   }
 
   // past is the project's life up to a commit, its stops chosen and not yet read (map/past.js). The same life is the
@@ -187,8 +223,15 @@ export class Desk {
   }
 
   // atlas makes the parts and links of a state, or of two.
-  atlas({ after, before = null, moved, sizes, tests = false, packages = false, name = '' }) {
-    return new Atlas({ after, before, moved, sizes, book: this.book.data, tests, packages, name })
+  atlas({ after, before = null, moved, sizes, plan = null, tests = false, packages = false, name = '' }) {
+    const { words: book } = this
+    // What a plan says of a part that is to come stands on the map as if it were written there.
+    const about = Object.fromEntries((plan?.add ?? []).filter((one) => one.about).map((one) => [one.path, { about: one.about }]))
+    return Object.assign(new Atlas({ after, before, moved, sizes, book: plan ? { ...book, parts: { ...about, ...book.parts } } : book, tests, packages, name }), { plan })
+  }
+  // words are what is said of the project on its map.
+  get words() {
+    return this.book.data
   }
 
   // near reads what the files of some folders use of each other where that needs no import, and adds it to the state.
@@ -281,6 +324,15 @@ export class Desk {
     if (plain.length) for (const [path, text] of await this.git.now(plain)) out.set(path, text)
     return out
   }
+  // textOf is one file of a state as it is written, null where there is none; diffOf the change of one in a comparison, then
+  // being where it was.
+  async textOf(state, path) {
+    const blob = state.all.get(path)?.blob
+    return (blob ? await this.git.blob(blob) : (await this.git.now([path])).get(path)) ?? null
+  }
+  diffOf({ one, two, now, plan }, path, then = path) {
+    return plan ? '' : this.git.diff(one, now ? null : two, path, then)
+  }
   // deep is what is in the files of a state, and how one gets from a function to the next (read/deep.js).
   deep(state) {
     return (state.deep ??= new Deep(state, {
@@ -358,6 +410,40 @@ export class Desk {
       const sides = id && atlas.files.has(at) && this.sides(atlas, at)
       return [at, sides ? nowIn(sides)(id) : id]
     })
+  }
+
+  // covered is which lines of a state the tests ran, null where no report says it; added are the lines a comparison brings,
+  // and bare those of them that no test ran.
+  covered(state) {
+    return this.ran.of(state)
+  }
+  added(atlas, compare, covered) {
+    return addedOf(this, atlas, compare, covered)
+  }
+  bare(atlas, compare) {
+    return this.ran.bare(atlas, compare)
+  }
+
+  // specs is what a state says the project is to do, joined with its code (map/specs.js): {specs, joined}, null where
+  // there is no openspec folder.
+  async specs(state) {
+    if (!state) return null
+    const said = this.words.specs ?? {}
+    const sign = JSON.stringify(said)
+    state.specs ??= this.specsIn(state)
+    state.specs.catch(() => (state.specs = null))
+    const read = await state.specs
+    if (!read) return null
+    if (read.sign !== sign) Object.assign(read, { sign, joined: joinedOf(read.specs, state, { said, found: read.found }) })
+    return read
+  }
+  async specsIn(state) {
+    const { read, past } = papersIn(state.all.keys(), (path) => state.all.get(path).size)
+    if (!read.length && !past.length) return null
+    const texts = await this.texts(state, read)
+    const specs = specsOf(new Map(read.filter((path) => texts.has(path)).map((path) => [path, texts.get(path)])), past)
+    const codes = specs ? codesOf(specs) : []
+    return specs && { specs, found: codes.length ? await this.git.codes(state.now ? null : state.commit, codes) : [], sign: null, joined: null }
   }
 
   // history says how often each file changed in the last commits, and which change together.

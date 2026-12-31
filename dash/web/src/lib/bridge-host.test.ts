@@ -332,6 +332,23 @@ describe('the bridge host', () => {
     expect([broker.mock.calls.length, scopeOf.mock.calls]).toEqual([4, [['left'], ['picked'], ['gone']]])
   })
 
+  it('has a call only read in a project that is not picked', async () => {
+    const broker = vi.fn(async (method: string, params: unknown): Promise<BrokerAnswer> => (method === 'act' && (params as { name: string }).name === 'tag' ? { page: true } : { result: { text: 'read' } }))
+    const act = vi.fn(() => ({ code: 0 }))
+    const t = setup({ broker, methods: { act }, scopeOf: () => ({ project: '/src/garden', other: true }) })
+    const ask = (id: number, method: string, params: unknown) => t.send({ jsonrpc: '2.0', id, method, params, project: 'garden' })
+    ask(0, 'files.read', { folder: 'notes', path: 'a.md' })
+    ask(1, 'act', { name: 'log' })
+    ask(2, 'act', { name: 'tag' })
+    ask(3, 'files.write', { folder: 'notes', path: 'a.md', text: 'a' })
+    ask(4, 'files.write', { folder: '~own', path: 'a.md', text: 'a' })
+    await t.answer(4)
+    expect([(await t.answer(0)).result, (await t.answer(1)).result]).toEqual([{ text: 'read' }, { text: 'read' }])
+    for (const id of [2, 3]) expect((await t.answer(id)).error).toMatchObject({ message: expect.stringContaining('there an extension only reads') as string, data: { kind: 'permission' } })
+    expect(act).not.toHaveBeenCalled()
+    expect(broker.mock.calls.map(([method]) => method)).toEqual(['files.read', 'act', 'act', 'files.write'])
+  })
+
   it('gives up on a request the frame does not answer, and says why it failed', async () => {
     const t = setup()
     await expect(t.host.ask('tool.call', {}, { timeout: 30 })).rejects.toMatchObject({ kind: 'timeout' })

@@ -14,7 +14,8 @@ whether the next person will be glad of it.
    "Look at these first" comes first.
 2. What it set out to do: the goal of the run, or the commits of the branch. Every new part and link should follow
    from that. One that does not is what to ask about.
-3. `reach` with the same: who feels it, which tests would notice, and what changed that no test comes to.
+3. `check` with the same: PASS or FAIL, the changed lines no test ran, the requirements whose code changed, and what
+   of a proposal is not built. Then `reach`: who feels it, and which tests would notice.
 4. `part` for each new part, and `links` for each new link that surprises you. Then the few files that carry the
    change.
 5. `look` at the comparison. Is the green in one place, or all over the map?
@@ -31,6 +32,10 @@ whether the next person will be glad of it.
 - **Something went away.** A link less is a gain, and worth a word.
 - **It changes many parts for one purpose.** Then what belongs together stands apart.
 - **Many feel it and no test comes to it.** Name the one function that matters most, and the smallest test for it.
+- **The code of a requirement changed, and its words did not.** Read both. Either it still holds, or the change needs a
+  word in the spec too.
+- **Another repository calls what changed.** `changes` with `system: true` tells whether each call still has its answer,
+  and which side has to go out first.
 - **It adds what the code does not show**: a queue, a table that two programs write, an address that another
   repository calls. Name it.
 

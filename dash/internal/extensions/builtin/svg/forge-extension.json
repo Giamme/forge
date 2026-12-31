@@ -95,6 +95,7 @@
       ]
     }
   ],
+  "skills": ["skills/forge-svg-studio"],
   "agents": {
     "illustrator": {
       "title": "Illustrator",

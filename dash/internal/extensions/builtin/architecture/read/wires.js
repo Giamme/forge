@@ -5,6 +5,7 @@ import { controllerOf } from './lang/rails.js'
 import { isTest, languageOf } from './languages.js'
 import { dirOf, join } from './resolve.js'
 import { SQL, systemOf, systemOfImage } from './outside.js'
+import { serviceOf, titleOfService } from './services.js'
 
 // steps cuts an address into its steps, what is filled in while it runs as a star. It is open when it is put after a base
 // that is not written there: 'orders/1', '${base}/orders'.
@@ -46,6 +47,9 @@ export function fits(called, answered, open = false) {
   // What stands before it must not be an address of its own kind: /users/:id is not answered by /:id alone.
   return same ? Math.max(1, score - Math.abs(from)) : 0
 }
+
+// isElsewhere says whether an address names a host of its own: not this computer, nor one that stands for any.
+export const isElsewhere = (host) => host.includes('.') && !/^(localhost|127\.|0\.0\.0\.0|example\.|.*\.(local|test|example|internal)$)/.test(host)
 
 // tableKey is one word for a table and for all that its users call it: orders, public.orders, Order; order_items and
 // OrderItem; statuses and Status. It is no name to be shown: that is the table's own.
@@ -142,6 +146,7 @@ export function wiresOf({ facts: all, manifests, finder, outside, helpers = new 
   }
   // Two addresses are held against each other from their ends on: one that ends in a word is answered by those that do so
   // too, or in what is filled in.
+  const own = manifests.get('package.json')?.name ?? ''
   const ends = new Map()
   const near = (end) => ends.get(end) ?? ends.set(end, answers.filter(({ steps }) => ['*', end].includes(steps.at(-1)))).get(end)
   const calls = []
@@ -150,7 +155,7 @@ export function wiresOf({ facts: all, manifests, finder, outside, helpers = new 
       if (kind !== 'call') continue
       const [, verb, address] = /^(\S+) (.*)$/.exec(text)
       const called = steps(address)
-      if (called.host && called.host.includes('.') && !/^(localhost|127\.|0\.0\.0\.0|example\.|.*\.(local|test|example|internal)$)/.test(called.host)) {
+      if (isElsewhere(called.host)) {
         const system = systemOf('host', called.host)
         if (system) talk(system, path, line)
         continue
@@ -166,6 +171,10 @@ export function wiresOf({ facts: all, manifests, finder, outside, helpers = new 
       }
       // Two files that answer alike leave it open which is meant, so nothing is said.
       if (best && !tie) calls.push({ from: path, to: best.one.path, line, answered: best.one.line, text: best.one.text })
+      if (best) continue
+      // Nothing here answers it: it goes to a service of its own, by the name its address has.
+      const service = serviceOf(address, said, own)
+      if (service) talk({ id: `service ${service}`, title: titleOfService(service), sort: 'service' }, path, line, text)
     }
   }
   for (const { kind, name, at } of outside.values()) {

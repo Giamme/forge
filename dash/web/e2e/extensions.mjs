@@ -10,7 +10,8 @@
 // (architecture.mjs) reads a small repository that is made for it, and SVG Studio (svg.mjs) a project of drawings. Speak
 // (speak.mjs) and Imagine (imagine.mjs), which are in the index and not built in, are added from their folders: one with
 // voices that hum, the other with a stand-in for ComfyUI that draws stripes. So is Model (model.mjs), whose 3D files are
-// read by Khronos's checker and shown by a plain three.js page.
+// read by Khronos's checker and shown by a plain three.js page. The skill that an extension brings for agents in a terminal
+// goes where its card says, and follows it (brought-skill.mjs).
 //
 //   npm run e2e:extensions          after `make -C dash`
 //
@@ -26,6 +27,7 @@ import { chromium } from 'playwright-core'
 import { appLog } from './app-log.mjs'
 import { architecture, architectureAgain } from './architecture.mjs'
 import { heldBack, mine, pageOf, projectAt, remove, until, worksIn } from './asks.mjs'
+import { broughtSkill } from './brought-skill.mjs'
 import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
 import { designHands } from './design-hands.mjs'
@@ -95,6 +97,8 @@ const env = {
   FORGE_DASH_EXTENSIONS_INDEX: join(box, 'extension-index.json'),
 }
 for (const name of ['FORGE_DASH_TOKEN', 'FORGE_UI_TOKEN', 'FORGE_DASH_BROWSER', 'FORGE_DASH_READONLY', 'FORGE_DASH_BIN']) delete env[name]
+// Where the harnesses have their skills on this machine: an extension's skill goes there, and here that is the home above.
+for (const name of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'GROK_HOME']) delete env[name]
 if (env.USERPROFILE === undefined) delete env.USERPROFILE
 const dash = join(dirs.config, 'forge', 'dash')
 mkdirSync(join(dash, 'extensions'), { recursive: true })
@@ -747,6 +751,8 @@ try {
   // ---- A folder that no run was in (open-folder.mjs), opened as a project from an extension's header.
   await openFolder({ page, app, step, fail, shots, bin, env, home: dirs.home, shop: shop?.id })
   await app('PUT', '/app/prefs/app.ui-scale', 90)
+  // ---- The skill an extension brings for agents in a terminal (brought-skill.mjs), into this pass's own home.
+  await broughtSkill({ page, step, fail, shots, bin, env, box, home: dirs.home, dash, install: installWhole, manageExtension, axeIn })
 
   // ---- New extension (#374) and Send to the AI (#375): described in the app, started in a new folder
   // with the skill, a harness (the stand-in) opened there with the description typed in, unsent; its card

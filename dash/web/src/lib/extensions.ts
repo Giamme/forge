@@ -159,6 +159,7 @@ export interface ManifestModel {
 export interface Permissions {
   runs?: 'read' | 'control' | boolean | ''
   controls?: string[]
+  projects?: 'read' // the projects that are not picked, to read in them
   notify?: boolean
   terminal?: boolean
   programs?: string[]
@@ -217,6 +218,7 @@ export interface Manifest {
   pieces?: ManifestPiece[]
   models?: ManifestModel[]
   local?: ManifestLocal[]
+  skills?: string[] // folders of its skills for the person's agents outside the app (lib/extension-skill.ts)
 }
 
 // secretPlace is where a secret goes, in words: its hosts, or a program of this computer.

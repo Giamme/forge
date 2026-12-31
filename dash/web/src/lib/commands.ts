@@ -5,6 +5,7 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { api } from './api'
 import { useSocket } from './live'
+import type { Socket } from './socket'
 
 // GoOn is on a change to a task of a run that nothing works on, or that may end before it takes the change: go_on starts
 // the run again after it, and take_over does so though another session drives the run. stop_checks is for a run at its
@@ -107,6 +108,11 @@ export type LibraryRequest =
   | { kind: 'skills.install'; name: string; harnesses?: string[]; force?: boolean; dry_run?: boolean }
   | { kind: 'skills.update'; names?: string[]; force?: boolean }
   | { kind: 'skills.remove'; name: string; harnesses?: string[]; force?: boolean }
+  // The skills that an extension brings: its key, the project it was found in ("" for one of the person's), and with expect the
+  // digest of the skills that were shown (lib/extension-skill.ts).
+  | { kind: 'skills.install'; extension: string; root: string; expect?: string; force?: boolean }
+  | { kind: 'skills.update'; extension: string; root: string; expect?: string }
+  | { kind: 'skills.remove'; extension: string; root: string; force?: boolean }
   | { kind: 'skills.scan' }
   | ({ kind: 'agents.create' | 'agents.edit' } & AgentFields)
   | { kind: 'agents.remove'; project?: string; name: string; level: 'user' | 'repo' }
@@ -205,6 +211,23 @@ export function prepareCommand(request: CommandRequest): Promise<CommandState> {
 // nothing does (state waiting) instead of being refused with 409 "in use".
 export function runCommand(id: string, whenIdle = false): Promise<CommandState> {
   return api.post<CommandState>(`/app/commands/${encodeURIComponent(id)}/run${whenIdle ? '?when=idle' : ''}`, {})
+}
+
+// runThrough prepares a command, runs it and answers how it ended: for a change that the person confirmed on what the app showed
+// them, such as an extension's card, and not in the dialog.
+export async function runThrough(socket: Pick<Socket, 'subscribe' | 'lastEvent'>, request: CommandRequest): Promise<CommandState> {
+  const { id } = await prepareCommand(request)
+  const topic = `command:${id}`
+  let stop = () => {}
+  try {
+    return await new Promise<CommandState>((resolve, reject) => {
+      const look = (state: CommandState | undefined) => state && ended(state) && resolve(state)
+      stop = socket.subscribe(topic, () => look(socket.lastEvent(topic) as CommandState | undefined))
+      runCommand(id).then(look, reject)
+    })
+  } finally {
+    stop()
+  }
 }
 
 // cancelCommand stops a waiting update before it ran; the answer is its end (stopped).

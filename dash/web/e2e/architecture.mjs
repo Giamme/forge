@@ -412,7 +412,7 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   await picture('architecture-ai')
   const book = () => JSON.parse(mapFile() || '{}')
   const theirs = book()
-  if (listed !== 22 || !overview.includes('apps/web') || !overview.includes('The shop itself') || !described || !layered.includes('All of the code keeps to them') || !ruled.includes('All of the code keeps to it') || !drew.every((file) => file && existsSync(file) && statSync(file).size > 4000) || !along) {
+  if (listed !== 31 || !overview.includes('apps/web') || !overview.includes('The shop itself') || !described || !layered.includes('All of the code keeps to them') || !ruled.includes('All of the code keeps to it') || !drew.every((file) => file && existsSync(file) && statSync(file).size > 4000) || !along) {
     fail(`an AI at work: ${listed} tools, ${calls.join(', ')}; ${JSON.stringify({ described, layered, ruled, drew, along, strip: await strip() })}; ${overview.slice(0, 600)}`)
   } else if (!['placeOrder', 'saveOrder', 'PostgreSQL'].every((name) => followed.includes(name)) || !reaches.includes('POST /orders')) fail(`what an AI hears of an order on its way: ${followed.slice(0, 900)}, and of a change of its end: ${reaches.slice(0, 600)}`)
   else if (!/apps\/web\/src\/cart\.ts:2/.test(changes) || !changes.includes('Only the order desk writes orders.')) fail(`what an AI hears of the run: ${changes.slice(0, 1200)}`)
@@ -427,6 +427,51 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   const back = await until(() => JSON.stringify(book()) === JSON.stringify(theirs))
   if (theirs.parts?.['services/api']?.title !== 'Order desk' || theirs.layers?.length !== 3 || theirs.rules?.length !== 1 || !unruled || !back) fail(`the AI's steps: ${JSON.stringify(theirs)}, its rule back ${!!unruled}, there again ${!!back}`)
   else step('each step of the AI is one for the person to take back')
+
+  // ---- An AI presents a design that nobody wrote yet, with a question. The person answers it on the map, and the AI reads
+  // that.
+  await frame.evaluate(() => (window.theirs.touched = -Infinity)) // else it waits behind a key
+  const [, talk] = /is ready \(([\w-]+)\)/.exec(call('present', { title: 'Letters for orders', scenes: [
+    { title: 'Where an order is kept', parts: ['services/api/src/db'], pins: [{ at: 'services/api/src/db', text: 'All that is known of an order.' }] },
+    { title: 'A part that writes letters', plan: { add: [{ path: 'services/letters', about: 'Writes to who ordered.' }], link: [{ from: 'services/api', to: 'services/letters' }] }, ask: { question: 'When does the letter go out?', options: [{ title: 'At once' }, { title: 'Once it is paid' }] } },
+  ] })) ?? []
+  const pinned = await until(() => frame.locator('#pins button').count())
+  await frame.getByRole('button', { name: 'Next' }).click()
+  const planned = await until(() => frame.evaluate(() => window.studio.atlas.get('services/letters')?.was === 'new'))
+  await frame.getByRole('radio', { name: 'Once it is paid' }).check()
+  await picture('architecture-presents')
+  await frame.getByRole('button', { name: 'Answer', exact: true }).click()
+  const heard = await until(() => { const got = call('answers'); return got.includes('Once it is paid') && got })
+  await frame.evaluate(() => window.studio.talks.leave())
+  const ended = await until(() => frame.evaluate(() => !window.studio.compare && window.studio.atlas.at('services/letters') === null))
+  if (!talk || !pinned || !planned || !heard || !ended) fail(`a presentation: ${JSON.stringify({ talk, pinned, planned, heard, ended })}`)
+  else step('an AI presents a design on the map with a question; the person answers it there, and the AI reads the answer')
+
+  // ---- What the tests ran and what is specified: a report that git ignores, a requirement and the test that names its
+  // scenario. The code shows which lines ran, the requirement leads to the test, and both are told to an AI.
+  write({
+    'coverage/lcov.info': 'SF:services/api/src/orders/place.ts\nDA:3,2\nDA:4,2\nDA:5,0\nend_of_record\n',
+    'coverage/.gitignore': '*\n',
+    'openspec/specs/orders/spec.md': '# orders\n\n## Purpose\nTake orders.\n\n## Requirements\n\n### Requirement: Refuse an empty order\nThe shop SHALL say so.\n\n#### Scenario: TEA-001 · Nothing in the basket\n- **THEN** it is refused\n',
+    'services/api/test/place.test.ts': "import { placeOrder } from '../src/orders/place'\n\ntest('TEA-001 refuses it', () => placeOrder([]))\n",
+  })
+  await map.focus()
+  await page.keyboard.press('KeyR')
+  const known = await until(() => frame.evaluate(() => !!window.studio.ran?.files.size && !!window.studio.specced))
+  await frame.evaluate(() => window.studio.peek({ path: 'services/api/src/orders/place.ts' }))
+  const marks = await until(() => frame.locator('#code [data-ran]').evaluateAll((all) => all.map((one) => one.dataset.ran).join()))
+  await map.focus()
+  await page.keyboard.press('Digit5')
+  await frame.locator('#specs summary').first().click()
+  await frame.locator('#specs button.row').first().click()
+  const proof2 = await until(() => frame.locator('#specs .proof button', { hasText: 'place.test.ts' }).count())
+  await picture('architecture-specs')
+  const [covers, brief] = [call('coverage', { path: 'services/api/src/orders/place.ts' }), call('brief', { of: ['services/api/src/orders/place.ts'] })]
+  if (!known || marks !== 'yes,yes,no' || !proof2 || !covers.includes('Not run: lines 5') || !brief.includes('POST /orders') || !brief.includes('services/api/test/place.test.ts')) fail(`what is run and specified: ${JSON.stringify({ known, marks, proof2, covers, brief })}`)
+  else step('the map shows which lines the tests ran, by a report that git ignores, and leads from a requirement to the test that names it')
+  for (const path of ['coverage', 'services/api/test']) rmSync(at(path), { recursive: true })
+  await map.focus()
+  await page.keyboard.press('Digit1')
 
   // ---- What is not committed yet is on the map once it is looked at again; so is what a run did, against the rule.
   write({ 'tools/monthly.py': 'from amounts import total\n\nprint(total([12]))\n' })
@@ -597,6 +642,7 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   const broken = health.locator('button.row', { hasText: 'never uses' })
   await broken.click({ timeout: 10_000 })
   const proof = await health.locator('button.line').first().textContent()
+  const checked = call('check')
   await picture('architecture-health')
 
   // For everyone: axe in each tab, with a part picked and one open, in the dark and in the light.
@@ -605,7 +651,7 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
   for (const mode of ['light', 'dark']) {
     await app('PUT', '/app/prefs/theme', mode)
     await frame.waitForFunction((one) => document.documentElement.dataset.theme === one, mode)
-    for (const tab of ['health', 'parts', 'changes', 'flows']) {
+    for (const tab of ['health', 'parts', 'changes', 'flows', 'specs']) {
       await frame.evaluate((one) => window.studio.tab(one), tab)
       // What moves for as long as it shows, such as the sign of work that goes on, does not count.
       const settled = (one) => !document.getElementById(one).hidden && document.getAnimations().every((moving) => moving.playState !== 'running' || moving.effect?.getComputedTiming().iterations === Infinity)
@@ -627,8 +673,9 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
     const words = await goalBox.inputValue().catch(() => '')
     return words.includes('Mend this in the architecture') && words
   })) ?? ''
-  if (!proof.includes('main.ts') || !['web never uses Storage', 'Only the order desk writes orders', '- apps/web/src/main.ts:1'].every((words) => wanted.includes(words))) fail(`a run from a finding: ${proof}, ${wanted.slice(0, 500)}`)
-  else step('a line against the rule is found before it is committed, and a run to mend it is begun with its goal written, unsent')
+  if (!/^FAIL: 1 thing to mend[\s\S]*apps\/web\/src\/main\.ts:1/.test(checked)) fail(`the check of it: ${checked.slice(0, 600)}`)
+  else if (!proof.includes('main.ts') || !['web never uses Storage', 'Only the order desk writes orders', '- apps/web/src/main.ts:1'].every((words) => wanted.includes(words))) fail(`a run from a finding: ${proof}, ${wanted.slice(0, 500)}`)
+  else step('a line against the rule is found before it is committed, fails the check of an AI, and a run to mend it is begun with its goal written, unsent')
   await goalBox.fill('')
   write({ 'apps/web/src/main.ts': was })
 

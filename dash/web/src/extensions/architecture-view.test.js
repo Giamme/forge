@@ -270,7 +270,7 @@ describe('taken along', () => {
   const size = { width: 900, height: 600 }
   const at = scene.view([''], { x: 0, y: 0, ...size })
   const box = (id) => Object.fromEntries(Object.entries(scene.at(id)).map(([key, value]) => [key, value * at.zoom + (at[key] ?? 0)]))
-  const studio = { atlas, scene, book: atlas.book, project: { name: 'shop' }, state: { commit: 'abcdef1234567', now: true }, findings: [], map: { size, colours: COLOURS, stage: { at }, camera: cameraOf(), frame: box }, look: () => ({ picked: [], lit: null, mode: '', marks: new Map(), calm: true }) }
+  const studio = { atlas, scene, book: atlas.book, project: { name: 'shop' }, title: 'shop', state: { commit: 'abcdef1234567', now: true }, findings: [], map: { size, colours: COLOURS, stage: { at }, camera: cameraOf(), frame: box }, look: () => ({ picked: [], lit: null, mode: '', marks: new Map(), calm: true }) }
   it('as Mermaid: parts in their layers, systems as stores', () => {
     const said = mermaidOf(studio)
     expect(said).toContain('```mermaid\nflowchart TD\n  subgraph l1["Pages"]\n')
@@ -658,7 +658,7 @@ describe('what an AI does on the open map', () => {
     vi.useFakeTimers()
     fits = true
     const el = document.createElement('div')
-    studio = { project: { id: 'p1' }, desk: { book: { read: vi.fn(async () => true) } }, use: vi.fn(), draw: vi.fn(), map: { el }, fields: { writing: false }, attempt: (work) => work() }
+    studio = { project: { id: 'p1' }, desk: { reread: vi.fn(async () => true) }, use: vi.fn(), draw: vi.fn(), map: { el }, fields: { writing: false }, attempt: (work) => work() }
     theirs = new Theirs(studio, { go: vi.fn(async () => {}), fits: () => fits, seen: vi.fn() })
     return () => vi.useRealTimers()
   })

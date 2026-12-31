@@ -20,10 +20,28 @@ another is a link, and what one folder uses of another is all the links between 
 | What the user means by "this" | `selection` |
 | What a run, a branch or a commit changes | `changes` |
 | What is worth mending | `health` |
+| Which lines the tests ran | `coverage` |
+| What the project is to do, and which code answers to it | `specs` |
+| What to know before changing a place, in one answer | `brief` |
+| Whether a change keeps to the architecture | `check` |
+| Which repositories work together | `system` |
 | What it looks like | `look` |
 
 A part goes by its path, or by its name on the map. Take the path where two parts share a name. A function, a class
 or a type is `path#name`, a method `path#Class.name`.
+
+## Several repositories
+
+A system is several repositories on one map, whose top folders they are. With `system: true` nearly every tool answers for
+all of them, and a path begins with the repository: `shop-api/src/orders.ts`. Ask so when a change touches an address, a
+message or a package that another repository uses. `health` with it tells the calls that no repository answers.
+`set_system` makes one: ask the user which repositories belong to it, and in which one it is to be written.
+
+## Requirements and their code
+
+Where the project has an `openspec` folder, `specs` with a `path` tells what a place has to do. If nothing joins a
+requirement with code, find the code, make sure of it, and `link_spec` them. Better still is a test that names the
+scenario by its code, `SHOP-ORD-001`: that needs no link, and it proves something.
 
 ## Describe a project for the first time
 

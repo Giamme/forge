@@ -33,13 +33,15 @@ no package to install and no server to run.
 
 ## What an extension may do
 
-Every extension is off until you accept its card in the app's **Extensions** panel. The card says, in
-plain words, what it reads, each program it runs (with the full path your `PATH` gives it), each host
-it reaches, each program on your computer that it talks to, each folder of the project it reads or
-writes, and each of its actions as the exact command line. It also names each key, mark and section it
-adds to forge's panels, each tool it offers
-your AI, its chats with their agents, and each model it would ask you to download. Accepting the card
-is the only way to turn an extension on: no command, and no extension, can do it for you.
+Every extension is off until you accept its card in the app's **Extensions** panel, or, for one that
+comes with Forge, at the app's [first launch](dashboard.md#the-first-launch). The card says, in plain
+words, what it reads, each program it runs (with the full path your `PATH` gives it), each host it
+reaches, each program on your computer that it talks to, each folder of the project it reads or writes,
+and each of its actions as the exact command line. It also names each key, mark and section it adds to
+forge's panels, each tool it offers your AI, its chats with their agents, and each model it would ask you
+to download. The [skill for your agents](#a-skill-for-your-agents) that it brings is offered there too,
+and you can leave that out. Accepting the card is the only way to turn an extension on: no command, and
+no extension, can do it for you.
 
 These hold for every extension, built in or not:
 
@@ -137,7 +139,7 @@ not put it in, and says that it needs a newer one. Write the lowest that has wha
 | Version | From forge | What came with it |
 |---|---|---|
 | `1` | 0.50 | everything that is in no row below |
-| `2` | the one after 0.50 | `commit` in `ui.start_run`, and the colour `--fd-chip` |
+| `2` | the one after 0.50 | `commit` in `ui.start_run`, the colour `--fd-chip`, the permission `projects` with `projects.list`, a run's pictures (`runs.pictures`, `runs.picture`), stylesheets and token files among the kinds in `files.read`, `after` in `files.list`, up to 12 skills in place of 8, and up to 96 tools in place of 32, in an extension and in one of its chats |
 
 ### With TypeScript or React
 
@@ -718,9 +720,9 @@ Some in it are forge's own, too large or too particular for everybody to have. T
 - [Imagine](../dash/extensions/imagine/README.md) draws pictures from words, with a model of its own on your graphics
   card or with ComfyUI while you run it, puts them into the project in the right shape and weight, and makes the
   project's heavy pictures light.
-- [Model](../dash/extensions/model/README.md) is a small 3D modeller for you and your AI: shapes, joins and cuts,
-  materials, light and movement, kept as one readable file per model and written out as `.glb` for browsers, game
-  engines and Blender.
+- [Model](../dash/extensions/model/README.md) is a 3D modeller for you and your AI: shapes, mesh editing, sculpting,
+  textures and paint, bones and movement, kept as one readable file per model and written out as `.glb` for browsers,
+  game engines and Blender.
 
 The extensions live in the `extensions` folder beside the app's settings (`forge dash ext dir`
 prints it). `forge dash ext list`, `enable`, `disable` and `rm` work on them; `enable` never turns
@@ -812,6 +814,17 @@ await shop.files.update({ folder: 'notes', path: 'todo.md' }, add)
 ```
 
 What it asks still goes there for ten minutes after another project was picked, and is refused as `cancelled` later.
+
+**The projects that are not picked.** With `"projects": "read"` in its permissions an extension reads in all projects of the
+app, for what no single one of them tells:
+
+```js
+const { projects } = await forge.projects.list()
+for (const project of projects.filter((one) => !one.missing)) await forge.for(project).act('branches')
+```
+
+There it runs the actions that change nothing, reads the listed folders and kinds of files, and has what it stored for that
+project. Whatever changes something in such a project is refused as `permission`: that goes only where the user is.
 
 **Answers take their time, and come in any order.** On a busy computer each may take half a second, and git takes longer
 in a large repository than in a small one. Your page is used meanwhile, and what comes late must not undo what somebody
@@ -984,6 +997,45 @@ forge.tools.handle('write', async ({ name, text }, call) => {
 With no window of the app open, the AI is told to ask you to open one. What an extension offers AIs is on
 its card: a new tool turns it off until you accept the card again, unless it is a built-in one and came with an
 update of forge.
+
+### A skill for your agents
+
+Tools say what an AI can do, and a **skill** how to do it well: when to use the extension, in which order, what goes
+wrong, how to call the tools from a terminal, and what to do while the app is closed. Every extension of forge's brings one
+(`forge-github`, `forge-ci`, `forge-design-board`, `forge-svg-studio`, `forge-architecture`, `forge-speak`, `forge-imagine`,
+`forge-model`), and any other may, with one line in its manifest:
+
+```json
+"skills": ["skills/my-notes"]
+```
+
+It is a folder with a `SKILL.md`, and what the work needs only now and then in `references/`. It is for the agents that you
+run in a terminal. The skills of the extension's own chats are apart from it, under `agents`.
+
+**The card offers it.** A skill adds instructions to your agents, so it stands on the card that asks for the permissions: its
+name and its whole text to read, the folders it would go into and for which harnesses, and what Claude Code does without asking
+while it uses it. One key does both. Take the tick away, and the extension is turned on without it. An extension that was
+on before it brought a skill stays on, and its page has the offer.
+
+**Where it goes.** Into the folders of the harnesses on your `PATH`, in as few copies as they can share, as
+[a skill of the marketplace](skills-and-agents.md#the-marketplace) does. The skill of an extension that a repository carries
+goes into that repository's own skills folders, since its tools are offered nowhere else: git sees it there.
+
+**It follows the extension**, and each step is a `forge skills` command in the app's log:
+
+- An update of forge brings the skills of the built-in extensions along, and the bell says so.
+- Where an update of another extension changed its skill, your agents keep the one you read. The extension's page shows what is
+  different, with a key to update it. The extension stays on meanwhile.
+- **Turn off** asks, when your agents have the skill, whether it goes too. Removing the extension takes it along, in the app and
+  with `forge dash ext rm`.
+
+**What is yours stays.** A skill of the same name that you have already, and a copy that you changed by hand, are never written
+over or deleted unless you say so: with **Replace what is there** on the page, or `--force` in a terminal. Two extensions whose
+skills have one name do not take each other's place either. Read-only mode changes none of it.
+
+`ext check` warns of an extension that has tools and no skill, and of a skill that names a tool or a field that its extension
+does not have. Keep in the skill's `allowed-tools` to its own tools, such as `"Bash(forge dash ext call my-notes__*)"`: the
+person reads that line on the card.
 
 ## The kit
 
@@ -1621,7 +1673,8 @@ first.
   asked, it changes nothing.
 
 Any AI that you run in a terminal can have the same tools (see [Tools for your AI](#tools-for-your-ai)). The
-`forge-design-board` skill tells it how to work with them, or on the files when the app is closed.
+`forge-design-board` skill, which comes [with the extension](#a-skill-for-your-agents), tells it how to work with them, or on
+the files when the app is closed.
 
 ### Versions and notes
 
@@ -1842,7 +1895,8 @@ main lines are drawn, and the others when you look at a part (`A` draws them all
 | **Parts** | The folders, the files and what is in them, as a tree |
 | **Changes** | What two versions differ in: what to look at first, then each part and link that is new or gone, with its lines of code |
 | **Health** | What is worth mending: broken rules and layers, circles, packages that reach into each other's files, parts that keep changing together although nothing joins them, files that too much goes through, files nothing uses. Each says what it costs and what would mend it, and **Mend it with a run** hands it to a run, which goes on from the run that is compared. What may stay is accepted, with a reason |
-| **Flows** | How something goes through the project, played step by step on the map: the ways found in its code, and those you or your AI wrote |
+| **Flows** | How something goes through the project, played step by step on the map: the ways found in its code, those you or your AI wrote, and what an AI presented |
+| **Specs** | Where the project has an `openspec` folder: what it is to do, with the code and the tests that answer to it |
 
 **The ways through the code.** Wherever something comes in, be it an address that is asked, a page that opens, a command,
 a message or a program that starts, Flows follows it from function to function, down to the tables it reads and the
@@ -1878,18 +1932,46 @@ Letters in the code that do not show, or turn the words around them, stand there
 **Explain it** has the Architect write a note over the change, which stays with it, and **Copy as text** takes all of it
 along. With GitHub on, the menu of a comparison leads to the branch's pull request, or starts one with this text.
 
+**Several repositories as one system.** `S` puts the repositories that work together on one map, each at the branch you
+choose. A line goes from one to another where its code calls an address that the other answers, uses a package that the
+other makes, or sends a message that it takes. A call that no repository answers is the first thing under Health: each
+of the two builds and passes its tests, and only together do they fail. Changes tells what your branch in one of them does
+to the others before either is merged. Which repositories belong to it is written in `docs/architecture/system.json`, in
+the one of them that you choose, by their address on the server, so it is the same map for everybody who has them cloned.
+For this Architecture reads your other projects in the app, which it asks for on its card under Extensions.
+
+**What an AI wants to show you.** An AI can present on the map: scenes that you go through with the arrow keys, each at the
+parts it speaks of, with notes beside them. A scene can show a design that nobody has written yet. New parts and links
+are green then, and the map says already whether it breaks a rule or closes a circle. A scene may ask you something, and
+you answer it there. The AI reads the answers when it goes on.
+
+**What the tests ran.** Architecture reads the coverage reports that your own test tools leave in the project, also where
+git ignores them: lcov, Istanbul (Jest, Vitest), Cobertura, coverage.py, JaCoCo, Go, Clover and SimpleCov. It runs nothing
+itself. **By what the tests ran** among the colours shows it on the map, the code has a green or a red mark beside its line
+numbers, and a comparison lists the changed lines that no test ran. A file that changed since Architecture first saw the
+report, or whose lines the report does not fit, counts as not known, and not as covered.
+
+**What is specified.** With an [OpenSpec](https://openspec.dev) folder in the project, the tab **Specs** lists its
+requirements and the change proposals that are open. A requirement is joined with code where a scenario's name, such as
+`SHOP-ORD-001`, stands in a test or another file, where a JSON file under `openspec` lists what each requirement is about
+(`{"orders/Place an order": ["src/orders.ts"]}`), or where you or your AI said so on the map. A press on one lights its
+code. A comparison tells which places a proposal names that were changed or not, and asks of each requirement whose code
+changed whether it still holds.
+
 **In the app's own pages.** Every run has a tab **Architecture** and a section in its Run tab. A mark on its row and
 in its header says when a rule broke or a circle closed, and the bell tells you when the run ends (a switch in the
 extension's settings): a press on it opens that run on the map. A task's menu shows what that task alone did, a key over
 a diff finds the file on the map, and a finding leads to its place. A project's page shows its map and what is worth
 mending. **Attach from** in a message takes a part, with what it is for, what it uses and what uses it.
 
-**With an AI.** The Architect, in the chat beside the map, has 22 tools. It reads the parts, their functions and their
+**With an AI.** The Architect, in the chat beside the map, has 31 tools. It reads the parts, their functions and their
 links, follows a way through the code, asks who would feel a change, how the project grew and what two versions differ
-in, and looks at the map as a picture, flat or in 3D. It writes names, layers, rules and flows. What it writes shows on
+in, what the tests ran and what is specified, and looks at the map as a picture, flat or in 3D. It writes names, layers,
+rules and flows. Two of the tools are for whoever writes code: `brief` tells in one answer what to know of a place before
+changing it, and `check` holds a change against the architecture and answers PASS or FAIL. What it writes shows on
 your map at once, as one step you can take back, and the view goes along with it unless you have a hand on the map.
 Any AI you run in a terminal can have the same tools (see [Tools for your AI](#tools-for-your-ai)). The
-`forge-architecture` skill tells it to read the map before it changes code, and to see afterwards what its change did.
+`forge-architecture` skill tells it to ask for the brief before it changes code, and for the check afterwards.
 
 **To take along**: the map as a picture, as SVG or as a Mermaid diagram for a README, and all of it as Markdown.
 
@@ -1919,7 +2001,7 @@ again. The extension's page under Manage says how much that is, and deletes it.
 | `forge dash ext add PATH \| owner/repo[@ref] [--path DIR] \| ID` | Installs from a folder, a repository or the index |
 | `forge dash ext update [ID] [--ref REF] [--check]` | Puts in a newer commit, when you ask |
 | `forge dash ext index [--refresh]` | Lists the index |
-| `forge dash ext list`, `enable ID`, `disable ID`, `rm ID`, `dir` | The installed set |
+| `forge dash ext list`, `enable ID`, `disable ID`, `rm ID`, `dir` | The installed set. `rm` takes [its skill](#a-skill-for-your-agents) out of your agents too, `disable` and `update` say where it stands |
 | `forge dash ext models` | The models that the extensions that are on bring, and what of each is here; you get and delete them in the app |
 | `forge dash ext tools [--project DIR]` | The tools the extensions that are on offer AIs in the project, and which of them do not answer |
 | `forge dash ext call TOOL [FIELD=VALUE…] [--fields JSON] [--project DIR]` | Calls a tool through the running app; `--fields -` reads the JSON from the standard input; a change waits for your confirm (exit 4 when declined or refused) |
@@ -2009,6 +2091,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `permissions.hosts` | list of string |  | each `^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`; at most 32 |  |
 | `permissions.notify` | boolean |  |  |  |
 | `permissions.programs` | list of string |  | each `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`; at most 16 |  |
+| `permissions.projects` | one of the values |  | `read` | Also the projects that are not picked: "read" lists them all (projects.list), and has forge.for(project) read in any of them: its actions that change nothing, the folders and the kinds of files listed here, and what it stored for that project. It changes nothing there. |
 | `permissions.runs` | one of the values |  | `true`, `false`, `read`, `control` | Forge's runs, the picked project, the selection and the run events: true or "read" to read them, "control" to also ask for the commands listed in controls. |
 | `permissions.terminal` | boolean |  |  |  |
 | `capabilities` | list |  | each `wasm`, `workers`, `threads`, `fullscreen`, `pointer-lock`, `clipboard`, `large-files`, `own-files`, `sound`; at most 9 | What its frames may use beyond drawing. WebGL, canvas and WebGPU need nothing. wasm compiles WebAssembly; workers starts background threads from its own files (forge.worker); threads lets them share memory, which WebAssembly on several cores of the processor needs, in Chrome and Edge; fullscreen and pointer-lock let a view take the screen or hold the pointer; clipboard lets a page write to it on a click or key, and has the app's own Paste in its menus, which gives the text: no page reads the clipboard by itself; large-files lifts the 2 MB limit of files.* to 512 MB; own-files keeps up to 2 GB of files of its own on this computer, no project's, in the folder ~own of files.*; sound lets a page be heard with no click in it, also the background page. |
@@ -2025,7 +2108,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `actions.{name}.stdin` | string |  | `^[a-z][a-z0-9_]{0,31}$` | A field piped in as text, 64 KB at most. |
 | `actions.{name}.timeout` | integer |  | from 1; up to 600 | Seconds. |
 | `actions.{name}.title` | string | yes | not empty; at most 80 characters |  |
-| `tools` | object |  | at most 32 | Tools an AI may call from a harness session or from the extension's own chat (forge dash mcp, forge dash ext call). A tool runs one of the extension's actions under the same permissions, and one that changes something asks the user first, in the app; or, with handler page, the extension's background page answers it, on the document it keeps. |
+| `tools` | object |  | at most 96 | Tools an AI may call from a harness session or from the extension's own chat (forge dash mcp, forge dash ext call). A tool runs one of the extension's actions under the same permissions, and one that changes something asks the user first, in the app; or, with handler page, the extension's background page answers it, on the document it keeps. |
 | `tools.{name}` | object |  |  |  |
 | `tools.{name}.action` | string |  | `^[a-z][a-z0-9-]{0,31}$` | An action of this extension. |
 | `tools.{name}.changes` | one of the values |  | `document` | With handler page: "document" when it changes the extension's own document, which is its declared folders and its store. It runs without a dialog, is one undo step, and read-only mode refuses it. Left out for a tool that only reads. |
@@ -2049,7 +2132,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `chats[].id` | string | yes | `^[a-z][a-z0-9-]{0,31}$` | A panel's id: no panel of the extension may have it too. |
 | `chats[].starters` | list of string |  | at most 6 | First messages to pick from. |
 | `chats[].title` | string | yes | not empty; at most 40 characters |  |
-| `chats[].tools` | list of string |  | each `^[a-z][a-z0-9_]{0,31}$`; at most 32 | The tools the chat's AI may call; all of them when left out. |
+| `chats[].tools` | list of string |  | each `^[a-z][a-z0-9_]{0,31}$`; at most 96 | The tools the chat's AI may call; all of them when left out. |
 | `secrets` | object |  | at most 8 | Named secrets: the header each fills, and where it may go: hosts, or a program of local. A secret never reaches a frame. |
 | `secrets.{name}` | object |  |  |  |
 | `secrets.{name}.header` | string | yes | `^[A-Za-z][A-Za-z0-9-]{0,63}$` |  |
@@ -2135,6 +2218,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `runs.picture` | runs | the page | One of those pictures: {run, id}, and {before: true} for how the page was before the run. Answers {type, data}, an ArrayBuffer |
 | `runs.follow` | runs | the page | runs.changed for the list, or for one run with {run}; {on: false} stops it |
 | `project.get` | runs | the page | The picked project, or for a tab with a scope that of its page or run: {id, name, root}, with missing: true while its folder is not there; null when there is none. A page that asks while it is missing has the app look again: project.changed says when the folder is back |
+| `projects.list` | projects | the page | All projects of the app, the picked one among them: {projects: [{id, name, root}]}, each with missing: true while its folder is not there. forge.for(project) reads in any of them, and changes nothing in one that is not picked |
 | `selection.get` | runs | the page | The picked run and task |
 | `selection.pick` | runs | the page | Picks a run, and a task in it, for the user who just did in the extension: {run, task} |
 | `scope.get` | runs | the page | What a tab with a scope is about: {scope: 'project', project: {id, name, root}} on a project page, {scope: 'run', run} on a run page; {scope: null} for a panel without one |
@@ -2278,7 +2362,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `fd-popover` | A small panel that opens beside a control and closes with Escape or a press outside. |  | `opened`: whether it shows; `close()`: closes it; `open(anchor, {side, align, gap})`: shows it at an element or at {x, y}; side is bottom, top, left or right | `close`: it closed |
 | `fd-handle` | The bar between two panes: it sets a width as a variable (--left, --right) on their parent, by dragging or with the arrows; a double click puts the first size back. A page that keeps the size gives it back as value. | `axis`: y for panes above each other; `end`: present when the pane it sizes is after it; `for`: the variable without its dashes: left or right; `label`: its accessible name; `max`: the most (640); `min`: the least (120); `size`: the size it has at first | `value`: the size it has now | `change`: detail {value}: once, when it is done; `input`: detail {value}: while it moves |
 | `fd-pane-key` | Puts a side pane of .fd-columns away and brings it back. As a child of &lt;main> it stands in the corner beside its pane. Where &lt;main> would get less than its room, the pane lies over it and is away until it is asked for, the left one first. | `closed`: present when the pane is away side by side; a page that keeps this sets it at the start; `for`: left or right; `keys`: the keys that do the same, for the tooltip; `label`: what it calls the pane (the left pane, the right pane); `room`: the least width that &lt;main> keeps, in pixels; without it a pane never lies over it | `open`: whether the pane shows; setting it tells nothing; `over`: whether it lies over &lt;main> now | `change`: detail {value}: a person showed or hid it |
-| `fd-tree` | A tree of any length: layers, files, modules. Rows are given flat, in order, and only those in view are drawn. Arrows move and open, Enter opens, F2 renames, Shift and Ctrl or Cmd pick more. | `label`: its accessible name; `moves`: present when rows can be dragged; `renames`: present when a double click or F2 renames a row | `hovered`: the id of the row to mark as under the pointer; `rows`: [{id, depth, title, note, icon, lamp, tone, open, takes, dim, locked, actions: [{id, icon, title, on}]}]; open is true or false on a row with rows below it; `selected`: the ids of the picked rows; `rename(id)`: starts to rename it; `show(id)`: scrolls to a row | `action`: detail {id, action}: one of its keys; `hover`: detail {id} or {id: null}; `menu`: detail {id, x, y}: for forge.menu({x, y}, …); `move`: detail {ids, to, where}: dropped before, after or into a row; `open`: detail {id}: Enter or a double click; `rename`: detail {id, title}; `select`: detail {id, add, range, from}: add with Ctrl or Cmd, range with Shift, which picks the rows between from and id; `toggle`: detail {id, all}: open or close it |
+| `fd-tree` | A tree of any length: layers, files, modules. Rows are given flat, in order, and only those in view are drawn. Arrows move and open, Enter opens, F2 renames, Shift and Ctrl or Cmd pick more. | `label`: its accessible name; `moves`: present when rows can be dragged; `renames`: present when a double click or F2 renames a row; `tall`: present when rows are high enough for pictures | `hovered`: the id of the row to mark as under the pointer; `rows`: [{id, depth, title, note, icon, lamp, tone, open, takes, dim, locked, pictures: [{id, src, title, on}], actions: [{id, icon, title, on}]}]; open is true or false on a row with rows below it; `selected`: the ids of the picked rows; `land(x, y)`: marks where something dragged over it from elsewhere would go, and answers {to, where} as move does; without a place the mark goes; `rename(id)`: starts to rename it; `show(id)`: scrolls to a row | `action`: detail {id, action}: one of its keys; `hover`: detail {id} or {id: null}; `menu`: detail {id, x, y}: for forge.menu({x, y}, …); `move`: detail {ids, to, where}: dropped before, after or into a row; `open`: detail {id}: Enter or a double click; `picture`: detail {id, picture}: a press on one of its pictures, which picks the row as well; `rename`: detail {id, title}; `select`: detail {id, add, range, from}: add with Ctrl or Cmd, range with Shift, which picks the rows between from and id; `toggle`: detail {id, all}: open or close it |
 
 | On any element | What it does |
 |---|---|

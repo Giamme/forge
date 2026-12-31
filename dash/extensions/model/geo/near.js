@@ -1,6 +1,7 @@
 // near.js: how bodies stand to one another: whether they touch, how wide the gap between them is and where, what lies
 // inside another, and how far one goes until it meets another. A Skin is a body's triangles where they are in the
 // scene, in a tree of boxes, so that only those that lie near one another are looked at.
+import { onTriangle } from './select.js'
 import { add, cross, dot, moved, mul, sub, unit } from './vec.js'
 
 const LEAF = 6 // triangles that are not divided any more
@@ -36,6 +37,7 @@ export class Skin {
       this.planes.set([...normal, dot(normal, a)], i * 4)
     })
     this.points = at
+    this.order = order // which triangle of the mesh each of these is
   }
 
   divide(order, from, to, of) {
@@ -88,6 +90,58 @@ export class Skin {
     let near = Infinity
     this.hits(from, way, (far) => (near = Math.min(near, far)))
     return near
+  }
+
+  // near is the place of the skin that is nearest to a point: { far, at, triangle }, or null when there is none within `most`.
+  near(point, most = Infinity) {
+    let best = null
+    let square = most * most
+    const off = ({ min, max }) => point.reduce((sum, n, k) => sum + Math.max(min[k] - n, n - max[k], 0) ** 2, 0)
+    const stack = this.top ? [[this.top, off(this.top)]] : []
+    while (stack.length) {
+      const [node, far] = stack.pop()
+      if (far > square) continue
+      if (node.left) {
+        const halves = [node.left, node.right].map((half) => [half, off(half)])
+        stack.push(...halves.sort((a, b) => b[1] - a[1])) // the nearer one is taken first
+        continue
+      }
+      for (let t = node.from; t < node.to; t++) {
+        const at = onTriangle(point, ...this.triangle(t))
+        const way = sub(point, at)
+        const own = dot(way, way)
+        if (own > square || (best && own >= square)) continue
+        square = own
+        best = { at, triangle: t }
+      }
+    }
+    return best && { ...best, far: Math.sqrt(square) }
+  }
+
+  // crossings calls found(a, b, place) for pairs of its triangles that run through one another by more than `little` and have
+  // no corner in common: points[t] are the three points of a triangle. found answers whether to go on.
+  crossings(points, little, found) {
+    const over = (a, b) => a.min[0] <= b.max[0] && b.min[0] <= a.max[0] && a.min[1] <= b.max[1] && b.min[1] <= a.max[1] && a.min[2] <= b.max[2] && b.min[2] <= a.max[2]
+    const stack = this.top ? [[this.top, this.top]] : []
+    while (stack.length) {
+      const [one, two] = stack.pop()
+      if (one !== two && !over(one, two)) continue
+      if (!one.left && !two.left) {
+        for (let i = one.from; i < one.to; i++) {
+          for (let j = one === two ? i + 1 : two.from; j < two.to; j++) {
+            if (farther(this.ends, i * 6, this.ends, j * 6, 0) || apart0(this, i, j)) continue
+            const [p, q] = [points[i], points[j]]
+            if (p.some((n) => q.includes(n))) continue
+            const at = through(this, i, j, little)
+            if (at && !found(i, j, at)) return
+          }
+        }
+        continue
+      }
+      if (one === two) stack.push([one.left, one.left], [one.right, one.right], [one.left, one.right])
+      else if (one.left && (!two.left || sizeOf(one) >= sizeOf(two))) stack.push([one.left, two], [one.right, two])
+      else stack.push([one, two.left], [one, two.right])
+    }
   }
 
   // holds says whether a point lies inside a closed body: a ray out of it goes through its skin an odd number of times.
@@ -199,6 +253,27 @@ export function gapOf(a, b, { stop = 0, most = Infinity, looks = Infinity } = {}
     stack.push(...pairs)
   }
   return best.from ? { far: Math.sqrt(best.square), from: best.from, to: best.to } : null
+}
+
+// apart0 says whether one of two triangles of a skin lies wholly on one side of the other's plane.
+const apart0 = (skin, i, j) => clear(skin, i, skin, j, 0) || clear(skin, j, skin, i, 0)
+
+// through is a place where an edge of one of two triangles of a skin goes through the other, or null. One that only touches
+// it, or goes no further than `little` past it, does not.
+function through(skin, i, j, little) {
+  const off = (t, p) => dot(p, [skin.planes[t * 4], skin.planes[t * 4 + 1], skin.planes[t * 4 + 2]]) - skin.planes[t * 4 + 3]
+  for (const [one, two] of [[i, j], [j, i]]) {
+    const [edges, face] = [skin.triangle(one), skin.triangle(two)]
+    for (let k = 0; k < 3; k++) {
+      const [from, to] = [edges[k], edges[(k + 1) % 3]]
+      const [a, b] = [off(two, from), off(two, to)]
+      if (a * b >= 0 || Math.min(Math.abs(a), Math.abs(b)) < little) continue
+      const way = sub(to, from)
+      const far = pierced(from, way, ...face)
+      if (far !== null && far <= 1) return add(from, mul(way, far))
+    }
+  }
+  return null
 }
 
 const sizeOf = ({ min, max }) => max[0] - min[0] + max[1] - min[1] + max[2] - min[2]

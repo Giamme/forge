@@ -9,7 +9,7 @@
 // it answers unavailable.
 
 // The permissions a method can need, as the manifest's permissions name them.
-export type Permission = '' | 'runs' | 'control' | 'notify' | 'programs' | 'hosts' | 'folders' | 'terminal' | 'local' | 'secrets'
+export type Permission = '' | 'runs' | 'control' | 'projects' | 'notify' | 'programs' | 'hosts' | 'folders' | 'terminal' | 'local' | 'secrets'
 
 export interface MethodDef {
   name: string
@@ -51,6 +51,7 @@ export const METHODS: MethodDef[] = [
   { name: 'runs.picture', permission: 'runs', answers: 'page', about: 'One of those pictures: {run, id}, and {before: true} for how the page was before the run. Answers {type, data}, an ArrayBuffer' },
   { name: 'runs.follow', permission: 'runs', answers: 'page', events: ['runs.changed'], about: 'runs.changed for the list, or for one run with {run}; {on: false} stops it' },
   { name: 'project.get', permission: 'runs', answers: 'page', events: ['project.changed'], about: 'The picked project, or for a tab with a scope that of its page or run: {id, name, root}, with missing: true while its folder is not there; null when there is none. A page that asks while it is missing has the app look again: project.changed says when the folder is back' },
+  { name: 'projects.list', permission: 'projects', answers: 'page', about: 'All projects of the app, the picked one among them: {projects: [{id, name, root}]}, each with missing: true while its folder is not there. forge.for(project) reads in any of them, and changes nothing in one that is not picked' },
   { name: 'selection.get', permission: 'runs', answers: 'page', events: ['selection.changed'], about: 'The picked run and task' },
   { name: 'selection.pick', permission: 'runs', answers: 'page', about: 'Picks a run, and a task in it, for the user who just did in the extension: {run, task}' },
   {
@@ -428,7 +429,7 @@ const KIT_EXTRAS: { top: string[]; groups: Record<string, string[]> } = {
     '  menu(at: Event | Element | { x: number; y: number }, entries: (MenuEntry | PasteEntry | null | false | undefined)[]): Promise<MenuEntry | PasteEntry | null>',
     '  /** A canvas, a Blob or a data: address as a picture a tool may answer with. */',
     '  picture(source: HTMLCanvasElement | OffscreenCanvas | Blob | string, options?: { type?: string; quality?: number }): Promise<Picture>',
-    '  /** The bridge for one project, as project.get answers it: files and stored values go there, also what is still on its way when another project is picked, for ten minutes. */',
+    '  /** The bridge for one project, as project.get answers it: files and stored values go there, also what is still on its way when another project is picked, for ten minutes. With the permission projects it reads in every project of projects.list. */',
     "  for(project: Project | null): Omit<Forge, 'hello' | 'call' | 'on' | 'for' | 'menu' | 'picture' | 'worker' | 'tools'>",
     '  /** Starts a Web Worker from a module of the extension (the capability workers). */',
     '  worker(path: string, options?: { name?: string }): Worker',
