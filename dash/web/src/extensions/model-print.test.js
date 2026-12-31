@@ -257,6 +257,26 @@ describe('in the view', () => {
     expect(own().modifiers.at(-1).strokes).toHaveLength(2)
   })
 
+  it('a click is a click, whatever the pointer did after a stroke was taken back', async () => {
+    const { ways, drag, frame, rest, strokes, key } = await view()
+    const keys = { pointerType: 'mouse', pressure: 0.5, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false }
+    for (const brush of ['draw', 'stamp']) {
+      ways.change({ brush, along: false })
+      await rest()
+      drag(WAY.slice(0, 2), { up: false })
+      key('Escape')
+      for (const [x, y] of WAY.slice(2)) ways.move(null, keys, () => ({ x, y }))
+      frame()
+      ways.release(false)
+      drag([[350, 250]])
+      await rest()
+      const last = (await strokes()).at(-1)
+      expect([last.brush, last.path]).toEqual([brush, undefined])
+      expect(last.turn ?? 0).toBe(0)
+    }
+    expect(await strokes()).toHaveLength(2)
+  })
+
   it('leaving the way does not lose them', async () => {
     const { ways, drag, rest, strokes } = await view()
     drag(WAY)

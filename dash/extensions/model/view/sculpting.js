@@ -252,6 +252,7 @@ export class Sculpting {
   }
 
   move(x, y, pressure = 1) {
+    if (!this.stroke) return // it was taken back while the button is still down
     this.queue.push({ x, y, pressure })
     this.stage.wake()
   }
