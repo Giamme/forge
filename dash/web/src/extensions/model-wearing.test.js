@@ -1,0 +1,87 @@
+// What a light body wears of its sculpt (paint/wearing.js): that what stands out of it comes through whole and with smooth
+// outlines, and that a wall behind it does not. In numbers, on bodies of which it is known what has to come out.
+import { describe, expect, it } from 'vitest'
+import { find } from '../../../extensions/model/doc/scene.js'
+import { bodyAlone } from '../../../extensions/model/geo/build.js'
+import { inverse, moved } from '../../../extensions/model/geo/vec.js'
+import { Ground } from '../../../extensions/model/paint/ground.js'
+import { worn } from '../../../extensions/model/paint/wearing.js'
+import { built, sceneOf } from './model-kit.js'
+
+const GREY = [0.2, 0.2, 0.2]
+const RED = [1, 0, 0]
+const PLATE = { name: 'Plate', shape: 'box', size: [0.4, 0.02, 0.4], modifiers: [{ kind: 'unwrap' }] }
+const look = (color) => ({ color, roughness: 0.5, metalness: 0, glow: [0, 0, 0], opacity: 1 })
+
+// baked has `light` wear some bodies, those called Red… in red and all others in grey: { red, half, missed, unseen }: red is how
+// many square metres of the body came out red, a spot that is half so by half. apart names some of the others.
+async function baked(body, others, { size = 512, reach = null, apart = [] } = {}) {
+  const light = { ...body, name: 'Light' }
+  const scene = sceneOf([{ name: 'High', children: others }, light])
+  const builder = await built(scene)
+  const made = builder.of(find(scene, light.name).object, scene)
+  const sources = bodyAlone(scene, builder, find(scene, 'High').object).filter((one) => one.made).map(({ object, matrix, made: { mesh, open } }) => {
+    const back = inverse(matrix)
+    const { positions, normals, uvs, index, runs, from } = mesh
+    const [points, ways] = [new Float32Array(positions.length), new Float32Array(positions.length)]
+    for (let i = 0; i < positions.length; i += 3) {
+      points.set(moved(matrix, Array.from(positions.subarray(i, i + 3))), i)
+      for (let k = 0; k < 3; k++) ways[i + k] = back[k * 4] * normals[i] + back[k * 4 + 1] * normals[i + 1] + back[k * 4 + 2] * normals[i + 2]
+    }
+    return { name: object.name, positions: points, normals: ways, uvs, index, from, open, runs, looks: runs.map(() => look(object.name.startsWith('Red') ? RED : GREY)) }
+  })
+  const boxes = apart.map((name) => [Math.min, Math.max].flatMap((of) => [0, 1, 2].map((k) => of(...sources.find((one) => one.name === name).positions.filter((_, i) => i % 3 === k)))))
+  const { maps, missed, unseen, fresh } = worn({ mesh: made.mesh, shift: made.shift, size, sources, reach, occlusion: 0, apart: boxes })
+  if (fresh) throw new Error('its places will not do')
+  // How much of a red spot is red goes by light, and only those spots count that the body covers.
+  const spots = new Ground({ mesh: made.mesh, shift: made.shift, wanted: made.mesh.runs.map(() => true) }).spots(size)
+  const lit = (n) => (n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4)
+  const part = Array.from(spots.cell, (c, n) => (maps.colour && !spots.isBeyond(n) ? (lit(maps.colour[c * 4] / 255) - lit(0.2)) / (1 - lit(0.2)) : 0))
+  const spot = spots.px ** 2
+  return { missed, unseen, red: part.reduce((sum, n) => sum + n, 0) * spot, half: part.filter((n) => n > 0.1 && n < 0.9).length }
+}
+const bolt = (more = {}) => ({ name: 'Red bolt', shape: 'cylinder', radius: 0.02, height: 0.02, sides: 6, position: [0.05, 0.018, 0.03], ...more })
+const HEXAGON = (3 * Math.sqrt(3)) / 2 * 0.02 ** 2
+
+describe('what stands out of a body', () => {
+  it('comes through whole, however far out: a bolt has the size and the outline that it has', async () => {
+    for (const height of [0.02, 0.06]) {
+      const { red, half, unseen, missed } = await baked(PLATE, [PLATE, bolt({ height, position: [0.05, 0.01 + height / 2 - 0.002, 0.03] })])
+      expect(red / HEXAGON).toBeGreaterThan(0.99)
+      expect(red / HEXAGON).toBeLessThan(1.01)
+      expect(half).toBeGreaterThan(20) // spots that its outline goes through, by a part each
+      expect([unseen, missed]).toEqual([[], 0])
+    }
+  })
+
+  it('also one bolt of few points on a plate of very many, and one that hardly touches it', async () => {
+    const fine = { ...PLATE, modifiers: [{ kind: 'subdivide', levels: 6, smooth: false }] }
+    expect((await baked(PLATE, [fine, bolt()])).red / HEXAGON).toBeCloseTo(1, 1)
+    expect((await baked(PLATE, [PLATE, bolt({ position: [0.05, 0.0205, 0.03] })])).red / HEXAGON).toBeCloseTo(1, 1)
+  })
+
+  it('but not a wall behind, nor what hovers over it, and no other part of the body', async () => {
+    // A lid that hovers four centimetres over the plate, and a bolt beneath it.
+    const lid = { name: 'Red lid', shape: 'box', size: [0.2, 0.01, 0.4], position: [0.1, 0.055, 0] }
+    expect((await baked(PLATE, [PLATE, lid])).red).toBeLessThan(1e-6)
+    expect((await baked(PLATE, [PLATE, lid, bolt()])).red / HEXAGON).toBeCloseTo(1, 1)
+    // Two plates that lie on one another, both of them in the light body: the upper side of the lower one is not that of the upper.
+    const two = { name: 'Two', join: 'union', modifiers: [{ kind: 'unwrap' }], children: [{ ...PLATE, modifiers: undefined, name: 'Low' }, { name: 'High one', shape: 'box', size: [0.2, 0.1, 0.4], position: [0.1, 0.0599, 0] }] }
+    const { red } = await baked(two, [{ ...PLATE, modifiers: undefined }, { name: 'Red one', shape: 'box', size: [0.2, 0.1, 0.4], position: [0.1, 0.0599, 0] }])
+    const its = 0.2 * 0.4 + 2 * 0.1 * 0.4 + 2 * 0.2 * 0.1
+    expect(red / its).toBeGreaterThan(0.97)
+    expect(red / its).toBeLessThan(1.03)
+  })
+
+  it('by the reach that is said: the first that a ray meets from there', async () => {
+    const all = [PLATE, bolt(), { name: 'Red lid', shape: 'box', size: [0.2, 0.01, 0.4], position: [0.1, 0.055, 0] }]
+    expect((await baked(PLATE, all, { reach: 0.005 })).red).toBeLessThan(HEXAGON * 0.1)
+    expect((await baked(PLATE, all, { reach: 0.03 })).red / HEXAGON).toBeCloseTo(1, 1)
+    expect((await baked(PLATE, all, { reach: 0.1 })).red).toBeGreaterThan(0.07)
+  })
+
+  it('says which parts came onto no spot of the picture', async () => {
+    const pin = { name: 'Red pin', shape: 'box', size: [0.01, 0.004, 0.01], position: [-0.1, 0, 0] } // inside of the plate
+    expect((await baked(PLATE, [PLATE, bolt(), pin], { apart: ['Red bolt', 'Red pin'] })).unseen).toEqual([1])
+  })
+})

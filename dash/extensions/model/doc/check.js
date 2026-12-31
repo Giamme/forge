@@ -230,7 +230,9 @@ function paired(scene, pairs, all, say) {
     const count = made.mesh.index.length / 3
     if (said.has(name) || !isOver(object, count)) continue
     said.add(name)
-    say('budget', [name], `${name} has ${count} triangles, more than its budget of ${object.budget}: ${object.looksOf ? 'light with fewer triangles' : 'fewer'} brings it there.`)
+    // A light version that was asked for so few already does not come down any further by that.
+    const isLeast = object.modifiers?.some(({ kind, triangles }) => kind === 'lighter' && triangles <= object.budget)
+    say('budget', [name], `${name} has ${count} triangles, more than its budget of ${object.budget}: ${isLeast ? 'with fewer the parts of its sculpt fall apart, so light with a larger loose leaves more of them out of the form, or how soft makes one skin of them' : `${object.looksOf ? 'light with fewer triangles' : 'fewer'} brings it there`}.`)
   }
 }
 

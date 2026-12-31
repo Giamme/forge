@@ -94,8 +94,9 @@ export const PRESETS = {
 const BESIDE = ['clearcoat', 'clearcoatRoughness', 'sheen', 'sheenRoughness', 'sheenColor', 'transmission', 'thickness', 'ior', 'iridescence', 'anisotropy', 'side']
 
 // bakedOn makes one set of pictures of all that an object looks like, on places that its body brings: { scene, maps, look,
-// bright, body, across, unwrapped, several }. A body without such places gets an unwrap as its last change: scene has that
-// then. ready(scene) has all of it seen before; make(body, scene, how) makes the pictures, where that is not of its own looks.
+// bright, body, across, wide, unwrapped, several }: across is how many dots wide they are, and wide how many they would be if
+// `most` allowed it. A body without such places gets an unwrap as its last change: scene has that then. ready(scene) has all of
+// it seen before; make(body, scene, how) makes the pictures, where that is not of its own looks.
 export async function bakedOn(coats, builder, scene, name, { size, most = Infinity, occlusion = 0, ready, make }) {
   let next = scene
   for (let i = 0; ; i++) {
@@ -103,16 +104,22 @@ export async function bakedOn(coats, builder, scene, name, { size, most = Infini
     const body = bodiesOf(next, builder).find((one) => one.object.name === name)
     if (!body?.made?.mesh.index.length) throw new Error(body?.made?.error ?? `${name} cannot be seen: it is hidden, or lies in a join`)
     const { object, made, over } = body
-    const across = sizeFor(size ?? Math.min(most, object.paint?.size ?? 1024))
+    // Where nobody says how wide they are as wide as its paint says and as what was baked onto it.
+    const own = Math.max(object.paint?.size ?? 0, object.baked?.size ?? 0)
+    const wide = size ?? (own || Math.max(1024, await coats.widest(object, made, over, next)))
+    const across = sizeFor(size ?? Math.min(most, wide))
     const got = make ? await make(body, next, { size: across, occlusion }) : await coats.bake(object, made, over, next, { size: across, occlusion })
     if (!got.fresh) {
       const first = got.runs ? got.runs[0] : { look: {}, coat: { under: {} } }
       const several = Boolean(got.runs) && new Set(got.runs.map(({ look }) => JSON.stringify(['clearcoat', 'sheen', 'transmission', 'iridescence', 'anisotropy'].map((key) => look[key] ?? 0)))).size > 1
-      return { ...got, scene: next, body, across, unwrapped: i > 0, several, look: textured({ ...first, own: true }, got.maps) }
+      return { ...got, scene: next, body, across, wide: sizeFor(wide), unwrapped: i > 0, several, look: textured({ ...first, own: true }, got.maps) }
     }
-    if (i) throw new Error(`${name} cannot be laid flat, so no picture fits on it: remesh it first`)
-    // Its faces lie over one another on a picture: it gets places of its own.
-    next = edit.change(next, name, { modifiers: [...(object.modifiers ?? []), { kind: 'unwrap' }] })
+    const last = object.modifiers?.at(-1)
+    const isLaid = i > 0 && last.kind === 'unwrap'
+    if (isLaid && (last.strips || !got.strips)) throw new Error(`the faces of ${name} lie over one another however it is laid flat, so no picture fits on it: check says what is wrong with its mesh, and remesh makes it a new one`)
+    // Its faces lie over one another on a picture, or leave most of it empty: it gets places of its own.
+    const laid = { kind: 'unwrap', ...(got.strips ? { strips: true } : {}) }
+    next = edit.change(next, name, { modifiers: isLaid ? object.modifiers.with(-1, laid) : [...(object.modifiers ?? []), laid] })
   }
 }
 
@@ -151,7 +158,7 @@ export async function dressedIn({ scene, body: { object, made }, look: { baked, 
 }
 
 // texturesFor makes the pictures of some bodies of a scene for a program, and those bodies as a .glb where they have the
-// places that the pictures go by: { files: [{ name, bytes, about, object }], use, notes }. The scene stays as it is. names are
+// places that the pictures go by: { files: [{ name, bytes, across, about, object }], use, notes }. The scene stays as it is. names are
 // all bodies when left out. for is one of PRESETS; size is how wide the pictures are; pictures are those that the scene's own
 // materials name (picturesOf in view/pictures.js); glb is what its file is called without .glb, and none is made without it.
 export async function texturesFor(coats, builder, scene, names, { for: whom, size, occlusion = 1, glb = null, title, pictures = new Map() }) {
@@ -177,16 +184,17 @@ export async function texturesFor(coats, builder, scene, names, { for: whom, siz
     if ([object, ...(path ?? [])].some((one) => one?.hidden)) throw new Error(`${name} is hidden in the model, and nothing hidden goes into a file: show it first, with hidden false`)
     if (!all.includes(name)) throw new Error(`${name} has no body of its own to make pictures of: ${all.length ? `there are ${all.slice(0, 12).join(', ')}` : 'there is none'}`)
     const done = await bakedOn(coats, builder, next, name, { size, most: preset.most, occlusion, ready })
-    const { maps, look, bright, across } = done
+    const { maps, look, bright, across, wide } = done
+    if (wide > across) notes.push(`${name} has pictures of ${wide} by ${wide} in the model, and of ${across} here, as ${preset.label} is told to have none that are wider: size ${wide} has them whole.`)
     for (const slot of ['colour', 'normal', 'surface', 'glow']) {
       const { name: called, of, about } = preset[slot]
-      const bytes = await pictured(maps, slot, of, across)
-      if (!bytes) continue
+      const picture = await pictured(maps, slot, of, across)
+      if (!picture) continue
       // Two bodies may be called alike but for what no file name has.
       let file = called(name)
       for (let i = 2; taken.has(file); i++) file = called(`${name} ${i}`)
       taken.add(file)
-      files.push({ name: `${file}.png`, bytes, about, object: name })
+      files.push({ name: `${file}.png`, ...picture, about, object: name })
     }
     const beside = BESIDE.filter((key) => look[key] !== undefined && look[key] !== MATERIAL[key]?.of).map((key) => `${key} ${look[key]}`)
     if (bright !== undefined && bright !== 1 && (maps.glow || look.emissive)) beside.push(`its glow ${Number(bright.toFixed(2))} times as bright`)
@@ -213,7 +221,7 @@ function freeName(scene, name) {
   return free
 }
 
-// pictured is one of the pictures as a .png, null where there is nothing to put on it: no bumps, or no glow. One that is the
+// pictured is one of the pictures as a .png with how many dots wide it is, null where there is nothing to put on it: no bumps, or no glow. One that is the
 // same everywhere is small.
 async function pictured(maps, slot, of, size) {
   const { plain, colour: c, normal: n, rough: s, glow: e } = maps
@@ -229,5 +237,5 @@ async function pictured(maps, slot, of, size) {
     for (let k = 0; k < keys.length; k++) spot[keys[k]] = own ? own[i + k] : Math.round((same[k] ?? 1) * 255)
     data.set(of(spot), i)
   }
-  return pngOf(data, across)
+  return { bytes: await pngOf(data, across), across }
 }

@@ -733,7 +733,7 @@
             "minItems": 1,
             "maxItems": 200
           },
-          "size": { "type": "integer", "description": "With for: how many pixels wide the pictures are; as the paint of each body says, or 1024, when left out", "minimum": 256, "maximum": 4096 },
+          "size": { "type": "integer", "description": "With for: how many pixels wide the pictures are; as wide as they were baked, or as the paint of each body says, or 1024, when left out; for the web at most 1024 then", "minimum": 256, "maximum": 4096 },
           "high": { "type": "boolean", "description": "Takes the high-poly bodies along, for another modeller or a baker; an .stl then has them in place of their light versions" },
           "file": {
             "type": "string",
@@ -1359,7 +1359,9 @@
           "triangles": { "type": "integer", "description": "How many triangles the light one has at most, which is its budget too; 5000, or as many as it had, when left out", "minimum": 20, "maximum": 1000000 },
           "name": { "type": "string", "description": "What the light one is called; \"Helmet high\" gives Helmet, and others their name with light behind it, when left out. Of one that is there: which light version to renew", "minLength": 1, "maxLength": 60 },
           "how": { "description": "How its faces come about: fewer keeps the edges of the sculpt (machines, weapons), soft leaves out of the form what is finer than its faces (skin, stone, cloth), even is a mesh of four-cornered faces of one size. The better of the first two when left out", "enum": ["fewer", "soft", "even"] },
-          "flow": { "type": "object", "description": "In place of how: the faces run along lines, for what bends; the fields of the modifier flow, such as { \"mirror\": \"x\", \"lines\": [{ \"round\": [0.03, 1.6, 0.1], \"radius\": 0.02 }] }" },
+          "loose": { "type": "number", "description": "With how fewer or soft, in metres: parts of the sculpt that hang on nothing and are no longer than this stay out of the form as a whole, and are in the bumps, such as bolts and rivets. When left out as long as one of its faces, or longer where it takes that to come down to so few triangles; 0 has all of them in the form", "minimum": 0 },
+          "flow": { "type": "object", "description": "In place of how: the faces run along lines, for what bends; the fields of the modifier flow, such as { \"mirror\": \"x\", \"lines\": [{ \"round\": [0.03, 1.6, 0.1], \"radius\": 0.02 }] }. It comes out with about so many triangles" },
+          "places": { "description": "How the places and lengths of flow and loose are told: scene, when left out, or body, in the sculpt's own place", "enum": ["scene", "body"] },
           "bake": { "type": "boolean", "description": "false makes only the body, to work on it before bake" },
           "size": { "type": "integer", "description": "How many pixels wide its pictures are; 1024, from 8000 triangles on 2048, when left out", "minimum": 256, "maximum": 4096 },
           "occlusion": { "type": "number", "description": "How dark hollows are in them, from 0 to 1; 0.6 when left out", "minimum": 0, "maximum": 1 },
