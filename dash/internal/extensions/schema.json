@@ -234,7 +234,7 @@
           "title": { "type": "string", "minLength": 1, "maxLength": 40 },
           "about": { "description": "What it is good at, in a sentence.", "type": "string", "maxLength": 200 },
           "file": { "description": "Its instructions, a Markdown file.", "type": "string", "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\\.md$", "maxLength": 200 },
-          "skills": { "description": "Skill folders of the extension.", "type": "array", "maxItems": 8, "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$", "maxLength": 200 } }
+          "skills": { "description": "Skill folders of the extension.", "type": "array", "maxItems": 12, "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$", "maxLength": 200 } }
         }
       }
     },

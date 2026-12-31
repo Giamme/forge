@@ -7,17 +7,18 @@ description: Flows, states, other sizes and the dark on a Design board, and hand
 
 ## Link the frames
 
-A press that goes somewhere has `leads_to` with the frame it opens (`change`). A form leads where its `action`
-says, once it is sent: `<form action="thanks.html">`. The user presses **Play** and goes through it. Set `start`
-on the first frame of the flow (`set_frame`). `read` without a frame lists where each leads: a screen that
-nothing leads to, or that leads nowhere, is a gap in the flow.
+A press that goes somewhere has `leads_to` with the frame it opens (`change`, or a row's own in `write`). A form leads
+where its `action` says, once it is sent: `<form action="thanks.html">`. The user presses **Play** and goes through it. Set
+`start` on the first frame of the flow (`set_frame`). `read` of `flow` lists each way through and its gaps: a screen that
+nothing leads to, one that leads nowhere, a key that does nothing.
 
 Put each flow in a row of its own, its screens from left to right in the order one meets them (`arrange`).
 
 ## The states somebody will meet
 
 For each screen of the flow, ask what it looks like when things are not as planned, and draw those that
-matter. Copy the frame, change the copy, and call it after its state: "Bag, empty".
+matter. `copy` the frame, change the copy, and call it after its state: "Bag, empty". Several copies are one call with
+`times`.
 
 - **Nothing yet**: say what will be here and give the key that begins it.
 - **At work**: what is known stays; what is not has a quiet shape of the same size. Nothing jumps when it comes.
@@ -25,7 +26,8 @@ matter. Copy the frame, change the copy, and call it after its state: "Bag, empt
 - **A lot**: a hundred rows, a name of 60 characters, five digits where there were two.
 - **Over it**: a dialog or a menu, on the frame it opens on.
 
-How a thing looks under the pointer or with the focus is a `state` in `change`, not a frame. Keep a clear focus.
+How a thing looks under the pointer or with the focus is a `state` in `change`, not a frame. Keep a clear focus. `matrix`
+shows a component in all of its states at once, and `put: true` leaves that on the board for the build.
 
 ## Other sizes
 
@@ -45,8 +47,8 @@ How a thing looks under the pointer or with the focus is a `state` in `change`, 
 
 ## The dark
 
-If the tokens have dark values, `look` with `scheme: "dark"` at each screen and mend by the tokens, not by the
-frames. A colour written out in a frame is the usual fault.
+If the tokens have dark values, `look` with `scheme: "dark"` at the screens together and mend by the tokens, not by the
+frames. A colour written out in a frame is the usual fault. Other modes, a density or a brand, go with `modes`.
 
 ## Before it is built
 
@@ -54,8 +56,8 @@ frames. A colour written out in a frame is the usual fault.
 - Colours, type and spacing come from the tokens, and what comes back is a component.
 - Each frame has a `note` that says what the picture cannot: what is loaded when, what a field accepts, who
   may see it (`set_frame`).
-- Open questions are notes on the board, where they arise (`pin_note`).
+- Open questions are notes on the board, where they arise (`note`).
 
-Then the user presses **Start a run** above the canvas. The run gets the frames, tokens, components and open
-notes by their files, and builds the product to look like them. If the user asks you for the words of a run
-instead, name the board's folder, the frames in their order, and what must hold when it is done.
+Then the user presses **Start a run** above the canvas, or you open that for them with `hand_off`: the frames in their order
+and what must hold when it is done. They read it, choose the models and start it. The run gets the frames, tokens,
+components with their source files, and the open notes, and builds the product to look like them.

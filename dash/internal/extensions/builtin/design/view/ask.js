@@ -267,6 +267,7 @@ export class Asks {
     const by = picture.width / box.width
     const to = (point) => [(point.x - x) * by, (point.y - y) * by]
     const pen = picture.getContext('2d')
+    pen.setTransform(1, 0, 0, 1, 0, 0) // it was drawn in the pixels of the frame
     Object.assign(pen, { strokeStyle: INK, lineWidth: 3, lineJoin: 'round', font: '600 18px system-ui, sans-serif', textAlign: 'center', textBaseline: 'middle' })
     marks.forEach(({ path, turn }, i) => {
       pen.beginPath()

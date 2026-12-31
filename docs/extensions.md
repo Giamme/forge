@@ -1821,7 +1821,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `agents.{name}` | object |  |  |  |
 | `agents.{name}.about` | string |  | at most 200 characters | What it is good at, in a sentence. |
 | `agents.{name}.file` | string | yes | `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\.md$`; at most 200 characters | Its instructions, a Markdown file. |
-| `agents.{name}.skills` | list of string |  | each `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`; at most 8 | Skill folders of the extension. |
+| `agents.{name}.skills` | list of string |  | each `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`; at most 12 | Skill folders of the extension. |
 | `agents.{name}.title` | string | yes | not empty; at most 40 characters |  |
 | `chats` | list |  | at most 4 | Its own chats: the app's chat panel, with the AI the user picks, run as one of its agents and wired to its tools. Each is a panel of the extension, under its own id. The AI reads the project and changes nothing there but through the tools. |
 | `chats[]` | object |  |  |  |

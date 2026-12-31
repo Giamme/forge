@@ -235,7 +235,7 @@
       "hello": "Say what to design, or pick something on the canvas and say what should change. It draws on the board before you: each change is one step, and you can take it back.",
       "starters": [
         "Design a settings screen for this project, in its own style",
-        "Take the colours and type of this project’s code as tokens",
+        "Set up the design system from this project’s code",
         "Draw three takes on the open screen, side by side",
         "Make a phone version of the open screen",
         "Look at this board as a strict reviewer and mend what is wrong"
@@ -250,7 +250,13 @@
       "skills": [
         "skills/board",
         "skills/craft",
-        "skills/prototype"
+        "skills/prototype",
+        "skills/system",
+        "skills/bring",
+        "skills/directions",
+        "skills/critique",
+        "skills/access",
+        "skills/words"
       ]
     }
   },
