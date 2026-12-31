@@ -66,11 +66,11 @@ describe('the tool flow', () => {
     const again = await lab.flow({ object: 'Figure', faces: 800, add: [{ ring: [0, 0.8, 0.15], way: 'up' }] })
     expect(again).toContain('Figure lies over Figure high.')
     expect(again).toMatch(/Its lines: 1 a ring, \d+ edges; 2 a ring, \d+ edges\./)
-    expect(lab.object('Figure').modifiers[0]).toMatchObject({ faces: 800, mirror: ['x'], lines: [{ ring: [0.7, 0.12, 0] }, { ring: [0, -0.4, 0.3], way: 'up' }] })
+    expect(lab.object('Figure').modifiers[0]).toMatchObject({ faces: 800, mirror: ['x'], lines: [{ ring: [0.7, 0.12, 0] }, { ring: [0, -0.4, 0.3], way: [0, 2, 0] }] })
     // The sculpt named means the light mesh that it has. A length takes the place of the number.
     await lab.flow({ object: 'Figure high', edge: 0.04, drop: [1] })
     const { modifiers: [own] } = lab.object('Figure') // prettier-ignore
-    expect(own).toEqual({ kind: 'flow', over: 'Figure high', edge: 0.08, mirror: ['x'], lines: [{ ring: [0, -0.4, 0.3], way: 'up' }] })
+    expect(own).toEqual({ kind: 'flow', over: 'Figure high', edge: 0.08, mirror: ['x'], lines: [{ ring: [0, -0.4, 0.3], way: [0, 2, 0] }] })
     expect(await lab.flow({ object: 'Figure', edge: 0.04 })).toContain('Nothing changed')
     expect(lab.scene('it').objects).toHaveLength(2)
   })
