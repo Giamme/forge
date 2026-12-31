@@ -14,6 +14,7 @@ import { leanOf } from '../geo/stamp.js'
 import { RAD, add, boxOf, boxSize, distance, length, mul, round, sub, unit } from '../geo/vec.js'
 import { thinSay } from './mesh.js'
 import { START } from '../view/eye.js'
+import { aloneIn, bared, hidSay } from './look.js'
 import { Space } from './place.js'
 import { frameOf, hasBody, intoBody, noBody, tunedOf } from './within.js'
 import { count, plain, point } from './words.js'
@@ -38,9 +39,9 @@ export const sculptTools = ({ desk, tell, known, nothing, seen, taken, blind }) 
       const [name] = known(doc.scene, [object])
       if (without && !['strokes', 'back', 'change', 'drop'].some((key) => [asked[key] ?? []].flat().length)) {
         const from = { view: { turn: 28, lift: 12 }, fit: [name] }
-        const shots = [{ caption: 'as it is', ...from }, { ...from, ...(await plainly(bench, doc, name, without)) }]
+        const shots = aloneIn(doc.scene, name, [{ caption: 'as it is', ...from }, { ...from, ...(await plainly(bench, doc, name, without)) }])
         const canvas = await taken(bench, doc.scene, shots, { of: doc.folder, mode: 'clay' })
-        return seen([`${name} as it is, and without all that is smaller than ${plain(without)} m. A stroke with keep ${plain(without)} shapes what is seen there, and what is not goes along.`, blind(bench)], canvas)
+        return seen([...hidSay(bared(doc.scene, [name]).hid), `${name} as it is, and without all that is smaller than ${plain(without)} m. A stroke with keep ${plain(without)} shapes what is seen there, and what is not goes along.`, blind(bench)], canvas)
       }
       const work = new Sculpting(bench, doc, name, asked)
       await work.begin()
@@ -49,7 +50,7 @@ export const sculptTools = ({ desk, tell, known, nothing, seen, taken, blind }) 
       const step = await bench.change(doc, `Sculpt ${name}${work.own === null ? '' : `, the form ${work.own}`}`, () => work.written(next), { names: () => [name] })
       if (!step) return nothing
       const head = work.says(next)
-      const shots = look ? shotsOf(work.told, work.frame, bench.space(doc).around([name])) : null
+      const shots = look ? aloneIn(doc.scene, name, shotsOf(work.told, work.frame, bench.space(doc).around([name]))) : null
       if (shots && without) shots.splice(1, 0, { ...shots[0], ...(await plainly(bench, doc, name, without)) })
       return tell(bench, doc, step, { head, look, shots })
     })

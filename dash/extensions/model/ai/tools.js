@@ -31,7 +31,7 @@ import { sightTools, tilesSay } from './sight.js'
 import { filmed, momentsOf, secondsOf } from '../view/film.js'
 import { picturesOf } from '../view/pictures.js'
 import { Space, beside, goBy, pointOf, turnBy } from './place.js'
-import { momentsFor, pictured, roomFor, sideFor, sidesFor, timesOf } from './look.js'
+import { aloneIn, bared, hidSay, momentsFor, pictured, roomFor, sideFor, sidesFor, timesOf } from './look.js'
 import { isAspect } from '../paint/coats.js'
 import { clip as clipped, TOPICS, broughtSay, clipSay, copiesSay, count, headOf, jsonOf, lineOf, listed, lookSay, outline, plain, quoted, worldSay } from './words.js'
 
@@ -74,10 +74,20 @@ export function toolsOf(desk, { picture, starter, shown }) {
   async function taken(bench, scene, shots, how) {
     const { painter, builder, pictures, coats } = bench
     if (!painter) return null
-    await pictures.ready(scene)
-    await coats.ready(scene)
-    for (const map of new Set([how?.map, ...shots.map((shot) => shot.map)].filter(isAspect))) await coats.ready(scene, map)
-    const made = pictured({ painter, builder, pictures }, scene, shots, how)
+    // What a picture is to show by itself is in it also where the model has it hidden.
+    const all = shots.map((shot) => {
+      const names = shot.alone ?? (how?.only ? how.fit : null)
+      const shows = names ? bared(shot.scene ?? scene, names) : null
+      return shows?.hid.length ? { ...shot, scene: shows.scene } : shot
+    })
+    const maps = [how?.map, ...shots.map((shot) => shot.map)].filter(isAspect)
+    // The scene of the sheet comes last: what the desk has at hand is that of it.
+    for (const one of new Set([...all.map((shot) => shot.scene ?? scene), scene])) {
+      await builder.ready(one)
+      await pictures.ready(one)
+      for (const map of new Set([null, ...maps])) await coats.ready(one, map)
+    }
+    const made = pictured({ painter, builder, pictures }, scene, all, how)
     how?.told?.(made)
     if (how?.of) bench.sheets.set(bench.by, { folder: how.of, tiles: made.tiles, plane: how.plane ?? null })
     return made.canvas
@@ -99,7 +109,11 @@ export function toolsOf(desk, { picture, starter, shown }) {
     const older = all.length - (done?.fresh.length ?? 0)
     if (older > 0) lines.push(`The check still finds ${count(older, 'thing')} from before.`)
     if (!look) return seen(lines, null)
-    const canvas = await taken(bench, scene, shots ?? around(space, scene, names, at), { ...how, of: doc.folder })
+    const { hid } = bared(scene, [...new Set([...names, ...(shots ?? []).flatMap((shot) => (shot.scene ? [] : (shot.alone ?? [])))])])
+    const alone = hid.filter((name) => shots?.some((shot) => shot.alone?.includes(name)))
+    const gone = hid.filter((name) => !alone.includes(name))
+    if (bench.painter) lines.push(...hidSay(alone), ...(gone.length ? [`${listed(gone, 8)} ${gone.length === 1 ? 'is' : 'are'} hidden, so the pictures do not have ${gone.length === 1 ? 'it' : 'them'}: look with objects shows ${gone.length === 1 ? 'it' : 'them'}.`] : []))
+    const canvas = await taken(bench, scene, shots ?? around(space, scene, names.filter((name) => !gone.includes(name)), at), { ...how, of: doc.folder })
     return seen([...lines, blind(bench), canvas && tilesSay(bench.sheets.get(bench.by).tiles)], canvas)
   }
 
@@ -174,8 +188,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
     if (material !== undefined) {
       look = Object.keys(scene.materials).find((one) => one.toLowerCase() === material.trim().toLowerCase())
       if (!look) throw new Error(`there is no material called ${material}: the scene has ${Object.keys(scene.materials).join(', ') || 'none'}`)
-      await bench.seen(scene)
-      const bodies = painting.wearing(bench, scene, look)
+      const bodies = painting.wearing(bench, await painting.seenIn(bench, scene, look), look)
       if (!bodies.length) throw new Error(`nothing is made of ${look}, so there is no body to show it on`)
       if (!bodies.some(({ name }) => name === object)) object = bodies.reduce((a, b) => (a.long >= b.long ? a : b)).name
     }
@@ -547,7 +560,10 @@ export function toolsOf(desk, { picture, starter, shown }) {
           return users.length ? edit.paint(next, users, own) : next
         }, { names: () => users }) // prettier-ignore
         if (!done) return nothing
-        return tell(bench, doc, done, { head: `Material ${lookSay(doc.scene, own)}`, look: look && edit.usersOf(doc.scene, own).length > 0 })
+        const on = users.length ? users : edit.usersOf(doc.scene, own)
+        // Where nothing that shows has it, it is seen on what has it all the same.
+        const isHid = on.length > 0 && bared(doc.scene, on).hid.length === on.length
+        return tell(bench, doc, done, { head: `Material ${lookSay(doc.scene, own)}`, look: look && on.length > 0, shots: isHid ? aloneIn(doc.scene, on[0], null) : null })
       })
     },
 

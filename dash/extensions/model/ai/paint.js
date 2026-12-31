@@ -5,7 +5,7 @@ import * as acts from '../doc/acts.js'
 import * as edit from '../doc/edit.js'
 import { MATERIAL, readyFor } from '../doc/looks.js'
 import { BAKED, TEXTURES } from '../doc/library.js'
-import { EMPTY, find, kindOf } from '../doc/scene.js'
+import { EMPTY, find, kindOf, walk } from '../doc/scene.js'
 import { forGame, highsIn } from '../doc/pair.js'
 import { wayOf } from '../geo/select.js'
 import { boxCentre, boxSize, cross, dot, inverse, isNothing, moved, sub, unit } from '../geo/vec.js'
@@ -24,6 +24,7 @@ import { Tree } from '../paint/tree.js'
 import { Eye, START } from '../view/eye.js'
 import { picturesOf } from '../view/pictures.js'
 import { frozenIn } from './frozen.js'
+import { aloneIn, bared, hidSay } from './look.js'
 import { frameOf, intoBody } from './within.js'
 import { clip, count, listed, lookSay, plain, turnsSay } from './words.js'
 
@@ -122,7 +123,7 @@ export function paintKit({ seen, taken, blind, tell }) {
 
   // tellNear answers a change with its words, and how the body looks from nearer.
   async function tellNear(bench, doc, done, { head, look, maps, name, spot, scene = doc.scene }) {
-    const text = await tell(bench, doc, done, { head, look: false })
+    const text = await tell(bench, doc, done, { head: [head, look && bench.painter && name ? hidSay(bared(scene, [name]).hid) : []].flat(), look: false })
     if (!look) return text
     if (!bench.painter) return `${text}\n${blind(bench)}`
     return seen([text], name ? await near(bench, scene, name, maps, spot) : null)
@@ -169,7 +170,24 @@ export function paintKit({ seen, taken, blind, tell }) {
     return out.slice(0, 4)
   }
 
-  // wearing are the bodies of a scene that have a material somewhere: [{ name, object, covers, long, size }].
+  // seenWith has all of a scene seen, some bodies too that are hidden in it, and gives the scene in which these show.
+  async function seenWith(bench, scene, names) {
+    const { scene: shows } = bared(scene, names)
+    await bench.seen(shows)
+    return shows
+  }
+
+  // seenIn does so with the bodies on which a material is looked at: those that a call is about, and where none that shows has
+  // it all that do.
+  async function seenIn(bench, scene, look, names = []) {
+    await bench.made(scene)
+    const all = []
+    walk(scene, (object) => (all.push(object.name), !object.join))
+    const wears = (of) => bodiesOf(of, bench.builder).flatMap(({ object, made, over }) => (made?.mesh.index.length && looksOf(of, object, made, over).some((one) => one.name === look) ? [object.name] : []))
+    return seenWith(bench, scene, [...names, ...(wears(scene).length ? [] : wears(bared(scene, all).scene))])
+  }
+
+  // wearing are the bodies of a scene that have a material somewhere: [{ name, object, covers, long, size }]. The scene was seen.
   function wearing(bench, scene, name) {
     const { builder, coats } = bench
     const space = bench.space({ scene })
@@ -227,7 +245,7 @@ export function paintKit({ seen, taken, blind, tell }) {
     return [`For ${label}, in ${to}/, and ${name} itself stays as it is:`, ...files.map((one) => `- ${one.name}, ${sized(one.bytes.length)}${one.object ? `, of ${one.object}` : ''}: ${one.about}`), use, ...notes, ...gameSay(left, back)]
   }
 
-  return { near, sample, tellNear, finds, whereNot, sizesSay, wearing, must, recipe, given }
+  return { near, sample, tellNear, finds, whereNot, sizesSay, seenWith, seenIn, wearing, must, recipe, given }
 }
 
 // maskSaid is a mask as somebody says it: by the name of one on the shelf, by a kind alone, or whole. into has a place on a body in
@@ -257,7 +275,7 @@ function maskedBy(shelf, layer) {
   return { ...layer, ...([mask].flat().some(isNamed) ? { mask: [mask].flat().map((one) => (isNamed(one) ? maskSaid(one, shelf) : one)) } : {}), ...(Array.isArray(layers) ? { layers: layers.map((one) => maskedBy(shelf, one)) } : {}) }
 }
 
-export function paintTools({ desk, tell, known, nothing, called }, { tellNear, sample, finds, whereNot, sizesSay, wearing, must, recipe, given }) {
+export function paintTools({ desk, tell, known, nothing, called }, { tellNear, sample, finds, whereNot, sizesSay, seenWith, seenIn, wearing, must, recipe, given }) {
   return {
     texture({ model, material, base, layers: whole, add = [], at: place, change, drop, set = {}, turn, objects = [], maps = false, look = true }, call) {
       return desk.on(call, async (bench) => {
@@ -286,8 +304,7 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
           if (Object.keys(set).length) next = edit.relook(next, own, set)
           if (turn) next = edit.withLook(next, own, turned(next.materials[own], turn, MATERIAL))
           if (users.length) next = edit.paint(next, users, own)
-          await bench.seen(next)
-          const bodies = wearing(bench, next, own)
+          const bodies = wearing(bench, await seenIn(bench, next, own, users), own)
           must(bench, bodies.map((one) => one.name))
           finds(fresh, next.materials[own].layers ?? [], bodies, whereNot)
           return next
@@ -295,8 +312,7 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
         if (!done && !look) return nothing
         const { scene } = doc
         const its = scene.materials[own]
-        await bench.seen(scene)
-        const bodies = wearing(bench, scene, own)
+        const bodies = wearing(bench, await seenIn(bench, scene, own, users), own)
         const covers = rowsOf(its.layers ?? [], { up: true }).map((_, i) => Math.max(0, ...bodies.map((one) => one.covers?.[i] ?? 0)))
         const head = [
           ...(done ? [] : [nothing]),
@@ -340,16 +356,15 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
           reached(frame, own)
           off = overrun(frame, own)
           spot = spotOf(frame, own.map(([, layer]) => layer))
-          await bench.seen(next)
+          const shows = await seenWith(bench, next, [name])
           must(bench, [name])
-          const { paint: covers } = bench.coats.coversOf(find(next, name).object)
+          const { paint: covers } = bench.coats.coversOf(find(shows, name).object)
           finds(fresh, paint.layers, [{ name, covers }], (layer) => (PLACED_ONES.has(layer.kind) ? 'nothing of the body lies there and looks that way' : whereNot(layer)))
           return next
         }, { names: () => [name] }) // prettier-ignore
         if (!done && !look) return nothing
         const { scene } = doc
-        await bench.seen(scene)
-        const own = find(scene, name).object
+        const own = find(await seenWith(bench, scene, [name]), name).object
         const { paint: covers } = bench.coats.coversOf(own)
         const head = [...(done ? [] : [nothing]), ...(own.paint?.layers ? [`On ${name}, from the lowest up, with places in the body's own place:`, ...layersSay(own.paint.layers, covers)] : [`There is no paint on ${name}.`]), ...lost, ...off]
         return tellNear(bench, doc, done, { head, look, maps, name, spot })
@@ -424,7 +439,7 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
       return got.scene
     }, { names: () => [name], files }) // prettier-ignore
     if (!done) return nothing
-    return tell(bench, doc, done, { head: told, look })
+    return tell(bench, doc, done, { head: told, look, shots: aloneIn(doc.scene, name, null) })
   }
 }
 

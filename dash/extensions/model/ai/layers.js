@@ -12,6 +12,7 @@ import { KINDS, layerFrom, maskFrom, materialFrom, stencilFrom, tipFrom } from '
 import { followed, letGo, parameterOf, parametersOf, turned } from '../paint/smart.js'
 import * as stack from '../paint/stack.js'
 import { STROKE } from '../paint/strokes.js'
+import { bared, hidSay } from './look.js'
 import { layersSay, maskSaid, pathsIn, reached, spotOf } from './paint.js'
 import { frameOf, intoBody } from './within.js'
 import { clip, count, listed, lookSay, turnsSay } from './words.js'
@@ -26,7 +27,7 @@ const rowsSay = (layers) => rowsOf(layers, { up: true }).map((row) => `${row.sai
 const TITLES = { move: 'Move', group: 'Group', ungroup: 'Ungroup', hide: 'Hide', show: 'Show', rename: 'Rename', duplicate: 'Double', drop: 'Drop' }
 const STROKING = { paint: 'Paint', erase: 'Rub out', clone: 'Clone', smudge: 'Smudge', blur: 'Blur', sharpen: 'Sharpen' }
 
-export function layerTools({ desk, seen, taken, tell, known, nothing, called }, { near, tellNear, finds, whereNot, wearing, must }) {
+export function layerTools({ desk, seen, taken, tell, known, nothing, called }, { near, tellNear, finds, whereNot, seenWith, seenIn, wearing, must }) {
   // ---- which layers are meant
 
   // stackOn is the stack of layers that a call is about: of a material, of the paint on one object, or, where it says neither,
@@ -68,12 +69,12 @@ export function layerTools({ desk, seen, taken, tell, known, nothing, called }, 
 
   // shownOn is the body on which a stack is looked at, and how much of it each layer is on.
   async function shownOn(bench, scene, of) {
-    await bench.seen(scene)
     if (of.object) {
+      const shows = await seenWith(bench, scene, [of.object])
       must(bench, [of.object])
-      return { name: of.object, covers: bench.coats.coversOf(find(scene, of.object).object).paint }
+      return { name: of.object, covers: bench.coats.coversOf(find(shows, of.object).object).paint }
     }
-    const bodies = wearing(bench, scene, of.look)
+    const bodies = wearing(bench, await seenIn(bench, scene, of.look), of.look)
     must(bench, bodies.map((one) => one.name))
     const own = bodies.find(({ name }) => name === of.user?.object) ?? bodies.reduce((a, b) => (a && a.long >= b.long ? a : b), null)
     return { name: own?.name ?? null, covers: own?.covers ?? null }
@@ -383,7 +384,7 @@ export function layerTools({ desk, seen, taken, tell, known, nothing, called }, 
           ...(name ? [] : ['Nothing is made of it yet, so there is nothing to see it on.']),
           ...(look && name && bench.painter ? ['The upper pictures have the body, the lower ones the mask alone: white is where the layer is.'] : []),
         ]
-        const text = await tell(bench, doc, done, { head: lines, look: false })
+        const text = await tell(bench, doc, done, { head: [...lines, ...(look && name && bench.painter ? hidSay(bared(scene, [name]).hid) : [])], look: false })
         if (!look || !name) return text
         const [whole, alone] = [await near(bench, scene, name, false, null), await maskShown(bench, scene, of, path, name)]
         return seen([text], whole && alone ? above(whole, alone) : whole)
@@ -490,8 +491,9 @@ const stencilled = (shelf, said) => (typeof said === 'string' ? stencilFrom(shel
 
 // partOn is how much of a body one layer is on.
 async function partOn(bench, scene, name, of, path) {
-  await bench.seen(scene)
-  const { paint, materials } = bench.coats.coversOf(find(scene, name).object)
+  const { scene: shows } = bared(scene, [name])
+  await bench.seen(shows)
+  const { paint, materials } = bench.coats.coversOf(find(shows, name).object)
   const i = rowsOf(of.layers(scene), { up: true }).findIndex((row) => row.said === saidOf(path))
   return (of.look ? materials[of.look] : paint)?.[i] ?? 0
 }
