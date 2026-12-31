@@ -10,6 +10,7 @@ import { EASES } from '../anim/ease.js'
 import { readPaint } from '../paint/fields.js'
 import { BONE, SKIN, WEIGHTS } from '../rig/fields.js'
 import { alike, colour, read, readAll, readStrictly } from './fields.js'
+import { HIGH, PAIR } from './high.js'
 import { faultIn } from './json.js'
 import { MATERIAL, filesIn, layersFiles, readyFor } from './looks.js'
 import { named } from './refs.js'
@@ -96,9 +97,13 @@ export function fieldsOf(object) {
   return { shape: SHAPES[object.shape]?.fields, file: FILE, light: LIGHT, camera: CAMERA, join: JOIN, bone: BONE, group: {} }[kind] ?? {}
 }
 
+// pairOf are the fields for the making of a game asset that an object may have: all for a body, and for a group whether what
+// lies in it is high-poly.
+export const pairOf = (object) => ({ shape: PAIR, file: PAIR, join: PAIR, group: HIGH })[kindOf(object)] ?? {}
+
 // known are all names an object of its kind may say.
 const ALWAYS = ['name', 'about', 'origin', 'mirror', 'repeat', 'modifiers', 'look', 'children', 'shape', 'light', 'camera', 'join', 'forms', 'skin', 'paint']
-export const knownFields = (object) => [...ALWAYS, ...Object.keys(PLACE), ...Object.keys(LOOKS), ...Object.keys(fieldsOf(object))]
+export const knownFields = (object) => [...ALWAYS, ...Object.keys(PLACE), ...Object.keys(LOOKS), ...Object.keys(pairOf(object)), ...Object.keys(fieldsOf(object))]
 
 // ---- reading -------------------------------------------------------------------------------------------------
 
@@ -238,7 +243,7 @@ export function readObject(from, { used, count = { objects: 0 }, say, deep = 0, 
   if (strict) for (const key of Object.keys(raw)) if (raw[key] !== undefined && !knownFields(out).includes(key)) problem(key, `${whatIs(out)} has no ${key}: it has ${Object.keys(fields).join(', ') || 'only its place'}`)
   Object.assign(out, readAll(PLACE, raw, problem))
   readRest(out, raw, problem, strict)
-  Object.assign(out, readAll(LOOKS, raw, problem))
+  Object.assign(out, readAll(LOOKS, raw, problem), readAll(pairOf(out), raw, problem))
   const known = new Set([...knownFields(out), 'children'])
   for (const [key, value] of Object.entries(raw)) if (!known.has(key) && !(key in out) && value !== undefined) out[key] = value
   if (Array.isArray(raw.children) && raw.children.length) {

@@ -1,8 +1,8 @@
 // build.js: from a scene to what is drawn, measured and written: the mesh of each object, once for all that are
 // alike, and where each of them and each of its copies stands.
 import { SHAPES, shaped } from './shapes.js'
-import { CHANGES, changed } from './change.js'
-import { closed, edges, finish, unpack, weld } from './body.js'
+import { CHANGES, changed, namedBy } from './change.js'
+import { closed, edges, finish, pack, unpack, weld } from './body.js'
 import { Maker, isHeavy, shiftOf } from './make.js'
 import { linear } from '../doc/looks.js'
 import { FILE, JOIN, REPEAT, find, kindOf } from '../doc/scene.js'
@@ -11,7 +11,7 @@ import { Bends, pointsAs } from '../rig/bend.js'
 import { brought, fleshIn } from '../rig/bring.js'
 import { skinOf } from '../rig/rest.js'
 import { solved } from '../rig/solve.js'
-import { NOTHING, SAME, add, boxAfter, boxCentre, boxJoin, boxOf, boxSize, isNothing, lookAt, matrixOf, moved, mul, product, turnOf, inverse } from './vec.js'
+import { NOTHING, SAME, STILL, add, boxAfter, boxCentre, boxJoin, boxOf, boxSize, isNothing, lookAt, matrixOf, moved, mul, product, turnOf, inverse } from './vec.js'
 
 // ---- where things stand --------------------------------------------------------------------------------------
 
@@ -146,18 +146,18 @@ export class Builder {
     try {
       skin = skinOf(object, scene)
       const own = place ? inverse(product(placeOf(place.path), localOf(object))) : SAME
-      for (const name of namedIn([changes, ...Object.values(forms ?? {}).map((one) => saidOf(one.modifiers))].flat())) {
+      for (const { name, own: alone, key } of namedIn([changes, ...Object.values(forms ?? {}).map((one) => saidOf(one.modifiers))].flat())) {
         const found = find(scene, name)
         if (!found) throw new Error(`${object.name}: there is no object called ${name}`)
         if (name === object.name || found.path.some((one) => one.name === object.name) || this.making?.has(name)) throw new Error(`${object.name}: ${name} is made of it, so it cannot be made by ${name}`)
         this.making = new Set([...(this.making ?? []), object.name])
         try {
-          const parts = placed({ ...scene, objects: [found.object] }, this, null, () => true, scene).filter(({ made }) => made)
+          const parts = (alone ? placed({ ...scene, objects: [byItself(found.object)] }, this, null, (one) => !one.hidden, scene) : placed({ ...scene, objects: [found.object] }, this, null, () => true, scene)).filter(({ made }) => made)
           if (parts.some(({ made }) => made.waiting)) return wait()
           const wrong = parts.find(({ made }) => made.error)
           if (wrong) throw new Error(wrong.made.error)
           const at = product(own ?? SAME, placeOf(found.path))
-          others[name] = parts.map(({ made, matrix, material }) => ({ key: `${made.key}|${material ?? ''}`, mesh: sent(made.mesh), matrix: product(at, matrix), material }))
+          others[key] = parts.map(({ made, matrix, material }) => (alone ? { key: made.key, packed: made.packed ?? pack(bodyIn(made)), matrix: product(matrix, matrixOf(made.shift ?? [0, 0, 0], STILL, [1, 1, 1])) } : { key: `${made.key}|${material ?? ''}`, mesh: sent(made.mesh), matrix: product(at, matrix), material }))
         } finally {
           this.making.delete(object.name)
         }
@@ -304,8 +304,12 @@ export function linesFor(made) {
   return made.lines
 }
 
-// namedIn are the objects that changes name.
-const namedIn = (changes) => new Set(changes.flatMap((change) => Object.entries(CHANGES[change.kind].fields).filter(([, { kind, refers }]) => kind === 'object' || refers === 'object').flatMap(([field]) => change[field])).filter(Boolean))
+// namedIn are the objects that changes name, each once (namedBy in change.js).
+const namedIn = (changes) => [...new Map(changes.flatMap(namedBy).filter(({ name }) => name).map((one) => [one.key, one])).values()]
+
+// byItself is an object as it is without a place: at rest in its own, there once, and seen. A change that asks for one so gets its
+// body with the faces that it has, packed.
+const byItself = ({ position: _, rotation: __, scale: ___, mirror: ____, repeat: _____, look: ______, hidden: _______, ...object }) => object
 
 // sent is a mesh as another thread takes it: without the materials and all else that a file brought with it, but with what
 // its faces and points say (weld).

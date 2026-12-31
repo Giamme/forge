@@ -54,7 +54,7 @@ export function update(scene, name, change) {
 
 // ordered has the fields of an object in the order in which they are written.
 const ORDER = ['name', 'about', 'shape', 'light', 'camera', 'join', 'bone']
-const AFTER = ['origin', 'modifiers', 'forms', 'skin', 'paint', 'position', 'rotation', 'scale', 'mirror', 'repeat', 'look', 'material', 'hidden', 'locked']
+const AFTER = ['origin', 'modifiers', 'forms', 'skin', 'paint', 'position', 'rotation', 'scale', 'mirror', 'repeat', 'look', 'material', 'high', 'looksOf', 'budget', 'baked', 'hidden', 'locked']
 export function ordered(object) {
   const own = Object.keys(fieldsOf(object))
   const out = {}
@@ -168,8 +168,19 @@ export function remove(scene, names) {
     if (!find(out, name)) continue // it went with its group
     const gone = new Set()
     walk({ objects: [object] }, (one) => void gone.add(one.name))
-    out = forget(update(out, name, () => null), gone)
+    out = unpaired(forget(update(out, name, () => null), gone), gone)
   }
+  return out
+}
+
+// unpaired has no light body say that it is the light version of an object that is gone. What was baked of it stays on it.
+function unpaired(scene, gone) {
+  let out = scene
+  walk(scene, ({ name, looksOf, baked }) => {
+    if (!looksOf?.some((one) => gone.has(one))) return
+    const left = looksOf.map((one, i) => [one, baked?.of?.[i]]).filter(([one]) => !gone.has(one))
+    out = update(out, name, ({ looksOf: _, baked: __, ...rest }) => ordered({ ...rest, ...(left.length ? { looksOf: left.map(([one]) => one), ...(baked ? { baked: { ...baked, ...(baked.of ? { of: left.map(([, sign]) => sign) } : {}) } } : {}) } : {}) }))
+  })
   return out
 }
 

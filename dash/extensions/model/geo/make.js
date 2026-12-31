@@ -1,7 +1,7 @@
 // make.js: a body with all that is done to it, made in a thread of its own (worker.js) where that takes long. It keeps
 // what came of the last steps: one more stroke of a brush begins where the last one ended, and does not do all of them
 // again.
-import { CHANGES, step } from './change.js'
+import { CHANGES, namedBy, step } from './change.js'
 import { body as bodyFrom, closed, finish, pack, weld } from './body.js'
 import { shaped } from './shapes.js'
 import { boxCentre, boxOf, boxSize, isNothing, add, matrixOf, mul, product, sub, times, STILL } from './vec.js'
@@ -110,8 +110,7 @@ export class Maker {
   }
 
   otherKey({ others = {} }, change) {
-    const named = Object.entries(CHANGES[change.kind].fields).filter(([, { kind, refers }]) => kind === 'object' || refers === 'object').flatMap(([field]) => change[field] ?? [])
-    return named.filter((name) => others[name]).map((name) => others[name].map(({ key, matrix }) => key + matrix.map((n) => Math.round(n * 1e6) / 1e6).join()).join()).join()
+    return namedBy(change).filter(({ key }) => others[key]).map((one) => others[one.key].map(({ key, matrix }) => key + matrix.map((n) => Math.round(n * 1e6) / 1e6).join()).join()).join()
   }
 
   keep(key, body) {

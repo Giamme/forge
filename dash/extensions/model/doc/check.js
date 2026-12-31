@@ -13,6 +13,7 @@ import { filled } from './fields.js'
 import { isBright, PLAIN } from './looks.js'
 import { find, kindOf, walk } from './scene.js'
 import { unused, usersOf } from './edit.js'
+import { bakedState, formOf, highsIn, lightsIn } from './pair.js'
 
 const MOST = 60_000 // triangles of a body that are looked at closely; of a larger one only its box
 const MANY = 1500 // bodies that are set against one another
@@ -103,7 +104,11 @@ export function check(scene, builder, missing = []) {
     if (list.length > TOLD) say(kind, list.slice(TOLD).flatMap((each) => one(each).names), more(list.slice(TOLD)))
   }
   const material = (name) => scene.materials[name] ?? PLAIN
-  const all = bodies(scene, builder)
+  const shown = bodies(scene, builder)
+  const pairs = lightsIn(scene)
+  const highs = highsIn(scene)
+  // A sculpt that lies over its light version is not there for the game: what stands, touches and lies in what goes by that one.
+  const all = shown.filter(({ name }) => !(highs.has(name) && coveredBy(scene, pairs, name)))
   const whole = boxAround(all)
   const long = Math.max(...boxSize(whole))
 
@@ -120,7 +125,8 @@ export function check(scene, builder, missing = []) {
     return !object.join
   })
   for (const { name, why, object, part } of missing) say('broken', object ? [name] : usersOf(scene, name), part ? `${name}: ${why}.` : object ? `${name} shows without its paint: ${why}.` : `The material ${name} shows without its picture: ${why}.`)
-  if (isNothing(whole)) return [...out, ...clipsOf(scene)]
+  paired(scene, pairs, all, say)
+  if (isNothing(whole)) return [...out, ...clipsOf(scene, highs)]
   if (long > 1000 || long < 0.002) say('size', [], `The model is ${metres(long)} long. All is measured in metres.`)
 
   // ---- how the bodies stand to one another
@@ -158,7 +164,7 @@ export function check(scene, builder, missing = []) {
     loose(all, groups, { whole, touch, ground, flies: flying(scene), several, say })
     flicker(pairs, { long, ground, floor: whole.min[1], several, material })
   }
-  meshes(all, scene, builder, { long, several })
+  meshes(shown, scene, builder, { long, several, highs })
 
   // ---- the ground, the lamps, the clips, the rest
 
@@ -175,20 +181,52 @@ export function check(scene, builder, missing = []) {
     const over = all.find((one) => !one.made.open && one.skin && !isBright(material(one.material)) && one.skin.holds(at))
     if (over) say('dark', [object.name, over.name], `${object.name} stands inside ${over.name}, which lets no light out: move it out, or give ${over.name} a material that glows or lets light through.`)
   }
-  out.push(...clipsOf(scene))
+  out.push(...clipsOf(scene, highs))
+  // What is high-poly may be as heavy as it likes.
   const weights = new Map()
-  for (const { name, made } of all) weights.set(name, (weights.get(name) ?? 0) + made.mesh.index.length / 3)
+  for (const { name, made } of all) if (!highs.has(name)) weights.set(name, (weights.get(name) ?? 0) + made.mesh.index.length / 3)
   const most = [...weights].sort((a, b) => b[1] - a[1]).slice(0, 3)
   const triangles = [...weights.values()].reduce((sum, n) => sum + n, 0)
   const thousands = (n) => Math.round(n / 1000)
   if (triangles > HEAVY) {
-    say('heavy', most.map(([name]) => name), `It has ${thousands(triangles)} thousand triangles, which is much for a web page or a phone. Most are in ${most.map(([name, n]) => `${name} (${thousands(n)} thousand)`).join(', ')}: detail makes them fewer.`)
+    say('heavy', most.map(([name]) => name), `It has ${thousands(triangles)} thousand triangles, which is much for a web page or a phone. Most are in ${most.map(([name, n]) => `${name} (${thousands(n)} thousand)`).join(', ')}: detail makes them fewer.${sculptSay(scene, most.map(([name]) => name))}`)
   } else if (triangles > FULL && weights.size > 1 && most[0][1] > triangles / 2) {
-    say('heavy', [most[0][0]], `${most[0][0]} alone has ${thousands(most[0][1])} thousand triangles, ${Math.floor((most[0][1] / triangles) * 100)} % of all. Where that does not show, detail "low", fewer sides or steps, or wider bumps make them fewer.`)
+    say('heavy', [most[0][0]], `${most[0][0]} alone has ${thousands(most[0][1])} thousand triangles, ${Math.floor((most[0][1] / triangles) * 100)} % of all. Where that does not show, detail "low", fewer sides or steps, or wider bumps make them fewer.${sculptSay(scene, [most[0][0]])}`)
   }
   const spare = unused(scene)
   if (spare.length) say('unused', [], `Nothing is made of ${listed(spare)}.`)
   return out
+}
+
+// ---- high-poly bodies and their light versions
+
+// sculptSay is what there is to know of one that was worked on by brushes, or has a mesh made for them: it may be meant so.
+const sculptSay = (scene, names) => (names.some((name) => find(scene, name).object.modifiers?.some(({ kind }) => ['sculpt', 'remesh'].includes(CHANGES[kind].group))) ? ' One that is there to be baked from says high true, and light makes the version for the game.' : '')
+
+// coveredBy says whether a high-poly body has a light version that shows as well.
+const coveredBy = (scene, pairs, name) => pairs.some(({ object, of }) => !object.hidden && of.some((one) => one === name || find(scene, name).path.some((up) => up.name === one)))
+
+// paired tells what is still to be done for the light versions, whether they show or not.
+function paired(scene, pairs, all, say) {
+  for (const { object, of } of pairs) {
+    const { name } = object
+    const state = bakedState(scene, { object, of })
+    const its = of.length === 1 ? of[0] : listed(of)
+    if (state?.none) say('unbaked', [name], `${name} is the light version of ${its}, and nothing was baked on it yet: bake puts the bumps and colours on it.`)
+    else if (state?.changed.length) say('stale', [name, ...state.changed], `${listed(state.changed)} ${state.changed.length === 1 ? 'is' : 'are'} not as ${state.changed.length === 1 ? 'it was' : 'they were'} when ${name} was baked: bake ${name} again.`)
+    else if (state?.own) say('stale', [name], `${name} itself was changed since it was baked, and its pictures may not lie right any more: bake it again.`)
+  }
+  walk(scene, ({ name, looksOf = [] }) => {
+    const lost = looksOf.filter((one) => !find(scene, one))
+    if (lost.length) say('broken', [name], `${name} takes its looks from ${listed(lost)}, and there is no object of that name: looksOf says from whom.`)
+  })
+  const said = new Set()
+  for (const { name, object, made } of all) {
+    const count = made.mesh.index.length / 3
+    if (said.has(name) || !(object.budget < count)) continue
+    said.add(name)
+    say('budget', [name], `${name} has ${count} triangles, more than its budget of ${object.budget}: ${object.looksOf ? 'light with fewer triangles' : 'fewer'} brings it there.`)
+  }
 }
 
 // ---- the meshes themselves
@@ -203,6 +241,12 @@ const hasPicture = (look) => Object.keys(look ?? {}).some((key) => (key === 'map
 const shut = new Map()
 function wasClosed(object, scene, builder) {
   if (!object.modifiers) return false
+  // One that takes its form from another is as closed as that one.
+  const from = formOf(object)
+  if (from) {
+    const made = builder.of(find(scene, from)?.object ?? {}, scene)
+    return Boolean(made?.mesh.index.length) && !made.open
+  }
   if (object.shape === 'file' || !object.shape) {
     const { modifiers: _, forms: _f, skin: _s, ...plainly } = object
     return !builder.of(plainly, scene, `${object.name}\n`)?.open
@@ -218,7 +262,7 @@ function wasClosed(object, scene, builder) {
 
 // meshes finds what is wrong with the bodies by themselves. What a shape is without anything done to it is right, and a
 // 3D file is as others made it: only what was worked on is looked at closely.
-function meshes(all, scene, builder, { long, several }) {
+function meshes(all, scene, builder, { long, several, highs }) {
   const found = { holes: [], seams: [], forks: [], turned: [], flat: [], bits: [], apart: [], through: [], thin: [], bent: [], fine: [], lay: [], held: [] }
   for (const body of new Map(all.map((one) => [one.name, one]).reverse()).values()) {
     const { name, object, made, matrix } = body
@@ -231,8 +275,8 @@ function meshes(all, scene, builder, { long, several }) {
     const held = looseOf(made)
     if (held) say.tell('held', `${many(held.count, 'point')} of ${name} hold${held.count === 1 ? 's' : ''} on to no bone, such as at ${say.there(held.at)}: ${held.count === 1 ? 'it stays' : 'they stay'} behind when the others move.`)
     const count = made.mesh.index.length / 3
-    const fine = count > FINE ? fineOf(made) * sizeIn(matrix) : Infinity
-    if (fine < long / 1500) say.tell('fine', `${name} has ${Math.round(count / 1000)} thousand triangles, each about ${metres(fine)} wide: with all of the model in the picture that is less than a dot. Fewer would look the same.`)
+    const fine = count > FINE && !highs.has(name) ? fineOf(made) * sizeIn(matrix) : Infinity
+    if (fine < long / 1500) say.tell('fine', `${name} has ${Math.round(count / 1000)} thousand triangles, each about ${metres(fine)} wide: with all of the model in the picture that is less than a dot. Fewer would look the same.${sculptSay(scene, [name])}`)
     layTold(body, say, scene)
   }
   for (const [kind, list] of Object.entries(found)) several(kind, list, (one) => one, (more) => `${more.length} more bodies have the same: ${listed(more.flatMap(({ names }) => names), 12)}.`)
@@ -435,12 +479,12 @@ function clipped(polygon, triangle) {
   return out
 }
 
-// clipsOf finds what is likely wrong with the clips.
-function clipsOf(scene) {
+// clipsOf finds what is likely wrong with the clips. A sculpt goes on moving with its light version while it is hidden.
+function clipsOf(scene, highs) {
   const out = []
   for (const [clip, { length, play = 'loop', tracks }] of Object.entries(scene.clips)) {
     if (!Object.keys(tracks).length) out.push({ kind: 'still', names: [], say: `Nothing moves in the clip ${clip}.` })
-    const hidden = Object.keys(tracks).filter((name) => find(scene, name)?.object.hidden)
+    const hidden = Object.keys(tracks).filter((name) => find(scene, name)?.object.hidden && !highs.has(name))
     if (hidden.length) out.push({ kind: 'unseen', names: hidden, say: `The clip ${clip} moves ${listed(hidden)}, which ${hidden.length === 1 ? 'is' : 'are'} hidden.` })
     if (play !== 'loop') continue
     // What has shrunk to nothing when the clip ends comes anew without a jump.
@@ -451,7 +495,7 @@ function clipsOf(scene) {
 }
 
 // fresh are the findings that were not there before. A gap that is wider now, or to another part, is still the same one.
-const MEASURED = ['size', 'hidden', 'loose', 'hangs', 'under', 'heavy', 'holes', 'seams', 'forks', 'turned', 'flat', 'bits', 'apart', 'through', 'thin', 'bent', 'fine', 'lay', 'held']
+const MEASURED = ['size', 'hidden', 'loose', 'hangs', 'under', 'heavy', 'holes', 'seams', 'forks', 'turned', 'flat', 'bits', 'apart', 'through', 'thin', 'bent', 'fine', 'lay', 'held', 'budget']
 export const fresh = (now, before) => {
   const same = ({ kind, names, say }) => (MEASURED.includes(kind) ? [kind, ...names].join('\n') : say)
   const known = new Set(before.map(same))

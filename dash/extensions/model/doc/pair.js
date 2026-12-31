@@ -1,0 +1,168 @@
+// pair.js: high-poly bodies and their light versions: which of a scene are which, what of them a game gets, which of the two
+// shows, and whether what was baked is still what the sculpt looks like. The page, the check and the AI's tools ask here.
+import { localOf, placeOf } from '../geo/build.js'
+import { namedBy } from '../geo/change.js'
+import { inverse, product, round } from '../geo/vec.js'
+import { ordered, update } from './edit.js'
+import { named } from './refs.js'
+import { find, walk } from './scene.js'
+
+// highsIn are the names of all that is high-poly in a scene: what says so, and what lies in it.
+export function highsIn(scene) {
+  const out = new Set()
+  walk(scene, ({ name, high }, parent) => void ((high || out.has(parent?.name)) && out.add(name)))
+  return out
+}
+
+// lightsIn are the light bodies of a scene: each { object, of }, of being the names of the high-poly ones that are there.
+export function lightsIn(scene) {
+  const out = []
+  walk(scene, (object) => {
+    const of = object.looksOf?.filter((name) => find(scene, name)) ?? []
+    if (of.length) out.push({ object, of })
+  })
+  return out
+}
+
+// formOf is the object that a body takes its form from, as the change `lighter` does, or null.
+export const formOf = ({ modifiers = [] }) => modifiers.flatMap(namedBy).find(({ own }) => own)?.name ?? null
+
+// pairsOf are the light bodies that some objects have to do with: they are such themselves, or are what one takes its looks
+// of, or lie in that, or hold it. Of no names it is all of them.
+export function pairsOf(scene, names) {
+  const all = lightsIn(scene)
+  if (!names?.length) return all
+  const around = new Set() // the objects, what they lie in and what lies in them
+  for (const name of names) {
+    const found = find(scene, name)
+    if (!found) continue
+    for (const one of found.path) around.add(one.name)
+    walk({ objects: [found.object] }, (one) => void around.add(one.name))
+  }
+  return all.filter(({ object, of }) => names.includes(object.name) || of.some((one) => around.has(one)))
+}
+
+// ---- which of the two shows
+
+const bare = ({ hidden: _, ...object }) => object
+
+// hiding is a scene with some objects hidden, or shown; those that are so already stay the same objects.
+export const hiding = (scene, names, hidden) => names.reduce((out, name) => (Boolean(find(out, name).object.hidden) === hidden ? out : update(out, name, (one) => (hidden ? ordered({ ...one, hidden: true }) : bare(one)))), scene)
+
+export const SEEN = {
+  light: { label: 'Light', about: 'only the light versions, as the game has them' },
+  high: { label: 'High', about: 'only the high-poly bodies' },
+  both: { label: 'Both', about: 'the high-poly bodies, with the edges of the light ones over them' },
+}
+
+// seenOf is which of some pairs shows: a key of SEEN, or null where they are not alike or nothing of them does.
+export function seenOf(scene, pairs) {
+  const ways = new Set(pairs.map(({ object, of }) => {
+    const high = of.some((name) => !find(scene, name).object.hidden)
+    return object.hidden ? (high ? 'high' : null) : high ? 'both' : 'light'
+  }))
+  return ways.size === 1 ? [...ways][0] : null
+}
+
+// seenAs is a scene in which this of some pairs shows.
+export const seenAs = (scene, pairs, way) => hiding(hiding(scene, [...new Set(pairs.flatMap(({ of }) => of))], way === 'light'), pairs.map(({ object }) => object.name), way === 'high')
+
+// ---- what a game gets
+
+// forGame is a scene as it is written for a game: { scene, left, back }. High-poly bodies are hidden in it, whose names are in
+// left, and a light one that is hidden while its sculpt shows is there, whose names are in back. With high they come
+// along, hidden or not; instead has them take the place of their light versions, as a printer wants it.
+export function forGame(scene, { high = false, instead = false } = {}) {
+  const all = []
+  walk(scene, ({ name, high: is }) => {
+    if (is) all.push(name)
+    return !is
+  })
+  if (!all.length) return { scene, left: [], back: [] }
+  const pairs = lightsIn(scene)
+  const back = pairs.filter(({ object, of }) => object.hidden && of.some((name) => !find(scene, name).object.hidden)).map(({ object }) => object.name)
+  if (!high) return { scene: hiding(hiding(scene, all, true), back, false), left: all, back }
+  const lights = pairs.map(({ object }) => object.name)
+  return { scene: hiding(hiding(scene, all, false), instead ? lights : back, instead), left: [], back: instead ? [] : back }
+}
+
+// ---- whether what was baked still fits
+
+// Fields that are no part of what an object looks like: its name, what is told of it, where it stands and whether it shows.
+const BESIDE = ['name', 'about', 'locked', 'hidden', 'high', 'looksOf', 'budget', 'baked', 'position', 'rotation', 'scale', 'mirror', 'repeat', 'look', 'children']
+const WORN = ['material', 'paint'] // and what is no part of its form
+const PLACED = ['position', 'rotation', 'scale', 'mirror', 'repeat', 'hidden'] // but for what lies in another, whose form that is
+
+// told is all that an object is made of, as a text: what the file says of it, with what its changes name, and with its
+// materials unless only its form is meant. What a name is does not matter, so another one makes no other text. It goes by the
+// words of the file and not by the mesh that comes of them: a later Model may make a hair of another mesh of the same words.
+function told(scene, object, { form = false, over = null, seen = new Set() } = {}) {
+  if (seen.has(object.name)) return '"itself"'
+  const within = new Set([...seen, object.name])
+  const more = []
+  const plain = named({ ...object, looksOf: undefined }, (what, one) => {
+    const other = what === 'object' ? find(scene, one) : null
+    if (other) more.push(told(scene, other.object, { form: true, seen: within }), JSON.stringify(PLACED.map((key) => other.object[key] ?? 0)))
+    else if (!form) more.push(JSON.stringify(scene.materials[one] ?? one))
+    return '-'
+  })
+  const material = object.material ?? over
+  const own = Object.fromEntries(Object.entries(plain).filter(([key]) => !BESIDE.includes(key) && !(form && WORN.includes(key)) && key !== 'material'))
+  const children = (object.children ?? []).filter((one) => !one.hidden).flatMap((one) => [JSON.stringify(PLACED.map((key) => one[key] ?? 0)), told(scene, one, { form, over: material, seen: within })])
+  return [JSON.stringify(own), ...(form ? [] : [JSON.stringify(scene.materials[material] ?? material ?? 0)]), ...more, ...children].join('\n')
+}
+
+// signOf is a text as a few letters that hardly any other text has.
+function signOf(text) {
+  let [a, b] = [0xdeadbeef, 0x41c6ce57]
+  for (let i = 0; i < text.length; i++) {
+    a = Math.imul(a ^ text.charCodeAt(i), 2654435761)
+    b = Math.imul(b ^ text.charCodeAt(i), 1597334677)
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909)
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909)
+  return (4294967296 * (b & 2097151) + (a >>> 0)).toString(36)
+}
+
+const signs = new WeakMap() // a scene -> { what is asked of it: its sign }
+const once = (scene, key, work) => {
+  const all = signs.get(scene) ?? signs.set(scene, new Map()).get(scene)
+  if (!all.has(key)) all.set(key, work())
+  return all.get(key)
+}
+
+const worldOf = ({ object, path }) => product(placeOf(path), localOf(object))
+
+// signsOf are the signs of a light body and of those that it takes its looks from, as they are now: { form, of }.
+export function signsOf(scene, name, from) {
+  const light = find(scene, name)
+  const form = once(scene, `form ${name}`, () => signOf(told(scene, light.object, { form: true })))
+  const taken = formOf(light.object)
+  const of = from.map((one) => once(scene, `looks ${name}\n${one}`, () => {
+    const high = find(scene, one)
+    if (!high) return ''
+    const over = [...high.path].reverse().find(({ material }) => material)?.material ?? null
+    // Where the two stand counts only where the light one does not have its form from there.
+    const back = one === taken ? null : inverse(worldOf(light))
+    return signOf(`${told(scene, high.object, { over })}${back ? product(back, worldOf(high)).map((n) => round(n, 4)).join() : ''}`)
+  }))
+  return { form, of }
+}
+
+// notedOn writes down on a light body how its pictures were made, and of what: how is { size, occlusion, reach }.
+export function notedOn(scene, name, from, how) {
+  const plain = Object.fromEntries(Object.entries(how).filter(([, value]) => value !== undefined && value !== null && value !== 0))
+  return update(scene, name, ({ baked: _, ...one }) => ordered({ ...one, looksOf: from, baked: { ...plain, ...signsOf(scene, name, from) } }))
+}
+
+// bakedState is how a light body stands to its sculpts: null when all is as it was baked, or { none } when nothing was, or
+// { changed, own }: the names of the sculpts that are others since, and whether the body itself is, by what was done to it.
+export function bakedState(scene, { object, of }) {
+  const { baked, name } = object
+  if (!baked?.of) return { none: true }
+  const now = signsOf(scene, name, of)
+  const was = new Map(object.looksOf.map((one, i) => [one, baked.of[i]]))
+  const changed = of.filter((one, i) => was.get(one) !== now.of[i])
+  const own = !changed.length && baked.form !== undefined && baked.form !== now.form
+  return changed.length || own ? { changed, own } : null
+}
