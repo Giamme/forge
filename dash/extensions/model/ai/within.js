@@ -90,6 +90,8 @@ function taken(field, value, frame) {
       return isPlace(value) ? (field.place ? frame.toBody(value) : frame.wayToBody(value)) : value
     case 'points':
       return each((p) => (isPlace(p) ? frame.toBody(p) : p))
+    case 'paths':
+      return each((path) => (Array.isArray(path) ? path.map((p) => (isPlace(p) ? frame.toBody(p) : p)) : path))
     case 'way':
       return aim(value, frame)
     case 'turn':

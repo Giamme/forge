@@ -2,6 +2,7 @@
 // made round, evened out, slid along the surface.
 import { areaVector, pointOf } from '../body.js'
 import { aboutLines, fail, lookOf, middleOf, outOf, partsOf, someEdges, somePoints, square } from '../draft.js'
+import { denseIn, groundOf, onto } from '../lay.js'
 import { netOf, other } from '../net.js'
 import { facesOf, missed, wayOf } from '../select.js'
 import { say } from '../told.js'
@@ -15,6 +16,17 @@ function withPoints(of, ids, to) {
   for (const i of ids) [points[i * 3], points[i * 3 + 1], points[i * 3 + 2]] = to(i)
   return { ...of, points }
 }
+const ON = { kind: 'object', of: null, about: 'has what it moves stay on the surface of this object: a light mesh on its sculpt' }
+
+// surfaceIn is a function that lays a point on the surface of the object `on`, or null where none is said. A point whose place
+// would be on the other side of a thin wall stays where it was.
+function surfaceIn(of, on, { others = {} } = {}) {
+  if (!on) return null
+  const net = netOf(of)
+  const ground = groundOf(denseIn(others[on], on))
+  return (i, to, was) => onto(ground, to, unit(looksAt(net, i).reduce(add, [0, 0, 0]), [0, 0, 0])) ?? was
+}
+
 const meant = (own) => [...own.keys()].filter((i) => own[i] > 0)
 const looksAt = (net, i) => net.around(i).map((f) => net.looks[f])
 
@@ -43,9 +55,12 @@ export const move = {
     out: { kind: 'offset', of: 0, about: 'how far each point goes along its own normal, in metres: above 0 swells it, below 0 draws it in' },
     about: { kind: 'point', place: true, of: null, about: 'the place that it is turned and sized about; when left out the middle of what is chosen' },
     each: { kind: 'flag', of: false, about: 'turns and sizes each patch that hangs together about its own middle' },
+    on: ON,
   },
-  make: (of, { select, by, turn, size, out, about, each }) => {
-    if (isNear(by, 0) && isNear(turn, 0) && isNear(size, 1) && !out) fail('say by, turn, size or out: as it is nothing moves')
+  make: (of, { select, by, turn, size, out, about, each, on }, context) => {
+    if (on && out) fail('on has the points stay on a surface, and out takes them off it: say one of them')
+    const lie = surfaceIn(of, on, context)
+    if (!lie && isNear(by, 0) && isNear(turn, 0) && isNear(size, 1) && !out) fail('say by, turn, size or out: as it is nothing moves')
     if (each && about) fail('each has every patch turn about its own middle: leave out about')
     const net = netOf(of)
     const own = somePoints(of, select)
@@ -68,7 +83,7 @@ export const move = {
       let v = times(sub(p, centre), size.map((n) => 1 + (n - 1) * much))
       if (spun) v = spin(much > 0.999999 ? spun : between(STILL, spun, much), v)
       const to = add(add(centre, v), mul(by, much))
-      return out ? add(to, mul(outOf(looksAt(net, i)), out * much)) : to
+      return lie ? lie(i, to, p) : out ? add(to, mul(outOf(looksAt(net, i)), out * much)) : to
     })
   },
 }
@@ -218,8 +233,10 @@ export const relax = {
     times: { kind: 'count', of: 5, min: 1, max: 200, about: 'how often: the more, the smoother' },
     part: { kind: 'part', of: 0.5, about: 'how far each goes at a time' },
     keep: { kind: 'flag', of: false, about: 'has them slide over the surface only, so that the form stays and just the faces get even' },
+    on: ON,
   },
-  make: (of, { select, times: often, part, keep }) => {
+  make: (of, { select, times: often, part, keep, on }, context) => {
+    const lie = surfaceIn(of, on, context)
     const net = netOf(of)
     const own = somePoints(of, select)
     const ids = meant(own)
@@ -238,7 +255,7 @@ export const relax = {
           const look = unit(net.around(i).reduce((sum, f) => add(sum, areaVector(points, of.faces[f])), [0, 0, 0]), [0, 0, 0])
           by = sub(by, mul(look, dot(by, look)))
         }
-        return add(p, by)
+        return lie ? lie(i, add(p, by), p) : add(p, by)
       })
       ids.forEach((i, n) => [points[i * 3], points[i * 3 + 1], points[i * 3 + 2]] = next[n])
     }
@@ -253,8 +270,10 @@ export const slide = {
     select: { kind: 'select', of: null, needed: true, about: 'which edges or points, such as { "loop": [0.5, 0, 0.5] }' },
     to: { kind: 'way', of: null, needed: true, about: 'which way' },
     part: { kind: 'factor', of: 0.5, min: 0.001, max: 0.98, about: 'how far along the edge that leads there: 0.5 is half of it' },
+    on: ON,
   },
-  make: (of, { select, to, part }) => {
+  make: (of, { select, to, part, on }, context) => {
+    const lie = surfaceIn(of, on, context)
     const net = netOf(of)
     const own = somePoints(of, select)
     const way = wayOf(to)
@@ -270,7 +289,9 @@ export const slide = {
         const along = dot(unit(v, [0, 0, 0]), way)
         if (along > least) [best, least] = [v, along]
       }
-      if (best) goes.set(i, add(p, mul(best, part * own[i])))
+      if (!best) continue
+      const place = add(p, mul(best, part * own[i]))
+      goes.set(i, lie ? lie(i, place, p) : place)
     }
     if (!goes.size) fail(`no edge leads that way from the ${ids.length} points that it meets`)
     say({ points: goes.size })

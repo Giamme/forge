@@ -1,8 +1,8 @@
 // flow.js: a light mesh for a dense body, with an edge flow that somebody draws: a change that makes it of a body itself or of
 // another object, which it lies over.
-import { denseFrom, denseOf, flowed } from '../flow.js'
+import { denseOf, flowed } from '../flow.js'
+import { denseIn } from '../lay.js'
 import { LARGEST } from '../limits.js'
-import { determinant, moved } from '../vec.js'
 
 const FEW = 3000 // faces of a light mesh when nothing is said
 
@@ -48,44 +48,5 @@ export const flow = {
     return flowed(from, { faces: faces ?? (edge ? null : FEW), edge, mirror: mirror ?? [], dense: dense ?? [], lines: lines ?? [] })
   },
 } // prettier-ignore
-
-// denseIn puts the bodies of an object together, in the place of the one that is made of them.
-function denseIn(parts, name) {
-  if (!parts?.some(({ mesh }) => mesh.index.length)) throw new Error(`over: ${name} has no body`)
-  const known = new Map()
-  const points = []
-  const index = []
-  const looks = []
-  const colours = parts.some(({ mesh }) => mesh.colours) ? [] : null
-  let far = 0
-  for (const { mesh } of parts) for (const n of mesh.positions) far = Math.max(far, Math.abs(n))
-  const step = Math.max(far, 1e-6) * 2e-7
-  parts.forEach(({ mesh, matrix }, part) => {
-    // Its corners are one point again where they lie in one place.
-    const { positions: p } = mesh
-    const to = new Uint32Array(p.length / 3)
-    for (let i = 0; i < to.length; i++) {
-      const key = `${part} ${Math.round(p[i * 3] / step)} ${Math.round(p[i * 3 + 1] / step)} ${Math.round(p[i * 3 + 2] / step)}`
-      let at = known.get(key)
-      if (at === undefined) {
-        known.set(key, (at = points.length / 3))
-        points.push(...moved(matrix, [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]]))
-        colours?.push(...(mesh.colours ? mesh.colours.subarray(i * 3, i * 3 + 3) : [1, 1, 1]))
-      }
-      to[i] = at
-    }
-    // One in a mirror has its faces the other way round.
-    const flip = determinant(matrix) < 0
-    for (const run of mesh.runs?.length ? mesh.runs : [{ start: 0, count: mesh.index.length, material: null }]) {
-      for (let i = run.start; i < run.start + run.count; i += 3) {
-        const [a, b, c] = [to[mesh.index[i]], to[mesh.index[i + (flip ? 2 : 1)]], to[mesh.index[i + (flip ? 1 : 2)]]]
-        if (a === b || b === c || a === c) continue
-        index.push(a, b, c)
-        looks.push(run.material ?? null)
-      }
-    }
-  })
-  return denseFrom({ points: Float64Array.from(points), index: Uint32Array.from(index), of: { crease: parts[0].mesh.crease, ...(looks.some((one) => one) ? { looks } : {}), ...(colours ? { colours } : {}) } })
-}
 
 export const FLOW = { flow }
