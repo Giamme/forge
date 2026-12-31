@@ -3,9 +3,9 @@
 // they went.
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { create, remove, rename } from '../../../extensions/model/doc/acts.js'
-import { change } from '../../../extensions/model/doc/edit.js'
+import { change, resized } from '../../../extensions/model/doc/edit.js'
 import { Library } from '../../../extensions/model/doc/library.js'
-import { readScene } from '../../../extensions/model/doc/scene.js'
+import { find, readScene } from '../../../extensions/model/doc/scene.js'
 import { Steps } from '../../../extensions/model/doc/steps.js'
 import { boxAround, placed } from '../../../extensions/model/geo/build.js'
 import { boxSize } from '../../../extensions/model/geo/vec.js'
@@ -599,4 +599,20 @@ it('what somebody wishes to have shown is looked up, and passed over where it is
   studio.show({ view: 'Eye' })
   expect(stage.lookThrough).toHaveBeenCalledWith('Eye')
   expect(stage.fit).toHaveBeenCalledTimes(1)
+})
+
+describe('a thing that is worked on by its handles', () => {
+  it('has the size that it is given, whatever its form says its size with, beside what bones and forms call a strength', async () => {
+    const { studio } = await opened({
+      'models/mast/scene.json': text([
+        { name: 'Mast', shape: 'cylinder', radius: 0.1, height: 2 },
+        { name: 'Face', shape: 'sphere', forms: { smile: { value: 0.2, moves: [] } } },
+      ]),
+    })
+    await studio.open('models/mast')
+    const mast = (scene) => find(scene, 'Mast').object
+    const taller = studio.placed(studio.scene, 'Mast', { position: [0, 1, 0], ...resized(mast(studio.scene), [1, 1.5, 1]) })
+    expect(mast(taller)).toMatchObject({ height: 3, radius: 0.1, position: [0, 1, 0] })
+    expect(find(studio.placed(taller, 'Face', { 'form smile': 0.7 }), 'Face').object.forms.smile.value).toBe(0.7)
+  })
 })
