@@ -39,14 +39,14 @@ export function pageChanges(was, now) {
   if (was === now) return []
   const before = Page.of(was)
   const after = before.follow(now)
-  const [old, new_] = [all(before), all(after)]
-  const [gone, come] = [new Map([...old].filter(([key]) => !new_.has(key))), new Map([...new_].filter(([key]) => !old.has(key)))]
+  const [were, are] = [all(before), all(after)]
+  const [gone, come] = [new Map([...were].filter(([key]) => !are.has(key))), new Map([...are].filter(([key]) => !were.has(key)))]
   const lines = []
   const words = (page, node) => (isText(page.text, node) ? plain(texts(page.text, node)) : null)
   for (const node of come.values()) if (!within(come, node)) lines.push(`${nameOf(after, node)} is new`)
   for (const node of gone.values()) if (!within(gone, node)) lines.push(`${nameOf(before, node)} is gone`)
-  for (const [key, node] of new_) {
-    const had = old.get(key)
+  for (const [key, node] of are) {
+    const had = were.get(key)
     if (!had) continue
     const called = nameOf(after, node)
     const [a, b] = [words(before, had), words(after, node)]
@@ -88,11 +88,11 @@ export function sheetChanges(was, now) {
     const [a, b] = [before.get(name), after.get(name)]
     if (!b) lines.push(`${name} is gone`)
     else {
-      const all_ = turns(a ?? new Map(), b)
+      const told = turns(a ?? new Map(), b)
       const where = /(^|, *)(:root|html)$/.test(name) ? '' : `${name}: `
-      if (!a && !where) lines.push(...all_)
-      else if (!a) lines.push(`${name} is new: ${all_.join(', ')}`)
-      else if (all_.length) lines.push(...(where ? [`${where}${all_.join(', ')}`] : all_))
+      if (!a && !where) lines.push(...told)
+      else if (!a) lines.push(`${name} is new: ${told.join(', ')}`)
+      else if (told.length) lines.push(...(where ? [`${where}${told.join(', ')}`] : told))
     }
   }
   return lines
@@ -142,10 +142,10 @@ function boardChanges(before, after, sheets) {
   })
   if (moved.length) lines.push(moved.length === 1 ? `${calledFrame(moved[0])} stands elsewhere` : `${moved.length} frames stand elsewhere`)
   for (const path of sheets) {
-    const all_ = sheetChanges(before.text(path) ?? '', after.text(path) ?? '')
+    const told = sheetChanges(before.text(path) ?? '', after.text(path) ?? '')
     const name = SHEETS.find((one) => path.endsWith(one)) === 'tokens.css' ? 'Tokens' : path
-    lines.push(...all_.slice(0, MOST).map((line) => `${name}: ${line}`))
-    if (all_.length > MOST) lines.push(`${name}: and ${all_.length - MOST} more`)
+    lines.push(...told.slice(0, MOST).map((line) => `${name}: ${line}`))
+    if (told.length > MOST) lines.push(`${name}: and ${told.length - MOST} more`)
   }
   return lines
 }

@@ -42,7 +42,10 @@ Four rules hold it together:
   handlers nor addresses that lead out of the board's folder. Only **Play** (`view/play.js`) shows a page as a
   browser does, in a frame of its own from `~project-light/` or `~project-dark/`, whose rules let it load only the
   project's files and connect nowhere. The app has such a page say where it is and which link would leave the
-  board (`dash/internal/server/live.js`), so Play follows it and no link breaks it.
+  board (`dash/internal/server/live.js`), so Play follows it and no link breaks it. A link may say how the next frame comes
+  (`doc/motion.js`). Play then has both in frames of their own and moves those; what is alike on both goes from one place to the
+  other by where it was and is (FLIP), for no page can take part in a transition of another. What opens over a page is a frame over
+  it, and a trail leads back.
 
 A board that uses the design system (`"system": true`) holds its files too, under `../../system/` (`SHARED` in
 `doc/board.js`), the one way out of a board's folder: `within` in `doc/edit.js` refuses every other. So a page, a token or a
@@ -77,6 +80,20 @@ sheet: `replaceOnOthers` makes it a step of each board.
 The board's fonts are files in `assets/` with an `@font-face` in the sheet of the tokens (`doc/fonts.js`). A
 shadow root does not load a font that a sheet inside it names, so `useFonts` in `view/frame.js` says those rules
 once more in the page's own sheet, with the addresses of the files.
+
+A new board begins with an empty frame, or with a starting point (`doc/starters.js`): pages in `starter/points/`, listed in
+`points.json`, which name nothing but the tokens of `starter/tokens.css`. `addPoint` puts them on any board, with the sheets that a
+new page there links and the tokens that it has no word for. One that you add passes the check in the light and the dark, wide and on a
+phone; its links may lead to the pages of other starting points, for they lead nowhere where those are not taken. The sample,
+`starter/tea-shop/`, is a whole board, copied as it is.
+
+The pages and sections of a board (`doc/leaves.js`) stand in `board.json`. A frame is on the page that it names, on the first where it
+names none, and in the section that its middle lies in: no list says so. `view/kept.js` has the canvas keep only as many frames drawn as are
+large enough to read; the others are pictures of themselves, and whoever needs a view of one asks `canvas.viewOf`, which draws it.
+
+A version (`doc/versions.js`) is the board's text files as one JSON file in `versions/`, which is no step and no file of the board
+(`isAside`). `boardAt` makes a board of it that nothing writes; `studio.lookAt` shows it in the place of the one that is open, and
+`studio.reads` says that nothing can be changed. `doc/changes.js` tells two states apart in words.
 
 The project's own pictures and typefaces (`doc/library.js`: every file of those kinds outside of `design/boards`) are
 offered among the assets (`view/library.js`), and an AI names one by its path in the HTML, the CSS or the attribute that
@@ -126,6 +143,16 @@ layers of all sheets of a page their turn; `byStrength` and `beats` are the orde
 element, and `setStyle`, `setState` and `ownRule` write where it shows. What an element wears for itself goes by layer, too: a rule of
 its own in no layer wins over every layer, but for what is important, which goes into the layer where it wins (`tiers` in
 `doc/within.js`).
+
+Looks that are said in several parts are read and written each in one place: `doc/tracks.js` the tracks, areas and places of a grid,
+which `view/cells.js` shows on the canvas while `studio.celled` is set, and `doc/finer.js` filters, shapes, fades, transitions, how
+text breaks and the part of a picture that shows, for `view/finer.js`. A reader answers null for what it cannot read, and the pane
+then says that text and leaves it alone.
+
+What goes out of a board is made by `view/export.js`: pictures of what is drawn, a page that stands alone (`doc/alone.js`: the rules
+that something of it meets, tokens and pictures written in), and a PDF, which `forge dash board shot --pdf` prints. That one runs in a
+browser that prints in the light only: `internal/scheme` writes the pages of a dark frame anew for it. `doc/foreign.js` reads what comes
+in from other programs.
 
 Whether a container is as a rule asks for, only the browser knows. `view/frame.js` puts one more sheet into the frame that asks the
 same of every element and has it wear the answer in a property that is handed to nobody (`probeOf`); `view.meets` reads it. What the

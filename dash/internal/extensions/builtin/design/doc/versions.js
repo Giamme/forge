@@ -1,7 +1,7 @@
 // versions.js: named versions of a board, in versions/<name>.json beside its pages: {title, at, by, files: {path: text}}. files
 // are what the board itself is made of. What the design system says, the notes and the pictures are not in it: those are as they
 // are now. A version is no step of the board. It stands aside, and is read when somebody asks for it.
-import { at as placed, Board, isAside, isShared, slug, unique } from './board.js'
+import { Board, isAside, isShared, slug, unique } from './board.js'
 import { pageOf, pagesOf } from './leaves.js'
 
 const FILE = /^versions\/[^/]+\.json$/
@@ -36,8 +36,8 @@ export async function readVersion(board, path) {
   }
   const files = Object.fromEntries(Object.entries(said?.files ?? {}).filter(([name, one]) => isOwn(name) && !name.includes('..') && typeof one === 'string'))
   if (typeof files['board.json'] !== 'string') throw new Error(`${path} has no board.json in it`)
-  const board_ = JSON.parse(files['board.json'])
-  return { path, title: String(said.title ?? path), at: String(said.at ?? ''), by: String(said.by ?? ''), files, name: String(board_.name ?? '') }
+  const { name } = JSON.parse(files['board.json'])
+  return { path, title: String(said.title ?? path), at: String(said.at ?? ''), by: String(said.by ?? ''), files, name: String(name ?? '') }
 }
 
 // boardAt is a board as a version has it, to look at. It is drawn with the pictures and the design system that there are now, and
@@ -85,4 +85,3 @@ export function lostIn(board, { files }) {
   return [...said].filter((path) => !there.has(path))
 }
 
-export const placeOfVersion = (board, path) => placed(board.name, path)

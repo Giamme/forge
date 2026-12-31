@@ -887,7 +887,11 @@ A page shown in a colour scheme also tells the page around it where it is, with 
 which is not followed, `{forge: 'press'}` for a press on nothing, and `{forge: 'escape'}`. Send it
 `{forge: 'links'}` and it shows for a moment where its links are. Send it `{forge: 'wear', words: [{name, value}]}` and its
 root wears those words, a class or an attribute `data-…`, as a theme needs that a script of the product sets; from the first
-picture on it does so when the frame's `name` is `wears ` and that list as JSON. Take a message only from your frame
+picture on it does so when the frame's `name` is `wears ` and that list as JSON. Send it `{forge: 'moves'}` and it follows no
+link by itself that says in `data-motion…` how the next page comes (with `all: true` none at all), but tells you:
+`{forge: 'go', path, way, time, ease, opens, box, boxes, from}`, or `{forge: 'go', back: true}`. You show the next page in a frame of
+your own then, and may send that one `{forge: 'from', boxes, time, ease}`, for what is alike on both to go from its old place to the
+new, and `{forge: 'scroll', x, y}`. Take a message only from your frame
 (`event.source === frame.contentWindow`), and trust what it says as little as the page itself.
 
 **Secrets.** A secret (a token for a listed host, say) is typed into a box the app owns, kept in a file
@@ -1233,18 +1237,22 @@ on.
 
 **Design** is where you draw screens, by hand and with an AI on the same canvas. Its document is a board:
 a folder of the project, `design/boards/<board>/`, that git keeps like any other. A frame on the canvas is a
-page of plain HTML and CSS, so what you draw is what a run can build from, and nothing is exported. **New design
-board** in Ctrl K begins one from anywhere in the app.
+page of plain HTML and CSS, so what you draw is what a run can build from. **New design board** in Ctrl K begins one from
+anywhere in the app: with an empty frame, or with screens of a common kind (an app with a sidebar, a day at a glance, settings,
+sign in and sign up, a landing page, a checkout, a phone app with tabs, one screen empty, loading and gone wrong). They wear the
+board's colours and type, and **Add frames from a starting point** puts them on a board that is there. The **Tea shop** is a
+sample, a finished board to look around in.
 
 | File | What it holds |
 |---|---|
-| `board.json` | the board's name, what it designs, and where each frame stands |
+| `board.json` | the board's name, what it designs, where each frame stands, and its pages and sections |
 | `frames/*.html` | a page for each screen, or for each state of one |
 | `components/*.html`, `components.css` | what comes back on several pages, and what dresses it and its variants |
 | `components.json` | what each component is for, how the things that its copies can set are called, and the code it stands for |
 | `tokens.css` | the colours, type, spacing and corners that every page shares |
 | `assets/` | pictures and fonts |
 | `comments.json` | the notes pinned on the frames |
+| `versions/*.json` | the versions that somebody saved under a name |
 
 What all boards of the project share is its **design system**, in `design/system/`: the same kinds of files, and
 nothing else to learn (see [below](#one-design-system-for-every-board)).
@@ -1304,6 +1312,15 @@ a layer on any frame, and Shift I something to put in: Enter takes the first.
   colours on a bar, a picture of the board, the project or your computer that covers the box or repeats as tiles, a
   shadow, a blur. What stands in a shorthand such as `background` is changed in its place, and what the editor cannot
   read stays as it was written.
+- **Pages and sections**: a board with much on it can have several pages, over the layers, each with frames of its own. A
+  section (Shift S, or around what is picked) has a name and takes the frames that stand in it along when it is moved.
+- **A board with a hundred frames** stays quick: what is far away or small is a picture of itself until you come near.
+- **Grids**: **Edit its lines and cells** shows a grid on the canvas. Pull a line, press a column or a row to say what it is,
+  and drag over cells to put there what is picked, or to name an area. **As many as fit** makes as many columns as there is
+  room for. What stands in a grid has its place and how far it goes in the pane.
+- **Finer looks**: the shape that a box keeps, least and most size, staying in view while one scrolls; how lines of text break,
+  and after how many it is cut off with …; the part of a picture that shows, to drag; blending, brightness and other filters,
+  shapes to cut to, edges that fade. **How it changes** has a state such as the one under the pointer come softly, in Play.
 - **Colours in it**: for a frame, a box with things in it or several things the pane lists every colour they have, as tokens
   and written out. Change one, and it changes wherever those things say it, and nowhere else. The number beside it picks them.
 - **Handles for the insides**: point at the box you picked and pull the line in its padding, the one in a gap, or the
@@ -1369,7 +1386,10 @@ a layer on any frame, and Shift I something to put in: Enter takes the first.
   an icon in the colour of the text has it on the page too. Drop a picture or a font file on the board, and every page
   can use it, also with no network. **Open in SVG Studio** leads from a drawing to the place where it is drawn.
 - **Play**: the frames as a prototype. Links and forms lead from frame to frame, each in its own size or all
-  in one you pick, in the light and the dark. A press beside a link shows where the links are.
+  in one you pick, in the light and the dark. A press beside a link shows where the links are. With a link picked, **Leads to**
+  says how the next frame comes: at once, fading in, sliding in from a side or from below, or with what is alike on both going
+  from one place to the other; how long it takes, by a token if you like; and whether it opens over this one, as a dialog, a sheet
+  or a menu, until Escape or a press beside it. The page says it in attributes (`data-motion`, `data-motion-opens`).
 - **Notes**: pinned on a spot, answered by you or your AI, and marked done. A note is signed with the name that git has for
   you in the project, so that others see whose it is.
 - **Check**: words that are hard to read, run together or lie under something else, what sticks out or is squeezed by its
@@ -1392,7 +1412,14 @@ a layer on any frame, and Shift I something to put in: Enter takes the first.
   **Mend all**: press it by itself.
 - **CSS that no browser takes** is not passed over in silence. The Code tab says below a rule which line it is and which
   word was meant, `font-siz: 12px`: `font-size`, a press away. The check finds it in the files, and an AI is told.
-- **Pictures**: any frame or element as a PNG, to save or to attach to a message.
+- **Versions**: **Save a version** over the list of what was done gives the board as it is a name. Look at one later on the canvas,
+  hold it against today's, beside each other or one over the other with what changed in words, and bring back all of it or
+  one frame. Two frames that you pick can be compared in the same way.
+- **Save as** (Ctrl Alt E): frames, sections or elements as PNG, JPG, WebP or SVG in the size you say, several in a zip, and
+  frames as one PDF whose words stay words (Chrome, Edge, Brave or Chromium prints it). **Copy as** gives HTML and CSS that
+  stand alone, the CSS, or an SVG. A page saved as SVG is for browsers: most drawing programs do not show the HTML in it.
+- **Paste** takes a piece of a web page with its look, SVG, and CSS, also what Figma copies as SVG or CSS. Pictures from the web
+  stay behind, for a board loads nothing from there.
 - **Room**: Ctrl \ puts the side panes away and brings them back. In a narrow panel, as with the chat open on a
   laptop, they give way by themselves, the left one first, and lie over the canvas when you ask for them.
 - **Branches**: check out a branch that does not have the open board, and Design closes it. It opens again by itself
@@ -2107,7 +2134,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `~kit/card.js` | Card: the graphics card for a model that a page runs itself. It gets its work in portions of a few hundredths of a second, so the screen stays quick, and neither the browser nor the system takes it away for being busy too long. await Card.open(name) has a device for a library that takes one; ONNX Runtime makes its own with the first session: new Card(ort.env.webgpu.device, name). await card.during(promise) answers what some work on the card answers, and throws once the card is gone: Safari then says nothing to who waits for it. card.full: something found no memory, and what comes of it is wrong. await card.gaveUp(): whether something failed because of that, or because the card was taken away. card.tell = (share) => … hears how much of a long piece of work is done, card.skip() leaves out the rest of it, await card.close() gives everything back. What the library gives back on the way lies ready for when it asks for the like again, up to 256 MB, or so many bytes as Card.open(name, { spare }) says. await regain() is for a background page whose card gave up: Safari and forge's own window on a Mac give a page no other until it is loaded again, and this does that. |
 | `~kit/memory.js` | partsOf(answer): what fetch answered, part by part, for a large file: for await (const part of partsOf(await fetch(model.file('model.onnx')))), each a Uint8Array, gone when the next one is asked for; it goes on where the reading broke off. Sweep: has Safari, and forge's own window on a Mac and on Linux, collect at once what a page let go of, which they may leave lying for minutes while they end a page that takes more than 8 GB on a Mac with 16 GB or less: const sweep = new Sweep() before, await sweep.over() after, or sweep.lets(bytes) each time, which has it done whenever 256 MB came together. A Card (card.js) sees to what a library has on it. |
 | `~kit/desk.js` | Desk: a project as an AI's live tools work on it: new Desk(async (call, project, before) => …) and desk.on(call, (mine) => …) take one call after the other for each project and keep what was read, until nobody asked for a while ({close} is told of it); inside(said, project) is a path as an AI says it, as one of the project. |
-| `~kit/picture.js` | pictureOf(element, {scale, box, background, most}): an element as it looks now, as a canvas, with its styles, pictures and fonts; toBlob(canvas, type). For a tool that shows an AI what it drew, and for saving a picture. |
+| `~kit/picture.js` | pictureOf(element, {scale, box, background, most}): an element as it looks now, as a canvas, with its styles, pictures and fonts; toBlob(canvas, type); svgOf(element, {box}): the same as the text of an SVG file, with the page in it as HTML (a foreignObject), which browsers draw and most drawing programs do not. For a tool that shows an AI what it drew, and for saving a picture. |
 | `~kit/markdown.js` | markdown(text, options): the elements &lt;fd-markdown> shows; tasksIn(text) counts the boxes of its task lists, {all, done}; tick(text, line, on) ticks one. |
 | `~kit/icons.js` | ICONS: the drawings by name. controls.js exports icon(name, size), an &lt;svg>. |
 | `~kit/lucide.js` | icons(): every icon of Lucide, about 2,200, for a page that puts icons in what it makes; findIcons(all, words); iconHtml(drawing). |

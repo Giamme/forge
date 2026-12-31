@@ -7,11 +7,11 @@
 export const FILTERS = [
   { name: 'brightness', title: 'Brightness', first: 100, most: 200, unit: '%' },
   { name: 'contrast', title: 'Contrast', first: 100, most: 200, unit: '%' },
-  { name: 'saturate', title: 'Strength of colour', first: 100, most: 200, unit: '%' },
+  { name: 'saturate', title: 'Saturation', first: 100, most: 200, unit: '%' },
   { name: 'grayscale', title: 'Grey', first: 0, most: 100, unit: '%' },
   { name: 'sepia', title: 'Sepia', first: 0, most: 100, unit: '%' },
   { name: 'hue-rotate', title: 'Turn the hue', first: 0, most: 360, unit: '°' },
-  { name: 'invert', title: 'Turn round', first: 0, most: 100, unit: '%' },
+  { name: 'invert', title: 'Negative', first: 0, most: 100, unit: '%' },
 ]
 const callOf = (name) => new RegExp(`(^|\\s)${name}\\(\\s*((?:[^()]|\\([^()]*\\))*?)\\s*\\)`, 'i')
 
@@ -117,7 +117,7 @@ export const writeTransition = ({ what = 'all', time, ease = 'ease', wait = '' }
 
 // WRAPS are the ways that a text goes on in the next line, or does not.
 export const WRAPS = [
-  { value: 'wrap', title: 'As it comes' },
+  { value: 'wrap', title: 'Lines break as they come' },
   { value: 'balance', title: 'Lines of one length, for a heading' },
   { value: 'pretty', title: 'No word alone at the end' },
   { value: 'one', title: 'On one line, whatever comes' },

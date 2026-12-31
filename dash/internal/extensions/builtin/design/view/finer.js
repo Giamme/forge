@@ -6,8 +6,8 @@ import { CHANGES, FADES, FILTERS, focusFor, focusOf, inSight, linesOf, plain, re
 import { value } from '../doc/markup.js'
 import { isEase, timing } from './timing.js'
 
-const RATIOS = [['auto', 'As it comes'], ['1 / 1', '1 : 1'], ['4 / 3', '4 : 3'], ['3 / 2', '3 : 2'], ['16 / 9', '16 : 9'], ['21 / 9', '21 : 9'], ['3 / 4', '3 : 4'], ['2 / 3', '2 : 3'], ['9 / 16', '9 : 16']]
-const BLENDS = [['normal', 'As it is'], ['multiply', 'Multiply'], ['screen', 'Screen'], ['overlay', 'Overlay'], ['darken', 'Darken'], ['lighten', 'Lighten'], ['color-dodge', 'Dodge'], ['color-burn', 'Burn'], ['hard-light', 'Hard light'], ['soft-light', 'Soft light'], ['difference', 'Difference'], ['exclusion', 'Exclusion'], ['hue', 'Hue'], ['saturation', 'Saturation'], ['color', 'Colour'], ['luminosity', 'Brightness']]
+const RATIOS = [['auto', 'No shape of its own'], ['1 / 1', '1 : 1'], ['4 / 3', '4 : 3'], ['3 / 2', '3 : 2'], ['16 / 9', '16 : 9'], ['21 / 9', '21 : 9'], ['3 / 4', '3 : 4'], ['2 / 3', '2 : 3'], ['9 / 16', '9 : 16']]
+const BLENDS = [['normal', 'No blending'], ['multiply', 'Multiply'], ['screen', 'Screen'], ['overlay', 'Overlay'], ['darken', 'Darken'], ['lighten', 'Lighten'], ['color-dodge', 'Dodge'], ['color-burn', 'Burn'], ['hard-light', 'Hard light'], ['soft-light', 'Soft light'], ['difference', 'Difference'], ['exclusion', 'Exclusion'], ['hue', 'Hue'], ['saturation', 'Saturation'], ['color', 'Colour'], ['luminosity', 'Brightness']]
 const optionsOf = (list) => list.map(([is, title]) => ({ value: is, title }))
 const one = (list, now) => (now && !list.some(({ value: is }) => is === now) ? [...list, { value: now, title: now.length > 40 ? 'As it is written' : now }] : list)
 
