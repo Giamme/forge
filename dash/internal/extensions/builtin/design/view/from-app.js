@@ -6,7 +6,7 @@ import { slug, unique } from '../doc/board.js'
 import { routeOf } from '../doc/calling.js'
 import { readAbout } from '../doc/capture.js'
 import { bringNew, bringOn } from '../doc/landing.js'
-import { addressIn, captureAt, capturesOf, dropCapture, fieldsOf, take, Trouble } from './captures.js'
+import { addressIn, captureAt, capturesOf, dropCapture, fieldsOf, startsIn, STARTS, take, Trouble } from './captures.js'
 import { hasSystem } from './system.js'
 
 // Where the servers of most tools listen.
@@ -69,7 +69,7 @@ export class FromApp {
     if (this.dialog !== dialog || this.step !== 'where') return undefined
     this.last = last ?? {}
     // What a person has typed meanwhile stays.
-    if (last?.address && !this.asked.address) Object.assign(this.asked, { address: last.address, widths: last.widths ?? this.asked.widths, schemes: last.schemes ?? this.asked.schemes, starts: !!last.starts, replaces: last.replaces !== false })
+    if (last?.address && !this.asked.address) Object.assign(this.asked, { address: last.address, widths: last.widths ?? this.asked.widths, schemes: last.schemes ?? this.asked.schemes, starts: last.starts || false, replaces: last.replaces !== false })
     this.there = there
     this.show()
     return undefined
@@ -114,13 +114,14 @@ export class FromApp {
     const canShare = this.board ? this.board.system : true
     return html`
       ${there.slice(0, 4).map(({ name, about }) => html`<div class="there"><fd-icon name="images" size="15"></fd-icon><span>${large(many(about.screens.length, 'screen'))} of ${hostOf(about.from)} ${about.screens.length === 1 ? 'is' : 'are'} here already${there.length > 1 ? html`, in <b>${name}</b>` : ''}.</span><button type="button" class="fd-key" data-size="small" @click=${() => this.attempt(() => this.look(name, { isOld: true }))}>Look at ${about.screens.length === 1 ? 'it' : 'them'}</button></div>`)}
-      <fd-field label="Where it runs" help=${asked.starts ? 'forge starts it in a copy of the project, by the command in package.json, and ends it again.' : 'The address that you have it open at. It has to be running.'}>
+      <fd-field label="Where it runs" help=${asked.starts ? startsIn(asked.starts) : 'The address that you have it open at. It has to be running.'}>
         <input name="address" type="text" inputmode="url" autocomplete="off" spellcheck="false" required ?disabled=${asked.starts} placeholder="localhost:3000" .value=${live(asked.starts ? '' : asked.address)} @input=${(event) => set({ address: event.target.value })} />
       </fd-field>
       <div class="chips">
         ${LIKELY.map((one) => html`<button type="button" class="chip" aria-pressed=${!asked.starts && asked.address === one} ?disabled=${asked.starts} @click=${() => set({ address: one })}>${one}</button>`)}
-        <button type="button" class="chip" aria-pressed=${asked.starts} @click=${() => set({ starts: !asked.starts })}><fd-icon name="play" size="12"></fd-icon>Start it for me</button>
+        <button type="button" class="chip" aria-pressed=${asked.starts} @click=${() => set({ starts: asked.starts ? false : 'copy' })}><fd-icon name="play" size="12"></fd-icon>Start it for me</button>
       </div>
+      ${asked.starts ? html`<div class="row"><span>In</span><fd-segmented label="Where forge starts it" .options=${STARTS} .value=${live(asked.starts)} @change=${({ detail }) => set({ starts: detail.value })}></fd-segmented></div>` : nothing}
       <fieldset class="widths"><legend>Widths</legend>
         ${WIDTHS.map(({ width, title, icon }) => html`<label class="chip" data-on=${asked.widths.includes(width) || nothing}><input type="checkbox" .checked=${live(asked.widths.includes(width))} @change=${(event) => set({ widths: WIDTHS.map((one) => one.width).filter((one) => (one === width ? event.target.checked : asked.widths.includes(one))) })} /><fd-icon name=${icon} size="13"></fd-icon>${title}<small>${width}</small></label>`)}
       </fieldset>
@@ -252,7 +253,7 @@ export class FromApp {
 
   wrong() {
     const { trouble } = this
-    const key = { start: ['Start it for me', () => this.ask({ starts: true })], 'sign-in': ['Open a window to sign in', () => this.ask({ signs: true })], again: ['Try again', () => (this.so?.source && this.wanted ? this.to('pick') : this.ask())] }[trouble.does]
+    const key = { start: ['Start it for me', () => this.ask({ starts: 'copy' })], here: ['Start it in the project', () => this.ask({ starts: 'here' })], 'sign-in': ['Open a window to sign in', () => this.ask({ signs: true })], again: ['Try again', () => (this.so?.source && this.wanted ? this.to('pick') : this.ask())] }[trouble.does]
     return html`
       <div class="trouble" role="alert"><fd-lamp state="red" decorative></fd-lamp><div><h3>${trouble.title}</h3><p>${trouble.message}</p></div></div>
       <footer>${key ? html`<button type="button" class="fd-key" data-variant="primary" data-first @click=${key[1]}>${key[0]}</button>` : nothing}<button type="button" class="fd-key" @click=${() => this.to('where')}>Back</button></footer>

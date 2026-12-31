@@ -1484,8 +1484,9 @@ A DESIGN.md that you have is brought up to date: its values change, and no word 
 **Bring in your app** stands on the first page of Design, over the boards, in the menu of a board and in Ctrl K. It makes frames of
 the screens of an app that runs:
 
-1. Say where it runs, `localhost:3000` for example, or have forge start it by the command in `package.json`. Choose the widths,
-   the light, the dark or both, and which screens, or none and it follows the links. Names, email addresses, amounts and
+1. Say where it runs, `localhost:3000` for example, or have forge start it by the command in `package.json`: in a copy of
+   the project, or in the project's own folder where it needs what git ignores, such as `.env.local`. Choose the widths, the
+   light, the dark or both, and which screens, or none and it follows the links. Names, email addresses, amounts and
    people's pictures become others of the same shape unless you turn that off. If the app asks to sign in, a browser window
    opens for you, and that sign-in stays on this computer.
 2. The app shows you the command, `forge screens capture …`, and runs it once you say yes. The screens show as they come.
@@ -1503,7 +1504,7 @@ in `data-href`. Design makes no page of more than about 1 MB of HTML; it names t
 - **Its code**, in the pane of a frame, has the address it came from and the files that make it, as far as a development build of the
   app tells them. Add those that are missing. **Compare with the app** lays the picture of the app over the frame.
 - **The code moved on**: once such a file is another than at the commit of the frame, a small mark stands beside its name. Git is asked
-  when a board opens and when you come back to it.
+  when a board opens, when you say other files and when you come back to it.
 - **Bring in again** takes the same screens once more and brings what changed in the app to the place where it stands on the board by now, also in a token
   or a component. What you changed stays. Where both changed the same thing it shows you the two, one after the other, and you
   choose. All of it is one step to take back.

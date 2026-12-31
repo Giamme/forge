@@ -3,7 +3,7 @@
 import { html, live, nothing, render } from '../~kit/html.js'
 import { unique } from '../doc/board.js'
 import { againOf, bringAgain, compareAgain } from '../doc/resync.js'
-import { addressIn, captureAt, capturesOf, dropCapture, fieldsOf, take, Trouble } from './captures.js'
+import { addressIn, captureAt, capturesOf, dropCapture, fieldsOf, startsIn, STARTS, take, Trouble } from './captures.js'
 import './preview.js'
 
 const large = (words) => words[0].toUpperCase() + words.slice(1)
@@ -29,7 +29,7 @@ export class Again {
       if (studio.readOnly) throw new Error('The app runs read-only: nothing can be changed')
       const { pages, run } = await againOf(board, ids)
       if (!pages.length) throw new Error(ids?.length === 1 ? 'How this frame was in the app is not there any more, so nothing can be held against it. Bring the screen in as a new frame' : 'None of these frames came from an app')
-      Object.assign(this, { board, ids, pages, run, step: 'where', trouble: null, words: true, theirs: new Set(), at: 0, address: (run.url ?? pages[0].from).replace(/^https?:\/\//, ''), starts: !!run.starts, signs: false })
+      Object.assign(this, { board, ids, pages, run, step: 'where', trouble: null, words: true, theirs: new Set(), at: 0, address: (run.url ?? pages[0].from).replace(/^https?:\/\//, ''), starts: run.starts || false, signs: false })
       this.dialog = Object.assign(document.createElement('dialog'), { className: 'ask from-app again' })
       this.dialog.setAttribute('aria-label', 'Bring in again')
       this.dialog.addEventListener('close', (event) => event.target === this.dialog && this.shut())
@@ -80,7 +80,8 @@ export class Again {
       <p class="lead">${pages.length === 1 ? html`<b>${pages[0].frames[0].title}</b>, as your app has it now.` : `${many(pages.length, 'screen')}, as your app has them now.`}</p>
       <p class="fd-caption">What you changed on the board stays. Where the app changed the same thing, you choose.</p>
       <fd-field label="Where it runs"><input name="address" type="text" inputmode="url" autocomplete="off" spellcheck="false" ?disabled=${this.starts} .value=${live(this.starts ? '' : this.address)} @input=${(event) => set({ address: event.target.value })} /></fd-field>
-      <fd-switch label="Start it for me" ?checked=${live(this.starts)} @change=${({ detail }) => set({ starts: detail.value })}></fd-switch>
+      <fd-switch label="Start it for me" ?checked=${live(!!this.starts)} @change=${({ detail }) => set({ starts: detail.value && 'copy' })}></fd-switch>
+      ${this.starts ? html`<div class="row"><span>In</span><fd-segmented label="Where forge starts it" .options=${STARTS} .value=${live(this.starts)} @change=${({ detail }) => set({ starts: detail.value })}></fd-segmented></div><p class="fd-caption">${startsIn(this.starts)}</p>` : nothing}
       <fd-switch label="I have to sign in first" ?checked=${live(this.signs)} @change=${({ detail }) => set({ signs: detail.value })}></fd-switch>
       <footer><button type="button" class="fd-key" data-variant="primary" ?disabled=${!this.starts && !addressIn(this.address)} @click=${() => this.take()}>Look at the app</button></footer>`
   }
@@ -175,7 +176,7 @@ export class Again {
 
   wrong() {
     const { trouble } = this
-    const key = { start: ['Start it for me', () => this.take({ starts: true })], 'sign-in': ['Open a window to sign in', () => this.take({ signs: true })], again: ['Try again', () => this.take()] }[trouble.does]
+    const key = { start: ['Start it for me', () => this.take({ starts: 'copy' })], here: ['Start it in the project', () => this.take({ starts: 'here' })], 'sign-in': ['Open a window to sign in', () => this.take({ signs: true })], again: ['Try again', () => this.take()] }[trouble.does]
     return html`
       <div class="trouble" role="alert"><fd-lamp state="red" decorative></fd-lamp><div><h3>${trouble.title}</h3><p>${trouble.message}</p></div></div>
       <footer>${key ? html`<button type="button" class="fd-key" data-variant="primary" data-first @click=${key[1]}>${key[0]}</button>` : nothing}<button type="button" class="fd-key" @click=${() => this.to('where')}>Back</button></footer>`
