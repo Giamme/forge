@@ -15,8 +15,10 @@ import { KINDS, isThing } from '../in/files.js'
 import { kindOfFile } from '../in/pack.js'
 import { joined } from '../in/sets.js'
 import { toBlob } from '../~kit/picture.js'
+import { placed } from '../geo/build.js'
 import { boxOf, boxSize } from '../geo/vec.js'
 import { isPart } from './commands.js'
+import { game } from './pairing.js'
 import { MIMES, mimeOf, picturesOf } from './pictures.js'
 import { newSize, standing } from './spot.js'
 import { YOU } from './studio.js'
@@ -218,12 +220,15 @@ export async function removeModels(studio, models) {
 
 // ---- out
 
-async function bytes(studio, kind) {
-  const { scene, name, text, path, folder } = studio.doc
+// bytes is the open model as a file. What is high-poly stays out of it unless high says else, or has an .stl of it.
+async function bytes(studio, kind, how = {}) {
+  const { name, text, path, folder } = studio.doc
+  const { scene } = game(studio.doc.scene, { ...how, instead: kind === 'stl' })
   // A file that is only looked at is what it is.
   if (kind === 'glb' && kindOfFile(path) === kind) return studio.library.bytes(path)
   const title = scene.title ?? wordsOf(name)
   await studio.builder.ready(scene)
+  if (scene !== studio.doc.scene && !placed(scene, studio.builder).some(({ made }) => made?.mesh.index.length)) throw new Error('All of it is high-poly: make the light version first')
   if (kind === 'stl') return stlOf(scene, studio.builder, { title })
   await studio.coats.packed(scene)
   return glbOf(scene, studio.builder, { title, stamp: stampFor(text, folder), pictures: await picturesOf(scene, (path) => studio.library.bytes(path)) })
@@ -243,7 +248,7 @@ export async function intoProject(studio, paths, data, more = '') {
 export async function exportInto(studio) {
   studio.must()
   const { library, doc: { folder: path, name } } = studio
-  return intoProject(studio, library.goesTo({ path, name }), await bytes(studio, 'glb'), copiesSay(library.copiesOf({ path })))
+  return intoProject(studio, library.goesTo({ path, name }), await bytes(studio, 'glb'), [copiesSay(library.copiesOf({ path })), game(studio.doc.scene).left].filter(Boolean).join(' '))
 }
 
 // exportTo writes it where the person says, as beside the other models of a page or a game. From then on it goes there.
@@ -260,7 +265,7 @@ export async function exportTo(studio) {
     const { confirmed } = await bridge.ui.confirm({ title: `Write over ${baseOf(path)}?`, text: `${path} does not say that it was made of this model. Undo brings it back.`, confirm: 'Write over it' })
     if (!confirmed) return null
   }
-  return intoProject(studio, [path], await bytes(studio, 'glb'))
+  return intoProject(studio, [path], await bytes(studio, 'glb'), game(doc.scene).left)
 }
 
 // give saves a file among the person's downloads. The app lets a page do that for some seconds after a press: where the
@@ -298,9 +303,11 @@ const strip = ({ icon, says, whole = false, key, does, close }) => html`<div cla
   <button type="button" class="fd-tool" aria-label="Close" @click=${close}><fd-icon name="x" size="14"></fd-icon></button>
 </div>`
 
-export async function save(studio, kind) {
+export async function save(studio, kind, how = {}) {
   const { doc } = studio
-  await give(studio, { name: `${doc.name}.${kind}`, data: await bytes(studio, kind) })
+  const { left } = game(doc.scene, how)
+  await give(studio, { name: `${doc.name}${how.high ? '-high' : ''}.${kind}`, data: await bytes(studio, kind, how) })
+  if (left) studio.say(`Saved for the game`, `${left}.`)
 }
 
 const LONG = 1920 // pixels of a picture's longer side

@@ -8,6 +8,7 @@ import { PRESETS, texturesFor } from '../out/textures.js'
 import { bodiesOf } from '../paint/coats.js'
 import { choice, row } from './fields.js'
 import { sized } from './files.js'
+import { game } from './pairing.js'
 import { picturesOf } from './pictures.js'
 import { YOU } from './studio.js'
 
@@ -18,7 +19,8 @@ const SLOTS = ['colour', 'normal', 'surface', 'glow']
 let liked = { for: 'unity', size: '', glb: true } // as it was chosen last
 
 export function openHanding(studio) {
-  const { doc, scene, library } = studio // what changes meanwhile is not in it
+  const { doc, library } = studio
+  const { scene, left } = game(studio.scene) // what changes meanwhile is not in it
   const all = bodiesOf(scene, studio.builder).filter(({ made }) => made?.mesh.index.length).map(({ object }) => object.name)
   const picked = studio.picked.filter((name) => all.includes(name))
   const want = { ...liked, of: picked.length ? 'picked' : 'all' }
@@ -63,11 +65,11 @@ export function openHanding(studio) {
   const before = () => {
     const preset = PRESETS[want.for]
     const like = (want.of === 'picked' ? picked : all)[0] ?? doc.name
-    return html`<p class="quiet">Pictures ${preset.about}. A body has only those that it needs.</p>
+    return html`<p class="quiet">Pictures ${preset.about}. A body has only those that it needs.${left ? ` ${left}.` : ''}</p>
       <dl>${SLOTS.map((slot) => html`<div><dt>${preset[slot].name(like)}.png</dt><dd>${preset[slot].about}</dd></div>`)}</dl>`
   }
 
-  const after = ({ files, use, notes, at }) => html`<p role="status"><b>${files.length} files</b>, ${sized(files.reduce((sum, { bytes }) => sum + bytes.length, 0))}, are in ${at}</p>
+  const after = ({ files, use, notes, at }) => html`<p role="status"><b>${files.length} files</b>, ${sized(files.reduce((sum, { bytes }) => sum + bytes.length, 0))}, are in ${at}.${left ? ` ${left}.` : ''}</p>
       <dl>${files.map(({ name, about }) => html`<div><dt>${name}</dt><dd>${about}</dd></div>`)}</dl>
       <h3>In ${PRESETS[want.for].label}</h3><p>${use}</p>
       ${notes.length ? html`<h3>What no picture has</h3>${notes.map((one) => html`<p>${one}</p>`)}` : nothing}`

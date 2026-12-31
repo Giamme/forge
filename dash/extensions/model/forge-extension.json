@@ -48,7 +48,7 @@
         "Make me a smart material for what I picked: old brass with green in the hollows, and let me turn the green",
         "Make a mask of rain streaks and lay it over this",
         "Make it move: think of something that fits it",
-        "Build a low-poly tree I can use in a game, and export it"
+        "Sculpt a high-poly helmet with dents and scratches, and make the light version of it for my game"
       ]
     }
   ],
@@ -57,7 +57,7 @@
       "title": "Modeller",
       "about": "Builds, lights and animates the project’s 3D models with you",
       "file": "agents/modeller.md",
-      "skills": ["skills/build", "skills/form", "skills/looks", "skills/materials", "skills/motion"]
+      "skills": ["skills/build", "skills/form", "skills/looks", "skills/materials", "skills/motion", "skills/game"]
     }
   },
   "skills": ["skills/forge-model"],
@@ -69,14 +69,14 @@
     },
     "guide": {
       "title": "Read how a model is made",
-      "description": "What a model can say, with every field, what it takes and what it is when left out: objects tells how things are placed and is the one to read first; shapes, joins (one body of several, cuts, soft joins), modifiers (bend, twist, taper …), materials (also the ready ones), textures (layers, masks, formulas, paint and pictures), world (light and ground), lights, cameras, movement (keys, eases and the ready movements). And how it is done well: build (sizes, parts that hold together, tested parts to start from), form (one body worked on by hand: creatures, heads, shells, machines, with tested recipes), looks (materials, paint, light, pictures), smart (smart materials and masks: layers, parameters, tested recipes) and motion (joints, keys, timing).",
+      "description": "What a model can say, with every field, what it takes and what it is when left out: objects tells how things are placed and is the one to read first; shapes, joins (one body of several, cuts, soft joins), modifiers (bend, twist, taper …), materials (also the ready ones), textures (layers, masks, formulas, paint and pictures), world (light and ground), lights, cameras, movement (keys, eases and the ready movements). And how it is done well: build (sizes, parts that hold together, tested parts to start from), form (one body worked on by hand: creatures, heads, shells, machines, with tested recipes), looks (materials, paint, light, pictures), smart (smart materials and masks: layers, parameters, tested recipes), motion (joints, keys, timing) and game (the way of a game asset: rough form, high-poly, light version, bake, export, with budgets and tested recipes).",
       "handler": "page",
       "input": {
         "type": "object",
         "properties": {
           "about": {
             "description": "objects when left out",
-            "enum": ["objects", "shapes", "joins", "modifiers", "mesh", "sculpt", "bones", "materials", "textures", "world", "lights", "cameras", "movement", "build", "form", "looks", "smart", "motion"]
+            "enum": ["objects", "shapes", "joins", "modifiers", "mesh", "sculpt", "bones", "materials", "textures", "world", "lights", "cameras", "movement", "build", "form", "looks", "smart", "motion", "game"]
           }
         }
       }
@@ -711,7 +711,7 @@
     },
     "export": {
       "title": "Export a model",
-      "description": "Writes a .glb with all objects, materials and movements, which browsers, game engines and other modellers open; an .stl for a 3D printer; a .png; or a .gif of a movement, or of one way round the model, for a README or a message. With for the textures by themselves, as Unity, Unreal, Godot, glTF or the web take them. A .glb goes where the project has the model’s already, beside the model the first time, unless you say another file; all else lies beside the model.",
+      "description": "Writes a .glb with all objects, materials and movements, which browsers, game engines and other modellers open; an .stl for a 3D printer; a .png; or a .gif of a movement, or of one way round the model, for a README or a message. With for the textures by themselves, as Unity, Unreal, Godot, glTF or the web take them. A .glb goes where the project has the model’s already, beside the model the first time, unless you say another file; all else lies beside the model. High-poly bodies are for baking: they stay out, and the answer says so, unless high is true.",
       "handler": "page",
       "changes": "document",
       "timeout": 300,
@@ -734,6 +734,7 @@
             "maxItems": 200
           },
           "size": { "type": "integer", "description": "With for: how many pixels wide the pictures are; as the paint of each body says, or 1024, when left out", "minimum": 256, "maximum": 4096 },
+          "high": { "type": "boolean", "description": "Takes the high-poly bodies along, for another modeller or a baker; an .stl then has them in place of their light versions" },
           "file": {
             "type": "string",
             "description": "Another place: a .glb goes anywhere in the project, all else into the model’s folder. From then on a .glb of the model is written there",
@@ -1271,7 +1272,7 @@
     },
     "bake": {
       "title": "Bake a body",
-      "description": "Writes down as files what was made of steps. what maps: the texture of a body, of its material and its paint, as pictures in the model's folder (colour, bumps, a surface with occlusion, roughness and metalness, glow), and a plain material that uses them; for games, and to go on in a program that paints. With from the pictures are of other bodies that stand in the same place: a fine sculpted one gives its bumps, colours and hollows to a coarse one with few faces. A body whose faces have no room of their own on a picture gets an unwrap. what form: the body with all its changes as one .glb in the model's folder, which the object stands for from then on, with its materials, paint, forms, bones, marks and names of faces; quicker to open where many heavy changes are on it, but they cannot be changed one by one any more. Neither is needed to export: the .glb has all textures anyway.",
+      "description": "Writes down as files what was made of steps. what maps: the texture of a body, of its material and its paint, as pictures in the model's folder (colour, bumps, a surface with occlusion, roughness and metalness, glow), and a plain material that uses them; for games, and to go on in a program that paints. With from the pictures are of other bodies that stand in the same place: a fine sculpted one gives its bumps, colours and hollows to a coarse one with few faces; a light version (looksOf, see the tool light) is baked from its sculpts without it, the way it was last time. A body whose faces have no room of their own on a picture gets an unwrap. what form: the body with all its changes as one .glb in the model's folder, which the object stands for from then on, with its materials, paint, forms, bones, marks and names of faces; quicker to open where many heavy changes are on it, but they cannot be changed one by one any more. Neither is needed to export: the .glb has all textures anyway.",
       "handler": "page",
       "changes": "document",
       "timeout": 300,
@@ -1289,16 +1290,46 @@
           "for": { "description": "Of maps: write them as this program takes them, with a .glb that goes with them, and leave the model as it is; export does so for many bodies at once", "enum": ["unity", "unreal", "godot", "gltf", "web"] },
           "from": {
             "type": "array",
-            "description": "Of maps: the bodies whose looks it takes, by name, which stand where it stands",
+            "description": "Of maps: the bodies whose looks it takes, by name, which stand where it stands, hidden or not; those of its looksOf when left out",
             "items": { "type": "string", "minLength": 1, "maxLength": 200 },
             "minItems": 1,
             "maxItems": 20
           },
-          "size": { "type": "integer", "description": "Of maps: how many pixels wide they are, 1024 when left out", "minimum": 256, "maximum": 4096 },
+          "size": { "type": "integer", "description": "Of maps: how many pixels wide they are; 1024, or as last time, when left out", "minimum": 256, "maximum": 4096 },
           "occlusion": { "type": "number", "description": "Of maps: how dark hollows are in them, from 0, when left out, to 1", "minimum": 0, "maximum": 1 },
           "reach": { "type": "number", "description": "Of maps with from: how far from the body to look for the others, in metres; as far as they are when left out", "minimum": 0 },
           "material": { "type": "string", "description": "Of maps: the name of the new material", "minLength": 1, "maxLength": 60 },
           "look": { "type": "boolean", "description": "false leaves out the picture of what came of it" }
+        },
+        "required": ["object"]
+      }
+    },
+    "light": {
+      "title": "Make the light version",
+      "description": "Makes the version for the game of a high-poly body in one call, whatever that is made of: a body with few triangles that has its form from the other one, in the same place, with room for each face on a picture, onto which the bumps, colours and hollows of the high one are baked. The high one is marked as high-poly and hidden: export leaves it out, and the check never finds it too heavy. Called again on the same name it renews it with what you say now, and keeps what was done to it since. The light body follows the form of the high one by itself; bake with no more than its name brings its pictures up to it, and the check says when that is due. For what bends, flow takes lines along which its faces run. change with hidden turns the one or the other on. See guide game for the whole way of a game asset.",
+      "handler": "page",
+      "changes": "document",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "The model, by its name. Left out: the one the user has open, or the one you worked on last",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "object": { "type": "string", "description": "The high-poly body, by its name, or a group of bodies that become one", "minLength": 1, "maxLength": 200 },
+          "triangles": { "type": "integer", "description": "How many triangles the light one has at most, which is its budget too; 5000, or as many as it had, when left out", "minimum": 20, "maximum": 1000000 },
+          "name": { "type": "string", "description": "What the light one is called; \"Helmet high\" gives Helmet, and others their name with light behind it, when left out. Of one that is there: which light version to renew", "minLength": 1, "maxLength": 60 },
+          "how": { "description": "How its faces come about: fewer keeps the edges of the sculpt (machines, weapons), soft leaves out of the form what is finer than its faces (skin, stone, cloth), even is a mesh of four-cornered faces of one size. The better of the first two when left out", "enum": ["fewer", "soft", "even"] },
+          "flow": { "type": "object", "description": "In place of how: the faces run along lines, for what bends; the fields of the modifier flow, such as { \"mirror\": \"x\", \"lines\": [{ \"round\": [0.03, 1.6, 0.1], \"radius\": 0.02 }] }" },
+          "bake": { "type": "boolean", "description": "false makes only the body, to work on it before bake" },
+          "size": { "type": "integer", "description": "How many pixels wide its pictures are; 1024, from 8000 triangles on 2048, when left out", "minimum": 256, "maximum": 4096 },
+          "occlusion": { "type": "number", "description": "How dark hollows are in them, from 0 to 1; 0.6 when left out", "minimum": 0, "maximum": 1 },
+          "reach": { "type": "number", "description": "How far from it to look for the sculpt, in metres; as far as it is when left out. Less where a part takes the bumps of another one close by", "minimum": 0 },
+          "for": { "description": "Writes its pictures and a .glb for this program as well, as export does", "enum": ["unity", "unreal", "godot", "gltf", "web"] },
+          "look": { "type": "boolean", "description": "false leaves out the picture of the sculpt, the light one and its edges over the sculpt" }
         },
         "required": ["object"]
       }
