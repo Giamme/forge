@@ -3,18 +3,17 @@
 // more or less, another number of faces. The answer says what a game artist looks for: how many faces have four corners, where
 // the points are that do not have four edges, how far it lies from the sculpt, and shows the mesh on it.
 import { change } from '../doc/edit.js'
-import { formOf, seenAs, withLight } from '../doc/pair.js'
+import { formOf, numbered, seenAs, withLight } from '../doc/pair.js'
 import { find, kindOf, whatIs } from '../doc/scene.js'
 import { axesOf } from '../geo/across.js'
 import { bodyAlone, bodyIn, localOf, packedIn } from '../geo/build.js'
 import { CHANGES } from '../geo/change.js'
 import { measured } from '../geo/flow/measure.js'
 import { denseIn } from '../geo/lay.js'
-import { byNumbers } from '../geo/select.js'
 import { boxOf, boxSize, product } from '../geo/vec.js'
 import { START, fitting } from '../view/eye.js'
 import { framed, frameOf, tunedOf } from './within.js'
-import { count, plain, point } from './words.js'
+import { count, listed, plain, point } from './words.js'
 
 const PLACED = 6 // points of a kind that are told of by their place
 const SHAPE = 640 / 560 // of one of two pictures (look.js)
@@ -46,9 +45,7 @@ export const flowTools = ({ desk, tell, known, nothing }) => ({
       }, { names: () => [name] }) // prettier-ignore
       if (!step) return nothing
       const seen = overlook(bench, doc, name, high, next)
-      const { object: now } = find(doc.scene, name)
-      const later = isNew ? [] : now.modifiers.flatMap(({ kind, select }, i) => (i > flowIn(now) && byNumbers(select) ? [`${i + 1} (${kind})`] : []))
-      const head = [`${name} ${isNew ? `is the light mesh over ${high} now, a body of its own in the same place, and ${high} is hidden and marked as high-poly` : `lies over ${high}`}.`, ...(later.length ? [`Its change${later.length === 1 ? '' : 's'} ${later.join(', ')} tell${later.length === 1 ? 's' : ''} faces or points by their numbers, and these are others now: look at them, and say with mesh where they lie, as { "near": [x, y, z], "radius": … }.`] : []), ...flowSay(seen, next)]
+      const head = [`${name} ${isNew ? `is the light mesh over ${high} now, a body of its own in the same place, and ${high} is hidden and marked as high-poly` : `lies over ${high}`}.`, ...othersSay(numbered(find(doc.scene, name).object)), ...flowSay(seen, next)]
       return tell(bench, doc, step, { head, look, shots: look ? shotsOf(seen, name, next) : null, how: { mode: 'mesh' } })
     })
   },
@@ -102,6 +99,9 @@ function overlook(bench, doc, name, over, { mirror }) {
 }
 
 const lineSay = (line) => ['path', 'ring', 'round', 'sharp'].filter((key) => line[key] !== undefined).map((key) => (key === 'path' ? `a ${line.closed ? 'closed ' : ''}path` : key === 'round' ? `${count(line.rings ?? 2, 'ring')} about a place` : key === 'ring' ? 'a ring' : `edges sharper than ${line.sharp} degrees`))[0]
+
+// othersSay tells of changes by numbers that these mean others now.
+const othersSay = (own) => (own.length ? [`Its change${own.length === 1 ? '' : 's'} ${listed(own)} tell${own.length === 1 ? 's' : ''} faces or points by their numbers, and these are others now: look at them, and say with mesh where they lie, as { "near": [x, y, z], "radius": … }.`] : [])
 
 function flowSay({ frame, found, told, dense, over }, { lines = [], mirror }) {
   const { faces, quads, mean, most, at, own } = found

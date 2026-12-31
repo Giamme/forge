@@ -272,16 +272,40 @@ function overable({ by, size, twist, bend, through: places }, isLines) {
   if (!(by > 0)) fail('with on by is above 0: back there it would lie on the faces that are there')
 }
 
-// pulledEdges makes new faces from open edges on.
-function pulledEdges(of, change, context) {
-  const net = netOf(of)
-  const sides = change.on ? axesOf(change.mirror).map((axis) => ({ axis, across: acrossOf(of, axis) })) : []
-  const chosen = new Set(someEdges(of, change.select))
+// onBothSides are some edges, and those that the mirror has for them.
+function onBothSides(net, some, sides) {
+  const chosen = new Set(some)
   for (const { across } of sides) for (const e of [...chosen]) {
     const [a, b] = [across[net.edges[e].a], across[net.edges[e].b]]
     const other = a >= 0 && b >= 0 ? net.edge(a, b) : undefined
     if (other !== undefined) chosen.add(other)
   }
+  return chosen
+}
+
+// evenedOut has new points on a surface be the same on both sides: what comes of a point in the middle lies there too, and what
+// comes of two that are one another's is one another's. made has { i, k, point } of each, the k-th that comes of point i.
+function evenedOut(draft, made, sides) {
+  const first = new Map(made.map(({ i, k }, n) => [`${i} ${k}`, n]))
+  for (const { axis, across } of sides) {
+    const twin = made.map(({ i, k }, n) => (across[i] === i ? n : (first.get(`${across[i]} ${k}`) ?? -1)))
+    alike(twin, axis, (n) => draft.at(made[n].point), (n, p) => draft.put(made[n].point, p))
+  }
+}
+
+// unfolded says where one of the new faces, which begin with a number, looks into the surface that it is to lie on.
+function unfolded(draft, from, ground) {
+  for (let f = from; f < draft.faces.length; f++) {
+    const middle = middleOf(draft.points, draft.faces[f])
+    if (dot(areaVector(draft.points, draft.faces[f]), ground.near(middle).looks) <= 0) fail(`a new face folds over at ${placeSay(middle)}: go less far, or choose fewer edges`)
+  }
+}
+
+// pulledEdges makes new faces from open edges on.
+function pulledEdges(of, change, context) {
+  const net = netOf(of)
+  const sides = change.on ? axesOf(change.mirror).map((axis) => ({ axis, across: acrossOf(of, axis) })) : []
+  const chosen = onBothSides(net, someEdges(of, change.select), sides)
   const open = [...chosen].filter((e) => net.edges[e].faces.length === 1)
   if (!open.length) fail(`the ${chosen.size} edges that it meets have faces on both sides: only open edges are pulled out. Choose faces, or cut it open first`)
   const lines = rimsOf(of, open)
@@ -333,16 +357,8 @@ function pulledEdges(of, change, context) {
       })
     })
   }
-  const first = new Map(made.map(({ i, k }, n) => [`${i} ${k}`, n]))
-  for (const { axis, across } of sides) {
-    // What comes of a point in the middle lies there too, and what comes of two that are one another's is one another's.
-    const twin = made.map(({ i, k }, n) => (across[i] === i ? n : (first.get(`${across[i]} ${k}`) ?? -1)))
-    alike(twin, axis, (n) => draft.at(made[n].point), (n, p) => draft.put(made[n].point, p))
-  }
-  if (ground) for (let f = of.faces.length; f < draft.faces.length; f++) {
-    const middle = middleOf(draft.points, draft.faces[f])
-    if (dot(areaVector(draft.points, draft.faces[f]), ground.near(middle).looks) <= 0) fail(`a new face folds over at ${placeSay(middle)}: go less far, or choose fewer edges`)
-  }
+  evenedOut(draft, made, sides)
+  if (ground) unfolded(draft, of.faces.length, ground)
   return draft.done()
 }
 

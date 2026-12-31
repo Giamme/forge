@@ -435,16 +435,12 @@ export class Flowing extends Pen {
 
   // ---- what is written
 
-  get begins() {
-    return this.axes.length ? { mirror: this.axes.map((k) => 'xyz'[k]) } : {}
-  }
-
   write(title, fields) {
     const { mesh, studio } = this
     const { name } = mesh.held
     this.ways.told = null
     const later = this.change ? this.object.modifiers.slice(flowAt(this.object) + 1) : []
-    studio.edit(title, (scene) => withFlow(scene, name, fields, this.begins))
+    studio.edit(title, (scene) => withFlow(scene, name, fields, this.mesh.mirrored))
     if (later.some(({ select }) => byNumbers(select))) this.says('some of what you did by hand tells faces by their numbers, and these are other faces now: look at it, and take it away in the pane where it is wrong. Lines come best first')
     else if (later.some(({ kind, select }) => kind === 'lay' || (select && !select.all))) this.says('what you moved, deleted or laid by hand stays where it was, and comes after the lines: where it no longer fits, edges are red. Take it away in the pane, or take this back; lines come best first')
     this.again()
@@ -454,7 +450,7 @@ export class Flowing extends Pen {
   budgets(title, fields, budgetOf) {
     const { mesh, studio } = this
     const { name } = mesh.held
-    const next = withFlow(studio.doc.scene, name, fields, this.begins)
+    const next = withFlow(studio.doc.scene, name, fields, this.mesh.mirrored)
     return mesh.applies(title, next, { then: (made, scene) => change(scene, name, { budget: budgetOf(made) }) })
   }
 
