@@ -6,7 +6,7 @@ const HEARD = 'design.heard'
 const GO = 'design.go'
 const SAID = 'design.said'
 const WAITS = 800 // ms that a page has to say that it is there
-const PATIENCE = 540_000 // ms that the person has
+const PATIENCE = 105_000 // ms that the person has: the app gives a tool of the background page two minutes in all
 
 // asking is for the background page: const ask = asking(forge). ask(call, question) answers whether the person said yes, and fails
 // where nobody could be asked. question is {project, title, text, confirm, danger}.
@@ -27,7 +27,7 @@ export function asking(bridge) {
           if (page) return
           page = from
           clearTimeout(timer)
-          timer = setTimeout(() => failed(new Error('The user did not answer in time. Nothing was done.')), PATIENCE)
+          timer = setTimeout(() => failed(new Error('The user has not answered yet, and nothing was done. Ask them here in the chat, and call again once they say yes.')), PATIENCE)
           call.bus.send({ topic: GO, data: { id, page } }).catch(nobody)
         },
         said: (yes) => (clearTimeout(timer), done(yes)),
@@ -52,7 +52,13 @@ export function asked(bridge, hello, isFree) {
     const { title, text, confirm, danger } = known.get(data.id)
     known.delete(data.id)
     if (data.page !== me) return
+    const began = Date.now()
     const { confirmed } = await bridge.ui.confirm({ title, text, confirm, danger }).catch(() => ({ confirmed: false }))
+    if (confirmed && Date.now() - began > PATIENCE) {
+      // It was told by then that nobody answered.
+      bridge.ui.toast({ title: 'Nothing was done: the AI did not wait that long', description: 'Tell it to ask again.', lamp: 'amber' }).catch(() => {})
+      return
+    }
     bridge.bus.send({ topic: SAID, data: { id: data.id, yes: !!confirmed } }).catch(() => {})
   })
 }

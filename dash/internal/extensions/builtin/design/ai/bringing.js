@@ -1,9 +1,11 @@
 // bringing.js: the screens of an app that runs, as frames, for an AI: those that take_screens took, or a person before (doc/landing.js),
 // and the same screens once more when the app has moved on (doc/resync.js). What it answers is what a clean board needs next.
+import { idOf } from '../doc/found.js'
 import { bringNew, bringOn } from '../doc/landing.js'
 import { againOf, bringAgain, compareAgain } from '../doc/resync.js'
 import { suggestions } from '../doc/suggest.js'
 import { captureAt, capturesOf, dropCapture } from '../view/captures.js'
+import { remember } from './boards.js'
 import { said } from './told.js'
 import { clip, count, quoted } from './words.js'
 
@@ -52,16 +54,21 @@ export function bringing(desk) {
     const ids = frames?.length ? frames.map((name) => sheet.frame(name, { placed: true }).id) : null
     if (!(await againOf(board, ids)).pages.length) throw new Error(`Nothing ${ids ? 'of these frames' : `on ${board.name}`} came from an app: bring_in without again makes frames of a capture.`)
     const one = await sourceOf(call, capture)
-    const choices = { frames: ids, theirs: new Set(theirs ?? []) }
-    const { n, conflicts, lost, missing, step } = call.tries ? await compareAgain(board, one.source, choices) : await bringAgain(board, one.source, { ...choices, by: sheet.by })
+    const would = await compareAgain(board, one.source, { frames: ids })
+    const clashes = would.conflicts.map((clash) => ({ ...clash, sign: idOf(clash.id) }))
+    const strange = theirs?.find((sign) => !clashes.some((clash) => clash.sign === sign))
+    if (strange) throw new Error(`Both changed nothing that is called ${strange}. ${clashes.length ? `There are ${clashes.map(({ sign }) => sign).join(', ')}.` : 'Leave theirs out.'}`)
+    const clashSay = clashes.slice(0, 20).map(({ sign, title, called, name, kind, mine, theirs: its }) => `- [${sign}] ${title}, ${called}, ${name || kind}: here ${quoted(clip(mine ?? 'gone', 60))}, there ${quoted(clip(its ?? 'gone', 60))}`)
+    // What is brought in once is not asked about again, so what both changed is told before anything is written.
+    if (clashes.length && !theirs) return said(`Nothing is written yet, for the board and the app both changed ${count(clashes.length, 'thing')}:`, clashSay, 'Call this again with theirs: the names in brackets of those where the app is right, [] for none. Ask the user where you cannot tell.')
+    const choices = { frames: ids, theirs: new Set(clashes.filter(({ sign }) => theirs?.includes(sign)).map(({ id }) => id)) }
+    const { n, lost, missing, step } = call.tries ? await compareAgain(board, one.source, choices) : await bringAgain(board, one.source, { ...choices, by: sheet.by })
     sheet.brought(step, ids ?? [])
-    const left = conflicts.filter(({ id }) => !choices.theirs.has(id))
     return said(
-      n ? `${call.tries ? 'It would bring' : 'Brought'} ${count(n, 'change')} of the app. What was changed on the board stays.` : 'Nothing changed in the app since.',
-      left.length ? [`Changed on both sides, and kept as the board has it: ask the user, then name in theirs the ones that the app is right about.`, ...left.slice(0, 20).map(({ id, title, called, name, kind, mine, theirs: its }) => `- ${id}: ${title}, ${called}, ${name ?? kind}: here ${quoted(clip(mine ?? 'gone', 60))}, there ${quoted(clip(its ?? 'gone', 60))}`)] : '',
+      n ? `${call.tries ? 'It would bring' : 'Brought'} ${count(n, 'change')} of the app. What was changed on the board stays${clashes.length > choices.theirs.size ? `, also where the app changed it, too: ${count(clashes.length - choices.theirs.size, 'thing')}` : ''}.` : 'Nothing changed in the app since.',
       lost?.length ? `What was changed on the board has no place any more: ${list(lost.map((what) => (typeof what === 'string' ? what : (what.called ?? what.title ?? what.name ?? ''))).filter(Boolean))}.` : '',
       missing?.length ? `Not in this capture, and left as they are: ${list(missing.map((what) => (typeof what === 'string' ? what : (what.title ?? what.route ?? what.url ?? ''))).filter(Boolean))}.` : '',
-      call.tries ? '' : await done(call, one, null, keep || left.length > 0),
+      call.tries ? '' : await done(call, one, null, keep),
     )
   }
 
@@ -87,6 +94,7 @@ export function bringing(desk) {
       }
       const project = await call.project.get()
       const { name, notes, left } = await bringNew(call, one.source, { title: title ?? project?.name ?? 'The app', about, into, only, how })
+      await remember(call, name)
       return desk.on(call, name, async (sheet) => {
         sheet.tell(`Bring in the app: ${clip(sheet.board.title, 50)}`, [], { fresh: true })
         return said(`The board ${name} has ${count(sheet.board.frames.length, 'frame')} of the app.`, notes, leftSay(left), sumOf(sheet.board), await done(call, one, only, keep))

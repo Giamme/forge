@@ -170,6 +170,20 @@ describe('the screens of the app', () => {
     expect((await at.steps()).at(-1)).toContain('Claude Code: ')
   })
 
+  it('that both changed are told before anything is written, and each is decided by its name', async () => {
+    take('one')
+    await use('bring_in', { capture: 'one', title: 'Shop' })
+    await use('change', { board: 'shop', frame: 'orders', changes: [{ element: 'h1', text: 'All orders' }] })
+    take('two', appOf('Your orders'))
+    const said = await use('bring_in', { board: 'shop', again: true })
+    const [, name] = /\[(\w+)\][^\n]*"All orders"[^\n]*"Your orders"/.exec(said)
+    expect(at.text('frames/orders.html')).toContain('All orders')
+    expect(captures().length).toBeGreaterThan(0)
+    await expect(use('bring_in', { board: 'shop', again: true, theirs: ['zzzzz'] })).rejects.toThrow(name)
+    await use('bring_in', { board: 'shop', again: true, theirs: [name] })
+    expect(at.text('frames/orders.html')).toContain('Your orders')
+  })
+
   it('are asked for where there are none, and a board that came from no app says so', async () => {
     setUp(boardOf())
     await expect(use('bring_in', { board: 'shop' })).rejects.toThrow('take_screens')

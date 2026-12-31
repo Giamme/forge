@@ -41,8 +41,10 @@ export async function inSystem(sheet, title, files, work) {
 
 const list = (names, most = 12) => `${names.slice(0, most).join(', ')}${names.length > most ? ` and ${names.length - most} more` : ''}`
 
+// remember keeps which AI made a board: that one may take it away again, as long as nobody else has touched it.
+export const remember = (call, name) => call.store.update(MADE, (value) => ({ ...value, [name]: call.by || 'An AI' }))
+
 export function boarding(desk, { ask }) {
-  const remember = (call, name) => call.store.update(MADE, (value) => ({ ...value, [name]: call.by || 'An AI' }))
   const noTry = (call) => {
     if (call.tries) throw new Error('A board as a whole is not tried: do it, and take it away again.')
   }

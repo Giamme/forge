@@ -1836,7 +1836,7 @@
           },
           "theirs": {
             "type": "array",
-            "description": "Of again: ids of what both changed, where the app is right",
+            "description": "Of again: the names in brackets, of what both changed, where the app is right; [] for none",
             "items": {
               "type": "string"
             }

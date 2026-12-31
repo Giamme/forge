@@ -40,7 +40,8 @@ What comes looks like the app and is not yet easy to work with. In this order, l
 
 Never redraw a frame that came from the app to make it cleaner. Change it in small steps, or what it stands for is lost, and
 it cannot be brought in again. When the app has moved on, `bring_in` with `again: true` brings what changed there and keeps
-what was changed on the board. Where both changed one thing it says so, and leaves the board's.
+what was changed on the board. Where both changed one thing it says so and writes nothing: say in `theirs` where the app is
+right, and ask the user where you cannot tell.
 
 ## When the app cannot run
 
