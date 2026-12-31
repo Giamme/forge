@@ -93,6 +93,9 @@ export function readChoice(value) {
   return out
 }
 
+// byNumbers says whether a choice tells faces or points by their numbers: those are others once what comes before it changes.
+export const byNumbers = (choice) => Boolean(choice && (choice.faces || choice.points || choice.any?.some(byNumbers) || byNumbers(choice.not)))
+
 const nearest = (count, far) => {
   let [best, least] = [-1, Infinity]
   for (let i = 0; i < count; i++) {
@@ -105,7 +108,7 @@ const inside = (box, p) => p.every((n, k) => n >= Math.min(box[0][k], box[1][k])
 const has = (said, list) => list?.some((one) => [said].flat().includes(one)) ?? false
 
 // farOf is how far a place is from a face: by its triangles as they fan out from its first corner.
-function farOf({ points, faces }, f, p) {
+export function farOf({ points, faces }, f, p) {
   const face = faces[f]
   const at = face.map((i) => pointOf(points, i))
   let least = Infinity

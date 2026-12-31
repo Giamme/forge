@@ -124,7 +124,7 @@ export class Pen {
   // ---- what lies over the sculpt
 
   // lies draws lines and lit faces on the sculpt, wherever the two stand: lines are [{ points, closed, colour, alpha, wide }],
-  // dots [{ at, colour, wide }], faces [{ places, colour, strong }] with places three numbers a corner of a triangle.
+  // dots [{ at, colour, wide }], faces [{ corners, colour, strong }] with corners the places of those of each face.
   lies(into, { lines = [], dots = [], faces = [], under = true }) {
     for (const one of into.children.slice()) this.free(one)
     const pairs = ({ points, closed }) => {
@@ -140,12 +140,13 @@ export class Pen {
       ...dots.map(({ at, colour, wide }) => ({ list: Float32Array.from([...at, ...at]), colour, wide })),
     ]
     if (!groups.length && !faces.length) return
+    const lit = faces.map(({ corners, colour, strong = 0.45 }) => ({ places: corners.flatMap((one) => this.mesh.draped.over(one)), colour, strong }))
     for (const stand of this.beneath.stands()) {
       const one = new Group()
       one.matrixAutoUpdate = false
       one.matrix.fromArray(stand.matrix)
       const near = this.beneath.long * stand.size * LIFT
-      for (const { places, colour, strong = 0.45 } of faces) if (places.length) one.add(litOf(places, new Array(places.length / 3).fill(strong), colour, near))
+      for (const { places, colour, strong } of lit) if (places.length) one.add(litOf(places, new Array(places.length / 3).fill(strong), colour, near))
       if (groups.length) one.add(linesOf(groups, { near: near * 1.5 }))
       for (const each of one.children) each.renderOrder = 5
       into.add(one)
@@ -171,6 +172,13 @@ export class Pen {
     this.studio.draw('panes')
   }
 
+  // leaves is told that the pointer is no longer on the sculpt, or turns the view: what showed where it was goes.
+  leaves() {
+    Object.assign(this, { at: null, guess: null, fresh: true })
+    clearTimeout(this.rests)
+    this.stage.wake()
+  }
+
   // says tells what could not be done, and what to do in its place.
   says(text) {
     this.ways.says(text[0].toUpperCase() + text.slice(1))
@@ -187,6 +195,7 @@ export class Pen {
   // turns has a drag with Alt turn the view, where the sculpt fills it.
   turns(x, y) {
     const { last } = this.drag
+    if (this.at) this.leaves()
     this.stage.turn(x - last.x, y - last.y)
     this.drag.last = { x, y }
   }

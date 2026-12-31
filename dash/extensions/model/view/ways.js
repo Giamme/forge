@@ -2,8 +2,9 @@
 // its mesh, a brush that shapes it, and paint. Each is a hand of its own (meshing.js, sculpting.js, painting.js) that gets
 // the pointer where that is on the body; all else in the view goes on as before.
 import { nothing } from '../~kit/html.js'
+import { sculptOf } from '../doc/pair.js'
 import { find, kindOf } from '../doc/scene.js'
-import { sculptOf, shows } from './beneath.js'
+import { shows } from './beneath.js'
 import { fitting } from './eye.js'
 import { Held } from './held.js'
 import { Meshing, USUAL as MESH } from './meshing.js'
@@ -224,6 +225,15 @@ export class Ways {
 
   release(lost) {
     this.hand?.release(lost)
+  }
+
+  // drops lets go of what a hand has begun and not done yet, and says whether there was something.
+  drops() {
+    if (!this.hand?.begun) return false
+    this.hand.drops()
+    this.told = null
+    this.studio.draw()
+    return true
   }
 
   point(at, flat = null) {

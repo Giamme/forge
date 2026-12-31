@@ -101,7 +101,8 @@ function overlook(bench, doc, name, over, { mirror }) {
 const lineSay = (line) => ['path', 'ring', 'round', 'sharp'].filter((key) => line[key] !== undefined).map((key) => (key === 'path' ? `a ${line.closed ? 'closed ' : ''}path` : key === 'round' ? `${count(line.rings ?? 2, 'ring')} about a place` : key === 'ring' ? 'a ring' : `edges sharper than ${line.sharp} degrees`))[0]
 
 function flowSay({ frame, found, told, dense, over }, { lines = [], mirror }) {
-  const { faces, quads, odd, mean, most, at, own } = found
+  const { faces, quads, mean, most, at, own } = found
+  const [odd, rims] = [found.odd.filter(({ rim }) => !rim), found.odd.filter(({ rim }) => rim)]
   const mm = (n) => `${plain(n * frame.size * 1000)} mm`
   const out = [`It has ${count(faces, 'face')}, ${count(quads + faces, 'triangle')}, for the ${dense} triangles of ${over}. ${quads === faces ? 'All of its faces have four corners.' : `${plain((quads / faces) * 100)} % of its faces have four corners: ${count(faces - quads, 'face')} ${faces - quads === 1 ? 'does' : 'do'} not.`}`]
   const kinds = [...new Set(odd.map(({ edges }) => edges))].sort((a, b) => a - b).map((edges) => ({ edges, list: odd.filter((one) => one.edges === edges) }))
@@ -110,6 +111,7 @@ function flowSay({ frame, found, told, dense, over }, { lines = [], mirror }) {
   const one = (list) => list.filter((it) => axes.every((k) => it.at[k] >= 0))
   if (!odd.length) out.push('Every point has four edges.')
   else out.push(`${count(odd.length, 'point')} ${odd.length === 1 ? 'has' : 'have'} not four edges${axes.length ? ', counted on both sides and told of on one' : ''}: ${kinds.map(({ edges, list }) => `${list.length} with ${edges}, at ${one(list).slice(0, PLACED).map((it) => point(frame.toScene(it.at))).join(', ')}${one(list).length > PLACED ? ' …' : ''}`).join('; ')}. A closed form needs some; they do well on flat and still places, and badly where it bends.`)
+  if (rims.length) out.push(`Besides, ${count(rims.length, 'point')} at its open rims ${rims.length === 1 ? 'has' : 'have'} more than three edges, as the corners of a hole have, at ${one(rims).slice(0, PLACED).map((it) => point(frame.toScene(it.at))).join(', ')}${one(rims).length > PLACED ? ' …' : ''}.`)
   const isOther = most > own * 1.5
   out.push(`${over} lies ${mm(mean)} from it in the mean and ${mm(most)} at most${at ? `, at ${point(frame.toScene(at))}` : ''}. ${isOther ? 'That is on the side that the mirror makes: where the sculpt is another there, leave mirror out. ' : ''}Where that is too much, dense has smaller faces there, or a line goes along the form that it misses.`)
   if (lines.length) out.push(`Its lines: ${lines.map((line, i) => `${i + 1}: ${lineSay(line)}, ${told.flow?.lines?.[i] ? count(told.flow.lines[i], 'edge') : 'which no edge runs along: it lies on another one, or goes over nothing'}`).join('; ')}. add puts more to them, drop takes some away by their numbers.`)

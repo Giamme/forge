@@ -31,6 +31,14 @@ const takenIn = (modifiers = []) => modifiers.findIndex(({ kind, over }) => type
 export const formOf = ({ modifiers }) => modifiers?.[takenIn(modifiers)]?.over ?? null
 export const aloneIn = ({ modifiers }, name) => Boolean(modifiers?.flatMap(namedBy).some((one) => one.own && one.name === name))
 
+// sculptOf is the name of the object that a light body lies over, or null: what has its form from another says it, then what
+// is laid on one, then what looks like one.
+export function sculptOf(scene, object) {
+  if (!object) return null
+  const laid = object.modifiers?.find(({ kind, over }) => kind === 'lay' && over)?.over
+  return [formOf(object), laid, ...(object.looksOf ?? [])].find((name) => name && name !== object.name && find(scene, name)) ?? null
+}
+
 // leftWithout are the bodies that would have no form any more once some objects are gone, as they take it from those.
 export function leftWithout(scene, names) {
   const gone = new Set()

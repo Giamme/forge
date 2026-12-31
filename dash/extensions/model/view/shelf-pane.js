@@ -87,7 +87,7 @@ export class ShelfPane {
     const tip = wrong ? `${name}: ${wrong}` : quiet ? `${name}: on nothing` : about
     return html`<button type="button" class="look" aria-pressed=${on} ?data-quiet=${quiet} draggable=${!studio.readOnly} data-tip=${tip || nothing}
       @dragstart=${(event) => dragged.begin(event, entry)} @dragend=${() => dragged.end()} @click=${() => studio.attempt(() => studio.stock.use(entry))}
-      @contextmenu=${(event) => (event.preventDefault(), studio.bridge.menu({ x: event.clientX, y: event.clientY }, this.menuOf(entry)))}>${wrong ? html`<i class="shelf-shot"><fd-icon name="triangle-alert" size="18"></fd-icon></i>` : kind === 'materials' && look ? this.ball(look, 44) : this.shot(entry)}<span>${name}</span></button>`
+      @contextmenu=${(event) => (event.preventDefault(), studio.bridge.menu({ x: event.clientX, y: event.clientY }, this.menuOf(entry)))}>${wrong ? html`<i class="shelf-shot"><fd-icon name="alert" size="18"></fd-icon></i>` : kind === 'materials' && look ? this.ball(look, 44) : this.shot(entry)}<span>${name}</span></button>`
   }
 
   // isOn says of a tip and of a stencil that the brush has it.

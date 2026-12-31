@@ -7,6 +7,7 @@ import { PATTERNS } from '../geo/pattern.js'
 import { PAINTS } from '../paint/fields.js'
 import { stemOf } from '../doc/library.js'
 import { choice, number, row } from './fields.js'
+import { openFlow } from './flow-start.js'
 import { facesOf, madeOf, setFaces } from './about-flow.js'
 import { signFor } from './menu.js'
 import { PARTS } from './meshing.js'
@@ -142,7 +143,7 @@ export class Tray {
     return html`${number({ label: 'Faces', tip: 'About how many faces the light mesh has', value: facesOf(this.ways.hand), min: 8, max: 62_500, step: 100, digits: 0, placeholder: 'by the edge', disabled: !this.ways.hand.flows, set: (n, now) => n && !now && studio.attempt(() => setFaces(this.ways.hand, n)) })}
       ${rings === null ? nothing : number({ label: 'Rings', tip: 'How many rings lie about the place', value: rings, min: 1, max: 12, digits: 0, set: (n, now) => !now && says('rings', Boolean(one?.round))(n) })}
       ${times === null ? nothing : number({ label: 'Smaller', tip: 'How many times as small faces are there', unit: '×', value: times, min: 1, max: 6, step: 0.5, digits: 1, set: (n, now) => !now && says('times', chosen?.list === 'dense')(n) })}
-      ${one?.path ? html`<button type="button" class="fd-key" data-size="small" aria-pressed=${Boolean(one.closed)} data-tip="It goes on from its end to its beginning" @click=${() => studio.attempt(() => pen.sets({ closed: one.closed ? null : true }))}><fd-icon name="refresh-cw" size="13"></fd-icon>Closed</button>` : nothing}
+      ${one?.path ? html`<button type="button" class="fd-key" data-size="small" aria-pressed=${Boolean(one.closed) || pen.isMirrored} ?disabled=${pen.isMirrored} data-tip=${pen.isMirrored ? 'The mirror closes it: both of its ends lie in the middle' : 'It goes on from its end to its beginning'} @click=${() => studio.attempt(() => pen.sets({ closed: one.closed ? null : true }))}><fd-icon name="refresh-cw" size="13"></fd-icon>Closed</button>` : nothing}
       ${chosen ? html`<button type="button" class="fd-tool" aria-label="Take it away" data-tip="Take it away" data-keys="Delete" @click=${() => studio.attempt(() => pen.drop())}><fd-icon name="trash" size="16"></fd-icon></button>` : nothing}`
   }
 
@@ -153,7 +154,7 @@ export class Tray {
     const many = (field, label, tip) => number({ label, tip, value: own[field], min: 1, max: 500, digits: 0, clearable: true, placeholder: 'by itself', set: (n) => set({ [field]: n || null }) })
     if (own.lays === 'patch') return html`${many('along', 'Along', 'How many faces lie along its first side')}${many('across', 'Across', 'How many lie along its second side')}`
     if (own.lays === 'quad') return nothing
-    return number({ label: 'Wide', tip: 'How wide a row of faces is', unit: 'm', value: own.width, clearable: true, placeholder: ground ? `${pen.wide}` : 'as the mesh', min: 0.00001, step: 0.001, digits: 5, set: (n) => set({ width: n || null }) })
+    return html`${number({ label: 'Wide', tip: 'How wide a row of faces is', unit: 'm', value: own.width, clearable: true, placeholder: ground ? `${pen.wide}` : 'as the mesh', min: 0.00001, step: 0.001, digits: 5, set: (n) => set({ width: n || null }) })}${many('count', 'Faces', own.lays === 'strip' ? 'How many faces lie along it' : 'How many faces go round it. A band that begins at the rim of another one has as many as that')}`
   }
 
   // status says that the mesh is just being made, or how many faces it has.
@@ -356,7 +357,7 @@ export class Tray {
     }
     if (ways.told) return html`<p class="strip-says" role="status"><span>${ways.told}</span></p>`
     // Over a sculpt a line says what comes next, for whoever does it for the first time.
-    if (hand?.sculpt) return html`<p class="strip-says quiet-says"><fd-icon name="lightbulb" size="14"></fd-icon><span>${hand.hint}</span></p>`
+    if (hand?.sculpt) return html`<p class="strip-says quiet-says"><fd-icon name="lightbulb" size="14"></fd-icon><span>${hand.hint}</span>${hand.part === 'flow' && !hand.flows ? html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.attempt(() => openFlow(studio, { another: true }))}>Begin another one</button>` : nothing}</p>`
     return nothing
   }
 }

@@ -9,21 +9,23 @@ import { CHANGES, step } from '../geo/change.js'
 import { longOf } from '../geo/flow.js'
 import { onto, pieceOn } from '../geo/lay.js'
 import { netOf, other } from '../geo/net.js'
-import { add, distance, mix, sub, unit } from '../geo/vec.js'
+import { rimsOf } from '../geo/draft.js'
+import { add, distance, dot, mix, mul, sub, unit } from '../geo/vec.js'
 import { Group } from '../vendor/three.js'
 import { FACES } from './flowing.js'
 import { INKS, Pen } from './pen.js'
-import { asPlace, evened, fewOf, halved, isItself, onSide, partedAt, planeOf, sidesOf } from './tracing.js'
+import { asPlace, evened, fewOf, halved } from './tracing.js'
 
 const NEAR = 14 // px that a corner goes to a point of the mesh from, or an edge is taken from
 const CLOSE = 14 // px that a strip closes from, and that something goes to the middle from
+const JOINS = 2.5 // times its width: how far beyond the rim of another one a band about a place begins at that rim
 
 // LAID are the pieces of a change `lay` by the field that says one, and PIECES what each tool lays.
 export const LAID = { quad: 'Face', strip: 'Row', ring: 'Band', patch: 'Field' }
 export const PIECES = { quad: 'a quad', strip: 'a strip', ring: 'a ring', round: 'a band', patch: 'a field of faces' }
 
-// layOf is a body with some pieces laid on a sculpt, as the file will have it: an Error says what keeps them from lying there.
-export const layOf = (of, said, others) => step(of, { kind: 'lay', ...filled(CHANGES.lay.fields, said) }, { others })
+// doneTo is a body after one more change over a sculpt, as the file will have it: an Error says what keeps it from being done.
+export const doneTo = (of, { kind, ...said }, others) => step(of, { kind, ...filled(CHANGES[kind].fields, said) }, { others })
 
 const rims = new WeakMap() // a body -> what of it is open
 
@@ -88,6 +90,11 @@ export class Laying extends Pen {
     return this.corners.length > 0
   }
 
+  // begun says that something is half done, which an undo takes back before all else.
+  get begun() {
+    return Boolean(this.drag) || this.open
+  }
+
   // edge is about how long the edges of the mesh are, and wide how wide a strip or a band becomes.
   get edge() {
     const { of } = this
@@ -134,8 +141,10 @@ export class Laying extends Pen {
 
   // ---- the piece that is meant
 
-  // tried is a piece as it would lie there: { piece, made }, or { piece, wrong } with why it cannot.
-  tried(piece) {
+  // tried is a piece as it would lie there, with the same on the other side where that is wanted: { piece, made }, or { piece,
+  // wrong } with why it cannot.
+  tried(own) {
+    const piece = { ...own, ...this.mesh.mirrored }
     try {
       const there = piece.patch ? rimOf(this.of).points.map((i) => pointOf(this.of.points, i)) : []
       return { piece, made: pieceOn(this.beneath.ground, piece, { there, near: piece.width ? piece.width * 0.25 : null }) }
@@ -175,7 +184,7 @@ export class Laying extends Pen {
       for (const i of [0, points.length - 1]) points[i] = this.onMiddle(points[i], Math.max(pixel * 8, width * 0.4))
     }
     const strip = fewOf(points, { closed, near: Math.max(width * 0.1, pixel * 2) })
-    return { strip, ...(closed ? { closed } : {}), width }
+    return { strip, ...(closed ? { closed } : {}), width, ...this.many }
   }
 
   // fieldOf is a field of faces between four corners: a side that was drawn goes as it was drawn, one between two points of the
@@ -196,24 +205,65 @@ export class Laying extends Pen {
     return { patch: lines.map(({ path }) => path), ...(along ? { along } : {}), ...(across ? { across } : {}) }
   }
 
+  // many is how many faces go along a row or a band, where somebody says it.
+  get many() {
+    const { count } = this.own
+    return count ? { count } : {}
+  }
+
   // bandAt is the band round a limb that a press lays.
   bandAt(hit) {
     const ring = this.onMiddle(hit.at, this.pixel(hit) * 4)
     const way = this.wayRound(ring)
-    return this.middled({ ring, ...(way ? { way } : {}), width: this.wide })
+    return { ring, ...(way ? { way } : {}), width: this.wide, ...this.many }
   }
 
-  // middled has a band that goes through the middle begin there: so its points are the same on both sides.
-  middled(piece) {
-    for (const axis of this.axes) {
-      const line = this.beneath.ground.ring(piece.ring, piece.way ?? null)
-      const cuts = partedAt(line, axis)
-      const way = unit(planeOf(line).with(axis, 0), null)
-      if (cuts.length < 2 || !way) continue
-      const [ring] = cuts.map(({ points }) => points[0]).toSorted((a, b) => distance(a, piece.ring) - distance(b, piece.ring))
-      return { ...piece, ring, way: way.map((n) => Math.round(n * 1000) / 1000 || 0) }
+  // bandAbout is what a drag from the middle of an eye outward to a place would lay: a band of its own, or one that begins at the
+  // rim of another one round there, with the points of that.
+  bandAbout(middle, hit) {
+    const radius = Number(distance(middle, hit.at).toPrecision(3))
+    if (!(radius > this.pixel(hit) * 4)) return null
+    const width = this.own.width ?? Number(Math.min(this.edge, radius).toPrecision(2))
+    const rim = this.rimAbout(middle, radius, width)
+    if (!rim) return this.tried({ ring: middle, radius, width, ...this.many })
+    const { beneath } = this
+    const change = { kind: 'extrude', select: { rim: asPlace(rim.at, this.edge / 4) }, by: Number(Math.max(rim.gap, width * 0.3).toPrecision(2)), on: beneath.name, ...this.mesh.mirrored }
+    try {
+      const { of } = this
+      const next = doneTo(of, change, beneath.others)
+      const points = Array.from({ length: next.points.length / 3 }, (_, i) => pointOf(next.points, i))
+      return { change, next, made: { points, faces: next.faces.slice(of.faces.length) }, many: rim.many }
+    } catch (error) {
+      return { change, wrong: error.message }
     }
-    return piece
+  }
+
+  // rimAbout is the open rim that goes round a place, from which faces go on toward one that is so far from there: { at, gap, many },
+  // gap being how far beyond it that is.
+  rimAbout(middle, radius, width) {
+    const { of } = this
+    const net = netOf(of)
+    const { looks } = this.beneath.ground.near(middle)
+    const x = unit(sub([1, 0, 0], mul(looks, looks[0])), unit(sub([0, 1, 0], mul(looks, looks[1]))))
+    const y = [looks[1] * x[2] - looks[2] * x[1], looks[2] * x[0] - looks[0] * x[2], looks[0] * x[1] - looks[1] * x[0]]
+    let best = null
+    for (const { points, closed } of rimsOf(of)) {
+      if (!closed) continue
+      const places = points.map((i) => pointOf(of.points, i))
+      const flat = places.map((p) => [dot(sub(p, middle), x), dot(sub(p, middle), y)])
+      const turns = flat.reduce((sum, b, i) => {
+        const a = flat[(i || flat.length) - 1]
+        return sum + Math.atan2(a[0] * b[1] - a[1] * b[0], a[0] * b[0] + a[1] * b[1])
+      }, 0)
+      if (Math.abs(Math.abs(turns) - Math.PI * 2) > 0.5) continue
+      const far = places.reduce((sum, p) => sum + distance(p, middle), 0) / places.length
+      // Its faces lie within it where it goes on outward, and round it where there is a hole.
+      const [f] = net.edges[net.edge(points[0], points[1])].faces
+      const isOutward = distance(net.middles[f], middle) < distance(mix(places[0], places[1], 0.5), middle)
+      const gap = isOutward ? radius - far : far - radius
+      if (gap > 0 && gap < width * JOINS && gap < (best?.gap ?? Infinity) && (isOutward || gap < far * 0.8)) best = { at: places[0], gap, many: points.length }
+    }
+    return best
   }
 
   // ---- drawn
@@ -229,22 +279,22 @@ export class Laying extends Pen {
   sketch() {
     this.fresh = false
     const { drag, corners, trial, pulled, at, of } = this
+    const { along } = this.mesh.draped
     const [lines, dots, faces] = [[], [], []]
     const both = (points, how) => {
       for (const one of [points, ...this.others(points)]) lines.push({ points: one, ...how })
     }
     if (trial?.made) {
-      const { made } = trial
-      const places = made.faces.flatMap((face) => face.slice(2).flatMap((_, k) => [face[0], face[k + 1], face[k + 2]].flatMap((i) => made.points[i])))
-      for (const signs of [[1, 1, 1], ...sidesOf(this.axes)]) faces.push({ places: signs.every((n) => n > 0) ? places : places.map((n, i) => n * signs[i % 3]), colour: INKS.trial, strong: signs.every((n) => n > 0) ? 0.55 : 0.3 })
-      for (const face of made.faces) both(face.map((i) => made.points[i]), { closed: true, colour: INKS.picked, wide: 2 })
+      const { made } = trial // on both sides, where the same lies there
+      faces.push({ corners: made.faces.map((face) => face.map((i) => made.points[i])), colour: INKS.trial, strong: 0.5 })
+      for (const face of made.faces) lines.push({ points: along(face.map((i) => made.points[i]), true), closed: true, colour: INKS.picked, wide: 2 })
     } else if (drag?.raw.length > 1 && drag.wandered && ['strip', 'patch'].includes(this.pen)) both(drag.raw, { closed: false, colour: INKS.trial, wide: 3 })
     if (corners.length && !trial?.made) {
       const now = at && !drag?.wandered ? [...corners.map((one) => one.at), this.corner(at).at] : corners.map((one) => one.at)
-      now.slice(1).forEach((p, n) => both(this.sides[n] ?? [now[n], p], { closed: false, colour: INKS.trial, wide: 2.5 }))
+      now.slice(1).forEach((p, n) => both(this.sides[n] ?? along([now[n], p]), { closed: false, colour: INKS.trial, wide: 2.5 }))
     }
     for (const { at: p } of corners) dots.push({ at: p, colour: INKS.picked, wide: 9 })
-    if (pulled && !trial) both([pulled.a, pulled.b].map((i) => pointOf(of.points, i)), { closed: false, colour: INKS.pointed, wide: 5 })
+    if (pulled && !trial) both(along([pulled.a, pulled.b].map((i) => pointOf(of.points, i))), { closed: false, colour: INKS.pointed, wide: 5 })
     else if (at && ['quad', 'patch'].includes(this.pen) && !(drag?.edge && drag.wandered)) {
       const { at: p, i } = this.corner(at)
       dots.push({ at: p, colour: i >= 0 ? INKS.picked : INKS.trial, wide: i >= 0 ? 11 : 7 })
@@ -280,7 +330,7 @@ export class Laying extends Pen {
     if (!beneath.ready(true)) return this.says('the sculpt is just being made: one moment'), true
     const hit = beneath.meet(x, y)
     this.at = hit
-    if (!hit) return false
+    if (!hit) return this.leaves(), false
     this.trial = null
     const edge = !this.corners.length && ['quad', 'strip'].includes(pen) ? this.edgeAt(hit) : null
     this.meant = null
@@ -311,12 +361,8 @@ export class Laying extends Pen {
       this.trial = piece && this.tried(piece)
     } else if (pen === 'ring') {
       const way = Math.hypot(x - drag.from.x, y - drag.from.y) < 10 ? null : this.wayAcross(drag.first, hit.at, true)
-      if (way) this.trial = this.tried(this.middled({ ring: drag.first.at, way, width: this.wide }))
-    } else if (pen === 'round') {
-      const ring = this.onMiddle(drag.first.at, this.pixel(hit) * CLOSE)
-      const radius = Number(distance(ring, hit.at).toPrecision(3))
-      if (radius > this.pixel(hit) * 4) this.trial = this.tried({ ring, radius, width: this.own.width ?? Number(Math.min(this.edge, radius).toPrecision(2)) })
-    }
+      if (way) this.trial = this.tried({ ring: drag.first.at, way, width: this.wide, ...this.many })
+    } else if (pen === 'round') this.trial = this.bandAbout(this.onMiddle(drag.first.at, this.pixel(hit) * CLOSE), hit)
   }
 
   release(lost) {
@@ -330,9 +376,8 @@ export class Laying extends Pen {
     if (lost || (drag.alt && drag.wandered)) return
     if (pen === 'quad' && !(drag.edge && drag.wandered)) return this.sets(drag)
     if (pen === 'patch') return this.sets(drag)
-    if (pen === 'ring' && !drag.wandered) return this.lays(this.bandAt(drag.first))
-    if (trial?.wrong) return this.tells(trial.wrong)
-    if (trial) return this.lays(trial.piece)
+    if (pen === 'ring' && !drag.wandered) return this.puts(this.tried(this.bandAt(drag.first)))
+    if (trial) return this.puts(trial)
     if (drag.wandered) return this.says({ quad: 'pull it further out', strip: 'that is shorter than a face is wide: drag further, or say a smaller width', round: 'that is too small for a band: drag further outward', ring: 'press a limb, or drag across it' }[pen])
     return this.says({ strip: 'drag over the sculpt where the row of faces is to lie', round: 'press the middle of it and drag outward, as far as the band is to be' }[pen])
   }
@@ -352,11 +397,9 @@ export class Laying extends Pen {
     corners.push(next)
     this.ways.told = null
     if (corners.length < 4) return this.again()
-    const { piece, wrong } = this.whole(corners)
-    if (!wrong && this.lays(piece)) return this.stop()
+    if (this.puts(this.whole(corners))) return this.stop()
     corners.pop()
     this.sides.length = Math.max(0, corners.length - 1)
-    if (wrong) this.tells(wrong)
     return this.again()
   }
 
@@ -370,35 +413,16 @@ export class Laying extends Pen {
     return Object.fromEntries(Object.entries(piece).map(([key, value]) => [key, ['quad', 'strip', 'ring', 'patch'].includes(key) ? go(value) : value]))
   }
 
-  // both is a piece with the same on the other sides, where it is not its own there.
-  both(piece) {
-    const near = (piece.width ?? this.edge) * 0.3
-    const out = [piece]
-    const { ground } = this.beneath
-    const lines = piece.quad ? { points: piece.quad, closed: true } : piece.patch ? { points: piece.patch.flat(), closed: true } : piece.strip ? ground.path(piece.strip, { closed: Boolean(piece.closed), step: piece.width / 4 }) : piece.radius ? ground.round(piece.ring, piece.radius) : ground.ring(piece.ring, piece.way ?? null)
-    for (const signs of sidesOf(this.axes)) {
-      if (isItself(lines.points, lines.closed, signs, near)) continue
-      if (piece.radius) {
-        // A band about a place begins where it will: on the other side it is said as a line, so that it begins at the same one.
-        const { faces } = pieceOn(ground, piece)
-        out.push({ strip: this.said({ strip: fewOf(lines.points, { closed: true, near: piece.width * 0.02 }).map((p) => onSide(p, signs)), width: piece.width }).strip, closed: true, width: piece.width, count: faces.length })
-        continue
-      }
-      const turn = (value) => (typeof value[0] === 'number' ? onSide(value, signs) : value.map(turn))
-      out.push(Object.fromEntries(Object.entries(piece).map(([key, value]) => [key, Array.isArray(value) ? turn(value) : value])))
-    }
-    return out
-  }
-
-  // lays puts a piece into the mesh, as one step, and says whether it lies there.
-  lays(piece) {
+  // puts puts what was tried into the mesh, as one step, and says whether it lies there.
+  puts({ piece, change: own, next: known, wrong }) {
+    if (wrong) return this.tells(wrong), false
     const { mesh, beneath, studio } = this
     this.ways.told = null
     mesh.marks(null)
     try {
-      const said = { over: beneath.name, faces: this.both(this.said(piece)) }
-      const next = layOf(this.of, said, beneath.others)
-      studio.commit(mesh.with({ kind: 'lay', ...said }), `Lay ${PIECES[this.pen]} on ${mesh.held.name}`)
+      const change = own ?? { kind: 'lay', over: beneath.name, faces: [this.said(piece)] }
+      const next = known ?? doneTo(this.of, change, beneath.others)
+      studio.commit(mesh.with(change), `Lay ${PIECES[this.pen]} on ${mesh.held.name}`)
       mesh.goesAhead(next)
       this.again()
       return true
@@ -412,8 +436,8 @@ export class Laying extends Pen {
   tells(message) {
     const [, place] = message.match(/ at \[([^\]]+)\]/) ?? []
     if (place) this.mesh.marks(place.split(',').map(Number))
-    if (/the pieces \d+ and \d+ cover the same place/.test(message)) return this.says('it would lie on what is laid on the other side of the middle, where the dot is: make it smaller, or keep further away from the middle')
-    this.says(message.replace(/^lay: /, '').replace(/piece \d+, \w+: /, '').replace(/ at \[[^\]]+\]/, ', where the dot is'))
+    if (/what the mirror lays on the other side/.test(message)) return this.says('it would lie on what is laid on the other side of the middle, where the dot is: make it smaller, or keep further away from the middle')
+    this.says(message.replace(/^(lay|extrude): /, '').replace(/piece \d+, \w+: /, '').replace(/,? at \[[^\]]+\]/, ', where the dot is'))
   }
 
   // back takes the last corner back.
@@ -429,8 +453,9 @@ export class Laying extends Pen {
     this.again()
   }
 
+  // click is one beside the sculpt: what is begun stays as it is.
   click() {
-    if (this.open) this.stop()
+    if (this.open) this.says(`that is beside ${this.beneath.name}: press a place on it. ${this.corners.length === 1 ? 'The corner that is set stays' : `The ${this.corners.length} corners that are set stay`}; Backspace takes the last one back, Escape all of them`)
   }
 
   // renewed is told that the body is another now: a corner that was one of its points is looked for anew.

@@ -261,7 +261,7 @@ export class World {
   // seen through what lies up to so many metres before them.
   edges(made, near = 0) {
     const seams = this.mode === 'uv' && !near
-    const lines = linesOf(seams ? (made.seams ??= seamsOf(made)) : (made.edged ??= edgesOf(made)), { fades: !seams, near })
+    const lines = linesOf(seams ? (made.seams ??= seamsOf(made)) : near ? (made.over ??= edgesOf(made, null, { faced: true })) : (made.edged ??= edgesOf(made)), { fades: !seams, near })
     this.drawn.add(lines)
     return lines
   }
@@ -436,7 +436,8 @@ export class World {
   follow(mesh, object) {
     for (const lines of mesh.children.filter((one) => one.userData.over?.groups && this.drawn.has(one))) {
       const made = this.builder.of(object, this.scene)
-      const next = linesOf((this.mode === 'uv' && !this.over.has(object.name) ? seamsOf : edgesOf)(made, placesOn(mesh, made)), lines.userData.over)
+      const isOver = this.over.has(object.name)
+      const next = linesOf((this.mode === 'uv' && !isOver ? seamsOf : edgesOf)(made, placesOn(mesh, made), { faced: isOver }), lines.userData.over)
       lines.geometry.dispose()
       Object.assign(lines, { geometry: next.geometry })
       lines.userData.over = next.userData.over
@@ -702,7 +703,10 @@ function overIn(scene, builder, seen) {
     const all = highs.map(boxOf).reduce(boxJoin, NOTHING)
     if (isNothing(box) || isNothing(all)) continue
     const long = Math.max(...boxSize(all))
-    if (distance(boxCentre(box), boxCentre(all)) < long * BESIDE) out.set(object.name, round(long * THROUGH, 6))
+    // One of which only a part is there, as a band about an eye, has its middle elsewhere: it lies within the sculpt.
+    const spots = [own, ...highs].map(({ object: one, path }) => product(placeOf(path), localOf(one)).slice(12, 15))
+    const isPart = spots.slice(1).some((spot) => distance(spot, spots[0]) < long * BESIDE) && [0, 1, 2].every((k) => box.min[k] > all.min[k] - long * BESIDE && box.max[k] < all.max[k] + long * BESIDE)
+    if (isPart || distance(boxCentre(box), boxCentre(all)) < long * BESIDE) out.set(object.name, round(long * THROUGH, 6))
   }
   return out
 }

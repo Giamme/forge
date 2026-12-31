@@ -254,7 +254,7 @@ describe('a light body that was made in another way', () => {
     expect(wayCommand('lay-quad').when(studio)).toBe(true)
     drag(LINE)
     expect(own().modifiers).toBeUndefined()
-    expect(told()).toMatch(/has its form by itself: lay faces on it/)
+    expect(told()).toMatch(/has its form by itself, so it follows no lines: lay faces on it, or begin another/)
     expect(hand.hint).toMatch(/follows no lines/)
   })
 
@@ -307,13 +307,12 @@ describe('faces laid by hand', () => {
   it('makes a face of four presses, the other side too, as the tool mesh lays it', async () => {
     const { click, own, steps, made, hand } = await laid({ lays: 'quad' })
     for (const p of QUAD) await click(p)
-    expect(own().modifiers).toEqual([{ kind: 'lay', over: 'Trunk high', faces: [{ quad: expect.any(Array) }, { quad: expect.any(Array) }] }])
-    const [{ quad }, other] = own().modifiers[0].faces
-    expect(other.quad).toEqual(quad.map(([x, y, z]) => [-x || 0, y, z]))
+    expect(own().modifiers).toEqual([{ kind: 'lay', over: 'Trunk high', faces: [{ quad: expect.any(Array), mirror: ['x'] }] }])
     expect(await steps()).toBe(1)
     const of = await made()
     expect(of.faces).toHaveLength(2)
-    expect(offOf(hand.beneath, of)).toBeLessThan(1e-4)
+    expect(alike(of, 1e-12)).toBe(true)
+    expect(offOf(hand.beneath, of)).toBeLessThan(5e-3) // the other side is the mirror of this one, and as near to the sculpt as that is alike
     expect(await byTool(EMPTY, 'mesh', { ops: own().modifiers })).toEqual(own())
   })
 
@@ -331,7 +330,7 @@ describe('faces laid by hand', () => {
     expect(of.points.length / 3).toBe(16)
     expect(own().modifiers).toHaveLength(1) // all of it stands in one change, piece after piece
     expect(await steps()).toBe(3)
-    expect(alike(of, 5e-3)).toBe(true) // as alike as the sculpt is on its two sides
+    expect(alike(of, 1e-12)).toBe(true)
   })
 
   it('takes a corner back, and all that is begun with Escape', async () => {
@@ -346,29 +345,29 @@ describe('faces laid by hand', () => {
   })
 
   it.each([
-    ['a row of faces along a drag', { lays: 'strip', width: 0.08 }, [[0.15, 0.4, Z], [0.15, 0.2, Z], [0.14, 0, Z], [0.15, -0.2, Z]], { strip: expect.any(Array), width: 0.08 }, 2],
-    ['a band about a place', { lays: 'round', width: 0.04 }, [[0.14, 0.3, Z], [0.18, 0.3, Z], [0.21, 0.3, 0.2]], { ring: expect.any(Array), radius: expect.any(Number), width: 0.04 }, 2, { strip: expect.any(Array), closed: true, width: 0.04, count: expect.any(Number) }],
-    ['a band across a limb', { lays: 'ring', width: 0.08 }, [[0.02, 0, Z], [0.1, 0, Z], [0.2, 0, 0.1]], { ring: expect.any(Array), way: expect.any(Array), width: 0.08 }, 1],
-  ])('lays %s, shown before one lets go', async (_, tools, places, piece, sides, other = piece) => {
+    ['a row of faces along a drag', { lays: 'strip', width: 0.08 }, [[0.15, 0.4, Z], [0.15, 0.2, Z], [0.14, 0, Z], [0.15, -0.2, Z]], { strip: expect.any(Array), width: 0.08 }],
+    ['a band about a place', { lays: 'round', width: 0.04 }, [[0.14, 0.3, Z], [0.18, 0.3, Z], [0.21, 0.3, 0.2]], { ring: expect.any(Array), radius: expect.any(Number), width: 0.04 }],
+    ['a band across a limb', { lays: 'ring', width: 0.08 }, [[0.02, 0, Z], [0.1, 0, Z], [0.2, 0, 0.1]], { ring: expect.any(Array), way: expect.any(Array), width: 0.08 }],
+  ])('lays %s, shown before one lets go', async (_, tools, places, piece) => {
     const { drag, hand, frame, ways, own, steps, made } = await laid(tools)
     drag(places, { up: false })
     frame()
     const { made: trial } = hand.pen.trial
     ways.release(false)
-    expect(own().modifiers[0].faces).toEqual([piece, other].slice(0, sides))
+    expect(own().modifiers[0].faces).toEqual([{ ...piece, mirror: ['x'] }])
     expect(await steps()).toBe(1)
     const of = await made()
-    expect(of.faces).toHaveLength(trial.faces.length * sides)
+    expect(of.faces).toHaveLength(trial.faces.length)
     // What was shown is what lies there.
     expect(Math.max(...trial.points.map((p) => Math.min(...all(of).map((q) => distance(p, q)))))).toBeLessThan(2e-3)
-    expect(offOf(hand.beneath, of)).toBeLessThan(1e-4)
-    expect(alike(of, 5e-3)).toBe(true) // as alike as the sculpt is on its two sides
+    expect(offOf(hand.beneath, of)).toBeLessThan(5e-3)
+    expect(alike(of, 1e-12)).toBe(true)
   })
 
   it('goes round a limb by one press, and fills a field between four corners', async () => {
     const { click, ways, own, made, steps } = await laid({ lays: 'ring', width: 0.08 })
     await click([0.1, 0, Z])
-    expect(own().modifiers[0].faces).toEqual([{ ring: expect.any(Array), way: expect.any(Array), width: 0.08 }])
+    expect(own().modifiers[0].faces).toMatchObject([{ ring: expect.any(Array), width: 0.08, mirror: ['x'] }])
     const band = (await made()).faces.length
     ways.change({ lays: 'patch', along: 3, across: 2 })
     for (const p of [[0.05, 0.25, Z], [0.2, 0.25, Z], [0.2, 0.4, Z], [0.05, 0.4, Z]]) await click(p)
@@ -390,7 +389,7 @@ describe('faces laid by hand', () => {
     await click([0.23, right.at(-1)[1], 0.1])
     // The last side but one is drawn: a drag from the corner before.
     drag([[0.23, right.at(-1)[1], 0.1], [0.215, 0.12, 0.2], [0.205, 0.17, 0.2], [0.2, 0.22, 0.2], [0.21, 0.27, 0.2], [0.24, right[0][1], 0.1]])
-    const { patch } = own().modifiers[0].faces.at(-2)
+    const { patch } = own().modifiers[0].faces.at(-1)
     expect(patch[0]).toHaveLength(right.length)
     expect(patch[2].length).toBeGreaterThan(2)
     const of = await made()
@@ -527,7 +526,7 @@ describe('points that stay on the sculpt', () => {
     await wayCommand('relax').run(studio)
     expect(own().modifiers.at(-1)).toMatchObject({ kind: 'relax', on: 'Trunk high' })
     of = await made()
-    expect(alike(of, 5e-3)).toBe(true)
+    expect(alike(of, 1e-12)).toBe(true) // what was all but alike is wholly so again
     expect(distance(at(of, i), hand.beneath.ground.near(at(of, i)).at)).toBeLessThan(1e-5)
     expect(await steps()).toBe(2)
   })
@@ -544,7 +543,7 @@ describe('how good it is', () => {
     const found = goodness.look(hand)
     const own = measured(bodyIn(studio.builder.of(find(studio.scene, 'Trunk').object, studio.scene)), hand.beneath.dense, [0])
     expect(found).toMatchObject({ faces: own.faces, quads: own.quads })
-    expect(found.fewer + found.more).toBe(own.odd.filter(({ edges, rim }) => (rim ? edges > 3 : edges !== 4)).length)
+    expect(found.fewer + found.more).toBe(own.odd.length)
     expect(found.far.mean).toBeCloseTo(own.mean, 6)
     expect(found.far.most).toBeCloseTo(own.most, 6)
     expect(oddIn(of).length).toBeGreaterThan(0)

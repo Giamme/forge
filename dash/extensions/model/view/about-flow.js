@@ -3,17 +3,18 @@
 import { html, nothing } from '../~kit/html.js'
 import { find } from '../doc/scene.js'
 import { CHANGES } from '../geo/change.js'
-import { RAD, aimed, clamp, moved, unit } from '../geo/vec.js'
+import { RAD, add, aimed, clamp, dot, moved, mul, unit } from '../geo/vec.js'
 import { number, row } from './fields.js'
-import { FACES, LINES, flowOf, kindOf, lineSay } from './flowing.js'
+import { LINES, facesMeant, kindOf, lineSay } from './flowing.js'
 import { Goodness } from './goodness.js'
 import { ODD } from './meshing.js'
+import { wayCommand } from './way-commands.js'
+
+const WAYS = 200 // from which a place is looked at to find one where nothing stands before it
+const STEEP = 0.94 // how much up or down such a way goes at most
 
 // facesOf is how many faces are asked for, also while the mesh with them is still being made; null where an edge says it.
-export function facesOf({ busy, held, pen }) {
-  const change = busy ? flowOf(find(busy, held.name).object) : pen.change
-  return change?.faces ?? (change?.edge ? null : FACES)
-}
+export const facesOf = ({ busy, held }) => facesMeant(busy ? find(busy, held.name).object : held.object)
 
 const SIGNS = { path: 'flow-line', ring: 'flow-ring', round: 'flow-round', sharp: 'box' }
 const thousands = (n) => Math.round(n).toLocaleString('en')
@@ -59,7 +60,7 @@ export class AboutFlow {
     const { studio } = this
     // How many edges run along each line, as the mesh said it when it was made.
     const told = hand.ahead ? null : of?.told?.find(({ kind }) => kind === 'flow')?.flow?.lines
-    const line = (list, i, sign, title, says, wrong) => html`<li ?data-on=${pen.chosen?.list === list && pen.chosen.i === i}><button type="button" class="folder" aria-pressed=${pen.chosen?.list === list && pen.chosen.i === i} @click=${() => pen.choose(list, i)}><fd-icon name=${sign} size="15"></fd-icon><b>${title}</b><small>${says}</small></button>${wrong ? html`<fd-icon class="odd-line" name="triangle-alert" size="13" data-tip=${wrong} aria-label=${wrong}></fd-icon>` : nothing}<button type="button" class="fd-tool" aria-label=${`Take ${title.toLowerCase()} ${i + 1} away`} data-tip="Take it away" @click=${() => studio.attempt(() => pen.drop({ list, i }))}><fd-icon name="x" size="13"></fd-icon></button></li>`
+    const line = (list, i, sign, title, says, wrong) => html`<li ?data-on=${pen.chosen?.list === list && pen.chosen.i === i}><button type="button" class="folder" aria-pressed=${pen.chosen?.list === list && pen.chosen.i === i} @click=${() => pen.choose(list, i)}><fd-icon name=${sign} size="15"></fd-icon><b>${title}</b><small>${says}</small></button>${wrong ? html`<fd-icon class="odd-line" name="alert" size="13" data-tip=${wrong} aria-label=${wrong}></fd-icon>` : nothing}<button type="button" class="fd-tool" aria-label=${`Take ${title.toLowerCase()} ${i + 1} away`} data-tip="Take it away" @click=${() => studio.attempt(() => pen.drop({ list, i }))}><fd-icon name="x" size="13"></fd-icon></button></li>`
     if (!lines.length && !dense.length) return html`<p class="fd-caption">No lines yet: its edges run along the form by themselves.</p>`
     return html`<ul class="flow-lines" aria-label="Its lines">
       ${lines.map((one, i) => line('lines', i, SIGNS[kindOf(one)], `${i + 1}. ${LINES[kindOf(one)]}`, lineSay(one), told?.length === lines.length && !told[i] && !madeOf(hand).waits ? 'No edge runs along it: it lies on another line, or there are too few faces for it' : null))}
@@ -74,18 +75,26 @@ export class AboutFlow {
     if (wrong) return html`<p class="wrong" role="alert">${wrong[0].toUpperCase() + wrong.slice(1)}. Take the last step back, or change it.</p>`
     const found = this.goodness.look(hand)
     if (!found) return nothing
-    const { faces, quads, fewer, more, far, rims } = found
+    const { faces, quads, fewer, more, corners, far, rims } = found
     const { odd } = hand.own
     const size = hand.beneath.stands()[0]?.size ?? 1
     // What no face lies on yet is far from the mesh, however well the rest fits.
     const isPart = far && rims && far.most > hand.beneath.long * 0.04
+    const isOther = far?.isOther && hand.pen?.change?.mirror
     const turn = () => (hand.ways.change({ odd: !odd }), hand.again())
     return html`<dl class="goodness" aria-label="How good it is" aria-busy=${waits}>
       <div><dt>Four corners</dt><dd>${quads === faces ? html`<span><b>all</b> of ${count(faces, 'face')}</span>` : html`<span><b>${((quads / faces) * 100).toFixed(quads / faces > 0.99 ? 1 : 0)} %</b> of ${count(faces, 'face')}</span>`}</dd></div>
       <div data-tip="A closed form needs some of them. They do well where it is flat and still, and badly where it bends"><dt>Not four edges</dt><dd>${fewer + more ? html`<span><b>${count(fewer + more, 'point')}</b></span><button type="button" class="fd-key" data-size="small" aria-pressed=${odd} @click=${turn}>${odd ? 'Hide them' : 'Show them'}</button>` : html`<span><b>no point</b></span>`}</dd></div>
       ${odd && fewer + more ? html`<p class="fd-caption odd-says"><i style=${`background:${ODD.fewer}`}></i>${thousands(fewer)} with fewer than four <i style=${`background:${ODD.more}`}></i>${thousands(more)} with more</p>` : nothing}
-      <div data-tip="How far the surface of the sculpt lies from the mesh. What is finer than its faces goes into the bumps that are baked on it"><dt>Off the sculpt</dt><dd>${isPart ? html`<span>not all covered yet</span><button type="button" class="fd-tool" aria-label="Look where the largest gap is" data-tip="Look where the largest gap is" @click=${() => this.shows(hand, far.at)}><fd-icon name="scan-search" size="14"></fd-icon></button>` : far ? html`<span><b>${short(far.mean * size)}</b>, ${short(far.most * size)} at most</span><button type="button" class="fd-tool" aria-label="Look where it is furthest" data-tip=${far.isOther ? 'Look where that is: on the side that the mirror makes, where the sculpt is another' : 'Look where that is'} @click=${() => this.shows(hand, far.at)}><fd-icon name="scan-search" size="14"></fd-icon></button>` : found.wrong ? found.wrong : html`<span class="quiet">being looked at…</span>`}</dd></div>
-    </dl>`
+      ${corners ? html`<p class="fd-caption">Besides, ${count(corners, 'point')} at open rims ${corners === 1 ? 'has' : 'have'} more than three, as the corners of a hole have.</p>` : nothing}
+      <div data-tip="How far the surface of the sculpt lies from the mesh. What is finer than its faces goes into the bumps that are baked on it"><dt>Off the sculpt</dt><dd>${isPart ? html`<span>not all covered yet</span><button type="button" class="fd-tool" aria-label="Look where the largest gap is" data-tip="Look where the largest gap is" @click=${() => this.shows(hand, far.at)}><fd-icon name="scan-search" size="14"></fd-icon></button>` : far ? html`<span><b>${short(far.mean * size)}</b>, ${short(far.most * size)} at most</span><button type="button" class="fd-tool" aria-label="Look where it is furthest" data-tip="Look where that is" @click=${() => this.shows(hand, far.at)}><fd-icon name="scan-search" size="14"></fd-icon></button>` : found.wrong ? found.wrong : html`<span class="quiet">being looked at…</span>`}</dd></div>
+    </dl>${isOther ? html`<div class="other-side" role="status"><p>Its ${this.sideOf(hand, far.at)} side is another one: the mirror leaves out what only that has, and the mesh lies ${short(far.most * size)} off it.</p><button type="button" class="fd-key wide-key" data-size="small" @click=${() => this.studio.attempt(() => wayCommand('both-sides').run(this.studio))}><fd-icon name="mirrored" size="13"></fd-icon>Each side by itself</button></div>` : nothing}`
+  }
+
+  // sideOf is what the side is called that a mirror makes, on which a place lies.
+  sideOf(hand, at) {
+    const axis = hand.axes.find((k) => at[k] < 0) ?? 0
+    return ['left', 'lower', 'back'][axis]
   }
 
   // shows turns the view to a place of the sculpt, and marks it.
@@ -93,10 +102,27 @@ export class AboutFlow {
     const { beneath } = hand
     const [stand] = beneath.stands()
     if (!stand || !at) return
-    const [x, y, z] = unit(aimed(stand.matrix, beneath.ground.near(at).looks))
-    this.studio.stage.go({ target: moved(stand.matrix, at), turn: Math.atan2(x, z) / RAD, lift: clamp(Math.asin(y) / RAD, -70, 70), far: beneath.long * stand.size * 0.45 })
+    const far = beneath.long * stand.size * 0.45
+    const [x, y, z] = freeWay(beneath, stand, at, far)
+    this.studio.stage.go({ target: moved(stand.matrix, at), turn: Math.atan2(x, z) / RAD, lift: Math.asin(clamp(y, -1, 1)) / RAD, far })
     hand.marks(at)
   }
+}
+
+// freeWay is from where a place of the sculpt is seen from so far, in the scene: from as straight before it as nothing stands between,
+// or from there where something does everywhere.
+function freeWay({ ground, long }, { matrix, size }, at, far) {
+  const { looks } = ground.near(at)
+  const from = add(at, mul(looks, long * 1e-4))
+  const ways = Array.from({ length: WAYS }, (_, i) => {
+    // Evenly round a ball.
+    const y = 1 - (2 * (i + 0.5)) / WAYS
+    const [turn, wide] = [i * Math.PI * (3 - Math.sqrt(5)), Math.sqrt(1 - y * y)]
+    return [Math.cos(turn) * wide, y, Math.sin(turn) * wide]
+  })
+  const flat = (way) => Math.abs(unit(aimed(matrix, way))[1]) < STEEP // the view turns no further up or down
+  const best = [looks, ...ways].filter((way) => dot(way, looks) > 0.05 && flat(way)).toSorted((a, b) => dot(b, looks) - dot(a, looks)).find((way) => !ground.tree.ray(...from, ...way, far / size))
+  return unit(aimed(matrix, best ?? looks))
 }
 
 // setFaces has the mesh have about so many faces; who says that has another budget in mind, where it has one.

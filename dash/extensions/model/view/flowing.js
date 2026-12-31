@@ -4,14 +4,16 @@
 // (geo/ops/flow.js): once a hand lets go they are written down as one step, and the mesh follows as soon as it is made.
 import { nothing, svg } from '../~kit/html.js'
 import { change } from '../doc/edit.js'
-import { formOf, withLight } from '../doc/pair.js'
+import { filled } from '../doc/fields.js'
+import { formOf, sculptOf, withLight } from '../doc/pair.js'
 import { find } from '../doc/scene.js'
+import { CHANGES } from '../geo/change.js'
 import { longOf } from '../geo/flow.js'
 import { through } from '../geo/path.js'
-import { wayOf } from '../geo/select.js'
+import { byNumbers, wayOf } from '../geo/select.js'
 import { distance, moved } from '../geo/vec.js'
 import { Group } from '../vendor/three.js'
-import { circleOn, sculptOf } from './beneath.js'
+import { circleOn } from './beneath.js'
 import { INKS, Pen } from './pen.js'
 import { tidied } from './sculpting.js'
 import { asMade, asPlace, besideLine, evened, fewOf, halved, onSide, planeOf, sidesOf } from './tracing.js'
@@ -30,8 +32,20 @@ const isEmpty = ({ shape, points, modifiers }) => shape === 'mesh' && !points?.l
 // canFlow says whether the mesh of a light body can follow lines: it has its form from its sculpt, or has none yet.
 export const canFlow = (object) => Boolean(object) && (Boolean(formOf(object)) || isEmpty(object))
 
+// facesMeant is how many faces the mesh of a light body has, or gets with its first line: as many as it was asked for in whichever way
+// it was made. It is null where the length of an edge says it.
+export function facesMeant(object) {
+  const own = flowOf(object)
+  if (own) return own.faces ?? (own.edge ? null : FACES)
+  const { kind, ...said } = object?.modifiers?.find(({ kind: one, over }) => over && CHANGES[one].fields.triangles) ?? {}
+  return kind ? Math.round(filled(CHANGES[kind].fields, said).triangles / 2) : FACES
+}
+
 // said leaves out what says nothing: null, and a list with nothing in it.
 const said = (fields) => Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== null && value !== undefined && !(Array.isArray(value) && !value.length)))
+
+// itself says why a light body follows no lines, and what to do.
+const itself = (name) => `${name} has its form by itself, so it follows no lines: lay faces on it, or begin another light mesh that does`
 
 // withFlow is a scene in which a light body has other lines, or another number of faces. One that was made in another way is
 // made along lines from then on: with about as many faces, and with begins, which are what is said of it then besides.
@@ -41,9 +55,8 @@ export function withFlow(scene, name, fields, begins = {}) {
   if (at >= 0) return change(scene, name, { modifiers: object.modifiers.with(at, said({ ...object.modifiers[at], ...fields })) })
   const over = sculptOf(scene, object)
   if (isEmpty(object)) return change(scene, name, { modifiers: [said({ kind: 'flow', over, faces: FACES, ...begins, ...fields })] })
-  if (!formOf(object)) throw new Error(`${name} has its form by itself, and not from ${over}: lay faces on it by hand, or pick ${over} and begin another light mesh there`)
-  const { triangles } = object.modifiers.find((one) => one.over === over) ?? {}
-  return withLight(scene, over, { name, flow: said({ faces: triangles ? Math.round(triangles / 2) : FACES, ...begins, ...fields }) }).scene
+  if (!formOf(object)) throw new Error(itself(name))
+  return withLight(scene, over, { name, flow: said({ faces: facesMeant(object), ...begins, ...fields }) }).scene
 }
 
 // kindOf is what a line is: a path, a ring, rings about a place, or sharp edges.
@@ -81,6 +94,17 @@ export class Flowing extends Pen {
   // open says that something is picked, which Escape lets go of first.
   get open() {
     return this.chosen
+  }
+
+  // isMirrored says of the line that is picked that the mirror closes it: both of its ends lie in the middle.
+  get isMirrored() {
+    const { one, axes } = this
+    return Boolean(one?.path) && !one.closed && axes.some((k) => [one.path[0], one.path.at(-1)].every((p) => p[k] === 0))
+  }
+
+  // begun says that something is half done, which an undo takes back before all else.
+  get begun() {
+    return Boolean(this.drag)
   }
 
   // edge is about how long an edge of the mesh is.
@@ -228,7 +252,7 @@ export class Flowing extends Pen {
 
   point(at) {
     if (this.drag) return
-    const had = [this.over_?.list, this.over_?.i, this.knob?.id].join()
+    const had = this.at || this.over_ || this.knob
     this.at = at && this.can ? this.beneath.meet(at.x, at.y) : null
     this.knob = at && this.at ? this.knobAt(at.x, at.y) : null
     this.over_ = this.knob ? null : this.under(this.at)
@@ -236,7 +260,7 @@ export class Flowing extends Pen {
     this.guess = null
     // The way that a ring goes round is looked for once the pointer rests.
     if (this.at && !this.over_ && !this.knob && this.pen === 'ring') this.rests = setTimeout(() => this.ringed(), 40)
-    if (this.at || had !== ',,') {
+    if (this.at || had) {
       this.fresh = true
       this.stage.wake()
     }
@@ -263,8 +287,8 @@ export class Flowing extends Pen {
     if (!beneath.ready(true)) return this.says('the sculpt is just being made: one moment'), true
     const hit = beneath.meet(x, y)
     this.at = hit
-    if (!hit) return false
-    if (!this.can) return this.says(`${this.mesh.held.name} has its form by itself: lay faces on it, or pick ${beneath.name} and begin another light mesh there`), true
+    if (!hit) return this.leaves(), false
+    if (!this.can) return this.says(itself(this.mesh.held.name)), true
     const [knob, on] = [this.knobAt(x, y), this.under(hit)]
     if (this.pen === 'pick' && !knob && !on) return false // the view turns
     this.guess = null
@@ -419,9 +443,10 @@ export class Flowing extends Pen {
     const { mesh, studio } = this
     const { name } = mesh.held
     this.ways.told = null
-    const later = this.change && this.object.modifiers.slice(flowAt(this.object) + 1).some(({ kind, select }) => kind === 'lay' || (select && !select.all))
+    const later = this.change ? this.object.modifiers.slice(flowAt(this.object) + 1) : []
     studio.edit(title, (scene) => withFlow(scene, name, fields, this.begins))
-    if (later) this.says('what you moved, deleted or laid by hand stays, and comes after the lines: where it no longer fits, edges are red. Take it away in the pane, or take this back; lines come best first')
+    if (later.some(({ select }) => byNumbers(select))) this.says('some of what you did by hand tells faces by their numbers, and these are other faces now: look at it, and take it away in the pane where it is wrong. Lines come best first')
+    else if (later.some(({ kind, select }) => kind === 'lay' || (select && !select.all))) this.says('what you moved, deleted or laid by hand stays where it was, and comes after the lines: where it no longer fits, edges are red. Take it away in the pane, or take this back; lines come best first')
     this.again()
   }
 
@@ -491,7 +516,7 @@ export class Flowing extends Pen {
   get hint() {
     const { chosen, one, pen, change: own } = this
     if (this.can && !own) return `Its faces are taken from the sculpt as they are. ${{ line: 'Drag over the sculpt where edges are to run', ring: 'Press a neck, an arm or a leg for a ring round it', round: 'Press the middle of an eye or a mouth and drag outward', dense: 'Press where faces are to be smaller, and drag as far as that goes', pick: 'Take one of the pens' }[pen]}: then it gets faces with four corners that follow.`
-    if (!this.can) return `${this.mesh.held.name} has its form by itself, so it follows no lines. Lay faces on it, or pick ${this.beneath.name} and begin another light mesh there.`
+    if (!this.can) return `${itself(this.mesh.held.name)}.`
     if (this.drag?.wandered && pen === 'line' && !this.drag.knob) return 'Let go where it ends. Where it began, it closes; at the middle, it goes on in the mirror.'
     if (chosen?.held && one) {
       const how = one.path ? 'Drag one of its dots, or the line itself, to change it.' : one.ring ? 'Drag its dot to move it.' : 'Drag its middle to move it, or its rim for its size.'

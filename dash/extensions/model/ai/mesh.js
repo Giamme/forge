@@ -2,6 +2,7 @@
 // of its forms), all of it or nothing: it is made before it is written, so that a change that cannot be done leaves the model
 // as it was. The answer says how many faces, edges or points each change met, how the body is now, and where what is new lies.
 import { change } from '../doc/edit.js'
+import { sculptOf } from '../doc/pair.js'
 import { cleanName, find } from '../doc/scene.js'
 import { closed, areaVector, pointOf } from '../geo/body.js'
 import { STROKE } from '../geo/brush.js'
@@ -12,7 +13,7 @@ import { netOf } from '../geo/net.js'
 import { AROUND, NEW, facesOf } from '../geo/select.js'
 import { RAD, add, boxCentre, boxOf, boxSize, clamp, dot, length, tripleOf, unit } from '../geo/vec.js'
 import { START, fitting } from '../view/eye.js'
-import { frameOf, hasBody, intoBody, noBody, tunedOf } from './within.js'
+import { frameFor, frameOf, hasBody, intoBody, noBody, tunedOf } from './within.js'
 import { boxSay, clip, count, plain, point, sizeSay } from './words.js'
 
 const PATCHES = 8 // groups of new faces that are told of by themselves
@@ -40,7 +41,10 @@ export const meshTools = ({ desk, tell, seen, taken, blind, known, nothing }) =>
       if (own === null) head.push(...stateSay(now, at, bench.space(doc).where(name).box), ...(met.some((one) => one.fresh) ? newSay(now, at) : []))
       else head.push(formSay(own, made.forms[own], made.mesh, at))
       const shows = look && bench.painter
-      if (own === null) return tell(bench, doc, done, { head, look, shots: shows ? shotsOf(now, body, at, name) : null })
+      // What lies over a sculpt would be hidden by that: it shows alone, with its edges.
+      const isOver = sculptOf(scene, find(scene, name).object) !== null
+      const shots = shows && own === null ? shotsOf(now, body, at, name).map((one) => (isOver ? { ...one, alone: [name] } : one)) : null
+      if (own === null) return tell(bench, doc, done, { head, look, shots, ...(isOver ? { how: { mode: 'mesh' } } : {}) })
       const text = await tell(bench, doc, done, { head, look: false })
       if (!shows) return look ? seen([text, blind(bench)], null) : text
       // A form is shown as it is when it is there wholly.
@@ -112,7 +116,7 @@ const title = (name, ops, drop, form, tuned) => {
 function placeOf(bench, doc, name) {
   const { error } = bench.builder.of(find(doc.scene, name).object, doc.scene)
   if (error) throw new Error(`${error}. Until that is mended nothing goes on from it: drop takes a change of it away by its number, and with places "body" ops can take the place of one`)
-  return frameOf(bench.space(doc), name)
+  return frameFor(bench.space(doc), name)
 }
 
 const listOf = (changes) => `${count(changes.length, 'change')}: ${changes.slice(0, LISTED).map(({ kind }, i) => `${i + 1} ${kind}`).join(', ')}${changes.length > LISTED ? ', …' : ''}`
@@ -147,7 +151,7 @@ async function whyNot(bench, scene, name, form, error, atEnd) {
   }
   const say = (n, text) => {
     const space = bench.space({ scene: bench.scene })
-    const { size } = frameOf(space, name)
+    const { size } = frameFor(space, name)
     const more = []
     if (text.includes("in the body's own place")) more.push(`In the scene it goes ${boxSay(space.where(name).box)}.`)
     if (Math.abs(size - 1) > 1e-6) more.push(`Lengths are told here in the body's own measure, and are ${plain(size)} times as long in the scene.`)

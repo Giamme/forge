@@ -74,7 +74,7 @@ export function viewsMenu(studio) {
 }
 
 // pairMenu is about high-poly bodies and their light versions.
-const pairMenu = (studio) => tidy([...there(studio, ['light', 'edge-flow', 'lay-light', 'bake-again']), null, ...there(studio, ['see-light', 'see-high', 'see-both']), null, ...there(studio, ['high'])])
+const pairMenu = (studio) => tidy([...there(studio, ['light', 'edge-flow', 'flow-other', 'lay-light', 'bake-again']), null, ...there(studio, ['see-light', 'see-high', 'see-both']), null, ...there(studio, ['high'])])
 
 // objectMenu is for what is picked.
 export function objectMenu(studio, { ask, rename, paste }) {

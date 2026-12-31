@@ -4,7 +4,7 @@ import { PAINTS } from '../paint/fields.js'
 import { change } from '../doc/edit.js'
 import { find, kindOf, walk } from '../doc/scene.js'
 import { netOf } from '../geo/net.js'
-import { choiceFor, groupsOf, turnedInto } from './choosing.js'
+import { groupsOf, turnedInto } from './choosing.js'
 import { Slide } from './pulling.js'
 import { LABELS, LEVELS, MASK } from './sculpting.js'
 import { WAYS } from './ways.js'
@@ -93,7 +93,7 @@ function bridge(s) {
   // Two ends of one side have two of the other beside them, which get a bridge of their own.
   const sides = hand(s).sides().filter(({ ids }) => groupsOf(of, kind, ids).length === 2)
   const all = sides.length === 2 ? sides.map(({ ids }) => groupsOf(of, kind, ids)) : [groups]
-  return hand(s).apply(`Bridge in ${s.ways.held.name}`, all.map((ends) => ({ kind: 'bridge', from: choiceFor(of, kind, ends[0]), to: choiceFor(of, kind, ends[1]) })), { after: 'new' })
+  return hand(s).apply(`Bridge in ${s.ways.held.name}`, all.map((ends) => ({ kind: 'bridge', from: hand(s).choiceOf(kind, ends[0]), to: hand(s).choiceOf(kind, ends[1]) })), { after: 'new' })
 }
 
 const removing = (s, anchor) =>
@@ -181,8 +181,8 @@ function even(s) {
   const { ways } = s
   const own_ = hand(s)
   const title = `Even out ${own_.picked.size ? own_.called : 'the points'} of ${ways.held.name}`
-  const picked = own_.picked.size ? own_.whom().all : { all: true }
-  return own_.apply(title, { kind: 'relax', select: picked, ...(own_.stays ? { on: own_.sculpt } : { keep: true }) }, { after: 'same' })
+  const picked = own_.picked.size ? own_.choice({ points: true }) : { all: true }
+  return own_.apply(title, { kind: 'relax', select: picked, ...(own_.stays ? { on: own_.sculpt } : { keep: true }), ...own_.mirrored }, { after: 'same' })
 }
 
 function bothToo(s) {

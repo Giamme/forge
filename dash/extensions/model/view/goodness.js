@@ -9,7 +9,7 @@ import { oddIn } from './meshing.js'
 export class Goodness {
   constructor(studio) {
     this.studio = studio
-    this.known = null // { key, of, faces, quads, odd, far }: far is null while it is looked for
+    this.known = null // { key, of, faces, quads, fewer, more, corners, rims, far }: far is null while it is looked for
   }
 
   // look gives that of the mesh in a hand, or null while there is none.
@@ -19,7 +19,7 @@ export class Goodness {
     const key = `${held.key}\n${beneath.key}\n${axes}`
     if (this.known?.key === key && this.known.of === of) return this.known
     const odd = oddIn(of)
-    const own = { key, of, faces: of.faces.length, quads: of.faces.filter((face) => face.length === 4).length, fewer: odd.filter(([, many]) => many < 4).length, more: odd.filter(([, many]) => many > 4).length, rims: rimOf(of).edges.length, far: null }
+    const own = { key, of, faces: of.faces.length, quads: of.faces.filter((face) => face.length === 4).length, fewer: odd.filter(([, many]) => many < 4).length, more: odd.filter(([, many]) => many > 4).length, corners: oddIn(of, { rims: true }).length, rims: rimOf(of).edges.length, far: null }
     this.known = own
     // What was laid just now is not made yet: it is looked at once it is.
     if (beneath.ground && !hand.ahead && of === held.body) this.measure(own, hand)

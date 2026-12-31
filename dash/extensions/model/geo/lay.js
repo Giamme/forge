@@ -131,16 +131,20 @@ function halfOn(ground, line, piece) {
   }
   if (own.closed || !axes.length) return bandOn(ground, own, { width, count })
   const ends = [own.points[0], own.points.at(-1)].map((p) => axes.filter((axis) => Math.abs(p[axis]) < width * PART))
+  const sides = axes.map((axis) => Math.sign(own.points.reduce((sum, p) => sum + p[axis], 0)))
   const points = own.points.map((p, i) => (i === 0 ? inMiddle(ground, p, ends[0]) : i === own.points.length - 1 ? inMiddle(ground, p, ends[1]) : p))
   const made = bandOn(ground, { points, closed: false }, { width, count })
   const { length: many } = made.points
+  const ended = new Set() // the axes in whose middle it ends
   ;[[0, 1], [many - 2, many - 1]].forEach((row, n) => {
     const [a, b] = row.map((i) => made.points[i])
     // Where the line runs along the middle its end lies across it.
     const own = ends[n].filter((axis) => Math.abs(a[axis] - b[axis]) < distance(a, b) * 0.75)
     for (const i of row) made.points[i] = inMiddle(ground, made.points[i], own)
+    for (const axis of own) ended.add(axis)
   })
-  return made
+  // A wide one that turns near the middle goes no further than that: what lies beyond is the other half.
+  return { ...made, points: made.points.map((p) => inMiddle(ground, p, axes.filter((axis, n) => ended.has(axis) && p[axis] * sides[n] < 0))) }
 }
 
 // inMiddle is a place of the surface in the middle of some axes, near to another.

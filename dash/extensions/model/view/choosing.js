@@ -6,6 +6,7 @@ import { partsOf } from '../geo/draft.js'
 import { farFrom, loopOf, netOf, ringOf } from '../geo/net.js'
 import { edgesOf, facesOf, pointsOf } from '../geo/select.js'
 import { boxOf, boxSize, distance, mul } from '../geo/vec.js'
+import { coverFor } from './covering.js'
 
 const FEW = 24 // that are told one by one by their places
 const HUGE = 60_000 // faces from which on only a few words are tried
@@ -18,7 +19,7 @@ export function idsOf(of, kind, choice) {
   return new Set([...pointsOf(of, choice).entries()].flatMap(([i, n]) => (n > 0.5 ? [i] : [])))
 }
 
-const same = (one, other) => one.size === other.size && [...one].every((n) => other.has(n))
+export const same = (one, other) => one.size === other.size && [...one].every((n) => other.has(n))
 
 // middleOf is where one of them lies.
 export function middleOf(of, kind, id) {
@@ -30,8 +31,9 @@ export function middleOf(of, kind, id) {
 }
 
 // choiceFor says in words, or in numbers where there are none, what is picked. hints are choices that a person made in one
-// go, such as a loop: they are tried first.
-export function choiceFor(of, kind, ids, hints = []) {
+// go, such as a loop: they are tried first. With places it is told by where it lies before by its numbers (covering.js), for a mesh
+// that is made anew when what it comes of changes.
+export function choiceFor(of, kind, ids, hints = [], { places = false } = {}) {
   const net = netOf(of)
   const count = { faces: of.faces.length, edges: net.edges.length, points: of.points.length / 3 }[kind]
   if (!ids.size) return null
@@ -55,6 +57,10 @@ export function choiceFor(of, kind, ids, hints = []) {
   }
   const [first] = ids
   const at = (id) => middleOf(of, kind, id)
+  const covered = () => {
+    const cover = count <= HUGE ? coverFor(of, kind, ids) : null
+    return cover && means(cover) ? cover : null
+  }
   // The names that all of them have stay true whatever is changed before them.
   if (kind === 'faces' && of.tags) {
     const names = [...ids].reduce((left, f) => left.filter((name) => of.tags[f]?.includes(name)), of.tags[first] ?? [])
@@ -91,12 +97,17 @@ export function choiceFor(of, kind, ids, hints = []) {
   if (ids.size <= FEW && ids.size > 1) {
     const each = tried((short) => ({ any: [...ids].map((id) => ({ near: short(at(id)) })) }))
     if (each && ids.size <= 4) return each
+    const cover = places ? covered() : null
+    if (cover) return cover
+    if (each && places) return each
     if (each && kind === 'edges') return each
   }
   if (ids.size > FEW && count - ids.size <= 4) {
     const rest = choiceFor(of, kind, others(of, kind, ids))
     if (rest && !rest.faces && !rest.points && means({ not: rest })) return { not: rest }
   }
+  const cover = places && ids.size > FEW ? covered() : null
+  if (cover) return cover
   const list = [...ids].sort((a, b) => a - b)
   if (kind === 'faces') return { faces: list }
   if (kind === 'points') return { points: list }

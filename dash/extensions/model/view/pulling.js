@@ -171,8 +171,10 @@ export class Slide extends Shift {
   }
 }
 
-// AMOUNTS are the changes that a hand gives one number: how it is read of the pointer, and what is said with it.
+// AMOUNTS are the changes that a hand gives one number: how it is read of the pointer, and what is said with it. What is done with
+// open edges is `edges`: a new row of faces goes on from them, over the sculpt where there is one.
 export const AMOUNTS = {
+  edges: { title: 'Extrude', kind: 'extrude', onward: true, fields: (n, { onward }) => ({ what: 'edges', by: n, ...onward() }), after: 'rim' },
   extrude: { title: 'Extrude', along: true, fields: (n) => ({ by: n }), after: 'new' },
   inset: { title: 'Inset', inwards: true, least: 0, fields: (n) => ({ by: n }), after: 'new' },
   bevel: { title: 'Bevel', least: 0, fields: (n, { own, kind }) => ({ width: n, ...(own.steps > 1 ? { steps: own.steps } : {}), ...(kind === 'points' ? { what: 'points' } : {}) }), after: 'new' },
@@ -194,13 +196,23 @@ export class Amount extends Gesture {
     const { studio } = this
     const { hand, held } = studio.ways
     const { pivot, sides, looks } = hand.handles('move')
-    Object.assign(this, { hand, held, pivot, sides, looks, grab: pivot, names: [held.name], spot: hand.copy, long: null })
+    Object.assign(this, { hand, held, pivot, sides, looks, grab: pivot, names: [held.name], spot: hand.copy, long: null, on: hand.goesOnward() })
     this.axes = null
   }
 
   measure() {
     const { stage, x, y, pivot, about, spot } = this
     if (!about) return 0
+    if (about.onward) {
+      // From a rim that goes round, further out or in from its middle; from an edge, the way in which its surface goes on.
+      const { way, turns } = this.on
+      const straight = this.axes ? this.sides[this.axes[0]] : way
+      if (!straight) return (turns * Math.hypot(x - (stage.spot(pivot)?.[0] ?? x), y - (stage.spot(pivot)?.[1] ?? y)) * stage.pixel(pivot)) / spot.size
+      const [right, up] = stage.axes()
+      const seen = [dot(straight, right), dot(straight, up)]
+      const much = Math.hypot(...seen)
+      return (((x * seen[0] - y * seen[1]) / Math.max(much, 0.2) / Math.max(much, 0.2)) * stage.pixel(pivot)) / spot.size
+    }
     if (about.along) {
       const way = this.axes ? this.sides[this.axes[0]] : this.looks
       const far = onLine(stage.ray(x, y), pivot, way)
@@ -222,7 +234,7 @@ export class Amount extends Gesture {
   }
 
   hold(axis) {
-    if (this.about.along) super.hold(axis)
+    if (this.about.along || this.about.onward) super.hold(axis)
   }
 
   show() {
@@ -230,19 +242,21 @@ export class Amount extends Gesture {
     let n = typed !== null ? typed / spot.size : this.measure() - this.start
     const step = stage.step / spot.size / 2
     if (typed === null && this.snaps) n = Math.round(n / step) * step
-    if (about.least !== undefined) n = Math.max(about.least, n)
+    // Over a sculpt it goes on, and not back over the faces that are there.
+    const least = about.onward && hand.stays ? 0 : about.least
+    if (least !== undefined) n = Math.max(least, n)
     n = round(n, 5)
     this.amount = n
     this.told = [metres(n * spot.size), ...(axes?.length === 1 ? [`along ${AXES[axes[0]]}`] : [])]
     this.scene = n ? this.base : null
     const { select } = this
-    this.change = n && { kind: this.what, ...(about.whole ? {} : { select }), ...about.fields(n, hand), ...(axes?.length === 1 && about.along ? { along: rounded(unit(aimed(spot.back, this.sides[axes[0]])), 4) } : {}) }
+    this.change = n && { kind: about.kind ?? this.what, ...(about.whole ? {} : { select }), ...about.fields(n, hand), ...(axes?.length === 1 && (about.along || about.onward) ? { along: rounded(unit(aimed(spot.back, this.sides[axes[0]])), 4) } : {}) }
     hand.preview(this.change || null)
     studio.draw('view')
   }
 
   get select() {
-    return (this.chosen ??= this.hand.both())
+    return (this.chosen ??= this.about.onward && this.hand.axes.length ? this.hand.choice() : this.hand.both())
   }
 
   get title() {

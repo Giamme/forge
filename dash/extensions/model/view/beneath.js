@@ -5,22 +5,17 @@
 import { triangles } from '../geo/body.js'
 import { bodyAlone, packedIn } from '../geo/build.js'
 import { denseIn, groundOf } from '../geo/lay.js'
-import { formOf } from '../doc/pair.js'
+import { sculptOf } from '../doc/pair.js'
 import { find } from '../doc/scene.js'
 import { SAME, add, aimed, cross, determinant, distance, inverse, length, moved, sub, unit } from '../geo/vec.js'
 import { idle } from './soon.js'
 
-const ALIKE = 0.012 // of its size: how far a place may be from the surface on the other side of a middle that parts it in two,
-const MOST = 0.95 // how many of its places have to be so near,
-const ASKED = 500 // and how many are asked
-
-// sculptOf is the name of the object that a light body lies over, or null: what has its form from another says it, then what
-// is laid on one, then what looks like one.
-export function sculptOf(scene, object) {
-  if (!object) return null
-  const laid = object.modifiers?.find(({ kind, over }) => kind === 'lay' && over)?.over
-  return [formOf(object), laid, ...(object.looksOf ?? [])].find((name) => name && name !== object.name && find(scene, name)) ?? null
-}
+// Of its size, how far places may be from the surface on the other side of a middle that parts it in two: one of them at most, as
+// the tip of a horn that has no other is further off,
+const MOST = 0.012
+const MEAN = 0.0003 // and all of them in the mean, as those of a rock are further off
+const ROUGH = 0.04 // or that much of an edge of its mesh, where that is coarse
+const ASKED = 6000 // places that are asked
 
 // shows says whether an object is seen: neither it nor what it lies in is hidden.
 export function shows(scene, name) {
@@ -157,19 +152,21 @@ export class Beneath {
     return Math.hypot(boxes[9] - boxes[6], boxes[10] - boxes[7], boxes[11] - boxes[8])
   }
 
-  // isEven says whether both sides of an axis (0, 1, 2) are about the same.
+  // isEven says whether both sides of an axis (0, 1, 2) are the same: as nearly as one can tell, and with no part on one alone.
   isEven(axis) {
     if (!this.alike.has(axis)) {
-      const { points } = this.dense
+      const { points, index } = this.dense
       const step = Math.max(1, Math.floor(points.length / 3 / ASKED))
-      const near = this.long * ALIKE
-      let [all, good] = [0, 0]
-      for (let i = 0; i < points.length / 3; i += step, all++) {
+      const { tree } = this.ground
+      const most = this.long * MOST
+      let [all, sum] = [0, 0]
+      for (let i = 0; i < points.length / 3 && sum < Infinity; i += step, all++) {
         const other = [points[i * 3], points[i * 3 + 1], points[i * 3 + 2]]
         other[axis] = -other[axis]
-        if (this.ground.tree.nearest(...other, near)) good++
+        sum += tree.nearest(...other, most) ? tree.far : Infinity
       }
-      this.alike.set(axis, good >= all * MOST)
+      const edge = Math.sqrt((this.area / (index.length / 3)) * 2)
+      this.alike.set(axis, sum / all < Math.max(this.long * MEAN, edge * ROUGH))
     }
     return this.alike.get(axis)
   }

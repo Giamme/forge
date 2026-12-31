@@ -285,6 +285,7 @@ export class Hands {
     else if (event.shiftKey) stage.pan(-dx, -dy)
     else if (this.fingered(event)) stage.turn(-dx, -dy)
     else stage.zoom(Math.exp(Math.sign(dy) * clamp(Math.abs(dy), 40, 240) * 0.0016), x, y)
+    if (this.ways?.on) this.point(this.pointed) // something else lies under it now
   }
 
   // fingered says whether fingers on a touchpad scroll, which no browser tells. They go both ways and begin in small steps;
