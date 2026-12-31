@@ -20,7 +20,7 @@ const place = (n) => (n > -1e8 && n < 1e8 ? n : 0)
 
 // Functions are [how many it takes at least, at the most, what it costs, what it does]. One that names detail
 // as its last has that as a plain number, since what it costs goes by it.
-const noises = (does) => (seed) => (x, y = 0, z = 0) => (detail) => does(place(x), place(y), place(z), detail, seed)
+const noises = (does) => (seed) => (x, y, z, detail) => does(place(x), place(y), place(z), detail, seed)
 const FUNCTIONS = new Map(Object.entries({
   sin: [1, 1, 40, Math.sin], cos: [1, 1, 40, Math.cos], tan: [1, 1, 40, Math.tan], asin: [1, 1, 40, (n) => Math.asin(clamp(n, -1, 1))], acos: [1, 1, 40, (n) => Math.acos(clamp(n, -1, 1))],
   atan: [1, 2, 50, (y, x = 1) => Math.atan2(y, x)],
@@ -32,7 +32,7 @@ const FUNCTIONS = new Map(Object.entries({
   wave: [1, 1, 45, (n) => 0.5 - 0.5 * Math.cos(n * 2 * Math.PI)], tri: [1, 1, 30, (n) => 1 - Math.abs((n - Math.floor(n)) * 2 - 1)],
   length: [2, 3, 36, (x, y, z = 0) => Math.sqrt(x * x + y * y + z * z)],
 })) // prettier-ignore
-// Those that go by chance: [least, most places, cost of each round, whether it has rounds, does(seed)(x, y, z)(rounds)].
+// Those that go by chance: [least, most places, cost of each round, whether it has rounds, does(seed)(x, y, z, rounds)].
 const CHANCES = new Map(Object.entries({
   noise: [1, 3, 66, true, noises((x, y, z, detail, seed) => 0.5 + 0.55 * clouds(x, y, z, detail, seed))],
   ridges: [1, 3, 66, true, noises((x, y, z, detail, seed) => ridges(x, y, z, detail, seed))],
@@ -104,6 +104,15 @@ const RULES = [
   { '+': (a, b) => a + b, '-': (a, b) => a - b },
   { '*': (a, b) => a * b, '/': (a, b) => (b ? a / b : 0), '%': (a, b) => (b ? a - b * Math.floor(a / b) : 0) },
 ].map((rules) => new Map(Object.entries(rules)))
+// Those that need not ask for what stands behind them once what stands before says it all: 0 times anything is 0.
+const SHORT = {
+  '||': (a, b) => (s, o) => (a(s, o) || b(s, o) ? 1 : 0),
+  '&&': (a, b) => (s, o) => (a(s, o) && b(s, o) ? 1 : 0),
+  '*': (a, b) => (s, o) => {
+    const n = a(s, o)
+    return n === 0 ? 0 : n * b(s, o)
+  },
+}
 
 class Reader {
   constructor(text, seed) {
@@ -172,9 +181,11 @@ class Reader {
     if (level === RULES.length) return this.signed()
     let left = this.joined(level + 1)
     for (let does; (does = RULES[level].get(this.now?.sign)); ) {
+      const { sign } = this.now
       this.n++
       const [a, b] = [left, this.joined(level + 1)]
-      left = a.value !== undefined && b.value !== undefined ? plain(does(a.value, b.value)) : { cost: a.cost + b.cost + SUM, run: (s, o) => does(a.run(s, o), b.run(s, o)) }
+      const run = SHORT[sign]?.(a.run, b.run) ?? ((s, o) => does(a.run(s, o), b.run(s, o)))
+      left = a.value !== undefined && b.value !== undefined ? plain(does(a.value, b.value)) : { cost: a.cost + b.cost + SUM, run }
     }
     return left
   }
@@ -252,7 +263,7 @@ class Reader {
       }
       // The same place gives the same, wherever it stands: so two layers can go by one pattern.
       const at_ = does(this.seed)
-      const go = h ? (s, o) => at_(f.run(s, o), g.run(s, o), h.run(s, o))(detail) : g ? (s, o) => at_(f.run(s, o), g.run(s, o))(detail) : (s, o) => at_(f.run(s, o))(detail)
+      const go = h ? (s, o) => at_(f.run(s, o), g.run(s, o), h.run(s, o), detail) : g ? (s, o) => at_(f.run(s, o), g.run(s, o), 0, detail) : (s, o) => at_(f.run(s, o), 0, 0, detail)
       return { cost: spent + cost * (rounds ? detail : 1), run: go }
     }
     const known = FUNCTIONS.get(name)
