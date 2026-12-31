@@ -416,6 +416,7 @@ What works on its faces, edges and points:
 **extrude**: pulls faces out of the body, or pushes them into it, with walls behind them: a limb, a horn, a chimney, a recess. Its end is "new", its walls are "around". Open edges are pulled into new faces
 
 - `select` (a choice: see guide mesh; needed): which faces; or which open edges, such as { "rim": true }
+- `what` (faces | edges): which of the two is chosen; when left out edges where the choice has a word that is about them, as rim, loop or outline, and else faces
 - `by` (metres, below 0 the other way): how far, in metres: above 0 outwards, below 0 into the body
 - `along` (up, down, left, right, front, back, or [x, y, z]): which way; when left out each part goes where its faces look, and an edge where its surface goes on
 - `each` (true or false; when left out false): pulls every face by itself, in place of all that hang together as one
@@ -426,6 +427,8 @@ What works on its faces, edges and points:
 - `bend` (degrees, from -720 to 720; when left out 0): how far it bends on its way, as a horn or a finger does
 - `to` (up, down, left, right, front, back, or [x, y, z]): which way it bends; when left out up, or to the front where it goes up or down
 - `through` ([[x, y, z], …]): places that it goes through one after the other, in place of by: an arm, a tail, a handle
+- `on` (the name of an object): with open edges: has the new faces go on over the surface of this object, as that is by itself: the next row of a light mesh on its sculpt. Each point goes its own way there, unless along says one for all
+- `mirror` (x | y | z, or a list): with on: does the same on the other side of the middle, where x (or y, z) is 0: what is alike on both sides stays so to the last bit, and what lies in the middle stays there. For what was made with mirror
 
 **inset**: makes faces smaller within their own outline, with a frame around them: a panel, a window, the ground for a limb. What is inside is "new", the frame is "around"
 
@@ -538,11 +541,12 @@ What works on its faces, edges and points:
 
 **relax**: evens points out between those beside them: takes dents and crowding away after moving things about. What is not chosen stays, and holds the rest
 
-- `select` (a choice: see guide mesh; needed): which faces, edges or points; all of a body draws it together a little
+- `select` (a choice: see guide mesh; needed): which faces, edges or points; without keep or on all of a body draws it together a little
 - `times` (a whole number, from 1 to 200; when left out 5): how often: the more, the smoother
 - `part` (0 to 1; when left out 0.5): how far each goes at a time
-- `keep` (true or false; when left out false): has them slide over the surface only, so that the form stays and just the faces get even
-- `on` (the name of an object): has what it moves stay on the surface of this object, as that is by itself: a light mesh on its sculpt, wherever the two stand
+- `keep` (true or false; when left out false): has them slide over the surface only, so that the form stays and just the faces get even. Open rims stay too: their points spread along them, and their corners stay
+- `on` (the name of an object): has what it moves stay on the surface of this object, as that is by itself: a light mesh on its sculpt, wherever the two stand. Open rims stay as with keep
+- `mirror` (x | y | z, or a list): does the same on the other side of the middle, where x (or y, z) is 0: what is alike on both sides stays so to the last bit, and what lies in the middle stays there. For what was made with mirror
 
 **solidify**: gives a surface a thickness: an open one becomes a closed body with an edge all round, a closed one becomes hollow. The new side is "new", the edge is "around"
 
@@ -582,7 +586,7 @@ What works on its faces, edges and points:
 **lay**: lays faces with four corners on the surface of another object, by hand: a quad, a strip along a line, a band round a limb or an eye, a patch between four lines. Their corners lie on that surface, or become points of this mesh that are near. For a light mesh over a sculpt where flow is not to decide, and for what is missing in one. What it lays is "new"
 
 - `over` (the name of an object; needed): the object that they lie on, as the sculpt, or a group: as it is by itself, wherever the two stand
-- `faces` (a list of { quad, strip, closed, ring, radius, way, width, count, patch, along, across }, needed): the pieces, each one of quad, strip, ring, patch; a later one joins those before it
+- `faces` (a list of { quad, strip, closed, ring, radius, way, width, count, patch, along, across, mirror }, needed): the pieces, each one of quad, strip, ring, patch; a later one joins those before it
   - `quad` ([[x, y, z], …]): four places: one face with its corners there
   - `strip` ([[x, y, z], …]): or places that a row of faces goes along, in a smooth curve
   - `closed` (true or false; when left out false): with strip: it goes on from its last place to its first
@@ -594,6 +598,7 @@ What works on its faces, edges and points:
   - `patch` ([[[x, y, z], …], …]): or four paths, the sides of a field of faces, one after the other round it. A side along points that are there already goes from one of them to the next
   - `along` (a whole number, from 1 to 500): with patch: how many faces lie along its first side and its third
   - `across` (a whole number, from 1 to 500): with patch: how many lie along its second side and its fourth
+  - `mirror` (x | y | z, or a list): lays the same on the other side of the middle, where x (or y, z) is 0, to the last bit. What goes over the middle is said on one side only, and what ends there meets its mirror
 - `weld` (metres): how near a corner has to be to a point that is there to become that one; when left out a quarter of how long the edges of the piece are
 
 **tag**: gives faces a name, which a choice of what comes after finds them by, also when they were cut since
@@ -738,7 +743,7 @@ How many faces, in triangles: a thing in the hand of a player 2000 to 10000, a f
 
 Look at the answer: points with three or five edges belong on flat and still places, and not on a joint, an eyelid or a lip. Where one lies badly draw a line through that place, or move a ring a little. Where the sculpt lies too far off, dense there, or a line along the form that it misses.
 
-By hand it goes with the tool mesh: lay puts a quad, a strip, a ring or a patch on the sculpt and joins it to what is there; move, slide and relax with "on": the sculpt have points stay on it. A mouth or an eye that is cut out: delete those faces of the light body, and lay others. To lay all of it, begin with { "shape": "mesh", "points": [], "faces": [] }. A person does the same in the page, with Draw the edge flow… and Lay faces, and it is the same text: what is there may be theirs, so add to it.
+By hand it goes with the tool mesh: lay puts a quad, a strip, a ring or a patch on the sculpt and joins it to what is there; move, slide and relax with "on": the sculpt have points stay on it. extrude with "what": "edges", an open rim and "on" lets the next row of faces go on from there, which is how one band goes round another with as many faces. Say mirror with a piece of lay, with that extrude and with relax, and the other side is the same to the last bit, with what lies in the middle at 0: lay and pull only one side then. relax may come as often as you like: open rims keep their form, their points only spread along them. A mouth or an eye that is cut out: delete those faces of the light body, and lay others. Say which by where they lie, { "near": [x, y, z], "radius": … } or several of those in any, and not by their numbers: a mesh along lines is made anew with each line and each change of the sculpt, and its numbers are others then. To lay all of it, begin with { "shape": "mesh", "points": [], "faces": [] }. A person does the same in the page, with Draw the edge flow… and Lay faces, and it is the same text: what is there may be theirs, so add to it.
 
 After it: unwrap, and what the sculpt looks like baked onto it.
 
