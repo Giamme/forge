@@ -42,18 +42,16 @@ export const SkillPlan = obj('the skill of an extension', {
 })
 export type SkillPlan = Infer<typeof SkillPlan>
 
-const pathOf = (e: Extension, scope: string) => `/app/extensions/skills?key=${encodeURIComponent(e.key)}${scope ? `&project=${encodeURIComponent(scope)}` : ''}`
+export const planPath = (e: Extension, scope: string) => `/app/extensions/skills?key=${encodeURIComponent(e.key)}${scope ? `&project=${encodeURIComponent(scope)}` : ''}`
 
 export const bringsSkill = (e: Extension) => (e.manifest?.skills ?? []).length > 0
 
 // useSkillPlan reads it anew when the extension's files changed, when the person comes back, and after each change of the app's.
 // One that brings no skill may have left one behind, from before an update.
 export function useSkillPlan(e: Extension, scope: string) {
-  const [plan] = useFresh(pathOf(e, scope), SkillPlan, e.hash)
+  const [plan] = useFresh(planPath(e, scope), SkillPlan, e.hash)
   return plan
 }
-
-export const planPath = pathOf
 
 // SkillStand is what a person has to know of it at a glance.
 export interface SkillStand {
