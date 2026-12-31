@@ -84,6 +84,9 @@ export class Volume {
 
   at = (k, i) => (this.low[k] + i + 0.5) * this.step[k]
 
+  // spot is where the place of a number lies: how many steps along each axis.
+  spot = (at) => [at % this.across[0], Math.floor(at / this.across[0]) % this.across[1], Math.floor(at / this.strides[2])]
+
   // through finds where the lines along an axis go through triangles: of each line, one after the other, the places, which
   // triangle it was, and whether it goes in (1) or out (-1).
   through(axis) {
@@ -350,65 +353,90 @@ function cornerOf(planes, from) {
 // goes smoothly from one to the next: an edge comes out as round as a step is long.
 export function distanceOf(points, index, step, reach) {
   const volume = new Volume(points, index, step, Math.ceil(reach / step) + 2)
-  const { across, strides, inside } = volume
-  const tree = new Tree(volume.points, volume.index)
-  const [nx, ny, nz] = across
+  return readOff(volume, farsOf(volume))
+}
+
+// farsOf says of each place of a grid how far it is from the body. Beside the skin the tree is asked; further out each place
+// takes what is nearest to one of its neighbours.
+function farsOf(volume) {
+  const { inside } = volume
   const far = new Float32Array(inside.length).fill(Infinity)
-  const near = new Int32Array(inside.length).fill(-1)
-  const ask = (at) => {
-    tree.nearest(volume.at(0, at % nx), volume.at(1, Math.floor(at / nx) % ny), volume.at(2, Math.floor(at / strides[2])))
-    far[at] = tree.far
-    near[at] = tree.found
-  }
-  // Beside the skin the tree is asked; further out each place takes what is nearest to one of its neighbours.
-  let list = []
-  for (let at = 0; at < inside.length; at++) {
-    const edge = [0, 1, 2].some((k) => (at + strides[k] < inside.length && inside[at] !== inside[at + strides[k]]) || (at >= strides[k] && inside[at] !== inside[at - strides[k]]))
-    if (edge) {
-      ask(at)
-      list.push(at)
-    }
-  }
-  const { points: p, index: t } = volume
+  const near = new Int32Array(inside.length).fill(-1) // which triangle that is, or -1 where it is not known yet
+  let list = besideSkin(volume, far, near)
   while (list.length) {
-    const next = new Set()
-    for (const at of list) {
-      const [x, y, z] = [at % nx, Math.floor(at / nx) % ny, Math.floor(at / strides[2])]
-      if (x > 0 && near[at - 1] < 0) next.add(at - 1)
-      if (x + 1 < nx && near[at + 1] < 0) next.add(at + 1)
-      if (y > 0 && near[at - strides[1]] < 0) next.add(at - strides[1])
-      if (y + 1 < ny && near[at + strides[1]] < 0) next.add(at + strides[1])
-      if (z > 0 && near[at - strides[2]] < 0) next.add(at - strides[2])
-      if (z + 1 < nz && near[at + strides[2]] < 0) next.add(at + strides[2])
-    }
-    const found = []
-    for (const at of next) {
-      const [x, y, z] = [at % nx, Math.floor(at / nx) % ny, Math.floor(at / strides[2])]
-      const those = new Set()
-      for (let dz = z ? -1 : 0; dz <= (z + 1 < nz ? 1 : 0); dz++) for (let dy = y ? -1 : 0; dy <= (y + 1 < ny ? 1 : 0); dy++) for (let dx = x ? -1 : 0; dx <= (x + 1 < nx ? 1 : 0); dx++) {
-        const one = near[at + dx + dy * strides[1] + dz * strides[2]]
-        if (one >= 0) those.add(one)
-      }
-      let [best, least] = [-1, Infinity]
-      for (const one of those) {
-        const d = farTriangle(p, t, one, volume.at(0, x), volume.at(1, y), volume.at(2, z))
-        if (d < least) [best, least] = [one, d]
-      }
-      found.push([at, best, least])
-    }
-    for (const [at, best, least] of found) {
+    const found = Array.from(roundThose(volume, list, near), (at) => nearestFrom(volume, at, near))
+    for (const { at, best, least } of found) {
       near[at] = best
       far[at] = least
     }
-    list = found.map(([at]) => at)
+    list = found.map(({ at }) => at)
   }
   for (let at = 0; at < far.length; at++) if (inside[at]) far[at] = -far[at]
+  return far
+}
+
+// besideSkin finds the places that have the skin between them and the next one, and how far each is from it.
+function besideSkin(volume, far, near) {
+  const { strides, inside } = volume
+  const tree = new Tree(volume.points, volume.index)
+  const out = []
+  for (let at = 0; at < inside.length; at++) {
+    const edge = [0, 1, 2].some((k) => (at + strides[k] < inside.length && inside[at] !== inside[at + strides[k]]) || (at >= strides[k] && inside[at] !== inside[at - strides[k]]))
+    if (!edge) continue
+    const [x, y, z] = volume.spot(at)
+    tree.nearest(volume.at(0, x), volume.at(1, y), volume.at(2, z))
+    far[at] = tree.far
+    near[at] = tree.found
+    out.push(at)
+  }
+  return out
+}
+
+// roundThose are the places next to some others of which it is not known yet how far they are.
+function roundThose(volume, list, near) {
+  const { across, strides } = volume
+  const [nx, ny, nz] = across
+  const out = new Set()
+  for (const at of list) {
+    const [x, y, z] = volume.spot(at)
+    if (x > 0 && near[at - 1] < 0) out.add(at - 1)
+    if (x + 1 < nx && near[at + 1] < 0) out.add(at + 1)
+    if (y > 0 && near[at - strides[1]] < 0) out.add(at - strides[1])
+    if (y + 1 < ny && near[at + strides[1]] < 0) out.add(at + strides[1])
+    if (z > 0 && near[at - strides[2]] < 0) out.add(at - strides[2])
+    if (z + 1 < nz && near[at + strides[2]] < 0) out.add(at + strides[2])
+  }
+  return out
+}
+
+// nearestFrom is the nearest to a place of the triangles that are nearest to those round it: { at, best, least }.
+function nearestFrom(volume, at, near) {
+  const { across, strides } = volume
+  const [nx, ny, nz] = across
+  const [x, y, z] = volume.spot(at)
+  const those = new Set()
+  for (let dz = z ? -1 : 0; dz <= (z + 1 < nz ? 1 : 0); dz++) for (let dy = y ? -1 : 0; dy <= (y + 1 < ny ? 1 : 0); dy++) for (let dx = x ? -1 : 0; dx <= (x + 1 < nx ? 1 : 0); dx++) {
+    const one = near[at + dx + dy * strides[1] + dz * strides[2]]
+    if (one >= 0) those.add(one)
+  }
+  let [best, least] = [-1, Infinity]
+  for (const one of those) {
+    const d = farTriangle(volume.points, volume.index, one, volume.at(0, x), volume.at(1, y), volume.at(2, z))
+    if (d < least) [best, least] = [one, d]
+  }
+  return { at, best, least }
+}
+
+// readOff gives what the places of a grid say for any place, between them and beyond.
+function readOff(volume, far) {
+  const { across, strides, low } = volume
+  const [nx, ny, nz] = across
   const [sx, sy, sz] = volume.step
   const [wx, wy, wz] = [new Float64Array(4), new Float64Array(4), new Float64Array(4)]
   return (x, y, z) => {
-    const u = x / sx - 0.5 - volume.low[0]
-    const v = y / sy - 0.5 - volume.low[1]
-    const w = z / sz - 0.5 - volume.low[2]
+    const u = x / sx - 0.5 - low[0]
+    const v = y / sy - 0.5 - low[1]
+    const w = z / sz - 0.5 - low[2]
     const [a, b, c] = [Math.min(nx - 2.000001, Math.max(1, u)), Math.min(ny - 2.000001, Math.max(1, v)), Math.min(nz - 2.000001, Math.max(1, w))]
     const [i, j, k] = [Math.floor(a), Math.floor(b), Math.floor(c)]
     weights(wx, a - i)
