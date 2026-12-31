@@ -89,10 +89,12 @@ export class Flowing extends Pen {
     return own?.edge ?? Math.sqrt(beneath.area / (own?.faces ?? mesh.of?.faces.length ?? FACES))
   }
 
+  // lineOf is what the file says of a line, or null where it is gone.
+  lineOf = (which) => (which && this.change?.[which.list]?.[which.i]) ?? null
+
   // one is the line that is picked, as it is said.
   get one() {
-    const { chosen } = this
-    return (chosen && this.change?.[chosen.list]?.[chosen.i]) ?? null
+    return this.lineOf(this.chosen)
   }
 
   // lyingOf is how a line lies on the sculpt: [{ points, closed }], empty where it cannot be drawn there. With a mirror it is what
@@ -170,12 +172,13 @@ export class Flowing extends Pen {
   sketch() {
     this.fresh = false
     const { drag, trial, over_, at } = this
+    const under = this.lineOf(over_) // it may have been taken back just now
     const lines = []
     const dots = []
     if (drag?.raw && drag.wandered && this.pen === 'line' && !trial) {
       for (const points of [drag.raw, ...this.others(drag.raw)]) lines.push({ points, closed: false, colour: INKS.trial, wide: 3 })
     } else if (trial) lines.push(...this.shapeOf({ ...trial }, INKS.trial))
-    else if (over_) lines.push(...this.shapeOf({ ...over_, one: this.change[over_.list][over_.i] }, INKS.pointed))
+    else if (under) lines.push(...this.shapeOf({ ...over_, one: under }, INKS.pointed))
     else if (this.guess && at) lines.push(...this.shapeOf({ list: 'lines', i: -1, one: this.guess }, INKS.trial))
     else if (at && !drag && this.pen === 'line') for (const p of [at.at, ...this.others([at.at]).flat()]) dots.push({ at: p, colour: INKS.trial, wide: 6 })
     this.lies(this.live, { lines, dots })

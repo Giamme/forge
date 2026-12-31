@@ -65,6 +65,7 @@ export class Laying extends Pen {
     this.corners = [] // of a quad or a field that is begun: [{ at, i }], i being the point of the mesh that one is, or -1
     this.sides = [] // of a field: the line that was drawn from each corner to the next, or null
     this.trial = null // what a press or a release would lay: { piece, made, wrong }
+    this.meant = null // where the pointer has gone since that was worked out: { x, y, hit }
     this.pulled = null // the open edge under the pointer that a drag pulls out
     this.still = new Group()
     this.live = new Group()
@@ -206,6 +207,7 @@ export class Laying extends Pen {
     if (!this.beneath.ground) return
     this.standing()
     if (this.stale) (this.stale = false), (this.fresh = true)
+    if (this.meant) this.aim()
     if (this.fresh) this.sketch()
   }
 
@@ -266,20 +268,28 @@ export class Laying extends Pen {
     if (!hit) return false
     this.trial = null
     const edge = !this.corners.length && ['quad', 'strip'].includes(pen) ? this.edgeAt(hit) : null
+    this.meant = null
     this.drag = { from: { x, y }, last: { x, y }, first: hit, hit, edge, alt: event.altKey, wandered: false, raw: [hit.at] }
     return true
   }
 
   move(x, y) {
-    const { drag, pen, beneath } = this
+    const { drag, beneath } = this
     if (!drag || !this.wandered(x, y)) return
     if (drag.alt) return this.turns(x, y)
     this.traced(x, y)
     const hit = beneath.meet(x, y)
-    if (hit) this.at = hit
+    if (hit) Object.assign(this, { at: hit, meant: { x, y, hit } })
     this.fresh = true
     this.stage.wake()
-    if (!hit) return
+  }
+
+  // aim works out what would be laid with the pointer where it is: once a picture, however often it has moved since the last.
+  aim() {
+    const { drag, pen, meant } = this
+    this.meant = null
+    if (!drag) return
+    const { x, y, hit } = meant
     if (pen === 'quad' && drag.edge) this.trial = this.tried(this.pulledOut(drag.edge, hit))
     else if (pen === 'strip') {
       const piece = this.stripOf(drag)
@@ -295,6 +305,7 @@ export class Laying extends Pen {
   }
 
   release(lost) {
+    if (this.meant) this.aim()
     const { drag, trial, pen } = this
     if (!drag) return
     this.drag = null
