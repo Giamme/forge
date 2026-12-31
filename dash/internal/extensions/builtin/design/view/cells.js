@@ -2,6 +2,7 @@
 // press. A press on a cell, or a drag over several, puts what is picked there, or asks what goes there: something that the grid
 // holds, or a name for the area. It shows from the right pane on, until something else is picked or Escape.
 import { html, live, nothing } from '../~kit/html.js'
+import { declOf } from '../doc/css.js'
 import { nameOf } from '../doc/edit.js'
 import { elements } from '../doc/markup.js'
 import { inRule, said } from '../doc/style.js'
@@ -147,12 +148,11 @@ const write = (studio, item, title, values, live = false) =>
 // stands in one would be beside the grid: there they stand under one another, unless somebody has said it otherwise.
 export function callAreas(studio, item, title, rows) {
   const { view, key } = item
-  const says = ({ rule }, name) => rule.items.findLast((one) => one.kind === 'decl' && one.name === name)?.value
   return studio.adjust(title, (draft) => {
     studio.dress(draft, { 'grid-template-areas': saysAreas(rows) }, [{ ...item, held: studio.hold(item) }])
     for (const entry of elsewhere(view, key)) {
-      const columns = tracksIn(says(entry, 'grid-template-columns') ?? '')?.length
-      if (columns && columns !== rows[0].length && isStacked(areasIn(says(entry, 'grid-template-areas')))) inRule(draft, view, entry, 'grid-template-areas', saysAreas(stacked(rows, columns)))
+      const columns = tracksIn(declOf(entry.rule, 'grid-template-columns')?.value ?? '')?.length
+      if (columns && columns !== rows[0].length && isStacked(areasIn(declOf(entry.rule, 'grid-template-areas')?.value))) inRule(draft, view, entry, 'grid-template-areas', saysAreas(stacked(rows, columns)))
     }
   })
 }
