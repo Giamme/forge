@@ -12,6 +12,7 @@ import { value } from '../doc/markup.js'
 import { saysReach } from '../doc/reach.js'
 import { replaceWords } from '../doc/replace.js'
 import { named, sheetOf } from '../doc/sizes.js'
+import { addPoint, lower, pointOf } from '../doc/starters.js'
 import { addCss, settle } from '../doc/style.js'
 import { tokensOf } from '../doc/tokens.js'
 import { checkFrame } from '../view/check.js'
@@ -51,6 +52,21 @@ export function drawing(desk) {
     return { id, file, parts, lost, says, html, css }
   }
 
+  // started puts the frames of a starting point (doc/starters.js) on the board, in its look.
+  async function started(sheet, from, { section, title, page, beside }) {
+    const point = await pointOf(from)
+    const draft = sheet.board.draft()
+    if (page !== undefined) draft.onto = pageCalled(draft, page)
+    const ids = addPoint(draft, point, { beside: beside ? sheet.frame(beside, { placed: true }) : null })
+    if (section) putInSection(draft, section, ids)
+    if (!sheet.board.frames.length) draft.set(null, { start: ids[0] })
+    await sheet.commit(draft, title ?? `Begin with ${lower(point.title)}`, ids.map((id) => ({ frame: { id } })))
+    return said(
+      `${count(ids.length, 'frame')} to begin with, of ${quoted(point.title)}: ${ids.map((id) => { const one = sheet.board.frame(id); return `${id} ${one.width}×${one.height}` }).join(', ')}.`,
+      'Their words and pictures stand for nothing yet: read each, and make it this product\'s with change and write. What the board has a component for, take from there.',
+    )
+  }
+
   // together is what one change of several frames works on: the frames, drawn, each page once unless sizes are of one width.
   async function drawnOf(sheet, names) {
     const list = []
@@ -62,8 +78,12 @@ export function drawing(desk) {
   }
 
   return {
-    add_frame({ board, frames, title: step, section, ...single }, call) {
+    add_frame({ board, frames, title: step, section, starts_with: from, ...single }, call) {
       return desk.on(call, board, async (sheet) => {
+        if (from) {
+          if (frames || single.html !== undefined) throw new Error('starts_with brings frames that are drawn already: change them after, or give html without it.')
+          return started(sheet, from, { section, title: step, ...single })
+        }
         const list = frames?.length ? frames : [{ ...single, title: step }]
         if (!list.every(({ title }) => title)) throw new Error('Say in title what each frame is called.')
         const draft = sheet.board.draft()

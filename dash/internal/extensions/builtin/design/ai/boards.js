@@ -1,10 +1,11 @@
 // boards.js: the boards of a project and its design system, for an AI: made, copied, called something else, taken away and
 // brought back, and a board that uses the design system, or is what it is made of.
-import { copyBoard, looksOf, newBoard, sheets } from '../doc/begin.js'
+import { beginAt, copyBoard, looksOf, newBoard, sheets } from '../doc/begin.js'
 import { at, boardsOf, placeOf, slug, SYSTEM, unique } from '../doc/board.js'
 import { clean } from '../doc/edit.js'
 import { PICTURE } from '../doc/library.js'
 import { doneOf } from '../doc/past.js'
+import { pointOf } from '../doc/starters.js'
 import { makeSystem, NAME, needsOf, newSystem, share, useSystem } from '../doc/system.js'
 import { bytesIn } from '../view/files.js'
 import { setAreas } from './areas.js'
@@ -58,18 +59,20 @@ export function boarding(desk, { ask }) {
   }
 
   const DO = {
-    async new({ title, about, tokens_from: from }, call) {
+    async new({ title, about, tokens_from: from, starts_with: start }, call) {
       noTry(call)
       if (!title) throw new Error('Say in title what the board is called.')
+      const point = start ? await pointOf(start) : null // it fails here where there is none, before anything is made
       const looks = from && from !== PLAIN ? await desk.on(call, from, ({ board }) => looksOf(board, bytesIn(board))) : {}
       const name = await newBoard(call, { title, about, ...looks, frame: null })
       await remember(call, name)
       // Without a design system it looks as the product does, unless it is to look like another board, or like none.
       const hasOne = !from && (await boardsOf(call)).some((board) => board.system)
       const begins = from || hasOne ? '' : await beginsWith(call, name, call.by)
+      if (point) await beginAt(call, name, point, call.by) // they take that look on
       return desk.on(call, name, (sheet) => {
         sheet.tell(`New board: ${clip(title, 60)}`, [], { fresh: true })
-        return said(`The board ${name} is made, with no frame yet. ${sheet.board.system ? 'It uses the design system: draw with its tokens and components.' : begins ? 'Next: add_frame.' : 'Set its tokens to the look you want, then add_frame.'}`, begins, `\n${overview(sheet.board)}`)
+        return said(`The board ${name} is made, ${point ? `with the frames of ${quoted(point.title)}: make their words and pictures this product's` : 'with no frame yet'}. ${sheet.board.system ? 'It uses the design system: draw with its tokens and components.' : begins ? 'Next: add_frame.' : 'Set its tokens to the look you want, then add_frame.'}`, begins, `\n${overview(sheet.board)}`)
       })
     },
 

@@ -11,7 +11,8 @@ description: How a Design board is made and changed with its tools. Its frames, 
 | Tokens | The colours, type, spacing and corners all frames share, their modes, and the board's own fonts | `read` of `tokens` | `set_tokens` |
 | Component | A thing that comes back, drawn once, with its variants and what it is for | `read` of `components`, `look` with frame `component:<name>` | `component`, `write` with `component` and `rows` |
 | Note | What the user pinned on a spot of a frame | `read` of `notes` | `note` |
-| History | What was done, by whom | `history` | `history` with `undo`, `to`, `restore` |
+| Page, section | A canvas of its own, and a titled ground round some frames | `read`, `look` with `page` | `page` of `add_frame` and `set_frame`, `arrange` with `sections`, `board` with `do: "set"` |
+| History | What was done, by whom, and versions kept under a name | `history` | `history` with `undo`, `to`, `restore`, `keep` |
 
 `board` can be left out while the user has one open. A message in the app's chat brings the board in brief: its frames,
 components and tokens. Do not read all of that again; read the frame that you work on.
@@ -35,7 +36,8 @@ variant. The skill `system` says how one is made and kept.
    so. The skill `system` says what more to take from there, and it asks the user nothing. Where there is nothing yet, `set_tokens` for the look: ground, raised ground, line, text,
    quiet text, accent, and the text on the accent; one or two typefaces; five or six text styles; a spacing scale; one or
    two corners. Give the colours a `dark` value if the product has a dark.
-2. `add_frame` for the screen that matters most, drawn whole. `look`, mend, `look`. Its `size` goes by name: `phone`,
+2. `add_frame` for the screen that matters most, drawn whole. For a screen of a kind that everybody knows, such as a sign-in or a
+   checkout, `starts_with` brings frames in the board's look: make every word and picture of them this product's. `look`, mend, `look`. Its `size` goes by name: `phone`,
    `laptop`, and for what is no screen `slide`, `square-post`, `story`, `a4` and others. Those keep their height: what
    goes past the lower edge is lost, and the check says so.
 3. `component` with `do: "make"` of what the next screens need again: the header, a card, a row, the main button. For the
@@ -104,7 +106,8 @@ variant. The skill `system` says how one is made and kept.
 The first answer after a change of theirs says so in a line. `history` with `since: "mine"` tells what they changed, thing by
 thing. That is how they want it: keep it, and do the same where it applies. `undo` takes back your own steps and not theirs.
 `restore` has one frame be as it was after a step, and leaves everything else; `compare` with `step` shows the two beside
-each other first. `to` goes back with the whole board, and asks the user where that takes back something of theirs.
+each other first. `to` goes back with the whole board, and asks the user where that takes back something of theirs. Before a
+change of much, such as a rebrand, `keep` the board under a name: `version:<name>` goes for a step in all of these.
 
 ## Components
 

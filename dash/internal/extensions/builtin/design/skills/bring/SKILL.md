@@ -27,7 +27,8 @@ What comes looks like the app and is not yet easy to work with. In this order, l
 
 1. **See it.** `look` for all frames, then `read` the board. `compare` a frame with `imported: true` when something looks
    wrong: it shows how it came in.
-2. **Names and order.** Give each frame the title that the product uses for the screen, `arrange` them by flow. Links between
+2. **Names and order.** Give each frame the title that the product uses for the screen, and `arrange` them by flow, each row in
+   a section with its name (`sections`). Of a large app each area can have a `page` of the board (`set_frame`). Links between
    them came along: `read` of `flow` says what is missing.
 3. **Tokens.** Near-equal colours are one: `check`, then `set_tokens` with `replace`. Name what has no name by what it is for.
 4. **Components.** `read` of `suggestions` says what is drawn alike and how often. Take the ones that are one thing in the

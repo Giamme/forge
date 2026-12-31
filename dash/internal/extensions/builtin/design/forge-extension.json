@@ -802,6 +802,19 @@
             "type": "boolean",
             "description": "The prototype starts here"
           },
+          "starts_with": {
+            "description": "Instead of html: frames drawn already, in the look of the board, to make yours of",
+            "enum": [
+              "app",
+              "dashboard",
+              "settings",
+              "sign-in",
+              "landing",
+              "checkout",
+              "tabs",
+              "states"
+            ]
+          },
           "section": {
             "type": "string",
             "description": "A titled section round the new ones, in a row of it"
@@ -1672,6 +1685,10 @@
           "tokens_from": {
             "type": "string",
             "description": "Of new: a board to look like, or \"plain\". Left out: the design system, or else the look that the project's code has"
+          },
+          "starts_with": {
+            "type": "string",
+            "description": "Of new: frames to begin with, as in add_frame"
           },
           "pages": {
             "type": "object",
