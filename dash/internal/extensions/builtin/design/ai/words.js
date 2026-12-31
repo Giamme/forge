@@ -190,36 +190,40 @@ export function outline(view, node, { board = null, depth = Infinity, most = 250
 const LOOK = ['display', 'position', 'flex-direction', 'flex-wrap', 'grid-template-columns', 'justify-content', 'align-items', 'align-self', 'flex', 'gap', 'padding', 'margin', 'font-family', 'font-size', 'font-weight', 'line-height', 'letter-spacing', 'text-align', 'text-transform', 'color', 'background-color', 'background-image', 'border', 'border-radius', 'box-shadow', 'opacity', 'overflow', 'transform', 'z-index', 'object-fit', 'aspect-ratio']
 const USUAL = /^(none|normal|auto|static|visible|0px|0|1|start|row|nowrap|rgba\(0, 0, 0, 0\)|0 1 auto|fill|stretch|0px none .*|repeat|baseline)$/
 
+const declsOf = (rule) => rule.items.filter((item) => item.kind === 'decl').map((d) => `${d.name}: ${d.value}${d.important ? ' !important' : ''}`).join('; ')
+const ruleSay = (path, when, selector, text) => `  ${path ?? 'the page'}${when ? `, ${when}` : ''}: ${tidy(selector)} { ${clip(text, 600)} }`
+
+// rulesSay are the lines of what dresses an element: its rules, those of other widths, and for a component's own page its variants.
+function rulesSay(view, node) {
+  const rules = rulesOf(view, node.key).map((entry) => {
+    if (entry.inline) return `  its style attribute { ${declsOf(entry.rule)} }`
+    const when = [whenSay(entry.rule), ...whenSays(entry)].filter(Boolean).join(', ')
+    return `${ruleSay(entry.sheet.path, when, selectorOf(entry.rule), declsOf(entry.rule))}${entry.count > 1 ? `, for ${entry.count} elements` : ''}`
+  })
+  const away = elsewhere(view, node.key).map(({ rule, sheet }) => ruleSay(sheet.path, whenSay(rule), selectorOf(rule), declsOf(rule)))
+  const own = nameIn(view.file)
+  const variants = own && rootOf(view.page) === node ? variantRules(view.board, own).map(({ guise, path, selector, text }) => `  ${guiseSay(guise)}:${ruleSay(path, '', selector, text).slice(1)}`) : []
+  return [
+    '', 'The rules that dress it, the strongest last:', ...(rules.length ? rules : ['  none of its own']),
+    ...(away.length ? ['', 'At other widths:', ...away] : []),
+    ...(variants.length ? ['', 'The rules of its variants:', ...variants] : []),
+  ]
+}
+
 export function dressOf(view, node, { board = null } = {}) {
   const part = partOf(view, node.key)
   const shown = part ? [] : (view.drawnParts?.(node.key) ?? [])
   const small = part ? [] : classes(node).filter((name) => catalogue(view).get(name)?.isUtility)
   const kin = small.map((name) => [name, alikes(view, name).filter((other) => other !== name)]).filter(([, list]) => list.length)
-  const lines = [
+  const comes = LOOK.map((name) => [name, view.shows(node.key, name)]).filter(([name, to]) => to && !USUAL.test(to) && !(name === 'display' && to === 'block') && !(name === 'border' && /^0px/.test(to)))
+  return [
     `${part ? `${part} of ` : ''}${lineOf(view, node, { board })}`,
     ...(small.length ? [`Dressed by utility classes: ${classes(node).join(' ')}`] : []),
     ...(kin.length ? [`Others of a kind: ${kin.slice(0, 8).map(([name, list]) => `${name} → ${list.slice(0, 8).join(' ')}`).join('; ')}`] : []),
     ...(shown.length ? [`${shown.join(' and ')} ${shown.length > 1 ? 'show' : 'shows'} too: read element "…${shown[0]}" for its styles.`] : []),
-    '',
-    'The rules that dress it, the strongest last:',
-  ]
-  const rules = rulesOf(view, node.key)
-  for (const entry of rules) {
-    const decls = entry.rule.items.filter((item) => item.kind === 'decl').map((d) => `${d.name}: ${d.value}${d.important ? ' !important' : ''}`)
-    const when = entry.inline ? '' : [whenSay(entry.rule), ...whenSays(entry)].filter(Boolean).join(', ')
-    if (entry.inline) lines.push(`  its style attribute { ${decls.join('; ')} }`)
-    else lines.push(`  ${entry.sheet.path ?? 'the page'}${when ? `, ${when}` : ''}: ${tidy(selectorOf(entry.rule))} { ${clip(decls.join('; '), 600)} }${entry.count > 1 ? `, for ${entry.count} elements` : ''}`)
-  }
-  if (!rules.length) lines.push('  none of its own')
-  const away = elsewhere(view, node.key)
-  if (away.length) lines.push('', 'At other widths:', ...away.map(({ rule, sheet }) => `  ${sheet.path ?? 'the page'}, ${whenSay(rule)}: ${tidy(selectorOf(rule))} { ${clip(rule.items.filter((item) => item.kind === 'decl').map((d) => `${d.name}: ${d.value}`).join('; '), 600)} }`))
-  const own = nameIn(view.file)
-  const variants = own && rootOf(view.page) === node ? variantRules(view.board, own) : []
-  if (variants.length) lines.push('', 'The rules of its variants:', ...variants.map(({ guise, path, selector, text }) => `  ${guiseSay(guise)}: ${path ?? 'the page'}: ${tidy(selector)} { ${clip(text, 600)} }`))
-  const style = view.style(node.key)
-  const comes = LOOK.map((name) => [name, view.shows(node.key, name)]).filter(([name, to]) => to && !USUAL.test(to) && !(name === 'display' && to === 'block') && !(name === 'border' && /^0px/.test(to)))
-  if (style) lines.push('', `It comes to: ${comes.map(([name, to]) => `${name}: ${clip(to, 160)}`).join('; ')}`)
-  return lines.join('\n')
+    ...rulesSay(view, node),
+    ...(view.style(node.key) ? ['', `It comes to: ${comes.map(([name, to]) => `${name}: ${clip(to, 160)}`).join('; ')}`] : []),
+  ].join('\n')
 }
 
 // ---- a board
