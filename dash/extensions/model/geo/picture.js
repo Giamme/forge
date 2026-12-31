@@ -319,22 +319,43 @@ export class Relief {
     return Math.max(least, far[x + across * y])
   }
 
-  // leastFor is the shortest edge for which one of it takes no more than so many triangles, as a part of its width.
-  leastFor(faces) {
+  // leastFor is the shortest edge for which one of it takes no more than so many triangles, as a part of its width. walls says what
+  // those take that stand on it (walls.js), of such an edge.
+  leastFor(faces, walls = null) {
     this.least ??= new Map()
-    if (this.least.has(faces)) return this.least.get(faces)
+    if (!walls && this.least.has(faces)) return this.least.get(faces)
     const { across, up, far } = this.fine
     const area = this.shape / (across * up)
-    const many = (least) => far.reduce((sum, one) => sum + (area * EACH) / Math.max(one, least) ** 2, 0)
+    const many = (least) => far.reduce((sum, one) => sum + (area * EACH) / Math.max(one, least) ** 2, walls?.(least) ?? 0)
     let [low, high] = [1 / this.levels[0].width, 1]
     if (many(low) <= faces) high = low
-    for (let i = 0; i < 40 && high > low; i++) {
+    for (let i = 0; i < 40 && high > low * 1.0001; i++) {
       const middle = Math.sqrt(low * high)
       if (many(middle) > faces) low = middle
       else high = middle
     }
-    this.least.set(faces, high)
+    if (!walls) this.least.set(faces, high)
     return high
+  }
+
+  // outline is how long the walls are that a print of it gets, as a part of its width: of each height as long as the line that lies
+  // at that height, in the mean. steep is how far it goes up against its width, and only what goes up more than `least` times as
+  // far as along is a wall.
+  outline(steep, least) {
+    const key = Number(steep.toPrecision(2))
+    this.outlines ??= new Map()
+    if (this.outlines.has(key)) return this.outlines.get(key)
+    const { width, height, data } = this.levels.find((one) => Math.max(one.width, one.height) <= 256) ?? this.levels.at(-1)
+    let sum = 0
+    for (let y = 0; y + 1 < height; y++) {
+      for (let x = 0; x + 1 < width; x++) {
+        const i = y * width + x
+        const by = Math.sqrt((data[i + 1] - data[i]) ** 2 + (data[i + width] - data[i]) ** 2)
+        if (by * width * key > least) sum += by
+      }
+    }
+    this.outlines.set(key, sum / width)
+    return sum / width
   }
 }
 export const EACH = 2.8 // triangles on a square whose side is as long as their edges are, as fit.js makes them

@@ -46,6 +46,7 @@ import { FRESH, fade, pointsOf, wayOf } from './select.js'
 import { Stamp } from './stamp.js'
 import { Surface } from './surface.js'
 import { spin, turnAbout, turnBetween, turnOf } from './vec.js'
+import { walled } from './walls.js'
 
 const AXES = ['x', 'y', 'z']
 const STEP = 0.22 // of its radius: how far a brush goes from one place where it works to the next
@@ -55,6 +56,7 @@ const BENDS = 0.25 // of its radius: a smoothing has gone out what is smaller th
 const RISE = 0.15 // of its radius: how far a horn is out of the body before it is pulled
 const LEAN = 1 // how much a horn rises out of the body at least, against how far it goes aside
 const EVEN = 4 // times that what a fold leaves uneven along it is evened out
+const LOOKS = 24 // places of a long edge at which it is asked how near a brush comes to it
 const TILE = 12_000 // triangles that one time of a picture is worth in a pattern of one's own,
 const DAB = 40_000 // and those under one place of its brush
 const KEEPS = 0.35 // of how wide a body is: what is larger than that is no detail of it
@@ -426,10 +428,16 @@ class Live {
     })
     const want = (a, b) => {
       const at = state.ground
-      const middle = [0, 1, 2].map((k) => (at[a * 3 + k] + at[b * 3 + k]) / 2)
+      const [i, j] = [a * 3, b * 3]
+      const far = Math.sqrt(square(at[i] - at[j], at[i + 1] - at[j + 1], at[i + 2] - at[j + 2]))
+      // A long one may pass right by the brush, and have its middle far from there.
+      const looks = Math.min(LOOKS, Math.max(1, Math.ceil((far * 2) / r)))
       let over = Infinity
-      for (const line of lines) over = Math.min(over, line(...middle) - r)
-      const steep = flat ? Math.max(1, farFrom(state.points, a, state.points.subarray(b * 3, b * 3 + 3)) / Math.max(farFrom(at, a, at.subarray(b * 3, b * 3 + 3)), 1e-12)) : 1
+      for (let n = 0; n < looks; n++) {
+        const t = (n + 0.5) / looks
+        for (const line of lines) over = Math.min(over, line(at[i] * (1 - t) + at[j] * t, at[i + 1] * (1 - t) + at[j + 1] * t, at[i + 2] * (1 - t) + at[j + 2] * t) - r)
+      }
+      const steep = flat ? Math.max(1, farFrom(state.points, a, state.points.subarray(j, j + 3)) / Math.max(far, 1e-12)) : 1
       return (fine + Math.max(0, over) * 0.6) * steep
     }
     const under = (i) => {
@@ -448,14 +456,23 @@ class Live {
     }
   }
 
+  // refit has the mesh be as fine as want says about some points, and answers which it has touched.
   refit(seeds, want, coarser, least = this.fine) {
+    return this.remade((skins) => fit(this.state, seeds, want, { least, coarser, most: LARGEST, skins }), least)
+  }
+
+  // walls builds what stands on it steeply of rows (walls.js). place puts a new point where it has to be.
+  walls(seeds, print, how) {
+    return this.remade((skins) => walled(this.state, seeds, print, { ...how, skins, most: LARGEST }), how.row)
+  }
+
+  remade(work, least) {
     const { state } = this
     if (!this.anew) {
       this.anew = true
       state.made.fill(0)
     }
-    const skins = [[() => state.points, () => state.normals], [() => this.layer('was'), () => this.layer('looks')]]
-    const { points, full } = fit(state, seeds, want, { least, coarser, most: LARGEST, skins })
+    const { points, full } = work([[() => state.points, () => state.normals], [() => this.layer('was'), () => this.layer('looks')]])
     if (full) throw new Error(`a detail of ${round5(least)} m makes more than ${LARGEST} faces of it: say a larger one`)
     state.turnAll(points)
     this.list = this.list.filter((i) => !state.gone[i])
@@ -808,7 +825,10 @@ class Live {
       for (const i of list) {
         const j = state.twin(axis, i)
         if (j === i) at[i * 3 + axis] = 0
-        else if (j >= 0 && at[i * 3 + axis] > at[j * 3 + axis]) for (let k = 0; k < 3; k++) at[j * 3 + k] = k === axis ? -at[i * 3 + k] : at[i * 3 + k]
+        if (j === i || j < 0) continue
+        // The brush may have come to one of them alone, by a hair at its rim.
+        const [from, to] = at[i * 3 + axis] > at[j * 3 + axis] ? [i, j] : [j, i]
+        for (let k = 0; k < 3; k++) at[to * 3 + k] = k === axis ? -at[from * 3 + k] : at[from * 3 + k]
       }
     }
   }
@@ -903,7 +923,7 @@ class Live {
 
   leave() {
     const { state } = this
-    for (const name of ['was', 'looks', 'most', 'sum', 'way', 'mask', 'stood', 'spots']) state.layers.delete(name)
+    for (const name of ['was', 'looks', 'most', 'sum', 'way', 'mask', 'stood', 'spots', 'fars', 'ways']) state.layers.delete(name)
     state.still = null
     state.twins = null
   }

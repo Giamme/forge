@@ -5,13 +5,18 @@
 //
 // With surface.twins, a list for each axis that says which point mirrors which, all is done on every side at once, so that
 // a body that is the same on both sides stays so to the last bit. No triangle then goes across the middle.
+import { looped } from './loops.js'
 import { FRESH, NEW } from './select.js'
 import { RAD, dot } from './vec.js'
 
 const LONG = 4 / 3 // of the length that is wanted: an edge longer than that is cut
 const SHORT = 1 / 2 // and one shorter than that is drawn together
 const SHARP = Math.cos(50 * RAD) // an edge that turns by more keeps its place
-const PASSES = 24
+const FLUSH = Math.cos(2.5 * RAD) // two faces that turn by less lie in one plane
+const NARROW = 0.5 // of its length: how wide a strip is on both sides of an edge that is spared,
+const SPARED = 1.3 // when it is no more than so many times as long as it may be
+const PASSES = 32
+const FLAT = 0.05 // of both: how large each of two faces is at the least, on the ground, once the edge between them is turned
 const STAYS = 0.005 // of its length: how far a surface may move where a long edge is turned
 
 // fit works round some points until each edge is about as long as want(a, b) says: 0 leaves an edge as it is, and least is
@@ -22,7 +27,9 @@ export function fit(surface, seeds, want, { least = 0, coarser = null, place = s
   const work = new Work(surface, place, skins)
   work.short = least * 2
   const all = new Set()
-  let list = seeds.filter((i) => !surface.gone[i])
+  for (const i of looped(work, seeds, want)) all.add(i)
+  work.open([...new Set([...seeds, ...all])], want, all)
+  let list = [...new Set([...seeds, ...all])].filter((i) => !surface.gone[i])
   for (let pass = 0; pass < PASSES; pass++) {
     for (const axis of work.axes) {
       const cut = work.seam(axis, list)
@@ -31,7 +38,7 @@ export function fit(surface, seeds, want, { least = 0, coarser = null, place = s
     }
     const long = work.edges(list, (a, b, far) => {
       if (far <= least * LONG) return 0
-      const to = want(a, b)
+      const to = want(a, b, far)
       return to > 0 && far > to * LONG ? far : 0
     })
     if (!long.length) break
@@ -66,6 +73,7 @@ export class Work {
   constructor(surface, place, skins) {
     this.on = surface
     this.place = place
+    this.holds = null // says whether an edge from a to b may be turned to go from y to z, where not all may
     this.skins = skins ?? [[() => surface.points, () => surface.normals]]
     this.done = 0
     this.short = 0
@@ -160,7 +168,8 @@ export class Work {
 
   // ---- cutting
 
-  split(a, b, touched) {
+  // split puts a point on an edge, a part t of the way from a to b.
+  split(a, b, touched, t = 0.5) {
     const { on } = this
     if (on.gone[a] || on.gone[b]) return
     const beside = (p, q) => [on.edgeAt(p, q), on.edgeAt(q, p)].filter((c) => c >= 0).map((c) => on.owner[c])
@@ -174,7 +183,7 @@ export class Work {
         const sides = beside(p, q)
         if (!sides.length) return -1
         for (const f of sides) if (on.sides[f] > 3) this.cutFace(f, touched)
-        return this.halve(p, q, touched)
+        return this.halve(p, q, touched, t)
       }),
     )
   }
@@ -190,6 +199,22 @@ export class Work {
     }
   }
 
+  // open cuts the large faces of many corners about some points: with short sides alone nobody would see that there is nothing in them.
+  open(list, want, touched) {
+    const { on } = this
+    const faces = new Set()
+    for (const i of list) if (!on.gone[i]) for (let c = on.head[i]; c >= 0; c = on.next[c]) if (on.sides[on.owner[c]] > 4) faces.add(on.owner[c])
+    for (const f of faces) {
+      const points = on.listOf(f).map((c) => on.corners[c])
+      const isLarge = points.some((a, n) => {
+        const b = points[(n + (points.length >> 1)) % points.length]
+        const far = Math.sqrt(far2(on.points, a, b))
+        return far > want(a, b, far) * LONG
+      })
+      if (isLarge) this.cutFace(f, touched)
+    }
+  }
+
   // cutRound cuts all faces round some points in triangles: only those can be drawn together.
   cutRound(points, touched) {
     const { on } = this
@@ -200,19 +225,20 @@ export class Work {
     }
   }
 
-  // halve cuts an edge between two triangles, or at a rim, in its middle.
-  halve(a, b, touched) {
+  // halve cuts an edge between two triangles, or at a rim, a part t of the way from a to b.
+  halve(a, b, touched, t = 0.5) {
     const { on } = this
     const sides = [on.edgeAt(a, b), on.edgeAt(b, a)]
-    const m = on.addPoint(a, b, 0.5)
+    const m = on.addPoint(a, b, t)
     on.rim[m] = sides.some((c) => c < 0) ? 1 : 0
-    this.curve(m, a, b, sides)
+    this.curve(m, a, b, sides, t)
     this.place(m)
     for (const c of sides) {
       if (c < 0) continue
       const [d, e] = [on.after(c), on.before(c)]
       const [y, z] = [on.corners[d], on.corners[e]]
-      const middle = on.uvs && [0, 1].map((k) => (on.uvs[c * 2 + k] + on.uvs[d * 2 + k]) / 2)
+      const far = c === sides[0] ? t : 1 - t
+      const middle = on.uvs && [0, 1].map((k) => on.uvs[c * 2 + k] * (1 - far) + on.uvs[d * 2 + k] * far)
       on.addFace([m, y, z], on.uvs && [middle, on.uvAt(d), on.uvAt(e)], on.owner[c])
       this.swap(d, m, middle)
       touched.add(z)
@@ -235,12 +261,13 @@ export class Work {
   // curve moves a new point from the middle of its edge to where the round skin goes that the normals of its ends tell of,
   // so that a coarse ball that is made finer does not stay a stone with flat sides. What is flat stays flat, up to a sharp
   // edge.
-  curve(m, a, b, sides) {
+  curve(m, a, b, sides, t = 0.5) {
     const { on } = this
     if (on.of.crease === 0 || sides[0] < 0 || sides[1] < 0) return
     const [f, g] = [on.owner[sides[0]], on.owner[sides[1]]]
     for (const [at, looks] of this.skins) {
       const [p, n] = [at(), looks()]
+      if (this.lies(p, a, b)) continue
       facing(on, f, p, ONE)
       facing(on, g, p, TWO)
       if (ONE[0] * TWO[0] + ONE[1] * TWO[1] + ONE[2] * TWO[2] < SHARP) continue
@@ -257,10 +284,24 @@ export class Work {
       for (let k = 0; k < 3; k++) MIDDLE[k] = ONE[k] + TWO[k]
       toUnit(MIDDLE)
       for (let k = 0; k < 3; k++) {
-        p[m * 3 + k] += (down * TWO[k] - up * ONE[k]) / 8
+        p[m * 3 + k] += ((down * TWO[k] - up * ONE[k]) * t * (1 - t)) / 2
         n[m * 3 + k] = MIDDLE[k]
       }
     }
+    if (this.skins.length < 2 || !this.lies(on.points, a, b)) return
+    for (let i = m * 3, end = i + 3, [[, own], [ground, looks]] = this.skins; i < end; i++) {
+      on.points[i] = ground()[i]
+      own()[i] = looks()[i]
+    }
+  }
+
+  // lies says whether an edge lies on the ground as it was, where these are not its points: what comes between its ends lies there too. A
+  // mesh that is just being made finer looks a little elsewhere at each of its points, and flat places would not stay flat.
+  lies(p, a, b) {
+    if (this.skins.length < 2 || p !== this.on.points) return false
+    const ground = this.skins[1][0]()
+    for (let k = 0; k < 3; k++) if (p[a * 3 + k] !== ground[a * 3 + k] || p[b * 3 + k] !== ground[b * 3 + k]) return false
+    return true
   }
 
   // lookOf writes the normal of a point into `out`, as faces that look one way have it: at a sharp edge that is of those alone that
@@ -341,7 +382,17 @@ export class Work {
     turnedTo(p, a, z, y, THREE)
     turnedTo(p, z, b, y, FOUR)
     if (dot(THREE, FOUR) < SHARP || dot(ONE, THREE) < 0.3 || dot(ONE, FOUR) < 0.3 || dot(TWO, THREE) < 0.3 || dot(TWO, FOUR) < 0.3) return 0
+    if (this.holds && !this.holds(a, b, y, z)) return 0
+    if (this.skins.length > 1 && !this.isWhole(this.skins[1][0](), a, b, y, z)) return 0
     return Math.min(-wide, 1e6)
+  }
+
+  // isWhole says whether the two faces at an edge from a to b would lie side by side on the ground too, were it turned to go from y to z.
+  // On a wall that stands on it steeply they may look well, and lie one over the other beneath.
+  isWhole(p, a, b, y, z) {
+    const both = turnedTo(p, a, b, y, ONE) + turnedTo(p, b, a, z, TWO)
+    const least = both * FLAT
+    return turnedTo(p, a, z, y, THREE) > least && turnedTo(p, z, b, y, FOUR) > least && dot(ONE, THREE) > 0 && dot(ONE, FOUR) > 0 && dot(TWO, THREE) > 0 && dot(TWO, FOUR) > 0
   }
 
   turn(a, b, touched) {
@@ -389,6 +440,19 @@ export class Work {
     facing(on, on.owner[c], on.points, ONE)
     facing(on, on.owner[d], on.points, TWO)
     return dot(ONE, TWO) < SHARP
+  }
+
+  // isNarrow says whether an edge goes the long way through a narrow strip that is flat: a hair longer than the sides of that, it would
+  // be cut where they are not.
+  isNarrow(a, b, far) {
+    const { on } = this
+    const [c, d] = [on.edgeAt(a, b), on.edgeAt(b, a)]
+    if (c < 0 || d < 0) return false
+    facing(on, on.owner[c], on.points, ONE)
+    facing(on, on.owner[d], on.points, TWO)
+    if (dot(ONE, TWO) < FLUSH) return false
+    const wide = (e) => turnedTo(on.points, a, b, on.corners[on.before(e)], ONE) / far
+    return Math.max(wide(c), wide(d)) < far * NARROW
   }
 
   // where is how far from a to b the point is that both become, or -1 when they have to stay two.

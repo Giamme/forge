@@ -24,12 +24,15 @@ export function unit(a, other = [0, 1, 0]) {
   return size > 1e-12 ? [a[0] / size, a[1] / size, a[2] / size] : other
 }
 
+const ALONG = 0.05 // of its length: how much of a way has to go along a surface to say which way that is
+
 // tangent is a way along a surface that looks to `look`, as near to another as can be. Of upwards it is the way to the back on
-// what looks up, as on a map that lies before one, and to the front on what looks down.
+// what looks up, as on a map that lies before one, and to the front on what looks down: also where that is a few degrees off, as a
+// hair more to one side would have a picture lie there the other way round else.
 export function tangent(way, look) {
   const on = (v) => sub(v, mul(look, dot(v, look)))
   const own = on(way)
-  return length(own) > length(way) * 1e-3 ? unit(own) : unit(on(Math.abs(look[2]) < 0.9 ? [0, 0, look[1] > 0 ? -1 : 1] : [1, 0, 0]))
+  return length(own) > length(way) * ALONG ? unit(own) : unit(on(Math.abs(look[2]) < 0.9 ? [0, 0, look[1] > 0 ? -1 : 1] : [1, 0, 0]))
 }
 
 // ---- in a plane ----------------------------------------------------------------------------------------------
