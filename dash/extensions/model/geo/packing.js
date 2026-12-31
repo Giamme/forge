@@ -1,5 +1,7 @@
 // packing.js: sets flat pieces side by side into one square, all in the size that they have to one another and a little
 // apart. Each is turned so that its box is small, and lies on those below it as near as its outline lets it.
+import { leftOf } from './vec.js'
+
 const COLUMNS = 320 // in which the outlines are told, across the square
 const TRIES = [0.86, 0.93, 1, 1.08, 1.17, 1.28] // widths of the square that are tried, against what would hold all if none were lost
 
@@ -84,7 +86,7 @@ function hullOf(uv, rims) {
     for (const p of list) {
       while (out.length > 1) {
         const [a, b] = [out.at(-2), out.at(-1)]
-        if ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) > 0) break
+        if (leftOf(a, b, p) > 0) break
         out.pop()
       }
       out.push(p)

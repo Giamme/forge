@@ -1,7 +1,7 @@
 // section.js: a body cut open by a plane, to look into it: what is left of its mesh, and the faces that the cut would have.
 // A plane is { at, way }: what lies on the side that `way` points to goes.
 import earcut from '../vendor/earcut.js'
-import { add, cross, distance, dot, mul, sub, unit } from './vec.js'
+import { add, areaWithin, cross, distance, dot, mul, sub, unit } from './vec.js'
 
 const sideOf = ({ at, way }, p) => dot(sub(p, at), way)
 
@@ -115,7 +115,7 @@ function filled(loops, { way }) {
   const flat = loops.map(({ points }) => {
     const list = points.filter((p, i) => distance(p, points[(i + 1) % points.length]) > 0)
     const own = list.map((p) => [dot(p, x), dot(p, y)])
-    return { list, own, size: own.reduce((sum, [u, v], i) => sum + u * own[(i + 1) % own.length][1] - own[(i + 1) % own.length][0] * v, 0) / 2 }
+    return { list, own, size: areaWithin(own) }
   }).filter(({ own, size }) => own.length > 2 && size) // prettier-ignore
   const outer = flat.filter(({ size }) => size > 0).map((one) => ({ ...one, holes: [] }))
   for (const hole of flat.filter(({ size }) => size < 0)) {

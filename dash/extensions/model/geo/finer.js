@@ -4,7 +4,7 @@ import { fit, kindsOf } from './fit.js'
 import { netOf } from './net.js'
 import { fresh } from './select.js'
 import { Surface } from './surface.js'
-import { RAD, cross, distance, dot, sub, unit } from './vec.js'
+import { RAD, cross, distance, distance2, dot, sub, unit } from './vec.js'
 
 // finer cuts some faces until none of their edges is longer than `edge`. One of four corners becomes rows of such, as many
 // each way as it needs; its neighbours get the new points in their edges. A body of triangles stays one.
@@ -206,8 +206,6 @@ export function quads(of, turn = 30) {
   })
   return carry(of, { points: of.points, faces, uvs }, faceOf)
 }
-
-const distance2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1])
 
 // together is the face that two triangles make: its points, which of the two each comes from, and which corner it is there.
 function together(one, two) {

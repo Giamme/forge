@@ -3,13 +3,12 @@
 import earcut from '../vendor/earcut.js'
 import { pointOf } from './body.js'
 import { lookOf, square } from './draft.js'
-import { cross, distance, dot, sub, unit } from './vec.js'
+import { areaWithin, cross, distance, dot, leftOf, sub, unit } from './vec.js'
 
 // crossesItself says whether an outline, seen from where it looks, has two sides that cross.
 export function crossesItself(places, look) {
   const [x, y] = square(look)
   const flat = places.map((p) => [dot(p, x), dot(p, y)])
-  const turn = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
   const n = flat.length
   if (dot(lookOf(places), look) <= 0) return true
   for (let i = 0; i < n; i++) {
@@ -18,7 +17,7 @@ export function crossesItself(places, look) {
       if (i === 0 && j === n - 1) continue
       const [c, d] = [flat[j], flat[(j + 1) % n]]
       if (Math.max(a[0], b[0]) < Math.min(c[0], d[0]) || Math.max(c[0], d[0]) < Math.min(a[0], b[0]) || Math.max(a[1], b[1]) < Math.min(c[1], d[1]) || Math.max(c[1], d[1]) < Math.min(a[1], b[1])) continue
-      if (turn(a, b, c) * turn(a, b, d) < 0 && turn(c, d, a) * turn(c, d, b) < 0) return true
+      if (leftOf(a, b, c) * leftOf(a, b, d) < 0 && leftOf(c, d, a) * leftOf(c, d, b) < 0) return true
     }
   }
   return false
@@ -32,7 +31,6 @@ export function spanOf(flat) {
   return [low, Math.max(high[0] - low[0], high[1] - low[1], 1e-9)]
 }
 
-const areaOf = (flat) => flat.reduce((sum, [x, y], i) => sum + x * flat[(i + 1) % flat.length][1] - flat[(i + 1) % flat.length][0] * y, 0) / 2
 const holds = (flat, [x, y]) => {
   let inside = false
   for (let i = 0, j = flat.length - 1; i < flat.length; j = i++) {
@@ -49,7 +47,7 @@ export function capped(points, lines, look) {
   const [x, y] = square(look)
   const all = lines.map((ids) => {
     const flat = ids.map((i) => [dot(pointOf(points, i), x), dot(pointOf(points, i), y)])
-    return { ids, flat, area: areaOf(flat) }
+    return { ids, flat, area: areaWithin(flat) }
   })
   const outer = all.filter(({ area }) => area > 0).sort((a, b) => a.area - b.area)
   const holes = new Map(outer.map((one) => [one, []]))

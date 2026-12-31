@@ -5,7 +5,7 @@ import { AROUND, BARE, Draft, NEW, below, fail, middleOf, outOf, partsOf, plain,
 import { netOf } from '../net.js'
 import { wayOf } from '../select.js'
 import { say } from '../told.js'
-import { add, boxOf, dot, mul, sub } from '../vec.js'
+import { add, boxOf, dot, mul, sub, tripleOf } from '../vec.js'
 import { NEAR, parted } from './cut.js'
 import { roomIn } from './pull.js'
 
@@ -167,8 +167,7 @@ function within(of, faces, p) {
     const face = of.faces[f]
     for (let i = 1; i < face.length - 1; i++) {
       const [a, b, c] = [face[0], face[i], face[i + 1]].map((n) => sub(pointOf(of.points, n), p))
-      const turns = (u, v) => way[0] * (u[1] * v[2] - u[2] * v[1]) + way[1] * (u[2] * v[0] - u[0] * v[2]) + way[2] * (u[0] * v[1] - u[1] * v[0])
-      const [x, y, z] = [turns(b, c), turns(c, a), turns(a, b)]
+      const [x, y, z] = [tripleOf(way, b, c), tripleOf(way, c, a), tripleOf(way, a, b)]
       if (!((x >= 0 && y >= 0 && z >= 0) || (x < 0 && y < 0 && z < 0))) continue
       const all = x + y + z
       if (all && dot(add(add(mul(a, x), mul(b, y)), mul(c, z)), way) / all > 0) inside = !inside

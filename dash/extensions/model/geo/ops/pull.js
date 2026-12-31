@@ -7,7 +7,7 @@ import { netOf } from '../net.js'
 import { through } from '../path.js'
 import { edgesOf, wayOf } from '../select.js'
 import { say } from '../told.js'
-import { RAD, add, cross, distance, dot, length, mul, spin, sub, turnAbout, turnBetween, turned, unit } from '../vec.js'
+import { RAD, add, cross, distance, dot, halfway, length, mul, spin, sub, turnAbout, turnBetween, turned, unit } from '../vec.js'
 
 // ---- the rows of walls ---------------------------------------------------------------------------------------
 
@@ -86,7 +86,7 @@ function pulled(draft, faces, { corners, bundles, around }, { rows, tip = false,
       const by = (distance(draft.at(la), draft.at(na)) + distance(draft.at(lb), draft.at(nb))) / 2
       const uv = pictures ? [[side, la], [(side + 1) % wide, lb], [(side + 1) % wide, nb], [side, na]].map(([i, p]) => pictures(f, i, draft.at(p))) : [flat(0, far), flat(1, far), flat(1, far + by), flat(0, far + by)]
       const ids = [la, lb, nb, na]
-      if (na === nb) walls.push([ids.slice(0, 3), [...uv[0], ...uv[1], ...half(uv[2], uv[3])], f])
+      if (na === nb) walls.push([ids.slice(0, 3), [...uv[0], ...uv[1], ...halfway(uv[2], uv[3])], f])
       else walls.push([ids, uv.flat(), f])
       far += by
       ;[la, lb] = [na, nb]
@@ -106,7 +106,6 @@ function pulled(draft, faces, { corners, bundles, around }, { rows, tip = false,
   }
 }
 
-const half = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
 const pairs = (uv) => Array.from({ length: uv.length / 2 }, (_, i) => [uv[i * 2], uv[i * 2 + 1]])
 
 // holdAlong has edges that were held between some faces, or around them, be held where those are now.
@@ -299,7 +298,7 @@ function pulledEdges(of, change) {
         const nb = rows[j][k]
         const by = (distance(draft.at(a), draft.at(na)) + distance(draft.at(b), draft.at(nb))) / 2
         const uv = [flat(1, gone), flat(0, gone), flat(0, gone + by), flat(1, gone + by)]
-        if (na === nb) draft.face([a, b, nb], [...uv[0], ...uv[1], ...half(uv[2], uv[3])], f, NEW | BARE)
+        if (na === nb) draft.face([a, b, nb], [...uv[0], ...uv[1], ...halfway(uv[2], uv[3])], f, NEW | BARE)
         else draft.face([a, b, nb, na], uv.flat(), f, NEW | BARE)
         gone += by
         ;[a, b] = [na, nb]

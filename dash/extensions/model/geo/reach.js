@@ -6,7 +6,7 @@ import { bodyIn, boxAround } from './build.js'
 import { Skin } from './near.js'
 import { farFrom, netOf } from './net.js'
 import { edgesOf, facesOf, pointsOf } from './select.js'
-import { NOTHING, RAD, SAME, STILL, add, aimed, boxCentre, boxJoin, boxSize, cross, determinant, distance, dot, inverse, isNothing, matrixOf, moved, mul, product, sub, unit } from './vec.js'
+import { NOTHING, RAD, SAME, STILL, add, aimed, boxCentre, boxJoin, boxSize, cross, determinant, distance, dot, inverse, isNothing, matrixOf, moved, mul, product, sub, tripleOf, unit } from './vec.js'
 
 const surfaces = new WeakMap()
 
@@ -346,7 +346,7 @@ export function massOf({ positions, index }, matrix = SAME) {
   let [volume, area, middle, skin] = [0, 0, [0, 0, 0], [0, 0, 0]]
   for (let i = 0; i < index.length; i += 3) {
     const [a, b, c] = [sub(corner(i), from), sub(corner(i + 1), from), sub(corner(i + 2), from)]
-    const part = (dot(a, cross(b, c)) / 6) * flip
+    const part = (tripleOf(a, b, c) / 6) * flip
     const size = Math.hypot(...cross(sub(b, a), sub(c, a))) / 2
     const sum = add(add(a, b), c)
     volume += part

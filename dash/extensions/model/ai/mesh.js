@@ -10,7 +10,7 @@ import { CHANGES } from '../geo/change.js'
 import { partsOf, rimsOf } from '../geo/draft.js'
 import { netOf } from '../geo/net.js'
 import { AROUND, NEW, facesOf } from '../geo/select.js'
-import { RAD, add, boxCentre, boxOf, boxSize, clamp, cross, dot, length, unit } from '../geo/vec.js'
+import { RAD, add, boxCentre, boxOf, boxSize, clamp, dot, length, tripleOf, unit } from '../geo/vec.js'
 import { START, fitting } from '../view/eye.js'
 import { frameOf, hasBody, intoBody, noBody, tunedOf } from './within.js'
 import { boxSay, clip, count, plain, point, sizeSay } from './words.js'
@@ -207,7 +207,7 @@ function holds(of) {
   let sum = 0
   for (const face of of.faces) {
     const a = pointOf(of.points, face[0])
-    for (let i = 1; i < face.length - 1; i++) sum += dot(a, cross(pointOf(of.points, face[i]), pointOf(of.points, face[i + 1]))) / 6
+    for (let i = 1; i < face.length - 1; i++) sum += tripleOf(a, pointOf(of.points, face[i]), pointOf(of.points, face[i + 1])) / 6
   }
   return sum
 }

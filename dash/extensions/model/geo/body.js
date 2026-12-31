@@ -17,7 +17,7 @@
 // { start, count, material } that are made of one material each, and for each corner the point of the body it came from,
 // and for each triangle its face.
 import earcut from '../vendor/earcut.js'
-import { RAD, boxOf, cross, distance, dot, length, sub, unit } from './vec.js'
+import { RAD, boxOf, cross, distance, dot, halfway, leftOf, length, sub, tripleOf, unit } from './vec.js'
 
 export const CREASE = 40
 
@@ -156,22 +156,21 @@ export function triangles(points, face, taken = null) {
 // are met in any case: of an outline that crosses itself the triangles do as well.
 const EARS = 400 // corners of an outline that it takes first: earcut is quicker with many, but may leave some out
 function ears(flat, taken) {
-  const turn = ([ax, ay], [bx, by], [cx, cy]) => (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
   const far = ([ax, ay], [bx, by]) => (bx - ax) ** 2 + (by - ay) ** 2
   const least = (Math.max(...flat.map(([x, y]) => x * x + y * y)) || 1) * 1e-12
   const left = flat.map((_, i) => i)
   const out = []
   const three = (k) => [left[(k + left.length - 1) % left.length], left[k], left[(k + 1) % left.length]]
-  const formed = (a, b, c) => turn(a, b, c) / (Math.max(far(a, b), far(b, c), far(c, a)) || 1)
+  const formed = (a, b, c) => leftOf(a, b, c) / (Math.max(far(a, b), far(b, c), far(c, a)) || 1)
   // How good an ear is at a place of what is left: its area against its longest side, or 0 where there is none.
   const worth = (k) => {
     const n = left.length
     const [i, j, l] = three(k)
     const [a, b, c] = [flat[i], flat[j], flat[l]]
-    if (turn(a, b, c) <= least || taken?.(i, l)) return 0
+    if (leftOf(a, b, c) <= least || taken?.(i, l)) return 0
     for (let m = 2; m < n - 1; m++) {
       const p = flat[left[(k + m) % n]]
-      if (turn(a, b, p) >= -least && turn(b, c, p) >= -least && turn(c, a, p) >= -least && p !== a && p !== b && p !== c) return 0
+      if (leftOf(a, b, p) >= -least && leftOf(b, c, p) >= -least && leftOf(c, a, p) >= -least && p !== a && p !== b && p !== c) return 0
     }
     return formed(a, b, c)
   }
@@ -694,8 +693,7 @@ export function subdivide(of) {
       faceOf.push(f)
       if (uv) {
         const at = (j) => [uv[j * 2], uv[j * 2 + 1]]
-        const half = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]
-        uvs.push([...at(i), ...half(at(i), at(after)), ...mid, ...half(at(before), at(i))])
+        uvs.push([...at(i), ...halfway(at(i), at(after)), ...mid, ...halfway(at(before), at(i))])
       }
     })
   })
@@ -746,7 +744,7 @@ export function volumeOf({ positions, index }) {
   let sum = 0
   for (let i = 0; i < index.length; i += 3) {
     const [a, b, c] = [index[i], index[i + 1], index[i + 2]].map((n) => pointOf(positions, n))
-    sum += dot(a, cross(b, c)) / 6
+    sum += tripleOf(a, b, c) / 6
   }
   return sum
 }

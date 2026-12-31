@@ -8,7 +8,7 @@ import { CHANGES } from '../geo/change.js'
 import { crossingOf, faultsOf, fineOf, layOf, looseOf, stretchedOf } from '../geo/faults.js'
 import { Skin, gapOf } from '../geo/near.js'
 import { SHAPES, shaped } from '../geo/shapes.js'
-import { add, boxSize, cross, determinant, dot, isNothing, length, moved, round, sub } from '../geo/vec.js'
+import { add, areaWithin, boxSize, cross, determinant, dot, isNothing, leftOf, length, moved, round, sub } from '../geo/vec.js'
 import { filled } from './fields.js'
 import { isBright, PLAIN } from './looks.js'
 import { find, kindOf, walk } from './scene.js'
@@ -382,27 +382,24 @@ function shared(one, two) {
     const all = corners.map((p) => [dot(p, u), dot(p, v)])
     return Array.from({ length: all.length / 3 }, (_, i) => {
       const [a, b, c] = all.slice(i * 3, i * 3 + 3)
-      return area([a, b, c]) < 0 ? [a, c, b] : [a, b, c]
+      return areaWithin([a, b, c]) < 0 ? [a, c, b] : [a, b, c]
     })
   }
   const [a, b] = [flat(one), flat(two)]
   let sum = 0
-  for (const first of a) for (const second of b) sum += Math.max(0, area(clipped(first, second)))
+  for (const first of a) for (const second of b) sum += Math.max(0, areaWithin(clipped(first, second)))
   return sum
 }
-
-const area = (p) => p.reduce((sum, [x, y], i) => sum + x * p[(i + 1) % p.length][1] - p[(i + 1) % p.length][0] * y, 0) / 2
 
 // clipped is what of a polygon lies in a triangle; both go round counter-clockwise.
 function clipped(polygon, triangle) {
   let out = polygon
   for (let i = 0; i < 3 && out.length; i++) {
-    const [[ax, ay], [bx, by]] = [triangle[i], triangle[(i + 1) % 3]]
-    const side = ([x, y]) => (bx - ax) * (y - ay) - (by - ay) * (x - ax)
+    const [from, to] = [triangle[i], triangle[(i + 1) % 3]]
     const next = []
     out.forEach((p, k) => {
       const q = out[(k + 1) % out.length]
-      const [a, b] = [side(p), side(q)]
+      const [a, b] = [leftOf(from, to, p), leftOf(from, to, q)]
       if (a >= 0) next.push(p)
       if ((a > 0 && b < 0) || (a < 0 && b > 0)) next.push([p[0] + ((q[0] - p[0]) * a) / (a - b), p[1] + ((q[1] - p[1]) * a) / (a - b)])
     })

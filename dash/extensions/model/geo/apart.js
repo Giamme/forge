@@ -1,6 +1,7 @@
 // apart.js: outlines that cross or touch one another, or themselves, made into outlines that do not: the edge of all that
 // they fill together, with what is filled at the left of each.
 import { signed, within } from './path.js'
+import { halfway, leftOf } from './vec.js'
 
 const FINE = 1e-7 // of the size of all of it: points nearer than that are one
 const BANDS = 64 // strips that the sides are sorted into, so that a line of sight meets only those in its own
@@ -59,7 +60,7 @@ function split(sides, points, at, near) {
     cuts.get(line.i).add(point)
   }
   // off is how far a point is from a side's line, on its left more than nothing; along is where on the side it is.
-  const off = ({ p, q, long }, [x, y]) => ((q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0])) / long
+  const off = ({ p, q, long }, place) => leftOf(p, q, place) / long
   const along = ({ p, q, long }, [x, y]) => ((q[0] - p[0]) * (x - p[0]) + (q[1] - p[1]) * (y - p[1])) / long ** 2
   const lies = (line, point) => {
     if (point === line.a || point === line.b || Math.abs(off(line, points[point])) > near) return false
@@ -120,7 +121,7 @@ function edges(sides, points, fills) {
     const [p, q] = [points[a], points[b]]
     const k = Math.abs(q[1] - p[1]) >= Math.abs(q[0] - p[0]) ? 0 : 1 // the way to look: across the side
     const o = 1 - k
-    const eye = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]
+    const eye = halfway(p, q)
     let beyond = 0
     for (const { from, to, times: count } of tables[k].bands[tables[k].band(eye[o])]) {
       if (from === p && to === q) continue
@@ -170,7 +171,7 @@ function straight(loop, points, near, stays) {
   loop.forEach((point, i) => {
     const [a, p, b] = [points[out.at(-1) ?? loop.at(-1)], points[point], points[loop[(i + 1) % loop.length]]]
     const long = Math.hypot(b[0] - a[0], b[1] - a[1])
-    const off = long && Math.abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / long
+    const off = long && Math.abs(leftOf(a, b, p)) / long
     if (stays(point) || !long || off > near || (p[0] - a[0]) * (b[0] - p[0]) + (p[1] - a[1]) * (b[1] - p[1]) < 0) out.push(point)
   })
   return out

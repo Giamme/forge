@@ -6,7 +6,7 @@ import { pointOf } from '../body.js'
 import { BARE, Draft, NEW, below, fail, fansOf, outOf, plain, someEdges, somePoints, unrolled, uvAt } from '../draft.js'
 import { netOf, other } from '../net.js'
 import { say } from '../told.js'
-import { RAD, add, clamp, cross, distance, dot, length, mul, sub, unit } from '../vec.js'
+import { RAD, add, clamp, cross, distance, dot, halfway, leftOf, length, mul, sub, unit } from '../vec.js'
 
 const BLUNT = 0.76 * Math.PI // the widest corner of a face whose other side a strip ends on
 const HARD = 3e-6 // how much two faces may turn that count as one flat one
@@ -380,17 +380,15 @@ function gridMade(n, steps, steep) {
   const looks = rim.map(([x, y]) => [x * Math.sin(steep ?? BOX), y * Math.sin(steep ?? BOX), Math.cos(steep ?? BOX)])
   const turn = dot(looks[0], looks[1])
   const weight = Math.sqrt((1 + turn) / 2)
-  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
-  const area = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
   const half = steps >> 1
   const line = Array.from({ length: half + 1 }, (_, k) => 2 * shareOf(Math.acos(weight), k / steps))
   return line.map((u, j) => line.map((v, k) => {
     if (!j || !k) return null
-    const [one, two] = [mid(rim[0], rim[1]), mid(rim[n - 1], rim[0])]
+    const [one, two] = [halfway(rim[0], rim[1]), halfway(rim[n - 1], rim[0])]
     const p = [0, 1].map((a) => (1 - u) * (1 - v) * rim[0][a] + u * (1 - v) * one[a] + (1 - u) * v * two[a])
     const raw = rim.map((at, c) => {
       const [before, after] = [rim[(c + n - 1) % n], rim[(c + 1) % n]]
-      return area(before, at, after) / (area(p, before, at) * area(p, at, after))
+      return leftOf(before, at, after) / (leftOf(p, before, at) * leftOf(p, at, after))
     })
     const all = raw.reduce((sum, s) => sum + s, 0)
     const shares = raw.map((s) => s / all)
