@@ -29,6 +29,17 @@ function farthest(form) {
   return Math.sqrt(most)
 }
 
+// looseSay tells of the parts of a sculpt that are not in the form of its light body, by what the change `lighter` told of it, in as many
+// sentences. got is what bakedFrom gave, null where nothing was baked; size how much larger the body is in the scene than by itself.
+export function looseSay({ loose, apart = [] }, got, size) {
+  if (!loose) return []
+  const long = Math.max(...apart.map((box) => Math.hypot(...[0, 1, 2].map((k) => box[3 + k] - box[k])))) * size * 1000
+  const lost = got?.unseen?.length ?? 0
+  const [parts, is, them] = loose === 1 ? ['1 loose part', 'is', 'it'] : [`${loose} loose parts`, 'are', 'them']
+  const pictured = !got ? `: bake puts ${them} into its bumps` : lost === loose ? ', nor in its pictures' : lost ? `, and all but ${lost} are whole in its pictures` : `, but whole in its pictures`
+  return [`${parts} up to ${Number(long.toPrecision(3))} mm long ${is} not in its form${pictured}. loose says from which length on parts are form: 0 has all of ${them} in it.`]
+}
+
 const HALF = 0.5 // of how far a sculpt goes in a form: where its light body goes no further, the form is finer than its faces
 
 // formsSay tells which forms of a sculpt a light body goes along with, and which it could not take, in as many sentences.

@@ -10,7 +10,7 @@ import { forGame, highsIn } from '../doc/pair.js'
 import { wayOf } from '../geo/select.js'
 import { boxCentre, boxSize, cross, dot, inverse, isNothing, moved, sub, unit } from '../geo/vec.js'
 import { looksOf } from '../out/glb.js'
-import { bakedFrom, wornOf } from '../out/onto.js'
+import { apartIn, bakedFrom, wornOf } from '../out/onto.js'
 import { PRESETS, bakedOn, dressedIn, texturesFor } from '../out/textures.js'
 import { Sheet, bodiesOf } from '../paint/coats.js'
 import { PAINTED, PAINTS, readPaint } from '../paint/fields.js'
@@ -24,7 +24,7 @@ import { Eye, START } from '../view/eye.js'
 import { picturesOf } from '../view/pictures.js'
 import { frozenIn } from './frozen.js'
 import { frameOf, intoBody } from './within.js'
-import { clip, count, listed, lookSay, plain, turnsSay } from './words.js'
+import { clip, count, listed, lookSay, plain, point, turnsSay } from './words.js'
 
 const { at, pathOf, put, rowsOf, saidOf } = stack
 
@@ -201,7 +201,7 @@ export function paintKit({ seen, taken, blind, tell }) {
     const { folder, name } = doc
     const all = highsIn(doc.scene)
     const heavy = high ? [] : (names ?? []).filter((one) => all.has(one))
-    if (heavy.length) throw new Error(`${listed(heavy)} ${heavy.length === 1 ? 'is' : 'are'} high-poly, to bake from and not for the game: light makes the version for it, and high true takes ${heavy.length === 1 ? 'it' : 'them'} as ${heavy.length === 1 ? 'it is' : 'they are'}`)
+    if (heavy.length) throw new Error(`${listed(heavy)} ${heavy.length === 1 ? 'is' : 'are'} high-poly, to bake from and not for the game: light makes the version for it, and export with for and high true takes ${heavy.length === 1 ? 'it' : 'them'} as ${heavy.length === 1 ? 'it is' : 'they are'}`)
     const { scene, left, back } = forGame(doc.scene, { high })
     await bench.seen(scene)
     const pictures = await picturesOf(scene, (one) => bench.library.bytes(one))
@@ -212,7 +212,7 @@ export function paintKit({ seen, taken, blind, tell }) {
     const written = files.map((one) => [`${to}/${one.name}`, one.bytes])
     await bench.act((on, by) => acts.put(on, written, by, `Textures of ${name} for ${label}`, onto))
     bench.tell(`Textures of ${name} for ${label}`, { path: folder })
-    return [`For ${label}, in ${to}/, and ${name} itself stays as it is:`, ...files.map((one) => `- ${one.name}, ${sized(one.bytes.length)}${one.object ? `, of ${one.object}` : ''}: ${one.about}`), use, ...notes, ...gameSay(left, back)]
+    return [`For ${label}, in ${to}/, and ${name} itself stays as it is:`, ...files.map((one) => `- ${one.name}, ${one.across ? `${one.across} by ${one.across}, ` : ''}${sized(one.bytes.length)}${one.object ? `, of ${one.object}` : ''}: ${one.about}`), use, ...notes, ...gameSay(left, back)]
   }
 
   return { near, sample, tellNear, finds, whereNot, sizesSay, wearing, must, recipe, given }
@@ -390,16 +390,19 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
 
 // gameSay tells what of a model is not in what was written for a game, and what is though it does not show (doc/pair.js).
 export const gameSay = (left, back) => [
-  ...(left.length ? [`Left out, as ${left.length === 1 ? 'it is' : 'they are'} high-poly: ${listed(left)}. high true takes ${left.length === 1 ? 'it' : 'them'} along.`] : []),
+  ...(left.length ? [`Left out, as ${left.length === 1 ? 'it is' : 'they are'} high-poly: ${listed(left)}. export with high true takes ${left.length === 1 ? 'it' : 'them'} along.`] : []),
   ...(back.length ? [`${listed(back)} ${back.length === 1 ? 'is' : 'are'} in it though hidden just now, as the light version of what shows.`] : []),
 ]
 
 // bakedSay tells of the pictures that were made for a body (out/onto.js).
-export function bakedSay(name, from, { files, look: { baked }, across, missed, unwrapped, several }) {
+export function bakedSay(name, from, { files, look: { baked }, across, missed, unseen = [], unwrapped, several, body }) {
+  const apart = apartIn(body.made)
+  const middles = unseen.slice(0, 4).map((i) => point([0, 1, 2].map((k) => (apart[i][k] + apart[i][3 + k]) / 2)))
   return [
     `${files.length === 1 ? 'A picture' : `${files.length} pictures`} of ${across} by ${across}: ${files.map(([path, bytes]) => `${path} (${sized(bytes.length)})`).join(', ')}.${baked.rough ? ' That of its surface has occlusion in red, roughness in green and metalness in blue, as games take it.' : ''}`,
     ...(unwrapped ? [`${name} got places for a picture, by an unwrap as its last change: what you do to its faces after that takes a new bake.`] : []),
     ...(missed > 0.02 ? [`${percent(missed)} of ${name} has nothing of ${listed(from)} before it, and takes what is nearest: reach says how far to look.`] : []),
+    ...(unseen.length ? [`${count(unseen.length, 'part')} of ${listed(from)} that ${unseen.length === 1 ? 'is' : 'are'} not in the form of ${name} ${unseen.length === 1 ? 'is' : 'are'} in no picture either, such as at ${listed(middles)} in its own place: what lies inside of something, hangs in the air beside it or is smaller than a dot of the picture does not come onto it.`] : []),
     ...(several ? ['Its materials shine in several ways: varnish, sheen and glass are now those of the first for all of it.'] : []),
   ]
 }

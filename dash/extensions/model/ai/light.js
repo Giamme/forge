@@ -1,31 +1,47 @@
 // light.js: the tool that makes the light version of a high-poly body in one go, or makes it anew (out/lightened.js).
 import { hiding, withLight } from '../doc/pair.js'
 import { find } from '../doc/scene.js'
-import { boxSize } from '../geo/vec.js'
-import { formsSay, lightened, toldOf } from '../out/lightened.js'
+import { localOf } from '../geo/build.js'
+import { CHANGES } from '../geo/change.js'
+import { boxSize, product } from '../geo/vec.js'
+import { formsSay, lightened, looseSay, toldOf } from '../out/lightened.js'
 import { bakedSay } from './paint.js'
+import { framed, tunedOf } from './within.js'
 import { count, listed, plain, point } from './words.js'
 
 const HOW = { fewer: 'faces were taken from the sculpt itself, which keeps its edges', soft: 'what is finer than its faces was left out of its form, and is in the bumps', even: 'an even mesh of four-cornered faces' }
 
-// formSay tells how a light body came out. size is how much larger it is in the scene than in its own place.
-function formSay(name, high, made, size) {
-  const triangles = count(made.mesh.index.length / 3, 'triangle')
+const FAR = 0.02 // of how long a light body is: further from the sculpt it has hardly its form any more
+
+// formSay tells how a light body came out. size is how much larger one of it is in the scene than in its own place, and got what bakedFrom
+// gave, null where nothing was baked.
+function formSay(name, high, { made, size, got, triangles }) {
+  const has = made.mesh.index.length / 3
   const told = toldOf(made)
-  if (!told) return `${name} has ${triangles}.`
+  if (!told) return [`${name} has ${count(has, 'triangle')}.`]
   const mm = (n) => `${plain(n * size * 1000)} mm`
-  return `${name} has ${triangles} for the ${told.of} of ${high}: ${HOW[told.how]} (${told.how}). It lies ${mm(told.off)} from the sculpt in the mean${told.at ? `, and ${mm(told.most)} at most, at ${point(told.at)} in its own place` : ''}. ${told.loose ? `${count(told.loose, 'loose part')} no longer than a face of it ${told.loose === 1 ? 'is' : 'are'} not in its form, only in its bumps: loose says from which length on. ` : ''}On its picture it is of ${count(told.islands, 'piece')}.`
+  const isFar = told.off > Math.max(...boxSize(made.box)) * FAR
+  return [
+    `${name} has ${count(has, 'triangle')} for the ${told.of} of ${high}: ${HOW[told.how]} (${told.how}). It lies ${mm(told.off)} from the sculpt in the mean${told.at ? `, and ${mm(told.most)} at most, at ${point(told.at)} in its own place` : ''}. On its picture it is of ${count(told.islands, 'piece')}.`,
+    ...(told.least ? [`That is more than the ${triangles} it was asked for: with fewer the parts of ${high} fall apart. ${told.how === 'soft' ? '' : 'how soft makes one skin of all of them, and '}a larger loose leaves more of them out of the form.`] : []),
+    ...(isFar ? [`So far off it has lost the form of ${high}: more triangles bring that back, and a plain thing is better built by hand of a few faces, with looksOf ["${high}"], and baked.`] : []),
+    ...looseSay(told, got, size),
+  ]
 }
 
 export const lightTools = ({ desk, known, nothing, tell }, { must, given }) => ({
-  light({ model, object, triangles, name, how, flow, bake, size, occlusion, reach, for: whom, look = true }, call) {
+  light({ model, object, triangles, name, how, flow, loose, places = 'scene', bake, size, occlusion, reach, for: whom, look = true }, call) {
     return desk.on(call, async (bench) => {
       if (how && flow) throw new Error('how and flow are two ways to make it: say one of them')
+      if (loose !== undefined && (flow || how === 'even')) throw new Error('loose is for how fewer and soft: leave it out')
       if (bake === false && [size, occlusion, reach, whom].some((one) => one !== undefined)) throw new Error('size, occlusion, reach and for are about the pictures: leave out bake, or those')
       const doc = await bench.doc(model)
       const [high] = known(doc.scene, [object])
-      const want = { triangles, name, how, flow, bake, size, occlusion, reach }
-      const { name: own, isNew } = withLight(doc.scene, high, want)
+      const asked = { triangles, name, how, bake, size, occlusion, reach }
+      const { name: own, isNew } = withLight(doc.scene, high, asked)
+      // Lines and lengths are told in the scene, and kept in the place of the light body: where its sculpt stands, when it is new.
+      const frame = frameIn(bench.space(doc), isNew ? high : own)
+      const want = { ...asked, ...(flow ? { flow: tunedOf(CHANGES.flow.fields, {}, flow, places === 'body' ? null : frame, 'flow') } : {}), ...(loose === undefined ? {} : { loose: places === 'body' ? loose : loose / frame.size }) }
       const files = []
       let got = null
       let forms = []
@@ -45,11 +61,11 @@ export const lightTools = ({ desk, known, nothing, tell }, { must, given }) => (
       await bench.seen(scene)
       const { object: light } = find(scene, own)
       const made = bench.builder.of(light, scene)
-      const larger = Math.max(...boxSize(bench.space(doc).around([own]))) / Math.max(...boxSize(made.box))
+      const its = got && files.length ? bakedSay(own, light.looksOf, got) : []
       const head = [
         `${own} is the light version of ${listed(light.looksOf)} now: it stands in the same place, and ${light.looksOf.length === 1 ? 'that one is' : 'those are'} hidden and marked as high-poly.`,
-        formSay(own, high, made, larger),
-        ...(got ? (files.length ? [`It is made of ${light.material}. ${bakedSay(own, light.looksOf, got)[0]}`, ...bakedSay(own, light.looksOf, got).slice(1)] : [`Nothing was put on a picture: ${high} is smooth, and of one colour.`]) : [`Nothing was baked: bake ${own} does it.`]),
+        ...formSay(own, high, { made, size: frame.size, got, triangles: light.budget }),
+        ...(got ? (its.length ? [`It is made of ${light.material}. ${its[0]}`, ...its.slice(1)] : [`Nothing was put on a picture: ${high} is smooth, and of one colour.`]) : [`Nothing was baked: bake ${own} does it.`]),
         `When ${high} is another, bake ${own} brings its looks up to it; light with other numbers makes it anew.`,
         ...formsSay(own, high, forms),
         ...(whom ? ['', ...(await given(bench, doc, [own], { whom, size, occlusion, onto: done.step }))] : []),
@@ -61,6 +77,12 @@ export const lightTools = ({ desk, known, nothing, tell }, { must, given }) => (
     })
   },
 })
+
+// frameIn is how one of an object lies in the scene (within.js), also where it is a group, or hidden.
+function frameIn(space, name) {
+  const { object, path } = find(space.scene, name)
+  return framed(product(space.base(path), localOf(object)), name)
+}
 
 // shotsOf are the pictures of a sculpt, of its light body, and of the edges of that over the sculpt, all from one side, in a scene
 // that has both.

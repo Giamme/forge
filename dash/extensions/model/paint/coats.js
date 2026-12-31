@@ -358,6 +358,13 @@ export class Coats {
     return out
   }
 
+  // widest is how many dots wide the largest picture is that a body wears once all over, as after a bake, 0 where it has none.
+  async widest(object, made, over, scene) {
+    const coats = looksOf(scene, object, made, over).map(({ look }) => coatOf(look, filled(MATERIAL, look), [])).filter(({ under }) => under.maps && under.repeat.every((n) => n === 1))
+    const read = await this.pictures(coats.map((coat) => ({ coat })))
+    return Object.values(read).reduce((most, { width, height }) => Math.max(most, width, height), 0)
+  }
+
   picture(name, from) {
     if (!this.read.has(name)) {
       const reading = Promise.resolve(typeof from === 'string' ? this.bytesOf(from).then((bytes) => ({ bytes })) : from).then((file) => readPicture(file)).catch((error) => {

@@ -492,7 +492,7 @@ describe('export', () => {
   it('leaves high-poly bodies out of all that is for a game and says so, and takes them along when asked', async () => {
     const { call, bytes, has } = desk([{ ...SMALL, high: true, hidden: true }, { name: 'Rock', shape: 'icosphere', radius: 0.5, detail: 1, looksOf: ['Rock high'], position: ROCK.position, material: 'Stone' }])
     const names = async () => opened(await bytes('models/box/box.glb')).nodes.map(({ name }) => name).filter(Boolean)
-    const out = 'Left out, as it is high-poly: Rock high. high true takes it along.'
+    const out = 'Left out, as it is high-poly: Rock high. export with high true takes it along.'
     expect(await call('export', {})).toContain(out)
     expect(await names()).toEqual(['Rock'])
     expect(await call('export', { high: true })).not.toContain('Left out')
