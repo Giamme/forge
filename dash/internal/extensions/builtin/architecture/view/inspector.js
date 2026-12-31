@@ -7,13 +7,17 @@ import { aboutOf, KINDS, labelOf, packOf, plainLabel, refOf, titleOf } from '../
 import { brokenRules, layerOf, ruleWords } from '../map/rules.js'
 import { languagesOf, OFFERS } from '../map/sorts.js'
 import { wayBetween } from '../map/ways.js'
+import { barest, percent, rangeWords, shareOf } from '../map/covered.js'
 import { baseOf, dirOf } from '../read/resolve.js'
 import { groupPane, pairs } from './group.js'
+import { membersOf, whoseOf } from './members.js'
 import { pictureOf } from './pictures.js'
 import { reached, reachKey } from './reached.js'
+import { specified, specsChanged } from './specs.js'
 import { absent, atStop, overTime } from './story.js'
 import { followKey, insideList, thingPane } from './thing.js'
-import { address, broken, evidence, linesOf, mendKey, number, partKey, plural, sentence, shares, sizes, talkKey, unreadOf } from './words.js'
+import { runsIn } from '../read/coverage.js'
+import { address, ago, broken, evidence, linesOf, mendKey, number, partKey, plural, sentence, shares, sizes, talkKey, unreadOf } from './words.js'
 
 const FEW = 8
 const PICTURE = /\.(?:png|jpe?g|gif|webp|avif|svg|ico)$/i
@@ -36,7 +40,9 @@ export class Inspector {
     // On the way through a flow the function one stands at.
     const step = studio.openStep && studio.atlas.at(studio.openStep.to)
     const { shown, away } = studio.film
-    render(html`<div class="fd-scroll inspect">${road ? this.road(road) : picked.length > 1 ? this.several(picked) : picked.length && picked[0] !== '' ? this.part(picked[0]) : step ? this.part(step) : shown ? (away ? absent(this, away) : atStop(this)) : studio.compare ? this.comparison() : this.project()}</div>`, this.el)
+    const { talks } = studio
+    if (talks.on && !talks.strayed) return render(talks.pane(), this.el)
+    render(html`${talks.on ? talks.bar() : nothing}<div class="fd-scroll inspect">${road ? this.road(road) : picked.length > 1 ? this.several(picked) : picked.length && picked[0] !== '' ? this.part(picked[0]) : step ? this.part(step) : shown ? (away ? absent(this, away) : atStop(this)) : studio.compare ? this.comparison() : this.project()}</div>`, this.el)
     return undefined
   }
 
@@ -82,7 +88,7 @@ export class Inspector {
       </header>
       <div class="pad">
         ${this.words(about, ['parts', key, 'about'], { said: said.about, name: 'What it is for', ask: `What is \`${id}\` for? Read it, then name and describe it on the map.` })}
-        <p class="facts">${pack && pack !== labelOf(atlas, id) ? html`<span><fd-icon name="package" size="13"></fd-icon>${pack}</span>` : nothing}${file ? nothing : html`<span>${plural(part.files, 'file')}</span>`}${lines ? html`<span>${lines}</span>` : nothing}${turns ? html`<span title=${`Of the last ${history.commits} commits`}>changed ${turns === 1 ? 'once' : `${number(turns)} times`}</span>` : nothing}</p>
+        <p class="facts">${pack && pack !== labelOf(atlas, id) ? html`<span><fd-icon name="package" size="13"></fd-icon>${pack}</span>` : nothing}${file ? nothing : html`<span>${plural(part.files, 'file')}</span>`}${lines ? html`<span>${lines}</span>` : nothing}${turns ? html`<span title=${`Of the last ${history.commits} commits`}>changed ${turns === 1 ? 'once' : `${number(turns)} times`}</span>` : nothing}${this.covers(id)}</p>
         ${this.languages(part)}
         ${unreadOf(studio, id)}
         ${compare ? this.counts(part) : nothing}
@@ -96,11 +102,56 @@ export class Inspector {
       ${compare && (part.was || part.changed) ? this.changes(id) : nothing}
       ${inner.length ? this.section('In it', html`<div class="tos">${this.some(`in ${id}`, inner, (row) => row, 14)}</div>`, { count: studio.inside(id).length }) : nothing}
       ${file ? reached(this, studio.felts.get(id)) : nothing}
+      ${this.bare(id)}
+      ${specified(this, id)}
       ${this.uses(id, 'from', 'Uses')}
       ${this.uses(id, 'to', 'Used by')}
       ${offers.map(({ title, list }) => this.section(title, html`<ul class="proof short">${this.some(`${title} ${id}`, list, (one) => html`<li ?data-long=${one.text.length > 25}><button type="button" class=${one.kind === 'page' ? 'line words' : 'line'} title=${one.text} @click=${() => studio.attempt(() => studio.into(one.path, { line: one.line }))}>${one.text}</button><small title=${`${one.path}:${one.line}`}>${file ? '' : baseOf(one.path)}:${one.line}</small>${followKey(studio, one)}</li>`, 10)}</ul>`, { count: list.length, open: list.length < 30 }))}
       ${findings.length ? this.section('Worth a look', html`<ul class="proof">${this.some(`findings ${id}`, findings, (one) => html`<li><button type="button" class="line words" @click=${() => { studio.set({ tab: 'health' }); studio.pickFinding(one.id) }}>${sentence(studio, one.say)}</button></li>`, 5)}</ul>`, { count: findings.length }) : nothing}
       ${file ? this.friends(id) : nothing}`
+  }
+
+  // covers says how much of a part the tests ran, by the reports there are.
+  covers(id) {
+    const { studio } = this
+    const own = shareOf(studio.atlas, studio.ran, id)
+    if (!own?.known && !own?.stale) return nothing
+    const words = own.known ? `tests ran ${percent(own)}%` : 'changed since the tests ran'
+    const tip = [own.known ? `${number(own.covered)} of ${plural(own.total, 'line')}` : '', own.files > 1 ? `in ${number(own.known)} of ${plural(own.files, 'file')}` : '', own.stale && own.files > 1 ? `${number(own.stale)} changed since the report` : ''].filter(Boolean).join(', ')
+    return html`<span title=${tip}>${words}</span>`
+  }
+  // bare lists where the most of a part was not run: of a file the lines themselves.
+  bare(id) {
+    const { studio } = this
+    const { ran, atlas, compare, film } = studio
+    if (!ran || compare || film.on) return nothing
+    if (atlas.get(id).kind === 'file') {
+      const lines = [...(ran.files.get(id)?.lines ?? [])].filter(([, did]) => !did).map(([line]) => line)
+      return lines.length ? this.section('No test ran', this.lines(id, runsIn(lines)), { count: lines.length }) : nothing
+    }
+    const all = barest(atlas, ran, id)
+    return all.length ? this.section('Least run by tests', html`${this.some(`bare ${id}`, all, (one) => partKey(studio, one.id, { note: `${plural(one.missed, 'line')} of ${number(one.total)}`, weight: one.missed, most: all[0].missed }), 6)}${this.reports()}`) : nothing
+  }
+  lines(path, runs) {
+    return html`<ul class="proof">${this.some(`runs ${path}`, runs, ([from, to]) => html`<li><button type="button" class="line" @click=${() => this.studio.peek({ path, line: from })}><span>${from === to ? `Line ${from}` : `Lines ${from} to ${to}`}</span></button></li>`, 8)}</ul>`
+  }
+  // notRun are the lines that a comparison brings and no test ran.
+  notRun() {
+    const { studio } = this
+    const { bare } = studio.compare
+    if (!bare) return nothing
+    const { files, lines, told, unknown } = bare
+    return this.section(
+      'Changed, and no test ran it',
+      html`${files.length ? html`<ul class="proof">${this.some('not run', files, ({ path, runs }) => html`<li><button type="button" class="line" title=${path} @click=${() => studio.peek({ path, line: runs[0][0], side: 'after' })}><span>${baseOf(path)}</span></button><small>${rangeWords(runs, 4)}</small></li>`, 8)}</ul>` : html`<p class="fd-caption">${told ? `The tests ran all ${plural(told, 'changed line')} that ${told === 1 ? 'does' : 'do'} something.` : 'The reports tell of none of the changed lines.'}</p>`}
+        ${unknown.length ? html`<p class="fd-caption" title=${unknown.join('\n')}>${plural(unknown.length, 'changed file')} ${unknown.length === 1 ? 'is' : 'are'} in no report, or changed after the tests ran.</p>` : nothing}`,
+      { count: lines },
+    )
+  }
+  // reports says by what all this is told.
+  reports() {
+    const { reports, stale, large } = this.studio.ran
+    return html`<p class="fd-caption">By ${reports.slice(0, 3).map(({ path }) => path).join(', ')}${reports.length > 3 ? ` and ${reports.length - 3} more` : ''}, first seen ${ago(Math.min(...reports.map(({ seen }) => seen)) / 1000)}.${stale.size ? ` ${plural(stale.size, 'file')} changed since and ${stale.size === 1 ? 'is' : 'are'} not counted.` : ''}${large.length ? ` ${large.join(', ')} is too large to read: write lcov beside it.` : ''}</p>`
   }
 
   // words is the text that says what something is for: written here, or read from a README until somebody does.
@@ -167,7 +218,7 @@ export class Inspector {
     const { root, unmapped } = studio.atlas
     return html`
       <header class="who"><span class="picture"><fd-icon name="git-compare" size="18"></fd-icon></span><b class="name">What it reaches</b><small class="where words">${root.changed ? html`${plural(root.changed, 'file')} ${sizes(root)}` : unmapped.length ? 'nothing on the map' : 'no file'}</small></header>
-      ${root.changed ? html`${reached(this, studio.felts.get(''))}${this.section('Changed', this.touched(''), { count: root.changed })}` : unmapped.length ? nothing : html`<div class="pad"><p class="fd-caption">The two versions hold the same code.</p></div>`}
+      ${root.changed ? html`${reached(this, studio.felts.get(''))}${this.notRun()}${specsChanged(this)}${this.section('Changed', this.touched(''), { count: root.changed })}` : unmapped.length ? nothing : html`<div class="pad"><p class="fd-caption">The two versions hold the same code.</p></div>`}
       ${unmapped.length ? this.section('Not on the map', this.some('unmapped', unmapped, (one) => this.plain(one)), { count: unmapped.length, open: !root.changed }) : nothing}`
   }
   // plain is a file that has no place on the map, as a key that opens it.
@@ -315,6 +366,7 @@ export class Inspector {
         ${only ? html`<p class="ruled"><fd-icon name="shield-check" size="14"></fd-icon><span>${sentence(studio, ruleWords(atlas, only))}</span></p>` : nothing}
         ${!only && users.length && !readOnly ? html`<div class="keys"><button type="button" class="fd-key" data-size="small" @click=${() => studio.only(users[0].part, id)}><fd-icon name="shield-check" size="13"></fd-icon>Only ${titleOf(atlas, users[0].part)} may use it</button></div>` : nothing}
       </div>
+      ${whoseOf(studio, id)}
       ${this.uses(id, 'to', 'Used by')}
       ${this.section('Where', evidence(studio, one.at.map((at) => ({ ...at, side: one.was === 'gone' ? 'before' : 'after' }))), { count: one.at.length })}`
   }
@@ -352,13 +404,16 @@ export class Inspector {
     const { root } = atlas
     const systems = atlas.outside().filter((one) => one.sort !== 'package')
     const used = root.parts.length > 1 ? this.mostUsed() : []
+    const { system } = studio
     const bare = !desk.book.there
     const lines = linesOf(studio, root)
     return html`
-      <header class="who"><span class="picture"><fd-icon name="boxes" size="18"></fd-icon></span><b class="name">${studio.project.name}</b><small class="where">${broken(studio.project.root)}</small></header>
+      <header class="who"><span class="picture"><fd-icon name=${system ? 'network' : 'boxes'} size="18"></fd-icon></span>${system
+        ? html`${studio.fields.field({ of: 'title', label: 'The system’s name', kind: 'name', text: studio.title, needed: true, readOnly, keep: (said) => studio.say('Name the system', [[['title'], said]]) })}<small class="where">${broken(`${desk.home.name}/docs/architecture/system.json`)}</small>`
+        : html`<b class="name">${studio.project.name}</b><small class="where">${broken(studio.project.root)}</small>`}</header>
       <div class="pad">
-        ${this.words(aboutOf(atlas, ''), ['about'], { said: book.about || undefined, name: 'What the project is' })}
-        <p class="facts"><span>${plural(root.files, 'file')}</span>${lines ? html`<span>${lines}</span>` : nothing}</p>
+        ${this.words(aboutOf(atlas, ''), ['about'], { said: book.about || undefined, name: system ? 'What the system is' : 'What the project is' })}
+        <p class="facts"><span>${plural(root.files, 'file')}</span>${lines ? html`<span>${lines}</span>` : nothing}${this.covers('')}</p>
         ${this.languages(root)}
         ${studio.state?.away
           ? unreadOf(studio, '', `This clone left ${root.unread < root.files ? 'the others' : 'them'} on its server: git fetches them where you look closer.`)
@@ -371,9 +426,11 @@ export class Inspector {
               ${talkKey(studio, 'Write the map', 'Read this project and write its map: name the main parts, say what each is for in a sentence, put them in layers, and note the rules the code already follows.', { variant: 'primary' })}</div>`
           : nothing}
       </div>
-      ${desk.book.broken ? html`<p class="ruled pad"><fd-icon name="warning" size="14"></fd-icon><span>docs/architecture/map.json can’t be read: ${desk.book.broken}. The map shows what it held before.</span></p>` : nothing}
+      ${desk.book.broken ? html`<p class="ruled pad"><fd-icon name="warning" size="14"></fd-icon><span>docs/architecture/${desk.book.file} can’t be read: ${desk.book.broken}. The map shows what it held before.</span></p>` : nothing}
+      ${system ? this.section('Repositories', membersOf(studio), { count: desk.members.length }) : nothing}
       ${this.layers()}
       ${this.rules()}
+      ${this.bare('')}
       ${systems.length ? this.section('Talks to', html`${this.some('systems', systems, (one) => partKey(studio, one.id, { note: plural(new Set(one.at.map(({ path }) => path)).size, 'file') }), 10)}`, { count: systems.length }) : nothing}
       ${used.length ? this.section('Most used', html`${used.map((one) => partKey(studio, one.id, { note: `by ${one.count}`, weight: one.count, most: used[0].count }))}`) : nothing}`
   }

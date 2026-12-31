@@ -7,13 +7,17 @@ import { doorOfThing, doorsOf } from '../map/found.js'
 import { findingsOf } from '../map/health.js'
 import { titleOf } from '../map/names.js'
 import { enter, fileOf, pairsOf } from '../map/things.js'
+import { placesIn } from '../read/plan.js'
 import { Aside } from '../aside.js'
 import { Desk } from '../desk.js'
+import { SystemDesk } from '../system.js'
 import { Fields } from './fields.js'
 import { Film } from './film.js'
+import { meantBy, specsBetween } from '../map/specs.js'
 import { heightsOf, heightsOfFelt } from './heights.js'
 import { learn } from './pictures.js'
 import { Scene } from './scene.js'
+import { Talks } from './talk.js'
 import { againstOf, lensOf, lensOfFelt, marksOf, spotFor, spotOfFelt, spotOfParts, wrongOf } from './spot.js'
 
 // groups: in a crowded folder those that have most to do with each other stand together. every: all roads show, not only
@@ -24,34 +28,47 @@ const READ = 160 // files of a comparison that are read to name the functions th
 const READING = 'Reading the project'
 const FRESH = 500 // ms before it is worth a word that a project is read
 const NEAR = 600 // files of a very large project that are read at a time where one looks closer
+const AGAIN = 30_000 // ms after which a map that stays the same looks for new coverage reports
 const VIEW = { tab: 'parts', tests: false, packages: false, lens: '', layers: false, groups: true, every: false, minimap: true, solid: false, height: 'lines', floors: true }
 
 export class Studio {
   // paint draws the page, or with 'map' only what lies on the map
   constructor(forge, { readOnly = false, paint, view = {} }) {
-    Object.assign(this, { forge, readOnly, paint })
+    Object.assign(this, { forge, mute: readOnly, paint })
     this.aside = new Aside(forge.worker && (() => forge.worker('./worker.js', { name: 'reader' })))
     this.view = { ...VIEW, ...Object.fromEntries(Object.entries(view).filter(([key]) => key in VIEW)) }
     this.map = null
+    this.system = null // the system whose map is shown in place of the project's own: {home, title, members, own}
     this.home = null // the comparison a run's page is about: one goes back to it where another page leaves one
     this.project = undefined // not known yet: null is none
     this.fresh = false // a project was opened this moment
     this.waits = new Set()
     this.fields = new Fields({ draw: () => this.draw(), fail: (error) => this.fail(error) })
     this.film = new Film(this) // how the project grew, while one looks at that
+    this.talks = new Talks(this) // what is presented on the map
     this.clear()
+  }
+
+  // mute is an app that was started to look only: there is no chat then, and no run. readOnly is where nothing can be
+  // written on the map, which goes for a system that another project keeps too.
+  get readOnly() {
+    return this.mute || !!this.desk?.locked
+  }
+  // title is what the map is of.
+  get title() {
+    return this.system ? (this.desk?.title ?? this.system.title) : (this.project?.name ?? '')
   }
 
   clear() {
     this.abort?.abort()
     clearTimeout(this.soon)
     this.film.clear()
-    Object.assign(this, { desk: null, state: null, sketch: false, ref: 'now', compare: null, away: null, atlas: null, scene: null, history: null, problem: null, work: null, find: '', abort: null, shape: undefined, opened: [], ways: null, older: null, trailing: null, hinted: null, before: null, reached: null, listed: null })
+    Object.assign(this, { desk: null, state: null, sketch: false, ref: 'now', compare: null, away: null, atlas: null, scene: null, history: null, problem: null, work: null, find: '', abort: null, shape: undefined, opened: [], ways: null, older: null, trailing: null, hinted: null, before: null, reached: null, listed: null, covered: null, said: null })
     this.letGo()
   }
   // letGo picks nothing.
   letGo() {
-    Object.assign(this, { picked: [], road: null, change: null, finding: null, step: null, guest: null, aimed: null })
+    Object.assign(this, { picked: [], road: null, change: null, finding: null, step: null, guest: null, aimed: null, requirement: null })
   }
 
   // ---- drawing, once for all who ask until the next frame
@@ -85,9 +102,10 @@ export class Studio {
 
   // ---- the project
 
-  // open shows a project. first hears when the map is there before its files were read.
-  async open(project, { first } = {}) {
+  // open shows a project, or the system it belongs to. first hears when the map is there before its files were read.
+  async open(project, { first, system = null } = {}) {
     this.clear()
+    this.system = system
     this.first = first
     this.fields.fresh()
     this.project = project ?? null
@@ -98,7 +116,8 @@ export class Studio {
     }, FRESH)
     this.draw()
     if (!project || project.missing) return
-    this.desk = new Desk(this.forge.for(project), { aside: this.aside }) // whichever is picked meanwhile
+    this.desk = system ? new SystemDesk(this.forge, { home: system.home, from: project, aside: this.aside }) : new Desk(this.forge.for(project), { aside: this.aside }) // whichever is picked meanwhile
+    this.ref = this.desk.usual
     await this.start()
   }
   // start shows what the page is about: the project as it is now, or what its run changed.
@@ -153,6 +172,7 @@ export class Studio {
     try {
       await this.during(READING, async (how) => {
         await desk.open()
+        this.aka = desk.sign
         await learn(desk.book.data)
         const { commit, now } = await desk.resolve(ref)
         if (!commit) throw Object.assign(new Error(''), { kind: 'empty' })
@@ -192,6 +212,54 @@ export class Studio {
       },
       () => {}, // the findings do without it
     )
+    this.attempt(() => this.cover())
+    this.attempt(() => this.specify())
+  }
+
+  // cover reads which lines the tests ran, of what the map shows, and in a comparison which of its new lines they did not.
+  async cover() {
+    const { desk, compare, atlas } = this
+    if (this.home && !compare) return
+    const of = compare?.after ?? this.state
+    if (!of || compare?.plan) return
+    this.looked = Date.now()
+    const covered = await desk.covered(of).catch(() => null) // the map does without
+    if (desk !== this.desk || of !== (this.compare?.after ?? this.state)) return
+    this.covered = { of, covered }
+    this.draw()
+    if (!covered || !compare) return
+    const bare = await desk.bare(atlas, compare).catch(() => null)
+    if (compare !== this.compare || desk !== this.desk) return
+    compare.bare = bare
+    this.draw()
+  }
+  // ran is that of what the map shows now: undefined while it is not known, null where no report says it.
+  get ran() {
+    const { covered, compare, state } = this
+    return covered?.of === (compare?.after ?? state) ? covered.covered : undefined
+  }
+
+  // specify reads what the project says it is to do, of what the map shows, and in a comparison what becomes of that.
+  async specify() {
+    const { desk, compare, atlas } = this
+    if (this.home && !compare) return
+    const of = compare?.after ?? this.state
+    if (!of || compare?.plan) return
+    const read = await desk.specs(of).catch(() => null) // the map does without
+    if (desk !== this.desk || of !== (this.compare?.after ?? this.state)) return
+    this.said = { of, read }
+    if (!read && this.view.tab === 'specs') this.view = { ...this.view, tab: 'parts' }
+    this.draw()
+    if (!compare) return
+    const before = await desk.specs(compare.before).catch(() => null)
+    if (compare !== this.compare || desk !== this.desk) return
+    compare.specs = specsBetween(atlas, before, read)
+    this.draw()
+  }
+  // specced is {specs, joined} of what the map shows now: undefined while it is not known, null where nothing is specified.
+  get specced() {
+    const { said, compare, state } = this
+    return said?.of === (compare?.after ?? state) ? said.read : undefined
   }
 
   // refresh looks whether something was written or committed since. It answers whether something was.
@@ -203,7 +271,7 @@ export class Studio {
       await this.start()
       return true
     }
-    const book = await desk.book.read()
+    const book = await desk.reread()
     await desk.refs({ fresh: true })
     if (said) desk.git.alone = false
     let same = !book
@@ -236,7 +304,8 @@ export class Studio {
       this.use()
       this.later()
       if (compare) this.attempt(() => this.readChanged())
-    }
+      // The tests may have run since, though no file is another one.
+    } else if (said || Date.now() - this.looked > AGAIN) this.attempt(() => this.cover())
     if (said) this.note(same ? 'The map is up to date' : 'The map shows the files as they are now')
     return !same
   }
@@ -245,7 +314,7 @@ export class Studio {
   use(how) {
     const { desk, state, compare, view, film } = this
     if (film.shown) return this.attempt(() => film.go(film.at))
-    const what = { tests: view.tests, packages: view.packages, name: this.project.name }
+    const what = { tests: view.tests, packages: view.packages, name: this.title }
     return this.settle(desk.atlas(compare ? { ...compare, ...what } : { after: state, ...what }), how)
   }
   // settle puts a map in the place of the one before. What was picked stays, as far as it is still there.
@@ -508,8 +577,10 @@ export class Studio {
       this.use()
     })
     if (!this.compare || desk !== this.desk) return
-    if (show) this.map?.fit(placeOf(this.atlas))
+    if (show) this.map?.fit(this.compare.plan ? placesIn(this.atlas, this.compare.plan) : placeOf(this.atlas))
     this.attempt(() => this.readChanged())
+    this.attempt(() => this.cover())
+    this.attempt(() => this.specify())
   }
   // bring compares what a branch brings to another, such as a pull request (desk.pullPair). One this clone has not waits
   // beside the map until somebody has it fetched.
@@ -581,6 +652,13 @@ export class Studio {
     if (show) this.reveal()
     this.draw()
   }
+  // pickRequirement lights the code that answers to a requirement, or that a change proposal names.
+  pickRequirement(id, { show = true } = {}) {
+    this.letGo()
+    this.requirement = id
+    if (show) this.reveal()
+    this.draw()
+  }
   // pickStep goes to a step of a flow, from 0 on, or with -1 to all of it. The functions a step goes through show then:
   // their files are opened, those of all steps at once, so that the map is laid out only once.
   pickStep(flow, step) {
@@ -635,7 +713,7 @@ export class Studio {
     const of = (steps) => [...new Set(steps.flatMap(({ from, to }) => [from, to]).map((path) => path && atlas.at(path)))]
     // Of a whole flow the folders its files are in say where it goes.
     const homes = (ids) => [...new Set(ids.map((id) => (id && atlas.get(fileOf(id))?.kind === 'file' ? atlas.get(fileOf(id)).over || id : id)))]
-    const some = road ? [road.from, road.to] : picked.length ? picked : step ? of([step]) : flow ? homes(of(flow.steps ?? [])) : ((this.openChange ?? this.openFinding)?.parts ?? [])
+    const some = road ? [road.from, road.to] : picked.length ? picked : step ? of([step]) : flow ? homes(of(flow.steps ?? [])) : (this.openOne?.parts ?? [])
     return some.filter((id) => id && atlas.get(id)).slice(0, flow ? 60 : 12)
   }
   reveal() {
@@ -650,6 +728,18 @@ export class Studio {
   }
   get openFinding() {
     return this.finding ? (this.findings.find((one) => one.id === this.finding) ?? null) : null
+  }
+  // openRequirement is what is picked under Specs, with the files that answer to it.
+  get openRequirement() {
+    const { requirement, specced, atlas } = this
+    if (!requirement || !specced) return null
+    const change = specced.specs.changes.find(({ id }) => `change ${id}` === requirement)
+    const at = change ? (({ named, linked }) => [...named, ...linked].map((path) => ({ path })))(meantBy(change, specced.joined)) : (specced.joined.of.get(requirement) ?? [])
+    return { id: requirement, at, parts: [...new Set(at.map(({ path }) => atlas.at(path)).filter((id) => id))], links: [] }
+  }
+  // openOne is the line of a list that is open: a change, a finding or a requirement.
+  get openOne() {
+    return this.openChange ?? this.openFinding ?? this.openRequirement
   }
   get openFlow() {
     if (!this.step) return null
@@ -856,9 +946,9 @@ export class Studio {
   // ---- what the map lights
 
   get spot() {
-    const { scene, picked, road, change, finding, step, guest, hinted, radius, aimed } = this
+    const { scene, picked, road, change, finding, requirement, step, guest, hinted, radius, aimed, specced } = this
     if (!scene) return null
-    const name = JSON.stringify([picked, road, change, finding, step, guest, hinted?.id, radius && [radius.of, radius.nodes.size, radius.done, aimed]])
+    const name = JSON.stringify([picked, road, change, finding, requirement && [requirement, specced?.sign], step, guest, hinted?.id, radius && [radius.of, radius.nodes.size, radius.done, aimed]])
     const { history, lights } = this
     const flow = this.openFlow ?? hinted
     if (lights?.name !== name || lights.scene !== scene || lights.flow !== flow || lights.history !== history) this.lights = { name, scene, flow, history, spot: this.makeSpot() }
@@ -866,9 +956,9 @@ export class Studio {
   }
   makeSpot() {
     const { radius } = this
-    const other = this.road || this.picked.length || this.change || this.finding
+    const other = this.road || this.picked.length || this.change || this.finding || this.requirement
     if (radius && !this.openFlow && !this.hinted && (this.aimed || !other)) return spotOfFelt(this.atlas, this.scene.atlas, radius)
-    return spotFor(this.atlas, this.scene.atlas, { road: this.road, parts: this.picked, one: this.openChange ?? this.openFinding, step: this.openStep, flow: this.openFlow ?? this.hinted })
+    return spotFor(this.atlas, this.scene.atlas, { road: this.road, parts: this.picked, one: this.openOne, step: this.openStep, flow: this.openFlow ?? this.hinted })
   }
 
   // spotUnder is what a part joins that the pointer is on: the same for as long as it is.
@@ -907,10 +997,10 @@ export class Studio {
   }
   // lens is what the parts are tinted by, worked out again when that is another, or the theme is.
   get lens() {
-    const { atlas, view, history, map } = this
+    const { atlas, view, history, map, ran: covered } = this
     const { made } = this
-    if (made?.atlas === atlas && made.name === view.lens && made.history === history && made.colours === map.colours) return made.lens
-    this.made = { atlas, name: view.lens, history, colours: map.colours, lens: lensOf(atlas, view.lens, { colours: map.colours, history }) }
+    if (made?.atlas === atlas && made.name === view.lens && made.history === history && made.colours === map.colours && made.covered === covered) return made.lens
+    this.made = { atlas, name: view.lens, history, covered, colours: map.colours, lens: lensOf(atlas, view.lens, { colours: map.colours, history, covered }) }
     return this.made.lens
   }
 
@@ -946,7 +1036,7 @@ export class Studio {
   }
   // say writes to the project's map file, as one step that can be undone: edits as book.js has them.
   async say(title, edits) {
-    if (this.readOnly) throw new Error('The app was started to look only: nothing can be written')
+    if (this.readOnly) throw new Error(this.desk?.locked || 'The app was started to look only: nothing can be written')
     const { desk } = this
     if (await desk.book.change({ title, edits })) await this.told(desk)
   }
@@ -964,14 +1054,20 @@ export class Studio {
   }
   async told(desk) {
     if (desk !== this.desk || !this.atlas) return
-    // Other names for imports lead them elsewhere.
-    const aka = JSON.stringify(desk.book.data.aliases)
+    // Other names for imports lead them elsewhere, and a system may have other repositories.
+    const aka = desk.sign
+    if (this.system && this.aka !== undefined && this.aka !== aka) {
+      this.aka = aka
+      this.compare = null
+      return this.load()
+    }
     if (this.aka !== undefined && this.aka !== aka) {
       if (this.compare) for (const side of ['before', 'after']) this.compare[side] = desk.aliased(this.compare[side])
       if (this.state) this.state = desk.aliased(this.state)
     }
     this.aka = aka
     this.use()
+    this.attempt(() => this.specify())
   }
 
   nameOf(id) {

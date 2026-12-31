@@ -1,5 +1,5 @@
 {
-  "forge_dash_extension": 1,
+  "forge_dash_extension": 2,
   "id": "architecture",
   "name": "Architecture",
   "about": "The project's architecture as a map, flat or in 3D, from the whole down to a function and its code. It is read from the repository at any commit, and every change is told as what it does to that architecture, not only to the lines.",
@@ -82,7 +82,8 @@
         "properties": {
           "path": { "type": "string", "description": "One folder, by its path. Left out: the whole project", "minLength": 1, "maxLength": 1000 },
           "depth": { "type": "integer", "description": "How many folders deep to tell, 2 when left out", "minimum": 1, "maximum": 6 },
-          "ref": { "type": "string", "description": "A branch, a tag or a commit. Left out: the project as it stands on the disk, with what is not committed yet", "minLength": 1, "maxLength": 250 }
+          "ref": { "type": "string", "description": "A branch, a tag or a commit. Left out: the project as it stands on the disk", "minLength": 1, "maxLength": 250 },
+          "system": { "type": "boolean", "description": "Of the system this project belongs to: paths then begin with the repository" }
         }
       }
     },
@@ -95,7 +96,8 @@
         "type": "object",
         "properties": {
           "path": { "type": "string", "description": "A part, by its path or its name on the map: services/api, Orders, PostgreSQL. A function or a class as path#name, such as src/store.ts#Store.save, by one of its lines as path:line, or by its name alone where only one is called so", "minLength": 1, "maxLength": 1000 },
-          "ref": { "type": "string", "description": "A branch, a tag or a commit. Left out: the project as it stands on the disk, with what is not committed yet", "minLength": 1, "maxLength": 250 }
+          "ref": { "type": "string", "description": "A branch, a tag or a commit. Left out: the project as it stands on the disk", "minLength": 1, "maxLength": 250 },
+          "system": { "type": "boolean", "description": "Of the system this project belongs to: paths then begin with the repository" }
         },
         "required": ["path"]
       }
@@ -110,7 +112,8 @@
         "properties": {
           "from": { "type": "string", "description": "A part, by its path or its name on the map: services/api, Orders, PostgreSQL", "minLength": 1, "maxLength": 1000 },
           "to": { "type": "string", "description": "The other part, by its path or its name", "minLength": 1, "maxLength": 1000 },
-          "ref": { "type": "string", "description": "A branch, a tag or a commit. Left out: the project as it stands on the disk, with what is not committed yet", "minLength": 1, "maxLength": 250 }
+          "ref": { "type": "string", "description": "A branch, a tag or a commit. Left out: the project as it stands on the disk", "minLength": 1, "maxLength": 250 },
+          "system": { "type": "boolean", "description": "Of the system this project belongs to: paths then begin with the repository" }
         },
         "required": ["from", "to"]
       }
@@ -123,7 +126,8 @@
       "input": {
         "type": "object",
         "properties": {
-          "text": { "type": "string", "description": "What to look for, or the beginnings of its words", "minLength": 1, "maxLength": 200 }
+          "text": { "type": "string", "description": "What to look for, or the beginnings of its words", "minLength": 1, "maxLength": 200 },
+          "system": { "type": "boolean", "description": "Of the system this project belongs to: paths then begin with the repository" }
         },
         "required": ["text"]
       }
@@ -137,24 +141,61 @@
         "type": "object",
         "properties": {
           "path": { "type": "string", "description": "Only in this folder", "minLength": 1, "maxLength": 1000 },
-          "most": { "type": "integer", "description": "How many at once, 20 when left out", "minimum": 1, "maximum": 60 }
+          "most": { "type": "integer", "description": "How many at once, 20 when left out", "minimum": 1, "maximum": 60 },
+          "system": { "type": "boolean", "description": "Of the system this project belongs to: paths then begin with the repository" }
+        }
+      }
+    },
+    "brief": {
+      "title": "Know a place before changing it",
+      "description": "Call this before you change code: one answer for the files, folders or functions you are about to touch. What each is for, the layer and rules that bind it, who uses it and on which line, the pages and addresses that feel a change, the tests that would notice, the lines no test runs, the requirements it answers to, and what usually changes with it. A file that is still to be written is told by its folder.",
+      "handler": "page",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "of": { "type": "array", "minItems": 1, "maxItems": 10, "items": { "type": "string", "description": "A path, a part's name, or a function as path#name", "minLength": 1, "maxLength": 1000 } },
+          "system": { "type": "boolean", "description": "Of the system this project belongs to: paths then begin with the repository" }
+        },
+        "required": ["of"]
+      }
+    },
+    "check": {
+      "title": "Check a change against the architecture",
+      "description": "Call this when a change is done, and before you say so. The answer begins with PASS or FAIL. It fails on a new circle, on code that goes against a rule or a layer, and in a system on a call that no repository answers; what was accepted does not count. It also names what to look at: changed lines and functions no test reaches, imports that lead nowhere, requirements whose code changed, and what of a proposal is not built. With nothing named it is what is not committed yet, else the branch. With plan it judges a design before it is written.",
+      "handler": "page",
+      "timeout": 600,
+      "input": {
+        "type": "object",
+        "properties": {
+          "run": { "type": "string", "description": "A run of the project, by its id", "minLength": 1, "maxLength": 80 },
+          "task": { "type": "string", "description": "One task of that run by its id, or a part of a split one: cart/cart-code", "minLength": 1, "maxLength": 200 },
+          "branch": { "type": "string", "description": "A branch, against the one the others start from", "minLength": 1, "maxLength": 250 },
+          "from": { "type": "string", "description": "The version to compare from: a branch, a tag or a commit", "minLength": 1, "maxLength": 250 },
+          "to": { "type": "string", "description": "The version to compare to. Left out: what is there now", "minLength": 1, "maxLength": 250 },
+          "direct": { "type": "boolean", "description": "Compare from and to as they are, and not from where the two parted" },
+          "plan": { "type": "object", "description": "A change that nobody has made yet, against what there is: it is shown and judged like any comparison, by the rules, the layers and the circles. add: folders or files that are to come. remove, move, link and unlink are by path; what is outside is system:postgres or package:npm:zod", "properties": { "add": { "type": "array", "maxItems": 60, "items": { "type": "object", "properties": { "path": { "type": "string", "minLength": 1, "maxLength": 1000 }, "about": { "type": "string", "description": "What it is for", "maxLength": 600 } }, "required": ["path"] } }, "remove": { "type": "array", "maxItems": 60, "items": { "type": "string", "minLength": 1, "maxLength": 1000 } }, "move": { "type": "array", "maxItems": 60, "items": { "type": "object", "properties": { "from": { "type": "string", "minLength": 1, "maxLength": 1000 }, "to": { "type": "string", "minLength": 1, "maxLength": 1000 } }, "required": ["from", "to"] } }, "link": { "type": "array", "maxItems": 120, "items": { "type": "object", "properties": { "from": { "type": "string", "minLength": 1, "maxLength": 1000 }, "to": { "type": "string", "minLength": 1, "maxLength": 1000 } }, "required": ["from", "to"] } }, "unlink": { "type": "array", "maxItems": 120, "items": { "type": "object", "properties": { "from": { "type": "string", "minLength": 1, "maxLength": 1000 }, "to": { "type": "string", "minLength": 1, "maxLength": 1000 } }, "required": ["from", "to"] } } } },
+          "covered": { "type": "boolean", "description": "Fail also where a changed line was not run by a test, or that is not known" },
+          "system": { "type": "boolean", "description": "Of the system this project belongs to: paths then begin with the repository" }
         }
       }
     },
     "changes": {
       "title": "Compare two versions",
-      "description": "What a run, a branch, or any two versions change in the architecture, in words, with files and lines: parts that are new or gone, links that are new, gone or turned round, circles, and what goes against a rule or the layers. Then which files changed in each part. With nothing named it takes the comparison the user has open, else what is not committed yet, else the branch that is checked out.",
+      "description": "What a run, a branch, any two versions, or a plan change in the architecture, in words, with files and lines: parts that are new or gone, links that are new, gone or turned round, circles, and what goes against a rule or the layers. Then which files changed in each part. With nothing named it takes the comparison the user has open, else what is not committed yet, else the branch that is checked out.",
       "handler": "page",
       "timeout": 300,
       "input": {
         "type": "object",
         "properties": {
           "run": { "type": "string", "description": "A run of the project, by its id", "minLength": 1, "maxLength": 80 },
-          "task": { "type": "string", "description": "One task of that run by its id, or a part of one that was split by its path, cart/cart-code: what it changes from where it began", "minLength": 1, "maxLength": 200 },
+          "task": { "type": "string", "description": "One task of that run by its id, or a part of a split one: cart/cart-code", "minLength": 1, "maxLength": 200 },
           "branch": { "type": "string", "description": "A branch, against the one the others start from", "minLength": 1, "maxLength": 250 },
           "from": { "type": "string", "description": "The version to compare from: a branch, a tag or a commit", "minLength": 1, "maxLength": 250 },
-          "to": { "type": "string", "description": "The version to compare to. Left out: what is there now, with what is not committed", "minLength": 1, "maxLength": 250 },
-          "direct": { "type": "boolean", "description": "Compare from and to as they are, and not from where the two parted" }
+          "to": { "type": "string", "description": "The version to compare to. Left out: what is there now", "minLength": 1, "maxLength": 250 },
+          "direct": { "type": "boolean", "description": "Compare from and to as they are, and not from where the two parted" },
+          "plan": { "type": "object", "description": "A change that nobody has made yet, against what there is: it is shown and judged like any comparison, by the rules, the layers and the circles. add: folders or files that are to come. remove, move, link and unlink are by path; what is outside is system:postgres or package:npm:zod", "properties": { "add": { "type": "array", "maxItems": 60, "items": { "type": "object", "properties": { "path": { "type": "string", "minLength": 1, "maxLength": 1000 }, "about": { "type": "string", "description": "What it is for", "maxLength": 600 } }, "required": ["path"] } }, "remove": { "type": "array", "maxItems": 60, "items": { "type": "string", "minLength": 1, "maxLength": 1000 } }, "move": { "type": "array", "maxItems": 60, "items": { "type": "object", "properties": { "from": { "type": "string", "minLength": 1, "maxLength": 1000 }, "to": { "type": "string", "minLength": 1, "maxLength": 1000 } }, "required": ["from", "to"] } }, "link": { "type": "array", "maxItems": 120, "items": { "type": "object", "properties": { "from": { "type": "string", "minLength": 1, "maxLength": 1000 }, "to": { "type": "string", "minLength": 1, "maxLength": 1000 } }, "required": ["from", "to"] } }, "unlink": { "type": "array", "maxItems": 120, "items": { "type": "object", "properties": { "from": { "type": "string", "minLength": 1, "maxLength": 1000 }, "to": { "type": "string", "minLength": 1, "maxLength": 1000 } }, "required": ["from", "to"] } } } },
+          "system": { "type": "boolean", "description": "Of the system this project belongs to: paths then begin with the repository" }
         }
       }
     },
@@ -167,7 +208,8 @@
         "type": "object",
         "properties": {
           "from": { "type": "string", "description": "An address, a page, a command or a message, or a part of its name: POST /orders. Or a function, as path#name. Left out: the list of all places where something comes in", "minLength": 1, "maxLength": 1000 },
-          "ref": { "type": "string", "description": "A branch, a tag or a commit. Left out: the project as it stands on the disk, with what is not committed yet", "minLength": 1, "maxLength": 250 }
+          "ref": { "type": "string", "description": "A branch, a tag or a commit. Left out: the project as it stands on the disk", "minLength": 1, "maxLength": 250 },
+          "system": { "type": "boolean", "description": "Of the system this project belongs to: paths then begin with the repository" }
         }
       }
     },
@@ -181,11 +223,12 @@
         "properties": {
           "of": { "type": "string", "description": "What is to change: a function or a class as path#name, a file, or a small folder", "minLength": 1, "maxLength": 1000 },
           "run": { "type": "string", "description": "A run of the project, by its id", "minLength": 1, "maxLength": 80 },
-          "task": { "type": "string", "description": "One task of that run by its id, or a part of one that was split by its path, cart/cart-code: what it changes from where it began", "minLength": 1, "maxLength": 200 },
+          "task": { "type": "string", "description": "One task of that run by its id, or a part of a split one: cart/cart-code", "minLength": 1, "maxLength": 200 },
           "branch": { "type": "string", "description": "A branch, against the one the others start from", "minLength": 1, "maxLength": 250 },
           "from": { "type": "string", "description": "The version to compare from: a branch, a tag or a commit", "minLength": 1, "maxLength": 250 },
-          "to": { "type": "string", "description": "The version to compare to. Left out: what is there now, with what is not committed", "minLength": 1, "maxLength": 250 },
-          "direct": { "type": "boolean", "description": "Compare from and to as they are, and not from where the two parted" }
+          "to": { "type": "string", "description": "The version to compare to. Left out: what is there now", "minLength": 1, "maxLength": 250 },
+          "direct": { "type": "boolean", "description": "Compare from and to as they are, and not from where the two parted" },
+          "system": { "type": "boolean", "description": "Of the system this project belongs to: paths then begin with the repository" }
         }
       }
     },
@@ -210,7 +253,60 @@
         "type": "object",
         "properties": {
           "kind": { "type": "string", "description": "Only one kind: rule goes against a rule or the layers, layer is a part in no layer, cycle a circle, door a package that reaches past what another exports, together files that change together, hub a part most others lean on, long a very long file, alone a file nothing uses, unlisted a package in no manifest, lost an import that leads nowhere, stale words on the map for what is gone", "enum": ["rule", "layer", "cycle", "door", "together", "hub", "long", "alone", "unlisted", "lost", "stale"] },
-          "small": { "type": "boolean", "description": "Tell the small things too" }
+          "small": { "type": "boolean", "description": "Tell the small things too" },
+          "system": { "type": "boolean", "description": "Of the system this project belongs to: paths then begin with the repository" }
+        }
+      }
+    },
+    "coverage": {
+      "title": "Read what the tests ran",
+      "description": "Which lines the tests ran, by the coverage reports the project's own test tools left (lcov, Istanbul, Cobertura, JaCoCo, Go and others; nothing is run). Of the project or a part: how much, where the most is left out, and what many use and hardly any test runs. Of a run, a branch or two versions: which changed lines no test ran. Files that changed after the report are said to be unknown. To know what a test would notice, ask reach.",
+      "handler": "page",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "path": { "type": "string", "description": "One folder or file, by its path. Left out: the whole project", "minLength": 1, "maxLength": 1000 },
+          "run": { "type": "string", "description": "A run of the project, by its id", "minLength": 1, "maxLength": 80 },
+          "task": { "type": "string", "description": "One task of that run by its id, or a part of a split one: cart/cart-code", "minLength": 1, "maxLength": 200 },
+          "branch": { "type": "string", "description": "A branch, against the one the others start from", "minLength": 1, "maxLength": 250 },
+          "from": { "type": "string", "description": "The version to compare from: a branch, a tag or a commit", "minLength": 1, "maxLength": 250 },
+          "to": { "type": "string", "description": "The version to compare to. Left out: what is there now", "minLength": 1, "maxLength": 250 },
+          "direct": { "type": "boolean", "description": "Compare from and to as they are, and not from where the two parted" },
+          "system": { "type": "boolean", "description": "Of the system this project belongs to: paths then begin with the repository" }
+        }
+      }
+    },
+    "specs": {
+      "title": "Read what is specified",
+      "description": "What the project is to do, by its OpenSpec folder, joined with its code and tests. Alone: the capabilities and the open changes. With of: one capability, requirement, scenario or change in full, by name, by a scenario's code or by words in it. With path: the requirements a folder or file answers to, worth reading before changing it. Of a run, a branch or two versions: which requirements changed, whose code changed without a word of them changing, and what of a proposal was built or not.",
+      "handler": "page",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "of": { "type": "string", "description": "A capability, a requirement, a scenario's code such as SHOP-001, a change, or words to look for", "minLength": 1, "maxLength": 300 },
+          "path": { "type": "string", "description": "One folder or file, by its path", "minLength": 1, "maxLength": 1000 },
+          "ref": { "type": "string", "description": "A branch, a tag or a commit. Left out: the project as it stands on the disk", "minLength": 1, "maxLength": 250 },
+          "run": { "type": "string", "description": "A run of the project, by its id", "minLength": 1, "maxLength": 80 },
+          "task": { "type": "string", "description": "One task of that run by its id, or a part of a split one: cart/cart-code", "minLength": 1, "maxLength": 200 },
+          "branch": { "type": "string", "description": "A branch, against the one the others start from", "minLength": 1, "maxLength": 250 },
+          "from": { "type": "string", "description": "The version to compare from: a branch, a tag or a commit", "minLength": 1, "maxLength": 250 },
+          "to": { "type": "string", "description": "The version to compare to. Left out: what is there now", "minLength": 1, "maxLength": 250 },
+          "direct": { "type": "boolean", "description": "Compare from and to as they are, and not from where the two parted" },
+          "system": { "type": "boolean", "description": "Of the system this project belongs to: paths then begin with the repository" }
+        }
+      }
+    },
+    "system": {
+      "title": "Read the system",
+      "description": "The system this project belongs to, several repositories read as one: which ones and at which branch, what one calls, imports or sends of another, and the calls that nobody answers. Read it before you change something that another repository uses, such as an address or a shared package. The other tools tell of all of it with system.",
+      "handler": "page",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "ref": { "type": "string", "enum": ["shared", "now"], "description": "shared, when left out: each repository at the branch its others start from, as of the last git fetch. now: as they are on this computer" }
         }
       }
     },
@@ -232,20 +328,21 @@
           "only": { "type": "array", "description": "Draw only these parts, and what joins them", "items": { "type": "string", "minLength": 1, "maxLength": 1000 }, "minItems": 1, "maxItems": 24 },
           "inside": { "type": "boolean", "description": "Of files: show the functions and types in them, and how those hang together" },
           "layers": { "type": "boolean", "description": "Draw the project by its layers, not by its folders" },
-          "lens": { "type": "string", "description": "Colour the parts by their language, by how often they change, by whether a test reaches them, by their layer, or by how near they are to a change: that of the comparison, or one of the part in of", "enum": ["language", "busy", "tests", "layer", "reach"] },
+          "lens": { "type": "string", "description": "Colour the parts by their language, by how often they change, by whether a test reaches them, by how much of them the tests ran (coverage), by their layer, or by how near they are to a change: that of the comparison, or one of the part in of", "enum": ["language", "busy", "tests", "coverage", "layer", "reach"] },
           "solid": { "type": "string", "description": "Stand the map up in 3D, and what the height of a part says: how many lines it has, how much uses it, how often it changes, or nothing. In a comparison it says how much of it changed", "enum": ["lines", "used", "busy", "same"] },
           "health": { "type": "boolean", "description": "Mark circles and broken rules in red" },
           "flow": { "type": "string", "description": "A flow, by its id or title. Or a place where something comes in, or a function, as follow takes it: the way the code takes from there", "minLength": 1, "maxLength": 1000 },
           "step": { "type": "integer", "description": "Which step of the flow, from 1", "minimum": 1, "maximum": 200 },
           "open": { "type": "boolean", "description": "The comparison that the user has open" },
           "show": { "type": "string", "description": "In a comparison: both versions over each other, or only one", "enum": ["both", "before", "after"] },
-          "ref": { "type": "string", "description": "A branch, a tag or a commit. Left out: the project as it stands on the disk, with what is not committed yet", "minLength": 1, "maxLength": 250 },
+          "ref": { "type": "string", "description": "A branch, a tag or a commit. Left out: the project as it stands on the disk", "minLength": 1, "maxLength": 250 },
           "run": { "type": "string", "description": "A run of the project, by its id", "minLength": 1, "maxLength": 80 },
-          "task": { "type": "string", "description": "One task of that run by its id, or a part of one that was split by its path, cart/cart-code: what it changes from where it began", "minLength": 1, "maxLength": 200 },
+          "task": { "type": "string", "description": "One task of that run by its id, or a part of a split one: cart/cart-code", "minLength": 1, "maxLength": 200 },
           "branch": { "type": "string", "description": "A branch, against the one the others start from", "minLength": 1, "maxLength": 250 },
           "from": { "type": "string", "description": "The version to compare from: a branch, a tag or a commit", "minLength": 1, "maxLength": 250 },
-          "to": { "type": "string", "description": "The version to compare to. Left out: what is there now, with what is not committed", "minLength": 1, "maxLength": 250 },
-          "direct": { "type": "boolean", "description": "Compare from and to as they are, and not from where the two parted" }
+          "to": { "type": "string", "description": "The version to compare to. Left out: what is there now", "minLength": 1, "maxLength": 250 },
+          "direct": { "type": "boolean", "description": "Compare from and to as they are, and not from where the two parted" },
+          "system": { "type": "boolean", "description": "Of the system this project belongs to: paths then begin with the repository" }
         }
       }
     },
@@ -258,26 +355,44 @@
         "type": "object",
         "properties": {
           "about": { "type": "string", "description": "What the whole project is, in two or three sentences", "maxLength": 2000 },
-          "parts": {
-            "type": "array",
-            "description": "The parts",
-            "minItems": 1,
-            "maxItems": 80,
-            "items": {
-              "type": "object",
-              "properties": {
-                "path": { "type": "string", "description": "The part, by its path", "minLength": 1, "maxLength": 1000 },
-                "about": { "type": "string", "description": "What it is for. Empty takes the words away", "maxLength": 1000 },
-                "title": { "type": "string", "description": "What people call it, where the folder's own name does not say it. Empty takes the name away", "maxLength": 80 },
-                "icon": { "type": "string", "description": "A line icon for a folder, by its name at lucide.dev, such as database, server, globe, lock, mail, shopping-cart, truck, terminal, cpu, wrench. Empty takes it away", "maxLength": 40 },
-                "layer": { "type": "string", "description": "The layer it is in, by its name. Empty takes it out", "maxLength": 80 }
-              },
-              "required": ["path"]
-            }
-          }
+          "parts": { "type": "array", "description": "The parts", "minItems": 1, "maxItems": 80, "items": { "type": "object", "properties": { "path": { "type": "string", "description": "The part, by its path", "minLength": 1, "maxLength": 1000 }, "about": { "type": "string", "description": "What it is for. Empty takes the words away", "maxLength": 1000 }, "title": { "type": "string", "description": "What people call it, where the folder's own name does not say it. Empty takes the name away", "maxLength": 80 }, "icon": { "type": "string", "description": "A line icon for a folder, by its name at lucide.dev, such as database, server, globe, lock, mail, shopping-cart, truck, terminal, cpu, wrench. Empty takes it away", "maxLength": 40 }, "layer": { "type": "string", "description": "The layer it is in, by its name. Empty takes it out", "maxLength": 80 } }, "required": ["path"] } },
+          "system": { "type": "boolean", "description": "Of the system this project belongs to: paths then begin with the repository" }
         }
       },
       "changes": "document"
+    },
+    "link_spec": {
+      "title": "Join a requirement with its code",
+      "description": "Write on the map which code and tests answer to a requirement of the project's OpenSpec folder, where no index and no scenario's code says it. The specs themselves stay as they are.",
+      "handler": "page",
+      "timeout": 300,
+      "changes": "document",
+      "input": {
+        "type": "object",
+        "properties": {
+          "requirement": { "type": "string", "description": "Its name, as specs gives it: capability/requirement", "minLength": 1, "maxLength": 300 },
+          "code": { "type": "array", "minItems": 1, "maxItems": 40, "items": { "type": "string", "description": "A file or folder by its path, a function as path#name", "minLength": 1, "maxLength": 1000 } },
+          "drop": { "type": "boolean", "description": "Take these away instead" }
+        },
+        "required": ["requirement", "code"]
+      }
+    },
+    "set_system": {
+      "title": "Say which repositories make a system",
+      "description": "Puts several repositories on one map, or changes which ones: they are kept in docs/architecture/system.json of this project, and its other projects in the app are read, not changed. Ask the user which ones belong together unless it is plain. services says which repository a service is that the code only calls by a name; system lists those nobody knows.",
+      "handler": "page",
+      "timeout": 300,
+      "changes": "document",
+      "input": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string", "description": "What the system is called. A new one needs it", "minLength": 1, "maxLength": 80 },
+          "about": { "type": "string", "description": "What it does as a whole, in a sentence or two", "maxLength": 2000 },
+          "add": { "type": "array", "maxItems": 60, "description": "Repositories to take in, or to change. A new system has this project by itself", "items": { "type": "object", "properties": { "repository": { "type": "string", "description": "The name of a project of the app, or the address it is cloned from, github.com/tea/shop", "minLength": 1, "maxLength": 400 }, "name": { "type": "string", "description": "Its folder on the map. Left out: its own name, without what all of them begin with", "pattern": "^[^\\s/][^/\\n]*$", "maxLength": 80 }, "branch": { "type": "string", "description": "The branch it is shown at. Left out: the one its others start from; empty: that one again", "maxLength": 250 } }, "required": ["repository"] } },
+          "remove": { "type": "array", "maxItems": 60, "description": "Those to take out, by their folder on the map", "items": { "type": "string", "minLength": 1, "maxLength": 80 } },
+          "services": { "type": "object", "description": "Service to repository, by its folder on the map; empty for one that is none of them", "additionalProperties": { "type": "string", "maxLength": 80 } }
+        }
+      }
     },
     "set_layers": {
       "title": "Set the layers",
@@ -287,20 +402,8 @@
       "input": {
         "type": "object",
         "properties": {
-          "layers": {
-            "type": "array",
-            "description": "The layers, the top one first",
-            "maxItems": 12,
-            "items": {
-              "type": "object",
-              "properties": {
-                "title": { "type": "string", "description": "Its name, such as Pages, Rules of the business, Storage", "minLength": 1, "maxLength": 60 },
-                "about": { "type": "string", "description": "What belongs in it, in a sentence", "maxLength": 400 },
-                "parts": { "type": "array", "description": "What is in it, by path. A folder takes all it holds along, and a part of it may be named in another layer", "items": { "type": "string", "minLength": 1, "maxLength": 1000 }, "maxItems": 200 }
-              },
-              "required": ["title"]
-            }
-          }
+          "layers": { "type": "array", "description": "The layers, the top one first", "maxItems": 12, "items": { "type": "object", "properties": { "title": { "type": "string", "description": "Its name, such as Pages, Rules of the business, Storage", "minLength": 1, "maxLength": 60 }, "about": { "type": "string", "description": "What belongs in it, in a sentence", "maxLength": 400 }, "parts": { "type": "array", "description": "What is in it, by path. A folder takes all it holds along, and a part of it may be named in another layer", "items": { "type": "string", "minLength": 1, "maxLength": 1000 }, "maxItems": 200 } }, "required": ["title"] } },
+          "system": { "type": "boolean", "description": "Of the system this project belongs to: paths then begin with the repository" }
         },
         "required": ["layers"]
       },
@@ -319,7 +422,8 @@
           "only": { "type": "string", "description": "The one part that may use the other", "minLength": 1, "maxLength": 1000 },
           "to": { "type": "string", "description": "What only that part may use", "minLength": 1, "maxLength": 1000 },
           "why": { "type": "string", "description": "The reason, for the person who breaks it one day", "minLength": 1, "maxLength": 600 },
-          "remove": { "type": "string", "description": "A rule to drop, by its id", "minLength": 1, "maxLength": 80 }
+          "remove": { "type": "string", "description": "A rule to drop, by its id", "minLength": 1, "maxLength": 80 },
+          "system": { "type": "boolean", "description": "Of the system this project belongs to: paths then begin with the repository" }
         }
       },
       "changes": "document"
@@ -335,24 +439,10 @@
           "id": { "type": "string", "description": "The flow to change. Left out: a new one", "minLength": 1, "maxLength": 80 },
           "title": { "type": "string", "description": "What it follows, such as Paying an order", "minLength": 1, "maxLength": 80 },
           "about": { "type": "string", "description": "In a sentence: what sets it off and what is there at its end", "maxLength": 400 },
-          "steps": {
-            "type": "array",
-            "description": "The steps, in their order",
-            "minItems": 1,
-            "maxItems": 40,
-            "items": {
-              "type": "object",
-              "properties": {
-                "from": { "type": "string", "description": "Where the step begins: the smallest part that does it, by path, or a function as path#name. Left out: from outside, such as a person or a clock", "minLength": 1, "maxLength": 1000 },
-                "to": { "type": "string", "description": "Where it goes: a part, a function as path#name, or something outside such as PostgreSQL", "minLength": 1, "maxLength": 1000 },
-                "says": { "type": "string", "description": "What happens, in one plain sentence", "minLength": 1, "maxLength": 300 },
-                "where": { "type": "string", "description": "The line that does it, as path:line", "minLength": 1, "maxLength": 1000 }
-              },
-              "required": ["to", "says"]
-            }
-          },
+          "steps": { "type": "array", "description": "The steps, in their order", "minItems": 1, "maxItems": 40, "items": { "type": "object", "properties": { "from": { "type": "string", "description": "Where the step begins: the smallest part that does it, by path, or a function as path#name. Left out: from outside, such as a person or a clock", "minLength": 1, "maxLength": 1000 }, "to": { "type": "string", "description": "Where it goes: a part, a function as path#name, or something outside such as PostgreSQL", "minLength": 1, "maxLength": 1000 }, "says": { "type": "string", "description": "What happens, in one plain sentence", "minLength": 1, "maxLength": 300 }, "where": { "type": "string", "description": "The line that does it, as path:line", "minLength": 1, "maxLength": 1000 } }, "required": ["to", "says"] } },
           "way": { "type": "string", "description": "Take the steps from the code: the place where something comes in, or the function, that follow was asked about. Steps of your own are taken instead of these", "minLength": 1, "maxLength": 1000 },
-          "remove": { "type": "boolean", "description": "Delete the flow" }
+          "remove": { "type": "boolean", "description": "Delete the flow" },
+          "system": { "type": "boolean", "description": "Of the system this project belongs to: paths then begin with the repository" }
         }
       },
       "changes": "document"
@@ -368,7 +458,8 @@
           "from": { "type": "string", "description": "The part that begins it, by its path", "minLength": 1, "maxLength": 1000 },
           "to": { "type": "string", "description": "The part it reaches", "minLength": 1, "maxLength": 1000 },
           "about": { "type": "string", "description": "How it reaches the other, in a sentence", "minLength": 1, "maxLength": 300 },
-          "remove": { "type": "boolean", "description": "Take a link away that was written down" }
+          "remove": { "type": "boolean", "description": "Take a link away that was written down" },
+          "system": { "type": "boolean", "description": "Of the system this project belongs to: paths then begin with the repository" }
         },
         "required": ["from", "to"]
       },
@@ -385,11 +476,12 @@
           "text": { "type": "string", "description": "The note, in Markdown", "minLength": 1, "maxLength": 6000 },
           "title": { "type": "string", "description": "The change in a few words", "minLength": 1, "maxLength": 120 },
           "run": { "type": "string", "description": "A run of the project, by its id", "minLength": 1, "maxLength": 80 },
-          "task": { "type": "string", "description": "One task of that run by its id, or a part of one that was split by its path, cart/cart-code: what it changes from where it began", "minLength": 1, "maxLength": 200 },
+          "task": { "type": "string", "description": "One task of that run by its id, or a part of a split one: cart/cart-code", "minLength": 1, "maxLength": 200 },
           "branch": { "type": "string", "description": "A branch, against the one the others start from", "minLength": 1, "maxLength": 250 },
           "from": { "type": "string", "description": "The version to compare from: a branch, a tag or a commit", "minLength": 1, "maxLength": 250 },
-          "to": { "type": "string", "description": "The version to compare to. Left out: what is there now, with what is not committed", "minLength": 1, "maxLength": 250 },
-          "direct": { "type": "boolean", "description": "Compare from and to as they are, and not from where the two parted" }
+          "to": { "type": "string", "description": "The version to compare to. Left out: what is there now", "minLength": 1, "maxLength": 250 },
+          "direct": { "type": "boolean", "description": "Compare from and to as they are, and not from where the two parted" },
+          "system": { "type": "boolean", "description": "Of the system this project belongs to: paths then begin with the repository" }
         },
         "required": ["text"]
       },
@@ -420,7 +512,8 @@
         "properties": {
           "finding": { "type": "string", "description": "The key of the finding, as health gives it", "minLength": 1, "maxLength": 2000 },
           "why": { "type": "string", "description": "The reason, for who reads the map later", "minLength": 1, "maxLength": 600 },
-          "remove": { "type": "boolean", "description": "Tell it again from now on" }
+          "remove": { "type": "boolean", "description": "Tell it again from now on" },
+          "system": { "type": "boolean", "description": "Of the system this project belongs to: paths then begin with the repository" }
         },
         "required": ["finding"]
       },
@@ -433,7 +526,8 @@
       "input": {
         "type": "object",
         "properties": {
-          "steps": { "type": "integer", "description": "How many, 1 when left out", "minimum": 1, "maximum": 50 }
+          "steps": { "type": "integer", "description": "How many, 1 when left out", "minimum": 1, "maximum": 50 },
+          "system": { "type": "boolean", "description": "Of the system this project belongs to: paths then begin with the repository" }
         }
       },
       "changes": "document"
@@ -458,11 +552,48 @@
           "open": { "type": "boolean", "description": "In the comparison that the user has open" },
           "say": { "type": "string", "description": "What to say over the map, after your name: \"shows where the circle closes\"", "minLength": 1, "maxLength": 120 },
           "run": { "type": "string", "description": "A run of the project, by its id", "minLength": 1, "maxLength": 80 },
-          "task": { "type": "string", "description": "One task of that run by its id, or a part of one that was split by its path, cart/cart-code: what it changes from where it began", "minLength": 1, "maxLength": 200 },
+          "task": { "type": "string", "description": "One task of that run by its id, or a part of a split one: cart/cart-code", "minLength": 1, "maxLength": 200 },
           "branch": { "type": "string", "description": "A branch, against the one the others start from", "minLength": 1, "maxLength": 250 },
           "from": { "type": "string", "description": "The version to compare from: a branch, a tag or a commit", "minLength": 1, "maxLength": 250 },
-          "to": { "type": "string", "description": "The version to compare to. Left out: what is there now, with what is not committed", "minLength": 1, "maxLength": 250 },
-          "direct": { "type": "boolean", "description": "Compare from and to as they are, and not from where the two parted" }
+          "to": { "type": "string", "description": "The version to compare to. Left out: what is there now", "minLength": 1, "maxLength": 250 },
+          "direct": { "type": "boolean", "description": "Compare from and to as they are, and not from where the two parted" },
+          "system": { "type": "boolean", "description": "Of the system this project belongs to: paths then begin with the repository" }
+        }
+      }
+    },
+    "present": {
+      "title": "Present something on the map",
+      "description": "Takes the user through something on their map, scene by scene at their own pace: a design before you build it, what a change does, how a part works, choices to make. Each scene is a view of the map, as show takes it, with your words, notes pinned to parts, a plan drawn onto what there is, or a question with options. Use it to agree on something before work that is hard to undo, and whenever a picture says it better than a message. Three to seven scenes; one thought in each. The answers are read with answers.",
+      "handler": "page",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "about": { "type": "string", "description": "What this is about and what you need from them, in a sentence or two", "maxLength": 2000 },
+          "scenes": { "type": "array", "minItems": 1, "maxItems": 24, "items": { "type": "object", "properties": { "title": { "type": "string", "description": "The scene in a few words", "minLength": 1, "maxLength": 200 }, "text": { "type": "string", "description": "What to know while looking at it, in Markdown: a few sentences", "maxLength": 8000 }, "parts": { "type": "array", "description": "Parts, by path or name, or functions, as path#name", "items": { "type": "string", "minLength": 1, "maxLength": 1000 }, "minItems": 1, "maxItems": 20 }, "link": { "type": "object", "description": "What one part uses of another", "properties": { "from": { "type": "string", "description": "The part that uses the other", "minLength": 1, "maxLength": 1000 }, "to": { "type": "string", "description": "The part it uses", "minLength": 1, "maxLength": 1000 } }, "required": ["from", "to"] }, "file": { "type": "string", "description": "A file and its line, as path:line", "minLength": 1, "maxLength": 1000 }, "finding": { "type": "string", "description": "A finding, by its key", "minLength": 1, "maxLength": 2000 }, "flow": { "type": "string", "description": "A flow, by its id or title. Or a place where something comes in, or a function, as follow takes it: the way the code takes from there", "minLength": 1, "maxLength": 1000 }, "step": { "type": "integer", "description": "Which step of the flow, from 1. Left out: the first, or all of the way where the flow comes from the code", "minimum": 1, "maximum": 200 }, "reach": { "type": "string", "description": "What a change of this would reach: a file, or a function as path#name. The word changes stands for the comparison", "minLength": 1, "maxLength": 1000 }, "past": { "type": "string", "description": "The project as it was, in how it grew: at a commit or a tag that grew tells, or start for its first code", "minLength": 1, "maxLength": 250 }, "solid": { "type": "boolean", "description": "Stand the map up in 3D, or with false lay it flat again" }, "lens": { "type": "string", "enum": ["language", "busy", "tests", "coverage", "layer"], "description": "What the colours say" }, "layers": { "type": "boolean", "description": "Stand the parts in their layers" }, "run": { "type": "string", "minLength": 1, "maxLength": 80 }, "task": { "type": "string", "minLength": 1, "maxLength": 200 }, "branch": { "type": "string", "minLength": 1, "maxLength": 250 }, "from": { "type": "string", "minLength": 1, "maxLength": 250 }, "to": { "type": "string", "minLength": 1, "maxLength": 250 }, "direct": { "type": "boolean" }, "plan": { "type": "object", "description": "A plan, as changes takes it" }, "pins": { "type": "array", "maxItems": 20, "description": "Notes at parts of the map, numbered in this order", "items": { "type": "object", "properties": { "at": { "type": "string", "description": "The part, by its path or name", "minLength": 1, "maxLength": 1000 }, "text": { "type": "string", "minLength": 1, "maxLength": 600 } }, "required": ["at", "text"] } }, "ask": { "type": "object", "description": "A question to answer there, besides in their own words", "properties": { "question": { "type": "string", "minLength": 1, "maxLength": 1000 }, "options": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "title": { "type": "string", "minLength": 1, "maxLength": 200 }, "about": { "type": "string", "description": "What follows from it", "maxLength": 600 } }, "required": ["title"] } }, "several": { "type": "boolean", "description": "More than one may be chosen" } }, "required": ["question"] } } } },
+          "run": { "type": "string", "description": "What every scene compares that names nothing else: a run, by its id", "minLength": 1, "maxLength": 80 },
+          "task": { "type": "string", "description": "One task of that run by its id, or a part of a split one: cart/cart-code", "minLength": 1, "maxLength": 200 },
+          "branch": { "type": "string", "description": "A branch, against the one the others start from", "minLength": 1, "maxLength": 250 },
+          "from": { "type": "string", "description": "The version to compare from: a branch, a tag or a commit", "minLength": 1, "maxLength": 250 },
+          "to": { "type": "string", "description": "The version to compare to. Left out: what is there now", "minLength": 1, "maxLength": 250 },
+          "direct": { "type": "boolean", "description": "Compare from and to as they are, and not from where the two parted" },
+          "plan": { "type": "object", "description": "A plan, as changes takes it" },
+          "system": { "type": "boolean", "description": "Of the system this project belongs to: paths then begin with the repository" }
+        },
+        "required": ["title", "scenes"]
+      }
+    },
+    "answers": {
+      "title": "Read the answers",
+      "description": "What the user said to a presentation: what they chose and wrote at each question, and which have no answer yet. With wait it answers once all of them have one, or the user is done.",
+      "handler": "page",
+      "timeout": 600,
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "description": "The presentation, by the id that present gave. Left out: the last one", "minLength": 1, "maxLength": 80 },
+          "wait": { "type": "integer", "description": "Seconds to wait for the answers, 0 when left out", "minimum": 0, "maximum": 570 }
         }
       }
     }
@@ -472,11 +603,12 @@
       "title": "Architect",
       "about": "Reads the project's architecture with you, and writes down what its parts are for",
       "file": "agents/architect.md",
-      "skills": ["skills/map", "skills/trace", "skills/review", "skills/layers"]
+      "skills": ["skills/map", "skills/trace", "skills/review", "skills/present", "skills/layers"]
     }
   },
   "permissions": {
     "runs": "read",
+    "projects": "read",
     "programs": ["git"],
     "folders": ["docs/architecture"],
     "notify": true
@@ -502,6 +634,11 @@
     "refs": {
       "title": "List the branches and tags",
       "run": ["git", "for-each-ref", "--sort=-creatordate", "--count=400", "--format=%(refname)%00%(objectname)%00%(*objectname)%00%(creatordate:unix)%00%(contents:subject)", "refs/heads", "refs/remotes", "refs/tags"],
+      "cwd": "project"
+    },
+    "remotes": {
+      "title": "Read which repository this is a clone of",
+      "run": ["git", "config", "--get-regexp", "^remote\\..*\\.url$"],
       "cwd": "project"
     },
     "tree": {
@@ -631,6 +768,39 @@
         "p12": { "title": "File", "pattern": "^[^\\x00-\\x1f]{1,1000}$" }
       },
       "cwd": "project"
+    },
+    "reports": {
+      "title": "List the coverage reports among the files",
+      "run": ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ":(glob,icase)**/lcov.info", ":(glob,icase)**/*.lcov", ":(glob,icase)**/coverage-final.json", ":(glob,icase)**/coverage-summary.json", ":(glob,icase)**/coverage.json", ":(glob,icase)**/.resultset.json", ":(glob,icase)**/cobertura*.xml", ":(glob,icase)**/coverage*.xml", ":(glob,icase)**/clover.xml", ":(glob,icase)**/jacoco*.xml", ":(glob,icase)**/c.out", ":(glob,icase)**/cover.out", ":(glob,icase)**/coverage.out", ":(glob,icase)**/*.coverprofile", ":(exclude,glob)**/node_modules/**"],
+      "cwd": "project",
+      "timeout": 60
+    },
+    "reports-ignored": {
+      "title": "List the coverage reports that git ignores",
+      "run": ["git", "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--", ":(glob,icase)**/lcov.info", ":(glob,icase)**/*.lcov", ":(glob,icase)**/coverage-final.json", ":(glob,icase)**/coverage-summary.json", ":(glob,icase)**/coverage.json", ":(glob,icase)**/.resultset.json", ":(glob,icase)**/cobertura*.xml", ":(glob,icase)**/coverage*.xml", ":(glob,icase)**/clover.xml", ":(glob,icase)**/jacoco*.xml", ":(glob,icase)**/c.out", ":(glob,icase)**/cover.out", ":(glob,icase)**/coverage.out", ":(glob,icase)**/*.coverprofile", ":(exclude,glob)**/node_modules/**"],
+      "cwd": "project",
+      "timeout": 60
+    },
+    "report": {
+      "title": "Read a coverage report",
+      "run": ["git", "grep", "--untracked", "--no-exclude-standard", "--no-recurse-submodules", "-I", "-h", "--no-line-number", "--no-column", "--no-heading", "--no-color", "-e", "", "--", ":(literal){path}"],
+      "fields": { "path": { "title": "File", "pattern": "^[^\\x00-\\x1f]{1,1000}$" } },
+      "cwd": "project",
+      "timeout": 60
+    },
+    "codes": {
+      "title": "Find the names of scenarios in a commit",
+      "run": ["git", "grep", "--no-recurse-submodules", "-I", "-n", "--no-column", "-z", "--no-heading", "--no-color", "-o", "-E", "-e", "({starts})-[A-Z0-9-]*[0-9]+", "{commit}", "--", ".", ":(exclude,glob)**/openspec/**", ":(exclude,glob)openspec/**", ":(exclude,icase)*.md"],
+      "fields": { "starts": { "title": "Beginnings of names", "pattern": "^[A-Z0-9|]{1,400}$" }, "commit": { "title": "Commit", "pattern": "^[0-9a-f]{7,64}$" } },
+      "cwd": "project",
+      "timeout": 60
+    },
+    "codes-now": {
+      "title": "Find the names of scenarios in the files",
+      "run": ["git", "grep", "--no-recurse-submodules", "--untracked", "-I", "-n", "--no-column", "-z", "--no-heading", "--no-color", "-o", "-E", "-e", "({starts})-[A-Z0-9-]*[0-9]+", "--", ".", ":(exclude,glob)**/openspec/**", ":(exclude,glob)openspec/**", ":(exclude,icase)*.md"],
+      "fields": { "starts": { "title": "Beginnings of names", "pattern": "^[A-Z0-9|]{1,400}$" } },
+      "cwd": "project",
+      "timeout": 60
     },
     "history": {
       "title": "Read the last commits of a branch",

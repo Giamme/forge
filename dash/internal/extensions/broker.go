@@ -178,6 +178,8 @@ func Granted(e Extension, permission string) bool {
 		return p.Runs != ""
 	case "control":
 		return p.Runs == RunsControl && len(p.Controls) > 0
+	case "projects":
+		return p.Projects != ""
 	case "notify":
 		return p.Notify
 	case "terminal":
@@ -200,6 +202,7 @@ func Granted(e Extension, permission string) bool {
 var grants = map[string][2]string{
 	"runs":     {"/permissions/runs", `add "runs": "read" to permissions`},
 	"control":  {"/permissions/controls", `set "runs": "control" in permissions, and list the commands in permissions.controls`},
+	"projects": {"/permissions/projects", `add "projects": "read" to permissions`},
 	"notify":   {"/permissions/notify", `add "notify": true to permissions`},
 	"terminal": {"/permissions/terminal", `add "terminal": true to permissions`},
 	"programs": {"/permissions/programs", "list the programs its actions run in permissions.programs"},

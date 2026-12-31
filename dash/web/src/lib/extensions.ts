@@ -159,6 +159,7 @@ export interface ManifestModel {
 export interface Permissions {
   runs?: 'read' | 'control' | boolean | ''
   controls?: string[]
+  projects?: 'read' // the projects that are not picked, to read in them
   notify?: boolean
   terminal?: boolean
   programs?: string[]
