@@ -5,8 +5,8 @@ import { placeIn } from '../anim/clip.js'
 import { change, track } from '../doc/edit.js'
 import { filled } from '../doc/fields.js'
 import { baseOf } from '../doc/library.js'
-import { formOf } from '../doc/pair.js'
 import { FILE, JOIN, LIGHTS, REPEAT, SIDES, fieldsOf, find, kindOf } from '../doc/scene.js'
+import { bodyIn } from '../geo/build.js'
 import { JOINS } from '../geo/join.js'
 import { SHAPES } from '../geo/shapes.js'
 import { length, round } from '../geo/vec.js'
@@ -166,7 +166,7 @@ export class AboutObject {
       ${made.error && !ofChange(made.error) ? html`<p class="wrong">${made.error.replace(`${name}: `, '')}</p>` : nothing}
       ${drawn ? html`${this.outline.view({ points: has[drawn], turned: drawn === 'profile', closed: drawn === 'path', disabled: readOnly, of: `${name} ${object.shape}`, set: (points, now) => this.set('Outline', { [drawn]: points }, now) })}${readOnly ? nothing : html`<p class="fd-caption">Drag a point. Press the line for a new one, Delete takes one away.</p>`}` : nothing}
       ${object.shape === 'tube' ? this.points(object, has) : nothing}
-      ${object.shape === 'mesh' && has.points.length && !formOf(object) ? html`<p class="fd-caption">${has.points.length} points, ${has.faces.length} faces</p>` : nothing}
+      ${object.shape === 'mesh' ? muchOf(made) : nothing}
       ${said.map(line)}
       ${this.origin(object)}
       <details class="more"><summary>How finely it is drawn</summary>${['detail', 'flat'].filter((key) => fields[key]).map(line)}</details>
@@ -349,6 +349,15 @@ export class AboutObject {
     if (studio.readOnly && !object.about) return nothing
     return html`<section class="fd-section last"><h3>Note</h3>${text({ area: true, label: 'Note', value: object.about, of: `${object.name} note`, disabled: studio.readOnly, placeholder: 'What it is for, for you and your AI', set: (about) => this.set('Note', { about: about?.slice(0, 500) ?? null }) })}</section>`
   }
+}
+
+// muchOf says how many points and faces a body has after all that is done to it: that of a light one has nothing to do with the
+// shape that it began as.
+function muchOf(made) {
+  if (made.waiting || made.error) return nothing
+  const { packed } = made
+  const [points, faces] = packed ? [packed.points.length / 3, packed.starts.length - 1] : [bodyIn(made).points.length / 3, bodyIn(made).faces.length]
+  return faces ? html`<p class="fd-caption">${points.toLocaleString('en')} points, ${faces.toLocaleString('en')} faces</p>` : nothing
 }
 
 // further is a point as far from the last one as that is from the one before.

@@ -1,5 +1,7 @@
 // A model as a file that several people and AIs have in their hands at once: what is one step and what are two, what
 // undo takes back and whose it is, what comes in from outside while somebody works, and what is done with whole models.
+import { randomBytes } from 'node:crypto'
+import { deflateSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as acts from '../../../extensions/model/doc/acts.js'
 import { Doc, share } from '../../../extensions/model/doc/doc.js'
@@ -8,6 +10,8 @@ import { write } from '../../../extensions/model/doc/format.js'
 import { Library } from '../../../extensions/model/doc/library.js'
 import { EMPTY, find, readScene } from '../../../extensions/model/doc/scene.js'
 import { Steps } from '../../../extensions/model/doc/steps.js'
+import { Heights } from '../../../extensions/model/geo/picture.js'
+import { chunk, joined, long4 } from '../../../extensions/model/out/film.js'
 import { project, serve } from './model-kit.js'
 
 const model = (objects, more = {}) => write({ ...EMPTY, objects, ...more })
@@ -300,5 +304,28 @@ describe('whole models', () => {
     expect(library.others.map((one) => one.path)).toEqual(['public/car.glb'])
     expect(library.exports(library.models[0]).map(({ path }) => path)).toEqual(['models/lamp/lamp.glb'])
     expect(library.freshPath('Lamp')).toBe('models/lamp-2')
+  })
+})
+
+describe('the pictures of a project', () => {
+  // noise is a picture in colours that no packing makes smaller, as light and bake write them.
+  const noise = (size) => {
+    const row = randomBytes(size * 4 * size)
+    const lines = joined(Array.from({ length: size }, (_, y) => joined([Uint8Array.of(0), row.subarray(y * size * 4, (y + 1) * size * 4)])))
+    return joined([Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', [...long4(size), ...long4(size), 8, 6, 0, 0, 0]), chunk('IDAT', new Uint8Array(deflateSync(lines))), chunk('IEND', [])])
+  }
+
+  it('are read whole also above the 2 MB that the app reads at once, wherever they lie and as soon as they are written', async () => {
+    const large = noise(800)
+    expect(large.length).toBeGreaterThan(2.4 * 1024 * 1024)
+    const many = Object.fromEntries(Array.from({ length: 2100 }, (_, i) => [`art/a ${String(i).padStart(4, '0')}.png`, 'x']))
+    const { library, bridge, put } = await lab({ ...many, [FILE]: model(LAMP), 'art/wide sky.png': large })
+    await bridge.files.put({ folder: 'models', path: 'lamp/textures/lamp #1.png', data: large })
+    put('models/lamp/textures/small.png', noise(8))
+    for (const [path, whole] of [['art/wide sky.png', large], ['models/lamp/textures/lamp #1.png', large]]) expect((await library.bytes(path)).length, path).toBe(whole.length)
+    expect((await library.bytes('models/lamp/textures/small.png')).length).toBeGreaterThan(256)
+    await expect(library.bytes('models/lamp/textures/none.png')).rejects.toMatchObject({ kind: 'unavailable' })
+    const heights = new Heights((path) => library.bytes(path))
+    expect(await heights.bring('art/wide sky.png')).toMatchObject({ width: 800, height: 800 })
   })
 })

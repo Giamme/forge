@@ -389,6 +389,74 @@ describe('the ways to work', () => {
     expect(ways.way).toBe('objects')
   })
 
+  describe('all work on the body as the one before has left it', () => {
+    const LINE = [[360, 260], [390, 268], [420, 280], [450, 300]]
+    // body has what the file gives, what is in the hand, and what is drawn.
+    const all = ({ ways, studio, stage, own }) => {
+      const made = studio.builder.of(own(), studio.scene)
+      const { points, faces, tags, crease, uvs } = bodyIn(made)
+      const { held } = ways
+      const { body } = held
+      return { file: { points, faces, tags, crease, uvs, drawn: corners({ attributes: { position: { array: made.mesh.positions } }, index: { array: made.mesh.index, count: made.mesh.index.length }, drawRange: { count: Infinity } }) }, hand: { points: Array.from(held.state.points), faces: body.faces, tags: body.tags, crease: body.crease, uvs: body.uvs, drawn: corners(drawn(stage, 'Ball')) }, body }
+    }
+    // pull drags the face at the middle of the view.
+    const pull = async ({ ways, drag, frame }) => {
+      frame()
+      ways.hand.as('faces')
+      ways.hand.pick([ways.hand.find(400, 300).id])
+      drag([[400, 300], [440, 300], [470, 310]], { target: document.body })
+    }
+    const DID = {
+      'a stroke': ['sculpt', ({ drag }) => drag(LINE)],
+      'a stroke that made other faces': ['sculpt', ({ ways, drag }) => (ways.change({ detail: 0.015 }), drag(LINE), ways.change({ detail: null }))],
+      'a mask': ['sculpt', ({ ways, drag }) => (ways.change({ brush: 'mask' }), drag(LINE), ways.change({ brush: 'draw' }))],
+      'the forms seen alone': ['sculpt', ({ ways }) => ways.change({ level: 0, bare: true })],
+      'a face that was pulled': ['mesh', pull],
+      'paint': ['paint', async ({ paints }) => paints(LINE)],
+    }
+
+    it.each(Object.entries(DID))('after %s', async (_, [first, does]) => {
+      for (const next of ['mesh', 'sculpt', 'paint'].filter((way) => way !== first)) {
+        const it_ = await opened([BALL], { way: first })
+        const { ways, drag, rest, own } = it_
+        await rest()
+        await does(it_)
+        ways.go(next) // before the worker is done with it
+        await rest()
+        ways.held.ready(true)
+        await rest()
+        const there = all(it_)
+        expect(there.hand).toEqual(there.file)
+        if (next === 'mesh') {
+          expect(ways.hand.of).toBe(there.body)
+          const { id, hit } = ways.hand.find(400, 300, 'faces')
+          expect(there.body.faces[id]).toEqual(expect.arrayContaining(hit.corners))
+        }
+        ways.go('sculpt')
+        ways.change({ level: 4, bare: false })
+        await rest()
+        drag(LINE.map(([x, y]) => [x, y + 60]))
+        await rest()
+        expect(own().modifiers.at(-1).kind).toBe('sculpt')
+        const back = all(it_)
+        expect(back.hand).toEqual(back.file)
+      }
+    })
+
+    it.each(['a face that was pulled', 'a mask'])('and as it was, where %s is taken back at once', async (name) => {
+      const [way, does] = DID[name]
+      const it_ = await opened([BALL], { way })
+      await it_.rest()
+      await does(it_)
+      await it_.studio.back()
+      it_.frame()
+      expect(it_.own().modifiers).toEqual(BALL.modifiers)
+      const { hand, file } = all(it_)
+      expect(hand).toEqual(file)
+      expect(it_.ways.held.veiled).toBe(false)
+    })
+  })
+
   it('are not there where nothing can be changed', async () => {
     const { ways, key, studio } = await opened([PLATE], { readOnly: true })
     expect(studio.readOnly).toBe(true)
@@ -446,6 +514,18 @@ describe('the pane', () => {
     await studio.back()
     await studio.back()
     expect(own().modifiers).toEqual(WORKED.modifiers)
+  })
+
+  it('says how many points and faces a mesh has after all that is done to it, and not those that it began with', async () => {
+    const high = { name: 'Stone high', shape: 'icosphere', radius: 0.5, detail: 4, high: true, hidden: true }
+    const light = { name: 'Stone', shape: 'mesh', looksOf: ['Stone high'], modifiers: [{ kind: 'lighter', over: 'Stone high', triangles: 600 }] }
+    for (const object of [light, { name: 'Roof', shape: 'mesh', modifiers: [{ kind: 'subdivide', levels: 2 }] }, { name: 'Tent', shape: 'mesh' }]) {
+      const { el, studio } = await pane([object, high])
+      const { points, faces } = bodyIn(studio.builder.of(studio.scene.objects[0], studio.scene))
+      const said = [...el.querySelectorAll('.fd-caption')].map((one_) => one_.textContent).filter((text) => /points,/.test(text))
+      expect(said).toEqual([`${points.length / 3} points, ${faces.length} faces`])
+      expect(faces.length === 5).toBe(object.name === 'Tent')
+    }
   })
 
   it('changes every field of every change there is, or says it in words', async () => {

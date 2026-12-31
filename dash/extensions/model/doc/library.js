@@ -190,7 +190,7 @@ export class Library {
   // bytes reads a file of any size, or as many bytes of its beginning.
   async bytes(path, many = null, href = this.file(path)?.href) {
     if (!href) {
-      const told = await this.bridge.files.read(at(path))
+      const told = await this.bridge.files.read(at(path)).catch((error) => this.large(path, error))
       if (told.data !== undefined && !told.href) return typeof told.data === 'string' ? Uint8Array.from(atob(told.data), (c) => c.charCodeAt(0)) : new Uint8Array(told.data)
       if (told.text !== undefined && !told.href) return new TextEncoder().encode(told.text)
       href = told.href
@@ -198,6 +198,18 @@ export class Library {
     const answer = await fetch(new URL(href, document.baseURI), many ? { headers: { Range: `bytes=0-${many - 1}` } } : undefined)
     if (!answer.ok) throw new Error(`${path} cannot be read (${answer.status})`)
     return new Uint8Array(await answer.arrayBuffer())
+  }
+
+  // large answers where a file is loaded from that the app does not read by itself, as it holds more than 2 MB: a list of what lies
+  // there says that, also of one that was written just now.
+  async large(path, error) {
+    if (error.kind !== 'too_large') throw error
+    const { folder, path: own } = at(path)
+    // Across the project there may be more than one list has: it begins just before the file.
+    const { entries } = await this.list({ folder, path: folderOf(own), ...(folder === '.' ? { kinds: [own.slice(own.lastIndexOf('.') + 1).toLowerCase()], after: own.slice(0, -1) } : {}) })
+    const { href } = entries.find((one) => one.path === own) ?? {}
+    if (!href) throw error
+    return { href }
   }
 
   // whole reads a model of the library, with what of it does not read: { scene, problems }. Of another 3D file it makes a
