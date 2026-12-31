@@ -7,7 +7,7 @@
 // a body that is the same on both sides stays so to the last bit. No triangle then goes across the middle.
 import { looped } from './loops.js'
 import { FRESH, NEW } from './select.js'
-import { RAD, dot } from './vec.js'
+import { RAD, between2, dot } from './vec.js'
 
 const LONG = 4 / 3 // of the length that is wanted: an edge longer than that is cut
 const SHORT = 1 / 2 // and one shorter than that is drawn together
@@ -110,17 +110,16 @@ export class Work {
     return i < j
   }
 
+  order(i, j) {
+    return i === j ? 0 : this.lower(i, j) ? -1 : 1
+  }
+
   // edges are those round some points for which much(a, b, far) is above 0, the greatest first. Each is looked at once.
   edges(list, much) {
     const { on } = this
     const { points: p, corners, head, next, rim, gone, stamp } = on
     const mark = ++on.now
-    const own = []
-    for (const i of list) {
-      if (gone[i] || stamp[i] === mark) continue
-      stamp[i] = mark
-      own.push(i)
-    }
+    const own = [...list].filter((i) => !gone[i] && stamp[i] !== mark && (stamp[i] = mark))
     const out = []
     const look = (a, b) => {
       // What differs by chance alone counts as the same, so that both sides of a mirror have one order.
@@ -138,7 +137,7 @@ export class Work {
         if (stamp[b] !== mark && on.edgeAt(i, b) < 0) look(b, i)
       }
     }
-    return out.sort((x, y) => y.much - x.much || (x.a !== y.a ? (this.lower(x.a, y.a) ? -1 : 1) : x.b === y.b ? 0 : this.lower(x.b, y.b) ? -1 : 1))
+    return out.sort((x, y) => y.much - x.much || this.order(x.a, y.a) || this.order(x.b, y.b))
   }
 
   // images are an edge and those that mirror it, for each way of mirroring; null where there is none.
@@ -220,7 +219,7 @@ export class Work {
       const points = on.listOf(f).map((c) => on.corners[c])
       const isLarge = points.some((a, n) => {
         const b = points[(n + (points.length >> 1)) % points.length]
-        const far = Math.sqrt(far2(on.points, a, b))
+        const far = Math.sqrt(between2(on.points, a, b))
         return far > want(a, b, far) * LONG
       })
       if (isLarge) this.cutFace(f, touched)
@@ -300,7 +299,12 @@ export class Work {
         n[m * 3 + k] = MIDDLE[k]
       }
     }
-    if (this.skins.length < 2 || !this.lies(on.points, a, b)) return
+    if (this.lies(on.points, a, b)) this.lay(m)
+  }
+
+  // lay puts a point where the ground is, and has it look as that does.
+  lay(m) {
+    const { on } = this
     for (let i = m * 3, end = i + 3, [[, own], [ground, looks]] = this.skins; i < end; i++) {
       on.points[i] = ground()[i]
       own()[i] = looks()[i]
@@ -388,20 +392,23 @@ export class Work {
     turnedTo(p, a, b, y, ONE)
     turnedTo(p, b, a, z, TWO)
     if (dot(ONE, TWO) < SHARP) return 0
-    // A turn cuts across what is round there. Where the mesh is as fine as it gets that is nothing; a long edge is turned
-    // only where the surface stays.
-    const far = Math.sqrt(far2(p, a, b))
-    if (far > this.short) {
-      let off = 0
-      for (let k = 0; k < 3; k++) off += (p[a * 3 + k] + p[b * 3 + k] - p[y * 3 + k] - p[z * 3 + k]) * (ONE[k] + TWO[k])
-      if (Math.abs(off) / 4 > STAYS * far) return 0
-    }
+    if (!this.stays(p, a, b, y, z)) return 0
     turnedTo(p, a, z, y, THREE)
     turnedTo(p, z, b, y, FOUR)
-    if (dot(THREE, FOUR) < SHARP || dot(ONE, THREE) < 0.3 || dot(ONE, FOUR) < 0.3 || dot(TWO, THREE) < 0.3 || dot(TWO, FOUR) < 0.3) return 0
+    if (dot(THREE, FOUR) < SHARP || alike() < 0.3) return 0
     if (this.holds && !this.holds(a, b, y, z)) return 0
     if (this.skins.length > 1 && !this.isWhole(this.skins[1][0](), a, b, y, z)) return 0
     return Math.min(-wide, 1e6)
+  }
+
+  // stays says whether the surface stays where it is when an edge is turned. A turn cuts across what is round there: where the mesh is
+  // as fine as it gets that is nothing, and a long edge is turned only where it is flat. ONE and TWO are how its two faces look.
+  stays(p, a, b, y, z) {
+    const far = Math.sqrt(between2(p, a, b))
+    if (far <= this.short) return true
+    let off = 0
+    for (let k = 0; k < 3; k++) off += (p[a * 3 + k] + p[b * 3 + k] - p[y * 3 + k] - p[z * 3 + k]) * (ONE[k] + TWO[k])
+    return Math.abs(off) / 4 <= STAYS * far
   }
 
   // isWhole says whether the two faces at an edge from a to b would lie side by side on the ground too, were it turned to go from y to z.
@@ -409,7 +416,7 @@ export class Work {
   isWhole(p, a, b, y, z) {
     const both = turnedTo(p, a, b, y, ONE) + turnedTo(p, b, a, z, TWO)
     const least = both * FLAT
-    return turnedTo(p, a, z, y, THREE) > least && turnedTo(p, z, b, y, FOUR) > least && dot(ONE, THREE) > 0 && dot(ONE, FOUR) > 0 && dot(TWO, THREE) > 0 && dot(TWO, FOUR) > 0
+    return turnedTo(p, a, z, y, THREE) > least && turnedTo(p, z, b, y, FOUR) > least && alike() > 0
   }
 
   turn(a, b, touched) {
@@ -632,12 +639,14 @@ export function kindsOf({ faces, looks, tags }) {
   })
 }
 
-const far2 = (p, a, b) => (p[a * 3] - p[b * 3]) ** 2 + (p[a * 3 + 1] - p[b * 3 + 1]) ** 2 + (p[a * 3 + 2] - p[b * 3 + 2]) ** 2
 const long = (x, y, z) => Math.sqrt(x * x + y * y + z * z) // which every browser reckons to the same last bit
 
 // What is asked some hundred thousand times for one print is written into these, so that nothing has to be made for it.
 const [ONE, TWO, THREE, FOUR, MIDDLE] = Array.from({ length: 5 }, () => new Float64Array(3))
 const FACE = new Float64Array(6)
+
+// alike is how much two faces still look the way of the two before them, at the least.
+const alike = () => Math.min(dot(ONE, THREE), dot(ONE, FOUR), dot(TWO, THREE), dot(TWO, FOUR))
 
 function toUnit(v) {
   const size = long(v[0], v[1], v[2]) || 1

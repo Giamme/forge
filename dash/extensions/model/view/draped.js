@@ -13,6 +13,7 @@
 //   dyed(sheets, { width, height })             pictures on such cloths as dots of the view: { x, y, width, height, data } or null where none is in it.
 //                                               Each of sheets is { spots, face }: where in the view each place is, null behind the eye or
 //                                               where it looks away, and what is on it, as `faceOf` gives that
+import { pointOf } from '../geo/body.js'
 import { cross, dot, length, tangent, unit } from '../geo/vec.js'
 
 const STEPS = 8 // from its middle to its rim
@@ -35,7 +36,6 @@ export function drapedOver(near, { at, looks, right, up, half }) {
     out.looks.set(look, n * 3)
     rights.set(tangent(way, look), n * 3)
   }
-  const get = (list, n) => [list[n * 3], list[n * 3 + 1], list[n * 3 + 2]]
   put(numberOf(0, 0), at, looks, right)
   // Ring by ring: each place from those beside it that are nearer to the middle.
   const order = []
@@ -47,9 +47,9 @@ export function drapedOver(near, { at, looks, right, up, half }) {
     if (j) found.push([numberOf(i, j - Math.sign(j)), 0, Math.sign(j) * step[1]])
     const sum = { at: [0, 0, 0], looks: [0, 0, 0], right: [0, 0, 0] }
     for (const [n, x, y] of found) {
-      const [look, east] = [get(out.looks, n), get(rights, n)]
+      const [look, east] = [pointOf(out.looks, n), pointOf(rights, n)]
       const north = cross(look, east).map((one) => one * hand)
-      const one = gone(near, get(out.at, n), look, east, east.map((e, k) => e * x + north[k] * y))
+      const one = gone(near, pointOf(out.at, n), look, east, east.map((e, k) => e * x + north[k] * y))
       for (const key of ['at', 'looks', 'right']) for (let k = 0; k < 3; k++) sum[key][k] += one[key][k] / found.length
     }
     const hit = found.length > 1 ? near(sum.at, length(step) * 2) : null

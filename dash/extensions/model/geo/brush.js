@@ -537,20 +537,12 @@ class Live {
       const line = lines[g]
       const strong = new Float64Array(list.length)
       const n = [0, 0, 0]
-      const middle = [0, 0, 0, 0]
       list.forEach((i, l) => {
         strong[l] = fall(Math.min(1, line(was[i * 3], was[i * 3 + 1], was[i * 3 + 2]) / r))
         for (let k = 0; k < 3; k++) n[k] += looks[i * 3 + k] * strong[l]
       })
       const N = this.way ? this.way.map((one, k) => one * sign[k]) : unit(n)
-      if (own.plane) {
-        list.forEach((i, l) => {
-          const f = strong[l] * faces(looks, i, N)
-          for (let k = 0; k < 3; k++) middle[k] += was[i * 3 + k] * f
-          middle[3] += f
-        })
-        for (let k = 0; k < 3; k++) middle[k] = middle[3] ? middle[k] / middle[3] : c[k]
-      }
+      const middle = own.plane ? middleUnder(list, (i, l) => strong[l] * faces(looks, i, N), was, c) : null
       const work = this.taking({ N, n: unit(n), c, line, high, middle, apart })
       list.forEach((i, l) => {
         let f = strong[l] * (p.through ? 1 : faces(looks, i, unit(n)))
@@ -558,14 +550,14 @@ class Live {
         if (!(f > 1e-6)) return
         work(i, was, looks)
         if (!most[i]) this.list.push(i)
-        if (f > most[i]) most[i] = f
+        most[i] = Math.max(most[i], f)
         now?.set(i, bothOf(now.get(i) ?? 0, f, parting))
         sum[i] += f
         for (let k = 0; k < 3; k++) way[i * 3 + k] += OUT[k] * f
         moved.push(i)
       })
     })
-    if (now) for (const [i, f] of now) if (f > most[i]) most[i] = f
+    now?.forEach((f, i) => (most[i] = Math.max(most[i], f)))
     this.settleAt(moved)
     this.turned(moved)
   }
@@ -1041,6 +1033,18 @@ function lineOf(...places) {
   return line
 }
 const square = (x, y, z) => x * x + y * y + z * z
+
+// middleUnder is the middle of some points, each counted as strongly as `of` says, and `c` where none counts.
+function middleUnder(list, of, was, c) {
+  const middle = [0, 0, 0]
+  let all = 0
+  list.forEach((i, l) => {
+    const f = of(i, l)
+    for (let k = 0; k < 3; k++) middle[k] += was[i * 3 + k] * f
+    all += f
+  })
+  return middle.map((n, k) => (all ? n / all : c[k]))
+}
 
 // isSameAcross says whether each point of a body has another one across the middle.
 function isSameAcross(state, axis) {

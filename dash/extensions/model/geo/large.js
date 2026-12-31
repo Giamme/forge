@@ -11,6 +11,8 @@
 // A surface that cools for a while loses what is small (`faired` in brush.js), but a fine mesh needs hundreds of rounds for a
 // wide size. Here points that lie together become one, and those again, until a few of them lie within the size; what is
 // smooth there is spread over all of them on the way back, which needs a handful of rounds, however fine the mesh is.
+import { between2 } from './vec.js'
+
 const WIDE = 0.17 // of the size: with edges as long as that nothing more is put together,
 const FIRST = .45 // but once it is, where they are no longer than that to begin with
 const FEW = 48 // points that are too few to put together
@@ -121,7 +123,7 @@ function coarser(level, size) {
 function together({ count, at, start, near, edge }, size) {
   const owner = new Int32Array(count).fill(-1)
   const most = Math.max(size * WIDE, edge) ** 2 * 1.4 // points that are further apart stay apart
-  const isNear = (i, j) => (at[i * 3] - at[j * 3]) ** 2 + (at[i * 3 + 1] - at[j * 3 + 1]) ** 2 + (at[i * 3 + 2] - at[j * 3 + 2]) ** 2 < most
+  const isNear = (i, j) => between2(at, i, j) < most
   let many = 0
   // First those of which nobody beside them is taken, each with all that lie beside it.
   for (let i = 0; i < count; i++) {

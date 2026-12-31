@@ -5,6 +5,8 @@
 //
 //   looped(work, seeds, want)       halves the long faces about some points for as long as they are longer than want(a, b, far) says, and
 //                                   gives the points that it has touched. work is a Work of fit.js
+import { between2 } from './vec.js'
+
 const LONG = 4 / 3 // of the length that is wanted: a side longer than that is cut,
 const FAR = 0.5 // and those of the strips beside it too, down to so much of it
 const SLIM = 1.5 // times as long as it is wide: a face that is a strip
@@ -28,7 +30,7 @@ export function looped(work, seeds, want) {
   return all
 }
 
-const lengthOf = ({ points: p }, a, b) => Math.sqrt((p[a * 3] - p[b * 3]) ** 2 + (p[a * 3 + 1] - p[b * 3 + 1]) ** 2 + (p[a * 3 + 2] - p[b * 3 + 2]) ** 2)
+const lengthOf = ({ points }, a, b) => Math.sqrt(between2(points, a, b))
 const keyOf = (a, b) => (a < b ? a * 0x4000000 + b : b * 0x4000000 + a)
 
 // acrossFrom is the corner where the other long side of a strip begins, whose one goes from a to b, or -1 where no strip lies there.

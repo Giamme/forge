@@ -11,6 +11,7 @@
 //     row        and how far apart two rows are
 //   gives the points that it has touched, as fit does
 import { Work } from './fit.js'
+import { between2 } from './vec.js'
 
 const PASSES = 12
 const BIT = 64 // edges that are looked at before it stops for a moment
@@ -58,14 +59,12 @@ class Walls extends Work {
   }
 
   long(a, b) {
-    const { points: p } = this.on
-    return Math.sqrt((p[a * 3] - p[b * 3]) ** 2 + (p[a * 3 + 1] - p[b * 3 + 1]) ** 2 + (p[a * 3 + 2] - p[b * 3 + 2]) ** 2)
+    return Math.sqrt(between2(this.on.points, a, b))
   }
 
   // along is how far apart two points are on the ground.
   along(a, b) {
-    const at = this.skins[1][0]()
-    return Math.sqrt((at[a * 3] - at[b * 3]) ** 2 + (at[a * 3 + 1] - at[b * 3 + 1]) ** 2 + (at[a * 3 + 2] - at[b * 3 + 2]) ** 2)
+    return Math.sqrt(between2(this.skins[1][0](), a, b))
   }
 
   // turns has an edge go the other way through its two faces where the points across from it already stand as they should, and
