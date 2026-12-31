@@ -10,9 +10,11 @@ import { asks, isPlain, isWorn } from './guise.js'
 import { componentOf, copyIn, homeOf, nameIn } from './home.js'
 import { sheetsFor } from './links.js'
 import { classes, elements, find as findNode, Page, setAttr, setInner, value, walk } from './markup.js'
+import { inMode, rootWords } from './modes.js'
 import { classesIn, classNamed, lasting, renamed } from './selector.js'
 import { slotsOf, SLOT } from './slots.js'
-import { addBlock, addRule, classNames, selectorOf, wrapOf } from './style.js'
+import { addBlock, addRule, classNames, selectorOf, wrapsOf } from './style.js'
+import { tokensOf } from './tokens.js'
 
 const isElement = (node) => node.type === 'element'
 
@@ -32,12 +34,6 @@ function wearsOf(from, root) {
   }
   look(root)
   return list
-}
-
-const wrapsOf = (rule) => {
-  const wraps = []
-  for (let up = rule.parent; up; up = up.parent) if (up.kind === 'at') wraps.unshift(wrapOf(up))
-  return wraps
 }
 
 // ---- a copy that follows no more
@@ -75,13 +71,14 @@ function detachOf(draft, file, name, keys) {
   const said = new Set([...theirs.flatMap(({ items }) => [...css.walk(items)].flatMap((rule) => (rule.kind === 'rule' ? classesIn(rule.selector) : []))), ...(one ? wearsOf(draft, one.node).flatMap(({ names }) => names) : [])])
   const words = new Set(worn.flatMap(({ names }) => names).filter((word) => said.has(word)))
   const byName = new RegExp(`\\[\\s*data-component\\s*=\\s*["']?${name}["']?\\s*\\]`, 'g')
+  const modes = rootWords(tokensOf(draft.board))
   const isNaming = (text) => classesIn(text).some((word) => words.has(word)) || text.search(byName) >= 0
   // What a rule of theirs finds of them at some time, but for the variants that they are not.
   const isHere = (text) => {
     if (!isNaming(text)) return false
     const guise = one && asks(text, one)
     if (guise && !isPlain(guise) && !roots.some((root) => isWorn(root, guise))) return false
-    return find(doc, lasting(text).text).some((el) => el.hasAttribute('data-n'))
+    return [text, inMode(text, modes)?.text].some((one) => one && find(doc, lasting(one).text).some((el) => el.hasAttribute('data-n')))
   }
   const rules = rulesIn(theirs, file).map((rule) => ({ ...rule, parts: css.split(rule.selector).filter(isHere) })).filter(({ parts }) => parts.length)
   const needed = new Set(rules.flatMap(({ parts }) => parts.flatMap(classesIn)))

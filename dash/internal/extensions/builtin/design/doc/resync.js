@@ -10,9 +10,11 @@ import { refreshAll } from './components.js'
 import { addressOf } from './edit.js'
 import { ABOUT, asAt, baseOf, bytesOf, LARGEST, knownOf, originOf, pictureFor, remembered, sizeOf, sourceFor, steady } from './landing.js'
 import { Page } from './markup.js'
+import { isItself, redress } from './itself.js'
 import { pairsOf } from './pairing.js'
 import { changesOf, remark } from './remark.js'
 import { documentOf, restyle, restyled } from './restyle.js'
+import { classesIn, lasting } from './selector.js'
 import { SYSTEM_TOKENS } from './system.js'
 
 // againOf says what of a board can be brought in again: [{file, frames, route, state, url, widths}], a page of an app each, and
@@ -75,13 +77,16 @@ async function merged(board, draft, capture, { pages, about }, { theirs = new Se
   }
   for (const one of merges) {
     const { page, now, base, next, had, rules } = one
-    const changes = changesOf(base, next).filter(({ kind, name }) => words || !(kind === 'words' || (kind === 'attr' && /^(value|placeholder|title|alt|aria-label)$/.test(name))))
+    const all = changesOf(base, next)
+    const changes = all.filter(({ kind, name }) => words || !(kind === 'words' || (kind === 'attr' && /^(value|placeholder|title|alt|aria-label)$/.test(name))))
     const { pairs } = pairsOf(base, draft.page(page.file))
     const shown = documentOf(next).doc
     const isDressing = (rule) => rule.selectors.some((selector) => found(shown, selector).length) && !merges.some((other) => other !== one && other.rules.some((their) => cssOf([their]) === cssOf([rule])))
     const styled = restyled(had, rulesIn(cssOf(rules)), isDressing)
-    const marked = remark(draft, page.file, base, changes, decide(page))
-    const n = marked.n + restyle(draft, page.file, styled, { base, pairs, swaps: marked.swaps, had, theirs: rules, tokens, decide: decide(page) })
+    // What hangs on the state of something around it goes by its class in a component, too.
+    const isMeant = isItself(draft, new Set(had.flatMap(({ selectors = [] }) => selectors.filter((one) => lasting(one).state !== null).flatMap(classesIn))))
+    const marked = remark(draft, page.file, base, changes, decide(page), isMeant)
+    const n = marked.n + restyle(draft, page.file, styled, { base, pairs, swaps: marked.swaps, had, theirs: rules, tokens, decide: decide(page) }) + redress(draft, page.file, { before: { page: base, text: one.css }, after: { page: next, text: cssOf(rules) }, pairs, twins: all.twins, isMeant, decide: decide(page) })
     result.lost.push(...marked.lost.map((lost) => ({ ...lost, title: page.frames[0].title })))
     result.n += n
     result.pages.push({ file: page.file, title: page.frames[0].title, frames: page.frames.map(({ id }) => id), n, isSame: !changes.length && !styled.length })

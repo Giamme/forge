@@ -18,7 +18,8 @@ const stemOf = (name) => name.replace(/-?(\[.*\]|[^-:]*)$/, '')
 
 // ---- what the app changed
 
-// changesOf lists what is another in theirs than in base: {kind, at, …}, at a node of base.
+// changesOf lists what is another in theirs than in base: {kind, at, …}, at a node of base. Its twins lead from what is on the one to
+// what is on the other.
 //   words    what a text says: {from, to}, as HTML
 //   shape    a drawing, whole: {from, to}
 //   attr     {name, from, to}, null for none
@@ -66,7 +67,7 @@ export function changesOf(base, theirs) {
     }
   }
   look(base.body, theirs.body)
-  return list
+  return Object.assign(list, { twins: pairs })
 }
 
 // ---- on the page as it is now
@@ -166,7 +167,7 @@ function placer(draft, file, mine, edits) {
       if (!part.done.has(id)) part.edits.push(...some)
       part.done.add(id)
     }
-    return { page: beside.page, node: its, isPart: true, add }
+    return { page: beside.page, file: beside.file, node: its, isPart: true, add }
   }
   return { parts, onPage, place }
 }
@@ -184,10 +185,11 @@ function write({ mine, edits, clash }, change, node) {
   return true
 }
 
-function say({ swaps, clash, onPage, place }, change, node) {
+function say({ swaps, clash, onPage, place, isItself }, change, node) {
   const { name, from, to } = change
   const spot = isSaid.test(name) ? onPage(node) : place(node)
-  if (!spot) return false
+  // One that says its look itself wears none of the app's classes: what these say by now goes into that (itself.js).
+  if (!spot || (name === 'class' && spot.isPart && isItself(spot.file))) return false
   const own = attr(spot.node, name)?.bare ? true : value(spot.node, name)
   const next = said(name, own, change)
   if (next.now === own || (next.clash && !clash(change, node, own, to))) return false
@@ -243,10 +245,10 @@ function isThere(node, after, before) {
 }
 
 // remark takes changes over into a page of a draft. decide says of one that a person changed too whether the app's is to be
-// taken: decide({id, kind, key, called, mine, theirs}). It answers {n, swaps, lost}: how many were made; the classes that
+// taken: decide({id, kind, key, called, mine, theirs}), and isItself(file) that a component says its look itself. It answers {n, swaps, lost}: how many were made; the classes that
 // something in a copy of a component got others for, as its looks stand in the component's own rules; and what has no place
 // here any more.
-export function remark(draft, file, base, changes, decide) {
+export function remark(draft, file, base, changes, decide, isItself = () => false) {
   const mine = draft.page(file)
   const { pairs } = pairsOf(base, mine)
   const [edits, gone, swaps, lost] = [[], [], [], []]
@@ -255,7 +257,7 @@ export function remark(draft, file, base, changes, decide) {
   const called = (node) => nameOf(mine, elementOf(node))
   const clash = ({ kind, name, at }, node, own, theirs) => decide({ id: `${file} ${kind} ${name ?? ''} ${at.start}`, kind, name, file, key: elementOf(node).key, called: called(node), mine: own, theirs })
   const twin = (node) => (node ? (pairs.get(node) ?? null) : null)
-  const on = { base, mine, edits, gone, swaps, lost, called, clash, onPage, place, twin }
+  const on = { base, mine, edits, gone, swaps, lost, called, clash, onPage, place, twin, isItself }
   let n = 0
   for (const change of changes) {
     const { kind, at, html } = change
