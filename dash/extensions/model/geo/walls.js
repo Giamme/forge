@@ -27,6 +27,8 @@ const CLOSE = 0.1 // of a hem: points that are so near to one another on the gro
 const LEAST = 0.04 // of a hem: how far a cut is from both ends of its edge at the least
 const DRAWN = 0.75 // of a hem: a point that is no further from where the picture bends goes there itself
 const [NARROW, BROAD] = [0.8, 1.25] // of a hem: how near to an edge a point may be in it, and how far away
+const SLIDES = 0.6 // of the way to the point beside it: how far one goes at the most, as two are never to be in one place
+const MEETS = 0.5 // of a hem: where another point is so near to a cut in it, at a corner, that one is the hem there
 const [WALL, FLAT] = [0.8, 0.94] // how far a face looks where the ground does, as a cosine, that is part of a wall, and one that is flat
 
 export function* walling(state, list, print, { off, row, hem, skins, place, most }) {
@@ -103,18 +105,23 @@ class Walls extends Work {
     return this.isWhole(this.skins[1][0](), a, b, y, z)
   }
 
-  // isTaken says whether one of the points across from an edge stands where that is to be cut: of two edges side by side that both come
-  // to one place only the first is.
-  isTaken(a, b, t) {
-    const { on } = this
+  // isTaken says whether a point beside an edge stands where that is to be cut, or as near to it as a part of a hem: of two edges side by
+  // side that both come to one place only the first is.
+  isTaken(a, b, t, close = CLOSE) {
+    const { head, next, owner, first, sides, corners } = this.on
     const at = this.skins[1][0]()
-    return [on.edgeAt(a, b), on.edgeAt(b, a)].some((c) => {
-      if (c < 0) return false
-      const i = on.corners[on.before(c)]
-      let far = 0
-      for (let k = 0; k < 3; k++) far += (at[a * 3 + k] * (1 - t) + at[b * 3 + k] * t - at[i * 3 + k]) ** 2
-      return far < (this.wide * CLOSE) ** 2
-    })
+    const [x, y, z] = [0, 1, 2].map((k) => at[a * 3 + k] * (1 - t) + at[b * 3 + k] * t)
+    const least = (this.wide * close) ** 2
+    for (const own of [a, b]) {
+      for (let c = head[own]; c >= 0; c = next[c]) {
+        const f = owner[c]
+        for (let d = first[f], end = d + sides[f]; d < end; d++) {
+          const i = corners[d]
+          if (i !== a && i !== b && (at[i * 3] - x) ** 2 + (at[i * 3 + 1] - y) ** 2 + (at[i * 3 + 2] - z) ** 2 < least) return true
+        }
+      }
+    }
+    return false
   }
 
   // ---- where the picture bends
@@ -271,7 +278,8 @@ class Walls extends Work {
       const isFirst = this.goesIn(a, b)
       if (!isFirst && !this.goesIn(b, a)) continue
       const t = Math.min(this.seams.has(a) && this.seams.has(b) ? 0.5 : 1, this.wide / (isFirst ? this.offSeam(a, b) : this.offSeam(b, a)))
-      this.split(a, b, touched, isFirst ? t : 1 - t)
+      const part = isFirst ? t : 1 - t
+      if (!this.isTaken(a, b, part, MEETS)) this.split(a, b, touched, part)
     }
     return touched
   }
@@ -349,7 +357,7 @@ class Walls extends Work {
       if (far > most * (1 + 1e-9)) [best, most] = [c, far]
     }
     if (best < 0) return
-    const t = (wide - near) / (most - near)
+    const t = Math.min(SLIDES, (wide - near) / (most - near))
     const images = this.images(b, best)
     if (images.some((one) => one && !this.canSlide(...one, t))) return
     this.pair(this.together(b, best, (p, q) => this.drawTo(p, q, t, touched)))
