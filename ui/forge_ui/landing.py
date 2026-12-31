@@ -19,7 +19,7 @@ _COMMIT = frozenset('0123456789abcdef')
 # (scripts/forge-parallel.sh user_tree_changes).
 _OURS = (':(exclude).forge/memory.md', ':(exclude).forge/ledger.tsv')
 _MEMORY = ('/.forge/memory.md', '/.forge/ledger.tsv')
-_MAX_DIRTY = 10
+MAX_DIRTY = 10
 _MAX_OWN = 200      # of a solo run's own files: what a commit of them has to name
 _MAX_UNCOMMITTED = 2000  # of a folder's: a goal is searched for them
 _LIST_TIMEOUT_S = 5     # the run list waits for git no longer than this
@@ -337,7 +337,7 @@ def _dirty(repo, head, accepted):
     """The paths `forge integrate` would refuse on, and how many there are (user_tree_in_the_way there): what nobody
     committed of the files that git tracks, else the user's new files that the run brings too, which `new` says. None
     when git did not say."""
-    found = _changed(repo, _MAX_DIRTY, 'status', '--porcelain', '-z', '--untracked-files=no', '--', '.', *_OURS)
+    found = _changed(repo, MAX_DIRTY, 'status', '--porcelain', '-z', '--untracked-files=no', '--', '.', *_OURS)
     if not accepted or found is None or found['total']:
         return found
 
@@ -346,7 +346,7 @@ def _dirty(repo, head, accepted):
         return None if code != 0 else [name.decode('utf-8', 'replace') for name in out.split(b'\0') if name]
     brings = _BRINGS.get((head, accepted), ask)
     there = [path for path in brings or () if os.path.lexists(os.path.join(repo, path))]
-    return dict(paths=there[:_MAX_DIRTY], total=len(there), new=True) if there else found
+    return dict(paths=there[:MAX_DIRTY], total=len(there), new=True) if there else found
 
 
 def checkout(folder, files=True, needs=None):

@@ -47,7 +47,7 @@ _EXEC_CHECKS_PATH = re.compile(_EXEC_PATH.pattern + '/checks')
 _TASK_CHECKS_PATH = re.compile(_TASK_PATH.pattern + '/checks')
 _SCREENSHOT_PATH = re.compile(_TASK_PATH.pattern + '/screenshots/([^/]+)')
 _CAPTURE_PATH = re.compile(_TASK_PATH.pattern + '/(qa-screens/(?:after|before|reference)|capture-request)/([^/]+)')
-_REVIEW_CAPTURE_PATHS = {kind: re.compile(owner.pattern + '/(qa-screens/(?:after|before|reference))/([^/]+)')
+_REVIEW_CAPTURE_PATHS = {kind: re.compile(owner.pattern + '/(qa-screens/(?:after|before|reference))/((?:[^/]+/)?[^/]+)')
                          for kind, owner in (('groups', _GROUP_PATH), ('final-reviews', _REVIEW_PATH))}
 _ENVIRONMENT_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/environment')
 _REVIEW_DIFF_PATH = re.compile(_REVIEW_PATH.pattern + '/diff')
@@ -58,7 +58,7 @@ _RUN_DIFF_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/diff')
 _FILES_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/files')
 _FINDINGS_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/findings')
 _EXPORT_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/export')
-_VERIFY_LOG_PATH = re.compile(r'/api/runs/([0-9a-f]{12})(?:/integrations/(integrate-[0-9]+-[0-9]+))?/verification'
+_VERIFY_LOG_PATH = re.compile(r'/api/runs/([0-9a-f]{12})(?:/integrations/(integrate-[0-9]+-[0-9]+))?(?:/repos/([A-Za-z0-9][A-Za-z0-9._-]*))?/verification'
                               r'(?:/(retry)|/lanes/([^/]+)(?:/runs/([^/]+))?)?/log(?:/lines/([^/]+))?')
 _STATIC_PATH = re.compile(r'/([A-Za-z0-9_.-]+\.(?:html|js|css|svg|woff2))')
 _TYPES = {
@@ -189,11 +189,11 @@ def api_get(catalog, path):
         return catalog.findings(match.group(1))
     match = _VERIFY_LOG_PATH.fullmatch(path)
     if match:
-        key, within, retry, lane, k, first = match.groups()
+        key, within, repo, retry, lane, k, first = match.groups()
         k, first = _count(k), _count(first)
         if k is False or first is False:
             return None
-        return catalog.verification_log(key, lane, k, first, retry=bool(retry), within=within)
+        return catalog.verification_log(key, lane, k, first, retry=bool(retry), within=within, repo=repo)
     return NO_ROUTE
 
 
@@ -341,7 +341,7 @@ class Handler(BaseHTTPRequestHandler):
             match = pattern.fullmatch(path)
             if match:
                 key, ident, folder, name = match.groups()
-                found = catalog.review_capture(key, kind, ident, folder, name)
+                found = catalog.review_capture(key, kind, ident, folder, urllib.parse.unquote(name))
                 return self._json(404, {'error': 'not found'}) if found is None else (200, found[1], found[0], {'Cache-Control': 'private, max-age=3600'})
         value = api_get(catalog, path)
         if value is not NO_ROUTE:
