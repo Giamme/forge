@@ -225,6 +225,13 @@ named after it. `doc/wearing.js` says a style by such a class where the sheets h
 A page's compiled stylesheet belongs in a file of the board that its pages link: what a component takes along of a page's own
 `<style>` gets names of its own.
 
+A component that leans on such a file cannot go to the design system as it is: the file speaks of all that stands on a page, and stays.
+So before it goes, `sayThemselves` in `doc/itself.js` writes what the board's sheets say of each of its elements to `components.css`, by
+a class of that element's own, fills in what these rules have from each other by name (`--tw-shadow`), and has the root say the type and
+the colour that the page gave it. Its copies wear the new classes, and one that would look otherwise by that says the difference itself
+(`keepCopies`). `doc/seen.js` is a page as its sheets dress it at any time, in every state, mode and width, without drawing it. When the
+app is brought in again, `redress` has such a component say what the app's thing looks like by now.
+
 One page may stand in several frames, each a window of another width. `doc/reach.js` says how far a change on one of them
 goes: the first frame is for every size, another one for its width alone, as a rule in `@media (max-width: 768px)`, or in the words of the page's own widths, `(width <
 48rem)` where it says something from 48rem on. A frame's

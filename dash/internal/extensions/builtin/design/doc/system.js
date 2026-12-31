@@ -9,7 +9,9 @@ import { at, isShared, SHARED, SYSTEM, unique } from './board.js'
 import * as css from './css.js'
 import { within } from './edit.js'
 import { fontsIn, namesFont } from './fonts.js'
-import { componentOf, componentsOf, copiesOf, fileOf, homeOf, nameIn, pathsOf, rootOf } from './home.js'
+import { followed } from './components.js'
+import { componentOf, componentsOf, copiesOf, copyIn, fileOf, homeOf, nameIn, pathsOf, rootOf } from './home.js'
+import { keepOver, sayThemselves } from './itself.js'
 import * as json from './json.js'
 import { linkSheet, linkSystem, SHEET, sheetsFor } from './links.js'
 import { classes, cut, setAttr, value, walk } from './markup.js'
@@ -215,19 +217,21 @@ function addressesIn(from, path) {
 // needsOf are the pictures and typefaces of the board that go along to the design system: with a component of that name and
 // those in it, or, without a name, with all of the board's look.
 export function needsOf(board, name = null) {
-  const parts = name === null ? componentsOf(board).filter(({ system }) => !system) : insideOf(board, name)
+  const from = board.draft()
+  settled(from, name === null ? ownParts(from) : insideOf(from, name))
+  const parts = name === null ? ownParts(from) : insideOf(from, name)
   const files = [...parts.map(({ file }) => file), ...(name === null ? [board.tokensPath, SHEET] : [])].filter(Boolean)
-  const said = new Set(files.flatMap((file) => addressesIn(board, file)))
+  const said = new Set(files.flatMap((file) => addressesIn(from, file)))
   if (name !== null && parts.length) {
-    const { rules, names } = lookOf(board, parts)
+    const { rules, names } = lookOf(from, parts)
     const own = board.tokensPath
-    const mine = own ? allSaid(board.text(own)) : new Map()
-    const { fresh } = reached(names, mine, allSaid(board.text(`${SHARED}${TOKENS}`) ?? ''))
+    const mine = own ? allSaid(from.text(own)) : new Map()
+    const { fresh } = reached(names, mine, allSaid(from.text(`${SHARED}${TOKENS}`) ?? ''))
     const values = fresh.flatMap((one) => [...mine.get(one).values()])
     const look = (path) => (address) => (said.add(within(path, address)), address)
     for (const { text } of rules) inCss(text, look(SHEET))
     for (const words of values) inCss(words, look(own))
-    for (const { files: some } of facesOf(board, own, wordsFor(rules, parts, values))) for (const file of some) said.add(file)
+    for (const { files: some } of facesOf(from, own, wordsFor(rules, parts, values))) for (const file of some) said.add(file)
   }
   return board.assets.filter(({ path }) => !isShared(path) && said.has(path)).map(({ path }) => path)
 }
@@ -306,8 +310,8 @@ export function makeSystem(draft, { title = NAME, added = [], sheets = { own: ''
   if (draft.text(`${SHARED}board.json`) !== null) throw new Error('The project has a design system already: use that one, and move to it what it lacks')
   const { board } = draft
   const tokens = board.tokensPath
-  const parts = componentsOf(draft).filter(({ system }) => !system)
-  for (const { file } of parts) settle(draft, file)
+  const parts = ownParts(draft)
+  const keep = settled(draft, parts)
   // The sheets that the one of the tokens imports go with it.
   const more = tokensOf(board).sheets.filter(({ path, system }) => !system && path !== tokens).map(({ path }) => path)
   const names = new Map([...sharedNames(draft), ...(tokens ? [[tokens, `${SHARED}${TOKENS}`]] : []), ...more.map((path) => [path, SHARED + path]), [SHEET, SHARED + SHEET], ...parts.map(({ file }) => [file, SHARED + file])])
@@ -332,9 +336,10 @@ export function makeSystem(draft, { title = NAME, added = [], sheets = { own: ''
   draft.set(null, { system: true })
   for (const file of pages) linkSystem(draft, file)
   reframe(draft, names)
+  keep()
   draft.assets.push(...added)
   tidy(draft)
-  return parts.map(({ name }) => name)
+  return parts.map(({ name }) => name).sort()
 }
 
 // reframe has the frames that showed a component show the page that it has now.
@@ -360,25 +365,45 @@ function insideOf(from, name, seen = new Set()) {
   return [...names.flatMap((inner) => insideOf(from, inner, seen)), one]
 }
 
-// wornIn are the classes of a component's elements, but for those of the copies of others in it.
-function wornIn({ node }) {
-  const found = new Set()
-  const look = (at) => {
-    if (at.type !== 'element' || (at !== node && value(at, 'data-component') !== null)) return
-    for (const name of classes(at)) found.add(name)
-    for (const child of at.children) look(child)
-  }
-  look(node)
-  return found
+// ownParts are the components of the board's own, each after those that it is made of.
+function ownParts(from) {
+  const seen = new Set()
+  return componentsOf(from).filter(({ system }) => !system).flatMap(({ name }) => insideOf(from, name, seen))
 }
+
+// settled has the look of some components stand in components.css alone, whatever else dressed them on the board (itself.js). It
+// answers what is to be done once they are where they go, for their copies to look as they did.
+function settled(draft, parts) {
+  for (const { file } of parts) settle(draft, file)
+  const { names, keep } = sayThemselves(draft, parts.map(({ name }) => name))
+  for (const name of names) followed(draft, name)
+  return keep
+}
+
+// ownWorn answers for an element of a component which of its classes are the component's: of a copy of another one in it, those that
+// this other one does not wear. from is where the components are.
+function ownWorn(from, { file, node }) {
+  const theirs = new Map() // a component -> what it wears
+  return (at) => {
+    const copy = copyIn(at.parent) ?? (at === node ? null : copyIn(at))
+    const other = value(at, 'data-component') !== null && at !== node ? at : copy === node ? null : copy
+    const name = other && value(other, 'data-component')
+    if (!name) return classes(at)
+    if (!theirs.has(name)) theirs.set(name, new Set([...walk(componentOf(from, name, file)?.node ?? { children: [] })].filter(({ type }) => type === 'element').flatMap(classes)))
+    return classes(at).filter((it) => !theirs.get(name).has(it))
+  }
+}
+
+// wornIn are the classes of a component's elements, but for those that the copies of others in it have of these.
+const wornIn = (from, one) => new Set([...walk(one.node)].filter(({ type }) => type === 'element').flatMap(ownWorn(from, one)))
 
 // lookOf is what a sheet says for some components: rules, {n, wraps, parts, text, left}, with the selectors that are for them,
 // the text of the rule with those alone, and the selectors that it is for besides; the movements that they name; and the
 // names of the tokens that all this and their pages speak of. A selector is for a component when it names a class of it and none that is
 // another one's alone.
 function lookOf(from, parts, sheet = homeOf(parts[0].file)) {
-  const mine = new Set(parts.flatMap((one) => [...wornIn(one)]))
-  const others = new Set(componentsOf(from).filter(({ file }) => !parts.some((one) => one.file === file) && homeOf(file) === sheet).flatMap((one) => [...wornIn(one)]))
+  const mine = new Set(parts.flatMap((one) => [...wornIn(from, one)]))
+  const others = new Set(componentsOf(from).filter(({ file }) => !parts.some((one) => one.file === file) && homeOf(file) === sheet).flatMap((one) => [...wornIn(from, one)]))
   const text = from.text(sheet) ?? ''
   const isTheirs = (part) => {
     const names = classesIn(part)
@@ -424,15 +449,12 @@ function dress(draft, file, sheet, { rules, motion }, say, calls) {
 function callAnew(draft, file, calls) {
   if (!calls.size) return
   const page = draft.page(file)
-  const edits = []
-  const look = (at, top) => {
-    if (at.type !== 'element' || (!top && value(at, 'data-component') !== null)) return
-    const names = classes(at)
-    if (names.some((name) => calls.has(name))) edits.push(...setAttr(page.text, at, 'class', names.map((name) => calls.get(name) ?? name).join(' ')))
-    for (const child of at.children) look(child, false)
-  }
-  look(rootOf(page), true)
-  draft.edit(file, edits)
+  const node = rootOf(page)
+  const own = ownWorn(draft, { file, node })
+  draft.edit(file, [...walk(node)].flatMap((at) => {
+    const names = at.type === 'element' ? own(at).filter((name) => calls.has(name)) : []
+    return names.length ? setAttr(page.text, at, 'class', classes(at).map((name) => (names.includes(name) ? calls.get(name) : name)).join(' ')) : []
+  }))
 }
 
 // freshNames are other names for the classes of some components that taken(name) says somebody has.
@@ -468,7 +490,7 @@ export function toSystem(draft, name, { added = [] } = {}) {
   if (!draft.system) useSystem(draft)
   const taken = parts.find((one) => draft.text(SHARED + one.file) !== null)
   if (taken) throw new Error(`The design system has a component ${taken.name} already: give this one another name first`)
-  for (const { file } of parts) settle(draft, file)
+  const keep = settled(draft, parts)
   const its = parts.map((one) => componentOf(draft, one.name))
   const look = lookOf(draft, its)
   const others = bringTokens(draft, look.names)
@@ -476,7 +498,7 @@ export function toSystem(draft, name, { added = [] } = {}) {
   const [first] = parts
   const names = new Map([...sharedNames(draft), [draft.board.tokensPath, `${SHARED}${TOKENS}`], [SHEET, SHARED + SHEET], ...parts.map(({ file }) => [file, SHARED + file])])
   const theirs = classNames(draft, isShared)
-  const calls = freshNames(new Set(its.flatMap((one) => [...wornIn(one)])), (one) => theirs.has(one))
+  const calls = freshNames(new Set(its.flatMap((one) => [...wornIn(draft, one)])), (one) => theirs.has(one))
   dress(draft, SHARED + first.file, SHARED + SHEET, look, sent(SHEET, SHARED + SHEET, names), calls)
   leave(draft, SHEET, look)
   for (const { file, name: own } of parts) {
@@ -490,6 +512,7 @@ export function toSystem(draft, name, { added = [] } = {}) {
     for (const copy of copiesOf(draft, own)) linkSystem(draft, copy.file)
   }
   reframe(draft, names)
+  keep()
   draft.assets.push(...added)
   tidy(draft)
   return { names: parts.map((one) => one.name), others }
@@ -534,10 +557,11 @@ export function toBoard(draft, name) {
   if (!one) throw new Error(`There is no component ${name}`)
   if (!one.system) throw new Error(`${name} is this board’s own already`)
   const file = fileOf(name)
+  const { isAny, keep } = keepOver(draft, name)
   const look = lookOf(draft, [one])
   const said = new Set(look.rules.flatMap(({ parts }) => parts.flatMap(classesIn)))
   const taken = classNames(draft)
-  const calls = freshNames(new Set([...wornIn(one)].filter((it) => said.has(it))), (it) => taken.has(it))
+  const calls = freshNames(new Set([...wornIn(draft, one)].filter((it) => said.has(it))), (it) => taken.has(it))
   const { page } = one
   draft.write(file, inHtml(page.text, leads(one.file, file)))
   callAnew(draft, file, calls)
@@ -545,6 +569,10 @@ export function toBoard(draft, name) {
   if (draft.board.tokensPath) linkSheet(draft, file, draft.board.tokensPath)
   linkSheet(draft, file, SHEET)
   for (const copy of copiesOf(draft, name)) linkSheet(draft, copy.file, SHEET)
+  if (isAny) {
+    keep()
+    followed(draft, name)
+  }
   reframe(draft, new Map([[one.file, file]]))
   sayOf(draft, name, SHARED + ABOUT, ABOUT)
   return name

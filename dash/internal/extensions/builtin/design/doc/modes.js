@@ -176,6 +176,21 @@ export function wearing(tokens, look) {
   return list
 }
 
+// inMode reads a selector that asks for something the root of a page wears in a mode, as .dark: {word, text}, text being it once the
+// root does, and null for one that asks for none. words are all that a root may wear (rootWords): .dark:p-4 is none of them. root is
+// what stands for that one then.
+export function inMode(selector, words, root = ':root') {
+  for (const word of words) {
+    const text = selector.replace(new RegExp(`${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w\\\\-])`, 'g'), root)
+    if (text !== selector) return { word, text }
+  }
+  return null
+}
+// rootWords are those of the tokens of a board, and what a library calls the dark and the light.
+export const rootWords = ({ dark, light, groups }) => [...new Set(['.dark', '.light', dark, light, ...groups.flatMap(({ names }) => names.flatMap(({ worn }) => worn))])].filter((word) => /^[.[]/.test(word ?? ''))
+// whileOn is what a rule for one element asks for besides, for it to hold in a mode.
+export const whileOn = (word) => `:where(${word}, ${word} *)`
+
 // ---- which mode a frame shows
 
 // shownIn is the look of a frame: what is said of it in board.json, and over that what the whole canvas is switched to for a

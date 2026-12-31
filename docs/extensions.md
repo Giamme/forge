@@ -1659,6 +1659,8 @@ board alone. A component of the board goes before one of the system by the same 
 - **Components** go either way, from their menu under Assets or on the canvas. **Move to the design system** takes one there,
   with those that it is made of, its rules, and the tokens and pictures that only the board had. **Make it this board's own**
   gives the board one that looks the same and follows the system no more.
+- **Components of an app that you brought in** say all of their look themselves once they are there, in rules of their own in
+  `components.css`: the app's utility classes and resets stay behind on its board, and reach no other one.
 - **Change it anywhere**: to edit a component of the system on a board changes the system, and its copies on every board
   follow. The change is one step of the board where you made it, and is taken back there. What somebody does on another
   board at the same time stays.

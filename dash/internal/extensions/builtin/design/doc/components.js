@@ -153,6 +153,13 @@ export function catchUp(draft, copies, now, was) {
   return [...copies].reverse().filter(({ file, key }) => draft.page(file).node(key) && versions(file) && keeps(draft, now(file), versions(file), file, key)).length
 }
 
+// followed says that the copies of a component have gone along with all that a draft made of it by now: what changes it later is news.
+export function followed(draft, name) {
+  const one = componentOf(draft, name)
+  draft.brought ??= new Map()
+  for (const { file } of copiesOf(draft, name, one.file)) draft.brought.set(`${file.replace(/[^/]*$/, '')} ${name}`, versionOf(one, file, draft))
+}
+
 // refreshAll does so for each component a draft changed, and for those that changed by it.
 export function refreshAll(draft) {
   const done = new Set()
