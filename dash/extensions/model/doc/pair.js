@@ -1,11 +1,11 @@
 // pair.js: high-poly bodies and their light versions: which of a scene are which, what of them a game gets, which of the two
 // shows, and whether what was baked is still what the sculpt looks like. The page, the check and the AI's tools ask here.
 import { localOf, placeOf } from '../geo/build.js'
-import { namedBy } from '../geo/change.js'
+import { CHANGES, namedBy } from '../geo/change.js'
 import { inverse, product, round } from '../geo/vec.js'
-import { ordered, update } from './edit.js'
+import { Cannot, change, insert, need, ordered, update } from './edit.js'
 import { named } from './refs.js'
-import { find, walk } from './scene.js'
+import { find, freshName, holds, kindOf, namesOf, walk } from './scene.js'
 
 // highsIn are the names of all that is high-poly in a scene: what says so, and what lies in it.
 export function highsIn(scene) {
@@ -24,8 +24,20 @@ export function lightsIn(scene) {
   return out
 }
 
-// formOf is the object that a body takes its form from, as the change `lighter` does, or null.
-export const formOf = ({ modifiers = [] }) => modifiers.flatMap(namedBy).find(({ own }) => own)?.name ?? null
+// takenIn is which of some changes gives a body the form of another object, as `lighter` does, or -1; formOf is that object, or
+// null, and aloneIn says whether its form is meant as it is by itself, wherever the two stand.
+const takenIn = (modifiers = []) => modifiers.findIndex(({ kind, over }) => typeof over === 'string' && CHANGES[kind].group === 'remesh')
+export const formOf = ({ modifiers }) => modifiers?.[takenIn(modifiers)]?.over ?? null
+export const aloneIn = ({ modifiers }, name) => Boolean(modifiers?.flatMap(namedBy).some((one) => one.own && one.name === name))
+
+// leftWithout are the bodies that would have no form any more once some objects are gone, as they take it from those.
+export function leftWithout(scene, names) {
+  const gone = new Set()
+  for (const name of names) walk({ objects: [find(scene, name).object] }, (one) => void gone.add(one.name))
+  const out = []
+  walk(scene, (object) => void (!gone.has(object.name) && gone.has(formOf(object)) && out.push(object.name)))
+  return out
+}
 
 // pairsOf are the light bodies that some objects have to do with: they are such themselves, or are what one takes its looks
 // of, or lie in that, or hold it. Of no names it is all of them.
@@ -40,6 +52,67 @@ export function pairsOf(scene, names) {
     walk({ objects: [found.object] }, (one) => void around.add(one.name))
   }
   return all.filter(({ object, of }) => names.includes(object.name) || of.some((one) => around.has(one)))
+}
+
+// ---- making one
+
+const LEAST = CHANGES.lighter.fields.triangles.of
+const ENDS = /[\s_-]*\b(high[\s_-]?poly|high|hi|sculpt|hp)$/i
+
+// lightName is what the light version of an object is called when nobody says it: as that without "high" at its end, or with
+// "light" there.
+export function lightName(scene, name) {
+  const plain = name.replace(ENDS, '').trim()
+  return plain && plain !== name && !find(scene, plain) ? plain : freshName(namesOf(scene), `${plain || name} light`)
+}
+
+// withLight is a scene in which a high-poly object has a light version: { scene, name, isNew }. One of that name that is its
+// light version already is changed where something is said, and is what it was else. triangles is how many it has at most,
+// how the way it is made (geo/ops/light.js), flow the fields of the change `flow`, which makes it then.
+export function withLight(scene, high, { name, triangles, how, flow } = {}) {
+  const { object, path } = need(scene, high)
+  if (!holds(object) && !['shape', 'file'].includes(kindOf(object))) throw new Cannot(`${high} is a ${kindOf(object)}: light takes a body, or a group of them`)
+  if (object.looksOf && !object.high) throw new Cannot(`${high} is a light version itself, of ${object.looksOf.join(', ')}: name that one`)
+  if (flow && !CHANGES.flow) throw new Cannot('there is no change flow here: leave it out')
+  const own = lightsIn(scene).filter(({ of }) => of.includes(high))
+  if (name === undefined && own.length > 1) throw new Cannot(`${high} has ${own.length} light versions, ${own.map((one) => one.object.name).join(', ')}: say which one, by name, or another name for a new one`)
+  const label = name ?? own[0]?.object.name ?? lightName(scene, high)
+  const there = find(scene, label)?.object
+  const marked = highsIn(scene).has(high) ? scene : update(scene, high, (one) => ordered({ ...one, high: true }))
+  const made = (count, was) => (flow ? { ...(was?.kind === 'flow' ? was : { kind: 'flow', over: high }), ...(count ? { faces: Math.round(count / 2) } : {}), ...flow } : { kind: 'lighter', over: high, triangles: count ?? LEAST, ...(how ? { how } : {}) })
+  if (!there) {
+    const [first] = wornIn(object, path)
+    const next = { name: label, shape: 'mesh', modifiers: [made(triangles)], looksOf: [high], ...(triangles ? { budget: triangles } : {}), ...(first ? { material: first } : {}) }
+    for (const key of ['position', 'rotation', 'scale', 'mirror', 'repeat', 'skin']) if (object[key] !== undefined) next[key] = object[key]
+    return { scene: along(change(insert(marked, [ordered({ name: label, shape: 'mesh' })], { after: high }), label, next), high, label), name: label, isNew: true }
+  }
+  if (!there.looksOf?.includes(high) && formOf(there) !== high) throw new Cannot(`${label} is another object, and no light version of ${high}: say another name`)
+  const at = takenIn(there.modifiers)
+  if (at < 0 && (triangles || how || flow)) throw new Cannot(`${label} has its form by itself, and not from ${high}: change it there with mesh, or say another name for a new one`)
+  const was = there.modifiers?.[at]
+  // Lines that somebody drew stay unless another way is asked for.
+  const next = at < 0 ? null : flow || how || was.kind === 'lighter' ? made(triangles ?? was.triangles ?? (was.faces ? was.faces * 2 : undefined), was) : { ...was, ...(triangles ? { faces: Math.round(triangles / 2) } : {}) }
+  if (next?.kind === 'lighter' && !how && was.how && !triangles) next.how = was.how
+  return { scene: change(marked, label, { ...(next ? { modifiers: there.modifiers.with(at, next) } : {}), looksOf: [...new Set([...(there.looksOf ?? []), high])], ...(triangles ? { budget: triangles } : {}) }), name: label, isNew: false }
+}
+
+// saidHow writes down in which of its ways the change `lighter` made a body, so that it is not tried out each time anew.
+export const saidHow = (scene, name, how) => update(scene, name, (one) => {
+  const at = takenIn(one.modifiers)
+  return how && one.modifiers[at]?.kind === 'lighter' && one.modifiers[at].how !== how ? { ...one, modifiers: one.modifiers.with(at, { ...one.modifiers[at], how }) } : one
+})
+
+// wornIn are the materials that an object and what lies in it wear, the one that it has itself or from its group first.
+function wornIn(object, path) {
+  const out = [object.material ?? [...path].reverse().find(({ material }) => material)?.material]
+  walk({ objects: object.children ?? [] }, ({ material }) => void out.push(material))
+  return out.filter(Boolean)
+}
+
+// along has the light version move as its sculpt does.
+function along(scene, from, to) {
+  const clips = Object.entries(scene.clips).map(([key, clip]) => [key, clip.tracks[from] ? { ...clip, tracks: { ...clip.tracks, [to]: clip.tracks[from] } } : clip])
+  return clips.some(([key, clip]) => clip !== scene.clips[key]) ? { ...scene, clips: Object.fromEntries(clips) } : scene
 }
 
 // ---- which of the two shows
@@ -91,7 +164,7 @@ export function forGame(scene, { high = false, instead = false } = {}) {
 // Fields that are no part of what an object looks like: its name, what is told of it, where it stands and whether it shows.
 const BESIDE = ['name', 'about', 'locked', 'hidden', 'high', 'looksOf', 'budget', 'baked', 'position', 'rotation', 'scale', 'mirror', 'repeat', 'look', 'children']
 const WORN = ['material', 'paint'] // and what is no part of its form
-const PLACED = ['position', 'rotation', 'scale', 'mirror', 'repeat', 'hidden'] // but for what lies in another, whose form that is
+const PLACED = ['position', 'rotation', 'scale', 'mirror', 'repeat'] // but for what lies in another, whose form that is
 
 // told is all that an object is made of, as a text: what the file says of it, with what its changes name, and with its
 // materials unless only its form is meant. What a name is does not matter, so another one makes no other text. It goes by the
@@ -102,7 +175,7 @@ function told(scene, object, { form = false, over = null, seen = new Set() } = {
   const more = []
   const plain = named({ ...object, looksOf: undefined }, (what, one) => {
     const other = what === 'object' ? find(scene, one) : null
-    if (other) more.push(told(scene, other.object, { form: true, seen: within }), JSON.stringify(PLACED.map((key) => other.object[key] ?? 0)))
+    if (other) more.push(told(scene, other.object, { form: true, seen: within }), aloneIn(object, one) ? '' : JSON.stringify(PLACED.map((key) => other.object[key] ?? 0)))
     else if (!form) more.push(JSON.stringify(scene.materials[one] ?? one))
     return '-'
   })
@@ -137,21 +210,20 @@ const worldOf = ({ object, path }) => product(placeOf(path), localOf(object))
 export function signsOf(scene, name, from) {
   const light = find(scene, name)
   const form = once(scene, `form ${name}`, () => signOf(told(scene, light.object, { form: true })))
-  const taken = formOf(light.object)
   const of = from.map((one) => once(scene, `looks ${name}\n${one}`, () => {
     const high = find(scene, one)
     if (!high) return ''
     const over = [...high.path].reverse().find(({ material }) => material)?.material ?? null
     // Where the two stand counts only where the light one does not have its form from there.
-    const back = one === taken ? null : inverse(worldOf(light))
+    const back = aloneIn(light.object, one) ? null : inverse(worldOf(light))
     return signOf(`${told(scene, high.object, { over })}${back ? product(back, worldOf(high)).map((n) => round(n, 4)).join() : ''}`)
   }))
   return { form, of }
 }
 
 // notedOn writes down on a light body how its pictures were made, and of what: how is { size, occlusion, reach }.
-export function notedOn(scene, name, from, how) {
-  const plain = Object.fromEntries(Object.entries(how).filter(([, value]) => value !== undefined && value !== null && value !== 0))
+export function notedOn(scene, name, from, { size, occlusion, reach }) {
+  const plain = Object.fromEntries(Object.entries({ size, occlusion, reach }).filter(([, value]) => value !== undefined && value !== null && value !== 0))
   return update(scene, name, ({ baked: _, ...one }) => ordered({ ...one, looksOf: from, baked: { ...plain, ...signsOf(scene, name, from) } }))
 }
 

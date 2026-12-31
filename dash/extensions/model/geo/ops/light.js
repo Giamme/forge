@@ -1,14 +1,15 @@
 // light.js: the light version of a high-poly body: a body that takes its form from another one, with as few faces as a game
 // wants and a place on a picture for each of them, so that the bumps of the other can be baked onto it. It takes the form
 // as the other has it by itself, wherever the two stand: whoever moves the light one away from its sculpt moves it.
-import { CREASE, areaVector, closed, cut, together, unpack } from '../body.js'
+import { CREASE, areaVector, closed, cut, some, together, unpack } from '../body.js'
 import { layFlat } from '../charts.js'
 import { fewer } from '../fewer.js'
+import { joinLow, topOf } from '../groups.js'
 import { LARGEST } from '../limits.js'
 import { remeshed } from '../remesh.js'
 import { say } from '../told.js'
 import { Tree } from '../tree.js'
-import { aimed, determinant } from '../vec.js'
+import { aimed, boxSize, determinant, dot, sub } from '../vec.js'
 import { DEFORM } from './deform.js'
 import { trianglesOf } from './unwrap.js'
 
@@ -30,6 +31,7 @@ export const LIGHTER = {
       over: { kind: 'object', of: null, needed: true, own: true, about: 'the object whose form it takes, or a group of them: as it is by itself, wherever the two stand. What is hidden in a group stays out' },
       triangles: { kind: 'count', of: LEAST, min: 20, max: LARGEST, about: 'how many triangles it has at most' },
       how: { kind: 'choice', of: null, from: ['fewer', 'soft', 'even'], about: 'fewer takes faces of the sculpt itself away and keeps each edge: machines, weapons, what is cut. soft leaves out of the form first what is finer than its faces can show: skin, stone, cloth, and all that is rough. even is a mesh of four-cornered faces of one size, for what bends or is edited; its outline is worse. When left out the first two are tried, and the one is taken that lies nearer' },
+      loose: { kind: 'length', of: null, about: 'parts of the other that hang on nothing and are no longer than this stay out of its form, and are only in its bumps: bolts, rivets, stitches. As long as one of its faces when left out; 0 has all of them in it' },
     },
     make: lighter,
   },
@@ -37,20 +39,21 @@ export const LIGHTER = {
 
 const kept = new Map() // what was asked for, as a text -> { body, told }
 
-function lighter(_, { over, triangles, how }, { others = {} } = {}) {
+function lighter(_, { over, triangles, how, loose }, { others = {} } = {}) {
   const parts = others[`${over} by itself`]
   if (!parts?.length) throw new Error(`over: ${over} has no body whose form it could take`)
-  const asked = JSON.stringify([parts.map((one) => [one.key, one.matrix]), triangles])
+  const asked = JSON.stringify([parts.map((one) => [one.key, one.matrix]), triangles, loose])
   const known = kept.get(`${how} ${asked}`)
   if (known) {
     say(known.told)
     return known.body
   }
-  const sculpt = oneOf(parts)
+  const whole = oneOf(parts)
+  const { body: sculpt, out: left } = withoutLoose(whole, loose ?? edgeFor(whole, triangles))
   const few = trianglesIn(sculpt) <= triangles
-  const got = few ? { how: 'fewer', body: sculpt, ...apartFrom(sculpt, sculpt) } : best(sculpt, triangles, how)
+  const got = few ? { how: how ?? 'fewer', body: sculpt, mean: 0, most: 0, at: null } : best(sculpt, triangles, how)
   const laid = laidFlat(got.body, got.how === 'soft' ? edgeFor(sculpt, triangles) : 0)
-  const out = { body: laid.body, told: { how: got.how, off: got.mean, most: got.most, at: got.at, islands: laid.pieces, of: trianglesIn(sculpt) } }
+  const out = { body: laid.body, told: { how: got.how, off: got.mean, most: got.most, at: got.at, islands: laid.pieces, of: trianglesIn(whole), loose: left } }
   for (const one of new Set([how, got.how])) {
     kept.delete(`${one} ${asked}`)
     kept.set(`${one} ${asked}`, out)
@@ -74,41 +77,80 @@ function oneOf(parts) {
   return bodies.length === 1 ? bodies[0] : { ...together(bodies), crease: Math.max(...bodies.map((one) => one.crease ?? CREASE)) }
 }
 
+// withoutLoose is a body without those of its pieces that are no longer than `most`: { body, out }, how many are out. The
+// largest one stays, whatever that is. Faces that share a point are one piece.
+function withoutLoose(body, most) {
+  if (!(most > 0)) return { body, out: 0 }
+  const { points, faces } = body
+  const up = Int32Array.from({ length: points.length / 3 }, (_, i) => i)
+  for (const face of faces) for (let k = 1; k < face.length; k++) joinLow(up, face[0], face[k])
+  const boxes = new Map() // the first point of a piece -> its box
+  for (const face of faces) {
+    const piece = topOf(up, face[0])
+    if (!boxes.has(piece)) boxes.set(piece, { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] })
+    const { min, max } = boxes.get(piece)
+    for (const i of face) for (let k = 0; k < 3; k++) {
+      min[k] = Math.min(min[k], points[i * 3 + k])
+      max[k] = Math.max(max[k], points[i * 3 + k])
+    }
+  }
+  const long = new Map([...boxes].map(([piece, box]) => [piece, Math.hypot(...boxSize(box))]))
+  const largest = Math.max(...long.values())
+  const small = new Set([...long].filter(([, n]) => n <= most && n < largest).map(([piece]) => piece))
+  return { body: small.size ? some(body, (f) => !small.has(topOf(up, faces[f][0]))) : body, out: small.size }
+}
+
 // edgeFor is how long the edges are about, of a body like this one with so many even triangles.
 const edgeFor = ({ points, faces }, triangles) => Math.sqrt((faces.reduce((sum, face) => sum + Math.hypot(...areaVector(points, face)) / 2, 0) / triangles) * (4 / Math.sqrt(3)))
 
 // best is the light body, made in the way that is asked for, or in the one that lies nearer to the sculpt.
 function best(sculpt, triangles, how) {
-  const ways = {
-    fewer: () => fewer(sculpt, triangles),
-    soft: () => fewer(softened(sculpt, triangles), triangles),
-    even: () => remeshed(sculpt, { faces: Math.round(triangles / 2) }),
-  }
-  const made = (way) => {
-    const body = ways[way]()
-    return { how: way, body, ...apartFrom(sculpt, body) }
-  }
-  if (how) return made(how)
-  const plain = made('fewer')
+  if (how === 'even') return made(remeshed(sculpt, { faces: Math.round(triangles / 2) }))
+  const plain = how !== 'soft' && fewer(sculpt, triangles)
+  if (how === 'fewer') return made(plain)
+  let even
   let soft
   try {
-    soft = made('soft')
-  } catch {
-    return plain // what is thinner than the mesh that it is taken from has no such form
+    // Out of a mesh that is much finer some bodies do not come down to so few faces: then out of a coarser one.
+    for (const times of [Infinity, 24, 6]) {
+      const next = evenOf(sculpt, triangles, times)
+      if (next === null) continue
+      even = next
+      soft = fewer(softened(even, edgeFor(sculpt, triangles)), triangles)
+      if (!heavy(soft)) break
+    }
+  } catch (error) {
+    if (how) throw error
+    return made(plain, 'fewer') // what is thinner than the mesh that it is taken from has no such form
   }
+  const asked = outside(sculpt, even)
+  const light = made(soft, 'soft', asked)
+  if (how) return light
+  const near = made(plain, 'fewer', asked)
   // One that could not be made as light as it was asked for is none.
-  const heavy = ({ body }) => trianglesIn(body) > triangles * 1.05
-  if (heavy(plain) !== heavy(soft)) return heavy(plain) ? soft : plain
-  return soft.mean <= plain.mean * NEARER ? soft : plain
+  if (heavy(near.body) !== heavy(light.body)) return heavy(near.body) ? light : near
+  return light.mean <= near.mean * NEARER ? light : near
+
+  function heavy(body) {
+    return trianglesIn(body) > triangles * 1.02
+  }
+  function made(body, way = how, points = placesOf(sculpt)) {
+    return { how: way, body, ...apartFrom(sculpt, body, points) }
+  }
 }
 
-// softened is the form of a sculpt without what is finer than so many triangles can show. Out of an even mesh of its own
-// it is taken: brushes and cuts leave slivers, and smoothing those tears them. An open body has no inside to be meshed
-// anew by, so it is taken as it is.
-function softened(sculpt, triangles) {
-  const wide = edgeFor(sculpt, triangles)
-  const faces = Math.min(Math.round(LARGEST * 0.6), Math.max(triangles * 6, Math.min(FINE, sculpt.faces.length)))
-  const even = closed(sculpt) ? remeshed(sculpt, { faces, sharp: false }) : sculpt
+// evenOf is an even mesh of a sculpt, which a soft form is taken out of: brushes and cuts leave slivers, and smoothing those
+// tears them. An open body has no inside to be meshed anew by, so it is taken as it is. It is as fine as the sculpt, but has so
+// many times the triangles of the light body at most; null says that this is no coarser than without that.
+function evenOf(sculpt, triangles, times) {
+  const fine = Math.min(Math.round(LARGEST * 0.6), Math.max(triangles * 6, Math.min(FINE, sculpt.faces.length)))
+  const faces = Math.min(fine, Math.round(triangles * times))
+  if (times < Infinity && (faces === fine || !closed(sculpt))) return null
+  return closed(sculpt) ? remeshed(sculpt, { faces, sharp: false }) : sculpt
+}
+
+// softened is the form of an even mesh without what is finer than edges so long can show.
+function softened(even, wide) {
   const smooth = DEFORM.smooth.make(even, { size: wide * DETAIL, part: 1, select: null })
   const points = Array.from(even.points)
   for (let i = 0; i < points.length; i += 3) {
@@ -120,21 +162,45 @@ function softened(sculpt, triangles) {
   return { points, faces: even.faces, uvs: null, crease: 180 }
 }
 
-// apartFrom is how far a light body lies from a sculpt, in the mean and where it is furthest: { mean, most, at }.
-function apartFrom(sculpt, light) {
-  const { points } = sculpt
+const treeOf = (body) => {
+  const { points, faces } = cut(body)
+  const index = Uint32Array.from(faces.flat())
+  return { tree: new Tree(points, index), points, index }
+}
+
+// placesOf are some of the points of a sculpt, evenly taken, by their numbers.
+function placesOf({ points }) {
   const count = points.length / 3
-  if (sculpt === light) return { mean: 0, most: 0, at: null }
-  const { points: places, faces } = cut(light)
-  const tree = new Tree(places, Uint32Array.from(faces.flat()))
   const step = Math.max(1, Math.floor(count / LOOKS))
-  let [sum, many, most, at] = [0, 0, 0, 0]
-  for (let i = 0; i < count; i += step, many++) {
-    tree.nearest(points[i * 3], points[i * 3 + 1], points[i * 3 + 2])
+  return Array.from({ length: Math.ceil(count / step) }, (_, i) => i * step)
+}
+
+// outside are those of them that somebody sees: where bodies run into one another, as an eye in its socket, there are points
+// inside, which no light body needs to come near. even is the skin of all of it.
+function outside(sculpt, even) {
+  if (even === sculpt) return placesOf(sculpt)
+  const { tree, points, index } = treeOf(even)
+  const deep = edgeFor(even, trianglesIn(even)) * 1.5
+  return placesOf(sculpt).filter((i) => {
+    const p = [0, 1, 2].map((k) => sculpt.points[i * 3 + k])
+    tree.nearest(...p)
+    if (tree.far <= deep) return true
+    const face = [0, 1, 2].map((k) => index[tree.found * 3 + k])
+    return dot(sub(p, tree.at), areaVector(points, face)) > 0
+  })
+}
+
+// apartFrom is how far a light body lies from those points of a sculpt, in the mean and where it is furthest: { mean, most,
+// at }.
+function apartFrom(sculpt, light, asked) {
+  const { tree } = treeOf(light)
+  let [sum, most, at] = [0, 0, asked[0]]
+  for (const i of asked) {
+    tree.nearest(sculpt.points[i * 3], sculpt.points[i * 3 + 1], sculpt.points[i * 3 + 2])
     sum += tree.far
     if (tree.far > most) [most, at] = [tree.far, i]
   }
-  return { mean: sum / many, most, at: [points[at * 3], points[at * 3 + 1], points[at * 3 + 2]] }
+  return { mean: sum / asked.length, most, at: [0, 1, 2].map((k) => sculpt.points[at * 3 + k]) }
 }
 
 // laidFlat gives each face its place on the square: { body, pieces }. A body of soft forms is cut where it is so by and

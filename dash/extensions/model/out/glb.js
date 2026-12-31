@@ -168,10 +168,12 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
     // Places on pictures, and the ways that bumps are told by, are only there for what asks for them.
     const held_ = new Map()
     const once = (key, work) => held_.get(key) ?? (held_.set(key, work()), held_.get(key))
+    // A frozen body keeps the places that it was given: its pictures stay with the scene.
+    const laid = of.held && m.uvs?.some((n) => n)
     const places = ({ look }) => {
       const bumps = look.baked?.normal || look.normalMap || look.maps?.normal || look.anisotropy
       return {
-        ...(bumps || look.maps || look.baked || MAPS.some((slot) => look[slot]) ? { TEXCOORD_0: once('places', () => pack.accessor(m.uvs.map((n, i) => (i % 2 ? 1 - n : n)), 'VEC2', { target: 34962 })) } : {}),
+        ...(laid || bumps || look.maps || look.baked || MAPS.some((slot) => look[slot]) ? { TEXCOORD_0: once('places', () => pack.accessor(m.uvs.map((n, i) => (i % 2 ? 1 - n : n)), 'VEC2', { target: 34962 })) } : {}),
         ...(bumps ? { TANGENT: once('ways', () => pack.accessor(tangentsOf(m), 'VEC4', { target: 34962 })) } : {}),
       }
     }

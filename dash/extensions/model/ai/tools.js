@@ -3,8 +3,9 @@
 // person sees at once and can take back; it answers what stands where now, what the check newly finds, and a picture.
 import * as acts from '../doc/acts.js'
 import * as edit from '../doc/edit.js'
-import { FILES, baseOf, folderOf, placeOf, slugOf, titleOf, wordsOf } from '../doc/library.js'
+import { BAKED, FILES, baseOf, folderOf, placeOf, slugOf, titleOf, wordsOf } from '../doc/library.js'
 import { EMPTY, find, kindOf, namesOf, readScene, walk } from '../doc/scene.js'
+import { forGame, leftWithout } from '../doc/pair.js'
 import { saidIn } from '../doc/refs.js'
 import { FOLDER } from '../doc/steps.js'
 import { take } from '../doc/take.js'
@@ -19,7 +20,9 @@ import { meshTools } from './mesh.js'
 import { moveTools } from './move.js'
 import { SAID } from './desk.js'
 import { layerTools } from './layers.js'
-import { paintKit, paintTools, pathsIn } from './paint.js'
+import { frozenIn } from './frozen.js'
+import { lightTools } from './light.js'
+import { gameSay, paintKit, paintTools, pathsIn } from './paint.js'
 import { at, saidOf } from '../paint/stack.js'
 import { rigTools } from './rig.js'
 import { sculptTools } from './sculpt.js'
@@ -39,7 +42,7 @@ const WIDEST = 1000 // pixels of a picture that moves
 
 // craft is one of the Modeller's skills, for an AI that does not have them: beside what a model may say, how it is made
 // well.
-export const CRAFT = ['build', 'form', 'looks', 'smart', 'motion']
+export const CRAFT = ['build', 'form', 'looks', 'smart', 'motion', 'game']
 // skillOf is the folder in which the skill of a craft lies. That of smart materials has a name that is a topic of the guide already.
 export const skillOf = (craft) => (craft === 'smart' ? 'materials' : craft)
 async function craft(name) {
@@ -191,6 +194,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
     ...sculptTools(kit),
     ...paintTools(kit, painting),
     ...layerTools(kit, painting),
+    ...lightTools(kit, painting),
     ...rigTools(kit),
     ...sightTools(kit),
 
@@ -485,12 +489,21 @@ export function toolsOf(desk, { picture, starter, shown }) {
         if (!objects.length && !materials.length && !clips.length) throw new Error('Say what goes: objects, materials or clips; whole true deletes the model.')
         const doc = await bench.doc(model)
         const names = known(doc.scene, objects)
+        // A light version goes on without its sculpt: as a file, since it has its form from there.
+        const keep = leftWithout(doc.scene, names)
+        const files = []
         const done = await bench.change(doc, `Delete ${called([...names, ...materials, ...clips])}`, (scene) => {
-          const less = edit.remove(scene, names)
+          const kept = keep.reduce((out, name) => {
+            const got = frozenIn(bench, out, name, { folder: `${doc.folder}/${BAKED}`, taken: (path) => bench.library.now.has(path) })
+            files.push(got.file)
+            return got.scene
+          }, scene)
+          const less = edit.remove(kept, names)
           const plainer = materials.reduce((out, name) => edit.removeLook(out, name), less)
           return clips.reduce((out, name) => edit.removeClip(out, clipIn(out, name)), plainer)
-        })
-        return tell(bench, doc, done, { head: `Gone: ${listed([...names, ...materials, ...clips], 30)}. undo brings ${names.length + materials.length + clips.length === 1 ? 'it' : 'them'} back.`, look })
+        }, { files }) // prettier-ignore
+        const head = [`Gone: ${listed([...names, ...materials, ...clips], 30)}. undo brings ${names.length + materials.length + clips.length === 1 ? 'it' : 'them'} back.`, ...(keep.length ? [`${listed(keep)} had ${keep.length === 1 ? 'its' : 'their'} form from there, and ${keep.length === 1 ? 'is a file' : 'are files'} with that form now: ${listed(files.map(([path]) => path))}.`] : [])]
+        return tell(bench, doc, done, { head, look })
       })
     },
 
@@ -591,15 +604,18 @@ export function toolsOf(desk, { picture, starter, shown }) {
       })
     },
 
-    export({ model, as = 'glb', for: whom, objects, size, file, view = 'corner', clip, round = false, clear = false, width, height }, call) {
+    export({ model, as = 'glb', for: whom, objects, size, high = false, file, view = 'corner', clip, round = false, clear = false, width, height }, call) {
       return desk.on(call, async (bench) => {
         const doc = await bench.doc(model, { reads: true })
         const { scene, folder, name, text } = doc
         const title = scene.title ?? wordsOf(name)
-        if (!bodied(bench, scene)) throw new Error(`${name} has no bodies yet: there is nothing to export.`)
+        if (high && (as === 'png' || as === 'gif')) throw new Error('high is about files with bodies in them: a picture shows what is not hidden')
+        const game = as === 'png' || as === 'gif' ? { scene, left: [], back: [] } : forGame(scene, { high, instead: as === 'stl' })
+        if (game.scene !== scene) await bench.made(game.scene)
+        if (!bodied(bench, game.scene)) throw new Error(game.left.length ? `${name} has nothing for a game yet, as ${listed(game.left)} ${game.left.length === 1 ? 'is' : 'are'} high-poly: light makes the version for it, and high true writes ${game.left.length === 1 ? 'it' : 'them'} as ${game.left.length === 1 ? 'it is' : 'they are'}.` : `${name} has no bodies yet: there is nothing to export.`)
         if (whom !== undefined) {
           if (as !== 'glb' || file !== undefined) throw new Error('for writes pictures and a .glb into the folder of the model: leave out as and file')
-          return (await painting.given(bench, doc, objects && known(scene, objects), { whom, size })).join('\n')
+          return (await painting.given(bench, doc, objects && known(scene, objects), { whom, size, high })).join('\n')
         }
         if (objects !== undefined || size !== undefined) throw new Error('objects and size are for textures: say for which program, by for')
         if (as !== 'glb' && as !== 'stl' && !bench.painter) throw new Error(blind(bench))
@@ -613,12 +629,12 @@ export function toolsOf(desk, { picture, starter, shown }) {
         let bytes
         let what
         if (as === 'glb') {
-          const pictures = await picturesOf(scene, (one) => bench.library.bytes(one))
-          await bench.coats.packed(scene)
-          bytes = glbOf(scene, bench.builder, { title, pictures, stamp: stampFor(text, folder) })
+          const pictures = await picturesOf(game.scene, (one) => bench.library.bytes(one))
+          await bench.coats.packed(game.scene)
+          bytes = glbOf(game.scene, bench.builder, { title, pictures, stamp: stampFor(text, folder) })
           what = `a binary glTF 2.0 that browsers, game engines and other modellers open, with its objects by name${clips.length ? ` and ${clips.length === 1 ? 'the clip' : 'the clips'} ${listed(clips)}` : ''}`
         } else if (as === 'stl') {
-          bytes = stlOf(scene, bench.builder, { title })
+          bytes = stlOf(game.scene, bench.builder, { title })
           what = 'an STL in millimetres with z up, as printers take it'
         } else if (as === 'gif') {
           const [wide, high] = [width ?? 480, height ?? 360]
@@ -638,7 +654,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
         await bench.act((on, by) => acts.out(on, paths, bytes, by))
         bench.tell(`Export ${baseOf(path)}`, { path: folder })
         const left = as === 'glb' && file === undefined ? copiesSay(bench.library.copiesOf({ path: folder })) : ''
-        return `${listed(paths)} ${paths.length > 1 ? 'are' : 'is'} written: ${sized(bytes.length)}, ${what}.${left && ` ${left} With file you write there too.`}`
+        return `${listed(paths)} ${paths.length > 1 ? 'are' : 'is'} written: ${sized(bytes.length)}, ${what}.${left && ` ${left} With file you write there too.`}${gameSay(game.left, game.back).map((one) => ` ${one}`).join('')}`
       })
     },
 

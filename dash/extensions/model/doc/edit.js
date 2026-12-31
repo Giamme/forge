@@ -378,24 +378,19 @@ export function renamed(scene, objects) {
   return { objects: out.map(looks), names }
 }
 
-// duplicate puts a copy of each object beside it, with the way it moves: { scene, names } of the new ones.
+// duplicate puts a copy of each object beside it, with the way it moves: { scene, names } of the new ones. Where one names
+// another that is copied too, as a light body does its sculpt, its copy names the other's.
 export function duplicate(scene, names) {
   const list = outermost(scene, names)
-  let out = scene
-  const fresh = []
-  for (const name of list) {
-    const made = renamed(out, [need(out, name).object])
-    out = insert(out, made.objects, { after: name })
-    fresh.push(made.objects[0].name)
-    const clips = Object.fromEntries(
-      Object.entries(out.clips).map(([key, clip]) => {
-        const more = [...made.names].filter(([from]) => clip.tracks[from]).map(([from, to]) => [to, clip.tracks[from]])
-        return [key, more.length ? { ...clip, tracks: { ...clip.tracks, ...Object.fromEntries(more) } } : clip]
-      }),
-    )
-    out = { ...out, clips }
-  }
-  return { scene: out, names: fresh }
+  const made = renamed(scene, list.map((name) => need(scene, name).object))
+  const next = made.objects.reduce((out, object, i) => insert(out, [object], { after: list[i] }), scene)
+  const clips = Object.fromEntries(
+    Object.entries(next.clips).map(([key, clip]) => {
+      const more = [...made.names].filter(([from]) => clip.tracks[from]).map(([from, to]) => [to, clip.tracks[from]])
+      return [key, more.length ? { ...clip, tracks: { ...clip.tracks, ...Object.fromEntries(more) } } : clip]
+    }),
+  )
+  return { scene: { ...next, clips }, names: made.objects.map(({ name }) => name) }
 }
 
 // separate makes the copies of an object objects of their own, in a group: { scene, name }.

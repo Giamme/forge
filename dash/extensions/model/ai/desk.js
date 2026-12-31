@@ -6,6 +6,7 @@ import { check, fresh } from '../doc/check.js'
 import { Doc } from '../doc/doc.js'
 import { write } from '../doc/format.js'
 import { FILES, Library, baseOf } from '../doc/library.js'
+import { highsIn } from '../doc/pair.js'
 import { withLook } from '../doc/edit.js'
 import { colour } from '../doc/fields.js'
 import { readyFor } from '../doc/looks.js'
@@ -209,11 +210,12 @@ export class Bench {
 
   space = (doc, pose) => new Space(doc.scene, this.builder, pose)
 
-  // measured is what a line about a whole model says of its size.
+  // measured is what a line about a whole model says of its size. High-poly bodies are not for the game, and counted apart.
   measured(scene) {
     const parts = placed(scene, this.builder)
-    const bodies = parts.filter(({ made }) => made?.mesh.index.length)
-    return { box: new Space(scene, this.builder).around(scene.objects.filter((one) => !one.hidden).map((one) => one.name)), triangles: bodies.reduce((sum, { made }) => sum + made.mesh.index.length / 3, 0) }
+    const highs = highsIn(scene)
+    const count = (high) => parts.reduce((sum, { object, made }) => sum + (made && highs.has(object.name) === high ? made.mesh.index.length / 3 : 0), 0)
+    return { box: new Space(scene, this.builder).around(scene.objects.filter((one) => !one.hidden).map((one) => one.name)), triangles: count(false), high: count(true) }
   }
 
   // found is what the check says of a scene.
@@ -225,7 +227,7 @@ export class Bench {
   // ---- changing things
 
   // change makes a change of a model as one step: work gets the scene and gives another. What comes of it is
-  // { names, fresh }: the objects it is about, and what the check says now that it did not say before; or null when
+  // { names, step, fresh }: the objects it is about, and what the check says now that it did not say before; or null when
   // nothing changed. names(scene) says which objects those are. files are those that the scene is made of besides, as
   // [path, bytes]: work may add to them.
   async change(doc, title, work, { names = () => [], clip: moves = null, files = [] } = {}) {
@@ -242,7 +244,7 @@ export class Bench {
     await this.made(doc.scene)
     const about = names(doc.scene)
     this.tell(title, { path: doc.folder, names: about, clip: moves })
-    return { names: about, fresh: fresh(this.found(doc.scene), said) }
+    return { names: about, step, fresh: fresh(this.found(doc.scene), said) }
   }
 
   // act does something to files, by one of doc/acts.js, and takes in what came of it.

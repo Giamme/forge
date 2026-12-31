@@ -152,7 +152,7 @@ export class Builder {
         if (name === object.name || found.path.some((one) => one.name === object.name) || this.making?.has(name)) throw new Error(`${object.name}: ${name} is made of it, so it cannot be made by ${name}`)
         this.making = new Set([...(this.making ?? []), object.name])
         try {
-          const parts = (alone ? placed({ ...scene, objects: [byItself(found.object)] }, this, null, (one) => !one.hidden, scene) : placed({ ...scene, objects: [found.object] }, this, null, () => true, scene)).filter(({ made }) => made)
+          const parts = (alone ? bodyAlone(scene, this, found.object) : placed({ ...scene, objects: [found.object] }, this, null, () => true, scene)).filter(({ made }) => made)
           if (parts.some(({ made }) => made.waiting)) return wait()
           const wrong = parts.find(({ made }) => made.error)
           if (wrong) throw new Error(wrong.made.error)
@@ -307,9 +307,10 @@ export function linesFor(made) {
 // namedIn are the objects that changes name, each once (namedBy in change.js).
 const namedIn = (changes) => [...new Map(changes.flatMap(namedBy).filter(({ name }) => name).map((one) => [one.key, one])).values()]
 
-// byItself is an object as it is without a place: at rest in its own, there once, and seen. A change that asks for one so gets its
-// body with the faces that it has, packed.
-const byItself = ({ position: _, rotation: __, scale: ___, mirror: ____, repeat: _____, look: ______, hidden: _______, ...object }) => object
+// bodyAlone lists the bodies of an object as placed does, but as it is by itself: at rest in its own place, there once, and seen.
+export function bodyAlone(scene, builder, { position: _, rotation: __, scale: ___, mirror: ____, repeat: _____, look: ______, hidden: _______, ...object }) {
+  return placed({ ...scene, objects: [object] }, builder, null, (one) => !one.hidden, scene)
+}
 
 // sent is a mesh as another thread takes it: without the materials and all else that a file brought with it, but with what
 // its faces and points say (weld).
