@@ -72,15 +72,19 @@ function versionOf(one, file, from) {
   return { html, keys: isShared(one.file) && html !== markupOf(one, file) ? null : keys }
 }
 
-// keeps writes a copy anew after its component, one, and notes in the draft what of it has no place any more (lostIn).
-function keeps(draft, one, versions, file, key) {
+// keeps writes copies on a page anew after their component, one, and notes in the draft what of them has no place any more (lostIn).
+// It is one edit of the page for all of them, so none of them stands in another. The last comes first (catchUp).
+function keeps(draft, one, versions, file, ...keys) {
   const now = draft.page(file)
-  const node = now.node(key)
-  const { html, lost } = kept(versions, now, node)
-  // The last copy comes first (catchUp).
-  if (lost.length) draft.lost = [...lost.map((it) => ({ ...it, component: one.name, file })), ...lostIn(draft)]
-  if (html === outer(now.text, node)) return false
-  draft.edit(file, replace(now.text, node, html))
+  const edits = []
+  for (const key of keys) {
+    const node = now.node(key)
+    const { html, lost } = kept(versions, now, node)
+    if (lost.length) draft.lost = [...lost.map((it) => ({ ...it, component: one.name, file })), ...lostIn(draft)]
+    if (html !== outer(now.text, node)) edits.push(...replace(now.text, node, html))
+  }
+  if (!edits.length) return false
+  draft.edit(file, edits)
   linkSheet(draft, file, homeOf(one.file))
   return true
 }
@@ -88,11 +92,16 @@ function keeps(draft, one, versions, file, key) {
 // lostIn is what copies said of their own that a draft has no place for: {sort, said, node, component, file}, as saysOf lists it.
 export const lostIn = (draft) => draft.lost ?? []
 
-// become makes an element that is built like a component a copy of it. was is the HTML that the component was made of: what the
-// element says otherwise is its own.
-export function become(draft, file, key, name, was) {
+// become makes elements of a page that are built like a component copies of it. was is the HTML that the component was made of:
+// what an element says otherwise is its own.
+export function become(draft, file, keys, name, was) {
   const one = componentOf(draft, name, file)
-  keeps(draft, one, asVersions(versionOf(one, file, draft), { html: was }), file, key)
+  const versions = () => asVersions(versionOf(one, file, draft), { html: was })
+  const page = draft.page(file)
+  const nodes = keys.map((key) => page.node(key))
+  const isIn = (node) => !!node && (nodes.includes(node) || isIn(node.parent))
+  if (nodes.some((node) => isIn(node.parent))) for (const key of keys) keeps(draft, one, versions(), file, key)
+  else keeps(draft, one, versions(), file, ...keys)
   linkSheet(draft, file, homeOf(one.file))
 }
 

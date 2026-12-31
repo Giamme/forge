@@ -492,6 +492,11 @@ export class Canvas {
     )
   }
 
+  // marksOf is what else stands beside a frame's name. The page sets it (source.js).
+  marksOf() {
+    return nothing
+  }
+
   // hint says over an empty frame how to begin, and over one without its page which that is.
   hint(frame) {
     const page = this.studio.board.page(frame.file)
@@ -548,6 +553,7 @@ export class Canvas {
         ${guise ? html`<small>${calledGuise(guise)}</small>` : nothing}
         ${sized ? html`<small>${frame.width} × ${frame.height}</small>` : nothing}
       </button>
+      ${this.marksOf(frame)}
       ${mark ? keyed(mark.id, html`<b class="by">${mark.by}</b>`) : nothing}
     </div>`
   }

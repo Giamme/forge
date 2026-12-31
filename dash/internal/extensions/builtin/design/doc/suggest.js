@@ -7,7 +7,7 @@ import { isLocked } from './edit.js'
 import { isAround, through } from './linking.js'
 import { classes, elements, inside, isText, texts, value } from './markup.js'
 import { sortOf } from './says.js'
-import { isLook } from './properties.js'
+import { isLook } from './selector.js'
 
 const LEAST = 2 // of a thing for it to come back
 const LARGE = 90 // elements of one: more than that is a page
