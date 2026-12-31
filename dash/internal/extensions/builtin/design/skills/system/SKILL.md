@@ -13,15 +13,16 @@ follows it.
 Do this by yourself when the board or the system is empty and the project has an interface. **Never ask the user where the
 tokens are, and never have them paste or name a file.** You can read the whole project.
 
-1. **Look what is there.** `read` of `boards`, and the project: its styles, a Tailwind config or `@theme`, theme files,
-   `DESIGN.md`, `components.json` of shadcn, the folder of its components, its fonts, its logo.
+1. **Look what is there.** `read` of `project` says where its look stands, which typefaces and pictures it has, and which
+   screens were taken. Then look for yourself: the folder of its components, `components.json` of shadcn, a theme in code.
 2. **Make the place.** `board` with `do: "new_system"`, or `make_system` where a board has the look already.
-3. **The tokens.** `set_tokens` with `project: true`, `board: "design/system"`: Design finds the project's stylesheets and token
+3. **The tokens.** `set_tokens` with `project: "found"`, `board: "design/system"`: Design finds the project's stylesheets and token
    files and reads them itself, so their text need not pass through you. The answer says what came, what clashed and what was
    left out. Where the theme is code that it cannot read, a `.ts` or a CSS-in-JS object, read the file and give what it says
    with `bring`, as CSS variables, or with `set`.
 4. **Names.** Keep the project's own. Where it has a scale and names for use (`--blue-600`, `--accent: var(--blue-600)`),
-   both come. Say with `about` what the few are for that a screen begins with: ground, text, line, accent.
+   both come. Say with `about` what the few are for that a screen begins with: ground, text, line, accent. When the code
+   moves on, `project: "again"` brings what changed there and keeps what was changed here.
 5. **Text styles, modes and fonts.** Sizes that go with a weight and a line height become `styles`. A dark theme, a density or
    a brand comes as a mode by itself: check that it did. Give the font files to `fonts`, by their paths.
 6. **The logo and the icons.** `board` with `do: "pictures"` brings the logo. If the project uses an icon set, say which: icons

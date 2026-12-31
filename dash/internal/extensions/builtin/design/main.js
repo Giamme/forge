@@ -3,6 +3,7 @@
 // AI's tools are in background.js.
 import { asked } from './ai/asks.js'
 import { contextOf } from './ai/context.js'
+import { unusedLook } from './ai/own.js'
 import { chord, isTyping, keysBack, undoes } from './~kit/controls.js'
 import { forge } from './~kit/forge-kit.js'
 import { html, live, nothing, render } from './~kit/html.js'
@@ -248,7 +249,19 @@ const tell = soon(() => {
 }, 200)
 
 // about is what the person has before them, for the Designer to read with their next message.
-const about = () => contextOf(studio, { isHeld: !!studio.board && pane.isHeld(studio.board), asked: studio.asks.sent })
+const about = () => contextOf(studio, { isHeld: !!studio.board && pane.isHeld(studio.board), asked: studio.asks.sent, look: theirLook.board === studio.board ? theirLook.text : '' })
+
+// What the look of the project's code has that the board does not: found once a board is open, and when the page is in sight again,
+// for the Designer to begin with it by itself.
+const theirLook = { board: null, text: '' }
+async function lookForLook() {
+  const { board } = studio
+  if (!board) return
+  const text = await unusedLook(studio.own, board).catch(() => '') // the project is large, or gone: the Designer looks for itself
+  if (studio.board !== board) return
+  Object.assign(theirLook, { board, text })
+  tell()
+}
 
 // toAll goes to all boards, which are at the page without a document.
 const toAll = () => (studio.alone ? studio.attempt(() => studio.alone.home()) : studio.close())
@@ -425,6 +438,7 @@ async function toBoard(name, { frame: id = null, file = null, element = null } =
     canvas.back(kept.views[`${studio.project.id}/${name}`])
     canvas.el.focus({ preventScroll: true })
     code.look().catch(() => {}) // git may be slow, and nobody waits for that
+    lookForLook()
   }
   const keyOf = (frame, element) => (element && canvas.viewOf(frame).find(element)[0]) || null
   const frame = studio.board.frame(id) ?? (file && studio.board.frames.find((one) => one.file === file))
@@ -541,6 +555,7 @@ forge.on('visible.changed', (now) => {
   ;({ visible } = now)
   // Somebody may have gone on with the code meanwhile.
   if (visible) code.look(true).catch(() => {})
+  if (visible) lookForLook()
   if (!visible || !studio.alone) return
   follow()
   listSoon()

@@ -253,7 +253,7 @@ function fontsSay(board) {
 // librarySay tells the pictures and typefaces that the project has beside its boards: those that a design most often
 // needs by their paths, the rest by their folders.
 const FIRST = /(^|[^a-z])(logo|logotype|wordmark|mark|brand|hero|cover)/i
-function librarySay({ pictures, fonts }) {
+export function librarySay({ pictures, fonts }) {
   const most = 24
   const some = pictures.length > most ? pictures.filter(({ path }) => FIRST.test(path)).slice(0, most) : pictures
   const folders = Map.groupBy(pictures.filter((one) => !some.includes(one)), ({ path }) => path.slice(0, path.lastIndexOf('/') + 1) || './')

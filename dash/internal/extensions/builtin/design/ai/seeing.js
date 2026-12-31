@@ -6,8 +6,9 @@ import { isHome } from '../doc/framing.js'
 import { isPlain } from '../doc/guise.js'
 import { componentOf, nameIn, rootOf } from '../doc/home.js'
 import { libraryOf, meant, pathIn, PICTURE } from '../doc/library.js'
+import { ABOUT } from '../doc/landing.js'
 import { backTo, doneOf } from '../doc/past.js'
-import { named, sheetOf } from '../doc/sizes.js'
+import { sheetOf, wantedSize } from '../doc/sizes.js'
 import { guisesOf } from '../doc/variants.js'
 import { inside } from '../doc/markup.js'
 import { hasDark } from '../view/check.js'
@@ -186,9 +187,9 @@ export function seeing(desk, { picture }) {
         if (other !== undefined) {
           what = `the frame ${sheet.frame(other).id}`
           was = await read(sheet.frame(other))
-        } else if (step !== undefined || version !== undefined || imported) {
+        } else if (step !== undefined || version !== undefined) {
           const draft = sheet.board.draft()
-          what = await earlier(sheet, draft, one, { step, version, imported })
+          what = await earlier(sheet, draft, one, { step, version })
           sheet.board.show(draft)
           try {
             const then = sheet.board.frame(one.id) ?? one
@@ -198,12 +199,12 @@ export function seeing(desk, { picture }) {
             sheet.board.show(null)
           }
         } else {
-          const found = await pictureBy(sheet, call, one, { path, capture, scheme, width: now.canvas.width })
+          const found = await pictureBy(sheet, call, one, { path, capture, imported, scheme, width: now.canvas.width })
           what = found.what
           was = { canvas: found.canvas }
         }
-        const { canvas: other2 } = was
-        const { canvas, share, places } = apartOf(other2, now.canvas)
+        const { canvas: before } = was
+        const { canvas, share, places } = apartOf(before, now.canvas)
         const scale = now.canvas.width / (now.size?.width ?? now.canvas.width)
         const [x, y] = now.key ? [now.view.box(now.key).x, now.view.box(now.key).y] : [0, 0]
         if (was.is) lines.push(...against(was.is, now.is))
@@ -213,7 +214,7 @@ export function seeing(desk, { picture }) {
         }
         if (now.size && was.size && (now.size.width !== was.size.width || now.size.height !== was.size.height)) lines.unshift(`The frame is ${was.size.width}×${was.size.height} there, and ${now.size.width}×${now.size.height} now.`)
         const head = `${element ? `${element} in ` : ''}${one.id} beside ${what}: ${share < 0.00005 ? 'they look the same' : `${share < 0.001 ? 'under 0.1' : (share * 100).toFixed(1)} % of it is another`}. The pictures: ${what}; as it is now; and what is another, in magenta.`
-        const pictures = share < 0.00005 ? [] : await Promise.all([other2, now.canvas, canvas].map(partOf))
+        const pictures = share < 0.00005 ? [] : await Promise.all([before, now.canvas, canvas].map(partOf))
         return { content: [said(pictures.length ? head : head.replace(/ The pictures.*/, ''), lines), ...pictures] }
       })
     },
@@ -221,7 +222,7 @@ export function seeing(desk, { picture }) {
 
   // sizesShown is a frame's page at several sizes, light and dark. put has them stand on the board as frames of that page.
   async function sizesShown(sheet, one, { sizes, lights, modes, put, title }) {
-    const list = (sizes ?? ['phone', 'tablet', 'laptop']).map(named)
+    const list = (sizes ?? ['phone', 'tablet', 'laptop']).map(wantedSize)
     if (put) {
       const draft = sheet.board.draft()
       const made = []
@@ -307,15 +308,8 @@ function groupsOf({ frames }) {
 }
 
 // earlier has a draft say what a board did at some moment, and answers how that is called.
-async function earlier(sheet, draft, one, { step, imported }) {
+async function earlier(sheet, draft, one, { step }) {
   const { board } = sheet
-  if (imported) {
-    const path = `imported/${one.file.split('/').at(-1)}`
-    const text = await board.readAside(path)
-    if (text === null) throw new Error(`${one.id} was not imported: there is no ${path}.`)
-    draft.write(one.file, text)
-    return 'the page as it was imported'
-  }
   const done = doneOf(board)
   const at = step === 'mine' ? done.findLastIndex(({ by }) => by === sheet.by) : done.findIndex(({ id }) => id === step)
   if (at < 0) throw new Error(step === 'mine' ? 'You have made no step on this board yet.' : `There is no step ${step}: history lists them.`)
@@ -326,8 +320,15 @@ async function earlier(sheet, draft, one, { step, imported }) {
 
 // pictureBy is a picture to compare a frame with, as wide as that: of the project, of the board, or one that was taken of a running
 // app (design/captures).
-async function pictureBy(sheet, call, one, { path, capture, scheme, width }) {
+async function pictureBy(sheet, call, one, { path, capture, imported, scheme, width }) {
   const { board } = sheet
+  if (imported) {
+    // Its picture is kept beside the page when a screen of the app is brought in.
+    const about = JSON.parse((await board.readAside(ABOUT)) ?? '{}')
+    const kept = about.frames?.[one.id]?.picture
+    if (!kept) throw new Error(`${one.id} did not come from an app, or its picture was not kept.`)
+    return { what: 'the app, as it was brought in', canvas: await loadPicture(board.address(kept), width) }
+  }
   if (capture !== undefined) {
     const { address, what } = await capturedOf(sheet, call, one, capture, scheme)
     return { what, canvas: await loadPicture(address, width) }

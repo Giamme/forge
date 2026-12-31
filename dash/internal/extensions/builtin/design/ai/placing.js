@@ -14,7 +14,8 @@ import { moveIn } from '../doc/looks.js'
 import { elements, inside } from '../doc/markup.js'
 import { setMode } from '../doc/modes.js'
 import { drop as dropNote, notesOf } from '../doc/notes.js'
-import { named, sheetOf } from '../doc/sizes.js'
+import { sheetOf, wantedSize } from '../doc/sizes.js'
+import { setSource, sourceOf } from '../doc/source.js'
 import { canRename, dropVariant, renameVariant } from '../doc/variants.js'
 import { checkFrame } from '../view/check.js'
 import { copyFiles } from '../view/files.js'
@@ -88,7 +89,7 @@ export function placing(desk) {
   async function copyOne(sheet, { frame, times = 1, title, size, width, height, same_page: same = false }) {
     const one = sheet.frame(frame, { placed: true })
     const draft = sheet.board.draft()
-    const like = size ? named(size) : one
+    const like = size ? wantedSize(size) : one
     const ids = []
     const allWays = []
     const words = title ?? `${one.title || one.id}${size ? `, ${like.title.toLowerCase()}` : times > 1 ? '' : ' copy'}`
@@ -268,7 +269,7 @@ export function placing(desk) {
       })
     },
 
-    set_frame({ board, frame, frames, title, note, x, y, width, height, guides, grid, start, modes, variant }, call) {
+    set_frame({ board, frame, frames, title, note, x, y, width, height, guides, grid, start, modes, variant, source }, call) {
       return desk.on(call, board, async (sheet) => {
         const draft = sheet.board.draft()
         const names = frames ?? [frame]
@@ -281,7 +282,7 @@ export function placing(desk) {
           await sheet.commit(draft, `Rename the variant ${calledGuise(guise)} to ${calledGuise(to)}`, [], true)
           return `The variant ${guiseSay(guise)} of ${own} is ${guiseSay(to)} now${worn ? `, in its ${count(worn, 'copy', 'copies')} too` : ''}.`
         }
-        const isPlaced = [x, y, width, height, guides, grid, start, modes].some((one) => one !== undefined)
+        const isPlaced = [x, y, width, height, guides, grid, start, modes, source].some((one) => one !== undefined)
         if (names[0] === undefined) throw new Error('Say which frame. What the board itself is called is set by board, with do "set".')
         if (own && title !== undefined && !isPlaced && note === undefined) {
           const to = renameComponent(draft, own, title)
@@ -299,13 +300,14 @@ export function placing(desk) {
           if (guides) setGuides(draft, one.id, { ...guidesOf(one), ...guides })
           if (grid) setGrid(draft, one.id, grid.columns === 0 ? null : { ...(gridOf(one) ?? gridFor({ width: width ?? one.width })), ...grid })
           if (start) draft.set(null, { start: one.id })
+          if (source) setSource(draft, one.id, source)
           for (const [group, to] of Object.entries(modes ?? {})) setMode(draft, [one.id], group, to || null)
         }
         const [first] = ids
         await sheet.commit(draft, ids.length > 1 ? `Set ${count(ids.length, 'frame')}` : `Set ${draft.data.frames.find(({ id }) => id === first).title || first}`, ids.map((id) => ({ frame: { id } })))
         return ids.map((id) => {
           const now = sheet.frame(id)
-          return `${[`${now.id} ${quoted(now.title ?? now.id)}: ${now.width}×${now.height} at ${now.x},${now.y}`, guidesSay(now), sheet.board.start === now ? 'where the prototype starts' : '', now.modes ? `shown in ${Object.entries(now.modes).map(([group, to]) => `${group} ${to}`).join(', ')}` : ''].filter(Boolean).join(', ')}.`
+          return `${[`${now.id} ${quoted(now.title ?? now.id)}: ${now.width}×${now.height} at ${now.x},${now.y}`, guidesSay(now), sheet.board.start === now ? 'where the prototype starts' : '', now.modes ? `shown in ${Object.entries(now.modes).map(([group, to]) => `${group} ${to}`).join(', ')}` : '', source ? `made by ${sourceOf(sheet.board, id)?.files.join(', ') || 'no file that is known'}` : ''].filter(Boolean).join(', ')}.`
         }).join('\n')
       })
     },

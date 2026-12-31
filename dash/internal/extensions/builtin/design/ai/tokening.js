@@ -8,12 +8,15 @@ import { tokensFile } from '../doc/links.js'
 import { replaceOnOthers } from '../doc/spread.js'
 import { dropMode, newMode, renameMode } from '../doc/switching.js'
 import { dropToken, nameColor, renameToken, replaceToken, setAbout, setToken, tokensIn, tokensOf } from '../doc/tokens.js'
+import { tokensBrief } from './brief.js'
+import { takeLook } from './own.js'
 import { tidiedTokens } from './review.js'
 import { said } from './told.js'
 import { count, tokensSay } from './words.js'
 
 const named = (word) => (word.startsWith('--') ? word : `--${word}`)
 const WORDS = ['about', 'outdated', 'instead']
+const LONG = 16 // tokens that come at once: more of them are told in brief
 
 // setAll gives a draft what set says: a value alone, or {value, dark, about, outdated, instead, modes: {"density=compact": …}}.
 function setAll(draft, set, own) {
@@ -100,8 +103,15 @@ export function tokening(desk) {
   }
 
   return {
-    set_tokens({ board, set: wanting = {}, rename = {}, replace = {}, remove = [], name_colors: colors = {}, styles = {}, modes = {}, bring = null, fonts: asked = [], own = false, title }, call) {
+    set_tokens({ board, set: wanting = {}, rename = {}, replace = {}, remove = [], name_colors: colors = {}, styles = {}, modes = {}, bring = null, project = null, fonts: asked = [], own = false, title }, call) {
       return desk.on(call, board, async (sheet) => {
+        if (project) {
+          if (Object.keys({ ...wanting, ...rename, ...replace, ...colors, ...styles, ...modes }).length || remove.length || bring || asked.length) throw new Error('project is a step of its own: take the look first, and change it in another call.')
+          const { says, names, done } = await takeLook(sheet, project, { own, title })
+          if (!names.length && !done) return said(says, 'Nothing was changed.')
+          // Of many tokens the ones that a screen begins with are enough to go on.
+          return said(says, names.length > LONG ? tokensBrief(sheet.board, names) : tokensSay(sheet.board, names))
+        }
         const now = tokensOf(sheet.board)
         const has = (word) => now.list.some((token) => token.name === named(word))
         for (const word of [...Object.keys(rename), ...Object.keys(replace), ...remove]) if (!has(word)) throw new Error(`There is no token ${named(word)}.`)
@@ -116,7 +126,7 @@ export function tokening(desk) {
         const torn = [...newly.keys(), ...told.filter((word) => ![...newly.values()].includes(word))].find((word) => gone.has(word))
         if (torn) throw new Error(`${torn} is in remove and in ${newly.has(torn) ? 'rename' : 'set'}: say one of them.`)
         const n = [set, rename, replace, colors, styles, modes].reduce((sum, group) => sum + Object.keys(group).length, 0) + remove.length
-        if (!n && !bring && !asked.length) throw new Error(wrong ? `${wrong}\nNothing was changed.` : 'Say what to do: set, styles, modes, rename, replace, remove, name_colors, bring or fonts.')
+        if (!n && !bring && !asked.length) throw new Error(wrong ? `${wrong}\nNothing was changed.` : 'Say what to do: set, styles, modes, rename, replace, remove, name_colors, bring, project or fonts.')
         const fresh = await loose(sheet, asked)
         if (!n && !bring && !fresh.length) return 'Nothing changed: every page can use these already.'
         const draft = sheet.board.draft()

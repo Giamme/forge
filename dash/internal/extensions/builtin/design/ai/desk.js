@@ -251,7 +251,7 @@ class Sheet {
   // answers the paths they have there, and says which it took and which it could not tell apart. into is the page that is to
   // show them: for one of the design system they go there.
   async take(names, into = '') {
-    const { board, call, project } = this
+    const { call, project } = this
     const [paths, says] = [new Map(), []]
     const asked = new Map([...names].map((name) => [name, pathIn(name, project.root)]).filter(([, path]) => path))
     if (!asked.size) return { paths, says }
@@ -262,12 +262,19 @@ class Sheet {
       if (found.length === 1) files.set(name, found[0])
       else if (found.length) says.push(`${name} may be ${list(found.map((one) => one.path), '', '').trim()} Say which one, by its path.`)
     }
-    const { names: here, added } = await takeIn({ board, bridge: call, follow: () => board.follow() }, [...new Set(files.values())], into)
-    this.come.push(...added)
+    const { names: here } = await this.copied([...new Set(files.values())], into)
     for (const [name, { path }] of files) if (here.has(path)) paths.set(name, here.get(path))
     const told = new Map([...files.values()].filter(({ path }) => here.has(path)).map(({ path }) => [path, here.get(path)]))
     if (told.size) says.unshift(`In the ${isShared(into) ? 'design system' : 'board'}'s folder now: ${[...told].map(([path, own]) => `${path} as ${own}`).join(', ')}.`)
     return { paths, says }
+  }
+
+  // copied copies files that libraryOf lists into the board's folder. They go again where no step comes of it.
+  async copied(files, into = '') {
+    const { board, call } = this
+    const done = await takeIn({ board, bridge: call, follow: () => board.follow() }, files, into)
+    this.come.push(...done.added)
+    return done
   }
 
   // bring has a page show pictures and typefaces of the project that some HTML or CSS names: they are copied into the
@@ -363,7 +370,7 @@ class Sheet {
   // person what changed. touched are {frame, keys}; all is for a change of the whole board. It answers {grown, lost, away},
   // or null when nothing changed.
   async commit(draft, title, touched = [], all = false) {
-    draft.assets.push(...this.come)
+    draft.assets.push(...this.come.filter((path) => !draft.assets.includes(path)))
     refreshAll(draft)
     sweep(draft)
     await this.keepUp(draft)
@@ -392,6 +399,13 @@ class Sheet {
     this.board.show(draft)
     this.tried = { title, frames: [...new Set(touched.map(({ frame }) => frame.id))] }
     return { grown, lost: lostIn(draft), away: [] }
+  }
+
+  // brought is for a step that this AI had other code make on the board, such as doc/landing.js. frames are the ids of what it is about.
+  brought(step, frames = []) {
+    if (!step) return
+    this.last = step.id
+    this.tell(step.title, frames.map((frame) => ({ frame, refs: [] })))
   }
 
   // tell has the page of the extension, if it is open, take in what was done and show where. all is for a change of the

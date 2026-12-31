@@ -18,8 +18,9 @@ export function drawsInJsdom() {
 // the board shop, steps are the titles of what was done to it, sent is what the pages of Design were told, and page.open
 // says whether one of them is before the person. page.says is what the person answers a question of the AI there (ai/asks.js), null
 // while no page is open, and page.asked are those questions.
-export function deskOf(files) {
-  const project = fakeBridge(files)
+// With rooted the files are the project's, by their paths in it, and else those of the folder of the boards.
+export function deskOf(files, { rooted = false } = {}) {
+  const project = fakeBridge(files, { rooted })
   const sent = []
   const heard = []
   const page = { open: false, says: null, asked: [] }
@@ -39,7 +40,7 @@ export function deskOf(files) {
     call,
     tools,
     use: (name, input = {}) => tools[name](input, call),
-    text: (path) => project.text(`shop/${path}`),
+    text: (path) => project.text(`${rooted ? 'design/boards/' : ''}shop/${path}`),
     steps: async () => (await project.bridge.store.get({ key: 'steps:shop', scope: 'project' })).value.list.map((step) => `${step.by}: ${step.title}`),
   }
 }

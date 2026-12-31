@@ -48,8 +48,10 @@ function partsSay(board) {
 
 const KINDS = [['color', 'Colours'], ['type', 'Text styles'], ['font', 'Typefaces'], ['size', 'Text sizes'], ['weight', 'Weights'], ['line', 'Line heights'], ['space', 'Spacing'], ['radius', 'Corners'], ['shadow', 'Shadows'], ['gradient', 'Gradients'], ['border', 'Lines']]
 
-function tokensSay(board, room) {
-  const { list, groups = [] } = tokensOf(board)
+// tokensBrief tells tokens by their kinds, those that are used most first, in so many characters. only are names, null for all.
+export function tokensBrief(board, only = null, room = 1500) {
+  const { list: all, groups = [] } = tokensOf(board)
+  const list = only ? all.filter(({ name }) => only.includes(name)) : all
   const uses = usesOf(board)
   const lines = groups.length ? [listed('Modes: ', groups.map(({ id, names }) => `${id} (${names.map(({ name }) => name).join(', ')})`), 160)] : []
   const kinds = KINDS.map(([kind, title]) => [title, list.filter((token) => token.kind === kind && !token.outdated).sort((a, b) => (uses.get(b.name) ?? 0) - (uses.get(a.name) ?? 0))]).filter(([, all]) => all.length)
@@ -88,6 +90,6 @@ export function briefOf(board, { isHeld = false, most = MOST } = {}) {
   room -= framesLine.length + 1
   const partsLine = parts.length ? listed(`Components (${parts.length}): `, parts, Math.floor(room * 0.45), { join: '; ' }) : ''
   room -= partsLine.length + 1
-  const tokens = tokensSay(board, room)
+  const tokens = tokensBrief(board, null, room)
   return [...head, framesLine, partsLine, ...(tokens.length ? tokens : ['No tokens yet: set_tokens makes them.']), foot].filter(Boolean).join('\n')
 }
