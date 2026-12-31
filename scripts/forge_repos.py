@@ -93,10 +93,8 @@ def several(plan) -> bool:
     return len(_listed(plan)) > 1
 
 
-def _listed(plan) -> list[tuple[str, str]]:
-    """(name, path) of each line of repos.tsv; nothing where the file is missing or says nothing that can be used."""
-    file = Path(plan) / FILE
-    text = _text(file) if file.is_file() else ''
+def parsed(text) -> list[tuple[str, str]]:
+    """(name, path) of each line of a repos.tsv that says something that can be used."""
     found, seen = [], set()
     for line in text.splitlines():
         name, tab, path = line.partition('\t')
@@ -105,6 +103,11 @@ def _listed(plan) -> list[tuple[str, str]]:
         seen.add(name.casefold())
         found.append((name, forge_posix.host_path(path.strip())))
     return found[:MOST]
+
+
+def _listed(plan) -> list[tuple[str, str]]:
+    file = Path(plan) / FILE
+    return parsed(_text(file)) if file.is_file() else []
 
 
 def all_of(plan) -> list[Repo]:

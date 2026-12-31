@@ -15,6 +15,7 @@ import stat
 import sys
 import threading
 import time
+from typing import NamedTuple
 import urllib.parse
 
 _SCRIPTS = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'scripts')
@@ -26,6 +27,7 @@ try:
     import forge_flock  # noqa: E402
     import forge_posix  # noqa: E402
     import forge_proc  # noqa: E402
+    import forge_repos  # noqa: E402
     import forge_split  # noqa: E402
     import forge_talk  # noqa: E402
 finally:
@@ -268,11 +270,19 @@ class _Read:
         self.truncated = []
         self.present_files = set()
         self.updated = None
+        self._places = None
         self.exists('')
 
     def at(self, name):
         """The path of a name in the run dir, as text."""
         return _under(self.dir, name)
+
+    @property
+    def places(self):
+        """The repositories of a run that works in several, the first one first; none for any other run."""
+        if self._places is None:
+            self._places = _several(self)
+        return self._places
 
     def warn(self, name, reason):
         self.warnings.append(f'{name}: {reason}')
@@ -514,6 +524,44 @@ def _external(reader, prefix, prompt):
     return dict(owner=found['owner'], done_when=found['done_when'], since=since, done=done)
 
 
+# --- a run that works in several repositories (scripts/forge_repos.py says how its folder looks then) ---------------------
+# What an ordinary run, which works in one, has of all this is nothing: its JSON is what it always was.
+
+class _Place(NamedTuple):
+    """One repository of a run, and where the run keeps what it has of it: each a folder of the run with a / behind it, '' for
+    its own."""
+    name: str           # '' for the one of an ordinary run
+    path: str | None    # the checkout
+    home: str           # integration.base, accepted.integration, wt_root and so on
+    results: str        # what came of it there: what its checks said, and how it landed
+
+
+def _several(reader):
+    listed = forge_repos.parsed(reader.text(forge_repos.FILE) or '') if reader.exists(forge_repos.FILE) else []
+    if len(listed) < 2:
+        return []
+    folders = [f'{forge_repos.FOLDER}/{name}/' for name, _path in listed]
+    return [_Place(name, path, folder if at else '', folder) for at, ((name, path), folder) in enumerate(zip(listed, folders))]
+
+
+def _places_of(reader):
+    """The repositories of any run: one without a name for an ordinary one."""
+    return reader.places or [_Place('', reader.folder('repo'), '', '')]
+
+
+def _home(reader, place):
+    """The folder that `place.home` is, as a path."""
+    return reader.at(place.home.rstrip('/'))
+
+
+def _place_of(reader, ident):
+    """The repository that a task changes."""
+    if not reader.places:
+        return _places_of(reader)[0]
+    said = reader.line(f'tasks/{ident}/{forge_repos.TASK_FILE}')
+    return next((place for place in reader.places if place.name == said), reader.places[0])
+
+
 def _tasks(reader):
     tasks = []
     for label, row in reader.rows('tasks.tsv', 7):
@@ -530,6 +578,8 @@ def _tasks(reader):
                           difficulty=difficulty, files=_list(files), dwarf=_nullable(dwarf),
                           qa=_nullable(qa), status=status,
                           merged_at=float(merged.st_mtime) if merged is not None else None, accepted=accepted))
+        if reader.places:
+            tasks[-1]['repo'] = _place_of(reader, ident).name
     _mark_stale(reader, tasks)
     _mark_splitting(reader, tasks)
     _mark_awaiting(reader, tasks)
@@ -826,30 +876,81 @@ _TAKEN = frozenset(('MERGED', 'NOCHANGES'))
 _ASKED_ABOUT_S = 90 * 86400
 
 
+class _Work(NamedTuple):
+    """What a run did in one repository, for what git and other runs say of it."""
+    told: dict              # `landed` is written on it: the run itself, or that one of its `repos`
+    name: str               # the repository's, '' in an ordinary run
+    path: str | None        # the checkout
+    root: str | None        # the repository
+    branch: str | None      # the one that the run began on
+    home: str               # the folder of the run with what it has of this repository
+    accepted: str | None    # the commit with the work; None where there is none
+
+
+def _work_of(run):
+    """The work of a run of the list, or of a run's page, in each of its repositories."""
+    kept = _ACCEPTED.get(run['path']) or {}
+    if 'repos' not in run:
+        return [_Work(run, '', run.get('repo'), run.get('repo_root'), run.get('repo_branch'), run['path'], kept.get(''))]
+    return [_Work(item, item['name'], item['path'], item.get('root'), item.get('branch'),
+                  os.path.join(run['path'], forge_repos.FOLDER, item['name']) if at else run['path'], kept.get(item['name']))
+            for at, item in enumerate(run['repos'])]
+
+
+def _all_landed(repos):
+    """`landed` of a run in several repositories: once each one that has work of it took that in, since the last of them did."""
+    took = [item.get('landed') for item in repos if item['changed']]
+    if not took or not all(took):
+        return None
+    ats = [one['at'] for one in took]
+    landed = dict(branch=took[0]['branch'], at=None if None in ats else max(ats))
+    if any(one.get('remote') for one in took):
+        landed['remote'] = True
+    return landed
+
+
+def _settle(run):
+    """What follows from where its work is for the run as a whole. A try of forge's that came to nothing is over once it landed."""
+    if 'repos' in run and 'landed' not in run:
+        landed = _all_landed(run['repos'])
+        if landed is not None:
+            run['landed'] = landed
+    if 'landed' in run:
+        run.pop('not_taken', None)
+
+
+def _tried(run, work):
+    """The branch that the last `forge integrate`, which came to nothing, would have taken the work into."""
+    tried = run.get('not_taken') or {}
+    return tried['branches'].get(work.name) if 'branches' in tried else tried.get('branch')
+
+
 def _note_taken(runs):
     """Set `landed` on the runs that a branch of the user's has though forge did not take them there: they were merged by
     hand, or through a pull request (landing.py). A try of forge's that came to nothing is over with that."""
     wanted, since = {}, time.time() - _ASKED_ABOUT_S
     for run in runs:
-        accepted = _ACCEPTED.get(run['path'])
-        if not accepted or 'landed' in run or not run['repo'] or (run['updated'] or 0) < since or not _TAKEN.issuperset(run['counts']):
+        if not _ACCEPTED.get(run['path']) or 'landed' in run or (run['updated'] or 0) < since or not _TAKEN.issuperset(run['counts']):
             continue
-        # A worktree that is gone has left its branches to the repository.
-        repo = run['repo'] if os.path.isdir(run['repo']) else run['repo_root']
-        wanted.setdefault(repo, {}).setdefault(accepted, []).append(run)
+        for work in _work_of(run):
+            if not work.accepted or 'landed' in work.told or not work.path:
+                continue
+            # A worktree that is gone has left its branches to the repository.
+            repo = work.path if os.path.isdir(work.path) else work.root
+            wanted.setdefault(repo, {}).setdefault(work.accepted, []).append((work, _tried(run, work)))
     for repo, asked in wanted.items():
-        began = {accepted: (same[0].get('not_taken') or {}).get('branch') or same[0]['repo_branch'] for accepted, same in asked.items()}
+        began = {accepted: same[0][1] or same[0][0].branch for accepted, same in asked.items()}
         for accepted, landed in landing.taken_into(repo, began).items():
-            for run in asked[accepted]:
-                run['landed'] = dict(landed)
-                run.pop('not_taken', None)
+            for work, _tried_into in asked[accepted]:
+                work.told['landed'] = dict(landed)
     for run in runs:
-        if run.get('not_taken'):
-            landed = landing.squashed_into(run['repo'], run['not_taken']['branch'], _first_line(run['path'], 'integration.base'),
-                                           _first_line(run['path'], 'accepted.integration'))
+        for work in _work_of(run) if run.get('not_taken') else ():
+            if 'landed' in work.told or not work.accepted:
+                continue
+            landed = landing.squashed_into(work.path, _tried(run, work), _first_line(work.home, 'integration.base'), work.accepted)
             if landed:
-                run['landed'] = landed
-                del run['not_taken']
+                work.told['landed'] = landed
+        _settle(run)
 
 
 def _land_before(runs):
@@ -858,40 +959,83 @@ def _land_before(runs):
     for run in runs:
         while run.get('landed') and run.get('after'):
             before = by_path.get(run['after']['path'])
-            if before is None or before.get('landed') or not _starts_where(run['path'], before['path']):
+            if before is None or before.get('landed') or not _lands_with(before, run):
                 break
-            before['landed'] = dict(run['landed'])
-            before.pop('not_taken', None)
             run = before
+
+
+def _lands_with(before, run):
+    """`run` goes on from the run `before` and was taken in: set `landed` on what that one left in each repository where this one
+    began from there. True once it is all of its work."""
+    both = 'repos' in before or 'repos' in run
+    for work in _work_of(before):
+        if work.told.get('landed') or work.told.get('changed') is False:
+            continue
+        for later in _work_of(run):
+            if (not both or later.root == work.root) and _starts_where(later.home, work.home):
+                work.told['landed'] = dict(later.told.get('landed') or run['landed'])
+    _settle(before)
+    return 'landed' in before
 
 
 def _starts_where(path, before):
     """Whether the plan `path` started from the commit the run `before` ended with, or from a merge of it
-    (`plan --at`), and that one did no more since."""
+    (`plan --at`), and that one did no more since. Each is the folder with what the run has of the repository."""
     base = _first_line(path, 'after.accepted') or _first_line(path, 'integration.base')
     return base is not None and base == _first_line(before, 'accepted.integration')
 
 
-def _landed_after(found, path):
-    """`landed` of a run of discover() that goes on from `path`, or from one that does, once that one was taken in;
-    or None."""
+def _note_landed_after(found, run):
+    """Set `landed` on a run whose work a branch has because it took in a run of discover() that goes on from it, or one that
+    goes on from that one."""
     links = {}
     for follower, _source in found:
         named = _first_line(follower, 'after')
         if named is not None:
             links.setdefault(_real_path(named), []).append(_real_path(follower))
-    todo, seen = [path], {path}
+    for work in _work_of(run):
+        if 'landed' in work.told or work.told.get('changed') is False:
+            continue
+        landed = _landed_after(links, run['path'], work, 'repos' not in run)
+        if landed is not None:
+            work.told['landed'] = landed
+    _settle(run)
+
+
+def _landed_after(links, path, work, alone):
+    """`landed` of the work of the run `path` in one repository, once a run that goes on from there was taken in; or None.
+    `alone`: it works in no other."""
+    todo, seen = [(path, work.home)], {path}
     while todo:
-        before = todo.pop()
+        before, ended = todo.pop()
         for follower in links.get(before, ()):
-            if follower in seen or not _starts_where(follower, before):
+            if follower in seen:
                 continue
-            landed = _landed(_Read(follower)) or landing.seen(_first_line(follower, 'accepted.integration'))
+            reader = _Read(follower)
+            place = _place_in(reader, work.root, alone)
+            if place is None or not _starts_where(_home(reader, place), ended):
+                continue
+            landed = _landed_at(reader, place)[1] or landing.seen(reader.line(place.home + 'accepted.integration'))
             if landed is not None:
                 return landed
             seen.add(follower)
-            todo.append(follower)
+            todo.append((follower, _home(reader, place)))
     return None
+
+
+def _place_in(reader, root, alone):
+    """Where a run works in the repository `root`; None where it does not. One that goes on from a run of one repository
+    (`alone`), and works in one, is in the same."""
+    places = _places_of(reader)
+    if alone and len(places) == 1:
+        return places[0]
+    return next((place for place in places if place.path and _root_of(_home(reader, place), place.path) == root), None)
+
+
+def _root_of(home, path):
+    """The repository of a checkout, as repos.py resolves it for the run that has this folder of it."""
+    known = repos.known(home, path)
+    return repo_root(known if known is not None else repos.resolve([(home, path, 'plan')])[home], path)
 
 
 def _followers(found, target):
@@ -1208,8 +1352,13 @@ def _summary(reader, source):
         result['at_work'] = at_work
     if split is not None:
         result['split'] = split
+    # Each repository of a run in several, with what it has of the run. Absent on any other.
+    kept = {}
+    if reader.places:
+        result['repos'] = [_repo_told(reader, place, kept) for place in reader.places]
     # The branch `forge integrate` took all of its work into. Absent before, and once the run did more since.
-    landed = _landed(reader)
+    landed = _all_landed(result['repos']) if reader.places else _landed_at(reader, _ONLY, kept)[1]
+    _ACCEPTED[str(reader.path)] = kept
     if landed is not None:
         result['landed'] = landed
     # The last try of it that came to nothing. Absent once the work is in a branch, however it got there.
@@ -1228,26 +1377,42 @@ def _summary(reader, source):
     result.update(updated=reader.updated, created=_created(reader.path, _PLAN_START_FILES), worked=_worked(reader.path, tasks, launches),
                   task_count=len(tasks), counts=counts,
                   task_statuses=[dict(id=task['id'], status=task['status'], difficulty=task['difficulty'] or None,
-                                      title=_brief(task['title']), accepted=task['accepted']) for task in tasks],
+                                      title=_brief(task['title']), accepted=task['accepted'],
+                                      **({'repo': task['repo']} if 'repo' in task else {})) for task in tasks],
                   models=sorted(set(dwarf_models) | set(qa_models)), dwarf_models=dwarf_models, qa_models=qa_models,
                   scripted=scripted, final_review=final_review, final_review_outdated=final_review_outdated,
                   after=after)
     return result, tasks
 
 
-# run dir -> the commit with the run's work, None while it has merged none: what a summary leaves out for _note_taken.
+# run dir -> {the name of each repository that has work of the run, '' in an ordinary one: the commit with it}: what a summary leaves
+# out for _note_taken.
 _ACCEPTED = {}
+_ONLY = _Place('', None, '', '')    # the one repository of an ordinary run, for what asks no more than what the run has of it
 
 
-def _landed(reader):
-    """{branch, at} of the last `forge integrate` that took this run in (`integrated`, a copy of its integrate.result),
-    while the commit it took is still all the run accepted; else None. One that got there another way: _note_taken."""
-    accepted = reader.line('accepted.integration')
-    _ACCEPTED[str(reader.path)] = landing.commit(accepted) if accepted != reader.line('integration.base') else None
-    record = executions.parse_resolved(reader.text('integrated')) if reader.exists('integrated') else {}
+def _landed_at(reader, place, kept=None):
+    """(whether the run accepted work in this repository, {branch, at} of the last `forge integrate` that took it in there
+    (`integrated`, a copy of its integrate.result) while the commit it took is still all the run accepted, else None). One that got
+    there another way: _note_taken, for which `kept` gets the commit."""
+    accepted = reader.line(place.home + 'accepted.integration')
+    changed = accepted is not None and accepted != reader.line(place.home + 'integration.base')
+    if changed and kept is not None and landing.commit(accepted):
+        kept[place.name] = accepted
+    record = executions.parse_resolved(reader.text(place.results + 'integrated')) if reader.exists(place.results + 'integrated') else {}
     if not record.get('target') or record['target'] != accepted:
-        return None
-    return dict(branch=record.get('branch') or None, at=_number_or_none(record.get('at')))
+        return changed, None
+    return changed, dict(branch=record.get('branch') or None, at=_number_or_none(record.get('at')))
+
+
+def _repo_told(reader, place, kept):
+    """RunSummary `repos`: {name, path, changed, landed?} of one repository. `changed` says that work of the run was accepted there:
+    one may be there to be read alone. _with_repo adds what repos.py knows of it."""
+    changed, landed = _landed_at(reader, place, kept)
+    told = dict(name=place.name, path=place.path, changed=changed)
+    if landed is not None:
+        told['landed'] = landed
+    return told
 
 
 # The states of an integrate.result in which a try to take a run in has ended with nothing changed in the user's branch.
@@ -1256,12 +1421,24 @@ _NOT_TAKEN = ('conflict', 'refused', 'checks', 'review', 'moved')
 
 def _not_taken(reader):
     """{branch, state, at} of the newest `forge integrate` when it did not take this run in, while the commit it tried is
-    still all the run accepted; else None."""
+    still all the run accepted; else None. In several repositories it takes the work into all of them or into none: `branches` are
+    those that it tried, by repository, and `repo` the one that stood in the way."""
     name = executions.last_try(reader)
     record = executions.parse_resolved(reader.text(name + '/integrate.result')) if name else {}
-    if record.get('state') not in _NOT_TAKEN or not record.get('target') or record['target'] != reader.line('accepted.integration'):
+    if record.get('state') not in _NOT_TAKEN:
         return None
-    return dict(branch=record.get('branch') or None, state=record['state'], at=_number_or_none(record.get('at')))
+    told = dict(branch=record.get('branch') or None, state=record['state'], at=_number_or_none(record.get('at')))
+    if not reader.places:
+        return told if record.get('target') and record['target'] == reader.line('accepted.integration') else None
+    branches = {}
+    for place in reader.places:
+        if place.name not in (record.get('repos') or '').split():
+            continue
+        tried = executions.parse_resolved(reader.text(f'{name}/{place.results}integrate.result'))
+        if not tried.get('target') or tried['target'] != reader.line(place.home + 'accepted.integration'):
+            return None
+        branches[place.name] = tried.get('branch') or None
+    return dict(told, repo=record.get('repo') or None, branches=branches) if branches else None
 
 
 # What `run` writes as it starts, and what `forge run start` writes before it starts one (scripts/forge-run.py).
@@ -5021,9 +5198,15 @@ def repo_root(identity, repo):
 
 def _with_repo(result, identity):
     """A run summary or detail with its repository fields: repo_root (the grouping key), repo_worktree
-    (the checkout it started in, null when that is the root) and repo_branch (null when unknown)."""
+    (the checkout it started in, null when that is the root) and repo_branch (null when unknown). Of a run in several
+    repositories they are the first one's, and each of its `repos` has them as root, worktree and branch."""
     result.update(repo_root=repo_root(identity, result['repo']), repo_worktree=identity['worktree'],
                   repo_branch=identity['branch'])
+    if 'repos' in result:
+        homes = [(os.path.join(result['path'], forge_repos.FOLDER, item['name']), item['path'], 'plan') for item in result['repos'][1:]]
+        known = repos.resolve(homes)
+        result['repos'] = [dict(item, root=repo_root(found, item['path']), worktree=found['worktree'], branch=found['branch'])
+                           for item, found in zip(result['repos'], [identity, *(known[home] for home, _path, _kind in homes)])]
     return result
 
 
@@ -5117,10 +5300,7 @@ class Catalog:
         result['followed_by'] = _followers(found, result['path'])
         _note_taken([result])
         if result['followed_by'] and 'landed' not in result:
-            landed = _landed_after(found, result['path'])
-            if landed is not None:
-                result['landed'] = landed
-                result.pop('not_taken', None)
+            _note_landed_after(found, result)
         return result
 
     def task(self, key, task_id):
