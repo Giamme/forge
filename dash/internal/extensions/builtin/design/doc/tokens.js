@@ -77,14 +77,19 @@ function rolesOf(texts) {
   }
 }
 
+// COLOURISH are the names that a colour has, where three plain numbers do not say it.
+const COLOURISH = /rgb|colou?r|primary|secondary|tertiary|accent|brand|ground|surface|border|muted|ink|text|link|ring|danger|error|warn|success|info|gr[ae]y|neutral|red|green|blue|white|black|-\d00?$|-950$/
 const BARE = /^[\d.]+(deg|%)?(\s*,\s*|\s+)[\d.]+%?(\s*,\s*|\s+)[\d.]+(deg|%)?(\s*\/\s*[\d.]+%?)?$/
-// standsIn is the function that a token of bare numbers stands in: hsl for 0 0% 100%. Null for one that is a value by itself.
+// standsIn is the function that a token of bare numbers stands in, where nothing says it: hsl for 0 0% 100%. Null for one that is
+// a value by itself.
 function standsIn(name, value, fn) {
   if (!BARE.test(value)) return null
   const fits = (one) => !!one && !!readShade(`${one}(${value})`)
   if (fits(fn)) return fn
   if (/^[\d.]+(deg)?[\s,]+[\d.]+%[\s,]+[\d.]+%/.test(value)) return fits('hsl') ? 'hsl' : null
-  return /rgb|colou?r/.test(name) && /^\d{1,3}[\s,]+\d{1,3}[\s,]+\d{1,3}$/.test(value) ? 'rgb' : null
+  if (/^(0?\.\d+|[01]|[\d.]+%)\s+0?\.\d+\s+[\d.]+(deg)?$/.test(value)) return fits('oklch') ? 'oklch' : null
+  const [, ...parts] = /^(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})$/.exec(value) ?? []
+  return parts.length && parts.every((n) => n < 256) && COLOURISH.test(name) ? 'rgb' : null
 }
 
 // ended is where a bracket ends that is open at i, past it.
@@ -724,11 +729,11 @@ export function asRoot(draft, path) {
   write(draft, path, css.parse(text).items.filter((item) => item.kind === 'at' && item.name === 'theme' && item.items).map((item) => ({ start: item.start, end: item.open - 1, text: ':root ' })))
 }
 
-// usesOf counts where the board's files use its tokens: name -> how often.
-export function usesOf(board) {
+// usesOf counts where the board's files use its tokens: name -> how often. isMeant picks the files, where not all of them count.
+export function usesOf(board, isMeant = () => true) {
   const uses = new Map()
   for (const [file, text] of board.texts) {
-    if (!/\.(css|html)$/.test(file)) continue
+    if (!/\.(css|html)$/.test(file) || !isMeant(file)) continue
     for (const name of namesIn(text)) uses.set(name, (uses.get(name) ?? 0) + 1)
   }
   return uses

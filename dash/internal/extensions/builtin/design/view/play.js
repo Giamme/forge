@@ -1,10 +1,13 @@
 // play.js: the prototype: the board's pages as a browser shows them, with their links, forms and scripts, in a
 // window of each frame's size. A page runs here in a sandbox, and nowhere else in Design. It tells where it is
 // (the app has it do so, docs/extensions.md): Play follows it from frame to frame, and says where a link goes
-// that leaves the board. What such a page says is as little to be trusted as the page.
-import { html, keyed, live, nothing, render } from '../~kit/html.js'
+// that leaves the board. A link that says how it goes (doc/motion.js) the page leaves to Play: the next frame comes in a window of
+// its own over the one that shows, and moves in, or stays there as a dialog, a sheet or a menu. What such a page says is as little
+// to be trusted as the page.
+import { html, live, nothing, render, repeat } from '../~kit/html.js'
 import { isHome } from '../doc/framing.js'
 import { shownIn, wearing } from '../doc/modes.js'
+import { goingOf, placed } from '../doc/motion.js'
 import { named, SCREENS } from '../doc/sizes.js'
 import { tokensOf } from '../doc/tokens.js'
 import { frameOf } from './frame.js'
@@ -13,6 +16,19 @@ const LATE = 500 // ms that a page has to say where it is, once it has loaded
 const SOON = 2000 // ms: a page lost within that, time after time, leaves by itself
 const MOST = 3 // times
 const STAYS = 6000 // ms that a line over the page stays
+const LOADS = 1500 // ms that a page may take to load before it comes in all the same
+
+// SLIDES are where a page comes from, in parts of its own size.
+const SLIDES = { 'slide-left': [1, 0], 'slide-right': [-1, 0], 'slide-up': [0, 1] }
+const isStill = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+// moving has an element come in, or go, and is over once it has.
+function moving(el, { way, time, ease }, { goes = false, by = 1 } = {}) {
+  const [x, y] = SLIDES[way] ?? [0, 0]
+  const away = SLIDES[way] ? { translate: `${x * by * el.offsetWidth * el.scaled}px ${y * by * el.offsetHeight * el.scaled}px` } : { opacity: 0 }
+  if (!el.animate || !time || isStill()) return Promise.resolve()
+  return el.animate(goes ? [{}, away] : [away, {}], { duration: time, easing: ease, fill: 'both' }).finished.catch(() => {})
+}
 
 export class Play {
   constructor(studio, el, under) {
@@ -25,13 +41,21 @@ export class Play {
     this.fits = true
     this.turn = 0 // another one loads the page anew
     this.said = null // a line over the page
+    this.over = [] // the frames that lie over it, the last on top: {n, id, file, title, address, size, going, shown}
+    this.trail = [] // the frames it came through: {id, file, width, height, scroll, going}
+    this.leaving = null // the window that is on its way out while the next comes in: {turn, address, title}
+    this.coming = null // what the next one does once it has loaded: {going, scroll, goes}
     new ResizeObserver(() => this.draw()).observe(el)
     el.addEventListener('keydown', (event) => this.press(event))
-    window.addEventListener('message', ({ source, data }) => this.at && source === this.window && this.hear(data ?? {}))
+    window.addEventListener('message', ({ source, data }) => {
+      const layer = this.over.find((one) => source && source === this.windowOf(`over ${one.n}`)?.contentWindow)
+      if (this.at && (layer || source === this.window)) this.hear(data ?? {}, layer ?? null)
+    })
   }
 
+  windowOf = (name) => this.el.querySelector(`iframe[data-is="${name}"]`)
   get window() {
-    return this.el.querySelector('iframe')?.contentWindow
+    return this.windowOf(`page ${this.turn}`)?.contentWindow
   }
 
   // screens are what it goes through: components are parts of them.
@@ -44,6 +68,8 @@ export class Play {
     const first = !this.at
     if (first) Object.assign(this, { board: this.studio.board, began: frame.id })
     this.at = { id: frame.id, file: frame.file, width: frame.width, height: frame.height }
+    this.trail = []
+    this.over = []
     this.tell(null)
     this.load()
     this.draw()
@@ -58,7 +84,8 @@ export class Play {
   close() {
     const { studio, board, at, began } = this
     if (!at) return
-    this.at = this.board = null
+    this.at = this.board = this.leaving = this.coming = null
+    this.over = []
     this.tell(null)
     clearTimeout(this.waits)
     if (document.fullscreenElement) document.exitFullscreen()
@@ -74,33 +101,37 @@ export class Play {
 
   // look is what the page shows in: the scheme, and the modes that its frame shows or the canvas is switched to. wears is what
   // its root wears for that, for a script of the product sets it, which is not there.
+  lookOf = ({ id }) => shownIn(id && this.board.frame(id), this.studio)
+  wearsOf = (one) => wearing(tokensOf(this.board), this.lookOf(one))
   get look() {
-    return shownIn(this.at.id && this.board.frame(this.at.id), this.studio)
+    return this.lookOf(this.at)
   }
   get wears() {
-    return wearing(tokensOf(this.board), this.look)
+    return this.wearsOf(this.at)
   }
+  addressOf = (one) => this.board.address(one.file).replace('~project/', `~project-${this.lookOf(one).scheme}/`)
 
   // load has the page loaded anew.
   load() {
-    const { board } = this
-    const { scheme } = this.look
-    this.scheme = scheme
+    this.scheme = this.look.scheme
     clearTimeout(this.waits)
     this.waits = 0
     this.heard = false // whether it said where it is, since it last loaded
     this.lost = 0 // how many times in a row it was lost as soon as it showed
     this.since = performance.now()
     this.turn += 1
+    this.leaving = this.coming = null
     this.from = this.behind()
-    this.address = board.address(this.at.file).replace('~project/', `~project-${scheme}/`)
+    this.address = this.addressOf(this.at)
   }
 
   // behind is all that the page shows from, as it is on the disk: once any of it is another, it is loaded anew.
   behind() {
     const { board } = this
-    const texts = [...board.disk].filter(([path]) => path === this.at.file || path.endsWith('.css')).map(([, text]) => text)
-    return [JSON.stringify([this.look, this.wears]), ...texts, ...board.assets.map(({ path, size, modified }) => `${path} ${size} ${modified}`)]
+    const shown = [this.at, ...this.over]
+    const files = shown.map(({ file }) => file)
+    const texts = [...board.disk].filter(([path]) => files.includes(path) || path.endsWith('.css')).map(([, text]) => text)
+    return [JSON.stringify(shown.map((one) => [this.lookOf(one), this.wearsOf(one)])), ...texts, ...board.assets.map(({ path, size, modified }) => `${path} ${size} ${modified}`)]
   }
 
   step(by) {
@@ -111,18 +142,139 @@ export class Play {
   }
 
   again() {
+    this.over = []
     this.load()
     this.draw()
   }
 
   // ---- what the page says
 
-  hear({ forge, path, href }) {
-    if (forge === 'page') this.arrive(String(path))
+  // hear takes it, layer being the one that says it of those that lie over the page.
+  hear(data, layer = null) {
+    const { forge, path, href } = data
+    const from = layer ? this.windowOf(`over ${layer.n}`).contentWindow : this.window
+    if (forge === 'page') {
+      // In one that lies over the page every link is Play's to follow: it may lead the page on.
+      from.postMessage({ forge: 'moves', all: !!layer }, '*')
+      if (layer) this.arriveOver(layer, String(path))
+      else this.arrive(String(path))
+    }
     if (forge === 'away') this.say(`That link leaves the board: ${String(href).slice(0, 300)}`)
-    if (forge === 'press') this.window.postMessage({ forge: 'links' }, '*')
-    if (forge === 'escape') this.close()
+    if (forge === 'press') from.postMessage({ forge: 'links' }, '*')
+    if (forge === 'escape') this.over.length ? this.shut() : this.close()
+    if (forge === 'go') this.go(goingOf(data), goingOf({ scroll: data.from }).scroll)
   }
+
+  // ---- how a link goes
+
+  // go follows a link that says how it goes. was is how far the page was scrolled.
+  go(going, was) {
+    const { board, at } = this
+    if (going.back) return this.over.length ? this.shut() : this.goBack()
+    const here = `${board.place}/`
+    const file = going.path.startsWith(here) ? going.path.slice(here.length) : null
+    if (!file || board.text(file) === null) return this.say('That leads to a page the board does not have.')
+    if (this.over.length && !going.opens && file === at.file) return this.shut(0)
+    const frame = frameOf(board, file, at.width)
+    const to = { id: frame?.id ?? null, file, width: frame?.width ?? at.width, height: frame?.height ?? at.height }
+    if (going.opens) return this.lay(to, going)
+    this.trail.push({ ...at, scroll: was, going })
+    return this.move(to, going, { scroll: going.scroll })
+  }
+
+  // goBack shows the screen before, which goes the other way round.
+  goBack() {
+    const last = this.trail.pop()
+    if (!last) return this.say('There is no screen before this one.')
+    const { scroll, going, ...to } = last
+    return this.move(to, going.way === 'alike' ? { ...going, way: 'fade' } : going, { scroll, goes: true })
+  }
+
+  // move shows a frame in the place of the one that shows. goes says that this one goes the way it came, and the other is under it.
+  move(to, going, { scroll = null, goes = false }) {
+    const leaving = going.way && !isStill() ? { turn: this.turn, address: this.address, title: this.titleOf(this.at), wears: this.wears } : null
+    this.at = to
+    this.over = []
+    this.tell(null)
+    this.load()
+    this.coming = { going, scroll, goes }
+    this.leaving = going.way === 'alike' ? null : leaving
+    this.isBack = goes // whether that one is over the other, to go from there
+    const { turn } = this
+    if (going.way) setTimeout(() => this.comes(turn), LOADS)
+    this.draw()
+  }
+
+  // comes has a page that has loaded move in, and the one before out.
+  async comes(turn) {
+    const { coming, window } = this
+    if (!coming || turn !== this.turn) return
+    this.coming = null
+    const { going, scroll, goes } = coming
+    if (scroll) window.postMessage({ forge: 'scroll', ...scroll }, '*')
+    if (going.way === 'alike' && !isStill()) window.postMessage({ forge: 'from', boxes: going.boxes, time: going.time, ease: going.ease }, '*')
+    this.draw()
+    const [next, last] = [this.windowOf(`page ${turn}`), this.leaving && this.windowOf(`page ${this.leaving.turn}`)]
+    if (last) {
+      const { width, height } = this.size ?? this.at
+      for (const el of [next, last]) el.scaled = this.scaleOf(width, height)
+      await (goes ? Promise.all([moving(last, going, { goes: true }), going.way === 'fade' ? null : moving(next, going, { by: -0.25 })]) : Promise.all([moving(next, going), going.way === 'fade' ? null : moving(last, going, { goes: true, by: -0.25 })]))
+    }
+    if (turn !== this.turn || !this.at) return
+    this.leaving = null
+    this.draw()
+  }
+
+  // lay has a frame open over what shows, and shut closes those from the nth on: the last alone, where nobody says.
+  lay({ id, file, width, height }, going) {
+    const way = going.way && going.way !== 'alike' ? going.way : { sheet: 'slide-left' }[going.opens] ?? 'fade'
+    const n = (this.laid = (this.laid ?? 0) + 1)
+    this.over.push({ n, id, file, width, height, going: { ...going, way }, address: this.addressOf({ id, file }), shown: false })
+    this.from = this.behind()
+    setTimeout(() => this.shows(n), LOADS)
+    this.draw()
+  }
+
+  shows(n) {
+    const layer = this.over.find((one) => one.n === n)
+    if (!layer || layer.shown) return
+    layer.shown = true
+    this.draw()
+    const el = this.windowOf(`over ${n}`)
+    el.scaled = this.scaleNow
+    moving(el, layer.going)
+    el.focus()
+  }
+
+  async shut(from = this.over.length - 1) {
+    const going = this.over.slice(from).filter((one) => !one.goes)
+    for (const one of going) one.goes = true
+    this.draw()
+    await Promise.all(going.map((one) => {
+      const el = this.windowOf(`over ${one.n}`)
+      el.scaled = this.scaleNow
+      return one.shown ? moving(el, one.going, { goes: true }) : null
+    }))
+    if (!this.at) return
+    this.over = this.over.filter((one) => !going.includes(one))
+    this.from = this.behind()
+    this.draw()
+    this.windowOf(this.over.length ? `over ${this.over.at(-1).n}` : `page ${this.turn}`)?.focus()
+  }
+
+  // arriveOver is told which page shows over the others: a script of it may have gone on by itself.
+  arriveOver(layer, path) {
+    const here = `${this.board.place}/`
+    const file = path.startsWith(here) ? path.slice(here.length) : null
+    if (file && this.board.text(file) !== null) layer.file = file
+    else {
+      this.over = this.over.filter((one) => one !== layer)
+      this.say('That leads to a page the board does not have.')
+    }
+    this.from = this.behind()
+  }
+
+  // ---- where it is
 
   // arrive takes the page that shows now: a frame's, in its size, or another one in the board's folder.
   arrive(path) {
@@ -135,6 +287,7 @@ export class Play {
     const file = path.slice(here.length)
     if (file === at.file) return undefined
     const frame = frameOf(board, file, at.width)
+    this.trail.push({ ...at, scroll: null, going: goingOf() })
     this.at = { id: frame?.id ?? null, file, width: frame?.width ?? at.width, height: frame?.height ?? at.height }
     // A frame that shows in the dark whatever the canvas does has an address of its own there.
     if (this.look.scheme !== this.scheme) this.load()
@@ -149,6 +302,7 @@ export class Play {
   loaded() {
     if (!this.heard) this.waits = setTimeout(() => this.back(), LATE)
     this.heard = false
+    this.comes(this.turn)
   }
 
   // back shows the page again: what came in its place is no page of the board.
@@ -176,11 +330,48 @@ export class Play {
   press(event) {
     const plain = !event.ctrlKey && !event.metaKey && !event.altKey && !event.target.closest('select')
     const steps = { ArrowLeft: () => this.step(-1), ArrowRight: () => this.step(1), r: () => this.again() }
-    const work = event.key === 'Escape' ? () => this.close() : plain && steps[event.key.length === 1 ? event.key.toLowerCase() : event.key]
+    const work = event.key === 'Escape' ? () => (this.over.length ? this.shut() : this.close()) : plain && steps[event.key.length === 1 ? event.key.toLowerCase() : event.key]
     if (!work) return
     event.stopPropagation()
     event.preventDefault()
     work()
+  }
+
+  scaleOf(width, height) {
+    const room = { width: this.el.clientWidth - 48, height: this.el.clientHeight - 44 - 48 }
+    return this.fits ? Math.min(1, room.width / width, room.height / height) : 1
+  }
+  get scaleNow() {
+    const { width, height } = this.size ?? this.at
+    return this.scaleOf(width, height)
+  }
+  titleOf = ({ id, file }) => `The prototype: ${this.board.frame(id)?.title || file}`
+
+  // anew has the frames that lie over the page load again with it.
+  anew() {
+    const { over } = this
+    this.load()
+    this.over = over.filter((one) => !one.goes).map((one) => ({ ...one, n: (this.laid += 1), address: this.addressOf(one) }))
+  }
+
+  // layer is a frame that lies over the page, and what is beside it, which closes it.
+  layer(one, port, scale) {
+    const spot = placed({ ...one.going, width: one.width, height: one.height }, port)
+    return html`<div class="layer" data-opens=${one.going.opens} ?data-shown=${one.shown} ?data-goes=${one.goes}>
+      <button type="button" aria-label=${`Close ${this.titleOf(one)}`} tabindex="-1" @click=${() => this.shut()}></button>
+      <iframe data-is=${`over ${one.n}`} title=${this.titleOf(one)} sandbox="allow-scripts allow-forms" name=${`wears ${JSON.stringify(this.wearsOf(one))}`} src=${one.address} style="left: ${spot.x * scale}px; top: ${spot.y * scale}px; width: ${spot.width}px; height: ${spot.height}px; transform: scale(${scale})" @load=${() => this.shows(one.n)}></iframe>
+    </div>`
+  }
+
+  // windows are the page that shows, over it or under it the one that is on its way out, and what lies over them.
+  windows({ width, height, scale }) {
+    const { leaving, coming, over } = this
+    const page = { turn: this.turn, address: this.address, title: this.titleOf(this.at), wears: this.wears }
+    const under = this.isBack ? [page, leaving] : [leaving, page]
+    return html`${repeat(under.filter(Boolean), ({ turn }) => turn, (one) => html`<iframe
+        data-is=${`page ${one.turn}`} title=${one.title} sandbox="allow-scripts allow-forms" name=${`wears ${JSON.stringify(one.wears)}`} src=${one.address} ?inert=${one === leaving || over.some(({ goes }) => !goes)}
+        style="width: ${width}px; height: ${height}px; transform: scale(${scale})${one === page && coming?.going.way ? '; opacity: 0' : ''}" @load=${() => one.turn === this.turn && this.loaded()}></iframe>`)}
+      ${repeat(over, ({ n }) => n, (one) => this.layer(one, { width, height }, scale))}`
   }
 
   draw() {
@@ -188,11 +379,10 @@ export class Play {
     if (!at) return undefined
     if (board !== this.studio.board) return this.close()
     const now = this.behind()
-    if (now.length !== this.from.length || now.some((one, i) => one !== this.from[i])) this.load()
+    if (now.length !== this.from.length || now.some((one, i) => one !== this.from[i])) this.anew()
     this.el.setAttribute('data-open', '')
     const { width, height } = this.size ?? at
-    const room = { width: this.el.clientWidth - 48, height: this.el.clientHeight - 44 - 48 }
-    const scale = this.fits ? Math.min(1, room.width / width, room.height / height) : 1
+    const scale = this.scaleOf(width, height)
     const gone = board.text(at.file) === null ? ['This page is not there', `${at.file} is not in the board’s folder.`] : this.lost >= MOST && ['This page leaves the board', 'A script on it goes somewhere else as soon as the page shows.']
     const { screens } = this
     const n = screens.findIndex((frame) => frame.id === at.id)
@@ -216,7 +406,7 @@ export class Play {
           <div style="width: ${width * scale}px; height: ${height * scale}px">
             ${gone
               ? html`<fd-empty heading=${gone[0]} description=${gone[1]}></fd-empty>`
-              : keyed(this.turn, html`<iframe title=${`The prototype: ${board.frame(at.id)?.title || at.file}`} sandbox="allow-scripts allow-forms" name=${`wears ${JSON.stringify(this.wears)}`} src=${this.address} style="width: ${width}px; height: ${height}px; transform: scale(${scale})" @load=${() => this.loaded()}></iframe>`)}
+              : this.windows({ width, height, scale })}
           </div>
           <p class="strip" role="status" ?hidden=${!this.said}><span>${this.said ?? nothing}</span></p>
         </div>`,

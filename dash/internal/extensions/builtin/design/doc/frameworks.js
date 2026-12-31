@@ -205,3 +205,4 @@ function vue({ name, imports, lists, tree, css, notes }) {
   return { name, files: [{ name: `${name}.vue`, text }], text }
 }
 export const FRAMEWORKS = { react, vue }
+export const AS = { react: 'React', vue: 'Vue' } // what they are called

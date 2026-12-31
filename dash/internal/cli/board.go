@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -47,6 +48,9 @@ func board(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		takes["scale"] = true
 		takes["scheme"] = true
 		takes["mode"] = true
+		takes["frames"] = true
+		takes["looks"] = true
+		bare["pdf"] = true
 	}
 	flags, positional, err := options(args[1:], takes, bare)
 	if err != nil {
@@ -98,26 +102,56 @@ func board(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		defer stop()
 		return c.checkBoards(ctx, positional, how)
 	case "shot":
-		if len(positional) != 2 {
-			return usageError(stderr, "board shot takes a board's folder and a frame's id")
-		}
-		scale := 1.0
-		if s := flags["scale"]; s != "" {
-			if scale, err = strconv.ParseFloat(s, 64); err != nil || scale < 0.5 || scale > 4 {
-				return usageError(stderr, "--scale is a number from 0.5 to 4")
-			}
-		}
-		look, err := lookOf(flags["scheme"], flags["mode"])
-		if err != nil {
-			return usageError(stderr, "%v", err)
-		}
-		ctx, stop := signal.NotifyContext(ctx, os.Interrupt)
-		defer stop()
-		ctx, cancel := context.WithTimeout(ctx, shotTimeout)
-		defer cancel()
-		return c.shot(ctx, boardDir(positional[0]), positional[1], flags["out"], scale, look)
+		return c.boardShot(ctx, positional, flags)
 	}
 	return usageError(stderr, "unknown board command: %s", verb)
+}
+
+// boardShot draws one frame of a board, or prints several with --pdf.
+func (c *extCmd) boardShot(ctx context.Context, positional []string, flags map[string]string) int {
+	pdf := flags["pdf"] == "true"
+	switch {
+	case !pdf && len(positional) != 2:
+		return usageError(c.stderr, "board shot takes a board's folder and a frame's id")
+	case pdf && len(positional) == 0:
+		return usageError(c.stderr, "board shot --pdf takes a board's folder, and the ids of its frames or none for all")
+	case !pdf && (flags["frames"] != "" || flags["looks"] != ""):
+		return usageError(c.stderr, "--frames and --looks are for --pdf: a picture is of one frame")
+	case pdf && flags["scale"] != "":
+		return usageError(c.stderr, "a PDF has no --scale: it is as large as its frames, and sharp at any size")
+	}
+	scale := 1.0
+	if s := flags["scale"]; s != "" {
+		var err error
+		if scale, err = strconv.ParseFloat(s, 64); err != nil || scale < 0.5 || scale > 4 {
+			return usageError(c.stderr, "--scale is a number from 0.5 to 4")
+		}
+	}
+	if pdf && (flags["scheme"] != "" || flags["mode"] != "") {
+		return usageError(c.stderr, "--scheme and --mode are for a picture: --looks says how a PDF shows its frames")
+	}
+	shown, err := shownOf(flags["scheme"], flags["mode"])
+	if err != nil {
+		return usageError(c.stderr, "%v", err)
+	}
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt)
+	defer stop()
+	ctx, cancel := context.WithTimeout(ctx, shotTimeout)
+	defer cancel()
+	if pdf {
+		frames := positional[1:]
+		if flags["frames"] != "" {
+			frames = append(frames, strings.Split(flags["frames"], ",")...)
+		}
+		looks := map[string]boards.Look{}
+		if said := flags["looks"]; said != "" {
+			if err := json.Unmarshal([]byte(said), &looks); err != nil {
+				return usageError(c.stderr, "--looks is JSON, {\"<frame>\": {\"dark\": true, \"wears\": [{\"name\": \"class\", \"value\": \"dark\"}]}}: %v", err)
+			}
+		}
+		return c.pdf(ctx, boardDir(positional[0]), frames, looks, flags["out"])
+	}
+	return c.shot(ctx, boardDir(positional[0]), positional[1], flags["out"], scale, shown)
 }
 
 // boardDir takes a board's folder or its board.json.
@@ -246,9 +280,9 @@ func (r boardChecked) all() (problems, warnings []extensions.Problem) {
 	return problems, warnings
 }
 
-// lookOf reads --scheme and --mode: group=name, several with a comma between them.
-func lookOf(scheme, modes string) (boards.Look, error) {
-	look := boards.Look{Scheme: scheme, Modes: map[string]string{}}
+// shownOf reads --scheme and --mode: group=name, several with a comma between them.
+func shownOf(scheme, modes string) (boards.Shown, error) {
+	look := boards.Shown{Scheme: scheme, Modes: map[string]string{}}
 	if scheme != "" && scheme != "light" && scheme != "dark" {
 		return look, errors.New("--scheme is light or dark")
 	}
@@ -267,8 +301,41 @@ func lookOf(scheme, modes string) (boards.Look, error) {
 
 var modeWord = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 
-func (c *extCmd) shot(ctx context.Context, dir, frame, out string, scale float64, look boards.Look) int {
-	picture, err := boards.ShotIn(ctx, browser.This(runtime.GOOS), dir, frame, out, scale, look)
+// pdf prints frames into one file; "-" gives the file itself on the standard output and leaves none.
+func (c *extCmd) pdf(ctx context.Context, dir string, frames []string, looks map[string]boards.Look, out string) int {
+	gives := out == "-"
+	if gives {
+		work, err := os.MkdirTemp("", "forge-pdf-")
+		if err != nil {
+			return c.fail(launcher.ExitState, "%v", err)
+		}
+		defer os.RemoveAll(work)
+		out = filepath.Join(work, "board.pdf")
+	}
+	paper, err := boards.PDF(ctx, browser.This(runtime.GOOS), dir, frames, looks, out)
+	if err != nil {
+		return c.fail(launcher.ExitState, "%v", err)
+	}
+	if gives {
+		data, err := os.ReadFile(out)
+		if err == nil {
+			_, err = c.stdout.Write(data)
+		}
+		if err != nil {
+			return c.fail(launcher.ExitState, "%v", err)
+		}
+		return launcher.ExitOK
+	}
+	if c.json {
+		c.emit(paper)
+		return launcher.ExitOK
+	}
+	fmt.Fprintf(c.stdout, "Wrote %s: %s, a sheet for each, printed by %s.\n", paper.File, strings.Join(paper.Frames, ", "), paper.Browser)
+	return launcher.ExitOK
+}
+
+func (c *extCmd) shot(ctx context.Context, dir, frame, out string, scale float64, shown boards.Shown) int {
+	picture, err := boards.ShotIn(ctx, browser.This(runtime.GOOS), dir, frame, out, scale, shown)
 	if err != nil {
 		return c.fail(launcher.ExitState, "%v", err)
 	}

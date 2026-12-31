@@ -10,17 +10,18 @@ import { callMode } from './switching.js'
 import { callAnew, rawOf, readCss, replaceToken, writeOut } from './tokens.js'
 
 // onOthers does some work on each of the project's other boards that use the design system, as a change without a step: work
-// gets a draft. from is the board that it comes from. With the name of a step it is one there, for what they could not follow back. It
-// answers what copies there had no place for any more, [{title, lost}], of those boards alone where there is any: as lostIn lists
-// it, or as work answers it.
-export async function onOthers(bridge, from, work, step = null) {
+// gets a draft. from is the board that it comes from. With the name of a step it is one there, for what they could not follow back, and
+// made is told of each: (board, step). It answers what copies there had no place for any more, [{title, lost}], of those boards alone
+// where there is any: as lostIn lists it, or as work answers it.
+export async function onOthers(bridge, from, work, step = null, made = () => {}) {
   const told = []
   const others = (await boardsOf(bridge)).filter((one) => one.uses && one.name !== from && !one.broken)
   for (const { name, title } of others) {
     const board = new Board(bridge, name)
     await board.load((path) => !path.endsWith('comments.json'))
     if (step) {
-      await board.change(step, 'person', work)
+      const done = await board.change(step, 'You', work)
+      if (done) made(board, done)
       continue
     }
     const draft = board.draft()
@@ -139,4 +140,4 @@ export async function spreadTokens(bridge, from, was, now) {
 
 // replaceOnOthers has the other boards use a token of the design system in the place of another one. Nothing in the design system
 // says that this was done, so that they could follow it back: each has it as a step of its own.
-export const replaceOnOthers = (bridge, from, name, to, title) => onOthers(bridge, from, (draft) => replaceToken(draft, name, to, isOwn), title)
+export const replaceOnOthers = (bridge, from, name, to, title, made) => onOthers(bridge, from, (draft) => replaceToken(draft, name, to, isOwn), title, made)

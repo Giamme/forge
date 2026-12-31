@@ -44,6 +44,7 @@ module.exports = {
       fontSize: { sm: ['14px', '20px'], title: ['28px', { lineHeight: '1.2', letterSpacing: '-0.01em', fontWeight: 650 }], xs: '12px' },
       boxShadow: { card: ['0 1px 2px rgb(0 0 0 / 0.1)', '0 0 1px red'] },
       keyframes: { spin: { to: { transform: 'rotate(1turn)' } } },
+      container: { center: true },
     },
   },
   plugins: [require('x')({ a: 1 }), function ({ addBase }) { addBase({ a: 1 }) }],
@@ -72,16 +73,39 @@ module.exports = {
 })
 
 it('the variables of Sass are read, and what only Sass counts is told', () => {
-  const made = readTokens([{ text: '// $no: 1px;\n$accent: #2f5fd0 !default;\n$space: (\n  "small": 8px,\n  large: $gap_big,\n);\n$gap_big: 16px;\n$dark: darken($accent, 10%);\n$sum: $gap_big * 2;\n$soft: rgba(0, 0, 0, 0.1);\n.a { $in: 2px; color: $accent; }\n' }])
+  const made = readTokens([{ text: '// $no: 1px;\n$accent: #2f5fd0 !default;\n$space: (\n  "small": 8px,\n  large: $gap_big,\n);\n$gap_big: 16px;\n$dark: map-get($all, dark);\n$sum: percentage(0.2);\n$soft: rgba(0, 0, 0, 0.1);\n.a { $in: 2px; color: $accent; }\n' }])
   expect(made.form).toBe('scss')
-  expect(values(made)).toEqual({ '--accent': '#2f5fd0', '--space-small': '8px', '--space-large': 'var(--gap-big)', '--gap-big': '16px', '--soft': 'rgba(0, 0, 0, 0.1)', '--in': '2px' })
-  expect(said(made)).toEqual(['$dark is darken($accent, 10%), which only Sass can count', '$sum is $gap_big * 2, which only Sass can count'])
+  expect(values(made)).toEqual({ '--accent': '#2f5fd0', '--space-small': '8px', '--space-large': 'var(--gap-big)', '--gap-big': '16px', '--soft': 'rgba(0, 0, 0, 0.1)' }) // one within a rule is that one's own
+  expect(said(made)).toEqual(['$dark is map-get($all, dark), which only Sass can count', '$sum is percentage(0.2), which only Sass can count'])
+})
+
+it('a sum of Sass, and a colour that it changes, are said as CSS says them', () => {
+  const of = (value) => {
+    const { tokens, problems } = readTokens([{ name: 'a.scss', text: `$a: ${value};` }])
+    return problems.length ? null : tokens[0].value
+  }
+  const sums = { '$spacer * .5': 'calc(var(--spacer) * .5)', '($gutter/2)': 'calc(var(--gutter) / 2)', '$a+$b * 2': 'calc(var(--a) + var(--b) * 2)', 'math.div($gap, 3)': 'calc(var(--gap) / 3)', '-$gap': 'calc(-1 * var(--gap))', '4px * 3': 'calc(4px * 3)' }
+  expect(Object.keys(sums).map(of)).toEqual(Object.values(sums))
+  // A size with its line height is no sum, nor are two lengths, nor a name with a line in it.
+  expect(['12px/1.5', '4px 8px', '$gap-small', '0 -4px 2px #000'].map(of)).toEqual(['12px/1.5', '4px 8px', 'var(--gap-small)', '0 -4px 2px #000'])
+  expect(['darken($c, 8%)', 'lighten(#b4532a, 30%)', 'rgba($c, .5)', 'mix($a, $b)', 'tint-color($c, 80%)', 'shade-color($c, 20%)', 'darken(mix($a, $b, 20%), 5%)'].map(of)).toEqual([
+    'hsl(from var(--c) h s calc(l - 8))', 'hsl(from #b4532a h s calc(l + 30))', 'rgb(from var(--c) r g b / .5)', 'color-mix(in srgb, var(--a) 50%, var(--b))', 'color-mix(in srgb, white 80%, var(--c))', 'color-mix(in srgb, black 20%, var(--c))', 'hsl(from color-mix(in srgb, var(--a) 20%, var(--b)) h s calc(l - 5))',
+  ])
+  expect(['darken($c, $n)', 'darken(map-get($m, a), 5%)', '$a + "x"'].map(of)).toEqual([null, null, null])
+})
+
+it('Less has them with another sign, and either may say custom properties for the root as well', () => {
+  const less = readTokens([{ name: 'theme.less', text: '@import "x";\n@primary: #1890ff;\n@link: @primary; // it\n@soft: fade(@primary, 20%);\n@odd: spin(@primary, 20);\n@font: ~"Inter, sans-serif";\n@media (min-width: 3px) { a { color: red } }\n:root { --p: @primary }\n' }])
+  expect(values(less)).toEqual({ '--primary': '#1890ff', '--link': 'var(--primary)', '--soft': 'rgb(from var(--primary) r g b / 20%)', '--font': 'Inter, sans-serif', '--p': 'var(--primary)' })
+  expect(said(less)).toEqual(['@odd is spin(@primary, 20), which only Less can count'])
+  expect(values(readTokens([{ name: 'a.scss', text: '$blue: #2f5fd0;\n@mixin card(\n  $pad: 4px\n) { a: b }\n:root {\n  --accent: #{$blue}; // it\n  --gap: 8px;\n}\n.dark { --gap: 4px }' }]))).toEqual({ '--blue': '#2f5fd0', '--accent': 'var(--blue)', '--gap': '8px' })
 })
 
 it('a text is known by its words where it has no name', () => {
   const of = (text, name) => formOf({ text, name })
   expect([of('--a: 1px;'), of(':root { --a: 1px }'), of('$a: 1px;'), of('{"a": {"$value": 1}}'), of('{ colors: {} }'), of('---\nname: A\n---\n'), of('Hello')]).toEqual(['css', 'css', 'scss', 'dtcg', 'tailwind', 'design', null])
   expect([of('', 'a.tokens'), of('', 'a.resolver.json'), of('', 'tokens.scss'), of('', 'tailwind.config.ts'), of('', 'DESIGN.md')]).toEqual(['dtcg', 'dtcg', 'scss', 'tailwind', 'design'])
+  expect([of('{"colors": {"ink": "#111"}}', 'theme.json'), of('{"colors": {"ink": {"$value": "#111"}}}', 'theme.json')]).toEqual(['tailwind', 'dtcg'])
   expect(() => readTokens([{ name: 'a.txt', text: 'Hello' }])).toThrow('a.txt holds no tokens')
   expect(() => readTokens([{ name: 'a.css', text: '.a { color: red }' }])).toThrow('There are no tokens in it')
 })

@@ -12,6 +12,12 @@ says, once it is sent: `<form action="thanks.html">`. The user presses **Play** 
 on the first frame of the flow (`set_frame`). `read` without a frame lists where each leads: a screen that
 nothing leads to, or that leads nowhere, is a gap in the flow.
 
+How it goes there is `goes`, beside `leads_to`: nothing for most, which is what a link on the web does. A dialog, a sheet or
+a menu is a frame of its own, as wide as it is to be, and `goes: {opens: "sheet"}` has it open over the screen. What closes it
+has `goes: {back: true}`. A list whose item grows into the next screen: `goes: {way: "alike"}`, and both have one name
+(`change` with `name`). Motion says where one is: forward from the right, back the other way, 150 to 300 ms. It is no
+decoration, and who has asked for less of it gets none.
+
 Put each flow in a row of its own, its screens from left to right in the order one meets them (`arrange`).
 
 ## The states somebody will meet
@@ -23,7 +29,7 @@ matter. Copy the frame, change the copy, and call it after its state: "Bag, empt
 - **At work**: what is known stays; what is not has a quiet shape of the same size. Nothing jumps when it comes.
 - **Wrong**: what happened and what to do, where it happened. What the person typed is still there.
 - **A lot**: a hundred rows, a name of 60 characters, five digits where there were two.
-- **Over it**: a dialog or a menu, on the frame it opens on.
+- **Over it**: a dialog, a sheet or a menu, as a frame that opens over the one it belongs to.
 
 How a thing looks under the pointer or with the focus is a `state` in `change`, not a frame. Keep a clear focus.
 

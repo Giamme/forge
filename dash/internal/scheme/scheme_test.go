@@ -1,4 +1,4 @@
-package server
+package scheme
 
 import "testing"
 
@@ -22,7 +22,7 @@ func TestInScheme(t *testing.T) {
 <script>matchMedia('(max-width:0)').matches</script>`},
 		{"what says nothing of it", "dark", `<p>color-scheme: what a word</p>`, `<p>color-scheme: what a word</p>`},
 	} {
-		if got := string(inScheme([]byte(c.in), c.scheme)); got != c.want {
+		if got := string(In([]byte(c.in), c.scheme)); got != c.want {
 			t.Errorf("%s:\n%s\nwant\n%s", c.name, got, c.want)
 		}
 	}

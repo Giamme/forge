@@ -115,6 +115,28 @@ const seriousIn = (frame) =>
     return violations.filter((one) => /critical|serious/.test(one.impact)).map((one) => `${one.id}: ${one.nodes.slice(0, 3).map((node) => node.target.join(' ')).join(', ')}`)
   }, TAGS)
 
+// bookOf goes through the page of all that the board has, by its list and by the keys, and back to the canvas.
+async function bookOf({ page, step, fail, frame }) {
+  const book = frame.locator('#book')
+  const called = () => book.locator('.leaf h2').first().textContent({ timeout: 4000 }).catch(() => null)
+  await frame.locator('#canvas').focus()
+  await page.keyboard.press('Shift+B')
+  const first = await called()
+  await page.keyboard.press('ArrowDown')
+  const second = await called()
+  const wrong = []
+  const entries = book.locator('.entry')
+  for (let i = 0; i < (await entries.count()); i++) {
+    await entries.nth(i).evaluate((entry) => entry.click())
+    wrong.push(...(await seriousIn(frame)).map((line) => `${i}: ${line}`))
+  }
+  await page.keyboard.press('Escape')
+  const isBack = await until(async () => !(await book.locator('.leaf').count()))
+  if (first !== 'At a glance' || second !== 'Colours' || !isBack) fail(`the page of the board's tokens and components: ${first}, then ${second}, back on the canvas ${!!isBack}`)
+  else if (wrong.length) fail(`the page of the board's tokens and components: axe ${wrong.join('; ')}`)
+  else step('Shift B shows the tokens and components of the board as a page, the arrows go through it, axe finds nothing serious, and Escape leads back')
+}
+
 // designOf is Design's page in the app, once it is there.
 export async function designOf(page) {
   const element = page.locator('iframe[data-extension=design][title="Design"]')
@@ -599,6 +621,7 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   }
   if (serious.length) fail(`Design: axe ${serious.join('; ')}`)
   else step('Design: axe finds nothing serious, in each of its tabs')
+  await bookOf({ page, step, fail, frame })
   page.off('request', listen)
 
   await inContrast({ page, step, fail, frame, go, projectDir })

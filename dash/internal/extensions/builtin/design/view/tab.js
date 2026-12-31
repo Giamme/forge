@@ -5,8 +5,9 @@ import { openTab, Tab } from '../~kit/tabs.js'
 const titleOf = ({ boards, lost }, name) => [...(boards ?? []), ...(lost ? [lost.board] : [])].find((one) => one.name === name)?.title ?? name
 const of = (studio) => ({ panel: 'design', title: (name) => titleOf(studio, name) })
 
-// openAlone opens a board in a tab, or brings the one that it has to the front. put are pictures to put on it.
-export const openAlone = (studio, name, put) => openTab(studio.bridge, of(studio), name, studio.setUp?.(name), put && { put })
+// openAlone opens a board in a tab, or brings the one that it has to the front. more is what else to do there: {put}, pictures to
+// put on it, or {page}, a part of the page of all that it has.
+export const openAlone = (studio, name, more) => openTab(studio.bridge, of(studio), name, studio.setUp?.(name), more)
 
 // aloneOf is what the page is open for alone. open(name, where) shows a board, and what is asked for on it.
 export const aloneOf = (studio, name, open) =>

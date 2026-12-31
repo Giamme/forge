@@ -1,24 +1,29 @@
 // menu.js: the menus of the canvas and the layers: what the right button and More offer for what is picked.
 // The app draws them. What has a key there is a command (commands.js).
 import { componentOf } from '../doc/components.js'
-import { addressOf, isLocked, linkOf, nameOf, outerOf, within } from '../doc/edit.js'
+import { addressOf, isLocked, linkOf, nameOf, outerOf, spotFor, within } from '../doc/edit.js'
+import { AS } from '../doc/frameworks.js'
 import { gridOf } from '../doc/grid.js'
 import { nameIn } from '../doc/home.js'
 import { value } from '../doc/markup.js'
 import { isWritable, writtenAs } from '../doc/written.js'
 import { groups, SCREENS } from '../doc/sizes.js'
+import { AREA, put as putSection } from './areas.js'
 import { hasThings, isForeign, paste } from './clipboard.js'
 import { allLocked, atSize, command, isHidden, linkTargets, setLink } from './commands.js'
 import { follow, leave, pickCopies, systemEntry } from './copies.js'
 import { fileOf } from './elsewhere.js'
+import { copies } from './export.js'
 import { newFrame } from './gestures.js'
 import { frameIcon, iconOf } from './layers.js'
+import { moves } from './leaves.js'
 import { swaps } from './swap.js'
 
 // menuOf lists the entries for what is picked; event is the pointer's, when it asked.
 export function menuOf(studio, event = null) {
   const at = event instanceof Event ? event : null
   if (studio.items.length) return forElements(studio, at)
+  if (studio.sections.length) return forSections(studio)
   if (studio.frames.length) return forFrames(studio)
   return forGround(studio, at)
 }
@@ -92,9 +97,9 @@ function forElements(studio, event) {
     null,
     { title: 'Ask the Designer', icon: 'sparkles', run: run(() => bridge.chat.open({ chat: 'designer' })) },
     entry('reference'),
-    one && { title: 'Copy its HTML', icon: 'code', run: run(() => studio.canvas.oncopy(outerOf(one.page, one.node))) },
-    ...asCode(studio, items),
+    { title: 'Copy as', icon: 'copy', items: [one && { title: 'HTML, as the page has it', icon: 'code', run: run(() => studio.canvas.oncopy(outerOf(one.page, one.node))) }, ...asCode(studio, items), ...copies(studio)].filter(Boolean) },
     entry('picture'),
+    entry('export'),
     null,
     entry('delete'),
   ]
@@ -105,7 +110,7 @@ function asCode(studio, items) {
   const [{ view }] = items
   const keys = items.every(({ key }) => key) ? items.map(({ key }) => key) : null
   if (!view || items.some((item) => item.view !== view || (item.node && !isWritable(item.page, item.node)))) return []
-  return Object.entries({ react: 'React', vue: 'Vue' }).map(([as, title]) => ({ title: `Copy as ${title}`, icon: 'file-code', run: () => studio.attempt(() => studio.canvas.oncopy(writtenAs(view, keys, as).text)) }))
+  return Object.entries(AS).map(([as, title]) => ({ title: `${title}, a component with its styles`, icon: 'file-code', run: () => studio.attempt(() => studio.canvas.oncopy(writtenAs(view, keys, as).text)) }))
 }
 
 // around lists what lies under the pointer, the one in front first, each to pick.
@@ -135,7 +140,7 @@ function forFrames(studio) {
   const size = (p) => ({ title: `${p.title}, ${p.width} × ${p.height}`, icon: p.icon, run: run(() => atSize(studio, one, p)) })
   const part = one && nameIn(one.file) ? componentOf(board, nameIn(one.file), one.file) : null
   return [
-    one && { title: 'Play from here', icon: 'play', run: () => studio.canvas.onplay(one) },
+    one && { title: 'Play from here', icon: 'play', disabled: !!studio.past, run: () => studio.canvas.onplay(one) },
     one && entry('rename'),
     null,
     entry('cut'),
@@ -149,15 +154,38 @@ function forFrames(studio) {
     entry('fit-height'),
     one && entry('start', { checked: board.start?.id === one.id }),
     frames.length > 1 && { title: 'Align', icon: 'align-start-vertical', disabled: readOnly, items: group(studio, ALIGN) },
+    entry('section', one ? { title: 'Put a section round it' } : {}),
+    frames.length === 2 && entry('compare'),
+    moves(studio),
     null,
     { title: 'Start a run from it', icon: 'rocket', disabled: readOnly, run: () => studio.canvas.onrun(frames) },
     { title: 'Ask the Designer', icon: 'sparkles', run: run(() => bridge.chat.open({ chat: 'designer' })) },
     entry('reference'),
-    one && { title: 'Copy its HTML', icon: 'code', run: run(() => studio.canvas.oncopy(board.text(one.file))) },
-    ...(one ? asCode(studio, [{ view: canvas.viewOf(one.id) }]) : []),
+    one && { title: 'Copy as', icon: 'copy', items: [{ title: 'HTML, as the page has it', icon: 'code', run: run(() => studio.canvas.oncopy(board.text(one.file))) }, ...asCode(studio, [{ view: canvas.viewOf(one.id) }]), ...copies(studio)] },
     entry('picture'),
+    entry('export'),
     null,
     entry('delete'),
+  ]
+}
+
+function forSections(studio) {
+  const { sections, standing, readOnly, bridge } = studio
+  const entry = (id, more) => entryOf(studio, id, more)
+  return [
+    sections.length === 1 && entry('rename'),
+    entry('duplicate'),
+    moves(studio),
+    null,
+    entry('ungroup', { title: `Take the ${sections.length === 1 ? 'section' : 'sections'} away, not the frames` }),
+    entry('zoom-picked', { title: 'Look at it' }),
+    null,
+    { title: 'Start a run from it', icon: 'rocket', disabled: readOnly || !standing.length, run: () => studio.canvas.onrun(standing) },
+    { title: 'Ask the Designer', icon: 'sparkles', run: () => studio.attempt(() => bridge.chat.open({ chat: 'designer' })) },
+    entry('reference'),
+    entry('export'),
+    null,
+    entry('delete', { title: standing.length ? 'Delete, with the frames in it' : 'Delete' }),
   ]
 }
 
@@ -168,6 +196,8 @@ function forGround(studio, event) {
   const size = (p) => ({ title: `${p.title}, ${p.width} × ${p.height}`, icon: p.icon, run: () => studio.attempt(() => newFrame(studio, { ...(at && { x: Math.round(at.x), y: Math.round(at.y) }), width: p.width, height: p.height })) })
   return [
     { title: 'New frame', icon: 'frame', disabled: readOnly, items: groups().flatMap(([, sizes], i) => [...(i ? [null] : []), ...sizes.map(size)]) },
+    entry('starts', { title: 'Frames from a starting point…' }),
+    { title: 'New section', icon: 'square-dashed', disabled: readOnly, run: () => studio.attempt(() => putSection(studio, { ...(at ? { x: at.x, y: at.y } : spotFor(board.draft(), AREA)), ...AREA })) },
     ...pastes(studio, event),
     entry('all', { title: 'Pick every frame' }),
     null,

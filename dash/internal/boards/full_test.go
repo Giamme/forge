@@ -223,14 +223,14 @@ func TestAShotInALookIsServedWithWhatWearsIt(t *testing.T) {
 	if said := args(); !strings.Contains(said, "preferredColorScheme=1") || !strings.Contains(said, "file://") {
 		t.Errorf("a plain shot is the page in the light: %s", said)
 	}
-	picture, err := ShotIn(context.Background(), machine(program), dir, "home", "", 1, Look{Scheme: "dark", Modes: map[string]string{"density": "compact"}})
+	picture, err := ShotIn(context.Background(), machine(program), dir, "home", "", 1, Shown{Scheme: "dark", Modes: map[string]string{"density": "compact"}})
 	if err != nil || picture.Scheme != "dark" || picture.Modes["density"] != "compact" {
 		t.Fatalf("%+v %v", picture, err)
 	}
 	if said := args(); !strings.Contains(said, "preferredColorScheme=0") || !strings.Contains(said, "wear=density%3Dcompact%26dark") || !strings.Contains(said, "EXCLUDE 127.0.0.1") {
 		t.Errorf("in a look: %s", said)
 	}
-	if _, err := ShotIn(context.Background(), machine(program), dir, "home", "", 1, Look{Modes: map[string]string{"density": "compcat"}}); err == nil || !strings.Contains(err.Error(), "compcat") {
+	if _, err := ShotIn(context.Background(), machine(program), dir, "home", "", 1, Shown{Modes: map[string]string{"density": "compcat"}}); err == nil || !strings.Contains(err.Error(), "compcat") {
 		t.Errorf("a mode that no sheet knows: %v", err)
 	}
 	// A frame that says its modes shows them without being asked, and what is asked goes before that.
@@ -239,7 +239,7 @@ func TestAShotInALookIsServedWithWhatWearsIt(t *testing.T) {
 	if picture, err := Shot(context.Background(), machine(program), dir, "home", "", 1); err != nil || picture.Scheme != "dark" || picture.Modes["density"] != "compact" {
 		t.Errorf("its own: %+v %v", picture, err)
 	}
-	if picture, err := ShotIn(context.Background(), machine(program), dir, "home", "", 1, Look{Scheme: "light"}); err != nil || picture.Scheme != "light" {
+	if picture, err := ShotIn(context.Background(), machine(program), dir, "home", "", 1, Shown{Scheme: "light"}); err != nil || picture.Scheme != "light" {
 		t.Errorf("asked: %+v %v", picture, err)
 	}
 }

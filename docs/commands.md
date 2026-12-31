@@ -42,6 +42,7 @@ also installs forge and drives its optional tools.
 | `forge issues RUN [--apply] …` | file the review findings a run left open as GitHub issues; see [below](#forge-issues) |
 | `forge findings show\|fix\|dismiss\|reopen\|to-file\|dup\|tag\|note\|edit\|triage\|triage-status\|proposals\|apply\|reject REPO …` | every review finding of a repository and what happened to it. `REPO` is a checkout, a linked worktree, or a plan or solo run dir. `triage` is read-only and needs `--spec`. `--actor` is `cli` (default), `ui` or `triage`; `--json` is machine-readable. Exit 0 ok, 2 usage, 3 refused, 1 error. See [below](#forge-findings) |
 | `forge screens [show \| on [--start COMMAND] \| auto \| off \| try [--start COMMAND] [--route /PATH]… [--width N]… [--out DIR]] [--repo DIR] [--json]` | how the reviews of a project see its web pages, and what is in the way. `on` lets forge start the project's own server for them, in a throwaway copy: the `dev`, `start` or `serve` script of `package.json` (at the top, or in the web app's own folder), or `COMMAND`, kept in the clone's git config as `forge.screens`. `auto` (the default) opens pages of plain files only, `off` none. `try` opens the pages now, as they are in the folder, and prints the pictures and what stood out: a button that a click does not reach, a script error, a file that did not load, a page wider than the window. `--json` prints `{by, start, pages, off, why, offer, browser, setting}` (`by` is `files`, `server`, `hook` or null), and after `try` `{status, reason, images, dir}`. Exit 0 ok, 1 the page did not open, 2 usage, 3 nothing to turn on or to try. See [what a change looks like](decomposed-runs.md#what-a-change-looks-like) |
+| `forge screens capture --name NAME (--url ADDRESS \| --start [COMMAND]) [--route /PATH]… [--crawl [N]] …` | the pages of a running app as plain HTML and CSS, with their fonts and pictures, in `design/captures/NAME`: what [Design](extensions.md#design-and-its-boards) makes boards of. See [below](#forge-screens-capture) |
 | `forge pr [RUN_DIR \| --repo DIR] [--texts] [--paths] [--out FILE] [--create [--base B] [--head B]]` | a draft pull-request description for a finished run, on stdout; `--create` opens it as a draft PR with `gh`; see [below](#forge-pr) |
 | `forge retro note\|report\|issues\|signs\|review PLAN …` | retro notes on what got in a run's way (`plan --retro`): `note` records one by hand (`--type`, `--fixable-by`, `--summary`, and `--command`, `--exit`, `--error`, `--blocking`, `--tried` as needed), `report` writes `retro.md`, and `issues` drafts GitHub issues for forge's own repository and posts only with `--apply --approve HASH`. A pattern `--apply` filed, commented or skipped is not offered again for that run (`--all` does); a run with one not answered yet ends with a line naming `forge retro issues PLAN`, and the orchestrator asks once (#274). With `plan --retro=deep`, `signs` lists the warning signs forge found in the run's own records (`--save` writes `retro/signs.json`; the run does it), and `review PLAN SIGN --outcome forge\|user\|normal\|unsure [--summary S --record FILE --quote TEXT]` records what the orchestrator found; a note needs a quote from a record in the plan dir (#275). `record` is forge's own call after a dispatch. Exit 2 usage, 3 refused. See [retro notes](../references/decompose-opt-in.md#retro-notes-opt-in) |
 | `forge brief write\|show\|answer\|stale\|propose\|proposals\|apply\|reject PLAN …` | each task's open questions, asked before it starts (`plan --brief`), and the diff a wider answer waits on. `write` asks the missing ones (`--task ID`, `--jobs N`; `--force` redoes a task that already has `brief.json`). `show` lists them (`--task`, `--json`), parked questions by group and tasks marked `affected by <pid>`. `answer PLAN TASK QID TEXT` records an answer (`--file F`, `--actor`). A task answer goes into the prompt before the task starts and is late after. A parked `wave` or `plan` question is answerable only when `--brief-scope` is at least that wide; the answer is stored and the command prints `forge brief propose`. `stale PLAN TASK` flags dependents' open questions after a merge. `propose PLAN TASK QID` (`--actor`) turns that parked answer into `proposals/<pid>/`, one read-only dispatch. `proposals PLAN` (`--json`) lists every proposal with its state, scope, group, summary, diff and, while `proposed`, the apply line. `apply PLAN PID --approve HASH` (`--actor`, `--no-regenerate`) writes that diff. `--no-regenerate` marks affected tasks and does not regenerate their questions. `reject PLAN PID` (`--reason TEXT`, `--actor`) marks it `rejected` and touches no plan file. Exit 2 usage or an unknown task, question or proposal; 3 when PLAN is not a plan dir, when brief is off (`write`, `show`, `propose`), or when a proposal is refused (`propose`, `apply`, `reject`). See [brief mode](../references/decompose-opt-in.md#brief-mode-opt-in) |
@@ -614,6 +615,57 @@ to describe and are refused too.
   repo, for `--head` (default `forge/<run id>-integration`) and `--base` (default gh's). It never pushes:
   the branch must already have an upstream (`git push -u origin <branch>`) or forge says so and stops.
   Without `--create` neither `gh` nor the network is used.
+
+### `forge screens capture`
+
+Writes down what the pages of a running app show, for a design board. forge opens each page in the browser of this
+computer and keeps the elements that are there, the CSS that dresses them, the fonts and the pictures. Then it opens
+what it has written, with no network and no scripts, and says how much of it stands where it stood.
+
+```bash
+forge screens capture --name shop --url http://localhost:5173                          # its start page, in a wide window and a phone's
+forge screens capture --name shop --url http://localhost:5173 --route /orders --route /settings --scheme both
+forge screens capture --list --crawl --url http://localhost:5173                       # which pages it has; takes none
+forge screens capture --name shop --url http://localhost:5173 --crawl 12               # and all of them
+forge screens capture --name shop --url http://localhost:5173 --route /orders --step 'press "Filter"' --state 'Filter open'
+forge screens capture --name kit --url http://localhost:6006 --stories --match 'Button*'     # a Storybook, one screen a story
+forge screens capture --name shop --start                                              # starts the project's own server for it
+forge screens capture --name shop --url https://app.example.com --visible              # opens a window: sign in, walk around, take screens
+```
+
+| Option | Does |
+|---|---|
+| `--name NAME` | what the capture is called: lower case letters, digits and dashes |
+| `--url ADDRESS` | an app that runs, `http://` or `https://`. Where the address has a token in it, as a link that lets you in has, every window goes through it first, and the token is written nowhere |
+| `--start [COMMAND]`, `--here` | start the app: `COMMAND`, the one that `forge screens on` keeps, or the `dev`, `start` or `serve` script of `package.json`. It runs in a throwaway copy of the project, as for a review; `--here` runs it in the project's own folder, which has its `.env.local` and the like |
+| `--route /PATH` | a page, again for more of them; `/` when there is none. `--routes=/,/orders` is the same in one word, and `--routes=` with nothing after it finds them |
+| `--crawl [N]`, `--list` | find the pages: the links of each page forge comes to, those of the app's router and its `sitemap.xml`, at most N (20). Of pages that are one of many (`/orders/1`, `/orders/2`) it takes one. It never follows an address that does something, such as `/logout`. `--list` only says what it found |
+| `--width N`, `--widths=N,N` | the window's width; 1440 and 390, and 800 for a story |
+| `--scheme light\|dark\|both`, `--schemes=light,dark` | which look. Where the page does not follow the system, forge sets the class or attribute that its CSS asks for (`.dark`, `[data-theme="dark"]`) |
+| `--step "…"`, `--state NAME` | what to do first, in this order: `press "Filter"`, `type "Search" "tea"`, `hover "Menu"`, `wait "Saved"` (or `wait 2`), `scroll`. The screen stands beside the page as it opens, under the name of the state |
+| `--stories`, `--match PATTERN`, `--limit N` | a Storybook: one screen for each story, the stories of a component together, at most 60 |
+| `--visible`, `--signed-in`, `--forget` | `--visible` opens a window where you sign in and walk around, with a bar that has **Take this screen** and **Done**. The sign-in stays in a browser profile of this project, in forge's data folder; `--signed-in` uses it for a capture without a window, and `--forget` deletes it |
+| `--keep-data` | leave personal data as it is |
+| `--out DIR` | another folder than `design/captures/NAME` |
+
+**Personal data is replaced, unless you say `--keep-data`.** Email addresses, telephone numbers, amounts of money, long
+numbers, ids and keys become others of the same shape, the same for the same value on every screen, and so do the names
+of people where something beside them says that they are one: an email address, a picture, the head of a column, the
+name of a field. Pictures of people become a neutral drawing. What a password field holds is never written down. forge
+cannot tell every name from the name of a thing: it lists the texts that it left and was not sure of (`kept`), and what
+came along as a picture, such as a chart or a map, with whatever it shows (`problems`). Look at both before you share a
+capture.
+
+`design/captures/NAME` has a `capture.json`, a folder for each screen with `<width>-<scheme>.html`, `.css` and `.png`,
+and `assets/`. It holds a `.gitignore` that keeps all of it out of git. The HTML has no scripts and none of the hidden
+parts; the CSS has only the rules that the page uses, without layers and nesting, and the tokens of its root in all
+their looks. A screen that is taken again takes the place of the old one, and the others stay.
+
+`--json` prints a line for each view, `{at, of, screen, width, scheme, match}`, and at the end `{status, reason, dir,
+name, match, screens, scrubbed, kept, problems}`; `match` is the share of the elements that stand where they stood.
+With `--list` the last line has `routes: [{route, title, like}]` instead. After nine minutes a capture with `--json`
+begins no new screen, and says which are left. Exit 0 there are screens, 1 none came out of it, 2 usage, 3 it cannot be
+done here as things are.
 
 ### `forge decide`
 

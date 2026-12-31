@@ -75,7 +75,7 @@ describe('the goal of a run that changes what the app has', () => {
     const goal = await goalFor(board)
     expect(goal).toMatch(/^Change the screens of the app to what the design board "Shop" \(design\/boards\/shop\) shows\n/)
     expect(goal).toContain('- Orders and Orders, phone: /orders, made by src/pages/orders.tsx (Orders), src/parts/Row.tsx\n')
-    for (const line of ['“Buy” says “Order”', 'new: empty, with “Nothing yet”', 'gone: text “Old words”', 'button “Order”: padding 8px → 12px', '--accent #2f5fd0 → #111', '.empty { gap 4px }']) expect(goal).toContain(`  - ${line}\n`)
+    for (const line of ['“Buy” says “Order”', 'empty is new', 'Old words is gone', 'Order: padding 8px → 12px', '--accent #2f5fd0 → #111', '.empty is new: gap 4px']) expect(goal).toContain(`  - ${line}\n`)
     expect(goal.match(/“Buy”/g)).toHaveLength(1)
     // The page of a run knows the board and its frames by the first of it.
     expect(boardIn(goal.slice(0, 500))).toEqual({ board: 'shop', files: ['frames/orders.html'] })
@@ -107,7 +107,6 @@ describe('the goal of a run that changes what the app has', () => {
     })
     const goal = await goalFor(board)
     expect(goal).toContain("do not draw them again:\n- button: `import { Button } from '@/ui/Button'` (src/ui/Button.tsx). What can be pressed. It takes kind (primary or quiet), its words between the tags.\n\n")
-    expect(goal).toContain('- button “Buy” is the component button\n')
     expect(goal).toContain('is in design/boards/shop/components: chip')
     expect(goal).not.toContain('Lost.tsx')
   })

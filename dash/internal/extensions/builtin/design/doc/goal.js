@@ -7,6 +7,7 @@ import { linksOf } from './edit.js'
 import { codeOf, propsSay } from './incode.js'
 import { value, walk } from './markup.js'
 import { notesOf } from './notes.js'
+import { originOf } from './project.js'
 import { cameAs, sinceOf } from './since.js'
 
 const MOST = 9000
@@ -130,9 +131,8 @@ export async function goalFor(board, frames = board.frames) {
     const was = await cameAs(board, file, id)
     if (was) told.set(file, { says: sinceOf(board, file, was), path: was.path })
   }
-  // Design keeps where a board took its tokens from in the project, under look: and its name.
-  const taken = await Promise.all([board.name, SYSTEM].map((name) => board.bridge.store.get({ key: `look:${name}`, scope: 'project' }).catch(() => null)))
-  const origin = [...new Set(taken.flatMap((one) => one?.value?.takes?.[0]?.files ?? []))].filter((path) => typeof path === 'string')
+  const taken = await Promise.all([board.name, ...(board.system ? [SYSTEM] : [])].map((name) => originOf(board.bridge, name).catch(() => null)))
+  const origin = [...new Set(taken.flatMap((one) => one?.files ?? []))]
   return goalOf(board, frames, { told, origin })
 }
 

@@ -1,5 +1,6 @@
 // files.js: files from the person's computer that a board keeps in its folder: its pictures and its fonts.
 import { Board, at as inBoard, isShared, SHARED, slug, unique } from '../doc/board.js'
+import { fontName } from '../doc/fonts.js'
 import { TYPEFACE } from '../doc/library.js'
 
 // The most a file may have, in MB: a board stands in the project's repository. `forge dash board check` says the same
@@ -68,6 +69,13 @@ export const bytesIn = (board) => async (path) => {
   return data.buffer
 }
 
+// bytesThere reads a file of the project, as libraryOf has it.
+export async function bytesThere({ path, href, modified }) {
+  const data = await bytesOf(`${href}?v=${modified}`)
+  if (!data) throw new Error(`${path} cannot be read`)
+  return data.buffer
+}
+
 const bytesOf = async (address) => {
   const answer = await fetch(address)
   return answer.ok ? new Uint8Array(await answer.arrayBuffer()) : null
@@ -94,12 +102,8 @@ export function takeIn(studio, entries, into = '') {
   }))
 }
 
-const named = (name, write) => name.replace(/^(.*)(\.\w+)$/, (_, stem, ending) => write(stem) + ending.toLowerCase())
-// fontName is what a font file is called in the board's folder: as it was, for its name says which weight and style it
-// holds.
-export const fontName = (name) => named(name, (stem) => stem.replace(/[^\w.-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '') || 'font')
 // pictureName is what a picture is called there.
-export const pictureName = (name) => named(name, (stem) => slug(stem) || 'picture')
+export const pictureName = (name) => name.replace(/^(.*)(\.\w+)$/, (_, stem, ending) => (slug(stem) || 'picture') + ending.toLowerCase())
 
 // copyIn copies files into the board's folder: each has a name to know it by, the path that it gets here, and the address
 // it loads from. It answers names, which says the path each has here, and added, those that are new. One that is here

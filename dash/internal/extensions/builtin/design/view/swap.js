@@ -35,8 +35,10 @@ export function ofIcons(studio, items) {
 }
 
 export class Swap {
-  constructor(studio) {
+  // pane is the one that it stands beside, null where there is none and it opens at the key that asks for it.
+  constructor(studio, { pane = '#right' } = {}) {
     this.studio = studio
+    this.beside = pane
     this.at = null // what it is open for: {kind, items, now}, with now the name that all of them have
     this.find = ''
     this.library = null // the icons, once they are read
@@ -84,9 +86,10 @@ export class Swap {
   // place has the panel stand beside the pane, by the key that asks for it. Where it would hide what is picked, which is to
   // show what is tried, it goes to the other side of that.
   place() {
-    if (!this.at) return
+    if (!this.at) return undefined
     const { popover } = this
-    const pane = document.querySelector('#right')
+    if (!this.beside) return ((this.placed = true), popover.open(this.anchor))
+    const pane = document.querySelector(this.beside)
     const beside = pane?.checkVisibility() ? pane.getBoundingClientRect().left : innerWidth
     const key = this.anchor ?? pane?.querySelector('[data-swap]')
     const by = key?.checkVisibility() ? key.getBoundingClientRect() : null
@@ -94,9 +97,10 @@ export class Swap {
     this.placed = !!by
     const own = popover.getBoundingClientRect()
     const box = this.around()
-    if (!box || !touch(box, own)) return
+    if (!box || !touch(box, own)) return undefined
     const left = [box.x - GAP - own.width, box.x + box.width + GAP].find((x) => x >= GAP && x + own.width <= beside)
     if (left !== undefined) popover.style.left = `${left}px`
+    return undefined
   }
 
   // around is the box, on the screen, of all that is picked.
