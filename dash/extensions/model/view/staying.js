@@ -53,15 +53,16 @@ function otherSide(of, kind, axis) {
 }
 
 // bothSides parts what is picked in what lies on its side of a middle, on the other one, and in the middle: [{ ids, side }], side
-// being 1 for its own, -1 for the other and 0 for what goes along the middle only. What is alike on both sides stays in one.
+// being 1 for its own, -1 for the other and 0 for what goes along the middle only. Where both sides are picked already, the one
+// above 0 is what a hand means.
 export function bothSides(of, kind, picked, axis) {
   const across = otherSide(of, kind, axis)
   const pairs = [...picked].map((id) => [id, across(id)])
   if (axis === undefined || !pairs.some(([, to]) => to >= 0)) return [{ ids: picked, side: 1 }]
-  if (pairs.every(([, to]) => picked.has(to))) return [{ ids: picked, side: 0 }]
+  const isWhole = pairs.every(([, to]) => picked.has(to))
   const net = netOf(of)
   const at = (id) => (kind === 'points' ? of.points[id * 3 + axis] : kind === 'edges' ? of.points[net.edges[id].a * 3 + axis] + of.points[net.edges[id].b * 3 + axis] : net.middles[id][axis])
-  const sign = Math.sign(pairs.reduce((sum, [id]) => sum + at(id), 0)) || 1
+  const sign = isWhole ? 1 : Math.sign(pairs.reduce((sum, [id]) => sum + at(id), 0)) || 1
   const [own, other, middle] = [new Set(), new Set(), new Set()]
   for (const [id, to] of pairs) {
     if (to === id) middle.add(id)

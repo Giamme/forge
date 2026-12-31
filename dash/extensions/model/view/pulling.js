@@ -34,14 +34,14 @@ export class Shift extends Gesture {
     const { pivot, sides } = hand.handles(this.kind)
     const { of } = hand
     Object.assign(this, { hand, held, pivot, sides, grab: at ?? pivot, long: null, names: [held.name], spot: hand.copy })
-    this.select = hand.choice({ soft: hand.own.soft })
+    this.select = hand.choice({ soft: hand.own.soft, points: true })
     this.meant = pointsOf(of, this.select)
     this.ids = [...this.meant.keys()].filter((i) => this.meant[i] > 0)
     this.centre = middleOf(of.points, this.meant)
     // Where it stays on a sculpt, or the same is done on the other side, whom that is about is found once.
     this.whom = hand.stays || hand.axes.length ? hand.whom({ soft: this.isSoft ? hand.own.soft : null }) : null
     if (this.whom) {
-      const all = this.whom.map(({ select }) => pointsOf(of, select))
+      const all = this.whom.parts.map(({ select }) => pointsOf(of, select))
       this.ids = [...this.meant.keys()].filter((i) => all.some((meant) => meant[i] > 0))
     }
     studio.doc.hand = true
@@ -84,7 +84,7 @@ export class Shift extends Gesture {
 
   // said is the move as a change says it. What goes along the middle turns about the same place as what does not.
   said(fields) {
-    const isParted = this.whom.length > 1 && this.whom.some(({ side }) => side === 0)
+    const isParted = this.whom.parts.length > 1 && this.whom.parts.some(({ side }) => side === 0)
     return { kind: 'move', ...fields, ...(isParted && !fields.by ? { about: rounded(this.centre, 5) } : {}) }
   }
 
@@ -242,7 +242,7 @@ export class Amount extends Gesture {
   }
 
   get select() {
-    return (this.chosen ??= this.hand.choice())
+    return (this.chosen ??= this.hand.both())
   }
 
   get title() {

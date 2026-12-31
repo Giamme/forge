@@ -3,10 +3,12 @@
 // body, with a choice of what it is about that a person can read (choosing.js).
 import { nothing, svg } from '../~kit/html.js'
 import { change } from '../doc/edit.js'
+import { alike } from '../doc/fields.js'
 import { find } from '../doc/scene.js'
 import { areaVector, body as noBody, triangles } from '../geo/body.js'
 import { CHANGES } from '../geo/change.js'
 import { netOf, ringOf } from '../geo/net.js'
+import { pointsOf } from '../geo/select.js'
 import { add, aimed, cross, dot, moved, mul, normalMatrix, rounded, sub, unit } from '../geo/vec.js'
 import { Group } from '../vendor/three.js'
 import { Beneath, sculptOf } from './beneath.js'
@@ -176,12 +178,12 @@ export class Meshing {
     const was = this.of
     this.of = none ? noBody() : held.body
     this.key = none ?? held.key
-    const alike = was && was.faces.length === this.of.faces.length && was.points.length === this.of.points.length
+    const isAlike = was && was.faces.length === this.of.faces.length && was.points.length === this.of.points.length
     if (this.after === 'new') {
       const made = idsOf(this.of, 'faces', { tag: 'new' })
       if (made.size) Object.assign(this.own, { kind: 'faces' })
       Object.assign(this, { picked: made, hints: [] })
-    } else if (this.after !== 'same' && !alike) Object.assign(this, { picked: new Set(), hints: [] })
+    } else if (this.after !== 'same' && !isAlike) Object.assign(this, { picked: new Set(), hints: [] })
     this.after = 'none'
     this.at = null
     this.ahead = null
@@ -358,29 +360,50 @@ export class Meshing {
     this.pick((by > 0 ? spread : shrunk)(this.of, this.kind, this.picked))
   }
 
-  // whom are the choices that a change of what is picked is about: on its side of the middle, and what is the same on the other
-  // one: [{ select, side }] (staying.js).
+  // whom are the choices that a change of what is picked is about: { parts: [{ select, side }], all }, a part being what lies on
+  // its side of the middle, what is the same on the other one, or what lies in it (staying.js), and all the choice of them all.
   whom({ soft = null } = {}) {
-    const { of, kind, picked, hints, axes } = this
+    const { picked, hints } = this
+    const said = (ids) => ({ ...this.pointed(ids, ids === picked ? hints : []), ...(soft ? { soft } : {}) })
+    const sides = this.sides()
+    const parts = sides.map(({ ids, side }) => ({ side, select: said(ids) }))
+    return { parts, all: sides.length > 1 ? said(new Set(sides.flatMap(({ ids }) => [...ids]))) : parts[0].select }
+  }
+
+  // pointed is a choice for a change that is about points, as a move: a face is told by the place that it is nearest to, and
+  // what is nearest there of the points is one of them alone.
+  pointed(ids, hints = []) {
+    const { of, kind } = this
+    const said = choiceFor(of, kind, ids, hints)
+    if (kind === 'points') return said
+    const own = new Set(pointsIn(of, kind, ids))
+    const meant = pointsOf(of, said)
+    return meant.every((n, i) => n > 0 === own.has(i)) ? said : choiceFor(of, 'points', own)
+  }
+
+  // sides is what is picked, and the same on the other side of the middle where that is wanted.
+  sides() {
+    const { of, kind, picked, axes } = this
     if (!picked.size) this.choice()
-    const parts = axes.length ? bothSides(of, kind, picked, axes[0]) : [{ ids: picked, side: 1 }]
-    return parts.map(({ ids, side }) => ({ side, select: { ...choiceFor(of, kind, ids, ids === picked ? hints : []), ...(soft ? { soft } : {}) } }))
+    return axes.length ? bothSides(of, kind, picked, axes[0]) : [{ ids: picked, side: 1 }]
   }
 
-  // saying is such a change as it is written down, one for each of those: it stays on the sculpt where that is wanted.
-  saying({ kind, ...said }, whom = this.whom()) {
+  // saying is such a change as it is written down: one for each of those, or one for all where they do the same. It stays on the
+  // sculpt where that is wanted.
+  saying({ kind, ...said }, { parts, all } = this.whom()) {
     const on = this.stays ? { on: this.sculpt } : {}
-    return whom.flatMap(({ select, side }) => {
-      const own = asSide(said, side, this.axes[0])
-      return own ? [{ kind, select, ...own, ...on }] : []
-    })
+    const own = parts.map(({ side }) => asSide(said, side, this.axes[0]))
+    if (own.every((one) => alike(one, own[0]))) return own[0] ? [{ kind, select: all, ...own[0], ...on }] : []
+    return own.flatMap((one, i) => (one ? [{ kind, select: parts[i].select, ...one, ...on }] : []))
   }
 
-  // both is the choice of what is picked together with what is the same on the other side.
-  both() {
-    const { of, kind, picked, axes, hints } = this
-    const all = axes.length ? new Set(bothSides(of, kind, picked, axes[0]).flatMap(({ ids }) => [...ids])) : picked
-    return choiceFor(of, kind, all, all.size === picked.size ? hints : [])
+  // both is the choice of what is picked together with what is the same on the other side. as has it be of another kind: ids(set)
+  // says which of that kind go with some of what is picked.
+  both(as = this.kind, ids = (picked) => picked) {
+    const { of, picked, hints } = this
+    const sides = this.sides()
+    const all = sides.length > 1 ? new Set(sides.flatMap((one) => [...one.ids])) : picked
+    return choiceFor(of, as, ids(all), as === this.kind && all.size === picked.size ? hints : [])
   }
 
   // flows says whether the mesh can follow lines at all.
@@ -388,11 +411,11 @@ export class Meshing {
     return canFlow(this.held.object)
   }
 
-  // choice is what is picked as a change says it. soft has what lies round it go along.
-  choice({ soft = null } = {}) {
+  // choice is what is picked as a change says it. soft has what lies round it go along; points is for a change that is about them.
+  choice({ soft = null, points = false } = {}) {
     const { of, kind, picked } = this
     if (!picked.size) throw new Error(`Pick ${KINDS[kind] === 'edge' ? 'an edge' : `a ${KINDS[kind]}`} first`)
-    const said = choiceFor(of, kind, picked, this.hints)
+    const said = points ? this.pointed(picked, this.hints) : choiceFor(of, kind, picked, this.hints)
     return soft ? { ...said, soft } : said
   }
 

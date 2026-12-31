@@ -437,6 +437,49 @@ describe('points that stay on the sculpt', () => {
     expect(one).not.toHaveProperty('on')
   })
 
+  it('moves a loop round the middle in one change, and mirrors what goes across it where both sides are picked', async () => {
+    const { own, hand, made, studio } = await pointed()
+    const { of } = hand
+    const [axis] = hand.axes
+    // Two points that are each other's mirror.
+    const [i] = hand.picked
+    const j = all(of).findIndex((p) => distance(p, at(of, i).with(axis, -at(of, i)[axis])) < 1e-6)
+    hand.picked = new Set([i, j])
+    expect(hand.saying({ kind: 'move', by: [0, 0.02, 0] })).toEqual([{ kind: 'move', select: expect.any(Object), by: [0, 0.02, 0], on: 'Trunk high' }])
+    const across = hand.saying({ kind: 'move', by: [0.02, 0, 0] })
+    expect(across.map(({ by }) => by[0]).toSorted()).toEqual([-0.02, 0.02])
+    await hand.apply('Apart', across, { after: 'same' })
+    expect(own().modifiers).toHaveLength(3)
+    expect(alike(await made(), 5e-3)).toBe(true)
+    await studio.back()
+    expect(own().modifiers).toEqual([FLOW])
+  })
+
+  it('divides, deletes and merges on both sides', async () => {
+    const { hand, own, made, studio, steps } = await pointed({ kind: 'faces' })
+    const before = hand.of.faces.length
+    const pick = () => (hand.picked = new Set([hand.of.faces.findIndex((face) => face.every((k) => hand.of.points[k * 3] > 0.05))]))
+    pick()
+    await wayCommand('divide').run(studio)
+    expect(own().modifiers).toHaveLength(2)
+    expect((await made()).faces.length).toBe(before + 6)
+    pick()
+    let items
+    studio.bridge.menu = (_, list) => void (items = list)
+    await wayCommand('remove').run(studio)
+    await items[0].run()
+    await vi.waitFor(() => expect(own().modifiers).toHaveLength(3))
+    expect((await made()).faces.length).toBe(before + 4)
+    pick()
+    await wayCommand('remove').run(studio)
+    await items.at(-1).run()
+    await vi.waitFor(() => expect(own().modifiers.at(-1).kind).toBe('merge'))
+    expect(own().modifiers.slice(3).map(({ kind, how }) => [kind, how])).toEqual([['merge', 'one'], ['merge', 'one']]) // one point a side, not one of both
+    expect((await made()).faces.length).toBeLessThan(before + 4)
+    expect(alike(hand.of, 5e-3)).toBe(true)
+    expect(await steps()).toBe(3)
+  })
+
   it('slides one along its edges and evens points out, both on the surface', async () => {
     const { own, steps, made, hand, from, i, spot, stage, studio, frame } = await pointed()
     const [x, y] = spot(from)

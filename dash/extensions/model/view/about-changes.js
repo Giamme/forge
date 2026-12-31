@@ -105,7 +105,7 @@ export class AboutChanges {
       if (ways.way !== 'mesh') ways.go('mesh')
       if (POINTED[kind] && kind !== 'bridge') return ways.hand.use(POINTED[kind])
       if (!picked || kind === 'bridge') return ways.says(kind === 'bridge' ? 'Pick two ends, then press Bridge' : `Pick what ${label.toLowerCase()} is about first, then add it again`)
-      return set([...list, { kind, select: ways.hand.choice(), ...fresh(kind, studio, object) }], label)
+      return set([...list, { kind, select: ways.hand.both(), ...fresh(kind, studio, object) }], label)
     }
     const other = Object.entries(fields).find(([, field]) => field.needed && field.kind === 'object')?.[0]
     if (other) {

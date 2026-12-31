@@ -282,6 +282,26 @@ describe('what is picked of a mesh', () => {
   })
 })
 
+describe('a face that is dragged', () => {
+  it('goes with all of its corners', async () => {
+    const { ways, stage, own, drag, rest, frame } = await opened([{ name: 'Box', shape: 'box', size: [1, 1, 1] }], { way: 'mesh' })
+    const { hand } = ways
+    hand.renew()
+    const before = Array.from(hand.of.points)
+    const front = hand.of.faces.findIndex((face) => face.every((i) => before[i * 3 + 2] > 0.4))
+    hand.pick(new Set([front]), 'faces')
+    const [x, y] = stage.spot([0, 0, 0.5])
+    drag([[x, y], [x + 40, y], [x + 80, y]], { target: document.body })
+    const [{ kind, by }] = own().modifiers
+    expect(kind).toBe('move')
+    await rest()
+    ways.held.ready(true)
+    frame()
+    const went = Array.from({ length: before.length / 3 }, (_, i) => i).filter((i) => Math.abs(hand.of.points[i * 3] - before[i * 3] - by[0]) < 1e-5)
+    expect(went.toSorted()).toEqual(hand.of.faces[front].toSorted())
+  })
+})
+
 describe('a bridge', () => {
   it('makes a hole through a body, and says what to do where the two ends share a side of it', async () => {
     const cut = (near) => ({ kind: 'loopcut', near, count: 2 })

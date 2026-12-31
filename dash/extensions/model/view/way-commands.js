@@ -75,7 +75,9 @@ const as = (kind) => (s) => {
   if (hand(s).pen) s.ways.change({ part: 'edit' })
   hand(s).as(kind)
 }
-const does = (title, kind, fields = () => ({}), after = 'new') => (s) => hand(s).apply(`${title} ${hand(s).called} of ${s.ways.held.name}`, { kind, select: hand(s).choice(), ...fields(s) }, { after })
+const does = (title, kind, fields = () => ({}), after = 'new') => (s) => hand(s).apply(`${title} ${hand(s).called} of ${s.ways.held.name}`, { kind, select: hand(s).both(), ...fields(s) }, { after })
+// each is such a one that makes one thing of all that it is about: so it is one of its own for each side.
+const each = (title, kind, fields) => (s) => hand(s).apply(`${title} ${hand(s).called} of ${s.ways.held.name}`, hand(s).whom().parts.map(({ select }) => ({ kind, select, ...fields })), { after: 'none' })
 // here is where a menu opens that a key asks for: at the pointer, or over the middle of the view.
 const here = (s) => {
   const { left, top, width, height } = s.stage.el.getBoundingClientRect()
@@ -88,8 +90,10 @@ function bridge(s) {
   const { of, kind, picked } = hand(s)
   const groups = groupsOf(of, kind, picked)
   if (groups.length !== 2) throw new Error(`Pick two ends for a bridge, faces or open edges: now they are ${groups.length === 1 ? 'one' : groups.length}`)
-  const [from, to] = groups.map((ids) => choiceFor(of, kind, ids))
-  return hand(s).apply(`Bridge in ${s.ways.held.name}`, { kind: 'bridge', from, to }, { after: 'new' })
+  // Two ends of one side have two of the other beside them, which get a bridge of their own.
+  const sides = hand(s).sides().filter(({ ids }) => groupsOf(of, kind, ids).length === 2)
+  const all = sides.length === 2 ? sides.map(({ ids }) => groupsOf(of, kind, ids)) : [groups]
+  return hand(s).apply(`Bridge in ${s.ways.held.name}`, all.map((ends) => ({ kind: 'bridge', from: choiceFor(of, kind, ends[0]), to: choiceFor(of, kind, ends[1]) })), { after: 'new' })
 }
 
 const removing = (s, anchor) =>
@@ -101,24 +105,23 @@ const removing = (s, anchor) =>
       disabled: what === 'faces' ? own(s).kind !== 'faces' : what === 'edges' && own(s).kind === 'points',
       run: () => dissolve(s, what),
     })),
-    { title: 'Make the points one', icon: 'merge', run: () => does('Merge', 'merge', () => ({ how: 'one' }), 'none')(s) },
+    { title: 'Make the points one', icon: 'merge', run: () => each('Merge', 'merge', { how: 'one' })(s) },
   ])
 // facesOfPicked are the faces that are picked, or those that have what is.
 function facesOfPicked(s) {
-  const { of, kind, picked } = hand(s)
-  if (kind === 'faces') return hand(s).choice()
+  const { of, kind } = hand(s)
   const net = netOf(of)
-  return choiceFor(of, 'faces', new Set([...picked].flatMap((id) => (kind === 'edges' ? net.edges[id].faces : net.around(id)))))
+  return kind === 'faces' ? hand(s).both() : hand(s).both('faces', (picked) => new Set([...picked].flatMap((id) => (kind === 'edges' ? net.edges[id].faces : net.around(id)))))
 }
 function dissolve(s, what) {
-  const { of, kind, picked } = hand(s)
-  const select = choiceFor(of, what, turnedInto(of, kind, what, picked))
+  const { of, kind } = hand(s)
+  const select = hand(s).both(what, (picked) => turnedInto(of, kind, what, picked))
   return hand(s).apply(`Dissolve ${what} of ${s.ways.held.name}`, { kind: 'dissolve', select, ...(what === 'faces' ? {} : { what }) }, { after: 'none' })
 }
 
 const merging = (s, anchor) =>
   ask(s, anchor, [
-    { title: 'All into one, in their middle', run: () => does('Merge', 'merge', () => ({ how: 'one' }), 'none')(s) },
+    { title: 'All into one, in their middle', run: () => each('Merge', 'merge', { how: 'one' })(s) },
     { title: 'Each patch into one', run: () => does('Merge', 'merge', () => ({ how: 'parts' }), 'none')(s) },
     { title: 'Those that lie on one another', run: () => does('Merge', 'merge', () => ({}), 'none')(s) },
   ])
@@ -178,7 +181,7 @@ function even(s) {
   const { ways } = s
   const own_ = hand(s)
   const title = `Even out ${own_.picked.size ? own_.called : 'the points'} of ${ways.held.name}`
-  const picked = own_.picked.size ? own_.both() : { all: true }
+  const picked = own_.picked.size ? own_.whom().all : { all: true }
   return own_.apply(title, { kind: 'relax', select: picked, ...(own_.stays ? { on: own_.sculpt } : { keep: true }) }, { after: 'same' })
 }
 
