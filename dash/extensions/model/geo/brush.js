@@ -91,7 +91,7 @@ export const BRUSHES = {
   fill: { about: 'fills what lies deep, up to a plane', usual: 1, falloff: 'flat', most: 1, least: 0, plane: true },
   pattern: { about: 'puts a pattern in it: pores, scales, bark, cracks', usual: 0.08, falloff: 'flat', high: true, finer: true },
   stamp: { about: 'presses a picture in, one print of it or one after the other along a path: scars, letters, bolts, stitches, skin; below 0 the other way', usual: 0.1, falloff: null, high: true, finer: true, prints: true },
-  grab: { about: 'takes hold of what is under it and moves it `by` so much, on both sides of a thin part', usual: 1, falloff: 'soft', holds: 'by' },
+  grab: { about: 'takes hold of what is under it and moves it `by` so much, on both sides of a thin part. On a way that is long for its radius it pushes on what lies ahead, and folds nothing', usual: 1, falloff: 'soft', holds: 'by' },
   snake: { about: 'pulls a horn, a tentacle or a branch out along its path; radius says how thick it is at each place', usual: 1, falloff: 'flat', finer: true, moves: true },
   twist: { about: 'turns what is under it by an `angle` about the way it looks there, or about `way`', usual: 1, falloff: 'soft', holds: 'angle' },
   grow: { about: 'makes what is under it larger about its place, or smaller with a strength below 0', usual: 0.35, falloff: 'soft', holds: 'strength' },
