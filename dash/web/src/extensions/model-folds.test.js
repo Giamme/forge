@@ -1,8 +1,9 @@
 // What must not happen to a surface under a brush, by numbers: that it lies over itself when a hand takes it further than the brush is
-// wide, that a crease comes where both sides of a mirror meet, and that the pores on it are crumpled.
+// wide, that a crease or a bump comes where both sides of a mirror meet, that the pores on it are crumpled, and that one sees on its
+// way at which places the brush worked.
 import { describe, expect, it } from 'vitest'
 import { filled, readStrictly } from '../../../extensions/model/doc/fields.js'
-import { begin, bodyOf, dab, finish, start, stroke } from '../../../extensions/model/geo/brush.js'
+import { begin, bodyOf, close, dab, finish, start, stroke } from '../../../extensions/model/geo/brush.js'
 import { areaVector } from '../../../extensions/model/geo/body.js'
 import { CHANGES, step } from '../../../extensions/model/geo/change.js'
 import { SHAPES, shaped } from '../../../extensions/model/geo/shapes.js'
@@ -33,6 +34,63 @@ function sharper({ points, faces }, degrees, within = Infinity) {
   }))
   return out
 }
+
+// sheet is a flat piece that is long along x, with a height that only what lies across it changes: so it is the same all along. Its
+// height(x, z) is how high it is there now.
+function sheet(height, { edge = 0.005, long = 1, wide = 0.3 } = {}) {
+  const [n, m] = [Math.round(long / edge), Math.round(wide / edge)]
+  const at = (i, j) => i * (m + 1) + j
+  const points = Array.from({ length: (n + 1) * (m + 1) }, (_, p) => {
+    const z = ((p % (m + 1)) - m / 2) * edge
+    return [(Math.floor(p / (m + 1)) - n / 2) * edge, height(z), z]
+  })
+  const faces = Array.from({ length: n * m }, (_, f) => [Math.floor(f / m), f % m]).map(([i, j]) => [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)])
+  return { of: { points: points.flat(), faces, uvs: null, crease: 40 }, height: ({ points }, x, z) => points[at(Math.round(x / edge + n / 2), Math.round(z / edge + m / 2)) * 3 + 1] }
+}
+const all = (from, to, step) => Array.from({ length: Math.round((to - from) / step) + 1 }, (_, i) => from + i * step)
+
+describe('the smoothing brush', () => {
+  // A ridge of a centimetre, that is smoothed along.
+  const ridge = sheet((z) => 0.01 * Math.exp(-((z / 0.03) ** 2)))
+  const ROWS = all(0, 0.08, 0.005)
+
+  it.each([
+    ['alone', {}, 0],
+    ['with detail that rides on it', { keep: 0.02 }, 0],
+    ['with a falloff that is steep at its rim', { falloff: 'flat' }, 0],
+    ['on both sides of a mirror', { mirror: ['z'] }, 0.01],
+    ['through the middle of a mirror', { mirror: ['x'] }, 0],
+  ])('is even along its way, whether the hand is quick or slow: %s', (_, more, z) => {
+    const ways = [2, 14, 61].map((places) => {
+      const state = begin(ridge.of)
+      const live = start(state, { brush: 'smooth', radius: 0.1, ...more })
+      for (const x of all(-0.4, 0.4, 0.8 / (places - 1))) dab(live, [x, 0, z])
+      close(live)
+      const { stroke: told } = finish(live)
+      const out = bodyOf(state)
+      expect(stroked(ridge.of, JSON.parse(JSON.stringify(told))).points).toEqual(out.points)
+      return ROWS.map((row) => all(-0.2, 0.2, 0.005).map((x) => ridge.height(out, x, row)))
+    })
+    for (const way of ways) {
+      expect(way[0][0]).toBeLessThan(0.0085) // it does smooth
+      way.forEach((row, r) => {
+        expect(Math.max(...row) - Math.min(...row)).toBeLessThan(1e-4)
+        row.forEach((high, n) => expect(Math.abs(high - ways[0][r][n])).toBeLessThan(5e-5))
+      })
+    }
+  })
+
+  it('takes away what is small on a mesh as fine as that of a million faces too, and leaves no pit where a bump was', () => {
+    const edge = 0.1 / 64
+    for (const wave of [8, 12, 16, 22, 32]) {
+      const waves = sheet((z) => 0.002 * Math.cos((z / (wave * edge)) * Math.PI * 2), { edge, long: 0.24, wide: 0.24 })
+      const out = stroked(waves.of, { brush: 'smooth', at: [0, 0, 0], radius: 0.1 })
+      const left = (waves.height(out, 0, 0) - (waves.height(out, 0, (wave / 2) * edge) + waves.height(out, 0, (-wave / 2) * edge)) / 2) / 0.004
+      expect(left).toBeLessThan(0.1)
+      expect(left).toBeGreaterThan(-0.05)
+    }
+  })
+})
 
 describe('a grab that goes further than its brush is wide', () => {
   const grab = (by, more = {}) => ({ brush: 'grab', at: [0, 0, 0.5], radius: 0.15, by, ...more })
@@ -86,6 +144,25 @@ describe('both sides of a mirror', () => {
 
   it.each(['clay', 'draw', 'layer'])('flow into one another where they meet: %s', (brush) => {
     expect(sharper(stroked(ball, ...over(brush, { mirror: ['x'] })), 60, 0.01)).toBe(0)
+  })
+
+  const flat = sheet(() => 0)
+
+  it.each(['draw', 'clay', 'smooth'])('are one stroke where they run into one another, no wider there than elsewhere: %s', (brush) => {
+    const { of, height } = brush === 'smooth' ? sheet((z) => 0.01 * Math.exp(-((z / 0.03) ** 2))) : flat
+    const out = stroked(of, { brush, path: [[-0.4, 0, 0], [0.4, 0, 0]], radius: 0.1, mirror: ['x'] })
+    for (const z of [0.04, 0.06, 0.08]) for (const x of all(0, 0.1, 0.01)) expect(Math.abs(height(out, x, z) - height(out, 0.2, z))).toBeLessThan(1e-4)
+  })
+
+  it('flow into one another too where a stroke ends beside its other side, once the hand goes up', () => {
+    const state = begin(flat.of)
+    const live = start(state, { brush: 'draw', radius: 0.1, mirror: ['x'] })
+    for (const x of all(-0.4, -0.04, 0.02)) dab(live, [x, 0, 0])
+    expect(close(live).points.length).toBeGreaterThan(0)
+    // No fold between the two ends: right beside the middle it is as high as in it.
+    expect(flat.height(state, 0.005, 0) - flat.height(state, 0, 0)).toBeLessThan(0.005 * 0.05)
+    const { stroke: told } = finish(live)
+    expect(stroked(flat.of, told).points).toEqual(bodyOf(state).points)
   })
 
   it('are one brush where they are in one place', () => {

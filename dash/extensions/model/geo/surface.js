@@ -48,7 +48,7 @@ export class Surface {
     // three times as slowly.
     this.worked = false // whether a brush was at work on it
     this.kinds = null
-    this.slot = null // what faired (brush.js) writes on
+    this.slot = null // what slots (large.js) gives out
     this.closing = null // called just before the gaps close that work has left: see settle
     this.layers = new Map()
     if (colours) this.layers.set('colours', { wide: 3, data: Float64Array.from(colours) })
@@ -325,21 +325,28 @@ export class Surface {
     normals[i * 3 + 2] = z / size
   }
 
-  // turnAll does so for some points and all that have a face with them.
+  // turnAll does so for some points and all that share a face with one of them, and answers which those are.
   turnAll(list) {
+    const all = this.about(list)
+    for (const i of all) this.turnAt(i)
+    return all
+  }
+
+  // about are some points with all that share a face with one of them.
+  about(list) {
     const { head, next, owner, first, sides, corners, stamp } = this
     const mark = ++this.now
+    const out = []
     for (const i of list) {
       for (let c = head[i]; c >= 0; c = next[c]) {
-        const f = owner[c]
-        for (let d = first[f], end = d + sides[f]; d < end; d++) {
-          const j = corners[d]
-          if (stamp[j] === mark) continue
-          stamp[j] = mark
-          this.turnAt(j)
+        for (let d = first[owner[c]], end = d + sides[owner[c]]; d < end; d++) {
+          if (stamp[corners[d]] === mark) continue
+          stamp[corners[d]] = mark
+          out.push(corners[d])
         }
       }
     }
+    return out
   }
 
   // edgeNear is how long the edges at a point are in the mean.

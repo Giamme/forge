@@ -14,7 +14,7 @@ export class Riding {
   // put has all that lies on some points of the form, and right beside them, stand where the form is now: it answers which.
   put(list) {
     const { state, now, turned, isOut } = this
-    const about = aboutOf(state, list)
+    const about = state.about(list)
     for (const i of about) state.turnAt(i, now, turned)
     for (const i of about) {
       this.ride(i)
@@ -59,23 +59,6 @@ export class Riding {
     points[o + 1] = hy + v * cos + (bz * u - bx * w) * sin + by * high
     points[o + 2] = hz + w * cos + (bx * v - by * u) * sin + bz * high
   }
-}
-
-// aboutOf are some points with all that share a face with one of them.
-function aboutOf(state, list) {
-  const { head, next, owner, first, sides, corners, stamp } = state
-  const mark = ++state.now
-  const out = []
-  for (const i of list) {
-    for (let c = head[i]; c >= 0; c = next[c]) {
-      for (let d = first[owner[c]], end = d + sides[owner[c]]; d < end; d++) {
-        if (stamp[corners[d]] === mark) continue
-        stamp[corners[d]] = mark
-        out.push(corners[d])
-      }
-    }
-  }
-  return out
 }
 
 // formOf is the large form of a surface as it is now. What it was the last time is at hand for as long as the surface is the same,
