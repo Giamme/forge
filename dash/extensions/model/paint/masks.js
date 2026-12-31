@@ -163,10 +163,10 @@ export const PLACED = {
     },
     usual: { from: 0, to: 1, ragged: 0 },
     needs: 'tree',
-    make({ strokes, full }, { spots }) {
-      const { keep, add } = laid(spots, strokes)
-      const whole = full ? 1 : 0
-      return Object.assign((i, { n }) => keep[n[i]] * whole + add[n[i]], { over: (v, i, { n }) => keep[n[i]] * v + add[n[i]] })
+    make({ strokes, full, live }, { spots, pad }) {
+      const own = live ? pad.take(spots, strokes, full) : { ...laid(spots, strokes), full }
+      const { keep, add } = own
+      return Object.assign((i, { n }) => (own.full ? keep[n[i]] : 0) + add[n[i]], { over: (v, i, { n }) => keep[n[i]] * v + add[n[i]] })
     },
   },
 }

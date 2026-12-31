@@ -131,6 +131,7 @@ export const PAINT = {
   masks: { kind: 'list', of: null, most: 100, about: 'masks painted by hand on layers of its material, on this body alone: they go over the masks that those have', item: {
     layer: { kind: 'text', of: null, most: 60, needed: true, about: 'the layer of the material, by its name' },
     strokes: STROKES,
+    full: { ...PLACED.strokes.fields.full, of: null, about: 'of a layer without any mask: whether they begin with all of it or with nothing. Left out it goes by the first stroke: with all where that rubs out' },
     how: PLACED.strokes.fields.how,
   } }, // prettier-ignore
   size: { kind: 'count', of: null, min: SIZES[0], max: SIZES.at(-1), about: 'how many pixels wide its picture is' },
@@ -175,7 +176,7 @@ export function coatedWith({ times = 1, ...raw }) {
   const large = longer(fields, { ...layer, color, color2 }, times)
   // Relief that suits the pattern goes by how large that is.
   large.height = layer.height === null || layer.height === undefined ? (own.high?.(large) ?? 0) : layer.height * times
-  const masks = [...(layer.mask ?? []), ...(layer.select ? [{ by: 'select', select: layer.select }] : []), ...(raw.kind === 'stroke' ? [{ by: 'stroke', points: layer.points, radius: layer.radius, soft: layer.soft, dash: layer.dash, mirror: layer.mirror }] : []), ...(raw.kind === 'strokes' ? [{ by: 'strokes', strokes: layer.strokes, how: 'times' }] : [])]
+  const masks = [...(layer.mask ?? []), ...(layer.select ? [{ by: 'select', select: layer.select }] : []), ...(raw.kind === 'stroke' ? [{ by: 'stroke', points: layer.points, radius: layer.radius, soft: layer.soft, dash: layer.dash, mirror: layer.mirror }] : []), ...(raw.kind === 'strokes' ? [{ by: 'strokes', strokes: layer.strokes, how: 'times', live: raw.live }] : [])]
   large.mask = masks.map((one) => maskedWith(one, times))
   return layer.only ? onlyOn(large) : large
 }
@@ -196,6 +197,8 @@ function onlyOn(layer) {
 export function maskedWith(raw, times = 1) {
   const { fields, usual } = PLACED[raw.by]
   const out = { by: raw.by, ...filled(fieldsFor({ table: PLACED, common: MASK }, raw.by), raw) }
+  // live is said by a pad (pad.js) of the strokes that somebody is just painting.
+  if (raw.live) out.live = true
   if (raw.by === 'group') return { ...out, from: 0, to: 1, ragged: 0, masks: out.masks.map((one) => maskedWith(one, times)) }
   for (const key of ['from', 'to', 'ragged']) out[key] ??= usual[key]
   // Another end alone goes along with the one that is said, where they would lie the wrong way round.

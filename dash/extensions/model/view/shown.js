@@ -32,6 +32,30 @@ export const SHOWN = {
   uv: 'outgoingLight = diffuseColor.rgb * ( 0.6 + 0.4 * abs( normalize( normal ).z ) );',
   depth: 'outgoingLight = ink( vec3( mix( 0.97, 0.06, clamp( ( vViewPosition.z - reach.x ) / max( reach.y - reach.x, 1e-6 ), 0.0, 1.0 ) ) ) );',
   silhouette: 'outgoingLight = ink( vec3( 0.04 ) );',
+  // One map of a texture alone: what is a number goes from black to white, as it stands in the picture of a file.
+  'map colour': 'outgoingLight = diffuseColor.rgb;',
+  'map roughness': 'outgoingLight = ink( vec3( roughnessFactor ) );',
+  'map metalness': 'outgoingLight = ink( vec3( metalnessFactor ) );',
+  'map normal': `
+#ifdef USE_NORMALMAP
+  outgoingLight = ink( texture2D( normalMap, vNormalMapUv ).xyz );
+#else
+  outgoingLight = ink( vec3( 0.5, 0.5, 1.0 ) );
+#endif
+`,
+  'map occlusion': `
+#ifdef USE_AOMAP
+  outgoingLight = ink( vec3( texture2D( aoMap, vAoMapUv ).r ) );
+#else
+  outgoingLight = vec3( 1.0 );
+#endif
+`,
+  'map glow': 'outgoingLight = totalEmissiveRadiance;',
+  'map alpha': 'outgoingLight = ink( vec3( diffuseColor.a ) );',
+  // These come as a colour (Coats.aspect).
+  'map height': 'outgoingLight = diffuseColor.rgb;',
+  'map edges': 'outgoingLight = diffuseColor.rgb;',
+  'map hollows': 'outgoingLight = diffuseColor.rgb;',
 }
 
 // shownIn gives a program's text with such an end.

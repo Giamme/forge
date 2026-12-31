@@ -2,11 +2,13 @@
 // The Texture workspace's own: layers in groups, hidden, named and held to some channels; masks and layers painted by hand,
 // stroke over stroke; the list of layers as somebody works on it; and parameters, which turn some of their fields.
 import { describe, expect, it, vi } from 'vitest'
+import { relayered } from '../../../extensions/model/doc/edit.js'
 import { write } from '../../../extensions/model/doc/format.js'
 import { MATERIAL } from '../../../extensions/model/doc/looks.js'
 import { readScene } from '../../../extensions/model/doc/scene.js'
 import { Brush } from '../../../extensions/model/paint/brush.js'
 import { Coats } from '../../../extensions/model/paint/coats.js'
+import { flatOf } from '../../../extensions/model/paint/flat.js'
 import { readPaint } from '../../../extensions/model/paint/fields.js'
 import { parametersOf, sound, turned, withParameter } from '../../../extensions/model/paint/smart.js'
 import * as stack from '../../../extensions/model/paint/stack.js'
@@ -217,16 +219,20 @@ describe('parameters', () => {
   })
 })
 
+// coatsOf are the textures of a scene, made in this very thread.
+async function coatsOf(scene, how = {}) {
+  const builder = await built(scene)
+  const brush = new Brush()
+  const make = vi.fn(async (_, order) => brush.make(order))
+  const coats = new Coats(builder, { bytesOf: null, make, ...how })
+  await coats.ready(scene)
+  return { coats, builder, make }
+}
+
 describe('a mask that is painted on a layer of a material, for one object', () => {
   const objects = [{ name: 'A', shape: 'box', material: 'M', paint: { masks: [{ layer: 'Paint', strokes: [{ points: [[0, 0, 0.5]], radius: 0.4, soft: 0, erase: true }] }] } }, { name: 'B', shape: 'box', position: [3, 0, 0], material: 'M' }]
   const materials = { M: { color: '#888888', size: 256, layers: [{ kind: 'fill', name: 'Paint', color: '#ff0000' }, { kind: 'speckle' }] } }
-  async function coated(scene) {
-    const builder = await built(scene)
-    const brush = new Brush()
-    const coats = new Coats(builder, { bytesOf: null, make: vi.fn(async (_, order) => brush.make(order)) })
-    await coats.ready(scene)
-    return coats
-  }
+  const coated = async (scene) => (await coatsOf(scene)).coats
 
   it('is on that one alone', async () => {
     const scene = sceneOf(objects, { materials })
@@ -241,5 +247,206 @@ describe('a mask that is painted on a layer of a material, for one object', () =
     const coats = await coated(scene)
     expect(coats.missing(scene)).toEqual([{ name: 'A', why: 'a mask was painted on Paint, and its material has no such layer any more', part: true }])
     expect(coats.coversOf(scene.objects[0]).materials.M).toHaveLength(1)
+  })
+})
+
+describe('painting by hand on a texture that shows', () => {
+  const materials = { M: { color: '#888888', layers: [{ kind: 'wood' }, { kind: 'fill', name: 'Paint', color: '#ff0000', height: 0.002 }, { kind: 'speckle' }] } }
+  const sceneFor = (paint) => sceneOf([{ name: 'A', shape: 'box', material: 'M', paint: { size: 256, ...paint } }], { materials })
+  const FRONT = [[-0.3, 0, 0.5], [-0.1, 0.05, 0.5], [0.1, 0, 0.5], [0.3, 0.1, 0.5]]
+  // apart says how far what the pad shows is from a texture that is made of the file, on the body itself.
+  async function apart(pad, scene) {
+    const { coats, builder } = await coatsOf(scene)
+    const [object] = scene.objects
+    const made = coats.of(object, builder.of(object, scene), 'M', scene)
+    const on = (key) => (made.worn[0].look.baked[key] ? made.worn[0].look.baked[key].data : null)
+    let most = 0
+    for (const key of ['colour', 'normal', 'rough']) {
+      const [one, other] = [pad.found.maps[key].data, on(key)]
+      expect(other, key).not.toBeNull()
+      for (let i = 0; i < one.length; i += 4) if (one[i + 3] === 255 && other[i + 3] === 255) for (let k = 0; k < 3; k++) most = Math.max(most, pad.covered[i / 4] ? Math.abs(one[i + k] - other[i + k]) : 0)
+    }
+    return most
+  }
+  // covered are the places on the square that the body itself has.
+  function coveredBy(pad, brush) {
+    const { spots } = [...brush.pads.values()].at(-1)
+    pad.covered = spots.of.map((n) => (n >= 0 ? 1 : 0))
+  }
+
+  it('is on it dab by dab, and in the end the same as the file makes it', async () => {
+    const scene = sceneFor({ layers: [{ kind: 'dots' }] })
+    const builder = await built(scene)
+    const brush = new Brush()
+    const coats = new Coats(builder, { bytesOf: null, make: async (_, order) => brush.make(order) })
+    await coats.ready(scene)
+    const [object] = scene.objects
+    const of = (at) => coats.of(at.objects[0], builder.of(at.objects[0], at), 'M', at)
+    const before = of(scene)
+    const pad = await coats.pad(scene, 'A', { path: [1], fresh: { kind: 'strokes', color: '#00ff00', height: 0.01, roughness: 0.1 } })
+    coveredBy(pad, brush)
+    const shown = of(scene)
+    expect(shown).not.toBe(before)
+    const green = () => pad.found.maps.colour.data.reduce((sum, n, i) => sum + (i % 4 === 1 && n > 240 && pad.covered[(i - 1) / 4] ? 1 : 0), 0)
+    expect(green()).toBe(0)
+    const told = []
+    pad.patched = (at) => told.push(at)
+    pad.begin({ radius: 0.06, soft: 0.2 })
+    await pad.lay(FRONT.slice(0, 2))
+    const some = green()
+    expect(some).toBeGreaterThan(20)
+    await pad.lay(FRONT.slice(2))
+    expect(green()).toBeGreaterThan(some)
+    // What lies beside the pieces is told as well, and nowhere is a hole.
+    expect(told.length).toBeGreaterThan(1)
+    expect(pad.found.maps.colour.data.every((n, i) => i % 4 !== 3 || n === 255)).toBe(true)
+    const { stroke, write } = await pad.end()
+    expect(stroke).toMatchObject({ radius: 0.06, soft: 0.2, points: FRONT })
+    // Until it is written the object shows what was painted, and from then on as well: nothing is made anew.
+    expect(of(scene)).toBe(shown)
+    const next = readScene(JSON.stringify({ forge_model: 1, ...write(scene) })).scene
+    expect(next.objects[0].paint.layers).toHaveLength(2)
+    expect(next.objects[0].paint.layers[1]).toMatchObject({ kind: 'strokes', color: '#00ff00', strokes: [{ points: FRONT, radius: 0.06 }] })
+    expect(of(next)).toBe(shown)
+    expect(pad.sees).toBe(true)
+    expect(await apart(pad, next)).toBeLessThan(2)
+    // Taken back it is as before, still by the same pad.
+    expect(of(scene)).toBe(shown)
+    await vi.waitFor(() => expect(green()).toBe(0))
+    expect(object.paint.layers).toHaveLength(1)
+    // Something else is no more what is painted on here.
+    const other = sceneFor({ layers: [{ kind: 'dots', color: '#0000ff' }] })
+    of(other)
+    expect(pad.sees).toBe(false)
+  })
+
+  it('rubs out a layer of the material for this object alone, which begins with all of it', async () => {
+    const scene = sceneFor({ layers: [{ kind: 'dots' }] })
+    const builder = await built(scene)
+    const brush = new Brush()
+    const coats = new Coats(builder, { bytesOf: null, make: async (_, order) => brush.make(order) })
+    await coats.ready(scene)
+    const pad = await coats.pad(scene, 'A', { look: 'M', path: [1], mask: true })
+    coveredBy(pad, brush)
+    expect(await apart(pad, scene)).toBeLessThan(2)
+    pad.begin({ radius: 0.1, erase: true })
+    await pad.lay(FRONT)
+    const { write } = await pad.end()
+    const next = write(scene)
+    expect(next.objects[0].paint.masks).toMatchObject([{ layer: 'Paint', full: true, strokes: [{ erase: true }] }])
+    expect(next.materials).toBe(scene.materials)
+    expect(await apart(pad, next)).toBeLessThan(2)
+    // The first that paints has it be only there.
+    coats.of(scene.objects[0], builder.of(scene.objects[0], scene), 'M', scene)
+    coats.of(next.objects[0], builder.of(next.objects[0], next), 'M', next)
+    coats.of(scene.objects[0], builder.of(scene.objects[0], scene), 'M', scene)
+    pad.begin({ radius: 0.1 })
+    await pad.lay(FRONT)
+    const only = (await pad.end()).write(scene)
+    expect(only.objects[0].paint.masks[0]).toMatchObject({ full: false })
+    expect(await apart(pad, only)).toBeLessThan(2)
+  })
+
+  it('shows what it had until the whole texture is made, once nobody paints any more', async () => {
+    const scene = sceneFor({ layers: [{ kind: 'strokes', strokes: [] }] })
+    const { coats, builder } = await coatsOf(scene, { quick: true })
+    const pad = await coats.pad(scene, 'A', { path: [0] })
+    pad.begin({ radius: 0.1 })
+    await pad.lay(FRONT)
+    const next = (await pad.end()).write(scene)
+    const of = () => coats.of(next.objects[0], builder.of(next.objects[0], next), 'M', next)
+    const shown = of()
+    pad.close()
+    expect(of()).toBe(shown)
+    await coats.ready(next)
+    expect(of()).not.toBe(shown)
+  })
+
+  it('says what cannot be painted on', async () => {
+    const scene = sceneFor({ layers: [{ kind: 'dots' }] })
+    const { coats } = await coatsOf(scene)
+    await expect(coats.pad(scene, 'A', { path: [0] })).rejects.toThrow('Dots is no layer of strokes')
+    await expect(coats.pad(scene, 'A', { path: [7] })).rejects.toThrow('there is no layer 8')
+    await expect(coats.pad(scene, 'B', { path: [0] })).rejects.toThrow('B has no body to paint on')
+  })
+})
+
+describe('one thing of a texture alone', () => {
+  const scene = sceneOf([{ name: 'A', shape: 'box', bevel: 0.04, material: 'M', paint: { size: 256, layers: [{ kind: 'fill', name: 'Up', color: '#ff0000', mask: { by: 'facing', ragged: 0 }, height: 0.01 }] } }, { name: 'B', shape: 'box', position: [3, 0, 0] }], { materials: { M: { roughness: 0.25, metalness: 1, layers: [{ kind: 'fill', color: '#0000ff' }, { kind: 'fill', name: 'Off', hidden: true, color: '#00ff00', mask: { by: 'facing', way: 'front', ragged: 0 } }] } } })
+  const seen = ({ size, data, made }, place) => {
+    const [u, v] = flatOf(made).to(place)
+    const at = (Math.floor(v * size) * size + Math.floor(u * size)) * 4
+    return [...data.slice(at, at + 3)]
+  }
+
+  it('is a map on the square, whose places are found from the body and back', async () => {
+    const { coats } = await coatsOf(scene)
+    const TOP = [0.1, 0.5, 0.2]
+    const SIDE = [0.5, 0.1, 0.1]
+    const colour = await coats.flat(scene, 'A')
+    expect(seen(colour, TOP)).toEqual([255, 0, 0])
+    expect(seen(colour, SIDE)).toEqual([0, 0, 255])
+    const flat = flatOf(colour.made)
+    for (const place of [TOP, SIDE, [-0.5, -0.3, 0.2]]) {
+      const found = flat.at(...flat.to(place))
+      found.at.forEach((n, k) => expect(n).toBeCloseTo(place[k], 4))
+    }
+    expect(flat.at(...flat.to(TOP)).looks[1]).toBeCloseTo(1, 3)
+    expect(flat.at(...flat.to(TOP)).piece).not.toBe(flat.at(...flat.to(SIDE)).piece)
+    expect(flat.lines.length).toBeGreaterThan(24)
+    expect(seen(await coats.flat(scene, 'A', 'metalness'), SIDE)).toEqual([255, 255, 255])
+    expect(seen(await coats.flat(scene, 'A', 'roughness'), SIDE)[0]).toBeCloseTo(64, -1)
+    const height = await coats.flat(scene, 'A', 'height')
+    expect([seen(height, TOP)[0], seen(height, SIDE)[0]]).toEqual([255, 0])
+    const edges = await coats.flat(scene, 'A', 'edges')
+    expect(seen(edges, TOP)[0]).toBeLessThan(20)
+    expect(seen(edges, [0.488, 0.488, 0])[0]).toBeGreaterThan(60)
+    // What has no texture has edges all the same, but no colour.
+    expect((await coats.flat(scene, 'B', 'edges')).size).toBe(1024)
+    await expect(coats.flat(scene, 'B')).rejects.toThrow('B has no texture of its own: nothing on it has layers')
+  })
+
+  it('is a small picture of a layer, or of its mask, also of one that is hidden', async () => {
+    const { coats, make } = await coatsOf(scene)
+    const count = async (target, is) => {
+      const { size, data } = await coats.small(scene, 'A', target)
+      expect(size).toBe(48)
+      let n = 0
+      for (let i = 0; i < data.length; i += 4) if (is(data.slice(i, i + 4))) n++
+      return n / (size * size)
+    }
+    const red = await count({ path: [0] }, ([r, g, b, a]) => r > 200 && g < 60 && b < 60 && a > 200)
+    const light = await count({ path: [0], mask: true }, ([r]) => r > 200)
+    expect(red).toBeGreaterThan(0.05)
+    expect(light).toBeCloseTo(red, 1)
+    expect(await count({ look: 'M', path: [1] }, ([r, g, , a]) => g > 200 && r < 60 && a > 200)).toBeCloseTo(red, 1)
+    const before = make.mock.calls.length
+    await coats.small(scene, 'A', { path: [0] })
+    expect(make.mock.calls).toHaveLength(before)
+  })
+
+  it('of a layer beneath another is as it is by itself, and one in a group as in the group', async () => {
+    const group = sceneOf([{ name: 'A', shape: 'box', paint: { size: 256, layers: [{ kind: 'group', mask: { by: 'facing', ragged: 0 }, layers: [{ kind: 'fill', color: '#ff0000' }] }, { kind: 'fill', color: '#0000ff' }] } }])
+    const { coats } = await coatsOf(group)
+    const solid = async (target) => (await coats.small(group, 'A', target)).data.reduce((sum, n, i) => sum + (i % 4 === 3 && n > 200 ? 1 : 0), 0)
+    expect(await solid({ path: [0, 0] })).toBeGreaterThan((await solid({ path: [0] })) * 3)
+  })
+})
+
+describe('layers of a material that are called otherwise, or gone', () => {
+  const materials = { M: { parameters: { Red: { sets: 'Paint/color' }, Both: { sets: ['Paint/opacity', 'Dust/opacity'] } }, layers: [{ kind: 'fill', name: 'Paint', color: '#ff0000' }, { kind: 'fill', name: 'Dust' }] } }
+  const masks = [{ layer: 'Paint', strokes: [{ points: [[0, 0, 0]] }] }, { layer: 'Dust', strokes: [{ points: [[0, 0, 0]] }] }]
+  const scene = sceneOf([{ name: 'A', shape: 'box', material: 'M', paint: { masks } }, { name: 'B', shape: 'box', paint: { masks } }, { name: 'G', material: 'M', children: [{ name: 'C', shape: 'box', paint: { masks: [masks[0]] } }] }], { materials })
+
+  it('take the masks of the objects and the parameters along', () => {
+    const named = relayered(scene, 'M', stack.rename(materials.M.layers, 'Paint', 'Lack').layers, { Paint: 'Lack' })
+    expect(named.objects[0].paint.masks.map(({ layer }) => layer)).toEqual(['Lack', 'Dust'])
+    expect(named.objects[1]).toBe(scene.objects[1])
+    expect(named.objects[2].children[0].paint.masks[0].layer).toBe('Lack')
+    expect(named.materials.M.parameters).toEqual({ Red: { sets: 'Lack/color' }, Both: { sets: ['Lack/opacity', 'Dust/opacity'] } })
+    const less = relayered(scene, 'M', stack.drop(materials.M.layers, 'Paint').layers)
+    expect(less.objects[0].paint.masks.map(({ layer }) => layer)).toEqual(['Dust'])
+    expect(less.objects[2].children[0]).toEqual({ name: 'C', shape: 'box' })
+    expect(less.materials.M.parameters).toEqual({ Both: { sets: ['Dust/opacity'] } })
   })
 })

@@ -25,6 +25,7 @@ import { filmed, momentsOf, secondsOf } from '../view/film.js'
 import { picturesOf } from '../view/pictures.js'
 import { Space, beside, goBy, pointOf, turnBy } from './place.js'
 import { momentsFor, pictured, roomFor, sideFor, sidesFor, timesOf } from './look.js'
+import { isAspect } from '../paint/coats.js'
 import { TOPICS, broughtSay, clipSay, copiesSay, count, headOf, jsonOf, lineOf, listed, lookSay, outline, plain, quoted, worldSay } from './words.js'
 
 const MOST = 60_000 // characters of one answer
@@ -65,6 +66,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
     if (!painter) return null
     await pictures.ready(scene)
     await coats.ready(scene)
+    for (const map of new Set([how?.map, ...shots.map((shot) => shot.map)].filter(isAspect))) await coats.ready(scene, map)
     const made = pictured({ painter, builder, pictures }, scene, shots, how)
     how?.told?.(made)
     if (how?.of) bench.sheets.set(bench.by, { folder: how.of, tiles: made.tiles, plane: how.plane ?? null })

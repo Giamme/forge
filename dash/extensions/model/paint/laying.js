@@ -137,7 +137,9 @@ function waysIn({ at, mesh: { index, uvs } }) {
 export const rowsIn = (layers) => layers.reduce((sum, { kind, layers: own }) => sum + 1 + (kind === 'group' ? rowsIn(own) : 0), 0)
 
 // programOf makes of some layers what lays them on a bit, one after the other: [work(state, bit)]. room is what they are laid
-// on: { ground, spots, box, px, tile, pictures }. told(row, sum) hears how much there is of each: row counts the layers with
+// on: { ground, spots, box, px, tile, pictures }, with pad where somebody paints just now (pad.js), and peek, { row, part, as },
+// which takes down for each spot how much there is of one layer, whatever lies over it: as mask by its masks alone, and else
+// of what it shows. told(row, sum) hears how much there is of each: row counts the layers with
 // those in groups, a group before what is in it. under is between which heights lies what is beneath them.
 export function programOf(layers, room, told = () => {}, { row = 0, under = { low: 0, high: 0 }, times } = {}) {
   const out = []
@@ -145,8 +147,8 @@ export function programOf(layers, room, told = () => {}, { row = 0, under = { lo
     const raw = times === undefined ? one : { times, ...one }
     const own = row
     row += 1 + (raw.kind === 'group' ? rowsIn(raw.layers) : 0)
-    if (raw.hidden) continue
-    out.push(raw.kind === 'group' ? together(raw, room, told, { row: own, under }) : alone(raw, room, (sum) => told(own, sum), under))
+    if (raw.hidden && !(room.peek?.row >= own && room.peek.row < row)) continue
+    out.push(raw.kind === 'group' ? together(raw, room, told, { row: own, under }) : alone(raw, room, (sum) => told(own, sum), under, room.peek?.row === own ? room.peek : null))
   }
   return out
 }
@@ -165,6 +167,8 @@ function together(raw, room, told, { row, under }) {
   const goes = only ? only.flatMap((channel) => does[channel]) : STATE.filter((key) => key !== 'dark')
   const stays = STATE.filter((key) => key !== 'dark' && !goes.includes(key))
   const colours = goes.includes('r')
+  const { peek } = room
+  const [seen, inner] = [peek?.row === row ? peek : null, peek && peek.row > row && peek.row <= row + rowsIn(raw.layers)]
   return (state, bit) => {
     const { count, within } = bit
     bit.low = low
@@ -175,15 +179,16 @@ function together(raw, room, told, { row, under }) {
       if (covers && w > 0) w *= covers(i, bit)
       part[i] = w < LEAST ? 0 : w
       sum += within ? part[i] * within[i] : part[i]
+      if (seen) seen.part[bit.n[i]] = opacity > 0 && seen.as === 'mask' ? w / opacity : w
     }
     told(row, sum)
-    if (!sum) return
+    if (!sum && !inner) return
     for (const key of STATE) was[key].set(count === BIT ? state[key] : state[key].subarray(0, count))
     const outer = state.cover
     const tells = Boolean(mixed || outer)
     if (tells) cover.fill(0)
     state.cover = tells ? cover : null
-    bit.within = within ? part.map((w, i) => w * within[i]) : part
+    bit.within = inner ? null : within ? part.map((w, i) => w * within[i]) : part
     for (const work of steps) work(state, bit)
     bit.within = within
     state.cover = outer
@@ -202,7 +207,7 @@ function together(raw, room, told, { row, under }) {
 }
 
 // alone lays one layer.
-function alone(raw, room, told, under) {
+function alone(raw, room, told, under, peek) {
   const layer = coatedWith(raw)
   const { kind, color, color2, roughness, roughness2, metalness, glow, alpha, opacity, blend, levels, mask, bare = false } = layer
   const high = layer.height
@@ -231,12 +236,14 @@ function alone(raw, room, told, under) {
       if (within && within[i] === 0) continue
       let w = opacity
       if (covers) w *= covers(i, bit)
+      if (peek) peek.part[bit.n[i]] = peek.as === 'mask' ? (opacity > 0 ? w / opacity : 0) : 0
       if (w < LEAST) continue
       out[2] = 1
       pattern(i, bit, out)
       const v = out[0]
       const there = out[2]
       sum += within ? w * there * within[i] : w * there
+      if (peek && peek.as !== 'mask') peek.part[bit.n[i]] = w * there
       const wc = w * (allColour ? (picture ? there : 1) : there)
       if (wc > 0.002 && paints) {
         let r

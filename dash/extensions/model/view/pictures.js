@@ -99,7 +99,14 @@ function laid(known, whole, { linear = false, repeat = [1, 1], offset = [0, 0], 
     texture.matrix.set(cos * repeat[0], sin * repeat[1], offset[0], -sin * repeat[0], cos * repeat[1], offset[1], 0, 0, 1)
   }
   known.set(key, texture)
-  return texture
+  return Object.assign(texture, sentOf(texture))
+}
+
+// sentOf has a texture know whether the graphics card has all of it: only then can a part of it be sent alone (Sheet.patch).
+function sentOf(texture) {
+  const userData = { ...texture.userData, sent: false }
+  texture.addEventListener('dispose', () => void (userData.sent = false))
+  return { userData, onUpdate: () => void (userData.sent = true) }
 }
 
 function drawn({ data, size }) {

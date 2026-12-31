@@ -129,6 +129,33 @@ export function sound(thing, material) {
   return thing
 }
 
+// followed is a thing whose layers were changed, with its parameters after them, and those of the groups in it: names says
+// what layers are called now that were called otherwise. A target whose layer or mask is gone goes, and so does a parameter
+// that turns nothing any more.
+export function followed(thing, names = {}, material) {
+  const layers = thing.layers?.map((layer) => (layer.kind === 'group' ? followed(layer, names) : layer))
+  let out = layers?.some((layer, i) => layer !== thing.layers[i]) ? { ...thing, layers } : thing
+  if (!thing.parameters) return out
+  const next = {}
+  for (const [name, one] of Object.entries(thing.parameters)) {
+    const sets = targetsOf(one).map((target) => {
+      const [first, ...rest] = target.at.split('/')
+      return rest.length && Object.hasOwn(names, first) ? { ...target, at: [names[first], ...rest].join('/') } : target
+    }).filter(({ at: target }) => {
+      try {
+        return Boolean(placeOf(out, target, ownOf(out, material)))
+      } catch {
+        return false
+      }
+    })
+    if (sets.length) next[name] = { ...one, sets: sets.length === 1 && !Array.isArray(one.sets) ? (sets[0].low === undefined ? sets[0].at : sets[0]) : sets.map((target) => (target.low === undefined ? target.at : target)) }
+  }
+  if (JSON.stringify(next) === JSON.stringify(thing.parameters)) return out
+  const { parameters: _, ...rest } = out
+  out = { ...rest, ...(Object.keys(next).length ? { parameters: next } : {}) }
+  return out
+}
+
 // letGo has a thing be one of its own: it does not say any more what it came from, nor what one turns of it.
 export function letGo({ from: _, parameters: __, ...rest }) {
   return rest
