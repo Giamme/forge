@@ -44,7 +44,7 @@ const tokensHere = (board) => tokensOf(board).list.filter(({ system }) => !syste
 
 // A step of a scale that is used, as --space-5 among the others, is there for the next who needs it.
 const stemOf = (name) => name.replace(/(?<=\w)-[a-z\d]+$/i, '')
-function* unusedTokens({ board, boards }) {
+function* unusedTokens({ board, boards, ofCode }) {
   const mine = tokensHere(board)
   const seers = board.isSystem ? boards : [board]
   // What a system is used for only the boards that use it say; and a board that is just begun has not come to all of its tokens.
@@ -52,7 +52,8 @@ function* unusedTokens({ board, boards }) {
   const uses = seers.map((one) => usesOf(one))
   const isUsed = ({ name }) => uses.some((one) => one.get(name))
   const isStep = (token) => mine.some((other) => other !== token && other.kind === token.kind && stemOf(other.name) === stemOf(token.name) && isUsed(other))
-  const names = mine.filter((token) => !isUsed(token) && !isStep(token)).map(({ name }) => name)
+  // What the project's code says itself is used there: it came along to be here for the next page.
+  const names = mine.filter((token) => !isUsed(token) && !isStep(token) && !ofCode.has(token.name)).map(({ name }) => name)
   if (!names.length) return
   yield {
     rule: 'unused', tab: 'tokens', about: names, title: names.length === 1 ? `Nobody uses ${names[0]}` : 'Tokens nobody uses', text: `${some(names, 8)} ${names.length > 1 ? 'stand' : 'stands'} in ${board.tokensPath}, and no ${board.isSystem ? 'board' : 'page'} says ${names.length > 1 ? 'any of them' : 'it'}.`,
@@ -314,15 +315,15 @@ function saysScore(boards, found, values) {
 // interrupted. It answers {findings, score}: each finding is {id, board, rule, about, title, text, grave, n, at, tab, mend}, about the
 // names that it is of, at the places it is about, {file, key, selector}, and mend a step that sees to it, {title, work(draft), takes}, where that is safe; score is
 // {word, text}. users are boards that use the system and are asked for that alone. strict holds what stands on the boards to the
-// system, or answers for each whether it does, and work reads a colour that only a browser can.
-export function* looking(boards, { strict = false, work, users = [] } = {}) {
+// system, or answers for each whether it does, ofCode answers the names of the tokens that a board has from the project's code, and work reads a colour that only a browser can.
+export function* looking(boards, { strict = false, work, users = [], ofCode = () => new Set() } = {}) {
   const list = [boards].flat()
   const findings = []
   const written = []
   for (const board of list) {
     const values = yield* held(board, work)
     written.push(...values)
-    const at = { board, boards: [...list, ...users], values, scale: scaleOf(board, work), isHeld: typeof strict === 'function' ? strict(board) : strict, work }
+    const at = { board, boards: [...list, ...users], values, scale: scaleOf(board, work), ofCode: ofCode(board), isHeld: typeof strict === 'function' ? strict(board) : strict, work }
     for (const rule of RULES) {
       for (const one of rule(at)) {
         if (!one) {

@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Board, SYSTEM } from '../../../internal/extensions/builtin/design/doc/board.js'
 import { health, isStrict, usersOf } from '../../../internal/extensions/builtin/design/doc/health.js'
 import { goesAlong, mendAll } from '../../../internal/extensions/builtin/design/doc/found.js'
 import { far, read, SAME } from '../../../internal/extensions/builtin/design/doc/hues.js'
 import { askedOnly, askOnly, isOnly, strays } from '../../../internal/extensions/builtin/design/doc/only.js'
-import { boardOf } from './drawn-frame.js'
+import { keep } from '../../../internal/extensions/builtin/design/doc/project.js'
+import { Pane } from '../../../internal/extensions/builtin/design/view/pane.js'
+import { boardOf, studioOf } from './drawn-frame.js'
 import { fakeBridge } from './fake-bridge.js'
 
 const TOKENS = `:root {
@@ -97,6 +99,21 @@ describe('the health of a design system', () => {
     expect(goesAlong(unused)).toBe(false)
     // A board that has just begun is not told of it.
     expect(of('unused', await board({ home: ['<p>Hi</p>'] }))).toEqual([])
+  })
+
+  it('leaves out what the project\'s own code says, on the board and once its pane knows of it', async () => {
+    const files = { 'shop/tokens.css': TOKENS.replace('--spare: #00aa00;', '--spare: #00aa00;\n  --lost: #aa00aa;') }
+    const [unused] = of('unused', await board(three(''), files), { ofCode: () => new Set(['--spare']) })
+    expect(unused.about).toContain('--lost')
+    expect(unused.about).not.toContain('--spare')
+
+    const { studio } = await studioOf(three(''), {}, files)
+    await keep(studio.own ?? studio.bridge, 'shop', { files: ['src/app.css'], tokens: [{ name: '--spare', value: '#00aa00', from: 'src/app.css' }] })
+    const pane = new Pane(studio)
+    const told = () => pane.check().kept?.findings.find(({ rule }) => rule === 'unused')?.about
+    await vi.waitFor(() => expect(told()).toContain('--lost'))
+    await vi.waitFor(() => expect(told()).not.toContain('--spare'))
+    studio.close()
   })
 
   it('sees what is drawn again and again, and copies that differ much', async () => {

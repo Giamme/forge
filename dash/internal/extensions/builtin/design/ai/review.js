@@ -9,6 +9,7 @@ import { folded, goesAlong, isMendable, mendAll, titleOf, together } from '../do
 import { health, usersOf } from '../doc/health.js'
 import { parse, value, walk } from '../doc/markup.js'
 import { isOnly, strays } from '../doc/only.js'
+import { originOf } from '../doc/project.js'
 import { goes, saysSlip, slipsIn, tokenSlip, without } from '../doc/slips.js'
 import { checkBoard, checkFrame, DRAWN, hasDark, reviewing } from '../view/check.js'
 import { spareView } from '../view/spare.js'
@@ -49,7 +50,8 @@ export async function reviewed(sheet, name = null, see = () => {}) {
     take(whole(reviewing(board, one, view, (spare ??= spareView()))))
   }
   if (!name) {
-    const system = health(board, { strict: isHeld, work: rgba, users: board.isSystem ? await usersOf(sheet.call) : [] })
+    const ofCode = new Set(Object.keys((await originOf(sheet.call, board.name))?.said ?? {}))
+    const system = health(board, { strict: isHeld, work: rgba, users: board.isSystem ? await usersOf(sheet.call) : [], ofCode: () => ofCode })
     take(system.findings)
     ;({ score } = system)
   }
