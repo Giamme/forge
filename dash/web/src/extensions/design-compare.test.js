@@ -79,4 +79,11 @@ describe('two states of a frame', () => {
     expect(words()).toEqual(['“Green tea” says “Bag”'])
     expect([...document.querySelectorAll('.side figcaption b')].map((one) => one.textContent)).toEqual(['home', 'cart'])
   })
+  it('have the ground of their pages from the first moment', () => {
+    on.studio.act('Paint it', (draft) => draft.write('frames/home.html', draft.text('frames/home.html').replace(/<body/, '<body style="background: rgb(1, 2, 3)"')))
+    on.studio.pick([{ frame: 'home' }, { frame: 'cart' }])
+    compareFrames(on.studio)
+    const grounds = [...document.querySelectorAll('.side-view > div')].map((one) => one.shadowRoot.querySelector('.design-ground > div').style.cssText)
+    expect(grounds.filter((ground) => ground.includes('rgb(1, 2, 3)'))).toHaveLength(1)
+  })
 })
