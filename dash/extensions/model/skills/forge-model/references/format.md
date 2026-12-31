@@ -366,7 +366,7 @@ Another mesh of the same form:
 
 **flow**: gives it a light mesh, or makes one over a dense object, all of faces with four corners, whose edges run along lines that you draw and along the form elsewhere: long loops, few points without four edges, faces that are smaller where the form is. What a sculpt becomes for a game, for bones and for a uv. A closed body stays closed, and one with walls keeps both their sides. Sharp edges that are there stay
 
-- `over` (the name of an object): takes its form of this object, or of a group of them, instead of itself: so the sculpt stays, and the light body is an object of its own with { "shape": "mesh" }
+- `over` (the name of an object): takes its form of this object, or of a group of them, instead of itself, as that is by itself, wherever the two stand: so the sculpt stays, and the light body is an object of its own with { "shape": "mesh" }, best with the position, rotation and scale of the sculpt
 - `faces` (a whole number, from 8 to 62500): about how many faces it has, each of them two triangles; 3000 when neither this nor edge is said
 - `edge` (metres): or how long its edges are where the form is plain
 - `mirror` (x | y | z, or a list): makes the side where x (or y, z) is above 0, and has the other be that one in a mirror, to the last bit; there is a line in the middle then. Lines need to be said on one side only
@@ -383,6 +383,7 @@ Another mesh of the same form:
   - `radius` (metres): with round: how far from the place the outermost lies
   - `rings` (a whole number, from 1 to 12; when left out 2): with round: how many, evenly from the place out to there
   - `sharp` (degrees, from 5 to 170): or its sharp edges: all that turn by more than this
+
 **lighter**: takes its form from another object, a high-poly one, with few faces, and gives each of them a place on a picture, for bake to put the bumps of the other on it. What the shape was before does not count: { "shape": "mesh", "modifiers": [{ "kind": "lighter", "over": "Helmet high", "triangles": 5000 }] }. The tool light makes all of that
 
 - `over` (the name of an object; needed): the object whose form it takes, or a group of them: as it is by itself, wherever the two stand. What is hidden in a group stays out
@@ -511,7 +512,7 @@ What works on its faces, edges and points:
 - `out` (metres, below 0 the other way; when left out 0): how far each point goes along its own normal, in metres: above 0 swells it, below 0 draws it in
 - `about` ([x, y, z] in metres): the place that it is turned and sized about; when left out the middle of what is chosen
 - `each` (true or false; when left out false): turns and sizes each patch that hangs together about its own middle
-- `on` (the name of an object): has what it moves stay on the surface of this object: a light mesh on its sculpt
+- `on` (the name of an object): has what it moves stay on the surface of this object, as that is by itself: a light mesh on its sculpt, wherever the two stand
 
 **level**: lays points on one plane: a flat top, a straight cut, a foot that stands
 
@@ -533,7 +534,7 @@ What works on its faces, edges and points:
 - `select` (a choice: see guide mesh; needed): which edges or points, such as { "loop": [0.5, 0, 0.5] }
 - `to` (up, down, left, right, front, back, or [x, y, z]; needed): which way
 - `part` (a number, from 0.001 to 0.98; when left out 0.5): how far along the edge that leads there: 0.5 is half of it
-- `on` (the name of an object): has what it moves stay on the surface of this object: a light mesh on its sculpt
+- `on` (the name of an object): has what it moves stay on the surface of this object, as that is by itself: a light mesh on its sculpt, wherever the two stand
 
 **relax**: evens points out between those beside them: takes dents and crowding away after moving things about. What is not chosen stays, and holds the rest
 
@@ -541,7 +542,7 @@ What works on its faces, edges and points:
 - `times` (a whole number, from 1 to 200; when left out 5): how often: the more, the smoother
 - `part` (0 to 1; when left out 0.5): how far each goes at a time
 - `keep` (true or false; when left out false): has them slide over the surface only, so that the form stays and just the faces get even
-- `on` (the name of an object): has what it moves stay on the surface of this object: a light mesh on its sculpt
+- `on` (the name of an object): has what it moves stay on the surface of this object, as that is by itself: a light mesh on its sculpt, wherever the two stand
 
 **solidify**: gives a surface a thickness: an open one becomes a closed body with an edge all round, a closed one becomes hollow. The new side is "new", the edge is "around"
 
@@ -580,7 +581,7 @@ What works on its faces, edges and points:
 
 **lay**: lays faces with four corners on the surface of another object, by hand: a quad, a strip along a line, a band round a limb or an eye, a patch between four lines. Their corners lie on that surface, or become points of this mesh that are near. For a light mesh over a sculpt where flow is not to decide, and for what is missing in one. What it lays is "new"
 
-- `over` (the name of an object; needed): the object that they lie on, as the sculpt, or a group
+- `over` (the name of an object; needed): the object that they lie on, as the sculpt, or a group: as it is by itself, wherever the two stand
 - `faces` (a list of { quad, strip, closed, ring, radius, way, width, count, patch, along, across }, needed): the pieces, each one of quad, strip, ring, patch; a later one joins those before it
   - `quad` ([[x, y, z], …]): four places: one face with its corners there
   - `strip` ([[x, y, z], …]): or places that a row of faces goes along, in a smooth curve
