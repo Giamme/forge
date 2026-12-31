@@ -127,8 +127,9 @@ skill:
 | `forge skills update --extension ID --from FOLDER... [--in-repo ROOT]` | brings the copies that are there to what the folders hold now, and makes no new one |
 | `forge skills remove --extension ID [--in-repo ROOT] [--yes] [--force]` | deletes the copies that extension ID brought |
 
-`--in-repo` is for an extension that a repository carries: its skill goes into the repository's own skills folders. `--expect
-DIGEST`, with the digest that a dry run gave, refuses a skill that is another one by now.
+`--in-repo` is for an extension that a repository carries: its skill goes into the repository's own skills folders, and nowhere
+if one of those is a link out of the repository. `--expect DIGEST`, with the digest that a dry run gave, refuses a skill that is
+another one by now.
 
 A copy goes to the same folders as one from the marketplace, and the same is never overwritten: a skill of that name that was
 put there by hand, came from the marketplace or belongs to another extension, a link, and a copy that was changed since. Its

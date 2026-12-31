@@ -139,6 +139,18 @@ class InstallTests(ExtensionSkills):
 class OthersTests(ExtensionSkills):
     """What somebody else has in the folder stays, and is replaced only with --force."""
 
+    @unittest.skipIf(os.name == 'nt', 'a link needs rights there')
+    def test_a_repository_sends_nothing_out_of_it_by_a_link(self):
+        repo, elsewhere = self.root / 'shop', self.root / 'elsewhere'
+        repo.mkdir()
+        elsewhere.mkdir()
+        (repo / '.claude').symlink_to(elsewhere)
+        result = self.install('--in-repo', str(repo))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('leads out of the repository', result.stderr)
+        self.assertEqual(list(elsewhere.iterdir()), [])
+        self.assertFalse((repo / '.agents').exists())
+
     def hand(self):
         self.claude.mkdir(parents=True)
         (self.claude / 'SKILL.md').write_text('---\nname: forge-draw\ndescription: mine\n---\nMine.\n', encoding='utf-8')

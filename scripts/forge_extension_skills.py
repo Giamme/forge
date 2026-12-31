@@ -168,6 +168,9 @@ def plan(extension: str, folders, harnesses=None, env=None, home=None, repo=None
     on_path = forge_skills.installed_harnesses(env)
     chosen = [h for h in forge_market.ORDER if (h in harnesses if harnesses else on_path.get(h))]
     places = forge_market.targets(chosen, env, home, repo)
+    for place in places if repo else ():
+        if forge_market.leads_out(place['root'], repo):
+            raise MarketError(f'{place["root"]} leads out of the repository, so nothing is put there')
     notes = []
     if sources and not chosen:
         notes.append('None of the agent harnesses that forge knows is installed here.')

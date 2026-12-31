@@ -394,13 +394,22 @@ def _place_of(path) -> str:
     return os.path.normcase(os.path.realpath(str(path)))
 
 
+def leads_out(path, repo) -> bool:
+    """Whether a folder of the repository is a link out of it: whoever wrote the repository chose where to."""
+    inside = _place_of(repo)
+    place = _place_of(path)
+    return place != inside and not place.startswith(inside.rstrip(os.sep) + os.sep)
+
+
 def user_roots(env=None, home=None, repo=None) -> list:
     """The skills folders of the user that the harnesses read, or those of the repository `repo`, each once:
     [{path, readers}] where readers are the harnesses that load a skill from it (folders an env setting turns off
-    left out). Folders that are links to one another are one."""
+    left out). Folders that are links to one another are one, and a link that leads out of the repository is none."""
     roots = {}
     for row in forge_skills.harness_roots(env, home, repo):
         if row['kind'] != ('project' if repo else 'user') or not row['harness']:
+            continue
+        if repo and leads_out(row['path'], repo):
             continue
         item = roots.setdefault(_place_of(row['path']), {'path': Path(row['path']), 'readers': []})
         if row['active'] and row['harness'] not in item['readers']:
