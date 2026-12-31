@@ -1,7 +1,7 @@
 """A run in several repositories, from the plan to the branches of the person (scripts/forge_repos.py).
 
 Drives the real scripts with test_forge's stand-in CLIs, in `shop/api` and `shop/web`: task `a` writes a.txt in the api and `b`
-b.txt in the web, wherever a test says nothing else. The parts that need no run are in test_repos.py.
+b.txt in the web, wherever a test says nothing else. The parts that need no run are in test_repos_unit.py.
 """
 import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of the developer's home
 import json

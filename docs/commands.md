@@ -1502,7 +1502,7 @@ Every other flag before `--` goes to `plan`. Flags after `--` are `run` argument
 1. **Gate.** `--plan auto` (the default without `--decompose-level`) runs `forge-planner.py gate`, which prints
    `one-task` when the request is at most 30,000 characters, otherwise `plan`, and records
    `plan-gate.json` (`decision`, `signals` of `chars`, `requirements` and `paths`,
-   `thresholds`, `rule` `size`). `always` plans, and is the default with
+   `thresholds`, `rule` `size`, or `repositories` where there are several). `always` plans, and is the default with
    `--decompose-level`, which asks for a split, and with more than one `--repo`. `never` is one task. One task did at
    least as well as a plan on every benchmark that ran both, up to 12,400 characters
    ([One task or a plan](bench-loop.md#one-task-or-a-plan)).

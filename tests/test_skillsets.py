@@ -84,9 +84,9 @@ class SkillHome(unittest.TestCase):
         return {'version': 1, 'task': 'a', 'role': 'dwarf', 'agent': frozen, 'agent_from': 'role' if agent else None,
                 'force': forced, 'force_missing': [], 'block': list(block)}
 
-    def prepare(self, spec, harness, env=None, repo=None):
+    def prepare(self, spec, harness, env=None, repo=None, also=()):
         return ss.prepare(spec, harness, 'dwarf', str(self.run_dir), repo or str(self.repo), str(self.prompt),
-                          env=self.env if env is None else env)
+                          env=self.env if env is None else env, also=also)
 
     def stage(self):
         return self.run_dir / 'dwarf.skillset'
@@ -632,6 +632,19 @@ class ReadsTests(ServersHome):
                               capture_output=True, text=True, timeout=60, env=self.env)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(json.loads(done.stdout), dict({p: True for p in inside}, **{p: False for p in outside}, another=True))
+
+    def test_the_other_repositories_that_it_is_asked_about_are_open_to_it(self):
+        other = self.root / 'the web'
+        subprocess.run(['git', 'init', '-q', str(other)], check=True)
+        spec, run_dir, web = self.with_servers(commands='read'), *(ss.forge_posix.host_path(str(place)) for place in (self.run_dir, other))
+        config = json.loads(self.prepare(spec, 'opencode', also=[str(other)])['env_values']['OPENCODE_CONFIG_CONTENT'])
+        self.assertEqual(config['permission']['external_directory'],
+                         {'*': 'deny', f'{run_dir}/**': 'allow', f'{web}/**': 'allow'})
+        self.prepare(spec, 'pi', also=[str(other)])
+        self.assertIn(web, ServerTests.pi_setup(self)['folders'])
+        if not ss.WINDOWS:
+            _name, places = self.profile(self.prepare(spec, 'codex', env=self.codex(), also=[str(other)]))
+            self.assertEqual({places.get(os.path.realpath(place)) for place in (other, other / '.git')}, {'read'})
 
     def test_kimi_says_what_it_can_still_read_and_is_refused_with_a_server(self):
         record = self.prepare(dict(self.spec(skills=['loose']), commands='read'), 'kimi')
