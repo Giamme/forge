@@ -313,7 +313,8 @@ function saysScore(boards, found, values) {
 // looking goes over the design system of a board, or of a system with the boards that use it, and yields where it may be
 // interrupted. It answers {findings, score}: each finding is {id, board, rule, title, text, grave, n, at, tab, mend}, at the places
 // it is about, {file, key, selector}, and mend a step that sees to it, {title, work(draft), takes}, where that is safe; score is
-// {word, text}. users are boards that use the system and are asked for that alone. strict holds what stands on the boards to the system, and work reads a colour that only a browser can.
+// {word, text}. users are boards that use the system and are asked for that alone. strict holds what stands on the boards to the
+// system, or answers for each whether it does, and work reads a colour that only a browser can.
 export function* looking(boards, { strict = false, work, users = [] } = {}) {
   const list = [boards].flat()
   const findings = []
@@ -321,7 +322,7 @@ export function* looking(boards, { strict = false, work, users = [] } = {}) {
   for (const board of list) {
     const values = yield* held(board, work)
     written.push(...values)
-    const at = { board, boards: [...list, ...users], values, scale: scaleOf(board, work), isHeld: strict, work }
+    const at = { board, boards: [...list, ...users], values, scale: scaleOf(board, work), isHeld: typeof strict === 'function' ? strict(board) : strict, work }
     for (const rule of RULES) {
       for (const one of rule(at)) {
         if (!one) {
@@ -337,14 +338,13 @@ export function* looking(boards, { strict = false, work, users = [] } = {}) {
 }
 export const health = (boards, how) => whole(looking(boards, how))
 
-// usersOf opens the boards of a project that use its design system, to be asked what of it they say.
+// userOf opens a board to be asked what it says of the design system, and usersOf all of a project that use that.
+export async function userOf(bridge, name) {
+  const board = new Board(bridge, name)
+  await board.load((path) => !path.endsWith('comments.json'))
+  return board
+}
 export async function usersOf(bridge) {
   const names = (await boardsOf(bridge)).filter((one) => one.uses && !one.broken).map(({ name }) => name)
-  return Promise.all(
-    names.map(async (name) => {
-      const board = new Board(bridge, name)
-      await board.load((path) => !path.endsWith('comments.json'))
-      return board
-    }),
-  )
+  return Promise.all(names.map((name) => userOf(bridge, name)))
 }

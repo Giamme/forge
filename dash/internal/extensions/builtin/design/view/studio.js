@@ -16,6 +16,7 @@ import { Elsewhere } from './elsewhere.js'
 import { keepUp, keepWhole, sizeParts } from './framing.js'
 import { sayAway, sayLost } from './lost.js'
 import { soon } from './soon.js'
+import { Users } from './users.js'
 
 const AWAY = 900 // ms a board's folder may be away while git writes it anew
 const LONG = 300 // ms that a change may be on its way to its files before the page says that it is not saved
@@ -40,12 +41,16 @@ export class Studio {
     this.tab = 'layers'
     this.canvas = null // set by the page
     this.elsewhere = new Elsewhere(this) // who else opens a picture of the board
+    this.users = new Users(this) // the other boards that use the design system
     this.went = 0 // how often the page has gone somewhere: what comes late leaves a person where they went since
     this.whole = false // whether what is done now is for every size of a page (throughout)
     this.opening = false // whether one of the boards is about to open: the list of them waits
     this.lost = null // the board whose folder went while it was open: {board, went}
     this.onback = () => {} // set by the page: opens it again when it comes back
     this.onsystem = () => {} // set by the page: opens the design system
+    this.ongo = () => {} // set by the page: opens a board at a place, (name, {frame, element, file})
+    this.onuncover = () => {} // set by the page: takes away what lies over the canvas
+    this.covered = false // whether something lies over it, as the page of a design system does (book.js)
     this.alone = null // the board that the page is open for alone (tab.js); null in the page that has them all
     this.last = true // whether this is the page of Design that the person came to last
     this.unsaved = new Set() // the changes that have been on their way to their files for a while (sends)
@@ -276,6 +281,7 @@ export class Studio {
     this.held = null
     this.chose++
     this.picked = unique
+    if (show && this.covered) this.onuncover()
     if (show && this.picked.length) this.canvas.show(this.picked[0])
     this.draw()
     this.tellPicked()
