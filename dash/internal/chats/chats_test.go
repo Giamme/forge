@@ -141,6 +141,11 @@ func TestListKeysEachChatAndActsFindTheirFolder(t *testing.T) {
 	if _, err := m.Show(context.Background(), "000000000000", 10); !errors.Is(err, ErrUnknown) {
 		t.Fatalf("an unknown key: %v", err)
 	}
+	for key, want := range map[string]string{Key(dir): dir, "000000000000": ""} {
+		if got, err := m.Dir(context.Background(), key); got != want || err != nil {
+			t.Fatalf("the folder of %s: %q %v", key, got, err)
+		}
+	}
 }
 
 func TestAListComesToItsEndAndServesWhoeverAsksNext(t *testing.T) {

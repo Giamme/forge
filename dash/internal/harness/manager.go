@@ -519,19 +519,12 @@ func (m *Manager) Plan(kind, id, channel string) (command.Plan, error) {
 // Launch is the command that opens a harness in a terminal (F4): the binary discovery found, with the
 // model a registry alias names for it (by the harness's own model flag), and the session's title.
 func (m *Manager) Launch(id, alias, dir string) ([]string, string, error) {
-	entry, ok := m.opts.Catalogue.Entry(id)
-	if !ok {
-		return nil, "", &command.Invalid{Detail: fmt.Sprintf("%q is not one of forge's harnesses", id)}
-	}
-	f, _ := m.found(id)
-	if f.State == "" || f.State == Missing {
-		return nil, "", &command.Invalid{Detail: id + " is not installed"}
+	entry, f, err := m.installed(id)
+	if err != nil {
+		return nil, "", err
 	}
 	argv := []string{f.Path}
-	title := entry.Binary
-	if dir != "" {
-		title += " · " + filepath.Base(dir)
-	}
+	title := titleOf(entry, dir)
 	if alias != "" {
 		model := ""
 		for _, row := range f.Models {
@@ -546,6 +539,68 @@ func (m *Manager) Launch(id, alias, dir string) ([]string, string, error) {
 		title += " · " + alias
 	}
 	return argv, title, nil
+}
+
+// installed is a harness that can be started here: what the catalogue says of it, and where it was found.
+func (m *Manager) installed(id string) (*Entry, Found, error) {
+	entry, ok := m.opts.Catalogue.Entry(id)
+	if !ok {
+		return nil, Found{}, &command.Invalid{Detail: fmt.Sprintf("%q is not one of forge's harnesses", id)}
+	}
+	f, _ := m.found(id)
+	if f.State == "" || f.State == Missing {
+		return nil, Found{}, &command.Invalid{Detail: id + " is not installed"}
+	}
+	return entry, f, nil
+}
+
+// titleOf names the terminal of a harness by its program and the folder it is in.
+func titleOf(entry *Entry, dir string) string {
+	if dir == "" {
+		return entry.Binary
+	}
+	return entry.Binary + " · " + filepath.Base(dir)
+}
+
+// sessionID is what a harness calls one of its sessions. It never starts like a flag.
+var sessionID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$`)
+
+// homes are the variables that say where a harness keeps its sessions, when that is not its usual folder.
+var homes = map[string]string{"claude": "CLAUDE_CONFIG_DIR", "openclaude": "OPENCLAUDE_CONFIG_DIR", "codex": "CODEX_HOME"}
+
+// Resume is the command that goes on with a session of a harness in a terminal, its title, and what it needs in its
+// environment: home is the harness's own folder, when the session was kept in another than the usual one. The model is
+// the session's own.
+func (m *Manager) Resume(id, session, dir, home string) ([]string, string, map[string]string, error) {
+	entry, f, err := m.installed(id)
+	if err != nil {
+		return nil, "", nil, err
+	}
+	if entry.Resume == nil {
+		return nil, "", nil, &command.Invalid{Detail: "the app knows no way to go on with a session of " + id}
+	}
+	if !sessionID.MatchString(session) {
+		return nil, "", nil, &command.Invalid{Detail: "session is not the id of a session"}
+	}
+	var env map[string]string
+	if home != "" {
+		if info, err := os.Stat(home); err != nil || !info.IsDir() || !filepath.IsAbs(home) {
+			return nil, "", nil, &command.Invalid{Detail: "the folder that " + id + " kept this session in is not there any more"}
+		}
+		env = map[string]string{homes[id]: home}
+	}
+	return []string{f.Path, entry.Resume.Text, session}, titleOf(entry, dir), env, nil
+}
+
+// ShellVariables are what a harness puts into the environment of the commands it runs: which session they belong to, and
+// that an agent runs them. An app that such a command started drops them (cli.go). Nothing that is started from the app
+// belongs to that session, and Claude Code, for one, keeps no record of a session that began inside another.
+var ShellVariables = []string{
+	"AI_AGENT", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_CHILD_NOTES_DIR", "CLAUDE_CODE_ENTRYPOINT",
+	"CLAUDE_CODE_EXECPATH", "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_CODE_SESSION_ATTENDED",
+	"CLAUDE_CODE_STARTER_READS_FOLDER_SETTINGS", "CLAUDE_EFFORT", "CLAUDE_PID",
+	"CODEX_CI", "CODEX_SESSION_ID", "CODEX_THREAD_ID", "CODEX_TOOL_CALL_ID",
+	"ANTIGRAVITY_AGENT", "GROK_AGENT", "KIMI_CODE_SESSION_ID", "OPENCODE", "PI_CODING_AGENT", "PI_SESSION_ID",
 }
 
 // Usage is everything that uses a harness now; err says forge's agents could not be read.
