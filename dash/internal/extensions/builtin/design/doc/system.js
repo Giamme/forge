@@ -20,6 +20,7 @@ import { bareOf, cutOut, namesIn, setAbout, tokensIn, tokensOf } from './tokens.
 const TOKENS = 'tokens.css'
 const ABOUT = 'components.json'
 export const NAME = 'Design system'
+export const SYSTEM_TOKENS = `${SHARED}${TOKENS}`
 // What the tokens of a design system say that begins with nothing but what comes to it.
 const EMPTY = `/* The project's design tokens. Every board that uses the design system links this file.
    Name what a value is for, not what it looks like. */

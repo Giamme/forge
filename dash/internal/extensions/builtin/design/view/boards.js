@@ -42,12 +42,14 @@ function beginsSay({ size }, point) {
 
 export class Boards {
   // open(name) opens a board, tab(name) does so in a tab of its own, and book(name) opens the page of all that it has (book.js).
-  constructor(studio, el, { open, tab, book }) {
+  // bring({title, about}) asks for the screens of the project's app (from-app.js).
+  constructor(studio, el, { open, tab, book, bring = () => {} }) {
     this.studio = studio
     this.el = el
     this.go = open
     this.tab = tab
     this.book = book
+    this.bring = bring
     this.find = ''
     this.shelf = new Shelf((name) => Board.peek(studio.own, name), () => studio.draw())
     this.gone = null // the board taken away last: {title, back}
@@ -70,14 +72,16 @@ export class Boards {
     // The tab of one board, while that is not there. As it was held here, it can be put back.
     if (studio.alone) return studio.alone.page(false, studio.lost ? html`<button type="button" class="fd-key" data-variant="primary" ?disabled=${readOnly} @click=${() => this.restore()}>Put it back</button>` : nothing)
     if (!boards) return nothing
-    const make = html`<button type="button" class="fd-key" data-variant="primary" ?disabled=${readOnly} @click=${() => this.ask()}><fd-icon name="plus" size="14"></fd-icon>New board</button>`
+    const make = (variant) => html`<button type="button" class="fd-key" data-variant=${variant ?? nothing} ?disabled=${readOnly} @click=${() => this.ask()}><fd-icon name="plus" size="14"></fd-icon>New board</button>`
+    // Of a project that has an app, its screens are where most people begin. What it has nobody can tell from here.
+    const bring = (variant) => html`<button type="button" class="fd-key" data-variant=${variant ?? nothing} ?disabled=${readOnly} @click=${() => this.bring()}><fd-icon name="app-window" size="14"></fd-icon>Bring in your app</button>`
     const start = html`<button type="button" class="fd-key" data-variant="ghost" ?disabled=${readOnly} @click=${() => this.start()}><fd-icon name="blocks" size="14"></fd-icon>Start a design system</button>`
     if (!boards.length && !this.gone && !studio.lost) {
       return html`<div class="first">
         <div class="drawing" aria-hidden="true"><i></i><i></i><i></i></div>
         <h1>Draw what ${project.name} should be</h1>
         <p>A board holds the screens of a flow side by side. Each is a plain HTML page in ${FOLDER}: your AI reads and changes it too, and git can keep it like your code.</p>
-        <div class="ways">${make}<button type="button" class="fd-key" ?disabled=${readOnly} @click=${() => studio.attempt(() => studio.bridge.chat.open({ chat: 'designer' }))}><fd-icon name="sparkles" size="14"></fd-icon>Talk it over with the Designer</button>${start}</div>
+        <div class="ways">${bring('primary')}${make(null)}<button type="button" class="fd-key" ?disabled=${readOnly} @click=${() => studio.attempt(() => studio.bridge.chat.open({ chat: 'designer' }))}><fd-icon name="sparkles" size="14"></fd-icon>Talk it over with the Designer</button>${start}</div>
         <p class="fd-caption">New to it? <button type="button" class="fd-key" data-size="small" ?disabled=${readOnly} @click=${() => this.sample()}>Look around in a sample board</button></p>
       </div>`
     }
@@ -88,7 +92,8 @@ export class Boards {
         <span class="fd-spacer"></span>
         ${boards.some((one) => one.system) ? nothing : start}
         ${boards.length > 6 ? html`<fd-search placeholder="Find a board" @input=${({ detail }) => ((this.find = detail.value), this.draw())}></fd-search>` : nothing}
-        ${make}
+        ${bring(null)}
+        ${make('primary')}
       </header>
       ${this.gone ? html`<p class="gone">${this.gone.title} is deleted. <button type="button" class="fd-key" data-size="small" @click=${() => this.back()}>Put it back</button></p>` : nothing}
       ${studio.lost ? html`<p class="gone">The folder of ${studio.lost.board.title} is gone: it was deleted, or another branch is checked out. <button type="button" class="fd-key" data-size="small" ?disabled=${readOnly} @click=${() => this.restore()}>Put it back</button></p>` : nothing}
@@ -237,9 +242,10 @@ export class Boards {
       studio.attempt(async () => {
         try {
           const title = said.title.trim()
-          if (said.start === 'sample') {
+          if (said.start === 'sample' || said.start === 'app') {
             dialog.close()
-            return this.sample(title)
+            dialog.remove() // the next one looks whether a dialog is there
+            return said.start === 'app' ? this.bring({ title, about: said.about.trim() }) : this.sample(title)
           }
           const point = said.start ? await pointOf(said.start) : null
           const name = await this.make(said, point, look)
@@ -253,7 +259,9 @@ export class Boards {
       })
     }
     const show = () => {
+      const isApp = said.start === 'app'
       const isSample = said.start === 'sample'
+      const hasLook = isApp || isSample // of its own
       render(
         html`<form method="dialog" @submit=${make(false)} @keydown=${(event) => event.key === 'Enter' && (event.ctrlKey || event.metaKey) && (event.preventDefault(), event.currentTarget.requestSubmit())}>
           <header><h2>New board</h2><button type="button" class="fd-tool" aria-label="Close" @click=${() => dialog.close()}><fd-icon name="x" size="16"></fd-icon></button></header>
@@ -263,11 +271,11 @@ export class Boards {
           ${said.start ? nothing : html`<div class="sizes" role="radiogroup" aria-label="The first frame">
             ${SIZES.map((size) => html`<label><input type="radio" name="size" value=${size.id} ?checked=${size.id === said.size} @change=${() => ((said.size = size.id), show())} /><span class="shape" style="aspect-ratio: ${size.width} / ${size.height}; ${size.width > size.height ? 'width: 46px' : 'height: 40px'}"></span><b>${size.title}</b><small>${size.width} × ${size.height}</small></label>`)}
           </div>`}
-          ${system && !isSample ? html`<fd-switch label="Uses the project’s design system" ?checked=${live(said.system)} @change=${({ detail }) => ((said.system = detail.value), show())}></fd-switch>` : nothing}
-          ${said.system || isSample ? nothing : looksLike(said, look, studio.boards)}
+          ${system && !hasLook ? html`<fd-switch label="Uses the project’s design system" ?checked=${live(said.system)} @change=${({ detail }) => ((said.system = detail.value), show())}></fd-switch>` : nothing}
+          ${said.system || hasLook ? nothing : looksLike(said, look, studio.boards)}
           <footer>
-            <button type="submit" class="fd-key" data-variant="primary" ?disabled=${!said.title.trim()}>Make the board</button>
-            <button type="button" class="fd-key" ?disabled=${isSample || !said.title.trim() || !said.about.trim()} data-tip="It starts from what you wrote" @click=${make(true)}><fd-icon name="sparkles" size="14"></fd-icon>Have the Designer draw it</button>
+            <button type="submit" class="fd-key" data-variant="primary" ?disabled=${!said.title.trim()}>${isApp ? 'Go on' : 'Make the board'}</button>
+            <button type="button" class="fd-key" ?disabled=${hasLook || !said.title.trim() || !said.about.trim()} data-tip="It starts from what you wrote" @click=${make(true)}><fd-icon name="sparkles" size="14"></fd-icon>Have the Designer draw it</button>
           </footer>
         </form>`,
         dialog,

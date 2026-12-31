@@ -124,11 +124,13 @@ export function makeComponent(draft, view, key, title, kin = [], more = []) {
   // Where the others stand is theirs to say, also where this one said the same.
   const said = css.inline(value(root.node, 'style') ?? '').items.filter((item) => item.kind === 'decl' && !ofPlace(item))
   const was = css.apply(made.text, setAttr(made.text, root.node, 'style', asText(said) || null))
-  const joins = (at, one) => {
-    if (isPartless) for (const { key: part } of [...walk(draft.page(at).node(one))].filter(isElement)) draft.edit(at, setAttr(draft.page(at).text, draft.page(at).node(part), 'data-slot', null))
-    become(draft, at, one, name, at === file ? was : inHtml(was, leads(file, at)))
+  const joins = (at, keys) => {
+    const page = draft.page(at)
+    const parts = isPartless ? new Set(keys.flatMap((one) => [...walk(page.node(one))]).filter(isElement)) : []
+    draft.edit(at, [...parts].flatMap((part) => setAttr(page.text, part, 'data-slot', null)))
+    become(draft, at, keys, name, at === file ? was : inHtml(was, leads(file, at)))
   }
-  for (const one of kin) joins(file, one)
+  if (kin.length) joins(file, kin)
   const first = new Set([...walk(node)].filter(isElement).map((one) => view.el(one.key)))
   const marks = marksOf(view, like, calls, ({ found }) => found.some((el) => first.has(el)))
   for (const rule of [...moved, ...marks.filter((one) => one.left)].sort((a, b) => b.n - a.n)) dropRule(draft.sheet(file, rule.sheet.node), rule)
@@ -162,7 +164,7 @@ function follow(draft, { view, keys }, { name, joins, names, isLost, known }) {
   const isTheirs = (text) => isLost(text) && find(view.root, lasting(text).text).every((el) => theirs.has(el))
   const marks = marksOf(view, nodes, names, ({ text }) => known.has(text))
   const gone = rulesIn(view.sheets, file).filter(({ path, selector }) => !path && css.split(selector).every((text) => isTheirs(text) && !marks.some((one) => one.texts.includes(text))))
-  for (const key of keys) joins(file, key)
+  joins(file, keys)
   for (const rule of [...gone, ...marks.filter((one) => one.left)].sort((a, b) => b.n - a.n)) dropRule(draft.sheet(file, rule.sheet.node), { n: rule.n, left: rule.left ?? [] })
   for (const { selector, decls, wraps } of marks) addRule(draft, file, selector, asWords(decls), null, wraps, { inTurn: true })
   leave(draft, view, nodes, `${name}-place`, ({ path, text }) => !path && isLost(text))
