@@ -317,7 +317,10 @@ export function paintTools({ desk, seen, taken, blind, tell, known, nothing, cal
       if (baked.rough) Object.assign(its, { metalnessMap: its.roughnessMap, ...(occlusion || baked.shade ? { occlusionMap: its.roughnessMap } : {}) })
       if (baked.colour) delete its.color
       if (baked.glow) delete its.emissive
-      if (its.emissiveMap || its.emissive) its.emissiveIntensity = bright
+      // One with a picture of its glow is not made brighter than 1: the view has all of such a material shine about it, and not
+      // only what glows in the picture (view/painter.js, glowing).
+      if (its.emissiveMap || its.emissive) its.emissiveIntensity = its.emissiveMap ? Math.min(bright, 1) : bright
+      if (its.emissiveMap && bright > 1) notes.push(`What glows did so at a strength of ${plain(bright)}, and has 1 with its picture, or all of ${name} would shine in the view. For a game, set emissiveIntensity on the material before it is exported.`)
       if (body.made.mesh.colours) its.colours = false // they are in the picture
       const plainly = Object.fromEntries(Object.entries(its).filter(([key, value]) => key in MATERIAL && value !== MATERIAL[key].of))
       own = material?.trim() || `${name} baked`
