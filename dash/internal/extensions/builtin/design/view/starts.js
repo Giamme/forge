@@ -1,6 +1,6 @@
 // starts.js: the starting points to choose from, for a board that is there. The form of a new board (boards.js) has them too.
 import { html } from '../~kit/html.js'
-import { addPoint, pointOf, points } from '../doc/starters.js'
+import { addPoint, lower, pointOf, points } from '../doc/starters.js'
 import { openSheet } from './sheet.js'
 
 export const screens = ({ frames }) => `${frames.length} frames${frames.some(({ width }) => width < 500) && frames.some(({ width }) => width > 500) ? ', wide and phone' : ''}`
@@ -21,7 +21,7 @@ export function openStarts(studio) {
       done: async () => {
         const point = await pointOf(id)
         const beside = studio.board.frame(studio.picked.at(-1)?.frame)
-        await studio.act(`Add ${point.title.replace(/^./, (letter) => letter.toLowerCase())}`, (draft) => addPoint(draft, point, { beside }), { pick: (ids) => ids.map((frame) => ({ frame })) })
+        await studio.act(`Add ${lower(point.title)}`, (draft) => addPoint(draft, point, { beside }), { pick: (ids) => ids.map((frame) => ({ frame })) })
         studio.canvas.show(studio.picked[0])
       },
     })

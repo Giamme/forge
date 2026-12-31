@@ -2,7 +2,7 @@
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { newBoard, newSample } from '../../../internal/extensions/builtin/design/doc/begin.js'
+import { beginAt, newBoard, newSample } from '../../../internal/extensions/builtin/design/doc/begin.js'
 import { Board } from '../../../internal/extensions/builtin/design/doc/board.js'
 import { within } from '../../../internal/extensions/builtin/design/doc/edit.js'
 import { addPoint, pointOf, points, SAMPLE } from '../../../internal/extensions/builtin/design/doc/starters.js'
@@ -62,6 +62,18 @@ describe('a starting point', () => {
   })
   let point
   beforeEach(async () => (point = await pointOf('app')))
+})
+
+it('comes after the look of the project, where a board is given that', async () => {
+  const name = await newBoard(project.bridge, { title: 'Late', frame: null })
+  const made = await open(name)
+  await made.change('Look', 'You', (draft) => draft.write('tokens.css', ':root { --brand: teal; --accent: var(--brand) }'))
+  await beginAt(project.bridge, name, await pointOf('landing'))
+  const board = await open(name)
+  expect(board.data.start).toBe(board.frames[0].id)
+  const { list } = tokensOf(board)
+  expect(list.find((one) => one.name === '--accent').value).toBe('var(--brand)')
+  expect(list.map((one) => one.name)).toContain('--surface')
 })
 
 it('the sample is a whole board under the name it is given', async () => {

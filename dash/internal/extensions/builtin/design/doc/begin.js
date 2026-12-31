@@ -1,9 +1,10 @@
 // begin.js: a new board, a copy of one, and one that goes. A page of the extension and the AI's tools do it
 // through here.
 import { inCss, leads } from './addresses.js'
-import { at, Draft, FOLDER, SHARED, slug, SYSTEM, unique } from './board.js'
+import { at, Board, Draft, FOLDER, SHARED, slug, SYSTEM, unique } from './board.js'
 import { addFrame, within } from './edit.js'
-import { addPoint, addSample, SAMPLE } from './starters.js'
+import { forget } from './project.js'
+import { addPoint, addSample, lower, SAMPLE } from './starters.js'
 import { stepsKey } from './steps.js'
 
 // starter is a sheet that a board starts with, also one that `forge dash board new` makes.
@@ -26,7 +27,8 @@ async function systemIn({ files }) {
   }
 }
 
-// freeName is a folder for a board of that name that no other has. One that had it before left its steps behind.
+// freeName is a folder for a board of that name that no other has. One that had it before left its steps behind, and where it had its
+// tokens from.
 async function freeName(bridge, title) {
   let entries = []
   try {
@@ -36,6 +38,7 @@ async function freeName(bridge, title) {
   }
   const name = unique(slug(title) || 'board', (one) => entries.some((entry) => entry.path.toLowerCase() === one))
   await bridge.store.remove(stepsKey(name))
+  await forget(bridge, name)
   return name
 }
 
@@ -79,6 +82,13 @@ export async function newBoard(bridge, { title, about = '', tokens, files = new 
   // board.json is what makes the folder a board: it comes last.
   for (const [path, text] of [...draft.texts].sort((a) => (a[0] === 'board.json' ? 1 : -1))) await bridge.files.write({ ...at(name, path), text })
   return name
+}
+
+// beginAt gives a board that was made without a frame those of a starting point, as a step of its own: where a look came to it
+// after it was made, they take that on.
+export async function beginAt(bridge, name, point, by = 'You') {
+  const board = await Board.open(bridge, name)
+  await board.change(`Begin with ${lower(point.title)}`, by, (draft) => draft.set(null, { start: addPoint(draft, point)[0] }))
 }
 
 // newSample makes the board to look around in, and answers its name. It has a look of its own, whatever the project's design system.

@@ -761,10 +761,10 @@ export class Board {
   changeSteps(work) {
     return this.bridge.store.update(this.stepsKey, (value) => {
       const steps = stepsIn(value)
-      const { list, at, going } = { ...steps, ...work(steps) }
+      const { list, at, going, isCut } = { ...steps, ...work(steps) }
       let from = list.length
       for (let size = 0; from > 0 && size < KEPT; from--) size += JSON.stringify(list[from - 1]).length
-      const kept = from > 0 ? { list: list.slice(from), at: Math.max(0, at - from) } : { list, at }
+      const kept = { list: list.slice(from), at: Math.max(0, at - from), ...((isCut || from > 0) && { isCut: true }) }
       this.steps = { ...kept, going }
       return going.length ? this.steps : kept
     })

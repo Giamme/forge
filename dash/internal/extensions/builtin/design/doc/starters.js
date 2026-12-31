@@ -14,6 +14,9 @@ const text = async (name) => {
   return answer.text()
 }
 
+// lower is a title within a sentence.
+export const lower = (title) => title.replace(/^./, (letter) => letter.toLowerCase())
+
 // points are the starting points: {id, title, about, frames: [{title, file, width, height}]}.
 let read = null
 export const points = () => (read ??= text('points/points.json').then(JSON.parse, (error) => ((read = null), Promise.reject(error))))
