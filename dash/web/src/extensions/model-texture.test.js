@@ -830,3 +830,43 @@ describe('pictures for other programs', () => {
     await expect(texturesFor(coats, builder, it, null, { for: 'blender' })).rejects.toThrow('there is no preset blender: it is for unity, unreal, godot, gltf, web')
   })
 })
+
+describe('a pad and what else has to be made', () => {
+  const layers = [{ kind: 'dots', scale: 0.2 }, { kind: 'strokes', strokes: [{ points: [[0, 0, 0.5]], radius: 0.1 }] }]
+  const scene = () => sceneOf([{ name: 'A', shape: 'box', material: 'M', paint: { size: 256, layers } }], { materials: { M: { layers: [{ kind: 'checker', scale: 0.3 }] } } })
+
+  it('the whole texture is not made once more between one pad and the next, but is for a file', async () => {
+    const it = scene()
+    const { coats, builder, make } = await coatsOf(it)
+    const of = (one) => coats.of(one.objects[0], builder.of(one.objects[0], one), 'M', one)
+    const first = await coats.pad(it, 'A', { path: [1] })
+    first.begin({ radius: 0.05 })
+    await first.lay([[0.2, 0, 0.5]])
+    const next = (await first.end()).write(it)
+    of(next)
+    const whole = () => make.mock.calls.filter(([, order]) => !order.pad && !order.peek).length
+    const before = whole()
+    first.close()
+    const coming = coats.pad(next, 'A', { path: [], fresh: { kind: 'blur', width: 0.05 } })
+    expect(of(next).worn === first.worn.worn).toBe(true)
+    const second = await coming
+    expect(of(next).worn === second.worn.worn).toBe(true)
+    expect(whole()).toBe(before)
+    await coats.packed(next)
+    expect(whole()).toBe(before + 1)
+  })
+
+  it('small pictures wait for one another, and for the stroke that is under way', async () => {
+    const it = scene()
+    const { coats, make } = await coatsOf(it)
+    const pad = await coats.pad(it, 'A', { path: [1] })
+    const small = () => make.mock.calls.filter(([, order]) => order.peek).length
+    pad.begin({ radius: 0.05 })
+    const pictures = [0, 1].map((n) => coats.small(it, 'A', { path: [n] }))
+    await pad.lay([[0.2, 0, 0.5]])
+    expect(small()).toBe(0)
+    await pad.cancel()
+    expect((await Promise.all(pictures)).map(({ size }) => size)).toEqual([48, 48])
+    expect(small()).toBe(2)
+  })
+})

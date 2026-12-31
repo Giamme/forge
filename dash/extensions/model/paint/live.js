@@ -93,17 +93,25 @@ export class Live {
   follow(said) {
     this.at = said
     this.before = null
-    this.stroke = null
+    this.stop()
     this.withPictures(said.strokes).then((pictures) => this.ask('set', { strokes: said.strokes, full: said.full, pictures })).then(() => this.coats.changed(this.name), () => this.coats.changed(this.name))
   }
 
   // ---- one stroke
+
+  // stop is said where the stroke that was under way is so no more.
+  stop() {
+    this.stroke = null
+    this.rested?.()
+    this.rest = this.rested = null
+  }
 
   // begin is a new stroke, as STROKE has them (strokes.js) without points.
   begin(stroke) {
     const { strokes, own } = this.at
     this.rests = false
     this.stroke = { ...readStrictly(STROKE, { ...stroke, points: [[0, 0, 0]] }), points: [] }
+    this.rest ??= new Promise((done) => (this.rested = done)) // until the hand is off it
     this.open_ = []
     // The first stroke on a layer without any mask says whether that begins with all of it.
     this.full = strokes.length ? this.at.full : fullAs({ ...own, strokes: [this.stroke] })
@@ -141,7 +149,7 @@ export class Live {
     await this.laying
     await this.pouring
     const { stroke, name, full } = this
-    this.stroke = null
+    this.stop()
     if (!stroke?.points.length) return null
     const { strokes, own, text } = this.at
     const points = thinned(stroke.points, stroke.radius * 0.03)
@@ -161,7 +169,7 @@ export class Live {
     await this.laying
     await this.pouring
     if (!this.stroke) return
-    this.stroke = null
+    this.stop()
     await this.ask('cancel', {})
   }
 
@@ -170,6 +178,7 @@ export class Live {
     if (this.closed) return
     const { coats, name, found, worn, made } = this
     this.closed = true
+    this.stop()
     if (coats.pads.get(name) === this) coats.pads.delete(name)
     if (worn) coats.wear(name, { base: made.key, found, made: worn, live: this })
     coats.make(`${this.id} close`, { key: this.made.key, pad: this.id, does: 'close' }).catch(() => {})
