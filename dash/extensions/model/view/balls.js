@@ -16,6 +16,7 @@ const BALL = 0.25 // m that it is thick
 const SIZE = 88 // px of one, for a dense screen
 const STEP = { shape: 'extrude', path: 'M-0.25 -0.25H0.25V0H0V0.25H-0.25Z', depth: 0.4, bevel: 0.06 } // what a mask is shown on
 const BUMPS = { kind: 'noise', color: '#23272c', color2: '#23272c', scale: 0.12, height: 0.02 } // for one that goes by the relief
+const AT_ONCE = 3 // textures that are made for them at the same time
 const SHOWN = 250 // ms after which those that are there show, while others are still drawn
 
 export class Balls {
@@ -25,6 +26,8 @@ export class Balls {
     this.changed = draw
     this.known = new Map() // key -> { src, on }: an address, or null while it is wanted, and the picture that it was drawn with
     this.queue = []
+    this.unpainted = [] // those whose texture is still to be made: { scene, go }
+    this.painting = 0 // how many of these are being made
     this.showed = 0 // when what was there was shown last
     this.builder = new Builder()
     const { studio } = stage
@@ -64,9 +67,34 @@ export class Balls {
       this.queue[on ? 'unshift' : 'push']({ key, scene, clay, front })
       if (this.queue.length === 1) idle(() => this.work())
     }
-    if (late) this.coats.ready({ ...EMPTY, ...scene() }).then(go)
+    if (late) this.paint(scene, go)
     else go()
     return one?.src ?? null
+  }
+
+  // paint has the texture of one made, and then goes on with it: a few at a time, and none while a hand is at work on a body
+  // or waits for its texture, since the same threads make that.
+  paint(scene, go) {
+    this.unpainted.push({ scene, go })
+    if (this.painting < AT_ONCE) void this.paints()
+  }
+
+  async paints() {
+    this.painting++
+    try {
+      while (this.unpainted.length) {
+        const { ways } = this.stage.studio
+        if (ways?.busy || ways?.waits) {
+          await new Promise((done) => setTimeout(done, 100))
+          continue
+        }
+        const { scene, go } = this.unpainted.shift()
+        await this.coats.ready({ ...EMPTY, ...scene() })
+        go()
+      }
+    } finally {
+      this.painting--
+    }
   }
 
   work() {

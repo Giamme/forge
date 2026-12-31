@@ -85,6 +85,34 @@ describe('a stroke', () => {
     expect(second.points[0]).toEqual(first.points.at(-1))
   })
 
+  it('breaks where it goes over a cut of the flat texture to somewhere else on the body, and is one step all the same', async () => {
+    const { paint, ways, rest, studio } = await textured()
+    const { hand, held } = ways
+    // A square whose left half has the left of the body, and whose right half has what lies further on.
+    const flat = { meet: (x, y) => ({ ...held.meet(x < 400 ? x - 20 : x + 60, y), flat: true, piece: x < 400 ? 0 : 1 }), metre: () => 0.0005, changed: () => {} }
+    studio.flat = flat
+    const sweep = () => {
+      expect(hand.press({ x: 385, y: 300, flat }, {})).toBe(true)
+      for (let x = 385; x <= 415; x += 5) hand.move(x, 300)
+      hand.work()
+    }
+    sweep()
+    hand.release()
+    await hand.ending
+    const { strokes } = paint().layers[0]
+    expect(strokes).toHaveLength(2)
+    const wide = ({ points }) => points.at(-1)[0] - points[0][0]
+    const gap = strokes[1].points[0][0] - strokes[0].points.at(-1)[0]
+    expect(Math.max(...strokes.map(wide))).toBeLessThan(gap)
+    await rest()
+    sweep()
+    hand.release(true) // Escape takes both parts of it
+    await vi.waitFor(() => expect(paint().layers[0].strokes).toHaveLength(2))
+    await rest()
+    await studio.back()
+    expect(paint()).toBeUndefined()
+  })
+
   it('is taken back by Escape while it is under way, and an undo right behind it takes it and not the one before', async () => {
     const { drag, paints, paint, key, ways, studio, rest } = await textured()
     await paints(HERE)

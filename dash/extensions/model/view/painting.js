@@ -23,6 +23,7 @@ const SPREADS = { blur: 0.012, sharpen: 0.005 } // of the length of the body: ho
 export const DRAWS = ['brush', 'erase', ...Object.keys(WORKS)]
 export const GOES_THROUGH = ['brush', 'fill', 'text'] // what a stencil is for
 
+let strokes = 0 // moves of the hand so far
 const APART = 0.25 // of its radius: how far the places of a stroke lie from one another as they are shown
 const THIN = 0.04 // of its radius: how far off the line a place may be that is left out of the file
 const LONG = 256 // places of a stroke that the coat over the mesh can show
@@ -105,7 +106,7 @@ export class Painting {
 
   // meet is what lies under the pointer, on the body or on its flat texture.
   meet(x, y, flat, only = null) {
-    return flat ? flat.meet(x, y) : this.held.meet(x, y, only)
+    return flat ? flat.meet(x, y, this.own.size * 0.75) : this.held.meet(x, y, only)
   }
 
   point(at, flat = null) {
@@ -126,7 +127,7 @@ export class Painting {
 
   // ---- the pointer
 
-  press({ x, y, pressure = 1, flat = null }, event) {
+  press({ x, y, flat = null }, event) {
     const { held, own, studio } = this
     if (event?.altKey) return false
     const there = held.ready(true)
@@ -143,24 +144,52 @@ export class Painting {
       this.ways.change({ from: shortly(hit.at, digitsFor(radius)) })
       return this.ways.says('It takes from there now: drag where it shall be as well'), true
     }
-    const { erases: erase, kind } = this
+    const { last } = this
+    const line = event?.shiftKey && last
+    // With Shift it goes on in a straight line from where the last one ended: on the flat texture that is one across this.
+    const from = line && flat ? this.placed(last, flat) : null
+    if (!this.begin(from ? last : hit, { flat, radius, gesture: `stroke ${++strokes}` })) return true
+    if (from) {
+      const steps = Math.ceil(Math.hypot(x - from[0], y - from[1]) / Math.max(1, own.size * APART))
+      for (let i = 1; i <= steps; i++) this.move(from[0] + ((x - from[0]) * i) / steps, from[1] + ((y - from[1]) * i) / steps)
+      this.work()
+    } else if (line) {
+      this.stroke.points = []
+      this.lay(last)
+      this.lay(hit)
+    }
+    this.stage.update()
+    return true
+  }
+
+  // begin has a stroke start at a place. gesture is what all have in common that one move of the hand makes: they are one step.
+  begin(hit, { flat, radius, gesture, parts = 0 }) {
+    const { erases: erase, kind, own } = this
     const { points: _, ...says } = strokeOf(own, [], radius, erase)
-    const stroke = { hit, flat, radius, digits: digitsFor(radius), look: this.look, kind, says, erase, points: [], sent: 0, goal: null, pad: null, coat: null }
+    const stroke = { hit, last: hit, flat, radius, gesture, parts, digits: digitsFor(radius), look: this.look, kind, says, erase, points: [], sent: 0, goal: null, pad: null, coat: null }
     // While the stroke before is being written down this one only gathers its places: where it goes hangs on that.
     if (!this.ending) {
       try {
         this.aim(stroke)
       } catch (error) {
-        return this.ways.says(error.message), true
+        return this.ways.says(error.message), false
       }
     }
     this.stroke = stroke
-    studio.doc.hand = true
-    // With Shift it goes on in a straight line from where the last one ended.
-    if (event?.shiftKey && this.last) this.lay(this.last, pressure)
-    this.lay(hit, pressure)
-    this.stage.update()
+    this.studio.doc.hand = true
+    this.lay(hit)
     return true
+  }
+
+  // placed is where a place of the body lies in the view of the flat texture, or null.
+  placed(hit, flat) {
+    const at = flat.to(hit.at)
+    return at && flat.spot(at)
+  }
+
+  // leaps says whether the brush has gone over a cut of the flat texture, to somewhere else on the body.
+  leaps({ flat, last, radius }, hit) {
+    return Boolean(flat) && hit.piece !== last.piece && distance(hit.at, last.at) > radius
   }
 
   // aim finds where a stroke goes, and has it show there: on the pad where that is ready, and else as a coat.
@@ -174,9 +203,9 @@ export class Painting {
     this.coats.push(stroke.coat)
   }
 
-  move(x, y, pressure = 1) {
+  move(x, y) {
     if (!this.stroke) return
-    this.queue.push({ x, y, pressure })
+    this.queue.push({ x, y })
     this.stage.wake()
   }
 
@@ -189,12 +218,22 @@ export class Painting {
   }
 
   work() {
-    const { stroke } = this
+    let { stroke } = this
     if (!stroke) return
-    for (const { x, y } of this.queue.splice(0)) {
+    while (this.queue.length) {
+      const { x, y } = this.queue.shift()
       const hit = this.meet(x, y, stroke.flat, stroke.hit.copy)
       if (!hit) continue
-      this.at = hit
+      if (this.leaps(stroke, hit)) {
+        // There another stroke begins: else a line would run over all of the body that lies between.
+        const { flat, radius, gesture, parts } = stroke
+        this.finish(stroke)
+        this.at = hit
+        if (!this.begin(hit, { flat, radius, gesture, parts: parts + 1 })) return
+        ;({ stroke } = this)
+        continue
+      }
+      this.at = stroke.last = hit
       const far = distance(hit.at, stroke.points.at(-1))
       if (far >= stroke.radius * APART) this.lay(hit)
       else stroke.rest = hit
@@ -227,21 +266,26 @@ export class Painting {
   }
 
   release(lost) {
+    if (!lost) this.work()
     const { stroke } = this
     if (!stroke) return
-    this.work()
+    this.queue = []
+    if (!lost) return this.finish(stroke)
+    this.stroke = null
+    stroke.pad?.cancel().then(() => this.stage.wake(), () => {})
+    if (stroke.coat) this.drop(stroke.coat)
+    if (!this.ending) this.studio.doc.hand = false
+    // What the same move of the hand painted before it went over a cut goes with it.
+    if (stroke.parts) this.studio.attempt(() => this.studio.back())
+  }
+
+  // finish has a stroke written down.
+  finish(stroke) {
     const { rest, points, radius, digits } = stroke
-    if (!lost && rest && distance(rest.at, points.at(-1)) > radius * 0.1) points.push(shortly(rest.at, digits))
+    if (rest && distance(rest.at, points.at(-1)) > radius * 0.1) points.push(shortly(rest.at, digits))
     this.send(stroke)
     this.stroke = null
-    this.queue = []
-    if (lost) {
-      stroke.pad?.cancel().then(() => this.stage.wake(), () => {})
-      if (stroke.coat) this.drop(stroke.coat)
-      if (!this.ending) this.studio.doc.hand = false
-      return
-    }
-    this.last = this.at ?? stroke.hit
+    this.last = stroke.last
     if (!this.ending && !stroke.pad) return void this.write(stroke)
     // One after the other: where the next one goes hangs on what this one leaves.
     const ending = (this.ending ?? Promise.resolve()).then(() => this.end(stroke)).finally(() => {
@@ -271,14 +315,16 @@ export class Painting {
   }
 
   // write makes a step of it.
-  write({ goal, points, radius, erase, look, says, coat }, done = null) {
+  write({ goal, points, radius, erase, look, says, coat, gesture }, done = null) {
     const { studio, held, works } = this
     studio.doc.hand = false
     studio.attempt(() => {
       try {
         const title = `${erase ? 'Rub out' : 'Paint'} on ${goal.mask ? `the mask of ${works.called}` : held.name}`
-        if (done) works.wrote(goal, done.write, title)
-        else works.stroke(goal, look, { points: thinned(points, radius * THIN), ...says }, title)
+        works.as(gesture, () => {
+          if (done) works.wrote(goal, done.write, title)
+          else works.stroke(goal, look, { points: thinned(points, radius * THIN), ...says }, title)
+        })
       } catch (error) {
         if (coat) this.drop(coat)
         throw error
@@ -411,7 +457,9 @@ export class Painting {
     const middle = flat.to(at.at)
     const spot = middle && flat.spot(middle)
     const source = this.source && flat.to(this.source)
-    return svg`${cross(source && flat.spot(source))}${flat.line(ring, { closed: true })}${spot ? svg`<circle class="paint-dot" cx=${spot[0]} cy=${spot[1]} r="4" style=${this.dot}/>` : nothing}`
+    // The line that Shift would draw from the last place goes straight across here.
+    const from = DRAWS.includes(own.tool) && !this.stroke && this.ways.keys.shift && this.last ? this.placed(this.last, flat) : null
+    return svg`${from && spot ? svg`<path class="ring from" d=${`M${from.join(' ')}L${spot.join(' ')}`}/>` : nothing}${cross(source && flat.spot(source))}${flat.line(ring, { closed: true })}${spot ? svg`<circle class="paint-dot" cx=${spot[0]} cy=${spot[1]} r="4" style=${this.dot}/>` : nothing}`
   }
 }
 

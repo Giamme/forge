@@ -26,6 +26,7 @@ export class Texturing {
     this.masks = false // whether the brush goes on the mask of what is picked
     this.folded = new Set() // the ids of groups and materials that are closed
     this.of = null // the body whose places these are
+    this.join = null // what is one step with what comes under the same name
   }
 
   get held() {
@@ -120,6 +121,19 @@ export class Texturing {
 
   // ---- changing it
 
+  // as has all that work writes be one step with what was written under the same name just before.
+  as(join, work) {
+    const { doc } = this.studio
+    // However long the hand took for this part of it.
+    if (doc.last?.join === join) doc.last.when = Date.now()
+    this.join = join
+    try {
+      return work()
+    } finally {
+      this.join = null
+    }
+  }
+
   // write makes another list of one stack: work(list) gives { layers, paths }, and what lies at those paths is picked then.
   // names says which layers are called otherwise from then on.
   write(look, title, work, { live = false, masks = this.masks, names } = {}) {
@@ -128,7 +142,7 @@ export class Texturing {
     studio.edit(title, (scene) => {
       done = work(this.listIn(scene, look))
       return this.withList(scene, look, done.layers, names)
-    }, { live })
+    }, { live, join: this.join })
     if (!live && done.paths) this.pick(done.paths.map((path) => ({ look, path })), { masks })
     return done
   }
@@ -302,7 +316,7 @@ export class Texturing {
 
   // wrote makes a step of a stroke that its pad writes down (paint/live.js): write gives the scene with it.
   wrote({ look, path, mask }, write, title) {
-    this.studio.edit(title, write)
+    this.studio.edit(title, write, { join: this.join })
     this.pick([{ look, path }], { masks: mask })
   }
 
@@ -366,7 +380,7 @@ export class Texturing {
       const masks = mask ? (i < 0 ? [...was, mask] : was.with(i, mask)) : was.toSpliced(i, 1)
       const { masks: _, ...rest } = paint ?? {}
       return change(next, name, { paint: masks.length ? { ...rest, masks } : rest.layers ? rest : null })
-    })
+    }, { join: this.join })
   }
 
   has(place) {

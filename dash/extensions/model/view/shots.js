@@ -46,9 +46,9 @@ export class Shots {
     while (queue.size) {
       const { doc, ways, coats } = studio
       if (!doc || !ways.held) break
-      if (ways.busy) {
+      if (ways.busy || ways.waits) {
         // While a hand paints the thread beside the page is for that.
-        await new Promise((go) => setTimeout(go, 300))
+        await new Promise((go) => setTimeout(go, 100))
         continue
       }
       const [key, { place, mask }] = queue.entries().next().value

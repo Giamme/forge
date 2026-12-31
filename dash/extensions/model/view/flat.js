@@ -135,9 +135,13 @@ export class Flat {
 
   // ---- what lies under the pointer
 
-  // meet is the place of the body under a place of this view, as Held.meet tells one: null beside the pieces.
-  meet(px, py) {
-    const found = this.flat?.at(...this.placeAt(px, py))
+  // meet is the place of the body under a place of this view, as Held.meet tells one. Between two pieces it is the nearest
+  // one that the brush reaches from there; null is where there is none.
+  meet(px, py, reach = 0) {
+    let found = this.flat?.at(...this.placeAt(px, py))
+    for (let far = Math.min(3, reach); this.flat && !found && far > 0 && far <= reach; far += Math.max(2, reach / 8)) {
+      for (let i = 0; i < 12 && !found; i++) found = this.flat.at(...this.placeAt(px + Math.cos((i / 6) * Math.PI) * far, py + Math.sin((i / 6) * Math.PI) * far))
+    }
     const [copy] = found ? this.ways.held.copies() : []
     return copy ? { ...found, copy, flat: true } : null
   }
@@ -157,7 +161,7 @@ export class Flat {
   }
 
   // lay finds out how a body lies here. It takes a moment for a large one, so it goes in steps while nothing else is to be
-  // done; one that lies as the one before did, as after each stroke, has it at once.
+  // done; one that lies as the one before did, as after each stroke, has it at once, or as soon as that is found out.
   lay(made) {
     const { mesh } = made
     if (this.mesh === mesh) return
@@ -165,6 +169,7 @@ export class Flat {
     this.mesh = mesh
     if (same) return
     this.flat = this.path = null
+    const work = (this.work = {})
     let flat
     const steps = [
       () => (flat = flatOf(made)),
@@ -174,7 +179,7 @@ export class Flat {
       () => (this.flat = flat),
     ]
     const go = () => {
-      if (this.mesh !== mesh || !steps.length) return
+      if (this.work !== work || !steps.length) return
       steps.shift()()
       this.wake()
       idle(go)

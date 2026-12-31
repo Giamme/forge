@@ -49,6 +49,12 @@ export class Ways {
     return Boolean(this.hand?.stroke || this.hand?.ending)
   }
 
+  // waits says whether a hand is over a body whose texture is just being made ready to paint on.
+  get waits() {
+    const { now = null } = this.hand?.pads ?? {}
+    return Boolean(now && !now.pad)
+  }
+
   // set is how a person has the tools of each way; the page keeps it.
   get set() {
     const { studio } = this
