@@ -154,6 +154,13 @@ export function grainAt(state, place) {
   return hit ? hit.corners.reduce((sum, i) => sum + state.edgeNear(i), 0) / 3 : 0
 }
 
+// deepOf is how far a stroke goes into the body at the most: 0 for one that goes out, or that has no height.
+export function deepOf({ brush, height, strength = 1, radius }) {
+  if (!BRUSHES[brush].high) return 0
+  const far = height ?? strength * BRUSHES[brush].usual * Math.max(...[radius].flat())
+  return Math.max(0, brush === 'crease' ? far : -far)
+}
+
 // stroke does one that is written down. form true moves points and makes no others.
 export function stroke(state, said, options = {}) {
   const live = new Live(state, said, options)
@@ -221,6 +228,7 @@ class Live {
     this.path = [] // where a hand has been, with how wide the brush was there
     this.least = null // the place that came nearest to the surface of those that missed it
     this.last = null
+    this.faced = [] // where the surface looked where the brush was last, on each side of a mirror
     const { layers, count } = state
     const add = (name, wide, data = new Float64Array(count * wide)) => layers.set(name, { wide, data })
     const { riding } = this
@@ -392,7 +400,7 @@ class Live {
     this.met = []
     signs.forEach((sign, g) => {
       const own = place.map((n, k) => n * sign[k])
-      const hit = state.nearest(own)
+      const hit = this.nearestTo(own, r, g)
       if (!hit || hit.far > r) {
         if (hit && (!this.least || hit.far < this.least.far)) this.least = { far: hit.far, place: own, near: hit.at, r }
         return
@@ -406,9 +414,23 @@ class Live {
       this.met[g] = at
       // In the middle both sides are one place, unless they go different ways from there.
       if (!this.way && !this.own.moves && out.some((one) => Math.hypot(...one.at.map((n, k) => n - at[k])) < r * 1e-6)) return
-      out.push({ at, from: before?.[g] ?? at, near: this.nearOf(hit.corners, at), sign, parts: hit.parts, corners: hit.corners })
+      this.faced[g] = hit.look
+      out.push({ at, from: before?.[g] ?? at, near: this.nearOf(hit.corners, at), sign, parts: hit.parts, corners: hit.corners, look: hit.look })
     })
     return out
+  }
+
+  // nearestTo is the place of the surface that a place of the brush means on one side of a mirror. A mesh that was made finer goes round
+  // where it was cut off straight, and a wall that is thinner than that has its inner side come to lie where the outer one was: the
+  // stroke stays on the side where it is.
+  nearestTo(place, r, g) {
+    const { state } = this
+    const seen = (hit) => hit && Object.assign(hit, { look: unit(state.areaOf(hit.face, state.ground)) })
+    const hit = seen(state.nearest(place))
+    const look = this.anew && this.faced[g]
+    if (!hit || !look || hit.look[0] * look[0] + hit.look[1] * look[1] + hit.look[2] * look[2] > 0) return hit
+    const same = seen(state.nearest(place, look))
+    return same && same.far < r ? same : hit
   }
 
   // nearOf is which of some points is nearest to a place.
@@ -500,7 +522,7 @@ class Live {
   // again finds the points nearest to where the brush is anew: they may be other ones now.
   again(hits) {
     for (const hit of hits) {
-      const { corners, parts } = this.state.nearest(hit.at)
+      const { corners, parts } = this.state.nearest(hit.at, hit.look ?? null) ?? this.state.nearest(hit.at)
       Object.assign(hit, { corners, parts, near: this.nearOf(corners, hit.at) })
     }
   }
@@ -706,7 +728,7 @@ class Live {
           if (!this.least || near.far < this.least.far) this.least = { far: near.far, place: one.line[hits.indexOf(near)], near: near.at, r }
           continue
         }
-        one.hit = { at: near.on, near: this.nearOf(near.corners, near.on), corners: near.corners }
+        one.hit = { at: near.on, near: this.nearOf(near.corners, near.on), corners: near.corners, look: unit(state.areaOf(near.face, state.ground)) }
         if (own.holds === 'by') one.line = one === first ? hits.map(({ on }) => on) : first.line.map((at) => at.map((n, k) => n * one.sign[k]))
         else if (this.riding) one.line = one.line.map((at, i) => at.map((n, k) => n + hits[i].on[k] - hits[i].at[k]))
         one.far = lineOf(...(one.line.length === 1 ? [one.line[0], one.line[0]] : one.line))

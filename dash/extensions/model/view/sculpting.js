@@ -3,7 +3,7 @@
 // change of the object, as one step: a readable one, of a few places, which gives the same body to the last bit.
 import { html, nothing, svg } from '../~kit/html.js'
 import { change } from '../doc/edit.js'
-import { BRUSHES, HOLDS, KEEPERS, close, dab, goOn, grainAt, mostKept, start } from '../geo/brush.js'
+import { BRUSHES, HOLDS, KEEPERS, close, dab, deepOf, goOn, grainAt, mostKept, start } from '../geo/brush.js'
 import { LARGEST } from '../geo/limits.js'
 import { blankSay, reliefOf } from '../geo/picture.js'
 import { formOf } from '../geo/riding.js'
@@ -588,6 +588,8 @@ class Printing {
   }
 }
 
+const radiusOf = ({ radius }) => Math.max(...[radius].flat())
+
 // Stroke is a brush that is down.
 class Stroke {
   constructor(sculpting, hit, radius, said) {
@@ -606,6 +608,8 @@ class Stroke {
     const { worked } = state
     const stroke = start(state, said, { form: held.form !== null, pictures: said.file ? { [said.file]: this.sculpting.picture } : null, later: true })
     held.touch.hold()
+    // How thick the body is there, for a stroke that goes into it.
+    this.thick = deepOf(said) > 0 ? (held.touch.meet(sub(hit.at, mul(hit.looks, radiusOf(said) * 1e-3)), mul(hit.looks, -1))?.far ?? Infinity) : Infinity
     held.begin(stroke, worked)
     this.stroke = stroke
     const at = shortly(hit.at, this.digits)
@@ -700,6 +704,7 @@ class Stroke {
     }
     const { stroke: record, full } = held.end()
     if (full) sculpting.ways.says(FULL)
+    else if (deepOf(record) >= this.thick) sculpting.ways.says(`It goes deeper than the wall, which is ${Number((this.thick * this.copy.size).toPrecision(2))} m thick there, and comes out on the other side`)
     sculpting.write(`${LABELS[record.brush]} on ${held.name}`, [record])
     held.kept()
     return true
