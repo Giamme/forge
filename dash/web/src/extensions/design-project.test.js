@@ -2,9 +2,10 @@
 // are as people have them: Tailwind 4, shadcn's variables with Tailwind 3, Sass, several apps in one, and one with nothing.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { Board, SYSTEM } from '../../../internal/extensions/builtin/design/doc/board.js'
-import { beginWith, besides, fontsFor, fromProject, inOrder, lookAgain, lookIn, lookOf } from '../../../internal/extensions/builtin/design/doc/project.js'
+import { begin, beginWith, besides, fontsFor, fromProject, inOrder, lookAgain, lookIn, lookOf } from '../../../internal/extensions/builtin/design/doc/project.js'
+import { newBoard } from '../../../internal/extensions/builtin/design/doc/begin.js'
 import { readCss, resolve, tokensOf } from '../../../internal/extensions/builtin/design/doc/tokens.js'
-import { fakeBridge } from './fake-bridge.js'
+import { fakeBridge, serveFiles } from './fake-bridge.js'
 
 const TAILWIND = {
   'src/app.css': `@import "tailwindcss";
@@ -64,7 +65,7 @@ export default config
 }
 const SASS = {
   'src/styles/main.scss': "@use 'abstracts/variables' as *;\n@import 'components/card';\nbody { color: $ink; font-family: $font-body; }\n",
-  'src/styles/abstracts/_variables.scss': '$ink: #222831;\n$teal: #00adb5 !default;\n$paper: #eeeeee;\n$font-body: "Lora", Georgia, serif;\n$space: (small: 8px, large: 24px);\n$dark-teal: darken($teal, 10%);\n',
+  'src/styles/abstracts/_variables.scss': '$ink: #222831;\n$teal: #00adb5 !default;\n$paper: #eeeeee;\n$font-body: "Lora", Georgia, serif;\n$space: (small: 8px, large: 24px);\n$dark-teal: darken($teal, 10%);\n$alert: map-get($all, alert);\n',
   'src/styles/components/_card.scss': '$card-pad: 12px;\n.card { padding: $card-pad; color: $ink; border-color: $teal }\n.card b { color: $teal }\n.card i { color: $ink }\n',
 }
 const project = (files, more) => fakeBridge(files, { rooted: true, ...more })
@@ -82,7 +83,7 @@ describe('what is found', () => {
     expect(await looked(SHADCN)).toEqual([['app/globals.css', 5, true], ['tailwind.config.ts', 2, true]])
   })
   it('is the variables of Sass before those of one part, whatever takes them in', async () => {
-    expect(await looked(SASS)).toEqual([['src/styles/abstracts/_variables.scss', 6, true], ['src/styles/components/_card.scss', 1, false]])
+    expect(await looked(SASS)).toEqual([['src/styles/abstracts/_variables.scss', 7, true], ['src/styles/components/_card.scss', 1, false]])
   })
   it('is nothing in a project that says none, or whose files are something else', async () => {
     expect(await looked(NONE)).toEqual([])
@@ -158,13 +159,31 @@ describe('a board that begins with it', () => {
   it('has the variables of Sass as tokens', async () => {
     const { tokens, look, text } = await begun(SASS)
     expect(text).toMatch(/body \{[^}]*color: var\(--ink\);/)
-    expect(Object.fromEntries(tokens.list.map(({ name, kind }) => [name, kind]))).toEqual({ '--ink': 'color', '--teal': 'color', '--paper': 'color', '--font-body': 'font', '--space-small': 'space', '--space-large': 'space' })
-    expect(look.problems).toEqual([{ where: '$dark-teal', text: 'is darken($teal, 10%), which only Sass can count' }])
+    expect(Object.fromEntries(tokens.list.map(({ name, kind }) => [name, kind]))).toEqual({ '--ink': 'color', '--teal': 'color', '--dark-teal': 'color', '--paper': 'color', '--font-body': 'font', '--space-small': 'space', '--space-large': 'space' })
+    expect(look.problems).toEqual([{ where: '$alert', text: 'is map-get($all, alert), which only Sass can count' }])
   })
   it('has a typeface by the names of its files where no sheet says which they are', async () => {
     const { bridge } = project({ 'a.css': ':root { --font-sans: "Geist Sans", sans-serif; --font-mono: Menlo, monospace }', 'app/fonts/GeistSans-Regular.woff2': '1', 'app/fonts/GeistSans-Regular.ttf': '1', 'app/fonts/GeistSans-Bold.woff2': '2', 'app/fonts/Other.woff2': '3' })
     const faces = await fontsFor(bridge, await lookOf(bridge, ['a.css']))
     expect(faces.map(({ family, path, weight }) => [family, path, weight])).toEqual([['Geist Sans', 'assets/GeistSans-Bold.woff2', '700'], ['Geist Sans', 'assets/GeistSans-Regular.woff2', '400']])
+  })
+  it('has it as its first step: taken back, it has the set that every new board has, and no look to follow', async () => {
+    serveFiles()
+    const made = project(TAILWIND)
+    const { bridge } = made
+    const name = await newBoard(bridge, { title: 'Checkout', system: false })
+    const old = made.text(`design/boards/${name}/tokens.css`)
+    await begin(bridge, name, await beginWith(bridge, (await lookIn(bridge)).filter(({ take }) => take), async ({ path }) => TAILWIND[path]))
+    const board = await Board.open(bridge, name)
+    expect(board.text('tokens.css')).toContain('--color-brand: oklch(0.62 0.17 250);')
+    expect(made.has(`design/boards/${name}/assets/figtree-var.woff2`)).toBe(true)
+    expect(board.steps.list.map(({ title }) => title)).toEqual(['Begin with the look of src/theme.css'])
+    expect(await lookAgain(bridge, board)).toMatchObject({ rows: [], files: ['src/theme.css'] })
+    await board.undo()
+    expect([board.text('tokens.css') === old, made.has(`design/boards/${name}/assets/figtree-var.woff2`)]).toEqual([true, false])
+    expect(await lookAgain(bridge, board)).toBeNull()
+    await board.redo()
+    expect(await lookAgain(bridge, board)).toMatchObject({ rows: [] })
   })
   it('keeps two files of one name apart, and leaves out one that does not load', async () => {
     const face = (family, from) => `@font-face { font-family: "${family}"; src: url(./${from}/Regular.woff2) }\n`
@@ -181,11 +200,7 @@ describe('a board that begins with it', () => {
 describe('a board that is there', () => {
   const PAGE = '<!doctype html><html><head><link rel="stylesheet" href="../tokens.css" /></head><body><p style="color: hsl(var(--primary)); padding: var(--radius)">a</p></body></html>'
   let it2
-  const open = async (name = 'shop') => {
-    const board = new Board(it2.bridge, name)
-    await board.load()
-    return board
-  }
+  const open = (name = 'shop') => Board.open(it2.bridge, name)
   const setUp = (files, tokens = ':root {\n}\n', data = {}) => {
     it2 = project({
       ...files,
@@ -225,6 +240,10 @@ describe('a board that is there', () => {
     expect(['--radius', '--radius-lg', '--background', '--primary'].map((name) => say(name, board))).toEqual([null, '0.5rem', '40 20% 98%', '10 80% 50%'])
     expect(board.text('frames/home.html')).toContain('padding: 0.5rem')
     expect(board.steps.list.at(-1).title).toBe('Follow the tokens of 2 files')
+    // Taken back, all of it is news again.
+    await board.undo()
+    expect((await lookAgain(it2.bridge, board)).rows).toHaveLength(5)
+    await board.redo()
     // What was left comes up again, and nothing else.
     expect((await lookAgain(it2.bridge, board)).rows.map(({ token }) => token.name)).toEqual(['--primary'])
   })
