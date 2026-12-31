@@ -2,10 +2,10 @@
 import { cut } from '../body.js'
 import { fewer } from '../fewer.js'
 import { finer, quads } from '../finer.js'
+import { LARGEST } from '../limits.js'
 import { remeshed } from '../remesh.js'
 import { facesOf } from '../select.js'
 
-const LARGEST = 250_000 // faces: the same as change.js has it
 const LEAST = 5000 // faces of a remesh when nothing is said
 
 export const REMESH = {

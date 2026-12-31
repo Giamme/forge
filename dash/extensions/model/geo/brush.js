@@ -32,6 +32,7 @@
 // from there. What a point gets of several places of the brush is weighed by how near they came: see `Live`.
 import { filled, readStrictly } from '../doc/fields.js'
 import { fit } from './fit.js'
+import { LARGEST } from './limits.js'
 import { PATTERNS, patternOf } from './pattern.js'
 import { through } from './path.js'
 import { FRESH, fade, pointsOf, wayOf } from './select.js'
@@ -39,7 +40,6 @@ import { Surface } from './surface.js'
 import { spin, turnAbout, turnBetween, turnOf } from './vec.js'
 
 const AXES = ['x', 'y', 'z']
-const LARGEST = 250_000 // faces: the same as change.js has it
 const STEP = 0.22 // of its radius: how far a brush goes from one place where it works to the next
 const SMOOTHEST = 40 // times that a smoothing goes over its points at the most
 const ROUND = 80 // degrees: after a stroke what turns by less is smooth

@@ -4,6 +4,7 @@
 // context.others has the bodies that it names. One that takes long says `heavy`, and is done beside the page (make.js);
 // one of many small steps may say steps(change), a list of changes that come to the same, so that one more step is not
 // all of them again.
+import { LARGEST } from './limits.js'
 import { CREASE, areaVector, pointOf, refine, slice, subdivide } from './body.js'
 import { DEFORM } from './ops/deform.js'
 import { EDITS } from './ops/edit.js'
@@ -81,7 +82,7 @@ export const GROUPS = {
   unwrap: 'A place for pictures and paint',
 }
 
-export const LARGEST = 250_000 // faces
+export { LARGEST }
 
 // changed is a body after a list of changes, each with all its fields.
 export const changed = (of, changes, context = {}) => changes.reduce((out, change) => step(out, change, context), of)

@@ -1,4 +1,5 @@
 // deform.js: bends a body as a whole: by a lattice, along a line, onto another body.
+import { LARGEST } from '../limits.js'
 import { CREASE, areaOf, areaVector, closed, finish, pointOf, slice, volumeOf } from '../body.js'
 import { faired } from '../brush.js'
 import { drape, solidsOf } from '../cloth.js'
@@ -9,7 +10,6 @@ import { pointsOf, wayOf } from '../select.js'
 import { Surface } from '../surface.js'
 import { RAD, add, boxCentre, boxOf, boxSize, dot, length, mix, mul, spin, sub, times, turnBetween, turnOf, unit } from '../vec.js'
 
-const LARGEST = 250_000 // faces: the same as change.js has it
 const AXES = ['x', 'y', 'z']
 const WORDS = { left: [0, 0], right: [0, 1], bottom: [1, 0], top: [1, 1], back: [2, 0], front: [2, 1] }
 
