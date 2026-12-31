@@ -4,6 +4,7 @@ import { change } from '../doc/edit.js'
 import { find, kindOf, walk } from '../doc/scene.js'
 import { netOf } from '../geo/net.js'
 import { choiceFor, groupsOf, turnedInto } from './choosing.js'
+import { strokesIn } from './painting.js'
 import { LABELS, MASK } from './sculpting.js'
 import { WAYS } from './ways.js'
 
@@ -49,6 +50,24 @@ function soften(s) {
   const { held, hand } = s.ways
   const soft = Number(hand.radius({ place: s.ways.middle(), copy: held.copies()[0] }).toPrecision(2))
   mark(s, 'Soften the mask', { select: { mark: MASK, soft }, how: 'only' })
+}
+
+// ---- paint
+
+// lessPaint is the paint of an object without what was painted last: a stroke of the uppermost layer, or all of that.
+export function lessPaint({ layers, ...paint }) {
+  const strokes = strokesIn(layers.at(-1))
+  const rest = layers.slice(0, -1)
+  if (strokes?.length > 1) {
+    const { mask: _, ...look } = layers.at(-1)
+    const left = strokes.slice(0, -1).map((one, n) => ({ by: 'stroke', ...one, ...(n ? { how: 'plus' } : {}) }))
+    return { ...paint, layers: [...rest, { ...look, mask: left }] }
+  }
+  return rest.length ? { ...paint, layers: rest } : null
+}
+function unpaint(s) {
+  const { held } = s.ways
+  s.edit(`Less paint on ${held.name}`, (scene) => change(scene, held.name, { paint: lessPaint(held.object.paint) }))
 }
 
 // ---- for a mesh
@@ -156,9 +175,9 @@ const nextBrush = (by) => (s) => s.ways.change({ brush: brushes[(brushes.indexOf
 
 export const WAY_COMMANDS = [
   { id: 'way-objects', title: 'Back to objects', icon: 'box', keys: 'Escape', when: (s) => s.ways.on, run: go('objects') },
-  { id: 'wider', title: 'Wider brush', icon: 'maximize-2', keys: ']', when: inWay('sculpt'), run: widen(WIDER) },
-  { id: 'narrower', title: 'Narrower brush', icon: 'minimize-2', keys: '[', when: inWay('sculpt'), run: widen(1 / WIDER) },
-  { id: 'mirrored', title: 'The same on the other side', icon: 'mirrored', keys: 'X', check: (s) => own(s).mirror.includes('x'), when: inWay('sculpt'), run: mirrored },
+  { id: 'wider', title: 'Wider brush', icon: 'maximize-2', keys: ']', when: inWay('sculpt', 'paint'), run: widen(WIDER) },
+  { id: 'narrower', title: 'Narrower brush', icon: 'minimize-2', keys: '[', when: inWay('sculpt', 'paint'), run: widen(1 / WIDER) },
+  { id: 'mirrored', title: 'The same on the other side', icon: 'mirrored', keys: 'X', check: (s) => own(s).mirror.includes('x'), when: inWay('sculpt', 'paint'), run: mirrored },
   { id: 'less', title: 'The other way round', icon: 'flip-vertical', keys: 'D', check: (s) => own(s).less, when: inWay('sculpt'), run: (s) => s.ways.change({ less: !own(s).less }) },
   { id: 'brush-next', title: 'The next brush', keys: '.', when: inWay('sculpt'), run: nextBrush(1) },
   { id: 'brush-before', title: 'The brush before', keys: ',', when: inWay('sculpt'), run: nextBrush(-1) },
@@ -196,6 +215,11 @@ export const WAY_COMMANDS = [
   { id: 'dress', title: 'Material on these faces', icon: 'palette', menu: true, when: isKind('faces'), run: dressing },
   { id: 'name', title: 'Name what is picked', icon: 'tag', keys: 'F2', when: cutting, run: naming },
   { id: 'mask-picked', title: 'Mask what is picked', icon: 'brush-mask', when: cutting, run: does('Mask', 'mark', () => ({}), 'same') },
+  { id: 'paint-brush', title: 'Paint with a brush', icon: 'paintbrush', keys: 'B', check: (s) => own(s).tool === 'brush', when: inWay('paint'), run: (s) => s.ways.change({ tool: 'brush' }) },
+  { id: 'paint-fill', title: 'Fill a part', icon: 'paint-bucket', keys: 'Shift F', check: (s) => own(s).tool === 'fill', when: inWay('paint'), run: (s) => s.ways.change({ tool: 'fill' }) },
+  { id: 'paint-decal', title: 'Press a picture on', icon: 'image', keys: 'Shift P', check: (s) => own(s).tool === 'decal', when: inWay('paint'), run: (s) => s.ways.change({ tool: 'decal' }) },
+  { id: 'paint-text', title: 'Press words on', icon: 'type', keys: 'T', check: (s) => own(s).tool === 'text', when: inWay('paint'), run: (s) => s.ways.change({ tool: 'text' }) },
+  { id: 'unpaint', title: 'Take the last paint away', icon: 'eraser', when: (s) => inWay('paint')(s) && Boolean(s.ways.held.object?.paint), run: unpaint },
   { id: 'refine', title: 'Finer mesh for this brush', icon: 'grid-3x3', keys: 'Shift R', when: (s) => inWay('sculpt')(s) && s.ways.held?.form === null, run: (s) => s.ways.hand.refine() },
 ]
 export const wayCommand = (id) => WAY_COMMANDS.find((one) => one.id === id)

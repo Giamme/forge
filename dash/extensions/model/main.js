@@ -140,7 +140,14 @@ const fresh = pressOnce(async (id) => {
 })
 
 // What a person hands over comes into the open model, or each file becomes a model of its own.
-const into = (list, spot) => files.bring(studio, list, spot)
+let landed = null // where in the view something was let go of last
+const into = async (list, spot) => {
+  const { hand, way } = studio.ways
+  if (way !== 'paint' || !landed || !/\.(png|jpe?g|webp)$/i.test(list[0]?.path ?? '')) return files.bring(studio, list, spot)
+  const at = landed
+  const file = await files.pictureFor(studio, list)
+  return hand === studio.ways.hand ? hand.land(at, file) : undefined
+}
 const alone = (list) => files.dropped(studio, list)
 // What is let go of over a model comes into it, and elsewhere, also over what only shows, it stands alone.
 const inModel = () => !!studio.doc && !studio.doc.fixed
@@ -386,6 +393,7 @@ document.addEventListener('drop', (event) => {
   if (!carries(event) || event.defaultPrevented) return
   event.preventDefault()
   const spot = lands(event)
+  landed = stage.el.contains(event.target) ? stage.hands.place(event) : null
   if (takes()) takeIn(carried(event.dataTransfer), inModel() ? into : alone, spot)
 })
 

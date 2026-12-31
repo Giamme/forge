@@ -6,6 +6,7 @@ import { find, kindOf } from '../doc/scene.js'
 import { fitting } from './eye.js'
 import { Held } from './held.js'
 import { Meshing, USUAL as MESH } from './meshing.js'
+import { Painting, USUAL as PAINT } from './painting.js'
 import { Sculpting, USUAL as BRUSH } from './sculpting.js'
 import './way-signs.js'
 
@@ -13,9 +14,10 @@ export const WAYS = {
   objects: { title: 'Objects', icon: 'box', keys: 'Escape', about: 'Work on whole objects' },
   mesh: { title: 'Mesh', icon: 'shape-mesh', keys: 'Tab', about: 'Work on its points, edges and faces' },
   sculpt: { title: 'Sculpt', icon: 'way-sculpt', keys: 'C', about: 'Shape it with brushes' },
+  paint: { title: 'Paint', icon: 'paintbrush', keys: 'P', about: 'Paint on it' },
 }
-const HANDS = { mesh: Meshing, sculpt: Sculpting }
-const USUAL = { mesh: MESH, sculpt: BRUSH }
+const HANDS = { mesh: Meshing, sculpt: Sculpting, paint: Painting }
+const USUAL = { mesh: MESH, sculpt: BRUSH, paint: PAINT }
 
 export class Ways {
   constructor(studio) {
@@ -26,6 +28,7 @@ export class Ways {
     this.keys = { shift: false, ctrl: false, alt: false } // what is held down
     this.penned = false // whether a pen was here: then fingers only turn the view
     this.told = null // what the last press could not do, in words
+    this.chosen = null // the faces that were picked in Mesh last, for paint: { name, key, choice, many }
     for (const type of ['keydown', 'keyup']) window.addEventListener(type, (event) => this.modified(event), true)
     window.addEventListener('blur', () => this.modified({}))
   }
@@ -137,12 +140,15 @@ export class Ways {
 
   // before is told that the view is about to show another scene, after that it does, and work that a picture comes.
   before(world) {
-    if (this.held?.object) this.held.before(world)
-    else world.holds = null
+    if (!this.held?.object) return void (world.holds = null)
+    this.hand?.settle?.()
+    this.held.before(world)
   }
 
   after(world) {
-    if (this.held?.object) this.held.after(world)
+    if (!this.held?.object) return
+    this.held.after(world)
+    this.hand?.after?.((world.nodes.get(this.held.name) ?? []).flatMap(({ mesh }) => (mesh ? [mesh] : [])))
   }
 
   work() {

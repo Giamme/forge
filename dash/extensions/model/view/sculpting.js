@@ -275,6 +275,7 @@ class Stroke {
     // A pen that is pressed less has a narrower brush, which also goes less deep.
     const radius = pressure === 1 ? this.radius : tidied(this.radius * (0.35 + 0.65 * clamp(pressure, 0, 1)))
     this.last = at
+    this.rest = null
     this.done.push(dab(this.stroke, { at, radius }))
   }
 

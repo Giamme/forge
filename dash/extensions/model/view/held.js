@@ -157,7 +157,7 @@ export class Held {
     for (let i = 0; i < many; i++) {
       const a = (i / many) * 2 * Math.PI
       const place = add(at, add(mul(u, Math.cos(a) * radius), mul(v, Math.sin(a) * radius)))
-      const near = this.touch.near(place, radius * 0.8)
+      const near = this.touch.near(place, radius * 1.01)
       const spot = this.stage.spot(moved(copy.matrix, near ? near.at : place))
       if (spot) out.push(spot)
     }
@@ -212,6 +212,11 @@ export class Held {
   before(world) {
     world.holds = null
     this.ready()
+    // While paint waits for its texture, the one before it stays, with the new paint over it.
+    if (!this.live && this.keeps && this.was) {
+      if (!this.painted()) world.holds = { name: this.name, made: this.was }
+      return
+    }
     if (!this.live || this.studio.doc.over) return
     if (!this.stroke) {
       const { made, key } = this.now()
@@ -232,6 +237,23 @@ export class Held {
     const shown = this.shown()
     if (shown !== made && shown.key === made.key && world.mode === 'material' && !this.studio.coats.wrongs.get(this.name)) return false
     return !this.veiled || this.dirty || shown !== this.made
+  }
+
+  // painted says whether the texture of what is painted now is there, in its full size, or cannot be.
+  painted() {
+    const { builder, doc, coats } = this.studio
+    const { object } = this
+    const made = builder.of(object, doc.scene)
+    if (made.waiting) return false
+    if (coats.of(object, made, this.over, doc.scene) === made) return true
+    const plan = coats.plan(object, made, this.over, doc.scene)
+    return !plan || coats.known.has(plan.key)
+  }
+
+  // paints is told that paint is about to be put on: what the view shows until then stays until it is there.
+  paints(on) {
+    if (on && !this.keeps) this.was = this.shown()
+    this.keeps = on
   }
 
   // after is told that it does: the copies have the mesh from here. Lines over it would be those of before.

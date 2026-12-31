@@ -165,7 +165,10 @@ export class Meshing {
   }
 
   leave() {
+    const { of, kind, picked, held } = this
     this.stage.hands.box = null
+    // Who goes on to paint may fill what they had picked.
+    this.ways.chosen = of && picked.size && kind === 'faces' ? { name: held.name, key: this.key, choice: choiceFor(of, kind, picked, this.hints), many: picked.size } : null
     for (const one of this.group.children.slice()) freed(one)
     this.group.removeFromParent()
     this.held?.unmove?.()

@@ -125,6 +125,17 @@ async function kept(studio, doc, path, bytes) {
   return to
 }
 
+// pictureFor keeps a picture that came from outside beside the open model, and answers where: somebody lets go of it over
+// a body that they paint.
+export async function pictureFor(studio, files) {
+  studio.must()
+  const [{ path, read }] = await arrived(studio, files)
+  if (!isPicture(path)) throw new Error(`${baseOf(path)} is no picture: it takes .png, .jpg and .webp`)
+  const to = await kept(studio, studio.doc, path, await read())
+  studio.images = [...new Set([...(studio.images ?? []), to])]
+  return to
+}
+
 // fileIn puts a 3D file of the project into the open model, in one piece.
 export async function fileIn(studio, path, { doc = studio.doc, name = titleOf(path), ...how } = {}) {
   // One that is no size for a thing gets one that fits.

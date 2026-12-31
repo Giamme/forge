@@ -136,6 +136,15 @@
 .strip-tools fd-number {
   width: 116px;
 }
+.strip-tools fd-color {
+  width: 128px;
+}
+.strip-tools fd-select {
+  width: 190px;
+}
+.strip-tools .fd-input {
+  width: 170px;
+}
 .strip-tools .many {
   padding: 0 6px;
   color: var(--fd-ink-2);
@@ -494,6 +503,10 @@
 }
 .lines .knife-dot {
   fill: var(--fd-lamp-amber);
+}
+.lines .paint-dot {
+  stroke: var(--fd-stage-bg);
+  stroke-width: 1.5;
 }
 .lines .ring-dot {
   --tone: var(--fd-ink-strong);

@@ -5,6 +5,7 @@ import { html, live, nothing, render } from '../~kit/html.js'
 import { FALLOFFS, BRUSHES } from '../geo/brush.js'
 import { PATTERNS } from '../geo/pattern.js'
 import { choice, number, row } from './fields.js'
+import { SCOPES, TOOLS } from './painting.js'
 import { LABELS, MASK } from './sculpting.js'
 import { wayCommand } from './way-commands.js'
 import { WAYS } from './ways.js'
@@ -46,11 +47,11 @@ export class Tray {
     return undefined
   }
 
-  // tool is a command as a key of the strip.
-  tool(id, more = {}) {
+  // act is a command as a key of the strip.
+  act = (id) => {
     const { studio } = this
     const one = wayCommand(id)
-    return html`<button type="button" class="fd-tool" aria-pressed=${one.check ? !!one.check(studio) : nothing} aria-label=${more.title ?? one.title} data-tip=${more.title ?? one.title} data-keys=${one.keys ?? nothing} ?disabled=${!one.when(studio)} @click=${() => studio.attempt(() => one.run(studio))}><fd-icon name=${one.icon} size="16"></fd-icon></button>`
+    return html`<button type="button" class="fd-tool" aria-pressed=${one.check ? !!one.check(studio) : nothing} aria-haspopup=${one.menu ? 'menu' : nothing} aria-label=${one.title} data-tip=${one.title} data-keys=${one.keys ?? nothing} ?disabled=${!one.when(studio)} @click=${(event) => studio.attempt(() => one.run(studio, event.currentTarget))}><fd-icon name=${one.icon} size="17"></fd-icon></button>`
   }
 
   // more is the key that opens the rest of what a tool can be told.
@@ -104,19 +105,15 @@ export class Tray {
   // ---- mesh
 
   mesh() {
-    const { own, studio, ways } = this
-    const { hand } = ways
+    const { own, act } = this
+    const { hand } = this.ways
     const { size } = hand.picked
-    const act = (id) => {
-      const one = wayCommand(id)
-      return html`<button type="button" class="fd-tool" aria-pressed=${one.check ? !!one.check(studio) : nothing} aria-haspopup=${one.menu ? 'menu' : nothing} aria-label=${one.title} data-tip=${one.title} data-keys=${one.keys ?? nothing} ?disabled=${!one.when(studio)} @click=${(event) => studio.attempt(() => one.run(studio, event.currentTarget))}><fd-icon name=${one.icon} size="17"></fd-icon></button>`
-    }
     const cuts = own.cuts
     return html`<div class="fd-tools" role="group" aria-label="What to pick">${['points', 'edges', 'faces', 'pick-box'].map(act)}</div>
       <div class="fd-tools brushes" role="group" aria-label="What to do with it">${['extrude', 'inset', 'bevel', 'loopcut', 'knife', 'bridge', 'fill', 'merge', 'divide', 'split', 'flip', 'thicken', 'mirror-mesh', 'boolean', 'dress', 'name', 'remove'].map(act)}</div>
       <div class="fd-tools amounts" role="group" aria-label="How it works">
         ${hand.tool === 'loopcut' ? number({ label: 'Cuts', tip: 'How many cuts beside one another', value: cuts, min: 1, max: 64, digits: 0, set: (n) => n && this.set({ cuts: Math.round(n) }) }) : number({ label: 'Soft', tip: 'How far round it things go along when it is moved', unit: 'm', value: own.soft, clearable: true, placeholder: 'none', digits: 4, min: 0, step: 0.01, set: (n) => this.set({ soft: n || null }) })}
-        <output class="many">${hand.tool === 'loopcut' ? 'Press an edge to cut across' : hand.tool === 'knife' ? 'Press two places for a straight cut' : size ? hand.called : 'Nothing picked'}</output>
+        <output class="many">${hand.tool === 'loopcut' ? 'Press an edge' : hand.tool === 'knife' ? 'Press two places' : size ? hand.called : 'Nothing picked'}</output>
       </div>`
   }
 
@@ -127,7 +124,7 @@ export class Tray {
     return html`<div class="fd-tools brushes" role="group" aria-label="Brushes">
         ${Object.entries(LABELS).map(([brush, label]) => html`<button type="button" class="fd-tool" aria-pressed=${own.brush === brush} aria-label=${label} data-tip=${label} data-keys=${brush === MASK ? 'M' : nothing} @click=${() => this.set({ brush })}><fd-icon name=${`brush-${brush}`} size="18"></fd-icon></button>`)}
       </div>
-      <div class="fd-tools amounts" role="group" aria-label="How it works">${this.wide()}${own.brush === MASK || BRUSHES[own.brush].holds || BRUSHES[own.brush].moves ? nothing : this.strong('strength')}${this.tool('less')}${this.tool('mirrored')}${this.more('More about the brush')}</div>`
+      <div class="fd-tools amounts" role="group" aria-label="How it works">${this.wide()}${own.brush === MASK || BRUSHES[own.brush].holds || BRUSHES[own.brush].moves ? nothing : this.strong('strength')}${this.act('less')}${this.act('mirrored')}${this.more('More about the brush')}</div>`
   }
 
   sculptMore() {
@@ -146,6 +143,41 @@ export class Tray {
       ${about && brush !== 'smooth' ? row('Detail', number({ tip: 'How fine it makes the mesh', unit: 'm', value: own.detail, clearable: true, placeholder: about.finer ? 'as it needs' : 'as it is', digits: 5, min: 0, step: 0.001, set: (n) => set({ detail: n }) }), 'Makes the mesh under the brush as fine as this') : nothing}
       ${brush === 'pattern' ? html`${row('Pattern', choice({ label: 'Pattern', value: own.pattern, options: Object.keys(PATTERNS).map((value) => ({ value, title: cap(value) })), set: (pattern) => set({ pattern }) }))}${row('Its size', number({ tip: 'How wide one of it is', unit: 'm', value: own.grain, clearable: true, placeholder: 'by the brush', digits: 5, min: 0.0001, step: 0.005, set: (grain) => set({ grain: grain || null }) }))}` : nothing}
       <div class="lines-of">${['mask-invert', 'mask-soften', 'mask-clear', 'refine'].map(line)}</div>`
+  }
+
+  // ---- paint
+
+  paint() {
+    const { own, set, act, studio } = this
+    const { chosen, held } = this.ways
+    const wide = html`${this.wide()}${act('mirrored')}`
+    const parts = {
+      brush: () => html`${this.wide()}${number({ label: 'Soft', tip: 'How much of the brush fades out', value: own.soft, min: 0, max: 1, step: 0.05, digits: 2, set: (soft) => set({ soft: soft ?? 0 }) })}${act('mirrored')}`,
+      fill: () => choice({ label: 'What to fill', value: own.scope, options: Object.entries(SCOPES).filter(([scope]) => scope !== 'picked' || chosen?.name === held.name).map(([value, title]) => ({ value, title: value === 'picked' ? `Picked in Mesh (${chosen.many})` : title })), set: (scope) => set({ scope }) }),
+      decal: () => html`${choice({ label: 'Picture', placeholder: 'Choose a picture', value: own.file, options: (studio.images ?? []).slice(0, 400).map((value) => ({ value, title: value })), set: (file) => set({ file }) })}${wide}`,
+      text: () => html`<input class="fd-input words" data-size="small" type="text" aria-label="The words" placeholder="The words" .value=${live(own.text)} @input=${(event) => set({ text: event.target.value })} />${wide}`,
+    }
+    return html`<div class="fd-tools" role="group" aria-label="What to paint with">${['paint-brush', 'paint-fill', 'paint-decal', 'paint-text'].map(act)}</div>
+      ${own.tool === 'decal' ? nothing : html`<fd-color label="Colour" .value=${live(own.color)} .swatches=${this.colours()} @input=${({ detail }) => detail.value && set({ color: detail.value.slice(0, 7) })} @change=${({ detail }) => detail.value && set({ color: detail.value.slice(0, 7) })}></fd-color>`}
+      <div class="fd-tools amounts" role="group" aria-label="How it works">${parts[own.tool]()}${act('unpaint')}${this.more('More about the paint')}</div>`
+  }
+
+  // colours are those that the model has already.
+  colours() {
+    const { scene } = this.studio
+    const all = [...Object.values(scene.materials).map((look) => look.color), ...(this.ways.held.object?.paint?.layers ?? []).map((layer) => layer.color)]
+    return [...new Set(all.filter((one) => /^#[0-9a-f]{6}$/i.test(one ?? '')))].slice(0, 24).map((value) => ({ value, title: value }))
+  }
+
+  paintMore() {
+    const { own, set } = this
+    const amount = (name, label, about, more = {}) => row(label, number({ tip: label, value: own[name], clearable: true, placeholder: 'as beneath', min: 0, max: 1, step: 0.05, digits: 3, set: (n) => set({ [name]: n }), ...more }), about)
+    return html`<h3>${TOOLS[own.tool]}</h3>
+      <p>${{ brush: 'Drag over the body. Strokes of one look after one another are one layer.', fill: 'Press the body where it shall be filled.', decal: 'Press where the middle of the picture shall be, or drop one from outside on the body.', text: 'Press where the middle of the words shall be. The radius is how tall a capital is.' }[own.tool]}</p>
+      ${own.tool === 'fill' ? nothing : row('Radius', this.wide(true), 'How far it reaches from its middle')}
+      ${row('Covers', html`<div class="part"><fd-slider label="How much it covers" min="0.01" max="1" step="0.01" .value=${live(own.opacity)} @input=${({ detail }) => set({ opacity: detail.value })} @change=${({ detail }) => set({ opacity: detail.value })}></fd-slider>${number({ tip: 'How much it covers', value: own.opacity, min: 0.01, max: 1, step: 0.05, digits: 2, set: (n) => n && set({ opacity: n }) })}</div>`, 'How much of what is beneath it hides')}
+      ${own.tool === 'decal' ? nothing : html`${amount('roughness', 'Roughness', '0 is as smooth as a mirror, 1 as rough as chalk')}${amount('metalness', 'Metal', '1 is bare metal')}${amount('height', 'Height', 'How far it stands out, or below 0 goes in', { unit: 'm', min: -1, step: 0.001, digits: 4, placeholder: 'flat' })}`}
+      ${own.tool === 'fill' ? nothing : row('Mirror', this.mirrors(), 'Does the same on the other side of the middle')}`
   }
 
   // ---- what stands in the way
