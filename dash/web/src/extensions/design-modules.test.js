@@ -1,36 +1,22 @@
-// Every name that a module of Design takes from another is one that it gives. A browser refuses a whole page for one that is not, and
-// here it would only be undefined, for whoever comes to use it.
+// What a module asks of another has to be there. A browser takes no module that asks for a name that is not, and shows nothing of the
+// page; here such a name is undefined, and only what calls it fails.
 import { readdirSync, readFileSync } from 'node:fs'
-import { dirname, join, normalize } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
 
-const HOME = join(process.cwd(), '../internal/extensions/builtin/design')
-const KIT = join(process.cwd(), '../internal/extensions/kit')
-const files = readdirSync(HOME, { recursive: true }).map(String).filter((path) => path.endsWith('.js'))
-const places = { kit: (path) => join(KIT, path.slice(path.indexOf('~kit/') + 5)), own: (path) => join(HOME, path) }
-const plain = (text) => text.replace(/^\s*\/\/.*$/gm, '')
+const HOME = resolve(dirname(fileURLToPath(import.meta.url)), '../../../internal/extensions/builtin/design')
+const KIT = resolve(HOME, '../../kit')
+const ASKS = /^import\s*\{([^}]*)\}\s*from\s*'(\.[^']+)'/gm
 
-// givesOf are the names that a module gives, with those that it hands on from others.
-const known = new Map()
-function givesOf(path) {
-  if (known.has(path)) return known.get(path)
-  const text = plain(readFileSync(/~kit\//.test(path) ? places.kit(path) : places.own(path), 'utf8'))
-  const names = new Set([...text.matchAll(/^export\s+(?:default\s+)?(?:async\s+)?(?:function\s*\*?|const|let|class)\s+([\w$]+)/gm)].map(([, name]) => name))
-  known.set(path, names)
-  for (const [, list] of text.matchAll(/^export\s+(?:const\s+)?\{([^}]*)\}/gm)) for (const one of list.split(',')) names.add(one.split(/\s+as\s+|:/).at(-1).trim())
-  for (const [, from] of text.matchAll(/^export\s+\*\s+from\s+'([^']+)'/gm)) for (const name of givesOf(normalize(join(dirname(path), from)))) names.add(name)
-  return names
-}
-
-it('takes from each module only what it gives', () => {
-  const lost = files.flatMap((path) =>
-    [...plain(readFileSync(places.own(path), 'utf8')).matchAll(/^import\s+\{([^}]*)\}\s+from\s+'(\.[^']+)'/gm)].flatMap(([, list, from]) => {
-      const to = normalize(join(dirname(path), from))
-      if (/~kit\//.test(to)) return []
-      const gives = givesOf(to)
-      return list.split(',').map((one) => one.split(/\s+as\s+/)[0].trim()).filter((name) => name && !gives.has(name)).map((name) => `${path} takes ${name} from ${from}`)
-    }),
-  )
-  expect(files.length).toBeGreaterThan(50)
+it('asks no module of Design, or of the kit, for a name that it does not give', async () => {
+  const lost = []
+  for (const file of readdirSync(HOME, { recursive: true }).filter((name) => name.endsWith('.js'))) {
+    for (const [, names, from] of readFileSync(join(HOME, file), 'utf8').matchAll(ASKS)) {
+      const at = from.includes('~kit/') ? join(KIT, from.split('~kit/')[1]) : resolve(HOME, dirname(file), from)
+      const gives = await import(/* @vite-ignore */ at)
+      for (const name of names.split(',').map((one) => one.trim().split(/\s+as\s+/)[0]).filter(Boolean)) if (!(name in gives)) lost.push(`${file}: ${name} of ${relative(HOME, at)}`)
+    }
+  }
   expect(lost).toEqual([])
-})
+}, 60_000)

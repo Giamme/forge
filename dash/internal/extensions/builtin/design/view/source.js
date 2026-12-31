@@ -3,7 +3,7 @@
 import { html, live, nothing, render } from '../~kit/html.js'
 import { nameIn } from '../doc/components.js'
 import { ABOUT } from '../doc/landing.js'
-import { gitOf, movedOn, setSource, sourceOf } from '../doc/source.js'
+import { changedIn, movedOn, setSource, sourceOf } from '../doc/source.js'
 import { share } from './from-app.js'
 
 const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
@@ -49,7 +49,7 @@ export class Code {
       const asked = stdout + this.said
       if (this.asked === asked) return
       this.asked = asked
-      const moved = await movedOn(board, gitOf(own))
+      const moved = await movedOn(board, changedIn(own))
       if (this.of === board) this.moved = moved
     } catch {
       // Without git, or with no leave to ask it, nobody can say.

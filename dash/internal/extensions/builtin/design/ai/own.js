@@ -4,7 +4,7 @@
 import { compare } from '../doc/bringing.js'
 import { libraryOf } from '../doc/library.js'
 import { begin, beginWith, fromProject, lookAgain, lookIn, lookOf } from '../doc/project.js'
-import { gitOf, movedOn } from '../doc/source.js'
+import { changedIn, movedOn } from '../doc/source.js'
 import { tokensOf } from '../doc/tokens.js'
 import { capturesOf } from '../view/captures.js'
 import { bytesThere } from '../view/files.js'
@@ -92,7 +92,7 @@ export function movedSay(moved) {
 }
 
 // movedIn asks that of git. Where the project has none, or it may not be asked, nobody can say.
-export const movedIn = (call, board) => movedOn(board, gitOf(call)).then(movedSay, () => '')
+export const movedIn = (call, board) => movedOn(board, changedIn(call)).then(movedSay, () => '')
 
 // unusedLook says in a line what the project has that a board does not use yet, or uses as it was before, for a chat to begin with.
 // It is empty where the board has it all.
