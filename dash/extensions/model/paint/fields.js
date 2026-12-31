@@ -103,7 +103,7 @@ export const layered = (table, common, about) => ({ kind: 'kinds', by: 'kind', t
 const grouped = (table, common) => ({
   label: 'Group',
   about: 'layers that go on as one: opacity, blend and mask are of all of them together. They work on what lies beneath the group as well',
-  fields: { ...SMART, layers: { ...layered(table, common, 'the layers in it, from below up'), least: 0, needed: true, check: undefined } },
+  fields: { scale: { kind: 'factor', of: 1, min: 0.0001, max: 10_000, about: 'how much larger all patterns in it are than they say' }, ...SMART, layers: { ...layered(table, common, 'the layers in it, from below up'), least: 0, needed: true, check: undefined } },
   without: Object.keys(LAYER).filter((key) => !['opacity', 'blend', 'only', 'mask'].includes(key)),
   base: {},
   high: () => 0,
@@ -173,7 +173,7 @@ export function coatedWith({ times = 1, ...raw }) {
     const [a, b] = [rgb(own.base.color), rgb(own.base.color2)]
     color2 = color.map((n, k) => Math.min(1, n * (b[k] / (a[k] || 1))))
   }
-  const large = longer(fields, { ...layer, color, color2 }, times)
+  const large = longer(fields, { ...layer, color, color2, glow: rgb(layer.glow) }, times)
   // Relief that suits the pattern goes by how large that is.
   large.height = layer.height === null || layer.height === undefined ? (own.high?.(large) ?? 0) : layer.height * times
   const masks = [...(layer.mask ?? []), ...(layer.select ? [{ by: 'select', select: layer.select }] : []), ...(raw.kind === 'stroke' ? [{ by: 'stroke', points: layer.points, radius: layer.radius, soft: layer.soft, dash: layer.dash, mirror: layer.mirror }] : []), ...(raw.kind === 'strokes' ? [{ by: 'strokes', strokes: layer.strokes, how: 'times', live: raw.live }] : [])]

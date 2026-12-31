@@ -158,7 +158,8 @@ function together(raw, room, told, { row, under }) {
   const { opacity, blend, mask, only } = coatedWith(raw)
   const covers = maskOf(mask, room)
   const { low, high } = under // before what is in it adds to that
-  const steps = programOf(raw.layers, room, told, { row: row + 1, under, times: raw.times })
+  const { times = 1, scale = 1 } = raw
+  const steps = programOf(raw.layers, room, told, { row: row + 1, under, times: times * scale === 1 ? undefined : times * scale })
   const mixed = BLENDS[blend]
   const was = stateFor()
   const part = new Float32Array(BIT)

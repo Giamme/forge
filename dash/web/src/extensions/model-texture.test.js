@@ -5,16 +5,20 @@ import { describe, expect, it, vi } from 'vitest'
 import { relayered } from '../../../extensions/model/doc/edit.js'
 import { write } from '../../../extensions/model/doc/format.js'
 import { MATERIAL } from '../../../extensions/model/doc/looks.js'
+import { Library } from '../../../extensions/model/doc/library.js'
 import { readScene } from '../../../extensions/model/doc/scene.js'
+import { Steps } from '../../../extensions/model/doc/steps.js'
 import { Brush } from '../../../extensions/model/paint/brush.js'
 import { Coats } from '../../../extensions/model/paint/coats.js'
 import { flatOf } from '../../../extensions/model/paint/flat.js'
 import { readPaint } from '../../../extensions/model/paint/fields.js'
 import { parametersOf, sound, turned, withParameter } from '../../../extensions/model/paint/smart.js'
 import * as stack from '../../../extensions/model/paint/stack.js'
+import { SmartShelf, layerFrom, maskFrom, materialFrom } from '../../../extensions/model/paint/shelf.js'
 import { thinned } from '../../../extensions/model/paint/strokes.js'
+import { fakeBridge } from './fake-bridge.js'
 import { built, sceneOf } from './model-kit.js'
-import { bodyOf, painted, seenAt } from './model-paint-kit.js'
+import { UNDER, bodyOf, painted, seenAt } from './model-paint-kit.js'
 
 const KEYS = ['colour', 'normal', 'rough', 'glow']
 // off is how far two sets of maps are apart at the most, of 255.
@@ -76,6 +80,13 @@ describe('a layer', () => {
     expect(rust.maps.normal).toBeNull()
     expect(rust.maps.rough).not.toBeNull()
     expect(seenAt(rust, 'rough', [0, 0, 0.5])[2]).toBe(1)
+  })
+
+  it('glows in its own colour, as much as there is of it', () => {
+    expect(painted(BOX(), [{ kind: 'fill', glow: '#33ffaa' }]).maps.plain.glow.map((n) => Math.round(n * 255))).toEqual([0x33, 0xff, 0xaa, 255])
+    const half = painted(BOX(), [{ kind: 'fill', glow: '#33ffaa', mask: { by: 'facing', ragged: 0 }, opacity: 0.5 }])
+    seenAt(half, 'glow', [0, 0.5, 0], [0, 1, 0]).slice(0, 3).forEach((n, k) => expect(n).toBeCloseTo([0.1, 0.5, 0.333][k], 1))
+    expect(seenAt(half, 'glow', [0.5, 0, 0], [1, 0, 0]).slice(0, 3)).toEqual([0, 0, 0])
   })
 
   it('painted by many strokes is the one that a single stroke makes, and each goes over those before it', () => {
@@ -371,6 +382,17 @@ describe('painting by hand on a texture that shows', () => {
   })
 })
 
+it('two materials with the same layers share a texture, and each keeps what else it is', async () => {
+  const layers = [{ kind: 'wood' }]
+  const scene = sceneOf([{ name: 'A', shape: 'box', material: 'M' }, { name: 'B', shape: 'box', material: 'N' }, { name: 'C', shape: 'box', material: 'M' }], { materials: { M: { size: 256, layers }, N: { size: 256, clearcoat: 1, layers } } })
+  const { coats, builder, make } = await coatsOf(scene)
+  const [a, b, c] = scene.objects.map((object) => coats.of(object, builder.of(object, scene), object.material, scene))
+  expect(make).toHaveBeenCalledTimes(1)
+  expect(c).toBe(a)
+  expect([a, b].map(({ worn }) => worn[0].look.clearcoat)).toEqual([undefined, 1])
+  expect(b.worn[0].look.baked.colour).toBe(a.worn[0].look.baked.colour)
+})
+
 describe('one thing of a texture alone', () => {
   const scene = sceneOf([{ name: 'A', shape: 'box', bevel: 0.04, material: 'M', paint: { size: 256, layers: [{ kind: 'fill', name: 'Up', color: '#ff0000', mask: { by: 'facing', ragged: 0 }, height: 0.01 }] } }, { name: 'B', shape: 'box', position: [3, 0, 0] }], { materials: { M: { roughness: 0.25, metalness: 1, layers: [{ kind: 'fill', color: '#0000ff' }, { kind: 'fill', name: 'Off', hidden: true, color: '#00ff00', mask: { by: 'facing', way: 'front', ragged: 0 } }] } } })
   const seen = ({ size, data, made }, place) => {
@@ -448,5 +470,95 @@ describe('layers of a material that are called otherwise, or gone', () => {
     expect(less.objects[0].paint.masks.map(({ layer }) => layer)).toEqual(['Dust'])
     expect(less.objects[2].children[0]).toEqual({ name: 'C', shape: 'box' })
     expect(less.materials.M.parameters).toEqual({ Both: { sets: ['Dust/opacity'] } })
+  })
+})
+
+describe('the shelf', () => {
+  const BRASS = { color: '#b08d3c', metalness: 1, roughness: 0.3, clearcoat: 0.2, parameters: { Green: { about: 'how much', sets: { at: '1/opacity', low: 0, high: 1 } }, Metal: { sets: 'color' } }, layers: [{ kind: 'fill', color: '#4fa08a', roughness: 0.9, opacity: 0.6, mask: { by: 'hollows' } }] }
+  async function shelfOf(files = {}) {
+    const lab = fakeBridge(files, { rooted: true })
+    const steps = await Steps.open(lab.bridge)
+    return { ...lab, steps, shelf: await new SmartShelf(lab.bridge, steps).load() }
+  }
+
+  it('keeps a material in the project as a file, which is no model, and for one person in the store', async () => {
+    const { shelf, text, bridge } = await shelfOf()
+    const { one } = await shelf.save('material', { name: 'Old Brass!', about: 'with green in the hollows', tags: ['Metal'], thing: BRASS })
+    expect(one).toMatchObject({ id: 'project/materials/old-brass', place: 'project', name: 'Old Brass!', tags: ['metal'] })
+    expect(JSON.parse(text('models/shelf/materials/old-brass.json'))).toMatchObject({ forge_shelf: 1, name: 'Old Brass!', material: { color: '#b08d3c', parameters: { Green: { sets: { at: 'All over/opacity' } } }, layers: [{ name: 'All over' }] } })
+    await shelf.save('mask', { name: 'Rain', thing: [{ by: 'noise' }, { by: 'facing' }] }, { place: 'mine' })
+    expect(shelf.list('mask').map(({ id }) => id).slice(0, 1)).toEqual(['mine/masks/rain'])
+    const library = new Library(bridge)
+    await library.load()
+    expect(library.models).toEqual([])
+    expect(library.freshPath('Shelf')).toBe('models/shelf-2')
+    // Whoever opens it later finds both.
+    const other = await new SmartShelf(bridge, await Steps.open(bridge)).load()
+    expect(other.find('old brass').parameters.map(({ name, value }) => [name, value])).toEqual([['Green', 0.6], ['Metal', '#b08d3c']])
+    expect(other.find('rain', 'mask').thing.masks).toHaveLength(2)
+  })
+
+  it('takes back what was done to it, in the project and in mine', async () => {
+    const { shelf, steps, has } = await shelfOf()
+    for (const place of ['project', 'mine']) {
+      const { one } = await shelf.save('material', { name: 'Brass', thing: BRASS }, { place })
+      await expect(shelf.save('material', { name: 'brass', thing: BRASS }, { place })).rejects.toThrow('brass is on the shelf already: say replace')
+      await shelf.save('material', { name: 'Brass', thing: { ...BRASS, color: '#ffffff' } }, { place, replace: true })
+      expect(shelf.find(one.id).thing.color).toBe('#ffffff')
+      const back = async () => (place === 'mine' ? shelf.undo() : (await steps.undo(), shelf.load()))
+      await back()
+      expect(shelf.find(one.id).thing.color).toBe('#b08d3c')
+      await shelf.remove(one.id)
+      expect(shelf.own).toEqual([])
+      await back()
+      expect(shelf.find(one.id).thing.color).toBe('#b08d3c')
+      const { one: next } = await shelf.rename(one.id, { name: 'Gold' })
+      expect(shelf.own.map(({ name }) => name)).toEqual(['Gold'])
+      await shelf.remove(next.id)
+    }
+    expect(has('models/shelf/materials/brass.json')).toBe(false)
+  })
+
+  it('never writes outside of its folder, whatever a thing is called, and leaves the ready ones alone', async () => {
+    const { shelf, paths } = await shelfOf()
+    await shelf.save('material', { name: '../../../etc/passwd', thing: BRASS })
+    expect(paths()).toEqual(['models/shelf/materials/etc-passwd.json'])
+    await expect(shelf.save('material', { name: '../..', thing: BRASS })).rejects.toThrow('a name with a letter')
+    await expect(shelf.save('material', { name: 'X', thing: BRASS }, { place: 'ready' })).rejects.toThrow('ready ones stay')
+    const [ready] = shelf.list('material').filter(({ place }) => place === 'ready')
+    await expect(shelf.remove(ready.id)).rejects.toThrow('one of the ready ones')
+  })
+
+  it('says what is wrong with a thing, and what there is near to a name', async () => {
+    const { shelf } = await shelfOf({ 'models/shelf/materials/bad.json': '{ "name": "Bad", "material": { "layers": [{ "kind": "velvet" }] } }', 'models/shelf/notes.txt': 'x' })
+    expect(shelf.own).toMatchObject([{ id: 'project/materials/bad', wrong: expect.stringContaining('velvet') }])
+    expect(() => shelf.find('bad')).toThrow('bad on the shelf cannot be used: it does not read')
+    expect(() => shelf.find('a rusty thing', 'material')).toThrow('Near to that: rusty iron')
+    await expect(shelf.save('material', { name: 'X', thing: { ...BRASS, parameters: { Red: { sets: 'Lid/color' } } } })).rejects.toThrow('the parameter Red: there is no layer Lid')
+    await expect(shelf.save('mask', { name: 'X', thing: { by: 'strokes', strokes: [] } })).rejects.toThrow(/masks takes/)
+  })
+
+  it('gives a scene a material, a group of layers or a mask, with what is turned written out', async () => {
+    const { shelf } = await shelfOf()
+    const { one } = await shelf.save('material', { name: 'Old brass', thing: BRASS })
+    const look = materialFrom(one, { green: 1 })
+    expect(look).toMatchObject({ from: 'Old brass', layers: [{ opacity: 1 }], parameters: { Green: {} } })
+    const { layer, lost } = layerFrom(one, { Metal: '#ffffff' })
+    expect(lost).toEqual(['clearcoat'])
+    expect(layer).toMatchObject({ kind: 'group', from: 'Old brass', parameters: { Metal: { sets: 'Base/color' } }, layers: [{ name: 'Base', color: '#ffffff', metalness: 1 }, { name: 'All over' }] })
+    expect(parametersOf(layer).map(({ name, value }) => [name, value])).toEqual([['Green', 0.6], ['Metal', '#ffffff']])
+    // As layers on something else it looks as the material does.
+    expect(off(painted(bodyOf('torus'), [layer], { size: 256 }), painted(bodyOf('torus'), look.layers.map((it) => ({ ...it, opacity: 0.6 })), { size: 256, under: { ...UNDER, color: [1, 1, 1], roughness: 0.3, metalness: 1 } }))).toBeLessThan(3)
+    const { one: rain } = await shelf.save('mask', { name: 'Rain', thing: { masks: [{ by: 'noise' }], parameters: { Drops: { sets: 'mask/1/scale' } } } })
+    expect(maskFrom(rain, { drops: 0.02 })).toMatchObject({ by: 'group', name: 'Rain', from: 'Rain', masks: [{ by: 'noise', scale: 0.02 }] })
+    expect(readPaint([layer, { kind: 'fill', mask: maskFrom(rain) }]).layers).toHaveLength(2)
+  })
+
+  it('has ready ones that all read, and whose parameters all turn something', async () => {
+    const { shelf } = await shelfOf()
+    for (const one of shelf.list()) {
+      expect(one.parameters.filter(({ wrong }) => wrong), one.name).toEqual([])
+      for (const { name, field, value } of one.parameters) expect(withParameter(one.thing, name, field.kind === 'part' ? 1 : value, MATERIAL), `${one.name}: ${name}`).toBeTruthy()
+    }
   })
 })
