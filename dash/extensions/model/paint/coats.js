@@ -282,14 +282,23 @@ export class Coats {
       const layers = [...(look.layers ?? []).map((layer) => ({ times: l.scale, ...layer })), ...(object.paint?.layers ?? [])]
       return { name, look, own: true, coat: { ...coatOf(look, l, layers), occlusion, colours: Boolean(made.mesh.colours) } }
     })
+    const { bright, parts } = brightness(runs.map(({ look }) => look))
+    runs.forEach(({ coat }, i) => {
+      if (parts[i] === 1) return
+      coat.under = { ...coat.under, glow: dimmed(coat.under.glow, parts[i]) }
+      coat.layers = coat.layers.map((layer) => (layer.glow ? { ...layer, glow: hexOf(dimmed(threeOf(layer.glow), parts[i])) } : layer))
+    })
     const { mesh, maps } = await this.onBody(object.name, { size, runs, mesh: made.mesh, shift: made.shift ?? [0, 0, 0], made })
-    return mesh ? { fresh: true } : { maps, runs }
+    return mesh ? { fresh: true } : { maps, runs, bright }
   }
 
   // onto makes pictures for a body of what others look like that lie about it: { maps, missed }, or { fresh }. parts are
   // those, each { made, matrix }: as they are with their textures, and how they lie in the body's own place.
   async onto(object, { mesh, shift = [0, 0, 0] }, parts, { size, occlusion, reach }) {
-    const sources = await Promise.all(parts.map(async ({ made, matrix, looks }) => {
+    const glows = brightness(parts.flatMap(({ looks }) => looks.map(({ look }) => look)))
+    let one = 0
+    const dim = parts.map(({ looks }) => looks.map(() => glows.parts[one++]))
+    const sources = await Promise.all(parts.map(async ({ made, matrix, looks }, n) => {
       const turned = inverse(matrix)
       const { positions, normals, uvs, index, runs } = made.mesh
       const [points, ways] = [new Float32Array(positions.length), new Float32Array(positions.length)]
@@ -298,10 +307,13 @@ export class Coats {
         // A normal goes by the other way round of how the body is stretched.
         for (let k = 0; k < 3; k++) ways[i + k] = turned[k * 4] * normals[i] + turned[k * 4 + 1] * normals[i + 1] + turned[k * 4 + 2] * normals[i + 2]
       }
-      return { positions: points, normals: ways, uvs, index, runs: runs.map(({ start, count }) => ({ start, count })), looks: await Promise.all(looks.map(({ look }) => this.plainly(look))) }
+      return { positions: points, normals: ways, uvs, index, runs: runs.map(({ start, count }) => ({ start, count })), looks: await Promise.all(looks.map(async ({ look }, i) => {
+        const plain = await this.plainly(look)
+        return dim[n][i] === 1 ? plain : { ...plain, glow: dimmed(plain.glow, dim[n][i]) }
+      })) }
     }))
     const { fresh, maps, missed } = await this.make(object.name, { key: `onto ${object.name}`, mesh: { positions: mesh.positions, normals: mesh.normals, uvs: mesh.uvs, index: mesh.index, ...(mesh.from ? { from: mesh.from } : {}), runs: mesh.runs.map(({ start, count }) => ({ start, count })) }, shift, size, occlusion, reach, sources })
-    return fresh ? { fresh } : { maps: sheetsOf(maps), missed }
+    return fresh ? { fresh } : { maps: sheetsOf(maps), missed, bright: glows.bright }
   }
 
   // plainly is a material in numbers from 0 to 1, with its pictures read: what brush.js needs to look at one.
@@ -321,19 +333,24 @@ export class Coats {
 
   // coversOf says how much of an object each layer of its paint is on, and each of its materials' own: { paint, materials }.
   coversOf(object) {
-    const { runs } = this.plans.get(object) ?? {}
+    const { runs, mesh } = this.plans.get(object) ?? {}
     const { found } = this.last.get(object.name) ?? {}
     const materials = {}
-    let paint = null
+    const paint = { covers: [], area: 0 }
     runs?.forEach((run, r) => {
       const covers = run.own ? found?.maps?.covers?.[r] : found?.runs?.[r]?.covers?.[0]
       if (!covers) return
       const many = run.look.layers?.length ?? 0
-      const most = (list, more) => more.map((n, i) => Math.max(n, list?.[i] ?? 0))
-      if (many) materials[run.name] = most(materials[run.name], covers.slice(0, many))
-      if (covers.length > many) paint = most(paint, covers.slice(many))
+      const area = areaOf(mesh, mesh.runs[r])
+      const add = (to, more) => {
+        more.forEach((n, i) => (to.covers[i] = (to.covers[i] ?? 0) + n * area))
+        to.area += area
+      }
+      if (many) add((materials[run.name] ??= { covers: [], area: 0 }), covers.slice(0, many))
+      if (covers.length > many) add(paint, covers.slice(many))
     })
-    return { paint, materials }
+    const share = ({ covers, area }) => covers.map((n) => (area ? n / area : 0))
+    return { paint: paint.covers.length ? share(paint) : null, materials: Object.fromEntries(Object.entries(materials).map(([name, one]) => [name, share(one)])) }
   }
 
   keep(key, done) {
@@ -508,6 +525,17 @@ function coatOf(look, l, layers) {
   }
 }
 
+// brightness is how brightly the brightest of some materials glows, which one picture of all of them is lit with, and for each
+// how much of that it has: { bright, parts }.
+function brightness(looks) {
+  const own = looks.map((look) => ((look.emissive && look.emissive !== '#000000') || look.emissiveMap || look.maps?.glow || look.baked?.glow || look.layers?.some(({ glow }) => glow) ? (look.emissiveIntensity ?? 1) : 0))
+  const bright = Math.max(...own) || 1
+  return { bright, parts: own.map((n) => (n ? n / bright : 1)) }
+}
+
+// dimmed is a colour as a part of its light.
+const dimmed = (three, part) => three.map((n) => n * part ** (1 / 2.2))
+
 // quiet keeps something out of a text that is made of what it lies in.
 const quiet = (value) => Object.defineProperty(value, 'toJSON', { value: () => undefined })
 
@@ -542,6 +570,18 @@ function meanIn(data) {
   let count = 0
   for (let i = 0; i < data.length; i += step, count++) for (let k = 0; k < 3; k++) sum[k] += data[i + k]
   return sum.map((n) => n / count / 255)
+}
+
+// areaOf is the area of a run of a mesh.
+function areaOf({ positions, index }, { start, count }) {
+  let sum = 0
+  for (let i = start; i < start + count; i += 3) {
+    const [a, b, c] = [index[i] * 3, index[i + 1] * 3, index[i + 2] * 3]
+    const [x, y, z] = [0, 1, 2].map((k) => positions[b + k] - positions[a + k])
+    const [u, v, w] = [0, 1, 2].map((k) => positions[c + k] - positions[a + k])
+    sum += Math.hypot(y * w - z * v, z * u - x * w, x * v - y * u) / 2
+  }
+  return sum
 }
 
 // meanOf guesses the colour of a coat that nobody has painted yet: that of its lowest layer that covers all.

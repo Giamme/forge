@@ -134,7 +134,7 @@ export function coatedWith({ times = 1, ...raw }) {
   const large = longer(fields, { ...layer, color, color2 }, times)
   // Relief that suits the pattern goes by how large that is.
   large.height = layer.height === null ? (own.high?.(large) ?? 0) : layer.height * times
-  const masks = [...(layer.mask ?? []), ...(layer.select ? [{ by: 'select', select: layer.select }] : []), ...(raw.kind === 'stroke' ? [{ by: 'stroke', points: layer.points, radius: layer.radius, soft: layer.soft, mirror: layer.mirror }] : [])]
+  const masks = [...(layer.mask ?? []), ...(layer.select ? [{ by: 'select', select: layer.select }] : []), ...(raw.kind === 'stroke' ? [{ by: 'stroke', points: layer.points, radius: layer.radius, soft: layer.soft, dash: layer.dash, mirror: layer.mirror }] : [])]
   large.mask = masks.map((one) => maskedWith(one, times))
   return large
 }

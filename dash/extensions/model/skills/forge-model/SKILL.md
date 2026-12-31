@@ -1,6 +1,6 @@
 ---
 name: forge-model
-description: Build, light and animate 3D models of a project with Model, an app in the Forge dashboard, and get them out as .glb files for a web page, a game or Blender, or as .stl for a 3D printer. Props, characters, machines, rooms, logos with a thickness, from words, from an SVG or from a .glb, .gltf or .obj. Work through its tools while the app is open, which show you what you built, or on the files without it. Use when asked for a 3D model, a .glb, something to put into three.js or model-viewer, or to have a model move.
+description: Build, light and animate 3D models of a project with Model, an app in the Forge dashboard, and get them out as .glb files for a web page, a game or Blender, or as .stl for a 3D printer. Props, characters and creatures, machines, rooms, logos with a thickness, sculpted, textured and painted, from words, from an SVG or from a .glb, .gltf or .obj. Work through its tools while the app is open, which show you what you built, or on the files without it. Use when asked for a 3D model, a .glb, something to put into three.js or model-viewer, or to have a model move.
 allowed-tools: [Read, Write, Edit, Grep, Glob, "Bash(forge dash ext tools*)", "Bash(forge dash ext call model__*)"]
 ---
 
@@ -38,8 +38,9 @@ app: `model__export`, or the person's own hand.
 1. **See what is there.** `model__models` lists the project's models and other 3D files, `model__read` the objects of
    one. "This" and "it" are what `model__selection` answers. A `.glb`, `.gltf` or `.obj` you read and look at by its
    path; to change one, `model__create` with `from` makes a model of its parts, movements included.
-2. **Read before you build**: `references/build.md`, and `references/format.md` for the fields. While the app is open
-   `model__guide` has both, `objects`, `shapes` and `build` first.
+2. **Read before you build**: `references/build.md`, `references/form.md` for a creature, a face, a shell or a machine whose
+   body is worked on by hand, and `references/format.md` for the fields. While the app is open `model__guide` has them all,
+   `objects`, `shapes` and `build` first.
 3. **Name its parts and its real size**, the large parts first, and `model__create` all of it in one call: objects,
    materials, light, and a movement if one was asked for.
 4. **Look, and mend the worst thing**, with `model__change` or `model__place`: two or three rounds are usual.
@@ -53,7 +54,10 @@ app: `model__export`, or the person's own hand.
    writes a movement, or the way once round the model, as a picture that moves, for a README or a message. `model__show`
    puts the model before the person.
 
-`references/looks.md` is about materials, light and pictures, `references/motion.md` about joints, keys and timing.
+`model__mesh` cuts and bevels a body, `model__sculpt` strokes it, `model__paint` and `model__texture` colour it, and
+`model__bake` puts the looks of a fine body on a light one.
+
+`references/looks.md` is about materials, paint, light and pictures, `references/motion.md` about joints, keys and timing.
 
 ## Hard rules
 

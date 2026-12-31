@@ -64,7 +64,9 @@ it.each(readdirSync(STARTERS).filter((name) => name.endsWith('.json')))('%s: eve
     if (object.shape && now[object.name]?.shape) {
       count++
       expect(now[object.name].material, object.name).toBe(material)
-      expect(told(other.materials[material]), material).toEqual(told(scene.materials[material]))
+      // Layers are pictures in a file: what the material is without them comes back.
+      const { layers: _, size: __, ...plain } = scene.materials[material]
+      expect(told(other.materials[material]), material).toEqual(told(plain))
     }
     for (const child of object.join ? [] : (object.children ?? [])) go(child, material)
   }

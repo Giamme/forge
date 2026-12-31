@@ -221,7 +221,7 @@ function wasClosed(object, scene, builder) {
 // meshes finds what is wrong with the bodies by themselves. What a shape is without anything done to it is right, and a
 // 3D file is as others made it: only what was worked on is looked at closely.
 function meshes(all, scene, builder, { long, several }) {
-  const found = { holes: [], seams: [], forks: [], turned: [], flat: [], bits: [], through: [], thin: [], bent: [], fine: [], lay: [], held: [] }
+  const found = { holes: [], seams: [], forks: [], turned: [], flat: [], bits: [], apart: [], through: [], thin: [], bent: [], fine: [], lay: [], held: [] }
   for (const { name, object, made, matrix, material } of new Map(all.map((one) => [one.name, one]).reverse()).values()) {
     const there = (p) => place(moved(matrix, add(p, made.shift ?? [0, 0, 0])))
     const tell = (kind, text) => found[kind].push({ names: [name], text })
@@ -231,7 +231,7 @@ function meshes(all, scene, builder, { long, several }) {
       const faults = faultsOf(made)
       if (faults?.turned?.all) tell('turned', `${name} is inside out: its faces look inwards, and light falls on it the wrong way. outward turns them round.`)
       if (faults && (object.shape !== 'file' || worked)) {
-        const { rims, twice, forks, turned, none, bits, bent } = faults
+        const { rims, twice, forks, turned, none, bits, apart, bent } = faults
         if (twice) tell('seams', `${name} has a seam that is not joined: ${many(twice.count, 'point')} of its open edges lie at the same place as others, such as ${there(twice.at)}. merge makes them one.`)
         else if (rims.length && made.open && wasClosed(object, scene, builder)) tell('holes', `${name} is not closed any more: it has ${many(rims.length, 'hole')}, ${rims.length > 1 ? 'the largest ' : ''}with ${many(rims[0].edges, 'edge')}, at ${there(rims[0].at)}. Where that is not meant, fill closes it.`)
         if (forks) tell('forks', `${many(forks.count, 'edge')} of ${name} ha${forks.count === 1 ? 's' : 've'} more than two faces, such as at ${there(forks.at)}: take away the face inside, or the one that is there twice.`)
@@ -240,6 +240,8 @@ function meshes(all, scene, builder, { long, several }) {
         const byHand = given || changes.some(({ kind }) => (CHANGES[kind].group ?? 'whole') !== 'whole')
         if (none && byHand) tell('flat', `${many(none.count, 'face')} of ${name} ha${none.count === 1 ? 's' : 've'} no area, such as at ${there(none.at)}: merge takes them away.`)
         if (bits) tell('bits', `${bits.count === 1 ? 'A tiny piece' : `${bits.count} tiny pieces`} of ${name} hang${bits.count === 1 ? 's' : ''} loose beside the rest, such as at ${there(bits.at)}: delete ${bits.count === 1 ? 'it' : 'them'}, chosen with part.`)
+        // Parts that are to run into one another, and do not reach: an ear that floats beside its head.
+        if (apart && object.join === 'union' && object.blend > 0) tell('apart', `${name} joins its parts softly, and is of ${apart.count} pieces that do not hang together: the smallest is at ${there(apart.at)}. Move it into the rest, or where that is meant leave it.`)
         if (bent) tell('bent', `${bent.count === 1 ? 'A face' : `${bent.count} faces`} of ${name} with more than four corners ${bent.count === 1 ? 'is' : 'are'} not flat, up to ${metres(bent.far * Math.cbrt(Math.abs(det(matrix))))} off at ${there(bent.at)}: cut ${bent.count === 1 ? 'it' : 'them'} into quads, or it shows a crease.`)
         const through = byHand || changes.some(({ kind }) => kind === 'bend') ? crossingOf(made) : null
         if (through) tell('through', `The surface of ${name} runs through itself at ${there(through.at)}: move or smooth it there, or let remesh make one skin of it.`)
@@ -427,7 +429,7 @@ function clipsOf(scene) {
 }
 
 // fresh are the findings that were not there before. A gap that is wider now, or to another part, is still the same one.
-const MEASURED = ['size', 'hidden', 'loose', 'hangs', 'under', 'heavy', 'holes', 'seams', 'forks', 'turned', 'flat', 'bits', 'through', 'thin', 'bent', 'fine', 'lay', 'held']
+const MEASURED = ['size', 'hidden', 'loose', 'hangs', 'under', 'heavy', 'holes', 'seams', 'forks', 'turned', 'flat', 'bits', 'apart', 'through', 'thin', 'bent', 'fine', 'lay', 'held']
 export const fresh = (now, before) => {
   const same = ({ kind, names, say }) => (MEASURED.includes(kind) ? [kind, ...names].join('\n') : say)
   const known = new Set(before.map(same))

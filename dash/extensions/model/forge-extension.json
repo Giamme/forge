@@ -56,7 +56,7 @@
       "title": "Modeller",
       "about": "Builds, lights and animates the project’s 3D models with you",
       "file": "agents/modeller.md",
-      "skills": ["skills/build", "skills/looks", "skills/motion"]
+      "skills": ["skills/build", "skills/form", "skills/looks", "skills/motion"]
     }
   },
   "skills": ["skills/forge-model"],
@@ -68,14 +68,14 @@
     },
     "guide": {
       "title": "Read how a model is made",
-      "description": "What a model can say, with every field, what it takes and what it is when left out: objects tells how things are placed and is the one to read first; shapes, joins (one body of several, cuts, soft joins), modifiers (bend, twist, taper …), materials (also the ready ones), textures (layers, masks, paint and pictures), world (light and ground), lights, cameras, movement (keys, eases and the ready movements). And how it is done well: build (sizes, parts that hold together, tested parts to start from), looks (materials, light, pictures) and motion (joints, keys, timing).",
+      "description": "What a model can say, with every field, what it takes and what it is when left out: objects tells how things are placed and is the one to read first; shapes, joins (one body of several, cuts, soft joins), modifiers (bend, twist, taper …), materials (also the ready ones), textures (layers, masks, paint and pictures), world (light and ground), lights, cameras, movement (keys, eases and the ready movements). And how it is done well: build (sizes, parts that hold together, tested parts to start from), form (one body worked on by hand: creatures, heads, shells, machines, with tested recipes), looks (materials, paint, light, pictures) and motion (joints, keys, timing).",
       "handler": "page",
       "input": {
         "type": "object",
         "properties": {
           "about": {
             "description": "objects when left out",
-            "enum": ["objects", "shapes", "joins", "modifiers", "mesh", "sculpt", "bones", "materials", "textures", "world", "lights", "cameras", "movement", "build", "looks", "motion"]
+            "enum": ["objects", "shapes", "joins", "modifiers", "mesh", "sculpt", "bones", "materials", "textures", "world", "lights", "cameras", "movement", "build", "form", "looks", "motion"]
           }
         }
       }
@@ -253,7 +253,7 @@
           "world": { "type": "object", "description": "Light, ground and background: see guide world" },
           "from": {
             "type": "string",
-            "description": "Begins as a starter (lamp, robot, rocket, cup, island), as another model, or as the parts of a .glb, .gltf or .obj of the project, with its movements",
+            "description": "Begins as a starter (lamp, robot, rocket, cup, island, crate), as another model, or as the parts of a .glb, .gltf or .obj of the project, with its movements",
             "minLength": 1,
             "maxLength": 300
           },
@@ -781,7 +781,7 @@
     },
     "mesh": {
       "title": "Edit a mesh",
-      "description": "Models on the faces, edges and points of a body: a shape, a join or a file. Each op is { kind, … } and goes to the end of its modifiers, where it can be changed or taken back later. All of them are made or none. Pull: extrude (a limb, a horn: by, size, bend, through), inset. Edges: bevel, hold, dissolve. Cut: loopcut, knife, divide, connect. Join: bridge (a tunnel, a handle), fill, merge, boolean with another object. Move: move, level, circle, slide, relax. Whole: solidify, mirror, subdivide, outward. Name: tag, dress. A select says which faces, edges or points: { \"facing\": \"up\" }, { \"near\": [x, y, z] }, { \"loop\": [x, y, z] }, { \"tag\": \"new\" } for what the op before made. guide mesh has every op with its fields, and every word of a choice. The answer says what each op met, whether the body is closed, and where the new faces are.",
+      "description": "Models on the faces, edges and points of a body: a shape, a join or a file. Each op is { kind, … } and goes to the end of its modifiers, where it can be changed or taken back later. All of them are made or none. Pull: extrude (a limb, a horn: by, size, bend, through), inset. Edges: bevel, hold, dissolve. Cut: loopcut, knife, divide, connect. Join: bridge (a tunnel, a handle), fill, merge, boolean with another object. Move: move, level, circle, slide, relax. Whole: solidify, mirror, subdivide, outward. Name: tag, dress. A select says which faces, edges or points: { \"facing\": \"up\" }, { \"near\": [x, y, z] }, { \"loop\": [x, y, z] }, { \"tag\": \"new\" } for what the op before made. guide mesh has every op with its fields, and every word of a choice; guide form how it is done well, with recipes. change gives a change that is there other numbers. The answer says what each op met, whether the body is closed, and where the new faces are.",
       "handler": "page",
       "changes": "document",
       "timeout": 300,
@@ -810,6 +810,21 @@
             "minItems": 1,
             "maxItems": 500
           },
+          "change": {
+            "type": "array",
+            "description": "Other fields for changes that are there, by their numbers from 1: { \"at\": 3, \"set\": { \"width\": 0.004 } }. With stroke, for that stroke of a sculpt change",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": { "type": "integer", "minimum": 1, "maximum": 500 },
+                "stroke": { "type": "integer", "minimum": 1, "maximum": 2000 },
+                "set": { "type": "object", "description": "The fields that are other than before; null for what a field is when left out" }
+              },
+              "required": ["at", "set"]
+            },
+            "minItems": 1,
+            "maxItems": 100
+          },
           "form": { "type": "string", "description": "Works on this form of the body (guide mesh) and not on the body, and begins it where there is none. Its ops only move points", "minLength": 1, "maxLength": 60 },
           "places": { "description": "Whether places, ways and lengths are told as they are in the scene, or in the body's own place, as its modifiers keep them; scene when left out", "enum": ["scene", "body"] },
           "look": { "type": "boolean", "description": "false leaves out the picture of what came of it" }
@@ -819,7 +834,7 @@
     },
     "sculpt": {
       "title": "Sculpt a body",
-      "description": "Works on the surface of a body with brushes, as fingers do on clay: raises and lowers it, puts on clay, pulls out a nose or a horn, cuts folds, smooths, flattens, presses a pattern of skin, scales or bark into it. Strokes go through places as they are in the scene; { \"brush\": \"draw\", \"at\": [0, 1.2, 0.1], \"radius\": 0.05 } is enough for one, and guide sculpt has the brushes and what else a stroke can say. Strokes of one call after the other are one change of the body, whose last ones can be taken back. The answer says how far each has moved the surface and shows it from the side where it was. Nothing is done when a stroke misses the body, or its mesh is too coarse for a brush: then it says what would do.",
+      "description": "Works on the surface of a body with brushes, as fingers do on clay: raises and lowers it, puts on clay, pulls out a nose or a horn, cuts folds, smooths, flattens, presses a pattern of skin, scales or bark into it. Strokes go through places as they are in the scene; { \"brush\": \"draw\", \"at\": [0, 1.2, 0.1], \"radius\": 0.05 } is enough for one, and guide sculpt has the brushes and what else a stroke can say. Strokes of one call after the other are one change of the body, whose last ones can be taken back. The answer says how far each has moved the surface and shows it from the side where it was. Nothing is done when a stroke misses the body, or its mesh is much too coarse for a brush: then it says what would do. Read guide form first: which strokes, how large, in what order.",
       "handler": "page",
       "changes": "document",
       "timeout": 300,
@@ -859,6 +874,24 @@
           },
           "detail": { "type": "number", "description": "For all of them: makes the mesh under a brush as fine as this, in metres. A sixth of the radius does well", "minimum": 0, "maximum": 1000 },
           "mirror": { "description": "For all of them: \"x\" does the same on the other side, across the middle of the body's own place; also y, z, or a list" },
+          "change": {
+            "type": "array",
+            "description": "Other fields for strokes of the last change, by their numbers from 1: { \"at\": 3, \"set\": { \"height\": 0.004 } }; null for what a field is when left out. All after it is made anew",
+            "items": {
+              "type": "object",
+              "properties": { "at": { "type": "integer", "minimum": 1, "maximum": 2000 }, "set": { "type": "object" } },
+              "required": ["at", "set"]
+            },
+            "minItems": 1,
+            "maxItems": 200
+          },
+          "drop": {
+            "type": "array",
+            "description": "Strokes of the last change that go, by their numbers",
+            "items": { "type": "integer", "minimum": 1, "maximum": 2000 },
+            "minItems": 1,
+            "maxItems": 2000
+          },
           "back": { "type": "integer", "description": "First takes back so many of the last strokes: with strokes beside it those take their place", "minimum": 0, "maximum": 2000 },
           "remesh": { "description": "true gives the body an even mesh first where it is too coarse for a brush; a number is how long its edges are then, in metres" },
           "form": { "type": "string", "description": "Sculpts a form that the body can take on, such as smile, and not the body itself. It only moves points: give the body its mesh before", "minLength": 1, "maxLength": 60 },
@@ -893,7 +926,7 @@
                 "from": { "type": "array", "description": "Where a ray begins, in the scene", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
                 "way": { "description": "Where it goes: up, down, left, right, front, back, or [x, y, z]" },
                 "select": { "description": "A choice, as mesh takes it: see guide mesh" },
-                "as": { "description": "With select: what of it is told of", "enum": ["faces", "edges", "points"] },
+                "as": { "description": "With select: what of it is told of. Of edges also the places that their lines go through: a path for a tube, a stroke or a seam along a rim", "enum": ["faces", "edges", "points"] },
                 "object": { "type": "string", "description": "Of this object only", "minLength": 1, "maxLength": 200 }
               },
               "additionalProperties": false

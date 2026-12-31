@@ -44,6 +44,9 @@ const STEP = 0.22 // of its radius: how far a brush goes from one place where it
 const SMOOTHEST = 40 // times that a smoothing goes over its points at the most
 const ROUND = 80 // degrees: after a stroke what turns by less is smooth
 const BENDS = 0.25 // of its radius: a smoothing has gone out what is smaller than that
+const RISE = 0.15 // of its radius: how far a horn is out of the body before it is pulled
+const LEAN = 1 // how much a horn rises out of the body at least, against how far it goes aside
+const EVEN = 4 // times that what a fold leaves uneven along it is evened out
 
 // How strongly a brush works from its middle (0) to its rim (1).
 export const FALLOFFS = {
@@ -60,7 +63,7 @@ export const BRUSHES = {
   clay: { about: 'puts on a flat layer of clay that fills what is lower first; below 0 it takes one off', usual: 0.16, falloff: 'flat', high: true },
   inflate: { about: 'blows up: each point goes out the way it looks itself', usual: 0.3, falloff: 'soft', high: true },
   layer: { about: 'raises all under it by the same height, with a steep rim: a plate, a badge, a lip; below 0 a recess', usual: 0.14, falloff: 'flat', high: true },
-  crease: { about: 'cuts a sharp fold and draws its sides together; below 0 a sharp ridge', usual: 0.25, falloff: 'sharp', high: true },
+  crease: { about: 'cuts a sharp fold and draws its sides together: height is how deep it cuts, below 0 a sharp ridge stands out', usual: 0.25, falloff: 'sharp', high: true },
   pinch: { about: 'draws the surface together toward the stroke, so that an edge gets sharper; below 0 it spreads it', usual: 0.6, falloff: 'soft', most: 1 },
   smooth: { about: 'smooths out what is small against its radius, only where it goes: the modifier smooth does all of a body', usual: 1, falloff: 'soft', most: 1, least: 0 },
   flatten: { about: 'makes it flat: what stands out goes down, what lies deep comes up', usual: 1, falloff: 'flat', most: 1, least: 0, plane: true },
@@ -83,7 +86,7 @@ export const STROKE = {
   curve: { kind: 'flag', of: true, about: 'a path of three places or more is a curve through them; false goes straight from one to the next' },
   radius: { kind: 'lengths', of: null, needed: true, about: 'how far it reaches from its place, in metres, or one for each place of the path: a brow of 5 cm has about 0.02' },
   strength: { kind: 'factor', of: 1, min: -4, max: 4, about: `how strongly; 1 is as much as usual, below 0 it goes the other way. At 1 ${Object.entries(BRUSHES).filter(([, one]) => one.high).map(([name, { usual }]) => `${name} goes ${usual}`).join(', ')} of its radius` },
-  height: { kind: 'offset', of: null, about: `how far it goes in its middle, in metres, in the place of strength, for ${named('high')}; for ${named('plane')} how much further out the plane lies, or in below 0` },
+  height: { kind: 'offset', of: null, about: `how far it goes in its middle, in metres, in the place of strength, for ${named('high')}: above 0 out of the body and below 0 into it, but for crease, which goes in above 0; with a way, that way; for ${named('plane')} how much further out the plane lies, or in below 0` },
   by: { kind: 'point', of: null, about: 'for grab: how far and which way, such as [0, 0.1, 0]' },
   angle: { kind: 'angle', of: 45, min: -720, max: 720, about: 'for twist: how far it turns' },
   falloff: { kind: 'choice', of: null, from: Object.keys(FALLOFFS), about: `how it fades out toward its rim: flat works evenly nearly to there, sharp only in its middle. When left out ${Object.keys(FALLOFFS).map((one) => [one, Object.keys(BRUSHES).filter((name) => BRUSHES[name].falloff === one)]).filter(([, list]) => list.length).map(([one, list]) => `${one} for ${list.join(', ')}`).join('; ')}` },
@@ -167,6 +170,7 @@ class Live {
     this.size = p.size ?? least(this.radii[0] / 4)
     this.fine = form ? 0 : (p.detail ?? (own.finer ? least((p.brush === 'snake' ? Math.max(...this.radii) : this.size) / 5) : 0))
     this.list = [] // the points that it has touched
+    this.trail = [] // of a fold: the bits of the way that it went on the surface, on all its sides
     this.path = [] // where a hand has been, with how wide the brush was there
     this.least = null // the place that came nearest to the surface of those that missed it
     this.last = null
@@ -390,7 +394,9 @@ class Live {
     if (!hits.length) return
     const lines = hits.map(({ at, from }) => lineOf(from, at))
     this.finer(hits, r, lines)
-    const { p, own, fall } = this
+    const { p } = this
+    if (p.brush === 'crease' || p.brush === 'pinch') this.trail.push(...hits.map(({ at, from }) => [from, at]).filter(([a, b]) => farFrom(a, 0, b) > r * 1e-3))
+    const { own, fall } = this
     const [was, looks, most, sum, way, mask] = ['was', 'looks', 'most', 'sum', 'way', 'mask'].map(this.layer)
     const high = own.plane ? (p.height ?? 0) : (p.height ?? this.much * r)
     const moved = []
@@ -628,7 +634,7 @@ class Live {
     if (!this.tips) {
       const hits = this.hits(place, r)
       if (!hits.length) return
-      this.tips = hits.map((hit) => ({ ...hit, r, way: null }))
+      this.tips = hits.map((hit) => ({ ...hit, r, way: null, root: hit.at, look: unit([0, 1, 2].map((k) => hit.corners.reduce((sum, i, n) => sum + state.normals[i * 3 + k] * hit.parts[n], 0))) }))
       this.place0 = place
       this.finer(hits, r, hits.map(({ at }) => lineOf(at, at)))
       return
@@ -637,12 +643,14 @@ class Live {
     const at = state.points
     const go = new Map()
     for (const tip of this.tips) {
-      const to = place.map((n, k) => n * tip.sign[k])
+      const to = this.outOf(tip, place.map((n, k) => n * tip.sign[k]), r)
       const by = to.map((n, k) => n - tip.at[k])
       const far = Math.hypot(...by)
       if (!(far > 1e-9)) continue
+      // It begins where the path has come out of the body: a place within it, or on it, has no way out of it yet.
+      if (!tip.way && far < r && by[0] * tip.look[0] + by[1] * tip.look[1] + by[2] * tip.look[2] < r * RISE) continue
       const way = by.map((n) => n / far)
-      const turn = tip.way ? turnBetween(tip.way, way) : [0, 0, 0, 1]
+      const turn = turnBetween(tip.way ?? tip.look, way)
       const hit = state.nearest(tip.at)
       const near = hit.corners.reduce((best, i) => (farFrom(at, i, tip.at) < farFrom(at, best, tip.at) ? i : best))
       const line = lineOf(tip.at, tip.at)
@@ -683,6 +691,16 @@ class Live {
     this.refit(moved, want, (i) => lines.some((line) => line(state.points[i * 3], state.points[i * 3 + 1], state.points[i * 3 + 2]) < r), fine)
   }
 
+  // outOf is a place of a horn's path as the horn goes to it: one that lies flat beside where it began is raised, so that it
+  // comes out of the body before it bends over, and does not run along in it.
+  outOf({ root, look }, place, r) {
+    const off = place.map((n, k) => n - root[k])
+    const up = off[0] * look[0] + off[1] * look[1] + off[2] * look[2]
+    const aside = Math.hypot(...off.map((n, k) => n - look[k] * up))
+    const more = Math.min(aside, r * 1.2) * LEAN - up
+    return more > 0 ? place.map((n, k) => n + look[k] * more) : place
+  }
+
   // alike has points that mirror one another do so to the last bit.
   alike(list) {
     const { state, axes } = this
@@ -704,6 +722,7 @@ class Live {
     // What was stretched is made as fine as all under the brush.
     if (this.fine && this.list.length && !own.moves) this.refit(this.list.slice(), (a, b) => (this.layer('most')[a] > 0 && this.layer('most')[b] > 0 ? this.fine : 0), null)
     const live = this.list.filter((i) => !state.gone[i])
+    if (this.trail.length) this.even(live)
     if (state.still) this.alike(live)
     const was = this.layer('was')
     const moved = { far: 0, from: null, to: null }
@@ -715,6 +734,52 @@ class Live {
     this.leave()
     state.settle()
     return { moved, touched: live.length, stroke: this.record(), anew }
+  }
+
+  // even takes out of a fold what goes up and down along it: its points lie by chance a little beside the line of the stroke,
+  // so that its ground and its rims would be ragged. Each goes toward those before and behind it on that way, and only across
+  // the way, so that the fold stays as deep and as sharp as it is.
+  even(list) {
+    const { state, trail } = this
+    const { points: at, head, next, owner, corners, first, sides } = state
+    const most = this.layer('most')
+    const ways = list.map((i) => {
+      let [least, way] = [Infinity, null]
+      for (const [a, b] of trail) {
+        const far = (at[i * 3] - (a[0] + b[0]) / 2) ** 2 + (at[i * 3 + 1] - (a[1] + b[1]) / 2) ** 2 + (at[i * 3 + 2] - (a[2] + b[2]) / 2) ** 2
+        if (far < least) [least, way] = [far, [b[0] - a[0], b[1] - a[1], b[2] - a[2]]]
+      }
+      return unit(way)
+    })
+    const to = new Float64Array(list.length * 3)
+    for (let turn = 0; turn < EVEN; turn++) {
+      list.forEach((i, l) => {
+        const [x, y, z] = ways[l]
+        const sum = [0, 0, 0, 0]
+        for (let c = head[i]; c >= 0; c = next[c]) {
+          const f = owner[c]
+          for (const step of [1, sides[f] - 1]) {
+            const j = corners[first[f] + ((c - first[f] + step) % sides[f])] * 3
+            const off = [at[j] - at[i * 3], at[j + 1] - at[i * 3 + 1], at[j + 2] - at[i * 3 + 2]]
+            const along = off[0] * x + off[1] * y + off[2] * z
+            const long = Math.hypot(...off)
+            if (!(long > 1e-12)) continue
+            const w = (along / long) ** 8
+            sum[0] += (off[0] - x * along) * w
+            sum[1] += (off[1] - y * along) * w
+            sum[2] += (off[2] - z * along) * w
+            sum[3] += w
+          }
+        }
+        const part = sum[3] > 1e-3 ? Math.min(1, most[i] * 3) * 0.6 / sum[3] : 0
+        for (let k = 0; k < 3; k++) to[l * 3 + k] = at[i * 3 + k] + sum[k] * part
+      })
+      list.forEach((i, l) => {
+        for (let k = 0; k < 3; k++) at[i * 3 + k] = to[l * 3 + k]
+      })
+    }
+    for (const i of list) state.place(i)
+    this.turned(list)
   }
 
   cancel() {

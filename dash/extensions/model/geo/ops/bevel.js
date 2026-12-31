@@ -93,7 +93,7 @@ function roomFor(of, net, swaps, width) {
       if (less > 1e-12) most = Math.min(most, long / less)
     })
   }
-  if (width > most * 0.9999) fail(`width ${plain(width)} is more than there is room for: at most ${below(most * 0.999)} fits beside the shortest edge there. Choose fewer edges, or merge short ones first`)
+  if (width > most * 0.9999) fail(`width ${plain(width)} is more than there is room for: at most ${below(most * 0.999)} fits beside the shortest edge there. Choose fewer edges, or merge short ones first. On a fine mesh, smooth with the same choice, as outline or with grow, rounds them as well`)
 }
 
 // strip puts in the faces along an edge, between the rows across its two ends.

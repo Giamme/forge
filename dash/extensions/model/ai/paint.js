@@ -8,11 +8,13 @@ import { EMPTY, find, kindOf } from '../doc/scene.js'
 import { saidIn } from '../doc/refs.js'
 import { bodyIn } from '../geo/build.js'
 import { CHANGES } from '../geo/change.js'
-import { STILL, boxCentre, boxSize, inverse, isNothing, matrixOf, moved, product, round } from '../geo/vec.js'
+import { wayOf } from '../geo/select.js'
+import { STILL, boxCentre, boxSize, cross, dot, inverse, isNothing, matrixOf, moved, product, round, sub, unit } from '../geo/vec.js'
 import { dressedAs, frozenOf, looksOf } from '../out/glb.js'
 import { Sheet, bodiesOf, textured } from '../paint/coats.js'
 import { PAINTED, PAINTS, readPaint, sizeFor } from '../paint/fields.js'
 import { LAYERS } from '../paint/patterns.js'
+import { letteredBy } from '../paint/letters.js'
 import { Tree } from '../paint/tree.js'
 import { SKIN } from '../rig/fields.js'
 import { Eye, START } from '../view/eye.js'
@@ -223,6 +225,7 @@ export function paintTools({ desk, seen, taken, blind, tell, known, nothing, cal
         const doc = await bench.doc(model)
         const [name] = known(doc.scene, [object])
         let spot = null
+        let off = []
         const done = await bench.change(doc, `Paint ${name}`, async (scene) => {
           const frame = frameOf(bench.space({ scene }), name)
           const own = find(scene, name).object
@@ -237,6 +240,7 @@ export function paintTools({ desk, seen, taken, blind, tell, known, nothing, cal
           const next = edit.change(scene, name, { paint })
           if (!paint) return next
           reached(frame, numbers.map((n) => [n + 1, paint.layers[n]]))
+          off = overrun(frame, numbers.map((n) => [n + 1, paint.layers[n]]))
           spot = spotOf(frame, numbers.map((n) => paint.layers[n]))
           await bench.seen(next)
           must(bench, [name])
@@ -249,7 +253,7 @@ export function paintTools({ desk, seen, taken, blind, tell, known, nothing, cal
         await bench.seen(scene)
         const own = find(scene, name).object
         const { paint: covers } = bench.coats.coversOf(own)
-        const head = [...(done ? [] : [nothing]), ...(own.paint ? [`On ${name}, from the lowest up, with places in the body's own place:`, ...layersSay(own.paint.layers, covers)] : [`There is no paint on ${name}.`])]
+        const head = [...(done ? [] : [nothing]), ...(own.paint ? [`On ${name}, from the lowest up, with places in the body's own place:`, ...layersSay(own.paint.layers, covers)] : [`There is no paint on ${name}.`]), ...off]
         return tellNear(bench, doc, done, { head, look, maps, name, spot })
       })
     },
@@ -295,7 +299,7 @@ export function paintTools({ desk, seen, taken, blind, tell, known, nothing, cal
           got = null
         } else Object.assign(got, { body, across })
       }
-      const { maps, runs, missed, body, across } = got
+      const { maps, runs, missed, bright, body, across } = got
       if (missed > 0.9) throw new Error(`${listed(from)} ${from.length === 1 ? 'does' : 'do'} not lie over ${name}: both have to stand in the same place, or reach has to be larger`)
       if (missed > 0.02) notes.push(`${percent(missed)} of ${name} has nothing of ${listed(from)} before it, and takes what is nearest: reach says how far to look.`)
       const first = runs ? runs[0] : { look: {}, coat: { under: {} } }
@@ -314,6 +318,10 @@ export function paintTools({ desk, seen, taken, blind, tell, known, nothing, cal
       if (baked.rough) Object.assign(its, { metalnessMap: its.roughnessMap, ...(occlusion || baked.shade ? { occlusionMap: its.roughnessMap } : {}) })
       if (baked.colour) delete its.color
       if (baked.glow) delete its.emissive
+      // One with a picture of its glow is not made brighter than 1: the view has all of such a material shine about it, and not
+      // only what glows in the picture (view/painter.js, glowing).
+      if (its.emissiveMap || its.emissive) its.emissiveIntensity = its.emissiveMap ? Math.min(bright, 1) : bright
+      if (its.emissiveMap && bright > 1) notes.push(`What glows did so at a strength of ${plain(bright)}, and has 1 with its picture, or all of ${name} would shine in the view. For a game, set emissiveIntensity on the material before it is exported.`)
       if (body.made.mesh.colours) its.colours = false // they are in the picture
       const plainly = Object.fromEntries(Object.entries(its).filter(([key, value]) => key in MATERIAL && value !== MATERIAL[key].of))
       own = material?.trim() || `${name} baked`
@@ -441,6 +449,52 @@ function reached({ made }, layers) {
       if (tree.far > most) throw new Error(`layer ${n} (${layer.kind}): ${places.length > 1 ? `its ${i + 1}. place` : 'its place'} lies ${plain(tree.far)} m from the body, and has to be on it. Places are in the scene, or with places "body" in the body's own place; probe finds some.`)
     })
   }
+}
+
+// overrun says of words and pictures that are pressed on where they run off the side of the body that they are on, and how
+// large they are: whoever writes a word seldom knows how wide it comes out.
+function overrun({ made, size: scale }, layers) {
+  const { positions, index } = made.mesh
+  const shift = made.shift ?? [0, 0, 0]
+  let tree = null
+  return layers.flatMap(([n, layer]) => {
+    if (!layer?.at || !['text', 'decal'].includes(layer.kind)) return []
+    const { size, turn = 0, facing } = { size: PAINTS[layer.kind].fields.size.of, ...layer }
+    const letters = layer.kind === 'text' ? letteredBy(layer) : null
+    const wide = letters ? (size * letters.width) / letters.em : size
+    const high = letters ? (wide * letters.height) / letters.width : size
+    tree ??= new Tree(positions.map((one, i) => one - shift[i % 3]), index)
+    const nearest = (p) => {
+      const t = tree.nearest(...p)
+      const corners = [0, 1, 2].map((k) => [0, 1, 2].map((c) => positions[index[t * 3 + k] * 3 + c] - shift[c]))
+      const [u, v] = [tree.hitU, tree.hitV]
+      return { at: corners[0].map((one, c) => one * (1 - u - v) + corners[1][c] * u + corners[2][c] * v), look: unit(cross(sub(corners[1], corners[0]), sub(corners[2], corners[0]))) }
+    }
+    const middle = nearest(layer.at)
+    const look = facing ? wayOf(facing) : middle.look
+    const flat = Math.hypot(look[0], look[2])
+    const right = flat > 0.05 ? [look[2] / flat, 0, -look[0] / flat] : [1, 0, 0]
+    const above = cross(look, right)
+    const [cos, sin] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)]
+    const [across, along] = [right.map((k, i) => k * cos + above[i] * sin), above.map((k, i) => k * cos - right[i] * sin)]
+    const deep = layer.depth ?? Math.max(wide, high) / 2
+    const isOff = (u, v) => {
+      const p = middle.at.map((one, k) => one + across[k] * u * wide + along[k] * v * high)
+      // On what is round the nearest place lies to the side: it goes on from there until it is on the line that it is pressed along.
+      let [there, out] = [null, 0]
+      for (let n = 0; n < 8; n++) {
+        there = nearest(p.map((one, k) => one + look[k] * out))
+        out = dot(sub(there.at, p), look)
+      }
+      const off = sub(there.at, p)
+      return Math.abs(out) > deep || dot(there.look, look) < 0.1 || Math.hypot(...off.map((one, k) => one - look[k] * out)) > Math.max(wide, high) * 0.03
+    }
+    const [a, b] = letters?.inner ?? [1, 1]
+    const [x, y] = [a * 0.485, b * 0.485]
+    const ends = Object.entries({ left: [[-x, 0]], right: [[x, 0]], top: [[-x / 2, y], [0, y], [x / 2, y]], bottom: [[-x / 2, -y], [0, -y], [x / 2, -y]] }).filter(([, places]) => places.some(([u, v]) => isOff(u, v))).map(([word]) => word)
+    if (!ends.length) return []
+    return [`Layer ${n}, ${layer.kind === 'text' ? `the words ${JSON.stringify(clip(layer.text, 30))}` : layer.file}, is ${plain(wide * a * scale)} m wide and ${plain(high * b * scale)} m high, more than fits there: its ${ends.join(' and ')} ${ends.length > 1 ? 'run' : 'runs'} off the side of the body that it is on. A smaller size, or another place for its middle, mends that.`]
+  })
 }
 
 // pointBefore is the place of some bodies that is first met on the way from an eye to a place in them.

@@ -1,10 +1,12 @@
 // remesh.js: another mesh of the same form: an even one, nearly all of quads, out of the volume that a body fills.
-import { CREASE, areaVector, cut, finish, some } from './body.js'
+import { CREASE, areaVector, cut, finish, pointOf, some } from './body.js'
 import { netOf } from './net.js'
+import { say } from './told.js'
 import { Tree } from './tree.js'
-import { length, unit } from './vec.js'
+import { boxOf, boxSize, dot, length, unit } from './vec.js'
 import { Volume, closedUp, skinned } from './volume.js'
 
+const CRUMB = 60 // faces that a piece may have to be one that nobody made
 const ROUNDS = 4 // times that its points are moved to where they lie evenly
 const SMOOTH = 80 // degrees: what turns by less is smooth on a body that is all of small faces
 
@@ -40,11 +42,12 @@ export function remeshed(body, { edge = null, faces = null, sharp = true, wall =
   const solid = solidOf(wall > 0 ? walled(body, wall) : body)
   const { points, index, of } = solid
   // How many lines of a grid go through it, for steps of one metre: each is a face.
-  let [through, area] = [0, 0]
+  let [through, area, fills] = [0, 0, 0]
   for (let t = 0; t < index.length; t += 3) {
     const v = areaVector(points, index.subarray(t, t + 3))
     through += Math.abs(v[0]) + Math.abs(v[1]) + Math.abs(v[2])
     area += length(v)
+    fills += dot(v, pointOf(points, index[t]))
   }
   let step = faces ? Math.sqrt(through / 2 / faces) : edge * Math.sqrt(through / area)
   let volume = new Volume(points, index, step)
@@ -55,6 +58,10 @@ export function remeshed(body, { edge = null, faces = null, sharp = true, wall =
     volume = new Volume(points, index, step)
     skin = skinned(volume, edges)
   }
+  // A shell has no room for a mesh that is as wide as its wall: its two sides run into one another, and its rim comes out torn.
+  const wide = (fills / area) * (2 / 3)
+  if (!volume.lids && step > wide / 2 && wide < Math.max(...boxSize(boxOf(points))) / 12) say({ thin: { wide, edge: step } })
+  skin = withoutCrumbs(skin, piecesOf(points.length / 3, triplesOf(index)).size)
   if (!skin.faces.length) throw new Error(volume.lids ? 'it is open and has no inside: give it a wall, or a thickness' : `it is thinner than ${Number(step.toPrecision(2))} m: take shorter edges, or more faces`)
   const tree = new Tree(points, index)
   const whole = volume.lids ? { points: volume.points, index: volume.index, corners: [], looks: null } : solid
@@ -62,6 +69,47 @@ export function remeshed(body, { edge = null, faces = null, sharp = true, wall =
   const made = evened(skin, volume, (x, y, z, most) => (outside.nearest(x, y, z, most) ? { t: outside.found, at: roundAt(outside.found < index.length / 3 ? solid : whole, outside.found, outside.parts) } : null), whole)
   for (const axis of [0, 1, 2]) alike(made, axis, Math.min(...volume.step) * 0.1)
   return taken({ points: made, faces: skin.faces, uvs: null, crease: of.crease === 0 ? 0 : sharp ? (of.crease ?? CREASE) : Math.max(of.crease ?? CREASE, SMOOTH) }, of, tree)
+}
+
+// piecesOf sorts faces into those that hang together by a point: a point of each piece -> its faces.
+function piecesOf(count, faces) {
+  const root = Int32Array.from({ length: count }, (_, i) => i)
+  const find = (i) => {
+    while (root[i] !== i) i = root[i] = root[root[i]]
+    return i
+  }
+  for (const face of faces) for (let k = 1; k < face.length; k++) root[find(face[k])] = find(face[0])
+  const out = new Map()
+  faces.forEach((face, f) => {
+    const own = find(face[0])
+    out.has(own) ? out.get(own).push(f) : out.set(own, [f])
+  })
+  return out
+}
+
+const triplesOf = (index) => Array.from({ length: index.length / 3 }, (_, t) => index.subarray(t * 3, t * 3 + 3))
+
+// withoutCrumbs takes tiny pieces out of a skin that is of more pieces than the body was: the tip of a horn that is thinner
+// than the mesh is wide comes out as a crumb or two that float before it.
+function withoutCrumbs(skin, most) {
+  const pieces = piecesOf(skin.points.length / 3, skin.faces)
+  if (pieces.size <= most) return skin
+  const crumbs = [...pieces.values()].sort((a, b) => a.length - b.length).slice(0, pieces.size - most).filter((faces) => faces.length <= CRUMB)
+  if (!crumbs.length) return skin
+  const gone = new Set(crumbs.flat())
+  const faces = skin.faces.filter((_, f) => !gone.has(f))
+  const to = new Int32Array(skin.points.length / 3).fill(-1)
+  let many = 0
+  for (const face of faces) for (const i of face) if (to[i] < 0) to[i] = -2
+  for (let i = 0; i < to.length; i++) if (to[i] === -2) to[i] = many++
+  const pick = (list, wide) => {
+    const out = new list.constructor(many * wide)
+    to.forEach((j, i) => {
+      if (j >= 0) for (let k = 0; k < wide; k++) out[j * wide + k] = list[i * wide + k]
+    })
+    return out
+  }
+  return { points: pick(skin.points, 3), faces: faces.map((face) => face.map((i) => to[i])), sharp: pick(skin.sharp, 1) }
 }
 
 // alike has the points of a body that is the same on both sides of an axis, but for a hair, be so to the last bit, so

@@ -5,7 +5,7 @@ import { crossesItself } from '../cap.js'
 import { AROUND, BARE, Draft, NEW, aboutLines, below, fail, middleOf, outOf, partsOf, plain, rimsOf, someEdges, someFaces, unrolled, uvAt } from '../draft.js'
 import { netOf } from '../net.js'
 import { through } from '../path.js'
-import { wayOf } from '../select.js'
+import { edgesOf, wayOf } from '../select.js'
 import { say } from '../told.js'
 import { RAD, add, cross, distance, dot, length, mul, spin, sub, turnAbout, turnBetween, turned, unit } from '../vec.js'
 
@@ -161,7 +161,8 @@ export const extrude = {
     if (change.by === null && !change.through) fail('say by, how far it goes, or through, places on its way')
     if (!change.by && !change.through && change.size === 1) fail('by 0 pulls nothing out')
     if (change.swell && (change.size !== 1 || change.twist || change.bend || change.through || change.along)) fail('swell has each point go its own way: size, twist, bend, along and through do not go with it')
-    if (aboutLines(select)) return pulledEdges(of, change)
+    // A ring is the band of faces as well: without an open edge that is what is meant.
+    if (aboutLines(select) && !(select.ring && !edgesOf(of, select).some((e) => netOf(of).edges[e].faces.length === 1))) return pulledEdges(of, change)
     const chosen = someFaces(of, select)
     const net = netOf(of)
     const parts = each ? chosen.map((f) => [f]) : partsOf(of, chosen)

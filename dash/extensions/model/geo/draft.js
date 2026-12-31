@@ -112,15 +112,22 @@ export const aboutLines = (choice) => LINES.some((word) => choice?.[word] !== un
 export function someFaces(of, choice) {
   const out = facesOf(of, choice)
   if (!out.length) throw missed(of, choice, 'faces')
-  say({ faces: out.length })
+  say({ faces: out.length, ...idleIn(of, choice, facesOf) })
   return out
 }
 
 export function someEdges(of, choice) {
   const out = edgesOf(of, choice)
   if (!out.length) throw missed(of, choice, 'edges')
-  say({ edges: out.length })
+  say({ edges: out.length, ...idleIn(of, choice, edgesOf) })
   return out
+}
+
+// idleIn says which of the choices in any meet nothing, where others of them do: one spike of three that never came.
+function idleIn(of, { any }, by) {
+  if (!any || any.length < 2) return {}
+  const idle = any.flatMap((one, i) => (by(of, one).length ? [] : [i + 1]))
+  return idle.length ? { idle, asked: any.length } : {}
 }
 
 // somePoints gives how strongly each point is meant.

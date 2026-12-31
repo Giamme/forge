@@ -21,7 +21,7 @@ forge dash ext add model        # from the index, or from a clone: forge dash ex
 
 ## What you can do with it
 
-**Begin.** Say on the first page what to build, open a starter (a desk lamp, a robot, a rocket, a cup, an island), or
+**Begin.** Say on the first page what to build, open a starter (a desk lamp, a robot, a rocket, a cup, an island, a worn crate), or
 bring a file.
 
 **Build.** Boxes, cylinders and cones, spheres, capsules, rings, tubes along a line, a profile turned round its axis, an

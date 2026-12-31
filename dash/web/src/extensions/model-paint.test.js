@@ -418,6 +418,32 @@ describe('the objects of a scene', () => {
     }
   })
 
+  it('paints all round a line, and on both sides, with a mask by near', () => {
+    // A rod of 2 m that lies along x: round its axis from 0.2 to 0.6 is a fifth of it, with the other side two fifths.
+    const rod = bodyOf('cylinder', { radius: 0.1, height: 2 }, ['move', { select: { all: true }, turn: [0, 0, 90] }])
+    const share = (mask) => painted(rod, [{ ...RED, mask: { by: 'near', radius: 0.12, soft: 0, ...mask } }]).maps.covers[0][0]
+    const [one, both] = [share({ points: [[0.2, 0, 0], [0.6, 0, 0]] }), share({ points: [[0.2, 0, 0], [0.6, 0, 0]], mirror: ['x'] })]
+    expect(one).toBeGreaterThan(0.2)
+    expect(one).toBeLessThan(0.28)
+    expect(both / one).toBeCloseTo(2, 1)
+    expect(share({ at: [0.4, 0, 0] })).toBeLessThan(one / 3)
+  })
+
+  it('sews a seam: stitches with gaps between them', () => {
+    const board = bodyOf('box', { size: [1, 0.1, 1] })
+    const line = { kind: 'stroke', color: '#ff0000', points: [[-0.4, 0.05, 0], [0.4, 0.05, 0]], radius: 0.03, soft: 0 }
+    const [whole, sewn] = [line, { ...line, dash: 0.08 }].map((one) => painted(board, [one], { size: 512 }).maps.covers[0][0])
+    expect(sewn / whole).toBeGreaterThan(0.55)
+    expect(sewn / whole).toBeLessThan(0.72)
+  })
+
+  it('says of how much of the whole body a layer of its paint is, where the body is of several materials', async () => {
+    // A tenth of the area is of another material, and painted wholly.
+    const body = { name: 'Post', shape: 'box', size: [1, 2, 1], modifiers: [{ kind: 'dress', select: { facing: 'up' }, material: 'Gold' }], paint: { size: 256, layers: [{ kind: 'fill', color: '#ff0000', select: { facing: 'up' } }] } }
+    const { coats, scene } = await coated([body], { materials: { Gold: { metalness: 1 } } })
+    expect(coats.coversOf(scene.objects[0]).paint[0]).toBeCloseTo(0.1, 2)
+  })
+
   it('all ready materials read, and those with a texture show each of their layers somewhere or are made for edges', async () => {
     for (const [name, look] of Object.entries(READY)) {
       const { scene, problems } = readScene(JSON.stringify({ forge_model: 1, objects: [], materials: { [name]: look } }))

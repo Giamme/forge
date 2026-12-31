@@ -95,11 +95,24 @@ describe('paint', () => {
     expect(scene().objects[0].paint).toBeUndefined()
   })
 
+  it('says of words that are wider than the side they are on how wide they are, and where they run off', async () => {
+    const { call } = desk()
+    // The side of the crate that looks right is 0.6 m wide.
+    const words = (more) => call('paint', { object: 'Crate', size: 256, layers: [{ kind: 'text', text: 'FRAGILE', at: [1.3, 0.3, 0], size: 0.2, ...more }] })
+    expect(await words()).toMatch(/Layer 1, the words "FRAGILE", is 1\.2\d* m wide and 0\.2\d* m high, more than fits there: its left and right run off the side of the body/)
+    expect(await words({ size: 0.08 })).not.toContain('more than fits')
+    expect(await words({ size: 0.08, at: [1.3, 0.58, 0] })).toMatch(/its top runs off/)
+    // Round a ball a word may go as far as it is seen from where it is pressed on.
+    const round = (size) => call('paint', { object: 'Ball', size: 256, look: false, layers: [{ kind: 'text', text: 'BALL', at: [3, 0.3, 0.3], facing: 'front', size }] })
+    expect(await round(0.1)).not.toContain('more than fits')
+    expect(await round(0.25)).toContain('its left and right run off')
+  })
+
   it('refuses what lies beside the body, what finds no face, and an object without a body', async () => {
     const { call, scene } = desk()
     await expect(call('paint', { object: 'Ball', size: 256, add: [{ kind: 'stroke', points: [[3, 0.3, 0.3], [3, 2, 0.3]] }] })).rejects.toThrow(/layer 1 \(stroke\): its 2\. place lies 1\.4\d* m from the body/)
     await expect(call('paint', { object: 'Ball', size: 256, add: [{ kind: 'fill', select: { tag: 'lid' } }] })).rejects.toThrow('no face of the body is called lid')
-    await expect(call('paint', { object: 'Things', add: ['rust'] })).rejects.toThrow('Things has no body of its own')
+    await expect(call('paint', { object: 'Things', add: ['rust'] })).rejects.toThrow(/Things is a group, which has no body of its own\. Name one of the bodies in it: /)
     await expect(call('paint', { object: 'Ball', add: [{ kind: 'decal', at: [3, 0.3, 0.3] }] })).rejects.toThrow(/decal: .*file/)
     expect(scene().objects[1].paint).toBeUndefined()
   })
@@ -135,6 +148,17 @@ describe('bake', () => {
     expect(scene().objects[1].modifiers.at(-1)).toEqual({ kind: 'unwrap' })
     // One colour is no picture; the bumps are.
     expect(scene().materials.Rock).toEqual({ color: '#ff0000', roughness: 0.3, normalMap: 'models/box/textures/coarse-bumps.png' })
+    // What glows does so as brightly as before.
+    await call('texture', { material: 'Lit', look: false, set: { color: '#101010', emissive: '#ff8800', emissiveIntensity: 3 }, layers: [], objects: ['Far'] })
+    await call('add', { objects: [{ name: 'Again', shape: 'box', position: [9, 0, 0], material: 'Red' }] })
+    await call('paint', { object: 'Again', size: 256, layers: [{ kind: 'fill', color: '#00ff00', select: { facing: 'up' } }] })
+    await call('bake', { object: 'Again', from: ['Far', 'Fine'], size: 256, reach: 0.1, material: 'Both' })
+    expect(scene().materials.Both).toMatchObject({ emissive: '#ff8800', emissiveIntensity: 3 })
+    // With a picture of where it glows it keeps to 1, and says so.
+    await call('add', { look: false, objects: [{ name: 'Half', shape: 'box', size: [0.2, 0.2, 0.2], position: [0, 5, 0], material: 'Red' }, { name: 'Lamp', shape: 'box', size: [0.1, 0.1, 0.1], position: [0, 5, 0.052], material: 'Lit' }, { name: 'Case', shape: 'box', size: [0.2, 0.2, 0.2], position: [0, 5, 0] }] })
+    expect(await call('bake', { object: 'Case', from: ['Half', 'Lamp'], size: 256, material: 'Cased', look: false })).toContain('did so at a strength of 3, and has 1 with its picture')
+    expect(scene().materials.Cased).toMatchObject({ emissiveMap: 'models/box/textures/case-glow.png' })
+    expect(scene().materials.Cased.emissiveIntensity ?? 1).toBe(1)
     await expect(call('bake', { object: 'Coarse', from: ['Far'], size: 256 })).rejects.toThrow('Far does not lie over Coarse')
     await expect(call('bake', { object: 'Far' })).rejects.toThrow('Far looks the same everywhere, so there is nothing to put on a picture')
     await expect(call('bake', { object: 'Coarse', from: ['Coarse'] })).rejects.toThrow('cannot be baked from itself')

@@ -77,7 +77,7 @@ describe('the tools', () => {
 describe('an AI finds its way', () => {
   it('to the project’s models and its other 3D files', async () => {
     const empty = desk({})
-    expect(await empty.call('models')).toBe('This project has no models yet. create makes one, in models/.\nA new one can begin as lamp, robot, rocket, cup, island, or empty.')
+    expect(await empty.call('models')).toBe('This project has no models yet. create makes one, in models/.\nA new one can begin as lamp, robot, rocket, cup, island, crate, or empty.')
     await expect(empty.call('read')).rejects.toThrow('The project has no models yet: create makes one.')
     const { call, has } = desk({ ...ONE, 'models/desk-lamp/desk-lamp.glb': new Uint8Array(3000), 'models/odd/scene.json': '{', 'assets/chair.obj': 'v 0 0 0\n' })
     await has({ open: 'models/desk-lamp' })
@@ -553,12 +553,32 @@ const skill = (path) => readFileSync(join(HERE, 'skills', path), 'utf8')
 const blocks = (text) => [...text.matchAll(/```json\n([\s\S]*?)```/g)].map(([, one]) => JSON.parse(one))
 
 describe('the skills', () => {
-  const parts = CRAFT.flatMap((name) => blocks(skill(`${name}/SKILL.md`))).map((one) => [one.name, one])
+  // A part is an object. A recipe is a list of calls, each { tool: what it takes }.
+  const taught = CRAFT.flatMap((name) => blocks(skill(`${name}/SKILL.md`)))
+  const parts = taught.filter((one) => !Array.isArray(one)).map((one) => [one.name, one])
+  const recipes = taught.filter(Array.isArray).map((calls) => [calls[0].add.objects[0].name, calls])
 
   it.each(parts)('teach parts that hold: %s', async (_, object) => {
     const { call } = desk({})
     await call('create', { name: 'part', objects: [object], materials: JSON.stringify(object).includes('"Enamel"') ? { Enamel: { color: '#b3261e', roughness: 0.4 } } : {} })
     expect(await call('check')).toMatch(/^part is fine/)
+  })
+
+  it.each(recipes)('teach recipes that run as they are written: %s', { timeout: 120_000 }, async (_, calls) => {
+    const { call } = desk({})
+    await call('create', { name: 'part', objects: [] })
+    // Its pictures are small ones here: how fine they are changes nothing of what is asked below, and takes a third of a minute.
+    const small = JSON.parse(JSON.stringify(calls), (key, value) => (key === 'size' && value === 2048 ? 256 : value))
+    for (const [tool, input] of small.flatMap(Object.entries)) {
+      const { properties } = manifest.tools[tool].input
+      for (const field of Object.keys(input)) expect(Object.keys(properties), `${tool} takes ${field}`).toContain(field)
+      const said = await call(tool, { ...input, ...(properties.look ? { look: false } : {}) })
+      // Nothing of a recipe is done in vain, or needs mending.
+      expect(said, tool).not.toMatch(/met nothing|more than fits|come out torn|comes out ragged|too far off the surface|moved nothing/)
+    }
+    // Nothing reads a picture where there is no page: of a baked one the check says that, and nothing else.
+    const found = (await call('check')).split('\n').slice(1).filter((line) => line && !line.endsWith('cannot be read as a picture.'))
+    expect(found).toEqual([])
   })
 
   it('and so does the readme, whose lamp is a whole file', async () => {

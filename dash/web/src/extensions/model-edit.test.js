@@ -24,6 +24,7 @@ import { meshOf, readFile } from '../../../extensions/model/in/files.js'
 import { glbOf } from '../../../extensions/model/out/glb.js'
 import { starterOf } from '../../../extensions/model/starter/list.js'
 import { control } from '../../../extensions/model/view/fields.js'
+import { brokenIn, tidied } from '../../../extensions/model/geo/tidy.js'
 import { healthOf } from './model-health.js'
 import { built, one, project, sceneOf, serve, solids, worker } from './model-kit.js'
 
@@ -211,6 +212,25 @@ describe('faces that are cut', () => {
     }
     expect(solid(doing(comb(), { kind: 'triangulate' })).area).toBeCloseTo(42, 9)
   })
+
+  it('has no face without an area, where points lie in one line, nor a pocket with nothing in it', () => {
+    // A box with a point in the middle of an edge, and a line for a face there: 0, 8, 1 and back.
+    const [a, b] = [box(), box()]
+    const middle = [0, 1, 2].map((k) => (a.points[k] + a.points[3 + k]) / 2)
+    const line = { ...a, uvs: null, points: [...a.points, ...middle], faces: a.faces.map((face) => face.slice()) }
+    const at = line.faces.findIndex((face) => face.some((i, k) => i === 0 && face[(k + 1) % 4] === 1))
+    line.faces[at].splice(line.faces[at].indexOf(0) + 1, 0, 8)
+    line.faces.push([0, 1, 8])
+    expect(healthOf(line).faults).toEqual(['a face with no area (1)'])
+    const out = tidied(line)
+    expect(solid(out)).toMatchObject({ faces: 6, volume: 8 })
+    // Two faces back to back come out, and what lay beside them lies side by side.
+    const pocket = { ...b, uvs: null, faces: [...b.faces, b.faces[0].slice().reverse(), b.faces[0].slice()] }
+    expect(tidied(pocket).faces).toHaveLength(6)
+    expect(brokenIn(pocket)).toBe('two faces in one place')
+    expect(brokenIn(b, { rims: true })).toBeNull()
+    expect(brokenIn({ ...b, faces: b.faces.slice(1) }, { rims: true })).toBe('a hole')
+  })
 })
 
 describe('faces that are joined, filled, taken away', () => {
@@ -378,6 +398,13 @@ describe('two bodies', () => {
     // Two halves that a cut leaves with one edge of the body between them.
     const cut = joining(joining(box(), box(), [1, 1, 0], { kind: 'boolean', with: 'B' }), box(), [-1, -1, 0], { kind: 'boolean', with: 'B' })
     expect(solid(cut, { doubles: false }).volume).toBeCloseTo(4, 5)
+  })
+
+  it('pulls the band between two cuts out or in, as a groove', () => {
+    const [low, high] = [{ kind: 'loopcut', near: [1, 0.2, 1], here: true }, { kind: 'loopcut', near: [1, 0.4, 1], here: true }]
+    const out = solid(doing(box(), low, high, { kind: 'extrude', select: { ring: [1, 0.3, 1] }, by: -0.1, swell: true }))
+    expect(out.volume).toBeLessThan(8 - 4 * 2 * 0.2 * 0.1 * 0.8)
+    expect(out.volume).toBeGreaterThan(8 - 4 * 2 * 0.2 * 0.1 * 1.2)
   })
 
   it('says so when they do not meet', () => {
@@ -742,6 +769,18 @@ describe('the tool mesh', () => {
     expect(object().modifiers).toBeUndefined()
   })
 
+  it('changes fields of a change that is there, or of one of its strokes', async () => {
+    const { mesh, object } = desk([{ ...BOX, position: [5, 0, 0] }])
+    await mesh({ ops: [{ kind: 'inset', select: UP, by: 0.5 }, { kind: 'extrude', select: { tag: 'new' }, by: 1, size: 0.5 }, { kind: 'remesh', edge: 0.1 }, { kind: 'sculpt', strokes: [{ brush: 'draw', at: [5, 0, 1], radius: 0.4 }] }] })
+    const text = await mesh({ change: [{ at: 2, set: { by: 0.25, size: null } }, { at: 4, stroke: 1, set: { at: [5.5, 0, 1], height: 0.1 } }] })
+    expect(text).toContain('Change 2, extrude: by 0.25, size is what it is when left out.\nChange 4, sculpt, stroke 1: at [5.5,0,1], height 0.1.')
+    expect(object().modifiers[1]).toEqual({ kind: 'extrude', select: { tag: 'new' }, by: 0.25 })
+    expect(object().modifiers[3].strokes).toEqual([{ brush: 'draw', at: [0.5, 0, 1], radius: 0.4, height: 0.1 }])
+    await expect(mesh({ change: [{ at: 9, set: { by: 1 } }] })).rejects.toThrow('There is no change 9')
+    await expect(mesh({ change: [{ at: 2, set: { width: 1 } }] })).rejects.toThrow('Change 2, extrude: it takes select, by')
+    await expect(mesh({ change: [{ at: 2, stroke: 1, set: { by: 1 } }] })).rejects.toThrow('Change 2, extrude, has no strokes')
+  })
+
   it('works on a form, which only moves points', async () => {
     const { mesh, object } = desk([{ ...BOX, modifiers: [{ kind: 'loopcut', near: [1, 0, 1], count: 3 }] }])
     const text = await mesh({ form: 'wide', ops: [{ kind: 'move', select: { facing: 'right' }, out: 0.2 }] })
@@ -764,6 +803,21 @@ describe('the tool mesh', () => {
     // What it is cut with stays what it is, and a change of it is seen in the cut.
     await call('change', { model: 'it', objects: [{ name: 'Bore', radius: 0.25 }] })
     expect(healthOf(await body()).volume).toBeCloseTo(8 - 2 * healthOf(make('cylinder', { radius: 0.25, height: 1 })).volume, 3)
+  })
+
+  it('says which of several choices met nothing', async () => {
+    const { mesh } = desk([{ name: 'Body', shape: 'box', size: [2, 2, 2] }])
+    const text = await mesh({ ops: [{ kind: 'extrude', select: { any: [{ near: [0, 1, 0], radius: 0.1 }, { near: [0, 3, 0], radius: 0.1 }, { near: [1, 0, 0], radius: 0.1 }] }, by: 0.2 }] })
+    expect(text).toContain('- 1 extrude: met 2 faces; number 2 of its 3 choices in any met nothing')
+  })
+
+  it('says so when a remesh is too wide for the walls of a hollow body, and which would do', async () => {
+    const objects = [{ name: 'Bowl', shape: 'sphere', radius: 0.1, modifiers: [{ kind: 'knife', at: [0, 0.02, 0], way: 'up', keep: 'behind', close: false }, { kind: 'solidify', by: 0.005 }] }]
+    const { call } = desk(objects)
+    const said = await call('mesh', { model: 'it', object: 'Bowl', ops: [{ kind: 'remesh', edge: 0.004 }] })
+    expect(said).toMatch(/- 3 remesh: its walls are about 0\.00[45]\d* m thick, and with edges of 0\.00[345]\d* m their two sides and their rim come out torn: edges of 0\.001\d* m would do/)
+    const { call: again } = desk(objects)
+    expect(await again('mesh', { model: 'it', object: 'Bowl', ops: [{ kind: 'remesh', edge: 0.0015 }] })).not.toContain('torn')
   })
 
   it('says of what has no mesh what has', async () => {

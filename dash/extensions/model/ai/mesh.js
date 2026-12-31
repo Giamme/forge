@@ -2,8 +2,9 @@
 // of its forms), all of it or nothing: it is made before it is written, so that a change that cannot be done leaves the model
 // as it was. The answer says how many faces, edges or points each change met, how the body is now, and where what is new lies.
 import { change } from '../doc/edit.js'
-import { cleanName, find, kindOf, walk } from '../doc/scene.js'
+import { cleanName, find } from '../doc/scene.js'
 import { closed, areaVector, pointOf } from '../geo/body.js'
+import { STROKE } from '../geo/brush.js'
 import { bodyIn } from '../geo/build.js'
 import { CHANGES } from '../geo/change.js'
 import { partsOf, rimsOf } from '../geo/draft.js'
@@ -11,34 +12,33 @@ import { netOf } from '../geo/net.js'
 import { AROUND, NEW, facesOf } from '../geo/select.js'
 import { RAD, add, boxCentre, boxOf, boxSize, clamp, cross, dot, length, unit } from '../geo/vec.js'
 import { START, fitting } from '../view/eye.js'
-import { frameOf, intoBody } from './within.js'
-import { boxSay, count, plain, point, sizeSay } from './words.js'
+import { frameOf, hasBody, intoBody, noBody, tunedOf } from './within.js'
+import { boxSay, clip, count, plain, point, sizeSay } from './words.js'
 
 const PATCHES = 8 // groups of new faces that are told of by themselves
 const LISTED = 24 // changes of a body that are named
 const TRIED = 80 // changes that are looked through for the one that fails
 
 export const meshTools = ({ desk, tell, seen, taken, blind, known, nothing }) => ({
-  mesh({ model, object, ops = [], before, drop = [], form, places = 'scene', look = true }, call) {
+  mesh({ model, object, ops = [], before, drop = [], change: tuned = [], form, places = 'scene', look = true }, call) {
     return desk.on(call, async (bench) => {
       const doc = await bench.doc(model)
       const [name] = known(doc.scene, [object])
       const { object: was } = find(doc.scene, name)
-      const kind = kindOf(was)
-      if (!['shape', 'join', 'file'].includes(kind)) throw new Error(`${name} is ${kind === 'group' ? 'a group' : `a ${kind}`}, which has no mesh of its own${bodiesIn(was)}`)
-      if (!ops.length && !drop.length) throw new Error('Say ops, what is to be done to it, or drop, the numbers of changes that go.')
+      if (!hasBody(was)) throw new Error(noBody(was, 'mesh'))
+      if (!ops.length && !drop.length && !tuned.length) throw new Error('Say ops, what is to be done to it, change, other fields for a change that is there, or drop, the numbers of changes that go.')
       const own = form === undefined ? null : cleanName(form)
       if (own === '') throw new Error('A form has a name of at least one letter.')
       const old = (own === null ? was.modifiers : was.forms?.[own]?.modifiers) ?? []
-      for (const n of [...drop, ...(before === undefined ? [] : [before])]) if (n > old.length) throw new Error(`There is no change ${n}: ${own === null ? name : `the form ${own}`} has ${old.length ? listOf(old) : 'none yet'}.`)
-      const frame = ops.length && places === 'scene' ? placeOf(bench, doc, name) : null
+      for (const n of [...drop, ...tuned.map(({ at }) => at), ...(before === undefined ? [] : [before])]) if (n > old.length) throw new Error(`There is no change ${n}: ${own === null ? name : `the form ${own}`} has ${old.length ? listOf(old) : 'none yet'}.`)
+      const frame = (ops.length || tuned.length) && places === 'scene' ? placeOf(bench, doc, name) : null
       const said = ops.map((op) => (frame && CHANGES[op?.kind] ? intoBody(CHANGES[op.kind].fields, op, frame) : op))
-      const { list, first } = joined(old, said, { before, drop })
+      const { list, first } = joined(tuned.reduce((all, one) => tunedIn(all, one, frame), old), said, { before, drop })
       const has = bench.builder.of(was, doc.scene)
       const body = has && !has.error && has.mesh.index.length ? bodyIn(has) : null
       const hides = []
 
-      const done = await bench.change(doc, title(name, ops, drop, own), async (scene) => {
+      const done = await bench.change(doc, title(name, ops, drop, own, tuned), async (scene) => {
         let next = change(scene, name, own === null ? { modifiers: list.length ? list : null } : { forms: { ...was.forms, [own]: { ...was.forms?.[own], modifiers: list } } })
         // What a body is cut or joined with would stand in the way of what comes of it.
         for (const op of ops) {
@@ -60,8 +60,9 @@ export const meshTools = ({ desk, tell, seen, taken, blind, known, nothing }) =>
       const at = frameOf(bench.space(doc), name)
       const head = []
       const met = metIn(own === null ? now : made.forms[own], list, first, ops.length)
-      if (ops.length) head.push(`Done to ${own === null ? name : `the form ${own} of ${name}`}:`, ...met.map((one, i) => `- ${first + i + 1} ${ops[i].kind}${metSay(one)}`))
+      if (ops.length) head.push(`Done to ${own === null ? name : `the form ${own} of ${name}`}:`, ...met.map((one, i) => `- ${first + i + 1} ${ops[i].kind}${metSay(one, at.size)}`))
       if (drop.length) head.push(`${drop.length === 1 ? 'Change' : 'Changes'} ${drop.join(', ')} ${drop.length === 1 ? 'is' : 'are'} gone.`)
+      for (const { at: n, stroke, set } of tuned) if (!drop.includes(n)) head.push(`Change ${n}, ${old[n - 1].kind}${stroke ? `, stroke ${stroke}` : ''}: ${Object.entries(set).map(([key, value]) => (value === null ? `${key} is what it is when left out` : `${key} ${clip(JSON.stringify(value), 80)}`)).join(', ')}.`)
       if (list.length > ops.length || drop.length) head.push(`It has ${list.length ? listOf(list) : 'no changes any more'}.`)
       if (hides.length) head.push(`${hides.join(', ')} ${hides.length === 1 ? 'is' : 'are'} hidden now, as ${hides.length === 1 ? 'it' : 'they'} would stand in the way of what came of it: change with hidden false shows ${hides.length === 1 ? 'it' : 'them'}.`)
       if (own === null) head.push(...stateSay(now, at, bench.space(doc).where(name).box), ...(met.some((one) => one.fresh) ? newSay(now, at) : []))
@@ -79,18 +80,9 @@ export const meshTools = ({ desk, tell, seen, taken, blind, known, nothing }) =>
   },
 })
 
-const title = (name, ops, drop, form) => {
+const title = (name, ops, drop, form, tuned) => {
   const labels = [...new Set(ops.map((op) => CHANGES[op?.kind]?.label).filter(Boolean))]
-  return `${labels.length ? labels.slice(0, 3).join(', ') : `Take back ${count(drop.length, 'change')}`}${labels.length > 3 ? ' and more' : ''}: ${name}${form === null ? '' : `, ${form}`}`
-}
-
-function bodiesIn(object) {
-  const names = []
-  walk({ objects: object.children ?? [] }, (one) => {
-    if (['shape', 'join', 'file'].includes(kindOf(one))) names.push(one.name)
-    return !one.join
-  })
-  return names.length ? `. Name one of the bodies in it: ${names.slice(0, 12).join(', ')}${names.length > 12 ? ` and ${names.length - 12} more` : ''}` : ''
+  return `${labels.length ? labels.slice(0, 3).join(', ') : drop.length ? `Take back ${count(drop.length, 'change')}` : `Change ${[...new Set(tuned.map(({ at }) => at))].join(', ')}`}${labels.length > 3 ? ' and more' : ''}: ${name}${form === null ? '' : `, ${form}`}`
 }
 
 // placeOf is how a body lies in the scene. One that cannot be made now has no place there.
@@ -101,6 +93,15 @@ function placeOf(bench, doc, name) {
 }
 
 const listOf = (changes) => `${count(changes.length, 'change')}: ${changes.slice(0, LISTED).map(({ kind }, i) => `${i + 1} ${kind}`).join(', ')}${changes.length > LISTED ? ', …' : ''}`
+
+// tunedIn is a list of changes with other fields for one of them, or for one stroke of one that has strokes.
+function tunedIn(list, { at, stroke, set }, frame) {
+  const one = list[at - 1]
+  const put = (all, n, value) => all.map((each, i) => (i === n - 1 ? value : each))
+  if (!stroke) return put(list, at, tunedOf({ ...CHANGES[one.kind].fields, kind: {} }, one, set, frame, `Change ${at}, ${one.kind}`))
+  if (stroke > (one.strokes?.length ?? 0)) throw new Error(`Change ${at}, ${one.kind}, has ${one.strokes ? count(one.strokes.length, 'stroke') : 'no strokes'}, so there is no stroke ${stroke} in it.`)
+  return put(list, at, { ...one, strokes: put(one.strokes, stroke, tunedOf(STROKE, one.strokes[stroke - 1], set, frame, `Stroke ${stroke} of change ${at}`)) })
+}
 
 // joined is a list of changes with new ones in it: at its end, before one of them, or in the place of the first that goes. The
 // numbers are those that the changes have before.
@@ -153,7 +154,7 @@ function metIn({ told = [] }, list, first, many) {
   return list.slice(first, first + many).map((one) => told[(at += steps(one)) - 1] ?? {})
 }
 
-function metSay({ faces, edges, points, parts, from, to, rims, loops, cut, gone, made, turned }) {
+function metSay({ faces, edges, points, parts, from, to, rims, loops, cut, gone, made, turned, thin, idle, asked }, size) {
   const met = [faces !== undefined && from === undefined && count(faces, 'face'), edges !== undefined && from === undefined && count(edges, 'edge'), points !== undefined && count(points, 'point'), rims !== undefined && count(rims, 'rim'), loops !== undefined && count(loops, 'loop')].filter(Boolean)
   const words = []
   if (met.length) words.push(`met ${met.join(', ')}${parts > 1 ? ` in ${parts} parts` : ''}`)
@@ -162,8 +163,13 @@ function metSay({ faces, edges, points, parts, from, to, rims, loops, cut, gone,
   if (gone !== undefined) words.push(`${count(gone, 'point')} less`)
   if (made !== undefined) words.push(`${count(made, 'face')} of the other body in it`)
   if (turned !== undefined) words.push(turned ? `turned ${count(turned, 'face')} over` : 'found nothing to turn over')
+  if (idle) words.push(`number ${idle.join(', ')} of its ${asked} choices in any met nothing: probe says where the surface is`)
+  if (thin) words.push(thinSay(thin, size))
   return words.length ? `: ${words.join('; ')}` : ''
 }
+
+// thinSay warns of a remesh that is too wide for the walls of a body (geo/remesh.js).
+export const thinSay = ({ wide, edge }, size) => `its walls are about ${plain(wide * size)} m thick, and with edges of ${plain(edge * size)} m their two sides and their rim come out torn: edges of ${plain((wide * size) / 3)} m would do, or remesh it before it is made hollow`
 
 const SHOWN = 3 // places that are told of one fault
 

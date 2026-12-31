@@ -30,6 +30,7 @@ const sizeOf = ({ points }) => Math.max(...boxSize(boxOf(points)), 1e-9)
 //   none    { count, at }: faces of no area
 //   twice   { count, at }: points on open edges that lie at the same place as others: a seam that was never joined
 //   bits    { count, faces, at }: pieces that are tiny beside the rest
+//   apart   { count, at }: larger pieces that do not hang together, and where the smallest of them is
 //   bent    { count, at, far }: faces of more than four corners that are not flat
 export function faultsOf(made) {
   return once(made, 'faults', () => {
@@ -38,7 +39,7 @@ export function faultsOf(made) {
     if (!faces.length || faces.length > MOST) return null
     const net = netOf(body)
     const size = sizeOf(body)
-    const out = { rims: [], forks: null, turned: null, none: null, twice: null, bits: null, bent: null }
+    const out = { rims: [], forks: null, turned: null, none: null, twice: null, bits: null, apart: null, bent: null }
     const middle = (list) => middleOf(points, list)
 
     const open = net.edges.filter((edge) => edge.faces.length === 1)
@@ -58,6 +59,8 @@ export function faultsOf(made) {
       const area = (list) => list.reduce((sum, f) => sum + Math.hypot(...areaVector(points, faces[f])) / 2, 0)
       const sizes = pieces.map(area)
       const most = Math.max(...sizes)
+      const large = pieces.map((_, i) => i).filter((i) => sizes[i] >= most * BITS).sort((a, b) => sizes[b] - sizes[a])
+      if (large.length > 1) out.apart = { count: large.length, at: middle([...new Set(pieces[large.at(-1)].flatMap((f) => faces[f]))]) }
       const bits = pieces.filter((_, i) => sizes[i] < most * BITS)
       // A few hundred small pieces are gravel or hair, which somebody meant.
       if (bits.length && bits.length <= 40) out.bits = { count: bits.length, faces: bits.reduce((sum, one) => sum + one.length, 0), at: middle([...new Set(bits[0].flatMap((f) => faces[f]))]) }

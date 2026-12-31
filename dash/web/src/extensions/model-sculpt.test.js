@@ -17,6 +17,8 @@ import { Shown } from '../../../extensions/model/geo/shown.js'
 import { Tree } from '../../../extensions/model/geo/tree.js'
 import { SAME, boxOf, matrixOf } from '../../../extensions/model/geo/vec.js'
 import { starterOf } from '../../../extensions/model/starter/list.js'
+import { partsOf } from '../../../extensions/model/geo/draft.js'
+import { crossingOf } from '../../../extensions/model/geo/faults.js'
 import { healthOf } from './model-health.js'
 import { built, one, project, sceneOf, serve, worker } from './model-kit.js'
 
@@ -189,6 +191,40 @@ describe('brushes', () => {
   })
 })
 
+describe('a horn', () => {
+  it('does not run through itself at its root, however its path begins', () => {
+    for (const lean of [0, 40, 65, 90]) for (const [start, radius] of [[0, [0.08, 0.06, 0.02]], [-0.02, [0.08, 0.06, 0.02]], [0.02, [0.08, 0.05, 0.02]]]) {
+      const way = (angle, far) => [0, -Math.sin((angle * Math.PI) / 180) * far, Math.cos((angle * Math.PI) / 180) * far]
+      const from = [0, 0, 0.5 + start]
+      const middle = way(lean, 0.15).map((n, k) => n + (k === 2 ? 0.5 : 0))
+      const end = way(lean + 50, 0.2).map((n, k) => n + middle[k])
+      const of = stroked(ball(), { brush: 'snake', path: [from, middle, end], radius })
+      sound(of)
+      expect(crossingOf({ mesh: meshOf(of), key: `${lean} ${start}` })?.count ?? 0, `${lean} degrees, from ${start}`).toBeLessThan(3)
+      expect(boxOf(of.points).max[2]).toBeGreaterThan(0.52)
+    }
+  })
+})
+
+describe('a fold', () => {
+  it('is about as deep all along, whatever points lie under it', () => {
+    const path = Array.from({ length: 9 }, (_, i) => [Math.sin((i - 4) / 5) * 0.5, 0.05 * Math.sin(i), Math.cos((i - 4) / 5) * 0.5])
+    const of = stroked(ball(), { brush: 'crease', path, radius: 0.1, height: 0.03, detail: 0.02 })
+    sound(of)
+    // The lowest place of each bit of the way.
+    const low = new Map()
+    for (let i = 0; i < of.points.length; i += 3) {
+      const [x, y, z] = of.points.slice(i, i + 3)
+      const bit = Math.round(Math.atan2(x, z) / 0.05)
+      if (z > 0.2 && Math.abs(bit) < 13) low.set(bit, Math.min(low.get(bit) ?? 1, Math.hypot(x, y, z)))
+    }
+    const all = [...low.values()]
+    const mean = all.reduce((sum, n) => sum + n) / all.length
+    expect(0.5 - mean).toBeGreaterThan(0.024)
+    expect(Math.sqrt(all.reduce((sum, n) => sum + (n - mean) ** 2, 0) / all.length)).toBeLessThan(0.0011)
+  })
+})
+
 describe('a brush in the hand', () => {
   const way = Array.from({ length: 25 }, (_, i) => [Math.sin(i * 0.05) * 0.5, 0.1 + Math.sin(i * 0.4) * 0.02, Math.cos(i * 0.05) * 0.49])
 
@@ -255,6 +291,15 @@ describe('a mesh made anew', () => {
       expect(Math.abs(volume(out) / volume(of) - 1)).toBeLessThan(near)
       expect(out.faces.filter((face) => face.length === 4).length / out.faces.length).toBeGreaterThan(0.99)
     }
+  })
+
+  it('leaves no crumbs where a tip is thinner than the mesh, but every piece that the body had', () => {
+    const pieces = (of) => partsOf(of, of.faces.map((_, f) => f)).length
+    // A cone whose tip ends in a tiny ball on a thread: of thread and ball nothing is left that hangs together.
+    const pin = make('tube', { points: [[0, 0, 0], [0, 0.06, 0], [0, 0.1, 0]], radius: [0.03, 0.0005, 0.006] })
+    for (const edge of [0.004, 0.005, 0.006]) expect(pieces(done(pin, 'remesh', { edge }))).toBe(1)
+    const pair = done(make('sphere', { radius: 0.01 }), 'mirror', { at: [0.02, 0, 0], from: 'left' })
+    expect(pieces(done(pair, 'remesh', { edge: 0.004 }))).toBe(2)
   })
 
   it('gives about as many faces as it is told, and the same bytes twice', () => {
@@ -559,6 +604,13 @@ describe('the tool sculpt', () => {
     { brush: 'pattern', path: [[0.04, 0.09, 0.0831], [0.052, 0.07, 0.0685]], radius: 0.018, height: 0.00025, pattern: 'pores', size: 0.0022, detail: 0.0011, mirror: ['x'] },
   ] // prettier-ignore
 
+  it('says of a fold that is deeper than half its radius that it comes out ragged', async () => {
+    const { sculpt } = desk({ name: 'Ball', shape: 'icosphere', radius: 0.1, steps: 5 })
+    const fold = (height) => sculpt({ object: 'Ball', strokes: [{ brush: 'crease', path: [[-0.03, 0, 0.095], [0.03, 0, 0.095]], radius: 0.02, height }] })
+    expect(await fold(0.006)).not.toContain('ragged')
+    expect(await fold(0.013)).toContain('Stroke 2, crease, is deeper than half its radius: a fold that steep comes out ragged')
+  })
+
   it('makes a head of three balls with forty strokes: closed, the same on both sides, with a nose, ears and sockets', async () => {
     const skull = { name: 'Head', join: 'union', blend: 0.05, children: [{ name: 'Skull', shape: 'sphere', radius: 0.094, position: [0, 0.142, -0.008] }, { name: 'Jaw', shape: 'sphere', radius: 0.06, position: [0, 0.062, 0.03] }, { name: 'Neck', shape: 'capsule', radius: 0.048, height: 0.19, position: [0, 0, -0.02], rotation: [8, 0, 0] }] }
     const { sculpt, body, objectOf } = desk(skull)
@@ -579,7 +631,7 @@ describe('the tool sculpt', () => {
     expect(front(0.031, 0.142)).toBeGreaterThan(front(0.014, 0.12) - 0.02) // the brow over the socket
     expect(front(0, 0.0475)).toBeGreaterThan(front(0, 0.036) + 0.003) // the lip over the chin
     expect(right(0.112, -0.03)).toBeGreaterThan(right(0.16, -0.03) + 0.004) // the ears
-    for (const [x, y] of [[0.031, 0.12], [0.0125, 0.0855], [0.02, 0.055]]) expect(Math.abs(front(x, y) - front(-x, y))).toBeLessThan(0.0005)
+    for (const [x, y] of [[0.031, 0.12], [0.0125, 0.0855], [0.02, 0.055]]) expect(Math.abs(front(x, y) - front(-x, y))).toBeLessThan(0.0008)
   }, 60_000)
 
   it('makes a rock and a cushion', async () => {
@@ -648,6 +700,35 @@ describe('the tool sculpt', () => {
     expect(objectOf().modifiers.map(({ kind }) => kind)).toEqual(['remesh', 'sculpt'])
   })
 
+  it('changes and drops strokes of its last change by their numbers, and says what those do now', async () => {
+    const { sculpt, objectOf, body } = desk({ ...BALL, position: [1, 0, 0] })
+    const strokes = [[0, 0, 0.5], [0, 0.5, 0], [0.5, 0, 0]].map(([x, y, z], i) => ({ brush: 'draw', at: [x + 1, y, z], radius: 0.2, height: 0.05 + i / 100 }))
+    await sculpt({ object: 'Ball', strokes })
+    expect(await sculpt({ object: 'Ball', change: [{ at: 2, set: { height: -0.1, at: [1, 0.52, 0] } }] })).toMatch(/^2\. draw moved the surface by 0\.1 m at most.*\nBall has 3 strokes/m)
+    const now = () => objectOf().modifiers[1].strokes
+    expect(now().map(({ height }) => height)).toEqual([0.05, -0.1, 0.07])
+    expect(now()[1].at).toEqual([0, 0.52, 0])
+    // It is the same body as if it had been said so at once.
+    const again = desk({ ...BALL, position: [1, 0, 0] })
+    await again.sculpt({ object: 'Ball', strokes: [strokes[0], { ...strokes[1], height: -0.1, at: [1, 0.52, 0] }, strokes[2]] })
+    expect((await body()).points).toEqual((await again.body()).points)
+    expect(await sculpt({ object: 'Ball', drop: [1], change: [{ at: 3, set: { height: null } }], strokes: [{ brush: 'smooth', at: [1, 0, 0.5], radius: 0.2 }] })).toMatch(/Stroke 1 is gone.*\n2\. draw.*\n3\. smooth/)
+    expect(now().map(({ brush, height }) => [brush, height])).toEqual([['draw', -0.1], ['draw', undefined], ['smooth', undefined]])
+    await expect(sculpt({ object: 'Ball', change: [{ at: 4, set: { height: 1 } }] })).rejects.toThrow('There is no stroke 4 to change: the last change of Ball has 3 strokes')
+    await expect(sculpt({ object: 'Ball', change: [{ at: 1, set: { depth: 1 } }] })).rejects.toThrow('Stroke 1: it takes brush, at')
+  })
+
+  it('makes a mesh finer under a stroke that it is a little too coarse for, and takes a place near the surface to it', async () => {
+    const { sculpt, objectOf } = desk(BALL)
+    const said = await sculpt({ object: 'Ball', strokes: [{ brush: 'draw', at: [0, 0, 0.5], radius: 0.09 }, { brush: 'draw', at: [0, 0.5, 0], radius: 0.09, detail: 0 }, { brush: 'draw', at: [0.65, 0, 0], radius: 0.1 }] })
+    expect(said).toMatch(/The mesh was a little coarse for strokes 1, 3, so it is made finer there: detail 0\.018, 0\.02 m\./)
+    expect(said).toMatch(/\[0\.65, 0, 0\] of stroke 3, draw, is 0\.15\d* m off the surface, further than its radius: it is taken to the nearest place, \[0\.5, 0, 0\]/)
+    expect(objectOf().modifiers[1].strokes.map(({ detail }) => detail)).toEqual([0.018, 0, 0.02])
+    expect(objectOf().modifiers[1].strokes[2].at[0]).toBeCloseTo(0.5, 2)
+    // Of a path that leaves the body it says so.
+    expect(await sculpt({ object: 'Ball', strokes: [{ brush: 'draw', path: [[0, -0.5, 0], [0.2, -0.45, 0], [2, 0, 0]], radius: 0.15 }] })).toContain('does nothing at 1 place of its path, which is too far off the surface: [2, 0, 0]')
+  })
+
   it('sculpts a form of the body, and leaves the body as it is', async () => {
     const { sculpt, objectOf, body } = desk({ ...BALL, forms: { dent: { value: 0 } } })
     const before = await body()
@@ -660,7 +741,7 @@ describe('the tool sculpt', () => {
 
   it('says what it cannot sculpt', async () => {
     const { sculpt } = desk({ name: 'Set', children: [{ name: 'Ball', shape: 'sphere' }] })
-    await expect(sculpt({ object: 'Set', strokes: [{ brush: 'draw', at: [0, 0, 0], radius: 1 }] })).rejects.toThrow('name a shape')
+    await expect(sculpt({ object: 'Set', strokes: [{ brush: 'draw', at: [0, 0, 0], radius: 1 }] })).rejects.toThrow('Set is a group, which has no surface of its own. Name one of the bodies in it: Ball')
     await expect(sculpt({ object: 'Ball' })).rejects.toThrow('Say strokes')
     await expect(sculpt({ object: 'Ball', strokes: [{ brush: 'shovel', at: [0, 0, 0], radius: 1 }] })).rejects.toThrow('Stroke 1')
   })

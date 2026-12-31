@@ -12,9 +12,10 @@ import { REMESH } from './ops/remesh.js'
 import { SCULPT } from './ops/sculpt.js'
 import { UNWRAP } from './ops/unwrap.js'
 import { noise } from './pattern.js'
-import { AFRESH, AROUND, FRESH, NEW, pointsOf } from './select.js'
+import { AFRESH, AROUND, FRESH, NEW, pointsOf, wayOf } from './select.js'
+import { brokenIn, tidied } from './tidy.js'
 import { heard } from './told.js'
-import { RAD, boxOf, unit } from './vec.js'
+import { RAD, boxOf, boxSize, unit } from './vec.js'
 
 export { noise }
 
@@ -85,12 +86,38 @@ export const LARGEST = 250_000 // faces
 // changed is a body after a list of changes, each with all its fields.
 export const changed = (of, changes, context = {}) => changes.reduce((out, change) => step(out, change, context), of)
 
+// CUTS are those that cut faces where points may lie in one line, which leaves faces without an area now and then.
+const CUTS = new Set(['knife', 'triangulate', 'mirror', 'divide', 'connect', 'boolean', 'solidify', 'dissolve', 'merge'])
+
+const NUDGES = [1, -1, 3] // hundred thousandths of the size of a body, by which a plane is moved that would leave it broken
+
+// cutAs makes a change that cuts, and sees to it that a body which was sound is so afterwards. A plane that goes right through
+// a place where the surface lies on itself is moved by a hair; where nothing helps it is not done.
+function cutAs(of, change, context) {
+  const { make } = CHANGES[change.kind]
+  const work = (one) => tidied(make(of, one, context), { three: change.kind === 'triangulate' })
+  const out = work(change)
+  const wrong = brokenIn(out, { rims: true })
+  if (!wrong || brokenIn(of)) return out
+  const whole = change.close !== false && !brokenIn(of, { rims: true })
+  if (!whole && !brokenIn(out)) return out
+  if (change.kind === 'knife' || change.kind === 'mirror') {
+    const way = wayOf(change.way ?? change.from)
+    const far = Math.max(...boxSize(boxOf(of.points))) * 1e-5
+    for (const by of NUDGES) {
+      const next = work({ ...change, at: (change.at ?? [0, 0, 0]).map((n, k) => n + way[k] * far * by) })
+      if (!brokenIn(next, { rims: whole })) return next
+    }
+  }
+  throw new Error(`it would leave ${wrong} there, where the surface lies on itself or is all but flat: move the place a little, or let relax or remesh make the surface plain first`)
+}
+
 // step does one change. Faces that it made and tagged as FRESH are the "new" ones from then on, and those beside them that are
 // AFRESH the ones "around" them, until another makes some.
 export function step(of, change, context = {}) {
   let out
   try {
-    const { out: made, told } = heard(() => CHANGES[change.kind].make(of, change, context))
+    const { out: made, told } = heard(() => (CUTS.has(change.kind) ? cutAs(of, change, context) : CHANGES[change.kind].make(of, change, context)))
     out = { ...made, told: [...(of.told ?? []), { kind: change.kind, ...told }] }
   } catch (error) {
     throw new Error(`${change.kind}: ${error.message}`, { cause: error })
