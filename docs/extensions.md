@@ -1561,8 +1561,22 @@ board alone. A component of the board goes before one of the system by the same 
 - **Change it anywhere**: to edit a component of the system on a board changes the system, and its copies on every board
   follow. The change is one step of the board where you made it, and is taken back there. What somebody does on another
   board at the same time stays.
-- **On the canvas** it opens like a board, from the page of all boards, where it stands first, or from the menu of the
-  boards. Until you give it frames of its own it shows its components, each as large as it is. It cannot be
+- **Its page** shows all that it has, to look at and to tend: press its card among the boards, **Open it** in the pane of a
+  board that uses it, or **The design system** in the menu of the boards and in Ctrl K. Any board has such a page of its own
+  look: Shift B. A list at the side leads to each kind of token, each component and Health, a field above it finds anything, and
+  the arrows walk it, or Alt with the arrows from anywhere.
+  - *Tokens* are drawn as what they are for: colours in every mode side by side with what they stand on and how well that can be
+    read, text styles as a line of your own words, spaces and corners at their true size. A press opens one, to change its value
+    in each mode, say what it is for, see where every board uses it and put another in its place everywhere.
+  - *A component* is a copy to try, with a small form of all that can be set of it, all of its variants in each state that has a
+    rule, when to use it and when not, the code it stands for and the HTML of a copy, each a press to copy. Below is where its
+    copies are on every board, and which of them look otherwise; a press goes there. What you try changes nothing. The words are
+    changed where they stand. **Put on the board** gives the board that you came from a copy.
+  - *Health* is what the check says of the design system over all boards that use it, with the same mends.
+  - What you change there is a step like any other, on another board as well, and Ctrl Z on the page takes it back.
+  - **Save as a page** makes one HTML file of the whole: tokens, components with their variants and their words, in the light and
+    in the dark. It asks for nothing from anywhere and runs no script, so you can send it to somebody who has no forge.
+- **On the canvas** it opens like a board, from the menu of its card or of its page. Until you give it frames of its own it shows its components, each as large as it is. It cannot be
   deleted or copied in the app: it is a folder that boards link.
 
 When `design/system` is not there, as on another branch, a board that uses it says so and shows what it has itself.

@@ -15,14 +15,14 @@ const LONG = 44 // letters that a line has room for
 const ICONS = { text: 'type', switch: 'toggle-left', choice: 'diamond', icon: 'shapes', picture: 'image', slot: 'square-dashed' }
 export const iconFor = ({ kind }) => ICONS[kind] ?? 'type'
 
-// form lists what can be set of the copies picked, for all of them at once.
-export function form(studio, name, items, inspector) {
+// form lists what can be set of the copies picked, for all of them at once, but for the kinds that leaves names.
+export function form(studio, name, items, inspector, { leaves = [] } = {}) {
   const { board, readOnly } = studio
   const besides = items.map(({ file, key }) => besideOf(board, file, key))
   if (besides.includes(null)) return nothing
   const all = propertiesOf(board, name).flatMap((property) => {
     const said = besides.map((beside) => saidOf(beside, property))
-    if (said.includes(null) || (property.kind === 'slot' && items.length > 1)) return []
+    if (said.includes(null) || leaves.includes(property.kind) || (property.kind === 'slot' && items.length > 1)) return []
     return [{ property, nodes: said.map(({ node }) => node), now: said.every(({ value }) => value === said[0].value) ? said[0].value : undefined }]
   })
   if (!all.length) return nothing

@@ -41,12 +41,13 @@ function beginsSay({ size }, point) {
 }
 
 export class Boards {
-  // open(name) opens a board, and tab(name) does so in a tab of its own.
-  constructor(studio, el, { open, tab }) {
+  // open(name) opens a board, tab(name) does so in a tab of its own, and book(name) opens the page of all that it has (book.js).
+  constructor(studio, el, { open, tab, book }) {
     this.studio = studio
     this.el = el
     this.go = open
     this.tab = tab
+    this.book = book
     this.find = ''
     this.shelf = new Shelf((name) => Board.peek(studio.own, name), () => studio.draw())
     this.gone = null // the board taken away last: {title, back}
@@ -107,7 +108,7 @@ export class Boards {
         data-board=${one.name}
         aria-label=${`Open ${one.title}`}
         ?disabled=${!!one.broken}
-        @click=${(event) => (event.ctrlKey || event.metaKey ? this.tab : this.go)(one.name)}
+        @click=${(event) => (event.ctrlKey || event.metaKey ? this.tab : one.system ? this.book : this.go)(one.name)}
         @mousedown=${(event) => event.button === 1 && event.preventDefault()}
         @auxclick=${(event) => event.button === 1 && this.tab(one.name)}
       >
@@ -128,7 +129,10 @@ export class Boards {
   }
 
   // start begins the project's design system and opens it.
-  start = () => this.studio.attempt(() => begin(this.studio, this.show))
+  start = () => this.studio.attempt(() => begin(this.studio, async (name) => {
+    await this.studio.list()
+    await this.book(name)
+  }))
   show = async (name) => {
     await this.studio.list()
     await this.go(name)
@@ -156,8 +160,9 @@ export class Boards {
     const { readOnly, bridge } = this.studio
     const run = (work) => () => this.studio.attempt(work)
     bridge.menu(at, [
-      { title: 'Open', icon: 'folder-open', disabled: !!one.broken, run: () => this.go(one.name) },
+      { title: 'Open', icon: 'folder-open', disabled: !!one.broken, run: () => (one.system ? this.book : this.go)(one.name) },
       { title: 'Open in a new tab', icon: 'panel-top', disabled: !!one.broken, run: () => this.tab(one.name) },
+      one.system ? { title: 'Open the canvas', icon: 'pen-tool', disabled: !!one.broken, run: () => this.go(one.name) } : { title: 'Its tokens and components as a page', icon: 'book-open', disabled: !!one.broken, run: () => this.book(one.name) },
       { title: 'Rename', icon: 'pencil', disabled: readOnly || !!one.broken, run: run(() => this.rename(one)) },
       !one.system && { title: 'Copy it', icon: 'copy-plus', disabled: readOnly || !!one.broken, run: run(() => this.copy(one)) },
       { title: 'Copy where it is', icon: 'link', run: () => this.studio.canvas.oncopy(placeOf(one.name)) },
