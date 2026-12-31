@@ -3631,43 +3631,43 @@ dialog h2 {
   width: 100%;
 }
 /* The picture of the app over the frame, up to a line. */
-.compare > form {
+.beside-app > form {
   width: min(1100px, calc(100vw - 48px));
 }
-.compare header > .fd-caption {
+.beside-app header > .fd-caption {
   flex: 1;
   margin: 0 0 0 10px;
 }
-.compare .both {
+.beside-app .both {
   max-height: calc(100vh - 190px);
   overflow: auto;
   border-radius: 6px;
 }
-.compare .over {
+.beside-app .over {
   position: relative;
   width: 100%;
   cursor: ew-resize;
 }
-.compare .over > * {
+.beside-app .over > * {
   position: absolute;
   inset: 0;
 }
-.compare .over > :is(img, design-view) {
+.beside-app .over > :is(img, design-view) {
   width: 100%;
   height: 100%;
 }
-.compare .over > img {
+.beside-app .over > img {
   clip-path: inset(0 calc(100% - var(--at)) 0 0);
   pointer-events: none;
 }
-.compare .over > i {
+.beside-app .over > i {
   left: var(--at);
   width: 2px;
   margin-left: -1px;
   background: var(--pick);
   pointer-events: none;
 }
-.compare input[type='range'] {
+.beside-app input[type='range'] {
   width: 100%;
 }
 /* The code that a frame stands for. */

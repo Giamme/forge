@@ -111,7 +111,7 @@ export class Code {
 export function compare(studio, frame, picture) {
   if (document.querySelector('dialog.ask')) return
   const { board } = studio
-  const dialog = Object.assign(document.createElement('dialog'), { className: 'ask compare' })
+  const dialog = Object.assign(document.createElement('dialog'), { className: 'ask beside-app' })
   dialog.setAttribute('aria-label', `${frame.title} beside the app`)
   let at = 50
   let whole = false
