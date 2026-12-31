@@ -5,7 +5,8 @@ import { delete as remove, dissolve, merge, split } from './less.js'
 import { extrude, inset } from './pull.js'
 import { bridge, fill } from './seam.js'
 import { flip, hold, mirror, outward, shade, solidify } from './shell.js'
-import { circle, level, move, relax, slide } from './shift.js'
+import { relax } from './relax.js'
+import { circle, level, move, slide } from './shift.js'
 import { boolean } from './solid.js'
 
 export const EDITS = {

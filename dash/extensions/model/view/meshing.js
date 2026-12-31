@@ -5,6 +5,7 @@ import { nothing, svg } from '../~kit/html.js'
 import { change } from '../doc/edit.js'
 import { alike } from '../doc/fields.js'
 import { find } from '../doc/scene.js'
+import { axesOf } from '../geo/across.js'
 import { areaVector, body as noBody, triangles } from '../geo/body.js'
 import { CHANGES } from '../geo/change.js'
 import { netOf, ringOf } from '../geo/net.js'
@@ -19,7 +20,6 @@ import { Laying } from './laying.js'
 import { Amount, Shift } from './pulling.js'
 import { freed, linesOf, litOf } from './shown.js'
 import { asSide, bothSides } from './staying.js'
-import { axesOf } from './tracing.js'
 
 // Of a light body over a sculpt: part is what one does to it, a key of PARTS, or null for what suits it; pen and lays are the
 // tools of the first two; both says whether the same is done on the other side, or null for what suits; stays whether points

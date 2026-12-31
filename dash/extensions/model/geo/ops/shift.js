@@ -1,5 +1,5 @@
 // shift.js: what moves the points of a body and leaves its faces as they hang together: moved, turned and sized, laid level,
-// made round, evened out, slid along the surface.
+// made round, slid along the surface. relax.js evens them out.
 import { areaVector, pointOf } from '../body.js'
 import { aboutLines, fail, lookOf, middleOf, outOf, partsOf, someEdges, somePoints, square } from '../draft.js'
 import { denseIn, groundOf, onto } from '../lay.js'
@@ -16,13 +16,11 @@ function withPoints(of, ids, to) {
   for (const i of ids) [points[i * 3], points[i * 3 + 1], points[i * 3 + 2]] = to(i)
   return { ...of, points }
 }
-const ON = { kind: 'object', of: null, own: true, about: 'has what it moves stay on the surface of this object, as that is by itself: a light mesh on its sculpt, wherever the two stand' }
+export const ON = { kind: 'object', of: null, own: true, about: 'has what it moves stay on the surface of this object, as that is by itself: a light mesh on its sculpt, wherever the two stand' }
 
-// surfaceIn is a function that lays a point on the surface of the object `on`, or null where none is said. A point whose place
-// would be on the other side of a thin wall stays where it was.
-function surfaceIn(of, ids, on, { others = {} } = {}) {
+// groundIn is the surface of the object `on`, on which some points of a body have to lie, or null where none is said.
+export function groundIn(of, ids, on, { others = {} } = {}) {
   if (!on) return null
-  const net = netOf(of)
   const ground = groundOf(denseIn(others[`${on} by itself`], on))
   const isThere = (p) => {
     try {
@@ -32,10 +30,19 @@ function surfaceIn(of, ids, on, { others = {} } = {}) {
     }
   }
   for (const i of ids) isThere(pointOf(of.points, i))
+  return ground
+}
+
+// surfaceIn is a function that lays a point on that surface, or null where none is said. A point whose place would be on the
+// other side of a thin wall stays where it was.
+export function surfaceIn(of, ids, on, context) {
+  const ground = groundIn(of, ids, on, context)
+  if (!ground) return null
+  const net = netOf(of)
   return (i, to, was) => onto(ground, to, unit(looksAt(net, i).reduce(add, [0, 0, 0]), [0, 0, 0])) ?? was
 }
 
-const meant = (own) => [...own.keys()].filter((i) => own[i] > 0)
+export const meant = (own) => [...own.keys()].filter((i) => own[i] > 0)
 const looksAt = (net, i) => net.around(i).map((f) => net.looks[f])
 
 // islandsOf sorts points into those that hang together by edges.
@@ -231,44 +238,6 @@ function loopsIn(net, edges) {
     out.push(line)
   }
   return out
-}
-
-export const relax = {
-  label: 'Relax',
-  about: 'evens points out between those beside them: takes dents and crowding away after moving things about. What is not chosen stays, and holds the rest',
-  fields: {
-    select: { kind: 'select', of: null, needed: true, about: 'which faces, edges or points; all of a body draws it together a little' },
-    times: { kind: 'count', of: 5, min: 1, max: 200, about: 'how often: the more, the smoother' },
-    part: { kind: 'part', of: 0.5, about: 'how far each goes at a time' },
-    keep: { kind: 'flag', of: false, about: 'has them slide over the surface only, so that the form stays and just the faces get even' },
-    on: ON,
-  },
-  make: (of, { select, times: often, part, keep, on }, context) => {
-    const net = netOf(of)
-    const own = somePoints(of, select)
-    const ids = meant(own)
-    const lie = surfaceIn(of, ids, on, context)
-    const points = Array.from(of.points)
-    // A point on an open rim goes along the rim.
-    const beside = ids.map((i) => {
-      const rims = net.at(i).filter((e) => net.edges[e].faces.length === 1)
-      return (rims.length ? rims : net.at(i)).map((e) => other(net.edges[e], i))
-    })
-    for (let k = 0; k < often; k++) {
-      const next = ids.map((i, n) => {
-        const p = pointOf(points, i)
-        if (!beside[n].length) return p
-        let by = mul(sub(middleOf(points, beside[n]), p), part * own[i])
-        if (keep) {
-          const look = unit(net.around(i).reduce((sum, f) => add(sum, areaVector(points, of.faces[f])), [0, 0, 0]), [0, 0, 0])
-          by = sub(by, mul(look, dot(by, look)))
-        }
-        return lie ? lie(i, add(p, by), p) : add(p, by)
-      })
-      ids.forEach((i, n) => [points[i * 3], points[i * 3 + 1], points[i * 3 + 2]] = next[n])
-    }
-    return { ...of, points }
-  },
 }
 
 export const slide = {

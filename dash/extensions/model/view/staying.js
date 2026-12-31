@@ -1,43 +1,7 @@
 // staying.js: what a hand does to points of a light mesh, as changes: what is moved stays on the sculpt, and the same is done
 // on the other side of the middle. Points in the middle stay there: they go along it only.
+import { acrossOf } from '../geo/across.js'
 import { netOf } from '../geo/net.js'
-import { distance } from '../geo/vec.js'
-import { pointOf } from '../geo/body.js'
-
-const NEAR = 0.12 // of an edge: how near a point has to be to where the mirror has another to be that one
-
-const known = new WeakMap() // a body -> { axis: the point that each one is on the other side, or -1 }
-
-// acrossOf gives for each point of a body the one that it is on the other side of a middle: itself in the middle, -1 for none.
-function acrossOf(of, axis) {
-  if (!known.has(of)) known.set(of, {})
-  const own = known.get(of)
-  if (own[axis]) return own[axis]
-  const { edges } = netOf(of)
-  const count = of.points.length / 3
-  const long = edges.slice(0, 400).reduce((sum, { a, b }, _, list) => sum + distance(pointOf(of.points, a), pointOf(of.points, b)) / list.length, 0) || 1
-  const near = long * NEAR
-  const cells = new Map()
-  const cellOf = (p) => p.map((n) => Math.floor(n / near))
-  for (let i = 0; i < count; i++) {
-    const key = cellOf(pointOf(of.points, i)).join()
-    if (cells.has(key)) cells.get(key).push(i)
-    else cells.set(key, [i])
-  }
-  const out = new Int32Array(count).fill(-1)
-  for (let i = 0; i < count; i++) {
-    const p = pointOf(of.points, i)
-    const to = p.with(axis, -p[axis])
-    const [x, y, z] = cellOf(to)
-    let best = near
-    for (let k = 0; k < 27; k++) for (const j of cells.get([x + (k % 3) - 1, y + (Math.floor(k / 3) % 3) - 1, z + Math.floor(k / 9) - 1].join()) ?? []) {
-      const far = distance(pointOf(of.points, j), to)
-      // In the middle a point is itself, also where another one is as near.
-      if (far < best || (far === best && j === i)) [best, out[i]] = [far, j]
-    }
-  }
-  return (own[axis] = out)
-}
 
 // otherSide is what of one kind lies on the other side of a middle where these do: a number for each, -1 where there is none.
 function otherSide(of, kind, axis) {

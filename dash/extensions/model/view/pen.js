@@ -2,11 +2,12 @@
 // follow (flowing.js), the other lays faces on it one by one (laying.js). Each stands in for the hand of the mesh (meshing.js)
 // while its tools are out, and gets the pointer in its place. What it draws lies on the sculpt itself, wherever that or the
 // light body stands.
+import { partedAt } from '../geo/across.js'
 import { longOf } from '../geo/flow.js'
 import { cross, distance, dot, sub, unit } from '../geo/vec.js'
 import { Group } from '../vendor/three.js'
 import { freed, linesOf, litOf } from './shown.js'
-import { isItself, onSide, partedAt, sidesOf } from './tracing.js'
+import { isItself, onSide, sidesOf } from './tracing.js'
 
 export const SLACK = 4 // px a press may wander and still be a click
 const WAYS = 12 // that are tried for a ring that is to be the same on both sides

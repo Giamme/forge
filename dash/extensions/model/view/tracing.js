@@ -1,12 +1,11 @@
 // tracing.js: what a hand drew over the surface of a sculpt, as few places as say it (flowing.js, laying.js): evened out, ended at
 // the middle or where it began when it comes near to that, and the same on the other side of a middle.
+import { partedAt } from '../geo/across.js'
 import { through } from '../geo/path.js'
 import { cross, distance, dot, mix, sub, unit } from '../geo/vec.js'
 import { digitsFor, shortly } from './sculpting.js'
 
-const TINY = 1e-9 // metres from the middle that are none
 const MANY = 40 // places that a line has at the most
-const AXES = ['x', 'y', 'z']
 
 // asPlace is a place written down as shortly as something of this size needs it.
 export const asPlace = (p, size) => shortly(p, digitsFor(size))
@@ -58,40 +57,11 @@ export function fewOf(points, { closed = false, near }) {
 
 // ---- on both sides
 
-export const axesOf = (mirror) => [mirror ?? []].flat().map((axis) => AXES.indexOf(axis))
-
 // sidesOf are the ways a place goes to the sides that a mirror makes, but its own: a sign for each axis.
 export const sidesOf = (axes) => axes.reduce((all, k) => [...all, ...all.map((one) => one.with(k, -one[k]))], [[1, 1, 1]]).slice(1)
 export const onSide = (p, signs) => p.map((n, k) => n * signs[k] || 0)
 
 const longOf = (points) => points.reduce((sum, p, i) => sum + (i ? distance(p, points[i - 1]) : 0), 0)
-
-// partedAt cuts a line where it goes through a middle: [{ points, closed }], the line itself where it does not. It may go through
-// at one of its places, and touch the middle without going through.
-export function partedAt({ points, closed = false }, axis) {
-  const sideOf = (p) => (Math.abs(p[axis]) < TINY ? 0 : Math.sign(p[axis]))
-  const first = closed ? Math.max(0, points.findIndex(sideOf)) : 0
-  const list = closed ? [...points.slice(first), ...points.slice(0, first), points[first]] : points
-  const pieces = [[]]
-  let side = 0
-  list.forEach((p, i) => {
-    const own = sideOf(p)
-    if (own && side && own !== side) {
-      const before = list[i - 1]
-      const isAt = !sideOf(before)
-      const middle = (isAt ? before : mix(before, p, before[axis] / (before[axis] - p[axis]))).with(axis, 0)
-      if (isAt) pieces.at(-1).pop()
-      pieces.at(-1).push(middle)
-      pieces.push([middle])
-    }
-    side = own || side
-    pieces.at(-1).push(p)
-  })
-  if (pieces.length < 2) return [{ points, closed }]
-  // One that is closed begins within a piece, which its end goes on with.
-  if (closed) pieces[0].unshift(...pieces.pop().slice(0, -1))
-  return pieces.map((piece) => ({ points: piece, closed: false }))
-}
 
 // halved is a drawn line of which both sides of a middle are meant to be the same. One that crosses it there and back, as round a
 // mouth, is one half of it then, from the middle to the middle: what is drawn is never quite the same on both sides.

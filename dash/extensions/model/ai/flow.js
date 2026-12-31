@@ -5,6 +5,7 @@
 import { change } from '../doc/edit.js'
 import { formOf, seenAs, withLight } from '../doc/pair.js'
 import { find, kindOf, whatIs } from '../doc/scene.js'
+import { axesOf } from '../geo/across.js'
 import { bodyAlone, bodyIn, localOf, packedIn } from '../geo/build.js'
 import { CHANGES } from '../geo/change.js'
 import { measured } from '../geo/flow/measure.js'
@@ -96,8 +97,6 @@ function overlook(bench, doc, name, over, { mirror }) {
   const dense = denseIn(bodyAlone(scene, bench.builder, find(scene, over).object).filter(({ made }) => made?.mesh.index.length).map(packedIn), over)
   return { frame, body, told: body.told?.find(({ kind }) => kind === 'flow') ?? {}, found: measured(body, dense, axesOf(mirror)), dense: dense.index.length / 3, over }
 }
-
-const axesOf = (mirror) => [mirror ?? []].flat().map((axis) => ['x', 'y', 'z'].indexOf(axis))
 
 const lineSay = (line) => ['path', 'ring', 'round', 'sharp'].filter((key) => line[key] !== undefined).map((key) => (key === 'path' ? `a ${line.closed ? 'closed ' : ''}path` : key === 'round' ? `${count(line.rings ?? 2, 'ring')} about a place` : key === 'ring' ? 'a ring' : `edges sharper than ${line.sharp} degrees`))[0]
 
