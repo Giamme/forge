@@ -366,7 +366,11 @@ function heldIn(found, count) {
       base += attributes.position.count
     }
   })
-  return { ...(marks.length ? { marks: own } : {}), ...(tags && Object.keys(tags).length ? { tags } : {}), ...(Array.isArray(quads) && quads.length ? { quads } : {}), ...(typeof crease === 'number' ? { crease } : {}) }
+  // Another program, or a hand, may have written what is no such range: that is left out.
+  const ranges = (list) => (Array.isArray(list) ? list.filter((one) => Array.isArray(one) && one.length === 2 && one.every((n) => Number.isInteger(n) && n >= 0) && one[0] + one[1] <= triangles) : [])
+  const named = Object.entries(tags && typeof tags === 'object' ? tags : {}).flatMap(([name, list]) => (ranges(list).length ? [[name, ranges(list)]] : []))
+  const fours = ranges(quads)
+  return { ...(marks.length ? { marks: own } : {}), ...(named.length ? { tags: Object.fromEntries(named) } : {}), ...(fours.length ? { quads: fours } : {}), ...(typeof crease === 'number' ? { crease } : {}) }
 }
 
 // paintOf is what bodies of a file are made of, as a material of a scene: { name, look, pictures }, pictures being those that
@@ -468,8 +472,8 @@ function lookOf(material, images) {
   // The one it came as draws all of it, also what is not said here. Its pictures begin at the top, ours at the foot, so
   // each of them is turned over where it lies.
   if (material.isMeshStandardMaterial) {
-    for (const map of [material.map, material.normalMap, material.roughnessMap, material.metalnessMap, material.aoMap, material.emissiveMap]) {
-      if (!map || map.userData.turned) continue
+    for (const map of picturesOn(material)) {
+      if (map.userData.turned) continue
       map.userData.turned = true
       map.anisotropy = 8 // so that it stays sharp where it is seen from the side
       map.offset.x += map.repeat.x * Math.sin(map.rotation)
@@ -478,6 +482,9 @@ function lookOf(material, images) {
       map.rotation *= -1
       map.needsUpdate = true
     }
+    // Where a file says itself which way its bumps lie at each corner, three.js goes by that, and by the picture where it says
+    // nothing: then the green goes the other way. A mesh of Model never says it, so the bumps would be lit from the wrong side.
+    for (const scale of [material.normalScale, material.clearcoatNormalScale]) if (scale && scale.x * scale.y > 0) scale.y *= -1
     look.three = material
   }
   return look

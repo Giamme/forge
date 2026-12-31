@@ -3,6 +3,7 @@
 // picture on a sheet says where it is and from where it was taken, so that a dot of it can be asked about (sight.js).
 import { poseOf } from '../anim/pose.js'
 import { filled } from '../doc/fields.js'
+import { hiding } from '../doc/pair.js'
 import { CAMERA, find, kindOf, namesWhere, walk } from '../doc/scene.js'
 import { placed } from '../geo/build.js'
 import { Reach } from '../geo/reach.js'
@@ -15,6 +16,7 @@ import { World } from '../view/world.js'
 import { besideOf } from './beside.js'
 import { named, namesFor, numbered, onto, placesSeen, rayOf, ruled, rulersFor, written } from './notes.js'
 import { Space } from './place.js'
+import { listed } from './words.js'
 
 const GAP = 6 // between two pictures of a sheet
 
@@ -231,6 +233,30 @@ export function shownWith(scene, names) {
   walk(scene, (object, parent) => void (kindOf(object) === 'light' && (!parent || keep.has(parent)) && keep.add(object)))
   return (object) => keep.has(object)
 }
+
+// bared is a scene in which some objects show that are hidden in it, by themselves or by what they lie in: { scene, hid }, hid being
+// their names. A sculpt is hidden once it has a light version, and whoever works on it wants to see it. What lies in a join
+// stays as it is: the join would be another body with it.
+export function bared(scene, names) {
+  const over = new Set()
+  const hid = names.filter((name) => {
+    const found = find(scene, name)
+    if (!found) return false
+    const all = [...found.path, found.object]
+    const join = all.findIndex((one) => one.join)
+    const own = (join < 0 ? all : all.slice(0, join + 1)).filter((one) => one.hidden)
+    for (const one of own) over.add(one.name)
+    return own.length > 0
+  })
+  return { scene: hid.length ? hiding(scene, [...over], false) : scene, hid }
+}
+
+// aloneIn has pictures of an object that is hidden show it by itself, for its light version may stand in the same place. Those of
+// one that shows stay as they are.
+export const aloneIn = (scene, name, shots) => (bared(scene, [name]).hid.length ? (shots ?? [{ caption: 'from a corner', view: { turn: 34, lift: 22 } }, { caption: 'front', view: { turn: 0, lift: 6 } }]).map((shot) => ({ alone: [name], fit: [name], ...shot })) : shots)
+
+// hidSay tells that what pictures show is hidden in the model. how says beside what.
+export const hidSay = (hid, how = 'by itself') => (hid.length ? [`${listed(hid)} ${hid.length === 1 ? 'is' : 'are'} hidden in the model: the pictures show ${hid.length === 1 ? 'it' : 'them'} all the same, ${how}.`] : [])
 
 // ---- from which side
 

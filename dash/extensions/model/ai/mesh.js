@@ -13,6 +13,7 @@ import { netOf } from '../geo/net.js'
 import { AROUND, NEW, facesOf } from '../geo/select.js'
 import { RAD, add, boxCentre, boxOf, boxSize, clamp, dot, length, tripleOf, unit } from '../geo/vec.js'
 import { START, fitting } from '../view/eye.js'
+import { aloneIn, bared, hidSay } from './look.js'
 import { frameFor, frameOf, hasBody, intoBody, noBody, tunedOf } from './within.js'
 import { boxSay, clip, count, plain, point, sizeSay } from './words.js'
 
@@ -43,7 +44,7 @@ export const meshTools = ({ desk, tell, seen, taken, blind, known, nothing }) =>
       const shows = look && bench.painter
       // What lies over a sculpt would be hidden by that: it shows alone, with its edges.
       const isOver = sculptOf(scene, find(scene, name).object) !== null
-      const shots = shows && own === null ? shotsOf(now, body, at, name).map((one) => (isOver ? { ...one, alone: [name] } : one)) : null
+      const shots = shows && own === null ? aloneIn(scene, name, shotsOf(now, body, at, name)).map((one) => (isOver ? { ...one, alone: [name] } : one)) : null
       if (own === null) return tell(bench, doc, done, { head, look, shots, ...(isOver ? { how: { mode: 'mesh' } } : {}) })
       const text = await tell(bench, doc, done, { head, look: false })
       if (!shows) return look ? seen([text, blind(bench)], null) : text
@@ -51,7 +52,7 @@ export const meshTools = ({ desk, tell, seen, taken, blind, known, nothing }) =>
       const { forms, ...rest } = find(scene, name).object
       const as = change(scene, name, { forms: null, modifiers: [...(rest.modifiers ?? []), ...forms[own].modifiers] })
       await bench.made(as)
-      return seen([text, `The picture has the form ${own} wholly there.`], await taken(bench, as, shotsOf(bodyIn(bench.builder.of(find(as, name).object, as)), now, at, name), { of: doc.folder }))
+      return seen([text, `The picture has the form ${own} wholly there.`, ...hidSay(bared(as, [name]).hid)], await taken(bench, as, aloneIn(as, name, shotsOf(bodyIn(bench.builder.of(find(as, name).object, as)), now, at, name)), { of: doc.folder }))
     })
   },
 })

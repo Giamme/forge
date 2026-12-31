@@ -199,6 +199,19 @@ describe('shelf', () => {
     expect(scene().materials.Mine.layers[0]).toMatchObject({ kind: 'group', from: 'Blue hull', mask: [{ by: 'facing' }], parameters: { Wear: {}, Paint: { sets: 'Paint/color' } }, layers: [{ name: 'Base' }, { name: 'Paint', color: '#00ff00' }, { name: 'Wear' }] })
   })
 
+  it('has the ready materials without layers as well, as the page does', async () => {
+    const { call, scene, hull } = desk()
+    expect(await call('shelf', { find: 'gold' })).toBe('Plain materials, of one look all over, with nothing to turn:\n  gold')
+    expect(await call('shelf', { do: 'put', name: 'Gold', objects: ['Post'] })).toContain('Material gold: color #f6cd7c')
+    expect(scene().objects[2].material).toBe('gold')
+    await call('shelf', { do: 'put', name: 'gold', material: 'Hull' })
+    expect(hull().layers[2]).toMatchObject({ kind: 'group', from: 'gold', layers: [{ name: 'Base', metalness: 1 }] })
+    await expect(call('shelf', { do: 'look', name: 'unobtainium' })).rejects.toThrow(/It has: oak wood, .* and \d+ more$/)
+    // A mask that no body shows is given, and said to be seen nowhere.
+    await call('texture', { material: 'Idle', layers: ['wood'] })
+    expect(await call('mask', { material: 'Idle', layer: 1, mask: 'edges' })).toContain('Nothing is made of it yet, so there is nothing to see it on.')
+  })
+
   it('turns the parameters of what a model has, and lets it go', async () => {
     const { call, hull, crate } = desk()
     expect(await call('shelf', { do: 'turn', material: 'Hull', turn: { Wear: 0.25 } })).toContain('Its parameters: Wear 0.25.')

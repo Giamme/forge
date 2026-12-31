@@ -14,7 +14,7 @@ import { bodiesOf } from '../paint/coats.js'
 import { flatOf } from '../paint/flat.js'
 import { START, Eye } from '../view/eye.js'
 import { mimeOf } from '../view/pictures.js'
-import { nearer, shownWith, sideFor, sidesFor, sidesOf, squares, tileFor, timesOf, widthOf } from './look.js'
+import { bared, hidSay, nearer, shownWith, sideFor, sidesFor, sidesOf, squares, tileFor, timesOf, widthOf } from './look.js'
 import { rayOf } from './notes.js'
 import { Space } from './place.js'
 import { choiceIntoBody, frameOf } from './within.js'
@@ -170,16 +170,19 @@ export const sightTools = ({ desk, seen, taken, blind, known, clipIn, FRAMES }) 
     return lines
   }
 
-  // squareSay answers with maps of textures as they lie on the square: those of some objects, or of all that have one.
+  // squareSay answers with maps of textures as they lie on the square: those of some objects, or of all that have one. A group
+  // stands for the bodies in it.
   async function squareSay(bench, scene, names, maps, lines) {
-    const own = names ?? bodiesOf(scene, bench.builder).map(({ object }) => object.name)
+    const all = bodiesOf(scene, bench.builder).map(({ object }) => object.name)
+    const within = (name) => (all.includes(name) ? [] : all.filter((one) => find(scene, one).path.some((over) => over.name === name)))
+    const own = names ? [...new Set(names.flatMap((name) => (within(name).length ? within(name) : [name])))] : all
     const list = []
     const wrong = []
     for (const name of own) {
       for (const map of maps) {
         try {
           const one = await bench.coats.flat(scene, name, map)
-          list.push({ ...one, name, caption: `${name}: ${map}, ${one.size} pixels` })
+          list.push({ ...one, name, caption: `${name}: ${map}${one.of ? ` of ${one.of}` : ''}, ${one.pixels ?? one.size} pixels` })
         } catch (error) {
           if (names || !/no (texture|body)/.test(error.message)) wrong.push(error.message)
           break
@@ -188,10 +191,10 @@ export const sightTools = ({ desk, seen, taken, blind, known, clipIn, FRAMES }) 
       }
       if (list.length === 9) break
     }
-    if (!list.length) throw new Error(wrong[0] ?? 'Nothing in this model has a texture of its own: paint puts one on an object, and a material with layers has one.')
+    if (!list.length) throw new Error(wrong[0] ?? 'Nothing in this model has a texture of its own: paint puts one on an object, a material with layers has one, and bake writes one as pictures.')
     const { canvas, tiles } = squares(list)
     if (own.length * maps.length > 9 && list.length === 9) lines.push('That are the first nine: say objects for others.')
-    lines.push(...wrong, 'Each texture as it lies on the square, with the borders of its pieces:', ...tiles.map((one) => `- ${one.caption}: ${spanOf(one)}, ${flatOf(one.square.made).pieces.reduce((most, n) => Math.max(most, n), 0) + 1} pieces`))
+    lines.push(...wrong, 'Each texture as it lies on the square, with the borders of its pieces:', ...tiles.map((one) => `- ${one.caption}: ${spanOf(one)}, ${count(flatOf(one.square.made).pieces.reduce((most, n) => Math.max(most, n), 0) + 1, 'piece')}`))
     return seen(lines, canvas)
   }
 
@@ -219,7 +222,10 @@ export const sightTools = ({ desk, seen, taken, blind, known, clipIn, FRAMES }) 
         const said = clip === undefined ? null : clipIn(scene, clip)
 
         const maps = map === undefined ? [] : [map].flat()
-        if (flat) return squareSay(bench, scene, objects?.length ? known(scene, objects) : null, maps.length ? maps : ['colour'], lines)
+        if (flat) {
+          const names = objects?.length ? known(scene, objects) : null
+          return squareSay(bench, bared(scene, names ?? []).scene, names, maps.length ? maps : ['colour'], lines)
+        }
 
         let lit = null
         if (chosen) {
@@ -227,6 +233,8 @@ export const sightTools = ({ desk, seen, taken, blind, known, clipIn, FRAMES }) 
           lit = { name, ...meantOf(space, name, chosen.select, chosen) }
         }
         const fit = objects?.length ? known(scene, objects) : lit ? [lit.name] : null
+        const { scene: shows, hid } = bared(scene, fit ?? [])
+        const alone = only ?? Boolean(hid.length || (lit && !objects)) // a sculpt that is hidden has its light version in the same place
         if (fit && !lit) lines.push(...fit.map((name) => `- ${lineOf(find(scene, name).object, space.where(name))}`))
         const box = space.around(fit ?? scene.objects.map((one) => one.name))
         const plane = inside && { at: inside.at ?? boxCentre(box), way: readWay(inside.way ?? 'front', 'inside.way') }
@@ -245,7 +253,7 @@ export const sightTools = ({ desk, seen, taken, blind, known, clipIn, FRAMES }) 
         } else if (views?.length || free) shots = [...(views?.length ? sidesFor(scene, views, { user: person }) : []), ...(free ? [freely] : [])]
         else if (from) shots = [{ caption: `from ${point(from)}`, view: {} }]
         else if (at) {
-            const looks = new Reach(partsIn(bench, scene, null)).nearest(at)?.looks ?? [0, 0.4, 1]
+          const looks = new Reach(partsIn(bench, shows, null, { only: alone ? fit : null })).nearest(at)?.looks ?? [0, 0.4, 1]
           shots = [{ caption: `at ${point(at)}`, view: turnedTo(looks, 0) }, { caption: 'the same from the side', view: { ...turnedTo(looks, 55), lift: 12 } }]
         } else if (plane) shots = [{ caption: 'cut open', view: { ...turnedTo(plane.way, 24), ...(Math.abs(plane.way[1]) > 0.8 ? { lift: 55 * Math.sign(plane.way[1]) } : { lift: 16 }) } }]
         else if (lit) shots = litShots(lit, space)
@@ -263,19 +271,20 @@ export const sightTools = ({ desk, seen, taken, blind, known, clipIn, FRAMES }) 
         }
         if (ago) {
           const was = await earlier(bench, doc, ago)
-          shots = shots.slice(0, 4).flatMap((shot) => [{ ...shot, caption: `before: ${shot.caption}`, scene: was.scene, was: true }, { ...shot, caption: `now: ${shot.caption}`, scene }])
+          shots = shots.slice(0, 4).flatMap((shot) => [{ ...shot, caption: `before: ${shot.caption}`, scene: bared(was.scene, hid).scene, was: true }, { ...shot, caption: `now: ${shot.caption}`, scene: shows }])
           lines.push(`Before: as it was ahead of ${was.gone.map((step) => `“${step.title}”`).join(', ')}.${was.gone.length < ago ? ` There are only ${was.gone.length} steps that can be taken back for a look.` : ''}`)
         }
 
         if (lit) lines.push(...meantSay(lit.name, chosen.select, lit, fine(Math.max(...boxSize(lit.about.box), Math.max(...boxSize(box)) / 50))))
         if (plane) lines.push(`Cut open at ${point(plane.at)}: what lies to ${wayPoint(plane.way)} of that is taken away, and the cut faces are filled in colours of their own.`)
-        const how = { mode: mode ?? (lit ? (lit.body.faces.length < 4000 ? 'mesh' : 'clay') : undefined), fit, only: only ?? Boolean(lit && !objects), names, grid, plane, marks, rulers, reference: drawn, bones: bones || null, weights: held, chosen: lit && { name: lit.name, meant: lit.meant }, of: doc.folder }
+        const how = { mode: mode ?? (lit ? (lit.body.faces.length < 4000 ? 'mesh' : 'clay') : undefined), fit, only: alone, names, grid, plane, marks, rulers, reference: drawn, bones: bones || null, weights: held, chosen: lit && { name: lit.name, meant: lit.meant }, of: doc.folder }
         const told = {}
-        const canvas = await taken(bench, scene, shots, { ...how, told: (made) => Object.assign(told, made) })
+        lines.push(...hidSay(hid, alone ? (fit.length > hid.length ? 'with nothing but what was asked for' : 'by itself') : 'among all else'))
+        const canvas = await taken(bench, shows, shots, { ...how, told: (made) => Object.assign(told, made) })
         if (rulers) lines.push(`Its size: ${sizeSay(boxSize(box))}.`)
         lines.push(...tilesList(told.tiles))
         if (told.beside) lines.push(...besideSay(drawn, told.beside, shots[0].caption))
-        if (marks) lines.push(...marksSay(told.marks, told.tiles, Math.max(...boxSize(box)), (part) => firstOf(bench, scene, null, part)))
+        if (marks) lines.push(...marksSay(told.marks, told.tiles, Math.max(...boxSize(box)), (part) => firstOf(bench, shows, null, part)))
         return seen(lines, canvas)
       })
     },
@@ -320,10 +329,14 @@ export const sightTools = ({ desk, seen, taken, blind, known, clipIn, FRAMES }) 
         // How it looks there is told of a few places: its texture has to be made for that.
         const textured = asks.length <= BRIEF && asks.some(({ select }) => select === undefined)
         if (textured) await bench.seen(scene)
-        asks.forEach((ask, i) => {
+        for (const [i, ask] of asks.entries()) {
           try {
             const name = ask.object === undefined ? own : known(scene, [ask.object])[0]
-            const { lines, shot, place: its } = ask.select !== undefined ? chosenAt(bench, doc, pose, ask, name, places) : pointAt(bench, doc, pose, ask, name, places, { view, last, textured })
+            // What is asked about may be hidden, and so may what a picture showed by itself.
+            const { scene: shows, hid } = bared(scene, name ? [name] : (ask.x !== undefined && !view && tileOf(ask, last, doc)?.only) || [])
+            if (hid.length && textured) await bench.seen(shows)
+            const at = hid.length ? { ...doc, scene: shows } : doc
+            const { lines, shot, place: its } = ask.select !== undefined ? chosenAt(bench, at, pose, ask, name, places) : pointAt(bench, at, pose, ask, name, places, { view, last, textured })
             // Of many questions each has its place, how thick it is there, and what warns: the rest is asked of one alone.
             answers.push(`${i + 1}. ${lines[0]}`, ...(ask.select === undefined && asks.length > BRIEF ? lines.slice(1).filter((line) => /^ {2}(it goes|the place itself|the model was|this is of|on a copy)| m thick/.test(line)) : lines.slice(1)))
             shown.push({ ...shot, n: i + 1 })
@@ -332,7 +345,7 @@ export const sightTools = ({ desk, seen, taken, blind, known, clipIn, FRAMES }) 
             failed++
             answers.push(`${i + 1}. ${error.message}`)
           }
-        })
+        }
         // Of one place alone also what lies on it, layer by layer.
         if (asks.length === 1 && place) {
           const all = (await bench.coats.partsAt(place.scene, place.name, place.at)).filter(({ part }) => part > 0.01)
@@ -466,10 +479,15 @@ function tileAt({ x, y }, view, last, doc) {
     return { x: 0, y: 0, w, h, state: nearer({ ...START, turn, lift, fov, target: at }, { wide }, w / h), caption: 'in that view', only: null, plane: null }
   }
   if (!last || last.folder !== doc.folder) throw new Error(`You have no picture of ${doc.name} yet that a dot could be in: look first, or say the view.`)
-  const tile = last.tiles.find((one) => x >= one.x && y >= one.y && x < one.x + one.w && y < one.y + one.h)
+  const tile = tileOf({ x, y }, last, doc)
   if (!tile) throw new Error(`The dot ${x}, ${y} is in none of the last pictures: ${last.tiles.map((one) => `${one.caption || 'all'} is ${spanOf(one)}`).join('; ')}.`)
-  return { ...tile, plane: last.plane, changed: !tile.was && JSON.stringify(tile.scene) !== JSON.stringify(doc.scene) }
+  // In a picture of some objects alone the others may be hidden or not.
+  const told = (of) => JSON.stringify(of, tile.only ? (key, value) => (key === 'hidden' ? undefined : value) : undefined)
+  return { ...tile, plane: last.plane, changed: !tile.was && told(tile.scene) !== told(doc.scene) }
 }
+
+// tileOf is the one of the last pictures that a dot lies in, or undefined.
+const tileOf = ({ x, y }, last, doc) => (last?.folder === doc.folder ? last.tiles.find((one) => x >= one.x && y >= one.y && x < one.x + one.w && y < one.y + one.h) : undefined)
 
 // pointAt answers what is at a dot of a picture, at a place, or where a ray goes.
 function pointAt(bench, doc, pose, ask, name, places, { view, last, textured }) {

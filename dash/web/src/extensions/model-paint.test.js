@@ -2,6 +2,7 @@
 // Model's textures, by their numbers: a body that is laid flat has no two faces in one place and is hardly stretched; the
 // same layers always give the same pictures; masks are where they say; nothing breaks off where a piece of a body ends;
 // and what comes out of it is a .glb that Khronos's own checker finds nothing to say of.
+import { deflateSync, inflateSync } from 'node:zlib'
 import validator from 'gltf-validator'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { filled } from '../../../extensions/model/doc/fields.js'
@@ -292,6 +293,36 @@ describe('a .png', () => {
     expect([read.width, read.height]).toEqual([16, 16])
     expect([...read.data]).toEqual([...turned])
   })
+
+  it('is unpacked no further than its picture goes', async () => {
+    const data = Uint8Array.from({ length: 16 * 16 * 4 }, (_, i) => (i % 4 === 3 ? 255 : i % 256))
+    const good = await pngOf(data, 16)
+    const view = new DataView(good.buffer, good.byteOffset)
+    const at = 8 + 12 + view.getUint32(8) // where its picture begins, behind what it says of itself
+    const rows = inflateSync(good.subarray(at + 8, at + 8 + view.getUint32(at)))
+    const file = (packed) => {
+      const chunk = new Uint8Array(12 + packed.length)
+      new DataView(chunk.buffer).setUint32(0, packed.length)
+      chunk.set([73, 68, 65, 84], 4)
+      chunk.set(packed, 8)
+      return Uint8Array.from([...good.subarray(0, at), ...chunk, ...good.subarray(at + 12 + view.getUint32(at))])
+    }
+    let unpacked = 0
+    const Own = globalThis.DecompressionStream
+    vi.stubGlobal('DecompressionStream', class {
+      constructor(kind) {
+        const own = new Own(kind)
+        this.writable = own.writable
+        this.readable = own.readable.pipeThrough(new TransformStream({ transform: (part, into) => ((unpacked += part.length), into.enqueue(part)) }))
+      }
+    })
+    const read = await readPicture({ bytes: file(deflateSync(Buffer.concat([rows, Buffer.alloc(80e6)]))) })
+    vi.stubGlobal('DecompressionStream', Own)
+    expect([...read.data]).toEqual([...(await readPicture({ bytes: good })).data])
+    expect(unpacked).toBeLessThan(40e6)
+    // One that ends too early is no .png that we can read: a browser is asked, which there is none of here.
+    await expect(readPicture({ bytes: file(deflateSync(rows.subarray(0, 100))) })).rejects.toThrow()
+  })
 })
 
 // three.js reads the pictures of a file with what a browser has.
@@ -416,7 +447,8 @@ describe('the objects of a scene', () => {
     for (const [name, look] of Object.entries(READY)) {
       const { scene, problems } = readScene(JSON.stringify({ forge_model: 1, objects: [], materials: { [name]: look } }))
       expect(problems, name).toEqual([])
-      expect(scene.materials[name].layers?.length, name).toBe(look.layers?.length)
+      // One that somebody just took is what it is once the model was read again, to the last mask.
+      expect(JSON.stringify(scene.materials[name]), name).toBe(JSON.stringify(look))
     }
     const names = Object.keys(TEXTURED.looks)
     expect(Object.values(TEXTURED.groups).flat().sort()).toEqual(names.toSorted())
@@ -507,7 +539,63 @@ describe('the .glb of what has a texture', () => {
   })
 })
 
+// changed is a .glb whose document was changed, as another program or a hand may have done.
+function changed(bytes, how) {
+  const json = jsonOf(bytes)
+  how(json)
+  const text = new TextEncoder().encode(JSON.stringify(json))
+  const long = Math.ceil(text.length / 4) * 4
+  const rest = bytes.subarray(20 + new DataView(bytes.buffer, bytes.byteOffset).getUint32(12, true))
+  const out = new Uint8Array(20 + long + rest.length).fill(32)
+  out.set(bytes.subarray(0, 20))
+  out.set(text, 20)
+  out.set(rest, 20 + long)
+  new DataView(out.buffer).setUint32(8, out.length, true)
+  new DataView(out.buffer).setUint32(12, long, true)
+  return out
+}
+
+it('the bumps of a file are lit from the same side whether or not it says how they lie, and each picture is the right way up', async () => {
+  const bytes = await pngOf(Uint8Array.from({ length: 64 }, (_, i) => (i % 4 === 3 ? 255 : i * 3)), 4)
+  const scene = sceneOf([{ name: 'A', shape: 'box', material: 'M' }], { materials: { M: { normalMap: 'n.png', normalScale: 0.5, clearcoat: 1 } } })
+  const own = glbOf(scene, await built(scene), { pictures: new Map([['n.png', { bytes, mime: 'image/png' }]]) })
+  const [{ primitives: [{ attributes }] }] = jsonOf(own).meshes // prettier-ignore
+  expect(attributes).toHaveProperty('TANGENT')
+  const coat = (json) => (json.materials[0].extensions.KHR_materials_clearcoat.clearcoatTexture = json.materials[0].extensions.KHR_materials_clearcoat.clearcoatNormalTexture = { index: 0 })
+  const bare = (json) => (coat(json), delete json.meshes[0].primitives[0].attributes.TANGENT)
+  for (const file of [changed(own, coat), changed(own, bare)]) {
+    const shelf = new Shelf(async () => file)
+    for (const part of [null, 'A']) {
+      const { looks } = await shelf.load('a.glb', part)
+      const { three } = Object.values(looks)[0]
+      expect([three.normalScale.x, three.normalScale.y, three.clearcoatNormalScale.y]).toEqual([0.5, -0.5, -1])
+      expect([three.normalMap, three.clearcoatMap, three.clearcoatNormalMap].map(({ repeat, offset }) => [repeat.y, offset.y])).toEqual([[-1, 1], [-1, 1], [-1, 1]])
+    }
+  }
+})
+
 describe('a body that was frozen', () => {
+  it('leaves out what its file says of its faces that cannot be so, and keeps the rest', async () => {
+    const scene = sceneOf([{ name: 'Box', shape: 'box', modifiers: [{ kind: 'subdivide', times: 1 }, { kind: 'tag', select: { facing: 'up' }, name: 'lid' }] }])
+    const made = (await built(scene)).of(scene.objects[0], scene)
+    const { bytes } = frozenOf(scene, 'Box', made)
+    const read = async (how) => {
+      const file = changed(bytes, (json) => how([...json.nodes, ...json.meshes].find(({ extras }) => extras?.triangles).extras))
+      const mesh = await new Shelf(async () => file).load('b.glb')
+      const { faces, tags } = weld(mesh)
+      return [faces.filter((face) => face.length === 4).length, tags?.filter((names) => names?.includes('lid')).length ?? 0]
+    }
+    const [fours, lid] = await read(() => {})
+    expect([fours, lid]).toEqual([24, 4])
+    for (const wrong of [5, null, 'x', [0.5, 9], [-2, 8], [0, 1e15], [0], ['0', '4']]) {
+      expect(await read((held) => (held.quads = [wrong])), JSON.stringify(wrong)).toEqual([0, lid * 2])
+      expect(await read((held) => (held.quads = [...held.quads, wrong]))).toEqual([fours, lid])
+      expect(await read((held) => held.tags.lid.push(wrong))).toEqual([fours, lid])
+      expect(await read((held) => (held.tags = { lid: wrong, other: [wrong] }))).toEqual([fours, 0])
+    }
+    for (const wrong of [5, null, 'x', {}]) expect(await read((held) => Object.assign(held, { quads: wrong, tags: wrong }))).toEqual([0, 0])
+  })
+
   it('keeps its marks, the names of its faces, and which material of the scene is where', async () => {
     const box = { name: 'Box', shape: 'box', material: 'A', modifiers: [{ kind: 'subdivide', times: 1 }, { kind: 'tag', select: { facing: 'up' }, name: 'lid' }, { kind: 'mark', select: { facing: 'right' }, name: 'wet' }, { kind: 'dress', select: { tag: 'lid' }, material: 'B' }] }
     const scene = sceneOf([box], { materials: { A: { color: '#ff0000' }, B: { color: '#00ff00' }, C: { color: '#0000ff' } } })

@@ -421,8 +421,7 @@ export function made(scene, value, wanted) {
   if (value === null) return { scene, name: null }
   if (typeof value === 'string') {
     const name = cleanName(value)
-    if (scene.materials[name]) return { scene, name }
-    const same = Object.keys(scene.materials).find((one) => one.toLowerCase() === name.toLowerCase())
+    const same = lookNamed(scene, name)
     if (same) return { scene, name: same }
     const ready = readyFor(name)
     if (ready) return { scene: scene.materials[ready.name] ? scene : withLook(scene, ready.name, ready.look), name: ready.name }
@@ -440,13 +439,16 @@ export function made(scene, value, wanted) {
   }
   if (typeof value !== 'object' || Array.isArray(value)) throw new Cannot('a material is a name, a colour, or a look such as { "color": "#d9a83a", "metalness": 1, "roughness": 0.3 }')
   const { name, base, ...look } = value
-  const from = base ? (scene.materials[base] ?? readyFor(base)?.look ?? fail(`there is no material called ${base} to begin from`)) : {}
+  const from = base ? (scene.materials[lookNamed(scene, base)] ?? readyFor(base)?.look ?? fail(`there is no material called ${base} to begin from${near(base, [...new Set([...Object.keys(scene.materials), ...Object.keys(READY)])])}`)) : {}
   const strange = Object.keys(look).filter((key) => !(key in MATERIAL))
   if (strange.length) throw new Cannot(`a material has no ${strange.join(', ')}: it has ${Object.keys(MATERIAL).join(', ')}`)
   const read = { ...from, ...readLook(look, (_, message) => fail(message)) }
   const label = cleanName(name ?? '') || freshName(new Set(Object.keys(scene.materials)), wanted ? `${wanted} material` : 'Material')
   return { scene: withLook(scene, label, read), name: label }
 }
+
+// lookNamed is the material of a scene that a name means, also with other capitals, or undefined.
+const lookNamed = ({ materials }, name) => (Object.hasOwn(materials, name) ? name : Object.keys(materials).find((one) => one.toLowerCase() === String(name).trim().toLowerCase()))
 
 export const withLook = (scene, name, look) => ({ ...scene, materials: { ...scene.materials, [name]: look } })
 
