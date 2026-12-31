@@ -282,6 +282,18 @@ class CommandTests(Folder):
         self.assertIn('the server answered 500', done.stderr)
 
     @needs_browser
+    def test_an_address_that_lets_somebody_in_opens_the_pages_and_is_written_nowhere(self):
+        secret = 'k3ySecretOfTheDoor99'
+        site = self.site({'/': simple('Door', f"<script>if (location.search.includes('{secret}')) document.cookie = 'in=1; path=/'</script>"), '/login': SIGN_IN,
+                          '/inside': simple('Inside', f'<a href="/inside?token={secret}&page=2">Next</a><a href="http://127.0.0.1/?token={secret}">Full</a>')})
+        done = self.forge('--json', '--name=x', f'--url={site.url}/?token={secret}', '--routes=/inside', '--widths=800', '--schemes=light', '--keep-data')
+        self.assertEqual([screen['id'] for screen in self.told(done)[1]['screens']], ['inside'], done.stderr)
+        self.assertNotIn(secret, done.stdout + done.stderr)
+        files = [path for path in (self.repo / 'design/captures/x').rglob('*') if path.is_file()]
+        self.assertGreater(len(files), 3)
+        self.assertEqual([path.name for path in files if secret.encode() in path.read_bytes()], [])
+
+    @needs_browser
     def test_an_app_that_starts_dark_has_a_light_look_and_one_without_colours_has_only_one(self):
         style = '<style>:root { --bg: #fff } .dark { --bg: #101418 } body { background: var(--bg) }</style>'
         site = self.site({'/night': simple('Night', style).replace('<html ', '<html class="dark" '), '/plain': simple('Plain')})
