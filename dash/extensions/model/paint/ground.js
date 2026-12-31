@@ -5,6 +5,7 @@ import { Shell, layFlat, twinsOf } from '../geo/charts.js'
 import { facesOf, pointsOf } from '../geo/select.js'
 import { boxOf } from '../geo/vec.js'
 import { chance, step } from './noise.js'
+import { Tiles } from './strokes.js'
 import { Tree } from './tree.js'
 
 const MARGIN = 0.006 // between the pieces of a body that is laid flat for its texture
@@ -291,6 +292,11 @@ export function placed(mesh, uvs) {
   return { was: Uint32Array.from(was), mesh: { ...mesh, positions: those(mesh.positions, 3), normals: those(mesh.normals, 3), uvs: Float32Array.from(own), index: next, ...(mesh.from ? { from: those(mesh.from, 1) } : {}), ...(mesh.faces ? { faces: mesh.faces.slice() } : {}), ...(mesh.colours ? { colours: those(mesh.colours, 3) } : {}) } }
 }
 
+// numbered fills a list with so many numbers, from one on.
+export function numbered(list, from, count) {
+  for (let i = 0; i < count; i++) list[i] = from + i
+}
+
 // ---- the spots of a square -----------------------------------------------------------------------------------
 
 // Spots are those places of a square of `size` across that a ground covers, and one more all around each of its pieces.
@@ -450,10 +456,38 @@ export class Spots {
     }
   }
 
+  // place says of one spot where it is and where the body looks there, as fill does of many.
+  place(n, place, look) {
+    const { mesh, at } = this.ground
+    const { index, normals } = mesh
+    const t = this.tri[n] * 3
+    const a = index[t] * 3
+    const b = index[t + 1] * 3
+    const c = index[t + 2] * 3
+    const q = this.u[n]
+    const r = this.v[n]
+    const p = 1 - q - r
+    let long = 0
+    for (let k = 0; k < 3; k++) {
+      place[k] = at[a + k] * p + at[b + k] * q + at[c + k] * r
+      look[k] = normals[a + k] * p + normals[b + k] * q + normals[c + k] * r
+      long += look[k] * look[k]
+    }
+    long = 1 / (Math.sqrt(long) || 1)
+    for (let k = 0; k < 3; k++) look[k] *= long
+  }
+
+  // tiles are the spots in blocks, to find those near a place.
+  get tiles() {
+    this.tiles_ ??= new Tiles(this)
+    return this.tiles_
+  }
+
   // bit is all that a pattern and a mask are told of some spots.
   bit(from, count, into) {
     this.fill(from, count, into.at, into.looks)
-    return Object.assign(into, { from, count, tri: this.tri.subarray(from, from + count), u: this.u.subarray(from, from + count), v: this.v.subarray(from, from + count) })
+    numbered(into.n, from, count)
+    return Object.assign(into, { count, tri: this.tri.subarray(from, from + count), u: this.u.subarray(from, from + count), v: this.v.subarray(from, from + count) })
   }
 
   // reckoned gives what ask(place, look) answers for every spot. Where that takes long only some are asked, `apart` spots

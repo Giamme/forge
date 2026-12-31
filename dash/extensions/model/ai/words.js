@@ -19,9 +19,11 @@ import { JOINS } from '../geo/join.js'
 import { PATTERNS } from '../geo/pattern.js'
 import { CHOICES } from '../geo/select.js'
 import { SHAPES } from '../geo/shapes.js'
-import { LAYER, MASK, PAINTS } from '../paint/fields.js'
+import { LAYER, MASK, NAMED, PAINT, PAINTS } from '../paint/fields.js'
 import { MASKS, PLACED } from '../paint/masks.js'
 import { LAYERS } from '../paint/patterns.js'
+import { parametersOf } from '../paint/smart.js'
+import { rowsOf } from '../paint/stack.js'
 import { boxSize, isNothing, round } from '../geo/vec.js'
 
 const LONG = 90 // characters of a field's value in a line
@@ -94,9 +96,14 @@ export const clipSay = (name, { length, play = 'loop', tracks }) =>
 // Of a whole skeleton the names are enough.
 const movedSay = (tracks) => (tracks.length > 8 ? `${count(tracks.length, 'object')}, with ${count(tracks.flatMap(([, fields]) => Object.values(fields)).reduce((sum, keys) => sum + keys.length, 0), 'key')}: ${listed(tracks.map(([object]) => object), 40)}` : tracks.map(([object, fields]) => `${object} (${Object.entries(fields).map(([field, keys]) => `${field}, ${count(keys.length, 'key')}`).join('; ')})`).join(', '))
 
+// turnsSay are the parameters of something with what each is now.
+export const turnsSay = (thing, material) => parametersOf(thing, material).map(({ name, value: now, wrong }) => `${name} ${wrong ? `(broken: ${wrong})` : value(now)}`).join(', ')
+
 export const lookSay = (scene, name) => {
   const users = usersOf(scene, name)
-  return `${name}: ${saidBy(scene.materials[name], MATERIAL).join(', ') || 'plain'}; ${users.length ? `on ${listed(users, 8)}` : 'on nothing'}`
+  const { layers, parameters, ...look } = scene.materials[name]
+  const words = [...saidBy(look, MATERIAL), ...(layers ? [count(rowsOf(layers).length, 'layer')] : []), ...(parameters ? [`turns ${turnsSay(scene.materials[name], MATERIAL)}`] : [])]
+  return `${name}: ${words.join(', ') || 'plain'}; ${users.length ? `on ${listed(users, 8)}` : 'on nothing'}`
 }
 
 // broughtSay are the materials that 3D files bring, on whatever has none of the scene: a line each. looksOf(object) gives
@@ -139,11 +146,12 @@ const RULE = {
   length: 'metres', count: 'a whole number', angle: 'degrees', part: '0 to 1', factor: 'a number', flag: 'true or false', colour: 'a colour such as #d9a83a',
   text: 'a text', point: '[x, y, z] in metres', turn: '[x, y, z] in degrees', scale: 'one number or [x, y, z]', size: '[width, height, depth]', sheet: '[width, depth]',
   profile: '[[out, up], …]', points: '[[x, y, z], …]', faces: '[[0, 1, 2], …]', path: 'SVG path data or [[x, y], …]', lengths: 'metres, or a list', detail: 'low, normal, high or a number', backdrop: 'a word or a colour',
-  offset: 'metres, below 0 the other way', select: 'a choice: see guide mesh', way: 'up, down, left, right, front, back, or [x, y, z]', object: 'the name of an object', spot: 'the name of an object, or [x, y, z] in the scene', names: 'a name, or a list', pair: 'a number, or two',
+  offset: 'metres, below 0 the other way', select: 'a choice: see guide mesh', way: 'up, down, left, right, front, back, or [x, y, z]', object: 'the name of an object', spot: 'the name of an object, or [x, y, z] in the scene', names: 'a name, or a list', pair: 'a number, or two', targets: 'a field by its path, or a list',
 } // prettier-ignore
 
-const fieldSay = ([name, { kind, of, from, min, max, about, needed, item, fields, by }]) => {
-  if (by) return `  ${name} (one { ${by}, … } or a list of them${needed ? ', needed' : ''}): ${about}`
+const fieldSay = ([name, { kind, of, from, min, max, about, needed, item, fields, by, single }]) => {
+  if (by) return `  ${name} (one { ${by}, … }${single ? '' : ' or a list of them'}${needed ? ', needed' : ''}): ${about}`
+  if (kind === 'named') return [`  ${name} ({ a name: { ${Object.keys(item).join(', ')} }, … }): ${about}`, ...Object.entries(item).map((one) => `  ${fieldSay(one)}`)].join('\n')
   if (item || fields) return [`  ${name} (${item ? 'a list of ' : ''}{ ${Object.keys(item ?? fields).join(', ')} }${needed ? ', needed' : ''}): ${about}`, ...Object.entries(item ?? fields).map((one) => `  ${fieldSay(one)}`)].join('\n')
   const takes = from ? `${from.join(' | ')}${kind === 'names' ? ', or a list' : ''}` : `${RULE[kind] ?? kind}${min !== undefined || max !== undefined ? `, ${min !== undefined ? `from ${min}` : ''}${min !== undefined && max !== undefined ? ' ' : ''}${max !== undefined ? `to ${max}` : ''}` : ''}`
   return `  ${name} (${takes}${of === null || of === undefined ? (needed ? '; needed' : '') : `; when left out ${value(of)}`}): ${about}`
@@ -225,6 +233,7 @@ export const TOPICS = {
   textures: () => [
     'A material has a texture when it has layers: a list from the lowest up, each { "kind", … } with the fields of its kind and those that every layer takes. The tool texture makes one, best from a ready material with base. Patterns run through the body in its own place, all lengths in metres as of the real thing: no seams, nothing to unwrap. scale on the material makes all of them larger or smaller at once: 0.1 for a toy.',
     'Every layer takes:',
+    ...fieldsSay(NAMED),
     ...fieldsSay(LAYER),
     'The kinds of layers:',
     ...table(LAYERS),
@@ -233,9 +242,11 @@ export const TOPICS = {
     ...table(MASKS),
     'Worn paint, for one: bare metal on the material (color, metalness 1), over it a fill in the colour of the paint with metalness 0 and { "by": "edges", "invert": true, "ragged": 0.7 }, then rust with { "by": "relief", "invert": true }, dirt with { "by": "hollows" }.',
     `Paint is on one body, over its material: "paint": { "layers": […], "size" } on the object, which the tool paint adds to. It takes all of these layers, also with "select" (a choice of faces: guide mesh), and besides, with places in the body's own place:`,
-    ...table(Object.fromEntries(['stroke', 'decal', 'text'].map((kind) => [kind, PAINTS[kind]]))),
+    ...table(Object.fromEntries(['strokes', 'stroke', 'decal', 'text'].map((kind) => [kind, PAINTS[kind]]))),
     'and masks by:',
-    ...table(Object.fromEntries(['select', 'near', 'stroke'].map((by) => [by, PLACED[by]]))),
+    ...table(Object.fromEntries(['strokes', 'select', 'near', 'stroke'].map((by) => [by, PLACED[by]]))),
+    'A material is on many bodies. What is painted on one of its layers for one body alone stands with that body, as "masks" beside its "layers":',
+    fieldSay(['masks', PAINT.masks]),
     'The texture of a body is as many pixels wide as size says, 1024 for what is large in the model: what is finer than one of them does not show. For a ground or a wall say tile: one square of so many metres that goes on into itself; masks by the form of the body do not work with it.',
     'Pictures of the project go on a body by its own places for them: map, normalMap, roughnessMap, metalnessMap, occlusionMap, emissiveMap, heightMap, opacityMap of the material, with repeat, offset and turn. Shapes have such places; the change unwrap gives any body good ones. A layer of the kind picture needs none.',
     'Export writes every texture into the .glb. bake writes them as .png files.',

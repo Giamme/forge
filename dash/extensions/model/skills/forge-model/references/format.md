@@ -730,6 +730,10 @@ An object's material is a name of the scene, a ready one, a colour, or a look of
 - `clearcoat` (0 to 1; when left out 0): a coat of clear varnish over it
 - `sheen` (0 to 1; when left out 0): the soft light on the rim of cloth
 - `map` (a text): a picture on it: a .png, .jpg or .webp file of the project
+- `from` (a text): what on the shelf it was made from
+- `parameters` ({ a name: { about, sets }, … }): what one turns of it, by names of your own: { "Wear": { "sets": "Paint/opacity" } }
+  - `about` (a text): what it does
+  - `sets` (a field by its path, or a list; needed): the fields that it turns: "Rust/opacity", "Rust/mask/1/from", "color"; or { "at", "low", "high" } for one that goes from low to high while it goes from 0 to 1; or a list
 - `layers` (one { kind, … } or a list of them): a texture that is made of layers, from below up, each { kind, … }: see guide textures
 - `scale` (a number, from 0.0001 to 10000; when left out 1): how much larger all patterns of its layers are than they say: 0.1 on a toy
 - `tile` (metres; when left out 0): has its layers make one square of so many metres that goes on into itself, for what is large: a ground, a wall. 0 paints each body by itself, with no seam and with masks by its form
@@ -785,6 +789,8 @@ A material has a texture when it has layers: a list from the lowest up, each { "
 
 Every layer takes:
 
+- `name` (a text): what it is called: parameters, and masks that somebody paints on it, find it by that
+- `hidden` (true or false; when left out false): it is left out for now
 - `color` (a colour such as #d9a83a): its colour; of a pattern with two, that of what stands out
 - color2 (a colour such as #d9a83a): the other colour of the pattern. Where neither the layer nor its kind has one, what lies beneath shows there
 - `opacity` (0 to 1; when left out 1): how much it covers
@@ -799,6 +805,7 @@ Every layer takes:
 - `turn` (degrees, from -360 to 360; when left out 0): turns the pattern on its side of the body
 - `warp` (a number, to 5; when left out 0): how much the pattern is pushed about, so that nothing in it is straight
 - `seed` (a whole number, from 0 to 99999; when left out 1): another number gives another one of the same kind
+- `only` (color | roughness | metalness | height | glow | alpha, or a list): works on nothing but these, whatever else it says or its kind brings: ["roughness"] has rust make rough and leave the colour
 - `mask` (one { by, … } or a list of them): where it is: one { by, … } or a list of them, by one of the masks; everywhere when left out
 
 The kinds of layers:
@@ -951,6 +958,14 @@ The kinds of layers:
 - `as` (colour | height | both; when left out colour): colour shows it; height takes its light and dark for high and low, and goes from color2 to color by it
 - `lay` (sides | around | front | top | places; when left out sides): how it lies on a body: sides from all six sides, around once about its upright axis with no seam, front or top as seen from there, places by those of the unwrap
 
+**group**: layers that go on as one: opacity, blend and mask are of all of them together. They work on what lies beneath the group as well
+
+- `from` (a text): what on the shelf it was made from
+- `parameters` ({ a name: { about, sets }, … }): what one turns of it, by names of your own: { "Wear": { "sets": "Paint/opacity" } }
+  - `about` (a text): what it does
+  - `sets` (a field by its path, or a list; needed): the fields that it turns: "Rust/opacity", "Rust/mask/1/from", "color"; or { "at", "low", "high" } for one that goes from low to high while it goes from 0 to 1; or a list
+- `layers` (one { kind, … } or a list of them, needed): the layers in it, from below up
+
 A mask says where a layer is: { "by", … }, or a list of them that work together. Every one takes:
 
 - `from` (0 to 1): what is less than this is nothing
@@ -994,9 +1009,28 @@ A mask says where a layer is: { "by", … }, or a list of them that work togethe
 
 - `name` (a text; needed): the name
 
+**group**: several masks that go on as one, such as one from the shelf: invert and how are of all of it
+
+- `name` (a text): what it is called
+- `from` (a text): what on the shelf it was made from
+- `parameters` ({ a name: { about, sets }, … }): what one turns of it, by names of your own: { "Wear": { "sets": "Paint/opacity" } }
+  - `about` (a text): what it does
+  - `sets` (a field by its path, or a list; needed): the fields that it turns: "Rust/opacity", "Rust/mask/1/from", "color"; or { "at", "low", "high" } for one that goes from low to high while it goes from 0 to 1; or a list
+- `masks` (one { by, … } or a list of them, needed): the masks in it, one after the other, as in a list of them
+
 Worn paint, for one: bare metal on the material (color, metalness 1), over it a fill in the colour of the paint with metalness 0 and { "by": "edges", "invert": true, "ragged": 0.7 }, then rust with { "by": "relief", "invert": true }, dirt with { "by": "hollows" }.
 
 Paint is on one body, over its material: "paint": { "layers": […], "size" } on the object, which the tool paint adds to. It takes all of these layers, also with "select" (a choice of faces: guide mesh), and besides, with places in the body's own place:
+
+**strokes**: many strokes of one look, painted by hand one over the other: { "strokes": [{ "points", "radius", "erase" }, …] }
+
+- `strokes` (a list of { points, radius, soft, strength, erase, mirror }, needed): the strokes in the order in which they were painted
+  - `points` ([[x, y, z], …]; needed): places on the body that it goes through: between them it stays on the surface
+  - `radius` (metres; when left out 0.03): how wide the brush is, from its middle
+  - `soft` (0 to 1; when left out 0.4): how much of that it fades out over
+  - `strength` (0 to 1; when left out 1): how much it covers: several weak ones over one another cover more
+  - `erase` (true or false; when left out false): rubs out what the strokes before it left
+  - `mirror` (x | y | z, or a list): x, y or z, or a list of them: the same on the other side of the body’s own middle
 
 **stroke**: a line of paint over the body, as a brush goes. Every other kind can go along a line as well, with a mask by stroke
 
@@ -1028,6 +1062,18 @@ Paint is on one body, over its material: "paint": { "layers": […], "size" } on
 
 and masks by:
 
+**strokes**: painted by hand: strokes that show the layer and strokes that rub it out, in their order. After other masks it goes over what those leave
+
+- `strokes` (a list of { points, radius, soft, strength, erase, mirror }, needed): the strokes in the order in which they were painted
+  - `points` ([[x, y, z], …]; needed): places on the body that it goes through: between them it stays on the surface
+  - `radius` (metres; when left out 0.03): how wide the brush is, from its middle
+  - `soft` (0 to 1; when left out 0.4): how much of that it fades out over
+  - `strength` (0 to 1; when left out 1): how much it covers: several weak ones over one another cover more
+  - `erase` (true or false; when left out false): rubs out what the strokes before it left
+  - `mirror` (x | y | z, or a list): x, y or z, or a list of them: the same on the other side of the body’s own middle
+- `full` (true or false; when left out false): begins with all of it, for strokes that rub out, in place of nothing
+- `how` (over | times | plus | less; when left out over): with those before it in the list: over goes on from what they leave
+
 **select**: on the faces that a choice means (guide mesh); with soft or a mark in it, as strongly as it says
 
 - `select` (a choice: see guide mesh; needed): the choice
@@ -1047,6 +1093,19 @@ and masks by:
 - `soft` (0 to 1; when left out 0.4): how much of that it fades out over
 - `dash` (metres): a seam: stitches as long as this, with gaps half as long between them
 - `mirror` (x | y | z, or a list): x, y or z, or a list of them: the same on the other side of the body’s own middle
+
+A material is on many bodies. What is painted on one of its layers for one body alone stands with that body, as "masks" beside its "layers":
+
+- `masks` (a list of { layer, strokes, how }): masks painted by hand on layers of its material, on this body alone: they go over the masks that those have
+  - `layer` (a text; needed): the layer of the material, by its name
+  - `strokes` (a list of { points, radius, soft, strength, erase, mirror }, needed): the strokes in the order in which they were painted
+  - `points` ([[x, y, z], …]; needed): places on the body that it goes through: between them it stays on the surface
+  - `radius` (metres; when left out 0.03): how wide the brush is, from its middle
+  - `soft` (0 to 1; when left out 0.4): how much of that it fades out over
+  - `strength` (0 to 1; when left out 1): how much it covers: several weak ones over one another cover more
+  - `erase` (true or false; when left out false): rubs out what the strokes before it left
+  - `mirror` (x | y | z, or a list): x, y or z, or a list of them: the same on the other side of the body’s own middle
+  - `how` (over | times | plus | less; when left out over): with those before it in the list: over goes on from what they leave
 
 The texture of a body is as many pixels wide as size says, 1024 for what is large in the model: what is finer than one of them does not show. For a ground or a wall say tile: one square of so many metres that goes on into itself; masks by the form of the body do not work with it.
 

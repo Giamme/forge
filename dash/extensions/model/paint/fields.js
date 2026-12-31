@@ -1,23 +1,26 @@
 // fields.js: what a layer of a texture can say, that of a material as well as the paint on one object, and reading it. What
 // the patterns are is in patterns.js, and where a layer is in masks.js.
-import { filled, read, readStrictly } from '../doc/fields.js'
-import { MASKS, PLACED } from './masks.js'
+import { fieldsFor, filled, read, readStrictly } from '../doc/fields.js'
+import { MASK, MASKS, PLACED, SMART } from './masks.js'
 import { LAYERS } from './patterns.js'
+import { STROKES } from './strokes.js'
+
+export { MASK }
 
 const some = (kind, about, more = {}) => ({ kind, of: null, about, ...more })
 export const SIZES = [256, 512, 1024, 2048, 4096]
-const MOST = 40 // layers
+export const MOST = { layers: 40, all: 200, deep: 4 } // side by side, in all, and groups within one another
 
-// What every mask can say besides its own fields. What is null is as it is usual for its kind.
-export const MASK = {
-  from: some('part', 'what is less than this is nothing'),
-  to: some('part', 'what is more than this is all'),
-  ragged: some('part', 'how uneven its border is'),
-  invert: { kind: 'flag', of: false, about: 'all but that' },
-  how: { kind: 'choice', of: 'times', from: ['times', 'plus', 'less'], about: 'with those before it in the list: only where both are, also there, or not there' },
+// CHANNELS are what a texture says of each place, by the fields of a layer that work on them.
+export const CHANNELS = ['color', 'roughness', 'metalness', 'height', 'glow', 'alpha']
+
+const mask = (table) => ({ kind: 'kinds', by: 'by', table, common: MASK, of: null, most: 16, about: 'where it is: one { by, … } or a list of them, by one of the masks; everywhere when left out' })
+
+// What stands before all else on a layer.
+export const NAMED = {
+  name: some('text', 'what it is called: parameters, and masks that somebody paints on it, find it by that', { most: 60 }),
+  hidden: { kind: 'flag', of: false, about: 'it is left out for now' },
 }
-
-const mask = (table) => ({ kind: 'kinds', by: 'by', table, common: MASK, of: null, most: 8, about: 'where it is: one { by, … } or a list of them, by one of the masks; everywhere when left out' })
 
 // What every layer can say.
 export const LAYER = {
@@ -35,6 +38,7 @@ export const LAYER = {
   turn: { kind: 'angle', of: 0, min: -360, max: 360, about: 'turns the pattern on its side of the body' },
   warp: { kind: 'factor', of: 0, max: 5, about: 'how much the pattern is pushed about, so that nothing in it is straight' },
   seed: { kind: 'count', of: 1, min: 0, max: 99999, about: 'another number gives another one of the same kind' },
+  only: { kind: 'names', of: null, from: CHANNELS, most: 6, about: 'works on nothing but these, whatever else it says or its kind brings: ["roughness"] has rust make rough and leave the colour' },
   mask: mask(MASKS),
 }
 
@@ -49,6 +53,12 @@ export const PAINTS = {
     label: 'Brush stroke',
     about: 'a line of paint over the body, as a brush goes. Every other kind can go along a line as well, with a mask by stroke',
     fields: PLACED.stroke.fields,
+    base: { color: '#c7382c' },
+  },
+  strokes: {
+    label: 'Brush strokes',
+    about: 'many strokes of one look, painted by hand one over the other: { "strokes": [{ "points", "radius", "erase" }, …] }',
+    fields: { strokes: STROKES },
     base: { color: '#c7382c' },
   },
   decal: {
@@ -81,7 +91,6 @@ export const PAINTS = {
   },
   ...LAYERS,
 }
-for (const [kind, one] of Object.entries(PAINTS)) one.kind = kind
 
 export const PAINTED = {
   ...LAYER,
@@ -89,19 +98,51 @@ export const PAINTED = {
   select: some('select', 'only on the faces that a choice means'),
 }
 
-// layered is a field that holds layers.
-export const layered = (table, common, about) => ({ kind: 'kinds', by: 'kind', table, common, of: null, most: MOST, about })
+// layered is a field that holds layers, and grouped the kind of layer that holds layers itself.
+export const layered = (table, common, about) => ({ kind: 'kinds', by: 'kind', table, common, first: NAMED, of: null, most: MOST.layers, about, check: inBounds })
+const grouped = (table, common) => ({
+  label: 'Group',
+  about: 'layers that go on as one: opacity, blend and mask are of all of them together. They work on what lies beneath the group as well',
+  fields: { ...SMART, layers: { ...layered(table, common, 'the layers in it, from below up'), least: 0, needed: true, check: undefined } },
+  without: Object.keys(LAYER).filter((key) => !['opacity', 'blend', 'only', 'mask'].includes(key)),
+  base: {},
+  high: () => 0,
+})
+LAYERS.group = grouped(LAYERS, LAYER)
+PAINTS.group = grouped(PAINTS, PAINTED)
+for (const table of [LAYERS, PAINTS]) for (const [kind, one] of Object.entries(table)) one.kind = kind
+
+// inBounds fails where a list of layers has too many of them, or groups too deep in one another.
+export function inBounds(layers) {
+  let all = 0
+  const go = (list, deep) => {
+    if (deep > MOST.deep) throw new Error(`groups ${MOST.deep} deep at most`)
+    for (const layer of list) {
+      all++
+      if (layer.kind === 'group') go(layer.layers ?? [], deep + 1)
+    }
+  }
+  go(layers, 0)
+  if (all > MOST.all) throw new Error(`${MOST.all} layers at most, with those in groups`)
+}
 
 export const PAINT = {
-  layers: { ...layered(PAINTS, PAINTED, 'what is painted on it, from below up'), needed: true },
+  layers: layered(PAINTS, PAINTED, 'what is painted on it, from below up'),
+  masks: { kind: 'list', of: null, most: 100, about: 'masks painted by hand on layers of its material, on this body alone: they go over the masks that those have', item: {
+    layer: { kind: 'text', of: null, most: 60, needed: true, about: 'the layer of the material, by its name' },
+    strokes: STROKES,
+    how: PLACED.strokes.fields.how,
+  } }, // prettier-ignore
   size: { kind: 'count', of: null, min: SIZES[0], max: SIZES.at(-1), about: 'how many pixels wide its picture is' },
 }
 
 // readPaint reads what an object says of the paint on it: { layers, size }, or only the layers.
 export function readPaint(value) {
   const all = Array.isArray(value) || typeof value === 'string' || value?.kind ? { layers: value } : value
-  if (Array.isArray(all?.layers) && !all.layers.length) return undefined
-  const out = readStrictly(PAINT, all)
+  const some = (list) => (Array.isArray(list) && !list.length ? undefined : list)
+  if (all && typeof all === 'object' && some(all.layers) === undefined && some(all.masks) === undefined && (all.layers || all.masks)) return undefined
+  const out = readStrictly(PAINT, all && typeof all === 'object' ? { ...all, layers: some(all.layers), masks: some(all.masks) } : all)
+  if (!out.layers && !out.masks) throw new Error(`layers, which has to be said: ${PAINT.layers.about}`)
   if (out.size) out.size = sizeFor(out.size)
   return out
 }
@@ -109,7 +150,7 @@ export function readPaint(value) {
 // sizeFor is the size of a picture that is nearest to what somebody said.
 export const sizeFor = (n) => SIZES.reduce((best, one) => (Math.abs(Math.log2(one / n)) < Math.abs(Math.log2(best / n)) ? one : best))
 
-export const readLayer = (value, table = LAYERS, common = LAYER) => read({ kind: 'kinds', by: 'kind', table, common }, [value])[0]
+export const readLayer = (value, table = LAYERS, common = LAYER) => read({ kind: 'kinds', by: 'kind', table, common, first: NAMED }, [value])[0]
 
 // ---- filled in -----------------------------------------------------------------------------------------------
 
@@ -123,7 +164,7 @@ const longer = (fields, value, times) => (times === 1 ? value : Object.fromEntri
 // relief in metres. times is how much larger its patterns are than they say.
 export function coatedWith({ times = 1, ...raw }) {
   const own = PAINTS[raw.kind]
-  const fields = { ...own.fields, ...PAINTED }
+  const fields = fieldsFor({ table: PAINTS, common: PAINTED }, raw.kind)
   const layer = { kind: raw.kind, ...filled(fields, raw) }
   for (const [key, value] of Object.entries(own.base ?? {})) layer[key] ??= value
   let [color, color2] = [rgb(layer.color), rgb(layer.color2)]
@@ -133,15 +174,29 @@ export function coatedWith({ times = 1, ...raw }) {
   }
   const large = longer(fields, { ...layer, color, color2 }, times)
   // Relief that suits the pattern goes by how large that is.
-  large.height = layer.height === null ? (own.high?.(large) ?? 0) : layer.height * times
-  const masks = [...(layer.mask ?? []), ...(layer.select ? [{ by: 'select', select: layer.select }] : []), ...(raw.kind === 'stroke' ? [{ by: 'stroke', points: layer.points, radius: layer.radius, soft: layer.soft, dash: layer.dash, mirror: layer.mirror }] : [])]
+  large.height = layer.height === null || layer.height === undefined ? (own.high?.(large) ?? 0) : layer.height * times
+  const masks = [...(layer.mask ?? []), ...(layer.select ? [{ by: 'select', select: layer.select }] : []), ...(raw.kind === 'stroke' ? [{ by: 'stroke', points: layer.points, radius: layer.radius, soft: layer.soft, dash: layer.dash, mirror: layer.mirror }] : []), ...(raw.kind === 'strokes' ? [{ by: 'strokes', strokes: layer.strokes, how: 'times' }] : [])]
   large.mask = masks.map((one) => maskedWith(one, times))
-  return large
+  return layer.only ? onlyOn(large) : large
 }
 
-function maskedWith(raw, times) {
+// onlyOn is a layer that leaves all channels as they are but those that it names. bare says that its colours stay out, while
+// a picture still says where it is.
+function onlyOn(layer) {
+  const works = new Set(layer.only)
+  const out = { ...layer, bare: !works.has('color') }
+  if (!works.has('roughness')) out.roughness = out.roughness2 = null
+  if (!works.has('metalness')) out.metalness = null
+  if (!works.has('height')) out.height = out.levels = 0
+  if (!works.has('glow')) out.glow = null
+  if (!works.has('alpha')) out.alpha = null
+  return out
+}
+
+export function maskedWith(raw, times = 1) {
   const { fields, usual } = PLACED[raw.by]
-  const out = { by: raw.by, ...filled({ ...fields, ...MASK }, raw) }
+  const out = { by: raw.by, ...filled(fieldsFor({ table: PLACED, common: MASK }, raw.by), raw) }
+  if (raw.by === 'group') return { ...out, from: 0, to: 1, ragged: 0, masks: out.masks.map((one) => maskedWith(one, times)) }
   for (const key of ['from', 'to', 'ragged']) out[key] ??= usual[key]
   // Another end alone goes along with the one that is said, where they would lie the wrong way round.
   if (out.to < out.from) out.to = raw.to === undefined ? Math.min(1, out.from + 0.1) : out.to
@@ -149,15 +204,18 @@ function maskedWith(raw, times) {
   return longer(fields, out, times)
 }
 
-// needsOf says what a list of layers asks for besides the mesh: the pictures that they name, and whether they ask for the
-// faces and points of the body.
+// needsOf says what a list of layers asks for besides the mesh: the pictures that they name, wherever in them, and whether
+// they ask for the faces and points of the body.
 export function needsOf(layers) {
   const files = new Set()
   let body = false
-  for (const layer of layers) {
-    if (layer.file) files.add(layer.file)
-    if (layer.select) body = true
-    for (const { by } of layer.mask ?? []) if (PLACED[by]?.needs === 'body') body = true
+  const go = (value) => {
+    if (value === null || typeof value !== 'object') return
+    if (Array.isArray(value)) return typeof value[0] === 'number' ? undefined : value.forEach(go)
+    if (typeof value.file === 'string') files.add(value.file)
+    if (value.select || PLACED[value.by]?.needs === 'body') body = true
+    for (const key in value) if (key !== 'points') go(value[key])
   }
+  go(layers)
   return { files: [...files], body }
 }
