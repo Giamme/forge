@@ -64,6 +64,47 @@ describe('a starting point', () => {
   beforeEach(async () => (point = await pointOf('app')))
 })
 
+describe('on a look that has other names for the same', () => {
+  const on = async (id, tokens) => open(await newBoard(project.bridge, { title: id, tokens, point: await pointOf(id) }))
+  const tokenOf = (board, name) => tokensOf(board).list.find((one) => one.name === name)
+  it('says those, and mixes what they have no word for', async () => {
+    const board = await on('checkout', ':root { --color-brand: #0f6b5c; --surface: white; --ink: #16211f; --radius-lg: 0.5rem }\n.dark { --surface: #101716; --ink: #e6efed }\n')
+    const page = board.text(board.frames[0].file)
+    expect(page).toContain('background: var(--color-brand)')
+    expect(page).toContain('color: var(--ink)')
+    expect(namesIn(page)).toContain('--radius-lg')
+    for (const name of ['--accent', '--text', '--radius']) {
+      expect(namesIn(page), name).not.toContain(name)
+      expect(tokenOf(board, name), name).toBeUndefined()
+    }
+    expect(tokenOf(board, '--surface').value).toBe('white')
+    expect(tokenOf(board, '--accent-text')).toMatchObject({ value: '#ffffff', dark: null })
+    expect(tokenOf(board, '--border')).toMatchObject({ value: 'color-mix(in oklab, var(--ink) 14%, var(--surface))', dark: null })
+  })
+  it('knows the accent of shadcn for a ground, and its bare numbers for a colour', async () => {
+    const board = await on('checkout', ':root { --background: 0 0% 100%; --foreground: 222 47% 11%; --primary: 48 96% 53%; --primary-foreground: 26 83% 14%; --accent: 210 40% 96%; --accent-foreground: 222 47% 11%; --muted: 210 40% 96%; --muted-foreground: 215 16% 47%; --border: 214 32% 91% }\n')
+    const page = board.text(board.frames[0].file)
+    expect(page).toContain('background: hsl(var(--primary))')
+    expect(page).toContain('color: hsl(var(--primary-foreground))')
+    expect(namesIn(page)).not.toContain('--accent')
+    expect(tokenOf(board, '--accent-text')).toBeUndefined()
+  })
+  it('writes on a light accent in the dark', async () => {
+    expect(tokenOf(await on('checkout', ':root { --brand: #ffd400 }\n'), '--accent-text').value).toBe('#111111')
+  })
+  it('leaves what the design system says to it', async () => {
+    const { bridge } = project
+    const TOKENS = ':root { --color-brand: #0f6b5c; --surface: #fffdf7; --ink: #16211f; --font-sans: Inter, sans-serif }\n'
+    await bridge.files.write({ folder: 'design/system', path: 'board.json', text: '{"forge_design_board":1,"kind":"system","name":"Design system","tokens":"tokens.css","frames":[]}' })
+    await bridge.files.write({ folder: 'design/system', path: 'tokens.css', text: TOKENS })
+    const board = await open(await newBoard(bridge, { title: 'Pay', point: await pointOf('checkout') }))
+    expect(board.system).toBeTruthy()
+    const own = board.text('tokens.css')
+    for (const name of ['--surface:', '--ink:', '--font-sans:', '--accent:', '--color-brand:']) expect(own, name).not.toContain(name)
+    expect(board.text(board.frames[0].file)).toContain('background: var(--color-brand)')
+  })
+})
+
 it('comes after the look of the project, where a board is given that', async () => {
   const name = await newBoard(project.bridge, { title: 'Late', frame: null })
   const made = await open(name)

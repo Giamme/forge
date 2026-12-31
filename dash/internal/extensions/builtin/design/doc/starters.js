@@ -5,6 +5,7 @@ import { inHtml, leads } from './addresses.js'
 import { bring } from './abroad.js'
 import { at, Draft } from './board.js'
 import { addFrame, GAP, spotFor } from './edit.js'
+import { suiting } from './suits.js'
 import { namesIn, tokensIn, tokensOf } from './tokens.js'
 
 const here = import.meta.url
@@ -34,7 +35,8 @@ const STYLE = /<style>[\s\S]*?<\/style>/
 const BODY = /<body>[\s\S]*<\/body>/
 
 // addPoint puts the frames of one on a board, in a row where there is room, and answers their ids. Each page links the sheets
-// that a new page here links. A token that the board has not comes along; a page that leads to a screen that does not leads nowhere.
+// that a new page here links. They say the board's own tokens, also where those have other names (suits.js), and one that the board
+// has not comes along; a page that leads to a screen that does not leads nowhere.
 export function addPoint(draft, { frames, pages, tokens }, { beside = null } = {}) {
   const size = { width: frames.reduce((sum, { width }) => sum + width + GAP, -GAP), height: Math.max(...frames.map(({ height }) => height)) }
   let { x, y } = spotFor(draft, size, beside)
@@ -49,18 +51,20 @@ export function addPoint(draft, { frames, pages, tokens }, { beside = null } = {
   const { list: mine } = tokensOf(draft)
   const isSame = mine.length > 0 && !mine.some(({ dark }) => dark)
   const starter = tokensIn(new Draft({ texts: new Map([['board.json', '{}'], ['tokens.css', tokens]]), assets: [], pageOf: () => null }), 'tokens.css').list.map((token) => (isSame ? { ...token, dark: null } : token))
+  const { says, tokens: fresh } = suiting(tokensOf(draft), starter)
+  const inTheirs = (words) => words.replace(/var\((--[\w-]+)\)/g, (whole, name) => says.get(name) ?? whole)
   // What a page needs of the sheet that all of them link, on a board whose own says nothing of a page.
-  const base = dressed(draft) ? '' : `\n${tokens.slice(tokens.indexOf('\n* {')).trim()}\n`
+  const base = dressed(draft) ? '' : inTheirs(`\n${tokens.slice(tokens.indexOf('\n* {')).trim()}\n`)
   const names = new Map([...files].map(([from, to]) => [`frames/${from}`, to]))
   for (const [from, file] of files) {
     const lead = leads(`frames/${from}`, file, names)
-    const page = inHtml(pages.get(from), (address) => (/^[\w-]+\.html$/.test(address) && !files.has(address) ? '#' : lead(address)))
+    const page = inHtml(inTheirs(pages.get(from)), (address) => (/^[\w-]+\.html$/.test(address) && !files.has(address) ? '#' : lead(address)))
     const [style] = STYLE.exec(page)
     const [body] = BODY.exec(page)
     draft.write(file, draft.text(file).replace(STYLE, () => style.replace('>', () => `>${base.replace(/\n(?=.)/g, '\n      ')}`)).replace(BODY, () => body))
     const has = new Set(tokensOf(draft).list.map(({ name }) => name))
     const wanted = new Set(namesIn(style + base))
-    bring(draft, file, { tokens: starter.filter(({ name }) => wanted.has(name) && !has.has(name)), fonts: [] })
+    bring(draft, file, { tokens: fresh.filter(({ name }) => wanted.has(name) && !has.has(name)), fonts: [] })
   }
   return ids
 }

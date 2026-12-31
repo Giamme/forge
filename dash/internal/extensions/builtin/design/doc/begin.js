@@ -72,7 +72,9 @@ export async function newBoard(bridge, { title, about = '', tokens, files = new 
   const name = await freeName(bridge, title)
   const theirs = system ? await systemIn(bridge) : []
   const own = await sheets()
-  const draft = new Draft({ texts: new Map(theirs.map((path) => [path, ''])), assets: [], pageOf: () => null })
+  // What they say matters to a starting point, whose pages take the tokens that are there.
+  const said = await Promise.all(theirs.map(async (path) => [path, point ? (await bridge.files.read(at(name, path))).text : '']))
+  const draft = new Draft({ texts: new Map(said), assets: [], pageOf: () => null })
   const data = { forge_design_board: 1, name: title, about: about || undefined, system: theirs.length > 0 || undefined, tokens: TOKENS, frames: [], ...more }
   draft.write('board.json', `${JSON.stringify(data, null, 2)}\n`)
   draft.write(TOKENS, tokens ?? (theirs.length ? own.own : own.tokens))
