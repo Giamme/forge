@@ -80,6 +80,10 @@ export function named(rows, name, block, { columns, rows: high }) {
   const cut = new Set(all.flatMap((row, y) => row.filter((is, x) => inBlock(x, y) && is !== '.')))
   return all.map((row, y) => row.map((is, x) => (inBlock(x, y) ? (name ?? '.') : is === name || cut.has(is) ? '.' : is)))
 }
+// stacked has the areas of a grid stand under one another, each as wide as all of so many columns: what they are at a width where the
+// grid has another number of them.
+export const stacked = (rows, columns) => namesIn(rows).map((name) => Array.from({ length: columns }, () => name))
+export const isStacked = (rows) => rows.every((row) => row.every((name) => name === row[0]))
 export const namesIn = (rows) => [...new Set(rows.flat())].filter((name) => name !== '.')
 
 // ---- what a thing takes of it
