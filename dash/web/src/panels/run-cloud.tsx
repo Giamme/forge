@@ -13,7 +13,7 @@ import { Reading, Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { CLOUD_LAYOUTS, CLOUD_SHAPES, isCloudLayout, isCloudShape, isPositions, movedCount, trimPositions, type CloudLayout, type CloudShape, type Positions } from '@/lib/cloud'
-import { repoName, repoOf, type RunSummary } from '@/lib/forge'
+import { reposText, type RunSummary } from '@/lib/forge'
 import { useRuns } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
 import { filtering, matches } from '@/lib/runfilter'
@@ -274,7 +274,7 @@ function RunCard({
         <Lamp state={state.lamp} label={state.word} />
         <span className="mono-meta text-ink-2">{state.word}</span>
         <span className="mono-meta text-muted-foreground">
-          {repoName(repoOf(run))} · {run.kind}
+          {reposText(run)} · {run.kind}
         </span>
         <span className="flex-1" />
         <Button variant="ghost" size="icon-sm" aria-label="Close the card" onClick={onClose}>

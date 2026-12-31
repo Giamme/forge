@@ -2,7 +2,7 @@
 // worked in yet, and last the projects that are plain folders still: a run there needs a repository made of them first
 // (workbench/ready-for-runs.ts). One whose folder is gone is not among them.
 import { useLayoutEffect } from 'react'
-import { repoName, repoOf } from './forge'
+import { repoName, repoOf, rootsOf } from './forge'
 import { useRuns } from './live'
 import { leanOn } from './plans'
 import { usePrefsStore } from './prefs'
@@ -20,8 +20,7 @@ export function useRepos(current: string): Repo[] {
   const projects = useProjects()[0].value?.projects ?? []
   const latest = new Map<string, number>()
   for (const run of runs) {
-    const path = repoOf(run)
-    if (path) latest.set(path, Math.max(latest.get(path) ?? 0, run.updated ?? 0))
+    for (const path of rootsOf(run)) latest.set(path, Math.max(latest.get(path) ?? 0, run.updated ?? 0))
   }
   const plain = new Set<string>()
   for (const { root, exists, git } of projects) {

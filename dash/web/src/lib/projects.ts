@@ -4,7 +4,7 @@
 // forge-ui's 8-hex id; the app finds its folders from that id (internal/command/library.go).
 import { useCallback, useEffect, useMemo } from 'react'
 import type { LampState } from '@/components/forge/states'
-import { repoOf, type RunSummary } from './forge'
+import { rootsOf, type InRepos, type RunSummary } from './forge'
 import type { Live } from './forgedata'
 import { onComeBack, useFresh } from './fresh'
 import { useKept } from './kept'
@@ -589,9 +589,12 @@ export function sameFolder(a: string | null | undefined, b: string | null | unde
   return x === y || (/^[a-z]:\//i.test(x) && x.toLowerCase() === y.toLowerCase())
 }
 
+// runsIn are the runs of a project, the newest first. One that works in several is in each of them.
 export function runsIn(runs: readonly RunSummary[], root: string): RunSummary[] {
-  return runs.filter((run) => sameFolder(repoOf(run), root)).sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0))
+  return runs.filter((run) => worksIn(run, root)).sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0))
 }
+
+export const worksIn = (run: InRepos, root: string | null | undefined): boolean => rootsOf(run).some((repo) => sameFolder(repo, root))
 
 // decidedAt is when a proposal was approved or rejected, in milliseconds; 0 when nobody wrote it down.
 export function decidedAt(p: Proposal): number {

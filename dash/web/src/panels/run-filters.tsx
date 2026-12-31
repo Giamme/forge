@@ -6,9 +6,9 @@ import { Lamp } from '@/components/forge/lamp'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { repoName, repoOf } from '@/lib/forge'
+
 import { useRuns } from '@/lib/live'
-import { filtering, matches, NO_FILTER, type Age, type Kind, type Review, type RunFilter } from '@/lib/runfilter'
+import { filtering, matches, namesOf, NO_FILTER, type Age, type Kind, type Review, type RunFilter } from '@/lib/runfilter'
 import { RUN_STATES, runState, type RunState } from '@/lib/status'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
@@ -35,8 +35,7 @@ export default function RunFiltersPanel() {
     for (const run of all) {
       const state = runState(run)
       states.set(state, (states.get(state) ?? 0) + 1)
-      const repo = repoName(repoOf(run))
-      repos.set(repo, (repos.get(repo) ?? 0) + 1)
+      for (const repo of namesOf(run)) repos.set(repo, (repos.get(repo) ?? 0) + 1)
       for (const model of run.models) models.add(model)
     }
     return {

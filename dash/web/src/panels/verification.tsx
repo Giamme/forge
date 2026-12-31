@@ -6,7 +6,8 @@
 // its reruns, and its output (the whole log or one run's) one click away; a single command's step, last
 // line and output. While it runs, each running lane's step and last line, and the silence past five
 // minutes. forge-ui's verification view model (verifyview.js) words and counts it, loaded as it is.
-import { useEffect, useRef, useState } from 'react'
+// A run in several repositories has checks in each, one section for every one of them.
+import { useEffect, useId, useRef, useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import type { LampState } from '@/components/forge/states'
 import { Strip } from '@/components/forge/strip'
@@ -22,9 +23,11 @@ import { settingAddress } from '@/lib/settings'
 import { useFollow, useRead, useRun } from '@/lib/live'
 import { lastTry } from '@/lib/next'
 import { sameFolder, useProjects } from '@/lib/projects'
+import { triedText } from '@/lib/run-repos'
 import { taskLook } from '@/lib/status'
 import { agoSaid, duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
+import { lower } from '@/lib/words'
 import {
   useVerifyView,
   VerificationLines,
@@ -34,6 +37,7 @@ import {
   type LogLane,
   type VerifyModel,
   type VerifyView,
+  type Within,
 } from '@/lib/verification'
 import { useCommands, usePickToDraw } from '@/workbench/context'
 import { EnvironmentBanner } from './environment-banner'
@@ -73,7 +77,20 @@ const ran = (v: Verification | null | undefined): v is Verification => !!v && !!
 interface Logs {
   run: RunDetail
   view: VerifyView
-  within?: string // the try's name
+  within?: string | Within
+}
+
+// Own are the checks of one repository, or of the only one, which needs no name.
+interface Own {
+  repo?: string
+  v: Verification | null | undefined
+}
+
+// eachOf are the checks of a run, or of a try to take it in, by repository: those that fail come first, then those at work.
+function eachOf(all: Verification | null | undefined, repos: { name: string; v: Verification | null | undefined }[] | undefined): Own[] {
+  if (!repos?.length) return [{ v: all }]
+  const rank = ({ v }: Own) => (v?.status === 'FAIL' ? 0 : v?.state === 'running' ? 1 : 2)
+  return repos.map(({ name, v }) => ({ repo: name, v })).sort((a, b) => rank(a) - rank(b))
 }
 
 function RunVerification({ run, view }: { run: RunDetail; view: VerifyView }) {
@@ -85,22 +102,47 @@ function RunVerification({ run, view }: { run: RunDetail; view: VerifyView }) {
   const [picked, setPicked] = useState<{ of: string; show: 'own' | 'together' } | null>(null)
   const first = tried && (!own || tried.state === 'checks' || tried.checks?.state === 'running') ? 'together' : 'own'
   const together = tried && (picked?.of === tried.name ? picked.show : first) === 'together' ? tried : null
-  const v = together ? together.checks : (own ?? tried?.checks)
+  const shown = together ?? (own ? null : tried)
+  const v = shown ? shown.checks : own
+  const each = shown
+    ? eachOf(v, shown.repos?.map(({ name, checks }) => ({ name, v: checks })))
+    : eachOf(v, run.repos?.filter((repo) => repo.changed).map(({ name, verification }) => ({ name, v: verification })))
+  const branch = tried && triedText({ ...tried, repo: null })
   return (
     <div data-slot="verification" className="flex h-full min-h-0 flex-col overflow-auto">
       <EnvironmentBanner run={run} />
       {own && tried && (
         <div role="group" aria-label="Which checks" className="flex flex-wrap items-center gap-1 border-b border-rule px-3 py-1.5">
           <Button size="sm" variant="ghost" aria-pressed={!!together} onClick={() => setPicked({ of: tried.name, show: 'together' })} className="max-w-full">
-            <span className="truncate">{tried.branch ? `With ${tried.branch}` : 'With your branch'}</span>
+            <span className="truncate">{branch ? `With ${branch}` : tried.repos ? 'With your branches' : 'With your branch'}</span>
           </Button>
           <Button size="sm" variant="ghost" aria-pressed={!together} onClick={() => setPicked({ of: tried.name, show: 'own' })}>
             This run alone
           </Button>
         </div>
       )}
-      {v ? <Checks key={together?.name ?? ''} logs={{ run, view, within: together?.name }} v={v} tried={together} /> : <NotVerified run={run} />}
+      {v ? each.map((one) => <OfRepo key={`${together?.name ?? ''} ${one.repo ?? ''}`} own={one} logs={{ run, view }} tried={together} />) : <NotVerified run={run} />}
     </div>
+  )
+}
+
+// OfRepo is the checks of a run, or of one of its repositories under its name.
+function OfRepo({ own: { repo, v }, logs, tried }: { own: Own; logs: Logs; tried: TakeIn | null }) {
+  if (!repo) return v && <Checks logs={{ ...logs, within: tried?.name }} v={v} tried={tried} />
+  const branch = tried?.repos?.find((one) => one.name === repo)?.branch
+  const none = v?.status === 'UNVERIFIED'
+  return (
+    <section aria-label={`Checks of ${repo}`} data-repo={repo} className="flex-none not-first:border-t-4 not-first:border-rule">
+      {ran(v) ? (
+        <Checks logs={{ ...logs, within: { try: tried?.name, repo } }} v={v} tried={tried && { ...tried, branch: branch ?? null }} repo={repo} />
+      ) : (
+        <p className="m-0 flex items-center gap-2 border-b border-rule px-3 py-2.5 text-body text-ink-2">
+          <Lamp state="off" decorative />
+          <span className="font-semibold text-ink-strong">{repo}</span>
+          {none ? 'has no checks to run.' : 'was not checked yet.'}
+        </p>
+      )}
+    </section>
   )
 }
 
@@ -112,17 +154,18 @@ function tookOf(v: Verification): number | null {
   return runs.length ? runs.reduce((sum, took) => sum + took, 0) : null
 }
 
-function Checks({ logs, v, tried }: { logs: Logs; v: Verification; tried: TakeIn | null }) {
+function Checks({ logs, v, tried, repo }: { logs: Logs; v: Verification; tried: TakeIn | null; repo?: string }) {
   const { run, view } = logs
   const running = v.state === 'running'
   const now = useNow(running ? 1000 : 60_000) / 1000
   const model = view.model(v, now)
   // What is open: a lane's output (test null) or the log around a failing test of it.
   const [open, setOpen] = useState<{ lane: string; test: string | null } | null>(null)
+  const failingId = useId()
   if (!model) return <NotVerified run={run} />
   const lanes = v.lanes ?? []
   const reruns = lanes.reduce((n, lane) => n + lane.runs.filter((r) => r.kind === 'rerun').length, 0)
-  const last = tried ? tookOf(v) : run.timeline.verifications.reduce<number | null>((t, e) => (e.duration_s !== null ? e.duration_s : t), null)
+  const last = tried ? tookOf(v) : run.timeline.verifications.reduce<number | null>((t, e) => (e.duration_s !== null && e.repo === repo ? e.duration_s : t), null)
   const head = model.running
     ? { lamp: 'amber' as const, word: 'Running' }
     : model.failed
@@ -137,7 +180,7 @@ function Checks({ logs, v, tried }: { logs: Logs; v: Verification; tried: TakeIn
       <div className="flex flex-col gap-0.5 border-b border-rule px-3 py-2.5">
         <div className="flex items-center gap-2">
           <Lamp state={head.lamp} label={head.word} pulse={model.running} />
-          <h2 className="m-0 flex-1 text-[15px] font-semibold text-ink-strong">{head.word}</h2>
+          <h2 className="m-0 min-w-0 flex-1 truncate text-[15px] font-semibold text-ink-strong">{repo ? `${repo}: ${lower(head.word)}` : head.word}</h2>
           <span className="mono-meta text-muted-foreground">{model.live?.elapsed ?? (last !== null ? duration(last) : '')}</span>
         </div>
         {tried && (
@@ -159,8 +202,8 @@ function Checks({ logs, v, tried }: { logs: Logs; v: Verification; tried: TakeIn
       ) : (
         <>
           {model.groups.length > 0 && (
-            <section aria-labelledby="vfy-failing" className="border-b border-rule px-3 py-2.5">
-              <h3 id="vfy-failing" className="m-0 mb-1.5 label-small text-muted-foreground">
+            <section aria-labelledby={failingId} className="border-b border-rule px-3 py-2.5">
+              <h3 id={failingId} className="m-0 mb-1.5 label-small text-muted-foreground">
                 Failing tests · {[fresh ? `${fresh} new` : null, known ? `${known} known` : null].filter(Boolean).join(' · ')}
               </h3>
               <ul className="m-0 flex list-none flex-col gap-2.5 p-0">

@@ -1,6 +1,6 @@
 // How the runs table puts its runs under headings: by repository, by state, by the day a run last changed,
 // or not at all.
-import { repoName, repoOf, type RunSummary } from './forge'
+import { reposText, type RunSummary } from './forge'
 import { dayKey } from './results'
 import { runState, type RunState } from './status'
 import { dated } from './time'
@@ -16,7 +16,7 @@ export const STATE_ORDER: readonly RunState[] = ['running', 'needs-you', 'planne
 export function groupOf(run: RunSummary, by: RunGroup): string {
   if (by === 'state') return runState(run)
   if (by === 'day') return run.updated ? dayKey(run.updated * 1000) : ''
-  return by === 'repo' ? repoName(repoOf(run)) : ''
+  return by === 'repo' ? reposText(run) : ''
 }
 
 // groupOrder is the headings' order where it is not the order the runs come in: the states by STATE_ORDER,

@@ -46,14 +46,16 @@ export interface TaskRow {
   all?: readonly Task[] // the tasks beside it: what this one waits for is among them
   node?: DecompositionNode
   group: string // of the plan's groups, '' for none; a part is in its task's
+  repo?: string // where it works, in a run of several repositories
   subRows?: TaskRow[]
 }
 
-function taskRows(tasks: readonly Task[], all: readonly Task[]): TaskRow[] {
+function taskRows(tasks: readonly Task[], all: readonly Task[], repo?: string): TaskRow[] {
   return tasks.map((task) => {
     const group = task.group ?? ''
     const parts = partsOf(task)
-    return { id: task.id, task, all, group, subRows: parts.length ? taskRows(parts, parts).map((row) => ({ ...row, group })) : nodeRows(task, task.id, group) }
+    const row = { id: task.id, task, all, group, repo: task.repo ?? repo }
+    return { ...row, subRows: parts.length ? taskRows(parts, parts, row.repo).map((part) => ({ ...part, group })) : nodeRows(task, task.id, group) }
   })
 }
 
@@ -155,8 +157,10 @@ function capText({ attempt_cap: cap, attempts_total: spent }: Task, tries: numbe
 const stateWord = (row: TaskRow) => (row.task ? taskLook(row.task).word : look(row.node?.status).word)
 const stateRank = (row: TaskRow) => (row.task ? nowRank(row.task) : 9)
 
-// What the rows have something to say of: a run whose tasks all took one try and left no finding has no column for either.
+// What the rows have something to say of: a run whose tasks all took one try and left no finding has no column for either,
+// and only one that works in several repositories has one for where each task does.
 interface Says {
+  repos: boolean
   tries: boolean
   findings: number // px that they take in the row with the most of them, 0 without any
 }
@@ -205,6 +209,14 @@ function taskColumns(summaries: boolean, where: Where, says: Says): GridColumn<T
       sortFn: (a, b) => stateRank(a.original) - stateRank(b.original),
       sortDescFirst: false,
       meta: { title: 'State, and what it does now', filter: 'select' },
+    },
+    says.repos && {
+      id: 'repo',
+      header: 'Repository',
+      accessorFn: (row) => row.repo ?? '',
+      cell: ({ getValue }) => <span className="block truncate mono-meta text-ink-2">{getValue() as string}</span>,
+      size: 116,
+      meta: { title: 'The repository it works in', filter: 'select', drop: 1 },
     },
     {
       id: 'wave',
@@ -345,7 +357,8 @@ export default function TasksPanel() {
   const every = useMemo(() => everyTask(tasks ?? []), [tasks])
   const tries = useMost(key, every.some((task) => triesOn(task) > 1) ? 1 : 0) > 0
   const findings = useMost(key, Math.max(0, ...every.map(roomOf)))
-  const columns = useMemo(() => taskColumns(summaries, { run: key, project }, { tries, findings }), [summaries, key, project, tries, findings])
+  const repos = (run?.repos?.length ?? 0) > 1
+  const columns = useMemo(() => taskColumns(summaries, { run: key, project }, { repos, tries, findings }), [summaries, key, project, repos, tries, findings])
   // The groups of its plan, for a run that has some. A folded one stays folded while the window lives.
   const parts = useMemo(() => inGroups(tasks ?? [], run?.groups), [tasks, run?.groups])
   const [folded, setFolded] = useKept(`tasks-folded:${key}`, NONE)

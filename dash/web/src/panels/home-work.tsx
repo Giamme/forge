@@ -4,7 +4,7 @@ import { Lamp } from '@/components/forge/lamp'
 import { Clock } from '@/components/forge/readout'
 import { Strip } from '@/components/forge/strip'
 import { Reading, Say } from '@/components/say'
-import { repoName, repoOf, type RunSummary, type Task } from '@/lib/forge'
+import { repoName, reposText, type RunSummary, type Task } from '@/lib/forge'
 import { useRun } from '@/lib/live'
 import { workedOn } from '@/lib/parts'
 import { PLAN_LOOKS, planHref, planTitle, type Plan } from '@/lib/plans'
@@ -85,7 +85,7 @@ function WorkingRun({ run, now, detailed }: { run: RunSummary; now: number; deta
         <span className="flex min-w-0 items-center gap-2.5 pl-[17px]">
           <Strip tasks={stripOf(run)} wrap />
           {/* The blocks of a run with many tasks go on to a second row before the name is cut to a letter. */}
-          <span className="min-w-[9ch] flex-1 truncate mono-meta text-muted-foreground">{repoName(repoOf(run))}</span>
+          <span className="min-w-[9ch] flex-1 truncate mono-meta text-muted-foreground">{reposText(run)}</span>
           {tag && <span className={cn('mono-meta whitespace-nowrap', tag.alert ? 'text-alert-ink' : 'text-ink-2')}>{tag.text}</span>}
           {state === 'running' ? <WorkClock run={run} /> : <span className="mono-meta whitespace-nowrap text-muted-foreground">{runAge(run, false, now)}</span>}
         </span>

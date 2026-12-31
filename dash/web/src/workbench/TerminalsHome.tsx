@@ -8,7 +8,7 @@ import { Icon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { repoName, repoOf } from '@/lib/forge'
+import { reposText } from '@/lib/forge'
 import { useHarnesses, type Found } from '@/lib/harnesses'
 import { SHELL, useLaunchHarness, useLaunchModels } from '@/lib/launch'
 import { useRun, useRuns, useTopic } from '@/lib/live'
@@ -281,7 +281,7 @@ function FollowOne({ store }: { store: WorkbenchStore }) {
               onClick={() => store.followRun(run.key, title)}
             >
               <Strip tasks={stripOf(run)} room={104} className="hidden @[640px]:inline-flex" />{' '}
-              <span className={`${FACT} max-w-44`}>{repoName(repoOf(run))}</span>{' '}
+              <span className={`${FACT} max-w-44`}>{reposText(run)}</span>{' '}
               <span className={`${FACT} text-right`}>{tasks ? `${tasks} at work` : ''}</span>
             </Row>
           )

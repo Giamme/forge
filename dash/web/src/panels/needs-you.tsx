@@ -12,7 +12,7 @@ import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { askKey } from '@/lib/asks'
 import type { SlotContext } from '@/lib/extension-pieces'
-import { repoName, repoOf, type RunSummary, type Task } from '@/lib/forge'
+import { repoName, repoOf, reposText, type RunSummary, type Task } from '@/lib/forge'
 import { useRun } from '@/lib/live'
 import { itemsOf, NEEDS, useAside, waitsOnYou, type Need } from '@/lib/needs'
 import { nextOf } from '@/lib/next'
@@ -171,7 +171,7 @@ function ApprovalItem({ run, mine, onAside }: { run: RunSummary; mine?: Plan; on
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <p className="m-0 text-panel text-ink-strong">Plan ready: {runTitle(run)}</p>
           <From kind="Plan to approve" since={run.updated} about={aboutItem(run, '', 'APPROVAL')}>
-            {tasks} {tasks === 1 ? 'task' : 'tasks'} · {repoName(repoOf(run))}
+            {tasks} {tasks === 1 ? 'task' : 'tasks'} · {reposText(run)}
           </From>
         </div>
       </div>
@@ -208,7 +208,7 @@ function StoppedItem({ run: summary, onAside }: { run: RunSummary; onAside: () =
         small={
           <From kind={notIn(summary) ? 'Not taken in' : 'Stopped'} since={summary.updated} about={aboutItem(summary, '', 'STOPPED')}>
             <AddressLink href={runHref(summary.key)} onOpen={() => store.openRun(summary.key)} title="Show this run">
-              {next ? `${runTitle(summary)} · ${repoName(repoOf(summary))}` : repoName(repoOf(summary))}
+              {next ? `${runTitle(summary)} · ${reposText(summary)}` : reposText(summary)}
             </AddressLink>
           </From>
         }

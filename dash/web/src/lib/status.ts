@@ -3,6 +3,7 @@
 // lamp means one thing (components/forge/states.ts). status.test.ts checks every word forge-ui knows.
 import type { LampState } from '@/components/forge/states'
 import { finalVerdict, working, type FinalReviewSummary, type RunDetail, type RunSummary, type Task } from './forge'
+import { shared } from './words'
 
 export interface Look {
   lamp: LampState
@@ -135,10 +136,11 @@ type WithParts = Partial<Pick<RunSummary, 'task_statuses' | 'decomposition'>>
 function partStatuses({ task_statuses: tasks = [], decomposition }: WithParts): TaskStatus[] {
   if (!decomposition?.statuses.length) return []
   const over = new Set(tasks.filter((task) => isDone(task.status)).map((task) => task.id))
+  const repos = new Map(tasks.map((task) => [task.id, task.repo]))
   return decomposition.statuses.flatMap(({ id, status, title }) => {
     const gone = over.has(id.slice(0, id.lastIndexOf('/')))
     if (gone || isDone(status)) over.add(id)
-    return gone ? [] : [{ id, status, title: title ?? id, difficulty: null, accepted: false }]
+    return gone ? [] : [{ id, status, title: title ?? id, difficulty: null, accepted: false, repo: repos.get(id.split('/')[0]) }]
   })
 }
 
@@ -254,10 +256,16 @@ const KEPT_OUT: Record<string, LampState> = { conflict: 'red', refused: 'red', c
 // changes at that try is told by the run's state, one that passes since is over it, and without a verdict it never took
 // place. With another run that goes on from it, all that is looked at there.
 export function notIn(run: Stated): Look | null {
-  const { branch, state } = run.not_taken ?? {}
+  const { state } = run.not_taken ?? {}
   if (!state || run.landed || goesOn(run) || runState(run) !== 'finished') return null
   const lamp = state === 'review' && !judged(run) ? 'hollow-amber' : KEPT_OUT[state]
-  return lamp ? { lamp, word: `Not in ${branch ?? 'your branch'}` } : null
+  return lamp ? { lamp, word: `Not in ${wantedIn(run)}` } : null
+}
+
+// wantedIn is the branch that somebody wanted a run in; one of several repositories was wanted in one of each.
+export function wantedIn({ not_taken: out }: Pick<RunSummary, 'not_taken'>): string {
+  const tried = Object.values(out?.branches ?? {})
+  return tried.length ? (shared(tried) ?? 'your branches') : (out?.branch ?? 'your branch')
 }
 
 // runLook is a run's lamp and its word, on every page and in every list: its state's, or that it is not where it was to go.

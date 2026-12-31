@@ -95,11 +95,17 @@ export interface VerifyModel {
 
 export type LogLane = string | null | { retry: true }
 
+// Within says whose checks are looked at in place of the run's own as a whole: those of a try to take the run in, which its
+// name alone says too, and of a run in several repositories those of one of them.
+export interface Within {
+  try?: string
+  repo?: string
+}
+
 export interface VerifyView {
   model(verification: unknown, now: number): VerifyModel | null
-  // within is a try to take the run in, whose checks are looked at in place of the run's own.
-  logPath(key: string, lane: LogLane, k?: number | null, within?: string): string
-  linesPath(key: string, lane: string | null, line: number, within?: string): string
+  logPath(key: string, lane: LogLane, k?: number | null, within?: string | Within): string
+  linesPath(key: string, lane: string | null, line: number, within?: string | Within): string
   tailLines(body: unknown): { n: number | null; text: string }[]
   RETRY: { retry: true }
 }

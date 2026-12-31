@@ -12,6 +12,7 @@ import { findTask, partsLeft, triesOn, withParts } from './parts'
 import { notesInWords, pictured, unseenInWords, type Note } from './looks'
 import { letThrough } from './reach'
 import { foundIn, foundWords, leftToYou, said, sizeOf } from './results'
+import { bareOf, branchesIn, inText, triedText, waitingOf } from './run-repos'
 import { nextOfSolo } from './solo'
 import { splitSaid } from './splits'
 import { allDone, countTasks, isDone, judged, taskLook, verdictOn } from './status'
@@ -354,7 +355,8 @@ function cutOff(run: RunDetail): Next | null {
   // Not one of them: the run was stopped at its checks.
   if (!own) return run.verification_status === 'INTERRUPTED' ? { lamp: 'hollow-amber', ...CUT_OFF.verify, also: [] } : null
   if (launch.exit === null || !SIGNALS.includes(launch.exit) || toldLater(run)) return null
-  return { lamp: 'hollow-amber', ...own, tried: launch.at, also: [] }
+  const text = launch.command === 'integrate' && run.repos ? 'Taking the run in was stopped before all of its repositories had it.' : own.text
+  return { lamp: 'hollow-amber', ...own, text, tried: launch.at, also: [] }
 }
 
 // toldLater: a later try says how things stand, and so does the last command itself where it wrote down how it went.
@@ -398,6 +400,12 @@ export function lastTry(run: Pick<RunDetail, 'integration' | 'tasks'>): TakeIn |
   return last && last.at >= mergedLast(run) ? last : null
 }
 
+// triedWith is the branch that a run that did not get in was put together with.
+export function triedWith(run: Pick<RunDetail, 'repos' | 'integration' | 'tasks'>, landing: RunLanding | null | undefined): string {
+  const last = run.repos && lastTry(run)
+  return (last ? triedText(last) : landing?.branch) ?? 'your branch'
+}
+
 // failing counts the tests that fail, other than those that did before the run.
 function failing(checks: Verification | null | undefined): string | false {
   const n = (checks?.failing ?? []).filter((test) => !test.known).length
@@ -421,7 +429,7 @@ function unreviewed(run: RunDetail, now: number): Next | null {
     text: stopText(infra.cause, providerOf(infra), over, 'the final review'),
     why: joined(
       infra.needs_you ? helpText({ ...infra, lifts }, now) : !!lifts && !over && liftsAt(lifts, now),
-      `The final review did not take place${kept ? `, and nothing changed in ${last.branch ?? 'your branch'}` : ''}.`,
+      `The final review did not take place${kept ? `, and nothing changed in ${last.repos ? 'your branches' : (last.branch ?? 'your branch')}` : ''}.`,
     ),
     tried: at,
     act: account ? { do: 'sign-in', harness: account } : again,
@@ -433,8 +441,10 @@ function unreviewed(run: RunDetail, now: number): Next | null {
 function notTaken(run: RunDetail): Next | null {
   const last = lastTry(run)
   if (!last) return null
-  const [branch, Branch] = last.branch ? [last.branch, last.branch] : ['your branch', 'Your branch']
-  const kept = `Nothing changed in ${branch}.`
+  const tried = triedText(last)
+  const [branch, Branch] = tried ? [tried, tried] : ['your branch', 'Your branch']
+  const all = last.repos && 'your branches' // none of them has any of it
+  const kept = `Nothing changed in ${all ?? branch}.`
   const next: Omit<Next, 'text'> = { lamp: 'red', tried: last.at, act: { do: 'take-in' }, also: [SEE] }
   switch (last.state) {
     case 'conflict':
@@ -468,7 +478,7 @@ function notTaken(run: RunDetail): Next | null {
       }
       return { ...next, lamp: 'hollow-amber', text: 'The final review did not take place.', why: kept, words: (run.launch?.command === 'integrate' && lastWord(run.launch.said)) || undefined }
     case 'moved':
-      return { ...next, lamp: 'hollow-amber', text: `${Branch} moved on while the checks ran, so the run is not in it yet.` }
+      return { ...next, lamp: 'hollow-amber', text: `${Branch} moved on while the checks ran, so the run is not in ${all ?? 'it'} yet.` }
   }
   return null
 }
@@ -524,20 +534,21 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
   // What git said before forge took the run in is over the moment that is done.
   const justIn = !!run.landed?.at && now - run.landed.at < AGAIN
   if (justIn || (landing ? landing.has : run.landed && !run.landed.remote)) {
-    const branch = (justIn ? null : landing?.branch) ?? run.landed?.branch ?? 'your branch'
+    const branch = inText(run, justIn ? null : landing)
     const next = { lamp: 'green', text: total === 1 ? `The run's work is in ${branch}.` : `${all} ${branch}.` } as const
     if (then && !then.landed) return { ...next, lamp: GOES_ON[then.state].lamp, why: `${quoted(then.title)} ${GOES_ON[then.state].text}`, act: goTo(then), also: see }
     return { ...next, why: joined(size, !then && left), ...(left && !then ? { act: { do: 'next-stage' } as const } : {}), also: see }
   }
   // It was merged on the server, as a pull request: the user's own branch gets it from there. A merge of its own would part
   // the two.
-  const remote = landing ? landing.remote?.branch : run.landed?.branch
+  const remote = landing ? onServer(landing) : run.landed && inText(run, null)
   if (remote) {
+    const lacks = waitingOf(landing)
     const on: Act[] = then ? (then.landed ? [] : [goTo(then)]) : left ? [{ do: 'next-stage' }] : []
     return {
       lamp: 'green',
       text: total === 1 ? `The run's work is in ${remote}.` : `${all} ${remote}.`,
-      why: joined(`Your own ${landing?.branch ?? 'branch'} does not have ${total === 1 ? 'it' : 'them'} yet.`, !then && left),
+      why: joined(`Your own ${lacks.length > 1 ? 'branches do' : `${branchesIn(lacks) ?? landing?.branch ?? 'branch'} does`} not have ${total === 1 ? 'it' : 'them'} yet.`, !then && left),
       act: landing ? { do: 'catch-up' } : undefined,
       also: [...on, ...see],
     }
@@ -549,7 +560,7 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
     const broke = then.state === 'failed' || then.state === 'stopped'
     return {
       lamp: GOES_ON[then.state].lamp,
-      text: `${all}${wrong ? WRONG[wrong](landing?.branch ?? 'your branch') : ''}.`,
+      text: `${all}${wrong ? WRONG[wrong](triedWith(run, landing)) : ''}.`,
       why: `${quoted(then.title)} ${GOES_ON[then.state].text}`,
       act: goTo(then),
       also: [...(broke && wrong ? [{ do: 'fix', of: wrong } as const] : []), ...(well ? [{ do: 'take-in' } as const] : []), ...see],
@@ -584,7 +595,10 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
       also: [FINDINGS, { do: 'take-in' }],
     }
   }
-  const checked = run.verification_status === 'PASS'
+  // Of several repositories one may have checks and another none: the run says that it was not verified as a whole.
+  const bare = bareOf(run)
+  const checked = run.verification_status === 'PASS' || (run.verification_status === 'UNVERIFIED' && !!run.repos?.some((repo) => repo.verification?.status === 'PASS'))
+  const without = bare.length && checked ? `${listed(bare)} ${bare.length === 1 ? 'has no checks of its' : 'have no checks of their'} own.` : !checked && !run.verification?.command && 'The run has no checks of its own.'
   if (review === 'unclear') {
     return { lamp: 'hollow-amber', text: unclear(run), why: joined(`${all}${checked ? ' and the checks pass' : ''}.`, stands, held), act: { do: 'review' }, also: [...(held ? [] : [{ do: 'take-in' } as const]), ...see] }
   }
@@ -601,17 +615,32 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
   return {
     lamp: 'green',
     text: `${all}${well}.`,
-    why: joined(left, found && `Its reviewer ${found}.`, reviewed && letThrough(run.final_review), yours, stands, size, before && !before.landed && `Taking it in brings ${quoted(before.title)} too.`, !checked && !run.verification?.command && 'The run has no checks of its own.', held),
+    why: joined(left, found && `Its reviewer ${found}.`, reviewed && letThrough(run.final_review), yours, stands, size, before && !before.landed && `Taking it in brings ${quoted(before.title)} too.`, partly(landing), without, held),
     act: way[0],
     held: !!held && way[0]?.do === 'take-in',
     also: [...(held ? [] : way.slice(1)), ...(reviewed || landing?.gone ? [] : [{ do: 'review' } as const]), ...(found ? [FINDINGS, ...looks] : see), ...(left ? [] : [{ do: 'follow-up' } as const])],
   }
 }
 
+// onServer names the branch of a server that has a run's work while the user's own does not; of several repositories where
+// the work of each is.
+function onServer({ remote, repos }: RunLanding): string | null | undefined {
+  return remote && repos ? branchesIn(repos.map(({ name, has, branch, remote }) => ({ name, branch: has ? branch : remote?.branch }))) : remote?.branch
+}
+
+// partly says which of a run's repositories has its work already: one where the user merged it by hand, say.
+function partly(landing: RunLanding | null | undefined): string | null {
+  const has = landing?.repos?.filter((part) => part.has).map((part) => part.name) ?? []
+  return has.length ? `${listed(has)} ${has.length === 1 ? 'has its part' : 'have their parts'} already.` : null
+}
+
 // heldBy says what keeps forge from taking a run in: no repository, no branch, changes that are not committed.
 export function heldBy(landing: RunLanding | null | undefined): string | null {
   if (!landing) return null
-  if (landing.gone) return 'Its repository is not where it was.'
+  const lost = landing.repos?.filter((part) => part.gone).map((part) => part.name)
+  if (landing.gone) return lost?.length ? `${listed(lost)} ${lost.length === 1 ? 'is not where it was' : 'are not where they were'}.` : 'Its repository is not where it was.'
+  const off = landing.repos?.filter((part) => !part.branch).map((part) => part.name)
+  if (off?.length) return `${listed(off)} ${off.length === 1 ? 'is on no branch. Switch it to the one' : 'are on no branch. Switch each to the one'} the work should go into.`
   if (!landing.branch) return 'Your repository is on no branch. Switch to the one the work should go into.'
   const { total = 0, paths = [], new: news } = landing.dirty ?? {}
   if (news) return `${total === 1 ? 'A new file of yours is in the way, for the run brings one of that name' : 'New files of yours are in the way, for the run brings some of the same names'}: ${some(paths, total)}. Commit, move or remove yours first.`
