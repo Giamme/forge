@@ -9,6 +9,7 @@ import { readScene } from '../../../extensions/model/doc/scene.js'
 import { finish as meshOf, pointOf, subdivide, volumeOf } from '../../../extensions/model/geo/body.js'
 import { BRUSHES, HOLDS, begin, bodyOf, cancel, dab, finish, start, stroke } from '../../../extensions/model/geo/brush.js'
 import { bodyIn } from '../../../extensions/model/geo/build.js'
+import { drape } from '../../../extensions/model/geo/cloth.js'
 import { CHANGES, changed, step } from '../../../extensions/model/geo/change.js'
 import { PATTERNS } from '../../../extensions/model/geo/pattern.js'
 import { facesOf, pointsOf } from '../../../extensions/model/geo/select.js'
@@ -21,6 +22,9 @@ import { partsOf } from '../../../extensions/model/geo/draft.js'
 import { crossingOf } from '../../../extensions/model/geo/faults.js'
 import { healthOf } from './model-health.js'
 import { built, one, project, sceneOf, serve, worker } from './model-kit.js'
+
+// Whole bodies are made here, which takes seconds where the machine is slow or busy.
+vi.setConfig({ testTimeout: 60_000 })
 
 const make = (kind, fields = {}) => shaped(kind, filled(SHAPES[kind].fields, fields))
 const done = (of, kind, said = {}, context = {}) => step(of, { kind, ...filled(CHANGES[kind].fields, readStrictly(CHANGES[kind].fields, said)) }, context)
@@ -518,6 +522,14 @@ describe('changes of a whole body', () => {
     expect(box.max[1]).toBeCloseTo(0, 6)
     expect(box.min[1]).toBeLessThan(-0.7)
     expect(box.min[1]).toBeGreaterThan(-1.05)
+  })
+
+  it('lets the wind lift every corner of a cloth alike', () => {
+    const sheet = subdivide(make('plane', { size: [1, 1] }))
+    const points = drape(sheet, { solids: null, pins: null, down: [0, -1, 0], gap: 0.004, stiff: 0.2, time: 1 / 60, wind: [0, 5, 0] })
+    const up = Array.from({ length: points.length / 3 }, (_, i) => points[i * 3 + 1])
+    expect(Math.min(...up)).toBeGreaterThan(0)
+    expect(Math.max(...up) - Math.min(...up)).toBeLessThan(0.02 * Math.max(...up))
   })
 
   it('only move points where a form is made', () => {

@@ -91,15 +91,17 @@ class Cloth {
   blown() {
     const { of, net, now, was, wind } = this
     const push = new Float64Array(now.length)
-    for (const [a, b, c] of of.faces) {
-      const [u, v] = [[0, 1, 2].map((k) => now[b * 3 + k] - now[a * 3 + k]), [0, 1, 2].map((k) => now[c * 3 + k] - now[a * 3 + k])]
-      const n = unit(cross(u, v))
+    for (const face of of.faces) {
+      const at = (i) => pointOf(now, i)
+      // The way a face looks is that of its two diagonals, which for a triangle are two of its sides.
+      const [a, b, c, d = a] = face
+      const n = unit(cross(sub(at(c), at(a)), sub(at(d), at(b))))
       // The air pushes at what stands in its way, as fast as it goes past it, and drags a little along the rest.
-      const past = [0, 1, 2].map((k) => wind[k] - (now[a * 3 + k] - was[a * 3 + k]) / STEP)
-      const at = dot(n, past)
-      const much = Math.min(MOST, Math.abs(at) * AIR) * at
+      const past = [0, 1, 2].map((k) => wind[k] - face.reduce((sum, i) => sum + now[i * 3 + k] - was[i * 3 + k], 0) / face.length / STEP)
+      const against = dot(n, past)
+      const much = Math.min(MOST, Math.abs(against) * AIR) * against
       const drags = Math.min(MOST, length(past) * AIR * 0.12)
-      for (const i of [a, b, c]) for (let k = 0; k < 3; k++) push[i * 3 + k] += (n[k] * much + past[k] * drags) / net.around(i).length
+      for (const i of face) for (let k = 0; k < 3; k++) push[i * 3 + k] += (n[k] * much + past[k] * drags) / net.around(i).length
     }
     return push
   }

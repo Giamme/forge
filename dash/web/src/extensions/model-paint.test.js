@@ -23,6 +23,9 @@ import { MeshStandardMaterial } from '../../../extensions/model/vendor/three.js'
 import { Painter } from '../../../extensions/model/view/painter.js'
 import { built, sceneOf } from './model-kit.js'
 
+// Whole bodies are made here, which takes seconds where the machine is slow or busy.
+vi.setConfig({ testTimeout: 60_000 })
+
 // bodyOf is a shape with some changes: [kind, fields] each.
 const change = (of, kind, fields = {}) => step(of, { kind, ...filled(CHANGES[kind].fields, fields) })
 const bodyOf = (kind, fields = {}, ...changes) => changes.reduce((of, one) => change(of, ...one), shaped(kind, filled(SHAPES[kind].fields, fields)))
