@@ -1,0 +1,5 @@
+{"model":"crate","look":false,"into":"Crate high","objects":[{"name":"Cuts","hidden":true,"children":[
+  {"name":"Light pockets","shape":"extrude","path":"M-0.02 -0.0085H0.02A0.0085 0.0085 0 0 1 0.02 0.0085H-0.02A0.0085 0.0085 0 0 1 -0.02 -0.0085Z","depth":0.014,"position":[0.326,0.1265,0.311],"mirror":"x"},
+  {"name":"Vent holes","shape":"box","size":[0.06,0.14,0.19],"position":[0.5,-0.095,-0.01],"mirror":"x"},
+  {"name":"Side grooves","shape":"box","size":[0.008,0.4,0.004],"position":[0.5,-0.08,0.268],"mirror":["x","z"]},
+  {"name":"Knob holes","shape":"cylinder","radius":0.026,"height":0.03,"position":[0.5,0.05,0.205],"rotation":[0,0,90],"mirror":"x"}]}]}

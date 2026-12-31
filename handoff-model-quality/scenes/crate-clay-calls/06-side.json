@@ -1,0 +1,12 @@
+{"model":"crate","look":false,"into":"Crate high","objects":[{"name":"Sides","mirror":"x","children":[
+ {"name":"Vent","position":[0.5,-0.095,-0.01],"rotation":[0,90,0],"children":[
+  {"name":"Vent frame","shape":"extrude","path":"M-0.106 -0.081H0.106V0.081H-0.106ZM-0.094 -0.069H0.094V0.069H-0.094Z","depth":0.008,"bevel":0.0016},
+  {"name":"Vent slats","shape":"box","size":[0.189,0.038,0.003],"bevel":0.001,"position":[0,0.054,-0.012],"rotation":[-48,0,0],"repeat":{"count":5,"offset":[0,-0.027,0]}},
+  {"name":"Vent screws","shape":"lathe","profile":[[0,-0.004],[0.0078,-0.004],[0.0078,0.0012],[0.007,0.0028],[0.0052,0.0042],[0.0036,0.0047],[0.0031,0.0043],[0.0028,0.0024],[0,0.0024]],"sides":32,"rotation":[90,0,0],"scale":0.5,"position":[0.1,0.075,0.004],"mirror":["x","y"]}]},
+ {"name":"Knob","position":[0.5,0.05,0.205],"rotation":[0,90,0],"children":[
+  {"name":"Knob plate","join":"subtract","children":[
+    {"name":"Knob sheet","shape":"box","size":[0.062,0.104,0.008],"bevel":0.0014},
+    {"name":"Knob well","shape":"cylinder","radius":0.0245,"height":0.03,"rotation":[90,0,0]}]},
+  {"name":"Knob ring","shape":"torus","radius":0.0245,"tube":0.0022,"position":[0,0,0.004],"rotation":[90,0,0]},
+  {"name":"Knob cap","shape":"lathe","profile":[[0,-0.012],[0.021,-0.012],[0.021,0.006],[0.0195,0.0085],[0.0165,0.0085],[0.0155,0.007],[0.0125,0.007],[0.0115,0.009],[0,0.0095]],"rotation":[90,0,0]},
+  {"name":"Knob screws","shape":"lathe","profile":[[0,-0.004],[0.0078,-0.004],[0.0078,0.0012],[0.007,0.0028],[0.0052,0.0042],[0.0036,0.0047],[0.0031,0.0043],[0.0028,0.0024],[0,0.0024]],"sides":32,"rotation":[90,0,0],"scale":0.55,"position":[0.0245,0.0445,0.004],"mirror":["x","y"]}]}]}]}

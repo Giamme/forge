@@ -1,0 +1,6 @@
+{"model":"crate","look":false,"objects":[{"name":"Lid","modifiers":[
+   {"kind":"inset","select":{"near":[0,0.0635,0]},"by":0.06},
+   {"kind":"extrude","select":{"tag":"new"},"by":-0.007,"size":0.985},
+   {"kind":"bevel","select":{"sharp":35,"box":[[-0.46,0,-0.29],[0.46,1,0.29]]},"width":0.003,"steps":3},
+   {"kind":"bevel","select":{"any":[{"box":[[-1,0.0634,0.3],[1,1,1]]},{"box":[[-1,0.0634,-1],[1,1,-0.3]]},{"box":[[-1,0.0634,-1],[-0.49,1,1]]},{"box":[[0.49,0.0634,-1],[1,1,1]]}]},"width":0.024,"steps":6},
+   {"kind":"bevel","select":{"sharp":60,"box":[[-1,-1,-1],[1,0.045,1]]},"width":0.004,"steps":3}]}]}

@@ -1,0 +1,183 @@
+{
+  "forge_model": 1,
+  "about": "A sci-fi supply crate of painted metal, 1 m wide",
+  "world": {},
+  "materials": {
+    "Crate paint": {
+      "color": "#8f9296", "metalness": 1, "roughness": 0.42,
+      "layers": [
+        { "kind": "noise", "scale": 0.03, "color": "#a9acb0", "color2": "#74777b", "roughness": 0.5, "height": 0 },
+        {
+          "kind": "fill", "color": "#56675a", "roughness": 0.42, "metalness": 0, "height": 0.0004,
+          "mask": [
+            { "by": "edges", "ragged": 0.7, "invert": true },
+            { "by": "noise", "scale": 0.09, "from": 0.24, "to": 0.28 }
+          ]
+        },
+        {
+          "kind": "noise", "scale": 0.2, "color": "#a9a9a9", "opacity": 0.5, "blend": "multiply", "height": 0,
+          "mask": [{ "by": "relief", "from": 0.4, "to": 0.9 }]
+        },
+        {
+          "kind": "rust", "scale": 0.05, "amount": 0.75, "color": "#7a4a2a", "opacity": 0.8,
+          "mask": [
+            { "by": "relief", "from": 0.3, "to": 0.7, "invert": true },
+            { "by": "noise", "from": 0.42, "to": 0.55 }
+          ]
+        },
+        { "kind": "fill", "color": "#33302b", "opacity": 0.55, "roughness": 0.9, "mask": [{ "by": "hollows" }] },
+        {
+          "kind": "scratches", "scale": 0.08, "amount": 0.15, "width": 0.0006, "color": "#c4c8cb", "roughness": 0.4,
+          "metalness": 1
+        }
+      ]
+    },
+    "Steel": {
+      "color": "#8a8e93", "metalness": 1, "roughness": 0.28,
+      "layers": [
+        { "kind": "noise", "scale": 0.12, "roughness": 0.46, "roughness2": 0.24, "height": 0 },
+        {
+          "kind": "scratches", "scale": 0.05, "amount": 0.5, "width": 0.0006, "color": "#d9dcdf", "opacity": 0.7,
+          "roughness": 0.65
+        },
+        {
+          "kind": "scratches", "scale": 0.11, "amount": 0.5, "width": 0.0012, "color": "#7f8387", "opacity": 0.8,
+          "roughness": 0.55,
+          "seed": 5
+        },
+        { "kind": "fill", "color": "#d8dbde", "opacity": 0.8, "roughness": 0.2, "mask": [{ "by": "edges" }] },
+        {
+          "kind": "fill", "color": "#4b4a48", "opacity": 0.6, "roughness": 0.75, "metalness": 0.4,
+          "mask": [{ "by": "hollows" }]
+        }
+      ]
+    },
+    "Rubber": { "color": "#1c1d1f", "roughness": 0.85 },
+    "Crate baked": {
+      "metalness": 1, "roughness": 1, "map": "models/supply-crate/textures/crate-colour.png",
+      "normalMap": "models/supply-crate/textures/crate-bumps.png",
+      "roughnessMap": "models/supply-crate/textures/crate-surface.png",
+      "metalnessMap": "models/supply-crate/textures/crate-surface.png",
+      "occlusionMap": "models/supply-crate/textures/crate-surface.png"
+    }
+  },
+  "objects": [
+    {
+      "name": "Crate high", "position": [0, 0.35, 0], "high": true, "hidden": true,
+      "children": [
+        {
+          "name": "Shell", "shape": "box", "size": [1, 0.58, 0.64],
+          "modifiers": [
+            { "kind": "bevel", "select": { "sharp": 30 }, "width": 0.03, "steps": 10 },
+            { "kind": "loopcut", "near": [0.5, 0.15, 0.29], "here": true },
+            { "kind": "loopcut", "near": [0.5, 0.16, 0.29], "here": true },
+            { "kind": "extrude", "select": { "ring": [0.5, 0.155, 0.29] }, "by": -0.008, "swell": true },
+            {
+              "kind": "inset", "select": { "any": [{ "near": [0, -0.1, 0.32] }, { "near": [0, -0.1, -0.32] }] },
+              "each": true
+            },
+            { "kind": "extrude", "select": { "tag": "new" }, "by": -0.012, "size": 0.98 },
+            { "kind": "inset", "select": { "near": [0, 0.29, 0] }, "by": 0.06 },
+            { "kind": "extrude", "select": { "tag": "new" }, "by": -0.01, "size": 0.98 },
+            { "kind": "boolean", "with": "Vents" },
+            { "kind": "bevel", "select": { "sharp": 35 }, "width": 0.003, "steps": 3 },
+            { "kind": "finer", "edge": 0.012 },
+            {
+              "kind": "sculpt",
+              "strokes": [
+                {
+                  "brush": "stamp", "at": [0, -0.08, 0.308], "radius": 0.2, "height": 0.006,
+                  "file": "textures/logo.png"
+                },
+                { "brush": "draw", "at": [-0.36, -0.15, 0.31], "radius": 0.06, "height": -0.012, "detail": 0.006 },
+                { "brush": "draw", "at": [0.33, -0.22, 0.32], "radius": 0.035, "height": -0.007, "detail": 0.005 },
+                { "brush": "draw", "at": [0.15, 0.27, 0.32], "radius": 0.05, "height": -0.014, "detail": 0.0035 },
+                { "brush": "draw", "at": [-0.2, 0.28, 0.05], "radius": 0.08, "height": -0.013, "detail": 0.008 },
+                {
+                  "brush": "crease", "path": [[0.1, 0.28, -0.1], [0.24, 0.28, -0.03]], "radius": 0.015, "height": 0.003,
+                  "detail": 0.004
+                },
+                { "brush": "draw", "at": [0.5, -0.15, -0.24], "radius": 0.045, "height": -0.012, "detail": 0.004 }
+              ]
+            }
+          ],
+          "paint": {
+            "layers": [
+              {
+                "kind": "stripes", "name": "Hazard", "scale": 0.06, "color": "#d9a11e", "color2": "#1d1e1f",
+                "roughness": 0.5,
+                "metalness": 0, "turn": 45,
+                "mask": [
+                  { "by": "near", "points": [[-0.36, 0.22, 0.32], [0.36, 0.22, 0.32]], "radius": 0.028, "soft": 0.05 },
+                  { "by": "noise", "scale": 0.06, "from": 0.3, "to": 0.36 }
+                ]
+              },
+              {
+                "kind": "text", "text": "MEDICAL SUPPLY", "at": [0, -0.175, 0.31], "size": 0.034, "weight": 0.7,
+                "facing": "front",
+                "color": "#e6e2d3", "metalness": 0,
+                "mask": [{ "by": "noise", "scale": 0.03, "from": 0.28, "to": 0.36 }]
+              }
+            ],
+            "size": 2048
+          },
+          "material": "Crate paint"
+        },
+        {
+          "name": "Corner guards", "shape": "box", "size": [0.15, 0.15, 0.15], "bevel": 0.022, "bevelSteps": 5,
+          "position": [0.437, 0.227, 0.257],
+          "mirror": ["x", "y", "z"], "material": "Steel"
+        },
+        {
+          "name": "Guard bolts", "shape": "cylinder", "radius": 0.018, "height": 0.012, "top": 0.013, "sides": 6,
+          "bevel": 0.0015,
+          "position": [0.437, 0.227, 0.335], "rotation": [90, 0, 0], "mirror": ["x", "y", "z"], "material": "Steel"
+        },
+        {
+          "name": "Guard side bolts", "shape": "cylinder", "radius": 0.018, "height": 0.012, "top": 0.013, "sides": 6,
+          "bevel": 0.0015,
+          "position": [0.515, 0.227, 0.257], "rotation": [0, 0, 90], "mirror": ["x", "y", "z"], "material": "Steel"
+        },
+        {
+          "name": "Latch plates", "shape": "box", "size": [0.1, 0.16, 0.024], "bevel": 0.006,
+          "position": [0.22, 0.13, 0.325],
+          "mirror": "x", "material": "Steel"
+        },
+        {
+          "name": "Latch levers", "shape": "box", "size": [0.06, 0.1, 0.02], "bevel": 0.006,
+          "position": [0.22, 0.12, 0.343],
+          "mirror": "x", "material": "Rubber"
+        },
+        {
+          "name": "Handle mounts", "shape": "box", "size": [0.03, 0.07, 0.05], "bevel": 0.007,
+          "position": [0.51, 0.06, 0.12],
+          "mirror": ["x", "z"], "material": "Steel"
+        },
+        {
+          "name": "Handles", "shape": "tube",
+          "points": [[0.52, 0.06, -0.12], [0.55, 0.05, -0.1], [0.555, 0.045, 0], [0.55, 0.05, 0.1], [0.52, 0.06, 0.12]],
+          "radius": 0.013, "sides": 24, "mirror": "x", "material": "Rubber"
+        },
+        {
+          "name": "Skids", "shape": "box", "size": [0.8, 0.07, 0.1], "bevel": 0.012, "position": [0, -0.315, 0.2],
+          "mirror": "z",
+          "material": "Rubber"
+        }
+      ]
+    },
+    {
+      "name": "Crate", "shape": "mesh",
+      "modifiers": [{ "kind": "lighter", "over": "Crate high", "triangles": 1900, "how": "fewer" }],
+      "position": [0, 0.35, 0], "material": "Crate baked", "looksOf": ["Crate high"], "budget": 1900,
+      "baked": {
+        "size": 2048, "occlusion": 0.6, "reach": 0.013, "form": "187bsfu.1eom6xz.2455", "of": ["5zq45w.1thgjz0.6640"]
+      }
+    },
+    {
+      "name": "Vents", "shape": "box", "size": [0.03, 0.008, 0.2], "bevel": 0.003, "position": [0.495, 0.24, 0],
+      "mirror": "x",
+      "repeat": { "count": 5, "offset": [0, 0.022, 0] }, "hidden": true
+    }
+  ],
+  "clips": {}
+}

@@ -1,0 +1,533 @@
+diff --git a/dash/extensions/model/doc/scene.js b/dash/extensions/model/doc/scene.js
+index a46ae2f..9e5cdb8 100644
+--- a/dash/extensions/model/doc/scene.js
++++ b/dash/extensions/model/doc/scene.js
+@@ -77,12 +77,12 @@ export const REPEAT = {
+ }
+ 
+ export const WORLD = {
+-  light: { kind: 'choice', of: 'studio', from: ['studio', 'soft', 'day', 'sunset', 'night', 'none'], about: 'the light all around: none leaves only the lights of the scene' },
++  light: { kind: 'choice', of: 'studio', from: ['studio', 'dark', 'soft', 'day', 'sunset', 'night', 'none'], about: 'the light all around: dark is a dark studio with large soft lamps on a floor of concrete, for a picture to show; none leaves only the lights of the scene' },
+   turn: { kind: 'angle', of: 0, min: -360, max: 360, about: 'turns that light about the scene' },
+   strength: { kind: 'factor', of: 1, max: 10, about: 'how strong it is' },
+   exposure: { kind: 'factor', of: 1, min: 0.05, max: 10, about: 'how bright the picture is' },
+-  ground: { kind: 'choice', of: 'shadow', from: ['shadow', 'floor', 'none'], about: 'what is under the scene: only shadows, a floor, or nothing' },
+-  background: { kind: 'backdrop', of: 'plain', about: 'what is behind the scene: plain, sky (the sky of its light), clear (see-through in pictures), or a colour' },
++  ground: { kind: 'choice', of: 'shadow', from: ['shadow', 'floor', 'concrete', 'none'], about: 'what is under the scene: only shadows, a floor, one of concrete that things are reflected in a little, or nothing' },
++  background: { kind: 'backdrop', of: 'plain', about: 'what is behind the scene: plain, sky (the sky of its light, in a dark studio its wall), clear (see-through in pictures), or a colour' },
+ }
+ 
+ // What an object is, by what it says.
+diff --git a/dash/extensions/model/view/concrete.js b/dash/extensions/model/view/concrete.js
+new file mode 100644
+index 0000000..2ecdf0e
+--- /dev/null
++++ b/dash/extensions/model/view/concrete.js
+@@ -0,0 +1,83 @@
++// concrete.js: a floor of concrete, as a studio has it: made once on the card as a picture that goes on without a seam, so that
++// it costs no more than any picture on a material. It says how light the ground is, how rough, and which way it leans.
++import { LinearFilter, LinearMipmapLinearFilter, Mesh, NoBlending, OrthographicCamera, PlaneGeometry, RepeatWrapping, Scene, ShaderMaterial, WebGLRenderTarget } from '../vendor/three.js'
++
++const SIDE = 1024
++
++const MADE = `varying vec2 vUv;
++float hash( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * 0.1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }
++float noise( vec2 p, float round ) {
++  vec2 i = floor( p ), f = fract( p );
++  f = f * f * f * ( f * ( f * 6.0 - 15.0 ) + 10.0 );
++  vec2 a = mod( i, round ), b = mod( i + 1.0, round );
++  return mix( mix( hash( a ), hash( vec2( b.x, a.y ) ), f.x ), mix( hash( vec2( a.x, b.y ) ), hash( b ), f.x ), f.y );
++}
++float many( vec2 p, float round, int count ) {
++  float sum = 0.0, part = 0.5;
++  for ( int i = 0; i < 8; i ++ ) { if ( i >= count ) break; sum += part * noise( p, round ); p = p * 2.0 + 7.0; round *= 2.0; part *= 0.5; }
++  return sum;
++}
++float crack( vec2 p, float round, float seed ) {
++  vec2 q = p + 0.35 * vec2( many( p * 2.0 + seed, round * 2.0, 4 ), many( p * 2.0 + seed + 11.0, round * 2.0, 4 ) );
++  float line = 1.0 - abs( 2.0 * noise( q + seed, round ) - 1.0 );
++  return smoothstep( 0.985, 1.0, line ) * smoothstep( 0.52, 0.66, many( p + seed * 3.0, round, 3 ) );
++}
++float pit( vec2 p, float round ) { return smoothstep( 0.8, 0.95, noise( p, round ) ) ; }
++float high( vec2 u ) {
++  float h = many( u * 6.0, 6.0, 7 ) * 0.6 + many( u * 90.0, 90.0, 3 ) * 0.16;
++  h -= pit( u * 150.0, 150.0 ) * smoothstep( 0.45, 0.6, many( u * 5.0 + 3.0, 5.0, 3 ) ) * 0.12;
++  h -= crack( u * 3.0, 3.0, 0.0 ) * 0.22;
++  return h;
++}
++void main() {
++  vec2 u = vUv;
++  float step = 1.0 / ${SIDE}.0;
++  vec2 lean = vec2( high( u + vec2( step, 0.0 ) ) - high( u - vec2( step, 0.0 ) ), high( u + vec2( 0.0, step ) ) - high( u - vec2( 0.0, step ) ) ) * 9.0;
++  float cloud = many( u * 3.0 + 0.6 * many( u * 5.0, 5.0, 4 ), 3.0, 6 );
++  float stain = smoothstep( 0.5, 0.72, many( u * 4.0 + 5.0, 4.0, 5 ) );
++  float tone = 0.5 + ( cloud - 0.5 ) * 0.9 + ( many( u * 60.0, 60.0, 4 ) - 0.47 ) * 0.42 - stain * 0.12;
++  tone -= crack( u * 3.0, 3.0, 0.0 ) * 0.2 + pit( u * 150.0, 150.0 ) * 0.07;
++  float rough = 0.55 + ( many( u * 4.0 + 1.7, 4.0, 5 ) - 0.5 ) * 0.9 + ( many( u * 70.0, 70.0, 2 ) - 0.4 ) * 0.2;
++  gl_FragColor = vec4( clamp( tone, 0.0, 1.0 ), clamp( rough, 0.0, 1.0 ), clamp( lean * 0.5 + 0.5, 0.0, 1.0 ) );
++}`
++
++export function concreteOn(renderer) {
++  const target = new WebGLRenderTarget(SIDE, SIDE, { depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, wrapS: RepeatWrapping, wrapT: RepeatWrapping, anisotropy: 8 })
++  const quad = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({ vertexShader: 'varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }', fragmentShader: MADE, depthTest: false, depthWrite: false, blending: NoBlending }))
++  quad.frustumCulled = false
++  const now = renderer.getRenderTarget()
++  renderer.setRenderTarget(target)
++  renderer.render(new Scene().add(quad), new OrthographicCamera(-1, 1, 1, -1, 0, 1))
++  renderer.setRenderTarget(now)
++  quad.geometry.dispose()
++  quad.material.dispose()
++  return target
++}
++
++// The parts that a floor's shader gets. unit is how many metres a picture of it is wide.
++export const CONCRETE = {
++  head: `varying vec3 vPlace;
++uniform vec4 round;
++uniform sampler2D concrete, mirror;
++uniform vec4 about; // where the middle is, how wide the picture lies, and how much shines in it
++uniform vec2 dots;
++vec4 stone;`,
++  tone: `{
++  vec2 p = ( vPlace.xz - about.xy ) / about.z;
++  vec4 a = texture2D( concrete, p + 0.37 ), b = texture2D( concrete, mat2( 0.83, 0.56, -0.56, 0.83 ) * p * 0.31 + 0.11 );
++  stone = vec4( a.r * 0.6 + b.r * 0.4, a.g * 0.6 + b.g * 0.4, ( a.ba - 0.5 ) * 2.0 + ( b.ba - 0.5 ) * 0.7 );
++  diffuseColor.rgb *= mix( 0.45, 1.5, smoothstep( 0.18, 0.86, stone.r ) );
++  // The lamps hang near: far from the middle there is less of their light.
++  float off = distance( vPlace.xz, round.xy ) / round.w;
++  diffuseColor.rgb *= 1.0 / ( 1.0 + 5.0 * off * off );
++}`,
++  rough: 'roughnessFactor = clamp( mix( 0.34, 0.86, stone.g ), 0.2, 1.0 );',
++  lean: 'normal = normalize( normal + ( viewMatrix * vec4( -stone.b, 0.0, -stone.a, 0.0 ) ).xyz * 0.16 );',
++  // What is reflected in it was drawn before from beneath, and leans at random each time: in the mean it is as blurred as it is high.
++  shine: `{
++  vec2 at = gl_FragCoord.xy / dots;
++  vec4 m = texture2D( mirror, vec2( 1.0 - at.x, at.y ) + stone.ba * 0.004 ) * about.w;
++  reflectedLight.indirectSpecular *= 1.0 - m.a;
++  reflectedLight.indirectSpecular += m.rgb * EnvironmentBRDF( normal, normalize( vViewPosition ), vec3( 0.045 ), 1.0, roughnessFactor );
++}`,
++}
+diff --git a/dash/extensions/model/view/painter.js b/dash/extensions/model/view/painter.js
+index b794850..4bbe04d 100644
+--- a/dash/extensions/model/view/painter.js
++++ b/dash/extensions/model/view/painter.js
+@@ -30,6 +30,7 @@ import {
+   OrthographicCamera,
+   PCFShadowMap,
+   PMREMGenerator,
++  PerspectiveCamera,
+   PlaneGeometry,
+   RGBAFormat,
+   Scene,
+@@ -43,6 +44,7 @@ import {
+   WebGLRenderTarget,
+   WebGLRenderer,
+ } from '../vendor/three.js'
++import { CONCRETE, concreteOn } from './concrete.js'
+ import { Eye } from './eye.js'
+ import { boxBy } from './flesh.js'
+ import { Pace } from './pace.js'
+@@ -51,7 +53,7 @@ import { shownIn } from './shown.js'
+ import { HIGH, SKIES, WIDE, lampsOf, pictureOf } from './skies.js'
+ 
+ export const SAMPLES = 96 // pictures whose mean is shown when all is still
+-const LAMPS = 256
++const LAMPS = 512
+ // Of a dozen lamps not one may reach a corner that a hundred would light a little. So the first pictures have a part of
+ // the sky's light even, as the plain one has all of it; in the mean of many that is no longer seen.
+ const FIRST = { count: 16, even: 0.42 }
+@@ -60,10 +62,37 @@ const FIRST = { count: 16, even: 0.42 }
+ 
+ // Two things of a material are told apart that three.js draws as one: the even light of the sky, which has no
+ // shadows, and what shines in a surface. The lamps that stand for the sky give the first and must not add to the second.
+-const MAPS = ShaderChunk.lights_fragment_maps.replace('irradiance += getIBLIrradiance( geometryNormal );', 'irradiance += skyShare * getIBLIrradiance( geometryNormal );')
+-const DIRECT = `uniform float skyShare;\nuniform vec3 skyFrom;\nfloat gloss( const in vec3 way ) { return distance( way, skyFrom ) < 1e-3 ? 0.0 : 1.0; }\n${ShaderChunk.lights_physical_pars_fragment
+-  .replace('reflectedLight.directSpecular += irradiance * specularBRDF', 'reflectedLight.directSpecular += gloss( directLight.direction ) * irradiance * specularBRDF')
+-  .replace('clearcoatSpecularDirect += ccIrradiance', 'clearcoatSpecularDirect += gloss( directLight.direction ) * ccIrradiance')}`
++// What is not as smooth as a mirror takes that from the lamps as well, whose shadows then darken its hollows; a mirror shows
++// the whole sky at once. A lamp stands for some of what is round it: what shines of it is that much wider.
++const MAPS = ShaderChunk.lights_fragment_maps
++  .replace('irradiance += getIBLIrradiance( geometryNormal );', 'irradiance += skyShare * max( getIBLIrradiance( geometryNormal ) - keyLight * max( dot( geometryNormal, keyFrom ), 0.0 ), vec3( 0.0 ) );')
++  .replace('radiance += iblRadiance;', 'radiance += ( 1.0 - byLamps( material.roughness ) ) * iblRadiance;')
++  .replace('clearcoatRadiance += getIBLRadiance(', 'clearcoatRadiance += ( 1.0 - byLamps( material.clearcoatRoughness ) ) * getIBLRadiance(')
++const DIRECT = `uniform float skyShare, inMean, spread;
++uniform vec3 skyFrom, keyFrom, keyLight;
++float byLamps( const in float rough ) { return inMean * ( 1.0 - skyShare ) * smoothstep( 0.1, 0.3, rough ); }
++${ShaderChunk.lights_physical_pars_fragment
++  .replace(/(void RE_Direct_Physical\([^)]*const in PhysicalMaterial )material([^)]*\) \{)/, `$1given$2
++  PhysicalMaterial material = given;
++  bool ofSky = distance( directLight.direction, skyFrom ) < 1e-3;
++  bool ofKey = keyLight.r + keyLight.g + keyLight.b > 0.0 && distance( directLight.direction, keyFrom ) < 1e-3;
++  float gloss = 1.0, coat = 1.0, cavity = 1.0;
++  if ( ofSky || ofKey ) {
++    float part = ofSky ? inMean : inMean * ( 1.0 - skyShare );
++    gloss = part * smoothstep( 0.1, 0.3, material.roughness );
++    material.roughness = min( sqrt( sqrt( pow4( material.roughness ) + spread * spread ) ), 1.0 );
++    #ifdef USE_CLEARCOAT
++      coat = part * smoothstep( 0.1, 0.3, material.clearcoatRoughness );
++      material.clearcoatRoughness = min( sqrt( sqrt( pow4( material.clearcoatRoughness ) + spread * spread ) ), 1.0 );
++    #endif
++  }
++  // What a texture says of small hollows is not in the form, so no lamp knows of it.
++  #ifdef USE_AOMAP
++    if ( ofSky ) cavity = ( texture2D( aoMap, vAoMapUv ).r - 1.0 ) * aoMapIntensity + 1.0;
++  #endif`)
++  .replace('vec3 irradiance = dotNL * directLight.color;', 'vec3 irradiance = dotNL * directLight.color * cavity;')
++  .replace('reflectedLight.directSpecular += irradiance * specularBRDF', 'reflectedLight.directSpecular += gloss * irradiance * specularBRDF')
++  .replace('clearcoatSpecularDirect += ccIrradiance', 'clearcoatSpecularDirect += coat * ccIrradiance')}`
+ 
+ // The ground that only shadows are seen on: how much light the key and the sky's lamp would give there, and how much
+ // of it arrives.
+@@ -106,7 +135,7 @@ void main() {
+ // The last step: light to the numbers of a screen (Khronos's neutral curve, which keeps the colours of a material),
+ // what is behind it, the glow about what is brighter than white, and the lines round what is picked.
+ const SCREEN = `uniform sampler2D image, mask, near, wide, sky;
+-uniform float exposure, glow, lines, plainly;
++uniform float exposure, glow, lines, plainly, film, rim;
+ uniform vec4 back, spot;
+ uniform int behind;
+ uniform mat4 unproject;
+@@ -123,13 +152,26 @@ vec3 neutral( vec3 c ) {
+   c *= top / peak;
+   return mix( c, vec3( top ), 1.0 - 1.0 / ( 0.15 * ( peak - top ) + 1.0 ) );
+ }
++// As film takes it: darks go down softly and never to nothing, brights roll off, and what is very bright turns white.
++vec3 filmed( vec3 c ) {
++  float peak = max( c.r, max( c.g, c.b ) );
++  if ( peak <= 0.0 ) return vec3( 0.0 );
++  float x = pow( peak, 1.16 );
++  float y = x / ( pow( x, 0.97 ) * 0.955 + 0.42 );
++  vec3 part = c / peak;
++  float pale = smoothstep( 0.55, 1.25, y ) * 0.8;
++  return min( mix( pow( part, vec3( 1.06 ) ), vec3( 1.0 ), pale ) * y, vec3( 1.0 ) );
++}
++vec3 tone( vec3 c ) { return film > 0.0 ? filmed( c ) : neutral( c ); }
+ vec3 encode( vec3 c ) { return mix( 1.055 * pow( max( c, vec3( 0.0 ) ), vec3( 1.0 / 2.4 ) ) - 0.055, c * 12.92, vec3( lessThanEqual( c, vec3( 0.0031308 ) ) ) ); }
+ void main() {
+   vec4 c = texture2D( image, vUv );
++  vec2 off = vUv - 0.5;
++  float edge = 1.0 - rim * smoothstep( 0.08, 0.62, dot( off, off ) * 1.3 );
+   // Light with nothing solid behind it, as on glass, covers as much as it is bright.
+   float a = clamp( max( c.a, max( c.r, max( c.g, c.b ) ) * exposure ), 0.0, 1.0 );
+   vec3 halo = glow > 0.0 ? ( texture2D( near, vUv ).rgb * 0.55 + texture2D( wide, vUv ).rgb * 0.45 ) * glow : vec3( 0.0 );
+-  vec3 front = a > 0.0 ? encode( plainly > 0.0 ? c.rgb / a : neutral( c.rgb / a * exposure + halo ) ) : vec3( 0.0 );
++  vec3 front = a > 0.0 ? encode( plainly > 0.0 ? c.rgb / a : tone( ( c.rgb / a * exposure + halo ) * edge ) ) : vec3( 0.0 );
+   vec4 ground = back;
+   if ( behind == 1 ) {
+     vec4 p = unproject * vec4( vUv * 2.0 - 1.0, 1.0, 1.0 );
+@@ -137,9 +179,9 @@ void main() {
+     float s = sin( turn ), k = cos( turn );
+     d = vec3( d.x * k - d.z * s, d.y, d.x * s + d.z * k );
+     vec3 light = texture2D( sky, vec2( atan( d.z, d.x ) * 0.15915494 + 0.5, asin( clamp( d.y, -1.0, 1.0 ) ) * 0.31830989 + 0.5 ) ).rgb;
+-    ground = vec4( encode( neutral( light * exposure ) ), 1.0 );
++    ground = vec4( encode( tone( light * exposure * edge ) ), 1.0 );
+   }
+-  vec3 round = 1.0 - ( 1.0 - ground.rgb ) * ( 1.0 - encode( neutral( halo ) ) );
++  vec3 round = 1.0 - ( 1.0 - ground.rgb ) * ( 1.0 - encode( tone( halo ) ) );
+   vec4 o = vec4( front * a + round * ground.a * ( 1.0 - a ), a + ground.a * ( 1.0 - a ) );
+   if ( ground.a < 1.0 && o.a > 0.0 ) o.rgb /= o.a;
+   if ( lines > 0.0 && vUv.x > spot.x && vUv.y > spot.y && vUv.x < spot.z && vUv.y < spot.w ) {
+@@ -185,6 +227,7 @@ class Film {
+         wideA: () => make(width / 9, height / 9),
+         wideB: () => make(width / 9, height / 9),
+         out: () => make(width, height, { type: UnsignedByteType }),
++        mirror: () => make(width / 2, height / 2, { depthBuffer: true }),
+         half: () => new Film(Math.ceil(width / 2), Math.ceil(height / 2), float),
+       }[name]()
+       return this[`_${name}`]
+@@ -269,7 +312,7 @@ export class Painter {
+     const clear = this.renderer.setClearColor.bind(this.renderer)
+     this.renderer.setClearColor = (colour, alpha = 1) => (alpha === 0.5 ? clear(0x000000, 0) : clear(colour, alpha))
+     Object.assign(this.renderer.shadowMap, { enabled: true, type: PCFShadowMap, autoUpdate: false })
+-    this.uniforms = { skyShare: { value: 1 }, skyFrom: { value: new Vector3() }, reach: { value: new Vector2(0, 1) } }
++    this.uniforms = { skyShare: { value: 1 }, inMean: { value: 0 }, spread: { value: 0.03 }, skyFrom: { value: new Vector3() }, keyFrom: { value: new Vector3() }, keyLight: { value: new Vector3() }, reach: { value: new Vector2(0, 1) } }
+     this.skies = new Map()
+     this.taken = 0
+     this.pace = new Pace(gl)
+@@ -304,7 +347,7 @@ export class Painter {
+     const shader = (fragmentShader, uniforms) => new ShaderMaterial({ vertexShader: QUAD, fragmentShader, uniforms: Object.fromEntries(Object.entries(uniforms).map(([name, value]) => [name, { value }])), depthTest: false, depthWrite: false, blending: NoBlending })
+     this.mean = shader(MEAN, { past: null, now: null, share: 1 })
+     this.blur = shader(BLUR, { image: null, way: new Vector2() })
+-    this.screen = shader(SCREEN, { image: null, mask: null, near: null, wide: null, sky: null, exposure: 1, glow: 0, lines: 0, plainly: 0, spot: { x: 0, y: 0, z: 1, w: 1 }, back: { x: 0, y: 0, z: 0, w: 1 }, behind: 0, unproject: new Matrix4(), eye: new Vector3(), picked: new Vector3(), pointed: new Vector3(), texel: new Vector2(), turn: 0 })
++    this.screen = shader(SCREEN, { image: null, mask: null, near: null, wide: null, sky: null, exposure: 1, glow: 0, lines: 0, plainly: 0, film: 0, rim: 0, spot: { x: 0, y: 0, z: 1, w: 1 }, back: { x: 0, y: 0, z: 0, w: 1 }, behind: 0, unproject: new Matrix4(), eye: new Vector3(), picked: new Vector3(), pointed: new Vector3(), texel: new Vector2(), turn: 0 })
+     this.dark = new MeshBasicMaterial({ color: '#000000' })
+     this.inMask = [new MeshBasicMaterial({ color: new Color(1, 0, 0) }), new MeshBasicMaterial({ color: new Color(0, 1, 0) })]
+     this.colours = { back: '#0e1210', grid: '#4f5b54', lines: 1, picked: '#f4efdf', pointed: '#f4efdf', floor: '#8c9490', pool: '#c9d4ce', light: 0.09 }
+@@ -356,6 +399,31 @@ export class Painter {
+     return look
+   }
+ 
++  // stoneLook is the floor of concrete.
++  stoneLook() {
++    const look = new MeshPhysicalMaterial({ roughness: 0.6, metalness: 0, ...OVER })
++    this.patch(look)
++    this.stone = concreteOn(this.renderer)
++    this.nothing = Object.assign(new DataTexture(new Uint8Array(4), 1, 1), { needsUpdate: true })
++    const own = { round: { value: { x: 0, y: 0, z: 0, w: 1 } }, about: { value: { x: 0, y: 0, z: 1, w: 0 } }, concrete: { value: this.stone.texture }, mirror: { value: this.nothing }, dots: { value: new Vector2(1, 1) } }
++    const before = look.onBeforeCompile
++    look.onBeforeCompile = (shader) => {
++      before(shader)
++      Object.assign(shader.uniforms, own)
++      shader.vertexShader = shader.vertexShader.replace('void main() {', 'varying vec3 vPlace;\nvoid main() {').replace('#include <fog_vertex>', '#include <fog_vertex>\nvPlace = ( modelMatrix * vec4( position, 1.0 ) ).xyz;')
++      shader.fragmentShader = shader.fragmentShader
++        .replace('void main() {', `${CONCRETE.head}\nvoid main() {`)
++        .replace('#include <map_fragment>', CONCRETE.tone)
++        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${CONCRETE.rough}`)
++        .replace('#include <normal_fragment_maps>', CONCRETE.lean)
++        .replace('#include <aomap_fragment>', CONCRETE.shine)
++        .replace('#include <opaque_fragment>', 'diffuseColor.a *= 1.0 - smoothstep( round.w * 0.3, round.w, distance( vPlace.xz, round.xy ) );\n#include <opaque_fragment>')
++    }
++    look.customProgramCacheKey = () => 'model concrete'
++    look.userData = own
++    return look
++  }
++
+   // sky is what a kind of light needs, made once: the map things shine in, and its lamps.
+   sky(kind) {
+     if (!this.skies.has(kind)) {
+@@ -375,7 +443,8 @@ export class Painter {
+ 
+   // ready puts the light, the ground and the grid where a world needs them. It gives what the passes need.
+   ready(world, { grid = false, eye = null, ground, sky: kind } = {}) {
+-    const w = filled(WORLD, world.scene?.world ?? {})
++    const said = world.scene?.world ?? {}
++    const w = filled(WORLD, { ...SKIES[kind ?? said.light]?.wants, ...said })
+     if (ground) w.ground = ground
+     if (kind) w.light = kind
+     // Where a colour says something there is no shadow, no glow and nothing behind it that could be taken for one.
+@@ -426,14 +495,23 @@ export class Painter {
+       one.scale.set(wide * 2.2, 1, wide * 2.2)
+     }
+     this.ground.visible = w.ground === 'shadow' && w.light !== 'none'
+-    this.floor.visible = w.ground === 'floor'
+-    this.floor.material.color.set(this.colours.floor).convertSRGBToLinear()
+-    Object.assign(this.floor.material.userData.round, { value: { ...round, w: size * 6.5 } })
++    const stone = w.ground === 'concrete'
++    this.floor.visible = w.ground === 'floor' || stone
++    this.plainFloor ??= this.floor.material
++    this.floor.material = stone ? (this.stoned ??= this.stoneLook()) : this.plainFloor
++    if (stone) {
++      this.floor.material.color.set('#858582').convertSRGBToLinear()
++      Object.assign(this.floor.material.userData.round, { value: { ...round, w: size * 11 } })
++      Object.assign(this.floor.material.userData.about.value, { x: centre[0], y: centre[2], z: size * 3.2, w: 0 })
++    } else {
++      this.floor.material.color.set(this.colours.floor).convertSRGBToLinear()
++      Object.assign(this.floor.material.userData.round, { value: { ...round, w: size * 6.5 } })
++    }
+     Object.assign(this.ground.material.userData.round, { value: { ...round, z: size * 2.3 } })
+     const [r, g, b] = rgb(this.colours.pool)
+     Object.assign(this.ground.material.userData.pool, { value: { x: r, y: g, z: b, w: this.colours.light } })
+     this.ground.material.opacity = 0.62
+-    this.grid.visible = Boolean(grid) && w.ground !== 'floor'
++    this.grid.visible = Boolean(grid) && w.ground !== 'floor' && !stone
+     if (this.grid.visible) {
+       const u = this.grid.material.uniforms
+       const fine = Math.log10(Math.max(eye?.far ?? size * 4, 1e-4) / 7)
+@@ -461,17 +539,19 @@ export class Painter {
+       light.shadow.mapSize.setScalar(light.isPointLight ? 512 : 1024)
+     })
+     const bright = !world.shown && [...world.looks.values()].some((look) => look.emissiveIntensity > 1 && look.emissive.getHex())
+-    return { world, w, centre, size, far, key, lamps, up, level: level * w.strength, turned, bright }
++    return { world, w, sky, centre, size, far, key, lamps, up, level: level * w.strength, turned, bright, mirrors: stone && box.min[1] > low - size * 0.02 ? low : null }
+   }
+ 
+   // pass draws the world once in a target. n is which of the pictures it is that the mean is made of, or null for one
+   // that stands alone.
+-  pass(of, camera, target, n = null, shadows = true) {
++  pass(of, camera, target, n = null, shadows = true, { again = false } = {}) {
+     const { world, centre, far, key, lamps, up, level, turned, w } = of
+     const { renderer, uniforms } = this
+     const lamp = n === null || !lamps.length ? null : lamps[n % lamps.length]
+     const even = lamp ? (n < FIRST.count ? FIRST.even : 0) : 1
+     uniforms.skyShare.value = even
++    uniforms.inMean.value = lamp ? 1 : 0
++    uniforms.keyLight.value.set(0, 0, 0)
+     this.lamp.intensity = 0
+     const share = this.ground.material.userData.share.value
+     const total = up * w.strength + level || 1
+@@ -486,6 +566,10 @@ export class Painter {
+         from = unit(from.map((v, k) => v + (x[k] * Math.cos(a) + y[k] * Math.sin(a)) * r))
+       }
+       this.key.position.fromArray(from.map((v, k) => centre[k] + v * far))
++      if (key.shines) {
++        uniforms.keyLight.value.fromArray(key.colour).multiplyScalar(this.key.intensity)
++        uniforms.keyFrom.value.fromArray(from).transformDirection(camera.matrixWorldInverse)
++      }
+       this.key.shadow.radius = n === null ? 1 + key.soft * 26 : 1.5
+     }
+     if (lamp) {
+@@ -500,7 +584,8 @@ export class Painter {
+     this.key.shadow.autoUpdate = shadows || n !== null
+     this.lamp.shadow.autoUpdate = Boolean(lamp)
+     for (const light of world.lamps) if (light.castShadow) light.shadow.autoUpdate = shadows || n === 0
+-    renderer.shadowMap.needsUpdate = shadows || n !== null
++    renderer.shadowMap.needsUpdate = !again && (shadows || n !== null)
++    if (this.floor.material === this.stoned) this.stoned.userData.dots.value.set(target?.width ?? 1, target?.height ?? 1)
+     renderer.setRenderTarget(target)
+     renderer.clear()
+     renderer.render(world.three, camera)
+@@ -546,6 +631,8 @@ export class Painter {
+       exposure: w.exposure,
+       glow: bright ? 0.2 : 0,
+       plainly: world.shown ? 1 : 0,
++      film: of.sky.film ?? 0,
++      rim: of.sky.film ? 0.45 : 0,
+       lines: outline ? lines : 0,
+       spot: { x: spot[0] - (lines + 1) * texel.x, y: spot[1] - (lines + 1) * texel.y, z: spot[2] + (lines + 1) * texel.x, w: spot[3] + (lines + 1) * texel.y },
+       back: { x: r, y: g, z: b, w: clear ? 0 : 1 },
+@@ -671,13 +758,61 @@ export class Painter {
+ 
+   meanOf = (film, n) => film.get(n % 2 ? 'meanB' : 'meanA')
+ 
+-  add(of, camera, film, n) {
++  add(of, camera, film, n, { focus = null } = {}) {
+     camera.setViewOffset(film.width, film.height, halton(n, 2) - 0.5, halton(n, 3) - 0.5, film.width, film.height)
+-    this.pass(of, camera, film.get('one'), n)
++    const back = focus && this.leaned(camera, focus, n)
++    const mirrored = of.mirrors !== null
++    if (mirrored) this.mirrored(of, camera, film.get('mirror'), n)
++    this.pass(of, camera, film.get('one'), n, true, { again: mirrored })
++    back?.()
+     camera.clearViewOffset()
+     this.draw(this.mean, this.meanOf(film, n), { past: this.meanOf(film, n + 1).texture, now: film.get('one').texture, share: 1 / (n + 1) })
+   }
+ 
++  // leaned moves the eye to another place of its lens: { far, open } are how far away all is clear, and how wide the lens is.
++  // It gives what puts it back.
++  leaned(camera, { far, open }, n) {
++    if (!camera.isPerspectiveCamera) return null
++    const [r, a] = [Math.sqrt(halton(n, 5)) * open, halton(n, 7) * 2 * Math.PI]
++    const [x, y] = [Math.cos(a) * r, Math.sin(a) * r]
++    const [{ elements: p }, at] = [camera.projectionMatrix, camera.position.clone()]
++    p[8] -= (p[0] * x) / far
++    p[9] -= (p[5] * y) / far
++    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
++    const { elements: m } = camera.matrixWorld
++    camera.position.set(at.x + m[0] * x + m[4] * y, at.y + m[1] * x + m[5] * y, at.z + m[2] * x + m[6] * y)
++    camera.updateMatrixWorld()
++    return () => {
++      camera.position.copy(at)
++      camera.updateProjectionMatrix()
++      camera.updateMatrixWorld()
++    }
++  }
++
++  // mirrored draws what the floor reflects: all as it is upside down under it. A rough floor leans another way at each of
++  // its dots: here all of it leans at random another way each time, which moves a thing in it the further, the higher it is.
++  mirrored(of, camera, target, n) {
++    const low = of.mirrors
++    const [u, a] = [halton(n, 7) * 0.96, halton(n, 5) * 2 * Math.PI]
++    const lean = 2 * 0.2 * Math.sqrt(u / (1 - u))
++    const [x, z] = [Math.cos(a) * lean, Math.sin(a) * lean]
++    const down = new Matrix4().set(1, x, 0, -x * low, 0, -1, 0, 2 * low, 0, z, 1, -z * low, 0, 0, 0, 1)
++    const eye = (this.beneath ??= Object.assign(new PerspectiveCamera(), { matrixAutoUpdate: false, matrixWorldAutoUpdate: false }))
++    Object.assign(eye, { near: camera.near, far: camera.far, isPerspectiveCamera: camera.isPerspectiveCamera, isOrthographicCamera: camera.isOrthographicCamera })
++    eye.layers.mask = camera.layers.mask
++    // Left and right change places as well, so that the front of a face stays its front.
++    eye.projectionMatrix.makeScale(-1, 1, 1).multiply(camera.projectionMatrix)
++    eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert()
++    eye.matrixWorldInverse.multiplyMatrices(camera.matrixWorldInverse, down)
++    eye.matrixWorld.copy(eye.matrixWorldInverse).invert()
++    const seen = [this.ground, this.floor, this.grid].filter((one) => one.visible)
++    for (const one of seen) one.visible = false
++    this.pass(of, eye, target, n)
++    for (const one of seen) one.visible = true
++    Object.assign(this.stoned.userData.mirror, { value: target.texture })
++    this.stoned.userData.about.value.w = 1
++  }
++
+   // prepared has the programs of a world's looks made before its first picture. A browser that can makes them beside the
+   // page, which answers meanwhile.
+   async prepared(world, eye, options) {
+@@ -716,13 +851,13 @@ export class Painter {
+       this.shots = new Film(w, h, this.float && w * h < 3_000_000)
+     }
+     const film = this.shots
+-    const of = this.ready(world, { grid: options.grid, eye: eye.state, ground: options.ground })
++    const of = this.ready(world, { grid: options.grid, eye: eye.state, ground: options.ground, sky: options.sky })
+     const camera = eye.frame(w / h, world.boxOf())
+     let image
+     let n = 0
+     if (samples > 1) {
+       const end = performance.now() + within
+-      do this.add(of, camera, film, n++)
++      do this.add(of, camera, film, n++, options)
+       while (n < samples && (within === Infinity || this.wait(film) < end))
+       image = this.meanOf(film, n - 1).texture
+     } else {
+@@ -765,6 +900,7 @@ export class Painter {
+       env?.dispose()
+     }
+     this.pmrem?.dispose()
++    this.stone?.dispose()
+     this.renderer.dispose()
+     this.renderer.forceContextLoss()
+   }
+diff --git a/dash/extensions/model/view/skies.js b/dash/extensions/model/view/skies.js
+index f1b1352..25832d3 100644
+--- a/dash/extensions/model/view/skies.js
++++ b/dash/extensions/model/view/skies.js
+@@ -46,6 +46,18 @@ const rise = (...stops) => (d) => {
+   return stops[stops.length - 1][1].slice()
+ }
+ 
++// dimmed is a sky whose key is one of its own panels: { at, lamp, key }. at has the panel in it, for what shines; lamp has
++// not, since its light comes from the key.
++function dimmed(ground, { at, wide, high, power, colour }, others) {
++  const own = panel(at, wide, high, power, colour)
++  const face = 4 * Math.asin((wide * high * 0.83) / Math.sqrt((1 + wide * wide * 0.83) * (1 + high * high * 0.83))) // of all that is round it, in sr
++  return {
++    at: lit(ground, [own, ...others]),
++    lamp: lit(ground, others),
++    key: { from: at, power: power * face, colour, soft: 0.91 * Math.sqrt((4 * wide * high) / Math.PI), shines: true },
++  }
++}
++
+ export const SKIES = {
+   studio: {
+     label: 'Studio',
+@@ -58,6 +70,24 @@ export const SKIES = {
+     behind: rise([-1, [0.3, 0.31, 0.33]], [-0.35, [0.42, 0.43, 0.45]], [0.1, [0.6, 0.61, 0.63]], [1, [0.72, 0.73, 0.75]]),
+     key: { from: [-0.62, 1.05, 0.78], power: 1.45, colour: [1, 0.985, 0.96], soft: 0.13 },
+   },
++  // A studio with its walls painted black: what is seen of a thing is what its large lamps give it. The first of them is the
++  // key as well: what shines has it as it hangs there, and what it throws a shadow of comes from all over its face.
++  dark: {
++    label: 'Dark studio',
++    ...dimmed(
++      rise([-1, [0.075, 0.075, 0.074]], [-0.25, [0.1, 0.1, 0.098]], [-0.02, [0.07, 0.07, 0.07]], [0.06, [0.022, 0.022, 0.024]], [1, [0.03, 0.03, 0.032]]),
++      { at: [-0.62, 1.0, 0.72], wide: 0.42, high: 0.42, power: 4.4, colour: [1, 0.985, 0.955] },
++      [
++        panel([0.15, 1, -0.45], 0.8, 0.36, 2.1, [0.97, 0.985, 1]),
++        panel([1, 0.42, -0.5], 0.16, 0.7, 2.6, [0.94, 0.97, 1]),
++        panel([-1, 0.3, -0.35], 0.16, 0.7, 2.0, [0.96, 0.98, 1]),
++        panel([0.75, 0.5, 1], 0.3, 0.42, 0.42, [1, 0.99, 0.97]),
++      ],
++    ),
++    behind: rise([-1, [0.03, 0.03, 0.0295]], [-0.02, [0.055, 0.055, 0.054]], [0.12, [0.042, 0.042, 0.0415]], [0.6, [0.02, 0.02, 0.02]], [1, [0.014, 0.014, 0.014]]),
++    wants: { ground: 'concrete', background: 'sky' },
++    film: 1,
++  },
+   soft: {
+     label: 'Soft',
+     at: rise([-1, [0.5, 0.5, 0.5]], [0, [0.78, 0.78, 0.79]], [1, [1.12, 1.12, 1.13]]),
+@@ -86,8 +116,8 @@ export const SKIES = {
+   none: { label: 'None', at: () => [0, 0, 0], key: null },
+ }
+ 
+-export const WIDE = 256
+-export const HIGH = 128
++export const WIDE = 512
++export const HIGH = 256
+ 
+ // pictureOf is a sky as the pixels of a map of the world: rows from below to above, four numbers each.
+ export function pictureOf(at) {
+@@ -116,7 +146,7 @@ export function lampsOf(sky, count) {
+       const a = ((i + 0.5) / wide - 0.5) * 2 * Math.PI
+       const up = (low + top) / 2
+       const flat = Math.sqrt(1 - up * up)
+-      const colour = sky.at([Math.cos(a) * flat, up, Math.sin(a) * flat])
++      const colour = (sky.lamp ?? sky.at)([Math.cos(a) * flat, up, Math.sin(a) * flat])
+       const weight = Math.max(...colour) * room
+       total += weight
+       cells.push({ row, i, colour, till: total })

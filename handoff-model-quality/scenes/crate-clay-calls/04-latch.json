@@ -1,0 +1,17 @@
+{"model":"crate","look":false,"into":"Crate high","objects":[{"name":"Latches","mirror":"x","children":[{"name":"Latch","position":[0.2255,0.1294,0.31],"children":[
+  {"name":"Latch upper base","shape":"box","size":[0.0998,0.0612,0.007],"bevel":0.001,"position":[0,0.0534,0.0025]},
+  {"name":"Latch upper posts","shape":"box","size":[0.0232,0.0612,0.018],"bevel":0.002,"position":[0.0383,0.0534,0.009],"mirror":"x"},
+  {"name":"Latch post screws","shape":"lathe","profile":[[0,-0.004],[0.0078,-0.004],[0.0078,0.0012],[0.007,0.0028],[0.0052,0.0042],[0.0036,0.0047],[0.0031,0.0043],[0.0028,0.0024],[0,0.0024]],"sides":32,"rotation":[90,0,0],"scale":0.8,"position":[0.0375,0.071,0.018],"mirror":"x"},
+  {"name":"Latch strike","shape":"box","size":[0.0414,0.042,0.012],"bevel":0.0015,"position":[0,0.063,0.008]},
+  {"name":"Latch hook","join":"union","children":[
+    {"name":"Hook bar","shape":"cylinder","radius":0.0068,"height":0.041,"bevel":0.001,"position":[0,0.0392,0.0175],"rotation":[0,0,90]},
+    {"name":"Hook web","shape":"box","size":[0.036,0.009,0.016],"position":[0,0.041,0.01]}]},
+  {"name":"Latch lower base","shape":"box","size":[0.0998,0.1014,0.007],"bevel":0.001,"position":[0,-0.0337,0.0025]},
+  {"name":"Latch lower posts","shape":"box","size":[0.021,0.1014,0.02],"position":[0.0394,-0.0337,0.01],"mirror":"x","modifiers":[{"kind":"bevel","select":{"box":[[-1,-1,0.009],[1,-0.05,1]]},"width":0.007},{"kind":"bevel","select":{"sharp":30},"width":0.0016,"steps":3}]},
+  {"name":"Latch bail","shape":"extrude","path":"M-0.0262 0.036L-0.022 0.0425H0.022L0.0262 0.036V-0.007H-0.0262ZM-0.0205 0.0355H0.0205V-0.0015H-0.0205Z","depth":0.006,"bevel":0.0014,"position":[0,0,0.02]},
+  {"name":"Latch pin","shape":"cylinder","radius":0.0034,"height":0.046,"bevel":0.0006,"position":[0,-0.0005,0.021],"rotation":[0,0,90]},
+  {"name":"Latch lever","join":"subtract","children":[
+    {"name":"Lever plate","shape":"extrude","path":"M-0.0277 -0.051A0.0065 0.0065 0 0 1 -0.0212 -0.0573H0.0212A0.0065 0.0065 0 0 1 0.0277 -0.051V-0.009L0.0235 -0.0045H-0.0235L-0.0277 -0.009Z","depth":0.011,"bevel":0.0016,"position":[0,0,0.021]},
+    {"name":"Lever grooves","shape":"capsule","radius":0.0012,"height":0.033,"position":[0,-0.0264,0.0268],"rotation":[0,0,90],"repeat":{"count":5,"offset":[0,-0.0052,0]}}]},
+  {"name":"Latch spring plate","shape":"box","size":[0.042,0.024,0.006],"bevel":0.001,"position":[0,-0.062,0.0095]},
+  {"name":"Latch foot","shape":"box","size":[0.0575,0.008,0.012],"bevel":0.0015,"position":[0,-0.0795,0.0085]}]}]}]}

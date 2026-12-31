@@ -1,0 +1,344 @@
+diff --git a/dash/extensions/model/ai/look.js b/dash/extensions/model/ai/look.js
+index 9f9762f..78b42e4 100644
+--- a/dash/extensions/model/ai/look.js
++++ b/dash/extensions/model/ai/look.js
+@@ -19,7 +19,7 @@ import { Space } from './place.js'
+ const GAP = 6 // between two pictures of a sheet
+ 
+ // How large one of so many is, and how many stand side by side.
+-const TILES = [[1, 1024, 768, 1], [2, 640, 560, 2], [3, 480, 460, 3], [4, 640, 480, 2], [6, 512, 400, 3], [9, 460, 345, 3], [12, 380, 300, 4]] // prettier-ignore
++const TILES = [[1, 1536, 1152, 1], [2, 768, 667, 2], [3, 480, 460, 3], [4, 640, 480, 2], [6, 512, 400, 3], [9, 460, 345, 3], [12, 380, 300, 4]] // prettier-ignore
+ export const tileFor = (count) => TILES.find(([most]) => count <= most) ?? TILES.at(-1)
+ 
+ // What a picture for an AI stands on: light, or dark where the scene has little light of its own. mark is what is written
+diff --git a/dash/extensions/model/paint/anchor.js b/dash/extensions/model/paint/anchor.js
+new file mode 100644
+index 0000000..eebbc9f
+--- /dev/null
++++ b/dash/extensions/model/paint/anchor.js
+@@ -0,0 +1,170 @@
++// anchor.js: where a layer is that lies further down, for the masks of those above it: exactly there, a little beyond its
++// border, in a band along that border, or below it, as what runs down from it. So one layer says where paint is chipped, and
++// the lip of the paint, the rust in the chip, the stain around it and what the rain washes down all go by the same border.
++//
++// An Anchor takes down how much of its layer each spot has while that is laid. Far is what its masks ask: how far each spot
++// is from the border, in metres, above 0 outside and below 0 within.
++import { chance, clouds } from './noise.js'
++
++// Anchor is one such layer on a ground: every run of the body writes what it has of it into the same list.
++export class Anchor {
++  constructor(spots) {
++    this.spots = spots
++    this.cover = new Float32Array(spots.count)
++    this.kept = new Map()
++    this.made = 0 // how often it was laid
++  }
++
++  // stale says that the layer was laid anew, so that all that was reckoned of it has to be reckoned again.
++  stale() {
++    this.kept.clear()
++    this.made++
++  }
++
++  keep(key, work) {
++    if (!this.kept.has(key)) this.kept.set(key, work())
++    return this.kept.get(key)
++  }
++
++  // far is how far each spot is from the border, up to about `reach`: two sweeps over the square hand on from spot to spot
++  // which one of the border is the nearest.
++  far(reach) {
++    const wide = 2 ** Math.ceil(Math.log2(Math.max(reach, this.spots.px * 4) / this.spots.px)) // spots
++    return this.keep(`far ${wide}`, () => {
++      const { spots, cover } = this
++      const { size, of, cell, px, flat, tri, isle, count } = spots
++      const near = new Int32Array(count).fill(-1)
++      const best = new Float32Array(count).fill(Infinity)
++      const X = new Uint16Array(count)
++      const Y = new Uint16Array(count)
++      const home = flat ? null : new Int32Array(count)
++      for (let n = 0; n < count; n++) {
++        const c = cell[n]
++        X[n] = c % size
++        Y[n] = (c - X[n]) / size
++        if (home) home[n] = isle[tri[n]]
++      }
++      const at = (x, y) => (x < 0 || y < 0 || x >= size || y >= size ? -1 : flat ? y * size + x : of[y * size + x])
++      // Those at the border are as far from it as they are more or less than half covered.
++      for (let n = 0; n < count; n++) {
++        const own = cover[n] >= 0.5
++        let steep = 0
++        for (let k = 0; k < 4; k++) {
++          const o = at(X[n] + (k === 0 ? 1 : k === 1 ? -1 : 0), Y[n] + (k === 2 ? 1 : k === 3 ? -1 : 0))
++          if (o >= 0 && (!home || home[o] === home[n]) && cover[o] >= 0.5 !== own) steep = Math.max(steep, Math.abs(cover[o] - cover[n]))
++        }
++        if (!steep) continue
++        near[n] = n
++        best[n] = Math.min(1, Math.abs(cover[n] - 0.5) / steep)
++      }
++      const own = best.slice()
++      const tell = (n, dx, dy) => {
++        const o = at(X[n] + dx, Y[n] + dy)
++        if (o < 0 || near[o] < 0 || (home && home[o] !== home[n])) return
++        const s = near[o]
++        const d = Math.sqrt((X[n] - X[s]) ** 2 + (Y[n] - Y[s]) ** 2) + own[s] * 0.7
++        if (d < best[n] && d <= wide + 1) {
++          best[n] = d
++          near[n] = s
++        }
++      }
++      const row = (y, from, to, by, ways) => {
++        for (let x = from; x !== to; x += by) {
++          const n = at(x, y)
++          if (n >= 0) for (const [dx, dy] of ways) tell(n, dx, dy)
++        }
++      }
++      for (let y = 0; y < size; y++) {
++        row(y, 0, size, 1, [[-1, 0], [0, -1], [-1, -1], [1, -1]])
++        row(y, size - 1, -1, -1, [[1, 0]])
++      }
++      for (let y = size - 1; y >= 0; y--) {
++        row(y, size - 1, -1, -1, [[1, 0], [0, 1], [1, 1], [-1, 1]])
++        row(y, 0, size, 1, [[-1, 0]])
++      }
++      for (let n = 0; n < count; n++) best[n] = Math.min(best[n], wide * 2) * px * (cover[n] >= 0.5 ? -1 : 1)
++      return best
++    })
++  }
++
++  // runs is how much each spot has of what runs down from the layer, along the body: 1 where the layer is, less the further
++  // below it. Each run is as long as chance has it, up to `long`, and about `thin` wide.
++  runs(long, thin, seed, paths) {
++    return this.keep(`runs ${long} ${thin} ${seed}`, () => {
++      const { spots, cover } = this
++      const { count, px } = spots
++      const left = new Float32Array(count) // how much further what is here goes on, in metres
++      const high = new Float32Array(count)
++      const [places, looks] = [new Float32Array(3), new Float32Array(3)]
++      const slope = new Float32Array(count)
++      for (let n = 0; n < count; n++) {
++        spots.place(n, places, looks)
++        high[n] = places[1]
++        slope[n] = Math.sqrt(Math.max(0, 1 - looks[1] * looks[1]))
++        if (cover[n] < 0.5) continue
++        const a = 0.5 + 0.8 * clouds(places[0] / thin, places[1] / (thin * 40), places[2] / thin, 3, seed)
++        left[n] = long * Math.max(0, Math.min(1, (a - 0.35) * 1.8)) ** 1.5
++      }
++      // From the highest down, each takes from the one that is just above it.
++      const order = sorted(high)
++      const by = px * 1.5
++      for (let i = count - 1; i >= 0; i--) {
++        const n = order[i]
++        if (slope[n] < 0.25) continue
++        spots.place(n, places, looks)
++        const s = slope[n]
++        const [ux, uy, uz] = [(-looks[0] * looks[1]) / s, (1 - looks[1] * looks[1]) / s, (-looks[2] * looks[1]) / s]
++        const o = paths.from(n, ux * by, uy * by, uz * by)
++        if (o < 0 || o === n) continue
++        const sway = 1 + 0.25 * (chance(o, 3, 1, seed) - 0.5)
++        const more = left[o] - by * sway
++        if (more > left[n]) left[n] = more
++      }
++      const out = new Float32Array(count)
++      for (let n = 0; n < count; n++) out[n] = Math.min(1, left[n] / (long * 0.6))
++      return out
++    })
++  }
++}
++
++// sorted are the numbers of a list from the lowest to the highest, near enough: by 65,536 steps between the two.
++function sorted(list) {
++  let [low, top] = [Infinity, -Infinity]
++  for (const v of list) {
++    if (v < low) low = v
++    if (v > top) top = v
++  }
++  const k = 65535 / (top - low || 1)
++  const start = new Uint32Array(65537)
++  for (const v of list) start[Math.floor((v - low) * k) + 1]++
++  for (let i = 0; i < 65536; i++) start[i + 1] += start[i]
++  const out = new Uint32Array(list.length)
++  for (let n = 0; n < list.length; n++) out[start[Math.floor((list[n] - low) * k)]++] = n
++  return out
++}
++
++// Halt is where a texture stops while it is laid, as for what sees the whole body beneath it (wide.js): until then the
++// anchors of the masks that follow know their layer everywhere.
++export class Halt {
++  constructor(Stage, spots) {
++    Object.assign(this, { Stage, spots, runs: new Set(), anchors: new Set(), mode: 'mix', stage: null, result: null })
++  }
++
++  begin() {
++    this.stage = new this.Stage(this.spots.count)
++    this.mode = 'keep'
++  }
++
++  work() {
++    this.mode = 'mix'
++    for (const one of this.anchors) one.stale()
++  }
++}
++
++export function halted(op) {
++  return Object.assign((state, bit) => {
++    if (op.mode !== 'keep') return
++    op.stage.keep(state, bit)
++    bit.stop = true
++  }, { op })
++}
+diff --git a/dash/extensions/model/paint/brush.js b/dash/extensions/model/paint/brush.js
+index 2f386a8..dd89ec5 100644
+--- a/dash/extensions/model/paint/brush.js
++++ b/dash/extensions/model/paint/brush.js
+@@ -5,7 +5,8 @@ import { unpack } from '../geo/body.js'
+ import { lit } from '../doc/looks.js'
+ import { RAD } from '../geo/vec.js'
+ import { Ground, lightIn, numbered, placed } from './ground.js'
+-import { BIT, back, beneath, programOf, rowsIn, stateFor } from './laying.js'
++import { BIT, anchorsOf, back, beneath, programOf, rowsIn, stateFor } from './laying.js'
++import { Anchor } from './anchor.js'
+ import { Pad, standOf, textOf } from './pad.js'
+ import { PIXEL, sample } from './patterns.js'
+ import { Tree } from './tree.js'
+@@ -150,10 +151,14 @@ export class Work {
+     this.bit = { n: new Uint32Array(BIT), at: new Float32Array(BIT * 3), looks: new Float32Array(BIT * 3), relief: this.state.high, state: this.state, within: null }
+     const { tile = 0 } = ground
+     this.wides = new Map() // layers that see all of the body as it is beneath them (wide.js), by how many are over them
++    this.anchors = new Map() // layers that masks of others go by, by their names (anchor.js)
++    for (const coat of coats) for (const name of coat ? coat.layers.flatMap((one) => anchorsOf(one, true)) : []) if (!this.anchors.has(name)) this.anchors.set(name, new Anchor(this.spots))
++    const names = (layers) => layers.forEach((one) => (this.anchors.get(one.name) && (this.anchors.get(one.name).named = true), one.kind === 'group' && names(one.layers)))
++    for (const coat of coats) if (coat) names(coat.layers)
+     this.runs = coats.map((coat, r) => {
+       const [begin, end] = ranges[r]
+       if (!coat || begin === end) return null
+-      const room = { ground, spots: this.spots, box: ground.box, px, tile, pictures, wides: this.wides, run: r, rows: rowsIn(coat.layers), ...more, peek: more.peek && more.peek.rows[r] !== null ? { ...more.peek, row: more.peek.rows[r] } : null }
++      const room = { ground, spots: this.spots, box: ground.box, px, tile, pictures, wides: this.wides, anchors: this.anchors, known: new Set(), run: r, rows: rowsIn(coat.layers), ...more, peek: more.peek && more.peek.rows[r] !== null ? { ...more.peek, row: more.peek.rows[r] } : null }
+       const steps = programOf(coat.layers, room, (row, part) => (this.covers[r][row] += part / (end - begin)))
+       const under = beneath(coat.under, room)
+       return { begin, end, steps, under, shade: coat.occlusion && !tile ? this.spots.shade() : null, dim: coat.occlusion }
+diff --git a/dash/extensions/model/paint/laying.js b/dash/extensions/model/paint/laying.js
+index 4e4f980..c4a36a2 100644
+--- a/dash/extensions/model/paint/laying.js
++++ b/dash/extensions/model/paint/laying.js
+@@ -14,7 +14,8 @@ import { PLACED } from './masks.js'
+ import { clouds, step } from './noise.js'
+ import { LAYERS, PIXEL, sample } from './patterns.js'
+ import { mirrored } from './strokes.js'
+-import { Wide, isWide, widely } from './wide.js'
++import { Halt, halted } from './anchor.js'
++import { Paths, Stage, Wide, isWide, widely } from './wide.js'
+ 
+ export const BIT = 2048 // spots at a time
+ const LEAST = 0.004 // of a layer: what is less is not there
+@@ -150,12 +151,31 @@ export function programOf(layers, room, told = () => {}, { row = 0, under = { lo
+     const own = row
+     row += 1 + (raw.kind === 'group' ? rowsIn(raw.layers) : 0)
+     if (raw.hidden && !(room.peek?.row >= own && room.peek.row < row)) continue
++    // What goes by where another layer is waits until that lies everywhere.
++    const asks = room.anchors?.size ? anchorsOf(raw).filter((name) => !room.known.has(name)) : []
++    if (asks.length) {
++      const key = room.rows - own + 0.5
++      if (!room.wides.has(key)) room.wides.set(key, new Halt(Stage, room.spots))
++      const op = room.wides.get(key)
++      op.runs.add(room.run)
++      for (const name of asks) {
++        op.anchors.add(room.anchors.get(name))
++        room.known.add(name)
++      }
++      out.push(halted(op))
++    }
+     if (isWide(raw.kind)) out.push(taken(raw, room, own, (sum) => told(own, sum)))
+-    else out.push(raw.kind === 'group' ? together(raw, room, told, { row: own, under }) : alone(raw, room, (sum) => told(own, sum), under, room.peek?.row === own ? room.peek : null))
++    else out.push(raw.kind === 'group' ? together(raw, room, told, { row: own, under }) : alone(raw, room, (sum) => told(own, sum), under, room.peek?.row === own ? room.peek : raw.name && room.anchors?.has(raw.name) ? { part: room.anchors.get(raw.name).cover, as: 'layer' } : null))
+   }
+   return out
+ }
+ 
++// anchorsOf are the names of the layers that the masks of one go by.
++export function anchorsOf({ mask, kind, layers }, deep = false) {
++  const go = (masks) => (Array.isArray(masks) ? masks : masks ? [masks] : []).flatMap((one) => (one.by === 'layer' ? [one.name] : one.by === 'group' ? go(one.masks) : []))
++  return [...go(mask), ...(deep && kind === 'group' ? layers.flatMap((one) => anchorsOf(one, true)) : [])]
++}
++
+ // taken lays a layer that takes what lies beneath from elsewhere (wide.js). Every run of a body has it as so many from the
+ // top: that is the same one for all of them.
+ function taken(raw, room, row, told) {
+@@ -571,6 +591,12 @@ export function maskOf(masks, room) {
+     const more = { ...room, ground }
+     if (one.needs === 'bends' || one.needs === 'both') more.bend = spots.bend(one.needs === 'both' ? undefined : (mask.width ?? undefined))
+     if (one.needs === 'both') more.shade = spots.shade(mask.width ?? undefined)
++    if (one.needs === 'dents') more.dents = spots.dents(mask.width ?? undefined)
++    if (one.needs === 'anchor') {
++      more.anchor = room.anchors?.get(mask.name)
++      if (!more.anchor?.named) throw new Error(`a mask by layer goes by one that lies further down, and there is none called ${mask.name}`)
++      more.paths = () => (room.anchors.paths ??= new Paths(spots))
++    }
+     const at = mask.by === 'pattern' ? stencilled(patternOf(mask.pattern, room)) : one.make(mask, more)
+     const grain = mask.by === 'edges' ? (mask.width ?? ground.long / 50) * 0.9 : ground.long / 18
+     const near = mask.by === 'edges' || mask.by === 'hollows'
+diff --git a/dash/extensions/model/paint/masks.js b/dash/extensions/model/paint/masks.js
+index 2d7fcf6..2d86d1f 100644
+--- a/dash/extensions/model/paint/masks.js
++++ b/dash/extensions/model/paint/masks.js
+@@ -86,6 +86,38 @@ export const MASKS = {
+     usual: { from: 0.3, to: 0.7, ragged: 0 },
+     make: () => (i, { relief, low, high }) => (high > low ? (relief[i] - low) / (high - low) : 1),
+   },
++  layer: {
++    label: 'Another layer',
++    about: 'where a layer further down is, by its name: the lip of chipped paint, rust in a chip, a stain around it, what runs down from it. grow goes beyond its border, rim takes only a band along that, down lets it run',
++    fields: {
++      name: { kind: 'text', of: null, most: 60, needed: true, about: 'the layer, by its name' },
++      grow: { kind: 'offset', of: 0, about: 'so many metres beyond its border, below 0 within it' },
++      rim: width('only a band of that width, from where grow is outwards'),
++      soft: { kind: 'length', of: 0, about: 'over how many metres it fades out' },
++      torn: { kind: 'length', of: 0, about: 'how far its border is moved about by chance' },
++      down: width('runs down from it so far at the most'),
++      thin: { kind: 'length', of: 0.004, some: true, about: 'how wide one run is' },
++      seed: { kind: 'count', of: 1, min: 0, max: 99999, about: 'another number gives other runs' },
++    },
++    usual: { from: 0, to: 1, ragged: 0 },
++    needs: 'anchor',
++    make({ grow, rim, soft, torn, down, thin, seed }, { anchor, paths, px }) {
++      let [list, made] = [null, -1]
++      const asked = (does) => {
++        if (made !== anchor.made) [list, made] = [does(), anchor.made]
++        return list
++      }
++      if (down) return (i, { n }) => asked(() => anchor.runs(down, thin, seed, paths()))[n[i]]
++      if (!grow && !rim && !soft && !torn) return (i, { n }) => anchor.cover[n[i]]
++      const reach = Math.abs(grow) + (rim ?? 0) + soft + torn
++      const half = px * 0.6
++      return (i, { n, at }) => {
++        let d = asked(() => anchor.far(reach))[n[i]] - grow
++        if (torn && Math.abs(d) < torn * 1.5 + soft + half + (rim ?? 0)) d += clouds(at[i * 3] / (torn * 3), at[i * 3 + 1] / (torn * 3), at[i * 3 + 2] / (torn * 3), 4, seed + 11) * torn
++        return rim ? step(-half, half, d) * (1 - step(rim - half, rim + half + soft, d)) : 1 - step(-half, half + soft, d)
++      }
++    },
++  },
+   mark: {
+     label: 'Mask of the body',
+     about: 'as strongly as a mark of the body says (guide mesh: mark)',
+diff --git a/dash/extensions/model/paint/wide.js b/dash/extensions/model/paint/wide.js
+index e408c6d..ec46ec3 100644
+--- a/dash/extensions/model/paint/wide.js
++++ b/dash/extensions/model/paint/wide.js
+@@ -54,7 +54,7 @@ const ALL = ['r', 'g', 'b', 'a', 'rough', 'metal', 'high', 'dark', 'er', 'eg', '
+ // ---- all of a body as it is beneath a layer
+ 
+ // Stage has what each spot looks like. What is the same everywhere is one number.
+-class Stage {
++export class Stage {
+   constructor(count) {
+     this.count = count
+     this.there = new Uint8Array(count)
+@@ -97,7 +97,7 @@ class Stage {
+ // ---- from one spot to another
+ 
+ // Paths finds the spot at a place that is some way off another, on the body.
+-class Paths {
++export class Paths {
+   constructor(spots) {
+     this.spots = spots
+     this.AT = new Float64Array(3)

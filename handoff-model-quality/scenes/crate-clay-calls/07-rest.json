@@ -1,0 +1,23 @@
+{"model":"crate","look":false,"into":"Crate high","objects":[
+ {"name":"Lamps","shape":"sphere","radius":0.0048,"scale":[1,1,0.8],"position":[0.306,0.1265,0.3055],"mirror":"x"},
+ {"name":"Lamp bars","shape":"box","size":[0.003,0.007,0.0016],"bevel":0.0004,"position":[0.317,0.1265,0.3046],"repeat":{"count":6,"offset":[0.0052,0,0]},"mirror":"x"},
+ {"name":"Lid ribs","shape":"extrude","path":"M-0.17 -0.011H0.17A0.011 0.011 0 0 1 0.17 0.011H-0.17A0.011 0.011 0 0 1 -0.17 -0.011Z","depth":0.016,"bevel":0.0045,"bevelSteps":5,"position":[0.35,0.281,0],"rotation":[-90,0,90],"mirror":"x"},
+ {"name":"Skid","join":"subtract","children":[
+   {"name":"Skid slab","shape":"box","size":[0.777,0.044,0.5],"bevel":0.004,"position":[0,-0.32,0]},
+   {"name":"Fork holes","shape":"box","size":[0.12,0.018,0.6],"bevel":0.003,"position":[0.258,-0.322,0],"mirror":"x"}]},
+ {"name":"Emblem","position":[-0.099,-0.079,0.298],"children":[
+   {"name":"Emblem ring","shape":"extrude","path":"M0 0.075L0.065 0.0375V-0.0375L0 -0.075L-0.065 -0.0375V0.0375ZM0 0.0605L0.0524 0.03V-0.03L0 -0.0605L-0.0524 -0.03V0.03Z","depth":0.014,"bevel":0.0025},
+   {"name":"Emblem inner","shape":"extrude","path":"M0 0.054L0.0468 0.027V-0.027L0 -0.054L-0.0468 -0.027V0.027Z","depth":0.008,"bevel":0.002},
+   {"name":"Emblem arrow","shape":"extrude","path":"M0 0.034L0.03 -0.026L0.006 -0.0125V0.006H-0.006V-0.0125L-0.03 -0.026Z","depth":0.012,"bevel":0.0014}]},
+ {"name":"Letters","shape":"extrude","position":[-0.0077,-0.116,0.298],"depth":0.01,"bevel":0.0012,"path":"M0 0H0.014V0.022L0.022 0.03L0.04 0H0.057L0.032 0.04L0.055 0.065H0.037L0.014 0.04V0.065H0ZM0.06 0H0.076L0.0885 0.022L0.101 0H0.117L0.097 0.033L0.116 0.065H0.1L0.0885 0.044L0.077 0.065H0.061L0.08 0.033ZM0.121 0.026H0.139V0.038H0.121ZM0.152 0H0.167L0.187 0.054V0.065H0.144V0.053H0.171Z"},
+ {"name":"Label plates","children":[
+   {"name":"Label A","shape":"box","size":[0.075,0.04,0.0024],"bevel":0.0006,"position":[0.22,0.005,0.298]},
+   {"name":"Label B","shape":"box","size":[0.075,0.04,0.0024],"bevel":0.0006,"position":[0.351,0.026,0.298]},
+   {"name":"Label C","shape":"box","size":[0.075,0.038,0.0024],"bevel":0.0006,"position":[0.286,-0.173,0.298]}]},
+ {"name":"Screws","children":[
+   {"name":"Lid screws","shape":"lathe","profile":[[0,-0.004],[0.0078,-0.004],[0.0078,0.0012],[0.007,0.0028],[0.0052,0.0042],[0.0036,0.0047],[0.0031,0.0043],[0.0028,0.0024],[0,0.0024]],"sides":32,"rotation":[90,0,0],"scale":0.9,"position":[0.141,0.181,0.31],"repeat":{"count":2,"offset":[0.166,0,0]},"mirror":["x","z"]},
+   {"name":"Rail screws","shape":"lathe","profile":[[0,-0.004],[0.0078,-0.004],[0.0078,0.0012],[0.007,0.0028],[0.0052,0.0042],[0.0036,0.0047],[0.0031,0.0043],[0.0028,0.0024],[0,0.0024]],"sides":32,"rotation":[90,0,0],"scale":0.9,"position":[0.141,0.127,0.31],"mirror":["x","z"]},
+   {"name":"Panel screws","shape":"lathe","profile":[[0,-0.004],[0.0078,-0.004],[0.0078,0.0012],[0.007,0.0028],[0.0052,0.0042],[0.0036,0.0047],[0.0031,0.0043],[0.0028,0.0024],[0,0.0024]],"sides":32,"rotation":[90,0,0],"scale":0.9,"position":[0.151,0.0698,0.298],"repeat":{"count":2,"offset":[0.146,0,0]},"mirror":["x","z"]},
+   {"name":"Panel corner screws","shape":"lathe","profile":[[0,-0.004],[0.0078,-0.004],[0.0078,0.0012],[0.007,0.0028],[0.0052,0.0042],[0.0036,0.0047],[0.0031,0.0043],[0.0028,0.0024],[0,0.0024]],"sides":32,"rotation":[90,0,0],"scale":0.9,"position":[0.396,0.0698,0.298],"repeat":{"count":2,"offset":[0,-0.2106,0]},"mirror":["x","z"]},
+   {"name":"Panel foot screws","shape":"lathe","profile":[[0,-0.004],[0.0078,-0.004],[0.0078,0.0012],[0.007,0.0028],[0.0052,0.0042],[0.0036,0.0047],[0.0031,0.0043],[0.0028,0.0024],[0,0.0024]],"sides":32,"rotation":[90,0,0],"scale":0.9,"position":[0.347,-0.1945,0.3],"mirror":["x","z"]},
+   {"name":"Side screws high","shape":"lathe","profile":[[0,-0.004],[0.0078,-0.004],[0.0078,0.0012],[0.007,0.0028],[0.0052,0.0042],[0.0036,0.0047],[0.0031,0.0043],[0.0028,0.0024],[0,0.0024]],"sides":32,"rotation":[0,0,-90],"scale":0.75,"position":[0.5,0.12,0.252],"repeat":{"count":2,"offset":[0,-0.235,0]},"mirror":["x","z"]}]}]}

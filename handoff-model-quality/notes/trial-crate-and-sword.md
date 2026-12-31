@@ -1,0 +1,36 @@
+# prop: notes as I go
+Driver: check/prop/desk.mjs (page stays open on port 47811), check/prop/call.sh <tool> <json> <out>. Start again with node desk.mjs 47811 <ext>.
+- F1 stamp on a panel made by inset/boolean/bevel (long thin faces): ragged print (09-near.png), detail 0.0014 and 0.002 -> "makes more than 1000000 faces" for a print of 0.4 m wide on 3.2 m2 body (expected ~130k). finer edge 0.008 on the panel before it cures it (12-near.png). Skill says "remesh first 1% of its size" which would eat the bevels.
+- check after sculpt: 7 faces of no area made by own ops (bevel after boolean?).
+- F2 texture { material, base:"scratched metal", objects } with nothing else: "WRONG: A: (layer.mask ?? []) is not iterable". Same for rusty iron, hammered brass, candy paint, denim, worn leather, human skin, oak wood, ... (all whose layer has ONE mask as an object); with any change it works. Same in before/. paint/fields.js:184. tests: allmats.json, m2.json
+- light 1900 tri 2048: good, 19 s; "16 loose parts ... only in its bumps" - bolts seem gone in the picture 23-light.png, look near
+- F3 light: default reach shorter than bolts that stand 9 mm out: answer says "only in its bumps", picture 25-nearlight.png / 26-normal.png shows dotted speckles, no bolt at all. (max distance 7.06mm)
+- F4 look {flat:true} on the baked light body: "has no texture of its own: nothing on it has layers" - no way to see the baked maps as they lie on the square (map:[normal],flat:true)
+- reach 0.013 brings bolts (30, 33); outline of bolts ragged at pixel size; light silently ignores "loose": 0 though its answer names loose and the skill says "or loose: 0"
+- crate from all sides good (34-views, 35-mesh). saved scene next: crate-scene.json
+- F5 export for unreal after light size 2048: pictures are 1024 and the answer does not say so (files in out-unreal). 
+- loose: 0 by mesh change works; bolts crumpled at 1900 tris (42). Exported glb seen in tool = same as model (37,38). 14 % of the triangles of the light crate lie inside other bodies, never seen (hidden.mjs)
+- light ignores unknown field loose without a word (host lets it pass: manifest has no additionalProperties false)
+NEXT: put loose back (null), final crate export; then sword: Sword high.
+- crate done, exported (crate-scene.json). Sword: model "sword", s1.json, s2.json, sword-scene.json to be saved
+- F6 sculpt answer's second picture "nearer, where the strokes were" is EMPTY for a stroke that winds round a grip (54-grip.png; s2.json)
+- F7 stamp of runes 2048x192 on blade remeshed at 1.2 mm: mesh not made finer (52260 before and after) though lines are 2 mm wide; and marks land on the flanks outside of the picture's strip (56-near.png). investigate
+- F8 (breaks) stamp of a long strip (radius .17 = half its long side) on ONE side of a blade 5 cm wide 6 mm thick: scrambled marks on the BACK too, and the cutting edges are notched (59-near/60-near). With mirror z they land on each other. Also needs detail 0.0005 said by hand, default leaves 1.2 mm edges with 2 mm lines.
+- F8b mask {facing:front} alone cures the back, not the notched edges; with mirror z the mask is taken for both sides, both scrambled again. Trying mask box and two strokes.
+- F9 texture base "verdigris brass" turn Green .3: answer says "turns Green (broken: there is no layer Verdigris: there are none yet)..." while the layers are listed right below. check in before
+- mask box |x|<.0165 with two strokes gives a clean engraving (s-engrave in 61). saved scene sword-scene.json
+- F10 (breaks) light {Sword high, 2900, 2048}: "Sword cannot be laid flat, so no picture fits on it: remesh it first" (sword-scene.json holds it). trying variations
+- F10 cause: paint/ground.js:253 isGood refuses a layout that fills under 20 % of the square; a long thin thing (sword, pole, staff) never fills more -> cannot be baked at all, light fails. ground.js same in before.
+- F10 proved with thin.json: plain box .05x.8x.008 and cylinder r .015 h 1.6: light and bake both refuse; unwrap, remesh (the advice) do not help.
+- way round being tried: knife the blade in halves + unwrap with seams so the picture is fuller
+- knife x3 + unwrap with seams -> bake works, light renew keeps it; result good (74-77). export unity done: out-unity/sword.glb 2952 tris.
+- F11 exported sword.glb looks different from the light body in the model: shading step at the cut y .42 and bright patches on the left flat (82/81/80 -> x.png). Looking into TANGENT.
+- F12 look objects:[a hidden one] only:true -> empty picture, no word (82-high.png)
+- F11 solved: exported glb is right, `look` on a .glb that has TANGENT shows bumps with green turned over (x.png: light / glb / glb without TANGENT). in/files.js drops the tangents, GLTFLoader flips normalScale.y only for files without. Same code in before.
+- making clean repros: r1..r8.json
+- F8 repro r1.json (plain box .05x.6x.008): front fine, back scrambled, edges wavy (x.png r1)
+- F13 light of a plain bevelled case at 60 triangles picks "soft": 27 mm off in the mean, crumpled (r3-1.png). trying fewer
+- F3 repro r4.json name C (300 tri): bolts 10 mm out are dark spots with specks (b.png left), reach .02 right. F13: how fewer asked 60 gives 244 without a word; default at 60/100 takes soft, 20-27 mm off.
+- F1 repro r7.json/r7-scene.json: detail .002 >1M, .0028 121k faces. F9 same in before (needs set scale to get past F2). r6: near picture of a helix far too near/empty.
+- running the battery recipe of the skill
+- DONE looking. r8.json + case-scene.json: export size, flat look, loose. Page stopped. Reported by StructuredOutput.

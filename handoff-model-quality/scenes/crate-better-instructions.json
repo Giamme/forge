@@ -1,0 +1,6016 @@
+{
+ "forge_model": 1,
+ "title": "Supply crate",
+ "about": "A sci-fi medical supply crate of painted steel, 1 m wide, high-poly",
+ "world": {
+  "light": "studio",
+  "strength": 0.95,
+  "exposure": 1.1,
+  "background": "#353637",
+  "ground": "none"
+ },
+ "materials": {
+  "Crate paint": {
+   "color": "#8e9093",
+   "metalness": 1,
+   "roughness": 0.42,
+   "layers": [
+    {
+     "kind": "noise",
+     "name": "Bare steel",
+     "scale": 0.03,
+     "detail": 5,
+     "color": "#a6a8ab",
+     "color2": "#6a6c70",
+     "roughness": 0.32,
+     "roughness2": 0.55,
+     "metalness": 1,
+     "height": 0
+    },
+    {
+     "kind": "rust",
+     "name": "Old rust",
+     "scale": 0.02,
+     "amount": 0.8,
+     "pitted": 0.6,
+     "color": "#6b3f26",
+     "color2": "#3a241a",
+     "opacity": 0.9,
+     "height": 0.0002,
+     "mask": {
+      "by": "noise",
+      "scale": 0.09,
+      "detail": 6,
+      "from": 0.52,
+      "to": 0.58,
+      "seed": 4
+     }
+    },
+    {
+     "kind": "fill",
+     "name": "Primer",
+     "color": "#7d7f74",
+     "roughness": 0.8,
+     "metalness": 0,
+     "height": 0.00012,
+     "mask": [
+      {
+       "by": "edges",
+       "width": 0.012,
+       "invert": true,
+       "from": 0.38,
+       "to": 0.46,
+       "ragged": 0.8
+      },
+      {
+       "by": "noise",
+       "scale": 0.07,
+       "detail": 6,
+       "from": 0.19,
+       "to": 0.205,
+       "seed": 1
+      }
+     ]
+    },
+    {
+     "kind": "fill",
+     "name": "Paint",
+     "color": "#575e4e",
+     "roughness": 0.55,
+     "metalness": 0,
+     "height": 0.00022,
+     "mask": [
+      {
+       "by": "edges",
+       "width": 0.012,
+       "invert": true,
+       "from": 0.46,
+       "to": 0.54,
+       "ragged": 0.8
+      },
+      {
+       "by": "noise",
+       "scale": 0.07,
+       "detail": 6,
+       "from": 0.205,
+       "to": 0.22,
+       "seed": 1
+      },
+      {
+       "by": "formula",
+       "scale": 0.006,
+       "formula": "n = noise(x, y, z, 3)\nw = noise(x * 0.12 + 7, y * 0.12, z * 0.12, 3)\nsmooth(0.17, 0.2, n + (0.62 - w) * 0.35)"
+      }
+     ]
+    },
+    {
+     "kind": "noise",
+     "name": "Faded",
+     "scale": 0.22,
+     "detail": 5,
+     "color": "#ffffff",
+     "color2": "#8c9188",
+     "blend": "multiply",
+     "opacity": 0.55,
+     "roughness": 0.46,
+     "roughness2": 0.66,
+     "height": 0,
+     "mask": {
+      "by": "relief",
+      "from": 0.4,
+      "to": 0.8
+     }
+    },
+    {
+     "kind": "noise",
+     "name": "Orange peel",
+     "scale": 0.006,
+     "detail": 3,
+     "color": "#ffffff",
+     "color2": "#b9b9b9",
+     "blend": "multiply",
+     "opacity": 0.3,
+     "height": 0.00008,
+     "mask": {
+      "by": "relief",
+      "from": 0.4,
+      "to": 0.8
+     }
+    },
+    {
+     "kind": "fill",
+     "name": "Sun and dust",
+     "color": "#a9ac98",
+     "roughness": 0.75,
+     "opacity": 0.28,
+     "height": 0,
+     "mask": {
+      "by": "facing",
+      "way": "up",
+      "within": 60
+     }
+    },
+    {
+     "kind": "rust",
+     "name": "Rust",
+     "scale": 0.014,
+     "amount": 0.8,
+     "pitted": 0.4,
+     "color": "#6b3f26",
+     "color2": "#3a241a",
+     "opacity": 0.85,
+     "height": 0,
+     "mask": [
+      {
+       "by": "relief",
+       "invert": true,
+       "from": 0.25,
+       "to": 0.6
+      },
+      {
+       "by": "noise",
+       "scale": 0.05,
+       "detail": 6,
+       "from": 0.5,
+       "to": 0.56,
+       "seed": 3
+      }
+     ]
+    },
+    {
+     "kind": "fill",
+     "name": "Rust runs",
+     "color": "#5c3520",
+     "roughness": 0.85,
+     "opacity": 0.4,
+     "height": 0,
+     "mask": {
+      "by": "formula",
+      "scale": 0.02,
+      "formula": "n = noise(x, y * 0.08, z, 4)\nw = noise(x * 0.2 + 3, y * 0.15, z * 0.2, 3)\nsmooth(0.62, 0.8, n) * smooth(0.5, 0.7, w) * (abs(ny) < 0.6)"
+     }
+    },
+    {
+     "kind": "fill",
+     "name": "Grime",
+     "color": "#1f1e18",
+     "roughness": 0.92,
+     "opacity": 0.8,
+     "height": 0,
+     "mask": {
+      "by": "hollows",
+      "width": 0.05,
+      "from": 0.15,
+      "to": 0.75,
+      "ragged": 0.5
+     }
+    },
+    {
+     "kind": "fill",
+     "name": "Splashes",
+     "color": "#3a3528",
+     "roughness": 0.95,
+     "opacity": 0.5,
+     "height": 0,
+     "mask": [
+      {
+       "by": "height",
+       "from": 0.32,
+       "to": 0,
+       "ragged": 0.7
+      },
+      {
+       "by": "noise",
+       "scale": 0.03,
+       "detail": 6,
+       "from": 0.4,
+       "to": 0.65,
+       "seed": 12
+      }
+     ]
+    },
+    {
+     "kind": "speckle",
+     "name": "Specks",
+     "scale": 0.016,
+     "amount": 0.3,
+     "width": 0.12,
+     "vary": 1,
+     "color": "#2a2a22",
+     "roughness": 0.8,
+     "height": 0,
+     "opacity": 0.7
+    },
+    {
+     "kind": "scratches",
+     "name": "Scuffs",
+     "scale": 0.1,
+     "amount": 0.16,
+     "width": 0.0009,
+     "color": "#79836f",
+     "roughness": 0.7,
+     "metalness": 0,
+     "height": 0,
+     "opacity": 0.6,
+     "seed": 8
+    },
+    {
+     "kind": "scratches",
+     "name": "Scratches",
+     "scale": 0.05,
+     "amount": 0.22,
+     "width": 0.0005,
+     "color": "#c9ccc8",
+     "roughness": 0.35,
+     "metalness": 1,
+     "height": -0.0001
+    }
+   ]
+  },
+  "Emblem paint": {
+   "color": "#8e9093",
+   "metalness": 1,
+   "roughness": 0.42,
+   "layers": [
+    {
+     "kind": "noise",
+     "name": "Bare steel",
+     "scale": 0.03,
+     "detail": 5,
+     "color": "#a6a8ab",
+     "color2": "#6a6c70",
+     "roughness": 0.32,
+     "roughness2": 0.55,
+     "metalness": 1,
+     "height": 0
+    },
+    {
+     "kind": "rust",
+     "name": "Old rust",
+     "scale": 0.02,
+     "amount": 0.8,
+     "pitted": 0.6,
+     "color": "#6b3f26",
+     "color2": "#3a241a",
+     "opacity": 0.9,
+     "height": 0.0002,
+     "mask": {
+      "by": "noise",
+      "scale": 0.09,
+      "detail": 6,
+      "from": 0.52,
+      "to": 0.58,
+      "seed": 4
+     }
+    },
+    {
+     "kind": "fill",
+     "name": "Primer",
+     "color": "#7d7f74",
+     "roughness": 0.8,
+     "metalness": 0,
+     "height": 0.00012,
+     "mask": [
+      {
+       "by": "edges",
+       "width": 0.0045,
+       "invert": true,
+       "from": 0.38,
+       "to": 0.46,
+       "ragged": 0.8
+      },
+      {
+       "by": "noise",
+       "scale": 0.07,
+       "detail": 6,
+       "from": 0.19,
+       "to": 0.205,
+       "seed": 1
+      }
+     ]
+    },
+    {
+     "kind": "fill",
+     "name": "Paint",
+     "color": "#707866",
+     "roughness": 0.55,
+     "metalness": 0,
+     "height": 0.00022,
+     "mask": [
+      {
+       "by": "edges",
+       "width": 0.0045,
+       "invert": true,
+       "from": 0.46,
+       "to": 0.54,
+       "ragged": 0.8
+      },
+      {
+       "by": "noise",
+       "scale": 0.07,
+       "detail": 6,
+       "from": 0.205,
+       "to": 0.22,
+       "seed": 1
+      },
+      {
+       "by": "formula",
+       "scale": 0.006,
+       "formula": "n = noise(x, y, z, 3)\nw = noise(x * 0.12 + 7, y * 0.12, z * 0.12, 3)\nsmooth(0.17, 0.2, n + (0.62 - w) * 0.35)"
+      }
+     ]
+    },
+    {
+     "kind": "noise",
+     "name": "Faded",
+     "scale": 0.22,
+     "detail": 5,
+     "color": "#ffffff",
+     "color2": "#8c9188",
+     "blend": "multiply",
+     "opacity": 0.55,
+     "roughness": 0.46,
+     "roughness2": 0.66,
+     "height": 0,
+     "mask": {
+      "by": "relief",
+      "from": 0.4,
+      "to": 0.8
+     }
+    },
+    {
+     "kind": "noise",
+     "name": "Orange peel",
+     "scale": 0.006,
+     "detail": 3,
+     "color": "#ffffff",
+     "color2": "#b9b9b9",
+     "blend": "multiply",
+     "opacity": 0.3,
+     "height": 0.00008,
+     "mask": {
+      "by": "relief",
+      "from": 0.4,
+      "to": 0.8
+     }
+    },
+    {
+     "kind": "fill",
+     "name": "Sun and dust",
+     "color": "#a9ac98",
+     "roughness": 0.75,
+     "opacity": 0.28,
+     "height": 0,
+     "mask": {
+      "by": "facing",
+      "way": "up",
+      "within": 60
+     }
+    },
+    {
+     "kind": "rust",
+     "name": "Rust",
+     "scale": 0.014,
+     "amount": 0.8,
+     "pitted": 0.4,
+     "color": "#6b3f26",
+     "color2": "#3a241a",
+     "opacity": 0.85,
+     "height": 0,
+     "mask": [
+      {
+       "by": "relief",
+       "invert": true,
+       "from": 0.25,
+       "to": 0.6
+      },
+      {
+       "by": "noise",
+       "scale": 0.05,
+       "detail": 6,
+       "from": 0.5,
+       "to": 0.56,
+       "seed": 3
+      }
+     ]
+    },
+    {
+     "kind": "fill",
+     "name": "Rust runs",
+     "color": "#5c3520",
+     "roughness": 0.85,
+     "opacity": 0.4,
+     "height": 0,
+     "mask": {
+      "by": "formula",
+      "scale": 0.02,
+      "formula": "n = noise(x, y * 0.08, z, 4)\nw = noise(x * 0.2 + 3, y * 0.15, z * 0.2, 3)\nsmooth(0.62, 0.8, n) * smooth(0.5, 0.7, w) * (abs(ny) < 0.6)"
+     }
+    },
+    {
+     "kind": "fill",
+     "name": "Grime",
+     "color": "#1f1e18",
+     "roughness": 0.92,
+     "opacity": 0.8,
+     "height": 0,
+     "mask": {
+      "by": "hollows",
+      "width": 0.05,
+      "from": 0.15,
+      "to": 0.75,
+      "ragged": 0.5
+     }
+    },
+    {
+     "kind": "fill",
+     "name": "Splashes",
+     "color": "#3a3528",
+     "roughness": 0.95,
+     "opacity": 0.5,
+     "height": 0,
+     "mask": [
+      {
+       "by": "height",
+       "from": 0.32,
+       "to": 0,
+       "ragged": 0.7
+      },
+      {
+       "by": "noise",
+       "scale": 0.03,
+       "detail": 6,
+       "from": 0.4,
+       "to": 0.65,
+       "seed": 12
+      }
+     ]
+    },
+    {
+     "kind": "speckle",
+     "name": "Specks",
+     "scale": 0.016,
+     "amount": 0.3,
+     "width": 0.12,
+     "vary": 1,
+     "color": "#2a2a22",
+     "roughness": 0.8,
+     "height": 0,
+     "opacity": 0.7
+    },
+    {
+     "kind": "scratches",
+     "name": "Scuffs",
+     "scale": 0.1,
+     "amount": 0.16,
+     "width": 0.0009,
+     "color": "#79836f",
+     "roughness": 0.7,
+     "metalness": 0,
+     "height": 0,
+     "opacity": 0.6,
+     "seed": 8
+    },
+    {
+     "kind": "scratches",
+     "name": "Scratches",
+     "scale": 0.05,
+     "amount": 0.22,
+     "width": 0.0005,
+     "color": "#c9ccc8",
+     "roughness": 0.35,
+     "metalness": 1,
+     "height": -0.0001
+    }
+   ]
+  },
+  "Steel": {
+   "color": "#787b7f",
+   "metalness": 1,
+   "roughness": 0.45,
+   "layers": [
+    {
+     "kind": "noise",
+     "name": "Cast",
+     "scale": 0.05,
+     "detail": 6,
+     "color": "#8d9094",
+     "color2": "#7a7d81",
+     "contrast": 0.12,
+     "roughness": 0.36,
+     "roughness2": 0.46,
+     "metalness": 1,
+     "height": 0
+    },
+    {
+     "kind": "noise",
+     "name": "Grain",
+     "scale": 0.004,
+     "detail": 3,
+     "color": "#ffffff",
+     "color2": "#a5a5a5",
+     "blend": "multiply",
+     "opacity": 0.22,
+     "roughness": 0.36,
+     "roughness2": 0.5,
+     "height": 0.00005
+    },
+    {
+     "kind": "speckle",
+     "name": "Pits",
+     "scale": 0.011,
+     "amount": 0.35,
+     "width": 0.22,
+     "vary": 0.9,
+     "color": "#2b2926",
+     "roughness": 0.85,
+     "metalness": 0.5,
+     "height": -0.0003
+    },
+    {
+     "kind": "fill",
+     "name": "Grime",
+     "color": "#1d1b18",
+     "roughness": 0.85,
+     "metalness": 0.2,
+     "opacity": 0.6,
+     "height": 0,
+     "mask": {
+      "by": "hollows",
+      "from": 0.35,
+      "to": 0.9,
+      "ragged": 0.4
+     }
+    },
+    {
+     "kind": "scratches",
+     "name": "Old scratches",
+     "scale": 0.07,
+     "amount": 0.4,
+     "width": 0.0007,
+     "color": "#4e5054",
+     "roughness": 0.6,
+     "height": 0,
+     "opacity": 0.8,
+     "seed": 5
+    },
+    {
+     "kind": "scratches",
+     "name": "Bright scratches",
+     "scale": 0.045,
+     "amount": 0.3,
+     "width": 0.0004,
+     "color": "#dfe1e3",
+     "roughness": 0.25,
+     "metalness": 1,
+     "height": 0,
+     "opacity": 0.7
+    },
+    {
+     "kind": "fill",
+     "name": "Rubbed edges",
+     "color": "#c2c5c8",
+     "roughness": 0.3,
+     "metalness": 1,
+     "height": 0,
+     "opacity": 0.6,
+     "mask": [
+      {
+       "by": "edges",
+       "width": 0.01,
+       "from": 0.3,
+       "to": 1,
+       "ragged": 0.8
+      },
+      {
+       "by": "noise",
+       "scale": 0.02,
+       "detail": 5,
+       "from": 0.3,
+       "to": 0.65
+      }
+     ]
+    },
+    {
+     "kind": "rust",
+     "name": "Rust",
+     "scale": 0.012,
+     "amount": 0.3,
+     "opacity": 0.45,
+     "color": "#5e3a24",
+     "color2": "#38241a",
+     "height": 0,
+     "mask": [
+      {
+       "by": "hollows",
+       "from": 0.2,
+       "to": 0.6
+      },
+      {
+       "by": "noise",
+       "scale": 0.04,
+       "detail": 6,
+       "from": 0.55,
+       "to": 0.65,
+       "seed": 9
+      }
+     ]
+    }
+   ]
+  },
+  "Gunmetal": {
+   "color": "#55585d",
+   "metalness": 1,
+   "roughness": 0.42,
+   "layers": [
+    {
+     "kind": "noise",
+     "name": "Cast",
+     "scale": 0.05,
+     "detail": 6,
+     "color": "#5b5e63",
+     "color2": "#4a4c50",
+     "contrast": 0.12,
+     "roughness": 0.36,
+     "roughness2": 0.46,
+     "metalness": 1,
+     "height": 0
+    },
+    {
+     "kind": "noise",
+     "name": "Grain",
+     "scale": 0.004,
+     "detail": 3,
+     "color": "#ffffff",
+     "color2": "#a5a5a5",
+     "blend": "multiply",
+     "opacity": 0.22,
+     "roughness": 0.36,
+     "roughness2": 0.5,
+     "height": 0.00005
+    },
+    {
+     "kind": "speckle",
+     "name": "Pits",
+     "scale": 0.011,
+     "amount": 0.35,
+     "width": 0.22,
+     "vary": 0.9,
+     "color": "#2b2926",
+     "roughness": 0.85,
+     "metalness": 0.5,
+     "height": -0.0003
+    },
+    {
+     "kind": "fill",
+     "name": "Grime",
+     "color": "#1d1b18",
+     "roughness": 0.85,
+     "metalness": 0.2,
+     "opacity": 0.6,
+     "height": 0,
+     "mask": {
+      "by": "hollows",
+      "from": 0.35,
+      "to": 0.9,
+      "ragged": 0.4
+     }
+    },
+    {
+     "kind": "scratches",
+     "name": "Old scratches",
+     "scale": 0.07,
+     "amount": 0.4,
+     "width": 0.0007,
+     "color": "#4e5054",
+     "roughness": 0.6,
+     "height": 0,
+     "opacity": 0.8,
+     "seed": 5
+    },
+    {
+     "kind": "scratches",
+     "name": "Bright scratches",
+     "scale": 0.045,
+     "amount": 0.3,
+     "width": 0.0004,
+     "color": "#dfe1e3",
+     "roughness": 0.25,
+     "metalness": 1,
+     "height": 0,
+     "opacity": 0.7
+    },
+    {
+     "kind": "fill",
+     "name": "Rubbed edges",
+     "color": "#c2c5c8",
+     "roughness": 0.3,
+     "metalness": 1,
+     "height": 0,
+     "opacity": 0.7,
+     "mask": [
+      {
+       "by": "edges",
+       "width": 0.01,
+       "from": 0.3,
+       "to": 1,
+       "ragged": 0.8
+      },
+      {
+       "by": "noise",
+       "scale": 0.02,
+       "detail": 5,
+       "from": 0.3,
+       "to": 0.65
+      }
+     ]
+    },
+    {
+     "kind": "rust",
+     "name": "Rust",
+     "scale": 0.012,
+     "amount": 0.3,
+     "opacity": 0.45,
+     "color": "#5e3a24",
+     "color2": "#38241a",
+     "height": 0,
+     "mask": [
+      {
+       "by": "hollows",
+       "from": 0.2,
+       "to": 0.6
+      },
+      {
+       "by": "noise",
+       "scale": 0.04,
+       "detail": 6,
+       "from": 0.55,
+       "to": 0.65,
+       "seed": 9
+      }
+     ]
+    }
+   ]
+  },
+  "Rubber": {
+   "color": "#1b1b1c",
+   "roughness": 0.86,
+   "layers": [
+    {
+     "kind": "noise",
+     "name": "Dust",
+     "scale": 0.03,
+     "detail": 5,
+     "color": "#3b3a36",
+     "opacity": 0.4,
+     "height": 0
+    },
+    {
+     "kind": "fill",
+     "name": "Rubbed",
+     "color": "#4a4946",
+     "opacity": 0.6,
+     "height": 0,
+     "mask": {
+      "by": "edges",
+      "ragged": 0.6
+     }
+    }
+   ]
+  },
+  "Slats": {
+   "color": "#77797c",
+   "metalness": 1,
+   "roughness": 0.5,
+   "layers": [
+    {
+     "kind": "noise",
+     "scale": 0.02,
+     "detail": 5,
+     "color": "#8d8f92",
+     "color2": "#55575a",
+     "roughness": 0.4,
+     "roughness2": 0.65,
+     "height": 0
+    },
+    {
+     "kind": "rust",
+     "scale": 0.015,
+     "amount": 0.7,
+     "opacity": 0.9,
+     "color": "#6b3f26",
+     "color2": "#3a241a",
+     "mask": {
+      "by": "noise",
+      "scale": 0.03,
+      "detail": 6,
+      "from": 0.5,
+      "to": 0.6,
+      "seed": 2
+     }
+    },
+    {
+     "kind": "fill",
+     "color": "#15130f",
+     "opacity": 0.8,
+     "roughness": 0.9,
+     "mask": {
+      "by": "hollows"
+     }
+    }
+   ]
+  },
+  "Floor": {
+   "color": "#4b4c4d",
+   "roughness": 0.62,
+   "tile": 3,
+   "size": 1024,
+   "layers": [
+    {
+     "kind": "noise",
+     "scale": 0.5,
+     "detail": 7,
+     "color": "#515253",
+     "color2": "#48494a",
+     "contrast": 0.1,
+     "roughness": 0.5,
+     "roughness2": 0.68,
+     "height": 0
+    },
+    {
+     "kind": "noise",
+     "scale": 0.02,
+     "detail": 4,
+     "color": "#ffffff",
+     "color2": "#a0a0a0",
+     "blend": "multiply",
+     "opacity": 0.4,
+     "height": 0.0002
+    },
+    {
+     "kind": "scratches",
+     "scale": 0.3,
+     "amount": 0.2,
+     "width": 0.0015,
+     "color": "#6b6c6d",
+     "height": 0,
+     "opacity": 0.6
+    }
+   ]
+  },
+  "Dark glass": {
+   "color": "#0b0c0c",
+   "roughness": 0.15,
+   "clearcoat": 1
+  },
+  "Lit": {
+   "color": "#d8ff4a",
+   "emissive": "#c8ff2e",
+   "emissiveIntensity": 6
+  },
+  "Label": {
+   "color": "#b9b29a",
+   "roughness": 0.7
+  }
+ },
+ "objects": [
+  {
+   "name": "Crate high",
+   "high": true,
+   "children": [
+    {
+     "name": "Tub",
+     "shape": "box",
+     "size": [
+      1,
+      0.58,
+      0.64
+     ],
+     "position": [
+      0,
+      0.35,
+      0
+     ],
+     "material": "Crate paint",
+     "modifiers": [
+      {
+       "kind": "bevel",
+       "select": {
+        "sharp": 30
+       },
+       "width": 0.028,
+       "steps": 8
+      },
+      {
+       "kind": "knife",
+       "at": [
+        0,
+        0.145,
+        0
+       ],
+       "way": "up",
+       "keep": "behind"
+      },
+      {
+       "kind": "inset",
+       "select": {
+        "any": [
+         {
+          "near": [
+           0,
+           -0.1,
+           0.32
+          ]
+         },
+         {
+          "near": [
+           0,
+           -0.1,
+           -0.32
+          ]
+         }
+        ]
+       },
+       "each": true,
+       "by": 0.042
+      },
+      {
+       "kind": "extrude",
+       "select": {
+        "tag": "new"
+       },
+       "by": -0.012,
+       "size": 0.985
+      },
+      {
+       "kind": "bevel",
+       "select": {
+        "sharp": 35
+       },
+       "width": 0.0035,
+       "steps": 3
+      },
+      {
+       "kind": "boolean",
+       "with": "Tub cutters"
+      },
+      {
+       "kind": "sculpt",
+       "strokes": [
+        {
+         "brush": "draw",
+         "at": [
+          0.055,
+          0.11200000000000004,
+          0.32
+         ],
+         "radius": 0.03,
+         "height": -0.003,
+         "detail": 0.004
+        },
+        {
+         "brush": "draw",
+         "at": [
+          0.055,
+          0.11200000000000004,
+          0.32
+         ],
+         "radius": 0.012,
+         "height": -0.0065,
+         "detail": 0.0018
+        },
+        {
+         "brush": "draw",
+         "at": [
+          0.018,
+          0.04200000000000004,
+          0.308
+         ],
+         "radius": 0.03,
+         "height": -0.003,
+         "detail": 0.004
+        },
+        {
+         "brush": "draw",
+         "at": [
+          0.018,
+          0.04200000000000004,
+          0.308
+         ],
+         "radius": 0.012,
+         "height": -0.0065,
+         "detail": 0.0018
+        },
+        {
+         "brush": "draw",
+         "at": [
+          0.372,
+          -0.12799999999999997,
+          0.308
+         ],
+         "radius": 0.03,
+         "height": -0.003,
+         "detail": 0.004
+        },
+        {
+         "brush": "draw",
+         "at": [
+          0.372,
+          -0.12799999999999997,
+          0.308
+         ],
+         "radius": 0.012,
+         "height": -0.0065,
+         "detail": 0.0018
+        },
+        {
+         "brush": "draw",
+         "at": [
+          -0.36,
+          0.03500000000000003,
+          0.308
+         ],
+         "radius": 0.03,
+         "height": -0.003,
+         "detail": 0.004
+        },
+        {
+         "brush": "draw",
+         "at": [
+          -0.36,
+          0.03500000000000003,
+          0.308
+         ],
+         "radius": 0.012,
+         "height": -0.0065,
+         "detail": 0.0018
+        },
+        {
+         "brush": "draw",
+         "at": [
+          -0.2,
+          -0.16,
+          0.31
+         ],
+         "radius": 0.07,
+         "height": -0.004,
+         "detail": 0.008
+        },
+        {
+         "brush": "draw",
+         "at": [
+          0.499,
+          -0.17,
+          -0.1
+         ],
+         "radius": 0.05,
+         "height": -0.006,
+         "detail": 0.006
+        }
+       ]
+      }
+     ],
+     "paint": {
+      "size": 2048,
+      "layers": [
+       {
+        "kind": "noise",
+        "name": "Struck 2",
+        "scale": 0.015,
+        "detail": 5,
+        "color": "#9fa1a3",
+        "color2": "#5f6062",
+        "roughness": 0.3,
+        "roughness2": 0.55,
+        "metalness": 1,
+        "height": -0.0003,
+        "mask": [
+         {
+          "by": "near",
+          "points": [
+           [
+            0.055,
+            0.11200000000000004,
+            0.32
+           ]
+          ],
+          "radius": 0.032,
+          "soft": 0.75
+         },
+         {
+          "by": "formula",
+          "scale": 0.016,
+          "formula": "smooth(0.4, 0.46, noise(x + 2, y, z, 6))"
+         }
+        ]
+       },
+       {
+        "kind": "noise",
+        "name": "Struck 5",
+        "scale": 0.015,
+        "detail": 5,
+        "color": "#9fa1a3",
+        "color2": "#5f6062",
+        "roughness": 0.3,
+        "roughness2": 0.55,
+        "metalness": 1,
+        "height": -0.0003,
+        "mask": [
+         {
+          "by": "near",
+          "points": [
+           [
+            0.018,
+            0.04200000000000004,
+            0.308
+           ]
+          ],
+          "radius": 0.032,
+          "soft": 0.75
+         },
+         {
+          "by": "formula",
+          "scale": 0.016,
+          "formula": "smooth(0.4, 0.46, noise(x + 5, y, z, 6))"
+         }
+        ]
+       },
+       {
+        "kind": "noise",
+        "name": "Struck 8",
+        "scale": 0.015,
+        "detail": 5,
+        "color": "#9fa1a3",
+        "color2": "#5f6062",
+        "roughness": 0.3,
+        "roughness2": 0.55,
+        "metalness": 1,
+        "height": -0.0003,
+        "mask": [
+         {
+          "by": "near",
+          "points": [
+           [
+            0.372,
+            -0.12799999999999997,
+            0.308
+           ]
+          ],
+          "radius": 0.032,
+          "soft": 0.75
+         },
+         {
+          "by": "formula",
+          "scale": 0.016,
+          "formula": "smooth(0.4, 0.46, noise(x + 8, y, z, 6))"
+         }
+        ]
+       },
+       {
+        "kind": "noise",
+        "name": "Struck 11",
+        "scale": 0.015,
+        "detail": 5,
+        "color": "#9fa1a3",
+        "color2": "#5f6062",
+        "roughness": 0.3,
+        "roughness2": 0.55,
+        "metalness": 1,
+        "height": -0.0003,
+        "mask": [
+         {
+          "by": "near",
+          "points": [
+           [
+            -0.36,
+            0.03500000000000003,
+            0.308
+           ]
+          ],
+          "radius": 0.032,
+          "soft": 0.75
+         },
+         {
+          "by": "formula",
+          "scale": 0.016,
+          "formula": "smooth(0.4, 0.46, noise(x + 11, y, z, 6))"
+         }
+        ]
+       },
+       {
+        "kind": "fill",
+        "color": "#0d0c0b",
+        "roughness": 0.95,
+        "metalness": 0,
+        "height": 0,
+        "opacity": 0.95,
+        "mask": {
+         "by": "near",
+         "at": [
+          0.055,
+          0.11200000000000004,
+          0.316
+         ],
+         "radius": 0.0085,
+         "soft": 0.6
+        }
+       },
+       {
+        "kind": "fill",
+        "color": "#0d0c0b",
+        "roughness": 0.95,
+        "metalness": 0,
+        "height": 0,
+        "opacity": 0.95,
+        "mask": {
+         "by": "near",
+         "at": [
+          0.018,
+          0.04200000000000004,
+          0.304
+         ],
+         "radius": 0.0085,
+         "soft": 0.6
+        }
+       },
+       {
+        "kind": "fill",
+        "color": "#0d0c0b",
+        "roughness": 0.95,
+        "metalness": 0,
+        "height": 0,
+        "opacity": 0.95,
+        "mask": {
+         "by": "near",
+         "at": [
+          0.372,
+          -0.12799999999999997,
+          0.304
+         ],
+         "radius": 0.0085,
+         "soft": 0.6
+        }
+       },
+       {
+        "kind": "fill",
+        "color": "#0d0c0b",
+        "roughness": 0.95,
+        "metalness": 0,
+        "height": 0,
+        "opacity": 0.95,
+        "mask": {
+         "by": "near",
+         "at": [
+          -0.36,
+          0.03500000000000003,
+          0.304
+         ],
+         "radius": 0.0085,
+         "soft": 0.6
+        }
+       },
+       {
+        "kind": "text",
+        "name": "Stencil",
+        "text": "MEDICAL SUPPLY",
+        "at": [
+         -0.01,
+         -0.176,
+         0.308
+        ],
+        "size": 0.0405,
+        "weight": 0.72,
+        "facing": "front",
+        "color": "#c9c3ad",
+        "roughness": 0.6,
+        "metalness": 0,
+        "height": 0.0001,
+        "mask": [
+         {
+          "by": "noise",
+          "scale": 0.02,
+          "detail": 6,
+          "from": 0.3,
+          "to": 0.36
+         },
+         {
+          "by": "formula",
+          "scale": 0.0025,
+          "formula": "smooth(0.2, 0.32, noise(x, y, z, 3))"
+         }
+        ]
+       },
+       {
+        "kind": "text",
+        "name": "Number",
+        "text": "KX-7",
+        "at": [
+         0.108,
+         -0.072,
+         0.308
+        ],
+        "size": 0.066,
+        "weight": 0.78,
+        "facing": "front",
+        "color": "#b5b09b",
+        "roughness": 0.6,
+        "metalness": 0,
+        "height": 0.0008,
+        "mask": [
+         {
+          "by": "noise",
+          "scale": 0.03,
+          "detail": 6,
+          "from": 0.3,
+          "to": 0.4,
+          "seed": 6
+         },
+         {
+          "by": "formula",
+          "scale": 0.003,
+          "formula": "smooth(0.2, 0.34, noise(x + 5, y, z, 3))"
+         }
+        ]
+       },
+       {
+        "kind": "text",
+        "name": "Side print",
+        "text": "OPEN\nVALVE FIRST",
+        "at": [
+         0.5,
+         0.085,
+         0.215
+        ],
+        "size": 0.007,
+        "weight": 0.6,
+        "facing": "right",
+        "color": "#b5b09b",
+        "metalness": 0,
+        "height": 0
+       },
+       {
+        "kind": "text",
+        "name": "Side number",
+        "text": "UNIT 04 / BAY C",
+        "at": [
+         0.5,
+         -0.225,
+         0.02
+        ],
+        "size": 0.015,
+        "weight": 0.6,
+        "facing": "right",
+        "color": "#b5b09b",
+        "metalness": 0,
+        "height": 0,
+        "mirror": "x",
+        "mask": {
+         "by": "noise",
+         "scale": 0.02,
+         "detail": 6,
+         "from": 0.32,
+         "to": 0.4,
+         "seed": 1
+        }
+       }
+      ]
+     }
+    },
+    {
+     "name": "Lid",
+     "shape": "box",
+     "size": [
+      1,
+      0.58,
+      0.64
+     ],
+     "position": [
+      0,
+      0.35,
+      0
+     ],
+     "material": "Crate paint",
+     "modifiers": [
+      {
+       "kind": "bevel",
+       "select": {
+        "sharp": 30
+       },
+       "width": 0.028,
+       "steps": 8
+      },
+      {
+       "kind": "knife",
+       "at": [
+        0,
+        0.156,
+        0
+       ],
+       "way": "up",
+       "keep": "ahead"
+      },
+      {
+       "kind": "inset",
+       "select": {
+        "near": [
+         0,
+         0.29,
+         0
+        ]
+       },
+       "by": 0.05
+      },
+      {
+       "kind": "extrude",
+       "select": {
+        "tag": "new"
+       },
+       "by": -0.007,
+       "size": 0.985
+      },
+      {
+       "kind": "bevel",
+       "select": {
+        "sharp": 35
+       },
+       "width": 0.003,
+       "steps": 3
+      },
+      {
+       "kind": "boolean",
+       "with": "Lid grooves"
+      },
+      {
+       "kind": "sculpt",
+       "strokes": [
+        {
+         "brush": "draw",
+         "at": [
+          0.162,
+          0.275,
+          0.312
+         ],
+         "radius": 0.045,
+         "height": -0.009,
+         "detail": 0.005
+        },
+        {
+         "brush": "draw",
+         "at": [
+          0.165,
+          0.262,
+          0.318
+         ],
+         "radius": 0.014,
+         "height": -0.005,
+         "detail": 0.002
+        },
+        {
+         "brush": "draw",
+         "at": [
+          -0.3,
+          0.285,
+          0.3
+         ],
+         "radius": 0.04,
+         "height": -0.005,
+         "detail": 0.005
+        },
+        {
+         "brush": "draw",
+         "at": [
+          -0.05,
+          0.283,
+          0.06
+         ],
+         "radius": 0.012,
+         "height": -0.004,
+         "detail": 0.002
+        },
+        {
+         "brush": "draw",
+         "at": [
+          0.42,
+          0.28,
+          0.1
+         ],
+         "radius": 0.03,
+         "height": -0.006,
+         "detail": 0.004
+        },
+        {
+         "brush": "draw",
+         "at": [
+          0.1,
+          0.283,
+          -0.12
+         ],
+         "radius": 0.09,
+         "height": -0.005,
+         "detail": 0.01
+        }
+       ]
+      }
+     ],
+     "paint": {
+      "size": 2048,
+      "layers": [
+       {
+        "kind": "stripes",
+        "name": "Hazard",
+        "scale": 0.058,
+        "color": "#c9971f",
+        "color2": "#1b1b1a",
+        "roughness": 0.5,
+        "metalness": 0,
+        "turn": 45,
+        "height": 0.0001,
+        "mask": [
+         {
+          "by": "formula",
+          "formula": "smooth(0.0004, -0.0004, abs(y - 0.224) - 0.03) * (nz > 0.8)"
+         },
+         {
+          "by": "noise",
+          "scale": 0.05,
+          "detail": 6,
+          "from": 0.3,
+          "to": 0.325,
+          "seed": 3
+         },
+         {
+          "by": "formula",
+          "scale": 0.005,
+          "formula": "smooth(0.2, 0.26, noise(x, y, z, 3))"
+         }
+        ]
+       },
+       {
+        "kind": "noise",
+        "name": "Dirt on stripes",
+        "scale": 0.03,
+        "detail": 6,
+        "color": "#ffffff",
+        "color2": "#7a7263",
+        "blend": "multiply",
+        "opacity": 0.55,
+        "height": 0,
+        "mask": {
+         "by": "formula",
+         "formula": "smooth(0.0004, -0.0004, abs(y - 0.224) - 0.03) * (nz > 0.8)"
+        }
+       },
+       {
+        "kind": "noise",
+        "name": "Struck 31",
+        "scale": 0.015,
+        "detail": 5,
+        "color": "#9fa1a3",
+        "color2": "#5f6062",
+        "roughness": 0.3,
+        "roughness2": 0.55,
+        "metalness": 1,
+        "height": -0.0003,
+        "mask": [
+         {
+          "by": "near",
+          "points": [
+           [
+            0.12,
+            0.28,
+            0.315
+           ],
+           [
+            0.2,
+            0.28,
+            0.315
+           ]
+          ],
+          "radius": 0.045,
+          "soft": 0.75
+         },
+         {
+          "by": "formula",
+          "scale": 0.016,
+          "formula": "smooth(0.4, 0.46, noise(x + 31, y, z, 6))"
+         }
+        ]
+       },
+       {
+        "kind": "noise",
+        "name": "Struck 37",
+        "scale": 0.015,
+        "detail": 5,
+        "color": "#9fa1a3",
+        "color2": "#5f6062",
+        "roughness": 0.3,
+        "roughness2": 0.55,
+        "metalness": 1,
+        "height": -0.0003,
+        "mask": [
+         {
+          "by": "near",
+          "points": [
+           [
+            -0.05,
+            0.283,
+            0.06
+           ]
+          ],
+          "radius": 0.02,
+          "soft": 0.75
+         },
+         {
+          "by": "formula",
+          "scale": 0.016,
+          "formula": "smooth(0.4, 0.46, noise(x + 37, y, z, 6))"
+         }
+        ]
+       },
+       {
+        "kind": "noise",
+        "name": "Struck 41",
+        "scale": 0.015,
+        "detail": 5,
+        "color": "#9fa1a3",
+        "color2": "#5f6062",
+        "roughness": 0.3,
+        "roughness2": 0.55,
+        "metalness": 1,
+        "height": -0.0003,
+        "mask": [
+         {
+          "by": "near",
+          "points": [
+           [
+            -0.34,
+            0.284,
+            0.31
+           ],
+           [
+            -0.25,
+            0.284,
+            0.31
+           ]
+          ],
+          "radius": 0.03,
+          "soft": 0.75
+         },
+         {
+          "by": "formula",
+          "scale": 0.016,
+          "formula": "smooth(0.4, 0.46, noise(x + 41, y, z, 6))"
+         }
+        ]
+       },
+       {
+        "kind": "fill",
+        "color": "#0d0c0b",
+        "roughness": 0.95,
+        "metalness": 0,
+        "height": 0,
+        "opacity": 0.95,
+        "mask": {
+         "by": "near",
+         "at": [
+          0.166,
+          0.258,
+          0.314
+         ],
+         "radius": 0.0085,
+         "soft": 0.6
+        }
+       },
+       {
+        "kind": "scratches",
+        "name": "Dragged over",
+        "scale": 0.16,
+        "amount": 0.25,
+        "width": 0.0008,
+        "spread": 0.25,
+        "color": "#c4c7c2",
+        "metalness": 1,
+        "roughness": 0.35,
+        "height": -0.0001,
+        "mask": {
+         "by": "facing",
+         "way": "up",
+         "within": 30
+        }
+       }
+      ]
+     }
+    },
+    {
+     "name": "Gasket",
+     "shape": "box",
+     "size": [
+      0.986,
+      0.03,
+      0.626
+     ],
+     "position": [
+      0,
+      0.5,
+      0
+     ],
+     "bevel": 0.012,
+     "bevelSteps": 3,
+     "material": "Rubber"
+    },
+    {
+     "name": "Gasket lip",
+     "shape": "box",
+     "size": [
+      0.996,
+      0.0035,
+      0.636
+     ],
+     "position": [
+      0,
+      0.5,
+      0
+     ],
+     "bevel": 0.0015,
+     "bevelSteps": 3,
+     "material": "Gunmetal"
+    },
+    {
+     "name": "Guards",
+     "position": [
+      0,
+      0.35,
+      0
+     ],
+     "material": "Steel",
+     "children": [
+      {
+       "name": "Corner guards",
+       "shape": "box",
+       "size": [
+        0.156,
+        0.156,
+        0.156
+       ],
+       "position": [
+        0.437,
+        0.228,
+        0.257
+       ],
+       "bevel": 0.014,
+       "bevelSteps": 5,
+       "mirror": [
+        "x",
+        "y",
+        "z"
+       ]
+      },
+      {
+       "name": "Guard bolt front",
+       "position": [
+        0.437,
+        0.228,
+        0.335
+       ],
+       "rotation": [
+        90,
+        0,
+        0
+       ],
+       "children": [
+        {
+         "name": "Guard bolt front washer",
+         "shape": "cylinder",
+         "radius": 0.0265,
+         "height": 0.004,
+         "bevel": 0.0012,
+         "position": [
+          0,
+          0.002,
+          0
+         ]
+        },
+        {
+         "name": "Guard bolt front hex",
+         "shape": "cylinder",
+         "radius": 0.0225,
+         "height": 0.013,
+         "sides": 6,
+         "bevel": 0.002,
+         "position": [
+          0,
+          0.0095,
+          0
+         ]
+        },
+        {
+         "name": "Guard bolt front end",
+         "shape": "cylinder",
+         "radius": 0.0125,
+         "height": 0.006,
+         "bevel": 0.0018,
+         "position": [
+          0,
+          0.018,
+          0
+         ]
+        }
+       ],
+       "material": "Steel",
+       "mirror": [
+        "x",
+        "y",
+        "z"
+       ]
+      },
+      {
+       "name": "Guard rivets front",
+       "mirror": [
+        "x",
+        "y",
+        "z"
+       ],
+       "children": [
+        {
+         "name": "Guard rivet front 1",
+         "shape": "lathe",
+         "profile": [
+          [
+           0,
+           0
+          ],
+          [
+           0.0098,
+           0
+          ],
+          [
+           0.0098,
+           0.0014
+          ],
+          [
+           0.0082,
+           0.0022
+          ],
+          [
+           0.0074,
+           0.0052
+          ],
+          [
+           0.0048,
+           0.0072
+          ],
+          [
+           0,
+           0.0078
+          ]
+         ],
+         "sides": 20,
+         "position": [
+          0.383,
+          0.174,
+          0.335
+         ],
+         "rotation": [
+          90,
+          0,
+          0
+         ],
+         "scale": 1,
+         "material": "Steel"
+        },
+        {
+         "name": "Guard rivet front 2",
+         "shape": "lathe",
+         "profile": [
+          [
+           0,
+           0
+          ],
+          [
+           0.0098,
+           0
+          ],
+          [
+           0.0098,
+           0.0014
+          ],
+          [
+           0.0082,
+           0.0022
+          ],
+          [
+           0.0074,
+           0.0052
+          ],
+          [
+           0.0048,
+           0.0072
+          ],
+          [
+           0,
+           0.0078
+          ]
+         ],
+         "sides": 20,
+         "position": [
+          0.383,
+          0.282,
+          0.335
+         ],
+         "rotation": [
+          90,
+          0,
+          0
+         ],
+         "scale": 1,
+         "material": "Steel"
+        },
+        {
+         "name": "Guard rivet front 3",
+         "shape": "lathe",
+         "profile": [
+          [
+           0,
+           0
+          ],
+          [
+           0.0098,
+           0
+          ],
+          [
+           0.0098,
+           0.0014
+          ],
+          [
+           0.0082,
+           0.0022
+          ],
+          [
+           0.0074,
+           0.0052
+          ],
+          [
+           0.0048,
+           0.0072
+          ],
+          [
+           0,
+           0.0078
+          ]
+         ],
+         "sides": 20,
+         "position": [
+          0.491,
+          0.174,
+          0.335
+         ],
+         "rotation": [
+          90,
+          0,
+          0
+         ],
+         "scale": 1,
+         "material": "Steel"
+        },
+        {
+         "name": "Guard rivet front 4",
+         "shape": "lathe",
+         "profile": [
+          [
+           0,
+           0
+          ],
+          [
+           0.0098,
+           0
+          ],
+          [
+           0.0098,
+           0.0014
+          ],
+          [
+           0.0082,
+           0.0022
+          ],
+          [
+           0.0074,
+           0.0052
+          ],
+          [
+           0.0048,
+           0.0072
+          ],
+          [
+           0,
+           0.0078
+          ]
+         ],
+         "sides": 20,
+         "position": [
+          0.491,
+          0.282,
+          0.335
+         ],
+         "rotation": [
+          90,
+          0,
+          0
+         ],
+         "scale": 1,
+         "material": "Steel"
+        }
+       ]
+      },
+      {
+       "name": "Guard bolt side",
+       "position": [
+        0.515,
+        0.228,
+        0.257
+       ],
+       "rotation": [
+        0,
+        0,
+        -90
+       ],
+       "children": [
+        {
+         "name": "Guard bolt side washer",
+         "shape": "cylinder",
+         "radius": 0.0265,
+         "height": 0.004,
+         "bevel": 0.0012,
+         "position": [
+          0,
+          0.002,
+          0
+         ]
+        },
+        {
+         "name": "Guard bolt side hex",
+         "shape": "cylinder",
+         "radius": 0.0225,
+         "height": 0.013,
+         "sides": 6,
+         "bevel": 0.002,
+         "position": [
+          0,
+          0.0095,
+          0
+         ]
+        },
+        {
+         "name": "Guard bolt side end",
+         "shape": "cylinder",
+         "radius": 0.0125,
+         "height": 0.006,
+         "bevel": 0.0018,
+         "position": [
+          0,
+          0.018,
+          0
+         ]
+        }
+       ],
+       "material": "Steel",
+       "mirror": [
+        "x",
+        "y",
+        "z"
+       ]
+      },
+      {
+       "name": "Guard rivets side",
+       "mirror": [
+        "x",
+        "y",
+        "z"
+       ],
+       "children": [
+        {
+         "name": "Guard rivet side 1",
+         "shape": "lathe",
+         "profile": [
+          [
+           0,
+           0
+          ],
+          [
+           0.0098,
+           0
+          ],
+          [
+           0.0098,
+           0.0014
+          ],
+          [
+           0.0082,
+           0.0022
+          ],
+          [
+           0.0074,
+           0.0052
+          ],
+          [
+           0.0048,
+           0.0072
+          ],
+          [
+           0,
+           0.0078
+          ]
+         ],
+         "sides": 20,
+         "position": [
+          0.515,
+          0.174,
+          0.203
+         ],
+         "rotation": [
+          0,
+          0,
+          -90
+         ],
+         "scale": 1,
+         "material": "Steel"
+        },
+        {
+         "name": "Guard rivet side 2",
+         "shape": "lathe",
+         "profile": [
+          [
+           0,
+           0
+          ],
+          [
+           0.0098,
+           0
+          ],
+          [
+           0.0098,
+           0.0014
+          ],
+          [
+           0.0082,
+           0.0022
+          ],
+          [
+           0.0074,
+           0.0052
+          ],
+          [
+           0.0048,
+           0.0072
+          ],
+          [
+           0,
+           0.0078
+          ]
+         ],
+         "sides": 20,
+         "position": [
+          0.515,
+          0.174,
+          0.311
+         ],
+         "rotation": [
+          0,
+          0,
+          -90
+         ],
+         "scale": 1,
+         "material": "Steel"
+        },
+        {
+         "name": "Guard rivet side 3",
+         "shape": "lathe",
+         "profile": [
+          [
+           0,
+           0
+          ],
+          [
+           0.0098,
+           0
+          ],
+          [
+           0.0098,
+           0.0014
+          ],
+          [
+           0.0082,
+           0.0022
+          ],
+          [
+           0.0074,
+           0.0052
+          ],
+          [
+           0.0048,
+           0.0072
+          ],
+          [
+           0,
+           0.0078
+          ]
+         ],
+         "sides": 20,
+         "position": [
+          0.515,
+          0.282,
+          0.203
+         ],
+         "rotation": [
+          0,
+          0,
+          -90
+         ],
+         "scale": 1,
+         "material": "Steel"
+        },
+        {
+         "name": "Guard rivet side 4",
+         "shape": "lathe",
+         "profile": [
+          [
+           0,
+           0
+          ],
+          [
+           0.0098,
+           0
+          ],
+          [
+           0.0098,
+           0.0014
+          ],
+          [
+           0.0082,
+           0.0022
+          ],
+          [
+           0.0074,
+           0.0052
+          ],
+          [
+           0.0048,
+           0.0072
+          ],
+          [
+           0,
+           0.0078
+          ]
+         ],
+         "sides": 20,
+         "position": [
+          0.515,
+          0.282,
+          0.311
+         ],
+         "rotation": [
+          0,
+          0,
+          -90
+         ],
+         "scale": 1,
+         "material": "Steel"
+        }
+       ]
+      },
+      {
+       "name": "Guard bolt top",
+       "position": [
+        0.437,
+        0.306,
+        0.257
+       ],
+       "rotation": [
+        0,
+        0,
+        0
+       ],
+       "children": [
+        {
+         "name": "Guard bolt top washer",
+         "shape": "cylinder",
+         "radius": 0.0265,
+         "height": 0.004,
+         "bevel": 0.0012,
+         "position": [
+          0,
+          0.002,
+          0
+         ]
+        },
+        {
+         "name": "Guard bolt top hex",
+         "shape": "cylinder",
+         "radius": 0.0225,
+         "height": 0.013,
+         "sides": 6,
+         "bevel": 0.002,
+         "position": [
+          0,
+          0.0095,
+          0
+         ]
+        },
+        {
+         "name": "Guard bolt top end",
+         "shape": "cylinder",
+         "radius": 0.0125,
+         "height": 0.006,
+         "bevel": 0.0018,
+         "position": [
+          0,
+          0.018,
+          0
+         ]
+        }
+       ],
+       "material": "Steel",
+       "mirror": [
+        "x",
+        "y",
+        "z"
+       ]
+      },
+      {
+       "name": "Guard rivets top",
+       "mirror": [
+        "x",
+        "y",
+        "z"
+       ],
+       "children": [
+        {
+         "name": "Guard rivet top 1",
+         "shape": "lathe",
+         "profile": [
+          [
+           0,
+           0
+          ],
+          [
+           0.0098,
+           0
+          ],
+          [
+           0.0098,
+           0.0014
+          ],
+          [
+           0.0082,
+           0.0022
+          ],
+          [
+           0.0074,
+           0.0052
+          ],
+          [
+           0.0048,
+           0.0072
+          ],
+          [
+           0,
+           0.0078
+          ]
+         ],
+         "sides": 20,
+         "position": [
+          0.383,
+          0.306,
+          0.203
+         ],
+         "rotation": [
+          0,
+          0,
+          0
+         ],
+         "scale": 1,
+         "material": "Steel"
+        },
+        {
+         "name": "Guard rivet top 2",
+         "shape": "lathe",
+         "profile": [
+          [
+           0,
+           0
+          ],
+          [
+           0.0098,
+           0
+          ],
+          [
+           0.0098,
+           0.0014
+          ],
+          [
+           0.0082,
+           0.0022
+          ],
+          [
+           0.0074,
+           0.0052
+          ],
+          [
+           0.0048,
+           0.0072
+          ],
+          [
+           0,
+           0.0078
+          ]
+         ],
+         "sides": 20,
+         "position": [
+          0.383,
+          0.306,
+          0.311
+         ],
+         "rotation": [
+          0,
+          0,
+          0
+         ],
+         "scale": 1,
+         "material": "Steel"
+        },
+        {
+         "name": "Guard rivet top 3",
+         "shape": "lathe",
+         "profile": [
+          [
+           0,
+           0
+          ],
+          [
+           0.0098,
+           0
+          ],
+          [
+           0.0098,
+           0.0014
+          ],
+          [
+           0.0082,
+           0.0022
+          ],
+          [
+           0.0074,
+           0.0052
+          ],
+          [
+           0.0048,
+           0.0072
+          ],
+          [
+           0,
+           0.0078
+          ]
+         ],
+         "sides": 20,
+         "position": [
+          0.491,
+          0.306,
+          0.203
+         ],
+         "rotation": [
+          0,
+          0,
+          0
+         ],
+         "scale": 1,
+         "material": "Steel"
+        },
+        {
+         "name": "Guard rivet top 4",
+         "shape": "lathe",
+         "profile": [
+          [
+           0,
+           0
+          ],
+          [
+           0.0098,
+           0
+          ],
+          [
+           0.0098,
+           0.0014
+          ],
+          [
+           0.0082,
+           0.0022
+          ],
+          [
+           0.0074,
+           0.0052
+          ],
+          [
+           0.0048,
+           0.0072
+          ],
+          [
+           0,
+           0.0078
+          ]
+         ],
+         "sides": 20,
+         "position": [
+          0.491,
+          0.306,
+          0.311
+         ],
+         "rotation": [
+          0,
+          0,
+          0
+         ],
+         "scale": 1,
+         "material": "Steel"
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Latch",
+     "position": [
+      0.243,
+      0.5,
+      0.319
+     ],
+     "mirror": "x",
+     "material": "Gunmetal",
+     "children": [
+      {
+       "name": "Latch base",
+       "shape": "box",
+       "size": [
+        0.12,
+        0.118,
+        0.012
+       ],
+       "position": [
+        0,
+        -0.068,
+        0.006
+       ],
+       "bevel": 0.003,
+       "bevelSteps": 3
+      },
+      {
+       "name": "Latch rails",
+       "shape": "box",
+       "size": [
+        0.024,
+        0.118,
+        0.028
+       ],
+       "position": [
+        0.048,
+        -0.068,
+        0.014
+       ],
+       "bevel": 0.0045,
+       "bevelSteps": 3,
+       "mirror": "x"
+      },
+      {
+       "name": "Latch foot",
+       "shape": "box",
+       "size": [
+        0.07,
+        0.016,
+        0.02
+       ],
+       "position": [
+        0,
+        -0.116,
+        0.01
+       ],
+       "bevel": 0.004,
+       "bevelSteps": 3
+      },
+      {
+       "name": "Strike plate",
+       "shape": "box",
+       "size": [
+        0.12,
+        0.062,
+        0.01
+       ],
+       "position": [
+        0,
+        0.038,
+        0.005
+       ],
+       "bevel": 0.003,
+       "bevelSteps": 3
+      },
+      {
+       "name": "Strike ears",
+       "shape": "box",
+       "size": [
+        0.028,
+        0.062,
+        0.026
+       ],
+       "position": [
+        0.046,
+        0.038,
+        0.013
+       ],
+       "bevel": 0.0045,
+       "bevelSteps": 3,
+       "mirror": "x"
+      },
+      {
+       "name": "Strike hook",
+       "shape": "box",
+       "size": [
+        0.056,
+        0.036,
+        0.024
+       ],
+       "position": [
+        0,
+        0.048,
+        0.015
+       ],
+       "bevel": 0.005,
+       "bevelSteps": 3
+      },
+      {
+       "name": "Hook lip",
+       "shape": "cylinder",
+       "radius": 0.0062,
+       "height": 0.056,
+       "bevel": 0.001,
+       "position": [
+        0,
+        0.029,
+        0.026
+       ],
+       "rotation": [
+        0,
+        0,
+        90
+       ]
+      },
+      {
+       "name": "Bail",
+       "shape": "tube",
+       "closed": true,
+       "smooth": false,
+       "radius": 0.0042,
+       "sides": 14,
+       "material": "Steel",
+       "points": [
+        [
+         -0.0295,
+         0.026,
+         0.031
+        ],
+        [
+         -0.0255,
+         0.0305,
+         0.031
+        ],
+        [
+         0.0255,
+         0.0305,
+         0.031
+        ],
+        [
+         0.0295,
+         0.026,
+         0.031
+        ],
+        [
+         0.0295,
+         -0.026,
+         0.034
+        ],
+        [
+         0.0255,
+         -0.0305,
+         0.034
+        ],
+        [
+         -0.0255,
+         -0.0305,
+         0.034
+        ],
+        [
+         -0.0295,
+         -0.026,
+         0.034
+        ]
+       ]
+      },
+      {
+       "name": "Lever",
+       "join": "subtract",
+       "children": [
+        {
+         "name": "Lever plate",
+         "shape": "box",
+         "size": [
+          0.066,
+          0.066,
+          0.02
+         ],
+         "position": [
+          0,
+          -0.062,
+          0.03
+         ],
+         "bevel": 0.006,
+         "bevelSteps": 4
+        },
+        {
+         "name": "Lever grips",
+         "shape": "box",
+         "size": [
+          0.036,
+          0.0034,
+          0.008
+         ],
+         "position": [
+          0,
+          -0.052,
+          0.041
+         ],
+         "bevel": 0.001,
+         "bevelSteps": 3,
+         "repeat": {
+          "count": 5,
+          "offset": [
+           0,
+           -0.0062,
+           0
+          ]
+         }
+        }
+       ]
+      },
+      {
+       "name": "Lever pin",
+       "shape": "cylinder",
+       "radius": 0.0052,
+       "height": 0.078,
+       "bevel": 0.001,
+       "position": [
+        0,
+        -0.031,
+        0.027
+       ],
+       "rotation": [
+        0,
+        0,
+        90
+       ],
+       "material": "Steel"
+      },
+      {
+       "name": "Latch screw",
+       "join": "subtract",
+       "material": "Gunmetal",
+       "position": [
+        0.046,
+        0.05,
+        0.026
+       ],
+       "rotation": [
+        90,
+        0,
+        0
+       ],
+       "mirror": "x",
+       "scale": 0.8,
+       "children": [
+        {
+         "name": "Latch screw head",
+         "shape": "lathe",
+         "profile": [
+          [
+           0,
+           0
+          ],
+          [
+           0.0095,
+           0
+          ],
+          [
+           0.0095,
+           0.0012
+          ],
+          [
+           0.0072,
+           0.0016
+          ],
+          [
+           0.0072,
+           0.0056
+          ],
+          [
+           0.0062,
+           0.0068
+          ],
+          [
+           0,
+           0.0068
+          ]
+         ],
+         "sides": 24
+        },
+        {
+         "name": "Latch screw socket",
+         "shape": "cylinder",
+         "radius": 0.0034,
+         "height": 0.008,
+         "sides": 6,
+         "position": [
+          0,
+          0.0072,
+          0
+         ]
+        }
+       ]
+      },
+      {
+       "name": "Latch base screw",
+       "join": "subtract",
+       "material": "Gunmetal",
+       "position": [
+        0.048,
+        -0.114,
+        0.028
+       ],
+       "rotation": [
+        90,
+        0,
+        0
+       ],
+       "mirror": "x",
+       "scale": 0.8,
+       "children": [
+        {
+         "name": "Latch base screw head",
+         "shape": "lathe",
+         "profile": [
+          [
+           0,
+           0
+          ],
+          [
+           0.0095,
+           0
+          ],
+          [
+           0.0095,
+           0.0012
+          ],
+          [
+           0.0072,
+           0.0016
+          ],
+          [
+           0.0072,
+           0.0056
+          ],
+          [
+           0.0062,
+           0.0068
+          ],
+          [
+           0,
+           0.0068
+          ]
+         ],
+         "sides": 24
+        },
+        {
+         "name": "Latch base screw socket",
+         "shape": "cylinder",
+         "radius": 0.0034,
+         "height": 0.008,
+         "sides": 6,
+         "position": [
+          0,
+          0.0072,
+          0
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Lamp",
+     "position": [
+      0.362,
+      0.466,
+      0.3125
+     ],
+     "mirror": "x",
+     "children": [
+      {
+       "name": "Lamp rim",
+       "join": "subtract",
+       "material": "Gunmetal",
+       "children": [
+        {
+         "name": "Rim plate",
+         "shape": "box",
+         "size": [
+          0.074,
+          0.026,
+          0.017
+         ],
+         "position": [
+          0,
+          0,
+          0.0005
+         ],
+         "bevel": 0.008,
+         "bevelSteps": 3
+        },
+        {
+         "name": "Rim hole",
+         "shape": "box",
+         "size": [
+          0.061,
+          0.0145,
+          0.03
+         ],
+         "position": [
+          0,
+          0,
+          0.004
+         ],
+         "bevel": 0.007,
+         "bevelSteps": 3
+        }
+       ]
+      },
+      {
+       "name": "Lamp glass",
+       "shape": "box",
+       "size": [
+        0.063,
+        0.017,
+        0.004
+       ],
+       "position": [
+        0,
+        0,
+        0.0035
+       ],
+       "bevel": 0.001,
+       "bevelSteps": 3,
+       "material": "Dark glass",
+       "paint": {
+        "size": 512,
+        "layers": [
+         {
+          "kind": "text",
+          "text": "SEALED  4.1 C",
+          "at": [
+           0.006,
+           0,
+           0.002
+          ],
+          "size": 0.0052,
+          "weight": 0.4,
+          "facing": "front",
+          "color": "#8b9270",
+          "height": 0,
+          "glow": "#4c5a1c"
+         }
+        ]
+       }
+      },
+      {
+       "name": "Lamp dot",
+       "shape": "sphere",
+       "radius": 0.0042,
+       "position": [
+        -0.0225,
+        0,
+        0.0055
+       ],
+       "material": "Lit"
+      }
+     ]
+    },
+    {
+     "name": "Side",
+     "mirror": "x",
+     "children": [
+      {
+       "name": "Handle front",
+       "position": [
+        0.499,
+        0.408,
+        0.105
+       ],
+       "material": "Gunmetal",
+       "children": [
+        {
+         "name": "Bracket plate 1",
+         "shape": "box",
+         "size": [
+          0.01,
+          0.1,
+          0.056
+         ],
+         "position": [
+          0.004,
+          0,
+          0
+         ],
+         "bevel": 0.003,
+         "bevelSteps": 3
+        },
+        {
+         "name": "Bracket 1",
+         "shape": "box",
+         "size": [
+          0.036,
+          0.062,
+          0.036
+         ],
+         "position": [
+          0.02,
+          0,
+          0
+         ],
+         "bevel": 0.006,
+         "bevelSteps": 3
+        },
+        {
+         "name": "Bracket screw 1",
+         "join": "subtract",
+         "material": "Gunmetal",
+         "position": [
+          0.009,
+          0.04,
+          0
+         ],
+         "rotation": [
+          0,
+          0,
+          -90
+         ],
+         "scale": 0.75,
+         "children": [
+          {
+           "name": "Bracket screw 1 head",
+           "shape": "lathe",
+           "profile": [
+            [
+             0,
+             0
+            ],
+            [
+             0.0095,
+             0
+            ],
+            [
+             0.0095,
+             0.0012
+            ],
+            [
+             0.0072,
+             0.0016
+            ],
+            [
+             0.0072,
+             0.0056
+            ],
+            [
+             0.0062,
+             0.0068
+            ],
+            [
+             0,
+             0.0068
+            ]
+           ],
+           "sides": 24
+          },
+          {
+           "name": "Bracket screw 1 socket",
+           "shape": "cylinder",
+           "radius": 0.0034,
+           "height": 0.008,
+           "sides": 6,
+           "position": [
+            0,
+            0.0072,
+            0
+           ]
+          }
+         ]
+        },
+        {
+         "name": "Bracket screw low 1",
+         "join": "subtract",
+         "material": "Gunmetal",
+         "position": [
+          0.009,
+          -0.04,
+          0
+         ],
+         "rotation": [
+          0,
+          0,
+          -90
+         ],
+         "scale": 0.75,
+         "children": [
+          {
+           "name": "Bracket screw low 1 head",
+           "shape": "lathe",
+           "profile": [
+            [
+             0,
+             0
+            ],
+            [
+             0.0095,
+             0
+            ],
+            [
+             0.0095,
+             0.0012
+            ],
+            [
+             0.0072,
+             0.0016
+            ],
+            [
+             0.0072,
+             0.0056
+            ],
+            [
+             0.0062,
+             0.0068
+            ],
+            [
+             0,
+             0.0068
+            ]
+           ],
+           "sides": 24
+          },
+          {
+           "name": "Bracket screw low 1 socket",
+           "shape": "cylinder",
+           "radius": 0.0034,
+           "height": 0.008,
+           "sides": 6,
+           "position": [
+            0,
+            0.0072,
+            0
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "name": "Handle back",
+       "position": [
+        0.499,
+        0.408,
+        -0.105
+       ],
+       "material": "Gunmetal",
+       "children": [
+        {
+         "name": "Bracket plate -1",
+         "shape": "box",
+         "size": [
+          0.01,
+          0.1,
+          0.056
+         ],
+         "position": [
+          0.004,
+          0,
+          0
+         ],
+         "bevel": 0.003,
+         "bevelSteps": 3
+        },
+        {
+         "name": "Bracket -1",
+         "shape": "box",
+         "size": [
+          0.036,
+          0.062,
+          0.036
+         ],
+         "position": [
+          0.02,
+          0,
+          0
+         ],
+         "bevel": 0.006,
+         "bevelSteps": 3
+        },
+        {
+         "name": "Bracket screw -1",
+         "join": "subtract",
+         "material": "Gunmetal",
+         "position": [
+          0.009,
+          0.04,
+          0
+         ],
+         "rotation": [
+          0,
+          0,
+          -90
+         ],
+         "scale": 0.75,
+         "children": [
+          {
+           "name": "Bracket screw -1 head",
+           "shape": "lathe",
+           "profile": [
+            [
+             0,
+             0
+            ],
+            [
+             0.0095,
+             0
+            ],
+            [
+             0.0095,
+             0.0012
+            ],
+            [
+             0.0072,
+             0.0016
+            ],
+            [
+             0.0072,
+             0.0056
+            ],
+            [
+             0.0062,
+             0.0068
+            ],
+            [
+             0,
+             0.0068
+            ]
+           ],
+           "sides": 24
+          },
+          {
+           "name": "Bracket screw -1 socket",
+           "shape": "cylinder",
+           "radius": 0.0034,
+           "height": 0.008,
+           "sides": 6,
+           "position": [
+            0,
+            0.0072,
+            0
+           ]
+          }
+         ]
+        },
+        {
+         "name": "Bracket screw low -1",
+         "join": "subtract",
+         "material": "Gunmetal",
+         "position": [
+          0.009,
+          -0.04,
+          0
+         ],
+         "rotation": [
+          0,
+          0,
+          -90
+         ],
+         "scale": 0.75,
+         "children": [
+          {
+           "name": "Bracket screw low -1 head",
+           "shape": "lathe",
+           "profile": [
+            [
+             0,
+             0
+            ],
+            [
+             0.0095,
+             0
+            ],
+            [
+             0.0095,
+             0.0012
+            ],
+            [
+             0.0072,
+             0.0016
+            ],
+            [
+             0.0072,
+             0.0056
+            ],
+            [
+             0.0062,
+             0.0068
+            ],
+            [
+             0,
+             0.0068
+            ]
+           ],
+           "sides": 24
+          },
+          {
+           "name": "Bracket screw low -1 socket",
+           "shape": "cylinder",
+           "radius": 0.0034,
+           "height": 0.008,
+           "sides": 6,
+           "position": [
+            0,
+            0.0072,
+            0
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "name": "Handle bar",
+       "shape": "tube",
+       "radius": 0.0105,
+       "sides": 24,
+       "material": "Steel",
+       "points": [
+        [
+         0.525,
+         0.408,
+         0.105
+        ],
+        [
+         0.553,
+         0.404,
+         0.1
+        ],
+        [
+         0.565,
+         0.4,
+         0.085
+        ],
+        [
+         0.567,
+         0.398,
+         0
+        ],
+        [
+         0.565,
+         0.4,
+         -0.085
+        ],
+        [
+         0.553,
+         0.404,
+         -0.1
+        ],
+        [
+         0.525,
+         0.408,
+         -0.105
+        ]
+       ]
+      },
+      {
+       "name": "Grip",
+       "shape": "capsule",
+       "radius": 0.0158,
+       "height": 0.15,
+       "position": [
+        0.5668,
+        0.3985,
+        0
+       ],
+       "rotation": [
+        90,
+        0,
+        0
+       ],
+       "material": "Rubber"
+      },
+      {
+       "name": "Grip rings",
+       "shape": "torus",
+       "radius": 0.0158,
+       "tube": 0.0026,
+       "sides": 28,
+       "position": [
+        0.5668,
+        0.3985,
+        -0.066
+       ],
+       "rotation": [
+        90,
+        0,
+        0
+       ],
+       "repeat": {
+        "count": 18,
+        "offset": [
+         0,
+         0,
+         0.00776
+        ]
+       },
+       "material": "Rubber"
+      },
+      {
+       "name": "Louvre frame",
+       "join": "subtract",
+       "material": "Gunmetal",
+       "children": [
+        {
+         "name": "Louvre plate",
+         "shape": "box",
+         "size": [
+          0.012,
+          0.168,
+          0.236
+         ],
+         "position": [
+          0.5,
+          0.262,
+          0
+         ],
+         "bevel": 0.004,
+         "bevelSteps": 3
+        },
+        {
+         "name": "Louvre hole",
+         "shape": "box",
+         "size": [
+          0.05,
+          0.136,
+          0.204
+         ],
+         "position": [
+          0.5,
+          0.262,
+          0
+         ],
+         "bevel": 0.003,
+         "bevelSteps": 3
+        }
+       ]
+      },
+      {
+       "name": "Louvre slats",
+       "shape": "box",
+       "size": [
+        0.034,
+        0.0035,
+        0.21
+       ],
+       "position": [
+        0.489,
+        0.21,
+        0
+       ],
+       "bevel": 0.001,
+       "bevelSteps": 3,
+       "rotation": [
+        0,
+        0,
+        -52
+       ],
+       "repeat": {
+        "count": 5,
+        "offset": [
+         0,
+         0.0265,
+         0
+        ]
+       },
+       "material": "Slats"
+      },
+      {
+       "name": "Louvre rivet 1",
+       "shape": "lathe",
+       "profile": [
+        [
+         0,
+         0
+        ],
+        [
+         0.0098,
+         0
+        ],
+        [
+         0.0098,
+         0.0014
+        ],
+        [
+         0.0082,
+         0.0022
+        ],
+        [
+         0.0074,
+         0.0052
+        ],
+        [
+         0.0048,
+         0.0072
+        ],
+        [
+         0,
+         0.0078
+        ]
+       ],
+       "sides": 20,
+       "position": [
+        0.506,
+        0.336,
+        0.108
+       ],
+       "rotation": [
+        0,
+        0,
+        -90
+       ],
+       "scale": 0.55,
+       "material": "Gunmetal"
+      },
+      {
+       "name": "Louvre rivet 2",
+       "shape": "lathe",
+       "profile": [
+        [
+         0,
+         0
+        ],
+        [
+         0.0098,
+         0
+        ],
+        [
+         0.0098,
+         0.0014
+        ],
+        [
+         0.0082,
+         0.0022
+        ],
+        [
+         0.0074,
+         0.0052
+        ],
+        [
+         0.0048,
+         0.0072
+        ],
+        [
+         0,
+         0.0078
+        ]
+       ],
+       "sides": 20,
+       "position": [
+        0.506,
+        0.336,
+        -0.108
+       ],
+       "rotation": [
+        0,
+        0,
+        -90
+       ],
+       "scale": 0.55,
+       "material": "Gunmetal"
+      },
+      {
+       "name": "Louvre rivet 3",
+       "shape": "lathe",
+       "profile": [
+        [
+         0,
+         0
+        ],
+        [
+         0.0098,
+         0
+        ],
+        [
+         0.0098,
+         0.0014
+        ],
+        [
+         0.0082,
+         0.0022
+        ],
+        [
+         0.0074,
+         0.0052
+        ],
+        [
+         0.0048,
+         0.0072
+        ],
+        [
+         0,
+         0.0078
+        ]
+       ],
+       "sides": 20,
+       "position": [
+        0.506,
+        0.188,
+        0.108
+       ],
+       "rotation": [
+        0,
+        0,
+        -90
+       ],
+       "scale": 0.55,
+       "material": "Gunmetal"
+      },
+      {
+       "name": "Louvre rivet 4",
+       "shape": "lathe",
+       "profile": [
+        [
+         0,
+         0
+        ],
+        [
+         0.0098,
+         0
+        ],
+        [
+         0.0098,
+         0.0014
+        ],
+        [
+         0.0082,
+         0.0022
+        ],
+        [
+         0.0074,
+         0.0052
+        ],
+        [
+         0.0048,
+         0.0072
+        ],
+        [
+         0,
+         0.0078
+        ]
+       ],
+       "sides": 20,
+       "position": [
+        0.506,
+        0.188,
+        -0.108
+       ],
+       "rotation": [
+        0,
+        0,
+        -90
+       ],
+       "scale": 0.55,
+       "material": "Gunmetal"
+      },
+      {
+       "name": "Valve",
+       "position": [
+        0.5,
+        0.4,
+        0.232
+       ],
+       "material": "Gunmetal",
+       "children": [
+        {
+         "name": "Valve plate",
+         "shape": "box",
+         "size": [
+          0.01,
+          0.086,
+          0.07
+         ],
+         "position": [
+          0.003,
+          0,
+          0
+         ],
+         "bevel": 0.003,
+         "bevelSteps": 3
+        },
+        {
+         "name": "Valve ring",
+         "shape": "lathe",
+         "profile": [
+          [
+           0.0165,
+           0
+          ],
+          [
+           0.027,
+           0
+          ],
+          [
+           0.027,
+           0.008
+          ],
+          [
+           0.0245,
+           0.0105
+          ],
+          [
+           0.019,
+           0.0105
+          ],
+          [
+           0.0165,
+           0.008
+          ],
+          [
+           0.0165,
+           0
+          ]
+         ],
+         "sides": 40,
+         "position": [
+          0.007,
+          0,
+          0
+         ],
+         "rotation": [
+          0,
+          0,
+          -90
+         ],
+         "material": "Steel"
+        },
+        {
+         "name": "Valve cap",
+         "shape": "cylinder",
+         "radius": 0.0158,
+         "height": 0.007,
+         "bevel": 0.0015,
+         "position": [
+          0.0095,
+          0,
+          0
+         ],
+         "rotation": [
+          0,
+          0,
+          -90
+         ],
+         "material": "Gunmetal"
+        },
+        {
+         "name": "Valve slot",
+         "shape": "box",
+         "size": [
+          0.004,
+          0.022,
+          0.005
+         ],
+         "position": [
+          0.0135,
+          0,
+          0
+         ],
+         "bevel": 0.001,
+         "bevelSteps": 3,
+         "material": "Steel"
+        },
+        {
+         "name": "Valve rivet 1",
+         "shape": "lathe",
+         "profile": [
+          [
+           0,
+           0
+          ],
+          [
+           0.0098,
+           0
+          ],
+          [
+           0.0098,
+           0.0014
+          ],
+          [
+           0.0082,
+           0.0022
+          ],
+          [
+           0.0074,
+           0.0052
+          ],
+          [
+           0.0048,
+           0.0072
+          ],
+          [
+           0,
+           0.0078
+          ]
+         ],
+         "sides": 20,
+         "position": [
+          0.008,
+          0.035,
+          0.0275
+         ],
+         "rotation": [
+          0,
+          0,
+          -90
+         ],
+         "scale": 0.42,
+         "material": "Steel"
+        },
+        {
+         "name": "Valve rivet 2",
+         "shape": "lathe",
+         "profile": [
+          [
+           0,
+           0
+          ],
+          [
+           0.0098,
+           0
+          ],
+          [
+           0.0098,
+           0.0014
+          ],
+          [
+           0.0082,
+           0.0022
+          ],
+          [
+           0.0074,
+           0.0052
+          ],
+          [
+           0.0048,
+           0.0072
+          ],
+          [
+           0,
+           0.0078
+          ]
+         ],
+         "sides": 20,
+         "position": [
+          0.008,
+          0.035,
+          -0.0275
+         ],
+         "rotation": [
+          0,
+          0,
+          -90
+         ],
+         "scale": 0.42,
+         "material": "Steel"
+        },
+        {
+         "name": "Valve rivet 3",
+         "shape": "lathe",
+         "profile": [
+          [
+           0,
+           0
+          ],
+          [
+           0.0098,
+           0
+          ],
+          [
+           0.0098,
+           0.0014
+          ],
+          [
+           0.0082,
+           0.0022
+          ],
+          [
+           0.0074,
+           0.0052
+          ],
+          [
+           0.0048,
+           0.0072
+          ],
+          [
+           0,
+           0.0078
+          ]
+         ],
+         "sides": 20,
+         "position": [
+          0.008,
+          -0.035,
+          0.0275
+         ],
+         "rotation": [
+          0,
+          0,
+          -90
+         ],
+         "scale": 0.42,
+         "material": "Steel"
+        },
+        {
+         "name": "Valve rivet 4",
+         "shape": "lathe",
+         "profile": [
+          [
+           0,
+           0
+          ],
+          [
+           0.0098,
+           0
+          ],
+          [
+           0.0098,
+           0.0014
+          ],
+          [
+           0.0082,
+           0.0022
+          ],
+          [
+           0.0074,
+           0.0052
+          ],
+          [
+           0.0048,
+           0.0072
+          ],
+          [
+           0,
+           0.0078
+          ]
+         ],
+         "sides": 20,
+         "position": [
+          0.008,
+          -0.035,
+          -0.0275
+         ],
+         "rotation": [
+          0,
+          0,
+          -90
+         ],
+         "scale": 0.42,
+         "material": "Steel"
+        }
+       ]
+      },
+      {
+       "name": "Side screw",
+       "join": "subtract",
+       "material": "Gunmetal",
+       "position": [
+        0.5,
+        0.455,
+        0.045
+       ],
+       "rotation": [
+        0,
+        0,
+        -90
+       ],
+       "mirror": "z",
+       "children": [
+        {
+         "name": "Side screw head",
+         "shape": "lathe",
+         "profile": [
+          [
+           0,
+           0
+          ],
+          [
+           0.0095,
+           0
+          ],
+          [
+           0.0095,
+           0.0012
+          ],
+          [
+           0.0072,
+           0.0016
+          ],
+          [
+           0.0072,
+           0.0056
+          ],
+          [
+           0.0062,
+           0.0068
+          ],
+          [
+           0,
+           0.0068
+          ]
+         ],
+         "sides": 24
+        },
+        {
+         "name": "Side screw socket",
+         "shape": "cylinder",
+         "radius": 0.0034,
+         "height": 0.008,
+         "sides": 6,
+         "position": [
+          0,
+          0.0072,
+          0
+         ]
+        }
+       ]
+      },
+      {
+       "name": "Side screw low",
+       "join": "subtract",
+       "material": "Gunmetal",
+       "position": [
+        0.5,
+        0.1,
+        0.16
+       ],
+       "rotation": [
+        0,
+        0,
+        -90
+       ],
+       "mirror": "z",
+       "children": [
+        {
+         "name": "Side screw low head",
+         "shape": "lathe",
+         "profile": [
+          [
+           0,
+           0
+          ],
+          [
+           0.0095,
+           0
+          ],
+          [
+           0.0095,
+           0.0012
+          ],
+          [
+           0.0072,
+           0.0016
+          ],
+          [
+           0.0072,
+           0.0056
+          ],
+          [
+           0.0062,
+           0.0068
+          ],
+          [
+           0,
+           0.0068
+          ]
+         ],
+         "sides": 24
+        },
+        {
+         "name": "Side screw low socket",
+         "shape": "cylinder",
+         "radius": 0.0034,
+         "height": 0.008,
+         "sides": 6,
+         "position": [
+          0,
+          0.0072,
+          0
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Skids",
+     "material": "Gunmetal",
+     "children": [
+      {
+       "name": "Runner",
+       "join": "subtract",
+       "mirror": "z",
+       "children": [
+        {
+         "name": "Runner bar",
+         "shape": "box",
+         "size": [
+          0.86,
+          0.066,
+          0.11
+         ],
+         "position": [
+          0,
+          0.033,
+          0.215
+         ],
+         "bevel": 0.007,
+         "bevelSteps": 3
+        },
+        {
+         "name": "Fork pocket",
+         "shape": "box",
+         "size": [
+          0.14,
+          0.03,
+          0.3
+         ],
+         "position": [
+          0.235,
+          0.032,
+          0.215
+         ],
+         "bevel": 0.006,
+         "bevelSteps": 3,
+         "mirror": "x"
+        }
+       ]
+      },
+      {
+       "name": "Cross bars",
+       "shape": "box",
+       "size": [
+        0.07,
+        0.04,
+        0.4
+       ],
+       "position": [
+        0.1,
+        0.045,
+        0
+       ],
+       "bevel": 0.005,
+       "bevelSteps": 3,
+       "mirror": "x"
+      },
+      {
+       "name": "Runner shoes",
+       "shape": "box",
+       "size": [
+        0.12,
+        0.008,
+        0.116
+       ],
+       "position": [
+        0.37,
+        0.006,
+        0.215
+       ],
+       "bevel": 0.002,
+       "bevelSteps": 3,
+       "mirror": [
+        "x",
+        "z"
+       ],
+       "material": "Rubber"
+      }
+     ]
+    },
+    {
+     "name": "Emblem",
+     "position": [
+      -0.118,
+      0.278,
+      0.308
+     ],
+     "material": "Emblem paint",
+     "children": [
+      {
+       "name": "Emblem ring",
+       "join": "subtract",
+       "position": [
+        0,
+        0,
+        0.007
+       ],
+       "children": [
+        {
+         "name": "Ring out",
+         "shape": "extrude",
+         "path": "M0 0.08L-0.0693 0.04L-0.0693 -0.04L0 -0.08L0.0693 -0.04L0.0693 0.04Z",
+         "depth": 0.016,
+         "bevel": 0.003,
+         "bevelSteps": 2
+        },
+        {
+         "name": "Ring in",
+         "shape": "extrude",
+         "path": "M0 0.062L-0.0537 0.031L-0.0537 -0.031L0 -0.062L0.0537 -0.031L0.0537 0.031Z",
+         "depth": 0.05
+        }
+       ]
+      },
+      {
+       "name": "Emblem plate",
+       "shape": "extrude",
+       "path": "M0 0.053L-0.0459 0.0265L-0.0459 -0.0265L0 -0.053L0.0459 -0.0265L0.0459 0.0265Z",
+       "depth": 0.01,
+       "bevel": 0.0025,
+       "bevelSteps": 2,
+       "position": [
+        0,
+        0,
+        0.005
+       ]
+      },
+      {
+       "name": "Emblem arrow",
+       "join": "subtract",
+       "position": [
+        0,
+        -0.002,
+        0.012
+       ],
+       "children": [
+        {
+         "name": "Arrow",
+         "shape": "extrude",
+         "path": "M0 0.04C0.004 0.012 0.014 -0.012 0.036 -0.026L0 -0.01L-0.036 -0.026C-0.014 -0.012 -0.004 0.012 0 0.04Z",
+         "depth": 0.012,
+         "bevel": 0.0012,
+         "bevelSteps": 2
+        },
+        {
+         "name": "Arrow notch",
+         "shape": "box",
+         "size": [
+          0.0012,
+          0.08,
+          0.004
+         ],
+         "position": [
+          0,
+          0.01,
+          0.0065
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Lid ribs",
+     "shape": "box",
+     "size": [
+      0.024,
+      0.008,
+      0.36
+     ],
+     "position": [
+      0.27,
+      0.6345,
+      0
+     ],
+     "bevel": 0.0038,
+     "bevelSteps": 3,
+     "mirror": "x",
+     "material": "Emblem paint"
+    },
+    {
+     "name": "Hinge",
+     "position": [
+      0.27,
+      0.5,
+      -0.322
+     ],
+     "mirror": "x",
+     "material": "Gunmetal",
+     "children": [
+      {
+       "name": "Hinge leaf up",
+       "shape": "box",
+       "size": [
+        0.13,
+        0.052,
+        0.008
+       ],
+       "position": [
+        0,
+        0.034,
+        0
+       ],
+       "bevel": 0.002,
+       "bevelSteps": 3
+      },
+      {
+       "name": "Hinge leaf low",
+       "shape": "box",
+       "size": [
+        0.13,
+        0.06,
+        0.008
+       ],
+       "position": [
+        0,
+        -0.038,
+        0
+       ],
+       "bevel": 0.002,
+       "bevelSteps": 3
+      },
+      {
+       "name": "Hinge knuckles",
+       "shape": "cylinder",
+       "radius": 0.0105,
+       "height": 0.0245,
+       "bevel": 0.0015,
+       "position": [
+        -0.052,
+        0,
+        -0.007
+       ],
+       "rotation": [
+        0,
+        0,
+        90
+       ],
+       "repeat": {
+        "count": 5,
+        "offset": [
+         0.026,
+         0,
+         0
+        ]
+       }
+      },
+      {
+       "name": "Hinge rivet 00",
+       "shape": "lathe",
+       "profile": [
+        [
+         0,
+         0
+        ],
+        [
+         0.0098,
+         0
+        ],
+        [
+         0.0098,
+         0.0014
+        ],
+        [
+         0.0082,
+         0.0022
+        ],
+        [
+         0.0074,
+         0.0052
+        ],
+        [
+         0.0048,
+         0.0072
+        ],
+        [
+         0,
+         0.0078
+        ]
+       ],
+       "sides": 20,
+       "position": [
+        -0.045,
+        0.042,
+        -0.004
+       ],
+       "rotation": [
+        -90,
+        0,
+        0
+       ],
+       "scale": 0.7,
+       "material": "Steel"
+      },
+      {
+       "name": "Hinge rivet 01",
+       "shape": "lathe",
+       "profile": [
+        [
+         0,
+         0
+        ],
+        [
+         0.0098,
+         0
+        ],
+        [
+         0.0098,
+         0.0014
+        ],
+        [
+         0.0082,
+         0.0022
+        ],
+        [
+         0.0074,
+         0.0052
+        ],
+        [
+         0.0048,
+         0.0072
+        ],
+        [
+         0,
+         0.0078
+        ]
+       ],
+       "sides": 20,
+       "position": [
+        -0.045,
+        -0.05,
+        -0.004
+       ],
+       "rotation": [
+        -90,
+        0,
+        0
+       ],
+       "scale": 0.7,
+       "material": "Steel"
+      },
+      {
+       "name": "Hinge rivet 10",
+       "shape": "lathe",
+       "profile": [
+        [
+         0,
+         0
+        ],
+        [
+         0.0098,
+         0
+        ],
+        [
+         0.0098,
+         0.0014
+        ],
+        [
+         0.0082,
+         0.0022
+        ],
+        [
+         0.0074,
+         0.0052
+        ],
+        [
+         0.0048,
+         0.0072
+        ],
+        [
+         0,
+         0.0078
+        ]
+       ],
+       "sides": 20,
+       "position": [
+        0,
+        0.042,
+        -0.004
+       ],
+       "rotation": [
+        -90,
+        0,
+        0
+       ],
+       "scale": 0.7,
+       "material": "Steel"
+      },
+      {
+       "name": "Hinge rivet 11",
+       "shape": "lathe",
+       "profile": [
+        [
+         0,
+         0
+        ],
+        [
+         0.0098,
+         0
+        ],
+        [
+         0.0098,
+         0.0014
+        ],
+        [
+         0.0082,
+         0.0022
+        ],
+        [
+         0.0074,
+         0.0052
+        ],
+        [
+         0.0048,
+         0.0072
+        ],
+        [
+         0,
+         0.0078
+        ]
+       ],
+       "sides": 20,
+       "position": [
+        0,
+        -0.05,
+        -0.004
+       ],
+       "rotation": [
+        -90,
+        0,
+        0
+       ],
+       "scale": 0.7,
+       "material": "Steel"
+      },
+      {
+       "name": "Hinge rivet 20",
+       "shape": "lathe",
+       "profile": [
+        [
+         0,
+         0
+        ],
+        [
+         0.0098,
+         0
+        ],
+        [
+         0.0098,
+         0.0014
+        ],
+        [
+         0.0082,
+         0.0022
+        ],
+        [
+         0.0074,
+         0.0052
+        ],
+        [
+         0.0048,
+         0.0072
+        ],
+        [
+         0,
+         0.0078
+        ]
+       ],
+       "sides": 20,
+       "position": [
+        0.045,
+        0.042,
+        -0.004
+       ],
+       "rotation": [
+        -90,
+        0,
+        0
+       ],
+       "scale": 0.7,
+       "material": "Steel"
+      },
+      {
+       "name": "Hinge rivet 21",
+       "shape": "lathe",
+       "profile": [
+        [
+         0,
+         0
+        ],
+        [
+         0.0098,
+         0
+        ],
+        [
+         0.0098,
+         0.0014
+        ],
+        [
+         0.0082,
+         0.0022
+        ],
+        [
+         0.0074,
+         0.0052
+        ],
+        [
+         0.0048,
+         0.0072
+        ],
+        [
+         0,
+         0.0078
+        ]
+       ],
+       "sides": 20,
+       "position": [
+        0.045,
+        -0.05,
+        -0.004
+       ],
+       "rotation": [
+        -90,
+        0,
+        0
+       ],
+       "scale": 0.7,
+       "material": "Steel"
+      }
+     ]
+    },
+    {
+     "name": "Lid screw",
+     "join": "subtract",
+     "material": "Gunmetal",
+     "position": [
+      0.336,
+      0.524,
+      0.32
+     ],
+     "rotation": [
+      90,
+      0,
+      0
+     ],
+     "mirror": [
+      "x",
+      "z"
+     ],
+     "children": [
+      {
+       "name": "Lid screw head",
+       "shape": "lathe",
+       "profile": [
+        [
+         0,
+         0
+        ],
+        [
+         0.0095,
+         0
+        ],
+        [
+         0.0095,
+         0.0012
+        ],
+        [
+         0.0072,
+         0.0016
+        ],
+        [
+         0.0072,
+         0.0056
+        ],
+        [
+         0.0062,
+         0.0068
+        ],
+        [
+         0,
+         0.0068
+        ]
+       ],
+       "sides": 24
+      },
+      {
+       "name": "Lid screw socket",
+       "shape": "cylinder",
+       "radius": 0.0034,
+       "height": 0.008,
+       "sides": 6,
+       "position": [
+        0,
+        0.0072,
+        0
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Lid screw inner",
+     "join": "subtract",
+     "material": "Gunmetal",
+     "position": [
+      0.16,
+      0.524,
+      0.32
+     ],
+     "rotation": [
+      90,
+      0,
+      0
+     ],
+     "mirror": [
+      "x",
+      "z"
+     ],
+     "children": [
+      {
+       "name": "Lid screw inner head",
+       "shape": "lathe",
+       "profile": [
+        [
+         0,
+         0
+        ],
+        [
+         0.0095,
+         0
+        ],
+        [
+         0.0095,
+         0.0012
+        ],
+        [
+         0.0072,
+         0.0016
+        ],
+        [
+         0.0072,
+         0.0056
+        ],
+        [
+         0.0062,
+         0.0068
+        ],
+        [
+         0,
+         0.0068
+        ]
+       ],
+       "sides": 24
+      },
+      {
+       "name": "Lid screw inner socket",
+       "shape": "cylinder",
+       "radius": 0.0034,
+       "height": 0.008,
+       "sides": 6,
+       "position": [
+        0,
+        0.0072,
+        0
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Tub screw",
+     "join": "subtract",
+     "material": "Gunmetal",
+     "position": [
+      0.16,
+      0.466,
+      0.32
+     ],
+     "rotation": [
+      90,
+      0,
+      0
+     ],
+     "mirror": [
+      "x",
+      "z"
+     ],
+     "children": [
+      {
+       "name": "Tub screw head",
+       "shape": "lathe",
+       "profile": [
+        [
+         0,
+         0
+        ],
+        [
+         0.0095,
+         0
+        ],
+        [
+         0.0095,
+         0.0012
+        ],
+        [
+         0.0072,
+         0.0016
+        ],
+        [
+         0.0072,
+         0.0056
+        ],
+        [
+         0.0062,
+         0.0068
+        ],
+        [
+         0,
+         0.0068
+        ]
+       ],
+       "sides": 24
+      },
+      {
+       "name": "Tub screw socket",
+       "shape": "cylinder",
+       "radius": 0.0034,
+       "height": 0.008,
+       "sides": 6,
+       "position": [
+        0,
+        0.0072,
+        0
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Panel screw 1",
+     "join": "subtract",
+     "material": "Gunmetal",
+     "position": [
+      0.42,
+      0.428,
+      0.3085
+     ],
+     "rotation": [
+      90,
+      0,
+      0
+     ],
+     "mirror": [
+      "x",
+      "z"
+     ],
+     "children": [
+      {
+       "name": "Panel screw 1 head",
+       "shape": "lathe",
+       "profile": [
+        [
+         0,
+         0
+        ],
+        [
+         0.0095,
+         0
+        ],
+        [
+         0.0095,
+         0.0012
+        ],
+        [
+         0.0072,
+         0.0016
+        ],
+        [
+         0.0072,
+         0.0056
+        ],
+        [
+         0.0062,
+         0.0068
+        ],
+        [
+         0,
+         0.0068
+        ]
+       ],
+       "sides": 24
+      },
+      {
+       "name": "Panel screw 1 socket",
+       "shape": "cylinder",
+       "radius": 0.0034,
+       "height": 0.008,
+       "sides": 6,
+       "position": [
+        0,
+        0.0072,
+        0
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Panel screw 2",
+     "join": "subtract",
+     "material": "Gunmetal",
+     "position": [
+      0.334,
+      0.428,
+      0.3085
+     ],
+     "rotation": [
+      90,
+      0,
+      0
+     ],
+     "mirror": [
+      "x",
+      "z"
+     ],
+     "children": [
+      {
+       "name": "Panel screw 2 head",
+       "shape": "lathe",
+       "profile": [
+        [
+         0,
+         0
+        ],
+        [
+         0.0095,
+         0
+        ],
+        [
+         0.0095,
+         0.0012
+        ],
+        [
+         0.0072,
+         0.0016
+        ],
+        [
+         0.0072,
+         0.0056
+        ],
+        [
+         0.0062,
+         0.0068
+        ],
+        [
+         0,
+         0.0068
+        ]
+       ],
+       "sides": 24
+      },
+      {
+       "name": "Panel screw 2 socket",
+       "shape": "cylinder",
+       "radius": 0.0034,
+       "height": 0.008,
+       "sides": 6,
+       "position": [
+        0,
+        0.0072,
+        0
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Panel screw 3",
+     "join": "subtract",
+     "material": "Gunmetal",
+     "position": [
+      0.16,
+      0.428,
+      0.3085
+     ],
+     "rotation": [
+      90,
+      0,
+      0
+     ],
+     "mirror": [
+      "x",
+      "z"
+     ],
+     "children": [
+      {
+       "name": "Panel screw 3 head",
+       "shape": "lathe",
+       "profile": [
+        [
+         0,
+         0
+        ],
+        [
+         0.0095,
+         0
+        ],
+        [
+         0.0095,
+         0.0012
+        ],
+        [
+         0.0072,
+         0.0016
+        ],
+        [
+         0.0072,
+         0.0056
+        ],
+        [
+         0.0062,
+         0.0068
+        ],
+        [
+         0,
+         0.0068
+        ]
+       ],
+       "sides": 24
+      },
+      {
+       "name": "Panel screw 3 socket",
+       "shape": "cylinder",
+       "radius": 0.0034,
+       "height": 0.008,
+       "sides": 6,
+       "position": [
+        0,
+        0.0072,
+        0
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Panel screw 4",
+     "join": "subtract",
+     "material": "Gunmetal",
+     "position": [
+      0.42,
+      0.225,
+      0.3085
+     ],
+     "rotation": [
+      90,
+      0,
+      0
+     ],
+     "mirror": [
+      "x",
+      "z"
+     ],
+     "children": [
+      {
+       "name": "Panel screw 4 head",
+       "shape": "lathe",
+       "profile": [
+        [
+         0,
+         0
+        ],
+        [
+         0.0095,
+         0
+        ],
+        [
+         0.0095,
+         0.0012
+        ],
+        [
+         0.0072,
+         0.0016
+        ],
+        [
+         0.0072,
+         0.0056
+        ],
+        [
+         0.0062,
+         0.0068
+        ],
+        [
+         0,
+         0.0068
+        ]
+       ],
+       "sides": 24
+      },
+      {
+       "name": "Panel screw 4 socket",
+       "shape": "cylinder",
+       "radius": 0.0034,
+       "height": 0.008,
+       "sides": 6,
+       "position": [
+        0,
+        0.0072,
+        0
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Panel screw 5",
+     "join": "subtract",
+     "material": "Gunmetal",
+     "position": [
+      0.34,
+      0.135,
+      0.3085
+     ],
+     "rotation": [
+      90,
+      0,
+      0
+     ],
+     "mirror": [
+      "x",
+      "z"
+     ],
+     "children": [
+      {
+       "name": "Panel screw 5 head",
+       "shape": "lathe",
+       "profile": [
+        [
+         0,
+         0
+        ],
+        [
+         0.0095,
+         0
+        ],
+        [
+         0.0095,
+         0.0012
+        ],
+        [
+         0.0072,
+         0.0016
+        ],
+        [
+         0.0072,
+         0.0056
+        ],
+        [
+         0.0062,
+         0.0068
+        ],
+        [
+         0,
+         0.0068
+        ]
+       ],
+       "sides": 24
+      },
+      {
+       "name": "Panel screw 5 socket",
+       "shape": "cylinder",
+       "radius": 0.0034,
+       "height": 0.008,
+       "sides": 6,
+       "position": [
+        0,
+        0.0072,
+        0
+       ]
+      }
+     ]
+    },
+    {
+     "name": "Labels",
+     "children": [
+      {
+       "name": "Label contents",
+       "shape": "box",
+       "size": [
+        0.086,
+        0.047,
+        0.0012
+       ],
+       "bevel": 0.0004,
+       "bevelSteps": 1,
+       "position": [
+        0.262,
+        0.345,
+        0.3095
+       ],
+       "rotation": [
+        0,
+        0,
+        0
+       ],
+       "material": "Label",
+       "paint": {
+        "size": 512,
+        "layers": [
+         {
+          "kind": "fill",
+          "color": "#1c1b18",
+          "roughness": 0.7,
+          "height": 0,
+          "mask": {
+           "by": "formula",
+           "formula": "smooth(-0.0002, 0.0002, x - -0.0405) * smooth(0.0002, -0.0002, x - 0.0405) * smooth(-0.0002, 0.0002, y - 0.011) * smooth(0.0002, -0.0002, y - 0.0205)"
+          }
+         },
+         {
+          "kind": "text",
+          "text": "TRAUMA KIT TYPE 3",
+          "at": [
+           0,
+           0.0158,
+           0.0006
+          ],
+          "size": 0.0052,
+          "weight": 0.6,
+          "color": "#cfc8b0",
+          "align": "center",
+          "facing": "front",
+          "height": 0
+         },
+         {
+          "kind": "text",
+          "text": "PLASMA  O-NEG   12 PCS\nMORPHINE  10ML   24 PCS\nTOURNIQUET       8 PCS\nEXP. 04/2217",
+          "at": [
+           -0.038,
+           -0.006,
+           0.0006
+          ],
+          "size": 0.0036,
+          "weight": 0.45,
+          "color": "#1c1b18",
+          "align": "left",
+          "facing": "front",
+          "height": 0
+         },
+         {
+          "kind": "noise",
+          "color": "#ffffff",
+          "color2": "#8a7f66",
+          "blend": "multiply",
+          "scale": 0.02,
+          "detail": 5,
+          "opacity": 0.6,
+          "height": 0
+         },
+         {
+          "kind": "rust",
+          "scale": 0.01,
+          "amount": 0.4,
+          "opacity": 0.5,
+          "height": 0,
+          "mask": {
+           "by": "noise",
+           "scale": 0.02,
+           "detail": 6,
+           "from": 0.6,
+           "to": 0.7,
+           "seed": 1
+          }
+         },
+         {
+          "kind": "fill",
+          "color": "#3f4a3c",
+          "roughness": 0.6,
+          "height": 0,
+          "mask": {
+           "by": "edges",
+           "width": 0.004,
+           "from": 0.45,
+           "to": 0.6,
+           "ragged": 1
+          }
+         }
+        ]
+       }
+      },
+      {
+       "name": "Label barcode",
+       "shape": "box",
+       "size": [
+        0.086,
+        0.047,
+        0.0012
+       ],
+       "bevel": 0.0004,
+       "bevelSteps": 1,
+       "position": [
+        0.385,
+        0.4,
+        0.3095
+       ],
+       "rotation": [
+        0,
+        0,
+        0
+       ],
+       "material": "Label",
+       "paint": {
+        "size": 512,
+        "layers": [
+         {
+          "kind": "text",
+          "text": "KX7-4471-B",
+          "at": [
+           0,
+           0.0155,
+           0.0006
+          ],
+          "size": 0.0068,
+          "weight": 0.75,
+          "color": "#1c1b18",
+          "align": "center",
+          "facing": "front",
+          "height": 0
+         },
+         {
+          "kind": "text",
+          "text": "PROPERTY OF FLEET MEDICAL",
+          "at": [
+           0,
+           0.0065,
+           0.0006
+          ],
+          "size": 0.0034,
+          "weight": 0.4,
+          "color": "#1c1b18",
+          "align": "center",
+          "facing": "front",
+          "height": 0
+         },
+         {
+          "kind": "fill",
+          "color": "#1c1b18",
+          "roughness": 0.7,
+          "height": 0,
+          "mask": {
+           "by": "formula",
+           "formula": "smooth(-0.0002, 0.0002, x - -0.036) * smooth(0.0002, -0.0002, x - 0.036) * smooth(-0.0002, 0.0002, y - -0.016) * smooth(0.0002, -0.0002, y - 0.001) * (random(floor(x * 1400), 1, 3) < 0.52)"
+          }
+         },
+         {
+          "kind": "text",
+          "text": "8 41120 77315 6",
+          "at": [
+           0,
+           -0.0198,
+           0.0006
+          ],
+          "size": 0.0034,
+          "weight": 0.45,
+          "color": "#1c1b18",
+          "align": "center",
+          "facing": "front",
+          "height": 0
+         },
+         {
+          "kind": "noise",
+          "color": "#ffffff",
+          "color2": "#8a7f66",
+          "blend": "multiply",
+          "scale": 0.02,
+          "detail": 5,
+          "opacity": 0.6,
+          "height": 0
+         },
+         {
+          "kind": "rust",
+          "scale": 0.01,
+          "amount": 0.4,
+          "opacity": 0.5,
+          "height": 0,
+          "mask": {
+           "by": "noise",
+           "scale": 0.02,
+           "detail": 6,
+           "from": 0.6,
+           "to": 0.7,
+           "seed": 1
+          }
+         },
+         {
+          "kind": "fill",
+          "color": "#3f4a3c",
+          "roughness": 0.6,
+          "height": 0,
+          "mask": {
+           "by": "edges",
+           "width": 0.004,
+           "from": 0.45,
+           "to": 0.6,
+           "ragged": 1
+          }
+         }
+        ]
+       }
+      },
+      {
+       "name": "Label handling",
+       "shape": "box",
+       "size": [
+        0.086,
+        0.047,
+        0.0012
+       ],
+       "bevel": 0.0004,
+       "bevelSteps": 1,
+       "position": [
+        0.312,
+        0.174,
+        0.3095
+       ],
+       "rotation": [
+        0,
+        0,
+        0
+       ],
+       "material": "Label",
+       "paint": {
+        "size": 512,
+        "layers": [
+         {
+          "kind": "fill",
+          "color": "#1c1b18",
+          "roughness": 0.7,
+          "height": 0,
+          "mask": {
+           "by": "formula",
+           "formula": "smooth(-0.0002, 0.0002, x - -0.0405) * smooth(0.0002, -0.0002, x - 0.0405) * smooth(-0.0002, 0.0002, y - 0.0115) * smooth(0.0002, -0.0002, y - 0.0205)"
+          }
+         },
+         {
+          "kind": "text",
+          "text": "HANDLING",
+          "at": [
+           0,
+           0.016,
+           0.0006
+          ],
+          "size": 0.0056,
+          "weight": 0.65,
+          "color": "#cfc8b0",
+          "align": "center",
+          "facing": "front",
+          "height": 0
+         },
+         {
+          "kind": "fill",
+          "color": "#1c1b18",
+          "roughness": 0.7,
+          "height": 0,
+          "mask": {
+           "by": "formula",
+           "formula": "smooth(-0.0002, 0.0002, x - -0.0005) * smooth(0.0002, -0.0002, x - 0.0003) * smooth(-0.0002, 0.0002, y - -0.02) * smooth(0.0002, -0.0002, y - 0.009) + smooth(-0.0002, 0.0002, x - -0.0405) * smooth(0.0002, -0.0002, x - 0.0405) * smooth(-0.0002, 0.0002, y - -0.006) * smooth(0.0002, -0.0002, y - -0.0054)"
+          }
+         },
+         {
+          "kind": "text",
+          "text": "MAX STACK 4\nKEEP DRY\n+2C TO +8C",
+          "at": [
+           -0.038,
+           -0.006,
+           0.0006
+          ],
+          "size": 0.0034,
+          "weight": 0.45,
+          "color": "#1c1b18",
+          "align": "left",
+          "facing": "front",
+          "height": 0
+         },
+         {
+          "kind": "text",
+          "text": "GROSS 68 KG\nNET 41 KG\nLOT 0093",
+          "at": [
+           0.003,
+           -0.006,
+           0.0006
+          ],
+          "size": 0.0034,
+          "weight": 0.45,
+          "color": "#1c1b18",
+          "align": "left",
+          "facing": "front",
+          "height": 0
+         },
+         {
+          "kind": "noise",
+          "color": "#ffffff",
+          "color2": "#8a7f66",
+          "blend": "multiply",
+          "scale": 0.02,
+          "detail": 5,
+          "opacity": 0.6,
+          "height": 0
+         },
+         {
+          "kind": "rust",
+          "scale": 0.01,
+          "amount": 0.4,
+          "opacity": 0.5,
+          "height": 0,
+          "mask": {
+           "by": "noise",
+           "scale": 0.02,
+           "detail": 6,
+           "from": 0.6,
+           "to": 0.7,
+           "seed": 1
+          }
+         },
+         {
+          "kind": "fill",
+          "color": "#3f4a3c",
+          "roughness": 0.6,
+          "height": 0,
+          "mask": {
+           "by": "edges",
+           "width": 0.004,
+           "from": 0.45,
+           "to": 0.6,
+           "ragged": 1
+          }
+         }
+        ]
+       }
+      },
+      {
+       "name": "Label warning side",
+       "shape": "box",
+       "size": [
+        0.1,
+        0.052,
+        0.0012
+       ],
+       "bevel": 0.0004,
+       "bevelSteps": 1,
+       "position": [
+        0.5006,
+        0.565,
+        0.02
+       ],
+       "rotation": [
+        0,
+        90,
+        0
+       ],
+       "material": "Label",
+       "paint": {
+        "size": 512,
+        "layers": [
+         {
+          "kind": "fill",
+          "color": "#c79a24",
+          "roughness": 0.7,
+          "height": 0,
+          "mask": {
+           "by": "formula",
+           "formula": "smooth(-0.0002, 0.0002, x - -0.05) * smooth(0.0002, -0.0002, x - -0.006) * smooth(-0.0002, 0.0002, y - -0.026) * smooth(0.0002, -0.0002, y - 0.026)"
+          }
+         },
+         {
+          "kind": "fill",
+          "color": "#1c1b18",
+          "roughness": 0.7,
+          "height": 0,
+          "mask": {
+           "by": "formula",
+           "formula": "smooth(0.0003, -0.0003, abs(x + 0.027) * 1.75 + (y + 0.004) - 0.018) * step(-0.018, y)"
+          }
+         },
+         {
+          "kind": "fill",
+          "color": "#c79a24",
+          "roughness": 0.7,
+          "height": 0,
+          "mask": {
+           "by": "formula",
+           "formula": "smooth(0.0003, -0.0003, abs(x + 0.027) * 1.75 + (y + 0.004) - 0.0115) * step(-0.0148, y)"
+          }
+         },
+         {
+          "kind": "fill",
+          "color": "#1c1b18",
+          "roughness": 0.7,
+          "height": 0,
+          "mask": {
+           "by": "formula",
+           "formula": "smooth(-0.0002, 0.0002, x - -0.0285) * smooth(0.0002, -0.0002, x - -0.0255) * smooth(-0.0002, 0.0002, y - -0.005) * smooth(0.0002, -0.0002, y - 0.0045) + smooth(-0.0002, 0.0002, x - -0.0285) * smooth(0.0002, -0.0002, x - -0.0255) * smooth(-0.0002, 0.0002, y - -0.0115) * smooth(0.0002, -0.0002, y - -0.0082)"
+          }
+         },
+         {
+          "kind": "fill",
+          "color": "#9c2f22",
+          "roughness": 0.7,
+          "height": 0,
+          "mask": {
+           "by": "formula",
+           "formula": "smooth(-0.0002, 0.0002, x - -0.004) * smooth(0.0002, -0.0002, x - 0.046) * smooth(-0.0002, 0.0002, y - 0.011) * smooth(0.0002, -0.0002, y - 0.022)"
+          }
+         },
+         {
+          "kind": "text",
+          "text": "WARNING",
+          "at": [
+           0.021,
+           0.0165,
+           0.0006
+          ],
+          "size": 0.0062,
+          "weight": 0.7,
+          "color": "#e6dcc4",
+          "align": "center",
+          "facing": "front",
+          "height": 0
+         },
+         {
+          "kind": "text",
+          "text": "PRESSURISED SEAL\nVENT BEFORE OPENING\nDO NOT PUNCTURE\nREF. KX-7 / 12.4",
+          "at": [
+           -0.002,
+           -0.007,
+           0.0006
+          ],
+          "size": 0.0036,
+          "weight": 0.45,
+          "color": "#1c1b18",
+          "align": "left",
+          "facing": "front",
+          "height": 0
+         },
+         {
+          "kind": "noise",
+          "color": "#ffffff",
+          "color2": "#8a7f66",
+          "blend": "multiply",
+          "scale": 0.02,
+          "detail": 5,
+          "opacity": 0.6,
+          "height": 0
+         },
+         {
+          "kind": "rust",
+          "scale": 0.01,
+          "amount": 0.4,
+          "opacity": 0.5,
+          "height": 0,
+          "mask": {
+           "by": "noise",
+           "scale": 0.02,
+           "detail": 6,
+           "from": 0.6,
+           "to": 0.7,
+           "seed": 1
+          }
+         },
+         {
+          "kind": "fill",
+          "color": "#3f4a3c",
+          "roughness": 0.6,
+          "height": 0,
+          "mask": {
+           "by": "edges",
+           "width": 0.004,
+           "from": 0.45,
+           "to": 0.6,
+           "ragged": 1
+          }
+         }
+        ]
+       }
+      },
+      {
+       "name": "Label warning top",
+       "shape": "box",
+       "size": [
+        0.1,
+        0.052,
+        0.0012
+       ],
+       "bevel": 0.0004,
+       "bevelSteps": 1,
+       "position": [
+        -0.06,
+        0.6338,
+        0.17
+       ],
+       "rotation": [
+        -90,
+        0,
+        0
+       ],
+       "material": "Label",
+       "paint": {
+        "size": 512,
+        "layers": [
+         {
+          "kind": "fill",
+          "color": "#c79a24",
+          "roughness": 0.7,
+          "height": 0,
+          "mask": {
+           "by": "formula",
+           "formula": "smooth(-0.0002, 0.0002, x - -0.05) * smooth(0.0002, -0.0002, x - -0.006) * smooth(-0.0002, 0.0002, y - -0.026) * smooth(0.0002, -0.0002, y - 0.026)"
+          }
+         },
+         {
+          "kind": "fill",
+          "color": "#1c1b18",
+          "roughness": 0.7,
+          "height": 0,
+          "mask": {
+           "by": "formula",
+           "formula": "smooth(0.0003, -0.0003, abs(x + 0.027) * 1.75 + (y + 0.004) - 0.018) * step(-0.018, y)"
+          }
+         },
+         {
+          "kind": "fill",
+          "color": "#c79a24",
+          "roughness": 0.7,
+          "height": 0,
+          "mask": {
+           "by": "formula",
+           "formula": "smooth(0.0003, -0.0003, abs(x + 0.027) * 1.75 + (y + 0.004) - 0.0115) * step(-0.0148, y)"
+          }
+         },
+         {
+          "kind": "fill",
+          "color": "#1c1b18",
+          "roughness": 0.7,
+          "height": 0,
+          "mask": {
+           "by": "formula",
+           "formula": "smooth(-0.0002, 0.0002, x - -0.0285) * smooth(0.0002, -0.0002, x - -0.0255) * smooth(-0.0002, 0.0002, y - -0.005) * smooth(0.0002, -0.0002, y - 0.0045) + smooth(-0.0002, 0.0002, x - -0.0285) * smooth(0.0002, -0.0002, x - -0.0255) * smooth(-0.0002, 0.0002, y - -0.0115) * smooth(0.0002, -0.0002, y - -0.0082)"
+          }
+         },
+         {
+          "kind": "fill",
+          "color": "#9c2f22",
+          "roughness": 0.7,
+          "height": 0,
+          "mask": {
+           "by": "formula",
+           "formula": "smooth(-0.0002, 0.0002, x - -0.004) * smooth(0.0002, -0.0002, x - 0.046) * smooth(-0.0002, 0.0002, y - 0.011) * smooth(0.0002, -0.0002, y - 0.022)"
+          }
+         },
+         {
+          "kind": "text",
+          "text": "WARNING",
+          "at": [
+           0.021,
+           0.0165,
+           0.0006
+          ],
+          "size": 0.0062,
+          "weight": 0.7,
+          "color": "#e6dcc4",
+          "align": "center",
+          "facing": "front",
+          "height": 0
+         },
+         {
+          "kind": "text",
+          "text": "PRESSURISED SEAL\nVENT BEFORE OPENING\nDO NOT PUNCTURE\nREF. KX-7 / 12.4",
+          "at": [
+           -0.002,
+           -0.007,
+           0.0006
+          ],
+          "size": 0.0036,
+          "weight": 0.45,
+          "color": "#1c1b18",
+          "align": "left",
+          "facing": "front",
+          "height": 0
+         },
+         {
+          "kind": "noise",
+          "color": "#ffffff",
+          "color2": "#8a7f66",
+          "blend": "multiply",
+          "scale": 0.02,
+          "detail": 5,
+          "opacity": 0.6,
+          "height": 0
+         },
+         {
+          "kind": "rust",
+          "scale": 0.01,
+          "amount": 0.4,
+          "opacity": 0.5,
+          "height": 0,
+          "mask": {
+           "by": "noise",
+           "scale": 0.02,
+           "detail": 6,
+           "from": 0.6,
+           "to": 0.7,
+           "seed": 1
+          }
+         },
+         {
+          "kind": "fill",
+          "color": "#3f4a3c",
+          "roughness": 0.6,
+          "height": 0,
+          "mask": {
+           "by": "edges",
+           "width": 0.004,
+           "from": 0.45,
+           "to": 0.6,
+           "ragged": 1
+          }
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Studio floor",
+   "shape": "plane",
+   "size": [
+    14,
+    14
+   ],
+   "material": "Floor"
+  },
+  {
+   "name": "Tub cutters",
+   "join": "union",
+   "hidden": true,
+   "children": [
+    {
+     "name": "Cut lamp",
+     "shape": "box",
+     "size": [
+      0.07,
+      0.022,
+      0.024
+     ],
+     "position": [
+      0.362,
+      0.466,
+      0.32
+     ],
+     "bevel": 0.0075,
+     "bevelSteps": 3,
+     "mirror": "x"
+    },
+    {
+     "name": "Cut louvre",
+     "shape": "box",
+     "size": [
+      0.06,
+      0.14,
+      0.208
+     ],
+     "position": [
+      0.5,
+      0.262,
+      0
+     ],
+     "bevel": 0.004,
+     "bevelSteps": 3,
+     "mirror": "x"
+    },
+    {
+     "name": "Cut side line",
+     "shape": "box",
+     "size": [
+      0.01,
+      0.35,
+      0.0035
+     ],
+     "position": [
+      0.5,
+      0.29,
+      0.186
+     ],
+     "bevel": 0,
+     "bevelSteps": 3,
+     "mirror": [
+      "x",
+      "z"
+     ]
+    },
+    {
+     "name": "Cut side line low",
+     "shape": "box",
+     "size": [
+      0.01,
+      0.0035,
+      0.372
+     ],
+     "position": [
+      0.5,
+      0.117,
+      0
+     ],
+     "bevel": 0,
+     "bevelSteps": 3,
+     "mirror": "x"
+    }
+   ]
+  },
+  {
+   "name": "Lid grooves",
+   "join": "union",
+   "hidden": true,
+   "children": [
+    {
+     "name": "Cut lid line",
+     "shape": "box",
+     "size": [
+      0.0035,
+      0.01,
+      0.52
+     ],
+     "position": [
+      0.36,
+      0.633,
+      0
+     ],
+     "bevel": 0,
+     "bevelSteps": 3,
+     "mirror": "x"
+    }
+   ]
+  }
+ ],
+ "clips": {}
+}

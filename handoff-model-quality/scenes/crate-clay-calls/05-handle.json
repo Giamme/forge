@@ -1,0 +1,8 @@
+{"model":"crate","look":false,"into":"Crate high","objects":[{"name":"Handles","mirror":"x","children":[{"name":"Handle","position":[0.5,0.058,-0.03],"rotation":[0,90,0],"children":[
+  {"name":"Handle feet","shape":"box","size":[0.05,0.092,0.006],"bevel":0.0015,"position":[0.13,0,0.002],"mirror":"x"},
+  {"name":"Handle mounts","shape":"box","size":[0.036,0.076,0.034],"position":[0.13,0,0.017],"mirror":"x","modifiers":[{"kind":"inset","select":{"facing":"front"},"by":0.006},{"kind":"extrude","select":{"tag":"new"},"by":-0.003},{"kind":"bevel","select":{"sharp":40},"width":0.0014,"steps":3}]},
+  {"name":"Handle mount screws","shape":"lathe","profile":[[0,-0.004],[0.0078,-0.004],[0.0078,0.0012],[0.007,0.0028],[0.0052,0.0042],[0.0036,0.0047],[0.0031,0.0043],[0.0028,0.0024],[0,0.0024]],"sides":32,"rotation":[90,0,0],"scale":0.7,"position":[0.13,0.025,0.031],"mirror":["x","y"]},
+  {"name":"Handle collars","shape":"torus","radius":0.0112,"tube":0.0032,"position":[0.13,0,0.033],"rotation":[90,0,0],"mirror":"x"},
+  {"name":"Handle bar","shape":"tube","radius":0.0095,"sides":32,"points":[[-0.13,0,0.015],[-0.13,-0.001,0.045],[-0.126,-0.004,0.06],[-0.112,-0.007,0.068],[-0.09,-0.008,0.07],[0,-0.008,0.07],[0.09,-0.008,0.07],[0.112,-0.007,0.068],[0.126,-0.004,0.06],[0.13,-0.001,0.045],[0.13,0,0.015]]},
+  {"name":"Handle grip","shape":"cylinder","radius":0.0148,"height":0.182,"bevel":0.003,"position":[0,-0.008,0.07],"rotation":[0,0,90]},
+  {"name":"Handle ribs","shape":"torus","radius":0.0132,"tube":0.0046,"sides":32,"position":[-0.084,-0.008,0.07],"rotation":[0,0,90],"repeat":{"count":15,"offset":[0.012,0,0]}}]}]}]}
