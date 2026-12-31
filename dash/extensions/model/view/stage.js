@@ -269,8 +269,9 @@ export class Stage {
   // bring has the world be the scene that shows, in the pose that shows.
   bring() {
     const { studio, world } = this
-    const { scene, mode, ways } = studio
+    const { ways } = studio
     ways?.work()
+    const { scene, mode } = studio
     if (this.scene !== scene || world.mode !== mode) {
       ways?.before(world)
       world.show(scene, { mode })

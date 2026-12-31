@@ -1,6 +1,9 @@
 // way-commands.js: what a person can do in the ways of working that are not for whole objects (ways.js): each command once,
 // with its words, its key and when it is there, as commands.js has those of the model. `way` says in which ways.
 import { change } from '../doc/edit.js'
+import { find, kindOf, walk } from '../doc/scene.js'
+import { netOf } from '../geo/net.js'
+import { choiceFor, groupsOf, turnedInto } from './choosing.js'
 import { LABELS, MASK } from './sculpting.js'
 import { WAYS } from './ways.js'
 
@@ -48,6 +51,106 @@ function soften(s) {
   mark(s, 'Soften the mask', { select: { mark: MASK, soft }, how: 'only' })
 }
 
+// ---- for a mesh
+
+const mesh = inWay('mesh')
+const hand = (s) => s.ways.hand
+const some = (s) => mesh(s) && Boolean(hand(s).of) && hand(s).picked.size > 0
+// whole says that the body itself is worked on, and not a form of it, which only moves its points.
+const whole = (s) => mesh(s) && s.ways.held.form === null
+const cutting = (s) => whole(s) && some(s)
+const isKind = (...kinds) => (s) => cutting(s) && kinds.includes(own(s).kind)
+const amount = (what) => (s, waits) => hand(s).begin(what, { waits: Boolean(waits) })
+// does is a change of what is picked that needs no more to be said.
+const does = (title, kind, fields = () => ({}), after = 'new') => (s) => hand(s).apply(`${title} ${hand(s).called} of ${s.ways.held.name}`, { kind, select: hand(s).choice(), ...fields(s) }, { after })
+// here is where a menu opens that a key asks for: at the pointer, or over the middle of the view.
+const here = (s) => {
+  const { left, top, width, height } = s.stage.el.getBoundingClientRect()
+  const { x, y } = s.stage.hands.at ?? { x: width / 2, y: height / 2 }
+  return { x: left + x, y: top + y }
+}
+const ask = (s, anchor, items) => s.bridge.menu(anchor ?? here(s), items.map((one) => one && { ...one, run: () => s.attempt(() => one.run(s)) }))
+
+function bridge(s) {
+  const { of, kind, picked } = hand(s)
+  const groups = groupsOf(of, kind, picked)
+  if (groups.length !== 2) throw new Error(`Pick two ends for a bridge, faces or open edges: now they are ${groups.length === 1 ? 'one' : groups.length}`)
+  const [from, to] = groups.map((ids) => choiceFor(of, kind, ids))
+  return hand(s).apply(`Bridge in ${s.ways.held.name}`, { kind: 'bridge', from, to }, { after: 'new' })
+}
+
+const removing = (s, anchor) =>
+  ask(s, anchor, [
+    { title: 'Delete the faces', icon: 'trash', danger: true, run: () => hand(s).apply(`Delete faces of ${s.ways.held.name}`, { kind: 'delete', select: facesOfPicked(s) }, { after: 'none' }) },
+    null,
+    ...[['faces', 'Make the faces one'], ['edges', 'Take the edges out'], ['points', 'Take the points out']].map(([what, title]) => ({
+      title: `${title}, and stay closed`,
+      disabled: what === 'faces' ? own(s).kind !== 'faces' : what === 'edges' && own(s).kind === 'points',
+      run: () => dissolve(s, what),
+    })),
+    { title: 'Make the points one', icon: 'merge', run: () => does('Merge', 'merge', () => ({ how: 'one' }), 'none')(s) },
+  ])
+// facesOfPicked are the faces that are picked, or those that have what is.
+function facesOfPicked(s) {
+  const { of, kind, picked } = hand(s)
+  if (kind === 'faces') return hand(s).choice()
+  const net = netOf(of)
+  return choiceFor(of, 'faces', new Set([...picked].flatMap((id) => (kind === 'edges' ? net.edges[id].faces : net.around(id)))))
+}
+function dissolve(s, what) {
+  const { of, kind, picked } = hand(s)
+  const select = choiceFor(of, what, turnedInto(of, kind, what, picked))
+  return hand(s).apply(`Dissolve ${what} of ${s.ways.held.name}`, { kind: 'dissolve', select, ...(what === 'faces' ? {} : { what }) }, { after: 'none' })
+}
+
+const merging = (s, anchor) =>
+  ask(s, anchor, [
+    { title: 'All into one, in their middle', run: () => does('Merge', 'merge', () => ({ how: 'one' }), 'none')(s) },
+    { title: 'Each patch into one', run: () => does('Merge', 'merge', () => ({ how: 'parts' }), 'none')(s) },
+    { title: 'Those that lie on one another', run: () => does('Merge', 'merge', () => ({}), 'none')(s) },
+  ])
+
+// others are the bodies that this one can be cut with.
+function cutWith(s, anchor) {
+  const { name } = s.ways.held
+  const own_ = find(s.scene, name)
+  const list = []
+  walk(s.scene, (one) => {
+    if (one === own_.object || own_.path.includes(one)) return one !== own_.object
+    if (['shape', 'join', 'file'].includes(kindOf(one))) list.push(one.name)
+    return !one.join
+  })
+  if (!list.length) throw new Error('There is no other body in the model to cut it with')
+  const by = (how) => list.slice(0, 40).map((other) => ({ title: other, run: () => s.attempt(() => hand(s).apply(`${{ subtract: 'Cut', union: 'Join', intersect: 'Share' }[how]} ${name} with ${other}`, { kind: 'boolean', with: other, ...(how === 'subtract' ? {} : { how }) }, { after: 'new' })) }))
+  return s.bridge.menu(anchor ?? here(s), [
+    { title: 'Cut out of it', icon: 'squares-subtract', items: by('subtract') },
+    { title: 'Join on to it', icon: 'squares-unite', items: by('union') },
+    { title: 'Leave what both share', icon: 'squares-intersect', items: by('intersect') },
+  ])
+}
+
+const dressing = (s, anchor) =>
+  ask(s, anchor, [
+    { title: 'That of the object', run: () => does('Material on', 'dress', () => ({}), 'same')(s) },
+    null,
+    ...Object.keys(s.scene.materials).slice(0, 60).map((material) => ({ title: material, run: () => does(`${material} on`, 'dress', () => ({ material }), 'same')(s) })),
+  ])
+
+async function naming(s) {
+  const { value } = await s.bridge.ui.prompt({ title: 'Name what is picked', label: 'Name', value: '', confirm: 'Name it' })
+  const name = value?.trim()
+  if (!name) return
+  const { kind } = own(s)
+  await hand(s).apply(`Name ${hand(s).called}: ${name}`, { kind: kind === 'faces' ? 'tag' : 'mark', select: hand(s).choice(), name }, { after: 'same' })
+}
+
+const pickNext = (by) => (s) => {
+  const { of, kind, picked } = hand(s)
+  const count = { faces: of.faces.length, edges: netOf(of).edges.length, points: of.points.length / 3 }[kind]
+  const last = [...picked].at(-1)
+  hand(s).pick([last === undefined ? (by > 0 ? 0 : count - 1) : (last + by + count) % count])
+}
+
 const brushes = Object.keys(LABELS)
 const nextBrush = (by) => (s) => s.ways.change({ brush: brushes[(brushes.indexOf(own(s).brush) + by + brushes.length) % brushes.length] })
 
@@ -63,6 +166,36 @@ export const WAY_COMMANDS = [
   { id: 'mask-invert', title: 'Turn the mask round', icon: 'contrast', keys: 'Ctrl I', when: inWay('sculpt'), run: invert },
   { id: 'mask-soften', title: 'Soften the mask', icon: 'droplet', when: isMasked, run: soften },
   { id: 'mask-clear', title: 'Take the mask away', icon: 'eraser', keys: 'Alt M', when: isMasked, run: clear },
+  { id: 'points', title: 'Points', icon: 'op-points', keys: 'Alt 1', check: (s) => own(s).kind === 'points', when: mesh, run: (s) => hand(s).as('points') },
+  { id: 'edges', title: 'Edges', icon: 'op-edges', keys: 'Alt 2', check: (s) => own(s).kind === 'edges', when: mesh, run: (s) => hand(s).as('edges') },
+  { id: 'faces', title: 'Faces', icon: 'op-faces', keys: 'Alt 3', check: (s) => own(s).kind === 'faces', when: mesh, run: (s) => hand(s).as('faces') },
+  { id: 'pick-box', title: 'Pick with a box', icon: 'square-dashed-mouse-pointer', keys: 'B', check: (s) => hand(s).boxing, when: mesh, run: (s) => ((hand(s).boxing = !hand(s).boxing), s.draw('panes')) },
+  { id: 'pick-all', title: 'Pick all of it', keys: 'Ctrl A', when: mesh, run: (s) => hand(s).all() },
+  { id: 'pick-none', title: 'Pick nothing', keys: 'Alt A', when: some, run: (s) => hand(s).pick([]) },
+  { id: 'pick-others', title: 'Pick all but that', keys: 'Ctrl I', when: mesh, run: (s) => hand(s).turnRound() },
+  { id: 'pick-more', title: 'Pick those beside it too', keys: '=', also: '+', when: some, run: (s) => hand(s).more(1) },
+  { id: 'pick-less', title: 'Leave its rim out', keys: '-', when: some, run: (s) => hand(s).more(-1) },
+  { id: 'pick-next', title: 'Pick the next', keys: 'N', when: mesh, run: pickNext(1) },
+  { id: 'pick-before', title: 'Pick the one before', keys: 'Shift N', when: mesh, run: pickNext(-1) },
+  { id: 'fit-mesh', title: 'What is picked of it', keys: 'F', when: some, run: (s) => s.ways.fit() },
+  { id: 'extrude', title: 'Extrude', icon: 'op-extrude', keys: 'E', when: isKind('faces', 'edges'), run: amount('extrude') },
+  { id: 'inset', title: 'Inset', icon: 'op-inset', keys: 'I', when: isKind('faces'), run: amount('inset') },
+  { id: 'bevel', title: 'Bevel', icon: 'op-bevel', keys: 'Ctrl B', when: cutting, run: amount('bevel') },
+  { id: 'loopcut', title: 'Loop cut', icon: 'op-loopcut', keys: 'Ctrl R', check: (s) => hand(s).tool === 'loopcut', when: whole, run: (s) => hand(s).use('loopcut') },
+  { id: 'knife', title: 'Knife: two places', icon: 'slice', keys: 'K', check: (s) => hand(s).tool === 'knife', when: whole, run: (s) => hand(s).use('knife') },
+  { id: 'bridge', title: 'Bridge two ends', icon: 'op-bridge', keys: 'Shift B', when: isKind('faces', 'edges'), run: bridge },
+  { id: 'fill', title: 'Fill a hole', icon: 'op-fill', keys: 'Shift F', when: whole, run: (s) => (some(s) && own(s).kind === 'edges' ? does('Fill', 'fill')(s) : hand(s).apply(`Fill the holes of ${s.ways.held.name}`, { kind: 'fill' }, { after: 'new' })) },
+  { id: 'merge', title: 'Merge points', icon: 'merge', keys: 'M', menu: true, when: cutting, run: merging },
+  { id: 'divide', title: 'Divide', icon: 'grid-2x2', when: isKind('faces'), run: does('Divide', 'divide') },
+  { id: 'split', title: 'Split off', icon: 'split', keys: 'Y', when: isKind('faces'), run: does('Split', 'split') },
+  { id: 'remove', title: 'Delete or dissolve', icon: 'trash', keys: 'X', also: 'Delete', menu: true, danger: true, when: cutting, run: removing },
+  { id: 'flip', title: 'Turn faces over', icon: 'flip-vertical', keys: 'Alt N', when: isKind('faces'), run: does('Turn over', 'flip', () => ({}), 'same') },
+  { id: 'thicken', title: 'Give it a thickness', icon: 'op-solidify', when: whole, run: amount('solidify') },
+  { id: 'mirror-mesh', title: 'Make its left the mirror of its right', icon: 'mirrored', when: whole, run: (s) => hand(s).apply(`Mirror ${s.ways.held.name}`, { kind: 'mirror' }, { after: 'none' }) },
+  { id: 'boolean', title: 'Cut or join with another body', icon: 'squares-subtract', menu: true, when: whole, run: cutWith },
+  { id: 'dress', title: 'Material on these faces', icon: 'palette', menu: true, when: isKind('faces'), run: dressing },
+  { id: 'name', title: 'Name what is picked', icon: 'tag', keys: 'F2', when: cutting, run: naming },
+  { id: 'mask-picked', title: 'Mask what is picked', icon: 'brush-mask', when: cutting, run: does('Mask', 'mark', () => ({}), 'same') },
   { id: 'refine', title: 'Finer mesh for this brush', icon: 'grid-3x3', keys: 'Shift R', when: (s) => inWay('sculpt')(s) && s.ways.held?.form === null, run: (s) => s.ways.hand.refine() },
 ]
 export const wayCommand = (id) => WAY_COMMANDS.find((one) => one.id === id)

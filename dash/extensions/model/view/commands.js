@@ -394,7 +394,14 @@ export function press(studio, event) {
   const { ways } = studio
   if (ways?.on) {
     if (ways.busy) return true
+    if (keys === 'Escape' && ways.hand.tool) return ways.hand.stop(), true
     if (pressIn(studio, keys)) return true
+    if (ways.way === 'mesh' && (keys === 'V' || TOOL_KEYS[keys])) {
+      studio.tool = TOOL_KEYS[keys] ?? 'select'
+      if (keys !== 'V') stage.hands?.grab(studio.tool)
+      studio.draw()
+      return true
+    }
     const found = byKeys.get(keys)
     if ((found?.view || found?.time || found?.goes) && found.when(studio)) return run(() => found.run(studio))
     return arrow(studio, event) ? (turnBy(stage, event), true) : false

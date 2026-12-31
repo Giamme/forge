@@ -3,16 +3,19 @@
 // the pointer where that is on the body; all else in the view goes on as before.
 import { nothing } from '../~kit/html.js'
 import { find, kindOf } from '../doc/scene.js'
+import { fitting } from './eye.js'
 import { Held } from './held.js'
+import { Meshing, USUAL as MESH } from './meshing.js'
 import { Sculpting, USUAL as BRUSH } from './sculpting.js'
 import './way-signs.js'
 
 export const WAYS = {
   objects: { title: 'Objects', icon: 'box', keys: 'Escape', about: 'Work on whole objects' },
+  mesh: { title: 'Mesh', icon: 'shape-mesh', keys: 'Tab', about: 'Work on its points, edges and faces' },
   sculpt: { title: 'Sculpt', icon: 'way-sculpt', keys: 'C', about: 'Shape it with brushes' },
 }
-const HANDS = { sculpt: Sculpting }
-const USUAL = { sculpt: BRUSH }
+const HANDS = { mesh: Meshing, sculpt: Sculpting }
+const USUAL = { mesh: MESH, sculpt: BRUSH }
 
 export class Ways {
   constructor(studio) {
@@ -151,6 +154,14 @@ export class Ways {
     return this.stage.world.middleOf(this.held.name) ?? [0, 0, 0]
   }
 
+  // fit has the view hold what is picked of the body.
+  fit() {
+    const { stage, hand, held } = this
+    const spots = hand.places?.() ?? []
+    if (!spots.length) return stage.fit([held.name])
+    return stage.go(fitting(stage.goal, spots, stage.shape, 0.6), { holds: null })
+  }
+
   says(text) {
     this.told = text
     this.studio.draw('panes')
@@ -194,6 +205,25 @@ export class Ways {
     this.hand.point(at)
     this.stage.el.dataset.on = this.hand.at ? 'body' : 'ground'
     this.stage.over.draw()
+  }
+
+  // click is one beside the body: on another one, which is worked on from then on, or on nothing.
+  click(name, shift) {
+    if (name && name !== this.held.name) this.studio.pick([name])
+    else this.hand.click?.(shift)
+  }
+
+  enter(at, shift) {
+    this.hand.twice?.(at, shift)
+  }
+
+  // handles are those of what is picked of the body, and gesture what a hand on them does.
+  handles() {
+    return this.hand?.handles?.() ?? null
+  }
+
+  gesture(kind, at, how) {
+    return this.hand.handles?.() ? this.hand.gesture(kind, at, how) : null
   }
 
   // over is what the hand draws over the view.

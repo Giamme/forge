@@ -82,7 +82,8 @@ export class Hands {
     this.drag = null
     if (handle && button === 0 && !studio.readOnly) {
       const [kind, ...axes] = handle.split('-')
-      studio.gesture = new Gesture(stage, studio, kind, at, { axes: axes.length ? axes.map(Number) : null, copy: event.altKey && kind === 'move' })
+      const how = { axes: axes.length ? axes.map(Number) : null, copy: event.altKey && kind === 'move' }
+      studio.gesture = studio.ways?.on ? studio.ways.gesture(kind, at, how) : new Gesture(stage, studio, kind, at, how)
       this.drag = 'gesture'
     }
   }
@@ -181,7 +182,7 @@ export class Hands {
     if (this.boxing) this.boxes(false)
     const hit = stage.hit(x, y)
     // In another way to work a click beside the body goes on with the body that it is on.
-    if (studio.ways?.on) return hit ? studio.pick([this.reach(hit.name)]) : undefined
+    if (studio.ways?.on) return studio.ways.click(hit ? this.reach(hit.name) : null, shift)
     if (!hit) return shift ? undefined : studio.pick([])
     return studio.pick([deep ? hit.name : this.reach(hit.name)], { add: shift })
   }
@@ -203,7 +204,7 @@ export class Hands {
   enter(event) {
     if (!this.free || event.target.closest('button, [data-handle]')) return
     const { studio, stage } = this
-    if (studio.ways?.on) return
+    if (studio.ways?.on) return void studio.ways.enter(this.place(event), event.shiftKey)
     const { x, y } = this.place(event)
     const hit = stage.hit(x, y)
     if (!hit) return
@@ -303,8 +304,8 @@ export class Hands {
     if (studio.readOnly || !studio.tops.length) return
     studio.gesture?.cancel()
     const at = this.at ?? { x: stage.width / 2, y: stage.height / 2 }
-    const gesture = new Gesture(stage, studio, kind, at)
-    if (!gesture.names.length) return
+    const gesture = studio.ways?.on ? studio.ways.gesture(kind, at) : new Gesture(stage, studio, kind, at)
+    if (!gesture?.names.length) return
     gesture.loose = true
     studio.gesture = gesture
     studio.draw('view')

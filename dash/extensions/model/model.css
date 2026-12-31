@@ -136,6 +136,13 @@
 .strip-tools fd-number {
   width: 116px;
 }
+.strip-tools .many {
+  padding: 0 6px;
+  color: var(--fd-ink-2);
+  font: 12px / 1.5 var(--fd-font-sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .strip-says {
   display: flex;
   align-items: center;
@@ -475,6 +482,18 @@
 }
 .lines :is(.ring, .ring-dot).even {
   --tone: var(--fd-route);
+}
+.lines .knife {
+  fill: none;
+  stroke: var(--fd-lamp-amber);
+  stroke-width: 1.5;
+}
+.lines .knife.far {
+  stroke-dasharray: 5 5;
+  opacity: 0.5;
+}
+.lines .knife-dot {
+  fill: var(--fd-lamp-amber);
 }
 .lines .ring-dot {
   --tone: var(--fd-ink-strong);

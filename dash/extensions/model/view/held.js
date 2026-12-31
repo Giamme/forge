@@ -53,6 +53,7 @@ export class Held {
   // stays until the next is whole.
   ready(now = false) {
     if (this.stroke) return true
+    if (this.studio.doc.over) return Boolean(this.key) // something is tried out: the builder is at that
     const { made, key } = this.now()
     if (key && key === this.key) return true
     if (made.waiting || !made.mesh.index.length) return false
@@ -88,9 +89,9 @@ export class Held {
 
   // take has the next be what is there.
   take() {
-    const { key, raw, state, touch } = this.coming
+    const { key, raw, body, state, touch } = this.coming
     this.bare()
-    Object.assign(this, { key, raw, state, touch, coming: null, awaited: null })
+    Object.assign(this, { key, raw, body, state, touch, coming: null, awaited: null })
     if (this.form !== null) this.wear()
     this.veil()
     this.stage.update()
@@ -127,7 +128,8 @@ export class Held {
       const own = mesh.matrixWorld.elements
       const matrix = shift.some((n) => n) ? product(Array.from(own), matrixOf(shift, STILL, [1, 1, 1])) : Array.from(own)
       const back = inverse(matrix)
-      if (back) out.push({ matrix, back, size: Math.cbrt(Math.abs(determinant(matrix))) })
+      const large = determinant(matrix)
+      if (back) out.push({ matrix, back, size: Math.cbrt(Math.abs(large)), hand: Math.sign(large) }) // hand is -1 in a mirror
     }
     return out
   }
@@ -210,7 +212,7 @@ export class Held {
   before(world) {
     world.holds = null
     this.ready()
-    if (!this.live) return
+    if (!this.live || this.studio.doc.over) return
     if (!this.stroke) {
       const { made, key } = this.now()
       if (key !== this.key && key !== this.awaited) return this.bare() // the model says something else
@@ -272,6 +274,7 @@ export class Held {
   // awaits is told that what shows here is in the model now, while the numbers of the body are not there yet.
   awaits() {
     this.stroke = null
+    this.round = null
     this.awaited = this.now().key
   }
 
@@ -323,6 +326,29 @@ export class Held {
     live.follow({ points: list, faces: null })
     live.flush()
     this.touch.letGo(false)
+  }
+
+  // moves shows some points elsewhere: to(place, much) says where. unmove puts them back.
+  moves(ids, to, much) {
+    const live = this.wear()
+    const { state, body } = this
+    this.stroke ??= 'move'
+    for (const i of ids) {
+      const at = to([body.points[i * 3], body.points[i * 3 + 1], body.points[i * 3 + 2]], much[i])
+      for (let k = 0; k < 3; k++) state.points[i * 3 + k] = at[k]
+    }
+    this.round ??= live.round(ids)
+    live.follow({ points: this.round, faces: null })
+    live.flush()
+    this.dirty = true
+  }
+
+  unmove() {
+    this.stroke = null
+    this.round = null
+    if (!this.state) return
+    this.state.points.set(this.body.points)
+    this.bare()
   }
 
   // kept is told that what came of a stroke is in the model now: from then on the builder says so too.

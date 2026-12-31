@@ -101,6 +101,25 @@ export class Tray {
     })}</div>`
   }
 
+  // ---- mesh
+
+  mesh() {
+    const { own, studio, ways } = this
+    const { hand } = ways
+    const { size } = hand.picked
+    const act = (id) => {
+      const one = wayCommand(id)
+      return html`<button type="button" class="fd-tool" aria-pressed=${one.check ? !!one.check(studio) : nothing} aria-haspopup=${one.menu ? 'menu' : nothing} aria-label=${one.title} data-tip=${one.title} data-keys=${one.keys ?? nothing} ?disabled=${!one.when(studio)} @click=${(event) => studio.attempt(() => one.run(studio, event.currentTarget))}><fd-icon name=${one.icon} size="17"></fd-icon></button>`
+    }
+    const cuts = own.cuts
+    return html`<div class="fd-tools" role="group" aria-label="What to pick">${['points', 'edges', 'faces', 'pick-box'].map(act)}</div>
+      <div class="fd-tools brushes" role="group" aria-label="What to do with it">${['extrude', 'inset', 'bevel', 'loopcut', 'knife', 'bridge', 'fill', 'merge', 'divide', 'split', 'flip', 'thicken', 'mirror-mesh', 'boolean', 'dress', 'name', 'remove'].map(act)}</div>
+      <div class="fd-tools amounts" role="group" aria-label="How it works">
+        ${hand.tool === 'loopcut' ? number({ label: 'Cuts', tip: 'How many cuts beside one another', value: cuts, min: 1, max: 64, digits: 0, set: (n) => n && this.set({ cuts: Math.round(n) }) }) : number({ label: 'Soft', tip: 'How far round it things go along when it is moved', unit: 'm', value: own.soft, clearable: true, placeholder: 'none', digits: 4, min: 0, step: 0.01, set: (n) => this.set({ soft: n || null }) })}
+        <output class="many">${hand.tool === 'loopcut' ? 'Press an edge to cut across' : hand.tool === 'knife' ? 'Press two places for a straight cut' : size ? hand.called : 'Nothing picked'}</output>
+      </div>`
+  }
+
   // ---- sculpt
 
   sculpt() {
@@ -134,7 +153,7 @@ export class Tray {
   wrong() {
     const { ways, studio } = this
     const { hand, held } = ways
-    if (hand.coarse) {
+    if (hand?.coarse) {
       const { faces } = hand.coarse
       return html`<p class="strip-says" role="status"><fd-icon name="grid-3x3" size="14"></fd-icon><span>The mesh is too coarse here for a brush of this width.</span>
         ${held.form === null ? html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.attempt(() => hand.refine())}>Give it ${faces.toLocaleString('en')} faces</button>` : nothing}

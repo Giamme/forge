@@ -59,23 +59,29 @@ export class Over {
 
   // ---- handles
 
+  // held is where the handles stand and how they lie: { pivot, sides, several }, or null where there is nothing to take.
+  held() {
+    const { stage, studio } = this
+    if (studio.ways?.on) return studio.ways.handles()
+    const names = studio.tops
+    if (!names.length || stage.through === names[0]) return null
+    const free = names.filter((name) => !stage.world.isLocked(name))
+    return free.length ? { pivot: pivotOf(stage, free), sides: sidesOf(stage, studio, free), several: free.length > 1 } : null
+  }
+
   handles() {
     const { stage, studio } = this
     const { gesture } = studio
     const { tool } = studio
-    const names = studio.tops
-    if (studio.readOnly || studio.ways?.on || gesture?.loose || !names.length || tool === 'select' || stage.through === names[0]) return nothing
-    const free = names.filter((name) => !stage.world.isLocked(name))
-    if (!free.length) return nothing
-    const pivot = pivotOf(stage, free)
-    const spot = stage.spot(pivot)
+    const held = studio.readOnly || gesture?.loose || tool === 'select' ? null : this.held()
+    const spot = held && stage.spot(held.pivot)
     if (!spot) return nothing
+    const { pivot, sides, several } = held
     this.pivot = pivot
     this.at = spot
-    const sides = sidesOf(stage, studio, free, tool)
     const k = stage.pixel(pivot)
     const on = gesture ? [gesture.kind, ...(gesture.axes ?? [])].join('-') : null
-    const parts = tool === 'turn' ? this.rings(pivot, sides, k) : tool === 'size' ? this.sizes(pivot, sides, k, free.length > 1) : this.arrows(pivot, sides, k)
+    const parts = tool === 'turn' ? this.rings(pivot, sides, k) : tool === 'size' ? this.sizes(pivot, sides, k, several) : this.arrows(pivot, sides, k)
     return parts.filter((part) => !on || part.id === on).map(({ id, tone, shape, title }) => svg`<g data-handle=${id} class=${tone} ?data-on=${id === on}><title>${title}</title>${shape}</g>`)
   }
 
