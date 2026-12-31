@@ -508,7 +508,7 @@ export class Coats {
   // ---- once and for all
 
   // bake makes one set of pictures out of all that an object is made of, on the places that its body brings: { maps, runs },
-  // or { fresh } where those will not do for it.
+  // or { fresh, strips } where those will not do for it: strips says that it wants to be laid in strips.
   async bake(object, made, over, scene, { size, occlusion }) {
     const runs = looksOf(scene, object, made, over).map(({ name, look }) => {
       const l = filled(MATERIAL, look)
@@ -522,8 +522,8 @@ export class Coats {
       const dim = (layer) => ({ ...layer, ...(layer.glow ? { glow: hexOf(dimmed(threeOf(layer.glow), parts[i])) } : {}), ...(layer.layers ? { layers: layer.layers.map(dim) } : {}) })
       coat.layers = coat.layers.map(dim)
     })
-    const { mesh, maps } = await this.onBody(object.name, { size, runs, mesh: made.mesh, shift: made.shift ?? [0, 0, 0], made })
-    return mesh ? { fresh: true } : { maps, runs, bright }
+    const { mesh, maps, strips } = await this.onBody(object.name, { size, runs, mesh: made.mesh, shift: made.shift ?? [0, 0, 0], made })
+    return mesh ? { fresh: true, strips } : { maps, runs, bright }
   }
 
   // onto makes pictures for a body of what others look like that lie about it: { maps, missed }, or { fresh }. parts are
@@ -546,8 +546,8 @@ export class Coats {
         return dim[n][i] === 1 ? plain : { ...plain, glow: dimmed(plain.glow, dim[n][i]) }
       })) }
     }))
-    const { fresh, maps, missed } = await this.make(object.name, { key: `onto ${object.name}`, mesh: { positions: mesh.positions, normals: mesh.normals, uvs: mesh.uvs, index: mesh.index, ...(mesh.from ? { from: mesh.from } : {}), runs: mesh.runs.map(({ start, count }) => ({ start, count })) }, shift, size, occlusion, reach, sources })
-    return fresh ? { fresh } : { maps: sheetsOf(maps), missed, bright: glows.bright }
+    const { fresh, strips, maps, missed } = await this.make(object.name, { key: `onto ${object.name}`, mesh: { positions: mesh.positions, normals: mesh.normals, uvs: mesh.uvs, index: mesh.index, ...(mesh.from ? { from: mesh.from } : {}), runs: mesh.runs.map(({ start, count }) => ({ start, count })) }, shift, size, occlusion, reach, sources })
+    return fresh ? { fresh, strips } : { maps: sheetsOf(maps), missed, bright: glows.bright }
   }
 
   // plainly is a material in numbers from 0 to 1, with its pictures read: what brush.js needs to look at one.

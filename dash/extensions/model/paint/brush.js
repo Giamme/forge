@@ -62,7 +62,7 @@ export class Brush {
     if (!ground?.fresh && !tiles.some(Boolean)) return { maps }
     const uvs = ground ? ground.uvs.slice() : Float64Array.from({ length: mesh.index.length * 2 }, (_, i) => mesh.uvs[mesh.index[i >> 1] * 2 + (i & 1)])
     mesh.runs.forEach((run, r) => tiles[r] && laidInSquares(mesh, shift, run, tiles[r], uvs))
-    return { maps, ...placed(mesh, uvs) }
+    return { maps, ...placed(mesh, uvs), ...(ground?.strips ? { strips: true } : {}) }
   }
 
   // goOn has a pad do one more thing: { pad, does, … }, does being one of its methods, or close.
@@ -300,7 +300,7 @@ function put(to, at, [low, top], ...values) {
 // far as they are; occlusion how dark their hollows become. missed is the part of the body that finds nothing before it.
 function onto({ mesh, shift, size, sources, reach, occlusion }) {
   const ground = new Ground({ mesh, shift, wanted: mesh.runs.map(() => true) })
-  if (ground.fresh) return { fresh: true }
+  if (ground.fresh) return { fresh: true, strips: ground.strips }
   const spots = ground.spots(size)
   const { count, cell } = spots
   const corners = sources.reduce((sum, one) => sum + one.positions.length / 3, 0)

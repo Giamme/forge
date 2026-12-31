@@ -42,7 +42,7 @@ const turnedBy = (turn, u, v, wide, high) => (turn === 0 ? [u, v] : turn === 1 ?
 
 // upright turns a piece so that the box around it is the smallest, and sets it at 0, 0. One that hardly gains by it stays
 // as it is.
-function upright({ uv, rims }) {
+export function upright({ uv, rims }) {
   const hull = hullOf(uv, rims)
   const box = (c, s) => {
     const out = [Infinity, Infinity, -Infinity, -Infinity]

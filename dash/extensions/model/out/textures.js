@@ -110,9 +110,12 @@ export async function bakedOn(coats, builder, scene, name, { size, most = Infini
       const several = Boolean(got.runs) && new Set(got.runs.map(({ look }) => JSON.stringify(['clearcoat', 'sheen', 'transmission', 'iridescence', 'anisotropy'].map((key) => look[key] ?? 0)))).size > 1
       return { ...got, scene: next, body, across, unwrapped: i > 0, several, look: textured({ ...first, own: true }, got.maps) }
     }
-    if (i) throw new Error(`${name} cannot be laid flat, so no picture fits on it: remesh it first`)
-    // Its faces lie over one another on a picture: it gets places of its own.
-    next = edit.change(next, name, { modifiers: [...(object.modifiers ?? []), { kind: 'unwrap' }] })
+    const last = object.modifiers?.at(-1)
+    const isLaid = i > 0 && last.kind === 'unwrap'
+    if (isLaid && (last.strips || !got.strips)) throw new Error(`the faces of ${name} lie over one another however it is laid flat, so no picture fits on it: check says what is wrong with its mesh, and remesh makes it a new one`)
+    // Its faces lie over one another on a picture, or leave most of it empty: it gets places of its own.
+    const laid = { kind: 'unwrap', ...(got.strips ? { strips: true } : {}) }
+    next = edit.change(next, name, { modifiers: isLaid ? object.modifiers.with(-1, laid) : [...(object.modifiers ?? []), laid] })
   }
 }
 

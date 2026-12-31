@@ -4,7 +4,7 @@
 // one. It works on triangles in flat arrays, and the same body is always laid down in the same way.
 import { flat, rolledOut, stretchIn } from './flatten.js'
 import { joinLow, topOf } from './groups.js'
-import { packed } from './packing.js'
+import { packed, upright } from './packing.js'
 import { RAD } from './vec.js'
 
 const SHARP = 50 // degrees that two faces turn by at an edge where a piece ends
@@ -12,6 +12,10 @@ const MANY = 120 // pieces from which on a body is taken for a rough one, whose 
 const LITTLE = 0.004 // of all of it: a piece that is smaller goes along with its neighbour
 const TIGHT = 1.06 // how much a piece of two may be stretched, in the mean, for them to be one
 const DEVELOPS = 0.004 // how far the ways that faces look may be from one plane where something is rolled up
+export const EMPTY = 0.2 // of the square: what covers less of it is long and thin, and may be laid in strips
+const STRIPS = [1.25, 1, 0.75, 0.55] // how long a strip may be that is tried, against the side of a square that would hold all
+const GAINS = 1.15 // times as much of the square has to be covered for a piece to be cut for it
+const COARSE = 0.35 // of a strip: where its triangles are longer than that, they have to be cut themselves
 const nextOf = (h) => (h % 3 === 2 ? h - 2 : h + 1)
 
 // Shell is the triangles of a body with what lies beside each: tris holds three points a triangle, and group says which
@@ -278,9 +282,9 @@ function absorbed(shell, list, of, pieces, cone) {
   return [...lists.values()].flatMap((one) => connected(shell, one))
 }
 
-// connected gives those of a list that hang together, each by itself.
-export function connected(shell, list) {
-  const { twins, hard } = shell
+// connected gives those of a list that hang together, each by itself: not over sides that end a piece.
+export function connected(shell, list, ends = shell.hard) {
+  const { twins } = shell
   const own = new Set(list)
   const out = []
   for (const first of list) {
@@ -289,7 +293,7 @@ export function connected(shell, list) {
     const part = [first]
     for (let i = 0; i < part.length; i++) {
       for (let h = part[i] * 3; h < part[i] * 3 + 3; h++) {
-        const other = twins[h] < 0 || hard[h] ? -1 : Math.floor(twins[h] / 3)
+        const other = twins[h] < 0 || ends[h] ? -1 : Math.floor(twins[h] / 3)
         if (own.delete(other)) part.push(other)
       }
     }
@@ -327,10 +331,12 @@ export class Piece {
     list.forEach((t) => (place[t] = -1))
     this.count = this.from.length
     this.uv = null
+    this.ends = null // its rims, where the cuts of the shell are others by now
   }
 
   // rims are the sides at which it ends, two of its points each.
   get rims() {
+    if (this.ends) return this.ends
     const { twins, cut } = this.shell
     const out = []
     this.list.forEach((t, i) => {
@@ -550,8 +556,10 @@ function laidTo(pairs) {
 // layFlat lays triangles down on one square, from 0 to 1, no two over one another and all of one size against the body: two
 // numbers for each corner. Pieces are those that look about one way, no further than `cone` degrees from it, or, where
 // seams names the edges to cut along (a Set of low point * count + high point), those that these leave. margin is how
-// far they stand apart, as a part of the square.
-export function layFlat(points, tris, { group = null, cone = 60, seams = null, margin = 0.006 } = {}) {
+// far they stand apart, as a part of the square. With strips a body that would cover less than that part of it
+// has its long pieces cut across and laid side by side. Such a cut follows the edges that are there; crossed are those
+// that it would rather cut in two, for each cut: [low point, high point, how far from the first] each (see strips.js).
+export function layFlat(points, tris, { group = null, cone = 60, seams = null, margin = 0.006, strips = 0 } = {}) {
   const shell = new Shell(points, tris, group)
   const all = Array.from({ length: shell.count }, (_, t) => t)
   shell.harden(seams ? 180 : SHARP, seams)
@@ -570,7 +578,104 @@ export function layFlat(points, tris, { group = null, cone = 60, seams = null, m
   mark(shell, lists)
   let pieces = lists.flatMap((list) => laid(shell, list, cone))
   if (!seams) pieces = joined(shell, pieces)
-  return { uvs: together(pieces, shell.count, margin), pieces: pieces.length }
+  const uvs = together(pieces, shell.count, margin)
+  const out = { uvs, pieces: pieces.length, full: fullOf(uvs), cut: false, crossed: [] }
+  return out.full < strips ? inStrips(shell, pieces, margin, out) : out
+}
+
+// fullOf is how much of the square the places of some triangles cover, of all where list does not name them.
+export function fullOf(uvs, list = null) {
+  let sum = 0
+  for (let n = 0, count = list ? list.length : uvs.length / 6; n < count; n++) {
+    const i = (list ? list[n] : n) * 6
+    sum += Math.abs((uvs[i + 2] - uvs[i]) * (uvs[i + 5] - uvs[i + 1]) - (uvs[i + 4] - uvs[i]) * (uvs[i + 3] - uvs[i + 1])) / 2
+  }
+  return sum
+}
+
+// inStrips lays pieces down that are cut across where they are long, in as many parts as have the square covered best. was
+// is how they lie uncut, and stays where cutting gains little.
+function inStrips(shell, pieces, margin, was) {
+  const side = Math.sqrt(shell.whole) || 1
+  const boxes = pieces.map((piece) => {
+    const { uv, wide, high } = upright(piece)
+    const first = wide >= high ? 0 : 1
+    return { along: uv.filter((_, i) => i % 2 === first), long: Math.max(wide, high), wide: Math.min(wide, high) }
+  })
+  let best = was
+  let finer = { could: was.full, crossed: [] }
+  for (const part of STRIPS) {
+    const counts = boxes.map(({ long }) => Math.ceil(long / (side * part) - 1e-6))
+    if (counts.every((n) => n < 2)) continue
+    const own = shell.cut.slice()
+    const cut = pieces.map((piece, i) => (counts[i] > 1 ? acrossed(shell, piece, boxes[i], counts[i]) : { parts: [piece], crossed: [] }))
+    shell.cut = own
+    const parts = cut.flatMap((one) => one.parts)
+    const uvs = together(parts, shell.count, margin)
+    const full = fullOf(uvs)
+    if (full > best.full * (best === was ? GAINS : 1.03)) best = { uvs, pieces: parts.length, full, cut: true }
+    const crossed = cut.flatMap((one) => one.crossed)
+    const could = coverOf(boxes, counts) * side * side
+    // The longest parts are tried first: more cuts have to be worth it, as each takes triangles.
+    if (crossed.length && could > finer.could * 1.3) finer = { could, crossed }
+  }
+  return { ...best, crossed: finer.could > best.full * GAINS ? finer.crossed : [] }
+}
+
+// coverOf is about how much of a square, for each square metre in them, pieces cover that are cut in so many parts each.
+function coverOf(boxes, counts) {
+  const room = Math.sqrt(boxes.reduce((sum, { long, wide }) => sum + long * wide, 0)) * 1.12 // some is lost between them
+  return 1 / Math.max(room, ...boxes.map(({ long, wide }, i) => Math.max(long / counts[i], wide))) ** 2
+}
+
+// acrossed cuts a piece that has its places in so many parts of one length, along its edges: { parts, crossed }. Where its
+// triangles are long against such a part, crossed has for each cut the edges that lie across it.
+function acrossed(shell, piece, { along, long }, count) {
+  const { list, ids, uv } = piece
+  const { areas, tris, twins, cut, group } = shell
+  const step = long / count
+  const at = (i, k) => along[ids[i * 3 + k]]
+  const row = new Map(list.map((t, i) => [t, i]))
+  // A triangle goes where its middle is, and the triangles of one face go together.
+  const middles = new Map()
+  list.forEach((t, i) => {
+    const key = group ? group[t] : t
+    const sum = middles.get(key) ?? middles.set(key, [0, 0]).get(key)
+    sum[0] += at(i, 0) + at(i, 1) + at(i, 2)
+    sum[1] += 3
+  })
+  const of = Int32Array.from(list, (t) => {
+    const [sum, all] = middles.get(group ? group[t] : t)
+    return Math.min(count - 1, Math.max(0, Math.floor(sum / all / step)))
+  })
+  const lines = Array.from({ length: count - 1 }, () => new Map())
+  let [coarse, whole] = [0, 0]
+  list.forEach((t, i) => {
+    const all = [at(i, 0), at(i, 1), at(i, 2)]
+    whole += areas[t]
+    if (Math.max(...all) - Math.min(...all) > step * COARSE) coarse += areas[t]
+    for (let k = 0; k < 3; k++) {
+      const h = t * 3 + k
+      if (!cut[h] && of[row.get(Math.floor(twins[h] / 3))] !== of[i]) cut[h] = 1
+      const [a, b, p, q] = [all[k], all[(k + 1) % 3], tris[h], tris[nextOf(h)]]
+      for (let n = Math.max(1, Math.ceil(Math.min(a, b) / step)); n < count && n <= Math.max(a, b) / step; n++) {
+        const part = (n * step - a) / (b - a || 1)
+        lines[n - 1].set(Math.min(p, q) * shell.points.length + Math.max(p, q), p < q ? [p, q, part] : [q, p, 1 - part])
+      }
+    }
+  })
+  const lots = Array.from({ length: count }, () => [])
+  list.forEach((t, i) => lots[of[i]].push(t))
+  const parts = lots.flatMap((lot) => connected(shell, lot, cut)).map((lot) => {
+    const part = new Piece(shell, lot)
+    part.uv = new Float64Array(part.count * 2)
+    lot.forEach((t, i) => {
+      for (let k = 0; k < 6; k++) part.uv[part.ids[i * 3 + (k >> 1)] * 2 + (k & 1)] = uv[ids[row.get(t) * 3 + (k >> 1)] * 2 + (k & 1)]
+    })
+    part.ends = part.rims // the next try has other cuts
+    return part
+  })
+  return { parts, crossed: coarse > whole * 0.3 ? lines.map((line) => [...line.values()]).filter((line) => line.length) : [] }
 }
 
 // layDown packs pieces that have their places already, two numbers for each corner of the triangles, in metres. A piece
