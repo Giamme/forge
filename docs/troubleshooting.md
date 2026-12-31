@@ -15,6 +15,7 @@ Symptoms, causes and fixes, from a skill a harness cannot see to a task that wil
 | agy dwarf ends with an error and an empty diff | it tried to run a shell command without yolo. A single denial aborts the run — use `--yolo-dwarf` |
 | pi: the model's name is **ambiguous** | pi is signed in to several providers that have it. Name one: `anthropic/claude-opus-5-6:high:pi`. `forge models --scan` lists them |
 | "pi has no model … and would run … instead" | pi takes a similar model for a name it does not know, so forge ended the run. `pi --list-models` has the names it knows |
+| `kimi` wants **Kimi Code**, and you use opencode | the alias runs on Kimi Code since forge supports it. Write `kimi:high:opencode`, in your profiles too |
 | dwarf produced no changes | usually an ambiguous prompt it couldn't resolve headlessly. Nobody can answer a question mid-run |
 | PowerShell: `forge.ps1 cannot be loaded because running scripts is disabled on this system` | so it answers for every command that npm installs, until scripts are allowed. Type `forge.cmd`, or allow them for your own account once: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`. CMD and Git Bash run `forge` as it is |
 | "cannot write in …: This command runs in Codex's sandbox", or in Claude Code's | your agent ran forge in the sandbox for its commands, where no run can work. Nothing was started: have it run the same command outside. [How to allow that for good](safety.md#when-your-agents-commands-run-in-a-sandbox) |

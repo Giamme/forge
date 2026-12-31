@@ -188,6 +188,15 @@ def kimi_usage(session: str, home: str | None = None) -> dict | None:
 STREAMS = {'pi': Pi, 'kimi': Kimi}
 
 
+def end(child: subprocess.Popen) -> None:
+    """The command is asked to end. On Windows that ends what npm's pi.cmd started as well, which is the CLI itself."""
+    if child.poll() is None:
+        if forge_proc.IS_WINDOWS:
+            forge_proc.win_end_tree(child.pid)
+        else:
+            child.terminate()
+
+
 def write(events: list) -> None:
     for event in events:
         data = memoryview((event if isinstance(event, str) else json.dumps(event)).encode('utf-8', 'replace') + b'\n')
@@ -207,8 +216,7 @@ def run(harness: str, model: str, argv: list) -> int:
 
     # Whoever ends this ends the command: a TERM goes on to it, and its end is waited for as ever.
     def forward(_signum, _frame) -> None:
-        if child.poll() is None:
-            child.terminate()
+        end(child)
 
     signal.signal(signal.SIGTERM, forward)
     tail = bytearray()
@@ -221,8 +229,8 @@ def run(harness: str, model: str, argv: list) -> int:
     def read_events() -> None:
         for raw in child.stdout:
             write(stream.line(raw))
-            if stream.stop and child.poll() is None:
-                child.terminate()
+            if stream.stop:
+                end(child)
                 return
 
     readers = [threading.Thread(target=read_events, daemon=True)]

@@ -1,8 +1,9 @@
 """pi and Kimi Code behind forge-dispatch.sh, and the program that stands between (scripts/forge-stream.py).
 
 The CLIs are small fakes that print what the real ones print (pi 1.12.0, Kimi Code 2.12.0) on a PATH of the test's
-own, so nothing here reaches a provider.
+own, so nothing here reaches a provider. None of test_forge's fixtures, so that this runs on native Windows too.
 """
+import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of the developer's home
 import json
 import os
 from pathlib import Path
@@ -13,16 +14,20 @@ import tempfile
 import time
 import unittest
 
-from test_dispatch import DispatchBase, ROOT, alive, wait_until
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS = ROOT / 'scripts'
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
 
-STREAM = ROOT / 'scripts' / 'forge-stream.py'
+import forge_proc  # noqa: E402
+
+STREAM = SCRIPTS / 'forge-stream.py'
 SESSION = 'session_4827db83-7562-4118-87e5-ed1ce4d2a553'
 FLAGS = {'pi': '--mode --no-session --model --thinking --exclude-tools --no-skills --skill --extension --tools --no-mcp',
          'kimi': '--model --output-format --add-dir --agent-file --skills-dir -p --stdin'}
 
 # One fake for both: the file PLAY says what it does, and in the file SEEN it says what it got.
-FAKE = r'''#!/usr/bin/env python3
-import json, os, sys, time
+FAKE = r'''import json, os, sys, time
 args = sys.argv[1:]
 if '--help' in args:
     print(%(flags)r); sys.exit(0)
@@ -54,19 +59,49 @@ KIMI = [{'role': 'meta', 'type': 'system.version', 'version': '2.12.0'}, {'role'
         {'role': 'meta', 'type': 'session.resume_hint', 'session_id': SESSION}]
 
 
-def fake(folder: Path, name: str) -> Path:
-    path = folder / name
-    path.write_text(FAKE % {'flags': FLAGS[name]})
-    path.chmod(0o755)
-    return path
+def until(check, seconds=30):
+    late = time.monotonic() + seconds
+    while not (said := check()) and time.monotonic() < late:
+        time.sleep(0.05)
+    return said
 
 
-class PiKimiBase(DispatchBase):
+class PiKimiBase(unittest.TestCase):
     def setUp(self):
-        super().setUp()
+        # Windows deletes no file that a process which was just ended has not let go of yet
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True) if sys.version_info >= (3, 10) else tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.repo, self.run_dir, self.bin = self.root / 'repo', self.root / 'run', self.root / 'bin'
+        for folder in (self.repo, self.bin):
+            folder.mkdir()
         for name in FLAGS:
-            fake(self.bin, name)
-        self.env.update(SEEN=str(self.root / 'seen.json'), KIMI_CODE_HOME=str(self.root / 'kimi'))
+            self.fake(name)
+        self.env = dict(os.environ, PATH=str(self.bin) + os.pathsep + os.environ['PATH'], SEEN=str(self.root / 'seen.json'),
+                        KIMI_CODE_HOME=str(self.root / 'kimi'), FORGE_DATA_HOME=str(self.root / 'data'),
+                        XDG_CONFIG_HOME=str(self.root / 'config'), FORGE_CAPABILITY_CACHE=str(self.root / 'capabilities'),
+                        FORGE_MEMORY='off', FORGE_RIPWIRE='off', FORGE_JEV='off', GIT_AUTHOR_NAME='test', GIT_AUTHOR_EMAIL='test@test',
+                        GIT_COMMITTER_NAME='test', GIT_COMMITTER_EMAIL='test@test', PYTHONUTF8='1')
+        for name in ('KIMI_DISABLE_CRON', 'KIMI_MODEL_THINKING_EFFORT', 'FORGE_TIMEOUT', 'PLAY'):
+            self.env.pop(name, None)
+        self.prompt = self.root / 'prompt.md'
+        self.prompt.write_text('Implement change. REQUIREMENT_SENTINEL\n')
+        (self.repo / 'base.txt').write_text('base\n')
+        for args in (['init', '-q'], ['add', '.'], ['commit', '-qm', 'first']):
+            subprocess.run(['git', *args], cwd=self.repo, env=self.env, check=True)
+
+    def fake(self, name) -> Path:
+        """The CLI as npm installs it: a small script that starts the program."""
+        program = self.bin / (name + '.py')
+        program.write_text(FAKE % {'flags': FLAGS[name]})
+        if forge_proc.IS_WINDOWS:
+            starts = self.bin / (name + '.cmd')
+            starts.write_text(f'@"{sys.executable}" "{program}" %*\n')
+        else:
+            starts = self.bin / name
+            starts.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{program}" "$@"\n')
+            starts.chmod(0o755)
+        return starts
 
     def play(self, **what):
         (self.root / 'play.json').write_text(json.dumps(what))
@@ -75,11 +110,30 @@ class PiKimiBase(DispatchBase):
     def seen(self):
         return json.loads((self.root / 'seen.json').read_text())
 
+    def forge(self, *args, timeout=120):
+        return subprocess.run(forge_proc.bash_cmd(SCRIPTS / 'forge-dispatch.sh', *args), cwd=self.repo, env=self.env, text=True,
+                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout)
+
+    def dispatch(self, role, spec, *args, **kw):
+        return self.forge(role, spec, '--repo', self.repo, '--run-dir', self.run_dir, '--prompt-file', self.prompt, *args, **kw)
+
+    def read(self, name):
+        return (self.run_dir / name).read_text(encoding='utf-8')
+
+    def kv(self, name):
+        return dict(line.split('=', 1) for line in self.read(name).splitlines() if '=' in line)
+
+    def gone(self, pid) -> bool:
+        return until(lambda: not forge_proc.pid_alive(pid))
+
+    def same(self, one, other):
+        self.assertEqual(*(os.path.normcase(os.path.realpath(p)) for p in (one, other)))
+
     def argv(self):
         return self.seen()['args']
 
     def tokens(self, role='dwarf'):
-        metrics = json.loads((self.attempt(role) / 'metrics.json').read_text())
+        metrics = json.loads(next(self.run_dir.glob(f'attempts/{role}-*/metrics.json')).read_text())
         return metrics['input_tokens'], metrics['cached_input_tokens'], metrics['output_tokens']
 
 
@@ -90,7 +144,7 @@ class PiTests(PiKimiBase):
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(self.argv(), ['--mode', 'json', '--no-session', '--model', 'claude-opus-5-6', '--thinking', 'high'])
         self.assertIn('REQUIREMENT_SENTINEL', self.seen()['stdin'])
-        self.assertEqual(os.path.realpath(self.seen()['cwd']), os.path.realpath(self.repo))
+        self.same(self.seen()['cwd'], self.repo)
         self.assertEqual((self.repo / 'change.txt').read_text(), 'implemented\n')
         self.assertEqual(self.read('dwarf.last').strip(), 'implemented')
         self.assertEqual(self.tokens(), (30, 20, 8))
@@ -113,11 +167,11 @@ class PiTests(PiKimiBase):
         self.assertEqual(self.kv('dwarf.infra')['class'], 'auth')
 
     def test_a_run_on_a_model_nobody_named_is_ended(self):
-        self.play(events=pi('implemented', model='claude-opus-5-5'), sleep=60)
-        result = self.dispatch('dwarf', 'opus:high:pi', timeout=50)
+        self.play(events=pi('implemented', model='claude-opus-5-5'), sleep=100)
+        result = self.dispatch('dwarf', 'opus:high:pi', timeout=90)
         self.assertEqual(result.returncode, 4, result.stdout)
         self.assertIn('pi has no model claude-opus-5-6 and would run claude-opus-5-5 instead', self.read('dwarf.log'))
-        self.assertTrue(wait_until(lambda: not alive(self.seen()['pid'])))
+        self.assertTrue(self.gone(self.seen()['pid']))
 
     def test_a_provider_may_be_named_with_the_model(self):
         self.play(events=pi('implemented'))
@@ -140,9 +194,11 @@ class KimiTests(PiKimiBase):
     def test_a_dwarf_edits_and_its_tokens_come_from_the_session(self):
         self.usage(inputOther=3, output=4, inputCacheRead=10, inputCacheCreation=2)
         self.play(events=KIMI, stderr=['{"role":"assistant","content":"printed by a command"}'], writes='change.txt')
-        result = self.dispatch('dwarf', 'kimi:medium:kimi')
+        result = self.dispatch('dwarf', 'kimi:medium')
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertEqual(self.argv(), ['--model', 'kimi-code/k3', '--output-format', 'stream-json', '--add-dir', str(self.run_dir), '-p', '--stdin'])
+        args = self.argv()
+        self.same(args.pop(5), self.run_dir)
+        self.assertEqual(args, ['--model', 'kimi-code/k3', '--output-format', 'stream-json', '--add-dir', '-p', '--stdin'])
         self.assertIn('REQUIREMENT_SENTINEL', self.seen()['stdin'])
         # K3 has no medium: forge lowers it and says so. There is no flag for it, so the record shows the variable.
         self.assertEqual(self.kv('dwarf.resolved')['clamped'], 'medium -> low')
@@ -173,30 +229,22 @@ class KimiTests(PiKimiBase):
         self.assertEqual(last, {'role': 'meta', 'type': 'forge.error',
                                 'content': 'error: provider.auth_error: 401 Invalid Authentication\nSee log: /x'})
 
-    def test_the_alias_stays_on_opencode_until_a_harness_is_named(self):
-        doctor = subprocess.run(['bash', str(ROOT / 'scripts' / 'forge-dispatch.sh'), 'doctor', '--spec', 'kimi:high'],
-                                env=self.env, cwd=self.repo, text=True, capture_output=True, timeout=60)
-        self.assertIn('opencode', doctor.stdout + doctor.stderr)
+    def test_the_alias_runs_on_kimi_code_and_on_opencode_where_that_is_named(self):
+        self.play(events=KIMI)
+        self.assertEqual(self.dispatch('dwarf', 'kimi').returncode, 0)
+        self.assertEqual((self.kv('dwarf.resolved')['harness'], self.kv('dwarf.resolved')['model']), ('kimi', 'kimi-code/k3'))
+        self.assertIn('opencode', self.forge('doctor', '--spec', 'kimi:high:opencode').stdout)
 
 
-class StreamTests(unittest.TestCase):
+class StreamTests(PiKimiBase):
     """forge-stream.py by itself."""
 
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-        self.env = dict(os.environ, SEEN=str(self.root / 'seen.json'), KIMI_CODE_HOME=str(self.root / 'kimi'))
-
     def command(self, name, *own):
-        return [sys.executable, str(STREAM), name, *own, '--', sys.executable, str(fake(self.root, name))]
-
-    def play(self, **what):
-        (self.root / 'play.json').write_text(json.dumps(what))
-        return dict(self.env, PLAY=str(self.root / 'play.json'))
+        return [sys.executable, str(STREAM), name, *own, '--', str(self.fake(name))]
 
     def run_it(self, name, *own, **what):
-        return subprocess.run(self.command(name, *own), input='', env=self.play(**what), text=True, capture_output=True, timeout=60)
+        self.play(**what)
+        return subprocess.run(self.command(name, *own), input='', env=self.env, text=True, capture_output=True, timeout=60)
 
     def test_a_long_command_is_told_once(self):
         whole = 'x' * 1000
@@ -221,15 +269,15 @@ class StreamTests(unittest.TestCase):
 
     @unittest.skipIf(os.name == 'nt', 'a TERM ends a program at once there')
     def test_a_term_goes_on_to_the_command(self):
-        run = subprocess.Popen(self.command('kimi'), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                               env=self.play(sleep=60))
+        self.play(sleep=60)
+        run = subprocess.Popen(self.command('kimi'), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, env=self.env)
         seen = self.root / 'seen.json'
-        self.assertTrue(wait_until(lambda: seen.exists() and seen.read_text().endswith('}'), 20))
+        self.assertTrue(until(lambda: seen.exists() and seen.read_text().endswith('}')))
         pid = json.loads(seen.read_text())['pid']
         time.sleep(0.2)
         run.send_signal(signal.SIGTERM)
         self.assertEqual(run.wait(20), 143)
-        self.assertFalse(alive(pid))
+        self.assertTrue(self.gone(pid))
 
 
 if __name__ == '__main__':

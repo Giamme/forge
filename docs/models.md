@@ -163,8 +163,8 @@ provider, and pi takes the one that has it. Signed in to several that do, pi sto
 ambiguous. Then say which: `anthropic/claude-opus-5-6:high:pi`. `forge models --scan` lists each under the name to type.
 
 **[Kimi Code](https://github.com/MoonshotAI/kimi-code)** (`kimi`) runs Kimi K3 on the plan you signed in to with
-`kimi login`: write `kimi:high:kimi`. Without a harness the alias `kimi` runs on opencode, as it did before. To
-change that, put the `kimi` row for Kimi Code first in the [registry](#model-registry).
+`kimi login`. It is where the alias `kimi` runs when you name no harness: `kimi:high`. Before Kimi Code was a harness
+that was opencode; to stay there, write `kimi:high:opencode`.
 
 Neither asks before it edits or runs a command, and neither has a sandbox. A dwarf on them can do what
 your user account can, with `--yolo-dwarf` or without. Neither can continue a session, take a message while it runs, or

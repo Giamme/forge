@@ -124,8 +124,8 @@ grok	grok	grok-4.7	<=xhigh
 grok	pi	grok-4.7	<=xhigh
 grok-4.6	opencode	github-copilot/grok-4.6	-
 # Kimi Code calls Kimi K3 `k3`, under the name of the plan it is signed in to; so does pi for that plan.
-kimi	opencode	github-copilot/kimi-k3	-
 kimi	kimi	kimi-code/k3	low,high,max
+kimi	opencode	github-copilot/kimi-k3	-
 kimi	pi	kimi-coding/k3	low,high,max
 glm	opencode	opencode-go/glm-5.2	-
 qwen	opencode	opencode-go/qwen3.8-max	-

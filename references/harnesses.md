@@ -426,7 +426,7 @@ with the prompt on **stdin**. Moonshot's [Kimi Code](https://github.com/Moonshot
 - **A failed edit looks like one that worked.** The stream has a tool's words but no error flag, so forge-ui cannot
   mark it. A command's exit code is in its words and does show.
 - **Kimi K3 is `k3` here**, under the name of the plan kimi is signed in to (`kimi-code/k3`). The alias `kimi`
-  runs on opencode when no harness is named, as before; `kimi:high:kimi` runs it here.
+  runs it here when no harness is named; `kimi:high:opencode` and `kimi:high:pi` run it there.
 
 Probed with kimi 2.12.0 the same way as pi, 2026-12-31. **Not proven yet with a real model.**
 
