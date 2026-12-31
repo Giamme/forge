@@ -207,6 +207,7 @@ function told(scene, object, { form = false, over = null, seen = new Set() } = {
   const within = new Set([...seen, object.name])
   const more = []
   const plain = named({ ...object, looksOf: undefined }, (what, one) => {
+    if (what === 'picture') return one // another picture is another form
     const other = what === 'object' ? find(scene, one) : null
     if (other) more.push(told(scene, other.object, { form: true, seen: within }), aloneIn(object, one) ? '' : JSON.stringify(PLACED.map((key) => other.object[key] ?? 0)))
     else if (!form) more.push(JSON.stringify(scene.materials[one] ?? one))

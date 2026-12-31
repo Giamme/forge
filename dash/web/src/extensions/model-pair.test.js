@@ -129,6 +129,17 @@ describe('a scene with a sculpt and its light version', () => {
     expect(after(change('Light', { modifiers: [{ kind: 'lighter', over: 'Rock high', triangles: 300 }] }))).toEqual({ changed: [], own: true })
   })
 
+  it('knows it too where another picture is pressed into the one or the other', () => {
+    const pressed = (file) => ({ kind: 'displace', file, size: 0.2, height: 0.01 })
+    const scene = pair()
+    const both = edit.change(edit.change(scene, 'Rock high', { modifiers: [pressed('art/a.png')] }), 'Light', { modifiers: [...find(scene, 'Light').object.modifiers, pressed('art/a.png')] })
+    const noted = notedOn(both, 'Light', ['Rock high'], { size: 256 })
+    const state = (one) => bakedState(one, lightsIn(one)[0])
+    expect(state(noted)).toBe(null)
+    expect(state(edit.change(noted, 'Rock high', { modifiers: [pressed('art/b.png')] }))).toEqual({ changed: ['Rock high'], own: false })
+    expect(state(edit.change(noted, 'Light', { modifiers: [find(noted, 'Light').object.modifiers[0], pressed('art/b.png')] }))).toEqual({ changed: [], own: true })
+  })
+
   it('shows the one, the other or both, and gives a game the light one whatever shows', () => {
     const scene = pair()
     const pairs = pairsOf(scene, ['Rock high'])
