@@ -81,7 +81,7 @@ For every object:
 A body with few faces that stands for a high-poly one in a game says so; the tool light writes all of it, and guide game has the whole way:
 
 - `looksOf` (a name, or a list): it is the light version of these high-poly bodies: bake puts their bumps and colours on it when from is left out
-- `budget` (a whole number, from 1 to 250000): how many triangles it may have: the check says when it has more
+- `budget` (a whole number, from 1 to 1000000): how many triangles it may have: the check says when it has more
 - `baked`: what bake writes down of the pictures that it made of looksOf, to make them the same way again, and for the check to see whether something is another since. Leave it to bake
 
 ## Shapes
@@ -346,14 +346,14 @@ Another mesh of the same form:
 **remesh**: gives it an even mesh, nearly all of faces with four corners, by what it fills: parts that overlap become one skin, holes are closed. What brushes work on best. Materials, tags, masks and colours stay where they were, a uv does not
 
 - `edge` (metres): how long its edges are, in metres: a quarter of the narrowest brush, and less than half of its thinnest part
-- `faces` (a whole number, from 50 to 250000): or about how many faces it has; when neither is said as many as it had, and 5000 at least
+- `faces` (a whole number, from 50 to 1000000): or about how many faces it has; when neither is said as many as it had, but 5000 at least and 125000 at the most
 - `sharp` (true or false; when left out true): keeps its sharp edges; false rounds them off by the width of a face
 - `wall` (metres; when left out 0): of a body that is not closed: makes a wall of this thickness of it. 0 closes its holes
 
 **fewer**: takes faces away where that shows least, for a game or a web page. Open rims, sharp edges, borders of materials and tags and the seams of its uv stay
 
 - `part` (0 to 1, from 0.001; when left out 0.5): how many stay, as a part of its triangles
-- `to` (a whole number, from 4 to 250000): or how many triangles stay
+- `to` (a whole number, from 4 to 1000000): or how many triangles stay
 
 **finer**: cuts faces in smaller ones, evenly, and leaves its form as it is: so that a part of it can bend, or be sculpted
 
@@ -367,7 +367,7 @@ Another mesh of the same form:
 **flow**: gives it a light mesh, or makes one over a dense object, all of faces with four corners, whose edges run along lines that you draw and along the form elsewhere: long loops, few points without four edges, faces that are smaller where the form is. What a sculpt becomes for a game, for bones and for a uv. A closed body stays closed, and one with walls keeps both their sides. Sharp edges that are there stay
 
 - `over` (the name of an object): takes its form of this object, or of a group of them, instead of itself, as that is by itself, wherever the two stand: so the sculpt stays, and the light body is an object of its own with { "shape": "mesh" }, best with the position, rotation and scale of the sculpt
-- `faces` (a whole number, from 8 to 62500): about how many faces it has, each of them two triangles; 3000 when neither this nor edge is said
+- `faces` (a whole number, from 8 to 250000): about how many faces it has, each of them two triangles; 3000 when neither this nor edge is said
 - `edge` (metres): or how long its edges are where the form is plain
 - `mirror` (x | y | z, or a list): makes the side where x (or y, z) is above 0, and has the other be that one in a mirror, to the last bit; there is a line in the middle then. Lines need to be said on one side only
 - `dense` (a list of { at, radius, times }): where the faces are smaller than elsewhere, as at a face or a hand
@@ -387,7 +387,7 @@ Another mesh of the same form:
 **lighter**: takes its form from another object, a high-poly one, with few faces, and gives each of them a place on a picture, for bake to put the bumps of the other on it. What the shape was before does not count: { "shape": "mesh", "modifiers": [{ "kind": "lighter", "over": "Helmet high", "triangles": 5000 }] }. The tool light makes all of that
 
 - `over` (the name of an object; needed): the object whose form it takes, or a group of them: as it is by itself, wherever the two stand. What is hidden in a group stays out
-- `triangles` (a whole number, from 20 to 250000; when left out 5000): how many triangles it has at most
+- `triangles` (a whole number, from 20 to 1000000; when left out 5000): how many triangles it has at most
 - `how` (fewer | soft | even): fewer takes faces of the sculpt itself away and keeps each edge: machines, weapons, what is cut. soft leaves out of the form first what is finer than its faces can show: skin, stone, cloth, and all that is rough. even is a mesh of four-cornered faces of one size, for what bends or is edited; its outline is worse. When left out the first two are tried, and the one is taken that lies nearer
 - `loose` (metres): parts of the other that hang on nothing and are no longer than this stay out of its form, and are only in its bumps: bolts, rivets, stitches. As long as one of its faces when left out; 0 has all of them in it
 

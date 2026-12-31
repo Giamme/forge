@@ -15,8 +15,17 @@ export const AROUND = 'around'
 export const AFRESH = 'around!'
 export const fresh = (of, faces, beside = []) => {
   const tags = of.tags?.slice() ?? of.faces.map(() => null)
-  for (const f of faces) tags[f] = [...(tags[f] ?? []), FRESH]
-  for (const f of beside) tags[f] = [...(tags[f] ?? []), AFRESH]
+  // Faces with the same tags share one list: a million of their own would take more room than the faces.
+  const add = (list, tag) => {
+    const known = new Map()
+    for (const f of list) {
+      const was = tags[f] ?? null
+      if (!known.has(was)) known.set(was, [...(was ?? []), tag])
+      tags[f] = known.get(was)
+    }
+  }
+  add(faces, FRESH)
+  add(beside, AFRESH)
   return { ...of, tags }
 }
 

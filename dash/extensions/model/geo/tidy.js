@@ -2,6 +2,7 @@
 // goes through the end of an edge, or through three points in a row, leaves one now and then. Its longest edge has a face on
 // the other side, and that face gets the corners which lie on the edge, so that all round it stays as it was.
 import { areaVector, pointOf, some } from './body.js'
+import { Links } from './links.js'
 import { netOf } from './net.js'
 import { boxOf, boxSize, distance, dot, length, sub } from './vec.js'
 
@@ -120,17 +121,18 @@ function once(of, three) {
 // brokenIn says what is wrong with how the faces of a body hang together: a word, or null. rims counts as well where they
 // are not to be there.
 export function brokenIn({ points, faces }, { rims = false } = {}) {
-  const count = points.length / 3
-  const ways = new Set()
+  const links = new Links(points.length / 3, faces.length * 2)
+  const ways = new Uint8Array(faces.reduce((sum, face) => sum + face.length, 0)) // of each edge: 1 when a face goes up along it, and 2 for down
   for (const face of faces) {
     for (let k = 0; k < face.length; k++) {
-      const [a, b] = [face[k], face[(k + 1) % face.length]]
+      const [a, b] = [face[k], face[k + 1 === face.length ? 0 : k + 1]]
       if (a === b || face.indexOf(a) !== k) return 'a face that meets itself'
-      const key = a * count + b
-      if (ways.has(key)) return 'two faces in one place'
-      ways.add(key)
+      const e = links.of(a, b)
+      const way = a < b ? 1 : 2
+      if (ways[e] & way) return 'two faces in one place'
+      ways[e] |= way
     }
   }
-  if (rims) for (const key of ways) if (!ways.has((key % count) * count + Math.floor(key / count))) return 'a hole'
+  if (rims) for (let e = 0; e < links.many; e++) if (ways[e] !== 3) return 'a hole'
   return null
 }

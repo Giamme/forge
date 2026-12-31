@@ -376,9 +376,9 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
     const done = await bench.change(doc, `Freeze ${name}`, async (scene) => {
       const got = frozenIn(bench, scene, name, { folder: `${doc.folder}/${BAKED}`, taken: (path) => bench.library.now.has(path) })
       files.push(got.file)
-      const { path, was: { modifiers, children }, marks, tags, triangles } = got
+      const { path, was: { modifiers, children }, faces, marks, tags, triangles } = got
       const kept = [marks.length ? `the marks ${listed(marks)}` : '', tags.length ? `the names ${listed(tags)}` : ''].filter(Boolean)
-      told = `${name} stands for ${path} now, ${sized(got.file[1].length)}, with ${count(triangles, 'triangle')}${kept.length ? `, ${kept.join(' and ')}` : ''}. ${modifiers || children ? `${modifiers ? `What was done to it, in ${count(modifiers.length, 'step')},` : 'What it is made of'} is in the file and cannot be changed one by one any more: undo brings that back.` : 'It is no shape with fields any more: undo brings that back.'} Its faces are triangles.`
+      told = `${name} stands for ${path} now, ${sized(got.file[1].length)}, with ${count(triangles, 'triangle')}${kept.length ? `, ${kept.join(' and ')}` : ''}. ${modifiers || children ? `${modifiers ? `What was done to it, in ${count(modifiers.length, 'step')},` : 'What it is made of'} is in the file and cannot be changed one by one any more: undo brings that back.` : 'It is no shape with fields any more: undo brings that back.'} ${faces.some((face) => face.length === 4) ? 'Its faces of four corners stay so here, all others' : 'Its faces'} are triangles.`
       return got.scene
     }, { names: () => [name], files }) // prettier-ignore
     if (!done) return nothing

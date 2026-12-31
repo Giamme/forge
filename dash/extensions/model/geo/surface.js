@@ -15,6 +15,14 @@ const MORE = 1.6 // times as much room when there is none left
 const CROWD = 6 // points in a cell of the grid, about
 const CELLS = 1 << 20
 const UNKNOWN = -2
+const LIGHT = 60_000 // points of a surface that is looked at anew all over after each stroke. A larger one only where it moved
+const STAYS = 0.1 // of its cells: by so much they may be too wide or too narrow by then, before the grid is another one
+
+const numbers = (count) => {
+  const out = new Int32Array(count)
+  for (let i = 0; i < count; i++) out[i] = i
+  return out
+}
 
 const longer = (list, size) => {
   const out = new list.constructor(size)
@@ -36,17 +44,23 @@ export class Surface {
       for (let i = 0; i < face.length; i++) corners[c++] = face[i]
     }
     this.of = of
+    // Each field is there from the beginning and none is ever deleted: a program reads an object whose fields come and go
+    // three times as slowly.
+    this.worked = false // whether a brush was at work on it
+    this.kinds = null
+    this.slot = null // what faired (brush.js) writes on
+    this.closing = null // called just before the gaps close that work has left: see settle
     this.layers = new Map()
     if (colours) this.layers.set('colours', { wide: 3, data: Float64Array.from(colours) })
     for (const [name, list] of Object.entries(marks ?? {})) this.layers.set(`mark ${name}`, { wide: 1, data: Float64Array.from(list) })
-    this.load({ points: Float64Array.from(points), sides, corners, uvs: places, from: Int32Array.from(sides, (_, f) => f), made: new Uint8Array(sides.length) })
+    this.load({ points: Float64Array.from(points), sides, corners, uvs: places, from: numbers(sides.length), made: new Uint8Array(sides.length) })
   }
 
   // again has it be a body that somebody has written something beside since: the same points and faces, other tags.
   again(of) {
     this.of = of
     this.kinds = null
-    this.from = Int32Array.from({ length: this.faces }, (_, f) => f)
+    this.from = numbers(this.faces)
     this.cut = false
     this.made.fill(0)
     return this
@@ -64,6 +78,9 @@ export class Surface {
     this.from = from
     this.made = made // 1 for a face that the last stroke that made any has made
     this.cut = false // whether another face than those of `of` is in it
+    this.loose = false // whether its faces are others than when it was settled last
+    this.known = null // see lookAnew
+    this.placed = [] // points that the grid was told of since then
     this.first = new Int32Array(this.faces)
     this.owner = new Int32Array(corners.length)
     this.next = new Int32Array(corners.length)
@@ -87,44 +104,117 @@ export class Surface {
     this.lookAnew()
   }
 
-  // lookAnew finds the normals, the open rims, and where in the grid everything lies.
+  // lookAnew finds the normals, the open rims, and where in the grid everything lies. Of a large surface whose faces are those
+  // of the time before it looks only round the points that lie elsewhere since: what comes of that is the same to the last bit,
+  // as each number is reckoned from the same ones in the same order.
   lookAnew() {
-    const { count, faces, points, corners, first, sides } = this
+    if (this.known && !this.loose) return this.lookAround()
+    const { count, points, used, corners } = this
+    this.known = count < LIGHT ? null : { points: points.slice(0, count * 3), sizes: new Float64Array(this.faces), longs: new Float64Array(used), stale: new Uint8Array(count) }
     this.normals = new Float64Array(count * 3)
     let area = 0
     let long = 0
-    let edges = 0
-    for (let f = 0; f < faces; f++) {
-      let [x, y, z] = this.areaOf(f, points)
-      const size = Math.sqrt(x * x + y * y + z * z)
+    for (let f = 0; f < this.faces; f++) {
+      const [size, round] = this.lookAt(f, long)
       area += size / 2
-      // A large flat face beside the narrow ones that round its edge off counts for much more than those, so that it stays
-      // flat when it is made finer.
-      ;[x, y, z] = [x * size, y * size, z * size]
-      for (let c = first[f], end = c + sides[f]; c < end; c++) {
-        const i = corners[c] * 3
-        const j = corners[c + 1 < end ? c + 1 : first[f]] * 3
-        this.normals[i] += x
-        this.normals[i + 1] += y
-        this.normals[i + 2] += z
-        long += Math.hypot(points[i] - points[j], points[i + 1] - points[j + 1], points[i + 2] - points[j + 2])
-        edges++
-      }
+      long = round
     }
     for (let i = 0; i < count; i++) this.unit(i)
     this.area = area
-    this.edge = edges ? long / edges : 0 // how long an edge is in the mean
+    this.edge = used ? long / used : 0 // how long an edge is in the mean
     this.rim = new Uint8Array(count)
-    for (let c = 0; c < this.used; c++) {
+    for (let c = 0; c < used; c++) {
       const [a, b] = [corners[c], corners[this.after(c)]]
       if (this.edgeAt(b, a) < 0) this.rim[a] = this.rim[b] = 1
     }
+    this.placed = []
     this.grid = new Grid(this)
+    return undefined
+  }
+
+  // lookAt adds what a face says to the normals of its points, and its edges to a sum of them all: [twice its area, the sum].
+  lookAt(f, long) {
+    const { points, corners, first, sides, known, normals } = this
+    let [x, y, z] = this.areaOf(f, points)
+    const size = Math.sqrt(x * x + y * y + z * z)
+    if (known) known.sizes[f] = size
+    // A large flat face beside the narrow ones that round its edge off counts for much more than those, so that it stays
+    // flat when it is made finer.
+    ;[x, y, z] = [x * size, y * size, z * size]
+    for (let c = first[f], end = c + sides[f]; c < end; c++) {
+      const i = corners[c] * 3
+      const j = corners[c + 1 < end ? c + 1 : first[f]] * 3
+      normals[i] += x
+      normals[i + 1] += y
+      normals[i + 2] += z
+      const own = Math.hypot(points[i] - points[j], points[i + 1] - points[j + 1], points[i + 2] - points[j + 2])
+      if (known) known.longs[c] = own
+      long += own
+    }
+    return [size, long]
+  }
+
+  lookAround() {
+    const { count, points, corners, first, sides, owner, next, head, normals, known, seen } = this
+    const { sizes, longs, stale } = known
+    const mark = ++this.now
+    const faces = []
+    for (let i = 0; i < count; i++) {
+      const o = i * 3
+      if (points[o] === known.points[o] && points[o + 1] === known.points[o + 1] && points[o + 2] === known.points[o + 2]) continue
+      for (let k = o; k < o + 3; k++) known.points[k] = points[k]
+      this.placed.push(i)
+      for (let c = head[i]; c >= 0; c = next[c]) {
+        const f = owner[c]
+        if (seen[f] === mark) continue
+        seen[f] = mark
+        faces.push(f)
+      }
+    }
+    for (const f of faces) {
+      const [x, y, z] = this.areaOf(f, points)
+      sizes[f] = Math.sqrt(x * x + y * y + z * z)
+      for (let c = first[f], end = c + sides[f]; c < end; c++) {
+        const [i, j] = [corners[c] * 3, corners[c + 1 < end ? c + 1 : first[f]] * 3]
+        longs[c] = Math.hypot(points[i] - points[j], points[i + 1] - points[j + 1], points[i + 2] - points[j + 2])
+        stale[corners[c]] = 1
+      }
+    }
+    const round = []
+    for (let i = 0; i < count; i++) {
+      if (!stale[i]) continue
+      stale[i] = 0
+      round.length = 0
+      for (let c = head[i]; c >= 0; c = next[c]) round.push(owner[c])
+      let [a, b, c] = [0, 0, 0]
+      for (let n = round.length - 1; n >= 0; n--) {
+        const [x, y, z] = this.areaOf(round[n], points)
+        const size = sizes[round[n]]
+        a += x * size
+        b += y * size
+        c += z * size
+      }
+      normals[i * 3] = a
+      normals[i * 3 + 1] = b
+      normals[i * 3 + 2] = c
+      this.unit(i)
+    }
+    let area = 0
+    let long = 0
+    for (let f = 0; f < sizes.length; f++) area += sizes[f] / 2
+    for (let c = 0; c < longs.length; c++) long += longs[c]
+    this.area = area
+    this.edge = longs.length ? long / longs.length : 0
+    this.grid.follow(this.placed, faces, mark)
+    this.placed = []
   }
 
   // settle closes the gaps that work on it has left.
   settle() {
-    if (this.cut) {
+    const { closing } = this
+    this.closing = null
+    closing?.()
+    if (this.loose) {
       const to = new Int32Array(this.count).fill(-1)
       let count = 0
       for (let i = 0; i < this.count; i++) if (!this.gone[i]) to[i] = count++
@@ -198,25 +288,36 @@ export class Surface {
 
   // turnAt finds anew where the skin looks at a point.
   turnAt(i, at = this.points, normals = this.normals) {
-    const { corners, owner, next } = this
-    let [x, y, z] = [0, 0, 0]
+    const { corners, owner, next, first, sides, known } = this
+    let x = 0
+    let y = 0
+    let z = 0
     for (let c = this.head[i]; c >= 0; c = next[c]) {
       const f = owner[c]
-      if (this.sides[f] === 3) {
-        const o = this.first[f]
-        const [p, q, r] = [corners[o] * 3, corners[o + 1] * 3, corners[o + 2] * 3]
-        const [ux, uy, uz] = [at[q] - at[p], at[q + 1] - at[p + 1], at[q + 2] - at[p + 2]]
-        const [vx, vy, vz] = [at[r] - at[p], at[r + 1] - at[p + 1], at[r + 2] - at[p + 2]]
-        x += uy * vz - uz * vy
-        y += uz * vx - ux * vz
-        z += ux * vy - uy * vx
-      } else {
-        const v = this.areaOf(f, at)
-        x += v[0]
-        y += v[1]
-        z += v[2]
+      const o = first[f]
+      const p = corners[o] * 3
+      // The way that a face looks is the sum of those of its triangles, as areaOf has it.
+      let fx = 0
+      let fy = 0
+      let fz = 0
+      for (let d = o + 1, end = o + sides[f] - 1; d < end; d++) {
+        const q = corners[d] * 3
+        const r = corners[d + 1] * 3
+        const ux = at[q] - at[p]
+        const uy = at[q + 1] - at[p + 1]
+        const uz = at[q + 2] - at[p + 2]
+        const vx = at[r] - at[p]
+        const vy = at[r + 1] - at[p + 1]
+        const vz = at[r + 2] - at[p + 2]
+        fx += uy * vz - uz * vy
+        fy += uz * vx - ux * vz
+        fz += ux * vy - uy * vx
       }
+      x += fx
+      y += fy
+      z += fz
     }
+    if (known !== null && normals === this.normals) known.stale[i] = 1
     const size = Math.sqrt(x * x + y * y + z * z)
     if (!(size > 0)) return
     normals[i * 3] = x / size
@@ -226,13 +327,15 @@ export class Surface {
 
   // turnAll does so for some points and all that have a face with them.
   turnAll(list) {
+    const { head, next, owner, first, sides, corners, stamp } = this
     const mark = ++this.now
     for (const i of list) {
-      for (let c = this.head[i]; c >= 0; c = this.next[c]) {
-        for (let d = this.first[this.owner[c]], end = d + this.sides[this.owner[c]]; d < end; d++) {
-          const j = this.corners[d]
-          if (this.stamp[j] === mark) continue
-          this.stamp[j] = mark
+      for (let c = head[i]; c >= 0; c = next[c]) {
+        const f = owner[c]
+        for (let d = first[f], end = d + sides[f]; d < end; d++) {
+          const j = corners[d]
+          if (stamp[j] === mark) continue
+          stamp[j] = mark
           this.turnAt(j)
         }
       }
@@ -256,7 +359,16 @@ export class Surface {
   }
 
   // place has the grid know where a point is now.
-  place = (i) => this.grid.put(i, this.ground)
+  place = (i) => {
+    this.placed.push(i)
+    this.grid.put(i, this.ground)
+  }
+
+  // others is told of a face that is another one now.
+  others(f) {
+    this.cut = this.loose = true
+    this.changed?.push(f)
+  }
 
   // nearest is the place of the skin that is nearest to another: { far, face, at, corners, parts }, or null where there is
   // no face. parts is how much of each of the three corners that place is.
@@ -335,8 +447,7 @@ export class Surface {
       this.link(c, i)
     })
     this.grid.weigh(f, this.ground)
-    this.cut = true
-    this.changed?.push(f)
+    this.others(f)
     return f
   }
 
@@ -344,8 +455,7 @@ export class Surface {
     for (let c = this.first[f], end = c + this.sides[f]; c < end; c++) this.unlink(c)
     this.sides[f] = 0
     this.whole--
-    this.cut = true
-    this.changed?.push(f)
+    this.others(f)
   }
 
   link(c, i) {
@@ -364,6 +474,20 @@ export class Surface {
     }
   }
 
+  // bytes is how much memory it takes.
+  get bytes() {
+    let sum = 0
+    const seen = new Set()
+    const add = (one) => {
+      if (!ArrayBuffer.isView(one) || seen.has(one.buffer)) return
+      seen.add(one.buffer)
+      sum += one.buffer.byteLength
+    }
+    for (const of of [this, this.grid, this.known ?? {}]) Object.values(of).forEach(add)
+    for (const { data } of this.layers.values()) add(data)
+    return sum
+  }
+
   uvAt = (c) => (this.uvs ? [this.uvs[c * 2], this.uvs[c * 2 + 1]] : null)
   listOf = (f) => Array.from({ length: this.sides[f] }, (_, n) => this.first[f] + n)
 
@@ -374,12 +498,28 @@ export class Surface {
     if (!this.cut) return out
     // Edges that are held (body.js) are told by the numbers of their points, which are other ones now.
     delete out.held
-    const each = (work) => Array.from({ length: this.faces }, (_, f) => work(f))
-    const list = (data, f, wide) => Array.from(data.subarray(this.first[f] * wide, (this.first[f] + this.sides[f]) * wide))
+    const each = (work) => {
+      const all = []
+      for (let f = 0; f < this.faces; f++) all.push(work(f))
+      return all
+    }
+    const list = (data, f, wide) => {
+      const own = []
+      for (let i = this.first[f] * wide, end = i + this.sides[f] * wide; i < end; i++) own.push(data[i])
+      return own
+    }
     out.faces = each((f) => list(this.corners, f, 1))
     out.uvs = this.uvs && each((f) => list(this.uvs, f, 2))
     if (of.looks) out.looks = each((f) => of.looks[this.from[f]])
-    if (of.tags || fresh) out.tags = each((f) => (fresh && this.made[f] ? [...(of.tags?.[this.from[f]] ?? []), fresh] : (of.tags?.[this.from[f]] ?? null)))
+    if (of.tags || fresh) {
+      const known = new Map() // the tags that a face had -> the list that all new ones of such have
+      out.tags = each((f) => {
+        const was = of.tags?.[this.from[f]] ?? null
+        if (!fresh || !this.made[f]) return was
+        if (!known.has(was)) known.set(was, [...(was ?? []), fresh])
+        return known.get(was)
+      })
+    }
     if (of.colours) out.colours = Array.from(this.layers.get('colours').data)
     if (of.marks) out.marks = Object.fromEntries(Object.keys(of.marks).map((name) => [name, Array.from(this.layers.get(`mark ${name}`).data)]))
     return out
@@ -418,8 +558,25 @@ export class Surface {
 // face that is larger than a cell is looked at each time.
 class Grid {
   constructor(surface) {
-    const { points, count, area } = surface
+    const { points, count } = surface
     this.surface = surface
+    const { low, size, wide } = this.fits()
+    this.wide = wide
+    this.low = low
+    this.across = size.map((n) => Math.max(1, Math.ceil(n / this.wide)))
+    this.heads = new Int32Array(this.across[0] * this.across[1] * this.across[2]).fill(-1)
+    this.nexts = new Int32Array(count)
+    this.backs = new Int32Array(count)
+    this.cells = new Int32Array(count).fill(-1)
+    for (let i = count - 1; i >= 0; i--) this.put(i, points)
+    this.large = []
+    for (let f = 0; f < surface.faces; f++) this.weigh(f, points)
+  }
+
+  // fits is what a grid would be for the surface as it is: { low, size, wide }: where it begins, how large it is, and how wide
+  // a cell of it.
+  fits() {
+    const { points, count, area } = this.surface
     const low = [Infinity, Infinity, Infinity]
     const high = [-Infinity, -Infinity, -Infinity]
     for (let i = 0; i < count * 3; i += 3) {
@@ -430,17 +587,21 @@ class Grid {
       }
     }
     const size = low.map((n, k) => Math.max(high[k] - n, 1e-9))
-    this.wide = Math.max(Math.sqrt((area * CROWD) / Math.max(count, 1)), Math.max(...size) / 400, 1e-9)
-    while (size.reduce((all, n) => all * Math.ceil(n / this.wide), 1) > CELLS) this.wide *= 1.26
-    this.low = low
-    this.across = size.map((n) => Math.max(1, Math.ceil(n / this.wide)))
-    this.heads = new Int32Array(this.across[0] * this.across[1] * this.across[2]).fill(-1)
-    this.nexts = new Int32Array(count)
-    this.backs = new Int32Array(count)
-    this.cells = new Int32Array(count).fill(-1)
-    for (let i = count - 1; i >= 0; i--) this.put(i, points)
-    this.large = []
-    for (let f = 0; f < surface.faces; f++) this.weigh(f, points)
+    let wide = Math.max(Math.sqrt((area * CROWD) / Math.max(count, 1)), Math.max(...size) / 400, 1e-9)
+    while (size.reduce((all, n) => all * Math.ceil(n / wide), 1) > CELLS) wide *= 1.26
+    return { low, size, wide }
+  }
+
+  // follow has it know where some points are now, and which of some faces are large. Where the surface has become another one
+  // by much, a new grid takes its place.
+  follow(list, faces, mark) {
+    const { surface } = this
+    const { low, size, wide } = this.fits()
+    const isBeyond = low.some((n, k) => Math.max(this.low[k] - n, n + size[k] - this.low[k] - this.across[k] * this.wide) > this.wide * this.across[k] * STAYS + this.wide)
+    if (isBeyond || Math.abs(wide / this.wide - 1) > STAYS) return void (surface.grid = new Grid(surface))
+    for (const i of list) this.put(i, surface.points)
+    this.large = this.large.filter((f) => surface.seen[f] !== mark)
+    for (const f of faces) this.weigh(f, surface.points)
   }
 
   // weigh has a face among the large ones when it is one.

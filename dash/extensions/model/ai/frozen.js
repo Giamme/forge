@@ -14,8 +14,8 @@ import { intoBody } from './within.js'
 
 const STAYS = ['about', 'position', 'rotation', 'scale', 'mirror', 'repeat', 'look', 'material', 'high', 'looksOf', 'budget', 'baked', 'hidden', 'locked'] // what a frozen object still says
 
-// frozenIn is a scene in which an object stands for a file with its body: { scene, file, path, was, marks, tags, triangles },
-// file being [path, bytes], was the object as it was, and marks and tags the names that its faces and points keep. builder has
+// frozenIn is a scene in which an object stands for a file with its body: { scene, file, path, was, faces, marks, tags,
+// triangles }, file being [path, bytes], was the object as it was, faces those of its body, and marks and tags the names that its faces and points keep. builder has
 // to be ready; the file goes into folder, under a name for which taken(path) is not true.
 export function frozenIn({ builder }, scene, name, { folder, taken }) {
   const { object } = find(scene, name)
@@ -46,12 +46,13 @@ export function frozenIn({ builder }, scene, name, { folder, taken }) {
   }))
   // It looks as it did: what was baked of it, or onto it, is as good as before.
   const same = lightsIn(scene).filter(({ object: one, of }) => one.baked && (one.name === name || of.includes(name)) && !bakedState(scene, { object: one, of }))
-  const { marks, tags } = bodyIn(made)
+  const { faces, marks, tags } = bodyIn(made)
   return {
     scene: same.reduce((out, { object: one }) => notedOn(out, one.name, one.looksOf, one.baked), next),
     file: [path, bytes],
     path,
     was: object,
+    faces,
     marks: Object.keys(marks ?? {}),
     tags: [...new Set((tags ?? []).flat().filter(Boolean))],
     triangles: made.mesh.index.length / 3,

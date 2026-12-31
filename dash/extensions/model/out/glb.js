@@ -338,7 +338,7 @@ export function frozenOf(scene, name, made) {
       else ranges.push([t, 1])
     }
   }
-  const held = { marks: mesh.from ? Object.fromEntries(Object.entries(marks).map(([mark, values]) => [mark, Float32Array.from(mesh.from, (p) => values[p])])) : {}, tags: named, triangles: mesh.index.length / 3, crease }
+  const held = { marks: mesh.from ? Object.fromEntries(Object.entries(marks).map(([mark, values]) => [mark, Float32Array.from(mesh.from, (p) => values[p])])) : {}, tags: named, quads: quadsIn(bodyIn(made), mesh), triangles: mesh.index.length / 3, crease }
   const forms = Object.keys(made.forms ?? {}).filter((form) => object.forms[form].from)
   const skin = object.skin?.from === 'file' ? made.skin : null
   const whole = { mesh, open: made.open, key: name, worn, held, ...(skin ? { skin } : {}), ...(forms.length ? { forms: Object.fromEntries(forms.map((form) => [form, made.forms[form]])) } : {}) }
@@ -350,6 +350,21 @@ export function frozenOf(scene, name, made) {
   })
   return { bytes: glbOf({ materials: scene.materials, clips: {}, objects: [...(bones ?? []), body] }, { of: (one) => (one === body || one.name === name ? whole : null) }), dressed: dressed.map(([material]) => material) }
 }
+
+// quadsIn are the triangles of which each two are one face of four corners: [[from which on, how many], …], as a file has only
+// triangles. With that the body has its faces again when it is read, and not twice as many.
+function quadsIn({ faces }, { faces: own }) {
+  const out = []
+  for (let t = 0; own && t + 1 < own.length; t++) {
+    if (own[t] !== own[t + 1] || faces[own[t]].length !== 4) continue
+    const last = out.at(-1)
+    if (last && last[0] + last[1] === t) last[1] += 2
+    else out.push([t, 2])
+    t++
+  }
+  return out
+}
+
 export const dressedAs = (material) => `made of ${material}`
 
 // restamped is a .glb of ours that says other things of itself, as stamp has them.

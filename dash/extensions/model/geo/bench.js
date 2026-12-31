@@ -3,7 +3,9 @@
 import { materialsIn } from './build.js'
 import { linear, PLAIN } from '../doc/looks.js'
 
-const LONGEST = 60_000 // ms one of them may take before the others go on without it
+// ms that one of them may take before the others go on without it: a body of a million faces with many changes takes a minute on
+// a slow machine.
+const LONGEST = 240_000
 
 const dropped = () => Object.assign(new Error('a newer one took its place'), { name: 'AbortError' })
 

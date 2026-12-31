@@ -218,8 +218,7 @@ export class Work {
     on.link(c, i)
     if (uv) on.uvs.set(uv, c * 2)
     on.made[on.owner[c]] = 1
-    on.cut = true
-    on.changed?.push(on.owner[c])
+    on.others(on.owner[c])
   }
 
   // curve moves a new point from the middle of its edge to where the round skin goes that the normals of its ends tell of,

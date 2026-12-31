@@ -14,6 +14,7 @@ import { Bends, holdOf } from '../rig/bend.js'
 import { solved } from '../rig/solve.js'
 import { BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, FrontSide, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, PointLight, Quaternion, Raycaster, Scene, SpotLight, Vector2, Vector3 } from '../vendor/three.js'
 import { bend, bonesForm, boxBy, drop, flesh, held, linesBy, placesOn, weightsOn, wornBy } from './flesh.js'
+import { meets } from './met.js'
 import { checkerOf, edgesOf, freed, linesOf, seamsOf } from './shown.js'
 
 export const MODES = {
@@ -629,6 +630,7 @@ export class World {
     this.ray.setFromCamera(new Vector2(x, y), camera)
     const parts = this.partsOf(join).map(({ name, made, matrix }) => {
       const mesh = new Mesh(this.form(made), new MeshBasicMaterial())
+      mesh.raycast = meets
       mesh.matrixWorld.fromArray(matrix)
       mesh.userData = { name }
       return mesh

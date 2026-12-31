@@ -24,6 +24,7 @@ export class Tree {
         if (n > high[k]) high[k] = n
       }
     }
+    this.hair = Math.max(...low.map(Math.abs), ...high.map(Math.abs)) * 1e-9
     // Along a line that fills the room, neighbours on it are neighbours there.
     const wide = low.map((n, k) => 1023.999 / Math.max(high[k] - n, 1e-30))
     const keys = new Float64Array(many)
@@ -54,20 +55,33 @@ export class Tree {
     this.fars = new Float64Array(128)
   }
 
+  // apart is how far a box is from a place, squared.
   apart(n, x, y, z) {
     const { boxes } = this
     const o = n * 6
-    const dx = Math.max(boxes[o] - x, 0, x - boxes[o + 3])
-    const dy = Math.max(boxes[o + 1] - y, 0, y - boxes[o + 4])
-    const dz = Math.max(boxes[o + 2] - z, 0, z - boxes[o + 5])
-    return dx * dx + dy * dy + dz * dz
+    let far = 0
+    if (x < boxes[o]) far = (boxes[o] - x) * (boxes[o] - x)
+    else if (x > boxes[o + 3]) far = (x - boxes[o + 3]) * (x - boxes[o + 3])
+    if (y < boxes[o + 1]) far += (boxes[o + 1] - y) * (boxes[o + 1] - y)
+    else if (y > boxes[o + 4]) far += (y - boxes[o + 4]) * (y - boxes[o + 4])
+    if (z < boxes[o + 2]) far += (boxes[o + 2] - z) * (boxes[o + 2] - z)
+    else if (z > boxes[o + 5]) far += (z - boxes[o + 5]) * (z - boxes[o + 5])
+    return far
   }
 
   // nearest finds the place nearest to another, no further away than `most`: whether there is one. What it found is in
-  // found, far, at and parts until it is asked again.
-  nearest(x, y, z, most = Infinity) {
+  // found, far, at and parts until it is asked again. guess is a triangle that is likely near, or -1: with one it finds the
+  // same, only sooner.
+  nearest(x, y, z, most = Infinity, guess = -1) {
     const { stack, fars, points, index, order, first, many } = this
     let best = most === Infinity ? Infinity : most * most
+    if (guess >= 0) {
+      const [a, b, c] = [index[guess * 3] * 3, index[guess * 3 + 1] * 3, index[guess * 3 + 2] * 3]
+      onTriangle(x, y, z, points[a], points[a + 1], points[a + 2], points[b], points[b + 1], points[b + 2], points[c], points[c + 1], points[c + 2])
+      // A hair more than it is away, as a box may seem further off than what lies in it.
+      const far = Math.hypot(ON[0] - x, ON[1] - y, ON[2] - z) + this.hair
+      if (far * far < best) best = far * far
+    }
     this.found = -1
     let top = 0
     if (many) {
@@ -78,12 +92,17 @@ export class Tree {
       const n = stack[--top]
       if (fars[top] > best) continue
       if (n < first) {
-        const [a, b] = [this.apart(n * 2, x, y, z), this.apart(n * 2 + 1, x, y, z)]
+        const a = this.apart(n * 2, x, y, z)
+        const b = this.apart(n * 2 + 1, x, y, z)
         const one = a <= b ? 1 : 0 // the nearer one is looked at first
-        stack[top] = n * 2 + one
-        fars[top++] = one ? b : a
-        stack[top] = n * 2 + 1 - one
-        fars[top++] = one ? a : b
+        if ((one ? b : a) <= best) {
+          stack[top] = n * 2 + one
+          fars[top++] = one ? b : a
+        }
+        if ((one ? a : b) <= best) {
+          stack[top] = n * 2 + 1 - one
+          fars[top++] = one ? a : b
+        }
         continue
       }
       for (let i = (n - first) * LEAF, end = Math.min(many, i + LEAF); i < end; i++) {

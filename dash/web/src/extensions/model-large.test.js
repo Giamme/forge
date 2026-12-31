@@ -119,7 +119,7 @@ describe('what is kept', () => {
   })
 
   it('are not all that an object ever was, where that is large', async () => {
-    const load = vi.fn(async () => ({ ...TRIANGLE, normals: new Float32Array(10 * 2 ** 20) }))
+    const load = vi.fn(async () => ({ ...TRIANGLE, normals: new Float32Array(24 * 2 ** 20) })) // 96 MB each, and there is room for 360
     const builder = new Builder({ load })
     const sized = (size) => builder.ready(sceneFor([file('Rock', { size })]))
     for (const size of [1, 2, 3, 4, 5]) await sized(size)

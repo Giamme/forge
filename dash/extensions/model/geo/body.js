@@ -18,7 +18,8 @@
 // and for each triangle its face.
 import earcut from '../vendor/earcut.js'
 import { topOf } from './groups.js'
-import { RAD, boxOf, cross, distance, dot, halfway, leftOf, length, sub, tripleOf, unit } from './vec.js'
+import { Links, Places } from './links.js'
+import { RAD, boxOf, cross, distance, dot, halfway, leftOf, length, sub, unit } from './vec.js'
 
 export const CREASE = 40
 
@@ -52,7 +53,8 @@ export function carry(of, made, faceOf, mixed = () => []) {
 // heldAfter are held edges after some new points came: one that lies between the two ends of an edge cuts it in two.
 function heldAfter(held, before, more) {
   const on = new Map()
-  const keyOf = (a, b) => (a < b ? `${a} ${b}` : `${b} ${a}`)
+  const all = before + more.length
+  const keyOf = (a, b) => (a < b ? a * all + b : b * all + a)
   more.forEach(([a, s, b, t, ...rest], n) => {
     if (b === undefined || rest.length || a === b || !(s > 0 && t > 0)) return
     const key = keyOf(a, b)
@@ -92,7 +94,11 @@ export function some(of, keep) {
   const to = new Int32Array(of.points.length / 3).fill(-1)
   const from = []
   const faces = kept.map((f) => of.faces[f].map((i) => (to[i] < 0 ? ((to[i] = from.length), from.push(i), to[i]) : to[i])))
-  const those = (list, wide) => from.flatMap((i) => Array.from({ length: wide }, (_, k) => list[i * wide + k]))
+  const those = (list, wide) => {
+    const out = []
+    for (const i of from) for (let k = 0; k < wide; k++) out.push(list[i * wide + k])
+    return out
+  }
   const out = { ...of, points: those(of.points, 3), faces, uvs: of.uvs && kept.map((f) => of.uvs[f]) }
   for (const key of ['looks', 'tags']) if (of[key]) out[key] = kept.map((f) => of[key][f])
   if (of.colours) out.colours = those(of.colours, 3)
@@ -119,23 +125,89 @@ export function areaVector(points, face) {
   return [x, y, z]
 }
 
+// looksOf are those of all faces, three numbers each, and unitsOf the same as long as 1, or nothing where a face has no area.
+function looksOf(points, faces) {
+  const out = new Float64Array(faces.length * 3)
+  for (let f = 0, o = 0; f < faces.length; f++, o += 3) {
+    const face = faces[f]
+    const n = face.length
+    let x = 0
+    let y = 0
+    let z = 0
+    for (let i = 0; i < n; i++) {
+      const a = face[i] * 3
+      const b = face[i + 1 === n ? 0 : i + 1] * 3
+      x += (points[a + 1] - points[b + 1]) * (points[a + 2] + points[b + 2])
+      y += (points[a + 2] - points[b + 2]) * (points[a] + points[b])
+      z += (points[a] - points[b]) * (points[a + 1] + points[b + 1])
+    }
+    out[o] = x
+    out[o + 1] = y
+    out[o + 2] = z
+  }
+  return out
+}
+
+function unitsOf(looks) {
+  const out = new Float64Array(looks.length)
+  for (let o = 0; o < looks.length; o += 3) {
+    const size = Math.hypot(looks[o], looks[o + 1], looks[o + 2])
+    if (!(size > 1e-12)) continue
+    out[o] = looks[o] / size
+    out[o + 1] = looks[o + 1] / size
+    out[o + 2] = looks[o + 2] / size
+  }
+  return out
+}
+
+// startsOf is where the corners of each face begin, when those of all stand in one row, and how many they are at its end.
+function startsOf(faces) {
+  const out = new Uint32Array(faces.length + 1)
+  for (let f = 0; f < faces.length; f++) out[f + 1] = out[f] + faces[f].length
+  return out
+}
+
 // ---- faces of more than three corners ------------------------------------------------------------------------
 
-// triangles gives the corners of a face three by three, as places in the face's own list. taken(a, b) says of two of those places
-// that no side of a triangle goes from one to the other, where that can be helped.
+const THREE = [0, 1, 2]
+const ACROSS = [0, 1, 2, 0, 2, 3]
+const OVER = [1, 2, 3, 1, 3, 0]
+
+// isAcross says whether a face of four corners is cut from its first to its third, and not from its second to its fourth.
+function isAcross(points, face, taken) {
+  const [a, b, c, d] = [face[0] * 3, face[1] * 3, face[2] * 3, face[3] * 3]
+  let [x, y, z] = [0, 0, 0]
+  for (let i = 0; i < 4; i++) {
+    const p = i === 0 ? a : i === 1 ? b : i === 2 ? c : d
+    const q = i === 0 ? b : i === 1 ? c : i === 2 ? d : a
+    x += (points[p + 1] - points[q + 1]) * (points[p + 2] + points[q + 2])
+    y += (points[p + 2] - points[q + 2]) * (points[p] + points[q])
+    z += (points[p] - points[q]) * (points[p + 1] + points[q + 1])
+  }
+  const size = Math.hypot(x, y, z)
+  if (size > 1e-12) [x, y, z] = [x / size, y / size, z / size]
+  else [x, y, z] = [0, 1, 0]
+  const first = Math.min(turnAt(points, a, b, c, x, y, z), turnAt(points, a, c, d, x, y, z))
+  const second = Math.min(turnAt(points, b, c, d, x, y, z), turnAt(points, b, d, a, x, y, z))
+  if (taken && taken(0, 2) !== taken(1, 3) && Math.min(first, second) > -Math.max(first, second)) return taken(1, 3)
+  if (!(first > 0 && second > 0)) return first >= second
+  return Math.hypot(points[a] - points[c], points[a + 1] - points[c + 1], points[a + 2] - points[c + 2]) <= Math.hypot(points[b] - points[d], points[b + 1] - points[d + 1], points[b + 2] - points[d + 2]) * 1.0001
+}
+
+// turnAt is twice the area of a triangle as it is seen from a direction: less than nothing where it looks away.
+export function turnAt(p, a, b, c, x, y, z) {
+  const [ux, uy, uz] = [p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]]
+  const [vx, vy, vz] = [p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]]
+  return (uy * vz - uz * vy) * x + (uz * vx - ux * vz) * y + (ux * vy - uy * vx) * z
+}
+
+// triangles gives the corners of a face three by three, as places in the face's own list, which nobody may change. taken(a, b)
+// says of two of those places that no side of a triangle goes from one to the other, where that can be helped.
 export function triangles(points, face, taken = null) {
-  if (face.length === 3) return [0, 1, 2]
+  if (face.length === 3) return THREE
+  if (face.length === 4) return isAcross(points, face, taken) ? ACROSS : OVER
   const up = unit(areaVector(points, face))
   const at = face.map((i) => pointOf(points, i))
-  if (face.length === 4) {
-    const turns = (a, b, c) => dot(cross(sub(at[b], at[a]), sub(at[c], at[a])), up)
-    const first = Math.min(turns(0, 1, 2), turns(0, 2, 3))
-    const second = Math.min(turns(1, 2, 3), turns(1, 3, 0))
-    const shorter = distance(at[0], at[2]) <= distance(at[1], at[3]) * 1.0001
-    const either = first > 0 && second > 0
-    const across = taken && taken(0, 2) !== taken(1, 3) && Math.min(first, second) > -Math.max(first, second) ? taken(1, 3) : either ? shorter : first >= second
-    return across ? [0, 1, 2, 0, 2, 3] : [1, 2, 3, 1, 3, 0]
-  }
   const form = convex(at, up)
   if (form === 'round' && !taken) return at.slice(2).flatMap((_, i) => [0, i + 1, i + 2])
   // Laid flat on the plane it is nearest to, and cut there.
@@ -217,26 +289,7 @@ function convex(at, up) {
 // cut has every face made of three corners.
 export function cut(of) {
   if (of.faces.every((face) => face.length === 3)) return of
-  const parts = of.faces.map((face) => triangles(of.points, face))
-  // Two faces that meet in more than an edge may be cut from one of those points to the other both: no edge has more than two
-  // faces, so one of them goes another way.
-  const count = of.points.length / 3
-  const keyOf = (a, b) => (a < b ? a * count + b : b * count + a)
-  const taken = new Set()
-  for (const face of of.faces) for (let i = 0; i < face.length; i++) taken.add(keyOf(face[i], face[(i + 1) % face.length]))
-  const within = (face, t) => t.flatMap((a, i) => {
-    const b = t[i % 3 === 2 ? i - 2 : i + 1]
-    return a < b && b - a !== 1 && b - a !== face.length - 1 ? [keyOf(face[a], face[b])] : []
-  })
-  of.faces.forEach((face, f) => {
-    if (face.length === 3) return
-    let sides = within(face, parts[f])
-    if (sides.some((key) => taken.has(key))) {
-      parts[f] = triangles(of.points, face, (a, b) => taken.has(keyOf(face[a], face[b])))
-      sides = within(face, parts[f])
-    }
-    for (const key of sides) taken.add(key)
-  })
+  const parts = partsOf(of)
   const faces = []
   const uvs = of.uvs && []
   const faceOf = []
@@ -257,108 +310,198 @@ export function cut(of) {
   return carry(of, { faces, uvs }, faceOf)
 }
 
+// partsOf is how each face of a body is cut in triangles: see triangles.
+function partsOf({ points, faces }) {
+  const parts = faces.map((face) => triangles(points, face))
+  // Two faces that meet in more than an edge may be cut from one of those points to the other both: no edge has more than two
+  // faces, so one of them goes another way.
+  const taken = new Links(points.length / 3, faces.length * 3)
+  for (const face of faces) for (let i = 0; i < face.length; i++) taken.of(face[i], face[i + 1 === face.length ? 0 : i + 1])
+  // within calls has for each side of a triangle that lies within its face, until that says true.
+  const within = (face, t, has) => {
+    for (let i = 0; i < t.length; i++) {
+      const a = t[i]
+      const b = t[i % 3 === 2 ? i - 2 : i + 1]
+      if (a < b && b - a !== 1 && b - a !== face.length - 1 && has(face[a], face[b])) return true
+    }
+    return false
+  }
+  const isTaken = (a, b) => taken.find(a, b) >= 0
+  const take = (a, b) => void taken.of(a, b)
+  for (let f = 0; f < faces.length; f++) {
+    const face = faces[f]
+    if (face.length === 3) continue
+    if (within(face, parts[f], isTaken)) parts[f] = triangles(points, face, (a, b) => isTaken(face[a], face[b]))
+    within(face, parts[f], take)
+  }
+  return parts
+}
+
 // ---- to a mesh -----------------------------------------------------------------------------------------------
 
 // finish makes the mesh of a body: normals that keep its edges, each corner once. Another form of a body has its corners in
 // the same order when it is finished with `rest`, the body whose form it is: that says where the edges are.
 export function finish(of, material = null, rest = of) {
   const { points, faces } = of
-  const count = points.length / 3
-  const looks = faces.map((face) => areaVector(points, face))
-  const still = rest === of ? looks : faces.map((face) => areaVector(rest.points, face))
-  const units = still.map((v) => unit(v, [0, 0, 0]))
-  const start = new Uint32Array(faces.length + 1)
-  faces.forEach((face, f) => (start[f + 1] = start[f] + face.length))
+  const looks = looksOf(points, faces)
+  const still = rest === of ? looks : looksOf(rest.points, faces)
+  const units = unitsOf(still)
+  const start = startsOf(faces)
   const corners = start[faces.length]
-
-  // Corners that meet at a point belong together when only smooth edges lie between their faces. One that is held is not.
-  const group = new Uint32Array(corners)
-  for (let i = 0; i < corners; i++) group[i] = i
-  const smooth = Math.cos(Math.min(180, of.crease ?? CREASE) * RAD) - 1e-9
-  if (smooth < 1 - 1e-9) {
-    const held = heldIn(rest)
-    const open = new Map()
-    faces.forEach((face, f) => {
-      for (let i = 0; i < face.length; i++) {
-        const next = (i + 1) % face.length
-        const a = face[i]
-        const b = face[next]
-        const key = a < b ? a * count + b : b * count + a
-        const here = { f, low: start[f] + (a < b ? i : next), high: start[f] + (a < b ? next : i) }
-        const other = open.get(key)
-        open.set(key, here)
-        if (!other || dot(units[f], units[other.f]) < smooth || held?.(a, b) >= 0.5) continue
-        group[topOf(group, here.low)] = topOf(group, other.low)
-        group[topOf(group, here.high)] = topOf(group, other.high)
-      }
-    })
-  }
+  const group = groupsOf(of, rest, units, start)
 
   // The larger a face and the wider its corner, the more it says about the normal: flat faces stay flat beside the
   // round of a bevel.
   const sums = new Float64Array(corners * 3)
-  faces.forEach((face, f) => {
-    for (let i = 0; i < face.length; i++) {
-      const here = pointOf(points, face[i])
-      const a = unit(sub(pointOf(points, face[(i + 1) % face.length]), here), [0, 0, 0])
-      const b = unit(sub(pointOf(points, face[(i + face.length - 1) % face.length]), here), [0, 0, 0])
-      const wide = Math.acos(Math.min(1, Math.max(-1, dot(a, b))))
+  for (let f = 0; f < faces.length; f++) {
+    const face = faces[f]
+    const n = face.length
+    for (let i = 0; i < n; i++) {
+      const wide = wideAt(points, face[i] * 3, face[i + 1 === n ? 0 : i + 1] * 3, face[i ? i - 1 : n - 1] * 3)
       const r = topOf(group, start[f] + i) * 3
-      for (let k = 0; k < 3; k++) sums[r + k] += looks[f][k] * wide
+      sums[r] += looks[f * 3] * wide
+      sums[r + 1] += looks[f * 3 + 1] * wide
+      sums[r + 2] += looks[f * 3 + 2] * wide
     }
-  })
+  }
 
   const positions = []
   const normals = []
   const uvs = []
   const colours = of.colours && []
   const from = []
-  const made = new Map()
+  // Of each group the corners of the mesh that are made of it, one after the other: they are of one point and one normal, and
+  // have different places on a picture.
+  const first = new Int32Array(corners).fill(-1)
+  const after = []
   const vertex = (f, i) => {
     const r = topOf(group, start[f] + i)
     const u = of.uvs ? of.uvs[f][i * 2] : 0
     const v = of.uvs ? of.uvs[f][i * 2 + 1] : 0
-    const known = made.get(r) ?? made.set(r, []).get(r)
-    for (const one of known) if (Math.abs(one.u - u) < 1e-6 && Math.abs(one.v - v) < 1e-6) return one.at
-    const at = positions.length / 3
+    let last = -1
+    for (let at = first[r]; at >= 0; last = at, at = after[at]) if (Math.abs(uvs[at * 2] - u) < 1e-6 && Math.abs(uvs[at * 2 + 1] - v) < 1e-6) return at
+    const at = from.length
     const p = faces[f][i] * 3
     positions.push(points[p], points[p + 1], points[p + 2])
-    normals.push(...unit([sums[r * 3], sums[r * 3 + 1], sums[r * 3 + 2]], units[f]))
+    const [x, y, z] = [sums[r * 3], sums[r * 3 + 1], sums[r * 3 + 2]]
+    const size = Math.hypot(x, y, z)
+    if (size > 1e-12) normals.push(x / size, y / size, z / size)
+    else normals.push(units[f * 3], units[f * 3 + 1], units[f * 3 + 2])
     uvs.push(u, v)
     colours?.push(of.colours[p], of.colours[p + 1], of.colours[p + 2])
     from.push(faces[f][i])
-    known.push({ u, v, at })
+    after.push(-1)
+    if (last < 0) first[r] = at
+    else after[last] = at
     return at
   }
   // Triangles of one material stand side by side.
   const byLook = new Map()
-  faces.forEach((face, f) => {
-    if (length(still[f]) < 1e-14) return // a face with no area draws nothing
+  for (let f = 0; f < faces.length; f++) {
+    if (Math.hypot(still[f * 3], still[f * 3 + 1], still[f * 3 + 2]) < 1e-14) continue // a face with no area draws nothing
     const look = of.looks?.[f] ?? material
     const { list, whose } = byLook.get(look) ?? byLook.set(look, { list: [], whose: [] }).get(look)
-    triangles(rest.points, face).forEach((i, n) => {
-      list.push(vertex(f, i))
+    const t = triangles(rest.points, faces[f])
+    for (let n = 0; n < t.length; n++) {
+      list.push(vertex(f, t[n]))
       if (n % 3 === 0) whose.push(f)
-    })
-  })
+    }
+  }
+  const all = [...byLook.values()].reduce((sum, { list }) => sum + list.length, 0)
   const runs = []
-  const index = []
-  const own = []
+  const index = new Uint32Array(all)
+  const own = new Uint32Array(all / 3)
+  let at = 0
   for (const [look, { list, whose }] of byLook) {
-    runs.push({ start: index.length, count: list.length, material: look })
-    for (const i of list) index.push(i)
-    for (const f of whose) own.push(f)
+    runs.push({ start: at, count: list.length, material: look })
+    index.set(list, at)
+    own.set(whose, at / 3)
+    at += list.length
   }
   return {
     positions: new Float32Array(positions),
     normals: new Float32Array(normals),
     uvs: new Float32Array(uvs),
-    index: new Uint32Array(index),
+    index,
     runs,
     from: new Uint32Array(from),
-    faces: new Uint32Array(own),
+    faces: own,
     ...(colours ? { colours: new Float32Array(colours) } : {}),
   }
+}
+
+// groupsOf puts the corners that meet at a point in groups (groups.js): they belong together when only smooth edges lie between
+// their faces. One that is held is not smooth.
+function groupsOf({ points, faces, crease }, rest, units, start) {
+  const group = new Uint32Array(start[faces.length])
+  for (let i = 0; i < group.length; i++) group[i] = i
+  const smooth = Math.cos(Math.min(180, crease ?? CREASE) * RAD) - 1e-9
+  if (!(smooth < 1 - 1e-9)) return group
+  const held = heldIn(rest)
+  const links = new Links(points.length / 3, group.length / 2 + 8)
+  // The corner at the lower and at the higher end of each edge, and the face, of that which came to it last.
+  let lows = new Int32Array(links.ends.length / 2).fill(-1)
+  let highs = new Int32Array(lows.length)
+  let whose = new Int32Array(lows.length)
+  for (let f = 0; f < faces.length; f++) {
+    const face = faces[f]
+    for (let i = 0; i < face.length; i++) {
+      const next = i + 1 === face.length ? 0 : i + 1
+      const a = face[i]
+      const b = face[next]
+      const e = links.of(a, b)
+      if (e >= lows.length) {
+        const known = lows.length
+        ;[lows, highs, whose] = [lows, highs, whose].map((list) => {
+          const out = new Int32Array(known * 2)
+          out.set(list)
+          return out
+        })
+        lows.fill(-1, known)
+      }
+      const [low, high] = a < b ? [start[f] + i, start[f] + next] : [start[f] + next, start[f] + i]
+      const [was, wasHigh, g] = [lows[e], highs[e], whose[e] * 3]
+      lows[e] = low
+      highs[e] = high
+      whose[e] = f
+      if (was < 0 || units[f * 3] * units[g] + units[f * 3 + 1] * units[g + 1] + units[f * 3 + 2] * units[g + 2] < smooth || (held && held(a, b) >= 0.5)) continue
+      group[topOf(group, low)] = topOf(group, was)
+      group[topOf(group, high)] = topOf(group, wasHigh)
+    }
+  }
+  return group
+}
+
+// wideAt is how wide a face is at a corner p, between the corners a and b.
+function wideAt(points, p, a, b) {
+  let [ax, ay, az] = [points[a] - points[p], points[a + 1] - points[p + 1], points[a + 2] - points[p + 2]]
+  let [bx, by, bz] = [points[b] - points[p], points[b + 1] - points[p + 1], points[b + 2] - points[p + 2]]
+  const [long, wide] = [Math.hypot(ax, ay, az), Math.hypot(bx, by, bz)]
+  if (long > 1e-12) [ax, ay, az] = [ax / long, ay / long, az / long]
+  else [ax, ay, az] = [0, 0, 0]
+  if (wide > 1e-12) [bx, by, bz] = [bx / wide, by / wide, bz / wide]
+  else [bx, by, bz] = [0, 0, 0]
+  return Math.acos(Math.min(1, Math.max(-1, ax * bx + ay * by + az * bz)))
+}
+
+// namesOf are the names of the triangles of a mesh, which says them as { name: [[from which on, how many], …] }: a Map of lists.
+function namesOf(tags) {
+  const names = new Map()
+  for (const [name, ranges] of Object.entries(tags)) for (const [first, count] of ranges) for (let t = first; t < first + count; t++) names.set(t, [...(names.get(t) ?? []), name])
+  return names
+}
+
+// pairsOf has a 1 for each triangle that is one face of four corners with the next. A body that was frozen says which are, as
+// [[from which on, how many], …]; to is the point of each corner: a face is of four that are not the same.
+function pairsOf({ index, quads }, to) {
+  const pairs = new Uint8Array(quads ? index.length / 3 : 0)
+  for (const [first, count] of quads ?? []) {
+    for (let t = first; t + 1 < Math.min(first + count, pairs.length); t += 2) {
+      const [a, b, c, , , d] = index.subarray(t * 3, t * 3 + 6)
+      if (index[t * 3 + 3] === a && index[t * 3 + 4] === c && new Set([to[a], to[b], to[c], to[d]]).size === 4) pairs[t] = 1
+    }
+  }
+  return pairs
 }
 
 // weld makes a body of a mesh: corners at one place are one point again.
@@ -366,53 +509,55 @@ export function weld(mesh, crease = CREASE) {
   const box = boxOf(mesh.positions)
   const size = Math.max(...sub(box.max, box.min), 1e-6)
   const step = size * 1e-6
-  const known = new Map()
+  const known = new Places(mesh.positions.length / 3)
   const points = []
   const colours = mesh.colours && []
   const to = new Uint32Array(mesh.positions.length / 3)
-  for (let i = 0; i < to.length; i++) {
-    const p = pointOf(mesh.positions, i)
-    const key = p.map((n) => Math.round(n / step)).join()
-    let at = known.get(key)
-    if (at === undefined) {
-      at = points.length / 3
-      points.push(...p)
-      colours?.push(...pointOf(mesh.colours, i))
-      known.set(key, at)
-    }
-    to[i] = at
+  const { positions } = mesh
+  for (let i = 0, p = 0; i < to.length; i++, p += 3) {
+    to[i] = known.of(Math.round(positions[p] / step), Math.round(positions[p + 1] / step), Math.round(positions[p + 2] / step))
+    if (to[i] * 3 < points.length) continue
+    points.push(positions[p], positions[p + 1], positions[p + 2])
+    colours?.push(mesh.colours[p], mesh.colours[p + 1], mesh.colours[p + 2])
   }
   const marks = mesh.marks && Object.fromEntries(Object.entries(mesh.marks).map(([name, values]) => {
     const own = new Array(points.length / 3).fill(0)
     values.forEach((n, i) => (own[to[i]] = n))
     return [name, own]
   }))
-  // The names of its triangles: { name: [[from which on, how many], …] }.
-  const names = mesh.tags && new Map()
-  for (const [name, ranges] of Object.entries(mesh.tags ?? {})) for (const [first, count] of ranges) for (let t = first; t < first + count; t++) names.set(t, [...(names.get(t) ?? []), name])
+  const names = mesh.tags && namesOf(mesh.tags)
   const tags = names && []
   const faces = []
-  const uvs = []
+  // One that was frozen without places on a picture has none: a list for each of a million faces would take more room than those.
+  const uvs = mesh.quads && mesh.uvs?.every((n) => n === 0) ? null : []
+  const uvAt = (i, k) => mesh.uvs?.[i * 2 + k] ?? 0
   const looks = mesh.runs?.some((run) => run.material) ? [] : null
   let run = 0
+  const pairs = pairsOf(mesh, to)
   for (let i = 0; i < mesh.index.length; i += 3) {
-    const at = [mesh.index[i], mesh.index[i + 1], mesh.index[i + 2]]
-    const face = at.map((n) => to[n])
-    if (face[0] === face[1] || face[1] === face[2] || face[0] === face[2]) continue
-    faces.push(face)
+    const [a, b, c] = [mesh.index[i], mesh.index[i + 1], mesh.index[i + 2]]
+    const isPair = pairs[i / 3] === 1
+    const d = isPair ? mesh.index[i + 5] : -1
+    if (to[a] === to[b] || to[b] === to[c] || to[a] === to[c]) continue
+    faces.push(isPair ? [to[a], to[b], to[c], to[d]] : [to[a], to[b], to[c]])
     tags?.push(names.get(i / 3) ?? null)
-    uvs.push(at.flatMap((n) => [mesh.uvs?.[n * 2] ?? 0, mesh.uvs?.[n * 2 + 1] ?? 0]))
-    if (!looks) continue
-    while (run < mesh.runs.length - 1 && i >= mesh.runs[run].start + mesh.runs[run].count) run++
-    looks.push(mesh.runs[run].material ?? null)
+    if (uvs) {
+      const own = [uvAt(a, 0), uvAt(a, 1), uvAt(b, 0), uvAt(b, 1), uvAt(c, 0), uvAt(c, 1)]
+      if (isPair) own.push(uvAt(d, 0), uvAt(d, 1))
+      uvs.push(own)
+    }
+    if (looks) {
+      while (run < mesh.runs.length - 1 && i >= mesh.runs[run].start + mesh.runs[run].count) run++
+      looks.push(mesh.runs[run].material ?? null)
+    }
+    if (isPair) i += 3
   }
   return { ...body(points, faces, uvs, mesh.crease ?? crease), ...(looks ? { looks } : {}), ...(colours ? { colours } : {}), ...(marks ? { marks } : {}), ...(tags ? { tags } : {}) }
 }
 
 // pack is a body in few pieces, to send it from one thread to another; unpack gives it back.
 export function pack({ points, faces, uvs, ...rest }) {
-  const starts = new Uint32Array(faces.length + 1)
-  faces.forEach((face, f) => (starts[f + 1] = starts[f] + face.length))
+  const starts = startsOf(faces)
   const corners = new Uint32Array(starts[faces.length])
   const places = uvs && new Float32Array(corners.length * 2)
   faces.forEach((face, f) => {
@@ -423,29 +568,44 @@ export function pack({ points, faces, uvs, ...rest }) {
 }
 
 export function unpack({ points, starts, corners, uvs, ...rest }) {
-  const each = (list, wide) => Array.from({ length: starts.length - 1 }, (_, f) => Array.from(list.subarray(starts[f] * wide, starts[f + 1] * wide)))
+  const each = (list, wide) => {
+    const out = []
+    for (let f = 0; f + 1 < starts.length; f++) {
+      const own = []
+      for (let i = starts[f] * wide, end = starts[f + 1] * wide; i < end; i++) own.push(list[i])
+      out.push(own)
+    }
+    return out
+  }
   return { ...rest, points: Array.from(points), faces: each(corners, 1), uvs: uvs && each(uvs, 2) }
 }
 
 // edges are the lines where a body is not smooth, and its open rims: six numbers a line.
 export function edges(of, crease = Math.max(of.crease ?? CREASE, 1)) {
-  const count = of.points.length / 3
-  const open = new Map()
+  const { points, faces } = of
   const sharp = Math.cos(crease * RAD)
-  const units = of.faces.map((face) => unit(areaVector(of.points, face), [0, 0, 0]))
+  const units = unitsOf(looksOf(points, faces))
+  const links = new Links(points.length / 3, faces.length * 2)
+  const open = [] // of each edge the face that came to it first, or -1 once there was another
+  const ends = [] // and that one's corners there, in its own order
   const out = []
-  const line = (a, b) => out.push(...pointOf(of.points, a), ...pointOf(of.points, b))
-  of.faces.forEach((face, f) => {
-    face.forEach((a, i) => {
-      const b = face[(i + 1) % face.length]
-      const key = a < b ? a * count + b : b * count + a
-      if (!open.has(key)) return open.set(key, { f, a, b })
-      const other = open.get(key)
-      if (other && dot(units[f], units[other.f]) < sharp) line(a, b)
-      open.set(key, null)
-    })
-  })
-  for (const rim of open.values()) if (rim) line(rim.a, rim.b)
+  const line = (a, b) => out.push(points[a * 3], points[a * 3 + 1], points[a * 3 + 2], points[b * 3], points[b * 3 + 1], points[b * 3 + 2])
+  for (let f = 0; f < faces.length; f++) {
+    const face = faces[f]
+    for (let i = 0; i < face.length; i++) {
+      const [a, b] = [face[i], face[i + 1 === face.length ? 0 : i + 1]]
+      const e = links.of(a, b)
+      if (e === open.length) {
+        open.push(f)
+        ends.push(a, b)
+        continue
+      }
+      const g = open[e] * 3
+      if (g >= 0 && units[f * 3] * units[g] + units[f * 3 + 1] * units[g + 1] + units[f * 3 + 2] * units[g + 2] < sharp) line(a, b)
+      open[e] = -1
+    }
+  }
+  for (let e = 0; e < open.length; e++) if (open[e] >= 0) line(ends[e * 2], ends[e * 2 + 1])
   return new Float32Array(out)
 }
 
@@ -616,85 +776,120 @@ export function refine(of, most, limit = 60_000) {
 export function subdivide(of) {
   const { points, faces } = of
   const count = points.length / 3
-  const out = points.slice()
-  const middles = faces.map((face) => {
-    const at = out.length / 3
-    for (let k = 0; k < 3; k++) out.push(face.reduce((sum, i) => sum + points[i * 3 + k], 0) / face.length)
-    return at
-  })
-  const lines = new Map()
-  faces.forEach((face, f) => {
-    face.forEach((a, i) => {
-      const b = face[(i + 1) % face.length]
-      const key = a < b ? a * count + b : b * count + a
-      const line = lines.get(key) ?? lines.set(key, { a, b, faces: [], at: 0 }).get(key)
-      line.faces.push(f)
-    })
-  })
   const held = heldIn(of)
-  const around = Array.from({ length: count }, () => ({ faces: 0, face: [0, 0, 0], lines: 0, line: [0, 0, 0], rims: 0, rim: [0, 0, 0], held: 0, much: 0, hold: [0, 0, 0] }))
-  faces.forEach((face, f) => {
-    for (const i of face) {
-      around[i].faces++
-      for (let k = 0; k < 3; k++) around[i].face[k] += out[middles[f] * 3 + k]
+  const links = new Links(count, faces.length * 2)
+  const edge = new Uint32Array(faces.reduce((sum, face) => sum + face.length, 0)) // from each corner to the next
+  for (let f = 0, c = 0; f < faces.length; f++) {
+    const face = faces[f]
+    for (let i = 0; i < face.length; i++) edge[c++] = links.of(face[i], face[i + 1 === face.length ? 0 : i + 1])
+  }
+  // What each point has around it: how many faces, edges, open edges and held ones, and the sums of their middles.
+  const around = { sides: new Uint32Array(count * 4), sums: new Float64Array(count * 12), much: held && new Float64Array(count) }
+  const out = points.slice()
+  const beside = middlesOfFaces(of, { edge, links }, around, out)
+  middlesOfEdges(points, { links, beside, held }, around, out)
+  movedBetween(points, around, out)
+  // What each of the new points lies between: the middle of a face its corners, that of an edge its ends.
+  const lies = (n) => (n < faces.length ? faces[n].flatMap((i) => [i, 1 / faces[n].length]) : [links.ends[(n - faces.length) * 2], 0.5, links.ends[(n - faces.length) * 2 + 1], 0.5])
+  const made = quartersOf(of, edge)
+  return carry(of, { points: out, faces: made.faces, uvs: made.uvs }, made.faceOf, lies)
+}
+
+// middlesOfFaces puts a point in the middle of each face, and gives the first two faces at each edge with how many it has.
+function middlesOfFaces({ points, faces }, { edge, links }, { sides, sums }, out) {
+  const [first, many] = [new Uint32Array(links.many * 2), new Uint32Array(links.many)]
+  for (let f = 0, c = 0; f < faces.length; f++) {
+    const face = faces[f]
+    const n = face.length
+    for (let k = 0; k < 3; k++) {
+      let sum = 0
+      for (let i = 0; i < n; i++) sum += points[face[i] * 3 + k]
+      out.push(sum / n)
     }
-  })
-  for (const line of lines.values()) {
-    const rim = line.faces.length !== 2
-    const half = [0, 1, 2].map((k) => (points[line.a * 3 + k] + points[line.b * 3 + k]) / 2)
-    const much = rim || !held ? 0 : held(line.a, line.b)
-    line.at = out.length / 3
-    out.push(...(rim ? half : half.map((n, k) => n * much + (n / 2 + (out[middles[line.faces[0]] * 3 + k] + out[middles[line.faces[1]] * 3 + k]) / 4) * (1 - much))))
-    for (const i of [line.a, line.b]) {
-      const near = around[i]
-      near.lines++
-      for (let k = 0; k < 3; k++) near.line[k] += half[k]
-      if (much > 0) {
-        near.held++
-        near.much += much
-        for (let k = 0; k < 3; k++) near.hold[k] += half[k]
-      }
-      if (!rim) continue
-      near.rims++
-      for (let k = 0; k < 3; k++) near.rim[k] += half[k]
+    const middle = out.length - 3
+    for (let i = 0; i < n; i++) {
+      sides[face[i] * 4]++
+      for (let k = 0; k < 3; k++) sums[face[i] * 12 + k] += out[middle + k]
+      const e = edge[c++]
+      if (many[e] < 2) first[e * 2 + many[e]] = f
+      many[e]++
     }
   }
-  around.forEach((near, i) => {
-    if (!near.faces) return
-    const much = near.held ? near.much / near.held : 0
+  return { first, many }
+}
+
+// middlesOfEdges puts one on each edge, behind those: between its ends and the middles of its two faces.
+function middlesOfEdges(points, { links, beside: { first, many }, held }, { sides, sums, much }, out) {
+  const count = points.length / 3
+  const half = [0, 0, 0]
+  for (let e = 0; e < links.many; e++) {
+    const [a, b] = [links.ends[e * 2], links.ends[e * 2 + 1]]
+    const rim = many[e] !== 2
+    const holds = rim || !held ? 0 : held(a, b)
+    const [p, q] = [(count + first[e * 2]) * 3, (count + first[e * 2 + 1]) * 3]
+    for (let k = 0; k < 3; k++) {
+      half[k] = (points[a * 3 + k] + points[b * 3 + k]) / 2
+      out.push(rim ? half[k] : half[k] * holds + (half[k] / 2 + (out[p + k] + out[q + k]) / 4) * (1 - holds))
+    }
+    for (let end = 0; end < 2; end++) {
+      const i = end ? b : a
+      sides[i * 4 + 1]++
+      if (rim) sides[i * 4 + 2]++
+      if (holds > 0) {
+        sides[i * 4 + 3]++
+        much[i] += holds
+      }
+      for (let k = 0; k < 3; k++) {
+        sums[i * 12 + 3 + k] += half[k]
+        if (rim) sums[i * 12 + 6 + k] += half[k]
+        if (holds > 0) sums[i * 12 + 9 + k] += half[k]
+      }
+    }
+  }
+}
+
+// movedBetween moves the points that there were to where what is around them has them be.
+function movedBetween(points, { sides, sums, much }, out) {
+  for (let i = 0; i * 3 < points.length; i++) {
+    const [face, line, rims, holds] = [sides[i * 4], sides[i * 4 + 1], sides[i * 4 + 2], sides[i * 4 + 3]]
+    if (!face) continue
+    const strong = holds ? much[i] / holds : 0
     for (let k = 0; k < 3; k++) {
       const was = points[i * 3 + k]
+      const o = i * 12 + k
       let to
-      if (near.rims) to = near.rims === 2 ? (near.rim[k] + was * 2) / 4 : was
-      else to = (near.face[k] / near.faces + (2 * near.line[k]) / near.lines + (near.lines - 3) * was) / near.lines
-      if (near.rims ? near.held : near.held > 2) to += (was - to) * much
-      else if (near.held === 2) to += ((near.hold[k] + was * 2) / 4 - to) * much
+      if (rims) to = rims === 2 ? (sums[o + 6] + was * 2) / 4 : was
+      else to = (sums[o] / face + (2 * sums[o + 3]) / line + (line - 3) * was) / line
+      if (rims ? holds : holds > 2) to += (was - to) * strong
+      else if (holds === 2) to += ((sums[o + 9] + was * 2) / 4 - to) * strong
       out[i * 3 + k] = to
     }
-  })
-  const next = []
+  }
+}
+
+// quartersOf are the faces that each face becomes, one for each of its corners: { faces, faceOf, uvs }.
+function quartersOf(of, edge) {
+  const { faces } = of
+  const count = of.points.length / 3
+  const first = count + faces.length // the points of the edges come after those of the faces
+  const out = []
   const faceOf = []
   const uvs = of.uvs && []
-  faces.forEach((face, f) => {
+  for (let f = 0, c = 0; f < faces.length; f++) {
+    const face = faces[f]
     const n = face.length
-    const uv = of.uvs?.[f]
-    const mid = uv && [uv.reduce((sum, u, i) => (i % 2 ? sum : sum + u), 0) / n, uv.reduce((sum, v, i) => (i % 2 ? sum + v : sum), 0) / n]
-    face.forEach((a, i) => {
-      const after = (i + 1) % n
-      const before = (i + n - 1) % n
-      const line = (p, q) => lines.get(p < q ? p * count + q : q * count + p).at
-      next.push([a, line(a, face[after]), middles[f], line(face[before], a)])
+    for (let i = 0; i < n; i++) {
+      out.push([face[i], first + edge[c + i], count + f, first + edge[c + (i ? i - 1 : n - 1)]])
       faceOf.push(f)
-      if (uv) {
-        const at = (j) => [uv[j * 2], uv[j * 2 + 1]]
-        uvs.push([...at(i), ...halfway(at(i), at(after)), ...mid, ...halfway(at(before), at(i))])
-      }
-    })
-  })
-  // After the points there were come the middles of the faces, and then those of the lines.
-  const ends = [...lines.values()]
-  const lies = (n) => (n < faces.length ? faces[n].flatMap((i) => [i, 1 / faces[n].length]) : [ends[n - faces.length].a, 0.5, ends[n - faces.length].b, 0.5])
-  return carry(of, { points: out, faces: next, uvs }, faceOf, lies)
+    }
+    c += n
+    const uv = uvs && of.uvs[f]
+    if (!uv) continue
+    const mid = [uv.reduce((sum, u, i) => (i % 2 ? sum : sum + u), 0) / n, uv.reduce((sum, v, i) => (i % 2 ? sum + v : sum), 0) / n]
+    const at = (i) => [uv[i * 2], uv[i * 2 + 1]]
+    for (let i = 0; i < n; i++) uvs.push([...at(i), ...halfway(at(i), at((i + 1) % n)), ...mid, ...halfway(at((i + n - 1) % n), at(i))])
+  }
+  return { faces: out, faceOf, uvs }
 }
 
 // ---- about bodies --------------------------------------------------------------------------------------------
@@ -734,35 +929,56 @@ export const turnedOut = (of) => ({
 })
 
 // volumeOf is what a closed mesh holds, in cubic metres; one with its faces inside out has less than nothing.
-export function volumeOf({ positions, index }) {
+export function volumeOf({ positions: p, index }) {
   let sum = 0
   for (let i = 0; i < index.length; i += 3) {
-    const [a, b, c] = [index[i], index[i + 1], index[i + 2]].map((n) => pointOf(positions, n))
-    sum += tripleOf(a, b, c) / 6
+    const [a, b, c] = [index[i] * 3, index[i + 1] * 3, index[i + 2] * 3]
+    sum += (p[a] * (p[b + 1] * p[c + 2] - p[b + 2] * p[c + 1]) + p[a + 1] * (p[b + 2] * p[c] - p[b] * p[c + 2]) + p[a + 2] * (p[b] * p[c + 1] - p[b + 1] * p[c])) / 6
   }
   return sum
 }
 
-export function areaOf({ positions, index }) {
+export function areaOf({ positions: p, index }) {
   let sum = 0
   for (let i = 0; i < index.length; i += 3) {
-    const [a, b, c] = [index[i], index[i + 1], index[i + 2]].map((n) => pointOf(positions, n))
-    sum += length(cross(sub(b, a), sub(c, a))) / 2
+    const [a, b, c] = [index[i] * 3, index[i + 1] * 3, index[i + 2] * 3]
+    const [ux, uy, uz] = [p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]]
+    const [vx, vy, vz] = [p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]]
+    sum += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2
   }
   return sum
 }
 
 // closed says whether every edge of a body has one face on each side, so that it holds something.
-export function closed(of) {
-  const count = of.points.length / 3
-  const seen = new Map()
-  for (const face of of.faces) {
+export function closed({ points, faces }) {
+  const count = points.length / 3
+  // The points that a face goes on to from each point, and those that it comes from, side by side.
+  const starts = startsAt(count, faces)
+  const all = starts[count]
+  const [to, from] = [new Uint32Array(all), new Uint32Array(all)]
+  const [next, last] = [starts.slice(), starts.slice()]
+  for (const face of faces) {
     for (let i = 0; i < face.length; i++) {
-      const key = face[i] * count + face[(i + 1) % face.length]
-      if (seen.has(key)) return false
-      seen.set(key, true)
+      const [a, b] = [face[i], face[i + 1 === face.length ? 0 : i + 1]]
+      to[next[a]++] = b
+      from[last[b]++] = a
     }
   }
-  for (const key of seen.keys()) if (!seen.has((key % count) * count + Math.floor(key / count))) return false
-  return seen.size > 0
+  const seen = new Uint32Array(count)
+  for (let a = 0; a < count; a++) {
+    for (let n = starts[a]; n < starts[a + 1]; n++) {
+      if (seen[to[n]] === a + 1) return false // two faces go along it the same way
+      seen[to[n]] = a + 1
+    }
+    for (let n = starts[a]; n < starts[a + 1]; n++) if (seen[from[n]] !== a + 1) return false
+  }
+  return all > 0
+}
+
+// startsAt is where the corners at each point begin, when all stand in one row by their points, and how many they are at its end.
+function startsAt(count, faces) {
+  const out = new Uint32Array(count + 1)
+  for (const face of faces) for (let i = 0; i < face.length; i++) out[face[i] + 1]++
+  for (let i = 0; i < count; i++) out[i + 1] += out[i]
+  return out
 }

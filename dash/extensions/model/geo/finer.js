@@ -63,7 +63,7 @@ function inRows(of, edge, own, most) {
       total += sides.reduce((sum, _, i) => sum + n(i), 0) * spokes.get(f)
     }
   }
-  if (total + faces.length > most) throw tooMany(total, most)
+  if (total + faces.length - own.size > most) throw tooMany(total, most)
   const out = points.slice()
   const count = points.length / 3
   const lies = []
