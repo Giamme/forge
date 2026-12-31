@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Checkout</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="../components.css" />
+    <style>
+      main {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 360px;
+        gap: var(--space-12);
+        align-items: start;
+        max-width: 1080px;
+        margin: 0 auto;
+        padding: var(--space-8) var(--space-12) var(--space-12);
+      }
+
+      form,
+      .fields {
+        display: grid;
+        gap: var(--space-6);
+      }
+
+      form > .button {
+        justify-self: start;
+      }
+
+      .fields {
+        grid-template-columns: 1fr 1fr;
+        gap: var(--space-4);
+      }
+
+      .wide {
+        grid-column: 1 / -1;
+      }
+
+      .fields label {
+        display: grid;
+        gap: var(--space-1);
+        font-size: var(--text-sm);
+        color: var(--text-quiet);
+      }
+
+      .fields input {
+        width: 100%;
+        min-width: 0;
+        height: 44px;
+        padding: 0 var(--space-3);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        font: inherit;
+        font-size: var(--text-md);
+        color: var(--text);
+        background: var(--surface);
+      }
+
+      .fields input:focus-visible {
+        border-color: var(--accent);
+        outline: 1px solid var(--accent);
+      }
+
+      fieldset {
+        margin: 0;
+        padding: 0;
+        border: 0;
+      }
+
+      legend {
+        margin-bottom: var(--space-1);
+        padding: 0;
+        font-size: var(--text-lg);
+        font-weight: 600;
+      }
+
+      fieldset label {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        min-height: 44px;
+      }
+
+      input[type="radio"] {
+        width: 18px;
+        height: 18px;
+        margin: 0;
+        accent-color: var(--accent);
+      }
+
+      aside {
+        padding: var(--space-4) var(--space-6);
+        border-radius: var(--radius);
+        background: var(--surface-raised);
+      }
+
+      dl {
+        margin: var(--space-2) 0 0;
+      }
+
+      dl > div {
+        display: flex;
+        justify-content: space-between;
+        gap: var(--space-4);
+        padding: var(--space-2) 0;
+      }
+
+      dd {
+        margin: 0;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .sum {
+        margin-top: var(--space-2);
+        border-top: 1px solid var(--border);
+        font-weight: 600;
+      }
+
+      @media (max-width: 640px) {
+        main {
+          grid-template-columns: minmax(0, 1fr);
+          gap: var(--space-8);
+          padding: var(--space-6) var(--space-4) var(--space-8);
+        }
+
+        form > .button {
+          justify-self: stretch;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="site-header" data-component="site-header">
+      <a class="shop" href="shelf.html">Kettle Lane</a>
+      <a href="shelf.html">Teas</a>
+      <a href="bag.html" data-motion-opens="sheet" data-motion="slide-left"><svg data-icon="shopping-bag" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 10a4 4 0 0 1-8 0"/><path d="M3.103 6.034h17.794"/><path d="M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z"/></svg>Bag, 2</a>
+    </header>
+    <main>
+      <form action="thanks.html" data-motion="fade">
+        <h1>Where should it go?</h1>
+        <div class="fields">
+          <label class="wide">Email<input type="email" autocomplete="email" value="ines@okafor.example" /></label>
+          <label class="wide">Name<input autocomplete="name" value="Ines Okafor-Lindqvist" /></label>
+          <label class="wide">Street and number<input autocomplete="street-address" value="14 Tannery Row, second floor" /></label>
+          <label>Town<input autocomplete="address-level2" value="Whitby" /></label>
+          <label>Postcode<input autocomplete="postal-code" value="YO21 3PR" /></label>
+        </div>
+        <fieldset>
+          <legend>How to pay</legend>
+          <label><input type="radio" name="pay" checked /><span>Card</span></label>
+          <label><input type="radio" name="pay" /><span>On account, for cafés</span></label>
+        </fieldset>
+        <button type="submit" class="button" data-component="button">Pay £26.90</button>
+      </form>
+      <aside>
+        <h2>Your bag</h2>
+        <dl>
+          <div><dt>Sencha, 100 g</dt><dd>£9.50</dd></div>
+          <div><dt>Breakfast, for a crowd, 250 g</dt><dd>£14.40</dd></div>
+          <div><dt>Posting</dt><dd>£3.00</dd></div>
+          <div class="sum"><dt>Together</dt><dd>£26.90</dd></div>
+        </dl>
+      </aside>
+    </main>
+  </body>
+</html>

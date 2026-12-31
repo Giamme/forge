@@ -152,6 +152,7 @@ export class Notes {
     const { canvas, board } = this.studio
     const note = this.list.find((one) => one.id === id)
     const frame = board.frame(note.frame)
+    if (frame) this.studio.toPage(this.studio.pageOfItem({ frame: frame.id }), { back: false })
     if (frame) canvas.stage.show({ x: frame.x + note.x - 60, y: frame.y + note.y - 60, width: 320, height: 220 }, { smooth: false })
     this.open(id)
   }

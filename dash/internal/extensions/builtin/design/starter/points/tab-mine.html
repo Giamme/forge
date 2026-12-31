@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>What you have</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="../components.css" />
+    <style>
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+
+      h1 {
+        font-size: var(--text-xl);
+        font-weight: 650;
+        line-height: 1.2;
+      }
+
+      h2 {
+        font-size: var(--text-md);
+        font-weight: 600;
+      }
+
+      .quiet {
+        color: var(--text-quiet);
+      }
+
+      .button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: var(--space-2);
+        min-height: 44px;
+        padding: 0 var(--space-4);
+        border: 1px solid var(--accent);
+        border-radius: var(--radius);
+        font: inherit;
+        font-weight: 600;
+        text-decoration: none;
+        color: var(--accent-text);
+        background: var(--accent);
+        cursor: pointer;
+      }
+
+      .button.plain {
+        border-color: var(--border);
+        color: var(--text);
+        background: var(--surface);
+      }
+
+      main {
+        display: grid;
+        gap: var(--space-4);
+        align-content: start;
+        min-height: 100vh;
+        padding: var(--space-6) var(--space-4) 88px;
+      }
+
+      ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      nav {
+        position: fixed;
+        inset: auto 0 0;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        border-top: 1px solid var(--border);
+        background: var(--surface);
+      }
+
+      nav a {
+        display: grid;
+        gap: 2px;
+        min-height: 60px;
+        align-content: center;
+        justify-items: center;
+        font-size: var(--text-xs);
+        text-decoration: none;
+        color: var(--text-quiet);
+      }
+
+      nav a[aria-current] {
+        font-weight: 600;
+        color: var(--accent);
+      }
+
+      article {
+        display: grid;
+        gap: var(--space-3);
+        padding: var(--space-4);
+        border-radius: var(--radius);
+        background: var(--surface-raised);
+      }
+
+      .ways {
+        display: grid;
+        gap: var(--space-2);
+      }
+
+      li {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-height: 48px;
+        border-bottom: 1px solid var(--border);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>What you have</h1>
+      <article>
+        <h2>Hammer drill</h2>
+        <p>Bring it back by <b>Tuesday, 5 January</b>. Nobody waits for it.</p>
+        <p class="ways"><a class="button" href="#">Keep it another week</a><a class="button plain" href="#">How it works</a></p>
+      </article>
+      <h2>Before</h2>
+      <ul>
+        <li>Extension ladder, 6 m<span class="quiet">October</span></li>
+        <li>Pressure washer<span class="quiet">June</span></li>
+      </ul>
+    </main>
+    <nav aria-label="Toolshed">
+      <a href="tab-find.html"><svg data-icon="search" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>Find</a>
+      <a href="#" aria-current="page"><svg data-icon="wrench" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"/></svg>Mine</a>
+      <a href="tab-me.html"><svg data-icon="user" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Me</a>
+    </nav>
+  </body>
+</html>

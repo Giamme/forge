@@ -38,6 +38,7 @@ export class Theirs {
       return void this.stay()
     }
     await studio.follow()
+    if (studio.past) return // they look at an earlier version: the board is as it says when they are back
     studio.now() // a frame it just made is there to be looked at
     const { board, canvas } = studio
     const items = marks.filter(({ frame }) => board.frame(frame)).flatMap(({ frame, refs = [] }) => {
@@ -65,6 +66,7 @@ export class Theirs {
   // show brings before the person what an AI wants them to see: a board, a frame of it, or an element of that.
   async show({ board: name, by, title, frame = null, element = null }) {
     const { studio } = this
+    if (studio.past) studio.lookAt(null)
     await (studio.board?.name === name ? studio.follow() : this.open(name))
     const { board, canvas } = studio
     if (board?.name !== name) return

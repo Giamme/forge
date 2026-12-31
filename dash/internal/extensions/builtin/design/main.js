@@ -13,6 +13,7 @@ import { FONT } from './doc/fonts.js'
 import { boardIn } from './doc/goal.js'
 import { gridOf } from './doc/grid.js'
 import { libraryOf } from './doc/library.js'
+import { framesIn } from './doc/leaves.js'
 import { SCREENS } from './doc/sizes.js'
 import { Assets } from './view/assets.js'
 import { Boards } from './view/boards.js'
@@ -37,6 +38,7 @@ import { canMake, canUse, make, use } from './view/system.js'
 import { aloneOf, openAlone } from './view/tab.js'
 import { Theirs } from './view/theirs.js'
 import { Tokens } from './view/tokens.js'
+import { line as pastLine, said as saidWhen } from './view/versions.js'
 
 const $ = (id) => document.getElementById(id)
 const hello = await forge.hello
@@ -165,12 +167,13 @@ function switcher(at) {
 // strip says over the canvas what is wrong with the board, and what an AI just did to it.
 function strip() {
   const { board } = studio
+  if (studio.past) return pastLine(studio)
   if (board.problem) return html`<div class="strip" role="status"><fd-lamp state="red" decorative></fd-lamp><span>${board.problem}</span></div>`
-  if (!board.frames.length && !theirs.told) {
+  if (!studio.placed.length && !studio.areas.length && !theirs.told) {
     return html`<div class="begin">
-      <h2>${board.isSystem ? 'The design system has no components yet' : 'The first frame'}</h2>
+      <h2>${board.frames.length ? 'Nothing on this page yet' : board.isSystem ? 'The design system has no components yet' : 'The first frame'}</h2>
       ${board.isSystem ? html`<p class="fd-caption">Move one here from a board, by its menu under Assets. Or draw it in a frame, and make it a component.</p>` : nothing}
-      <div class="chips">${SCREENS.map((p) => html`<button type="button" class="chip" ?disabled=${studio.readOnly} @click=${() => studio.attempt(() => (newFrame(studio, { x: 0, y: 0, width: p.width, height: p.height, title: 'Home' }), canvas.fit()))}><fd-icon name=${p.icon} size="13"></fd-icon>${p.title}</button>`)}</div>
+      <div class="chips">${SCREENS.map((p) => html`<button type="button" class="chip" ?disabled=${studio.readOnly} @click=${() => studio.attempt(() => (newFrame(studio, { x: 0, y: 0, width: p.width, height: p.height, title: board.frames.length ? undefined : 'Home' }), canvas.fit()))}><fd-icon name=${p.icon} size="13"></fd-icon>${p.title}</button>`)}</div>
       <p class="fd-caption">Or press F and draw one.</p>
     </div>`
   }
@@ -231,10 +234,12 @@ const MANY = 40 // of those, how many are named: a message has only so much room
 function about() {
   const { board } = studio
   if (!board) return []
-  const { items, frames } = studio
-  const where = board.isSystem ? `The project’s design system (${SYSTEM})` : `The board ${board.name} (${board.place})`
+  const { items, standing, sections } = studio
+  const which = board.isSystem ? `The project’s design system (${SYSTEM})` : `The board ${board.name} (${board.place})`
+  const where = studio.past ? `An earlier version of the board ${board.name}, “${studio.past.version.title}” of ${saidWhen(studio.past.version.at)}, which can only be looked at,` : which
   const picked = [
-    ...frames.map((frame) => ({ id: frame.id, title: frame.title || frame.id, icon: 'frame', ref: `the frame ${frame.id}`, text: `${frame.file}, ${frame.width} × ${frame.height}.` })),
+    ...sections.map((one) => ({ id: `section ${one.id}`, title: one.title, icon: 'square-dashed', ref: `the section ${one.title}`, text: `It has the frames ${framesIn(board, one).map(({ id }) => id).join(', ') || 'none yet'}.` })),
+    ...standing.map((frame) => ({ id: frame.id, title: frame.title || frame.id, icon: 'frame', ref: `the frame ${frame.id}`, text: `${frame.file}, ${frame.width} × ${frame.height}.` })),
     ...items.map(({ frame, page, node, key }) => ({ id: `${frame.id} ${key}`.slice(0, 120), title: nameOf(page, node), icon: 'square-mouse-pointer', ref: `${refOf(page, node)} in the frame ${frame.id} (${frame.file})`, node, page })),
   ]
   const saysOf = ({ node, page, text }) => text ?? outerOf(page, node).slice(0, 900)
@@ -361,7 +366,7 @@ const keep = () => {
   if (!project || project.missing || beginning) return
   kept.boards[project.id] = board?.name ?? null
   if (board) kept.picks = { board: `${project.id}/${board.name}`, items: studio.words().slice(0, 20).map(({ frame, element }) => ({ frame, element })) }
-  if (board) kept.views = Object.fromEntries([[`${project.id}/${board.name}`, canvas.stage.place], ...Object.entries(kept.views).filter(([key]) => key !== `${project.id}/${board.name}`)].slice(0, 40))
+  if (board) kept.views = Object.fromEntries([[`${project.id}/${board.name}`, { ...canvas.stage.place, ...(studio.page && { page: studio.page }) }], ...Object.entries(kept.views).filter(([key]) => key !== `${project.id}/${board.name}`)].slice(0, 40))
   once('state', { state: { ...kept, tab, scheme, rulers, grids, follows } }, forge.state.set)
 }
 const keepSoon = soon(keep, 500)
@@ -409,7 +414,9 @@ async function toBoard(name, { frame: id = null, file = null, element = null } =
     if (!(await studio.open(name))) return undefined
     layers.fresh()
     studio.now()
-    canvas.back(kept.views[`${studio.project.id}/${name}`])
+    const place = kept.views[`${studio.project.id}/${name}`]
+    if (place?.page) studio.toPage(place.page, { back: false })
+    canvas.back(place)
     canvas.el.focus({ preventScroll: true })
   }
   const keyOf = (frame, element) => (element && canvas.viewOf(frame).find(element)[0]) || null

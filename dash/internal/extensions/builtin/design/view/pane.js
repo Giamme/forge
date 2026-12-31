@@ -19,6 +19,7 @@ import { edit } from './copies.js'
 import { bitByBit } from './soon.js'
 import { spareView } from './spare.js'
 import { canMake, canUse, make, use } from './system.js'
+import { deleted, row, versionsOf } from './versions.js'
 
 const MOST = 40 // problems and steps shown
 const FIRST = 6 // problems shown before somebody asks for all of them
@@ -59,6 +60,7 @@ export class Pane {
     const [said, when] = [this.says(frame), Date.now()]
     const view = frame.own ? (this.apart ??= spareView()) : this.studio.canvas.viewOf(frame.id)
     if (!view) return
+    view.isHeld = true
     const env = { width: frame.width, height: frame.height, ...shownIn(frame, this.studio) }
     if (frame.own) yield* view.drawing(board, frame.file, env)
     const { drawn, came } = view
@@ -160,6 +162,7 @@ export class Pane {
 
   // rest is once no frame is looked at any more.
   rest() {
+    if (this.looked) this.looked.view.isHeld = false
     this.callOff = this.looked = null
     this.spare?.stop()
   }
@@ -190,7 +193,6 @@ export class Pane {
     const blank = all.length > 0 && all.every((one) => one.blank)
     const found = blank ? [] : all
     const notes = notesOf(board).filter((note) => !note.done).length
-    const { list, at } = board.steps
     const set = (name, title) => (event) => {
       const next = event.target.value.trim()
       if (name === 'name' && !next) event.target.value = board.title
@@ -217,14 +219,24 @@ export class Pane {
           ${found.length && !readOnly ? html`<div class="ways">${this.mendsAll(found)}<button type="button" class="fd-key" data-size="small" @click=${() => this.ask(found)}><fd-icon name="sparkles" size="13"></fd-icon>Have the Designer see to ${found.length === 1 ? 'it' : 'them'}</button></div>` : nothing}
         </section>
         ${this.system(board, blank ? null : kept)}
-        ${list.length
-          ? html`<section class="fd-section">
-              <h3>What was done<span class="fd-spacer"></span>${['undo', 'redo'].map((id) => this.key(id))}</h3>
-              <ol class="steps">${list.slice(-MOST).map((step, i, shown) => this.step(step, list.length - shown.length + i + 1, at)).reverse()}</ol>
-            </section>`
-          : nothing}
+        ${this.history()}
       </div>
     `
+  }
+
+  // history is what was done, the last first, with the versions that were saved among it.
+  history() {
+    const { studio } = this
+    const { list, at } = (studio.past?.now ?? studio.board).steps
+    const versions = versionsOf(studio)
+    if (!list.length && !versions.length && (studio.readOnly || !studio.board.frames.length)) return nothing
+    const steps = list.slice(-MOST).map((step, i, shown) => ({ when: step.when, draw: () => this.step(step, list.length - shown.length + i + 1, at) }))
+    const all = [...steps, ...versions.map((one) => ({ when: one.when, draw: () => row(studio, one) }))].sort((a, b) => a.when - b.when)
+    return html`<section class="fd-section">
+      <h3>What was done<span class="fd-spacer"></span>${['version', 'undo', 'redo'].map((id) => this.key(id))}</h3>
+      ${deleted(studio)}
+      ${all.length ? html`<ol class="steps">${all.map((one) => one.draw()).reverse()}</ol>` : html`<p class="fd-caption">Nothing yet. A version keeps the board as it is, under a name.</p>`}
+    </section>`
   }
 
   // list are some findings, the first of them until somebody asks for all.
