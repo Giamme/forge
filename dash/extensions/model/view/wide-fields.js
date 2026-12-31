@@ -119,6 +119,7 @@ export function wide(field, { name, value, set, disabled, of, studio, adds }) {
       if (field.item.points && field.item.erase) return html`<p class="fd-caption with-key">${count(value?.length ?? 0, 'stroke')} by hand</p>`
       return items(value ?? [], { of: own, disabled, draw, label, fresh: () => ({}), titleOf: (one, i) => `${i + 1}`, set: (next, now) => set(nullable(next), now), page: (one, put, i) => lines(field.item, one, put, { of: `${own} ${i}`, disabled, studio }) })
     case 'text':
+      if (field.refers === 'picture') return pictured({ value, set, disabled, label, studio })
       return field.check ? formula(field, { value, set, disabled, label, own, draw }) : undefined
     case 'profile':
       return name === 'curve' ? curve(value, { set, disabled, label, own, draw }) : undefined
@@ -134,6 +135,13 @@ export function wide(field, { name, value, set, disabled, of, studio, adds }) {
     default:
       return undefined
   }
+}
+
+// pictured is a choice among the pictures of the project. The one that is said stands among them, also where it is not there any more.
+function pictured({ value, set, disabled, label, studio }) {
+  if (studio && !studio.images) studio.findImages().then(() => studio.draw('panes'), () => {})
+  const all = [...new Set([...(value ? [value] : []), ...(studio?.images ?? []).slice(0, 400)])]
+  return choice({ label, disabled, placeholder: 'Choose a picture', value: value ?? '', options: [{ value: '', title: 'None' }, ...all.map((path) => ({ value: path, title: path }))], set: (path) => set(path || null) })
 }
 
 const nullable = (list) => (list.length ? list : null)

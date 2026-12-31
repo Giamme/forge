@@ -5,6 +5,7 @@ import { CHANGES, changed } from './change.js'
 import { closed, edges, finish, unpack, weld } from './body.js'
 import { Maker, isHeavy, shiftOf } from './make.js'
 import { linear } from '../doc/looks.js'
+import { saidIn } from '../doc/refs.js'
 import { FILE, JOIN, REPEAT, find, kindOf } from '../doc/scene.js'
 import { filled } from '../doc/fields.js'
 import { Bends, pointsAs } from '../rig/bend.js'
@@ -66,10 +67,10 @@ const NONE = { mesh: { positions: new Float32Array(), normals: new Float32Array(
 
 // Builder makes the meshes of a scene. Shapes are made at once; joins by `join(tree, scene)`, a promise of a mesh, files
 // by `load(path, part)`, a promise of a mesh with its materials, and what takes long by `make(name, order)`, a promise of
-// what make.js says. Until those are there an object has the mesh it had before, or none; changed() is called when one
-// arrives.
+// what make.js says; pictures (Heights in picture.js) has those that changes name. Until those are there an object has the
+// mesh it had before, or none; changed() is called when one arrives.
 export class Builder {
-  constructor({ join, load, make, changed = () => {} } = {}) {
+  constructor({ join, load, make, pictures = null, changed = () => {} } = {}) {
     this.known = new Map() // key -> what was made; that which was asked for last is at the end
     this.last = new Map() // an object's name -> what it had last, which shows while the next is made
     this.wanted = new Map() // the same -> the key of the next
@@ -80,6 +81,7 @@ export class Builder {
     this.join = join
     this.load = load
     this.make = make ?? ((_, order) => (this.maker ??= new Maker()).make(order))
+    this.pictures = pictures
     this.changed = changed
   }
 
@@ -141,6 +143,7 @@ export class Builder {
     }
     const changes = saidOf(modifiers)
     const others = {}
+    const pictures = {}
     const place = find(scene, object.name)
     let skin
     try {
@@ -162,6 +165,10 @@ export class Builder {
           this.making.delete(object.name)
         }
       }
+      for (const file of saidIn(object, 'picture')) {
+        pictures[file] = this.picture(file, object.name)
+        if (!pictures[file]) return wait()
+      }
     } catch (error) {
       return { ...NONE, key: `wrong ${object.name}`, error: error.message }
     }
@@ -177,9 +184,24 @@ export class Builder {
         return this.keep(slot, key, { ...NONE, key, error: `${object.name}: ${error.message}` })
       }
     }
-    const order = { ...base, brought: base.flesh && Object.fromEntries(Object.entries(forms ?? {}).filter(([, one]) => one.from).map(([name, { from }]) => [name, from])), origin, changes, others, skin, forms: forms && Object.fromEntries(Object.entries(forms).map(([name, one]) => [name, saidOf(one.modifiers)])) }
-    const key = JSON.stringify([base.key, origin ?? 0, changes, order.forms ?? 0, order.brought ?? 0, skin, Object.entries(others).map(([name, parts]) => [name, parts.map((one) => [one.key, one.matrix.map((n) => Math.round(n * 1e6) / 1e6)])])])
+    const order = { ...base, brought: base.flesh && Object.fromEntries(Object.entries(forms ?? {}).filter(([, one]) => one.from).map(([name, { from }]) => [name, from])), origin, changes, others, pictures, skin, forms: forms && Object.fromEntries(Object.entries(forms).map(([name, one]) => [name, saidOf(one.modifiers)])) }
+    const key = JSON.stringify([base.key, origin ?? 0, changes, order.forms ?? 0, order.brought ?? 0, skin, Object.entries(others).map(([name, parts]) => [name, parts.map((one) => [one.key, one.matrix.map((n) => Math.round(n * 1e6) / 1e6)])]), Object.entries(pictures).map(([file, one]) => [file, one.key])])
     return this.later(object, () => ({ key }), async () => ({ ...(await this.make(object.name, order)), ...more }), slot)
+  }
+
+  // picture is one of the project as heights, for a change of an object that names it: null while it is read.
+  picture(file, name) {
+    if (!this.pictures) throw new Error(`${file} cannot be read here`)
+    const found = this.pictures.of(file)
+    if (found?.wrong) throw new Error(`${name}: ${found.wrong}`)
+    const key = `picture ${file}`
+    if (!found && !this.waiting.has(key)) {
+      this.waiting.set(key, this.pictures.bring(file).then(() => {
+        this.waiting.delete(key)
+        this.changed(name)
+      }))
+    }
+    return found
   }
 
   shape(object) {

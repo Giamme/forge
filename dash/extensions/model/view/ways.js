@@ -68,6 +68,8 @@ export class Ways {
   // change sets some of the tool of the way that is on.
   change(fields) {
     Object.assign(this.set[this.way], fields)
+    this.told = null
+    this.hand?.changed?.()
     this.studio.draw('panes')
     this.stage.over.draw()
   }

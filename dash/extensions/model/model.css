@@ -2036,6 +2036,15 @@ dialog h2 {
 .shelf-none {
   padding: 16px 12px;
 }
+.level-ends {
+  display: flex;
+  justify-content: space-between;
+  margin-top: -4px;
+}
+.lines .stamp-face {
+  opacity: 0.6;
+  pointer-events: none;
+}
 .tip-key span {
   max-width: 88px;
   overflow: hidden;

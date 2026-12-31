@@ -2,13 +2,14 @@
 // strongly, and behind one more key all else that it can be told. What stands in the way of a brush is said below, with
 // the key that mends it.
 import { html, live, nothing, render } from '../~kit/html.js'
-import { FALLOFFS, BRUSHES } from '../geo/brush.js'
+import { FALLOFFS, BRUSHES, KEEPERS } from '../geo/brush.js'
 import { PATTERNS } from '../geo/pattern.js'
 import { PAINTS } from '../paint/fields.js'
+import { stemOf } from '../doc/library.js'
 import { choice, number, row } from './fields.js'
 import { signFor } from './menu.js'
 import { DRAWS, GOES_THROUGH, SCOPES, TOOLS, WORKS } from './paint-tools.js'
-import { LABELS, MASK } from './sculpting.js'
+import { LABELS, LEVELS, MASK } from './sculpting.js'
 import { nameOfStencil, nameOfTip, tipOf } from './tips.js'
 import { wayCommand } from './way-commands.js'
 import { WAYS } from './ways.js'
@@ -136,11 +137,66 @@ export class Tray {
     return html`<div class="fd-tools brushes" role="group" aria-label="Brushes">
         ${Object.entries(LABELS).map(([brush, label]) => html`<button type="button" class="fd-tool" aria-pressed=${own.brush === brush} aria-label=${label} data-tip=${label} data-keys=${brush === MASK ? 'M' : nothing} @click=${() => this.set({ brush })}><fd-icon name=${`brush-${brush}`} size="18"></fd-icon></button>`)}
       </div>
-      <div class="fd-tools amounts" role="group" aria-label="How it works">${this.wide()}${own.brush === MASK || BRUSHES[own.brush].holds || BRUSHES[own.brush].moves ? nothing : this.strong('strength')}${this.act('less')}${this.act('mirrored')}${this.more('More about the brush')}</div>`
+      <div class="fd-tools amounts" role="group" aria-label="How it works">${this.wide()}${own.brush === MASK || BRUSHES[own.brush].holds || BRUSHES[own.brush].moves ? nothing : this.strong('strength')}${this.act('less')}${this.act('mirrored')}${own.brush === 'stamp' ? this.stamped() : nothing}${this.level()}${this.more('More about the brush')}</div>`
+  }
+
+  // stamped is the key that says which picture is pressed in, and opens the choice of it.
+  stamped() {
+    const { studio, own } = this
+    const open = ({ currentTarget }) => studio.bridge.menu(currentTarget, [
+      ...this.pictures().slice(0, 60).map(({ value, title }) => ({ title, checked: value === own.file, run: () => this.set({ file: value }) })),
+      null,
+      { title: 'Ask for a picture…', icon: 'sparkles', run: () => studio.ask('Make a picture of heights to stamp with, a .png of 16 bits with light for high: ') },
+    ])
+    return html`<button type="button" class="fd-key tip-key" data-size="small" aria-haspopup="menu" aria-label=${own.file ? `Picture to stamp: ${stemOf(own.file)}` : 'Choose a picture to stamp'} data-tip="What it presses in" @click=${open}><fd-icon name="image" size="13"></fd-icon><span>${own.file ? stemOf(own.file) : 'Choose a picture'}</span></button>`
+  }
+
+  // pictures are those that can be pressed in: what of the shelf is one, and those of the project.
+  pictures() {
+    const { studio } = this
+    const { stock, images } = studio
+    const kept = ['tips', 'stencils'].flatMap((kind) => stock.list(kind)).filter((entry) => entry.one && stock.pictureOf(entry)).map((entry) => ({ value: stock.pictureOf(entry), title: entry.name }))
+    const known = new Set(kept.map(({ value }) => value))
+    return [...kept, ...(images ?? []).filter((path) => !known.has(path)).slice(0, 400).map((value) => ({ value, title: value }))]
+  }
+
+  // level says that the brush works on the form alone, wherever that counts: else somebody would wonder why the skin does not give way.
+  level() {
+    const { own, set } = this
+    if (own.level >= LEVELS.length - 1 || !KEEPERS.includes(own.brush)) return nothing
+    const { title } = LEVELS[own.level]
+    return html`${this.act('form-alone')}<button type="button" class="fd-key tip-key" data-size="small" aria-label=${`Works on ${title.toLowerCase()}: have it work on all of it again`} data-tip="Have it work on all of it again" @click=${() => set({ level: LEVELS.length - 1 })}><fd-icon name="layers" size="13"></fd-icon><span>${title}</span><fd-icon name="x" size="12"></fd-icon></button>`
+  }
+
+  // levels is what the brush works on, from the large forms to the fine detail, in steps.
+  levels() {
+    const { own, set, ways } = this
+    const { keep } = ways.hand
+    const last = LEVELS.length - 1
+    const go = ({ detail }) => detail.value !== own.level && set({ level: Math.round(detail.value) })
+    const says = keep === null ? 'All of it, down to the finest detail.' : `${LEVELS[own.level].title}: what is smaller than ${Number((keep * (ways.held.copies()[0]?.size ?? 1)).toPrecision(2))} m stays as it is, and goes along.`
+    return html`${row('Works on', html`<fd-slider label="What the brush works on, from large forms to fine detail" min="0" max=${last} step="1" .value=${live(own.level)} @input=${go} @change=${go}></fd-slider>`, 'What is finer than that rides on top as it is')}
+      <p class="fd-caption level-ends"><span>${LEVELS[0].title}</span><span>${LEVELS[last].title}</span></p><p class="fd-caption" role="status">${says}</p>
+      ${row('Hide detail', html`<fd-switch bare label="Hide the fine detail" ?disabled=${keep === null} .value=${live(own.bare && keep !== null)} @change=${({ detail }) => set({ bare: detail.value })}></fd-switch>`, 'Hides what rides on the form while you work on that')}`
+  }
+
+  // stampMore is how a picture is pressed in, and how prints follow one another.
+  stampMore() {
+    const { own, set } = this
+    const { brush } = own
+    const flag = (name, label, about) => row(label, html`<fd-switch bare label=${label} .value=${live(own[name])} @change=${({ detail }) => set({ [name]: detail.value })}></fd-switch>`, about)
+    const amount = (name, label, about, more = {}) => row(label, number({ tip: label, value: own[name], clearable: true, digits: 2, step: 0.05, min: 0, set: (n) => set({ [name]: n ?? (name === 'spacing' ? null : 0) }), ...more }), about)
+    const ground = row('Its ground', choice({ label: 'Its ground', value: String(own.ground ?? ''), options: [{ value: '', title: 'By itself' }, { value: '0', title: 'Black' }, { value: '0.5', title: 'Grey' }, { value: '1', title: 'White' }], set: (value) => set({ ground: value === '' ? null : Number(value) }) }), 'The grey of the picture that stays where it is')
+    const turned = row('Turned', number({ tip: 'Turned', unit: '°', value: own.turned, min: -360, max: 360, step: 5, digits: 0, set: (n) => set({ turned: n ?? 0 }) }), 'How it is turned where it lies')
+    if (brush === 'pattern') return html`${turned}${ground}`
+    return html`${row('Picture', choice({ label: 'Picture', placeholder: 'Choose a picture', value: own.file ?? '', options: this.pictures(), set: (file) => set({ file }) }), 'Light goes out, dark stays or goes in. Best is a .png of 16 bits')}
+      ${turned}${ground}${flag('round', 'Round', 'Rounds the print off, for a picture that goes to its rim')}
+      ${flag('along', 'Along', 'One print after the other along the drag. Else a drag turns one print and sizes it')}
+      ${own.along ? html`${amount('spacing', 'Spacing', 'How far one is from the next, as a part of the radius', { min: 0.02, max: 50, placeholder: 'side by side' })}${flag('follow', 'Follows', 'What is up in the picture goes the way of the drag')}${amount('scatter', 'Scatter', 'How far beside the line they land', { max: 20 })}${amount('vary', 'Vary', 'How much they differ in size, turn and height', { max: 1 })}` : nothing}`
   }
 
   sculptMore() {
-    const { own, set, studio } = this
+    const { own, set, studio, ways } = this
     const about = BRUSHES[own.brush]
     const { brush } = own
     const line = (id) => {
@@ -150,10 +206,12 @@ export class Tray {
     return html`<h3>${LABELS[brush]}</h3><p>${brush === MASK ? 'Keeps the brushes off where it was painted. The other way round it takes that away again.' : `${cap(about.about)}.`}</p>
       ${row('Radius', this.wide(true), 'How far it reaches from its middle')}
       ${about && !about.holds && !about.moves ? row('Strength', this.strong('strength', { slider: true, max: about.most ?? 2 }), 'How much it does') : nothing}
-      ${about ? row('Fades out', choice({ label: 'Fades out', value: own.falloff ?? about.falloff, options: Object.keys(FALLOFFS).map((value) => ({ value, title: value === about.falloff ? `${cap(value)}, as usual` : cap(value) })), set: (value) => set({ falloff: value === about.falloff ? null : value }) }), 'How it gets less toward its rim') : nothing}
+      ${brush === MASK || KEEPERS.includes(brush) ? this.levels() : nothing}
+      ${brush === 'stamp' ? this.stampMore() : nothing}
+      ${about?.falloff ? row('Fades out', choice({ label: 'Fades out', value: own.falloff ?? about.falloff, options: Object.keys(FALLOFFS).map((value) => ({ value, title: value === about.falloff ? `${cap(value)}, as usual` : cap(value) })), set: (value) => set({ falloff: value === about.falloff ? null : value }) }), 'How it gets less toward its rim') : nothing}
       ${row('Mirror', this.mirrors(), 'Does the same on the other side of the middle')}
-      ${about && brush !== 'smooth' ? row('Detail', number({ tip: 'How fine it makes the mesh', unit: 'm', value: own.detail, clearable: true, placeholder: about.finer ? 'as it needs' : 'as it is', digits: 5, min: 0, step: 0.001, set: (n) => set({ detail: n }) }), 'Makes the mesh under the brush as fine as this') : nothing}
-      ${brush === 'pattern' ? html`${row('Pattern', choice({ label: 'Pattern', value: own.pattern, options: Object.keys(PATTERNS).map((value) => ({ value, title: cap(value) })), set: (pattern) => set({ pattern }) }))}${row('Its size', number({ tip: 'How wide one of it is', unit: 'm', value: own.grain, clearable: true, placeholder: 'by the brush', digits: 5, min: 0.0001, step: 0.005, set: (grain) => set({ grain: grain || null }) }))}` : nothing}
+      ${about && brush !== 'smooth' && !(ways.hand.keep && KEEPERS.includes(brush)) ? row('Detail', number({ tip: 'How fine it makes the mesh', unit: 'm', value: own.detail, clearable: true, placeholder: about.finer ? 'as it needs' : 'as it is', digits: 5, min: 0, step: 0.001, set: (n) => set({ detail: n }) }), 'Makes the mesh under the brush as fine as this') : nothing}
+      ${brush === 'pattern' ? html`${row('Pattern', choice({ label: 'Pattern', value: own.tile ? `picture ${own.tile}` : own.pattern, options: [...Object.keys(PATTERNS).map((value) => ({ value, title: cap(value) })), ...this.pictures().map(({ value, title }) => ({ value: `picture ${value}`, title }))], set: (value) => set(value.startsWith('picture ') ? { tile: value.slice(8) } : { pattern: value, tile: null }) }), 'One that is ready, or a picture of the project again and again')}${own.tile ? this.stampMore() : nothing}${row('Its size', number({ tip: 'How wide one of it is', unit: 'm', value: own.grain, clearable: true, placeholder: 'by the brush', digits: 5, min: 0.0001, step: 0.005, set: (grain) => set({ grain: grain || null }) }))}` : nothing}
       <div class="lines-of">${['mask-invert', 'mask-soften', 'mask-clear', 'refine'].map(line)}</div>`
   }
 

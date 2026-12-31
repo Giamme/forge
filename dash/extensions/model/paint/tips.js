@@ -1,7 +1,7 @@
 // tips.js: what a brush leaves where it touches a body. A round tip leaves a line as wide as itself (strokes.js); any other
 // is printed again and again along the stroke, each print lying flat on the body where it is: a stiff brush, a piece of
 // chalk, a sponge, drops, or a picture of the project.
-import { RAD, cross, sub, unit } from '../geo/vec.js'
+import { RAD, cross, sub, tangent, unit } from '../geo/vec.js'
 import { CELL, cells, chance, clouds, soft, step } from './noise.js'
 import { PIXEL, sample } from './patterns.js'
 
@@ -158,17 +158,6 @@ export class Prints {
   }
 }
 const [AT, LOOK] = [new Float64Array(3), new Float64Array(3)]
-
-// tangent is a way along the body where that looks to `look`, as near to another as can be. Of upwards it is the way to the
-// back on what looks up, as on a map that lies before one, and to the front on what looks down.
-export function tangent(way, look) {
-  const on = (v) => {
-    const out = v.reduce((sum, n, k) => sum + n * look[k], 0)
-    return v.map((n, k) => n - look[k] * out)
-  }
-  const own = on(way)
-  return Math.hypot(...own) > Math.hypot(...way) * 1e-3 ? unit(own) : unit(on(Math.abs(look[2]) < 0.9 ? [0, 0, look[1] > 0 ? -1 : 1] : [1, 0, 0]))
-}
 
 // printed is a tip out of a picture: its light, or in one with clear parts what is solid.
 function printed(picture, invert) {

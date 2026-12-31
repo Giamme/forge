@@ -111,7 +111,7 @@ export function twinsOf(count, tris) {
 // ---- which triangles are of one piece ------------------------------------------------------------------------
 
 // Heap gives the least of what was put in it; of what is alike, the one that came first.
-class Heap {
+export class Heap {
   constructor() {
     this.costs = []
     this.values = []
