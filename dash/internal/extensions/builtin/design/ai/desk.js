@@ -13,7 +13,7 @@ import { apart } from '../doc/text.js'
 import { sweep } from '../doc/within.js'
 import { takeIn } from '../view/files.js'
 import { FrameView } from '../view/frame.js'
-import { giveWay, showOwn, TURNS } from '../view/framing.js'
+import { giveWay, showOwn, sizeParts, TURNS } from '../view/framing.js'
 import { loaded } from './look.js'
 import { COMPONENT, wantedComponent } from './variants.js'
 
@@ -41,7 +41,8 @@ export class Desk {
   async on(call, name, work) {
     const project = await call.project.get()
     if (!project) throw new Error('The app knows no project here.')
-    let board = name
+    // A board goes by its folder, too: design/boards/shop.
+    let board = name?.replace(/^(\.\/)?design\/boards\/([^/]+)\/?$/, '$2')
     if (!board) {
       const all = await boardsOf(call)
       const open = (await this.picked(call))?.board
@@ -56,6 +57,7 @@ export class Desk {
       clearTimeout(sheet.idle)
       try {
         await sheet.open(call, board)
+        sheet.stand()
         const met = `${key}\n${sheet.by}`
         const { says, knows } = meanwhile(sheet.board, sheet.by, this.known.get(met))
         const answer = await work(sheet)
@@ -188,6 +190,17 @@ class Sheet {
     throw new Error(`There is no frame ${name} on ${this.board.name}. ${list(frames.map((f) => f.id), 'The frames are', 'It has none yet: add_frame makes one')}`)
   }
 
+  // stand measures the components of a design system that has given them no frames yet (view/framing.js): the first change of a frame
+  // writes down where all of them are, and how large. Those that say what they did are as large as they were.
+  stand() {
+    const { board } = this
+    if (!board.isBare) return
+    const now = new Map([...board.texts].filter(([path]) => /\.(html|css)$/.test(path)))
+    const changed = new Set([...now].filter(([path, text]) => this.stood?.get(path) !== text).map(([path]) => path))
+    if (changed.size || !board.sizes.size) sizeParts({ scheme: 'light' }, board, this.stood ? changed : null)
+    this.stood = now
+  }
+
   // placed is a frame to change on the canvas, which a draft puts there first for a component that has none: as large as the
   // component is by itself.
   placed(draft, name) {
@@ -235,6 +248,7 @@ class Sheet {
       throw new Error(`${selector} is not a CSS selector.`)
     }
     if (keys.length) return keys
+    if (isHome(frame) && /\[data-/.test(selector)) throw new Error(`Nothing in ${frame.id} fits ${selector}: the page of a component shows it plain. How a variant of it looks is a rule in css, ${selector} { … }.`)
     throw new Error(`Nothing in ${frame.id} fits ${selector}. ${list(near(view.page, selector), 'Near it are', `read with frame ${frame.id} shows what is there`)}`)
   }
 
