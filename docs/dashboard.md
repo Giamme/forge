@@ -282,9 +282,9 @@ profile, in the snap's own folder, `~/snap/<name>/common/forge-dash`.
 
 ### The first launch
 
-The first time it opens, four steps come before the workbench. **Skip setup** ends them at any of them, and Enter goes
-on. Nothing is installed or changed before the confirm dialog has shown the command. A window that opens to show a run
-shows the run; the steps come the next time then.
+The first time it opens, five steps come before the workbench. **Skip setup** ends them at any of them, and Enter goes
+on. Nothing is installed or changed before the confirm dialog has shown the command, and no extension comes on before you
+accepted its card. A window that opens to show a run shows the run; the steps come the next time then.
 
 1. **Look**: the theme, and light or dark, put on as you pick them. Settings: Theme has the rest.
 2. **Harnesses**: the agent CLIs on this machine, each with its version, and what is missing for forge to use one.
@@ -296,7 +296,10 @@ shows the run; the steps come the next time then.
    needs a missing harness would stop at once: then **Make one that does** starts a profile from the models you have, and
    asks to use it. Below, folded away, are all the models the harnesses here can run, from `forge models`, which asks the
    harnesses for their own lists the first time.
-4. **Start**: what to do first (sign in to the harness you installed, describe a change, open a terminal, see the
+4. **Extensions**: those that come with Forge (Architecture, CI, Design, GitHub and SVG Studio), what each is for, and what
+   it uses that is not on this computer. **Turn on** shows the extension's card, the same as [on its page](#extensions), with
+   the skill that it brings for your agents; **Allow and turn on** accepts it, and its tile is on the bar when Forge opens.
+5. **Start**: what to do first (sign in to the harness you installed, describe a change, open a terminal, find more
    extensions), and the projects forge has run in.
 
 Settings: About shows the setup again, and the Library keeps the last two lists under Models: **Profiles** and **On this
@@ -813,10 +816,11 @@ Nothing leaves your computer: the new repository has no remote.
 
 ## Extensions
 
-Panels and apps of your own beside the app's: GitHub, CI, Design and Architecture come built in, and
-`forge dash ext new` (or **New extension** under Extensions, with your AI) starts one. Each is off
-until you accept its card, never gets the app's token, and asks before any change with the exact
-command. [Extensions of the dashboard app](extensions.md) has the guide and the reference.
+Panels and apps of your own beside the app's: GitHub, CI, Design, SVG Studio and Architecture come built
+in, to turn on at [the first launch](#the-first-launch) or later, and `forge dash ext new` (or **New
+extension** under Extensions, with your AI) starts one. Each is off until you accept its card, never gets
+the app's token, and asks before any change with the exact command. [Extensions of the dashboard
+app](extensions.md) has the guide and the reference.
 
 The Extensions area opens on **your apps**: a tile for each extension that is an app of its own, which has a
 page, a detail pane and a drawer of its own, its keys in the page's header, and a place on the bar when you

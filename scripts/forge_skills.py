@@ -741,8 +741,11 @@ def installed_harnesses(env=None) -> dict:
 
 
 def _source(install: dict, info: dict) -> dict:
-    if info.get('manifest'):
-        manifest = info['manifest']
+    manifest = info.get('manifest')
+    if manifest and manifest.get('forge_extension'):   # an extension of the dashboard app brought it
+        return {'kind': 'extension', 'extension': manifest.get('extension'), 'version': manifest.get('version'),
+                'installed_at': manifest.get('installed_at')}
+    if manifest:
         # name: the marketplace's name for it (forge skills update NAME), which its SKILL.md may not use
         return {'kind': 'marketplace', 'name': manifest.get('name'), 'market': manifest.get('market'),
                 'source': manifest.get('source'), 'repo': manifest.get('repo'),
@@ -757,7 +760,7 @@ def _source(install: dict, info: dict) -> dict:
     return {'kind': 'folder', 'path': install['real']}
 
 
-_SOURCE_RANK = {'marketplace': 0, 'plugin': 1, 'link': 2, 'folder': 3}
+_SOURCE_RANK = {'marketplace': 0, 'extension': 1, 'plugin': 2, 'link': 3, 'folder': 4}
 
 
 def scan(repo=None, env=None, home=None, only=None, now=None) -> dict:
@@ -981,6 +984,8 @@ def source_text(source: dict | None, home: str | None = None) -> str:
         return f'marketplace {source.get("source") or source.get("repo") or ""} {version}'.strip()
     if kind == 'plugin':
         return f'plugin {source.get("plugin")} {source.get("version") or ""}'.strip()
+    if kind == 'extension':
+        return f'extension {source.get("extension") or ""}'.strip()
     if kind == 'link':
         return f'link -> {short(source.get("target"), home)}'
     return f'folder {short(source.get("path"), home)}'

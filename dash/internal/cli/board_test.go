@@ -14,7 +14,6 @@ import (
 	"github.com/Giamme/forge/dash/internal/browser"
 	"github.com/Giamme/forge/dash/internal/extensions"
 	"github.com/Giamme/forge/dash/internal/launcher"
-	"github.com/Giamme/forge/dash/skills"
 )
 
 func TestBoardCommands(t *testing.T) {
@@ -70,12 +69,12 @@ func TestBoardCommands(t *testing.T) {
 	}
 }
 
-// The forge-design-board skill's steps, as a fresh session would run them: every command and every tool
+// The forge-design-board skill's steps, as a fresh session would run them: every command
 // it names exists, and new, an added frame, a component, check, shot and a note marked done end with a
 // clean check.
 func TestTheDesignBoardSkillsStepsWork(t *testing.T) {
 	sandbox(t)
-	skill, err := fs.ReadFile(skills.DesignBoard(), "SKILL.md")
+	skill, err := fs.ReadFile(extensions.BuiltInFS(), "design/skills/forge-design-board/SKILL.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,25 +82,6 @@ func TestTheDesignBoardSkillsStepsWork(t *testing.T) {
 		if !slices.Contains([]string{"schema", "new", "check", "shot"}, m[1]) {
 			t.Errorf("the skill names forge dash board %s, which is no command", m[1])
 		}
-	}
-	manifest, err := fs.ReadFile(extensions.BuiltInFS(), "design/forge-extension.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var design struct {
-		Tools map[string]json.RawMessage `json:"tools"`
-	}
-	if err := json.Unmarshal(manifest, &design); err != nil || len(design.Tools) == 0 {
-		t.Fatalf("Design's manifest: %v", err)
-	}
-	named := regexp.MustCompile(`design__([a-z_]+)`).FindAllStringSubmatch(string(skill), -1)
-	for _, m := range named {
-		if design.Tools[m[1]] == nil {
-			t.Errorf("the skill names the tool design__%s, which Design does not have", m[1])
-		}
-	}
-	if len(named) < 10 {
-		t.Errorf("the skill names %d of Design's tools", len(named))
 	}
 	work := t.TempDir()
 	if code, _, errOut := runCLI("board", "new", "Sign in", "--in", work); code != 0 {

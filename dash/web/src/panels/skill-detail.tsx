@@ -10,8 +10,10 @@ import { WordKey } from '@/components/word-key'
 import { Button } from '@/components/ui/button'
 import { agentKey, useAgents, useAgentsProject, useAgentsView } from '@/lib/agents'
 import { useAsk } from '@/lib/ask'
+import { manageAddress, useInstalledExtensions } from '@/lib/extensions'
 import { groupSkills, harnessesHere, needsLook, skillKey, whySkipped } from '@/lib/skill-groups'
 import { rescan, useCatalogue, useInstalledPick, useMarket, useSkillsVersion, useSkillsView, type Catalogue, type Market, type Skill, type SkillsView } from '@/lib/skills'
+import { useTyped } from '@/lib/typed'
 import { cn } from '@/lib/utils'
 import { listed, upper } from '@/lib/words'
 import { AddressLink } from './home-parts'
@@ -45,7 +47,8 @@ function SkillDetail({ entry, view, catalogue, market, again }: { entry: Skill; 
   const folders = installs.map((path) => view.short(path, home))
   const from = view.sourceText(entry.source, home)
   const version = entry.version ?? (entry.source as { version?: string } | null)?.version ?? null
-  const plugin = (entry.source as { kind?: string } | null)?.kind === 'plugin'
+  const source = entry.source as { kind?: string; extension?: string } | null
+  const plugin = source?.kind === 'plugin'
   return (
     <section aria-label={`Skill ${entry.name}`} data-slot="skill-detail" className="flex h-full min-h-0 flex-col">
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-3 py-3" data-scroll-key="skill">
@@ -143,11 +146,40 @@ function SkillDetail({ entry, view, catalogue, market, again }: { entry: Skill; 
           >
             Remove
           </Button>
+        ) : source?.kind === 'extension' ? (
+          <FromExtension id={source.extension ?? ''} />
         ) : (
           <span className="text-[12px] text-muted-foreground">{plugin ? 'From a plugin: its harness manages it.' : 'Not from the marketplace: forge leaves it as it is.'}</span>
         )}
       </div>
     </section>
+  )
+}
+
+// FromExtension leads to the page of the extension that brought the skill, which updates it and takes it out. One that is not here
+// any more left its skill behind: forge takes that out.
+function FromExtension({ id }: { id: string }) {
+  const list = useInstalledExtensions()
+  const command = useTyped(`forge skills remove --extension ${id}`)
+  const e = list?.extensions.find((one) => one.id === id)
+  return (
+    <span className="text-[12px] text-pretty text-muted-foreground">
+      {e ? (
+        <>
+          The extension{' '}
+          <AddressLink href={manageAddress(e, list!.extensions)} className="text-ink underline">
+            {e.name}
+          </AddressLink>{' '}
+          brought it: its page updates it and takes it out.
+        </>
+      ) : (
+        list && (
+          <>
+            An extension brought it that is not here now. <code className="mono-code wrap-anywhere text-ink">{command}</code> takes it out.
+          </>
+        )
+      )}
+    </span>
   )
 }
 

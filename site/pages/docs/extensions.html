@@ -53,6 +53,7 @@ area: extensions
 <p>The first five are built in, and the last three are in the index. You can also <a href="ext-make.html">make your own</a>, or have your AI make one.</p>
 
 <h2 id="turn-on">Turn one on</h2>
+<p>The five that come with Forge are offered at <a href="app-install.html">the first launch</a>. All of them, and those you add, are under Extensions, Manage.</p>
 <figure class="shot module">
   <img class="in-dark" src="../assets/app/app-card.webp" width="1920" height="1200" loading="lazy" alt="The card of the GitHub extension before it is on: what it sees and does in Forge, the programs it runs with their full paths, each change it could make as its exact command, and the key that allows it.">
   <img class="in-light" src="../assets/app/app-card-light.webp" width="1920" height="1200" loading="lazy" alt="The card of the GitHub extension before it is on: what it sees and does in Forge, the programs it runs with their full paths, each change it could make as its exact command, and the key that allows it.">
@@ -61,7 +62,7 @@ area: extensions
 <ol class="steps">
   <li><strong>Open the Extensions area</strong><kbd>Ctrl 6</kbd>, or its tile on the bar. <strong>Manage</strong>, in the sidebar, has all of them.</li>
   <li><strong>Read its card</strong>It says what the extension reads, each program it runs, each host it reaches, each folder it reads or writes, and each change it could make, as its exact command.</li>
-  <li><strong>Allow it</strong>Only you can do that. No command, and no extension, can accept a card for you.</li>
+  <li><strong>Allow it</strong>With its skill for the agents in your terminal, or without. Only you can do that. No command, and no extension, can accept a card for you.</li>
 </ol>
 <p>For one that is not built in, <strong>From the index</strong> lists those that forge knows, with what each asks for. In a terminal:</p>
 <pre>forge dash ext add imagine             <span class="c"># from the index</span>
@@ -85,6 +86,7 @@ forge dash ext update                  <span class="c"># a newer version, when y
 <p>The AI in your terminal can use the same tools:</p>
 <pre>claude mcp add forge-dash -- forge dash mcp</pre>
 <p>A tool that reads answers at once. One that changes something opens the question in the app, and the AI waits for your answer.</p>
+<p>Each extension also brings a skill, which tells that AI how to work with its tools. The card offers it, says into which folders it would go, and lets you leave it out. It is updated and removed with the extension, and a copy that you changed by hand stays as you left it.</p>
 
 <h2>Models on your computer</h2>
 <p>Imagine, Speak and a part of SVG Studio bring a small model that runs on your own computer. The card names each file with its size, its licence and where it comes from. Nothing is fetched until you press <strong>Get</strong>, and what you write or draw stays on your computer.</p>

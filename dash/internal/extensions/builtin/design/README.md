@@ -21,7 +21,7 @@ it:
 
 `index.html` is the app's page. `background.html` answers the tools and says where a piece shows. `pieces.html` is
 the page of the pieces in the app's own panels: a run's frames, a project's boards, the frames to attach.
-`agents/` and `skills/` are the Designer's.
+`agents/` and `skills/` are the Designer's; `skills/forge-design-board` is for an AI in a terminal.
 
 Four rules hold it together:
 

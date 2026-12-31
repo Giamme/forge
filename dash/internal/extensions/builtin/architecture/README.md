@@ -65,7 +65,7 @@ acts; `commands.js` has each thing one can do once, with its key; the panes stan
 
 `index.html` is the app's page and a run's tab. `background.html` answers the tools and says where a piece shows
 (`signs.js`). `pieces.html` is the page of the pieces in the app's own panels: what a run changes, a project's small
-map, the parts to attach. `agents/` and `skills/` are the Architect's; `dash/skills/forge-architecture` is for an AI in
+map, the parts to attach. `agents/` and `skills/` are the Architect's; `skills/forge-architecture` is for an AI in
 a terminal.
 
 What holds it together:

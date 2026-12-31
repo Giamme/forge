@@ -129,7 +129,7 @@ On a Mac it is Cmd in place of Ctrl, and the page says so.
 is enough. Any other AI that works in the project can use the same tools: `forge dash ext tools` lists them, and
 `forge dash ext call model__look model=desk-lamp` runs one. For an AI in a terminal there is a skill,
 [`skills/forge-model`](skills/forge-model/SKILL.md), that tells it how to work with the tools, or on the files when the
-app is closed: copy its folder to where your harness has its skills.
+app is closed: the card that turns Model on offers to put it where your harnesses have their skills.
 
 Every answer to a change says where things stand now, shows a picture, and tells what the check newly finds: a part that
 touches nothing, two faces in the same place, a lamp shut in a body, a clip that jumps. A task of a run may say "a

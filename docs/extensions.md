@@ -33,13 +33,15 @@ no package to install and no server to run.
 
 ## What an extension may do
 
-Every extension is off until you accept its card in the app's **Extensions** panel. The card says, in
-plain words, what it reads, each program it runs (with the full path your `PATH` gives it), each host
-it reaches, each program on your computer that it talks to, each folder of the project it reads or
-writes, and each of its actions as the exact command line. It also names each key, mark and section it
-adds to forge's panels, each tool it offers
-your AI, its chats with their agents, and each model it would ask you to download. Accepting the card
-is the only way to turn an extension on: no command, and no extension, can do it for you.
+Every extension is off until you accept its card in the app's **Extensions** panel, or, for one that
+comes with Forge, at the app's [first launch](dashboard.md#the-first-launch). The card says, in plain
+words, what it reads, each program it runs (with the full path your `PATH` gives it), each host it
+reaches, each program on your computer that it talks to, each folder of the project it reads or writes,
+and each of its actions as the exact command line. It also names each key, mark and section it adds to
+forge's panels, each tool it offers your AI, its chats with their agents, and each model it would ask you
+to download. The [skill for your agents](#a-skill-for-your-agents) that it brings is offered there too,
+and you can leave that out. Accepting the card is the only way to turn an extension on: no command, and
+no extension, can do it for you.
 
 These hold for every extension, built in or not:
 
@@ -982,6 +984,45 @@ With no window of the app open, the AI is told to ask you to open one. What an e
 its card: a new tool turns it off until you accept the card again, unless it is a built-in one and came with an
 update of forge.
 
+### A skill for your agents
+
+Tools say what an AI can do, and a **skill** how to do it well: when to use the extension, in which order, what goes
+wrong, how to call the tools from a terminal, and what to do while the app is closed. Every extension of forge's brings one
+(`forge-github`, `forge-ci`, `forge-design-board`, `forge-svg-studio`, `forge-architecture`, `forge-speak`, `forge-imagine`,
+`forge-model`), and any other may, with one line in its manifest:
+
+```json
+"skills": ["skills/my-notes"]
+```
+
+It is a folder with a `SKILL.md`, and what the work needs only now and then in `references/`. It is for the agents that you
+run in a terminal. The skills of the extension's own chats are apart from it, under `agents`.
+
+**The card offers it.** A skill adds instructions to your agents, so it stands on the card that asks for the permissions: its
+name and its whole text to read, the folders it would go into and for which harnesses, and what Claude Code does without asking
+while it uses it. One key does both. Take the tick away, and the extension is turned on without it. An extension that was
+on before it brought a skill stays on, and its page has the offer.
+
+**Where it goes.** Into the folders of the harnesses on your `PATH`, in as few copies as they can share, as
+[a skill of the marketplace](skills-and-agents.md#the-marketplace) does. The skill of an extension that a repository carries
+goes into that repository's own skills folders, since its tools are offered nowhere else: git sees it there.
+
+**It follows the extension**, and each step is a `forge skills` command in the app's log:
+
+- An update of forge brings the skills of the built-in extensions along, and the bell says so.
+- Where an update of another extension changed its skill, your agents keep the one you read. The extension's page shows what is
+  different, with a key to update it. The extension stays on meanwhile.
+- **Turn off** asks, when your agents have the skill, whether it goes too. Removing the extension takes it along, in the app and
+  with `forge dash ext rm`.
+
+**What is yours stays.** A skill of the same name that you have already, and a copy that you changed by hand, are never written
+over or deleted unless you say so: with **Replace what is there** on the page, or `--force` in a terminal. Two extensions whose
+skills have one name do not take each other's place either. Read-only mode changes none of it.
+
+`ext check` warns of an extension that has tools and no skill, and of a skill that names a tool or a field that its extension
+does not have. Keep in the skill's `allowed-tools` to its own tools, such as `"Bash(forge dash ext call my-notes__*)"`: the
+person reads that line on the card.
+
 ## The kit
 
 Every page can load the app's kit from `~kit/`:
@@ -1355,8 +1396,9 @@ a phone holds there alone, too, and it is told so. The view goes along
 to what is out of sight, but not while you have a hand on the canvas; **Follow what an AI does**, beside the
 zoom, turns that off. While you look at all boards, one that it makes opens before you. Ask it where something is,
 and the canvas goes there. A picture or a font of the project it names by its path, and gets it on the board. Any AI you run
-in a terminal can have the same tools (see [Tools for your AI](#tools-for-your-ai)), and the `forge-design-board` skill
-tells it how to work with them, or on the files when the app is closed.
+in a terminal can have the same tools (see [Tools for your AI](#tools-for-your-ai)), and the `forge-design-board` skill,
+which comes [with the extension](#a-skill-for-your-agents), tells it how to work with them, or on the files when the app
+is closed.
 
 **In the app's own pages.** **Start a run** on a board fills Start a run with its frames, what leads where, its
 tokens and its open notes. A run starts from your last commit: while the board is not in it, Start a run says so and
@@ -1590,7 +1632,7 @@ again. The extension's page under Manage says how much that is, and deletes it.
 | `forge dash ext add PATH \| owner/repo[@ref] [--path DIR] \| ID` | Installs from a folder, a repository or the index |
 | `forge dash ext update [ID] [--ref REF] [--check]` | Puts in a newer commit, when you ask |
 | `forge dash ext index [--refresh]` | Lists the index |
-| `forge dash ext list`, `enable ID`, `disable ID`, `rm ID`, `dir` | The installed set |
+| `forge dash ext list`, `enable ID`, `disable ID`, `rm ID`, `dir` | The installed set. `rm` takes [its skill](#a-skill-for-your-agents) out of your agents too, `disable` and `update` say where it stands |
 | `forge dash ext models` | The models that the extensions that are on bring, and what of each is here; you get and delete them in the app |
 | `forge dash ext tools [--project DIR]` | The tools the extensions that are on offer AIs in the project, and which of them do not answer |
 | `forge dash ext call TOOL [FIELD=VALUE…] [--fields JSON] [--project DIR]` | Calls a tool through the running app; `--fields -` reads the JSON from the standard input; a change waits for your confirm (exit 4 when declined or refused) |
