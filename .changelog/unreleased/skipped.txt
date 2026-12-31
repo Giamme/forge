@@ -10,3 +10,5 @@ cac6eae	fix(design): the frames of a new design system are as large as its compo
 da3dbbf	fix(design): a project that is dark first keeps its dark
 f2cd516	fix(design): say what a component is for though one of its properties is not there
 22bd640	feat(design): an AI makes any element a copy of a component by its name
+b9ec5fd	fix(design): what is still to be drawn is let go when the board closes
+527d5f5	test(dash): one failure of the extensions' pass causes no other, and a question waits for the last one
