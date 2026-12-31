@@ -114,6 +114,30 @@ describe('a screen that is brought in again', () => {
     expect(text(FILE)).toContain('<b>Bea</b>')
   })
 
+  it('makes a new thing a copy of what the things beside it are copies of', async () => {
+    const of = (name, more) => row(name, more).replace('class="row"', 'class="row" data-component="row"')
+    await byHand((draft) => {
+      draft.write('components/row.html', `<!doctype html>\n<html lang="en">\n  <head>\n    <title>row</title>\n    <link rel="stylesheet" href="../styles/orders.css" />\n  </head>\n  <body>\n    ${row('Ann')}\n  </body>\n</html>\n`)
+      draft.write(FILE, ['Ann', 'Bob', 'Cid'].reduce((said, name) => said.replace(row(name), of(name)), draft.text(FILE)))
+    })
+    expect(text(FILE)).toContain(of('Cid'))
+    await again({ body: BODY.replace('</ul>', `${row('Dee')}${row('Eve', '<i>late</i>')}</ul>`), commit: 'b'.repeat(40) })
+    expect(text(FILE)).toContain(of('Dee'))
+    expect(text(FILE)).toContain(row('Eve', '<i>late</i>')) // it is built another way
+  })
+
+  it('takes a thing where the app has moved it, unless a person did so already', async () => {
+    const names = () => [...text(FILE).matchAll(/<b>(\w+)</g)].map(([, name]) => name)
+    const moved = { body: BODY.replace(row('Ann'), '').replace(row('Cid'), row('Cid') + row('Ann')), commit: 'b'.repeat(40) }
+    await again(moved)
+    expect(names()).toEqual(['Bob', 'Cid', 'Ann'])
+    await board.undo()
+    await byHand((draft) => draft.write(FILE, draft.text(FILE).replace(row('Ann'), '').replace(row('Cid'), row('Cid') + row('Ann'))))
+    const page = text(FILE)
+    await again(moved)
+    expect(text(FILE)).toBe(page)
+  })
+
   it('says which screen the app did not show', async () => {
     const other = captureOf([{ id: 'home', route: '/', views: [{ body: '<p>Hi</p>' }] }])
     const { missing, pages } = await compareAgain(board, other)

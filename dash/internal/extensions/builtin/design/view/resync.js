@@ -6,6 +6,7 @@ import { againOf, bringAgain, compareAgain } from '../doc/resync.js'
 import { addressIn, captureAt, capturesOf, dropCapture, fieldsOf, take, Trouble } from './captures.js'
 import './preview.js'
 
+const large = (words) => words[0].toUpperCase() + words.slice(1)
 const many = (n, one, more = `${one}s`) => `${n === 1 ? 'one' : n} ${n === 1 ? one : more}`
 
 // seenWith is a board as it would be with a draft, for a picture of that.
@@ -84,7 +85,7 @@ export class Again {
       <footer><button type="button" class="fd-key" data-variant="primary" ?disabled=${!this.starts && !addressIn(this.address)} @click=${() => this.take()}>Look at the app</button></footer>`
   }
 
-  taking = () => html`<p class="lead" role="status"><fd-lamp state="amber" decorative></fd-lamp>${this.n ? `${many(this.n, 'screen')} of ${this.pages.length} so far.` : this.isOn && !this.signs ? 'forge is looking at the first screen.' : this.signs ? 'Say yes to the command. Then sign in, and press “Take this screen” on each.' : 'Say yes to the command. Then forge looks at each screen.'}</p>`
+  taking = () => html`<p class="lead at-work" role="status"><fd-lamp state="amber" decorative></fd-lamp>${this.n && this.pages.length > 1 ? `${this.n} of ${this.pages.length} screens so far.` : this.n ? 'The screen is here. One moment.' : this.isOn && !this.signs ? 'forge is looking at the first screen.' : this.signs ? 'Say yes to the command. Then sign in, and press “Take this screen” on each.' : 'Say yes to the command. Then forge looks at each screen.'}</p>`
 
   take = (more = {}) =>
     this.attempt(async () => {
@@ -147,13 +148,14 @@ export class Again {
     const { found, theirs, words } = this
     const { n, conflicts, missing, lost, pages } = found
     const all = n + theirs.size
+    const kept = conflicts.length - theirs.size
     const turn = async (value) => {
       this.words = value
       await this.attempt(async () => (await this.weigh(), this.show()))
     }
     return html`
-      <p class="lead" role="status">${all ? `${many(all, 'change')} of the app ${all === 1 ? 'goes' : 'go'} to ${many(pages.filter(({ isSame }) => !isSame).length || 1, 'screen')}.` : 'Nothing in the app has changed that the board does not have.'}</p>
-      ${conflicts.length ? html`<p class="fd-caption">${conflicts.length - theirs.size ? `${many(conflicts.length - theirs.size, 'change')} of yours ${conflicts.length - theirs.size === 1 ? 'stays' : 'stay'} against the app’s.` : ''} <button type="button" class="more" @click=${() => ((this.at = 0), this.to('choose'))}>Look at them again</button></p>` : nothing}
+      <p class="lead" role="status">${all ? `${large(many(all, 'change'))} of the app ${all === 1 ? 'goes' : 'go'} to ${many(pages.filter(({ isSame }) => !isSame).length || 1, 'screen')}.` : 'Nothing in the app has changed that the board does not have.'}</p>
+      ${conflicts.length ? html`<p class="fd-caption">${kept ? `${large(many(kept, 'change'))} of yours ${kept === 1 ? 'stays' : 'stay'} against the app’s.` : ''} <button type="button" class="more" @click=${() => ((this.at = 0), this.to('choose'))}>Look at ${conflicts.length === 1 ? 'it' : 'them'} again</button></p>` : nothing}
       ${lost.length ? html`<p class="fd-caption">New in the app, with no place here any more: ${lost.map(({ called }) => called).slice(0, 5).join(', ')}.</p>` : nothing}
       ${missing.length ? html`<p class="fd-caption">Not shown this time: ${missing.map(({ frames, state }) => `${frames[0].title}${state ? ' (it shows after something is pressed: take it in the window)' : ''}`).join(', ')}.</p>` : nothing}
       <fd-switch label="Its words too" data-tip="Off, and only how things look and stand comes from the app" ?checked=${live(words)} @change=${({ detail }) => turn(detail.value)}></fd-switch>

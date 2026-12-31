@@ -174,7 +174,7 @@ export class FromApp {
     const { so, asked } = this
     const screens = so.about?.screens ?? []
     return html`
-      <p class="lead" role="status"><fd-lamp state="amber" decorative></fd-lamp>${screens.length ? `${many(screens.length, 'screen')} so far. The last one is ${screens.at(-1).title || screens.at(-1).route}.` : so.isOn && !asked.signs ? 'forge is looking at the first screen.' : asked.signs ? 'Say yes to the command. Then sign in, in the window that opens.' : asked.starts ? 'Say yes to the command. Then forge starts your app, which may take a minute.' : 'Say yes to the command. Then forge opens your app and looks at each screen.'}</p>
+      <p class="lead" role="status"><fd-lamp state="amber" decorative></fd-lamp>${screens.length ? `${screens.length === 1 ? 'One screen' : `${screens.length} screens`} so far. The last one is ${screens.at(-1).title || screens.at(-1).route}.` : so.isOn && !asked.signs ? 'forge is looking at the first screen.' : asked.signs ? 'Say yes to the command. Then sign in, in the window that opens.' : asked.starts ? 'Say yes to the command. Then forge starts your app, which may take a minute.' : 'Say yes to the command. Then forge opens your app and looks at each screen.'}</p>
       ${screens.length ? html`<div class="shots" aria-hidden="true">${screens.slice(-6).map((screen) => html`<span class="shot"><img src=${so.source.href(screen.views[0].picture) ?? ''} alt="" loading="lazy" /></span>`)}</div>` : nothing}
       <footer><button type="button" class="fd-key" @click=${() => this.dialog.close()}>Close</button><span class="fd-caption">It goes on without this window. What came is here when you come back.</span></footer>
     `

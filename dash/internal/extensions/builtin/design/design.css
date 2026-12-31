@@ -2853,7 +2853,7 @@ dialog h2 {
   color: var(--fd-ink);
   font: 13px / 1.5 var(--fd-font-sans);
 }
-.again .lead {
+.again .lead:not(.at-work) {
   display: block;
 }
 .from-app .fd-caption {
@@ -3083,7 +3083,7 @@ dialog h2 {
 }
 .compare header > .fd-caption {
   flex: 1;
-  margin: 0;
+  margin: 0 0 0 10px;
 }
 .compare .both {
   max-height: calc(100vh - 190px);
@@ -3125,7 +3125,7 @@ dialog h2 {
 .code > p {
   margin: 0;
 }
-.code > .strip {
+.code > .since {
   display: flex;
   align-items: baseline;
   gap: 8px;
