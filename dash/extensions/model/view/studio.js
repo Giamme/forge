@@ -522,7 +522,8 @@ export class Studio {
   // it was about are marked then. One that got another name has the one before again, and the other way round. A tab whose
   // model is gone has the steps of that one.
   async back(undo = true) {
-    await this.ways?.hand?.ending // a stroke that is just being written down is the last thing done
+    const { ending } = this.ways?.hand ?? {}
+    if (ending) await ending // a stroke that is just being written down is the last thing done
     const { doc, tab } = this
     const lead = this.leading()
     this.gesture?.cancel()
