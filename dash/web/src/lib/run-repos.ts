@@ -41,10 +41,17 @@ export function branchesIn(parts: readonly { name: string; branch?: string | nul
 // waitingOf are those of a run's repositories that do not have its work yet.
 export const waitingOf = (landing: RunLanding | null | undefined): Part[] => landing?.repos?.filter((part) => part.has !== true) ?? []
 
-// intoText is where a run goes, for a key: its branch, or the repositories; null when nobody said.
+// intoText is where a run goes, for a key: its branch, or the repositories that do not have its work yet; null when nobody said.
 export function intoText(landing: RunLanding | null | undefined): string | null {
   if (!landing?.repos) return landing?.branch ?? null
-  return landing.branch ? reposIn(landing.repos.map((part) => part.name)) : null
+  const lacks = waitingOf(landing)
+  return landing.branch ? reposIn((lacks.length ? lacks : landing.repos).map((part) => part.name)) : null
+}
+
+// hasPart says which of a run's repositories has its work already: one where the user merged it by hand, say.
+export function hasPart(landing: RunLanding | null | undefined): string | null {
+  const has = landing?.repos?.filter((part) => part.has).map((part) => part.name) ?? []
+  return has.length ? `${listed(has)} ${has.length === 1 ? 'has its part' : 'have their parts'} already.` : null
 }
 
 // inText is where all of a run's work is: "main", or "main of web and api". now: what git said last does not count any more.

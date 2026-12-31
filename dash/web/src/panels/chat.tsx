@@ -8,7 +8,7 @@ import { Problem } from '@/components/problem'
 import { Reading } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
-import { actIn, changeDesk, NEW_RUN, sendFrom, useDesk, useDeskChat } from '@/lib/chat-desk'
+import { actIn, changeDesk, NEW_RUN, sendFrom, talkPlace, useDesk, useDeskChat } from '@/lib/chat-desk'
 import { alsoIn, chatApi, chatRepos, chatTitle, others, specWithEffort, useChatModels, useChats, type Chat } from '@/lib/chats'
 import { useAppStatus } from '@/lib/live'
 import { useLookedAt } from '@/lib/looked-at'
@@ -98,14 +98,12 @@ function NewChat() {
 // ChatView is a chat with its composer: on its own page, or on that of a run which was planned from the goal in it with that
 // number (panels/run-chat.tsx). seen: it is on screen, not behind another tab.
 export function ChatView({ chatKey, run, seen = true }: { chatKey: string; run?: { key: string; goal?: number }; seen?: boolean }) {
-  const { live, chat } = useDeskChat(useDesk(placeOf(chatKey)), chatKey)
+  const { live, chat } = useDeskChat(useDesk(talkPlace(chatKey)), chatKey)
   useLookedAt(seen ? `chat:${chatKey}` : null) // internal/chats Looked
   if (live.error === 'not found') return <Gone run={!!run} />
   if (!chat) return <Reading what="the chat" error={live.error} />
   return <Talk chat={chat} run={run} />
 }
-
-const placeOf = (chat: string) => `talk\n${chat}`
 
 export function Gone({ run = false }: { run?: boolean }) {
   const store = useCommands()
@@ -129,7 +127,7 @@ function Talk({ chat, run }: { chat: Chat; run?: { key: string; goal?: number } 
   const store = useCommands()
   const status = useAppStatus()
   const { models, choose } = useChatModels()
-  const place = placeOf(chat.key)
+  const place = talkPlace(chat.key)
   const desk = useDesk(place)
   const busy = chat.state !== 'idle' || !!desk.sending || !!desk.doing
   const readOnly = status?.read_only ?? false

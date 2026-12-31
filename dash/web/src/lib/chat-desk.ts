@@ -16,6 +16,9 @@ const LONGEST = 2048 // px of a picture's longer side: past it a model sees no m
 // NEW_RUN is the desk of the next run's goal, which Home, a new chat and Describe share.
 export const NEW_RUN = 'new run'
 
+// talkPlace is the desk of a planning chat.
+export const talkPlace = (chat: string) => `talk\n${chat}`
+
 // ContextItem is one thing a message is about.
 export interface ContextItem extends ChatItem {
   id: string

@@ -396,7 +396,7 @@ class CatalogTests(Case):
         plan = self.plan()
         sub = self.split(plan)
         self.status(sub, 'b', 'RUNNING')
-        runs = worktrees._runs(Catalog(plans=[plan], registry=False))
+        runs = worktrees._runs(Catalog(plans=[plan], registry=False), worktrees.rules())
         self.assertEqual([(run['run_id'], run['key']) for run in runs],
                          [('plan', run_key(plan)), ('plan--d', run_key(sub)), ('plan--d--a', run_key(sub / 'tasks/a/sub'))])
         self.assertEqual(runs[1]['tasks'], {'a': 'PENDING', 'b': 'RUNNING'})

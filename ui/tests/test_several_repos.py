@@ -254,6 +254,11 @@ class LandingTests(Several):
         self.merge('web')
         found = self.get('landing')
         self.assertEqual(([repo['has'] for repo in found['repos']], found['has'], found['branch']), ([True, False], False, 'develop'))
+        # An integrate leaves that one be, so nothing there is in its way.
+        self.git('web', 'checkout', '-q', '--detach')
+        (self.repos['web'] / 'base.txt').write_text('mine\n')
+        found = self.get('landing')
+        self.assertEqual((found['branch'], found['dirty'], found['repos'][0]['dirty']), ('develop', {'paths': [], 'total': 0}, {'paths': ['base.txt'], 'total': 1}))
         self.git('api', 'checkout', '-q', '--detach')
         self.assertIsNone(self.get('landing')['branch'])
         self.merge('api')

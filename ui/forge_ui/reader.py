@@ -5053,7 +5053,8 @@ def _landing_in(reader, place):
 def _landing_of_all(reader):
     """RunLanding of a run in several repositories: `repos` is that of each one that an integrate takes work into, {name, ...}: those
     that the run changed, and those where a run before it left work that is in no branch of the person's yet (`before`). All of
-    them take it in or none does, so the rest is of them together: `has` once each has it, `dirty` and `change` of them all."""
+    them take it in or none does, so the rest is of them together: `has` once each has it, and `change` of them all. What an integrate
+    asks of a repository (`branch`, `dirty`, `hooks`) is asked of those alone that do not have the work yet: it leaves the others be."""
     listed = []
     for place in reader.places:
         told = dict(name=place.name, **_landing_in(reader, place))
@@ -5064,16 +5065,16 @@ def _landing_of_all(reader):
         listed.append(told)
     has = [told['has'] for told in listed]
     waits = [told for told in listed if told['has'] is not True]
-    dirty = [(told['name'], told['dirty']) for told in listed if (told['dirty'] or {}).get('total')]
+    dirty = [(told['name'], told['dirty']) for told in waits if (told['dirty'] or {}).get('total')]
     sizes = [told['change'] for told in listed if told['change'] is not None]
     first = (waits or listed or [None])[0] or {}
-    whole = dict(branch=first.get('branch') if all(told['branch'] for told in listed) else None,
+    whole = dict(branch=first.get('branch') if all(told['branch'] for told in waits or listed) else None,
                  has=False if False in has else None if None in has or not has else True,
                  remote=first.get('remote') if waits and all(told['remote'] for told in waits) else None,
                  dirty=dict(paths=[f'{name}/{path}' for name, one in dirty for path in one['paths']][:landing.MAX_DIRTY],
                             total=sum(one['total'] for _name, one in dirty)),
                  change={key: sum(size[key] for size in sizes) for key in ('files', 'added', 'removed')} if sizes else None,
-                 hooks=sorted({hook for told in listed for hook in told['hooks'] or ()}),
+                 hooks=sorted({hook for told in waits or listed for hook in told['hooks'] or ()}),
                  gone=any(told['gone'] for told in listed), repos=listed)
     if dirty and all(one.get('new') for _name, one in dirty):
         whole['dirty']['new'] = True

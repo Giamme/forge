@@ -1780,8 +1780,9 @@ The other answers:
 - RunLanding: `repos` is `[{name, branch, has, remote, dirty, change, hooks, gone, before?}]`, the ones that `integrate` takes
   work into: those the run changed, and with `before` `true` those where a run it goes on from left work that no branch of the
   person's has yet. The rest is of them together, since all of them take it in or none does: `has` once each has it, `gone`
-  when one is gone, `dirty`, `change` and `hooks` summed. `branch` is that of the first one that waits, `null` when one of
-  them has none checked out; `remote` that one's, when every one that waits has its work on a server's branch.
+  when one is gone, `change` summed. An `integrate` asks nothing of one that has the work already, so of those that wait
+  alone are `dirty` and `hooks`, summed, `branch`, the first one's, `null` when one of them has none checked out, and
+  `remote`, that one's, when every one that waits has its work on a server's branch.
 - Files: `tasks[].repo`. `planned` of a task that may change everything is the name of its repository.
 - DiffDetail of the run and of a final review: `files[].repo`.
 - RunFindings: `tasks[].repo`; their `location`s are relative to that repository, those of a final review begin with a name.

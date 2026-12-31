@@ -630,7 +630,7 @@ describe('what comes next on a run in several repositories', () => {
     expect(actLabel(next!.act!, both, into())).toBe('Take it into web and api')
     expect(askOfAct({ do: 'take-in' }, both, into())).toMatchObject({
       title: 'Take this run into web and api?',
-      text: 'forge merges it with a copy of main of web and api. It runs the checks of each on both together. Either all of them move, or none does.',
+      text: 'forge merges it with a copy of main of web and api. It runs the checks of each on the result. Either all of them move, or none does.',
       request: { kind: 'run.integrate', plan: 'k1' },
     })
   })
@@ -640,7 +640,7 @@ describe('what comes next on a run in several repositories', () => {
     const both = run([merged('page')], { ...two, verification_status: 'UNVERIFIED' })
     expect(done(into(), { verification_status: 'UNVERIFIED' }, two.repos)).toMatchObject({ text: 'Both tasks are in and the checks pass.', why: expect.stringContaining('api has no checks of its own.') })
     expect(askOfAct({ do: 'take-in' }, both, into({ hooks: ['pre-commit'] }))?.text).toBe(
-      'forge merges it with a copy of main of web and api. It runs the checks of web on both together; api has none. Either all of them move, or none does. api was on develop when the run started; main is the one checked out now. The pre-commit hook of web does not run on it.',
+      'forge merges it with a copy of main of web and api. It runs the checks of web on the result; api has none. Either all of them move, or none does. api was on develop when the run started; main is the one checked out now. The pre-commit hook of web does not run on it.',
     )
   })
 
@@ -667,8 +667,8 @@ describe('what comes next on a run in several repositories', () => {
   })
 
   it('says what stood in the way in which of them, and that none has any of it', () => {
-    const tried = (state: string, over: object = {}) =>
-      done(into(), {
+    const tried = (state: string, over: object = {}, where = into()) =>
+      done(where, {
         integration: {
           base: null,
           accepted: null,
@@ -684,12 +684,23 @@ describe('what comes next on a run in several repositories', () => {
     expect(tried('conflict', { conflicts: ['api/codes.py'] })).toMatchObject({ text: 'main of api and this run changed the same lines.', why: 'In api/codes.py. Nothing changed in your branches. Bring the two together by hand: a terminal opens with the line typed for you.' })
     expect(tried('checks')).toMatchObject({ text: 'The checks fail on main of api and this run together.', why: 'Nothing changed in your branches.' })
     expect(tried('moved')?.text).toBe('main of api moved on while the checks ran, so the run is not in your branches yet.')
+    // Once the user merged it there by hand, nothing stands in the way any more: the other one gets its part with the same key.
+    const byHand = into({}, { has: true })
+    const both = run([merged('page')], { ...inTwo(), verification_status: 'PASS' })
+    expect(tried('conflict', { conflicts: ['api/codes.py'] }, byHand)).toMatchObject({ lamp: 'green', text: 'Both tasks are in and the checks pass.', why: '12 files, 340 lines added and 25 removed. api has its part already.', act: { do: 'take-in' } })
+    expect(actLabel({ do: 'take-in' }, both, byHand)).toBe('Take it into web')
+    expect(askOfAct({ do: 'take-in' }, both, byHand)).toMatchObject({
+      title: 'Take this run into web?',
+      text: 'forge merges it with a copy of main of web. It runs the checks of web on the result. main of web moves only when all of that went well. api has its part already.',
+    })
+    expect(tried('conflict', {}, into({ has: true }))?.text).toBe('main of api and this run changed the same lines.')
   })
 
   it('names the one that holds it up', () => {
     expect(heldBy(into({}, { gone: true }, { gone: true }))).toBe('api is not where it was.')
     expect(heldBy(into({ branch: null }, { branch: null }, { branch: null }))).toBe('web and api are on no branch. Switch each to the one the work should go into.')
     expect(heldBy(into({}, {}, { dirty: { total: 1, paths: ['api/codes.py'] } }))).toBe('Commit or stash your own changes first: api/codes.py.')
+    expect(heldBy(into({ has: true, branch: null }))).toBeNull() // nothing goes into that one any more
     expect(heldBy(into())).toBeNull()
   })
 })

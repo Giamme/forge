@@ -10,12 +10,13 @@ import { Button } from '@/components/ui/button'
 import { FieldDescription } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { useChatModels } from '@/lib/chats'
+import { talkPlace, useDesk, useDeskChat } from '@/lib/chat-desk'
+import { alsoIn, useChatModels } from '@/lib/chats'
 import { TIER_NAME, TIERS, useControls } from '@/lib/controls'
 import { DEFAULT_DRAFT, gateOf, placesOf, useDraft, usePlan, useProfiles, type Draft, type Level, type Plan, type ProfileChoice } from '@/lib/plans'
 import { useSettled } from '@/lib/settled'
 import { cn } from '@/lib/utils'
-import { usePickedPlan } from '@/workbench/context'
+import { useAddress, usePickedPlan } from '@/workbench/context'
 import { SpecField } from './chat-parts'
 import { Setting } from './library-parts'
 import { PlanModels } from './plan-models'
@@ -23,11 +24,22 @@ import { usePlanOnce } from './use-next-run'
 
 export default function PlanSettingsPanel() {
   const [key] = usePickedPlan()
+  const also = useAlsoInChat()
   return (
     <div data-slot="plan-settings" className="flex h-full min-h-0 flex-col">
-      {key ? <BesidePlan key={key} planKey={key} /> : <Settings />}
+      {key ? <BesidePlan key={key} planKey={key} /> : <Settings also={also} />}
     </div>
   )
+}
+
+// useAlsoInChat are the further repositories of the chat that is open, for the goal that comes of it is about them all; undefined
+// where none is.
+function useAlsoInChat(): readonly string[] | undefined {
+  const { path, query } = useAddress()
+  const key = path[0] === 'new' && path[1] === 'chat' ? (query.chat ?? null) : null
+  const desk = useDesk(talkPlace(key ?? ''))
+  const { chat } = useDeskChat(desk, key)
+  return chat ? (desk.also ?? alsoIn(chat)) : undefined
 }
 
 function BesidePlan({ planKey }: { planKey: string }) {
@@ -86,7 +98,7 @@ const GATES: { value: Draft['gate']; label: string }[] = [
 interface SettingsProps {
   title?: string
   stage?: boolean // what is planned again is a stage of a larger goal: its models are those of the run before it
-  also?: string[] // the further repositories of what is planned again; else those of the goal that is written
+  also?: readonly string[] // the further repositories of what is planned again, or talked over; else those of the goal that is written
   before?: ReactNode
 }
 
@@ -162,7 +174,7 @@ function Settings({ title, stage = false, also, before }: SettingsProps) {
                 wide
                 disabled={several}
                 aria-describedby={several ? `${id}-gate-why` : undefined}
-                value={gateOf({ ...draft, also: also ?? draft.also })}
+                value={several ? 'always' : gateOf({ ...draft, also: [] })}
                 onChange={(event) => pickGate(event.target.value as Draft['gate'])}
               >
                 {GATES.map((g) => (

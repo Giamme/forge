@@ -8,7 +8,7 @@ import { useLookAgain } from './fresh'
 import { useFollow, useForgeData } from './live'
 import { atChecks, driverOf, type Act } from './next'
 import { findTask } from './parts'
-import { bareOf, branchesIn, intoText, waitingOf } from './run-repos'
+import { bareOf, branchesIn, hasPart, intoText, waitingOf } from './run-repos'
 import { atWorkOn } from './splits'
 import { allDone, judged } from './status'
 import { signInLabel } from './stops'
@@ -205,17 +205,18 @@ export function askOfAct(act: Act, run: RunDetail, landing?: RunLanding | null, 
 
 // intoSeveral is what the dialog says before a run is taken into a branch of each of its repositories.
 function intoSeveral(run: RunDetail, landing: RunLanding | null | undefined, before: Chain['before']): Pick<Ask, 'title' | 'text'> {
-  const parts = landing?.repos ?? []
+  const lacks = waitingOf(landing)
+  const parts = lacks.length ? lacks : (landing?.repos ?? [])
   const into = intoText(landing) ?? 'your branches'
   const branches = branchesIn(parts) ?? 'your branches'
   const alone = parts.length === 1
   const bare = bareOf(run)
   const checked = parts.map((part) => part.name).filter((name) => !bare.includes(name))
   const checks = !parts.length
-    ? 'It runs the checks of each on both together.'
+    ? 'It runs the checks of each on the result.'
     : !checked.length
-      ? `${listed(bare)} ${bare.length === 1 ? 'has' : 'have'} no checks to run on the two.`
-      : `It runs the checks of ${bare.length ? listed(checked) : alone ? checked[0] : 'each'} on both together${bare.length ? `; ${listed(bare)} ${bare.length === 1 ? 'has' : 'have'} none` : ''}.`
+      ? `${listed(bare)} ${bare.length === 1 ? 'has' : 'have'} no checks to run on the result.`
+      : `It runs the checks of ${bare.length ? listed(checked) : alone ? checked[0] : 'each'} on the result${bare.length ? `; ${listed(bare)} ${bare.length === 1 ? 'has' : 'have'} none` : ''}.`
   const move = alone ? `${branches} moves only when all of that went well.` : 'Either all of them move, or none does.'
   const moved = parts.flatMap(({ name, branch }) => {
     const began = run.repos?.find((repo) => repo.name === name)?.branch
@@ -226,6 +227,7 @@ function intoSeveral(run: RunDetail, landing: RunLanding | null | undefined, bef
     title: `Take this run into ${into}?`,
     text: joined(
       `forge merges it with a copy of ${branches}. ${checks} ${move}`,
+      hasPart(landing),
       before && !before.landed && `The work of ${quoted(before.title)}, which it goes on from, comes with it.`,
       ...moved,
       hooked.length > 0 && `The pre-commit ${hooked.length === 1 ? 'hook' : 'hooks'} of ${listed(hooked)} ${hooked.length === 1 ? 'does' : 'do'} not run on it.`,

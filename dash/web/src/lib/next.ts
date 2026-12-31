@@ -12,7 +12,7 @@ import { findTask, partsLeft, triesOn, withParts } from './parts'
 import { notesInWords, pictured, unseenInWords, type Note } from './looks'
 import { letThrough } from './reach'
 import { foundIn, foundWords, leftToYou, said, sizeOf } from './results'
-import { bareOf, branchesIn, failText, inText, triedText, waitingOf } from './run-repos'
+import { bareOf, branchesIn, failText, hasPart, inText, triedText, waitingOf } from './run-repos'
 import { nextOfSolo } from './solo'
 import { splitSaid } from './splits'
 import { allDone, countTasks, isDone, judged, taskLook, verdictOn } from './status'
@@ -438,9 +438,10 @@ function unreviewed(run: RunDetail, now: number): Next | null {
 }
 
 // The ways a try to take the run in ended, other than merged.
-function notTaken(run: RunDetail): Next | null {
+function notTaken(run: RunDetail, landing: RunLanding | null | undefined): Next | null {
   const last = lastTry(run)
-  if (!last) return null
+  // What stopped it in one of several repositories is over once the user merged the run there by hand.
+  if (!last || (last.repo && landing?.repos?.some((part) => part.name === last.repo && part.has))) return null
   const tried = triedText(last)
   const [branch, Branch] = tried ? [tried, tried] : ['your branch', 'Your branch']
   const all = last.repos && 'your branches' // none of them has any of it
@@ -583,7 +584,7 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
   const refused = notStarted(run)
   // What holds it now says more than why forge refused it then.
   if (refused && !held) return { ...refused, also: refused.act?.do === 'take-in' ? see : [{ do: 'take-in' }, ...see] }
-  const tried = unreviewed(run, now) ?? notTaken(run)
+  const tried = unreviewed(run, now) ?? notTaken(run, landing)
   if (tried) return held ? { ...tried, why: joined(tried.why, held), held: tried.act?.do === 'take-in' } : tried
   if (changes) {
     const found = foundWords(run.final_review?.findings)
@@ -615,7 +616,7 @@ function finished(run: RunDetail, now: number, landing: RunLanding | null | unde
   return {
     lamp: 'green',
     text: `${all}${well}.`,
-    why: joined(left, found && `Its reviewer ${found}.`, reviewed && letThrough(run.final_review), yours, stands, size, before && !before.landed && `Taking it in brings ${quoted(before.title)} too.`, partly(landing), without, held),
+    why: joined(left, found && `Its reviewer ${found}.`, reviewed && letThrough(run.final_review), yours, stands, size, before && !before.landed && `Taking it in brings ${quoted(before.title)} too.`, hasPart(landing), without, held),
     act: way[0],
     held: !!held && way[0]?.do === 'take-in',
     also: [...(held ? [] : way.slice(1)), ...(reviewed || landing?.gone ? [] : [{ do: 'review' } as const]), ...(found ? [FINDINGS, ...looks] : see), ...(left ? [] : [{ do: 'follow-up' } as const])],
@@ -628,19 +629,14 @@ function onServer({ remote, repos }: RunLanding): string | null | undefined {
   return remote && repos ? branchesIn(repos.map(({ name, has, branch, remote }) => ({ name, branch: has ? branch : remote?.branch }))) : remote?.branch
 }
 
-// partly says which of a run's repositories has its work already: one where the user merged it by hand, say.
-function partly(landing: RunLanding | null | undefined): string | null {
-  const has = landing?.repos?.filter((part) => part.has).map((part) => part.name) ?? []
-  return has.length ? `${listed(has)} ${has.length === 1 ? 'has its part' : 'have their parts'} already.` : null
-}
 
 // heldBy says what keeps forge from taking a run in: no repository, no branch, changes that are not committed.
 export function heldBy(landing: RunLanding | null | undefined): string | null {
   if (!landing) return null
   const lost = landing.repos?.filter((part) => part.gone).map((part) => part.name)
   if (landing.gone) return lost?.length ? `${listed(lost)} ${lost.length === 1 ? 'is not where it was' : 'are not where they were'}.` : 'Its repository is not where it was.'
-  const off = landing.repos?.filter((part) => !part.branch).map((part) => part.name)
-  if (off?.length) return `${listed(off)} ${off.length === 1 ? 'is on no branch. Switch it to the one' : 'are on no branch. Switch each to the one'} the work should go into.`
+  const off = waitingOf(landing).filter((part) => !part.branch).map((part) => part.name)
+  if (off.length) return `${listed(off)} ${off.length === 1 ? 'is on no branch. Switch it to the one' : 'are on no branch. Switch each to the one'} the work should go into.`
   if (!landing.branch) return 'Your repository is on no branch. Switch to the one the work should go into.'
   const { total = 0, paths = [], new: news } = landing.dirty ?? {}
   if (news) return `${total === 1 ? 'A new file of yours is in the way, for the run brings one of that name' : 'New files of yours are in the way, for the run brings some of the same names'}: ${some(paths, total)}. Commit, move or remove yours first.`
