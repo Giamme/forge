@@ -48,7 +48,7 @@ all.
 
 **Light enough for a game.** Paint a fine body, make a copy with few faces, and `bake` the looks of the one onto the other:
 its bumps, edges and letters are pictures then. The drum below has 1,500 triangles for 9,500, and only its outline tells.
-Bake again after a change of either. What glows has a strength of 1 after a bake: the answer says so.
+Bake again after a change of either.
 
 ## Light
 

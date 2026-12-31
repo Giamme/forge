@@ -241,16 +241,38 @@ function toSegment(p, { from, to }) {
   return distance(p, add(from, mul(way, t)))
 }
 
+// held has bodies hold on to a skeleton: { scene, bodies, bends, held, notes }, as bound gives it. root is the bone that they
+// hold on to with all that hang on it. What there is several times goes along with a bone each time, and what is set in a skin
+// with what holds that. ready has the builder make the bodies of a scene.
+export async function held(scene, builder, ready, { bodies, root, how = 'auto' }) {
+  const pairs = how === 'auto' && bodies.length > 1 ? pairsOf(scene, builder, bodies, root) : []
+  const single = singled(scene, bodies, { own: (name) => how === 'parts' || pairs.includes(name) })
+  await ready(single.scene)
+  const made = bound(single.scene, builder, { bodies: single.bodies, root, how })
+  if (how === 'auto' && made.bends.length && single.bodies.length > 1) {
+    await ready(made.scene)
+    Object.assign(made, seated(made.scene, builder, made))
+  }
+  return { ...made, bodies: single.bodies, notes: [...single.notes, ...made.notes] }
+}
+
+// pairsOf are the bodies of which one copy goes with one bone and another with another: a pair of shoes.
+function pairsOf(scene, builder, bodies, root) {
+  const twice = bodies.filter((name) => find(scene, name).object.mirror || find(scene, name).object.repeat)
+  const owners = twice.length ? ownersOf(scene, builder, twice, under(scene, [root])) : {}
+  return twice.filter((name) => owners[name]?.every(({ share }) => share >= DOMINANT) && new Set(owners[name].map(({ bone }) => bone)).size > 1)
+}
+
 // singled makes the copies of all that some bodies lie in objects of their own, since each of them goes along with other
-// bones: { scene, bodies, notes }. With own, the bodies' own copies as well.
-export function singled(scene, bodies, { own = false } = {}) {
+// bones: { scene, bodies, notes }. own says of a body whether its own copies are meant as well.
+function singled(scene, bodies, { own }) {
   let out = scene
   const all = new Set(bodies)
   const notes = []
   for (;;) {
     const next = [...all].flatMap((name) => {
       const { object, path } = find(out, name)
-      return [...path, ...(own ? [object] : [])].filter((one) => one.mirror || one.repeat).slice(0, 1)
+      return [...path, ...(own(name) ? [object] : [])].filter((one) => one.mirror || one.repeat).slice(0, 1)
     })[0]
     if (!next) break
     const inside = []
@@ -276,7 +298,7 @@ const DOMINANT = 0.6 // the share of a body that one bone has to have for the bo
 // bound has bodies go along with a skeleton: { scene, bends, held, notes }, bends being the bodies that bend and held
 // [body, bone] those that one bone holds as they are. how is "skin", "parts" or "auto": then one body alone bends, and of
 // several each is a part where one bone has nearly all of it.
-export function bound(scene, builder, { bodies, root, how = 'auto', skin = {} }) {
+function bound(scene, builder, { bodies, root, how = 'auto', skin = {} }) {
   const bones = under(scene, [root])
   let out = scene
   let soft = false
@@ -312,6 +334,63 @@ export function bound(scene, builder, { bodies, root, how = 'auto', skin = {} })
   for (const [name, bone] of moves) out = move(out, [name], { into: bone })
   const went = carried(out, scene, bones)
   return { scene: emptied(went.scene, scene), bends, held, notes: went.notes }
+}
+
+const LITTLE = 0.2 // a body that is no larger, as a part of the one whose skin it sits in, does not bend with that
+
+// seated has what is set in a skin, an eye in its socket or a button on a coat, go along with the bone that holds the skin
+// around it, and not with the one that is nearest to itself. What a skin holds that bends there stays with its own bone.
+function seated(scene, builder, { bends, held: parts }) {
+  const skins = placed(scene, builder).flatMap(({ object, matrix, made, copy }) => {
+    if (!bends.includes(object.name) || !made?.skin) return []
+    const { positions } = made.mesh
+    const { joints, weights } = copy ? made.skin.more[copy - 1] : made.skin
+    const box = boxOf(positions)
+    return [{ name: object.name, bones: made.skin.bones, joints, weights, size: distance(moved(matrix, box.min), moved(matrix, box.max)), at: Array.from({ length: positions.length / 3 }, (_, i) => moved(matrix, [positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]])) }]
+  })
+  const largest = Math.max(...skins.map(({ size }) => size))
+  const sits = (name) => {
+    const bones = solidsOf(scene, builder, [name]).map(({ positions }) => around(positions, skins.filter((one) => one.name !== name && one.size === largest)))
+    return bones.length && bones.every((one) => one && one.bone === bones[0].bone) ? { bone: bones[0].bone, share: Math.min(...bones.map(({ share }) => share)), size: Math.max(...bones.map(({ size }) => size)) } : null
+  }
+  let out = scene
+  const goes = new Map(parts)
+  for (const name of [...goes.keys(), ...bends.filter((one) => skins.some((skin) => skin.name === one && skin.size < largest * LITTLE))]) {
+    const found = sits(name)
+    if (!found || goes.get(name) === found.bone || !(found.share >= DOMINANT || (found.size < largest * LITTLE && !goes.has(name)))) continue
+    if (!goes.has(name)) out = replaced(out, name, undefined)
+    out = move(out, [name], { into: found.bone })
+    goes.set(name, found.bone)
+  }
+  return { scene: emptied(out, scene), bends: bends.filter((name) => !goes.has(name)), held: [...goes] }
+}
+
+// around says which bone holds the most of the skin that is about a body: { bone, share, size }, or null where none is.
+function around(positions, skins) {
+  const box = boxOf(positions)
+  const size = distance(box.min, box.max)
+  const step = Math.max(1, Math.ceil(positions.length / 3 / 200)) * 3
+  const near = []
+  for (let i = 0; i < positions.length; i += step) {
+    const p = [positions[i], positions[i + 1], positions[i + 2]]
+    let best = null
+    for (const skin of skins) {
+      const every = Math.ceil(skin.at.length / 12_000)
+      for (let j = 0; j < skin.at.length; j += every) {
+        const far = distance(p, skin.at[j])
+        if (!best || far < best.far) best = { far, skin, j }
+      }
+    }
+    if (best) near.push(best)
+  }
+  near.sort((a, b) => a.far - b.far)
+  // It touches that skin, or as good as.
+  if (!near.length || near[0].far > size * 0.25) return null
+  const much = new Map()
+  const some = near.slice(0, Math.ceil(near.length / 3))
+  for (const { skin, j } of some) for (let k = 0; k < 4; k++) much.set(skin.bones[skin.joints[j * 4 + k]], (much.get(skin.bones[skin.joints[j * 4 + k]]) ?? 0) + skin.weights[j * 4 + k] / some.length)
+  const [bone, share] = [...much].reduce((a, b) => (b[1] > a[1] ? b : a))
+  return { bone, share, size }
 }
 
 // carried has the clips that moved the joints of a model of separate parts move the bones that are there now: a group whose
@@ -365,7 +444,8 @@ function emptied(scene, before) {
 }
 
 function replaced(scene, name, skin) {
-  const go = (list) => list.map((object) => (object.name === name ? { ...object, skin } : object.children ? { ...object, children: go(object.children) } : object))
+  const own = ({ skin: _, ...object }) => (skin ? { ...object, skin } : object)
+  const go = (list) => list.map((object) => (object.name === name ? own(object) : object.children ? { ...object, children: go(object.children) } : object))
   return { ...scene, objects: go(scene.objects) }
 }
 
@@ -399,7 +479,8 @@ export function heldBy(scene, builder, name) {
     const bone = segments[joints[i * 4 + best]]
     most.set(bone.name, (most.get(bone.name) ?? 0) + 1)
     const at = moved(matrix, [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]])
-    if (toSegment(at, bone) > Math.max(size * 0.3, long * 0.8)) far.set(bone.name, [(far.get(bone.name)?.[0] ?? 0) + 1, at])
+    // Horns and long hair are far from the bone of a head, and its own all the same.
+    if (roleOf(bone.name) !== 'head' && toSegment(at, bone) > Math.max(size * 0.3, long * 0.8)) far.set(bone.name, [(far.get(bone.name)?.[0] ?? 0) + 1, at])
     // About a joint both bones have a part of what is there.
     for (let j = 0; j < 4; j++) if (weights[i * 4 + j] > 0.12 && weights[i * 4 + j] < 0.88) near.set(segments[joints[i * 4 + j]].name, (near.get(segments[joints[i * 4 + j]].name) ?? 0) + 1)
   }

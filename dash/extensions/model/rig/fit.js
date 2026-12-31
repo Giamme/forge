@@ -56,9 +56,9 @@ function feetOf(form, wide = 0.05) {
 }
 const middle = (grid, cells) => cells.reduce((sum, i) => grid.spot(i).map((n, k) => sum[k] + n / cells.length), [0, 0, 0])
 
-// joinedAt is the level at which some feet become one body, going up from the ground, or null when they are one from the
-// ground on.
-function joinedAt(form, one, two) {
+// joinedAt is the level at which what stands on one cell becomes one body with what stands on any of some others, going up
+// from the ground, or null when it never does.
+function joinedAt(form, one, others) {
   const { grid } = form
   const [, ny] = grid.many
   const up = new Int32Array(grid.count).fill(-1)
@@ -74,7 +74,7 @@ function joinedAt(form, one, two) {
       up[i] = i
       for (const way of grid.steps) if (up[i - way] >= 0) up[root(i)] = root(i - way)
     })
-    if (up[one] >= 0 && up[two] >= 0 && root(one) === root(two)) return level
+    if (up[one] >= 0 && others.some((two) => up[two] >= 0 && root(one) === root(two))) return level
   }
   return null
 }
@@ -87,7 +87,10 @@ function legOf(form, foot, top) {
   const line = []
   for (let level = 0; level < top; level++) {
     const slice = form.middle(level, (i) => of[i] === number)
-    if (slice) line.push({ ...slice, wide: Math.sqrt(slice.count / Math.PI) * grid.cell })
+    if (!slice) continue
+    // Where it meets the belly before it meets the other leg, all of that is no leg.
+    if (level > top * 0.5 && line.length && slice.count > line.at(-1).count * 1.8) break
+    line.push({ ...slice, wide: Math.sqrt(slice.count / Math.PI) * grid.cell })
   }
   return { line, holds: (i) => of[i] === number }
 }
@@ -212,6 +215,102 @@ function topOver({ grid }, p) {
   return grid.height(level) + grid.cell / 2
 }
 
+// headward goes from the trunk out to the front and finds where the head ends, and what grows on the way there: horns, ears,
+// a crest. Where the body parts in two on that way, what is far thinner is none of it, nor what is far shorter, and of two
+// that are alike the one goes on that comes further to the front: the muzzle, and not the crown. Of a body that is the same
+// on both sides only its middle counts, so what there is twice is never the head, however long it is. within says which
+// cells may be of it: { end, long, aside }, aside being the cells of what grows there, or null where there is nothing.
+function headward(form, from, within, middle) {
+  const { grid } = form
+  const [nx, ny] = grid.many
+  const far = grid.away([from], within)
+  const cells = form.cells.filter((i) => far[i] < Infinity).sort((a, b) => far[b] - far[a])
+  const deep = grid.away(form.cells.filter((i) => grid.steps.some((way) => !grid.full[i - way] || !grid.full[i + way]))) // under the skin
+  const mid = (middle - grid.low[0]) / grid.cell - 0.5
+  const even = cells.filter((i) => grid.full[i + Math.round(2 * (mid - (i % nx)))]).length > cells.length * 0.8
+  const counts = (i) => !even || Math.abs((i % nx) - mid) <= 1
+  const around = [-1, 0, 1].flatMap((z) => [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((x) => x + nx * (y + ny * z)))).filter(Boolean)
+
+  // From the far end inwards every cell joins the parts that it touches. A part is { top, end, cells, core }: top is how far
+  // its furthest cell is, end the furthest of its core, which are the cells that count.
+  const thick = ({ core }) => core.map((i) => deep[i]).sort((a, b) => a - b)[Math.floor(core.length * 0.75)] + 1
+  const goesOn = (a, b, level) => {
+    if (!a.core.length || !b.core.length) return a.core.length ? a : b
+    if (Math.min(a.top, b.top) - level <= GROWN) return a.top > b.top ? a : b
+    const wide = thick(a) / thick(b)
+    const long = (far[a.end] - level + 1) / (far[b.end] - level + 1)
+    if (wide < LESS || wide > 1 / LESS) return wide > 1 ? a : b
+    if (long < LESS || long > 1 / LESS) return long > 1 ? a : b
+    return grid.spot(a.end)[2] > grid.spot(b.end)[2] ? a : b
+  }
+  const up = new Int32Array(grid.count).fill(-1)
+  const root = (i) => {
+    while (up[i] !== i) i = up[i] = up[up[i]]
+    return i
+  }
+  const parts = new Map()
+  const aside = new Set()
+  for (const i of cells) {
+    up[i] = i
+    parts.set(i, { top: far[i], end: i, cells: [i], core: counts(i) ? [i] : [] })
+    for (const way of around) {
+      if (up[i + way] < 0) continue
+      const [one, two] = [root(i), root(i + way)]
+      if (one === two) continue
+      const [own, part] = [parts.get(one), parts.get(two)]
+      const main = own.cells.length === 1 && part.core.length ? part : goesOn(own, part, far[i])
+      const less = main === part ? own : part
+      // What stands out less than that is only how the skin runs.
+      if (less.top - far[i] > GROWN) for (const cell of less.cells) aside.add(cell)
+      const [large, small] = own.cells.length > part.cells.length ? [own, part] : [part, own]
+      for (const cell of small.cells) large.cells.push(cell)
+      for (const cell of small.core) large.core.push(cell)
+      parts.delete(one)
+      up[one] = two
+      parts.set(two, { top: Math.max(own.top, part.top), end: main.end, cells: large.cells, core: large.core })
+    }
+  }
+  const [whole] = [...parts.values()].filter(({ core }) => core.length).sort((a, b) => b.cells.length - a.cells.length)
+  return whole && far[whole.end] > GROWN ? { end: whole.end, long: far[whole.end] * grid.cell, aside } : null
+}
+const LESS = 0.4 // a part that is so much thinner or shorter than another is none of the way
+const GROWN = 3 // cells
+
+// neckIn finds the joints of a neck on the line from the end of a head to the trunk, which is as thick as round about its
+// place at chest: { neck, skull, end }. The head sits on the neck over where that is thinnest, or goes into the trunk as a bull's
+// does; and it sits so high that the way from there to its end goes through the midst of it, and not under its chin.
+function neckIn({ grid }, line, chest, round) {
+  const all = line.at(-1).far
+  // Where the line comes into the trunk.
+  const into = (part) => line.find((one) => distance(one.at, chest) < round * part)?.far ?? all
+  // From the trunk outwards it grows thinner up to the neck, and thicker again to the skull.
+  let [thin, wide] = [null, null]
+  for (const one of line.slice(0, line.findLastIndex((at) => at.wide === Math.max(...line.map((it) => it.wide))) + 1).reverse()) {
+    if (one.far < all * 0.2) break
+    if (!wide && (!thin || one.wide < thin.wide)) thin = one
+    else if (one.wide > (wide?.wide ?? thin.wide * 1.07)) wide = one
+  }
+  const low = wide ? line.find((one) => one.far > wide.far && one.wide < thin.wide + (wide.wide - thin.wide) * 0.5).far : Math.min(into(1), all * 0.75)
+  const end = along(line, grid.cell * 3)
+  // How much of the way from there to the end is not in it, or closer under its skin than a good part of how thick it is.
+  const outside = (far) => {
+    const from = along(line, far)
+    return Array.from({ length: 24 }, (_, i) => (i + 0.5) / 24).filter((part) => {
+      const [x, y, z] = mix(from, end, part)
+      const { wide: thick } = line.find((one) => one.far >= far * (1 - part)) ?? line.at(-1)
+      return ![-0.35, 0, 0.35].every((n) => grid.full[grid.cellAt([x, y + n * thick, z])])
+    }).length
+  }
+  let [at, least] = [low, Infinity]
+  for (let far = low; far >= Math.max(all * 0.3, wide ? wide.far - wide.wide * 0.8 : all * 0.4) && least; far -= grid.cell) {
+    const out = outside(far)
+    if (out < least) [at, least] = [far, out]
+  }
+  // Even a short neck is some way long.
+  const base = clamp(Math.max(into(1), at + all * 0.12), at, all)
+  return { skull: along(line, at), neck: along(line, base), end }
+}
+
 // flip mirrors a place across the middle of a body.
 const flip = ([x, y, z], middle) => [2 * middle - x, y, z]
 
@@ -236,7 +335,7 @@ function upright(form) {
   const middleX = (form.box.min[0] + form.box.max[0]) / 2
   const left = feet.filter(({ at }) => at[0] > middleX + grid.cell)
   const right = feet.filter(({ at }) => at[0] < middleX - grid.cell)
-  const level = left.length && right.length ? joinedAt(form, left[0].cells[0], right[0].cells[0]) : null
+  const level = left.length && right.length ? joinedAt(form, left[0].cells[0], [right[0].cells[0]]) : null
   const crotch = level === null ? form.at(0.46) : grid.height(level)
   let middle = middleX
   let holds = () => false
@@ -378,9 +477,18 @@ const nearest = ({ grid, cells }, place) => cells.reduce((a, b) => (distance(gri
 function tailOf(form, root, within, thick) {
   const { grid } = form
   const tail = limbOf(form, [nearest(form, root)], (i) => within(grid.spot(i), i), form.high * 0.12, { thick, middle: root })
-  if (!tail) return {}
+  // A rump is round: a tail is longer than it is thick.
+  if (!tail || tail.long < wideOf(tail.line) * 2) return {}
   const count = clamp(Math.round(tail.long / Math.max(form.high * 0.09, tail.line[2].wide * 2)), 2, 8)
   return { ...Object.fromEntries(Array.from({ length: count }, (_, i) => [`Tail ${i + 1}`, along(tail.line, tail.long * (1 - i / count))])), 'Tail end': tail.end }
+}
+
+// acrossAt is how many cells a body is wide from left to right through one of them.
+function acrossAt({ full }, i) {
+  let [from, to] = [i, i]
+  while (full[from - 1]) from--
+  while (full[to + 1]) to++
+  return to - from + 1
 }
 
 // beast finds the joints of an animal on four legs.
@@ -396,7 +504,9 @@ function beast(form) {
   const [front, hind] = [{}, {}]
   const legs = []
   if (pairs) {
-    const levels = pairs.map(([a, b]) => joinedAt(form, a.cells[0], b.cells[0]) ?? grid.level(belly))
+    // A front leg may meet a hind one over the belly before it meets the other front one.
+    const starts = feet.map(({ cells }) => cells[0])
+    const levels = pairs.map((pair) => Math.min(...pair.map(({ cells: [own] }) => joinedAt(form, own, starts.filter((one) => one !== own)) ?? grid.level(belly))))
     belly = grid.height(Math.max(...levels))
     pairs.forEach((pair, end) => {
       pair.forEach((foot, n) => {
@@ -437,36 +547,35 @@ function beast(form) {
       return Math.abs(at[2] - z) < grid.cell && Math.abs(at[0] - middle) < grid.cell * 1.5 && at[1] > belly - grid.cell
     })
     if (!cells.length) return { at: [middle, belly, z], thick: form.high * 0.1 }
-    const ys = cells.map((i) => grid.spot(i)[1])
+    // Spikes and a mane on the back are thin: they are none of it.
+    const wide = cells.map((i) => acrossAt(grid, i))
+    const least = Math.max(...wide) * 0.35
+    const ys = cells.filter((_, n) => wide[n] > least).map((i) => grid.spot(i)[1])
     const low = Math.min(...ys)
     // Not up into a neck that stands over it.
     const top = Math.min(Math.max(...ys), low + (form.box.max[2] - form.box.min[2]) * 0.3)
     return { at: [middle, low + (top - low) * 0.62, z], thick: (top - low) / 2 }
   }
-  const [{ at: chest, thick: deep }, { at: hips, thick }] = [trunkAt(front.at[2]), trunkAt(hind.at[2])]
+  const [{ at: chest }, { at: hips, thick }] = [trunkAt(front.at[2]), trunkAt(hind.at[2])]
+  const { thick: round } = trunkAt((chest[2] + hips[2]) / 2)
   Object.assign(places, { Hips: hips, Spine: trunkAt(hips[2] + (chest[2] - hips[2]) * 0.36).at, Chest: trunkAt(hips[2] + (chest[2] - hips[2]) * 0.72).at })
   const free = (i) => !legs.some((leg) => leg.holds(i))
-  const head = limbOf(form, [nearest(form, chest)], (i) => {
-    const at = grid.spot(i)
-    return free(i) && at[2] > chest[2] && at[1] > belly
-  }, form.high * 0.08, { thick: deep * 1.15, middle: chest })
-  if (head) {
-    const { line, long, end } = head
-    const tip = [middle, end[1], end[2]]
-    const neck = along(line, long)
-    // The head is what is thicker at the end of the neck, up to where that is thinnest behind it; else its last third.
-    let [most, valley] = [0, null]
-    for (const one of line.slice(2)) {
-      most = Math.max(most, one.wide)
-      if (one.far > long * 0.2 && one.far < long * 0.85 && one.wide < most * 0.93 && (!valley || one.wide / most < valley.wide)) valley = { at: one.at, wide: one.wide / most }
-    }
-    const skull = valley?.at ?? along(line, long * 0.4)
-    Object.assign(places, { Neck: [middle, neck[1], neck[2]], Head: [middle, skull[1], skull[2]], 'Head end': tip })
+  const inFront = (i) => free(i) && grid.spot(i)[2] > chest[2] - grid.cell
+  const head = headward(form, nearest(form, chest), inFront, middle)
+  if (head && head.long > form.high * 0.08) {
+    const line = lineOf(grid, head.end, (i) => free(i) && !head.aside.has(i), head.long / grid.cell + 1)
+    const { neck, skull, end } = neckIn(form, line, chest, round * 1.1)
+    for (const [name, [, y, z]] of [['Neck', neck], ['Head', skull], ['Head end', end]]) places[name] = [middle, y, z]
   } else {
     notes.push('No head was found that stands out: say joints for "Neck" and "Head".')
     Object.assign(places, { Neck: [middle, chest[1], chest[2] + form.high * 0.1], Head: [middle, form.at(0.8), chest[2] + form.high * 0.2], 'Head end': [middle, form.at(0.8), form.box.max[2]] })
   }
-  Object.assign(places, tailOf(form, hips, (at, i) => free(i) && at[2] < hind.at[2] - grid.cell * 2, thick * 1.1))
+  // A haunch stands out as well, but not in the middle: a short tail does not reach so far to the side.
+  const behind = (at, i) => free(i) && at[2] < hind.at[2] - grid.cell * 2
+  const aside = Math.abs(hind.at[0] - middle) * 0.6
+  let tail = tailOf(form, hips, behind, thick * 1.1)
+  if (tail['Tail end'] && Math.abs(tail['Tail end'][0] - middle) > aside && distance(tail['Tail 1'], tail['Tail end']) < form.high * 0.35) tail = tailOf(form, hips, (at, i) => behind(at, i) && Math.abs(at[0] - middle) < aside, thick * 1.1)
+  Object.assign(places, tail)
   for (const name of Object.keys(places)) if (name.startsWith('Tail')) places[name] = [Math.abs(places[name][0] - middle) < form.high * 0.05 ? middle : places[name][0], ...places[name].slice(1)]
   return places
 }

@@ -145,7 +145,7 @@ describe('motion and animate', () => {
   it('refuse what does not fit', async () => {
     const { call } = man((of) => void of.objects.push({ name: 'Box', shape: 'box' }))
     for (const [tool, input, wrong] of [
-      ['motion', { objects: ['Box'], kind: 'walk' }, /Box has no skeleton.*rig/],
+      ['motion', { objects: ['Box'], kind: 'walk' }, /Box has no skeleton.*There is the skeleton Hips, which Body goes along with: name that.*rig/],
       ['motion', { objects: ['Body'], kind: 'walk', axis: 'x' }, /takes no axis/],
       ['motion', { objects: ['Box'], kind: 'spin', speed: 2 }, /takes no speed/],
       ['motion', { objects: ['Body'], kind: 'flap' }, /wings/],

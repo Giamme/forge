@@ -358,12 +358,13 @@ export function atRest(object, field) {
   return own ?? trackOf(field).of
 }
 
-// withRest are the fields that an object is given for that to be another value.
+// withRest are the fields that an object is given for that to be another value. What no track moves, such as its height, is
+// a value like any other.
 export function withRest(object, field, value) {
-  if (TRACKS[field]) return { [field]: value }
   const form = formOf(field)
   if (form) return { forms: { ...object.forms, [form]: { ...object.forms?.[form], value } } }
-  return { [field]: { ...object[field], weight: value } }
+  if (Object.hasOwn(WEIGHTS, field)) return { [field]: { ...object[field], weight: value } }
+  return { [field]: value }
 }
 
 // tracksIn are the fields that some tracks have, in the order in which they are told.
