@@ -19,7 +19,6 @@ import { useDesktop } from '@/lib/desktop'
 import { aboutProject, aboutRun, aboutTask } from '@/lib/extension-pieces'
 import { manageAddress, useExtensions, type Extension } from '@/lib/extensions'
 import { extensionsOff, start } from '@/lib/extensions-off'
-
 import { newForge, useForgeUpdate, type ForgeUpdate } from '@/lib/forge-update'
 import { useHarnesses } from '@/lib/harnesses'
 import { useLaunchDir, useLaunchHarness, useLaunchModels } from '@/lib/launch'

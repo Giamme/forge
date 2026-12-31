@@ -4276,7 +4276,6 @@ def _review_screens(reader, folder):
                 after=sides['after'], before=sides['before'], references=refs, missing_references=missing)
 
 
-# Which of several repositories' captures speaks for all of them.
 # Whose word stands for several repositories': of a review one that saw something, of a set of pictures one that did not come.
 _SPEAKS_FIRST = ('running', 'ok', 'failed', 'timeout', 'unseen', 'same')
 _FAILS_FIRST = ('running', 'failed', 'timeout', 'ok')

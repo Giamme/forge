@@ -629,7 +629,6 @@ function onServer({ remote, repos }: RunLanding): string | null | undefined {
   return remote && repos ? branchesIn(repos.map(({ name, has, branch, remote }) => ({ name, branch: has ? branch : remote?.branch }))) : remote?.branch
 }
 
-
 // heldBy says what keeps forge from taking a run in: no repository, no branch, changes that are not committed.
 export function heldBy(landing: RunLanding | null | undefined): string | null {
   if (!landing) return null

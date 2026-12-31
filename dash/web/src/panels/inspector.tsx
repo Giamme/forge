@@ -24,7 +24,6 @@ import {
   ExecutionDetail,
   filesText,
   FinalReviewDetail,
-
   TaskChecks,
   TaskDetail,
   type DecompositionNode,
