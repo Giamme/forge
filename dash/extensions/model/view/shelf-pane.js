@@ -18,11 +18,12 @@ const PLACES = { project: 'On the project’s shelf', mine: 'On my own shelf' }
 const MANY = 24 // things from which on there is a field to look for one
 
 export class ShelfPane {
-  // ball(look, size) draws a material.
-  constructor(studio, el, ball) {
+  // ball(look, size) draws a material, and mask(thing) answers the address of a picture of one, or null until it is there.
+  constructor(studio, el, ball, mask) {
     this.studio = studio
     this.el = el
     this.ball = ball
+    this.maskShot = mask
     this.kind = 'materials'
     this.find = ''
   }
@@ -70,11 +71,11 @@ export class ShelfPane {
 
   entry(entry, { on = this.isOn(entry), quiet = false } = {}) {
     const { studio } = this
-    const { name, about, kind, look } = entry
-    const tip = [quiet ? `${name}: on nothing` : about].filter(Boolean).join('')
+    const { name, about, kind, look, wrong } = entry
+    const tip = wrong ? `${name}: ${wrong}` : quiet ? `${name}: on nothing` : about
     return html`<button type="button" class="look" aria-pressed=${on} ?data-quiet=${quiet} draggable=${!studio.readOnly} data-tip=${tip || nothing}
       @dragstart=${(event) => dragged.begin(event, entry)} @dragend=${() => dragged.end()} @click=${() => studio.attempt(() => studio.stock.use(entry))}
-      @contextmenu=${(event) => (event.preventDefault(), studio.bridge.menu({ x: event.clientX, y: event.clientY }, this.menuOf(entry)))}>${kind === 'materials' && look ? this.ball(look, 44) : this.shot(entry)}<span>${name}</span></button>`
+      @contextmenu=${(event) => (event.preventDefault(), studio.bridge.menu({ x: event.clientX, y: event.clientY }, this.menuOf(entry)))}>${wrong ? html`<i class="shelf-shot"><fd-icon name="triangle-alert" size="18"></fd-icon></i>` : kind === 'materials' && look ? this.ball(look, 44) : this.shot(entry)}<span>${name}</span></button>`
   }
 
   // isOn says of a tip and of a stencil that the brush has it.
@@ -85,7 +86,7 @@ export class ShelfPane {
   }
 
   shot(entry) {
-    const src = this.studio.stock.picture(entry)
+    const src = entry.kind === 'masks' ? this.maskShot(this.studio.stock.maskOf(entry)) : null
     return src ? html`<img class="shelf-shot" src=${src} width="44" height="44" alt="" draggable="false" />` : html`<i class="shelf-shot"><fd-icon name=${KINDS[entry.kind].icon} size="18"></fd-icon></i>`
   }
 
@@ -106,8 +107,17 @@ export class ShelfPane {
     }[entry.kind]
     return [
       ...uses,
-      ...(entry.place === 'model' ? [{ title: 'Save to the shelf…', icon: 'save', run: run(() => stock.save('materials', { ...entry.look }, entry.name)) }] : []),
+      ...(entry.place === 'model' ? [null, ...this.saves('materials', () => stock.asMaterial(entry.name, entry.look))] : []),
       ...(kept ? [null, { title: entry.place === 'mine' ? 'Put it on the project’s shelf' : 'Put it on my own shelf', icon: 'copy', run: run(() => stock.copy(entry)) }, { title: 'Take it off the shelf', icon: 'trash', danger: true, run: run(() => stock.remove(entry)) }] : []),
+    ]
+  }
+
+  // saves are the two shelves that something can go on. of() says what.
+  saves(kind, of) {
+    const { studio } = this
+    return [
+      { title: 'Save to the project’s shelf…', icon: 'save', run: () => studio.attempt(() => studio.stock.save(kind, 'project', of())) },
+      { title: 'Save to my own shelf…', icon: 'save', run: () => studio.attempt(() => studio.stock.save(kind, 'mine', of())) },
     ]
   }
 
@@ -118,9 +128,11 @@ export class ShelfPane {
     const { one } = KINDS[kind]
     const asks = { materials: 'Make a smart material: ', masks: texturing.layer ? `Make a mask for the layer ${texturing.told.name}: ` : 'Make a smart mask for the shelf: ', tips: 'Make a brush tip for the shelf: ', stencils: 'Make a stencil for the shelf: ' }
     const can = stock.keeps(kind)
+    const { did } = stock
     return html`<div class="shelf-foot">
+      ${did ? html`<p class="fd-caption shelf-did" role="status"><span>${did.said}</span><button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => studio.attempt(did.back)}>Undo</button></p>` : nothing}
       <button type="button" class="fd-key" data-size="small" @click=${() => studio.ask(asks[kind])}><fd-icon name="sparkles" size="13"></fd-icon>Ask for a ${one}…</button>
-      <button type="button" class="fd-key" data-size="small" data-variant="ghost" ?disabled=${!can} data-tip=${can ? `Save ${can.title} to the shelf` : `Pick what you want to save as a ${one}`} @click=${() => studio.attempt(() => can.run())}><fd-icon name="save" size="13"></fd-icon>Save to the shelf</button>
+      <button type="button" class="fd-key" data-size="small" data-variant="ghost" ?disabled=${!can} data-tip=${can ? `Save ${can.title} to the shelf` : `Pick what you want to save as a ${one}`} aria-haspopup="menu" @click=${({ currentTarget }) => studio.bridge.menu(currentTarget, this.saves(kind, () => stock.keeps(kind)))}><fd-icon name="save" size="13"></fd-icon>Save to the shelf</button>
     </div>`
   }
 }

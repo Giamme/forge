@@ -1939,6 +1939,14 @@ dialog h2 {
 .shelf-none {
   padding: 16px 12px;
 }
+.shelf-did {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+}
 .shelf-foot {
   display: flex;
   flex-wrap: wrap;

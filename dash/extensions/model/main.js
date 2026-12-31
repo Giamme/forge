@@ -96,7 +96,7 @@ const inspector = new Inspector(studio, $('right'), balls, {
   rename: (name) => called(studio.doc.folder, name),
 })
 studio.stock = new Stock(studio) // what lies on the shelf
-const materials = new ShelfPane(studio, $('materials'), (look, size) => inspector.looks.ball(look, size))
+const materials = new ShelfPane(studio, $('materials'), (look, size) => inspector.looks.ball(look, size), balls.mask)
 const timeline = new Timeline(studio, $('time'))
 stage.ontime = timeline.tick
 // What is told about an AI's work stands over the timeline, however high that is.
@@ -509,7 +509,10 @@ shows(forge, hello, {
 })
 forge.on('chat.changed', ({ chat, running, project }) => chat === CHAT && project === studio.project?.root && answers(running))
 cameLast(forge, hello, (last) => studio.here(last), 'picked')
-forge.on('store.changed', ({ key }) => key === 'steps' && studio.loaded && studio.steps.load().then(() => studio.draw(), () => {}))
+forge.on('store.changed', ({ key }) => {
+  if (key === 'steps' && studio.loaded) studio.steps.load().then(() => studio.draw(), () => {})
+  if (key.startsWith('shelf/')) studio.attempt(() => studio.stock.load())
+})
 studio.draw()
 await studio.attempt(async () => begin(await forge.project.get(), hello.context, hello.from))
 Object.assign(window, { model: { studio, stage, thumbs } }) // for the pass that drives the app in a browser

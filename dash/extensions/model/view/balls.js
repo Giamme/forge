@@ -6,12 +6,15 @@ import { EMPTY } from '../doc/scene.js'
 import { SHAPES } from '../geo/shapes.js'
 import { Builder } from '../geo/build.js'
 import { Coats } from '../paint/coats.js'
+import { readLayer } from '../paint/fields.js'
 import { Eye, fitting } from './eye.js'
 import { idle } from './soon.js'
 import { World } from './world.js'
 
 const BALL = 0.25 // m that it is thick
 const SIZE = 88 // px of one, for a dense screen
+const STEP = { shape: 'extrude', path: 'M-0.25 -0.25H0.25V0H0V0.25H-0.25Z', depth: 0.4, bevel: 0.06 } // what a mask is shown on
+const BUMPS = { kind: 'noise', color: '#23272c', color2: '#23272c', scale: 0.12, height: 0.02 } // for one that goes by the relief
 const SHOWN = 250 // ms after which those that are there show, while others are still drawn
 
 export class Balls {
@@ -43,6 +46,9 @@ export class Balls {
 
   // shape is the picture of a shape as it is when it is new.
   shape = (kind, more = {}) => this.want(`shape ${kind} ${JSON.stringify(more)} ${this.stage.painter?.colours.back}`, () => ({ objects: [{ name: 'It', shape: kind, ...more }], materials: {} }), { clay: true })
+
+  // mask is where a mask lets a layer show, light on dark, on a small body with edges, a hollow and a top.
+  mask = (thing) => this.want(`mask ${JSON.stringify(thing)}`, () => ({ objects: [{ name: `Mask ${JSON.stringify(thing)}`, ...STEP, material: 'it' }], materials: { it: { color: '#23272c', roughness: 0.8, size: 256, layers: [...(JSON.stringify(thing).includes('"relief"') ? [BUMPS] : []), { kind: 'fill', color: '#f4f1ea', mask: thing }].map((layer) => readLayer(layer)) } } }), { late: true })
 
   want(key, scene, { clay = false, on, late = false } = {}) {
     const one = this.known.get(key)

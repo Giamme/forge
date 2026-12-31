@@ -1,64 +1,105 @@
-// stock.js: what lies on the shelf, for the pane that shows it (shelf-pane.js), and what happens when somebody takes some of it:
-// a press, or a drop on a body, on a layer or between two of them. An entry is { kind, place, group, name, about, tags, look }
-// for a material, with thing in place of look for a mask, a tip and a stencil; place is ready, project, mine, or model for the
-// materials of the open one.
+// stock.js: what lies on the shelf, for the pane that shows it (shelf-pane.js), and what happens when somebody takes some of
+// it: a press, or a drop on a body, on a layer or between two of them. An entry is { kind, place, group, name, about, tags }
+// with `one`, the thing as paint/shelf.js has it; that of a material has `look` as well, and a mask by a plain rule has only
+// `thing`. place is project, mine, ready, or model for the materials of the open one.
+import { alike } from '../doc/fields.js'
 import { paint } from '../doc/edit.js'
-import { GROUPS, READY } from '../doc/looks.js'
+import { GROUPS, MATERIAL, READY } from '../doc/looks.js'
+import { FOLDER } from '../doc/steps.js'
+import { SHELF } from '../doc/library.js'
 import { freshName } from '../doc/scene.js'
 import { MASKS } from '../paint/masks.js'
+import { LAYERS } from '../paint/patterns.js'
+import { SmartShelf, layerFrom, maskFrom, materialFrom } from '../paint/shelf.js'
+import { followed } from '../paint/smart.js'
 import { adopt, give } from './about-look.js'
 
-const RULES = Object.entries(MASKS).filter(([by, { fields }]) => by !== 'group' && by !== 'strokes' && !Object.values(fields).some((field) => field.needed))
-const READY_ONES = {
-  materials: Object.entries(GROUPS).flatMap(([group, names]) => names.map((name) => ({ kind: 'materials', place: 'ready', group, name, look: READY[name] }))),
-  masks: RULES.map(([by, { label, about }]) => ({ kind: 'masks', place: 'ready', group: 'By a rule', name: label, about, thing: { by } })),
-  tips: [],
-  stencils: [],
-}
+const RULES = Object.entries(MASKS).filter(([by, { fields }]) => by !== 'group' && !Object.values(fields).some((field) => field.needed))
+const BY_RULE = RULES.map(([by, { label, about }]) => ({ kind: 'masks', place: 'ready', group: 'By a rule', name: label, about, thing: { by } }))
+const GROUP_OF = new Map(Object.entries(GROUPS).flatMap(([group, names]) => names.map((name) => [name, group])))
+const PLAIN = Object.entries(GROUPS).flatMap(([group, names]) => names.map((name) => ({ kind: 'materials', place: 'ready', group, name, look: READY[name], one: { kind: 'material', name, thing: READY[name] } })))
+const KIND = { materials: 'material', masks: 'mask' }
+const HOLDS = { project: 'the project’s shelf', mine: 'your own shelf' }
 
 export class Stock {
   constructor(studio) {
     this.studio = studio
+    this.smart = new SmartShelf()
+    this.did = null // what was done to the shelf last, which can be taken back: { said, back }
   }
 
   get works() {
     return this.studio.texturing
   }
 
-  list(kind) {
-    return READY_ONES[kind]
+  // open has the shelf be that of a project. What is wrong with it is said once, and the ready ones are there anyway.
+  open(bridge, steps) {
+    this.smart = new SmartShelf(bridge, steps)
+    this.did = null
+    return this.load()
   }
 
-  picture() {
-    return null
+  async load() {
+    const { smart, studio } = this
+    if (!smart.bridge) return
+    await smart.load()
+    if (smart === this.smart) studio.draw('panes')
+  }
+
+  // heard is told which files of the project are others now.
+  heard(paths) {
+    if (!paths.length || paths.some((path) => path.startsWith(`${FOLDER}/${SHELF}`) || path === FOLDER)) return this.load()
+  }
+
+  // list has all of a kind, the project's first, then a person's own, then the ready ones.
+  list(kind) {
+    const all = this.smart.list(KIND[kind] ?? kind).map((one) => ({ kind, id: one.id, place: one.place, name: one.name, about: one.about, tags: one.tags, wrong: one.wrong, one, group: GROUP_OF.get(one.name) ?? 'Smart', ...(kind === 'materials' && one.thing ? { look: one.thing } : {}) }))
+    if (kind === 'masks') return [...all, ...BY_RULE]
+    if (kind !== 'materials') return all
+    // The ready ones with layers are among those of Model's shelf; the plain ones are not.
+    const smart = new Set(all.filter(({ place }) => place === 'ready').map(({ name }) => name))
+    return [...all.filter(({ place, name }) => place !== 'ready' || !GROUP_OF.has(name)), ...PLAIN.map((one) => (smart.has(one.name) ? all.find(({ place, name }) => place === 'ready' && name === one.name) : one))]
   }
 
   // ---- taking some of it
 
-  // use gives one to what is picked: a material to the bodies, a mask to the layer, a tip or a stencil to the brush, which
-  // lets go of it again when it has it.
+  // use gives one to what is picked: a material to the bodies, and where none is picked to the model; a mask to the layer.
   use(entry) {
     const { studio, works } = this
-    const { kind, place, name, thing } = entry
+    const { kind, place, name } = entry
+    this.sound(entry)
     if (kind === 'materials') {
       if (studio.picked.length) return this.give(entry, studio.picked)
-      if (place !== 'model') return adopt(studio, place === 'ready' ? name : entry)
+      if (place !== 'model') return adopt(studio, this.valueOf(entry))
       studio.look = studio.look === name ? null : name
       return studio.draw()
     }
-    if (kind === 'masks') {
-      if (!works.layer) throw new Error('Pick the layer first that the mask is for')
-      return works.addMask(works.one, thing, `Mask ${works.called}: ${name}`)
-    }
-    const field = kind === 'tips' ? 'tip' : 'stencil'
-    const has = studio.ways.set.paint[field]?.name === name
-    return studio.ways.change({ [field]: has ? null : { ...thing, name } })
+    if (!works.layer) throw new Error('Pick the layer first that the mask is for')
+    return works.addMask(works.one, this.maskOf(entry), `Mask ${works.called}: ${name}`)
   }
 
-  give({ place, name, look }, names) {
+  sound({ name, wrong }) {
+    if (wrong) throw new Error(`${name} on the shelf cannot be used: ${wrong}`)
+  }
+
+  maskOf = ({ thing, one }) => thing ?? maskFrom(one)
+
+  // valueOf is a material as the scene takes it: one that it has or that is ready by its name, one of the shelf written out,
+  // under a name that is free, unless the scene has the very same already.
+  valueOf({ place, name, one }) {
+    if (place === 'model' || !one.id) return name
+    const { materials } = this.studio.doc.scene
+    const look = materialFrom(one)
+    const same = Object.keys(materials).find((own) => alike(materials[own], look))
+    return same ?? { ...look, name: freshName(new Set(Object.keys(materials)), name) }
+  }
+
+  give(entry, names) {
     const { studio } = this
-    if (place === 'ready' || place === 'model') return give(studio, name, names)
-    return studio.edit(`${name} on ${studio.called(names)}`, (scene) => paint(scene, names, { ...look, name: freshName(new Set(Object.keys(scene.materials)), name) }))
+    this.sound(entry)
+    const value = this.valueOf(entry)
+    if (typeof value === 'string') return give(studio, value, names)
+    return studio.edit(`${entry.name} on ${studio.called(names)}`, (scene) => paint(scene, names, value))
   }
 
   // onBody is a drop on a body: what is picked with it gets the material as well.
@@ -72,10 +113,8 @@ export class Stock {
   // onRow is a drop on the tree of layers: { to, where } as the tree tells it.
   onRow(entry, { to, where }) {
     const { works } = this
-    if (entry.kind === 'masks') {
-      const place = works.placeOf(to)
-      return works.addMask(place, entry.thing, `Mask: ${entry.name}`)
-    }
+    this.sound(entry)
+    if (entry.kind === 'masks') return works.addMask(works.placeOf(to), this.maskOf(entry), `Mask: ${entry.name}`)
     const { look, path } = works.placeOf(to)
     // On the row of a material the other one takes its place; between layers it is a group of its own.
     if (look !== null && !path && where === 'into') return this.give(entry, [works.held.name])
@@ -83,19 +122,116 @@ export class Stock {
   }
 
   // layer puts a material on as a group of layers, over what lies beneath.
-  layer({ name, look }, goal) {
-    const { color, roughness, metalness, layers = [] } = look
-    const base = { kind: 'fill', name: 'Base', ...(color ? { color } : {}), ...(roughness === undefined ? {} : { roughness }), ...(metalness === undefined ? {} : { metalness }) }
-    const { works } = this
-    works.add([{ kind: 'group', name, layers: [base, ...layers] }], `${name} as layers`, goal)
+  layer(entry, goal) {
+    const { works, studio } = this
+    const { name, look, one } = entry
+    this.sound(entry)
+    const { layer, lost } = layerFrom(one ?? { kind: 'material', name, thing: look })
+    // Only what is on the shelf can be found there again.
+    const { from: _, ...rest } = layer
+    works.add([one?.id ? layer : rest], `${name} as layers`, goal)
     // It is one thing until somebody wants to look into it.
     works.folded.add(works.idOf(works.one))
+    if (lost.length) studio.say(`${name} is on as layers`, `Layers cannot say its ${lost.join(', ')}: give it as the material for that.`, 'amber')
   }
 
   // ---- keeping something
 
-  // keeps says what of what is picked could go on the shelf as one of a kind: { title, run }, or null.
-  keeps() {
-    return null
+  // keeps is what of what is picked could go on the shelf as one of a kind: { title, name, thing, less }, or null. less is
+  // what stays behind.
+  keeps(kind) {
+    const { works, studio } = this
+    if (kind === 'masks') {
+      if (!works.held || !works.layer) return null
+      const { own, byHand } = works.masksOf(works.one)
+      const mask = own.filter(loose)
+      if (!mask.length) return null
+      const whole = mask.length === 1 && mask[0].by === 'group' ? mask[0] : null
+      return { title: `the mask of ${works.called}`, name: whole?.name ?? `${works.called} mask`, thing: whole ? strip(whole) : mask, less: Boolean(byHand) || mask.length < own.length }
+    }
+    if (kind !== 'materials') return null
+    const { layer } = works.held ? works : {}
+    if (layer?.kind === 'group') return this.asMaterial(layer.name ?? 'Layers', layer.parameters ? { parameters: layer.parameters } : {}, layer.layers, 'the group ')
+    const { held } = works
+    if (!held) return studio.look && studio.scene?.materials[studio.look] ? this.asMaterial(studio.look, studio.scene.materials[studio.look]) : null
+    const { material, paint: own } = held.object
+    const look = studio.scene.materials[material]
+    if (!look && !own?.layers) return null
+    // What lies on this body above its material belongs to how it looks. Its material row alone gives the material alone.
+    const all = works.one && works.one.look !== null ? look?.layers : [...(look?.layers ?? []), ...(own?.layers ?? [])]
+    return this.asMaterial(material ?? held.name, look ?? {}, all ?? [])
   }
+
+  asMaterial(name, look, layers = look.layers ?? [], said = '') {
+    const { less, layers: kept } = loosened(layers)
+    const { from: _, layers: __, three: ___, name: ____, ...rest } = look
+    if (!kept.length && !Object.keys(rest).length) return null
+    // What turned a layer that stays behind goes with it.
+    return { title: `${said}${name}`, name, thing: followed({ ...rest, ...(kept.length ? { layers: kept } : {}) }, {}, MATERIAL), less }
+  }
+
+  // save asks for a name, and puts what is kept on one of the two shelves.
+  async save(kind, place, kept = this.keeps(kind)) {
+    const { ui } = this.studio.bridge
+    if (!kept) throw new Error('Pick first what you want to save')
+    const { value: name } = await ui.prompt({ title: `Save ${kept.title}`, text: `It goes on ${HOLDS[place]}.${kept.less ? ' What was painted or rubbed out by hand belongs to this body, and stays behind.' : ''}`, label: 'Name', value: kept.name, confirm: 'Save' })
+    if (name === null) return
+    return this.put(kind, { name, thing: kept.thing }, place)
+  }
+
+  // put writes one there. One that has its name already is only written over when somebody says so.
+  async put(kind, { name, about = '', tags = [], thing }, place) {
+    const { smart, studio } = this
+    const value = { name, about, tags, thing }
+    const there = smart.list(KIND[kind]).find((one) => one.place === place && one.name.toLowerCase() === name.trim().toLowerCase())
+    if (there) {
+      const { confirmed } = await studio.bridge.ui.confirm({ title: `Write over ${there.name}?`, text: `There is one of that name on ${HOLDS[place]}. Models that use it stay as they are.`, confirm: 'Write over it' })
+      if (!confirmed) return
+      if (!about) Object.assign(value, { about: there.about, tags: there.tags })
+    }
+    const { one, step } = await smart.save(KIND[kind], value, { place, replace: Boolean(there) })
+    this.tell(`${one.name} is on ${HOLDS[place]}`, place, step)
+  }
+
+  copy({ kind, place, one }) {
+    this.sound(one)
+    return this.put(kind, one, place === 'mine' ? 'project' : 'mine')
+  }
+
+  async remove({ id, place, name }) {
+    const { step } = await this.smart.remove(id)
+    this.tell(`${name} is off ${HOLDS[place]}`, place, step)
+  }
+
+  // tell has the pane say what was done, with a way back: the undo of the page is that of the open model.
+  tell(said, place, step) {
+    const { smart, studio } = this
+    const back = async () => {
+      if (place === 'mine') await smart.undo()
+      else await studio.steps.undo(({ id }) => id === step.id)
+      this.did = null
+      await this.load()
+    }
+    this.did = { said, back }
+    studio.draw('panes')
+  }
+}
+
+// loose says whether a mask could lie on any body.
+const loose = (mask) => (mask.by === 'group' ? mask.masks.every(loose) : Boolean(MASKS[mask.by]))
+const strip = ({ from: _, name: __, how: ___, ...rest }) => rest
+
+// loosened are layers without what has its place on one body alone: { layers, less }, less being whether some was left out.
+function loosened(layers) {
+  let less = false
+  const out = layers.flatMap((layer) => {
+    if (!LAYERS[layer.kind] || layer.select) return (less = true), []
+    const { mask, ...rest } = layer
+    const kept = [mask ?? []].flat().filter((one) => loose(one) || !(less = true))
+    const inner = layer.kind === 'group' ? loosened(layer.layers) : null
+    if (inner?.less) less = true
+    if (inner && !inner.layers.length) return []
+    return [{ ...rest, ...(inner ? { layers: inner.layers } : {}), ...(kept.length ? { mask: kept.length === 1 && !Array.isArray(mask) ? kept[0] : kept } : {}) }]
+  })
+  return { layers: out, less }
 }

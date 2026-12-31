@@ -142,6 +142,7 @@ export class Studio {
     if (this.project !== project) return
     Object.assign(this, { library, steps, loaded: true })
     this.draw()
+    this.attempt(() => this.stock?.open(own, steps)) // which nothing waits for
   }
 
   // openLook has the pane of materials show one of the scene's.
@@ -165,6 +166,7 @@ export class Studio {
     const { library } = this
     if (!library) return
     this.forget(paths)
+    this.attempt(() => this.stock?.heard(paths))
     const changed = await library.load()
     if (library !== this.library) return
     await (this.doc ? this.follow() : this.tab?.show())

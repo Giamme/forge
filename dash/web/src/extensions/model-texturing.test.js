@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { partOf } from '../../../extensions/model/view/flat.js'
 import { Inspector } from '../../../extensions/model/view/inspector.js'
+import { readThing } from '../../../extensions/model/paint/shelf.js'
 import { Stock } from '../../../extensions/model/view/stock.js'
 import { opened } from './model-hand-kit.js'
 
@@ -201,6 +202,31 @@ describe('what is taken off the shelf', () => {
     stock.onBody(find(stock, 'materials', 'brass'), 'Twin')
     expect(studio.doc.scene.objects.map(({ material }) => material)).toEqual(['steel', 'brass'])
     expect(() => stock.onBody(find(stock, 'masks', 'Edges'), 'Twin')).toThrow('Twin is not the body that is painted')
+  })
+})
+
+describe('what is put on the shelf', () => {
+  const smart = { kind: 'group', name: 'Dirt', parameters: { Much: { sets: 'Dust/opacity' }, Red: { sets: 'Marks/opacity' } }, layers: [{ ...FILL, name: 'Dust', opacity: 0.5, mask: [{ by: 'hollows' }, { by: 'strokes', strokes: [{ points: [[0, 0, 0.5]], radius: 0.1 }] }] }, { kind: 'strokes', name: 'Marks', color: '#ff0000', strokes: [{ points: [[0, 0, 0.5]], radius: 0.1 }] }] }
+
+  it('is a group as a material, without what has its place on this body and what turned that', async () => {
+    const { studio, pick } = await textured([smart])
+    const stock = new Stock(studio)
+    pick(null, [0])
+    const { name, thing, less } = stock.keeps('materials')
+    expect([name, less, Object.keys(thing.parameters)]).toEqual(['Dirt', true, ['Much']])
+    expect(thing.layers).toMatchObject([{ name: 'Dust', mask: [{ by: 'hollows' }] }])
+    expect(() => readThing('material', { name, thing })).not.toThrow()
+  })
+
+  it('is the whole look of a body where nothing is picked, or its material alone, and the mask of a layer', async () => {
+    const { studio, pick } = await textured([{ ...FILL, name: 'Dust', mask: { by: 'edges' } }], [{ ...FILL, name: 'Rust' }])
+    const stock = new Stock(studio)
+    const names = () => stock.keeps('materials').thing.layers.map(({ name }) => name)
+    expect([names(), stock.keeps('masks')]).toEqual([['Rust', 'Dust'], null])
+    pick('steel', [])
+    expect(names()).toEqual(['Rust'])
+    pick(null, [0])
+    expect(stock.keeps('masks')).toMatchObject({ name: 'Dust mask', thing: [{ by: 'edges' }], less: false })
   })
 })
 
