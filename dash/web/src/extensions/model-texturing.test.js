@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { partOf } from '../../../extensions/model/view/flat.js'
 import { Inspector } from '../../../extensions/model/view/inspector.js'
 import { html, render } from '../../../internal/extensions/kit/html.js'
+import { LayerTree } from '../../../extensions/model/view/layer-tree.js'
 import { fieldsOfLayer } from '../../../extensions/model/view/layers.js'
 import { readThing } from '../../../extensions/model/paint/shelf.js'
 import { Stock } from '../../../extensions/model/view/stock.js'
@@ -252,6 +253,42 @@ describe('what is taken off the shelf', () => {
     stock.onBody(find(stock, 'materials', 'brass'), 'Twin')
     expect(studio.doc.scene.objects.map(({ material }) => material)).toEqual(['steel', 'brass'])
     expect(() => stock.onBody(find(stock, 'masks', 'Edges'), 'Twin')).toThrow('Twin is not the body that is painted')
+  })
+})
+
+describe('a formula', () => {
+  it('begins with one that reads, says below it why another does not, and keeps what was typed', async () => {
+    const { studio, works, paint, pick } = await textured([FILL])
+    const tree = new LayerTree(studio, { ball: () => null })
+    await tree.add('formula', 'Formula')
+    expect(paint().layers[1]).toMatchObject({ kind: 'formula' })
+    const begun = paint().layers[1].formula
+    pick(null, [1])
+    const el = document.createElement('div')
+    const draw = () => render(html`${fieldsOfLayer(works.layer, { own: works.placeOf('paint/1'), of: 'f', studio, put: (layer) => works.write(null, 'Formula', (list) => ({ layers: list.with(1, layer), paths: [[1]] })) })}`, el)
+    const type = (words) => {
+      draw()
+      const area = el.querySelector('.formula textarea')
+      area.value = words
+      area.dispatchEvent(new Event('change'))
+      draw()
+      return area
+    }
+    expect([type('noise(x').value, el.querySelector('.formula .wrong').textContent]).toEqual(['noise(x', expect.stringContaining('does not read')])
+    expect(paint().layers[1].formula).toBe(begun)
+    type('wave(x * 4)')
+    expect([paint().layers[1].formula, el.querySelector('.formula .wrong')]).toEqual(['wave(x * 4)', null])
+  })
+
+  it('and any other layer that the menu offers can be put on as it is', async () => {
+    const { studio, paint } = await textured()
+    const tree = new LayerTree(studio, { ball: () => null })
+    const titles = (menu) => menu.flatMap((one) => (one?.items ? titles(one.items) : one ? [one.title] : []))
+    const all = titles(tree.menuToAdd())
+    expect(all).toEqual(expect.arrayContaining(['Formula', 'Blur', 'Sharpen', 'Adjust']))
+    expect(all.filter((title) => ['Clone', 'Smudge'].includes(title))).toEqual([])
+    for (const kind of ['blur', 'sharpen', 'adjust', 'dots']) await tree.add(kind, kind)
+    expect(paint().layers.map(({ kind }) => kind)).toEqual(['blur', 'sharpen', 'adjust', 'dots'])
   })
 })
 

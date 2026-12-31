@@ -11,6 +11,7 @@ import { choice, control, labelOf, number, row } from './fields.js'
 import { fieldsOfLayer, layerSays } from './layers.js'
 import { signFor } from './menu.js'
 import { listOf } from './texturing.js'
+import { needs } from './wide-fields.js'
 
 const TALL = 40 // px of a row
 const cap = (words) => words[0].toUpperCase() + words.slice(1)
@@ -150,14 +151,16 @@ export class LayerTree {
     const { studio, works } = this
     const kinds = (list) => list.map(([kind, { label }]) => ({ title: label ?? cap(kind), run: () => studio.attempt(() => this.add(kind, label ?? cap(kind))) }))
     const hand = [['strokes', 'brush'], ['decal', 'decal'], ['text', 'text']]
-    const patterns = Object.entries(PAINTS).filter(([kind]) => !['stroke', 'strokes', 'decal', 'text', 'group', 'adjust'].includes(kind))
+    const patterns = Object.entries(PAINTS).filter(([kind, { filter }]) => !filter && !['stroke', 'strokes', 'decal', 'text', 'group'].includes(kind))
+    // What changes all that lies beneath; clone and smudge are for a hand alone.
+    const filters = Object.entries(PAINTS).filter(([, { filter, fields }]) => filter && !fields.strokes?.needed)
     return [
       { title: 'Paint by hand', icon: signFor('paintbrush'), run: () => studio.attempt(() => (works.pick([]), studio.ways.change({ tool: 'brush' }))) },
       ...hand.slice(1).map(([kind, tool]) => ({ title: PAINTS[kind].label, icon: signFor(tool === 'text' ? 'type' : 'image'), run: () => studio.ways.change({ tool }) })),
       { title: 'A group', icon: signFor('folder'), run: () => studio.attempt(() => works.add([{ kind: 'group', layers: [] }], 'An empty group')) },
       null,
       { title: 'A pattern', items: kinds(patterns) },
-      ...(PAINTS.adjust ? kinds([['adjust', PAINTS.adjust]]) : []),
+      { title: 'Change what is beneath', items: kinds(filters) },
       null,
       { title: 'Ask for a material…', icon: 'sparkles', run: () => studio.ask('Make a smart material: ') },
     ]
@@ -165,7 +168,7 @@ export class LayerTree {
 
   async add(kind, title) {
     const { studio, works } = this
-    if (kind !== 'picture') return works.add([{ kind }], title)
+    if (kind !== 'picture') return works.add([{ kind, ...needs(PAINTS[kind].fields) }], title)
     await studio.findImages()
     if (!studio.images.length) throw new Error('There is no .png, .jpg or .webp in the project: drop one on the page first')
     return studio.bridge.menu({ x: innerWidth - 320, y: 200 }, studio.images.slice(0, 60).map((file) => ({ title: file, run: () => studio.attempt(() => works.add([{ kind, file }], 'A picture')) })))
@@ -182,7 +185,7 @@ export class LayerTree {
       { title: 'Paint it by hand: nothing shows yet', icon: signFor('brush-mask'), run: byHand(false) },
       { title: 'Rub out by hand: all of it shows', icon: signFor('eraser'), run: byHand(true) },
       null,
-      ...Object.entries(table).filter(([by, { fields }]) => !['strokes', 'stroke', 'group'].includes(by) && !Object.values(fields).some((field) => field.needed)).map(([by, { label }]) => ({ title: `By ${label.toLowerCase()}`, run: add({ by }, `Mask by ${label.toLowerCase()}`) })),
+      ...Object.entries(table).filter(([by, { fields }]) => !['strokes', 'stroke', 'group'].includes(by) && (by === 'pattern' || by === 'formula' || !Object.values(fields).some((field) => field.needed))).map(([by, { label, fields }]) => ({ title: `By ${label.toLowerCase()}`, run: add({ by, ...needs(fields) }, `Mask by ${label.toLowerCase()}`) })),
       null,
       { title: 'Ask for a mask…', icon: 'sparkles', run: () => studio.ask(`Make a mask for the layer ${titleOf(works.layer)}: `) },
     ]

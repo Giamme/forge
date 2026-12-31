@@ -1265,6 +1265,20 @@ textarea.words {
   display: flex;
   gap: 6px;
 }
+.formula textarea {
+  font: 12px / 18px var(--fd-font-mono);
+}
+.formula .wrong {
+  margin: 4px 0;
+  color: var(--fd-ink-strong);
+  font: 12px / 1.45 var(--fd-font-sans);
+  overflow-wrap: anywhere;
+}
+.formula ul {
+  margin: 4px 0;
+  padding-left: 16px;
+  font: 12px / 1.5 var(--fd-font-sans);
+}
 /* ---- an outline to draw on */
 .outline {
   display: block;

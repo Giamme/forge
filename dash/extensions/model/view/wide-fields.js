@@ -1,10 +1,11 @@
 // wide-fields.js: controls for the fields that hold more than a number or a word: which faces a change is about, a way, an
 // object, a list of things with fields of their own. fields.js has the others, and asks here for these.
-import { html, live, nothing } from '../~kit/html.js'
+import { html, live, nothing, typing } from '../~kit/html.js'
 import { alike, filled } from '../doc/fields.js'
 import { kindOf, walk } from '../doc/scene.js'
 import { WAYS } from '../geo/select.js'
 import { round } from '../geo/vec.js'
+import { SAYS } from '../paint/formula.js'
 import { Outline } from './outline.js'
 import { choice, control, labelOf, number, row, text, three } from './fields.js'
 
@@ -65,6 +66,7 @@ export const tidy = (fields, one) => Object.fromEntries(Object.entries(one).filt
 const less = (title, run) => html`<button type="button" class="fd-tool" aria-label=${title} data-tip=${title} @click=${run}><fd-icon name="x" size="12"></fd-icon></button>`
 const more = (title, run) => html`<button type="button" class="fd-key wide-key" data-size="small" @click=${run}><fd-icon name="plus" size="13"></fd-icon>${title}</button>`
 
+const CLOUDS = 'smooth(0.4, 0.6, noise(x*8, y*8, z*8))' // what a formula begins with
 const curves = new Map() // whose -> the curve that is drawn on
 const BLACK_TO_WHITE = [[0, '#000000'], [1, '#ffffff']] // prettier-ignore
 const opened = new Set() // the long lists that somebody wants to see all of
@@ -116,6 +118,8 @@ export function wide(field, { name, value, set, disabled, of, studio, adds }) {
       // What a hand has painted is no list to read: how many there are says enough.
       if (field.item.points && field.item.erase) return html`<p class="fd-caption with-key">${count(value?.length ?? 0, 'stroke')} by hand</p>`
       return items(value ?? [], { of: own, disabled, draw, label, fresh: () => ({}), titleOf: (one, i) => `${i + 1}`, set: (next, now) => set(nullable(next), now), page: (one, put, i) => lines(field.item, one, put, { of: `${own} ${i}`, disabled, studio }) })
+    case 'text':
+      return field.check ? formula(field, { value, set, disabled, label, own, draw }) : undefined
     case 'profile': {
       if (name !== 'curve') return undefined
       if (!value) return disabled ? undefined : more('Bend it', () => set([[0, 0], [0.25, 0.18], [0.75, 0.82], [1, 1]])) // prettier-ignore
@@ -145,7 +149,7 @@ const read = (words) => {
   }
 }
 // needs are the fields that have to be said, with something to begin with.
-const needs = (fields) => Object.fromEntries(Object.entries(fields).filter(([, field]) => field.needed).map(([key, { kind, by, table }]) => [key, { kinds: table && { [by]: Object.keys(table)[0] }, point: [0, 0, 0], points: [[0, 0, 0]], text: 'mask', select: { all: true } }[kind] ?? null]))
+export const needs = (fields) => Object.fromEntries(Object.entries(fields).filter(([, field]) => field.needed).map(([key, { kind, by, table, check }]) => [key, { kinds: table && { [by]: Object.keys(table)[0] }, point: [0, 0, 0], points: [[0, 0, 0]], text: check ? CLOUDS : 'mask', select: { all: true } }[kind] ?? null]))
 
 // items is a list of things with fields: each a line that opens, with a key that takes it away.
 function items(list, { of, disabled, draw, label, add, full = false, fresh, titleOf, set, page }) {
@@ -159,6 +163,26 @@ function items(list, { of, disabled, draw, label, add, full = false, fresh, titl
     }
     return html`<div class="item"><div class="step-head">${folder(titleOf(one, i), open, turn, summaryOf(one))}${disabled ? nothing : less(`Take ${label.toLowerCase()} ${i + 1} away`, () => set(list.toSpliced(i, 1)))}</div>${open ? page(one, (next, now) => set(list.with(i, next), now), i) : nothing}</div>`
   })}${cutOff(list, of, draw)}${disabled || full ? nothing : add ? html`<button type="button" class="fd-key wide-key" data-size="small" aria-haspopup="menu" @click=${add}><fd-icon name="plus" size="13"></fd-icon>Add</button>` : more('Add', () => set([...list, fresh()]))}</div>`
+}
+
+// formula is something written down that has to read: where it does not, why stands below it, and what was typed stays.
+const unread = new Map() // whose -> { words, why }
+function formula(field, { value, set, disabled, label, own, draw }) {
+  const wrong = unread.get(own)
+  const take = (event) => {
+    const words = event.target.value.trim()
+    try {
+      field.check(words)
+      unread.delete(own)
+      if (words !== value) return set(words)
+    } catch (error) {
+      unread.set(own, { words, why: error.message })
+    }
+    return draw()
+  }
+  return html`<div class="wide-field formula"><textarea class="words" rows="4" spellcheck="false" autocomplete="off" aria-label=${label} aria-invalid=${wrong ? 'true' : nothing} ?disabled=${disabled} .value=${typing(wrong?.words ?? value ?? '', own)} @change=${take} @keydown=${(event) => event.key === 'Enter' && (event.ctrlKey || event.metaKey) && (event.preventDefault(), event.target.blur())}></textarea>
+    ${wrong ? html`<p class="wrong" role="alert">${wrong.why[0].toUpperCase() + wrong.why.slice(1)}</p>` : nothing}
+    <details class="more"><summary>What it can say</summary><ul>${SAYS.map((one) => html`<li>${one}</li>`)}</ul></details></div>`
 }
 
 // ramp is colours from dark to light: a bar that shows them, and each with its place.
