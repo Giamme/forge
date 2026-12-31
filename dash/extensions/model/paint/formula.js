@@ -44,7 +44,7 @@ const CHANCES = new Map(Object.entries({
 
 const CONSTANTS = new Map([['pi', Math.PI], ['tau', Math.PI * 2]])
 // SPOT are the names for what is known of a spot, in the order of the list that a formula is asked with.
-const SPOT = ['x', 'y', 'z', 'bx', 'by', 'bz', 'nx', 'ny', 'nz', 'u', 'v', 'edge', 'hollow', 'light', 'relief', 'rough', 'metal', 'bright', 'a', 'b', 'c', 'd', 'seed']
+const SPOT = ['x', 'y', 'z', 'across', 'up', 'bx', 'by', 'bz', 'nx', 'ny', 'nz', 'u', 'v', 'edge', 'hollow', 'light', 'relief', 'rough', 'metal', 'bright', 'a', 'b', 'c', 'd', 'seed']
 const AT = new Map(SPOT.map((name, i) => [name, i]))
 // OUT are names that a formula of a layer may give besides what it comes to.
 const OUT = ['high', 'there', 'shade']
@@ -52,12 +52,13 @@ const OUT = ['high', 'there', 'shade']
 // SAYS is what a formula can say, for the guide and for whoever wrote one that does not read.
 export const SAYS = [
   'x, y, z: the place in units of scale; bx, by, bz: from 0 to 1 within the body; nx, ny, nz: which way it looks; u, v: on the flat texture',
+  'across, up: the place on whichever side of the body a spot looks to, in units of scale: for what lies flat, such as tiles, stitches, letters and stickers. Where one side ends and the next begins it breaks off; x, y, z run through',
   'edge: 1 on an edge; hollow: 1 deep in a hollow; light: how much comes to it; relief: how high what lies beneath stands; rough, metal, bright: what lies beneath, all from 0 to 1',
   'a, b, c, d: numbers of the layer or the mask itself, for sliders; seed; pi, tau',
   '+ - * / % ^, < <= > >= == !=, && || !, and test ? this : that',
-  `noise(x, y, z, 4), ridges(x, y, z, 4): soft clouds and sharp crests from 0 to 1, the last a plain number for how many finer ones lie over it; cell, dots, cracks(x, y, z): of cells as pebbles lie a number of its own, how far its middle is, how far its border; random(n, m)`,
+  `noise(x, y, z, 4), ridges(x, y, z, 4): soft clouds and sharp crests from 0 to 1, the last a plain number for how many finer ones lie over it; cell, dots, cracks(x, y, z): of cells as pebbles lie a number of its own, how far its middle is, how far its border; random(n, m, k) for whole numbers. The same place and seed give the same, also in another layer: add a number for another one, as noise(x + 9, y, z)`,
   `${[...FUNCTIONS.keys()].join(', ')}. smooth(from, to, n) goes softly from 0 to 1, step(from, n) at once, wave(n) and tri(n) go up and down once in 1`,
-  'names of your own, each before it is used, with ; or a new line after it: r = length(x, z); wave(r * 20)',
+  'names of your own, each before it is used, with ; or a new line after it: r = length(x, z); wave(r * 20). One that has a meaning, such as d or v, means yours from then on',
 ]
 
 // ---- reading
@@ -132,7 +133,8 @@ class Reader {
       }
       const { name, at } = this.now
       if (name && this.words[this.n + 1]?.sign === '=') {
-        if (AT.has(name) || CONSTANTS.has(name) || FUNCTIONS.has(name) || CHANCES.has(name)) this.fail(`${name} has a meaning already: take another name`)
+        // What is known of a spot may be called over: whoever writes d = … means that from then on.
+        if (FUNCTIONS.has(name) || CHANCES.has(name)) this.fail(`${name} is a function: take another name`)
         this.n += 2
         const part = this.either()
         if (!this.own.has(name)) this.own.set(name, this.own.size)
@@ -248,8 +250,8 @@ class Reader {
         if (!(value >= 1 && value <= 8)) this.fail(`the last of ${name}, how many finer ones lie over it, is a plain number from 1 to 8`, at)
         detail = Math.round(value)
       }
-      // Each has a seed of its own, by where in the formula it stands: two of them never look alike.
-      const at_ = does(this.seed + this.words.slice(0, this.n).filter((one) => one.name === name).length * 131)
+      // The same place gives the same, wherever it stands: so two layers can go by one pattern.
+      const at_ = does(this.seed)
       const go = h ? (s, o) => at_(f.run(s, o), g.run(s, o), h.run(s, o))(detail) : g ? (s, o) => at_(f.run(s, o), g.run(s, o))(detail) : (s, o) => at_(f.run(s, o))(detail)
       return { cost: spent + cost * (rounds ? detail : 1), run: go }
     }
@@ -313,10 +315,15 @@ export function spotted({ formula, scale, a, b, c, d, seed = 1 }, room) {
   // A square goes on into itself: near its far rims a formula runs into what it has before the near ones.
   const rim = tile * 0.15
   const ends = new Float64Array(4)
+  let [side, way] = [2, 1]
   const reckon = (x, y, z, out) => {
     spot[X] = x / scale
     spot[X + 1] = y / scale
     spot[X + 2] = z / scale
+    // As a pattern lies on a body from all six sides.
+    const [s, t] = side === 0 ? [-z * way, y] : side === 1 ? [x, -z * way] : [x * way, y]
+    spot[X + 3] = s / scale
+    spot[X + 4] = t / scale
     return at(spot, out)
   }
   return (i, bit, x, y, z, out = null) => {
@@ -326,6 +333,9 @@ export function spotted({ formula, scale, a, b, c, d, seed = 1 }, room) {
         spot[B + k] = (places[i * 3 + k] - box.min[k]) / long[k]
         spot[N + k] = looks[i * 3 + k]
       }
+      const [p, q, r] = [Math.abs(spot[N]), Math.abs(spot[N + 1]), Math.abs(spot[N + 2])]
+      side = p > q * 1.0001 && p > r * 1.0001 ? 0 : q > r * 1.0001 ? 1 : 2
+      way = spot[N + side] < 0 ? -1 : 1
       if (bend) spot[E] = Math.max(0, bend[n[i]])
       if (shade) {
         spot[E + 1] = Math.min(1, Math.max(0, -(bend?.[n[i]] ?? 0)) * 0.6 + (1 - shade[n[i]]) * 1.15)

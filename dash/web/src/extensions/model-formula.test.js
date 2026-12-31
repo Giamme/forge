@@ -9,7 +9,7 @@ import { formulaOf } from '../../../extensions/model/paint/formula.js'
 import { withParameter } from '../../../extensions/model/paint/smart.js'
 import { UNDER, bodyOf, painted, seenAt } from './model-paint-kit.js'
 
-const NAMES = ['x', 'y', 'z', 'bx', 'by', 'bz', 'nx', 'ny', 'nz', 'u', 'v', 'edge', 'hollow', 'light', 'relief', 'rough', 'metal', 'bright', 'a', 'b', 'c', 'd', 'seed']
+const NAMES = ['x', 'y', 'z', 'across', 'up', 'bx', 'by', 'bz', 'nx', 'ny', 'nz', 'u', 'v', 'edge', 'hollow', 'light', 'relief', 'rough', 'metal', 'bright', 'a', 'b', 'c', 'd', 'seed']
 const asked = (text, spot = {}, seed) => formulaOf(text, seed).at(Float64Array.from(NAMES, (name) => spot[name] ?? 0))
 const fails = (text) => {
   try {
@@ -35,6 +35,7 @@ describe('what a formula comes to', () => {
     ['x * 2 + y', 11, { x: 4, y: 3 }],
     ['r = length(x, z)\nr * 2', 10, { x: 3, z: 4 }],
     ['r = 1; r = r + 1; r', 2],
+    ['d = x * 2; x = d + 1; x + d', 9, { x: 2, d: 100 }],
     ['clamp(3) + clamp(-3, -2, 5) + min(4, 2, 3)', 1],
     ['smooth(0, 1, 0.5) + step(2, 3) + mix(10, 20, 0.5)', 16.5],
     ['fract(-0.25) + mod(-1, 4) + wave(0.5) + tri(0.25)', 5.25],
@@ -47,7 +48,7 @@ describe('what a formula comes to', () => {
     expect(asked(text, spot)).toBeCloseTo(value, 9)
   })
 
-  it('has chance that is the same each time, goes by the seed, and is another one where it stands again', () => {
+  it('has chance that goes by the place and the seed alone, so that two layers can go by the same', () => {
     const at = { x: 3.3, y: 1.7, z: 0.4 }
     for (const name of ['noise(x, y, z)', 'ridges(x, y)', 'cell(x, y, z)', 'dots(x)', 'cracks(x, y, z)', 'random(x, y)']) {
       const v = asked(name, at)
@@ -56,7 +57,9 @@ describe('what a formula comes to', () => {
       expect(v).toBeLessThanOrEqual(1.2)
     }
     expect(asked('noise(x, y, z)', at, 1)).not.toBe(asked('noise(x, y, z)', at, 2))
-    expect(asked('noise(x, y, z) - noise(x, y, z)', at)).not.toBe(0)
+    expect(asked('noise(x, y, z) - noise(x, y, z)', at)).toBe(0)
+    expect(asked('noise(x + 9, y, z) - noise(x, y, z)', at)).not.toBe(0)
+    expect(asked('random(5, 1) + random(1, 2, 7)')).toBe(asked('b = random(1, 2, 7); b + random(5, 1)'))
     expect(asked('n = noise(x, y, z); n - n', at)).toBe(0)
   })
 })
@@ -71,7 +74,7 @@ describe('what a formula cannot do', () => {
     expect(fails('r = 1')).toContain('what it comes to stands last')
     expect(fails('1; 2')).toContain('there is one thing that it comes to')
     expect(fails('2x')).toContain('an operator, a ; or a new line is missing there')
-    expect(fails('x = 1; x')).toContain('x has a meaning already')
+    expect(fails('noise = 1; noise')).toContain('noise is a function: take another name')
     expect(fails('noise * 2')).toContain('noise is a function: noise(…)')
     for (const text of ['', ' ', ';;', '(', ')', '1 +', '? 1 : 2', '1 ? 2', 'sin(', 'sin(,)', '= 1', 'a b']) expect(fails(text), text).toMatch(/^the formula does not read at /)
   })
@@ -142,6 +145,11 @@ describe('a layer and a mask of a formula', () => {
     const edges = painted(bodyOf('box'), [{ kind: 'fill', color: '#000000' }, { kind: 'fill', color: '#ffffff', mask: { by: 'formula', formula: 'edge > a', a: 0.3 } }])
     expect(seenAt(edges, 'colour', [0, 0, 0.5], F)[0]).toBe(0)
     expect(seenAt(edges, 'colour', [0.496, 0, 0.5], F)[0]).toBe(1)
+  })
+
+  it('has a place on the side of the body that a spot looks to, which reads from left to right on each', () => {
+    const at = (name, p, look) => seenAt(painted(bodyOf('box'), [{ kind: 'formula', formula: `${name} + 0.5`, color: '#ffffff', color2: '#000000' }]), 'colour', p, look)[0]
+    for (const [name, p, look] of [['across', [0.3, 0.1, 0.5], F], ['up', [0.1, 0.3, 0.5], F], ['across', [-0.3, 0.1, -0.5], [0, 0, -1]], ['across', [0.5, 0.1, -0.3], [1, 0, 0]], ['across', [-0.5, 0.1, 0.3], [-1, 0, 0]], ['across', [0.3, 0.5, 0.1], T], ['up', [0.1, 0.5, -0.3], T]]) expect(at(name, p, look), `${name} ${look}`).toBeCloseTo(0.8, 1)
   })
 
   it('goes on into itself on a square, whatever it says', () => {
