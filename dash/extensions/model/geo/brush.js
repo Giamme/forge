@@ -394,7 +394,7 @@ class Live {
   // hits are where a place of the brush meets the surface, on each side that it is mirrored to: { at, from, near, sign },
   // where from is the place before this one on that side, and near the point that is nearest.
   hits(place, r) {
-    const { state, signs } = this
+    const { signs } = this
     const out = []
     const before = this.met
     this.met = []
@@ -815,7 +815,8 @@ class Live {
       }
     })
     const list = [...part.keys()]
-    const smooth = faired(state, list, BENDS * r, SMOOTHEST, at)
+    const from = riding?.skin ?? at
+    const smooth = faired(state, list, BENDS * r, SMOOTHEST, from)
     const moved = []
     list.forEach((i, l) => {
       const f = part.get(i)
@@ -825,7 +826,14 @@ class Live {
       const now = (f - most[i]) / (1 - most[i] || 1)
       if (!most[i]) this.list.push(i)
       most[i] = f
-      for (let k = 0; k < 3; k++) at[i * 3 + k] += (smooth[l * 3 + k] - at[i * 3 + k]) * now
+      for (let k = 0; k < 3; k++) OUT[k] = smooth[l * 3 + k] - from[i * 3 + k]
+      if (riding) {
+        // Along itself it stays where it is: what rides on it would be drawn together.
+        const { turned } = riding
+        const out = OUT[0] * turned[i * 3] + OUT[1] * turned[i * 3 + 1] + OUT[2] * turned[i * 3 + 2]
+        for (let k = 0; k < 3; k++) OUT[k] = turned[i * 3 + k] * out
+      }
+      for (let k = 0; k < 3; k++) at[i * 3 + k] += OUT[k] * now
       moved.push(i)
     })
     if (!riding) {

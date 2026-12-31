@@ -331,7 +331,7 @@ export class Held {
     const { state } = this
     if (!state || this.stroke || size === this.shows) return
     const live = this.wear()
-    live.plain = size === null ? null : formOf(state, size).at
+    live.plain = size === null ? null : formOf(state, size).base
     this.shows = size
     live.follow({ points: Array.from({ length: state.count }, (_, i) => i), faces: null })
     this.flush()
@@ -378,7 +378,7 @@ export class Held {
     const live = this.wear()
     this.worked = worked
     this.stroke = stroke
-    if (live.plain && stroke.riding) live.plain = stroke.riding.now
+    if (live.plain && stroke.riding) live.plain = stroke.riding.skin
     const round = live.soften()
     if (round.length) live.follow({ points: round, faces: null })
   }
@@ -410,7 +410,7 @@ export class Held {
     if (stroke.anew) return this.drop()
     const list = worked ? live.round(stroke.list) : Array.from({ length: state.count }, (_, i) => i)
     cancel(stroke)
-    if (live.plain && stroke.riding) live.plain = stroke.riding.at
+    if (live.plain && stroke.riding) live.plain = stroke.riding.base
     state.worked = worked
     live.follow({ points: list, faces: null })
     this.flush()

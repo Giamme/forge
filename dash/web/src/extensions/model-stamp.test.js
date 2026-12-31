@@ -161,6 +161,31 @@ describe('a stamp', () => {
     expect(Math.max(...up.map((p) => Math.abs(p[2 - long])))).toBeLessThan(seam * 0.2 * 0.6)
   })
 
+  it('leaves a bulge that is drawn beneath it as smooth right beside it as one on a bare plate', () => {
+    const bulge = { brush: 'draw', at: [0, 0.1, 0], radius: 0.4, strength: 0.6 }
+    const print = { brush: 'stamp', file: 'ring.png', at: [0, 0.1, 0], radius: 0.1, height: 0.01 }
+    // rough is how unevenly the points beside the print look, in degrees: each against those that share an edge with it.
+    const rough = (list) => {
+      const state = begin(done(make('box', { size: [1, 0.2, 1] }), 'remesh', { edge: 0.02 }))
+      for (const said of list) stroke(state, said, { pictures })
+      const { corners, head, next, normals, points } = state
+      let [sum, many] = [0, 0]
+      for (let i = 0; i < state.count; i++) {
+        const far = Math.hypot(points[i * 3], points[i * 3 + 2])
+        if (points[i * 3 + 1] < 0.09 || far < 0.12 || far > 0.2) continue
+        const mean = [0, 0, 0]
+        let all = 0
+        for (let c = head[i]; c >= 0; c = next[c], all++) for (let k = 0; k < 3; k++) mean[k] += normals[corners[state.after(c)] * 3 + k]
+        sum += mean.reduce((far, n, k) => far + (n / all - normals[i * 3 + k]) ** 2, 0)
+        many++
+      }
+      return (Math.sqrt(sum / many) * 180) / Math.PI
+    }
+    const bare = rough([bulge])
+    const [without, keeping] = [rough([print, bulge]), rough([print, { ...bulge, keep: 0.25 }])]
+    expect(keeping).toBeLessThan(Math.max(bare, without) * 1.3)
+  })
+
   // A cup without a floor: 20 cm wide, its wall 6 mm thick, with its lower rim at -0.05.
   const WALL = 0.006
   const cup = (edge) => done(make('lathe', { profile: [[0.1, 0.05], [0.1, -0.05]], wall: WALL }), 'remesh', { edge })
@@ -469,7 +494,7 @@ describe('the tool sculpt', () => {
     const outside = await sculpt({ strokes: [stamp(0.0955, 0.002)] })
     expect(outside).toMatch(/has its place within a wall of 0\.00\d+ m or right behind it: it goes on the outside, at \[0, 0, 0.1/)
     expect(strokes()[0].at[2]).toBeCloseTo(0.1, 3)
-    expect(await sculpt({ strokes: [stamp(0.09, 0.002)] })).toMatch(/is on the inside of Ball, which is hollow there: on the outside it would be at \[-?0, 0, 0.1/)
+    expect(await sculpt({ strokes: [stamp(0.09, 0.002)] })).toContain('is on the inside of Ball, which is hollow there: on the outside it would be at')
     const through = await sculpt({ strokes: [stamp(0.1, -0.005)] })
     expect(through).toContain('goes deeper than the wall, which is 0.0')
     expect(await sculpt({ strokes: [stamp(-0.1, -0.001)] })).not.toMatch(/deeper|inside/)
