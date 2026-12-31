@@ -4071,7 +4071,6 @@ dialog h2 {
   border-color: transparent;
   background: none;
   font: 13px / 1.5 var(--fd-font-sans);
-  field-sizing: content;
   resize: none;
 }
 .leaf textarea.note:hover:not([readonly]) {
