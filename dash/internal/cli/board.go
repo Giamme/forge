@@ -2,23 +2,31 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/Giamme/forge/dash/internal/boards"
 	"github.com/Giamme/forge/dash/internal/browser"
+	"github.com/Giamme/forge/dash/internal/extensions"
 	"github.com/Giamme/forge/dash/internal/launcher"
 )
 
-// shotTimeout is how long shot waits for the browser to draw a frame.
-var shotTimeout = 60 * time.Second
+// shotTimeout is how long shot waits for the browser to draw a frame, and fullTimeout how long the full check of a board may take.
+var (
+	shotTimeout = 60 * time.Second
+	fullTimeout = 10 * time.Minute
+)
 
 // board is `forge dash board <verb>`: write, check and picture a design board, a folder of pages in
 // the repository. Every verb takes --json. None needs the app running.
@@ -32,9 +40,13 @@ func board(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	case "new":
 		takes["in"] = true
 		bare["system"] = true
+	case "check":
+		bare["full"], bare["system-only"], bare["strict"] = true, true, true
 	case "shot":
 		takes["out"] = true
 		takes["scale"] = true
+		takes["scheme"] = true
+		takes["mode"] = true
 	}
 	flags, positional, err := options(args[1:], takes, bare)
 	if err != nil {
@@ -75,7 +87,16 @@ func board(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		if len(positional) == 0 {
 			return usageError(stderr, "board check needs a board's folder")
 		}
-		return c.checkBoards(positional)
+		how := checking{full: flags["full"] == "true", systemOnly: flags["system-only"] == "true", strict: flags["strict"] == "true"}
+		if how.systemOnly && !how.full {
+			return usageError(stderr, "--system-only is for --full: the files alone do not tell what the design system does not have")
+		}
+		if !how.full {
+			return c.checkBoards(ctx, positional, how)
+		}
+		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return c.checkBoards(ctx, positional, how)
 	case "shot":
 		if len(positional) != 2 {
 			return usageError(stderr, "board shot takes a board's folder and a frame's id")
@@ -86,11 +107,15 @@ func board(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 				return usageError(stderr, "--scale is a number from 0.5 to 4")
 			}
 		}
+		look, err := lookOf(flags["scheme"], flags["mode"])
+		if err != nil {
+			return usageError(stderr, "%v", err)
+		}
 		ctx, stop := signal.NotifyContext(ctx, os.Interrupt)
 		defer stop()
 		ctx, cancel := context.WithTimeout(ctx, shotTimeout)
 		defer cancel()
-		return c.shot(ctx, boardDir(positional[0]), positional[1], flags["out"], scale)
+		return c.shot(ctx, boardDir(positional[0]), positional[1], flags["out"], scale, look)
 	}
 	return usageError(stderr, "unknown board command: %s", verb)
 }
@@ -144,18 +169,33 @@ type boardChecked struct {
 	Name   string `json:"name,omitempty"`
 	Frames int    `json:"frames"`
 	boards.Result
+	Full *boards.Full `json:"full,omitempty"`
 }
 
-func (c *extCmd) checkBoards(paths []string) int {
+// checking is how boards are checked: full also as a browser draws them, systemOnly held to their design system, and strict so
+// that a warning is no pass.
+type checking struct{ full, systemOnly, strict bool }
+
+func (c *extCmd) checkBoards(ctx context.Context, paths []string, how checking) int {
 	code := launcher.ExitOK
 	results := map[string]boardChecked{}
 	for _, path := range paths {
 		dir := boardDir(path)
 		r := boardChecked{Dir: dir, Result: boards.Check(dir)}
-		r.OK = r.Result.OK()
 		if r.Board != nil {
 			r.Name, r.Frames = r.Board.Name, len(r.Board.Frames)
 		}
+		if how.full && r.Board != nil {
+			ctx, cancel := context.WithTimeout(ctx, fullTimeout)
+			full, err := boards.CheckFull(ctx, browser.This(runtime.GOOS), dir, how.systemOnly)
+			cancel()
+			if err != nil {
+				return c.fail(launcher.ExitState, "%v", err)
+			}
+			r.Full = &full
+		}
+		problems, warnings := r.all()
+		r.OK = len(problems) == 0 && (!how.strict || len(warnings) == 0)
 		if !r.OK {
 			code = ExitProblems
 		}
@@ -163,16 +203,26 @@ func (c *extCmd) checkBoards(paths []string) int {
 		if c.json {
 			continue
 		}
-		if r.OK {
+		switch {
+		case len(problems) > 0:
+			fmt.Fprintf(c.stdout, "%s: %d problem(s)\n", path, len(problems))
+		case !r.OK:
+			fmt.Fprintf(c.stdout, "%s: %d warning(s), and --strict lets none pass\n", path, len(warnings))
+		default:
 			fmt.Fprintf(c.stdout, "%s: a board the app shows (%q, %d frame(s))\n", path, r.Name, r.Frames)
-		} else {
-			fmt.Fprintf(c.stdout, "%s: %d problem(s)\n", path, len(r.Problems))
 		}
-		for _, p := range r.Problems {
+		for _, p := range problems {
 			fmt.Fprintf(c.stdout, "  problem: %s\n", p)
 		}
-		for _, w := range r.Warnings {
+		for _, w := range warnings {
 			fmt.Fprintf(c.stdout, "  warning: %s\n", w)
+		}
+		if f := r.Full; f != nil {
+			fmt.Fprintf(c.stdout, "  %s drew %d page(s) of it.", f.Browser, f.Drawn)
+			if f.Score != nil {
+				fmt.Fprintf(c.stdout, " Its design system: %s. %s", strings.ToLower(f.Score.Word), f.Score.Text)
+			}
+			fmt.Fprintln(c.stdout)
 		}
 	}
 	if c.json {
@@ -181,8 +231,44 @@ func (c *extCmd) checkBoards(paths []string) int {
 	return code
 }
 
-func (c *extCmd) shot(ctx context.Context, dir, frame, out string, scale float64) int {
-	picture, err := boards.Shot(ctx, browser.This(runtime.GOOS), dir, frame, out, scale)
+// all is what is wrong with a board and what is likely so, from its files and from how it is drawn.
+func (r boardChecked) all() (problems, warnings []extensions.Problem) {
+	problems, warnings = slices.Clone(r.Problems), slices.Clone(r.Warnings)
+	if r.Full != nil {
+		for _, f := range r.Full.Findings {
+			if f.Grave {
+				problems = append(problems, f.Problem(r.Board))
+			} else {
+				warnings = append(warnings, f.Problem(r.Board))
+			}
+		}
+	}
+	return problems, warnings
+}
+
+// lookOf reads --scheme and --mode: group=name, several with a comma between them.
+func lookOf(scheme, modes string) (boards.Look, error) {
+	look := boards.Look{Scheme: scheme, Modes: map[string]string{}}
+	if scheme != "" && scheme != "light" && scheme != "dark" {
+		return look, errors.New("--scheme is light or dark")
+	}
+	for _, one := range strings.Split(modes, ",") {
+		if one = strings.TrimSpace(one); one == "" {
+			continue
+		}
+		group, name, ok := strings.Cut(one, "=")
+		if !ok || !modeWord.MatchString(group) || !modeWord.MatchString(name) {
+			return look, errors.New("--mode is a group and one of its names, such as density=compact")
+		}
+		look.Modes[group] = name
+	}
+	return look, nil
+}
+
+var modeWord = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
+
+func (c *extCmd) shot(ctx context.Context, dir, frame, out string, scale float64, look boards.Look) int {
+	picture, err := boards.ShotIn(ctx, browser.This(runtime.GOOS), dir, frame, out, scale, look)
 	if err != nil {
 		return c.fail(launcher.ExitState, "%v", err)
 	}

@@ -13,10 +13,12 @@ import (
 	"time"
 )
 
-// Shot is a page to render to a picture: an HTML file, its viewport in CSS pixels, the device's pixel
-// ratio, and the PNG to write.
+// Shot is a page to render to a picture: an HTML file, or the address of one that this program serves, its viewport in CSS
+// pixels, the device's pixel ratio, whether its reader prefers the dark, and the PNG to write.
 type Shot struct {
 	Page          string
+	Address       string // in place of Page
+	Dark          bool
 	Width, Height int
 	Scale         float64
 	Out           string
@@ -56,6 +58,10 @@ func (m Machine) Screenshot(ctx context.Context, c *Chromium, s Shot) error {
 	if scale <= 0 {
 		scale = 1
 	}
+	address, hosts := fileURL(m.OS, s.Page), "--host-resolver-rules=MAP * ~NOTFOUND"
+	if s.Address != "" {
+		address, hosts = s.Address, onlyHere
+	}
 	args := []string{
 		"--headless=new",
 		"--disable-gpu",
@@ -68,11 +74,12 @@ func (m Machine) Screenshot(ctx context.Context, c *Chromium, s Shot) error {
 		"--user-data-dir=" + filepath.Join(work, "profile"),
 		fmt.Sprintf("--window-size=%d,%d", s.Width, s.Height),
 		"--force-device-scale-factor=" + strconv.FormatFloat(scale, 'f', -1, 64),
-		"--host-resolver-rules=MAP * ~NOTFOUND",
+		schemeOf(s.Dark),
+		hosts,
 		// time for fonts, styles and the page's own scripts before the picture
 		"--virtual-time-budget=2000",
 		"--screenshot=" + picture,
-		fileURL(m.OS, s.Page),
+		address,
 	}
 	cmd := exec.CommandContext(ctx, c.Program(m.OS), args...)
 	cmd.WaitDelay = 2 * time.Second

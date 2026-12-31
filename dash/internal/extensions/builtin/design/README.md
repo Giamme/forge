@@ -23,7 +23,10 @@ it:
 | `ai/` | The AI's tools (`tools.js`), which draw on a board out of sight (`desk.js`), say what is on it in words (`words.js`) and as pictures (`look.js`) |
 
 `index.html` is the app's page. `background.html` answers the tools and says where a piece shows. `pieces.html` is
-the page of the pieces in the app's own panels: a run's frames, a project's boards, the frames to attach.
+the page of the pieces in the app's own panels: a run's frames, a project's boards, the frames to attach. `bench.html` is
+the check with no app: `forge dash board check --full` serves it with the board's files to a browser that it starts
+(`dash/internal/boards/bench.go`), `doc/folder.js` answers there in place of the app's bridge, and `inAll` of `ai/review.js`
+gives what the pane would show as plain data. `wear.js` has a page that `shot` draws wear the dark, or a mode.
 `agents/` and `skills/` are the Designer's.
 
 Four rules hold it together:

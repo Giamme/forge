@@ -4,7 +4,7 @@
 import { rgba } from '../~kit/controls.js'
 import { whole } from '../doc/bits.js'
 import { componentsOf, copiesOf, fileOf, nameIn } from '../doc/components.js'
-import { linkOf, locksOf, outerOf } from '../doc/edit.js'
+import { linkOf, locksOf, outerOf, refOf } from '../doc/edit.js'
 import { folded, goesAlong, isMendable, mendAll, titleOf, together } from '../doc/found.js'
 import { health, usersOf } from '../doc/health.js'
 import { parse, value, walk } from '../doc/markup.js'
@@ -17,13 +17,13 @@ import { clip, count, problemsSay } from './words.js'
 let spare = null
 
 // thingsOf are the frames to look at, or those that a name means, and for the whole board the components that have none. Two frames
-// of one page and size say the same.
+// of one page and size say the same, but where they show it in other modes.
 function thingsOf(sheet, name) {
   if (name) return [sheet.frame(name)]
   const { board } = sheet
   const seen = new Set()
-  const frames = board.frames.filter(({ file, width, height }) => {
-    const same = `${file} ${width} ${height}`
+  const frames = board.frames.filter(({ file, width, height, modes }) => {
+    const same = `${file} ${width} ${height} ${JSON.stringify(modes ?? {})}`
     return !seen.has(same) && seen.add(same)
   })
   const others = componentsOf(board).filter((one) => !one.system && !frames.some(({ file }) => file === one.file))
@@ -54,6 +54,20 @@ export async function reviewed(sheet, name = null, see = () => {}) {
     ;({ score } = system)
   }
   return { found: folded(found), pages, score, isHeld }
+}
+
+// inAll is what reviewed finds on a whole board as plain data, for whoever has no app: {drawn, system_only, score, findings}, the
+// grave ones first, each once with all the frames that it is on, and with the selectors of what it is about.
+export async function inAll(sheet) {
+  const { board } = sheet
+  const { found, pages, score, isHeld } = await reviewed(sheet)
+  const plain = ({ id, kind, title, text, grave, frame, frames = frame ? [frame] : [], keys = [], at = [], as, mend }) => {
+    const page = pages.get(frames[0])
+    const nodes = keys.map((key) => page?.node(key)).filter(Boolean)
+    const file = page?.path ?? at[0]?.file ?? board.frame(frames[0])?.file
+    return { id, kind, title, text, grave: !!grave, frames, file, at: [...new Set(nodes.length ? nodes.map((node) => refOf(page, node)) : at.map(({ selector }) => selector).filter(Boolean))], as, mend: mend?.title }
+  }
+  return { drawn: pages.size, system_only: isHeld, score: score && { word: score.word, text: score.text }, findings: together(found).sort((a, b) => b.grave - a.grave).map(plain) }
 }
 
 // reviewSay tells what reviewed found, on one frame or on all.

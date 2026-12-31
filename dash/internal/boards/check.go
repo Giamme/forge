@@ -33,6 +33,7 @@ type checker struct {
 	result   *Result
 	frames   map[string]Frame // the first frame that shows a page, by the page's file
 	resource map[string]bool  // the board's files already looked at, as CSS
+	modes    string           // what the sheets of the tokens say, once a mode was looked for
 }
 
 func (c *checker) problem(file, field string, line int, problem, fix string) {
@@ -261,7 +262,6 @@ func (c *checker) pageOf(f Frame) string {
 // checkModes warns of a mode that a frame asks for and that no sheet of the tokens knows. A light and a dark one and
 // more contrast are the browser's own.
 func (c *checker) checkModes() {
-	says := ""
 	for i, f := range c.board.Frames {
 		groups := make([]string, 0, len(f.Modes))
 		for group := range f.Modes {
@@ -270,19 +270,49 @@ func (c *checker) checkModes() {
 		sort.Strings(groups)
 		for _, group := range groups {
 			mode := f.Modes[group]
-			if group == "scheme" || group == "contrast" {
-				continue
-			}
-			if says == "" {
-				says = " " + blank(c.read(c.tokens())+"\n"+c.read(systemPath+"tokens.css"), cssComment)
-			}
-			known := regexp.MustCompile(`\[\s*data-` + regexp.QuoteMeta(group) + `\s*=\s*["']?` + regexp.QuoteMeta(mode) + `["'\s\]]|\.(?:` + regexp.QuoteMeta(group) + `-)?` + regexp.QuoteMeta(mode) + `(?:[^\w-]|$)`)
-			if !known.MatchString(says) {
+			if group != schemeGroup && group != "contrast" && !c.knowsMode(group, mode) {
 				c.warning(BoardName, field(i, "modes")+"/"+group, 0, fmt.Sprintf("no tokens are said for the mode %s of %s", mode, group),
 					fmt.Sprintf(`write them under :root[data-%s="%s"] { … }, or take the mode away`, group, mode))
 			}
 		}
 	}
+}
+
+// knowsMode says whether a stylesheet of the board, or of the design system that it uses, says something for a mode: the sheet
+// of the tokens may take others in.
+func (c *checker) knowsMode(group, mode string) bool {
+	if c.modes == "" {
+		c.modes = " " + blank(sheetsIn(c.dir)+c.sheetsOfSystem(), cssComment)
+	}
+	return regexp.MustCompile(`\[\s*data-` + regexp.QuoteMeta(group) + `\s*=\s*["']?` + regexp.QuoteMeta(mode) + `["'\s\]]|\.(?:` + regexp.QuoteMeta(group) + `-)?` + regexp.QuoteMeta(mode) + `(?:[^\w-]|$)`).MatchString(c.modes)
+}
+
+func (c *checker) sheetsOfSystem() string {
+	if !c.uses() {
+		return ""
+	}
+	return sheetsIn(systemOf(c.dir))
+}
+
+// sheetsIn is what all stylesheets of a folder say, but those of what a board was once.
+func sheetsIn(dir string) string {
+	var all strings.Builder
+	_ = filepath.WalkDir(dir, func(name string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil //nolint:nilerr // what cannot be read says nothing
+		}
+		if d.IsDir() && name != dir && (strings.HasPrefix(d.Name(), ".") || d.Name() == "imported" || d.Name() == "versions") {
+			return filepath.SkipDir
+		}
+		if !d.IsDir() && strings.EqualFold(path.Ext(d.Name()), ".css") {
+			if data, err := readLimited(name); err == nil {
+				all.Write(data)
+				all.WriteByte('\n')
+			}
+		}
+		return nil
+	})
+	return all.String()
 }
 
 // tokens is the board's own sheet of tokens.

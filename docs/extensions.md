@@ -1421,8 +1421,39 @@ Design** leads to them. **Attach from** in a message takes a frame, or a whole b
 forge dash board new checkout                       # a starter board: board.json, one frame, the stylesheets
 forge dash board new --system                       # the project's design system; the next new board uses it
 forge dash board check design/boards/checkout       # problems (exit 5) and warnings, with a fix for each
+forge dash board check design/boards/checkout --full   # the check of the app as well, on the pages as they are drawn
 forge dash board shot design/boards/checkout home   # a PNG of the frame, from your browser, offline
+forge dash board shot design/boards/checkout home --scheme dark --mode density=compact   # the same in the dark, compact
 ```
+
+Without more, `check` reads the files: what is missing, what loads from elsewhere, links to no frame. `--full` opens the board
+in your Chrome, Edge, Brave or Chromium, without a window and with no network, and has the check of the app go over every
+frame at its size, in the light and the dark, and every component as each of its variants: contrast, what sticks out or lies
+under something, small targets, names, headings, tokens, slips in the CSS. It finds the same and says it in the same words,
+and names what a press in Design would mend. `--system-only` holds the board to its design system, as **Our system only** does,
+`--strict` lets no warning pass, and `--json` gives each finding with its name, its frames and its selectors. Where there is no
+browser it says so and exits 4: `FORGE_DASH_CHROME` names one that it does not find.
+
+`shot` shows a frame in the modes that `board.json` says of it, in the light unless told otherwise.
+
+**In CI**, so that no board gets worse without anybody seeing it. A GitHub runner with Ubuntu has a Chrome:
+
+```yaml
+name: Design
+on:
+  pull_request:
+    paths: ["design/**"]
+jobs:
+  boards:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --global @giamme/forge && forge dash install --yes
+      - run: forge dash board check --full design/boards/*/ # and design/system, where the project has one
+```
+
+It fails for a problem (exit 5); add `--strict` once the boards have no warnings left. A typeface that only your computer has is
+not on the runner: keep it in the board's `assets/`.
 
 **What a page may do.** On the canvas nothing of a page runs and nothing loads from the network. A page shows
 files of its board's folder, and of the design system if the board uses it: the check names a stylesheet or a picture that
