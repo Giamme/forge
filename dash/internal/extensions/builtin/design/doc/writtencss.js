@@ -2,7 +2,8 @@
 // (dress.js), without those of what the project's code has already and without utility classes, which the markup goes on to wear.
 import { inCss } from './addresses.js'
 import { slug, unique } from './board.js'
-import { dressing, find, wornBy, written } from './dress.js'
+import { byStrength } from './cascade.js'
+import { dressing, find, moves, wornBy, written } from './dress.js'
 import { classFor } from './edit.js'
 import { isSpot } from './home.js'
 import { SHEET } from './links.js'
@@ -12,12 +13,42 @@ import { namesIn } from './tokens.js'
 import { catalogue } from './utility.js'
 
 const MANY = 8 // utility classes of a page that is dressed by them
-const BARE = /^(border|transition|shadow|rounded|ring|blur|backdrop-blur|outline|resize|grow|shrink|filter|container|antialiased|isolate|visible|invisible|static|fixed|sticky)$/
-// wordsOf says of a class whether the project's own CSS makes it, as Tailwind does, and the markup only has to wear it. Where most
-// are such, one with a name that nobody gives a thing is one too, whatever it says: border-black/10, hover:bg-brand/90, transition.
-function wordsOf(known) {
+const BARE = /^(border|transition|shadow|rounded|ring|blur|backdrop-blur|outline|resize|grow|shrink|filter|container|antialiased|truncate|(not-)?sr-only|isolate|visible|invisible|static|fixed|sticky)$/
+const WITHIN = /^(space|divide)-/ // those that say something of what is in the one that wears them
+const OWN = /[.#]|\[\s*data-/ // what a selector asks for that is a page's own
+// leftBy says of a selector whether its rule is left to the project's own CSS, which makes such classes as Tailwind does: the markup
+// only has to wear them. Where most classes are such, one with a name that nobody gives a thing is one too, whatever it says: border-black/10,
+// hover:bg-brand/90, transition. What is said of bare tags there is the project's as well: written out once more, for a button
+// or a heading, it would be stronger than the classes that they wear.
+function leftBy(known) {
   const isDressed = [...known.values()].filter(({ isUtility }) => isUtility).length >= MANY
-  return (name) => known.asides.has(name) || !!known.get(name)?.isUtility || (isDressed && known.has(name) && (!isPlainName(name) || BARE.test(name)))
+  const isWord = (name) => known.asides.has(name) || !!known.get(name)?.isUtility || (isDressed && (!isPlainName(name) || BARE.test(name) || WITHIN.test(name)))
+  return (text) => (classesIn(text).length ? classesIn(text).every(isWord) : isDressed && !OWN.test(text))
+}
+
+const PAGE = /^(html|body|:root|:host)\b/i // a page itself, which a component has to say of its outer element
+// underBy says of a class of a page's own whether one that is left to the project, and stands beside it on an element, wins over it
+// for something: mono-code beside text-[11px]. Tailwind keeps its classes in a layer since version 4, and what is in none is
+// stronger than all of them, so such a rule has to go into a layer below.
+const UNDER = '@layer components'
+const IN_LAYERS = /var\(--(spacing|tw-(border-style|leading|font-weight|tracking|ease)|default-)/ // what only those versions write
+function underBy(view, known, isLeft) {
+  const plain = ({ when, drawn }) => when === '["&"]' && !drawn
+  const words = [...known.values()].filter(({ name }) => isLeft(classText(name)))
+  if (!words.some(({ says }) => says.some(({ isLayered, decls }) => isLayered || decls.some(({ value: said }) => IN_LAYERS.test(said))))) return () => false
+  const isUnder = (name) => {
+    const mine = (known.get(name)?.says ?? []).filter(plain)
+    return [...view.root.querySelectorAll(classText(name))].some((el) =>
+      [...el.classList].filter((other) => other !== name && isLeft(classText(other))).some((other) => (known.get(other)?.says ?? []).filter(plain).some((say) => mine.some((one) => Object.keys(say.longs).some((is) => is in one.longs) && byStrength(say, one) > 0))),
+    )
+  }
+  const found = new Map()
+  return (text) => {
+    const [name, more] = classesIn(text)
+    if (name === undefined || more !== undefined) return false
+    if (!found.has(name)) found.set(name, isUnder(name))
+    return found.get(name)
+  }
 }
 
 const ATTRIBUTE = /\[\s*(data-[\w-]+)/g
@@ -32,8 +63,8 @@ export function cssFor(view, nodes, { called, isFrame = false, isTheirs = () => 
   const { page } = view
   const all = nodes.flatMap((node) => [...walk(node)]).filter((node) => node.type === 'element')
   const known = catalogue(view)
-  const isWord = wordsOf(known)
-  const isOnlyWords = (text) => classesIn(text).length > 0 && classesIn(text).every(isWord)
+  const isLeft = leftBy(known)
+  const isUnder = underBy(view, known, isLeft)
   const taken = new Set([...[...walk(page.root)].filter((node) => node.type === 'element').flatMap(classes), ...known.keys()])
   const root = unique(slug(called, 24) || 'page', (name) => taken.has(name))
   const mine = new Map(all.filter((node) => !isTheirs(node)).map((node) => [view.el(node.key), node]))
@@ -45,7 +76,8 @@ export function cssFor(view, nodes, { called, isFrame = false, isTheirs = () => 
   const add = (selector, wraps, decls) => list.push({ selector, wraps, decls: decls.map((decl) => ({ name: decl.name, value: inCss(written(decl), lead) })) })
   if (isFrame) {
     for (const node of [page.body.parent, page.body].filter((one) => one?.type === 'element')) {
-      for (const { state, wraps, left } of wornBy(view, node)) {
+      for (const { text, state, wraps, left } of wornBy(view, node)) {
+        if (isLeft(text) && !PAGE.test(text)) continue
         const decls = left.filter(({ name }) => !name.startsWith('--'))
         if (!decls.length) continue
         isRooted = true
@@ -54,7 +86,7 @@ export function cssFor(view, nodes, { called, isFrame = false, isTheirs = () => 
     }
   }
   for (const { wraps, decls, parts } of rules) {
-    const kept = parts.filter(({ text }) => !isOnlyWords(text) && find(view.root, lasting(text).text).some(isFor(text)))
+    const kept = parts.filter(({ text }) => !isLeft(text) && find(view.root, lasting(text).text).some(isFor(text)))
     if (!kept.length) continue
     // A rule that names no class would find more in the project than it did here.
     const selectors = kept.map(({ text }) => {
@@ -62,12 +94,12 @@ export function cssFor(view, nodes, { called, isFrame = false, isTheirs = () => 
       isRooted = true
       return held(text, root, () => false)
     })
-    add(selectors.join(', '), wraps, decls)
+    add(selectors.join(', '), kept.every(({ text }) => isUnder(text)) ? [UNDER, ...wraps] : wraps, decls)
   }
   const given = new Map()
   for (const { at, says, alone } of own) {
     const node = all[at]
-    const mineSays = says.filter(({ text }) => !isOnlyWords(text))
+    const mineSays = says.filter(({ text }) => !isLeft(text))
     if (isTheirs(node) || !mineSays.length) continue
     const name = unique(classFor(page, node), (one) => taken.has(one) || one === root)
     taken.add(name)
@@ -78,7 +110,7 @@ export function cssFor(view, nodes, { called, isFrame = false, isTheirs = () => 
   // Where a copy of what the code has stands is for the page to say.
   for (const [node, names] of extras) {
     const mineSays = wornBy(view, node)
-      .filter(({ path, text }) => !path?.endsWith(SHEET) && !isOnlyWords(text) && !classesIn(text).some((name) => names.includes(name)))
+      .filter(({ path, text }) => !path?.endsWith(SHEET) && !isLeft(text) && !classesIn(text).some((name) => names.includes(name)))
       .map((one) => ({ ...one, left: one.left.filter((decl) => isSpot(decl.name, decl.value)) }))
       .filter(({ left }) => left.length)
     if (!mineSays.length) continue
@@ -87,7 +119,8 @@ export function cssFor(view, nodes, { called, isFrame = false, isTheirs = () => 
     given.set(node.key, name)
     for (const { state, wraps, left } of mineSays) add(`${classText(name)}${state}`, wraps, left)
   }
-  const text = [...motion.map((one) => inCss(one.text, lead)), ...grouped(list)].join('\n\n')
+  const moving = list.flatMap(({ decls }) => decls.filter(moves).map(({ value }) => value)).join(' ')
+  const text = [...motion.filter(({ name }) => moving.includes(name)).map((one) => inCss(one.text, lead)), ...grouped(list)].join('\n\n')
   const says = new Set(list.flatMap(({ decls }) => decls.map(({ name }) => name)))
   return {
     text: text && `${text}\n`,
@@ -103,8 +136,10 @@ const indent = (text) => text.replace(/^(?=.)/gm, '  ')
 // grouped writes the rules, those in the same conditions together.
 function grouped(list) {
   const blocks = []
-  for (const { selector, wraps, decls } of list) {
-    const text = `${selector} {\n${decls.map(({ name, value }) => `  ${name}: ${value};\n`).join('')}}`
+  const rules = list.map(({ selector, wraps, decls }) => ({ wraps, text: `${selector} {\n${decls.map(({ name, value }) => `  ${name}: ${value};\n`).join('')}}` }))
+  const said = new Map(rules.map((rule, i) => [JSON.stringify([rule.wraps, rule.text]), i]))
+  for (const [i, { wraps, text }] of rules.entries()) {
+    if (said.get(JSON.stringify([wraps, text])) !== i) continue // the same comes once more, and holds from there
     const last = blocks.at(-1)
     if (last && last.wraps.join() === wraps.join()) last.rules.push(text)
     else blocks.push({ wraps, rules: [text] })

@@ -255,12 +255,29 @@ describe('what dresses it', () => {
   })
 
   it('is nothing where utility classes say it all', async () => {
-    const says = { 'p-4': 'padding: 16px', 'm-2': 'margin: 8px', 'gap-2': 'gap: 8px', 'text-sm': 'font-size: 14px', 'bg-red': 'background: red', 'rounded-md': 'border-radius: 6px', 'flex-1': 'flex: 1', 'items-center': 'align-items: center', flex: 'display: flex', 'w-4': 'width: 16px' }
-    const css = `@layer utilities {\n${Object.entries(says).map(([name, decl]) => `.${name} { ${decl}; }`).join('\n')}\n.md\\:p-8 { @media (min-width: 768px) { padding: 32px; } }\n}\n.border { border-style: solid; border-width: 1px; }\n.border-black\\/10 { border-color: #0001; @supports (color: color-mix(in lab, red, red)) { border-color: color-mix(in oklab, black 10%, transparent); } }\n.transition { transition-property: all; transition-duration: 1ms; }\n.order-list { color: red; }\n`
-    await open('<div id="a" class="flex p-4 md:p-8 border border-black/10 transition"><b class="text-sm">One</b></div><i id="c" class="order-list p-4">Two</i>', css)
+    const says = { 'p-4': 'padding: 16px', 'm-2': 'margin: 8px', 'gap-2': 'gap: 8px', 'text-sm': 'font-size: 14px', 'bg-red': 'background: red', 'rounded-md': 'border-radius: 6px', 'flex-1': 'flex: 1', 'items-center': 'align-items: center', flex: 'display: flex', 'w-4': 'width: 16px', 'text-muted-foreground': 'color: gray' }
+    const css = `*, ::before { box-sizing: border-box; border: 0 solid; }\nbody { background: var(--ink); }\nb { font: inherit; }\n:where(.space-y-3 > :not(:last-child)) { margin-bottom: 12px; }\n@layer utilities {\n${Object.entries(says).map(([name, decl]) => `.${name} { ${decl}; }`).join('\n')}\n.md\\:p-8 { @media (min-width: 768px) { padding: 32px; } }\n}\n.border { border-style: solid; border-width: 1px; }\n.border-black\\/10 { border-color: #0001; @supports (color: color-mix(in lab, red, red)) { border-color: color-mix(in oklab, black 10%, transparent); } }\n.transition { transition-property: all; transition-duration: 1ms; }\n.order-list { color: red; }\n`
+    await open('<div id="a" class="flex p-4 md:p-8 border border-black/10 transition space-y-3"><b class="text-sm text-muted-foreground">One</b></div><i id="c" class="order-list p-4">Two</i>', css)
     const { files, text } = written('react', 'a')
     expect(files.map(({ name }) => name)).toEqual(['Flex.jsx'])
-    expect(text).toMatch(/<div className="flex p-4 md:p-8 border border-black\/10 transition" id="a">\s*<b className="text-sm">One<\/b>\s*<\/div>/)
+    expect(text).toMatch(/<div className="flex p-4 md:p-8 border border-black\/10 transition space-y-3" id="a">\s*<b className="text-sm text-muted-foreground">One<\/b>\s*<\/div>/)
+    // The reset that comes with such classes is the project's, too: outside of its layer it would win over them.
+    const [, own = ''] = /<style scoped>\n([\s\S]*)<\/style>/.exec(written('vue').text) ?? []
+    expect(own).toBe('.home {\n  background: var(--ink);\n}\n\n.order-list {\n  color: red;\n}\n')
+    // One of its own that such a class wins over is weaker in the project, too, and one that wins goes on winning.
+    await open('<p class="mono p-4">Three</p><p class="wide p-4">Four</p>', `.mono { padding: 1px; font-family: monospace; }\n${css.replace(/@layer utilities \{\n([\s\S]*?)\n\.md/, '$1\n@layer utilities {\n.md').replace('width: 16px', 'width: calc(var(--spacing) * 4)')}.wide.wide { padding: 9px; }\n`)
+    expect(written('react').files[1].text).toMatch(/^@layer components \{\n {2}\.mono \{\n {4}padding: 1px;\n {4}font-family: monospace;\n {2}\}\n\}/m)
+    expect(written('react').files[1].text).toMatch(/^\.wide\.wide \{\n {2}padding: 9px;/m)
+  })
+
+  it('says which elements are none of Vue', async () => {
+    await open('<shop-card>One</shop-card>')
+    expect(written('vue').text).toContain('// No component of Vue, for compilerOptions.isCustomElement: <shop-card>')
+    expect(written('react').text).not.toContain('isCustomElement')
+  })
+
+  it('keeps a class of its own that begins as a utility does', async () => {
+    await open('<i id="c" class="order-list p-4">Two</i>', `@layer utilities { .p-4 { padding: 16px; } }\n.order-list { color: red; }\n`)
     // What the project calls so itself is no utility, though it begins as one does, and comes along.
     expect(written('react', 'c').text).toContain("className={`${styles['order-list']} p-4`}")
   })

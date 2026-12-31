@@ -29,8 +29,12 @@ function aboutOf(name, decls) {
   const plain = name.replace(/^(?:[^:[\]]+:)+/, '').replace(/^!|!$/g, '').replace(/^-/, '')
   if (plain !== name && !isPlainName(name)) return 'when'
   if (decls.some((decl) => decl.value === plain) || /^(hidden|truncate|absolute|relative|uppercase|italic|underline)$/.test(plain)) return 'word'
-  const found = ABOUT.findIndex(([stem, about]) => stem.test(plain.replace(/-?(\[.*\]|[^-]*)$/, '')) && decls.some((decl) => about.test(decl.name)))
-  return found < 0 ? null : found
+  // An amount may be several words, as in text-muted-foreground.
+  for (let stem = plain.replace(/-?(\[.*\]|[^-]*)$/, ''); stem; stem = stem.replace(/-?[^-]*$/, '')) {
+    const found = ABOUT.findIndex(([is, about]) => is.test(stem) && decls.some((decl) => about.test(decl.name)))
+    if (found >= 0) return found
+  }
+  return null
 }
 
 // closes says that no bracket in a text shuts one before it.

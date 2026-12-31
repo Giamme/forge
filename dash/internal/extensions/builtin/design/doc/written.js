@@ -41,7 +41,7 @@ export function routeOf(board, frame) {
 class Writer {
   constructor(view, keys, as) {
     const { board, file, page } = view
-    Object.assign(this, { view, board, file, page, as, imports: [], notes: [], pictures: new Map() })
+    Object.assign(this, { view, board, file, page, as, imports: [], notes: [], pictures: new Map(), madeUp: new Set() })
     this.isFrame = !keys?.length
     this.nodes = this.isFrame ? elements(page.body).filter((node) => !isLeftOut(node)) : inOrder(page, keys)
     const frame = board.frames.find((one) => one.file === file)
@@ -136,6 +136,7 @@ class Writer {
     if (this.coded.has(node)) return { ...this.copyOf(node), flows }
     const icon = node.tag === 'svg' ? value(node, 'data-icon') || value(node, 'data-lucide') : null
     if (icon && pascal(icon)) return { is: 'el', tag: this.icon(icon), isCode: true, isIcon: true, attrs: this.ofIcon(node), kids: [], flows }
+    if (node.tag.includes('-') && !node.svg) this.madeUp.add(node.tag) // an element of the app's own
     const el = this.view.el(node.key)
     const called = value(node, 'data-name') ?? nameFor(this.view, classes(node))
     const one = { is: 'el', tag: node.svg && el ? el.tagName : node.tag, svg: node.svg, called, attrs: this.attrsOf(node, el), flows }
@@ -297,6 +298,7 @@ class Writer {
       ...(tokens.length && known ? [`Its custom properties are in ${isShared(known) ? `design/system/${known.slice(SHARED.length)}` : `${this.board.place}/${known}`}: ${tokens.slice(0, 12).join(', ')}${tokens.length > 12 ? ` and ${tokens.length - 12} more` : ''}`] : []),
       ...[...this.pictures].map(([to, from]) => `Serve ${from} as ${to}`),
       ...this.notes,
+      ...(this.as === 'vue' && this.madeUp.size ? [`No component of Vue, for compilerOptions.isCustomElement: ${[...this.madeUp].map((tag) => `<${tag}>`).join(', ')}`] : []),
     ]
     return FRAMEWORKS[this.as]({ name: this.name, imports: [...groups.values()].map(lineOf), lists: lists.all, tree, css: this.css.text, dressed: this.css.names, notes })
   }
