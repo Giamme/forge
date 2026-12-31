@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -88,7 +89,14 @@ def describe(spec: str, rows: list | None = None) -> str:
 def model_key(model: str) -> str:
     """A model id, named so that one model reached through two harnesses compares equal (`gpt-6.2-sol` on codex and
     `github-copilot/gpt-6.2-sol` on opencode): without its provider prefix, and with dots and dashes alike."""
-    return model.rsplit('/', 1)[-1].lower().replace('.', '-')
+    return bare_name(model).replace('.', '-')
+
+
+def bare_name(model: str) -> str:
+    """A model id without its provider. Moonshot's own services leave the family out: `kimi-code/k3` is the
+    `kimi-k3` of everyone else."""
+    name = model.rsplit('/', 1)[-1].lower()
+    return 'kimi-' + name if re.match(r'k\d', name) else name
 
 
 def _runs(spec: str, role: str, rows: list) -> tuple:

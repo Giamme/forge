@@ -7,25 +7,33 @@ description: Flows, states, other sizes and the dark on a Design board, and hand
 
 ## Link the frames
 
-A press that goes somewhere has `leads_to` with the frame it opens (`change`). A form leads where its `action`
-says, once it is sent: `<form action="thanks.html">`. The user presses **Play** and goes through it. Set `start`
-on the first frame of the flow (`set_frame`). `read` without a frame lists where each leads: a screen that
-nothing leads to, or that leads nowhere, is a gap in the flow.
+A press that goes somewhere has `leads_to` with the frame it opens (`change`, or a row's own in `write`). A form leads
+where its `action` says, once it is sent: `<form action="thanks.html">`. The user presses **Play** and goes through it. Set
+`start` on the first frame of the flow (`set_frame`). `read` of `flow` lists each way through and its gaps: a screen that
+nothing leads to, one that leads nowhere, a key that does nothing.
+
+How it goes there is `goes`, beside `leads_to`: nothing for most, which is what a link on the web does. A dialog, a sheet or
+a menu is a frame of its own, as wide as it is to be, and `goes: {opens: "sheet"}` has it open over the screen. What closes it
+has `goes: {back: true}`. A list whose item grows into the next screen: `goes: {way: "alike"}`, and both have one name
+(`change` with `name`). Motion says where one is: forward from the right, back the other way, 150 to 300 ms. It is no
+decoration, and who has asked for less of it gets none.
 
 Put each flow in a row of its own, its screens from left to right in the order one meets them (`arrange`).
 
 ## The states somebody will meet
 
 For each screen of the flow, ask what it looks like when things are not as planned, and draw those that
-matter. Copy the frame, change the copy, and call it after its state: "Bag, empty".
+matter. `copy` the frame, change the copy, and call it after its state: "Bag, empty". Several copies are one call with
+`times`.
 
 - **Nothing yet**: say what will be here and give the key that begins it.
 - **At work**: what is known stays; what is not has a quiet shape of the same size. Nothing jumps when it comes.
 - **Wrong**: what happened and what to do, where it happened. What the person typed is still there.
 - **A lot**: a hundred rows, a name of 60 characters, five digits where there were two.
-- **Over it**: a dialog or a menu, on the frame it opens on.
+- **Over it**: a dialog, a sheet or a menu, as a frame that opens over the one it belongs to.
 
-How a thing looks under the pointer or with the focus is a `state` in `change`, not a frame. Keep a clear focus.
+How a thing looks under the pointer or with the focus is a `state` in `change`, not a frame. Keep a clear focus. `matrix`
+shows a component in all of its states at once, and `put: true` leaves that on the board for the build.
 
 ## Other sizes
 
@@ -45,8 +53,8 @@ How a thing looks under the pointer or with the focus is a `state` in `change`, 
 
 ## The dark
 
-If the tokens have dark values, `look` with `scheme: "dark"` at each screen and mend by the tokens, not by the
-frames. A colour written out in a frame is the usual fault.
+If the tokens have dark values, `look` with `scheme: "dark"` at the screens together and mend by the tokens, not by the
+frames. A colour written out in a frame is the usual fault. Other modes, a density or a brand, go with `modes`.
 
 ## Before it is built
 
@@ -54,8 +62,12 @@ frames. A colour written out in a frame is the usual fault.
 - Colours, type and spacing come from the tokens, and what comes back is a component.
 - Each frame has a `note` that says what the picture cannot: what is loaded when, what a field accepts, who
   may see it (`set_frame`).
-- Open questions are notes on the board, where they arise (`pin_note`).
+- Open questions are notes on the board, where they arise (`note`).
 
-Then the user presses **Start a run** above the canvas. The run gets the frames, tokens, components and open
-notes by their files, and builds the product to look like them. If the user asks you for the words of a run
-instead, name the board's folder, the frames in their order, and what must hold when it is done.
+Then the user presses **Start a run** above the canvas, or you open that for them with `hand_off`: the frames in their order
+and what must hold when it is done. They read it, choose the models and start it. The run gets the frames, tokens,
+components with their source files, and the open notes, and builds the product to look like them.
+
+Do you build it yourself? `read` with `as: "react"` or `as: "vue"` writes a frame, or one thing on it, as a component with its
+styles, and takes what the project's code has already from there. Once it is built, `compare` with `run: "latest"` holds a
+frame against forge's picture of the page: see to what differs in the code, or say why the frame should follow.

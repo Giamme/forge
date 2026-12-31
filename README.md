@@ -4,7 +4,7 @@
   <b>Multi-model coding with a reviewer that reads the code: plan, build in parallel worktrees, review every real diff, merge only what passes.</b>
 </p>
 
-<p align="center">A skill for Claude Code, Codex, OpenCode, OpenClaude, Antigravity and Grok, with an app of its own.</p>
+<p align="center">A skill for Claude Code, Codex, OpenCode, OpenClaude, Antigravity, Grok, Pi and Kimi Code, with an app of its own.</p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@giamme/forge"><img src="https://img.shields.io/npm/v/@giamme/forge?label=npm" alt="npm version"></a>
@@ -179,11 +179,11 @@ Every model is named by one spec, `alias:effort:harness`. Each field after the a
 | `sol:xhigh` | the same model at `xhigh` effort |
 | `sol:xhigh:openclaude` | the same model and effort, run through `openclaude` |
 
-Either role can run through any of six agent CLIs:
+Either role can run through any of eight agent CLIs:
 
-| | codex | claude | openclaude | opencode | antigravity | grok |
-|---|---|---|---|---|---|---|
-| binary | `codex` | `claude` | `openclaude` | `opencode` | `agy` | `grok` |
+| | codex | claude | openclaude | opencode | antigravity | grok | pi | kimi |
+|---|---|---|---|---|---|---|---|---|
+| binary | `codex` | `claude` | `openclaude` | `opencode` | `agy` | `grok` | `pi` | `kimi` |
 
 `forge models` lists the models this computer can run.
 
@@ -220,8 +220,8 @@ command, host and folder it may use.
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="dash/docs/media/ext-design.webp" alt="Design: a shop's home page picked on the canvas, the layers on the left, its size and styles on the right, and the Designer's chat beside them."><br><b>Design.</b> Draw screens by hand and with an AI on one canvas. A board is plain HTML and CSS in your repo, so a run can build from it.</td>
-<td width="50%" valign="top"><img src="dash/docs/media/ext-architecture.webp" alt="Architecture: a project as a map of its parts with the lines between them, and its layers and rules on the right."><br><b>Architecture.</b> Your project as a map, read from its code: who uses what, down to the line, and what a branch or a run does to it.</td>
+<td width="50%" valign="top"><img src="dash/docs/media/ext-design.webp" alt="Design: a tea shop's screens on the canvas, wide and on a phone. One tea is picked, with the layers on the left, a form of what this copy of the component says on the right, and the Designer's chat beside it."><br><b>Design.</b> Bring in the screens of your app or draw new ones, by hand and with an AI, over one design system. A board is plain HTML and CSS in your repo, so a run can build from it.</td>
+<td width="50%" valign="top"><img src="dash/docs/media/ext-architecture.webp" alt="Architecture: the three repositories of a shop on one map, each part in the colour of how much the tests ran of it, with the layers and the least tested files on the right, and the Architect's chat beside them."><br><b>Architecture.</b> Your project as a map, read from its code: who uses what, down to the line, and what a branch or a run does to it.</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="dash/docs/media/ext-svg.webp" alt="SVG Studio: the labels, logos and icons of a project on one wall, by folder."><br><b>SVG Studio.</b> Every icon and logo of the project on one wall, an editor for each, and an AI that draws new ones.</td>
@@ -233,7 +233,7 @@ command, host and folder it may use.
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="dash/docs/media/ext-speak.webp" alt="Speak: a script for two voices, each line with its sound, while it plays."><br><b>Speak.</b> Ten voices on your computer. Write a script, hear it, save it with captions, or have runs tell you how they ended.</td>
-<td width="50%" valign="top"><img src="dash/docs/media/ext-model.webp" alt="Model: a small robot put together from shapes, its parts on the left and its light on the right."><br><b>Model.</b> A 3D modeller for you and your AI: build, sculpt, paint, rig and animate, out as a <code>.glb</code>.</td>
+<td width="50%" valign="top"><img src="dash/docs/media/ext-model.webp" alt="Model: a small dragon under the brush, its scaly body beside its texture laid flat, with the materials on the left and the layers on the right."><br><b>Model.</b> A 3D modeller for you and your AI: build, sculpt, paint, rig and animate, out as a <code>.glb</code>.</td>
 </tr>
 </table>
 

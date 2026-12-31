@@ -86,6 +86,8 @@ task that stopped as `ERROR` before its harness started has the reason in `tasks
 | openclaude | its own skills folder (`--add-dir`) | no: refused, or additive with `fallback: additive` |
 | codex | what codex loads anyway, the rest inlined into the prompt | yes: `-c skills.config`, bundled skills off |
 | opencode | a skills path in `OPENCODE_CONFIG_CONTENT` | yes: skill permissions |
+| pi | `--skill` for each | yes: `--no-skills`, and only the agent's given |
+| kimi | a skills folder for the attempt (`--skills-dir`) in place of its own | yes: that folder holds only the agent's |
 | antigravity, grok | inlined into the prompt (from their docs) | no: refused, or additive with `fallback: additive` |
 
 Inlined skills are capped at 48 KB together (`FORGE_SKILLS_INLINE_MAX`); over it the attempt is

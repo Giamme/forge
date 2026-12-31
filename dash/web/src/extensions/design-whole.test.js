@@ -9,6 +9,7 @@ import { elements, value } from '../../../internal/extensions/builtin/design/doc
 import { Canvas } from '../../../internal/extensions/builtin/design/view/canvas.js'
 import { atSize } from '../../../internal/extensions/builtin/design/view/commands.js'
 import { FrameView } from '../../../internal/extensions/builtin/design/view/frame.js'
+import { Kept } from '../../../internal/extensions/builtin/design/view/kept.js'
 import { Studio } from '../../../internal/extensions/builtin/design/view/studio.js'
 import { drawsInJsdom } from './design-desk.js'
 import { fakeBridge } from './fake-bridge.js'
@@ -28,11 +29,8 @@ async function open(body, frames = [{ id: 'home', width: 1000, height: 400 }], f
   board = await Board.open(bridge, 'shop')
   studio = new Studio(bridge)
   Object.assign(studio, { board, scheme: 'light' })
-  studio.canvas = Object.assign(Object.create(Canvas.prototype), { studio, el: document.createElement('div'), show: vi.fn(), draw: vi.fn(), drawOver: vi.fn(), shown: new Map() })
-  studio.draw = () => {
-    for (const { id } of board.frames) if (!studio.canvas.shown.has(id)) studio.canvas.shown.set(id, { view: new FrameView(document.body.appendChild(document.createElement('div'))) })
-  }
-  studio.draw()
+  studio.draw = () => {}
+  studio.canvas = Object.assign(Object.create(Canvas.prototype), { studio, el: document.createElement('div'), show: vi.fn(), draw: vi.fn(), drawOver: vi.fn(), kept: new Kept(studio, document.body.appendChild(document.createElement('div'))) })
 }
 const heights = () => board.frames.map(({ height }) => height)
 const add = (html) => studio.act('Add', (draft) => insertHtml(draft, 'frames/home.html', board.page('frames/home.html').body.key, Infinity, html))
@@ -117,13 +115,13 @@ describe('a frame', () => {
   it('is not drawn for what another page says or for another colour, and is for all else in a stylesheet', async () => {
     const tokens = (ink, gap) => `:root { --ink: ${ink}; --gap: ${gap} }\n`
     await open(words(100), [{ id: 'home', width: 1000, height: 400 }, { id: 'cart', file: 'frames/cart.html', width: 1000, height: 400 }], { 'shop/frames/cart.html': pageOf(words(300)), 'shop/tokens.css': tokens('#222', '8px') })
-    const { view } = studio.canvas.shown.get('cart')
+    const isDrawn = () => !!studio.canvas.usesOf('cart')
     add(words(900))
-    expect([heights(), !!view.drawn]).toEqual([[1000, 400], false])
+    expect([heights(), isDrawn()]).toEqual([[1000, 400], false])
     studio.act('Lighter', (draft) => draft.write('tokens.css', tokens('rgb(68 68 68 / 90%)', '8px')))
-    expect(!!view.drawn).toBe(false)
+    expect(isDrawn()).toBe(false)
     studio.act('Wider', (draft) => draft.write('tokens.css', tokens('rgb(68 68 68 / 90%)', '9px')))
-    expect(!!view.drawn).toBe(true)
+    expect(isDrawn()).toBe(true)
   })
 
   it('shows all of the page at another size', async () => {

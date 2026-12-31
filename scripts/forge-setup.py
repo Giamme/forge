@@ -38,7 +38,7 @@ import forge_sandbox  # noqa: E402
 from forge_decide import profiles  # noqa: E402
 from forge_side import stored_features  # noqa: E402
 
-HARNESSES = ('claude', 'codex', 'opencode', 'openclaude', 'antigravity', 'grok')
+HARNESSES = ('claude', 'codex', 'opencode', 'openclaude', 'antigravity', 'grok', 'pi', 'kimi')
 PROFILE = 'setup'          # the user profile setup writes when no existing profile says it all
 TIERS = ('low', 'medium', 'high')
 ROLES = ('dwarf', 'qa')

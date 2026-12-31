@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = ROOT / 'registry.tsv'
-HARNESSES = {'codex', 'claude', 'openclaude', 'opencode', 'antigravity', 'grok'}
+HARNESSES = {'codex', 'claude', 'openclaude', 'opencode', 'antigravity', 'grok', 'pi', 'kimi'}
 
 
 def rows(text):
@@ -30,8 +30,11 @@ def model_key(model):
     A provider prefix (github-copilot/, opencode-go/), a `claude-` vendor prefix and the
     -thinking / -preview suffixes are not part of the model: `github-copilot/claude-opus-5.5`
     is opus 5.5, `claude-opus-4-6-thinking` is opus 4.6, `gemini-3.1-pro-preview` is gemini-pro 3.1.
+    Moonshot's own services leave the family out: `kimi-code/k3` is kimi-k3.
     """
     name = model.rsplit('/', 1)[-1].lower()
+    if re.fullmatch(r'k\d.*', name):
+        name = 'kimi-' + name
     if name.startswith('claude-'):
         name = name[len('claude-'):]
     name = re.sub(r'-(thinking|preview)$', '', name)

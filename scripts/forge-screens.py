@@ -8,6 +8,8 @@
     forge screens try [--start COMMAND] [--route /PATH]... [--width N]... [--out DIR] [--repo DIR] [--json]
                                                        open the pages now, as they are in the folder, and say what a
                                                        reviewer would get
+    forge screens capture --name NAME ...              the pages of the running app as plain HTML and CSS, for a design
+                                                       board (forge screens capture --help)
 
 When a task changes what a page shows, forge opens the page in the browser of this computer (Chrome, Chromium, Edge or
 Brave, without a window and with an empty profile), with the change and without it, in a wide window and in a phone's.
@@ -128,6 +130,18 @@ def attempt(repo: Path, args) -> dict:
     return dict(found, dir=str(out))
 
 
+def copy_of(repo: Path, folder: Path) -> Path:
+    """The project as it is in the folder, committed or not, once more in `folder`, with its packages: for a server that is
+    started there and thrown away with it."""
+    shots = screenshots()
+    checkout = folder / 'checkout'
+    links = shots.script('forge-fail-first').export(repo, shots.snapshot_commit(repo), checkout, deps_from=repo)
+    links += shots.link_modules(checkout, (repo,))
+    made = shots.link_generated(checkout, (repo,))
+    shots.forge_packages.lend(checkout, links + made, made)
+    return checkout
+
+
 def tell(found: dict) -> None:
     for image in found['images']:
         print(f'{Path(found["dir"]) / image["file"]}')
@@ -140,9 +154,13 @@ def tell(found: dict) -> None:
 
 
 def main(argv=None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ['capture']:
+        import forge_capture
+        return forge_capture.main(argv[1:], copy_of)
     parser = argparse.ArgumentParser(prog='forge screens', formatter_class=argparse.RawDescriptionHelpFormatter,
                                      description=__doc__.split('\n', 1)[1].strip('\n'),
-                                     usage='forge screens [show | on | auto | off | try] [--repo DIR] [--json] ...')
+                                     usage='forge screens [show | on | auto | off | try | capture] [--repo DIR] [--json] ...')
     parser.add_argument('verb', nargs='?', default='show', choices=('show', 'on', 'auto', 'off', 'try'), help=argparse.SUPPRESS)
     parser.add_argument('--repo', default='.', help=argparse.SUPPRESS)
     parser.add_argument('--json', action='store_true', help=argparse.SUPPRESS)

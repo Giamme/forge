@@ -441,6 +441,7 @@ func (d *detail) stuck() (string, string) {
 
 var harnessNames = map[string]string{
 	"claude": "Claude", "codex": "Codex", "openclaude": "OpenClaude", "opencode": "OpenCode", "antigravity": "Antigravity", "grok": "Grok",
+	"pi": "Pi", "kimi": "Kimi Code",
 }
 
 // stopText says what stopped tasks at a provider, as the page does (web/src/lib/stops.ts).

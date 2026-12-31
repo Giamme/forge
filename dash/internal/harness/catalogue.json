@@ -161,7 +161,7 @@
     {
       "id": "opencode",
       "binary": "opencode",
-      "pitch": { "text": "Widest list. The only way to kimi, glm and qwen.", "source": "https://github.com/Giamme/forge/blob/main/registry.tsv" },
+      "pitch": { "text": "Widest list. The only way to glm and qwen.", "source": "https://github.com/Giamme/forge/blob/main/registry.tsv" },
       "maker": { "text": "Anomaly (anomalyco on GitHub)", "source": "https://github.com/anomalyco/opencode" },
       "licence": { "text": "MIT", "source": "https://github.com/anomalyco/opencode/blob/dev/LICENSE" },
       "efforts": { "text": "set by each provider", "source": "https://github.com/Giamme/forge/blob/main/references/harnesses.md#at-a-glance" },
@@ -295,6 +295,116 @@
           "detect": [".grok/"],
           "check": { "kind": "none" },
           "source": "https://docs.grok.com/build/overview"
+        }
+      ]
+    },
+    {
+      "id": "pi",
+      "binary": "pi",
+      "pitch": { "text": "One small harness for every provider you are signed in to.", "source": "https://github.com/Giamme/forge/blob/main/references/harnesses.md#pi" },
+      "maker": { "text": "Earendil Works", "source": "https://github.com/earendil-works/pi" },
+      "licence": { "text": "MIT", "source": "https://github.com/earendil-works/pi/blob/main/LICENSE" },
+      "efforts": { "text": "low to max, per model", "source": "https://github.com/Giamme/forge/blob/main/references/harnesses.md#at-a-glance" },
+      "model_flag": { "text": "--model", "source": "https://github.com/Giamme/forge/blob/main/references/harnesses.md#at-a-glance" },
+      "skill": {
+        "how": "link",
+        "folder": ".pi/agent/skills",
+        "text": "forge install links forge into ~/.pi/agent/skills",
+        "source": "https://github.com/Giamme/forge/blob/main/references/harnesses.md#installing-forge-into-a-harness"
+      },
+      "offers": {
+        "fast_tier": { "value": "no", "source": "https://github.com/Giamme/forge/blob/main/references/harnesses.md#fast-service-tier" },
+        "live_steering": { "value": "no", "source": "https://github.com/Giamme/forge/blob/main/docs/decomposed-runs.md#changing-a-run-while-it-works" },
+        "dwarf_session": { "value": "no", "source": "https://github.com/Giamme/forge/blob/main/references/harnesses.md#continuing-a-reviewer-session" },
+        "reviewer_session": { "value": "no", "source": "https://github.com/Giamme/forge/blob/main/references/harnesses.md#continuing-a-reviewer-session" },
+        "isolated_agents": { "value": "yes", "source": "https://github.com/Giamme/forge/blob/main/references/agents.md#what-each-harness-can-do" },
+        "screenshots": { "value": "as-files", "source": "https://github.com/Giamme/forge/blob/main/docs/decomposed-runs.md#screens-in-the-review" },
+        "bounds_runtime": { "value": "no", "source": "https://github.com/Giamme/forge/blob/main/references/harnesses.md#at-a-glance" }
+      },
+      "docs": { "title": "Pi on GitHub", "url": "https://github.com/earendil-works/pi" },
+      "channels": [
+        {
+          "id": "installer",
+          "name": "Pi's installer",
+          "platforms": ["darwin", "linux"],
+          "install": { "sh": "curl -fsSL https://pi.dev/install.sh | sh" },
+          "update": { "self": ["update"] },
+          "detect": [".pi/agent/bin/", ".pi/agent/install/"],
+          "check": { "kind": "npm", "package": "@earendil-works/pi-coding-agent" },
+          "source": "https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/quickstart.md#1-install-pi"
+        },
+        {
+          "id": "installer",
+          "name": "Pi's installer",
+          "platforms": ["windows"],
+          "install": { "argv": ["powershell", "-NoProfile", "-Command", "irm https://pi.dev/install.ps1 | iex"] },
+          "update": { "self": ["update"] },
+          "detect": [".pi/agent/bin/", ".pi/agent/install/"],
+          "check": { "kind": "npm", "package": "@earendil-works/pi-coding-agent" },
+          "source": "https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/quickstart.md#1-install-pi"
+        },
+        {
+          "id": "npm",
+          "name": "npm",
+          "platforms": ["darwin", "linux", "windows"],
+          "packages": [{ "name": "@earendil-works/pi-coding-agent" }],
+          "check": { "kind": "npm" },
+          "source": "https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/quickstart.md#1-install-pi"
+        }
+      ]
+    },
+    {
+      "id": "kimi",
+      "binary": "kimi",
+      "pitch": { "text": "Kimi K3 from the people who make it.", "source": "https://github.com/Giamme/forge/blob/main/references/harnesses.md#kimi-code" },
+      "maker": { "text": "Moonshot AI", "source": "https://github.com/MoonshotAI/kimi-code" },
+      "licence": { "text": "MIT", "source": "https://github.com/MoonshotAI/kimi-code/blob/main/LICENSE" },
+      "efforts": { "text": "low, high and max", "source": "https://github.com/Giamme/forge/blob/main/references/harnesses.md#at-a-glance" },
+      "model_flag": { "text": "--model", "source": "https://github.com/Giamme/forge/blob/main/references/harnesses.md#at-a-glance" },
+      "skill": {
+        "how": "link",
+        "folder": ".kimi-code/skills",
+        "text": "forge install links forge into ~/.kimi-code/skills",
+        "source": "https://github.com/Giamme/forge/blob/main/references/harnesses.md#installing-forge-into-a-harness"
+      },
+      "offers": {
+        "fast_tier": { "value": "no", "source": "https://github.com/Giamme/forge/blob/main/references/harnesses.md#fast-service-tier" },
+        "live_steering": { "value": "no", "source": "https://github.com/Giamme/forge/blob/main/docs/decomposed-runs.md#changing-a-run-while-it-works" },
+        "dwarf_session": { "value": "no", "source": "https://github.com/Giamme/forge/blob/main/references/harnesses.md#continuing-a-reviewer-session" },
+        "reviewer_session": { "value": "no", "source": "https://github.com/Giamme/forge/blob/main/references/harnesses.md#continuing-a-reviewer-session" },
+        "isolated_agents": { "value": "yes", "source": "https://github.com/Giamme/forge/blob/main/references/agents.md#what-each-harness-can-do" },
+        "screenshots": { "value": "as-files", "source": "https://github.com/Giamme/forge/blob/main/docs/decomposed-runs.md#screens-in-the-review" },
+        "bounds_runtime": { "value": "no", "source": "https://github.com/Giamme/forge/blob/main/references/harnesses.md#at-a-glance" }
+      },
+      "docs": { "title": "Kimi Code's documentation", "url": "https://moonshotai.github.io/kimi-code/" },
+      "channels": [
+        {
+          "id": "installer",
+          "name": "Kimi Code's installer",
+          "platforms": ["darwin", "linux"],
+          "install": { "sh": "curl -fsSL https://code.kimi.ai/kimi-code/install.sh | bash" },
+          "update": { "self": ["upgrade", "--yes"] },
+          "detect": [".kimi-code/bin/"],
+          "check": { "kind": "npm", "package": "@moonshot-ai/kimi-code" },
+          "source": "https://github.com/MoonshotAI/kimi-code/blob/main/docs/en/guides/getting-started.md#installation"
+        },
+        {
+          "id": "installer",
+          "name": "Kimi Code's installer",
+          "platforms": ["windows"],
+          "install": { "argv": ["powershell", "-NoProfile", "-Command", "irm https://code.kimi.ai/kimi-code/install.ps1 | iex"] },
+          "update": { "self": ["upgrade", "--yes"] },
+          "detect": [".kimi-code/bin/"],
+          "check": { "kind": "npm", "package": "@moonshot-ai/kimi-code" },
+          "source": "https://github.com/MoonshotAI/kimi-code/blob/main/docs/en/guides/getting-started.md#installation"
+        },
+        {
+          "id": "npm",
+          "name": "npm",
+          "platforms": ["darwin", "linux", "windows"],
+          "packages": [{ "name": "@moonshot-ai/kimi-code" }],
+          "check": { "kind": "npm" },
+          "source": "https://github.com/MoonshotAI/kimi-code/blob/main/docs/en/guides/getting-started.md#installation"
         }
       ]
     }

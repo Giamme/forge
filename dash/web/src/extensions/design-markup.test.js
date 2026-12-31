@@ -33,6 +33,11 @@ const tag = (p, name, n = 0) => [...m.walk(p.root)].filter((node) => node.tag ==
 const shape = (node) => (m.elements(node).length ? `${node.tag}(${m.elements(node).map(shape).join(' ')})` : node.tag)
 
 describe('parse', () => {
+  it('ends a tag of a drawing that has capitals where it ends', () => {
+    const page = m.Page.of('<svg><linearGradient id="a"><stop /></linearGradient><path id="b" /></svg>')
+    expect(m.elements(m.elements(page.root)[0]).map(({ tag }) => tag)).toEqual(['linearGradient', 'path'])
+  })
+
   it('reads a page as a browser does, with end tags left out', () => {
     const p = page()
     expect(shape(p.body)).toBe('body(main(h1 ul(li li li(b)) p p(img svg(path linearGradient) a)))')

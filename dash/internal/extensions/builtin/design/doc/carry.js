@@ -13,6 +13,7 @@ import { keepLook } from './looks.js'
 import { classes, insert, outer, Page, setAttr, value, walk } from './markup.js'
 import { around, classesIn, classNamed, lasting, renamed } from './selector.js'
 import { addBlock, addRule, rulesOf, said as saidOf } from './style.js'
+import { nameFor } from './utility.js'
 import { namesIn } from './tokens.js'
 
 // ---- what goes along
@@ -40,7 +41,7 @@ export function pack(view, keys) {
 const isElement = (node) => node.type === 'element'
 // calls are the names to try for a class of an element: its own first, then with a number.
 const calls = ({ node, names }) => {
-  const own = names[0]?.replace(/-\d+$/, '') || classNamed(slug(value(node, 'id') || kindOf(node)), node.tag)
+  const own = nameFor(null, names)?.replace(/-\d+$/, '') || classNamed(slug(value(node, 'id') || kindOf(node)), node.tag)
   return (n) => [n > 1 ? `${own}-${n}` : own]
 }
 

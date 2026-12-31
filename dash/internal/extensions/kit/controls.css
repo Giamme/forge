@@ -1196,6 +1196,7 @@ fd-tree[tall] .fd-drop[data-where="into"] {
   position: relative;
   display: flex;
   flex-direction: column;
+  align-items: stretch; /* WebKit begins the things in a key at its left, each as wide as it needs to be */
   min-width: 0;
   padding: 0;
   overflow: hidden;

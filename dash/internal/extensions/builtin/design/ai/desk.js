@@ -1,18 +1,19 @@
 // desk.js: the boards an AI works on. The background page has no canvas: a frame that a tool measures, checks or
 // photographs is drawn out of sight, just as the canvas draws it for a person.
-import { at, Board, boardsOf, FOLDER } from '../doc/board.js'
+import { at, Board, boardsOf, isShared, placeOf, SYSTEM, unique } from '../doc/board.js'
 import { contentHeight } from '../doc/box.js'
-import { componentsOf, fileOf, refreshAll } from '../doc/components.js'
-import { addressOf, inOrder, isLocked, lockIn, locksOf, refOf, setHeight, within } from '../doc/edit.js'
-import { fitted, follows, freed, grows, isHome, longer, ownSize, sidesOf } from '../doc/framing.js'
+import { componentOf, componentsOf, fileOf, lostIn, refreshAll, titleOf } from '../doc/components.js'
+import { addressOf, inOrder, isLocked, lockIn, locksOf, refOf, setHeight, spotFor, within } from '../doc/edit.js'
+import { aloneIn, fitted, follows, freed, grows, isHome, longer, ownSize, sidesOf, WIDER } from '../doc/framing.js'
 import { libraryOf, meant, pathIn } from '../doc/library.js'
 import { elements, find } from '../doc/markup.js'
+import { shownIn } from '../doc/modes.js'
 import { reachOf } from '../doc/reach.js'
 import { apart } from '../doc/text.js'
 import { sweep } from '../doc/within.js'
 import { takeIn } from '../view/files.js'
 import { FrameView } from '../view/frame.js'
-import { giveWay, TURNS } from '../view/framing.js'
+import { giveWay, showOwn, sizeParts, TURNS } from '../view/framing.js'
 import { loaded } from './look.js'
 import { COMPONENT, wantedComponent } from './variants.js'
 
@@ -20,10 +21,13 @@ const IDLE = 300_000 // ms after which a board nobody asks for is put away
 const DRAWN = 40 // frames of a board kept drawn
 
 export class Desk {
-  // host is the element the frames are drawn in.
+  // host is the element the frames are drawn in. seen gives the parts of an answer that show frames of a sheet, for a change that is
+  // only tried; the tools set it.
   constructor(host) {
     this.host = host
     this.sheets = new Map() // a project's root and a board's name -> Sheet
+    this.known = new Map() // that and who calls -> the steps of others that they were told of, and their own last one
+    this.seen = async () => []
   }
 
   // picked is what the person has before them in the app, {board, items}; null when they have no board open.
@@ -37,12 +41,14 @@ export class Desk {
   async on(call, name, work) {
     const project = await call.project.get()
     if (!project) throw new Error('The app knows no project here.')
-    let board = name
+    // A board goes by its folder, too, design/boards/shop, and as the design system does: design/shop.
+    let board = name === SYSTEM ? name : name?.replace(/^(\.\/)?design\/(boards\/)?([^/]+)\/?$/, '$3')
     if (!board) {
       const all = await boardsOf(call)
       const open = (await this.picked(call))?.board
-      board = all.find((one) => one.name === open)?.name ?? (all.length === 1 ? all[0].name : null)
-      if (!board) throw new Error(all.length ? `Say which board: ${all.map((one) => one.name).join(', ')}.` : 'This project has no design board yet: new_board makes one.')
+      const own = all.filter((one) => !one.system)
+      board = all.find((one) => one.name === open)?.name ?? (own.length === 1 ? own[0].name : own.length ? null : (all[0]?.name ?? null))
+      if (!board) throw new Error(all.length ? `Say which board: ${all.map((one) => one.name).join(', ')}.` : 'This project has no design board yet: board with do "new" makes one.')
     }
     const key = `${project.root}\n${board}`
     if (!this.sheets.has(key)) this.sheets.set(key, new Sheet(this.host, project))
@@ -51,11 +57,17 @@ export class Desk {
       clearTimeout(sheet.idle)
       try {
         await sheet.open(call, board)
-        return await work(sheet)
+        sheet.stand()
+        const met = `${key}\n${sheet.by}`
+        const { says, knows } = meanwhile(sheet.board, sheet.by, this.known.get(met))
+        const answer = await work(sheet)
+        this.known.set(met, sheet.last ? { told: sheet.last, own: sheet.last } : sheet.turned ? meanwhile(sheet.board, sheet.by).knows : knows)
+        return await this.ended(sheet, answer, says)
       } catch (error) {
         if (!sheet.board) this.sheets.delete(key)
         throw error
       } finally {
+        sheet.board?.show(null)
         await sheet.leave()
         sheet.idle = setTimeout(() => {
           sheet.clear()
@@ -64,6 +76,38 @@ export class Desk {
       }
     })
   }
+
+  // ended is the answer of a tool with what else there is to say: that a change was only tried, and how it would look, and what
+  // others did to the board meanwhile (says).
+  async ended(sheet, answer, says) {
+    const { tried } = sheet
+    if (!tried && !says) return answer
+    const parts = [answer?.content ?? answer ?? []].flat()
+    if (tried) parts.push(...(await this.seen(sheet, tried)))
+    const head = tried ? `Only tried: nothing is written. So it would be, “${tried.title}”:` : ''
+    const first = parts.findIndex((part) => typeof part === 'string')
+    const text = [head, first < 0 ? '' : parts[first], says].filter(Boolean).join('\n')
+    if (first < 0) parts.unshift(text)
+    else parts[first] = text
+    return parts.length > 1 ? { content: parts } : text
+  }
+}
+
+// meanwhile is what others did to a board since an AI, by, last had a hand on it: says has it in a line, '' for nothing new, and
+// knows what the AI is told of by that, for the next time.
+function meanwhile({ steps: { list, at } }, by, was) {
+  const done = list.slice(0, at)
+  const ownLast = done.findLastIndex((step) => step.by === by)
+  const knows = { told: done.at(-1)?.id ?? null, own: done[ownLast]?.id ?? null }
+  const from = Math.max(ownLast, done.findIndex(({ id }) => id === was?.told))
+  const theirs = from < 0 && !was ? [] : done.slice(from + 1)
+  const back = was?.own && list.findIndex(({ id }) => id === was.own) >= at ? list.find(({ id }) => id === was.own) : null
+  const lines = [...Map.groupBy(theirs, (step) => step.by)].map(([who, steps]) => {
+    const titles = [...new Set(steps.map(({ title }) => `“${title}”`))]
+    return `${who === 'You' ? 'the user' : who} changed the board: ${titles.slice(-4).join(', ')}${titles.length > 4 ? ` and ${titles.length - 4} more` : ''}`
+  })
+  if (back) lines.unshift(`your last step, “${back.title}”, was taken back`)
+  return { says: lines.length ? `Meanwhile ${lines.join('; ')}.${theirs.length ? ' history with since "mine" says what.' : ''}` : '', knows }
 }
 
 // Sheet is a board on the desk, with its drawn frames.
@@ -75,6 +119,9 @@ class Sheet {
     this.views = new Map() // a frame's id -> FrameView, the one drawn last at the end
     this.busy = Promise.resolve()
     this.come = [] // the files of the project that were copied into the board for the change that is being made
+    this.last = null // the step that this call made last
+    this.turned = false // whether this call took steps back, or did them again
+    this.tried = null // the change that this call only tried, {title, frames}: the board shows it until the call is answered
   }
 
   turn(work) {
@@ -86,6 +133,8 @@ class Sheet {
   async open(call, name) {
     this.call = call
     this.by = call.by || 'An AI'
+    this.last = this.tried = null
+    this.turned = false
     if (this.board) {
       this.board.bridge = call
       await Promise.all([this.board.follow(), this.board.loadSteps()])
@@ -97,7 +146,7 @@ class Sheet {
     } catch (error) {
       if (error.kind !== 'unavailable') throw error
       const names = (await boardsOf(call).catch(() => [])).map((one) => one.name)
-      throw new Error(`There is no board ${name}. ${names.length ? `The boards are ${names.join(', ')}.` : 'This project has none yet: new_board makes one.'}`, { cause: error })
+      throw new Error(`There is no board ${name}. ${names.length ? `The boards are ${names.join(', ')}.` : 'This project has none yet: board with do "new" makes one.'}`, { cause: error })
     }
   }
 
@@ -130,19 +179,45 @@ class Sheet {
     const { frames } = this.board
     if (COMPONENT.test(name)) {
       const { name: own } = wantedComponent(this.board, name)
-      const frame = frames.find((f) => f.file === fileOf(own))
+      const file = fileOf(own, this.board)
+      const frame = frames.find((f) => f.file === file)
       if (!frame && placed) throw new Error(`The component ${own} has a page, but no frame on the board: this goes for frames.`)
-      return frame ?? { id: name, title: `the component ${own}`, file: fileOf(own), x: 0, y: 0, width: 640, height: 480 }
+      return frame ?? { id: name, title: `the component ${own}`, file, x: 0, y: 0, width: 640, height: 480 }
     }
     const words = String(name).toLowerCase()
-    const found = this.board.frame(name) ?? frames.find((f) => f.title?.toLowerCase() === words || f.file === name || `${FOLDER}/${this.board.name}/${f.file}` === name)
+    const found = this.board.frame(name) ?? frames.find((f) => f.title?.toLowerCase() === words || f.file === name || placeOf(this.board.name, f.file) === name)
     if (found) return found
     throw new Error(`There is no frame ${name} on ${this.board.name}. ${list(frames.map((f) => f.id), 'The frames are', 'It has none yet: add_frame makes one')}`)
   }
 
+  // stand measures the components of a design system that has given them no frames yet (view/framing.js): the first change of a frame
+  // writes down where all of them are, and how large. Those that say what they did are as large as they were.
+  stand() {
+    const { board } = this
+    if (!board.isBare) return
+    const now = new Map([...board.texts].filter(([path]) => /\.(html|css)$/.test(path)))
+    const changed = new Set([...now].filter(([path, text]) => this.stood?.get(path) !== text).map(([path]) => path))
+    if (changed.size || !board.sizes.size) sizeParts({ scheme: 'light' }, board, this.stood ? changed : null)
+    this.stood = now
+  }
+
+  // placed is a frame to change on the canvas, which a draft puts there first for a component that has none: as large as the
+  // component is by itself.
+  placed(draft, name) {
+    const own = this.component(name)
+    const file = own && fileOf(own, this.board)
+    if (!own || this.board.frames.some((frame) => frame.file === file)) return this.frame(name, { placed: true })
+    const { node } = componentOf(this.board, own)
+    const size = { width: aloneIn(this.board, node), height: 320 }
+    const id = unique(`component-${own}`.slice(0, 60), (taken) => draft.data.frames.some((frame) => frame.id === taken))
+    draft.addFrame({ id, title: titleOf(own), file, ...spotFor(draft, size), ...size })
+    showOwn({ board: this.board, scheme: 'light' }, draft, id, WIDER)
+    return draft.data.frames.find((frame) => frame.id === id)
+  }
+
   // draw shows a frame as the board has it now, and waits for its pictures. guise is the variant that a component's page is
-  // shown as.
-  async draw(frame, { scheme = 'light', guise = null } = {}) {
+  // shown as. A frame that says its modes, or its scheme, shows those.
+  async draw(frame, { scheme = 'light', modes = {}, guise = null } = {}) {
     let view = this.views.get(frame.id)
     this.views.delete(frame.id)
     if (!view) {
@@ -158,7 +233,7 @@ class Sheet {
       this.views.delete(id)
     }
     Object.assign(view.host.style, { width: `${frame.width}px`, height: `${frame.height}px` })
-    view.draw(this.board, frame.file, { width: frame.width, height: frame.height, scheme, guise })
+    view.draw(this.board, frame.file, { width: frame.width, height: frame.height, ...shownIn(frame, { scheme, modes }), guise })
     if (!view.page) throw new Error(`${frame.file}, the page of ${frame.id}, is not in the board's folder: write makes it, with where "replace" and no element.`)
     await loaded(view)
     return view
@@ -173,6 +248,7 @@ class Sheet {
       throw new Error(`${selector} is not a CSS selector.`)
     }
     if (keys.length) return keys
+    if (isHome(frame) && /\[data-/.test(selector)) throw new Error(`Nothing in ${frame.id} fits ${selector}: the page of a component shows it plain. How a variant of it looks is a rule in css, ${selector} { … }.`)
     throw new Error(`Nothing in ${frame.id} fits ${selector}. ${list(near(view.page, selector), 'Near it are', `read with frame ${frame.id} shows what is there`)}`)
   }
 
@@ -186,9 +262,10 @@ class Sheet {
   // ---- the project's own pictures and typefaces
 
   // take copies files of the project into the board, which shows only what is in its folder: by what an AI calls them. It
-  // answers the paths they have there, and says which it took and which it could not tell apart.
-  async take(names) {
-    const { board, call, project } = this
+  // answers the paths they have there, and says which it took and which it could not tell apart. into is the page that is to
+  // show them: for one of the design system they go there.
+  async take(names, into = '') {
+    const { call, project } = this
     const [paths, says] = [new Map(), []]
     const asked = new Map([...names].map((name) => [name, pathIn(name, project.root)]).filter(([, path]) => path))
     if (!asked.size) return { paths, says }
@@ -199,12 +276,19 @@ class Sheet {
       if (found.length === 1) files.set(name, found[0])
       else if (found.length) says.push(`${name} may be ${list(found.map((one) => one.path), '', '').trim()} Say which one, by its path.`)
     }
-    const { names: here, added } = await takeIn({ board, bridge: call, follow: () => board.follow() }, [...new Set(files.values())])
-    this.come.push(...added)
+    const { names: here } = await this.copied([...new Set(files.values())], into)
     for (const [name, { path }] of files) if (here.has(path)) paths.set(name, here.get(path))
     const told = new Map([...files.values()].filter(({ path }) => here.has(path)).map(({ path }) => [path, here.get(path)]))
-    if (told.size) says.unshift(`In the board's folder now: ${[...told].map(([path, own]) => `${path} as ${own}`).join(', ')}.`)
+    if (told.size) says.unshift(`In the ${isShared(into) ? 'design system' : 'board'}'s folder now: ${[...told].map(([path, own]) => `${path} as ${own}`).join(', ')}.`)
     return { paths, says }
+  }
+
+  // copied copies files that libraryOf lists into the board's folder. They go again where no step comes of it.
+  async copied(files, into = '') {
+    const { board, call } = this
+    const done = await takeIn({ board, bridge: call, follow: () => board.follow() }, files, into)
+    this.come.push(...done.added)
+    return done
   }
 
   // bring has a page show pictures and typefaces of the project that some HTML or CSS names: they are copied into the
@@ -215,7 +299,7 @@ class Sheet {
       if (!this.board.assets.some(({ path }) => path === within(file, address))) strange.add(address)
       return address
     })
-    const { paths, says } = await this.take(strange)
+    const { paths, says } = await this.take(strange, file)
     return { said: paths.size ? say((address) => (paths.has(address) ? addressOf(file, paths.get(address)) : address)) : said, says }
   }
 
@@ -297,25 +381,45 @@ class Sheet {
   }
 
   // commit makes a draft what the board says, as one step in the AI's name, once it is written, and shows the
-  // person what changed. touched are {frame, keys}; all is for a change of the whole board. It answers {grown},
+  // person what changed. touched are {frame, keys}; all is for a change of the whole board. It answers {grown, lost, away},
   // or null when nothing changed.
   async commit(draft, title, touched = [], all = false) {
-    draft.assets.push(...this.come)
+    draft.assets.push(...this.come.filter((path) => !draft.assets.includes(path)))
     refreshAll(draft)
     sweep(draft)
     await this.keepUp(draft)
     const grown = await this.grow(draft)
+    if (this.call.tries) return this.tries(draft, title, touched, grown)
+    const { spread } = this.board
     const done = this.board.commit(draft, { title: title.slice(0, 80), by: this.by })
     if (!done) return null
     this.come = []
+    this.last = done.step.id
     await done.saved
+    // As long as the call goes on, the files of its project can be written.
+    const away = this.board.spread === spread ? [] : await this.board.spread
     const marks = touched.flatMap(({ frame: { id }, keys = [] }) => {
       const frame = this.board.frame(id)
       const page = frame && this.board.page(frame.file)
       return frame ? [{ frame: id, refs: page ? inOrder(page, keys).slice(0, 12).map((node) => refOf(page, node)) : [] }] : []
     })
     this.tell(title, marks, { all })
-    return { grown }
+    return { grown, lost: lostIn(draft), away }
+  }
+
+  // tries has the board show what a draft says until the call is answered, and nothing written of it. It answers what commit does.
+  tries(draft, title, touched, grown) {
+    if (![...draft.texts].some(([path, text]) => text !== (draft.base.get(path) ?? null)) && !draft.gone.length) return null
+    this.board.show(draft)
+    this.tried = { title, frames: [...new Set(touched.map(({ frame }) => frame.id))] }
+    return { grown, lost: lostIn(draft), away: [] }
+  }
+
+  // brought is for a step that this AI had other code make on the board, such as doc/landing.js. frames are the ids of what it is about.
+  brought(step, frames = []) {
+    if (!step) return
+    this.last = step.id
+    this.tell(step.title, frames.map((frame) => ({ frame, refs: [] })))
   }
 
   // tell has the page of the extension, if it is open, take in what was done and show where. all is for a change of the

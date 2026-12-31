@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Checkout</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="../components.css" />
+    <style>
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+
+      h1 {
+        font-size: var(--text-xl);
+        font-weight: 650;
+        line-height: 1.2;
+      }
+
+      h2 {
+        font-size: var(--text-md);
+        font-weight: 600;
+      }
+
+      .quiet {
+        color: var(--text-quiet);
+      }
+
+      .button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: var(--space-2);
+        min-height: 44px;
+        padding: 0 var(--space-4);
+        border: 1px solid var(--accent);
+        border-radius: var(--radius);
+        font: inherit;
+        font-weight: 600;
+        text-decoration: none;
+        color: var(--accent-text);
+        background: var(--accent);
+        cursor: pointer;
+      }
+
+      .button.plain {
+        border-color: var(--border);
+        color: var(--text);
+        background: var(--surface);
+      }
+
+      label {
+        display: grid;
+        gap: var(--space-1);
+        font-size: var(--text-sm);
+        font-weight: 500;
+      }
+
+      input:not([type="checkbox"], [type="radio"]),
+      select {
+        width: 100%;
+        min-width: 0;
+        height: 44px;
+        padding: 0 var(--space-3);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        font: inherit;
+        font-size: var(--text-md);
+        color: var(--text);
+        background: var(--surface);
+      }
+
+      ::placeholder {
+        color: var(--text-quiet);
+        opacity: 1;
+      }
+
+      :is(input, select, a, button):focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      main {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 360px;
+        gap: 64px;
+        align-items: start;
+        max-width: 960px;
+        margin: 0 auto;
+        padding: var(--space-8) var(--space-6);
+      }
+
+      form {
+        display: grid;
+        gap: var(--space-4);
+      }
+
+      form > .quiet {
+        margin-top: calc(-1 * var(--space-3));
+      }
+
+      .two {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: var(--space-4);
+      }
+
+      aside {
+        padding: var(--space-6);
+        border-radius: var(--radius);
+        background: var(--surface-raised);
+      }
+
+      dl {
+        margin: var(--space-2) 0 0;
+      }
+
+      dl > div {
+        display: flex;
+        justify-content: space-between;
+        gap: var(--space-4);
+        padding: var(--space-2) 0;
+      }
+
+      dt {
+        color: var(--text-quiet);
+      }
+
+      dd {
+        margin: 0;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .sum {
+        border-top: 1px solid var(--border);
+        font-weight: 600;
+      }
+
+      .sum dt {
+        color: var(--text);
+      }
+
+      @media (max-width: 640px) {
+        main {
+          grid-template-columns: minmax(0, 1fr);
+          gap: var(--space-6);
+          padding: var(--space-6) var(--space-4);
+        }
+
+        aside {
+          order: -1;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <form action="#">
+        <h1>Pay the deposit</h1>
+        <p class="quiet">You get it back with the tool.</p>
+        <label>Email for the receipt<input type="email" autocomplete="email" value="ines@okafor.example" /></label>
+        <label>Card number<input inputmode="numeric" autocomplete="cc-number" placeholder="0000 0000 0000 0000" /></label>
+        <div class="two">
+          <label>Expires<input autocomplete="cc-exp" placeholder="MM / YY" /></label>
+          <label>Security code<input autocomplete="cc-csc" inputmode="numeric" /></label>
+        </div>
+        <button type="submit" class="button">Pay £36.00</button>
+      </form>
+      <aside>
+        <h2>What you take</h2>
+        <dl>
+          <div><dt>Hammer drill, 7 days</dt><dd>£20.00</dd></div>
+          <div><dt>Masonry bits, set of 8</dt><dd>£12.00</dd></div>
+          <div><dt>This month’s membership</dt><dd>£4.00</dd></div>
+          <div class="sum"><dt>Today</dt><dd>£36.00</dd></div>
+          <div><dt>Back when you return them</dt><dd>£32.00</dd></div>
+        </dl>
+      </aside>
+    </main>
+  </body>
+</html>

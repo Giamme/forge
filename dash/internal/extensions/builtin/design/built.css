@@ -1,0 +1,162 @@
+/* What was drawn beside what was built of it (view/built.js), on a run's page and in Design. */
+.against-none {
+  display: grid;
+  min-height: 68px;
+  place-items: center;
+  width: 100%;
+  border: 1px dashed var(--fd-rule-2);
+  border-radius: 3px;
+  color: var(--fd-muted);
+  font: 400 12px / 1.4 var(--fd-font-sans);
+}
+.against {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+}
+.against > header {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+}
+.against h2 {
+  overflow: hidden;
+  color: var(--fd-ink-strong);
+  font: 600 13px / 1.4 var(--fd-font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  margin-inline: 4px;
+}
+.against-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+}
+.against-view {
+  max-height: 190px;
+  padding: 8px;
+  overflow: auto;
+  border-radius: var(--fd-radius-key);
+  background: var(--fd-desk);
+}
+.against > p {
+  margin: 0;
+}
+.against-pair {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  align-items: start;
+}
+.against-pair figure {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+}
+.against-pair figcaption {
+  color: var(--fd-muted);
+  font: 500 12px / 1.4 var(--fd-font-sans);
+}
+.against-pair design-view {
+  position: relative;
+  height: auto;
+  margin: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.against-pair design-view,
+.against-pair img {
+  display: block;
+  width: 100%;
+  max-height: none;
+  border-radius: 0;
+}
+.against-pair:not([data-way="beside"]) {
+  grid-template-columns: 1fr;
+  isolation: isolate;
+}
+.against-pair:not([data-way="beside"]) > figure {
+  grid-area: 1 / 1;
+}
+.against-pair[data-way="over"] > figure:nth-of-type(2) {
+  clip-path: inset(0 0 0 var(--edge));
+}
+.against-pair[data-way="over"] > figure:nth-of-type(2) > figcaption {
+  text-align: end;
+}
+.against-pair[data-way="over"] > figure:nth-of-type(1) > :not(figcaption) {
+  clip-path: inset(0 calc(100% - var(--edge)) 0 0);
+}
+.against-pair[data-way="over"] > input {
+  position: absolute;
+  inset: 22px 0 0;
+  z-index: 2;
+  width: 100%;
+  margin: 0;
+  cursor: ew-resize;
+  opacity: 0;
+}
+.against-edge {
+  position: absolute;
+  top: 22px;
+  bottom: 0;
+  left: var(--edge);
+  z-index: 1;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--fd-route);
+  pointer-events: none;
+}
+.against-pair > input:focus-visible + .against-edge {
+  outline: 2px solid var(--fd-route);
+  outline-offset: 2px;
+}
+.against-pair[data-way="apart"] figcaption {
+  visibility: hidden;
+}
+.against-pair[data-way="apart"] > figure:nth-of-type(2) {
+  mix-blend-mode: difference;
+}
+.against-pair :is(design-view, img) {
+  box-shadow: 0 0 0 1px var(--fd-stage-edge);
+}
+
+/* In Design it has the room of the page. */
+dialog.built {
+  width: calc(100vw - 48px);
+  max-width: none;
+  height: calc(100vh - 48px);
+  max-height: none;
+  padding: var(--fd-space-3);
+  border: 1px solid var(--fd-rule-2);
+  border-radius: var(--fd-radius-panel);
+  background: var(--fd-module);
+  box-shadow: var(--fd-shadow-float);
+  color: var(--fd-ink);
+}
+dialog.built[open] {
+  display: flex;
+  flex-direction: column;
+}
+.built > .against {
+  flex: 1;
+}
+.built .against-view {
+  flex: 1;
+  max-height: none;
+  padding: 16px;
+}
+/* As large as they are, and no larger. */
+.built .against-pair {
+  max-width: calc(var(--wide) * 2 + 8px);
+  margin-inline: auto;
+}
+.built .against-pair:not([data-way="beside"]) {
+  max-width: var(--wide);
+}

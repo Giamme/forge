@@ -3,6 +3,7 @@ package extensions
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/url"
 	"os"
 	"os/exec"
@@ -441,7 +442,7 @@ func TestAListingGoesOnWithNoGit(t *testing.T) {
 	if names, err := gitFiles(ctx, root, []string{"svg"}, "--cached"); err == nil {
 		t.Fatalf("git answered %v", names)
 	}
-	if found := listKinds(context.Background(), root, "~project/", "", []string{"svg"}); len(found.entries) != 1 || found.late {
+	if found := listKinds(context.Background(), root, "~project/", "", "", []string{"svg"}); len(found.entries) != 1 || found.late {
 		t.Fatalf("listed %+v", found)
 	}
 }
@@ -485,4 +486,136 @@ func TestAListingThatTakesTooLongIsNoEmptyOne(t *testing.T) {
 	if paths := w.look(t.Context()); strings.Join(paths, ",") != "icons/new.svg" {
 		t.Fatalf("told of %v, not of the one that went", paths)
 	}
+}
+
+const reading = `{"forge_dash_extension": 1, "id": "reading", "name": "Reading",
+  "panels": [{"id": "main", "title": "Main", "page": "index.html"}],
+  "permissions": {"files": {"read": ["svg", "css", "scss", "tokens"]}}}`
+
+// What a program is built from is read by the names that the manifest's kinds stand for, and nothing beside it: a file of keys
+// has another name, or git ignores it.
+func TestStylesheetsAndTokenFilesAreOnlyRead(t *testing.T) {
+	l := newLab(t, nil)
+	e := l.on("reading", reading, "index.html")
+	kept := []string{"DTCG/Colors.Tokens.json", "brand.tokens", "packages/ui/tailwind.config.ts", "src/app.css", "src/parts/_vars.scss", "tailwind.config.js", "theme.json", "tokens.json", "x.resolver.json"}
+	for _, name := range kept {
+		put(t, filepath.Join(l.project, filepath.FromSlash(name)), "--ink: #111")
+	}
+	never := map[string]string{
+		".env": KindPermission, ".env.tokens": KindPermission, "package.json": KindPermission, "service-account.json": KindPermission, "my-tokens.json": KindPermission, "app.js": KindPermission,
+		"tailwind.config.js.map": KindPermission, "tailwind.config.local.js": KindPermission, "a.less": KindPermission, ".storybook/theme.json": KindPermission, "dist/app.css": KindPermission, "dist/tokens.json": KindPermission,
+	}
+	for name := range never {
+		put(t, filepath.Join(l.project, filepath.FromSlash(name)), "--ink: #111")
+	}
+	put(t, filepath.Join(l.project, ".gitignore"), "dist/\n")
+	outside := filepath.Join(t.TempDir(), "outside.css")
+	put(t, outside, "a {}")
+	if runtime.GOOS != "windows" {
+		if err := os.Symlink(outside, filepath.Join(l.project, "src", "link.css")); err != nil {
+			t.Fatal(err)
+		}
+		never["src/link.css"] = KindPermission
+	}
+	check := func(where string) {
+		t.Helper()
+		a, err := l.call(e.Key, "files.list", `{"folder": "."}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := pathsOf(t, a); got != strings.Join(kept, ",") {
+			t.Errorf("%s: listed %s", where, got)
+		}
+		if strings.Contains(string(resultJSON(t, a)), "href") {
+			t.Errorf("%s: a page is told an address of what it only reads: %s", where, resultJSON(t, a))
+		}
+		for _, name := range kept {
+			a, err := l.call(e.Key, "files.read", `{"folder": ".", "path": "`+name+`"}`)
+			if err != nil || resultOf[map[string]any](t, a)["text"] != "--ink: #111" || resultOf[map[string]any](t, a)["href"] != nil {
+				t.Errorf("%s: reading %s: %+v %v", where, name, a, err)
+			}
+			if f, err := l.m.ProjectFile(e, "", name); err == nil {
+				f.Close()
+				t.Errorf("%s: %s is served to a frame", where, name)
+			}
+		}
+		for name, kind := range never {
+			if _, err := l.call(e.Key, "files.read", `{"folder": ".", "path": "`+name+`"}`); err == nil || err.Kind != kind {
+				t.Errorf("%s: reading %s: %v, want %s", where, name, err, kind)
+			}
+		}
+	}
+	check("with no git")
+	tracked(t, l.project)
+	check("in a repository")
+
+	// One that came a moment ago is read, too.
+	put(t, filepath.Join(l.project, "src", "new.css"), "a {}")
+	if _, err := l.call(e.Key, "files.read", `{"folder": ".", "path": "src/new.css"}`); err != nil {
+		t.Errorf("a new file: %v", err)
+	}
+	put(t, filepath.Join(l.project, "large.css"), strings.Repeat("a", FileMax+1))
+	if _, err := l.call(e.Key, "files.read", `{"folder": ".", "path": "large.css"}`); err == nil || err.Kind != KindTooLarge {
+		t.Errorf("a large file: %v", err)
+	}
+	for _, method := range []string{"files.write", "files.remove"} {
+		if _, err := l.call(e.Key, method, `{"folder": ".", "path": "src/app.css", "text": "a {}"}`); err == nil || err.Kind != KindPermission {
+			t.Errorf("%s: %v", method, err)
+		}
+	}
+}
+
+// What somebody signs in with is called a token as well.
+func TestATokenFileThatHoldsKeysIsNotRead(t *testing.T) {
+	l := newLab(t, nil)
+	e := l.on("reading", reading, "index.html")
+	for text, refused := range map[string]bool{
+		`{"access_token": "ya29.x", "scope": "drive"}`:                                          true,
+		`{"installed": {"client_secret": "x"}}`:                                                 true,
+		`{"key": "-----BEGIN PRIVATE KEY-----"}`:                                                true,
+		`module.exports = { apiKey: 'x' }`:                                                      true,
+		`{"color": {"password": {"$value": "#111111"}, "access-token": {"$value": "#222222"}}}`: false,
+	} {
+		put(t, filepath.Join(l.project, "tokens.json"), text)
+		_, err := l.call(e.Key, "files.read", `{"folder": ".", "path": "tokens.json"}`)
+		if refused != (err != nil && err.Kind == KindPermission) {
+			t.Errorf("%s: %v", text, err)
+		}
+	}
+}
+
+func TestAListingGoesOnWhereItEnded(t *testing.T) {
+	l := newLab(t, nil)
+	e := l.on("reading", reading, "index.html")
+	for i := range ListMax + 3 {
+		put(t, filepath.Join(l.project, fmt.Sprintf("a%05d.css", i)), "")
+	}
+	type listing struct {
+		Entries   []FileEntry `json:"entries"`
+		Truncated bool        `json:"truncated"`
+	}
+	list := func(after string) listing {
+		t.Helper()
+		a, err := l.call(e.Key, "files.list", `{"folder": ".", "kinds": ["css"], "after": "`+after+`"}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resultOf[listing](t, a)
+	}
+	first := list("")
+	if len(first.Entries) != ListMax || !first.Truncated {
+		t.Fatalf("listed %d, truncated %v", len(first.Entries), first.Truncated)
+	}
+	if rest := list(first.Entries[ListMax-1].Path); len(rest.Entries) != 3 || rest.Truncated || rest.Entries[0].Path != fmt.Sprintf("a%05d.css", ListMax) {
+		t.Fatalf("the rest is %+v", rest)
+	}
+}
+
+func resultJSON(t *testing.T, a Answer) []byte {
+	t.Helper()
+	data, err := json.Marshal(a.Result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
 }

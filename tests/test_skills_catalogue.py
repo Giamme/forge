@@ -184,7 +184,7 @@ class CatalogueTests(Home):
         self.populate()
         catalogue = self.scan()
         reviewer = self.entry(catalogue, 'reviewer')
-        self.assertEqual(sorted(reviewer['harnesses']), ['claude', 'codex', 'grok', 'opencode'])
+        self.assertEqual(sorted(reviewer['harnesses']), ['claude', 'codex', 'grok', 'kimi', 'opencode', 'pi'])
         self.assertEqual(len(reviewer['paths']), 1)
         self.assertEqual(len(reviewer['installs']), 3)
         self.assertEqual(reviewer['source']['kind'], 'link')
@@ -326,8 +326,37 @@ class CatalogueTests(Home):
         self.assertEqual(style['harnesses']['claude']['kind'], 'project')
         self.assertIn('opencode', style['harnesses'])
         self.assertEqual(sorted(self.entry(catalogue, 'house-tests')['harnesses']),
-                         ['antigravity', 'codex', 'grok', 'opencode'])
+                         ['antigravity', 'codex', 'grok', 'kimi', 'opencode'])
         self.assertEqual(forge_skills.scan(env=self.env, home=self.home, repo=None)['skills'], [])
+
+    def test_pi_loads_a_repositorys_skills_only_where_the_user_trusts_it(self):
+        repo = self.root / 'work' / 'app'
+        skill(repo / '.pi' / 'skills' / 'house-pi', 'house-pi')
+        skill(repo / '.kimi-code' / 'skills' / 'house-kimi', 'house-kimi')
+        agent = self.home / '.pi' / 'agent'
+        agent.mkdir(parents=True)
+
+        def loaded():
+            catalogue = forge_skills.scan(env=self.env, home=self.home, repo=repo)
+            self.assertEqual(sorted(self.entry(catalogue, 'house-kimi')['harnesses']), ['kimi'])
+            return 'pi' in self.entry(catalogue, 'house-pi')['harnesses']
+        self.assertFalse(loaded())
+        # the nearest decision counts, and a folder above it answers for what is in it
+        above, here = (os.path.realpath(str(p)) for p in (repo.parent, repo))
+        for trust, want in (({above: True}, True), ({above: True, here: False}, False), ({here: True}, True), ({here: 'yes'}, False)):
+            (agent / 'trust.json').write_text(json.dumps(trust))
+            self.assertEqual(loaded(), want, trust)
+        (agent / 'trust.json').unlink()
+        (agent / 'settings.json').write_text(json.dumps({'defaultProjectTrust': 'always'}))
+        self.assertTrue(loaded())
+
+    def test_kimi_skips_a_skill_without_a_name_that_pi_calls_by_its_folder(self):
+        folder = self.home / '.agents' / 'skills' / 'half'
+        folder.mkdir(parents=True)
+        (folder / 'SKILL.md').write_text('---\ndescription: no name\n---\nx\n')
+        entry = next(e for e in self.scan()['skills'] if any(p.endswith('half') for p in e['paths']))
+        self.assertIn('pi', entry['harnesses'])
+        self.assertNotIn('kimi', entry['harnesses'])
 
     def test_env_overrides_move_the_folders(self):
         skill(self.root / 'cc' / 'skills' / 'moved', 'moved')

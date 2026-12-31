@@ -145,7 +145,7 @@ of the commands its brief's `## Acceptance criteria` names ran, ran another way,
 When a failed command met an environment problem (Docker down or out of address pools, a port in
 use, the sandbox's EPERM, a refused local service, no network, a full disk, a missing command)
 the attempt says so, and when more than one task met the same one, a banner in the run's header
-lists them. codex and grok log no times, so forge keeps a small clock beside each agent's log
+lists them. codex, grok and kimi log no times, so forge keeps a small clock beside each agent's log
 (`<role>.clock`, off with `FORGE_LOG_CLOCK=off`); runs from before it show their checks without
 times.
 

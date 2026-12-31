@@ -336,6 +336,31 @@ class PrepareTests(SkillHome):
             with self.assertRaises(ss.Refused):
                 self.prepare(spec, 'grok')
 
+    def test_pi_loads_the_staged_skills_and_no_other(self):
+        record = self.prepare(self.spec(skills=['loose']), 'pi')
+        folder = self.stage() / 'skills'
+        self.assertEqual(record['args'], ['--no-skills', '--skill', str(folder)])
+        self.assertEqual(self.how(record), {'loose': 'staged'})
+        self.assertEqual([p.name for p in folder.iterdir()], ['loose'])
+        self.assertNotIn('LOOSE_BODY', self.prompt.read_text())
+        # beside its own, and with one of those hidden: what stays is staged as well
+        record = self.prepare(self.spec(skills=['loose'], mode='additive'), 'pi')
+        self.assertEqual(record['args'], ['--skill', str(folder)])
+        record = self.prepare(self.spec(skills=['loose'], mode='additive', block=['make-interfaces-feel-better']), 'pi')
+        self.assertEqual(record['args'], ['--no-skills', '--skill', str(folder)])
+        self.assertEqual(record['hidden'], ['make-interfaces-feel-better'])
+        self.assertEqual([p.name for p in folder.iterdir()], ['loose'])
+
+    def test_kimis_folder_takes_the_place_of_its_own(self):
+        folder = self.stage() / 'skills'
+        record = self.prepare(self.spec(skills=['loose']), 'kimi')
+        self.assertEqual((record['args'], [p.name for p in folder.iterdir()]), (['--skills-dir', str(folder)], ['loose']))
+        # so an additive agent brings along those that kimi would have loaded
+        record = self.prepare(self.spec(skills=['loose'], mode='additive'), 'kimi')
+        self.assertEqual(record['args'], ['--skills-dir', str(folder)])
+        self.assertTrue((folder / 'loose' / 'SKILL.md').is_file())
+        self.assertTrue((folder / 'own' / '0' / 'make-interfaces-feel-better' / 'SKILL.md').is_file())
+
     def test_openclaude_runs_an_isolated_agent_additive_when_allowed(self):
         record = self.prepare(self.spec(skills=['loose'], fallback='additive'), 'openclaude')
         self.assertEqual(record['mode'], 'additive')
@@ -396,6 +421,18 @@ class PrepareTests(SkillHome):
         shown = subprocess.run([sys.executable, str(CLI), 'show', str(self.run_dir / 'dwarf.skills')], env=self.env,
                                capture_output=True, text=True, timeout=60)
         self.assertTrue(shown.stdout.startswith('agent ui (isolated) on claude'), shown.stdout)
+
+
+# Loads the extension forge writes for pi, as pi does, and asks it about each path; `another` is a tool it does not hold.
+PI_ASKS = '''import { pathToFileURL } from "node:url";
+const load = (await import(pathToFileURL(process.argv[2]).href)).default;
+let ask;
+load({ registerMcpServer() {}, on(_name, handler) { ask = handler; } });
+const may = (toolName, path) => !(ask({ toolName, input: { path } }, { cwd: process.argv[3] }) || {}).block;
+const out = { another: may("mcp__forge__x", "/") };
+for (const path of JSON.parse(process.argv[4])) out[path] = may("read", path);
+console.log(JSON.stringify(out));
+'''
 
 
 class ServersHome(SkillHome):
@@ -464,6 +501,22 @@ class ServerTests(ServersHome):
         del spec['servers'][0]['call']
         with self.assertRaises(ss.Refused):
             self.prepare(spec, 'grok')
+
+    def pi_setup(self):
+        text = (self.stage() / 'forge-pi.mjs').read_text()
+        return json.loads(next(line for line in text.splitlines() if line.startswith('const setup = '))[len('const setup = '):-1])
+
+    def test_pi_gets_the_server_from_an_extension_of_this_run(self):
+        record = self.prepare(self.with_servers(), 'pi')
+        self.assertEqual(record['args'][-2:], ['--extension', str(self.stage() / 'forge-pi.mjs')])
+        setup = self.pi_setup()
+        server = setup['servers']['forge']
+        self.assertEqual((server['command'], server['args'][0], server['env']), ('/opt/forge dash', 'mcp', {'XDG_STATE_HOME': '/state'}))
+        self.assertIsNone(setup['folders'])                   # it is not held to reading
+
+    def test_kimi_calls_the_tools_from_its_shell(self):
+        self.prepare(self.with_servers(), 'kimi')
+        self.assertIn('<tool name="design__look">\nLook\n', self.prompt.read_text())
 
     @unittest.skipIf(ss.WINDOWS, 'grok has the whole command line there')
     def test_a_call_from_the_shell_is_one_plain_word_and_reaches_no_other_tool(self):
@@ -552,6 +605,41 @@ class ReadsTests(ServersHome):
         self.assertEqual(config['permission']['lsp'], 'allow')
         self.assertIn('forge', config['mcp'])
 
+    def test_pi_has_the_tools_that_read_and_keeps_them_to_the_project(self):
+        args = self.held('pi')['args']
+        self.assertEqual(args[args.index('--tools') + 1], 'read,grep,find,ls,mcp__forge__*')
+        folders = ServerTests.pi_setup(self)['folders']
+        self.assertEqual(folders[:2], [str(self.repo), str(self.run_dir)])
+        self.assertTrue(any(p.endswith('loose') for p in folders))
+        self.assertFalse(any('.claude' in p for p in folders))
+        self.assertIn('--no-mcp', self.prepare(dict(self.spec(skills=['loose']), commands='read'), 'pi')['args'])
+
+    @unittest.skipUnless(shutil.which('node'), 'needs node')
+    def test_pis_extension_refuses_a_path_outside_however_it_is_written(self):
+        self.held('pi')
+        (self.repo / 'in.txt').write_text('in')
+        (self.root / 'out.txt').write_text('out')
+        program = self.root / 'ask.mjs'
+        program.write_text(PI_ASKS)
+        inside = ['in.txt', '.', '@in.txt', str(self.repo / 'in.txt')]
+        outside = ['../out.txt', '@../out.txt', str(self.root / 'out.txt'), '~', '~/x']
+        try:
+            os.symlink(self.root / 'out.txt', self.repo / 'link.txt')
+            outside.append('link.txt')
+        except OSError:
+            pass                                              # Windows without the right to make one
+        done = subprocess.run(['node', str(program), str(self.stage() / 'forge-pi.mjs'), str(self.repo), json.dumps(inside + outside)],
+                              capture_output=True, text=True, timeout=60, env=self.env)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(done.stdout), dict({p: True for p in inside}, **{p: False for p in outside}, another=True))
+
+    def test_kimi_says_what_it_can_still_read_and_is_refused_with_a_server(self):
+        record = self.prepare(dict(self.spec(skills=['loose']), commands='read'), 'kimi')
+        self.assertIn('cannot be held to the project', ' '.join(record['notes']))
+        with self.assertRaises(ss.Refused) as caught:
+            self.held('kimi')
+        self.assertIn('no shell', str(caught.exception))
+
     def test_grok_runs_its_tools_and_what_reads(self):
         record = self.held('grok')
         if ss.WINDOWS:
@@ -618,6 +706,27 @@ class ReadsTests(ServersHome):
                 names.add(name)
         self.assertEqual(len((self.root / 'asked').read_text().splitlines()), 4)     # twice each time
         self.assertEqual(len(names), 2)
+
+    @unittest.skipIf(ss.WINDOWS, 'codex is not held to the project there')
+    def test_a_mac_starts_codex_by_its_own_file_where_a_link_leads_to_it(self):
+        env = self.codex()
+        own = self.root / 'codex bin' / 'codex'
+        links = self.root / "ada's links"
+        links.mkdir()
+        (links / 'current').symlink_to(own.parent)
+        (links / 'codex').symlink_to(links / 'current' / 'codex')
+        linked = dict(env, PATH=f'{links}{os.pathsep}{self.env["PATH"]}')
+        for mac, given, starts in ((True, linked, True), (False, linked, False), (True, env, own.resolve() != own)):
+            with self.subTest(mac=mac, links=given is linked), mock.patch.object(ss, 'MAC', mac):
+                values = self.held('codex', env=given)['env_values']
+                self.assertEqual('PATH' in values, starts)
+                if starts:
+                    first = values['PATH'].split(os.pathsep)[0]
+                    self.assertEqual(values['PATH'], f'{first}{os.pathsep}{given["PATH"]}')
+                    asked = subprocess.run(['/bin/sh', '-x', os.path.join(first, 'codex'), 'sandbox', 'a b'], env=given, stderr=subprocess.PIPE,
+                                           stdout=subprocess.DEVNULL, text=True)
+                    self.assertIn(os.path.realpath(own), asked.stderr)
+                    self.assertEqual((self.root / 'asked').read_text().splitlines()[-1], 'sandbox a b')
 
     @unittest.skipIf(ss.WINDOWS, 'codex is not held to the project there')
     def test_a_worktree_brings_its_git_folder_and_a_name_that_reads_as_a_pattern_is_left_out(self):

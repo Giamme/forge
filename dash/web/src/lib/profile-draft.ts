@@ -101,7 +101,7 @@ function newerFirst(a: string, b: string): number {
   return 0
 }
 
-const HARNESS_RANK = ['claude', 'codex', 'openclaude', 'opencode', 'antigravity', 'grok']
+const HARNESS_RANK = ['claude', 'codex', 'openclaude', 'opencode', 'antigravity', 'grok', 'pi', 'kimi']
 
 // compareRows sorts a catalogue by family, newest version first, then by harness.
 export function compareRows(a: { family: string; version: string; harness: string; model: string }, b: typeof a): number {

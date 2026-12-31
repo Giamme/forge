@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Toolshed</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="../components.css" />
+    <style>
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+
+      h1 {
+        font-size: var(--text-xl);
+        font-weight: 650;
+        line-height: 1.2;
+      }
+
+      h2 {
+        font-size: var(--text-md);
+        font-weight: 600;
+      }
+
+      .quiet {
+        color: var(--text-quiet);
+      }
+
+      .button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: var(--space-2);
+        min-height: 44px;
+        padding: 0 var(--space-4);
+        border: 1px solid var(--accent);
+        border-radius: var(--radius);
+        font: inherit;
+        font-weight: 600;
+        text-decoration: none;
+        color: var(--accent-text);
+        background: var(--accent);
+        cursor: pointer;
+      }
+
+      .button.plain {
+        border-color: var(--border);
+        color: var(--text);
+        background: var(--surface);
+      }
+
+      .top,
+      main,
+      footer {
+        max-width: 1040px;
+        margin: 0 auto;
+        padding: var(--space-4) var(--space-6);
+      }
+
+      .top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .top a {
+        color: var(--text);
+      }
+
+      .lead {
+        display: grid;
+        gap: var(--space-4);
+        justify-items: start;
+        max-width: 720px;
+        padding: 72px 0;
+      }
+
+      .lead h1 {
+        font-size: 56px;
+        line-height: 1.05;
+        letter-spacing: -0.02em;
+      }
+
+      .lead > p:not(.quiet) {
+        max-width: 34em;
+        font-size: var(--text-lg);
+      }
+
+      section + section {
+        display: grid;
+        grid-template-columns: 1fr 2fr;
+        gap: var(--space-4) var(--space-8);
+        padding: var(--space-8) 0;
+        border-top: 1px solid var(--border);
+      }
+
+      section h2 {
+        font-size: var(--text-lg);
+      }
+
+      ul,
+      ol {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .tools li {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: var(--space-4);
+        padding: var(--space-2) 0;
+        font-size: var(--text-lg);
+      }
+
+      .tools span {
+        font-size: var(--text-sm);
+        color: var(--text-quiet);
+      }
+
+      ol {
+        display: grid;
+        gap: var(--space-4);
+        max-width: 34em;
+      }
+
+      footer {
+        padding-block: var(--space-8);
+      }
+
+      @media (max-width: 640px) {
+        .top,
+        main,
+        footer {
+          padding-inline: var(--space-4);
+        }
+
+        .lead {
+          padding: var(--space-8) 0;
+        }
+
+        .lead h1 {
+          font-size: 38px;
+        }
+
+        section + section {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="top"><b>Toolshed</b><a href="sign-in.html">Sign in</a></header>
+    <main>
+      <section class="lead">
+        <h1>Borrow the drill. Skip the cupboard.</h1>
+        <p>142 tools on Harbour Street, for £4 a month. Take one for a week, bring it back clean.</p>
+        <a class="button" href="sign-up.html">Become a member</a>
+        <p class="quiet">Come by first if you like: Tuesday to Saturday, 9:00 to 18:00.</p>
+      </section>
+      <section>
+        <h2>What people take most</h2>
+        <ul class="tools">
+          <li>Hammer drill<span>out 41 times last year</span></li>
+          <li>Pressure washer<span>38</span></li>
+          <li>Extension ladder, 6 m<span>33</span></li>
+          <li>Belt sander<span>29</span></li>
+          <li>Tile cutter<span>27</span></li>
+        </ul>
+      </section>
+      <section class="how">
+        <h2>How it works</h2>
+        <ol>
+          <li><b>Look it up.</b> The list says what is in, and when the rest comes back.</li>
+          <li><b>Fetch it.</b> We show you how it works, if you have never held one.</li>
+          <li><b>Bring it back.</b> A week is the rule. Nobody waiting? Keep it another.</li>
+        </ol>
+      </section>
+    </main>
+    <footer class="quiet">Unit 4, Harbour Street, Whitby. Run by its members since 2019.</footer>
+  </body>
+</html>

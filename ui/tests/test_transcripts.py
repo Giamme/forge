@@ -56,6 +56,12 @@ class Formats(unittest.TestCase):
                 ('tool', 'read', 'error'), ('message', 'Done: a missing status reads as PENDING.'),
                 ('error', 'rate limited, retrying')],
              {'input': 10100, 'cached': 9000, 'output': 190}),
+            ('pi.jsonl', 'pi', [
+                ('command', 'echo out; exit 3', 3, 'error'), ('edit', ['a.txt']), ('edit', ['zz.txt'], 'error'), ('message', 'done')],
+             {'input': 4006, 'cached': 2400, 'output': 200}),
+            ('kimi.jsonl', 'kimi', [                             # its stream does not mark a failed edit
+                ('command', 'echo out; exit 3', 3, 'error'), ('edit', ['b.txt']), ('edit', ['zz.txt']), ('message', 'done')],
+             {'input': 4006, 'cached': 2400, 'output': 200}),
             ('agy-error.jsonl', 'json', [('result', 'authentication failed or timed out', 'error')], None),   # agy's stream-json
             ('plain.txt', 'text', [('text', 'openclaude session started\nEdited ui/reader.py\nAll tests pass.')], None),
         ]

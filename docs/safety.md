@@ -52,6 +52,8 @@ passes.
 | claude, openclaude | `--permission-mode acceptEdits --allowedTools Bash Read`: edits, an unrestricted shell and any file it can read | the same shell, with `Edit`, `Write` and `NotebookEdit` disabled; it can still write through Bash | `--dangerously-skip-permissions`: every tool, no prompts |
 | opencode | `--auto`, always: every tool, including the shell | `--auto --agent plan`: opencode's read-only agent, not a permission boundary | nothing for the dwarf (it already has `--auto`); a reviewer loses `--agent plan` |
 | grok | `--permission-mode acceptEdits --allow Bash`: edits plus an unrestricted shell | the same shell, with `Edit` and `Write` denied; it can still write through Bash | `--always-approve`: every tool, no prompts |
+| pi | every tool, including the shell: pi has no permissions to set | the same shell, without `edit` and `write`; it can still write through bash | nothing for the dwarf; a reviewer gets the edit tools back |
+| kimi | every tool, including the shell: with `-p` it never asks | the same shell, in an agent without the edit tools; it can still write through it | nothing for the dwarf; a reviewer gets the edit tools back |
 | antigravity | `--mode accept-edits`: edits, but **no shell command at all** (a denied command aborts the run) | `--mode plan`: reads only, no shell | `--dangerously-skip-permissions`: the only way to run commands |
 
 What protects your work whatever the harness: a dwarf works in a worktree or on your uncommitted

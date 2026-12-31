@@ -751,8 +751,8 @@ when you open it again.
 
 ## Harnesses
 
-**Harnesses**, in the Library, lists forge's six agent CLIs (claude, codex, openclaude, opencode,
-antigravity and grok): where each is, its version, whether forge's skill is in it, and whether a newer
+**Harnesses**, in the Library, lists forge's eight agent CLIs (claude, codex, openclaude, opencode,
+antigravity, grok, pi and kimi): where each is, its version, whether forge's skill is in it, and whether a newer
 version is out. **Open** on its row starts a session with it, in the folder and with the model you pick.
 The app checks for new versions once a day (Settings, Harness defaults), and updates a harness only through
 the channel it was installed with (npm, Homebrew, the vendor's installer), showing each command first;
@@ -846,8 +846,9 @@ where it shows, and a switch that hides that one. **Problems** says what is wron
 allowed. An extension can make a panel a tab of every project page or run page, after the app's own:
 GitHub's pull requests and issues and CI's workflows are project tabs, and CI's runs a run tab.
 
-**Design** is such an app: a canvas for the project's screens, which you and your AI draw on together. A
-board is a folder of plain HTML and CSS in the project, so a run can build from it.
+**Design** is such an app: a canvas for the project's screens, which you and your AI draw on together. It
+can begin with the screens of your running app, and one design system holds for all of its boards. A board
+is a folder of plain HTML and CSS in the project, so a run can build from it.
 [Design and its boards](extensions.md#design-and-its-boards) has the rest.
 
 **GitHub** is one too: the project's pull requests, issues and milestones, with what waits for you first, your

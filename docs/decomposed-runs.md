@@ -628,6 +628,10 @@ browser (`listen EPERM` on `127.0.0.1`).
 - **Reference images**: in the `## Screens` section, `- reference: design/board.png — the mockup` or a
   Markdown image `![phone mockup](phone.jpg)`. The path is read from the task dir
   (`tasks/<id>/phone.jpg`) or from the repository at the task's base. PNG and JPEG only.
+- **Frames of a design board**: where the task's brief, or the run's goal, names a [design
+  board](extensions.md#design-and-its-boards), the reviewer gets its frames of those pages drawn beside the pictures, and is
+  told to compare structure, words, spacing and the colours of the board's tokens. This needs the [dashboard
+  app](dashboard.md) on this computer; without it nothing changes.
 - **The implementer** can ask to look once per attempt, when its brief has the section. A claude or openclaude
   implementer is told it may end its reply with a line like `FORGE_CAPTURE: / at 390, press "Start night"`. forge then
   opens its working tree and continues the same session once with the pictures and what stood out. Harnesses that cannot

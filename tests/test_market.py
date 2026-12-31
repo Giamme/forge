@@ -198,6 +198,17 @@ class IndexTests(Market):
         self.assertEqual(result.returncode, 1)
         self.assertIn('not pinned', result.stderr)
 
+    def test_in_a_repository_pi_and_kimi_share_the_folder_that_others_read(self):
+        repo = self.root / 'a repository'
+        repo.mkdir()
+
+        def places(*names):
+            return {t['root'].relative_to(repo).as_posix(): t['for'] for t in forge_market.targets(names, self.env, self.home, repo)}
+        # pi loads it from there only once the user trusts the project, and would then find a second copy in its own folder
+        self.assertEqual(places('codex', 'pi', 'kimi'), {'.agents/skills': ['codex', 'pi', 'kimi']})
+        self.assertEqual(places('pi'), {'.agents/skills': ['pi']})
+        self.assertEqual(places('kimi'), {'.kimi-code/skills': ['kimi']})
+
     def test_one_copy_per_harness_folder_and_no_harness_sees_two(self):
         env = dict(self.env)
         plan = forge_market.targets(forge_skills.HARNESSES, env, self.home)
@@ -206,7 +217,9 @@ class IndexTests(Market):
             str(self.folder('.claude', 'skills')): ['claude', 'opencode', 'grok'],
             str(self.folder('.openclaude', 'skills')): ['openclaude'],
             str(self.folder('.codex', 'skills')): ['codex'],
-            str(self.folder('.gemini', 'config', 'skills')): ['antigravity']})
+            str(self.folder('.gemini', 'config', 'skills')): ['antigravity'],
+            str(self.folder('.pi', 'agent', 'skills')): ['pi'],
+            str(self.folder('.kimi-code', 'skills')): ['kimi']})
         env['OPENCODE_DISABLE_CLAUDE_CODE_SKILLS'] = '1'
         plan = forge_market.targets(['claude', 'opencode'], env, self.home)
         self.assertEqual([str(t['root']) for t in plan],

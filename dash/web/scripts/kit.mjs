@@ -30,11 +30,14 @@ export { guard } from 'lit-html/directives/guard.js'
 export { until } from 'lit-html/directives/until.js'
 export { typing } from ${JSON.stringify(at('typing.js'))}
 `,
+    // Of what stands in a list, 3.3.3 takes the mark before it away with it and leaves the one behind it: a comment more on the page for
+    // each thing that ever left a list. Once a version takes both, this finds nothing and says so: take it out then.
+    mend: { file: 'lit-html/directive-helpers.js', from: '{o._$AR(),o._$AA.remove()}', to: '{o._$AR(),o._$AB?.remove(),o._$AA.remove()}' },
     head: `// html.js: templates for an extension's pages: html\`<p>\${text}</p>\` and render(template, element). What
 // is put in a template is set as text or as an attribute, never read as HTML.
 //
-// This is lit-html ${versionOf('lit-html')} (https://lit.dev), and typing of dash/web/scripts/typing.js, written here by
-// dash/web/scripts/kit.mjs. Do not edit.
+// This is lit-html ${versionOf('lit-html')} (https://lit.dev) with one mend, and typing of dash/web/scripts/typing.js, written here
+// by dash/web/scripts/kit.mjs. Do not edit.
 // BSD-3-Clause. Copyright (c) 2017 Google LLC. All rights reserved. THIRD_PARTY_NOTICES.md has the text.
 `,
   },
@@ -93,8 +96,8 @@ let exports, module
   { file: 'extensions/model/vendor/draco.wasm', copy: 'three-0188/examples/jsm/libs/draco/gltf/draco_decoder.wasm' },
 ]
 
-// bundled is a module of an entry with all it imports.
-async function bundled(entry, conditions = ['default']) {
+// bundled is a module of an entry with all it imports. mend changes some text of one of those, which stands there once.
+async function bundled(entry, conditions = ['default'], mend = null) {
   const bundle = await rolldown({
     input: 'kit-entry',
     plugins: [
@@ -102,6 +105,12 @@ async function bundled(entry, conditions = ['default']) {
         name: 'entry',
         resolveId: (id) => (id === 'kit-entry' ? id : null),
         load: (id) => (id === 'kit-entry' ? entry : null),
+        transform(code, id) {
+          if (!mend || !id.replaceAll('\\', '/').endsWith(`/${mend.file}`)) return null
+          if (code.split(mend.from).length !== 2) throw new Error(`${mend.file} does not say ${mend.from} once: see whether it still needs its mend`)
+          mend.isDone = true
+          return code.replace(mend.from, () => mend.to)
+        },
       },
     ],
     // The entry is no file, so its packages are looked for from here.
@@ -109,14 +118,15 @@ async function bundled(entry, conditions = ['default']) {
     resolve: { conditionNames: conditions },
   })
   const { output } = await bundle.generate({ format: 'esm', minify: true, comments: false })
+  if (mend && !mend.isDone) throw new Error(`${mend.file} is not among what is bundled, so its mend was not made`)
   return output[0].code.trim() + '\n'
 }
 
 let stale = false
-for (const { file, entry, copy, conditions, head, foot = '' } of MODULES) {
+for (const { file, entry, copy, conditions, mend, head, foot = '' } of MODULES) {
   const target = at(`../../${file}`)
   const taken = copy && readFileSync(at(`../node_modules/${copy}`))
-  const whole = head === undefined ? taken : Buffer.from(head + (taken ? taken.toString('utf8') : await bundled(entry, conditions)) + foot)
+  const whole = head === undefined ? taken : Buffer.from(head + (taken ? taken.toString('utf8') : await bundled(entry, conditions, mend)) + foot)
   if (!process.argv.includes('--check')) {
     mkdirSync(dirname(target), { recursive: true })
     writeFileSync(target, whole)
