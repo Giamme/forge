@@ -1428,6 +1428,8 @@ define(
         'aria-setsize': String(among),
         'aria-selected': String(chosen),
         'aria-expanded': row.open === undefined ? undefined : String(row.open),
+        // It is read as what it is called, and not as its pictures, which stand before that.
+        'aria-label': row.pictures?.length ? [row.title, row.note].filter(Boolean).join(', ') : undefined,
       })
       node.mark = mark
       node.style.top = `${at * this.high}px`

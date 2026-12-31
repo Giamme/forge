@@ -433,6 +433,7 @@ describe('a tree', () => {
     for (const type of ['picture', 'select']) el.addEventListener(type, ({ detail }) => told.push([type, detail.id, detail.picture]))
     el.rows = [{ id: 'a', title: 'Rust', pictures: [{ id: 'layer', src: 'data:,', title: 'Rust' }, { id: 'mask', src: null, title: 'Where it is', on: true }] }, { id: 'b', title: 'Steel' }]
     expect(row(el, 'b').style.top).toBe('40px')
+    expect(['a', 'b'].map((id) => row(el, id).getAttribute('aria-label'))).toEqual(['Rust', null])
     const [layer, mask] = row(el, 'a').querySelectorAll('.fd-shot')
     expect([layer.querySelector('img').getAttribute('src'), mask.querySelector('img'), mask.getAttribute('aria-pressed')]).toEqual(['data:,', null, 'true'])
     mask.dispatchEvent(new MouseEvent('pointerdown', { button: 0, bubbles: true }))
