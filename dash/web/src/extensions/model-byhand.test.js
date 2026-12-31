@@ -305,14 +305,14 @@ describe('a bridge', () => {
 
 describe('paint', () => {
   it('is one step a stroke, and a layer that is filled has the faces that were picked', async () => {
-    const { ways, drag, own, studio, rest } = await opened([PLATE], { way: 'paint' })
-    drag([[380, 300], [400, 300], [420, 300]])
+    const { ways, paints, own, studio, rest } = await opened([PLATE], { way: 'paint' })
+    await paints([[380, 300], [400, 300], [420, 300]])
     expect(own().paint.layers).toEqual([{ kind: 'strokes', strokes: [{ points: expect.any(Array), radius: expect.any(Number) }], color: '#c7382c' }])
     await rest()
-    drag([[380, 305], [420, 305]])
+    await paints([[380, 305], [420, 305]])
     expect(own().paint.layers.map(({ strokes }) => strokes.length)).toEqual([2])
     ways.change({ tool: 'fill', scope: 'side', color: '#112233' })
-    drag([[400, 300]])
+    await paints([[400, 300]])
     expect(own().paint.layers.at(-1)).toEqual({ kind: 'fill', color: '#112233', select: { side: expect.any(Array) } })
     await studio.back()
     await studio.back()

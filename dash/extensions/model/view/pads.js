@@ -24,7 +24,7 @@ export class Pads {
     const { scene } = studio.doc
     const key = this.keyOf(goal, how, kind)
     if (now?.key === key && (!now.pad || (now.pad.sees && !now.pad.lost))) return now.pad
-    if ((wrong?.key === key && wrong.scene === scene) || this.painting.stroke || !studio.coats.pad) return null
+    if ((wrong?.key === key && wrong.scene === scene) || this.painting.stroke) return null
     this.close()
     const next = { key, pad: null }
     this.now = next

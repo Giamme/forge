@@ -5,6 +5,7 @@ import { nothing, svg } from '../~kit/html.js'
 import { linear } from '../doc/looks.js'
 import { clamp, distance, moved } from '../geo/vec.js'
 import { PAINTS } from '../paint/fields.js'
+import { flatOf } from '../paint/flat.js'
 import { thinned } from '../paint/strokes.js'
 import { Color, DataTexture, FloatType, Mesh, MeshPhysicalMaterial, NearestFilter, RGBAFormat, Vector3 } from '../vendor/three.js'
 import { Pads } from './pads.js'
@@ -317,6 +318,22 @@ export class Painting {
     this.decal(hit, this.radius(hit))
   }
 
+  // take has the brush look as the body does under the pointer: its colour, and how rough and how much metal it is there.
+  take() {
+    const { at, held } = this
+    if (!at) throw new Error('Put the pointer over the body first')
+    const spot = (map) => {
+      const { made, data, size, byte, plain } = held.sheet(map) ?? {}
+      if (!data) return plain?.startsWith('rgb') ? [Number(/\d+/.exec(plain)[0])] : plain
+      const [u, v] = flatOf(made).to(at.at)
+      const i = (Math.min(size - 1, Math.floor(v * size)) * size + Math.min(size - 1, Math.floor(u * size))) * 4
+      return byte === null ? `#${[...data.subarray(i, i + 3)].map((n) => n.toString(16).padStart(2, '0')).join('')}` : [data[i + byte]]
+    }
+    const [color, rough, metal] = ['colour', 'roughness', 'metalness'].map(spot)
+    const part = (one) => (one ? Math.round((one[0] / 255) * 100) / 100 : null)
+    this.ways.change({ ...(color ? { color } : {}), roughness: part(rough), metalness: part(metal), ...(DRAWS.includes(this.own.tool) ? { tool: 'brush' } : {}) })
+  }
+
   // ---- over the view
 
   over() {
@@ -349,8 +366,8 @@ export class Painting {
     const { at, own } = this
     if (!at || !flat.flat || own.tool === 'fill') return nothing
     const radius = this.stroke?.radius ?? this.radius(at)
-    const ring = this.held.circle(at, radius).map(({ at: place, looks }) => flat.flat.to(place, looks))
-    const middle = flat.flat.to(at.at, at.looks)
+    const ring = this.held.circle(at, radius).map(({ at: place }) => flat.to(place))
+    const middle = flat.to(at.at)
     const spot = middle && flat.spot(middle)
     return svg`${flat.line(ring, { closed: true })}${spot ? svg`<circle class="paint-dot" cx=${spot[0]} cy=${spot[1]} r="4" style=${this.dot}/>` : nothing}`
   }

@@ -206,6 +206,7 @@ export const WAY_COMMANDS = [
   { id: 'mask-picked', ways: ['mesh'], title: 'Mask what is picked', icon: 'brush-mask', when: cutting, run: does('Mask', 'mark', () => ({}), 'same') },
   { id: 'paint-brush', ways: ['paint'], title: 'Paint with a brush', icon: 'paintbrush', keys: 'B', check: (s) => own(s).tool === 'brush', when: inWay('paint'), run: (s) => s.ways.change({ tool: 'brush' }) },
   { id: 'paint-erase', ways: ['paint'], title: 'Rub out', icon: 'eraser', keys: 'E', check: (s) => own(s).tool === 'erase', when: inWay('paint'), run: (s) => s.ways.change({ tool: own(s).tool === 'erase' ? 'brush' : 'erase' }) },
+  { id: 'paint-take', ways: ['paint'], title: 'Take up what is under the pointer', icon: 'pipette', keys: 'I', when: inWay('paint'), run: (s) => s.ways.hand.take() },
   { id: 'paint-fill', ways: ['paint'], title: 'Fill a part', icon: 'paint-bucket', keys: 'Shift F', check: (s) => own(s).tool === 'fill', when: inWay('paint'), run: (s) => s.ways.change({ tool: 'fill' }) },
   { id: 'paint-decal', ways: ['paint'], title: 'Press a picture on', icon: 'image', keys: 'Shift P', check: (s) => own(s).tool === 'decal', when: inWay('paint'), run: (s) => s.ways.change({ tool: 'decal' }) },
   { id: 'paint-text', ways: ['paint'], title: 'Press words on', icon: 'type', keys: 'T', check: (s) => own(s).tool === 'text', when: inWay('paint'), run: (s) => s.ways.change({ tool: 'text' }) },

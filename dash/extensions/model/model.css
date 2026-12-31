@@ -241,7 +241,7 @@
 }
 #flat {
   position: relative;
-  flex: 0 1 min(var(--flat, 50%), 70%);
+  flex: 0 1 min(var(--flat, 50%), 55%);
   min-width: 0;
   overflow: hidden;
   outline: 0;

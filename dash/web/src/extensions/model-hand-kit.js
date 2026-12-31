@@ -40,6 +40,7 @@ export async function opened(objects, { way = null, readOnly = false, ...more } 
     all.forEach((run) => run(now))
   }
   const rest = async () => {
+    await studio.ways.hand?.ending
     for (let i = 0; i < 200; i++) {
       await Promise.all(studio.builder.waiting.values())
       await Promise.resolve()
@@ -66,7 +67,13 @@ export async function opened(objects, { way = null, readOnly = false, ...more } 
     }
     if (up) ways.release(false)
   }
+  // paints is a drag with paint, until the stroke is written down: where the texture itself is under the brush that takes a
+  // moment.
+  const paints = async (places, keys) => {
+    drag(places, keys)
+    await ways.hand.ending
+  }
   const key = (name, more_ = {}) => press(studio, { key: name, code: name.length === 1 ? `Key${name.toUpperCase()}` : name, ...event(), ...more_ })
   const kept = async () => (await studio.doc.settled?.(), await studio.doc.saved, lab.scene('thing').objects[0])
-  return { ...lab, studio, stage, ways, drag, key, rest, frame, toasts, kept, path, own: () => studio.doc.scene.objects[0] }
+  return { ...lab, studio, stage, ways, drag, paints, key, rest, frame, toasts, kept, path, own: () => studio.doc.scene.objects[0] }
 }

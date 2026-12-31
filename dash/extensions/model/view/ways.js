@@ -8,6 +8,7 @@ import { Held } from './held.js'
 import { Meshing, USUAL as MESH } from './meshing.js'
 import { Painting, USUAL as PAINT } from './painting.js'
 import { Sculpting, USUAL as BRUSH } from './sculpting.js'
+import { Shots } from './shots.js'
 import { Texturing } from './texturing.js'
 import './way-signs.js'
 
@@ -24,6 +25,7 @@ export class Ways {
   constructor(studio) {
     this.studio = studio
     studio.texturing = new Texturing(studio) // which layer of a texture is picked
+    studio.shots = new Shots(studio) // and the small pictures of all of them
     this.way = 'objects'
     this.held = null // the body that is worked on (held.js)
     this.hand = null // and what works on it

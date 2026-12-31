@@ -5,13 +5,14 @@
 // A body has several stacks of layers, one over the other: the paint on this body alone, and those of its materials, which
 // other bodies may have as well. A place is { look, path }: look is the name of the material, or null for the paint, and
 // path is null where the material itself is meant.
-import { change, relook } from '../doc/edit.js'
+import { change, relayered, relook } from '../doc/edit.js'
 import { alike } from '../doc/fields.js'
 import { saidIn } from '../doc/refs.js'
 import { find } from '../doc/scene.js'
 import { LAYER, readLayer } from '../paint/fields.js'
 import { LAYERS } from '../paint/patterns.js'
 import { STROKES } from '../paint/strokes.js'
+import { followed } from '../paint/smart.js'
 import { at, change as reworked, drop, duplicate, group, hide, move, named, put, rename, rowsOf, saidOf, titleOf, ungroup } from '../paint/stack.js'
 import { looksAs } from './painting.js'
 
@@ -120,16 +121,13 @@ export class Texturing {
   // ---- changing it
 
   // write makes another list of one stack: work(list) gives { layers, paths }, and what lies at those paths is picked then.
-  write(look, title, work, { live = false, masks = this.masks } = {}) {
+  // names says which layers are called otherwise from then on.
+  write(look, title, work, { live = false, masks = this.masks, names } = {}) {
     const { studio } = this
-    const { name } = this.held
     let done
     studio.edit(title, (scene) => {
-      const { object } = find(scene, name)
-      done = work((look === null ? object.paint?.layers : scene.materials[look].layers) ?? [])
-      if (look !== null) return relook(scene, look, { layers: done.layers.length ? done.layers : null })
-      const { layers: _, ...rest } = object.paint ?? {}
-      return change(scene, name, { paint: done.layers.length ? { ...rest, layers: done.layers } : rest.masks ? rest : null })
+      done = work(this.listIn(scene, look))
+      return this.withList(scene, look, done.layers, names)
     }, { live })
     if (!live && done.paths) this.pick(done.paths.map((path) => ({ look, path })), { masks })
     return done
@@ -161,7 +159,15 @@ export class Texturing {
 
   rename(id, name) {
     const place = this.placeOf(id)
-    return this.write(place.look, `Rename ${titleOf(this.layerAt(place))}`, (list) => rename(list, place.path, name))
+    const { name: was } = this.layerAt(place)
+    const names = {}
+    const work = (list) => {
+      const done = rename(list, place.path, name)
+      const now = at(done.layers, place.path).name
+      if (was && now) names[was] = now
+      return done
+    }
+    return this.write(place.look, `Rename ${titleOf(this.layerAt(place))}`, work, { names })
   }
 
   hide(id) {
@@ -253,10 +259,12 @@ export class Texturing {
     return (look === null ? find(scene, this.held.name).object.paint?.layers : scene.materials[look].layers) ?? []
   }
 
-  withList(scene, look, layers) {
-    if (look !== null) return relook(scene, look, { layers: layers.length ? layers : null })
+  // withList is a scene with other layers in one of the stacks. What was painted on those of a material for one body goes
+  // along with them.
+  withList(scene, look, layers, names) {
+    if (look !== null) return relook(relayered(scene, look, layers, names), look, { layers: layers.length ? layers : null })
     const { layers: _, ...rest } = find(scene, this.held.name).object.paint ?? {}
-    return change(scene, this.held.name, { paint: layers.length ? { ...rest, layers } : rest.masks ? rest : null })
+    return change(scene, this.held.name, { paint: layers.length ? { ...rest, layers: followed({ layers }, names).layers } : rest.masks ? rest : null })
   }
 
   // add puts layers over what is picked, or into it where that is an open group. goal says another place.

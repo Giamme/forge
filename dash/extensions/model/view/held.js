@@ -8,8 +8,9 @@ import { find } from '../doc/scene.js'
 import { begin, cancel } from '../geo/brush.js'
 import { bodyIn, saidOf } from '../geo/build.js'
 import { step } from '../geo/change.js'
+import { isAspect } from '../paint/coats.js'
 import { STILL, add, aimed, determinant, distance, inverse, matrixOf, moved, mul, product, unit } from '../geo/vec.js'
-import { MAPS } from './flat.js'
+import { SHEETS } from './flat.js'
 import { around } from './gesture.js'
 import { Live } from './live.js'
 import { idle } from './soon.js'
@@ -189,19 +190,25 @@ export class Held {
     return (this.stage.world.mode === 'material' && builder.coats?.of(object, made, this.over, doc.scene)) || made
   }
 
-  // sheet is a map of its texture as numbers, or the one colour that it is all over: { data, size, byte } or { plain }. map
-  // is one of MAPS (flat.js).
+  // sheet is a map of its texture as numbers, or the one colour that it is all over: { made, data, size, byte } or { made,
+  // plain }, made being what it is made of with that. map is one of SINGLES (world.js). It is null while it is made.
   sheet(map) {
-    const { builder, doc } = this.studio
+    const { builder, doc, coats } = this.studio
     const { object } = this
     const made = builder.of(object, doc.scene)
-    const { worn } = builder.coats?.of(object, made, this.over, doc.scene) ?? made
-    const { sheet, byte = null } = MAPS[map]
-    const sheets = worn?.find(({ look }) => look.baked)?.look.baked
-    if (sheets?.[sheet]) return { data: sheets[sheet].data, size: sheets[sheet].size, byte }
-    const look = filled(MATERIAL, worn?.[0]?.look ?? doc.scene.materials[this.over] ?? {})
+    if (made.waiting) return null
+    if (isAspect(map)) {
+      const seen = coats.aspect(object, made, this.over, doc.scene, map)
+      const sheet = seen?.worn[0].look.baked?.colour
+      return sheet ? { made: seen, data: sheet.data, size: sheet.size, byte: null } : null
+    }
+    const worn = coats.of(object, made, this.over, doc.scene)
+    const [key, byte = null] = SHEETS[map]
+    const sheet = worn.worn?.find(({ look }) => look.baked?.[key])?.look.baked[key]
+    if (sheet) return { made: worn, data: sheet.data, size: sheet.size, byte }
+    const look = filled(MATERIAL, worn.worn?.[0].look ?? doc.scene.materials[this.over] ?? {})
     const grey = (n) => `rgb(${[n, n, n].map((one) => Math.round(one * 255)).join(' ')})`
-    return { plain: { colour: look.color, roughness: grey(look.roughness), metalness: grey(look.metalness), height: grey(0.5), normal: '#8080ff', occlusion: grey(1), glow: look.emissive ?? '#000000' }[map] }
+    return { made: worn, plain: { colour: look.color, roughness: grey(look.roughness), metalness: grey(look.metalness), normal: '#8080ff', occlusion: grey(1), glow: look.emissive ?? '#000000', alpha: grey(look.opacity) }[map] }
   }
 
   // over is the material that it has of the group it lies in.

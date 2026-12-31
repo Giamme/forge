@@ -150,8 +150,8 @@ export class Stage {
 
   // subject is what the picture shows, but for the marks in it and from where it is seen.
   get subject() {
-    const { scene, mode, grid, clip, time } = this.studio
-    return [scene, mode, grid, clip, time]
+    const { scene, mode, map, grid, clip, time } = this.studio
+    return [scene, mode, map, grid, clip, time]
   }
 
   // see is told that the studio has something new, and finds out whether that is something to draw.
@@ -271,10 +271,10 @@ export class Stage {
     const { studio, world } = this
     const { ways } = studio
     ways?.work()
-    const { scene, mode } = studio
-    if (this.scene !== scene || world.mode !== mode) {
+    const { scene, mode, map } = studio
+    if (this.scene !== scene || world.mode !== mode || world.map !== map) {
       ways?.before(world)
-      world.show(scene, { mode })
+      world.show(scene, { mode, map })
       this.scene = scene
       this.moved = true
     }

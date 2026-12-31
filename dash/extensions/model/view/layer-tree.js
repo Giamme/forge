@@ -80,7 +80,7 @@ export class LayerTree {
 
   // shot is the small picture of a layer or of its mask: until the engine has drawn it, a square of its colour.
   shot(place, layer, mask = false) {
-    const drawn = this.studio.shots?.of(place, { mask })
+    const drawn = this.studio.shots.of(place, { mask })
     if (drawn || mask) return drawn ?? null
     const colour = layer.color ?? PAINTS[layer.kind]?.base?.color
     return colour ? `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><path d="M0 0h1v1H0Z" fill="${colour}"/></svg>`)}` : null

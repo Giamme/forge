@@ -3,22 +3,17 @@
 // turns the pointer into strokes on both; here a drag beside the paint slides the picture, for there is nothing to turn.
 import { html, nothing, render, svg } from '../~kit/html.js'
 import { clamp } from '../geo/vec.js'
+import { flatOf } from '../paint/flat.js'
 import { Hands } from './hands.js'
+import { idle } from './soon.js'
 
 const [LEAST, MOST] = [48, 32_768] // px that the whole texture is wide
 const EDGE = 16 // px that stay free about it when it is all in view
 const SQUARES = 8 // px of the chequer that shows where a texture lets something through
 
-// MAPS are what a texture says of a body, each to be looked at alone: of which sheet it is, and which of its bytes.
-export const MAPS = {
-  colour: { title: 'Colour', icon: 'palette', sheet: 'colour' },
-  roughness: { title: 'Roughness', icon: 'grid-2x2', sheet: 'rough', byte: 1 },
-  metalness: { title: 'Metal', icon: 'circle-dot', sheet: 'rough', byte: 2 },
-  height: { title: 'Height', icon: 'map-height' },
-  normal: { title: 'Normals', icon: 'axis-3d', sheet: 'normal' },
-  occlusion: { title: 'Occlusion', icon: 'moon', sheet: 'rough', byte: 0 },
-  glow: { title: 'Glow', icon: 'sun', sheet: 'glow' },
-}
+// SHEETS says of each map of a texture (SINGLES in world.js) in which picture it is, and in which of its bytes: height, edges
+// and hollows are in none, and have one of their own made to be looked at.
+export const SHEETS = { colour: ['colour'], roughness: ['rough', 1], metalness: ['rough', 2], occlusion: ['rough', 0], normal: ['normal'], glow: ['glow'], alpha: ['colour', 3] }
 
 // partOf writes a part of a sheet, whose rows go from below, as a picture whose rows go from above. byte is the one of the
 // four that shows alone as a grey, or null for all.
@@ -48,6 +43,9 @@ export class Flat {
     this.top = 0 // px of that which lie over this: none where it stands below the body
     this.at = null // how it lies: { x, y, k }, the place of its lower left corner and how wide it is, or null while all of it shows
     this.sheet = null // what is drawn, and as which map
+    this.flat = null // which place of the body is where (paint/flat.js), once that is known
+    this.mesh = null // the mesh that this is of, or will be
+    this.path = null // the outlines of the pieces, to draw
     this.canvas = Object.assign(document.createElement('canvas'), { ariaHidden: 'true' })
     this.lines = document.createElement('div')
     this.lines.className = 'over'
@@ -139,17 +137,49 @@ export class Flat {
 
   // meet is the place of the body under a place of this view, as Held.meet tells one: null beside the pieces.
   meet(px, py) {
-    const { held } = this.ways
-    const { flat } = this
-    const found = flat?.at(...this.placeAt(px, py))
-    if (!found) return null
-    const [copy] = held.copies()
+    const found = this.flat?.at(...this.placeAt(px, py))
+    const [copy] = found ? this.ways.held.copies() : []
     return copy ? { ...found, copy, flat: true } : null
   }
 
   // metre is how many metres of the body lie under one px here, at a place that meet found.
-  metre({ corners, uvs }) {
-    return Math.sqrt(areaOf(corners) / Math.max(1e-12, areaOf(uvs.map(([u, v]) => [u, v, 0])))) / this.lies.k
+  metre({ triangle }) {
+    const { index, positions, uvs } = this.flat.mesh
+    const corners = [0, 1, 2].map((k) => index[triangle * 3 + k])
+    const large = areaOf(corners.map((i) => [positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]]))
+    const flat = areaOf(corners.map((i) => [uvs[i * 2], uvs[i * 2 + 1], 0]))
+    return Math.sqrt(large / Math.max(1e-12, flat)) / this.lies.k
+  }
+
+  // to is where a place of the body lies here, from 0 to 1, or null.
+  to(place) {
+    return this.flat?.to(place) ?? null
+  }
+
+  // lay finds out how a body lies here. It takes a moment for a large one, so it goes in steps while nothing else is to be
+  // done; one that lies as the one before did, as after each stroke, has it at once.
+  lay(made) {
+    const { mesh } = made
+    if (this.mesh === mesh) return
+    const same = this.mesh && alikeIn(this.mesh.uvs, mesh.uvs) && alikeIn(this.mesh.positions, mesh.positions)
+    this.mesh = mesh
+    if (same) return
+    this.flat = this.path = null
+    let flat
+    const steps = [
+      () => (flat = flatOf(made)),
+      () => (this.path = pathOf(flat.lines)),
+      () => flat.at(0.5, 0.5),
+      () => flat.to([0, 0, 0]),
+      () => (this.flat = flat),
+    ]
+    const go = () => {
+      if (this.mesh !== mesh || !steps.length) return
+      steps.shift()()
+      this.wake()
+      idle(go)
+    }
+    idle(go)
   }
 
   // ---- drawing it
@@ -175,8 +205,10 @@ export class Flat {
     const { studio, picture } = this
     const { held } = this.ways
     const map = studio.map ?? 'colour'
-    const found = held.sheet?.(map) ?? null
-    const { data = null, size = 0, byte = null, plain = null } = found ?? {}
+    const found = held.sheet(map)
+    if (!found) return // it is still made: what was there stays
+    this.lay(found.made)
+    const { data = null, size = 0, byte = null, plain = null } = found
     const whole = data !== this.sheet?.data || map !== this.sheet?.map
     if (whole || !part) this.sheet = { map, data, size, plain }
     if (!data) return
@@ -222,7 +254,7 @@ export class Flat {
     on.restore()
     on.strokeStyle = colours.getPropertyValue('--fd-rule-2')
     on.strokeRect(x - 0.5, y - k - 0.5, k + 1, k + 1)
-    if (this.flat?.path) this.pieces(on, colours, ratio)
+    if (this.path) this.pieces(on, colours, ratio)
     this.over()
   }
 
@@ -241,7 +273,7 @@ export class Flat {
     for (const [wide, tone] of [[2.5, 'rgb(0 0 0 / 0.35)'], [1, 'rgb(255 255 255 / 0.7)']]) {
       on.lineWidth = wide / k
       on.strokeStyle = tone
-      on.stroke(this.flat.path)
+      on.stroke(this.path)
     }
     on.setTransform(ratio, 0, 0, ratio, 0, 0)
   }
@@ -289,6 +321,23 @@ class FlatHands extends Hands {
   get free() {
     return super.free && this.stage.on
   }
+}
+
+// alikeIn says whether two lists of numbers are the same.
+function alikeIn(one, other) {
+  if (one === other) return true
+  if (one.length !== other.length) return false
+  for (let i = 0; i < one.length; i++) if (one[i] !== other[i]) return false
+  return true
+}
+
+function pathOf(lines) {
+  const path = new Path2D()
+  for (let i = 0; i < lines.length; i += 4) {
+    path.moveTo(lines[i], lines[i + 1])
+    path.lineTo(lines[i + 2], lines[i + 3])
+  }
+  return path
 }
 
 const areaOf = ([a, b, c]) => {

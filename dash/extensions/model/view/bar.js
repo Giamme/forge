@@ -3,14 +3,15 @@
 import { html, live, nothing, render } from '../~kit/html.js'
 import { command } from './commands.js'
 import { nearestView, VIEWS } from './eye.js'
-import { MAPS } from './flat.js'
 import { mapsMenu, modesMenu, viewsMenu, waysMenu } from './menu.js'
 import { TOOLS } from './studio.js'
 import { WAYS } from './ways.js'
-import { MODES } from './world.js'
+import { MODES, SINGLES } from './world.js'
 
 const SIGNS = { material: 'circle-dot', clay: 'circle', lines: 'box', wire: 'shape-icosphere', mesh: 'shape-mesh', relief: 'sun', flat: 'palette', normals: 'axis-3d', uv: 'grid-3x3', depth: 'layers', silhouette: 'eye' }
 
+// MAP_SIGNS are those of the maps of a texture that show alone (SINGLES in world.js).
+export const MAP_SIGNS = { colour: 'palette', roughness: 'grid-2x2', metalness: 'circle-dot', height: 'map-height', normal: 'axis-3d', occlusion: 'moon', glow: 'sun', alpha: 'square-dashed', edges: 'box', hollows: 'circle-dashed' }
 const SIDES = [
   { value: 'body', title: 'The body alone', icon: 'box' },
   { value: 'both', title: 'The body and its flat texture', icon: 'columns-2' },
@@ -66,8 +67,8 @@ export class Bar {
     const { studio } = this
     const { ways } = studio
     const { sides } = ways.set.paint
-    const map = MAPS[studio.map]
-    return html`<button type="button" class="fd-tool wide" aria-haspopup="menu" aria-label=${`Shows ${map ? `only ${map.title.toLowerCase()}` : 'all of it'}`} data-tip="Which map of the texture shows" @click=${(event) => studio.bridge.menu(event.currentTarget, mapsMenu(studio, MAPS))}><fd-icon name=${map?.icon ?? 'layers'} size="16"></fd-icon><span>${map?.title ?? 'All maps'}</span><fd-icon name="chevron-down" size="11"></fd-icon></button>
+    const map = SINGLES[studio.map]
+    return html`<button type="button" class="fd-tool wide" aria-haspopup="menu" aria-label=${`Shows ${map ? `only ${map.label.toLowerCase()}` : 'all of it'}`} data-tip="Which map of the texture shows" @click=${(event) => studio.bridge.menu(event.currentTarget, mapsMenu(studio, SINGLES))}><fd-icon name=${MAP_SIGNS[studio.map] ?? 'layers'} size="16"></fd-icon><span>${map?.label ?? 'All maps'}</span><fd-icon name="chevron-down" size="11"></fd-icon></button>
       <fd-segmented class="sides" label="What to see of it" .options=${SIDES} .value=${live(sides)} @change=${({ detail }) => ways.change({ sides: detail.value })}></fd-segmented>
       <hr />`
   }
