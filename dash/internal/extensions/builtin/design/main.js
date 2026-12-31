@@ -542,10 +542,17 @@ forge.on('files.changed', ({ folder, paths = [] }) => {
   const isOne = folder === SYSTEM ? /^board\.json$/ : /^[^/]+(\/board\.json)?$/
   if (!studio.board || paths.some((path) => isOne.test(path))) listSoon()
 })
+// Somebody may have gone on with the code meanwhile, in this window or in their editor.
+let codeSeen = 0
+const seeCode = () => {
+  if (Date.now() - codeSeen < 15_000) return
+  codeSeen = Date.now()
+  code.look(true).catch(() => {})
+}
+window.addEventListener('focus', seeCode)
 forge.on('visible.changed', (now) => {
   ;({ visible } = now)
-  // Somebody may have gone on with the code meanwhile.
-  if (visible) code.look(true).catch(() => {})
+  if (visible) seeCode()
   if (!visible || !studio.alone) return
   follow()
   listSoon()

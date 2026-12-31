@@ -8,6 +8,9 @@ import { share } from './from-app.js'
 
 const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 
+// saidOf is what a board's frames say of the code, to know whether they say something else.
+const saidOf = (board) => JSON.stringify(board.data.frames.map(({ id, source }) => [id, source?.commit, source?.files]))
+
 // Code is what the page knows of it: about, what came of the captures by frame, and moved, a Map(frame id -> the files that changed).
 export class Code {
   // again(frames) brings some in again (resync.js).
@@ -19,7 +22,8 @@ export class Code {
     this.of = null
   }
 
-  // look asks git once for a board, and again when the project is at another commit. How a board came is read each time.
+  // look asks git once for a board, and again when the project is at another commit or a frame says other files. How a board came
+  // is read each time.
   async look(isBack = false) {
     const { studio } = this
     const { board } = studio
@@ -28,21 +32,23 @@ export class Code {
       return
     }
     const isNew = this.of !== board
-    if (isNew) Object.assign(this, { of: board, moved: new Map(), about: {}, head: null })
+    if (isNew) Object.assign(this, { of: board, moved: new Map(), about: {}, asked: null })
     if (!board.frames.some(({ source }) => source)) return
     const text = await board.readAside(ABOUT).catch(() => null)
     if (this.of !== board) return
     this.about = text ? (JSON.parse(text).frames ?? {}) : {}
-    if (isNew || isBack) await this.ask(board)
+    if (isNew || isBack || this.said !== saidOf(board)) await this.ask(board)
     if (this.of === board) studio.draw()
   }
 
   async ask(board) {
     const { own } = this.studio
+    this.said = saidOf(board)
     try {
       const { stdout } = await own.act('head')
-      if (this.head === stdout) return
-      this.head = stdout
+      const asked = stdout + this.said
+      if (this.asked === asked) return
+      this.asked = asked
       const moved = await movedOn(board, async (commit) => {
         const { stdout: names, code } = await own.act('changed', { commit })
         return code ? [] : names.split('\0').filter(Boolean)
@@ -67,7 +73,11 @@ export class Code {
     const files = source?.files ?? []
     const about = this.about[frame.id] ?? {}
     const moved = this.moved.get(frame.id)
-    const set = (title, fields) => studio.attempt(() => studio.act(title, (draft) => setSource(draft, frame.id, fields)))
+    const set = (title, fields) =>
+      studio.attempt(async () => {
+        await studio.act(title, (draft) => setSource(draft, frame.id, fields))
+        this.look().catch(() => {})
+      })
     const add = (event) => {
       const said = event.target.value.split(/[\s,]+/).filter(Boolean)
       event.target.value = ''

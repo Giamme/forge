@@ -141,6 +141,11 @@ describe('the code that a frame stands for', () => {
     const changed = vi.fn(async () => ['src/Row.tsx', 'README.md'])
     expect([...(await movedOn(board, changed))]).toEqual([['orders', ['src/Row.tsx']]])
     expect(changed.mock.calls).toEqual([['a'.repeat(40)]])
+    const orders = board.frame('orders')
+    await byHand((draft) => draft.addFrame({ ...orders, id: 'orders-390', width: 390, x: 2000 }))
+    await byHand((draft) => setSource(draft, 'orders-390', { files: ['src/Orders.tsx'] }))
+    expect(sourceOf(board, 'orders').files).toEqual(['src/Orders.tsx']) // one page, one code
+    expect(sourceOf(board, 'orders').route).toBe('/orders')
     await byHand((draft) => setSource(draft, 'orders', { files: null, url: null, route: null, commit: null, hash: null, at: null }))
     expect(sourceOf(board, 'orders')).toBe(null)
   })

@@ -10,16 +10,24 @@ export function sourceOf(from, id) {
   return source && typeof source === 'object' ? { ...source, files: Array.isArray(source.files) ? source.files : [] } : null
 }
 
-// setSource has a frame say something else of it: fields are those that change, null for one to say no more.
+// setSource has a frame say something else of it: fields are those that change, null for one to say no more. The files make the
+// page, so its frames at other sizes say the same ones.
 export function setSource(draft, id, fields) {
   const wrong = Object.keys(fields).find((field) => field !== 'files' && !FIELDS[field])
   if (wrong) throw new Error(`Nothing of where a frame is from is called ${wrong}: ${[...Object.keys(FIELDS), 'files'].join(', ')}`)
   const long = Object.entries(fields).find(([field, said]) => typeof said === 'string' && said.length > FIELDS[field])
   if (long) throw new Error(`What is said as ${long[0]} has at most ${FIELDS[long[0]]} letters`)
-  const next = { ...sourceOf(draft, id), ...fields }
-  if (next.files) next.files = [...new Set(next.files.map((path) => path.trim().replace(/^\.?\//, '')).filter(Boolean))]
-  if (next.files?.length > FILES) throw new Error(`A frame names at most ${FILES} files`)
-  const said = Object.fromEntries(Object.entries(next).filter(([, value]) => value !== null && value !== undefined && value !== '' && !(Array.isArray(value) && !value.length)))
+  const files = fields.files ? [...new Set(fields.files.map((path) => path.trim().replace(/^\.?\//, '')).filter(Boolean))] : fields.files
+  if (files?.length > FILES) throw new Error(`A frame names at most ${FILES} files`)
+  write(draft, id, files === undefined ? fields : { ...fields, files })
+  if (files === undefined) return
+  const { file } = draft.data.frames.find((frame) => frame.id === id)
+  for (const other of draft.data.frames) if (other.id !== id && other.file === file) write(draft, other.id, { files })
+}
+
+function write(draft, id, fields) {
+  const next = Object.entries({ ...sourceOf(draft, id), ...fields })
+  const said = Object.fromEntries(next.filter(([, value]) => value !== null && value !== undefined && value !== '' && !(Array.isArray(value) && !value.length)))
   draft.set(id, { source: Object.keys(said).length ? said : undefined })
 }
 
