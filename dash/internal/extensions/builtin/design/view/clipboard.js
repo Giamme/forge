@@ -4,6 +4,7 @@ import { union } from '../~kit/snap.js'
 import { filesOf, packPage, sent, unpackPage } from '../doc/abroad.js'
 import { pack, unpack } from '../doc/carry.js'
 import { addFrame, clean, relink } from '../doc/edit.js'
+import { cssIn, isFigma, isPiece, svgIn, webHtml } from '../doc/foreign.js'
 import { outer } from '../doc/markup.js'
 import { add, over } from './adding.js'
 import { copyFiles } from './files.js'
@@ -52,10 +53,30 @@ export async function paste(studio, data = null, event = null, { match = false }
   const own = data?.getData(OURS) || (text === kept.get('text/plain') ? kept.get(OURS) : '')
   const at = event && studio.canvas.stage.world(event)
   if (own) return pasteOurs(studio, JSON.parse(own), { event, at, match })
-  const html = htmlOf(text)
+  const rich = data?.getData('text/html') ?? ''
+  if (isFigma(rich)) throw new Error('Figma puts its things on the clipboard in a form that only Figma reads. Pick them there, choose Copy/Paste as, then Copy as SVG, CSS or PNG, and paste that')
+  if (isPiece(rich, text)) return pasteWeb(studio, rich, { event, match })
+  const values = cssIn(text)
+  if (values) return pasteCss(studio, values, event)
+  const html = svgIn(text) ?? htmlOf(text)
   if (!html) return undefined
   if (/^<!doctype|^<html/i.test(html)) return pasteFrames(studio, [{ title: titleOf(html), width: 1280, height: 800, html }], at)
   return add(studio, { title: 'what was copied', html }, { title: 'Paste', event })
+}
+
+// pasteWeb puts a piece of a web page on a page, as it looked there or, to match, as the board has such things.
+function pasteWeb(studio, rich, { event, match }) {
+  const { html, left } = webHtml(rich, { bare: match })
+  if (!html) return undefined
+  if (left) studio.bridge.ui.toast({ title: left === 1 ? 'Its picture stays behind' : `Its ${left} pictures stay behind`, description: 'A board loads nothing from the web. Save them, and drop them here.', lamp: 'amber' }).catch(() => {})
+  return add(studio, { title: 'a piece of a web page', html }, { title: 'Paste', event })
+}
+
+// pasteCss has what is picked look as some CSS says, or draws a box that does.
+function pasteCss(studio, values, event) {
+  if (studio.items.length && !event) return studio.style('Paste its look', values)
+  const style = Object.entries(values).map(([name, to]) => `${name}: ${to}`).join('; ')
+  return add(studio, { title: 'a box', html: `<div style="${style.replaceAll('"', "'")}"></div>` }, { title: 'Paste', event })
 }
 
 // pasteOver puts what was copied in the place of each thing that is picked now, though the files of another board take a moment.

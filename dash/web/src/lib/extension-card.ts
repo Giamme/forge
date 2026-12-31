@@ -100,6 +100,11 @@ const PIECES: Record<string, string> = { key: 'Put a key', menu: 'Put entries in
 // kinds are file endings in words: .svg, .png or .ico.
 const kinds = (list: string[]) => list.map((k) => `.${k}`).join(', ').replace(/, ([^,]*)$/, ' or $1')
 
+// What an extension only reads, for a program is built from it: the endings of the stylesheets, and the names of the token files
+// (kinds.go).
+const SHEETS = ['css', 'scss', 'sass', 'less']
+const TOKENS = ['*.tokens', '*.tokens.json', 'tokens.json', 'theme.json', '*.resolver.json', 'tailwind.config.*']
+
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 
 const PLACES: Record<string, string> = { main: 'as a page of its own', detail: 'in the detail pane', stream: 'in the drawer', tool: 'in the detail pane' }
@@ -134,9 +139,16 @@ export function cardLines(asks: Asks | undefined, programs?: Record<string, stri
   for (const host of p.hosts ?? []) lines.push({ key: `host:${host}`, kind: 'host', text: `Reach ${host} over https`, code: `https://${host}` })
   for (const folder of p.folders ?? []) lines.push({ key: `folder:${folder}`, kind: 'folder', text: `Read and write ${folder} in the picked project`, code: folder })
   const changes = p.files?.write ?? []
-  const reads = (p.files?.read ?? []).filter((kind) => !changes.includes(kind))
+  const only = (p.files?.read ?? []).filter((kind) => !changes.includes(kind))
+  const sheets = only.filter((kind) => SHEETS.includes(kind))
+  const tokens = only.includes('tokens')
+  const reads = only.filter((kind) => !sheets.includes(kind) && kind !== 'tokens')
   if (changes.length) lines.push({ key: `files:write:${changes.join(',')}`, kind: 'folder', text: `Read and change every ${kinds(changes)} file of the picked project, wherever it is`, code: changes.map((k) => `*.${k}`).join(' ') })
   if (reads.length) lines.push({ key: `files:read:${reads.join(',')}`, kind: 'folder', text: `Read every ${kinds(reads)} file of the picked project, wherever it is`, code: reads.map((k) => `*.${k}`).join(' ') })
+  if (sheets.length || tokens) {
+    const what = [sheets.length ? 'stylesheets' : '', tokens ? 'token files' : ''].filter(Boolean).join(' and ')
+    lines.push({ key: `files:sources:${[...sheets, ...(tokens ? ['tokens'] : [])].join(',')}`, kind: 'folder', text: `Read the ${what} of the picked project, wherever they are`, code: [...sheets.map((k) => `*.${k}`), ...(tokens ? TOKENS : [])].join(' ') })
+  }
   for (const [name, action] of Object.entries(asks?.actions ?? {}).sort(([a], [b]) => a.localeCompare(b))) {
     const code = commandLine(action, programs)
     const tone = action.destructive ? 'destructive' : action.changes ? 'changes' : 'reads'

@@ -1,5 +1,5 @@
 // steps.js: what was done to a board, to take it back, as the extension's store keeps it: {list, at, going}. Those of the
-// list before at are done, the others were taken back and can be done again.
+// list before at are done, the others were taken back and can be done again. isCut says that the oldest were forgotten.
 //
 // going are notes of the steps that are on their way to more than one file. A page that goes at that moment, with its window
 // or with the whole computer, leaves some files with the step and others without, and what a copy of a component says then
@@ -17,7 +17,15 @@ export const fresh = () => `${Date.now().toString(36)}${Math.random().toString(3
 
 export function stepsIn(value) {
   const [list, going] = [value?.list, value?.going].map((all) => (Array.isArray(all) ? all : []))
-  return { list, at: Math.min(value?.at ?? list.length, list.length), going }
+  return { list, at: Math.min(value?.at ?? list.length, list.length), going, ...(value?.isCut && { isCut: true }) }
+}
+
+// isDone says whether what a step did stands still, {id, when}. One that is not in the list was taken back and another came in its
+// place, unless it may be one of the oldest that were forgotten.
+export function isDone({ list, at, isCut }, { id, when }) {
+  const i = list.findIndex((one) => one.id === id)
+  if (i >= 0) return i < at
+  return !list.length || (!!isCut && list[0].when > when)
 }
 
 // withoutStep has a step taken back. Where another page did something on top of it meanwhile, it cannot be done again.

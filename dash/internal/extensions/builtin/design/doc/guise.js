@@ -9,7 +9,7 @@ import { attr, classes, value } from './markup.js'
 import { classesIn, classText, compounds, holder, masked, unmasked } from './selector.js'
 
 // What a variant is said by: a data attribute that means nothing to the board, or what an element says of its state.
-const SAID = /^(data-(?!(?:component|locked|name|icon|design|n)$)[\w-]+|aria-(?:selected|pressed|current|checked|disabled|expanded|invalid|busy)|disabled|open|checked)$/
+const SAID = /^(data-(?!(?:component|locked|name|icon|design|n|motion(?:-\w+)?)$)[\w-]+|aria-(?:selected|pressed|current|checked|disabled|expanded|invalid|busy)|disabled|open|checked)$/
 export const isSaid = (attribute) => SAID.test(attribute)
 const ASKED = /\[\s*([\w-]+)\s*(?:=\s*(?:"([^"]*)"|'([^']*)'|([^\]\s]+)))?\s*[is]?\s*\]/g
 const GROUP = /:(is|where|not|has)\(([^()]*)\)/

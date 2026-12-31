@@ -120,6 +120,7 @@ export class Draft {
     this.base = new Map(board.texts)
     this.texts = new Map()
     this.pages = new Map()
+    this.onto = board.onto ?? null // the page of the board that what is new comes onto (doc/leaves.js)
     this.assets = [] // the paths of pictures and fonts written along the way
     this.gone = [] // those of such files that are to go
   }
@@ -237,10 +238,12 @@ export class Board {
     this.past = [] // the pages before those, {path, page}, the newest last
     this.sheets = new Map() // path -> {text, items}
     this.assets = [] // {path, size, modified}
+    this.aside = [] // the files that stand aside (isAside), {path, size, modified}
     this.root = '~project/' // where the project's files load from: an AI may work in another one than the page
     this.near = false // whether the board uses the design system, as its file was last read: that one's files are read then
     this.meets = false // whether they are read all the same (meetSystem)
     this.sizes = new Map() // the page of a component -> how large it is by itself, for one that has no frame yet (stood)
+    this.onto = null // the id of the page that somebody is on: what is new comes there (leaves.js)
     this.spread = Promise.resolve([]) // what brings a change of the design system to the project's other boards, and tells what was lost there (spread.js)
     this.over = null // the draft being shown, such as during a drag
     this.hand = false // whether something of it is held on the canvas
@@ -425,6 +428,7 @@ export class Board {
     this.root = root ?? this.root
     const changed = new Set()
     const assets = files.filter((file) => !TEXT.test(file.path) && !isAside(file.path)).map(({ path, size, modified }) => ({ path, size, modified }))
+    this.aside = files.filter((file) => isAside(file.path)).map(({ path, size, modified }) => ({ path, size, modified }))
     const had = new Map(this.assets.map((a) => [a.path, stamp(a)]))
     for (const a of assets) if (had.get(a.path) !== stamp(a)) changed.add(a.path)
     for (const a of this.assets) if (!assets.some((b) => b.path === a.path)) changed.add(a.path)
@@ -501,6 +505,16 @@ export class Board {
       const { text } = await this.fetch(path)
       this.meet(path, text)
       return this.texts.get(path) ?? null
+    })
+
+  // putAside writes a file that stands aside, or takes it away (null), and answers how that is put back. It is no step.
+  putAside = (path, text) =>
+    this.queue(async () => {
+      await this.here()
+      const place = at(this.name, path)
+      const { trash } = text === null ? await this.bridge.files.remove(place) : await this.bridge.files.write({ ...place, text })
+      await this.load()
+      return trash ? () => this.queue(async () => void (await this.bridge.files.restore({ ...place, trash }), await this.load())) : null
     })
 
   letGo(paths) {
@@ -747,10 +761,10 @@ export class Board {
   changeSteps(work) {
     return this.bridge.store.update(this.stepsKey, (value) => {
       const steps = stepsIn(value)
-      const { list, at, going } = { ...steps, ...work(steps) }
+      const { list, at, going, isCut } = { ...steps, ...work(steps) }
       let from = list.length
       for (let size = 0; from > 0 && size < KEPT; from--) size += JSON.stringify(list[from - 1]).length
-      const kept = from > 0 ? { list: list.slice(from), at: Math.max(0, at - from) } : { list, at }
+      const kept = { list: list.slice(from), at: Math.max(0, at - from), ...((isCut || from > 0) && { isCut: true }) }
       this.steps = { ...kept, going }
       return going.length ? this.steps : kept
     })

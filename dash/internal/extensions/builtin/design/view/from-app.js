@@ -47,8 +47,8 @@ export class FromApp {
     return !!this.dialog?.open
   }
 
-  // open asks. board is the one that gets the frames, null for a new one.
-  async open(board = null) {
+  // open asks. board is the one that gets the frames, null for a new one, of which title and about may be said already.
+  async open(board = null, { title = '', about = '' } = {}) {
     const { studio } = this
     if (studio.readOnly) return studio.fail(new Error('The app runs read-only: nothing can be changed'))
     if (document.querySelector('dialog.ask')) return undefined
@@ -56,7 +56,7 @@ export class FromApp {
     this.step = 'where'
     this.trouble = null
     this.there = []
-    this.asked = { address: '', starts: false, signs: false, widths: [1440, 390], schemes: 'light', routes: '', replaces: true, into: 'board', title: studio.project?.name ?? '' }
+    this.asked = { address: '', starts: false, signs: false, widths: [1440, 390], schemes: 'light', routes: '', replaces: true, into: 'board', title: title || (studio.project?.name ?? ''), about }
     this.dialog = Object.assign(document.createElement('dialog'), { className: 'ask from-app' })
     this.dialog.setAttribute('aria-label', 'Bring in your app')
     this.dialog.addEventListener('close', (event) => event.target === this.dialog && this.shut())
@@ -235,7 +235,7 @@ export class FromApp {
       this.to('making')
       await new Promise((done) => setTimeout(done, 30)) // for that to show
       const options = { only, how, into: asked.into }
-      const made = board ? await bringOn(board, so.source, options) : await bringNew(studio.own, so.source, { ...options, title: asked.title.trim() })
+      const made = board ? await bringOn(board, so.source, options) : await bringNew(studio.own, so.source, { ...options, title: asked.title.trim(), about: asked.about })
       if (!keeps) await dropCapture(studio.own, so.name)
       this.how = null
       this.dialog?.close()

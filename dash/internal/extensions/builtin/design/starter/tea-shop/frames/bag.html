@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Your bag</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="../components.css" />
+    <style>
+      main {
+        display: flex;
+        flex-direction: column;
+        min-height: 100vh;
+        padding: var(--space-4) var(--space-6) var(--space-6);
+      }
+
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .close {
+        display: grid;
+        width: 44px;
+        height: 44px;
+        margin-right: calc(-1 * var(--space-3));
+        border-radius: var(--radius);
+        color: var(--text);
+        place-items: center;
+      }
+
+      .close:hover {
+        background: var(--surface-raised);
+      }
+
+      ul {
+        margin: var(--space-2) 0 var(--space-8);
+        padding: 0;
+        list-style: none;
+      }
+
+      li {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: center;
+        gap: var(--space-2) var(--space-4);
+        padding: var(--space-4) 0;
+        border-bottom: 1px solid var(--border);
+      }
+
+      li > div:first-child {
+        grid-column: 1 / -1;
+      }
+
+      li small {
+        display: block;
+        font-size: var(--text-sm);
+        color: var(--text-quiet);
+      }
+
+      li .quantity {
+        justify-self: start;
+      }
+
+      .price,
+      .sum b {
+        font-variant-numeric: tabular-nums;
+      }
+
+      footer {
+        display: grid;
+        gap: var(--space-2);
+        margin-top: auto;
+      }
+
+      .sum {
+        display: flex;
+        justify-content: space-between;
+        font-size: var(--text-lg);
+      }
+
+      .post {
+        margin-bottom: var(--space-2);
+        font-size: var(--text-sm);
+        color: var(--text-quiet);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h2>Your bag</h2>
+        <a class="close" href="shelf.html" data-motion-back aria-label="Close the bag"><svg data-icon="x" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a>
+      </header>
+      <ul>
+        <li>
+          <div><b>Sencha</b><small>100 g</small></div>
+          <div class="quantity" data-component="quantity" role="group" aria-label="How many of the sencha">
+            <button type="button" aria-label="One less"><svg data-icon="minus" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+            <span>1</span>
+            <button type="button" aria-label="One more"><svg data-icon="plus" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button>
+          </div>
+          <span class="price">£9.50</span>
+        </li>
+        <li>
+          <div><b>Breakfast, for a crowd</b><small>250 g</small></div>
+          <div class="quantity" data-component="quantity" role="group" aria-label="How many of the breakfast tea">
+            <button type="button" aria-label="One less"><svg data-icon="minus" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+            <span>1</span>
+            <button type="button" aria-label="One more"><svg data-icon="plus" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button>
+          </div>
+          <span class="price">£14.40</span>
+        </li>
+      </ul>
+      <footer>
+        <p class="sum"><span>Together</span><b>£23.90</b></p>
+        <p class="post">Posting costs £3.00, and nothing from £30.</p>
+        <a class="button" data-component="button" href="checkout.html" data-motion="fade">Go to checkout</a>
+      </footer>
+    </main>
+  </body>
+</html>

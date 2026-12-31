@@ -4,23 +4,26 @@ import { fromDtcg, toDtcg } from './dtcg.js'
 import { readDesign, updateDesign, writeDesign } from './designmd.js'
 import { tokensFile } from './links.js'
 import { keyOf, whenOf } from './modes.js'
-import { fromScss } from './scss.js'
+import { asCss, fromScss } from './scss.js'
 import { alikeOf } from './shade.js'
 import { fromTailwind, toConfig, toTheme } from './tailwind.js'
-import { addTokens, kindOf, namesIn, noteFor, readCss, resolve, setAbout, setToken, setTokens, tokensIn } from './tokens.js'
+import { addTokens, dropToken, kindOf, namesIn, noteFor, readCss, resolve, setAbout, setToken, setTokens, tokensIn } from './tokens.js'
 
 export const FORMS = {
   dtcg: 'Design tokens',
   css: 'CSS variables',
   tailwind: 'Tailwind config',
   scss: 'Sass variables',
+  less: 'Less variables',
   design: 'DESIGN.md',
 }
 
 // formOf tells what a text is, by the name of its file, else by its words. Null for what is none of them.
 export function formOf({ name = '', text }) {
-  if (/\.(json|tokens)$/i.test(name)) return 'dtcg'
+  // A theme.json may be the theme of a library, colours by their names.
+  if (/\.(json|tokens)$/i.test(name) && !(/(^|\/)theme\.json$/i.test(name) && /"(colors|theme)"\s*:/.test(text) && !/"\$?value"\s*:/.test(text))) return 'dtcg'
   if (/\.(scss|sass)$/i.test(name)) return 'scss'
+  if (/\.less$/i.test(name)) return 'less'
   if (/\.css$/i.test(name)) return 'css'
   if (/\.(md|markdown)$/i.test(name)) return 'design'
   if (/\.[cm]?[jt]s$/i.test(name)) return 'tailwind'
@@ -38,6 +41,7 @@ export function formOf({ name = '', text }) {
   if (/module\.exports|export\s+default|^\s*(colors|theme|extend)\s*:/m.test(bare)) return 'tailwind'
   if (/(^|[;{}\n])\s*--[\w-]+\s*:/.test(bare)) return 'css'
   if (/(^|\n)\s*\$[\w-]+\s*:/.test(bare)) return 'scss'
+  if (/(^|\n)\s*@[\w-]+\s*:/.test(bare)) return 'less'
   return null
 }
 
@@ -48,9 +52,16 @@ function fromCss(text) {
   const tokens = read.list.map((token) => {
     const said = (key) => token.says.some((one) => one.key === key)
     const other = Object.fromEntries(['dark', 'light'].filter((key) => said(key) && said('base')).map((key) => [key, token[key]]))
-    return { name: token.name, value: said('base') ? token.value : null, about: token.about, outdated: token.outdated, instead: token.instead, modes: { ...(said('base') ? other : Object.fromEntries(['dark', 'light'].filter(said).map((key) => [key, token[key]]))), ...token.modes } }
+    return { name: token.name, ...(token.isTheme && { isTheme: true }), value: said('base') ? token.value : null, about: token.about, outdated: token.outdated, instead: token.instead, modes: { ...(said('base') ? other : Object.fromEntries(['dark', 'light'].filter(said).map((key) => [key, token[key]]))), ...token.modes } }
   })
   return { tokens, problems: read.machinery.length ? [{ where: `${read.machinery.length} names`, text: 'are what Tailwind made for itself: they are left out' }] : [] }
+}
+
+// fromSass reads the variables of such a file, and what it says of the root of a page as CSS does.
+function fromSass(text, sign) {
+  const own = fromScss(text, sign)
+  const more = /--[\w-]+\s*:/.test(text) ? fromCss(asCss(text, sign)) : { tokens: [], problems: [] }
+  return { tokens: [...own.tokens, ...more.tokens], problems: [...own.problems, ...more.problems] }
 }
 
 // readTokens reads files, [{name, text}], or one text without a name, into {form, tokens, problems}. tokens are [{name, value,
@@ -58,10 +69,10 @@ function fromCss(text) {
 export function readTokens(files, now = null) {
   const forms = files.map(formOf)
   const missed = files.find((_, i) => !forms[i])
-  if (missed) throw new Error(`${missed.name || 'That'} holds no tokens that can be read: CSS variables, design tokens as JSON, a Tailwind config, Sass variables, or a DESIGN.md`)
+  if (missed) throw new Error(`${missed.name || 'That'} holds no tokens that can be read: CSS variables, design tokens as JSON, a Tailwind config, variables of Sass or Less, or a DESIGN.md`)
   const read = (form, list) => {
     if (form === 'dtcg') return fromDtcg(list)
-    const each = { css: fromCss, scss: fromScss, tailwind: fromTailwind, design: (text) => readDesign(text, now) }[form]
+    const each = { css: fromCss, scss: (text) => fromSass(text, '$'), less: (text) => fromSass(text, '@'), tailwind: fromTailwind, design: (text) => readDesign(text, now) }[form]
     const all = list.map(({ text }) => each(text))
     return { tokens: all.flatMap(({ tokens }) => tokens), problems: all.flatMap(({ problems }) => problems) }
   }
@@ -76,7 +87,7 @@ export function readTokens(files, now = null) {
   return { form: forms[0], tokens: [...tokens.values()], problems: all.flatMap(({ problems }) => problems) }
 }
 
-const isSame = (a, b) => a === b || (a !== null && b !== null && a !== undefined && b !== undefined && (alikeOf(a) === alikeOf(b) || a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim()))
+export const saysSame = (a, b) => a === b || (a !== null && b !== null && a !== undefined && b !== undefined && (alikeOf(a) === alikeOf(b) || a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim()))
 const KIN = { length: ['size', 'space', 'radius', 'length', 'tracking', 'line'], number: ['weight', 'line', 'number', 'other'] }
 const isKin = (a, b) => a === b || a === 'other' || b === 'other' || Object.values(KIN).some((all) => all.includes(a) && all.includes(b)) || [a, b].every((one) => /^(size|space|radius|length|tracking|line|number|weight)$/.test(one))
 
@@ -103,27 +114,28 @@ export function compare(now, coming) {
     const values = [token.value, ...Object.values(token.modes)].filter((value) => value !== null)
     const lost = [...new Set(values.flatMap((value) => namesIn(value.replace(/var\(\s*--[\w-]+\s*,/g, '('))))].filter((name) => !theirs.has(name) && !byName.has(name))
     const said = (key) => (key === 'dark' || key === 'light' ? was?.[key] : was?.modes[key]) ?? null
-    const modes = Object.keys(token.modes).filter((key) => !isSame(token.modes[key], said(key)) && !(said(key) === null && isSame(token.modes[key], token.value ?? was?.value ?? null)))
+    const modes = Object.keys(token.modes).filter((key) => !saysSame(token.modes[key], said(key)) && !(said(key) === null && saysSame(token.modes[key], token.value ?? was?.value ?? null)))
     const isRing = isRound(token.name)
     const is = (state, why = null) => ({ token, state, isRing, was: was && { value: was.value, about: was.about, fn: was.fn ?? null }, modes, why })
     if (isRing) return is('clash', 'it would be made of itself')
     if (lost.length) return is('clash', `it is made of ${lost.join(' and ')}, which ${lost.length === 1 ? 'is' : 'are'} not there`)
     if (!was) return is('new')
     const kind = kindOfTheirs(token)
-    const isValue = token.value === null || isSame(token.value, was.value) || (was.fn && isSame(token.value, `${was.fn}(${was.value})`))
+    const isValue = token.value === null || saysSame(token.value, was.value) || (was.fn && saysSame(token.value, `${was.fn}(${was.value})`))
     if (!isValue && kind && !was.fn && !isKin(kind, was.kind)) return is('clash', 'it is something else here')
     const isWord = (token.about ?? null) === null || token.about === was.about
     return is(isValue && !modes.length && isWord && !(token.outdated && !was.outdated) ? 'same' : 'changed')
   })
 }
 
-// takeIn takes rows of compare as they come: one step. path is the sheet for new ones, null for the board's own.
+// takeIn takes rows of compare as they come: one step. One that is gone where it came from goes here as well, and its value stands
+// where it was used. path is the sheet for new ones, null for the board's own.
 export function takeIn(draft, rows, path = null) {
   const chosen = rows.filter(({ state }) => state !== 'same')
   const ring = chosen.find(({ isRing }) => isRing)
   if (ring) throw new Error(`${ring.token.name} would be made of itself`)
   const home = path ?? tokensFile(draft)
-  const [fresh, there] = [chosen.filter(({ was }) => !was), chosen.filter(({ was }) => was)]
+  const [fresh, there] = [chosen.filter(({ was }) => !was), chosen.filter(({ was, state }) => was && state !== 'gone')]
   const first = (token) => token.value ?? Object.values(token.modes)[0]
   addTokens(draft, home, fresh.map(({ token }) => [token.name, first(token), noteFor(token)]))
   // Each mode of the new ones in one go: the simple ones first, that a rule for two of them stands behind those.
@@ -132,19 +144,20 @@ export function takeIn(draft, rows, path = null) {
     const lines = fresh.flatMap(({ token }) => Object.entries(token.modes).filter(([one, value]) => keyOf(whenOf(one)) === key && value !== first(token)).map(([, value]) => [token.name, value]))
     addTokens(draft, home, lines, key === 'light' && !tokensIn(draft, home).light ? 'base' : key)
   }
-  const changes = there.flatMap(({ token, was, modes }) => [...(token.value !== null && !isSame(token.value, was.value) ? [[token.name, token.value, 'base']] : []), ...modes.map((key) => [token.name, token.modes[key], key])])
+  const changes = there.flatMap(({ token, was, modes }) => [...(token.value !== null && !saysSame(token.value, was.value) ? [[token.name, token.value, 'base']] : []), ...modes.map((key) => [token.name, token.modes[key], key])])
   if (path === null) setTokens(draft, changes)
   else for (const [name, value, mode] of changes) setToken(draft, path, name, value, mode)
   for (const { token } of there.filter((row) => row.token.about || row.token.outdated)) {
     const said = tokensIn(draft).list.find(({ name }) => name === token.name)
     if ((token.about && token.about !== said.about) || (token.outdated && !said.outdated)) setAbout(draft, token.name, { about: token.about ?? said.about, outdated: token.outdated ?? said.outdated, instead: token.instead ?? said.instead })
   }
+  for (const { token } of chosen.filter(({ state }) => state === 'gone')) dropToken(draft, null, token.name)
 }
 
 // ---- giving them away
 
-// asCss is all sheets of a board as one.
-const asCss = (tokens) => `${tokens.sheets.map(({ text }) => text.replace(/^\s*@import\s[^;]+;[ \t]*\n?/gm, '').trim()).filter(Boolean).join('\n\n')}\n`
+// oneSheet is all sheets of a board as one.
+const oneSheet = (tokens) => `${tokens.sheets.map(({ text }) => text.replace(/^\s*@import\s[^;]+;[ \t]*\n?/gm, '').trim()).filter(Boolean).join('\n\n')}\n`
 
 // GIVES are the forms that a board's tokens are given in: each makes files, [{name, text}], and says what it has to leave out.
 export const GIVES = [
@@ -161,7 +174,7 @@ export const GIVES = [
 // brought up to date.
 export function give(form, { tokens, board, name, about = '', components = [], was = null }) {
   const one = (file, text, left = []) => ({ files: [{ name: file, text }], left })
-  if (form === 'css') return one('tokens.css', asCss(tokens))
+  if (form === 'css') return one('tokens.css', oneSheet(tokens))
   if (form === 'theme') return one('theme.css', toTheme(tokens))
   if (form === 'config') return one('tailwind.config.js', toConfig(tokens))
   if (form === 'design' && was !== null) return { ...one('DESIGN.md', ''), ...(({ text, ...more }) => ({ files: [{ name: 'DESIGN.md', text }], ...more }))(updateDesign(was, { tokens, board, components })) }

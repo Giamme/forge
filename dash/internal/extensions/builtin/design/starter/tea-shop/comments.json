@@ -1,0 +1,7 @@
+{
+  "forge_design_comments": 1,
+  "comments": [
+    { "id": "n1", "frame": "tea", "x": 1100, "y": 420, "text": "People ask for less than 50 g, to try a tea. Should there be a sample of 10 g?", "by": "person", "name": "Ines", "at": "2026-12-28T09:12:00Z" },
+    { "id": "n2", "frame": "bag", "x": 340, "y": 40, "text": "Press Play and open the bag: it comes over the page, and Escape or a press beside it closes it.", "by": "person", "name": "Ines", "at": "2026-12-28T09:20:00Z" }
+  ]
+}

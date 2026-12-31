@@ -13,6 +13,8 @@ import { componentOf, rootOf } from '../doc/home.js'
 import { ownOf, turnOf } from '../doc/lean.js'
 import { classes, decode, elements, isText, texts, value } from '../doc/markup.js'
 import { notesOf } from '../doc/notes.js'
+import { framesIn, on, pageOf, pagesOf, sectionsOf } from '../doc/leaves.js'
+import { saysMotion } from '../doc/motion.js'
 import { calledLost } from '../doc/says.js'
 import { rulesOf, selectorOf } from '../doc/style.js'
 import { tokensOf, usesOf } from '../doc/tokens.js'
@@ -131,7 +133,7 @@ export function lineOf(view, node, { board = null, within = null } = {}) {
     if (isText(page.text, node) && tidy(texts(page.text, node))) more.push(`type ${px(style.fontSize)}/${style.fontWeight}`)
   }
   const to = value(node, { a: 'href', form: 'action' }[node.tag])
-  if (to && !to.startsWith('#')) more.push(`leads to ${(board && leadsTo(board, view, to)?.id) ?? to}${node.tag === 'form' ? ' once it is sent' : ''}`)
+  if (to && !to.startsWith('#')) more.push(`leads to ${(board && leadsTo(board, view, to)?.id) ?? to}${node.tag === 'form' ? ' once it is sent' : ''}${saysMotion(node) && `, ${saysMotion(node)}`}`)
   return `${words.join(' ')} · ${more.join(', ')}`
 }
 
@@ -260,7 +262,13 @@ export function overview(board, { open = false, library = null } = {}) {
   if (board.system) lines.push(`It uses the project's design system (${SYSTEM}): the tokens and components from there are said as such below, and a change of one of them changes it on every board.`)
   if (board.problem) lines.push(`Something is wrong: ${board.problem}`)
   lines.push('', frames.length ? `${count(frames.length, 'frame')}, in their order:` : 'No frames yet: add_frame makes one.')
-  for (const frame of frames) {
+  const [pages, sections] = [pagesOf(board), sectionsOf(board)]
+  const inOrder = pages.length ? pages.flatMap(({ id }) => on(board, frames, id)) : frames
+  let last = null
+  for (const frame of inOrder) {
+    const there = pageOf(board, frame)
+    if (there !== last) lines.push(`On the page ${quoted(pages.find(({ id }) => id === there).title)}, a canvas of its own:`)
+    last = there
     const page = board.page(frame.file)
     const to = page ? [...new Set(linksOf(page).map(({ address }) => leadsTo(board, frame, address)?.id).filter(Boolean))] : []
     const same = pageSay(board, frame)
@@ -273,6 +281,9 @@ export function overview(board, { open = false, library = null } = {}) {
       frame.note ? `. ${clip(tidy(String(frame.note)), 200)}` : '',
     ].join(''))
   }
+  const empty = pages.filter(({ id }) => !on(board, frames, id).length)
+  if (empty.length) lines.push(`Pages with nothing on them: ${empty.map(({ title }) => quoted(title)).join(', ')}.`)
+  if (sections.length) lines.push('', 'Sections, drawn round some of the frames:', ...sections.map((one) => `- ${quoted(one.title)}${pages.length ? ` on ${quoted(pages.find(({ id }) => id === pageOf(board, one)).title)}` : ''}, ${one.width}×${one.height} at ${one.x},${one.y}: ${framesIn(board, one).map(({ id }) => id).join(', ') || 'no frame yet'}${one.note ? `. ${clip(tidy(String(one.note)), 200)}` : ''}`))
   const components = componentsOf(board)
   const about = ({ name }) => {
     const variants = variantsSay(board, name)

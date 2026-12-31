@@ -7,6 +7,7 @@ import { readCapture } from '../../../internal/extensions/builtin/design/doc/cap
 import { nameOf } from '../../../internal/extensions/builtin/design/doc/edit.js'
 import { bringNew, bringOn } from '../../../internal/extensions/builtin/design/doc/landing.js'
 import { find, value } from '../../../internal/extensions/builtin/design/doc/markup.js'
+import { lookAgain } from '../../../internal/extensions/builtin/design/doc/project.js'
 import { putRules } from '../../../internal/extensions/builtin/design/doc/sheeting.js'
 import { captureOf, elementsOf } from './captured.js'
 import { fakeBridge, serveFiles } from './fake-bridge.js'
@@ -155,13 +156,18 @@ describe('a board of it', () => {
 
   it('goes by the files of the project where these say the same token', async () => {
     project.put('src/old.css', ':root { --ink: #999; /* Not this one */ }')
-    project.put('src/styles/theme.css', ':root { --ink: #111111; /* Text */ --else: 1px; }\n@media (prefers-contrast: more) { :root { --ink: #000; } }')
-    const { name } = await bringNew(project.bridge, near(shop()), { title: 'Shop' })
+    project.put('src/styles/theme.css', ':root { --ink: #111111; /* Text */ --else: 1px; --asked: 9px; }\n@media (prefers-contrast: more) { :root { --ink: #000; } }')
+    const app = near(shop())
+    for (const [path, css] of app.files) if (path.endsWith('.css')) app.files.set(path, `${css}\n.box { margin: var(--asked, 0); }`)
+    const { name } = await bringNew(project.bridge, app, { title: 'Shop' })
     const text = flat(project.text(`design/boards/${name}/tokens.css`))
     expect(text).toContain('Text')
     expect(text).toMatch(/contrast.*--ink: #000/)
-    expect(text).not.toContain('--else')
+    expect(text).toContain('--else: 1px') // no page wears it, and the palette is whole
+    expect(text).not.toContain('--asked') // the app had none: the pages would look otherwise
     expect(text).not.toContain('Not this one')
+    project.put('src/styles/theme.css', ':root { --ink: #111111; --else: 2px; }')
+    expect((await lookAgain(project.bridge, await Board.open(project.bridge, name))).rows.map(({ token, state }) => [token.name, state])).toContainEqual(['--else', 'changed'])
   })
 
   it('comes all the same where the app does not let Design read those files', async () => {

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>It is ordered</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="../components.css" />
+    <style>
+      main {
+        display: grid;
+        gap: var(--space-4);
+        max-width: 720px;
+        margin: 0 auto;
+        padding: var(--space-12);
+      }
+
+      main > p {
+        max-width: 60ch;
+      }
+
+      ol {
+        margin: var(--space-4) 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      li {
+        display: grid;
+        grid-template-columns: 200px 1fr;
+        gap: var(--space-4);
+        padding: var(--space-4) 0;
+        border-top: 1px solid var(--border);
+      }
+
+      li span {
+        color: var(--text-quiet);
+      }
+
+      .ways {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-3);
+      }
+
+      @media (max-width: 640px) {
+        main {
+          padding: var(--space-8) var(--space-4);
+        }
+
+        li {
+          grid-template-columns: 1fr;
+          gap: var(--space-1);
+        }
+
+        .ways {
+          display: grid;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="site-header" data-component="site-header">
+      <a class="shop" href="shelf.html">Kettle Lane</a>
+      <a href="shelf.html">Teas</a>
+      <a href="bag.html" data-motion-opens="sheet" data-motion="slide-left"><svg data-icon="shopping-bag" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 10a4 4 0 0 1-8 0"/><path d="M3.103 6.034h17.794"/><path d="M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z"/></svg>Bag, empty</a>
+    </header>
+    <main>
+      <h1>Thank you, Ines. It goes out on Thursday</h1>
+      <p>Order 4108: sencha and breakfast tea, £26.90. The receipt is on its way to ines@okafor.example.</p>
+      <ol>
+        <li><b>Thursday, 7 January</b><span>We weigh and pack it in the morning. Until then you can still change it.</span></li>
+        <li><b>Friday or Saturday</b><span>It fits through a letter box. Nobody has to be at home.</span></li>
+      </ol>
+      <p class="ways">
+        <a class="button" data-component="button" data-kind="quiet" href="checkout.html">Change the order</a>
+        <a class="button" data-component="button" data-kind="quiet" href="shelf.html">Back to the teas</a>
+      </p>
+    </main>
+  </body>
+</html>

@@ -5,6 +5,10 @@ import { vi } from 'vitest'
 // serveFiles answers what a built-in extension fetches of its own files, from the disk.
 export const serveFiles = () => vi.stubGlobal('fetch', vi.fn(async (url) => new Response(readFileSync(fileURLToPath(url)))))
 
+// kindOf is the kind of a file across the project, as the app tells it (kinds.go).
+const TOKENS = /\.tokens$|\.(tokens|resolver)\.json$|(^|\/)((tokens|theme)\.json|tailwind\.config\.[cm]?[jt]s)$/i
+const kindOf = (name) => (TOKENS.test(name) ? 'tokens' : name.toLowerCase().split('.').at(-1))
+
 // addressed is a path as an address says it, which is how the app gives a file's href.
 const addressed = (path) => path.split('/').map(encodeURIComponent).join('/')
 
@@ -12,8 +16,8 @@ const addressed = (path) => path.split('/').map(encodeURIComponent).join('/')
 // the tests of the built-in extensions' own modules. With rooted, a declared folder is where it is in the project: the
 // file a.md of the folder notes is notes/a.md among all files; without it, the folder's paths are the only ones there are.
 // now is the time that a file which is written gets: 1001, 1002 and so on, unless a test has it otherwise. A test reads
-// the very bytes that were put; with base64 they come as the app hands them over.
-export function fakeBridge(files = {}, { rooted = false, now = null, base64 = false } = {}) {
+// the very bytes that were put; with base64 they come as the app hands them over. most is how many files a listing has.
+export function fakeBridge(files = {}, { rooted = false, now = null, base64 = false, most = 2000 } = {}) {
   const disk = new Map() // path -> {text | data, modified}
   const store = new Map()
   const trash = new Map()
@@ -56,7 +60,7 @@ export function fakeBridge(files = {}, { rooted = false, now = null, base64 = fa
   }
   const bridge = {
     files: {
-      list: async ({ folder, path = '', deep = false, kinds }) => {
+      list: async ({ folder, path = '', deep = false, kinds, after = '' }) => {
         const under = path ? `${path}/` : ''
         const entries = new Map()
         for (const [whole, file] of disk) {
@@ -64,7 +68,7 @@ export function fakeBridge(files = {}, { rooted = false, now = null, base64 = fa
           const name = whole.slice(root(folder).length)
           // Across the project a listing has files only, wherever they are.
           if (folder === '.') {
-            if (!kinds || kinds.some((kind) => name.toLowerCase().endsWith(`.${kind}`))) entries.set(name, { path: name, dir: false, size: size(file), modified: file.modified, href: addressed(name) })
+            if (name > after && !/(^|\/)\./.test(name) && (!kinds || kinds.includes(kindOf(name)))) entries.set(name, { path: name, dir: false, size: size(file), modified: file.modified, href: addressed(name) })
             continue
           }
           const parts = name.slice(under.length).split('/')
@@ -74,7 +78,8 @@ export function fakeBridge(files = {}, { rooted = false, now = null, base64 = fa
           }
           if (parts.length === 1 || deep) entries.set(name, { path: name, dir: false, size: size(file), modified: file.modified, href: addressed(whole) })
         }
-        return { entries: [...entries.values()].sort((a, b) => (a.path < b.path ? -1 : 1)), truncated: false }
+        const all = [...entries.values()].sort((a, b) => (a.path < b.path ? -1 : 1))
+        return { entries: all.slice(0, most), truncated: all.length > most }
       },
       read: async ({ folder, path }) => {
         log.push(`read ${path}`)

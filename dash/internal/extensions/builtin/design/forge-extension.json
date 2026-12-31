@@ -118,7 +118,13 @@
         "woff2",
         "woff",
         "ttf",
-        "otf"
+        "otf",
+        "md",
+        "css",
+        "scss",
+        "sass",
+        "less",
+        "tokens"
       ]
     }
   },
@@ -221,6 +227,35 @@
         "user.name"
       ],
       "cwd": "project"
+    },
+    "print": {
+      "title": "Print frames of a board into a PDF",
+      "run": [
+        "forge",
+        "dash",
+        "board",
+        "shot",
+        "{board}",
+        "--pdf",
+        "--frames={frames}",
+        "--looks={looks}",
+        "--out=-"
+      ],
+      "fields": {
+        "board": {
+          "title": "The board's folder",
+          "pattern": "^design/(boards/[a-z0-9][a-z0-9-]{0,63}|system)$"
+        },
+        "frames": {
+          "title": "Which frames, with commas between",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}(,[a-z0-9][a-z0-9-]{0,63})*$"
+        },
+        "looks": {
+          "title": "Which are in the dark, or wear something at their root, as JSON",
+          "pattern": "^\\{[ -~]*\\}$"
+        }
+      },
+      "cwd": "project"
     }
   },
   "capabilities": [
@@ -236,9 +271,9 @@
       "starters": [
         "Design a settings screen for this project, in its own style",
         "Take the colours and type of this project’s code as tokens",
-        "Draw three takes on the open screen, side by side",
-        "Make a phone version of the open screen",
-        "Look at this board as a strict reviewer and mend what is wrong"
+        "Draw three takes on one of my screens, side by side",
+        "Draw the phone versions that my screens still need",
+        "Look at my board as a strict reviewer and mend what is wrong"
       ]
     }
   ],
@@ -486,6 +521,12 @@
             "description": "Put it right of this frame",
             "maxLength": 200
           },
+          "page": {
+            "type": "string",
+            "description": "The page of the board it goes on, by its title. One that is not there yet is made. Left out: that of the frame it goes beside, or the first",
+            "minLength": 1,
+            "maxLength": 80
+          },
           "note": {
             "type": "string",
             "description": "What the frame shows or leaves open, for who builds it",
@@ -666,6 +707,56 @@
                   ],
                   "description": "The frame a press on it opens in the prototype; null for none",
                   "maxLength": 200
+                },
+                "goes": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "How the link, or the form, goes there when the user plays the prototype. Only what you name changes; null takes all of it away",
+                  "properties": {
+                    "way": {
+                      "type": "string",
+                      "enum": [
+                        "none",
+                        "fade",
+                        "slide-left",
+                        "slide-right",
+                        "slide-up",
+                        "alike"
+                      ],
+                      "description": "How the next frame comes in: slide-left comes from the right. alike moves what stands on both: elements of one name, or copies of one component with the same words"
+                    },
+                    "opens": {
+                      "type": "string",
+                      "enum": [
+                        "none",
+                        "dialog",
+                        "sheet",
+                        "menu"
+                      ],
+                      "description": "The frame opens over this one instead of in its place, and Escape or a press beside it closes it. Draw it as wide as it is to be"
+                    },
+                    "back": {
+                      "type": "boolean",
+                      "description": "It leads back: it closes the frame that lies over, or shows the screen before"
+                    },
+                    "time": {
+                      "type": "string",
+                      "maxLength": 80,
+                      "description": "250ms, or a token as var(--time)"
+                    },
+                    "ease": {
+                      "type": "string",
+                      "maxLength": 120,
+                      "description": "ease-out, or a token as var(--ease)"
+                    },
+                    "keep_scroll": {
+                      "type": "boolean",
+                      "description": "The next frame is scrolled as far as this one"
+                    }
+                  },
+                  "additionalProperties": false
                 },
                 "component": {
                   "type": "string",
@@ -980,6 +1071,12 @@
             "maximum": 20000,
             "pattern": "^fit$"
           },
+          "page": {
+            "type": "string",
+            "description": "Move it to this page of the board, by its title. One that is not there yet is made",
+            "minLength": 1,
+            "maxLength": 80
+          },
           "guides": {
             "type": "object",
             "description": "Lines on the frame for things to stand on, in px from its top left corner: {\"x\": [24, 366], \"y\": [96]}. They take the place of those it has; an empty list takes them away",
@@ -1046,7 +1143,7 @@
     },
     "arrange": {
       "title": "Arrange the frames",
-      "description": "Puts the frames in rows, with even room between them: a row for each flow, its screens in the order one meets them. Frames that you do not name stay where they are, but for those that would lie in the rows: they give way, and the answer says so.",
+      "description": "Puts frames of a page in rows, with even room between them: a row for each flow, its screens in the order one meets them. Frames that you do not name stay where they are, but for those that would lie in the rows: they give way, and the answer says so. With sections, each row gets a titled ground round it.",
       "handler": "page",
       "input": {
         "type": "object",
@@ -1074,6 +1171,15 @@
           "rest": {
             "type": "boolean",
             "description": "Whether all the frames that you do not name go to a last row"
+          },
+          "sections": {
+            "type": "array",
+            "description": "What the section round each row is called, in the order of the rows; \"\" for a row without one. Left out: the sections there are stay round their frames",
+            "items": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "maxItems": 60
           }
         },
         "required": [
@@ -1259,7 +1365,7 @@
     },
     "look": {
       "title": "Look at a frame",
-      "description": "A picture of a frame, or of an element with a little around it, just as the user sees it. Without a frame: the whole board. Of a component that has variants: all of them, side by side. Look after you drew or changed something, and mend what you see.",
+      "description": "A picture of a frame, or of an element with a little around it, just as the user sees it. Without a frame: the whole board, or one of its pages. Of a component that has variants: all of them, side by side. Look after you drew or changed something, and mend what you see.",
       "handler": "page",
       "input": {
         "type": "object",
@@ -1274,6 +1380,12 @@
             "description": "The frame, by its id, title or file; component:<name> for the page of a component",
             "minLength": 1,
             "maxLength": 200
+          },
+          "page": {
+            "type": "string",
+            "description": "Without a frame: this page of the board, by its title. Left out: the first",
+            "minLength": 1,
+            "maxLength": 80
           },
           "element": {
             "type": "string",
