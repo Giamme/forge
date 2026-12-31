@@ -1,16 +1,16 @@
 // sight.js: what an AI sees and is told, to judge its own work by: pictures of a model (look), how large, heavy and thick
 // things are (measure), and what is at a place, behind a dot of a picture, or meant by a choice (probe).
 import { poseOf } from '../anim/pose.js'
-import { find, readScene } from '../doc/scene.js'
+import { find, kindOf, readScene, walk } from '../doc/scene.js'
 import { before } from '../doc/steps.js'
 import { bodyIn, boxAround, placed } from '../geo/build.js'
 import { netOf } from '../geo/net.js'
 import { WAYS, readChoice, way as wayOf, wayOf as unitOf } from '../geo/select.js'
-import { Reach, aboutMeant, massOf, meant, placeAt, standing, surfaceOf, wallsOf } from '../geo/reach.js'
-import { RAD, STILL, add, aimed, boxCentre, boxOf, boxSize, clamp, cross, distance, dot, isNothing, matrixOf, moved, mul, product, round, sub, unit } from '../geo/vec.js'
+import { Reach, aboutMeant, massOf, meant, placeAt, sharesOf, standing, surfaceOf, wallsOf } from '../geo/reach.js'
+import { RAD, STILL, add, aimed, boxCentre, boxOf, boxSize, clamp, distance, dot, isNothing, matrixOf, moved, mul, product, round, sub, unit } from '../geo/vec.js'
 import { START, Eye } from '../view/eye.js'
 import { mimeOf } from '../view/pictures.js'
-import { momentsFor, nearer, shownWith, sideFor, sidesFor, tileFor, timesOf, widthOf } from './look.js'
+import { nearer, shownWith, sideFor, sidesFor, sidesOf, tileFor, timesOf, widthOf } from './look.js'
 import { rayOf } from './notes.js'
 import { Space } from './place.js'
 import { choiceIntoBody, frameOf } from './within.js'
@@ -63,6 +63,24 @@ const readWay = (said, name) => {
   } catch (error) {
     throw new Error(`${name} takes ${error.message}`, { cause: error })
   }
+}
+
+const hasBones = (scene) => {
+  let found = false
+  walk(scene, (object) => void (found ||= kindOf(object) === 'bone'))
+  return found
+}
+
+// holderOf is whose hold on a skin a picture is to show: "all", or the name of one bone.
+function holderOf(scene, said) {
+  if (said === undefined) return null
+  let skins = 0
+  walk(scene, (object) => void (object.skin && skins++))
+  if (!skins) throw new Error('No body here has a skin, so there are no weights to show: rig gives it one.')
+  if (said === 'all') return said
+  const { object } = find(scene, said) ?? {}
+  if (!object || kindOf(object) !== 'bone') throw new Error(`weights takes "all" or the name of a bone, not ${said}`)
+  return object.name
 }
 
 // meantOf is what a choice means of an object: { made, frame, body, meant, about }, about in the scene. It throws where that
@@ -155,11 +173,13 @@ export const sightTools = ({ desk, seen, taken, blind, known, clipIn, FRAMES }) 
   }
 
   return {
-    look({ model, views, turn, lift, objects, only, names = false, mode, clip, times, grid = false, at, wide, from, inside, choose: chosen, marks, rulers = false, beside, before: ago }, call) {
+    look({ model, views, turn, lift, objects, only, names = false, mode, clip, times, grid = false, at, wide, from, inside, choose: chosen, marks, rulers = false, beside, before: ago, bones = false, weights }, call) {
       return desk.on(call, async (bench) => {
         const doc = await bench.doc(model, { reads: true, files: true })
         const { scene } = doc
         if (!bench.painter) return blind(bench)
+        const held = holderOf(scene, weights)
+        if (bones && !hasBones(scene)) throw new Error(`${doc.name} has no bones to show: rig gives it some.`)
         const space = bench.space(doc)
         const lines = [headOf(doc.name, scene, bench.measured(scene))]
         const person = bench.person(doc)?.view ?? null
@@ -182,8 +202,9 @@ export const sightTools = ({ desk, seen, taken, blind, known, clipIn, FRAMES }) 
         const freely = free && { caption: `turn ${plain(free.turn)}, lift ${plain(free.lift)}`, view: free }
         let shots
         if (said) {
-          const moments = times?.length ? times : timesOf(scene.clips[said], FRAMES)
-          shots = momentsFor(said, moments, free ?? (views?.length ? sidesFor(scene, views.slice(0, 1), { user: person })[0].view : sideFor(scene, bench.builder, said, moments)))
+          const sides = [...(views?.length ? sidesFor(scene, views, { user: person }) : []), ...(free ? [freely] : [])]
+          if (!sides.length) sides.push({ view: sideFor(scene, bench.builder, said, times?.length ? times : timesOf(scene.clips[said], FRAMES)) })
+          shots = sidesOf(scene.clips[said], said, sides, times, FRAMES)
           lines.push(`Clip ${clipSay(said, scene.clips[said])}`)
         } else if (views?.length || free) shots = [...(views?.length ? sidesFor(scene, views, { user: person }) : []), ...(free ? [freely] : [])]
         else if (from) shots = [{ caption: `from ${point(from)}`, view: {} }]
@@ -210,7 +231,7 @@ export const sightTools = ({ desk, seen, taken, blind, known, clipIn, FRAMES }) 
 
         if (lit) lines.push(...meantSay(lit.name, chosen.select, lit, fine(Math.max(...boxSize(lit.about.box), Math.max(...boxSize(box)) / 50))))
         if (plane) lines.push(`Cut open at ${point(plane.at)}: what lies to ${wayPoint(plane.way)} of that is taken away, and the cut faces are filled in colours of their own.`)
-        const how = { mode: mode ?? (lit ? (lit.body.faces.length < 4000 ? 'mesh' : 'clay') : undefined), fit, only: only ?? Boolean(lit && !objects), names, grid, plane, marks, rulers, reference: drawn, chosen: lit && { name: lit.name, meant: lit.meant }, of: doc.folder }
+        const how = { mode: mode ?? (lit ? (lit.body.faces.length < 4000 ? 'mesh' : 'clay') : undefined), fit, only: only ?? Boolean(lit && !objects), names, grid, plane, marks, rulers, reference: drawn, bones: bones || null, weights: held, chosen: lit && { name: lit.name, meant: lit.meant }, of: doc.folder }
         const told = {}
         const canvas = await taken(bench, scene, shots, { ...how, told: (made) => Object.assign(told, made) })
         if (rulers) lines.push(`Its size: ${sizeSay(boxSize(box))}.`)
@@ -463,11 +484,8 @@ function placeSay(bench, scene, pose, hit, places) {
 
 // sameOn is a place on a triangle as it lies on the same one elsewhere.
 function sameOn(corners, points, others, at) {
-  const [a, b, c] = corners.map((i) => [points[i * 3], points[i * 3 + 1], points[i * 3 + 2]])
-  const n = cross(sub(b, a), sub(c, a))
-  const all = dot(n, n) || 1
-  const [v, w] = [dot(cross(sub(at, a), sub(c, a)), n) / all, dot(cross(sub(b, a), sub(at, a)), n) / all]
-  return [0, 1, 2].map((k) => others[corners[0] * 3 + k] * (1 - v - w) + others[corners[1] * 3 + k] * v + others[corners[2] * 3 + k] * w)
+  const shares = sharesOf(points, corners, at)
+  return [0, 1, 2].map((k) => shares.reduce((sum, share, i) => sum + others[corners[i] * 3 + k] * share, 0))
 }
 
 const isPlain = (m) => m.every((n, i) => Math.abs(n - (i % 5 ? 0 : 1)) < 1e-9)

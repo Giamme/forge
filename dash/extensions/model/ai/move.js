@@ -75,50 +75,19 @@ export function moveTools({ desk, blind, tell, known, nothing, moving, called })
         const lost = acts ? names.filter((_, i) => !roots[i] && rootOf(doc.scene, names[i]) === null) : []
         if (lost.length) throw new Error(`${listed(lost)} ${lost.length === 1 ? 'has' : 'have'} no skeleton, and only one of those can ${kind}: make it with rig { "skeleton": "humanoid", "bodies": [${JSON.stringify(lost[0])}] }`)
 
-        let own = null
-        const says = []
-        const touched = new Set()
+        const work = { own: null, says: [], touched: new Set() }
         const parts = placed(doc.scene, bench.builder)
         const { label } = ACTS[kind] ?? FACES[kind]
         const done = await bench.change(doc, `${label}: ${called(names)}`, (scene) => {
-          let next = scene
-          own = clipOf(scene, wanted)
-          for (const one of acts ? roots : names) {
+          work.own = clipOf(scene, wanted)
+          return (acts ? roots : names).reduce((next, one) => {
             const figure = figureIn(next, one, parts)
             const more = { ...how, amount, count: times, from, lasts }
             const make = (fits) => (acts ? performed(figure, kind, { ...more, ...fits }) : faced(next, one, kind, { ...more, ...fits }, figure))
-            // Asked for again under its own name, it is made anew, as long as it is by itself.
-            const others = own ? Object.keys(next.clips[own].tracks).filter((name) => !figure?.names.includes(name)) : []
-            if (acts && own && !touched.size && !others.length && own.toLowerCase() === kind && how.bones === undefined && !from && lasts === undefined) {
-              next = edit.removeClip(next, own)
-              says.push(`${own} was there: it is made anew.`)
-              own = null
-            } else if (own && length !== undefined && !touched.size) next = edit.setLength(next, own, length)
-            let made
-            if (own) {
-              const { length: whole, play = 'loop', tracks } = next.clips[own]
-              const busy = Object.keys(tracks).some((name) => figure?.names.includes(name))
-              // What is done once beside a short loop takes as long as it does: the loop goes round more often.
-              const alone = acts && busy && play === 'loop' && length === undefined && lasts === undefined && !touched.size ? make({}) : null
-              const rounds = alone?.play === 'once' && !how.travel && alone.length > whole * 1.2 ? Math.ceil((alone.length * 0.999) / whole) : 1
-              if (rounds > 1) {
-                next = repeated(next, own, rounds)
-                says.push(`${own} goes round ${rounds} times in it now, so that there is time to ${kind}.`)
-              }
-              made = make({ whole: next.clips[own].length, busy })
-              const gone = made.names.filter((name) => tracks[name] && !touched.has(name))
-              if (gone.length) says.push(`It replaces the keys that ${gone.length > FEW ? `${gone.length} bones` : listed(gone)} had there: bones keeps it to some.`)
-            } else {
-              made = make({ length })
-              ;({ scene: next, name: own } = edit.addClip(next, wanted, { length: made.length, play: made.play, tracks: {} }))
-            }
-            for (const [name, fields] of Object.entries(made.tracks)) for (const [field, keys] of Object.entries(fields)) next = edit.track(next, own, name, field, keys)
-            for (const name of made.names) touched.add(name)
-            says.push(...made.says)
-          }
-          return next
+            return played(next, work, { make, figure, kind, acts, wanted, length, bones: how.bones, travel: how.travel, from, lasts })
+          }, scene)
         }, { names: () => (acts ? roots : names), clip: wanted }) // prettier-ignore
-        return done ? moved(bench, doc, done, own, look, [...new Set(says)]) : nothing
+        return done ? moved(bench, doc, done, work.own, look, [...new Set(work.says)]) : nothing
       })
     },
   }
@@ -145,6 +114,44 @@ export function moveTools({ desk, blind, tell, known, nothing, moving, called })
     }, { names: () => names, clip: wanted }) // prettier-ignore
     return done ? moved(bench, doc, done, own, look) : nothing
   }
+}
+
+// played puts what a skeleton or a face does into a clip, a new one or one that is there, and gives the scene with it. work
+// goes on from one of them to the next: { own, says, touched }, own being the clip's name, touched what has got keys by now.
+function played(scene, work, { make, figure, kind, acts, wanted, length, bones, travel, from, lasts }) {
+  let next = scene
+  const { says, touched } = work
+  const first = !touched.size
+  const isOf = (name) => Boolean(figure?.names.includes(name))
+  // Asked for again under its own name, it is made anew, as long as it is by itself.
+  const alone = work.own && Object.keys(next.clips[work.own].tracks).every(isOf)
+  if (acts && first && alone && work.own.toLowerCase() === kind && bones === undefined && !from && lasts === undefined) {
+    next = edit.removeClip(next, work.own)
+    says.push(`${work.own} was there: it is made anew.`)
+    work.own = null
+  } else if (work.own && length !== undefined && first) next = edit.setLength(next, work.own, length)
+  let made
+  if (work.own) {
+    const { length: whole, play = 'loop', tracks } = next.clips[work.own]
+    const busy = Object.keys(tracks).some(isOf)
+    // What is done once beside a short loop takes as long as it does: the loop goes round more often.
+    const once = acts && busy && play === 'loop' && length === undefined && lasts === undefined && first ? make({}) : null
+    const rounds = once?.play === 'once' && !travel && once.length > whole * 1.2 ? Math.ceil((once.length * 0.999) / whole) : 1
+    if (rounds > 1) {
+      next = repeated(next, work.own, rounds)
+      says.push(`${work.own} goes round ${rounds} times in it now, so that there is time to ${kind}.`)
+    }
+    made = make({ whole: next.clips[work.own].length, busy })
+    const gone = made.names.filter((name) => tracks[name] && !touched.has(name))
+    if (gone.length) says.push(`It replaces the keys that ${gone.length > FEW ? `${gone.length} bones` : listed(gone)} had there: bones keeps it to some.`)
+  } else {
+    made = make({ length })
+    ;({ scene: next, name: work.own } = edit.addClip(next, wanted, { length: made.length, play: made.play, tracks: {} }))
+  }
+  for (const [name, fields] of Object.entries(made.tracks)) for (const [field, keys] of Object.entries(fields)) next = edit.track(next, work.own, name, field, keys)
+  for (const name of made.names) touched.add(name)
+  says.push(...made.says)
+  return next
 }
 
 // doable says when a clip moves something that an object does not have.

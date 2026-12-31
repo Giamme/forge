@@ -250,6 +250,18 @@ export function sidesFor(scene, views, { user = null } = {}) {
   })
 }
 
+// SHEET is how many pictures an AI gets on one sheet, so that each of them still shows something.
+export const SHEET = 12
+
+// sidesOf are the shots of a clip from several sides, each at all its moments: as many moments as there is room for when
+// none are said.
+export function sidesOf(clip, name, sides, times, most) {
+  const moments = times?.length ? times : timesOf(clip, Math.max(2, Math.min(most, Math.floor(SHEET / sides.length))))
+  const many = moments.length * sides.length
+  if (many > SHEET) throw new Error(`${moments.length} moments from ${sides.length} sides are ${many} pictures, and a sheet has ${SHEET} at most: say fewer times or views.`)
+  return sides.flatMap(({ caption, view }) => momentsFor(name, moments, view).map((shot) => (sides.length > 1 ? { ...shot, caption: `${caption}, ${shot.caption}` } : shot)))
+}
+
 // momentsFor are the shots of a clip at some times, from one side.
 export const momentsFor = (clip, times, view) => times.map((time) => ({ caption: `${Math.round(time * 100) / 100} s`, view, clip, time }))
 

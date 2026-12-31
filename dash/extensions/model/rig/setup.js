@@ -68,40 +68,46 @@ export function begun(scene, builder, { kind, bodies, places = {}, line, bones, 
   // It is made in the group that the bodies lie in: there it looks to the front.
   const into = (p) => moved(back, p)
   const notes = []
-  let list
+  const list = drafted(scene, builder, { kind, bodies, places, line, bones, count, fingers, name, even, into, back, notes })
+  return planted(scene, list, { home, back, notes })
+}
+
+// drafted are the bones that a skeleton is to have, in the group that it is made in; what is to be said of them goes into
+// notes.
+function drafted(scene, builder, { kind, bodies, places, line, bones, count, fingers, name, even, into, back, notes }) {
   if (kind === 'custom') {
     if (!bones?.length) throw new Cannot('a custom skeleton takes bones, each { name, from, to, parent }, with from and to as places in the scene')
-    list = readBones(bones, (one) => kindOf(find(scene, one)?.object ?? {}) === 'bone').map((one) => ({ ...one, from: into(one.from), to: into(one.to) }))
-  } else if (kind === 'chain' || (kind === 'snake' && line)) {
-    if (!line || line.length < 2) throw new Cannot('a chain takes line: the places in the scene that it goes through, from where it hangs to its end')
-    list = chainFor(name ?? 'Chain', evened(line.map(into), count))
-  } else {
-    const solids = solidsOf(scene, builder, bodies, back)
-    if (!solids.length) throw new Cannot('there is no body to find a skeleton in: name one, or say the bones yourself with the kind custom')
-    const got = fitted(kind, solids, { count })
-    if (kind === 'snake') list = chainFor(name ?? 'Snake', got.line)
-    else {
-      const said = Object.fromEntries(Object.entries(places).map(([joint, at]) => [joint, into(at)]))
-      const own = corrected(jointed(scene, bodies, got.places, back), said, { even, middle: got.places.Hips[0] })
-      // What somebody says themselves is no guess.
-      const known = Object.keys(places).map((one) => one.toLowerCase())
-      notes.push(...got.notes.filter((note) => !known.some((one) => note.toLowerCase().includes(`"${one}"`))))
-      const hands = []
-      if (fingers && kind === 'humanoid') {
-        for (const side of ['Left', 'Right']) {
-          const found = fingersIn(solids, own[`${side} hand`], own[`${side} hand end`])
-          if (!found.length) {
-            notes.push(`No fingers were found on the ${side.toLowerCase()} hand.`)
-            continue
-          }
-          hands.push(side)
-          for (const [finger, joints] of found) joints.forEach((at, i) => (own[`${side} ${finger} ${i === 3 ? 'end' : i + 1}`] = at))
-        }
-      }
-      list = bonesFor(kind, own, { fingers: hands })
-      if (name) list = list.map((one) => ({ ...one, name: `${name} ${one.name}`, up: one.up && `${name} ${one.up}` }))
-    }
+    return readBones(bones, (one) => kindOf(find(scene, one)?.object ?? {}) === 'bone').map((one) => ({ ...one, from: into(one.from), to: into(one.to) }))
   }
+  if (kind === 'chain' || (kind === 'snake' && line)) {
+    if (!line || line.length < 2) throw new Cannot('a chain takes line: the places in the scene that it goes through, from where it hangs to its end')
+    return chainFor(name ?? 'Chain', evened(line.map(into), count))
+  }
+  const solids = solidsOf(scene, builder, bodies, back)
+  if (!solids.length) throw new Cannot('there is no body to find a skeleton in: name one, or say the bones yourself with the kind custom')
+  const got = fitted(kind, solids, { count })
+  if (kind === 'snake') return chainFor(name ?? 'Snake', got.line)
+  const said = Object.fromEntries(Object.entries(places).map(([joint, at]) => [joint, into(at)]))
+  const own = corrected(jointed(scene, bodies, got.places, back), said, { even, middle: got.places.Hips[0] })
+  // What somebody says themselves is no guess.
+  const known = Object.keys(places).map((one) => one.toLowerCase())
+  notes.push(...got.notes.filter((note) => !known.some((one) => note.toLowerCase().includes(`"${one}"`))))
+  const list = bonesFor(kind, own, { fingers: fingers && kind === 'humanoid' ? handed(solids, own, notes) : [] })
+  return name ? list.map((one) => ({ ...one, name: `${name} ${one.name}`, up: one.up && `${name} ${one.up}` })) : list
+}
+
+// handed puts the joints of the fingers that hands have among the places, and gives the sides that have some.
+function handed(solids, places, notes) {
+  return ['Left', 'Right'].filter((side) => {
+    const found = fingersIn(solids, places[`${side} hand`], places[`${side} hand end`])
+    if (!found.length) notes.push(`No fingers were found on the ${side.toLowerCase()} hand.`)
+    for (const [finger, joints] of found) joints.forEach((at, i) => (places[`${side} ${finger} ${i === 3 ? 'end' : i + 1}`] = at))
+    return found.length > 0
+  })
+}
+
+// planted puts drafted bones into a scene, under home or the bones that they hang on, as begun gives it.
+function planted(scene, list, { home, back, notes }) {
   // A name that is taken already gets one more word, which says what it is.
   const used = namesOf(scene)
   const names = new Map()

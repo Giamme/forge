@@ -158,35 +158,35 @@ export function copied(scene, clip, list, moments = []) {
     const { from, clip: source = clip, to, mirror = false, objects, ease } = one ?? {}
     for (const [what, time] of [['from', from], ['to', to]]) if (typeof time !== 'number' || !(time >= 0)) throw new Cannot(`copy takes { from, to }, both in seconds, and clip where the pose is from another: ${what} is ${JSON.stringify(time)}`)
     const name = Object.keys(out.clips).find((key) => key.toLowerCase() === String(source).trim().toLowerCase()) ?? source
-    const of = clipNamed(out, name)
-    if (from > of.length + 1e-9) throw new Cannot(`${name} ends at ${of.length} s, so it has no pose at ${from}`)
     const only = objects ? new Set(meant(out, objects)) : null
-    const round = (of.play ?? 'loop') === 'loop'
-    const pose = []
-    for (const [object, fields] of Object.entries(of.tracks)) for (const [field, keys] of Object.entries(fields)) pose.push([object, field, valueAt(keys, from, round)])
-    // What the clip moves and the pose does not say is as it stands at rest there.
-    if (name !== clip) for (const [object, fields] of Object.entries(out.clips[clip].tracks)) for (const field of Object.keys(fields)) if (!of.tracks[object]?.[field]) pose.push([object, field, atRest(find(out, object).object, field)])
     const side = mirror ? new Mirror(out) : null
-    // What one side does and the other does not goes to the other, which stands at rest here.
-    if (side) {
-      const has = new Set(pose.map(([object, field]) => `${object}\n${field}`))
-      for (const [object, field] of [...pose]) {
-        const [goes, as] = side.other(object, field)
-        if (!has.has(`${goes}\n${as}`)) pose.push([goes, as, atRest(find(out, goes).object, as)])
-      }
-    }
-    let count = 0
+    const pose = poseIn(out, name, from, clip, side).filter(([object]) => !only || only.has(object))
+    if (!pose.length) throw new Cannot(`${name} moves none of ${objects?.join(', ') ?? 'its objects'}, so there is no pose of them to copy`)
     for (const [object, field, value] of pose) {
-      if (only && !only.has(object)) continue
       const [goes, as] = side ? side.other(object, field) : [object, field]
       const last = before(out, clip, goes, as, to)
       out = put(out, clip, goes, as, to, side ? side.value(object, field, value, goes, last) : field === 'rotation' ? round3(onwards(value, last ?? value)) : value, ease, moments)
-      count++
     }
     moments.push(to)
-    if (!count) throw new Cannot(`${name} moves none of ${objects?.join(', ') ?? 'its objects'}, so there is no pose of them to copy`)
   }
   return out
+}
+
+// poseIn is all that a clip says at a time, [object, field, value] each, with what has to be said besides so that it is the
+// same pose in the clip it goes to, and on its other side.
+function poseIn(scene, name, time, clip, side) {
+  const of = clipNamed(scene, name)
+  if (time > of.length + 1e-9) throw new Cannot(`${name} ends at ${of.length} s, so it has no pose at ${time}`)
+  const round = (of.play ?? 'loop') === 'loop'
+  const still = (object, field) => [object, field, atRest(find(scene, object).object, field)]
+  const pose = Object.entries(of.tracks).flatMap(([object, fields]) => Object.entries(fields).map(([field, keys]) => [object, field, valueAt(keys, time, round)]))
+  // What the clip moves and the pose does not say is as it stands at rest there.
+  if (name !== clip) for (const [object, fields] of Object.entries(scene.clips[clip].tracks)) for (const field of Object.keys(fields)) if (!of.tracks[object]?.[field]) pose.push(still(object, field))
+  if (!side) return pose
+  // What one side does and the other does not goes to the other, which stands at rest here.
+  const has = new Set(pose.map(([object, field]) => `${object}\n${field}`))
+  const others = pose.map(([object, field]) => side.other(object, field)).filter(([goes, as]) => !has.has(`${goes}\n${as}`))
+  return [...pose, ...others.map(([goes, as]) => still(goes, as))]
 }
 const round3 = (value) => rounded(value, 3)
 

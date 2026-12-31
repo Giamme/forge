@@ -145,7 +145,7 @@
             "description": "material when left out; clay has all in one grey, to judge form; lines adds the edges; wire shows the triangles; mesh its faces as they were made, open edges in red; relief a low light from the side, for sculpted forms; flat its colours and pictures without light; normals where each face looks, with the back of a face hatched in red; uv numbered squares that show how a picture lies on it, stretched or cut; depth near light and far dark; silhouette only the outline",
             "enum": ["material", "clay", "lines", "wire", "mesh", "relief", "flat", "normals", "uv", "depth", "silhouette"]
           },
-          "clip": { "type": "string", "description": "A movement: some moments of it on one sheet", "minLength": 1, "maxLength": 100 },
+          "clip": { "type": "string", "description": "A movement: some moments of it on one sheet, from each of the views when some are said", "minLength": 1, "maxLength": 100 },
           "times": {
             "type": "array",
             "description": "With clip: which moments, in seconds",
@@ -153,6 +153,8 @@
             "minItems": 1,
             "maxItems": 12
           },
+          "bones": { "type": "boolean", "description": "Shows the bones through the bodies" },
+          "weights": { "type": "string", "description": "Of bodies with a skin: all shows which bone holds what, each in a colour of its own; the name of a bone shows how much it holds", "minLength": 1, "maxLength": 200 },
           "grid": { "type": "boolean", "description": "Shows the ground’s grid" },
           "at": { "type": "array", "description": "Near: the place [x, y, z] in the scene that is in the middle. Without a side it is seen straight on, and from aside", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
           "wide": { "type": "number", "description": "How many metres of it the picture is wide", "minimum": 1e-05, "maximum": 100000 },

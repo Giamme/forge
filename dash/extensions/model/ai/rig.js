@@ -20,88 +20,21 @@ const DOES = { reach: BONE.reach, aim: BONE.aim, copy: BONE.copy, limits: BONE.l
 const TOLD = 6
 
 export const rigTools = ({ desk, tell, known, nothing }) => ({
-  rig({ model, skeleton, bodies, joints = {}, even = true, line, bones, count: many, fingers = false, name, parent, to, bind = 'auto', weights, places = 'scene', set = {}, limits = false, handles = [], show, look = true }, call) {
+  rig({ model, show, look = true, ...said }, call) {
+    const { skeleton, set = {}, handles = [], limits = false, weights } = said
     return desk.on(call, async (bench) => {
       const doc = await bench.doc(model)
-      let { scene } = doc
-      const head = []
-      const asked = bodies ? known(scene, bodies) : null
-      const goes = asked ?? (skeleton && !['chain', 'custom'].includes(skeleton) ? bodiesOf(scene).filter((one) => find(scene, one).object.shape !== 'plane') : [])
-      let own = goes.length ? bodiesOf(scene, goes) : []
-      if (asked && !own.length) throw new Error(`${listed(asked)} ${asked.length === 1 ? 'has' : 'have'} no body: name shapes, joins or files, or a group with some in it`)
-      let binds = null // the bone that the bodies are bound to with all that hang on it
-      let root = to === undefined ? null : rootOf(scene, known(scene, [to])[0])
-      if (to !== undefined && !root) throw new Error(`${to} is no bone and has none: say skeleton to make some`)
-      if (parent !== undefined && kindOf(find(scene, known(scene, [parent])[0]).object) !== 'bone') throw new Error(`${parent} is no bone: parent is the bone that a new chain hangs on`)
-
-      // ---- a skeleton
-
-      const fresh = []
-      if (skeleton) {
-        const made = begun(scene, bench.builder, { kind: skeleton, bodies: own, places: joints, line, bones, parent, count: many, fingers, name, even })
-        ;({ scene } = made)
-        fresh.push(...made.names)
-        head.push(`A skeleton of ${count(made.names.length, 'bone')}: ${listed(made.names, 40)}${parent ? `. It hangs on ${parent}` : ''}.`)
-        const odd = made.other.filter(([from, one]) => one !== `${from} bone`)
-        if (made.other.length) head.push(`Where a name was taken already the bone has another: ${odd.length ? odd.map(([from, one]) => `${from} is ${one}`).join(', ') : `${made.other[0][0]} is ${made.other[0][1]}, and so on`}.`)
-        head.push(...made.notes)
-        root = parent ? rootOf(scene, parent) : made.root
-        // Hair goes along with its own bones, and a body with a tail with all of them, as it does already.
-        binds = made.root
-        own = own.filter((one) => !parent || rootOf(scene, one) !== root)
-        await bench.made(scene)
-      } else if (Object.keys(joints).length) throw new Error('joints are for a new skeleton: say which skeleton as well. A bone that is there is moved with place')
-
-      // ---- and what goes along with it
-
-      const goesOn = bind !== 'none' && root && own.length > 0 && (skeleton ? asked !== null || !parent : to !== undefined)
-      let bends = []
-      if (goesOn) {
-        // What is there several times goes along with a bone each time.
-        const single = singled(scene, own, { own: bind === 'parts' })
-        ;({ scene, bodies: own } = single)
-        head.push(...single.notes)
-        await bench.made(scene)
-        const made = bound(scene, bench.builder, { bodies: own, root: binds ?? root, how: bind })
-        ;({ scene, bends } = made)
-        const by = new Map()
-        for (const [one, bone] of made.held) by.set(bone, [...(by.get(bone) ?? []), one])
-        head.push(...made.notes)
-        if (by.size) head.push(`Held by one bone as they are, and in it now: ${[...by].map(([bone, list]) => `${listed(list, 12)} by ${bone}`).join('; ')}.`)
-      }
-
-      // ---- its weights
-
-      if (weights) {
-        const all = bends.length ? bends : own.length ? own : skinned(scene)
-        if (!all.length) throw new Error('no body here has a skin: say bodies, and to, the skeleton that they go along with')
-        if (all.length > 1 && (weights.rigid || weights.adjust)) throw new Error(`a choice is about one body: say which of ${listed(all)}`)
-        await bench.made(scene)
-        for (const one of all) scene = corrected(scene, one, weights, places === 'scene' ? frameOf(bench.space({ scene }), one) : null)
-        if (!bends.length) bends = all
-      }
-
-      // ---- what its bones do by themselves
-
-      if (handles.length) {
-        for (const one of handles) {
-          const made = held(scene, known(scene, [one])[0], root ?? rootOf(scene, one))
-          ;({ scene } = made)
-          fresh.push(made.name)
-          head.push(`${one} reaches for ${made.name}, an empty group at its place: move that, in the scene or in a clip.`)
-        }
-      }
-      // What a bone looks at may be one of those.
-      for (const [bone, does] of Object.entries(set)) scene = doing(scene, bone, does)
-      if (limits) {
-        const of = fresh.length && skeleton ? walked(scene).filter((one) => fresh.includes(one)) : root ? under(scene, [root]) : walked(scene)
-        const list = limitsFor(scene, of)
-        for (const [bone, one] of Object.entries(list)) scene = change(scene, bone, { limits: one })
-        head.push(Object.keys(list).length ? `${count(Object.keys(list).length, 'joint')} turn only as far as a person’s.` : 'None of its joints is one that has a usual limit: say limits of a bone with set.')
-      }
+      const work = meantBy(doc.scene, said, known)
+      if (skeleton) await grown(bench, work, said)
+      else if (Object.keys(said.joints ?? {}).length) throw new Error('joints are for a new skeleton: say which skeleton as well. A bone that is there is moved with place')
+      const goesOn = said.bind !== 'none' && work.root && work.own.length > 0 && (skeleton ? work.asked !== null || !said.parent : said.to !== undefined)
+      if (goesOn) await held(bench, work, said)
+      if (weights) await weighed(bench, work, said)
+      moving(work, said, known)
       const acts = Object.keys(set).length + handles.length
       if (!skeleton && !goesOn && !weights && !acts && !limits && show === undefined) throw new Error('Say what to do: skeleton to make one, bodies and to for the bodies that go along with one that is there, weights, set, handles or limits. Or show, to look at the weights that are there.')
 
+      const { scene, root, own, bends, fresh, head } = work
       await bench.made(scene)
       const wrong = bends.map((one) => bench.builder.of(find(scene, one).object, scene)?.error).find(Boolean)
       if (wrong) throw new Error(`Nothing was done. ${wrong}`)
@@ -111,16 +44,90 @@ export const rigTools = ({ desk, tell, known, nothing }) => ({
       const done = seen ? await bench.change(doc, title, () => scene, { names: () => about }) : null
       if (seen && !done) return nothing
 
-      // ---- how it holds
-
       const holds = bends.map((one) => [one, heldBy(doc.scene, bench.builder, one)]).filter(([, one]) => one)
       head.push(...holdSay(doc.scene, holds, Boolean(skeleton)))
       const main = root ?? rootOf(doc.scene, about[0] ?? skinned(doc.scene)[0] ?? '')
-      if (skeleton && ['humanoid', 'quadruped', 'bird'].includes(skeleton)) head.push(`Its bones stand unturned: a turn about x below 0 brings what hangs down to the front. ${skeleton === 'humanoid' ? 'The names are those of the humanoids of Unity, Godot and VRM in words, "Left upper arm" for LeftUpperArm. ' : ''}motion has it ${{ humanoid: 'walk, run, wave, sit', quadruped: 'walk, trot', bird: 'flap, walk' }[skeleton]} and more.`)
+      if (CAN[skeleton]) head.push(`Its bones stand unturned: a turn about x below 0 brings what hangs down to the front. ${skeleton === 'humanoid' ? 'The names are those of the humanoids of Unity, Godot and VRM in words, "Left upper arm" for LeftUpperArm. ' : ''}motion has it ${CAN[skeleton]} and more.`)
       return tell(bench, doc, done ?? { names: about, fresh: [] }, { head, look, shots: look ? shotsOf(bench, doc.scene, main, { show, bends }) : null, how: fitting(doc.scene, main, bends) })
     })
   },
 })
+
+const CAN = { humanoid: 'walk, run, wave, sit', quadruped: 'walk, trot', bird: 'flap, walk' }
+
+// meantBy reads what a call is about, as the steps after it go on with it:
+//   scene   as it is by now
+//   asked   the names that were said, or null; own the bodies among them, or all that a skeleton is found in
+//   root    the first bone of the skeleton that it is about, and binds the one that bodies are bound to with all on it
+//   bends   the bodies that have got a skin or other weights
+//   fresh   the names of what is new; head what is said of it
+function meantBy(scene, { skeleton, bodies, to, parent }, known) {
+  const asked = bodies ? known(scene, bodies) : null
+  const goes = asked ?? (skeleton && !['chain', 'custom'].includes(skeleton) ? bodiesOf(scene).filter((one) => find(scene, one).object.shape !== 'plane') : [])
+  const own = goes.length ? bodiesOf(scene, goes) : []
+  if (asked && !own.length) throw new Error(`${listed(asked)} ${asked.length === 1 ? 'has' : 'have'} no body: name shapes, joins or files, or a group with some in it`)
+  const root = to === undefined ? null : rootOf(scene, known(scene, [to])[0])
+  if (to !== undefined && !root) throw new Error(`${to} is no bone and has none: say skeleton to make some`)
+  if (parent !== undefined && kindOf(find(scene, known(scene, [parent])[0]).object) !== 'bone') throw new Error(`${parent} is no bone: parent is the bone that a new chain hangs on`)
+  return { scene, asked, own, root, binds: null, bends: [], fresh: [], head: [] }
+}
+
+// grown puts a new skeleton in.
+async function grown(bench, work, { skeleton, joints = {}, even = true, line, bones, parent, count: many, fingers = false, name }) {
+  const made = begun(work.scene, bench.builder, { kind: skeleton, bodies: work.own, places: joints, line, bones, parent, count: many, fingers, name, even })
+  work.scene = made.scene
+  work.fresh.push(...made.names)
+  work.head.push(`A skeleton of ${count(made.names.length, 'bone')}: ${listed(made.names, 40)}${parent ? `. It hangs on ${parent}` : ''}.`)
+  const odd = made.other.filter(([from, one]) => one !== `${from} bone`)
+  if (made.other.length) work.head.push(`Where a name was taken already the bone has another: ${odd.length ? odd.map(([from, one]) => `${from} is ${one}`).join(', ') : `${made.other[0][0]} is ${made.other[0][1]}, and so on`}.`)
+  work.head.push(...made.notes)
+  work.root = parent ? rootOf(work.scene, parent) : made.root
+  // Hair goes along with its own bones, and a body with a tail with all of them, as it does already.
+  work.binds = made.root
+  work.own = work.own.filter((one) => !parent || rootOf(work.scene, one) !== work.root)
+  await bench.made(work.scene)
+}
+
+// held has bodies go along with the bones.
+async function held(bench, work, { bind = 'auto' }) {
+  // What is there several times goes along with a bone each time.
+  const single = singled(work.scene, work.own, { own: bind === 'parts' })
+  await bench.made(single.scene)
+  const made = bound(single.scene, bench.builder, { bodies: single.bodies, root: work.binds ?? work.root, how: bind })
+  Object.assign(work, { scene: made.scene, own: single.bodies, bends: made.bends })
+  const by = new Map()
+  for (const [one, bone] of made.held) by.set(bone, [...(by.get(bone) ?? []), one])
+  work.head.push(...single.notes, ...made.notes)
+  if (by.size) work.head.push(`Held by one bone as they are, and in it now: ${[...by].map(([bone, list]) => `${listed(list, 12)} by ${bone}`).join('; ')}.`)
+}
+
+// weighed corrects how much each bone holds.
+async function weighed(bench, work, { weights, places = 'scene' }) {
+  const all = [work.bends, work.own].find((list) => list.length) ?? skinned(work.scene)
+  if (!all.length) throw new Error('no body here has a skin: say bodies, and to, the skeleton that they go along with')
+  if (all.length > 1 && (weights.rigid || weights.adjust)) throw new Error(`a choice is about one body: say which of ${listed(all)}`)
+  await bench.made(work.scene)
+  for (const one of all) work.scene = corrected(work.scene, one, weights, places === 'scene' ? frameOf(bench.space({ scene: work.scene }), one) : null)
+  work.bends = all
+}
+
+// moving sets what bones do by themselves.
+function moving(work, { skeleton, set = {}, limits = false, handles = [] }, known) {
+  const { root, fresh, head } = work
+  for (const one of handles) {
+    const made = reaching(work.scene, known(work.scene, [one])[0], root ?? rootOf(work.scene, one))
+    work.scene = made.scene
+    fresh.push(made.name)
+    head.push(`${one} reaches for ${made.name}, an empty group at its place: move that, in the scene or in a clip.`)
+  }
+  // What a bone looks at may be one of those.
+  for (const [bone, does] of Object.entries(set)) work.scene = doing(work.scene, bone, does)
+  if (!limits) return
+  const of = fresh.length && skeleton ? walked(work.scene).filter((one) => fresh.includes(one)) : root ? under(work.scene, [root]) : walked(work.scene)
+  const list = limitsFor(work.scene, of)
+  for (const [bone, one] of Object.entries(list)) work.scene = change(work.scene, bone, { limits: one })
+  head.push(Object.keys(list).length ? `${count(Object.keys(list).length, 'joint')} turn only as far as a person’s.` : 'None of its joints is one that has a usual limit: say limits of a bone with set.')
+}
 
 const skinned = (scene) => {
   const out = []
@@ -166,8 +173,8 @@ function doing(scene, name, does) {
   return change(scene, name, { ...read, ...Object.fromEntries(Object.entries(does).filter(([, value]) => value === null)) })
 }
 
-// held gives a bone an empty group that it reaches for.
-function held(scene, bone, root) {
+// reaching gives a bone an empty group that it reaches for.
+function reaching(scene, bone, root) {
   const { object, path } = find(scene, bone)
   if (kindOf(object) !== 'bone') throw new Error(`${bone} is no bone`)
   const home = find(scene, root).path.at(-1)?.name ?? null
@@ -210,8 +217,9 @@ function shotsOf(bench, scene, root, { show, bends }) {
   const shots = [{ caption: 'its bones', view: corner, bones: [root] }]
   const holds = bends.length || skinned(scene).length
   if (show && show !== 'weights') {
-    const [bone] = [find(scene, show)?.object.name]
-    if (!bone || !bone.length || kindOf(find(scene, show).object) !== 'bone') throw new Error(`show takes "weights" or the name of a bone, not ${show}`)
+    const { object } = find(scene, show) ?? {}
+    if (!object || kindOf(object) !== 'bone') throw new Error(`show takes "weights" or the name of a bone, not ${show}`)
+    const bone = object.name
     shots.push({ caption: `what ${bone} holds: red all, blue a little`, view: corner, weights: bone }, { caption: 'from behind', view: { turn: 214, lift: 14 }, weights: bone })
   } else if (holds) shots.push({ caption: 'whose each part is', view: corner, weights: 'all' })
   shots.push({ caption: 'a pose to try it', view: corner, clip: tried(figure), time: 0 })

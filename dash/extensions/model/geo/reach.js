@@ -130,13 +130,19 @@ export function placeAt(surface, { triangle, face, body: at }) {
   return { looks, uv: uvs && uvIn(body.points, corners[triangle], uvs[triangle], at), edge: { a: edge.a, b: edge.b, far: edge.far, turn, faces: edge.faces.length }, thick: thickAt(skin, at, looks), bend: bendAt(body, face, at) }
 }
 
-function uvIn(points, corners, uv, at) {
+// sharesOf says how much of each corner of a triangle a place on it is.
+export function sharesOf(points, corners, at) {
   const [a, b, c] = corners.map((i) => pointOf(points, i))
   const n = cross(sub(b, a), sub(c, a))
   const all = dot(n, n)
-  if (!(all > 0)) return [uv[0], uv[1]]
+  if (!(all > 0)) return [1, 0, 0]
   const [v, w] = [dot(cross(sub(at, a), sub(c, a)), n) / all, dot(cross(sub(b, a), sub(at, a)), n) / all]
-  return [0, 1].map((k) => uv[k] * (1 - v - w) + uv[2 + k] * v + uv[4 + k] * w)
+  return [1 - v - w, v, w]
+}
+
+function uvIn(points, corners, uv, at) {
+  const [u, v, w] = sharesOf(points, corners, at)
+  return [0, 1].map((k) => uv[k] * u + uv[2 + k] * v + uv[4 + k] * w)
 }
 
 // thickAt is how far it is from a place of a closed skin straight through to where it comes out again, or null. against is

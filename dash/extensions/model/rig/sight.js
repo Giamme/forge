@@ -1,5 +1,7 @@
 // sight.js: whether the way from one place to another goes through a body or out of it: what tells the ribs from the arm
 // that hangs beside them. The triangles of the body lie in a tree of boxes, in the order of a line that fills space.
+import { ON, onTriangle } from '../geo/surface.js'
+
 const LEAF = 4
 
 export class Sight {
@@ -138,10 +140,10 @@ export class Sight {
         return
       }
       for (let t = (node - leaves) * LEAF; t < Math.min((node - leaves + 1) * LEAF, count); t++) {
-        const parts = nearestOn(at, t * 9, p)
-        let sum = 0
-        for (let k = 0; k < 3; k++) sum += (p[k] - parts[0] * at[t * 9 + k] - parts[1] * at[t * 9 + 3 + k] - parts[2] * at[t * 9 + 6 + k]) ** 2
-        if (sum < best.far) best = { far: sum, triangle: this.order[t], parts }
+        const i = t * 9
+        onTriangle(px, py, pz, at[i], at[i + 1], at[i + 2], at[i + 3], at[i + 4], at[i + 5], at[i + 6], at[i + 7], at[i + 8])
+        const sum = (px - ON[0]) ** 2 + (py - ON[1]) ** 2 + (pz - ON[2]) ** 2
+        if (sum < best.far) best = { far: sum, triangle: this.order[t], parts: [ON[3], ON[4], ON[5]] }
       }
     }
     if (count) go(1, off(1))
@@ -162,30 +164,6 @@ export class Sight {
     }
     return deep <= 0 ? sum + 1 - since : sum
   }
-}
-
-// nearestOn is the place on a triangle that is nearest to p: how much of each corner it is.
-function nearestOn(at, i, p) {
-  const [a, b, c] = [at.subarray(i, i + 3), at.subarray(i + 3, i + 6), at.subarray(i + 6, i + 9)]
-  const less = (v, w) => [v[0] - w[0], v[1] - w[1], v[2] - w[2]]
-  const dot = (v, w) => v[0] * w[0] + v[1] * w[1] + v[2] * w[2]
-  const [ab, ac, ap] = [less(b, a), less(c, a), less(p, a)]
-  const [d1, d2] = [dot(ab, ap), dot(ac, ap)]
-  if (d1 <= 0 && d2 <= 0) return [1, 0, 0]
-  const bp = less(p, b)
-  const [d3, d4] = [dot(ab, bp), dot(ac, bp)]
-  if (d3 >= 0 && d4 <= d3) return [0, 1, 0]
-  const vc = d1 * d4 - d3 * d2
-  if (vc <= 0 && d1 >= 0 && d3 <= 0) return [1 - d1 / (d1 - d3), d1 / (d1 - d3), 0]
-  const cp = less(p, c)
-  const [d5, d6] = [dot(ab, cp), dot(ac, cp)]
-  if (d6 >= 0 && d5 <= d6) return [0, 0, 1]
-  const vb = d5 * d2 - d1 * d6
-  if (vb <= 0 && d2 >= 0 && d6 <= 0) return [1 - d2 / (d2 - d6), 0, d2 / (d2 - d6)]
-  const va = d3 * d6 - d5 * d4
-  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) return [0, 1 - (d4 - d3) / (d4 - d3 + d5 - d6), (d4 - d3) / (d4 - d3 + d5 - d6)]
-  const sum = va + vb + vc || 1
-  return [va / sum, vb / sum, vc / sum]
 }
 
 // spread puts two empty bits between the ten bits of a number.

@@ -37,7 +37,7 @@ const { drew, Painter } = vi.hoisted(() => {
       world.root.traverseVisible((mesh) => void (mesh.isMesh && !mesh.userData.over && meshes.push(mesh.userData.name)))
       const over = []
       world.root.traverseVisible((mesh) => void (mesh.userData.over && over.push(mesh)))
-      drew.push({ mode: world.mode, scene: world.scene, eye: eye.state, size: [width, height], meshes, over: over.length })
+      drew.push({ mode: world.mode, bones: Boolean(world.boned?.mesh.parent), weights: world.weights ?? null, scene: world.scene, eye: eye.state, size: [width, height], meshes, over: over.length })
       return document.createElement('canvas')
     }
     // Its outline is a box of 100 by 200 in the middle.
@@ -585,6 +585,19 @@ describe('the tools', () => {
     expect(drew.map(({ scene }) => scene.objects[2].position[1])).toEqual([1.5, 3])
     expect(drew[0].eye).toEqual(drew[1].eye)
     expect(await call('look', { before: 9, views: ['corner'] })).toContain('There are only 2 steps')
+  })
+
+  it('look shows bones and whose a skin is, and a movement from each side that is asked for', async () => {
+    const bent = { forge_model: 1, objects: [{ name: 'Bone', bone: [0, 0.4, 0] }, box('A', { skin: { bones: ['Bone'] } })], clips: { nod: { length: 1, tracks: { Bone: { rotation: [[0, [0, 0, 0]], [1, [30, 0, 0]]] } } } } }
+    const { call } = desk(bent)
+    await call('look', { views: ['front'] })
+    await call('look', { views: ['front'], bones: true, weights: 'Bone' })
+    expect(drew.map(({ bones, weights }) => [bones, weights])).toEqual([[false, null], [true, 'Bone']])
+    const told = await call('look', { clip: 'nod', views: ['front', 'right'], times: [0, 0.5] })
+    expect(told.match(/^- .*?:/gm)).toEqual(['- front, 0 s:', '- front, 0.5 s:', '- right, 0 s:', '- right, 0.5 s:'])
+    await expect(call('look', { clip: 'nod', views: ['front', 'right', 'top'], times: [0, 0.2, 0.4, 0.6, 0.8] })).rejects.toThrow('15 pictures, and a sheet has 12 at most')
+    await expect(call('look', { weights: 'A' })).rejects.toThrow('weights takes "all" or the name of a bone, not A')
+    await expect(desk().call('look', { bones: true })).rejects.toThrow('house has no bones to show')
   })
 
   it('probe answers several questions at once, and what one of them has not', async () => {
