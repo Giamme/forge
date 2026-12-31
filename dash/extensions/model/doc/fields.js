@@ -104,6 +104,12 @@ const KINDS = {
   },
   profile: (value) => places(value, 2, 2, 400, 'two points or more, each [out from the middle, up], such as [[0.3, 0], [0.4, 0.5]]').map(([out, up]) => [Math.max(out, 0), up]),
   points: (value, { least = 2 }) => places(value, 3, least, 20_000, `${least} points or more, each [x, y, z]`),
+  // paths are several lines of places, `many` of them.
+  paths: (value, { many }) => {
+    const what = `${many} paths, each a list of two places or more, each [x, y, z]`
+    if (!Array.isArray(value) || value.length !== many) throw new Error(what)
+    return value.map((one) => places(one, 3, 2, 20_000, what))
+  },
   path: (value) => {
     if (typeof value === 'string' && value.trim()) return value.trim()
     if (Array.isArray(value)) return places(value, 2, 3, 5000, 'SVG path data such as "M0 0H1V1Z", or three points or more, each [x, y]')

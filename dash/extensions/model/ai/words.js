@@ -151,7 +151,7 @@ const amountSay = ({ amount, unit, axis }) =>
 const RULE = {
   length: 'metres', count: 'a whole number', angle: 'degrees', part: '0 to 1', factor: 'a number', flag: 'true or false', colour: 'a colour such as #d9a83a',
   text: 'a text', point: '[x, y, z] in metres', turn: '[x, y, z] in degrees', scale: 'one number or [x, y, z]', size: '[width, height, depth]', sheet: '[width, depth]',
-  profile: '[[out, up], …]', points: '[[x, y, z], …]', faces: '[[0, 1, 2], …]', path: 'SVG path data or [[x, y], …]', lengths: 'metres, or a list', detail: 'low, normal, high or a number', backdrop: 'a word or a colour',
+  profile: '[[out, up], …]', points: '[[x, y, z], …]', paths: '[[[x, y, z], …], …]', faces: '[[0, 1, 2], …]', path: 'SVG path data or [[x, y], …]', lengths: 'metres, or a list', detail: 'low, normal, high or a number', backdrop: 'a word or a colour',
   offset: 'metres, below 0 the other way', select: 'a choice: see guide mesh', way: 'up, down, left, right, front, back, or [x, y, z]', object: 'the name of an object', spot: 'the name of an object, or [x, y, z] in the scene', names: 'a name, or a list', pair: 'a number, or two', targets: 'a field by its path, or a list',
 } // prettier-ignore
 
@@ -221,6 +221,18 @@ export const TOPICS = {
     'How to go about it: begin with a body that has about the form, a ball or a soft join of a few. Have remesh give it an even mesh, with edges a quarter as long as the narrowest brush, or say detail with a stroke, which makes the mesh finer under it alone. First the large forms with wide strokes (grab, draw, clay), then smaller ones and creases, each some three times as narrow as before, stamps and patterns last. To change a large form after that, say keep. Look after every few strokes. Take the last ones back rather than mend them with more. smooth between the steps, with the width of what it is to even out. mirror does both sides at once.',
     'Places are told in the body\'s own place, as its modifiers have them; the tool sculpt takes them as they are in the scene, unless it is told places "body". They need not be on the surface, only nearer to it than the radius. mirror goes by the body\'s own axes.',
     ...changesOf('sculpt'),
+  ],
+  flow: () => [
+    'A sculpt of a million faces becomes a body for a game by a light mesh over it. The tool flow makes one: { "object": "Head high", "faces": 3000, "mirror": "x", "lines": […] }. It is a body of its own, { "shape": "mesh", "modifiers": [{ "kind": "flow", "over": "Head high", … }] }, and is made anew when the sculpt is another. Without over the change flow gives a body itself such a mesh. guide modifiers has its fields.',
+    'By itself it has long rows of faces with four corners along the form, small ones where the form is small. Lines say what it cannot know: where something will bend, open or shut, and what belongs together. Say few, and only such:',
+    '  a head that speaks: { "round": the eye, "radius", "rings": 3 } about each eye, a path round the lips, closed or from the middle to the middle with mirror, with a second one a face further out, a path from beside the nose round the mouth to the chin, and { "ring" } round the neck',
+    '  a body that moves: { "ring" } at each joint, and one on each side of it a face or two away: elbow, knee, wrist, ankle, neck, waist. Three rings let it bend without a kink. At a shoulder and a hip a closed path as an armhole and a leg of trunks have it',
+    '  a machine: { "sharp": 40 } keeps its edges, also those of a sculpt that came from a file; paths where two panels meet',
+    'Places need only be near the surface: probe says where an eye or a wrist is. Two lines need room for a face between them, or both cannot be followed: fewer lines, or more faces. Of the same on both sides say one, with mirror.',
+    'How many faces, in triangles: a thing in the hand of a player 2000 to 10000, a figure of a crowd 3000 to 8000, a hero 15000 to 60000, of which a third to half is its head and hands (dense). One face is two triangles. Begin with fewer than you think; what is finer than a face goes into the bumps on its picture.',
+    'Look at the answer: points with three or five edges belong on flat and still places, and not on a joint, an eyelid or a lip. Where one lies badly draw a line through that place, or move a ring a little. Where the sculpt lies too far off, dense there, or a line along the form that it misses.',
+    'By hand it goes with the tool mesh: lay puts a quad, a strip, a ring or a patch on the sculpt and joins it to what is there, and with alone it begins a mesh; move, slide and relax with "on": the sculpt have points stay on it. A mouth or an eye that is cut out: delete those faces of the light body, and lay others.',
+    'After it: unwrap, and what the sculpt looks like baked onto it.',
   ],
   bones: () => [
     'A bone is a group with a tip: { "name": "Upper arm", "bone": [0, -0.3, 0], "position": […], "children": [ the next bone ] }. It turns about its own place, and a clip moves it as any other object. What lies in it goes along as it is; a body with a skin bends with its bones, wherever it lies itself.',

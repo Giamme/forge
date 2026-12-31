@@ -364,6 +364,26 @@ Another mesh of the same form:
 
 - `angle` (degrees, from 0 to 90; when left out 30): by how much two of them may turn at most
 
+**flow**: gives it a light mesh, or makes one over a dense object, all of faces with four corners, whose edges run along lines that you draw and along the form elsewhere: long loops, few points without four edges, faces that are smaller where the form is. What a sculpt becomes for a game, for bones and for a uv. A closed body stays closed, and one with walls keeps both their sides. Sharp edges that are there stay
+
+- `over` (the name of an object): takes its form of this object, or of a group of them, instead of itself, as that is by itself, wherever the two stand: so the sculpt stays, and the light body is an object of its own with { "shape": "mesh" }, best with the position, rotation and scale of the sculpt
+- `faces` (a whole number, from 8 to 62500): about how many faces it has, each of them two triangles; 3000 when neither this nor edge is said
+- `edge` (metres): or how long its edges are where the form is plain
+- `mirror` (x | y | z, or a list): makes the side where x (or y, z) is above 0, and has the other be that one in a mirror, to the last bit; there is a line in the middle then. Lines need to be said on one side only
+- `dense` (a list of { at, radius, times }): where the faces are smaller than elsewhere, as at a face or a hand
+  - `at` ([x, y, z] in metres; needed): the middle of the place
+  - `radius` (metres; needed): how far it goes
+  - `times` (a number, from 1 to 6; when left out 2): how many times as short their edges are
+- `lines` (a list of { path, closed, ring, way, round, radius, rings, sharp }): lines on its surface that its edges run along, each one of path, ring, round, sharp
+  - `path` ([[x, y, z], …]): places on the surface that the line goes through, in a smooth curve
+  - `closed` (true or false; when left out false): with path: it goes on from its last place to its first, as round a mouth
+  - `ring` ([x, y, z] in metres): or a place: the line goes from there all the way round, as round a neck, a wrist or an elbow
+  - `way` (up, down, left, right, front, back, or [x, y, z]): with ring: which way that looks, as up for a level one; when left out the way in which it is shortest
+  - `round` ([x, y, z] in metres): or a place that rings lie about, as an eye
+  - `radius` (metres): with round: how far from the place the outermost lies
+  - `rings` (a whole number, from 1 to 12; when left out 2): with round: how many, evenly from the place out to there
+  - `sharp` (degrees, from 5 to 170): or its sharp edges: all that turn by more than this
+
 **lighter**: takes its form from another object, a high-poly one, with few faces, and gives each of them a place on a picture, for bake to put the bumps of the other on it. What the shape was before does not count: { "shape": "mesh", "modifiers": [{ "kind": "lighter", "over": "Helmet high", "triangles": 5000 }] }. The tool light makes all of that
 
 - `over` (the name of an object; needed): the object whose form it takes, or a group of them: as it is by itself, wherever the two stand. What is hidden in a group stays out
@@ -492,6 +512,7 @@ What works on its faces, edges and points:
 - `out` (metres, below 0 the other way; when left out 0): how far each point goes along its own normal, in metres: above 0 swells it, below 0 draws it in
 - `about` ([x, y, z] in metres): the place that it is turned and sized about; when left out the middle of what is chosen
 - `each` (true or false; when left out false): turns and sizes each patch that hangs together about its own middle
+- `on` (the name of an object): has what it moves stay on the surface of this object, as that is by itself: a light mesh on its sculpt, wherever the two stand
 
 **level**: lays points on one plane: a flat top, a straight cut, a foot that stands
 
@@ -513,6 +534,7 @@ What works on its faces, edges and points:
 - `select` (a choice: see guide mesh; needed): which edges or points, such as { "loop": [0.5, 0, 0.5] }
 - `to` (up, down, left, right, front, back, or [x, y, z]; needed): which way
 - `part` (a number, from 0.001 to 0.98; when left out 0.5): how far along the edge that leads there: 0.5 is half of it
+- `on` (the name of an object): has what it moves stay on the surface of this object, as that is by itself: a light mesh on its sculpt, wherever the two stand
 
 **relax**: evens points out between those beside them: takes dents and crowding away after moving things about. What is not chosen stays, and holds the rest
 
@@ -520,6 +542,7 @@ What works on its faces, edges and points:
 - `times` (a whole number, from 1 to 200; when left out 5): how often: the more, the smoother
 - `part` (0 to 1; when left out 0.5): how far each goes at a time
 - `keep` (true or false; when left out false): has them slide over the surface only, so that the form stays and just the faces get even
+- `on` (the name of an object): has what it moves stay on the surface of this object, as that is by itself: a light mesh on its sculpt, wherever the two stand
 
 **solidify**: gives a surface a thickness: an open one becomes a closed body with an edge all round, a closed one becomes hollow. The new side is "new", the edge is "around"
 
@@ -555,6 +578,24 @@ What works on its faces, edges and points:
 - `select` (a choice: see guide mesh): which faces; when left out all
 
 **outward**: has all faces look out of the body, and those round a hollow into it: mends a file whose faces look all ways
+
+**lay**: lays faces with four corners on the surface of another object, by hand: a quad, a strip along a line, a band round a limb or an eye, a patch between four lines. Their corners lie on that surface, or become points of this mesh that are near. For a light mesh over a sculpt where flow is not to decide, and for what is missing in one. What it lays is "new"
+
+- `over` (the name of an object; needed): the object that they lie on, as the sculpt, or a group: as it is by itself, wherever the two stand
+- `faces` (a list of { quad, strip, closed, ring, radius, way, width, count, patch, along, across }, needed): the pieces, each one of quad, strip, ring, patch; a later one joins those before it
+  - `quad` ([[x, y, z], …]): four places: one face with its corners there
+  - `strip` ([[x, y, z], …]): or places that a row of faces goes along, in a smooth curve
+  - `closed` (true or false; when left out false): with strip: it goes on from its last place to its first
+  - `ring` ([x, y, z] in metres): or a place: with radius a band of faces round it, as about an eye; without one a band from there all the way round what it is on, as round an arm
+  - `radius` (metres): with ring: how far the middle of the band is from the place
+  - `way` (up, down, left, right, front, back, or [x, y, z]): with ring and no radius: which way the ring looks; when left out the way in which it is shortest
+  - `width` (metres): with strip and ring, needed there: how wide it is
+  - `count` (a whole number, from 1 to 2000): with strip and ring: how many faces it has along it; when left out as many as make them square
+  - `patch` ([[[x, y, z], …], …]): or four paths, the sides of a field of faces, one after the other round it. A side along points that are there already goes from one of them to the next
+  - `along` (a whole number, from 1 to 500): with patch: how many faces lie along its first side and its third
+  - `across` (a whole number, from 1 to 500): with patch: how many lie along its second side and its fourth
+- `weld` (metres): how near a corner has to be to a point that is there to become that one; when left out 0.4 of how long the edges of the piece are
+- `alone` (true or false; when left out false): has only these faces be there, whatever the body was before: how a light mesh by hand begins, { "shape": "mesh", "modifiers": [{ "kind": "lay", "over": "Head high", "alone": true, "faces": […] }] }; those of later changes come to them
 
 **tag**: gives faces a name, which a choice of what comes after finds them by, also when they were cut since
 
@@ -681,6 +722,26 @@ Brushes:
   - `scatter` (a number, to 20; when left out 0): for stamp along a path: how far beside it prints land, as a part of the radius
   - `vary` (0 to 1; when left out 0): for stamp along a path: how much prints differ in size, turn and height
   - `seed` (a whole number, from 0 to 99999; when left out 1): for pattern, scatter and vary: another number gives another one of the kind
+
+## Flow
+
+A sculpt of a million faces becomes a body for a game by a light mesh over it. The tool flow makes one: { "object": "Head high", "faces": 3000, "mirror": "x", "lines": […] }. It is a body of its own, { "shape": "mesh", "modifiers": [{ "kind": "flow", "over": "Head high", … }] }, and is made anew when the sculpt is another. Without over the change flow gives a body itself such a mesh. guide modifiers has its fields.
+
+By itself it has long rows of faces with four corners along the form, small ones where the form is small. Lines say what it cannot know: where something will bend, open or shut, and what belongs together. Say few, and only such:
+
+- a head that speaks: { "round": the eye, "radius", "rings": 3 } about each eye, a path round the lips, closed or from the middle to the middle with mirror, with a second one a face further out, a path from beside the nose round the mouth to the chin, and { "ring" } round the neck
+- a body that moves: { "ring" } at each joint, and one on each side of it a face or two away: elbow, knee, wrist, ankle, neck, waist. Three rings let it bend without a kink. At a shoulder and a hip a closed path as an armhole and a leg of trunks have it
+- a machine: { "sharp": 40 } keeps its edges, also those of a sculpt that came from a file; paths where two panels meet
+
+Places need only be near the surface: probe says where an eye or a wrist is. Two lines need room for a face between them, or both cannot be followed: fewer lines, or more faces. Of the same on both sides say one, with mirror.
+
+How many faces, in triangles: a thing in the hand of a player 2000 to 10000, a figure of a crowd 3000 to 8000, a hero 15000 to 60000, of which a third to half is its head and hands (dense). One face is two triangles. Begin with fewer than you think; what is finer than a face goes into the bumps on its picture.
+
+Look at the answer: points with three or five edges belong on flat and still places, and not on a joint, an eyelid or a lip. Where one lies badly draw a line through that place, or move a ring a little. Where the sculpt lies too far off, dense there, or a line along the form that it misses.
+
+By hand it goes with the tool mesh: lay puts a quad, a strip, a ring or a patch on the sculpt and joins it to what is there, and with alone it begins a mesh; move, slide and relax with "on": the sculpt have points stay on it. A mouth or an eye that is cut out: delete those faces of the light body, and lay others.
+
+After it: unwrap, and what the sculpt looks like baked onto it.
 
 ## Bones
 
