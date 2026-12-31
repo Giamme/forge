@@ -5,9 +5,9 @@
 import { filled } from '../doc/fields.js'
 import { MATERIAL } from '../doc/looks.js'
 import { find } from '../doc/scene.js'
-import { begin, cancel } from '../geo/brush.js'
+import { begin, bodyOf, cancel } from '../geo/brush.js'
 import { bodyIn, saidOf } from '../geo/build.js'
-import { step } from '../geo/change.js'
+import { asNew, step } from '../geo/change.js'
 import { formOf } from '../geo/riding.js'
 import { isAspect } from '../paint/coats.js'
 import { STILL, add, aimed, boxOf, boxSize, determinant, distance, inverse, matrixOf, moved, mul, product, unit } from '../geo/vec.js'
@@ -28,6 +28,7 @@ export class Held {
     this.awaited = null // the key of what the drawn mesh shows already, though the numbers here are not there yet
     this.raw = null // what the builder made of it
     this.state = null // the surface (geo/surface.js)
+    this.solid = null // the same as a body, once somebody asks for that (body)
     this.touch = null
     this.coming = null // the next of all that, as far as it is made: { key, raw, steps }
     this.live = null // the drawn mesh, while the builder's is not the one that a hand left
@@ -56,6 +57,13 @@ export class Held {
     return this.measured.long
   }
 
+  // body is what lies in the hand now, with its faces as lists (geo/body.js): the mesh works on that. After a stroke it is made of
+  // the surface that the brush has left, and only when somebody asks: of a million faces it takes a while.
+  get body() {
+    if (this.state) this.solid ??= asNew(bodyOf(this.state))
+    return this.solid
+  }
+
   // now is what the builder says of it: { made, key }. The key is null while nobody can say it.
   now() {
     const { builder, doc } = this.studio
@@ -69,7 +77,10 @@ export class Held {
     if (this.stroke) return true
     if (this.studio.doc.over) return Boolean(this.key) // something is tried out: the builder is at that
     const { made, key } = this.now()
-    if (key && key === this.key) return true
+    if (key && key === this.key) {
+      if (this.awaited) this.recalled()
+      return true
+    }
     if (made.waiting || !made.mesh.index.length) return false
     if (this.coming?.key !== key) {
       const next = { key, raw: made }
@@ -105,7 +116,7 @@ export class Held {
   take() {
     const { key, raw, body, state, touch } = this.coming
     this.bare()
-    Object.assign(this, { key, raw, body, state, touch, coming: null, awaited: null })
+    Object.assign(this, { key, raw, solid: body, state, touch, coming: null, awaited: null })
     if (this.form !== null) this.wear()
     this.veil()
     this.plainly()
@@ -115,7 +126,7 @@ export class Held {
   // drop lets go of all that was made of it.
   drop() {
     this.bare()
-    Object.assign(this, { key: null, awaited: null, raw: null, state: null, touch: null, coming: null })
+    Object.assign(this, { key: null, awaited: null, raw: null, state: null, solid: null, touch: null, coming: null })
   }
 
   // bodyOf is the body itself, or as a form has it.
@@ -424,14 +435,24 @@ export class Held {
     this.stroke = null
     this.round = null
     if (!this.state) return
-    this.state.points.set(this.body.points)
+    if (this.solid) this.state.points.set(this.solid.points) // moves has asked for it before it moved any
     this.bare()
+  }
+
+  // recalled is told that what the model was just to have was taken back before the numbers of it were here: it is again as it was
+  // before that, also what is drawn.
+  recalled() {
+    this.awaited = null
+    this.unmove()
+    this.veil()
+    this.plainly()
   }
 
   // kept is told that what came of a stroke is in the model now: from then on the builder says so too.
   kept() {
     this.key = this.now().key
     this.awaited = null
+    this.solid = null
   }
 
   dispose() {

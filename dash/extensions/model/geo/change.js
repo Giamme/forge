@@ -126,8 +126,7 @@ function cutAs(of, change, context) {
   throw new Error(`it would leave ${wrong} there, where the surface lies on itself or is all but flat: move the place a little, or let relax or remesh make the surface plain first`)
 }
 
-// step does one change. Faces that it made and tagged as FRESH are the "new" ones from then on, and those beside them that are
-// AFRESH the ones "around" them, until another makes some.
+// step does one change.
 export function step(of, change, context = {}) {
   let out
   try {
@@ -137,6 +136,14 @@ export function step(of, change, context = {}) {
     throw new Error(`${change.kind}: ${error.message}`, { cause: error })
   }
   if (out.faces.length > LARGEST) throw new Error(`${change.kind} makes ${out.faces.length} faces of it, more than the ${LARGEST} it may have`)
+  const renewed = asNew(out)
+  if (renewed !== out) out.told.at(-1).fresh = true
+  return renewed
+}
+
+// asNew has the faces that a change made and tagged as FRESH be the "new" ones from then on, and those beside them that are AFRESH
+// the ones "around" them, until another makes some.
+export function asNew(out) {
   if (!out.tags?.some((tags) => tags?.includes(FRESH) || tags?.includes(AFRESH))) return out
   const known = new Map() // many faces share a list, and still do afterwards
   const now = (tags) => {
@@ -150,7 +157,6 @@ export function step(of, change, context = {}) {
     if (tags.includes(AFRESH)) rest.push(AROUND)
     return rest.length ? rest : null
   }
-  out.told.at(-1).fresh = true
   return { ...out, tags: out.tags.map(now) }
 }
 

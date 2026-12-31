@@ -115,6 +115,7 @@ export class Ways {
       }
       this.hand = new HANDS[way](this)
       this.held.veil(way === 'sculpt')
+      if (way !== 'sculpt') this.held.plainly(null) // only a brush works on the form alone
       studio.over = null
     } else {
       this.held?.dispose()
