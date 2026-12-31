@@ -525,12 +525,14 @@ export class Coats {
     this.known.delete(key)
   }
 
-  // wornBy keeps what an object has of a mesh: the same each time it is asked for.
-  wornBy(made, key, found, make) {
+  // wornBy keeps what an object has of a mesh: the same each time it is asked for. runs say what else its materials are
+  // besides their texture, which several may share.
+  wornBy(made, texture, runs, found, make) {
+    const key = `${texture} ${(runs.wears ??= wearsOf(runs))}`
     const all = this.worn.get(made.mesh) ?? this.worn.set(made.mesh, new Map()).get(made.mesh)
     const known = all.get(key)
     if (known && known.found === found) return known.made
-    if (all.size > 8) all.clear()
+    if (all.size > 64) all.clear()
     const own = make()
     all.set(key, { found, made: own })
     return own
@@ -538,7 +540,7 @@ export class Coats {
 
   // dressed is a made with its texture.
   dressed(key, { runs }, made, found) {
-    return this.wornBy(made, key, found, () => {
+    return this.wornBy(made, key, runs, found, () => {
       const { was } = found
       const worn = runs.map((run, r) => {
         const maps = run.own ? found.maps : run.coat ? found.runs[r] : null
@@ -562,7 +564,7 @@ export class Coats {
   // bare is a made while its texture is not there: in the colour that is the mean of the one before, as far as somebody
   // knows that.
   bare(plan, made, before) {
-    return this.wornBy(made, `bare ${plan.key}`, before, () => ({
+    return this.wornBy(made, `bare ${plan.key}`, plan.runs, before, () => ({
       ...made,
       worn: plan.runs.map(({ name, look, coat, own }, r) => {
         if (!coat || look.three) return { name, look }
@@ -661,6 +663,9 @@ export function bodiesOf(scene, builder) {
   go(scene.objects, null)
   return out
 }
+
+// wearsOf is what some materials are but for their layers, as a text. What a file brought is told by its name.
+const wearsOf = (runs) => JSON.stringify(runs.map(({ name, look }) => [name, look]), (key, value) => (key === 'layers' || key === 'parameters' ? undefined : value?.isMaterial ? value.uuid : value?.bytes ? value.name : value))
 
 // isAspect says whether a map is none that a texture has, and has to be made to be looked at.
 export const isAspect = (map) => map === 'height' || map === 'edges' || map === 'hollows'
