@@ -97,7 +97,17 @@ export class Canvas {
     el.addEventListener('pointerleave', () => this.goes(null))
     el.addEventListener('dblclick', (event) => this.twice(event))
     el.addEventListener('contextmenu', (event) => this.menu(event))
+    el.addEventListener('scroll', (event) => this.scrolled(event.target), true)
     new ResizeObserver(() => studio.draw()).observe(el)
+  }
+
+  // scrolled is told that the browser scrolled the canvas, or what lies over it, to something that has the focus now, such as a note
+  // out of sight. Only one of them would be elsewhere then: all of it goes there instead.
+  scrolled(el) {
+    const { scrollLeft: left, scrollTop: top } = el
+    if ((el !== this.el && el !== this.layer) || (!left && !top)) return
+    el.scrollTo(0, 0)
+    this.stage.set({ x: this.stage.at.x - left, y: this.stage.at.y - top })
   }
 
   // moved is told that the surface panned or zoomed. While it does, the frames move as pictures; at rest they

@@ -124,6 +124,14 @@ export const deleted = (studio) =>
       })}>Put it back</button></p>`
     : nothing
 
+// inBar says in the bar of a page over the canvas that what shows there is an earlier version; nothing where it is how the board is now.
+export function inBar(studio) {
+  if (!studio.past) return nothing
+  const { version } = studio.past
+  return html`<span class="was" role="status"><fd-icon name="bookmark" size="14"></fd-icon><span>As it was: <b>${version.title}</b> ${said(version.at)}</span></span>
+    <button type="button" class="fd-key" data-size="small" @click=${() => studio.attempt(() => studio.lookAt(null))}>Back to now</button>`
+}
+
 // line says over the canvas that this is an earlier version, and what to do with it.
 export function line(studio) {
   const { version } = studio.past

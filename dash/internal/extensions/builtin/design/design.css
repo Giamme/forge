@@ -589,9 +589,16 @@ button.ask-mark {
 .cell > b {
   position: absolute;
   top: 3px;
-  left: 5px;
-  color: var(--measure);
-  font: 600 11px / 1.2 var(--fd-font-sans);
+  left: 3px;
+  max-width: calc(100% - 6px);
+  overflow: hidden;
+  padding: 0 5px;
+  border-radius: 3px;
+  background: var(--measure);
+  color: #fff;
+  font: 600 11px / 17px var(--fd-font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .track-line {
   pointer-events: auto;
@@ -3590,7 +3597,7 @@ dialog h2 {
   font: 13px / 1.55 var(--fd-font-sans);
   overflow-wrap: anywhere;
 }
-.sides {
+.sides[role="radiogroup"] {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
@@ -3935,6 +3942,19 @@ dialog h2 {
   margin: 0 4px;
   color: var(--fd-ink-strong);
   font: 600 13px / 1.3 var(--fd-font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#book .was {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  color: var(--fd-ink-2);
+  font: 12px / 1.3 var(--fd-font-sans);
+}
+#book .was > span {
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

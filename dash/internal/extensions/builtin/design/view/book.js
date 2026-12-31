@@ -26,6 +26,7 @@ import { Survey } from './survey.js'
 import { askMode, modeRow } from './switches.js'
 import { TokenSheet } from './token.js'
 import { isPart, KINDS, saysIt } from './values.js'
+import { inBar } from './versions.js'
 
 const FOUND = 40 // tokens listed that some words find
 const partId = (name) => `component ${name}`
@@ -202,6 +203,7 @@ export class Book {
       <button type="button" class="fd-key" data-size="small" data-back data-tip=${back} aria-label=${back} @click=${() => this.leave()}><fd-icon name="arrow-left" size="14"></fd-icon><span>${back}</span></button>
       <button type="button" class="fd-tool" data-list aria-label="What there is" data-tip="What there is" aria-expanded=${this.isListed} @click=${() => ((this.isListed = !this.isListed), this.fresh(), this.isListed && this.search())}><fd-icon name="panel-left" size="16"></fd-icon></button>
       <h1>${board.title}</h1>
+      ${inBar(studio)}
       <span class="fd-spacer"></span>
       <fd-segmented label="What is drawn shows in" .options=${[{ value: 'light', title: 'Light', icon: 'sun' }, { value: 'dark', title: 'Dark', icon: 'moon' }]} .value=${live(scheme)} @change=${({ detail }) => ((studio.scheme = detail.value), studio.draw())}></fd-segmented>
       <button type="button" class="fd-key" data-size="small" data-save aria-label="Save as a page" data-tip="Save as a page: one file, for somebody without forge" @click=${() => studio.attempt(() => saveLeaflet(studio, wordsFor(this)))}><fd-icon name="download" size="14"></fd-icon><span>Save as a page</span></button>

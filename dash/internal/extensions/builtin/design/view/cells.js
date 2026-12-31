@@ -4,8 +4,9 @@
 import { html, live, nothing } from '../~kit/html.js'
 import { nameOf } from '../doc/edit.js'
 import { elements } from '../doc/markup.js'
-import { said } from '../doc/style.js'
-import { areasIn, asManyAs, named, namesIn, placeIn, pulled, saysAreas, saysMany, saysPlace, saysTracks, tracksIn } from '../doc/tracks.js'
+import { inRule, said } from '../doc/style.js'
+import { areasIn, asManyAs, isStacked, named, namesIn, placeIn, pulled, saysAreas, saysMany, saysPlace, saysTracks, stacked, tracksIn } from '../doc/tracks.js'
+import { elsewhere } from '../doc/within.js'
 
 const AXES = {
   x: { size: 'width', tracks: 'grid-template-columns', style: 'gridTemplateColumns', gap: 'columnGap', near: ['borderLeftWidth', 'paddingLeft'], far: ['borderRightWidth', 'paddingRight'], align: 'justifyContent', place: 'grid-column', title: 'column' },
@@ -142,6 +143,20 @@ const write = (studio, item, title, values, live = false) =>
     studio.dress(draft, values, [one ?? { ...ready[0], ...item, held: studio.hold(item) }])
   }, { live, join: `grid ${item.key} ${Object.keys(values)}` })
 
+// callAreas has a grid say its areas. At a width where it has another number of columns they would make up those that are missing, and what
+// stands in one would be beside the grid: there they stand under one another, unless somebody has said it otherwise.
+export function callAreas(studio, item, title, rows) {
+  const { view, key } = item
+  const says = ({ rule }, name) => rule.items.findLast((one) => one.kind === 'decl' && one.name === name)?.value
+  return studio.adjust(title, (draft) => {
+    studio.dress(draft, { 'grid-template-areas': saysAreas(rows) }, [{ ...item, held: studio.hold(item) }])
+    for (const entry of elsewhere(view, key)) {
+      const columns = tracksIn(says(entry, 'grid-template-columns') ?? '')?.length
+      if (columns && columns !== rows[0].length && isStacked(areasIn(says(entry, 'grid-template-areas')))) inRule(draft, view, entry, 'grid-template-areas', saysAreas(stacked(rows, columns)))
+    }
+  })
+}
+
 // pull moves the line after a track.
 function pull(canvas, event, item, axis, i, is) {
   if (event.button) return
@@ -199,16 +214,18 @@ function ask(studio, item, block, { names, rows, columns }, event) {
     studio.pick([{ frame: frame.id, key: kid.key }])
     put(studio, null, block)
   }
-  const call = async () => {
+  const rename = async () => {
     const { value } = await studio.bridge.ui.prompt({ title: 'Call the area', label: 'Its name', value: area && area !== '.' ? area : '', confirm: 'Call it so' })
     const name = value?.trim().replace(/[^\w-]+/g, '-').replace(/^(?=\d)/, 'a')
-    if (name) write(studio, item, `Call the area ${name}`, { 'grid-template-areas': saysAreas(named(names, name, block, { columns, rows })) })
+    studio.celled.from = null
+    if (name) return callAreas(studio, item, `Call the area ${name}`, named(names, name, block, { columns, rows }))
+    return studio.draw()
   }
   studio.bridge.menu({ x: event.clientX, y: event.clientY }, [
     ...kids.map((kid) => ({ title: `Put ${nameOf(page, kid)} here`, icon: 'square', run: place(kid) })),
     null,
-    { title: 'Call the area…', icon: 'tag', disabled: studio.readOnly, run: () => studio.attempt(call) },
-    { title: 'Take its name away', disabled: !area || area === '.' || studio.readOnly, run: () => studio.attempt(() => write(studio, item, 'Take the name of the area away', { 'grid-template-areas': saysAreas(named(names, null, block, { columns, rows })) })) },
+    { title: 'Call the area…', icon: 'tag', disabled: studio.readOnly, run: () => studio.attempt(rename) },
+    { title: 'Take its name away', disabled: !area || area === '.' || studio.readOnly, run: () => studio.attempt(() => callAreas(studio, item, 'Take the name of the area away', named(names, null, block, { columns, rows }))) },
   ])
 }
 
