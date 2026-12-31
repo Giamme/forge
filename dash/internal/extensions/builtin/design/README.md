@@ -74,6 +74,20 @@ The names of the system's tokens and modes are followed on the other boards by w
 (`followed` in `doc/spread.js`), so to take a step back does the same. That one token took the place of another is written in no
 sheet: `replaceOnOthers` makes it a step of each board.
 
+**The page of a design system** (`view/book.js`, and `bookstart.js`, `booktokens.js`, `bookpart.js`, `bookhealth.js` for what is on
+it) lies over the canvas on the board that is open, as Play does: `studio.covered` says so, and the canvas then draws its frames only
+when nothing else is to do. It has no change of its own: the sheet of a token, the fields of a component and the rows of the check are
+those of the panes. What more than one of them needs stands apart for that: `values.js` (the kinds, the control of a value),
+`tokenwork.js` (make, rename, delete), `findings.js` (rows of what was found) and `places.js` (where a thing is used, and another in
+its place). `view/users.js` holds the other boards that use the system, for all of these; what is done to one from here is a step
+there, and it keeps a list of those, which `Book.turn` goes through together with the open board's own. What takes a while over all
+boards is found out in bits and kept until one of them changes (`view/survey.js`): which colours stand on which (`doc/grounds.js`),
+which copies look otherwise, `looking` of `doc/health.js`.
+
+The copy that somebody tries things on (`view/example.js`) stands on a page that no file is of, in a draft that is never written.
+"Save as a page" draws each component as the canvas does, out of sight, and writes down what stands then (`view/leaflet.js`), with the
+rules that find something in it, in a shadow root that is written in the HTML (`doc/leaflet.js`).
+
 The board's fonts are files in `assets/` with an `@font-face` in the sheet of the tokens (`doc/fonts.js`). A
 shadow root does not load a font that a sheet inside it names, so `useFonts` in `view/frame.js` says those rules
 once more in the page's own sheet, with the addresses of the files.
