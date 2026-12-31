@@ -55,11 +55,12 @@ import { spin, turnAbout, turnBetween, turnOf } from './vec.js'
 import { walling } from './walls.js'
 
 const AXES = ['x', 'y', 'z']
-const STEP = 0.22 // of its radius: how far a brush goes from one place where it works to the next
+const STEP = 0.22 // of its radius: how far a brush goes from one place where it works to the next,
+const STRIDE = 0.4 // and one that smooths: it takes longer at each, and one sees as little of them. A hand in the view goes some 0.3 on
 const SMOOTHEST = 40 // times that a smoothing goes over its points at the most
 const ROUND = 80 // degrees: after a stroke what turns by less is smooth
 const BENDS = 0.3 // of its radius: a smoothing has gone out what is smaller than that,
-const ROUNDS = 36 // in so many rounds at the most: what a dab has the time for on a body of a million faces
+const ROUNDS = 50 // in so many rounds at the most: what a dab has the time for on a body of a million faces
 const RISE = 0.15 // of its radius: how far a horn is out of the body before it is pulled
 const LEAN = 1 // how much a horn rises out of the body at least, against how far it goes aside
 const EVEN = 4 // times that what a fold leaves uneven along it is evened out
@@ -196,6 +197,7 @@ class Live {
     const strength = Math.min(own.most ?? Infinity, Math.max(own.least ?? -Infinity, p.strength))
     if (strength === 0 && !p.height) throw new Error('strength 0 does nothing')
     this.much = strength * own.usual
+    this.step = p.brush === 'smooth' ? STRIDE : STEP
     this.full = p.brush === 'smooth' ? this.much : 1 // how much of its work a point has in its middle
     this.fall = FALLOFFS[p.falloff ?? own.falloff] ?? null
     // A grab along a path goes from its first place to its last.
@@ -299,7 +301,7 @@ class Live {
     const place = at.map(round5)
     const wide = radius === undefined ? this.radii[0] : Math.max(round5(radius), 1e-5)
     const last = this.path.at(-1)
-    if (last && Math.hypot(...place.map((n, k) => n - last[0][k])) < wide * STEP * 0.6) return { points: [], faces: null }
+    if (last && Math.hypot(...place.map((n, k) => n - last[0][k])) < wide * this.step * 0.6) return { points: [], faces: null }
     this.path.push([place, wide])
     this.lay(place, wide)
     return this.told(before)
@@ -369,7 +371,7 @@ class Live {
     const { last } = this
     const far = last ? Math.hypot(...place.map((n, k) => n - last.place[k])) : 0
     if (last && far < 1e-9) return
-    const steps = last ? Math.max(1, Math.ceil(far / (Math.min(r, last.r) * STEP))) : 1
+    const steps = last ? Math.max(1, Math.ceil(far / (Math.min(r, last.r) * this.step))) : 1
     if (steps > 5000) throw new Error(`a way of ${round5(far)} m is too long for a radius of ${round5(r)} m`)
     for (let i = 1; i <= steps; i++) {
       const t = i / steps
@@ -425,8 +427,8 @@ class Live {
   }
 
   // around are the points under the brush: those within r of the line from one place to the next that hang together with the
-  // point nearest to it. far(x, y, z) is how far one is from that line.
-  around({ near }, r, far) {
+  // point nearest to it. far(x, y, z) is how far one is from that line; fars gets that of each.
+  around({ near }, r, far, fars = null) {
     const { state, floor: at } = this
     const { corners, first, sides, owner, next, head, stamp } = state
     const mark = ++state.now
@@ -434,7 +436,10 @@ class Live {
     const look = (i) => {
       if (stamp[i] === mark) return
       stamp[i] = mark
-      if (far(at[i * 3], at[i * 3 + 1], at[i * 3 + 2]) < r) out.push(i)
+      const own = far(at[i * 3], at[i * 3 + 1], at[i * 3 + 2])
+      if (!(own < r)) return
+      out.push(i)
+      fars?.push(own)
     }
     if (this.p.through) for (let i = 0; i < state.count; i++) state.gone[i] || look(i)
     else {
@@ -622,16 +627,8 @@ class Live {
         this.alike(list)
       }
     }
-    state.turnAll(list)
-    if (!dirty) return
-    // turnAll has stamped all that it turned.
-    const mark = state.now
-    for (const i of list) for (let c = state.head[i]; c >= 0; c = state.next[c]) for (let d = state.first[state.owner[c]], end = d + state.sides[state.owner[c]]; d < end; d++) {
-      const j = state.corners[d]
-      if (state.stamp[j] !== mark) continue
-      state.stamp[j] = 0
-      dirty.push(j)
-    }
+    const all = state.turnAll(list)
+    if (dirty) for (const i of all) dirty.push(i)
   }
 
   // taking is what a brush does to a point: it writes into OUT how far it takes it.
@@ -789,11 +786,14 @@ class Live {
     this.finer(hits, r, lines)
     const [was, most, sum, way, mask] = ['was', 'most', 'sum', 'way', 'mask'].map(this.layer)
     const sides = hits.map((hit, g) => {
-      const list = this.around(hit, r, lines[g])
-      return { list, strong: list.map((i) => fall(Math.min(1, lines[g](was[i * 3], was[i * 3 + 1], was[i * 3 + 2]) / r)) * (mask ? mask[i] : 1)) }
+      const fars = []
+      const list = this.around(hit, r, lines[g], fars)
+      return { list, fars, strong: fars.map((far, l) => fall(far / r) * (mask ? mask[list[l]] : 1)) }
     })
     const { list, strong } = sides.length > 1 ? joined(sides, partingsOf(hits, r)) : sides[0]
     this.ending = sides.length > 1 ? [sides, partingsOf(hits, r, true)] : null
+    // A falloff that ends or begins at once would show the places again, were the mean weighed by it.
+    const near = fall === FALLOFFS.soft ? strong : nearest(sides, list).map((far) => FALLOFFS.soft(far / r))
     const smooth = melted(state, list, BENDS * r, was)
     const moved = []
     list.forEach((i, l) => {
@@ -801,8 +801,8 @@ class Live {
       if (!(f > 1e-6)) return
       if (!most[i]) this.list.push(i)
       most[i] = Math.max(most[i], f * this.full)
-      sum[i] += f
-      for (let k = i * 3, o = l * 3; o < l * 3 + 3; k++, o++) way[k] += (smooth[o] - was[k]) * f
+      sum[i] += near[l]
+      for (let k = i * 3, o = l * 3; o < l * 3 + 3; k++, o++) way[k] += (smooth[o] - was[k]) * near[l]
       moved.push(i)
     })
     this.settleAt(moved)
@@ -1042,6 +1042,13 @@ function joined(sides, partings) {
   return { list: [...all.keys()], strong: [...all.values()] }
 }
 
+// nearest is how near any side came to each of the points that they have.
+function nearest(sides, all) {
+  const out = new Map()
+  for (const { list, fars } of sides) list.forEach((i, l) => out.set(i, Math.min(out.get(i) ?? Infinity, fars[l])))
+  return all.map((i) => out.get(i))
+}
+
 // partingsOf are how far each side of a mirror is a brush of its own: 0 where it is in the place of another one before it. On the way
 // it counts how far it is aside of where that one goes: two that run into one another are one stroke through the middle, which is
 // no wider there. At the end of the way (isEnd) it counts how far they are apart.
@@ -1152,7 +1159,7 @@ const slotsOf = (state) => (state.slot = state.slot?.length >= state.gone.length
 // besideOf is whom each of some points has beside it, how much heat goes to them (most is what the finest place of the mesh has),
 // and where they are, with those that are held behind them.
 function besideOf(state, list, size, points) {
-  const { corners, head, next, rim } = state
+  const { corners, head, next, rim, owner, first, sides } = state
   const slot = slotsOf(state)
   const n = list.length
   list.forEach((i, l) => (slot[i] = l))
@@ -1165,21 +1172,20 @@ function besideOf(state, list, size, points) {
   let most = 0
   for (let l = 0; l < n; l++) {
     const i = list[l]
-    let long = 0
+    const o = i * 3
+    const open = rim[i]
     const from = near.length
-    const take = (j) => {
-      if (slot[j] < 0) slot[j] = n + held.push(j) - 1
-      near.push(slot[j] * 3)
-      long += square(points[i * 3] - points[j * 3], points[i * 3 + 1] - points[j * 3 + 1], points[i * 3 + 2] - points[j * 3 + 2])
-    }
+    let long = 0
     for (let c = head[i]; c >= 0; c = next[c]) {
-      const j = corners[state.after(c)]
-      if (!rim[i]) take(j)
-      else {
-        // The rim of an open body goes along itself.
-        if (rim[j] && state.edgeAt(j, i) < 0) take(j)
-        const b = corners[state.before(c)]
-        if (rim[b] && state.edgeAt(i, b) < 0) take(b)
+      const f = owner[c]
+      // Its neighbours are the next corner of each face, and where the body is open the one before it too: the rim goes along itself.
+      for (let turn = 0; turn < (open ? 2 : 1); turn++) {
+        const last = first[f] + sides[f] - 1
+        const j = corners[turn ? (c === first[f] ? last : c - 1) : c === last ? first[f] : c + 1]
+        if (open && !(rim[j] && (turn ? state.edgeAt(i, j) : state.edgeAt(j, i)) < 0)) continue
+        if (slot[j] < 0) slot[j] = n + held.push(j) - 1
+        near.push(slot[j] * 3)
+        long += square(points[o] - points[j * 3], points[o + 1] - points[j * 3 + 1], points[o + 2] - points[j * 3 + 2])
       }
     }
     start[l + 1] = near.length
@@ -1236,17 +1242,16 @@ function cooled({ start, near, heat, own, step, now, old, to }) {
 // where a bump was: the smoothing is a little narrower there, and no more.
 function melted(state, list, size, points) {
   const { start, beside, heat, most, places } = besideOf(state, list, size, points)
-  const out = places.slice(0, list.length * 3)
-  if (!(most > 0)) return out
-  const parts = roundsOf(most, Math.min(ROUNDS, Math.ceil(2 * Math.sqrt(most)) + 3))
-  for (let o = 0; o < out.length; o++) out[o] *= parts[0]
+  if (!(most > 0)) return places
+  const parts = roundsOf(most, Math.min(ROUNDS, Math.ceil(1.8 * Math.sqrt(most)) + 3))
   const share = heat.map((h) => h / most)
-  let [old, now, to] = [places.slice(), places, places.slice()]
-  for (let round = 1; round < parts.length; round++) {
-    spread({ start, near: beside, share, gain: round === 1 ? 1 : 2, now, old, to, out, part: parts[round] })
+  // The sum of all rounds, each with its part, is reckoned from the last one back, as Clenshaw does it.
+  let [old, now, to] = [1, 2, 3].map(() => new Float64Array(places.length))
+  for (let round = parts.length - 1; round >= 0; round--) {
+    spread({ start, near: beside, share, own: places, part: parts[round], gain: round ? 2 : 1, now, old, to })
     ;[old, now, to] = [now, to, old]
   }
-  return out
+  return now
 }
 
 // roundsOf is how much of each round goes into a surface that has cooled for so long: the numbers of Bessel, by Miller's way from the
@@ -1259,10 +1264,9 @@ function roundsOf(long, times) {
   return parts.subarray(0, times + 1).map((n, k) => (k ? n * 2 : n) / all)
 }
 
-// spread is one round of that: each point goes toward the middle of those beside it, twice as far as it would and back from where it
-// was a round before. Its points with four neighbours are written out as those of cooled.
-function spread({ start, near, share, gain, now, old, to, out, part }) {
-  const back = gain - 1
+// spread is one round of that: twice as far as each point would go toward the middle of those beside it, and back from where it was a
+// round before. Its points with four neighbours are written out as those of cooled.
+function spread({ start, near, share, own, part, gain, now, old, to }) {
   for (let l = 0; l < share.length; l++) {
     const from = start[l]
     const end = start[l + 1]
@@ -1285,14 +1289,13 @@ function spread({ start, near, share, gain, now, old, to, out, part }) {
         z += now[o + 2]
       }
     }
-    const s = share[l]
-    const k = end > from ? s / (end - from) : 0
+    const k = end > from ? (gain * share[l]) / (end - from) : 0
+    const stays = gain * (1 - share[l])
     const o = l * 3
-    to[o] = gain * (now[o] * (1 - s) + x * k) - back * old[o]
-    to[o + 1] = gain * (now[o + 1] * (1 - s) + y * k) - back * old[o + 1]
-    to[o + 2] = gain * (now[o + 2] * (1 - s) + z * k) - back * old[o + 2]
-    out[o] += part * to[o]
-    out[o + 1] += part * to[o + 1]
-    out[o + 2] += part * to[o + 2]
+    to[o] = own[o] * part + now[o] * stays + x * k - old[o]
+    to[o + 1] = own[o + 1] * part + now[o + 1] * stays + y * k - old[o + 1]
+    to[o + 2] = own[o + 2] * part + now[o + 2] * stays + z * k - old[o + 2]
   }
+  // Those that are held do not move.
+  for (let o = share.length * 3; o < own.length; o++) to[o] = own[o] * part + now[o] * gain - old[o]
 }

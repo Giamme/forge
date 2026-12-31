@@ -325,10 +325,11 @@ export class Surface {
     normals[i * 3 + 2] = z / size
   }
 
-  // turnAll does so for some points and all that have a face with them.
+  // turnAll does so for some points and all that have a face with them, and answers which those are.
   turnAll(list) {
     const { head, next, owner, first, sides, corners, stamp } = this
     const mark = ++this.now
+    const out = []
     for (const i of list) {
       for (let c = head[i]; c >= 0; c = next[c]) {
         const f = owner[c]
@@ -337,9 +338,11 @@ export class Surface {
           if (stamp[j] === mark) continue
           stamp[j] = mark
           this.turnAt(j)
+          out.push(j)
         }
       }
     }
+    return out
   }
 
   // edgeNear is how long the edges at a point are in the mean.

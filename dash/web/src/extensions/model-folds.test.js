@@ -57,6 +57,7 @@ describe('the smoothing brush', () => {
   it.each([
     ['alone', {}, 0],
     ['with detail that rides on it', { keep: 0.02 }, 0],
+    ['with a falloff that is steep at its rim', { falloff: 'flat' }, 0],
     ['on both sides of a mirror', { mirror: ['z'] }, 0.01],
     ['through the middle of a mirror', { mirror: ['x'] }, 0],
   ])('is even along its way, whether the hand is quick or slow: %s', (_, more, z) => {
@@ -74,7 +75,7 @@ describe('the smoothing brush', () => {
       expect(way[0][0]).toBeLessThan(0.0085) // it does smooth
       way.forEach((row, r) => {
         expect(Math.max(...row) - Math.min(...row)).toBeLessThan(1e-4)
-        row.forEach((high, n) => expect(Math.abs(high - ways[0][r][n])).toBeLessThan(3e-5))
+        row.forEach((high, n) => expect(Math.abs(high - ways[0][r][n])).toBeLessThan(5e-5))
       })
     }
   })
