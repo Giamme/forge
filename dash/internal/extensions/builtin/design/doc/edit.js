@@ -7,6 +7,7 @@ import { gridFor } from './grid.js'
 import { nameIn, rootOf } from './home.js'
 import { ownIds } from './ids.js'
 import { systemSheets } from './links.js'
+import { isLook } from './selector.js'
 import { clip } from './text.js'
 
 // ---- saying what an element is
@@ -34,6 +35,31 @@ export function labelled(page, node) {
 // isRoot says that an element is a component itself, on the page that it is changed on.
 export const isRoot = (page, node) => !!page.path && nameIn(page.path) !== null && rootOf(page)?.key === node.key
 
+// isDressed says of a page that utility classes dress it, as Tailwind makes them: there a class is no name for what wears it.
+const SURE = /[:[\]/]|^-?(p|m|gap|w|h|size|space|inset|text|bg|font|leading|rounded|z|top|left)[xytrbl]?-(\d|px$|full$|auto$|xs$|sm$|md$|lg$|\d?xl$|screen$)/
+const dressed = new WeakMap()
+function isDressed(page) {
+  if (!dressed.has(page)) {
+    const worn = [...walk(page.root)].filter((node) => node.type === 'element').map(classes).filter((list) => list.length)
+    const sure = worn.filter((list) => list.some((name) => SURE.test(name))).length
+    dressed.set(page, sure >= 5 && sure >= worn.length / 5)
+  }
+  return dressed.get(page)
+}
+const isWord = (name) => !isLook(name) && !/^(group|peer|container|prose|dark|contents|clearfix)$/.test(name)
+
+const ROLES = { banner: 'Header', contentinfo: 'Footer', navigation: 'Navigation', main: 'Main', complementary: 'Aside', search: 'Search', dialog: 'Dialog', alertdialog: 'Dialog', tablist: 'Tabs', tabpanel: 'Tab panel', menu: 'Menu', menubar: 'Menu', listbox: 'Choices', list: 'List', listitem: 'Item', table: 'Table', grid: 'Table', row: 'Row', toolbar: 'Toolbar', alert: 'Notice', status: 'Notice', progressbar: 'Progress', radiogroup: 'Choices', separator: 'Line', figure: 'Figure', region: 'Section', group: 'Group' }
+const FEW = 14 // elements of a thing that goes by the first words in it
+// callBy is what a thing on such a page is called: by its role, the heading over it, or the first words in it.
+function callBy(page, node) {
+  const role = ROLES[value(node, 'role')]
+  if (role) return role
+  const inner = [...walk(node)].filter((one) => one !== node && one.type === 'element' && !one.svg)
+  if (WORDS[node.tag] && !/^(section|article|aside|form|dialog|li|span|p)$/.test(node.tag)) return null
+  const heading = inner.find((one) => /^h[1-6]$/.test(one.tag)) ?? (inner.length < FEW ? inner.find((one) => isText(page.text, one) && /[\p{L}]{2}/u.test(texts(page.text, one))) : null)
+  return heading ? clip(texts(page.text, heading), 40) || null : null
+}
+
 // nameOf is what a layer is called: the name a person gave it, its component's, what it says, its class, or its tag.
 export function nameOf(page, node) {
   const own = value(node, 'data-name') ?? value(node, 'data-component') ?? (node.tag === 'svg' ? value(node, 'data-icon') : null) ?? (isRoot(page, node) ? nameIn(page.path) : null)
@@ -43,10 +69,11 @@ export function nameOf(page, node) {
     const words = field ? labelled(page, node) : texts(page.text, node)
     if (words) return clip(words, 40)
   }
+  const isBare = isDressed(page)
   // "box-2" is a class that somebody needed one for, and says no more than its kind does.
-  const first = classes(node).find((name) => name.replace(/-\d+$/, '') !== slug(kindOf(node)))
+  const first = classes(node).find((name) => name.replace(/-\d+$/, '') !== slug(kindOf(node)) && (!isBare || isWord(name)))
   const file = node.tag === 'img' && /([^/?#]+?)(\.\w+)?([?#].*)?$/.exec(value(node, 'src') ?? '')?.[1]
-  return first || value(node, 'aria-label') || value(node, 'alt') || file || value(node, 'placeholder') || value(node, 'id') || kindOf(node)
+  return first || value(node, 'aria-label') || value(node, 'alt') || file || value(node, 'placeholder') || value(node, 'id') || (isBare && callBy(page, node)) || kindOf(node)
 }
 
 // classFor is a name for a class of an element: what it is called, or for a box with nothing in it but copies of one component

@@ -23,6 +23,10 @@ export const classText = (name) => `.${name.replace(/^(-?)(\d)/, (_, dash, digit
 // isPlainName says that a class needs no escape: a name as a person gives one.
 export const isPlainName = (name) => /^-?[_a-zA-Z][\w-]*$/.test(name)
 
+// A class that says how something looks is no name for it, as utilities have it.
+export const isLook = (name) => /[:[\]/.]/.test(name) || LOOK.test(name)
+const LOOK = /^(-?[mp][xytrbl]?|text|font|bg|flex|grid|block|inline|hidden|static|relative|absolute|sticky|truncate|uppercase|italic|underline|rounded|border|shadow|ring|gap|items|justify|self|space|leading|tracking|min|max|size|w|h|z|top|left|right|bottom|inset|opacity|transition|duration|ease|cursor|select|overflow|object|col|row|order|grow|shrink|sr|is|has|pointer-events|no-underline|isolate|whitespace|outline|scroll|break|align|place|tabular-nums|antialiased|animate|appearance|resize|origin|scale|rotate|translate|skew|blur|brightness|backdrop|fill|stroke|divide|decoration|visible|invisible|float|aspect|columns|basis|peer|touch|snap|caret)(-|$)/
+
 // ---- the pieces of a selector
 
 // What passes, or is only drawn with an element: its states, and the parts that no tag stands for.

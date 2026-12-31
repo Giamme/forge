@@ -23,12 +23,14 @@ function ago(at) {
 }
 
 export class Boards {
-  // open(name) opens a board, and tab(name) does so in a tab of its own.
-  constructor(studio, el, { open, tab }) {
+  // open(name) opens a board, and tab(name) does so in a tab of its own. bring() asks for the screens of the project's app
+  // (from-app.js).
+  constructor(studio, el, { open, tab, bring = () => {} }) {
     this.studio = studio
     this.el = el
     this.go = open
     this.tab = tab
+    this.bring = bring
     this.find = ''
     this.shelf = new Shelf((name) => Board.peek(studio.own, name), () => studio.draw())
     this.gone = null // the board taken away last: {title, back}
@@ -51,14 +53,16 @@ export class Boards {
     // The tab of one board, while that is not there. As it was held here, it can be put back.
     if (studio.alone) return studio.alone.page(false, studio.lost ? html`<button type="button" class="fd-key" data-variant="primary" ?disabled=${readOnly} @click=${() => this.restore()}>Put it back</button>` : nothing)
     if (!boards) return nothing
-    const make = html`<button type="button" class="fd-key" data-variant="primary" ?disabled=${readOnly} @click=${() => this.ask()}><fd-icon name="plus" size="14"></fd-icon>New board</button>`
+    const make = (variant) => html`<button type="button" class="fd-key" data-variant=${variant ?? nothing} ?disabled=${readOnly} @click=${() => this.ask()}><fd-icon name="plus" size="14"></fd-icon>New board</button>`
+    // Of a project that has an app, its screens are where most people begin. What it has nobody can tell from here.
+    const bring = (variant) => html`<button type="button" class="fd-key" data-variant=${variant ?? nothing} ?disabled=${readOnly} @click=${() => this.bring()}><fd-icon name="app-window" size="14"></fd-icon>Bring in your app</button>`
     const start = html`<button type="button" class="fd-key" data-variant="ghost" ?disabled=${readOnly} @click=${() => this.start()}><fd-icon name="blocks" size="14"></fd-icon>Start a design system</button>`
     if (!boards.length && !this.gone && !studio.lost) {
       return html`<div class="first">
         <div class="drawing" aria-hidden="true"><i></i><i></i><i></i></div>
         <h1>Draw what ${project.name} should be</h1>
         <p>A board holds the screens of a flow side by side. Each is a plain HTML page in ${FOLDER}: your AI reads and changes it too, and git can keep it like your code.</p>
-        <div class="ways">${make}<button type="button" class="fd-key" ?disabled=${readOnly} @click=${() => studio.attempt(() => studio.bridge.chat.open({ chat: 'designer' }))}><fd-icon name="sparkles" size="14"></fd-icon>Talk it over with the Designer</button>${start}</div>
+        <div class="ways">${bring('primary')}${make(null)}<button type="button" class="fd-key" ?disabled=${readOnly} @click=${() => studio.attempt(() => studio.bridge.chat.open({ chat: 'designer' }))}><fd-icon name="sparkles" size="14"></fd-icon>Talk it over with the Designer</button>${start}</div>
       </div>`
     }
     const list = boards.filter((one) => `${one.title} ${one.about}`.toLowerCase().includes(this.find.toLowerCase()))
@@ -68,7 +72,8 @@ export class Boards {
         <span class="fd-spacer"></span>
         ${boards.some((one) => one.system) ? nothing : start}
         ${boards.length > 6 ? html`<fd-search placeholder="Find a board" @input=${({ detail }) => ((this.find = detail.value), this.draw())}></fd-search>` : nothing}
-        ${make}
+        ${bring(null)}
+        ${make('primary')}
       </header>
       ${this.gone ? html`<p class="gone">${this.gone.title} is deleted. <button type="button" class="fd-key" data-size="small" @click=${() => this.back()}>Put it back</button></p>` : nothing}
       ${studio.lost ? html`<p class="gone">The folder of ${studio.lost.board.title} is gone: it was deleted, or another branch is checked out. <button type="button" class="fd-key" data-size="small" ?disabled=${readOnly} @click=${() => this.restore()}>Put it back</button></p>` : nothing}

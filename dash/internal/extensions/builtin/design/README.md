@@ -118,6 +118,24 @@ attribute: `doc/guise.js` reads and writes that, `doc/variants.js` makes, rename
 place that says which variants there are, and what somebody wrote by hand is one too. `view/component.js` is the part of
 the right pane, `ai/variants.js` how an AI names them.
 
+**An app that runs** comes in through `doc/landing.js`: `bringNew` makes a board of a capture (`forge screens capture`, whose folder
+`doc/capture.js` reads through a given `read(path)`), `bringOn` one step on a board that is there. A capture has a page once for each width and scheme, with
+only the rules and elements that were in use there. `doc/blend.js` puts such views together: two lists of rules, or two trees, in the
+order that both have. `doc/joining.js` finds what a width has alone: what the rules hide there needs nothing, what a script of the app
+made gets `data-only` and a rule, and where that is more than a fifth of the page the width is a page of its own. `doc/bring.js` (`convert`) then takes
+the tokens out, and says which rules several pages can share (`shareOut`): none that would reach something on a page that did not know it, and
+none out of its turn with one that wins over it. Attributes that mean something in Design, such as shadcn's `data-slot`, are called
+`data-was-slot` in the markup and in the rules. New files are written before the step and go with it (`Draft.assets`), for the store has
+no room for whole pages. `ownTokens` in `doc/own.js` reads the tokens of the project's own files; where one of them says the same as the page by the same name,
+its description and its modes come along (`goBy`).
+
+`imported/` keeps each page as it came, with all of its CSS, and `about.json` what the captures were asked for. That is the base for
+`doc/resync.js`: `doc/pairing.js` finds which element is which in two versions of a page, `doc/remark.js` takes over what changed in the markup and
+`doc/restyle.js` what changed in the rules, wherever these stand by now. Both only write where the app says something else than the base does,
+and ask `decide` where the board does too. `doc/source.js` is what a frame says of its code. In `view/`, `captures.js` alone talks to
+the command and its folder and turns what goes wrong into words, `from-app.js` and `resync.js` are the two dialogs, `often.js` the
+list of what comes back often, and `source.js` the pane, the mark on a frame and the picture over it.
+
 **What a page's CSS says** is read in two places. `doc/selector.js` and the kit's `css.js` read a selector, with whatever is
 escaped in a name: while it is taken apart such a letter stands as one of no alphabet (`masked`), so that `.md\:w-1\/2` is one
 name. Never look for a class with `[\w-]+`: ask `classesIn`, and write one with `classText`. `doc/cascade.js` says which rule
