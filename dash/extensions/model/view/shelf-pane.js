@@ -97,8 +97,8 @@ export class ShelfPane {
 
   shot(entry) {
     const { stock } = this.studio
-    const src = { masks: () => this.shots.mask(stock.maskOf(entry)), tips: () => this.shots.tip(stock.partOf(entry)), stencils: () => this.shots.stencil(stock.partOf(entry)) }[entry.kind]?.()
-    return src ? html`<img class="shelf-shot" src=${src} width="44" height="44" alt="" draggable="false" />` : html`<i class="shelf-shot"><fd-icon name=${KINDS[entry.kind].icon} size="18"></fd-icon></i>`
+    const src = { masks: () => this.shots.mask(stock.maskOf(entry)), tips: () => (this.paints ? this.shots.tip(stock.partOf(entry)) : this.shots.stencil({ kind: 'picture', file: stock.pictureOf(entry), scale: 1 })), stencils: () => this.shots.stencil(stock.partOf(entry)) }[entry.kind]?.()
+    return src ? html`<img class="shelf-shot" src=${src} width="44" height="44" alt="" draggable="false" />` : html`<i class="shelf-shot"><fd-icon name=${(this.kinds ?? KINDS)[entry.kind].icon} size="18"></fd-icon></i>`
   }
 
   // menuOf is all that can be done with one.
