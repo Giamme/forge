@@ -19,28 +19,41 @@ const STATUS = [
   { value: 'outdated', title: 'Outdated' },
 ]
 
-// aboutParts are what is said of a component as a whole.
-export function aboutParts(studio, name, inspector) {
+// saidOf are the fields of what is said of a component as a whole, each where it is to stand: words(field) is one of about, use and
+// avoid, status with what to use instead, code the three of the code it stands for.
+export function saidOf(studio, name) {
   const { board, readOnly } = studio
   const now = contractOf(board, name)
   const say = (title, fields) => studio.attempt(() => studio.act(title, (draft) => setContract(draft, name, fields)))
-  const words = (field, label, hint, { rows = 2 } = {}) => html`<textarea class="note fd-words" rows=${rows} maxlength=${MOST[field]} aria-label=${label} placeholder=${hint} ?readonly=${readOnly} .value=${typing(now[field], `${name} ${field}`)} @change=${(event) => say(`Say of ${name}: ${lower(label)}`, { [field]: event.target.value.trim() || null })}></textarea>`
+  const words = (field, { rows = 2 } = {}) => html`<textarea class="note fd-words" rows=${rows} maxlength=${MOST[field]} aria-label=${WORDS[field][0]} placeholder=${WORDS[field][1]} ?readonly=${readOnly} .value=${typing(now[field], `${name} ${field}`)} @change=${(event) => say(`Say of ${name}: ${lower(WORDS[field][0])}`, { [field]: event.target.value.trim() || null })}></textarea>`
   const code = (field, label, hint) => html`<fd-field class="fd-wide" label=${label}><input spellcheck="false" maxlength=${MOST[field]} placeholder=${hint} ?readonly=${readOnly} .value=${typing(now.source[field] ?? '', `${name} source ${field}`)} @change=${(event) => say(`Say the code of ${name}`, { source: { [field]: event.target.value.trim() || null } })} /></fd-field>`
   const others = componentsOf(board).filter((one) => one.name !== name)
+  return {
+    now,
+    words,
+    status: html`<label><span>Status</span><fd-select label="Status" ?disabled=${readOnly} .options=${STATUS} .value=${live(now.status ?? '')} @change=${({ detail }) => say(detail.value ? `${name} is ${detail.value}` : `Say no status of ${name}`, { status: detail.value || null })}></fd-select></label>
+      ${now.status === 'outdated' ? html`<label><span>Instead</span><fd-select label="What to use instead" ?disabled=${readOnly} .options=${[{ value: '', title: 'Nothing said' }, ...others.map((one) => ({ value: one.name, title: one.name }))]} .value=${live(now.instead)} @change=${({ detail }) => say(`Say what to use instead of ${name}`, { instead: detail.value || null })}></fd-select></label>` : nothing}`,
+    code: html`<div class="fd-props">${code('file', 'File', 'src/ui/Button.tsx')}${code('export', 'Export', 'Button')}${code('import', 'Import', "import { Button } from '@/ui'")}</div>`,
+  }
+}
+const WORDS = {
+  about: ['What it is for', 'A line for who uses it, and for your AI'],
+  use: ['When to use it', 'Where it fits: the one thing to do on a page'],
+  avoid: ['When not to use it', 'Where another one fits better'],
+}
+
+// aboutParts are they in the pane, on the component's own page.
+export function aboutParts(studio, name, inspector) {
+  const { words, status, code } = saidOf(studio, name)
   return html`
-    ${inspector.part('What it is for', () => html`
-      ${words('about', 'What it is for', 'A line for who uses it, and for your AI')}
-      <div class="choose">
-        <label><span>Status</span><fd-select label="Status" ?disabled=${readOnly} .options=${STATUS} .value=${live(now.status ?? '')} @change=${({ detail }) => say(detail.value ? `${name} is ${detail.value}` : `Say no status of ${name}`, { status: detail.value || null })}></fd-select></label>
-        ${now.status === 'outdated' ? html`<label><span>Instead</span><fd-select label="What to use instead" ?disabled=${readOnly} .options=${[{ value: '', title: 'Nothing said' }, ...others.map((one) => ({ value: one.name, title: one.name }))]} .value=${live(now.instead)} @change=${({ detail }) => say(`Say what to use instead of ${name}`, { instead: detail.value || null })}></fd-select></label>` : nothing}
-      </div>`)}
-    ${inspector.part('When to use it', () => html`${words('use', 'When to use it', 'Where it fits: the one thing to do on a page')}${words('avoid', 'When not to use it', 'Where another one fits better')}`, { shut: 'use' })}
+    ${inspector.part('What it is for', () => html`${words('about')}<div class="choose">${status}</div>`)}
+    ${inspector.part('When to use it', () => html`${words('use')}${words('avoid')}`, { shut: 'use' })}
     ${inspector.part('What copies can set', () => properties(studio, name))}
-    ${inspector.part('Its code', () => html`<div class="fd-props">${code('file', 'File', 'src/ui/Button.tsx')}${code('export', 'Export', 'Button')}${code('import', 'Import', "import { Button } from '@/ui'")}</div>`, { shut: 'source' })}`
+    ${inspector.part('Its code', () => code, { shut: 'source' })}`
 }
 
 // properties lists what can be set of its copies, each to be called by another name, told about, and moved.
-function properties(studio, name) {
+export function properties(studio, name) {
   const { board, bridge, readOnly } = studio
   const list = propertiesOf(board, name)
   if (!list.length) return html`<p class="fd-caption">Nothing yet: words, icons and pictures in it can be set, and so can variants and slots.</p>`

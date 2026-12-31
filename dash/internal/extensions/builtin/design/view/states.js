@@ -4,7 +4,7 @@
 import * as css from '../doc/css.js'
 import { nameOf } from '../doc/edit.js'
 import { texts, value, walk } from '../doc/markup.js'
-import { FORM, stateOf } from '../doc/states.js'
+import { FORM, NOT, stateOf } from '../doc/states.js'
 import { addCss, envOf, selectorOf } from '../doc/style.js'
 import { clip } from '../doc/text.js'
 import { tokensFor } from '../doc/values.js'

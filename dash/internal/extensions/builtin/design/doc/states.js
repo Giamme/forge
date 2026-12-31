@@ -12,7 +12,7 @@ export const SAYS = { hover: 'under the pointer', focus: 'with the focus', activ
 
 const NAMES = { hover: 'hover', active: 'active', focus: 'focus', 'focus-visible': 'focus', disabled: 'disabled' }
 const PASSES = /:(hover|active|focus-visible|focus|disabled)(?![\w-])/g
-const NOT = /:not\((?:[^()]|\([^()]*\))*\)/g
+export const NOT = /:not\((?:[^()]|\([^()]*\))*\)/g
 const ONE_OF = /:(?:is|where)\(([^()]*)\)/g
 export const FORM = /^(button|input|select|textarea|fieldset)$/
 
