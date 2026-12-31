@@ -883,7 +883,9 @@ export function faired(state, list, size, times = SMOOTHEST) {
   const slot = (state.slot = state.slot?.length >= state.gone.length ? state.slot : new Int32Array(state.gone.length).fill(-1))
   const n = list.length
   list.forEach((i, l) => (slot[i] = l))
-  // Whom each has beside it: those that move by their place in the list, those that are held as -1 less their number.
+  // Whom each has beside it, by where its three numbers begin: those that move by their place in the list, and those that are
+  // held behind them.
+  const held = []
   const start = new Int32Array(n + 1)
   const near = []
   const heat = new Float64Array(n)
@@ -893,7 +895,8 @@ export function faired(state, list, size, times = SMOOTHEST) {
     let long = 0
     const from = near.length
     const take = (j) => {
-      near.push(slot[j] >= 0 ? slot[j] : -1 - j)
+      if (slot[j] < 0) slot[j] = n + held.push(j) - 1
+      near.push(slot[j] * 3)
       long += square(points[i * 3] - points[j * 3], points[i * 3 + 1] - points[j * 3 + 1], points[i * 3 + 2] - points[j * 3 + 2])
     }
     for (let c = head[i]; c >= 0; c = next[c]) {
@@ -911,13 +914,16 @@ export function faired(state, list, size, times = SMOOTHEST) {
     heat[l] = many ? (size * size * 2) / Math.max(long / many, 1e-30) : 0
     if (heat[l] > most) most = heat[l]
   }
-  for (const i of list) slot[i] = -1
-  let now = new Float64Array(n * 3)
-  let old = new Float64Array(n * 3)
-  list.forEach((i, l) => now.set(points.subarray(i * 3, i * 3 + 3), l * 3))
-  old.set(now)
+  let now = new Float64Array((n + held.length) * 3)
+  for (const some of [list, held]) {
+    for (const i of some) {
+      for (let k = 0; k < 3; k++) now[slot[i] * 3 + k] = points[i * 3 + k]
+      slot[i] = -1
+    }
+  }
+  let old = now.slice()
+  let to = now.slice()
   const own = now.slice()
-  let to = new Float64Array(n * 3)
   const reach = most / (1 + most)
   let step = 1
   const rounds = Math.min(times, Math.ceil(2.2 * Math.sqrt(most)) + 3)
@@ -925,27 +931,36 @@ export function faired(state, list, size, times = SMOOTHEST) {
   for (let round = 0; round < rounds; round++) {
     // Chebyshev's way: each round goes a little beyond where it would, so that a wide smoothing needs few of them.
     step = round === 0 ? 1 : round === 1 ? 1 / (1 - (reach * reach) / 2) : 1 / (1 - (reach * reach * step) / 4)
-    cooled({ start, near: beside, heat, own, points, step, now, old, to })
+    cooled({ start, near: beside, heat, own, step, now, old, to })
     ;[old, now, to] = [now, to, old]
   }
   return now
 }
 
-// cooled is one round of that: it has its own function so that a program has it at its quickest after the first few.
-function cooled({ start, near, heat, own, points, step, now, old, to }) {
+// cooled is one round of that. It has a function of its own, and the points with four neighbours, as nearly all have, are
+// written out: so a program has it at its quickest after the first few.
+function cooled({ start, near, heat, own, step, now, old, to }) {
   for (let l = 0; l < heat.length; l++) {
     const from = start[l]
     const end = start[l + 1]
     let x = 0
     let y = 0
     let z = 0
-    for (let e = from; e < end; e++) {
-      const j = near[e]
-      const of = j >= 0 ? now : points
-      const o = (j >= 0 ? j : -1 - j) * 3
-      x += of[o]
-      y += of[o + 1]
-      z += of[o + 2]
+    if (end - from === 4) {
+      const a = near[from]
+      const b = near[from + 1]
+      const c = near[from + 2]
+      const d = near[from + 3]
+      x = 0 + now[a] + now[b] + now[c] + now[d]
+      y = 0 + now[a + 1] + now[b + 1] + now[c + 1] + now[d + 1]
+      z = 0 + now[a + 2] + now[b + 2] + now[c + 2] + now[d + 2]
+    } else {
+      for (let e = from; e < end; e++) {
+        const o = near[e]
+        x += now[o]
+        y += now[o + 1]
+        z += now[o + 2]
+      }
     }
     const h = heat[l]
     const k = end > from ? h / (end - from) : 0

@@ -271,7 +271,8 @@ if (only !== 'tools') {
     return performance.now() - from
   }))
   await memory('with the brush in hand')
-  let strokes = 0
+  // One may be there of a tool.
+  let strokes = await page.evaluate(() => window.studio.doc.scene.objects[0].modifiers?.at(-1).strokes?.length ?? 0)
   for (const [brush, size, from, to] of [['clay', 40, [420, 330], [660, 420]], ['draw', 60, [430, 480], [640, 520]], ['smooth', 50, [430, 330], [650, 420]], ['crease', 30, [450, 260], [650, 300]]]) {
     const stroke = await brushed(brush, size, line(from, to, 50))
     told('a dab, in the middle', middle(stroke.dabs), `${brush}; the longest ${Math.max(...stroke.dabs).toFixed(0)} ms, ${stroke.dabs.length} of them; a picture each ${middle(stroke.pictures).toFixed(0)} ms`)
@@ -280,14 +281,19 @@ if (only !== 'tools') {
   }
   await memory('after four strokes')
   if (shots) await page.locator('#view').screenshot({ path: join(shots, 'by-hand.png') })
-  told('a stroke taken back', await page.evaluate(async () => {
+  const back = await page.evaluate(async (left) => {
     const { studio } = window
     const from = performance.now()
     await studio.back()
-    const isThere = () => studio.doc.scene.objects[0].modifiers.at(-1).strokes.length === 3 && !studio.builder.of(studio.doc.scene.objects[0], studio.doc.scene).waiting
+    const isThere = () => studio.doc.scene.objects[0].modifiers.at(-1).strokes.length === left && !studio.builder.of(studio.doc.scene.objects[0], studio.doc.scene).waiting
     while (!isThere()) await new Promise(requestAnimationFrame)
-    return performance.now() - from
-  }))
+    const seen = performance.now() - from
+    // The next brush can come down once the hand has that body too.
+    const { held } = studio.ways
+    while (held.key !== held.now().key) await new Promise(requestAnimationFrame)
+    return { seen, ready: performance.now() - from }
+  }, strokes - 1)
+  told('a stroke taken back', back.seen, `the next one can begin after ${back.ready.toFixed(0)} ms`)
   // What the view shows and what the file gives are one body.
   const same = await page.evaluate(async () => {
     const [{ bodyIn, saidOf }, { begin, bodyOf, stroke }] = await Promise.all([import('/ext/geo/build.js'), import('/ext/geo/brush.js')])

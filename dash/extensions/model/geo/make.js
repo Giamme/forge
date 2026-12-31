@@ -12,7 +12,7 @@ import { weighed } from '../rig/weigh.js'
 const MANY = 24 // bodies that are kept
 const LAST = 3 // steps of one object whose bodies are
 const LONG = 700 // ms that a step takes whose body is kept too, wherever it comes: what is done after it is soon done again
-const ROOM = 600_000_000 // bytes that they have at the most, all together
+const ROOM = 400_000_000 // bytes that they have at the most, all together
 
 // isHeavy says whether an object's body is made beside the page.
 export const isHeavy = (object) => Boolean(object.forms || object.skin || object.modifiers?.some(({ kind }) => CHANGES[kind].heavy))
