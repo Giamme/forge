@@ -443,6 +443,67 @@ async function byHand({ page, step, fail, picture, at, read, frame, studio, view
   else step(`by hand: ${name} is added, moved with the keys, turned and sized by its handles, made of brass, grouped with a sphere of another colour, named, and it bobs; undo takes all ${back} steps back, to the byte, and brings them again`)
 }
 
+// onOneBody works on one thing in the three ways that are for that: on its mesh, with a brush, with paint. Each time the
+// hand lets go there is one change more in the file, and undo takes all of them back, to the byte.
+async function onOneBody({ page, step, fail, picture, read, frame, studio, view, keys, drag, corner }) {
+  const file = 'models/buoy/scene.json'
+  const before = read(file)
+  await studio(() => window.model.studio.open('models/buoy'))
+  await studio(() => window.model.studio.pick(['Body']))
+  await view.focus()
+  const body = () => JSON.parse(read(file)).objects.find((one) => one.name === 'Body')
+  const settled = (fits) => until(() => fits(body()) && body(), 20)
+  // ready is once a hand can work on what the body is made of now.
+  const ready = (way) => frame.waitForFunction((way) => { const { ways, builder } = window.model.studio; return ways.way === way && !builder.waiting.size && ways.held?.ready(true) }, way, { polling: 50, timeout: 20_000 })
+  const middle = async () => {
+    const [x, y] = await corner()
+    const [u, v] = await studio(() => {
+      const { stage } = window.model
+      const { left, top } = document.querySelector('#view').getBoundingClientRect()
+      const [a, b] = stage.spot(stage.world.middleOf('Body'))
+      return [left + a, top + b]
+    })
+    return [x + u, y + v]
+  }
+  await keys('Tab')
+  await ready('mesh')
+  await drawn(frame)
+  const [x, y] = await middle()
+  await page.mouse.click(x, y)
+  const picked = await until(() => studio(() => window.model.studio.ways.hand.picked.size === 1))
+  await picture('model-mesh')
+  await keys('KeyE', 'Period', 'Digit0', 'Digit5', 'Enter')
+  const pulled = await settled((one) => one.modifiers?.at(-1).kind === 'extrude')
+  if (!picked || pulled?.modifiers[0].by !== 0.05) fail(`a face pulled out by hand: ${JSON.stringify({ picked: !!picked, modifiers: body().modifiers })}`)
+  // Its mesh is too coarse for a brush: one key makes it finer.
+  await keys('KeyC')
+  await ready('sculpt')
+  await keys('Shift+KeyR')
+  const finer = await settled((one) => one.modifiers?.at(-1).kind === 'remesh')
+  await ready('sculpt')
+  await drag([x - 40, y - 10], [80, 30], 16)
+  const brushed = await settled((one) => one.modifiers?.at(-1).kind === 'sculpt')
+  await ready('sculpt')
+  await drawn(frame)
+  await picture('model-sculpt')
+  const strokes = brushed?.modifiers.at(-1).strokes
+  if (!finer || strokes?.length !== 1 || !strokes[0].path) fail(`a stroke of a brush: ${JSON.stringify(body().modifiers)}`)
+  await keys('KeyP')
+  await ready('paint')
+  await drag([x - 40, y + 20], [80, -20], 16)
+  const painted = await settled((one) => one.paint?.layers.length === 1)
+  await until(() => studio(() => !window.model.studio.ways.hand.coats.length), 20) // the texture has it
+  await drawn(frame)
+  await picture('model-paint')
+  if (painted?.paint.layers[0].kind !== 'stroke') fail(`a stroke of paint: ${JSON.stringify(body().paint)}`)
+  await keys('Escape')
+  const out = await studio(() => window.model.studio.ways.way)
+  await keys('Control+KeyZ', 'Control+KeyZ', 'Control+KeyZ', 'Control+KeyZ')
+  const back = await until(() => read(file) === before, 20)
+  if (out !== 'objects' || !back) fail(`after four steps back: ${out}, ${read(file)}`)
+  else step('one body is worked on by hand: a face pulled out, a brush, paint, each one step that can be read and taken back')
+}
+
 // fromWords has an AI build a lamp that nods: the person says it in one sentence on the wall, the app's chat has their AI
 // (the stand-in claude, which calls the tools as the real one does) make it, and others open the .glb of it.
 async function fromWords({ page, step, fail, shots, picture, harnessDir, at, read, frame, studio, wall, view, keys }) {
@@ -870,7 +931,10 @@ async function looks({ page, step, fail, app, frame, studio, view, keys, axe }) 
     'a model': [crane, () => (window.model.studio.showClip(null), window.model.studio.pick([]))],
     'an object of it': [() => window.model.studio.pick(['Jib'])],
     'its movement': [() => window.model.studio.showClip('turn')],
-    'the materials': [() => ((window.model.studio.pane = 'materials'), window.model.studio.draw())],
+    'its mesh': [() => (window.model.studio.pick(['Tower']), window.model.studio.ways.go('mesh'))],
+    'a brush on it': [() => window.model.studio.ways.go('sculpt')],
+    'paint on it': [() => window.model.studio.ways.go('paint')],
+    'the materials': [() => window.model.studio.ways.go('objects'), () => ((window.model.studio.pane = 'materials'), window.model.studio.draw())],
     'what can be added': [() => ((window.model.studio.pane = 'objects'), window.model.studio.draw()), 'Shift+KeyA'],
     'the help': ['Escape', '?'],
     'a model that does not read': ['Escape', () => window.model.studio.open('models/broken')],
@@ -1065,7 +1129,7 @@ async function inTabs({ page, step, fail, picture, at, goTo, keys, bin, env, dir
   else step('several models are open at once, each in a tab with its name: beside each other, after a reload, and closed and had again')
 }
 
-const PARTS = { byKeys, byHand, fromWords, fromTerminal, thatMoves, fromOutside, aFile, thatDoesNotRead, besideThePage, inPieces, looks, inTheApp, inTabs }
+const PARTS = { byKeys, byHand, onOneBody, fromWords, fromTerminal, thatMoves, fromOutside, aFile, thatDoesNotRead, besideThePage, inPieces, looks, inTheApp, inTabs }
 
 // ---- at the end of the pass, when the app was started anew
 
@@ -1103,11 +1167,14 @@ export async function modelLocked({ page, step, fail, bin, env, projectDir }) {
   await frame.locator('#view').focus()
   for (const keys of ['ControlOrMeta+KeyA', 'Delete', 'KeyG', 'KeyX', 'Digit1', 'Enter', 'Shift+KeyA']) await page.keyboard.press(keys)
   const left = await frame.evaluate(() => ({ picked: window.model.studio.picked.length, adds: document.querySelector('fd-popover.add').opened, fields: document.querySelectorAll('#right :is(input, textarea):not([readonly], [disabled])').length }))
+  await frame.evaluate(() => window.model.studio.pick(['Tower']))
+  for (const keys of ['KeyC', 'KeyP']) await page.keyboard.press(keys)
+  const way = await frame.evaluate(() => window.model.studio.ways.way)
   const call = caller({ bin, env, projectDir: dir, extension: 'model' })
   const read = await call('read', { model: 'crane' })
   const wrote = await call('change', { model: 'crane', objects: [{ name: 'Tower', material: 'steel' }], look: false })
   const same = readFileSync(file, 'utf8') === was
-  if (begins || !left.picked || left.adds || left.fields || read.code !== 0 || !read.text.includes('Tower') || wrote.code === 0 || !same) {
-    fail(`Model, to look only: ${JSON.stringify({ begins, ...left, same })}; read ${read.code} ${read.text.slice(0, 200)}; wrote ${wrote.code} ${wrote.text.slice(0, 200)}`)
+  if (begins || !left.picked || left.adds || left.fields || way !== 'objects' || read.code !== 0 || !read.text.includes('Tower') || wrote.code === 0 || !same) {
+    fail(`Model, to look only: ${JSON.stringify({ begins, ...left, way, same })}; read ${read.code} ${read.text.slice(0, 200)}; wrote ${wrote.code} ${wrote.text.slice(0, 200)}`)
   } else step(`started to look only, the models are there to see, and neither a hand nor an AI changes one (${wrote.text.trim().split('\n').pop()})`)
 }
