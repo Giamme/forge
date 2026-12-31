@@ -249,6 +249,29 @@ describe('what an AI shows of a texture', () => {
   })
 })
 
+describe('a texture that takes its time', () => {
+  it('is told of in the view until a small one is there, and not where it comes at once', async () => {
+    const { studio, stage, rest } = await textured([FILL])
+    const said = () => (stage.over.draw(), stage.over.el.querySelector('.making')?.textContent ?? null)
+    await rest()
+    let done
+    studio.coats.make = () => new Promise((_, wrong) => (done = () => wrong(new Error('it went wrong'))))
+    vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] })
+    try {
+      await studio.edit('Rust', (scene) => ({ ...scene, materials: { steel: { ...scene.materials.steel, layers: [RUST, { ...FILL, opacity: 0.5 }] } } }))
+      stage.bring()
+      expect(said()).toBeNull()
+      vi.advanceTimersByTime(800)
+      expect(said()).toBe('Making the texture of 2 objects…')
+      studio.coats.waiting.clear()
+      expect(said()).toBeNull()
+    } finally {
+      vi.useRealTimers()
+      done?.()
+    }
+  })
+})
+
 describe('what is taken off the shelf', () => {
   const find = (stock, kind, name) => stock.list(kind).find((one) => one.name === name)
 

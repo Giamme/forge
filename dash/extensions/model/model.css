@@ -643,6 +643,18 @@
   color: var(--fd-muted);
   font: inherit;
 }
+.making {
+  position: absolute;
+  bottom: 12px;
+  left: 14px;
+  margin: 0;
+  padding: 3px 8px;
+  border-radius: var(--fd-radius-small);
+  background: var(--fd-module);
+  color: var(--fd-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
 .compass {
   position: absolute;
   top: calc(var(--tray, 0px) + 6px);

@@ -2,7 +2,7 @@
 // that says how the eye stands, and what a hand is just doing in numbers. It is drawn with each picture.
 import { html, nothing, render, repeat, svg } from '../~kit/html.js'
 import { filled } from '../doc/fields.js'
-import { CAMERA, LIGHT, find, kindOf } from '../doc/scene.js'
+import { CAMERA, LIGHT, find, kindOf, walk } from '../doc/scene.js'
 import { RAD, add, dot, moved, mul } from '../geo/vec.js'
 import { AXES, around, pivotOf, sidesOf } from './gesture.js'
 import { signOf } from './signs.js'
@@ -10,6 +10,7 @@ import { newSize } from './spot.js'
 import { VIEWS, seenFrom } from './eye.js'
 
 const LONG = 86 // px of a handle
+const SOON = 700 // ms after which the view says that a texture is on its way
 const RING = 78
 const line = (points) => `M${points.map((p) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('L')}`
 const SIDES = [
@@ -37,6 +38,17 @@ export function spread(list, room = 26) {
   return list
 }
 
+// lateIn are the names of the objects that do not show their texture yet, not even a small one of it.
+function lateIn(scene, coats) {
+  if (!coats?.waiting.size || !scene) return []
+  const names = []
+  walk(scene, (object) => {
+    const plan = coats.plans.get(object)?.plan
+    if (plan && coats.waiting.has(plan.key) && !coats.known.has(plan.small) && !coats.pads.has(object.name)) names.push(object.name)
+  })
+  return names
+}
+
 export class Over {
   constructor(stage, studio) {
     this.stage = stage
@@ -52,9 +64,27 @@ export class Over {
     const { gesture, playing } = studio
     render(
       html`<svg class="lines" aria-hidden="true">${this.lights()}${playing ? nothing : this.handles()}${gesture ? this.guide(gesture) : nothing}${this.box()}${this.lands ? this.ring() : nothing}${studio.ways?.over() ?? nothing}</svg>
-        ${playing ? nothing : this.signs()}${gesture?.told ? this.told(gesture) : nothing}${stage.through ? nothing : this.compass()}`,
+        ${playing ? nothing : this.signs()}${gesture?.told ? this.told(gesture) : nothing}${stage.through ? nothing : this.compass()}${this.making()}`,
       this.el,
     )
+  }
+
+  // making says whose texture is on its way, once that takes longer than a moment: until a small one is there, the body
+  // shows what it wore before.
+  making() {
+    const names = lateIn(this.stage.world.scene, this.studio.coats)
+    if (!names.length) {
+      clearTimeout(this.waits)
+      this.since = this.waits = null
+      return nothing
+    }
+    this.since ??= performance.now()
+    const left = this.since + SOON - performance.now()
+    if (left > 0) {
+      this.waits ??= setTimeout(() => ((this.waits = null), this.draw()), left)
+      return nothing
+    }
+    return html`<p class="making">Making the texture of ${names.length > 1 ? `${names.length} objects` : names[0]}…</p>`
   }
 
   // ---- handles
