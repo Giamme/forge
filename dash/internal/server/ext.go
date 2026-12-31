@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/Giamme/forge/dash/internal/extensions"
+	asked "github.com/Giamme/forge/dash/internal/scheme"
 )
 
 // The extensions' files (Contract 2 of the extensions plan):
@@ -131,7 +132,7 @@ func (s *Server) serveExtension(w http.ResponseWriter, r *http.Request, host str
 		}
 		if own {
 			data = withWatch(data, "/ext/"+id+"/"+key+"/", s.headWord(r))
-		} else if data = inScheme(data, scheme); kind == ".html" {
+		} else if data = asked.In(data, scheme); kind == ".html" {
 			data = withLive(data)
 		}
 		http.ServeContent(w, r, "", info.ModTime(), bytes.NewReader(data))

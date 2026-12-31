@@ -6,20 +6,19 @@
 // words: ['wide']}, name the component's.
 import { slug } from './board.js'
 import { attr, classes, value } from './markup.js'
-import { classesIn, compounds } from './selector.js'
+import { classesIn, classText, compounds, holder, masked, unmasked } from './selector.js'
 
 // What a variant is said by: a data attribute that means nothing to the board, or what an element says of its state.
-const SAID = /^(data-(?!(?:component|locked|name|icon|design|n)$)[\w-]+|aria-(?:selected|pressed|current|checked|disabled|expanded|invalid|busy)|disabled|open|checked)$/
+const SAID = /^(data-(?!(?:component|locked|name|icon|design|n|motion(?:-\w+)?)$)[\w-]+|aria-(?:selected|pressed|current|checked|disabled|expanded|invalid|busy)|disabled|open|checked)$/
 export const isSaid = (attribute) => SAID.test(attribute)
 const ASKED = /\[\s*([\w-]+)\s*(?:=\s*(?:"([^"]*)"|'([^']*)'|([^\]\s]+)))?\s*[is]?\s*\]/g
 const GROUP = /:(is|where|not|has)\(([^()]*)\)/
-const HELD = /:where\(\.([\w-]+), \.\1 \*\)/ // how selector.js holds one to a component that names none of its classes
 
 // bare is a compound of a selector without what it says of others, or of one of several.
 function bare(compound) {
-  let text = compound
+  let text = masked(compound)
   while (GROUP.test(text)) text = text.replace(GROUP, (_, name, inner) => (/^(is|where)$/.test(name) && !inner.includes(',') ? inner : ''))
-  return text
+  return unmasked(text)
 }
 
 // asks is the guise that one selector asks of a component, which it names by a class of its outer element or as
@@ -31,7 +30,7 @@ export function asks(part, { name, node }) {
     const said = [...compound.matchAll(ASKED)].map(([, attribute, a, b, c]) => [attribute, a ?? b ?? c ?? null])
     const worn = classesIn(compound)
     // A tag alone, button[data-kind="quiet"], means the component where it is that one's.
-    const isIt = names.includes(HELD.exec(whole)?.[1]) && /^[\w-]+/.exec(compound)?.[0].toLowerCase() === node.tag
+    const isIt = names.includes(holder(whole)) && /^[\w-]+/.exec(compound)?.[0].toLowerCase() === node.tag
     if (!isIt && !worn.some((one) => names.includes(one)) && !said.some(([attribute, to]) => attribute === 'data-component' && to === name)) continue
     // An attribute that is only there is said by an empty word, and one of aria by true.
     const full = ([attribute, to]) => [attribute, to ?? (attribute.startsWith('aria-') ? 'true' : '')]
@@ -47,7 +46,7 @@ export const isPlain = (guise) => !guise || !each(guise).length
 export const sameGuise = (a, b) => JSON.stringify(each(a).sort()) === JSON.stringify(each(b).sort())
 
 // asked is what a selector says to ask for a guise.
-export const asked = (guise) => each(guise).map(([attribute, to]) => (attribute === null ? `.${to}` : to === '' ? `[${attribute}]` : `[${attribute}="${to}"]`)).join('')
+export const asked = (guise) => each(guise).map(([attribute, to]) => (attribute === null ? classText(to) : to === '' ? `[${attribute}]` : `[${attribute}="${to}"]`)).join('')
 
 // guiseIn is what an element says of some variants, props and words of variants.js.
 export const guiseIn = (node, { props, words }) => ({

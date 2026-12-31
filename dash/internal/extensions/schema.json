@@ -133,7 +133,7 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "read": { "description": "Kinds it reads.", "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["svg", "png", "jpg", "jpeg", "webp", "gif", "avif", "ico", "glb", "gltf", "bin", "obj", "mtl", "mp3", "ogg", "wav", "m4a", "vtt", "srt", "mp4", "webm", "csv", "pdf", "woff2", "woff", "ttf", "otf", "md", "txt"] } },
+            "read": { "description": "Kinds it reads. The stylesheets, css, scss, sass and less, and tokens, which are the token files by their names (*.tokens, *.tokens.json, tokens.json, theme.json, *.resolver.json, tailwind.config.*), are what a program is built from: files.read gives their text, they have no address, and one that git ignores is refused.", "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["svg", "png", "jpg", "jpeg", "webp", "gif", "avif", "ico", "glb", "gltf", "bin", "obj", "mtl", "mp3", "ogg", "wav", "m4a", "vtt", "srt", "mp4", "webm", "csv", "pdf", "woff2", "woff", "ttf", "otf", "md", "txt", "css", "scss", "sass", "less", "tokens"] } },
             "write": { "description": "Kinds it reads and changes. An .svg it writes brings no script.", "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["svg", "png", "jpg", "jpeg", "webp", "gif", "avif", "ico", "glb", "gltf", "obj", "mp3", "ogg", "wav", "m4a", "vtt", "srt", "mp4", "webm", "csv", "pdf", "woff2", "woff", "ttf", "otf"] } }
           }
         }
@@ -235,7 +235,7 @@
           "title": { "type": "string", "minLength": 1, "maxLength": 40 },
           "about": { "description": "What it is good at, in a sentence.", "type": "string", "maxLength": 200 },
           "file": { "description": "Its instructions, a Markdown file.", "type": "string", "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\\.md$", "maxLength": 200 },
-          "skills": { "description": "Skill folders of the extension.", "type": "array", "maxItems": 8, "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$", "maxLength": 200 } }
+          "skills": { "description": "Skill folders of the extension.", "type": "array", "maxItems": 12, "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$", "maxLength": 200 } }
         }
       }
     },

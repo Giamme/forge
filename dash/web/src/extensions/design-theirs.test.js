@@ -149,6 +149,30 @@ describe('a board that an AI makes', () => {
     expect(studio.board).toBe(made)
     expect(line().querySelector('.fd-key')).toBeNull()
   })
+  it('is told of until they go there, also after what was done to the open one since', async () => {
+    const key = () => line().querySelector('.fd-key')?.textContent
+    await makes()
+    vi.advanceTimersByTime(60_000)
+    expect(key()).toBe('Open it')
+    await done()
+    expect(key()).toBe('Show it')
+    vi.advanceTimersByTime(9000)
+    expect([line().querySelector('span').textContent, key()]).toEqual(['Designer New board: Settings', 'Open it'])
+    studio.board = made // by the list of boards
+    expect(line().textContent.trim()).toBe('')
+    studio.board = shop
+    expect(line().textContent.trim()).toBe('')
+  })
+  it('is told of no more once they close the line, or are in another project', async () => {
+    await makes()
+    line().querySelector('[aria-label="Close"]').click()
+    await done()
+    vi.advanceTimersByTime(9000)
+    expect(line().textContent.trim()).toBe('')
+    await makes()
+    studio.project = { id: 'p2' }
+    expect(line().textContent.trim()).toBe('')
+  })
 })
 
 describe('what an AI wants the person to see', () => {

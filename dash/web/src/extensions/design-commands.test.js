@@ -336,7 +336,7 @@ describe('the keys', () => {
     expect(JSON.stringify(on.studio.picked)).not.toBe(picked)
     on.pick(['a'])
     expect(press(on.studio, event('c', { ctrlKey: true }))).toBe(false)
-    expect(press(on.studio, event('q'))).toBe(false)
+    expect(press(on.studio, event('y'))).toBe(false)
     // With one thing picked there is nothing to space evenly, and the key is still not the app's.
     on.studio.pick(on.studio.picked.slice(0, 1))
     const steps = on.board.steps?.list.length

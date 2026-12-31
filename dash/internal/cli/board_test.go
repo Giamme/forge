@@ -22,7 +22,7 @@ func TestBoardCommands(t *testing.T) {
 
 	code, out, _ := runCLI("board", "schema")
 	var schema map[string]json.RawMessage
-	if code != 0 || json.Unmarshal([]byte(out), &schema) != nil || schema["board"] == nil || schema["comments"] == nil {
+	if code != 0 || json.Unmarshal([]byte(out), &schema) != nil || schema["board"] == nil || schema["comments"] == nil || schema["components"] == nil {
 		t.Fatalf("schema: %d %.200q", code, out)
 	}
 	code, out, _ = runCLI("board", "new", "Checkout", "--in", work, "--json")
@@ -61,11 +61,47 @@ func TestBoardCommands(t *testing.T) {
 	if code != launcher.ExitState || !strings.Contains(errOut, browser.ChromeVariable) {
 		t.Fatalf("shot with no browser: %d %s", code, errOut)
 	}
-	if code, _, _ := runCLI("board", "shot", made.Dir, "home", "--scale", "9"); code != launcher.ExitUsage {
-		t.Fatalf("--scale 9: %d", code)
+	if code, out, errOut := runCLI("board", "check", made.Dir, "--full"); code != launcher.ExitState || out != "" || !strings.Contains(errOut, browser.ChromeVariable) {
+		t.Fatalf("the full check with no browser: %d %s %s", code, out, errOut)
+	}
+	for _, wrong := range [][]string{{"shot", made.Dir, "home", "--scale", "9"}, {"shot", made.Dir, "home", "--scheme", "dim"}, {"shot", made.Dir, "home", "--mode", "compact"}, {"check", made.Dir, "--system-only"}} {
+		if code, _, _ := runCLI(append([]string{"board"}, wrong...)...); code != launcher.ExitUsage {
+			t.Fatalf("%v: %d", wrong, code)
+		}
 	}
 	if code, _, _ := runCLI("board", "shot", made.Dir); code != launcher.ExitUsage {
 		t.Fatalf("shot with no frame: %d", code)
+	}
+	// A warning is a pass, but where somebody wants none.
+	if err := os.WriteFile(home, []byte("<link rel=\"stylesheet\" href=\"../tokens.css\">\n<p>Hi</p>\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(made.Dir, "frames", "old.html"), []byte("<p>Old</p>\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, _ := runCLI("board", "check", made.Dir); code != 0 || !strings.Contains(out, "warning") {
+		t.Fatalf("a warning: %d %s", code, out)
+	}
+	if code, out, _ := runCLI("board", "check", made.Dir, "--strict"); code != ExitProblems || !strings.Contains(out, "--strict") {
+		t.Fatalf("a warning, strictly: %d %s", code, out)
+	}
+	// The design system of the project, which a board made after it uses.
+	system := filepath.Join(work, "design", "system")
+	code, out, _ = runCLI("board", "new", "--system", "--in", system, "--json")
+	if code != 0 || json.Unmarshal([]byte(out), &made) != nil || made.Dir != system {
+		t.Fatalf("new --system: %d %s", code, out)
+	}
+	if code, out, _ := runCLI("board", "check", system); code != 0 || !strings.Contains(out, `("Design system", 0 frame(s))`) || strings.Contains(out, "warning") {
+		t.Fatalf("check the system: %d %s", code, out)
+	}
+	if code, _, _ := runCLI("board", "new", "--system", "Two", "names"); code != launcher.ExitUsage {
+		t.Fatalf("new --system with two names: %d", code)
+	}
+	if code, _, _ := runCLI("board", "new", "Cart", "--in", filepath.Join(work, "design", "boards")); code != 0 {
+		t.Fatalf("new beside a system: %d", code)
+	}
+	if code, out, _ := runCLI("board", "check", filepath.Join(work, "design", "boards", "cart")); code != 0 || strings.Contains(out, "warning") {
+		t.Fatalf("check a board that uses it: %d %s", code, out)
 	}
 }
 

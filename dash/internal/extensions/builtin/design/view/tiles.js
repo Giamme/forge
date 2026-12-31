@@ -10,7 +10,9 @@ const widths = new Map() // a component's name -> its text, and how wide its pic
 // sized is how wide a component is drawn for its picture: as wide as where it stands on the board, and where it stands at
 // several sizes, the one that a tile (5 to 3) shows largest. A page may say more about it there than it says by itself, as
 // how a header fits on a phone, so the others are widths to try where it has no room.
-function sized(studio, { name, page, node }) {
+export function sized(studio, { name, page, node }) {
+  // Under another page the canvas may not be drawn yet: nobody waits for that here.
+  if (studio.covered && widths.get(name)?.text !== page.text) return { width: Math.min(WIDER[0], aloneIn(studio.board, node)), wider: WIDER }
   if (widths.get(name)?.text !== page.text) {
     const room = ({ width, height }) => Math.max(width / 5, height / 3)
     const [seen, ...more] = sizesOf(studio, name).sort((a, b) => room(a) - room(b)).map(({ width }) => width)
@@ -21,7 +23,7 @@ function sized(studio, { name, page, node }) {
 }
 
 // looks is a component as it looks.
-export const looks = (studio, one) => html`<design-view .what=${{ board: studio.board, file: one.file, ...sized(studio, one), height: 600, scheme: studio.scheme, key: one.node.key }}></design-view>`
+export const looks = (studio, one) => html`<design-view .what=${{ board: studio.board, file: one.file, ...sized(studio, one), height: 600, scheme: studio.scheme, modes: studio.modes, key: one.node.key }}></design-view>`
 
 export const drawn = (drawing) => html`<svg viewBox="0 0 24 24" .innerHTML=${drawing}></svg>`
 

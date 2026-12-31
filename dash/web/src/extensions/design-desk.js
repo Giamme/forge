@@ -12,18 +12,28 @@ export function drawsInJsdom() {
   document.adoptedStyleSheets = []
   Range.prototype.getBoundingClientRect ??= () => document.head.getBoundingClientRect()
   Range.prototype.getClientRects ??= () => []
+  HTMLCanvasElement.prototype.toDataURL = (type) => `data:${type};base64,` // it says no more than that it writes that kind
 }
 
 // deskOf answers {project, call, tools, use, text, steps, sent, page}: use calls a tool as an AI does, text reads a file of
 // the board shop, steps are the titles of what was done to it, sent is what the pages of Design were told, and page.open
-// says whether one of them is before the person.
-export function deskOf(files) {
-  const project = fakeBridge(files)
+// says whether one of them is before the person. page.says is what the person answers a question of the AI there (ai/asks.js), null
+// while no page is open, and page.asked are those questions.
+// With rooted the files are the project's, by their paths in it, and else those of the folder of the boards.
+export function deskOf(files, { rooted = false } = {}) {
+  const project = fakeBridge(files, { rooted })
   const sent = []
-  const call = { ...project.bridge, by: 'Claude Code', project: { get: async () => ({ id: 'p1', name: 'shop', root: '/shop' }) }, bus: { send: async (message) => void sent.push(message) }, ui: { open: vi.fn(async () => {}) } }
-  const page = { open: false }
+  const heard = []
+  const page = { open: false, says: null, asked: [] }
+  // The page of Design that is before the person, as far as a question goes.
+  const answers = ({ topic, data }) => {
+    const tell = (message) => heard.forEach((hear) => hear(message))
+    if (topic === 'design.ask' && page.says !== null) page.asked.push(data.question) && tell({ topic: 'design.heard', data: { id: data.id, page: 'one' } })
+    if (topic === 'design.go') tell({ topic: 'design.said', data: { id: data.id, yes: page.says } })
+  }
+  const call = { ...project.bridge, by: 'Claude Code', project: { get: async () => ({ id: 'p1', name: 'shop', root: '/shop' }) }, bus: { send: async (message) => (sent.push(message), queueMicrotask(() => answers(message))) }, ui: { open: vi.fn(async () => {}), startRun: vi.fn(async () => ({ status: 'offered' })) } }
   const shown = async (_call, data) => (sent.push({ topic: 'show', data }), page.open)
-  const tools = toolsOf(new Desk(document.body), { picture: async (blob) => ({ type: 'image', data: blob }), shown })
+  const tools = toolsOf(new Desk(document.body), { picture: async (blob) => ({ type: 'image', data: blob }), shown, bridge: { on: (_event, hear) => heard.push(hear) } })
   return {
     project,
     sent,
@@ -31,7 +41,7 @@ export function deskOf(files) {
     call,
     tools,
     use: (name, input = {}) => tools[name](input, call),
-    text: (path) => project.text(`shop/${path}`),
-    steps: async () => (await project.bridge.store.get({ key: 'steps:shop', scope: 'project' })).value.list.map((step) => `${step.by}: ${step.title}`),
+    text: (path) => project.text(`${rooted ? 'design/boards/' : ''}shop/${path}`),
+    steps: async () => ((await project.bridge.store.get({ key: 'steps:shop', scope: 'project' })).value?.list ?? []).map((step) => `${step.by}: ${step.title}`),
   }
 }

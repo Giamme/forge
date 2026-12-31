@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { copyBoard, dropBoard, looksOf, newBoard } from '../../../internal/extensions/builtin/design/doc/begin.js'
+import { copyBoard, dropBoard, looksOf, newBoard, sheets } from '../../../internal/extensions/builtin/design/doc/begin.js'
 import { Board, boardsOf } from '../../../internal/extensions/builtin/design/doc/board.js'
+import { newSystem } from '../../../internal/extensions/builtin/design/doc/system.js'
 import { goalOf } from '../../../internal/extensions/builtin/design/doc/goal.js'
 import { bytesIn } from '../../../internal/extensions/builtin/design/view/files.js'
 import { fakeBridge, serveFiles } from './fake-bridge.js'
@@ -83,4 +84,26 @@ it('says what a run is to build: the frames, their size, what leads where, and t
   expect(goal).toContain('For who drinks tea.')
   expect(goal).toMatch(/home[\s\S]*390 × 844/)
   expect(goal.length).toBeLessThanOrEqual(9000)
+})
+
+it('has a new board use the design system, once there is one', async () => {
+  project = fakeBridge({}, { rooted: true })
+  const say = (path) => project.text(`design/${path}`)
+  await begin('Before')
+  expect(JSON.parse(say('boards/before/board.json'))).not.toHaveProperty('system')
+  await newSystem(project.bridge, { title: 'Harbour', sheets: await sheets() })
+  expect(say('system/tokens.css')).toBe(say('boards/before/tokens.css'))
+
+  const board = await Board.open(project.bridge, await begin('Tea'))
+  expect([board.system, board.problem]).toEqual([true, ''])
+  expect([...say('boards/tea/frames/home.html').matchAll(/href="([^"]*)"/g)].map(([, href]) => href)).toEqual(['../../../system/tokens.css', '../../../system/components.css', '../tokens.css', '../components.css'])
+  expect(say('boards/tea/tokens.css')).not.toContain('--accent:')
+
+  // One that is to look like another board goes by that one, and one can do without.
+  const read = async (path) => new TextEncoder().encode(say(`boards/before/${path}`))
+  const like = await newBoard(project.bridge, { title: 'Like', ...(await looksOf(await Board.open(project.bridge, 'before'), read)) })
+  expect((await Board.open(project.bridge, like)).system).toBe(false)
+  const alone = await Board.open(project.bridge, await newBoard(project.bridge, { title: 'Alone', system: false }))
+  expect([alone.system, alone.text('tokens.css')]).toEqual([false, say('system/tokens.css')])
+  expect((await Board.open(project.bridge, await newBoard(project.bridge, { title: 'Next', ...(await looksOf(board, read)) }))).system).toBe(true)
 })

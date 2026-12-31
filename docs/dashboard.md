@@ -846,8 +846,9 @@ where it shows, and a switch that hides that one. **Problems** says what is wron
 allowed. An extension can make a panel a tab of every project page or run page, after the app's own:
 GitHub's pull requests and issues and CI's workflows are project tabs, and CI's runs a run tab.
 
-**Design** is such an app: a canvas for the project's screens, which you and your AI draw on together. A
-board is a folder of plain HTML and CSS in the project, so a run can build from it.
+**Design** is such an app: a canvas for the project's screens, which you and your AI draw on together. It
+can begin with the screens of your running app, and one design system holds for all of its boards. A board
+is a folder of plain HTML and CSS in the project, so a run can build from it.
 [Design and its boards](extensions.md#design-and-its-boards) has the rest.
 
 **GitHub** is one too: the project's pull requests, issues and milestones, with what waits for you first, your

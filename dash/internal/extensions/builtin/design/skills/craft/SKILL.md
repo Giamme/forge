@@ -1,6 +1,6 @@
 ---
 name: craft
-description: What makes a screen look designed and what makes it look generated. Hierarchy, type, spacing, colour, density, words and states, with numbers. Use before drawing a screen, when it looks off, or to review a design.
+description: What makes a screen look designed and what makes it look generated. Hierarchy, type, spacing, colour, density, words and states, with numbers. Use before drawing a screen, or when it looks off.
 ---
 
 # Craft
@@ -63,6 +63,6 @@ Leave these out, unless the product has them already:
 
 ## Look at it again
 
-When you `look`, ask in this order: Is the first thing you see the right one? Do the edges line up? Is a gap
+`look` at the frame, and `matrix` with `sizes` for the same one narrow and wide. Ask in this order: Is the first thing you see the right one? Do the edges line up? Is a gap
 odd? Is a word cut off, or a line of one word left over? Is something said twice? What can go? Then mend the
 worst one and look again.

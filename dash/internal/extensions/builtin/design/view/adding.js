@@ -5,15 +5,16 @@ import { ownOf } from '../doc/lean.js'
 import { elements, takes, value } from '../doc/markup.js'
 import { takePlace } from '../doc/place.js'
 import { addAt, FRAME, letGo, placeAt, put, write } from './gestures.js'
+import { holderOf, isFilledIn, slotAt } from './slots.js'
 import { keepSizes } from './stand.js'
 import { tops } from './studio.js'
 
 // spotOf is where a new frame stands: in the middle of what a person sees. Where others are in the way it says nothing,
 // and the frame goes beside them (addFrame).
-export function spotOf({ canvas, board }, { width, height }) {
+export function spotOf({ canvas, placed }, { width, height }) {
   const seen = canvas.stage.seen()
   const at = { x: Math.round(seen.x + (seen.width - width) / 2), y: Math.round(seen.y + (seen.height - height) / 2) }
-  const over = board.frames.some((frame) => frame.x < at.x + width && frame.x + frame.width > at.x && frame.y < at.y + height && frame.y + frame.height > at.y)
+  const over = placed.some((frame) => frame.x < at.x + width && frame.x + frame.width > at.x && frame.y < at.y + height && frame.y + frame.height > at.y)
   return over ? {} : at
 }
 
@@ -41,15 +42,19 @@ function middleOf(page) {
   return box && holds(page, box) && !isLocked(box) && value(box, 'data-component') === null ? box : page.body
 }
 
-// target is where a new thing goes: into the box that is picked when it holds others, after a thing that does
-// not, or at the end of what the frame's page holds.
+// target is where a new thing goes: into the box that is picked when it holds others, or the slot of a copy, after a thing that
+// does not, or at the end of what the frame's page holds.
 export function target(studio) {
   const { one, frames } = studio
-  const frame = one?.frame ?? frames[0] ?? (studio.board.frames.length === 1 ? studio.board.frames[0] : null)
+  const frame = one?.frame ?? frames[0] ?? (studio.placed.length === 1 ? studio.placed[0] : null)
   const page = frame && studio.board.page(frame.file)
   if (!page) return null
   const at = (parent, index) => ({ frame, file: frame.file, parent: parent.key, index })
   if (!one) return at(middleOf(page), Infinity)
+  // Onto a copy with slots it goes into one.
+  const copy = holderOf(one.node)
+  const slot = isFilledIn(one.node) ? one.node : copy && one.view?.page && slotAt(one.view, copy)?.node
+  if (slot) return { ...at(slot, Infinity), fills: true }
   if (holds(page, one.node)) return at(one.node, Infinity)
   return at(one.node.parent, elements(one.node.parent).indexOf(one.node) + 1)
 }

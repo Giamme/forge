@@ -8,6 +8,7 @@ import { isInCopy } from '../doc/home.js'
 import { bulk, isBare, laying, lined, looseIn, lying, partsOf, wayOf } from '../doc/laying.js'
 import { bare, keepLook, lookOf, moveIn, takenAlong } from '../doc/looks.js'
 import { elements, inside, isText, walk } from '../doc/markup.js'
+import { shownIn } from '../doc/modes.js'
 import { fitIn } from '../doc/room.js'
 import { setStyle } from '../doc/style.js'
 import { stepsOf } from '../doc/tokens.js'
@@ -200,10 +201,10 @@ const layOut = (studio, draft, item, way, { spaces, values }) => arrange(studio,
 const spares = []
 export function laidFor(studio, draft, frame, size) {
   if (isHome(frame) || size.width >= frame.width || studio.reachOf(frame.id)) return false
-  const { board, canvas, scheme } = studio
+  const { board, canvas } = studio
   const view = canvas.viewOf(frame.id, null)
   const narrow = (spares[0] ??= spareView())
-  narrow.draw(board, frame.file, { ...size, scheme })
+  narrow.draw(board, frame.file, { ...size, ...shownIn(frame, studio) })
   const isPast = (from, key) => from.box(key).x + from.box(key).width > from.width + 1
   const isOver = (from, [one, other]) => touch(from.box(one), from.box(other))
   const isLost = (node) => {

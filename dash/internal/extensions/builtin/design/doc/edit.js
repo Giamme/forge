@@ -2,10 +2,13 @@
 // (board.js). The canvas, the layers, the keys and the AI's tools all do it through here.
 import { Page, classes, cut, elements, find, insert, inside, isText, outer, parse, place, replace, setAttr, setInner, takes, texts, unwrap, value, walk, wrap } from './markup.js'
 import { inHtml, leads } from './addresses.js'
-import { slug, unique } from './board.js'
+import { isShared, SHARED, slug, unique } from './board.js'
 import { gridFor } from './grid.js'
 import { nameIn, rootOf } from './home.js'
 import { ownIds } from './ids.js'
+import { systemSheets } from './links.js'
+import { on, pageOf, pagesOf } from './leaves.js'
+import { isLook } from './selector.js'
 import { clip } from './text.js'
 
 // ---- saying what an element is
@@ -33,6 +36,31 @@ export function labelled(page, node) {
 // isRoot says that an element is a component itself, on the page that it is changed on.
 export const isRoot = (page, node) => !!page.path && nameIn(page.path) !== null && rootOf(page)?.key === node.key
 
+// isDressed says of a page that utility classes dress it, as Tailwind makes them: there a class is no name for what wears it.
+const SURE = /[:[\]/]|^-?(p|m|gap|w|h|size|space|inset|text|bg|font|leading|rounded|z|top|left)[xytrbl]?-(\d|px$|full$|auto$|xs$|sm$|md$|lg$|\d?xl$|screen$)/
+const dressed = new WeakMap()
+function isDressed(page) {
+  if (!dressed.has(page)) {
+    const worn = [...walk(page.root)].filter((node) => node.type === 'element').map(classes).filter((list) => list.length)
+    const sure = worn.filter((list) => list.some((name) => SURE.test(name))).length
+    dressed.set(page, sure >= 5 && sure >= worn.length / 5)
+  }
+  return dressed.get(page)
+}
+const isWord = (name) => !isLook(name) && !/^(group|peer|container|prose|dark|contents|clearfix)$/.test(name)
+
+const ROLES = { banner: 'Header', contentinfo: 'Footer', navigation: 'Navigation', main: 'Main', complementary: 'Aside', search: 'Search', dialog: 'Dialog', alertdialog: 'Dialog', tablist: 'Tabs', tabpanel: 'Tab panel', menu: 'Menu', menubar: 'Menu', listbox: 'Choices', list: 'List', listitem: 'Item', table: 'Table', grid: 'Table', row: 'Row', toolbar: 'Toolbar', alert: 'Notice', status: 'Notice', progressbar: 'Progress', radiogroup: 'Choices', separator: 'Line', figure: 'Figure', region: 'Section', group: 'Group' }
+const FEW = 14 // elements of a thing that goes by the first words in it
+// callBy is what a thing on such a page is called: by its role, the heading over it, or the first words in it.
+function callBy(page, node) {
+  const role = ROLES[value(node, 'role')]
+  if (role) return role
+  const inner = [...walk(node)].filter((one) => one !== node && one.type === 'element' && !one.svg)
+  if (WORDS[node.tag] && !/^(section|article|aside|form|dialog|li|span|p)$/.test(node.tag)) return null
+  const heading = inner.find((one) => /^h[1-6]$/.test(one.tag)) ?? (inner.length < FEW ? inner.find((one) => isText(page.text, one) && /[\p{L}]{2}/u.test(texts(page.text, one))) : null)
+  return heading ? clip(texts(page.text, heading), 40) || null : null
+}
+
 // nameOf is what a layer is called: the name a person gave it, its component's, what it says, its class, or its tag.
 export function nameOf(page, node) {
   const own = value(node, 'data-name') ?? value(node, 'data-component') ?? (node.tag === 'svg' ? value(node, 'data-icon') : null) ?? (isRoot(page, node) ? nameIn(page.path) : null)
@@ -42,10 +70,11 @@ export function nameOf(page, node) {
     const words = field ? labelled(page, node) : texts(page.text, node)
     if (words) return clip(words, 40)
   }
+  const isBare = isDressed(page)
   // "box-2" is a class that somebody needed one for, and says no more than its kind does.
-  const first = classes(node).find((name) => name.replace(/-\d+$/, '') !== slug(kindOf(node)))
+  const first = classes(node).find((name) => name.replace(/-\d+$/, '') !== slug(kindOf(node)) && (!isBare || isWord(name)))
   const file = node.tag === 'img' && /([^/?#]+?)(\.\w+)?([?#].*)?$/.exec(value(node, 'src') ?? '')?.[1]
-  return first || value(node, 'aria-label') || value(node, 'alt') || file || value(node, 'placeholder') || value(node, 'id') || kindOf(node)
+  return first || value(node, 'aria-label') || value(node, 'alt') || file || value(node, 'placeholder') || value(node, 'id') || (isBare && callBy(page, node)) || kindOf(node)
 }
 
 // classFor is a name for a class of an element: what it is called, or for a box with nothing in it but copies of one component
@@ -68,12 +97,16 @@ function tally(page) {
   if (counts) return counts
   counts = new Map()
   const add = (selector) => counts.set(selector, (counts.get(selector) ?? 0) + 1)
+  const before = new Map() // an element -> how many of each tag it has held so far: a list may have thousands of rows
   for (const node of walk(page.body)) {
     if (node.type !== 'element') continue
     add(node.tag)
     if (value(node, 'id')) add(`#${value(node, 'id')}`)
     const names = new Set(classes(node))
-    const at = names.size && node.parent ? like(node).indexOf(node) + 1 : 1
+    if (!before.has(node.parent)) before.set(node.parent, new Map())
+    const held = before.get(node.parent)
+    const at = (held.get(node.tag) ?? 0) + 1
+    held.set(node.tag, at)
     for (const name of names) {
       add(`.${name}`)
       add(`.${name}:nth-of-type(${at})`)
@@ -242,8 +275,9 @@ export const GAP = 120 // px between two frames
 export const ROW = 160 // px between two rows of them
 
 // spotFor is a free place for a frame of a size: right of a frame, or of them all; under says under the frame.
-export function spotFor(draft, size, beside = null, { under = false } = {}) {
-  const { frames } = draft.data
+// On a board of several pages it is one of the page that the other frame is on, or that is drawn on.
+export function spotFor(draft, size, beside = null, { under = false, page = draft.onto } = {}) {
+  const frames = on(draft, draft.data.frames, pageOf(draft, beside ?? { page }))
   if (!frames.length) return { x: 0, y: 0 }
   const row = beside ?? frames.reduce((a, b) => (b.y < a.y || (b.y === a.y && b.x > a.x) ? b : a))
   const spot = under ? { x: row.x, y: row.y + row.height + ROW } : { x: row.x + row.width + GAP, y: row.y }
@@ -267,13 +301,15 @@ ${links.map((path) => `    <link rel="stylesheet" href="../${path}" />\n`).join(
 </html>
 `
 
-// addFrame makes a frame, with a page of its own when no file is given, and answers its id.
-export function addFrame(draft, { title, width, height, x, y, file, html, note, guides, grid, index }) {
+// addFrame makes a frame, with a page of its own when no file is given, and answers its id. page is the page of the board that it
+// is on, the one that is drawn on where none is said.
+export function addFrame(draft, { title, width, height, x, y, file, html, note, guides, grid, index, page = draft.onto }) {
   const id = frameId(draft, title)
   const path = file ?? frameFile(draft, title)
-  if (!file || html !== undefined) draft.write(path, html ?? blank(title, ['tokens.css', 'components.css'].filter((p) => draft.text(p) !== null)))
-  const spot = x === undefined ? spotFor(draft, { width, height }) : { x, y }
-  draft.addFrame({ id, title, file: path, x: spot.x, y: spot.y, width, height, note, guides, grid }, index)
+  if (!file || html !== undefined) draft.write(path, html ?? blank(title, [...systemSheets(draft), ...['tokens.css', 'components.css'].filter((p) => draft.text(p) !== null)]))
+  const there = pageOf(draft, { page })
+  const spot = x === undefined ? spotFor(draft, { width, height }, null, { page: there }) : { x, y }
+  draft.addFrame({ id, title, file: path, x: spot.x, y: spot.y, width, height, note, guides, grid, page: there === pagesOf(draft)[0]?.id ? undefined : (there ?? undefined) }, index)
   return id
 }
 
@@ -288,7 +324,7 @@ export function copyFrame(draft, id, { same = false, file, ...more } = {}) {
   // At another width its guides would stand elsewhere on the page, and it has the columns that such a width has.
   const guides = size.width === frame.width ? frame.guides : undefined
   const grid = frame.grid && size.width !== frame.width ? gridFor(size) : frame.grid
-  return addFrame(draft, { ...size, ...(more.x === undefined ? spotFor(draft, size, frame) : { x: more.x, y: more.y }), title, guides, grid, index, ...(same || file ? { file: file ?? frame.file } : { html: draft.text(frame.file) ?? undefined }) })
+  return addFrame(draft, { ...size, ...(more.x === undefined ? spotFor(draft, size, frame) : { x: more.x, y: more.y }), title, guides, grid, index, page: pageOf(draft, frame), ...(same || file ? { file: file ?? frame.file } : { html: draft.text(frame.file) ?? undefined }) })
 }
 
 // copyFrames copies several frames: two that show one page at two sizes still do, and links between them lead from copy
@@ -318,7 +354,7 @@ export function setHeight(draft, id, height) {
   const frame = frames.find((f) => f.id === id)
   const [was, now] = [frame.y + frame.height, frame.y + height]
   draft.set(id, { height })
-  const under = frames.filter((f) => f !== frame && f.y >= was)
+  const under = on(draft, frames, pageOf(draft, frame)).filter((f) => f !== frame && f.y >= was)
   const near = Math.min(...under.filter((f) => f.x < frame.x + frame.width && f.x + f.width > frame.x).map((f) => f.y))
   if (now + ROW / 2 <= near || near === Infinity) return
   for (const f of under) draft.set(f.id, { y: f.y + now - was })
@@ -381,8 +417,13 @@ export function replaceWith(draft, file, key, html) {
   draft.edit(file, replace(page.text, page.node(key), clean(html)))
 }
 
-// addressOf is how one page of a board says where another one is.
+// addressOf is how one page of a board says where another one is. The design system, which other boards use too, says nothing of
+// what is this board's own.
 export function addressOf(from, to) {
+  if (isShared(from) && !isShared(to)) throw new Error(`The design system cannot use ${to}, which is this board’s own: bring that into the design system first`)
+  return wayTo(from, to)
+}
+function wayTo(from, to) {
   const a = from.split('/').slice(0, -1)
   const b = to.split('/')
   while (a.length && b.length > 1 && a[0] === b[0]) {
@@ -394,24 +435,27 @@ export function addressOf(from, to) {
 
 // isUsed says whether a page or a stylesheet of a board loads a file of it: a picture, a font.
 export function isUsed(board, path) {
-  const names = new Set([path, path.split('/').map(encodeURIComponent).join('/')])
   const loads = (text, name) => text.split(name).slice(0, -1).some((before) => !/[\w.%-]$/.test(before))
-  return [...board.texts].some(([file, text]) => /\.(html|css)$/.test(file) && [...names].some((name) => loads(text, name)))
+  return [...board.texts].some(([file, text]) => {
+    if (!/\.(html|css)$/.test(file) || (isShared(file) && !isShared(path))) return false
+    const names = isShared(file) ? [path.slice(SHARED.length)] : [path]
+    return names.flatMap((name) => [name, name.split('/').map(encodeURIComponent).join('/')]).some((name) => loads(text, name))
+  })
 }
 
-// within gives the path in the board that an address in one of its files leads to; null when it leads out.
+// within gives the path in the board that an address in one of its files leads to; null when it leads out. A file of the
+// project's design system has one too (SHARED of board.js).
 export function within(from, address) {
   const plain = address.trim()
   if (!plain || /^([a-z][a-z0-9+.-]*:|\/|#)/i.test(plain)) return null
   const parts = from.split('/').slice(0, -1)
   for (const part of plain.replace(/[?#].*$/, '').split('/')) {
-    if (part === '..') {
-      if (!parts.length) return null
-      parts.pop()
-    } else if (part && part !== '.') parts.push(part)
+    if (part === '..' && parts.length && parts.at(-1) !== '..') parts.pop()
+    else if (part && part !== '.') parts.push(part)
   }
   try {
-    return decodeURIComponent(parts.join('/'))
+    const path = decodeURIComponent(parts.join('/'))
+    return /(^|\/)\.\.(\/|$)/.test(isShared(path) ? path.slice(SHARED.length) : path) ? null : path
   } catch {
     return null
   }
