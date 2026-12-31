@@ -5,6 +5,7 @@ import { placeIn } from '../anim/clip.js'
 import { change, track } from '../doc/edit.js'
 import { filled } from '../doc/fields.js'
 import { baseOf } from '../doc/library.js'
+import { formOf } from '../doc/pair.js'
 import { FILE, JOIN, LIGHTS, REPEAT, SIDES, fieldsOf, find, kindOf } from '../doc/scene.js'
 import { JOINS } from '../geo/join.js'
 import { SHAPES } from '../geo/shapes.js'
@@ -165,7 +166,7 @@ export class AboutObject {
       ${made.error && !ofChange(made.error) ? html`<p class="wrong">${made.error.replace(`${name}: `, '')}</p>` : nothing}
       ${drawn ? html`${this.outline.view({ points: has[drawn], turned: drawn === 'profile', closed: drawn === 'path', disabled: readOnly, of: `${name} ${object.shape}`, set: (points, now) => this.set('Outline', { [drawn]: points }, now) })}${readOnly ? nothing : html`<p class="fd-caption">Drag a point. Press the line for a new one, Delete takes one away.</p>`}` : nothing}
       ${object.shape === 'tube' ? this.points(object, has) : nothing}
-      ${object.shape === 'mesh' ? html`<p class="fd-caption">${has.points.length} points, ${has.faces.length} faces</p>` : nothing}
+      ${object.shape === 'mesh' && has.points.length && !formOf(object) ? html`<p class="fd-caption">${has.points.length} points, ${has.faces.length} faces</p>` : nothing}
       ${said.map(line)}
       ${this.origin(object)}
       <details class="more"><summary>How finely it is drawn</summary>${['detail', 'flat'].filter((key) => fields[key]).map(line)}</details>

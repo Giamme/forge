@@ -3,6 +3,7 @@
 // the page (geo/worker.js), with the same sums as the tool `flow` has.
 import { pack } from '../geo/body.js'
 import { packedIn } from '../geo/build.js'
+import { rimOf } from './laying.js'
 import { oddIn } from './meshing.js'
 
 export class Goodness {
@@ -18,7 +19,7 @@ export class Goodness {
     const key = `${held.key}\n${beneath.key}\n${axes}`
     if (this.known?.key === key && this.known.of === of) return this.known
     const odd = oddIn(of)
-    const own = { key, of, faces: of.faces.length, quads: of.faces.filter((face) => face.length === 4).length, fewer: odd.filter(([, many]) => many < 4).length, more: odd.filter(([, many]) => many > 4).length, far: null }
+    const own = { key, of, faces: of.faces.length, quads: of.faces.filter((face) => face.length === 4).length, fewer: odd.filter(([, many]) => many < 4).length, more: odd.filter(([, many]) => many > 4).length, rims: rimOf(of).edges.length, far: null }
     this.known = own
     // What was laid just now is not made yet: it is looked at once it is.
     if (beneath.ground && !hand.ahead && of === held.body) this.measure(own, hand)

@@ -24,7 +24,7 @@ export const canStart = (studio) => studio.objects.length === 1 && holdsBodies(s
 // begun is a scene with a new light body over an object: { scene, name }. alike says that both its sides are to be the same.
 export function begun(scene, high, { alike = false, empty = false } = {}) {
   const made = withLight(scene, high, { flow: { faces: FACES, ...(alike ? { mirror: ['x'] } : {}) } })
-  const next = empty ? change(made.scene, made.name, { modifiers: null }) : made.scene
+  const next = empty ? change(made.scene, made.name, { modifiers: null, points: [], faces: [] }) : made.scene
   return { scene: seenAs(next, [{ object: find(next, made.name).object, of: [high] }], 'both'), name: made.name }
 }
 

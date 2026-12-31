@@ -56,8 +56,8 @@ export class AboutFlow {
     const line = (list, i, sign, title, says, wrong) => html`<li ?data-on=${pen.chosen?.list === list && pen.chosen.i === i}><button type="button" class="folder" aria-pressed=${pen.chosen?.list === list && pen.chosen.i === i} @click=${() => pen.choose(list, i)}><fd-icon name=${sign} size="15"></fd-icon><b>${title}</b><small>${says}</small></button>${wrong ? html`<fd-icon class="odd-line" name="triangle-alert" size="13" data-tip=${wrong} aria-label=${wrong}></fd-icon>` : nothing}<button type="button" class="fd-tool" aria-label=${`Take ${title.toLowerCase()} ${i + 1} away`} data-tip="Take it away" @click=${() => studio.attempt(() => pen.drop({ list, i }))}><fd-icon name="x" size="13"></fd-icon></button></li>`
     if (!lines.length && !dense.length) return html`<p class="fd-caption">No lines yet: its edges run along the form by themselves.</p>`
     return html`<ul class="flow-lines" aria-label="Its lines">
-      ${lines.map((one, i) => line('lines', i, SIGNS[kindOf(one)], `${i + 1} ${LINES[kindOf(one)]}`, lineSay(one), told?.length === lines.length && !told[i] && !madeOf(hand).waits ? 'No edge runs along it: it lies on another line, or there are too few faces for it' : null))}
-      ${dense.map((one, i) => line('dense', i, 'flow-dense', 'Smaller faces', `${one.times ?? 2} times as small, within ${short(one.radius)}`, null))}
+      ${lines.map((one, i) => line('lines', i, SIGNS[kindOf(one)], `${i + 1}. ${LINES[kindOf(one)]}`, lineSay(one), told?.length === lines.length && !told[i] && !madeOf(hand).waits ? 'No edge runs along it: it lies on another line, or there are too few faces for it' : null))}
+      ${dense.map((one, i) => line('dense', i, 'flow-dense', 'Smaller faces', `${one.times ?? 2} times, within ${short(one.radius)}`, null))}
     </ul>`
   }
 
@@ -68,15 +68,17 @@ export class AboutFlow {
     if (wrong) return html`<p class="wrong" role="alert">${wrong[0].toUpperCase() + wrong.slice(1)}. Take the last step back, or change it.</p>`
     const found = this.goodness.look(hand)
     if (!found) return nothing
-    const { faces, quads, fewer, more, far } = found
+    const { faces, quads, fewer, more, far, rims } = found
     const { odd } = hand.own
     const size = hand.beneath.stands()[0]?.size ?? 1
+    // What no face lies on yet is far from the mesh, however well the rest fits.
+    const isPart = far && rims && far.most > hand.beneath.long * 0.04
     const turn = () => (hand.ways.change({ odd: !odd }), hand.again())
     return html`<dl class="goodness" aria-label="How good it is" aria-busy=${waits}>
-      <div><dt>Four corners</dt><dd>${quads === faces ? html`<b>all</b> of ${count(faces, 'face')}` : html`<b>${((quads / faces) * 100).toFixed(quads / faces > 0.99 ? 1 : 0)} %</b> of ${count(faces, 'face')}`}</dd></div>
-      <div data-tip="A closed form needs some of them. They do well where it is flat and still, and badly where it bends"><dt>Not four edges</dt><dd>${fewer + more ? html`<b>${count(fewer + more, 'point')}</b><button type="button" class="fd-key" data-size="small" aria-pressed=${odd} @click=${turn}>${odd ? 'Hide them' : 'Show them'}</button>` : html`<b>no point</b>`}</dd></div>
+      <div><dt>Four corners</dt><dd>${quads === faces ? html`<span><b>all</b> of ${count(faces, 'face')}</span>` : html`<span><b>${((quads / faces) * 100).toFixed(quads / faces > 0.99 ? 1 : 0)} %</b> of ${count(faces, 'face')}</span>`}</dd></div>
+      <div data-tip="A closed form needs some of them. They do well where it is flat and still, and badly where it bends"><dt>Not four edges</dt><dd>${fewer + more ? html`<span><b>${count(fewer + more, 'point')}</b></span><button type="button" class="fd-key" data-size="small" aria-pressed=${odd} @click=${turn}>${odd ? 'Hide them' : 'Show them'}</button>` : html`<span><b>no point</b></span>`}</dd></div>
       ${odd && fewer + more ? html`<p class="fd-caption odd-says"><i style=${`background:${ODD.fewer}`}></i>${thousands(fewer)} with fewer than four <i style=${`background:${ODD.more}`}></i>${thousands(more)} with more</p>` : nothing}
-      <div data-tip="How far the surface of the sculpt lies from the mesh. What is finer than its faces goes into the bumps that are baked on it"><dt>Off the sculpt</dt><dd>${far ? html`<b>${short(far.mean * size)}</b>, ${short(far.most * size)} at most<button type="button" class="fd-tool" aria-label="Look where it is furthest" data-tip=${far.isOther ? 'Look where that is: on the side that the mirror makes, where the sculpt is another' : 'Look where that is'} @click=${() => this.shows(hand, far.at)}><fd-icon name="scan-search" size="14"></fd-icon></button>` : found.wrong ? found.wrong : html`<span class="quiet">being looked at…</span>`}</dd></div>
+      <div data-tip="How far the surface of the sculpt lies from the mesh. What is finer than its faces goes into the bumps that are baked on it"><dt>Off the sculpt</dt><dd>${isPart ? html`<span>not all covered yet</span><button type="button" class="fd-tool" aria-label="Look where the largest gap is" data-tip="Look where the largest gap is" @click=${() => this.shows(hand, far.at)}><fd-icon name="scan-search" size="14"></fd-icon></button>` : far ? html`<span><b>${short(far.mean * size)}</b>, ${short(far.most * size)} at most</span><button type="button" class="fd-tool" aria-label="Look where it is furthest" data-tip=${far.isOther ? 'Look where that is: on the side that the mirror makes, where the sculpt is another' : 'Look where that is'} @click=${() => this.shows(hand, far.at)}><fd-icon name="scan-search" size="14"></fd-icon></button>` : found.wrong ? found.wrong : html`<span class="quiet">being looked at…</span>`}</dd></div>
     </dl>`
   }
 

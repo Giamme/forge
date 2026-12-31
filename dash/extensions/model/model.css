@@ -1024,8 +1024,12 @@ textarea.words {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.about-flow .part {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
 .flow-lines {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   margin: 4px 0 8px;
   padding: 0;
@@ -1047,6 +1051,9 @@ textarea.words {
 .flow-lines .folder::before {
   display: none;
 }
+.flow-lines fd-icon {
+  align-self: center;
+}
 .flow-lines .odd-line {
   color: var(--fd-lamp-amber);
 }
@@ -1063,17 +1070,18 @@ textarea.words {
   min-height: 26px;
 }
 .goodness dt {
-  flex: 0 0 92px;
+  flex: 0 0 94px;
   color: var(--fd-ink-2);
 }
 .goodness dd {
   display: flex;
   flex: 1;
-  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
+  min-width: 0;
   margin: 0;
   color: var(--fd-ink);
+  white-space: nowrap;
 }
 .goodness dd > :is(.fd-key, .fd-tool) {
   margin-left: auto;

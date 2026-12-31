@@ -5,6 +5,7 @@ import { denseIn } from '../lay.js'
 import { LARGEST } from '../limits.js'
 
 const FEW = 3000 // faces of a light mesh when nothing is said
+const TWICE = 2 // times as short as elsewhere that edges are in a place with smaller faces, when nothing is said
 
 const LINE = {
   path: { kind: 'points', of: null, about: 'places on the surface that the line goes through, in a smooth curve' },
@@ -39,13 +40,13 @@ export const flow = {
     mirror: { kind: 'names', from: ['x', 'y', 'z'], of: null, about: 'makes the side where x (or y, z) is above 0, and has the other be that one in a mirror, to the last bit; there is a line in the middle then. Lines need to be said on one side only' },
     dense: {
       kind: 'list', of: null, most: 100, about: 'where the faces are smaller than elsewhere, as at a face or a hand',
-      item: { at: { kind: 'point', place: true, of: null, needed: true, about: 'the middle of the place' }, radius: { kind: 'length', of: null, needed: true, some: true, about: 'how far it goes' }, times: { kind: 'factor', of: 2, min: 1, max: 6, about: 'how many times as short their edges are' } },
+      item: { at: { kind: 'point', place: true, of: null, needed: true, about: 'the middle of the place' }, radius: { kind: 'length', of: null, needed: true, some: true, about: 'how far it goes' }, times: { kind: 'factor', of: TWICE, min: 1, max: 6, about: 'how many times as short their edges are' } },
     },
     lines: { kind: 'list', of: null, most: 200, about: 'lines on its surface that its edges run along, each one of path, ring, round, sharp', item: LINE, check: checked },
   },
   make: (of, { over, faces, edge, mirror, dense, lines }, { others = {} } = {}) => {
     const from = over ? denseIn(others[`${over} by itself`], over) : denseOf(of)
-    return flowed(from, { faces: faces ?? (edge ? null : FEW), edge, mirror: mirror ?? [], dense: dense ?? [], lines: lines ?? [] })
+    return flowed(from, { faces: faces ?? (edge ? null : FEW), edge, mirror: mirror ?? [], dense: (dense ?? []).map((one) => ({ ...one, times: one.times ?? TWICE })), lines: lines ?? [] })
   },
 } // prettier-ignore
 

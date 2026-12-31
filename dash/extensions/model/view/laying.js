@@ -193,6 +193,13 @@ export class Laying extends Pen {
     return { patch: lines.map(({ path }) => path), ...(along ? { along } : {}), ...(across ? { across } : {}) }
   }
 
+  // bandAt is the band round a limb that a press lays.
+  bandAt(hit) {
+    const ring = this.onMiddle(hit.at, this.pixel(hit) * 4)
+    const way = this.wayRound(ring)
+    return { ring, ...(way ? { way } : {}), width: this.wide }
+  }
+
   // ---- drawn
 
   work() {
@@ -241,7 +248,7 @@ export class Laying extends Pen {
     // The way that a ring goes round is looked for once the pointer rests.
     if (this.at && pen === 'ring') this.rests = setTimeout(() => {
       if (!this.at || this.drag || this.pen !== 'ring' || this.mesh.pen !== this) return
-      this.trial = this.tried({ ring: this.at.at, width: this.wide })
+      this.trial = this.tried(this.bandAt(this.at))
       this.fresh = true
       this.stage.wake()
     }, 40) // prettier-ignore
@@ -297,10 +304,11 @@ export class Laying extends Pen {
     if (lost || (drag.alt && drag.wandered)) return
     if (pen === 'quad' && !(drag.edge && drag.wandered)) return this.sets(drag)
     if (pen === 'patch') return this.sets(drag)
-    if (pen === 'ring' && !drag.wandered) return this.lays({ ring: this.onMiddle(drag.first.at, this.pixel(drag.hit) * 4), width: this.wide })
-    if (trial?.wrong) return this.says(trial.wrong)
+    if (pen === 'ring' && !drag.wandered) return this.lays(this.bandAt(drag.first))
+    if (trial?.wrong) return this.tells(trial.wrong)
     if (trial) return this.lays(trial.piece)
-    if (!drag.wandered) this.says({ strip: 'drag over the sculpt where the row of faces is to lie', round: 'press the middle of it and drag outward, as far as the band is to be' }[pen])
+    if (drag.wandered) return this.says({ quad: 'pull it further out', strip: 'that is shorter than a face is wide: drag further, or say a smaller width', round: 'that is too small for a band: drag further outward', ring: 'press a limb, or drag across it' }[pen])
+    return this.says({ strip: 'drag over the sculpt where the row of faces is to lie', round: 'press the middle of it and drag outward, as far as the band is to be' }[pen])
   }
 
   // sets puts one more corner where the pointer is, and lays the piece once there are four.
@@ -322,7 +330,7 @@ export class Laying extends Pen {
     if (!wrong && this.lays(piece)) return this.stop()
     corners.pop()
     this.sides.length = Math.max(0, corners.length - 1)
-    if (wrong) this.says(wrong)
+    if (wrong) this.tells(wrong)
     return this.again()
   }
 
@@ -354,6 +362,7 @@ export class Laying extends Pen {
   lays(piece) {
     const { mesh, beneath, studio } = this
     this.ways.told = null
+    mesh.marks(null)
     try {
       const said = { over: beneath.name, faces: this.both(this.said(piece)) }
       const next = layOf(this.of, said, beneath.others)
@@ -362,9 +371,16 @@ export class Laying extends Pen {
       this.again()
       return true
     } catch (error) {
-      this.says(error.message.replace(/^lay: /, ''))
+      this.tells(error.message)
       return false
     }
+  }
+
+  // tells says why a piece cannot lie there. Where that is stands in the view for a person, not as three numbers.
+  tells(message) {
+    const [, place] = message.match(/ at \[([^\]]+)\]/) ?? []
+    if (place) this.mesh.marks(place.split(',').map(Number))
+    this.says(message.replace(/^lay: /, '').replace(/piece \d+, \w+: /, '').replace(/ at \[[^\]]+\]/, ', where the dot is'))
   }
 
   // back takes the last corner back.

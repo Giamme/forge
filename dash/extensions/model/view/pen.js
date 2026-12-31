@@ -2,12 +2,14 @@
 // follow (flowing.js), the other lays faces on it one by one (laying.js). Each stands in for the hand of the mesh (meshing.js)
 // while its tools are out, and gets the pointer in its place. What it draws lies on the sculpt itself, wherever that or the
 // light body stands.
+import { longOf } from '../geo/flow.js'
 import { distance } from '../geo/vec.js'
 import { Group } from '../vendor/three.js'
 import { freed, linesOf, litOf } from './shown.js'
-import { onSide, sidesOf } from './tracing.js'
+import { isItself, onSide, partedAt, sidesOf } from './tracing.js'
 
 export const SLACK = 4 // px a press may wander and still be a click
+const WAYS = 12 // that are tried for a ring that is to be the same on both sides
 const LIFT = 0.006 // of the size of a sculpt: how deep in it a line on it is still seen
 export const INKS = { line: '#1673e6', dense: '#8e44d6', pointed: '#ffd9a0', picked: '#ff9d2e', trial: '#ffb224', under: '#ffffff', wrong: '#e0162b' }
 
@@ -63,6 +65,30 @@ export class Pen {
     let out = p
     for (const k of this.axes) if (Math.abs(out[k]) < near) out = this.beneath.ground.near(out.with(k, 0)).at.with(k, 0)
     return out
+  }
+
+  // wayRound is which way a ring looks that goes round the sculpt from a place, or null for the one in which it is shortest. One
+  // that goes through the middle is to be the same on both sides, as round a neck: it is the shortest of those then.
+  wayRound(at) {
+    const { ground, long } = this.beneath
+    for (const axis of this.axes) {
+      const signs = [1, 1, 1].with(axis, -1)
+      const free = ground.ring(at)
+      if (partedAt(free, axis).length < 2 || isItself(free.points, free.closed, signs, long * 0.002)) continue
+      const cutAt = (angle) => {
+        const way = [Math.cos(angle), Math.sin(angle)].toSpliced(axis, 0, 0).map((n) => Math.round(n * 1000) / 1000 || 0)
+        try {
+          const line = ground.ring(at, way)
+          return { way, angle, far: ground.isRound(line) ? longOf(line) : Infinity }
+        } catch {
+          return { way, angle, far: Infinity } // the surface looks that very way
+        }
+      }
+      let best = Array.from({ length: WAYS }, (_, k) => cutAt((k * Math.PI) / WAYS)).reduce((a, b) => (b.far < a.far * 0.999 ? b : a))
+      for (let wide = Math.PI / WAYS / 2; wide > 0.01; wide /= 2) for (const one of [cutAt(best.angle - wide), cutAt(best.angle + wide)]) if (one.far < best.far * 0.999) best = one
+      if (best.far < Infinity) return best.way
+    }
+    return null
   }
 
   others(points) {

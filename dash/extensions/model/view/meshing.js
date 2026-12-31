@@ -4,7 +4,7 @@
 import { nothing, svg } from '../~kit/html.js'
 import { change } from '../doc/edit.js'
 import { find } from '../doc/scene.js'
-import { areaVector, triangles } from '../geo/body.js'
+import { areaVector, body as noBody, triangles } from '../geo/body.js'
 import { CHANGES } from '../geo/change.js'
 import { netOf, ringOf } from '../geo/net.js'
 import { add, aimed, cross, dot, moved, mul, normalMatrix, rounded, sub, unit } from '../geo/vec.js'
@@ -171,10 +171,11 @@ export class Meshing {
   // renew takes the body as it is now, with what is picked of it from then on.
   renew() {
     const { held } = this
-    if (!held.state || !held.body || held.key === this.key) return
+    const none = this.pen && this.nothing()
+    if (none ? none === this.key : !held.state || !held.body || held.key === this.key) return
     const was = this.of
-    this.of = held.body
-    this.key = held.key
+    this.of = none ? noBody() : held.body
+    this.key = none ?? held.key
     const alike = was && was.faces.length === this.of.faces.length && was.points.length === this.of.points.length
     if (this.after === 'new') {
       const made = idsOf(this.of, 'faces', { tag: 'new' })
@@ -188,6 +189,12 @@ export class Meshing {
     this.stale = true
     this.pen?.renewed()
     this.studio.draw('panes')
+  }
+
+  // nothing is the key of a body in which nothing is laid yet; null of any other. held.js has no numbers of such a one.
+  nothing() {
+    const { made, key } = this.held.now()
+    return key && !made.waiting && !made.error && !made.mesh.index.length ? key : null
   }
 
   // goesAhead is told what comes of a change that is written down already: it is worked on while that is made.
@@ -204,8 +211,8 @@ export class Meshing {
   // settled goes back to what is there, where the change was taken back before it was made.
   settled() {
     const { held } = this
-    if (!this.ahead || !held.body || this.studio.doc.scene === this.ahead || held.now().key !== this.key) return
-    Object.assign(this, { of: held.body, ahead: null, stale: true })
+    if (!this.ahead || this.studio.doc.scene === this.ahead || held.now().key !== this.key) return
+    Object.assign(this, { of: this.nothing() ? noBody() : held.body, ahead: null, stale: true })
     this.pen?.renewed()
   }
 
@@ -220,8 +227,8 @@ export class Meshing {
     }
     if (this.seen !== this.near) Object.assign(this, { seen: this.near, stale: true })
     if (this.stale) this.paint()
-    this.group.visible = Boolean(this.of) && !this.studio.doc.over
     const { copy } = this
+    this.group.visible = Boolean(this.of) && !this.studio.doc.over && (!this.sculpt || Boolean(copy) || !this.of.faces.length)
     if (copy) this.group.matrix.fromArray(copy.matrix)
     this.group.updateMatrixWorld(true)
   }
@@ -248,6 +255,11 @@ export class Meshing {
     if (kind === 'edges') groups.push({ list: lines([...picked]), colour: INKS.picked, wide: 3.5 })
     if (kind === 'faces' && picked.size < FINE) groups.push({ list: lines([...turnedInto(of, 'faces', 'edges', picked)]), colour: INKS.picked, wide: 2 })
     if (groups.some(({ list }) => list.length)) this.group.add(linesOf(groups, { fades: true, near }))
+    // While faces are laid one sees what is covered.
+    if (this.part === 'lay' && of.faces.length) {
+      const places = of.faces.flatMap((face) => triangles(of.points, face).map((i) => face[i])).flatMap(place)
+      this.group.add(litOf(places, new Array(places.length / 3).fill(0.2), INKS.under, near))
+    }
     if (this.own.odd && !moving) {
       const marks = oddIn(of)
       const dots = (test, colour) => ({ list: Float32Array.from(marks.filter(([, many]) => test(many)).flatMap(([i]) => [...place(i), ...place(i)])), colour, wide: 11 })

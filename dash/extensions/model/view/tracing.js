@@ -63,9 +63,10 @@ export const axesOf = (mirror) => [mirror ?? []].flat().map((axis) => AXES.index
 export const sidesOf = (axes) => axes.reduce((all, k) => [...all, ...all.map((one) => one.with(k, -one[k]))], [[1, 1, 1]]).slice(1)
 export const onSide = (p, signs) => p.map((n, k) => n * signs[k] || 0)
 
-// halved is a drawn line of which both sides of a middle are meant to be the same. One that crosses it there and back, as round a
-// mouth, is one half of it then, from the middle to the middle: what is drawn is never quite the same on both sides.
-export function halved(points, closed, axis, near) {
+const longOf = (points) => points.reduce((sum, p, i) => sum + (i ? distance(p, points[i - 1]) : 0), 0)
+
+// partedAt cuts a line where it goes through a middle: [{ points, closed }], the line itself where it does not.
+export function partedAt({ points, closed = false }, axis) {
   const list = closed ? [...points, points[0]] : points
   const pieces = [[]]
   list.forEach((p, i) => {
@@ -77,15 +78,30 @@ export function halved(points, closed, axis, near) {
     }
     pieces.at(-1).push(p)
   })
-  if (pieces.length < 2) return { points, closed }
+  if (pieces.length < 2) return [{ points, closed }]
   // One that is closed begins within a piece, which its end goes on with.
   if (closed) pieces[0].unshift(...pieces.pop().slice(0, -1))
-  const long = (piece) => piece.reduce((sum, p, i) => sum + (i ? distance(p, piece[i - 1]) : 0), 0)
-  const [first] = pieces.toSorted((a, b) => long(b) - long(a))
-  const other = pieces.filter((piece) => piece !== first && long(piece) > near).flat()
+  return pieces.map((piece) => ({ points: piece, closed: false }))
+}
+
+// halved is a drawn line of which both sides of a middle are meant to be the same. One that crosses it there and back, as round a
+// mouth, is one half of it then, from the middle to the middle: what is drawn is never quite the same on both sides.
+export function halved(points, closed, axis, near) {
+  const pieces = partedAt({ points, closed }, axis).map((piece) => piece.points)
+  if (pieces.length < 2) return { points, closed }
+  const [first] = pieces.toSorted((a, b) => longOf(b) - longOf(a))
+  const other = pieces.filter((piece) => piece !== first && longOf(piece) > near).flat()
   const isBoth = other.every((p) => besideLine(p.with(axis, -p[axis]), first).far < near * 3)
   return isBoth ? { points: first, closed: false } : { points, closed }
 }
+
+// asMade are the pieces of a line on the side that a mirror makes itself, as the change `flow` has them: a path that lies on the
+// other side is one of this side too, while of a ring only that part counts which lies here.
+export const asMade = (lines, axes, isPath) => axes.reduce((all, axis) => all.flatMap((line) => partedAt(line, axis)).flatMap((line) => {
+  const isHere = line.points.reduce((sum, p) => sum + p[axis], 0) >= 0
+  if (!isHere && !isPath) return []
+  return isHere ? [line] : [{ ...line, points: line.points.map((p) => p.with(axis, -p[axis])) }]
+}), lines) // prettier-ignore
 
 // isItself says whether a line is its own on the other side of a middle, as a ring round a neck.
 export const isItself = (points, closed, signs, near) => points.every((p) => besideLine(onSide(p, signs), points, closed).far < near)

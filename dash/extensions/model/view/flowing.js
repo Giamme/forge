@@ -14,7 +14,7 @@ import { Group } from '../vendor/three.js'
 import { circleOn, sculptOf } from './beneath.js'
 import { INKS, Pen } from './pen.js'
 import { tidied } from './sculpting.js'
-import { asPlace, besideLine, evened, fewOf, halved, onSide, sidesOf } from './tracing.js'
+import { asMade, asPlace, besideLine, evened, fewOf, halved, onSide, sidesOf } from './tracing.js'
 
 export const FACES = 3000 // of a light mesh when nobody says it
 const NEAR = 9 // px that a line or a dot of it is taken from
@@ -95,12 +95,14 @@ export class Flowing extends Pen {
     return (chosen && this.change?.[chosen.list]?.[chosen.i]) ?? null
   }
 
-  // lyingOf is how a line lies on the sculpt: [{ points, closed }], empty where it cannot be drawn there.
+  // lyingOf is how a line lies on the sculpt: [{ points, closed }], empty where it cannot be drawn there. With a mirror it is what
+  // lies on the side that is made.
   lyingOf(list, one) {
-    const key = `${this.beneath.key?.length} ${list} ${JSON.stringify(one)}`
+    if (this.lain !== this.beneath.key) Object.assign(this, { lain: this.beneath.key, known: new Map() })
+    const key = `${this.axes} ${list} ${JSON.stringify(one)}`
     if (!this.known.has(key)) {
       if (this.known.size > 400) this.known.clear()
-      this.known.set(key, this.lay(list, one))
+      this.known.set(key, asMade(this.lay(list, one), this.axes, Boolean(one.path)))
     }
     return this.known.get(key)
   }
@@ -239,9 +241,16 @@ export class Flowing extends Pen {
 
   ringed() {
     if (!this.at || this.drag || this.pen !== 'ring' || this.mesh.pen !== this) return
-    this.guess = { ring: this.at.at }
+    this.guess = this.ringAt(this.at)
     this.fresh = true
     this.stage.wake()
+  }
+
+  // ringAt is the ring that a press makes: { ring, way }, without a way where the shortest is right.
+  ringAt(hit) {
+    const { at } = this.home(this.onMiddle(hit.at, this.pixel(hit) * 4))
+    const way = this.wayRound(at)
+    return { ring: asPlace(at, this.edge), ...(way ? { way } : {}) }
   }
 
   // ---- the pointer
@@ -302,7 +311,7 @@ export class Flowing extends Pen {
     const p = this.onMiddle(onSide(hit.at, chosen.signs), id === 'radius' ? 0 : this.pixel(hit) * NEAR)
     const next = typeof id === 'number' ? { ...one, path: one.path.with(id, asPlace(p, this.edge)) } : id === 'radius' ? { ...one, radius: tidied(Math.max(distance(p, this.beneath.ground.near(one.round ?? one.at).at), this.pixel(hit) * 3)) } : { ...one, [id]: asPlace(p, this.edge) }
     // A ring that finds its way itself keeps the one it has while it is moved, and looks for the best once it is let go.
-    this.trial = { list: chosen.list, i: chosen.i, one: id === 'ring' && !one.way ? { ...next, way: (drag.way ??= planeOf(this.lyingOf('lines', one)[0])) } : next, said: next }
+    this.trial = { list: chosen.list, i: chosen.i, one: id === 'ring' && !one.way ? { ...next, way: (drag.way ??= planeOf(this.lyingOf('lines', one)[0])) } : next, said: next, isLoose: id === 'ring' && !one.way }
     if (this.trial.one !== this.shownAs) this.stale = true
     this.shownAs = this.trial.one
   }
@@ -364,8 +373,9 @@ export class Flowing extends Pen {
     }
     if (this.pen === 'ring') {
       return this.studio.attempt(() => {
-        const { one, signs } = this.atHome({ ring: this.onMiddle(first.at, this.pixel(hit) * 4) })
-        this.adds('lines', one, signs)
+        const one = this.ringAt(hit)
+        if (!this.lyingOf('lines', one).length) throw new Error('no ring goes all the way round there: press a place on a limb, or draw a line')
+        this.adds('lines', one, this.home(first.at).signs)
       })
     }
     this.chosen = null
@@ -430,8 +440,10 @@ export class Flowing extends Pen {
   }
 
   // changes puts what a hand changed in the place of what was there.
-  changes({ list, i, one, said: own = one }) {
-    this.write(`Change ${this.called({ list, i })}`, { [list]: this.change[list].with(i, own) })
+  changes({ list, i, one, said: own = one, isLoose = false }) {
+    const way = isLoose ? this.wayRound(own.ring) : null
+    if (way) return this.changes({ list, i, one: { ...own, way } })
+    return this.write(`Change ${this.called({ list, i })}`, { [list]: this.change[list].with(i, own) })
   }
 
   // sets changes some fields of the line that is picked.
@@ -481,7 +493,8 @@ export class Flowing extends Pen {
     if (this.drag?.wandered && pen === 'line' && !this.drag.knob) return 'Let go where it ends. Where it began, it closes; at the middle, it goes on in the mirror.'
     if (chosen?.held && one) {
       const how = one.path ? 'Drag one of its dots, or the line itself, to change it.' : one.ring ? 'Drag its dot to move it.' : 'Drag its middle to move it, or its rim for its size.'
-      return `${chosen.list === 'dense' ? 'A place with smaller faces' : `${LINES[kindOf(one)]} ${chosen.i + 1}`} is picked. ${how} Delete takes it away.`
+      const what = chosen.list === 'dense' ? 'A place with smaller faces is' : one.round ? `The rings of number ${chosen.i + 1} are` : `${LINES[kindOf(one)]} ${chosen.i + 1} is`
+      return `${what} picked. ${how} Delete takes it away.`
     }
     const first = {
       line: 'Drag over the sculpt where edges are to run: along a brow, round the lips, down a back.',
