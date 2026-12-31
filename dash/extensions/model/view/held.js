@@ -9,7 +9,7 @@ import { begin, cancel } from '../geo/brush.js'
 import { bodyIn, saidOf } from '../geo/build.js'
 import { step } from '../geo/change.js'
 import { isAspect } from '../paint/coats.js'
-import { STILL, add, aimed, determinant, distance, inverse, matrixOf, moved, mul, product, unit } from '../geo/vec.js'
+import { STILL, add, aimed, boxOf, boxSize, determinant, distance, inverse, matrixOf, moved, mul, product, unit } from '../geo/vec.js'
 import { SHEETS } from './flat.js'
 import { around } from './gesture.js'
 import { Live } from './live.js'
@@ -44,6 +44,13 @@ export class Held {
   // object is the body's object as the model has it.
   get object() {
     return find(this.studio.doc.scene, this.name)?.object ?? null
+  }
+
+  // long is how long the body is from corner to corner, in its own metres.
+  get long() {
+    const { mesh } = this.raw ?? this.now().made
+    if (this.measured?.mesh !== mesh) this.measured = { mesh, long: Math.hypot(...boxSize(boxOf(mesh.positions))) || 1 }
+    return this.measured.long
   }
 
   // now is what the builder says of it: { made, key }. The key is null while nobody can say it.

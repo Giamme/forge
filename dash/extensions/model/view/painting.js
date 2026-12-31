@@ -12,11 +12,14 @@ import { Color, DataTexture, FloatType, Mesh, MeshPhysicalMaterial, NearestFilte
 import { Pads } from './pads.js'
 import { digitsFor, shortly, tidied } from './sculpting.js'
 
-export const USUAL = { tool: 'brush', color: '#c7382c', roughness: null, metalness: null, height: null, opacity: 1, strength: 1, soft: 0.4, size: 36, mirror: [], scope: 'side', file: null, text: '', sides: 'both', pane: 'materials', tip: null, stencil: null, from: null }
+export const USUAL = { tool: 'brush', color: '#c7382c', roughness: null, metalness: null, height: null, opacity: 1, strength: 1, soft: 0.4, size: 36, mirror: [], scope: 'side', file: null, text: '', sides: 'both', pane: 'materials', tip: null, stencil: null, from: null, width: {} }
 export const TOOLS = { brush: 'Brush', erase: 'Eraser', smudge: 'Smudge', blur: 'Blur', sharpen: 'Sharpen', clone: 'Clone', fill: 'Fill', decal: 'Picture', text: 'Words' }
 export const SCOPES = { all: 'All of it', side: 'A whole side', part: 'What hangs together', face: 'One face', picked: 'What is picked in Mesh' }
 // What goes along a line: paint, the eraser, and what works on all that lies beneath it, each a layer of its own kind.
 export const WORKS = { smudge: 'Smudge', blur: 'Blur', sharpen: 'Sharpen', clone: 'Clone' }
+// cross marks a place of the view, with a dark border so that it shows on everything.
+const cross = (spot) => (spot ? [' halo', ''].map((kind) => svg`<path class=${`ring${kind}`} d=${`M${spot[0] - 7} ${spot[1]}h14M${spot[0]} ${spot[1] - 7}v14`}/>`) : nothing)
+const SPREADS = { blur: 0.012, sharpen: 0.005 } // of the length of the body: how far these two look around
 export const DRAWS = ['brush', 'erase', ...Object.keys(WORKS)]
 export const GOES_THROUGH = ['brush', 'fill', 'text'] // what a stencil is for
 
@@ -24,7 +27,7 @@ const APART = 0.25 // of its radius: how far the places of a stroke lie from one
 const THIN = 0.04 // of its radius: how far off the line a place may be that is left out of the file
 const LONG = 256 // places of a stroke that the coat over the mesh can show
 
-const LOOK = ['color', 'roughness', 'metalness', 'height', 'opacity', 'stencil', 'from', 'only']
+const LOOK = ['color', 'roughness', 'metalness', 'height', 'opacity', 'stencil', 'from', 'width', 'only']
 // lookOf is what a layer says of how it looks: only what is not as usual.
 export const lookOf = (own) => ({ color: own.color, ...Object.fromEntries(['roughness', 'metalness', 'height'].filter((key) => own[key] !== null).map((key) => [key, own[key]])), ...(own.opacity === 1 ? {} : { opacity: own.opacity }), ...(own.stencil ? { stencil: own.stencil } : {}) })
 // through is the same for what is no stroke: there a stencil is a mask by its pattern.
@@ -74,13 +77,17 @@ export class Painting {
   get look() {
     const { own, kind } = this
     if (kind === 'strokes') return lookOf(own)
-    return { ...(kind === 'clone' ? { from: own.from } : {}), ...(own.opacity === 1 ? {} : { opacity: own.opacity }) }
+    // How far a blur spreads goes by how large the body is, until somebody says it.
+    return { ...(kind === 'clone' ? { from: own.from } : {}), ...(SPREADS[kind] ? { width: own.width[kind] ?? tidied(this.held.long * SPREADS[kind]) } : {}), ...(own.opacity === 1 ? {} : { opacity: own.opacity }) }
   }
 
   // picks is told that another layer is picked: the brush goes on as that looks.
   picks() {
     const { layer, one, masks } = this.works
-    if (layer?.kind === 'strokes' && one.look === null && !masks) this.ways.change(brushOf(layer))
+    if (!layer?.strokes || one.look !== null || masks) return
+    const { kind, from = null, width, opacity = 1 } = layer
+    if (kind === 'strokes') this.ways.change({ ...brushOf(layer), ...(this.own.tool in WORKS ? { tool: 'brush' } : {}) })
+    else this.ways.change({ tool: this.own.tool === 'erase' ? 'erase' : kind, opacity, from, ...(SPREADS[kind] ? { width: { ...this.own.width, [kind]: width ?? null } } : {}) })
   }
 
   get stage() {
@@ -367,12 +374,24 @@ export class Painting {
     const line = (spots) => (spots.length > 2 ? `M${spots.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L')}Z` : '')
     const ring = line(held.ring(at, radius))
     const spot = this.stage.spot(moved(at.copy.matrix, at.at))
-    return svg`<path class="ring halo" d=${ring}/><path class="ring" d=${ring}/>${from}${draws && own.soft > 0.05 ? svg`<path class="ring in" d=${line(held.ring(at, radius * Math.max(0.05, 1 - own.soft), 32))}/>` : nothing}${spot ? svg`<circle class="paint-dot" cx=${spot[0]} cy=${spot[1]} r="4" style=${this.dot}/>` : nothing}`
+    const source = this.source && this.stage.spot(moved(at.copy.matrix, this.source))
+    return svg`${cross(source)}<path class="ring halo" d=${ring}/><path class="ring" d=${ring}/>${from}${draws && own.soft > 0.05 ? svg`<path class="ring in" d=${line(held.ring(at, radius * Math.max(0.05, 1 - own.soft), 32))}/>` : nothing}${spot ? svg`<circle class="paint-dot" cx=${spot[0]} cy=${spot[1]} r="4" style=${this.dot}/>` : nothing}`
   }
 
   // dot is what shows in the middle of the brush: its colour, or on a mask whether it puts on or takes away.
   get dot() {
-    return `fill:${this.works.masks ? (this.erases ? '#000' : '#fff') : this.erases ? 'none' : this.own.color}`
+    const { own } = this
+    return `fill:${own.tool in WORKS ? 'none' : this.works.masks ? (this.erases ? '#000' : '#fff') : this.erases ? 'none' : own.color}`
+  }
+
+  // source is the place that clone takes from. It goes along with the brush from where the first stroke of the layer began.
+  get source() {
+    const { own, stroke, at } = this
+    if (own.tool !== 'clone' || !own.from) return null
+    const { layer } = this.works
+    const begun = layer?.kind === 'clone' && alike(layer.from, own.from) ? layer.strokes[0]?.points[0] : null
+    const first = begun ?? stroke?.points[0]
+    return first && at ? own.from.map((n, k) => n + at.at[k] - first[k]) : own.from
   }
 
   // straight is the way that a line with Shift would go.
@@ -391,7 +410,8 @@ export class Painting {
     const ring = this.held.circle(at, radius).map(({ at: place }) => flat.to(place))
     const middle = flat.to(at.at)
     const spot = middle && flat.spot(middle)
-    return svg`${flat.line(ring, { closed: true })}${spot ? svg`<circle class="paint-dot" cx=${spot[0]} cy=${spot[1]} r="4" style=${this.dot}/>` : nothing}`
+    const source = this.source && flat.to(this.source)
+    return svg`${cross(source && flat.spot(source))}${flat.line(ring, { closed: true })}${spot ? svg`<circle class="paint-dot" cx=${spot[0]} cy=${spot[1]} r="4" style=${this.dot}/>` : nothing}`
   }
 }
 

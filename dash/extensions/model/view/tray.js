@@ -211,7 +211,8 @@ export class Tray {
       ${amount('vary', 'Vary', 'How much prints differ in size, turn and strength', { of: 0, min: 0, max: 1, step: 0.05 })}
       ${amount('turn', 'Turn', 'Turns each print', { of: 0, min: -360, max: 360, step: 5, digits: 0, unit: '°' })}
       ${own.tool === 'brush' && !studio.texturing.masks ? row('Stencil', choice({ label: 'Stencil', placeholder: 'none', value: now?.name ?? (stencil ? nameOfStencil(stencil) : ''), options: [{ value: '', title: 'None' }, ...(stencil && !now ? [{ value: nameOfStencil(stencil), title: nameOfStencil(stencil) }] : []), ...patterns.map(({ name }) => ({ value: name, title: name }))], set: (name) => (name ? studio.attempt(() => studio.stock.brush({ stencil: studio.stock.partOf(patterns.find((one) => one.name === name)) })) : set({ stencil: null })) }), 'A pattern that the paint goes through, fixed on the body') : nothing}
-      ${stencil && 'scale' in stencil ? row('Its size', number({ tip: 'How large the stencil is', unit: 'm', value: stencil.scale, min: 0.0001, step: 0.01, digits: 4, set: (n) => n > 0 && set({ stencil: { ...stencil, scale: n } }) })) : nothing}`
+      ${own.tool === 'blur' || own.tool === 'sharpen' ? row('Reaches', number({ tip: 'How far around it looks', unit: 'm', value: this.ways.hand.look.width, min: 0.00001, step: 0.001, digits: 5, set: (n) => n > 0 && set({ width: { ...own.width, [own.tool]: n } }) }), 'How wide what is made softer or crisper is') : nothing}
+      ${stencil && own.tool === 'brush' && 'scale' in stencil ? row('Its size', number({ tip: 'How large the stencil is', unit: 'm', value: stencil.scale, min: 0.0001, step: 0.01, digits: 4, set: (n) => n > 0 && set({ stencil: { ...stencil, scale: n } }) })) : nothing}`
   }
 
   // colours are those that the model has already.
