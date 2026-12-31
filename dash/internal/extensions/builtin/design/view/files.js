@@ -69,6 +69,13 @@ export const bytesIn = (board) => async (path) => {
   return data.buffer
 }
 
+// bytesThere reads a file of the project, as libraryOf has it.
+export async function bytesThere({ path, href, modified }) {
+  const data = await bytesOf(`${href}?v=${modified}`)
+  if (!data) throw new Error(`${path} cannot be read`)
+  return data.buffer
+}
+
 const bytesOf = async (address) => {
   const answer = await fetch(address)
   return answer.ok ? new Uint8Array(await answer.arrayBuffer()) : null

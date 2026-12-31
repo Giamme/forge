@@ -2,9 +2,10 @@
 // are as people have them: Tailwind 4, shadcn's variables with Tailwind 3, Sass, several apps in one, and one with nothing.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { Board, SYSTEM } from '../../../internal/extensions/builtin/design/doc/board.js'
-import { beginWith, besides, fontsFor, fromProject, inOrder, lookAgain, lookIn, lookOf } from '../../../internal/extensions/builtin/design/doc/project.js'
+import { begin, beginWith, besides, fontsFor, fromProject, inOrder, lookAgain, lookIn, lookOf } from '../../../internal/extensions/builtin/design/doc/project.js'
+import { newBoard } from '../../../internal/extensions/builtin/design/doc/begin.js'
 import { readCss, resolve, tokensOf } from '../../../internal/extensions/builtin/design/doc/tokens.js'
-import { fakeBridge } from './fake-bridge.js'
+import { fakeBridge, serveFiles } from './fake-bridge.js'
 
 const TAILWIND = {
   'src/app.css': `@import "tailwindcss";
@@ -166,6 +167,24 @@ describe('a board that begins with it', () => {
     const faces = await fontsFor(bridge, await lookOf(bridge, ['a.css']))
     expect(faces.map(({ family, path, weight }) => [family, path, weight])).toEqual([['Geist Sans', 'assets/GeistSans-Bold.woff2', '700'], ['Geist Sans', 'assets/GeistSans-Regular.woff2', '400']])
   })
+  it('has it as its first step: taken back, it has the set that every new board has, and no look to follow', async () => {
+    serveFiles()
+    const made = project(TAILWIND)
+    const { bridge } = made
+    const name = await newBoard(bridge, { title: 'Checkout', system: false })
+    const old = made.text(`design/boards/${name}/tokens.css`)
+    await begin(bridge, name, await beginWith(bridge, (await lookIn(bridge)).filter(({ take }) => take), async ({ path }) => TAILWIND[path]))
+    const board = await Board.open(bridge, name)
+    expect(board.text('tokens.css')).toContain('--color-brand: oklch(0.62 0.17 250);')
+    expect(made.has(`design/boards/${name}/assets/figtree-var.woff2`)).toBe(true)
+    expect(board.steps.list.map(({ title }) => title)).toEqual(['Begin with the look of src/theme.css'])
+    expect(await lookAgain(bridge, board)).toMatchObject({ rows: [], files: ['src/theme.css'] })
+    await board.undo()
+    expect([board.text('tokens.css') === old, made.has(`design/boards/${name}/assets/figtree-var.woff2`)]).toEqual([true, false])
+    expect(await lookAgain(bridge, board)).toBeNull()
+    await board.redo()
+    expect(await lookAgain(bridge, board)).toMatchObject({ rows: [] })
+  })
   it('keeps two files of one name apart, and leaves out one that does not load', async () => {
     const face = (family, from) => `@font-face { font-family: "${family}"; src: url(./${from}/Regular.woff2) }\n`
     const { bridge } = project({ 'src/a.css': `${face('Inter', 'inter')}${face('Lora', 'lora')}:root { --font-body: Inter; --font-head: Lora }`, 'src/inter/Regular.woff2': '1', 'src/lora/Regular.woff2': '2' })
@@ -181,11 +200,7 @@ describe('a board that begins with it', () => {
 describe('a board that is there', () => {
   const PAGE = '<!doctype html><html><head><link rel="stylesheet" href="../tokens.css" /></head><body><p style="color: hsl(var(--primary)); padding: var(--radius)">a</p></body></html>'
   let it2
-  const open = async (name = 'shop') => {
-    const board = new Board(it2.bridge, name)
-    await board.load()
-    return board
-  }
+  const open = (name = 'shop') => Board.open(it2.bridge, name)
   const setUp = (files, tokens = ':root {\n}\n', data = {}) => {
     it2 = project({
       ...files,
@@ -225,6 +240,10 @@ describe('a board that is there', () => {
     expect(['--radius', '--radius-lg', '--background', '--primary'].map((name) => say(name, board))).toEqual([null, '0.5rem', '40 20% 98%', '10 80% 50%'])
     expect(board.text('frames/home.html')).toContain('padding: 0.5rem')
     expect(board.steps.list.at(-1).title).toBe('Follow the tokens of 2 files')
+    // Taken back, all of it is news again.
+    await board.undo()
+    expect((await lookAgain(it2.bridge, board)).rows).toHaveLength(5)
+    await board.redo()
     // What was left comes up again, and nothing else.
     expect((await lookAgain(it2.bridge, board)).rows.map(({ token }) => token.name)).toEqual(['--primary'])
   })

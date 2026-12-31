@@ -1,10 +1,13 @@
 // system.js: what a person does with the project's design system: begin one, have the open board use it or be what it is
 // made of, and move components there and back (doc/system.js). The page of all boards, the board's menu and pane, and a
 // component's menu do it through here.
+import { html, live } from '../~kit/html.js'
 import { at, SYSTEM } from '../doc/board.js'
 import { sheets } from '../doc/begin.js'
 import { makeSystem, NAME, needsOf, newSystem, share, toBoard, toSystem, useSystem } from '../doc/system.js'
 import { bytesIn } from './files.js'
+import { ownLook } from './look.js'
+import { openSheet } from './sheet.js'
 
 const many = (n, one, more) => `${n === 1 ? 'one' : n} ${n === 1 ? one : more}`
 
@@ -13,17 +16,28 @@ export const hasSystem = ({ boards }) => !!boards?.some((one) => one.system && !
 export const canUse = (studio) => !!studio.board && !studio.board.isSystem && !studio.board.system && hasSystem(studio)
 export const canMake = (studio) => !!studio.board && !studio.board.isSystem && !studio.board.system && !studio.boards?.some((one) => one.system)
 
-// begin makes a design system with the tokens that a new board has, too, and answers its name among the boards.
-export async function begin(studio) {
-  const { value: title } = await studio.bridge.ui.prompt({
+// begin makes a design system with the look that the project has, or with the tokens of every new board, and calls then with its name
+// among the boards.
+export function begin(studio, then) {
+  if (studio.readOnly) throw new Error('The app runs read-only: nothing can be changed')
+  const said = { title: NAME }
+  const look = ownLook(studio, () => sheet?.draw())
+  const sheet = openSheet(studio, {
     title: 'Start a design system',
-    text: `Colours, type and components that every board of the project uses. It is a folder like a board’s, ${SYSTEM}, and git keeps it with your code.`,
-    label: 'Its name',
-    value: NAME,
-    confirm: 'Start it',
+    body: () => html`<p class="fd-caption">Colours, type and components that every board of the project uses. It is a folder like a board’s, ${SYSTEM}, and git keeps it with your code.</p>
+      <fd-field label="Its name"><input required maxlength="80" .value=${live(said.title)} @input=${(event) => (said.title = event.target.value)} /></fd-field>
+      ${look.row()}`,
+    foot: () => html`<button type="submit" class="fd-key" data-variant="primary">Start it</button>`,
+    async done() {
+      const title = said.title.trim()
+      if (!title) return true
+      const name = await newSystem(studio.own, { title, sheets: await sheets() })
+      await look.take(name)
+      await then(name)
+      return false
+    },
   })
-  if (!title?.trim()) return null
-  return newSystem(studio.own, { title: title.trim().slice(0, 80), sheets: await sheets() })
+  sheet?.dialog.querySelector('input').select()
 }
 
 // step makes one step of a change that the design system is a part of: work gets a draft, and what it answers is told by says.

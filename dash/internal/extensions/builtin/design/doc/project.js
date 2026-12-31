@@ -7,15 +7,16 @@
 //   inOrder(found) -> [path], besides(found) -> [path]                            how to read some of them, and what dresses a page
 //   lookOf(bridge, paths, {now, beside}) -> {files, missing, tokens, aliases, problems, faces, page}      what they say together
 //   fontsFor(bridge, look, has) -> [{file, path, family, weight, style}]          the files of the typefaces that a look names
-//   beginWith(bridge, found, bytes) -> {tokens, files, look, left}                what newBoard and newSystem begin with
+//   beginWith(bridge, found, bytes) -> {tokens, files, look, left}                what a new board or design system begins with
+//   begin(bridge, name, begun, by)                                                has one that was just made look so, as its first step
 //   bringIn(bridge, board, {look, rows, but, into, title, take, commit}) -> [family]      rows of compare onto a board, one step
 //   lookAgain(bridge, board) -> {files, missing, look, rows, into, name}          what the project changed since; null for none
 //   fromProject(bridge, board, {paths, into, again, by, take, commit}) -> {files, new, changed, gone, same, left, fonts, …}
 //                                                                                 all of it by itself, for a tool of an AI
-//   originOf(bridge, name), keep(bridge, name, look, but), forget(bridge, name)   where a board has its tokens from
+//   originOf(bridge, name), keep(bridge, name, look, {but, step, on}), forget(bridge, name)      where a board has its tokens from
 //
 // bridge is the extension's own (studio.own, or the call of a tool). A path is one from the project's root.
-import { Draft, SHARED, SYSTEM, unique } from './board.js'
+import { at, Board, Draft, SHARED, SYSTEM, unique } from './board.js'
 import { compare, formOf, readTokens, saysSame, takeIn } from './bringing.js'
 import * as css from './css.js'
 import { within } from './edit.js'
@@ -23,6 +24,7 @@ import { addFace, faceOf, facesSaid, firstOf, fontName, fontsOf, isSystemFont } 
 import { libraryOf, meant } from './library.js'
 import { tokensFile } from './links.js'
 import { asCss } from './scss.js'
+import { isDone, stepsIn, stepsKey } from './steps.js'
 import { kindOf, namesIn, resolve, tokensIn, tokensOf } from './tokens.js'
 
 // ---- which files there are
@@ -450,23 +452,39 @@ export async function beginWith(bridge, found, bytes) {
   return { tokens: text, files, look, left }
 }
 
+// begin has a board, or the design system, that was just made look so, as its first step: to take that back leaves it with the set
+// that every new one has.
+export async function begin(bridge, name, { tokens, files, look }, by = 'You') {
+  for (const [path, data] of files) await bridge.files.put({ ...at(name, path), data })
+  const board = await Board.open(bridge, name)
+  const step = await board.change(`Begin with the look of ${look.files.at(-1)}`, by, (draft) => {
+    draft.write(TOKENS, tokens)
+    draft.assets.push(...files.keys())
+  })
+  await keep(bridge, name, look, { step })
+}
+
 // ---- where a board has its tokens from
 
 const place = (name) => ({ key: `look:${name}`, scope: 'project' })
 
 // originOf is what is kept of where a board has tokens from: {files, said}, said by name what a file said when it was taken, {value,
-// modes, from}. Null where it has none from the project.
-export async function originOf({ store }, name) {
-  const { found, value } = await store.get(place(name)).catch(() => ({ found: false }))
-  return found && Array.isArray(value?.files) ? value : null
+// modes, from}. Null where it has none from the project. Of a step that was taken back it is what was so before that.
+export async function originOf(bridge, name) {
+  const get = async (key) => (await bridge.store.get(key).catch(() => ({}))).value
+  const value = await get(place(name))
+  if (!Array.isArray(value?.files)) return null
+  return !value.step || isDone(stepsIn(await get(stepsKey(value.step.on))), value.step) ? value : value.before
 }
 
-// keep remembers it. but are the names that are to come up again the next time.
-export async function keep({ store }, name, { files, tokens }, but = new Set()) {
-  await store.update(place(name), (was) => ({
-    files: [...new Set([...(was?.files ?? []), ...files])],
-    said: { ...Object.fromEntries(Object.entries(was?.said ?? {}).filter(([one, { from }]) => but.has(one) || !files.includes(from))), ...Object.fromEntries(tokens.filter((token) => !but.has(token.name)).map(({ name: one, value, modes, from }) => [one, { value, modes, from }])) },
-  }))
+// keep remembers it. but are the names that are to come up again the next time, and step the one that took them, on the board on.
+export async function keep(bridge, name, { files, tokens }, { but = [], step = null, on = name } = {}) {
+  const was = await originOf(bridge, name)
+  const isLater = (one) => but.includes(one)
+  const old = Object.entries(was?.said ?? {}).filter(([one, { from }]) => isLater(one) || !files.includes(from))
+  const now = tokens.filter((token) => !isLater(token.name)).map(({ name: one, value, modes, from }) => [one, { value, modes, from }])
+  const value = { files: [...new Set([...(was?.files ?? []), ...files])], said: Object.fromEntries([...old, ...now]) }
+  await bridge.store.set({ ...place(name), value: { ...value, ...(step && { step: { id: step.id, when: step.when, on }, before: was && { files: was.files, said: was.said } }) } })
 }
 export const forget = ({ store }, name) => store.remove(place(name)).catch(() => {})
 
@@ -509,12 +527,13 @@ export async function bringIn(bridge, board, { look, rows, but = [], into = null
   const files = [...new Set(faces.map(({ file }) => file))]
   const { names: paths, added } = files.length ? await take(files, into ?? '') : { names: new Map(), added: [] }
   const here = faces.filter(({ file }) => paths.has(file.path))
+  const { last } = board
   await commit(title, (draft) => {
     takeIn(draft, chosen, into)
     for (const { file, family, weight, style } of here) addFace(draft, { family, path: paths.get(file.path), weight, style })
     draft.assets.push(...added.filter((path) => !draft.assets.includes(path)))
   })
-  await keep(bridge, into && !board.isSystem && into.startsWith(SHARED) ? SYSTEM : board.name, look, new Set(but))
+  await keep(bridge, into && !board.isSystem && into.startsWith(SHARED) ? SYSTEM : board.name, look, { but, step: board.last === last ? null : board.last?.step, on: board.name })
   return [...new Set(here.map(({ family }) => family))]
 }
 
