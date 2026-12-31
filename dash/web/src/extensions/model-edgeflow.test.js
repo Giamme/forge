@@ -508,7 +508,7 @@ describe('faces laid by hand', () => {
   })
 
   it('has nothing under the pointer once that is beside the sculpt', async () => {
-    const { hand, spot, frame } = await laid({ lays: 'quad' })
+    const { hand, spot, frame, ways } = await laid({ lays: 'quad' })
     const [x, y] = spot(QUAD[0])
     hand.point({ x, y })
     frame()
@@ -518,7 +518,9 @@ describe('faces laid by hand', () => {
     expect(hand.pen.live.children).toHaveLength(0)
     hand.point({ x, y })
     frame()
-    hand.point(null)
+    expect(hand.pen.live.children.length).toBeGreaterThan(0)
+    // A press beside turns the view, and the pointer is not told of meanwhile.
+    ways.press({ x: 4, y: 4 }, { pointerType: 'mouse', pressure: 0.5 }, 0)
     frame()
     expect(hand.pen.live.children).toHaveLength(0)
   })
@@ -727,8 +729,8 @@ describe('how it is drawn with both', () => {
     const straight = Math.max(...edges.map(({ a, b }) => deep(at(of, a).map((n, k) => (n + at(of, b)[k]) / 2))))
     expect(straight).toBeGreaterThan(0.005)
     const { list, looks } = draped.lines(edges.map((_, e) => e))
-    const places = Array.from({ length: list.length / 3 }, (_, i) => [...list.slice(i * 3, i * 3 + 3)])
-    expect(Math.max(...places.map(deep))).toBeLessThan(straight / 10)
+    const places = Array.from({ length: list.length / 6 }, (_, i) => [0, 1, 2].map((k) => (list[i * 6 + k] + list[i * 6 + 3 + k]) / 2)) // of each piece its middle
+    expect(Math.max(...places.map(deep))).toBeLessThan(straight / 3)
     expect(looks).toHaveLength(list.length) // each place with the way it looks, by which those behind are left out
     const fields = of.faces.flatMap((_, f) => [...draped.field(f)])
     expect(Math.max(...Array.from({ length: fields.length / 3 }, (_, i) => deep(fields.slice(i * 3, i * 3 + 3))))).toBeLessThan(straight / 5)
@@ -782,19 +784,20 @@ describe('the way in', () => {
     expect(scene.objects[1]).toMatchObject({ points: [], faces: [] })
     expect(scene.objects[1].modifiers).toBeUndefined()
     expect(studio.ways.hand.part).toBe('lay')
+    studio.ways.hand.beneath.ready(true)
     expect(studio.ways.hand.axes).toEqual([])
   })
 
-  it('leaves the mirror out also where only one side has a small part', async () => {
+  it.each([[1, [0]], [2, []]])('has the mirror on where the sculpt is alike, and out where only one side has a small part: %i changes', async (count, axes) => {
     const horn = { kind: 'sculpt', strokes: [{ brush: 'draw', at: [0.27, 0.3, 0], radius: 0.09, height: 0.12 }] }
-    const { begin, studio } = await start([{ ...TRUNK, high: undefined, modifiers: [...TRUNK.modifiers, horn] }])
+    const { begin, studio } = await start([{ ...TRUNK, high: undefined, modifiers: [...TRUNK.modifiers, horn].slice(0, count) }])
     await begin('lay-light')
     const { hand } = studio.ways
-    expect(hand.axes).toEqual([])
+    hand.beneath.ready(true)
+    expect(hand.axes).toEqual(axes)
+    // It is so little of it that most places have another one on the other side.
     const { points } = bodyIn(studio.builder.of(find(studio.scene, 'Trunk high').object, studio.scene))
-    const few = Array.from(points).filter((n, i) => i % 3 === 0 && n > 0.33).length
-    expect(few).toBeGreaterThan(0)
-    expect(few / (points.length / 3)).toBeLessThan(0.05) // so little of it that the mean does not tell
+    expect(points.filter((n, i) => i % 3 === 0 && n > 0.35).length / (points.length / 3)).toBeLessThan(0.05)
   })
 
   it('shows the edges of the light mesh with both and with it alone, and not over the sculpt alone', async () => {

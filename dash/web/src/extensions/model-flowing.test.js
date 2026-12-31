@@ -146,7 +146,7 @@ describe('the tool mesh on a light mesh', () => {
     const lab = desk([FIGURE, EMPTY, { name: 'Box', shape: 'box', position: [3, 0.5, 0] }])
     await lab.mesh({ object: 'Figure', ops: [EYE], look: true })
     await lab.mesh({ object: 'Figure', ops: [{ kind: 'relax', select: { all: true }, on: 'Figure high' }], look: true })
-    await lab.mesh({ object: 'Box', ops: [{ kind: 'bevel', select: { sharp: 30 }, by: 0.05 }], look: true })
+    await lab.mesh({ object: 'Box', ops: [{ kind: 'bevel', select: { sharp: 30 }, width: 0.05 }], look: true })
     const [laid, relaxed, box] = taken
     for (const { shots, how } of [laid, relaxed]) {
       expect(how.mode).toBe('mesh')
