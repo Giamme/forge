@@ -38,7 +38,10 @@ all.
 - **Quiet beats loud.** Two colours of one pattern lie near one another; stains have an `opacity` of 0.2 to 0.5; `height`
   is a few millimetres. Vary the roughness as well: it shows where light runs over it.
 - **A ground or a wall** has `tile`, one to four metres, and a pattern large enough that it is not seen to come again.
-- **One thing alone** is painted: `paint` puts strokes, words, pictures and stains on one body, over its material.
+- **One thing alone** is painted: `paint` puts words, pictures and stains on one body, over its material, and `brush` strokes, with
+  tips, stencils, clone and smudge.
+- **What a user should be able to turn**, wear, dust, a colour, gets parameters and goes on the shelf: `guide smart`. Ready ones
+  are there: `shelf` lists them.
 - **Judge it from near**, in the picture with the lamp at its side, and once more in the whole scene.
 
 **What tells a painted thing from a coloured one:**

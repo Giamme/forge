@@ -10,7 +10,7 @@ them out as a `.glb` that browsers, game engines and Blender open.
 
 - **A model is a file you can read.** `models/<name>/scene.json` says "a cylinder, 7.5 cm wide, red" and not a million
   numbers. A cylinder stays one: change its radius next week, see the change in a diff, take it back.
-- **You and your AI work on the same thing.** It has your means, in 25 tools. What it does shows before your eyes, in
+- **You and your AI work on the same thing.** It has your means, in 36 tools. What it does shows before your eyes, in
   its name, as one step that you can take back. It also looks at its work: it takes pictures from any side, and is
   told what hangs in the air.
 - **It is all on your computer.** Model needs no account and no download, and works with the network off.
@@ -29,13 +29,18 @@ outline with a thickness. Round their edges, make them hollow, bend, twist, tape
 bodies, cut one out of another, or have them run into one another like clay. Each keeps its parts, so that you can
 still move the hole. Copies in a row, round a circle or in a mirror stay one object.
 
-**Give it a look.** 83 ready materials, from walnut to neon: drag one onto a part. Change its colour, how rough it is,
+**Give it a look.** 89 ready materials, from walnut to neon: drag one onto a part. Change its colour, how rough it is,
 how clear, or lay a picture over it: one of the project, or one that Imagine makes from your words, where that extension
-is on. 39 of them have a texture, such as mossy stone, worn painted metal or denim. It is made of layers: wood under
+is on. 45 of them have a texture, such as mossy stone, worn painted metal or denim. It is made of layers: wood under
 varnish under dust, each with its colours, its bumps, and where it is, as on edges, in hollows or on what looks up. It
 runs through the body, so there are no seams and nothing to unwrap. Your AI makes others, paints on a body, writes words
 on it, and bakes all of it into pictures where a game wants those. Six kinds of light all around, and lamps, spots and suns of your own. Hold still for a moment, and the shadows
 turn soft.
+
+**Ask for a smart material.** "Old brass with green in the hollows, and let me turn the green": the Modeller makes it, tries it on
+other bodies, and puts it on the shelf with its picture and its sliders. It fits any body, since its wear goes to the edges
+that are there and its dirt to the hollows. Masks work the same way: rain streaks, fingerprints, a water line. What is on
+the shelf is a readable file, of this project or of all of yours.
 
 **Work on one body by hand.** Pick it, and change the way you work in the bar or with a key; `Escape` goes back.
 
@@ -197,7 +202,7 @@ below:
 | `anim/` | Where everything is at a moment of a clip, the ready movements of things and of skeletons (`gaits.js`, `acts.js`), and poses |
 | `rig/` | Bones: a skeleton found in a body (`fit.js`), whose each point is (`weigh.js`), what bones do by themselves (`solve.js`, `swing.js`), and a body as it is bent (`bend.js`) |
 | `out/`, `in/` | `.glb`, `.stl` and pictures that move (`film.js`); files and drawings of others, one that lies in several (`pack.js`, `mtl.js`, `sets.js`), what of them is read beside the page (`aside.js`), the parts of a file (`apart.js`) and its movements (`moves.js`) |
-| `ai/` | The 25 tools, what they say, and the pictures they take |
+| `ai/` | The 36 tools, what they say, and the pictures they take |
 | `view/` | The page. `studio.js` is what its parts share, `stage.js` the view, `painter.js` what draws it, `commands.js` everything a key or a menu does, `ways.js` the ways to work on one body by hand (`meshing.js`, `sculpting.js`, `painting.js`, with `held.js` and `live.js` for what is drawn under the hand), `wall.js` the first page, `pieces.js` what shows in the app's own pages |
 | `starter/` | The five starters, models as any other |
 | `vendor/` | three.js, Manifold, earcut and the decoder of Draco |
