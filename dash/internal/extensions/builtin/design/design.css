@@ -3303,6 +3303,45 @@ dialog h2 {
   outline: 2.5px solid var(--fd-route);
   outline-offset: 1px;
 }
+.starts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
+  gap: 6px;
+}
+.starts > label {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  align-content: start;
+  padding: 10px 12px;
+  border: 1px solid var(--fd-rule);
+  border-radius: var(--fd-radius-small);
+  color: var(--fd-ink-2);
+  font: 12px / 1.4 var(--fd-font-sans);
+  cursor: var(--fd-hand, pointer);
+}
+.starts input {
+  position: absolute;
+  opacity: 0;
+}
+.starts b {
+  color: var(--fd-ink-strong);
+  font-weight: 600;
+}
+.starts small {
+  color: var(--fd-muted);
+}
+.starts > label:hover {
+  border-color: var(--fd-rule-2);
+}
+.starts > label:has(:checked) {
+  border-color: var(--fd-route);
+  background: var(--fd-key);
+}
+.starts > label:has(:focus-visible) {
+  outline: 2.5px solid var(--fd-route);
+  outline-offset: 1px;
+}
 .help[open] {
   display: flex;
   flex-direction: column;

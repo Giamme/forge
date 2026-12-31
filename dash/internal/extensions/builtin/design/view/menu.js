@@ -186,6 +186,7 @@ function forGround(studio, event) {
   const size = (p) => ({ title: `${p.title}, ${p.width} × ${p.height}`, icon: p.icon, run: () => studio.attempt(() => newFrame(studio, { ...(at && { x: Math.round(at.x), y: Math.round(at.y) }), width: p.width, height: p.height })) })
   return [
     { title: 'New frame', icon: 'frame', disabled: readOnly, items: groups().flatMap(([, sizes], i) => [...(i ? [null] : []), ...sizes.map(size)]) },
+    entry('starts', { title: 'Frames from a starting point…' }),
     { title: 'New section', icon: 'square-dashed', disabled: readOnly, run: () => studio.attempt(() => putSection(studio, { ...(at ? { x: at.x, y: at.y } : spotFor(board.draft(), AREA)), ...AREA })) },
     ...pastes(studio, event),
     entry('all', { title: 'Pick every frame' }),

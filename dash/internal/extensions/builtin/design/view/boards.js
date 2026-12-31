@@ -3,14 +3,16 @@
 // and what is there to say when there is none.
 import { html, live, nothing, render, repeat } from '../~kit/html.js'
 import { Board, FOLDER, placeOf } from '../doc/board.js'
-import { copyBoard, dropBoard, looksOf, newBoard } from '../doc/begin.js'
+import { copyBoard, dropBoard, looksOf, newBoard, newSample } from '../doc/begin.js'
 import { shownIn } from '../doc/modes.js'
 import { named } from '../doc/sizes.js'
+import { pointOf, points, SAMPLE } from '../doc/starters.js'
 import { resolve, tokensOf } from '../doc/tokens.js'
 import { bytesIn } from './files.js'
 import './preview.js'
 import { NAME } from '../doc/system.js'
 import { Shelf } from './shelf.js'
+import { screens } from './starts.js'
 import { begin, hasSystem } from './system.js'
 
 const SIZES = ['phone', 'tablet', 'laptop', 'desktop', 'slide'].map(named)
@@ -59,6 +61,7 @@ export class Boards {
         <h1>Draw what ${project.name} should be</h1>
         <p>A board holds the screens of a flow side by side. Each is a plain HTML page in ${FOLDER}: your AI reads and changes it too, and git can keep it like your code.</p>
         <div class="ways">${make}<button type="button" class="fd-key" ?disabled=${readOnly} @click=${() => studio.attempt(() => studio.bridge.chat.open({ chat: 'designer' }))}><fd-icon name="sparkles" size="14"></fd-icon>Talk it over with the Designer</button>${start}</div>
+        <p class="fd-caption">New to it? <button type="button" class="fd-key" data-size="small" ?disabled=${readOnly} @click=${() => this.sample()}>Look around in a sample board</button></p>
       </div>`
     }
     const list = boards.filter((one) => `${one.title} ${one.about}`.toLowerCase().includes(this.find.toLowerCase()))
@@ -113,6 +116,14 @@ export class Boards {
     this.studio.attempt(async () => {
       const name = await begin(this.studio)
       if (!name) return
+      await this.studio.list()
+      await this.go(name)
+    })
+
+  // sample makes the board to look around in, and opens it.
+  sample = (title) =>
+    this.studio.attempt(async () => {
+      const name = await newSample(this.studio.own, title)
       await this.studio.list()
       await this.go(name)
     })
@@ -185,7 +196,8 @@ export class Boards {
     if (studio.readOnly) return studio.fail(new Error('The app runs read-only: nothing can be changed'))
     if (document.querySelector('dialog.ask')) return undefined
     const system = hasSystem(studio)
-    const said = { title: '', about: '', size: 'laptop', like: '', system }
+    const said = { title: '', about: '', size: 'laptop', like: '', system, start: '' }
+    let starts = []
     const others = studio.boards.filter((one) => !one.broken && !one.system)
     const dialog = Object.assign(document.createElement('dialog'), { className: 'ask' })
     dialog.setAttribute('aria-label', 'New board')
@@ -197,38 +209,52 @@ export class Boards {
         try {
           const { width, height } = named(said.size)
           const title = said.title.trim()
+          if (said.start === 'sample') {
+            dialog.close()
+            return this.sample(title)
+          }
+          const point = said.start ? await pointOf(said.start) : null
           const like = !said.system && said.like && (await Board.peek(studio.own, said.like))
-          const name = await newBoard(studio.own, { title, about: said.about.trim(), system: said.system, ...(like && (await looksOf(like, bytesIn(like)))), frame: { title: 'Home', width, height } })
+          const name = await newBoard(studio.own, { title, about: said.about.trim(), system: said.system, ...(like && (await looksOf(like, bytesIn(like)))), frame: { title: 'Home', width, height }, point })
           dialog.close()
           studio.tab = 'layers'
           await this.go(name)
-          if (draws) await studio.bridge.chat.send({ chat: 'designer', text: `Design the board ${name}, "${title}". ${said.about.trim()}\nIts first frame, home, is ${width} × ${height}. Start with the screens that tell the story, and say what you left out.` })
+          if (draws) await studio.bridge.chat.send({ chat: 'designer', text: `Design the board ${name}, "${title}". ${said.about.trim()}\n${point ? `It begins with frames from a starting point, ${point.title}: they are yours to change into what this board is about.` : `Its first frame, home, is ${width} × ${height}.`} Start with the screens that tell the story, and say what you left out.` })
         } finally {
           dialog.busy = false
         }
       })
     }
-    const show = () =>
+    const show = () => {
+      const isSample = said.start === 'sample'
+      const point = starts.find(({ id }) => id === said.start)
       render(
         html`<form method="dialog" @submit=${make(false)} @keydown=${(event) => event.key === 'Enter' && (event.ctrlKey || event.metaKey) && (event.preventDefault(), event.currentTarget.requestSubmit())}>
           <header><h2>New board</h2><button type="button" class="fd-tool" aria-label="Close" @click=${() => dialog.close()}><fd-icon name="x" size="16"></fd-icon></button></header>
           <fd-field label="Its name"><input required maxlength="80" placeholder="Checkout" .value=${live(said.title)} @input=${(event) => ((said.title = event.target.value), show())} /></fd-field>
           <fd-field label="What it should be" help="Who it is for, what they do on it, how it should feel. Your AI reads this first."><textarea rows="4" maxlength="2000" .value=${live(said.about)} @input=${(event) => ((said.about = event.target.value), show())}></textarea></fd-field>
-          <div class="sizes" role="radiogroup" aria-label="The first frame">
+          <fd-field label="It begins with" help=${isSample ? SAMPLE.about : point ? `${point.about}. ${screens(point)}` : nothing}><select @change=${(event) => ((said.start = event.target.value), show())}>
+            <option value="">An empty frame</option>
+            ${starts.map((one) => html`<option value=${one.id}>${one.title}</option>`)}
+            <option value="sample">${SAMPLE.title}, a sample to look around in</option>
+          </select></fd-field>
+          ${said.start ? nothing : html`<div class="sizes" role="radiogroup" aria-label="The first frame">
             ${SIZES.map((size) => html`<label><input type="radio" name="size" value=${size.id} ?checked=${size.id === said.size} @change=${() => ((said.size = size.id), show())} /><span class="shape" style="aspect-ratio: ${size.width} / ${size.height}; ${size.width > size.height ? 'width: 46px' : 'height: 40px'}"></span><b>${size.title}</b><small>${size.width} × ${size.height}</small></label>`)}
-          </div>
-          ${system ? html`<fd-switch label="Uses the project’s design system" ?checked=${live(said.system)} @change=${({ detail }) => ((said.system = detail.value), show())}></fd-switch>` : nothing}
-          ${others.length && !said.system
+          </div>`}
+          ${system && !isSample ? html`<fd-switch label="Uses the project’s design system" ?checked=${live(said.system)} @change=${({ detail }) => ((said.system = detail.value), show())}></fd-switch>` : nothing}
+          ${others.length && !said.system && !isSample
             ? html`<fd-field label="Its colours and type"><select @change=${(event) => (said.like = event.target.value)}><option value="">A fresh set</option>${others.map((one) => html`<option value=${one.name}>The ones of ${one.title}</option>`)}</select></fd-field>`
             : nothing}
           <footer>
             <button type="submit" class="fd-key" data-variant="primary" ?disabled=${!said.title.trim()}>Make the board</button>
-            <button type="button" class="fd-key" ?disabled=${!said.title.trim() || !said.about.trim()} data-tip="It starts from what you wrote" @click=${make(true)}><fd-icon name="sparkles" size="14"></fd-icon>Have the Designer draw it</button>
+            <button type="button" class="fd-key" ?disabled=${isSample || !said.title.trim() || !said.about.trim()} data-tip="It starts from what you wrote" @click=${make(true)}><fd-icon name="sparkles" size="14"></fd-icon>Have the Designer draw it</button>
           </footer>
         </form>`,
         dialog,
       )
+    }
     show()
+    points().then((all) => ((starts = all), show()), () => {}) // without them it begins with an empty frame
     dialog.addEventListener('close', () => dialog.remove())
     document.body.append(dialog)
     dialog.showModal()

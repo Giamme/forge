@@ -21,6 +21,7 @@ import { canMake, edit, hasAlike, make, pickAlike } from './copies.js'
 import { flip } from './flip.js'
 import { showAll, sizer } from './framing.js'
 import { openExport } from './export.js'
+import { openStarts } from './starts.js'
 import { editable, tops } from './studio.js'
 import { swaps } from './swap.js'
 import { aligned, face, hasWords, resized } from './type.js'
@@ -409,6 +410,7 @@ export const COMMANDS = [
   { id: 'dress', title: 'Paste the style', icon: 'paintbrush', keys: 'Ctrl Alt V', when: writes((s) => !!worn && s.items.length > 0), run: (s) => s.act('Paste a style', (draft) => s.dress(draft, worn)) },
   { id: 'fit-height', title: 'Fit the frame to what is in it', icon: 'move-vertical', when: writes(on.frames), run: (s) => fitHeight(s) },
   { id: 'start', title: 'Start the prototype here', icon: 'play', when: writes((s) => s.frames.length === 1), run: (s) => s.act('Start here', (draft) => draft.set(null, { start: s.frames[0].id })) },
+  { id: 'starts', title: 'Add frames from a starting point…', icon: 'copy-plus', when: (s) => on.board(s) && !s.readOnly, run: openStarts },
   { id: 'compare', title: 'Compare these two', icon: 'columns-2', when: (s) => s.frames.length === 2 && s.picked.length === 2, run: compareFrames },
   { id: 'version', title: 'Save a version', icon: 'save', when: writes(on.board), run: saveVersion },
   { id: 'rename', title: 'Rename', icon: 'pencil', keys: 'F2', when: writes((s) => s.picked.length === 1), run: (s) => (s.one ? s.canvas.onrename(s.one) : s.canvas.rename(s.sections.length ? `section ${s.sections[0].id}` : s.frames[0].id)) },

@@ -1,0 +1,184 @@
+[
+  {
+    "id": "app",
+    "title": "An app with a sidebar",
+    "about": "A list beside what is picked in it",
+    "frames": [
+      {
+        "title": "Loans",
+        "file": "app.html",
+        "width": 1280,
+        "height": 800
+      },
+      {
+        "title": "Loans, phone",
+        "file": "app.html",
+        "width": 390,
+        "height": 844
+      }
+    ]
+  },
+  {
+    "id": "dashboard",
+    "title": "A day at a glance",
+    "about": "What needs somebody now, and a list to work through",
+    "frames": [
+      {
+        "title": "Today",
+        "file": "dashboard.html",
+        "width": 1280,
+        "height": 800
+      },
+      {
+        "title": "Today, phone",
+        "file": "dashboard.html",
+        "width": 390,
+        "height": 980
+      }
+    ]
+  },
+  {
+    "id": "settings",
+    "title": "Settings",
+    "about": "Groups of fields, with what each is for",
+    "frames": [
+      {
+        "title": "Settings",
+        "file": "settings.html",
+        "width": 1280,
+        "height": 800
+      },
+      {
+        "title": "Settings, phone",
+        "file": "settings.html",
+        "width": 390,
+        "height": 1100
+      }
+    ]
+  },
+  {
+    "id": "sign-in",
+    "title": "Sign in and sign up",
+    "about": "With an address that is taken",
+    "frames": [
+      {
+        "title": "Sign in",
+        "file": "sign-in.html",
+        "width": 1280,
+        "height": 800
+      },
+      {
+        "title": "Become a member",
+        "file": "sign-up.html",
+        "width": 1280,
+        "height": 800
+      },
+      {
+        "title": "Sign in, phone",
+        "file": "sign-in.html",
+        "width": 390,
+        "height": 844
+      },
+      {
+        "title": "Become a member, phone",
+        "file": "sign-up.html",
+        "width": 390,
+        "height": 844
+      }
+    ]
+  },
+  {
+    "id": "landing",
+    "title": "A landing page",
+    "about": "What it is, for whom, and one way in",
+    "frames": [
+      {
+        "title": "Landing",
+        "file": "landing.html",
+        "width": 1280,
+        "height": 1100
+      },
+      {
+        "title": "Landing, phone",
+        "file": "landing.html",
+        "width": 390,
+        "height": 1240
+      }
+    ]
+  },
+  {
+    "id": "checkout",
+    "title": "A checkout",
+    "about": "Paying, beside what is paid for",
+    "frames": [
+      {
+        "title": "Checkout",
+        "file": "checkout.html",
+        "width": 1280,
+        "height": 800
+      },
+      {
+        "title": "Checkout, phone",
+        "file": "checkout.html",
+        "width": 390,
+        "height": 844
+      }
+    ]
+  },
+  {
+    "id": "tabs",
+    "title": "A phone app with tabs",
+    "about": "Three screens of one app",
+    "frames": [
+      {
+        "title": "Find",
+        "file": "tab-find.html",
+        "width": 390,
+        "height": 844
+      },
+      {
+        "title": "Mine",
+        "file": "tab-mine.html",
+        "width": 390,
+        "height": 844
+      },
+      {
+        "title": "Me",
+        "file": "tab-me.html",
+        "width": 390,
+        "height": 844
+      }
+    ]
+  },
+  {
+    "id": "states",
+    "title": "Empty, loading, wrong",
+    "about": "One screen when things are not as planned",
+    "frames": [
+      {
+        "title": "Nothing yet",
+        "file": "states.html",
+        "width": 1280,
+        "height": 800
+      },
+      {
+        "title": "At work",
+        "file": "states-loading.html",
+        "width": 1280,
+        "height": 800
+      },
+      {
+        "title": "It went wrong",
+        "file": "states-error.html",
+        "width": 1280,
+        "height": 800
+      },
+      {
+        "title": "Nothing yet, phone",
+        "file": "states.html",
+        "width": 390,
+        "height": 844
+      }
+    ]
+  }
+]
