@@ -1,12 +1,19 @@
 // about-flow.js: what stands in the pane beside a light mesh that is worked on over its sculpt: how many faces it has, the lines
 // that its edges follow, each to be picked and taken away, and how good it is.
 import { html, nothing } from '../~kit/html.js'
+import { find } from '../doc/scene.js'
 import { CHANGES } from '../geo/change.js'
 import { RAD, aimed, clamp, moved, unit } from '../geo/vec.js'
 import { number, row } from './fields.js'
-import { FACES, LINES, kindOf, lineSay } from './flowing.js'
+import { FACES, LINES, flowOf, kindOf, lineSay } from './flowing.js'
 import { Goodness } from './goodness.js'
 import { ODD } from './meshing.js'
+
+// facesOf is how many faces are asked for, also while the mesh with them is still being made; null where an edge says it.
+export function facesOf({ busy, held, pen }) {
+  const change = busy ? flowOf(find(busy, held.name).object) : pen.change
+  return change?.faces ?? (change?.edge ? null : FACES)
+}
 
 const SIGNS = { path: 'flow-line', ring: 'flow-ring', round: 'flow-round', sharp: 'box' }
 const thousands = (n) => Math.round(n).toLocaleString('en')
@@ -19,9 +26,9 @@ export function short(metres) {
 }
 
 // madeOf says whether the mesh that the file says is still being made, and why it cannot be.
-export function madeOf({ held }) {
+export function madeOf({ held, busy = null }) {
   const { made } = held.now()
-  return { waits: Boolean(made.waiting), wrong: made.error?.replace(`${held.name}: `, '').replace(/^(flow|lay|move|slide|relax): /, '') ?? null }
+  return { waits: Boolean(made.waiting || busy), wrong: made.error?.replace(`${held.name}: `, '').replace(/^(flow|lay|move|slide|relax): /, '') ?? null }
 }
 
 export class AboutFlow {
@@ -43,8 +50,7 @@ export class AboutFlow {
 
   amount(hand) {
     const { fields } = CHANGES.flow
-    const { change } = hand.pen
-    const faces = change?.faces ?? (change?.edge ? null : FACES)
+    const faces = facesOf(hand)
     return row('Faces', html`<div class="part">${number({ tip: 'About how many faces', value: faces, min: fields.faces.min, max: fields.faces.max, step: 100, digits: 0, placeholder: 'by the edge', set: (n, now) => n && !now && this.studio.attempt(() => setFaces(hand, n)) })}<span class="much">${faces ? `${thousands(faces * 2)} triangles` : nothing}</span></div>`, fields.faces.about)
   }
 

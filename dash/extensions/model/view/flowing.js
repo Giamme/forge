@@ -419,7 +419,7 @@ export class Flowing extends Pen {
     const { mesh, studio } = this
     const { name } = mesh.held
     this.ways.told = null
-    const later = this.change && this.object.modifiers.length > flowAt(this.object) + 1
+    const later = this.change && this.object.modifiers.slice(flowAt(this.object) + 1).some(({ kind, select }) => kind === 'lay' || (select && !select.all))
     studio.edit(title, (scene) => withFlow(scene, name, fields, this.begins))
     if (later) this.says('what was moved or laid by hand since comes after the lines: it stays, and may lie elsewhere on the new mesh')
     this.again()

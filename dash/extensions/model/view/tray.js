@@ -7,8 +7,7 @@ import { PATTERNS } from '../geo/pattern.js'
 import { PAINTS } from '../paint/fields.js'
 import { stemOf } from '../doc/library.js'
 import { choice, number, row } from './fields.js'
-import { setFaces, madeOf } from './about-flow.js'
-import { FACES } from './flowing.js'
+import { facesOf, madeOf, setFaces } from './about-flow.js'
 import { signFor } from './menu.js'
 import { PARTS } from './meshing.js'
 import { DRAWS, GOES_THROUGH, SCOPES, TOOLS, WORKS } from './paint-tools.js'
@@ -136,11 +135,11 @@ export class Tray {
   // flowing are the numbers of the lines: how many faces, and what the line that is picked, or the next one, says besides.
   flowing(pen) {
     const { own, set, studio } = this
-    const { one, change, chosen } = pen
+    const { one, chosen } = pen
     const rings = one?.round ? (one.rings ?? 2) : own.pen === 'round' ? own.rings : null
     const times = chosen?.list === 'dense' ? (one?.times ?? 2) : own.pen === 'dense' ? own.times : null
     const says = (field, isIt) => (n) => n && (set({ [field]: n }), isIt && studio.attempt(() => pen.sets({ [field]: n })))
-    return html`${number({ label: 'Faces', tip: 'About how many faces the light mesh has', value: change?.faces ?? (change?.edge ? null : FACES), min: 8, max: 62_500, step: 100, digits: 0, placeholder: 'by the edge', disabled: !this.ways.hand.flows, set: (n, now) => n && !now && studio.attempt(() => setFaces(this.ways.hand, n)) })}
+    return html`${number({ label: 'Faces', tip: 'About how many faces the light mesh has', value: facesOf(this.ways.hand), min: 8, max: 62_500, step: 100, digits: 0, placeholder: 'by the edge', disabled: !this.ways.hand.flows, set: (n, now) => n && !now && studio.attempt(() => setFaces(this.ways.hand, n)) })}
       ${rings === null ? nothing : number({ label: 'Rings', tip: 'How many rings lie about the place', value: rings, min: 1, max: 12, digits: 0, set: (n, now) => !now && says('rings', Boolean(one?.round))(n) })}
       ${times === null ? nothing : number({ label: 'Smaller', tip: 'How many times as small faces are there', unit: '×', value: times, min: 1, max: 6, step: 0.5, digits: 1, set: (n, now) => !now && says('times', chosen?.list === 'dense')(n) })}
       ${one?.path ? html`<button type="button" class="fd-key" data-size="small" aria-pressed=${Boolean(one.closed)} data-tip="It goes on from its end to its beginning" @click=${() => studio.attempt(() => pen.sets({ closed: one.closed ? null : true }))}><fd-icon name="refresh-cw" size="13"></fd-icon>Closed</button>` : nothing}

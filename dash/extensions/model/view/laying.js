@@ -18,6 +18,8 @@ import { asPlace, evened, fewOf, halved, isItself, onSide, partedAt, planeOf, si
 const NEAR = 14 // px that a corner goes to a point of the mesh from, or an edge is taken from
 const CLOSE = 14 // px that a strip closes from, and that something goes to the middle from
 
+// LAID are the pieces of a change `lay` by the field that says one, and PIECES what each tool lays.
+export const LAID = { quad: 'Face', strip: 'Row', ring: 'Band', patch: 'Field' }
 export const PIECES = { quad: 'a quad', strip: 'a strip', ring: 'a ring', round: 'a band', patch: 'a field of faces' }
 
 // layOf is a body with some pieces laid on a sculpt, as the file will have it: an Error says what keeps them from lying there.

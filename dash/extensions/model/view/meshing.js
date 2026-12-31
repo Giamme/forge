@@ -749,8 +749,10 @@ export class Meshing {
     Object.assign(this, { trying: false, wanted: undefined, good: null })
     doc.show(scene)
     stage.update()
-    studio.draw('view')
+    this.busy = scene // while that is made, which the strip says
+    studio.draw()
     const made = await this.made(scene)
+    if (this.busy === scene) this.busy = null
     if (doc !== studio.doc || doc.over !== scene) return
     if (made.error) {
       doc.show(null)

@@ -8,6 +8,8 @@ import { round } from '../geo/vec.js'
 import { SAYS } from '../paint/formula.js'
 import { Outline } from './outline.js'
 import { choice, control, labelOf, number, row, text, three } from './fields.js'
+import { LINES } from './flowing.js'
+import { LAID } from './laying.js'
 
 const MANY = 8 // of a long list that are shown until somebody wants to see the rest
 const NAMED = ['up', 'down', 'front', 'back', 'left', 'right']
@@ -117,7 +119,7 @@ export function wide(field, { name, value, set, disabled, of, studio, adds }) {
     case 'list':
       // What a hand has painted is no list to read: how many there are says enough.
       if (field.item.points && field.item.erase) return html`<p class="fd-caption with-key">${count(value?.length ?? 0, 'stroke')} by hand</p>`
-      return items(value ?? [], { of: own, disabled, draw, label, fresh: () => ({}), titleOf: (one, i) => `${i + 1}`, set: (next, now) => set(nullable(next), now), page: (one, put, i) => lines(field.item, one, put, { of: `${own} ${i}`, disabled, studio }) })
+      return items(value ?? [], { of: own, disabled, draw, label, fresh: () => ({}), titleOf: (one, i) => [i + 1, sortOf(field.item, one)].filter(Boolean).join('. '), set: (next, now) => set(nullable(next), now), page: (one, put, i) => lines(field.item, one, put, { of: `${own} ${i}`, disabled, studio }) })
     case 'text':
       if (field.refers === 'picture') return pictured({ value, set, disabled, label, studio })
       return field.check ? formula(field, { value, set, disabled, label, own, draw }) : undefined
@@ -154,6 +156,12 @@ const read = (words) => {
 }
 // needs are the fields that have to be said, with something to begin with.
 export const needs = (fields) => Object.fromEntries(Object.entries(fields).filter(([, field]) => field.needed).map(([key, { kind, by, table, check }]) => [key, { kinds: table && { [by]: Object.keys(table)[0] }, point: [0, 0, 0], points: [[0, 0, 0]], text: check ? CLOUDS : 'mask', select: { all: true } }[kind] ?? null]))
+
+// sortOf is what one of a list is, where its fields say it: a line of an edge flow, or a piece that is laid.
+function sortOf(item, one) {
+  const sorts = [LINES, LAID].find((all) => Object.keys(all).every((key) => item[key]))
+  return sorts?.[Object.keys(sorts).find((key) => one[key])]
+}
 
 // items is a list of things with fields: each a line that opens, with a key that takes it away.
 function items(list, { of, disabled, draw, label, add, full = false, fresh, titleOf, set, page }) {
