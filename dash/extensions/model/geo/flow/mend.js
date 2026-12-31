@@ -17,15 +17,32 @@ export function mended({ points, faces, lines }) {
   return work.done()
 }
 
+// withoutTwos takes out points that only two faces have: two halves that came together in a mirror may leave such on their middle,
+// where each has one face at the point. free are the numbers of the lines that do not hold them.
+export function withoutTwos(mesh, free) {
+  const work = new Mending(mesh.points, mesh.faces, mesh.lines, free)
+  let many = 0
+  for (let now = work.twos(); now; now = work.twos()) many += now
+  return many ? work.done() : mesh
+}
+
+// withoutChords gets one half ready to come together with its mirror on the line `middle`: an edge from one point of the middle to
+// another that is not on the middle itself, as across a very thin part, would be its own mirror, and have four faces.
+export function withoutChords(mesh, middle) {
+  const work = new Mending(mesh.points, mesh.faces, mesh.lines, [], mesh.faces.length)
+  return work.chords(middle) ? work.done() : mesh
+}
+
 class Mending {
-  constructor(points, faces, lines) {
-    this.points = points
+  // room is for how many points more there is place.
+  constructor(points, faces, lines, free = [], room = 0) {
+    this.points = room ? points.slice() : points
     this.faces = faces.map((face) => face.slice())
     this.beside = new Map() // a * count + b -> the face that goes from a to b
-    this.count = points.length / 3
+    this.count = points.length / 3 + room
     this.edges = new Int32Array(this.count) // how many edges a point has
     this.lines = new Map(lines.map(([a, b, which]) => [this.keyOf(a, b), which]))
-    this.lined = new Set(lines.flatMap(([a, b]) => [a, b]))
+    this.lined = new Set(lines.flatMap(([a, b, which]) => (free.includes(which) ? [] : [a, b])))
     this.faces.forEach((face, f) => this.put(f, face))
     this.rim = new Set()
     for (const key of this.beside.keys()) if (!this.beside.has(this.over(key))) this.rim.add(Math.floor(key / this.count)).add(key % this.count)
@@ -243,6 +260,55 @@ class Mending {
       }
     }
     return many
+  }
+
+  // ---- edges across a half
+
+  chords(middle) {
+    const on = new Set()
+    for (const [key, which] of this.lines) if (which === middle) on.add(Math.floor(key / this.count)).add(key % this.count)
+    let many = 0
+    for (const key of [...this.beside.keys()]) {
+      const [a, b] = [Math.floor(key / this.count), key % this.count]
+      if (!on.has(a) || !on.has(b) || this.at(a, b) === undefined || this.lines.get(this.keyOf(a, b)) === middle || (a > b && this.at(b, a) !== undefined)) continue
+      const m = this.points.push(...[0, 1, 2].map((k) => (this.points[a * 3 + k] + this.points[b * 3 + k]) / 2)) / 3 - 1
+      const [f, g] = [this.at(a, b), this.at(b, a)]
+      const isFree = g !== undefined && !this.lines.has(this.keyOf(a, b)) && this.faces[f].length === 4 && this.faces[g].length === 4
+      const six = isFree ? this.joined(f, g, a, b) : []
+      if (new Set(six).size === 6) this.threeAt(f, g, six, m)
+      else this.cutAt(a, b, m)
+      many++
+    }
+    return many
+  }
+
+  // threeAt has two faces be three that meet in a new point: it goes to every other corner of what is round them.
+  threeAt(f, g, six, m) {
+    const much = (first) => six.reduce((sum, i, k) => sum + this.off(i, (k % 2 === first ? 1 : 0) - (k % 3 === 0 ? 1 : 0)), 0)
+    const first = much(0) <= much(1) ? 0 : 1
+    this.take(f)
+    this.take(g)
+    const faces = [0, 2, 4].map((k) => [six[(first + k) % 6], six[(first + k + 1) % 6], six[(first + k + 2) % 6], m])
+    this.put(f, faces[0])
+    this.put(g, faces[1])
+    this.put(this.faces.length, faces[2])
+  }
+
+  // cutAt puts a point on an edge: each face there becomes two.
+  cutAt(a, b, m) {
+    for (const [from, to] of [[a, b], [b, a]]) {
+      const f = this.at(from, to)
+      if (f === undefined) continue
+      const face = this.take(f)
+      const at = face.indexOf(to)
+      const rest = Array.from({ length: face.length }, (_, k) => face[(at + k) % face.length]) // from `to` round to `from`
+      this.put(f, [m, to, rest[1]])
+      this.put(this.faces.length, [m, ...rest.slice(1)])
+    }
+    const which = this.lines.get(this.keyOf(a, b))
+    if (which === undefined) return
+    this.lines.delete(this.keyOf(a, b))
+    this.lines.set(this.keyOf(a, m), which).set(this.keyOf(m, b), which)
   }
 
   // done is the mesh without the points that are in no face any more.

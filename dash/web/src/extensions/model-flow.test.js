@@ -8,6 +8,7 @@ import { begin, bodyOf, stroke } from '../../../extensions/model/geo/brush.js'
 import { bodyIn } from '../../../extensions/model/geo/build.js'
 import { CHANGES, step } from '../../../extensions/model/geo/change.js'
 import { denseOf, meshOver } from '../../../extensions/model/geo/flow.js'
+import { measured } from '../../../extensions/model/geo/flow/measure.js'
 import { joined } from '../../../extensions/model/geo/join.js'
 import { netOf } from '../../../extensions/model/geo/net.js'
 import { SHAPES, shaped } from '../../../extensions/model/geo/shapes.js'
@@ -166,6 +167,17 @@ describe('a light mesh', () => {
       expect(line.off).toBeLessThan(0.5)
       expect(line.loose).toBe(0)
       expect(line.many).toBeGreaterThanOrEqual(8)
+    }
+  })
+
+  it('has no edge at the middle that is its own mirror, and no two halves fold on one another, also where two mirrors meet', () => {
+    const rock = done(make('icosphere', { radius: 0.5, steps: 5 }), 'displace', { pattern: 'rough', height: 0.15, size: 0.4, detail: 0.04 })
+    for (const [faces, ...mirror] of [[60, 'x'], [400, 'x', 'z'], [800, 'x', 'z'], [150, 'x', 'y', 'z']]) {
+      const { mesh } = meshOver(denseOf(rock), { faces, mirror })
+      const of = { ...mesh, uvs: null, crease: 80 }
+      sound(of)
+      expect(measured(of, denseOf(rock)).odd.filter(({ edges }) => edges < 3)).toEqual([])
+      expect(lone(of)).toBe(0)
     }
   })
 

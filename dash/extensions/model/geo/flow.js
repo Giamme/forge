@@ -15,7 +15,7 @@ import { finenessOf } from './flow/fine.js'
 import { bendsOf, carriesOf, crossesOn, framesOf, openCorners, partPoles, polesOf, stepsOf, waysOf } from './flow/field.js'
 import { gridOn } from './flow/grid.js'
 import { Ground, drawn, longOf } from './flow/lines.js'
-import { mended } from './flow/mend.js'
+import { mended, withoutChords, withoutTwos } from './flow/mend.js'
 import { readOff } from './flow/read.js'
 import { calmed, coarser, even, parted as opened, pinned } from './flow/sample.js'
 import { Curves, settle } from './flow/settle.js'
@@ -92,7 +92,7 @@ export function meshOver(given, { faces = null, edge: said = null, mirror = [], 
   const angle = asked.length ? Math.min(...asked) : (dense.of.crease ?? CREASE) + EDGED
   const edges = sharpOf(raw, angle)
 
-  let on = coarser(raw, edge * GRAIN).settled().out
+  let on = coarser(raw, edge * GRAIN, cornersOf(raw, axes)).settled().out
   for (let e = 0; e < on.faces * 3; e++) if (on.across[e] < 0) on.line[e] = rimAt(on, e, axes)
   sharpened(on, angle, edge, edges, curves, asked.length > 0)
   for (const { which, line } of drawings) drawn(on, line, which, edge * GRAIN, (p) => curves.near(which, p))
@@ -136,9 +136,10 @@ export function meshOver(given, { faces = null, edge: said = null, mirror = [], 
     if (!threes && off < 0.12) break
   }
   let { mesh } = best
+  for (const axis of axes) mesh = withoutChords(mesh, MIDDLE + axis)
   settle(mesh, { ground, curves, rough: [SHARP] })
   for (let k = 0; k < times4; k++) settle((mesh = quartered(mesh)), { ground, curves, rough: [SHARP], rounds: 2 })
-  return { mesh: whole(mesh, axes), dense, drawings }
+  return { mesh: axes.length ? withoutTwos(whole(mesh, axes), AXES.map((_, axis) => MIDDLE + axis)) : mesh, dense, drawings }
 }
 
 const placeOf = (on, i) => [on.points[i * 3], on.points[i * 3 + 1], on.points[i * 3 + 2]]
@@ -183,6 +184,20 @@ function rimAt(on, e, axes) {
   const [a, b] = [on.corners[e] * 3, on.corners[next(e)] * 3]
   const axis = axes.find((k) => on.points[a + k] === 0 && on.points[b + k] === 0)
   return axis === undefined ? RIM : MIDDLE + axis
+}
+
+// cornersOf are the points where two middles meet, or one and the rim of the body itself.
+function cornersOf(on, axes) {
+  const out = new Set()
+  if (!axes.length) return out
+  const rims = new Map()
+  for (let e = 0; e < on.faces * 3; e++) {
+    if (on.across[e] >= 0) continue
+    const which = rimAt(on, e, axes)
+    for (const i of [on.corners[e], on.corners[next(e)]]) if ((rims.get(i) ?? which) !== which) out.add(i)
+      else rims.set(i, which)
+  }
+  return out
 }
 
 // whole puts the other halves beside a mesh. The points in the middle are those of both.

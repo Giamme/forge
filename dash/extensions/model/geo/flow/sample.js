@@ -11,16 +11,17 @@ const SHORT = 0.68 // and one shorter than that is drawn together
 const TURNS = 40 // degrees by which a line turns where it has a corner
 const HOLDS = 0.35 // how much of its look a triangle keeps at least while edges are drawn together
 
-// coarser draws the edges of a surface together until they are about as long as `edge`. It works on the surface itself.
-export function coarser(on, edge, lost = LOST) {
+// coarser draws the edges of a surface together until they are about as long as `edge`. It works on the surface itself. holds are
+// points that stay, as where two rims meet.
+export function coarser(on, edge, holds = new Set()) {
   const { sums, sizes } = planesOf(on)
-  const most = (edge * lost) ** 2
+  const most = (edge * LOST) ** 2
   let mean = 0
   for (let e = 0; e < on.faces * 3; e += 7) mean += on.long(e)
   mean /= Math.ceil((on.faces * 3) / 7)
   let limit = Math.min(edge, Math.max(mean * 1.6, edge / 64))
   for (let pass = 0; pass < 24; pass++) {
-    const gone = drawn(on, sums, sizes, limit, most)
+    const gone = drawn(on, sums, sizes, limit, most, holds)
     if (limit < edge) limit = Math.min(edge, limit * 1.7)
     else if (gone < on.faces * 0.01) break
   }
@@ -80,7 +81,7 @@ function off(q, sizes, i, p, j) {
 }
 
 // drawn draws edges shorter than a limit together where the surface stays, and says how many.
-function drawn(on, sums, sizes, limit, most) {
+function drawn(on, sums, sizes, limit, most, holds) {
   const { corners, across, points } = on
   const short = (limit * 0.8) ** 2
   let gone = 0
@@ -96,7 +97,7 @@ function drawn(on, sums, sizes, limit, most) {
     const first = ab <= ba
     for (const goes of first ? [a, b] : [b, a]) {
       const stays = goes === a ? b : a
-      if ((goes === a ? ra : rb) && !(goes === a ? rb : ra)) continue
+      if (((goes === a ? ra : rb) && !(goes === a ? rb : ra)) || holds.has(goes)) continue
       if ((goes === a ? ab : ba) > most || !lies(on, goes, stays, limit * 1.7)) continue
       for (let k = 0; k < 10; k++) sums[stays * 10 + k] += sums[goes * 10 + k]
       sizes[stays] += sizes[goes]

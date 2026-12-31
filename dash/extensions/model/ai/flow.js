@@ -124,8 +124,9 @@ function flowSay({ frame, found, told, dense, over }, { lines = [], mirror }) {
   const one = (list) => list.filter((it) => axes.every((k) => it.at[k] >= 0))
   if (!odd.length) out.push('Every point has four edges.')
   else out.push(`${count(odd.length, 'point')} ${odd.length === 1 ? 'has' : 'have'} not four edges${axes.length ? ', counted on both sides and told of on one' : ''}: ${kinds.map(({ edges, list }) => `${list.length} with ${edges}, at ${one(list).slice(0, PLACED).map((it) => point(frame.toScene(it.at))).join(', ')}${one(list).length > PLACED ? ' …' : ''}`).join('; ')}. A closed form needs some; they do well on flat and still places, and badly where it bends.`)
-  out.push(`${over} lies ${mm(mean)} from it in the mean and ${mm(most)} at most${at ? `, at ${point(frame.toScene(at))}` : ''}. Where that is too much, dense has smaller faces there, or a line goes along the form that it misses.`)
-  if (lines.length) out.push(`Its lines: ${lines.map((line, i) => `${i + 1} ${lineSay(line)}, ${told.flow?.lines?.[i] ? count(told.flow.lines[i], 'edge') : 'which no edge runs along: it lies on another one, or goes over nothing'}`).join('; ')}. add puts more to them, drop takes some away by their numbers.`)
+  const isOther = at && axes.some((k) => at[k] < 0)
+  out.push(`${over} lies ${mm(mean)} from it in the mean and ${mm(most)} at most${at ? `, at ${point(frame.toScene(at))}` : ''}. ${isOther ? 'That is on the side that the mirror makes: where the sculpt is another there, leave mirror out. ' : ''}Where that is too much, dense has smaller faces there, or a line goes along the form that it misses.`)
+  if (lines.length) out.push(`Its lines: ${lines.map((line, i) => `${i + 1}: ${lineSay(line)}, ${told.flow?.lines?.[i] ? count(told.flow.lines[i], 'edge') : 'which no edge runs along: it lies on another one, or goes over nothing'}`).join('; ')}. add puts more to them, drop takes some away by their numbers.`)
   if (told.mended) out.push(`The faces of ${over} do not hang together as those of one skin do, so this lies on a skin round all of it: outward, merge or remesh mend that there.`)
   return out
 }
