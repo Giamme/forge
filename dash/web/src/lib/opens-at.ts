@@ -1,21 +1,34 @@
 // A talk that does not open at its end but where something in it is: the run whose page it is on. The first time that it
 // shows, that place comes into view and stays there until the person moves on; later the talk is where they left it
 // (workbench/kept-scroll.ts, lib/follow-end.ts).
-import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
+import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { useKept } from './kept'
 import { bringIntoView } from './stays-in-view'
 
-// useOpensAt opens box, the talk of this name, at what the selector finds in it, once that is there.
+// useOpensAt opens box, the talk of this name, at what the selector finds in it, once that is there and one can see it: behind
+// another tab the box has no size, and does not scroll.
 export function useOpensAt(box: RefObject<HTMLElement | null>, name: string, selector: string, there: boolean) {
   const [opened, setOpened] = useKept(`opened:${name}`, false)
   const comes = useRef(!opened)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = box.current
-    const place = there && comes.current ? element?.querySelector<HTMLElement>(selector) : null
-    if (!element || !place) return
-    comes.current = false
-    setOpened(true)
-    return bringIntoView(place, element.firstElementChild ?? element, 'center')
+    if (!element || !there || !comes.current) return
+    let stays: (() => void) | undefined
+    const open = () => {
+      const place = element.clientHeight > 0 ? element.querySelector<HTMLElement>(selector) : null
+      if (!place) return
+      sizes.disconnect()
+      comes.current = false
+      setOpened(true)
+      stays = bringIntoView(place, element.firstElementChild ?? element, 'center')
+    }
+    const sizes = new ResizeObserver(open)
+    sizes.observe(element)
+    open()
+    return () => {
+      sizes.disconnect()
+      stays?.()
+    }
   }, [box, selector, there, setOpened])
 }
 

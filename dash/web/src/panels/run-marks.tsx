@@ -4,6 +4,7 @@
 import { Lamp } from '@/components/forge/lamp'
 import { useRuns } from '@/lib/live'
 import { planHref } from '@/lib/plans'
+import { plannedFrom } from '@/lib/run-chat'
 import { runTitle } from '@/lib/runview'
 import { runLook, runState } from '@/lib/status'
 import { clock } from '@/lib/time'
@@ -50,7 +51,6 @@ export function RunMarks({ runs, here }: { runs: readonly string[]; here?: strin
 
 // RunsOfGoal are the runs that were planned from a goal of a planning chat.
 export function RunsOfGoal({ chat, goal, here }: { chat: string; goal: number; here?: string }) {
-  const all = useRuns().value?.runs
-  const runs = all?.filter(({ origin }) => origin?.kind === 'chat' && origin.key === chat && origin.message === goal)
-  return runs?.length ? <RunMarks runs={runs.map((run) => run.key)} here={here} /> : null
+  const runs = plannedFrom(useRuns().value?.runs, chat, goal)
+  return <RunMarks runs={runs.map((run) => run.key)} here={here} />
 }

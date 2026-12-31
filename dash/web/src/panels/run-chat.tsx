@@ -2,7 +2,7 @@
 // marked in it. A planning chat is the app's own, and goes on here as on its page (panels/chat.tsx). The session of an agent
 // in a terminal is shown as forge reads it where its harness keeps it, and goes on in a terminal: in the one of the app
 // that it is open in, or in a new one. A run that no chat started says so, and so does one whose chat is gone.
-import { useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import { Reading, Say } from '@/components/say'
 import { Icon, type IconName } from '@/components/icons'
@@ -22,7 +22,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/
 import { modelBefore, type Chat } from '@/lib/chats'
 import { useFollowEnd } from '@/lib/follow-end'
 import { useRun, useTopic } from '@/lib/live'
-import { useOnScreen } from '@/lib/onscreen'
+import { useCameOnScreen, useOnScreen } from '@/lib/onscreen'
 import { useOpensAt, useStaysPut } from '@/lib/opens-at'
 import { harnessName, startsIn, terminalOf, useRunChat, type More, type RunChat, type RunChatLive, type RunSession } from '@/lib/run-chat'
 import { UPDATES_ADDRESS } from '@/lib/settings'
@@ -30,6 +30,7 @@ import { folderOf } from '@/lib/terminal-names'
 import { terminalLamp, type TerminalInfo, type TerminalList } from '@/lib/terminals'
 import { counted } from '@/lib/words'
 import { useCommands, usePickToDraw } from '@/workbench/context'
+import { fromHere } from '@/workbench/from-here'
 import { showWhereItIs, tileFor } from '@/workbench/terminal-for'
 import { useNoTerminal } from '@/workbench/use-tile'
 import { ChatView, Gone } from './chat'
@@ -44,19 +45,28 @@ export default function RunChatPanel() {
   return <ChatOfRun key={run} run={run} />
 }
 
+// The page of a run builds all its tabs. A chat can be very long, and one that a run does not name is looked for among all of
+// them: so it is only read once somebody opens the tab.
 function ChatOfRun({ run }: { run: string }) {
   const around = useRef<HTMLDivElement>(null)
-  const live = useRunChat(run, useOnScreen(around))
+  const came = useCameOnScreen(around)
   return (
     <div ref={around} data-slot="run-chat" className="h-full min-h-0">
-      <Shown run={run} live={live} />
+      {came && <Shown run={run} around={around} />}
     </div>
   )
 }
 
-function Shown({ run, live }: { run: string; live: RunChatLive }) {
-  const { chat } = live
+function Shown({ run, around }: { run: string; around: RefObject<HTMLElement | null> }) {
+  const live = useRunChat(run, useOnScreen(around))
+  const { chat, again } = live
   const held = useHeld(chat)
+  // Once its terminal is closed, what forge read of it before is old.
+  const had = useRef(false)
+  useEffect(() => {
+    if (had.current && !held) void again()
+    had.current = !!held
+  }, [held, again])
   if (!chat) {
     if (live.error !== 'not found') return <Reading what="the chat that started this run" error={live.error} />
     return (
@@ -193,7 +203,7 @@ function Session({ run, chat, held, live }: { run: string; chat: RunSession; hel
           </span>
         )}
         <span className="flex-1" />
-        {held ? <GoTo terminal={held} /> : <GoOn chat={chat} who={who} />}
+        {held ? <GoTo terminal={held} /> : <GoOn chat={chat} who={who} again={live.again} />}
       </div>
       {live.error && <Problem small text={`forge could not read the chat again: ${live.error}`} className="px-3 pt-2" />}
       {!messages.length ? (
@@ -246,20 +256,34 @@ function turnOf(last: RunSession['messages'][number]): NonNullable<Chat['turn']>
   }
 }
 
+// openElsewhere is whether some terminal has the session, as far as its harness tells: else, whether it is at work.
+const openElsewhere = (chat: RunSession) => (chat.open === null ? !!chat.busy : !!chat.open)
+
 // GoOn opens the session in a terminal of the app, where its harness goes on with it. One that is open in a terminal
-// elsewhere is asked about first: both would write to it.
-function GoOn({ chat, who }: { chat: RunSession; who: string }) {
+// elsewhere is asked about first: both would write to it. That is looked up anew, for one opens and closes a terminal faster
+// than the page reads the chat again.
+function GoOn({ chat, who, again }: { chat: RunSession; who: string; again: RunChatLive['again'] }) {
   const store = useCommands()
   const off = useNoTerminal()
+  const [looking, setLooking] = useState(false)
   const [asking, setAsking] = useState(false)
   const { harness, session, home } = chat
   if (!session) return null
-  const elsewhere = chat.open === null ? !!chat.busy : !!chat.open
   const open = () => void tileFor(store, { harness, session, ...(home ? { home } : {}), ...(chat.there && chat.dir ? { dir: chat.dir } : {}) })
+  const press = async () => {
+    if (looking) return
+    const way = fromHere(store)
+    setLooking(true)
+    const now = await again()
+    setLooking(false)
+    if (!way.here()) return
+    if (openElsewhere(now?.kind === 'session' ? now : chat)) setAsking(true)
+    else open()
+  }
   return (
     <>
       <Tip label={off ? 'Read-only: no terminal opens' : `${who} goes on with this chat in a terminal of the app`}>
-        <Button size="sm" variant="outline" disabled={off} onClick={() => (elsewhere ? setAsking(true) : open())}>
+        <Button size="sm" variant="outline" disabled={off} aria-busy={looking || undefined} onClick={() => void press()}>
           <Icon name="term" size={12} />
           Open in a terminal
         </Button>

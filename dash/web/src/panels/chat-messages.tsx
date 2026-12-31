@@ -14,10 +14,11 @@ import { lastGoal, modelBefore, pictureUrl, saidIn, type Chat, type ChatItem, ty
 import { copyText } from '@/lib/clipboard'
 import { iconOf } from '@/lib/extension-icons'
 import { useFollowEnd } from '@/lib/follow-end'
-import { useAppStatus } from '@/lib/live'
+import { useAppStatus, useRuns } from '@/lib/live'
 import { useOpensAt } from '@/lib/opens-at'
 import { useDraft, type Of } from '@/lib/plans'
 import { usePrefsStore } from '@/lib/prefs'
+import { plannedFrom } from '@/lib/run-chat'
 import { duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { counted } from '@/lib/words'
@@ -382,6 +383,7 @@ function GoalKeys({ goal, of, repo, latest }: { goal: string; of: Of; repo: stri
   const prefs = usePrefsStore()
   const planIt = usePlanIt()
   const status = useAppStatus()
+  const planned = plannedFrom(useRuns().value?.runs, of.key, of.goal).length > 0 // it can be planned again: that is not what comes next
   const plan = () => planIt({ ...draft, goal, repo, after: null, chat: of })
   const edit = () => {
     takeGoal(prefs, { goal, repo, chat: of })
@@ -389,7 +391,7 @@ function GoalKeys({ goal, of, repo, latest }: { goal: string; of: Of; repo: stri
   }
   return (
     <>
-      <Button size="sm" onClick={plan} disabled={status?.read_only || !repo} data-goes-on>
+      <Button size="sm" variant={planned ? 'outline' : 'default'} onClick={plan} disabled={status?.read_only || !repo} data-goes-on>
         Plan it
         <Icon name="arrow" size={12} />
       </Button>

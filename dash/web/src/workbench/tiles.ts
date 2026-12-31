@@ -136,9 +136,9 @@ export function launchOf(info: TerminalInfo): TerminalLaunch {
   return { command: info.command, dir: info.dir, title: info.title }
 }
 
-// goneOnWith is the session that the command of a harness goes on with: claude --resume ID, codex resume ID
+// goneOnWith is the session that the command of a harness goes on with: claude --resume ID, codex resume ID, pi --session ID
 // (internal/harness/manager.go Resume).
-const goneOnWith = (command: readonly string[]) => (command.length === 3 && /^(--)?resume$/.test(command[1]) ? command[2] : undefined)
+const goneOnWith = (command: readonly string[]) => (command.length === 3 && /^((--)?resume|--session)$/.test(command[1]) ? command[2] : undefined)
 
 // startTerminal starts a terminal from a launch record, at a size.
 export function startTerminal(launch: TerminalLaunch, size: { cols?: number; rows?: number } = {}): Promise<TerminalInfo> {
