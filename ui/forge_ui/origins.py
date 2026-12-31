@@ -695,12 +695,15 @@ def _place(messages, at):
 
 # --- the runs of an earlier forge ---------------------------------------------------------------------------------
 
-def looked_for(run, made, repo):
-    """The origin of a run that has none, by what the chats say: `found` is `looked` in it. None where no chat is found."""
+def looked_for(run, made, repo, origin=None):
+    """The origin of a run that has none, by what the chats say: `found` is `looked` in it. None where no chat is found. One
+    that names the harness and not the session, as an agent of openclaude's cannot say it, is given: then it is one of those."""
+    if origin is not None and origin['harness'] not in READERS:
+        return None
     with _LOCK:
         kept = _LOOKED.get(run)
     if kept is None or (kept[0] is None and time.monotonic() - kept[1] > AGAIN_S):
-        kept = _planned_in(run) or _started_in(run, made, repo), time.monotonic()
+        kept = (None if origin else _planned_in(run)) or _started_in(run, made, repo, origin), time.monotonic()
         with _LOCK:
             _LOOKED[run] = kept
     return kept[0]
@@ -726,9 +729,9 @@ def _plain(text):
     return ' '.join(text.split()) if isinstance(text, str) else ''
 
 
-def _started_in(run, made, repo):
+def _started_in(run, made, repo, origin=None):
     """The agent's session that this run was started in: of those that began before its folder was made and went on after that, the
-    one that names the folder first."""
+    one that names the folder first. Of the harness that its origin names, where there is one, else of any."""
     made, until = _made(run, made), time.monotonic() + LOOK_S
     if made is None:
         return None
@@ -736,12 +739,14 @@ def _started_in(run, made, repo):
     whole = re.compile(rb'%s(?:/|\\{1,4})%s(?![A-Za-z0-9_-])' % (re.escape(above.encode()), re.escape(name.encode())))
     near = _project(repo) if repo else ''
     files = []
-    for harness in ('claude', 'openclaude'):
-        home = _claude_home(dict(harness=harness))
-        for folder in _entries(home / 'projects'):
+    for harness in [origin['harness']] if origin else READERS:
+        named = dict(origin or {}, harness=harness)
+        if harness == 'codex':
+            files += [(0, harness, path) for day in _codex_days(_codex_home(named)) for path in _entries(day) if path.endswith('.jsonl')]
+            continue
+        for folder in _entries(_claude_home(named) / 'projects'):
             close = 0 if near and os.path.basename(folder).startswith(near) else 1
             files += [(close, harness, path) for path in _entries(folder) if path.endswith('.jsonl')]
-    files += [(0, 'codex', path) for day in _codex_days(_codex_home({})) for path in _entries(day) if path.endswith('.jsonl')]
     timed = []
     for close, harness, path in files:
         try:

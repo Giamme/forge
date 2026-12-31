@@ -385,9 +385,9 @@ class RunTests(Home):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def session(self, session, *lines, folder='-work-shop'):
+    def session(self, session, *lines, folder='-work-shop', home='.claude'):
         """A session of Claude Code's: (when, text)."""
-        return self.lines(self.home / '.claude/projects' / folder / f'{session}.jsonl', *[
+        return self.lines(self.home / home / 'projects' / folder / f'{session}.jsonl', *[
             dict(type='user' if n % 2 == 0 else 'assistant', uuid=f'{session}{n}', parentUuid=f'{session}{n - 1}' if n else None, timestamp=stamp(at),
                  message=dict(role='user' if n % 2 == 0 else 'assistant', content=text)) for n, (at, text) in enumerate(lines)])
 
@@ -407,6 +407,23 @@ class RunTests(Home):
                          dict(kind='session', harness='claude', session=CLAUDE, found='looked', state='read'))
         self.assertEqual(talk['starts'], [dict(run=self.key, message=2)])
         self.assertNotIn('origin', self.catalog.get(self.key))
+
+    def test_the_session_that_openclaude_does_not_name(self):
+        self.begun(self.plan, T0 + 100)
+        self.session(CLAUDE, (T0, 'plan it'), (T0 + 101, f'The run is in {self.plan}.'))        # of another harness
+        self.note(self.plan, kind='session', harness='openclaude', dir='/work/shop', at=T0 + 100)
+        talk = self.catalog.chat(self.key)
+        self.assertEqual((talk['harness'], talk['found'], talk['state'], talk['messages']), ('openclaude', 'noted', 'unnamed', []))
+        self.session(OTHER, (T0, 'plan it'), (T0 + 101, f'The run is in {self.plan}.'), home='.openclaude')
+        with patch.object(origins, 'AGAIN_S', -1):
+            talk = self.catalog.chat(self.key)
+        self.assertEqual((talk['harness'], talk['found'], talk['state'], talk['session'], talk['at']), ('openclaude', 'looked', 'read', OTHER, T0 + 100))
+        self.assertEqual(talk['starts'], [dict(run=self.key, message=2)])
+
+    def test_nobody_looks_for_a_session_that_cannot_be_read(self):
+        self.note(self.plan, kind='session', harness='opencode', at=T0)
+        with patch.object(origins, '_started_in', side_effect=AssertionError):
+            self.assertEqual(self.catalog.chat(self.key)['state'], 'unread')
 
     def test_the_codex_session_of_an_older_run(self):
         F.write(self.plan / 'request.md', 'No chat has this goal.\n')

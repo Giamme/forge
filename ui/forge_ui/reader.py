@@ -5201,9 +5201,10 @@ class Catalog:
         if where is None:
             return None
         path = (_plans_above(where[0]) or [where[0]])[-1]       # the subtasks of a split task are part of its run
-        run = summarize(path, where[1])
-        origin = forge_origin.read(path) or origins.looked_for(os.path.realpath(path), run['created'], run['repo'])
-        if origin is None:
+        run, origin = summarize(path, where[1]), forge_origin.read(path)
+        if origin is None or (origin['kind'] == 'session' and 'session' not in origin):
+            origin = dict(origins.looked_for(os.path.realpath(path), run['created'], run['repo'], origin) or {}, **(origin or {}))
+        if not origin:
             return dict(kind='unknown')
         origin = dict(dict(found='noted'), **origin)
         if origin['kind'] == 'chat':

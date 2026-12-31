@@ -1657,10 +1657,11 @@ lines follow, a line was cut, or reaching them took more than 64 MB of reading.
   `title`, `message`, `at` and `there` (whether it was not deleted since): the talk itself is the app's to read, by its key.
 - `found`: `noted` when the run says it, `looked` when it is a run of an older forge and the chat was found by what the chats
   say: the planning chat whose goal the run has, else the session of Claude Code, openclaude or Codex that was there before the
-  run's folder and names it first. That takes up to 4 s, is done once somebody asks, and again a minute later at the
-  earliest when nothing was found.
+  run's folder and names it first. A run that openclaude started says only that, so its session is looked for among openclaude's.
+  That takes up to 4 s, is done once somebody asks, and again a minute later at the earliest when nothing was found.
 - `state` of a session: `read`; `unread` (no reader for the files of that harness); `unnamed` (its harness does not say the
-  session's id to its shell, so nobody knows which one it was); `gone` (no such file: a harness clears up its old sessions).
+  session's id to its shell, and none that was looked for names the run); `gone` (no such file: a harness clears up its old
+  sessions).
 - `messages`: in the shape of a planning chat's (`forge run chat`), numbered from 1, at most 300 at once: without `<first>` from 20
   before the one in which the run started. `before` and `after` are how many there are besides. `since` is when one began:
   the agent worked from then until `at`. What the person took back (a rewind) is not among them, and neither is what the
