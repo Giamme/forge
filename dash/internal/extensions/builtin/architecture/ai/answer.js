@@ -24,11 +24,11 @@ export const plainly = (run) => async (input, call) => {
 }
 
 // compares says whether two versions are asked for by name.
-export const compares = ({ run, task, branch, from, to }) => !!(run || task || branch || from || to)
+export const compares = ({ run, task, branch, from, to, plan }) => !!(run || task || branch || from || to || plan)
 
 // nameOfAI is who calls, as the map and its history name it. A shell only says that it is one.
 export const nameOfAI = ({ by }) => (!by || by.startsWith('forge dash') ? 'An AI in a terminal' : by)
 
 // placeFor is a comparison as the page opens it: a run by its key, else the two versions. Its key says whether it is the
 // one that is open there already.
-export const placeFor = ({ run, task, from, to, title, direct, ...compare }) => ({ key: noteKey(compare), ...(run ? { run, ...(task && { task }) } : { compare: { from, to, title, ...(direct && { direct }) } }) })
+export const placeFor = ({ run, task, of, from, to, title, direct, called, plan, ...compare }) => ({ key: noteKey(compare), ...(run ? { run, ...(task && { task }) } : { compare: { ...(of && { of }), from, to, title, ...(direct && { direct }), ...(plan && { plan, called }) } }) })

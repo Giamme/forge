@@ -279,7 +279,8 @@ describe('the joins', () => {
     const error = async (child, more) => (await one({ name: 'J', join: 'union', ...more, children: [box, child] }, looks)).made.error
     expect(await error({ name: 'Sheet', shape: 'plane' })).toContain('Sheet is not closed')
     expect(await error({ name: 'Bulb', light: 'point' })).toContain('Bulb is a light')
-    expect(await error({ name: 'Form', shape: 'mesh' }, { blend: 0.1 })).toContain('a mesh cannot run softly')
+    expect(await error({ name: 'Sheet', shape: 'plane' }, { blend: 0.1 })).toContain('Sheet is not closed')
+    expect(await error({ name: 'Form', shape: 'mesh' }, { blend: 0.1 })).toBeUndefined()
     expect((await one({ name: 'J', join: 'union' })).made.error).toContain('nothing in it')
   })
 

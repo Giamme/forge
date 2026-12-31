@@ -77,6 +77,7 @@ export class Flows {
         ? this.hits()
         : html`<div class="fd-scroll list ways">
             <div class="lead"><p>How something goes through the project: an order, a login, a page that opens. Press one to follow it on the map.</p></div>
+            ${studio.talks.rows()}
             ${flows.length || !readOnly
               ? html`<h3>Written<span class="fd-spacer"></span>${readOnly
                   ? nothing
@@ -285,7 +286,7 @@ export class Flows {
       : `Check the flow “${flow.title}” against the code, and mend what is wrong or missing.`
     studio.forge.menu(at, [
       { title: 'Save as Markdown', icon: 'download', run: () => studio.attempt(() => studio.save('flow')) },
-      { title: flow.found ? 'Have the Architect tell it' : 'Ask the Architect about it', icon: 'sparkles', disabled: readOnly, run: () => studio.talk(ask) },
+      { title: flow.found ? 'Have the Architect tell it' : 'Ask the Architect about it', icon: 'sparkles', disabled: studio.mute, run: () => studio.talk(ask) },
       ...(flow.found || readOnly
         ? []
         : [null, { title: 'Delete the flow', icon: 'trash', danger: true, run: () => studio.attempt(async () => { studio.leaveFlow(); await studio.say('Delete a flow', [[['flows', flow.id], undefined]]) }) }]),

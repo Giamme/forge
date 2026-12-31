@@ -258,7 +258,7 @@ export class Film {
   }
 }
 
-function joined(parts) {
+export function joined(parts) {
   const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0))
   let at = 0
   for (const part of parts) {
@@ -378,14 +378,14 @@ class Png {
   }
 }
 
-const long4 = (n) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]
-const deflated = async (bytes) => new Uint8Array(await new Response(new Response(bytes).body.pipeThrough(new CompressionStream('deflate'))).arrayBuffer())
+export const long4 = (n) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]
+export const deflated = async (bytes) => new Uint8Array(await new Response(new Response(bytes).body.pipeThrough(new CompressionStream('deflate'))).arrayBuffer())
 
 const CRC = Int32Array.from({ length: 256 }, (_, n) => {
   for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1
   return n
 })
-function chunk(name, data) {
+export function chunk(name, data) {
   const body = joined([Uint8Array.from(letters(name)), Uint8Array.from(data)])
   let sum = -1
   for (const n of body) sum = CRC[(sum ^ n) & 255] ^ (sum >>> 8)

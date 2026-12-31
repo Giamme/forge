@@ -3,7 +3,7 @@
 import { readScene } from './scene.js'
 import { write } from './format.js'
 import { FILE } from './doc.js'
-import { at } from './steps.js'
+import { FOLDER, at } from './steps.js'
 import { worded } from './edit.js'
 import { baseOf, folderOf, slugOf } from './library.js'
 import { restamped } from '../out/glb.js'
@@ -25,11 +25,16 @@ async function begin(work, library, name, text) {
   return folderOf(file)
 }
 
-// create puts a new model into the project and answers its folder. scene is one of doc/scene.js.
-export async function create({ steps, library }, name, scene, by, title = `New model: ${name}`) {
+// NEW stands for the folder of a model that has none yet, in the paths of files that go into it.
+export const NEW = `${FOLDER}/…`
+
+// create puts a new model into the project and answers its folder. scene is one of doc/scene.js; files are those that it is
+// made of besides, [path, bytes] each, which it names as if they were in NEW.
+export async function create({ steps, library }, name, scene, by, title = `New model: ${name}`, files = []) {
   let path
   await steps.run({ title, by }, async (work) => {
-    path = await begin(work, library, name, (path) => write(titled(scene, path)))
+    path = await begin(work, library, name, (path) => moved(write(titled(scene, path)), NEW, path))
+    for (const [file, bytes] of files) await work.create(path + file.slice(NEW.length), bytes)
   })
   await library.load()
   return path

@@ -44,6 +44,7 @@ export function openFilming(studio) {
     draw()
     try {
       await Promise.all([studio.builder.ready(scene), studio.pictures.ready(scene)])
+      await studio.coats.ready(scene)
       const made = await filmed({ painter: stage.painter, builder: studio.builder, pictures: studio.pictures }, scene, {
         ...size(),
         clip: clip(),

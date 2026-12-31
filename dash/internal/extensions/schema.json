@@ -122,6 +122,7 @@
       "properties": {
         "runs": { "description": "Forge's runs, the picked project, the selection and the run events: true or \"read\" to read them, \"control\" to also ask for the commands listed in controls.", "enum": [true, false, "read", "control"] },
         "controls": { "description": "With runs: \"control\", forge's control commands the extension may ask for; each goes through the app's confirm dialog.", "type": "array", "maxItems": 16, "uniqueItems": true, "items": { "type": "string", "pattern": "^(control\\.[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*|handoff\\.note)$" } },
+        "projects": { "description": "Also the projects that are not picked: \"read\" lists them all (projects.list), and has forge.for(project) read in any of them: its actions that change nothing, the folders and the kinds of files listed here, and what it stored for that project. It changes nothing there.", "enum": ["read"] },
         "notify": { "type": "boolean" },
         "terminal": { "type": "boolean" },
         "programs": { "type": "array", "maxItems": 16, "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$" } },
@@ -196,7 +197,7 @@
     "tools": {
       "description": "Tools an AI may call from a harness session or from the extension's own chat (forge dash mcp, forge dash ext call). A tool runs one of the extension's actions under the same permissions, and one that changes something asks the user first, in the app; or, with handler page, the extension's background page answers it, on the document it keeps.",
       "type": "object",
-      "maxProperties": 32,
+      "maxProperties": 96,
       "propertyNames": { "pattern": "^[a-z][a-z0-9_]{0,31}$" },
       "additionalProperties": {
         "type": "object",
@@ -251,7 +252,7 @@
           "title": { "type": "string", "minLength": 1, "maxLength": 40 },
           "icon": { "description": "A name from the app's icon set.", "type": "string", "pattern": "^[a-z0-9-]{1,24}$" },
           "agent": { "description": "One of its agents.", "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
-          "tools": { "description": "The tools the chat's AI may call; all of them when left out.", "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" } },
+          "tools": { "description": "The tools the chat's AI may call; all of them when left out.", "type": "array", "maxItems": 96, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" } },
           "hello": { "description": "What an empty chat says it is for.", "type": "string", "maxLength": 300 },
           "starters": { "description": "First messages to pick from.", "type": "array", "maxItems": 6, "items": { "type": "string", "minLength": 1, "maxLength": 200 } }
         }

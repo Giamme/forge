@@ -11,10 +11,14 @@ export class PastProjects {
   private readonly env: Pick<FrameEnv, 'project' | 'onProject'>
   private readonly past = new Map<string, { root: string; until: number }>() // by id
   private last: FrameProject | null
+  private readonly others: (id: string) => string | undefined
   readonly leave: () => void
 
-  constructor(env: Pick<FrameEnv, 'project' | 'onProject'>) {
+  // others is the root of a project that the extension may read in though it is not picked (the permission projects), by
+  // its id.
+  constructor(env: Pick<FrameEnv, 'project' | 'onProject'>, others: (id: string) => string | undefined = () => undefined) {
     this.env = env
+    this.others = others
     this.last = env.project()
     this.leave = env.onProject(() => {
       const now = env.project()
@@ -27,7 +31,9 @@ export class PastProjects {
   scopeOf(id: string): CallScope | undefined {
     if (this.env.project()?.id === id) return undefined
     const was = this.past.get(id)
-    if (!was || was.until < Date.now()) throw new BridgeError('cancelled', 'the project this call was for is not the picked one any more')
-    return { project: was.root }
+    if (was && was.until >= Date.now()) return { project: was.root }
+    const root = this.others(id)
+    if (root) return { project: root, other: true }
+    throw new BridgeError('cancelled', 'the project this call was for is not the picked one any more')
   }
 }

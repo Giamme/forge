@@ -79,8 +79,9 @@ const homeOf = (src: string) => new URL(src, window.location.href).origin
 
 // useFrameProject is the project a page is about: the one at names, by its root folder or its id, else the picked one, as
 // the Projects panels pick it; whether its folder is there, how to find another by its root, how to have forge look
-// again whether their folders are there, and whether the project is known at all yet: null stands for one that is not.
-function useFrameProject(at?: string | null): [FrameProject | null, boolean, (root: string) => FrameProject | null, () => Promise<unknown>, boolean] {
+// again whether their folders are there, whether the project is known at all yet: null stands for one that is not; and all
+// that there are.
+function useFrameProject(at?: string | null): [FrameProject | null, boolean, (root: string) => FrameProject | null, () => Promise<unknown>, boolean, () => FrameProject[] | undefined] {
   const [projects, readAgain] = useProjects()
   const list = projects.value?.projects
   const [picked] = usePickedProject(list)
@@ -101,7 +102,8 @@ function useFrameProject(at?: string | null): [FrameProject | null, boolean, (ro
     return found ? seen(found) : null
   }, [])
   const lookAgain = useCallback(() => reads.current(), [])
-  return [project, there, projectAt, lookAgain, !!list && at !== null]
+  const listed = useCallback(() => all.current?.map(seen), [])
+  return [project, there, projectAt, lookAgain, !!list && at !== null, listed]
 }
 
 const seen = ({ id, name, root, exists }: { id: string; name: string; root: string; exists: boolean }): FrameProject =>
@@ -231,7 +233,7 @@ function useHello(
       broke(null)
       const channel = new MessageChannel()
       const folders = new WatchedFolders(env)
-      const past = new PastProjects(env)
+      const past = new PastProjects(env, (id) => (env.extension()?.manifest?.permissions?.projects ? env.projects?.()?.find((one) => one.id === id && !one.missing)?.root : undefined))
       if (env.extension()?.manifest?.capabilities?.includes('sound')) hearPresses()
       const host: BridgeHost = new BridgeHost(channel.port1, {
         key,
@@ -567,7 +569,7 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
   const socket = useSocket()
   const store = useCommands()
   const prefs = usePrefsStore()
-  const [project, there, projectAt, lookAgain, known] = useFrameProject(at)
+  const [project, there, projectAt, lookAgain, known, listed] = useFrameProject(at)
   const { latest, onProject } = useLatest(extension, project, there)
   const [stopped, setStopped] = useState<Stopped | null>(null)
   const why = useRef<Stopped | null>(null) // the same, as it is told
@@ -599,6 +601,7 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
       project: () => latest.current.project,
       projectRoot: () => (latest.current.there && latest.current.project ? latest.current.project.root : ''),
       projectAt,
+      projects: listed,
       lookAgain,
       ask,
       host: () => connection.current?.host ?? null,
@@ -606,7 +609,7 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
       readOnly: () => latest.current.readOnly,
       onProject,
     }),
-    [key, id, panel, face, document, data, socket, store, prefs, api, params, piece, latest, projectAt, lookAgain, onProject, frameNow, ask],
+    [key, id, panel, face, document, data, socket, store, prefs, api, params, piece, latest, projectAt, listed, lookAgain, onProject, frameNow, ask],
   )
   const whole = useWholePage(src, reload, frameNow, connection, key, stoppedNow, broke)
   const pulse = usePulse(frameNow, env, latest, src, stoppedNow, broke)

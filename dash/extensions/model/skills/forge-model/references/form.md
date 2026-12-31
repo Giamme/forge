@@ -1,0 +1,173 @@
+# Giving a body its form
+
+Shapes put together (skill `model-build`) are enough for most things. This is for one body that is worked on: `mesh` cuts,
+pulls and bevels its faces, `sculpt` strokes its surface, `paint` colours it. Every change stays in the body's list, and can
+be told other numbers later.
+
+## Which way to begin
+
+| It is | Begin with | Then |
+|---|---|---|
+| a creature, a figure, a hand, fruit, a cushion | a blockout: 4 to 12 balls and tubes in a `join` with `blend` | `remesh` and `smooth` in its modifiers, then `sculpt` |
+| a head | the same: skull, jaw, neck, shoulders | large strokes, lids, nose, lips, last the folds |
+| hair | a cap and tapered tubes, one for each lock, in a `join` with a small `blend` | `remesh`, `smooth`, a crease along each lock |
+| clothes on a body | the body's own shapes a little larger, in a join | `remesh`, and creases from where it is held to where it hangs |
+| a shoe, a helmet, a mask, a bowl that is not round | the solid outside, and inside it the hollow as a second body | `boolean`, then `smooth` round the rim |
+| a machine, a case, a weapon, furniture | one `box` or `cylinder` | `bevel`, `loopcut`, `inset`, `extrude`, `boolean`, a fine `bevel` last |
+| a strap, a stripe, a badge on a body | a `plane`, or a thin `extrude` without its back | `wrap` onto the body, `solidify` to the outside |
+
+## In this order
+
+1. **The blockout is most of the work.** Look at it from the front, the right and the corner in `mode: "clay"` until the
+   outline is right. A ball moved now costs nothing, and later all strokes hang on it. The `blend` is about half as thick as
+   the thinner of two parts: 0.03 for a neck of 0.06, less for limbs and horns, in a join of their own inside the other.
+2. **One even mesh.** `remesh` with an `edge` of 1 to 2 % of the size, `sharp: false` for what is soft, and a `smooth` about
+   three edges wide after it, or the steps of the remesh show in the light.
+3. **Strokes from large to small.** Sockets, brow, cheeks, belly first, then ridges, then lips and nostrils. What is wrong in
+   the large does not get better by detail.
+4. **What bends the surface much comes before the second `remesh`** (lids joined on, a nose), what is to stay crisp after it:
+   mouth, toes, horns, spikes, and cuts last of all. A remesh rounds a crease, and tears the edge of a cut.
+5. **`fewer` at the very end**, `part` 0.35 to 0.4: it does not show, and the model is quick again.
+
+## Strokes that work
+
+All in metres of a head 0.22 high; go by the radius for other sizes.
+
+| For | Brush | Radius | Height |
+|---|---|---|---|
+| sockets, cheeks, chin, muscles | `draw` | 0.03 to 0.035 | 0.006 to 0.017, below 0 goes in |
+| brow, bridge of the nose, ridges | `draw` along 3 places | 0.012 to 0.018 | 0.004 to 0.009 |
+| tip of a nose, a lobe | `inflate` | 0.013 to 0.017 | 0.003 to 0.008 |
+| lips | `draw` along 3 to 5 places | 0.005 to 0.01, thin at the ends | 0.003 to 0.004 |
+| nostrils, dimples | `draw` | 0.005 | -0.003 |
+| mouth, folds, toes, locks, seams | `crease` | 0.006 to 0.012 | a quarter to 0.4 of the radius, not more |
+| horns, claws, fingers | `snake`, a `radius` for each place | as thick as it is | first place on the skin, the others out of it |
+| a joint that looks glued on | `smooth` | as wide as the joint | |
+
+- **The mesh has to be finer than the brush**: a radius is 4 to 5 edges. Where it is not, say `detail` with the stroke, a
+  quarter of its radius: only that place gets finer. `sculpt` does it by itself when little is missing, and says so.
+- `crease` goes in above 0, and `draw` out: only a crease has its height the other way round.
+- `mirror: "x"` on the call does both sides. Leave it out once for a scar or a crooked smile.
+- A `radius` that is a list gets thin at the ends: a stroke of one width looks like a worm.
+- **Mend, do not pile up.** `change: [{ "at": 3, "set": { "height": 0.004 } }]` gives a stroke of the last change other
+  numbers, `drop: [5]` takes one out, and all others are done anew. `mesh` does the same for older changes, with `stroke`.
+
+## Faces and edges
+
+- `select` says which: `{ "sharp": 30 }` for a first bevel, `{ "tag": "new" }` for what the last change made, `near` with
+  a `radius`, and `any` for several places in one change. Give what you need again a name with `tag`: it outlives a `remesh`.
+- **A groove** is two `loopcut` with `here`, then `extrude` of the `ring` between them, inwards with `swell`. The place for
+  `ring` lies on the short edge between the two cuts, not beside it.
+- **A panel** is `inset` and then `extrude` by a few millimetres in. **A hole** is a `boolean` with a hidden body that reaches
+  out of the surface. **A spike** is `extrude` with `size` 0.12 and `along`.
+- One wide `bevel` first gives the outline, one of 1 to 2 mm with `sharp: 35` at the very end lets every edge catch light.
+- Round the edge of a cut in a fine mesh with `smooth` and `{ "tag": "new", "outline": true, "grow": 2 }`: for a bevel
+  there is no room.
+- A thin wall comes from a `boolean` or a `solidify` after the `remesh`, never before it.
+- Four corners to a face matter where it is subdivided or bends. What is only cut and painted may have any.
+
+## Looking
+
+- `look` with `marks: 16` before the first stroke, `probe` with rays (`from`, `way`) for a row of places. Never guess a number:
+  a stroke that is a radius off goes into the air.
+- After each round of strokes the picture in clay, and in its colours: clay hides one body that comes through another.
+- From the front you judge a face, from the right its profile. Go near (`at`, `wide`) for each eye.
+- `probe` with `as: "edges"` says through which places a rim goes: the `points` of a `tube` for a seal, a hem or piping.
+- `mesh` says how many pieces a body is of. A soft body of more than one has a part that floats beside it.
+
+## Recipes
+
+Each is a list of calls: the tool, and what it takes. All tested, and good to begin from.
+
+**A creature of one skin**, with lids, a mouth, toes, horns and spikes. `Lid balls` make the lids, `Lid slits` open them after
+the last remesh, and the eyes lie behind. Pull the balls of the blockout about, and it is another animal.
+```json
+[{ "add": { "materials": { "Hide": { "color": "#5d8a66", "roughness": 0.6 }, "Eye": { "color": "#e9b93c", "roughness": 0.08 } }, "objects": [
+   { "name": "Beast", "join": "union", "blend": 0.02, "material": "Hide", "children": [
+     { "name": "Body", "shape": "sphere", "radius": 0.075, "scale": [1, 0.95, 1.05], "position": [0, 0.072, 0] },
+     { "name": "Skull", "shape": "sphere", "radius": 0.06, "position": [0, 0.165, 0.035] },
+     { "name": "Snout", "shape": "sphere", "radius": 0.034, "scale": [1.1, 0.85, 1], "position": [0, 0.15, 0.085] },
+     { "name": "Paws", "shape": "sphere", "radius": 0.026, "scale": [1, 0.9, 1.3], "position": [0.045, 0.0235, 0.06], "mirror": "x" },
+     { "name": "Tail", "shape": "tube", "points": [[0, 0.05, -0.06], [0, 0.035, -0.11], [0, 0.06, -0.155]], "radius": [0.032, 0.02, 0.006] } ],
+     "modifiers": [{ "kind": "remesh", "edge": 0.004, "sharp": false }, { "kind": "smooth", "size": 0.01 }] } ] } },
+ { "sculpt": { "object": "Beast", "mirror": "x", "strokes": [
+   { "brush": "draw", "at": [0.032, 0.178, 0.085], "radius": 0.022, "height": -0.005 },
+   { "brush": "draw", "at": [0, 0.075, 0.075], "radius": 0.045, "height": 0.006 },
+   { "brush": "draw", "path": [[0.012, 0.2, 0.082], [0.035, 0.203, 0.075], [0.052, 0.19, 0.06]], "radius": [0.01, 0.013, 0.01], "height": 0.005 } ] } },
+ { "add": { "objects": [
+   { "name": "Lid balls", "shape": "sphere", "radius": 0.0172, "position": [0.031, 0.178, 0.0775], "mirror": "x", "hidden": true },
+   { "name": "Lid slits", "shape": "extrude", "path": "M-0.014 -0.002C-0.008 0.009 0.006 0.0115 0.014 0.0025C0.008 -0.009 -0.006 -0.011 -0.014 -0.002Z", "depth": 0.03, "position": [0.037, 0.178, 0.0925], "rotation": [0, 25, 0], "mirror": "x", "hidden": true },
+   { "name": "Eyes", "shape": "sphere", "radius": 0.0156, "position": [0.031, 0.178, 0.0775], "mirror": "x", "material": "Eye" } ] } },
+ { "mesh": { "object": "Beast", "ops": [
+   { "kind": "boolean", "with": "Lid balls", "how": "union" }, { "kind": "remesh", "edge": 0.0025, "sharp": false }, { "kind": "smooth", "size": 0.004 } ] } },
+ { "sculpt": { "object": "Beast", "mirror": "x", "strokes": [
+   { "brush": "crease", "path": [[0, 0.1385, 0.1165], [0.016, 0.138, 0.112], [0.03, 0.143, 0.1], [0.041, 0.153, 0.083]], "radius": 0.008, "height": 0.0032, "detail": 0.0015 },
+   { "brush": "draw", "at": [0.011, 0.16, 0.1154], "radius": 0.005, "height": -0.003, "detail": 0.0012 },
+   { "brush": "crease", "path": [[0.036, 0.04, 0.083], [0.036, 0.026, 0.091], [0.036, 0.01, 0.088]], "radius": 0.007, "height": 0.0028, "detail": 0.0016 },
+   { "brush": "crease", "path": [[0.054, 0.04, 0.083], [0.054, 0.026, 0.091], [0.054, 0.01, 0.088]], "radius": 0.007, "height": 0.0028, "detail": 0.0016 },
+   { "brush": "snake", "path": [[0.028, 0.215, 0.02], [0.04, 0.24, 0.005], [0.045, 0.262, -0.02]], "radius": [0.012, 0.008, 0.002], "detail": 0.002 } ] } },
+ { "mesh": { "object": "Beast", "ops": [
+   { "kind": "extrude", "select": { "any": [{ "near": [0, 0.17, -0.025], "radius": 0.007 }, { "near": [0, 0.125, -0.053], "radius": 0.008 }, { "near": [0, 0.08, -0.083], "radius": 0.008 }] }, "by": 0.02, "along": [0, 0.7, -1], "size": 0.12, "steps": 2 },
+   { "kind": "tag", "select": { "tag": ["new", "around"] }, "name": "spikes" },
+   { "kind": "boolean", "with": "Lid slits" }, { "kind": "tag", "select": { "tag": "new" }, "name": "lid rims" },
+   { "kind": "fewer", "part": 0.4 } ] } }]
+```
+
+**A shell with a rim.** The outside is solid, `Hollow` is all that is not there. The places of the seal are what `probe` said.
+```json
+[{ "add": { "materials": { "Shell": { "color": "#d8dadc", "roughness": 0.35, "clearcoat": 0.6 }, "Rubber": { "color": "#1d1e20", "roughness": 0.8 }, "Visor": { "color": "#4a2c18", "roughness": 0.1, "metalness": 1 } }, "objects": [
+   { "name": "Helmet", "join": "union", "blend": 0.02, "material": "Shell", "children": [
+     { "name": "Dome", "shape": "sphere", "radius": 0.135, "scale": [0.95, 1, 1.08], "position": [0, 0.11, 0] },
+     { "name": "Chin", "shape": "sphere", "radius": 0.08, "scale": [1.15, 0.75, 1], "position": [0, 0.03, 0.075] } ],
+     "modifiers": [{ "kind": "remesh", "edge": 0.005, "sharp": false }, { "kind": "smooth", "size": 0.008 }] },
+   { "name": "Hollow", "join": "union", "hidden": true, "children": [
+     { "name": "Inside", "shape": "sphere", "radius": 0.129, "scale": [0.95, 1, 1.08], "position": [0, 0.105, 0] },
+     { "name": "Face", "shape": "extrude", "path": "M-0.1 0.02C-0.1 0.065 -0.06 0.075 0 0.075C0.06 0.075 0.1 0.065 0.1 0.02C0.1 -0.02 0.05 -0.035 0 -0.035C-0.05 -0.035 -0.1 -0.02 -0.1 0.02Z", "depth": 0.2, "position": [0, 0.105, 0.13] },
+     { "name": "Neck", "shape": "box", "size": [0.4, 0.1, 0.4], "position": [0, -0.05, 0] } ] },
+   { "name": "Visor", "shape": "sphere", "radius": 0.1315, "scale": [0.95, 1, 1.08], "position": [0, 0.1075, 0], "material": "Visor", "modifiers": [{ "kind": "knife", "at": [0, 0, 0.03], "way": "front", "keep": "ahead", "close": false }, { "kind": "knife", "at": [0, -0.055, 0], "way": "up", "keep": "ahead", "close": false }, { "kind": "solidify", "by": 0.002 }] } ] } },
+ { "mesh": { "object": "Helmet", "ops": [
+   { "kind": "boolean", "with": "Hollow" },
+   { "kind": "smooth", "size": 0.004, "select": { "tag": "new", "outline": true, "grow": 2 } } ] } },
+ { "probe": { "asks": [{ "object": "Helmet", "select": { "tag": "new", "outline": true }, "as": "edges" }] } },
+ { "add": { "objects": [
+   { "name": "Seal", "shape": "tube", "closed": true, "radius": 0.0035, "sides": 10, "material": "Rubber", "points": [[-0.0996, 0.1205, 0.0911], [-0.0924, 0.1531, 0.0898], [-0.0678, 0.1713, 0.1046], [-0.0372, 0.1782, 0.1186], [-0.0033, 0.1799, 0.1246], [0.0308, 0.1788, 0.1205], [0.0622, 0.1732, 0.1077], [0.0885, 0.158, 0.0919], [0.0999, 0.1269, 0.0896], [0.0899, 0.0979, 0.1031], [0.0662, 0.0814, 0.1215], [0.0368, 0.073, 0.1374], [0.0033, 0.0701, 0.1444], [-0.0306, 0.0721, 0.1396], [-0.0609, 0.0793, 0.1249], [-0.0861, 0.0938, 0.1066]] } ] } }]
+```
+
+**A machined case**, all of one box: a groove for the lid, panels, grips and vents.
+```json
+[{ "add": { "materials": { "Paint": { "color": "#c4601d", "roughness": 0.45 }, "Rubber": { "color": "#17181a", "roughness": 0.9 } }, "objects": [
+   { "name": "Case", "shape": "box", "size": [0.5, 0.3, 0.3], "position": [0, 0.15, 0], "material": "Paint" },
+   { "name": "Cutters", "join": "union", "hidden": true, "children": [
+     { "name": "Grips", "shape": "box", "size": [0.05, 0.05, 0.14], "bevel": 0.01, "bevelSteps": 2, "position": [0.25, 0.13, 0], "mirror": "x" },
+     { "name": "Vents", "shape": "box", "size": [0.1, 0.007, 0.03], "position": [0.12, 0.09, 0.14], "repeat": { "count": 4, "offset": [0, 0.015, 0] } } ] },
+   { "name": "Handles", "shape": "tube", "points": [[0.225, 0.13, -0.066], [0.243, 0.13, -0.05], [0.243, 0.13, 0.05], [0.225, 0.13, 0.066]], "radius": 0.007, "sides": 10, "mirror": "x", "material": "Rubber" } ] } },
+ { "mesh": { "object": "Case", "ops": [
+   { "kind": "bevel", "select": { "sharp": 30 }, "width": 0.02 },
+   { "kind": "loopcut", "near": [0.25, 0.216, 0.13], "here": true }, { "kind": "loopcut", "near": [0.25, 0.223, 0.13], "here": true },
+   { "kind": "extrude", "select": { "ring": [0.25, 0.2195, 0.13] }, "by": -0.007, "swell": true },
+   { "kind": "inset", "select": { "any": [{ "near": [0, 0.12, 0.15] }, { "near": [0, 0.12, -0.15] }] }, "each": true, "by": 0.02 },
+   { "kind": "extrude", "select": { "tag": "new" }, "by": -0.007 },
+   { "kind": "boolean", "with": "Cutters" },
+   { "kind": "bevel", "select": { "sharp": 35 }, "width": 0.0015 } ] } }]
+```
+
+**A badge that follows what it lies on.** `way` is told in the badge's own place: it was turned, so it goes `down`.
+```json
+[{ "add": { "objects": [
+   { "name": "Ball", "shape": "sphere", "radius": 0.1, "scale": [1, 0.8, 1.2], "position": [0, 0.08, 0], "material": "rubber" },
+   { "name": "Badge", "shape": "plane", "size": [0.06, 0.03], "position": [0, 0.085, 0.16], "rotation": [90, 0, 0], "material": "brass", "modifiers": [{ "kind": "wrap", "onto": "Ball", "way": "down", "offset": 0.0002, "detail": 0.003 }, { "kind": "solidify", "by": 0.002, "side": "out" }] } ] } }]
+```
+
+## When it goes wrong
+
+| It is | Then |
+|---|---|
+| lumpy, like clay in a hurry | too many small strokes over no large ones: `drop` them, `smooth` with a wide radius, begin larger |
+| ragged along a fold | the crease is deeper than half its radius, or the mesh too coarse: less height, `detail` |
+| terraced | `smooth` after the `remesh`, 2 to 3 edges wide |
+| torn at a rim | a remesh wider than the wall: do it before the body is made hollow |
+| slow | `fewer` at the end. When the form is final, `bake` with `what: "form"` freezes it as a mesh; its strokes are gone then |
+| faceted where it is soft | `shade`, or `sharp: false` with the remesh |
+
+A form that bends needs a mesh that is fine at its joints: `guide bones` for its bones, skill `model-motion` for how it moves.
+Model it at rest first, limbs a little apart, looking straight ahead.

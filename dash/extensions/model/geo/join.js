@@ -140,7 +140,7 @@ function blended(kit, node, colourOf) {
   const wanted = Math.min(large / fine, Math.max(rough.thin / 3.2, large / (fine * 2.5)))
   const edge = Math.max(wanted, Math.cbrt((size[0] * size[1] * size[2] * 2) / MOST))
   const pad = edge * 1.5
-  const field = fieldOf({ ...node, matrix: null }, edge * 0.9)
+  const field = fieldOf({ ...node, matrix: null }, edge * 0.9, edge * 2)
   const at = field.at
   let body = kit.Manifold.levelSet((p) => -at(p[0], p[1], p[2]), { min: field.box.min.map((n) => n - pad), max: field.box.max.map((n) => n + pad) }, edge, 0, edge * 0.02)
   try {

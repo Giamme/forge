@@ -3,6 +3,7 @@
 // none of it, also while the map shows them.
 import { dirOf } from '../read/resolve.js'
 import { cyclesOf } from './cycles.js'
+import { gapsBetween, versionsIn } from './joins.js'
 import { many } from './names.js'
 import { breakWords, brokenRules, layerWords, ruleWords } from './rules.js'
 import { hiddenLinks } from './together.js'
@@ -47,6 +48,19 @@ function allOf(atlas, history) {
         parts,
         links,
         at,
+      })
+    }
+
+    // What one repository of a system asks of another that has no answer to it.
+    for (const { from, to, gaps } of gapsBetween(atlas)) {
+      add('gap', `gap ${from} ${to}`, 'high', {
+        say: [{ part: from }, ' asks ', { part: to }, ` for ${many(gaps.length, 'address', 'addresses')} that nothing there answers: `, ...gaps.slice(0, 3).flatMap(({ asked }, i) => [...(i ? [', '] : []), { name: asked }]), ...(gaps.length > 3 ? [` and ${gaps.length - 3} more`] : [])],
+        why: 'The call fails when it is made. Neither repository shows it by itself: each builds, and passes its tests.',
+        mend: ['Have ', { part: to }, ' answer it, or ask for the address that it has. Where another branch has the answer already, that one goes out first.'],
+        parts: [from, to],
+        links: atlas.between(from, to).filter((link) => gaps.some((gap) => link.after.some((use) => use.from === gap.from && use.line === gap.line))),
+        at: gaps.map(({ from: path, line, text }) => ({ path, line, side: 'after', text })),
+        size: gaps.length,
       })
     }
 
@@ -167,6 +181,16 @@ function allOf(atlas, history) {
         at: strange.flatMap((one) => one.at.map(([path, line]) => ({ path, line, side: 'after' }))),
       })
     }
+    for (const { name, home, all } of versionsIn(after)) {
+      const said = [...all].sort((a, b) => b[1].length - a[1].length)
+      add('apart', `apart ${name}`, 'low', {
+        say: [{ name }, ` is asked for in ${said.length} large versions: `, ...said.slice(0, 4).flatMap(([version, by], i) => [...(i ? [', '] : []), `${version} by `, ...by.slice(0, 3).flatMap(({ id }, k) => [...(k ? [' and '] : []), { part: id }]), ...(by.length > 3 ? [` and ${by.length - 3} more`] : [])])],
+        why: 'What changed between them has to work for all of these at once.',
+        mend: 'Bring those that are behind to the newest one.',
+        parts: [home, ...said.flatMap(([, by]) => by.map(({ id }) => id))].filter((id) => atlas.at(id) !== null),
+        at: said.flatMap(([, by]) => by.map(({ path }) => ({ path, line: 1, side: 'after' }))),
+      })
+    }
     const lost = after.lost.filter(([path]) => atlas.at(path) !== null && !after.files.get(path)?.test)
     if (lost.length) {
       const starts = new Map()
@@ -212,11 +236,19 @@ function allOf(atlas, history) {
       if (bare.length && [...atlas.parts.keys()].some((id) => atlas.said(id).layer)) add('layer', 'layer none', 'low', { say: [`${many(bare.length, 'part')} ${bare.length === 1 ? 'is' : 'are'} in no layer: `, ...bare.slice(0, 3).flatMap((part, i) => [...(i ? [', '] : []), { part }]), ...(bare.length > 3 ? [` and ${bare.length - 3} more`] : [])], why: 'What it uses is not held against the layers.', mend: 'Put it in one, or leave it out on purpose and accept this.', parts: bare, at: [] })
     }
 
+    // Of a system it is told what lies between its repositories: the rest is the affair of each, and on its own map.
+    if (atlas.repos.size) {
+      const repoOf = (path) => path.slice(0, `${path}/`.indexOf('/'))
+      const between = ({ kind, parts, at }) => ACROSS.has(kind) || (kind !== 'alone' && kind !== 'lost' && kind !== 'unlisted' && new Set([...parts.filter((id) => !atlas.get(id)?.outside), ...at.map(({ path }) => path)].map(repoOf)).size > 1)
+      out.splice(0, out.length, ...out.filter(between))
+    }
+
     return out.sort((a, b) => LEVELS[a.level] - LEVELS[b.level] || (b.size ?? 0) - (a.size ?? 0) || KIND.indexOf(a.kind) - KIND.indexOf(b.kind))
   })
 }
-const KIND = ['rule', 'cycle', 'door', 'together', 'hub', 'long', 'alone', 'unlisted', 'lost', 'layer', 'stale']
+const KIND = ['rule', 'gap', 'cycle', 'door', 'together', 'hub', 'long', 'alone', 'unlisted', 'apart', 'lost', 'layer', 'stale']
+const ACROSS = new Set(['rule', 'gap', 'apart', 'layer', 'stale'])
 const languageKind = (path) => ({ ts: 'ts', tsx: 'ts', mts: 'ts', js: 'js', jsx: 'js', mjs: 'js', py: 'py', vue: 'vue', svelte: 'svelte' })[path.slice(path.lastIndexOf('.') + 1)]
 
 export const LEVEL_TITLES = { high: 'Mend these first', mid: 'Worth a look', low: 'Good to know' }
-export const KIND_TITLES = { rule: 'Broken rules', cycle: 'Circles', door: 'Back doors', together: 'Hidden links', hub: 'Hubs', long: 'Long files', alone: 'Used by nothing', unlisted: 'Packages not listed', lost: 'Imports that lead nowhere', layer: 'Without a layer', stale: 'Old words on the map' }
+export const KIND_TITLES = { rule: 'Broken rules', gap: 'Calls without an answer', cycle: 'Circles', door: 'Back doors', together: 'Hidden links', hub: 'Hubs', long: 'Long files', alone: 'Used by nothing', unlisted: 'Packages not listed', apart: 'Versions apart', lost: 'Imports that lead nowhere', layer: 'Without a layer', stale: 'Old words on the map' }

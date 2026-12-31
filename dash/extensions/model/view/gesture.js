@@ -32,6 +32,14 @@ export class Gesture {
   constructor(stage, studio, kind, { x, y }, { axes = null, ground = false, at = null, copy = false } = {}) {
     Object.assign(this, { stage, studio, kind, axes, ground, copy, x, y, from: { x, y }, number: '', part: 0, turns: 0 })
     this.base = studio.doc.scene
+    this.take(at, copy)
+    this.start = this.measure()
+    stage.changed('eye')
+  }
+
+  // take finds out what is moved, where the handles stand and how they lie. at is where on it the hand is.
+  take(at, copy) {
+    const { stage, studio, kind } = this
     this.names = studio.tops.filter((name) => !stage.world.isLocked(name))
     if (copy) Object.assign(this, (({ scene, names }) => ({ base: scene, names }))(duplicate(this.base, this.names)))
     const { world } = stage
@@ -50,8 +58,6 @@ export class Gesture {
     // What can be measured of it, for sizes that end on whole steps.
     const box = kind === 'size' && this.items.length === 1 ? this.items[0].object : null
     this.long = box ? this.extent(sources[0]) : null
-    this.start = this.measure()
-    stage.changed('eye')
   }
 
   get title() {
