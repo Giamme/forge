@@ -499,7 +499,7 @@ export async function keep(bridge, name, { files, tokens }, { but = [], step = n
   const old = Object.entries(all[0]?.said ?? {}).filter(([one, { from }]) => isLater(one) || !files.includes(from))
   const now = tokens.filter((token) => !isLater(token.name)).map(({ name: one, value, modes, from }) => [one, { value, modes, from }])
   const one = { files: [...new Set([...(all[0]?.files ?? []), ...files])], said: Object.fromEntries([...old, ...now]), step: step && { id: step.id, when: step.when, on } }
-  await bridge.store.update(place(name), () => ({ takes: [one, ...all].slice(0, TAKES) }))
+  await bridge.store.set({ ...place(name), value: { takes: [one, ...all].slice(0, TAKES) } })
 }
 export const forget = ({ store }, name) => store.remove(place(name)).catch(() => {})
 
