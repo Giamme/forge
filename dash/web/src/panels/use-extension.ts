@@ -23,6 +23,9 @@ export interface ExtensionHere {
   pick(key: string): void
 }
 
+// READ_ONLY is why no extension can be changed now.
+export const READ_ONLY = 'The app is read-only: turn read-only off in Settings to change extensions.'
+
 export function useExtensionHere(): ExtensionHere {
   const list = useInstalledExtensions()
   const { path } = useAddress()
@@ -43,7 +46,7 @@ export function useExtensionHere(): ExtensionHere {
     scope: extension?.source === 'project' ? (extension.project ?? project) : '',
     building: buildingSession(terminals, extension?.dir),
     readOnly,
-    off: readOnly ? 'The app is read-only: turn read-only off in Settings to change extensions.' : undefined,
+    off: readOnly ? READ_ONLY : undefined,
     pick,
   }
 }

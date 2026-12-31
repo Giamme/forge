@@ -33,14 +33,15 @@ no package to install and no server to run.
 
 ## What an extension may do
 
-Every extension is off until you accept its card in the app's **Extensions** panel. The card says, in
-plain words, what it reads, each program it runs (with the full path your `PATH` gives it), each host
-it reaches, each program on your computer that it talks to, each folder of the project it reads or
-writes, and each of its actions as the exact command line. It also names each key, mark and section it
-adds to forge's panels, each tool it offers
-your AI, its chats with their agents, and each model it would ask you to download. The
-[skill for your agents](#a-skill-for-your-agents) that it brings is offered there too, and you can leave that out. Accepting the card
-is the only way to turn an extension on: no command, and no extension, can do it for you.
+Every extension is off until you accept its card in the app's **Extensions** panel, or, for one that
+comes with Forge, at the app's [first launch](dashboard.md#the-first-launch). The card says, in plain
+words, what it reads, each program it runs (with the full path your `PATH` gives it), each host it
+reaches, each program on your computer that it talks to, each folder of the project it reads or writes,
+and each of its actions as the exact command line. It also names each key, mark and section it adds to
+forge's panels, each tool it offers your AI, its chats with their agents, and each model it would ask you
+to download. The [skill for your agents](#a-skill-for-your-agents) that it brings is offered there too,
+and you can leave that out. Accepting the card is the only way to turn an extension on: no command, and
+no extension, can do it for you.
 
 These hold for every extension, built in or not:
 

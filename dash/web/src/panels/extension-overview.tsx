@@ -2,7 +2,7 @@
 // while it waits for you, its consent card, with the skill it brings for your agents; where each of its pieces shows; that
 // skill, its models, local programs, settings, secrets and triggers. Nothing it asks for runs before you accept its card here: the card names every
 // permission, each program by its full path and each action by its command line. Read-only mode changes nothing.
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { PathWords } from '@/components/forge/path-words'
 import { Icon } from '@/components/icons'
@@ -22,9 +22,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
 import type { CommandRequest } from '@/lib/commands'
-import { asksElse, cardDiff, cardLines } from '@/lib/extension-card'
 import { useExtensionProblems } from '@/lib/extension-problems'
-import { wishOf } from '@/lib/extension-skill'
 import { listedAddress, refreshExtensions, type Extension, type ExtensionUpdate } from '@/lib/extensions'
 import { extensionsOff } from '@/lib/extensions-off'
 import { UPDATES_ADDRESS } from '@/lib/settings'
@@ -33,7 +31,7 @@ import { begun, whyOf } from '@/lib/words'
 import { useCommands } from '@/workbench/context'
 import { fromHere } from '@/workbench/from-here'
 import { useApps, usePanels } from '@/workbench/registry'
-import { AskGroups, ChangedLines } from './extension-asks'
+import { ConsentCard } from './extension-consent'
 import { ExtensionLocal } from './extension-local'
 import { ExtensionModels } from './extension-models'
 import { ExtensionSecrets, ExtensionSettings, ExtensionTriggers } from './extension-options'
@@ -41,11 +39,11 @@ import { ExtensionOwnFiles } from './extension-own-files'
 import { ExtensionPlate, NoExtension, Section } from './extension-parts'
 import { WhereItShows } from './extension-places'
 import { ProblemKeys, ProblemList } from './extension-problem-list'
-import { ExtensionSkill, SkillGoesToo, SkillOffer, TurnOff } from './extension-skill'
+import { ExtensionSkill, SkillGoesToo, TurnOff } from './extension-skill'
 import { opensOn, STATES, trustOf, waitsForOk } from './extension-words'
 import { AddressLink } from './home-parts'
 import { change, message, useExtensionHere, type ExtensionHere } from './use-extension'
-import { useSkillDesk, type SkillDesk } from './use-extension-skill'
+import { useSkillDesk } from './use-extension-skill'
 
 // How many problems its page lists before "All of them".
 const PROBLEMS_SHOWN = 3
@@ -104,7 +102,7 @@ function Overview({ here, extension: e }: { here: ExtensionHere; extension: Exte
     <div data-slot="extension-page" data-scroll-key={`extension:${e.key}`} className="@container h-full overflow-auto">
       <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-7 px-4 pt-4 pb-6">
         <Head extension={e} building={building} busy={busy} off={off} scope={scope} run={(path, skill) => void turn(path, skill)} failure={failure} />
-        {waitsForOk(e) && <Card extension={e} scope={scope} desk={desk} busy={busy} off={off} onAllow={(skill) => void allow(skill)} />}
+        {waitsForOk(e) && <ConsentCard extension={e} scope={scope} skill={desk.plan} busy={busy} off={off} onAllow={(skill) => void allow(skill)} />}
         {problems.count > 0 && (
           <Section title="Problems" count={problems.count} keys={<ProblemKeys extension={e} problems={problems} building={building} readOnly={here.readOnly} />}>
             <ProblemList problems={problems} limit={PROBLEMS_SHOWN} />
@@ -229,58 +227,6 @@ function stateLine(e: Extension, app: boolean): string {
     case 'replaced':
       return 'It stands back while a copy of it is being written: that one runs in its place.'
   }
-}
-
-// Card is what it asks for and the key that allows it. The key stays in sight while a long card scrolls.
-function Card({ extension: e, scope, desk, busy, off, onAllow }: { extension: Extension; scope: string; desk: SkillDesk; busy: boolean; off?: string; onAllow: (skill?: CommandRequest) => void }) {
-  const id = useId()
-  const [wanted, setWanted] = useState(true)
-  const changed = e.state === 'changed'
-  const panels = e.manifest?.panels
-  const diff = changed ? cardDiff(e.allowed, e.asks, e.programs, e.unsure, panels) : []
-  const moved = diff.filter((line) => line.change)
-  const same = diff.filter((line) => !line.change)
-  // One that asks for no more and no less, but has changed the words of a tool, say, is told as that.
-  const more = moved.some(asksElse)
-  return (
-    <section aria-labelledby={id} data-slot="consent-card" className="rounded-panel border border-rule-2 bg-module-2">
-      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-t-panel border-b border-rule bg-module-2 px-3.5 py-2.5">
-        <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-0.5">
-          <h3 id={id} className="m-0 text-item text-ink-strong">
-            {!changed ? `${e.name} asks to` : more ? `${e.name} now asks for something else` : `${e.name} changed some of what you allowed`}
-          </h3>
-          {!changed && <p className="m-0 text-body text-muted-foreground">You can turn it off or remove it at any time.</p>}
-        </div>
-        <Button disabled={busy || !!off} title={off} onClick={() => onAllow(wanted ? wishOf(e, scope, desk.plan.value) : undefined)}>
-          {changed ? 'Allow the change' : 'Allow and turn on'}
-        </Button>
-      </div>
-      <div className="flex flex-col gap-4 px-3.5 py-3">
-        <SkillOffer extension={e} scope={scope} desk={desk} wanted={wanted} onWant={setWanted} off={off} />
-        {changed ? (
-          <>
-            {moved.length ? (
-              <ChangedLines lines={moved} />
-            ) : (
-              <p className="m-0 text-body text-ink">It asks for the same as before. Only the order in which its file says so changed.</p>
-            )}
-            {same.length > 0 && (
-              <details>
-                <summary className="text-body text-ink-2 hover:text-ink-strong">
-                  What stays as you allowed it <span className="mono-meta text-muted-foreground">{same.length}</span>
-                </summary>
-                <div className="pt-3">
-                  <AskGroups lines={same} open empty="" />
-                </div>
-              </details>
-            )}
-          </>
-        ) : (
-          <AskGroups lines={cardLines(e.asks, e.programs, e.unsure, panels)} open empty="It asks for nothing: it shows its panels and nothing else." />
-        )}
-      </div>
-    </section>
-  )
 }
 
 const short = (commit: string) => commit.slice(0, 7)

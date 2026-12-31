@@ -1231,25 +1231,43 @@ try {
   await page.getByRole('region', { name: 'Themes' }).getByRole('button', { name: 'Cancel', exact: true }).click()
 
   // --- The first launch, by the keyboard and in half the screen of a small laptop: Enter goes from step to step,
-  // nothing is cut off, and a door of the last one leads out. ---
-  step('the first launch: its four steps by the keyboard in a narrow window, and out of it')
+  // nothing is cut off, an extension comes on once its card is accepted, and a door of the last one leads out. ---
+  step('the first launch: its five steps by the keyboard in a narrow window, and out of it')
   await page.setViewportSize({ width: 683, height: 700 })
   await put('setup.done', false)
-  for (const name of ['Look', 'Harnesses', 'Models', 'Start']) {
+  const cutOff = async (what) => {
+    const cut = await page.locator('[data-slot=setup]').evaluate((setup) => [...setup.querySelectorAll('*')].filter((element) => element.getBoundingClientRect().right > innerWidth + 1).map((element) => element.textContent.trim().slice(0, 40)))
+    if (cut.length) fail(`the first launch, ${what}: the window cuts off ${JSON.stringify(cut.slice(0, 3))}`)
+  }
+  for (const name of ['Look', 'Harnesses', 'Models', 'Extensions', 'Start']) {
     const there = page.getByRole('list', { name: 'Setup steps' }).locator('[aria-current=step]').filter({ hasText: name })
     if (!(await there.waitFor({ timeout: 10_000 }).then(() => true, () => false))) {
       fail(`the first launch did not come to ${name}`)
       break
     }
     await axeCheck(`the first launch, ${name}`)
-    const cut = await page.locator('[data-slot=setup]').evaluate((setup) => [...setup.querySelectorAll('*')].filter((element) => element.getBoundingClientRect().right > innerWidth + 1).map((element) => element.textContent.trim().slice(0, 40)))
-    if (cut.length) fail(`the first launch, ${name}: the window cuts off ${JSON.stringify(cut.slice(0, 3))}`)
+    await cutOff(name)
+    if (name === 'Extensions') {
+      await page.getByRole('button', { name: 'Turn on Design', exact: true }).press('Enter')
+      const card = page.getByRole('region', { name: 'Design asks to' })
+      // Without its skill: where the agents of this computer have theirs may be told by the environment, and is not the pass's.
+      await card.getByText('Looking where that would go').waitFor({ state: 'detached', timeout: 60_000 })
+      const skill = card.getByRole('checkbox', { name: /Add its skill to your agents/ })
+      if (await skill.count()) await skill.press('Space')
+      await axeCheck('the first launch, the card of an extension')
+      await cutOff('the card of an extension')
+      await card.getByRole('button', { name: 'Allow and turn on' }).press('Enter')
+      const on = page.getByRole('button', { name: 'Turn off Design', exact: true })
+      if (!(await on.waitFor({ timeout: 15_000 }).then(() => true, () => false))) fail('the first launch did not turn an extension on')
+    }
     if (name !== 'Start') await page.keyboard.press('Enter')
   }
   await page.setViewportSize({ width: 1920, height: 1080 })
-  await page.getByRole('list', { name: 'What to do first' }).getByRole('button', { name: /^See the extensions/ }).press('Enter')
+  await page.getByRole('list', { name: 'What to do first' }).getByRole('button', { name: /^Find more extensions/ }).press('Enter')
   if (!(await reached('#/extensions'))) fail(`the first launch's door to the extensions went to ${await hash()}`)
   if (await page.locator('[data-slot=setup]').count()) fail('the first launch still shows after one of its doors')
+  const design = page.getByRole('navigation', { name: 'Areas' }).getByRole('link', { name: 'Design' })
+  if (!(await design.waitFor({ timeout: 10_000 }).then(() => true, () => false))) fail('an extension that the first launch turned on has no tile on the bar')
   step(`${focusStops} focus stops walked with Tab`)
   for (const error of pageErrors) fail(error)
   if (pageErrors.length) for (const said of await Promise.all(refusals)) if (said) console.error(`       ${said}`)

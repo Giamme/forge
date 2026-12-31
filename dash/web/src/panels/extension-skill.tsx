@@ -28,21 +28,22 @@ import {
   type SkillTarget,
 } from '@/lib/extension-skill'
 import type { Extension } from '@/lib/extensions'
+import type { Live } from '@/lib/forgedata'
 import { cn } from '@/lib/utils'
 import { counted, listed, sentence, whyOf } from '@/lib/words'
 import { Section } from './extension-parts'
 import type { SkillDesk } from './use-extension-skill'
 
 // SkillOffer is the skill's part of the card.
-export function SkillOffer({ extension: e, scope, desk, wanted, onWant, off }: { extension: Extension; scope: string; desk: SkillDesk; wanted: boolean; onWant: (on: boolean) => void; off?: string }) {
-  const { value: plan, error } = desk.plan
+export function SkillOffer({ extension: e, scope, plan: read, wanted, onWant, off }: { extension: Extension; scope: string; plan: Live<SkillPlan>; wanted: boolean; onWant: (on: boolean) => void; off?: string }) {
+  const { value: plan, error } = read
   const changed = e.state === 'changed'
   if (!bringsSkill(e)) return null
   if (!plan)
     return (
       <Offer>
         <p className="m-0 text-body text-pretty text-ink-2">
-          {error ? `It brings a skill for your agents, which cannot be offered now: ${sentence(error)} You can add it later, on this page.` : 'It brings a skill for your agents. Looking where that would go…'}
+          {error ? `It brings a skill for your agents, which cannot be offered now: ${sentence(error)} You can add it later, on its page under Extensions.` : 'It brings a skill for your agents. Looking where that would go…'}
         </p>
       </Offer>
     )
@@ -59,7 +60,7 @@ export function SkillOffer({ extension: e, scope, desk, wanted, onWant, off }: {
             <span className="text-ink-2">
               {changed
                 ? 'They keep the one from before if you leave this out.'
-                : `An AI in a terminal then knows when to use ${e.name}, and how to work with it. ${e.name} works without it too, and you can add it or take it out later on this page.`}
+                : `An AI in a terminal then knows when to use ${e.name}, and how to work with it. ${e.name} works without it too, and you can add it or take it out later, on its page under Extensions.`}
             </span>
           </span>
         </label>

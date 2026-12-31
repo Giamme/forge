@@ -41,9 +41,10 @@ export function Part({ title, action, children }: { title: string; action?: Reac
   )
 }
 
+// Rows is clipped, not a box that scrolls: the key of a long card in a row stays in sight while the page scrolls.
 export function Rows({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <ul aria-label={label} className="m-0 flex list-none flex-col overflow-hidden rounded-panel border border-rule bg-module p-0">
+    <ul aria-label={label} className="m-0 flex list-none flex-col overflow-clip rounded-panel border border-rule bg-module p-0">
       {children}
     </ul>
   )

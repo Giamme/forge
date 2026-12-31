@@ -3,14 +3,12 @@
 // off, open one. A row goes to the extension's own page (extension-overview.tsx). Below them, the ways to get more:
 // from the index (?get=index), from a repository or a folder (?get=from) and a new one (?get=new), each shown in the
 // place of the list.
-import { useState } from 'react'
 import { Icon, type IconName } from '@/components/icons'
 import { Problem } from '@/components/problem'
 import { Reading } from '@/components/say'
 import { ShowKey } from '@/components/show-key'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
-import type { CommandRequest } from '@/lib/commands'
 import { manageAddress, useInstalledExtensions, type Extension } from '@/lib/extensions'
 import { useAppStatus } from '@/lib/live'
 import { useTyped } from '@/lib/typed'
@@ -26,8 +24,8 @@ import { addsLine, opensOn, SOURCES, trustOf, waitsForOk } from './extension-wor
 import { AddressLink } from './home-parts'
 import { Copy, Foot } from './library-parts'
 import { NewExtension } from './new-extension'
-import { change, message } from './use-extension'
-import { useSkillRun } from './use-extension-skill'
+import { READ_ONLY } from './use-extension'
+import { useTurn } from './use-extension-skill'
 
 const LIST = '#/extensions/manage'
 
@@ -162,23 +160,9 @@ function Keys({ extension: e, href, readOnly }: { extension: Extension; href: st
   const app = useApps().find((a) => a.key === e.key)
   usePanels() // what Open shows comes and goes with them
   const first = opensOn(e)
-  const [busy, setBusy] = useState(false)
-  const [failure, setFailure] = useState('')
-  const skill = useSkillRun()
   const scope = e.source === 'project' ? (e.project ?? '') : ''
-  const turn = async (to: 'enable' | 'disable', then?: CommandRequest) => {
-    setBusy(true)
-    setFailure('')
-    try {
-      await change(`/app/extensions/${to}`, { key: e.key, project: scope })
-      if (then) await skill.run(then)
-    } catch (error) {
-      setFailure(message(error))
-    } finally {
-      setBusy(false)
-    }
-  }
-  const off = readOnly ? 'The app is read-only: turn read-only off in Settings to change extensions.' : undefined
+  const { busy, failure, turn } = useTurn(e, scope)
+  const off = readOnly ? READ_ONLY : undefined
   const keys = 'relative z-10'
   return (
     <div className="flex flex-none flex-col items-end gap-1.5">
@@ -210,7 +194,7 @@ function Keys({ extension: e, href, readOnly }: { extension: Extension; href: st
           </Button>
         )}
       </span>
-      <Problem text={failure || skill.failure} />
+      <Problem text={failure} />
     </div>
   )
 }
