@@ -4,7 +4,7 @@
 // edges, also over a sharp one, where each side would go its own way by its own normals.
 import { Links } from './links.js'
 
-const SHARE = 0.75 // of the way from flat to what the normals say: how round it is drawn elsewhere too (remesh.js)
+const SHARE = 0.5 // of what both ends of an edge say together: then an edge between two places of a circle is on that circle
 const MOST = 1_500_000 // triangles that it may get
 const STEEP = 0.7 // of its length an edge may go up or down, by what a normal says: beyond that the normal is not about it
 const nextOf = (h) => (h % 3 === 2 ? h - 2 : h + 1)
