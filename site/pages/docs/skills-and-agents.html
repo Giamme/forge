@@ -30,6 +30,18 @@ forge skills remove impeccable</pre>
   <li><strong>Updates, quietly.</strong> At most once a day, when a run ends, forge prints one line naming installed skills with a newer version. It's silent offline and off in CI.</li>
 </ul>
 
+<h2 id="extensions">The skills of the app's extensions</h2>
+<p>An <a href="extensions.html">extension of the dashboard app</a> has tools for your agents, and brings a skill that tells them how to work with those: when to use them, in which order, and what to do while the app is closed. Each of the eight brings one, such as <code>forge-architecture</code> or <code>forge-model</code>.</p>
+<ul>
+  <li><strong>The card offers it.</strong> The card that turns an extension on has the skill's whole text, and the folders it would go into. Take the tick away, and the extension comes on without it.</li>
+  <li><strong>Where it goes.</strong> To the same folders as a skill from the marketplace. The skill of an extension that a repository carries goes into that repository's own skills folders, where git sees it.</li>
+  <li><strong>How it changes.</strong> An update of forge brings the skills of the built-in extensions along. When another extension's skill changes, your agents keep the one you read until you update it on the extension's page, which shows what is different.</li>
+  <li><strong>When it goes.</strong> <strong>Turn off</strong> asks whether the skill goes too, and removing the extension takes it along. <strong>Take it out</strong>, on the extension's page under Manage, removes only the skill.</li>
+  <li><strong>What stays.</strong> A skill of the same name that you had before, and a copy that you changed, unless you say otherwise.</li>
+</ul>
+<p>The app does all this with <code>forge skills</code> commands, which its log has. In a terminal you need them only when an extension went without its skill:</p>
+<pre>forge skills remove --extension model       <span class="c"># the copies that Model brought</span></pre>
+
 <h2>Named agents</h2>
 <p>An agent is a set of skills for one job, with optional instructions: a <code>ui</code> agent with the design skills, a strict reviewer with none.</p>
 <pre>forge agents create ui --skill impeccable --skill make-interfaces-feel-better \
