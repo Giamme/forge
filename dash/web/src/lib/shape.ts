@@ -201,6 +201,24 @@ export function union<A, B>(a: Shape<A>, b: Shape<B>): Shape<A | B> {
   }
 }
 
+// oneOf is one of several objects, told by the word that each has under the same key.
+export function oneOf<M extends Record<string, Shape<unknown>>>(key: string, shapes: M): Shape<Infer<M[keyof M]>> {
+  type T = Infer<M[keyof M]>
+  const name = Object.values(shapes)
+    .map((shape) => shape.name)
+    .join(' or ')
+  const its = (value: unknown) => {
+    const word = isObject(value) ? value[key] : undefined
+    return typeof word === 'string' && Object.hasOwn(shapes, word) ? (shapes[word] as Shape<T>) : undefined
+  }
+  return {
+    name,
+    check: (value, path, problems): value is T => its(value)?.check(value, path, problems) ?? fail(path, name, value, problems),
+    mend: (value) => its(value)?.mend(value) ?? OTHER,
+    empty: () => Object.values(shapes)[0].empty() as T,
+  }
+}
+
 // lazy is a shape looked up only once it is used, for one that has itself in it: a task has the parts it was split into.
 export function lazy<T>(name: string, shape: () => Shape<T>): Shape<T> {
   return {

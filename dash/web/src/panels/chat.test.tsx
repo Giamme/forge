@@ -251,7 +251,7 @@ describe('Chat', () => {
     expect(within(card).getByRole('heading', { name: 'Paginate the search' })).toBeInTheDocument()
     await userEvent.click(within(card).getByRole('button', { name: /Plan it/ }))
     expect(await screen.findByText('Plan this run?')).toBeInTheDocument()
-    expect(commands).toEqual([{ kind: 'run.plan', repo: '/src/shop', goal }])
+    expect(commands).toEqual([{ kind: 'run.plan', repo: '/src/shop', goal, chat: 'c1', chat_goal: 3 }]) // the run will know its chat
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Plan it' }))
     await waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/app/commands/c1/run')).toBe(true))
     h.event('command:c1', { ...prepared({ kind: 'x' }), state: 'done', exit: 0, plan: 'p1' })

@@ -94,33 +94,37 @@ function NewChat() {
 
 // ---- a chat
 
-function ChatView({ chatKey }: { chatKey: string }) {
+// ChatView is a chat with its composer: on its own page, or on that of a run which was planned from the goal in it with that
+// number (panels/run-chat.tsx).
+export function ChatView({ chatKey, run }: { chatKey: string; run?: { key: string; goal?: number } }) {
   const { live, chat } = useDeskChat(useDesk(placeOf(chatKey)), chatKey)
   useLookedAt(`chat:${chatKey}`) // internal/chats Looked
-  if (live.error === 'not found') return <Gone />
+  if (live.error === 'not found') return <Gone run={!!run} />
   if (!chat) return <Reading what="the chat" error={live.error} />
-  return <Talk chat={chat} />
+  return <Talk chat={chat} run={run} />
 }
 
 const placeOf = (chat: string) => `talk\n${chat}`
 
-function Gone() {
+export function Gone({ run = false }: { run?: boolean }) {
   const store = useCommands()
   return (
     <Empty className="h-full">
       <EmptyIcon name="chat" />
-      <EmptyTitle>This chat is gone</EmptyTitle>
+      <EmptyTitle>{run ? 'The chat that this run comes from is gone' : 'This chat is gone'}</EmptyTitle>
       <EmptyDescription>It was removed, or forge&apos;s data folder moved.</EmptyDescription>
-      <EmptyContent>
-        <Button variant="outline" onClick={() => store.openChat(null)}>
-          New chat
-        </Button>
-      </EmptyContent>
+      {!run && (
+        <EmptyContent>
+          <Button variant="outline" onClick={() => store.openChat(null)}>
+            New chat
+          </Button>
+        </EmptyContent>
+      )}
     </Empty>
   )
 }
 
-function Talk({ chat }: { chat: Chat }) {
+function Talk({ chat, run }: { chat: Chat; run?: { key: string; goal?: number } }) {
   const store = useCommands()
   const status = useAppStatus()
   const { models, choose } = useChatModels()
@@ -130,7 +134,7 @@ function Talk({ chat }: { chat: Chat }) {
   const readOnly = status?.read_only ?? false
   const shown = desk.model ?? chat.model ?? ''
   const spoke = chat.messages.some((m) => m.role === 'user')
-  const field = useKeysInField('chat', !readOnly)
+  const field = useKeysInField(run ? 'run-chat' : 'chat', !readOnly)
   const { asks } = useGoesOn(field, busy, chat.messages.at(-1)?.n ?? 0)
   const changedModel = shown === chat.model ? undefined : shown
 
@@ -158,12 +162,19 @@ function Talk({ chat }: { chat: Chat }) {
           <Icon name="sparkle" size={12} />
           Draft the goal
         </Button>
-        <Button size="sm" variant="ghost" onClick={() => store.openChat(null)}>
-          <Icon name="plus" size={12} />
-          New chat
-        </Button>
+        {run ? (
+          <Button size="sm" variant="ghost" onClick={() => store.openChat(chat.key)} title="The chat on its own page">
+            <Icon name="arrow" size={12} />
+            Open the chat
+          </Button>
+        ) : (
+          <Button size="sm" variant="ghost" onClick={() => store.openChat(null)}>
+            <Icon name="plus" size={12} />
+            New chat
+          </Button>
+        )}
       </div>
-      <Messages chat={chat} sending={desk.sending} doing={desk.doing} onRetry={readOnly ? undefined : retry} />
+      <Messages chat={chat} sending={desk.sending} doing={desk.doing} onRetry={readOnly ? undefined : retry} run={run} />
       <div className="mx-auto flex w-full max-w-[760px] flex-col gap-1.5 px-4 pt-1 pb-3">
         <Problem small text={desk.problem} className="px-1" />
         <ChatComposer

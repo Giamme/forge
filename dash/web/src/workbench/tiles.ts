@@ -100,11 +100,13 @@ export function goneNames(title: string, launch: unknown): { name: string; about
 }
 
 // TerminalLaunch is enough to start a tile's terminal again (after it ended, or the app restarted): a
-// harness with its model, or a command (none: the user's shell), in a folder. A tile keeps it in its
-// parameters, so its view keeps it.
+// harness with its model, or with a session that it goes on with, or a command (none: the user's shell), in a folder. A
+// tile keeps it in its parameters, so its view keeps it.
 export interface TerminalLaunch {
   harness?: string // a harness's id
   model?: string // a registry alias
+  session?: string // of the harness, by its id
+  home?: string // the harness's own folder, where that session is kept in another than the usual one
   command?: string[]
   dir?: string
   title?: string
@@ -117,6 +119,8 @@ export function isLaunch(value: unknown): value is TerminalLaunch {
   return (
     text('harness') &&
     text('model') &&
+    text('session') &&
+    text('home') &&
     text('dir') &&
     text('title') &&
     (v.command === undefined || (Array.isArray(v.command) && v.command.every((part) => typeof part === 'string')))
@@ -127,13 +131,21 @@ export function isLaunch(value: unknown): value is TerminalLaunch {
 // harness that its shell runs is none of it).
 export function launchOf(info: TerminalInfo): TerminalLaunch {
   const model = modelOf(info)
-  if (info.harness && !info.runs) return { harness: info.harness, dir: info.dir, ...(model ? { model } : {}) }
+  const session = goneOnWith(info.command)
+  if (info.harness && !info.runs) return { harness: info.harness, dir: info.dir, ...(session ? { session } : model ? { model } : {}) }
   return { command: info.command, dir: info.dir, title: info.title }
 }
 
+// goneOnWith is the session that the command of a harness goes on with: claude --resume ID, codex resume ID
+// (internal/harness/manager.go Resume).
+const goneOnWith = (command: readonly string[]) => (command.length === 3 && /^(--)?resume$/.test(command[1]) ? command[2] : undefined)
+
 // startTerminal starts a terminal from a launch record, at a size.
 export function startTerminal(launch: TerminalLaunch, size: { cols?: number; rows?: number } = {}): Promise<TerminalInfo> {
-  if (launch.harness) return openHarness(launch.harness, { dir: launch.dir || undefined, model: launch.model || undefined, ...size })
+  if (launch.harness) {
+    const { dir, model, session, home } = launch
+    return openHarness(launch.harness, { dir: dir || undefined, model: model || undefined, session, home, ...size })
+  }
   return openTerminal({ ...size, ...(launch.command?.length ? { command: launch.command } : {}), ...(launch.dir ? { dir: launch.dir } : {}), ...(launch.title ? { title: launch.title } : {}) })
 }
 
