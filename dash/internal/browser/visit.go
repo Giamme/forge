@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -42,14 +43,7 @@ func (m Machine) Visit(ctx context.Context, c *Chromium, address string, done <-
 		return err
 	}
 	defer removeSoon(work)
-	cmd := exec.Command(c.Program(m.OS),
-		"--headless=new",
-		"--disable-gpu",
-		"--mute-audio",
-		"--no-first-run",
-		"--no-default-browser-check",
-		"--disable-extensions",
-		"--disable-sync",
+	cmd := exec.Command(c.Program(m.OS), append(slices.Clone(unseen),
 		// a page that nobody sees goes on at its full speed
 		"--disable-background-timer-throttling",
 		"--disable-renderer-backgrounding",
@@ -59,7 +53,7 @@ func (m Machine) Visit(ctx context.Context, c *Chromium, address string, done <-
 		schemeOf(false),
 		onlyHere,
 		address,
-	)
+	)...)
 	var said bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &said, &said
 	cmd.WaitDelay = 2 * time.Second
