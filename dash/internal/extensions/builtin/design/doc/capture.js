@@ -1,9 +1,10 @@
 // capture.js: what `forge screens capture` wrote down of an app that runs, a folder of design/captures: each screen as it
 // showed, at some widths, in the light and in the dark, as HTML without scripts and the CSS that dressed it. Here is what reads
 // that, and what asks of it which elements a rule is for; bring.js makes pages of it.
-import { htmlOf, nodesIn, rulesIn, treeOf } from './blend.js'
+import { htmlOf, rulesIn, treeOf } from './blend.js'
 import * as css from './css.js'
 import { compounds, masked, unmasked } from './selector.js'
+import { walk } from './markup.js'
 
 export const CAPTURES = 'design/captures'
 
@@ -110,7 +111,7 @@ export const isFound = (el, selector) => {
 // domOf is a tree as a document, to ask which of its elements a selector finds: {doc, nodeOf, elOf}.
 const COUNTED = 'data-forge-n'
 export function domOf(tree) {
-  const nodes = [...nodesIn(tree)].filter((node) => node.type === 'element' && node.tag)
+  const nodes = [...walk(tree)].filter((node) => node.type === 'element' && node.tag)
   const counted = new Map(nodes.map((node, i) => [node, i]))
   const say = (node) => (node.type === 'text' ? node : { ...node, attrs: counted.has(node) ? new Map([...node.attrs, [COUNTED, String(counted.get(node))]]) : node.attrs, children: node.children.map(say) })
   const doc = new DOMParser().parseFromString(htmlOf(say(tree)), 'text/html')

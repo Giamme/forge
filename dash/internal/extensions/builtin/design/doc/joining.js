@@ -1,9 +1,10 @@
 // joining.js: the views of a captured screen as one page, whose frames show it at each width. What differs from one width to
 // the next comes from the conditions that its rules have kept. Where a script of the app has made something for one width alone,
 // the page says so (ONLY), and where that is much of it, the width is a page of its own.
-import { attrOf, blendRules, blendTrees, declText, kidsOf, nodesIn } from './blend.js'
+import { attrOf, blendRules, blendTrees, declText } from './blend.js'
 import { domOf, found, hider, mediaOf, still, viewsOf } from './capture.js'
 import { limitOf } from './reach.js'
+import { elements, walk } from './markup.js'
 
 // ---- conditions
 
@@ -35,8 +36,8 @@ function rangesOf(widths, some, rules) {
 
 // ---- the light and the dark
 
-export const rootIn = (tree) => kidsOf(tree).find(({ tag }) => tag === 'html') ?? null
-export const bodyIn = (tree) => kidsOf(rootIn(tree) ?? tree).find(({ tag }) => tag === 'body') ?? null
+export const rootIn = (tree) => elements(tree).find(({ tag }) => tag === 'html') ?? null
+export const bodyIn = (tree) => elements(rootIn(tree) ?? tree).find(({ tag }) => tag === 'body') ?? null
 
 // wornIn is what the root of a page wears for the dark, as {attribute, value, selector}; null where the browser's word is all.
 function wornIn(light, dark) {
@@ -95,7 +96,7 @@ function join(page, next, isOne) {
   const [widths, heights] = [[...page.widths, ...next.widths], [...page.heights, ...next.heights]]
   const worn = page.worn ?? next.worn
   let off = 0
-  for (const node of nodesIn(page.tree)) node.attrs?.delete(ONLY)
+  for (const node of walk(page.tree)) node.attrs?.delete(ONLY)
   const tree = blendTrees(page.tree, next.tree, (_a, _b, name) => (off += /^(class|style)$/.test(name) ? 1 : 0))
   const every = [...page.rules, ...next.rules]
   // Where two widths say otherwise of the same thing, the narrower one is right up to where the page turns.
@@ -126,7 +127,7 @@ function join(page, next, isOne) {
     }
   }
   look(tree, views)
-  const count = (node) => [...nodesIn(node)].filter(({ tag }) => tag).length
+  const count = (node) => [...walk(node)].filter(({ tag }) => tag).length
   off += scripted.reduce((sum, node) => sum + count(node), 0)
   if (!isOne && off / count(tree) > APART) return null
   for (const node of scripted) node.attrs = new Map([...node.attrs, [ONLY, widths.filter((width) => isIn(node, viewsAt(width))).join(' ')]])

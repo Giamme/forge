@@ -2,7 +2,7 @@
 // become one page again (joining.js), the variables of its root the board's tokens, and what dresses several screens one sheet
 // that they all link. The links between the screens lead from frame to frame. Nothing is drawn for it: it takes the texts of a
 // capture and answers those of a board; bringing them there is landing.js.
-import { blendRules, cssOf, declText, htmlOf, isSaying, kidsOf, nodesIn, ruleOf, rulesIn, signOf } from './blend.js'
+import { blendRules, cssOf, declText, htmlOf, isSaying, ruleOf, rulesIn, signOf } from './blend.js'
 import { callLayers, flowsOf, placeOf, titlesOf } from './calling.js'
 import { domOf, found, still } from './capture.js'
 import { slug, unique } from './board.js'
@@ -11,6 +11,7 @@ import * as css from './css.js'
 import { bodyIn, rootIn, screenPages } from './joining.js'
 import { contextsOf } from './modes.js'
 import { namesIn, readCss } from './tokens.js'
+import { elements, walk } from './markup.js'
 
 // ---- what of the rules is a token
 
@@ -271,7 +272,7 @@ const LEADS = { a: 'href', area: 'href', form: 'action', button: 'formaction', i
 // lead has the links of a page go to the frames of the screens that they led to: to(place) answers the address of one, null for
 // none. Where else one led, it says so (data-href), and leads nowhere.
 function lead(tree, screen, to) {
-  for (const node of nodesIn(tree)) {
+  for (const node of walk(tree)) {
     const name = LEADS[node.tag]
     const address = name ? node.attrs.get(name) : undefined
     if (address === undefined || (/^(#(?!!?\/)|mailto:|tel:)/i.test(address) && name === 'href')) continue
@@ -297,8 +298,8 @@ export function pageText(page, { links, to }) {
   const tree = copyOf(page.tree)
   lead(tree, page.screen, to)
   const [root, body] = [rootIn(tree), bodyIn(tree)]
-  const head = root ? kidsOf(root).find(({ tag }) => tag === 'head') : null
-  const kept = head ? kidsOf(head).filter(({ tag, attrs }) => tag === 'title' || (tag === 'meta' && !attrs.has('http-equiv') && /^(charset|viewport|color-scheme)$/.test(attrs.has('charset') ? 'charset' : attrs.get('name')))) : []
+  const head = root ? elements(root).find(({ tag }) => tag === 'head') : null
+  const kept = head ? elements(head).filter(({ tag, attrs }) => tag === 'title' || (tag === 'meta' && !attrs.has('http-equiv') && /^(charset|viewport|color-scheme)$/.test(attrs.has('charset') ? 'charset' : attrs.get('name')))) : []
   const lines = [...kept.map(htmlOf), ...links.map((address) => `<link rel="stylesheet" href="${address}" />`)]
   const attrs = htmlOf({ type: 'element', tag: 'html', attrs: root?.attrs ?? new Map([['lang', 'en']]), children: [] }).replace(/<\/html>$/, '')
   return `<!doctype html>\n${attrs}\n  <head>\n${indent(lines.join('\n'), '    ')}\n  </head>\n  ${body ? htmlOf(body) : `<body>${htmlOf(tree)}</body>`}\n</html>\n`
