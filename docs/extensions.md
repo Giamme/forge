@@ -137,7 +137,7 @@ not put it in, and says that it needs a newer one. Write the lowest that has wha
 | Version | From forge | What came with it |
 |---|---|---|
 | `1` | 0.50 | everything that is in no row below |
-| `2` | the one after 0.50 | `commit` in `ui.start_run`, and the colour `--fd-chip` |
+| `2` | the one after 0.50 | `commit` in `ui.start_run`, the colour `--fd-chip`, and up to 96 tools in place of 32, in an extension and in one of its chats |
 
 ### With TypeScript or React
 
@@ -1656,7 +1656,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `actions.{name}.stdin` | string |  | `^[a-z][a-z0-9_]{0,31}$` | A field piped in as text, 64 KB at most. |
 | `actions.{name}.timeout` | integer |  | from 1; up to 600 | Seconds. |
 | `actions.{name}.title` | string | yes | not empty; at most 80 characters |  |
-| `tools` | object |  | at most 32 | Tools an AI may call from a harness session or from the extension's own chat (forge dash mcp, forge dash ext call). A tool runs one of the extension's actions under the same permissions, and one that changes something asks the user first, in the app; or, with handler page, the extension's background page answers it, on the document it keeps. |
+| `tools` | object |  | at most 96 | Tools an AI may call from a harness session or from the extension's own chat (forge dash mcp, forge dash ext call). A tool runs one of the extension's actions under the same permissions, and one that changes something asks the user first, in the app; or, with handler page, the extension's background page answers it, on the document it keeps. |
 | `tools.{name}` | object |  |  |  |
 | `tools.{name}.action` | string |  | `^[a-z][a-z0-9-]{0,31}$` | An action of this extension. |
 | `tools.{name}.changes` | one of the values |  | `document` | With handler page: "document" when it changes the extension's own document, which is its declared folders and its store. It runs without a dialog, is one undo step, and read-only mode refuses it. Left out for a tool that only reads. |
@@ -1680,7 +1680,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `chats[].id` | string | yes | `^[a-z][a-z0-9-]{0,31}$` | A panel's id: no panel of the extension may have it too. |
 | `chats[].starters` | list of string |  | at most 6 | First messages to pick from. |
 | `chats[].title` | string | yes | not empty; at most 40 characters |  |
-| `chats[].tools` | list of string |  | each `^[a-z][a-z0-9_]{0,31}$`; at most 32 | The tools the chat's AI may call; all of them when left out. |
+| `chats[].tools` | list of string |  | each `^[a-z][a-z0-9_]{0,31}$`; at most 96 | The tools the chat's AI may call; all of them when left out. |
 | `secrets` | object |  | at most 8 | Named secrets: the header each fills, and where it may go: hosts, or a program of local. A secret never reaches a frame. |
 | `secrets.{name}` | object |  |  |  |
 | `secrets.{name}.header` | string | yes | `^[A-Za-z][A-Za-z0-9-]{0,63}$` |  |
