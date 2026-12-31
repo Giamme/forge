@@ -189,6 +189,10 @@ export class Amount extends Gesture {
     this.about = AMOUNTS[what]
     this.loose = true
     this.waits = waits
+    if (this.about.onward) {
+      this.on = this.hand.goesOnward(this)
+      this.pivot = this.on.pivot
+    }
     this.start = this.measure()
   }
 
@@ -196,7 +200,7 @@ export class Amount extends Gesture {
     const { studio } = this
     const { hand, held } = studio.ways
     const { pivot, sides, looks } = hand.handles('move')
-    Object.assign(this, { hand, held, pivot, sides, looks, grab: pivot, names: [held.name], spot: hand.copy, long: null, on: hand.goesOnward() })
+    Object.assign(this, { hand, held, pivot, sides, looks, grab: pivot, names: [held.name], spot: hand.copy, long: null })
     this.axes = null
   }
 

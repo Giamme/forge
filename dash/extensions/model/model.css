@@ -1089,6 +1089,16 @@ textarea.words {
 .goodness[aria-busy="true"] {
   opacity: 0.55;
 }
+.other-side {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+.other-side > p {
+  margin: 0;
+  color: var(--fd-ink-2);
+  font: 12px / 1.5 var(--fd-font-sans);
+}
 .odd-says > i {
   display: inline-block;
   width: 9px;
@@ -1343,6 +1353,12 @@ textarea.words {
 }
 .items .field {
   grid-template-columns: 62px minmax(0, 1fr);
+}
+/* a list of things with fields, and places in it, have all of the width below their name */
+.field:has(> .value > .items),
+.items .field:has(> .value > .three, > .value > .wide-field > .points) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
 }
 .done-to .fd-section {
   padding-inline: 0;

@@ -224,7 +224,7 @@ describe('the page', () => {
   it('switches between the one, the other and both, from either of them or from none, as one step', async () => {
     const studio = await studioOf(BOTH)
     studio.pick(['Mug high'])
-    expect(game(studio)).toEqual(['Make the light version…', 'Draw the edge flow…', 'Bake again', 'Only the light version *', 'Only the high-poly body', 'Both, one over the other', 'High-poly, for baking *'])
+    expect(game(studio)).toEqual(['Make the light version…', 'Draw the edge flow…', 'Another light mesh with lines…', 'Bake again', 'Only the light version *', 'Only the high-poly body', 'Both, one over the other', 'High-poly, for baking *'])
     const shows = () => studio.scene.objects.filter(({ hidden }) => !hidden).map(({ name }) => name).join()
     await command('see-both').run(studio)
     expect(shows()).toBe('Mug high,Mug,Lamp')

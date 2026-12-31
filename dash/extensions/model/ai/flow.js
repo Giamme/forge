@@ -10,6 +10,7 @@ import { bodyAlone, bodyIn, localOf, packedIn } from '../geo/build.js'
 import { CHANGES } from '../geo/change.js'
 import { measured } from '../geo/flow/measure.js'
 import { denseIn } from '../geo/lay.js'
+import { byNumbers } from '../geo/select.js'
 import { boxOf, boxSize, product } from '../geo/vec.js'
 import { START, fitting } from '../view/eye.js'
 import { framed, frameOf, tunedOf } from './within.js'
@@ -45,7 +46,9 @@ export const flowTools = ({ desk, tell, known, nothing }) => ({
       }, { names: () => [name] }) // prettier-ignore
       if (!step) return nothing
       const seen = overlook(bench, doc, name, high, next)
-      const head = [`${name} ${isNew ? `is the light mesh over ${high} now, a body of its own in the same place, and ${high} is hidden and marked as high-poly` : `lies over ${high}`}.`, ...flowSay(seen, next)]
+      const { object: now } = find(doc.scene, name)
+      const later = isNew ? [] : now.modifiers.flatMap(({ kind, select }, i) => (i > flowIn(now) && byNumbers(select) ? [`${i + 1} (${kind})`] : []))
+      const head = [`${name} ${isNew ? `is the light mesh over ${high} now, a body of its own in the same place, and ${high} is hidden and marked as high-poly` : `lies over ${high}`}.`, ...(later.length ? [`Its change${later.length === 1 ? '' : 's'} ${later.join(', ')} tell${later.length === 1 ? 's' : ''} faces or points by their numbers, and these are others now: look at them, and say with mesh where they lie, as { "near": [x, y, z], "radius": … }.`] : []), ...flowSay(seen, next)]
       return tell(bench, doc, step, { head, look, shots: look ? shotsOf(seen, name, next) : null, how: { mode: 'mesh' } })
     })
   },

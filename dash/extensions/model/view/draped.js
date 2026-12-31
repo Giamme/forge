@@ -17,21 +17,33 @@ export class Draped {
     this.key = null
   }
 
-  // of has it be about a mesh, whose points are at some places now.
-  take(of, points) {
+  // take has it be about a mesh, whose points are at some places now. Of a large one that is new not all is worked out at once: until
+  // that much time is over, and the rest is straight for the moment. left says that there is such a rest.
+  take(of, points, { most = Infinity } = {}) {
     const { beneath } = this
-    if (this.of !== of || this.key !== beneath.key) Object.assign(this, { of, key: beneath.key, edges: [], faces: [], net: netOf(of) })
-    this.points = points
+    if (this.of !== of || this.key !== beneath.key) Object.assign(this, { of, key: beneath.key, edges: [], faces: [], corners: [], net: netOf(of) })
+    Object.assign(this, { points, left: false, until: performance.now() + most })
     this.pieces = finely(LINES, this.net.edges.length)
     this.rows = finely(FIELDS, of.faces.length)
   }
 
   at = (i) => [this.points[i * 3], this.points[i * 3 + 1], this.points[i * 3 + 2]]
 
-  // lifted is a corner with how it lies on the sculpt: { p, off, looks }, off being how far beside it.
-  lifted(p, look) {
-    const near = this.beneath.ground.near(p)
+  // lifted is a corner with how it lies on the sculpt: { p, off, looks }, off being how far beside it. i is which point of the mesh
+  // it is, if it is one.
+  lifted(p, look, i = null) {
+    let near = i === null ? null : this.corners[i]
+    if (!near || !same(near.p, p)) {
+      near = { p, ...this.beneath.ground.near(p) }
+      if (i !== null) this.corners[i] = near
+    }
     return { p, off: sub(p, near.at), look, looks: dot(near.looks, look) > 0 ? near.looks : look }
+  }
+
+  // isLate says that no more is to be worked out for now.
+  get isLate() {
+    if (performance.now() < this.until) return false
+    return (this.left = true)
   }
 
   // between is a place on the way between corners, as much of each as parts say, on the surface that both lie on.
@@ -54,12 +66,13 @@ export class Draped {
     const kept = this.edges[e]
     if (kept?.pieces === this.pieces && same(kept.from, from) && same(kept.to, to)) return kept
     const look = this.lookOf(faces)
-    return (this.edges[e] = { from, to, pieces: this.pieces, ...this.laid([from, to], look, this.pieces) })
+    if (this.pieces === 1 || this.isLate) return { list: [...from, ...to], looks: [...look, ...look] }
+    return (this.edges[e] = { from, to, pieces: this.pieces, ...this.laid([from, to], look, this.pieces, [a, b]) })
   }
 
   // laid is a line from place to place in so many pieces, on a surface that looks that way there.
-  laid([from, to], look, pieces) {
-    const ends = [from, to].map((p) => this.lifted(p, look))
+  laid([from, to], look, pieces, ids = []) {
+    const ends = [from, to].map((p, n) => this.lifted(p, look, ids[n]))
     const way = [{ p: from, looks: ends[0].looks }, ...Array.from({ length: pieces - 1 }, (_, k) => this.between(ends, [1 - (k + 1) / pieces, (k + 1) / pieces])), { p: to, looks: ends[1].looks }]
     const [list, looks] = [[], []]
     for (let k = 1; k < way.length; k++) {
@@ -105,18 +118,19 @@ export class Draped {
     const at = face.map(this.at)
     const kept = this.faces[f]
     if (kept?.rows === rows && kept.at.every((p, k) => same(p, at[k]))) return kept.places
-    const places = this.spread(at, this.net.looks[f], rows)
+    if (rows === 1 || this.isLate) return triangles(at.flat(), at.map((_, i) => i)).flatMap((i) => at[i])
+    const places = this.spread(at, this.net.looks[f], rows, face)
     this.faces[f] = { at, rows, places }
     return places
   }
 
   // spread is a face of these corners in so many rows, on a surface that looks that way there.
-  spread(at, look, rows) {
-    const flat = at.flat()
-    const fours = at.length === 4 ? [at] : Array.from({ length: at.length - 2 }, (_, t) => triangles(flat, at.map((__, i) => i)).slice(t * 3, t * 3 + 3).map((i) => at[i]))
+  spread(at, look, rows, ids = []) {
+    const all = at.map((p, n) => this.lifted(p, look, ids[n]))
+    const cut = at.length === 4 ? null : triangles(at.flat(), at.map((_, i) => i))
+    const fours = cut ? Array.from({ length: cut.length / 3 }, (_, t) => cut.slice(t * 3, t * 3 + 3).map((i) => all[i])) : [all]
     const out = []
-    for (const four of fours) {
-      const corners = four.map((p) => this.lifted(p, look))
+    for (const corners of fours) {
       const last = corners[3] ?? corners[2] // a triangle is one of which two are in one place
       const grid = Array.from({ length: (rows + 1) ** 2 }, (_, n) => {
         const [s, t] = [(n % (rows + 1)) / rows, Math.floor(n / (rows + 1)) / rows]

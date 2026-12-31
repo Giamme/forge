@@ -224,8 +224,8 @@ function paired(scene, pairs, all, say) {
   // A mesh that comes of another object is made anew whenever that changes, or the lines that it follows.
   walk(scene, ({ name, modifiers = [] }) => {
     const first = modifiers.findIndex(({ over }) => over && over === formOf({ modifiers }))
-    const own = first < 0 ? [] : modifiers.flatMap(({ kind, select }, i) => (i > first && byNumbers(select) ? [`${i + 1}, ${kind}`] : []))
-    if (own.length) say('numbers', [name], `${name} has its mesh from ${formOf({ modifiers })}, and its change${own.length === 1 ? '' : 's'} ${listed(own)} tell${s(own)} faces or points by their numbers: they are others as soon as ${formOf({ modifiers })} or a line changes. Say where they lie, as { "near": [x, y, z], "radius": … }, or several of those in any.`)
+    const own = first < 0 ? [] : modifiers.flatMap(({ kind, select }, i) => (i > first && byNumbers(select) ? [`${i + 1} (${kind})`] : []))
+    if (own.length) say('numbers', [name], `${name} has its mesh from ${formOf({ modifiers })}, and its change${own.length === 1 ? '' : 's'} ${listed(own)} tell${s(own)} faces or points by their numbers, and these are others as soon as ${formOf({ modifiers })} or a line changes. Say where they lie, as { "near": [x, y, z], "radius": … }, or several of those in any.`)
   })
   const said = new Set()
   for (const { name, object, made } of all) {

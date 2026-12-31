@@ -119,7 +119,7 @@ export function wide(field, { name, value, set, disabled, of, studio, adds }) {
     case 'list':
       // What a hand has painted is no list to read: how many there are says enough.
       if (field.item.points && field.item.erase) return html`<p class="fd-caption with-key">${count(value?.length ?? 0, 'stroke')} by hand</p>`
-      return items(value ?? [], { of: own, disabled, draw, label, fresh: () => ({}), titleOf: (one, i) => [i + 1, sortOf(field.item, one)].filter(Boolean).join('. '), set: (next, now) => set(nullable(next), now), page: (one, put, i) => lines(field.item, one, put, { of: `${own} ${i}`, disabled, studio }) })
+      return items(value ?? [], { of: own, disabled, draw, label, fresh: () => ({}), titleOf: (one, i) => [i + 1, sortsIn(field.item)?.names[sortOf(sortsIn(field.item), one)]].filter(Boolean).join('. '), set: (next, now) => set(nullable(next), now), page: (one, put, i) => lines(field.item, one, put, { of: `${own} ${i}`, disabled, studio, only: onlyOf(field.item, one) }) })
     case 'text':
       if (field.refers === 'picture') return pictured({ value, set, disabled, label, studio })
       return field.check ? formula(field, { value, set, disabled, label, own, draw }) : undefined
@@ -157,10 +157,22 @@ const read = (words) => {
 // needs are the fields that have to be said, with something to begin with.
 export const needs = (fields) => Object.fromEntries(Object.entries(fields).filter(([, field]) => field.needed).map(([key, { kind, by, table, check }]) => [key, { kinds: table && { [by]: Object.keys(table)[0] }, point: [0, 0, 0], points: [[0, 0, 0]], text: check ? CLOUDS : 'mask', select: { all: true } }[kind] ?? null]))
 
-// sortOf is what one of a list is, where its fields say it: a line of an edge flow, or a piece that is laid.
-function sortOf(item, one) {
-  const sorts = [LINES, LAID].find((all) => Object.keys(all).every((key) => item[key]))
-  return sorts?.[Object.keys(sorts).find((key) => one[key])]
+// SORTS are the lists in which one of several fields says what each of them is: a line of an edge flow, or a piece that is laid. says
+// has what else each of these can say.
+const SORTS = [
+  { names: LINES, says: { path: ['closed'], ring: ['way'], round: ['radius', 'rings'], sharp: [] } },
+  { names: LAID, says: { quad: [], strip: ['closed', 'width', 'count'], ring: ['radius', 'way', 'width', 'count'], patch: ['along', 'across'] } },
+]
+const sortsIn = (item) => SORTS.find(({ names }) => Object.keys(names).every((key) => item[key]))
+const sortOf = ({ names }, one) => Object.keys(names).find((key) => one[key])
+
+// onlyOf are the fields of one of a list that have to do with it: all of them where it is not said yet what it is.
+function onlyOf(item, one) {
+  const sorts = sortsIn(item)
+  const sort = sorts && sortOf(sorts, one)
+  const others = Object.keys(sorts?.names ?? {}).filter((key) => key !== sort)
+  const says = Object.values(sorts?.says ?? {}).flat()
+  return Object.keys(item).filter((key) => !sort || (!others.includes(key) && (sorts.says[sort].includes(key) || !says.includes(key))))
 }
 
 // items is a list of things with fields: each a line that opens, with a key that takes it away.

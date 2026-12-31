@@ -481,7 +481,7 @@ export class Laying extends Pen {
       quad: 'Press four places for the corners of a face, or pull an open edge, which is red, outward.',
       strip: 'Drag a row of faces over the sculpt. From an open edge, which is red, it goes on from there.',
       ring: 'Press an arm, a leg or a neck for a band of faces round it. Drag across it to say the way yourself.',
-      round: 'Press the middle of an eye or a mouth and drag outward for a band of faces round it.',
+      round: 'Press the middle of an eye or a mouth and drag outward for a band of faces round it. Near the rim of another one, which is red, it goes on from there.',
       patch: 'Press the four corners of a field that is to be filled with faces.',
     }[pen]
     return full ? `Faces are everywhere already. Under Points pick some and delete them, then lay others in the hole. ${first}` : first

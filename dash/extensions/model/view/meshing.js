@@ -9,13 +9,14 @@ import { find } from '../doc/scene.js'
 import { axesOf } from '../geo/across.js'
 import { areaVector, body as noBody, pointOf, triangles } from '../geo/body.js'
 import { CHANGES } from '../geo/change.js'
+import { bodyIn } from '../geo/build.js'
 import { netOf, ringOf } from '../geo/net.js'
 import { pointsOf } from '../geo/select.js'
 import { add, aimed, cross, dot, moved, mul, normalMatrix, rounded, sub, unit } from '../geo/vec.js'
 import { Group } from '../vendor/three.js'
 import { Beneath, shows } from './beneath.js'
 import { Draped } from './draped.js'
-import { choiceFor, goesOn, hanging, idsOf, looped, middleOf, others, pointsIn, same, shrunk, spread, turnedInto } from './choosing.js'
+import { choiceFor, goesOn, groupsOf, hanging, idsOf, looped, middleOf, others, pointsIn, same, shrunk, spread, turnedInto } from './choosing.js'
 import { flippedChoice } from './covering.js'
 import { Flowing, canFlow, flowOf } from './flowing.js'
 import { onPlane } from './gesture.js'
@@ -39,6 +40,7 @@ const SLACK = 4 // px a press may wander and still be a click
 const NEAR = 14 // px that a point or an edge is taken from
 const FINE = 40_000 // edges that are drawn all at once
 const DOTS = 8_000 // points
+const SPELL = 30 // ms that each picture has for how the mesh lies on its sculpt
 const LOOKED = 4_000 // that a box looks at one by one, whether something stands before them
 const INKS = { edge: '#10161c', picked: '#ff9d2e', pointed: '#ffd9a0', cut: '#ffc14d', under: '#ffffff' }
 export const ODD = { fewer: '#1673e6', more: '#d0279b' } // points with fewer edges than four, and with more
@@ -156,6 +158,7 @@ export class Meshing {
     if (this.pen) return this.pen.hint
     if (!this.isSeen) return 'Only the sculpt shows now. Choose Light or Both to work on the points of the light mesh.'
     if (!picked.size) return `Press a point, an edge or a face to pick it, then drag it${stays ? ': it stays on the sculpt' : ''}. With Alt a whole loop is picked.`
+    if (this.isOpen) return `E pulls the next row of faces out of ${picked.size === 1 ? 'this open edge' : 'these open edges'}${stays ? ', over the sculpt' : ''}. With Alt the whole rim is picked. Or drag what is picked, Shift G slides it, Shift E evens it out.`
     return `Drag what is picked${stays ? ' over the sculpt' : ''}. Shift G slides it along its edges, Shift E evens it out, X deletes it.`
   }
 
@@ -255,9 +258,11 @@ export class Meshing {
       this.pen?.work()
     }
     if (this.seen !== this.near) Object.assign(this, { seen: this.near, stale: true })
+    const tried = this.triedIn(this.studio.doc.over)
+    if (tried !== this.tried) Object.assign(this, { tried, stale: true })
     if (this.stale) this.paint()
     const { copy } = this
-    this.group.visible = Boolean(this.of) && !this.studio.doc.over && (!this.sculpt || this.isSeen)
+    this.group.visible = Boolean(this.of) && (!this.studio.doc.over || Boolean(tried)) && (!this.sculpt || this.isSeen)
     if (copy) this.group.matrix.fromArray(copy.matrix)
     this.group.updateMatrixWorld(true)
   }
@@ -267,7 +272,15 @@ export class Meshing {
   drawn(meshes = []) {
     if (!this.sculpt) return
     if (this.seen !== this.near) this.stage.wake()
-    this.leaves(meshes, !(this.near && this.of && netOf(this.of).edges.length <= FINE))
+    const { over } = this.studio.doc
+    this.leaves(meshes, !this.near || Boolean(over && !this.triedIn(over)) || !this.of || netOf(this.of).edges.length > FINE)
+  }
+
+  // triedIn is the body as something that is tried out would make it, where both bodies show; null while that is made.
+  triedIn(scene) {
+    if (!scene || !this.near || !this.beneath.ground) return null
+    const made = this.studio.builder.of(find(scene, this.held.name).object, scene)
+    return made.waiting || made.error || !made.mesh.index.length ? null : bodyIn(made)
   }
 
   leaves(meshes, on) {
@@ -278,16 +291,18 @@ export class Meshing {
   paint() {
     this.stale = false
     for (const one of this.group.children.slice()) freed(one)
-    const { of, kind, picked, held, near } = this
+    const { held, near, tried } = this
+    const of = tried ?? this.of
     if (!of) return
-    const points = held.live ? held.state.points : of.points
+    const [kind, picked] = tried ? ['faces', idsOf(of, 'faces', { tag: 'new' })] : [this.kind, this.picked]
+    const points = held.live && !tried ? held.state.points : of.points
     const net = netOf(of)
     const place = (i) => [points[i * 3], points[i * 3 + 1], points[i * 3 + 2]]
     // On a sculpt they go along its surface, and only what of that looks at the eye is seen.
     const draped = near && this.beneath.ground ? this.draped : null
-    draped?.take(of, points)
+    draped?.take(of, points, { most: held.live ? Infinity : SPELL })
     const lines = (list) => (draped ? draped.lines(list) : { list: Float32Array.from(list.flatMap((e) => [...place(net.edges[e].a), ...place(net.edges[e].b)])) })
-    const moving = held.live && net.edges.length > 5000
+    const moving = held.live && !tried && net.edges.length > 5000
     const groups = []
     if (net.edges.length <= FINE && !moving) {
       const [closed, open] = [[], []]
@@ -300,7 +315,7 @@ export class Meshing {
     if (kind === 'edges') groups.push({ ...lines([...picked]), colour: INKS.picked, wide: 3.5 })
     if (kind === 'faces' && picked.size < FINE) groups.push({ ...lines([...turnedInto(of, 'faces', 'edges', picked)]), colour: INKS.picked, wide: 2 })
     if (groups.some(({ list }) => list.length)) this.group.add(linesOf(groups, { fades: true, near, pieces: draped?.pieces }))
-    this.overlay(place, moving)
+    if (!tried) this.overlay(place, moving)
     if (kind === 'points' && !this.pen) {
       const all = of.points.length / 3
       const dots = (list, colour, wide) => ({ ...this.dots(list, place), colour, wide })
@@ -308,7 +323,13 @@ export class Meshing {
       if (own.some(({ list }) => list.length)) this.group.add(linesOf(own, { near: near * 1.2 }))
     }
     if (kind === 'faces' && picked.size) this.group.add(this.lit(picked, INKS.picked, 0.42, place))
+    const { left } = this.draped
+    this.draped.until = Infinity // what the pointer is on is always worked out
     this.point_()
+    if (!draped || !left) return
+    // The rest of it comes with the next picture.
+    this.stale = true
+    this.stage.wake()
   }
 
   // overlay draws what is told of the mesh besides: what is covered, while faces are laid; the points that have not four edges,
@@ -363,6 +384,8 @@ export class Meshing {
   lit(ids, colour, strong, place) {
     const places = []
     if (this.near && this.beneath.ground) {
+      const own = this.tried ?? this.of
+      if (this.draped.of !== own) this.draped.take(own, own.points)
       for (const f of ids) for (const n of this.draped.field(f)) places.push(n)
       return litOf(places, new Array(places.length / 3).fill(strong), colour, this.near)
     }
@@ -777,13 +800,16 @@ export class Meshing {
     return kind === 'edges' && picked.size > 0 && [...picked].every((e) => netOf(of).edges[e].faces.length === 1)
   }
 
-  // goesOnward says which way the surface goes on from the edges that are picked: { way, turns }, way being that in the scene, or
-  // null where they go all round something, and turns 1 where it goes on outward there, and -1 inward.
-  goesOnward() {
-    const { of, kind, picked, copy } = this
+  // goesOnward says which way the surface goes on from the edges that are picked, where they are several rims from the one nearest to
+  // a place of the view: { way, turns, pivot }, way being that in the scene, or null where they go all round something, turns 1
+  // where it goes on outward there, and -1 inward, and pivot their middle.
+  goesOnward(at) {
+    const { of, kind, picked, copy, stage } = this
     if (kind !== 'edges') return null
     const net = netOf(of)
-    const outs = [...picked].flatMap((e) => {
+    const placeOf = (group) => moved(copy.matrix, [...group].reduce((sum, e) => add(sum, middleOf(of, 'edges', e)), [0, 0, 0]).map((n) => n / group.size))
+    const [{ group, pivot }] = groupsOf(of, 'edges', picked).map((one) => ({ group: one, pivot: placeOf(one) })).map((one) => ({ ...one, spot: stage.spot(one.pivot) ?? [Infinity, Infinity] })).toSorted((a, b) => Math.hypot(a.spot[0] - at.x, a.spot[1] - at.y) - Math.hypot(b.spot[0] - at.x, b.spot[1] - at.y))
+    const outs = [...group].flatMap((e) => {
       const { a, b, faces } = net.edges[e]
       const [from, to] = [a, b].map((i) => pointOf(of.points, i))
       const middle = mul(add(from, to), 0.5)
@@ -791,9 +817,9 @@ export class Meshing {
       return [{ middle, out: dot(out, sub(net.middles[faces[0]], middle)) > 0 ? mul(out, -1) : out }]
     })
     const sum = outs.reduce((all, { out }) => add(all, out), [0, 0, 0])
-    if (Math.hypot(...sum) > outs.length * 0.35) return { way: unit(aimed(copy.matrix, sum)), turns: 1 }
+    if (Math.hypot(...sum) > outs.length * 0.35) return { way: unit(aimed(copy.matrix, sum)), turns: 1, pivot }
     const centre = outs.reduce((all, { middle }) => add(all, middle), [0, 0, 0]).map((n) => n / outs.length)
-    return { way: null, turns: outs.reduce((all, { middle, out }) => all + dot(out, sub(middle, centre)), 0) < 0 ? -1 : 1 }
+    return { way: null, turns: outs.reduce((all, { middle, out }) => all + dot(out, sub(middle, centre)), 0) < 0 ? -1 : 1, pivot }
   }
 
   // onward is what a new row of faces says besides how wide it is: that it stays on the sculpt, and is the same on both sides.
