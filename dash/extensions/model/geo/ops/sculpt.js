@@ -1,5 +1,6 @@
 // sculpt.js: brushes: strokes over a body that push, smooth, pinch and crease it. What a brush does is in ../brush.js.
 import { STROKE, begin, bodyOf, stroke } from '../brush.js'
+import { isLost } from '../picture.js'
 
 const KEPT = 3 // surfaces that wait for the next stroke
 
@@ -27,9 +28,11 @@ export const SCULPT = {
       if (!strokes?.length) return of
       const state = surfaceOf(of)
       strokes.forEach((said, n) => {
+        if (isLost(pictures, said)) return
         try {
           stroke(state, said, { form, pictures })
         } catch (error) {
+          if (error.blank) return // another picture is in its file now, with nothing on it
           throw new Error(`${said.brush}${strokes.length > 1 ? `, its ${n + 1}. stroke` : ''}: ${error.message}`, { cause: error })
         }
       })

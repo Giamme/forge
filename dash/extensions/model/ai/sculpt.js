@@ -9,7 +9,7 @@ import { BRUSHES, STROKE, begin, grainAt, stroke } from '../geo/brush.js'
 import { bodyIn, saidOf } from '../geo/build.js'
 import { step as stepped } from '../geo/change.js'
 import { LARGEST } from '../geo/limits.js'
-import { KINDS as PICTURES } from '../geo/picture.js'
+import { KINDS as PICTURES, isLost } from '../geo/picture.js'
 import { leanOf } from '../geo/stamp.js'
 import { RAD, add, boxOf, boxSize, distance, length, mul, round, sub, unit } from '../geo/vec.js'
 import { thinSay } from './mesh.js'
@@ -154,15 +154,19 @@ class Sculpting {
   // pictured reads the pictures that the strokes name: by their path in the project, or by the name of a tip or a stencil on the shelf
   // that is one.
   async pictured() {
-    const { bench, said, kept } = this
+    const { bench, said, kept, last, notes } = this
     this.pictures = {}
-    for (const one of [...said, ...kept]) {
+    const lost = new Map() // why -> the numbers of the strokes that go without their picture
+    for (const [i, one] of [...kept, ...said].entries()) {
       if (!one.file) continue
-      if (said.includes(one)) one.file = await this.fileOf(one.file)
+      const isNew = !last.includes(one) // said now, or told to take this one
+      if (isNew) one.file = await this.fileOf(one.file)
       const picture = await bench.heights.bring(one.file)
-      if (picture.wrong) throw new Error(`Nothing was done: ${picture.wrong}.`)
+      if (picture.wrong && isNew) throw new Error(`Nothing was done: ${picture.wrong}.`)
+      if (picture.wrong) lost.set(picture.wrong, [...(lost.get(picture.wrong) ?? []), i + 1])
       this.pictures[one.file] = picture
     }
+    for (const [why, numbers] of lost) notes.push(`${why}, so ${numbers.length === 1 ? 'stroke' : 'strokes'} ${numbers.join(', ')} ${numbers.length === 1 ? 'is' : 'are'} left out: change with set { file } gives ${numbers.length === 1 ? 'it' : 'them'} another picture, drop takes ${numbers.length === 1 ? 'it' : 'them'} away.`)
   }
 
   async fileOf(said) {
@@ -206,6 +210,7 @@ class Sculpting {
   // stroke does the stroke of a number, and gives it as it was done.
   stroke(asked, n, isTold) {
     const { state, own, notes, frame, places } = this
+    if (isLost(this.pictures, asked)) return asked
     const which = `troke ${n}, ${asked.brush}`
     const one = this.reached(this.fineFor(asked, n, which), which)
     if (one.brush === 'crease' && Math.abs(one.height ?? 0) > Math.min(...[one.radius].flat()) * DEEP) notes.push(`S${which}, is deeper than half its radius: a fold that steep comes out ragged. A height of a quarter to 0.4 of the radius stays clean, twice over it where it has to be deeper.`)

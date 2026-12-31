@@ -110,8 +110,8 @@ export class Builder {
     if (this.known.delete(key)) this.bytes -= bytesOf(made)
   }
 
-  // of is what an object is made of: { mesh, box, open, error, note, key, waiting }; error says why it has no body, note what
-  // of a file is left out. What make.js made has more to it: { packed, forms, skin }. A group, a bone, a light and a camera
+  // of is what an object is made of: { mesh, box, open, error, note, lacks, key, waiting }; error says why it has no body, note what
+  // of a file is left out, and lacks which pictures that are pressed into it are not there: [{ file, why }]. What make.js made has more to it: { packed, forms, skin }. A group, a bone, a light and a camera
   // have none.
   of(object, scene, slot = object.name) {
     const kind = kindOf(object)
@@ -167,10 +167,15 @@ export class Builder {
           this.making.delete(object.name)
         }
       }
+      const lacks = []
       for (const file of saidIn(object, 'picture')) {
-        pictures[file] = this.picture(file, object.name)
-        if (!pictures[file]) return wait()
+        const found = this.picture(file, object.name)
+        if (!found) return wait()
+        // Without a picture that is gone the body is what all else makes of it.
+        pictures[file] = found.wrong ? { key: `gone ${found.wrong}`, wrong: found.wrong } : found
+        if (found.wrong) lacks.push({ file, why: found.wrong })
       }
+      if (lacks.length) more = { ...more, lacks }
     } catch (error) {
       return { ...NONE, key: `wrong ${object.name}`, error: error.message }
     }
@@ -191,11 +196,11 @@ export class Builder {
     return this.later(object, () => ({ key }), async () => ({ ...(await this.make(object.name, order)), ...more }), slot)
   }
 
-  // picture is one of the project as heights, for a change of an object that names it: null while it is read.
+  // picture is one of the project as heights, for a change of an object that names it: null while it is read, and { wrong } where it
+  // cannot be.
   picture(file, name) {
     if (!this.pictures) throw new Error(`${file} cannot be read here`)
     const found = this.pictures.of(file)
-    if (found?.wrong) throw new Error(`${name}: ${found.wrong}`)
     const key = `picture ${file}`
     if (!found && !this.waiting.has(key)) {
       this.waiting.set(key, this.pictures.bring(file).then(() => {

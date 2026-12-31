@@ -5,7 +5,7 @@ import { html, nothing, svg } from '../~kit/html.js'
 import { change } from '../doc/edit.js'
 import { BRUSHES, HOLDS, KEEPERS, close, dab, goOn, grainAt, mostKept, start } from '../geo/brush.js'
 import { LARGEST } from '../geo/limits.js'
-import { reliefOf } from '../geo/picture.js'
+import { blankSay, reliefOf } from '../geo/picture.js'
 import { formOf } from '../geo/riding.js'
 import { leanOf, thrown } from '../geo/stamp.js'
 import { RAD, add, aimed, clamp, cross, distance, dot, moved, mul, sub, tangent } from '../geo/vec.js'
@@ -150,11 +150,12 @@ export class Sculpting {
 
   // lacks says what keeps the brush from working because of its picture, or null.
   get lacks() {
-    const { brush, file, studio } = this
+    const { brush, file, own, studio } = this
     if (brush === 'stamp' && !file) return 'Choose a picture to stamp first'
     if (!file) return null
     const found = studio.heights.of(file)
-    return found ? (found.wrong ?? null) : 'The picture is being read: one moment'
+    if (!found) return 'The picture is being read: one moment'
+    return found.wrong ?? (reliefOf(found, { ground: own.ground, again: brush === 'pattern' }).isBlank ? blankSay(file) : null)
   }
 
   // ---- what it works on
@@ -693,6 +694,7 @@ class Stroke {
     const still = !this.moves && !Object.values(this.told ?? {}).some((one) => [one].flat().some((n) => n))
     if (!stroke.list.length || still) {
       held.undo()
+      if (this.moves) sculpting.ways.says(`Nothing was done there${stroke.said.mask ? ': all of it lies under the mask' : ''}`)
       return true
     }
     const { stroke: record } = held.end()
@@ -731,7 +733,7 @@ class Masking {
   }
 
   show() {
-    this.held.live.flush()
+    this.held.flush()
   }
 
   undo() {

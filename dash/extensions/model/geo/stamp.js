@@ -196,16 +196,17 @@ export class Stamp {
 
   // wanted is how long an edge may be: what lies between two points lies between them on the picture as well, and that says how
   // much of it there is to see.
-  wanted({ hits, least, wide }) {
+  wanted({ hits, least, wide, tall }) {
     const { state, signs } = this.live
     const all = signs.length * 2
+    const high = tall / wide // as a part of its width, as all else is told: a seam is a hundred times as wide as it is high
     return (a, b) => {
       const { data } = state.layers.get('spots')
       let out = Infinity
       for (let g = 0; g < hits.length; g++) {
         const [i, j] = [a * all + g * 2, b * all + g * 2]
         const [u, v] = [(data[i] + data[j]) / 2, (data[i + 1] + data[j + 1]) / 2]
-        const off = Math.max(-u, u - 1, -v, v - 1, 0)
+        const off = Math.max(-u, u - 1, -v * high, (v - 1) * high, 0)
         out = Math.min(out, (this.relief.farAt(u, v, least / wide) + off * 0.6) * wide)
       }
       return out

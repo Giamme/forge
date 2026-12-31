@@ -4,7 +4,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { deskOf } from '../../../extensions/model/ai/desk.js'
 import { toolsOf } from '../../../extensions/model/ai/tools.js'
+import { check } from '../../../extensions/model/doc/check.js'
 import { filled, readStrictly } from '../../../extensions/model/doc/fields.js'
+import { repictured } from '../../../extensions/model/doc/lacks.js'
 import { filesOf } from '../../../extensions/model/doc/scene.js'
 import { BRUSHES, HOLDS, KEEPERS, begin, bodyOf, close, dab, finish, start, stroke } from '../../../extensions/model/geo/brush.js'
 import { CHANGES, step } from '../../../extensions/model/geo/change.js'
@@ -139,6 +141,22 @@ describe('a stamp', () => {
       expect(far.length).toBeGreaterThan(11)
       for (const one of far) expect(Math.abs(one / 0.8 - 1), `r ${r}`).toBeLessThan(0.02)
     }
+  })
+
+  it.each([[1024, 16], [512, 32], [32, 512]])('is whole where it is as narrow as a seam: %s by %s', async (size, high) => {
+    // A line along the middle, half as wide as the picture is narrow.
+    const [seam, long] = [Math.min(size, high) / Math.max(size, high), size > high ? 0 : 2]
+    const line = await picture((u, v) => (Math.abs((size > high ? v : u) - 0.5) < 0.25 ? 1 : 0), { size, high })
+    const state = begin(slab())
+    stroke(state, { brush: 'stamp', file: 'line.png', at: [0, 0.1, 0], radius: 0.2, height: 0.004 }, { pictures: { 'line.png': line } })
+    const out = bodyOf(state)
+    sound(out)
+    const up = placesOf(out).filter(([, y]) => y > 0.1036)
+    // It stands all along the picture, no more than some hundredths of that from one of its points to the next, and nowhere beside it.
+    const along = up.map((p) => p[long]).toSorted((a, b) => a - b)
+    expect([along[0], along.at(-1)].map(Math.abs)).toEqual([expect.closeTo(0.2, 1), expect.closeTo(0.2, 1)])
+    expect(Math.max(...along.slice(1).map((n, i) => n - along[i]))).toBeLessThan(0.02)
+    expect(Math.max(...up.map((p) => Math.abs(p[2 - long])))).toBeLessThan(seam * 0.2 * 0.6)
   })
 
   it('has no steps, from eight bits as from sixteen', () => {
@@ -355,8 +373,22 @@ describe('a picture in a scene', () => {
     const [next, reprint] = await again()
     expect(next.mesh).not.toBe(first.mesh)
     expect(reprint.mesh).not.toBe(print.mesh)
-    own = { wrong: `there is no ${file} in the project` }
-    expect((await again())[0].error).toBe(`Bump: there is no ${file} in the project`)
+    // One that is gone takes only that with it which was made of it, and that is there again with the next one.
+    const plainly = sceneOf([{ ...bump, modifiers: undefined }])
+    own = { wrong: `${file} is not there` }
+    const [bare, unprinted] = await again()
+    expect([bare.error, unprinted.error]).toEqual([undefined, undefined])
+    expect(bare.box).toEqual((await built(plainly)).of(plainly.objects[0], plainly).box)
+    expect(unprinted.mesh.index.length).toBeGreaterThan(0)
+    expect(check(scene, builder).filter(({ kind }) => kind === 'broken').map(({ say }) => say)).toEqual([expect.stringMatching(/^Bump: textures\/dome\.png is not there, so 1 change with it is left out/), expect.stringMatching(/^Print: textures\/dome\.png is not there, so 1 stroke with it is left out/)])
+    own = pictures['ring.png']
+    expect((await again())[1].mesh).toBe(reprint.mesh)
+  })
+
+  it('that is gone gives its place to another one, wherever the body took it', () => {
+    const scene = sceneOf([{ ...bump, modifiers: [...bump.modifiers, { kind: 'sculpt', strokes: [{ brush: 'stamp', file, at: [0, 0.1, 0], radius: 0.2 }, { brush: 'stamp', file: 'textures/ring.png', at: [0, 0.1, 0], radius: 0.2 }] }], forms: { Worn: { modifiers: [{ kind: 'displace', file, height: 0.01 }] } } }])
+    const [{ modifiers, forms }] = repictured(scene, 'Bump', file, 'textures/new.png').objects
+    expect([modifiers[0].file, ...modifiers[1].strokes.map((one) => one.file), forms.Worn.modifiers[0].file]).toEqual(['textures/new.png', 'textures/new.png', 'textures/ring.png', 'textures/new.png'])
   })
 })
 
@@ -402,6 +434,31 @@ describe('the tool sculpt', () => {
     await expect(stamp('Fancy scar')).rejects.toThrow('file takes a picture of the project by its path')
     await expect(stamp()).rejects.toThrow('file: which picture of the project')
     expect(text('models/thing/scene.json')).toBe(was)
+  })
+
+  it('says of a picture without anything in it, and of a height of 0, that they do nothing', async () => {
+    const { sculpt } = open([BALL], { 'textures/grey.png': pngOf(64, 64, () => 0.5), 'textures/white.png': pngOf(64, 64, () => 1) })
+    const at = { at: [0, 0.5, 0.5], radius: 0.2 }
+    for (const file of ['textures/grey.png', 'textures/white.png']) for (const brush of ['stamp', 'pattern']) await expect(sculpt({ strokes: [{ brush, file, ...at }] })).rejects.toThrow(`${file} is of one grey all over`)
+    await expect(sculpt({ strokes: [{ brush: 'stamp', file: 'textures/letter.png', height: 0, ...at }] })).rejects.toThrow('height 0 does nothing')
+    // White on a ground of black is a plate.
+    expect(await sculpt({ strokes: [{ brush: 'stamp', file: 'textures/white.png', ground: 0, ...at }] })).toContain('one print of textures/white.png')
+  })
+
+  it('changes, drops and takes back strokes whose picture is gone, and goes on beside them', async () => {
+    const { sculpt, strokes, put, bridge, emit } = open([BALL], { 'textures/next.png': pngOf(128, 128, letter) })
+    const stamp = (x) => ({ brush: 'stamp', file: 'textures/letter.png', at: [x, 0.5, 0.45], radius: 0.1 })
+    await sculpt({ strokes: [stamp(-0.2), stamp(0.2), { brush: 'draw', at: [0, 1, 0], radius: 0.2 }] })
+    await bridge.files.remove({ folder: '.', path: 'textures/letter.png' })
+    await emit('files.changed', { folder: '.', paths: ['textures/letter.png'] })
+    const said = await sculpt({ change: [{ at: 1, set: { file: 'textures/next.png' } }] })
+    expect(said).toMatch(/textures\/letter\.png is not there, so stroke 2 is left out: change with set \{ file \} gives it another picture/)
+    expect(said).toContain('1. stamp: one print of textures/next.png')
+    expect(await sculpt({ strokes: [{ brush: 'draw', at: [0, 0, 0], radius: 0.2 }] })).toContain('4. draw')
+    await sculpt({ drop: [2] })
+    await sculpt({ back: 1 })
+    expect(strokes().map(({ brush, file }) => [brush, file])).toEqual([['stamp', 'textures/next.png'], ['draw', undefined]])
+    put('textures/letter.png', pngOf(128, 128, letter))
   })
 
   it('keeps what is fine with all strokes of a call that shape a form, and leaves the mesh as it is', async () => {

@@ -210,8 +210,20 @@ export function pictureIn(pictures, file) {
   if (!file) throw new Error('file: which picture of the project, by its path: a .png, .jpg or .webp whose light and dark are high and low')
   const picture = pictures?.[file]
   if (!picture) throw new Error(`file: ${file} is not at hand`)
+  if (picture.wrong) throw new Error(`file: ${picture.wrong}`)
   return picture
 }
+
+// isLost says whether a stroke or a change names a picture that cannot be read: its file was renamed, or is gone. What it did is left
+// out then, and all else of the body stays; who made the body says so (build.js).
+export const isLost = (pictures, { file }) => Boolean(file && pictures?.[file]?.wrong)
+
+// needHeights is a relief that goes out or in somewhere: with one that does nowhere there is nothing to press in.
+export function needHeights(relief, file) {
+  if (!relief.isBlank) return relief
+  throw Object.assign(new Error(`file: ${blankSay(file)}`), { blank: true })
+}
+export const blankSay = (file) => `${file} is of one grey all over, so there is nothing in it to press in`
 
 const known = new WeakMap() // a picture -> its reliefs
 
@@ -227,6 +239,7 @@ export function reliefOf(picture, { ground = null, again = false, blends = again
 
 const CELLS = 48 // across a picture, of which each says how fine it is
 const FAINT = 0.015 // of its whole height: what a coarser mesh may be off by
+const BLANK = 5e-4 // of its whole height: what goes up and down by less has nothing in it
 const COARSE = 1 / 10 // of its width: the coarsest mesh that a picture asks for
 
 export class Relief {
@@ -253,6 +266,10 @@ export class Relief {
     // Each level has half as many pixels across as the one before it.
     this.levels = [{ width, height, data: own }]
     while (Math.max(this.levels.at(-1).width, this.levels.at(-1).height) > 4) this.levels.push(halved(this.levels.at(-1)))
+  }
+
+  get isBlank() {
+    return this.high - this.low < BLANK
   }
 
   // at is how far it goes out, from -1 to 1, at a place of it from 0 to 1, whose v goes up. apart is how far the points lie from one

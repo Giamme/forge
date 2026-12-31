@@ -116,7 +116,7 @@ export class Live {
     const form = new BufferGeometry()
     for (const [name, list] of Object.entries(this.lists)) form.setAttribute(name, new BufferAttribute(list, this.wide[name]))
     form.setIndex(new BufferAttribute(this.index, 1))
-    form.userData.mesh = this.mesh
+    Object.assign(form.userData, { mesh: this.mesh, live: this })
     if (this.runs.length > 1) this.runs.forEach(({ start, count }, r) => form.addGroup(start, count, r))
     else form.setDrawRange(0, this.used)
     this.form?.dispose()
@@ -125,6 +125,9 @@ export class Live {
     this.larger = false
     this.bound()
   }
+
+  // owns says whether a geometry is that of here, or was before it had no more room.
+  owns = (form) => form.userData.live === this
 
   // masked has it say of each corner how much of the mask its point has: values has them by points, or is null for none.
   masked(values) {

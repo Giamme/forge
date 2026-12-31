@@ -45,7 +45,7 @@ import { fitting, ran } from './fit.js'
 import { LARGEST } from './limits.js'
 import { PATTERNS, patternOf, repeated } from './pattern.js'
 import { through } from './path.js'
-import { EACH, PICTURE, pictureIn, reliefOf } from './picture.js'
+import { EACH, PICTURE, needHeights, pictureIn, reliefOf } from './picture.js'
 import { Riding } from './riding.js'
 import { FRESH, fade, pointsOf, wayOf } from './select.js'
 import { Stamp } from './stamp.js'
@@ -194,6 +194,7 @@ class Live {
     this.radii = this.radii.map((r) => Math.max(r, 1e-6))
     const strength = Math.min(own.most ?? Infinity, Math.max(own.least ?? -Infinity, p.strength))
     if (strength === 0 && !p.height) throw new Error('strength 0 does nothing')
+    if (own.high && p.height === 0) throw new Error('height 0 does nothing: say how far it goes, in metres')
     this.much = strength * own.usual
     this.fall = FALLOFFS[p.falloff ?? own.falloff] ?? null
     // A grab along a path goes from its first place to its last.
@@ -205,7 +206,7 @@ class Live {
     this.axes = axes
     if (form && p.detail) throw new Error('detail: a form only moves the points that the body has')
     if (p.file && p.brush !== 'pattern' && !own.prints) throw new Error(`file: a picture is for stamp and pattern, and not for ${p.brush}`)
-    this.relief = own.prints || p.file ? reliefOf(pictureIn(pictures, p.file), { ground: p.ground, again: !own.prints }) : null
+    this.relief = own.prints || p.file ? needHeights(reliefOf(pictureIn(pictures, p.file), { ground: p.ground, again: !own.prints }), p.file) : null
     this.size = p.size ?? least(this.radii[0] / (this.relief ? 1 : 4))
     // What presses a picture in asks for a mesh at each place by itself.
     this.fine = form ? 0 : (p.detail ?? (own.finer && !this.relief ? least((p.brush === 'snake' ? Math.max(...this.radii) : this.size) / 5) : 0))
