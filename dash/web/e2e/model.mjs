@@ -575,10 +575,13 @@ async function onItsTexture({ page, step, fail, picture, read, dir, axe, frame, 
   await wood.scrollIntoViewIfNeeded()
   await wood.dragTo(tree.getByRole('treeitem', { name: /^Group/ }), { targetPosition: { x: 60, y: 3 } })
   const wooden = await settled((one) => one.layers.at(-1).name === 'oak wood')
+  await frame.locator('#materials').getByRole('radio', { name: 'Masks' }).click()
+  await frame.locator('#materials').getByRole('button', { name: 'worn edges', exact: true }).dragTo(tree.getByRole('treeitem', { name: /^oak wood/ }))
+  const worn = await settled((one) => one.layers.at(-1).mask?.[0].from === 'worn edges')
   await drawn(frame)
   await picture('model-layers')
-  if (!masked?.layers[0].mask[0].full || !grouped || !wooden) fail(`the layers of a texture: ${JSON.stringify({ masked: !!masked, grouped: !!grouped, wooden: !!wooden, paint: paint() })}`)
-  else step('a mask is rubbed out by hand, layers are copied and grouped by keys, and a material is dragged off the shelf over them')
+  if (!masked?.layers[0].mask[0].full || !grouped || !wooden || !worn) fail(`the layers of a texture: ${JSON.stringify({ masked: !!masked, grouped: !!grouped, wooden: !!wooden, worn: !!worn, paint: paint() })}`)
+  else step('a mask is rubbed out by hand, layers are copied and grouped by keys, a material is dragged off the shelf over them, and a mask onto that')
   // The brush takes a tip and a stencil off the shelf; what it looks like then is kept there for all models of the project.
   const shelf = frame.locator('#materials')
   for (const [kind, name] of [['Tips', 'chalk'], ['Stencils', 'dots']]) {
@@ -620,7 +623,7 @@ async function onItsTexture({ page, step, fail, picture, read, dir, axe, frame, 
   await picture('model-roughness')
   await studio(() => window.model.studio.showMap(null))
   await view.focus()
-  await keys('Escape', ...Array(7).fill('Control+KeyZ'))
+  await keys('Escape', ...Array(8).fill('Control+KeyZ'))
   if (!(await until(() => read(file) === before, 20))) fail(`after all steps back the buoy is ${read(file).slice(0, 600)}`)
 }
 

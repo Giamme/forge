@@ -56,15 +56,24 @@ export function takeCarried(studio, pane) {
   over(stage.el, onBody, (entry, name) => studio.stock.onBody(entry, name), () => marks(null))
   over(flat.el, () => studio.ways.held?.name ?? null, (entry, name) => studio.stock.onBody(entry, name), () => {})
   const tree = () => pane.querySelector('.stack fd-tree')
+  // lights marks the row that something would go on. It stays the same element: over one that is drawn anew meanwhile the
+  // browser lets go of nothing.
+  let lit = null
+  const lights = (row) => {
+    if (row === lit) return
+    lit?.removeAttribute('data-hovered')
+    row?.setAttribute('data-hovered', '')
+    lit = row
+  }
   const onRow = (event) => {
     const el = tree()
     if (!el?.contains(event.target)) return el?.land(), null
     if (dragged.entry.kind === 'materials') return el.land(event.clientX, event.clientY)
     // A mask goes on a layer, wherever over its row it is let go of.
-    const id = event.target.closest('.fd-row')?.dataset.id ?? null
-    const on = id && studio.texturing.placeOf(id).path ? id : null
-    el.hovered = on
-    return on ? { to: on, where: 'on' } : null
+    const row = event.target.closest('.fd-row')
+    const on = row && studio.texturing.placeOf(row.dataset.id).path ? row : null
+    lights(on)
+    return on && { to: on.dataset.id, where: 'on' }
   }
-  over(pane, onRow, (entry, place) => studio.stock.onRow(entry, place), () => Object.assign(tree() ?? {}, { hovered: null }).land?.())
+  over(pane, onRow, (entry, place) => studio.stock.onRow(entry, place), () => (lights(null), tree()?.land()))
 }
