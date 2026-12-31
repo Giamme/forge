@@ -7,12 +7,14 @@
 //            wood does, and are told a place in it
 //   unit     of a flat one: after how far, both ways, it begins again
 //   without  what every layer can say and this one has no use for
+//   filter   it brings nothing of its own, but changes what lies beneath: adjust.js, wide.js
 //   make     (layer, room) => at(x, y, z, out), which says of a place, in metres:
 //            out[0] from 1, its first colour, to 0, its second; out[1] how high it is, from 0 to 1; out[2] how much of it
 //            is there; out[3] how much lighter or darker it is there, 0 being not at all
 // room is { box, px, tile, wraps, picture }: the box of the body, how large the smallest place is that can be told apart,
 // how wide a square is that goes on into itself, 0 for a body, how many units of a flat one lie in it, and the picture
 // that the layer names. The same layer always makes the same, however large the picture is.
+import { ADJUST } from './adjust.js'
 import { CELL, cells, chance, clouds, ridges, soft, step } from './noise.js'
 
 const scale = (of, about) => ({ kind: 'length', of, some: true, about })
@@ -277,6 +279,7 @@ export const LAYERS = {
     high: () => 0,
     make: graded,
   },
+  adjust: ADJUST,
   picture: {
     label: 'Picture',
     about: 'a .png, .jpg or .webp of the project, again and again. Where it is clear, what lies beneath shows. For one in one place there is decal in paint',

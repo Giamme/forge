@@ -1,5 +1,5 @@
 // shelf.js: what one can reach for in any model: smart materials and smart masks, each with a name, a line about it, a few
-// parameters and some tags. They stand in three places: `project` is the folder models/shelf of the project, which goes along
+// parameters and some tags, and the tips and stencils of brushes. They stand in three places: `project` is the folder models/shelf of the project, which goes along
 // with it; `mine` is this extension's own store, for all projects of one person; and `ready` are those that Model brings,
 // which nobody changes. A thing that is used is written out in the scene with its name in `from`, so a model needs no shelf.
 //
@@ -16,10 +16,11 @@ import { MATERIAL } from '../doc/looks.js'
 import { SHELF, slugOf } from '../doc/library.js'
 import { FOLDER } from '../doc/steps.js'
 import { Steps } from '../~kit/steps.js'
-import { MASKS } from './masks.js'
+import { MASKS, patterned } from './masks.js'
 import { MASK } from './fields.js'
 import { SHELVED } from './shelved.js'
 import { parametersOf, settled, turned } from './smart.js'
+import { TIP } from './tips.js'
 
 const MOST = 200_000 // characters of one thing
 const GONE = 10 // things that were taken out of mine and can still come back
@@ -30,6 +31,8 @@ export const PLACES = { project: 'This project', mine: 'Mine, for all projects',
 export const KINDS = {
   material: { label: 'Smart materials', folder: 'materials', read: readMaterial },
   mask: { label: 'Smart masks', folder: 'masks', read: readMask },
+  tip: { label: 'Brush tips', folder: 'tips', read: readTip },
+  stencil: { label: 'Stencils', folder: 'stencils', read: readStencil },
 }
 
 function readMaterial(value) {
@@ -45,6 +48,15 @@ function readMask(value) {
   return settled({ by: 'group', ...(invert ? { invert: true } : {}), ...(parameters ? { parameters } : {}), masks })
 }
 
+function readTip(value) {
+  const { from: _, ...tip } = readStrictly({ tip: { kind: 'fields', fields: TIP, short: 'form' } }, { tip: value }).tip
+  if (!Object.keys(tip).length) throw new Error(`a tip says something of { ${Object.keys(TIP).filter((key) => key !== 'from').join(', ')} }`)
+  return tip
+}
+function readStencil(value) {
+  return readStrictly({ stencil: patterned('a pattern', { needed: true }) }, { stencil: value }).stencil
+}
+
 const wordsIn = (text, most) => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, most)
 
 // readThing reads what a file of the shelf says, or what somebody wants to put there: { name, about, tags, thing }.
@@ -54,7 +66,7 @@ export function readThing(kind, value) {
   return { name, about: wordsIn(value.about, 200), tags: (Array.isArray(value.tags) ? value.tags : []).map((tag) => wordsIn(tag, 30).toLowerCase()).filter(Boolean).slice(0, 12), thing: KINDS[kind].read(value.thing) }
 }
 
-const entryOf = (kind, place, { name, about, tags, thing }) => ({ id: `${place}/${KINDS[kind].folder}/${slugOf(name)}`, kind, place, name, about, tags, thing, parameters: parametersOf(thing, kind === 'material' ? MATERIAL : undefined) })
+const entryOf = (kind, place, { name, about, tags, thing }) => ({ id: `${place}/${KINDS[kind].folder}/${slugOf(name)}`, kind, place, name, about, tags, thing, parameters: kind === 'material' ? parametersOf(thing, MATERIAL) : kind === 'mask' ? parametersOf(thing) : [] })
 
 // ---- what a scene gets of a thing
 
@@ -85,6 +97,10 @@ export const maskFrom = (one, values = {}) => {
   const { by, ...rest } = worn(one, values)
   return { by, name: one.name, from: one.name, ...rest }
 }
+
+// tipFrom and stencilFrom are what a stroke, and a layer of strokes, take of one.
+export const tipFrom = (one) => ({ ...one.thing, from: one.name })
+export const stencilFrom = (one) => one.thing
 
 // ---- where they are
 

@@ -13,10 +13,10 @@ export const bodyOf = (kind, fields = {}, ...changes) => changes.reduce((of, one
 
 export const UNDER = { color: [0.8, 0.8, 0.8], roughness: 0.6, metalness: 0, glow: [0, 0, 0], opacity: 1 }
 // painted has a body painted with some layers: { maps, uvs, index, at }, with the places on the square and in the body.
-export function painted(of, layers, { size = 256, under = {}, occlusion = 0, brush = new Brush() } = {}) {
+export function painted(of, layers, { size = 256, under = {}, occlusion = 0, brush = new Brush(), pictures = {} } = {}) {
   const mesh = finish(of)
   const coat = { under: { ...UNDER, ...under }, layers: readPaint(layers)?.layers ?? [], occlusion }
-  const { maps, mesh: laid = mesh } = brush.make({ key: 'it', mesh, shift: [0, 0, 0], body: pack(of), coats: mesh.runs.map(() => coat), size })
+  const { maps, mesh: laid = mesh } = brush.make({ pictures, key: 'it', mesh, shift: [0, 0, 0], body: pack(of), coats: mesh.runs.map(() => coat), size })
   return { maps, mesh: laid ?? mesh }
 }
 

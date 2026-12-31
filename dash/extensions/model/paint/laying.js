@@ -7,6 +7,7 @@
 // within (how much of the group that the layer is in goes on to be seen there, or null) }.
 import { RAD } from '../geo/vec.js'
 import { lit } from '../doc/looks.js'
+import { adjusted } from './adjust.js'
 import { coatedWith } from './fields.js'
 import { letteredBy } from './letters.js'
 import { PLACED } from './masks.js'
@@ -207,8 +208,33 @@ function together(raw, room, told, { row, under }) {
   }
 }
 
+// changed lays one layer that only changes what lies beneath: adjust.
+function changed(raw, room, told, under, peek) {
+  const layer = coatedWith(raw)
+  const { opacity } = layer
+  const covers = maskOf(layer.mask, room)
+  const change = adjusted(layer)
+  const { low, high } = under
+  return (state, bit) => {
+    const { count, within } = bit
+    bit.low = low
+    bit.high = high
+    let sum = 0
+    for (let i = 0; i < count; i++) {
+      if (within && within[i] === 0) continue
+      const w = covers ? opacity * covers(i, bit) : opacity
+      if (peek) peek.part[bit.n[i]] = w
+      if (w < LEAST) continue
+      sum += within ? w * within[i] : w
+      change(state, i, w, bit)
+    }
+    told(sum)
+  }
+}
+
 // alone lays one layer.
 function alone(raw, room, told, under, peek) {
+  if (raw.kind === 'adjust') return changed(raw, room, told, under, peek)
   const layer = coatedWith(raw)
   const { kind, color, color2, roughness, roughness2, metalness, glow, alpha, opacity, blend, levels, mask, bare = false } = layer
   const high = layer.height
@@ -310,6 +336,20 @@ const BLENDS = {
   add: (a, b) => a + b,
   darken: Math.min,
   lighten: Math.max,
+  subtract: (a, b) => a - b,
+  difference: (a, b) => Math.abs(a - b),
+  dodge: (a, b) => (b >= 1 ? (a > 0 ? 1 : 0) : a / (1 - b)),
+  burn: (a, b) => (a >= 1 ? 1 : b <= 0 ? 0 : 1 - (1 - a) / b),
+}
+
+// stencilled has a pattern say where something is: where its first colour would be, as much as there is of it.
+function stencilled(pattern) {
+  const out = [0, 0, 1, 0]
+  return (i, bit) => {
+    out[2] = 1
+    pattern(i, bit, out)
+    return out[0] * out[2]
+  }
 }
 
 // ---- where a pattern is on a body
@@ -512,7 +552,7 @@ export function maskOf(masks, room) {
     const more = { ...room, ground }
     if (one.needs === 'bends' || one.needs === 'both') more.bend = spots.bend(one.needs === 'both' ? undefined : (mask.width ?? undefined))
     if (one.needs === 'both') more.shade = spots.shade(mask.width ?? undefined)
-    const at = one.make(mask, more)
+    const at = mask.by === 'pattern' ? stencilled(patternOf(mask.pattern, room)) : one.make(mask, more)
     const grain = mask.by === 'edges' ? (mask.width ?? ground.long / 50) * 0.9 : ground.long / 18
     const near = mask.by === 'edges' || mask.by === 'hollows'
     const plainly = from === 0 && to === 1 && !ragged

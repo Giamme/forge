@@ -151,8 +151,9 @@ const KINDS = {
     if (out.length > most) throw new Error(`${most} names at most`)
     return out.map((one) => one.trim())
   },
-  // fields is an object with fields of its own, list a list of such objects: item is what each may say.
-  fields: (value, { fields }) => readStrictly(fields, value),
+  // fields is an object with fields of its own, list a list of such objects: item is what each may say. With short a text alone
+  // is that field of it.
+  fields: (value, { fields, short }) => readStrictly(fields, short && typeof value === 'string' ? { [short]: value } : value),
   list: (value, { item, least = 1, most = 1000 }) => {
     const out = list(value, least, `a list of ${least} or more, each { ${Object.keys(item).join(', ')} }`)
     if (out.length > most) throw new Error(`a list of ${most} at most`)
@@ -220,6 +221,17 @@ const KINDS = {
     if (!Array.isArray(value)) return one(value)
     if (!value.length || value.length > 24) throw new Error(what)
     return value.length === 1 ? one(value[0]) : value.map(one)
+  },
+  // ramp is colours that run into one another: each with a place from 0 to 1, or without, evenly spread.
+  ramp: (value) => {
+    const what = 'two colours or more, from dark to light, each [0.3, "#b3261e"] with its place from 0 to 1, or alone'
+    const out = list(value, 2, what)
+    if (out.length > 16) throw new Error('16 colours at most')
+    return out.map((one, i) => {
+      if (typeof one === 'string') return [round(i / (out.length - 1), 4), colour(one)]
+      if (!Array.isArray(one) || one.length !== 2) throw new Error(what)
+      return [round(within(number(one[0], what), 0, 1, what), 4), colour(one[1])]
+    }).sort((a, b) => a[0] - b[0])
   },
   backdrop: (value) => {
     if (['plain', 'sky', 'clear'].includes(value)) return value

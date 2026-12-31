@@ -3,6 +3,7 @@
 // those before them are not reckoned again.
 import { distance } from '../geo/vec.js'
 import { step } from './noise.js'
+import { Prints, TIP, isPlain } from './tips.js'
 
 export const MOST = 2000 // strokes in one list
 const KEPT = 6 // lists that a ground keeps
@@ -17,6 +18,7 @@ export const STROKE = {
   strength: { kind: 'part', of: 1, about: 'how much it covers: several weak ones over one another cover more' },
   erase: { kind: 'flag', of: false, about: 'rubs out what the strokes before it left' },
   mirror: MIRROR,
+  tip: { kind: 'fields', fields: TIP, short: 'form', of: null, about: 'what the brush leaves where it touches, when that is not round: { form, spacing, scatter, … } or the name of a form' },
 }
 
 export const STROKES = { kind: 'list', of: null, item: STROKE, least: 0, most: MOST, needed: true, about: 'the strokes in the order in which they were painted' }
@@ -71,9 +73,9 @@ const [AT, LOOK] = [new Float64Array(3), new Float64Array(3)]
 
 // laid is what some strokes leave: two numbers for each spot, keep and add. What was v there is v · keep + add after them,
 // whatever it was. So a mask that is painted over others is reckoned once.
-export function laid(spots, strokes) {
+export function laid(spots, strokes, pictures = {}) {
   const known = (spots.painted ??= [])
-  const marks = strokes.map(markOf)
+  const marks = strokes.map((stroke) => markOf(stroke, pictures))
   // The longest list that these begin with.
   let best = null
   for (const one of known) if (one.marks.length <= marks.length && (!best || one.marks.length > best.marks.length) && one.marks.every((mark, i) => mark === marks[i])) best = one
@@ -82,7 +84,7 @@ export function laid(spots, strokes) {
   if (!best || best.marks.length < marks.length) {
     own = { marks, keep: best ? best.keep.slice() : new Float32Array(spots.count).fill(1), add: best ? best.add.slice() : new Float32Array(spots.count) }
     if (best) known.push(best)
-    for (const stroke of strokes.slice(best?.marks.length ?? 0)) lay(spots, stroke, own)
+    for (const stroke of strokes.slice(best?.marks.length ?? 0)) lay(spots, stroke, own, pictures)
   }
   known.push(own)
   while (known.length > KEPT) known.shift()
@@ -90,10 +92,31 @@ export function laid(spots, strokes) {
 }
 
 // lay puts one stroke on what was laid.
-export function lay(spots, stroke, { keep, add }) {
+export function lay(spots, stroke, { keep, add }, pictures) {
   const one = filledStroke(stroke)
   const { strength, erase } = one
-  covered(spots, partsOf(spots.ground, mirrored([one.points], one.mirror), one.radius), one, (n, v) => put(keep, add, n, v * strength, erase))
+  new Hand(spots, one, pictures).go(one.points, (n, v) => put(keep, add, n, v * strength, erase))
+}
+
+// Hand is one stroke on its way over the spots: go(line, each) tells for another piece of it how much of the stroke is at each
+// spot that this reaches, which may be less than it was there before.
+export class Hand {
+  constructor(spots, stroke, pictures = {}) {
+    Object.assign(this, { spots, stroke })
+    const { ground } = spots
+    const sides = mirrored([[[1, 1, 1]]], stroke.mirror).map(([side]) => side)
+    if (!isPlain(stroke.tip)) this.prints = sides.map(() => Object.assign(new Prints(ground, stroke, pictures), { fine: spots.px }))
+    this.sides = sides
+  }
+
+  go(line, each) {
+    const { spots, stroke, sides, prints } = this
+    sides.forEach((side, i) => {
+      const own = line.map((p) => p.map((n, k) => n * side[k]))
+      if (prints) prints[i].covered(spots, prints[i].along(own), each)
+    })
+    if (!prints) covered(spots, partsOf(spots.ground, sides.map((side) => line.map((p) => p.map((n, k) => n * side[k]))), stroke.radius), stroke, each)
+  }
 }
 
 // put has a spot take a part of a stroke.
@@ -104,9 +127,12 @@ export function put(keep, add, n, part, erase) {
 
 export const filledStroke = (stroke) => ({ ...Object.fromEntries(Object.entries(STROKE).map(([key, { of }]) => [key, of])), ...stroke })
 
-// markOf is a number that tells one stroke from all others, out of what it says.
-function markOf(stroke) {
-  const text = JSON.stringify(stroke)
+// markOf is a number that tells one stroke from all others, out of what it says, and out of the picture of its tip.
+const seen = new WeakMap()
+function markOf(stroke, pictures) {
+  const picture = pictures[stroke.tip?.file]
+  if (picture && !seen.has(picture)) seen.set(picture, picture.data.reduce((sum, n, i) => (i % 7 ? sum : (Math.imul(sum, 31) + n) | 0), picture.width))
+  const text = JSON.stringify(stroke) + (seen.get(picture) ?? '')
   let a = 0xdeadbeef
   let b = 0x41c6ce57
   for (let i = 0; i < text.length; i++) {

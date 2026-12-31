@@ -94,7 +94,7 @@ export class Live {
     this.at = said
     this.before = null
     this.stroke = null
-    this.ask('set', { strokes: said.strokes, full: said.full }).then(() => this.coats.changed(this.name), () => this.coats.changed(this.name))
+    this.withPictures(said.strokes).then((pictures) => this.ask('set', { strokes: said.strokes, full: said.full, pictures })).then(() => this.coats.changed(this.name), () => this.coats.changed(this.name))
   }
 
   // ---- one stroke
@@ -107,17 +107,28 @@ export class Live {
     this.open_ = []
     // The first stroke on a layer without any mask says whether that begins with all of it.
     this.full = strokes.length ? this.at.full : fullAs({ ...own, strokes: [this.stroke] })
-    return this.ask('begin', { stroke: this.stroke, full: this.full })
+    // The first dab waits for the picture of a tip, if it has one.
+    this.laying = this.withPictures([this.stroke]).then((pictures) => this.ask('begin', { stroke: this.stroke, full: this.full, pictures })).finally(() => (this.laying = null))
+    return this.laying
+  }
+
+  // withPictures reads those that some strokes print with, which the pad may not have yet.
+  async withPictures(strokes) {
+    const files = new Set(strokes.map(({ tip }) => tip?.file).filter(Boolean))
+    return Object.fromEntries(await Promise.all([...files].map(async (file) => [file, await this.coats.picture(file, file)])))
   }
 
   // lay has it go on through more places. Those that come while others are on their way go together with the next: what it
   // promises is that all are on the texture.
   lay(points) {
     if (!this.stroke) return Promise.resolve()
-    this.stroke.points.push(...points)
-    this.open_.push(...points)
-    this.laying ??= this.pour().finally(() => (this.laying = null))
-    return this.laying
+    // As fine as the file has them, so that what shows now is what is there in the end.
+    const fine = 10 ** Math.min(5, Math.max(2, Math.ceil(-Math.log10(this.stroke.radius / 200))))
+    const own = points.map((p) => p.map((n) => Math.round(n * fine) / fine))
+    this.stroke.points.push(...own)
+    this.open_.push(...own)
+    this.pouring ??= Promise.resolve(this.laying).then(() => this.pour()).finally(() => (this.pouring = null))
+    return this.pouring
   }
 
   async pour() {
@@ -128,12 +139,12 @@ export class Live {
   // miss, and write(scene) a scene with it. Without any place it is null.
   async end() {
     await this.laying
+    await this.pouring
     const { stroke, name, full } = this
     this.stroke = null
     if (!stroke?.points.length) return null
     const { strokes, own, text } = this.at
-    const fine = 10 ** Math.max(2, Math.ceil(-Math.log10(stroke.radius / 200)))
-    const points = thinned(stroke.points.map((p) => p.map((n) => Math.round(n * fine) / fine)), stroke.radius * 0.03)
+    const points = thinned(stroke.points, stroke.radius * 0.03)
     const done = { ...stroke, points }
     await this.ask('end', { points })
     this.before = text
@@ -148,6 +159,7 @@ export class Live {
   // cancel takes the stroke back that is under way.
   async cancel() {
     await this.laying
+    await this.pouring
     if (!this.stroke) return
     this.stroke = null
     await this.ask('cancel', {})
