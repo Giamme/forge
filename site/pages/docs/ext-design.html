@@ -6,11 +6,11 @@ area: extensions
 side: Design, built in
 -->
 <h1>Design</h1>
-<p class="lede">Draw the project's screens, by hand and with an AI on the same canvas. A screen is a page of plain HTML and CSS in your repository, so what you draw is what a run builds from.</p>
+<p class="lede">Bring in the screens of your app or draw new ones, by hand and with an AI on the same canvas. A screen is a page of plain HTML and CSS in your repository, so what you draw is what a run builds from.</p>
 <figure class="shot module">
-  <img class="in-dark" src="../assets/app/ext-design.webp" width="1440" height="900" alt="Design: a shop&#x27;s home page picked on the canvas, the layers on the left, its size and styles on the right, and the Designer&#x27;s chat beside them.">
-  <img class="in-light" src="../assets/app/ext-design-light.webp" width="1440" height="900" alt="Design: a shop&#x27;s home page picked on the canvas, the layers on the left, its size and styles on the right, and the Designer&#x27;s chat beside them.">
-  <figcaption><b>A board</b><span>The canvas, the layers, the styles, and the Designer.</span></figcaption>
+  <img class="in-dark" src="../assets/app/ext-design.webp" width="1440" height="900" alt="Design: a tea shop&#x27;s screens on the canvas, wide and on a phone. One tea is picked, with the layers on the left, a form of what this copy of the component says on the right, and the Designer&#x27;s chat beside it.">
+  <img class="in-light" src="../assets/app/ext-design-light.webp" width="1440" height="900" alt="Design: a tea shop&#x27;s screens on the canvas, wide and on a phone. One tea is picked, with the layers on the left, a form of what this copy of the component says on the right, and the Designer&#x27;s chat beside it.">
+  <figcaption><b>A board</b><span>The canvas, the layers, what is picked, and the Designer.</span></figcaption>
 </figure>
 
 <h2>Begin</h2>
@@ -38,6 +38,11 @@ side: Design, built in
   <dt>Design system</dt><dd>One for all boards of the project. Change a button once, and it changes on every board. Its page shows all of it, with each component to try and where it is used.</dd>
   <dt>Check</dt><dd>What is hard to read, sticks out, has no name or leads nowhere, in the light, the dark and under the pointer, and what your design system does not have. A press mends what can be mended.</dd>
 </dl>
+<figure class="shot module">
+  <img class="in-dark" src="../assets/app/ext-design-system.webp" width="1440" height="900" loading="lazy" alt="The design system&#x27;s page: its tokens and components in a list, and one component with a copy to try, a form of what can be set of it, and its variants.">
+  <img class="in-light" src="../assets/app/ext-design-system-light.webp" width="1440" height="900" loading="lazy" alt="The design system&#x27;s page: its tokens and components in a list, and one component with a copy to try, a form of what can be set of it, and its variants.">
+  <figcaption><b>The design system</b><span>A component to try, with all of its variants, and where it is used.</span></figcaption>
+</figure>
 
 <h2>With the Designer</h2>
 <p>The Designer, in the chat beside the canvas, has 25 tools, and can do on a board what you can. It knows the open board and what you have picked, and each of its changes shows on your canvas as it happens, as one step you can take back. A layer that you lock, it leaves alone.</p>
@@ -61,7 +66,9 @@ side: Design, built in
 <p>Once it is built, the run's page holds each frame against the screen that came of it, and the reviewer sees both as well.</p>
 
 <h2>From a terminal, and in CI</h2>
-<pre>forge dash board new checkout                       <span class="c"># a board to begin with</span>
-forge dash board check design/boards/checkout       <span class="c"># what is wrong with it</span>
-forge dash board check design/boards/checkout --full   <span class="c"># and with its pages as they are drawn</span>
-forge dash board shot design/boards/checkout home   <span class="c"># a frame as a PNG</span></pre>
+<pre>forge dash board new shop                        <span class="c"># begin a board</span>
+forge dash board check design/boards/shop        <span class="c"># what is wrong</span>
+forge dash board check design/boards/shop --full <span class="c"># also as drawn</span>
+forge dash board shot design/boards/shop home    <span class="c"># a frame as a PNG</span>
+forge dash board shot design/boards/shop --pdf   <span class="c"># all in one PDF</span></pre>
+<p>A picture can be of the dark (<code>--scheme dark</code>) or of a mode (<code>--mode density=compact</code>). <code>forge screens capture</code> writes down the screens of a running app, for a board. The check fails for a problem, so it can guard your boards in CI. <a href="https://github.com/Giamme/forge/blob/main/docs/extensions.md#in-a-terminal-and-in-ci">The guide</a> has a GitHub workflow to copy.</p>

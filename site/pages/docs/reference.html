@@ -29,6 +29,11 @@ description: Where to find every flag, command, file format and add-on in forge'
 <pre>forge --help              <span class="c"># every command</span>
 forge control --help      <span class="c"># one command group's options</span>
 forge config show         <span class="c"># every config source in one view</span></pre>
+<p>For <a href="ext-design.html">Design</a>, with no app open:</p>
+<pre>forge screens capture --name shop --start        <span class="c"># an app's screens</span>
+forge dash board check design/boards/shop --full <span class="c"># what is wrong</span>
+forge dash board shot design/boards/shop --pdf   <span class="c"># as one PDF</span></pre>
+<p>One frame is a PNG, <code>forge dash board shot design/boards/shop home</code>, with <code>--scheme dark</code> or <code>--mode density=compact</code> as you like.</p>
 
 <h2>Help</h2>
 <ul>
