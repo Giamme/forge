@@ -116,7 +116,9 @@ export function change(draft, view, frame, keys, one, board, icons, lost = () =>
         swapIcon(draft, file, key, String(said), icons)
         continue
       }
-      if (LEFT_ALONE.test(attribute)) throw new Error(attribute.toLowerCase() === 'style' ? 'Say style in style, not in attributes.' : `A board's page takes no ${attribute}: nothing runs on the canvas.`)
+      // To take all of its own style away is no way around the one way to say one.
+      const isOff = said === null && attribute.toLowerCase() === 'style'
+      if (LEFT_ALONE.test(attribute) && !isOff) throw new Error(attribute.toLowerCase() === 'style' ? 'Say style in style, not in attributes.' : `A board's page takes no ${attribute}: nothing runs on the canvas.`)
       setAttribute(draft, file, key, attribute, said === null || said === false ? null : said === true ? '' : String(said))
     }
     if (name !== undefined) rename(draft, file, key, name ?? '')

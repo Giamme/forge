@@ -38,8 +38,25 @@ describe('a component that is drawn anew', () => {
     const said = await use('component', { do: 'new', name: 'offer', html: '<section class="offer"><h2>This week</h2><p>All green teas</p><article class="tea" data-component="tea"><h3 class="tea-name">Sencha</h3><p class="tea-price">9 €</p><div class="tea-more" data-slot="more"></div></article></section>' })
     expect(said).toContain('This week')
     expect(text('components/offer.html')).toContain('data-component="tea"')
+    expect(text('components.css')).not.toContain('.offer') // it brought no look, and has none that nobody asked for
     await expect(use('component', { do: 'new', name: 'pair', html: '<p>One</p><p>Two</p>' })).rejects.toThrow('one element')
     expect(at.project.has('shop/components/pair.html')).toBe(false)
+  })
+})
+
+describe('which component is meant', () => {
+  it('is said by its name or by the frame of its page, and has to be said', async () => {
+    await use('component', { do: 'slot', frame: 'component:tea', element: '.tea-name', slot: 'title' })
+    expect(text('components/tea.html')).toMatch(/class="tea-name"[^>]*data-slot="title"/)
+    await expect(use('component', { do: 'describe', frame: 'home', about: 'A tea' })).rejects.toThrow('Say in name which component.')
+    await expect(use('change', { frame: 'component:tea', changes: [{ element: '.tea[data-kind="quiet"]', style: { color: 'red' } }] })).rejects.toThrow('How a variant of it looks is a rule in css')
+  })
+})
+
+describe('which board is meant', () => {
+  it('is said by its name or by its folder', async () => {
+    expect(await use('read', { board: 'design/boards/shop', of: 'tokens' })).toContain('--accent')
+    await expect(use('read', { board: 'design/boards/nowhere', of: 'tokens' })).rejects.toThrow('nowhere')
   })
 })
 

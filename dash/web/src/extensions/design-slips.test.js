@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nothing, render } from '../../../internal/extensions/kit/html.js'
 import { checkBoard } from '../../../internal/extensions/builtin/design/view/check.js'
 import { Inspector } from '../../../internal/extensions/builtin/design/view/inspector.js'
+import { tidiedTokens } from '../../../internal/extensions/builtin/design/ai/review.js'
 import { righted, saysSlip, slipsIn, tokenSlip, without } from '../../../internal/extensions/builtin/design/doc/slips.js'
 import { boardOf, studioOf } from './drawn-frame.js'
 
@@ -56,6 +57,11 @@ describe('slips of CSS', () => {
     expect(tokenSlip('--ink', 'a1b2c3', '#222')).toMatchObject({ near: '#a1b2c3' })
     expect(tokenSlip('--gap', '12 px')).toMatchObject({ near: '12px' })
     for (const [value, was] of [['#fff', '#222'], ['var(--other)', '#222'], ['12px', '10px'], ['cubic-bezier(0, 0, 1, 1)', null]]) expect(tokenSlip('--x', value, was)).toBe(null)
+  })
+  it('is asked of what a token is, and not of what it is for', () => {
+    const tidied = (to) => tidiedTokens({ ink: to }, () => ({ shows: '#222' }), (word) => `--${word}`)
+    expect(tidied({ about: 'Text', instead: '--text' })).toEqual({ set: { ink: { about: 'Text', instead: '--text' } }, says: '' })
+    expect(tidied({ value: '#zzz', about: 'Text' })).toEqual({ set: { ink: { about: 'Text' } }, says: expect.stringContaining('--ink: #zzz') })
   })
 })
 

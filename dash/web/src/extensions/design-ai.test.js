@@ -159,6 +159,13 @@ describe('changing', () => {
     expect(text('frames/home.html')).toMatch(/<a href="cart\.html" style="display: contents; color: inherit; text-decoration: none">\s*<button class="go"/)
     expect(await steps()).toHaveLength(2)
   })
+  it('takes all of an element’s own style away, and is told where to say one', async () => {
+    await use('write', { frame: 'home', element: '.go', where: 'replace', html: '<button class="go" style="color: red">Go</button>' })
+    expect(text('frames/home.html')).toMatch(/class="go"[^>]*style=/)
+    await change({ element: '.go', attributes: { style: null } })
+    expect(text('frames/home.html')).not.toMatch(/class="go"[^>]*style=/)
+    await expect(change({ element: '.go', attributes: { style: 'color: red' } })).rejects.toThrow('Say style in style')
+  })
   it('changes words that stand beside an icon in several faces, and says when it cannot tell which', async () => {
     const put = (html) => use('write', { frame: 'cart', where: 'replace', html })
     const says = (said) => use('change', { frame: 'cart', changes: [{ element: '.go', text: said }] })

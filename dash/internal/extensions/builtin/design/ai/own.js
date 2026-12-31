@@ -50,8 +50,10 @@ export async function beginsWith(call, name, by) {
 // and the names of the tokens that came.
 export async function takeLook(sheet, project, { own = false, title } = {}) {
   const { board, call } = sheet
-  const again = project === 'again'
-  const paths = Array.isArray(project) ? project : null
+  // The words come in a list too, as paths do.
+  const word = Array.isArray(project) && project.length === 1 && ['found', 'again'].includes(project[0]) ? project[0] : project
+  const again = word === 'again'
+  const paths = Array.isArray(word) ? word : null
   // What is only tried is not remembered as taken.
   const bridge = call.tries ? Object.create(call, { store: { value: { get: (what) => call.store.get(what), set: async () => {} } } }) : call
   let done = null

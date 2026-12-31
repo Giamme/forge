@@ -197,8 +197,9 @@ export function tidiedTokens(wanted, was, nameOf) {
   for (const [word, to] of Object.entries(wanted)) {
     const said = typeof to === 'object' && to ? to : { value: to }
     const token = was(word)
+    // What a token is for, and what stands in its place, are words.
     const isNone = (mode) => {
-      const slip = said[mode] === undefined ? null : tokenSlip(nameOf(word), said[mode], (mode === 'dark' && token?.dark) || token?.shows)
+      const slip = !['value', 'dark'].includes(mode) || said[mode] === undefined ? null : tokenSlip(nameOf(word), said[mode], (mode === 'dark' && token?.dark) || token?.shows)
       if (slip) slips.push(`- ${saysSlip(slip, { isLined: false })}${mode === 'dark' ? ', in the dark' : ''}`)
       return !!slip
     }

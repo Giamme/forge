@@ -88,7 +88,13 @@ export function parting(desk) {
     })
 
   // ofOne does something with a component that is named.
-  const ofOne = (work) => (input, call) => desk.on(call, input.board, (sheet) => work(sheet, wantedComponent(sheet.board, input.name ?? '').name, input))
+  // One goes by its name, or by the frame of its page as the other tools have it: component:tea.
+  const ofOne = (work) => (input, call) =>
+    desk.on(call, input.board, (sheet) => {
+      const word = input.name ?? /^component:(.+)$/.exec(input.frame ?? '')?.[1]
+      if (!word) throw new Error('Say in name which component.')
+      return work(sheet, wantedComponent(sheet.board, word).name, input)
+    })
 
   const DO = {
     make: ({ board, frame, element, name, alike: all = false, title }, call) =>
@@ -150,7 +156,7 @@ export function parting(desk) {
       desk.on(call, board, async (sheet) => {
         if (!name) throw new Error('Say in name what the component is called.')
         const draft = sheet.board.draft()
-        const made = newComponent(draft, name)
+        const made = newComponent(draft, name, { isBare: !!html })
         const { file, node } = componentOf(draft, made)
         const { html: whole, lost } = await drawn(html)
         const { parts, says } = await brought(sheet, file, whole, css)

@@ -50,7 +50,7 @@ describe('the look of the project', () => {
     expect(said).not.toContain('@theme')
     expect(await at.steps()).toHaveLength(1)
     // Once more there is nothing to do.
-    expect(await use('set_tokens', { project: 'found' })).toContain('5 the same')
+    expect(await use('set_tokens', { project: ['found'] })).toContain('5 the same') // the word in a list, too
     expect(await at.steps()).toHaveLength(1)
   })
 

@@ -44,16 +44,17 @@ function begin(draft, name, { html, calls = {}, says = {}, more = [] }, folder =
   const tokens = folder ? `${folder}tokens.css` : draft.board.tokensPath
   for (const path of [tokens, sheet]) if (path && draft.text(path) !== null) linkSheet(draft, file, path)
   for (const { id, look } of rules.values()) addRule(draft, file, `.${id}`, look, sheet)
-  const [{ id: mark }] = rules.values()
+  const [{ id: mark } = {}] = rules.values()
   for (const [state, look] of more) addRule(draft, file, state.includes('&') ? state.replaceAll('&', `.${mark}`) : `.${mark}${state}`, look, sheet)
   return name
 }
 
 const EMPTY = '<div style="display: grid; gap: 8px; padding: 24px"></div>'
-// newComponent begins one from nothing: a box, to draw into. It answers its name.
-export function newComponent(draft, title) {
+// newComponent begins one from nothing: a box, to draw into, or with isBare one without a look, for what brings its own. It answers
+// its name.
+export function newComponent(draft, title, { isBare = false } = {}) {
   const taken = componentsOf(draft).map((one) => one.name)
-  return begin(draft, unique(slug(title, 40) || 'component', (name) => taken.includes(name)), { html: EMPTY })
+  return begin(draft, unique(slug(title, 40) || 'component', (name) => taken.includes(name)), { html: isBare ? '<div></div>' : EMPTY })
 }
 
 // ---- ready parts
