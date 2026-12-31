@@ -189,7 +189,7 @@ export class Painting {
   }
 
   // after has every copy of the body wear the coats.
-  after(meshes) {
+  drawn(meshes) {
     for (const coat of this.coats) coat.wear(meshes)
   }
 

@@ -260,7 +260,8 @@ export function isGood(points, index, uvs, list) {
 }
 
 // placed gives a mesh other places on the square, two numbers for each corner of its triangles: { mesh, was }. A corner that
-// has several is there several times; was says which one of the mesh before each is.
+// has several is there several times; was says which one of the mesh before each is. It shares no memory with that one: it
+// is handed to another thread (memoryOf in brush.js), and the ground is still asked after that.
 export function placed(mesh, uvs) {
   const { index } = mesh
   const next = new Uint32Array(index.length)
@@ -287,7 +288,7 @@ export function placed(mesh, uvs) {
     })
     return out
   }
-  return { was: Uint32Array.from(was), mesh: { ...mesh, positions: those(mesh.positions, 3), normals: those(mesh.normals, 3), uvs: Float32Array.from(own), index: next, ...(mesh.from ? { from: those(mesh.from, 1) } : {}), ...(mesh.colours ? { colours: those(mesh.colours, 3) } : {}) } }
+  return { was: Uint32Array.from(was), mesh: { ...mesh, positions: those(mesh.positions, 3), normals: those(mesh.normals, 3), uvs: Float32Array.from(own), index: next, ...(mesh.from ? { from: those(mesh.from, 1) } : {}), ...(mesh.faces ? { faces: mesh.faces.slice() } : {}), ...(mesh.colours ? { colours: those(mesh.colours, 3) } : {}) } }
 }
 
 // ---- the spots of a square -----------------------------------------------------------------------------------

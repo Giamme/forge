@@ -1,9 +1,11 @@
 // touch.js: where a pointer meets the one body that somebody works on, and what of its surface is nearest to a place. It
 // asks a tree of boxes (geo/tree.js) that is made once for the body. While a stroke goes on it answers by the surface as that
 // was before: so a brush does not climb its own hill toward the eye.
+import { pointOf } from '../geo/body.js'
 import { Tree } from '../geo/tree.js'
-import { unit } from '../geo/vec.js'
+import { cross, length, sub, unit } from '../geo/vec.js'
 
+const HARD = 0.85 // the cosine of how far a corner may look away from its face before that is a hard edge
 const LEAF = 4 // triangles in a box that is not divided any more, as the tree has them
 
 export class Touch {
@@ -102,6 +104,11 @@ export class Touch {
     const { found, index } = tree
     const parts = Array.from(tree.parts)
     const corners = [index[found * 3], index[found * 3 + 1], index[found * 3 + 2]]
-    return { at: Array.from(tree.at), looks: unit([0, 1, 2].map((k) => corners.reduce((sum, i, n) => sum + looks[i * 3 + k] * parts[n], 0))), face: faceOf[found], corners, parts, far: tree.far }
+    // At a hard edge the corners look between its sides: there the face itself says where it looks.
+    const [a, b, c] = corners.map((i) => pointOf(tree.points, i))
+    const flat = unit(cross(sub(b, a), sub(c, a)))
+    const hard = corners.some((i) => looks[i * 3] * flat[0] + looks[i * 3 + 1] * flat[1] + looks[i * 3 + 2] * flat[2] < HARD)
+    const out = hard && length(flat) ? flat : unit([0, 1, 2].map((k) => corners.reduce((sum, i, n) => sum + looks[i * 3 + k] * parts[n], 0)))
+    return { at: Array.from(tree.at), looks: out, face: faceOf[found], corners, parts, far: tree.far }
   }
 }

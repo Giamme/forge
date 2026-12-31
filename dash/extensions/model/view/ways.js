@@ -148,7 +148,7 @@ export class Ways {
   after(world) {
     if (!this.held?.object) return
     this.held.after(world)
-    this.hand?.after?.((world.nodes.get(this.held.name) ?? []).flatMap(({ mesh }) => (mesh ? [mesh] : [])))
+    this.hand?.drawn?.((world.nodes.get(this.held.name) ?? []).flatMap(({ mesh }) => (mesh ? [mesh] : [])))
   }
 
   work() {

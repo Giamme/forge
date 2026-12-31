@@ -106,7 +106,7 @@ export function wide(field, { name, value, set, disabled, of, studio }) {
       const mesh = studio?.ways?.way === 'mesh' ? studio.ways.hand : null
       const take = () => studio.attempt(() => set(mesh.choice()))
       return html`<div class="wide-field choice-of"><p data-tip=${value ? JSON.stringify(value).slice(0, 300) : nothing}>${saysChoice(value)}</p>
-        ${mesh?.picked.size && !disabled ? html`<button type="button" class="fd-key wide-key" data-size="small" @click=${take}>Take the ${mesh.called} that ${mesh.picked.size === 1 ? 'is' : 'are'} picked</button>` : nothing}
+        ${mesh?.picked.size && !disabled ? html`<button type="button" class="fd-key wide-key" data-size="small" @click=${take}>Take what is picked</button>` : nothing}
         <details class="more"><summary>As it is written</summary>${text({ value: value ? JSON.stringify(value) : '', of: own, label, disabled, set: (words) => set(words ? read(words) : null) })}</details></div>`
     }
     case 'list':

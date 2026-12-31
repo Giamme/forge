@@ -370,6 +370,8 @@ export function pointsOf(of, choice) {
 // softened has the points beyond a choice go along, less and less with their way to it over the surface.
 function softened(of, own, soft) {
   const net = netOf(of)
+  // A mark that fades already has points that are meant by little: there the strongest within reach counts, not the nearest.
+  if (own.some((n) => n > 0 && n < 1)) return strongest(of, own, soft)
   const far = Float64Array.from(own, (n) => (n > 0 ? 0 : Infinity))
   const by = Float64Array.from(own)
   // The nearest first, as Dijkstra did, in buckets of a part of the way.
@@ -391,6 +393,34 @@ function softened(of, own, soft) {
     }
   }
   return Float64Array.from(far, (d, i) => (d >= soft ? 0 : by[i] * fade(d / soft)))
+}
+
+function strongest(of, own, soft) {
+  const net = netOf(of)
+  const out = Float64Array.from(own)
+  const by = Float64Array.from(own)
+  const far = new Float64Array(own.length)
+  // The strongest first, in rows of a 64th.
+  const rows = Array.from({ length: 65 }, () => [])
+  const rowOf = (n) => Math.floor((1 - Math.min(1, n)) * 64)
+  own.forEach((n, i) => n > 0 && rows[rowOf(n)].push(i))
+  for (let row = 0; row < rows.length; row++) {
+    for (let n = 0; n < rows[row].length; n++) {
+      const i = rows[row][n]
+      if (rowOf(out[i]) < row) continue
+      for (const e of net.at(i)) {
+        const j = net.edges[e].a === i ? net.edges[e].b : net.edges[e].a
+        const d = far[i] + distance(pointOf(of.points, i), pointOf(of.points, j))
+        const much = d >= soft ? 0 : by[i] * fade(d / soft)
+        if (much <= out[j] + 1e-9) continue
+        out[j] = much
+        by[j] = by[i]
+        far[j] = d
+        rows[rowOf(much)].push(j)
+      }
+    }
+  }
+  return out
 }
 
 // fade goes from 1 at 0 to 0 at 1, softly at both ends.

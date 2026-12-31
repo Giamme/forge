@@ -48,10 +48,15 @@ export class AboutObject {
     const kind = kindOf(first)
     const all = (test) => objects.every(test)
     const bodies = all((o) => ['shape', 'join', 'group', 'file'].includes(kindOf(o)))
-    return html`${this.place(objects)}
-      ${one ? { shape: () => this.shape(first), light: () => this.light(first), camera: () => this.camera(first), file: () => this.file(first), join: () => this.join(first), group: () => this.group(first), bone: () => this.bone(first) }[kind]() : this.several(objects)}
-      ${bodies ? this.look.ofObjects(objects) : nothing}
-      ${one && ['shape', 'join', 'file'].includes(kind) ? html`${this.paint(first)}${this.changes(first)}${this.forms.page(first, (field) => this.key([first], field))}` : nothing}
+    const own = one && ['shape', 'join', 'file'].includes(kind)
+    const done = own ? html`${this.changes(first)}${this.forms.page(first, (field) => this.key([first], field))}` : nothing
+    const kinds = one ? { shape: () => this.shape(first), light: () => this.light(first), camera: () => this.camera(first), file: () => this.file(first), join: () => this.join(first), group: () => this.group(first), bone: () => this.bone(first) }[kind]() : this.several(objects)
+    const look = bodies ? this.look.ofObjects(objects) : nothing
+    const painted = own ? this.paint(first) : nothing
+    // What a hand is at work on in the view stands uppermost: its paint, or what was done to it last.
+    const { way } = this.studio.ways ?? {}
+    const parts = way === 'paint' ? [painted, look, this.place(objects), kinds, done] : way === 'mesh' || way === 'sculpt' ? [done, this.place(objects), kinds, look, painted] : [this.place(objects), kinds, look, painted, done]
+    return html`${parts}
       ${one && bodies ? this.copies(first) : nothing}
       ${one ? this.note(first) : nothing}`
   }
