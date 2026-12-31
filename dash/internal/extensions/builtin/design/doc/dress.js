@@ -5,9 +5,10 @@ import { inCss, leads } from './addresses.js'
 import { beats, byStrength, find, finds, layersOf, sayersOf } from './cascade.js'
 import * as css from './css.js'
 import { value, walk } from './markup.js'
+import { inMode, rootWords, whileOn } from './modes.js'
 import { DRAWN, isNamed, isTag, lasting } from './selector.js'
 import { sets, wrapOf } from './style.js'
-import { namesIn } from './tokens.js'
+import { namesIn, tokensOf } from './tokens.js'
 
 export { find, finds as isFound }
 
@@ -99,7 +100,7 @@ export function handed(rules, el, names = []) {
 export const conditions = ({ wraps }) => wraps.filter((wrap) => !wrap.startsWith('@layer'))
 // lasts says that a rule holds at any time.
 export const lasts = (rule) => rule.state === '' && !conditions(rule).length
-const longs = (decl) => css.expand(decl.name, decl.value)
+export const longs = (decl) => css.expand(decl.name, decl.value)
 
 // dressing gives what dresses some elements of a page, and all that is in them.
 // rules are those that dress them wherever they stand: {path, wraps, decls, parts: [{text, named, outer}]}. A part is one
@@ -132,13 +133,14 @@ export function dressing(view, nodes, { tags = true, kin = [] } = {}) {
   const rules = []
   const moved = []
   const worn = all.map(() => [])
+  const words = view.board ? rootWords(tokensOf(view.board)) : []
   for (const { path, sheet, n, selector, wraps, decls, rank, order } of rulesIn(view.sheets, view.file)) {
     const parts = css.split(selector).map((text) => {
-      const { text: base, state } = lasting(text)
+      const { text: base, state, away = base } = lastingIn(view, text, words)
       const found = find(view.root, base)
       const hits = found.map((el) => numbers.get(el)).filter((i) => i !== undefined)
       const named = isNamed(text)
-      const anywhere = hits.length && (named || tags || path || !isTag(text)) ? find(apart, base).map((el) => twins.get(el)) : []
+      const anywhere = hits.length && (named || tags || path || !isTag(text)) ? find(apart, away).map((el) => twins.get(el)) : []
       const goes = named || (path && !tags) ? anywhere : anywhere.filter((i) => !roots.has(i))
       return { text, base, state, named, hits, others: found.filter((el) => !numbers.has(el) && !near.has(el)).length, goes }
     })
@@ -153,6 +155,16 @@ export function dressing(view, nodes, { tags = true, kin = [] } = {}) {
     return says.length ? [{ at, says, alone }] : []
   })
   return { rules, own, moved, motion: motionOf(view, worn.flat()) }
+}
+
+// lastingIn is a selector without what passes. That the page shows another mode now is something that passes, too: away is it for what
+// stands on no page then.
+function lastingIn(view, text, words) {
+  const now = lasting(text)
+  const mode = inMode(text, words)
+  if (!mode || find(view.root, now.text).length) return now
+  const on = lasting(mode.text)
+  return { text: on.text, away: lasting(inMode(text, words, ':is(*)').text).text, state: on.state === null ? null : `${on.state}${whileOn(mode.word)}` }
 }
 
 // inOrder has all that dresses an element, the weakest first.

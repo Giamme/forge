@@ -115,6 +115,13 @@ What holds a free thing where it is, its left, its right, both or the middle, is
 margins (`pinOf` in `doc/box.js`), as a person or an AI wrote them; `setPin` says another one so that the thing does not move,
 and `shift`, `resize` and `setSizing` keep it. `view/pins.js` has the two lists and the dashed lines.
 
+A component that leans on such a file cannot go to the design system as it is: the file speaks of all that stands on a page, and stays.
+So before it goes, `sayThemselves` in `doc/itself.js` writes what the board's sheets say of each of its elements to `components.css`, by
+a class of that element's own, fills in what these rules have from each other by name (`--tw-shadow`), and has the root say the type and
+the colour that the page gave it. Its copies wear the new classes, and one that would look otherwise by that says the difference itself
+(`keepCopies`). `doc/seen.js` is a page as its sheets dress it at any time, in every state, mode and width, without drawing it. When the
+app is brought in again, `redress` has such a component say what the app's thing looks like by now.
+
 One page may stand in several frames, each a window of another width. `doc/reach.js` says how far a change on one of them
 goes: the first frame is for every size, another one for its width alone, as a rule in `@media (max-width: 768px)`, or in the words of the page's own widths, `(width <
 48rem)` where it says something from 48rem on. A frame's

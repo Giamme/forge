@@ -466,6 +466,12 @@ export function styleOf(draft, file) {
 export const addRule = (draft, file, selector, decls, path = null, wraps = [], how = {}) => addBlock(draft, file, (step) => css.ruleText(selector, decls, step), path, wraps, how)
 
 export const wrapOf = (item) => `@${item.name} ${item.prelude}`.trim()
+// wrapsOf are the at-rules that a rule stands in, outermost first.
+export function wrapsOf(rule) {
+  const wraps = []
+  for (let up = rule.parent; up; up = up.parent) if (up.kind === 'at') wraps.unshift(wrapOf(up))
+  return wraps
+}
 export const plain = (text) => text.replace(/\s+/g, ' ').trim()
 
 const limitIn = (item) => (item.kind === 'at' && item.name === 'media' && item.items ? limitOf(item.prelude) : null)
@@ -612,7 +618,8 @@ export function classNames(draft, isMeant = () => true) {
 const named = new WeakMap() // board -> a Map of path -> {text, names}
 function namesIn(draft, path, text) {
   const names = new Set()
-  if (path.endsWith('.html')) for (const node of walk(draft.page(path).root)) if (node.type === 'element') for (const name of classes(node)) names.add(name)
+  // A page that a draft took away says nothing.
+  if (text && path.endsWith('.html')) for (const node of walk(draft.page(path).root)) if (node.type === 'element') for (const name of classes(node)) names.add(name)
   if (/\.(html|css)$/.test(path)) for (const name of classWords(text)) names.add(name)
   return names
 }

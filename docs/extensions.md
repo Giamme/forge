@@ -1545,7 +1545,8 @@ board alone, and a component of the board goes before one of the system by the s
   token's menu, says it anew here alone.
 - **Components go either way**, from their menu under Assets or on the canvas. **Move to the design system** takes one
   there, with those that it is made of, its rules, and the tokens and pictures that only the board had. **Make it this
-  board's own** gives the board one that looks the same and follows the system no more.
+  board's own** gives the board one that looks the same and follows the system no more. One of an app that you brought
+  in says all of its look itself there: the app's utility classes and resets stay behind on its board.
 
 **Its page** shows all that it has, to look at and to tend. Press its card among the boards, **Open it** in the pane
 of a board that uses it, or **The design system** in the menu of the boards and in Ctrl K. Shift B opens such a page

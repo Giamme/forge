@@ -76,8 +76,8 @@ export const copiesOn = (from, name, isMeant) =>
 
 // ---- by which class the rules of a component go
 
-// others are the classes that a board wears, or names in a page of its own, outside of a component and its copies.
-function others(from, name) {
+// wornApart are the classes that a board wears, or names in a page of its own, outside of a component and its copies.
+export function wornApart(from, name) {
   const found = new Set()
   for (const { file, page } of pagesOf(from)) {
     if (file === fileOf(name, from)) continue
@@ -101,7 +101,7 @@ export function markIn(from, name) {
   const names = one ? classes(one.node).filter((it) => isMark(from, it)) : []
   if (!names.length) return null
   const said = new Set([...css.walk(css.parse(from.text(homeOf(one.file)) ?? '').items)].flatMap((item) => (item.kind === 'rule' ? classesIn(item.selector) : [])))
-  const worn = others(from, name)
+  const worn = wornApart(from, name)
   const theirs = new Set(componentsOf(from).flatMap((one) => (one.name === name ? [] : classes(one.node))))
   const rank = (one) => (theirs.has(one) ? 0 : (said.has(one) ? 2 : 0) + (worn.has(one) ? 0 : 1))
   const best = names.reduce((most, one) => (rank(one) > rank(most) ? one : most))
@@ -112,7 +112,7 @@ export function markIn(from, name) {
 export function marked(draft, name) {
   const mark = markIn(draft, name)
   if (mark) return mark
-  const taken = others(draft, name)
+  const taken = wornApart(draft, name)
   const { file, page, node } = componentOf(draft, name)
   const own = unique(classNamed(name, node.tag), (one) => taken.has(one))
   draft.edit(file, setAttr(page.text, node, 'class', [...classes(node), own].join(' ')))
@@ -135,7 +135,7 @@ export function ours(draft, file, text) {
   const edits = []
   let says = null
   const say = (part) => {
-    says ??= { mark: marked(draft, name), worn: others(draft, name) }
+    says ??= { mark: marked(draft, name), worn: wornApart(draft, name) }
     return held(part, says.mark, (one) => one === says.mark || !says.worn.has(one))
   }
   const look = (items) => {

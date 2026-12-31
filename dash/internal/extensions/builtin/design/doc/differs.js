@@ -8,6 +8,7 @@ import { rulesIn, written } from './dress.js'
 import { nameOf } from './edit.js'
 import { calledProp, calledValue, each, isTurn, isWorn } from './guise.js'
 import { componentOf, homeOf, isSpot, PLACE } from './home.js'
+import { takeAlong } from './itself.js'
 import { asDrawn, listsOf, ownDrawing, saysIn } from './keeping.js'
 import { isAround, leadFrom, linked } from './linking.js'
 import { attr, classes, cut, elements, insert, inside, outer, Page, replace, setAttr, setInner, unwrap, value } from './markup.js'
@@ -246,6 +247,8 @@ export const giveUp = (draft, file, key, id, view = null) => void byId(draft, fi
 // matchTo has the component say one of them as this copy does, and so every copy that says nothing of its own of it.
 export function matchTo(draft, file, key, id, view = null) {
   const found = byId(draft, file, key, id, view)
-  if (!found.match) throw new Error(`${componentOf(draft, value(draft.page(file).node(key), 'data-component')).name} has no place for it`)
+  const { name } = componentOf(draft, value(draft.page(file).node(key), 'data-component'))
+  if (!found.match) throw new Error(`${name} has no place for it`)
   found.match(draft)
+  takeAlong(draft, name, file)
 }

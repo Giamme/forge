@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { focusFor, focusOf, FILTERS, inSight, linesOf, plain, readFilter, readTransition, saysFocus, writeFilter, writeTransition } from '../../../internal/extensions/builtin/design/doc/finer.js'
 import { areasIn, asManyAs, named, placeIn, pulled, saysAreas, saysMany, saysPlace, saysTracks, tracksIn } from '../../../internal/extensions/builtin/design/doc/tracks.js'
-import { around, saidOf } from '../../../internal/extensions/builtin/design/view/cells.js'
+import { around, callAreas, saidOf } from '../../../internal/extensions/builtin/design/view/cells.js'
 import { Inspector } from '../../../internal/extensions/builtin/design/view/inspector.js'
 import { drawsInJsdom } from './design-desk.js'
 import { studioOf } from './drawn-frame.js'
@@ -104,5 +104,23 @@ describe('in the pane', () => {
     expect(text).toMatch(/transition: all 150ms/)
     expect(/#a:hover \{([^}]*)\}/.exec(text)[1]).not.toMatch(/transition/)
     expect(on.studio.state).toBe('hover')
+  })
+  it('its areas stand under one another at a width where it has other columns', async () => {
+    const wide = { styles: { grid: { display: 'grid', gridTemplateColumns: '1fr 200px' } } }
+    on = await studioOf({ home: ['<div class="grid" id="grid"><b id="a">A</b><i id="b">B</i></div>', '.grid { display: grid; grid-template-columns: 1fr 200px }\n@media (max-width: 320px) { .grid { grid-template-columns: 1fr } }'] }, { home: wide })
+    on.pick(['grid'])
+    const phone = async () => /320px\) \{([^]*?\})/.exec(await on.text())[1]
+    await callAreas(on.studio, on.studio.one, 'Call it', [['main', 'side']])
+    await on.board.busy
+    expect(await on.text()).toMatch(/200px; grid-template-areas: "main side"/)
+    expect(await phone()).toMatch(/grid-template-areas: "main" "side"/)
+    await callAreas(on.studio, on.studio.one, 'Take it away', [['.', 'side']])
+    await on.board.busy
+    expect(await phone()).toMatch(/grid-template-areas: "side"/)
+    // What somebody has said for it stays.
+    await on.board.change('By hand', 'You', (draft) => draft.write('frames/home.html', draft.text('frames/home.html').replace('grid-template-areas: "side"', 'grid-template-areas: "side ."')))
+    await callAreas(on.studio, on.studio.one, 'Call it', [['main', 'side']])
+    await on.board.busy
+    expect(await phone()).toMatch(/"side \."/)
   })
 })

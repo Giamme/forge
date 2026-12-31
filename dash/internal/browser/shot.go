@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -28,6 +29,21 @@ type Shot struct {
 // ErrRootSandbox is Screenshot's answer when the browser refused to run as root with its sandbox on.
 // The app never turns the sandbox off.
 var ErrRootSandbox = errors.New("the browser does not run as root with its sandbox on, and forge never turns the sandbox off: run it as your own user")
+
+// unseen is what every browser is told that works without a window in a profile deleted after. Such a profile has no password to
+// keep, so it asks no store of them for a key: where that does not answer (a Mac's keychain that is locked, or that is not in the
+// home folder), the browser waits for it.
+var unseen = []string{
+	"--headless=new",
+	"--disable-gpu",
+	"--mute-audio",
+	"--no-first-run",
+	"--no-default-browser-check",
+	"--disable-extensions",
+	"--disable-sync",
+	"--use-mock-keychain",
+	"--password-store=basic",
+}
 
 // Program is the browser's program to run directly: on macOS the one inside the .app.
 func (c *Chromium) Program(goos string) string {
@@ -106,7 +122,7 @@ func (m Machine) headless(ctx context.Context, c *Chromium, to, name string, ask
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(work)
+	defer removeSoon(work)
 	written := filepath.Join(work, name)
 	page, more, err := ask(work)
 	if err != nil {
@@ -117,26 +133,21 @@ func (m Machine) headless(ctx context.Context, c *Chromium, to, name string, ask
 		how = "--print-to-pdf="
 	}
 	address, hosts := m.reached(page)
-	args := append([]string{
-		"--headless=new",
-		"--disable-gpu",
+	args := append(slices.Clone(unseen),
 		"--hide-scrollbars",
-		"--mute-audio",
-		"--no-first-run",
-		"--no-default-browser-check",
-		"--disable-extensions",
-		"--disable-sync",
-		"--user-data-dir=" + filepath.Join(work, "profile"),
+		"--user-data-dir="+filepath.Join(work, "profile"),
 		hosts,
 		// time for fonts, styles and the page's own scripts before the picture
 		"--virtual-time-budget=2000",
-		how + written,
-	}, append(more, address)...)
-	cmd := exec.CommandContext(ctx, c.Program(m.OS), args...)
-	cmd.WaitDelay = 2 * time.Second
-	out, runErr := cmd.CombinedOutput()
+		how+written,
+	)
+	// It says so once the file is there. What is left for it is to put its profile away, which is deleted: on a busy computer
+	// that alone can take it ten seconds.
+	done := make(chan struct{})
+	said := &heard{words: "written to file", on: func() { close(done) }}
+	_, runErr := c.attend(ctx, exec.Command(c.Program(m.OS), append(append(args, more...), address)...), said, done, 300*time.Millisecond)
 	if info, err := os.Stat(written); err != nil || info.Size() == 0 {
-		text := string(out)
+		text := said.String()
 		if strings.Contains(text, "--no-sandbox") {
 			return ErrRootSandbox
 		}

@@ -205,6 +205,20 @@ describe('the page of a component', () => {
   })
 })
 
+it('says that what it shows is an earlier version, and leads back to how it is now', async () => {
+  book.show('color')
+  expect(el.querySelector('.was')).toBeNull()
+  const tokens = project.text('design/system/tokens.css')
+  studio.lookAt({ title: 'Before', at: '', by: '', files: { 'board.json': project.text('design/system/board.json'), 'tokens.css': tokens.replace(/--accent: [^;]*/, '--accent: #b00020') } })
+  book.fresh()
+  expect(el.querySelector('.was').textContent).toContain('Before')
+  expect(el.querySelector('.leaf').textContent).toContain('#b00020')
+  button('Back to now').click()
+  book.fresh()
+  expect(el.querySelector('.was')).toBeNull()
+  expect(el.querySelector('.leaf').textContent).not.toContain('#b00020')
+})
+
 describe('as one file', () => {
   it('has the tokens and the components as they look, and asks for nothing and runs nothing', async () => {
     const fetched = vi.fn(async () => new Response('<svg xmlns="http://www.w3.org/2000/svg"></svg>'))

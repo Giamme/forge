@@ -8,7 +8,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Giamme/forge/dash/internal/proc"
@@ -42,14 +44,7 @@ func (m Machine) Visit(ctx context.Context, c *Chromium, address string, done <-
 		return err
 	}
 	defer removeSoon(work)
-	cmd := exec.Command(c.Program(m.OS),
-		"--headless=new",
-		"--disable-gpu",
-		"--mute-audio",
-		"--no-first-run",
-		"--no-default-browser-check",
-		"--disable-extensions",
-		"--disable-sync",
+	cmd := exec.Command(c.Program(m.OS), append(slices.Clone(unseen),
 		// a page that nobody sees goes on at its full speed
 		"--disable-background-timer-throttling",
 		"--disable-renderer-backgrounding",
@@ -59,33 +54,11 @@ func (m Machine) Visit(ctx context.Context, c *Chromium, address string, done <-
 		schemeOf(false),
 		onlyHere,
 		address,
-	)
-	var said bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &said, &said
-	cmd.WaitDelay = 2 * time.Second
-	proc.Group(cmd)
-	if err := proc.Start(cmd); err != nil {
-		return fmt.Errorf("%s does not start: %w", c.Name, err)
-	}
-	var runErr error
-	ended := make(chan struct{})
-	go func() {
-		runErr = proc.Wait(cmd)
-		close(ended)
-	}()
-	select {
-	case <-done:
-		proc.Stop(cmd, ended, 3*time.Second)
-		return nil
-	case <-ctx.Done():
-		proc.Stop(cmd, ended, 3*time.Second)
-		return ctx.Err()
-	case <-ended:
-	}
-	select {
-	case <-done: // it had said all, and ended by itself
-		return nil
-	default:
+	)...)
+	said := &heard{}
+	isEarly, runErr := c.attend(ctx, cmd, said, done, 3*time.Second)
+	if !isEarly {
+		return runErr
 	}
 	text := said.String()
 	if strings.Contains(text, "--no-sandbox") {
@@ -95,6 +68,64 @@ func (m Machine) Visit(ctx context.Context, c *Chromium, address string, done <-
 		runErr = errors.New("it ended before the page was done")
 	}
 	return fmt.Errorf("%s could not show the page: %v%s", c.Name, runErr, lastLines(text, 3))
+}
+
+// attend starts cmd, c without a window, and hears what it says. Once done is closed, or ctx is over, it ends the browser and all
+// that it started, by force after grace. isEarly says that the browser ended by itself before that, and err how, or what else
+// went wrong.
+func (c *Chromium) attend(ctx context.Context, cmd *exec.Cmd, said *heard, done <-chan struct{}, grace time.Duration) (isEarly bool, err error) {
+	cmd.Stdout, cmd.Stderr = said, said
+	cmd.WaitDelay = 2 * time.Second
+	proc.Group(cmd)
+	if err := proc.Start(cmd); err != nil {
+		return false, fmt.Errorf("%s does not start: %w", c.Name, err)
+	}
+	var runErr error
+	ended := make(chan struct{})
+	go func() {
+		runErr = proc.Wait(cmd)
+		close(ended)
+	}()
+	select {
+	case <-done:
+		proc.Stop(cmd, ended, grace)
+		return false, nil
+	case <-ctx.Done():
+		proc.Stop(cmd, ended, grace)
+		return false, ctx.Err()
+	case <-ended:
+	}
+	select {
+	case <-done: // it had done all, and ended by itself
+		return false, nil
+	default:
+		return true, runErr
+	}
+}
+
+// heard is what a browser says. on is called once it has said words.
+type heard struct {
+	mu    sync.Mutex
+	text  bytes.Buffer
+	words string
+	on    func()
+}
+
+func (h *heard) Write(p []byte) (int, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	n, err := h.text.Write(p)
+	if h.on != nil && bytes.Contains(h.text.Bytes(), []byte(h.words)) {
+		h.on()
+		h.on = nil
+	}
+	return n, err
+}
+
+func (h *heard) String() string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.text.String()
 }
 
 // removeSoon deletes the folder of a browser that has just ended: a helper of it may still write a file there.
