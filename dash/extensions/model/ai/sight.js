@@ -9,9 +9,11 @@ import { netOf } from '../geo/net.js'
 import { WAYS, readChoice, way as wayOf, wayOf as unitOf } from '../geo/select.js'
 import { Reach, aboutMeant, massOf, meant, placeAt, sharesOf, standing, surfaceOf, wallsOf } from '../geo/reach.js'
 import { RAD, STILL, add, aimed, boxCentre, boxOf, boxSize, clamp, distance, dot, isNothing, matrixOf, moved, mul, product, round, sub, unit } from '../geo/vec.js'
+import { bodiesOf } from '../paint/coats.js'
+import { flatOf } from '../paint/flat.js'
 import { START, Eye } from '../view/eye.js'
 import { mimeOf } from '../view/pictures.js'
-import { nearer, shownWith, sideFor, sidesFor, sidesOf, tileFor, timesOf, widthOf } from './look.js'
+import { nearer, shownWith, sideFor, sidesFor, sidesOf, squares, tileFor, timesOf, widthOf } from './look.js'
 import { rayOf } from './notes.js'
 import { Space } from './place.js'
 import { choiceIntoBody, frameOf } from './within.js'
@@ -167,6 +169,31 @@ export const sightTools = ({ desk, seen, taken, blind, known, clipIn, FRAMES }) 
     return lines
   }
 
+  // squareSay answers with maps of textures as they lie on the square: those of some objects, or of all that have one.
+  async function squareSay(bench, scene, names, maps, lines) {
+    const own = names ?? bodiesOf(scene, bench.builder).map(({ object }) => object.name)
+    const list = []
+    const wrong = []
+    for (const name of own) {
+      for (const map of maps) {
+        try {
+          const one = await bench.coats.flat(scene, name, map)
+          list.push({ ...one, name, caption: `${name}: ${map}, ${one.size} pixels` })
+        } catch (error) {
+          if (names || !/no (texture|body)/.test(error.message)) wrong.push(error.message)
+          break
+        }
+        if (list.length === 9) break
+      }
+      if (list.length === 9) break
+    }
+    if (!list.length) throw new Error(wrong[0] ?? 'Nothing in this model has a texture of its own: paint puts one on an object, and a material with layers has one.')
+    const { canvas, tiles } = squares(list)
+    if (own.length * maps.length > 9 && list.length === 9) lines.push('That are the first nine: say objects for others.')
+    lines.push(...wrong, 'Each texture as it lies on the square, with the borders of its pieces:', ...tiles.map((one) => `- ${one.caption}: ${spanOf(one)}, ${flatOf(one.square.made).pieces.reduce((most, n) => Math.max(most, n), 0) + 1} pieces`))
+    return seen(lines, canvas)
+  }
+
   // earlier is the model as it was some steps ago, as a scene that is ready.
   async function earlier(bench, doc, steps) {
     if (doc.file) throw new Error('before is of a model: a 3D file has no steps here.')
@@ -178,7 +205,7 @@ export const sightTools = ({ desk, seen, taken, blind, known, clipIn, FRAMES }) 
   }
 
   return {
-    look({ model, views, turn, lift, objects, only, names = false, mode, clip, times, grid = false, at, wide, from, inside, choose: chosen, marks, rulers = false, beside, before: ago, bones = false, weights }, call) {
+    look({ model, views, turn, lift, objects, only, names = false, mode, clip, times, grid = false, at, wide, from, inside, choose: chosen, marks, rulers = false, beside, before: ago, bones = false, weights, map, flat = false }, call) {
       return desk.on(call, async (bench) => {
         const doc = await bench.doc(model, { reads: true, files: true })
         const { scene } = doc
@@ -189,6 +216,9 @@ export const sightTools = ({ desk, seen, taken, blind, known, clipIn, FRAMES }) 
         const lines = [headOf(doc.name, scene, bench.measured(scene))]
         const person = bench.person(doc)?.view ?? null
         const said = clip === undefined ? null : clipIn(scene, clip)
+
+        const maps = map === undefined ? [] : [map].flat()
+        if (flat) return squareSay(bench, scene, objects?.length ? known(scene, objects) : null, maps.length ? maps : ['colour'], lines)
 
         let lit = null
         if (chosen) {
@@ -220,9 +250,11 @@ export const sightTools = ({ desk, seen, taken, blind, known, clipIn, FRAMES }) 
         else if (lit) shots = litShots(lit, space)
         else if (ago) shots = sidesFor(scene, ['corner', 'front'])
         else if (beside || marks || rulers) shots = sidesFor(scene, [beside ? 'front' : 'corner'], {})
-        else shots = sidesFor(scene, names ? ['corner'] : fit ? ['corner', 'front'] : ['corner', 'front', 'right', 'top'])
+        else shots = sidesFor(scene, names || maps.length > 1 ? ['corner'] : fit || maps.length ? ['corner', 'front'] : ['corner', 'front', 'right', 'top'])
         if (close) shots = shots.map((shot) => (typeof shot.view === 'string' ? shot : { ...shot, view: { turn: shot.view.turn, lift: shot.view.lift, ...near } }))
 
+        // Each map is seen from each side, as many as go on one sheet.
+        if (maps.length) shots = shots.slice(0, Math.max(1, Math.floor(12 / maps.length))).flatMap((shot) => maps.map((one) => ({ ...shot, map: one, caption: `${one}: ${shot.caption}` })))
         let drawn = null
         if (beside) {
           drawn = await reference(bench, beside)

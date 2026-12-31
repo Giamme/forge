@@ -456,8 +456,8 @@ export class Spots {
     }
   }
 
-  // place says of one spot where it is and where the body looks there, as fill does of many.
-  place(n, place, look) {
+  // place says of one spot where it is and where the body looks there, as fill does of many: into two lists, from o on.
+  place(n, places, looks, o = 0) {
     const { mesh, at } = this.ground
     const { index, normals } = mesh
     const t = this.tri[n] * 3
@@ -467,14 +467,16 @@ export class Spots {
     const q = this.u[n]
     const r = this.v[n]
     const p = 1 - q - r
-    let long = 0
-    for (let k = 0; k < 3; k++) {
-      place[k] = at[a + k] * p + at[b + k] * q + at[c + k] * r
-      look[k] = normals[a + k] * p + normals[b + k] * q + normals[c + k] * r
-      long += look[k] * look[k]
-    }
-    long = 1 / (Math.sqrt(long) || 1)
-    for (let k = 0; k < 3; k++) look[k] *= long
+    places[o] = at[a] * p + at[b] * q + at[c] * r
+    places[o + 1] = at[a + 1] * p + at[b + 1] * q + at[c + 1] * r
+    places[o + 2] = at[a + 2] * p + at[b + 2] * q + at[c + 2] * r
+    const x = normals[a] * p + normals[b] * q + normals[c] * r
+    const y = normals[a + 1] * p + normals[b + 1] * q + normals[c + 1] * r
+    const z = normals[a + 2] * p + normals[b + 2] * q + normals[c + 2] * r
+    const long = 1 / (Math.sqrt(x * x + y * y + z * z) || 1)
+    looks[o] = x * long
+    looks[o + 1] = y * long
+    looks[o + 2] = z * long
   }
 
   // tiles are the spots in blocks, to find those near a place.
@@ -488,6 +490,21 @@ export class Spots {
     this.fill(from, count, into.at, into.looks)
     numbered(into.n, from, count)
     return Object.assign(into, { count, tri: this.tri.subarray(from, from + count), u: this.u.subarray(from, from + count), v: this.v.subarray(from, from + count) })
+  }
+
+  // pick is as bit, of spots that are anywhere: some of a list, from one on.
+  pick(list, from, count, into) {
+    into.own ??= { tri: new Int32Array(into.n.length), u: new Float32Array(into.n.length), v: new Float32Array(into.n.length) }
+    const { tri, u, v } = into.own
+    for (let i = 0; i < count; i++) {
+      const n = list[from + i]
+      into.n[i] = n
+      this.place(n, into.at, into.looks, i * 3)
+      tri[i] = this.tri[n]
+      u[i] = this.u[n]
+      v[i] = this.v[n]
+    }
+    return Object.assign(into, { count, tri, u, v })
   }
 
   // reckoned gives what ask(place, look) answers for every spot. Where that takes long only some are asked, `apart` spots

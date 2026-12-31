@@ -223,14 +223,14 @@ export function named(layers, said) {
 }
 
 // masked is a material's layers with the masks that somebody painted on them for one body (paint.masks): { layers, lost },
-// lost being the names of those layers that are not there any more. One without a mask is everywhere until it is rubbed out.
+// lost being the names of those layers that are not there any more. Strokes on one without a mask begin with all of it when the first rubs out.
 export function masked(layers, masks) {
   const lost = []
-  const out = masks.reduce((all, { layer: name, strokes, how }) => {
+  const out = masks.reduce((all, { layer: name, strokes, full = Boolean(strokes[0]?.erase), how, live }) => {
     const row = rowsOf(all).find((one) => one.layer.name === name)
     if (!row) return lost.push(name), all
     const before = [row.layer.mask ?? []].flat()
-    return replaced(all, row.path, (layer) => ({ ...layer, mask: [...before, { by: 'strokes', strokes, ...(before.length ? {} : { full: true }), ...(how ? { how } : {}) }] }))
+    return replaced(all, row.path, (layer) => ({ ...layer, mask: [...before, { by: 'strokes', strokes, ...(full && !before.length ? { full } : {}), ...(how ? { how } : {}), ...(live ? { live } : {}) }] }))
   }, layers)
   return { layers: out, lost }
 }

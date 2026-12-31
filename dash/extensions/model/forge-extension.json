@@ -145,6 +145,14 @@
             "description": "material when left out; clay has all in one grey, to judge form; lines adds the edges; wire shows the triangles; mesh its faces as they were made, open edges in red; relief a low light from the side, for sculpted forms; flat its colours and pictures without light; normals where each face looks, with the back of a face hatched in red; uv numbered squares that show how a picture lies on it, stretched or cut; depth near light and far dark; silhouette only the outline",
             "enum": ["material", "clay", "lines", "wire", "mesh", "relief", "flat", "normals", "uv", "depth", "silhouette"]
           },
+          "map": {
+            "type": "array",
+            "description": "Maps of the textures, each alone with a picture of its own, in place of a mode: colour, roughness (light is rough), metalness (white is metal), height (light stands out), normal, occlusion, glow, alpha (black is a hole), and edges and hollows as the masks see them",
+            "items": { "type": "string", "enum": ["colour", "roughness", "metalness", "height", "normal", "occlusion", "glow", "alpha", "edges", "hollows"] },
+            "minItems": 1,
+            "maxItems": 9
+          },
+          "flat": { "type": "boolean", "description": "The textures as they lie on the square, with the borders of their pieces: of objects, or of all that have one; colour unless map says more" },
           "clip": { "type": "string", "description": "A movement: some moments of it on one sheet, from each of the views when some are said", "minLength": 1, "maxLength": 100 },
           "times": {
             "type": "array",

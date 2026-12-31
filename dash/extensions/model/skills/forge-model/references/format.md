@@ -1096,7 +1096,7 @@ and masks by:
 
 A material is on many bodies. What is painted on one of its layers for one body alone stands with that body, as "masks" beside its "layers":
 
-- `masks` (a list of { layer, strokes, how }): masks painted by hand on layers of its material, on this body alone: they go over the masks that those have
+- `masks` (a list of { layer, strokes, full, how }): masks painted by hand on layers of its material, on this body alone: they go over the masks that those have
   - `layer` (a text; needed): the layer of the material, by its name
   - `strokes` (a list of { points, radius, soft, strength, erase, mirror }, needed): the strokes in the order in which they were painted
   - `points` ([[x, y, z], …]; needed): places on the body that it goes through: between them it stays on the surface
@@ -1105,6 +1105,7 @@ A material is on many bodies. What is painted on one of its layers for one body 
   - `strength` (0 to 1; when left out 1): how much it covers: several weak ones over one another cover more
   - `erase` (true or false; when left out false): rubs out what the strokes before it left
   - `mirror` (x | y | z, or a list): x, y or z, or a list of them: the same on the other side of the body’s own middle
+  - `full` (true or false): of a layer without any mask: whether they begin with all of it or with nothing. Left out it goes by the first stroke: with all where that rubs out
   - `how` (over | times | plus | less; when left out over): with those before it in the list: over goes on from what they leave
 
 The texture of a body is as many pixels wide as size says, 1024 for what is large in the model: what is finer than one of them does not show. For a ground or a wall say tile: one square of so many metres that goes on into itself; masks by the form of the body do not work with it.

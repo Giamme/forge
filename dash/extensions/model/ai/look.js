@@ -7,6 +7,7 @@ import { CAMERA, find, kindOf, walk } from '../doc/scene.js'
 import { placed } from '../geo/build.js'
 import { Reach } from '../geo/reach.js'
 import { NOTHING, RAD, boxCentre, clamp, dot, isNothing, sub } from '../geo/vec.js'
+import { flatOf } from '../paint/flat.js'
 import { Vector3 } from '../vendor/three.js'
 import { START, VIEWS, Eye, fitting, seenBy } from '../view/eye.js'
 import { cutOpen, litUp } from '../view/opened.js'
@@ -47,11 +48,12 @@ export const sheet = (...of) => pictured(...of).canvas
 //   rulers     how large it is, beside it
 //   plane      { at, way }: what lies on that side is cut away
 //   reference  a picture that is set beside the first of them, and laid over it
+//   map        one map of the textures alone (SINGLES in world.js); a shot can have one of its own
 //   bones      shows the bones, of true or of some names, over all else; weights whose a skin is: "all", or how much one bone
 //              holds. A shot can have both of its own
 // tiles are the pictures' places on the sheet and their views; marks are { n, x, y, hit }, hit as a Reach has it.
 export function pictured({ painter, builder, pictures }, scene, shots, how = {}) {
-  const { mode = 'material', fit = null, only = false, names = false, width, height, grid = false, clear = false, room = roomFor(mode === 'material' ? scene.world : FORM), chosen = null, marks = 0, rulers = false, plane = null, reference = null, bones = null, weights = null } = how
+  const { mode = 'material', fit = null, only = false, names = false, width, height, grid = false, clear = false, room = roomFor(mode === 'material' && !how.map && !shots.some((shot) => shot.map) ? scene.world : FORM), chosen = null, marks = 0, rulers = false, plane = null, reference = null, bones = null, weights = null, map = null } = how
   const count = reference ? 3 : shots.length
   // What was before stands beside what is now.
   const pairs = shots.some(({ was }) => was)
@@ -67,13 +69,13 @@ export function pictured({ painter, builder, pictures }, scene, shots, how = {})
   }
   const worlds = []
   // worldOf is the world of a shot: one for all shots that show the same things of the same scene.
-  const worldOf = ({ scene: one = scene, alone = only ? fit : null, weights: held = weights }) => {
-    const known = worlds.find((it) => it.one === one && it.held === held && String(it.alone) === String(alone))
+  const worldOf = ({ scene: one = scene, alone = only ? fit : null, weights: held = weights, map: single = map }) => {
+    const known = worlds.find((it) => it.one === one && it.held === held && it.single === single && String(it.alone) === String(alone))
     if (known) return known.world
     const world = new World(builder, { patch: painter.patch, picture: (...of) => pictures.texture(...of) })
-    worlds.push({ one, alone, held, world })
+    worlds.push({ one, alone, held, single, world })
     // A form is judged in good light, whatever light the scene has.
-    world.show(mode !== 'material' && roomFor(one.world) === ROOMS.dark ? { ...one, world: { ...one.world, ...FORM } } : one, { mode, seen: alone ? shownWith(one, alone.filter((name) => find(one, name))) : null, weights: held })
+    world.show((mode !== 'material' || single) && roomFor(one.world) === ROOMS.dark ? { ...one, world: { ...one.world, ...FORM } } : one, { mode, map: single, seen: alone ? shownWith(one, alone.filter((name) => find(one, name))) : null, weights: held })
     return world
   }
   const worn = { ...painter.colours }
@@ -271,4 +273,50 @@ export function timesOf({ length, play = 'loop', tracks }, most) {
   const ends = play === 'loop' ? keys.filter((time) => time < length) : keys
   if (ends.length >= 3 && ends.length <= most) return ends
   return Array.from({ length: most }, (_, i) => (length * i) / (play === 'loop' ? most : most - 1))
+}
+
+// ---- textures as they lie on the square
+
+// squares are maps of textures on one canvas, as they lie on the square, with the borders of their pieces: { canvas, tiles }.
+// Each of list is { caption, name, size, data, made }, as Coats.flat gives them.
+export function squares(list, { room = ROOMS.light, lines = true } = {}) {
+  const across = Math.min(list.length, list.length > 4 ? 3 : 2)
+  const w = list.length === 1 ? 1024 : list.length <= 4 ? 640 : 480
+  const rows = Math.ceil(list.length / across)
+  const canvas = Object.assign(document.createElement('canvas'), { width: w * across + GAP * (across - 1), height: (w + 26) * rows + GAP * (rows - 1) })
+  const paper = canvas.getContext('2d')
+  paper.fillStyle = room.back
+  paper.fillRect(0, 0, canvas.width, canvas.height)
+  const tiles = list.map(({ caption, name, size, data, made }, i) => {
+    const [x, y] = [(i % across) * (w + GAP), Math.floor(i / across) * (w + 26 + GAP)]
+    written(paper, caption, x + 6, y + 18, { room, size: 14, bold: true })
+    paper.save()
+    paper.translate(x, y + 26)
+    paper.drawImage(pictureOf(data, size), 0, 0, w, w)
+    if (lines) {
+      paper.beginPath()
+      const { lines: borders } = flatOf(made)
+      for (let k = 0; k < borders.length; k += 4) {
+        paper.moveTo(borders[k] * w, (1 - borders[k + 1]) * w)
+        paper.lineTo(borders[k + 2] * w, (1 - borders[k + 3]) * w)
+      }
+      for (const [wide, colour] of [[2.5, 'rgba(255,255,255,0.75)'], [1, 'rgba(15,20,17,0.9)']]) {
+        Object.assign(paper, { lineWidth: wide, strokeStyle: colour })
+        paper.stroke()
+      }
+    }
+    paper.restore()
+    return { x, y: y + 26, w, h: w, caption, square: { name, made } }
+  })
+  return { canvas, tiles }
+}
+
+// pictureOf is a map as a canvas, with its first row on top and nothing clear in it.
+function pictureOf(data, size) {
+  const image = new ImageData(size, size)
+  for (let y = 0; y < size; y++) image.data.set(data.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4)
+  for (let i = 3; i < image.data.length; i += 4) image.data[i] = 255
+  const canvas = Object.assign(document.createElement('canvas'), { width: size, height: size })
+  canvas.getContext('2d').putImageData(image, 0, 0)
+  return canvas
 }
