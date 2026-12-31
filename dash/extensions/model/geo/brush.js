@@ -55,8 +55,8 @@ const BENDS = 0.25 // of its radius: a smoothing has gone out what is smaller th
 const RISE = 0.15 // of its radius: how far a horn is out of the body before it is pulled
 const LEAN = 1 // how much a horn rises out of the body at least, against how far it goes aside
 const EVEN = 4 // times that what a fold leaves uneven along it is evened out
-const TILE = 24_000 // triangles that one time of a picture is worth in a pattern of one's own,
-const DAB = 80_000 // and those under one place of its brush
+const TILE = 12_000 // triangles that one time of a picture is worth in a pattern of one's own,
+const DAB = 40_000 // and those under one place of its brush
 const KEEPS = 0.35 // of how wide a body is: what is larger than that is no detail of it
 
 // How strongly a brush works from its middle (0) to its rim (1).
@@ -230,7 +230,7 @@ class Live {
     if (p.detail) throw new Error('keep and detail: a stroke that keeps what is fine leaves the mesh as it is. Make it finer with a stroke before that, or with remesh')
     const most = mostKept(state)
     if (size > most) throw new Error(`keep: ${size} m is nearly as large as the body itself, of which nothing would be left to shape: say less than ${round5(most)} m`)
-    return new Riding(state, size)
+    return new Riding(state, size, this.axes)
   }
 
   // at is where the points are that the brush works on: those of the form where detail rides on it. floor is where it finds them:
@@ -539,8 +539,9 @@ class Live {
     if (riding) {
       list = riding.put(list)
       if (!state.still) {
-        this.alike(list)
+        // Placed first: which point mirrors which is found where they are now.
         for (const i of list) state.place(i)
+        this.alike(list)
       }
     }
     state.turnAll(list)
@@ -820,7 +821,7 @@ class Live {
     if (this.fine && this.list.length && !own.moves) this.refit(this.list.slice(), (a, b) => (this.layer('most')[a] > 0 && this.layer('most')[b] > 0 ? this.fine : 0), null)
     if (this.trail.length) this.even(this.list.filter((i) => !state.gone[i]))
     const live = riding ? this.across(riding.list) : this.list.filter((i) => !state.gone[i])
-    if (state.still) this.alike(live)
+    if (state.still || riding) this.alike(live)
     const was = riding?.was ?? this.layer('was')
     const moved = { far: 0, from: null, to: null }
     for (const i of live) {

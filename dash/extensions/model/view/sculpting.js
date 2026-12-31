@@ -183,10 +183,11 @@ export class Sculpting {
   prepare() {
     const { held, keep } = this
     const { state } = held
-    const key = `${keep} ${held.key} ${state.worked}`
+    const axes = this.own.mirror.map((axis) => 'xyz'.indexOf(axis)).sort()
+    const key = `${keep} ${axes} ${held.key} ${state.worked}`
     if (keep === null || key === this.ready) return
     this.ready = key
-    idle(() => this.ready === key && !this.stroke && held.state === state && formOf(state, keep))
+    idle(() => this.ready === key && !this.stroke && held.state === state && formOf(state, keep, axes))
   }
 
   // ---- the pointer

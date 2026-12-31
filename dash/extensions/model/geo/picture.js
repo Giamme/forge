@@ -79,13 +79,14 @@ export class Heights {
   forget = (paths) => paths.filter((path) => [this.known.delete(path), this.coming.delete(path)].some(Boolean)).length > 0
 }
 
-// heightsOf reads the bytes of a file: { key, width, height, data, cover, step }.
+// heightsOf reads the bytes of a file: { key, width, height, data, cover, step, cut }.
 export async function heightsOf({ bytes, mime = 'image/png' }, most = LARGEST) {
   const deep = isPng(bytes) ? await unpacked(bytes) : null
   const whole = deep ? greysOf(deep) : greysOfBytes(await byBrowser(bytes, mime, { colorSpaceConversion: 'none' }))
   const { width, height, data, cover } = smaller(whole, most)
+  const { cut = false } = whole
   const step = deep?.depth === 16 ? 0 : 1 / 255
-  return { key: keyOf(bytes), width, height, data: step ? evened(data, width, height, step) : data, cover, step }
+  return { key: keyOf(bytes), width, height, data: step ? evened(data, width, height, step) : data, cover, step, cut }
 }
 
 const LIGHT = [0.2126, 0.7152, 0.0722]
@@ -122,7 +123,7 @@ function greys(width, height, count, pick) {
   }
   if (blue > count * 0.7 && Math.abs(sum[0] / count - 0.5) < 0.08 && Math.abs(sum[1] / count - 0.5) < 0.08) throw Object.assign(new Error(), { about: 'is a picture of bumps, blue as games have them, and not one of heights: take the one of heights that belongs to it, light and dark' })
   if (!clear) return { width, height, data, cover: null }
-  return high - low < 0.03 ? { width, height, data: cover, cover: null } : { width, height, data, cover }
+  return high - low < 0.03 ? { width, height, data: cover, cover: null, cut: true } : { width, height, data, cover }
 }
 
 // smaller is a very large one with no more than `most` pixels across, each the mean of those that it stands for.
@@ -230,18 +231,21 @@ const COARSE = 1 / 10 // of its width: the coarsest mesh that a picture asks for
 
 export class Relief {
   constructor(picture, { ground, again, blends }) {
-    this.ground = ground ?? (again ? mostOf(picture) : rimOf(picture))
+    // Of a sign that is cut out, what is clear is the ground.
+    this.ground = ground ?? (picture.cut ? 0 : again ? mostOf(picture) : rimOf(picture))
     this.again = again
     const of = blends ? seamless(picture) : picture
     const { width, height, data, cover } = of
     const most = Math.max(this.ground, 1 - this.ground)
-    // What is less than half a step of the greys away from the ground lies on it.
+    // What is less than half a step of the greys away from the ground lies on it, and from two steps on each is what it says.
     const least = picture.step / 2 + 1e-6
     const own = new Float32Array(data.length)
     let [low, high] = [0, 0]
     for (let i = 0; i < own.length; i++) {
       const off = data[i] - this.ground
-      const n = (own[i] = ((Math.sign(off) * Math.max(0, Math.abs(off) - least)) / Math.max(most - least, 1e-6)) * (cover ? cover[i] : 1))
+      const far = Math.abs(off)
+      const out = far >= least * 4 ? far : (Math.max(0, far - least) * 4) / 3
+      const n = (own[i] = ((Math.sign(off) * out) / most) * (cover ? cover[i] : 1))
       if (n < low) low = n
       if (n > high) high = n
     }

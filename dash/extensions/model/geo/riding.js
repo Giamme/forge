@@ -4,8 +4,8 @@
 import { largeOf } from './large.js'
 
 export class Riding {
-  constructor(state, size) {
-    const { at, looks } = formOf(state, size)
+  constructor(state, size, axes = []) {
+    const { at, looks } = formOf(state, size, axes)
     Object.assign(this, { state, at, looks, now: at.slice(), turned: looks.slice(), was: state.points.slice(0, at.length) })
     this.isOut = new Uint8Array(state.count) // whether a point was put anywhere
     this.list = [] // those that were
@@ -79,11 +79,43 @@ function aboutOf(state, list) {
 }
 
 // formOf is the large form of a surface as it is now. What it was the last time is at hand for as long as the surface is the same,
-// so that somebody can have it found before a brush comes down.
-export function formOf(state, size) {
+// so that somebody can have it found before a brush comes down. axes are those that a stroke is mirrored over.
+export function formOf(state, size, axes = []) {
   const print = printOf(state)
-  if (state.form?.size !== size || state.form.print !== print) state.form = { size, print, ...largeOf(state, size) }
-  return state.form
+  if (state.form?.size !== size || state.form.print !== print) state.form = { size, print, ...largeOf(state, size), sides: new Map() }
+  const { form } = state
+  if (!axes.length) return form
+  const key = axes.join()
+  if (!form.sides.has(key)) form.sides.set(key, evenly(state, form, axes))
+  return form.sides.get(key)
+}
+
+// evenly has the form of a body that is the same on both sides be so too, to the last bit: which points are put together to find it
+// is chance, and another one on either side.
+function evenly(state, form, axes) {
+  const [at, looks] = [form.at.slice(), form.looks.slice()]
+  const { count, ground } = state
+  state.pair(axes)
+  for (const axis of axes) {
+    // One that is another body on either side has no two halves to make alike.
+    let whole = true
+    for (let i = 0; i < count && whole; i++) whole = state.twin(axis, i) >= 0
+    if (!whole) continue
+    for (let i = 0; i < count; i++) {
+      const j = state.twin(axis, i)
+      if (j === i) {
+        at[i * 3 + axis] = 0
+        looks[i * 3 + axis] = 0
+      } else if (ground[i * 3 + axis] > ground[j * 3 + axis]) {
+        for (let k = 0; k < 3; k++) {
+          const sign = k === axis ? -1 : 1
+          at[j * 3 + k] = at[i * 3 + k] * sign
+          looks[j * 3 + k] = looks[i * 3 + k] * sign
+        }
+      }
+    }
+  }
+  return { at, looks }
 }
 
 // isReady says whether that is at hand.

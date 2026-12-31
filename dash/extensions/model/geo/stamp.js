@@ -51,12 +51,14 @@ export class Stamp {
     this.way = this.way ? unit(unit(way).map((n, k) => n + this.way[k])) : unit(way)
     if (!this.count) this.print(last.place, last.r)
     let at = 0
-    while (this.left <= far - at) {
-      at += this.left
+    // The last one is where the path ends, also when it is a hair further.
+    const hair = r * 1e-6
+    while (this.left <= far - at + hair) {
+      at = Math.min(far, at + this.left)
       const t = at / far
       this.print(last.place.map((n, k) => n + way[k] * t), last.r + (r - last.r) * t)
     }
-    this.left -= far - at
+    this.left = Math.max(0, this.left - (far - at))
     this.last = { place, r }
   }
 
