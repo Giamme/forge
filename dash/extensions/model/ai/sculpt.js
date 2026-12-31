@@ -28,130 +28,202 @@ const rounded = (n) => Number(n.toPrecision(2))
 const radiiOf = ({ radius }) => [radius].flat()
 
 export const sculptTools = ({ desk, tell, known, nothing }) => ({
-  sculpt({ model, object, strokes = [], change: tuned = [], drop = [], detail, mirror, form, places = 'scene', back = 0, remesh, look = true }, call) {
+  sculpt({ model, object, look = true, ...asked }, call) {
     return desk.on(call, async (bench) => {
       const doc = await bench.doc(model)
       const [name] = known(doc.scene, [object])
-      const { object: was } = find(doc.scene, name)
-      if (!hasBody(was)) throw new Error(noBody(was, 'surface'))
-      if (!strokes.length && !back && !tuned.length && !drop.length) throw new Error('Say strokes, change or drop for some that are there, by their numbers, or back: how many of the last ones are taken back.')
-      const own = form === undefined ? null : cleanName(form)
-      const list = (own === null ? was.modifiers : was.forms?.[own]?.modifiers) ?? []
-      const last = list.at(-1)?.kind === 'sculpt' ? list.at(-1).strokes : []
-      if (back > last.length) throw new Error(last.length ? `Only ${count(last.length, 'stroke')} of ${name} can be taken back: what comes before them in its modifiers is something else.` : `The last thing done to ${own === null ? name : `the form ${own}`} is no stroke, so there is none to take back.`)
-      for (const n of [...drop, ...tuned.map(({ at }) => at)]) if (n > last.length - back) throw new Error(`There is no stroke ${n} to change: the last change of ${own === null ? name : `the form ${own}`} has ${last.length ? count(last.length - back, 'stroke') : 'no strokes'}. mesh changes those of a change before it.`)
-      const before = last.length ? list.slice(0, -1) : list
-      const frame = frameOf(bench.space(doc), name)
-      const kept = last.slice(0, last.length - back).flatMap((one, i) => (drop.includes(i + 1) ? [] : [tuned.filter(({ at }) => at === i + 1).reduce((so, { set }) => readStrictly(STROKE, tunedOf(STROKE, so, set, places === 'scene' ? frame : null, `Stroke ${i + 1}`)), one)]))
-
-      // What a call says for all of its strokes stands in each of them.
-      const said = strokes.map((one, n) => {
-        try {
-          const all = { ...(detail === undefined ? {} : { detail }), ...(mirror === undefined ? {} : { mirror }), ...one }
-          return readStrictly(STROKE, places === 'scene' ? intoBody(STROKE, all, frame) : all)
-        } catch (error) {
-          throw new Error(`Stroke ${n + 1}: ${error.message}`, { cause: error })
-        }
-      })
-      if (kept.length + said.length > MANY) throw new Error(`${name} has ${last.length} strokes in one change already, and ${MANY} are the most: have a remesh between them, or begin with fewer.`)
-
-      // written is the model with other changes of the body, or of its form.
-      const written = (modifiers) => change(doc.scene, name, own === null ? { modifiers } : { forms: { ...was.forms, [own]: { ...was.forms?.[own], modifiers } } })
-      const madeOf = async (modifiers) => {
-        const scene = written(modifiers)
-        await bench.made(scene)
-        const made = bench.builder.of(find(scene, name).object, scene)
-        if (made.error) throw new Error(made.error)
-        return made
-      }
-
-      // ---- tried on the body as it is by then
-
-      const notes = []
-      const asIs = kept.length ? [...before, { kind: 'sculpt', strokes: kept }] : before
-      const again = tuned.length > 0 || drop.length > 0 // then all of the last change is made anew, so that each stroke can say what it did
-      const made = again ? await madeOf(before) : back ? await madeOf(asIs) : bench.builder.of(was, doc.scene)
-      // A form begins as the body at rest, with what is done for the form so far.
-      const bodyAs = (one) => (own === null ? bodyIn(one) : saidOf(again ? before : asIs).reduce((of, each) => stepped(of, each, { form: true }), bodyIn(one)))
-      if (own !== null && (remesh || said.some((one) => one.detail))) throw new Error('A form only moves the points that the body has: give the body itself a finer mesh first, with remesh or detail and without form.')
-      if (again && remesh) throw new Error('remesh comes before new strokes: change or drop those that are there in one call, and have it remeshed in the next.')
-      let state = begin(bodyAs(made))
-      let modifiers = asIs
-      const evenly = async (edge) => {
-        modifiers = [...asIs, { kind: 'remesh', edge }]
-        const even = await madeOf(modifiers)
-        state = begin(bodyIn(even))
-        notes.push(`It has an even mesh first, a remesh with edges of ${plain(edge * frame.size)} m: ${state.whole} faces.`)
-        const { thin } = even.told?.at(-1) ?? {}
-        if (thin) notes.push(`Look at it: ${thinSay(thin, frame.size)}.`)
-      }
-      if (typeof remesh === 'number') await evenly(remesh / frame.size)
-      else if (remesh) {
-        const worst = coarsest(state, said)
-        if (worst) await evenly(offered(state, worst).edge)
-      }
-      const old = { faces: state.whole, box: boxOf(state.points), volume: fillOf(state) }
-      const done = []
-      const finer = []
-      const toScene = (p) => point(places === 'scene' ? frame.toScene(p) : p)
-      const work = again ? [...kept, ...said] : said
-      const skipped = again ? 0 : modifiers === asIs ? kept.length : 0 // strokes of this change that stay as they are
-      const isTouched = new Set(again ? [...kept.flatMap((one, i) => (last.includes(one) ? [] : [i])), ...said.map((_, i) => kept.length + i)] : said.map((_, i) => i))
-      work.forEach((one, n) => {
-        const which = `troke ${again ? n + 1 : skipped + n + 1}, ${one.brush}`
-        // What the strokes before it have made finer counts.
-        const coarse = own === null ? coarsest(state, [one]) : null
-        const lengths = coarse && `edges there are ${plain(coarse.grain * frame.size)} m long, for a radius of ${plain(coarse.r * frame.size)} m`
-        if (coarse?.bad) {
-          const { edge, faces } = offered(state, coarse)
-          throw new Error(`Nothing was done: the mesh of ${name} is too coarse for s${which}: its ${lengths}, and it needs them at about ${plain(edge * frame.size)} m. Say remesh true: that first gives it an even mesh, of about ${faces} faces. Or say detail ${plain(edge * frame.size)} with the stroke: that makes the mesh finer under the brush alone.`)
-        }
-        // One that is only a little too coarse is made finer under the brush, which the stroke says from then on.
-        if (coarse && one.detail === undefined && one.brush !== 'smooth') {
-          one = work[n] = { ...one, detail: rounded(coarse.r / FINE) }
-          finer.push([skipped + n + 1, one.detail])
-        }
-        // A place a little further off than the brush reaches, as after a dent that was made before it, is taken to the surface.
-        const { stroke: there, off, lost } = grounded(state, one)
-        if (off.length) one = work[n] = there
-        for (const { place, far, near } of off) notes.push(`${toScene(place)} of s${which}, is ${plain(far * frame.size)} m off the surface, further than its radius: it is taken to the nearest place, ${toScene(near)}.`)
-        if (lost.length && lost.length < placesOf(one).length) notes.push(`S${which}, does nothing at ${count(lost.length, 'place')} of its path, which ${lost.length === 1 ? 'is' : 'are'} too far off the surface: ${lost.slice(0, 3).map(toScene).join(', ')}${lost.length > 3 ? ' …' : ''}.`)
-        if (one.brush === 'crease' && Math.abs(one.height ?? 0) > Math.min(...[one.radius].flat()) * DEEP) notes.push(`S${which}, is deeper than half its radius: a fold that steep comes out ragged. A height of a quarter to 0.4 of the radius stays clean, twice over it where it has to be deeper.`)
-        try {
-          const looks = placesOf(one).slice(0, 1).map((at) => lookAt(state, at))[0]
-          done.push({ ...stroke(state, one, { form: own !== null }), looks, n: skipped + n + 1, isTold: isTouched.has(n) })
-        } catch (error) {
-          throw new Error(`Nothing was done. S${which}: ${missed(error, frame, places) ?? error.message}`, { cause: error })
-        }
-      })
-
-      // ---- written
-
-      if (finer.length) notes.push(`The mesh was a little coarse for ${finer.length === 1 ? 'stroke' : 'strokes'} ${finer.map(([n]) => n).join(', ')}, so it is made finer there: detail ${[...new Set(finer.map(([, edge]) => plain(edge * frame.size)))].join(', ')} m. detail 0 with a stroke leaves it as it is.`)
-      const next = again ? (work.length ? [...before, { ...list.at(-1), strokes: work }] : before) : work.length ? grown(modifiers, work) : modifiers
-      const step = await bench.change(doc, `Sculpt ${name}${own === null ? '' : `, the form ${own}`}`, () => written(next), { names: () => [name] })
+      const work = new Sculpting(bench, doc, name, asked)
+      await work.begin()
+      work.go()
+      const next = work.next()
+      const step = await bench.change(doc, `Sculpt ${name}${work.own === null ? '' : `, the form ${work.own}`}`, () => work.written(next), { names: () => [name] })
       if (!step) return nothing
-      const all = next.at(-1)?.kind === 'sculpt' ? next.at(-1).strokes.length : 0
-      const told = done.filter(({ isTold }) => isTold)
-      const head = [
-        ...notes,
-        ...(drop.length ? [`${drop.length === 1 ? 'Stroke' : 'Strokes'} ${drop.join(', ')} ${drop.length === 1 ? 'is' : 'are'} gone; those after ${drop.length === 1 ? 'it' : 'them'} have new numbers.`] : []),
-        ...(back ? [`${back === 1 ? 'The last stroke is' : `The last ${back} strokes are`} taken back.`] : []),
-        ...told.slice(0, LISTED).map(({ moved, n, stroke: { brush, path } }) => {
-          if (moved.far * frame.size < 1e-7) return `${n}. ${brush}: it moved nothing, as what it does is there already.`
-          return `${n}. ${brush}${path ? ` along ${path.length} places` : ''} moved the surface by ${plain(moved.far * frame.size)} m at most, from ${toScene(moved.from)} to ${toScene(moved.to)}`
-        }),
-        ...(told.length > LISTED ? [`… and ${told.length - LISTED} more`] : []),
-      ]
-      if (own === null) head.push(`${name} has ${count(all, 'stroke')} in its last change, ${state.whole} faces (${old.faces} before), edges of ${plain(state.edge * frame.size)} m in the mean${changeSay(old, state)}`)
-      else {
-        const { value = 0 } = was.forms?.[own] ?? {}
-        head.push(`The form ${own} has ${count(all, 'stroke')}. ${value ? `At rest there is ${plain(value)} of it.` : `At rest there is none of it, so the picture shows it not: give it a value under forms, or move "form ${own}" in a clip.`}`)
-      }
-      return tell(bench, doc, step, { head, look, shots: look ? shotsOf(told, frame, bench.space(doc).around([name])) : null })
+      return tell(bench, doc, step, { head: work.says(next), look, shots: look ? shotsOf(work.told, work.frame, bench.space(doc).around([name])) : null })
     })
   },
 })
+
+// Sculpting is one call of the tool, at work on a body or on one of its forms, own. last are the strokes of the last change
+// there and before the changes ahead of it; kept are those of last that stay, and said the new ones.
+class Sculpting {
+  constructor(bench, doc, name, { strokes = [], change: tuned = [], drop = [], detail, mirror, form, places = 'scene', back = 0, remesh }) {
+    const { object: was } = find(doc.scene, name)
+    if (!hasBody(was)) throw new Error(noBody(was, 'surface'))
+    if (!strokes.length && !back && !tuned.length && !drop.length) throw new Error('Say strokes, change or drop for some that are there, by their numbers, or back: how many of the last ones are taken back.')
+    const own = form === undefined ? null : cleanName(form)
+    const list = (own === null ? was.modifiers : was.forms?.[own]?.modifiers) ?? []
+    const last = list.at(-1)?.kind === 'sculpt' ? list.at(-1).strokes : []
+    Object.assign(this, { bench, doc, name, was, own, places, back, drop, remesh, list, last })
+    this.isThere(tuned)
+    this.before = last.length ? list.slice(0, -1) : list
+    this.frame = frameOf(bench.space(doc), name)
+    this.kept = this.keptOf(tuned)
+    this.said = strokes.map((one, n) => this.read(one, n, { detail, mirror }))
+    if (this.kept.length + this.said.length > MANY) throw new Error(`${name} has ${last.length} strokes in one change already, and ${MANY} are the most: have a remesh between them, or begin with fewer.`)
+    this.asIs = this.kept.length ? [...this.before, { kind: 'sculpt', strokes: this.kept }] : this.before
+    this.again = tuned.length > 0 || drop.length > 0 // then all of the last change is made anew, so that each stroke can say what it did
+    this.notes = []
+    this.finer = [] // [number, detail] of the strokes whose mesh is made finer
+    this.done = []
+  }
+
+  // isThere sees to it that the strokes which are to be taken back, changed or dropped are there.
+  isThere(tuned) {
+    const { name, own, last, back, drop } = this
+    const whose = own === null ? name : `the form ${own}`
+    if (back > last.length) throw new Error(last.length ? `Only ${count(last.length, 'stroke')} of ${name} can be taken back: what comes before them in its modifiers is something else.` : `The last thing done to ${whose} is no stroke, so there is none to take back.`)
+    for (const n of [...drop, ...tuned.map(({ at }) => at)]) if (n > last.length - back) throw new Error(`There is no stroke ${n} to change: the last change of ${whose} has ${last.length ? count(last.length - back, 'stroke') : 'no strokes'}. mesh changes those of a change before it.`)
+  }
+
+  // keptOf are the strokes there that stay, with what tuned says of them.
+  keptOf(tuned) {
+    const { last, back, drop, places, frame } = this
+    const tunedBy = (one, i) => tuned.filter(({ at }) => at === i + 1).reduce((so, { set }) => readStrictly(STROKE, tunedOf(STROKE, so, set, places === 'scene' ? frame : null, `Stroke ${i + 1}`)), one)
+    return last.slice(0, last.length - back).flatMap((one, i) => (drop.includes(i + 1) ? [] : [tunedBy(one, i)]))
+  }
+
+  // read is a new stroke in the body's own measure. What a call says for all of its strokes stands in each of them.
+  read(one, n, { detail, mirror }) {
+    try {
+      const all = { ...(detail === undefined ? {} : { detail }), ...(mirror === undefined ? {} : { mirror }), ...one }
+      return readStrictly(STROKE, this.places === 'scene' ? intoBody(STROKE, all, this.frame) : all)
+    } catch (error) {
+      throw new Error(`Stroke ${n + 1}: ${error.message}`, { cause: error })
+    }
+  }
+
+  // written is the model with other changes of the body, or of its form.
+  written(modifiers) {
+    const { doc, name, own, was } = this
+    return change(doc.scene, name, own === null ? { modifiers } : { forms: { ...was.forms, [own]: { ...was.forms?.[own], modifiers } } })
+  }
+
+  async made(modifiers) {
+    const { bench, name } = this
+    const scene = this.written(modifiers)
+    await bench.made(scene)
+    const made = bench.builder.of(find(scene, name).object, scene)
+    if (made.error) throw new Error(made.error)
+    return made
+  }
+
+  // ---- tried on the body as it is by then
+
+  // begin gets the body ready for the first stroke that is made now. A form begins as the body at rest, with what is done for
+  // the form so far.
+  async begin() {
+    const { bench, doc, was, own, said, again, before, asIs, remesh } = this
+    const made = again ? await this.made(before) : this.back ? await this.made(asIs) : bench.builder.of(was, doc.scene)
+    if (own !== null && (remesh || said.some((one) => one.detail))) throw new Error('A form only moves the points that the body has: give the body itself a finer mesh first, with remesh or detail and without form.')
+    if (again && remesh) throw new Error('remesh comes before new strokes: change or drop those that are there in one call, and have it remeshed in the next.')
+    this.state = begin(own === null ? bodyIn(made) : saidOf(again ? before : asIs).reduce((of, each) => stepped(of, each, { form: true }), bodyIn(made)))
+    this.modifiers = asIs
+    if (typeof remesh === 'number') await this.evenly(remesh / this.frame.size)
+    else if (remesh) {
+      const worst = coarsest(this.state, said)
+      if (worst) await this.evenly(offered(this.state, worst).edge)
+    }
+    const { state } = this
+    this.old = { faces: state.whole, box: boxOf(state.points), volume: fillOf(state) }
+  }
+
+  // evenly has the body get an even mesh first.
+  async evenly(edge) {
+    const { asIs, frame, notes } = this
+    this.modifiers = [...asIs, { kind: 'remesh', edge }]
+    const even = await this.made(this.modifiers)
+    this.state = begin(bodyIn(even))
+    notes.push(`It has an even mesh first, a remesh with edges of ${plain(edge * frame.size)} m: ${this.state.whole} faces.`)
+    const { thin } = even.told?.at(-1) ?? {}
+    if (thin) notes.push(`Look at it: ${thinSay(thin, frame.size)}.`)
+  }
+
+  // go does the strokes, one after the other. work are they, as they are written down then.
+  go() {
+    const { again, kept, said, last, finer, frame } = this
+    const skipped = !again && this.modifiers === this.asIs ? kept.length : 0 // strokes of this change that stay as they are
+    const isTouched = new Set(again ? [...kept.flatMap((one, i) => (last.includes(one) ? [] : [i])), ...said.map((_, i) => kept.length + i)] : said.map((_, i) => i))
+    this.work = (again ? [...kept, ...said] : said).map((one, n) => this.stroke(one, skipped + n + 1, isTouched.has(n)))
+    if (finer.length) this.notes.push(`The mesh was a little coarse for ${finer.length === 1 ? 'stroke' : 'strokes'} ${finer.map(([n]) => n).join(', ')}, so it is made finer there: detail ${[...new Set(finer.map(([, edge]) => plain(edge * frame.size)))].join(', ')} m. detail 0 with a stroke leaves it as it is.`)
+  }
+
+  // stroke does the stroke of a number, and gives it as it was done.
+  stroke(asked, n, isTold) {
+    const { state, own, notes, frame, places } = this
+    const which = `troke ${n}, ${asked.brush}`
+    const one = this.reached(this.fineFor(asked, n, which), which)
+    if (one.brush === 'crease' && Math.abs(one.height ?? 0) > Math.min(...[one.radius].flat()) * DEEP) notes.push(`S${which}, is deeper than half its radius: a fold that steep comes out ragged. A height of a quarter to 0.4 of the radius stays clean, twice over it where it has to be deeper.`)
+    try {
+      const looks = placesOf(one).slice(0, 1).map((at) => lookAt(state, at))[0]
+      this.done.push({ ...stroke(state, one, { form: own !== null }), looks, n, isTold })
+    } catch (error) {
+      throw new Error(`Nothing was done. S${which}: ${missed(error, frame, places) ?? error.message}`, { cause: error })
+    }
+    return one
+  }
+
+  // fineFor is a stroke with the detail that it needs. What the strokes before it have made finer counts. One for which the mesh
+  // is only a little too coarse is made finer under the brush, which the stroke says from then on.
+  fineFor(one, n, which) {
+    const { state, own, frame, name, finer } = this
+    const coarse = own === null ? coarsest(state, [one]) : null
+    if (coarse?.bad) {
+      const { edge, faces } = offered(state, coarse)
+      throw new Error(`Nothing was done: the mesh of ${name} is too coarse for s${which}: its edges there are ${plain(coarse.grain * frame.size)} m long, for a radius of ${plain(coarse.r * frame.size)} m, and it needs them at about ${plain(edge * frame.size)} m. Say remesh true: that first gives it an even mesh, of about ${faces} faces. Or say detail ${plain(edge * frame.size)} with the stroke: that makes the mesh finer under the brush alone.`)
+    }
+    if (!coarse || one.detail !== undefined || one.brush === 'smooth') return one
+    const detail = rounded(coarse.r / FINE)
+    finer.push([n, detail])
+    return { ...one, detail }
+  }
+
+  // reached is a stroke whose places are on the surface. One a little further off than the brush reaches, as after a dent that
+  // was made before it, is taken there.
+  reached(one, which) {
+    const { notes, frame } = this
+    const { stroke: there, off, lost } = grounded(this.state, one)
+    for (const { place, far, near } of off) notes.push(`${this.toScene(place)} of s${which}, is ${plain(far * frame.size)} m off the surface, further than its radius: it is taken to the nearest place, ${this.toScene(near)}.`)
+    if (lost.length && lost.length < placesOf(one).length) notes.push(`S${which}, does nothing at ${count(lost.length, 'place')} of its path, which ${lost.length === 1 ? 'is' : 'are'} too far off the surface: ${lost.slice(0, 3).map(this.toScene).join(', ')}${lost.length > 3 ? ' …' : ''}.`)
+    return off.length ? there : one
+  }
+
+  toScene = (p) => point(this.places === 'scene' ? this.frame.toScene(p) : p)
+
+  // ---- written
+
+  // next are the changes of the body, or of its form, with those strokes.
+  next() {
+    const { again, work, before, list, modifiers } = this
+    if (!work.length) return again ? before : modifiers
+    return again ? [...before, { ...list.at(-1), strokes: work }] : grown(modifiers, work)
+  }
+
+  // told are the strokes that this call is about.
+  get told() {
+    return this.done.filter(({ isTold }) => isTold)
+  }
+
+  says(next) {
+    const { own, name, drop, back, notes, told, state, old, frame, was } = this
+    const all = next.at(-1)?.kind === 'sculpt' ? next.at(-1).strokes.length : 0
+    const head = [
+      ...notes,
+      ...(drop.length ? [`${drop.length === 1 ? 'Stroke' : 'Strokes'} ${drop.join(', ')} ${drop.length === 1 ? 'is' : 'are'} gone; those after ${drop.length === 1 ? 'it' : 'them'} have new numbers.`] : []),
+      ...(back ? [`${back === 1 ? 'The last stroke is' : `The last ${back} strokes are`} taken back.`] : []),
+      ...told.slice(0, LISTED).map((one) => this.strokeSay(one)),
+      ...(told.length > LISTED ? [`… and ${told.length - LISTED} more`] : []),
+    ]
+    if (own === null) return [...head, `${name} has ${count(all, 'stroke')} in its last change, ${state.whole} faces (${old.faces} before), edges of ${plain(state.edge * frame.size)} m in the mean${changeSay(old, state)}`]
+    const { value = 0 } = was.forms?.[own] ?? {}
+    return [...head, `The form ${own} has ${count(all, 'stroke')}. ${value ? `At rest there is ${plain(value)} of it.` : `At rest there is none of it, so the picture shows it not: give it a value under forms, or move "form ${own}" in a clip.`}`]
+  }
+
+  strokeSay({ moved, n, stroke: { brush, path } }) {
+    const { frame } = this
+    if (moved.far * frame.size < 1e-7) return `${n}. ${brush}: it moved nothing, as what it does is there already.`
+    return `${n}. ${brush}${path ? ` along ${path.length} places` : ''} moved the surface by ${plain(moved.far * frame.size)} m at most, from ${this.toScene(moved.from)} to ${this.toScene(moved.to)}`
+  }
+}
 
 // grown has strokes go on the last change where that has some, and be one of their own where it has not.
 function grown(modifiers, strokes) {
