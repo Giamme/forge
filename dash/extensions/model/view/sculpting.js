@@ -334,7 +334,7 @@ export class Sculpting {
 
   // hurry has all of it be done at once, for what comes next.
   hurry() {
-    if (this.late) this.end(Infinity)
+    while (this.late) this.end(Infinity)
   }
 
   cancel() {
