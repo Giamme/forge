@@ -460,7 +460,7 @@ def describe(folder: Path, chat: dict, events=EVENTS) -> dict:
         text = writing(log, seen) if events > 0 else ''
         out['turn'] = dict(n=turn.get('n'), kind=turn.get('kind'), model=turn.get('model'),
                            started=turn.get('started'), events=seen[-events:] if events > 0 else [],
-                           steps=steps_of(seen, setup, chat, folder, text) if events > 0 else [],
+                           steps=steps_of(seen, setup, chat.get('repos') or chat.get('repo'), folder, text) if events > 0 else [],
                            text=text)
     return out
 
@@ -537,13 +537,13 @@ _QUIET = frozenset(('todowrite', 'todo', 'todo_write', 'update_plan', 'toolsearc
 _SHELL_CALL = re.compile(r'\bext call ([A-Za-z0-9_.-]+)')
 
 
-def steps_of(events: list, setup: dict, chat: dict, folder, answer='') -> list:
+def steps_of(events: list, setup: dict, repo, folder, answer='') -> list:
     """What the model did on the way to an answer, one short line each, whatever the harness calls it. What it said
-    last is no step when it is the answer, which stands below them."""
+    last is no step when it is the answer, which stands below them. A path is told from the top of its repository; with
+    several of them (`repo` is then the chat's repos), after the repository's name."""
     own = {t['name']: t for server in setup.get('servers') or [] for t in server.get('tools') or []}
     out = []
-    # A path is told from the top of its repository; of several, with the repository's name in front.
-    roots = {str(folder): '', **({repo['path']: repo['name'] + '/' for repo in chat.get('repos') or []} or {str(chat.get('repo') or ''): ''})}
+    roots = {str(folder): '', **({one['path']: one['name'] + '/' for one in repo} if isinstance(repo, list) else {str(repo or ''): ''})}
 
     def add(kind, title, text='', event=None, **more):
         line = next((part.strip() for part in str(text or '').splitlines() if part.strip()), '')
@@ -754,7 +754,7 @@ def asked_of(turn: dict) -> str | None:
 
 def work_of(turn_dir: Path, turn: dict, chat: dict, folder: Path, answer='') -> dict:
     """What the model did in a turn, and how long it took."""
-    return dict(steps=steps_of(transcript(turn_dir / 'side.log'), chat.get('setup') or {}, chat, folder, answer),
+    return dict(steps=steps_of(transcript(turn_dir / 'side.log'), chat.get('setup') or {}, chat.get('repos') or chat.get('repo'), folder, answer),
                 seconds=max(0, int(time.time()) - int(turn.get('started') or time.time())))
 
 
