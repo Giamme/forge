@@ -83,6 +83,7 @@ export class Studio {
     this.tool = 'move'
     this.modes = {} // the modes of the tokens that the whole canvas is switched to for a look: {group: name}
     this.state = null // 'hover' and the like, when a person styles an element in it
+    this.celled = null // the grid whose cells and lines show on the canvas, to edit (cells.js)
     this.part = null // '::before' or '::after', when a person styles that part of an element
     this.target = null // the rule a style goes to: {selector, path}, or null for the element's own
     this.guise = null // the variant that a component's own page is seen as, and changed for: {name, attributes, words}

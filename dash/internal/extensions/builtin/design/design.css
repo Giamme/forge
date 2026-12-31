@@ -535,6 +535,84 @@
 .rule {
   background: color-mix(in srgb, var(--measure) 75%, transparent);
 }
+/* A grid that is edited: its cells, the lines after its columns and rows, and what each of these is. */
+.cell {
+  border: 1px dashed color-mix(in srgb, var(--measure) 60%, transparent);
+  background: color-mix(in srgb, var(--measure) 5%, transparent);
+  cursor: cell;
+  pointer-events: auto;
+}
+.cell:hover {
+  background: color-mix(in srgb, var(--measure) 14%, transparent);
+}
+.cell[data-on] {
+  background: color-mix(in srgb, var(--pick) 26%, transparent);
+}
+.cell > b {
+  position: absolute;
+  top: 3px;
+  left: 5px;
+  color: var(--measure);
+  font: 600 11px / 1.2 var(--fd-font-sans);
+}
+.track-line {
+  pointer-events: auto;
+}
+.track-line[data-axis="x"] {
+  cursor: col-resize;
+}
+.track-line[data-axis="y"] {
+  cursor: row-resize;
+}
+.track-line::before {
+  position: absolute;
+  inset: 0 -5px;
+  border-inline: 4px solid transparent;
+  background: var(--measure);
+  background-clip: padding-box;
+  opacity: 0.35;
+  content: "";
+}
+.track-line[data-axis="y"]::before {
+  inset: -5px 0;
+  border: 0 solid transparent;
+  border-block-width: 4px;
+}
+.track-line:hover::before {
+  opacity: 1;
+}
+.track-head {
+  width: 0;
+  height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fd-ink);
+  font: 500 11px / 18px var(--fd-font-mono);
+  white-space: nowrap;
+  cursor: var(--fd-hand, pointer);
+  pointer-events: auto;
+}
+.track-head > span {
+  position: absolute;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--fd-field);
+  box-shadow: 0 0 0 1px var(--measure);
+}
+.track-head[data-axis="x"] > span {
+  bottom: 0;
+  left: 0;
+  transform: translateX(-50%);
+}
+.track-head[data-axis="y"] > span {
+  top: 0;
+  right: 0;
+  transform: translateY(-50%);
+}
+.track-head:focus-visible > span {
+  outline: 2px solid var(--fd-route);
+}
 .columns {
   background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--measure) 9%, transparent) 0 var(--wide), transparent var(--wide) var(--step));
 }
@@ -3089,6 +3167,37 @@ dialog.compare[open] {
     border-right: 0;
     border-bottom: 1px solid var(--fd-rule);
   }
+}
+
+/* The part of a picture that shows, over all of it. */
+.focus {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--fd-radius-small);
+  cursor: move;
+  touch-action: none;
+}
+.focus > img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.focus > i {
+  position: absolute;
+  box-shadow: 0 0 0 1px #fff, 0 0 0 999px rgb(0 0 0 / 0.5);
+}
+.dial {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 1.4fr) 44px;
+  gap: var(--fd-space-2);
+  align-items: center;
+  color: var(--fd-ink-2);
+  font: 12px / 1.3 var(--fd-font-sans);
+}
+.dial > small {
+  color: var(--fd-muted);
+  font: 11px / 1 var(--fd-font-mono);
+  text-align: right;
 }
 
 /* ---- dialogs */

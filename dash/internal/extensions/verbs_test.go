@@ -129,6 +129,9 @@ func TestTheAppTellsWhichCommandsChangeSomething(t *testing.T) {
 		// others
 		{"jq .name", VerbUnknown},
 		{"forge screens capture --url={url}", VerbChanges},
+		{"forge dash board shot {board} --pdf --out=-", VerbReads},
+		{"forge dash board shot {board} --pdf --out=- {frame}", VerbChanges},
+		{"forge dash board shot {board} {frame} --out=-", VerbChanges},
 		{"forge runs", VerbUnknown},
 	}
 	for _, c := range cases {

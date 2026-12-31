@@ -19,12 +19,14 @@ import { righted, saysSlip, slipsIn } from '../doc/slips.js'
 import { inRule, pageSays, said, setStyle } from '../doc/style.js'
 import { elsewhere, limitIn, onlyHere, whenSays } from '../doc/within.js'
 import { free, laidOut } from './boxes.js'
+import { gridPart, placePart } from './cells.js'
 import { Classes } from './classes.js'
 import { part as columnsPart } from './columns.js'
 import { atSize, command, fitHeight, linkTargets, tidy } from './commands.js'
 import { call } from './copies.js'
 import { fileOf } from './elsewhere.js'
 import { Fields, OTHER, UNITS } from './fields.js'
+import { changing, effects, lines as linesPart, pictureFocus, ratio, sticky } from './finer.js'
 import { isSnug } from './framing.js'
 import { frameIcon, iconOf } from './layers.js'
 import { BACK, goes, lead, leadsBack } from './goes.js'
@@ -153,6 +155,7 @@ export class Inspector {
               : html`${isDrawing(items) ? ofIcons(studio, items) : this.components(items, this)}
                 ${isDressed ? worn() : nothing}
                 ${this.place(items, one)}
+                ${placePart(this)}
                 ${this.looks(items)}
                 ${this.recolor.part()}
                 ${one ? this.content(one) : nothing}
@@ -173,6 +176,8 @@ export class Inspector {
       ${this.paints.fill({ drawings, texted })}
       ${this.border()}
       ${this.paints.effects({ texted })}
+      ${effects(this)}
+      ${changing(this)}
     `
   }
 
@@ -314,6 +319,8 @@ export class Inspector {
           ${loose ? pinLists(studio, held) : nothing}
           ${size('x', 'width', 'W')}${size('y', 'height', 'H')}
           ${this.limits()}
+          ${this.opened('ratio') || !/^(auto|)$/.test(fields.look('aspect-ratio').shown ?? '') ? ratio(this) : nothing}
+          ${!loose && (this.opened('sticky') || fields.look('position').shown === 'sticky') ? sticky(this) : nothing}
           ${this.turns(held)}
           ${loose || fields.look('z-index').shown !== 'auto' ? fields.number(['z-index'], { icon: 'layers', tip: 'In front of others by', unit: '', to: String, words: ['auto'], clears: null }) : nothing}
         </div>
@@ -386,8 +393,8 @@ export class Inspector {
     studio.adjust('Move it', (draft, items) => items.forEach((item) => shift(draft, item.held, { [axis]: by }, studio.entry(item.held.rules))), { live: moving, join: `stand ${axis}` })
   }
 
-  more(event, ids = ['limits', 'turn', 'margin']) {
-    const titles = { limits: 'Least and most size', turn: 'Turn or flip it', margin: 'Space around it' }
+  more(event, ids = ['limits', 'ratio', 'sticky', 'turn', 'margin']) {
+    const titles = { limits: 'Least and most size', ratio: 'The shape it keeps', sticky: 'Stay in view', turn: 'Turn or flip it', margin: 'Space around it' }
     this.studio.bridge.menu(event.currentTarget, ids.map((id) => ({ title: titles[id], checked: this.opened(id), run: () => this.turn(id) })))
   }
 
@@ -432,7 +439,7 @@ export class Inspector {
               <fd-segmented class="fd-wide" label="How it lays out what it holds" ?disabled=${this.studio.readOnly} .options=${[{ value: 'block', title: 'As text flows', icon: 'square' }, { value: 'row', title: 'In a row', icon: 'columns' }, { value: 'column', title: 'In a column', icon: 'rows' }, { value: 'grid', title: 'In a grid', icon: 'layout-grid' }]} .value=${live(kind)} @change=${({ detail }) => this.studio.attempt(() => laidOut(this.studio, detail.value, `Lay it out as a ${detail.value}`, lay(detail.value)))}></fd-segmented>
               ${flex ? this.matrix(kind) : nothing}
               ${kind === 'grid'
-                ? html`${fields.number(['grid-template-columns'], { icon: 'columns-3', tip: 'Columns', unit: '', min: 1, max: 24, from: (shown) => shown.split(/\s+(?![^(]*\))/).length, to: (n) => `repeat(${Math.round(n)}, 1fr)` })}${fields.number(['row-gap', 'column-gap'], { icon: 'scaling', tip: 'Between them', kinds: ['space'], min: 0, words: ['normal'] })}`
+                ? gridPart(this)
                 : nothing}
             </div>`
           : nothing}
@@ -505,6 +512,7 @@ export class Inspector {
         ${this.key('Strike through', 'strikethrough', () => flip('line-through'), { on: decor.includes('line-through'), keys: keysOf('strike') })}
         ${this.key('Capitals', 'case-sensitive', () => fields.set('Capitals', { 'text-transform': fields.look('text-transform').shown === 'uppercase' ? fields.gone('text-transform', 'none') : 'uppercase' }), { on: fields.look('text-transform').shown === 'uppercase' })}
       </div>
+      ${linesPart(this)}
       ${texted ? nothing : html`<p class="fd-caption fd-wide">What stands in it takes these, unless it says otherwise.</p>`}
     </div>`
   }
@@ -588,6 +596,7 @@ export class Inspector {
       return this.part('Picture', () => html`<div class="fd-props">
         ${attr('src', 'File')}${attr('alt', 'What it shows, for who cannot see it')}
         <div class="fd-wide">${fields.segments('object-fit', { label: 'How it fits', title: 'Fit the picture', read: (now) => now.shown, options: [{ value: 'cover', title: 'Cover' }, { value: 'contain', title: 'Contain' }, { value: 'fill', title: 'Stretch' }] })}</div>
+        <div class="fd-wide">${pictureFocus(this, one)}</div>
       </div>`, { keys: html`${(picture ? studio.elsewhere.entries(picture) : []).map(({ title, icon, run }) => this.key(title, icon, run))}${this.key('Pick another', 'images', () => studio.canvas.onpicture(one))}` })
     }
     const parts = []

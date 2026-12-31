@@ -13,6 +13,7 @@ import { setSection } from '../doc/leaves.js'
 import { isMine, onElement, rulesOf, said, sets, setStyle } from '../doc/style.js'
 import { copies, loosen, remove as removeSections, round } from './areas.js'
 import { boxed, canLay, canUnbox, free, laid, laidFor, shown, unboxed } from './boxes.js'
+import { close as closeCells } from './cells.js'
 import { compareFrames } from './compare.js'
 import { copy, hasCopied, hasThings, isForeign, paste, pasteOver } from './clipboard.js'
 import { toggle } from './columns.js'
@@ -296,6 +297,7 @@ export function selectAll(studio) {
 }
 
 const up = (studio) => {
+  if (studio.celled) return closeCells(studio) // the grid that is edited, first
   const { one } = studio
   if (!one) return studio.pick([])
   const parent = one.node.parent

@@ -13,6 +13,7 @@ import { ownOf, turned } from '../doc/lean.js'
 import { elements, inside, isText } from '../doc/markup.js'
 import { notesOf } from '../doc/notes.js'
 import { grounds, names } from './areas.js'
+import { cells } from './cells.js'
 import { Chosen } from './chosen.js'
 import { columns } from './columns.js'
 import { hug } from './commands.js'
@@ -478,6 +479,7 @@ export class Canvas {
         ${repeat(studio.marks, (mark) => mark.id, (mark) => this.mark(mark))}
         ${editing || this.chosen.at ? this.outline(editing ?? this.chosen.at, 'words') : this.picks()}
         ${slots(this)}
+        ${editing ? nothing : cells(this)}
         ${gesture ? this.guides(gesture) : this.alt ? this.distances() : nothing}
         ${this.notes(frames)}
         ${gesture || editing ? nothing : frames.map((frame) => this.hint(frame))}
