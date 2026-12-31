@@ -4,6 +4,7 @@
 //   const canvas = await pictureOf(element, { scale: 2 })          // a canvas
 //   return { content: [await forge.picture(canvas)] }              // in a tool: the AI sees it
 //   await forge.ui.save({ name: 'chart.png', data: await (await toBlob(canvas)).arrayBuffer() })
+//   await forge.ui.save({ name: 'chart.svg', text: await svgOf(element) })
 //
 // The browser draws a copy of the page, with all that dresses it, inside an SVG image: its styles, its
 // pictures and the fonts in use go into it, since such an image loads nothing. What a script draws outside
@@ -31,6 +32,32 @@ export const toBlob = (canvas, type = 'image/png', quality = undefined) =>
 // how many dots a pixel gets, made smaller where the picture would be wider or higher than most; background is
 // what shows where the page has nothing, and nothing is see-through.
 export async function pictureOf(element, { box = null, scale = window.devicePixelRatio, most = 8192, background = null } = {}) {
+  const { root, inShadow, size, part } = measured(element, box)
+  const drawn = Math.min(scale, most / part.width, most / part.height)
+
+  // What a shadow root holds is made larger itself where the browser cannot scale all of it: it knows no size of a window.
+  const zoom = inShadow && drawn !== 1 && !(await shadowsScale()) ? drawn : 1
+  const image = await imageOf(root, inShadow, size, new Map(), zoom)
+  const canvas = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(part.width * drawn)), height: Math.max(1, Math.round(part.height * drawn)) })
+  const context = canvas.getContext('2d')
+  if (background) {
+    context.fillStyle = background
+    context.fillRect(0, 0, canvas.width, canvas.height)
+  }
+  context.scale(drawn / zoom, drawn / zoom)
+  context.drawImage(image, -part.x * zoom, -part.y * zoom, size.width * zoom, size.height * zoom)
+  return canvas
+}
+
+// svgOf is the same as the text of an SVG file, as large as it is on the page. The page stands in it as it is, as HTML in a
+// <foreignObject>: a browser draws that, and most drawing programs do not.
+export async function svgOf(element, { box = null } = {}) {
+  const { root, inShadow, size, part } = measured(element, box)
+  return (await svgFor(root, inShadow, size, new Map(), 1, part)).text
+}
+
+// measured is where an element stands in its page, or in the shadow root that it is in, and the part of it that is wanted.
+function measured(element, box) {
   const root = element.getRootNode()
   const inShadow = root instanceof ShadowRoot
   const top = inShadow ? root.host : document.documentElement
@@ -41,21 +68,7 @@ export async function pictureOf(element, { box = null, scale = window.devicePixe
   const size = { width: Math.max(1, Math.ceil(outer.width / by), Math.ceil(at.x + at.width)), height: Math.max(1, Math.ceil(outer.height / by), Math.ceil(at.y + at.height)) }
   const part = box ? { x: at.x + box.x, y: at.y + box.y, width: box.width, height: box.height } : at
   if (part.width < 1 || part.height < 1) throw new Error('There is nothing to see of it: it has no size')
-  const drawn = Math.min(scale, most / part.width, most / part.height)
-
-  // What a shadow root holds is made larger itself where the browser cannot scale all of it: it knows no size of a window.
-  const zoom = inShadow && drawn !== 1 && !(await shadowsScale()) ? drawn : 1
-  const files = new Map()
-  const image = await imageOf(root, inShadow, size, files, zoom)
-  const canvas = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(part.width * drawn)), height: Math.max(1, Math.round(part.height * drawn)) })
-  const context = canvas.getContext('2d')
-  if (background) {
-    context.fillStyle = background
-    context.fillRect(0, 0, canvas.width, canvas.height)
-  }
-  context.scale(drawn / zoom, drawn / zoom)
-  context.drawImage(image, -part.x * zoom, -part.y * zoom, size.width * zoom, size.height * zoom)
-  return canvas
+  return { root, inShadow, size, part }
 }
 
 // shadowsScale says that a picture which is drawn larger has the shadows of its page where they belong. WebKit leaves
@@ -77,18 +90,33 @@ const shadowsScale = () =>
   })())
 
 // imageOf is a page, or what a shadow root holds, as an SVG image of its size, times zoom.
-async function imageOf(root, inShadow, { width, height }, files, zoom) {
+async function imageOf(root, inShadow, size, files, zoom) {
+  const { text, css } = await svgFor(root, inShadow, size, files, zoom)
+  const image = new Image()
+  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(text)}`
+  await image.decode()
+  // Its fonts are read when it is first drawn, which does not wait for them.
+  if (/@font-face/.test(css)) {
+    Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d').drawImage(image, 0, 0)
+    await new Promise((resolve) => setTimeout(resolve, 60))
+  }
+  return image
+}
+
+// svgFor is the text of that image, and its CSS. part has it show no more than a box of it.
+async function svgFor(root, inShadow, { width, height }, files, zoom, part = null) {
   const css = await Promise.all([...sheetsOf(root), ...(inShadow ? fontsOf(document) : [])].map(({ text, base }) => packed(text, base, files)))
   const doc = document.implementation.createDocument(SVG, 'svg')
   const svg = doc.documentElement
-  svg.setAttribute('width', width * zoom)
-  svg.setAttribute('height', height * zoom)
+  svg.setAttribute('width', (part?.width ?? width) * zoom)
+  svg.setAttribute('height', (part?.height ?? height) * zoom)
+  if (part) svg.setAttribute('viewBox', `${part.x} ${part.y} ${part.width} ${part.height}`)
   // The page's own root is not this image's: what :root says goes by what it wears.
   for (const { name, value } of document.documentElement.attributes) if (/^(class|data-|lang|dir)/.test(name)) svg.setAttribute(name, value)
   const style = doc.createElementNS(SVG, 'style')
   style.textContent = css.join('\n')
   const page = doc.createElementNS(SVG, 'foreignObject')
-  for (const [name, value] of Object.entries({ x: 0, y: 0, width: '100%', height: '100%' })) page.setAttribute(name, value)
+  for (const [name, value] of Object.entries({ x: 0, y: 0, width: part ? width : '100%', height: part ? height : '100%' })) page.setAttribute(name, value)
   svg.append(style, page)
   let holder = page
   if (inShadow) {
@@ -105,15 +133,7 @@ async function imageOf(root, inShadow, { width, height }, files, zoom) {
   await Promise.all(tasks)
   // eslint-disable-next-line no-control-regex -- XML has no way to say these
   const text = new XMLSerializer().serializeToString(doc).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '')
-  const image = new Image()
-  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(text)}`
-  await image.decode()
-  // Its fonts are read when it is first drawn, which does not wait for them.
-  if (/@font-face/.test(style.textContent)) {
-    Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d').drawImage(image, 0, 0)
-    await new Promise((resolve) => setTimeout(resolve, 60))
-  }
-  return image
+  return { text, css: style.textContent }
 }
 
 // ---- its styles

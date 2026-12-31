@@ -77,7 +77,7 @@ These hold for every extension, built in or not:
 |---|---|---|
 | **GitHub** | The project's pull requests, issues and milestones as an app of its own: what waits for you, each conversation, the changes with your review on their lines, the checks with their logs, and a maintainer to work with ([more](#github)). In the app's own pages, a run's pull request, **File as an issue** on a finding and **From an issue** in a message | `gh`, which you are already signed in to, and `git`, to read the project's branches and push one. Every change asks first. When a run is finished, the bell offers to open its pull request |
 | **CI** | The project's GitHub Actions as an app of its own: which branches pass, why something failed and since when, the logs, the workflows, and a mechanic to work with ([more](#ci)). In the app's own pages, the checks of a run and of the main branch, and **From a failed check** in a message | `gh`. Run again, cancel, start, approve, delete and turn a workflow on or off ask first. The bell tells of your runs that failed and of those that wait for your approval |
-| **Design** | A design tool for the project's screens, by hand and with an AI: a canvas, layers, styles, tokens, components, a prototype and notes, over boards of plain HTML and CSS in `design/boards/` ([more](#design-and-its-boards)) | Nothing: it reads and writes the boards' files |
+| **Design** | A design tool for the project's screens, by hand and with an AI: a canvas, layers, styles, tokens, components, a design system, a prototype and notes, over boards of plain HTML and CSS in `design/` ([more](#design-and-its-boards)) | `git`, to read which commit the project is at, what changed since another one, and your name for your notes. `forge screens capture` takes the screens of your running app, and asks first |
 | **SVG Studio** | The project's icons, logos and illustrations on one wall, an editor for each, and three ways to make new ones: a tracer, a small model on your computer, and your AI ([more](#svg-studio-the-projects-drawings)). In the app's own pages, the drawings that a run changed, before and after, and **Attach a drawing** in a message | `git`, to read what a run changed. It reads and writes the project's `.svg` files, reads its pictures, and writes an app's icons (`.png`, `.ico`). The small model is a download of 2.5 GB that you start yourself |
 | **Architecture** | What the project is made of, as a map, flat or in 3D, that you can zoom from the whole down to a function and its code; what a branch or a run does to it, in words and on the map; how its code runs, step by step; what is worth mending ([more](#architecture-the-map-of-a-project)) | `git`, to read. It asks first before it fetches a branch that is not in the clone yet. What you and your AI write on the map is one file, `docs/architecture/map.json` |
 
@@ -139,7 +139,7 @@ not put it in, and says that it needs a newer one. Write the lowest that has wha
 | Version | From forge | What came with it |
 |---|---|---|
 | `1` | 0.50 | everything that is in no row below |
-| `2` | the one after 0.50 | `commit` in `ui.start_run`, the colour `--fd-chip`, the permission `projects` with `projects.list`, and up to 96 tools in place of 32, in an extension and in one of its chats |
+| `2` | the one after 0.50 | `commit` in `ui.start_run`, the colour `--fd-chip`, the permission `projects` with `projects.list`, a run's pictures (`runs.pictures`, `runs.picture`), stylesheets and token files among the kinds in `files.read`, `after` in `files.list`, up to 12 skills in place of 8, and up to 96 tools in place of 32, in an extension and in one of its chats |
 
 ### With TypeScript or React
 
@@ -752,8 +752,8 @@ fields:
   and may not start with `-`. Arguments go to the program as a list: there is no shell.
 - An action that reads runs at once (4 at a time, 30 seconds, 4 MB of output). One with
   `changes: true` goes through the confirm dialog with its exact line. `check` knows which verbs of
-  `git`, `gh` and `glab` change something, and refuses an action that uses one without saying so. It takes these for a
-  change too: an option whose name a field fills (`--{how}`, `-n{count}`: give it a value behind `=` or as the next
+  `git`, `gh` and `glab` change something, and that `forge screens capture` does, and refuses an action that uses one
+  without saying so. It takes these for a change too: an option whose name a field fills (`--{how}`, `-n{count}`: give it a value behind `=` or as the next
   argument), one of git's that writes a file or starts a program (`--output`, grep's `-O`), and `git -C` and `git -c`, but
   for settings that no program can stand in, such as `core.quotePath`.
 - What a program prints is a text. For a picture, or any other bytes, ask for base64:
@@ -781,6 +781,14 @@ out of it. A page can show those files as `~project/<folder>/<path>`, in a sandb
 `~project-dark/…` or `~project-light/…` the way a browser that prefers that colour scheme shows them. A listed
 file's `href` is that address, ready to load. One you make yourself takes each part of the path through
 `encodeURIComponent`: a name may hold a `#`, a `?` or a `%`.
+
+With `permissions.files` an extension opens the files of some kinds wherever the project keeps them: the folder is `.` then,
+`forge.files.list({ folder: '.', kinds: ['svg'] })`. Git says which files there are: one that it ignores is not listed. A listing has
+2,000 entries at most, and goes on where it ended with `after`, the last path of it. What your product is built from can be read
+and never written: the stylesheets (`css`, `scss`, `sass`, `less`) and the token files, which are one kind, `tokens`, and go by their
+names: `*.tokens`, `*.tokens.json`, `tokens.json`, `theme.json`, `*.resolver.json` and `tailwind.config.*`. No other `.json`, `.js` or `.ts`
+is among them, for those can hold a key. `files.read` gives their text, 2 MB at most; no frame loads them by an address, one that git
+ignores is refused, and so is a `tokens.json` that holds the tokens of a sign-in.
 
 **More than one at a time.** The same page may be open in two windows, a tool of yours may answer an AI on the
 background page, and a file may be changed by an agent or an editor. What you read is old by the time you write,
@@ -898,7 +906,13 @@ extension sends is a wish: look it up, show it, and change nothing because of it
 A page shown in a colour scheme also tells the page around it where it is, with a window message:
 `{forge: 'page', path, title}` when a page shows, `{forge: 'away', href}` for a link out of the folders,
 which is not followed, `{forge: 'press'}` for a press on nothing, and `{forge: 'escape'}`. Send it
-`{forge: 'links'}` and it shows for a moment where its links are. Take a message only from your frame
+`{forge: 'links'}` and it shows for a moment where its links are. Send it `{forge: 'wear', words: [{name, value}]}` and its
+root wears those words, a class or an attribute `data-…`, as a theme needs that a script of the product sets; from the first
+picture on it does so when the frame's `name` is `wears ` and that list as JSON. Send it `{forge: 'moves'}` and it follows no
+link by itself that says in `data-motion…` how the next page comes (with `all: true` none at all), but tells you:
+`{forge: 'go', path, way, time, ease, opens, box, boxes, from}`, or `{forge: 'go', back: true}`. You show the next page in a frame of
+your own then, and may send that one `{forge: 'from', boxes, time, ease}`, for what is alike on both to go from its old place to the
+new, and `{forge: 'scroll', x, y}`. Take a message only from your frame
 (`event.source === frame.contentWindow`), and trust what it says as little as the page itself.
 
 **Secrets.** A secret (a token for a listed host, say) is typed into a box the app owns, kept in a file
@@ -1178,6 +1192,8 @@ one lacks some of what a browser of today has. The WebKit of macOS 15 does not k
 | `text-decoration` with more than one word, as `underline dotted` | `text-decoration-line`, `-style` and `-color`, each for itself |
 | `scrollbar-color`, and `scrollbar-width: none` beside a mouse | `color-scheme: dark` on what is dark in a light theme too, and `.fd-no-scrollbar` on what has no bar |
 | `document.caretPositionFromPoint()` | `document.caretRangeFromPoint()`, which sees nothing in a shadow root |
+| `canvas.toBlob()` and `toDataURL()` of a WebP, which make a PNG | look at the `type` that came, and take JPEG |
+| the things in a `<button>` that is a grid or a column stretching to its width | `align-items: stretch` |
 
 None of them says that it failed: the box stays one line high, the line is not there. So look at your page once in the
 window of an older system, or ask with `CSS.supports()`.
@@ -1281,143 +1297,496 @@ on.
 
 ## Design and its boards
 
-**Design** is where you draw screens, by hand and with an AI on the same canvas. Its document is a board:
-a folder of the project, `design/boards/<board>/`, that git keeps like any other. A frame on the canvas is a
-page of plain HTML and CSS, so what you draw is what a run can build from, and nothing is exported. **New design
-board** in Ctrl K begins one from anywhere in the app.
+**Design** is where you draw the screens of your product, by hand and with an AI on the same canvas. What you draw is
+plain HTML and CSS in a folder of your project. So git keeps it, an AI can read it, and a run can build from it:
+nothing has to be exported.
+
+| You want to | Read |
+|---|---|
+| go on from the app that you have | [Your app as a board](#your-app-as-a-board) |
+| draw something new | [A board](#a-board), then [Drawing](#drawing) |
+| build a thing once and use it everywhere | [Components](#components), [the tokens of a board](#the-tokens-of-a-board), [one design system for every board](#one-design-system-for-every-board) |
+| find what is wrong with a design | [The check](#the-check) |
+| have an AI draw | [With an AI](#with-an-ai) |
+| go back, compare, or leave a word | [Versions and notes](#versions-and-notes) |
+| click through it | [Play](#play) |
+| take it out as code, pictures or a PDF | [Code, pictures and paper](#code-pictures-and-paper) |
+| have it built | [From a board to a run](#from-a-board-to-a-run) |
+| check boards in CI | [In a terminal and in CI](#in-a-terminal-and-in-ci) |
+
+### Your app as a board
+
+**Bring in your app** makes frames of the screens of an app that runs. It stands on the first page of Design, in the
+menu of a board, in Ctrl K, and among what a new board can begin with.
+
+1. Say where the app runs, `localhost:3000` for example, or have forge start it by the command in `package.json`: in a
+   copy of the project, or in the project's own folder where it needs what git ignores, such as `.env.local`. Choose
+   the widths, the light, the dark or both, and which screens. Name none, and forge follows the links. If the app asks
+   to sign in, a browser window opens for you, and that sign-in stays on this computer.
+2. The app shows you the command, `forge screens capture …`, and runs it once you say yes. The screens show as they
+   come.
+3. Tick those that you want. Names, email addresses, amounts and people's pictures were replaced by made-up ones of
+   the same shape, unless you turned that off. Design says what was made up, and names each word that may be a name
+   and stayed.
+4. The board opens, with a row for each part of the app and the widths of a screen beside each other.
+
+What comes is plain HTML and CSS under the names that it has in your code:
+
+- **One page for all widths** of a screen, from the conditions in the app's own rules. Where the app builds a screen
+  another way on a phone, that is a page of its own, and Design says so.
+- **Your variables become tokens** of the board, or of the design system if you turn that on. The other tokens that
+  your project's files say come along, with their descriptions.
+- **Rules that several screens share** stand once, in `shared.css`.
+- **Links** between screens that came lead from frame to frame. Any other leads nowhere and keeps its address in
+  `data-href`.
+- **A page of more than about 1 MB of HTML** is left out, and named.
+
+From then on the board and the app stay in touch:
+
+- **These come back often** lists what stands many times and is built alike, with a picture and a name that you can
+  change. What you tick becomes [components](#components), in one step.
+- **Its code**, in the pane of a frame, has the address it came from and the files that make it, as far as a
+  development build of the app tells them. Add those that are missing. **Compare with the app** lays the picture of
+  the app over the frame.
+- **The code moved on**: a small mark beside a frame's name says that one of those files has changed since. Design
+  asks git when a board opens, when you name other files and when you come back to it.
+- **Bring in again** takes the same screens once more and puts what changed in the app where it belongs on the board
+  by now, also into a token or a component. What you changed stays. Where both changed the same thing, you see the two
+  and choose. All of it is one step to take back.
+
+What was taken lies in `design/captures/`, which git leaves out, until the board is there. Then it goes to the app's
+trash, unless you keep it. [`forge screens capture`](commands.md#forge-screens-capture) does the first part from a
+terminal.
+
+### A board
+
+**New design board** in Ctrl K begins one from anywhere in the app: with an empty frame, or with screens of a common
+kind (an app with a sidebar, a day at a glance, settings, sign in and sign up, a landing page, a checkout, a phone app
+with tabs, one screen empty, loading and gone wrong). They wear the board's colours and type. **Add frames from a
+starting point** puts them on a board that is there. The **Tea shop** is a sample: a finished board to look around in.
+
+A board is a folder, `design/boards/<board>/`, and each frame on the canvas is a page in it:
 
 | File | What it holds |
 |---|---|
-| `board.json` | the board's name, what it designs, and where each frame stands |
+| `board.json` | the board's name, what it designs, where each frame stands, and its pages and sections |
 | `frames/*.html` | a page for each screen, or for each state of one |
 | `components/*.html`, `components.css` | what comes back on several pages, and what dresses it and its variants |
+| `components.json` | what each component is for, how the things that its copies can set are called, and the code it stands for |
 | `tokens.css` | the colours, type, spacing and corners that every page shares |
 | `assets/` | pictures and fonts |
 | `comments.json` | the notes pinned on the frames |
+| `versions/*.json` | the versions that somebody saved under a name |
+| `shared.css`, `styles/*.css`, `imported/` | on a board of an app: what its screens share, what one says itself, and how each was when it came |
 
-**On the canvas** you pick, move, resize, draw, group and link things, and edit words where they stand. Things
-in a row or a column move within it, with a line that shows where; what stands free lines up with what is
-near. A hand edit changes the few characters of HTML or CSS it is about and leaves the rest of the file as it
-was. Every step can be taken back, also after a restart of the app.
+What all boards of the project share is in `design/system/`, the same kinds of files (see
+[below](#one-design-system-for-every-board)).
 
-`?` lists the keys: they are the ones design tools share. V, T, R and F are the tools, Space pans, Ctrl D duplicates and
-again goes on the same way, 4 and 5 make an opacity of 45 %, Shift H and Shift V flip. A text that is picked takes Ctrl B,
-Ctrl I and Ctrl U, and Ctrl Shift > and < bring its type to the board's next size. N goes to the next frame. Ctrl F finds
-a layer on any frame, and Shift I something to put in: Enter takes the first.
-
-- **Layers and the inspector**: a page's elements as a tree, and each one's place, size, layout, type, fill,
-  border, each side of it on its own, and shadow. Any value can take a token. Words you look for in the layers can be
-  replaced on every frame at once.
-- **Laying out**: put things where you like, and press Shift A on the frame, a box or several of them. What stands side by
-  side becomes a row and even rows a grid, nested as they stand, and nothing moves: the gaps and the room around them stay,
-  as tokens where one fits. A card takes in the picture and the words that lie on it. What is in the middle of a page, or at
-  its foot, is so at any size.
-- **Boxes**: a box (R) that you draw around things takes them in where they stand. What stands free and is dragged onto a box
-  goes into it, with Alt a copy of it does, and with Ctrl it stays on the page.
-- **What stands free** holds on to the left and the top of its box. **Right**, **Left & right** or **Centre** in the pane, and
-  the like for the way down, has it hold on to that where the box is wider or higher: dashed lines show it, and moving or
-  sizing the thing keeps it.
-- **Turning**: pull just outside a corner of what you picked, one thing or several. It goes by whole degrees, with Shift by
-  fifteen and with Ctrl by tenths. What is turned keeps its own width and height, and its handles lean with it: a side
-  goes the way the thing lies, and the one across stays where it is.
-- **Other sizes**: a press adds the same page as a phone, a tablet or a desktop shows it. What has no room there gives way at
-  once, at that width alone: a row goes one under another, links stand closer or go on in the next line, a grid has fewer
-  columns, tabs and tables scroll, what says a width takes the room there is, wide edges get narrow, long words go on in the
-  next line, and on a phone large type gets smaller. The rows of a list stay rows, a calendar keeps its seven columns, and a
-  header keeps its name and its buttons in one line. Things that are alike do so alike, and a component does so in the
-  component, for every page that has it: it says so then. A page on which you only placed things is laid out in rows and
-  columns first, as Shift A does it, and nothing on it moves. The first frame of a page is for every size, and a change on another one holds up to its width
-  alone, "Up to 768 px", unless you choose **Every size** in the pane. **Only here** lists what is said for that width, and
-  a press takes it back. Words, and what is new, are on all of them. What you make too wide there later, the check names,
-  and a press puts it right.
-- **Some words of a text**: choose them while you write, and a bar over them makes them bold, italic, underlined or struck
-  out, gives them a colour, and has them lead to a frame or an address. Ctrl K asks where to, Tab goes to the bar, and
-  Ctrl Z takes a step back while you go on writing.
-- **Fills, shadows and blurs**: each is a row, the first in front, with an editor beside the pane: a gradient with its
-  colours on a bar, a picture of the board, the project or your computer that covers the box or repeats as tiles, a
-  shadow, a blur. What stands in a shorthand such as `background` is changed in its place, and what the editor cannot
-  read stays as it was written.
-- **Colours in it**: for a frame, a box with things in it or several things the pane lists every colour they have, as tokens
-  and written out. Change one, and it changes wherever those things say it, and nowhere else. The number beside it picks them.
-- **Handles for the insides**: point at the box you picked and pull the line in its padding, the one in a gap, or the
-  dot in a corner. They catch on the board's tokens. Alt takes the side across along, or one corner alone; Ctrl goes free.
-- **Several at once**: pull the box around what you picked, elements or frames. Things in a row keep their gaps, and what
-  stands free keeps its part of the box. Ctrl and an arrow size what is picked by a pixel, with Shift by ten. A pull with
-  Alt leaves a copy, which lines up with its original.
-- **Sizes**: with F in hand the right pane has the sizes of phones, tablets and desktops, a slide, posts and paper, to
-  press. A slide, a post and a sheet of paper keep their height, and the check says what does not fit.
-- **Locks**: a locked element (Ctrl Shift L, or its lock in the layers) stays where it is: the pointer goes past
-  it, and an AI's tools leave it alone until you unlock it.
-- **Columns**: Shift G lays the frame you are at out on columns, as its width usually has them. Set how many, their gap,
-  the margin and their width in the pane. What you move, size or draw lines up with their edges; Shift G hides them.
-- **Two at once**: the middle button on a board, Ctrl with the left one, or **Open in a new tab** in its menu gives it a tab
-  of its own, which begins where you were on it. Drag the tab to a side and two boards stand beside one another. The chat,
-  and an AI that asks what is open, go by the one where you pressed something last. A board whose folder goes can be put
-  back there.
-- **Rulers and guides**: Shift R shows the rulers. Drag a guide out of one, and what you move or draw on that
-  frame lines up with it.
-- **Tokens**: a token you change shows on every frame that uses it. A new board can begin with the colours and the type
-  of another.
-- **Components**: the copies of a component follow it, in how it looks, also under the pointer, and in what it holds.
-  They keep the words, icons, pictures and links that are their own, and what you styled on one copy alone. Ctrl Alt A
-  picks everything built like what you have picked, such as the rows of a list, and Ctrl Alt K makes them all copies of
-  one component. A component's own frame is a look at it: as large as the component, with which it grows, and whose size its
-  edges set. To name it there names the component, and Delete puts the frame away; the component stays under Assets.
-- **Another in its place**: the name in the pane, "A copy of button" or "Icon truck", opens the others. What you point at
-  shows on the board, and a press takes it. A copy that becomes one of another component keeps its place, its words, its
-  pictures, its links, and the variant it was where the other has such a one. A double press on an icon, or Enter, asks for
-  another too. Ctrl Shift R puts there what you copied: it stands among the same neighbours, or free and held by the same side.
-- **Variants**: a quiet button, a small one. With a copy picked, the pane has a list for each property of its component.
-  **Make a variant of how it looks** turns what you styled on that copy into a variant, for others to be too. The
-  component shows all of its variants as pictures: press one to change it, or a second with Shift to say what the two
-  look like together. A variant is a rule of `components.css`, `.button[data-kind="quiet"]`, and a copy that is one says
-  `data-kind="quiet"`: that is what a run builds from.
-- **Assets**: the board's pictures and fonts, those the project keeps elsewhere, such as its logo, its icons and its
-  photos, and 2,199 line icons, to press or to drag in. What the project has is copied to the board when you use it, and
-  an icon in the colour of the text has it on the page too. Drop a picture or a font file on the board, and every page
-  can use it, also with no network. **Open in SVG Studio** leads from a drawing to the place where it is drawn.
-- **Play**: the frames as a prototype. Links and forms lead from frame to frame, each in its own size or all
-  in one you pick, in the light and the dark. A press beside a link shows where the links are.
-- **Notes**: pinned on a spot, answered by you or your AI, and marked done.
-- **Check**: words that are hard to read, run together or lie under something else, what sticks out or is squeezed by its
-  row, small targets, fields with no label, dead links, a typeface that nobody has, a copy that asks for a variant there is
-  not, and what a merge left to settle. What lies over a page for a reason, as a dialog, a menu or a bar along an edge does,
-  is left alone.
-- **Pictures**: any frame or element as a PNG, to save or to attach to a message.
+- **Pages and sections**: a board with much on it can have several pages, over the layers, each with frames of its
+  own. A section (Shift S, or around what is picked) has a name and takes the frames that stand in it along when it is
+  moved. A board with a hundred frames stays quick: what is far away or small is a picture of itself until you come
+  near.
+- **Two at once**: the middle button on a board, Ctrl with the left one, or **Open in a new tab** in its menu gives it
+  a tab of its own. Drag the tab to a side, and two boards stand beside one another. The chat, and an AI that asks
+  what is open, go by the one where you pressed something last.
 - **Room**: Ctrl \ puts the side panes away and brings them back. In a narrow panel, as with the chat open on a
-  laptop, they give way by themselves, the left one first, and lie over the canvas when you ask for them.
-- **Branches**: check out a branch that does not have the open board, and Design closes it. It opens again by itself
-  once the board is back, or you put it back into the branch you are on.
+  laptop, they give way by themselves and lie over the canvas when you ask for them.
+- **Branches**: check out a branch that does not have the open board, and Design closes it. It opens again once the
+  board is back, or you put it back into the branch you are on.
 
-**With an AI.** The Designer, in the chat beside the canvas, has 25 tools: it reads the board and what you have
-picked, draws and changes frames, looks at them as pictures, checks them and answers your notes. Each of its
-changes shows on your canvas as it happens, with its name, as one step you can take back. What it changes on the frame of
-a phone holds there alone, too, and it is told so. The view goes along
-to what is out of sight, but not while you have a hand on the canvas; **Follow what an AI does**, beside the
-zoom, turns that off. While you look at all boards, one that it makes opens before you. Ask it where something is,
-and the canvas goes there. A picture or a font of the project it names by its path, and gets it on the board. Any AI you run
-in a terminal can have the same tools (see [Tools for your AI](#tools-for-your-ai)), and the `forge-design-board` skill,
-which comes [with the extension](#a-skill-for-your-agents), tells it how to work with them, or on the files when the app
-is closed.
+### Drawing
 
-**In the app's own pages.** **Start a run** on a board fills Start a run with its frames, what leads where, its
-tokens and its open notes. A run starts from your last commit: while the board is not in it, Start a run says so and
-types the line that commits it. The page of a run whose goal names a board shows the frames it builds, and **Open in
-Design** leads to them. **Attach from** in a message takes a frame, or a whole board, with its picture.
+Pick, move, size, draw, group and link things on the canvas, and edit words where they stand. A thing in a row or a
+column moves within it, with a line that shows where. One that you placed freely lines up with what is near. A hand
+edit changes the few characters of HTML or CSS it is about and leaves the rest of the file as it was, and every step
+can be taken back, also after a restart of the app.
 
-**From a terminal**, with no app open:
+`?` lists the keys, which are those that design tools share: V, T, R and F are the tools, Space pans, Ctrl D
+duplicates and again goes on the same way, 4 and 5 make an opacity of 45 %. Ctrl F finds a layer or words on any
+frame, and replaces the words on all of them at once. Shift I finds something to put in, and N goes to the next frame.
+
+**Laying out**
+
+- **Shift A** turns what you put where you liked into rows, columns and grids, nested as they stand. Nothing moves by
+  it: the gaps and the room around things stay, as tokens where one fits. What is in the middle of a page, or at its
+  foot, is so at any size then.
+- **Boxes**: a box (R) that you draw around things takes them in. What you drag onto a box goes into it, with Alt a
+  copy of it does, and with Ctrl it stays on the page.
+- **What stands free** is held by the left and the top of its box. **Right**, **Left & right** or **Centre** in the
+  pane, and the like for the way down, hold it there where the box is wider or higher. Dashed lines show it.
+- **Grids**: **Edit its lines and cells** shows a grid on the canvas. Pull a line, press a column or a row to say what
+  it is, and drag over cells to put there what is picked, or to name an area. **As many as fit** makes as many columns
+  as there is room for.
+- **Handles for the insides**: point at the box you picked and pull the line in its padding, the one in a gap, or the
+  dot in a corner. They catch on the board's tokens. Alt takes the side across along, or one corner alone; Ctrl goes
+  free.
+- **Several at once**: pull the box around what you picked, elements or frames. Things in a row keep their gaps, and
+  what stands free keeps its part of the box. Ctrl and an arrow size by a pixel, with Shift by ten.
+- **Turning**: pull just outside a corner. It goes by whole degrees, with Shift by fifteen and with Ctrl by tenths.
+- **Columns, rulers and guides**: Shift G lays the frame out on columns, whose number, gap, margin and width are in
+  the pane. Shift R shows the rulers; drag a guide out of one. What you move, size or draw lines up with all of them.
+- **Locks**: a locked element (Ctrl Shift L, or its lock in the layers) stays where it is. The pointer goes past it,
+  and an AI's tools leave it alone.
+
+**Other sizes.** With F in hand the right pane has the sizes of phones, tablets and desktops, a slide, posts and
+paper. On a page that is there, a press adds the same page as a phone, a tablet or a desktop shows it:
+
+- What has no room there gives way at once, at that width alone: a row goes one under another, a grid has fewer
+  columns, tabs and tables scroll, wide edges get narrow, and on a phone large type gets smaller. Things that are
+  alike do so alike, and a component does so in the component, for every page that has it.
+- The first frame of a page is for every size. A change on another one holds up to its width alone, "Up to 768 px",
+  unless you choose **Every size** in the pane. Where the page has widths of its own, it goes by those: "Under 640
+  px", "640 to 1023 px". Words, and what is new, are on all of them.
+- **Only here** lists what is said for that width, and a press takes it back.
+
+**How things look**
+
+- **The inspector** has the place, size, layout, type, fill, border and shadow of what is picked, and any value can
+  take a [token](#the-tokens-of-a-board). **Colours in it** lists every colour of a frame or a box with all that is in
+  it: change one, and it changes wherever those things say it, and nowhere else.
+- **Fills, shadows and blurs** are rows, the first in front, each with an editor beside the pane: a gradient with its
+  colours on a bar, a picture that covers the box or repeats as tiles, a shadow, a blur.
+- **Finer looks**: the shape that a box keeps, staying in view while one scrolls, how lines of text break and after
+  how many it is cut off, the part of a picture that shows, blending, filters, shapes to cut to, edges that fade.
+  **How it changes** has a state, such as the one under the pointer, come softly.
+- **States**: style a thing as it is under the pointer, with the focus, pressed or off. **Before it** and **After
+  it**, in the same list, are the two parts that CSS can draw with an element, `::before` and `::after`.
+- **Some words of a text**: choose them while you write, and a bar over them makes them bold, italic, underlined or
+  struck out, gives them a colour, and has them lead to a frame or an address.
+- **Classes**: the pane lists the classes of what you picked. The dot of one takes it off for a look, and the cross
+  takes it away. A press on its name offers those of its kind, `p-4` beside `p-6`, and the arrow keys try one on the
+  canvas before you take it.
+- **Pages made with Tailwind**, or with other utility classes: a value that you change in the pane swaps the class for
+  the one that says it, `p-6` for `p-4`, also `md:p-6` on the wide frame. Where no class says it, it is written on the
+  element.
+- **The CSS that you have** is read as a browser reads it: cascade layers, container queries, rules within rules,
+  `@scope`, `@supports` and `!important`. A change goes where it shows. The **Code** tab names the layer, the
+  container and the width of each rule, and says which line no browser takes and which word was meant:
+  `font-siz: 12px`, `font-size`, a press away.
+
+**What to put in**
+
+- **Assets** has the board's pictures and fonts, those the project keeps elsewhere, such as its logo and its icons,
+  and 2,199 line icons, to press or to drag in. What the project has is copied to the board when you use it. Drop a
+  picture or a font file on the board, and every page can use it. **Open in SVG Studio** leads from a drawing to the
+  place where it is drawn.
+- **Parts**, there too, are buttons, fields, cards, lists and more, in the board's own tokens. The first button you
+  put in becomes the component `button`, with a quiet variant, and the next ones are copies of it. The right button's
+  menu puts in a loose one.
+- **Paste** takes a piece of a web page with its look, SVG, and CSS, also what Figma copies as SVG or CSS. Pictures
+  from the web stay behind, for a board loads nothing from there.
+
+### Components
+
+Ctrl Alt K makes a component of what you picked. Its copies follow it, in how it looks and in what it holds, and keep
+the words, icons, pictures and links that are their own. That holds also when the component is built another way:
+words find their place in a new box, and a list keeps its rows. What has no place any more is told by name.
+
+- **To make one**: Ctrl Alt A picks everything built like what you have picked, such as the rows of a list, and Ctrl
+  Alt K makes them all copies of one component. **New component** under Assets begins one from an empty box. A
+  component's own frame is a look at it: Delete puts the frame away, and the component stays under Assets.
+- **What a copy says**: with one picked, the pane is a form of what can be set of it: its texts, icons, pictures,
+  variants and what is on or off. **Its own** lists what it says otherwise than its component. Reset one thing, or
+  **Change the component to match**, and all copies follow. **Detach** cuts it off: it looks as it did, and nothing
+  that the component says later reaches it.
+- **Variants**: a quiet button, a small one. **Make a variant of how it looks** turns what you styled on a copy into a
+  variant, for others to be too. The component shows all of its variants as pictures: press one to change it, or a
+  second with Shift to say what the two look like together. A variant is a rule of `components.css`,
+  `.button[data-kind="quiet"]`, and a copy that is one says `data-kind="quiet"`.
+- **Slots**: pick something in a component and say **Let copies fill this in**. A copy then holds there what you drag,
+  draw or put into it, other components too, and keeps it through every change. In the HTML it is
+  `data-slot="content"`.
+- **Another in its place**: the name in the pane, "A copy of button" or "Icon truck", opens the others. What you point
+  at shows on the board, and a press takes it. A copy keeps its place, its words, its pictures and its links. Ctrl
+  Shift R puts there what you copied.
+- **What it is for**: its page takes a line about it, when to use it and when not, whether it is a draft, ready or
+  outdated and what to use instead, names for what its copies can set, and the file, the export and the import of the
+  code it stands for. Your AI reads all of that before it puts one in, and [copied code](#code-pictures-and-paper) and
+  [runs](#from-a-board-to-a-run) use the import.
+
+### The tokens of a board
+
+A token is a colour, a type size, a space or a corner with a name. Change it, and every frame that uses it follows. In
+the file it is a custom property of CSS:
+
+```css
+:root {
+  --accent: #2f5fd0; /* What can be pressed */
+  --brand: #2f5fd0; /* @deprecated use --accent */
+  --space-4: 16px;
+  --type-title: 650 28px/1.2 var(--font-sans);
+  --type-title-tracking: -0.01em;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --accent: #8fb0ff;
+  }
+}
+:root[data-density="compact"] {
+  --space-4: 10px;
+}
+```
+
+- **Where it is used**: the number beside a token says how often. A press on it lists where, and leads there.
+- **What it is for** is said beside it, as is that it is outdated and what to use instead: in the file, the comment
+  behind it on its line, with `@deprecated`. **Another one can take its place** everywhere, in one step.
+- **Text styles** are a whole way of setting text as one token: size, weight, lines, typeface, spacing and capitals.
+  Pick a text and press **+** beside **Text style** to make one of how it is set, or choose one from the list. To let
+  go of it leaves the text as it looks.
+- **Another value in the dark** stands under `prefers-color-scheme`, a class such as `.dark`, an attribute such as
+  `data-theme="dark"`, or in a `light-dark()`: Design goes on in the way that the sheet has.
+- **Modes** are other values for a density, a theme or a brand. The switches over the tokens show the whole canvas in
+  one, and what you set then is of that mode. **What it shows** in a frame's pane has that frame show one by itself:
+  the same page beside itself, compact and in the dark. In the file a mode is a rule for the root with
+  `data-<group>="<name>"` or a class such as `.theme-ocean`. Play has the page's root wear it; in your product a
+  script of yours does.
+- **Names** that begin alike stand together. Drag one, or press Alt with an arrow on it, to put it elsewhere: the
+  lines of the file have that order.
+
+The sheet may be the one that your product has. Design reads `:root`, `:host`, `html`, `:where(:root)` and Tailwind's
+`@theme`, in several rules, layers and imported files, and what wins in a browser is the value. It changes a value
+where it stands, in the form it has there, also the bare numbers that a style puts into `hsl(var(--accent))`.
+
+**The look that your product has.** Design finds by itself which files of the project say it: stylesheets, Sass, Less,
+an `@theme` or a config of Tailwind, token files, a `DESIGN.md`. **Begin with this project's look**, in the forms of a
+new board and of a design system, names the files and is on where there are some. The board then has the product's
+colours, sizes and typefaces, with the font files that the project has. It is the first step on the board: undone, the
+board has the set that every new one has.
+
+**Bring in tokens**, in the menu over them, opens with those files, each to be read or not. Or paste some, choose a
+file or let one go on the pane: CSS variables, a theme or a config of Tailwind (read as it is written, never run),
+design tokens in the [format of the W3C's group](https://www.designtokens.org/tr/2025.10/format/) (2025.10, with its
+resolver; what Tokens Studio writes, too), variables of Sass or Less, or a
+[DESIGN.md](https://github.com/google-labs-code/design.md). You see first what is new, what changes and what clashes,
+and leave out what you do not want.
+
+**Look again**, over the tokens, compares them with what those files say now, and takes what is new, changed or gone
+in one step. What you changed on the board, too, is a clash and stays as it is unless you tick it. Design only reads
+the project's files. What it cannot take, it names: a theme in `.ts` or `.js` other than Tailwind's config, for such
+files may hold keys, and what only Sass can count, such as `map-get`. Your AI can read those, and give the board what
+they say.
+
+**Copy or save as** gives the tokens as CSS, as design tokens in one file or in one for each mode, for Figma's import
+of variables, as a Tailwind theme or config, or as a DESIGN.md with the components and what is said of them. A
+DESIGN.md that you have is brought up to date: its values change, and no word of its text.
+
+### One design system for every board
+
+A project can have one design system, in `design/system/`: its tokens, its components with what dresses them, and
+their pictures and typefaces. A board that uses it says `"system": true` in its `board.json`, and its pages link the
+system's sheets before the board's own:
+
+```html
+<link rel="stylesheet" href="../../../system/tokens.css" />
+<link rel="stylesheet" href="../../../system/components.css" />
+<link rel="stylesheet" href="../tokens.css" />
+<link rel="stylesheet" href="../components.css" />
+```
+
+So the look comes from there. What a board says otherwise in its own `tokens.css` or `components.css` holds on that
+board alone, and a component of the board goes before one of the system by the same name.
+
+- **To begin one**: **Start a design system** on the page of all boards begins with the project's own look, or with
+  the tokens of a new board. **Make its look the design system**, in a board's menu and in its pane, takes that
+  board's tokens and components, with the pictures and typefaces that they name.
+- **To use it**: a new board does where the project has one, unless you turn that off in the form. On a board that is
+  there, **Use the design system** links it. Tokens that say the same in both come from the system then, and those
+  that differ stay the board's own: you are told how many.
+- **To change it**: change a token or edit a component on any board, and every board that uses the system follows. The
+  change is one step of the board where you made it, and is taken back there. **Another value on this board**, in a
+  token's menu, says it anew here alone.
+- **Components go either way**, from their menu under Assets or on the canvas. **Move to the design system** takes one
+  there, with those that it is made of, its rules, and the tokens and pictures that only the board had. **Make it this
+  board's own** gives the board one that looks the same and follows the system no more. One of an app that you brought
+  in says all of its look itself there: the app's utility classes and resets stay behind on its board.
+
+**Its page** shows all that it has, to look at and to tend. Press its card among the boards, **Open it** in the pane
+of a board that uses it, or **The design system** in the menu of the boards and in Ctrl K. Shift B opens such a page
+for any board. A list at the side leads to each kind of token, each component and Health, and a field above it finds
+anything.
+
+- *Tokens* are drawn as what they are for: colours in every mode side by side with what they stand on and how well
+  that can be read, text styles as a line of your own words, spaces and corners at their true size. A press opens one.
+- *A component* is a copy to try, with a small form of all that can be set of it, its variants in each state, when to
+  use it and when not, and its code to copy. Below is where its copies are on every board, and which of them look
+  otherwise. What you try changes nothing. **Put on the board** gives the board that you came from a copy.
+- *Health* is what [the check](#the-check) says of the system over all boards that use it, with the same mends.
+- What you change on the page is a step like any other, on another board as well, and Ctrl Z there takes it back.
+- **Save as a page** makes one HTML file of the whole, in the light and in the dark, for somebody who has no forge. It
+  loads nothing and runs no script.
+
+The system opens on the canvas, too, from the menu of its card or of its page, and shows its components until you give
+it frames of its own. It cannot be deleted or copied in the app, for boards link it. Where `design/system` is not
+there, as on another branch, a board that uses it says so and shows what it has itself.
+
+### The check
+
+The check looks at each frame in the light and in the dark, at a component as each of its variants, and at what has a
+rule for it under the pointer, with the focus, pressed or off. A finding says which, and a press on it shows that. It
+names:
+
+- **What is hard to read or to use**: too little contrast, words that run together or lie under something else, what
+  sticks out or is squeezed, small targets, a typeface that nobody has. What lies over a page for a reason, as a
+  dialog or a bar along an edge does, is left alone.
+- **What somebody who hears the page or goes by the keys would miss**: buttons, fields, pictures and dialogs without a
+  name, headings out of order, an id that two things have, a focus that does not show, a table without headers.
+- **What is broken**: dead links, a copy that asks for a variant there is not, CSS that no browser takes, and what a
+  merge left to settle.
+
+Where a mend is safe a press does it, and **Mend all of these** does all of them as one step. When a change on one
+frame makes trouble on another that shows the same page, as on the phone's, the finding names that change.
+
+**Design system**, below the check, says in plain words how much of the board says a token, and what does not: values
+written out though a token says them (`#fff`, `white` and `rgb(255 255 255)` are one colour), sizes off the scale,
+tokens that nobody tells apart, nobody uses or that are outdated, things drawn again and again that are no component,
+and copies that differ much from theirs. **Our system only** holds the board to it: every colour, size and typeface
+that no token says is named then, and every part drawn by hand that a component does, to you and to your AI. It is on
+from the start on a board that uses the project's design system. The switch is yours alone, and nothing of it is in
+the board's files. A mend that would change the design system, and so every other board, is never among **Mend all**:
+press it by itself.
+
+### With an AI
+
+The Designer, in the chat beside the canvas, has 25 tools, and can do on a board what you can. Each of its changes
+shows on your canvas as it happens, with its name, as one step you can take back. The view goes along to what is out
+of sight, but not while you have a hand on the canvas; **Follow what an AI does**, beside the zoom, turns that off.
+What you locked it cannot touch. What would take back a step of yours, or delete a board of yours, it asks you about
+first.
+
+- **It knows the board.** Each message brings the open board in brief: its frames and where they lead, its components
+  with what they are for, its tokens, and what you have picked. What you changed by hand since, it is told before it
+  goes on.
+- **It knows your project.** Ask it to **set up the design system from this project's code**: it finds the colours,
+  type, corners and dark values in your files, the typefaces and the logo, and reads your components for their props
+  and what they are for. It says what it took, and asks only where two things clash.
+- **It brings your app in**, with your word for the exact command, and puts the frames in order: names, tokens,
+  components, and which files made each. Where the app cannot run it draws from the code, and says so.
+- **Mark what you mean.** With **Ask about this** in the tool bar, or Q, press a thing on the canvas, or draw a rough
+  line around some, and write what you want of it. Several marks go together, each with its number on a picture, or
+  one by one. Shift Q asks about the one thing that is picked.
+- **Try before you change.** Ask it to show you first: it draws how it would be, and writes nothing.
+- **Several ideas.** Ask for three directions: they differ in how the screen works, not in its colours, and stand side
+  by side with a line on what each bets on.
+- **It holds things against each other**: a frame beside how it was a step ago, beside another one, beside a picture
+  in the project, or beside the app as it runs.
+- **It reviews.** Ask what it thinks, whether everybody can use this, or what the words should say. Where you only
+  asked, it changes nothing.
+
+Any AI that you run in a terminal can have the same tools (see [Tools for your AI](#tools-for-your-ai)). The
+`forge-design-board` skill, which comes [with the extension](#a-skill-for-your-agents), tells it how to work with them, or on
+the files when the app is closed.
+
+### Versions and notes
+
+- **Versions**: **Save a version**, over the list of what was done, gives the board as it is a name. Look at one later
+  on the canvas, hold it against today's, side by side or one over the other, read what changed in words, and bring
+  back all of it or one frame. **Compare these two** does the same for two frames that you picked.
+- **Notes** are pinned on a spot (C), answered by you or your AI, and marked done. A note is signed with the name that
+  git has for you in the project, so that others see whose it is.
+
+### Play
+
+**Play** (Shift P) shows the frames as a prototype. Links and forms lead from frame to frame, each in its own size or
+all in one you pick, in the light and the dark. A press beside a link shows where the links are.
+
+With a link picked, **Leads to** says how the next frame comes: at once, fading in, sliding in, or with what is alike
+on both going from one place to the other. It says how long that takes, and whether the frame opens over this one, as
+a dialog, a sheet or a menu, until Escape or a press beside it. The page says it in attributes (`data-motion`,
+`data-motion-opens`), for a run to build. To somebody who asks for less motion, Play shows none.
+
+### Code, pictures and paper
+
+**Copy as**, in the menu of a frame or of what is picked on one, gives:
+
+- **React**, a component in JSX with a CSS module, or **Vue**, a single file. The page of a component in the design
+  system does so, too, for the copy that you try there.
+- **HTML**, as the page has it, or with its CSS so that it stands alone; the **CSS** of a thing; or an **SVG**.
+
+In React and Vue, a copy of a component whose code the board knows is named and imported,
+`<Button kind="quiet">Save</Button>`, and any other is written out. Icons come from `lucide-react` and
+`lucide-vue-next`. Links lead to the route that a frame was taken from, else to one by the name of its file. Five rows
+or more of one kind are an array. Utility classes stay as they are, and what your project's own CSS says of them stays
+there. The lines above the code say which pictures to bring along, and where the custom properties are that it uses.
+
+**Save as** (Ctrl Alt E) writes frames, sections or elements as PNG, JPG, WebP or SVG in the size you say, several in
+a zip, and frames as one PDF whose words stay words. Chrome, Edge, Brave or Chromium prints it. Forge's own window on
+a Mac writes no WebP, so it does not offer it. A page saved as SVG is for browsers: most drawing programs do not show
+the HTML in it.
+
+### From a board to a run
+
+**Start a run** on a board, or on frames that you picked, writes the goal for you: the frames, what leads where, the
+tokens and the open notes. A run starts from your last commit, so while the board is not in it, Start a run says so
+and types the line that commits it. The goal is written so that a run changes what is there and builds nothing twice:
+
+- **A screen that came from the app**: its route, the files that make it, what the board has otherwise by now, and
+  whether that code has moved on since.
+- **A component that the code has**: its import and its props, and that it is not to be drawn again.
+- **Tokens that came from the project**: the files that keep them.
+
+Once forge has [pictures of the run's pages](decomposed-runs.md), the run's page shows each frame beside the screen
+that was built of it. It goes by the route and the nearest size, and you can pick another picture. Hold the two
+against each other side by side, one over the other with an edge to pull, or as what is another in them, and larger in
+Design. The reviewer of a task that builds a board [gets the frames as well](reviews.md).
+
+**Attach from** in a message takes a frame, or a whole board, with its picture.
+
+### In a terminal and in CI
+
+With no app open:
 
 ```bash
 forge dash board new checkout                       # a starter board: board.json, one frame, the stylesheets
+forge dash board new --system                       # the project's design system; the next new board uses it
 forge dash board check design/boards/checkout       # problems (exit 5) and warnings, with a fix for each
+forge dash board check design/boards/checkout --full   # the check of the app as well, on the pages as they are drawn
 forge dash board shot design/boards/checkout home   # a PNG of the frame, from your browser, offline
+forge dash board shot design/boards/checkout home --scheme dark --mode density=compact   # the same in the dark, compact
+forge dash board shot design/boards/checkout --pdf  # all its frames in one PDF, a sheet of its size for each
 ```
 
-**What a page may do.** On the canvas nothing of a page runs and nothing loads from the network. Play shows it
-in a sandboxed window, where its own scripts run: they load only files of the board's folder and reach neither
-Design, the app nor the network. Its forms send nothing, and a link out of the board is not followed: Play says
-where it goes. One known limit: full Chrome may open a connection (a DNS lookup and a TLS handshake) to the host
-of an outside page that a press or a script there leads to, before the app stops it; nothing is sent over it.
+Without more, `check` reads the files: what is missing, what loads from elsewhere, links to no frame. `--full` opens
+the board in your Chrome, Edge, Brave or Chromium, without a window and with no network, and says what [the
+check](#the-check) of the app says, in the same words. `--system-only` holds the board to its design system, as **Our
+system only** does, `--strict` lets no warning pass, and `--json` gives each finding with its name, its frames and its
+selectors. Where there is no browser it says so and exits 4: `FORGE_DASH_CHROME` names one that it does not find.
+
+`shot` shows a frame in the modes that `board.json` says of it, in the light unless told otherwise.
+
+In CI, a GitHub runner with Ubuntu has a Chrome:
+
+```yaml
+name: Design
+on:
+  pull_request:
+    paths: ["design/**"]
+jobs:
+  boards:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --global @giamme/forge && forge dash install --yes
+      - run: forge dash board check --full design/boards/*/ # and design/system, where the project has one
+```
+
+It fails for a problem; add `--strict` once the boards have no warnings left. A typeface that only your computer has
+is not on the runner: keep it in the board's `assets/`.
+
+### What a page and Design may do
+
+On the canvas nothing of a page runs and nothing loads from the network. A page shows files of its board's folder, and
+of the design system if the board uses it: the check names a stylesheet or a picture that counts from the root of a
+site, such as `/_next/app.css`.
+
+Play shows a page in a sandboxed window, where its own scripts run. They load only files of the project that Design
+reads, and reach neither Design, the app nor the network. Its forms send nothing, and a link out of the board is not
+followed: Play says where it goes. One known limit: full Chrome may open a connection (a DNS lookup and a TLS
+handshake) to the host of an outside page that a press or a script there leads to, before the app stops it; nothing is
+sent over it.
+
+Design itself reads and writes three folders, `design/boards`, `design/system` and `design/captures`. Of the rest of
+the project it reads pictures, typefaces, stylesheets, token files and `.md` files, to begin with the look that your
+product has. It runs `git`, to read, and `forge`, to take the screens of your app, which asks first.
 
 ## SVG Studio, the project's drawings
 
@@ -1638,7 +2007,7 @@ again. The extension's page under Manage says how much that is, and deletes it.
 | `forge dash ext call TOOL [FIELD=VALUE…] [--fields JSON] [--project DIR]` | Calls a tool through the running app; `--fields -` reads the JSON from the standard input; a change waits for your confirm (exit 4 when declined or refused) |
 | `forge dash mcp [--project DIR] [--tools A,B]` | The tools as an MCP server, for a harness |
 | `forge dash ext schema [--types]` | The schema, the slots, the bridge's methods, and the kit's elements and icons, as JSON; `--types`: the kit's types, for TypeScript |
-| `forge dash board new\|check\|shot\|schema` | Design boards |
+| `forge dash board new\|check\|shot\|schema` | Design boards (see [In a terminal and in CI](#in-a-terminal-and-in-ci)) |
 
 Every command takes `--json`.
 
@@ -1716,7 +2085,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `permissions` | object |  |  | Everything not listed is refused. |
 | `permissions.controls` | list of string |  | each `^(control\.[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*\|handoff\.note)$`; at most 16 | With runs: "control", forge's control commands the extension may ask for; each goes through the app's confirm dialog. |
 | `permissions.files` | object |  |  | Kinds of files it opens wherever the picked project keeps them, such as svg: files.* takes them under the folder ".". What git ignores is not listed. |
-| `permissions.files.read` | list |  | each `svg`, `png`, `jpg`, `jpeg`, `webp`, `gif`, `avif`, `ico`, `glb`, `gltf`, `bin`, `obj`, `mtl`, `mp3`, `ogg`, `wav`, `m4a`, `vtt`, `srt`, `mp4`, `webm`, `csv`, `pdf`, `woff2`, `woff`, `ttf`, `otf`, `md`, `txt` | Kinds it reads. |
+| `permissions.files.read` | list |  | each `svg`, `png`, `jpg`, `jpeg`, `webp`, `gif`, `avif`, `ico`, `glb`, `gltf`, `bin`, `obj`, `mtl`, `mp3`, `ogg`, `wav`, `m4a`, `vtt`, `srt`, `mp4`, `webm`, `csv`, `pdf`, `woff2`, `woff`, `ttf`, `otf`, `md`, `txt`, `css`, `scss`, `sass`, `less`, `tokens` | Kinds it reads. The stylesheets, css, scss, sass and less, and tokens, which are the token files by their names (*.tokens, *.tokens.json, tokens.json, theme.json, *.resolver.json, tailwind.config.*), are what a program is built from: files.read gives their text, they have no address, and one that git ignores is refused. |
 | `permissions.files.write` | list |  | each `svg`, `png`, `jpg`, `jpeg`, `webp`, `gif`, `avif`, `ico`, `glb`, `gltf`, `obj`, `mp3`, `ogg`, `wav`, `m4a`, `vtt`, `srt`, `mp4`, `webm`, `csv`, `pdf`, `woff2`, `woff`, `ttf`, `otf` | Kinds it reads and changes. An .svg it writes brings no script. |
 | `permissions.folders` | list of string |  | each `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`; at most 16 | Folders of the picked project, relative to its root. |
 | `permissions.hosts` | list of string |  | each `^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`; at most 32 |  |
@@ -1753,7 +2122,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `agents.{name}` | object |  |  |  |
 | `agents.{name}.about` | string |  | at most 200 characters | What it is good at, in a sentence. |
 | `agents.{name}.file` | string | yes | `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\.md$`; at most 200 characters | Its instructions, a Markdown file. |
-| `agents.{name}.skills` | list of string |  | each `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`; at most 8 | Skill folders of the extension. |
+| `agents.{name}.skills` | list of string |  | each `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`; at most 12 | Skill folders of the extension. |
 | `agents.{name}.title` | string | yes | not empty; at most 40 characters |  |
 | `chats` | list |  | at most 4 | Its own chats: the app's chat panel, with the AI the user picks, run as one of its agents and wired to its tools. Each is a panel of the extension, under its own id. The AI reads the project and changes nothing there but through the tools. |
 | `chats[]` | object |  |  |  |
@@ -1845,6 +2214,8 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `hello` | none | the page | The contract version, the extension and panel, the theme, the granted permissions, the settings and the app's keys; the project, as project.get answers it, and the picked run when runs is granted |
 | `runs.list` | runs | the page | Forge's runs, as the app's own panels read them. One is of the project whose root is its repo_root, or its repo where it has none: repo alone is the folder it was started in |
 | `runs.get` | runs | the page | One run with its tasks: {run}. The parts of a task that was split are in its decomposition.tasks. Wherever else a task is named, a part is by its path: cart/cart-code |
+| `runs.pictures` | runs | the page | The pages that forge took pictures of in a run: {run}. Answers {pictures: [{id, name, route, width, wide, state, about, notes, before}]}, the newest look at each page: wide is its width in CSS pixels, null where it is not known, notes what stood out on it, and before says that there is one from before the run too. An id stays the same while the run goes on, and in another run with the same pages |
+| `runs.picture` | runs | the page | One of those pictures: {run, id}, and {before: true} for how the page was before the run. Answers {type, data}, an ArrayBuffer |
 | `runs.follow` | runs | the page | runs.changed for the list, or for one run with {run}; {on: false} stops it |
 | `project.get` | runs | the page | The picked project, or for a tab with a scope that of its page or run: {id, name, root}, with missing: true while its folder is not there; null when there is none. A page that asks while it is missing has the app look again: project.changed says when the folder is back |
 | `projects.list` | projects | the page | All projects of the app, the picked one among them: {projects: [{id, name, root}]}, each with missing: true while its folder is not there. forge.for(project) reads in any of them, and changes nothing in one that is not picked |
@@ -1884,7 +2255,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `local.fetch` | local | the page | Makes one of the calls that the manifest's local lists: {program, method, path, query, headers, body}, where body is text or bytes, 16 MB at most. Answers {status, headers, body}, the body an ArrayBuffer of 64 MB at most, whatever the status is. A call marked changes asks the user in the app's dialog first. forge.local(id) has it as fetch and json |
 | `local.stream` | local | the page | As local.fetch, for a call marked stream, and its answer is taken as it comes: local.answer has the status and the headers, then each line, event or piece is a local.part, and the call answers once all of it came. cancel ends it. forge.local(id).stream has it as a loop |
 | `secrets.ask` | secrets, after a click | the page | Opens the app’s dialog where the user types a secret in: {name}; answers {set} |
-| `files.list` | folders | the app's server | A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those. With late: true too, looking through the project took too long, and files that git does not have yet can be missing. The folder '~own', here and in every files.* method, holds the files the extension keeps for itself on this computer, with the capability own-files: no project is needed, and they are 2 GB in all at most |
+| `files.list` | folders | the app's server | A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those, and after, a path, only what comes after it, to go on where a listing was truncated. With late: true too, looking through the project took too long, and files that git does not have yet can be missing. The folder '~own', here and in every files.* method, holds the files the extension keeps for itself on this computer, with the capability own-files: no project is needed, and they are 2 GB in all at most |
 | `files.read` | folders | the app's server | Reads a file of a declared folder, or of its kinds in the folder ".": {folder, path}. Answers {path, size, modified, version, href, text} or data (base64) for one that is not text; 2 MB at most |
 | `files.write` | folders | the app's server | Writes a file of a declared folder, making its folders: {folder, path, text} or data (base64). No dot files, only the file types the app serves, 2 MB at most; refused in read-only mode. In the folder ".", only the kinds of permissions.files.write, and an .svg that brings a script is refused. With the version that files.read answered, or "" for a new file, it is refused as changed once somebody else wrote the file: files.update of the kit does both |
 | `files.put` | folders | the page | Writes a file from bytes as they are: {folder, path, data}, data an ArrayBuffer, a typed array or a Blob. As files.write, and 512 MB at most with the capability large-files |
@@ -2039,7 +2410,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `~kit/card.js` | Card: the graphics card for a model that a page runs itself. It gets its work in portions of a few hundredths of a second, so the screen stays quick, and neither the browser nor the system takes it away for being busy too long. await Card.open(name) has a device for a library that takes one; ONNX Runtime makes its own with the first session: new Card(ort.env.webgpu.device, name). await card.during(promise) answers what some work on the card answers, and throws once the card is gone: Safari then says nothing to who waits for it. card.full: something found no memory, and what comes of it is wrong. await card.gaveUp(): whether something failed because of that, or because the card was taken away. card.tell = (share) => … hears how much of a long piece of work is done, card.skip() leaves out the rest of it, await card.close() gives everything back. What the library gives back on the way lies ready for when it asks for the like again, up to 256 MB, or so many bytes as Card.open(name, { spare }) says. await regain() is for a background page whose card gave up: Safari and forge's own window on a Mac give a page no other until it is loaded again, and this does that. |
 | `~kit/memory.js` | partsOf(answer): what fetch answered, part by part, for a large file: for await (const part of partsOf(await fetch(model.file('model.onnx')))), each a Uint8Array, gone when the next one is asked for; it goes on where the reading broke off. Sweep: has Safari, and forge's own window on a Mac and on Linux, collect at once what a page let go of, which they may leave lying for minutes while they end a page that takes more than 8 GB on a Mac with 16 GB or less: const sweep = new Sweep() before, await sweep.over() after, or sweep.lets(bytes) each time, which has it done whenever 256 MB came together. A Card (card.js) sees to what a library has on it. |
 | `~kit/desk.js` | Desk: a project as an AI's live tools work on it: new Desk(async (call, project, before) => …) and desk.on(call, (mine) => …) take one call after the other for each project and keep what was read, until nobody asked for a while ({close} is told of it); inside(said, project) is a path as an AI says it, as one of the project. |
-| `~kit/picture.js` | pictureOf(element, {scale, box, background, most}): an element as it looks now, as a canvas, with its styles, pictures and fonts; toBlob(canvas, type). For a tool that shows an AI what it drew, and for saving a picture. |
+| `~kit/picture.js` | pictureOf(element, {scale, box, background, most}): an element as it looks now, as a canvas, with its styles, pictures and fonts; toBlob(canvas, type); svgOf(element, {box}): the same as the text of an SVG file, with the page in it as HTML (a foreignObject), which browsers draw and most drawing programs do not. For a tool that shows an AI what it drew, and for saving a picture. |
 | `~kit/markdown.js` | markdown(text, options): the elements &lt;fd-markdown> shows; tasksIn(text) counts the boxes of its task lists, {all, done}; tick(text, line, on) ticks one. |
 | `~kit/icons.js` | ICONS: the drawings by name. controls.js exports icon(name, size), an &lt;svg>. |
 | `~kit/lucide.js` | icons(): every icon of Lucide, about 2,200, for a page that puts icons in what it makes; findIcons(all, words); iconHtml(drawing). |

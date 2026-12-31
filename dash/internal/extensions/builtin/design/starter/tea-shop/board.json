@@ -1,0 +1,20 @@
+{
+  "forge_design_board": 1,
+  "name": "Tea shop",
+  "about": "A sample to look around in, and to try things on. Kettle Lane sells loose tea by post: people pick a tea, choose a weight and have it by the weekend. The cup shows the colour the tea will have, which is what they ask about most. Delete it when you are done.",
+  "tokens": "tokens.css",
+  "start": "shelf",
+  "sections": [
+    { "id": "from-the-shelf-to-the-door", "title": "From the shelf to the door", "x": -80, "y": -80, "width": 5740, "height": 960 },
+    { "id": "on-a-phone", "title": "On a phone", "x": -80, "y": 1040, "width": 1060, "height": 1140 }
+  ],
+  "frames": [
+    { "id": "shelf", "title": "The shelf", "file": "frames/shelf.html", "x": 0, "y": 0, "width": 1280, "height": 800, "note": "Prices are for 100 g everywhere, so that they can be compared." },
+    { "id": "tea", "title": "One tea", "file": "frames/tea.html", "x": 1400, "y": 0, "width": 1280, "height": 800 },
+    { "id": "bag", "title": "The bag, over the page", "file": "frames/bag.html", "x": 2800, "y": 0, "width": 420, "height": 800, "note": "Opens over the page it is asked for on, from the right." },
+    { "id": "checkout", "title": "Checkout", "file": "frames/checkout.html", "x": 3340, "y": 0, "width": 1280, "height": 800 },
+    { "id": "thanks", "title": "Ordered", "file": "frames/thanks.html", "x": 4740, "y": 0, "width": 840, "height": 640 },
+    { "id": "shelf-phone", "title": "The shelf, phone", "file": "frames/shelf.html", "x": 0, "y": 1120, "width": 390, "height": 844 },
+    { "id": "tea-phone", "title": "One tea, phone", "file": "frames/tea.html", "x": 510, "y": 1120, "width": 390, "height": 980 }
+  ]
+}

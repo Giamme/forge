@@ -1405,6 +1405,8 @@ try {
   if (layoutBefore) await page.evaluate((a) => (window.location.hash = a), layoutBefore)
 
   for (const error of errors) fail(error)
+  // To take a picture, Playwright looks into each page, which counts as a press there: the hostile one could open its link.
+  await Promise.all(pictures)
 
   // Its page never ends its work: that is its own trouble, and it is over once it is turned off.
   await page.evaluate((to) => (window.location.hash = to), '#/extensions/hostile/probe')

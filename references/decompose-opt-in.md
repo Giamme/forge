@@ -654,13 +654,18 @@ of all their tasks and the start page, into `groups/<gid>/screens/` and `<final 
 a solo run, into `<run-dir>/screens/`. It also copies the reference images the section names. A reference is a line
 `reference: <path> [— note]` or a Markdown image `![note](path)`, at most 6, PNG or JPEG of at most 20 MB. The path is
 read from `tasks/<id>/<path>` (no `..`, no link) or as `git cat-file blob <base>:<path>`. Absolute paths and URLs are
-refused. In `tasks/<id>/qa-screens/`:
+refused. Where a brief names a design board (`design/boards/<board>`), or else the run's goal does, `forge_frames.py` has
+`forge dash board shot` draw its frames of these pages, as the board is at the base: at most 4, by the route that a frame
+says it stands for (`source.route` in `board.json`, else its file's name) and the window's width; one that a brief names by
+its file is there also where no page is known to be it. It uses the dashboard program that is there and gets none. In
+`tasks/<id>/qa-screens/`:
 
 - `after/`, `before/` and `reference/` hold the images, and `after.log` and `before.log` what the server or the hook
   said.
 - `index.json` holds `task`, `attempt`, `commit`, `base`, `by` (`files`, `server` or `hook`), `start`, `asked` (there is
   a section), `status`, `reason`, `offer`, `after` and `before` (each with `status`, `reason`, `commit` and `images`),
-  `references` (`file`, `path`, `source`, `note`) and `missing_references` (`path`, `reason`). An image has `file`,
+  `references` (`file`, `path`, `source`, `note`; a frame of a design board also `frame`, its title, and `of`, the images of
+  its page) and `missing_references` (`path`, `reason`). An image has `file`,
   `route`, `width`, `state` and `notes`. `status` is the after look's, or `same` (nothing of the change can be seen: the
   images are dropped) or `unseen` (nobody can see the page as things are: `reason`, and `offer`, the command that
   `forge screens on` would take).
@@ -669,8 +674,8 @@ refused. In `tasks/<id>/qa-screens/`:
   finding about the look with `evidence=seen`. When the after look failed, it says so and that a missing capture is not
   a finding. When nobody can see the page, it asks the reviewer to follow in the code what a person does on it. It is
   empty for `same`, but for one line when a UI file changed.
-- `images.list` names what is attached: the after images, then the base's, then the references, at most
-  12, and only when the after look worked.
+- `images.list` names what is attached: the after images, the frames of a design board, the base's, then the references, at
+  most 12, and only when the after look worked.
 
 forge passes each listed file to dispatch as `--image`. codex puts them after `exec` (or
 `exec resume <id>`) when its help advertises `--image`. Otherwise it drops them with a note, and every

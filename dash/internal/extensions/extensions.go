@@ -252,6 +252,7 @@ type Manager struct {
 	looks      sync.WaitGroup
 	ownWatched map[string]bool
 	ownMost    int64 // OwnMax; less in a test
+	sources    sourceList
 	// models keeps the files of the extensions' models; nil without a folder for them.
 	models *modelStore
 	// local is what the app knows of the local programs extensions talk to.
@@ -820,7 +821,7 @@ func (m *Manager) load(source Source, key string, fsys fs.FS, dir, project strin
 		}{manifest.Permissions, manifest.Actions, manifest.Secrets, manifest.On, e.Programs, manifest.Tools, placesOf(manifest),
 			manifest.Capabilities, manifest.App, manifest.Agents, manifest.Chats, manifest.Pieces, manifest.Models, manifest.Local})
 		for _, p := range manifest.Permissions.Programs {
-			if !KnowsVerbs(p) && !refused(p) {
+			if manifest.unsure(p) && !refused(p) {
 				e.Unsure = append(e.Unsure, p)
 			}
 		}

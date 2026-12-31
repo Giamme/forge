@@ -8,7 +8,9 @@ import { FIRST, split } from '../doc/css.js'
 import { addressOf, within } from '../doc/edit.js'
 import { PICTURE } from '../doc/library.js'
 import * as paint from '../doc/paint.js'
+import { namesIn, valueIn } from '../doc/tokens.js'
 import { aliasOf, UNITS } from './fields.js'
+import { focus } from './finer.js'
 import { askFiles, takeIn } from './files.js'
 import { seen } from './ground.js'
 import { Library } from './library.js'
@@ -80,9 +82,12 @@ export class Paints {
       return paint.readLayers(of, (word) => fields.shows(word))
     }
     // The shadow of a text comes from what it stands in, too, and is said there.
+    // One that is put together of words that only a class library knows is what it comes to, without those that show nothing.
+    const isPut = !!now.said && namesIn(now.said).some((token) => !this.studio.tokens.list.some((one) => one.name === token))
+    if (isPut && name.endsWith('-shadow')) return paint.readShadows(now.shown).filter(({ shadow }) => shadow && (rgba(shadow.color)?.[3] ?? 1) > 0)
     const text = now.said ?? (name === 'text-shadow' ? null : now.shown)
     if (name in BLURS) {
-      const blur = paint.readBlur(text)
+      const blur = paint.readBlur(isPut ? now.shown : text)
       return blur === null ? [] : [{ text, blur }]
     }
     return paint.readShadows(text)
@@ -220,7 +225,7 @@ export class Paints {
     const [r, g, b, a] = rgba(fields.look('background-color').shown) ?? [0, 0, 0, 0]
     if (a || this.list('background')?.length) return paint.layerOf(a && r * 0.3 + g * 0.6 + b * 0.1 < 90 ? 'linear-gradient(180deg, #ffffff40, #ffffff00)' : 'linear-gradient(180deg, #00000000, #00000040)')
     const token = fields.tokens(['color']).find(({ name }) => /accent|brand|primary/.test(name))
-    const strong = token ? `var(${token.name})` : '#2f5fd0'
+    const strong = token?.use ?? '#2f5fd0'
     return this.texted ? { ...paint.layerOf(`linear-gradient(90deg, ${strong}, currentcolor)`), clip: 'text' } : paint.layerOf(`linear-gradient(180deg, ${strong}, transparent)`)
   }
 
@@ -379,8 +384,12 @@ export class Paints {
     const spot = paint.spotOf(layer)
     const tile = /^([\d.]+)px$/.exec(layer.size)?.[1]
     const another = () => this.open(name, i, { gallery: true })
+    const [{ view, key }] = this.fields.items
+    const box = view.box(key)
+    // The part that shows is dragged on the picture itself, where there is one and it covers its box.
+    const pad = fit === 'cover' && layer.address && box?.width ? focus(studio, { src: /url\("?([^")]+)/.exec(this.loads(layer.text))?.[1], box, text: layer.position, set: (to, moving) => say('Choose the part that shows', { ...layer, position: to ?? 'center' }, moving) }) : null
     return html`
-      <button type="button" class="paint-picture" aria-label="Take another picture" data-tip="Take another picture" ?disabled=${studio.readOnly} @click=${another}><i style=${`background: ${this.loads(layer.text)} center / contain no-repeat`}></i></button>
+      ${pad ?? html`<button type="button" class="paint-picture" aria-label="Take another picture" data-tip="Take another picture" ?disabled=${studio.readOnly} @click=${another}><i style=${`background: ${this.loads(layer.text)} center / contain no-repeat`}></i></button>`}
       <fd-segmented label="How it fits" .options=${FITS} ?disabled=${studio.readOnly} .value=${live(fit)} @change=${({ detail }) => say('Fit a picture', paint.fitted(layer, detail.value))}></fd-segmented>
       <div class="fd-props">
         <div class="matrix" data-way="none" role="group" aria-label="Where it stands">
@@ -395,20 +404,20 @@ export class Paints {
   gallery() {
     const { studio } = this
     const { board } = studio
-    const mine = board.assets.filter(({ path }) => PICTURE.test(path) && !path.startsWith('.'))
+    const mine = board.assets.filter(({ path }) => PICTURE.test(path) && !/(^|\/)\.(?!\.\/)/.test(path))
     const theirs = this.library.now().pictures.slice(0, 60)
     const card = (title, href, get) => html`<button type="button" class="fd-card" aria-label=${nameOf(title)} data-tip=${title} @click=${() => this.bring(get)}><img src=${href} crossorigin="anonymous" alt="" loading="lazy" @load=${seen} /></button>`
     return html`<header><b>A picture</b></header>
       <div class="paint-gallery">
         ${mine.length ? html`<p class="fd-caption">On the board</p><div class="gallery small">${repeat(mine, ({ path }) => path, ({ path }) => card(path, board.address(path), () => ({ path })))}</div>` : nothing}
         ${theirs.length ? html`<p class="fd-caption">From the project</p><div class="gallery small">${repeat(theirs, ({ path }) => path, (one) => card(one.path, `${one.href}?v=${one.modified}`, async () => {
-          const { names, added } = await takeIn(studio, [one])
+          const { names, added } = await takeIn(studio, [one], this.fields.items[0].file)
           return { path: names.get(one.path), added }
         }))}</div>` : nothing}
         ${mine.length || theirs.length ? nothing : html`<p class="fd-caption">Neither the board nor the project has a picture yet.</p>`}
       </div>
       <button type="button" class="fd-key" data-size="small" @click=${() => askFiles('image/*', (files) => this.bring(async () => {
-        const [path] = await keepPictures(studio, files)
+        const [path] = await keepPictures(studio, files, this.fields.items[0].file)
         return { path, added: [path] }
       }), { multiple: false })}><fd-icon name="folder-open" size="13"></fd-icon>From your computer</button>`
   }
@@ -465,7 +474,7 @@ export class Paints {
     const bound = aliasOf(list[i].text)
     const of = name === 'background' ? paint.layerOf : paint.shadowOf
     const token = studio.tokens.list.find((one) => one.name === bound)
-    const free = () => this.write(name, `Keep ${bound.slice(2)} without the token`, list.toSpliced(i, 1, ...split((studio.scheme === 'dark' && token.dark) || token.value).map((text) => ({ ...list[i], ...of(text) }))))
+    const free = () => this.write(name, `Keep ${bound.slice(2)} without the token`, list.toSpliced(i, 1, ...split(valueIn(token, studio.look)).map((text) => ({ ...list[i], ...of(text) }))))
     return html`<div class="choices">
         ${fields.tokens([name === 'background' ? 'gradient' : 'shadow']).map((one) => html`<button type="button" class="choice" aria-current=${one.name === bound} ?disabled=${studio.readOnly} @click=${() => this.write(name, `Give it ${one.name.slice(2)}`, list.with(i, { ...list[i], ...of(`var(${one.name})`) }))}><span>${one.name.slice(2)}</span></button>`)}
       </div>

@@ -1,13 +1,16 @@
 package browser
 
 import (
+	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 // fake is a computer with the files, commands and variables a test gives it; Start records what it
@@ -301,5 +304,31 @@ func TestAShotRunsTheProgramInsideAMacApp(t *testing.T) {
 	}
 	if got := (&Chromium{Path: "/usr/bin/chromium"}).Program("linux"); got != "/usr/bin/chromium" {
 		t.Errorf("linux: %s", got)
+	}
+}
+
+func TestAPictureIsThereWhenItIsWrittenHoweverLongTheBrowserTakesToEnd(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in browser is a shell script")
+	}
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("no sh")
+	}
+	dir := t.TempDir()
+	program := filepath.Join(dir, "chrome")
+	script := "#!/bin/sh\ntrap '' TERM\nfor a in \"$@\"; do case \"$a\" in --screenshot=*) echo PNG > \"${a#--screenshot=}\"; echo \"4 bytes written to file ${a#--screenshot=}\" >&2;; esac; done\nsleep 60\n"
+	if err := os.WriteFile(program, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "out.png")
+	started := time.Now()
+	if err := (Machine{OS: runtime.GOOS}).Screenshot(context.Background(), &Chromium{Name: "Chrome", Path: program}, Shot{Page: filepath.Join(dir, "a.html"), Width: 800, Height: 600, Out: out}); err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(started); took > 30*time.Second {
+		t.Errorf("it waited %v for a browser that had written its picture", took)
+	}
+	if data, _ := os.ReadFile(out); string(data) != "PNG\n" {
+		t.Errorf("wrote %q", data)
 	}
 }

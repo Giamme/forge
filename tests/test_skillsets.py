@@ -620,6 +620,27 @@ class ReadsTests(ServersHome):
         self.assertEqual(len(names), 2)
 
     @unittest.skipIf(ss.WINDOWS, 'codex is not held to the project there')
+    def test_a_mac_starts_codex_by_its_own_file_where_a_link_leads_to_it(self):
+        env = self.codex()
+        own = self.root / 'codex bin' / 'codex'
+        links = self.root / "ada's links"
+        links.mkdir()
+        (links / 'current').symlink_to(own.parent)
+        (links / 'codex').symlink_to(links / 'current' / 'codex')
+        linked = dict(env, PATH=f'{links}{os.pathsep}{self.env["PATH"]}')
+        for mac, given, starts in ((True, linked, True), (False, linked, False), (True, env, own.resolve() != own)):
+            with self.subTest(mac=mac, links=given is linked), mock.patch.object(ss, 'MAC', mac):
+                values = self.held('codex', env=given)['env_values']
+                self.assertEqual('PATH' in values, starts)
+                if starts:
+                    first = values['PATH'].split(os.pathsep)[0]
+                    self.assertEqual(values['PATH'], f'{first}{os.pathsep}{given["PATH"]}')
+                    asked = subprocess.run(['/bin/sh', '-x', os.path.join(first, 'codex'), 'sandbox', 'a b'], env=given, stderr=subprocess.PIPE,
+                                           stdout=subprocess.DEVNULL, text=True)
+                    self.assertIn(os.path.realpath(own), asked.stderr)
+                    self.assertEqual((self.root / 'asked').read_text().splitlines()[-1], 'sandbox a b')
+
+    @unittest.skipIf(ss.WINDOWS, 'codex is not held to the project there')
     def test_a_worktree_brings_its_git_folder_and_a_name_that_reads_as_a_pattern_is_left_out(self):
         git = ['git', '-C', str(self.repo), '-c', 'user.name=a', '-c', 'user.email=a@example.invalid']
         subprocess.run([*git, 'commit', '-q', '--allow-empty', '-m', 'one'], check=True)

@@ -4,9 +4,11 @@ import { html, live, nothing, render, repeat } from '../~kit/html.js'
 import { findIcons, icons } from '../~kit/lucide.js'
 import { touch, union } from '../~kit/snap.js'
 import { componentsOf, fits } from '../doc/components.js'
+import { isOutdated } from '../doc/contract.js'
 import { kinOf } from '../doc/icons.js'
 import { value } from '../doc/markup.js'
 import { swapCopy, swapIcon } from '../doc/swap.js'
+import { sayLost } from './lost.js'
 import { among, drawn, looks, stop } from './tiles.js'
 
 const MOST = 210 // icons shown at once
@@ -33,8 +35,10 @@ export function ofIcons(studio, items) {
 }
 
 export class Swap {
-  constructor(studio) {
+  // pane is the one that it stands beside, null where there is none and it opens at the key that asks for it.
+  constructor(studio, { pane = '#right' } = {}) {
     this.studio = studio
+    this.beside = pane
     this.at = null // what it is open for: {kind, items, now}, with now the name that all of them have
     this.find = ''
     this.library = null // the icons, once they are read
@@ -53,13 +57,14 @@ export class Swap {
     return this.panel
   }
 
-  // open shows what there is, beside the key of the pane that asks for it, or else beside what is picked.
-  open(anchor = null) {
+  // open shows what there is, beside the key of the pane that asks for it, or else beside what is picked. of are the things in
+  // that it is for, where it is not for the picked ones themselves.
+  open(anchor = null, of = null) {
     const { studio } = this
-    const kind = swaps(studio)
+    const kind = swaps({ items: of ?? studio.items })
     if (!kind || studio.readOnly) return
-    const items = studio.items.map(({ frame, file, key, node }) => ({ frame: frame.id, file, key, name: kind === 'icon' ? value(node, 'data-icon') : nameIn({ node }) }))
-    this.at = { kind, items, now: items.every((one) => one.name === items[0].name) ? items[0].name : null }
+    const items = (of ?? studio.items).map(({ frame, file, key, node }) => ({ frame: frame.id, file, key, name: kind === 'icon' ? value(node, 'data-icon') : nameIn({ node }) }))
+    this.at = { kind, items, picked: studio.picked, now: items.every((one) => one.name === items[0].name) ? items[0].name : null }
     this.find = ''
     if (kind === 'icon' && !this.library) {
       icons().then(
@@ -81,9 +86,10 @@ export class Swap {
   // place has the panel stand beside the pane, by the key that asks for it. Where it would hide what is picked, which is to
   // show what is tried, it goes to the other side of that.
   place() {
-    if (!this.at) return
+    if (!this.at) return undefined
     const { popover } = this
-    const pane = document.querySelector('#right')
+    if (!this.beside) return ((this.placed = true), popover.open(this.anchor))
+    const pane = document.querySelector(this.beside)
     const beside = pane?.checkVisibility() ? pane.getBoundingClientRect().left : innerWidth
     const key = this.anchor ?? pane?.querySelector('[data-swap]')
     const by = key?.checkVisibility() ? key.getBoundingClientRect() : null
@@ -91,9 +97,10 @@ export class Swap {
     this.placed = !!by
     const own = popover.getBoundingClientRect()
     const box = this.around()
-    if (!box || !touch(box, own)) return
+    if (!box || !touch(box, own)) return undefined
     const left = [box.x - GAP - own.width, box.x + box.width + GAP].find((x) => x >= GAP && x + own.width <= beside)
     if (left !== undefined) popover.style.left = `${left}px`
+    return undefined
   }
 
   // around is the box, on the screen, of all that is picked.
@@ -118,8 +125,8 @@ export class Swap {
     this.studio.preview(null)
   }
 
-  // work writes a name in the place of all that is picked.
-  work = (name) => (draft) => this.at.items.forEach(({ file, key }) => (this.at.kind === 'icon' ? swapIcon(draft, file, key, name, this.library) : swapCopy(draft, file, key, name)))
+  // work writes a name in the place of all that is picked. What a copy said that has no place in the other component goes to left.
+  work = (name, left = []) => (draft) => this.at.items.forEach(({ file, key }) => (this.at.kind === 'icon' ? swapIcon(draft, file, key, name, this.library) : left.push(...swapCopy(draft, file, key, name))))
 
   // try shows one on the board for as long as it is pointed at. The pointer may go over many: the last one counts.
   try(name) {
@@ -132,9 +139,15 @@ export class Swap {
   take(name) {
     const { studio, at } = this
     cancelAnimationFrame(this.soon)
-    const work = this.work(name)
+    const left = []
+    const work = this.work(name, left)
     const title = at.kind === 'icon' ? `Show the icon ${name}` : `Swap ${at.now ?? `${at.items.length} copies`} for ${name}`
-    studio.attempt(() => (name === at.now ? studio.preview(null) : studio.act(title, work)))
+    studio.attempt(() => {
+      if (name === at.now) return studio.preview(null)
+      const done = studio.act(title, work)
+      sayLost(studio, left, name)
+      return done
+    })
     this.at = null
     this.tried = null
     this.close()
@@ -144,7 +157,8 @@ export class Swap {
   draw() {
     const { at, studio, popover } = this
     if (!at) return
-    if (!at.items.every((item) => studio.isPicked(item) && studio.isThere(item))) return this.close()
+    if (at.picked !== studio.picked && !at.items.every(studio.isPicked)) return this.close()
+    if (!at.items.every(studio.isThere)) return this.close()
     const { kind } = at
     const all = kind === 'icon' ? null : componentsOf(studio.board).filter(({ name }) => at.items.every(({ file }) => fits(studio.board, name, file)))
     popover.setAttribute('aria-label', `Another ${kind}`)
@@ -176,6 +190,6 @@ export class Swap {
   components(all) {
     const found = all.filter(({ name }) => name.includes(this.find.trim().toLowerCase().replace(/\s+/g, '-')))
     if (!found.length) return html`<p class="fd-caption">No component is called that.</p>`
-    return html`<div class="gallery">${repeat(found, ({ name }) => name, (one, i) => this.tile(one.name, i, looks(this.studio, one), html`<span class="fd-caption"><b>${one.name}</b></span>`))}</div>`
+    return html`<div class="gallery">${repeat(found, ({ name }) => name, (one, i) => this.tile(one.name, i, looks(this.studio, one), html`<span class="fd-caption"><b>${one.name}</b>${isOutdated(this.studio.board, one.name) ? html`<small>outdated</small>` : nothing}</span>`))}</div>`
   }
 }

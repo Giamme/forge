@@ -146,7 +146,7 @@ describe('for an AI', () => {
     Object.defineProperty(ShadowRoot.prototype, 'adoptedStyleSheets', { get() { return this.adopted ?? [] }, set(list) { this.adopted = list }, configurable: true })
     const { project } = await studioOf({ home: ['<p>Home</p>', ''] })
     const call = { ...project.bridge, by: 'Claude Code', project: { get: async () => ({ id: 'p1', name: 'shop', root: '/shop' }) }, bus: { send: async () => {} }, ui: { open: async () => {} } }
-    const tools = toolsOf(new Desk(document.body), { picture: async () => null })
+    const tools = toolsOf(new Desk(document.body), { bridge: { on() {} }, picture: async () => null })
     expect(await tools.set_frame({ frame: 'home', grid: { columns: 6 } }, call)).toContain('6 columns of 48 px, 16 apart, from x 16 to 384')
     expect(JSON.parse(project.text('shop/board.json')).frames[0].grid).toEqual({ columns: 6, gap: 16, margin: 16 })
     expect(await tools.set_frame({ frame: 'home', grid: { columns: 0 } }, call)).not.toContain('columns')

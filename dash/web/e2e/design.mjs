@@ -115,6 +115,28 @@ const seriousIn = (frame) =>
     return violations.filter((one) => /critical|serious/.test(one.impact)).map((one) => `${one.id}: ${one.nodes.slice(0, 3).map((node) => node.target.join(' ')).join(', ')}`)
   }, TAGS)
 
+// bookOf goes through the page of all that the board has, by its list and by the keys, and back to the canvas.
+async function bookOf({ page, step, fail, frame }) {
+  const book = frame.locator('#book')
+  const called = () => book.locator('.leaf h2').first().textContent({ timeout: 4000 }).catch(() => null)
+  await frame.locator('#canvas').focus()
+  await page.keyboard.press('Shift+B')
+  const first = await called()
+  await page.keyboard.press('ArrowDown')
+  const second = await called()
+  const wrong = []
+  const entries = book.locator('.entry')
+  for (let i = 0; i < (await entries.count()); i++) {
+    await entries.nth(i).evaluate((entry) => entry.click())
+    wrong.push(...(await seriousIn(frame)).map((line) => `${i}: ${line}`))
+  }
+  await page.keyboard.press('Escape')
+  const isBack = await until(async () => !(await book.locator('.leaf').count()))
+  if (first !== 'At a glance' || second !== 'Colours' || !isBack) fail(`the page of the board's tokens and components: ${first}, then ${second}, back on the canvas ${!!isBack}`)
+  else if (wrong.length) fail(`the page of the board's tokens and components: axe ${wrong.join('; ')}`)
+  else step('Shift B shows the tokens and components of the board as a page, the arrows go through it, axe finds nothing serious, and Escape leads back')
+}
+
 // designOf is Design's page in the app, once it is there.
 export async function designOf(page) {
   const element = page.locator('iframe[data-extension=design][title="Design"]')
@@ -179,6 +201,33 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   const warned = lines(checked.stdout).filter((line) => line.includes('example.invalid/away leaves the board')).length
   if (checked.status !== 0 || warned !== 30) fail(`board check: ${checked.status} ${checked.stdout.slice(0, 400)}`)
   else step('forge dash board check takes the board an AI wrote, and warns of its 30 links out of the board')
+  // The same rules as the app's, in a terminal: what only a page that is drawn can tell, and a picture in the dark.
+  {
+    const chrome = process.env.FORGE_DASH_E2E_CHROME && { FORGE_DASH_CHROME: process.env.FORGE_DASH_E2E_CHROME }
+    const drawn = spawnSync(bin, ['board', 'check', dir, '--full', '--json'], { env: { ...env, ...chrome }, cwd: projectDir, encoding: 'utf8', timeout: 180_000 })
+    const { full } = drawn.stdout ? Object.values(JSON.parse(drawn.stdout))[0] : {}
+    const dim = join(projectDir, 'dim.png')
+    const shot = spawnSync(bin, ['board', 'shot', dir, 'f01', '--scheme', 'dark', '--out', dim], { env: { ...env, ...chrome }, cwd: projectDir, encoding: 'utf8', timeout: 90_000 })
+    const titles = (full?.findings ?? []).map(({ title }) => title)
+    if (full?.drawn !== 31 || !titles.length || !existsSync(dim)) fail(`board check --full: ${drawn.status} ${drawn.stderr} drew ${full?.drawn}, ${titles.join('; ')}; shot ${shot.status} ${shot.stderr}`)
+    else step('forge dash board check --full draws its 31 pages with no app and says what the pane of the app does; shot has one in the dark')
+    remove(dim)
+    // No window is as narrow as a phone. What stands at the right edge of its page is at the right edge of the picture.
+    const phone = join(projectDir, 'phone-board')
+    mkdirSync(join(phone, 'frames'), { recursive: true })
+    writeFileSync(join(phone, 'board.json'), JSON.stringify({ forge_design_board: 1, name: 'Phone', frames: [{ id: 'f', title: 'F', file: 'frames/f.html', x: 0, y: 0, width: 390, height: 844 }] }))
+    writeFileSync(join(phone, 'frames/f.html'), '<!doctype html><html lang="en"><head><title>F</title></head><body><div style="position: fixed; right: 0; bottom: 0; width: 20px; height: 20px; background: #ff0000"></div></body></html>')
+    const small = join(phone, 'f.png')
+    const taken = spawnSync(bin, ['board', 'shot', phone, 'f', '--out', small], { env: { ...env, ...chrome }, cwd: projectDir, encoding: 'utf8', timeout: 90_000 })
+    const corner = existsSync(small) && (await page.evaluate(async (data) => {
+      const picture = await createImageBitmap(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))]))
+      const pen = new OffscreenCanvas(picture.width, picture.height).getContext('2d')
+      pen.drawImage(picture, 0, 0)
+      return [picture.width, picture.height, ...pen.getImageData(picture.width - 5, picture.height - 5, 1, 1).data].join(' ')
+    }, readFileSync(small).toString('base64')))
+    if (corner !== '390 844 255 0 0 255') fail(`the picture of a phone's page is ${corner}: ${taken.status} ${taken.stderr}`)
+    remove(phone)
+  }
   // One more, hostile in every way but a script's.
   writeFileSync(at('frames/hostile.html'), HOSTILE)
   writeFileSync(at('board.json'), board([...frames, { id: 'hostile', title: 'Hostile', file: 'frames/hostile.html', x: 1400, y: 5 * 950, width: 800, height: 600 }]))
@@ -385,6 +434,7 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   // ---- An AI with the tools, from a terminal: it reads the board, draws a screen, looks at it, mends it. Each
   // change shows on the canvas with its name, is a step of its own, and can be taken back.
   const listed = lines(run(['ext', 'tools']).stdout).filter((line) => line.startsWith('design__')).length
+  const { tools } = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../internal/extensions/builtin/design/forge-extension.json'), 'utf8'))
   const calls = []
   const call = (name, fields) => {
     const got = run(['ext', 'call', `design__${name}`, '--by', 'Claude Code', '--fields', '-'], JSON.stringify(fields))
@@ -417,7 +467,7 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   const pay = read('frames/pay.html')
   const strip = await frame.locator('#strip').textContent()
   await picture('design-ai')
-  if (listed !== 25 || !overview.includes('f01') || !added.includes('pay') || !change || !report || !shot || !existsSync(shot) || statSync(shot).size < 2000 || !pay.includes('42.00 in all') || !pay.includes('var(--text-lg)') || !strip.includes('Claude Code')) {
+  if (listed !== Object.keys(tools).length || !overview.includes('f01') || !added.includes('pay') || !change || !report || !shot || !existsSync(shot) || statSync(shot).size < 2000 || !pay.includes('42.00 in all') || !pay.includes('var(--text-lg)') || !strip.includes('Claude Code')) {
     fail(`an AI at work: ${listed} tools, ${calls.join(', ')}, picture ${shot}, the strip says ${strip}, the page ${pay}`)
   } else step(`an AI draws a screen with the tools (${calls.join(', ').replaceAll(' 0', '')}): the canvas goes along to it, and says whose it is`)
   if (shot) rmSync(shot, { force: true })
@@ -589,6 +639,7 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   }
   if (serious.length) fail(`Design: axe ${serious.join('; ')}`)
   else step('Design: axe finds nothing serious, in each of its tabs')
+  await bookOf({ page, step, fail, frame })
   page.off('request', listen)
 
   await inContrast({ page, step, fail, frame, go, projectDir })

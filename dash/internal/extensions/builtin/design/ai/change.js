@@ -1,18 +1,24 @@
 // change.js: what an AI says a frame should be, as changes of a draft (doc/board.js): HTML and CSS put into a
 // page, and the style, words and attributes of elements found by a selector.
+import { layersOf } from '../doc/cascade.js'
 import * as css from '../doc/css.js'
 import { added, addressOf, classFor, clean, does, insertHtml, rename, replaceWith, setAttribute, setHtml } from '../doc/edit.js'
 import { find } from '../doc/dress.js'
 import { asks, isPlain } from '../doc/guise.js'
 import { componentOf, componentsOf, markIn } from '../doc/home.js'
 import { leadFrom, linkTo } from '../doc/linking.js'
-import { linkSheet } from '../doc/links.js'
-import { cut, elements, escapeText, insert, isText, parse, takes, value, walk } from '../doc/markup.js'
-import { classesIn, compounds, isGround, lasting } from '../doc/selector.js'
-import { addCss, addRule, onElement, ownRule, rulesOf, said, setStyle } from '../doc/style.js'
-import { swapCopy, swapIcon, wordsIn } from '../doc/swap.js'
+import { linkSheet, linkSystem } from '../doc/links.js'
+import { classes, cut, elements, escapeText, insert, isText, parse, takes, value, walk } from '../doc/markup.js'
+import { senderOf, setMotion } from '../doc/motion.js'
+import { classesIn, classText, compounds, isGround, lasting } from '../doc/selector.js'
+import { nearProperty, nearValue } from '../doc/slips.js'
+import { addCss, addRule, envOf, ofPart, onElement, ownRule, rulesOf, said, setClasses, setState, setStyle } from '../doc/style.js'
+import { wordsIn } from '../doc/says.js'
+import { swapCopy, swapIcon } from '../doc/swap.js'
 import { tokensOf } from '../doc/tokens.js'
+import { alikes, catalogue, offered } from '../doc/utility.js'
 import { plainOf } from '../doc/variants.js'
+import { wear } from '../doc/wearing.js'
 import { widened } from '../doc/within.js'
 import { become, wanted, wantedComponent } from './variants.js'
 
@@ -59,33 +65,45 @@ export function place(draft, file, key, where, html) {
   return insertHtml(draft, file, node.key, where === 'first' ? 0 : Infinity, html)
 }
 
-// linkTokens has a page that uses the board's tokens link them.
+// linkTokens has a page that uses the board's tokens link them, and those of the design system before them.
 export function linkTokens(draft, file) {
+  if (!/var\(\s*--/.test(draft.text(file) ?? '')) return
+  linkSystem(draft, file)
   const path = draft.board.tokensPath ?? (draft.text('tokens.css') === null ? null : 'tokens.css')
-  if (path && /var\(\s*--/.test(draft.text(file) ?? '')) linkSheet(draft, file, path)
+  if (path) linkSheet(draft, file, path)
 }
 
 // ---- one element, or all that a selector finds
 
 const LEFT_ALONE = /^(on.*|style|srcdoc)$/i
 
+// partIn takes the part of an element that a selector is about, ::before or ::after, off it: {selector, part}.
+export function partIn(selector) {
+  const found = /^(.*[^:\s>+~]):{1,2}(before|after)\s*$/s.exec(selector)
+  return found ? { selector: found[1], part: `::${found[2]}` } : { selector, part: null }
+}
+
 // change makes one of the changes an AI lists, of the elements with these keys, which selector found. icons is the
 // library, where one of them asks for another icon. What a copy said that has no place in the component it becomes is told
 // to lost.
 export function change(draft, view, frame, keys, one, board, icons, lost = () => {}) {
   const { file } = view
-  const { element: selector, style, state = null, text, attributes, name, leads_to: to, variant, component } = one
+  const { style, state = null, text, attributes, name, leads_to: to, goes, variant, component, classes: worn } = one
+  const { selector, part } = partIn(one.element)
+  if (part && [text, attributes, name, to, goes, variant, component, worn].some((other) => other !== undefined)) throw new Error(`${part} of ${selector} is drawn by CSS alone: it takes style, and its words are the content of that.`)
   if (component !== undefined) {
     if (style) throw new Error('A copy of a component looks as that does. Give it a style of its own in another call, once it is one.')
     const { name: other } = wantedComponent(draft, component)
     for (const key of keys) {
-      const own = value(draft.page(file).node(key), 'data-component')
-      if (!own) throw new Error(`${selector} is no copy of a component. write with component "${other}" and where "replace" puts one in its place.`)
-      if (own !== other) lost(other, swapCopy(draft, file, key, other))
+      const page = draft.page(file)
+      const node = page.node(key)
+      if (node === page.body) throw new Error('The page itself is no copy of a component: say an element of it.')
+      if (value(node, 'data-component') !== other) lost(other, swapCopy(draft, file, key, other))
     }
   }
-  if (style) dress(draft, view, keys, selector, valuesOf(style), state)
+  if (style) dress(draft, part ? ofPart(view, keys, part) : view, keys, { selector, part }, valuesOf(style), state)
   for (const key of keys) {
+    if (worn) reclass(draft, view, key, worn)
     if (variant !== undefined) {
       const node = draft.page(file).node(key)
       const own = value(node, 'data-component')
@@ -99,7 +117,9 @@ export function change(draft, view, frame, keys, one, board, icons, lost = () =>
         swapIcon(draft, file, key, String(said), icons)
         continue
       }
-      if (LEFT_ALONE.test(attribute)) throw new Error(attribute.toLowerCase() === 'style' ? 'Say style in style, not in attributes.' : `A board's page takes no ${attribute}: nothing runs on the canvas.`)
+      // To take all of its own style away is no way around the one way to say one.
+      const isOff = said === null && attribute.toLowerCase() === 'style'
+      if (LEFT_ALONE.test(attribute) && !isOff) throw new Error(attribute.toLowerCase() === 'style' ? 'Say style in style, not in attributes.' : `A board's page takes no ${attribute}: nothing runs on the canvas.`)
       setAttribute(draft, file, key, attribute, said === null || said === false ? null : said === true ? '' : String(said))
     }
     if (name !== undefined) rename(draft, file, key, name ?? '')
@@ -109,7 +129,19 @@ export function change(draft, view, frame, keys, one, board, icons, lost = () =>
       if (component === undefined) linkTo(draft, view, key, address)
       else leadFrom(draft, file, key, address)
     }
+    if (goes !== undefined) go(draft, file, key, goes, selector)
   }
+}
+
+// go has a link, or a form, say how it goes. What leads back has to be no link.
+function go(draft, file, key, goes, selector) {
+  const page = draft.page(file)
+  const link = senderOf(page, page.node(key)) ?? (goes === null || goes.back ? page.node(key) : null)
+  if (!link) throw new Error(`${selector} leads nowhere: say leads_to as well.`)
+  if (goes === null) return setMotion(draft, file, link.key, { way: '', time: '', ease: '', opens: '', back: false, scroll: '' })
+  const { way, opens, back, time, ease, keep_scroll: keeps } = goes
+  const said = { way: way && (way === 'none' ? '' : way), opens: opens && (opens === 'none' ? '' : opens), back, time, ease, scroll: keeps === undefined ? undefined : keeps ? 'keep' : '' }
+  return setMotion(draft, file, link.key, Object.fromEntries(Object.entries(said).filter(([, to]) => to !== undefined)))
 }
 
 // valuesOf reads a style as an AI writes one: names as CSS has them, a number of px where a length is meant, and a value
@@ -121,32 +153,84 @@ export function valuesOf(style) {
     const own = name.startsWith('--') ? name : name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)
     let value = to === null ? null : plain(String(to)).replace(/;$/, '').replace(/\s*!important$/, '')
     if (typeof to === 'number' && !own.startsWith('--') && !CSS.supports(own, value) && CSS.supports(own, `${value}px`)) value += 'px'
-    if (value !== null && !own.startsWith('--') && !CSS.supports(own, value)) wrong.push(`${own}: ${value}`)
+    if (value !== null && !own.startsWith('--') && !CSS.supports(own, value)) wrong.push({ said: `${own}: ${value}`, near: meant(own, value) })
     values[own] = value
   }
-  if (wrong.length) throw new Error(`Not CSS: ${wrong.join('; ')}. Nothing was changed.`)
+  if (wrong.length) throw new Error(`Not CSS: ${wrong.map(({ said }) => said).join('; ')}. Nothing was changed.${wrong.some(({ near }) => near) ? ` Meant: ${wrong.map(({ near }) => near).filter(Boolean).join('; ')}?` : ''}`)
   return values
 }
 
+// meant is what somebody may have meant by a declaration that is no CSS, or null.
+function meant(name, value) {
+  const own = CSS.supports(name, 'initial') ? name : nearProperty(name)
+  if (!own) return null
+  const to = CSS.supports(own, value) ? value : nearValue(own, value)
+  return to || own !== name ? `${own}: ${to ?? value}` : null
+}
+
+// reclass gives an element other classes: worn is {add, remove}, lists of names.
+function reclass(draft, view, key, { add = [], remove = [] }) {
+  const { file } = view
+  const had = classes(draft.page(file).node(key))
+  const words = (list) => [list].flat().flatMap((one) => String(one).trim().split(/\s+/)).filter(Boolean)
+  const [come, go] = [words(add), words(remove)]
+  const strange = go.filter((name) => !had.includes(name))
+  if (strange.length) throw new Error(`It does not wear ${strange.join(', ')}. Its classes are ${had.join(' ') || 'none'}.`)
+  // One that comes stands where the one of its kind stood that goes.
+  const next = [...had]
+  for (const name of go) {
+    const kin = alikes(view, name)
+    const one = come.find((other) => kin.includes(other) && !next.includes(other))
+    next.splice(next.indexOf(name), 1, ...(one ? [one] : []))
+  }
+  setClasses(draft, file, key, [...new Set([...next, ...come])])
+}
+
+// unknownClasses are the utility classes that an AI had elements wear and that no sheet of their page has: [{name, near}]. A page
+// that is dressed by names of its own knows none, and a name there is for a rule to come.
+export function unknownClasses(view, names) {
+  const all = catalogue(view)
+  if (![...all.values()].some(({ isUtility }) => isUtility)) return []
+  return names.filter((name) => !all.has(name) && !all.asides.has(name)).map((name) => ({ name, near: offered(view, name.replace(/-?[^-]*$/, ''), { most: 6 }).map((one) => one.name) }))
+}
+
+// dressInClasses has elements say a style by the classes of their page's framework, and what these cannot say by a rule. It answers
+// whether any of it went that way.
+function dressInClasses(draft, view, keys, values, { rules, state }) {
+  const left = keys.map((key, i) => wear(draft, view, key, values, { rules: rules[i], state }))
+  if (left.every((one) => one === values)) return false
+  for (const [i, key] of keys.entries()) {
+    if (!Object.keys(left[i]).length) continue
+    if (state) setState(draft, view, key, left[i], state, { name: classFor(view.page, view.page.node(key)), rules: rules[i] })
+    else setStyle(draft, view, key, left[i], null, rules[i])
+  }
+  return true
+}
+
+// dressState changes how elements look in a state. named is the rule that is meant by its own name.
+function dressState(draft, view, keys, values, { state, part, plainly, named }) {
+  const { file, page, reach } = view
+  const isHere = reach && !reach.wide
+  const written = Object.fromEntries(Object.entries(values).filter(([, to]) => to !== null))
+  if (!named && keys.length === 1) return void ownRule(draft, view, keys[0], written, { name: classFor(page, page.node(keys[0])), state })
+  const text = css.ruleText(`${plainly}:${state === 'focus' ? 'focus-visible' : state}${part ?? ''}`, written)
+  if (isHere) draft.reach = reach
+  return addCss(draft, file, isHere ? `@media ${reach.query} {\n${text}\n}` : text, named?.sheet.path ?? null)
+}
+
 // dress changes how elements look. A selector that a rule has by name means that rule; one element is changed
-// where its style is said; several get one rule for them all where that holds, and each its own word where not.
-function dress(draft, view, keys, selector, values, state) {
+// where its style is said; several get one rule for them all where that holds, and each its own word where not. On a page that is
+// dressed by utility classes an element says by them what they have (doc/wearing.js).
+function dress(draft, view, keys, { selector: plainly, part }, values, state) {
   const { file, reach } = view
   const isHere = reach && !reach.wide // the style holds only at widths like that of the frame
   const rules = keys.map((key) => rulesOf(view, key))
-  // body is the page of this frame, and not what the board's tokens.css says of every page.
-  const isNamed = (entry) => !entry.inline && plain(entry.selector) === plain(selector) && !(entry.sheet.path && isGround(selector))
-  if (state) {
-    const written = Object.fromEntries(Object.entries(values).filter(([, to]) => to !== null))
-    const full = `${selector}:${state === 'focus' ? 'focus-visible' : state}`
-    if (rules[0].some(isNamed) || keys.length > 1) {
-      const text = css.ruleText(full, written)
-      if (isHere) draft.reach = reach
-      return addCss(draft, file, isHere ? `@media ${reach.query} {\n${text}\n}` : text, rules[0].findLast(isNamed)?.sheet.path ?? null)
-    }
-    const { page } = view
-    return void ownRule(draft, view, keys[0], written, { name: classFor(page, page.node(keys[0])), state })
-  }
+  const selector = `${plainly}${part ?? ''}`
+  // body is the page of this frame, and not what the board's tokens.css says of every page. What a utility class says is for all
+  // that wear it, whoever is named by it here.
+  const isNamed = (entry) => !entry.inline && plain(entry.selector) === plain(selector) && !(entry.sheet.path && isGround(selector)) && !isUtilityOf(view, selector)
+  if (!part && !rules[0].some(isNamed) && dressInClasses(draft, view, keys, values, { rules, state })) return undefined
+  if (state) return dressState(draft, view, keys, values, { state, part, plainly, named: rules[0].findLast(isNamed) })
   const named = (list) => list.findLast((entry) => !entry.state && isNamed(entry))
   if (named(rules[0])) return keys.forEach((key, i) => setStyle(draft, view, key, values, named(rules[i]) ?? named(rules[0]), rules[i]))
   if (keys.length === 1) return setStyle(draft, view, keys[0], values, null, rules[0])
@@ -156,17 +240,21 @@ function dress(draft, view, keys, selector, values, state) {
     return keys.forEach((key, i) => setStyle(draft, alike, key, values, null, rules[i]))
   }
   if (reach) keys.forEach((_, i) => (rules[i] = widened(draft, view, Object.keys(values), null, rules[i]).rules))
-  const written = Object.entries(values).filter(([, to]) => to !== null)
+  // A part that shows nothing yet gets an empty text, or it would go on showing nothing.
+  const isBare = part && !('content' in values) && !rules.every((list) => said(list, 'content'))
+  const written = Object.entries({ ...(isBare && { content: '""' }), ...values }).filter(([, to]) => to !== null)
+  const { top } = layersOf(view.sheets, envOf(view)) // the page's own rules stand in no layer
   const wins = rules.every((list) => written.every(([name]) => {
     const now = said(list, name)
-    return !now || now.entry.inline || (!now.decl.important && css.weight(selector) >= now.entry.weight)
+    return !now || now.entry.inline || (!now.decl.important && (now.entry.rank < top || css.weight(selector) >= now.entry.weight))
   }))
-  if (!wins || written.length < Object.keys(values).length) return keys.forEach((key, i) => setStyle(draft, view, key, values, null, rules[i]))
+  if (!wins || written.length < Object.keys(values).length + (isBare ? 1 : 0)) return keys.forEach((key, i) => setStyle(draft, view, key, values, null, rules[i]))
   addRule(draft, file, selector, Object.fromEntries(written))
   // A word of an element's own would hide the rule.
-  for (const key of keys) onElement(draft, file, key, Object.fromEntries(written.map(([name]) => [name, null])))
+  if (!part) for (const key of keys) onElement(draft, file, key, Object.fromEntries(written.map(([name]) => [name, null])))
   return undefined
 }
+const isUtilityOf = (view, selector) => [...catalogue(view).values()].some(({ name, isUtility }) => isUtility && classText(name) === selector.trim())
 
 // say gives an element its words. One that holds other elements keeps them, when only one piece of it is words.
 function say(draft, file, key, text) {

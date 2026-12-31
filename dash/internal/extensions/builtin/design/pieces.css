@@ -58,6 +58,33 @@ design-view {
   background: var(--fd-module-2);
 }
 
+/* A frame and the screen that was built of it. */
+.shots.pairs {
+  grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
+}
+.face.two {
+  grid-template-columns: 1fr 1fr;
+  align-content: center;
+  gap: 8px;
+}
+.face.two > span {
+  display: grid;
+  justify-items: center;
+  width: 100%;
+  max-height: 68px;
+  overflow: hidden;
+}
+.face.two design-view,
+.face.two img {
+  width: 100%;
+  max-height: none;
+}
+.face img {
+  display: block;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px var(--fd-stage-edge);
+}
+
 /* The frames to attach fill the panel a text box opened. */
 .fd-app > #app {
   display: flex;

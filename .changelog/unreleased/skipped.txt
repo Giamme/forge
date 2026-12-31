@@ -1,1 +1,14 @@
 fc931d9	fix(architecture): look for coverage reports each time somebody asks
+a92f4bf	fix(design): a field's title within the length that the app takes
+5276418	fix(design): a field of the print action is called in fewer words
+e0e4d63	fix(design): the pages take from each module only what it gives
+708ca2a	fix(design): the end-to-end test of Design can be read again
+538dd7d	fix(design): the end-to-end test of Design parses
+9aba9d1	fix(design): take what an AI plainly means, as real sessions said it
+cac6eae	fix(design): the frames of a new design system are as large as its components
+457caf2	test(dash): the stand-in browser is a shell script, which Windows does not start
+da3dbbf	fix(design): a project that is dark first keeps its dark
+f2cd516	fix(design): say what a component is for though one of its properties is not there
+22bd640	feat(design): an AI makes any element a copy of a component by its name
+b9ec5fd	fix(design): what is still to be drawn is let go when the board closes
+527d5f5	test(dash): one failure of the extensions' pass causes no other, and a question waits for the last one

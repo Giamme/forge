@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from '../../../internal/extensions/kit/html.js'
 import { Desk } from '../../../internal/extensions/builtin/design/ai/desk.js'
 import { toolsOf } from '../../../internal/extensions/builtin/design/ai/tools.js'
-import { others, sheetOf, SHEETS, sizeOf, SIZES } from '../../../internal/extensions/builtin/design/doc/sizes.js'
+import { named, others, sheetOf, SHEETS, sizeOf, SIZES, wantedSize } from '../../../internal/extensions/builtin/design/doc/sizes.js'
 import manifest from '../../../internal/extensions/builtin/design/forge-extension.json'
 import { sized } from '../../../internal/extensions/builtin/design/view/commands.js'
 import { frameIcon } from '../../../internal/extensions/builtin/design/view/layers.js'
@@ -34,8 +34,10 @@ describe('a size with a name', () => {
     expect([sign(150, 150), sign(150, 150, 'components/cup.html')]).toEqual(['frame', 'component'])
   })
 
-  it('can be said by an AI', () => {
-    for (const tool of ['add_frame', 'copy']) expect(manifest.tools[tool].input.properties.size.enum).toEqual(ids(SIZES))
+  it('can be said by an AI, which is told them where it says one that is not there', () => {
+    expect(manifest.tools.add_frame.input.properties.size.enum).toEqual(SIZES.map((size) => size.id))
+    expect(wantedSize('phone')).toBe(named('phone'))
+    expect(() => wantedSize('watch')).toThrow('small-phone, phone')
   })
 })
 
@@ -98,7 +100,7 @@ describe('a frame of an AI', () => {
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ x: 0, y: 0, left: 0, top: 0, right: 1280, bottom: 900, width: 1280, height: 900 })
     on = await studioOf({ home: ['<p>Home</p>', ''] })
     call = { ...on.project.bridge, by: 'Claude Code', project: { get: async () => ({ id: 'p1', name: 'shop', root: '/shop' }) }, bus: { send: async () => {} }, ui: { open: async () => {} } }
-    tools = toolsOf(new Desk(document.body), { picture: async () => null })
+    tools = toolsOf(new Desk(document.body), { bridge: { on() {} }, picture: async () => null })
   })
   afterEach(() => {
     vi.restoreAllMocks()

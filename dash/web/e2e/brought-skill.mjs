@@ -53,11 +53,16 @@ export async function broughtSkill({ page, step, fail, shots, bin, env, box, hom
   await confirms('Update it')
   const updated = await until(() => says(inCodex, 'Sign each note.'), 60)
   await confirms('Close')
+  // A press as the last question goes may come to that one still, and then nothing asks (Linux CI).
+  await dialog.waitFor({ state: 'detached', timeout: 10_000 }).catch(() => {})
   if (!waits || !untold || !updated) fail(`an update of the skill: it waits ${!!waits}, unasked it changed nothing ${untold}, asked it came ${!!updated}`)
   else if (!says(inClaude, 'Mine.') || says(inClaude, 'Sign each note.')) fail('an update wrote over the copy that was changed by hand')
   else step('a changed skill waits on the page with what is different, and leaves the copy that was changed by hand')
 
-  await pressOn(page, page.getByRole('button', { name: 'Remove…' }))
+  for (let i = 0; i < 3 && !(await dialog.count()); i++) {
+    await pressOn(page, page.getByRole('button', { name: 'Remove…' }))
+    await until(() => dialog.count(), 5)
+  }
   const told = (await shown(dialog, /Its skill goes from your agents too/)) && (await shown(dialog, /was changed by hand, so it stays/))
   await picture('remove')
   await confirms('Remove')

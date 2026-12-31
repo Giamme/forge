@@ -24,11 +24,15 @@ const (
 	VerbSecret
 )
 
-// KnowsVerbs says whether the app knows a program's verbs.
-func KnowsVerbs(program string) bool {
-	switch programName(program) {
-	case "git", "gh", "glab":
-		return true
+// unsure says whether the app cannot tell of an action that runs program whether it changes something: it takes the
+// manifest's word for it then, and the consent card says so.
+func (m *Manifest) unsure(program string) bool {
+	for _, a := range m.Actions {
+		if len(a.Run) > 0 && a.Run[0] == program {
+			if verdict, _ := Judge(a.Run); verdict == VerbUnknown {
+				return true
+			}
+		}
 	}
 	return false
 }
@@ -49,6 +53,18 @@ func Judge(run []string) (Verdict, string) {
 		return judgeHub(run, ghReads, ghReadWords, ghSecret)
 	case "glab":
 		return judgeHub(run, glabReads, glabReadWords, glabSecret)
+	case "forge":
+		// Of forge's own commands the app knows those that its extensions run.
+		if len(run) > 2 && run[1] == "screens" && run[2] == "capture" {
+			return VerbChanges, "forge screens capture"
+		}
+		if len(run) > 3 && run[1] == "dash" && run[2] == "board" && run[3] == "shot" {
+			// It writes a file, unless its last word, which counts, has it give the PDF itself.
+			if slices.Contains(run, "--pdf") && run[len(run)-1] == "--out=-" {
+				return VerbReads, "forge dash board shot"
+			}
+			return VerbChanges, "forge dash board shot"
+		}
 	}
 	return VerbUnknown, run[0]
 }

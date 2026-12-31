@@ -50,7 +50,7 @@ export function wantedComponent(from, name) {
   const own = String(name).replace(COMPONENT, '')
   const all = componentsOf(from)
   const found = all.find((one) => one.name === own)
-  if (!found) throw new Error(`There is no component ${own}. ${all.length ? `The components are ${all.map((one) => one.name).join(', ')}.` : 'The board has none yet: make_component makes one.'}`)
+  if (!found) throw new Error(`There is no component ${own}. ${all.length ? `The components are ${all.map((one) => one.name).join(', ')}.` : 'The board has none yet: component makes one.'}`)
   return found
 }
 
