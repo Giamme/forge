@@ -33,10 +33,18 @@ const LONG = 90 // characters of a field's value in a line
 
 export const clip = (text, most) => (text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text)
 export const quoted = (text, most = 60) => `"${clip(String(text).replace(/\s+/g, ' ').trim(), most)}"`
+const UNREAD = 8 // things of a file that could not be read, of which it is told one by one
+
 export const count = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`
 export const listed = (names, most = 12) => `${names.slice(0, most).join(', ')}${names.length > most ? ` and ${names.length - most} more` : ''}`
 // copiesSay tells of the copies of a model's file that are left as they are, '' for none.
 export const copiesSay = (paths) => (paths.length ? `${listed(paths)}, ${paths.length > 1 ? 'copies' : 'a copy'} that somebody made of it, ${paths.length > 1 ? 'stay as they were' : 'stays as it was'}.` : '')
+// unreadSay is what could not be read of a model's file, a line for each: the model is there without it, and nothing in the picture says so.
+export function unreadSay({ problems = [] }) {
+  const more = problems.length - UNREAD
+  return [...problems.slice(0, UNREAD).map(({ where, message }) => `Left out of ${where} when the file was read: ${message}`), ...(more > 0 ? [`… and ${more} more that were left out`] : [])]
+}
+
 export const plain = (n) => String(round(n, Math.abs(n) < 0.1 ? 4 : 3))
 export const point = (p) => `[${p.map(plain).join(', ')}]`
 export const sizeSay = (size) => `${size.map(plain).join(' x ')} m`

@@ -33,7 +33,7 @@ import { picturesOf } from '../view/pictures.js'
 import { Space, beside, goBy, pointOf, turnBy } from './place.js'
 import { aloneIn, bared, hidSay, momentsFor, pictured, roomFor, sideFor, sidesFor, timesOf } from './look.js'
 import { isAspect } from '../paint/coats.js'
-import { clip as clipped, TOPICS, broughtSay, clipSay, copiesSay, count, headOf, jsonOf, lineOf, listed, lookSay, outline, plain, quoted, worldSay } from './words.js'
+import { clip as clipped, TOPICS, broughtSay, clipSay, copiesSay, count, headOf, jsonOf, lineOf, listed, lookSay, outline, plain, quoted, unreadSay, worldSay } from './words.js'
 
 const MOST = 60_000 // characters of one answer
 const LINES = 14 // objects told of after a change
@@ -260,7 +260,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
             ...(lines.length ? lines : ['It is empty: add puts something in.']),
             Object.keys(scene.materials).length ? `Materials: ${Object.keys(scene.materials).map((name) => lookSay(scene, name)).join(' | ')}` : '',
             ...Object.entries(scene.clips).map(([name, clip]) => `Clip ${clipSay(name, clip)}`),
-            doc.problems.length ? `Left out when it was read: ${doc.problems.slice(0, 8).map(({ where, message }) => `${where}: ${message}`).join('; ')}` : '',
+            ...unreadSay(doc),
           ].filter(Boolean).join('\n'),
           'Read some objects by name.',
         )
@@ -297,9 +297,9 @@ export function toolsOf(desk, { picture, starter, shown }) {
     check({ model }, call) {
       return desk.on(call, async (bench) => {
         const doc = await bench.doc(model, { reads: true, files: true })
-        const found = bench.found(doc.scene)
+        const found = [...unreadSay(doc), ...bench.found(doc.scene).map((one) => one.say)]
         if (!found.length) return `${doc.name} is fine: the check finds nothing. It does not see how it looks: look does.`
-        return [`${doc.name}: ${count(found.length, 'thing')} to look at. Some of it may be meant.`, ...found.map((one) => `- ${one.say}`)].join('\n')
+        return [`${doc.name}: ${count(found.length, 'thing')} to look at. Some of it may be meant.`, ...found.map((one) => `- ${one}`)].join('\n')
       })
     },
 
