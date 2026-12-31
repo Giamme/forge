@@ -400,6 +400,13 @@ describe('two bodies', () => {
     expect(solid(cut, { doubles: false }).volume).toBeCloseTo(4, 5)
   })
 
+  it('pulls the band between two cuts out or in, as a groove', () => {
+    const [low, high] = [{ kind: 'loopcut', near: [1, 0.2, 1], here: true }, { kind: 'loopcut', near: [1, 0.4, 1], here: true }]
+    const out = solid(doing(box(), low, high, { kind: 'extrude', select: { ring: [1, 0.3, 1] }, by: -0.1, swell: true }))
+    expect(out.volume).toBeLessThan(8 - 4 * 2 * 0.2 * 0.1 * 0.8)
+    expect(out.volume).toBeGreaterThan(8 - 4 * 2 * 0.2 * 0.1 * 1.2)
+  })
+
   it('says so when they do not meet', () => {
     expect(() => joining(box(), box(), [5, 0, 0], { kind: 'boolean', with: 'B' })).toThrow('B does not reach into it')
   })

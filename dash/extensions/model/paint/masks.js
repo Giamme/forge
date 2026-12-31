@@ -145,6 +145,7 @@ export const PLACED = {
       points: { kind: 'points', of: null, least: 1, needed: true, about: 'places on the body that it goes through' },
       radius: scale(0.03, 'how wide the brush is, from its middle'),
       soft: part(0.4, 'how much of that it fades out over'),
+      dash: { kind: 'length', of: null, some: true, about: 'a seam: stitches as long as this, with gaps half as long between them' },
       mirror: { kind: 'names', from: ['x', 'y', 'z'], of: null, most: 3, about: 'x, y or z, or a list of them: the same on the other side of the body’s own middle' },
     },
     usual: { from: 0, to: 1, ragged: 0 },
@@ -158,9 +159,11 @@ for (const table of [MASKS, PLACED]) for (const [kind, one] of Object.entries(ta
 export const mirrored = (lines, axes) => (axes ?? []).reduce((all, axis) => [...all, ...all.map((line) => line.map((p) => p.map((n, k) => (k === 'xyz'.indexOf(axis) ? -n : n))))], lines)
 
 // brushed is how strongly a brush was at a place: it does not go through a body to its other side.
-function brushed({ points, radius, soft, mirror }, { ground, px }) {
+function brushed({ points, radius, soft, dash, mirror }, { ground, px }) {
   const lines = mirrored([points], mirror).map((line) => ground.along(line, Math.max(radius, ground.long / 60)).map((p) => ({ p, look: ground.lookAt(p) })))
   const parts = lines.flatMap((line) => (line.length === 1 ? [[line[0], line[0]]] : line.slice(1).map((to, i) => [line[i], to])))
+  // How far along its line each bit begins, for the stitches of a seam.
+  const begins = dash ? lines.flatMap((line) => line.slice(0, Math.max(1, line.length - 1)).reduce((out, { p }, i) => [...out, i ? out[i - 1] + distance(line[i - 1].p, p) : 0], [])) : null
   const inner = Math.min(radius * (1 - soft), radius - px)
   const boxes = parts.map(([a, b]) => [0, 1, 2].flatMap((k) => [Math.min(a.p[k], b.p[k]) - radius, Math.max(a.p[k], b.p[k]) + radius]))
   const whole = boxes.reduce((all, box) => all.map((n, i) => Math[i % 2 ? 'max' : 'min'](n, box[i])))
@@ -180,7 +183,11 @@ function brushed({ points, radius, soft, mirror }, { ground, px }) {
       if (d >= radius) continue
       let away = 0
       for (let k = 0; k < 3; k++) away += (a.look[k] + (b.look[k] - a.look[k]) * t) * looks[i * 3 + k]
-      const v = (1 - step(inner, radius, d)) * step(-0.25, 0.2, away)
+      let v = (1 - step(inner, radius, d)) * step(-0.25, 0.2, away)
+      if (dash) {
+        const from = (begins[n] + Math.sqrt(square) * t) % (dash * 1.5)
+        v *= step(0, px, from) * (1 - step(dash - px, dash, from))
+      }
       if (v > best) best = v
     }
     return best

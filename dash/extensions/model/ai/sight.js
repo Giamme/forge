@@ -4,6 +4,7 @@ import { poseOf } from '../anim/pose.js'
 import { find, readScene } from '../doc/scene.js'
 import { before } from '../doc/steps.js'
 import { bodyIn, boxAround, placed } from '../geo/build.js'
+import { pointOf } from '../geo/body.js'
 import { netOf } from '../geo/net.js'
 import { WAYS, readChoice, way as wayOf, wayOf as unitOf } from '../geo/select.js'
 import { Reach, aboutMeant, massOf, meant, placeAt, standing, surfaceOf, wallsOf } from '../geo/reach.js'
@@ -86,6 +87,9 @@ function hasSay(space, name, body, frame, near) {
   const say = fine(frame.size * 0.1)
   return `${found ? `Its surface is nearest to that place at ${say(moved(frame.matrix, found.at))}, ${say.one(found.far * frame.size)} m away. ` : ''}It has ${count(body.faces.length, 'face')}, ${boxSay(space.around([name]))}${tags.length ? `; tags ${listed(tags, 20)}` : ''}${marks.length ? `; marks ${listed(marks, 20)}` : ''}${looks.length ? `; materials on faces ${listed(looks, 20)}` : ''}.`
 }
+
+const WAYS_TOLD = 3 // lines of edges whose places are told
+const WAY_PLACES = 16 // and so many of each
 
 const manySay = (one, more = `${one}s`) => (n) => count(n, one, more)
 const [facesSay, edgesSay, pointsSay] = [manySay('face'), manySay('edge'), manySay('point')]
@@ -339,6 +343,28 @@ function bodySay(space, name, { more, density }) {
 
 const skinSay = (scene, name, pose) => (pose && find(scene, name).object.skin ? ['  it bends with bones: this is told of it as it is at rest'] : [])
 
+// waysSay tells of the lines that chosen edges make, the longest first, through which places each goes: a path for a tube that
+// lies along a rim, for a stroke or for a seam.
+function waysSay({ body, frame, about }, places, say) {
+  const long = about.loops.map(({ points, closed }) => {
+    const line = (closed ? [...points, points[0]] : points).map((i) => pointOf(body.points, i))
+    const at = [0]
+    for (let i = 1; i < line.length; i++) at.push(at[i - 1] + distance(line[i - 1], line[i]))
+    return { line, at, closed, long: at.at(-1) }
+  }).sort((a, b) => b.long - a.long) // prettier-ignore
+  return long.slice(0, WAYS_TOLD).map(({ line, at, closed, long: whole }, n) => {
+    const many = Math.min(WAY_PLACES, line.length - 1)
+    const through = Array.from({ length: closed ? many : many + 1 }, (_, k) => {
+      const far = (whole * k) / many
+      const i = Math.max(1, at.findIndex((one) => one >= far - 1e-12))
+      const t = (far - at[i - 1]) / (at[i] - at[i - 1] || 1)
+      const p = line[i - 1].map((one, c) => one + (line[i][c] - one) * t)
+      return say(places === 'body' ? p : moved(frame.matrix, p))
+    })
+    return `  way ${n + 1}, ${say.one(whole * frame.size)} m${closed ? ', closed,' : ''} goes through [${through.join(', ')}]`
+  })
+}
+
 // chosenAt answers what a choice means.
 function chosenAt(bench, doc, pose, { select, as }, name, places) {
   if (!name) throw new Error('Say of which object: a choice is about one body.')
@@ -348,6 +374,7 @@ function chosenAt(bench, doc, pose, { select, as }, name, places) {
   const copies = space.parts(name).filter((one) => one.object.name === name).length
   const lines = [...meantSay(name, select, found, say), ...(copies > 1 ? [`  it is there ${copies} times: this is told of the first, and a change is of all`] : []), ...skinSay(doc.scene, name, pose)]
   const { meant: m, about } = found
+  if (m.as === 'edges') lines.push(...waysSay(found, places, say))
   if (m.as === 'faces' && m.faces.length <= 24) lines.push(`  by their numbers, which change with the mesh: ${JSON.stringify({ faces: m.faces })}`)
   lines.push(`  to pass on: ${JSON.stringify({ object: name, select, ...(places === 'body' ? { places } : {}) })}`)
   const [shot] = litShots({ name, about, frame: found.frame }, space).slice(-1)

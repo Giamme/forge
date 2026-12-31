@@ -106,7 +106,8 @@ export function letteredBy({ text, weight = 0.4, align = 'center' }) {
       })
     }
   })
-  const out = { width, height, data, em: PIXELS }
+  // inner is how much of the picture the letters take up: the rest is room for accents, and a margin.
+  const out = { width, height, data, em: PIXELS, inner: [((wide + thick) * k) / width, ((HIGH + thick + LINE * (rows.length - 1)) * k) / height] }
   if (kept.size > 40) kept.clear()
   kept.set(key, out)
   return out

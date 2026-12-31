@@ -429,6 +429,14 @@ describe('the objects of a scene', () => {
     expect(share({ at: [0.4, 0, 0] })).toBeLessThan(one / 3)
   })
 
+  it('sews a seam: stitches with gaps between them', () => {
+    const board = bodyOf('box', { size: [1, 0.1, 1] })
+    const line = { kind: 'stroke', color: '#ff0000', points: [[-0.4, 0.05, 0], [0.4, 0.05, 0]], radius: 0.03, soft: 0 }
+    const [whole, sewn] = [line, { ...line, dash: 0.08 }].map((one) => painted(board, [one], { size: 512 }).maps.covers[0][0])
+    expect(sewn / whole).toBeGreaterThan(0.55)
+    expect(sewn / whole).toBeLessThan(0.72)
+  })
+
   it('says of how much of the whole body a layer of its paint is, where the body is of several materials', async () => {
     // A tenth of the area is of another material, and painted wholly.
     const body = { name: 'Post', shape: 'box', size: [1, 2, 1], modifiers: [{ kind: 'dress', select: { facing: 'up' }, material: 'Gold' }], paint: { size: 256, layers: [{ kind: 'fill', color: '#ff0000', select: { facing: 'up' } }] } }

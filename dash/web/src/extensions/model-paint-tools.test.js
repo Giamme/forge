@@ -95,6 +95,15 @@ describe('paint', () => {
     expect(scene().objects[0].paint).toBeUndefined()
   })
 
+  it('says of words that are wider than the side they are on how wide they are, and where they run off', async () => {
+    const { call } = desk()
+    // The side of the crate that looks right is 0.6 m wide.
+    const words = (more) => call('paint', { object: 'Crate', size: 256, layers: [{ kind: 'text', text: 'FRAGILE', at: [1.3, 0.3, 0], size: 0.2, ...more }] })
+    expect(await words()).toMatch(/Layer 1, the words "FRAGILE", is 1\.2\d* m wide and 0\.2\d* m high, more than fits there: its left and right run off the side of the body/)
+    expect(await words({ size: 0.08 })).not.toContain('more than fits')
+    expect(await words({ size: 0.08, at: [1.3, 0.58, 0] })).toMatch(/its top runs off/)
+  })
+
   it('refuses what lies beside the body, what finds no face, and an object without a body', async () => {
     const { call, scene } = desk()
     await expect(call('paint', { object: 'Ball', size: 256, add: [{ kind: 'stroke', points: [[3, 0.3, 0.3], [3, 2, 0.3]] }] })).rejects.toThrow(/layer 1 \(stroke\): its 2\. place lies 1\.4\d* m from the body/)
@@ -135,6 +144,12 @@ describe('bake', () => {
     expect(scene().objects[1].modifiers.at(-1)).toEqual({ kind: 'unwrap' })
     // One colour is no picture; the bumps are.
     expect(scene().materials.Rock).toEqual({ color: '#ff0000', roughness: 0.3, normalMap: 'models/box/textures/coarse-bumps.png' })
+    // What glows does so as brightly as before.
+    await call('texture', { material: 'Lit', look: false, set: { color: '#101010', emissive: '#ff8800', emissiveIntensity: 3 }, layers: [], objects: ['Far'] })
+    await call('add', { objects: [{ name: 'Again', shape: 'box', position: [9, 0, 0], material: 'Red' }] })
+    await call('paint', { object: 'Again', size: 256, layers: [{ kind: 'fill', color: '#00ff00', select: { facing: 'up' } }] })
+    await call('bake', { object: 'Again', from: ['Far', 'Fine'], size: 256, reach: 0.1, material: 'Both' })
+    expect(scene().materials.Both).toMatchObject({ emissive: '#ff8800', emissiveIntensity: 3 })
     await expect(call('bake', { object: 'Coarse', from: ['Far'], size: 256 })).rejects.toThrow('Far does not lie over Coarse')
     await expect(call('bake', { object: 'Far' })).rejects.toThrow('Far looks the same everywhere, so there is nothing to put on a picture')
     await expect(call('bake', { object: 'Coarse', from: ['Coarse'] })).rejects.toThrow('cannot be baked from itself')
