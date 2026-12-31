@@ -45,7 +45,10 @@ export function addPoint(draft, { frames, pages, tokens }, { beside = null } = {
     if (!files.has(file)) files.set(file, draft.data.frames.find((frame) => frame.id === id).file)
     return id
   })
-  const starter = tokensIn(new Draft({ texts: new Map([['board.json', '{}'], ['tokens.css', tokens]]), assets: [], pageOf: () => null }), 'tokens.css').list
+  // On a board that is the same in the dark, theirs are too: half of a page would be dark otherwise.
+  const { list: mine } = tokensOf(draft)
+  const isSame = mine.length > 0 && !mine.some(({ dark }) => dark)
+  const starter = tokensIn(new Draft({ texts: new Map([['board.json', '{}'], ['tokens.css', tokens]]), assets: [], pageOf: () => null }), 'tokens.css').list.map((token) => (isSame ? { ...token, dark: null } : token))
   // What a page needs of the sheet that all of them link, on a board whose own says nothing of a page.
   const base = dressed(draft) ? '' : `\n${tokens.slice(tokens.indexOf('\n* {')).trim()}\n`
   const names = new Map([...files].map(([from, to]) => [`frames/${from}`, to]))
