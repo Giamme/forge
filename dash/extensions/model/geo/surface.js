@@ -48,7 +48,7 @@ export class Surface {
     // three times as slowly.
     this.worked = false // whether a brush was at work on it
     this.kinds = null
-    this.slot = null // what faired (brush.js) writes on
+    this.slot = null // what slots (large.js) gives out
     this.closing = null // called just before the gaps close that work has left: see settle
     this.layers = new Map()
     if (colours) this.layers.set('colours', { wide: 3, data: Float64Array.from(colours) })

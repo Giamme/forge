@@ -43,6 +43,7 @@
 import { filled, readStrictly } from '../doc/fields.js'
 import { dragged } from './drag.js'
 import { fitting, ran } from './fit.js'
+import { slots } from './large.js'
 import { LARGEST } from './limits.js'
 import { PATTERNS, patternOf, repeated } from './pattern.js'
 import { through } from './path.js'
@@ -1153,14 +1154,11 @@ export function faired(state, list, size, times = SMOOTHEST, points = state.poin
   return now
 }
 
-// slotsOf has a number for each point, -1: who writes on it leaves it so again.
-const slotsOf = (state) => (state.slot = state.slot?.length >= state.gone.length ? state.slot : new Int32Array(state.gone.length).fill(-1))
-
 // besideOf is whom each of some points has beside it, how much heat goes to them (most is what the finest place of the mesh has),
 // and where they are, with those that are held behind them.
 function besideOf(state, list, size, points) {
   const { corners, head, next, rim } = state
-  const slot = slotsOf(state)
+  const slot = slots(state)
   const n = list.length
   list.forEach((i, l) => (slot[i] = l))
   // Whom each has beside it, by where its three numbers begin: those that move by their place in the list, and those that are
@@ -1266,7 +1264,8 @@ function roundsOf(long, times) {
 }
 
 // spread is one round of that: twice as far as each point would go toward the middle of those beside it, and back from where it was a
-// round before. Its points with four neighbours are written out as those of cooled.
+// round before. Its points with four neighbours are written out as those of cooled: a function that
+// both share would take half as long again.
 function spread({ start, near, share, own, part, gain, now, old, to }) {
   for (let l = 0; l < share.length; l++) {
     const from = start[l]

@@ -73,7 +73,7 @@ function finest(state, size, list) {
 }
 
 // slots are places for a number of each point, all -1 while nobody has any use for them.
-const slots = (state) => (state.slot = state.slot?.length >= state.gone.length ? state.slot : new Int32Array(state.gone.length).fill(-1))
+export const slots = (state) => (state.slot = state.slot?.length >= state.gone.length ? state.slot : new Int32Array(state.gone.length).fill(-1))
 
 const longer = (list, size) => {
   const out = new list.constructor(size)
