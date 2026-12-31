@@ -6,8 +6,11 @@ import { fileURLToPath } from 'node:url'
 import { vi } from 'vitest'
 import Module from '../../../extensions/model/vendor/manifold.js'
 import { readScene } from '../../../extensions/model/doc/scene.js'
+import { unpack } from '../../../extensions/model/geo/body.js'
 import { Builder, colourIn } from '../../../extensions/model/geo/build.js'
+import { measured } from '../../../extensions/model/geo/flow/measure.js'
 import { joined } from '../../../extensions/model/geo/join.js'
+import { denseIn } from '../../../extensions/model/geo/lay.js'
 import { Maker } from '../../../extensions/model/geo/make.js'
 import { Brush } from '../../../extensions/model/paint/brush.js'
 import { Studio } from '../../../extensions/model/view/studio.js'
@@ -46,20 +49,21 @@ export async function one(object, more) {
   return { scene, builder, made: builder.of(scene.objects[0], scene) }
 }
 
-// worker stands in for geo/worker.js: it joins and makes in this thread. Of paint/worker.js as well: it paints.
+// worker stands in for geo/worker.js: it joins, makes and measures in this thread. Of paint/worker.js as well: it paints.
 export function worker(file) {
   if (file?.includes('paint/')) return painting()
   const maker = new Maker()
-  const make = async (id, order) => {
+  const answer = async (id, does) => {
     try {
-      const made = maker.make(structuredClone(order), await solids())
+      const made = await does()
       own.onmessage({ data: { id, made: structuredClone(made) } })
     } catch (error) {
       own.onmessage({ data: { id, wrong: error.message } })
     }
   }
+  const make = (id, order) => answer(id, async () => maker.make(structuredClone(order), await solids()))
   const own = {
-    postMessage: ({ id, tree, colours, order }) => void (order ? make(id, order) : solids().then((kit) => joined(kit, tree, (material) => colours[material] ?? colours[''])).then((mesh) => own.onmessage({ data: { id, mesh } }), (error) => own.onmessage({ data: { id, wrong: error.message } }))),
+    postMessage: ({ id, tree, colours, order, light, parts, mirror }) => void (light ? answer(id, () => measured(unpack(light), denseIn(structuredClone(parts)), mirror)) : order ? make(id, order) : solids().then((kit) => joined(kit, tree, (material) => colours[material] ?? colours[''])).then((mesh) => own.onmessage({ data: { id, mesh } }), (error) => own.onmessage({ data: { id, wrong: error.message } }))),
     terminate: () => {},
   }
   return own

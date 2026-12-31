@@ -1,7 +1,7 @@
 // tracing.js: what a hand drew over the surface of a sculpt, as few places as say it (flowing.js, laying.js): evened out, ended at
 // the middle or where it began when it comes near to that, and the same on the other side of a middle.
 import { through } from '../geo/path.js'
-import { dot, distance, mix, sub } from '../geo/vec.js'
+import { cross, distance, dot, mix, sub, unit } from '../geo/vec.js'
 import { digitsFor, shortly } from './sculpting.js'
 
 const MANY = 40 // places that a line has at the most
@@ -105,3 +105,10 @@ export const asMade = (lines, axes, isPath) => axes.reduce((all, axis) => all.fl
 
 // isItself says whether a line is its own on the other side of a middle, as a ring round a neck.
 export const isItself = (points, closed, signs, near) => points.every((p) => besideLine(onSide(p, signs), points, closed).far < near)
+
+// planeOf is which way a ring looks that lies in a plane.
+export function planeOf({ points }) {
+  const sum = [0, 0, 0]
+  points.forEach((p, i) => cross(p, points[(i + 1) % points.length]).forEach((n, k) => (sum[k] += n)))
+  return unit(sum).map((n) => Math.round(n * 1000) / 1000 || 0)
+}

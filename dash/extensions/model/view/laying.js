@@ -9,11 +9,11 @@ import { CHANGES, step } from '../geo/change.js'
 import { longOf } from '../geo/flow.js'
 import { onto, pieceOn } from '../geo/lay.js'
 import { netOf, other } from '../geo/net.js'
-import { add, cross, distance, mix, sub, unit } from '../geo/vec.js'
+import { add, distance, mix, sub, unit } from '../geo/vec.js'
 import { Group } from '../vendor/three.js'
 import { FACES } from './flowing.js'
 import { INKS, Pen } from './pen.js'
-import { asPlace, evened, fewOf, halved, isItself, onSide, sidesOf } from './tracing.js'
+import { asPlace, evened, fewOf, halved, isItself, onSide, partedAt, planeOf, sidesOf } from './tracing.js'
 
 const NEAR = 14 // px that a corner goes to a point of the mesh from, or an edge is taken from
 const CLOSE = 14 // px that a strip closes from, and that something goes to the middle from
@@ -198,7 +198,20 @@ export class Laying extends Pen {
   bandAt(hit) {
     const ring = this.onMiddle(hit.at, this.pixel(hit) * 4)
     const way = this.wayRound(ring)
-    return { ring, ...(way ? { way } : {}), width: this.wide }
+    return this.middled({ ring, ...(way ? { way } : {}), width: this.wide })
+  }
+
+  // middled has a band that goes through the middle begin there: so its points are the same on both sides.
+  middled(piece) {
+    for (const axis of this.axes) {
+      const line = this.beneath.ground.ring(piece.ring, piece.way ?? null)
+      const cuts = partedAt(line, axis)
+      const way = unit(planeOf(line).with(axis, 0), null)
+      if (cuts.length < 2 || !way) continue
+      const [ring] = cuts.map(({ points }) => points[0]).toSorted((a, b) => distance(a, piece.ring) - distance(b, piece.ring))
+      return { ...piece, ring, way: way.map((n) => Math.round(n * 1000) / 1000 || 0) }
+    }
+    return piece
   }
 
   // ---- drawn
@@ -295,8 +308,8 @@ export class Laying extends Pen {
       const piece = this.stripOf(drag)
       this.trial = piece && this.tried(piece)
     } else if (pen === 'ring') {
-      const way = unit(cross(drag.first.looks, sub(hit.at, drag.first.at)), null)
-      if (way && Math.hypot(x - drag.from.x, y - drag.from.y) >= 10) this.trial = this.tried({ ring: drag.first.at, way: way.map((n) => Math.round(n * 1000) / 1000 || 0), width: this.wide })
+      const way = Math.hypot(x - drag.from.x, y - drag.from.y) < 10 ? null : this.wayAcross(drag.first, hit.at, true)
+      if (way) this.trial = this.tried(this.middled({ ring: drag.first.at, way, width: this.wide }))
     } else if (pen === 'round') {
       const ring = this.onMiddle(drag.first.at, this.pixel(hit) * CLOSE)
       const radius = Number(distance(ring, hit.at).toPrecision(3))
@@ -363,6 +376,12 @@ export class Laying extends Pen {
     const lines = piece.quad ? { points: piece.quad, closed: true } : piece.patch ? { points: piece.patch.flat(), closed: true } : piece.strip ? ground.path(piece.strip, { closed: Boolean(piece.closed), step: piece.width / 4 }) : piece.radius ? ground.round(piece.ring, piece.radius) : ground.ring(piece.ring, piece.way ?? null)
     for (const signs of sidesOf(this.axes)) {
       if (isItself(lines.points, lines.closed, signs, near)) continue
+      if (piece.radius) {
+        // A band about a place begins where it will: on the other side it is said as a line, so that it begins at the same one.
+        const { faces } = pieceOn(ground, piece)
+        out.push({ strip: this.said({ strip: fewOf(lines.points, { closed: true, near: piece.width * 0.02 }).map((p) => onSide(p, signs)), width: piece.width }).strip, closed: true, width: piece.width, count: faces.length })
+        continue
+      }
       const turn = (value) => (typeof value[0] === 'number' ? onSide(value, signs) : value.map(turn))
       out.push(Object.fromEntries(Object.entries(piece).map(([key, value]) => [key, Array.isArray(value) ? turn(value) : value])))
     }
@@ -391,6 +410,7 @@ export class Laying extends Pen {
   tells(message) {
     const [, place] = message.match(/ at \[([^\]]+)\]/) ?? []
     if (place) this.mesh.marks(place.split(',').map(Number))
+    if (/the pieces \d+ and \d+ cover the same place/.test(message)) return this.says('it would lie on what is laid on the other side of the middle, where the dot is: make it smaller, or keep further away from the middle')
     this.says(message.replace(/^lay: /, '').replace(/piece \d+, \w+: /, '').replace(/ at \[[^\]]+\]/, ', where the dot is'))
   }
 

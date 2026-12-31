@@ -210,7 +210,7 @@ describe('the page', () => {
   it('marks a body as high-poly, and says of each in the list which it is', async () => {
     const studio = await studioOf([{ name: 'Mug', shape: 'cylinder' }, BOTH[2]])
     studio.pick(['Mug'])
-    expect(game(studio)).toEqual(['Make the light version…', 'High-poly, for baking'])
+    expect(game(studio)).toEqual(['Make the light version…', 'Draw the edge flow…', 'Lay a light mesh by hand…', 'High-poly, for baking'])
     await command('high').run(studio)
     expect(find(studio.scene, 'Mug').object.high).toBe(true)
     expect(new Outliner(studio, document.createElement('div'), {}).row(studio.scene.objects[0], 0).note).toBe('high-poly')
@@ -224,7 +224,7 @@ describe('the page', () => {
   it('switches between the one, the other and both, from either of them or from none, as one step', async () => {
     const studio = await studioOf(BOTH)
     studio.pick(['Mug high'])
-    expect(game(studio)).toEqual(['Make the light version…', 'Bake again', 'Only the light version *', 'Only the high-poly body', 'Both, one over the other', 'High-poly, for baking *'])
+    expect(game(studio)).toEqual(['Make the light version…', 'Draw the edge flow…', 'Bake again', 'Only the light version *', 'Only the high-poly body', 'Both, one over the other', 'High-poly, for baking *'])
     const shows = () => studio.scene.objects.filter(({ hidden }) => !hidden).map(({ name }) => name).join()
     await command('see-both').run(studio)
     expect(shows()).toBe('Mug high,Mug,Lamp')

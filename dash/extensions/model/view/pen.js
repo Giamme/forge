@@ -3,13 +3,14 @@
 // while its tools are out, and gets the pointer in its place. What it draws lies on the sculpt itself, wherever that or the
 // light body stands.
 import { longOf } from '../geo/flow.js'
-import { distance } from '../geo/vec.js'
+import { cross, distance, sub, unit } from '../geo/vec.js'
 import { Group } from '../vendor/three.js'
 import { freed, linesOf, litOf } from './shown.js'
 import { isItself, onSide, partedAt, sidesOf } from './tracing.js'
 
 export const SLACK = 4 // px a press may wander and still be a click
 const WAYS = 12 // that are tried for a ring that is to be the same on both sides
+const ASKEW = 0.35 // how much a ring may lean and still be meant to be the same on both sides
 const LIFT = 0.006 // of the size of a sculpt: how deep in it a line on it is still seen
 export const INKS = { line: '#1673e6', dense: '#8e44d6', pointed: '#ffd9a0', picked: '#ff9d2e', trial: '#ffb224', under: '#ffffff', wrong: '#e0162b' }
 
@@ -89,6 +90,26 @@ export class Pen {
       if (best.far < Infinity) return best.way
     }
     return null
+  }
+
+  // wayAcross is which way a ring looks that goes from a place of the sculpt toward another, or null while that is too near. One
+  // through the middle that is nearly the same on both sides is wholly so, and with even always: what is laid askew there
+  // would lie on its own mirror.
+  wayAcross({ at, looks }, to, even = false) {
+    const way = unit(cross(looks, sub(to, at)), null)
+    if (!way) return null
+    let out = way
+    for (const axis of this.axes) {
+      if (!even && Math.abs(way[axis]) > ASKEW) continue
+      const flat = unit(way.with(axis, 0), null)
+      if (!flat) continue
+      try {
+        if (partedAt(this.beneath.ground.ring(at, flat), axis).length > 1) out = flat
+      } catch {
+        // The surface looks that very way: the ring stays as it was drawn.
+      }
+    }
+    return out.map((n) => Math.round(n * 1000) / 1000 || 0)
   }
 
   others(points) {

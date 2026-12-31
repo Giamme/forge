@@ -9,12 +9,12 @@ import { find } from '../doc/scene.js'
 import { longOf } from '../geo/flow.js'
 import { through } from '../geo/path.js'
 import { wayOf } from '../geo/select.js'
-import { cross, distance, moved, sub, unit } from '../geo/vec.js'
+import { distance, moved } from '../geo/vec.js'
 import { Group } from '../vendor/three.js'
 import { circleOn, sculptOf } from './beneath.js'
 import { INKS, Pen } from './pen.js'
 import { tidied } from './sculpting.js'
-import { asMade, asPlace, besideLine, evened, fewOf, halved, onSide, sidesOf } from './tracing.js'
+import { asMade, asPlace, besideLine, evened, fewOf, halved, onSide, planeOf, sidesOf } from './tracing.js'
 
 export const FACES = 3000 // of a light mesh when nobody says it
 const NEAR = 9 // px that a line or a dot of it is taken from
@@ -324,9 +324,8 @@ export class Flowing extends Pen {
     const { drag } = this
     const hit = this.beneath.meet(x, y)
     if (!hit) return
-    const way = unit(cross(drag.first.looks, sub(hit.at, drag.first.at)), null)
-    if (!way || Math.hypot(x - drag.from.x, y - drag.from.y) < 10) return
-    this.trial = { list: 'lines', i: -1, one: this.atHome({ ring: drag.first.at, way: way.map((n) => Math.round(n * 1000) / 1000 || 0) }).one }
+    const way = Math.hypot(x - drag.from.x, y - drag.from.y) < 10 ? null : this.wayAcross(drag.first, hit.at)
+    if (way) this.trial = { list: 'lines', i: -1, one: this.atHome({ ring: drag.first.at, way }).one }
   }
 
   // widened is rings about the place that was pressed, or a place with smaller faces, as wide as the pointer has gone from there.
@@ -365,7 +364,7 @@ export class Flowing extends Pen {
     if (!drag.wandered) return this.pressed(drag)
     if (pen === 'line') return this.studio.attempt(() => this.lined(drag))
     if (trial && this.lyingOf(trial.list, trial.one).length) return this.studio.attempt(() => this.adds(trial.list, trial.one, this.home(drag.first.at).signs))
-    if (pen === 'round' && trial) return this.says('no ring of that size goes round there: the sculpt folds or ends before. Take a smaller one, or draw it as a line')
+    if (trial) return this.says(this.wrongs)
   }
 
   // pressed is a press that did not wander: it picks the line under it; else it makes a ring, or lets go of what is picked.
@@ -535,11 +534,4 @@ function isWithin(line, p, near) {
   }
   const [low, high] = line.box
   return p.every((n, k) => n >= low[k] - near && n <= high[k] + near)
-}
-
-// planeOf is which way a ring looks that lies in a plane.
-function planeOf({ points }) {
-  const sum = [0, 0, 0]
-  points.forEach((p, i) => cross(p, points[(i + 1) % points.length]).forEach((n, k) => (sum[k] += n)))
-  return unit(sum).map((n) => Math.round(n * 1000) / 1000 || 0)
 }
