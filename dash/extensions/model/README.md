@@ -46,8 +46,10 @@ the shelf is a readable file, of this project or of all of yours.
 
 - **Mesh** (`Tab`): its points, edges and faces. Click, drag a box, `Alt` click for a loop. Move, turn and size them
   with the handles, also softly; pull out, inset, bevel, cut a loop or with a knife, bridge, fill, merge, dissolve.
-- **Sculpt** (`C`): fifteen brushes and a mask. The ring lies on the body. `Shift` smooths, `Ctrl` goes the other way,
-  `[` and `]` change the width, and a pen that you press less has a narrower brush.
+- **Sculpt** (`C`): sixteen brushes and a mask. The ring lies on the body. `Shift` smooths, `Ctrl` goes the other way,
+  `[` and `]` change the width, and a pen that you press less has a narrower brush. **Stamp** presses a picture of yours
+  in: click to put it down, drag to turn and size it, or have it follow the drag. `Page up` and `Page down` say what a brush
+  works on, from the large forms to the fine detail: what is finer stays on top as it is, and `W` hides it meanwhile.
 - **Texture** (`P`): paint on the body or on its texture laid flat beside it; what you do on the one shows on the other
   under your hand. `B` paints, `E` rubs out, `Shift` draws a straight line, `I` takes up what is under the pointer.
   Smudge, blur, sharpen and clone work on all that lies beneath. Fill a side, press a picture or words on.
@@ -212,7 +214,7 @@ below:
 | Folder | What it is |
 |---|---|
 | `doc/` | A model. `scene.js` reads the file, out of the fields that `fields.js` knows, `format.js` writes it, `edit.js` is all that can be done to it, `doc.js` an open model that several write in, `check.js` what is likely wrong, `pair.js` which body is the light version of which sculpt, `library.js` what the project has, `run.js` what a run changed |
-| `geo/` | From a shape to triangles. `shapes.js` has the shapes, `change.js` what bends and roughens them, `join.js` and `field.js` join and cut, hard and soft, `build.js` makes a scene of it. `reach.js` says what is at a place of a body, `section.js` cuts one open, `faults.js` finds what is wrong with a mesh |
+| `geo/` | From a shape to triangles. `shapes.js` has the shapes, `change.js` what bends and roughens them, `join.js` and `field.js` join and cut, hard and soft, `build.js` makes a scene of it. `brush.js` sculpts: `stamp.js`, `picture.js` and `unroll.js` lay a picture on a surface, `large.js` and `riding.js` find the large form and have the detail ride on it. `reach.js` says what is at a place of a body, `section.js` cuts one open, `faults.js` finds what is wrong with a mesh |
 | `anim/` | Where everything is at a moment of a clip, the ready movements of things and of skeletons (`gaits.js`, `acts.js`), and poses |
 | `rig/` | Bones: a skeleton found in a body (`fit.js`), whose each point is (`weigh.js`), what bones do by themselves (`solve.js`, `swing.js`), and a body as it is bent (`bend.js`) |
 | `out/`, `in/` | `.glb`, `.stl` and pictures that move (`film.js`), the looks of a sculpt on its light version (`onto.js`, `lightened.js`); files and drawings of others, one that lies in several (`pack.js`, `mtl.js`, `sets.js`), what of them is read beside the page (`aside.js`), the parts of a file (`apart.js`) and its movements (`moves.js`) |

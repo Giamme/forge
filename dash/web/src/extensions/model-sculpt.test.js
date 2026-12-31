@@ -22,6 +22,7 @@ import { partsOf } from '../../../extensions/model/geo/draft.js'
 import { crossingOf } from '../../../extensions/model/geo/faults.js'
 import { healthOf } from './model-health.js'
 import { built, one, project, sceneOf, serve, worker } from './model-kit.js'
+import { letter, picture } from './model-picture-kit.js'
 
 const make = (kind, fields = {}) => shaped(kind, filled(SHAPES[kind].fields, fields))
 const done = (of, kind, said = {}, context = {}) => step(of, { kind, ...filled(CHANGES[kind].fields, readStrictly(CHANGES[kind].fields, said)) }, context)
@@ -31,10 +32,12 @@ const slab = (edge = 0.01) => done(make('box', { size: [1, 0.2, 1] }), 'finer', 
 const beside = (name, of, matrix = SAME) => ({ others: { [name]: [{ mesh: meshOf(of), matrix }] } })
 const bytes = (of) => JSON.stringify([of.points, of.faces, of.uvs, of.crease])
 
+const pictures = { 'letter.png': await picture(letter, { size: 64 }) }
+
 // strokes does some and gives the body.
 function stroked(of, ...list) {
   const state = begin(of)
-  for (const said of list) stroke(state, said)
+  for (const said of list) stroke(state, said, { pictures })
   return bodyOf(state)
 }
 
@@ -55,7 +58,7 @@ function lone({ points }, axis = 0) {
   return many
 }
 
-const FAR = { grab: { by: [0.05, 0.12, 0.08] }, twist: { angle: 60 } }
+const FAR = { grab: { by: [0.05, 0.12, 0.08] }, twist: { angle: 60 }, stamp: { file: 'letter.png' } }
 const onBall = (brush, more = {}) => ({ brush, ...(HOLDS.includes(brush) ? { at: [0.25, 0.3, 0.31] } : brush === 'snake' ? { path: [[0.25, 0.3, 0.31], [0.45, 0.5, 0.5], [0.5, 0.75, 0.5]] } : { path: [[0.1, 0.3, 0.39], [0.3, 0.3, 0.27], [0.4, 0.1, 0.28]] }), radius: brush === 'snake' ? 0.08 : 0.15, ...FAR[brush], ...more }) // prettier-ignore
 
 describe('brushes', () => {
@@ -233,14 +236,14 @@ describe('a brush in the hand', () => {
     const of = ball(0.05)
     const [state, again] = [begin(of), begin(of)]
     for (const more of [{ mirror: ['x'] }, { detail: 0.03 }]) {
-      const live = start(state, { brush, radius: 0.12, ...(brush === 'pattern' ? { size: 0.07 } : {}), ...more })
+      const live = start(state, { brush, radius: 0.12, ...(brush === 'pattern' ? { size: 0.07 } : {}), ...(brush === 'stamp' ? FAR.stamp : {}), ...more }, { pictures })
       if (HOLDS.includes(brush)) {
         dab(live, { at: way[8], ...(brush === 'grab' ? { by: [0, 0, 0.01] } : {}) })
         for (const part of [0.3, 0.8, 0.5]) dab(live, brush === 'grab' ? { by: [0, part * 0.1, part * 0.1] } : brush === 'twist' ? { angle: part * 80 } : { strength: part })
       } else for (const [i, place] of way.entries()) dab(live, i % 3 ? place : { at: place, radius: 0.1 })
       const { stroke: said, moved } = finish(live)
       expect(moved.far).toBeGreaterThan(0)
-      stroke(again, JSON.parse(JSON.stringify(said)))
+      stroke(again, JSON.parse(JSON.stringify(said)), { pictures })
     }
     expect(bytes(bodyOf(again))).toBe(bytes(bodyOf(state)))
     sound(bodyOf(state))

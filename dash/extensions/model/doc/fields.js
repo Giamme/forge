@@ -119,8 +119,10 @@ const KINDS = {
     const what = 'three numbers, such as [0, 1.5, 0]'
     return list(value, 3, what).slice(0, 3).map((n) => round(within(number(n, what), -FAR, FAR, what), 5))
   },
-  turn: (value) => {
-    const what = 'three angles in degrees, such as [0, 90, 0]'
+  // One with single takes a number alone as well: a turn of what lies flat.
+  turn: (value, { single = false }) => {
+    const what = `${single ? 'an angle in degrees, or ' : ''}three angles in degrees, such as [0, 90, 0]`
+    if (single && !Array.isArray(value)) return round(number(value, what), 3)
     return list(value, 3, what).slice(0, 3).map((n) => round(number(n, what), 3))
   },
   scale: (value) => {

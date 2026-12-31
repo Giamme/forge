@@ -5,7 +5,7 @@ import { change } from '../doc/edit.js'
 import { find, kindOf, walk } from '../doc/scene.js'
 import { netOf } from '../geo/net.js'
 import { choiceFor, groupsOf, turnedInto } from './choosing.js'
-import { LABELS, MASK } from './sculpting.js'
+import { LABELS, LEVELS, MASK } from './sculpting.js'
 import { WAYS } from './ways.js'
 
 const WIDER = 1.18 // how much wider one press has a brush be
@@ -21,6 +21,9 @@ const mirrored = (s) => {
   const { mirror } = own(s)
   s.ways.change({ mirror: mirror.includes('x') ? mirror.filter((one) => one !== 'x') : [...mirror, 'x'] })
 }
+
+const level = (by) => (s) => s.ways.change({ level: Math.min(LEVELS.length - 1, Math.max(0, own(s).level + by)) })
+const onForm = (s) => inWay('sculpt')(s) && own(s).level < LEVELS.length - 1
 
 // ---- a mask
 
@@ -172,6 +175,9 @@ export const WAY_COMMANDS = [
   { id: 'less', ways: ['sculpt'], title: 'The other way round', icon: 'flip-vertical', keys: 'D', check: (s) => own(s).less, when: inWay('sculpt'), run: (s) => s.ways.change({ less: !own(s).less }) },
   { id: 'brush-next', ways: ['sculpt'], title: 'The next brush', keys: '.', when: inWay('sculpt'), run: nextBrush(1) },
   { id: 'brush-before', ways: ['sculpt'], title: 'The brush before', keys: ',', when: inWay('sculpt'), run: nextBrush(-1) },
+  { id: 'level-larger', ways: ['sculpt'], title: 'Work on larger forms', icon: 'chevron-up', keys: 'PageUp', when: inWay('sculpt'), run: level(-1) },
+  { id: 'level-finer', ways: ['sculpt'], title: 'Work on finer forms', icon: 'chevron-down', keys: 'PageDown', when: inWay('sculpt'), run: level(1) },
+  { id: 'form-alone', ways: ['sculpt'], title: 'Hide the fine detail', icon: 'form-alone', keys: 'W', check: (s) => own(s).bare && onForm(s), when: onForm, run: (s) => s.ways.change({ bare: !own(s).bare }) },
   { id: 'brush-mask', ways: ['sculpt'], title: 'Paint a mask', icon: 'brush-mask', keys: 'M', check: (s) => own(s).brush === MASK, when: inWay('sculpt'), run: (s) => s.ways.change({ brush: own(s).brush === MASK ? 'draw' : MASK }) },
   { id: 'mask-invert', ways: ['sculpt'], title: 'Turn the mask round', icon: 'contrast', keys: 'Ctrl I', when: inWay('sculpt'), run: invert },
   { id: 'mask-soften', ways: ['sculpt'], title: 'Soften the mask', icon: 'droplet', when: isMasked, run: soften },

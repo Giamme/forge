@@ -6,7 +6,7 @@ import { alike } from '../doc/fields.js'
 import { paint } from '../doc/edit.js'
 import { GROUPS, MATERIAL, READY } from '../doc/looks.js'
 import { FOLDER } from '../doc/steps.js'
-import { SHELF } from '../doc/library.js'
+import { SHELF, stemOf } from '../doc/library.js'
 import { freshName } from '../doc/scene.js'
 import { MASKS } from '../paint/masks.js'
 import { LAYERS } from '../paint/patterns.js'
@@ -82,6 +82,11 @@ export class Stock {
       studio.look = studio.look === name ? null : name
       return studio.draw()
     }
+    if (studio.ways.way === 'sculpt' && kind !== 'masks') {
+      const file = this.pictureOf(entry)
+      if (!file) throw new Error(`${name} is no picture: a brush that sculpts presses in only those`)
+      return studio.ways.change(kind === 'tips' ? { brush: 'stamp', file } : { brush: 'pattern', tile: file })
+    }
     if (kind === 'tips') return this.brush({ tip: tipOf(this.partOf(entry)) })
     if (kind === 'stencils') return this.brush({ stencil: this.has(entry) ? null : this.partOf(entry) })
     if (!works.layer) throw new Error('Pick the layer first that the mask is for')
@@ -95,8 +100,13 @@ export class Stock {
   // partOf is a tip or a stencil as the brush takes it. A tip says what on the shelf it is; a stencil has no place for that.
   partOf = ({ kind, thing, one }) => (one ? { ...one.thing, ...(kind === 'tips' ? { from: one.name } : {}) } : thing)
 
+  // pictureOf is the picture that a tip or a stencil is, which a brush can press into a body; null for one that is none.
+  pictureOf = (entry) => this.partOf(entry)?.file ?? null
+
   // has says of a tip or a stencil whether the brush has it.
   has(entry) {
+    const { way, set } = this.studio.ways
+    if (way === 'sculpt') return set.sculpt.brush === (entry.kind === 'tips' ? 'stamp' : 'pattern') && this.pictureOf(entry) === set.sculpt[entry.kind === 'tips' ? 'file' : 'tile']
     const { tip, stencil } = this.studio.ways.set.paint
     return entry.kind === 'tips' ? alike(tip ?? null, tipOf(this.partOf(entry))) : Boolean(stencil) && alike(stencil, this.partOf(entry))
   }
@@ -190,6 +200,7 @@ export class Stock {
       return { title: `the mask of ${works.called}`, name: whole?.name ?? `${works.called} mask`, thing: whole ? strip(whole) : mask, less: Boolean(byHand) || mask.length < own.length }
     }
     if (kind === 'tips' || kind === 'stencils') {
+      if (studio.ways.way === 'sculpt') return this.pressed(kind)
       const { tip, stencil } = studio.ways.set.paint
       const { from, ...thing } = (kind === 'tips' ? tip : stencil) ?? {}
       return Object.keys(thing).length ? { title: `the ${kind === 'tips' ? 'tip' : 'stencil'} of the brush`, name: from ?? '', thing, less: false } : null
@@ -205,6 +216,12 @@ export class Stock {
     // What lies on this body above its material belongs to how it looks. Its material row alone gives the material alone.
     const all = works.one && works.one.look !== null ? look?.layers : [...(look?.layers ?? []), ...(own?.layers ?? [])]
     return this.asMaterial(material ?? held.name, look ?? {}, all ?? [])
+  }
+
+  // pressed is the picture that a brush that sculpts presses in, as a tip or a stencil.
+  pressed(kind) {
+    const { [kind === 'tips' ? 'file' : 'tile']: file } = this.studio.ways.set.sculpt
+    return file ? { title: 'the picture of the brush', name: stemOf(file), thing: kind === 'tips' ? { file } : { kind: 'picture', file }, less: false } : null
   }
 
   asMaterial(name, look, layers = look.layers ?? [], said = '') {

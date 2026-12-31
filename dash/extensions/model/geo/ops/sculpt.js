@@ -23,12 +23,12 @@ export const SCULPT = {
     heavy: true,
     fields: { strokes: { kind: 'list', of: null, needed: true, most: 2000, item: STROKE, about: 'the strokes in their order. The shortest is a brush, a place and a radius' } },
     steps: ({ kind, strokes, ...rest }) => (strokes ?? []).map((one) => ({ kind, ...rest, strokes: [one] })),
-    make: (of, { strokes }, { form = false } = {}) => {
+    make: (of, { strokes }, { form = false, pictures } = {}) => {
       if (!strokes?.length) return of
       const state = surfaceOf(of)
       strokes.forEach((said, n) => {
         try {
-          stroke(state, said, { form })
+          stroke(state, said, { form, pictures })
         } catch (error) {
           throw new Error(`${said.brush}${strokes.length > 1 ? `, its ${n + 1}. stroke` : ''}: ${error.message}`, { cause: error })
         }
