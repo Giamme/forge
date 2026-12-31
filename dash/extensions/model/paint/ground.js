@@ -488,6 +488,25 @@ export class Spots {
     looks[o + 2] = z * long
   }
 
+  // isBeyond says whether a spot lies beyond the edge of its piece.
+  isBeyond = (n) => this.u[n] < 0 || this.v[n] < 0 || this.u[n] + this.v[n] > 1
+
+  // beside is as place, of a place in the square so many parts of a spot to the right of the middle of one and above it.
+  beside(n, dx, dy, places, looks) {
+    const { size, u, v } = this
+    const { uvs } = this.ground
+    const t = this.tri[n] * 6
+    const [x1, y1] = [(uvs[t + 2] - uvs[t]) * size, (uvs[t + 3] - uvs[t + 1]) * size]
+    const [x2, y2] = [(uvs[t + 4] - uvs[t]) * size, (uvs[t + 5] - uvs[t + 1]) * size]
+    const det = x1 * y2 - x2 * y1
+    const [q, r] = [u[n], v[n]]
+    u[n] = q + (dx * y2 - dy * x2) / det
+    v[n] = r + (dy * x1 - dx * y1) / det
+    this.place(n, places, looks)
+    u[n] = q
+    v[n] = r
+  }
+
   // tiles are the spots in blocks, to find those near a place.
   get tiles() {
     this.tiles_ ??= new Tiles(this)

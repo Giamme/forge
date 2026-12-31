@@ -5,7 +5,7 @@ import { bakedOn, dressOf, dressedIn } from './textures.js'
 import { TEXTURES } from '../doc/library.js'
 import { aloneIn, hiding, notedOn } from '../doc/pair.js'
 import { find } from '../doc/scene.js'
-import { bodyAlone, placeOf, placed } from '../geo/build.js'
+import { bodyAlone, bodyIn, placeOf, placed } from '../geo/build.js'
 import { STILL, determinant, inverse, matrixOf, product } from '../geo/vec.js'
 
 const listed = (names) => names.join(', ')
@@ -33,6 +33,9 @@ export async function bakedFrom({ builder, coats, ready }, scene, name, from, { 
   return { ...got, scene: notedOn(hiding(worn.scene, dark, true), name, from, { size: got.across, occlusion, reach }), material: worn.material, files: worn.files }
 }
 
+// apartIn are the boxes of the parts of its sculpt that a light body does not have in its form (geo/ops/light.js).
+export const apartIn = (made) => bodyIn(made).told?.find(({ apart }) => apart)?.apart ?? []
+
 // onto makes the pictures: of what stands in the same place in the scene, or, of a sculpt that the body has its form from, of
 // that as it is by itself, so that the light one may stand elsewhere by now.
 async function onto({ builder, coats }, scene, { object, made }, from, how) {
@@ -55,5 +58,5 @@ async function onto({ builder, coats }, scene, { object, made }, from, how) {
     })
   })
   if (!parts.length) throw new Error(`${listed(from)} ${from.length === 1 ? 'has' : 'have'} no body to bake from`)
-  return coats.onto(object, made, parts, { ...how, reach: how.reach === null ? null : how.reach / Math.cbrt(Math.abs(determinant(own))) })
+  return coats.onto(object, made, parts, { ...how, apart: apartIn(made), reach: how.reach === null ? null : how.reach / Math.cbrt(Math.abs(determinant(own))) })
 }

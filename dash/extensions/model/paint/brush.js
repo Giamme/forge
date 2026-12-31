@@ -2,13 +2,10 @@
 // shaded it is, and where it glows. It works through the spots of a ground (ground.js) in bits, one layer after the
 // other (laying.js), so that it takes little room; the same order always gives the same bytes. It runs beside the page (worker.js).
 import { unpack } from '../geo/body.js'
-import { lit } from '../doc/looks.js'
-import { RAD } from '../geo/vec.js'
-import { Ground, lightIn, numbered, placed } from './ground.js'
-import { BIT, back, beneath, programOf, rowsIn, stateFor } from './laying.js'
+import { Ground, numbered, placed } from './ground.js'
+import { BIT, beneath, programOf, rowsIn, stateFor } from './laying.js'
 import { Pad, standOf, textOf } from './pad.js'
-import { PIXEL, sample } from './patterns.js'
-import { Tree } from './tree.js'
+import { worn } from './wearing.js'
 
 const KEPT = 3 // grounds that are kept
 const STEEP = 3 // how steep a bump may be: more is a wall that no light comes to
@@ -33,7 +30,7 @@ export class Brush {
   make(order) {
     const { key, mesh, shift, body, coats, tiles = [], size, pictures = {} } = order
     if (order.square) return { maps: this.square(order) }
-    if (order.sources) return onto(order)
+    if (order.sources) return worn(order)
     if (order.pad && !coats) return this.goOn(order)
     const own = coats.map((coat, r) => Boolean(coat) && !tiles[r])
     let ground = null
@@ -279,140 +276,16 @@ export function closed(spots, out, normal, span, { all = false, glows = false } 
   return maps
 }
 
-const spanOf = () => [[1, 1, 1, 1], [0, 0, 0, 0]]
+export const spanOf = () => [[1, 1, 1, 1], [0, 0, 0, 0]]
 
 // put writes four numbers from 0 to 1 at a spot, and keeps in a span between which they lie.
-function put(to, at, [low, top], ...values) {
+export function put(to, at, [low, top], ...values) {
   for (let k = 0; k < 4; k++) {
     const n = values[k]
     to[at + k] = n * 255
     if (n < low[k]) low[k] = n
     if (n > top[k]) top[k] = n
   }
-}
-
-// ---- one body onto another
-
-// onto has a body wear what others look like that lie about it, as a fine one gives its bumps and colours to a coarse one:
-// { fresh } where its places on the square will not do, or { maps, missed }. mesh and shift are as in Ground. sources are
-// the others: { positions, normals, uvs, index, runs, looks }, in the place of the body, with looks saying for each run what it is made of, and
-// slots of pictures { width, height, data, up, laid }. reach is how far from the body they are looked for, or null for as
-// far as they are; occlusion how dark their hollows become. missed is the part of the body that finds nothing before it.
-function onto({ mesh, shift, size, sources, reach, occlusion }) {
-  const ground = new Ground({ mesh, shift, wanted: mesh.runs.map(() => true) })
-  if (ground.fresh) return { fresh: true, strips: ground.strips }
-  const spots = ground.spots(size)
-  const { count, cell } = spots
-  const corners = sources.reduce((sum, one) => sum + one.positions.length / 3, 0)
-  const [points, looks] = [new Float32Array(corners * 3), new Float32Array(corners * 3)]
-  const uvs = new Float32Array(corners * 2)
-  const index = []
-  const runs = [] // of all of them: { end, look }
-  let base = 0
-  for (const one of sources) {
-    points.set(one.positions, base * 3)
-    looks.set(one.normals, base * 3)
-    uvs.set(one.uvs, base * 2)
-    one.runs.forEach(({ start, count: many }, r) => {
-      for (let i = start; i < start + many; i++) index.push(one.index[i] + base)
-      runs.push({ end: index.length, look: one.looks[r] })
-    })
-    base += one.positions.length / 3
-  }
-  const lookOf = new Uint16Array(index.length / 3)
-  let from = 0
-  runs.forEach(({ end }, r) => (lookOf.fill(r, from / 3, end / 3), (from = end)))
-  const tris = Uint32Array.from(index)
-  const tree = new Tree(points, tris)
-  const [at, look] = [new Float32Array(3), new Float32Array(3)]
-  let far = reach
-  if (far === null) {
-    // As far as the furthest of some hundred places, and a little more.
-    far = ground.long * 0.002
-    for (let n = 0; n < count; n += Math.max(1, Math.floor(count / 600))) {
-      spots.fill(n, 1, at, look)
-      if (tree.nearest(...at) >= 0) far = Math.max(far, tree.far * 1.3)
-    }
-    far = Math.min(far, ground.long * 0.25)
-  }
-  const [hits, ways] = [new Float32Array(count * 3), new Float32Array(count * 3)]
-  const tilts = new Float32Array(count * 3)
-  const all = size * size * 4
-  const out = { colour: new Uint8ClampedArray(all), rough: new Uint8ClampedArray(all), glow: new Uint8ClampedArray(all) }
-  const span = { colour: spanOf(), rough: spanOf(), glow: spanOf() }
-  const own = Array.from({ length: count }, () => null)
-  let missed = 0
-  for (let n = 0; n < count; n++) {
-    spots.fill(n, 1, at, look)
-    let t = tree.ray(at[0] + look[0] * far, at[1] + look[1] * far, at[2] + look[2] * far, -look[0], -look[1], -look[2], far * 2) < far * 2 ? tree.hit : -1
-    if (t < 0) {
-      missed++
-      t = tree.nearest(...at)
-    }
-    const [q, r] = [tree.hitU, tree.hitV]
-    const p = 1 - q - r
-    const [a, b, c] = [tris[t * 3], tris[t * 3 + 1], tris[t * 3 + 2]]
-    const normal = [0, 1, 2].map((k) => looks[a * 3 + k] * p + looks[b * 3 + k] * q + looks[c * 3 + k] * r)
-    const long = Math.hypot(...normal) || 1
-    for (let k = 0; k < 3; k++) {
-      hits[n * 3 + k] = points[a * 3 + k] * p + points[b * 3 + k] * q + points[c * 3 + k] * r
-      ways[n * 3 + k] = tilts[n * 3 + k] = normal[k] / long
-    }
-    const { color, roughness, metalness, glow, opacity, maps = {} } = runs[lookOf[t]].look
-    const [u, v] = [uvs[a * 2] * p + uvs[b * 2] * q + uvs[c * 2] * r, uvs[a * 2 + 1] * p + uvs[b * 2 + 1] * q + uvs[c * 2 + 1] * r]
-    const seen = { color, opacity, rough: roughness, metal: metalness, dark: 1, glow }
-    if (maps.colour) {
-      taken(maps.colour, u, v)
-      seen.color = color.map((one, k) => back(lit(PIXEL[k]) * lit(one)))
-      seen.opacity = opacity * PIXEL[3]
-    }
-    if (maps.rough) {
-      taken(maps.rough, u, v)
-      seen.rough = roughness * PIXEL[1]
-      seen.metal = metalness * PIXEL[2]
-    }
-    if (maps.shade) seen.dark = (taken(maps.shade, u, v), PIXEL[0])
-    if (maps.glow) {
-      taken(maps.glow, u, v)
-      seen.glow = glow.map((one, k) => back(lit(PIXEL[k]) * lit(one)))
-    }
-    if (maps.normal) {
-      taken(maps.normal, u, v)
-      const [x, y, z] = [PIXEL[0] * 2 - 1, PIXEL[1] * 2 - 1, PIXEL[2] * 2 - 1]
-      const [e, f] = [[0, 1, 2].map((k) => points[b * 3 + k] - points[a * 3 + k]), [0, 1, 2].map((k) => points[c * 3 + k] - points[a * 3 + k])]
-      const [u1, v1, u2, v2] = [uvs[b * 2] - uvs[a * 2], uvs[b * 2 + 1] - uvs[a * 2 + 1], uvs[c * 2] - uvs[a * 2], uvs[c * 2 + 1] - uvs[a * 2 + 1]]
-      const det = u1 * v2 - u2 * v1
-      const nn = [ways[n * 3], ways[n * 3 + 1], ways[n * 3 + 2]]
-      let right = e.map((one, k) => (one * v2 - f[k] * v1) * Math.sign(det))
-      const along = right[0] * nn[0] + right[1] * nn[1] + right[2] * nn[2]
-      right = right.map((one, k) => one - nn[k] * along)
-      const wide = Math.hypot(...right)
-      if (wide > 0 && det) {
-        const s = Math.sign(det)
-        const up = [nn[1] * right[2] - nn[2] * right[1], nn[2] * right[0] - nn[0] * right[2], nn[0] * right[1] - nn[1] * right[0]].map((one) => (one * s) / wide)
-        for (let k = 0; k < 3; k++) tilts[n * 3 + k] = (right[k] / wide) * x + up[k] * y + nn[k] * z
-      }
-    }
-    own[n] = seen
-  }
-  const light = occlusion ? spots.reckoned(((ask) => (_, __, n) => ask(hits.subarray(n * 3, n * 3 + 3), ways.subarray(n * 3, n * 3 + 3), n))(lightIn(tree, ground.long / 3, ground.long * 1e-4)), spots.sparsely) : null
-  for (let n = 0; n < count; n++) {
-    const { color, opacity, rough, metal, dark, glow } = own[n]
-    const to = cell[n] * 4
-    put(out.colour, to, span.colour, ...color, opacity)
-    put(out.rough, to, span.rough, dark * (light ? 1 - (1 - light[n]) * occlusion : 1), rough, metal, 1)
-    put(out.glow, to, span.glow, ...glow, 1)
-  }
-  return { maps: closed(spots, out, tilted(ground, spots, new Float32Array(count), tilts), span), missed: missed / count }
-}
-
-// taken reads a picture as it lies on a body: up says that its rows begin at the foot.
-function taken({ laid, ...picture }, u, v) {
-  const { repeat = [1, 1], offset = [0, 0], turn = 0 } = laid ?? {}
-  const [cos, sin] = [Math.cos(turn * RAD), Math.sin(turn * RAD)]
-  const [x, y] = [u * repeat[0], v * repeat[1]]
-  const [a, b] = [x * cos + y * sin + offset[0], y * cos - x * sin + offset[1]]
-  sample(picture, a, picture.up ? 1 - b : b)
 }
 
 // ---- from heights to bumps

@@ -526,28 +526,29 @@ export class Coats {
     return mesh ? { fresh: true, strips } : { maps, runs, bright }
   }
 
-  // onto makes pictures for a body of what others look like that lie about it: { maps, missed }, or { fresh }. parts are
-  // those, each { made, matrix }: as they are with their textures, and how they lie in the body's own place.
-  async onto(object, { mesh, shift = [0, 0, 0] }, parts, { size, occlusion, reach }) {
+  // onto makes pictures for a body of what others look like that lie about it: { maps, missed, unseen }, or { fresh, strips } (see
+  // wearing.js). parts are those, each { made, matrix }: as they are with their textures, and how they lie in the body's own
+  // place. apart are the boxes of pieces of them that are not in the form of the body: unseen says which of those are in no picture.
+  async onto(object, { mesh, shift = [0, 0, 0] }, parts, { size, occlusion, reach, apart }) {
     const glows = brightness(parts.flatMap(({ looks }) => looks.map(({ look }) => look)))
     let one = 0
     const dim = parts.map(({ looks }) => looks.map(() => glows.parts[one++]))
     const sources = await Promise.all(parts.map(async ({ made, matrix, looks }, n) => {
       const turned = inverse(matrix)
-      const { positions, normals, uvs, index, runs } = made.mesh
+      const { positions, normals, uvs, index, runs, from } = made.mesh
       const [points, ways] = [new Float32Array(positions.length), new Float32Array(positions.length)]
       for (let i = 0; i < positions.length; i += 3) {
         points.set(moved(matrix, [positions[i], positions[i + 1], positions[i + 2]]), i)
         // A normal goes by the other way round of how the body is stretched.
         for (let k = 0; k < 3; k++) ways[i + k] = turned[k * 4] * normals[i] + turned[k * 4 + 1] * normals[i + 1] + turned[k * 4 + 2] * normals[i + 2]
       }
-      return { positions: points, normals: ways, uvs, index, runs: runs.map(({ start, count }) => ({ start, count })), looks: await Promise.all(looks.map(async ({ look }, i) => {
+      return { positions: points, normals: ways, uvs, index, ...(from && apart?.length ? { from } : {}), open: Boolean(made.open), runs: runs.map(({ start, count }) => ({ start, count })), looks: await Promise.all(looks.map(async ({ look }, i) => {
         const plain = await this.plainly(look)
         return dim[n][i] === 1 ? plain : { ...plain, glow: dimmed(plain.glow, dim[n][i]) }
       })) }
     }))
-    const { fresh, strips, maps, missed } = await this.make(object.name, { key: `onto ${object.name}`, mesh: { positions: mesh.positions, normals: mesh.normals, uvs: mesh.uvs, index: mesh.index, ...(mesh.from ? { from: mesh.from } : {}), runs: mesh.runs.map(({ start, count }) => ({ start, count })) }, shift, size, occlusion, reach, sources })
-    return fresh ? { fresh, strips } : { maps: sheetsOf(maps), missed, bright: glows.bright }
+    const { fresh, strips, maps, missed, unseen } = await this.make(object.name, { key: `onto ${object.name}`, mesh: { positions: mesh.positions, normals: mesh.normals, uvs: mesh.uvs, index: mesh.index, ...(mesh.from ? { from: mesh.from } : {}), runs: mesh.runs.map(({ start, count }) => ({ start, count })) }, shift, size, occlusion, reach, apart, sources })
+    return fresh ? { fresh, strips } : { maps: sheetsOf(maps), missed, unseen, bright: glows.bright }
   }
 
   // plainly is a material in numbers from 0 to 1, with its pictures read: what brush.js needs to look at one.
