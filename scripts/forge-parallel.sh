@@ -5,10 +5,10 @@
 # standard-library coordinator schedules ready tasks without wave barriers.
 #
 # Usage:
-#   forge-parallel.sh plan <plan-dir> --repo <dir> [routing flags] [--decompose-level low|medium|high] [--ui]
+#   forge-parallel.sh plan <plan-dir> --repo <dir> [--repo <dir>]... [routing flags] [--decompose-level low|medium|high] [--ui]
 #                                     [--qa-threshold P0|P1|P2|P3|none|default] [--profile NAME | --no-profile]
 #                                     [--collapse-chains] [--split-depth N] [--split-children N] [--split-nodes N]
-#   forge-parallel.sh auto <plan-dir> --repo <dir> --goal-file <file> [--planner <spec>] [--decompose-level L]
+#   forge-parallel.sh auto <plan-dir> --repo <dir> [--repo <dir>]... --goal-file <file> [--planner <spec>] [--decompose-level L]
 #                                     [--plan auto|always|never] [--one-task-difficulty low|medium|high]
 #                                     [--no-collapse] [--approved] [plan flags...] [-- run flags...]
 #   forge-parallel.sh run  <plan-dir> [--max-parallel N] [--yolo-dwarf] [--yolo-qa]
@@ -29,11 +29,11 @@
 #                                     [--retry-failed N] [--infra-retries M]
 #   forge-parallel.sh integrate <plan-dir> --approved [--verify-retries N] [--final-review <qa-spec> | --no-final-review]
 #   forge-parallel.sh review <plan-dir> [--qa <spec>] [--yolo-qa] [--qa-threshold Pn|none|default]
-#   forge-parallel.sh attribute <plan-dir> [--force]   (find a merge that breaks the failed verification)
+#   forge-parallel.sh attribute <plan-dir> [--repo NAME] [--force]   (find a merge that breaks the failed verification)
 #   forge-parallel.sh verify <plan-dir> [--verify-retries N] [--verify-parallel N]   (verify the integration branch again, nothing else)
 #   forge-parallel.sh accept <plan-dir> <task-id> --reason "<why>" --approved
 #   forge-parallel.sh done <plan-dir> <task-id> --evidence "<url or text>"   (an external step, #227; = forge control done)
-#   forge-parallel.sh adopt <plan-dir> <commit|a..b> | --head --reason "<why>" [--qa <spec>] [--approved]
+#   forge-parallel.sh adopt <plan-dir> [--repo NAME] <commit|a..b> | --head --reason "<why>" [--qa <spec>] [--approved]
 #                                     (a commit made outside forge, reviewed alone, comes into the run)
 #   forge-parallel.sh split <plan-dir> <new-plan> --tasks <id,id> [--dry-run]
 #   forge-parallel.sh combine <new-plan> <plan-a> <plan-b> [<plan>...] [--verify <command>] [--dry-run]
@@ -187,6 +187,13 @@
 # existing work and the subtasks build on it; `split=fresh` starts over from the task's base and
 # keeps the old work on refs/forge/kept/<run>/<task>. A subtask that fails is retried in its own
 # plan (retry <plan-dir>/tasks/<task>/sub <subtask>); the next `run` of the plan picks the task up.
+#
+# Several repositories (references/decompose-repos.md): --repo given more than once (plan, auto) is one run that works
+# in each of them. The first is the plan's repo, repos.tsv has them all, and tasks/<id>/repo.name says which one a task
+# changes (the first, without it). Each has worktrees, a forge/<run>-integration and checks of its own. A command for one
+# of them is NAME=COMMAND (--setup, --verify) or NAME=LANE=COMMAND (--verify-lane), and --at is NAME=COMMIT, once for each
+# that starts elsewhere. adopt and attribute find the repository themselves unless --repo NAME says it. One review reads
+# the work in all of them, and integrate brings it into every one or into none. split and combine are for one repository.
 #
 # auto (#87, #88): from a goal to a finished run in one blocking command, with no orchestrating
 # session in between. In a NEW plan dir (created when missing; one that already has tasks.tsv

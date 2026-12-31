@@ -14,6 +14,7 @@ The rest of the decomposition reference is split by phase, so a run reads only w
   worktree setup, failure modes, execution checks and the integration verification.
 - [Opt-in modes](decompose-opt-in.md): groups and group review, retro notes, brief mode and task
   summaries.
+- [Several repositories](decompose-repos.md): one run that changes more than one repository.
 
 ## Contents
 
@@ -108,7 +109,9 @@ same way a single-task forge goal is. `tasks/<id>/approach.md` is optional: a fe
 intended approach, written by the orchestrator or by `--planner`. When present it is shown
 in the approval table, prepended to the dwarf's prompt, and given to qa as the intent to
 review against — so a review can say "this works but abandons the planned shape", which
-matters when a sibling task was planned against that shape.
+matters when a sibling task was planned against that shape. In a run in
+[several repositories](decompose-repos.md#tasks), `tasks/<id>/repo.name` names the one that the task changes, and its `files`
+begin at the top of that one.
 
 `files` is a promise, not a prediction: it is what the wave planner trusts when deciding what
 may run concurrently, and it is what the capsule tells other dwarves not to touch. An
