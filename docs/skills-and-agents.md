@@ -48,7 +48,7 @@ same name are two skills. Each skill has an id, its name and the start of its co
 
 ### Where each harness looks
 
-Probed with the real CLIs (claude 2.1.337, openclaude 0.32.0, codex 0.175.0, opencode 1.19.6);
+Probed with the real CLIs (claude 2.1.337, openclaude 0.32.0, codex 0.175.0, opencode 1.19.6, pi 1.12.0, kimi 2.12.0);
 antigravity and grok from their documentation.
 
 | Harness | Its own folders | A repository's | Notes |
@@ -59,6 +59,8 @@ antigravity and grok from their documentation.
 | opencode | `${XDG_CONFIG_HOME:-~/.config}/opencode/skills` (and `skill`), `~/.claude/skills`, `~/.agents/skills` | `.opencode/skills`, `.claude/skills`, `.agents/skills` | nested folders; needs a frontmatter `name`; `OPENCODE_DISABLE_CLAUDE_CODE_SKILLS` and `OPENCODE_DISABLE_EXTERNAL_SKILLS` drop folders |
 | antigravity | `~/.gemini/config/skills`, `~/.gemini/antigravity/skills`, `~/.gemini/antigravity-cli/skills` | `.agents/skills` | loose skills in `~/.gemini/skills` are not loaded (the catalogue shows them as loaded by no harness); plugin skills are |
 | grok | `${GROK_HOME:-~/.grok}/skills`, `~/.agents/skills`, `~/.claude/skills`, `~/.cursor/skills` | `.grok/skills`, `.agents/skills`, `.claude/skills` | |
+| pi | `${PI_CODING_AGENT_DIR:-~/.pi/agent}/skills`, `~/.agents/skills` | `.pi/skills`, `.agents/skills`, once you trust the project in pi (`/trust`) | nested folders, hidden ones skipped; needs a `description`; the name is the frontmatter `name`, else the folder |
+| kimi | `${KIMI_CODE_HOME:-~/.kimi-code}/skills`, `~/.agents/skills` | `.kimi-code/skills`, `.agents/skills` | nested folders; needs a `name` and a `description` |
 
 ## The marketplace
 
@@ -84,9 +86,9 @@ forge skills install pdf --harness claude --harness codex
 ```
 
 **Where a copy goes.** Without `--harness`, a skill is installed for every harness its entry lists that is
-on `PATH` here. forge writes as few copies as it can, so that no harness loads two: for all six, one in
-claude's `skills` folder, which opencode and grok read too, and one each in openclaude's, codex's and
-antigravity's. opencode and grok get a copy in their own folder when claude's is not among the targets or
+on `PATH` here. forge writes as few copies as it can, so that no harness loads two: for all eight, one in
+claude's `skills` folder, which opencode and grok read too, and one each in openclaude's, codex's,
+antigravity's, pi's and kimi's. opencode and grok get a copy in their own folder when claude's is not among the targets or
 they do not read it (`OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1`). `--dry-run` shows the folders and who
 reads each.
 
@@ -190,6 +192,8 @@ For each attempt that has an agent or skill changes, forge builds the attempt's 
 | openclaude | linked into its own skills folder, passed with `--add-dir` | cannot be hidden: refused, or additive with `fallback: additive` |
 | codex | a skill codex loads anyway stays; the rest are inlined into the prompt | turned off with `-c skills.config=[...]` and `-c skills.bundled.enabled=false` |
 | opencode | a skills path in `OPENCODE_CONFIG_CONTENT` (merged with yours) | denied by skill permissions (`"*": "deny"`, the agent's allowed) |
+| pi | staged, one `--skill` for the folder | `--no-skills`: only the staged ones load |
+| kimi | a skills folder for the attempt, `--skills-dir`, which takes the place of its own | that folder holds only the agent's |
 | antigravity, grok | inlined into the prompt | cannot be hidden: refused, or additive with `fallback: additive` |
 
 Inlined skills go at the top of the prompt in a `<forge-skills>` block, each `SKILL.md` in full with

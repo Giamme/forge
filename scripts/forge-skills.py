@@ -15,7 +15,7 @@
   forge skills remove NAME [--harness H]... [--yes] [--force] [--json]
 
 The catalogue is <config home>/forge/skills.json (beside setup.json). Scanning reads the skills folders
-of claude, openclaude, codex, opencode, antigravity and grok, their installed plugins and, inside a
+of claude, openclaude, codex, opencode, antigravity, grok, pi and kimi, their installed plugins and, inside a
 repository, its own skills folders; it changes nothing outside that file. docs/skills-and-agents.md
 says where each harness looks.
 

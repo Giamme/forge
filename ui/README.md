@@ -241,7 +241,7 @@ keep one meaning everywhere (amber running, green merged or passed, red failed, 
   their logs: a lamp, the kind, the command (opening the conversation at it), its exit, time and
   counts (passed, failed, skipped; or errors and warnings), and a failed one's last lines; then
   the environment problems its failed commands met, and which of the commands the brief's
-  `## Acceptance criteria` names ran, ran another way, or never ran. A codex or grok log carries
+  `## Acceptance criteria` names ran, ran another way, or never ran. A codex, grok or kimi log carries
   no times, so the times come from the clock forge keeps beside each log (runs from before it
   show none). The run header's *Environment* banner lists a problem (Docker down or out of
   address pools, a missing container, a port in use, the sandbox's EPERM, a refused local
@@ -359,7 +359,7 @@ keep one meaning everywhere (amber running, green merged or passed, red failed, 
   its patch and a link to the file in the diff its review read, other tool calls, and the final
   answer with the tokens and cost. Search it (`/`), keep only what it said, ran or changed, and
   step through its errors (`E`). While the agent works the log is read again every few seconds and
-  *Follow* keeps the newest event in view. codex, grok, claude, openclaude and opencode logs are
+  *Follow* keeps the newest event in view. codex, grok, claude, openclaude, opencode, pi and kimi logs are
   read event by event; when a claude run logged only its final answer, the conversation comes from
   Claude's own session file for that run, if it is still on this machine; any other log is shown
   as it is. Open it from an attempt's dwarf or reviewer in the inspector, or at one command from a

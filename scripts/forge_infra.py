@@ -56,7 +56,7 @@ LEGACY = {'quota': 'usage_limit'}
 
 # The harnesses by the names people know them by.
 NAMES = {'claude': 'Claude', 'codex': 'Codex', 'openclaude': 'OpenClaude', 'opencode': 'OpenCode',
-         'antigravity': 'Antigravity', 'grok': 'Grok'}
+         'antigravity': 'Antigravity', 'grok': 'Grok', 'pi': 'Pi', 'kimi': 'Kimi Code'}
 
 # Each cause in a sentence; the page says the same of a run that stopped (dash/web/src/lib/next.ts).
 SENTENCES = {

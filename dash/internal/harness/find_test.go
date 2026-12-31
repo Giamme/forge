@@ -39,6 +39,10 @@ func TestDiscoveryTellsHowEachHarnessWasInstalled(t *testing.T) {
 	link(t, filepath.Join("..", "Cellar", "opencode-v2", "2.5.1", "bin", "opencode"), filepath.Join(brew, "bin", "opencode"))
 	// antigravity: not installed. grok: its installer's folder, which is not on PATH.
 	grok := program(t, filepath.Join(home, ".grok", "bin", "grok"), "grok 1.0.77")
+	// pi and kimi: the same. pi's installer leaves a launcher there, and may link it into a folder on PATH.
+	pi := program(t, filepath.Join(home, ".pi", "agent", "bin", "pi"), "1.12.0")
+	link(t, pi, filepath.Join(home, ".local", "bin", "pi"))
+	kimi := program(t, filepath.Join(home, ".kimi-code", "bin", "kimi"), "2.12.0")
 
 	sys := System{GOOS: runtime.GOOS, Home: home,
 		Path: pathList(filepath.Join(node, "bin"), filepath.Join(home, ".local", "bin"), filepath.Join(global, "bin"), filepath.Join(brew, "bin"))}
@@ -63,6 +67,10 @@ func TestDiscoveryTellsHowEachHarnessWasInstalled(t *testing.T) {
 		"antigravity": {state: Missing},
 		"grok": {OffPath, grok, grok, "1.0.77",
 			Install{ID: "installer", Name: channelName(t, cat, "grok", "installer", runtime.GOOS)}},
+		"pi": {Ready, filepath.Join(home, ".local", "bin", "pi"), pi, "1.12.0",
+			Install{ID: "installer", Name: channelName(t, cat, "pi", "installer", runtime.GOOS)}},
+		"kimi": {OffPath, kimi, kimi, "2.12.0",
+			Install{ID: "installer", Name: channelName(t, cat, "kimi", "installer", runtime.GOOS)}},
 	}
 	for _, f := range scan.Harnesses {
 		w := want[f.ID]
@@ -176,13 +184,15 @@ func TestDiscoveryOnWindowsFollowsForgesOwnLookup(t *testing.T) {
 	file(t, filepath.Join(home, ".local", "bin", "claude.exe"), "")
 	file(t, filepath.Join(local, "agy", "bin", "agy.exe"), "")
 	file(t, filepath.Join(local, "Programs", "@opencode-aidesktop", "resources", "opencode-cli.exe"), "")
-	// Off PATH, where forge does not look: grok's installer.
+	file(t, filepath.Join(npm, "pi.cmd"), "@ECHO off\r\nnode \"%dp0%\\node_modules\\@earendil-works\\pi-coding-agent\\dist\\cli.js\" %*\r\n")
+	// Off PATH, where forge does not look: grok's installer and kimi's.
 	file(t, filepath.Join(home, ".grok", "bin", "grok.exe"), "")
+	file(t, filepath.Join(home, ".kimi-code", "bin", "kimi.exe"), "")
 
 	sys := System{GOOS: "windows", Home: home, Path: npm,
 		Getenv: environment(map[string]string{"APPDATA": appData, "LOCALAPPDATA": local, "USERPROFILE": home, "PATHEXT": ".COM;.EXE;.BAT;.CMD"}),
 		Version: versions(map[string]string{"codex": "codex-cli 0.178.0", "claude": "2.1.349 (Claude Code)", "openclaude": "0.30.1",
-			"opencode-cli": "1.19.6", "agy": "1.2.0", "grok": "grok 1.0.77"})}
+			"opencode-cli": "1.19.6", "agy": "1.2.0", "grok": "grok 1.0.77", "pi": "1.12.0", "kimi": "2.12.0"})}
 	scan := Discover(context.Background(), sys, cat)
 
 	want := map[string]struct {
@@ -199,6 +209,9 @@ func TestDiscoveryOnWindowsFollowsForgesOwnLookup(t *testing.T) {
 			Install{ID: "other", Name: "another way"}},
 		"grok": {OffPath, filepath.Join(home, ".grok", "bin", "grok.exe"),
 			Install{ID: "installer", Name: channelName(t, cat, "grok", "installer", "windows")}},
+		"pi": {Ready, filepath.Join(npm, "pi.cmd"), Install{ID: "npm", Name: "npm", Package: "@earendil-works/pi-coding-agent", Prefix: npm}},
+		"kimi": {OffPath, filepath.Join(home, ".kimi-code", "bin", "kimi.exe"),
+			Install{ID: "installer", Name: channelName(t, cat, "kimi", "installer", "windows")}},
 	}
 	for _, f := range scan.Harnesses {
 		w := want[f.ID]
@@ -332,7 +345,7 @@ func TestTheAppFindsWhatForgeDoctorFinds(t *testing.T) {
 	for _, f := range scan.Harnesses {
 		states[f.ID] = f.State
 	}
-	want := map[string]string{"codex": Ready, "claude": Ready, "openclaude": Ready, "opencode": Missing, "antigravity": Missing, "grok": OffPath}
+	want := map[string]string{"codex": Ready, "claude": Ready, "openclaude": Ready, "opencode": Missing, "antigravity": Missing, "grok": OffPath, "pi": Missing, "kimi": Missing}
 	if !reflect.DeepEqual(states, want) {
 		t.Errorf("states %v, want %v", states, want)
 	}
@@ -417,6 +430,7 @@ func TestForgesSkillIsFoundAsForgeInstallLeavesIt(t *testing.T) {
 		"openclaude":  {NoFolder, "Link forge makes " + filepath.Join("~", ".openclaude", "skills"), filepath.Join("~", ".openclaude", "skills", "forge")},
 		"opencode":    {ReadsClaude, "", filepath.Join("~", ".claude", "skills", "forge")},
 		"grok":        {ReadsClaude, "", filepath.Join("~", ".claude", "skills", "forge")},
+		"pi":          {NoFolder, "Link forge makes " + filepath.Join("~", ".pi", "agent", "skills"), filepath.Join("~", ".pi", "agent", "skills", "forge")},
 		"antigravity": {Stale, "forge 0.23.0", filepath.Join("~", ".gemini", "config", "plugins", "forge")},
 	} {
 		if got := skill(id); got != want {

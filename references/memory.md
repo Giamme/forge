@@ -200,7 +200,7 @@ forge-memory.sh spend <repo> [--run <run-id>]
 ```
 
 Wall-clock and dispatch counts grouped by model and by role — **not** tokens and not money.
-The five CLIs expose usage differently or not at all, so a token number would be a number
+The CLIs expose usage differently or not at all, so a token number would be a number
 forge cannot actually measure, which is worse than none.
 
 Two things the output states rather than leaves the reader to work out: durations *sum*

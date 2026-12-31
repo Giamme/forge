@@ -22,6 +22,12 @@ antigravity come from their docs and say so (`evidence`):
                        ~/.gemini/skills is ignored (forge-install.sh found that)
   grok (docs)          ${GROK_HOME:-~/.grok}/skills, ~/.agents/skills, and ~/.claude/skills and
                        ~/.cursor/skills unless GROK_CLAUDE_SKILLS_ENABLED / GROK_CURSOR_SKILLS_ENABLED say 0
+  pi 1.12.0            ${PI_CODING_AGENT_DIR:-~/.pi/agent}/skills and ~/.agents/skills; any depth, hidden folders
+                       skipped; the frontmatter name, else the folder's; needs valid YAML and a description. A
+                       repository's .pi/skills and .agents/skills only once the user trusts the project in pi
+  kimi 2.12.0          ${KIMI_CODE_HOME:-~/.kimi-code}/skills and ~/.agents/skills; any depth, hidden folders
+                       too; needs valid YAML with a name and a description; a repository's .kimi-code/skills and
+                       .agents/skills
 
 Scanning only reads: it follows symlinks and junctions (one skill linked into three folders is one entry
 seen by three harnesses), hashes each skill folder's files (two different skills with the same name are
@@ -51,13 +57,13 @@ if _SCRIPTS not in sys.path:
 import forge_prefs  # noqa: E402
 
 VERSION = 1
-HARNESSES = ('claude', 'openclaude', 'codex', 'opencode', 'antigravity', 'grok')
+HARNESSES = ('claude', 'openclaude', 'codex', 'opencode', 'antigravity', 'grok', 'pi', 'kimi')
 BINARIES = {'claude': 'claude', 'openclaude': 'openclaude', 'codex': 'codex', 'opencode': 'opencode',
-            'antigravity': 'agy', 'grok': 'grok'}
+            'antigravity': 'agy', 'grok': 'grok', 'pi': 'pi', 'kimi': 'kimi'}
 # How each harness reads a skills folder. depth: how deep below the folder a SKILL.md may be (1 is
 # <root>/<name>/SKILL.md); hidden: whether folders named .something load; name: what the harness calls
 # the skill (dir = the folder name as found, frontmatter = its `name`, frontmatter-or-dir = the name,
-# else the folder's); needs: the frontmatter key without which it is skipped; strict: whether a
+# else the folder's); needs: the frontmatter keys without which it is skipped; strict: whether a
 # frontmatter that is not valid YAML makes it skip the skill.
 RULES = {
     'claude': {'depth': 1, 'hidden': True, 'name': 'dir', 'needs': 'description', 'strict': False,
@@ -72,6 +78,10 @@ RULES = {
                     'strict': False, 'evidence': 'docs'},
     'grok': {'depth': 1, 'hidden': False, 'name': 'frontmatter-or-dir', 'needs': 'description', 'strict': False,
              'evidence': 'docs'},
+    'pi': {'depth': 6, 'hidden': False, 'name': 'frontmatter-or-dir', 'needs': 'description', 'strict': True,
+           'evidence': 'probed pi 1.12.0'},
+    'kimi': {'depth': 6, 'hidden': True, 'name': 'frontmatter', 'needs': 'name description', 'strict': True,
+             'evidence': 'probed kimi 2.12.0'},
 }
 MAX_DEPTH = 6
 WALK_BUDGET = 5000           # folders looked at below one root
@@ -444,7 +454,23 @@ def harness_dirs(env=None, home=None) -> dict:
         'opencode': (Path(xdg).expanduser() if xdg else home / '.config') / 'opencode',
         'gemini': home / '.gemini',
         'grok': _dir(env, 'GROK_HOME', home / '.grok'),
+        'pi': _dir(env, 'PI_CODING_AGENT_DIR', home / '.pi' / 'agent'),
+        'kimi': _dir(env, 'KIMI_CODE_HOME', home / '.kimi-code'),
     }
+
+
+def pi_untrusted(agent_dir, repo) -> str | None:
+    """Why pi leaves a repository's own skills alone in a run without a person, None when it loads them: the
+    user's nearest decision for the folder or one above it (trust.json), else their default."""
+    saved, folder = _read_json(Path(agent_dir) / 'trust.json'), os.path.realpath(str(repo))
+    while True:
+        said = next((v for k, v in saved.items() if isinstance(v, bool) and os.path.normcase(k) == os.path.normcase(folder)), None)
+        if said is not None or os.path.dirname(folder) == folder:
+            break
+        folder = os.path.dirname(folder)
+    if said is None:
+        said = _read_json(Path(agent_dir) / 'settings.json').get('defaultProjectTrust') == 'always'
+    return None if said else 'the project is not trusted in pi (/trust there)'
 
 
 def harness_roots(env=None, home=None, repo=None) -> list:
@@ -481,6 +507,9 @@ def harness_roots(env=None, home=None, repo=None) -> list:
     add('grok', 'user', home / '.agents' / 'skills')
     add('grok', 'user', home / '.claude' / 'skills', grok_claude)
     add('grok', 'user', home / '.cursor' / 'skills', grok_cursor)
+    for harness in ('pi', 'kimi'):
+        add(harness, 'user', d[harness] / 'skills')
+        add(harness, 'user', home / '.agents' / 'skills')
     add(None, 'ignored', d['gemini'] / 'skills',
         note='antigravity ignores loose skills in ~/.gemini/skills (only its plugins and ~/.gemini/config/skills load)')
     if repo:
@@ -496,6 +525,11 @@ def harness_roots(env=None, home=None, repo=None) -> list:
         add('grok', 'project', repo / '.grok' / 'skills')
         add('grok', 'project', repo / '.agents' / 'skills')
         add('grok', 'project', repo / '.claude' / 'skills', grok_claude)
+        untrusted = pi_untrusted(d['pi'], repo)
+        add('pi', 'project', repo / '.pi' / 'skills', untrusted)
+        add('pi', 'project', repo / '.agents' / 'skills', untrusted)
+        add('kimi', 'project', repo / '.kimi-code' / 'skills')
+        add('kimi', 'project', repo / '.agents' / 'skills')
     return rows
 
 
@@ -717,8 +751,9 @@ def visibility(harness: str, install: dict, info: dict):
         return False, f'{harness} needs a frontmatter (--- name, description ---) at the top of SKILL.md'
     if rule['strict'] and info.get('yaml_problems'):
         return False, f'{harness} skips a frontmatter that is not valid YAML ({info["yaml_problems"][0]})'
-    if not info.get(rule['needs']):
-        return False, f'{harness} needs a `{rule["needs"]}` in the frontmatter'
+    for key in rule['needs'].split():
+        if not info.get(key):
+            return False, f'{harness} needs a `{key}` in the frontmatter'
     return True, None
 
 

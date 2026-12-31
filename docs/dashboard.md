@@ -748,8 +748,8 @@ when you open it again.
 
 ## Harnesses
 
-**Harnesses**, in the Library, lists forge's six agent CLIs (claude, codex, openclaude, opencode,
-antigravity and grok): where each is, its version, whether forge's skill is in it, and whether a newer
+**Harnesses**, in the Library, lists forge's eight agent CLIs (claude, codex, openclaude, opencode,
+antigravity, grok, pi and kimi): where each is, its version, whether forge's skill is in it, and whether a newer
 version is out. **Open** on its row starts a session with it, in the folder and with the model you pick.
 The app checks for new versions once a day (Settings, Harness defaults), and updates a harness only through
 the channel it was installed with (npm, Homebrew, the vendor's installer), showing each command first;

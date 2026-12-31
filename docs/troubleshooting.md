@@ -6,13 +6,15 @@ Symptoms, causes and fixes, from a skill a harness cannot see to a task that wil
 
 | Symptom | Cause / fix |
 |---|---|
-| skill missing in **codex** only | frontmatter isn't strict YAML. Codex refuses to load and logs `invalid YAML`; the other four are lenient and load it fine. Note codex's line numbers exclude the opening `---`, so its "line 3" is the file's line 4 |
+| skill missing in **codex** only | frontmatter isn't strict YAML. Codex refuses to load and logs `invalid YAML`; most others are lenient and load it fine (pi and kimi skip it too). Note codex's line numbers exclude the opening `---`, so its "line 3" is the file's line 4 |
 | skill missing in **antigravity** | `agy` ignores `~/.gemini/skills` entirely — skills load only inside a plugin. Re-run `forge-install.sh` |
 | an agent runs an **old version** of forge, or has lost it, after a change of Node (nvm, fnm) | each Node has global packages of its own, and the agent's link leads to the old one's. `npm install -g @giamme/forge` in the new one, then `forge install`; `forge doctor` names such a link |
 | antigravity runs an **old version** | `agy plugin install` copies. Re-run `forge-install.sh` after every edit |
 | duplicate entry in **opencode** | opencode auto-scans `~/.claude/`; a `~/.config/opencode/command/forge.md` on top is redundant |
 | agy: `Find command timed out` | missing `--add-dir <repo>` — forge passes it; a hand-built command must too |
 | agy dwarf ends with an error and an empty diff | it tried to run a shell command without yolo. A single denial aborts the run — use `--yolo-dwarf` |
+| pi: the model's name is **ambiguous** | pi is signed in to several providers that have it. Name one: `anthropic/claude-opus-5-6:high:pi`. `forge models --scan` lists them |
+| "pi has no model … and would run … instead" | pi takes a similar model for a name it does not know, so forge ended the run. `pi --list-models` has the names it knows |
 | dwarf produced no changes | usually an ambiguous prompt it couldn't resolve headlessly. Nobody can answer a question mid-run |
 | PowerShell: `forge.ps1 cannot be loaded because running scripts is disabled on this system` | so it answers for every command that npm installs, until scripts are allowed. Type `forge.cmd`, or allow them for your own account once: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`. CMD and Git Bash run `forge` as it is |
 | "cannot write in …: This command runs in Codex's sandbox", or in Claude Code's | your agent ran forge in the sandbox for its commands, where no run can work. Nothing was started: have it run the same command outside. [How to allow that for good](safety.md#when-your-agents-commands-run-in-a-sandbox) |

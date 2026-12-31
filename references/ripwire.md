@@ -4,7 +4,7 @@ Forge automatically uses Ripwire **0.6 or later** when found on `PATH`, then in
 `~/.local/bin`. An older binary is skipped with `incompatible binary ... (forge needs Ripwire
 0.6 or later: forge ripwire update)`. Every flag forge passes (`--no-cache`,
 `--token-budget=`, `--exclude=`, `--for=`, `--pr-context=`) exists since 0.6.0.
-All six harnesses use the same preparation step. No provider calls are needed for it.
+All harnesses use the same preparation step. No provider calls are needed for it.
 
 Use `--no-ripwire` on dispatch, solo, or parallel `plan`, `run`, and `retry`, or set
 `export FORGE_RIPWIRE=off` in your shell configuration. Opt-out is resolved before

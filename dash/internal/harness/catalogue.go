@@ -1,5 +1,5 @@
 // Package harness is the app's view of the agent harnesses on this machine (G1 to G5, F4): which of
-// forge's six are installed, where, at which version, how each was installed and whether forge is
+// forge's eight are installed, where, at which version, how each was installed and whether forge is
 // linked into it (find.go); the newest version each one's own channel offers (check.go); the commands
 // that install, update and link them, which run through the command runner like every change the app
 // makes (plan.go); what uses a harness now (usage.go); and a history of what the app did (history.go).
@@ -18,8 +18,8 @@ import (
 	"strings"
 )
 
-// IDs are forge's six harnesses, in forge's order (forge-dispatch.sh doctor).
-var IDs = []string{"codex", "claude", "openclaude", "opencode", "antigravity", "grok"}
+// IDs are forge's eight harnesses, in forge's order (forge-dispatch.sh doctor).
+var IDs = []string{"codex", "claude", "openclaude", "opencode", "antigravity", "grok", "pi", "kimi"}
 
 // Claim is one fact about a harness and the page it was read from.
 type Claim struct {

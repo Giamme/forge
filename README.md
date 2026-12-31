@@ -4,7 +4,7 @@
   <b>Multi-model coding with a reviewer that reads the code: plan, build in parallel worktrees, review every real diff, merge only what passes.</b>
 </p>
 
-<p align="center">A skill for Claude Code, Codex, OpenCode, OpenClaude, Antigravity and Grok, with an app of its own.</p>
+<p align="center">A skill for Claude Code, Codex, OpenCode, OpenClaude, Antigravity, Grok, Pi and Kimi Code, with an app of its own.</p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@giamme/forge"><img src="https://img.shields.io/npm/v/@giamme/forge?label=npm" alt="npm version"></a>
@@ -179,11 +179,11 @@ Every model is named by one spec, `alias:effort:harness`. Each field after the a
 | `sol:xhigh` | the same model at `xhigh` effort |
 | `sol:xhigh:openclaude` | the same model and effort, run through `openclaude` |
 
-Either role can run through any of six agent CLIs:
+Either role can run through any of eight agent CLIs:
 
-| | codex | claude | openclaude | opencode | antigravity | grok |
-|---|---|---|---|---|---|---|
-| binary | `codex` | `claude` | `openclaude` | `opencode` | `agy` | `grok` |
+| | codex | claude | openclaude | opencode | antigravity | grok | pi | kimi |
+|---|---|---|---|---|---|---|---|---|
+| binary | `codex` | `claude` | `openclaude` | `opencode` | `agy` | `grok` | `pi` | `kimi` |
 
 `forge models` lists the models this computer can run.
 

@@ -45,7 +45,9 @@ claude       found      /Users/you/.local/bin/claude
 openclaude   found      /Users/you/.nvm/versions/node/v24.18.0/bin/openclaude
 opencode     found      /Users/you/.opencode/bin/opencode
 antigravity  MISSING    agy not on PATH
-grok         found      /Users/you/.grok/bin/grok</span></pre>
+grok         found      /Users/you/.grok/bin/grok
+pi           found      /Users/you/.pi/agent/bin/pi
+kimi         MISSING    kimi not on PATH</span></pre>
 <p><code>MISSING</code> is fine for any CLI you won't use. But found isn't the same as working: a CLI can be installed and still fail on sign-in or billing mid-run. To prove one model end to end before a real run:</p>
 <pre>bash "$(npm root -g)/@giamme/forge/scripts/forge-dispatch.sh" dwarf sol \
   --prompt-file /dev/stdin --repo /tmp/scratch &lt;&lt;&lt; 'Reply with exactly: FORGE_OK'</pre>

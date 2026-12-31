@@ -200,7 +200,7 @@ Durations sum concurrent work, so they exceed the wall-clock of a parallel run.
   qa                              7     22m10s
 ```
 
-**Time and dispatch counts, never tokens or money.** The six CLIs expose usage differently
+**Time and dispatch counts, never tokens or money.** The CLIs expose usage differently
 or not at all, and a number forge cannot actually measure would be worse than no number.
 
 `duration_s` is the ledger's tenth column, appended at the end on purpose: a ledger written

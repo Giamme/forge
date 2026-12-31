@@ -1051,12 +1051,14 @@ class FastTierTests(DispatchBase):
 
     SESSION = 'abcd1234-ef56-7890-abcd-ef1234567890'
     FIXTURES = ROOT / 'tests' / 'fixtures' / 'fast_tier'
-    # (harness, spec) for the four that have no per-invocation fast tier.
+    # (harness, spec) for those that have no per-invocation fast tier.
     REFUSED = (
         ('openclaude', 'sol:high:openclaude'),
         ('opencode', 'sol:high:opencode'),
         ('antigravity', 'opus-4.6::antigravity'),
         ('grok', 'grok:high'),
+        ('pi', 'opus:high:pi'),
+        ('kimi', 'kimi:high:kimi'),
     )
 
     def argv(self, role='dwarf'):

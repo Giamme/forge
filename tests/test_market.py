@@ -206,7 +206,9 @@ class IndexTests(Market):
             str(self.folder('.claude', 'skills')): ['claude', 'opencode', 'grok'],
             str(self.folder('.openclaude', 'skills')): ['openclaude'],
             str(self.folder('.codex', 'skills')): ['codex'],
-            str(self.folder('.gemini', 'config', 'skills')): ['antigravity']})
+            str(self.folder('.gemini', 'config', 'skills')): ['antigravity'],
+            str(self.folder('.pi', 'agent', 'skills')): ['pi'],
+            str(self.folder('.kimi-code', 'skills')): ['kimi']})
         env['OPENCODE_DISABLE_CLAUDE_CODE_SKILLS'] = '1'
         plan = forge_market.targets(['claude', 'opencode'], env, self.home)
         self.assertEqual([str(t['root']) for t in plan],
