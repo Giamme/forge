@@ -76,7 +76,7 @@
         "properties": {
           "about": {
             "description": "objects when left out",
-            "enum": ["objects", "shapes", "joins", "modifiers", "mesh", "sculpt", "bones", "materials", "textures", "world", "lights", "cameras", "movement", "build", "form", "looks", "smart", "motion"]
+            "enum": ["objects", "shapes", "joins", "modifiers", "mesh", "sculpt", "flow", "bones", "materials", "textures", "world", "lights", "cameras", "movement", "build", "form", "looks", "smart", "motion"]
           }
         }
       }
@@ -919,6 +919,42 @@
           "form": { "type": "string", "description": "Sculpts a form that the body can take on, such as smile, and not the body itself. It only moves points: give the body its mesh before", "minLength": 1, "maxLength": 60 },
           "places": { "description": "Whether places and lengths are told as they are in the scene, or in the body's own place; scene when left out", "enum": ["scene", "body"] },
           "look": { "type": "boolean", "description": "false leaves out the pictures of what came of it" }
+        },
+        "required": ["object"]
+      }
+    },
+    "flow": {
+      "title": "Lay a light mesh over a sculpt",
+      "description": "Gives a sculpt its light mesh, as a game artist does by retopology: a body of its own over the sculpt, of faces with four corners, whose edges run along lines that you draw (rings round a neck, an arm, an eye, a mouth, a path along a fold) and along the form elsewhere. The sculpt stays, hidden. Called again on either of the two it changes that light mesh: other lines, some more or less, another number of faces. The answer says how many faces have four corners, where the points are that do not have four edges, how far the sculpt lies from it at most and where, how each line came out, and shows the mesh. For faces laid by hand, one after the other, the tool mesh has lay. guide flow says which lines a head, a body or a machine needs.",
+      "handler": "page",
+      "changes": "document",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "The model, by its name. Left out: the one the user has open, or the one you worked on last",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "object": { "type": "string", "description": "The sculpt, by its name: a body or a group of them; or a light mesh that is there, to change it", "minLength": 1, "maxLength": 200 },
+          "name": { "type": "string", "description": "What the light mesh is called; when left out as the sculpt without high at its end, or with light there", "minLength": 1, "maxLength": 60 },
+          "faces": { "description": "About how many faces, each of them two triangles; 3000 when neither this nor edge is said", "type": "integer", "minimum": 8, "maximum": 250000 },
+          "edge": { "description": "Or how long their edges are, in metres", "type": "number", "minimum": 0, "maximum": 1000 },
+          "mirror": { "description": "\"x\" makes the side where x is above 0, and has the other be the same in a mirror, across the middle of the sculpt's own place; also y, z, or a list; null for none" },
+          "lines": {
+            "description": "All of its lines, each one of { \"path\": [places], \"closed\" }, { \"ring\": place, \"way\" } all the way round, { \"round\": place, \"radius\", \"rings\" } about an eye, { \"sharp\": 40 } its sharp edges. With mirror on one side only. null takes all away",
+            "anyOf": [{ "type": "array", "items": { "type": "object" }, "maxItems": 200 }, { "type": "null" }]
+          },
+          "add": { "type": "array", "description": "Lines that come to those that are there", "items": { "type": "object" }, "minItems": 1, "maxItems": 200 },
+          "drop": { "type": "array", "description": "Lines that go, by their numbers from 1", "items": { "type": "integer", "minimum": 1, "maximum": 200 }, "minItems": 1, "maxItems": 200 },
+          "dense": {
+            "description": "Where faces are smaller than elsewhere, each { \"at\": place, \"radius\", \"times\": 2 }: a face, a hand. null takes all away",
+            "anyOf": [{ "type": "array", "items": { "type": "object" }, "maxItems": 100 }, { "type": "null" }]
+          },
+          "places": { "description": "Whether places and lengths are told as they are in the scene, or in the light mesh's own place, as its modifiers keep them; scene when left out", "enum": ["scene", "body"] },
+          "look": { "type": "boolean", "description": "false leaves out the pictures of the mesh" }
         },
         "required": ["object"]
       }

@@ -23,6 +23,7 @@ import { paintKit, paintTools, pathsIn } from './paint.js'
 import { at, saidOf } from '../paint/stack.js'
 import { rigTools } from './rig.js'
 import { sculptTools } from './sculpt.js'
+import { flowTools } from './flow.js'
 import { sightTools, tilesSay } from './sight.js'
 import { filmed, momentsOf, secondsOf } from '../view/film.js'
 import { picturesOf } from '../view/pictures.js'
@@ -189,6 +190,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
   const tools = {
     ...meshTools(kit),
     ...sculptTools(kit),
+    ...flowTools(kit),
     ...paintTools(kit, painting),
     ...layerTools(kit, painting),
     ...rigTools(kit),

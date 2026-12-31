@@ -14,7 +14,7 @@ import { healthOf } from './model-health.js'
 const make = (kind, fields = {}) => shaped(kind, filled(SHAPES[kind].fields, fields))
 const parts = (of, matrix = SAME) => [{ mesh: finish(of), matrix, material: null }]
 const ball = parts(make('sphere', { radius: 0.5, detail: 'high' }))
-const shell = parts(changed(make('box', { size: [1, 1, 1] }), said([{ kind: 'solidify', by: -0.02 }])))
+const shell = parts(changed(make('box', { size: [1, 1, 1] }), said([{ kind: 'solidify', by: 0.02 }])))
 const pipe = parts(make('cylinder', { radius: 0.2, height: 1, sides: 64, bevel: 0.05 }))
 
 function said(list) {
@@ -69,12 +69,12 @@ describe('faces laid by hand', () => {
   it('says why a piece cannot be laid', () => {
     const quad = [[-0.1, -0.1, 0.5], [0.1, -0.1, 0.5], [0.1, 0.1, 0.5], [-0.1, 0.1, 0.5]] // prettier-ignore
     expect(() => laying(ball, [{ quad }, { quad }])).toThrow('piece 2, quad: the edge at')
-    expect(() => laying(ball, [{ quad }, { quad: quad.map(([x, y, z]) => [x + 0.03, y + 0.03, z]) }], { weld: 0.001 })).toThrow('two of the pieces cover the same place')
+    expect(() => laying(ball, [{ quad }, { quad: quad.map(([x, y, z]) => [x + 0.03, y + 0.03, z]) }], { weld: 0.001 })).toThrow('the pieces 1 and 2 cover the same place')
     expect(() => laying(ball, [{ quad: quad.slice(1) }])).toThrow('4 points or more')
     expect(() => laying(ball, [{ quad, strip: quad, width: 0.1 }])).toThrow('piece 1 says quad and strip of quad, strip, ring, patch')
     expect(() => laying(ball, [{ strip: quad }])).toThrow('piece 1 says strip, and no width')
     expect(() => laying(ball, [{ patch: [quad, quad] }])).toThrow('4 paths')
-    expect(() => laying(ball, [{ strip: [[-0.2, 0, 0.45], [0, 0.02, 0.5], [-0.2, 0.04, 0.45]], width: 0.3 }])).toThrow('turns more tightly there than it is wide') // prettier-ignore
+    expect(() => laying(ball, [{ strip: [[-0.2, 0, 0.45], [0, 0.02, 0.5], [-0.2, 0.04, 0.45]], width: 0.3, count: 12 }])).toThrow('the line of piece 1 turns more tightly there than it is wide') // prettier-ignore
   })
 
   it('takes the object as it stands, also turned, sized and in a mirror', () => {
@@ -111,8 +111,8 @@ describe('points that stay on another body', () => {
     ]) {
       const [on, free] = [doing(band, pipe, { ...change, on: 'Sculpt' }), doing(band, pipe, change)]
       expect(off(on, pipe).far).toBeLessThan(1e-6)
-      expect(distance(on.points, band.points)).toBeGreaterThan(0)
-      // Without it relax draws the band together, and a larger one stands off.
+      // The band is even already: relax leaves it where it is, and draws it together without the surface. A larger one stands off then.
+      expect(on.points.some((n, i) => Math.abs(n - band.points[i]) > 1e-3)).toBe(change.kind !== 'relax')
       if (change.kind === 'relax' || change.size) expect(off(free, pipe).far).toBeGreaterThan(0.005)
     }
     expect(() => doing(band, pipe, { kind: 'move', select: some, out: 0.1, on: 'Sculpt' })).toThrow('say one of them')

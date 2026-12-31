@@ -54,12 +54,16 @@ export const denseFrom = ({ points, index, of }) => ({ points, index, of, tree: 
 
 // flowed gives a dense body (denseOf) its light mesh, as a body.
 export function flowed(dense, how) {
-  const { mesh, dense: own } = meshOver(dense, how)
+  const { mesh, dense: own, drawings } = meshOver(dense, how)
+  const edgesOf = (which) => mesh.lines.filter((one) => one[2] === which).length
+  // What became of each line: how many edges run along it, over all rings of one.
+  const lines = how.lines?.map((one, n) => (one.sharp ? edgesOf(SHARP) : drawings.filter((each) => each.n === n).reduce((sum, { which }) => sum + edgesOf(which), 0)))
+  say({ flow: { faces: mesh.faces.length, ...(lines?.length ? { lines } : {}) } })
   return finished(mesh, own)
 }
 
 // meshOver is that mesh with what it was made by: { mesh: { points, faces, lines }, dense, drawings }. mesh.lines are its edges
-// that lie on a line, [a, b, which], and drawings the lines that were said, as they lie on the dense body. how is { faces or edge, mirror: axes, dense: [{ at, radius, times }], lines:
+// that lie on a line, [a, b, which], and drawings the lines that were said, as they lie on the dense body, n being the number of what said one. how is { faces or edge, mirror: axes, dense: [{ at, radius, times }], lines:
 // [{ path, closed } | { ring, way } | { round, radius, rings } | { sharp }] }.
 export function meshOver(given, { faces = null, edge: said = null, mirror = [], dense: finer = [], lines = [] }) {
   let dense = given
@@ -222,23 +226,23 @@ function quartered({ points, faces, lines }) {
 
 // ---- lines -----------------------------------------------------------------------------------------------------
 
-// drawnBy lays what is said of lines on the dense surface: [{ which, line: { points, closed }, about }]. about is the place
+// drawnBy lays what is said of lines on the dense surface: [{ which, n, line: { points, closed }, about }]. about is the place
 // and the radius of a ring about something.
 function drawnBy(ground, lines, axes, edge) {
   const out = []
   let which = DRAWN
   const here = (p) => p.map((n, k) => (axes.includes(k) ? Math.abs(n) : n))
-  const put = (line, about = null) => {
+  const put = (n, line, about = null) => {
     // A line on the other side of the middle, or drawn a second time, may be one that is there.
     const samples = line.points.filter((_, i) => i % Math.max(1, Math.floor(line.points.length / 40)) === 0)
     if (out.some((one) => samples.every((p) => one.line.points.some((q) => distance(p, q) < edge * TWICE)))) return
-    out.push({ which: which++, line, about })
+    out.push({ which: which++, n, line, about })
   }
   lines.forEach((one, n) => {
     try {
-      if (one.path) for (const line of parted(one, axes)) put(ground.path(line.points, { closed: line.closed, step: edge / 5 }))
-      else if (one.ring) put(ground.ring(here(one.ring), one.way ?? null))
-      else if (one.round) for (let k = 1; k <= (one.rings ?? 2); k++) put(ground.round(here(one.round), (one.radius * k) / (one.rings ?? 2)), { at: here(one.round), radius: one.radius })
+      if (one.path) for (const line of parted(one, axes)) put(n, ground.path(line.points, { closed: line.closed, step: edge / 5 }))
+      else if (one.ring) put(n, ground.ring(here(one.ring), one.way ?? null))
+      else if (one.round) for (let k = 1; k <= (one.rings ?? 2); k++) put(n, ground.round(here(one.round), (one.radius * k) / (one.rings ?? 2)), { at: here(one.round), radius: one.radius })
     } catch (error) {
       throw new Error(`line ${n + 1}: ${error.message}`, { cause: error })
     }

@@ -1,8 +1,7 @@
 // lay.js: lays faces on the surface of another body by hand: a light mesh over a sculpt, piece by piece (lay.js one folder up).
-import { areaVector, pointOf } from '../body.js'
+import { areaVector } from '../body.js'
 import { Draft, NEW, fail, square } from '../draft.js'
 import { denseIn, groundOf, joinedTo, pieceOn, placeSay, weldOf } from '../lay.js'
-import { netOf } from '../net.js'
 import { say } from '../told.js'
 import { distance, dot, sub, unit } from '../vec.js'
 
@@ -48,15 +47,17 @@ export const lay = {
     of.faces.forEach((_, f) => draft.keep(f))
     const edges = new Edges(draft)
     const before = draft.faces.length
+    const ofPiece = [] // of each face that is laid, which piece it is of
     let welded = 0
     faces.forEach((piece, n) => {
       try {
         welded += put(draft, edges, ground, piece, weld)
+        while (ofPiece.length < draft.faces.length - before) ofPiece.push(n)
       } catch (error) {
         throw new Error(faces.length > 1 ? `piece ${n + 1}, ${KINDS.find((key) => piece[key])}: ${error.message}` : error.message, { cause: error })
       }
     })
-    apart(draft, before)
+    apart(draft, before, ofPiece)
     say({ laid: draft.faces.length - before, welded })
     return draft.done()
   },
@@ -122,8 +123,8 @@ function flatUv(places) {
   return places.flatMap((p) => [dot(sub(p, places[0]), x), dot(sub(p, places[0]), y)])
 }
 
-// apart sees to it that no face that was laid lies on another one.
-function apart(draft, first) {
+// apart sees to it that no face that was laid lies on another one. ofPiece says which piece each of them is of.
+function apart(draft, first, ofPiece) {
   const many = draft.faces.length
   const middles = draft.faces.map((face) => face.reduce((sum, i) => sum.map((n, k) => n + draft.points[i * 3 + k] / face.length), [0, 0, 0]))
   const longs = draft.faces.map((face) => face.reduce((sum, i, k) => sum + distance(draft.at(i), draft.at(face[(k + 1) % face.length])), 0) / face.length)
@@ -142,7 +143,8 @@ function apart(draft, first) {
       for (const g of cells.get([x + (k % 3) - 1, y + (Math.floor(k / 3) % 3) - 1, z + Math.floor(k / 9) - 1].join()) ?? []) {
         if (g === f || distance(middles[f], middles[g]) > Math.min(longs[f], longs[g]) * OVER) continue
         if (dot(areaVector(draft.points, draft.faces[f]), areaVector(draft.points, draft.faces[g])) <= 0) continue
-        fail(`two faces would lie on one another at ${placeSay(middles[f])}: ${g < first ? 'one is there already' : 'two of the pieces cover the same place'}`)
+        const [one, two] = [ofPiece[f - first], ofPiece[g - first]]
+        fail(`two faces would lie on one another at ${placeSay(middles[f])}: ${two === undefined ? 'one is there already' : one === two ? `the line of piece ${one + 1} turns more tightly there than it is wide, or comes back over itself` : `the pieces ${Math.min(one, two) + 1} and ${Math.max(one, two) + 1} cover the same place`}`)
       }
     }
   }

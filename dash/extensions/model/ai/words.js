@@ -212,6 +212,18 @@ export const TOPICS = {
     'Places are told in the body\'s own place, as its modifiers have them; the tool sculpt takes them as they are in the scene, unless it is told places "body". They need not be on the surface, only nearer to it than the radius. mirror goes by the body\'s own axes.',
     ...changesOf('sculpt'),
   ],
+  flow: () => [
+    'A sculpt of a million faces becomes a body for a game by a light mesh over it. The tool flow makes one: { "object": "Head high", "faces": 3000, "mirror": "x", "lines": […] }. It is a body of its own, { "shape": "mesh", "modifiers": [{ "kind": "flow", "over": "Head high", … }] }, and is made anew when the sculpt is another. Without over the change flow gives a body itself such a mesh. guide modifiers has its fields.',
+    'By itself it has long rows of faces with four corners along the form, small ones where the form is small. Lines say what it cannot know: where something will bend, open or shut, and what belongs together. Say few, and only such:',
+    '  a head that speaks: { "round": the eye, "radius", "rings": 3 } about each eye, a path round the lips, closed or from the middle to the middle with mirror, with a second one a face further out, a path from beside the nose round the mouth to the chin, and { "ring" } round the neck',
+    '  a body that moves: { "ring" } at each joint, and one on each side of it a face or two away: elbow, knee, wrist, ankle, neck, waist. Three rings let it bend without a kink. At a shoulder and a hip a closed path as an armhole and a leg of trunks have it',
+    '  a machine: { "sharp": 40 } keeps its edges, also those of a sculpt that came from a file; paths where two panels meet',
+    'Places need only be near the surface: probe says where an eye or a wrist is. Two lines need room for a face between them, or both cannot be followed: fewer lines, or more faces. Of the same on both sides say one, with mirror.',
+    'How many faces, in triangles: a thing in the hand of a player 2000 to 10000, a figure of a crowd 3000 to 8000, a hero 15000 to 60000, of which a third to half is its head and hands (dense). One face is two triangles. Begin with fewer than you think; what is finer than a face goes into the bumps on its picture.',
+    'Look at the answer: points with three or five edges belong on flat and still places, and not on a joint, an eyelid or a lip. Where one lies badly draw a line through that place, or move a ring a little. Where the sculpt lies too far off, dense there, or a line along the form that it misses.',
+    'By hand it goes with the tool mesh: lay puts a quad, a strip, a ring or a patch on the sculpt and joins it to what is there; move, slide and relax with "on": the sculpt have points stay on it. A mouth or an eye that is cut out: delete those faces of the light body, and lay others.',
+    'After it: unwrap, and what the sculpt looks like baked onto it.',
+  ],
   bones: () => [
     'A bone is a group with a tip: { "name": "Upper arm", "bone": [0, -0.3, 0], "position": […], "children": [ the next bone ] }. It turns about its own place, and a clip moves it as any other object. What lies in it goes along as it is; a body with a skin bends with its bones, wherever it lies itself.',
     'The tool rig makes all of this. It finds the joints by the form of the body, which stands upright and looks to +z of its group, arms off the trunk and legs apart; arms 30 to 60 degrees out are best. Give a body that bends enough points at its joints: remesh or subdivide comes before the skin, and the limbs melt into the trunk with a join or blend.',
