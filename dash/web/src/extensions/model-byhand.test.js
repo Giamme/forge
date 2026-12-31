@@ -9,17 +9,13 @@ import { netOf } from '../../../extensions/model/geo/net.js'
 import { pointsOf } from '../../../extensions/model/geo/select.js'
 import { Brush, memoryOf } from '../../../extensions/model/paint/brush.js'
 import { choiceFor, goesOn, idsOf, looped, others, shrunk, spread, turnedInto } from '../../../extensions/model/view/choosing.js'
-import { press } from '../../../extensions/model/view/commands.js'
 import { Inspector } from '../../../extensions/model/view/inspector.js'
-import { painted, strokesIn } from '../../../extensions/model/view/painting.js'
 import { middleOf, movedBy } from '../../../extensions/model/view/pulling.js'
 import { USUAL, grown, masked, saidBy } from '../../../extensions/model/view/sculpting.js'
-import { Stage } from '../../../extensions/model/view/stage.js'
-import { Studio } from '../../../extensions/model/view/studio.js'
-import { WAY_COMMANDS, cleared, lessPaint, wayCommand } from '../../../extensions/model/view/way-commands.js'
-import { Ways } from '../../../extensions/model/view/ways.js'
+import { WAY_COMMANDS, cleared, wayCommand } from '../../../extensions/model/view/way-commands.js'
 import { saysChoice } from '../../../extensions/model/view/wide-fields.js'
-import { built, one, project, sceneOf, serve, worker } from './model-kit.js'
+import { opened } from './model-hand-kit.js'
+import { built, one, sceneOf } from './model-kit.js'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -28,70 +24,6 @@ afterEach(() => {
 
 const BALL = { name: 'Ball', shape: 'sphere', radius: 0.5, modifiers: [{ kind: 'remesh', edge: 0.04 }] }
 const PLATE = { name: 'Plate', shape: 'box', size: [1, 0.2, 1], modifiers: [{ kind: 'loopcut', near: [0.5, 0, 0.1] }, { kind: 'loopcut', near: [0.1, 0, 0.5] }] }
-
-// opened is a model in a view of 800 by 600, with its body picked and looked at from the front. frame() has the view come
-// round once, and rest() until all is made that is wanted.
-async function opened(objects, { way = null, readOnly = false, ...more } = {}) {
-  let [asked, now] = [[], 0]
-  vi.stubGlobal('requestAnimationFrame', (run) => asked.push(run))
-  vi.stubGlobal('cancelAnimationFrame', () => {})
-  const path = 'models/thing/scene.json'
-  const lab = project({ [path]: `${JSON.stringify({ forge_model: 1, objects, ...more }, null, 2)}\n` })
-  serve(lab)
-  Object.assign(lab.bridge, { worker })
-  const toasts = []
-  lab.bridge.ui.toast = async ({ title, description }) => void toasts.push([title, description].filter(Boolean).join('. '))
-  const studio = new Studio(lab.bridge, { readOnly })
-  const el = document.createElement('div')
-  for (const [side, value] of [['clientWidth', 800], ['clientHeight', 600]]) Object.defineProperty(el, side, { value, configurable: true })
-  const stage = new Stage(studio, el)
-  // Drawing is what has three.js know where all stands.
-  const show = ({ three }) => (three.updateMatrixWorld(), stage.camera().updateMatrixWorld())
-  const painter = { soft: false, programs: 0, pace: { each: 0 }, patch() {}, size() {}, show, mark: () => true, settle: (_world, _eye, _options, _budget, most) => most, warming: () => [] }
-  Object.assign(stage, { painter, problem: null })
-  studio.stage = stage
-  studio.ways = new Ways(studio)
-  await studio.start({ id: 'shop', name: 'Shop', root: '/home/ada/shop' })
-  await studio.open('models/thing')
-  await studio.builder.ready(studio.scene)
-  stage.fitTo()
-  const frame = () => {
-    const all = asked
-    asked = []
-    now += 16
-    all.forEach((run) => run(now))
-  }
-  const rest = async () => {
-    for (let i = 0; i < 200; i++) {
-      await Promise.all(studio.builder.waiting.values())
-      await Promise.resolve()
-      frame()
-      if (!studio.builder.waiting.size && !stage.frame && i > 2) return
-    }
-    throw new Error('the view never rests')
-  }
-  await rest()
-  stage.turnTo?.({ turn: 0, lift: 0 })
-  studio.pick([objects[0].name])
-  Object.assign(studio.ways.set.sculpt, { size: 90 })
-  if (way) studio.ways.go(way)
-  await rest()
-  studio.ways.held?.ready(true)
-  const { ways } = studio
-  const event = (keys = {}) => ({ pointerType: 'mouse', pressure: 0.5, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, ...keys })
-  // drag goes from place to place in the view with a button down; without `up` it stays down.
-  const drag = (places, { up = true, ...keys } = {}) => {
-    ways.press({ x: places[0][0], y: places[0][1] }, event(keys), 0)
-    for (const [x, y] of places.slice(1)) {
-      ways.move(null, event(keys), () => ({ x, y }))
-      frame()
-    }
-    if (up) ways.release(false)
-  }
-  const key = (name, more_ = {}) => press(studio, { key: name, code: name.length === 1 ? `Key${name.toUpperCase()}` : name, ...event(), ...more_ })
-  const kept = async () => (await studio.doc.settled?.(), await studio.doc.saved, lab.scene('thing').objects[0])
-  return { ...lab, studio, stage, ways, drag, key, rest, frame, toasts, kept, path, own: () => studio.doc.scene.objects[0] }
-}
 
 const steps = ({ doc }) => doc.steps.list?.length ?? doc.steps.done?.length
 // corners are the triangles of a drawn mesh, whatever their order: as texts, to a thousandth of a millimetre.
@@ -372,29 +304,13 @@ describe('a bridge', () => {
 })
 
 describe('paint', () => {
-  const look = { color: '#ff0000' }
-  const stroke = (n) => ({ points: [[n, 0, 0]], radius: 0.1 })
-
-  it('that looks alike goes into one layer, and comes away one stroke at a time', () => {
-    const first = painted(undefined, look, stroke(1))
-    expect(first).toEqual({ layers: [{ kind: 'stroke', ...stroke(1), ...look }] })
-    const three = painted(painted(first, look, stroke(2)), look, stroke(3))
-    expect(three.layers.length).toBe(1)
-    expect(strokesIn(three.layers[0])).toEqual([stroke(1), stroke(2), stroke(3)])
-    expect(painted(three, { color: '#00ff00' }, stroke(4)).layers.length).toBe(2)
-    const two = lessPaint(three)
-    expect(strokesIn(two.layers[0])).toEqual([stroke(1), stroke(2)])
-    expect(strokesIn(lessPaint(two).layers[0])).toEqual([stroke(1)])
-    expect(lessPaint(lessPaint(two))).toBe(null)
-  })
-
   it('is one step a stroke, and a layer that is filled has the faces that were picked', async () => {
     const { ways, drag, own, studio, rest } = await opened([PLATE], { way: 'paint' })
     drag([[380, 300], [400, 300], [420, 300]])
-    expect(own().paint.layers).toEqual([{ kind: 'stroke', points: expect.any(Array), radius: expect.any(Number), color: '#c7382c' }])
+    expect(own().paint.layers).toEqual([{ kind: 'strokes', strokes: [{ points: expect.any(Array), radius: expect.any(Number) }], color: '#c7382c' }])
     await rest()
     drag([[380, 305], [420, 305]])
-    expect(own().paint.layers.length).toBe(1)
+    expect(own().paint.layers.map(({ strokes }) => strokes.length)).toEqual([2])
     ways.change({ tool: 'fill', scope: 'side', color: '#112233' })
     drag([[400, 300]])
     expect(own().paint.layers.at(-1)).toEqual({ kind: 'fill', color: '#112233', select: { side: expect.any(Array) } })
@@ -545,7 +461,7 @@ describe('the pane', () => {
     const { button, own, draw, el } = await pane([{ ...PLATE, paint: { size: 256, layers } }])
     expect([...el.querySelectorAll('.layers .folder > b')].map((one_) => one_.textContent).slice(-2)).toEqual(['Brush stroke', 'All over'])
     button('Hide all over').click()
-    expect(own().paint.layers[0].opacity).toBe(0)
+    expect(own().paint.layers[0]).toEqual({ ...layers[0], hidden: true })
     draw()
     button('Hide all over').click()
     expect(own().paint).toEqual({ size: 256, layers })

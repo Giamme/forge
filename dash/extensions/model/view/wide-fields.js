@@ -69,8 +69,8 @@ const cutOff = (list, of, draw) => (list.length > MANY && !opened.has(of) ? html
 const shownOf = (list, of) => (opened.has(of) ? list : list.slice(0, MANY))
 
 // wide is the control of such a field, or undefined where fields.js has one. studio is what a choice of objects and of what
-// is picked goes by.
-export function wide(field, { name, value, set, disabled, of, studio }) {
+// is picked goes by; adds gives the menu of what a list of kinds can have more of, where that is another one.
+export function wide(field, { name, value, set, disabled, of, studio, adds }) {
   const label = labelOf(name)
   const own = `${of} ${name}`
   const draw = () => studio?.draw('panes')
@@ -86,10 +86,10 @@ export function wide(field, { name, value, set, disabled, of, studio }) {
     }
     case 'names': {
       const list = value ?? []
-      if (field.from) return html`<div class="fd-tools letters">${field.from.map((one) => html`<button type="button" class="fd-tool" aria-pressed=${list.includes(one)} aria-label=${`${label}: ${one}`} ?disabled=${disabled} @click=${() => set(list.includes(one) ? nullable(list.filter((other) => other !== one)) : [...list, one])}>${one.toUpperCase()}</button>`)}</div>`
-      const all = studio ? bodies(studio.scene, of.split('\n')[0]) : []
-      const pick = (event) => studio.bridge.menu(event.currentTarget, all.slice(0, 60).map((one) => ({ title: one, checked: list.includes(one), run: () => studio.attempt(() => set(list.includes(one) ? nullable(list.filter((other) => other !== one)) : [...list, one])) })))
-      return html`<button type="button" class="fd-key wide-key plain-key" data-size="small" aria-haspopup="menu" aria-label=${label} ?disabled=${disabled || !studio} @click=${pick}><span>${list.join(', ') || 'None'}</span></button>`
+      if (field.from?.every((one) => one.length === 1)) return html`<div class="fd-tools letters">${field.from.map((one) => html`<button type="button" class="fd-tool" aria-pressed=${list.includes(one)} aria-label=${`${label}: ${one}`} ?disabled=${disabled} @click=${() => set(list.includes(one) ? nullable(list.filter((other) => other !== one)) : [...list, one])}>${one.toUpperCase()}</button>`)}</div>`
+      const all = field.from ?? (studio ? bodies(studio.scene, of.split('\n')[0]) : [])
+      const pick = (event) => studio.bridge.menu(event.currentTarget, all.slice(0, 60).map((one) => ({ title: field.from ? labelOf(one) : one, checked: list.includes(one), run: () => studio.attempt(() => set(list.includes(one) ? nullable(list.filter((other) => other !== one)) : [...list, one])) })))
+      return html`<button type="button" class="fd-key wide-key plain-key" data-size="small" aria-haspopup="menu" aria-label=${label} ?disabled=${disabled || !studio} @click=${pick}><span>${(field.from ? list.map(labelOf) : list).join(', ') || (field.from ? 'All' : 'None')}</span></button>`
     }
     case 'scale':
       return three({ kind: 'scale', name: label, value: Array.isArray(value) ? value : [value, value, value], step: 0.05, disabled, colours: false, set: (next, now) => set(next, now) })
@@ -110,10 +110,12 @@ export function wide(field, { name, value, set, disabled, of, studio }) {
         <details class="more"><summary>As it is written</summary>${text({ value: value ? JSON.stringify(value) : '', of: own, label, disabled, set: (words) => set(words ? read(words) : null) })}</details></div>`
     }
     case 'list':
+      // What a hand has painted is no list to read: how many there are says enough.
+      if (field.item.points && field.item.erase) return html`<p class="fd-caption with-key">${count(value?.length ?? 0, 'stroke')} by hand</p>`
       return items(value ?? [], { of: own, disabled, draw, label, fresh: () => ({}), titleOf: (one, i) => `${i + 1}`, set: (next, now) => set(nullable(next), now), page: (one, put, i) => lines(field.item, one, put, { of: `${own} ${i}`, disabled, studio }) })
     case 'kinds': {
       const list = [value ?? []].flat()
-      const add = (event) => studio.bridge.menu(event.currentTarget, Object.entries(field.table).map(([kind, one]) => ({ title: one.label ?? cap(kind), run: () => studio.attempt(() => set([...list, { [field.by]: kind, ...needs(one.fields) }])) })))
+      const add = (event) => studio.bridge.menu(event.currentTarget, adds?.() ?? Object.entries(field.table).map(([kind, one]) => ({ title: one.label ?? cap(kind), run: () => studio.attempt(() => set([...list, { [field.by]: kind, ...needs(one.fields) }])) })))
       return items(list, { of: own, disabled, draw, label, add, titleOf: (one) => field.table[one[field.by]]?.label ?? one[field.by], set: (next, now) => set(nullable(next), now), page: (one, put, i) => lines({ ...field.table[one[field.by]].fields, ...field.common }, one, put, { of: `${own} ${i}`, disabled, studio, keep: [field.by] }) })
     }
     default:

@@ -110,7 +110,7 @@ export class AboutLook {
     this.of = of
     return html`${FIRST.map(line)}
       ${this.studio.readOnly && !look.layers?.length ? nothing : html`<details class="more" ?open=${open('Texture', ['layers', ...LAID])}><summary @click=${turn('Texture', ['layers', ...LAID])}>Texture</summary>
-        ${this.layers.page({ of: `look ${called}`, list: look.layers ?? [], set: (layers, _, now) => set({ layers: layers.length ? layers : null }, now) })}
+        ${this.studio.ways?.way === 'paint' ? nothing : this.layers.page({ of: `look ${called}`, list: look.layers ?? [], set: (layers, _, now) => set({ layers: layers.length ? layers : null }, now) })}
         ${look.layers?.length ? LAID.map(line) : nothing}</details>`}
       ${Object.entries(MORE).map(([title, keys]) => html`<details class="more" ?open=${open(title, keys)}><summary @click=${turn(title, keys)}>${title}</summary>${keys.map(line)}</details>`)}
       ${this.picture(has.map, set, called)}`

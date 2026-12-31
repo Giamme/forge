@@ -153,18 +153,19 @@ export class Held {
     return best
   }
 
-  // ring is a circle about a place of the surface that lies on it, as places of the view.
-  ring({ at, looks, copy }, radius, many = 48) {
+  // circle is one about a place of the surface that lies on it: [{ at, looks }], in the body's own place.
+  circle({ at, looks }, radius, many = 48) {
     const [u, v] = around(looks)
-    const out = []
-    for (let i = 0; i < many; i++) {
+    return Array.from({ length: many }, (_, i) => {
       const a = (i / many) * 2 * Math.PI
       const place = add(at, add(mul(u, Math.cos(a) * radius), mul(v, Math.sin(a) * radius)))
-      const near = this.touch.near(place, radius * 1.01)
-      const spot = this.stage.spot(moved(copy.matrix, near ? near.at : place))
-      if (spot) out.push(spot)
-    }
-    return out
+      return this.touch.near(place, radius * 1.01) ?? { at: place, looks }
+    })
+  }
+
+  // ring is the same as places of the view.
+  ring(hit, radius, many) {
+    return this.circle(hit, radius, many).map(({ at }) => this.stage.spot(moved(hit.copy.matrix, at))).filter(Boolean)
   }
 
   // ---- the drawn mesh

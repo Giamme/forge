@@ -1,0 +1,148 @@
+// What a person does to the texture of one body in Model's page: which layer or mask a stroke goes to, and what they do with
+// the tree of its layers. Each is one step in the file that can be read, and one to undo.
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { partOf } from '../../../extensions/model/view/flat.js'
+import { Inspector } from '../../../extensions/model/view/inspector.js'
+import { opened } from './model-hand-kit.js'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  document.body.replaceChildren()
+})
+
+const RUST = { kind: 'noise', name: 'Rust', color: '#8a4a22' }
+const FILL = { kind: 'fill', color: '#112233' }
+const plate = (more) => ({ name: 'Plate', shape: 'box', size: [1, 0.2, 1], ...more })
+const HERE = [[380, 300], [420, 300]]
+
+// textured is a body in the way for its texture, with the pane beside it.
+async function textured(layers, { material = [RUST] } = {}) {
+  const lab = await opened([plate({ material: 'steel', ...(layers ? { paint: { layers } } : {}) }), { name: 'Twin', shape: 'box', material: 'steel' }], { way: 'paint', materials: { steel: { color: '#8899aa', layers: material } } })
+  const { studio } = lab
+  const works = studio.texturing
+  const el = document.body.appendChild(document.createElement('div'))
+  const pane = new Inspector(studio, el, { of: () => null, shape: () => null }, { more() {}, rename() {} })
+  pane.draw()
+  return { ...lab, works, el, draw: () => pane.draw(), pick: (look, path, how) => works.pick([{ look, path }], how), paint: () => lab.own().paint, steel: () => studio.doc.scene.materials.steel, rows: () => (pane.draw(), el.querySelector('fd-tree').rows.map(({ id, title, depth, dim }) => [id, title, depth, ...(dim ? ['hidden'] : [])].join(' '))) }
+}
+
+describe('a stroke', () => {
+  it('goes into the layer that looks as the brush does, and else into a new one over what is picked', async () => {
+    const { drag, paint, ways, pick, rest } = await textured()
+    drag(HERE)
+    await rest()
+    drag(HERE)
+    ways.change({ color: '#00ff00' })
+    await rest()
+    drag(HERE)
+    expect(paint().layers.map(({ color, strokes }) => [color, strokes.length])).toEqual([['#c7382c', 2], ['#00ff00', 1]])
+    // With the lower one picked the brush looks as that does, and goes on in it.
+    pick(null, [0])
+    expect(ways.set.paint.color).toBe('#c7382c')
+    await rest()
+    drag(HERE)
+    expect(paint().layers.map(({ strokes }) => strokes.length)).toEqual([3, 1])
+    ways.change({ color: '#0000ff' })
+    await rest()
+    drag(HERE)
+    expect(paint().layers.map(({ color }) => color)).toEqual(['#c7382c', '#0000ff', '#00ff00'])
+  })
+
+  it('rubs out of the strokes that are picked, and of any other layer by a mask that begins with all of it', async () => {
+    const { drag, paint, pick, rest, ways } = await textured([FILL])
+    ways.change({ tool: 'erase' })
+    pick(null, [0])
+    drag(HERE)
+    expect(paint().layers).toEqual([{ ...FILL, mask: [{ by: 'strokes', full: true, strokes: [{ points: expect.any(Array), radius: expect.any(Number), erase: true }] }] }])
+    ways.change({ tool: 'brush' })
+    await rest()
+    // The mask is picked now, so the brush puts some of the layer back.
+    drag(HERE)
+    expect(paint().layers[0].mask[0].strokes.map(({ erase = false }) => erase)).toEqual([true, false])
+  })
+
+  it('on the mask of a layer of the material is of this body alone', async () => {
+    const { drag, paint, pick, steel, studio } = await textured()
+    pick('steel', [0], { masks: true })
+    drag(HERE)
+    expect(steel().layers).toEqual([RUST])
+    expect(paint()).toEqual({ masks: [{ layer: 'Rust', strokes: [{ points: expect.any(Array), radius: expect.any(Number) }] }] })
+    await studio.back()
+    expect(paint()).toBeUndefined()
+  })
+
+  it('with Shift goes on in a straight line from where the last one ended', async () => {
+    const { drag, paint, rest } = await textured()
+    drag([[360, 300], [380, 300]])
+    await rest()
+    drag([[440, 300]], { shiftKey: true })
+    const [first, second] = paint().layers[0].strokes
+    expect(second.points).toHaveLength(2)
+    expect(second.points[0]).toEqual(first.points.at(-1))
+  })
+
+  it('says what to do where there is nothing to rub out', async () => {
+    const { drag, ways, paint } = await textured()
+    ways.change({ tool: 'erase' })
+    drag(HERE)
+    expect([ways.told, paint()]).toEqual(['There is no paint on it yet to rub out', undefined])
+  })
+})
+
+describe('the tree of layers', () => {
+  const GROUP = { kind: 'group', name: 'Dirt', layers: [FILL, { ...FILL, color: '#445566' }] }
+
+  it('has the paint on the body over its material, groups with what is in them, the uppermost first', async () => {
+    const { rows, works } = await textured([GROUP, { ...FILL, name: 'Top', hidden: true }])
+    expect(rows()).toEqual(['paint/1 Top 0 hidden', 'paint/0 Dirt 0', 'paint/0.1 All over 1', 'paint/0.0 All over 1', 'look0 steel 0', 'look0/0 Rust 1'])
+    works.folded.add('paint/0')
+    expect(rows()).toEqual(['paint/1 Top 0 hidden', 'paint/0 Dirt 0', 'look0 steel 0', 'look0/0 Rust 1'])
+  })
+
+  it('puts a layer where it is dropped, also into a group and from the material into the paint', async () => {
+    const { works, paint, steel } = await textured([GROUP, { ...FILL, name: 'Top' }])
+    works.moveTo({ ids: ['paint/1'], to: 'paint/0', where: 'into' })
+    expect(paint().layers.map(({ name, layers }) => [name, layers.map((one) => one.name ?? one.color)])).toEqual([['Dirt', ['#112233', '#445566', 'Top']]])
+    works.moveTo({ ids: ['paint/0.2'], to: 'paint/0.0', where: 'after' })
+    expect(paint().layers[0].layers.map((one) => one.name ?? one.color)).toEqual(['Top', '#112233', '#445566'])
+    works.moveTo({ ids: ['look0/0'], to: 'paint/0', where: 'before' })
+    expect(paint().layers.map(({ name }) => name)).toEqual(['Dirt', 'Rust'])
+    expect(steel().layers).toBeUndefined()
+    expect(works.one).toMatchObject({ look: null, path: [1] })
+  })
+
+  it('keeps what has its place on this body out of a material that others have as well', async () => {
+    const { works, steel, paint } = await textured([{ kind: 'strokes', color: '#ff0000', strokes: [{ points: [[0, 0.1, 0]], radius: 0.1 }] }])
+    expect(() => works.moveTo({ ids: ['paint/0'], to: 'look0', where: 'into' })).toThrow('has its place on this body alone')
+    expect([steel().layers, paint().layers.length]).toEqual([[RUST], 1])
+  })
+
+  it('takes away, copies, groups, raises and hides what is picked, each as one step, and finds it again after an undo', async () => {
+    const { works, paint, key, studio, pick } = await textured([{ ...FILL, name: 'A' }, { ...FILL, name: 'B' }, { ...FILL, name: 'C' }])
+    const names = (list = paint().layers) => list.map((one) => (one.layers ? names(one.layers) : one.name))
+    pick(null, [0])
+    expect(key('ArrowUp', { altKey: true, code: 'ArrowUp' })).toBe(true)
+    expect(names()).toEqual(['B', 'A', 'C'])
+    expect(key('d', { ctrlKey: true })).toBe(true)
+    expect([names(), works.one.path]).toEqual([['B', 'A', 'A 2', 'C'], [2]])
+    works.pick([{ look: null, path: [1] }, { look: null, path: [2] }])
+    works.group()
+    expect([names(), works.one.path]).toEqual([['B', ['A', 'A 2'], 'C'], [1]])
+    works.hide('paint/1')
+    expect(paint().layers[1].hidden).toBe(true)
+    expect(key('Delete')).toBe(true)
+    expect(names()).toEqual(['B', 'C'])
+    for (let i = 0; i < 5; i++) await studio.back()
+    works.follow()
+    expect([names(), works.places.map(({ path }) => path)]).toEqual([['A', 'B', 'C'], [[1]]])
+  })
+})
+
+describe('the flat texture', () => {
+  it('has the rows of a sheet from above, all of it or one of its bytes as a grey', () => {
+    const size = 2
+    const data = Uint8Array.from([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16])
+    expect([...partOf({ data, size }, [0, 0, 2, 2])]).toEqual([9, 10, 11, 12, 13, 14, 15, 16, 1, 2, 3, 4, 5, 6, 7, 8])
+    expect([...partOf({ data, size }, [1, 0, 1, 2], 1)]).toEqual([14, 14, 14, 255, 6, 6, 6, 255])
+  })
+})

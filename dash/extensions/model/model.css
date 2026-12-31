@@ -1870,3 +1870,47 @@ dialog h2 {
     forced-color-adjust: none;
   }
 }
+
+/* ---- the layers of a texture (layer-tree.js) */
+.stack > h3 .fd-tools {
+  margin: -4px -6px -4px 0;
+}
+.stack > fd-tree {
+  flex: none;
+  margin: 0 -8px;
+}
+.stack-strip {
+  display: grid;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  grid-template-columns: 104px 1fr 62px;
+}
+.of-layer > h3 > span:first-child {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.of-layer > h3 > fd-segmented {
+  flex: none;
+  font-weight: 400;
+}
+.turns {
+  margin-bottom: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--fd-rule);
+}
+.strip-of {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0 8px;
+  color: var(--fd-ink-2);
+  font: 12px / 1.5 var(--fd-font-sans);
+}
+/* Whoever paints works on the body at rest: what has it move makes room. */
+#app[data-way="paint"] #time {
+  display: none;
+}
