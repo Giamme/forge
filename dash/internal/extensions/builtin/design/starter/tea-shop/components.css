@@ -1,0 +1,180 @@
+/* What dresses the shop's components, the pages in components/. Every page that has a copy of one links
+   this file. */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-6);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--accent-text);
+  background: var(--accent);
+  cursor: pointer;
+}
+
+.button:hover {
+  background: color-mix(in srgb, var(--accent) 88%, var(--text));
+}
+
+.button[data-kind="quiet"] {
+  border-color: var(--border);
+  color: var(--text);
+  background: transparent;
+}
+
+.button[data-kind="quiet"]:hover {
+  background: var(--surface-raised);
+}
+
+.tea {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: var(--space-3);
+  align-content: start;
+  text-decoration: none;
+  color: var(--text);
+}
+
+.tea .cup {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: auto;
+  margin-bottom: var(--space-3);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+}
+
+.tea .china {
+  fill: var(--cup);
+}
+
+.tea .liquor {
+  fill: var(--cup-green);
+}
+
+.tea[data-kind="white"] .liquor {
+  fill: var(--cup-white);
+}
+
+.tea[data-kind="oolong"] .liquor {
+  fill: var(--cup-oolong);
+}
+
+.tea[data-kind="black"] .liquor {
+  fill: var(--cup-black);
+}
+
+.tea[data-kind="herbal"] .liquor {
+  fill: var(--cup-herbal);
+}
+
+.tea .name {
+  font-weight: 600;
+}
+
+.tea:hover .name {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.tea .price {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.tea .from {
+  grid-column: 1 / -1;
+  font-size: var(--text-sm);
+  color: var(--text-quiet);
+}
+
+@media (max-width: 640px) {
+  .tea {
+    grid-template-columns: 72px 1fr auto;
+    align-content: center;
+  }
+
+  .tea .cup {
+    grid-row: 1 / 3;
+    grid-column: 1;
+    margin-bottom: 0;
+  }
+
+  .tea .name {
+    align-self: end;
+  }
+
+  .tea .price {
+    align-self: end;
+  }
+
+  .tea .from {
+    grid-column: 2 / -1;
+  }
+}
+
+.site-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-3) var(--space-12);
+  border-bottom: 1px solid var(--border);
+}
+
+.site-header a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  text-decoration: none;
+  color: var(--text);
+}
+
+.site-header a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.site-header .shop {
+  margin-right: auto;
+  font-size: var(--text-lg);
+  font-weight: 650;
+}
+
+@media (max-width: 640px) {
+  .site-header {
+    gap: var(--space-4);
+    padding: var(--space-2) var(--space-4);
+  }
+}
+
+.quantity {
+  display: inline-grid;
+  grid-template-columns: 44px 32px 44px;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.quantity button {
+  display: grid;
+  height: 42px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  place-items: center;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.quantity button:hover {
+  background: var(--surface-raised);
+}

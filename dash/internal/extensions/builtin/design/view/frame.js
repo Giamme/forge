@@ -195,6 +195,9 @@ const old = (value) => (typeof value === 'string' && value.includes('flow-') ? v
 export const inOldWords = (style, isNew = NEW) =>
   isNew ? new Proxy(style, { get: (of, name) => (typeof of[name] === 'function' ? (...said) => old(of[name](...said)) : old(of[name])) }) : style
 
+// said is how a frame is looked at, in one word.
+const said = ({ width, height, scheme = 'light', modes = {}, guise = null }, port) => `${width} ${height} ${port.width} ${port.height} ${scheme} ${JSON.stringify([modes, guise])}`
+
 const sizeOf = (el) => `${el.offsetWidth} ${el.offsetHeight}`
 
 // Which container an element stands in, and whether it is as a rule asks for, only the browser knows: a sheet of our own asks
@@ -240,6 +243,8 @@ export class FrameView {
     this.page = null
     this.reaches = null // answers how far a change on this frame goes (doc/reach.js), set where frames are changed by hand
     this.onTheWay = new WeakMap() // a picture that is not there yet -> the size it has until then
+    this.isClear = false // whether it has let go of its elements (clear)
+    this.isHeld = false // whether somebody is at it for a while, bit by bit: it keeps them until then
     this.came = 0 // how often something came that the page was drawn without, and moved what is around it
     this.moves = null // is told of that, set by who draws something over the page
     this.later = null // while the page is drawn in bits (drawing): what of it is still to be made
@@ -274,10 +279,10 @@ export class FrameView {
       this.root.adoptedStyleSheets = [sheetOf(BASE)]
       return undefined
     }
-    // Nothing it was drawn from says anything else now.
-    const size = `${sizes} ${scheme} ${JSON.stringify([modes, guise])}`
-    const { drawn } = this
-    if (drawn && page === this.page && board === this.board && this.stamp === board.assets && drawn.size === size && drawn.uses.every(([path, text]) => board.text(path) === text)) return undefined
+    if (!this.isClear && this.isAs(board, file, { ...env, port })) return undefined
+    const { isClear } = this
+    this.isClear = false
+    const size = said(env, port)
     this.uses = []
     const env2 = { ...port, scheme, modes, rem: this.rem }
     this.sheets = sheetsOf(board, page, file, this.uses)
@@ -301,8 +306,8 @@ export class FrameView {
     // What a script of the product has the page's root wear, for the dark or a mode: none runs here.
     const words = wearing(tokensOf(board), { scheme, modes })
     const worn = JSON.stringify(words)
-    const isResized = drawn?.size !== size && BY_WINDOW.test(page.text)
-    if (page !== this.page || board !== this.board || this.stamp !== board.assets || worn !== this.worn || guise !== this.guise || isResized) this.build(board, page, file, { ...env2, guise }, words)
+    const isResized = this.drawn?.size !== size && BY_WINDOW.test(page.text)
+    if (page !== this.page || board !== this.board || this.stamp !== board.assets || worn !== this.worn || guise !== this.guise || isClear || isResized) this.build(board, page, file, { ...env2, guise }, words)
     Object.assign(this, { board, file, page, worn, guise, stamp: board.assets, drawn: { size, uses: this.uses } })
     this.settle()
     // What a page asks of its containers in rem counts from the size of its type, which shows only now.
@@ -334,9 +339,25 @@ export class FrameView {
     }
   }
 
+  // isAs says that it was drawn as a page of the board is now: nothing it was drawn from says anything else.
+  isAs(board, file, env) {
+    const { drawn } = this
+    return !!drawn && file === this.file && board.page(file) === this.page && board === this.board && this.stamp === board.assets && drawn.size === said(env, env.port ?? windowOf(board, file, env)) && drawn.uses.every(([path, text]) => board.text(path) === text)
+  }
+
+  // clear lets go of its elements and keeps what they were made from (isAs): draw makes them again.
+  clear() {
+    if (this.isHeld) return
+    this.isClear = true
+    this.html = this.body = null
+    this.view.replaceChildren()
+    this.els.clear()
+    this.marks.clear()
+  }
+
   // arrived is once a picture or a typeface has come late: whoever measured the page before does so again.
   arrived() {
-    if (!this.drawn) return
+    if (!this.drawn || this.isClear) return
     this.came += 1
     this.settle()
     this.moves?.()

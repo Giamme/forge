@@ -125,7 +125,11 @@ export class Places {
 }
 
 // placesFor are those of the page: whoever shows them has the same.
-export const placesFor = (studio) => (studio.places ??= new Places(studio))
+const held = new WeakMap() // a studio -> its places
+export function placesFor(studio) {
+  if (!held.has(studio)) held.set(studio, new Places(studio))
+  return held.get(studio)
+}
 
 // anotherPart is the choice of another one in the place of a thing, everywhere: kin are those that there are, {value, title}, and
 // replace(value) does it.

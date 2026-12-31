@@ -4,6 +4,7 @@ import { aloneIn, fitted, follows, ownSize, sidesOf } from '../../../internal/ex
 import { rootOf } from '../../../internal/extensions/builtin/design/doc/home.js'
 import { elements, value } from '../../../internal/extensions/builtin/design/doc/markup.js'
 import { Canvas } from '../../../internal/extensions/builtin/design/view/canvas.js'
+import { Kept } from '../../../internal/extensions/builtin/design/view/kept.js'
 import { fitHeight, grow, remove } from '../../../internal/extensions/builtin/design/view/commands.js'
 import { callFrame, edit } from '../../../internal/extensions/builtin/design/view/copies.js'
 import { FrameView } from '../../../internal/extensions/builtin/design/view/frame.js'
@@ -131,9 +132,9 @@ async function onBoard(css, frame) {
   const project = fakeBridge(filesOf(css, frame))
   const board = await Board.open(project.bridge, 'shop')
   const studio = new Studio({ ...project.bridge, ui: { ...project.bridge.ui, toast: async () => {} } })
-  const shown = new Map(board.frames.map(({ id }) => [id, { view: new FrameView(document.body.appendChild(document.createElement('div'))) }]))
   studio.board = board
-  studio.canvas = Object.assign(Object.create(Canvas.prototype), { studio, shown, show() {}, look() {} })
+  const kept = new Kept(studio, document.body.appendChild(document.createElement('div')))
+  studio.canvas = Object.assign(Object.create(Canvas.prototype), { studio, kept, show() {}, look() {} })
   return { project, board, studio }
 }
 

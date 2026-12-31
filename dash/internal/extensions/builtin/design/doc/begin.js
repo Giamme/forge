@@ -1,9 +1,10 @@
 // begin.js: a new board, a copy of one, and one that goes. A page of the extension and the AI's tools do it
 // through here.
 import { inCss, leads } from './addresses.js'
-import { at, Draft, FOLDER, SHARED, slug, SYSTEM, unique } from './board.js'
+import { at, Board, Draft, FOLDER, SHARED, slug, SYSTEM, unique } from './board.js'
 import { addFrame, within } from './edit.js'
 import { forget } from './project.js'
+import { addPoint, addSample, lower, SAMPLE } from './starters.js'
 import { stepsKey } from './steps.js'
 
 // starter is a sheet that a board starts with, also one that `forge dash board new` makes.
@@ -64,8 +65,9 @@ export async function looksOf(board, read) {
 
 // newBoard makes a board with a first frame, an empty one unless its HTML is given, and answers its name.
 // tokens is the text of the tokens it starts with, when they are not the starter's, and files what they name. system says
-// whether it uses the project's design system: it does where there is one, unless it has tokens of its own to begin with.
-export async function newBoard(bridge, { title, about = '', tokens, files = new Map(), system = tokens === undefined, frame = { title: 'Home', width: 1280, height: 800 } }) {
+// whether it uses the project's design system: it does where there is one, unless it has tokens of its own to begin with. With a
+// starting point (starters.js) it begins with the frames of that one instead.
+export async function newBoard(bridge, { title, about = '', tokens, files = new Map(), system = tokens === undefined, frame = { title: 'Home', width: 1280, height: 800 }, point = null }) {
   const name = await freeName(bridge, title)
   const theirs = system ? await systemIn(bridge) : []
   const own = await sheets()
@@ -74,10 +76,25 @@ export async function newBoard(bridge, { title, about = '', tokens, files = new 
   draft.write('board.json', `${JSON.stringify(data, null, 2)}\n`)
   draft.write(TOKENS, tokens ?? (theirs.length ? own.own : own.tokens))
   draft.write('components.css', own.components)
-  if (frame) draft.set(null, { start: addFrame(draft, { x: 0, y: 0, ...frame }) })
+  if (point) draft.set(null, { start: addPoint(draft, point)[0] })
+  else if (frame) draft.set(null, { start: addFrame(draft, { x: 0, y: 0, ...frame }) })
   for (const [path, data] of files) await bridge.files.put({ ...at(name, path), data })
   // board.json is what makes the folder a board: it comes last.
   for (const [path, text] of [...draft.texts].sort((a) => (a[0] === 'board.json' ? 1 : -1))) await bridge.files.write({ ...at(name, path), text })
+  return name
+}
+
+// beginAt gives a board that was made without a frame those of a starting point, as a step of its own: where a look came to it
+// after it was made, they take that on.
+export async function beginAt(bridge, name, point, by = 'You') {
+  const board = await Board.open(bridge, name)
+  await board.change(`Begin with ${lower(point.title)}`, by, (draft) => draft.set(null, { start: addPoint(draft, point)[0] }))
+}
+
+// newSample makes the board to look around in, and answers its name. It has a look of its own, whatever the project's design system.
+export async function newSample(bridge, title = SAMPLE.title) {
+  const name = await freeName(bridge, title)
+  await addSample(bridge.files, name, title)
   return name
 }
 

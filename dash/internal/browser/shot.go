@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"os"
 	"os/exec"
@@ -34,10 +35,49 @@ func (c *Chromium) Program(goos string) string {
 	return c.Path
 }
 
-// Screenshot renders s.Page in c, headless, in a profile of its own that is deleted after, with no
-// network (every host name resolves to nothing, so a page shows what it would show on the design
-// board), and writes the picture to s.Out.
+// Screenshot renders s.Page in c and writes the picture to s.Out.
 func (m Machine) Screenshot(ctx context.Context, c *Chromium, s Shot) error {
+	return m.headless(ctx, c, s.Out, "shot.png", func(string) (string, []string, error) {
+		scale := s.Scale
+		if scale <= 0 {
+			scale = 1
+		}
+		return s.Page, []string{
+			fmt.Sprintf("--window-size=%d,%d", s.Width, s.Height),
+			"--force-device-scale-factor=" + strconv.FormatFloat(scale, 'f', -1, 64),
+		}, nil
+	})
+}
+
+// Sheet is a page of a PDF: an HTML file and its size in CSS pixels.
+type Sheet struct {
+	Page          string
+	Width, Height int
+}
+
+// PDF prints pages into one file, a sheet of its size for each, with their words as words.
+func (m Machine) PDF(ctx context.Context, c *Chromium, sheets []Sheet, out string) error {
+	return m.headless(ctx, c, out, "sheets.pdf", func(work string) (string, []string, error) {
+		page := filepath.Join(work, "sheets.html")
+		return page, []string{"--no-pdf-header-footer"}, os.WriteFile(page, []byte(m.sheetsPage(sheets)), 0o600)
+	})
+}
+
+// sheetsPage is a page that shows others one under another, each on a sheet of paper of its size.
+func (m Machine) sheetsPage(sheets []Sheet) string {
+	var css, body strings.Builder
+	for i, s := range sheets {
+		fmt.Fprintf(&css, "@page s%d { size: %dpx %dpx; margin: 0 }\n", i, s.Width, s.Height)
+		fmt.Fprintf(&body, "<div style=\"page: s%d\"><iframe width=\"%d\" height=\"%d\" src=\"%s\"></iframe></div>\n", i, s.Width, s.Height, html.EscapeString(fileURL(m.OS, s.Page)))
+	}
+	return "<!doctype html>\n<meta charset=\"utf-8\">\n<style>\n" + css.String() +
+		"body { margin: 0 }\ndiv { break-after: page; overflow: hidden }\ndiv:last-child { break-after: auto }\niframe { display: block; border: 0 }\n</style>\n" + body.String()
+}
+
+// headless has c write a file of that name for a page, in a profile of its own that is deleted after, with no
+// network (every host name resolves to nothing, so a page shows what it would show on the design board), and
+// moves it to out. ask gives the page and what is said for it, in the folder that c works in.
+func (m Machine) headless(ctx context.Context, c *Chromium, to, name string, ask func(work string) (string, []string, error)) error {
 	base := ""
 	if c.Snap != "" {
 		// a snap reads no hidden folder and has a /tmp of its own
@@ -51,12 +91,16 @@ func (m Machine) Screenshot(ctx context.Context, c *Chromium, s Shot) error {
 		return err
 	}
 	defer os.RemoveAll(work)
-	picture := filepath.Join(work, "shot.png")
-	scale := s.Scale
-	if scale <= 0 {
-		scale = 1
+	written := filepath.Join(work, name)
+	page, more, err := ask(work)
+	if err != nil {
+		return err
 	}
-	args := []string{
+	how := "--screenshot="
+	if strings.HasSuffix(name, ".pdf") {
+		how = "--print-to-pdf="
+	}
+	args := append([]string{
 		"--headless=new",
 		"--disable-gpu",
 		"--hide-scrollbars",
@@ -66,18 +110,15 @@ func (m Machine) Screenshot(ctx context.Context, c *Chromium, s Shot) error {
 		"--disable-extensions",
 		"--disable-sync",
 		"--user-data-dir=" + filepath.Join(work, "profile"),
-		fmt.Sprintf("--window-size=%d,%d", s.Width, s.Height),
-		"--force-device-scale-factor=" + strconv.FormatFloat(scale, 'f', -1, 64),
 		"--host-resolver-rules=MAP * ~NOTFOUND",
 		// time for fonts, styles and the page's own scripts before the picture
 		"--virtual-time-budget=2000",
-		"--screenshot=" + picture,
-		fileURL(m.OS, s.Page),
-	}
+		how + written,
+	}, append(more, fileURL(m.OS, page))...)
 	cmd := exec.CommandContext(ctx, c.Program(m.OS), args...)
 	cmd.WaitDelay = 2 * time.Second
 	out, runErr := cmd.CombinedOutput()
-	if info, err := os.Stat(picture); err != nil || info.Size() == 0 {
+	if info, err := os.Stat(written); err != nil || info.Size() == 0 {
 		text := string(out)
 		if strings.Contains(text, "--no-sandbox") {
 			return ErrRootSandbox
@@ -86,14 +127,14 @@ func (m Machine) Screenshot(ctx context.Context, c *Chromium, s Shot) error {
 			return fmt.Errorf("%s took too long to draw the page", c.Name)
 		}
 		if runErr == nil {
-			runErr = errors.New("it wrote no picture")
+			runErr = errors.New("it wrote nothing")
 		}
 		return fmt.Errorf("%s could not draw the page: %v%s", c.Name, runErr, lastLines(text, 3))
 	}
-	if err := os.MkdirAll(filepath.Dir(s.Out), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
 		return err
 	}
-	return copyFile(picture, s.Out)
+	return copyFile(written, to)
 }
 
 func lastLines(text string, n int) string {

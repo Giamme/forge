@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Settings</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="../components.css" />
+    <style>
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+
+      h1 {
+        font-size: var(--text-xl);
+        font-weight: 650;
+        line-height: 1.2;
+      }
+
+      h2 {
+        font-size: var(--text-md);
+        font-weight: 600;
+      }
+
+      .quiet {
+        color: var(--text-quiet);
+      }
+
+      .button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: var(--space-2);
+        min-height: 44px;
+        padding: 0 var(--space-4);
+        border: 1px solid var(--accent);
+        border-radius: var(--radius);
+        font: inherit;
+        font-weight: 600;
+        text-decoration: none;
+        color: var(--accent-text);
+        background: var(--accent);
+        cursor: pointer;
+      }
+
+      .button.plain {
+        border-color: var(--border);
+        color: var(--text);
+        background: var(--surface);
+      }
+
+      label {
+        display: grid;
+        gap: var(--space-1);
+        font-size: var(--text-sm);
+        font-weight: 500;
+      }
+
+      input:not([type="checkbox"], [type="radio"]),
+      select {
+        width: 100%;
+        min-width: 0;
+        height: 44px;
+        padding: 0 var(--space-3);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        font: inherit;
+        font-size: var(--text-md);
+        color: var(--text);
+        background: var(--surface);
+      }
+
+      ::placeholder {
+        color: var(--text-quiet);
+        opacity: 1;
+      }
+
+      :is(input, select, a, button):focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .shell {
+        display: grid;
+        grid-template-columns: 224px minmax(0, 1fr);
+        min-height: 100vh;
+      }
+
+      .side {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-1);
+        padding: var(--space-4) var(--space-3);
+        border-right: 1px solid var(--border);
+        background: var(--surface-raised);
+      }
+
+      .side b {
+        padding: var(--space-2) var(--space-3) var(--space-4);
+      }
+
+      .side a {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        min-height: 40px;
+        padding: 0 var(--space-3);
+        border-radius: var(--radius);
+        font-size: var(--text-sm);
+        text-decoration: none;
+        color: var(--text);
+      }
+
+      .side a[aria-current] {
+        font-weight: 600;
+        background: var(--surface);
+        box-shadow: 0 0 0 1px var(--border);
+      }
+
+      .side a:last-child {
+        margin-top: auto;
+      }
+
+      @media (max-width: 640px) {
+        .shell {
+          display: block;
+          padding-bottom: 64px;
+        }
+
+        .side {
+          position: fixed;
+          inset: auto 0 0;
+          flex-direction: row;
+          padding: var(--space-1) var(--space-2);
+          border-top: 1px solid var(--border);
+          border-right: 0;
+        }
+
+        .side b {
+          display: none;
+        }
+
+        .side a,
+        .side a:last-child {
+          flex: 1;
+          flex-direction: column;
+          justify-content: center;
+          gap: 2px;
+          min-height: 52px;
+          margin: 0;
+          padding: 0;
+          font-size: var(--text-xs);
+        }
+      }
+
+      main {
+        max-width: 960px;
+        padding: var(--space-6) var(--space-8);
+      }
+
+      section {
+        display: grid;
+        grid-template-columns: 1fr 1.4fr;
+        gap: var(--space-4) var(--space-8);
+        padding: var(--space-6) 0;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .fields {
+        display: grid;
+        gap: var(--space-4);
+      }
+
+      .switch {
+        display: flex;
+        gap: var(--space-3);
+        min-height: 24px;
+        font-weight: 400;
+      }
+
+      .switch input {
+        flex: none;
+        width: 20px;
+        height: 20px;
+        margin: 0;
+        accent-color: var(--accent);
+      }
+
+      .switch small {
+        display: block;
+        font-size: var(--text-sm);
+        color: var(--text-quiet);
+      }
+
+      .danger {
+        justify-self: start;
+        color: var(--danger);
+      }
+
+      footer {
+        padding: var(--space-4) 0;
+      }
+
+      @media (max-width: 640px) {
+        main {
+          padding: var(--space-4);
+        }
+
+        section {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <nav class="side" aria-label="Toolshed">
+        <b>Toolshed</b>
+        <a href="app.html"><svg data-icon="clipboard-list" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></svg>Loans</a>
+        <a href="dashboard.html"><svg data-icon="calendar-days" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v3"/><path d="M16 2v3"/><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M8 13h.01"/><path d="M12 13h.01"/><path d="M16 13h.01"/><path d="M8 17h.01"/><path d="M12 17h.01"/><path d="M16 17h.01"/></svg>Today</a>
+        <a href="states.html"><svg data-icon="wrench" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"/></svg>Tools</a>
+        <a href="#" aria-current="page"><svg data-icon="settings" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg>Settings</a>
+      </nav>
+      <main>
+        <h1>Settings</h1>
+        <form>
+          <section>
+            <div><h2>Your shed</h2><p class="quiet">What members see when they look for you.</p></div>
+            <div class="fields">
+              <label>Name<input value="Harbour Street Toolshed" /></label>
+              <label>Where it is<input value="Unit 4, Harbour Street, Whitby" /></label>
+              <label>Loans end after<select><option>7 days</option><option>14 days</option></select></label>
+            </div>
+          </section>
+          <section>
+            <div><h2>What we tell you</h2><p class="quiet">By email, to ines@okafor.example.</p></div>
+            <div class="fields">
+              <label class="switch"><input type="checkbox" checked /><span>A tool is late<small>Once a day, all of them in one</small></span></label>
+              <label class="switch"><input type="checkbox" checked /><span>Somebody asks for a tool</span></label>
+              <label class="switch"><input type="checkbox" /><span>A new member joins</span></label>
+            </div>
+          </section>
+          <section>
+            <div><h2>Close the shed</h2><p class="quiet">Its loans must be back first. 5 are out.</p></div>
+            <div class="fields"><button type="button" class="button plain danger">Close the shed…</button></div>
+          </section>
+          <footer><button type="submit" class="button">Save changes</button></footer>
+        </form>
+      </main>
+    </div>
+  </body>
+</html>

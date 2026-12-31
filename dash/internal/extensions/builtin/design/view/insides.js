@@ -121,7 +121,7 @@ export function isOver(canvas) {
   return pointed.x >= x && pointed.y >= y && pointed.x <= x + width && pointed.y <= y + height
 }
 
-const place = ({ x, y, width, height }) => `transform: translate(${x}px, ${y}px); width: ${width}px; height: ${height}px`
+export const place = ({ x, y, width, height }) => `transform: translate(${x}px, ${y}px); width: ${width}px; height: ${height}px`
 
 // middle is the middle of what is seen of a stretch of the canvas; null when that is nothing.
 function middle(from, long, seen) {

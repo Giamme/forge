@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Tools: it went wrong</title>
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="../components.css" />
+    <style>
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+
+      h1 {
+        font-size: var(--text-xl);
+        font-weight: 650;
+        line-height: 1.2;
+      }
+
+      h2 {
+        font-size: var(--text-md);
+        font-weight: 600;
+      }
+
+      .quiet {
+        color: var(--text-quiet);
+      }
+
+      .button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: var(--space-2);
+        min-height: 44px;
+        padding: 0 var(--space-4);
+        border: 1px solid var(--accent);
+        border-radius: var(--radius);
+        font: inherit;
+        font-weight: 600;
+        text-decoration: none;
+        color: var(--accent-text);
+        background: var(--accent);
+        cursor: pointer;
+      }
+
+      .button.plain {
+        border-color: var(--border);
+        color: var(--text);
+        background: var(--surface);
+      }
+
+      .shell {
+        display: grid;
+        grid-template-columns: 224px minmax(0, 1fr);
+        min-height: 100vh;
+      }
+
+      .side {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-1);
+        padding: var(--space-4) var(--space-3);
+        border-right: 1px solid var(--border);
+        background: var(--surface-raised);
+      }
+
+      .side b {
+        padding: var(--space-2) var(--space-3) var(--space-4);
+      }
+
+      .side a {
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        min-height: 40px;
+        padding: 0 var(--space-3);
+        border-radius: var(--radius);
+        font-size: var(--text-sm);
+        text-decoration: none;
+        color: var(--text);
+      }
+
+      .side a[aria-current] {
+        font-weight: 600;
+        background: var(--surface);
+        box-shadow: 0 0 0 1px var(--border);
+      }
+
+      .side a:last-child {
+        margin-top: auto;
+      }
+
+      @media (max-width: 640px) {
+        .shell {
+          display: block;
+          padding-bottom: 64px;
+        }
+
+        .side {
+          position: fixed;
+          inset: auto 0 0;
+          flex-direction: row;
+          padding: var(--space-1) var(--space-2);
+          border-top: 1px solid var(--border);
+          border-right: 0;
+        }
+
+        .side b {
+          display: none;
+        }
+
+        .side a,
+        .side a:last-child {
+          flex: 1;
+          flex-direction: column;
+          justify-content: center;
+          gap: 2px;
+          min-height: 52px;
+          margin: 0;
+          padding: 0;
+          font-size: var(--text-xs);
+        }
+      }
+
+      main {
+        display: grid;
+        gap: var(--space-4);
+        align-content: start;
+        max-width: 860px;
+        padding: var(--space-6) var(--space-8);
+      }
+
+      .say {
+        display: grid;
+        gap: var(--space-3);
+        justify-items: start;
+        max-width: 30em;
+        padding: var(--space-8) 0;
+      }
+
+      @media (max-width: 640px) {
+        main {
+          padding: var(--space-4);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <nav class="side" aria-label="Toolshed">
+        <b>Toolshed</b>
+        <a href="app.html"><svg data-icon="clipboard-list" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></svg>Loans</a>
+        <a href="dashboard.html"><svg data-icon="calendar-days" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v3"/><path d="M16 2v3"/><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M8 13h.01"/><path d="M12 13h.01"/><path d="M16 13h.01"/><path d="M8 17h.01"/><path d="M12 17h.01"/><path d="M16 17h.01"/></svg>Today</a>
+        <a href="#" aria-current="page"><svg data-icon="wrench" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"/></svg>Tools</a>
+        <a href="settings.html"><svg data-icon="settings" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg>Settings</a>
+      </nav>
+      <main>
+        <h1>Tools</h1>
+        <div class="say" role="alert">
+          <h2>The list did not load</h2>
+          <p>The shed’s computer does not answer. Nothing is lost: what you changed today is kept here and goes there once it is back.</p>
+          <a class="button" href="states-loading.html">Try again</a>
+          <p class="quiet">Still nothing after 10 minutes? Ring Priya, 01632 960 177.</p>
+        </div>
+      </main>
+    </div>
+  </body>
+</html>
