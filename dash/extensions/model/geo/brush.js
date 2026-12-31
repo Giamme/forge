@@ -372,7 +372,7 @@ class Live {
     // What went by how wide the brush was at first is said, where the file would have it go by another width.
     if (this.own.finer && (Math.max(...radii) !== this.radii[0] || radii[0] !== this.radii[0])) {
       if (this.p.brush === 'pattern') said.size = this.size
-      else if (!this.form) said.detail = this.fine
+      else if (!this.form && !this.stamp) said.detail = this.fine // a stamp asks for a mesh at each print by itself
     }
     if (this.path.length === 1) return { ...said, at: this.path[0][0], radius }
     return { ...said, path: this.path.map(([place]) => place), ...(this.path.length > 2 ? { curve: false } : {}), radius }

@@ -134,7 +134,7 @@ describe('brushes', () => {
     // What is flat beyond the brush stays flat, and what is round gets no flat sides.
     expect((volume(out) - 1) / ((0.06 * Math.PI * 0.04) / 3)).toBeCloseTo(1, 2)
     for (let i = 0; i < out.points.length; i += 3) if (Math.hypot(out.points[i], out.points[i + 2]) > 0.201) expect(Math.max(...out.points.slice(i, i + 3).map(Math.abs))).toBeCloseTo(0.5, 9)
-    const round = stroked(make('sphere', { radius: 0.5 }), { brush: 'draw', at: [0, 0, 0.5], radius: 0.2, height: 1e-9, detail: 0.02 })
+    const round = stroked(make('sphere', { radius: 0.5 }), { brush: 'draw', at: [0, 0, 0.5], radius: 0.2, height: 1e-5, detail: 0.02 })
     for (let i = 0; i < round.points.length; i += 3) expect(Math.hypot(...round.points.slice(i, i + 3))).toBeCloseTo(0.5, 3)
   })
 
