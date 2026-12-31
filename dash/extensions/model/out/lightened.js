@@ -1,9 +1,10 @@
 // lightened.js: the light version of a high-poly body made in one go: its form (doc/pair.js, geo/ops/light.js), and onto it
 // what the high one looks like (onto.js). The tool light does it, and the page by its dialog.
 import { TEXTURES } from '../doc/library.js'
-import { saidHow, seenAs, withLight } from '../doc/pair.js'
+import { goesAlong, saidHow, sculptedIn, seenAs, withLight } from '../doc/pair.js'
 import { find } from '../doc/scene.js'
-import { bodyIn } from '../geo/build.js'
+import { bodyAlone, bodyIn } from '../geo/build.js'
+import { determinant } from '../geo/vec.js'
 import { bakedFrom, wornOf } from './onto.js'
 
 const LARGE = 8000 // triangles from which on its pictures are 2048 wide
@@ -12,20 +13,59 @@ export const DARK = 0.6 // how dark its hollows are when nobody says it
 // toldOf is what the change `lighter` says of the body that it made, or undefined where another change made it.
 export const toldOf = (made) => bodyIn(made).told?.find(({ kind, how }) => kind === 'lighter' && how)
 
+// goings are the forms that a sculpt has, and how far its light body goes in each against the sculpt itself, at the most and in metres of
+// the sculpt: [{ name, far, of, is }], is being whether the light body has it.
+function goings({ builder }, scene, name, high) {
+  const { object } = find(scene, name)
+  const { forms = {} } = builder.of(object, scene)
+  const parts = bodyAlone(scene, builder, find(scene, high).object).map(({ made, matrix }) => ({ forms: made?.bent?.forms ?? made?.forms, size: Math.cbrt(Math.abs(determinant(matrix))) }))
+  return Object.keys(sculptedIn(scene, high)).map((form) => ({ name: form, is: Boolean(object.forms?.[form]), far: farthest(forms[form]), of: Math.max(0, ...parts.map((one) => farthest(one.forms?.[form]) * one.size)) }))
+}
+
+function farthest(form) {
+  let most = 0
+  const { positions = [] } = form ?? {}
+  for (let i = 0; i < positions.length; i += 3) most = Math.max(most, positions[i] ** 2 + positions[i + 1] ** 2 + positions[i + 2] ** 2)
+  return Math.sqrt(most)
+}
+
+const HALF = 0.5 // of how far a sculpt goes in a form: where its light body goes no further, the form is finer than its faces
+
+// formsSay tells which forms of a sculpt a light body goes along with, and which it could not take, in as many sentences.
+export function formsSay(name, high, forms) {
+  const mm = (n) => `${Number((n * 1000).toPrecision(3))} mm`
+  const [has, left] = [true, false].map((is) => forms.filter((one) => one.is === is))
+  const weak = has.filter(({ far, of }) => far < of * HALF)
+  return [
+    ...(has.length ? [`${name} has ${has.length === 1 ? 'the form' : 'the forms'} of ${high} too: ${has.map(({ name: form, far, of }) => `${form}, which moves it ${mm(far)} at most (${high}: ${mm(of)})`).join('; ')}. A clip that moves ${has.length === 1 ? 'it' : 'one of them'} moves both.`] : []),
+    ...(weak.length ? [`Of ${weak.map((one) => one.name).join(', ')} hardly anything is left on it: more triangles would show more.`] : []),
+    ...(left.length ? [`Left out ${left.length === 1 ? 'is the form' : 'are the forms'} ${left.map(({ name: form, far, of }) => `${form} (${mm(far)} of ${mm(of)})`).join(', ')}: what ${left.length === 1 ? 'it moves' : 'they move'} is finer than the faces of ${name}. More triangles would take ${left.length === 1 ? 'it' : 'them'} in.`] : []),
+  ]
+}
+
 // lightened is a scene in which a high-poly object has its light version, baked and in its place, with the sculpt hidden:
-// { scene, name, isNew, files, got }. got is what bakedFrom gave, null where nothing was baked. want is { triangles, name,
-// how, flow, bake, size, occlusion, reach }, any of them; on is { builder, coats, ready } as bakedFrom takes it, and folder
-// that of the model.
+// { scene, name, isNew, files, got, forms }. got is what bakedFrom gave, null where nothing was baked, and forms what formsSay tells
+// of. want is { triangles, name, how, flow, bake, size, occlusion, reach }, any of them; on is { builder, coats, ready } as bakedFrom
+// takes it, and folder that of the model.
 export async function lightened(on, scene, high, want, folder) {
   const { bake = true, size, occlusion, reach } = want
   const { scene: paired, name, isNew } = withLight(scene, high, want)
-  await on.builder.ready(paired)
-  const made = on.builder.of(find(paired, name).object, paired)
+  let { scene: going, forms: fresh } = goesAlong(paired, name, high)
+  await on.builder.ready(going)
+  const made = on.builder.of(find(going, name).object, going)
   if (made.error) throw new Error(made.error)
-  const next = saidHow(paired, name, toldOf(made)?.how)
+  let forms = goings(on, going, name, high)
+  // What is finer than its faces is no form of a light body.
+  const fine = forms.filter((one) => fresh.includes(one.name) && one.far < one.of * HALF).map((one) => one.name)
+  if (fine.length) {
+    going = goesAlong(paired, name, high, fine).scene
+    forms = forms.map((one) => (fine.includes(one.name) ? { ...one, is: false } : one))
+    await on.builder.ready(going)
+  }
+  const next = saidHow(going, name, toldOf(made)?.how)
   const { object } = find(next, name)
   const show = (one) => seenAs(one, [{ object, of: object.looksOf }], 'light')
-  if (!bake) return { scene: show(next), name, isNew, files: [], got: null }
+  if (!bake) return { scene: show(next), name, isNew, files: [], got: null, forms }
   const { baked } = object
   const got = await bakedFrom(on, next, name, object.looksOf, {
     size: size ?? baked?.size ?? (made.mesh.index.length / 3 > LARGE ? 2048 : 1024),
@@ -34,7 +74,7 @@ export async function lightened(on, scene, high, want, folder) {
     material: wornOf(next, object, folder) ?? `${name} baked`,
     folder: `${folder}/${TEXTURES}`,
   })
-  return { scene: show(got.scene), name, isNew, files: got.files, got }
+  return { scene: show(got.scene), name, isNew, files: got.files, got, forms }
 }
 
 // bakedAgain is a scene in which light bodies look like their sculpts do now, each in the way it was baked last: { scene,

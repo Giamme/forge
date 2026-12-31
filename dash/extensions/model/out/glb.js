@@ -4,6 +4,7 @@
 import { baked } from '../anim/clip.js'
 import { filled } from '../doc/fields.js'
 import { MAPS, MATERIAL, PLAIN, glowOf, linear } from '../doc/looks.js'
+import { isBrought } from '../doc/pair.js'
 import { saidIn } from '../doc/refs.js'
 import { stemOf } from '../doc/library.js'
 import { CAMERA, LIGHT, find, kindOf } from '../doc/scene.js'
@@ -315,9 +316,10 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
 }
 
 // frozenOf is the body of an object with all that is done to it, in its own place, as a .glb that the object can stand for
-// from then on: { bytes, dressed }. What its file had to bend it goes along: the bones it holds on to, and those forms. It keeps its marks and the names of its faces. Faces that have a material of the scene
-// for themselves are named after it (dressedAs), and dressed says which materials those are; all others go on having that
-// of the object. The pictures of all of them stay with the scene.
+// from then on: { bytes, dressed }. What its file had to bend it goes along: the bones it holds on to, and those forms, and also the
+// forms in which it goes along with another body. It keeps its marks and the names of its faces. Faces that have a material of the
+// scene for themselves are named after it (dressedAs), and dressed says which materials those are; all others go on having that of the
+// object. The pictures of all of them stay with the scene.
 export function frozenOf(scene, name, made) {
   const { object } = find(scene, name)
   const { mesh } = made
@@ -339,7 +341,7 @@ export function frozenOf(scene, name, made) {
     }
   }
   const held = { marks: mesh.from ? Object.fromEntries(Object.entries(marks).map(([mark, values]) => [mark, Float32Array.from(mesh.from, (p) => values[p])])) : {}, tags: named, triangles: mesh.index.length / 3, crease }
-  const forms = Object.keys(made.forms ?? {}).filter((form) => object.forms[form].from)
+  const forms = Object.keys(made.forms ?? {}).filter((form) => isBrought(object.forms[form]))
   const skin = object.skin?.from === 'file' ? made.skin : null
   const whole = { mesh, open: made.open, key: name, worn, held, ...(skin ? { skin } : {}), ...(forms.length ? { forms: Object.fromEntries(forms.map((form) => [form, made.forms[form]])) } : {}) }
   const body = { name, shape: 'file', ...(skin ? { skin: { from: 'file', bones: skin.bones } } : {}), ...(forms.length ? { forms: Object.fromEntries(forms.map((form) => [form, { value: object.forms[form].value ?? 0 }])) } : {}) }

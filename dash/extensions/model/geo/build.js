@@ -149,7 +149,8 @@ export class Builder {
     try {
       skin = skinOf(object, scene)
       const own = place ? inverse(product(placeOf(place.path), localOf(object))) : SAME
-      for (const { name, own: alone, key } of namedIn([changes, ...Object.values(forms ?? {}).map((one) => saidOf(one.modifiers))].flat())) {
+      const all = [changes, ...Object.values(forms ?? {}).map((one) => saidOf(one.modifiers))].flat()
+      for (const { name, own: alone, key } of namedIn(all)) {
         const found = find(scene, name)
         if (!found) throw new Error(`${object.name}: there is no object called ${name}`)
         if (name === object.name || found.path.some((one) => one.name === object.name) || this.making?.has(name)) throw new Error(`${object.name}: ${name} is made of it, so it cannot be made by ${name}`)
@@ -160,7 +161,8 @@ export class Builder {
           const wrong = parts.find(({ made }) => made.error)
           if (wrong) throw new Error(wrong.made.error)
           const at = product(own ?? SAME, placeOf(found.path))
-          others[key] = parts.map(({ made, matrix, material }) => (alone ? { key: made.key, packed: made.packed ?? pack(bodyIn(made)), matrix: product(matrix, matrixOf(made.shift ?? [0, 0, 0], STILL, [1, 1, 1])) } : { key: `${made.key}|${material ?? ''}`, mesh: sent(made.mesh), matrix: product(at, matrix), material }))
+          const goes = all.filter((change) => change.kind === 'follow' && change.over === name).map(({ form }) => form)
+          others[key] = parts.map(({ made, matrix, material }) => (alone ? itself(made, matrix, goes) : { key: `${made.key}|${material ?? ''}`, mesh: sent(made.mesh), matrix: product(at, matrix), material }))
         } finally {
           this.making.delete(object.name)
         }
@@ -332,6 +334,15 @@ const namedIn = (changes) => [...new Map(changes.flatMap(namedBy).filter(({ name
 // bodyAlone lists the bodies of an object as placed does, but as it is by itself: at rest in its own place, there once, and seen.
 export function bodyAlone(scene, builder, { position: _, rotation: __, scale: ___, mirror: ____, repeat: _____, look: ______, hidden: _______, ...object }) {
   return placed({ ...scene, objects: [object] }, builder, null, (one) => !one.hidden, scene)
+}
+
+// itself is a body for a change that takes it as it is by itself: without what its forms do to it at rest, as those are its own. goes
+// are the names of the forms with which another body goes along.
+function itself(worn, matrix, goes) {
+  const made = worn.bent ?? worn
+  const { shift = [0, 0, 0], forms = {}, mesh } = made
+  const rest = goes.length ? { positions: mesh.positions, index: mesh.index, shift, names: Object.keys(forms), forms: Object.fromEntries(goes.filter((name) => forms[name]).map((name) => [name, forms[name].positions])) } : undefined
+  return { key: made.key, packed: made.packed ?? pack(bodyIn(made)), matrix: product(matrix, matrixOf(shift, STILL, [1, 1, 1])), ...(rest ? { rest } : {}) }
 }
 
 // sent is a mesh as another thread takes it: without the materials and all else that a file brought with it, but with what

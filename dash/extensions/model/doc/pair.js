@@ -6,7 +6,7 @@ import { short } from '../geo/make.js'
 import { inverse, product, round } from '../geo/vec.js'
 import { Cannot, change, insert, need, ordered, update } from './edit.js'
 import { named } from './refs.js'
-import { find, freshName, holds, kindOf, namesOf, walk } from './scene.js'
+import { formOf as formIn, find, freshName, holds, kindOf, namesOf, walk } from './scene.js'
 
 // highsIn are the names of all that is high-poly in a scene: what says so, and what lies in it.
 export function highsIn(scene) {
@@ -31,12 +31,17 @@ const takenIn = (modifiers = []) => modifiers.findIndex(({ kind, over }) => type
 export const formOf = ({ modifiers }) => modifiers?.[takenIn(modifiers)]?.over ?? null
 export const aloneIn = ({ modifiers }, name) => Boolean(modifiers?.flatMap(namedBy).some((one) => one.own && one.name === name))
 
+// follows are the changes of a form with which a body goes along with another one (geo/ops/follow.js).
+const follows = ({ modifiers = [] }) => modifiers.filter(({ kind }) => kind === 'follow')
+// isBrought says of a form that what it does comes from a file or from another body, and not from what is said of it here.
+export const isBrought = (form) => Boolean(form.from || follows(form).length)
+
 // leftWithout are the bodies that would have no form any more once some objects are gone, as they take it from those.
 export function leftWithout(scene, names) {
   const gone = new Set()
   for (const name of names) walk({ objects: [find(scene, name).object] }, (one) => void gone.add(one.name))
   const out = []
-  walk(scene, (object) => void (!gone.has(object.name) && gone.has(formOf(object)) && out.push(object.name)))
+  walk(scene, (object) => void (!gone.has(object.name) && [formOf(object), ...Object.values(object.forms ?? {}).flatMap(follows).map(({ over }) => over)].some((one) => gone.has(one)) && out.push(object.name)))
   return out
 }
 
@@ -126,6 +131,35 @@ function formOver(high, { triangles, how, flow }, was = null) {
   return { ...rest, ...(triangles ? { triangles } : {}), ...(how ? { how } : {}) }
 }
 
+// sculptedIn are the forms of an object and of what is seen in it: { its name: { value, owners } }, owners being who has one of that name.
+export function sculptedIn(scene, high) {
+  const out = {}
+  const { object } = find(scene, high)
+  walk({ objects: [object] }, (one) => {
+    if (one.hidden && one !== object) return false
+    for (const [name, { value }] of Object.entries(one.forms ?? {})) (out[name] ??= { value, owners: [] }).owners.push(one.name)
+    return true
+  })
+  return out
+}
+
+// goesAlong is a scene in which a light body has those forms of its sculpt that it has not yet, and moves in them as that does, also in
+// all clips: { scene, forms }, forms being their names. without are those that it is not to have.
+export function goesAlong(scene, name, high, without = []) {
+  const own = find(scene, name).object.forms ?? {}
+  const all = Object.entries(sculptedIn(scene, high)).filter(([form]) => !own[form] && !without.includes(form))
+  if (!all.length) return { scene, forms: [] }
+  const more = Object.fromEntries(all.map(([form, { value }]) => [form, { ...(value ? { value } : {}), modifiers: [{ kind: 'follow', over: high, form }] }]))
+  const clips = Object.fromEntries(Object.entries(scene.clips).map(([key, clip]) => {
+    const tracks = all.flatMap(([form, { owners }]) => {
+      const keys = owners.map((one) => clip.tracks[one]?.[`form ${form}`]).find(Boolean)
+      return keys ? [[`form ${form}`, keys]] : []
+    })
+    return [key, tracks.length ? { ...clip, tracks: { ...clip.tracks, [name]: { ...clip.tracks[name], ...Object.fromEntries(tracks) } } } : clip]
+  }))
+  return { scene: change({ ...scene, clips }, name, { forms: { ...own, ...more } }), forms: all.map(([form]) => form) }
+}
+
 // saidHow writes down in which of its ways the change `lighter` made a body, so that it is not tried out each time anew.
 export const saidHow = (scene, name, how) => update(scene, name, (one) => {
   const at = takenIn(one.modifiers)
@@ -139,9 +173,12 @@ function wornIn(object, path) {
   return out.filter(Boolean)
 }
 
-// along has the light version move as its sculpt does.
+// along has the light version move as its sculpt does, but for its forms: those it may not have (goesAlong).
 function along(scene, from, to) {
-  const clips = Object.entries(scene.clips).map(([key, clip]) => [key, clip.tracks[from] ? { ...clip, tracks: { ...clip.tracks, [to]: clip.tracks[from] } } : clip])
+  const clips = Object.entries(scene.clips).map(([key, clip]) => {
+    const tracks = Object.entries(clip.tracks[from] ?? {}).filter(([field]) => !formIn(field))
+    return [key, tracks.length ? { ...clip, tracks: { ...clip.tracks, [to]: Object.fromEntries(tracks) } } : clip]
+  })
   return clips.some(([key, clip]) => clip !== scene.clips[key]) ? { ...scene, clips: Object.fromEntries(clips) } : scene
 }
 
