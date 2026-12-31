@@ -224,6 +224,17 @@ describe('Inspector', () => {
     expect(m.store.selection.get()).toEqual({ run: 'sub1', task: null })
   })
 
+  it('has the chat that started the run among its facts, where one did', async () => {
+    const m = await renderPanel(<InspectorPanel />, { values: { selection: { run: 'k1', task: null } } })
+    m.send('run:k1', run())
+    expect(screen.queryByText('Chat')).toBeNull()
+    m.send('run:k1', { ...run(), origin: { kind: 'session', harness: 'claude', session: 's-1' } })
+    expect(screen.getByText('Chat')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'A chat with Claude' })).toHaveAttribute('href', '#/runs/k1/chat')
+    m.send('run:k1', { ...run(), origin: { kind: 'chat', key: 'c1', title: 'Dark mode for the shop' } })
+    expect(screen.getByRole('link', { name: 'Dark mode for the shop' })).toHaveAttribute('href', '#/runs/k1/chat')
+  })
+
   it('shows the run while no task is picked, and offers the tasks on the Task tab', async () => {
     const m = await renderPanel(<InspectorPanel />, { values: { selection: { run: 'k1', task: null } } })
     m.send('run:k1', run())

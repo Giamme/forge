@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """forge run: plan a run, look at its approval table and start it, with no agent session (#328).
 
-usage: forge run plan --repo DIR [--repo DIR...] --goal-file FILE|- [--after PLAN_DIR [--at COMMIT]] [--plan-dir DIR]
-                      [--replace PLAN_DIR] [--detach] [auto flags...] [-- run flags...]
+usage: forge run plan --repo DIR [--repo DIR...] --goal-file FILE|- [--after PLAN_DIR [--at COMMIT]]
+                      [--chat CHAT_DIR [--chat-goal N]] [--plan-dir DIR] [--replace PLAN_DIR] [--detach]
+                      [auto flags...] [-- run flags...]
        forge run next PLAN_DIR [--plan-dir DIR] [--replace PLAN_DIR] [--detach] [auto flags...] [-- run flags...]
        forge run show PLAN_DIR [--log-lines N] [--planner-events N]
        forge run start PLAN_DIR [run flags...]
@@ -17,9 +18,9 @@ usage: forge run plan --repo DIR [--repo DIR...] --goal-file FILE|- [--after PLA
 plan     Makes a new plan dir (by default <data home>/plans/<repo name>-<YYYYmmdd-HHMMSS>, the name in plain
          letters, digits, `.`, `_` and `-`: the run's branches and worktrees are named after it) and plans in it
          with `forge-parallel.sh auto`, without --approved: the planner is the only model called, and auto
-         stops at the approval table. Every flag but --repo, --goal-file, --plan-dir, --replace and --detach goes to
-         auto as it is (--planner, --profile, --decompose-level, --plan, plan flags), and the run flags
-         after `--` are kept for start. The goal comes from FILE, or from stdin with `-`, and is kept
+         stops at the approval table. Every flag but --repo, --goal-file, --chat, --chat-goal, --plan-dir, --replace and
+         --detach goes to auto as it is (--planner, --profile, --decompose-level, --plan, plan flags), and the run
+         flags after `--` are kept for start. The goal comes from FILE, or from stdin with `-`, and is kept
          verbatim as <plan dir>/request.md. auto's output goes to <plan dir>/plan.log and its exit code to
          <plan dir>/plan.done. Without --detach, plan copies that output to stderr, waits, prints the
          plan's state and exits with auto's code. With --detach it starts auto in the background, prints
@@ -34,6 +35,9 @@ plan     Makes a new plan dir (by default <data home>/plans/<repo name>-<YYYYmmd
          the first and reads them all, gives each task the one it changes, one review reads the changes of all, and
          integrate brings them into each repository's branch, or into none. --at is then given for each repository that
          starts elsewhere, as --at NAME=COMMIT.
+         --chat names the planning chat (forge run chat) that the goal comes from, and --chat-goal the number of the goal's
+         message in it. The plan keeps it as its origin; without --chat that is the agent's session in whose shell plan
+         runs, where there is one, or that of the plan it replaces.
 next     Plans the next stage of a goal that PLAN_DIR's planner found larger than one plan, once PLAN_DIR has
          merged: `forge-parallel.sh next`, with the planner, the models and the run flags of PLAN_DIR, then the flags
          given here (of a flag given twice, the later wins). It goes on from PLAN_DIR's work as plan --after does, and
@@ -74,7 +78,9 @@ Each command prints one JSON object on stdout (plan without --detach: once auto 
   plan_dir, state, repo, repos ([], or the repositories of a run that works in several, repo being the first:
   [{name, path}]), goal (the request's first line), made (epoch seconds, when plan made it), follows (null, or
   the plan it goes on from: {plan_dir, goal, stage, at}, stage the number of the stage it is of a larger goal and at
-  the commit --at named, [NAME=COMMIT, ...] with several repositories), and:
+  the commit --at named, [NAME=COMMIT, ...] with several repositories), origin (null where nobody noted it, or what
+  started it: {kind: chat, chat, title?, message?, at}, a planning chat; {kind: session, harness, session?, home?, dir?,
+  terminal?, at}, an agent's session; or {kind: hand, terminal?, at}, a person: scripts/forge_origin.py), and:
   state "planning"  auto is at work            plan: {pid, log, started}
         "failed"    auto ended without a plan  plan: {exit, log}, log: [its last lines], failure: why, below
         "stopped"   auto was stopped before it ended (it wrote no exit code)   failure
@@ -138,6 +144,7 @@ if str(_SCRIPTS) not in sys.path:
 import forge_decompose  # noqa: E402
 import forge_failure  # noqa: E402
 import forge_infra  # noqa: E402
+import forge_origin  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
 import forge_repos  # noqa: E402
@@ -154,7 +161,8 @@ READ_CAP = 1 << 20
 LOG_LINES, PLANNER_EVENTS = 40, 30
 # The wrapper a detached command runs in: the command, then its exit code into the done file, atomically.
 WRAPPER = '"${@:2}"; rc=$?; printf "%s\\n" "$rc" > "$1.tmp" && mv -f "$1.tmp" "$1"; exit "$rc"'
-VALUE_FLAGS = ('--repo', '--goal-file', '--after', '--at', '--plan-dir', '--replace')   # plan's own, with --detach; the others are auto's
+# plan's own, with --detach; the others are auto's
+VALUE_FLAGS = ('--repo', '--goal-file', '--after', '--at', '--chat', '--chat-goal', '--plan-dir', '--replace')
 SEVERAL_FLAGS = ('--repo', '--at')      # of those, the ones a run in several repositories is given more than once
 AFTER = ('verify', 'review', 'integrate')   # what ends a run, each a command of forge-parallel.sh
 AT_ONCE = 2.0                     # seconds a command that ends a run is watched for a refusal before it is left to work
@@ -363,7 +371,7 @@ def describe(plan: Path, log_lines=LOG_LINES, planner_events=PLANNER_EVENTS) -> 
         raise Usage(f'{plan} is not a plan dir: it has no tasks.tsv, and forge run plan did not make it')
     out = dict(plan_dir=str(plan), state=None, repo=state.get('repo') or repo_line(plan), repos=forge_repos.shown(plan) or state.get('repos') or [],
                goal=first_line(plan / 'goal.txt') or first_line(plan / 'request.md'), made=state.get('made'),
-               follows=follows(plan, state))
+               follows=follows(plan, state), origin=forge_origin.read(plan))
     planning = state.get('plan') or {}
     run = state.get('run')
     if has_tasks and (run or ran(plan)):
@@ -554,14 +562,31 @@ def cmd_plan(argv) -> int:
     after = plan_dir(own['after']) if own.get('after') else None
     if own.get('at') and not after:
         raise Usage('--at goes with --after: it is a commit that has the work of that plan in it')
+    chat = chat_of(own)
     old = to_replace(own)
     plan = empty_plan_dir(own, repos)
     (plan / 'request.md').write_text(goal, encoding='utf-8')
     for note in notes:
         print(f'forge run plan: {note}', file=sys.stderr)
+    forge_origin.note(plan, old and old['plan_dir'], chat)
     return begin(plan, repos, ['auto', str(plan), *repo_flags(repos), '--goal-file', str(plan / 'request.md'),
                                *(['--after', str(after)] if after else []), *(word for at in own.get('at') or [] for word in ('--at', at)),
                                *auto_args], run_args, own, old, after)
+
+
+def chat_of(own: dict) -> dict | None:
+    """What --chat and --chat-goal say: the planning chat the goal comes from."""
+    number = own.get('chat_goal')
+    if not own.get('chat'):
+        if number:
+            raise Usage('--chat-goal goes with --chat: it is a message of that chat')
+        return None
+    if number and not number.isdecimal():
+        raise Usage(f'--chat-goal {number} is not the number of a message')
+    try:
+        return forge_origin.of_chat(plan_dir(own['chat']), int(number) if number else None)
+    except (OSError, ValueError, AttributeError):
+        raise Usage(f'--chat {own["chat"]} is not a chat: forge run chat makes one') from None
 
 
 def repos_for(folders) -> tuple[list, list]:
@@ -602,7 +627,7 @@ def cmd_next(argv) -> int:
         raise Usage('next needs the plan dir of the stage before: forge run next PLAN_DIR [auto flags...]')
     before = plan_dir(argv[0])
     own, auto_args, run_args = split_plan_args(argv[1:])
-    for name in ('repo', 'goal_file', 'after', 'at'):
+    for name in ('repo', 'goal_file', 'after', 'at', 'chat', 'chat_goal'):
         if own.get(name):
             raise Usage(f'next takes no --{name.replace("_", "-")}: PLAN_DIR says it')
     repos = [(name, path.resolve()) for name, path in repos_of(before)]
@@ -614,6 +639,7 @@ def cmd_next(argv) -> int:
     except forge_decompose.Invalid as error:
         plan.rmdir()
         raise Refused(str(error)) from None
+    forge_origin.note(plan, before)
     kept = list((read_state(before) or {}).get('run_args') or [])   # of a flag given twice, the later wins
     return begin(plan, repos, ['next', str(before), str(plan), *auto_args], [*kept, *run_args], own, old, before)
 

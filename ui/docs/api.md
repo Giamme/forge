@@ -13,6 +13,7 @@ forge_ui/findings.py    QA findings and gate lines, parsed by scripts/forge-cont
 forge_ui/diffs.py       unified diffs: parsing, the ```diff fence of a review prompt, pinning findings, cached reads
 forge_ui/models.py      per-run model facts (attempts and reviews) for the leaderboard, cached per run
 forge_ui/transcripts.py an agent CLI's `<role>.log` read as one conversation, whichever harness wrote it
+forge_ui/origins.py     the chat that started a run: the session of an agent, read where its harness keeps it
 forge_ui/checks.py      the checks an agent ran, its running call and the environment problems it met, from a transcript
 forge_ui/server.py      serves those dicts as JSON plus the static page, 127.0.0.1 only; authenticates writes
 forge_ui/control.py     the write routes: each one is a forge CLI call (see Controls)
@@ -42,6 +43,7 @@ written), and the reader must never raise because of one.
 | `repos.tsv` | only in a run that works in several repositories: `name<TAB>path` per line, the first of them the plan's own `repo` (`scripts/forge_repos.py`). A table of one is read as an ordinary run |
 | `repos/<name>/` | of such a run, what an ordinary plan dir says of its one repository, for each further one, under the same names (`repo`, `repo.identity`, `integration.base`, `accepted.integration`, …), and for every one of them its checks (`verification.*`, `attempts/verification-<uuid>/`) and `integrated`. The plan's own `verification.*` and `integrated` then say it of all of them together. An `integrate-<e>-<p>/` and a final review's folder have a `repos/<name>/` too |
 | `tasks/<id>/repo.name` | the repository of a task of such a run, by its name in `repos.tsv` |
+| `origin.json` | optional, written once while forge makes the run's folder (`scripts/forge_origin.py`): what started the run. `{"v": 1, "kind": "chat", "chat", "title", "message", "at"}` for a planning chat (`chat` is its folder, `message` the number of the goal in it), `{"kind": "session", "harness", "session", "home", "file", "dir", "terminal", "at"}` for an agent that ran forge in its shell, `{"kind": "hand", "terminal", "at"}` for a person. Returned as `origin`, see RunSummary |
 | `goal.txt`, `request.md` | free text |
 | `decompose_level` | `low`, `medium` or `high` |
 | `explore`, `shadow_rate` | one number each (e.g. `0.5`) |
@@ -195,6 +197,7 @@ raise because of one. Older solo dirs have `verdict` and not `status`.
 | `prompt.md` | the implementation prompt |
 | `repo` | one line, absolute path of the target repo |
 | `repo.identity` | optional, written by forge 0.13.1 and later, once at creation: `{"root", "worktree", "branch"}`, the repository `repo` belongs to. `root` is its main working tree (the same for every linked worktree), `worktree` the checkout's physical path when it differs from `root` (else `null`), `branch` its branch (`null` when HEAD is detached) |
+| `origin.json` | as for a plan |
 | `goal.txt`, `request.md` | free text; the summary goal is the first line of `goal.txt` |
 | `status` | one word: `RUNNING`, then `PASS`, `FAIL`, `UNKNOWN`, `NOCHANGES`, `INVALIDATED`, `TIMEOUT`, `INFRA`, `INTERRUPTED` or `ERROR` |
 | `verdict` | one word, the legacy status (`PASS`, `FAIL`, `UNKNOWN`, `NOCHANGES`, `INVALIDATED`, …) |
@@ -280,6 +283,7 @@ class Catalog:
     def diff(self, key, task_id, which='current'), execution_diff(self, key, name),
         final_review_diff(self, key, name), files(self, key), findings(self, key), transcript(self, key, name),
         execution_checks(self, key, name), task_checks(self, key, task_id), environment(self, key),
+        chat(self, key, first=None),
         verification_log(self, key, lane=None, k=None, first=None) -> dict | None
     def models(self) -> dict            # Models, over every run
     def locate(self, key) -> tuple[str, str] | None  # (run dir, 'plan' | 'solo'); None for an unknown key
@@ -332,6 +336,7 @@ its last 20,000 behind a leading `…`. Their `truncated` lists the field names 
 | `GET /api/runs/<key>/adoptions/<name>/diff` | `200 DiffDetail` of the range (`range.diff`, else the prompt's fence), the review's findings pinned; unavailable with a reason past the 400 KB inline limit |
 | `GET /api/runs/<key>/diff` | `200 DiffDetail` of everything the run changed so far, read from its repository; `404` for a solo run |
 | `GET /api/runs/<key>/landing` | `200 RunLanding`: the branch the run would be taken into now, and whether it can be; for a solo run, what became of its change |
+| `GET /api/runs/<key>/chat[/<first>]` | `200 RunChat`: the chat that started the run, an agent's session as the talk it was; with `/<first>` from that message on. Only from a server that wants its token for a read (`FORGE_UI_TOKEN`), as the dashboard app starts it: `403` from any other |
 | `GET /api/runs/<key>/files` | `200 Files` |
 | `GET /api/runs/<key>/findings` | `200 RunFindings` |
 | `GET /api/runs/<key>/executions/<qa-or-dwarf>/transcript` | `200 ExecutionTranscript` |
@@ -526,6 +531,11 @@ nothing when there is none. Every other response keeps
 - `after`: `{key, run_id, path}` of the plan this one goes on from (its `after` file, `plan --after`), else `null`;
   `run_id` is `null` once that one is gone. `followed_by`: `[{key, run_id}]`, the listed runs that go on from this one,
   without a plan whose planning failed. Both on RunDetail too.
+- `origin`: what started the run, from its `origin.json`: `{kind: "chat", key, title, message, at}` for a planning chat of
+  the app (`key` is the chat's own, `message` the number of the goal that was planned), `{kind: "session", harness, session,
+  terminal, at}` for an agent that ran forge in its shell (`session` is absent for a harness that does not say its id there,
+  `terminal` is the app's terminal it ran in), `{kind: "hand", terminal, at}` for a person. `at` is when. What is not known
+  is absent, and so is the whole field on a run of an older forge and on a sub-plan. An export never has it.
 - `removed`: `null`, or `{name, since, note}` for a run made with a part of forge that no longer
   exists (today `name` `Fractal`, `since` `0.23`). Such a run is read as any other and nothing can
   run it again: the page shows `note` and offers no control that would.
@@ -1634,6 +1644,47 @@ lines follow, a line was cut, or reaching them took more than 64 MB of reading.
   file in common (`touched`, sorted); `same_wave` from `waves.tsv`.
 - At most 2,000 files, 300 tasks and 5,000 overlaps; past them `truncated` is true.
 
+## RunChat (`forge_ui/origins.py`)
+
+`GET /api/runs/<key>/chat`: the chat that started the run. A sub-plan answers with its run's.
+
+```json
+{"kind": "session", "found": "noted", "harness": "claude", "session": "d0849fa6-1eef-458f-825a-d81a38dd431f",
+ "at": 1798742660.2, "terminal": "5f0c1a2b3c4d5e6f", "dir": "/work/shop", "there": true, "state": "read",
+ "title": "Dark mode for the shop", "open": "idle", "busy": false, "cut": false,
+ "messages": [{"n": 1, "role": "user", "kind": "message", "text": "add a dark theme", "at": 1798742653.0, "since": 1798742653.0},
+              {"n": 2, "role": "assistant", "kind": "message", "text": "The run is under way.", "at": 1798742661.9,
+               "since": 1798742653.0, "model": "claude-opus-5-6", "seconds": 9,
+               "steps": [{"kind": "command", "title": "Ran", "text": "forge run plan --goal ..."}]}],
+ "before": 0, "after": 0, "starts": [{"run": "3f9a0c1d2e4b", "message": 2}]}
+```
+
+- `kind`: `chat`, `session` or `hand`, as in RunSummary `origin`, or `unknown` (then there is nothing else). A `chat` has `key`,
+  `title`, `message`, `at` and `there` (whether it was not deleted since): the talk itself is the app's to read, by its key.
+- `found`: `noted` when the run says it, `looked` when it is a run of an older forge and the chat was found by what the chats
+  say: the planning chat whose goal the run has, else the session of Claude Code, openclaude, Codex or Pi that was there before
+  the run's folder and names it first. A run that openclaude started says only that, so its session is looked for among openclaude's.
+  That takes up to 4 s, is done once somebody asks, and again a minute later at the earliest when nothing was found.
+- `state` of a session: `read`; `unread` (no reader for the files of that harness); `unnamed` (its harness does not say the
+  session's id to its shell, and none that was looked for names the run); `gone` (no such file: a harness clears up its old
+  sessions).
+- `messages`: in the shape of a planning chat's (`forge run chat`), numbered from 1, at most 300 at once: without `<first>` from 20
+  before the one in which the run started, or from the first where 20 or fewer would be left before those. `before` and `after` are how many there are besides. `since` is when one began:
+  the agent worked from then until `at`. What the person took back (a rewind) is not among them, and neither is what the
+  harness put between their words. An agent's `kind` is `stopped` where the person stopped it (`wrote` is what it had
+  written by then) and `error` where no answer came. A line it wrote on its way to something else is one of its `steps`.
+- `starts`: the runs that began in this session, this one first, and the message of the agent each began in.
+- `open`: what Claude Code says of a session that is open in some terminal now (`idle`, `busy`, `waiting`), `false` when it is open
+  in none, `null` where the harness does not say: openclaude does not while one is open that went on with an earlier session.
+  `busy`: whether the agent is at work on an answer.
+- `dir`: the folder in which the harness goes on with it, `there` whether that is still a folder. `home`: the harness's own folder
+  when it was not the usual one.
+- `cut`: the file has more than 128 MB, and only its end was read.
+- `same_title`: true when Codex calls another chat the same, else absent. A Codex terminal is told by the chat's title alone.
+
+A session's file is read on from where it was read to, and never changed. None of the harness's other files is opened, but for
+the names of its sessions and which of them are open now.
+
 ## RunLanding (`forge_ui/landing.py`)
 
 `GET /api/runs/<key>/landing`: where `forge integrate` would take the run's work now. Read from git at each request and
@@ -1904,6 +1955,7 @@ Task (in RunDetail `tasks` and in TaskDetail), only on a plan with `decompositio
   form-action 'none'; object-src 'none'`. Inside a script, `</script` and `<!--` are escaped; the
   JSON escapes `<`, `>` and `&`.
 - The write token (below) is never in an export: the file has no controls.
+- Which chat started the run (`origin`) is never in an export, and nothing of the chat is, whatever is chosen.
 - In the page, `app.js` reads the snapshot instead of the network, never polls, shows only the
   exported run (any other route goes to it) and a banner with the export's date and what it left
   out; the cloud, the leaderboard and notifications are not there.

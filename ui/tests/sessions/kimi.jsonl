@@ -1,0 +1,98 @@
+{"type":"metadata","protocol_version":"1.5","created_at":1798746836757,"min_protocol_version":"1.5"}
+{"type":"environment.set_binding","environmentId":"local","agentId":"main","time":1798746836804}
+{"type":"changeNotifier.snapshot","agentId":"main","time":1798746836812}
+{"type":"profile.bind","agentId":"main","modelAlias":"example","profileName":"agent","thinkingEffort":"high","time":1798746836813}
+{"type":"permission.set_mode","agentId":"main","mode":"yolo","time":1798746836825}
+{"type":"turn.prompt","agentId":"main","input":[{"type":"text","text":"Look at the shop, please"}],"origin":{"kind":"user"},"promptId":"57cb5215-ff39-44ae-8075-906998edc92d","turnId":0,"trigger":"normal","time":1798746836850}
+{"type":"context.append_message","agentId":"main","message":{"role":"user","content":[{"type":"text","text":"Look at the shop, please"}],"toolCalls":[],"id":"57cb5215-ff39-44ae-8075-906998edc92d","origin":{"kind":"user"}},"time":1798746836854}
+{"type":"plugin.session_start","agentId":"main","content":null,"time":1798746836875}
+{"type":"context.append_message","agentId":"main","message":{"role":"user","content":[{"type":"text","text":"<system-reminder>\nToday's date is 2026-12-31, in the local c…"}],"toolCalls":[],"origin":{"kind":"injection","variant":"date_change"}},"time":1798746836898}
+{"type":"context.append_message","agentId":"main","message":{"role":"user","content":[{"type":"text","text":"<system-reminder>\n# Environment\n\nYou are running on **Linux*…"}],"toolCalls":[],"origin":{"kind":"injection","variant":"environment_snapshot"}},"time":1798746836899}
+{"type":"context.append_message","agentId":"main","message":{"role":"user","content":[{"type":"text","text":"<system-reminder>\n# Skills\n\nSkills are reusable, composable …"}],"toolCalls":[],"origin":{"kind":"injection","variant":"skills_catalog"}},"time":1798746836899}
+{"type":"context.append_message","agentId":"main","message":{"role":"user","content":[{"type":"text","text":"<system-reminder>\nAvailable agent types (pass via subagent_t…"}],"toolCalls":[],"origin":{"kind":"injection","variant":"subagent_roles"}},"time":1798746836899}
+{"type":"tools.settled","agentId":"main","time":1798746836900}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"step.begin","turnId":"0","step":1},"time":1798746836907}
+{"type":"tool_select.initialized","agentId":"main","time":1798746836908}
+{"type":"llm.tools_snapshot","agentId":"main","time":1798746836920}
+{"type":"usage.record","agentId":"main","model":"example","usage":{"inputOther":1200,"output":40,"inputCacheRead":0,"inputCacheCreation":0},"usageScope":"turn","time":1798746836995}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"content.part","turnId":"0","step":1,"block":0,"part":{"type":"text","text":"Let me look at the shop first."},"startedAt":1798746836944,"durationMs":0},"time":1798746836997}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"tool.call","turnId":"0","step":1,"toolCallId":"toolu_000001","callIndex":0,"name":"Bash","args":{"command":"ls","description":"List files"},"display":{"kind":"command","command":"ls","cwd":"/work/shop","description":"List files","language":"bash"}},"time":1798746837031}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"tool.call","turnId":"0","step":1,"toolCallId":"toolu_000002","callIndex":1,"name":"Read","args":{"path":"README.md"},"display":{"kind":"file_io","operation":"read","path":"/work/shop/README.md"}},"time":1798746837042}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"tool.result","toolCallId":"toolu_000002","result":{"output":"1\t# Shop","durationMs":13.239300000000185}},"time":1798746837058}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"tool.result","toolCallId":"toolu_000001","result":{"output":"README.md\n","isError":false,"durationMs":30.120794000000387}},"time":1798746837062}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"step.end","turnId":"0","step":1,"finishReason":"tool_use","provider":"example","protocol":"anthropic","model":"claude-opus-5-6","thinkingEffort":"high"},"time":1798746837064}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"step.begin","turnId":"0","step":2},"time":1798746837077}
+{"type":"usage.record","agentId":"main","model":"example","usage":{"inputOther":1200,"output":40,"inputCacheRead":0,"inputCacheCreation":0},"usageScope":"turn","time":1798746837101}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"content.part","turnId":"0","step":2,"block":0,"part":{"type":"text","text":"The shop is **small**."},"startedAt":1798746837091,"durationMs":0},"time":1798746837102}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"tool.call","turnId":"0","step":2,"toolCallId":"toolu_000101","callIndex":0,"name":"AskUserQuestion","args":{"questions":[{"question":"Which look should the dark theme have?","header":"Look","multi_select":false,"options":[{"label":"Near black","description":"High contrast"},{"label":"Grey","description":"Softer"}]}]}},"time":1798746837107}
+{"type":"interaction.request","agentId":"main","id":"question_57051c33-b888-48d3-bddd-042232a0a649","kind":"question","toolCallId":"toolu_000101","request":{"turnId":0,"toolCallId":"toolu_000101","questions":[{"question":"Which look should the dark theme have?","header":"Look","options":[{"label":"Near black","description":"High contrast"},{"label":"Grey","description":"Softer"}],"multiSelect":false}]},"time":1798746837108}
+{"type":"interaction.resolved","agentId":"main","id":"question_57051c33-b888-48d3-bddd-042232a0a649","response":{"answers":{"Which look should the dark theme have?":"Near black"},"method":"enter"},"time":1798746839732}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"tool.result","toolCallId":"toolu_000101","result":{"output":"{\"answers\":{\"Which look should the dark theme have?\":\"Near black\"}}","isError":false,"durationMs":2627.227327}},"time":1798746839736}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"step.end","turnId":"0","step":2,"finishReason":"tool_use","provider":"example","protocol":"anthropic","model":"claude-opus-5-6","thinkingEffort":"high"},"time":1798746839737}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"step.begin","turnId":"0","step":3},"time":1798746839745}
+{"type":"usage.record","agentId":"main","model":"example","usage":{"inputOther":1200,"output":40,"inputCacheRead":0,"inputCacheCreation":0},"usageScope":"turn","time":1798746839761}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"content.part","turnId":"0","step":3,"block":0,"part":{"type":"text","text":"Near black it is."},"startedAt":1798746839760,"durationMs":0},"time":1798746839763}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"step.end","turnId":"0","step":3,"finishReason":"end_turn","provider":"example","protocol":"anthropic","model":"claude-opus-5-6","thinkingEffort":"high"},"time":1798746839763}
+{"type":"turn.ended","agentId":"main","turnId":0,"reason":"completed","durationMs":2923,"time":1798746839765}
+{"type":"prompt.completed","agentId":"main","promptId":"57cb5215-ff39-44ae-8075-906998edc92d","finishedAt":"2026-12-31T19:53:59.769Z","reason":"completed","time":1798746839769}
+{"type":"usage.record","agentId":"main","model":"example","usage":{"inputOther":1200,"output":40,"inputCacheRead":0,"inputCacheCreation":0},"usageScope":"prediction","time":1798746839800}
+{"type":"turn.prompt","agentId":"main","input":[{"type":"text","text":"Start the run"}],"origin":{"kind":"user"},"promptId":"0c8559ef-e794-496a-9220-7fa5ad103e9c","turnId":1,"trigger":"normal","time":1798746842306}
+{"type":"context.append_message","agentId":"main","message":{"role":"user","content":[{"type":"text","text":"Start the run"}],"toolCalls":[],"id":"0c8559ef-e794-496a-9220-7fa5ad103e9c","origin":{"kind":"user"}},"time":1798746842306}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"step.begin","turnId":"1","step":1},"time":1798746842329}
+{"type":"usage.record","agentId":"main","model":"example","usage":{"inputOther":1200,"output":40,"inputCacheRead":0,"inputCacheCreation":0},"usageScope":"turn","time":1798746842345}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"content.part","turnId":"1","step":1,"block":0,"part":{"type":"text","text":"I start the run now."},"startedAt":1798746842340,"durationMs":0},"time":1798746842346}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"tool.call","turnId":"1","step":1,"toolCallId":"toolu_000301","callIndex":0,"name":"Bash","args":{"command":"echo started; sleep 8; echo more","description":"Start the run"},"display":{"kind":"command","command":"echo started; sleep 8; echo more","cwd":"/work/shop","description":"Start the run","language":"bash"}},"time":1798746842351}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"tool.result","toolCallId":"toolu_000301","result":{"output":"started\nmore\n","isError":false,"durationMs":8018.1131490000025}},"time":1798746850370}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"step.end","turnId":"1","step":1,"finishReason":"tool_use","provider":"example","protocol":"anthropic","model":"claude-opus-5-6","thinkingEffort":"high"},"time":1798746850371}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"step.begin","turnId":"1","step":2},"time":1798746850385}
+{"type":"usage.record","agentId":"main","model":"example","usage":{"inputOther":1200,"output":40,"inputCacheRead":0,"inputCacheCreation":0},"usageScope":"turn","time":1798746850393}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"content.part","turnId":"1","step":2,"block":0,"part":{"type":"text","text":"It is under way, and I will be quick."},"startedAt":1798746850392,"durationMs":0},"time":1798746850394}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"step.end","turnId":"1","step":2,"finishReason":"end_turn","provider":"example","protocol":"anthropic","model":"claude-opus-5-6","thinkingEffort":"high"},"time":1798746850395}
+{"type":"turn.ended","agentId":"main","turnId":1,"reason":"completed","durationMs":8092,"time":1798746850395}
+{"type":"prompt.completed","agentId":"main","promptId":"0c8559ef-e794-496a-9220-7fa5ad103e9c","finishedAt":"2026-12-31T19:54:10.396Z","reason":"completed","time":1798746850396}
+{"type":"turn.prompt","agentId":"main","input":[{"type":"text","text":"And be quick"}],"origin":{"kind":"user"},"promptId":"25fbb70d-c664-4bc4-8692-1eb7badc1c91","turnId":2,"trigger":"normal","time":1798746850410}
+{"type":"context.append_message","agentId":"main","message":{"role":"user","content":[{"type":"text","text":"And be quick"}],"toolCalls":[],"id":"25fbb70d-c664-4bc4-8692-1eb7badc1c91","origin":{"kind":"user"}},"time":1798746850410}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"step.begin","turnId":"2","step":1},"time":1798746850427}
+{"type":"usage.record","agentId":"main","model":"example","usage":{"inputOther":1200,"output":40,"inputCacheRead":0,"inputCacheCreation":0},"usageScope":"turn","time":1798746850442}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"tool.call","turnId":"2","step":1,"toolCallId":"toolu_000500","callIndex":0,"name":"Bash","args":{"command":"sleep 30","description":"Wait"},"display":{"kind":"command","command":"sleep 30","cwd":"/work/shop","description":"Wait","language":"bash"}},"time":1798746850445}
+{"type":"prompt.steered","agentId":"main","activePromptId":"25fbb70d-c664-4bc4-8692-1eb7badc1c91","promptIds":["abf51f41-9ebd-44e5-99ef-afcbe7924dca"],"messageId":"abf51f41-9ebd-44e5-99ef-afcbe7924dca","content":[{"type":"text","text":"Faster please"}],"steeredAt":"2026-12-31T19:54:17.284Z","time":1798746857284}
+{"type":"turn.cancel","agentId":"main","turnId":2,"target":"active","reason":"user_cancelled","time":1798746858095}
+{"type":"interruptionReminder.requested","agentId":"main","turnId":2,"ownerPromptId":"25fbb70d-c664-4bc4-8692-1eb7badc1c91","time":1798746858095}
+{"type":"interruptionReminder.recorded","agentId":"main","turnId":2,"time":1798746858095}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"tool.result","toolCallId":"toolu_000500","result":{"output":"Interrupted by user","isError":true,"durationMs":7653.714102000002}},"time":1798746858100}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"step.end","turnId":"2","step":1,"finishReason":"interrupted","provider":"example","protocol":"anthropic","model":"claude-opus-5-6","thinkingEffort":"high"},"time":1798746858101}
+{"type":"context.append_message","agentId":"main","message":{"role":"user","content":[{"type":"text","text":"<system-reminder>\nThe previous turn was interrupted by the u…"}],"toolCalls":[],"origin":{"kind":"injection","variant":"interruption"}},"time":1798746858101}
+{"type":"turn.ended","agentId":"main","turnId":2,"reason":"cancelled","durationMs":7693,"time":1798746858102}
+{"type":"prompt.aborted","agentId":"main","promptId":"25fbb70d-c664-4bc4-8692-1eb7badc1c91","abortedAt":"2026-12-31T19:54:18.103Z","time":1798746858103}
+{"type":"turn.prompt","agentId":"main","input":[{"type":"text","text":"Faster please"}],"origin":{"kind":"user"},"promptId":"abf51f41-9ebd-44e5-99ef-afcbe7924dca","turnId":3,"trigger":"notify","time":1798746858106}
+{"type":"context.append_message","agentId":"main","message":{"role":"user","content":[{"type":"text","text":"Faster please"}],"toolCalls":[],"id":"abf51f41-9ebd-44e5-99ef-afcbe7924dca","origin":{"kind":"user"}},"time":1798746858106}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"step.begin","turnId":"3","step":1},"time":1798746858123}
+{"type":"usage.record","agentId":"main","model":"example","usage":{"inputOther":1200,"output":40,"inputCacheRead":0,"inputCacheCreation":0},"usageScope":"turn","time":1798746858136}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"content.part","turnId":"3","step":1,"block":0,"part":{"type":"text","text":"Answer to the first way."},"startedAt":1798746858135,"durationMs":0},"time":1798746858138}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"step.end","turnId":"3","step":1,"finishReason":"end_turn","provider":"example","protocol":"anthropic","model":"claude-opus-5-6","thinkingEffort":"high"},"time":1798746858139}
+{"type":"turn.ended","agentId":"main","turnId":3,"reason":"completed","durationMs":37,"time":1798746858139}
+{"type":"prompt.completed","agentId":"main","promptId":"abf51f41-9ebd-44e5-99ef-afcbe7924dca","finishedAt":"2026-12-31T19:54:18.141Z","reason":"completed","time":1798746858141}
+{"type":"usage.record","agentId":"main","model":"example","usage":{"inputOther":1200,"output":40,"inputCacheRead":0,"inputCacheCreation":0},"usageScope":"prediction","time":1798746858163}
+{"type":"context.append_message","agentId":"main","message":{"role":"user","content":[{"type":"text","text":"<bash-input>\nls -a\n</bash-input>"}],"toolCalls":[],"origin":{"kind":"shell_command","phase":"input"}},"time":1798746859354}
+{"type":"context.append_message","agentId":"main","message":{"role":"user","content":[{"type":"text","text":"<bash-stdout>.\n..\n.git\nREADME.md\n</bash-stdout><bash-stderr></bash-stderr>"}],"toolCalls":[],"origin":{"kind":"shell_command","phase":"output"}},"time":1798746859365}
+{"type":"turn.prompt","agentId":"main","input":[{"type":"text","text":"Try the first way"}],"origin":{"kind":"user"},"promptId":"a41541f1-c2b2-4b17-b2b9-1406db24dba1","turnId":4,"trigger":"normal","time":1798746862894}
+{"type":"context.append_message","agentId":"main","message":{"role":"user","content":[{"type":"text","text":"Try the first way"}],"toolCalls":[],"id":"a41541f1-c2b2-4b17-b2b9-1406db24dba1","origin":{"kind":"user"}},"time":1798746862895}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"step.begin","turnId":"4","step":1},"time":1798746862908}
+{"type":"usage.record","agentId":"main","model":"example","usage":{"inputOther":1200,"output":40,"inputCacheRead":0,"inputCacheCreation":0},"usageScope":"turn","time":1798746862917}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"content.part","turnId":"4","step":1,"block":0,"part":{"type":"text","text":"Answer to the other way."},"startedAt":1798746862916,"durationMs":0},"time":1798746862919}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"step.end","turnId":"4","step":1,"finishReason":"end_turn","provider":"example","protocol":"anthropic","model":"claude-opus-5-6","thinkingEffort":"high"},"time":1798746862919}
+{"type":"turn.ended","agentId":"main","turnId":4,"reason":"completed","durationMs":27,"time":1798746862919}
+{"type":"prompt.completed","agentId":"main","promptId":"a41541f1-c2b2-4b17-b2b9-1406db24dba1","finishedAt":"2026-12-31T19:54:22.921Z","reason":"completed","time":1798746862921}
+{"type":"usage.record","agentId":"main","model":"example","usage":{"inputOther":1200,"output":40,"inputCacheRead":0,"inputCacheCreation":0},"usageScope":"prediction","time":1798746862941}
+{"type":"agent.switched","agentId":"main","branch":"b1","reason":"undo","base":{"branch":"main","line":77},"turns":1,"legacyUndoLine":88,"time":1798746871446}
+{"type":"context.undo","agentId":"main","count":1,"time":1798746871446}
+{"type":"context.undone","agentId":"main","turns":1,"fromTurnId":4,"time":1798746871446}
+{"type":"turn.prompt","agentId":"main","input":[{"type":"text","text":"Try the other way"}],"origin":{"kind":"user"},"promptId":"860bd143-8ad2-415f-a343-11f041e3eda9","turnId":5,"trigger":"normal","time":1798746873170}
+{"type":"context.append_message","agentId":"main","message":{"role":"user","content":[{"type":"text","text":"Try the other way"}],"toolCalls":[],"id":"860bd143-8ad2-415f-a343-11f041e3eda9","origin":{"kind":"user"}},"time":1798746873171}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"step.begin","turnId":"5","step":1},"time":1798746873183}
+{"type":"usage.record","agentId":"main","model":"example","usage":{"inputOther":1200,"output":40,"inputCacheRead":0,"inputCacheCreation":0},"usageScope":"turn","time":1798746873192}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"content.part","turnId":"5","step":1,"block":0,"part":{"type":"text","text":"Ninth answer."},"startedAt":1798746873191,"durationMs":0},"time":1798746873193}
+{"type":"context.append_loop_event","agentId":"main","event":{"type":"step.end","turnId":"5","step":1,"finishReason":"end_turn","provider":"example","protocol":"anthropic","model":"claude-opus-5-6","thinkingEffort":"high"},"time":1798746873194}
+{"type":"turn.ended","agentId":"main","turnId":5,"reason":"completed","durationMs":25,"time":1798746873194}
+{"type":"prompt.completed","agentId":"main","promptId":"860bd143-8ad2-415f-a343-11f041e3eda9","finishedAt":"2026-12-31T19:54:33.195Z","reason":"completed","time":1798746873195}
+{"type":"usage.record","agentId":"main","model":"example","usage":{"inputOther":1200,"output":40,"inputCacheRead":0,"inputCacheCreation":0},"usageScope":"prediction","time":1798746873215}

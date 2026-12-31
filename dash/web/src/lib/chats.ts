@@ -245,6 +245,12 @@ export function lastGoal(chat: Pick<Chat, 'messages'>): ChatMessage | null {
   return null
 }
 
+// modelBefore is the model of the answer before message i: an answer names its model only when it changed.
+export function modelBefore(messages: readonly Pick<ChatMessage, 'role' | 'model'>[], i: number): string | undefined {
+  for (let j = i - 1; j >= 0; j--) if (messages[j].role === 'assistant' && messages[j].model) return messages[j].model
+  return undefined
+}
+
 export function chatTitle(chat: Pick<ChatSummary, 'title'>): string {
   return chat.title?.trim() || 'A new chat'
 }

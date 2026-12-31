@@ -152,7 +152,7 @@ class _Snapshot:
         if isinstance(value, dict):
             private = _TEXT_KEYS | _TEXT_KEYS_UNDER.get(key, frozenset())
             return {k: (None if not self.texts and k in private and isinstance(v, (str, dict, list)) else self.clean(v, k))
-                    for k, v in value.items()}
+                    for k, v in value.items() if k != 'origin' or not isinstance(v, dict)}      # which chat started the run is nobody else's
         if isinstance(value, list):
             return [self.clean(v, key) for v in value]
         if isinstance(value, str) and not self.paths and key != 'url':

@@ -54,6 +54,7 @@ _REVIEW_DIFF_PATH = re.compile(_REVIEW_PATH.pattern + '/diff')
 _ADOPTION_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/adoptions/(adopt-[0-9]+-[0-9]+)')
 _ADOPTION_DIFF_PATH = re.compile(_ADOPTION_PATH.pattern + '/diff')
 _LANDING_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/landing')
+_CHAT_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/chat(?:/([1-9][0-9]{0,6}))?')
 _RUN_DIFF_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/diff')
 _FILES_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/files')
 _FINDINGS_PATH = re.compile(r'/api/runs/([0-9a-f]{12})/findings')
@@ -178,6 +179,9 @@ def api_get(catalog, path):
     match = _LANDING_PATH.fullmatch(path)
     if match:
         return catalog.landing(match.group(1))
+    match = _CHAT_PATH.fullmatch(path)
+    if match:
+        return catalog.chat(match.group(1), int(match.group(2)) if match.group(2) else None)
     match = _RUN_DIFF_PATH.fullmatch(path)
     if match:
         return catalog.run_diff(match.group(1))
@@ -343,6 +347,10 @@ class Handler(BaseHTTPRequestHandler):
                 key, ident, folder, name = match.groups()
                 found = catalog.review_capture(key, kind, ident, folder, urllib.parse.unquote(name))
                 return self._json(404, {'error': 'not found'}) if found is None else (200, found[1], found[0], {'Cache-Control': 'private, max-age=3600'})
+        if _CHAT_PATH.fullmatch(path) and not self.server.reads_need_token:
+            # What somebody said to an agent is theirs alone, and this port answers everyone on the machine: the app's own
+            # server, which wants its token for a read, gives it, and this one does not.
+            return self._json(403, {'error': 'only the dashboard app shows the chat of a run'})
         value = api_get(catalog, path)
         if value is not NO_ROUTE:
             return self._found(value)

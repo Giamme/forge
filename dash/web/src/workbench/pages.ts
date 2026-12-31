@@ -121,6 +121,7 @@ export const PAGES: readonly PageDef[] = [
       tab('changes', 'Changes', 'run-changes', ['diff']),
       tab('verification', 'Verification', 'verification'),
       tab('conversation', 'Conversation', 'conversation'),
+      tab('chat', 'Chat', 'run-chat'),
       tab('controls', 'Controls', 'run-controls', ['controls', 'finish-line']),
     ],
     detail: ['task-controls', 'inspector', 'change-log'],
@@ -397,6 +398,11 @@ export function pageAddress(page: PageDef, params: Record<string, string | undef
 // runHref is the address of a run's page, at a tab (Tasks when left out) and a task.
 export function runHref(run: string, task?: string | null, tab = 'tasks'): string {
   return format(pageAddress(PAGE_BY_ID['runs/run'], { run }, tab, { task }))
+}
+
+// chatHref is the address of a planning chat's own page.
+export function chatHref(chat: string): string {
+  return `#/new/chat?chat=${encodeURIComponent(chat)}`
 }
 
 // projectHref is the address of a project's page, at a tab (Runs when left out).

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { controlsAnswer, executionDetail, runDetail, runSummary, task, taskChecks, taskDetail } from '@/test/runs'
 import { Controls, ExecutionDetail, FindingsSummary, RunDetail, RunList, RunSummary, Task, TaskChecks, TaskDetail, repoName, repoOf, working } from './forge'
-import { arr, bool, int, literal, nullable, num, obj, optional, OTHER, problemsOf, rec, str, union, unknown, type Infer, type Shape } from './shape'
+import { arr, bool, int, literal, nullable, num, obj, oneOf, optional, OTHER, problemsOf, rec, str, union, unknown, type Infer, type Shape } from './shape'
 
 describe('shapes', () => {
   const Point = obj('Point', { x: num, y: num, label: nullable(str), tags: optional(arr(str)) })
@@ -51,6 +51,16 @@ describe('shapes', () => {
     expect(mended.points[0]).toBe(good)
     expect(List.mend([])).toBe(OTHER)
     expect(List.empty()).toEqual({ points: [], by: {}, state: 'up', on: false, n: 0, any: null, one: '' })
+  })
+
+  it('check one of several objects by the word that tells them apart', () => {
+    const Pet = oneOf('kind', { cat: obj('a cat', { kind: literal('cat'), lives: int }), dog: obj('a dog', { kind: literal('dog'), name: str }) })
+    expect(problemsOf(Pet, { kind: 'dog', name: 'Rex' })).toEqual([])
+    expect(problemsOf(Pet, { kind: 'cat', name: 'Rex' })).toEqual(['lives: missing'])
+    for (const other of [{ kind: 'fish' }, { lives: 9 }, 'cat', null]) expect(problemsOf(Pet, other)).toHaveLength(1)
+    expect(Pet.mend({ kind: 'dog', name: 7 })).toEqual({ kind: 'dog', name: '7' })
+    expect(Pet.mend({ kind: 'fish' })).toBe(OTHER)
+    expect(Pet.empty()).toEqual({ kind: 'cat', lives: 0 })
   })
 
   it('mend nothing of an answer that fits: it stays the same object', () => {

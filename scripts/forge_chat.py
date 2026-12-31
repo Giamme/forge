@@ -548,8 +548,8 @@ def steps_of(events: list, setup: dict, repo, folder, answer='') -> list:
     def add(kind, title, text='', event=None, **more):
         line = next((part.strip() for part in str(text or '').splitlines() if part.strip()), '')
         for root, short in roots.items():
-            if root:
-                line = line.replace(root + os.sep, short)
+            for end in {os.sep, '/'} if root else ():       # on Windows an agent may write either
+                line = line.replace(root + end, short)
         step = dict(kind=kind, title=title, text=line[:STEP_TEXT] + ('…' if len(line) > STEP_TEXT else ''), **more)
         if event and event.get('error'):
             step['error'] = True

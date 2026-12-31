@@ -3,6 +3,7 @@ import { toast } from '@/components/ui/toast'
 import { copyText } from '@/lib/clipboard'
 import type { RunSummary } from '@/lib/forge'
 import { summaryOf, type Finding, type ProjectRow } from '@/lib/projects'
+import { chatOf } from '@/lib/run-chat'
 import { runTitle } from '@/lib/runview'
 import { showIn, showWords } from '@/lib/show-in'
 import { mayWork } from '@/lib/status'
@@ -21,6 +22,7 @@ export function runEntries(store: WorkbenchStore, run: RunSummary): RowEntry[] {
   return [
     { title: 'Open', icon: 'arrow', keys: 'Enter', run: () => store.openRun(run.key) },
     ...(mayWork(run) ? [{ title: 'Follow in Terminals', icon: 'term', run: () => store.followRun(run.key, runTitle(run)) } as const] : []),
+    ...(chatOf(run.origin) ? [{ title: 'Its chat', icon: 'chat', run: () => store.openRun(run.key, 'chat') } as const] : []),
     { title: 'Copy its id', icon: 'copy', run: () => copy(run.run_id ?? run.key, 'The run’s id') },
   ]
 }

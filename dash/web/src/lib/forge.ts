@@ -4,7 +4,7 @@
 // contract test (forge.contract.test.ts) runs these shapes against forge-ui's demo runs, so a field
 // forge renames or retypes fails a test before it blanks a panel.
 import { CallFailure } from './failure'
-import { arr, bool, int, type Infer, lazy, literal, nullable, num, obj, type ObjectOf, optional, rec, type Shape, str, union, unknown } from './shape'
+import { arr, bool, int, type Infer, lazy, literal, nullable, num, obj, type ObjectOf, oneOf, optional, rec, type Shape, str, union, unknown } from './shape'
 
 const severity = literal('P0', 'P1', 'P2', 'P3')
 
@@ -86,6 +86,15 @@ const RunSplit = obj('split', {
 })
 export type RunSplit = Infer<typeof RunSplit>
 
+// RunOrigin is what started a run: a planning chat of the app's, by its key, and which message of it is the goal; the session
+// of an agent; or a person, by hand. terminal is the app's own that it was in, by its id.
+export const RunOrigin = oneOf('kind', {
+  chat: obj('a chat that started it', { kind: literal('chat'), key: str, title: optional(nullable(str)), message: optional(int) }),
+  session: obj('a session that started it', { kind: literal('session'), harness: str, session: optional(str), terminal: optional(str) }),
+  hand: obj('a person who started it', { kind: literal('hand'), terminal: optional(str) }),
+})
+export type RunOrigin = Infer<typeof RunOrigin>
+
 // The fields every run answer has, the list's and the run's own.
 const runFields = {
   key: str,
@@ -121,6 +130,7 @@ const runFields = {
   // The run whose work it goes on from, and those that go on from its own (`forge run plan --after`).
   after: optional(nullable(obj('the run before', { key: str, run_id: nullable(str), path: str }))), // run_id is null once it is gone
   followed_by: optional(arr(obj('a run after', { key: str, run_id: nullable(str) }))),
+  origin: optional(RunOrigin), // a run of an older forge has none
 }
 
 // PlanStage is a part of a goal that is larger than one plan, planned once the part before it is done.

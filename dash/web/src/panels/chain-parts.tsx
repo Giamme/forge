@@ -1,12 +1,15 @@
-// The links between runs that go on from one another (lib/chain.ts): a run named where another one tells of it, and
-// the facts of a run that say where it comes from and what came after it.
+// Where a run comes from: the links between runs that go on from one another (lib/chain.ts), and to the chat that started
+// one (lib/run-chat.ts). Each is named where a run is told of, and stands among its facts.
 import { KeyValue } from '@/components/key-value'
 import { Lamp } from '@/components/forge/lamp'
+import { Icon } from '@/components/icons'
 import type { RunSummary } from '@/lib/forge'
 import { useChain, type Link } from '@/lib/chain'
 import { PLAN_LOOKS, planHref } from '@/lib/plans'
+import { chatOf } from '@/lib/run-chat'
 import { RUN_STATES } from '@/lib/status'
 import { cn } from '@/lib/utils'
+import { upper } from '@/lib/words'
 import { runHref } from '@/workbench/pages'
 import { AddressLink } from './home-parts'
 
@@ -24,11 +27,35 @@ export function GoesOnFrom({ run, className }: { run: { key: string; title: stri
   )
 }
 
-// RunChain is the runs before and after one, among its facts.
-export function RunChain({ run }: { run: Pick<RunSummary, 'key' | 'after'> }) {
+// FromChat says which chat a run comes from: a link to it, on the run's page unless another place is given. Nothing for a run
+// that none started.
+export function FromChat({ run, href = runHref(run.key, null, 'chat'), className }: { run: Pick<RunSummary, 'key' | 'origin'>; href?: string; className?: string }) {
+  const chat = chatOf(run.origin)
+  if (!chat) return null
+  return (
+    <span className={cn('inline-flex max-w-full min-w-0 items-baseline gap-1', className)}>
+      <span className="flex-none">from</span>
+      <AddressLink href={href} title={chat.named ? `${chat.about}: ${chat.title}` : chat.about} className={cn(TO, 'max-w-[44ch]')}>
+        {chat.title}
+      </AddressLink>
+    </span>
+  )
+}
+
+// RunChain is the chat that a run comes from and the runs before and after it, among its facts.
+export function RunChain({ run }: { run: Pick<RunSummary, 'key' | 'after' | 'origin'> }) {
   const { before, then } = useChain(run)
+  const chat = chatOf(run.origin)
   return (
     <>
+      {chat && (
+        <KeyValue name="Chat">
+          <Icon name="chat" size={13} className="flex-none text-muted-foreground" />
+          <AddressLink href={runHref(run.key, null, 'chat')} title={chat.about} className={cn(TO, 'flex-1')}>
+            {chat.named ? chat.title : upper(chat.title)}
+          </AddressLink>
+        </KeyValue>
+      )}
       {before && <LinkFact name="Goes on from" link={before} />}
       {then && <LinkFact name="Then" link={then} />}
     </>

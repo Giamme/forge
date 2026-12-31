@@ -28,6 +28,21 @@ describe('RunStrip', () => {
     expect(items[3]).toHaveAttribute('aria-current', 'step')
   })
 
+  it('says which chat it comes from, and leads to it', async () => {
+    const h = await renderPanel(<RunStrip runKey="k1" />)
+    const from = (origin: RunSummary['origin']) => h.send('runs', { runs: [runSummary({ key: 'k1', origin })] })
+    from({ kind: 'chat', key: 'c1', title: 'Dark mode for the shop', message: 3 })
+    const chat = await screen.findByRole('link', { name: 'Dark mode for the shop' })
+    expect(chat).toHaveAttribute('href', '#/runs/k1/chat')
+    expect(chat).toHaveAttribute('title', 'The planning chat that this run comes from: Dark mode for the shop')
+    from({ kind: 'session', harness: 'codex', session: 's-1' })
+    expect(await screen.findByRole('link', { name: 'a chat with Codex' })).toHaveAttribute('href', '#/runs/k1/chat')
+    for (const none of [{ kind: 'hand' } as const, undefined]) {
+      from(none)
+      await waitFor(() => expect(screen.queryByText('from')).toBeNull())
+    }
+  })
+
   it('lets a screen reader say it when a run at work stops, but not each second of it', async () => {
     const h = await renderPanel(<RunStrip runKey="k1" />)
     const says = (status: string, over: object) => {

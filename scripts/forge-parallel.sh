@@ -1113,6 +1113,8 @@ do_plan() {
     home="$(repos_home "$PLAN" "$one_repo")"
     forge_repo_identity "$(cat "$home/repo")" "$home"
   done
+  # And the chat that starts it. A sub-plan (#153) has the one of the plan it belongs to.
+  forge_is_sub_plan "$PLAN" || forge_note_origin "$PLAN"
   # Before any decision-model step: the privacy floor and the run budget read these.
   [ "$JEV_OPTS" = 1 ] && repos_decide_env "$PLAN" "$REPO"
   [ -s "$PLAN/run_id" ] || plans_name_take "$PLAN" "$REPO"

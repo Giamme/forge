@@ -10,6 +10,7 @@
       "licence": { "text": "Apache-2.0", "source": "https://github.com/openai/codex/blob/main/LICENSE" },
       "efforts": { "text": "low to ultra", "source": "https://github.com/Giamme/forge/blob/main/references/harnesses.md#at-a-glance" },
       "model_flag": { "text": "-m", "source": "https://github.com/Giamme/forge/blob/main/references/harnesses.md#at-a-glance" },
+      "resume": { "text": "resume", "source": "https://learn.chatgpt.com/docs/developer-commands?surface=cli#cli-codex-resume" },
       "skill": { "how": "link", "folder": ".codex/skills", "text": "forge install links forge into ~/.codex/skills", "source": "https://github.com/Giamme/forge/blob/main/references/harnesses.md#installing-forge-into-a-harness" },
       "offers": {
         "fast_tier": { "value": "yes", "source": "https://github.com/Giamme/forge/blob/main/references/harnesses.md#fast-service-tier" },
@@ -68,6 +69,7 @@
       "licence": { "text": "Anthropic's Commercial Terms of Service", "source": "https://github.com/anthropics/claude-code#readme" },
       "efforts": { "text": "low to max", "source": "https://github.com/Giamme/forge/blob/main/references/harnesses.md#at-a-glance" },
       "model_flag": { "text": "--model", "source": "https://github.com/Giamme/forge/blob/main/references/harnesses.md#at-a-glance" },
+      "resume": { "text": "--resume", "source": "https://code.claude.com/docs/en/sessions#resume-by-session-id-or-name" },
       "skill": { "how": "link", "folder": ".claude/skills", "text": "forge install links forge into ~/.claude/skills", "source": "https://github.com/Giamme/forge/blob/main/references/harnesses.md#installing-forge-into-a-harness" },
       "offers": {
         "fast_tier": { "value": "yes", "source": "https://github.com/Giamme/forge/blob/main/references/harnesses.md#fast-service-tier" },
@@ -136,6 +138,7 @@
       "licence": { "text": "A notice: it holds code derived from Claude Code", "source": "https://github.com/Twigpine/openclaude/blob/HEAD/LICENSE" },
       "efforts": { "text": "low to ultracode", "source": "https://github.com/Giamme/forge/blob/main/references/harnesses.md#at-a-glance" },
       "model_flag": { "text": "--model", "source": "https://github.com/Giamme/forge/blob/main/references/harnesses.md#at-a-glance" },
+      "resume": { "text": "--resume", "source": "https://github.com/Twigpine/openclaude#resume-or-fork-a-conversation" },
       "skill": { "how": "link", "folder": ".openclaude/skills", "text": "forge install links forge into ~/.openclaude/skills", "source": "https://github.com/Giamme/forge/blob/main/references/harnesses.md#installing-forge-into-a-harness" },
       "offers": {
         "fast_tier": { "value": "no", "source": "https://github.com/Giamme/forge/blob/main/references/harnesses.md#fast-service-tier" },
@@ -306,6 +309,7 @@
       "licence": { "text": "MIT", "source": "https://github.com/earendil-works/pi/blob/main/LICENSE" },
       "efforts": { "text": "low to max, per model", "source": "https://github.com/Giamme/forge/blob/main/references/harnesses.md#at-a-glance" },
       "model_flag": { "text": "--model", "source": "https://github.com/Giamme/forge/blob/main/references/harnesses.md#at-a-glance" },
+      "resume": { "text": "--session", "source": "https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/sessions.md#continue-or-switch-sessions" },
       "skill": {
         "how": "link",
         "folder": ".pi/agent/skills",
@@ -361,6 +365,7 @@
       "licence": { "text": "MIT", "source": "https://github.com/MoonshotAI/kimi-code/blob/main/LICENSE" },
       "efforts": { "text": "low, high and max", "source": "https://github.com/Giamme/forge/blob/main/references/harnesses.md#at-a-glance" },
       "model_flag": { "text": "--model", "source": "https://github.com/Giamme/forge/blob/main/references/harnesses.md#at-a-glance" },
+      "resume": { "text": "--session", "source": "https://github.com/MoonshotAI/kimi-code/blob/main/docs/en/guides/sessions.md#starting-and-resuming-sessions" },
       "skill": {
         "how": "link",
         "folder": ".kimi-code/skills",

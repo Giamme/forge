@@ -22,8 +22,7 @@ import { STAGE_TITLES, STAGES, stageOf, type Stage, type StageOf } from '@/lib/s
 import { mayWork, runLook } from '@/lib/status'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
-
-import { GoesOnFrom } from '@/panels/chain-parts'
+import { FromChat, GoesOnFrom } from '@/panels/chain-parts'
 import { NextToCome, RunNext } from '@/panels/run-next'
 import { WorkClock } from '@/panels/run-parts'
 import { useCommands } from './context'
@@ -104,6 +103,7 @@ export function RunStrip({ runKey: picked }: { runKey: string }) {
             <Places run={summary} />
             {summary.run_id && <span className="mono-code">{summary.run_id}</span>}
             {before && <GoesOnFrom run={before} />}
+            <FromChat run={summary} />
           </div>
         </div>
         {atWork ? <WorkClock run={summary} className="px-2 py-0.5" /> : <span className="mono-meta text-muted-foreground">{runAge(summary, false, now)}</span>}

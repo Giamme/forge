@@ -25,7 +25,8 @@ import (
 //	GET  /app/harnesses/history        what the app did to them, newest first; the "harness-history"
 //	                                   topic carries the same
 //	POST /app/harnesses/{id}/sessions  {"dir","model","cols","rows"} → 201, a terminal running the
-//	                                   harness, with the model a registry alias names (F4)
+//	                                   harness, with the model a registry alias names (F4). With "session" it goes on
+//	                                   with that one, kept in the harness's folder "home" when that is not the usual one
 //
 // Installs, updates and forge install are commands (POST /app/commands with kind harness.install,
 // harness.update or harness.link): the page shows each line first, as for every change.
@@ -76,6 +77,10 @@ func (s *Server) openHarness(w http.ResponseWriter, r *http.Request) {
 		Rows  int    `json:"rows"`
 		// Typed is a first message typed into the session once it started, for the user to send.
 		Typed string `json:"typed"`
+		// Session is the id of a session to go on with, and Home the folder of its harness that it is kept in, when that is
+		// not the usual one.
+		Session string `json:"session"`
+		Home    string `json:"home"`
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
 	if err == nil && len(body) > 0 {
@@ -85,7 +90,14 @@ func (s *Server) openHarness(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "the request is not a harness session's JSON"})
 		return
 	}
-	argv, title, err := s.opts.Harnesses.Launch(r.PathValue("id"), req.Model, req.Dir)
+	var argv []string
+	var title string
+	var env map[string]string
+	if req.Session == "" {
+		argv, title, err = s.opts.Harnesses.Launch(r.PathValue("id"), req.Model, req.Dir)
+	} else {
+		argv, title, env, err = s.opts.Harnesses.Resume(r.PathValue("id"), req.Session, req.Dir, req.Home)
+	}
 	if err != nil {
 		var bad *command.Invalid
 		status := http.StatusInternalServerError
@@ -95,5 +107,5 @@ func (s *Server) openHarness(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, status, map[string]string{"error": "the terminal did not open", "detail": err.Error()})
 		return
 	}
-	s.open(w, term.OpenRequest{Command: argv, Dir: req.Dir, Title: title, Cols: req.Cols, Rows: req.Rows, Prompt: req.Typed})
+	s.open(w, term.OpenRequest{Command: argv, Dir: req.Dir, Title: title, Env: env, Cols: req.Cols, Rows: req.Rows, Prompt: req.Typed})
 }
