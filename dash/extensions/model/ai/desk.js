@@ -6,6 +6,9 @@ import { check, fresh } from '../doc/check.js'
 import { Doc } from '../doc/doc.js'
 import { write } from '../doc/format.js'
 import { FILES, Library, baseOf } from '../doc/library.js'
+import { withLook } from '../doc/edit.js'
+import { colour } from '../doc/fields.js'
+import { readyFor } from '../doc/looks.js'
 import { filesOf } from '../doc/scene.js'
 import { Steps } from '../doc/steps.js'
 import { Bench as Joins } from '../geo/bench.js'
@@ -13,6 +16,7 @@ import { Builder, placed } from '../geo/build.js'
 import { sceneOf } from '../in/apart.js'
 import { Shelf } from '../in/files.js'
 import { Coats, Hands } from '../paint/coats.js'
+import { SmartShelf, materialFrom } from '../paint/shelf.js'
 import { Painter } from '../view/painter.js'
 import { Pictures } from '../view/pictures.js'
 import { Space } from './place.js'
@@ -20,6 +24,9 @@ import { brokenSay, clip, listed } from './words.js'
 
 const MARKED = 12 // changes that the page points at
 const isFile = (said) => FILES.some((kind) => String(said).trim().toLowerCase().endsWith(`.${kind}`))
+
+// SAID is what each call was asked with, which the bench looks through for names that only the shelf knows (stocked).
+export const SAID = new WeakMap()
 
 // deskOf is where the tools find a project: its Bench, for one call after the other. worker starts a worker of the
 // extension's (forge.worker).
@@ -43,6 +50,7 @@ export class Bench {
     this.pictures = new Pictures((path) => this.library.bytes(path), () => {})
     this.hands = new Hands(() => worker('./paint/worker.js', { name: 'paint' }))
     this.coats = new Coats(this.builder, { bytesOf: (path) => this.library.bytes(path), make: this.hands.make })
+    this.smarts = new SmartShelf(null, this.steps) // smart materials, masks, tips and stencils, as smart() has read them
     this.last = new Map() // who -> the model they worked on last
     this.sheets = new Map() // who -> what the last picture they got was of: { folder, tiles, plane }, see look.js
     this.checked = null // { scene, found }: what the check said last
@@ -55,11 +63,27 @@ export class Bench {
     this.coats.begin()
     this.pictures.keep(this.files)
     this.call = call
+    this.smarts.bridge = call
     this.by = call.by || 'An AI'
     library.bridge = call
     steps.bridge = call
     const [{ found, value }] = await Promise.all([call.store.get({ key: 'picked', scope: 'project' }), library.load(), steps.load()])
     this.picked = found ? value : null // what the person has before them, as Studio.sayPicked writes it down
+  }
+
+  // smart is the shelf of smart materials, masks, tips and stencils as it is now.
+  smart = () => this.smarts.load()
+
+  // stocked is a scene with the materials that this call names, that it does not have and that are no ready ones, but that lie
+  // on the shelf: so a name from there does wherever a material is named.
+  async stocked(scene) {
+    const names = [...new Set(materialsIn(SAID.get(this.call)))].filter((name) => !Object.keys(scene.materials).some((one) => one.toLowerCase() === name.toLowerCase()) && !readyFor(name) && !isColour(name))
+    if (!names.length) return scene
+    const all = (await this.smart()).list('material').filter(({ wrong }) => !wrong)
+    return names.reduce((next, name) => {
+      const one = all.find((own) => own.name.toLowerCase() === name.toLowerCase())
+      return one ? withLook(next, one.name, materialFrom(one)) : next
+    }, scene)
   }
 
   // forget has files that are others now read anew.
@@ -207,7 +231,12 @@ export class Bench {
   async change(doc, title, work, { names = () => [], clip: moves = null, files = [] } = {}) {
     const before = doc.scene
     const said = this.found(before)
-    const step = await doc.change(clip(title, 80), this.by, work, { files })
+    // What came off the shelf for nothing is no change.
+    const step = await doc.change(clip(title, 80), this.by, async (scene) => {
+      const stocked = await this.stocked(scene)
+      const next = await work(stocked)
+      return next === stocked ? scene : next
+    }, { files })
     if (!step) return null
     if (files.length) await this.library.load()
     await this.made(doc.scene)
@@ -227,10 +256,13 @@ export class Bench {
   async undo(folder, count) {
     const own = (step) => step.by === this.by && (!folder || touches(folder)(step))
     const done = []
+    if (!folder) await this.smarts.mine.load()
     while (done.length < count) {
-      const last = this.steps.undoes(own)
+      // What was kept for all projects has a list of steps of its own: of both the one that came last.
+      const lists = folder ? [this.steps] : [this.steps, this.smarts.mine]
+      const [{ last, list }] = lists.map((one) => ({ list: one, last: one.undoes(own) })).sort((a, b) => (b.last?.when ?? 0) - (a.last?.when ?? 0))
       if (!last) break
-      await this.steps.undo((step) => step.id === last.id)
+      await list.undo((step) => step.id === last.id)
       done.push(last)
     }
     await this.library.load()
@@ -246,4 +278,19 @@ export class Bench {
   done(title, { path = null, names = [], clip: moves = null, show = false } = {}) {
     return { project: this.project.id, by: this.by, title, path, names: names.slice(0, MARKED), clip: moves, show }
   }
+}
+
+const isColour = (name) => {
+  try {
+    return Boolean(colour(name))
+  } catch {
+    return false
+  }
+}
+
+// materialsIn are the names of materials that an input says, however deep in it.
+function materialsIn(input) {
+  if (Array.isArray(input)) return input.flatMap(materialsIn)
+  if (!input || typeof input !== 'object') return []
+  return Object.entries(input).flatMap(([key, value]) => (typeof value === 'string' ? (key === 'material' || key === 'base' ? [value.trim()] : []) : materialsIn(value)))
 }

@@ -1,8 +1,9 @@
 // paint.js: the tools that give materials a texture of layers, paint on one body, and write down as files what was made
 // so (paint/coats.js makes them).
-import { filled } from '../doc/fields.js'
+import { filled, readStrictly } from '../doc/fields.js'
+import * as acts from '../doc/acts.js'
 import * as edit from '../doc/edit.js'
-import { MATERIAL, READY, readyFor } from '../doc/looks.js'
+import { MATERIAL, readyFor } from '../doc/looks.js'
 import { BAKED, TEXTURES, slugOf } from '../doc/library.js'
 import { EMPTY, find, kindOf } from '../doc/scene.js'
 import { saidIn } from '../doc/refs.js'
@@ -11,56 +12,87 @@ import { CHANGES } from '../geo/change.js'
 import { wayOf } from '../geo/select.js'
 import { STILL, boxCentre, boxSize, cross, dot, inverse, isNothing, matrixOf, moved, product, round, sub, unit } from '../geo/vec.js'
 import { dressedAs, frozenOf, looksOf } from '../out/glb.js'
-import { bakedOn, dressedIn } from '../out/textures.js'
+import { PRESETS, bakedOn, dressedIn, texturesFor } from '../out/textures.js'
 import { Sheet, bodiesOf } from '../paint/coats.js'
 import { PAINT, PAINTED, PAINTS, readPaint } from '../paint/fields.js'
+import { layerFrom } from '../paint/shelf.js'
+import { followed, turned } from '../paint/smart.js'
+import * as stack from '../paint/stack.js'
 import { LAYERS } from '../paint/patterns.js'
 import { letteredBy } from '../paint/letters.js'
 import { Tree } from '../paint/tree.js'
 import { SKIN } from '../rig/fields.js'
 import { Eye, START } from '../view/eye.js'
+import { picturesOf } from '../view/pictures.js'
 import { frameOf, intoBody } from './within.js'
-import { clip, count, listed, lookSay, plain } from './words.js'
+import { clip, count, listed, lookSay, plain, turnsSay } from './words.js'
 
-const FROM = new WeakSet() // the layers that came with a whole material (recipe)
+const { at, pathOf, put, rowsOf, saidOf } = stack
+
 const STAYS = ['about', 'position', 'rotation', 'scale', 'mirror', 'repeat', 'look', 'material', 'hidden', 'locked'] // what a frozen object still says
 const NOTHING = 1e-6 // of a body: a layer that is on less of it shows nowhere
+const PLACED_ONES = new Set(['decal', 'text', 'stroke', 'strokes', 'clone', 'smudge', 'blur', 'sharpen'])
 const sized = (n) => (n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`)
 const percent = (part) => (part >= 0.995 ? 'all of it' : part < 0.001 ? 'less than 0.1 %' : `${Number((part * 100).toPrecision(part < 0.1 ? 1 : 2))} %`)
 
-// layersSay is a line for each layer, with its number, which the tools take. covers says how much of a body each is on.
-const layersSay = (layers, covers) => layers.map(({ kind, ...rest }, i) => `  ${i + 1}. ${kind}: ${clip(JSON.stringify(rest).slice(1, -1).replaceAll('"', '') || 'as it comes', 180)}${covers?.[i] === undefined ? '' : `; on ${covers[i] < NOTHING ? 'none of it' : percent(covers[i])}`}`)
+// layersSay is a line for each layer, those in groups after their group, with its number, which the tools take: 3, or 3.1 in the
+// group that is the third. covers says how much of a body each is on, in this order.
+export const layersSay = (layers, covers) => rowsOf(layers, { up: true }).map(({ said, depth, layer, group, hidden }, i) => {
+  const { kind, name, layers: own, parameters, ...rest } = layer
+  const words = [
+    group ? `group of ${own.length}` : kind,
+    ...(parameters ? [`turns ${turnsSay(layer)}`] : []),
+    ...(Object.keys(rest).length ? [clip(JSON.stringify(rest).slice(1, -1).replaceAll('"', ''), 180)] : group || parameters ? [] : ['as it comes']),
+  ]
+  const on = hidden ? '; hidden' : covers?.[i] === undefined ? '' : `; on ${covers[i] < NOTHING ? 'none of it' : percent(covers[i])}`
+  return `  ${'  '.repeat(depth)}${said}. ${name ? `${JSON.stringify(name)}, ` : ''}${words.join(': ')}${on}`
+})
 
-// numbered gives the layers of a list by their numbers, which begin at 1 with the lowest.
-function numbered(layers, numbers, whose) {
-  for (const n of numbers) if (!layers[n - 1]) throw new Error(layers.length ? `${whose} has no layer ${n}: it has ${count(layers.length, 'layer')}, and 1 is the lowest` : `${whose} has no layers yet: add gives it some`)
-  return numbers.map((n) => n - 1)
+// pathsIn finds the layers of a list that somebody means, by numbers from 1, paths such as "3.1", or names.
+export function pathsIn(layers, said, whose) {
+  if (!layers.length) throw new Error(`${whose} has no layers yet: add gives it some`)
+  return [said].flat().map((one) => {
+    try {
+      return pathOf(layers, typeof one === 'number' ? String(one) : one)
+    } catch (error) {
+      throw new Error(`${whose}: ${error.message}`, { cause: error })
+    }
+  })
 }
 
 // worked is a list of layers after some were changed, dropped and added, which all go by the numbers from before:
-// { layers, fresh }, fresh being those that are new or others now. whole takes the place of all of them.
-function worked(before, { whole, change = [], drop = [], add = [], at }, whose) {
-  if (whole) return { layers: whole, fresh: whole }
-  const fresh = []
-  const next = before.slice()
-  for (const [i, { at: _, set = {} }] of numbered(before, change.map((one) => one.at), whose).map((n, k) => [n, change[k]])) {
-    const { kind = before[i].kind, ...others } = { ...before[i], ...set }
-    next[i] = { kind, ...Object.fromEntries(Object.entries(others).filter(([, value]) => value !== null)) }
-    fresh.push(next[i])
+// { layers, fresh, names }, fresh being where those are that are new or others now, and names what some were called that are
+// called otherwise now. whole takes the place of all of them.
+function worked(before, { whole, change = [], drop = [], add = [], at: place }, whose) {
+  if (whole) return { layers: whole, fresh: whole.map((_, i) => [i]), names: {} }
+  let layers = before
+  const names = {}
+  const [changed, gone] = [change.length ? pathsIn(before, change.map((one) => one.at), whose) : [], drop.length ? pathsIn(before, drop, whose) : []]
+  changed.forEach((path, i) => {
+    const was = at(layers, path)
+    layers = stack.change(layers, path, change[i].set ?? {}).layers
+    const now = at(layers, path)
+    if (was.name && now.name && was.name !== now.name) names[was.name] = now.name
+  })
+  const own = [...changed.map((path) => at(layers, path)), ...add]
+  const less = gone.map((path) => at(layers, path))
+  if (add.length) {
+    const to = place === undefined ? [layers.length] : String(place).split('.').map((n) => Number(n) - 1)
+    if (to.some((n) => !Number.isInteger(n) || n < 0)) throw new Error(`at is the number that what you add gets: 3, or 3.1 for the lowest in the group that is the third, and not ${place}`)
+    layers = put(layers, add, { into: to.length > 1 ? to.slice(0, -1) : null, at: to.at(-1) }).layers
   }
-  const gone = new Set(numbered(before, drop, whose))
-  if (at !== undefined && (at < 1 || at > before.length + 1)) throw new Error(`at is the number that what you add gets: 1 to ${before.length + 1}`)
-  const layers = next.map((one, i) => (gone.has(i) ? null : one))
-  layers.splice(at === undefined ? layers.length : at - 1, 0, ...add)
-  return { layers: layers.filter(Boolean), fresh: [...fresh, ...add].filter((one) => layers.includes(one)) }
+  const where = (one) => rowsOf(layers).find(({ layer }) => layer === one)?.path
+  for (const one of less) if (where(one)) layers = stack.drop(layers, where(one)).layers
+  return { layers, fresh: own.map(where).filter(Boolean), names }
 }
 
-export function paintTools({ desk, seen, taken, blind, tell, known, nothing, called }) {
+// paintKit is what the tools for textures share (paint.js, layers.js).
+export function paintKit({ seen, taken, blind, tell }) {
   // ---- what is shown
 
   // near is one body as it looks from nearer, with a lamp at its side, which shows the bumps: all of it, and a part. spot is
   // the place of that part, { at, wide }, where somebody painted one. With maps the pictures of its texture lie under that.
-  async function near(bench, scene, name, maps, spot) {
+  async function near(bench, scene, name, maps, spot, how = {}) {
     if (!bench.painter) return null
     const space = bench.space({ scene })
     const box = space.around([name])
@@ -73,7 +105,7 @@ export function paintTools({ desk, seen, taken, blind, tell, known, nothing, cal
     const lamp = Eye.at({ target: middle, turn: view.turn - 78, lift: 16, far: long * 5 })
     const lit = { ...scene, objects: [...scene.objects, { name: '\u00b7 lamp', light: 'sun', intensity: 1.8, position: lamp, look: middle }], world: { ...scene.world, light: 'studio', strength: 0.55, ground: 'none', background: 'plain' } }
     const shots = [{ caption: name, view, fit: [name] }, { caption: 'from nearer', view: { ...view, target: at, far: part / (2 * Math.tan((START.fov * Math.PI) / 360)) } }]
-    const canvas = await taken(bench, lit, shots, { fit: [name], only: true })
+    const canvas = await taken(bench, lit, shots, { fit: [name], only: true, ...how })
     const sheets = maps ? sheetsOn(bench, scene, name) : []
     return sheets.length ? under(canvas, sheets) : canvas
   }
@@ -95,16 +127,15 @@ export function paintTools({ desk, seen, taken, blind, tell, known, nothing, cal
 
   // ---- what of it does not come out
 
-  // finds fails where one of some layers, by their places in the list, is on nothing at all. Of those that came with a
-  // material (brought) some may be: it was not made for this body. bodies are those that have them, each { name, covers }.
-  function finds(numbers, brought, layers, bodies, why) {
-    const bare = (i) => {
+  // finds fails where one of some layers, by their paths, is on nothing at all. bodies are those that have them, each
+  // { name, covers }, whose covers are in the order of rowsOf from below.
+  function finds(paths, layers, bodies, why) {
+    const rows = rowsOf(layers, { up: true })
+    for (const path of paths) {
+      const i = rows.findIndex((row) => row.said === saidOf(path))
+      const { said, layer, hidden } = rows[i]
       const all = bodies.map(({ covers }) => covers?.[i]).filter((one) => one !== undefined)
-      return all.length > 0 && all.every((one) => one < NOTHING)
-    }
-    for (const i of numbers) {
-      const layer = layers[i]
-      if (bare(i) && !(brought.has(i) && [...brought].some((one) => !bare(one)))) throw new Error(`layer ${i + 1} (${layer.kind}) would show nowhere on ${listed(bodies.map((one) => one.name), 4)}: ${why(layer)}`)
+      if (!hidden && all.length && all.every((one) => one < NOTHING)) throw new Error(`layer ${said} (${layer.name ?? layer.kind}) would show nowhere on ${listed(bodies.map((one) => one.name), 4)}: ${why(layer)}`)
     }
   }
   const whereNot = ({ mask }) => {
@@ -118,13 +149,14 @@ export function paintTools({ desk, seen, taken, blind, tell, known, nothing, cal
   function sizesSay(look, layers, bodies) {
     const l = filled(MATERIAL, look)
     const out = []
-    layers.forEach(({ kind, scale }, i) => {
+    rowsOf(layers, { up: true }).forEach(({ said, layer: { kind, scale } }) => {
+      if (kind === 'group' || kind === 'formula') return
       const own = (scale ?? LAYERS[kind]?.fields.scale?.of ?? 0) * l.scale
       if (!own || !bodies.length) return
       const large = bodies.filter(({ long }) => own > long * 1.5)
       const fine = bodies.filter(({ long, size }) => (l.tile ? l.tile / (l.size ?? 1024) : (long * 2.2) / size) > own * 0.7)
-      if (large.length) out.push(`Layer ${i + 1} (${kind}) is ${plain(own)} m from one to the next, larger than ${listed(large.map((one) => one.name), 3)}: it hardly shows. scale on the material, such as ${plain(Number(((large[0].long / own) * 0.2 * l.scale).toPrecision(1)))}, makes all layers smaller at once.`)
-      else if (fine.length) out.push(`Layer ${i + 1} (${kind}) is ${plain(own)} m from one to the next, finer than the texture of ${listed(fine.map((one) => one.name), 3)} can show: a larger size, a tile, or a larger scale brings it out.`)
+      if (large.length) out.push(`Layer ${said} (${kind}) is ${plain(own)} m from one to the next, larger than ${listed(large.map((one) => one.name), 3)}: it hardly shows. scale on the material, such as ${plain(Number(((large[0].long / own) * 0.2 * l.scale).toPrecision(1)))}, makes all layers smaller at once.`)
+      else if (fine.length) out.push(`Layer ${said} (${kind}) is ${plain(own)} m from one to the next, finer than the texture of ${listed(fine.map((one) => one.name), 3)} can show: a larger size, a tile, or a larger scale brings it out.`)
     })
     return out.slice(0, 4)
   }
@@ -147,32 +179,46 @@ export function paintTools({ desk, seen, taken, blind, tell, known, nothing, cal
 
   // ---- a recipe
 
-  // recipe gives the layers that one entry of add stands for: a layer; the name of a kind; the name of a material, whose
-  // layers it is then; or { "from": such a name, … }, with what each of them says besides.
-  function recipe(scene, one) {
+  // recipe gives the layer that one entry of add stands for: a layer; the name of a kind; the name of a material of the scene or
+  // of the shelf, all of which is one group then; or { "from": such a name, "turn": its parameters, … } with what the group says.
+  function recipe(scene, shelf, one) {
     const called = typeof one === 'string' ? one : one?.kind === undefined ? one?.from : undefined
-    if (typeof called !== 'string') return [one]
-    if (typeof one === 'string' && LAYERS[called]) return [{ kind: called }]
-    const look = scene.materials[called] ?? readyFor(called)?.look
-    if (!look) throw new Error(`${called} is no kind of layer and no material: layers are ${Object.keys(LAYERS).join(', ')}; ready materials with a texture are ${Object.keys(READY).filter((name) => READY[name].layers).join(', ')}`)
-    const { from: _, mask, opacity = 1, ...more } = typeof one === 'string' ? {} : one
-    const own = [mask ?? []].flat()
-    if (own.some((each, i) => i && each?.how === 'plus')) throw new Error('a mask on a whole material narrows it down: give one, or several with how times or less')
-    const { color = MATERIAL.color.of, roughness = MATERIAL.roughness.of, metalness = 0, layers = [] } = look
-    const all = [{ kind: 'fill', color, roughness, metalness }, ...layers].map((layer) => ({
-      ...layer,
-      ...more,
-      ...(opacity === 1 ? {} : { opacity: round((layer.opacity ?? 1) * opacity, 3) }),
-      ...(own.length ? { mask: [...[layer.mask ?? []].flat(), ...own.map((each) => (typeof each === 'string' ? { by: each } : { ...each, how: each.how ?? 'times' }))] } : {}),
-    }))
-    for (const layer of all) FROM.add(layer)
-    return all
+    if (typeof called !== 'string') return one
+    if (typeof one === 'string' && (PAINTS[called] || LAYERS[called]) && called !== 'group') return { kind: called }
+    const own = Object.keys(scene.materials).find((name) => name.toLowerCase() === called.trim().toLowerCase())
+    const { from: _, turn, ...more } = typeof one === 'string' ? {} : one
+    let found
+    try {
+      found = own ? { name: own, kind: 'material', thing: scene.materials[own] } : shelf.find(called, 'material')
+    } catch (error) {
+      throw new Error(`${called} is no kind of layer and no material. ${error.message}. Kinds of layers: ${Object.keys(LAYERS).join(', ')}`, { cause: error })
+    }
+    return { ...layerFrom(found, turn).layer, ...more }
   }
 
+  // given writes the textures of some bodies as another program takes them, with a .glb that has the places they go by, into a
+  // folder of the model: the lines that say so. The model stays as it is. names are all bodies when left out.
+  async function given(bench, doc, names, { whom, size, occlusion }) {
+    const { scene, folder, name } = doc
+    const pictures = await picturesOf(scene, (one) => bench.library.bytes(one))
+    const { files, use, notes } = await texturesFor(bench.coats, bench.builder, scene, names, { for: whom, size, occlusion, glb: name, title: scene.title, pictures })
+    await bench.seen(scene)
+    const { label } = PRESETS[whom]
+    const to = `${folder}/${TEXTURES}/${whom}`
+    await bench.act((on, by) => acts.put(on, files.map((one) => [`${to}/${one.name}`, one.bytes]), by, `Textures of ${name} for ${label}`))
+    bench.tell(`Textures of ${name} for ${label}`, { path: folder })
+    return [`For ${label}, in ${to}/, and ${name} itself stays as it is:`, ...files.map((one) => `- ${one.name}, ${sized(one.bytes.length)}${one.object ? `, of ${one.object}` : ''}: ${one.about}`), use, ...notes]
+  }
+
+  return { near, sample, tellNear, finds, whereNot, sizesSay, wearing, must, recipe, given }
+}
+
+export function paintTools({ desk, tell, known, nothing, called }, { tellNear, sample, finds, whereNot, sizesSay, wearing, must, recipe, given }) {
   return {
-    texture({ model, material, base, layers: whole, add = [], at, change, drop, set = {}, objects = [], maps = false, look = true }, call) {
+    texture({ model, material, base, layers: whole, add = [], at: place, change, drop, set = {}, turn, objects = [], maps = false, look = true }, call) {
       return desk.on(call, async (bench) => {
         const doc = await bench.doc(model)
+        const shelf = await bench.smart()
         const users = known(doc.scene, objects)
         const adds = [add].flat()
         let own = null
@@ -184,18 +230,21 @@ export function paintTools({ desk, seen, taken, blind, tell, known, nothing, cal
             const isNew = !readyFor(material) && (whole || adds.length || Object.keys(set).length)
             ;({ scene: next, name: own } = edit.made(scene, isNew ? { name: material } : material))
           }
-          const before = next.materials[own].layers ?? []
-          const { layers, fresh } = worked(before, { whole: whole && [whole].flat().flatMap((one) => recipe(next, one)), add: adds.flatMap((one) => recipe(next, one)), at, change, drop }, own)
-          const numbers = fresh.map((one) => layers.indexOf(one))
-          const brought = new Set(numbers.filter((i) => FROM.has(layers[i])))
-          const isOther = whole || adds.length || change || drop
-          next = edit.relook(next, own, { ...set, ...(isOther ? { layers: layers.length ? layers : null } : {}) })
+          let fresh = []
+          if (whole || adds.length || change || drop) {
+            const some = (list) => list.map((one) => recipe(next, shelf, one))
+            const now = worked(next.materials[own].layers ?? [], { whole: whole && some([whole].flat()), add: some(adds), at: place, change, drop }, own)
+            fresh = now.fresh
+            // Read first: what goes by the names of layers has to find them as they will be.
+            next = edit.relayered(next, own, now.layers.length ? readStrictly({ layers: MATERIAL.layers }, { layers: now.layers }).layers : [], now.names)
+          }
+          if (Object.keys(set).length) next = edit.relook(next, own, set)
+          if (turn) next = edit.withLook(next, own, turned(next.materials[own], turn, MATERIAL))
           if (users.length) next = edit.paint(next, users, own)
           await bench.seen(next)
           const bodies = wearing(bench, next, own)
           must(bench, bodies.map((one) => one.name))
-          const now = next.materials[own].layers ?? []
-          finds(numbers, brought, now, bodies, whereNot)
+          finds(fresh, next.materials[own].layers ?? [], bodies, whereNot)
           return next
         }, { names: () => users }) // prettier-ignore
         if (!done && !look) return nothing
@@ -203,7 +252,7 @@ export function paintTools({ desk, seen, taken, blind, tell, known, nothing, cal
         const its = scene.materials[own]
         await bench.seen(scene)
         const bodies = wearing(bench, scene, own)
-        const covers = (its.layers ?? []).map((_, i) => Math.max(0, ...bodies.map((one) => one.covers?.[i] ?? 0)))
+        const covers = rowsOf(its.layers ?? [], { up: true }).map((_, i) => Math.max(0, ...bodies.map((one) => one.covers?.[i] ?? 0)))
         const head = [
           ...(done ? [] : [nothing]),
           `Material ${lookSay({ ...scene, materials: { ...scene.materials, [own]: Object.fromEntries(Object.entries(its).filter(([key]) => key !== 'layers')) } }, own)}`,
@@ -220,32 +269,34 @@ export function paintTools({ desk, seen, taken, blind, tell, known, nothing, cal
       })
     },
 
-    paint({ model, object, layers: whole, add = [], at, change, drop, size, places = 'scene', maps = false, look = true }, call) {
+    paint({ model, object, layers: whole, add = [], at: place, change, drop, size, places = 'scene', maps = false, look = true }, call) {
       return desk.on(call, async (bench) => {
         const doc = await bench.doc(model)
+        const shelf = await bench.smart()
         const [name] = known(doc.scene, [object])
         let spot = null
         let off = []
         const done = await bench.change(doc, `Paint ${name}`, async (scene) => {
           const frame = frameOf(bench.space({ scene }), name)
-          const own = find(scene, name).object
-          const before = own.paint?.layers ?? []
+          const { paint: was } = find(scene, name).object
+          const before = was?.layers ?? []
           // A place is told in the scene, and kept in the body's own place.
           const into = (kind, value) => (places === 'body' ? value : intoBody({ ...PAINTS[kind]?.fields, ...PAINTED }, value, frame))
-          const read = (one) => recipe(scene, typeof one === 'string' ? one : into(one?.kind ?? 'fill', one))
-          const { layers, fresh } = worked(before, { whole: whole && [whole].flat().flatMap(read), add: [add].flat().flatMap(read), at, change: change?.map((one) => ({ ...one, set: into(one.set?.kind ?? before[one.at - 1]?.kind, one.set ?? {}) })), drop }, name)
-          const numbers = fresh.map((one) => layers.indexOf(one))
-          const brought = new Set(numbers.filter((i) => FROM.has(layers[i])))
-          const paint = layers.length ? readPaint({ layers, ...(size ?? own.paint?.size ? { size: size ?? own.paint.size } : {}) }) : null
+          const read = (one) => recipe(scene, shelf, typeof one === 'string' ? one : into(one?.kind ?? 'group', one))
+          const others = change?.map((one) => ({ ...one, set: into(one.set?.kind ?? at(before, pathsIn(before, one.at, name)[0]).kind, one.set ?? {}) }))
+          const { layers, fresh, names } = worked(before, { whole: whole && [whole].flat().map(read), add: [add].flat().map(read), at: place, change: others, drop }, name)
+          const all = { ...(size ?? was?.size ? { size: size ?? was.size } : {}), ...(was?.masks ? { masks: was.masks } : {}) }
+          const paint = layers.length ? readPaint({ ...all, layers: followed({ layers }, names).layers }) : was?.masks ? all : null
           const next = edit.change(scene, name, { paint })
-          if (!paint) return next
-          reached(frame, numbers.map((n) => [n + 1, paint.layers[n]]))
-          off = overrun(frame, numbers.map((n) => [n + 1, paint.layers[n]]))
-          spot = spotOf(frame, numbers.map((n) => paint.layers[n]))
+          if (!layers.length) return next
+          const own = fresh.map((path) => [saidOf(path), at(paint.layers, path)])
+          reached(frame, own)
+          off = overrun(frame, own)
+          spot = spotOf(frame, own.map(([, layer]) => layer))
           await bench.seen(next)
           must(bench, [name])
           const { paint: covers } = bench.coats.coversOf(find(next, name).object)
-          finds(numbers, brought, paint.layers, [{ name, covers }], (layer) => (['decal', 'text', 'stroke'].includes(layer.kind) ? 'nothing of the body lies there and looks that way' : whereNot(layer)))
+          finds(fresh, paint.layers, [{ name, covers }], (layer) => (PLACED_ONES.has(layer.kind) ? 'nothing of the body lies there and looks that way' : whereNot(layer)))
           return next
         }, { names: () => [name] }) // prettier-ignore
         if (!done && !look) return nothing
@@ -253,17 +304,21 @@ export function paintTools({ desk, seen, taken, blind, tell, known, nothing, cal
         await bench.seen(scene)
         const own = find(scene, name).object
         const { paint: covers } = bench.coats.coversOf(own)
-        const head = [...(done ? [] : [nothing]), ...(own.paint ? [`On ${name}, from the lowest up, with places in the body's own place:`, ...layersSay(own.paint.layers, covers)] : [`There is no paint on ${name}.`]), ...off]
+        const head = [...(done ? [] : [nothing]), ...(own.paint?.layers ? [`On ${name}, from the lowest up, with places in the body's own place:`, ...layersSay(own.paint.layers, covers)] : [`There is no paint on ${name}.`]), ...off]
         return tellNear(bench, doc, done, { head, look, maps, name, spot })
       })
     },
 
-    bake({ model, object, what = 'maps', from, size, occlusion, reach, material, look = true }, call) {
+    bake({ model, object, what = 'maps', for: whom, from, size, occlusion, reach, material, look = true }, call) {
       return desk.on(call, async (bench) => {
         const doc = await bench.doc(model)
         const [name] = known(doc.scene, [object])
         const kind = kindOf(find(doc.scene, name).object)
         if (!['shape', 'join', 'file'].includes(kind)) throw new Error(`${name} is a ${kind}: bake takes one body, a shape, a join or a file`)
+        if (whom !== undefined) {
+          if (what === 'form' || [from, reach, material].some((one) => one !== undefined)) throw new Error('for writes the maps of the body as they are, and leaves the model alone: what form, from, reach and material are for a bake without it')
+          return (await given(bench, doc, [name], { whom, size, occlusion })).join('\n')
+        }
         if (what === 'form') {
           if ([from, size, occlusion, reach, material].some((one) => one !== undefined)) throw new Error('what form freezes the body as it is: from, size, occlusion, reach and material are for what maps')
           return frozen(bench, doc, name, look)
@@ -386,8 +441,8 @@ function holding(scene, name, lost) {
 }
 
 // spotOf is where in the scene some layers of paint have their places, null where none has any: { at, wide }.
-function spotOf({ toScene, size }, layers) {
-  const places = layers.flatMap(({ points = [], at, radius, size: wide, mask = [] }) => [...(at ? [[at, wide ?? 0.1]] : []), ...points.map((p) => [p, (radius ?? 0.03) * 4]), ...mask.flatMap((one) => (one.at ? [[one.at, (one.radius ?? 0.1) * 2]] : []))])
+export function spotOf({ toScene, size }, layers) {
+  const places = layers.flatMap(({ strokes = [], points = strokes.flatMap((one) => one.points), at, radius = strokes[0]?.radius, size: wide, mask = [] }) => [...(at ? [[at, wide ?? 0.1]] : []), ...points.map((p) => [p, (radius ?? 0.03) * 4]), ...mask.flatMap((one) => (one.at ? [[one.at, (one.radius ?? 0.1) * 2]] : []))])
   if (!places.length) return null
   const all = places.map(([p]) => toScene(p))
   const [min, max] = ['min', 'max'].map((which) => [0, 1, 2].map((k) => Math[which](...all.map((p) => p[k]))))
@@ -403,15 +458,15 @@ function toward(at, middle) {
 }
 
 // reached fails where a place that paint names lies far from the body.
-function reached({ made }, layers) {
+export function reached({ made }, layers) {
   const { positions, index } = made.mesh
   const shift = made.shift ?? [0, 0, 0]
   const at = positions.map((n, i) => n - shift[i % 3])
   const long = Math.max(...boxSize(made.box))
   let tree = null
   for (const [n, layer] of layers) {
-    const places = [...(layer.points ?? []), ...(layer.at ? [layer.at] : [])]
-    const most = Math.max(layer.radius ?? layer.size ?? 0, long * 0.1)
+    const places = [...(layer.points ?? layer.strokes?.flatMap((one) => one.points) ?? []), ...(layer.at ? [layer.at] : []), ...(layer.kind === 'clone' && layer.from ? [layer.from] : [])]
+    const most = Math.max(layer.radius ?? layer.size ?? layer.strokes?.[0]?.radius ?? 0, long * 0.1)
     places.forEach((p, i) => {
       tree ??= new Tree(at, index)
       tree.nearest(...p)

@@ -1,5 +1,6 @@
 // sight.js: what an AI sees and is told, to judge its own work by: pictures of a model (look), how large, heavy and thick
 // things are (measure), and what is at a place, behind a dot of a picture, or meant by a choice (probe).
+import { titleOf } from '../paint/stack.js'
 import { poseOf } from '../anim/pose.js'
 import { find, kindOf, readScene, walk } from '../doc/scene.js'
 import { before } from '../doc/steps.js'
@@ -314,19 +315,31 @@ export const sightTools = ({ desk, seen, taken, blind, known, clipIn, FRAMES }) 
         const last = bench.sheets.get(bench.by)
         const answers = []
         const shown = []
+        let place = null
         let failed = 0
+        // How it looks there is told of a few places: its texture has to be made for that.
+        const textured = asks.length <= BRIEF && asks.some(({ select }) => select === undefined)
+        if (textured) await bench.seen(scene)
         asks.forEach((ask, i) => {
           try {
             const name = ask.object === undefined ? own : known(scene, [ask.object])[0]
-            const { lines, shot } = ask.select !== undefined ? chosenAt(bench, doc, pose, ask, name, places) : pointAt(bench, doc, pose, ask, name, places, { view, last })
+            const { lines, shot, place: its } = ask.select !== undefined ? chosenAt(bench, doc, pose, ask, name, places) : pointAt(bench, doc, pose, ask, name, places, { view, last, textured })
             // Of many questions each has its place, how thick it is there, and what warns: the rest is asked of one alone.
             answers.push(`${i + 1}. ${lines[0]}`, ...(ask.select === undefined && asks.length > BRIEF ? lines.slice(1).filter((line) => /^ {2}(it goes|the place itself|the model was|this is of|on a copy)| m thick/.test(line)) : lines.slice(1)))
             shown.push({ ...shot, n: i + 1 })
+            place = its
           } catch (error) {
             failed++
             answers.push(`${i + 1}. ${error.message}`)
           }
         })
+        // Of one place alone also what lies on it, layer by layer.
+        if (asks.length === 1 && place) {
+          const all = (await bench.coats.partsAt(place.scene, place.name, place.at)).filter(({ part }) => part > 0.01)
+          const say = ({ said, layer, part }) => `${said} ${titleOf(layer)} ${Math.round(part * 100)} %`
+          const [own, paint] = [all.filter(({ look }) => look), all.filter(({ look }) => !look)]
+          if (all.length) answers.push(`  what lies there, from the lowest up: ${[own.length ? `of the material ${own[0].look}: ${own.map(say).join(', ')}` : '', paint.length ? `of its paint: ${paint.map(say).join(', ')}` : ''].filter(Boolean).join('; ')}`)
+        }
         if (asks.length > BRIEF && asks.some(({ select }) => select === undefined)) answers.push(`Of more than ${BRIEF} questions each has only its place: ask one alone for its face, its nearest edge and what to pass on.`)
         if (failed === asks.length) throw new Error(answers.length === 1 ? answers[0].slice(3) : answers.join('\n'))
         if (!picture) return answers.join('\n')
@@ -459,7 +472,7 @@ function tileAt({ x, y }, view, last, doc) {
 }
 
 // pointAt answers what is at a dot of a picture, at a place, or where a ray goes.
-function pointAt(bench, doc, pose, ask, name, places, { view, last }) {
+function pointAt(bench, doc, pose, ask, name, places, { view, last, textured }) {
   const words = []
   let { scene } = doc
   let now = pose
@@ -493,8 +506,10 @@ function pointAt(bench, doc, pose, ask, name, places, { view, last }) {
     if (hit.far > 1e-6) words.push(`  the place itself is ${plain(hit.far)} m ${!hit.part.made.open && surfaceOf(hit.part.made).skin.holds(moved(hit.part.back, at)) ? 'inside it, below its surface' : 'off its surface'}`)
   } else throw new Error('Ask with x and y (a dot of a picture), with at (a place), with from and way (a ray), or with select (a choice).')
   const { lines, edge, head } = placeSay(bench, scene, now, hit, places)
+  const texture = textured && scene === doc.scene && !hit.cut && bench.coats.seenAt(hit.part.object, hit.part.made, hit.part.material, scene, hit.body)
+  if (texture) lines.push(`  its texture there: colour ${texture.colour}, roughness ${round(texture.roughness, 2)}, metalness ${round(texture.metalness, 2)}`)
   const long = Math.max(...boxSize(boxAround([{ made: hit.part.made, matrix: product(hit.part.matrix, matrixOf(mul(hit.part.made.shift ?? [0, 0, 0], -1), STILL, [1, 1, 1])) }])))
-  return { lines: [`${asked}: ${hit.part.name}${hit.cut ? ', inside of it, where it is cut open' : ''}, ${head}`, ...words, ...lines], shot: { name: hit.part.name, view: { ...turnedTo(hit.looks), at: hit.at, wide: clamp(edge * 14, long * 0.02, long * 1.2) }, spot: hit.at } }
+  return { lines: [`${asked}: ${hit.part.name}${hit.cut ? ', inside of it, where it is cut open' : ''}, ${head}`, ...words, ...lines], shot: { name: hit.part.name, view: { ...turnedTo(hit.looks), at: hit.at, wide: clamp(edge * 14, long * 0.02, long * 1.2) }, spot: hit.at }, place: texture ? { name: hit.part.name, at: hit.body, scene } : null }
 }
 
 // placeSay tells of a place on a surface: { head, lines, edge }, edge being how long the edges of its face are.

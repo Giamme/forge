@@ -17,7 +17,10 @@ import { stampFor } from '../out/stamp.js'
 import { STARTERS } from '../starter/list.js'
 import { meshTools } from './mesh.js'
 import { moveTools } from './move.js'
-import { paintTools } from './paint.js'
+import { SAID } from './desk.js'
+import { layerTools } from './layers.js'
+import { paintKit, paintTools, pathsIn } from './paint.js'
+import { at, saidOf } from '../paint/stack.js'
 import { rigTools } from './rig.js'
 import { sculptTools } from './sculpt.js'
 import { sightTools, tilesSay } from './sight.js'
@@ -26,7 +29,7 @@ import { picturesOf } from '../view/pictures.js'
 import { Space, beside, goBy, pointOf, turnBy } from './place.js'
 import { momentsFor, pictured, roomFor, sideFor, sidesFor, timesOf } from './look.js'
 import { isAspect } from '../paint/coats.js'
-import { TOPICS, broughtSay, clipSay, copiesSay, count, headOf, jsonOf, lineOf, listed, lookSay, outline, plain, quoted, worldSay } from './words.js'
+import { clip as clipped, TOPICS, broughtSay, clipSay, copiesSay, count, headOf, jsonOf, lineOf, listed, lookSay, outline, plain, quoted, worldSay } from './words.js'
 
 const MOST = 60_000 // characters of one answer
 const LINES = 14 // objects told of after a change
@@ -36,9 +39,12 @@ const WIDEST = 1000 // pixels of a picture that moves
 
 // craft is one of the Modeller's skills, for an AI that does not have them: beside what a model may say, how it is made
 // well.
-export const CRAFT = ['build', 'form', 'looks', 'motion']
+export const CRAFT = ['build', 'form', 'looks', 'smart', 'motion']
+// skillOf is the folder in which the skill of a craft lies. That of smart materials has a name that is a topic of the guide already.
+export const skillOf = (craft) => (craft === 'smart' ? 'materials' : craft)
 async function craft(name) {
-  const answer = await fetch(new URL(`../skills/${name}/SKILL.md`, import.meta.url))
+  const folder = skillOf(name)
+  const answer = await fetch(new URL(`../skills/${folder}/SKILL.md`, import.meta.url))
   return (await answer.text()).replace(/^---\r?\n[\s\S]*?\n---\r?\n/, '').trim()
 }
 
@@ -137,17 +143,54 @@ export function toolsOf(desk, { picture, starter, shown }) {
     else lines.push('Nothing in it is picked.')
     if (picked.look && scene.materials[picked.look]) lines.push(`The material ${picked.look} is open: ${lookSay(scene, picked.look)}`)
     if (picked.clip && scene.clips[picked.clip]) lines.push(`The clip ${clipSay(picked.clip, scene.clips[picked.clip])} is open at ${plain(picked.time ?? 0)} s.`)
+    lines.push(...textureSay(picked, scene))
     if (picked.view) lines.push(`They look at it from turn ${plain(picked.view.turn)}, lift ${plain(picked.view.lift)}: look with the view "user" shows it.`)
     return lines
   }
 
+  // textureSay is what the person has before them in the Texture workspace: the body, the layer or its mask, and which map.
+  function textureSay({ texture, map }, scene) {
+    const lines = map ? [`Of its texture they see one map alone: ${map}. look with map shows it.`] : []
+    if (!texture?.object || !find(scene, texture.object)) return lines
+    const { object, look, layer, name, mask } = texture
+    const stack = look ? `material ${JSON.stringify(look)}` : `object ${JSON.stringify(object)}`
+    const layers = (look ? scene.materials[look]?.layers : find(scene, object).object.paint?.layers) ?? []
+    lines.push(`They are painting on ${object}, in the Texture workspace${layer ? `, and have ${mask ? 'the mask of ' : ''}layer ${layer} (${name}) of ${look ? `the material ${look}` : 'its paint'} picked: layers, mask, texture and shelf take ${stack}, layer "${layer}", and brush the object, too` : ''}.`)
+    if (layer) {
+      const own = at(layers, layer.split('.').map((n) => Number(n) - 1))
+      if (own) lines.push(clipped(JSON.stringify(own), 1500))
+    }
+    return lines
+  }
+
+  // textureShown is what the Texture workspace opens on: { object, look, layer, mask }.
+  async function textureShown(bench, scene, names, { material, layer, mask }) {
+    let [object] = names
+    let look = null
+    if (material !== undefined) {
+      look = Object.keys(scene.materials).find((one) => one.toLowerCase() === material.trim().toLowerCase())
+      if (!look) throw new Error(`there is no material called ${material}: the scene has ${Object.keys(scene.materials).join(', ') || 'none'}`)
+      await bench.seen(scene)
+      const bodies = painting.wearing(bench, scene, look)
+      if (!bodies.length) throw new Error(`nothing is made of ${look}, so there is no body to show it on`)
+      if (!bodies.some(({ name }) => name === object)) object = bodies.reduce((a, b) => (a.long >= b.long ? a : b)).name
+    }
+    if (!object) throw new Error('say on which body: objects, or the material whose layer it is')
+    if (mask && layer === undefined) throw new Error('mask shows that of a layer: say which, by layer')
+    if (layer === undefined) return { object, look, layer: null, mask: false }
+    const layers = (look ? scene.materials[look].layers : find(scene, object).object.paint?.layers) ?? []
+    return { object, look, layer: saidOf(pathsIn(layers, layer, look ? `the material ${look}` : `the paint on ${object}`)[0]), mask }
+  }
+
   // What the tools of a kind of their own work with (mesh.js, sculpt.js, paint.js, rig.js, sight.js).
   const kit = { desk, seen, taken, blind, tell, known, nothing, moving, clipIn, called, FRAMES }
+  const painting = paintKit(kit)
 
-  return {
+  const tools = {
     ...meshTools(kit),
     ...sculptTools(kit),
-    ...paintTools(kit),
+    ...paintTools(kit, painting),
+    ...layerTools(kit, painting),
     ...rigTools(kit),
     ...sightTools(kit),
 
@@ -246,7 +289,8 @@ export function toolsOf(desk, { picture, starter, shown }) {
     create({ name, title, about, objects = [], materials, clips, world, from, replace = false, look = true }, call) {
       return desk.on(call, async (bench) => {
         const there = replace ? bench.library.find(name) : null
-        const { scene: base, left, files = [] } = await begun(bench, from, there?.path ?? acts.NEW)
+        const { scene: begins, left, files = [] } = await begun(bench, from, there?.path ?? acts.NEW)
+        const base = await bench.stocked(begins)
         const made = take(edit.worded(base, { title, ...(about === undefined ? {} : { about }) }), { objects, materials, clips }, { strict: true })
         const scene = world ? edit.changeWorld(made.scene, world) : made.scene
         if (there) {
@@ -547,12 +591,17 @@ export function toolsOf(desk, { picture, starter, shown }) {
       })
     },
 
-    export({ model, as = 'glb', file, view = 'corner', clip, round = false, clear = false, width, height }, call) {
+    export({ model, as = 'glb', for: whom, objects, size, file, view = 'corner', clip, round = false, clear = false, width, height }, call) {
       return desk.on(call, async (bench) => {
         const doc = await bench.doc(model, { reads: true })
         const { scene, folder, name, text } = doc
         const title = scene.title ?? wordsOf(name)
         if (!bodied(bench, scene)) throw new Error(`${name} has no bodies yet: there is nothing to export.`)
+        if (whom !== undefined) {
+          if (as !== 'glb' || file !== undefined) throw new Error('for writes pictures and a .glb into the folder of the model: leave out as and file')
+          return (await painting.given(bench, doc, objects && known(scene, objects), { whom, size })).join('\n')
+        }
+        if (objects !== undefined || size !== undefined) throw new Error('objects and size are for textures: say for which program, by for')
         if (as !== 'glb' && as !== 'stl' && !bench.painter) throw new Error(blind(bench))
         const clips = Object.keys(scene.clips)
         const moves = as !== 'gif' || round ? null : clip === undefined ? (clips[0] ?? null) : clipIn(scene, clip)
@@ -606,7 +655,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
       })
     },
 
-    show({ model, objects, clip, view }, call) {
+    show({ model, objects, clip, view, material, layer, mask = false, map }, call) {
       return desk.on(call, async (bench) => {
         const doc = await bench.doc(model, { reads: true, files: true })
         const { scene, folder, name, file } = doc
@@ -614,13 +663,18 @@ export function toolsOf(desk, { picture, starter, shown }) {
         const own = clip === undefined ? null : clipIn(scene, clip)
         const from = view === undefined ? null : sidesFor(scene, [view], { user: bench.person(doc)?.view })[0].view
         const what = names.length ? called(names) : name
-        if (await shown(call, { ...bench.done(`shows ${what}`, { path: folder, names, clip: own }), view: from })) return `The user has ${what} before them now${own ? `, and ${own} plays` : ''}.`
+        const texture = [material, layer].some((one) => one !== undefined) || mask || map !== undefined ? await textureShown(bench, scene, names, { material, layer, mask }) : null
+        if (texture && !names.length) names.push(texture.object)
+        if (await shown(call, { ...bench.done(`shows ${what}`, { path: folder, names, clip: own }), view: from, ...(texture ? { texture, map: map ?? null } : {}) })) return `The user has ${what} before them now${own ? `, and ${own} plays` : ''}.`
         const context = { [file ? 'file' : 'model']: folder, ...(names.length ? { objects: names } : {}), ...(own ? { clip: own } : {}), ...(from ? { view: from } : {}) }
         await call.ui.open({ panel: 'studio', document: folder, tab: false, context })
         return 'The user has a key in the app that brings it before them.'
       })
     },
   }
+  // What each is asked with is noted for the bench, which looks in it for names that only the shelf knows.
+  const noted = (name, input) => (name === 'material' ? { ...input, material: input?.name } : input)
+  return Object.fromEntries(Object.entries(tools).map(([name, tool]) => [name, (input, call) => (call && SAID.set(call, noted(name, input)), tool(input, call))]))
 }
 
 // takenSay tells which objects got another name than they came with, and what else was not as it was written.

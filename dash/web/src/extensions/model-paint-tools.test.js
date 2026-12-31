@@ -47,7 +47,7 @@ describe('texture', () => {
     expect(scene().materials.Mine.layers[1]).toEqual({ kind: 'wood', knots: 0.4, color: '#aa7744' })
     await call('texture', { material: 'Mine', change: [{ at: 2, set: { knots: null } }], set: { scale: 0.5 } })
     expect(scene().materials.Mine.layers[1]).toEqual({ kind: 'wood', color: '#aa7744' })
-    await expect(call('texture', { material: 'Mine', drop: [7] })).rejects.toThrow('Mine has no layer 7: it has 3 layers, and 1 is the lowest')
+    await expect(call('texture', { material: 'Mine', drop: [7] })).rejects.toThrow('Mine: there is no layer 7: there are 1 Scratches, 2 Wood, 3 Rust, 1 being the lowest')
     await call('texture', { material: 'Mine', layers: [] })
     expect(scene().materials.Mine.layers).toBeUndefined()
   })
@@ -56,10 +56,11 @@ describe('texture', () => {
     const { call, scene } = desk()
     await call('texture', { material: 'Mine', add: ['wood', { from: 'rusty iron', opacity: 0.5, mask: { by: 'facing' } }], set: { size: 256 }, objects: ['Crate'] })
     const { layers } = scene().materials.Mine
-    expect(layers.map((one) => one.kind)).toEqual(['wood', 'fill', 'noise', 'rust', 'noise'])
-    expect(layers[1]).toMatchObject({ metalness: 1, opacity: 0.5, mask: [{ by: 'facing' }] })
-    expect(layers[4].mask.map((one) => one.by)).toEqual(['noise', 'facing'])
-    await expect(call('texture', { material: 'Mine', add: ['nonsense'] })).rejects.toThrow(/nonsense is no kind of layer and no material: layers are fill, noise/)
+    expect(layers.map((one) => one.kind)).toEqual(['wood', 'group'])
+    expect(layers[1]).toMatchObject({ name: 'rusty iron', from: 'rusty iron', opacity: 0.5, mask: [{ by: 'facing' }] })
+    expect(layers[1].layers.map((one) => one.kind)).toEqual(['fill', 'noise', 'rust', 'noise'])
+    expect(layers[1].layers[0]).toMatchObject({ name: 'Base', metalness: 1 })
+    await expect(call('texture', { material: 'Mine', add: ['nonsense'] })).rejects.toThrow(/nonsense is no kind of layer and no material\. The shelf has no material called nonsense.*Kinds of layers: fill, noise/)
   })
 
   it('refuses a layer that would show nowhere, says why, and leaves all as it was', async () => {

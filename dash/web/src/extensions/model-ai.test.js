@@ -4,7 +4,7 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { deskOf } from '../../../extensions/model/ai/desk.js'
-import { CRAFT, toolsOf } from '../../../extensions/model/ai/tools.js'
+import { CRAFT, skillOf, toolsOf } from '../../../extensions/model/ai/tools.js'
 import { TOPICS } from '../../../extensions/model/ai/words.js'
 import { check } from '../../../extensions/model/doc/check.js'
 import { write } from '../../../extensions/model/doc/format.js'
@@ -554,7 +554,7 @@ const blocks = (text) => [...text.matchAll(/```json\n([\s\S]*?)```/g)].map(([, o
 
 describe('the skills', () => {
   // A part is an object. A recipe is a list of calls, each { tool: what it takes }.
-  const taught = CRAFT.flatMap((name) => blocks(skill(`${name}/SKILL.md`)))
+  const taught = CRAFT.flatMap((name) => blocks(skill(`${skillOf(name)}/SKILL.md`)))
   const parts = taught.filter((one) => !Array.isArray(one)).map((one) => [one.name, one])
   const recipes = taught.filter(Array.isArray).map((calls) => [calls[0].add.objects[0].name, calls])
 
@@ -590,7 +590,7 @@ describe('the skills', () => {
 
   it('name tools that are there, with fields that they take', () => {
     const outside = skill('forge-model/SKILL.md')
-    const inside = ['agents/modeller.md', ...CRAFT.map((name) => `skills/${name}/SKILL.md`)].map((path) => readFileSync(join(HERE, path), 'utf8')).join('\n')
+    const inside = ['agents/modeller.md', ...CRAFT.map((name) => `skills/${skillOf(name)}/SKILL.md`)].map((path) => readFileSync(join(HERE, path), 'utf8')).join('\n')
     for (const [, name] of outside.matchAll(/model__([a-z_]+)/g)) expect(manifest.tools, name).toHaveProperty(name)
     const fields = (name) => Object.keys(manifest.tools[name].input?.properties ?? {})
     for (const [, name, rest] of outside.matchAll(/^forge dash ext call model__([a-z_]+)(.*)$/gm)) for (const [, field] of rest.matchAll(/ ([a-z_]+)=/g)) expect(fields(name), name).toContain(field)

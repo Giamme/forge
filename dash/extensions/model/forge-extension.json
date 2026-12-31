@@ -1,5 +1,5 @@
 {
-  "forge_dash_extension": 1,
+  "forge_dash_extension": 2,
   "id": "model",
   "name": "Model",
   "about": "A 3D modeller for you and your AI: shapes that stay what they are, joins and cuts, materials, light and movement, kept as one readable file per model and exported as .glb for browsers, game engines and other modellers.",
@@ -41,11 +41,12 @@
       "title": "Model with AI",
       "icon": "sparkles",
       "agent": "modeller",
-      "hello": "Say what to build, or pick something in the model and say what should become of it. It builds with the same shapes, materials and keys as you, before your eyes. Each change is one step, and you can take it back.",
+      "hello": "Say what to build, or pick something in the model and say what should become of it. Ask for a material, a mask or a brush of your own as well: it goes on the shelf, with sliders for what you want to turn. Each change is one step, and you can take it back.",
       "starters": [
         "Build a desk lamp that nods",
         "Look at this model from all sides and mend what is off",
-        "Give what I picked a better material",
+        "Make me a smart material for what I picked: old brass with green in the hollows, and let me turn the green",
+        "Make a mask of rain streaks and lay it over this",
         "Make it move: think of something that fits it",
         "Build a low-poly tree I can use in a game, and export it"
       ]
@@ -56,7 +57,7 @@
       "title": "Modeller",
       "about": "Builds, lights and animates the project’s 3D models with you",
       "file": "agents/modeller.md",
-      "skills": ["skills/build", "skills/form", "skills/looks", "skills/motion"]
+      "skills": ["skills/build", "skills/form", "skills/looks", "skills/materials", "skills/motion"]
     }
   },
   "skills": ["skills/forge-model"],
@@ -68,14 +69,14 @@
     },
     "guide": {
       "title": "Read how a model is made",
-      "description": "What a model can say, with every field, what it takes and what it is when left out: objects tells how things are placed and is the one to read first; shapes, joins (one body of several, cuts, soft joins), modifiers (bend, twist, taper …), materials (also the ready ones), textures (layers, masks, paint and pictures), world (light and ground), lights, cameras, movement (keys, eases and the ready movements). And how it is done well: build (sizes, parts that hold together, tested parts to start from), form (one body worked on by hand: creatures, heads, shells, machines, with tested recipes), looks (materials, paint, light, pictures) and motion (joints, keys, timing).",
+      "description": "What a model can say, with every field, what it takes and what it is when left out: objects tells how things are placed and is the one to read first; shapes, joins (one body of several, cuts, soft joins), modifiers (bend, twist, taper …), materials (also the ready ones), textures (layers, masks, formulas, paint and pictures), world (light and ground), lights, cameras, movement (keys, eases and the ready movements). And how it is done well: build (sizes, parts that hold together, tested parts to start from), form (one body worked on by hand: creatures, heads, shells, machines, with tested recipes), looks (materials, paint, light, pictures), smart (smart materials and masks: layers, parameters, tested recipes) and motion (joints, keys, timing).",
       "handler": "page",
       "input": {
         "type": "object",
         "properties": {
           "about": {
             "description": "objects when left out",
-            "enum": ["objects", "shapes", "joins", "modifiers", "mesh", "sculpt", "bones", "materials", "textures", "world", "lights", "cameras", "movement", "build", "form", "looks", "motion"]
+            "enum": ["objects", "shapes", "joins", "modifiers", "mesh", "sculpt", "bones", "materials", "textures", "world", "lights", "cameras", "movement", "build", "form", "looks", "smart", "motion"]
           }
         }
       }
@@ -107,7 +108,7 @@
     },
     "selection": {
       "title": "Read what the user has before them",
-      "description": "The model or the 3D file the user has open, the objects they picked in it with their JSON, the material and the movement they are at, and from where they look. Or what they marked among the models. Read it when they say \"this\", \"it\" or \"here\".",
+      "description": "The model or the 3D file the user has open, the objects they picked in it with their JSON, the material and the movement they are at, the layer or the mask and the map they have before them in the Texture workspace, and from where they look. Or what they marked among the models. Read it when they say \"this\", \"it\" or \"here\".",
       "handler": "page"
     },
     "look": {
@@ -710,7 +711,7 @@
     },
     "export": {
       "title": "Export a model",
-      "description": "Writes a .glb with all objects, materials and movements, which browsers, game engines and other modellers open; an .stl for a 3D printer; a .png; or a .gif of a movement, or of one way round the model, for a README or a message. A .glb goes where the project has the model’s already, beside the model the first time, unless you say another file; all else lies beside the model.",
+      "description": "Writes a .glb with all objects, materials and movements, which browsers, game engines and other modellers open; an .stl for a 3D printer; a .png; or a .gif of a movement, or of one way round the model, for a README or a message. With for the textures by themselves, as Unity, Unreal, Godot, glTF or the web take them. A .glb goes where the project has the model’s already, beside the model the first time, unless you say another file; all else lies beside the model.",
       "handler": "page",
       "changes": "document",
       "timeout": 300,
@@ -724,6 +725,15 @@
             "maxLength": 200
           },
           "as": { "description": "glb when left out", "enum": ["glb", "stl", "png", "gif"] },
+          "for": { "description": "Textures as pictures for this program, with its names, channels and way of bumps, and a .glb whose bodies have the places they go by, all into textures/ in the model’s folder; the answer says how to use them there", "enum": ["unity", "unreal", "godot", "gltf", "web"] },
+          "objects": {
+            "type": "array",
+            "description": "With for: these bodies alone; all when left out",
+            "items": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "minItems": 1,
+            "maxItems": 200
+          },
+          "size": { "type": "integer", "description": "With for: how many pixels wide the pictures are; as the paint of each body says, or 1024, when left out", "minimum": 256, "maximum": 4096 },
           "file": {
             "type": "string",
             "description": "Another place: a .glb goes anywhere in the project, all else into the model’s folder. From then on a .glb of the model is written there",
@@ -759,7 +769,7 @@
     },
     "show": {
       "title": "Show the user something",
-      "description": "Brings a model before the user, with some of its objects picked, from a side, or with a movement that plays.",
+      "description": "Brings a model before the user, with some of its objects picked, from a side, or with a movement that plays. With material, layer, mask or map it opens the Texture workspace on that layer, its mask, or one map alone.",
       "handler": "page",
       "input": {
         "type": "object",
@@ -783,7 +793,11 @@
             "description": "From which side: corner, front, right, back, left, top, bottom, behind, or a camera",
             "minLength": 1,
             "maxLength": 100
-          }
+          },
+          "material": { "type": "string", "description": "The material whose layers to show; without it those of the paint on the object", "minLength": 1, "maxLength": 60 },
+          "layer": { "type": ["integer", "string"], "description": "The layer to pick: its number, a path such as \"3.1\", or its name" },
+          "mask": { "type": "boolean", "description": "Its mask, and not the layer itself" },
+          "map": { "description": "Only this map of the texture", "enum": ["colour", "roughness", "metalness", "normal", "height", "occlusion", "glow", "alpha", "edges", "hollows"] }
         }
       }
     },
@@ -911,7 +925,7 @@
     },
     "probe": {
       "title": "Ask what is at a place",
-      "description": "Points at a model and says what is there: at a dot of the picture you got last, at a place, where a ray goes, or what a choice means. Of a place: the object, the point of its surface, where that looks, its face with its corners, material, tags and marks, the uv, the nearest edge, how thick the body is there and how it bends. Of a choice: how many faces, edges and points, their box, middle, area and way, the lines round them, whether they are one piece and touch an open edge. And a line to pass on to mesh or sculpt. Point first, then change. Several questions in one call.",
+      "description": "Points at a model and says what is there: at a dot of the picture you got last, at a place, where a ray goes, or what a choice means. Of a place: the object, the point of its surface, where that looks, its face with its corners, material, tags and marks, the uv, the nearest edge, how thick the body is there and how it bends, and of its texture the colour, roughness and metalness, and, asked alone, how much of each layer lies there. Of a choice: how many faces, edges and points, their box, middle, area and way, the lines round them, whether they are one piece and touch an open edge. And a line to pass on to mesh or sculpt. Point first, then change. Several questions in one call.",
       "handler": "page",
       "input": {
         "type": "object",
@@ -967,7 +981,7 @@
     },
     "texture": {
       "title": "Make a texture",
-      "description": "Gives a material a texture of layers, from the lowest up: wood, stone, brick, cloth, leather, scales, brushed metal, rust, scratches, noise, pictures and more, each with its own colours, roughness, metalness, bumps and glow, and a mask that says where it is: on edges, in hollows, on what looks up, by chance. The patterns run through the body, so there are no seams and nothing has to be unwrapped. Begin from a ready one with base (oak wood, worn painted metal, mossy stone …: guide materials lists them), or put one over another: add [{ \"from\": \"rusty iron\", \"mask\": { \"by\": \"edges\" } }]. add puts layers on top, change and drop take their numbers, layers says all of them anew. set has the other fields of the material: color, roughness, scale for all patterns at once, tile for a ground or a wall, size in pixels, and maps for pictures of the project. The answer lists the layers with how much of the body each is on, says which are too large or too fine to show, and shows the body from near with a lamp at its side. Read guide textures first.",
+      "description": "Gives a material a texture of layers, from the lowest up: wood, stone, brick, cloth, leather, scales, brushed metal, rust, scratches, noise, pictures and more, each with its own colours, roughness, metalness, bumps and glow, and a mask that says where it is: on edges, in hollows, on what looks up, by chance. The patterns run through the body, so there are no seams and nothing has to be unwrapped. Begin from a ready one with base (oak wood, worn painted metal, mossy stone …: guide materials lists them), or put one over another as a group: add [{ \"from\": \"rusty iron\", \"mask\": { \"by\": \"edges\" } }]. A smart material of the shelf goes by its name as well. add puts layers on top, change and drop take their numbers, layers says all of them anew; the tool layers moves, groups and hides them, mask gives one a mask and shows it alone. set has the other fields of the material: color, roughness, scale for all patterns at once, tile for a ground or a wall, size in pixels, and maps for pictures of the project. The answer lists the layers with how much of the body each is on, says which are too large or too fine to show, and shows the body from near with a lamp at its side. set with parameters names what the user can turn, turn turns it; shelf keeps it as a smart material. Read guide textures first.",
       "handler": "page",
       "changes": "document",
       "timeout": 300,
@@ -985,17 +999,17 @@
           "layers": { "type": "array", "description": "All its layers, from the lowest up, in place of those it has; [] for none", "items": { "type": ["object", "string"] }, "maxItems": 40 },
           "add": {
             "type": "array",
-            "description": "Layers to put on it: { \"kind\", … }, a kind alone, or { \"from\": the name of a material, \"mask\", \"opacity\" } for all of that one",
+            "description": "Layers to put on it: { \"kind\", … }, a kind alone, or { \"from\": the name of a material, also of the shelf, \"turn\", \"mask\", \"opacity\" } for all of that one as a group",
             "items": { "type": ["object", "string"] },
             "minItems": 1,
             "maxItems": 20
           },
           "change": {
             "type": "array",
-            "description": "Fields of layers that are there, by their number from 1 for the lowest; null for what a field is when left out",
+            "description": "Fields of layers that are there, by their number from 1 for the lowest, a path such as \"3.1\" in the group that is the third, or their name; null for what a field is when left out",
             "items": {
               "type": "object",
-              "properties": { "at": { "type": "integer", "minimum": 1, "maximum": 40 }, "set": { "type": "object" } },
+              "properties": { "at": { "type": ["integer", "string"] }, "set": { "type": "object" } },
               "required": ["at", "set"]
             },
             "minItems": 1,
@@ -1003,13 +1017,14 @@
           },
           "drop": {
             "type": "array",
-            "description": "Layers to take away, by their numbers",
-            "items": { "type": "integer", "minimum": 1, "maximum": 40 },
+            "description": "Layers to take away, by their numbers, paths or names",
+            "items": { "type": ["integer", "string"] },
             "minItems": 1,
             "maxItems": 40
           },
-          "at": { "type": "integer", "description": "The number that what add brings gets; on top when left out", "minimum": 1, "maximum": 41 },
+          "at": { "type": ["integer", "string"], "description": "The number that what add brings gets, or a path such as \"3.1\" in a group; on top when left out" },
           "set": { "type": "object", "description": "Other fields of the material, as guide materials has them; null for what a field is when left out" },
+          "turn": { "type": "object", "description": "Its parameters, by their names: { \"Wear\": 0.7 }" },
           "objects": {
             "type": "array",
             "description": "Give it to these objects",
@@ -1025,7 +1040,7 @@
     },
     "paint": {
       "title": "Paint on a body",
-      "description": "Paints on one body itself, over its material: brush strokes along places on it (kind stroke: points, radius, soft), pictures of the project pressed on (decal: file, at, size, turn), words and numbers (text: text, at, size), and every layer that texture takes, all over it, on a choice of its faces (select, as guide mesh has it), near a place or along a line (mask by near or stroke). mirror does the same on the other side. A stroke can also glow, be metal, stand out or cut in (height), or make holes (alpha 0, with cutout on the material). Places are on the surface, in the scene as probe tells them, or with places \"body\" in the body's own place. add puts layers on top, change and drop take their numbers from 1 for the lowest, layers says all of them anew. The answer lists them with how much of the body each is on, and shows the body from near. Read guide textures first.",
+      "description": "Paints on one body itself, over its material: brush strokes along places on it (kind stroke: points, radius, soft), pictures of the project pressed on (decal: file, at, size, turn), words and numbers (text: text, at, size), and every layer that texture takes, all over it, on a choice of its faces (select, as guide mesh has it), near a place or along a line (mask by near or stroke). mirror does the same on the other side. A stroke can also glow, be metal, stand out or cut in (height), or make holes (alpha 0, with cutout on the material). Places are on the surface, in the scene as probe tells them, or with places \"body\" in the body's own place. add puts layers on top, change and drop take their numbers from 1 for the lowest, layers says all of them anew. brush does strokes as a hand does, with tips, stencils, clone and smudge. The answer lists them with how much of the body each is on, and shows the body from near. Read guide textures first.",
       "handler": "page",
       "changes": "document",
       "timeout": 300,
@@ -1049,10 +1064,10 @@
           },
           "change": {
             "type": "array",
-            "description": "Fields of layers that are there, by their number from 1 for the lowest; null for what a field is when left out",
+            "description": "Fields of layers that are there, by their number from 1 for the lowest, a path such as \"3.1\" in the group that is the third, or their name; null for what a field is when left out",
             "items": {
               "type": "object",
-              "properties": { "at": { "type": "integer", "minimum": 1, "maximum": 40 }, "set": { "type": "object" } },
+              "properties": { "at": { "type": ["integer", "string"] }, "set": { "type": "object" } },
               "required": ["at", "set"]
             },
             "minItems": 1,
@@ -1060,18 +1075,193 @@
           },
           "drop": {
             "type": "array",
-            "description": "Layers to take away, by their numbers",
-            "items": { "type": "integer", "minimum": 1, "maximum": 40 },
+            "description": "Layers to take away, by their numbers, paths or names",
+            "items": { "type": ["integer", "string"] },
             "minItems": 1,
             "maxItems": 40
           },
-          "at": { "type": "integer", "description": "The number that what add brings gets; on top when left out", "minimum": 1, "maximum": 41 },
+          "at": { "type": ["integer", "string"], "description": "The number that what add brings gets, or a path such as \"3.1\" in a group; on top when left out" },
           "size": { "type": "integer", "description": "How many pixels wide its picture is: 256 to 4096", "minimum": 256, "maximum": 4096 },
           "places": { "description": "Where places, ways and lengths are told: scene when left out, or the body's own place", "enum": ["scene", "body"] },
           "maps": { "type": "boolean", "description": "Show the pictures that came of it as well: colour, bumps, roughness, metalness, occlusion, glow" },
           "look": { "type": "boolean", "description": "false leaves out the picture of what came of it" }
         },
         "required": ["object"]
+      }
+    },
+    "layers": {
+      "title": "Arrange layers",
+      "description": "The layers of a material, or of the paint on one body, as a stack: list them with their numbers, move, group, ungroup, hide, show, rename, duplicate or drop some. A layer is said by its number from 1 for the lowest, by a path such as \"3.1\" for the lowest in the group that is the third, or by its name; numbers count as they are before the call. A group has opacity, blend and a mask for all in it. Parameters and masks that go by the name of a layer follow it. What a layer says of itself is changed with texture or paint, its mask with mask. Without material and object it is about what the user has before them.",
+      "handler": "page",
+      "changes": "document",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "The model, by its name. Left out: the one the user has open, or the one you worked on last",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "material": { "type": "string", "description": "The material whose layers they are. Left out, like object: the ones the user has before them in the Texture workspace", "minLength": 1, "maxLength": 60 },
+          "object": { "type": "string", "description": "Or the body whose paint they are", "minLength": 1, "maxLength": 200 },
+          "do": { "description": "list when left out", "enum": ["list", "move", "group", "ungroup", "hide", "show", "rename", "duplicate", "drop"] },
+          "at": {
+            "type": "array",
+            "description": "Which layers: numbers, paths or names. Left out: the one the user has picked",
+            "items": { "type": ["integer", "string"] },
+            "minItems": 1,
+            "maxItems": 64
+          },
+          "to": { "type": "string", "description": "Of move: the place the lowest of them gets, such as \"2\", \"3.1\" or top", "minLength": 1, "maxLength": 40 },
+          "into": { "type": "string", "description": "Of move: the group they go into, on top, by path or name", "minLength": 1, "maxLength": 80 },
+          "name": { "type": "string", "description": "Of rename and group: the name", "minLength": 1, "maxLength": 60 },
+          "look": { "type": "boolean", "description": "false leaves out the picture of what came of it" }
+        }
+      }
+    },
+    "mask": {
+      "title": "Say where a layer is",
+      "description": "Gives a layer or a group a mask, or shows the one it has. mask is the name of one on the shelf (\"worn edges\": shelf lists them), a rule such as { \"by\": \"edges\" | \"hollows\" | \"height\" | \"facing\" | \"noise\" | \"relief\" | \"pattern\" | \"formula\", … }, a list of them that work one after the other, or null for none. It takes the place of what is there; with how it works together with that: times narrows it down, plus adds to it, less cuts out of it. turn turns the parameters of a mask from the shelf, change and drop go by the numbers of its masks. On the paint of one body also by select, near a place, or along a stroke. The answer shows the body, and under it the mask alone in black and white: look whether white is where you meant it. Without anything but the layer it only shows. To paint a mask by hand take brush, to keep one take shelf. guide textures has all masks and what a formula can say.",
+      "handler": "page",
+      "changes": "document",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "The model, by its name. Left out: the one the user has open, or the one you worked on last",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "material": { "type": "string", "description": "The material whose layers they are. Left out, like object: the ones the user has before them in the Texture workspace", "minLength": 1, "maxLength": 60 },
+          "object": { "type": "string", "description": "Or the body whose paint they are", "minLength": 1, "maxLength": 200 },
+          "layer": { "type": ["integer", "string"], "description": "The layer: its number, a path such as \"3.1\", or its name. Left out: the one the user has picked" },
+          "mask": { "type": ["object", "string", "array", "null"], "description": "A name from the shelf, { \"by\", … }, { \"from\": a name, \"turn\": { … } }, a list of these, or null", "items": { "type": ["object", "string"] }, "maxItems": 16 },
+          "how": { "description": "How it goes with what is there; it takes its place when left out", "enum": ["times", "plus", "less", "over"] },
+          "turn": { "type": "object", "description": "Parameters of a mask from the shelf that is on it: { \"Amount\": 0.7 }" },
+          "change": {
+            "type": "array",
+            "description": "Fields of its masks, by their number from 1: null for what a field is when left out",
+            "items": {
+              "type": "object",
+              "properties": { "at": { "type": "integer", "minimum": 1, "maximum": 16 }, "set": { "type": "object" } },
+              "required": ["at", "set"]
+            },
+            "minItems": 1,
+            "maxItems": 16
+          },
+          "drop": {
+            "type": "array",
+            "description": "Which of its masks go, by their numbers",
+            "items": { "type": "integer", "minimum": 1, "maximum": 16 },
+            "minItems": 1,
+            "maxItems": 16
+          },
+          "look": { "type": "boolean", "description": "false leaves out the pictures" }
+        }
+      }
+    },
+    "brush": {
+      "title": "Paint with a brush",
+      "description": "Paints strokes on one body as a hand does. A stroke is places on its surface that it goes through; between them it follows the body, over every edge and seam. does paint lays colour, roughness, metalness, height (raised, or cut in below 0) or glow; erase rubs out on a layer of strokes; clone brings what is at from to where the first stroke begins, and all around goes along; smudge draws along what lies beneath, blur evens it out, sharpen makes it crisper, for all they show or only what only names. It makes a layer over what is there; with layer it goes on in that one, and the answer says which it was. With layer and mask true it paints where that layer of the body is, and with material that layer of its material, on this body alone: paint has it there, erase has it not there. A tip makes a brush of it: round, square, flat, bristle, chalk, sponge, spatter, or one of the shelf (dry brush, stitches, drops …); a stencil lets only its pattern through (a name of the shelf, or a pattern { \"kind\", … }). mirror does the same on the other side. Places are in the scene, as probe and look with marks tell them. For pictures, words and patterns all over take paint.",
+      "handler": "page",
+      "changes": "document",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "The model, by its name. Left out: the one the user has open, or the one you worked on last",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "object": { "type": "string", "description": "The body, by its name: a shape, a join or a file", "minLength": 1, "maxLength": 200 },
+          "does": { "description": "paint when left out", "enum": ["paint", "erase", "clone", "smudge", "blur", "sharpen"] },
+          "strokes": {
+            "type": "array",
+            "description": "One after the other, each [[x, y, z], …], or { \"points\": …, \"radius\", \"soft\", \"strength\", \"tip\" } for one of its own",
+            "items": { "type": ["array", "object"] },
+            "minItems": 1,
+            "maxItems": 200
+          },
+          "radius": { "type": "number", "description": "How wide the brush is from its middle, in metres; 0.03 when left out", "minimum": 0.00001 },
+          "soft": { "type": "number", "description": "How much of that it fades out over: 0.4 when left out", "minimum": 0, "maximum": 1 },
+          "strength": { "type": "number", "description": "How much it covers: 1 when left out", "minimum": 0, "maximum": 1 },
+          "tip": { "type": ["string", "object"], "description": "A form, a tip of the shelf, or { \"form\", \"spacing\", \"scatter\", \"turn\", \"follow\", \"vary\", … }" },
+          "stencil": { "type": ["string", "object"], "description": "One of the shelf, or a pattern { \"kind\", \"scale\", … }, or { \"kind\": \"picture\", \"file\" }" },
+          "mirror": { "type": ["string", "array"], "description": "x, y or z, or a list: the same on the other side of the body", "items": { "enum": ["x", "y", "z"] }, "maxItems": 3 },
+          "layer": { "type": ["integer", "string"], "description": "Go on in this layer: its number, path or name. Left out: a new one on top" },
+          "mask": { "type": "boolean", "description": "Paint where the layer of the body is, and not what it shows" },
+          "material": { "type": "string", "description": "Paint where that layer of this material is, on this body alone", "minLength": 1, "maxLength": 60 },
+          "name": { "type": "string", "description": "What the new layer is called", "minLength": 1, "maxLength": 60 },
+          "color": { "type": "string", "description": "Of paint, such as #c7382c", "minLength": 1, "maxLength": 40 },
+          "roughness": { "type": "number", "minimum": 0, "maximum": 1 },
+          "metalness": { "type": "number", "minimum": 0, "maximum": 1 },
+          "height": { "type": "number", "description": "How many metres it stands out, or cuts in below 0" },
+          "glow": { "type": "string", "description": "A colour that it shines in", "minLength": 1, "maxLength": 40 },
+          "opacity": { "type": "number", "minimum": 0, "maximum": 1 },
+          "blend": { "type": "string", "description": "How it mixes with what is beneath, as guide textures has it", "minLength": 1, "maxLength": 20 },
+          "from": { "type": "array", "description": "Of clone: the place that is taken", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+          "turn": { "type": "number", "description": "Of clone: how far that is turned, in degrees", "minimum": -360, "maximum": 360 },
+          "length": { "type": "number", "description": "Of smudge: how far it is drawn along, in metres", "minimum": 0.00001 },
+          "width": { "type": "number", "description": "Of blur and sharpen: how wide, in metres", "minimum": 0.00001 },
+          "amount": { "type": "number", "description": "Of sharpen: how much", "minimum": 0, "maximum": 5 },
+          "only": {
+            "type": "array",
+            "description": "What it works on, and nothing else",
+            "items": { "enum": ["color", "roughness", "metalness", "height", "glow", "alpha"] },
+            "minItems": 1,
+            "maxItems": 6
+          },
+          "places": { "description": "Where places and lengths are told: scene when left out, or the body's own place", "enum": ["scene", "body"] },
+          "look": { "type": "boolean", "description": "false leaves out the picture of what came of it" }
+        },
+        "required": ["object", "strokes"]
+      }
+    },
+    "shelf": {
+      "title": "Use the shelf of smart materials",
+      "description": "Smart materials, smart masks, brush tips and stencils that any model can use: ready ones, those of the project, and the user's own for all projects (mine). Smart is that they fit any body, since their masks find its edges and hollows, and that they have a few named parameters, which the user turns with sliders. do list says what there is (kind or find narrows it down), look shows one, with other values by turn. save keeps one: make and tune it on a body first (texture, mask), then save a material by material, a group of layers or its mask by object or material and layer, or write it down as thing; parameters name what one can turn: { \"Wear\": { \"about\": \"how far the paint is gone\", \"sets\": { \"at\": \"Paint/mask/1/from\", \"low\": 0.8, \"high\": 0.1 } }, \"Paint\": { \"sets\": \"Paint/color\" } }. A target is the name of a layer and a field of it, or the number of a mask and its field; low and high are what 0 and 1 stand for. put gives a material to objects, or lays it over another one as a group. turn turns the parameters of a material or a group that a model has, free lets it go its own way. rename and remove are for those of the project and mine. When the user asks for a smart material or mask, it is done when it is saved here, with a line about it and two to five parameters. Read guide smart first.",
+      "handler": "page",
+      "changes": "document",
+      "timeout": 300,
+      "input": {
+        "type": "object",
+        "properties": {
+          "do": { "description": "list when left out", "enum": ["list", "look", "save", "put", "turn", "free", "rename", "remove"] },
+          "kind": { "description": "What it is", "enum": ["material", "mask", "tip", "stencil"] },
+          "name": { "type": "string", "description": "Which one of the shelf, or what a new one is called", "minLength": 1, "maxLength": 60 },
+          "find": { "type": "string", "description": "Of list: words to look for in names, tags and what is said of them", "minLength": 1, "maxLength": 100 },
+          "model": {
+            "type": "string",
+            "description": "The model, by its name. Left out: the one the user has open, or the one you worked on last",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "material": { "type": "string", "description": "A material of the scene: what is saved, laid over, turned or let go", "minLength": 1, "maxLength": 60 },
+          "object": { "type": "string", "description": "Or a body, for the layers of its paint", "minLength": 1, "maxLength": 200 },
+          "layer": { "type": ["integer", "string"], "description": "One layer or group of these: its number, a path such as \"3.1\", or its name" },
+          "objects": {
+            "type": "array",
+            "description": "Of put: what is made of it from now on",
+            "items": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "minItems": 1,
+            "maxItems": 200
+          },
+          "thing": { "type": ["object", "array"], "description": "Of save: the thing itself, when no model has it: the fields of a material, a mask or a list of them, a tip, a pattern", "items": { "type": "object" } },
+          "parameters": { "type": "object", "description": "Of save: what one can turn, by names: { \"Wear\": { \"about\", \"sets\": \"Layer/field\" or { \"at\", \"low\", \"high\" } or a list of these } }" },
+          "turn": { "type": "object", "description": "Values of parameters: a number from 0 to 1 where it has low and high, else what the field takes: { \"Wear\": 0.7, \"Paint\": \"#24405c\" }" },
+          "about": { "type": "string", "description": "A line that says what it is", "maxLength": 200 },
+          "tags": { "type": "array", "description": "Words to find it by", "items": { "type": "string", "maxLength": 30 }, "maxItems": 12 },
+          "to": { "type": "string", "description": "Of rename: its new name", "minLength": 1, "maxLength": 60 },
+          "place": { "description": "Of save: project, when left out, or mine, for all projects of the user", "enum": ["project", "mine"] },
+          "replace": { "type": "boolean", "description": "Of save: write over the one of that name" },
+          "look": { "type": "boolean", "description": "false leaves out the picture of what came of it" }
+        }
       }
     },
     "bake": {
@@ -1091,6 +1281,7 @@
           },
           "object": { "type": "string", "description": "The body, by its name: a shape, a join or a file", "minLength": 1, "maxLength": 200 },
           "what": { "description": "maps when left out", "enum": ["maps", "form"] },
+          "for": { "description": "Of maps: write them as this program takes them, with a .glb that goes with them, and leave the model as it is; export does so for many bodies at once", "enum": ["unity", "unreal", "godot", "gltf", "web"] },
           "from": {
             "type": "array",
             "description": "Of maps: the bodies whose looks it takes, by name, which stand where it stands",
