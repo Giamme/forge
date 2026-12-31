@@ -67,6 +67,16 @@ hollows are pictures on it. Look at the one, the other, or both, the edges of th
 sculpt later, and the pane says that the pictures are old; `Bake again` is one press. What you export has the light one
 alone. Your AI does all of it with one call, and knows how many triangles a crate, a sword or a hero may have.
 
+**Draw the edge flow of a light body.** What bends and speaks needs its edges in the right places. Pick the sculpt and press
+`Draw the edge flow…`: a mesh of four-cornered faces lies on it, the same on both sides, and a line over the view says what comes
+next. Drag along a brow or round the lips, press a neck for a ring, drag from the middle of an eye outward for rings
+about it: each time the mesh follows in a moment. Press a line to pick it, pull its dots, or `Delete` it. Say how many faces
+there are, and drag out the places where they are smaller. Under **Lay faces** you put down single faces, rows, bands and
+fields by hand, on what is there or on a bare sculpt (`Lay a light mesh by hand…`), and see each before you let go. Under
+**Points** they stay on the sculpt while you move, slide and even them out. The pane says how good it is, and shows the points
+that do not have four edges. `Light`, `High` and `Both` say what you see of the two. Your AI has the same with the tools `flow` and
+`mesh`, and what either of you writes the other can go on with.
+
 Each time you let go there is one change more in the file, which you and your AI can read, and one step to undo. The pane
 lists all that was done to a body, its forms and its layers: open a line to change any number, put it earlier or later, or
 take it away. `?` shows all the keys.
@@ -219,7 +229,7 @@ below:
 | `rig/` | Bones: a skeleton found in a body (`fit.js`), whose each point is (`weigh.js`), what bones do by themselves (`solve.js`, `swing.js`), and a body as it is bent (`bend.js`) |
 | `out/`, `in/` | `.glb`, `.stl` and pictures that move (`film.js`), the looks of a sculpt on its light version (`onto.js`, `lightened.js`); files and drawings of others, one that lies in several (`pack.js`, `mtl.js`, `sets.js`), what of them is read beside the page (`aside.js`), the parts of a file (`apart.js`) and its movements (`moves.js`) |
 | `ai/` | The 37 tools, what they say, and the pictures they take |
-| `view/` | The page. `studio.js` is what its parts share, `stage.js` the view, `painter.js` what draws it, `commands.js` everything a key or a menu does, `ways.js` the ways to work on one body by hand (`meshing.js`, `sculpting.js`, `painting.js`, with `held.js` and `live.js` for what is drawn under the hand, `flat.js` for the texture laid flat, `texturing.js` and `layer-tree.js` for its layers, `stock.js` and `shelf-pane.js` for the shelf, `handing.js` for textures that go to another program, `pairing.js` and `lightening.js` for sculpts and their light versions), `wall.js` the first page, `pieces.js` what shows in the app's own pages |
+| `view/` | The page. `studio.js` is what its parts share, `stage.js` the view, `painter.js` what draws it, `commands.js` everything a key or a menu does, `ways.js` the ways to work on one body by hand (`meshing.js`, `sculpting.js`, `painting.js`, with `held.js` and `live.js` for what is drawn under the hand, `flat.js` for the texture laid flat, `texturing.js` and `layer-tree.js` for its layers, `stock.js` and `shelf-pane.js` for the shelf, `handing.js` for textures that go to another program, `pairing.js` and `lightening.js` for sculpts and their light versions, `flow-start.js`, `flowing.js`, `laying.js` and `beneath.js` for a light mesh that is drawn over one), `wall.js` the first page, `pieces.js` what shows in the app's own pages |
 | `starter/` | The six starters, models as any other |
 | `vendor/` | three.js, Manifold, earcut and the decoder of Draco |
 

@@ -47,6 +47,14 @@ const IN_WAYS = {
     ['Alt drag', 'Turn the view'],
   ],
 }
+// And over a sculpt, where the light mesh is drawn or laid.
+const OVER = [
+  ['Drag', 'Draw the line, the rings or the faces that are in the hand; beside the sculpt, turn the view'],
+  ['Click', 'A ring round a limb, the corner of a face, or pick a line that is there'],
+  ['Alt drag', 'Turn the view where the sculpt fills it'],
+  ['Delete', 'Take the line away that is picked'],
+  ['Escape', 'Let go of what is begun or picked; once more leaves'],
+]
 const SHORT = { Delete: 'Del', Escape: 'Esc' }
 
 export function openHelp() {
@@ -55,7 +63,8 @@ export function openHelp() {
   dialog.setAttribute('aria-label', 'The keys')
   const row = (keys, title) => html`<div><dt>${caps(keys).map((key) => (key === 'to' ? key : html`<kbd>${SHORT[key] ?? key}</kbd>`))}</dt><dd>${title}</dd></div>`
   // A command that is in several ways to work is told in each.
-  const only = (way) => WAY_COMMANDS.filter((one) => one.keys && one.ways?.includes(way))
+  const only = (way) => WAY_COMMANDS.filter((one) => one.keys && one.ways?.includes(way) && !one.over)
+  const told = (all) => all.map((one) => row(one.keys, one.title))
   const list = (test) => COMMANDS.filter((one) => one.keys && test(one)).map((one) => row(one.shown ?? one.keys, one.title))
   render(
     html`<header><h2>The keys</h2><button type="button" class="fd-tool" aria-label="Close" @click=${() => dialog.close()}><fd-icon name="x" size="16"></fd-icon></button></header>
@@ -63,7 +72,8 @@ export function openHelp() {
         <section><h3>The pointer</h3><dl>${POINTER.map(([keys, title]) => row(keys, title))}</dl></section>
         <section><h3>Tools</h3><dl>${Object.values(TOOLS).map((tool) => row(tool.keys, tool.title))}${row('Shift A', 'Add')}</dl><h3>While something moves</h3><dl>${MOVING.map(([keys, title]) => row(keys, title))}</dl></section>
         <section><h3>What is picked</h3><dl>${list((one) => !one.view && !one.time && !one.goes)}${row('F2', 'Rename')}${row('Shift F10', 'All that can be done with it')}</dl></section>
-        ${Object.entries(IN_WAYS).map(([way, pointer]) => html`<section><h3>${WAYS[way].title}</h3><dl>${row(WAYS[way].keys, WAYS[way].about)}${pointer.map(([keys, title]) => row(keys, title))}${only(way).map((one) => row(one.keys, one.title))}</dl></section>`)}
+        ${Object.entries(IN_WAYS).map(([way, pointer]) => html`<section><h3>${WAYS[way].title}</h3><dl>${row(WAYS[way].keys, WAYS[way].about)}${pointer.map(([keys, title]) => row(keys, title))}${told(only(way))}</dl></section>`)}
+        <section><h3>A light mesh over its sculpt</h3><dl>${OVER.map(([keys, title]) => row(keys, title))}${told(WAY_COMMANDS.filter((one) => one.keys && one.over))}</dl></section>
         <section><h3>The view</h3><dl>${list((one) => one.view)}</dl><h3>Movement</h3><dl>${list((one) => one.time)}</dl></section>
       </div></div>`,
     dialog,

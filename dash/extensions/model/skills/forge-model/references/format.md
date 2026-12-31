@@ -180,7 +180,7 @@ The shapes and their own fields, all in metres. Every one also takes what guide 
 
 **mesh**: any form, from points and faces; the subdivide modifier makes a smooth one of a rough cage
 
-- `points` ([[x, y, z], …]; when left out [[-0.5,0,0.5],[0.5,0,0.5],[0.5,0,-0.5],[-0.5,0,-0.5],[0,0.8,0]]): its points, each [x, y, z]
+- `points` ([[x, y, z], …]; when left out [[-0.5,0,0.5],[0.5,0,0.5],[0.5,0,-0.5],[-0.5,0,-0.5],[0,0.8,0]]): its points, each [x, y, z]; [] together with faces [] is a mesh with nothing in it yet, for faces that lay puts down one by one
 - `faces` ([[0, 1, 2], …]; when left out [[3,2,1,0],[0,1,4],[1,2,4],[2,3,4],[3,0,4]]): its faces, each the numbers of three or more points, counter-clockwise seen from outside; the first point is 0
 - `smooth` (true or false; when left out false): shades it as one smooth surface
 - `flat` (true or false; when left out false): draws every face flat, for a low-poly look
@@ -738,7 +738,7 @@ How many faces, in triangles: a thing in the hand of a player 2000 to 10000, a f
 
 Look at the answer: points with three or five edges belong on flat and still places, and not on a joint, an eyelid or a lip. Where one lies badly draw a line through that place, or move a ring a little. Where the sculpt lies too far off, dense there, or a line along the form that it misses.
 
-By hand it goes with the tool mesh: lay puts a quad, a strip, a ring or a patch on the sculpt and joins it to what is there; move, slide and relax with "on": the sculpt have points stay on it. A mouth or an eye that is cut out: delete those faces of the light body, and lay others.
+By hand it goes with the tool mesh: lay puts a quad, a strip, a ring or a patch on the sculpt and joins it to what is there; move, slide and relax with "on": the sculpt have points stay on it. A mouth or an eye that is cut out: delete those faces of the light body, and lay others. To lay all of it, begin with { "shape": "mesh", "points": [], "faces": [] }. A person does the same in the page, with Draw the edge flow… and Lay faces, and it is the same text: what is there may be theirs, so add to it.
 
 After it: unwrap, and what the sculpt looks like baked onto it.
 

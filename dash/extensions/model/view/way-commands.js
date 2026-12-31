@@ -162,7 +162,7 @@ async function naming(s) {
   await hand(s).apply(`Name ${hand(s).called}: ${name}`, { kind: kind === 'faces' ? 'tag' : 'mark', select: hand(s).choice(), name }, { after: 'same' })
 }
 
-// ---- for a light mesh over a sculpt
+// ---- for a light mesh over a sculpt: `over` says of a command that it is for that alone
 
 const overSculpt = (s) => inMesh(s) && Boolean(hand(s).sculpt)
 const holds = (part, key, tool) => ({
@@ -217,19 +217,19 @@ export const WAY_COMMANDS = [
   { id: 'mask-invert', ways: ['sculpt'], title: 'Turn the mask round', icon: 'contrast', keys: 'Ctrl I', when: inWay('sculpt'), run: invert },
   { id: 'mask-soften', ways: ['sculpt'], title: 'Soften the mask', icon: 'droplet', when: isMasked, run: soften },
   { id: 'mask-clear', ways: ['sculpt'], title: 'Take the mask away', icon: 'eraser', keys: 'Alt M', when: isMasked, run: clear },
-  { id: 'flow-line', ways: ['mesh'], title: 'Draw a line that edges follow', icon: 'flow-line', keys: 'D', ...holds('flow', 'pen', 'line') },
-  { id: 'flow-ring', ways: ['mesh'], title: 'Ring round a limb', icon: 'flow-ring', keys: 'O', ...holds('flow', 'pen', 'ring') },
-  { id: 'flow-round', ways: ['mesh'], title: 'Rings about an eye or a mouth', icon: 'flow-round', keys: 'Shift O', ...holds('flow', 'pen', 'round') },
-  { id: 'flow-dense', ways: ['mesh'], title: 'Smaller faces in a place', icon: 'flow-dense', keys: 'J', ...holds('flow', 'pen', 'dense') },
-  { id: 'flow-pick', ways: ['mesh'], title: 'Pick a line', icon: 'mouse-pointer', keys: 'Shift D', ...holds('flow', 'pen', 'pick') },
-  { id: 'lay-quad', ways: ['mesh'], title: 'Lay a face by four corners, or pull an edge out', icon: 'lay-quad', keys: 'Q', ...holds('lay', 'lays', 'quad') },
-  { id: 'lay-strip', ways: ['mesh'], title: 'Lay a row of faces', icon: 'lay-strip', keys: 'T', ...holds('lay', 'lays', 'strip') },
-  { id: 'lay-ring', ways: ['mesh'], title: 'Lay a band round a limb', icon: 'lay-ring', keys: 'U', ...holds('lay', 'lays', 'ring') },
-  { id: 'lay-round', ways: ['mesh'], title: 'Lay a band about an eye or a mouth', icon: 'lay-round', keys: 'Shift U', ...holds('lay', 'lays', 'round') },
-  { id: 'lay-patch', ways: ['mesh'], title: 'Fill a field between four corners', icon: 'lay-patch', keys: 'Shift Q', ...holds('lay', 'lays', 'patch') },
-  { id: 'corner-back', ways: ['mesh'], title: 'Take the last corner back', keys: 'Backspace', when: (s) => inMesh(s) && Boolean(hand(s).pen?.corners?.length), run: (s) => hand(s).pen.back() },
-  { id: 'both-sides', ways: ['mesh'], title: 'The same on the other side', icon: 'mirrored', keys: 'Alt X', check: (s) => hand(s).axes.length > 0, when: overSculpt, run: bothToo },
-  { id: 'stays', ways: ['mesh'], title: 'Points stay on the sculpt', icon: 'magnet', keys: 'Shift M', check: (s) => own(s).stays, when: (s) => overSculpt(s) && mesh(s), run: (s) => s.ways.change({ stays: !own(s).stays }) },
+  { id: 'flow-line', ways: ['mesh'], over: true, title: 'Draw a line that edges follow', icon: 'flow-line', keys: 'D', ...holds('flow', 'pen', 'line') },
+  { id: 'flow-ring', ways: ['mesh'], over: true, title: 'Ring round a limb', icon: 'flow-ring', keys: 'O', ...holds('flow', 'pen', 'ring') },
+  { id: 'flow-round', ways: ['mesh'], over: true, title: 'Rings about an eye or a mouth', icon: 'flow-round', keys: 'Shift O', ...holds('flow', 'pen', 'round') },
+  { id: 'flow-dense', ways: ['mesh'], over: true, title: 'Smaller faces in a place', icon: 'flow-dense', keys: 'J', ...holds('flow', 'pen', 'dense') },
+  { id: 'flow-pick', ways: ['mesh'], over: true, title: 'Pick a line', icon: 'mouse-pointer', keys: 'Shift D', ...holds('flow', 'pen', 'pick') },
+  { id: 'lay-quad', ways: ['mesh'], over: true, title: 'Lay a face by four corners, or pull an edge out', icon: 'lay-quad', keys: 'Q', ...holds('lay', 'lays', 'quad') },
+  { id: 'lay-strip', ways: ['mesh'], over: true, title: 'Lay a row of faces', icon: 'lay-strip', keys: 'T', ...holds('lay', 'lays', 'strip') },
+  { id: 'lay-ring', ways: ['mesh'], over: true, title: 'Lay a band round a limb', icon: 'lay-ring', keys: 'U', ...holds('lay', 'lays', 'ring') },
+  { id: 'lay-round', ways: ['mesh'], over: true, title: 'Lay a band about an eye or a mouth', icon: 'lay-round', keys: 'Shift U', ...holds('lay', 'lays', 'round') },
+  { id: 'lay-patch', ways: ['mesh'], over: true, title: 'Fill a field between four corners', icon: 'lay-patch', keys: 'Shift Q', ...holds('lay', 'lays', 'patch') },
+  { id: 'corner-back', ways: ['mesh'], over: true, title: 'Take the last corner back', keys: 'Backspace', when: (s) => inMesh(s) && Boolean(hand(s).pen?.corners?.length), run: (s) => hand(s).pen.back() },
+  { id: 'both-sides', ways: ['mesh'], over: true, title: 'The same on the other side', icon: 'mirrored', keys: 'Alt X', check: (s) => hand(s).axes.length > 0, when: overSculpt, run: bothToo },
+  { id: 'stays', ways: ['mesh'], over: true, title: 'Points stay on the sculpt', icon: 'magnet', keys: 'Shift M', check: (s) => own(s).stays, when: (s) => overSculpt(s) && mesh(s), run: (s) => s.ways.change({ stays: !own(s).stays }) },
   { id: 'odd', ways: ['mesh'], title: 'Mark points without four edges', icon: 'op-odd', keys: 'Alt O', check: (s) => own(s).odd, when: inMesh, run: (s) => (s.ways.change({ odd: !own(s).odd }), hand(s).again()) },
   { id: 'points', ways: ['mesh'], title: 'Points', icon: 'op-points', keys: 'Alt 1', check: (s) => mesh(s) && own(s).kind === 'points', when: inMesh, run: as('points') },
   { id: 'edges', ways: ['mesh'], title: 'Edges', icon: 'op-edges', keys: 'Alt 2', check: (s) => mesh(s) && own(s).kind === 'edges', when: inMesh, run: as('edges') },
