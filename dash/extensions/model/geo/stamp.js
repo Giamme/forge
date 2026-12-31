@@ -4,6 +4,7 @@
 //
 // Nobody has to think of the mesh: where the picture has much in it, the surface gets as fine as it needs, and elsewhere it stays
 // as it is. A stroke does not pile up: where two prints lie over one another the one that goes further counts.
+import { mixed } from './pattern.js'
 import { fade } from './select.js'
 import { unrolled } from './unroll.js'
 import { RAD, cross, dot, tangent, unit } from './vec.js'
@@ -69,9 +70,7 @@ export class Stamp {
 
   // by is a number from 0 to 1 that belongs to a print: another one for each k.
   by(k) {
-    let h = Math.imul(this.count + 1, 374761393) ^ Math.imul(k + 1, 668265263) ^ Math.imul(this.live.p.seed + 1, 1103515245)
-    h = Math.imul(h ^ (h >>> 13), 1274126177)
-    return ((h ^ (h >>> 16)) >>> 0) / 4294967296
+    return (mixed(this.count, k, 0, this.live.p.seed) >>> 0) / 4294967296
   }
 
   // print is the next one.

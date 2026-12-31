@@ -297,7 +297,16 @@ describe('a stroke that keeps what is fine', () => {
     for (const [brush, most] of [['smooth', 0.4], ['flatten', 0.7], ['pinch', 0.5], ['grab', 0.9]]) expect(middleOf(kept({ brush, ...FORMS[brush] })), brush).toBeLessThan(most)
   })
 
-  it('is the same from any mesh, and says what it cannot do', () => {
+  it('is told by what smooth leaves with form: the ball, as large as it was, with none of its pores', () => {
+    const form = done(of, 'smooth', { size: 0.08, form: true })
+    expect(form.faces).toEqual(of.faces)
+    expect(Math.abs(middleOf(depth(form, pores).map((n, i) => (n - flat[i]) / (was[i] - flat[i]))))).toBeLessThan(0.12)
+    const far = placesOf(form).map((p) => Math.hypot(...p))
+    expect(Math.min(...far)).toBeGreaterThan(0.493)
+    expect(Math.max(...far)).toBeLessThan(0.503)
+  })
+
+  it('leaves the mesh to other strokes, and says what it cannot do', () => {
     const say = (more) => () => stroked(ball(0.05), { brush: 'draw', at: [0, 0, 0.5], radius: 0.2, ...more })
     expect(say({ keep: 0.1, detail: 0.02 })).toThrow('leaves the mesh as it is')
     expect(say({ keep: 0.4 })).toThrow('nothing would be left to shape: say less than')

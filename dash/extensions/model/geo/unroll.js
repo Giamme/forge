@@ -10,6 +10,7 @@
 //   gives { spots, looks, look, right, up }: two numbers for each of the list, NaN for one that was not reached, where the large
 //   form looks at each, and how the table lies in space
 import { largeOf } from './large.js'
+import { Heap } from './charts.js'
 import { cross, tangent } from './vec.js'
 
 export function unrolled(state, { place, corners, list, size, up, flip = false }) {
@@ -52,7 +53,7 @@ function laid(state, { place, corners, list, up, flip, at, looks, slot }) {
     const long = Math.hypot(u, v)
     if (!(long < far[l])) return
     far[l] = long
-    heap.push(long, l)
+    heap.put(long, l)
   }
   for (const l of seeds.length ? seeds : [0]) {
     step(look, 0, east, 0, looks, l * 3, [at[l * 3] - middle[0], at[l * 3 + 1] - middle[1], at[l * 3 + 2] - middle[2]], flip, turn)
@@ -63,7 +64,7 @@ function laid(state, { place, corners, list, up, flip, at, looks, slot }) {
   }
   for (const l of seeds.length ? seeds : [0]) around(l)
   while (heap.size) {
-    const l = heap.pop()
+    const l = heap.take()
     if (done[l]) continue
     settle(l)
     around(l)
@@ -159,56 +160,4 @@ function carried(p, q, r, ax, ay, az, bx, by, bz, out) {
   out[0] = p + cx + (y * cz - z * cy) * much
   out[1] = q + cy + (z * cx - x * cz) * much
   out[2] = r + cz + (x * cy - y * cx) * much
-}
-
-// Heap gives numbers back by how far they are, the nearest first; of two that are as far the lower one.
-class Heap {
-  constructor() {
-    this.fars = []
-    this.items = []
-  }
-
-  get size() {
-    return this.items.length
-  }
-
-  isLess(i, j) {
-    return this.fars[i] < this.fars[j] || (this.fars[i] === this.fars[j] && this.items[i] < this.items[j])
-  }
-
-  swap(i, j) {
-    ;[this.fars[i], this.fars[j]] = [this.fars[j], this.fars[i]]
-    ;[this.items[i], this.items[j]] = [this.items[j], this.items[i]]
-  }
-
-  push(far, item) {
-    let i = this.items.push(item) - 1
-    this.fars.push(far)
-    while (i > 0) {
-      const up = (i - 1) >> 1
-      if (!this.isLess(i, up)) break
-      this.swap(i, up)
-      i = up
-    }
-  }
-
-  pop() {
-    const { items, fars } = this
-    const out = items[0]
-    const [item, far] = [items.pop(), fars.pop()]
-    if (items.length) {
-      items[0] = item
-      fars[0] = far
-      for (let i = 0; ; ) {
-        const [l, r] = [i * 2 + 1, i * 2 + 2]
-        let least = i
-        if (l < items.length && this.isLess(l, least)) least = l
-        if (r < items.length && this.isLess(r, least)) least = r
-        if (least === i) break
-        this.swap(i, least)
-        i = least
-      }
-    }
-    return out
-  }
 }

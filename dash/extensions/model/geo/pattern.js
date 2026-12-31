@@ -8,7 +8,8 @@ const ease = (t) => t * t * t * (t * (t * 6 - 15) + 10)
 const mix = (a, b, t) => a + (b - a) * t
 const WAYS = [[1, 1, 0], [-1, 1, 0], [1, -1, 0], [-1, -1, 0], [1, 0, 1], [-1, 0, 1], [1, 0, -1], [-1, 0, -1], [0, 1, 1], [0, -1, 1], [0, 1, -1], [0, -1, -1]] // prettier-ignore
 
-const mixed = (x, y, z, seed) => {
+// mixed is a whole number that belongs to three others: the same each time for one seed.
+export const mixed = (x, y, z, seed) => {
   let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 2147483647 - 1274126177) ^ Math.imul(seed + 1, 1103515245)
   h = Math.imul(h ^ (h >>> 13), 1274126177)
   return h ^ (h >>> 16)

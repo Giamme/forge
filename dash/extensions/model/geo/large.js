@@ -102,8 +102,23 @@ function warmed(level, size) {
 }
 
 // coarser puts points that lie together in one: null where that is not worth it any more.
-function coarser({ count, at, mass, start, near, weight, edge }, size) {
+function coarser(level, size) {
+  const { count, at, mass, edge } = level
   if (count < FEW || edge > size * (mass ? WIDE : FIRST)) return null
+  const { owner, many } = together(level, size)
+  if (many > count * 0.75) return null
+  const next = { count: many, at: new Float64Array(many * 3), mass: new Float64Array(many), owner }
+  for (let i = 0; i < count; i++) {
+    const [o, m] = [owner[i], mass ? mass[i] : 1]
+    next.mass[o] += m
+    for (let k = 0; k < 3; k++) next.at[o * 3 + k] += at[i * 3 + k] * m
+  }
+  for (let o = 0; o < many; o++) for (let k = 0; k < 3; k++) next.at[o * 3 + k] /= next.mass[o]
+  return warmed(Object.assign(next, linked(level, owner, many)), size)
+}
+
+// together says which points become one: owner is the number of that for each of them, and many how many there are then.
+function together({ count, at, start, near, edge }, size) {
   const owner = new Int32Array(count).fill(-1)
   const most = Math.max(size * WIDE, edge) ** 2 * 1.4 // points that are further apart stay apart
   const isNear = (i, j) => (at[i * 3] - at[j * 3]) ** 2 + (at[i * 3 + 1] - at[j * 3 + 1]) ** 2 + (at[i * 3 + 2] - at[j * 3 + 2]) ** 2 < most
@@ -131,23 +146,17 @@ function coarser({ count, at, mass, start, near, weight, edge }, size) {
     }
     owner[i] = best >= 0 ? first[best] : many++
   }
-  if (many > count * 0.75) return null
-  const next = { count: many, at: new Float64Array(many * 3), mass: new Float64Array(many), owner }
-  for (let i = 0; i < count; i++) {
-    const [o, m] = [owner[i], mass ? mass[i] : 1]
-    next.mass[o] += m
-    for (let k = 0; k < 3; k++) next.at[o * 3 + k] += at[i * 3 + k] * m
-  }
-  for (let o = 0; o < many; o++) for (let k = 0; k < 3; k++) next.at[o * 3 + k] /= next.mass[o]
-  // Two of them lie beside one another where points of theirs do, as strongly as there are such.
+  return { owner, many }
+}
+
+// linked says which of them lie beside one another: those that have points which do, as strongly as there are such.
+function linked({ count, start, near, weight }, owner, many) {
+  const next = { start: new Int32Array(many + 1), near: new Int32Array(near.length), weight: new Float64Array(near.length) }
   const [from, order] = [new Int32Array(many + 1), new Int32Array(count)]
   for (let i = 0; i < count; i++) from[owner[i] + 1]++
   for (let o = 0; o < many; o++) from[o + 1] += from[o]
   const to = from.slice()
   for (let i = 0; i < count; i++) order[to[owner[i]]++] = i
-  next.start = new Int32Array(many + 1)
-  next.near = new Int32Array(near.length)
-  next.weight = new Float64Array(near.length)
   const seen = new Int32Array(many).fill(-1)
   let used = 0
   for (let o = 0; o < many; o++) {
@@ -166,7 +175,7 @@ function coarser({ count, at, mass, start, near, weight, edge }, size) {
     }
     next.start[o + 1] = used
   }
-  return warmed(next, size)
+  return next
 }
 
 // cooled gives where the points of a level lie when what they are at has cooled for a while. Chebyshev's way: each round goes

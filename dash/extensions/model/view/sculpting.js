@@ -65,15 +65,20 @@ export function saidBy(own, brush, radius, { less = false, masked = false, keep 
   if (own.mirror.length) out.mirror = [...own.mirror]
   if (keep && KEEPERS.includes(out.brush)) out.keep = keep
   else if (own.detail !== null && brush !== 'smooth') out.detail = own.detail
-  if (brush === 'pattern') Object.assign(out, own.tile ? { file: own.tile, ...(own.turned ? { turn: own.turned } : {}) } : own.pattern === 'pores' ? {} : { pattern: own.pattern }, own.grain ? { size: own.grain } : {})
-  if (brush === 'stamp') {
-    const { file, turned, spacing, scatter, vary, follow, round } = own
-    Object.assign(out, { file }, turned ? { turn: turned } : {}, round ? { falloff: 'flat' } : {})
-    if (own.along) Object.assign(out, spacing === null ? {} : { spacing }, scatter ? { scatter } : {}, vary ? { vary } : {}, follow ? {} : { follow })
-  }
-  if (out.file && own.ground !== null) out.ground = own.ground
+  Object.assign(out, brush === 'pattern' ? laidOf(own) : brush === 'stamp' ? printOf(own) : {})
   if (masked) out.mask = { not: { mark: MASK } }
   return out
+}
+
+// laidOf is what a pattern is of, and printOf what a stamp prints and how, of what is set.
+function laidOf({ pattern, tile, turned, ground, grain }) {
+  const what = tile ? { file: tile, ...(turned ? { turn: turned } : {}), ...(ground === null ? {} : { ground }) } : pattern === 'pores' ? {} : { pattern }
+  return grain ? { ...what, size: grain } : what
+}
+
+function printOf({ file, turned, ground, round, along, spacing, scatter, vary, follow }) {
+  const one = { file, ...(turned ? { turn: turned } : {}), ...(round ? { falloff: 'flat' } : {}), ...(ground === null ? {} : { ground }) }
+  return along ? { ...one, ...(spacing === null ? {} : { spacing }), ...(scatter ? { scatter } : {}), ...(vary ? { vary } : {}), ...(follow ? {} : { follow }) } : one
 }
 
 export class Sculpting {

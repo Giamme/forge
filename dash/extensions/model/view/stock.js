@@ -200,10 +200,7 @@ export class Stock {
       return { title: `the mask of ${works.called}`, name: whole?.name ?? `${works.called} mask`, thing: whole ? strip(whole) : mask, less: Boolean(byHand) || mask.length < own.length }
     }
     if (kind === 'tips' || kind === 'stencils') {
-      if (studio.ways.way === 'sculpt') {
-        const { [kind === 'tips' ? 'file' : 'tile']: file } = studio.ways.set.sculpt
-        return file ? { title: 'the picture of the brush', name: stemOf(file), thing: kind === 'tips' ? { file } : { kind: 'picture', file }, less: false } : null
-      }
+      if (studio.ways.way === 'sculpt') return this.pressed(kind)
       const { tip, stencil } = studio.ways.set.paint
       const { from, ...thing } = (kind === 'tips' ? tip : stencil) ?? {}
       return Object.keys(thing).length ? { title: `the ${kind === 'tips' ? 'tip' : 'stencil'} of the brush`, name: from ?? '', thing, less: false } : null
@@ -219,6 +216,12 @@ export class Stock {
     // What lies on this body above its material belongs to how it looks. Its material row alone gives the material alone.
     const all = works.one && works.one.look !== null ? look?.layers : [...(look?.layers ?? []), ...(own?.layers ?? [])]
     return this.asMaterial(material ?? held.name, look ?? {}, all ?? [])
+  }
+
+  // pressed is the picture that a brush that sculpts presses in, as a tip or a stencil.
+  pressed(kind) {
+    const { [kind === 'tips' ? 'file' : 'tile']: file } = this.studio.ways.set.sculpt
+    return file ? { title: 'the picture of the brush', name: stemOf(file), thing: kind === 'tips' ? { file } : { kind: 'picture', file }, less: false } : null
   }
 
   asMaterial(name, look, layers = look.layers ?? [], said = '') {
