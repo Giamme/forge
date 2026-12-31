@@ -16,7 +16,7 @@ import { noise } from './pattern.js'
 import { AFRESH, AROUND, FRESH, NEW, pointsOf, wayOf } from './select.js'
 import { brokenIn, tidied } from './tidy.js'
 import { heard } from './told.js'
-import { RAD, boxOf, boxSize, unit } from './vec.js'
+import { RAD, boxOf, boxSize, distance, unit } from './vec.js'
 
 export { noise }
 
@@ -125,8 +125,13 @@ export function step(of, change, context = {}) {
   }
   if (out.faces.length > LARGEST) throw new Error(`${change.kind} makes ${out.faces.length} faces of it, more than the ${LARGEST} it may have`)
   if (!out.tags?.some((tags) => tags?.includes(FRESH) || tags?.includes(AFRESH))) return out
+  const known = new Map() // many faces share a list, and still do afterwards
   const now = (tags) => {
     if (!tags) return tags
+    if (!known.has(tags)) known.set(tags, after(tags))
+    return known.get(tags)
+  }
+  const after = (tags) => {
     const rest = tags.filter((one) => ![NEW, FRESH, AROUND, AFRESH].includes(one))
     if (tags.includes(FRESH)) rest.push(NEW)
     if (tags.includes(AFRESH)) rest.push(AROUND)
@@ -160,10 +165,12 @@ function spanOf(of, axis, { from, until }) {
   return { low: low + (high - low) * from, high: low + (high - low) * until }
 }
 
-// sliced cuts a body where it has to bend, and at both ends of that. A form only moves points: it bends where it can.
+// sliced cuts a body where it has to bend, and at both ends of that. A form only moves points: it bends where it can, and so
+// does a body that has as many faces as it may, when those are small enough to bend.
 function sliced(of, axis, { low, high }, { from, until }, count, form) {
   if (form) return of
-  return slice(of, axis, [...(from > 0 ? [low] : []), ...steps(low, high, count), ...(until < 1 ? [high] : [])])
+  const out = slice(of, axis, [...(from > 0 ? [low] : []), ...steps(low, high, count), ...(until < 1 ? [high] : [])])
+  return out.faces.length > LARGEST && isFine(of, (high - low) / count) ? of : out
 }
 
 const part = (n) => Math.min(1, Math.max(0, n))
@@ -229,10 +236,20 @@ function soften(of, { times }) {
   return { ...out, crease: of.crease === 0 ? 0 : 180 }
 }
 
+// isFine says whether no edge of a body is longer than that.
+const isFine = ({ points, faces }, most) => faces.every((face) => face.every((a, i) => distance(pointOf(points, a), pointOf(points, face[(i + 1) % face.length])) <= most))
+
+// refined is a body with no edge longer than that, of triangles: only one of so many faces that it cannot be of triangles
+// stays as it is, where it is fine enough.
+function refined(of, most) {
+  const many = of.faces.reduce((sum, face) => sum + face.length - 2, 0)
+  return many > LARGEST && isFine(of, most) ? of : refine(of, most)
+}
+
 function roughen(of, { amount, size, seed, select: chosen }, { form = false } = {}) {
   const box = boxOf(of.points)
   const large = Math.max(...box.max.map((n, k) => n - box.min[k]))
-  const fine = form ? of : refine(of, Math.max(size / 4, large / 60))
+  const fine = form ? of : refined(of, Math.max(size / 4, large / 60))
   const much = chosen && pointsOf(fine, chosen)
   if (much && !much.some((n) => n > 0)) throw new Error(`select finds none of its ${much.length} points`)
   const count = fine.points.length / 3

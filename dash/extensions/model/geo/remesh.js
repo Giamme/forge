@@ -1,6 +1,7 @@
 // remesh.js: another mesh of the same form: an even one, nearly all of quads, out of the volume that a body fills.
 import { CREASE, areaVector, cut, finish, pointOf, some } from './body.js'
 import { topOf } from './groups.js'
+import { LARGEST } from './limits.js'
 import { Places } from './links.js'
 import { netOf } from './net.js'
 import { say } from './told.js'
@@ -68,10 +69,17 @@ export function remeshed(body, { edge = null, faces = null, sharp = true, wall =
   let step = faces ? Math.sqrt(through / 2 / faces) : edge * Math.sqrt(through / area)
   let volume = new Volume(points, index, step)
   // Sides that lie in others count for nothing: with those the first guess has too few.
-  const many = faces ? facesIn(volume) : 0
+  let many = faces ? facesIn(volume) : 0
   if (many && Math.abs(many / faces - 1) > 0.03) {
     step *= Math.sqrt(many / faces)
     volume = new Volume(points, index, step)
+    many = facesIn(volume)
+  }
+  // As many as a body may have is what somebody asks for who wants the most: then a few too many would be none at all.
+  for (let tries = 0; faces && faces <= LARGEST && many > LARGEST && tries < 4; tries++) {
+    step *= Math.sqrt(many / (LARGEST * 0.995))
+    volume = new Volume(points, index, step)
+    many = facesIn(volume)
   }
   let skin = skinned(volume, edges)
   // A shell has no room for a mesh that is as wide as its wall: its two sides run into one another, and its rim comes out torn.
