@@ -251,7 +251,7 @@
           "world": { "type": "object", "description": "Light, ground and background: see guide world" },
           "from": {
             "type": "string",
-            "description": "Begins as a starter (lamp, robot, rocket, cup, island), as another model, or as the parts of a .glb, .gltf or .obj of the project, with its movements",
+            "description": "Begins as a starter (lamp, robot, rocket, cup, island, crate), as another model, or as the parts of a .glb, .gltf or .obj of the project, with its movements",
             "minLength": 1,
             "maxLength": 300
           },

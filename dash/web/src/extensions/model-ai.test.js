@@ -77,7 +77,7 @@ describe('the tools', () => {
 describe('an AI finds its way', () => {
   it('to the project’s models and its other 3D files', async () => {
     const empty = desk({})
-    expect(await empty.call('models')).toBe('This project has no models yet. create makes one, in models/.\nA new one can begin as lamp, robot, rocket, cup, island, or empty.')
+    expect(await empty.call('models')).toBe('This project has no models yet. create makes one, in models/.\nA new one can begin as lamp, robot, rocket, cup, island, crate, or empty.')
     await expect(empty.call('read')).rejects.toThrow('The project has no models yet: create makes one.')
     const { call, has } = desk({ ...ONE, 'models/desk-lamp/desk-lamp.glb': new Uint8Array(3000), 'models/odd/scene.json': '{', 'assets/chair.obj': 'v 0 0 0\n' })
     await has({ open: 'models/desk-lamp' })
