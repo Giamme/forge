@@ -598,6 +598,7 @@
       }
     }
   },
+  "skills": ["skills/forge-architecture"],
   "agents": {
     "architect": {
       "title": "Architect",

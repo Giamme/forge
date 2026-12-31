@@ -2,11 +2,16 @@
 // alike, and where each of them and each of its copies stands.
 import { SHAPES, shaped } from './shapes.js'
 import { CHANGES, changed } from './change.js'
-import { closed, edges, finish, weld } from './body.js'
+import { closed, edges, finish, unpack, weld } from './body.js'
+import { Maker, isHeavy, shiftOf } from './make.js'
 import { linear } from '../doc/looks.js'
-import { FILE, JOIN, REPEAT, SIDES, kindOf } from '../doc/scene.js'
+import { FILE, JOIN, REPEAT, find, kindOf } from '../doc/scene.js'
 import { filled } from '../doc/fields.js'
-import { NOTHING, SAME, add, boxAfter, boxCentre, boxJoin, boxOf, boxSize, isNothing, lookAt, matrixOf, moved, mul, product, times, turnOf, inverse } from './vec.js'
+import { Bends, pointsAs } from '../rig/bend.js'
+import { brought, fleshIn } from '../rig/bring.js'
+import { skinOf } from '../rig/rest.js'
+import { solved } from '../rig/solve.js'
+import { NOTHING, SAME, add, boxAfter, boxCentre, boxJoin, boxOf, boxSize, isNothing, lookAt, matrixOf, moved, mul, product, turnOf, inverse } from './vec.js'
 
 // ---- where things stand --------------------------------------------------------------------------------------
 
@@ -48,15 +53,23 @@ const MORE = 1.25 // times as many before it looks again what can go
 
 export const shapeKey = (object) => JSON.stringify([object.shape, filled(SHAPES[object.shape].fields, object), object.modifiers ?? 0, object.origin ?? 0])
 
-const bytesOf = ({ mesh }) => ['positions', 'normals', 'uvs', 'colours', 'index'].reduce((sum, key) => sum + (mesh[key]?.byteLength ?? 0), 0)
+const sum = (list) => list.reduce((all, one) => all + (one?.byteLength ?? 0), 0)
+const bytesOf = ({ mesh, packed, forms, skin }) => sum(skin ? [skin, ...(skin.more ?? [])].flatMap((one) => [one.joints, one.weights]) : []) + sum(['positions', 'normals', 'uvs', 'colours', 'index', 'from', 'faces'].map((key) => mesh[key])) + sum(packed ? [packed.points, packed.corners, packed.uvs] : []) + sum(Object.values(forms ?? {}).flatMap((one) => [one.positions, one.normals]))
+
+// said are the changes of an object, each with all its fields.
+export const saidOf = (changes = []) => changes.map((one) => ({ kind: one.kind, ...filled(CHANGES[one.kind].fields, one) }))
+
+// isWorked says whether something is done to a body that make.js does.
+const isWorked = (object) => (object.shape && object.shape !== 'file' ? isHeavy(object) : Boolean(object.modifiers || object.forms || object.skin))
 
 const NONE = { mesh: { positions: new Float32Array(), normals: new Float32Array(), uvs: new Float32Array(), index: new Uint32Array(), runs: [] }, box: NOTHING, open: false }
 
-// Builder makes the meshes of a scene. Shapes are made at once; joins by `join(tree, scene)`, a promise of a mesh, and files
-// by `load(path, part)`, a promise of a mesh with its materials. Until those are there an object has the mesh it had before,
-// or none; changed() is called when one arrives.
+// Builder makes the meshes of a scene. Shapes are made at once; joins by `join(tree, scene)`, a promise of a mesh, files
+// by `load(path, part)`, a promise of a mesh with its materials, and what takes long by `make(name, order)`, a promise of
+// what make.js says. Until those are there an object has the mesh it had before, or none; changed() is called when one
+// arrives.
 export class Builder {
-  constructor({ join, load, changed = () => {} } = {}) {
+  constructor({ join, load, make, changed = () => {} } = {}) {
     this.known = new Map() // key -> what was made; that which was asked for last is at the end
     this.last = new Map() // an object's name -> what it had last, which shows while the next is made
     this.wanted = new Map() // the same -> the key of the next
@@ -66,6 +79,7 @@ export class Builder {
     this.most = { many: KEPT, bytes: ROOM }
     this.join = join
     this.load = load
+    this.make = make ?? ((_, order) => (this.maker ??= new Maker()).make(order))
     this.changed = changed
   }
 
@@ -95,13 +109,77 @@ export class Builder {
   }
 
   // of is what an object is made of: { mesh, box, open, error, note, key, waiting }; error says why it has no body, note what
-  // of a file is left out. A group, a light and a camera have none.
-  of(object, scene) {
+  // of a file is left out. What make.js made has more to it: { packed, forms, skin }. A group, a bone, a light and a camera
+  // have none.
+  of(object, scene, slot = object.name) {
     const kind = kindOf(object)
+    if (['shape', 'join', 'file'].includes(kind) && isWorked(object)) return this.worked(object, scene, slot)
     if (kind === 'shape') return this.shape(object)
-    if (kind === 'join') return this.later(object, () => treeOf(object, this, scene), (tree) => this.join(tree, scene))
-    if (kind === 'file') return this.later(object, () => ({ file: object.file, part: object.part ?? null, alone: !!object.alone, size: object.size ?? 0, origin: object.origin ?? 0 }), () => this.file(object))
+    if (kind === 'join') return this.later(object, () => treeOf(object, this, scene), async ({ looks, ...tree }) => ({ ...(await this.join(tree, scene)), ...(looks ? { looks } : {}) }), slot)
+    if (kind === 'file') return this.later(object, () => ({ file: object.file, part: object.part ?? null, alone: !!object.alone, size: object.size ?? 0, origin: object.origin ?? 0, flesh: object.flesh }), () => this.file(object), slot)
     return null
+  }
+
+  // worked is an object to whose body more is done than a page has the time for, or whose body is no shape. First comes
+  // what it is without that, then an order for all of it.
+  worked(object, scene, slot) {
+    const { modifiers, forms, skin: _, origin, ...plainly } = object
+    const wait = () => ({ ...(this.last.get(slot) ?? NONE), waiting: true })
+    let base
+    let more = {}
+    let open = false
+    if (kindOf(object) === 'shape') {
+      const fields = filled(SHAPES[object.shape].fields, object)
+      base = { key: JSON.stringify([object.shape, fields]), shape: object.shape, fields }
+    } else {
+      const made = this.of({ ...plainly, flesh: fleshIn(object) }, scene, `${slot}\n`)
+      if (made.waiting) return wait()
+      if (made.error) return this.keep(slot, made.key, made)
+      base = { key: made.key, mesh: sent(made.mesh), flesh: made.flesh }
+      more = { looks: made.looks, parts: made.parts, note: made.note }
+      open = made.open
+    }
+    const changes = saidOf(modifiers)
+    const others = {}
+    const place = find(scene, object.name)
+    let skin
+    try {
+      skin = skinOf(object, scene)
+      const own = place ? inverse(product(placeOf(place.path), localOf(object))) : SAME
+      for (const name of namedIn([changes, ...Object.values(forms ?? {}).map((one) => saidOf(one.modifiers))].flat())) {
+        const found = find(scene, name)
+        if (!found) throw new Error(`${object.name}: there is no object called ${name}`)
+        if (name === object.name || found.path.some((one) => one.name === object.name) || this.making?.has(name)) throw new Error(`${object.name}: ${name} is made of it, so it cannot be made by ${name}`)
+        this.making = new Set([...(this.making ?? []), object.name])
+        try {
+          const parts = placed({ ...scene, objects: [found.object] }, this, null, () => true, scene).filter(({ made }) => made)
+          if (parts.some(({ made }) => made.waiting)) return wait()
+          const wrong = parts.find(({ made }) => made.error)
+          if (wrong) throw new Error(wrong.made.error)
+          const at = product(own ?? SAME, placeOf(found.path))
+          others[name] = parts.map(({ made, matrix, material }) => ({ key: `${made.key}|${material ?? ''}`, mesh: sent(made.mesh), matrix: product(at, matrix), material }))
+        } finally {
+          this.making.delete(object.name)
+        }
+      }
+    } catch (error) {
+      return { ...NONE, key: `wrong ${object.name}`, error: error.message }
+    }
+    // What only has what its file has for it stays as it came, corner for corner.
+    if (base.flesh && !changes.length && (!skin || skin.from) && Object.values(forms ?? {}).every((one) => one.from && !one.modifiers?.length)) {
+      const key = JSON.stringify([base.key, origin ?? 0, skin?.bones ?? 0, forms ? Object.entries(forms).map(([name, { from }]) => [name, from]) : 0])
+      const known = this.known.get(key)
+      if (known) return this.keep(slot, key, known)
+      try {
+        const own = settled(base.mesh, origin)
+        return this.keep(slot, key, { ...own, ...brought(base.flesh, { bones: skin?.bones, forms }, own.shift), ...more, open, key })
+      } catch (error) {
+        return this.keep(slot, key, { ...NONE, key, error: `${object.name}: ${error.message}` })
+      }
+    }
+    const order = { ...base, brought: base.flesh && Object.fromEntries(Object.entries(forms ?? {}).filter(([, one]) => one.from).map(([name, { from }]) => [name, from])), origin, changes, others, skin, forms: forms && Object.fromEntries(Object.entries(forms).map(([name, one]) => [name, saidOf(one.modifiers)])) }
+    const key = JSON.stringify([base.key, origin ?? 0, changes, order.forms ?? 0, order.brought ?? 0, skin, Object.entries(others).map(([name, parts]) => [name, parts.map((one) => [one.key, one.matrix.map((n) => Math.round(n * 1e6) / 1e6)])])])
+    return this.later(object, () => ({ key }), async () => ({ ...(await this.make(object.name, order)), ...more }), slot)
   }
 
   shape(object) {
@@ -117,45 +195,48 @@ export class Builder {
     }
   }
 
-  later(object, describe, work) {
+  // later has something made that takes a while, or has it at hand. slot is what it is kept under: the object's name.
+  later(object, describe, work, slot = object.name) {
     let what
     try {
       what = describe()
     } catch (error) {
+      if (error === WAITS) return { ...(this.last.get(slot) ?? NONE), waiting: true }
       return { ...NONE, key: `wrong ${object.name}`, error: error.message }
     }
     const key = typeof what.key === 'string' ? what.key : JSON.stringify(what)
     if (what.file) this.read.add(key)
     const known = this.known.get(key)
-    if (known) return this.keep(object.name, key, known)
-    this.wanted.set(object.name, key)
+    if (known) return this.keep(slot, key, known)
+    this.wanted.set(slot, key)
     if (!this.waiting.has(key)) {
       const promise = Promise.resolve()
         .then(() => work(what))
         .then(
-          (mesh) => ({ ...settled(mesh, object.origin), open: mesh.open ?? false, looks: mesh.looks, parts: mesh.parts, note: mesh.note, key }),
+          // What make.js made stands where it has to; a mesh alone does not yet.
+          (made) => (made.mesh ? { ...made, key } : { ...settled(made, object.origin), open: made.open ?? false, looks: made.looks, parts: made.parts, note: made.note, ...(made.flesh ? { flesh: made.flesh } : {}), key }),
           (error) => (error?.name === 'AbortError' ? null : { ...NONE, key, error: error.message.startsWith(object.name) ? error.message : `${object.name}: ${error.message}` }),
         )
         .then((made) => {
           if (this.waiting.get(key) !== promise) return // a file changed meanwhile, and it is read anew
           this.waiting.delete(key)
-          if (made) this.keep(this.wanted.get(object.name) === key ? object.name : null, key, made)
+          if (made) this.keep(this.wanted.get(slot) === key ? slot : null, key, made)
           this.changed(object.name)
         })
       this.waiting.set(key, promise)
     }
-    return { ...(this.last.get(object.name) ?? NONE), waiting: true }
+    return { ...(this.last.get(slot) ?? NONE), waiting: true }
   }
 
   async file(object) {
     if (!this.load) throw new Error('files cannot be read here')
     if (!object.file) throw new Error('it names no file')
-    const mesh = await this.load(object.file, object.part ?? null, !!object.alone)
+    const mesh = await this.load(object.file, object.part ?? null, !!object.alone, object.flesh)
     const { size } = filled(FILE, object)
     if (!size) return mesh
     const box = boxOf(mesh.positions)
     const k = size / (Math.max(...boxSize(box)) || 1)
-    return { ...mesh, positions: mesh.positions.map((n) => n * k) }
+    return { ...mesh, positions: mesh.positions.map((n) => n * k), ...(mesh.flesh ? { flesh: sized(mesh.flesh, k) } : {}) }
   }
 
   // forget lets go of what was read from files, or could not be, and of what is just being read, when one of them changed.
@@ -184,6 +265,12 @@ export class Builder {
   }
 }
 
+// sized is what bends a body that was made so much larger.
+const sized = ({ skin, forms }, k) => ({
+  ...(skin ? { skin: { ...skin, binds: skin.binds.map((one) => product(one, matrixOf([0, 0, 0], [0, 0, 0, 1], [1 / k, 1 / k, 1 / k]))) } } : {}),
+  ...(forms ? { forms: Object.fromEntries(Object.entries(forms).map(([name, one]) => [name, { ...one, positions: one.positions.map((n) => n * k) }])) } : {}),
+})
+
 function* allOf(scene) {
   const stack = scene.objects.slice().reverse()
   while (stack.length) {
@@ -197,40 +284,56 @@ function* allOf(scene) {
 export function settled(mesh, origin) {
   const box = boxOf(mesh.positions)
   if (!origin || isNothing(box)) return { mesh, box, shift: [0, 0, 0] }
-  const side = typeof origin === 'string' ? SIDES[origin] : origin
-  const by = mul(add(boxCentre(box), times(side, mul(boxSize(box), 0.5))), -1)
+  const by = shiftOf(box, origin)
   const positions = mesh.positions.slice()
   for (let i = 0; i < positions.length; i++) positions[i] += by[i % 3]
   return { mesh: { ...mesh, positions }, box: { min: add(box.min, by), max: add(box.max, by) }, shift: by }
 }
 
+// bodyIn is the body that a mesh was made of, with the faces it had before they were cut in three-cornered ones: a hand and
+// an AI work on those. It stands where it was made: shift brings it to where the mesh is. That of a body that is bent has
+// the same faces, with their points where they are now.
+export const bodyIn = (made) => (made.body ??= made.bent ? { ...bodyIn(made.bent), points: pointsAs(made, bodyIn(made.bent)) } : made.packed ? unpack(made.packed) : weld({ ...made.mesh, positions: made.shift?.some((n) => n) ? made.mesh.positions.map((n, i) => n - made.shift[i % 3]) : made.mesh.positions }))
+
 // linesOf are the lines where an object's surface has edges, for the line view and the outline.
 export function linesFor(made) {
-  made.lines ??= edges(made.body ?? weld(made.mesh), 30)
-  if (made.body && made.shift?.some((n) => n)) {
-    made.lines = made.lines.map((n, i) => n + made.shift[i % 3])
-    made.shift = [0, 0, 0]
+  if (!made.lines) {
+    const lines = edges(bodyIn(made), 30)
+    made.lines = made.shift?.some((n) => n) ? lines.map((n, i) => n + made.shift[i % 3]) : lines
   }
   return made.lines
 }
 
+// namedIn are the objects that changes name.
+const namedIn = (changes) => new Set(changes.flatMap((change) => Object.entries(CHANGES[change.kind].fields).filter(([, { kind, refers }]) => kind === 'object' || refers === 'object').flatMap(([field]) => change[field])).filter(Boolean))
+
+// sent is a mesh as another thread takes it: without the materials and all else that a file brought with it, but with what
+// its faces and points say (weld).
+const sent = ({ positions, normals, uvs, index, runs, colours, marks, tags, crease }) => ({ positions, normals, uvs, index, runs, ...Object.fromEntries(Object.entries({ colours, marks, tags, crease }).filter(([, one]) => one !== undefined && one !== null)) })
+
+const WAITS = new Error('a part of it is not there yet')
+
 // ---- joins ---------------------------------------------------------------------------------------------------
 
-// treeOf is a join as join.js takes it, with the mesh of each part. Its key says all that makes a difference.
+// treeOf is a join as join.js takes it, with the mesh of each part. Its key says all that makes a difference. A part may be a
+// shape, a file, or a join to which something is done after: what counts is that it is closed (join.js says so when it is
+// not). looks are the materials that files bring, by names that nothing else in the join has.
 function treeOf(object, builder, scene) {
   const key = []
+  const looks = {}
   const go = (one, over, body) => {
     const kind = kindOf(one)
     if (kind === 'light' || kind === 'camera') throw new Error(`${one.name} is ${kind === 'light' ? 'a light' : 'a camera'}: it cannot be joined, so it goes outside ${object.name}`)
-    if (kind === 'file') throw new Error(`${one.name} is a file: only shapes can be joined`)
     const material = one.material ?? over
     const own = localOf(one)
     const places = one === object ? [SAME] : copiesOf(one).map(({ pre, post }) => product(product(pre, own), post))
     let made
-    if (kind === 'shape') {
-      const built = builder.shape(one)
+    if (kind === 'shape' || kind === 'file' || (kind === 'join' && one !== object && isWorked(one))) {
+      const built = builder.of(one, scene)
+      if (built.waiting) throw WAITS
       if (built.error) throw new Error(built.error)
-      const kept = { name: one.name, mesh: built.mesh, material, shape: { kind: one.shape, fields: filled(SHAPES[one.shape].fields, one) }, changed: Boolean(one.modifiers) }
+      const mesh = built.looks ? wornBy(one, built, looks, scene) : sent(built.mesh)
+      const kept = { name: one.name, mesh, material, shape: { kind: one.shape ?? 'join', fields: SHAPES[one.shape] ? filled(SHAPES[one.shape].fields, one) : {} }, changed: Boolean(one.modifiers) }
       key.push(built.key, material ?? '')
       made = built.shift.some((n) => n) ? [{ ...kept, shift: built.shift }] : [kept]
     } else {
@@ -255,14 +358,33 @@ function treeOf(object, builder, scene) {
   }
   const [tree] = go(object, object.material ?? null, null)
   const colours = materialsIn(tree)
-  return { key: key.join('|') + JSON.stringify(object.blend ? colours.map((name) => scene?.materials[name]?.color ?? 0) : 0) + JSON.stringify(object.origin ?? 0), ...tree, matrix: null }
+  return { ...(Object.keys(looks).length ? { looks } : {}), key: key.join('|') + JSON.stringify(object.blend ? colours.map((name) => scene?.materials[name]?.color ?? 0) : 0) + JSON.stringify(object.origin ?? 0), ...tree, matrix: null }
+}
+
+// wornBy is the mesh of a part whose file brought materials: each run says one by a name of its own in the join, or none where
+// the part has a material of the scene.
+function wornBy(object, { mesh, looks: own }, looks, scene) {
+  const names = new Map()
+  const nameOf = (name) => {
+    if (!own[name]) return name
+    if (object.material) return null
+    if (!names.has(name)) {
+      let wanted = name
+      for (let i = 1; (looks[wanted] && looks[wanted] !== own[name]) || scene.materials[wanted]; i++) wanted = i > 1 ? `${object.name} ${name} ${i}` : `${object.name} ${name}`
+      looks[wanted] = own[name]
+      names.set(name, wanted)
+    }
+    return names.get(name)
+  }
+  return { ...sent(mesh), runs: mesh.runs.map((run) => ({ ...run, material: nameOf(run.material) })) }
 }
 
 // The distances of a soft join are about a shape's own middle: its mesh goes back there, and its matrix brings it.
-const back = new WeakMap()
+const back = new WeakMap() // places -> where they go back to
 function unshifted({ mesh, shift }) {
-  if (!back.has(mesh)) back.set(mesh, { ...mesh, positions: mesh.positions.map((n, i) => n - shift[i % 3]) })
-  return back.get(mesh)
+  const { positions } = mesh
+  if (!back.has(positions)) back.set(positions, positions.map((n, i) => n - shift[i % 3]))
+  return { ...mesh, positions: back.get(positions) }
 }
 
 export const materialsIn = (node) => [...new Set(node.children ? node.children.flatMap(materialsIn) : [node.material])].filter(Boolean)
@@ -271,10 +393,15 @@ export const colourIn = (scene) => (name) => linear(scene?.materials[name]?.colo
 
 // ---- all of a scene ------------------------------------------------------------------------------------------
 
-// placed lists what a scene shows, copies and all, at rest or in a pose: { object, matrix, made, material, copy }.
-// The parts of a join are not in it: they are in the join. seen(object) false leaves an object out with all in it.
-export function placed(scene, builder, pose, seen = (object) => !object.hidden) {
+// placed lists what a scene shows, copies and all, at rest or in a pose: { object, matrix, made, material, copy }. What
+// bones and forms do to a body is in what was made of it.
+// The parts of a join are not in it: they are in the join. seen(object) false leaves an object out with all in it. Where
+// the scene is only a part of one, whole is that: a body may be made with another one, or bent by bones, that lie elsewhere
+// in it.
+export function placed(scene, builder, posed, seen = (object) => !object.hidden, whole = scene) {
   const out = []
+  const pose = posed ?? solved(whole, null)
+  const bends = new Bends(whole, pose)
   const go = (list, matrix, over) => {
     for (const object of list) {
       if (!seen(object)) continue
@@ -282,8 +409,8 @@ export function placed(scene, builder, pose, seen = (object) => !object.hidden) 
       copiesOf(object).forEach(({ pre, post }, copy) => {
         const at = product(product(product(matrix, pre), own), post)
         const material = object.material ?? over
-        const made = builder.of(object, scene)
-        out.push({ object, matrix: at, made, material, copy })
+        const made = builder.of(object, whole)
+        out.push({ object, matrix: at, made: made && bends.worn(object, made, copy), material, copy })
         if (object.children && !object.join) go(object.children, at, material)
       })
     }
@@ -294,10 +421,10 @@ export function placed(scene, builder, pose, seen = (object) => !object.hidden) 
 
 // aimed turns what looks at something: a camera's front, a light's rays.
 function aimed(scene, list) {
-  if (!list.some(({ object }) => object.look)) return list
+  if (!list.some(({ object }) => object.look && !object.bone)) return list
   return list.map((one) => {
     const { object, matrix } = one
-    if (!object.look) return one
+    if (!object.look || object.bone) return one // a bone that looks has turned already
     const to = targetOf(object.look, list)
     if (!to) return one
     const from = [matrix[12], matrix[13], matrix[14]]

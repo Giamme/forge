@@ -1,12 +1,12 @@
 <!--
 title: Model
-description: Model, an extension of Forge's dashboard app: build 3D models from shapes, by hand and with your AI, give them materials, light and motion, and take them out as a .glb.
+description: Model, an extension of Forge's dashboard app: build, sculpt, texture, rig and animate 3D models by hand and with your AI, and take them out as a .glb.
 source: dash/extensions/model/README.md
 area: extensions
 side: Model, from the index
 -->
 <h1>Model</h1>
-<p class="lede">Build 3D models by hand and with your AI: a lamp, a robot, a game's props, a logo as a sign. Take them out as a <code>.glb</code> that browsers, game engines and Blender open.</p>
+<p class="lede">Build, sculpt, paint and animate 3D models by hand and with your AI: a lamp, a creature, a game's props, a character that walks. Take them out as a <code>.glb</code> that browsers, game engines and Blender open.</p>
 <figure class="shot module">
   <img class="in-dark" src="../assets/app/ext-model.webp" width="1240" height="775" alt="Model: a small robot put together from shapes, its parts on the left and its light on the right.">
   <img class="in-light" src="../assets/app/ext-model-light.webp" width="1240" height="775" alt="Model: a small robot put together from shapes, its parts on the left and its light on the right.">
@@ -21,16 +21,19 @@ side: Model, from the index
 <dl class="terms">
   <dt>Begin</dt><dd>Say what to build, open a starter, or bring a <code>.glb</code>, <code>.gltf</code>, <code>.obj</code> or <code>.svg</code>.</dd>
   <dt>Build</dt><dd>Put shapes together, round their edges, bend and hollow them, join them, or cut one out of another. Each keeps its parts, so you can still move the hole.</dd>
-  <dt>Give it a look</dt><dd>44 ready materials, from walnut to neon, six kinds of light all around, and lamps of your own.</dd>
-  <dt>Have it move</dt><dd>Ten ready movements such as nod, spin and bounce, or your own keys in a timeline.</dd>
-  <dt>Take it out</dt><dd>As <code>.glb</code>, as <code>.stl</code> for a printer, as a picture, or as a picture that moves for a README.</dd>
+  <dt>Edit the mesh</dt><dd>Pull faces out, inset and bevel them, cut loops, bridge, fill, thicken, mirror, or cut one body with another. On shapes, on joined bodies and on files you bring.</dd>
+  <dt>Sculpt</dt><dd>Fifteen brushes that raise, smooth, crease and pull, with a mirror and finer mesh where you work. Bend a body with a cage or along a line, press it onto another, or let cloth fall over it.</dd>
+  <dt>Give it a look</dt><dd>89 ready materials, 45 of them with a texture, from oak to chipped paint. Or make your own in the Texture workspace, with the body beside its flat texture: layers in groups, masks that find worn edges, brushes with tips and stencils, clone and smudge, and each map to look at alone.</dd>
+  <dt>Keep it on the shelf</dt><dd>Smart materials and masks with sliders of their own, for this project or for all of yours. Ask for one in the chat: "old brass with green in the hollows, and let me turn the green".</dd>
+  <dt>Have it move</dt><dd>Fit a skeleton into a body and have it walk, run, sit or wave. Faces that change, hands that reach, tails that swing. Or your own keys in a timeline.</dd>
+  <dt>Take it out</dt><dd>As <code>.glb</code>, as textures for Unity, Unreal, Godot or the web, as <code>.stl</code> for a printer, as a picture, or as a picture that moves for a README.</dd>
 </dl>
 
 <h2>A model is a file you can read</h2>
-<p><code>models/&lt;name&gt;/scene.json</code> says "a cylinder, 7.5 cm wide, red", and not a million numbers. Change its radius next week, see that in a diff, and take it back. A run's page shows the models that it changed, before and after.</p>
+<p><code>models/&lt;name&gt;/scene.json</code> says "a cylinder, 7.5 cm wide, red", and not a million numbers. A stroke of a brush and a cut in a mesh are a line in it as well. Change one next week, see that in a diff, and take it back. A run's page shows the models that it changed, before and after.</p>
 
 <h2>With the Modeller</h2>
-<p>The Modeller has your means, in 25 tools, and knows what you have picked: "make this one of brass" is enough. It takes pictures of its work from any side, and is told what hangs in the air.</p>
+<p>The Modeller has your means, in 36 tools, and knows what you have picked: "make this one of brass" is enough. It says what it means in words, such as "the faces that look up", and sees them lit up before it changes them. It takes pictures of its work from any side, from near and cut open, lays them beside a picture of yours, and is told what hangs in the air, has a hole or runs through itself. Any other AI that works in the project has the same tools.</p>
 
 <h2>What it does not do</h2>
-<p>It has no brush to sculpt with, does not move single corners of a mesh, and has no bones. Those are for Blender, which opens the <code>.glb</code>.</p>
+<p>It makes no model out of a photo: your AI builds it, as you would. Its films are short and silent. For long ones, with cuts and sound, open the <code>.glb</code> in Blender.</p>

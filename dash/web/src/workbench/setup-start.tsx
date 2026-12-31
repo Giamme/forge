@@ -35,7 +35,7 @@ export function StartStep({ report, added, onHarnesses, onLeave }: { report: Rep
         {session && !sign && !readOnly && (
           <Door icon="term" title={`Open ${session.id} in a terminal`} text="Beside your runs, in tiles and tabs you arrange yourself." onOpen={() => onLeave(() => void tileFor(store, { harness: session.id }))} />
         )}
-        <Door icon="blocks" title="See the extensions" text="They add pages of their own, such as a design board, GitHub or a map of your code." onOpen={() => onLeave(() => store.go('#/extensions/manage'))} />
+        <Door icon="blocks" title="Find more extensions" text="From the index, from a repository, or one that your AI builds with you." onOpen={() => onLeave(() => store.go('#/extensions/manage'))} />
       </ul>
       {projects.length > 0 && (
         <Part title="Where forge has run">

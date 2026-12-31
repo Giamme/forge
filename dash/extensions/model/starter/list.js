@@ -7,6 +7,7 @@ export const STARTERS = [
   { id: 'rocket', title: 'Rocket', icon: 'rocket' },
   { id: 'cup', title: 'Coffee cup', icon: 'starter/cup.svg' },
   { id: 'island', title: 'Island', icon: 'starter/island.svg' },
+  { id: 'crate', title: 'Field crate', icon: 'starter/crate.svg' },
 ]
 
 // starterOf reads one of them.

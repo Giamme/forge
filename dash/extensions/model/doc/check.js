@@ -2,9 +2,14 @@
 // place that flicker, lamps shut in a body, clips that jump. The page and the AI's tools say the same of it. A finding
 // is { kind, names, say }; it may well be meant, so nothing is mended by itself.
 import { valueAt } from '../anim/clip.js'
+import { closed } from '../geo/body.js'
 import { boxAround, placed } from '../geo/build.js'
+import { CHANGES } from '../geo/change.js'
+import { crossingOf, faultsOf, fineOf, layOf, looseOf, stretchedOf } from '../geo/faults.js'
 import { Skin, gapOf } from '../geo/near.js'
-import { boxSize, cross, dot, isNothing, length, moved, round, sub } from '../geo/vec.js'
+import { SHAPES, shaped } from '../geo/shapes.js'
+import { add, areaWithin, boxSize, cross, determinant, dot, isNothing, leftOf, length, moved, round, sub } from '../geo/vec.js'
+import { filled } from './fields.js'
 import { isBright, PLAIN } from './looks.js'
 import { find, kindOf, walk } from './scene.js'
 import { unused, usersOf } from './edit.js'
@@ -14,6 +19,7 @@ const MANY = 1500 // bodies that are set against one another
 const PICTURE = 1 / 20 // seconds between two pictures of a film, at the most
 const LOOKS = 2000 // pairs of triangles after which it is good enough to know about how wide a gap is
 const HEAVY = 400_000 // triangles
+const FINE = 30_000 // triangles of a body that may be finer than anybody sees
 const FULL = 40_000 // triangles: more than a model for a web page or a game needs (skills/build)
 const TOLD = 4 // findings of one kind that are told by themselves
 const ROUND = ['sphere', 'icosphere', 'capsule', 'torus'] // shapes that lie well when they are sunk in a little
@@ -46,15 +52,13 @@ class Body {
       const to = corners.map((p) => moved(this.matrix, p))
       const way = cross(sub(to[1], to[0]), sub(to[2], to[0]))
       const size = length(way) || 1
-      const turned = det(this.matrix) < 0 ? -1 : 1
+      const turned = determinant(this.matrix) < 0 ? -1 : 1
       const normal = way.map((n) => (n / size) * turned)
       return { normal, at: dot(normal, to[0]), corners: to }
     })
     return this.flats
   }
 }
-
-const det = (m) => m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5])
 
 const kept = new WeakMap()
 // facesOf are the flat faces of a mesh that are a fair part of it, by its own measure: { corners }, three for each
@@ -105,14 +109,17 @@ export function check(scene, builder, missing = []) {
 
   // ---- what does not come to be
 
+  // An empty group is of use where a bone reaches for it or looks at it.
+  const marks = new Set()
+  walk(scene, ({ reach, aim }) => void [reach?.to, reach?.pole, aim?.at].forEach((one) => marks.add(one)))
   walk(scene, (object) => {
     const made = object.hidden ? null : builder.of(object, scene)
     const words = made?.error ?? made?.note
     if (words) say('broken', [object.name], words.startsWith(object.name) ? words : `${object.name}: ${words}`)
-    if (['group', 'join'].includes(kindOf(object)) && !object.children?.length) say('empty', [object.name], `${object.name} is a group with nothing in it.`)
+    if (['group', 'join'].includes(kindOf(object)) && !object.children?.length && !marks.has(object.name)) say('empty', [object.name], `${object.name} is a group with nothing in it.`)
     return !object.join
   })
-  for (const { name, why } of missing) say('broken', usersOf(scene, name), `The material ${name} shows without its picture: ${why}.`)
+  for (const { name, why, object, part } of missing) say('broken', object ? [name] : usersOf(scene, name), part ? `${name}: ${why}.` : object ? `${name} shows without its paint: ${why}.` : `The material ${name} shows without its picture: ${why}.`)
   if (isNothing(whole)) return [...out, ...clipsOf(scene)]
   if (long > 1000 || long < 0.002) say('size', [], `The model is ${metres(long)} long. All is measured in metres.`)
 
@@ -151,6 +158,7 @@ export function check(scene, builder, missing = []) {
     loose(all, groups, { whole, touch, ground, flies: flying(scene), several, say })
     flicker(pairs, { long, ground, floor: whole.min[1], several, material })
   }
+  meshes(all, scene, builder, { long, several })
 
   // ---- the ground, the lamps, the clips, the rest
 
@@ -181,6 +189,111 @@ export function check(scene, builder, missing = []) {
   const spare = unused(scene)
   if (spare.length) say('unused', [], `Nothing is made of ${listed(spare)}.`)
   return out
+}
+
+// ---- the meshes themselves
+
+const place = (p) => `[${p.map(plain).join(', ')}]`
+const many = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`
+// hasPicture says whether a material has a picture of the project on it. What is painted for each body by itself lies as it should.
+const hasPicture = (look) => Object.keys(look ?? {}).some((key) => (key === 'map' || key.endsWith('Map')) && look[key])
+
+// wasClosed says whether an object had no hole before anything was done to it: one that a hand makes open is told of, one
+// that was open is meant to be.
+const shut = new Map()
+function wasClosed(object, scene, builder) {
+  if (!object.modifiers) return false
+  if (object.shape === 'file' || !object.shape) {
+    const { modifiers: _, forms: _f, skin: _s, ...plainly } = object
+    return !builder.of(plainly, scene, `${object.name}\n`)?.open
+  }
+  const fields = filled(SHAPES[object.shape].fields, object)
+  const key = JSON.stringify([object.shape, fields])
+  if (!shut.has(key)) {
+    if (shut.size > 500) shut.clear()
+    shut.set(key, closed(shaped(object.shape, fields)))
+  }
+  return shut.get(key)
+}
+
+// meshes finds what is wrong with the bodies by themselves. What a shape is without anything done to it is right, and a
+// 3D file is as others made it: only what was worked on is looked at closely.
+function meshes(all, scene, builder, { long, several }) {
+  const found = { holes: [], seams: [], forks: [], turned: [], flat: [], bits: [], apart: [], through: [], thin: [], bent: [], fine: [], lay: [], held: [] }
+  for (const body of new Map(all.map((one) => [one.name, one]).reverse()).values()) {
+    const { name, object, made, matrix } = body
+    // What tells of a body has tell(kind, text), and there(p), which says a place of it as it is in the scene.
+    const say = {
+      tell: (kind, text) => found[kind].push({ names: [name], text }),
+      there: (p) => place(moved(matrix, add(p, made.shift ?? [0, 0, 0]))),
+    }
+    if (object.modifiers?.length || object.shape === 'mesh' || object.join || object.shape === 'file') surfaceTold(body, say, () => wasClosed(object, scene, builder))
+    const held = looseOf(made)
+    if (held) say.tell('held', `${many(held.count, 'point')} of ${name} hold${held.count === 1 ? 's' : ''} on to no bone, such as at ${say.there(held.at)}: ${held.count === 1 ? 'it stays' : 'they stay'} behind when the others move.`)
+    const count = made.mesh.index.length / 3
+    const fine = count > FINE ? fineOf(made) * sizeIn(matrix) : Infinity
+    if (fine < long / 1500) say.tell('fine', `${name} has ${Math.round(count / 1000)} thousand triangles, each about ${metres(fine)} wide: with all of the model in the picture that is less than a dot. Fewer would look the same.`)
+    layTold(body, say, scene)
+  }
+  for (const [kind, list] of Object.entries(found)) several(kind, list, (one) => one, (more) => `${more.length} more bodies have the same: ${listed(more.flatMap(({ names }) => names), 12)}.`)
+}
+
+const sizeIn = (matrix) => Math.cbrt(Math.abs(determinant(matrix)))
+
+// surfaceTold tells what is wrong with the surface of a body.
+function surfaceTold(body, say, wasShut) {
+  const { name, object, made } = body
+  const changes = object.modifiers ?? []
+  const faults = faultsOf(made)
+  if (faults?.turned?.all) say.tell('turned', `${name} is inside out: its faces look inwards, and light falls on it the wrong way. outward turns them round.`)
+  if (!faults || (object.shape === 'file' && !changes.length)) return
+  // What goes over all of a body, as a taper to a point or bumps on a thin plate, leaves little things that nobody minds.
+  const byHand = object.shape === 'mesh' || changes.some(({ kind }) => (CHANGES[kind].group ?? 'whole') !== 'whole')
+  edgesTold(body, faults, say, wasShut)
+  facesTold(body, faults, say, byHand)
+  piecesTold(body, faults, say)
+  const through = byHand || changes.some(({ kind }) => kind === 'bend') ? crossingOf(made) : null
+  if (through) say.tell('through', `The surface of ${name} runs through itself at ${say.there(through.at)}: move or smooth it there, or let remesh make one skin of it.`)
+  const thin = changes.some(({ kind }) => CHANGES[kind].group === 'sculpt') ? stretchedOf(made) : null
+  if (thin) say.tell('thin', `${Math.round(thin.share * 100)} % of the surface of ${name} is long thin triangles, the longest at ${say.there(thin.at)}: brushes leave marks there. remesh makes them even.`)
+}
+
+// edgesTold tells of edges that have one face, where that is not meant, or more than two.
+function edgesTold({ name, made }, { rims, twice, forks }, { tell, there }, wasShut) {
+  if (twice) tell('seams', `${name} has a seam that is not joined: ${many(twice.count, 'point')} of its open edges lie at the same place as others, such as ${there(twice.at)}. merge makes them one.`)
+  else if (rims.length && made.open && wasShut()) tell('holes', `${name} is not closed any more: it has ${many(rims.length, 'hole')}, ${rims.length > 1 ? 'the largest ' : ''}with ${many(rims[0].edges, 'edge')}, at ${there(rims[0].at)}. Where that is not meant, fill closes it.`)
+  if (forks) tell('forks', `${many(forks.count, 'edge')} of ${name} ha${forks.count === 1 ? 's' : 've'} more than two faces, such as at ${there(forks.at)}: take away the face inside, or the one that is there twice.`)
+}
+
+// facesTold tells of faces that look the wrong way, have no area, or are bent.
+function facesTold({ name, matrix }, { turned, none, bent }, { tell, there }, byHand) {
+  if (turned && !turned.all) tell('turned', `${many(turned.count, 'face')} of ${name} look${turned.count === 1 ? 's' : ''} the other way than those beside ${turned.count === 1 ? 'it' : 'them'}, such as at ${there(turned.at)}: outward has all of them look out of it.`)
+  if (none && byHand) tell('flat', `${many(none.count, 'face')} of ${name} ha${none.count === 1 ? 's' : 've'} no area, such as at ${there(none.at)}: merge takes them away.`)
+  if (bent) tell('bent', `${bent.count === 1 ? 'A face' : `${bent.count} faces`} of ${name} with more than four corners ${bent.count === 1 ? 'is' : 'are'} not flat, up to ${metres(bent.far * sizeIn(matrix))} off at ${there(bent.at)}: cut ${bent.count === 1 ? 'it' : 'them'} into quads, or it shows a crease.`)
+}
+
+// piecesTold tells of what does not hang together with the rest.
+function piecesTold({ name, object }, { bits, apart }, { tell, there }) {
+  if (bits) tell('bits', `${bits.count === 1 ? 'A tiny piece' : `${bits.count} tiny pieces`} of ${name} hang${bits.count === 1 ? 's' : ''} loose beside the rest, such as at ${there(bits.at)}: delete ${bits.count === 1 ? 'it' : 'them'}, chosen with part.`)
+  // Parts that are to run into one another, and do not reach: an ear that floats beside its head.
+  if (apart && object.join === 'union' && object.blend > 0) tell('apart', `${name} joins its parts softly, and is of ${apart.count} pieces that do not hang together: the smallest is at ${there(apart.at)}. Move it into the rest, or where that is meant leave it.`)
+}
+
+// layTold tells where a picture does not lie well on a body.
+function layTold({ name, object, made, material }, { tell, there }, scene) {
+  const lay = layFor(object, made, material, scene)
+  if (lay?.none) tell('lay', `${name} wears a picture but has no places for it, so it shows one colour of it: unwrap lays it out.`)
+  else if (lay?.stretched > 0.5) tell('lay', `The picture on ${name} is stretched more than six times as far one way as the other on ${Math.round(lay.stretched * 100)} % of it, such as at ${there(lay.at)}: unwrap lays it out evenly.`)
+  else if (lay?.over > 0.03 && object.paint) tell('lay', `${Math.round(lay.over * 100)} % of what is painted on ${name} shows in two places of it: unwrap gives each its own.`)
+}
+
+// layFor is how the pictures of an object's materials lie on it, or null where it wears none.
+function layFor(object, made, material, scene) {
+  const own = new Set((made.mesh.runs ?? []).map((run) => run.material))
+  const look = (name) => scene.materials[name ?? material]
+  const wears = (name) => hasPicture(look(name))
+  if (![...own].some(wears) && !wears(null)) return null
+  return layOf(made, wears, (name) => look(name).repeat ?? [1, 1])
 }
 
 // Together keeps which bodies hold together.
@@ -214,7 +327,8 @@ function flying(scene) {
 // that come from films end a picture short of where they began.
 function jumps(field, keys, length) {
   const turns = field === 'rotation'
-  const [first, last, before] = [keys[0][1], keys[keys.length - 1][1], valueAt(keys, Math.max(0, length - PICTURE))]
+  // How much there is of a form is one number.
+  const [first, last, before] = [keys[0][1], keys[keys.length - 1][1], valueAt(keys, Math.max(0, length - PICTURE))].map((value) => [value].flat())
   return first.some((n, k) => {
     const off = turns ? ((((n - last[k]) % 360) + 540) % 360) - 180 : n - last[k]
     const pace = last[k] - before[k]
@@ -295,27 +409,24 @@ function shared(one, two) {
     const all = corners.map((p) => [dot(p, u), dot(p, v)])
     return Array.from({ length: all.length / 3 }, (_, i) => {
       const [a, b, c] = all.slice(i * 3, i * 3 + 3)
-      return area([a, b, c]) < 0 ? [a, c, b] : [a, b, c]
+      return areaWithin([a, b, c]) < 0 ? [a, c, b] : [a, b, c]
     })
   }
   const [a, b] = [flat(one), flat(two)]
   let sum = 0
-  for (const first of a) for (const second of b) sum += Math.max(0, area(clipped(first, second)))
+  for (const first of a) for (const second of b) sum += Math.max(0, areaWithin(clipped(first, second)))
   return sum
 }
-
-const area = (p) => p.reduce((sum, [x, y], i) => sum + x * p[(i + 1) % p.length][1] - p[(i + 1) % p.length][0] * y, 0) / 2
 
 // clipped is what of a polygon lies in a triangle; both go round counter-clockwise.
 function clipped(polygon, triangle) {
   let out = polygon
   for (let i = 0; i < 3 && out.length; i++) {
-    const [[ax, ay], [bx, by]] = [triangle[i], triangle[(i + 1) % 3]]
-    const side = ([x, y]) => (bx - ax) * (y - ay) - (by - ay) * (x - ax)
+    const [from, to] = [triangle[i], triangle[(i + 1) % 3]]
     const next = []
     out.forEach((p, k) => {
       const q = out[(k + 1) % out.length]
-      const [a, b] = [side(p), side(q)]
+      const [a, b] = [leftOf(from, to, p), leftOf(from, to, q)]
       if (a >= 0) next.push(p)
       if ((a > 0 && b < 0) || (a < 0 && b > 0)) next.push([p[0] + ((q[0] - p[0]) * a) / (a - b), p[1] + ((q[1] - p[1]) * a) / (a - b)])
     })
@@ -340,7 +451,7 @@ function clipsOf(scene) {
 }
 
 // fresh are the findings that were not there before. A gap that is wider now, or to another part, is still the same one.
-const MEASURED = ['size', 'hidden', 'loose', 'hangs', 'under', 'heavy']
+const MEASURED = ['size', 'hidden', 'loose', 'hangs', 'under', 'heavy', 'holes', 'seams', 'forks', 'turned', 'flat', 'bits', 'apart', 'through', 'thin', 'bent', 'fine', 'lay', 'held']
 export const fresh = (now, before) => {
   const same = ({ kind, names, say }) => (MEASURED.includes(kind) ? [kind, ...names].join('\n') : say)
   const known = new Set(before.map(same))

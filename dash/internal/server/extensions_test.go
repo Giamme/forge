@@ -1,12 +1,15 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -343,4 +346,38 @@ func TestNewExtensionStartsADraft(t *testing.T) {
 func quoted(s string) string {
 	data, _ := json.Marshal(s)
 	return string(data)
+}
+
+// The page reads where the skills of an extension would go, in read-only mode too, and hears why it cannot.
+func TestTheSkillsOfAnExtensionAreRead(t *testing.T) {
+	project := t.TempDir()
+	manager, _ := extensions.Open(extensions.Options{Dir: t.TempDir(), Consent: filepath.Join(t.TempDir(), "extensions.json")})
+	var asked []string
+	skills := func(_ context.Context, key, root string) (any, error) {
+		asked = append(asked, key+" "+root)
+		switch key {
+		case "user:draw":
+			return map[string]string{"extension": "draw"}, nil
+		case "user:old":
+			return nil, errors.New("forge skills install: exit status 2")
+		}
+		return nil, extensions.ErrNotFound
+	}
+	f := newFixture(t, nil, func(o *Options) { o.Extensions = manager; o.Skills = skills; o.ReadOnly = true })
+	headers := map[string]string{TokenHeader: token}
+	for query, want := range map[string]int{
+		"?key=user:draw&project=" + url.QueryEscape(project): 200, "?key=user:nobody": 404, "?key=user:old": 500, "?key=user:draw&project=here": 400,
+	} {
+		if response := f.do(t, "GET", "/app/extensions/skills"+query, headers, ""); response.StatusCode != want {
+			body, _ := io.ReadAll(response.Body)
+			t.Errorf("%s: %d %s, not %d", query, response.StatusCode, body, want)
+		}
+	}
+	if !slices.Contains(asked, "user:draw "+filepath.ToSlash(project)) { // as the app names each folder, on Windows too
+		t.Errorf("asked %q", asked)
+	}
+	without := newFixture(t, nil, func(o *Options) { o.Extensions = manager })
+	if response := without.do(t, "GET", "/app/extensions/skills?key=user:draw", headers, ""); response.StatusCode != 501 {
+		t.Errorf("without forge: %d", response.StatusCode)
+	}
 }

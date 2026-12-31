@@ -11,6 +11,8 @@ happens to be installed. forge makes that visible and controllable:
 - **The marketplace** ([Giamme/forge-skills](https://github.com/Giamme/forge-skills)) indexes skills
   from their own repositories; `forge skills install` puts one where your harnesses load it, and
   `forge skills update` keeps it at the version the index pins.
+- **The dashboard app's extensions** each bring a skill of their own, which goes where your harnesses load it when you
+  turn the extension on, and follows it from then on.
 - **Named agents** (`forge agents`) group skills by job: a `ui` agent with the design skills, a
   strict reviewer with none.
 - **Agents in a run**: a decomposed plan names an agent for its dwarves and its reviewers, per role,
@@ -113,6 +115,28 @@ forge's own update check it is silent offline, never fails a run, and is off in 
 copy and say so); the daily check keeps `skills-check.json` beside it. `FORGE_SKILLS_INDEX` reads another
 index (an https URL or a file, for a team's own marketplace in the same format) and `FORGE_SKILLS_RAW`
 another file host laid out as `<raw>/<owner>/<repo>/<commit>/<path>`.
+
+## The skills of the app's extensions
+
+An [extension of the dashboard app](extensions.md) offers tools to your agents, and brings a skill that tells them how to
+use those well. The app offers it on the card that turns the extension on, and installs, updates and removes it with these
+commands, which its log has. You need them in a terminal only for a single harness, or when an extension went without its
+skill:
+
+| Command | Does |
+|---|---|
+| `forge skills install --extension ID --from FOLDER... [--harness H]... [--in-repo ROOT] [--dry-run] [--yes] [--force] [--json]` | puts the skills in those folders where the harnesses load them, as copies of extension ID; `--dry-run` shows the folders, what holds each now, and what would be different there |
+| `forge skills update --extension ID --from FOLDER... [--in-repo ROOT]` | brings the copies that are there to what the folders hold now, and makes no new one |
+| `forge skills remove --extension ID [--in-repo ROOT] [--yes] [--force]` | deletes the copies that extension ID brought |
+
+`--in-repo` is for an extension that a repository carries: its skill goes into the repository's own skills folders, and nowhere
+if one of those is a link out of the repository. `--expect DIGEST`, with the digest that a dry run gave, refuses a skill that is
+another one by now.
+
+A copy goes to the same folders as one from the marketplace, and the same is never overwritten: a skill of that name that was
+put there by hand, came from the marketplace or belongs to another extension, a link, and a copy that was changed since. Its
+`.forge-skill.json` says which extension brought it and holds its files as installed, so the catalogue shows it as
+`extension ID`. `forge skills update` without `--extension`, and the daily check, leave these skills alone.
 
 ## Named agents: `forge agents`
 

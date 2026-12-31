@@ -64,7 +64,9 @@ it.each(readdirSync(STARTERS).filter((name) => name.endsWith('.json')))('%s: eve
     if (object.shape && now[object.name]?.shape) {
       count++
       expect(now[object.name].material, object.name).toBe(material)
-      expect(told(other.materials[material]), material).toEqual(told(scene.materials[material]))
+      // Layers are pictures in a file: what the material is without them comes back.
+      const { layers: _, size: __, ...plain } = scene.materials[material]
+      expect(told(other.materials[material]), material).toEqual(told(plain))
     }
     for (const child of object.join ? [] : (object.children ?? [])) go(child, material)
   }
@@ -243,18 +245,20 @@ describe('one as others write them', () => {
       { name: 'Paint', pbrMetallicRoughness: { baseColorFactor: [0, 0, 1, 1], metallicFactor: 0, roughnessFactor: 0.4 } },
       { name: 'Varnish', extensions: { KHR_materials_clearcoat: { clearcoatFactor: 0.8, clearcoatRoughnessFactor: 0.03 } } },
       { name: 'Frost on varnish', extensions: { KHR_materials_clearcoat: { clearcoatFactor: 0.8, clearcoatRoughnessFactor: 0.6 } } },
-      { name: 'Soap', extensions: { KHR_materials_iridescence: { iridescenceFactor: 1 } } },
+      { name: 'Soap', extensions: { KHR_materials_iridescence: { iridescenceFactor: 1, iridescenceIor: 1.8 } } },
       { name: 'Red silk', extensions: { KHR_materials_sheen: { sheenColorFactor: [1, 0, 0], sheenRoughnessFactor: 0.5 } } },
       { name: 'Leaf', alphaMode: 'BLEND', doubleSided: true, pbrMetallicRoughness: { baseColorFactor: [1, 1, 1, 0.5], metallicFactor: 0 } },
       { pbrMetallicRoughness: { metallicFactor: 0.25 } },
     ]
     const json = JSON.parse(new TextDecoder().decode(gltfOf({ nodes: [...materials.map((_, i) => ({ name: `Part ${i + 1}`, mesh: i })), { name: 'Two', mesh: 8 }, { name: 'Again', mesh: 0 }], materials: [...materials.map((_, i) => [i]), [0, 2]] })))
     const { scene, got } = await scened(new TextEncoder().encode(JSON.stringify({ ...json, materials })), 'assets/all.gltf', { dress: true })
-    expect(scene.objects.map((one) => one.material)).toEqual(['Paint', 'Paint 2', 'Varnish', undefined, undefined, undefined, 'Leaf', 'Material', undefined, 'Paint'])
+    expect(scene.objects.map((one) => one.material)).toEqual(['Paint', 'Paint 2', 'Varnish', 'Frost on varnish', undefined, 'Red silk', 'Leaf', 'Material', undefined, 'Paint'])
     expect(scene.materials).toEqual({
       Paint: { color: '#ff0000', roughness: 0.4 },
       'Paint 2': { color: '#0000ff', roughness: 0.4 },
-      Varnish: { color: '#ffffff', metalness: 1, roughness: 1, clearcoat: 0.8 },
+      Varnish: { color: '#ffffff', metalness: 1, roughness: 1, clearcoat: 0.8, clearcoatRoughness: 0.03 },
+      'Frost on varnish': { color: '#ffffff', metalness: 1, roughness: 1, clearcoat: 0.8, clearcoatRoughness: 0.6 },
+      'Red silk': { color: '#ffffff', metalness: 1, roughness: 1, sheen: 1, sheenColor: '#ff0000' },
       Leaf: { color: '#ffffff', roughness: 1, opacity: 0.5 },
       Material: { color: '#ffffff', metalness: 0.25, roughness: 1 },
     })

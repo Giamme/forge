@@ -20,10 +20,10 @@ export class Theirs {
 
   // busy says that the person is in the middle of something.
   get busy() {
-    return !!(this.studio.gesture || isWriting() || document.querySelector('dialog[open]'))
+    return !!(this.studio.gesture || this.studio.ways?.busy || isWriting() || document.querySelector('dialog[open]'))
   }
 
-  async take({ project, by, title, path = null, names = [], clip = null, show = false }) {
+  async take({ project, by, title, path = null, names = [], clip = null, show = false, texture = null, map = null }) {
     const { studio } = this
     if (project !== studio.project?.id || !studio.loaded) return
     await studio.reload()
@@ -31,19 +31,31 @@ export class Theirs {
     const here = !!path && studio.doc?.folder === path
     studio.marks = here ? names.filter((name) => find(studio.scene, name)) : (studio.doc?.marks ?? [])
     if (show || (studio.follows && !this.busy && performance.now() - this.touched > HANDS)) await this.go()
+    if (show && texture && studio.doc?.folder === path) this.texture(texture, map)
     this.stay()
   }
 
   // show brings before the person what an AI wants them to see: a model or a 3D file, with some of its objects picked, a
   // movement that plays, or from a side.
-  async show({ by, title, path, names = [], clip = null, view = null }) {
+  async show({ by, title, path, names = [], clip = null, view = null, texture = null, map = null }) {
     const { studio } = this
     await studio.reload()
     if (studio.doc?.folder !== path && !(await (studio.library.model(path) ? studio.open(path) : viewFile(studio, path)))) return
     studio.marks = []
     studio.show({ objects: names, clip, view })
+    if (texture) this.texture(texture, map)
     this.told = { by, title, path, names: [], clip: null } // it is there: nothing more to press for
     this.stay()
+  }
+
+  // texture opens the texture of a body at one of its layers, or its mask. A hand that is painting is not taken off its work.
+  texture(what, map) {
+    const { studio } = this
+    if (this.busy || !find(studio.scene, what.object)) return
+    studio.pick([what.object])
+    studio.ways.go('paint')
+    studio.showMap(map)
+    studio.texturing.show(what)
   }
 
   // stay has the line and the marks be there for a while.

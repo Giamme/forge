@@ -2,8 +2,9 @@
 // alone when all is still. A hand on it turns the eye, picks and moves things (hands.js); what lies over it (over.js)
 // is drawn with it.
 import { placeIn } from '../anim/clip.js'
+import { rootOf } from '../anim/figure.js'
 import { filled } from '../doc/fields.js'
-import { CAMERA, EMPTY } from '../doc/scene.js'
+import { CAMERA, EMPTY, find } from '../doc/scene.js'
 import { Builder } from '../geo/build.js'
 import { RAD, SAME, anglesOf, clamp, inverse, isNothing, partsOf, product, rounded } from '../geo/vec.js'
 import { Vector3 } from '../vendor/three.js'
@@ -21,6 +22,13 @@ const EDGE = 8 // px that something has to be off the view's edge to be in it
 // is still gets no finer.
 const SLUGGISH = 70
 const SLOW = 250
+
+// boned are the skeletons that are shown, by their innermost bones, and the bones that are picked: those of a picked bone
+// and of a picked body that bends.
+function boned({ scene, picked }) {
+  const own = picked.map((name) => find(scene, name)?.object).filter((one) => one && (one.bone || one.skin))
+  return [own.length ? [...new Set(own.map(({ name }) => rootOf(scene, name)).filter(Boolean))] : null, own.filter(({ bone }) => bone).map(({ name }) => name)]
+}
 
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -55,7 +63,7 @@ export class Stage {
       // There is no WebGL: the page says so, and all but the picture works on.
       this.problem = error.message
     }
-    this.world = new World(studio.builder, { patch: this.painter?.patch, picture: (map) => studio.pictures.texture(map) })
+    this.world = new World(studio.builder, { patch: this.painter?.patch, picture: (...of) => studio.pictures.texture(...of) })
     this.over = new Over(this, studio)
     this.hands = new Hands(this, studio)
     this.dress()
@@ -142,8 +150,8 @@ export class Stage {
 
   // subject is what the picture shows, but for the marks in it and from where it is seen.
   get subject() {
-    const { scene, mode, grid, clip, time } = this.studio
-    return [scene, mode, grid, clip, time]
+    const { scene, mode, map, grid, clip, time } = this.studio
+    return [scene, mode, map, grid, clip, time]
   }
 
   // see is told that the studio has something new, and finds out whether that is something to draw.
@@ -253,20 +261,27 @@ export class Stage {
 
   options() {
     const { studio } = this
+    // What a hand is at work on needs no line around it: that would hide its edge.
+    if (studio.ways?.on) return { grid: studio.grid, picked: [], pointed: [] }
     return { grid: studio.grid, picked: studio.picked, pointed: studio.over && !studio.picked.includes(studio.over) ? [studio.over] : studio.marks }
   }
 
   // bring has the world be the scene that shows, in the pose that shows.
   bring() {
     const { studio, world } = this
-    const { scene, mode } = studio
-    if (this.scene !== scene || world.mode !== mode) {
-      world.show(scene, { mode })
+    const { ways } = studio
+    ways?.work()
+    const { scene, mode, map } = studio
+    if (this.scene !== scene || world.mode !== mode || world.map !== map) {
+      ways?.before(world)
+      world.show(scene, { mode, map })
       this.scene = scene
       this.moved = true
     }
+    ways?.after(world)
     world.pose(studio.pose)
     world.ghost(studio.picked) // the parts of joins, which are no bodies of their own in the picture
+    world.skeleton(...boned(studio))
   }
 
   // draw makes the picture anew, at half the size if it is a small one.
@@ -300,7 +315,8 @@ export class Stage {
   mark() {
     const { painter, world, studio } = this
     this.marked = false
-    if (world.ghost(studio.picked) || (painter && !painter.mark(world, this.options()))) return this.draw(this.slow)
+    const bones = world.skeleton(...boned(studio))
+    if (world.ghost(studio.picked) || bones || (painter && !painter.mark(world, this.options()))) return this.draw(this.slow)
     this.over.draw()
   }
 
@@ -571,6 +587,7 @@ export class Stage {
   async picture({ width = 960, height = Math.round(width / this.shape), ...options } = {}) {
     const { builder, pictures, scene } = this.studio
     await Promise.all([builder.ready(scene), pictures.ready(scene)])
+    await builder.coats?.ready(scene)
     this.scene = null
     this.bring()
     this.look()

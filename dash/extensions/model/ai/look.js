@@ -1,72 +1,170 @@
-// look.js: pictures of a model for an AI: from some sides, at some moments of a clip, of some of its objects, or with
-// their names beside them, together on one sheet. It is the page's own painter that takes them.
-import { placeIn, poseAt } from '../anim/clip.js'
+// look.js: pictures of a model for an AI: from some sides, at some moments of a clip, of some of its objects, near or cut
+// open, with names, numbers and sizes on them, together on one sheet. It is the page's own painter that takes them. Each
+// picture on a sheet says where it is and from where it was taken, so that a dot of it can be asked about (sight.js).
+import { poseOf } from '../anim/pose.js'
 import { filled } from '../doc/fields.js'
-import { CAMERA, find, kindOf, walk } from '../doc/scene.js'
-import { RAD, boxCentre, dot, isNothing, sub } from '../geo/vec.js'
+import { CAMERA, find, kindOf, namesWhere, walk } from '../doc/scene.js'
+import { placed } from '../geo/build.js'
+import { Reach } from '../geo/reach.js'
+import { NOTHING, RAD, boxCentre, clamp, dot, isNothing, sub } from '../geo/vec.js'
+import { flatOf } from '../paint/flat.js'
 import { Vector3 } from '../vendor/three.js'
 import { START, VIEWS, Eye, fitting, seenBy } from '../view/eye.js'
+import { cutOpen, litUp } from '../view/opened.js'
 import { World } from '../view/world.js'
+import { besideOf } from './beside.js'
+import { named, namesFor, numbered, onto, placesSeen, rayOf, ruled, rulersFor, written } from './notes.js'
 import { Space } from './place.js'
-import { clip as cut } from './words.js'
 
 const GAP = 6 // between two pictures of a sheet
-const NAMED = 36 // objects whose names one picture has room for
 
 // How large one of so many is, and how many stand side by side.
 const TILES = [[1, 1024, 768, 1], [2, 640, 560, 2], [3, 480, 460, 3], [4, 640, 480, 2], [6, 512, 400, 3], [9, 460, 345, 3], [12, 380, 300, 4]] // prettier-ignore
+export const tileFor = (count) => TILES.find(([most]) => count <= most) ?? TILES.at(-1)
 
-// What a picture for an AI stands on: light, or dark where the scene has little light of its own.
+// What a picture for an AI stands on: light, or dark where the scene has little light of its own. mark is what is written
+// and lit up on it.
 const ROOMS = {
-  light: { back: '#dfe2dd', grid: '#8b938c', floor: '#d6dad4', pool: '#ffffff', light: 0.55, picked: '#1c4fd8', pointed: '#1c4fd8', ink: '#141a16' },
-  dark: { back: '#191e1c', grid: '#5b665f', floor: '#7d8581', pool: '#c9d4ce', light: 0.09, picked: '#8ab4f8', pointed: '#8ab4f8', ink: '#f2f4f1' },
+  light: { back: '#dfe2dd', grid: '#8b938c', floor: '#d6dad4', pool: '#ffffff', light: 0.55, picked: '#1c4fd8', pointed: '#1c4fd8', ink: '#141a16', mark: '#c2410c' },
+  dark: { back: '#191e1c', grid: '#5b665f', floor: '#7d8581', pool: '#c9d4ce', light: 0.09, picked: '#8ab4f8', pointed: '#8ab4f8', ink: '#f2f4f1', mark: '#ffb35c' },
 }
+const FORM = { light: 'studio', strength: 1, exposure: 1, ground: 'shadow', background: 'plain' }
+const LIT = '#ff5a00' // what a choice means
 export const roomFor = ({ light = 'studio', strength = 1 }) => (light === 'night' || light === 'none' || strength < 0.35 ? ROOMS.dark : ROOMS.light)
 
-// sheet takes pictures of a scene, all on one canvas. tools is { painter, builder, pictures }, with all ready for the
-// scene. Each shot is { caption, view: { turn, lift, … } or the name of a camera, clip, time, fit }. fit are the objects
-// that fill a picture, of one shot or of all, only has just those shown, names writes the objects' names beside them, and
-// clear leaves out what is behind them.
-export function sheet({ painter, builder, pictures }, scene, shots, { mode = 'material', fit = null, only = false, names = false, width, height, grid = false, clear = false, room = roomFor(scene.world) } = {}) {
-  const [, wide, high, across] = TILES.find(([most]) => shots.length <= most) ?? TILES.at(-1)
+// sheet is only the canvas of pictured.
+export const sheet = (...of) => pictured(...of).canvas
+
+// pictured takes pictures of a scene, all on one canvas: { canvas, tiles, marks, beside }. tools is { painter, builder,
+// pictures }, with all ready for the scene. Each shot is { caption, view, clip, time, fit, scene }: view is { turn, lift, … },
+// also with { at, wide, from } for one that is near, or the name of a camera; scene is another one than the sheet's, and was
+// says that it is an earlier one; alone are the only objects that it shows. And of all of them:
+//   fit        the objects that fill a picture; only has just those shown
+//   names      writes the objects' names beside them
+//   clear      leaves out what is behind them
+//   chosen     { name, meant }: what a choice means of an object is lit up; a shot can have one of its own, and spots, places
+//              with a number each
+//   marks      so many numbered places on what is seen, over all pictures
+//   rulers     how large it is, beside it
+//   plane      { at, way }: what lies on that side is cut away
+//   reference  a picture that is set beside the first of them, and laid over it
+//   map        one map of the textures alone (SINGLES in world.js); a shot can have one of its own
+//   bones      shows the bones, of true or of some names, over all else; weights whose a skin is: "all", or how much one bone
+//              holds. A shot can have both of its own
+// tiles are the pictures' places on the sheet and their views; marks are { n, x, y, hit }, hit as a Reach has it.
+export function pictured({ painter, builder, pictures }, scene, shots, how = {}) {
+  const { mode = 'material', fit = null, only = false, names = false, width, height, grid = false, clear = false, room = roomFor(mode === 'material' && !how.map && !shots.some((shot) => shot.map) ? scene.world : FORM), chosen = null, marks = 0, rulers = false, plane = null, reference = null, bones = null, weights = null, map = null } = how
+  const count = reference ? 3 : shots.length
+  // What was before stands beside what is now.
+  const pairs = shots.some(({ was }) => was)
+  const [, wide, high, wideways] = tileFor(pairs && count > 6 ? 12 : count)
+  const across = pairs && count <= 6 ? 2 : wideways
   const [w, h] = [width ?? wide, height ?? high]
-  const rows = Math.ceil(shots.length / across)
-  const canvas = Object.assign(document.createElement('canvas'), { width: w * Math.min(across, shots.length) + GAP * (Math.min(across, shots.length) - 1), height: h * rows + GAP * (rows - 1) })
+  const rows = Math.ceil(count / across)
+  const canvas = Object.assign(document.createElement('canvas'), { width: w * Math.min(across, count) + GAP * (Math.min(across, count) - 1), height: h * rows + GAP * (rows - 1) })
   const paper = canvas.getContext('2d')
   if (!clear) {
     paper.fillStyle = room.ink
     paper.fillRect(0, 0, canvas.width, canvas.height)
   }
-  const world = new World(builder, { patch: painter.patch, picture: (map) => pictures.texture(map) })
+  const worlds = []
+  // worldOf is the world of a shot: one for all shots that show the same things of the same scene.
+  const worldOf = ({ scene: one = scene, alone = only ? fit : null, weights: held = weights, map: single = map }) => {
+    const known = worlds.find((it) => it.one === one && it.held === held && it.single === single && String(it.alone) === String(alone))
+    if (known) return known.world
+    const world = new World(builder, { patch: painter.patch, picture: (...of) => pictures.texture(...of) })
+    worlds.push({ one, alone, held, single, world })
+    // A form is judged in good light, whatever light the scene has.
+    world.show((mode !== 'material' || single) && roomFor(one.world) === ROOMS.dark ? { ...one, world: { ...one.world, ...FORM } } : one, { mode, map: single, seen: alone ? shownWith(one, alone.filter((name) => find(one, name))) : null, weights: held })
+    return world
+  }
   const worn = { ...painter.colours }
   Object.assign(painter.colours, room)
+  const tiles = []
+  const numbers = []
+  let beside = null
+  // tile has draw make what is seen at a place of the sheet, and writes over it.
+  const tile = (i, caption, draw) => {
+    const [x, y] = [(i % across) * (w + GAP), Math.floor(i / across) * (h + GAP)]
+    paper.save()
+    paper.beginPath()
+    paper.rect(x, y, w, h)
+    paper.clip()
+    paper.translate(x, y)
+    draw()
+    if (caption) written(paper, caption, 12, 22, { room, size: 14, bold: true })
+    paper.restore()
+    return { x, y, w, h, caption }
+  }
   try {
-    const seen = only && fit ? shownWith(scene, fit) : null
-    world.show(scene, { mode, seen })
-    const samples = painter.soft ? (shots.length > 4 ? 4 : 7) : shots.length > 4 ? 16 : 32
-    // Moments of one movement are seen from one place, which has room for all of them.
-    const moving = shots.some(({ clip }) => clip)
-    const points = moving ? shots.flatMap((shot) => (world.pose(poseOf(scene, shot)), world.pointsOf(there(world, fit)))) : null
+    const { shown } = worldOf(shots[0])
+    const samples = shown ? (painter.soft ? 4 : 8) : painter.soft ? (count > 4 ? 4 : 7) : count > 4 ? 16 : 32
+    // Moments of one movement are seen from one place, which has room for all of them, and so is what was before.
+    const shared = shots.some(({ clip, scene: other }) => clip || other)
+    const posed = (shot) => {
+      const world = worldOf(shot)
+      world.skeleton(shot.bones ?? bones)
+      world.pose(poseOf(shot.scene ?? scene, shot.clip, shot.time))
+      return world
+    }
+    const pointsOf = (shot) => {
+      const world = posed(shot)
+      return world.pointsOf(there(world, shot.fit ?? fit))
+    }
+    const points = shared ? shots.flatMap(pointsOf) : null
     shots.forEach((shot, i) => {
-      world.pose(poseOf(scene, shot))
-      const eye = new Eye(stateOf(world, shot, { points: points ?? world.pointsOf(there(world, shot.fit ?? fit)), shape: w / h, names }))
-      const picture = painter.picture(world, eye, { width: w, height: h, samples, grid, clear })
-      const [x, y] = [(i % across) * (w + GAP), Math.floor(i / across) * (h + GAP)]
-      paper.drawImage(picture, x, y)
-      paper.save()
-      paper.beginPath()
-      paper.rect(x, y, w, h)
-      paper.clip()
-      paper.translate(x, y)
-      if (names) named(paper, world, eye, namesFor(scene, world, fit), { w, h, room })
-      if (shot.caption) written(paper, shot.caption, 12, 22, { room, size: 14, bold: true })
-      paper.restore()
+      const own = shot.scene ?? scene
+      const world = posed(shot)
+      const undo = []
+      const state = stateOf(world, shot, { points: points ?? pointsOf(shot), shape: w / h, names, rulers })
+      const eye = new Eye(state)
+      try {
+        const lit = shot.chosen ?? chosen
+        if (lit && !shot.was && world.nodes.has(lit.name)) undo.push(litUp(world, lit.name, lit.meant, LIT))
+        if (plane) undo.push(cutOpen(world, plane))
+        const picture = painter.picture(world, eye, { width: w, height: h, samples, grid, clear })
+        const { camera } = eye
+        const reach = () => new Reach(placed(own, builder, poseOf(own, shot.clip, shot.time), (one) => !one.hidden && (!world.seen || world.seen(one))), plane)
+        const place = tile(reference ? 1 : i, reference ? `the model, ${shot.caption}` : shot.caption, () => {
+          paper.drawImage(picture, 0, 0)
+          if (names) named(paper, world, eye, namesFor(own, world, fit), { w, h, room })
+          const about = rulers ? new Space(own, builder, poseOf(own, shot.clip, shot.time)).around((shot.fit ?? fit ?? own.objects.map((one) => one.name)).filter((name) => find(own, name))) : NOTHING
+          if (!isNothing(about)) ruled(paper, rulersFor(camera, about, { w, h }), { w, h, room })
+          if (marks) {
+            const found = placesSeen(reach(), camera, { w, h }, Math.max(1, Math.round(marks / shots.length))).map((one) => ({ ...one, n: 0 }))
+            for (const one of found) numbers.push(Object.assign(one, { n: numbers.length + 1, tile: tiles.length }))
+            numbered(paper, found, room)
+          }
+          numbered(paper, (shot.spots ?? []).flatMap(({ at, n }) => [onto(camera, at, { w, h })].filter(Boolean).map((one) => ({ ...one, n }))), room)
+        })
+        tiles.push({ ...place, state, clip: shot.clip, time: shot.time, scene: own, was: shot.was, only: shot.alone ?? (only ? fit : null) })
+        if (reference) {
+          world.show(own, { mode: 'silhouette', seen: world.seen })
+          const outline = painter.shoot(world, eye, { width: w, height: h, samples: 4, clear: true })
+          beside = besideOf(reference, outline)
+          tile(0, 'the reference', () => beside.draw(paper, { w, h, back: room.back }))
+          tile(2, beside.found ? 'one over the other: blue is missing, red is too much' : 'one over the other', () => {
+            paper.drawImage(picture, 0, 0)
+            beside.over(paper, { w, h })
+          })
+          beside.place = ({ x, y }) => atDepth(camera, state, x, y, { w, h })
+        }
+      } finally {
+        undo.reverse().forEach((one) => one())
+      }
     })
-    return canvas
+    return { canvas, tiles, marks: numbers, beside }
   } finally {
     Object.assign(painter.colours, worn)
-    world.dispose()
+    for (const { world } of worlds) world.dispose()
   }
+}
+
+// atDepth is the place of the scene behind a dot of a picture, as far away as what the eye looks at.
+function atDepth(camera, { target }, x, y, size) {
+  const { from, way } = rayOf(camera, x, y, size)
+  const front = camera.getWorldDirection(new Vector3()).toArray()
+  return from.map((n, k) => n + (way[k] * dot(sub(target, from), front)) / dot(way, front))
 }
 
 // sideFor is the side from which a movement shows best: where what moves goes the furthest way across the picture. The
@@ -74,7 +172,7 @@ export function sheet({ painter, builder, pictures }, scene, shots, { mode = 'ma
 export function sideFor(scene, builder, clip, times) {
   const names = Object.keys(scene.clips[clip].tracks)
   const places = times.map((time) => {
-    const space = new Space(scene, builder, poseAt(scene.clips[clip], placeIn(scene.clips[clip], time)))
+    const space = new Space(scene, builder, poseOf(scene, clip, time))
     return names.flatMap((name) => {
       const box = space.around([name])
       return isNothing(box) ? [space.pivot(name)] : [box.min, box.max, boxCentre(box)]
@@ -93,15 +191,32 @@ export function sideFor(scene, builder, clip, times) {
 }
 const SIDES = [{ turn: 34, lift: 22 }, { turn: 0, lift: 8 }, { turn: 90, lift: 8 }, { turn: 0, lift: 89 }]
 
-const poseOf = (scene, { clip, time = 0 }) => (clip ? poseAt(scene.clips[clip], placeIn(scene.clips[clip], time)) : null)
 // A part of a join has no body of its own: the join is looked at in its place.
 const there = (world, names) => names?.filter((name) => world.nodes.has(name)) ?? undefined
 
 // stateOf is where the eye is for a shot.
-function stateOf(world, { view }, { points, shape, names }) {
+function stateOf(world, { view }, { points, shape, names, rulers }) {
   if (typeof view === 'string') return seenBy(world.matrixOf(view), filled(CAMERA, world.objectOf(view)), 1)
   if (view.target) return { ...START, ...view }
-  return fitting({ ...START, ...view }, points, shape, names ? 0.34 : 0.12)
+  const { at, wide, from, turn = START.turn, lift = START.lift, fov } = view
+  const state = { ...START, turn, lift, ...(fov ? { fov } : {}) }
+  const whole = fitting(state, points, shape, names ? 0.34 : rulers ? 0.24 : 0.12)
+  if (!at && !wide && !from) return whole
+  return nearer({ ...whole, target: at ?? whole.target }, { wide: wide ?? (at && !from ? widthOf(whole, shape) / 4 : null), from }, shape)
+}
+
+const tan = (degrees) => Math.tan(degrees * RAD)
+// widthOf is how many metres a picture is wide where the eye looks at.
+export const widthOf = ({ far, fov }, shape) => 2 * far * tan(fov / 2) * shape
+
+// nearer is a view that shows so many metres of what it looks at, or that is seen from a place of the scene, or both: then it
+// is as if with another lens.
+export function nearer(state, { wide = null, from = null }, shape) {
+  if (!from) return wide ? { ...state, far: wide / shape / 2 / tan(state.fov / 2) } : state
+  const way = sub(from, state.target)
+  const far = Math.max(Math.hypot(...way), 1e-5)
+  const fov = wide ? clamp((2 * Math.atan(wide / shape / 2 / far)) / RAD, 2, 110) : state.fov
+  return { ...state, far, fov, turn: Math.atan2(way[0], way[2]) / RAD, lift: Math.asin(clamp(way[1] / far, -1, 1)) / RAD }
 }
 
 // shownWith says which objects stay when only some are shown: those, what lies in them, and what they lie in.
@@ -115,91 +230,6 @@ export function shownWith(scene, names) {
   // Without their lamps they would be in the dark.
   walk(scene, (object, parent) => void (kindOf(object) === 'light' && (!parent || keep.has(parent)) && keep.add(object)))
   return (object) => keep.has(object)
-}
-
-// ---- names beside what they are of
-
-// namesFor are the objects that are told by name: those asked for and what lies in them, else all that have a body,
-// and the groups in their place where that would be too many.
-function namesFor(scene, world, fit) {
-  const bodies = []
-  const all = fit ? { objects: fit.map((name) => find(scene, name)?.object).filter(Boolean) } : scene
-  walk(all, (object) => {
-    if (object.hidden) return false
-    if (world.nodes.has(object.name) && (object.join || object.shape)) bodies.push(object.name)
-    return !object.join
-  })
-  if (bodies.length <= NAMED) return bodies
-  const tops = []
-  walk(all, (object, _, depth) => {
-    if (object.hidden || !world.nodes.has(object.name)) return false
-    if (depth === 1 || !object.children) tops.push(object.name)
-    return depth < 1
-  })
-  return tops.slice(0, NAMED)
-}
-
-// named writes names at both sides of a picture, each with a line to the middle of what it is the name of.
-function named(paper, world, eye, names, { w, h, room }) {
-  const camera = eye.camera
-  const at = names
-    .map((name) => {
-      const box = world.boxOf([name])
-      if (isNothing(box)) return null
-      const p = new Vector3(...boxCentre(box)).project(camera)
-      return p.z < 1 ? { name, x: ((p.x + 1) / 2) * w, y: ((1 - p.y) / 2) * h } : null
-    })
-    .filter((one) => one && one.x > 0 && one.x < w && one.y > 0 && one.y < h)
-  const middle = at.length ? at.reduce((sum, one) => sum + one.x, 0) / at.length : w / 2
-  const sides = [at.filter((one) => one.x < middle), at.filter((one) => one.x >= middle)]
-  // Neither side has many more than the other.
-  while (sides[0].length > sides[1].length + 3) sides[1].push(sides[0].splice(sides[0].indexOf(sides[0].reduce((a, b) => (b.x > a.x ? b : a))), 1)[0])
-  while (sides[1].length > sides[0].length + 3) sides[0].push(sides[1].splice(sides[1].indexOf(sides[1].reduce((a, b) => (b.x < a.x ? b : a))), 1)[0])
-  sides.forEach((list, side) => {
-    list.sort((a, b) => a.y - b.y)
-    const step = Math.min(22, (h - 60) / Math.max(list.length, 1))
-    const rows = list.map(({ y }) => y)
-    // Each keeps its height where it can, and makes room for its neighbours where it cannot.
-    for (let i = 1; i < rows.length; i++) rows[i] = Math.max(rows[i], rows[i - 1] + step)
-    const over = Math.max(0, (rows.at(-1) ?? 0) - (h - 16))
-    if (over) for (let i = rows.length - 1, low = h - 16; i >= 0; i--, low -= step) rows[i] = Math.min(rows[i], low)
-    for (let i = 0, top = 40; i < rows.length; i++, top += step) rows[i] = Math.max(rows[i], top)
-    list.forEach(({ name, x, y }, i) => {
-      const text = cut(name, 26)
-      paper.font = `500 13px ${FONT}`
-      const from = side ? w - 14 - paper.measureText(text).width : 14
-      const edge = side ? from - 5 : from + paper.measureText(text).width + 5
-      paper.strokeStyle = room.back
-      paper.lineWidth = 3.5
-      line(paper, edge, rows[i], x, y)
-      paper.strokeStyle = room.ink
-      paper.lineWidth = 1
-      line(paper, edge, rows[i], x, y)
-      paper.fillStyle = room.ink
-      paper.beginPath()
-      paper.arc(x, y, 2.6, 0, Math.PI * 2)
-      paper.fill()
-      written(paper, text, from, rows[i] + 4.5, { room, size: 13 })
-    })
-  })
-}
-
-const FONT = 'Inter, system-ui, sans-serif'
-function line(paper, ax, ay, bx, by) {
-  paper.beginPath()
-  paper.moveTo(ax, ay)
-  paper.lineTo(bx, by)
-  paper.stroke()
-}
-
-function written(paper, text, x, y, { room, size, bold }) {
-  paper.font = `${bold ? 600 : 500} ${size}px ${FONT}`
-  paper.lineJoin = 'round'
-  paper.lineWidth = 4
-  paper.strokeStyle = room.back
-  paper.strokeText(text, x, y)
-  paper.fillStyle = room.ink
-  paper.fillText(text, x, y)
 }
 
 // ---- from which side
@@ -216,10 +246,21 @@ export function sidesFor(scene, views, { user = null } = {}) {
     }
     const camera = find(scene, words)?.object
     if (camera?.camera) return { caption: words, view: words }
-    const cameras = []
-    walk(scene, (object) => void (object.camera && cameras.push(object.name)))
+    const cameras = namesWhere(scene, (object) => object.camera)
     throw new Error(`There is no view ${words}: there are ${Object.keys(VIEWS).join(', ')}, user${cameras.length ? `, and the cameras ${cameras.join(', ')}` : ''}.`)
   })
+}
+
+// SHEET is how many pictures an AI gets on one sheet, so that each of them still shows something.
+export const SHEET = 12
+
+// sidesOf are the shots of a clip from several sides, each at all its moments: as many moments as there is room for when
+// none are said.
+export function sidesOf(clip, name, sides, times, most) {
+  const moments = times?.length ? times : timesOf(clip, Math.max(2, Math.min(most, Math.floor(SHEET / sides.length))))
+  const many = moments.length * sides.length
+  if (many > SHEET) throw new Error(`${moments.length} moments from ${sides.length} sides are ${many} pictures, and a sheet has ${SHEET} at most: say fewer times or views.`)
+  return sides.flatMap(({ caption, view }) => momentsFor(name, moments, view).map((shot) => (sides.length > 1 ? { ...shot, caption: `${caption}, ${shot.caption}` } : shot)))
 }
 
 // momentsFor are the shots of a clip at some times, from one side.
@@ -231,4 +272,50 @@ export function timesOf({ length, play = 'loop', tracks }, most) {
   const ends = play === 'loop' ? keys.filter((time) => time < length) : keys
   if (ends.length >= 3 && ends.length <= most) return ends
   return Array.from({ length: most }, (_, i) => (length * i) / (play === 'loop' ? most : most - 1))
+}
+
+// ---- textures as they lie on the square
+
+// squares are maps of textures on one canvas, as they lie on the square, with the borders of their pieces: { canvas, tiles }.
+// Each of list is { caption, name, size, data, made }, as Coats.flat gives them.
+export function squares(list, { room = ROOMS.light, lines = true } = {}) {
+  const across = Math.min(list.length, list.length > 4 ? 3 : 2)
+  const w = list.length === 1 ? 1024 : list.length <= 4 ? 640 : 480
+  const rows = Math.ceil(list.length / across)
+  const canvas = Object.assign(document.createElement('canvas'), { width: w * across + GAP * (across - 1), height: (w + 26) * rows + GAP * (rows - 1) })
+  const paper = canvas.getContext('2d')
+  paper.fillStyle = room.back
+  paper.fillRect(0, 0, canvas.width, canvas.height)
+  const tiles = list.map(({ caption, name, size, data, made }, i) => {
+    const [x, y] = [(i % across) * (w + GAP), Math.floor(i / across) * (w + 26 + GAP)]
+    written(paper, caption, x + 6, y + 18, { room, size: 14, bold: true })
+    paper.save()
+    paper.translate(x, y + 26)
+    paper.drawImage(pictureOf(data, size), 0, 0, w, w)
+    if (lines) {
+      paper.beginPath()
+      const { lines: borders } = flatOf(made)
+      for (let k = 0; k < borders.length; k += 4) {
+        paper.moveTo(borders[k] * w, (1 - borders[k + 1]) * w)
+        paper.lineTo(borders[k + 2] * w, (1 - borders[k + 3]) * w)
+      }
+      for (const [wide, colour] of [[2.5, 'rgba(255,255,255,0.75)'], [1, 'rgba(15,20,17,0.9)']]) {
+        Object.assign(paper, { lineWidth: wide, strokeStyle: colour })
+        paper.stroke()
+      }
+    }
+    paper.restore()
+    return { x, y: y + 26, w, h: w, caption, square: { name, made } }
+  })
+  return { canvas, tiles }
+}
+
+// pictureOf is a map as a canvas, with its first row on top and nothing clear in it.
+function pictureOf(data, size) {
+  const image = new ImageData(size, size)
+  for (let y = 0; y < size; y++) image.data.set(data.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4)
+  for (let i = 3; i < image.data.length; i += 4) image.data[i] = 255
+  const canvas = Object.assign(document.createElement('canvas'), { width: size, height: size })
+  canvas.getContext('2d').putImageData(image, 0, 0)
+  return canvas
 }

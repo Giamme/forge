@@ -371,7 +371,7 @@ describe('App', () => {
     act(() => ws.open())
     act(() => ws.deliver({ type: 'event', topic: 'harnesses', data: report() }))
     fireEvent.click(within(screen.getByRole('list', { name: 'Setup steps' })).getByRole('button', { name: 'Start' }))
-    fireEvent.click(await screen.findByRole('button', { name: /^See the extensions/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Find more extensions/ }))
     expect(await screen.findByRole('main', { name: 'Workbench' })).toBeInTheDocument()
     await waitFor(() => expect(areaOn('Extensions')).toHaveAttribute('aria-current', 'page'))
     expect(window.location.hash).toBe('#/extensions/manage')

@@ -20,12 +20,13 @@
   const strings = v => list(v).filter(x => typeof x === 'string' && x);
   // scripts/forge_skills.py HARNESSES: the matrix's columns, in the CLI's order
   const HARNESSES = ['claude', 'openclaude', 'codex', 'opencode', 'antigravity', 'grok', 'pi', 'kimi'];
-  const SOURCES = ['marketplace', 'plugin', 'folder', 'link'];
+  const SOURCES = ['marketplace', 'extension', 'plugin', 'folder', 'link'];
   // What sits in a folder an install would write (scripts/forge_market.py describe_holder).
   const HOLDER = {
     none: 'new',
     ours: 'replaces the copy installed from the marketplace',
     changed: 'holds a marketplace copy changed since it was installed: left as it is unless you replace it',
+    extension: 'holds the skill of an extension of the dashboard app: left as it is unless you replace it',
     hand: 'holds a skill installed by hand: left as it is unless you replace it',
     link: 'is a link: left as it is unless you replace it',
   };
@@ -44,6 +45,7 @@
     const s = obj(source);
     if (s.kind === 'marketplace') return `marketplace ${s.source || s.repo || ''} ${s.version || String(s.commit || '').slice(0, 12)}`.replace(/\s+/g, ' ').trim();
     if (s.kind === 'plugin') return `plugin ${s.plugin || ''} ${s.version || ''}`.trim();
+    if (s.kind === 'extension') return `extension ${s.extension || ''}`.trim();
     if (s.kind === 'link') return `link -> ${short(s.target, home)}`;
     if (s.kind === 'folder') return `folder ${short(s.path, home)}`;
     return '';
@@ -130,7 +132,7 @@
   function targetLines(plan, home) {
     return list(obj(plan).targets).filter(t => t && typeof t.folder === 'string').map(t => ({
       folder: short(t.folder, home), for: strings(t.for), readers: strings(t.readers), holder: t.holder || 'none',
-      text: HOLDER[t.holder] || String(t.holder || ''), keep: t.holder === 'changed' || t.holder === 'hand' || t.holder === 'link' }));
+      text: HOLDER[t.holder] || String(t.holder || ''), keep: ['changed', 'extension', 'hand', 'link'].includes(t.holder) }));
   }
   const needsForce = (plan, home) => targetLines(plan, home).some(t => t.keep);
   // What an install did: one line per folder, {folder, text, ok}.
@@ -278,7 +280,7 @@
         const b = el('button', 'Remove', 'ui-danger'); b.type = 'button'; b.disabled = s.busy;
         b.addEventListener('click', () => doRemove(name, list(e.installs).map(i => short(i && i.path, home())).filter(Boolean)));
         box.append(b);
-      } else if (!name) box.append(el('span', obj(e.source).kind === 'plugin' ? 'from a plugin: its harness manages it' : 'not from the marketplace', 'muted'));
+      } else if (!name) box.append(el('span', { plugin: 'from a plugin: its harness manages it', extension: 'from an extension: its page in the dashboard app manages it' }[obj(e.source).kind] || 'not from the marketplace', 'muted'));
       return box;
     }
     const columns = () => [

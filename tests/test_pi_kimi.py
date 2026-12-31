@@ -7,6 +7,7 @@ import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of 
 import json
 import os
 from pathlib import Path
+import shutil
 import signal
 import subprocess
 import sys
@@ -69,9 +70,9 @@ def until(check, seconds=30):
 class PiKimiBase(unittest.TestCase):
     def setUp(self):
         # Windows deletes no file that a process which was just ended has not let go of yet
-        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True) if sys.version_info >= (3, 10) else tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name).resolve()
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        self.root = Path(folder).resolve()
         self.repo, self.run_dir, self.bin = self.root / 'repo', self.root / 'run', self.root / 'bin'
         for folder in (self.repo, self.bin):
             folder.mkdir()

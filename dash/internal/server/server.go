@@ -122,6 +122,9 @@ type Options struct {
 	// Extensions serves /app/extensions (extensions.go): the extensions found, their state and consent.
 	// The list goes out on the "extensions" topic.
 	Extensions *extensions.Manager
+	// Skills answers what the extension with key brings for the person's agents, and where that would go; nil without a
+	// forge, which installs skills.
+	Skills func(ctx context.Context, key, project string) (any, error)
 	// Names is the word of ListenNames, which the list of extensions carries too: "" when their pages have no names of
 	// their own (names.go).
 	Names string
@@ -184,6 +187,7 @@ func New(opts Options) *Server {
 		s.mux.HandleFunc("POST /app/extensions/disable", s.changeExtension("disable"))
 		s.mux.HandleFunc("POST /app/extensions/remove", s.removeExtension)
 		s.mux.HandleFunc("POST /app/extensions/update", s.updateExtension)
+		s.mux.HandleFunc("GET /app/extensions/skills", s.extensionSkills)
 		s.mux.HandleFunc("GET /app/extensions/index", s.extensionIndex)
 		s.mux.HandleFunc("POST /app/extensions/install", s.installExtension)
 		s.mux.HandleFunc("POST /app/extensions/settings", s.extensionSettings)

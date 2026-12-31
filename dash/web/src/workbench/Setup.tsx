@@ -1,7 +1,7 @@
-// The first launch: four steps before the workbench. Look: the theme, put on as it is picked. Harnesses: the agent CLIs
-// on this machine, and installing one. Models: the profile runs go by. Start: what to do first. Each step can be left as
-// it is, and so can the whole setup; whatever changes forge or the machine asks in the confirm dialog first. It is shown
-// once, and again from Settings.
+// The first launch: five steps before the workbench. Look: the theme, put on as it is picked. Harnesses: the agent CLIs
+// on this machine, and installing one. Models: the profile runs go by. Extensions: those that come with Forge, to turn on.
+// Start: what to do first. Each step can be left as it is, and so can the whole setup; whatever changes forge or the machine
+// asks first, in the confirm dialog or on an extension's card. It is shown once, and again from Settings.
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from '@/components/icons'
 import { Brand } from '@/components/forge/mark'
@@ -16,6 +16,7 @@ import { ThemeCards } from '@/panels/theme-cards'
 import { ThemeMode } from '@/panels/theme-mode'
 import { usePalettes } from '@/theme/palettes'
 import { useShownMode, useTheme } from '@/theme/theme'
+import { ExtensionStep } from './setup-extensions'
 import { HarnessStep } from './setup-harnesses'
 import { ModelStep } from './setup-models'
 import { SetupMoved } from './setup-moved'
@@ -23,8 +24,8 @@ import { Part, StepHead } from './setup-parts'
 import { StartStep } from './setup-start'
 import { TOUR_DUE } from './tour'
 
-const STEPS = ['Look', 'Harnesses', 'Models', 'Start'] as const
-const [HARNESSES, LAST] = [1, STEPS.length - 1]
+const STEPS = ['Look', 'Harnesses', 'Models', 'Extensions', 'Start'] as const
+const [HARNESSES, MODELS, EXTENSIONS, LAST] = [1, 2, 3, STEPS.length - 1]
 const NO_PROFILE: Profile[] = []
 
 export function SetupPage() {
@@ -101,7 +102,8 @@ export function SetupPage() {
           >
             {step === 0 && <LookStep />}
             {step === HARNESSES && <HarnessStep report={report} profiles={setup.value?.profiles.profiles ?? NO_PROFILE} scan={scan} onAdded={(id) => setAdded((ids) => [...ids, id])} />}
-            {step === 2 && <ModelStep setup={setup} onHarnesses={() => go(HARNESSES)} />}
+            {step === MODELS && <ModelStep setup={setup} onHarnesses={() => go(HARNESSES)} />}
+            {step === EXTENSIONS && <ExtensionStep />}
             {step === LAST && <StartStep report={report} added={added} onHarnesses={() => go(HARNESSES)} onLeave={leave} />}
           </div>
         </SetupMoved>
