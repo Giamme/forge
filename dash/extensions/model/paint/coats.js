@@ -16,6 +16,7 @@ import { rowsIn } from './laying.js'
 import { Live } from './live.js'
 import { pngOf, readPicture } from './png.js'
 import { masked, pathOf, rowsOf } from './stack.js'
+import { Tree } from './tree.js'
 
 const ROOM = 384 * 1024 * 1024 // bytes that textures take at the most which no object at hand has
 const QUICK = 256 // pixels of the small one that shows first
@@ -412,6 +413,51 @@ export class Coats {
       work.catch(() => this.smalls.delete(key))
     }
     return this.smalls.get(key)
+  }
+
+  // partsAt says how much of each layer there is at a place on a body, in its own place, from the lowest up: [{ look, said, layer,
+  // part }], look being the material whose layer it is, or null for the paint of the object. Of groups only what is in them.
+  async partsAt(scene, name, place) {
+    const { object, made, over } = bodiesOf(scene, this.builder).find((one) => one.object.name === name) ?? {}
+    if (!made?.mesh.index.length) return []
+    const runs = this.wholly(object, made, over, scene)
+    const tree = new Tree(made.mesh.positions, made.mesh.index)
+    const t = tree.nearest(...place.map((n, k) => n + (made.shift?.[k] ?? 0)))
+    const parts = [1 - tree.hitU - tree.hitV, tree.hitU, tree.hitV]
+    const run = made.mesh.runs.findIndex(({ start, count }) => t * 3 >= start && t * 3 < start + count)
+    const { name: look, before } = runs[run]
+    const own = [...rowsOf(before, { up: true }).map((row) => ({ ...row, look })), ...rowsOf(object.paint?.layers ?? [], { up: true }).map((row) => ({ ...row, look: null }))]
+    const out = []
+    for (const [row, { said, layer, look: of }] of own.entries()) {
+      const { mesh, size, data } = await this.peek(`parts ${name}`, { size: QUICK, runs, mesh: made.mesh, shift: made.shift, made }, { what: 'layer', rows: runs.map((_, r) => (r === run ? row : null)), placed: true })
+      const [u, v] = [0, 1].map((k) => parts.reduce((sum, part, c) => sum + mesh.uvs[mesh.index[t * 3 + c] * 2 + k] * part, 0))
+      const [x, y] = [u, v].map((n) => Math.min(size - 1, Math.max(0, Math.floor(n * size))))
+      out.push({ look: of, said, layer, part: data[(y * size + x) * 4 + 3] / 255 })
+    }
+    const groupsOf = ({ look: of, said }) => out.filter((one) => one.look === of && one.layer.kind === 'group' && said.startsWith(`${one.said}.`))
+    return out.filter(({ layer }) => layer.kind !== 'group').map((one) => ({ ...one, part: groupsOf(one).reduce((part, group) => part * group.part, one.part) }))
+  }
+
+  // seenAt is what a body looks like at a place on it, in its own place: { colour, roughness, metalness }, or null where it has
+  // no texture of its own.
+  seenAt(object, made, over, scene, place) {
+    const worn = this.of(object, made, over, scene)
+    if (!worn?.worn) return null
+    const { positions, index, uvs, runs } = worn.mesh
+    const tree = new Tree(positions, index)
+    const t = tree.nearest(...place.map((n, k) => n + (worn.shift?.[k] ?? 0)))
+    const { baked, ...look } = worn.worn[runs.findIndex(({ start, count }) => t * 3 >= start && t * 3 < start + count)]?.look ?? {}
+    if (!baked) return null
+    const parts = [1 - tree.hitU - tree.hitV, tree.hitU, tree.hitV]
+    const of = (sheet) => {
+      const [x, y] = [0, 1].map((k) => {
+        const n = parts.reduce((sum, part, c) => sum + uvs[index[t * 3 + c] * 2 + k] * part, 0) * (look.repeat?.[k] ?? 1)
+        return Math.floor((n - Math.floor(n)) * sheet.size)
+      })
+      return sheet.data.subarray((y * sheet.size + x) * 4, (y * sheet.size + x) * 4 + 4)
+    }
+    const [colour, rough] = [baked.colour && of(baked.colour), baked.rough && of(baked.rough)]
+    return { colour: colour ? hexOf([...colour.subarray(0, 3)].map((n) => n / 255)) : look.color, roughness: rough ? rough[1] / 255 : look.roughness, metalness: rough ? rough[2] / 255 : look.metalness }
   }
 
   // quietly has something done that nobody waits for: one after the other, and not while a hand is painting, which goes to the

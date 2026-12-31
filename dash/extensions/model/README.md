@@ -1,8 +1,8 @@
 # Model
 
-An extension of forge's dashboard app for building 3D models, by hand and with your AI: a lamp, a robot, a game's
-props, a logo as a sign. You put them together from shapes, give them materials and light, have them move, and take
-them out as a `.glb` that browsers, game engines and Blender open.
+An extension of forge's dashboard app for making 3D models, by hand and with your AI: a lamp, a creature, a game's
+props, a character that walks. You put them together from shapes, edit and sculpt them, paint their textures, give them
+bones and have them move, and take them out as a `.glb` that browsers, game engines and Blender open.
 
 <p align="center">
   <img src="../../docs/media/model.webp" width="880" alt="Model with a small robot open: its parts on the left, the robot in the middle with the handles on the arm that is picked, the arm's place, turn and size on the right, and the keys of its wave below.">
@@ -10,7 +10,7 @@ them out as a `.glb` that browsers, game engines and Blender open.
 
 - **A model is a file you can read.** `models/<name>/scene.json` says "a cylinder, 7.5 cm wide, red" and not a million
   numbers. A cylinder stays one: change its radius next week, see the change in a diff, take it back.
-- **You and your AI work on the same thing.** It has your means, in 25 tools. What it does shows before your eyes, in
+- **You and your AI work on the same thing.** It has your means, in 36 tools. What it does shows before your eyes, in
   its name, as one step that you can take back. It also looks at its work: it takes pictures from any side, and is
   told what hangs in the air.
 - **It is all on your computer.** Model needs no account and no download, and works with the network off.
@@ -29,13 +29,18 @@ outline with a thickness. Round their edges, make them hollow, bend, twist, tape
 bodies, cut one out of another, or have them run into one another like clay. Each keeps its parts, so that you can
 still move the hole. Copies in a row, round a circle or in a mirror stay one object.
 
-**Give it a look.** 83 ready materials, from walnut to neon: drag one onto a part. Change its colour, how rough it is,
+**Give it a look.** 89 ready materials, from walnut to neon: drag one onto a part. Change its colour, how rough it is,
 how clear, or lay a picture over it: one of the project, or one that Imagine makes from your words, where that extension
-is on. 39 of them have a texture, such as mossy stone, worn painted metal or denim. It is made of layers: wood under
+is on. 45 of them have a texture, such as mossy stone, worn painted metal or denim. It is made of layers: wood under
 varnish under dust, each with its colours, its bumps, and where it is, as on edges, in hollows or on what looks up. It
 runs through the body, so there are no seams and nothing to unwrap. Your AI makes others, paints on a body, writes words
 on it, and bakes all of it into pictures where a game wants those. Six kinds of light all around, and lamps, spots and suns of your own. Hold still for a moment, and the shadows
 turn soft.
+
+**Ask for a smart material.** "Old brass with green in the hollows, and let me turn the green": the Modeller makes it, tries it on
+other bodies, and puts it on the shelf with its picture and its sliders. It fits any body, since its wear goes to the edges
+that are there and its dirt to the hollows. Masks work the same way: rain streaks, fingerprints, a water line. What is on
+the shelf is a readable file, of this project or of all of yours.
 
 **Work on one body by hand.** Pick it, and change the way you work in the bar or with a key; `Escape` goes back.
 
@@ -182,14 +187,13 @@ not read, the page shows the line where it stops, and goes back to the last text
 
 ## What it does not do
 
-- It has no brush to sculpt with, and it does not move single corners of a mesh. Those are for Blender, which opens the
-  `.glb`.
 - Its films are short and silent: one turn of a movement, or once round the model. For a longer one, with cuts and sound,
   open the `.glb` in Blender.
 - Of a 3D file it takes the bodies, their materials, the lights and cameras, bones with their skins, forms (morph
   targets), and how all of it moves. Points and lines stay behind, and it says so. So do pictures in the form of a graphics
   card (KTX2).
-- A skin bends as a game's does, each point with four bones at most: no muscles, and cloth does not fall. Tails, hair and
+- A skin bends as a game's does, each point with four bones at most: no muscles, and cloth falls once, when it is
+  laid, and not while the model moves. Tails, hair and
   antennas swing by a spring, and do not bump into anything.
 - It does not make a mesh out of a photo, and no model guesses a shape: your AI builds it from parts, as you would.
 - It needs WebGL 2, which every browser of today has. Without it, it says so, and the files stay as they are.
@@ -206,9 +210,9 @@ below:
 | `anim/` | Where everything is at a moment of a clip, the ready movements of things and of skeletons (`gaits.js`, `acts.js`), and poses |
 | `rig/` | Bones: a skeleton found in a body (`fit.js`), whose each point is (`weigh.js`), what bones do by themselves (`solve.js`, `swing.js`), and a body as it is bent (`bend.js`) |
 | `out/`, `in/` | `.glb`, `.stl` and pictures that move (`film.js`); files and drawings of others, one that lies in several (`pack.js`, `mtl.js`, `sets.js`), what of them is read beside the page (`aside.js`), the parts of a file (`apart.js`) and its movements (`moves.js`) |
-| `ai/` | The 25 tools, what they say, and the pictures they take |
+| `ai/` | The 36 tools, what they say, and the pictures they take |
 | `view/` | The page. `studio.js` is what its parts share, `stage.js` the view, `painter.js` what draws it, `commands.js` everything a key or a menu does, `ways.js` the ways to work on one body by hand (`meshing.js`, `sculpting.js`, `painting.js`, with `held.js` and `live.js` for what is drawn under the hand, `flat.js` for the texture laid flat, `texturing.js` and `layer-tree.js` for its layers, `stock.js` and `shelf-pane.js` for the shelf, `handing.js` for textures that go to another program), `wall.js` the first page, `pieces.js` what shows in the app's own pages |
-| `starter/` | The five starters, models as any other |
+| `starter/` | The six starters, models as any other |
 | `vendor/` | three.js, Manifold, earcut and the decoder of Draco |
 
 `index.html` is the page and `background.html` runs unseen: it answers the tools, and says on which runs and projects a

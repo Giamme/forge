@@ -54,10 +54,13 @@ app: `model__export`, or the person's own hand.
    writes a movement, or the way once round the model, as a picture that moves, for a README or a message. `model__show`
    puts the model before the person.
 
-`model__mesh` cuts and bevels a body, `model__sculpt` strokes it, `model__paint` and `model__texture` colour it, and
-`model__bake` puts the looks of a fine body on a light one.
+`model__mesh` cuts and bevels a body, `model__sculpt` strokes it, `model__texture`, `model__paint` and `model__brush` colour it,
+`model__layers` and `model__mask` arrange that, and `model__bake` puts the looks of a fine body on a light one.
+`model__shelf` has smart materials and masks, which fit any body and have sliders, and keeps those that you make.
+`model__export` with `for` writes the textures as Unity, Unreal, Godot, glTF or the web take them.
 
-`references/looks.md` is about materials, paint, light and pictures, `references/motion.md` about joints, keys and timing.
+`references/looks.md` is about materials, paint, light and pictures, `references/smart.md` about smart materials and masks,
+`references/motion.md` about joints, keys and timing.
 
 ## Hard rules
 

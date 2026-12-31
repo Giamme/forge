@@ -20,10 +20,12 @@ import { PATTERNS } from '../geo/pattern.js'
 import { CHOICES } from '../geo/select.js'
 import { SHAPES } from '../geo/shapes.js'
 import { LAYER, MASK, NAMED, PAINT, PAINTS } from '../paint/fields.js'
+import { SAYS } from '../paint/formula.js'
 import { MASKS, PLACED } from '../paint/masks.js'
 import { LAYERS } from '../paint/patterns.js'
 import { parametersOf } from '../paint/smart.js'
 import { rowsOf } from '../paint/stack.js'
+import { TIP } from '../paint/tips.js'
 import { boxSize, isNothing, round } from '../geo/vec.js'
 
 const LONG = 90 // characters of a field's value in a line
@@ -240,16 +242,22 @@ export const TOPICS = {
     'A mask says where a layer is: { "by", … }, or a list of them that work together. Every one takes:',
     ...fieldsSay(MASK),
     ...table(MASKS),
+    'What a formula can say, as a layer or as a mask { "by": "formula", "formula": "smooth(0.5, 0.7, noise(x*6, y*2, z*6)) * (1 - hollow)" }:',
+    ...SAYS.map((one) => `  ${one}`),
+    'Layers that belong together are a group: { "kind": "group", "name": "Rust", "layers": […] }, with one mask, opacity and blend for all of them. Give layers names: a parameter, a mask that is painted for one body and the tools find them by these.',
+    'parameters say what somebody turns of a material, of a group or of a mask from the shelf: { "Wear": { "about": "how far the paint is gone", "sets": { "at": "Paint/mask/1/from", "low": 0.9, "high": 0.2 } } }. at is a field of the material ("roughness"), or the name of a layer and its field ("Rust/opacity"), or the number of one of its masks and its field; of a mask on the shelf "mask/1/from". low and high are what 0 and 1 stand for; without them it takes what the field takes. A list turns several at once. guide smart says how a good one is made.',
     'Worn paint, for one: bare metal on the material (color, metalness 1), over it a fill in the colour of the paint with metalness 0 and { "by": "edges", "invert": true, "ragged": 0.7 }, then rust with { "by": "relief", "invert": true }, dirt with { "by": "hollows" }.',
     `Paint is on one body, over its material: "paint": { "layers": […], "size" } on the object, which the tool paint adds to. It takes all of these layers, also with "select" (a choice of faces: guide mesh), and besides, with places in the body's own place:`,
-    ...table(Object.fromEntries(['strokes', 'stroke', 'decal', 'text'].map((kind) => [kind, PAINTS[kind]]))),
+    ...table(Object.fromEntries(['strokes', 'clone', 'smudge', 'blur', 'sharpen', 'stroke', 'decal', 'text'].map((kind) => [kind, PAINTS[kind]]))),
+    'A tip of a stroke is the name of a form, or:',
+    ...fieldsSay(TIP),
     'and masks by:',
     ...table(Object.fromEntries(['strokes', 'select', 'near', 'stroke'].map((by) => [by, PLACED[by]]))),
     'A material is on many bodies. What is painted on one of its layers for one body alone stands with that body, as "masks" beside its "layers":',
     fieldSay(['masks', PAINT.masks]),
     'The texture of a body is as many pixels wide as size says, 1024 for what is large in the model: what is finer than one of them does not show. For a ground or a wall say tile: one square of so many metres that goes on into itself; masks by the form of the body do not work with it.',
     'Pictures of the project go on a body by its own places for them: map, normalMap, roughnessMap, metalnessMap, occlusionMap, emissiveMap, heightMap, opacityMap of the material, with repeat, offset and turn. Shapes have such places; the change unwrap gives any body good ones. A layer of the kind picture needs none.',
-    'Export writes every texture into the .glb. bake writes them as .png files.',
+    'Export writes every texture into the .glb. With for, export and bake write them as pictures for Unity, Unreal, Godot, glTF or the web; bake without it as pictures of the project, which a plain material of the model uses then.',
   ],
   world: () => ['The light all around, the ground and what is behind.', ...fieldsSay(WORLD), 'A lamp shows its pool of light with ground "floor", and strength about 0.4.'],
   lights: () => [

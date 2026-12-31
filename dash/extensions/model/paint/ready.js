@@ -1,6 +1,8 @@
 // ready.js: materials with a texture, ready to be used and to begin from. Each has a name of its own, so that a model that
 // says oak or stone looks as it always did. All their lengths are those of the real thing: `scale` on a material makes
 // them larger or smaller at once.
+import { MATERIALS } from './smarts.js'
+
 const looks = {
   // ---- wood
   'oak wood': { color: '#b98a57', roughness: 0.6, layers: [
@@ -177,16 +179,18 @@ const looks = {
     { kind: 'noise', style: 'cracks', scale: 0.28, width: 0.14, warp: 1.5, color: '#ff8a1f', glow: '#ff5a0a', height: -0.02, roughness: 0.5 },
     { kind: 'noise', style: 'cracks', scale: 0.28, width: 0.05, warp: 1.5, color: '#ffd45a', glow: '#ffc23a', height: 0 },
   ] },
+  // ---- those that one can turn
+  ...Object.fromEntries(Object.entries(MATERIALS).map(([name, { thing }]) => [name, { from: name, ...thing }])),
 } // prettier-ignore
 
 const groups = {
-  'Textured: wood': ['oak wood', 'walnut wood', 'pine wood', 'floor boards', 'old planks', 'tree bark'],
-  'Textured: stone': ['rough stone', 'mossy stone', 'granite', 'white marble', 'dark marble', 'terrazzo', 'bare concrete', 'plaster', 'brick wall', 'floor tiles', 'cobblestones', 'roof tiles'],
-  'Textured: metal': ['brushed steel', 'scratched metal', 'worn painted metal', 'rusty iron', 'old copper', 'hammered brass', 'carbon fibre'],
-  'Textured: cloth and hide': ['linen', 'tweed', 'knitted wool', 'denim', 'grained leather', 'worn leather', 'human skin', 'dragon scales'],
+  'Textured: wood': ['oak wood', 'walnut wood', 'pine wood', 'floor boards', 'old planks', 'tree bark', 'painted game wood'],
+  'Textured: stone': ['rough stone', 'mossy stone', 'granite', 'white marble', 'dark marble', 'terrazzo', 'bare concrete', 'plaster', 'brick wall', 'floor tiles', 'cobblestones', 'roof tiles', 'wet mossy rock'],
+  'Textured: metal': ['brushed steel', 'scratched metal', 'worn painted metal', 'rusty iron', 'old copper', 'hammered brass', 'carbon fibre', 'verdigris brass', 'candy paint', 'sticker case'],
+  'Textured: cloth and hide': ['linen', 'tweed', 'knitted wool', 'denim', 'grained leather', 'worn leather', 'quilted leather', 'human skin', 'dragon scales'],
   'Textured: ground': ['grass ground', 'dry earth', 'forest floor', 'desert sand', 'fresh snow', 'lava'],
 }
 
-const also = { 'worn metal': 'worn painted metal', 'painted metal': 'worn painted metal', rust: 'rusty iron', 'oak planks': 'floor boards', parquet: 'floor boards', jeans: 'denim', knitted: 'knitted wool', cobbles: 'cobblestones', patina: 'old copper', verdigris: 'old copper', 'cracked earth': 'dry earth', moss: 'mossy stone' }
+const also = { 'worn metal': 'worn painted metal', 'painted metal': 'worn painted metal', rust: 'rusty iron', 'oak planks': 'floor boards', parquet: 'floor boards', jeans: 'denim', knitted: 'knitted wool', cobbles: 'cobblestones', patina: 'old copper', verdigris: 'verdigris brass', 'old brass': 'verdigris brass', 'game wood': 'painted game wood', 'mossy rock': 'wet mossy rock', stickers: 'sticker case', 'cracked earth': 'dry earth', moss: 'mossy stone' }
 
 export const TEXTURED = { looks, groups, also }

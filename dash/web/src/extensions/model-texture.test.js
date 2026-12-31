@@ -568,13 +568,20 @@ describe('the shelf', () => {
     await expect(shelf.save('stencil', { name: 'X', thing: { kind: 'fill' } })).rejects.toThrow(/one of noise/)
   })
 
-  it('has ready ones that all read, and whose parameters all turn something', async () => {
+  it('has ready ones that all read, and whose parameters all turn something that shows', async () => {
     const { shelf } = await shelfOf()
+    // A body with edges and hollows, which looks up, down and to all sides.
+    const jar = bodyOf('lathe', { profile: [[0, 0], [0.13, 0], [0.13, 0.06], [0.09, 0.07], [0.09, 0.2], [0.13, 0.21], [0.13, 0.27], [0.06, 0.3], [0, 0.3]] })
+    const looks = ({ kind, thing }) => painted(jar, kind === 'material' ? [layerFrom({ name: 'It', kind, thing }).layer] : [{ kind: 'fill', color: '#000000', mask: maskFrom({ name: 'It', kind, thing }) }], { size: 128 })
     for (const one of shelf.list()) {
       expect(one.parameters.filter(({ wrong }) => wrong), one.name).toEqual([])
-      for (const { name, field, value } of one.parameters) expect(withParameter(one.thing, name, field.kind === 'part' ? 1 : value, MATERIAL), `${one.name}: ${name}`).toBeTruthy()
+      for (const { name, field } of one.parameters) {
+        const ends = field.kind === 'colour' ? ['#ff0000', '#0000ff'] : [0, 1]
+        const [low, high] = ends.map((value) => looks({ ...one, thing: withParameter(one.thing, name, value, one.kind === 'material' ? MATERIAL : undefined) }))
+        expect(off(low, high), `${one.name}: ${name}`).toBeGreaterThan(12)
+      }
     }
-  })
+  }, 60_000)
 })
 
 describe('what a brush leaves', () => {
