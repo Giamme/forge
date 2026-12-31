@@ -57,6 +57,11 @@ const browser = await chromium.launch({
 })
 const page = await browser.newPage({ viewport: { width: 1100, height: 800 } })
 page.setDefaultTimeout(280_000)
+// What never comes to an end is wrong as well.
+const longest = setTimeout(() => {
+  console.error('  FAIL it takes more than five minutes')
+  browser.close().then(() => process.exit(1))
+}, 300_000)
 page.on('pageerror', (error) => console.error('page:', error.stack ?? error.message))
 page.on('console', (message) => message.type() === 'error' && console.error('page says:', message.text()))
 await page.goto(address)
@@ -163,7 +168,139 @@ if (only !== 'hand') {
   await memory('after the tools')
 }
 
+// ---- by hand, in the view
+
+if (only !== 'tools') {
+  // The body is one that was frozen: such a file is what somebody opens who goes on with a sculpt.
+  const opened = await page.evaluate(async (faces) => {
+    const [{ Studio }, { Stage }, { Ways }] = await Promise.all(['studio', 'stage', 'ways'].map((one) => import(`/ext/view/${one}.js`)))
+    const { lab } = window
+    const path = 'models/rock/scene.json'
+    const said = JSON.parse(lab.text(path))
+    if (said.objects[0].shape !== 'file') {
+      // Without the tools before it, it is made here and frozen.
+      const [{ Maker }, { frozenOf }, { readScene }, { saidOf }, { filled }, { SHAPES }] = await Promise.all(['geo/make', 'out/glb', 'doc/scene', 'geo/build', 'doc/fields', 'geo/shapes'].map((one) => import(`/ext/${one}.js`)))
+      const { scene } = readScene(lab.text(path))
+      const [rock] = scene.objects
+      const made = new Maker().make({ key: 'rock', shape: rock.shape, fields: filled(SHAPES.sphere.fields, rock), changes: saidOf([{ kind: 'noise', amount: 0.05, size: 0.4 }, { kind: 'remesh', faces }]) })
+      const { bytes } = frozenOf(scene, 'Rock', made)
+      await lab.bridge.files.put({ folder: 'models', path: 'rock/baked/rock.glb', data: bytes })
+      said.objects = [{ name: 'Rock', shape: 'file', file: 'models/rock/baked/rock.glb', position: [0, 0.5, 0] }]
+      await lab.bridge.files.write({ folder: 'models', path: 'rock/scene.json', text: JSON.stringify(said, null, 2) })
+    }
+    lab.bridge.worker = window.worker
+    lab.bridge.ui.toast = async ({ title, description }) => void console.error([title, description].filter(Boolean).join('. '))
+    const studio = new Studio(lab.bridge)
+    const stage = new Stage(studio, document.getElementById('view'))
+    studio.stage = stage
+    studio.ways = new Ways(studio)
+    window.studio = studio
+    await studio.start({ id: 'shop', name: 'Shop', root: '/home/ada/shop' })
+    const from = performance.now()
+    await studio.open('models/rock')
+    // The first picture is there when the card has drawn all of it.
+    while (!stage.world.count().triangles) await new Promise(requestAnimationFrame)
+    const gl = stage.painter.renderer?.getContext() ?? stage.canvas.getContext('webgl2')
+    gl.finish()
+    return { ms: performance.now() - from, triangles: stage.world.count().triangles }
+  }, FACES)
+  told('first picture', opened.ms, `${opened.triangles} triangles`)
+
+  // What a pointer does in the view: from place to place, one a picture. Each picture tells how long the brush had for it, and
+  // how long it took in all.
+  const brushed = (brush, size, places) =>
+    page.evaluate(
+      async ({ brush, size, places }) => {
+        const { studio } = window
+        const { ways, stage } = studio
+        Object.assign(ways.set.sculpt, { brush, size, detail: null })
+        const event = { pointerType: 'mouse', pressure: 0.5, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false }
+        const next = () => new Promise(requestAnimationFrame)
+        const took = async (work) => {
+          const from = performance.now()
+          await work()
+          return performance.now() - from
+        }
+        const { hand } = ways
+        const press = await took(() => ways.press({ x: places[0][0], y: places[0][1] }, event, 0))
+        if (!hand.stroke) throw new Error(ways.told ?? 'the brush is not down')
+        const [dabs, pictures] = [[], []]
+        // Not each place that a pointer comes to is one where the brush works: only those count.
+        const [work, dabbed] = [hand.work.bind(hand), ways.held.dabbed.bind(ways.held)]
+        let did = false
+        ways.held.dabbed = (done) => {
+          did ||= done.length > 0
+          dabbed(done)
+        }
+        hand.work = (all) => {
+          const from = performance.now()
+          did = false
+          work(all)
+          if (did) dabs.push(performance.now() - from)
+        }
+        let last = performance.now()
+        for (const [x, y] of places.slice(1)) {
+          ways.move(null, event, () => ({ x, y }))
+          await next()
+          pictures.push(performance.now() - last)
+          last = performance.now()
+        }
+        const end = await took(() => ways.release(false))
+        delete hand.work
+        delete ways.held.dabbed
+        const after = await took(async () => {
+          while (studio.builder.waiting.size || stage.world.holds) await next()
+        })
+        const strokes = studio.doc.scene.objects[0].modifiers.at(-1).strokes
+        return { press, dabs, pictures, end, after, strokes: strokes.length }
+      },
+      { brush, size, places },
+    )
+  const middle = (list) => list.slice().sort((a, b) => a - b)[list.length >> 1] ?? 0
+  const line = (from, to, many) => Array.from({ length: many }, (_, i) => from.map((n, k) => n + ((to[k] - n) * i) / (many - 1)))
+
+  told('ready for a brush', await page.evaluate(async () => {
+    const from = performance.now()
+    window.studio.pick(['Rock'])
+    window.studio.ways.go('sculpt')
+    while (!window.studio.ways.held.touch) await new Promise(requestAnimationFrame)
+    return performance.now() - from
+  }))
+  await memory('with the brush in hand')
+  let strokes = 0
+  for (const [brush, size, from, to] of [['clay', 40, [420, 330], [660, 420]], ['draw', 60, [430, 480], [640, 520]], ['smooth', 50, [430, 330], [650, 420]], ['crease', 30, [450, 260], [650, 300]]]) {
+    const stroke = await brushed(brush, size, line(from, to, 50))
+    told('a dab, in the middle', middle(stroke.dabs), `${brush}; the longest ${Math.max(...stroke.dabs).toFixed(0)} ms, ${stroke.dabs.length} of them; a picture each ${middle(stroke.pictures).toFixed(0)} ms`)
+    console.log(`  the brush comes down in ${stroke.press.toFixed(0)} ms and up in ${stroke.end.toFixed(0)} ms; the model has it after ${stroke.after.toFixed(0)} ms`)
+    if (stroke.strokes !== ++strokes) fail(`there are ${stroke.strokes} strokes, and not ${strokes}`)
+  }
+  await memory('after four strokes')
+  if (shots) await page.locator('#view').screenshot({ path: join(shots, 'by-hand.png') })
+  told('a stroke taken back', await page.evaluate(async () => {
+    const { studio } = window
+    const from = performance.now()
+    await studio.back()
+    const isThere = () => studio.doc.scene.objects[0].modifiers.at(-1).strokes.length === 3 && !studio.builder.of(studio.doc.scene.objects[0], studio.doc.scene).waiting
+    while (!isThere()) await new Promise(requestAnimationFrame)
+    return performance.now() - from
+  }))
+  // What the view shows and what the file gives are one body.
+  const same = await page.evaluate(async () => {
+    const [{ bodyIn, saidOf }, { begin, bodyOf, stroke }] = await Promise.all([import('/ext/geo/build.js'), import('/ext/geo/brush.js')])
+    const { studio } = window
+    const [rock] = studio.doc.scene.objects
+    const { modifiers, ...plain } = rock
+    const base = studio.builder.of(plain, studio.doc.scene, 'Rock\n')
+    const state = begin(bodyIn(base))
+    for (const one of saidOf(modifiers).flatMap((one) => one.strokes)) stroke(state, one)
+    const [a, b] = [bodyOf(state).points, bodyIn(studio.builder.of(rock, studio.doc.scene)).points]
+    return a.length === b.length && a.every((n, i) => n === b[i])
+  })
+  if (!same) fail('what a hand made is not what the file gives')
+}
+
 console.log(failures.length ? `${failures.length} wrong` : 'all right')
+clearTimeout(longest)
 await browser.close()
 server.close()
 process.exit(failures.length ? 1 : 0)
