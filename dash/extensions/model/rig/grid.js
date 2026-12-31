@@ -66,6 +66,7 @@ export class Grid {
 
   // spot is where the middle of a cell is in the scene; cellAt the other way.
   spot = (i) => this.placeOf(i).map((n, k) => this.low[k] + (n + 0.5) * this.cell)
+  cellAt = (p) => this.number(...p.map((n, k) => Math.round((n - this.low[k]) / this.cell - 0.5)))
   level = (y) => clamp(Math.round((y - this.low[1]) / this.cell - 0.5), 0, this.many[1] - 1)
   height = (level) => this.low[1] + (level + 0.5) * this.cell
 

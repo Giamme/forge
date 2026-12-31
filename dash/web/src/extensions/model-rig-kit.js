@@ -3,7 +3,7 @@ import { figureIn } from '../../../extensions/model/anim/figure.js'
 import { poseOf } from '../../../extensions/model/anim/pose.js'
 import { placed } from '../../../extensions/model/geo/build.js'
 import { moved } from '../../../extensions/model/geo/vec.js'
-import { begun, bodiesOf, bound } from '../../../extensions/model/rig/setup.js'
+import { begun, bodiesOf, held as holding } from '../../../extensions/model/rig/setup.js'
 import { built, sceneOf } from './model-kit.js'
 
 const tube = (name, points, radius) => ({ name, shape: 'tube', points, radius, round: true, sides: 12 })
@@ -49,7 +49,7 @@ export async function rigged(kind, objects, more = {}) {
   const bodies = bodiesOf(bare)
   const { scene: boned, root, names, notes } = begun(bare, builder, { kind, bodies, ...more })
   await builder.ready(boned)
-  const { scene, bends, held } = bound(boned, builder, { bodies, root })
+  const { scene, bends, held } = await holding(boned, builder, (next) => builder.ready(next), { bodies, root })
   await builder.ready(scene)
   return { scene, builder, root, names, notes, bends, held, figure: figureIn(scene, root, placed(scene, builder)) }
 }
