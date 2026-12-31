@@ -44,6 +44,7 @@ module.exports = {
       fontSize: { sm: ['14px', '20px'], title: ['28px', { lineHeight: '1.2', letterSpacing: '-0.01em', fontWeight: 650 }], xs: '12px' },
       boxShadow: { card: ['0 1px 2px rgb(0 0 0 / 0.1)', '0 0 1px red'] },
       keyframes: { spin: { to: { transform: 'rotate(1turn)' } } },
+      container: { center: true },
     },
   },
   plugins: [require('x')({ a: 1 }), function ({ addBase }) { addBase({ a: 1 }) }],

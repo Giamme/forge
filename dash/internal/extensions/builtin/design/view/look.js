@@ -35,7 +35,7 @@ export function ownLook(studio, draw) {
         const begun = await beginWith(own, said.found, bytesThere)
         await begin(own, name, begun)
         const left = [...begun.look.problems.map(({ where, text }) => `${where} ${text}`), ...begun.left.map((one) => `${one.name.slice(2)}: ${one.why}`)]
-        if (left.length) studio.bridge.ui.toast({ title: `${count(left.length, 'token')} of the project ${left.length === 1 ? 'is' : 'are'} left out`, description: `${left.slice(0, 2).join('. ')}${left.length > 2 ? '. Bring in tokens has them all' : ''}.`, lamp: 'amber' }).catch(() => {})
+        if (left.length) studio.bridge.ui.toast({ title: 'The board has not all of the project’s look', description: `${left.slice(0, 2).join('. ')}${left.length > 2 ? `. And ${left.length - 2} more: Bring in tokens lists them` : ''}.`, lamp: 'amber' }).catch(() => {})
       } catch (error) {
         studio.fail(new Error(`The project’s look did not come: ${error.message}`))
       }
