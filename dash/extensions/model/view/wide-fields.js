@@ -1,0 +1,171 @@
+// wide-fields.js: controls for the fields that hold more than a number or a word: which faces a change is about, a way, an
+// object, a list of things with fields of their own. fields.js has the others, and asks here for these.
+import { html, nothing } from '../~kit/html.js'
+import { alike, filled } from '../doc/fields.js'
+import { kindOf, walk } from '../doc/scene.js'
+import { WAYS } from '../geo/select.js'
+import { round } from '../geo/vec.js'
+import { choice, control, labelOf, number, row, text, three } from './fields.js'
+
+const MANY = 8 // of a long list that are shown until somebody wants to see the rest
+const NAMED = ['up', 'down', 'front', 'back', 'left', 'right']
+const cap = (words) => words[0].toUpperCase() + words.slice(1)
+const at = (p) => p.map((n) => round(n, 2)).join(', ')
+const count = (n, one) => `${n.toLocaleString('en')} ${one}${n === 1 ? '' : 's'}`
+
+// saysChoice tells in words what a choice (geo/select.js) means, for whoever reads the list of changes.
+export function saysChoice(said) {
+  if (!said) return 'All of it'
+  if (typeof said === 'string') return said === 'all' ? 'All of it' : said
+  const { soft, grow, not, any, outline, every, within: _, radius, ...rest } = said
+  const words = {
+    all: () => 'all of it',
+    facing: (way) => `what looks ${typeof way === 'string' ? { front: 'to the front', back: 'to the back', left: 'left', right: 'right' }[way] ?? way : `toward ${at(way)}`}`,
+    box: () => 'what lies in a box',
+    near: (p) => (radius === undefined ? `the one nearest to ${at(p)}` : `within ${round(radius, 3)} m of ${at(p)}`),
+    loop: (p) => `the loop at ${at(p)}`,
+    ring: (p) => `the band at ${at(p)}`,
+    part: (p) => `all that hangs together at ${at(p)}`,
+    side: (p) => `the side at ${at(p)}`,
+    sharp: (n) => `edges sharper than ${n}°`,
+    rim: (p) => (Array.isArray(p) ? `the open rim at ${at(p)}` : 'open rims'),
+    tag: (name) => ({ new: 'what the change before made', around: 'the walls that the change before made' })[name] ?? [name].flat().join(', '),
+    mark: (name) => `the mark ${[name].flat().join(', ')}`,
+    material: (name) => `what has ${[name].flat().join(', ')}`,
+    faces: (list) => `${count(list.length, 'face')} by number`,
+    points: (list) => `${count(list.length, 'point')} by number`,
+  }
+  const parts = Object.entries(rest).map(([key, value]) => words[key]?.(value) ?? key)
+  if (any) parts.push(any.length > 3 ? `${any.length} places` : any.map((one) => lower(saysChoice(one))).join(', and '))
+  let out = parts.join(', and ') || 'all of it'
+  if (outline) out = `the outline of ${out}`
+  if (every) out = `each ${every}. of ${out}`
+  if (not) out = parts.length ? `${out}, but not ${lower(saysChoice(not))}` : `all but ${lower(saysChoice(not))}`
+  if (grow) out += grow > 0 ? `, and ${count(grow, 'row')} round it` : `, less ${count(-grow, 'row')}`
+  if (soft) out += `, fading out over ${round(soft, 3)} m`
+  return cap(out)
+}
+const lower = (words) => words[0].toLowerCase() + words.slice(1)
+
+// bodies are the objects of a scene that have one, but for what `without` is or lies in.
+export function bodies(scene, without = null) {
+  const out = []
+  walk(scene, (one) => {
+    if (one.name === without) return false
+    if (['shape', 'join', 'file', 'group'].includes(kindOf(one))) out.push(one.name)
+    return !one.join
+  })
+  return out
+}
+
+// tidy leaves out of something with fields what is as it is when nothing is said.
+export const tidy = (fields, one) => Object.fromEntries(Object.entries(one).filter(([key, value]) => value !== undefined && (!fields[key] || !alike(value, fields[key].of))))
+
+const less = (title, run) => html`<button type="button" class="fd-tool" aria-label=${title} data-tip=${title} @click=${run}><fd-icon name="x" size="12"></fd-icon></button>`
+const more = (title, run) => html`<button type="button" class="fd-key wide-key" data-size="small" @click=${run}><fd-icon name="plus" size="13"></fd-icon>${title}</button>`
+
+const opened = new Set() // the long lists that somebody wants to see all of
+const cutOff = (list, of, draw) => (list.length > MANY && !opened.has(of) ? html`<button type="button" class="fd-key wide-key" data-size="small" data-variant="ghost" @click=${() => (opened.add(of), draw?.())}>And ${list.length - MANY} more</button>` : nothing)
+const shownOf = (list, of) => (opened.has(of) ? list : list.slice(0, MANY))
+
+// wide is the control of such a field, or undefined where fields.js has one. studio is what a choice of objects and of what
+// is picked goes by.
+export function wide(field, { name, value, set, disabled, of, studio }) {
+  const label = labelOf(name)
+  const own = `${of} ${name}`
+  const draw = () => studio?.draw('panes')
+  switch (field.kind) {
+    case 'way': {
+      const named = typeof value === 'string'
+      return html`<div class="wide-field">${choice({ label, disabled, value: value === null || value === undefined ? '' : named ? value : 'own', options: [...(field.of === null ? [{ value: '', title: 'By itself' }] : []), ...NAMED.map((way) => ({ value: way, title: cap(way) })), { value: 'own', title: 'Another way' }], set: (way) => set(way === '' ? null : way === 'own' ? (named ? [...WAYS[value]] : [0, 1, 0]) : way) })}
+        ${Array.isArray(value) ? three({ kind: 'point', name: label, value, step: 0.1, disabled, set }) : nothing}</div>`
+    }
+    case 'object': {
+      const all = studio ? bodies(studio.scene, of.split('\n')[0]) : []
+      return choice({ label, disabled, placeholder: 'Choose one', value, options: all.map((one) => ({ value: one, title: one })), set })
+    }
+    case 'names': {
+      const list = value ?? []
+      if (field.from) return html`<div class="fd-tools letters">${field.from.map((one) => html`<button type="button" class="fd-tool" aria-pressed=${list.includes(one)} aria-label=${`${label}: ${one}`} ?disabled=${disabled} @click=${() => set(list.includes(one) ? nullable(list.filter((other) => other !== one)) : [...list, one])}>${one.toUpperCase()}</button>`)}</div>`
+      const all = studio ? bodies(studio.scene, of.split('\n')[0]) : []
+      const pick = (event) => studio.bridge.menu(event.currentTarget, all.slice(0, 60).map((one) => ({ title: one, checked: list.includes(one), run: () => studio.attempt(() => set(list.includes(one) ? nullable(list.filter((other) => other !== one)) : [...list, one])) })))
+      return html`<button type="button" class="fd-key wide-key plain-key" data-size="small" aria-haspopup="menu" aria-label=${label} ?disabled=${disabled || !studio} @click=${pick}><span>${list.join(', ') || 'None'}</span></button>`
+    }
+    case 'scale':
+      return three({ kind: 'scale', name: label, value: Array.isArray(value) ? value : [value, value, value], step: 0.05, disabled, colours: false, set: (next, now) => set(next, now) })
+    case 'pair':
+      return html`<div class="three two">${['X', 'Y'].map((letter, i) => number({ label: letter, tip: `${label} ${letter}`, value: value[i], step: 0.1, disabled, set: (n, now) => n !== null && set(value.with(i, n), now) }))}</div>`
+    case 'points': {
+      const list = value ?? []
+      const change = (next, now) => set(next.length >= (field.least ?? 0) && next.length ? next : null, now)
+      const next = () => (list.length > 1 ? list.at(-1).map((n, k) => round(n * 2 - list.at(-2)[k], 4)) : [0, 0, 0])
+      return html`<div class="wide-field"><ol class="points">${shownOf(list, own).map((point, i) => html`<li>${three({ kind: 'point', name: `${label} ${i + 1}`, value: point, step: 0.05, disabled, set: (to, now) => change(list.with(i, to), now) })}${disabled ? nothing : less(`Take point ${i + 1} away`, () => change(list.toSpliced(i, 1)))}</li>`)}</ol>
+        ${cutOff(list, own, draw)}${disabled ? nothing : more('A point at its end', () => change([...list, next()]))}</div>`
+    }
+    case 'select': {
+      const mesh = studio?.ways?.way === 'mesh' ? studio.ways.hand : null
+      const take = () => studio.attempt(() => set(mesh.choice()))
+      return html`<div class="wide-field choice-of"><p data-tip=${value ? JSON.stringify(value).slice(0, 300) : nothing}>${saysChoice(value)}</p>
+        ${mesh?.picked.size && !disabled ? html`<button type="button" class="fd-key wide-key" data-size="small" @click=${take}>Take the ${mesh.called} that ${mesh.picked.size === 1 ? 'is' : 'are'} picked</button>` : nothing}
+        <details class="more"><summary>As it is written</summary>${text({ value: value ? JSON.stringify(value) : '', of: own, label, disabled, set: (words) => set(words ? read(words) : null) })}</details></div>`
+    }
+    case 'list':
+      return items(value ?? [], { of: own, disabled, draw, label, fresh: () => ({}), titleOf: (one, i) => `${i + 1}`, set: (next, now) => set(nullable(next), now), page: (one, put, i) => lines(field.item, one, put, { of: `${own} ${i}`, disabled, studio }) })
+    case 'kinds': {
+      const list = [value ?? []].flat()
+      const add = (event) => studio.bridge.menu(event.currentTarget, Object.entries(field.table).map(([kind, one]) => ({ title: one.label ?? cap(kind), run: () => studio.attempt(() => set([...list, { [field.by]: kind, ...needs(one.fields) }])) })))
+      return items(list, { of: own, disabled, draw, label, add, titleOf: (one) => field.table[one[field.by]]?.label ?? one[field.by], set: (next, now) => set(nullable(next), now), page: (one, put, i) => lines({ ...field.table[one[field.by]].fields, ...field.common }, one, put, { of: `${own} ${i}`, disabled, studio, keep: [field.by] }) })
+    }
+    default:
+      return undefined
+  }
+}
+
+const nullable = (list) => (list.length ? list : null)
+const read = (words) => {
+  try {
+    return JSON.parse(words)
+  } catch {
+    return words
+  }
+}
+// needs are the fields that have to be said, with something to begin with.
+const needs = (fields) => Object.fromEntries(Object.entries(fields).filter(([, field]) => field.needed).map(([key, { kind }]) => [key, { point: [0, 0, 0], points: [[0, 0, 0]], text: 'mask', select: { all: true } }[kind] ?? null]))
+
+// items is a list of things with fields: each a line that opens, with a key that takes it away.
+function items(list, { of, disabled, draw, label, add, fresh, titleOf, set, page }) {
+  return html`<div class="wide-field items">${shownOf(list, of).map((one, i) => {
+    const key = `${of} ${i} open`
+    const open = opened.has(key)
+    const turn = () => {
+      if (open) opened.delete(key)
+      else opened.add(key)
+      draw()
+    }
+    return html`<div class="item"><div class="step-head">${folder(titleOf(one, i), open, turn, summaryOf(one))}${disabled ? nothing : less(`Take ${label.toLowerCase()} ${i + 1} away`, () => set(list.toSpliced(i, 1)))}</div>${open ? page(one, (next, now) => set(list.with(i, next), now), i) : nothing}</div>`
+  })}${cutOff(list, of, draw)}${disabled ? nothing : add ? html`<button type="button" class="fd-key wide-key" data-size="small" aria-haspopup="menu" @click=${add}><fd-icon name="plus" size="13"></fd-icon>Add</button>` : more('Add', () => set([...list, fresh()]))}</div>`
+}
+
+// folder is the head of something that opens: a key with its name and, beside that, what it says in short.
+export const folder = (title, open, turn, about = '') => html`<button type="button" class="folder" aria-expanded=${open} @click=${turn}><b>${title}</b>${about ? html`<small>${about}</small>` : nothing}</button>`
+
+// summaryOf tells the first few things that something says besides its kind.
+export function summaryOf(one, { skip = ['kind', 'by', 'select'], most = 2 } = {}) {
+  const say = (key, value) => {
+    if (typeof value === 'number') return `${labelOf(key).toLowerCase()} ${round(value, 3)}`
+    if (typeof value === 'string') return /^#/.test(value) ? null : value
+    return value === true ? labelOf(key).toLowerCase() : null
+  }
+  return Object.entries(one).filter(([key]) => !skip.includes(key)).map(([key, value]) => say(key, value)).filter(Boolean).slice(0, most).join(', ')
+}
+
+// lines are the controls of all fields of something, each with its name. put(next, live) writes it.
+export function lines(fields, one, put, { of, disabled, studio, keep = [], only = Object.keys(fields) }) {
+  const has = filled(fields, one)
+  return only.map((key) => {
+    const field = fields[key]
+    const set = (value, now) => put({ ...Object.fromEntries(keep.map((name) => [name, one[name]])), ...tidy(fields, { ...one, [key]: value ?? field.of }) }, now)
+    return row(labelOf(key), control(field, { name: key, value: has[key], disabled, of, studio, set }), field.about)
+  })
+}
+

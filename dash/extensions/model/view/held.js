@@ -194,9 +194,9 @@ export class Held {
   bare() {
     const { live, made } = this
     if (!live) return
-    for (const { mesh } of this.stage.world.nodes.get(this.name) ?? []) {
+    for (const { mesh, copy } of this.stage.world.nodes.get(this.name) ?? []) {
       if (mesh?.geometry !== live.form) continue
-      mesh.geometry = this.stage.world.form(made)
+      mesh.geometry = this.stage.world.form(made, copy)
       for (const one of mesh.children.slice()) {
         if (one.userData.veil) mesh.remove(one)
         else one.visible = true

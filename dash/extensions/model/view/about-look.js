@@ -6,9 +6,9 @@ import { filled } from '../doc/fields.js'
 import { folderOf } from '../doc/library.js'
 import { GROUPS, MATERIAL, PLAIN } from '../doc/looks.js'
 import { find, freshName } from '../doc/scene.js'
-import { LAYERS } from '../paint/patterns.js'
 import { elsewhere } from './elsewhere.js'
 import { control, labelOf, row } from './fields.js'
+import { Layers } from './layers.js'
 
 const FIRST = ['color', 'metalness', 'roughness']
 const MORE = { Glow: ['emissive', 'emissiveIntensity'], 'Glass and see-through': ['transmission', 'opacity', 'ior', 'thickness'], Coat: ['clearcoat', 'sheen'] }
@@ -19,6 +19,7 @@ export class AboutLook {
   constructor(studio, balls) {
     this.studio = studio
     this.balls = balls
+    this.layers = new Layers(studio)
     this.shown = new Map() // which groups of fields a person has opened or closed
   }
 
@@ -108,7 +109,9 @@ export class AboutLook {
     if (this.of !== of) for (const [title, is] of this.shown) if (!is) this.shown.delete(title)
     this.of = of
     return html`${FIRST.map(line)}
-      ${look.layers?.length ? html`<details class="more" ?open=${open('Texture', LAID)}><summary @click=${turn('Texture', LAID)}>Texture</summary><p class="quiet">From the lowest up: ${look.layers.map(({ kind }) => LAYERS[kind].label).join(', ')}</p>${LAID.map(line)}</details>` : nothing}
+      <details class="more" ?open=${open('Texture', ['layers', ...LAID])}><summary @click=${turn('Texture', ['layers', ...LAID])}>Texture</summary>
+        ${this.layers.page({ of: `look ${called}`, list: look.layers ?? [], set: (layers, _, now) => set({ layers: layers.length ? layers : null }, now) })}
+        ${look.layers?.length ? LAID.map(line) : nothing}</details>
       ${Object.entries(MORE).map(([title, keys]) => html`<details class="more" ?open=${open(title, keys)}><summary @click=${turn(title, keys)}>${title}</summary>${keys.map(line)}</details>`)}
       ${this.picture(has.map, set, called)}`
   }

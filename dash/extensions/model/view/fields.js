@@ -2,12 +2,14 @@
 // hand is on it, and writes it once.
 import { html, live, nothing, typing } from '../~kit/html.js'
 import { round } from '../geo/vec.js'
+import { wide } from './wide-fields.js'
 
 // What a field is called where its own name says too little, or too much.
 const LABELS = {
-  about: 'About', arc: 'Arc', bevel: 'Round edge', bevelSteps: 'Steps', blend: 'Softness', clearcoat: 'Varnish', closed: 'Closed', color: 'Colour', detail: 'Detail',
+  arc: 'Arc', bevel: 'Round edge', bevelSteps: 'Steps', blend: 'Softness', clearcoat: 'Varnish', closed: 'Closed', color: 'Colour', detail: 'Detail',
   emissive: 'Glow', emissiveIntensity: 'Strength', flat: 'Flat faces', fov: 'Sees', ior: 'Bends light', map: 'Picture', metalness: 'Metal', part: 'Part', radius: 'Radius',
   roughness: 'Roughness', sides: 'Sides', smooth: 'Smooth', thickness: 'Thickness', top: 'Top', transmission: 'Glass', tube: 'Tube', wall: 'Wall', soft: 'Soft edge',
+  color2: 'Other colour', roughness2: 'Other rough.', from: 'From', facing: 'Seen from', file: 'Picture', out: 'Outwards', about: 'About', select: 'Which',
   shadow: 'Throws shadows', intensity: 'Strength', distance: 'Reaches', turn: 'Turned', strength: 'Strength', exposure: 'Exposure', ground: 'Ground', background: 'Behind it', light: 'Light',
 } // prettier-ignore
 export const labelOf = (name) => LABELS[name] ?? name[0].toUpperCase() + name.slice(1).replace(/([A-Z])/g, (letter) => ` ${letter.toLowerCase()}`)
@@ -86,25 +88,29 @@ function said(words) {
   }
 }
 
-// control is what a field is changed with: (field, { name, value, set, disabled, of }). value is what it is, said or not.
-export function control(field, { name, value, set, disabled, of }) {
+// control is what a field is changed with: (field, { name, value, set, disabled, of, studio }). value is what it is, said or
+// not; of is whose it is, whose name comes first; studio is for those that choose among what the model has.
+export function control(field, { name, value, set, disabled, of, studio }) {
   const label = labelOf(name)
   const one = { tip: label, value, disabled }
   switch (field.kind) {
     case 'length':
-      return number({ ...one, unit: 'm', step: stepOf(value ?? 0.1), min: 0, clearable: field.of === null, placeholder: field.of === null ? 'as the foot' : null, set: (n, now) => set(n, now) })
+      return number({ ...one, unit: 'm', step: stepOf(value ?? 0.1), min: 0, clearable: field.of === null, placeholder: field.of === null ? (name === 'top' ? 'as the foot' : 'by itself') : null, set: (n, now) => set(n, now) })
     case 'size':
       return three({ kind: 'size', name: label, value, set, min: 0.0001, disabled, colours: false })
     case 'sheet':
       return html`<div class="three two">${['W', 'D'].map((letter, i) => number({ label: letter, tip: `${label} ${letter}`, value: value[i], min: 0.0001, step: stepOf(value[i]), disabled, set: (n, now) => n !== null && set(value.with(i, n), now) }))}</div>`
     case 'lengths':
+      if (value === null || value === undefined) return number({ ...one, unit: 'm', step: 0.01, min: 0, placeholder: 'by itself', set: (n, now) => n !== null && set(n, now) })
       if (!Array.isArray(value)) return number({ ...one, unit: 'm', step: stepOf(value), min: 0, set: (n, now) => n !== null && set(n, now) })
       return text({ value: value.join(', '), of: `${of} ${name}`, label, disabled, set: (words) => words && set(words.includes(',') ? words.split(',').map(Number) : Number(words)) })
     case 'count':
+      if (field.of === null) return number({ ...one, min: field.min, max: field.max, digits: 0, clearable: true, placeholder: 'by itself', set: (n, now) => set(n, now) })
       return number({ ...one, value: field.none !== undefined && value === field.none ? null : value, min: field.min, max: field.max, digits: 0, clearable: field.none !== undefined, placeholder: field.none !== undefined ? 'round' : null, set: (n, now) => set(n ?? field.none ?? field.min, now) })
     case 'angle':
       return number({ ...one, unit: '°', min: field.min, max: field.max, step: 5, digits: 1, set: (n, now) => n !== null && set(n, now) })
     case 'part':
+      if (field.of === null) return number({ ...one, min: 0, max: 1, step: 0.05, digits: 2, clearable: true, placeholder: 'by itself', set: (n, now) => set(n, now) })
       return part({ value, set, min: field.min ?? 0, label, disabled })
     case 'factor':
       if (field.max <= 10) return part({ value, set, min: field.min ?? 0, max: Math.min(field.max, name === 'exposure' || name === 'strength' ? 3 : field.max), label, disabled })
@@ -114,16 +120,19 @@ export function control(field, { name, value, set, disabled, of }) {
     case 'detail':
       return choice({ label, disabled, value: String(value), set, options: [{ value: 'low', title: 'Low' }, { value: 'normal', title: 'Normal' }, { value: 'high', title: 'High' }, ...(typeof value === 'number' ? [{ value: String(value), title: String(value) }] : [])] })
     case 'choice':
-      return choice({ label, disabled, value, set, options: field.from.map((one_) => ({ value: one_, title: cap(one_) })) })
+      // One that says nothing goes by something else: that is a choice as well.
+      return choice({ label, disabled, value: value ?? '', set: (next) => set(next === '' ? null : next), options: [...(field.of === null ? [{ value: '', title: 'By itself' }] : []), ...field.from.map((one_) => ({ value: one_, title: cap(one_) }))] })
     case 'colour':
-      return html`<fd-color label=${label} ?disabled=${disabled} .value=${live(value)} @input=${({ detail }) => detail.value && set(detail.value, true)} @change=${({ detail }) => detail.value && set(detail.value, false)}></fd-color>`
+      return html`<fd-color label=${label} ?clearable=${field.of === null} placeholder="By itself" ?disabled=${disabled} .value=${live(value)} @input=${({ detail }) => detail.value && set(detail.value, true)} @change=${({ detail }) => (detail.value || field.of === null) && set(detail.value || null, false)}></fd-color>`
     case 'offset':
-      return number({ ...one, unit: 'm', step: stepOf(value ?? 0.1), clearable: field.of === null, set: (n, now) => (n !== null || field.of === null) && set(n, now) })
+      return number({ ...one, unit: 'm', step: stepOf(value ?? 0.1), clearable: field.of === null, placeholder: field.of === null ? 'by itself' : null, set: (n, now) => (n !== null || field.of === null) && set(n, now) })
     case 'point':
     case 'turn':
       if (value) return three({ kind: field.kind, name: label, value, set, disabled, unit: field.kind === 'turn' ? null : null })
-    // falls through: one that says nothing yet is written as a whole
+      return html`<button type="button" class="fd-key wide-key" data-size="small" aria-label=${`Say ${label.toLowerCase()}`} ?disabled=${disabled} @click=${() => set([0, 0, 0])}>By itself</button>`
     default: {
+      const own = wide(field, { name, value, set, disabled, of, studio })
+      if (own) return own
       const words = typeof value === 'string' ? value : (value ?? null) === null ? '' : JSON.stringify(value)
       return text({ value: words, of: `${of} ${name}`, label, disabled, set: (next) => set(field.kind === 'text' ? next : said(next)) })
     }

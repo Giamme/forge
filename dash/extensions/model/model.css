@@ -1030,6 +1030,116 @@ textarea.words {
   height: 28px;
   margin-right: -6px;
 }
+.folder {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  align-items: baseline;
+  min-width: 0;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fd-ink);
+  font: 12px / 28px var(--fd-font-sans);
+  text-align: left;
+  cursor: var(--fd-hand, pointer);
+}
+.folder::before {
+  flex: none;
+  align-self: center;
+  width: 5px;
+  height: 5px;
+  margin: 0 1px 0 2px;
+  border: solid var(--fd-muted);
+  border-width: 0 1.5px 1.5px 0;
+  content: "";
+  transform: rotate(-45deg);
+  transition: transform 90ms;
+}
+.folder[aria-expanded="true"]::before {
+  transform: rotate(45deg);
+}
+.folder > b {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.folder > small {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--fd-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.folder:hover {
+  color: var(--fd-ink-strong);
+}
+.step[data-hidden] .folder {
+  opacity: 0.55;
+}
+.step:has(> .step-head > .folder[aria-expanded="false"]) {
+  margin-bottom: 0;
+}
+.step-head > .fd-tool {
+  flex: none;
+  min-width: 24px;
+  padding: 0;
+}
+.step-head > .tint {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-right: 7px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fd-ink) 30%, transparent);
+  forced-color-adjust: none;
+}
+.step-head > .tint[data-none] {
+  background: repeating-conic-gradient(var(--fd-rule-2) 0 25%, transparent 0 50%) 0 0 / 7px 7px;
+}
+.wide-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.field:has(> .value > .wide-field) {
+  align-items: start;
+}
+.field:has(> .value > .wide-field) > .name {
+  line-height: 32px;
+}
+.choice-of > p {
+  margin: 0;
+  padding: 7px 0 0;
+  color: var(--fd-ink);
+  font: 12px / 1.45 var(--fd-font-sans);
+  overflow-wrap: anywhere;
+}
+.items > .item {
+  padding-left: 2px;
+  border-left: 1px solid var(--fd-rule);
+}
+.items .field {
+  grid-template-columns: 62px minmax(0, 1fr);
+}
+.done-to .fd-section {
+  padding-inline: 0;
+}
+.field.form-value {
+  grid-template-columns: minmax(0, 1fr);
+}
+.field.form-value:has(> .diamond) {
+  grid-template-columns: minmax(0, 1fr) 16px;
+}
+.forms .step > .fd-section {
+  padding: 0 0 6px 8px;
+  border-top: 0;
+}
 .step-head > b {
   flex: 1;
   color: var(--fd-ink);
