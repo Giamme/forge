@@ -965,6 +965,15 @@ The kinds of layers:
 - `lightness` (metres, below 0 the other way, from -1 to 1; when left out 0): towards white, or below 0 towards black
 - `gradient` (ramp): colours for its dark to its light, in place of its own: ["#1b0f0a", "#b3261e", "#ffd45a"]
 
+**formula**: what you write down: 1 is color, 0 is color2, or nothing without one. In it high = …; there = …; shade = …; say how high it is, how much of it there is, and how much lighter; guide textures has what a formula can say
+
+- `formula` (a text; needed): what it comes to at each spot, from 0 to 1, such as "smooth(0.4, 0.6, noise(x*8, y*8, z*8))"
+- `scale` (metres; when left out 1): how many metres 1 of x, y and z is
+- `a` (a number, from -10000 to 10000; when left out 0.5): a number that the formula may name, so that a parameter can turn it; b, c and d as well
+- `b` (a number, from -10000 to 10000; when left out 0.5): another
+- `c` (a number, from -10000 to 10000; when left out 0.5): another
+- `d` (a number, from -10000 to 10000; when left out 0.5): another
+
 **picture**: a .png, .jpg or .webp of the project, again and again. Where it is clear, what lies beneath shows. For one in one place there is decal in paint
 
 - `file` (a text; needed): the picture, by its path in the project
@@ -1036,6 +1045,16 @@ A mask says where a layer is: { "by", … }, or a list of them that work togethe
 **pattern**: by any of the patterns that a layer can have: bricks, dots, wood, or what is light in a picture
 
 - `pattern` (one { kind, … }, needed): { "kind": "dots", "scale": 0.02 }: a kind of layer with its own fields; where its first colour would be, there is the layer
+
+**formula**: where a formula of yours says: 1 is there, 0 is not (guide textures)
+
+- `formula` (a text; needed): what it comes to at each spot, from 0 to 1, such as "smooth(0.4, 0.6, noise(x*8, y*8, z*8))"
+- `scale` (metres; when left out 1): how many metres 1 of x, y and z is
+- `a` (a number, from -10000 to 10000; when left out 0.5): a number that the formula may name, so that a parameter can turn it; b, c and d as well
+- `b` (a number, from -10000 to 10000; when left out 0.5): another
+- `c` (a number, from -10000 to 10000; when left out 0.5): another
+- `d` (a number, from -10000 to 10000; when left out 0.5): another
+- `seed` (a whole number, from 0 to 99999; when left out 1): another number gives another one of the same kind
 
 **group**: several masks that go on as one, such as one from the shelf: invert and how are of all of it
 

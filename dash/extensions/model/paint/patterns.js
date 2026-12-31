@@ -7,6 +7,7 @@
 //            wood does, and are told a place in it
 //   unit     of a flat one: after how far, both ways, it begins again
 //   without  what every layer can say and this one has no use for
+//   whole    it is asked as (layer, room) => at(i, bit, x, y, z, out): it knows more of a spot than where it is (formula.js)
 //   filter   it brings nothing of its own, but changes what lies beneath: adjust.js, wide.js
 //   make     (layer, room) => at(x, y, z, out), which says of a place, in metres:
 //            out[0] from 1, its first colour, to 0, its second; out[1] how high it is, from 0 to 1; out[2] how much of it
@@ -15,6 +16,7 @@
 // how wide a square is that goes on into itself, 0 for a body, how many units of a flat one lie in it, and the picture
 // that the layer names. The same layer always makes the same, however large the picture is.
 import { ADJUST } from './adjust.js'
+import { FORMULA, spotted } from './formula.js'
 import { CELL, cells, chance, clouds, ridges, soft, step } from './noise.js'
 
 const scale = (of, about) => ({ kind: 'length', of, some: true, about })
@@ -280,6 +282,24 @@ export const LAYERS = {
     make: graded,
   },
   adjust: ADJUST,
+  formula: {
+    label: 'Formula',
+    about: 'what you write down: 1 is color, 0 is color2, or nothing without one. In it high = …; there = …; shade = …; say how high it is, how much of it there is, and how much lighter; guide textures has what a formula can say',
+    whole: true,
+    fields: FORMULA,
+    base: { color: null, color2: null },
+    high: () => 0,
+    make(layer, room) {
+      const at = spotted(layer, room)
+      return (i, bit, x, y, z, out) => {
+        const v = clamp(at(i, bit, x, y, z, out))
+        out[0] = v
+        out[1] = Number.isNaN(out[1]) ? v : clamp(out[1])
+        out[2] = Number.isNaN(out[2]) ? (layer.color2 === null ? v : 1) : clamp(out[2])
+        out[3] = Number.isNaN(out[3]) ? 0 : clamp(out[3], -1, 1)
+      }
+    },
+  },
   picture: {
     label: 'Picture',
     about: 'a .png, .jpg or .webp of the project, again and again. Where it is clear, what lies beneath shows. For one in one place there is decal in paint',

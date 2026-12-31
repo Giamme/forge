@@ -147,7 +147,7 @@ export class Work {
     this.span = { colour: spanOf(), rough: spanOf(), glow: spanOf(), high: [Infinity, -Infinity] }
     this.covers = coats.map((coat) => coat && new Array(rowsIn(coat.layers)).fill(0))
     this.state = stateFor()
-    this.bit = { n: new Uint32Array(BIT), at: new Float32Array(BIT * 3), looks: new Float32Array(BIT * 3), relief: this.state.high, within: null }
+    this.bit = { n: new Uint32Array(BIT), at: new Float32Array(BIT * 3), looks: new Float32Array(BIT * 3), relief: this.state.high, state: this.state, within: null }
     const { tile = 0 } = ground
     this.wides = new Map() // layers that see all of the body as it is beneath them (wide.js), by how many are over them
     this.runs = coats.map((coat, r) => {

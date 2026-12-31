@@ -4,6 +4,7 @@
 // the i-th place of a bit of the ground. PLACED are those that have a place on one body, for its paint.
 import { cells, CELL, clouds, ridges, step } from './noise.js'
 import { RAD, distance, sub, unit } from '../geo/vec.js'
+import { FORMULA, spotted } from './formula.js'
 import { LAYERS } from './patterns.js'
 import { STROKES, laid, mirrored } from './strokes.js'
 
@@ -117,6 +118,17 @@ MASKS.pattern = {
   about: 'by any of the patterns that a layer can have: bricks, dots, wood, or what is light in a picture',
   fields: { pattern: patterned('{ "kind": "dots", "scale": 0.02 }: a kind of layer with its own fields; where its first colour would be, there is the layer', { needed: true }) },
   usual: { from: 0, to: 1, ragged: 0 },
+}
+
+MASKS.formula = {
+  label: 'Formula',
+  about: 'where a formula of yours says: 1 is there, 0 is not (guide textures)',
+  fields: { ...FORMULA, seed: PATTERN.seed },
+  usual: { from: 0, to: 1, ragged: 0 },
+  make(mask, room) {
+    const at = spotted(mask, room)
+    return (i, bit) => at(i, bit, bit.at[i * 3], bit.at[i * 3 + 1], bit.at[i * 3 + 2])
+  },
 }
 
 export const PLACED = {
