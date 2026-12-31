@@ -1446,10 +1446,23 @@ and the canvas goes there. A picture or a font of the project it names by its pa
 in a terminal can have the same tools (see [Tools for your AI](#tools-for-your-ai)), and the `forge-design-board` skill
 tells it how to work with them, or on the files when the app is closed.
 
+**As code**: **Copy as** in the menu of a frame, or of what is picked on one, gives **React**, a component in JSX with a CSS module,
+and **Vue**, a file of its own. So does the page of a component in the design system, for the copy that you try there. A copy of a component whose code the board knows (`source` in `components.json`) is named and
+imported, as `<Button kind="quiet">Save</Button>`; any other is written out. Icons come from `lucide-react` and
+`lucide-vue-next`, links lead to the route that a frame was taken from, else to one by the name of its file, five rows or more of
+one kind are an array, and utility classes stay as they are. The lines above it say which pictures to bring along, and where the
+custom properties are that it uses.
+
 **In the app's own pages.** **Start a run** on a board fills Start a run with its frames, what leads where, its
-tokens and its open notes. A run starts from your last commit: while the board is not in it, Start a run says so and
+tokens and its open notes. For a frame that was taken from the app it names the route and the files that make it, for the run to
+change those, and what the board has otherwise by now: what a text says, what is new or gone, and how a thing looks. It says as well
+where that code has moved on since, so that the run does not undo it. For a
+component whose code the board knows it gives the import, the props, and that it is not to be drawn again; for tokens that came
+from the project, the files that keep them. Where a goal has no room for all of it, it names the files that do. A run starts from your last commit: while the board is not in it, Start a run says so and
 types the line that commits it. The page of a run whose goal names a board shows the frames it builds, and **Open in
-Design** leads to them. **Attach from** in a message takes a frame, or a whole board, with its picture.
+Design** leads to them. Once forge has [pictures of its pages](decomposed-runs.md), each frame stands there beside the screen that
+was built of it: the one of its route, in the window nearest to its size, or the one that you pick for it. A press holds the two
+against each other side by side, one over the other with an edge to pull, or as what is another in them. **Attach from** in a message takes a frame, or a whole board, with its picture.
 
 **From a terminal**, with no app open:
 
@@ -1457,9 +1470,40 @@ Design** leads to them. **Attach from** in a message takes a frame, or a whole b
 forge dash board new checkout                       # a starter board: board.json, one frame, the stylesheets
 forge dash board new --system                       # the project's design system; the next new board uses it
 forge dash board check design/boards/checkout       # problems (exit 5) and warnings, with a fix for each
+forge dash board check design/boards/checkout --full   # the check of the app as well, on the pages as they are drawn
 forge dash board shot design/boards/checkout home   # a PNG of the frame, from your browser, offline
+forge dash board shot design/boards/checkout home --scheme dark --mode density=compact   # the same in the dark, compact
 forge dash board shot design/boards/checkout --pdf  # all its frames in one PDF, a sheet of its size for each
 ```
+
+Without more, `check` reads the files: what is missing, what loads from elsewhere, links to no frame. `--full` opens the board
+in your Chrome, Edge, Brave or Chromium, without a window and with no network, and has the check of the app go over every
+frame at its size, in the light and the dark, and every component as each of its variants: contrast, what sticks out or lies
+under something, small targets, names, headings, tokens, slips in the CSS. It finds the same and says it in the same words,
+and names what a press in Design would mend. `--system-only` holds the board to its design system, as **Our system only** does,
+`--strict` lets no warning pass, and `--json` gives each finding with its name, its frames and its selectors. Where there is no
+browser it says so and exits 4: `FORGE_DASH_CHROME` names one that it does not find.
+
+`shot` shows a frame in the modes that `board.json` says of it, in the light unless told otherwise.
+
+**In CI**, so that no board gets worse without anybody seeing it. A GitHub runner with Ubuntu has a Chrome:
+
+```yaml
+name: Design
+on:
+  pull_request:
+    paths: ["design/**"]
+jobs:
+  boards:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --global @giamme/forge && forge dash install --yes
+      - run: forge dash board check --full design/boards/*/ # and design/system, where the project has one
+```
+
+It fails for a problem (exit 5); add `--strict` once the boards have no warnings left. A typeface that only your computer has is
+not on the runner: keep it in the board's `assets/`.
 
 **What a page may do.** On the canvas nothing of a page runs and nothing loads from the network. A page shows
 files of its board's folder, and of the design system if the board uses it: the check names a stylesheet or a picture that
@@ -2016,6 +2060,8 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `hello` | none | the page | The contract version, the extension and panel, the theme, the granted permissions, the settings and the app's keys; the project, as project.get answers it, and the picked run when runs is granted |
 | `runs.list` | runs | the page | Forge's runs, as the app's own panels read them. One is of the project whose root is its repo_root, or its repo where it has none: repo alone is the folder it was started in |
 | `runs.get` | runs | the page | One run with its tasks: {run}. The parts of a task that was split are in its decomposition.tasks. Wherever else a task is named, a part is by its path: cart/cart-code |
+| `runs.pictures` | runs | the page | The pages that forge took pictures of in a run: {run}. Answers {pictures: [{id, name, route, width, wide, state, about, notes, before}]}, the newest look at each page: wide is its width in CSS pixels, null where it is not known, notes what stood out on it, and before says that there is one from before the run too. An id stays the same while the run goes on, and in another run with the same pages |
+| `runs.picture` | runs | the page | One of those pictures: {run, id}, and {before: true} for how the page was before the run. Answers {type, data}, an ArrayBuffer |
 | `runs.follow` | runs | the page | runs.changed for the list, or for one run with {run}; {on: false} stops it |
 | `project.get` | runs | the page | The picked project, or for a tab with a scope that of its page or run: {id, name, root}, with missing: true while its folder is not there; null when there is none. A page that asks while it is missing has the app look again: project.changed says when the folder is back |
 | `selection.get` | runs | the page | The picked run and task |

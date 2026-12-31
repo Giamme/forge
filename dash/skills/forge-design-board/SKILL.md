@@ -91,7 +91,8 @@ the app is open, the canvas follows within a second.
    set things on, and its `grid` (`{"columns": 12, "gap": 24, "margin": 40}`, in px) the columns: keep to both.
 5. **Check it:** `forge dash board check design/boards/<board>`. Mend every problem: each names its file, field
    or line, and a fix. Mend the warnings too, unless the person wants a link that leaves the board. Exit 5 means
-   problems; `--json` gives them as JSON.
+   problems; `--json` gives them as JSON. Then the same with `--full`: it draws the pages in a browser and finds what the
+   files do not tell, such as words that are hard to read in the dark, what sticks out, and sizes that no token says.
 6. **Look at it:** `forge dash board shot design/boards/<board> <frame-id>` writes the frame as a PNG at its
    size and prints where. Open the picture and look at it as the person will. `--scale 2` is sharper. Exit 4
    means that there is no browser: tell the person what it printed.
@@ -139,7 +140,7 @@ Then tell the person which frames you added or changed and which notes you answe
 | `forge dash board schema` | The schemas of `board.json`, `comments.json` and `components.json` |
 | `forge dash board new NAME` | A starter board in `design/boards/<name>` (`--in DIR`: elsewhere) |
 | `forge dash board new --system` | The project's design system, in `design/system` |
-| `forge dash board check PATH…` | Problems (exit 5) and warnings, each with its file, field or line, and a fix; `--json` |
-| `forge dash board shot PATH FRAME` | The frame as a PNG at its size, with no network (`--out FILE`, `--scale N`); exit 4 with no browser |
+| `forge dash board check PATH…` | Problems (exit 5) and warnings, each with its file, field or line, and a fix; `--json`. `--full`: also as the pages are drawn, by the check of the app; `--system-only` holds the board to its design system, `--strict` fails for warnings |
+| `forge dash board shot PATH FRAME` | The frame as a PNG at its size, with no network (`--out FILE`, `--scale N`, `--scheme dark`, `--mode density=compact`); exit 4 with no browser |
 | `forge dash ext tools` | The tools of the extensions that are on; exit 1 when the app is not open |
 | `forge dash ext call design__NAME …` | One call of a Design tool, fields as `FIELD=VALUE` or `--fields JSON` (`-`: from the standard input) |

@@ -4420,6 +4420,12 @@ dialog h2 {
   max-height: none;
   margin: 0 -6px;
 }
+.leaf .as-code {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 14px;
+}
 .leaf .code {
   margin-bottom: var(--fd-space-4);
 }

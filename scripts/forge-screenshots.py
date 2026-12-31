@@ -45,7 +45,8 @@ The same serves the task's own loop (#272). Before the review, `review` captures
 commit and its base (FORGE_SCREENSHOTS_PHASE after and before; `merged` after a merge, `request` for
 an implementer's round) into tasks/<id>/qa-screens/, with the reference images the `## Screens`
 section names (`reference: <path> — note`, or a Markdown image; read from the task dir or from the
-repository at the task's base). The reviewer gets the images and the notes, and judges the look. An
+repository at the task's base). Where the brief, or the run's goal, names a design board, its frames
+of those pages are drawn beside them (forge_frames.py). The reviewer gets the images and the notes, and judges the look. An
 implementer whose reply ends in `FORGE_CAPTURE: <states>` gets one capture of its working tree per
 attempt (FORGE_SCREENSHOTS_REQUEST holds what it asked), in the same session. Where nobody can see the page (no
 browser, or a server that nobody allowed forge to start), the reviewer is told so.
@@ -73,6 +74,7 @@ from typing import NamedTuple, Optional
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 import forge_flock  # noqa: E402
+import forge_frames  # noqa: E402
 import forge_git  # noqa: E402
 import forge_look  # noqa: E402
 import forge_packages  # noqa: E402
@@ -712,6 +714,8 @@ def review_prompt(index: dict, dest: Path, screens: str, judged: Judged) -> str:
         lines += image_lines(dest / 'before', before['images'])
     elif after.get('images'):
         lines.append(f'No capture of the base ({before.get("reason") or "no image"}): judge the after images on their own.')
+    lines += forge_frames.told([ref for ref in refs if ref.get('frame')], dest / 'reference')
+    refs = [ref for ref in refs if not ref.get('frame')]
     if refs:
         lines.append('Reference images the brief gives (what it should look like):')
         lines += [f'  - {dest / "reference" / ref["file"]}' + (f' — {ref["note"]}' if ref.get('note') else '')
@@ -757,8 +761,10 @@ def attach_list(index: dict, dest: Path) -> list:
     """The image files a harness that takes images gets, most useful first, at most MAX_ATTACHED."""
     files = [dest / 'after' / item['file'] for item in (index.get('after') or {}).get('images') or []]
     if files:
+        refs = index.get('references') or []
+        files += [dest / 'reference' / ref['file'] for ref in refs if ref.get('frame')]
         files += [dest / 'before' / item['file'] for item in (index.get('before') or {}).get('images') or []]
-        files += [dest / 'reference' / ref['file'] for ref in index.get('references') or []]
+        files += [dest / 'reference' / ref['file'] for ref in refs if not ref.get('frame')]
     return [str(path) for path in files if path.is_file()][:MAX_ATTACHED]
 
 
@@ -857,6 +863,8 @@ def look_twice(judged: Judged, way: Way, files, index: dict, screens: str) -> st
     if way.asked:
         index['references'], index['missing_references'] = copy_references(
             judged.run_dir, judged.repo, judged.tasks or (name,), judged.base, screens, dest / 'reference')
+    index['references'] += forge_frames.drawn(*asked_of(judged), judged.repo, judged.base,
+                                              index['after'].get('images') or [], dest / 'reference', warn)
     count = len(index['after'].get('images') or [])
     if count:
         say(f'{name}: the review sees {count} capture{"" if count == 1 else "s"}{number}'
@@ -867,6 +875,13 @@ def look_twice(judged: Judged, way: Way, files, index: dict, screens: str) -> st
     if len(new) > MAX_TOLD:
         say(f'{name}: on the page: {len(new) - MAX_TOLD} more, in {dest / "prompt.txt"}')
     return review_prompt(index, dest, screens, judged)
+
+
+def asked_of(judged: Judged) -> tuple:
+    """What was asked for of a change: the briefs of its tasks as one text, and the goal of their run."""
+    briefs = [judged.run_dir / 'prompt.md'] if judged.name == 'solo' else \
+        [judged.run_dir / 'tasks' / task / 'prompt.md' for task in judged.tasks or (judged.name,)]
+    return '\n'.join(map(read, briefs)), read(judged.run_dir / 'goal.txt')
 
 
 def tell_once(run_dir: Path, reason: str, offer) -> None:
