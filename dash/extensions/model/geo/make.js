@@ -11,7 +11,8 @@ import { weighed } from '../rig/weigh.js'
 
 const MANY = 24 // bodies that are kept
 const LAST = 3 // steps of one object whose bodies are
-const ROOM = 1_500_000 // faces that they have at the most, all together
+const LONG = 700 // ms that a step takes whose body is kept too, wherever it comes: what is done after it is soon done again
+const ROOM = 600_000_000 // bytes that they have at the most, all together
 
 // isHeavy says whether an object's body is made beside the page.
 export const isHeavy = (object) => Boolean(object.forms || object.skin || object.modifiers?.some(({ kind }) => CHANGES[kind].heavy))
@@ -29,6 +30,7 @@ const apart = (changes) => changes.flatMap((change) => CHANGES[change.kind].step
 export class Maker {
   constructor() {
     this.kept = new Map() // what was done, as a text -> the body that came of it
+    this.dear = new Set() // those of them that took long
   }
 
   // make takes an order, and gives { mesh, box, shift, open, packed, forms, skin }:
@@ -57,8 +59,11 @@ export class Maker {
     let body = at === upTo ? early : this.keep(keys[at], this.kept.get(keys[at]))
     const context = { kit, others: this.others(order, shift) }
     for (let i = at; i < list.length; i++) {
+      const from = performance.now()
       body = step(body, list[i], context)
-      if (i >= list.length - LAST) this.keep(keys[i + 1], body)
+      const isDear = performance.now() - from > LONG
+      if (isDear) this.dear.add(keys[i + 1])
+      if (isDear || i >= list.length - LAST) this.keep(keys[i + 1], body)
     }
     const mesh = finish(body)
     const out = { mesh, shift, open: !closed(body), packed: pack(body) }
@@ -114,18 +119,43 @@ export class Maker {
     return named.filter((name) => others[name]).map((name) => others[name].map(({ key, matrix }) => key + matrix.map((n) => Math.round(n * 1e6) / 1e6).join()).join()).join()
   }
 
+  // keep has a body at hand for the next order. Where there are too many, or they take too much room, the oldest goes, and one
+  // that took long to make only when no other is left.
   keep(key, body) {
     this.kept.delete(key)
     this.kept.set(key, body)
-    let faces = [...this.kept.values()].reduce((sum, one) => sum + one.faces.length, 0)
-    for (const [old, one] of this.kept) {
-      if (this.kept.size <= 1 || (this.kept.size <= MANY && faces <= ROOM)) break
-      if (one === body) continue
-      this.kept.delete(old)
-      faces -= one.faces.length
+    for (const goes of [(old) => !this.dear.has(old), () => true]) {
+      for (const [old, one] of this.kept) {
+        if (this.kept.size <= 1 || (this.kept.size <= MANY && roomOf(this.kept.values()) <= ROOM)) return body
+        if (one === body || !goes(old)) continue
+        this.kept.delete(old)
+        this.dear.delete(old)
+      }
     }
     return body
   }
+}
+
+// roomOf is how many bytes some bodies take, about. What a stroke leaves has the faces of the one before it, and only other
+// points: such lists count once.
+function roomOf(bodies) {
+  const seen = new Set()
+  let sum = 0
+  const add = (list, each) => {
+    if (!list || seen.has(list)) return
+    seen.add(list)
+    sum += list.length * each
+  }
+  for (const { points, faces, uvs, looks, tags, colours, marks } of bodies) {
+    add(points, 8)
+    add(faces, 44)
+    add(uvs, 88)
+    add(looks, 4)
+    add(tags, 4)
+    add(colours, 8)
+    for (const values of Object.values(marks ?? {})) add(values, 8)
+  }
+  return sum
 }
 
 // short is a long text as a few letters that no other text has, as far as anybody will ever see.

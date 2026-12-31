@@ -1,7 +1,8 @@
 // sculpt.js: brushes: strokes over a body that push, smooth, pinch and crease it. What a brush does is in ../brush.js.
 import { STROKE, begin, bodyOf, stroke } from '../brush.js'
 
-const KEPT = 3 // surfaces that wait for the next stroke
+const KEPT = 3 // surfaces that wait for the next stroke,
+const ROOM = 400_000_000 // and how many bytes they take together: one of a million faces has some 200 million
 
 // A surface that a stroke has just left is the body that came of it: the next stroke goes on with it, and need not find
 // out again how it all hangs together. It is known by the lists of its points and faces, which stay what they are when
@@ -35,7 +36,7 @@ export const SCULPT = {
       })
       const body = bodyOf(state)
       left.push({ body, state })
-      if (left.length > KEPT) left.shift()
+      while (left.length > 1 && (left.length > KEPT || left.reduce((sum, one) => sum + one.state.bytes, 0) > ROOM)) left.shift()
       return body
     },
   },

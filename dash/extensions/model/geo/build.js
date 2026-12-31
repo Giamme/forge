@@ -48,7 +48,8 @@ export function copiesOf(object) {
 // ---- meshes --------------------------------------------------------------------------------------------------
 
 const KEPT = 400 // meshes kept for what comes back: an undo, a second object of the same form
-const ROOM = 128 * 1024 * 1024 // bytes that they take at the most
+const ROOM = 360 * 1024 * 1024 // bytes that they take at the most: one of a million faces takes a third of it
+const LARGE = 100_000 // faces of a body from which on what was made of its mesh goes when the object has another one
 const MORE = 1.25 // times as many before it looks again what can go
 
 export const shapeKey = (object) => JSON.stringify([object.shape, filled(SHAPES[object.shape].fields, object), object.modifiers ?? 0, object.origin ?? 0])
@@ -61,6 +62,12 @@ export const saidOf = (changes = []) => changes.map((one) => ({ kind: one.kind, 
 
 // isWorked says whether something is done to a body that make.js does.
 const isWorked = (object) => (object.shape && object.shape !== 'file' ? isHeavy(object) : Boolean(object.modifiers || object.forms || object.skin))
+
+// lighter lets go of the lists that were made of a large body for whoever asked for them, which is done again when somebody does.
+function lighter(made) {
+  if (!made.packed || made.packed.starts.length < LARGE) return
+  for (const key of ['body', 'edged', 'seams']) delete made[key]
+}
 
 const NONE = { mesh: { positions: new Float32Array(), normals: new Float32Array(), uvs: new Float32Array(), index: new Uint32Array(), runs: [] }, box: NOTHING, open: false }
 
@@ -85,7 +92,11 @@ export class Builder {
 
   // keep has something at hand for whoever asks for it next. name is the object that has it now, if any.
   keep(name, key, made) {
-    if (name !== null) this.last.set(name, made)
+    if (name !== null) {
+      const was = this.last.get(name)
+      if (was && was !== made) lighter(was)
+      this.last.set(name, made)
+    }
     if (!this.known.delete(key)) this.bytes += bytesOf(made)
     this.known.set(key, made)
     if (this.known.size > this.most.many || this.bytes > this.most.bytes) this.tidy()
@@ -309,7 +320,7 @@ const namedIn = (changes) => new Set(changes.flatMap((change) => Object.entries(
 
 // sent is a mesh as another thread takes it: without the materials and all else that a file brought with it, but with what
 // its faces and points say (weld).
-const sent = ({ positions, normals, uvs, index, runs, colours, marks, tags, crease }) => ({ positions, normals, uvs, index, runs, ...Object.fromEntries(Object.entries({ colours, marks, tags, crease }).filter(([, one]) => one !== undefined && one !== null)) })
+const sent = ({ positions, normals, uvs, index, runs, colours, marks, tags, quads, crease }) => ({ positions, normals, uvs, index, runs, ...Object.fromEntries(Object.entries({ colours, marks, tags, quads, crease }).filter(([, one]) => one !== undefined && one !== null)) })
 
 const WAITS = new Error('a part of it is not there yet')
 
