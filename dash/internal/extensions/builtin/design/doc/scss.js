@@ -50,21 +50,26 @@ function sumOf(value) {
 // asCss is such a file as plain CSS would have it, its variables as custom properties: color: $ink is color: var(--ink).
 export const asCss = (text, sign = '$') => said(text).replace(sign === '$' ? /#\{\s*\$([\w-]+)\s*\}|(?<=:[^;{}]*)\$([\w-]+)/g : /@\{([\w-]+)\}|(?<=:[^;{}]*)@([\w-]+)/g, (_, one, other) => `var(--${named(one ?? other)})`)
 
+// valueOf is the value of a variable as CSS has it; null for one that only Sass can count, and none for what is no value.
+function valueOf(value, sign) {
+  const now = value.replace(/#\{\s*(\$[\w-]+)\s*\}/g, '$1').replace(/^~(["'])(.*)\1$/, '$2').replace(sign === '$' ? /\$([\w-]+)/g : /@([\w-]+)/g, (_, word) => `var(--${named(word)})`)
+  const other = made(now) ?? sumOf(now)
+  if (other) return other
+  const counts = isCounted.exec(now)
+  const isCount = counts && !(counts[2] === 'rgba' && !/var\(/.test(now))
+  if (isCount || /\s[*+/]\s|\s-\s/.test(now.replace(/calc\([^;]*\)|\([^()]*\)/g, ''))) return null
+  return css.isValue(now) && !now.startsWith('{') ? now : undefined
+}
+
 // fromScss reads them: {tokens, problems}, as compare (bringing.js) takes them.
 export function fromScss(text, sign = '$') {
   const bare = said(text)
-  const variable = sign === '$' ? /\$([\w-]+)/g : /@([\w-]+)/g
   const tokens = new Map()
   const problems = []
   const add = (name, value) => {
-    // One that is a sum, or that Sass counts, needs Sass.
-    const now = value.replace(/#\{\s*(\$[\w-]+)\s*\}/g, '$1').replace(/^~(["'])(.*)\1$/, '$2').replace(variable, (_, word) => `var(--${named(word)})`)
-    const other = made(now) ?? sumOf(now)
-    if (other) return void tokens.set(`--${named(name)}`, { name: `--${named(name)}`, value: other, about: null, outdated: null, instead: null, modes: {} })
-    const counts = isCounted.exec(now)
-    const isCount = counts && !(counts[2] === 'rgba' && !/var\(/.test(now))
-    if (isCount || /\s[*+/]\s|\s-\s/.test(now.replace(/calc\([^;]*\)|\([^()]*\)/g, ''))) problems.push({ where: `${sign}${name}`, text: `is ${value}, which only ${sign === '$' ? 'Sass' : 'Less'} can count` })
-    else if (css.isValue(now) && !now.startsWith('{')) tokens.set(`--${named(name)}`, { name: `--${named(name)}`, value: now, about: null, outdated: null, instead: null, modes: {} })
+    const [now, own] = [valueOf(value, sign), `--${named(name)}`]
+    if (now === null) problems.push({ where: `${sign}${name}`, text: `is ${value}, which only ${sign === '$' ? 'Sass' : 'Less'} can count` })
+    else if (now) tokens.set(own, { name: own, value: now, about: null, outdated: null, instead: null, modes: {} })
   }
   const all = (name, value) => {
     const inside = /^\(([\s\S]*)\)$/.exec(value.trim())?.[1]
