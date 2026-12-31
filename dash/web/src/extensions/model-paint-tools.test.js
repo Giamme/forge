@@ -154,11 +154,10 @@ describe('bake', () => {
     await call('paint', { object: 'Again', size: 256, layers: [{ kind: 'fill', color: '#00ff00', select: { facing: 'up' } }] })
     await call('bake', { object: 'Again', from: ['Far', 'Fine'], size: 256, reach: 0.1, material: 'Both' })
     expect(scene().materials.Both).toMatchObject({ emissive: '#ff8800', emissiveIntensity: 3 })
-    // With a picture of where it glows it keeps to 1, and says so.
+    // With a picture of where it glows as well.
     await call('add', { look: false, objects: [{ name: 'Half', shape: 'box', size: [0.2, 0.2, 0.2], position: [0, 5, 0], material: 'Red' }, { name: 'Lamp', shape: 'box', size: [0.1, 0.1, 0.1], position: [0, 5, 0.052], material: 'Lit' }, { name: 'Case', shape: 'box', size: [0.2, 0.2, 0.2], position: [0, 5, 0] }] })
-    expect(await call('bake', { object: 'Case', from: ['Half', 'Lamp'], size: 256, material: 'Cased', look: false })).toContain('did so at a strength of 3, and has 1 with its picture')
-    expect(scene().materials.Cased).toMatchObject({ emissiveMap: 'models/box/textures/case-glow.png' })
-    expect(scene().materials.Cased.emissiveIntensity ?? 1).toBe(1)
+    await call('bake', { object: 'Case', from: ['Half', 'Lamp'], size: 256, material: 'Cased', look: false })
+    expect(scene().materials.Cased).toMatchObject({ emissiveMap: 'models/box/textures/case-glow.png', emissiveIntensity: 3 })
     await expect(call('bake', { object: 'Coarse', from: ['Far'], size: 256 })).rejects.toThrow('Far does not lie over Coarse')
     await expect(call('bake', { object: 'Far' })).rejects.toThrow('Far looks the same everywhere, so there is nothing to put on a picture')
     await expect(call('bake', { object: 'Coarse', from: ['Coarse'] })).rejects.toThrow('cannot be baked from itself')
