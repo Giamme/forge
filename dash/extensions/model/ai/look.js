@@ -338,10 +338,11 @@ export function squares(list, { room = ROOMS.light, lines = true } = {}) {
 
 // pictureOf is a map as a canvas, with its first row on top and nothing clear in it.
 function pictureOf(data, size) {
-  const image = new ImageData(size, size)
+  const canvas = Object.assign(document.createElement('canvas'), { width: size, height: size })
+  const paper = canvas.getContext('2d')
+  const image = paper.createImageData(size, size)
   for (let y = 0; y < size; y++) image.data.set(data.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4)
   for (let i = 3; i < image.data.length; i += 4) image.data[i] = 255
-  const canvas = Object.assign(document.createElement('canvas'), { width: size, height: size })
-  canvas.getContext('2d').putImageData(image, 0, 0)
+  paper.putImageData(image, 0, 0)
   return canvas
 }

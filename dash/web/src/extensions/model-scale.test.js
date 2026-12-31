@@ -25,7 +25,10 @@ vi.setConfig({ testTimeout: 60_000 }) // a machine may be slow or busy
 const make = (kind, fields = {}) => shaped(kind, filled(SHAPES[kind].fields, fields))
 const said = (kind, fields) => ({ kind, ...filled(CHANGES[kind].fields, fields) })
 const then = (of, ...list) => list.reduce((body, [kind, fields]) => step(body, said(kind, fields)), of)
-const digest = ({ points, faces }) => createHash('sha1').update(JSON.stringify([Array.from(points, (n) => Math.round(n * 1e6) || 0), faces])).digest('hex').slice(0, 12)
+const digest = ({ faces }) => createHash('sha1').update(JSON.stringify(faces)).digest('hex').slice(0, 8)
+// spread is how far its points lie apart along x, y and z. The last bit of a sine is another one from machine to machine, and where two
+// places are as near a point may go to either: by some hundredths of a millimetre.
+const spread = ({ points }) => [0, 1, 2].map((k) => points.reduce((sum, n, i) => sum + (i % 3 === k ? n * n : 0), 0) / points.length)
 const noise = ['noise', { amount: 0.05, size: 0.4 }]
 const share = ({ faces }) => faces.filter((face) => face.length === 4).length / faces.length
 const [volume, area] = [(of) => volumeOf(finish(of)), (of) => areaOf(finish(of))]
@@ -71,15 +74,16 @@ describe('numbers for edges and places', () => {
 // These come of the code as it was when a body had 250000 faces at the most, but for the sculpt: a stroke with detail makes another mesh
 // since the fitting looks at each edge once, and the smoothing brush goes from where the surface was before its stroke.
 it.each([
-  ['an even mesh of a noisy ball', () => then(make('sphere'), noise, ['remesh', { faces: 30_000 }]), 29_806, '9ff87c689b44'],
-  ['one of a coarse body with hard edges', () => then(make('cylinder', { sides: 12 }), ['remesh', { faces: 40_000 }]), 40_664, '400cecb45067'],
-  ['one that nobody said a number for', () => then(make('torus'), ['remesh', {}]), 5160, '3f574042db7c'],
-  ['a sculpt of four strokes', () => then(make('sphere'), ['remesh', { faces: 20_000 }], ['sculpt', { strokes: [{ brush: 'draw', at: [0, 0.5, 0], radius: 0.2 }, { brush: 'crease', path: [[0.2, 0.2, 0.4], [-0.2, 0.2, 0.4]], radius: 0.1, detail: 0.01 }, { brush: 'smooth', at: [0, 0.5, 0], radius: 0.2 }, { brush: 'grab', at: [0.45, 0, 0], radius: 0.2, by: [0.1, 0.05, 0] }] }]), 23_512, '97eeebd75d48'],
-  ['fewer faces', () => then(make('sphere'), noise, ['remesh', { faces: 20_000 }], ['fewer', { to: 2000 }]), 2000, '983145fbcc8c'],
-])('%s comes out as it did before', (_, work, count, known) => {
+  ['an even mesh of a noisy ball', () => then(make('sphere'), noise, ['remesh', { faces: 30_000 }]), 29_806, 'bdc1cf22', [0.0285531, 0.0271189, 0.0286643]],
+  ['one of a coarse body with hard edges', () => then(make('cylinder', { sides: 12 }), ['remesh', { faces: 40_000 }]), 40_664, '9c4a6e8a', [0.0343786, 0.0429228, 0.0344012]],
+  ['one that nobody said a number for', () => then(make('torus'), ['remesh', {}]), 5160, 'fce8961e', [0.0304191, 0.0023213, 0.0304191]],
+  ['a sculpt of four strokes', () => then(make('sphere'), ['remesh', { faces: 20_000 }], ['sculpt', { strokes: [{ brush: 'draw', at: [0, 0.5, 0], radius: 0.2 }, { brush: 'crease', path: [[0.2, 0.2, 0.4], [-0.2, 0.2, 0.4]], radius: 0.1, detail: 0.01 }, { brush: 'smooth', at: [0, 0.5, 0], radius: 0.2 }, { brush: 'grab', at: [0.45, 0, 0], radius: 0.2, by: [0.1, 0.05, 0] }] }]), 23_512, '8223b5e3', [0.0270933, 0.0273516, 0.0294079]],
+  ['fewer faces', () => then(make('sphere'), noise, ['remesh', { faces: 20_000 }], ['fewer', { to: 2000 }]), 2000, '94e94c6f', [0.0281807, 0.0277098, 0.0292982]],
+])('%s comes out as it did before', (_, work, count, known, lies) => {
   const of = work()
   expect(of.faces).toHaveLength(count)
   expect(digest(of)).toBe(known)
+  spread(of).forEach((n, k) => expect(n).toBeCloseTo(lies[k], 5))
 })
 
 it('a body that has more faces than a remesh gives by itself still gets so many, and not half of what it may have', () => {
