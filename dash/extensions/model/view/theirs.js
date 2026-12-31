@@ -20,7 +20,7 @@ export class Theirs {
 
   // busy says that the person is in the middle of something.
   get busy() {
-    return !!(this.studio.gesture || isWriting() || document.querySelector('dialog[open]'))
+    return !!(this.studio.gesture || this.studio.ways?.busy || isWriting() || document.querySelector('dialog[open]'))
   }
 
   async take({ project, by, title, path = null, names = [], clip = null, show = false }) {

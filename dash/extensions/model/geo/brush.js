@@ -858,6 +858,13 @@ function maskOf(state, choice) {
   const name = Object.keys(choice).length === 1 ? (choice.mark ?? choice.tag) : null
   const own = typeof name === 'string' && state.layers.get(`mark ${name}`)
   if (own) return own.data.slice(0, state.count)
+  // All but a mark is what a mask painted by hand says: that needs no look at the whole body either.
+  const { not } = choice
+  const less = not && Object.keys(choice).length === 1 && Object.keys(not).length === 1 && typeof not.mark === 'string' && state.layers.get(`mark ${not.mark}`)
+  if (less) {
+    const left = less.data.slice(0, state.count).map((n) => 1 - n)
+    if (left.some((n) => n > 0)) return left
+  }
   if (choice.mark && !own) throw new Error(`mask: there is no mark called ${[choice.mark].flat().join(', ')} on it${marksSay(state)}`)
   const out = pointsOf(state.body(), choice)
   if (!out.some((n) => n > 0)) throw new Error(`mask: it finds nothing on the body${marksSay(state)}`)

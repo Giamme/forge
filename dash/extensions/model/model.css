@@ -881,6 +881,7 @@ textarea.words {
 #objects .fd-row:not(:hover, [aria-selected="true"]) > .fd-act:not([data-on]) {
   display: none;
 }
+.add-line,
 .wide-key {
   width: 100%;
   margin-top: 6px;

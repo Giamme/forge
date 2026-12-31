@@ -34,7 +34,7 @@ export class Layers {
     if (readOnly && !list.length) return nothing
     return html`<div class="layers">
       ${list.map((_, i) => list.length - 1 - i).map((i) => this.line(list[i], i, { of, list, set, own, readOnly }))}
-      ${readOnly ? nothing : html`<button type="button" class="fd-key wide-key" data-size="small" aria-haspopup="menu" @click=${add}><fd-icon name="plus" size="13"></fd-icon>${own ? 'Add paint' : 'Add a layer'}</button>`}
+      ${readOnly ? nothing : html`<button type="button" class="fd-key add-line" data-size="small" aria-haspopup="menu" @click=${add}><fd-icon name="plus" size="13"></fd-icon>${own ? 'Add paint' : 'Add a layer'}</button>`}
     </div>`
   }
 
