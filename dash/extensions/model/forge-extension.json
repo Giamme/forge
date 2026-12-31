@@ -56,7 +56,7 @@
       "title": "Modeller",
       "about": "Builds, lights and animates the project’s 3D models with you",
       "file": "agents/modeller.md",
-      "skills": ["skills/build", "skills/looks", "skills/motion"]
+      "skills": ["skills/build", "skills/form", "skills/looks", "skills/motion"]
     }
   },
   "skills": ["skills/forge-model"],
@@ -68,14 +68,14 @@
     },
     "guide": {
       "title": "Read how a model is made",
-      "description": "What a model can say, with every field, what it takes and what it is when left out: objects tells how things are placed and is the one to read first; shapes, joins (one body of several, cuts, soft joins), modifiers (bend, twist, taper …), materials (also the ready ones), textures (layers, masks, paint and pictures), world (light and ground), lights, cameras, movement (keys, eases and the ready movements). And how it is done well: build (sizes, parts that hold together, tested parts to start from), looks (materials, light, pictures) and motion (joints, keys, timing).",
+      "description": "What a model can say, with every field, what it takes and what it is when left out: objects tells how things are placed and is the one to read first; shapes, joins (one body of several, cuts, soft joins), modifiers (bend, twist, taper …), materials (also the ready ones), textures (layers, masks, paint and pictures), world (light and ground), lights, cameras, movement (keys, eases and the ready movements). And how it is done well: build (sizes, parts that hold together, tested parts to start from), form (one body worked on by hand: creatures, heads, shells, machines, with tested recipes), looks (materials, paint, light, pictures) and motion (joints, keys, timing).",
       "handler": "page",
       "input": {
         "type": "object",
         "properties": {
           "about": {
             "description": "objects when left out",
-            "enum": ["objects", "shapes", "joins", "modifiers", "mesh", "sculpt", "bones", "materials", "textures", "world", "lights", "cameras", "movement", "build", "looks", "motion"]
+            "enum": ["objects", "shapes", "joins", "modifiers", "mesh", "sculpt", "bones", "materials", "textures", "world", "lights", "cameras", "movement", "build", "form", "looks", "motion"]
           }
         }
       }

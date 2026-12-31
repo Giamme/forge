@@ -35,7 +35,7 @@ const WIDEST = 1000 // pixels of a picture that moves
 
 // craft is one of the Modeller's skills, for an AI that does not have them: beside what a model may say, how it is made
 // well.
-export const CRAFT = ['build', 'looks', 'motion']
+export const CRAFT = ['build', 'form', 'looks', 'motion']
 async function craft(name) {
   const answer = await fetch(new URL(`../skills/${name}/SKILL.md`, import.meta.url))
   return (await answer.text()).replace(/^---\r?\n[\s\S]*?\n---\r?\n/, '').trim()

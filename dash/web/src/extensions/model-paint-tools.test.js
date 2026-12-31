@@ -102,6 +102,10 @@ describe('paint', () => {
     expect(await words()).toMatch(/Layer 1, the words "FRAGILE", is 1\.2\d* m wide and 0\.2\d* m high, more than fits there: its left and right run off the side of the body/)
     expect(await words({ size: 0.08 })).not.toContain('more than fits')
     expect(await words({ size: 0.08, at: [1.3, 0.58, 0] })).toMatch(/its top runs off/)
+    // Round a ball a word may go as far as it is seen from where it is pressed on.
+    const round = (size) => call('paint', { object: 'Ball', size: 256, look: false, layers: [{ kind: 'text', text: 'BALL', at: [3, 0.3, 0.3], facing: 'front', size }] })
+    expect(await round(0.1)).not.toContain('more than fits')
+    expect(await round(0.25)).toContain('its left and right run off')
   })
 
   it('refuses what lies beside the body, what finds no face, and an object without a body', async () => {

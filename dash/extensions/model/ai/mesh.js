@@ -154,7 +154,7 @@ function metIn({ told = [] }, list, first, many) {
   return list.slice(first, first + many).map((one) => told[(at += steps(one)) - 1] ?? {})
 }
 
-function metSay({ faces, edges, points, parts, from, to, rims, loops, cut, gone, made, turned, thin }, size) {
+function metSay({ faces, edges, points, parts, from, to, rims, loops, cut, gone, made, turned, thin, idle, asked }, size) {
   const met = [faces !== undefined && from === undefined && count(faces, 'face'), edges !== undefined && from === undefined && count(edges, 'edge'), points !== undefined && count(points, 'point'), rims !== undefined && count(rims, 'rim'), loops !== undefined && count(loops, 'loop')].filter(Boolean)
   const words = []
   if (met.length) words.push(`met ${met.join(', ')}${parts > 1 ? ` in ${parts} parts` : ''}`)
@@ -163,6 +163,7 @@ function metSay({ faces, edges, points, parts, from, to, rims, loops, cut, gone,
   if (gone !== undefined) words.push(`${count(gone, 'point')} less`)
   if (made !== undefined) words.push(`${count(made, 'face')} of the other body in it`)
   if (turned !== undefined) words.push(turned ? `turned ${count(turned, 'face')} over` : 'found nothing to turn over')
+  if (idle) words.push(`number ${idle.join(', ')} of its ${asked} choices in any met nothing: probe says where the surface is`)
   if (thin) words.push(thinSay(thin, size))
   return words.length ? `: ${words.join('; ')}` : ''
 }

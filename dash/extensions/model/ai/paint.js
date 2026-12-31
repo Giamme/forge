@@ -479,9 +479,13 @@ function overrun({ made, size: scale }, layers) {
     const deep = layer.depth ?? Math.max(wide, high) / 2
     const isOff = (u, v) => {
       const p = middle.at.map((one, k) => one + across[k] * u * wide + along[k] * v * high)
-      const there = nearest(p)
+      // On what is round the nearest place lies to the side: it goes on from there until it is on the line that it is pressed along.
+      let [there, out] = [null, 0]
+      for (let n = 0; n < 8; n++) {
+        there = nearest(p.map((one, k) => one + look[k] * out))
+        out = dot(sub(there.at, p), look)
+      }
       const off = sub(there.at, p)
-      const out = dot(off, look)
       return Math.abs(out) > deep || dot(there.look, look) < 0.1 || Math.hypot(...off.map((one, k) => one - look[k] * out)) > Math.max(wide, high) * 0.03
     }
     const [a, b] = letters?.inner ?? [1, 1]

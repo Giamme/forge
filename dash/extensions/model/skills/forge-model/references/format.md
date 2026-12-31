@@ -564,7 +564,7 @@ A choice says which faces, edges or points: { "facing": "up" }, { "near": [0, 1,
 - `near` ([x, y, z]): the one nearest to a place; with radius, all that lie in a ball about it
 - `radius` (metres): with near: how large that ball is
 - `loop` ([x, y, z]): the loop of edges that goes through the edge nearest to a place: one near the middle of an edge, as at a corner several are as near
-- `ring` ([x, y, z]): the band of faces across the edge nearest to a place, or the edges that it crosses
+- `ring` ([x, y, z]): the band of faces across the edge nearest to a place, such as the one between two cuts, or the edges that it crosses
 - `part` ([x, y, z]): all that hangs together with the face nearest to a place
 - `side` ([x, y, z]): the whole flat or gently curved side that the face nearest to a place is of, up to where it turns: one side of a box, all round a pipe
 - `sharp` (degrees): edges whose faces turn by at least that much
@@ -595,7 +595,7 @@ The brushes:
 - `clay`: puts on a flat layer of clay that fills what is lower first; below 0 it takes one off
 - `inflate`: blows up: each point goes out the way it looks itself
 - `layer`: raises all under it by the same height, with a steep rim: a plate, a badge, a lip; below 0 a recess
-- `crease`: cuts a sharp fold and draws its sides together; below 0 a sharp ridge
+- `crease`: cuts a sharp fold and draws its sides together: height is how deep it cuts, below 0 a sharp ridge stands out
 - `pinch`: draws the surface together toward the stroke, so that an edge gets sharper; below 0 it spreads it
 - `smooth`: smooths out what is small against its radius, only where it goes: the modifier smooth does all of a body
 - `flatten`: makes it flat: what stands out goes down, what lies deep comes up
@@ -637,7 +637,7 @@ Brushes:
   - `curve` (true or false; when left out true): a path of three places or more is a curve through them; false goes straight from one to the next
   - `radius` (metres, or a list; needed): how far it reaches from its place, in metres, or one for each place of the path: a brow of 5 cm has about 0.02
   - `strength` (a number, from -4 to 4; when left out 1): how strongly; 1 is as much as usual, below 0 it goes the other way. At 1 draw goes 0.3, clay goes 0.16, inflate goes 0.3, layer goes 0.14, crease goes 0.25, pattern goes 0.08 of its radius
-  - `height` (metres, below 0 the other way): how far it goes in its middle, in metres, in the place of strength, for draw, clay, inflate, layer, crease, pattern; for flatten, scrape, fill how much further out the plane lies, or in below 0
+  - `height` (metres, below 0 the other way): how far it goes in its middle, in metres, in the place of strength, for draw, clay, inflate, layer, crease, pattern: above 0 out of the body and below 0 into it, but for crease, which goes in above 0; with a way, that way; for flatten, scrape, fill how much further out the plane lies, or in below 0
   - `by` ([x, y, z] in metres): for grab: how far and which way, such as [0, 0.1, 0]
   - `angle` (degrees, from -720 to 720; when left out 45): for twist: how far it turns
   - `falloff` (soft | round | sharp | cone | flat): how it fades out toward its rim: flat works evenly nearly to there, sharp only in its middle. When left out soft for draw, inflate, pinch, smooth, grab, twist, grow; sharp for crease; flat for clay, layer, flatten, scrape, fill, pattern, snake
@@ -950,6 +950,7 @@ Paint is on one body, over its material: "paint": { "layers": […], "size" } on
 - `points` ([[x, y, z], …]; needed): places on the body that it goes through
 - `radius` (metres; when left out 0.03): how wide the brush is, from its middle
 - `soft` (0 to 1; when left out 0.4): how much of that it fades out over
+- `dash` (metres): a seam: stitches as long as this, with gaps half as long between them
 - `mirror` (x | y | z, or a list): x, y or z, or a list of them: the same on the other side of the body’s own middle
 
 **decal**: a picture of the project pressed on in one place: a label, a sign, a face. Where it is clear, the body shows
@@ -978,17 +979,20 @@ and masks by:
 
 - `select` (a choice: see guide mesh; needed): the choice
 
-**near**: in a ball about a place
+**near**: in a ball about a place, or all round a line through several: a horn, a leg, a finger, on all its sides
 
-- `at` ([x, y, z] in metres; needed): the place
+- `at` ([x, y, z] in metres): the place
+- `points` ([[x, y, z], …]): or the places of the line, best within the body
 - `radius` (metres; when left out 0.1): how far it reaches
 - `soft` (0 to 1; when left out 0.5): how much of that it fades out over
+- `mirror` (x | y | z, or a list): x, y or z, or a list of them: the same on the other side of the body’s own middle
 
 **stroke**: along a line over the body, as a brush goes: between its places it stays on the surface
 
 - `points` ([[x, y, z], …]; needed): places on the body that it goes through
 - `radius` (metres; when left out 0.03): how wide the brush is, from its middle
 - `soft` (0 to 1; when left out 0.4): how much of that it fades out over
+- `dash` (metres): a seam: stitches as long as this, with gaps half as long between them
 - `mirror` (x | y | z, or a list): x, y or z, or a list of them: the same on the other side of the body’s own middle
 
 The texture of a body is as many pixels wide as size says, 1024 for what is large in the model: what is finer than one of them does not show. For a ground or a wall say tile: one square of so many metres that goes on into itself; masks by the form of the body do not work with it.

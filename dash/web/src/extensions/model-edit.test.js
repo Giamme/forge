@@ -805,6 +805,12 @@ describe('the tool mesh', () => {
     expect(healthOf(await body()).volume).toBeCloseTo(8 - 2 * healthOf(make('cylinder', { radius: 0.25, height: 1 })).volume, 3)
   })
 
+  it('says which of several choices met nothing', async () => {
+    const { mesh } = desk([{ name: 'Body', shape: 'box', size: [2, 2, 2] }])
+    const text = await mesh({ ops: [{ kind: 'extrude', select: { any: [{ near: [0, 1, 0], radius: 0.1 }, { near: [0, 3, 0], radius: 0.1 }, { near: [1, 0, 0], radius: 0.1 }] }, by: 0.2 }] })
+    expect(text).toContain('- 1 extrude: met 2 faces; number 2 of its 3 choices in any met nothing')
+  })
+
   it('says so when a remesh is too wide for the walls of a hollow body, and which would do', async () => {
     const objects = [{ name: 'Bowl', shape: 'sphere', radius: 0.1, modifiers: [{ kind: 'knife', at: [0, 0.02, 0], way: 'up', keep: 'behind', close: false }, { kind: 'solidify', by: 0.005 }] }]
     const { call } = desk(objects)
