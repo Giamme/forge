@@ -166,7 +166,9 @@ export class Sculpting {
 
   // changed is told that the tools are set in another way, or that the body is another one.
   changed() {
-    const { held } = this
+    const { held, file, studio } = this
+    // Read before the pointer comes to the body.
+    if (file) studio.heights.of(file)
     if (this.stroke || !held?.state) return
     held.plainly(this.bares ? this.keep : null)
     this.prepare()
@@ -183,9 +185,10 @@ export class Sculpting {
   prepare() {
     const { held, keep } = this
     const { state } = held
+    if (keep === null) return
     const axes = this.own.mirror.map((axis) => 'xyz'.indexOf(axis)).sort()
     const key = `${keep} ${axes} ${held.key} ${state.worked}`
-    if (keep === null || key === this.ready) return
+    if (key === this.ready) return
     this.ready = key
     idle(() => this.ready === key && !this.stroke && held.state === state && formOf(state, keep, axes))
   }

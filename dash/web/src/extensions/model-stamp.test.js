@@ -326,6 +326,11 @@ describe('a picture in a scene', () => {
     expect(Math.hypot(high[0], high[2])).toBeLessThan(0.02)
   })
 
+  it('has as many triangles where it is steep as where it is flat', () => {
+    const faces = (height) => stroked(slab(), { brush: 'pattern', file: 'letter.png', path: [[-0.1, 0.1, 0], [0, 0.1, 0], [0.1, 0.1, 0]], radius: 0.15, size: 0.1, height }).faces.length // prettier-ignore
+    expect(faces(0.03) / faces(0.001)).toBeLessThan(1.1)
+  })
+
   it('is among the files of the scene, has its bodies made anew when it is another one, and is missed by its name', async () => {
     const scene = sceneOf([bump, { name: 'Print', shape: 'box', size: [1, 0.2, 1], modifiers: [{ kind: 'sculpt', strokes: [{ brush: 'stamp', file, at: [0, 0.1, 0], radius: 0.2 }] }] }])
     expect([...filesOf(scene)].map((one) => one.path ?? one)).toContain(file)
@@ -404,7 +409,8 @@ describe('in the view', () => {
     drag([middle])
     expect(ways.told).toBe('Choose a picture to stamp first')
     ways.change({ file: 'textures/letter.png' })
-    await studio.heights.bring('textures/letter.png')
+    // It is read as soon as it is chosen, and not when somebody presses.
+    await vi.waitFor(() => expect(studio.heights.known.has('textures/letter.png')).toBe(true))
     await rest()
     drag([middle])
     await rest()

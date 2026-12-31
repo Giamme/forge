@@ -77,6 +77,8 @@ All in metres of a head 0.22 high; go by the radius for other sizes.
   wide; one of 8 bits is evened out, and a `.jpg` shows its blocks in a high print. It has to be heights: the blue picture
   of normals is refused, and a photograph gives its light and shadow, not its form.
 - A print makes the mesh fine enough by itself, up to some 20 000 triangles. Press ten bolts in as one `path`, not as ten bodies.
+- On a plain box with a round edge say `remesh` first, some 1 % of its size: a mesh that gets finer in one place alone leaves
+  the light on that edge uneven.
 - One that is too high for its width gets steep, ragged walls: letters some 0.05 to 0.1 of their radius, a scar 0.1.
 
 ## Faces and edges

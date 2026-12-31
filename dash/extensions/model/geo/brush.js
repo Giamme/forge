@@ -414,8 +414,9 @@ class Live {
   }
 
   // finer makes the mesh fit under the brush: as fine as `detail` there, and coarser bit by bit beyond it. isCoarser says whether
-  // what is finer than that already gets as coarse as well.
-  finer(hits, r, lines, { fine = this.fine, isCoarser = true } = {}) {
+  // what is finer than that already gets as coarse as well. flat has edges count as long as they are on the ground: how fine a picture
+  // is does not change where it goes up and down steeply.
+  finer(hits, r, lines, { fine = this.fine, isCoarser = true, flat = false } = {}) {
     if (!fine) return
     const { state } = this
     const seeds = new Set()
@@ -428,7 +429,8 @@ class Live {
       const middle = [0, 1, 2].map((k) => (at[a * 3 + k] + at[b * 3 + k]) / 2)
       let over = Infinity
       for (const line of lines) over = Math.min(over, line(...middle) - r)
-      return fine + Math.max(0, over) * 0.6
+      const steep = flat ? Math.max(1, farFrom(state.points, a, state.points.subarray(b * 3, b * 3 + 3)) / Math.max(farFrom(at, a, at.subarray(b * 3, b * 3 + 3)), 1e-12)) : 1
+      return (fine + Math.max(0, over) * 0.6) * steep
     }
     const under = (i) => {
       const at = state.ground
@@ -520,7 +522,7 @@ class Live {
   fits(r) {
     const { relief, form, p, size } = this
     if (!relief || form || p.detail !== null) return undefined
-    return { fine: least(Math.max(relief.leastFor(TILE) * size, r * Math.sqrt((Math.PI * EACH) / DAB))), isCoarser: false }
+    return { fine: least(Math.max(relief.leastFor(TILE) * size, r * Math.sqrt((Math.PI * EACH) / DAB))), isCoarser: false, flat: true }
   }
 
   // settleAt puts points where all that the brush did to them has them be.
