@@ -239,7 +239,7 @@ export class Laying extends Pen {
   }
 
   // rimAbout is the open rim that goes round a place, from which faces go on toward one that is so far from there: { at, gap, many },
-  // gap being how far beyond it that is.
+  // gap being how far beyond it that is, and less than nothing where that is on the faces of the other one, by no more than a width.
   rimAbout(middle, radius, width) {
     const { of } = this
     const net = netOf(of)
@@ -261,7 +261,7 @@ export class Laying extends Pen {
       const [f] = net.edges[net.edge(points[0], points[1])].faces
       const isOutward = distance(net.middles[f], middle) < distance(mix(places[0], places[1], 0.5), middle)
       const gap = isOutward ? radius - far : far - radius
-      if (gap > 0 && gap < width * JOINS && gap < (best?.gap ?? Infinity) && (isOutward || gap < far * 0.8)) best = { at: places[0], gap, many: points.length }
+      if (gap > -width && gap < width * JOINS && Math.abs(gap) < Math.abs(best?.gap ?? Infinity) && (isOutward || gap < far * 0.8)) best = { at: places[0], gap, many: points.length }
     }
     return best
   }

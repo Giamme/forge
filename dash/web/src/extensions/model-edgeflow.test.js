@@ -5,15 +5,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { deskOf } from '../../../extensions/model/ai/desk.js'
 import { toolsOf } from '../../../extensions/model/ai/tools.js'
+import { change } from '../../../extensions/model/doc/edit.js'
 import { find } from '../../../extensions/model/doc/scene.js'
 import { partedAt } from '../../../extensions/model/geo/across.js'
 import { bodyIn } from '../../../extensions/model/geo/build.js'
 import { measured } from '../../../extensions/model/geo/flow/measure.js'
 import { netOf } from '../../../extensions/model/geo/net.js'
 import { distance } from '../../../extensions/model/geo/vec.js'
+import { facesOf } from '../../../extensions/model/view/about-flow.js'
 import { command, press } from '../../../extensions/model/view/commands.js'
 import { Goodness } from '../../../extensions/model/view/goodness.js'
 import { oddIn } from '../../../extensions/model/view/meshing.js'
+import { Tray } from '../../../extensions/model/view/tray.js'
 import { wayCommand } from '../../../extensions/model/view/way-commands.js'
 import { opened } from './model-hand-kit.js'
 import { project, serve, worker } from './model-kit.js'
@@ -53,6 +56,26 @@ async function open(light = LIGHT, tools = {}, high = TRUNK) {
     return hand.of
   }
   return { ...lab, hand, spot, drag, click, own, steps, made, last: () => own().modifiers.at(-1), told: () => ways.told }
+}
+
+// keyIn is a key of the strip over the view by what it says.
+function keyIn(studio, says) {
+  const el = document.body.appendChild(document.createElement('div'))
+  new Tray(studio, el).draw()
+  return [...el.querySelectorAll('button')].find((one) => one.textContent.trim() === says)
+}
+
+// going waits for something that goes on from picture to picture, as getting a sculpt ready does: these come here when somebody
+// asks for them.
+async function going(lab, does) {
+  let done = false
+  const all = Promise.resolve(does).finally(() => (done = true))
+  while (!done) {
+    lab.frame()
+    await new Promise((next) => setTimeout(next, 5))
+  }
+  await all
+  await lab.rest()
 }
 
 // byTool is what a tool of an AI makes of the same model.
@@ -146,6 +169,30 @@ describe('a line that the edges follow', () => {
     // One beside it is all of it.
     drag(ring.map(([x, y, z]) => [x * 0.4 + 0.12, y * 0.4 + 0.3, z]))
     expect(own().modifiers[0].lines[2].closed).toBe(true)
+  })
+
+  it('says of one round the middle that the mirror closes it, and has nobody close it once more', async () => {
+    const { drag, hand, studio } = await open()
+    drag(Array.from({ length: 17 }, (_, i) => [Math.sin((i / 16) * 2 * Math.PI) * 0.12, Math.cos((i / 16) * 2 * Math.PI) * 0.12 - 0.2, 0.3]))
+    expect(hand.pen.isMirrored).toBe(true)
+    const key = keyIn(studio, 'Closed')
+    expect([key.getAttribute('aria-pressed'), key.disabled]).toEqual(['true', true])
+    // One beside the middle is closed or not, as somebody says.
+    drag([[0.12, 0.35, 0.3], [0.13, 0.2, 0.3], [0.12, 0.05, 0.3]])
+    expect([keyIn(studio, 'Closed').getAttribute('aria-pressed'), keyIn(studio, 'Closed').disabled]).toEqual(['false', false])
+  })
+
+  it('takes back what is half drawn before a step that was made', async () => {
+    const { drag, own, steps, hand, studio, ways } = await open()
+    drag(DOWN)
+    drag([[0.05, -0.2, 0.3], [0.1, -0.25, 0.3], [0.16, -0.3, 0.3]], { up: false })
+    expect(hand.pen.begun).toBe(true)
+    await studio.back()
+    ways.release(false)
+    expect(own().modifiers[0].lines).toHaveLength(1)
+    expect(await steps()).toBe(1)
+    await studio.back()
+    expect(own().modifiers).toEqual([FLOW])
   })
 
   it('goes round a limb by one press, level where it crosses the middle, or as one drags across', async () => {
@@ -246,6 +293,21 @@ describe('a light body that was made in another way', () => {
     expect(own().modifiers).toEqual([{ kind: 'flow', over: 'Trunk high', faces: 200, mirror: ['x'], lines: [{ path: expect.any(Array) }] }])
     expect(await steps()).toBe(1)
     expect((await made()).faces.every((face) => face.length === 4)).toBe(true)
+  })
+
+  it.each([[{ how: 'even' }, 2500], [{ triangles: 4000 }, 2000]])('shows before the first line how many faces there will be: %j', async (says, faces) => {
+    const { hand } = await open({ ...LIGHT, modifiers: [{ kind: 'lighter', over: 'Trunk high', ...says }] }, { part: 'flow' })
+    expect(facesOf(hand)).toBe(faces)
+  })
+
+  it('is let be where lines are wanted beside faces that were laid: another light mesh takes its place in the view', async () => {
+    const lab = await open({ ...EMPTY, modifiers: [{ kind: 'lay', over: 'Trunk high', faces: [{ quad: [[0.05, 0.2, 0.25], [0.15, 0.2, 0.25], [0.15, 0.3, 0.25], [0.05, 0.3, 0.25]] }] }] }, { part: 'flow' })
+    expect(keyIn(lab.studio, 'Begin another one')).toBeTruthy()
+    await going(lab, command('flow-other').run(lab.studio))
+    const lights = lab.studio.scene.objects.filter(({ high }) => !high)
+    expect(lights.map(({ name, hidden, modifiers }) => [name, hidden ?? false, modifiers[0].kind])).toEqual(expect.arrayContaining([['Trunk', true, 'lay'], [expect.not.stringMatching(/^Trunk$/), false, 'flow']]))
+    expect(lights).toHaveLength(2)
+    expect([lab.ways.way, lab.ways.hand.part, lab.ways.held.name]).toEqual(['mesh', 'flow', lights.find(({ hidden }) => !hidden).name])
   })
 
   it('follows no lines where it has its form by itself, and says what to do', async () => {
@@ -415,6 +477,52 @@ describe('faces laid by hand', () => {
     expect(hand.pen.corners.length).toBeLessThan(4)
   })
 
+  it('goes on from the rim of a band that is there with the points of that, and has as many faces as one says', async () => {
+    const { drag, own, made, ways, told } = await laid({ lays: 'round', width: 0.03, count: 9 })
+    drag([[0.14, 0.3, Z], [0.18, 0.3, Z], [0.205, 0.3, 0.22]])
+    expect(told()).toBeNull()
+    expect(own().modifiers[0].faces[0].count).toBe(9)
+    expect((await made()).faces).toHaveLength(18)
+    ways.change({ count: null })
+    drag([[0.14, 0.3, Z], [0.16, 0.3, Z], [0.175, 0.3, 0.24]]) // within it, whose rim is near
+    expect(own().modifiers.at(-1)).toEqual({ kind: 'extrude', select: { rim: expect.any(Array) }, by: expect.any(Number), on: 'Trunk high', mirror: ['x'] })
+    const of = await made()
+    expect([of.faces.length, of.points.length / 3]).toEqual([36, 54]) // on each side three rounds of nine points
+    expect(alike(of, 1e-12)).toBe(true)
+    expect(await byTool(EMPTY, 'mesh', { ops: own().modifiers })).toEqual(own())
+  })
+
+  it('keeps the corners that are set where a press goes beside, and an undo takes these back first', async () => {
+    const { click, drag, hand, own, steps, told, studio, ...lab } = await laid({ lays: 'quad' })
+    for (const p of QUAD) await click(p)
+    await lab.made()
+    for (const p of [[0.05, -0.2, Z], [0.15, -0.2, Z]]) await click(p)
+    hand.point({ x: 4, y: 4 })
+    lab.ways.click(null, false)
+    expect(hand.pen.corners).toHaveLength(2)
+    expect(told()).toMatch(/beside Trunk high.*2 corners that are set stay/)
+    await studio.back()
+    expect([hand.pen.corners.length, own().modifiers[0].faces.length, await steps()]).toEqual([0, 1, 1])
+    await studio.back()
+    expect(own().modifiers).toBeUndefined()
+  })
+
+  it('has nothing under the pointer once that is beside the sculpt', async () => {
+    const { hand, spot, frame } = await laid({ lays: 'quad' })
+    const [x, y] = spot(QUAD[0])
+    hand.point({ x, y })
+    frame()
+    expect(hand.pen.live.children.length).toBeGreaterThan(0)
+    hand.point({ x: 4, y: 4 })
+    frame()
+    expect(hand.pen.live.children).toHaveLength(0)
+    hand.point({ x, y })
+    frame()
+    hand.point(null)
+    frame()
+    expect(hand.pen.live.children).toHaveLength(0)
+  })
+
   it('says that a band would lie on its own mirror', async () => {
     const { drag, own, told } = await laid({ lays: 'round', width: 0.05 })
     drag([[0.08, 0.3, Z], [0.14, 0.3, Z], [0.2, 0.3, Z]])
@@ -508,6 +616,77 @@ describe('points that stay on the sculpt', () => {
     expect(await steps()).toBe(3)
   })
 
+  it('has what was deleted by hand stay where it was, on both sides, when a line comes or the sculpt changes', async () => {
+    const { hand, own, made, studio, rest, ways, drag, told } = await pointed({ kind: 'faces' })
+    const middle = ([i, , j]) => at(hand.of, i).map((n, k) => (n + at(hand.of, j)[k]) / 2)
+    const faces = hand.of.faces.map((face, f) => ({ f, at: middle(face) })).toSorted((a, b) => distance(a.at, [0.18, 0.1, 0.15]) - distance(b.at, [0.18, 0.1, 0.15]))
+    hand.picked = new Set(faces.slice(0, 2).map(({ f }) => f))
+    let items
+    studio.bridge.menu = (_, list) => void (items = list)
+    await wayCommand('remove').run(studio)
+    await items[0].run()
+    await vi.waitFor(() => expect(own().modifiers).toHaveLength(2))
+    expect(JSON.stringify(own().modifiers[1].select)).not.toMatch(/"faces"|"points"/)
+    const holes = (of) => {
+      const open = netOf(of).edges.filter(({ faces: on }) => on.length === 1).map(({ a, b }) => at(of, a).map((n, k) => (n + at(of, b)[k]) / 2))
+      const [right, left] = [1, -1].map((side) => open.filter(([x]) => x * side > 0))
+      for (const p of open) expect(distance(p.map((n, k) => (k ? n : Math.abs(n))), faces[0].at)).toBeLessThan(0.17)
+      return [right.length, left.length]
+    }
+    const first = holes(await made())
+    expect(first[0]).toBeGreaterThan(3)
+    expect(first[0]).toBe(first[1])
+    // A line far from there makes the mesh anew.
+    ways.change({ part: 'flow', pen: 'line' })
+    drag([[0.12, -0.35, 0.3], [0.13, -0.45, 0.3], [0.12, -0.55, 0.3]])
+    // Somebody hears what became of the hand's work, until the line is taken back.
+    expect(told()).toMatch(/stays where it was/)
+    await studio.back()
+    expect([own().modifiers[0].lines, told()]).toEqual([undefined, null])
+    drag([[0.12, -0.35, 0.3], [0.13, -0.45, 0.3], [0.12, -0.55, 0.3]])
+    let now = await made()
+    expect(holes(now)[0]).toBeGreaterThan(3)
+    expect(alike(now, 5e-3)).toBe(true)
+    // And so does a change of the sculpt.
+    studio.commit(change(studio.doc.scene, 'Trunk high', { modifiers: [{ kind: 'remesh', edge: 0.045 }] }), 'Finer')
+    await rest()
+    now = await made()
+    expect(holes(now)[0]).toBeGreaterThan(3)
+    expect(alike(now, 5e-3)).toBe(true)
+  })
+
+  it('pulls the next row of faces out of open edges, over the sculpt and on both sides, and goes on from there', async () => {
+    const lab = await open(EMPTY, { part: 'lay', lays: 'round', width: 0.04 })
+    const { drag, own, made, studio, hand, spot, stage, frame, ways } = lab
+    drag([[0.14, 0.3, 0.3], [0.17, 0.3, 0.3], [0.2, 0.3, 0.2]])
+    const was = await made()
+    ways.change({ part: 'edit', kind: 'edges' })
+    const { edges } = netOf(hand.of)
+    const far = (e) => distance([edges[e].a, edges[e].b].map((i) => at(hand.of, i)).reduce((a, b) => a.map((n, k) => (n + b[k]) / 2)), [0.14, 0.3, 0.25])
+    const right = edges.map((_, e) => e).filter((e) => edges[e].faces.length === 1 && at(hand.of, edges[e].a)[0] > 0).toSorted((a, b) => far(b) - far(a))
+    const rim = right.slice(0, right.length / 2)
+    hand.picked = new Set(rim)
+    const from = spot([0.2, 0.3, 0.2])
+    const pull = async (px) => {
+      stage.hands.at = { x: from[0], y: from[1] }
+      await wayCommand('extrude').run(studio)
+      studio.gesture.to(from[0] + px, from[1])
+      frame()
+      studio.gesture.end()
+      return made()
+    }
+    const of = await pull(8)
+    expect(own().modifiers.at(-1)).toMatchObject({ kind: 'extrude', what: 'edges', by: expect.any(Number), on: 'Trunk high', mirror: ['x'] })
+    expect(own().modifiers.at(-1).by).toBeGreaterThan(0)
+    expect(of.faces.length - was.faces.length).toBe(rim.length * 2)
+    expect(alike(of, 1e-12)).toBe(true)
+    expect(offOf(hand.beneath, of)).toBeLessThan(5e-3) // no box that stands out of it
+    // What it goes on from now is the rim that came of it, which is as long.
+    expect(hand.kind).toBe('edges')
+    expect(hand.picked.size).toBe(rim.length * 2)
+    expect(hand.isOpen).toBe(true)
+  })
+
   it('slides one along its edges and evens points out, both on the surface', async () => {
     const { own, steps, made, hand, from, i, spot, stage, studio, frame } = await pointed()
     const [x, y] = spot(from)
@@ -524,11 +703,35 @@ describe('points that stay on the sculpt', () => {
     expect(distance(at(of, i), from)).toBeGreaterThan(0.005)
     expect(alike(of, 5e-3)).toBe(true) // as alike as the sculpt is on its two sides
     await wayCommand('relax').run(studio)
-    expect(own().modifiers.at(-1)).toMatchObject({ kind: 'relax', on: 'Trunk high' })
+    expect(own().modifiers.at(-1)).toMatchObject({ kind: 'relax', on: 'Trunk high', mirror: ['x'] })
     of = await made()
     expect(alike(of, 1e-12)).toBe(true) // what was all but alike is wholly so again
     expect(distance(at(of, i), hand.beneath.ground.near(at(of, i)).at)).toBeLessThan(1e-5)
     expect(await steps()).toBe(2)
+  })
+})
+
+describe('how it is drawn with both', () => {
+  it('lies over the sculpt wherever its edges are long, and only on the side that one looks at', async () => {
+    const { hand, made } = await open({ ...LIGHT, modifiers: [{ kind: 'flow', over: 'Trunk high', faces: 60, mirror: ['x'] }] })
+    const of = await made()
+    const { ground } = hand.beneath
+    const { draped } = hand
+    draped.take(of, of.points)
+    const { edges } = netOf(of)
+    // How deep below the surface a place is: the straight edges of so few faces go through the sculpt.
+    const deep = (p) => {
+      const near = ground.near(p)
+      return -near.looks.reduce((sum, n, k) => sum + n * (p[k] - near.at[k]), 0)
+    }
+    const straight = Math.max(...edges.map(({ a, b }) => deep(at(of, a).map((n, k) => (n + at(of, b)[k]) / 2))))
+    expect(straight).toBeGreaterThan(0.005)
+    const { list, looks } = draped.lines(edges.map((_, e) => e))
+    const places = Array.from({ length: list.length / 3 }, (_, i) => [...list.slice(i * 3, i * 3 + 3)])
+    expect(Math.max(...places.map(deep))).toBeLessThan(straight / 10)
+    expect(looks).toHaveLength(list.length) // each place with the way it looks, by which those behind are left out
+    const fields = of.faces.flatMap((_, f) => [...draped.field(f)])
+    expect(Math.max(...Array.from({ length: fields.length / 3 }, (_, i) => deep(fields.slice(i * 3, i * 3 + 3))))).toBeLessThan(straight / 5)
   })
 })
 
@@ -553,18 +756,7 @@ describe('how good it is', () => {
 describe('the way in', () => {
   const start = async (objects) => {
     const lab = await opened(objects)
-    // Getting the sculpt ready goes on from picture to picture, which come here when somebody asks for them.
-    const begin = async (id) => {
-      let done = false
-      const all = Promise.resolve(command(id).run(lab.studio)).finally(() => (done = true))
-      while (!done) {
-        lab.frame()
-        await new Promise((next) => setTimeout(next, 5))
-      }
-      await all
-      await lab.rest()
-      return lab.studio.doc.scene
-    }
+    const begin = async (id) => (await going(lab, command(id).run(lab.studio)), lab.studio.doc.scene)
     return { ...lab, begin }
   }
 
@@ -591,6 +783,18 @@ describe('the way in', () => {
     expect(scene.objects[1].modifiers).toBeUndefined()
     expect(studio.ways.hand.part).toBe('lay')
     expect(studio.ways.hand.axes).toEqual([])
+  })
+
+  it('leaves the mirror out also where only one side has a small part', async () => {
+    const horn = { kind: 'sculpt', strokes: [{ brush: 'draw', at: [0.27, 0.3, 0], radius: 0.09, height: 0.12 }] }
+    const { begin, studio } = await start([{ ...TRUNK, high: undefined, modifiers: [...TRUNK.modifiers, horn] }])
+    await begin('lay-light')
+    const { hand } = studio.ways
+    expect(hand.axes).toEqual([])
+    const { points } = bodyIn(studio.builder.of(find(studio.scene, 'Trunk high').object, studio.scene))
+    const few = Array.from(points).filter((n, i) => i % 3 === 0 && n > 0.33).length
+    expect(few).toBeGreaterThan(0)
+    expect(few / (points.length / 3)).toBeLessThan(0.05) // so little of it that the mean does not tell
   })
 
   it('shows the edges of the light mesh with both and with it alone, and not over the sculpt alone', async () => {
