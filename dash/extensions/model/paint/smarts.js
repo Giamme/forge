@@ -69,7 +69,7 @@ smooth(1.05 - a, 1.3 - a, g + 0.1) * (0.75 + 0.25 * noise(x * 6, y * 6, z * 6, 3
         { kind: 'adjust', name: 'Darker', only: ['color'], lightness: -0.3, saturation: 1.3 },
         { kind: 'adjust', name: 'Shine', only: ['roughness'], darkest: 0.06, lightest: 0.22 },
       ] },
-      { kind: 'noise', name: 'Moss', scale: 0.018, detail: 6, contrast: 0.2, color: '#74873a', color2: '#2e441d', roughness: 1, roughness2: 0.95, height: 0.004, mask: { by: 'formula', a: 0.5, scale: 0.1, formula: `g = ny * 0.7 + hollow * 0.7 + (noise(x, y, z, 6) - 0.5) * 1.2
+      { kind: 'noise', name: 'Moss', scale: 0.018, detail: 6, contrast: 0.2, color: '#69703f', color2: '#2b3a22', roughness: 1, roughness2: 0.95, height: 0.004, mask: { by: 'formula', a: 0.5, scale: 0.1, formula: `g = ny * 0.7 + hollow * 0.7 + (noise(x, y, z, 6) - 0.5) * 1.2
 smooth(0.95 - a, 1.1 - a, g)` } },
     ] },
   },
