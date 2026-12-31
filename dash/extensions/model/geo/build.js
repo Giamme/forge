@@ -160,7 +160,7 @@ export class Builder {
           const wrong = parts.find(({ made }) => made.error)
           if (wrong) throw new Error(wrong.made.error)
           const at = product(own ?? SAME, placeOf(found.path))
-          others[key] = parts.map(({ made, matrix, material }) => (alone ? { key: made.key, packed: made.packed ?? pack(bodyIn(made)), matrix: product(matrix, matrixOf(made.shift ?? [0, 0, 0], STILL, [1, 1, 1])) } : { key: `${made.key}|${material ?? ''}`, mesh: sent(made.mesh), matrix: product(at, matrix), material }))
+          others[key] = parts.map(({ made, matrix, material }) => (alone ? packedIn({ made, matrix }) : { key: `${made.key}|${material ?? ''}`, mesh: sent(made.mesh), matrix: product(at, matrix), material }))
         } finally {
           this.making.delete(object.name)
         }
@@ -333,6 +333,9 @@ const namedIn = (changes) => [...new Map(changes.flatMap(namedBy).filter(({ name
 export function bodyAlone(scene, builder, { position: _, rotation: __, scale: ___, mirror: ____, repeat: _____, look: ______, hidden: _______, ...object }) {
   return placed({ ...scene, objects: [object] }, builder, null, (one) => !one.hidden, scene)
 }
+
+// packedIn is one of those as a change gets it that names an object by itself: { key, packed, matrix }.
+export const packedIn = ({ made, matrix }) => ({ key: made.key, packed: made.packed ?? pack(bodyIn(made)), matrix: product(matrix, matrixOf(made.shift ?? [0, 0, 0], STILL, [1, 1, 1])) })
 
 // sent is a mesh as another thread takes it: without the materials and all else that a file brought with it, but with what
 // its faces and points say (weld).

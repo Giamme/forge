@@ -47,13 +47,13 @@ describe('the tool flow', () => {
     const lab = desk()
     const text = await lab.flow({ object: 'Figure high', faces: 1200, mirror: 'x', lines: [{ ring: [0.35, 1.06, 0] }] })
     // It stands as the sculpt does, wears the same, and the sculpt is out of sight.
-    expect(lab.object('Figure')).toEqual({ name: 'Figure', shape: 'mesh', modifiers: [{ kind: 'flow', over: 'Figure high', faces: 1200, mirror: ['x'], lines: [{ ring: [0.7, 0.12, 0] }] }], position: [0, 1, 0], scale: [0.5, 0.5, 0.5], material: 'clay' })
-    expect(lab.object('Figure high').hidden).toBe(true)
+    expect(lab.object('Figure')).toEqual({ name: 'Figure', shape: 'mesh', looksOf: ['Figure high'], modifiers: [{ kind: 'flow', over: 'Figure high', faces: 1200, mirror: ['x'], lines: [{ ring: [0.7, 0.12, 0] }] }], position: [0, 1, 0], scale: [0.5, 0.5, 0.5], material: 'clay' })
+    expect(lab.object('Figure high')).toMatchObject({ hidden: true, high: true })
     const of = await lab.body('Figure')
     expect(healthOf(of)).toMatchObject({ faults: [], rims: 0 })
     const { faces, quads, odd } = measured(of, denseOf(await lab.body('Figure high')))
     expect(quads).toBe(faces)
-    expect(text).toContain('Figure is the light mesh over Figure high now, a body of its own in the same place, and Figure high is hidden.')
+    expect(text).toContain('Figure is the light mesh over Figure high now, a body of its own in the same place, and Figure high is hidden and marked as high-poly.')
     expect(text).toContain(`It has ${faces} faces, ${faces * 2} triangles, for the `)
     expect(text).toContain('All of its faces have four corners.')
     expect(text).toContain(`${odd.length} points have not four edges, counted on both sides and told of on one: ${odd.filter((one) => one.edges === 3).length} with 3, at [`)
@@ -75,14 +75,32 @@ describe('the tool flow', () => {
     expect(lab.scene('it').objects).toHaveLength(2)
   })
 
+  it('makes nothing anew when somebody moves the light body away from its sculpt, turns it, or lays more on it there', async () => {
+    const quad = [[-0.05, 0.1, 0.3], [0.05, 0.1, 0.3], [0.05, 0.2, 0.3], [-0.05, 0.2, 0.3]] // prettier-ignore
+    const light = { name: 'Figure', shape: 'mesh', position: [0, 1, 0], scale: 0.5, modifiers: [{ kind: 'flow', over: 'Figure high', faces: 400 }, { kind: 'delete', select: { near: [0, 0.15, 0.3], radius: 0.2 } }, { kind: 'lay', over: 'Figure high', faces: [{ quad }] }, { kind: 'move', select: { tag: 'new' }, by: [0, 0.03, 0], on: 'Figure high' }] }
+    const read = (more) => readScene(JSON.stringify({ forge_model: 1, objects: [{ ...FIGURE, hidden: true }, { ...light, ...more }] })).scene
+    const first = read({})
+    const builder = await built(first)
+    const was = builder.of(first.objects[1], first)
+    expect(was.error).toBeUndefined()
+    expect(was.mesh.index.length / 3).toBeGreaterThan(600)
+    for (const more of [{ position: [3, 0, 1] }, { rotation: [0, 40, 10], scale: 2 }]) {
+      const scene = read(more)
+      const now = builder.of(scene.objects[1], scene)
+      expect(now.waiting).toBeUndefined()
+      expect(now.mesh.positions).toBe(was.mesh.positions)
+    }
+  })
+
   it('leaves the model as it was where something cannot be done, and says why', async () => {
     const lab = desk([FIGURE, { name: 'Ball', shape: 'sphere', modifiers: [{ kind: 'flow' }] }, { name: 'Lamp', light: 'point' }])
     const before = lab.text('models/it/scene.json')
     await expect(lab.flow({ object: 'Lamp' })).rejects.toThrow('Lamp is a point light: flow lays a mesh over a body')
     await expect(lab.flow({ object: 'Ball' })).rejects.toThrow('the tool mesh changes that')
-    await expect(lab.flow({ object: 'Figure high', name: 'Ball' })).rejects.toThrow('Ball is there already')
+    await expect(lab.flow({ object: 'Figure high', name: 'Ball' })).rejects.toThrow('Ball is another object, and no light version of Figure high')
     await expect(lab.flow({ object: 'Figure high', drop: [1] })).rejects.toThrow('There is no line 1: it has no lines yet.')
     await expect(lab.flow({ object: 'Figure high', lines: [{ ring: [0, 1, 0.15], round: [0, 1, 0.15] }] })).rejects.toThrow('line 1 says ring and round')
+    await expect(lab.flow({ object: 'Figure high', lines: [{ ring: [0, 4, 0] }] })).rejects.toThrow(/line 1: the place \[0,6,0\] is [\d.]+ m off the surface/)
     await expect(lab.flow({ object: 'Figure high', lines: [{ round: [0, 1, 0.15], radius: 3 }] })).rejects.toThrow('Nothing was changed.')
     expect(lab.text('models/it/scene.json')).toBe(before)
   })

@@ -33,7 +33,7 @@ export const flow = {
   group: 'remesh',
   heavy: true,
   fields: {
-    over: { kind: 'object', of: null, about: 'takes its form of this object, or of a group of them, instead of itself: so the sculpt stays, and the light body is an object of its own with { "shape": "mesh" }' },
+    over: { kind: 'object', of: null, own: true, about: 'takes its form of this object, or of a group of them, instead of itself, as that is by itself, wherever the two stand: so the sculpt stays, and the light body is an object of its own with { "shape": "mesh" }, best with the position, rotation and scale of the sculpt' },
     faces: { kind: 'count', of: null, min: 8, max: LARGEST / 4, about: `about how many faces it has, each of them two triangles; ${FEW} when neither this nor edge is said` },
     edge: { kind: 'length', of: null, some: true, about: 'or how long its edges are where the form is plain' },
     mirror: { kind: 'names', from: ['x', 'y', 'z'], of: null, about: 'makes the side where x (or y, z) is above 0, and has the other be that one in a mirror, to the last bit; there is a line in the middle then. Lines need to be said on one side only' },
@@ -44,7 +44,7 @@ export const flow = {
     lines: { kind: 'list', of: null, most: 200, about: 'lines on its surface that its edges run along, each one of path, ring, round, sharp', item: LINE, check: checked },
   },
   make: (of, { over, faces, edge, mirror, dense, lines }, { others = {} } = {}) => {
-    const from = over ? denseIn(others[over], over) : denseOf(of)
+    const from = over ? denseIn(others[`${over} by itself`], over) : denseOf(of)
     return flowed(from, { faces: faces ?? (edge ? null : FEW), edge, mirror: mirror ?? [], dense: dense ?? [], lines: lines ?? [] })
   },
 } // prettier-ignore

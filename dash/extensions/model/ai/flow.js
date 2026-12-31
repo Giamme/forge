@@ -2,9 +2,10 @@
 // whose modifiers have the change flow (geo/ops/flow.js) with the lines. Called again it changes that one: other lines, a line
 // more or less, another number of faces. The answer says what a game artist looks for: how many faces have four corners, where
 // the points are that do not have four edges, how far it lies from the sculpt, and shows the mesh on it.
-import { change, insert } from '../doc/edit.js'
-import { find, freshName, kindOf, namesOf, whatIs } from '../doc/scene.js'
-import { bodyIn, localOf } from '../geo/build.js'
+import { change } from '../doc/edit.js'
+import { formOf, seenAs, withLight } from '../doc/pair.js'
+import { find, kindOf, whatIs } from '../doc/scene.js'
+import { bodyAlone, bodyIn, localOf, packedIn } from '../geo/build.js'
 import { CHANGES } from '../geo/change.js'
 import { measured } from '../geo/flow/measure.js'
 import { denseIn } from '../geo/lay.js'
@@ -15,7 +16,6 @@ import { count, plain, point } from './words.js'
 
 const PLACED = 6 // points of a kind that are told of by their place
 const SHAPE = 640 / 560 // of one of two pictures (look.js)
-const ENDS = /[\s_-]+(high[\s_-]?poly|high|hi|sculpt|hp)$/i
 const FIELDS = ['faces', 'edge', 'mirror', 'dense', 'lines']
 
 export const flowTools = ({ desk, tell, known, nothing }) => ({
@@ -23,25 +23,26 @@ export const flowTools = ({ desk, tell, known, nothing }) => ({
     return desk.on(call, async (bench) => {
       const doc = await bench.doc(model)
       const [said] = known(doc.scene, [object])
-      const { name, over, isNew } = lightIn(doc.scene, said, wanted)
+      const { name, high, isNew } = lightIn(doc.scene, said, wanted)
       let next = null
-      const step = await bench.change(doc, `${isNew ? 'Lay a light mesh over' : 'Change the light mesh over'} ${over}`, async (was) => {
-        const { scene: begun, at } = lightIn(was, said, wanted)
+      const step = await bench.change(doc, `${isNew ? 'Lay a light mesh over' : 'Change the light mesh over'} ${high}`, async (was) => {
+        const { scene: begun } = lightIn(was, said, wanted)
         const { object: light, path } = find(begun, name)
-        const own = light.modifiers[at]
-        next = tuned(own, asked, asked.places === 'body' ? null : placeOf(bench.space({ scene: begun }), light, path))
-        if (!isNew && JSON.stringify(next) === JSON.stringify(own)) return was
-        let scene = change(begun, name, { modifiers: light.modifiers.with(at, next) })
-        // Both lie in one place, so only one of them can be seen.
-        if (isNew && !find(scene, over).object.hidden) scene = change(scene, over, { hidden: true })
+        const at = flowIn(light)
+        next = tuned(light.modifiers[at], asked, asked.places === 'body' ? null : placeOf(bench.space({ scene: begun }), light, path))
+        const there = find(was, name)?.object
+        if (there && JSON.stringify(next) === JSON.stringify(there.modifiers?.[flowIn(there)])) return was
+        const scene = change(begun, name, { modifiers: light.modifiers.with(at, next) })
         await bench.made(scene)
-        const { error } = bench.builder.of(find(scene, name).object, scene)
+        const { object: laid } = find(scene, name)
+        const { error } = bench.builder.of(laid, scene)
         if (error) throw new Error(`Nothing was changed. ${error}`)
-        return scene
+        // Both lie in one place, so only one of them can be seen.
+        return isNew ? seenAs(scene, [{ object: laid, of: laid.looksOf }], 'light') : scene
       }, { names: () => [name] }) // prettier-ignore
       if (!step) return nothing
-      const seen = overlook(bench, doc, name, over)
-      const head = [`${name} ${isNew ? `is the light mesh over ${over} now, a body of its own in the same place, and ${over} is hidden` : `lies over ${over}`}.`, ...flowSay(seen, next)]
+      const seen = overlook(bench, doc, name, high)
+      const head = [`${name} ${isNew ? `is the light mesh over ${high} now, a body of its own in the same place, and ${high} is hidden and marked as high-poly` : `lies over ${high}`}.`, ...flowSay(seen, next)]
       return tell(bench, doc, step, { head, look, shots: look ? shotsOf(seen, name, next) : null, how: { mode: 'mesh' } })
     })
   },
@@ -49,33 +50,16 @@ export const flowTools = ({ desk, tell, known, nothing }) => ({
 
 const flowIn = ({ modifiers = [] }) => modifiers.findIndex(({ kind }) => kind === 'flow')
 
-// lightIn finds the light body that a call is about, or puts one into the scene: { scene, name, over, at, isNew }: over is the
-// sculpt, and at the place of the change flow among its modifiers. What is named is the sculpt, or the light body itself.
+// lightIn finds the light body that a call is about, or puts one into the scene, as the tool light does (doc/pair.js): { scene,
+// name, high, isNew }. What is named is the sculpt, or the light body itself.
 function lightIn(scene, said, wanted) {
   const { object } = find(scene, said)
   const at = flowIn(object)
-  if (at >= 0 && object.modifiers[at].over) {
-    if (wanted && wanted !== said) throw new Error(`${said} is a light mesh itself, over ${object.modifiers[at].over}: leave out name, or name that one as object for another light mesh`)
-    return { scene, name: said, over: object.modifiers[at].over, at, isNew: false }
-  }
-  if (at >= 0) throw new Error(`${said} has the change flow among its own modifiers, so it is its own light mesh: the tool mesh changes that, by its number`)
+  if (at >= 0 && !object.modifiers[at].over) throw new Error(`${said} has the change flow among its own modifiers, so it is its own light mesh: the tool mesh changes that, by its number`)
   if (['light', 'camera', 'bone'].includes(kindOf(object))) throw new Error(`${said} is ${whatIs(object)}: flow lays a mesh over a body, or a group of them`)
-  const there = wanted && find(scene, wanted)?.object
-  if (there) {
-    const own = flowIn(there)
-    if (own < 0 || there.modifiers[own].over !== said) throw new Error(`${wanted} is there already, and no light mesh over ${said}: say another name`)
-    return { scene, name: wanted, over: said, at: own, isNew: false }
-  }
-  const lights = []
-  for (const name of namesOf(scene)) if (find(scene, name).object.modifiers?.[flowIn(find(scene, name).object)]?.over === said) lights.push(name)
-  if (!wanted && lights.length > 1) throw new Error(`${said} has ${lights.length} light meshes, ${lights.join(', ')}: name one of them as object, or another name for a new one`)
-  if (!wanted && lights.length) return lightIn(scene, lights[0])
-  const plainly = said.replace(ENDS, '').trim()
-  const name = wanted ?? (plainly !== said && plainly && !find(scene, plainly) ? plainly : freshName(namesOf(scene), `${plainly || said} light`))
-  // It stands as the sculpt does, so that its axes, which mirror goes by, are those of the sculpt.
-  const { position, rotation, scale, material } = object
-  const light = { name, shape: 'mesh', modifiers: [{ kind: 'flow', over: said }], ...Object.fromEntries(Object.entries({ position, rotation, scale, material }).filter(([, value]) => value !== undefined)) }
-  return { scene: insert(scene, [light], { after: said }), name, over: said, at: 0, isNew: true }
+  const high = object.high ? null : formOf(object)
+  if (high && wanted && wanted !== said) throw new Error(`${said} is a light body itself, over ${high}: leave out name, or name that one as object for another light body`)
+  return { ...withLight(scene, high ?? said, { name: high ? said : wanted, flow: {} }), high: high ?? said }
 }
 
 // placeOf is how a light body lies in the scene, whether it is made or not.
@@ -102,13 +86,12 @@ function tuned(own, { add = [], drop = [], ...asked }, frame) {
   return kept.length ? { ...rest, lines: kept } : rest
 }
 
-// overlook looks a light body over: { frame, body, told, found }.
+// overlook looks a light body over: { frame, body, told, found, dense, over }.
 function overlook(bench, doc, name, over) {
-  const space = bench.space(doc)
-  const frame = frameOf(space, name)
+  const frame = frameOf(bench.space(doc), name)
   const body = bodyIn(frame.made)
-  const parts = space.parts(over).filter(({ made }) => made?.mesh.index.length).map(({ made, matrix }) => ({ key: made.key, mesh: made.mesh, matrix: product(frame.back, matrix) }))
-  const dense = denseIn(parts, over)
+  const { scene } = doc
+  const dense = denseIn(bodyAlone(scene, bench.builder, find(scene, over).object).filter(({ made }) => made?.mesh.index.length).map(packedIn), over)
   return { frame, body, told: body.told?.find(({ kind }) => kind === 'flow') ?? {}, found: measured(body, dense), dense: dense.index.length / 3, over }
 }
 

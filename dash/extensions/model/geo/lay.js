@@ -1,86 +1,61 @@
 // lay.js: what lies on the surface of another body: where a place goes there, and the faces that somebody lays on it by hand: a
 // quad, a strip along a line, a band round a limb or an eye, a patch between four lines. The change `lay` (ops/lay.js) puts
 // them into a mesh. Each of it is asked by itself as well while a hand moves, so nothing here looks at all of a dense body
-// but denseIn and groundOf, which keep what they found.
-import { areaVector, pointOf } from './body.js'
+// but denseIn and groundOf, which keep what they found. All places are those of the body itself, which a light mesh has in
+// common with its sculpt, wherever the two stand in the scene.
+import { areaVector, pointOf, together, unpack } from './body.js'
 import { Curves, settle } from './flow/settle.js'
 import { Ground, longOf, spread } from './flow/lines.js'
 import { Triangles } from './flow/triangles.js'
-import { denseFrom } from './flow.js'
-import { add, cross, determinant, distance, dot, mix, moved, mul, sub, unit } from './vec.js'
+import { denseFrom, denseOf } from './flow.js'
+import { SAME, add, cross, determinant, distance, dot, mix, moved, mul, sub, unit } from './vec.js'
 
 const WALKS = 4 // steps in which a strip goes out from its middle to its side
 const PART = 0.25 // of the edge of a face: how near a corner goes to a point that is there when nobody says it
 
 // ---- the surface -----------------------------------------------------------------------------------------------
 
-const known = new WeakMap() // the first mesh of an object -> { key, dense }
+const known = new Map() // the bodies of an object, by their keys -> { dense }: the last few
+const KEPT = 3
 
-// denseIn puts the bodies of an object together, in the place of the one that is made of them: a dense body as denseOf (flow.js)
-// gives it. parts are [{ mesh, matrix }], as context.others has them.
-export function denseIn(parts, name) {
-  if (!parts?.some(({ mesh }) => mesh.index.length)) throw new Error(`over: ${name} has no body`)
-  const key = parts.map(({ key: own = '', matrix }) => `${own} ${matrix.join()}`).join()
-  const before = known.get(parts[0].mesh)
-  if (before?.key === key) return before.dense
-  let [corners, count, far] = [0, 0, 0]
-  for (const { mesh } of parts) {
-    corners += mesh.positions.length / 3
-    count += mesh.index.length
-    for (const n of mesh.positions) far = Math.max(far, Math.abs(n))
-  }
-  const points = new Float64Array(corners * 3)
-  const colours = parts.some(({ mesh }) => mesh.colours) ? new Float32Array(corners * 3).fill(1) : null
-  const index = new Uint32Array(count)
-  const looks = parts.some(({ mesh }) => mesh.runs?.some((run) => run.material)) ? [] : null
-  let [many, end] = [0, 0]
-  for (const { mesh, matrix } of parts) {
-    const first = many
-    const own = togetherAt(mesh.positions, Math.max(far, 1e-6) * 2e-7)
-    for (let i = 0; i < own.first.length; i++, many++) {
-      const at = own.first[i] * 3
-      points.set(moved(matrix, [mesh.positions[at], mesh.positions[at + 1], mesh.positions[at + 2]]), many * 3)
-      if (mesh.colours) for (let k = 0; k < 3; k++) colours[many * 3 + k] = mesh.colours[at + k]
-    }
-    // One in a mirror has its faces the other way round.
-    const flip = determinant(matrix) < 0
-    for (const run of mesh.runs?.length ? mesh.runs : [{ start: 0, count: mesh.index.length }]) {
-      for (let i = run.start; i < run.start + run.count; i += 3) {
-        const [a, b, c] = [own.to[mesh.index[i]], own.to[mesh.index[i + (flip ? 2 : 1)]], own.to[mesh.index[i + (flip ? 1 : 2)]]]
-        if (a === b || b === c || a === c) continue
-        index[end++] = first + a
-        index[end++] = first + b
-        index[end++] = first + c
-        looks?.push(run.material ?? null)
-      }
-    }
-  }
-  const dense = denseFrom({ points: points.slice(0, many * 3), index: index.slice(0, end), of: { crease: parts[0].mesh.crease, ...(looks ? { looks } : {}), ...(colours ? { colours: colours.subarray(0, many * 3) } : {}) } })
-  known.set(parts[0].mesh, { key, dense })
+// denseIn puts the bodies of an object together, as it is by itself: a dense body as denseOf (flow.js) gives it. parts are
+// [{ key, packed, matrix }], as context.others has those of a field that says `own` (build.js). A light mesh and its sculpt
+// have their own places in common, so whoever moves one of them away in the scene moves it, and nothing is made anew.
+export function denseIn(parts, name = 'it') {
+  if (!parts?.some(({ packed }) => packed.starts.length > 1)) throw new Error(`${name} has no body whose surface could be taken`)
+  const key = parts.map((one) => `${one.key} ${one.matrix.join()}`).join()
+  const before = one(parts.map(({ packed }) => packed), known.get(key))
+  if (before) return before
+  const dense = parts.length === 1 && isSame(parts[0].matrix) && isPlain(parts[0].packed) ? plainly(parts[0].packed) : denseOf(together(parts.map(standing)))
+  known.delete(key)
+  known.set(key, { dense, packed: parts.map(({ packed }) => packed) })
+  for (const old of known.keys()) if (known.size > KEPT) known.delete(old)
   return dense
 }
 
-// togetherAt finds the corners that lie in one place, as those of a mesh do at its seams: { to, first }. to[i] is the number of the
-// point that the i-th is, and first[n] the first corner that is the n-th.
-function togetherAt(p, step) {
-  const count = p.length / 3
-  const to = new Uint32Array(count)
-  const first = []
-  const size = 2 ** Math.ceil(Math.log2(Math.max(count, 1) * 2))
-  const table = new Int32Array(size).fill(-1)
-  const at = (i, k) => Math.round(p[i * 3 + k] / step)
-  for (let i = 0; i < count; i++) {
-    const [x, y, z] = [at(i, 0), at(i, 1), at(i, 2)]
-    let slot = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) >>> 0
-    for (slot = Math.imul(slot ^ (slot >>> 15), 0x2c1b3c6d) >>> 0; ; slot++) {
-      const n = table[slot & (size - 1)]
-      if (n >= 0 && (at(first[n], 0) !== x || at(first[n], 1) !== y || at(first[n], 2) !== z)) continue
-      if (n < 0) table[slot & (size - 1)] = first.push(i) - 1
-      to[i] = table[slot & (size - 1)]
-      break
-    }
-  }
-  return { to, first }
+// one is what is kept of some bodies, when they have as many points and corners as those: a key alone may be used twice.
+const one = (now, kept) => (kept && now.every(({ points, corners }, i) => points.length === kept.packed[i].points.length && corners.length === kept.packed[i].corners.length) ? kept.dense : null)
+const isSame = (matrix) => SAME.every((n, i) => Math.abs(n - matrix[i]) < 1e-12)
+
+// isPlain says that a body is of triangles only, none of which comes to one point twice: then its numbers are taken as they are.
+function isPlain({ starts, corners }) {
+  if (corners.length !== (starts.length - 1) * 3) return false
+  for (let i = 0; i < corners.length; i += 3) if (corners[i] === corners[i + 1] || corners[i + 1] === corners[i + 2] || corners[i] === corners[i + 2]) return false
+  return true
+}
+
+function plainly({ points, starts: _, corners, uvs: __, ...of }) {
+  return denseFrom({ points: Float64Array.from(points), index: Uint32Array.from(corners), of })
+}
+
+// standing is one body in the place of the object that it is a part of.
+function standing({ packed, matrix }) {
+  const of = { ...unpack(packed), uvs: null }
+  if (isSame(matrix)) return of
+  const points = new Array(of.points.length)
+  for (let i = 0; i < points.length; i += 3) moved(matrix, [of.points[i], of.points[i + 1], of.points[i + 2]]).forEach((n, k) => (points[i + k] = n))
+  // One in a mirror has its faces the other way round.
+  return { ...of, points, ...(determinant(matrix) < 0 ? { faces: of.faces.map((face) => face.toReversed()) } : {}) }
 }
 
 const grounds = new WeakMap()
@@ -104,6 +79,7 @@ export function onto(ground, p, look = null) {
 // { strip: places, closed, width, count }, { ring: place, way or radius, width, count } or { patch: four paths, along, across }.
 // there are the places of points that a patch may go along, and near how near to its sides they lie.
 export function pieceOn(ground, piece, { there = [], near = null } = {}) {
+  for (const p of saidIn(piece)) ground.meant(p)
   const made = piece.quad ? quadOn(ground, piece) : piece.strip ? bandOn(ground, ground.path(piece.strip, { closed: piece.closed, step: piece.width / 4 }), piece) : piece.ring ? ringOn(ground, piece) : patchOn(ground, piece, { there, near })
   for (const face of made.faces) {
     const middle = middleOf(face.map((i) => made.points[i]))
@@ -112,6 +88,7 @@ export function pieceOn(ground, piece, { there = [], near = null } = {}) {
   return made
 }
 
+const saidIn = ({ quad, strip, ring, patch }) => quad ?? strip ?? patch?.flat() ?? [ring]
 const middleOf = (list) => list.reduce(add, [0, 0, 0]).map((n) => n / list.length)
 export const placeSay = (p) => JSON.stringify(p.map((n) => Number(n.toPrecision(3))))
 

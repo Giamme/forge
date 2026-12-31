@@ -16,14 +16,22 @@ function withPoints(of, ids, to) {
   for (const i of ids) [points[i * 3], points[i * 3 + 1], points[i * 3 + 2]] = to(i)
   return { ...of, points }
 }
-const ON = { kind: 'object', of: null, about: 'has what it moves stay on the surface of this object: a light mesh on its sculpt' }
+const ON = { kind: 'object', of: null, own: true, about: 'has what it moves stay on the surface of this object, as that is by itself: a light mesh on its sculpt, wherever the two stand' }
 
 // surfaceIn is a function that lays a point on the surface of the object `on`, or null where none is said. A point whose place
 // would be on the other side of a thin wall stays where it was.
-function surfaceIn(of, on, { others = {} } = {}) {
+function surfaceIn(of, ids, on, { others = {} } = {}) {
   if (!on) return null
   const net = netOf(of)
-  const ground = groundOf(denseIn(others[on], on))
+  const ground = groundOf(denseIn(others[`${on} by itself`], on))
+  const isThere = (p) => {
+    try {
+      return void ground.meant(p)
+    } catch (error) {
+      throw new Error(`what it moves does not lie on ${on}, as the two are by themselves. Give this one the position, rotation and scale of ${on}, as a light mesh has them of its sculpt: ${error.message}`, { cause: error })
+    }
+  }
+  for (const i of ids) isThere(pointOf(of.points, i))
   return (i, to, was) => onto(ground, to, unit(looksAt(net, i).reduce(add, [0, 0, 0]), [0, 0, 0])) ?? was
 }
 
@@ -59,12 +67,12 @@ export const move = {
   },
   make: (of, { select, by, turn, size, out, about, each, on }, context) => {
     if (on && out) fail('on has the points stay on a surface, and out takes them off it: say one of them')
-    const lie = surfaceIn(of, on, context)
-    if (!lie && isNear(by, 0) && isNear(turn, 0) && isNear(size, 1) && !out) fail('say by, turn, size or out: as it is nothing moves')
+    if (!on && isNear(by, 0) && isNear(turn, 0) && isNear(size, 1) && !out) fail('say by, turn, size or out: as it is nothing moves')
     if (each && about) fail('each has every patch turn about its own middle: leave out about')
     const net = netOf(of)
     const own = somePoints(of, select)
     const ids = meant(own)
+    const lie = surfaceIn(of, ids, on, context)
     const spun = isNear(turn, 0) ? null : turnOf(turn)
     const middle = (list) => {
       const full = list.filter((i) => own[i] > 0.999)
@@ -236,10 +244,10 @@ export const relax = {
     on: ON,
   },
   make: (of, { select, times: often, part, keep, on }, context) => {
-    const lie = surfaceIn(of, on, context)
     const net = netOf(of)
     const own = somePoints(of, select)
     const ids = meant(own)
+    const lie = surfaceIn(of, ids, on, context)
     const points = Array.from(of.points)
     // A point on an open rim goes along the rim.
     const beside = ids.map((i) => {
@@ -273,11 +281,11 @@ export const slide = {
     on: ON,
   },
   make: (of, { select, to, part, on }, context) => {
-    const lie = surfaceIn(of, on, context)
     const net = netOf(of)
     const own = somePoints(of, select)
     const way = wayOf(to)
     const ids = meant(own)
+    const lie = surfaceIn(of, ids, on, context)
     const goes = new Map()
     for (const i of ids) {
       const p = pointOf(of.points, i)

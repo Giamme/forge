@@ -212,13 +212,13 @@ describe('a light mesh', () => {
     expect(() => done(bodies.ball, 'flow', { lines: [{ round: [0, 0, 0.5], radius: 2 }] })).toThrow('line 1: no ring of 2 m lies about')
   })
 
-  it('is made over another object, in the place of the body that has it', async () => {
+  it('is made over another object, as that is by itself, wherever the two stand', async () => {
     const scene = sceneOf([{ name: 'High', shape: 'sphere', radius: 0.5, position: [2, 1, 0], modifiers: [{ kind: 'remesh', edge: 0.03 }] }, { name: 'Low', shape: 'mesh', position: [2, 0, 0], modifiers: [{ kind: 'flow', over: 'High', faces: 600 }] }])
     const builder = await built(scene)
     const made = builder.of(scene.objects[1], scene)
     expect(made.error).toBeUndefined()
     const of = bodyIn(made)
     sound(of)
-    for (let i = 0; i < of.points.length; i += 3) expect(Math.hypot(of.points[i], of.points[i + 1] - 1, of.points[i + 2])).toBeCloseTo(0.5, 2)
+    for (let i = 0; i < of.points.length; i += 3) expect(Math.hypot(...of.points.slice(i, i + 3))).toBeCloseTo(0.5, 2)
   })
 })

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { filled } from '../../../extensions/model/doc/fields.js'
 import { readChanges } from '../../../extensions/model/doc/scene.js'
-import { body, finish, pointOf } from '../../../extensions/model/geo/body.js'
+import { body, pack, pointOf } from '../../../extensions/model/geo/body.js'
 import { CHANGES, changed } from '../../../extensions/model/geo/change.js'
 import { denseIn, groundOf, onto, pieceOn } from '../../../extensions/model/geo/lay.js'
 import { netOf } from '../../../extensions/model/geo/net.js'
@@ -12,7 +12,9 @@ import { SAME, distance, dot, length, matrixOf, turnOf } from '../../../extensio
 import { healthOf } from './model-health.js'
 
 const make = (kind, fields = {}) => shaped(kind, filled(SHAPES[kind].fields, fields))
-const parts = (of, matrix = SAME) => [{ mesh: finish(of), matrix, material: null }]
+// parts is a body as a change gets it that names an object by itself.
+let count = 0
+const parts = (of, matrix = SAME) => [{ key: `body ${count++}`, packed: pack(of), matrix }]
 const ball = parts(make('sphere', { radius: 0.5, detail: 'high' }))
 const shell = parts(changed(make('box', { size: [1, 1, 1] }), said([{ kind: 'solidify', by: 0.02 }])))
 const pipe = parts(make('cylinder', { radius: 0.2, height: 1, sides: 64, bevel: 0.05 }))
@@ -20,7 +22,7 @@ const pipe = parts(make('cylinder', { radius: 0.2, height: 1, sides: 64, bevel: 
 function said(list) {
   return readChanges(list, true).map(({ kind, ...fields }) => ({ kind, ...filled(CHANGES[kind].fields, fields) }))
 }
-const doing = (of, over, ...list) => changed(of, said(list), { others: { Sculpt: over } })
+const doing = (of, over, ...list) => changed(of, said(list), { others: { 'Sculpt by itself': over } })
 const laying = (over, faces, more = {}) => doing(body(), over, { kind: 'lay', over: 'Sculpt', faces, ...more })
 const farIn = (of, over) => Math.max(...Array.from({ length: of.points.length / 3 }, (_, i) => groundOf(denseIn(over)).near(pointOf(of.points, i)).far))
 // sheet looks a mesh over: no edge with more than two faces, all of them looking out of the middle, and how many points lie on
@@ -70,6 +72,7 @@ describe('faces laid by hand', () => {
     const quad = [[-0.1, -0.1, 0.5], [0.1, -0.1, 0.5], [0.1, 0.1, 0.5], [-0.1, 0.1, 0.5]] // prettier-ignore
     expect(() => laying(ball, [{ quad }, { quad }])).toThrow('piece 2, quad: the edge at')
     expect(() => laying(ball, [{ quad }, { quad: quad.map(([x, y, z]) => [x + 0.03, y + 0.03, z]) }], { weld: 0.001 })).toThrow('the pieces 1 and 2 cover the same place')
+    expect(() => laying(ball, [{ quad: quad.map(([x, y, z]) => [x, y, z + 2]) }])).toThrow('m off the surface, which is nearest at')
     expect(() => laying(ball, [{ quad: quad.slice(1) }])).toThrow('4 points or more')
     expect(() => laying(ball, [{ quad, strip: quad, width: 0.1 }])).toThrow('piece 1 says quad and strip of quad, strip, ring, patch')
     expect(() => laying(ball, [{ strip: quad }])).toThrow('piece 1 says strip, and no width')
@@ -77,7 +80,7 @@ describe('faces laid by hand', () => {
     expect(() => laying(ball, [{ strip: [[-0.2, 0, 0.45], [0, 0.02, 0.5], [-0.2, 0.04, 0.45]], width: 0.3, count: 12 }])).toThrow('the line of piece 1 turns more tightly there than it is wide') // prettier-ignore
   })
 
-  it('takes the object as it stands, also turned, sized and in a mirror', () => {
+  it('takes a part of a group as it lies in that, also turned, sized and in a mirror', () => {
     for (const size of [[0.5, 0.5, 0.5], [-1, 1, 1]]) {
       const there = parts(make('sphere', { radius: 0.5, detail: 'high' }), matrixOf([3, 1, 0], turnOf([20, 40, 10]), size))
       const r = 0.5 * Math.abs(size[0])
@@ -111,11 +114,15 @@ describe('points that stay on another body', () => {
     ]) {
       const [on, free] = [doing(band, pipe, { ...change, on: 'Sculpt' }), doing(band, pipe, change)]
       expect(off(on, pipe).far).toBeLessThan(1e-6)
-      // The band is even already: relax leaves it where it is, and draws it together without the surface. A larger one stands off then.
-      expect(on.points.some((n, i) => Math.abs(n - band.points[i]) > 1e-3)).toBe(change.kind !== 'relax')
+      const far = Math.max(...on.points.map((n, i) => Math.abs(n - band.points[i])))
+      // The band is all but even: relax hardly moves it, and draws it together without the surface. A larger one stands off then.
+      if (change.kind === 'relax') expect(far).toBeLessThan(0.01)
+      else expect(far).toBeGreaterThan(0.02)
       if (change.kind === 'relax' || change.size) expect(off(free, pipe).far).toBeGreaterThan(0.005)
     }
     expect(() => doing(band, pipe, { kind: 'move', select: some, out: 0.1, on: 'Sculpt' })).toThrow('say one of them')
+    const aside = { ...band, points: band.points.map((n, i) => (i % 3 ? n : n + 3)) }
+    expect(() => doing(aside, pipe, { kind: 'relax', select: { all: true }, on: 'Sculpt' })).toThrow('what it moves does not lie on Sculpt, as the two are by themselves')
   })
 
   it('stays on the side of a thin wall that it is on', () => {

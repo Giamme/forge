@@ -255,6 +255,7 @@ function drawnBy(ground, lines, axes, edge) {
   }
   lines.forEach((one, n) => {
     try {
+      for (const p of one.path ?? [one.ring ?? one.round].filter(Boolean)) ground.meant(here(p))
       if (one.path) for (const line of parted(one, axes)) put(n, ground.path(line.points, { closed: line.closed, step: edge / 5 }))
       else if (one.ring) put(n, ground.ring(here(one.ring), one.way ?? null))
       else if (one.round) for (let k = 1; k <= (one.rings ?? 2); k++) put(n, ground.round(here(one.round), (one.radius * k) / (one.rings ?? 2)), { at: here(one.round), radius: one.radius })

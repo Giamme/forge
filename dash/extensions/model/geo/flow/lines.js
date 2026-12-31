@@ -8,6 +8,7 @@ import { back, faceOf, next } from './triangles.js'
 const NEAR = 0.12 // of an edge: a line that comes so near to a point goes through it
 const TURNS = 18 // planes that are tried for a ring of which nobody says which way it looks
 const STEPS = 200_000
+const AWAY = 0.25 // of the size of a body: a place that is further off its surface is not meant
 
 // Ground is a dense surface that lines are drawn on: on are its triangles, and tree finds the place of it that is nearest.
 export class Ground {
@@ -21,6 +22,15 @@ export class Ground {
   // isRound says whether a line goes all the way round: also one that a mirror closes, from the middle to the middle.
   isRound({ points, closed }) {
     return closed || (points.length > 1 && [points[0], points.at(-1)].every((p) => this.axes.some((k) => p[k] === 0)))
+  }
+
+  // meant sees to it that a place which somebody says is one of this surface: one far from it is that of something else.
+  meant(p) {
+    const { boxes } = this.tree
+    this.wide ??= Math.hypot(boxes[9] - boxes[6], boxes[10] - boxes[7], boxes[11] - boxes[8])
+    this.tree.nearest(p[0], p[1], p[2])
+    const { far, at } = this.tree
+    if (far > this.wide * AWAY) throw new Error(`the place ${JSON.stringify(p.map((n) => Number(n.toPrecision(3))))} is ${Number(far.toPrecision(3))} m off the surface, which is nearest at ${JSON.stringify(Array.from(at, (n) => Number(n.toPrecision(3))))}: say places on it, or close to it`)
   }
 
   // near is the place of the surface nearest to another: { at, face, looks }.
