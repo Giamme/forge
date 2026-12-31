@@ -510,19 +510,32 @@ export function weld(mesh, crease = CREASE) {
   for (const [name, ranges] of Object.entries(mesh.tags ?? {})) for (const [first, count] of ranges) for (let t = first; t < first + count; t++) names.set(t, [...(names.get(t) ?? []), name])
   const tags = names && []
   const faces = []
-  const uvs = []
+  // One that was frozen without places on a picture has none: a list for each of a million faces would take more room than those.
+  const uvs = mesh.quads && mesh.uvs?.every((n) => n === 0) ? null : []
+  const uvAt = (i, k) => mesh.uvs?.[i * 2 + k] ?? 0
   const looks = mesh.runs?.some((run) => run.material) ? [] : null
   let run = 0
+  // A body that was frozen says which two of its triangles are one face of four corners: { from which on, how many }.
+  const pairs = new Uint8Array(mesh.quads ? mesh.index.length / 3 : 0)
+  for (const [first, count] of mesh.quads ?? []) for (let t = first; t + 1 < first + count; t += 2) pairs[t] = 1
+  const isOne = (...corners) => new Set(corners.map((i) => to[i])).size === corners.length
   for (let i = 0; i < mesh.index.length; i += 3) {
     const [a, b, c] = [mesh.index[i], mesh.index[i + 1], mesh.index[i + 2]]
+    const isPair = pairs[i / 3] === 1 && mesh.index[i + 3] === a && mesh.index[i + 4] === c && isOne(a, b, c, mesh.index[i + 5])
+    const d = isPair ? mesh.index[i + 5] : -1
     if (to[a] === to[b] || to[b] === to[c] || to[a] === to[c]) continue
-    faces.push([to[a], to[b], to[c]])
+    faces.push(isPair ? [to[a], to[b], to[c], to[d]] : [to[a], to[b], to[c]])
     tags?.push(names.get(i / 3) ?? null)
-    if (mesh.uvs) uvs.push([mesh.uvs[a * 2] ?? 0, mesh.uvs[a * 2 + 1] ?? 0, mesh.uvs[b * 2] ?? 0, mesh.uvs[b * 2 + 1] ?? 0, mesh.uvs[c * 2] ?? 0, mesh.uvs[c * 2 + 1] ?? 0])
-    else uvs.push([0, 0, 0, 0, 0, 0])
-    if (!looks) continue
-    while (run < mesh.runs.length - 1 && i >= mesh.runs[run].start + mesh.runs[run].count) run++
-    looks.push(mesh.runs[run].material ?? null)
+    if (uvs) {
+      const own = [uvAt(a, 0), uvAt(a, 1), uvAt(b, 0), uvAt(b, 1), uvAt(c, 0), uvAt(c, 1)]
+      if (isPair) own.push(uvAt(d, 0), uvAt(d, 1))
+      uvs.push(own)
+    }
+    if (looks) {
+      while (run < mesh.runs.length - 1 && i >= mesh.runs[run].start + mesh.runs[run].count) run++
+      looks.push(mesh.runs[run].material ?? null)
+    }
+    if (isPair) i += 3
   }
   return { ...body(points, faces, uvs, mesh.crease ?? crease), ...(looks ? { looks } : {}), ...(colours ? { colours } : {}), ...(marks ? { marks } : {}), ...(tags ? { tags } : {}) }
 }

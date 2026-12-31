@@ -13,7 +13,7 @@ import { whole } from './whole.js'
 
 export const KINDS = ['glb', 'gltf', 'obj']
 
-const MOST = 3_000_000 // corners one file may have
+const MOST = 8_000_000 // corners one file may have: a body of a million faces has as many as four million
 const ROOM = 192 * 1024 * 1024 // bytes that files take which were read
 
 // Shelf keeps files that were read, as many as there is room for. bytesOf(path) gives a file's bytes, or throws what is
@@ -334,7 +334,7 @@ export function meshOf(file, part = null, alone = false, flesh = null) {
     }
     base += position.count
   }
-  const { marks, tags, crease } = heldIn(found, count)
+  const { marks, tags, quads, crease } = heldIn(found, count)
   const index = new Uint32Array([...byLook.values()].flat().reduce((sum, list) => sum + list.length, 0))
   if (lost && !index.length) throw new Error('its corners are no numbers: there is nothing to draw')
   const runs = []
@@ -347,13 +347,13 @@ export function meshOf(file, part = null, alone = false, flesh = null) {
     }
     runs.push({ start: from, count: start - from, material })
   }
-  return { positions, normals, uvs, index, runs, looks, ...(colours ? { colours } : {}), ...(marks ? { marks } : {}), ...(tags && !lost ? { tags } : {}), ...(crease === undefined ? {} : { crease }), ...(flesh ? { flesh: fleshOf(found, count, flesh) } : {}), open: Object.values(looks).some((look) => look.both), parts: file.parts.map((one) => one.name), ...(lost ? { note: `${lost.toLocaleString('en')} of its triangles ${lost === 1 ? 'is' : 'are'} left out: they have corners that are no numbers` } : {}) }
+  return { positions, normals, uvs, index, runs, looks, ...(colours ? { colours } : {}), ...(marks ? { marks } : {}), ...(tags && !lost ? { tags } : {}), ...(quads && !lost ? { quads } : {}), ...(crease === undefined ? {} : { crease }), ...(flesh ? { flesh: fleshOf(found, count, flesh) } : {}), open: Object.values(looks).some((look) => look.both), parts: file.parts.map((one) => one.name), ...(lost ? { note: `${lost.toLocaleString('en')} of its triangles ${lost === 1 ? 'is' : 'are'} left out: they have corners that are no numbers` } : {}) }
 }
 
-// heldIn is what a body that was frozen (out/glb.js) says of its points and faces: { marks, tags, crease }, where all that was
+// heldIn is what a body that was frozen (out/glb.js) says of its points and faces: { marks, tags, quads, crease }, where all that was
 // found is that one.
 function heldIn(found, count) {
-  const { marks, tags, crease, triangles } = found[0].held
+  const { marks, tags, quads, crease, triangles } = found[0].held
   if (!Array.isArray(marks) || !triangles || found.some(({ held }) => held.triangles !== triangles)) return {}
   if (found.reduce((sum, { geometry }) => sum + (geometry.index?.count ?? geometry.attributes.position.count) / 3, 0) !== triangles) return {}
   const own = {}
@@ -366,7 +366,7 @@ function heldIn(found, count) {
       base += attributes.position.count
     }
   })
-  return { ...(marks.length ? { marks: own } : {}), ...(tags && Object.keys(tags).length ? { tags } : {}), ...(typeof crease === 'number' ? { crease } : {}) }
+  return { ...(marks.length ? { marks: own } : {}), ...(tags && Object.keys(tags).length ? { tags } : {}), ...(Array.isArray(quads) && quads.length ? { quads } : {}), ...(typeof crease === 'number' ? { crease } : {}) }
 }
 
 // paintOf is what bodies of a file are made of, as a material of a scene: { name, look, pictures }, pictures being those that
