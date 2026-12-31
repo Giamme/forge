@@ -416,8 +416,8 @@ What works on its faces, edges and points:
 **extrude**: pulls faces out of the body, or pushes them into it, with walls behind them: a limb, a horn, a chimney, a recess. Its end is "new", its walls are "around". Open edges are pulled into new faces
 
 - `select` (a choice: see guide mesh; needed): which faces; or which open edges, such as { "rim": true }
-- `what` (faces | edges): which of the two is chosen; when left out edges where the choice has a word that is about them, as rim, loop or outline, and else faces
 - `by` (metres, below 0 the other way): how far, in metres: above 0 outwards, below 0 into the body
+- `what` (faces | edges): which of the two is chosen; when left out edges where the choice has a word that is about them, as rim, loop or outline, and else faces
 - `along` (up, down, left, right, front, back, or [x, y, z]): which way; when left out each part goes where its faces look, and an edge where its surface goes on
 - `each` (true or false; when left out false): pulls every face by itself, in place of all that hang together as one
 - `swell` (true or false; when left out false): has each point go along its own normal, so that a curved part or a band round a body grows evenly

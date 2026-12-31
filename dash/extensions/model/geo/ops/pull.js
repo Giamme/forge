@@ -147,8 +147,8 @@ export const extrude = {
   about: 'pulls faces out of the body, or pushes them into it, with walls behind them: a limb, a horn, a chimney, a recess. Its end is "new", its walls are "around". Open edges are pulled into new faces',
   fields: {
     select: { kind: 'select', of: null, needed: true, about: 'which faces; or which open edges, such as { "rim": true }' },
-    what: { kind: 'choice', of: null, from: ['faces', 'edges'], about: 'which of the two is chosen; when left out edges where the choice has a word that is about them, as rim, loop or outline, and else faces' },
     by: far,
+    what: { kind: 'choice', of: null, from: ['faces', 'edges'], about: 'which of the two is chosen; when left out edges where the choice has a word that is about them, as rim, loop or outline, and else faces' },
     along: { kind: 'way', of: null, about: 'which way; when left out each part goes where its faces look, and an edge where its surface goes on' },
     each: { kind: 'flag', of: false, about: 'pulls every face by itself, in place of all that hang together as one' },
     swell: { kind: 'flag', of: false, about: 'has each point go along its own normal, so that a curved part or a band round a body grows evenly' },
