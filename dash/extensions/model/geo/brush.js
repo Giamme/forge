@@ -44,6 +44,8 @@ const STEP = 0.22 // of its radius: how far a brush goes from one place where it
 const SMOOTHEST = 40 // times that a smoothing goes over its points at the most
 const ROUND = 80 // degrees: after a stroke what turns by less is smooth
 const BENDS = 0.25 // of its radius: a smoothing has gone out what is smaller than that
+const RISE = 0.15 // of its radius: how far a horn is out of the body before it is pulled
+const LEAN = 1 // how much a horn rises out of the body at least, against how far it goes aside
 const EVEN = 4 // times that what a fold leaves uneven along it is evened out
 
 // How strongly a brush works from its middle (0) to its rim (1).
@@ -632,7 +634,7 @@ class Live {
     if (!this.tips) {
       const hits = this.hits(place, r)
       if (!hits.length) return
-      this.tips = hits.map((hit) => ({ ...hit, r, way: null }))
+      this.tips = hits.map((hit) => ({ ...hit, r, way: null, root: hit.at, look: unit([0, 1, 2].map((k) => hit.corners.reduce((sum, i, n) => sum + state.normals[i * 3 + k] * hit.parts[n], 0))) }))
       this.place0 = place
       this.finer(hits, r, hits.map(({ at }) => lineOf(at, at)))
       return
@@ -641,12 +643,14 @@ class Live {
     const at = state.points
     const go = new Map()
     for (const tip of this.tips) {
-      const to = place.map((n, k) => n * tip.sign[k])
+      const to = this.outOf(tip, place.map((n, k) => n * tip.sign[k]), r)
       const by = to.map((n, k) => n - tip.at[k])
       const far = Math.hypot(...by)
       if (!(far > 1e-9)) continue
+      // It begins where the path has come out of the body: a place within it, or on it, has no way out of it yet.
+      if (!tip.way && far < r && by[0] * tip.look[0] + by[1] * tip.look[1] + by[2] * tip.look[2] < r * RISE) continue
       const way = by.map((n) => n / far)
-      const turn = tip.way ? turnBetween(tip.way, way) : [0, 0, 0, 1]
+      const turn = turnBetween(tip.way ?? tip.look, way)
       const hit = state.nearest(tip.at)
       const near = hit.corners.reduce((best, i) => (farFrom(at, i, tip.at) < farFrom(at, best, tip.at) ? i : best))
       const line = lineOf(tip.at, tip.at)
@@ -685,6 +689,16 @@ class Live {
       return fine + Math.max(0, over - r * 2) * 0.6
     }
     this.refit(moved, want, (i) => lines.some((line) => line(state.points[i * 3], state.points[i * 3 + 1], state.points[i * 3 + 2]) < r), fine)
+  }
+
+  // outOf is a place of a horn's path as the horn goes to it: one that lies flat beside where it began is raised, so that it
+  // comes out of the body before it bends over, and does not run along in it.
+  outOf({ root, look }, place, r) {
+    const off = place.map((n, k) => n - root[k])
+    const up = off[0] * look[0] + off[1] * look[1] + off[2] * look[2]
+    const aside = Math.hypot(...off.map((n, k) => n - look[k] * up))
+    const more = Math.min(aside, r * 1.2) * LEAN - up
+    return more > 0 ? place.map((n, k) => n + look[k] * more) : place
   }
 
   // alike has points that mirror one another do so to the last bit.

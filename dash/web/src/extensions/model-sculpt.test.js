@@ -18,6 +18,7 @@ import { Tree } from '../../../extensions/model/geo/tree.js'
 import { SAME, boxOf, matrixOf } from '../../../extensions/model/geo/vec.js'
 import { starterOf } from '../../../extensions/model/starter/list.js'
 import { partsOf } from '../../../extensions/model/geo/draft.js'
+import { crossingOf } from '../../../extensions/model/geo/faults.js'
 import { healthOf } from './model-health.js'
 import { built, one, project, sceneOf, serve, worker } from './model-kit.js'
 
@@ -187,6 +188,21 @@ describe('brushes', () => {
     const out = done(of, 'sculpt', { strokes: [{ brush: 'pattern', at: [0, 0.5, 0], radius: 0.2 }] }, { form: true })
     expect(out.faces).toEqual(of.faces)
     expect(() => done(of, 'sculpt', { strokes: [{ brush: 'draw', at: [0, 0.5, 0], radius: 0.2, detail: 0.01 }] }, { form: true })).toThrow('a form only moves')
+  })
+})
+
+describe('a horn', () => {
+  it('does not run through itself at its root, however its path begins', () => {
+    for (const lean of [0, 40, 65, 90]) for (const [start, radius] of [[0, [0.08, 0.06, 0.02]], [-0.02, [0.08, 0.06, 0.02]], [0.02, [0.08, 0.05, 0.02]]]) {
+      const way = (angle, far) => [0, -Math.sin((angle * Math.PI) / 180) * far, Math.cos((angle * Math.PI) / 180) * far]
+      const from = [0, 0, 0.5 + start]
+      const middle = way(lean, 0.15).map((n, k) => n + (k === 2 ? 0.5 : 0))
+      const end = way(lean + 50, 0.2).map((n, k) => n + middle[k])
+      const of = stroked(ball(), { brush: 'snake', path: [from, middle, end], radius })
+      sound(of)
+      expect(crossingOf({ mesh: meshOf(of), key: `${lean} ${start}` })?.count ?? 0, `${lean} degrees, from ${start}`).toBeLessThan(3)
+      expect(boxOf(of.points).max[2]).toBeGreaterThan(0.52)
+    }
   })
 })
 

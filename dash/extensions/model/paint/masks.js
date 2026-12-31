@@ -3,7 +3,7 @@
 // what of the ground (ground.js) has to be reckoned for it; make(mask, room) gives at(i, bit), a number from 0 to 1 for
 // the i-th place of a bit of the ground. PLACED are those that have a place on one body, for its paint.
 import { cells, CELL, clouds, ridges, step } from './noise.js'
-import { RAD, distance, unit } from '../geo/vec.js'
+import { RAD, distance, sub, unit } from '../geo/vec.js'
 
 const scale = (of, about) => ({ kind: 'length', of, some: true, about })
 const part = (of, about) => ({ kind: 'part', of, about })
@@ -113,10 +113,30 @@ export const PLACED = {
   },
   near: {
     label: 'Near a place',
-    about: 'in a ball about a place',
-    fields: { at: { kind: 'point', place: true, of: null, needed: true, about: 'the place' }, radius: scale(0.1, 'how far it reaches'), soft: part(0.5, 'how much of that it fades out over') },
+    about: 'in a ball about a place, or all round a line through several: a horn, a leg, a finger, on all its sides',
+    fields: {
+      at: { kind: 'point', place: true, of: null, about: 'the place' },
+      points: { kind: 'points', of: null, least: 1, about: 'or the places of the line, best within the body' },
+      radius: scale(0.1, 'how far it reaches'),
+      soft: part(0.5, 'how much of that it fades out over'),
+      mirror: { kind: 'names', from: ['x', 'y', 'z'], of: null, most: 3, about: 'x, y or z, or a list of them: the same on the other side of the body’s own middle' },
+    },
     usual: { from: 0, to: 1, ragged: 0 },
-    make: ({ at, radius, soft }) => (i, bit) => 1 - step(radius * (1 - soft), radius, Math.hypot(bit.at[i * 3] - at[0], bit.at[i * 3 + 1] - at[1], bit.at[i * 3 + 2] - at[2])),
+    make({ at, points, radius, soft, mirror }) {
+      const line = points ?? (at ? [at] : null)
+      if (!line) throw new Error('near: at, a place, or points, those of a line')
+      const parts = mirrored([line], mirror).flatMap((one) => (one.length > 1 ? one.slice(1).map((b, i) => [one[i], b]) : [[one[0], one[0]]])).map(([a, b]) => [a, sub(b, a), distance(a, b) ** 2])
+      return (i, bit) => {
+        const [x, y, z] = [bit.at[i * 3], bit.at[i * 3 + 1], bit.at[i * 3 + 2]]
+        let least = Infinity
+        for (const [a, d, long] of parts) {
+          const [u, v, w] = [x - a[0], y - a[1], z - a[2]]
+          const t = long > 0 ? Math.min(1, Math.max(0, (u * d[0] + v * d[1] + w * d[2]) / long)) : 0
+          least = Math.min(least, Math.hypot(u - d[0] * t, v - d[1] * t, w - d[2] * t))
+        }
+        return 1 - step(radius * (1 - soft), radius, least)
+      }
+    },
   },
   stroke: {
     label: 'Brush',
