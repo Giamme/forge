@@ -5,6 +5,7 @@ import { addressOf, isLocked, linkOf, nameOf, outerOf, within } from '../doc/edi
 import { gridOf } from '../doc/grid.js'
 import { nameIn } from '../doc/home.js'
 import { value } from '../doc/markup.js'
+import { isWritable, writtenAs } from '../doc/written.js'
 import { groups, SCREENS } from '../doc/sizes.js'
 import { hasThings, isForeign, paste } from './clipboard.js'
 import { allLocked, atSize, command, isHidden, linkTargets, setLink } from './commands.js'
@@ -92,10 +93,19 @@ function forElements(studio, event) {
     { title: 'Ask the Designer', icon: 'sparkles', run: run(() => bridge.chat.open({ chat: 'designer' })) },
     entry('reference'),
     one && { title: 'Copy its HTML', icon: 'code', run: run(() => studio.canvas.oncopy(outerOf(one.page, one.node))) },
+    ...asCode(studio, items),
     entry('picture'),
     null,
     entry('delete'),
   ]
+}
+
+// asCode are the ways to copy what is picked on one frame, or all of a frame, as a component of a project.
+function asCode(studio, items) {
+  const [{ view }] = items
+  const keys = items.every(({ key }) => key) ? items.map(({ key }) => key) : null
+  if (!view || items.some((item) => item.view !== view || (item.node && !isWritable(item.page, item.node)))) return []
+  return Object.entries({ react: 'React', vue: 'Vue' }).map(([as, title]) => ({ title: `Copy as ${title}`, icon: 'file-code', run: () => studio.attempt(() => studio.canvas.oncopy(writtenAs(view, keys, as).text)) }))
 }
 
 // around lists what lies under the pointer, the one in front first, each to pick.
@@ -118,7 +128,7 @@ function leads(studio, one) {
 }
 
 function forFrames(studio) {
-  const { frames, readOnly, bridge, board } = studio
+  const { frames, readOnly, bridge, board, canvas } = studio
   const entry = (id, more) => entryOf(studio, id, more)
   const run = (work) => () => studio.attempt(work)
   const one = frames.length === 1 ? frames[0] : null
@@ -144,6 +154,7 @@ function forFrames(studio) {
     { title: 'Ask the Designer', icon: 'sparkles', run: run(() => bridge.chat.open({ chat: 'designer' })) },
     entry('reference'),
     one && { title: 'Copy its HTML', icon: 'code', run: run(() => studio.canvas.oncopy(board.text(one.file))) },
+    ...(one ? asCode(studio, [{ view: canvas.viewOf(one.id) }]) : []),
     entry('picture'),
     null,
     entry('delete'),

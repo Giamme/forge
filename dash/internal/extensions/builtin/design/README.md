@@ -109,6 +109,12 @@ one as an edit by hand would; `followElements` keeps those names on their elemen
 `doc/differs.js` lists what a copy says otherwise, each with how to give it up and how to give it to the component. The pane
 of a copy is `view/filling.js`, that of a component `view/about.js`; `doc/telling.js` says a component in plain text.
 
+**A page as code.** `writtenAs(view, keys, 'react' | 'vue')` of `doc/written.js` gives a drawn page, or some of its elements, as a
+component of a project: `{name, files: [{name, text}], text}`. It reads the page into a plain tree, with the spaces that a reader
+sees; `doc/rows.js` makes lists of what is built alike there, `doc/writtencss.js` finds the rules that go along, and
+`doc/frameworks.js` is all that knows how React and Vue write. `doc/incode.js` says what a component is called in the code, by which
+import, and which prop says what of a copy (`codeOf`, `propFor`). The tests run what comes out, and it has to be the page again.
+
 `doc/ready.js` makes a component of no element of a page: an empty box, or a ready part of `view/parts.js`, whose styles become
 rules. `doc/suggest.js` finds what would make good components (`suggestions`): things of one structure whose classes say that
 they are one, on all frames, without drawing any; `makeOfAll` in `doc/making.js` makes one of such a group.

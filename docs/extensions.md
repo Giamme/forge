@@ -1410,6 +1410,13 @@ and the canvas goes there. A picture or a font of the project it names by its pa
 in a terminal can have the same tools (see [Tools for your AI](#tools-for-your-ai)), and the `forge-design-board` skill
 tells it how to work with them, or on the files when the app is closed.
 
+**Copy as React** and **Copy as Vue**, in the menu of a frame or of what is picked on one, give it as code: a component in JSX
+with a CSS module, or a Vue file. A copy of a component whose code the board knows (`source` in `components.json`) is named and
+imported, as `<Button kind="quiet">Save</Button>`; any other is written out. Icons come from `lucide-react` and
+`lucide-vue-next`, links lead to the route that a frame was taken from, else to one by the name of its file, five rows or more of
+one kind are an array, and utility classes stay as they are. The lines above it say which pictures to bring along, and where the
+custom properties are that it uses.
+
 **In the app's own pages.** **Start a run** on a board fills Start a run with its frames, what leads where, its
 tokens and its open notes. A run starts from your last commit: while the board is not in it, Start a run says so and
 types the line that commits it. The page of a run whose goal names a board shows the frames it builds, and **Open in
