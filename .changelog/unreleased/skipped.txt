@@ -1,1 +1,6 @@
 fc931d9	fix(architecture): look for coverage reports each time somebody asks
+a92f4bf	fix(design): a field's title within the length that the app takes
+5276418	fix(design): a field of the print action is called in fewer words
+e0e4d63	fix(design): the pages take from each module only what it gives
+708ca2a	fix(design): the end-to-end test of Design can be read again
+538dd7d	fix(design): the end-to-end test of Design parses

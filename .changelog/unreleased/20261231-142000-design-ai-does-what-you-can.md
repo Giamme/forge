@@ -2,7 +2,7 @@
 type: changed
 breaking: false
 audience: user
-commits: 
+commits: 5b25c96e4, fba9928c2, 1ef86fea6, c4059c8f0, 26af8742f, 9a127a285, 15ddc7afa, 1f6a62925, 8778326be
 ---
 **An AI can do on a design board what you can.** The Designer knows the open board and what you have picked from the
 first word. It lays out, fills in lists of copies, sets modes and text styles, links a flow, mends what the check

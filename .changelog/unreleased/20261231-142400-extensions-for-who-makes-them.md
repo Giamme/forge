@@ -2,7 +2,7 @@
 type: added
 breaking: false
 audience: user
-commits: 
+commits: f10f12169, 67e339524, 0616763f6
 ---
 **For who makes an extension: more to read and to show.** With your leave an extension reads the project's stylesheets
 and token files (`permissions.files.read`) and the pictures that forge took in a run (`forge.runs.pictures`). `svgOf`
