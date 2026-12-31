@@ -8,7 +8,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { api } from './api'
 import { CallFailure } from './failure'
-import { TranscriptEvent } from './forge'
+import { repoName, TranscriptEvent } from './forge'
 import { useFollow, useForgeData, useTopic } from './live'
 import { usePref } from './prefs'
 import { arr, bool, int, literal, nullable, num, obj, optional, str, type Infer, type Shape } from './shape'
@@ -48,11 +48,15 @@ export type ChatMessage = Infer<typeof ChatMessage>
 const STATES = ['idle', 'replying', 'drafting'] as const
 export type ChatState = (typeof STATES)[number]
 
+// The repositories of a talk about a run in several, the first of which is repo; none in any other.
+const ChatRepos = arr(obj('repository of a chat', { name: str, path: str }))
+
 export const Chat = obj('chat', {
   key: str,
   chat_dir: str,
   id: str,
   repo: nullable(str),
+  repos: optional(ChatRepos),
   model: nullable(str),
   title: nullable(str),
   made: nullable(num),
@@ -78,6 +82,7 @@ export const ChatSummary = obj('chat summary', {
   key: str,
   chat_dir: str,
   repo: nullable(str),
+  repos: optional(ChatRepos),
   model: nullable(str),
   title: nullable(str),
   made: nullable(num),
@@ -125,12 +130,20 @@ export function useChat(key: string | null) {
   return live
 }
 
-// ChatMore is what a message carries beside its words: what it is about, pictures in base64, and, in an
-// extension's chat, whose agent answers.
+// alsoIn are the further repositories of a talk, beside its first.
+export const alsoIn = ({ repos }: Pick<Chat, 'repos'>): string[] => repos?.slice(1).map(({ path }) => path) ?? []
+
+// chatRepos names the repositories of a talk, as a list of runs does those of a run.
+export const chatRepos = ({ repo, repos }: Pick<Chat, 'repo' | 'repos'>): string => (repos?.length ? repos.map(({ name }) => name).join(' + ') : repo ? repoName(repo) : '')
+
+// ChatMore is what a message carries beside its words: what it is about, pictures in base64, in an extension's chat whose
+// agent answers, and in a talk about several repositories those beside the first (also). A message that has them, with the
+// first (repo), changes those of the talk.
 export interface ChatMore {
   context?: ChatItem[]
   pictures?: { data: string }[]
   extension?: { key: string; chat: string }
+  also?: readonly string[]
 }
 
 export const chatApi = {

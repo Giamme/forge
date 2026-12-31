@@ -19,7 +19,7 @@ import { useDesktop } from '@/lib/desktop'
 import { aboutProject, aboutRun, aboutTask } from '@/lib/extension-pieces'
 import { manageAddress, useExtensions, type Extension } from '@/lib/extensions'
 import { extensionsOff, start } from '@/lib/extensions-off'
-import { repoOf } from '@/lib/forge'
+
 import { newForge, useForgeUpdate, type ForgeUpdate } from '@/lib/forge-update'
 import { useHarnesses } from '@/lib/harnesses'
 import { useLaunchDir, useLaunchHarness, useLaunchModels } from '@/lib/launch'
@@ -30,6 +30,7 @@ import { useNotifications } from '@/lib/notifications'
 import { usePanelFaces } from '@/lib/panel-face'
 import { usePrefsStore } from '@/lib/prefs'
 import { useProjectNow, useProjects } from '@/lib/projects'
+import { projectOf } from '@/lib/run-repos'
 import { runTitle } from '@/lib/runview'
 import { runState, statusesOf } from '@/lib/status'
 import { useCatalogue } from '@/lib/skills'
@@ -272,7 +273,7 @@ function usePaletteItems(store: WorkbenchStore, onAsk: (about: PaletteAsk) => vo
   const about = list?.find((r) => r.key === picked.run)
   const task = about && statusesOf(about).find((t) => t.id === picked.task)
   const ofRun = usePlaced('run.header', about ? aboutRun(about) : null)
-  const ofTask = usePlaced('task.actions', about && task ? aboutTask(repoOf(about) ?? '', about.key, task) : null)
+  const ofTask = usePlaced('task.actions', about && task ? aboutTask(projectOf(about, task.id), about.key, task) : null)
   const ofProject = usePlaced('project.row', root ? aboutProject(root) : null)
 
   const runs = useMemo(

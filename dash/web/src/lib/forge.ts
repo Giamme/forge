@@ -327,7 +327,7 @@ const taskFields = {
   deps: arr(str),
   difficulty: nullable(str),
   files: arr(str),
-  repo: optional(str), // where it works, in a run of several repositories: its paths are that one's
+  repo: optional(nullable(str)), // where it works, in a run of several repositories: its paths are that one's
   dwarf: nullable(str),
   qa: nullable(str),
   wave: nullable(int),
@@ -658,8 +658,9 @@ export const Shot = obj('picture', {
 })
 export type Shot = Infer<typeof Shot>
 
-// Shots is a set of them taken in one go. status is ok, failed, timeout or, while they are taken, running.
-const Shots = obj('pictures', { status: nullable(str), reason: nullable(str), images: arr(Shot) })
+// Shots is a set of them taken in one go. status is ok, failed, timeout or, while they are taken, running. repo: whose
+// status and reason they are, where the pictures are of several repositories.
+const Shots = obj('pictures', { status: nullable(str), reason: nullable(str), images: arr(Shot), repo: optional(str) })
 export type Shots = Infer<typeof Shots>
 
 // ReviewScreens is what a review was given to see: the pages with the change and without it, and the pictures that a task's
@@ -669,6 +670,7 @@ const ReviewScreens = obj('pictures for a review', {
   status: nullable(str),
   reason: optional(nullable(str)), // absent from an older forge, and so is offer
   offer: optional(nullable(str)),
+  repo: optional(str), // whose the three above are, in a review of several repositories
   attempt: nullable(str),
   started: nullable(num),
   ended: nullable(num),
@@ -943,9 +945,10 @@ export function reposText(run: InRepos): string {
   return run.repos?.length ? run.repos.map((repo) => repo.name).join(' + ') : repoName(repoOf(run))
 }
 
-// filesText is where a task may write, in words: "." is what forge gives a goal it takes for one task.
-export function filesText(files: readonly string[]): string | null {
-  return files.length === 1 && files[0] === '.' ? 'anywhere in the repository' : null
+// filesText is where a task may write, in words: "." is what forge gives a goal it takes for one task. repo is the one
+// that it works in, in a run in several.
+export function filesText(files: readonly string[], repo?: string | null): string | null {
+  return files.length === 1 && files[0] === '.' ? `anywhere in ${repo || 'the repository'}` : null
 }
 
 // repoName is the last part of a repository path.

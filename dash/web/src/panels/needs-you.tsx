@@ -12,13 +12,14 @@ import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { askKey } from '@/lib/asks'
 import type { SlotContext } from '@/lib/extension-pieces'
-import { repoName, repoOf, reposText, type RunSummary, type Task } from '@/lib/forge'
+import { repoName, reposText, type RunSummary, type Task } from '@/lib/forge'
 import { useRun } from '@/lib/live'
 import { itemsOf, NEEDS, useAside, waitsOnYou, type Need } from '@/lib/needs'
 import { nextOf } from '@/lib/next'
 import { noPlan } from '@/lib/no-plan'
 import { withParts } from '@/lib/parts'
 import { planHref, planTitle, usePlans, type Plan } from '@/lib/plans'
+import { projectOf } from '@/lib/run-repos'
 import { runTitle } from '@/lib/runview'
 import { useSettled } from '@/lib/settled'
 import { notIn, runLook, statusesOf } from '@/lib/status'
@@ -270,7 +271,7 @@ const KINDS: Record<string, string> = { NEEDS_INPUT: 'Question', NEEDS_DECISION:
 
 // aboutItem is what the extensions are told of an item: a plan that waits for approval, or a run that stopped, has no
 // task here.
-const aboutItem = (run: RunSummary, task: string, status: string): SlotContext => ({ project: repoOf(run) ?? '', run: run.key, task, status })
+const aboutItem = (run: RunSummary, task: string, status: string): SlotContext => ({ project: projectOf(run, task), run: run.key, task, status })
 
 // From is an item's small line: what kind it is, where it comes from, and how long it has waited.
 function From({ kind, since, about, children }: { kind: string; since?: number | null; about: SlotContext | null; children: ReactNode }) {

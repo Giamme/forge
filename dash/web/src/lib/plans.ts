@@ -15,7 +15,7 @@ import { repairsFindings, standingOf } from './profile-words'
 import { PlanScreens } from './project-screens'
 import { worksIn } from './projects'
 import { useSetup, type Routing, type Setup } from './setup'
-import { arr, bool, int, literal, nullable, num, obj, optional, problemsOf, str, unknown, type Infer } from './shape'
+import { arr, bool, int, literal, nullable, num, obj, optional, problemsOf, str, union, unknown, type Infer } from './shape'
 import { eventLines, type Line } from './transcript'
 
 export const PlannedTask = obj('planned task', {
@@ -27,6 +27,7 @@ export const PlannedTask = obj('planned task', {
   dwarf: nullable(str),
   qa: nullable(str),
   wave: nullable(int),
+  repo: optional(nullable(str)), // where it works, by its name, in a run of several repositories
 })
 export type PlannedTask = Infer<typeof PlannedTask>
 
@@ -43,10 +44,12 @@ export const Plan = obj('plan', {
   plan_dir: str,
   state: literal(...PLAN_STATES),
   repo: optional(nullable(str)),
+  // Those of a run in several repositories, the first of which is repo; screens is what `screens` below is of an ordinary one.
+  repos: optional(arr(obj('repository of a plan', { name: str, path: str, screens: optional(nullable(PlanScreens)) }))),
   goal: optional(nullable(str)),
   made: optional(nullable(num)), // epoch seconds, when `forge run plan` made it; null: made another way
   // The run whose work it goes on from; stage: which part of a larger goal it is, when it is one.
-  follows: optional(nullable(obj('the plan before', { key: str, plan_dir: str, goal: nullable(str), stage: nullable(int), at: optional(nullable(str)) }))),
+  follows: optional(nullable(obj('the plan before', { key: str, plan_dir: str, goal: nullable(str), stage: nullable(int), at: optional(nullable(union(str, arr(str)))) }))),
   error: optional(str),
   plan: optional(
     obj('planning', { pid: optional(nullable(int)), log: optional(nullable(str)), started: optional(nullable(num)), exit: optional(nullable(int)) }),
@@ -270,11 +273,12 @@ export type Level = '' | 'low' | 'medium' | 'high' // '': as the profile says
 export type Gate = 'auto' | 'always' | 'never'
 
 // After is the finished run whose work a new one goes on from, though it is not in the user's branch yet. at is the merge
-// of that work with the user's branch to start from, where what is to be put right shows only there.
+// of that work with the user's branch to start from, where what is to be put right shows only there: of several
+// repositories that of each, as name=commit.
 export interface After {
   key: string
   title: string
-  at?: string
+  at?: string | string[]
 }
 
 // Newest is a commit that a goal needs, and the branch that it is of: GitHub may have it where this computer has not.
@@ -286,6 +290,7 @@ export interface Newest {
 export interface Draft {
   goal: string
   repo: string
+  also: string[] // further repositories: one run may change several
   after: After | null
   branch: string // the one that has what the goal is about, as whoever wrote it in said; '': nobody did
   newest: Newest | null // the commit that has it, likewise
@@ -298,7 +303,7 @@ export interface Draft {
 }
 
 // forge's own defaults: `run` starts 3 tasks at once, and a dispatch may take 2700 s.
-export const DEFAULT_DRAFT: Draft = { goal: '', repo: '', after: null, branch: '', newest: null, profile: '', planner: '', level: '', gate: 'auto', parallel: 3, timeout: 2700 }
+export const DEFAULT_DRAFT: Draft = { goal: '', repo: '', also: [], after: null, branch: '', newest: null, profile: '', planner: '', level: '', gate: 'auto', parallel: 3, timeout: 2700 }
 
 const LEVELS: readonly string[] = ['', 'low', 'medium', 'high']
 const GATES: readonly string[] = ['auto', 'always', 'never']
@@ -312,10 +317,16 @@ export function readDraft(value: unknown): Draft {
     const n = v[key]
     return typeof n === 'number' && Number.isInteger(n) && n >= low && n <= high ? n : DEFAULT_DRAFT[key]
   }
+  const isText = (one: unknown) => typeof one === 'string'
+  const at = after?.at
   return {
     goal: text('goal'),
     repo: text('repo'),
-    after: typeof after?.key === 'string' && typeof after.title === 'string' ? { key: after.key, title: after.title, ...(typeof after.at === 'string' ? { at: after.at } : {}) } : null,
+    also: Array.isArray(v.also) ? v.also.filter(isText) : [],
+    after:
+      typeof after?.key === 'string' && typeof after.title === 'string'
+        ? { key: after.key, title: after.title, ...(isText(at) || (Array.isArray(at) && at.every(isText)) ? { at } : {}) }
+        : null,
     branch: text('branch'),
     newest: typeof newest?.branch === 'string' && typeof newest.commit === 'string' ? { branch: newest.branch, commit: newest.commit } : null,
     profile: text('profile'),
@@ -360,7 +371,7 @@ class DraftStore {
   }
 
   change = (next: Partial<Draft>) => {
-    // Work to go on from is in its own repository, and so are the branch and the commit that a goal is about.
+    // Work to go on from is in its own repository, the first, and so are the branch and the commit that a goal is about.
     const moved = next.repo !== undefined && next.repo !== this.draft.repo
     const other = next.goal !== undefined && isAnother(this.draft.goal, next.goal)
     this.draft = { ...this.draft, ...(moved ? { after: null } : {}), ...(moved || other ? { branch: '', newest: null } : {}), ...next }
@@ -388,10 +399,16 @@ function draftStore(prefs: PrefsStore): DraftStore {
   return store
 }
 
-// writeGoal puts a goal in Start a run's draft (an extension's ui.start_run): the user still sends it. after is the
-// run it goes on from, when it is one that does, and branch and newest what has all that it is about.
-export function writeGoal(prefs: PrefsStore, goal: string, repo?: string, { after = null, branch = '', newest = null }: Partial<Pick<Draft, 'after' | 'branch' | 'newest'>> = {}) {
-  draftStore(prefs).change({ goal, after, branch, newest, ...(repo ? { repo } : {}) })
+// writeGoal puts a goal in Start a run's draft (an extension's ui.start_run): the user still sends it. also are the
+// further repositories it is for, beside repo, after is the run it goes on from, when it is one that does, and branch and
+// newest what has all that it is about.
+export function writeGoal(
+  prefs: PrefsStore,
+  goal: string,
+  repo?: string,
+  { also = [], after = null, branch = '', newest = null }: Partial<Pick<Draft, 'also' | 'after' | 'branch' | 'newest'>> = {},
+) {
+  draftStore(prefs).change({ goal, after, branch, newest, ...(repo ? { repo, also } : {}) })
 }
 
 // draftNow is Start a run's draft as it stands.
@@ -464,11 +481,14 @@ export function earlierGoals(runs: readonly RunSummary[], repo: string, most: nu
   return out
 }
 
+// placesOf is where a plan works, as a draft of its goal has it.
+export const placesOf = ({ repo, repos }: Pick<Plan, 'repo' | 'repos'>): Pick<Draft, 'repo' | 'also'> => ({ repo: repo ?? '', also: repos?.slice(1).map(({ path }) => path) ?? [] })
+
 // draftProblem says what the draft lacks before it can be planned, or null.
 export function draftProblem(draft: Draft): string | null {
   if (!draft.goal.trim()) return 'Write the goal first.'
   if (!draft.repo.trim()) return 'Pick the repository to work in.'
-  if (!isAbsolute(draft.repo.trim())) return 'The repository is an absolute path, such as /home/you/src/shop: Browse finds it.'
+  if (![draft.repo.trim(), ...draft.also].every(isAbsolute)) return 'The repository is an absolute path, such as /home/you/src/shop: Browse finds it.'
   return null
 }
 
@@ -477,9 +497,9 @@ function isAbsolute(path: string): boolean {
 }
 
 // gateOf is whether a planner is asked. forge takes all but a very long goal for one task: a split that somebody picked asks
-// for a plan, as --decompose-level does on the command line.
+// for a plan, as --decompose-level does on the command line. A task changes one repository, so a goal for several needs one.
 export function gateOf(draft: Draft): Gate {
-  return draft.level && draft.gate === 'auto' ? 'always' : draft.gate
+  return draft.also.length || (draft.level && draft.gate === 'auto') ? 'always' : draft.gate
 }
 
 // planRequest is the run.plan request of a draft: only the settings that differ from the profile's and
@@ -488,6 +508,7 @@ export function planRequest(draft: Draft) {
   return {
     kind: 'run.plan' as const,
     repo: draft.repo.trim(),
+    ...(draft.also.length ? { also: draft.also } : {}),
     goal: draft.goal,
     ...(draft.after ? { after: draft.after.key, ...(draft.after.at ? { at: draft.after.at } : {}) } : {}),
     ...(draft.profile ? { profile: draft.profile } : {}),

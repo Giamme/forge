@@ -9,6 +9,7 @@ import type { PrefsStore } from '@/lib/prefs'
 export interface Goal {
   goal: string
   repo?: string | null
+  also?: string[] // further repositories it is for, beside that one
   after?: After | null // the run whose work it goes on from
   branch?: string // the branch that has what it is about
   newest?: Newest | null // the commit that has it

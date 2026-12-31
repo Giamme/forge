@@ -4261,10 +4261,11 @@ _SPEAKS_FIRST = ('running', 'ok', 'failed', 'timeout', 'unseen', 'same')
 
 def _review_screens_of_all(reader, folder):
     """`review_screens` of a final review, in a run of several repositories those of each together: the file of a picture has the
-    repository's name in front (`api/shot.png`), which `repo` says too, as in its address (review_capture_file)."""
+    repository's name in front (`api/shot.png`), which `repo` says too, as in its address (review_capture_file). What there is
+    but once, a status and its reason, is that of the one that `repo` beside it names."""
     if not reader.places:
         return _review_screens(reader, folder + '/screens/')
-    found = [(place.name, told) for place in reader.places
+    found = [(place.name, dict(told, repo=place.name)) for place in reader.places
              if (told := _review_screens(reader, f'{folder}/{place.results}screens/')) is not None]
     if not found:
         return None
@@ -4274,7 +4275,8 @@ def _review_screens_of_all(reader, folder):
 
     def named(name, items):
         return [dict(item, file=f"{name}/{item['file']}", repo=name) for item in items]
-    sides = {side: dict(first([told[side] for _name, told in found]), images=[item for name, told in found for item in named(name, told[side]['images'])])
+    sides = {side: dict(first([dict(told[side], repo=name) for name, told in found]),
+                        images=[item for name, told in found for item in named(name, told[side]['images'])])
              for side in ('after', 'before')}
     started, ended = ([told[key] for _name, told in found if told[key] is not None] for key in ('started', 'ended'))
     return dict(first([told for _name, told in found]), commit=None, base=None, started=min(started, default=None),

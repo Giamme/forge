@@ -104,7 +104,7 @@ function Whole({ screens, screen, page, onAt }: { screens: readonly Screen[]; sc
       <header className="flex flex-none flex-wrap items-center gap-x-4 gap-y-2 border-b border-rule py-2 pr-2 pl-4">
         <div className="flex min-w-[160px] flex-1 flex-col gap-0.5">
           <DialogTitle className="truncate text-panel">{screen.name}</DialogTitle>
-          <p className="m-0 truncate mono-meta text-muted-foreground">{[screen.route, screen.width, look.state].filter(Boolean).join(' · ') || '\u00a0'}</p>
+          <p className="m-0 truncate mono-meta text-muted-foreground">{[screen.repo, screen.route, screen.width, look.state].filter(Boolean).join(' · ') || '\u00a0'}</p>
         </div>
         {looks.length > 1 && (
           <div className="@max-[640px]:order-last @max-[640px]:basis-full">

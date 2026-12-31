@@ -51,16 +51,37 @@ export function triedText(tried: Pick<TakeIn, 'branch' | 'repo' | 'repos'>): str
 
 // repoOfTask is where one of a run's tasks works, or a part of one, which is in its task's: null in a run that has one
 // repository alone.
-export function repoOfTask(run: Pick<RunDetail, 'repos' | 'task_statuses'>, task: string): RunRepo | null {
+export function repoOfTask(run: Pick<RunSummary, 'repos' | 'task_statuses'>, task: string): RunRepo | null {
   const name = run.repos && run.task_statuses.find(({ id }) => id === task.split('/')[0])?.repo
   return run.repos?.find((repo) => repo.name === name) ?? null
 }
 
-// projectOf is the project that a task of a run is of, by its folder.
-export function projectOf(run: Pick<RunDetail, 'repo' | 'repo_root' | 'repos' | 'task_statuses'>, task: string): string {
-  const own = repoOfTask(run, task)
-  return own ? (own.root ?? own.path) : (repoOf(run) ?? '')
+type Placed = Pick<RunSummary, 'repo' | 'repo_root' | 'repos'>
+
+// rootOf is the folder of a repository's project: its own folder may be a worktree of that.
+export const rootOf = (repo: Pick<RunRepo, 'root' | 'path'>): string => repo.root ?? repo.path
+
+// projectIn is the project that has one of a run's repositories, by its folder; without a name the run's own, which is that
+// of its first one.
+export function projectIn(run: Placed, name?: string | null): string {
+  const repo = run.repos?.find((one) => one.name === name)
+  return repo ? rootOf(repo) : (repoOf(run) ?? '')
 }
+
+// projectOf is the project that a task of a run is of, by its folder.
+export const projectOf = (run: Placed & Pick<RunSummary, 'task_statuses'>, task: string): string => projectIn(run, repoOfTask(run, task)?.name)
+
+// Of several repositories the run as a whole puts the name of its own one in front of a file.
+const repoIn = (repos: Placed['repos'], path: string) => repos?.find(({ name }) => path.startsWith(`${name}/`))
+
+// ownPath is a file of the whole run as its repository has it, and the diff of a task.
+export function ownPath(repos: Placed['repos'], path: string): string {
+  const repo = repoIn(repos, path)
+  return repo ? path.slice(repo.name.length + 1) : path
+}
+
+// fileIn is that with the folder of the project that has the file.
+export const fileIn = (run: Placed, path: string): { project: string; file: string } => ({ project: projectIn(run, repoIn(run.repos, path)?.name), file: ownPath(run.repos, path) })
 
 // bareOf are those of a run's repositories that it changed and that have no checks to run.
 export const bareOf = (run: Pick<RunDetail, 'repos'>): string[] =>
