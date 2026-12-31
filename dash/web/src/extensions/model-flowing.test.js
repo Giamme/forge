@@ -61,6 +61,7 @@ describe('the tool flow', () => {
     expect(mean).toBeLessThan(1.5)
     expect(most).toBeLessThan(10)
     expect(text).toMatch(/Its lines: 1: a ring, \d+ edges\./)
+    expect(text).not.toContain('the side that the mirror makes')
 
     // Another line, and a smaller number of faces: all else stays as it was, and what comes after it too.
     const again = await lab.flow({ object: 'Figure', faces: 800, add: [{ ring: [0, 0.8, 0.15], way: 'up' }] })
@@ -73,6 +74,15 @@ describe('the tool flow', () => {
     expect(own).toEqual({ kind: 'flow', over: 'Figure high', edge: 0.08, mirror: ['x'], lines: [{ ring: [0, -0.4, 0.3], way: [0, 2, 0] }] })
     expect(await lab.flow({ object: 'Figure', edge: 0.04 })).toContain('Nothing changed')
     expect(lab.scene('it').objects).toHaveLength(2)
+  })
+
+  it('says where the sculpt is another on the side that the mirror makes, and has the budget go with the faces', async () => {
+    const knob = { name: 'Knob', shape: 'sphere', radius: 0.12, position: [-0.25, 0.4, 0.15] }
+    const lab = desk([{ ...FIGURE, children: [...FIGURE.children, knob] }, { name: 'Figure', shape: 'mesh', position: [0, 1, 0], scale: 0.5, budget: 900, looksOf: ['Figure high'], modifiers: [{ kind: 'flow', over: 'Figure high', faces: 450 }] }])
+    const text = await lab.flow({ object: 'Figure', faces: 700, mirror: 'x' })
+    expect(text).toContain('That is on the side that the mirror makes: where the sculpt is another there, leave mirror out.')
+    expect(lab.object('Figure').budget).toBeGreaterThanOrEqual(1400)
+    expect(text).not.toContain('budget of')
   })
 
   it('makes nothing anew when somebody moves the light body away from its sculpt, turns it, or lays more on it there', async () => {
