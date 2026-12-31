@@ -16,6 +16,7 @@ import { Bar } from './view/bar.js'
 import { carried, listed } from './view/carried.js'
 import { COMMANDS, command, copied, press, removePicked } from './view/commands.js'
 import * as files from './view/files.js'
+import { Flat } from './view/flat.js'
 import { openHelp } from './view/help.js'
 import { Inspector } from './view/inspector.js'
 import { comesBack, openMenuOf } from './view/keyboard.js'
@@ -54,6 +55,7 @@ studio.stage = stage
 const theirs = new Theirs(studio) // what an AI does while the page is open
 studio.theirs = theirs
 studio.ways = new Ways(studio) // how it is worked on: as objects, or one body by its mesh, a brush or paint
+studio.flat = new Flat(studio, $('flat')) // and beside it, the texture of what is painted
 const sides = [...document.querySelectorAll('fd-pane-key')]
 
 const CHAT = 'modeller'
@@ -96,9 +98,14 @@ stage.ontime = timeline.tick
 // What is told about an AI's work stands over the timeline, however high that is.
 new ResizeObserver(() => $('middle').style.setProperty('--below', `${$('time').offsetHeight}px`)).observe($('time'))
 // The compass stands below the tools of a way to work, however many rows they take.
-new ResizeObserver(() => $('view').style.setProperty('--tray', `${$('tray').offsetHeight}px`)).observe($('tray'))
+new ResizeObserver(() => {
+  studio.flat.tray = $('tray').offsetHeight
+  $('views').style.setProperty('--tray', `${$('tray').offsetHeight}px`)
+  studio.flat.fitTo()
+}).observe($('tray'))
 takeMaterials(studio)
 if (stage.hands) stage.hands.onmenu = (point) => menuHere(point ?? middleOfView())
+studio.flat.hands.onmenu = (point) => menuHere(point ?? middleOfView())
 
 // called gives a model another name; the one that is open stays so (studio.follow).
 const called = (path, name) => studio.act((on) => renameModel(on, path, name, YOU), (to) => [to])
@@ -207,6 +214,8 @@ function draw(part) {
   studio.ways.look()
   tray.draw()
   app.dataset.way = studio.ways.way
+  $('views').dataset.sides = studio.ways.way === 'paint' ? studio.ways.set.paint.sides : 'body'
+  studio.flat.look()
   if (place === 'edit') {
     tabs()
     bar.draw()
@@ -348,7 +357,7 @@ document.addEventListener('keydown', (event) => {
   if (studio.doc.problem) return EVERYWHERE[keys] || keys === 'Ctrl Backspace' ? run(IN_MODEL[keys]) : undefined
   // While something follows the pointer all keys are for that.
   if (studio.gesture) return press(studio, event) && event.preventDefault()
-  const here = event.target === stage.el || event.target === document.body
+  const here = [stage.el, studio.flat.el, document.body].includes(event.target)
   if (!here && keys === 'Escape') return stage.focus()
   if (keys === 'Shift F10') return run(() => openMenuOf(event.target, stage.el))
   if (!here && THEIRS.test(keys)) return undefined
@@ -402,7 +411,7 @@ document.addEventListener('drop', (event) => {
 const KEPT = ['tool', 'mode', 'grid', 'snaps', 'own', 'pane', 'follows', 'hold']
 studio.setUp = () => ({ ...kept, ...Object.fromEntries(KEPT.map((name) => [name, studio[name]])) })
 const keepSoon = soon(() => once('state', { state: studio.setUp() }, forge.state.set), 500)
-for (const side of ['left', 'right']) {
+for (const side of ['left', 'right', 'flat']) {
   const handle = document.querySelector(`fd-handle[for="${side}"]`)
   handle.value = kept[side]
   handle.addEventListener('change', ({ detail }) => {

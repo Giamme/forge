@@ -14,7 +14,7 @@ export const WAYS = {
   objects: { title: 'Objects', icon: 'box', keys: 'Escape', about: 'Work on whole objects' },
   mesh: { title: 'Mesh', icon: 'shape-mesh', keys: 'Tab', about: 'Work on its points, edges and faces' },
   sculpt: { title: 'Sculpt', icon: 'way-sculpt', keys: 'C', about: 'Shape it with brushes' },
-  paint: { title: 'Paint', icon: 'paintbrush', keys: 'P', about: 'Paint on it' },
+  paint: { title: 'Texture', icon: 'paintbrush', keys: 'P', about: 'Paint on it and layer what it is made of' },
 }
 const HANDS = { mesh: Meshing, sculpt: Sculpting, paint: Painting }
 const USUAL = { mesh: MESH, sculpt: BRUSH, paint: PAINT }
@@ -185,15 +185,16 @@ export class Ways {
     if (this.on && !this.busy) this.stage.over.draw()
   }
 
-  // press answers whether a press is for the hand of this way. Where it is not, the drag turns the view or slides it.
-  press(at, event, button) {
+  // press answers whether a press is for the hand of this way. Where it is not, the drag turns the view or slides it. flat
+  // is the flat texture where the press was on that (flat.js).
+  press(at, event, button, flat = null) {
     if (!this.on || button !== 0) return false
     if (event.pointerType === 'pen') this.penned = true
     if (event.pointerType === 'touch' && this.penned) return false
     this.modified(event)
     const had = this.told
     this.told = null
-    const taken = this.hand.press({ ...at, pressure: pressed(event) }, event)
+    const taken = this.hand.press({ ...at, pressure: pressed(event), flat }, event)
     if (had !== this.told) this.studio.draw('panes')
     return taken
   }
@@ -209,11 +210,12 @@ export class Ways {
     this.hand?.release(lost)
   }
 
-  point(at) {
+  point(at, flat = null) {
     if (!this.hand) return
-    this.hand.point(at)
-    this.stage.el.dataset.on = this.hand.at ? 'body' : 'ground'
+    this.hand.point(at, flat)
+    ;(flat ?? this.stage).el.dataset.on = this.hand.at ? 'body' : 'ground'
     this.stage.over.draw()
+    if (this.studio.flat?.on) this.studio.flat.over()
   }
 
   // click is one beside the body: on another one, which is worked on from then on, or on nothing.

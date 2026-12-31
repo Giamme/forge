@@ -43,6 +43,9 @@ export const linesMenu = (studio) => [
 
 export const modesMenu = (studio, modes) => Object.entries(modes).map(([id, { label }]) => ({ title: label, checked: studio.mode === id, run: () => ((studio.mode = id), studio.stage.update(), studio.draw()) }))
 
+// mapsMenu is which map of a texture shows alone, on the body and laid flat.
+export const mapsMenu = (studio, maps) => [[null, { title: 'All maps' }], null, ...Object.entries(maps)].map((one) => one && { title: one[1].title, icon: signFor(one[1].icon ?? 'layers'), checked: (studio.map ?? null) === one[0], run: () => studio.showMap(one[0]) })
+
 export const waysMenu = (studio) => Object.entries(WAYS).map(([way, { title, icon: sign, keys }]) => ({ title, icon: signFor(sign), keys, checked: studio.ways.way === way, disabled: way !== 'objects' && !!studio.ways.why(), run: run(studio, () => studio.ways.go(way)) }))
 
 export function viewsMenu(studio) {

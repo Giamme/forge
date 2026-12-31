@@ -59,6 +59,7 @@ export class Studio {
     this.snaps = true
     this.own = false // whether the handles lie along the object's own sides
     this.pane = 'objects' // or materials: what the left pane shows
+    this.map = null // the map of a texture that shows alone (flat.js), or null for all of it
     this.hold = null // how the tools of each way to work are set (ways.js)
     this.follows = true // whether the view goes along with an AI
     this.last = true // whether this is the page of Model that the person came to last
@@ -100,6 +101,13 @@ export class Studio {
   // readOnly says that nothing can be changed: anywhere, in a model whose file does not read, or in one that only shows.
   get readOnly() {
     return this.locked || !!this.doc?.problem || !!this.doc?.fixed
+  }
+
+  // showMap has one map of the textures show alone, on the bodies and laid flat, or all of them again.
+  showMap(map) {
+    this.map = map
+    this.stage?.update()
+    this.draw()
   }
 
   // draw has the page drawn again before the next picture: all of it, only its 'panes', or only what goes along with the

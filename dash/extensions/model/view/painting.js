@@ -8,7 +8,7 @@ import { clamp, distance, moved } from '../geo/vec.js'
 import { Color, DataTexture, FloatType, Mesh, MeshPhysicalMaterial, NearestFilter, RGBAFormat, Vector3 } from '../vendor/three.js'
 import { digitsFor, shortly, tidied } from './sculpting.js'
 
-export const USUAL = { tool: 'brush', color: '#c7382c', roughness: null, metalness: null, height: null, opacity: 1, soft: 0.4, size: 36, mirror: [], scope: 'side', file: null, text: '' }
+export const USUAL = { tool: 'brush', color: '#c7382c', roughness: null, metalness: null, height: null, opacity: 1, soft: 0.4, size: 36, mirror: [], scope: 'side', file: null, text: '', sides: 'both' }
 export const TOOLS = { brush: 'Brush', fill: 'Fill', decal: 'Picture', text: 'Words' }
 export const SCOPES = { all: 'All of it', side: 'A whole side', part: 'What hangs together', face: 'One face', picked: 'What is picked in Mesh' }
 
@@ -77,22 +77,28 @@ export class Painting {
     return this.ways.held
   }
 
+  // radius is how far the brush reaches at a place, in the body's own metres: as wide as it shows where the pointer is.
   radius(hit) {
-    return tidied((this.own.size * this.stage.pixel(hit.place)) / hit.copy.size)
+    return tidied(hit.flat ? this.own.size * this.studio.flat.metre(hit) : (this.own.size * this.stage.pixel(hit.place)) / hit.copy.size)
   }
 
-  point(at) {
+  // meet is what lies under the pointer, on the body or on its flat texture.
+  meet(x, y, flat, only = null) {
+    return flat ? flat.meet(x, y) : this.held.meet(x, y, only)
+  }
+
+  point(at, flat = null) {
     if (this.stroke) return
-    this.at = at && this.held?.touch ? this.held.meet(at.x, at.y) : null
+    this.at = at && this.held?.touch ? this.meet(at.x, at.y, flat) : null
   }
 
   // ---- the pointer
 
-  press({ x, y, pressure = 1 }, event) {
+  press({ x, y, pressure = 1, flat = null }, event) {
     const { held, own, studio } = this
     if (event?.altKey) return false
     const there = held.ready(true)
-    const hit = held.meet(x, y)
+    const hit = this.meet(x, y, flat)
     this.at = hit
     if (!hit) return false
     if (!there) return this.ways.says('It is being made anew: one moment'), true
@@ -102,7 +108,7 @@ export class Painting {
       return true
     }
     const digits = digitsFor(radius)
-    this.stroke = { hit, radius, digits, points: [], coat: new Coat(this, radius) }
+    this.stroke = { hit, flat, radius, digits, points: [], coat: new Coat(this, radius) }
     held.paints(true)
     this.coats.push(this.stroke.coat)
     studio.doc.hand = true
@@ -126,10 +132,10 @@ export class Painting {
   }
 
   work() {
-    const { stroke, held } = this
+    const { stroke } = this
     if (stroke) {
       for (const { x, y } of this.queue.splice(0)) {
-        const hit = held.meet(x, y, stroke.hit.copy)
+        const hit = this.meet(x, y, stroke.flat, stroke.hit.copy)
         if (!hit) continue
         this.at = hit
         const far = distance(hit.at, stroke.points.at(-1))
