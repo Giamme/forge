@@ -82,8 +82,10 @@ Triangles of the light version, for a computer or a console. For a phone or a we
   that a hand has drawn are places in `lines` like yours, so `flow` with `add` and `drop` keeps them, and `lines` alone would not.
 - **Faces one by one** begin with a mesh that has nothing in it: `{ "shape": "mesh", "points": [], "faces": [], "looksOf": ["Head high"] }`,
   then `mesh` with `lay`. Of a piece that is the same on both sides say both: `lay` has no mirror.
-- **By hand is right for plain things.** A crate is a box with a `bevel`: 44 triangles. Build it over the high one, say
-  `change` with `looksOf: ["Crate high"]`, then `bake`. It has to stand in the same place, and be about as large.
+- **By hand is right for plain things.** A crate is a box and one op of `mesh`, 44 triangles in all:
+  `{ "kind": "bevel", "select": { "sharp": 30 }, "width": 0.01, "steps": 1 }`. The field `bevel` of a box makes it round in many
+  steps, 972 triangles: that is for the high one. Build it over the high one, say `change` with `looksOf: ["Crate high"]`, then
+  `bake`. It has to stand in the same place, and be about as large.
 - Moving the light one moves it away from the sculpt, no more. Bake it all the same: it knows its place.
 - Deleted sculpts are gone for good: the light one stays as it is, but nothing can be baked again. Better leave them hidden.
 
