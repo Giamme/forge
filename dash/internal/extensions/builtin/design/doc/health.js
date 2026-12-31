@@ -181,10 +181,17 @@ const isPress = ({ tag }) => tag === 'a' || tag === 'button'
 const WHOLE = /^(header|footer|nav|table|dialog|input|select|textarea)$/
 const isSimple = (node) => elements(node).every((kid) => kid.tag === 'svg' || (kid.tag === 'span' && !elements(kid).length))
 const speaks = (page, node) => /[\p{L}\p{N}]/u.test(texts(page.text, node))
+// The title row of a card or of the main part is a <header> too, and none of the page.
+const PART = /^(article|aside|dialog|fieldset|form|li|main|nav|section)$/
+function isInPart(node) {
+  for (let one = node.parent; one; one = one.parent) if (PART.test(one.tag ?? '')) return /^(header|footer)$/.test(node.tag)
+  return false
+}
+
 // doneBy is the component that does what an element of a page is that somebody drew by hand: one that is built alike, or another
 // button that has words or has none as this one, another header, another field; null for none.
 export function doneBy(components, page, node) {
-  const isSuch = (one) => (isPress(node) && isPress(one.node) && isSimple(node) && isSimple(one.node) && speaks(page, node) === speaks(one.page, one.node)) || (WHOLE.test(node.tag) && one.node.tag === node.tag)
+  const isSuch = (one) => (isPress(node) && isPress(one.node) && isSimple(node) && isSimple(one.node) && speaks(page, node) === speaks(one.page, one.node)) || (WHOLE.test(node.tag) && one.node.tag === node.tag && !isInPart(node))
   return components.find((one) => areAlike([one.node, node])) ?? components.find(isSuch) ?? null
 }
 

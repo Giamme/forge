@@ -169,6 +169,13 @@ describe('our system only', () => {
     expect(await isOnly(project.bridge, one)).toBe(true)
   })
 
+  it('takes no title row of a part for the header of the page', async () => {
+    const site = { 'shop/components/site-header.html': '<!doctype html><html><body><header class="site-header"><a href="#">Shop</a><a href="#">Teas</a></header></body></html>' }
+    const row = '<header><h2>Your bag</h2><a class="close" href="#">Close</a></header>'
+    expect(of('by hand', await board(three('', `<main>${row}<p>Tea</p></main>`), site), { strict: true })).toEqual([])
+    expect(of('by hand', await board(three('', `${row}<main><p>Tea</p></main>`), site), { strict: true })).toMatchObject([{ about: ['site-header'] }])
+  })
+
   it('is told of in the health, too: colours of no token, and what a component does', async () => {
     const one = await board(three('p { color: hotpink }\n', '<div><button>Go</button></div>'), buy)
     expect(of('by hand', one)).toEqual([])
