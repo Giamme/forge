@@ -99,7 +99,9 @@ export class Coats {
     this.lost = new Map() // an object's name -> the layers that masks were painted on for it, and that are gone
     this.sizes = new WeakMap() // a scene -> how large the textures of its objects are
     this.smalls = new Map() // a layer and what it lies on, as a text -> a promise of a small picture of it
+    this.quiet = Promise.resolve() // the last small picture that was asked for (quietly)
     this.pads = new Map() // an object's name -> what somebody paints on it with just now (live.js)
+    this.opening = new Map() // the same of those that are not ready yet
   }
 
   // of is what an object is made of with its texture: a made as the builder has them, whose `worn` says for each run of its
@@ -132,6 +134,8 @@ export class Coats {
       this.wear(name, { base: made.key, found, made: dressed })
       return dressed
     }
+    // Between one pad and the next the texture of the first is as good, and the next brings the same.
+    if (this.opening.has(name) && last?.live && last.base === made.key) return last.made
     // What was painted by hand stays in all its fineness until the whole texture is there.
     const quick = this.quick && plan.size > QUICK && !(last?.live && last.base === made.key)
     this.want(object, plan, made, quick)
@@ -150,13 +154,19 @@ export class Coats {
 
   // pad opens what somebody paints on an object with, by hand: see live.js. It takes the place of the one before.
   async pad(scene, name, target) {
-    await this.builder.ready?.(scene)
-    const body = bodiesOf(scene, this.builder).find(({ object }) => object.name === name)
-    if (!body?.made?.mesh.index.length) throw new Error(`${name} has no body to paint on`)
-    const live = await new Live(this, name, target).open(scene, body)
-    this.pads.get(name)?.close()
-    this.pads.set(name, live)
-    this.changed(name)
+    const live = new Live(this, name, target)
+    this.opening.set(name, live)
+    try {
+      await this.builder.ready?.(scene)
+      const body = bodiesOf(scene, this.builder).find(({ object }) => object.name === name)
+      if (!body?.made?.mesh.index.length) throw new Error(`${name} has no body to paint on`)
+      await live.open(scene, body)
+      this.pads.get(name)?.close()
+      this.pads.set(name, live)
+    } finally {
+      if (this.opening.get(name) === live) this.opening.delete(name)
+      this.changed(name)
+    }
     return live
   }
 
@@ -397,11 +407,22 @@ export class Coats {
     const key = JSON.stringify([made.key, size, mask, rows, under])
     if (!this.smalls.has(key)) {
       while (this.smalls.size > SMALLS) this.smalls.delete(this.smalls.keys().next().value)
-      const work = this.peek(`small ${key}`, { size: QUICK, runs, mesh: made.mesh, shift: made.shift, made }, { what: 'layer', rows, mask }).then((done) => shrunk(done, size))
+      const work = this.quietly(() => this.peek(`small ${key}`, { size: QUICK, runs, mesh: made.mesh, shift: made.shift, made }, { what: 'layer', rows, mask })).then((done) => shrunk(done, size))
       this.smalls.set(key, work)
       work.catch(() => this.smalls.delete(key))
     }
     return this.smalls.get(key)
+  }
+
+  // quietly has something done that nobody waits for: one after the other, and not while a hand is painting, which goes to the
+  // same thread and would wait for all of them.
+  quietly(work) {
+    const turn = this.quiet.then(async () => {
+      for (let pad; (pad = [...this.pads.values()].find(({ stroke }) => stroke)); ) await pad.rest
+      return work()
+    })
+    this.quiet = turn.catch(() => {})
+    return turn
   }
 
   // flat is one map of an object's texture as it lies on the square: { size, data, made }, data having four bytes for each
@@ -599,6 +620,7 @@ export class Coats {
   // packed has all pictures of a scene ready to go into a file.
   async packed(scene) {
     for (const pad of this.pads.values()) pad.rests = true
+    this.opening.clear()
     await this.ready(scene)
     const all = new Set()
     for (const { object, made, over } of bodiesOf(scene, this.builder)) {
