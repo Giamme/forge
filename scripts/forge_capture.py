@@ -228,7 +228,7 @@ def titles(screens: list) -> None:
             for screen in same:
                 more = screen.pop('heading', '')
                 more = more if more and more not in title else screen['route']
-                if not screen.get('state'):
+                if not screen.get('state') and more != '/':       # the start page goes by the app's own name
                     screen['title'] = clean(f'{title}: {more}' if title else more, 80)
     for screen in screens:
         screen.pop('heading', None)
@@ -684,6 +684,7 @@ class Capture:
         every = [view for screen in self.data['screens'] for view in screen['views']]
         screens = [dict(screen) for screen in self.data['screens']]
         titles(screens)
+        self.titles = {screen['id']: screen['title'] for screen in screens}
         self.kept = list(dict.fromkeys([*self.kept, *self.scrubber.kept]))[:100]
         scrubbed, again = Counter(), tuple(f'{screen["route"]}{mark}' for screen in self.new for mark in (':', ' '))
         for screen in self.data['screens']:
@@ -1371,7 +1372,7 @@ def outcome(_args, capture: Capture) -> dict:
     views = [view for screen in capture.new for view in screen['views']]
     reason = None if views else (capture.problems or ['no screen was taken'])[0]
     return dict(status='ok' if views else 'failed', reason=reason, match=share(views) if views else None,
-                screens=[dict(id=screen['id'], title=screen['title'], route=screen['route'], state=screen.get('state'),
+                screens=[dict(id=screen['id'], title=capture.titles[screen['id']], route=screen['route'], state=screen.get('state'),
                               views=[{key: view[key] for key in ('width', 'height', 'scheme', 'elements', 'off', 'match', 'differs', 'picture')} for view in screen['views']]) for screen in capture.new],
                 scrubbed=capture.scrubber.told(), kept=list(capture.scrubber.kept), problems=capture.problems)
 

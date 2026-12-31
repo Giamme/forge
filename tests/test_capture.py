@@ -196,6 +196,12 @@ class WordsTests(Folder):
         self.assertEqual(seen, ['/runs', '/blog/a-tale', '/blog/news-of-tea', '/blog/on-water'])
         self.assertEqual([one['route'] for one in routes.told()], ['/runs', '/blog/a-tale'])
 
+    def test_screens_that_their_app_calls_the_same_are_told_apart(self):
+        screens = [dict(title='Harbour', route='/', heading='Harbour'), dict(title='Harbour', route='/orders', heading='Orders'), dict(title='Harbour', route='/team', heading=''),
+                   dict(title='Help', route='/help', heading='x')]
+        forge_capture.titles(screens)
+        self.assertEqual([one['title'] for one in screens], ['Harbour', 'Harbour: Orders', 'Harbour: /team', 'Help'])
+
     def test_the_stories_of_a_component_stand_together(self):
         self.assertEqual(forge_capture.stories_of(json.dumps(STORIES)), [('button--quiet', 'Forms/Button', 'Quiet', './src/Button.jsx'), ('card--open', 'Card', 'Open', './src/Card.stories.jsx')])
         old = dict(v=3, stories={'a--b': dict(id='a--b', kind='A', story='B', parameters=dict(fileName='./a.js'))})
