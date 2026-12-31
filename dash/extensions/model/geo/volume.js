@@ -15,6 +15,10 @@ import { ON, onTriangle } from './surface.js'
 import { Tree } from './tree.js'
 
 const LARGEST = 24_000_000 // places of a grid that is asked for all of them, and lines that go through any grid one way
+// Of a step: lines so near beside a triangle are asked about too. Without that a line that runs along an edge may be of neither of
+// its triangles, by a rounding, and a whole layer of the body is not seen. Whoever asks for it gets it: the meshes of up to
+// 250000 faces (remesh.js) stay as they always were, also the few that got fewer faces than were asked for because of it.
+export const HAIR = 1e-7
 const FEW = 24 // places on a line that are put in order one by one
 
 // closedUp gives triangles whose every hole has a lid: a fan from the middle of its rim. What has no hole stays as it is.
@@ -75,7 +79,7 @@ function isShut(count, index) {
 // Volume is a body in a grid whose steps are about `step` long; each axis has its own, so that the body's sides lie in the
 // middle between two places.
 export class Volume {
-  constructor(points, index, step, margin = 1) {
+  constructor(points, index, step, margin = 1, hair = 0) {
     const closed = closedUp(points, index)
     this.points = closed.points
     this.index = closed.index
@@ -94,6 +98,7 @@ export class Volume {
     this.across = high.map((n, k) => Math.ceil(n / this.step[k] - 0.5) + margin - this.low[k] + 1)
     const [nx, ny, nz] = this.across
     this.wanted = step
+    this.hair = hair
     this.within(Math.max(nx * ny, ny * nz, nz * nx))
     this.strides = [1, nx, nx * ny]
     this.lines = [0, 1, 2].map((axis) => this.through(axis))
@@ -124,7 +129,7 @@ export class Volume {
   // through finds where the lines along an axis go through triangles: of each line, one after the other, the places, which
   // triangle it was, and whether it goes in (1) or out (-1).
   through(axis) {
-    const { points, index, low, across, step } = this
+    const { points, index, low, across, step, hair } = this
     const [u, v] = [(axis + 1) % 3, (axis + 2) % 3]
     const wide = across[u]
     const lines = []
@@ -135,8 +140,8 @@ export class Volume {
       const [av, bv, cv] = [points[a * 3 + v], points[b * 3 + v], points[c * 3 + v]]
       const area = (bu - au) * (cv - av) - (bv - av) * (cu - au)
       if (area === 0) continue
-      const [fromU, toU] = [Math.ceil(Math.min(au, bu, cu) / step[u] - 0.5) - low[u], Math.floor(Math.max(au, bu, cu) / step[u] - 0.5) - low[u]]
-      const [fromV, toV] = [Math.ceil(Math.min(av, bv, cv) / step[v] - 0.5) - low[v], Math.floor(Math.max(av, bv, cv) / step[v] - 0.5) - low[v]]
+      const [fromU, toU] = [Math.ceil(Math.min(au, bu, cu) / step[u] - 0.5 - hair) - low[u], Math.floor(Math.max(au, bu, cu) / step[u] - 0.5 + hair) - low[u]]
+      const [fromV, toV] = [Math.ceil(Math.min(av, bv, cv) / step[v] - 0.5 - hair) - low[v], Math.floor(Math.max(av, bv, cv) / step[v] - 0.5 + hair) - low[v]]
       if (fromU > toU || fromV > toV) continue
       const way = area > 0 ? 1 : -1
       for (let j = fromV; j <= toV; j++) {

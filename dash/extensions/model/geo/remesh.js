@@ -8,7 +8,7 @@ import { rounded } from './rounded.js'
 import { say } from './told.js'
 import { Tree } from './tree.js'
 import { boxOf, boxSize, dot, length, unit } from './vec.js'
-import { Volume, closedUp, facesIn, skinned } from './volume.js'
+import { HAIR, Volume, closedUp, facesIn, skinned } from './volume.js'
 
 const CRUMB = 60 // faces that a piece may have to be one that nobody made
 const ROUNDS = 4 // times that its points are moved to where they lie evenly
@@ -63,14 +63,12 @@ export function remeshed(body, { edge = null, faces = null, sharp = true, wall =
   const flat = solidOf(wall > 0 ? walled(body, wall) : body)
   const { of } = flat
   let solid = flat
-  let grid = gridOf(flat, edge, faces)
-  const isFine = grid.many > FINE
+  let grid = faces > FINE ? null : gridOf(flat, edge, faces)
+  const isFine = !grid || grid.many > FINE
   if (isFine) {
-    const round = rounded(flat, Math.min(...grid.volume.step) * OFF)
-    if (round) {
-      solid = solidOf(round)
-      grid = gridOf(solid, edge, faces)
-    }
+    const round = rounded(flat, stepFor(flat, edge, faces).step * OFF)
+    if (round) solid = solidOf(round)
+    grid = gridOf(solid, edge, faces, HAIR)
   }
   const { points, index } = solid
   const { volume, step, wide } = grid
@@ -90,9 +88,9 @@ export function remeshed(body, { edge = null, faces = null, sharp = true, wall =
   return taken({ points: Array.from(made), faces: quads, uvs: null, crease: of.crease === 0 ? 0 : sharp ? (of.crease ?? CREASE) : Math.max(of.crease ?? CREASE, SMOOTH) }, of, solid === flat ? tree : new Tree(flat.points, flat.index))
 }
 
-// gridOf lays the grid for a mesh through a body, with edges as long as `edge` or with about as many faces as `faces` says: { volume,
-// step, many, wide }: how many faces its skin has, and how wide the body is, as a wall is that has two sides.
-function gridOf({ points, index }, edge, faces) {
+// stepFor is how long the steps of a grid have to be for a mesh with edges as long as `edge`, or with about as many faces as `faces`
+// says; wide is how wide the body is, as a wall is that has two sides.
+function stepFor({ points, index }, edge, faces) {
   // How many lines of a grid go through it, for steps of one metre: each is a face.
   let [through, area, fills] = [0, 0, 0]
   for (let t = 0; t < index.length; t += 3) {
@@ -101,22 +99,29 @@ function gridOf({ points, index }, edge, faces) {
     area += length(v)
     fills += dot(v, pointOf(points, index[t]))
   }
-  let step = faces ? Math.sqrt(through / 2 / faces) : edge * Math.sqrt(through / area)
-  let volume = new Volume(points, index, step)
+  return { step: faces ? Math.sqrt(through / 2 / faces) : edge * Math.sqrt(through / area), wide: (fills / area) * (2 / 3) }
+}
+
+// gridOf lays that grid through the body: { volume, step, many, wide }, many being how many faces its skin has.
+function gridOf(solid, edge, faces, hair = 0) {
+  const { points, index } = solid
+  const first = stepFor(solid, edge, faces)
+  let { step } = first
+  let volume = new Volume(points, index, step, 1, hair)
   // Sides that lie in others count for nothing: with those the first guess has too few.
   let many = facesIn(volume)
   if (faces && many && Math.abs(many / faces - 1) > 0.03) {
     step *= Math.sqrt(many / faces)
-    volume = new Volume(points, index, step)
+    volume = new Volume(points, index, step, 1, hair)
     many = facesIn(volume)
   }
   // As many as a body may have is what somebody asks for who wants the most: then a few too many would be none at all.
   for (let tries = 0; faces && faces <= LARGEST && many > LARGEST && tries < 4; tries++) {
     step *= Math.sqrt(many / (LARGEST * 0.995))
-    volume = new Volume(points, index, step)
+    volume = new Volume(points, index, step, 1, hair)
     many = facesIn(volume)
   }
-  return { volume, step, many, wide: (fills / area) * (2 / 3) }
+  return { volume, step, many, wide: first.wide }
 }
 
 // piecesOf sorts faces of so many corners each into those that hang together by a point: { own, sizes }, the piece of each

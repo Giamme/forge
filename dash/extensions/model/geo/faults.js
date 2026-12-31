@@ -8,7 +8,7 @@ import { LARGEST } from './limits.js'
 import { netOf } from './net.js'
 import { chainsOf, surfaceOf } from './reach.js'
 import { boxOf, boxSize, cross, distance, dot, mul, sub } from './vec.js'
-import { Volume } from './volume.js'
+import { HAIR, Volume } from './volume.js'
 
 const MOST = LARGEST * 2 // faces of a body that are looked at: one of a file may be all of triangles
 const CLOSE = 60_000 // triangles of one that is set against itself, each against each. A larger one is asked along some lines:
@@ -217,7 +217,7 @@ export function crossingOf(made) {
 function doubledIn({ points }, { corners, faceOf }, piece, inside) {
   const index = new Uint32Array(corners.length * 3)
   for (let t = 0; t < corners.length; t++) for (let j = 0; j < 3; j++) index[t * 3 + j] = corners[t][j]
-  const volume = new Volume(points, index, sizeOf({ points }) / LINES)
+  const volume = new Volume(points, index, sizeOf({ points }) / LINES, 1, HAIR)
   let [count, at] = [0, null]
   volume.lines.forEach(({ start, places, triangles, ways }, axis) => {
     const [u, v] = [(axis + 1) % 3, (axis + 2) % 3]
