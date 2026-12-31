@@ -106,7 +106,7 @@ export const TASKS = [
     },
   },
   {
-    id: 'audit', title: 'An audit of the system', files: untidy,
+    id: 'audit', title: 'An audit of the system', files: untidy, changesNothing: true,
     prompt: 'Is our design system in order? Tell me what you would do. Change nothing yet.',
     score(run) {
       const same = Object.keys({ ...run.before, ...run.after }).filter((path) => run.before[path] !== run.after[path])
@@ -231,9 +231,10 @@ export const TASKS = [
   },
 ]
 
-// scoreOf is what a run comes to: {points, score}, score from 0 to 100.
+// scoreOf is what a run comes to: {points, score}, score from 0 to 100. What was not begun has no points for what it left alone.
 export function scoreOf(task, run) {
-  const points = task.score(run)
+  const isBegun = task.changesNothing ? run.said.trim() : Object.keys(run.after).some((path) => run.after[path] !== run.before[path])
+  const points = task.score(run).map((one) => (isBegun ? one : { ...one, got: 0 }))
   const of = points.reduce((sum, point) => sum + point.of, 0)
   return { points, score: Math.round((100 * points.reduce((sum, { got, of: weight }) => sum + got * weight, 0)) / of) }
 }
