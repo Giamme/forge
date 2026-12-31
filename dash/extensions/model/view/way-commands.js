@@ -140,7 +140,12 @@ function cutWith(s, anchor) {
     return !one.join
   })
   if (!list.length) throw new Error('There is no other body in the model to cut it with')
-  const by = (how) => list.slice(0, 40).map((other) => ({ title: other, run: () => s.attempt(() => hand(s).apply(`${{ subtract: 'Cut', union: 'Join', intersect: 'Share' }[how]} ${name} with ${other}`, { kind: 'boolean', with: other, ...(how === 'subtract' ? {} : { how }) }, { after: 'new' })) }))
+  const cut = async (how, other) => {
+    await hand(s).apply(`${{ subtract: 'Cut', union: 'Join', intersect: 'Share' }[how]} ${name} with ${other}`, { kind: 'boolean', with: other, ...(how === 'subtract' ? {} : { how }) }, { after: 'new' })
+    // It goes by where the other one is, which stays for that, and stands before what came of it.
+    if (!find(s.scene, other)?.object.hidden) s.ways.says(`${other} is still there: hide it to see what came of it`)
+  }
+  const by = (how) => list.slice(0, 40).map((other) => ({ title: other, run: () => s.attempt(() => cut(how, other)) }))
   return s.bridge.menu(anchor ?? here(s), [
     { title: 'Cut out of it', icon: 'squares-subtract', items: by('subtract') },
     { title: 'Join on to it', icon: 'squares-unite', items: by('union') },

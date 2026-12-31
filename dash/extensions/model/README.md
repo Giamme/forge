@@ -37,6 +37,18 @@ runs through the body, so there are no seams and nothing to unwrap. Your AI make
 on it, and bakes all of it into pictures where a game wants those. Six kinds of light all around, and lamps, spots and suns of your own. Hold still for a moment, and the shadows
 turn soft.
 
+**Work on one body by hand.** Pick it, and change the way you work in the bar or with a key; `Escape` goes back.
+
+- **Mesh** (`Tab`): its points, edges and faces. Click, drag a box, `Alt` click for a loop. Move, turn and size them
+  with the handles, also softly; pull out, inset, bevel, cut a loop or with a knife, bridge, fill, merge, dissolve.
+- **Sculpt** (`C`): fifteen brushes and a mask. The ring lies on the body. `Shift` smooths, `Ctrl` goes the other way,
+  `[` and `]` change the width, and a pen that you press less has a narrower brush.
+- **Paint** (`P`): strokes, a fill, a picture that you drop on the body, or words, in layers over its material.
+
+Each time you let go there is one change more in the file, which you and your AI can read, and one step to undo. The pane
+lists all that was done to a body, its forms and its layers: open a line to change any number, put it earlier or later, or
+take it away. `?` shows all the keys.
+
 **Have it move.** Ten ready movements: nod, shake, sway, spin, bob, bounce, pulse, slide, orbit, arrive. Or set keys in
 the timeline, or record: move the time, move the part. A model can have many clips, each with a name. On the first page
 it plays them while the pointer rests on its picture.
@@ -186,7 +198,7 @@ below:
 | `rig/` | Bones: a skeleton found in a body (`fit.js`), whose each point is (`weigh.js`), what bones do by themselves (`solve.js`, `swing.js`), and a body as it is bent (`bend.js`) |
 | `out/`, `in/` | `.glb`, `.stl` and pictures that move (`film.js`); files and drawings of others, one that lies in several (`pack.js`, `mtl.js`, `sets.js`), what of them is read beside the page (`aside.js`), the parts of a file (`apart.js`) and its movements (`moves.js`) |
 | `ai/` | The 25 tools, what they say, and the pictures they take |
-| `view/` | The page. `studio.js` is what its parts share, `stage.js` the view, `painter.js` what draws it, `commands.js` everything a key or a menu does, `wall.js` the first page, `pieces.js` what shows in the app's own pages |
+| `view/` | The page. `studio.js` is what its parts share, `stage.js` the view, `painter.js` what draws it, `commands.js` everything a key or a menu does, `ways.js` the ways to work on one body by hand (`meshing.js`, `sculpting.js`, `painting.js`, with `held.js` and `live.js` for what is drawn under the hand), `wall.js` the first page, `pieces.js` what shows in the app's own pages |
 | `starter/` | The five starters, models as any other |
 | `vendor/` | three.js, Manifold, earcut and the decoder of Draco |
 
