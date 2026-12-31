@@ -16,7 +16,7 @@
 import { filled, readStrictly } from '../doc/fields.js'
 import { find } from '../doc/scene.js'
 import { readPaint } from './fields.js'
-import { fullAs, strokesAt, withStrokes } from './hand.js'
+import { fullAs, isStroked, strokesAt, withStrokes } from './hand.js'
 import { STROKE, thinned } from './strokes.js'
 
 const MOST = 2048 // pixels
@@ -26,7 +26,7 @@ export class Live {
   constructor(coats, name, target) {
     // A new layer is as the file will have it, so that it is known for the same afterwards.
     const { fresh } = target
-    if (fresh) target = { ...target, fresh: readPaint([fresh.kind === 'strokes' ? { strokes: [], ...fresh } : fresh]).layers[0] }
+    if (fresh) target = { ...target, fresh: readPaint([isStroked(fresh.kind) ? { strokes: [], ...fresh } : fresh]).layers[0] }
     Object.assign(this, { coats, name, target, id: `pad ${++last}`, stroke: null, sees: true, rests: false, closed: false })
     this.told = 0
     this.known = new WeakMap() // an object -> what it says at the target: { materials, said }

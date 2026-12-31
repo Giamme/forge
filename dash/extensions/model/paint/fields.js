@@ -4,6 +4,7 @@ import { fieldsFor, filled, read, readStrictly } from '../doc/fields.js'
 import { MASK, MASKS, PATTERN, PATTERNS, PLACED, SMART, patterned } from './masks.js'
 import { LAYERS } from './patterns.js'
 import { STROKES } from './strokes.js'
+import { RETOUCH, WIDE, isWide } from './wide.js'
 
 export { MASK }
 
@@ -47,6 +48,7 @@ const facing = some('way', 'where it is seen from; when left out from where the 
 const mirror = PLACED.stroke.fields.mirror
 const depth = some('length', 'how deep it goes into the body: more lets it lie on what is strongly bent', { some: true })
 
+Object.assign(LAYERS, WIDE)
 const STENCIL = patterned('a pattern that the paint goes through, fixed on the body: { "kind": "picture", "file": …, "scale": 0.3 }, where what is light lets it through, or any other: { "kind": "dots" }')
 
 // What paint on one object has besides: layers with a place.
@@ -92,6 +94,7 @@ export const PAINTS = {
     base: { color: '#1c1d1f' },
   },
   ...LAYERS,
+  ...RETOUCH,
 }
 
 export const PAINTED = {
@@ -178,8 +181,9 @@ export function coatedWith({ times = 1, ...raw }) {
   const large = longer(fields, { ...layer, color, color2, glow: rgb(layer.glow) }, times)
   // Relief that suits the pattern goes by how large that is.
   large.height = layer.height === null || layer.height === undefined ? (own.high?.(large) ?? 0) : layer.height * times
-  const masks = [...(layer.mask ?? []), ...(layer.stencil ? [{ by: 'pattern', pattern: layer.stencil, how: 'times' }] : []), ...(layer.select ? [{ by: 'select', select: layer.select }] : []), ...(raw.kind === 'stroke' ? [{ by: 'stroke', points: layer.points, radius: layer.radius, soft: layer.soft, dash: layer.dash, mirror: layer.mirror }] : []), ...(raw.kind === 'strokes' ? [{ by: 'strokes', strokes: layer.strokes, how: 'times', live: raw.live }] : [])]
+  const masks = [...(layer.mask ?? []), ...(layer.stencil ? [{ by: 'pattern', pattern: layer.stencil, how: 'times' }] : []), ...(layer.select ? [{ by: 'select', select: layer.select }] : []), ...(raw.kind === 'stroke' ? [{ by: 'stroke', points: layer.points, radius: layer.radius, soft: layer.soft, dash: layer.dash, mirror: layer.mirror }] : []), ...(raw.kind === 'strokes' || (isWide(raw.kind) && raw.kind !== 'smudge' && layer.strokes) ? [{ by: 'strokes', strokes: layer.strokes, how: 'times', live: raw.live }] : [])]
   large.mask = masks.map((one) => maskedWith(one, times))
+  if (raw.live) large.live = true
   return layer.only ? onlyOn(large) : large
 }
 

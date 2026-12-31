@@ -12,18 +12,20 @@ export class Pad {
   // same texture where somebody has just made it (standOf): then it need not be laid once more.
   constructor(ground, coats, size, pictures, { glows, stand }) {
     this.glows = glows
+    this.live = coats.reduce((found, coat) => found ?? (coat && liveIn(coat.layers)), null) // how many layers are over it
+    this.op = null // the layer that is painted, where it takes from elsewhere (wide.js)
     this.coats = coats
     this.pictures = { ...pictures }
     this.named = !Object.keys(pictures).length
     this.own = null // keep and add of the strokes (strokes.js), as they are now
     this.work = new Work(ground, coats, size, pictures, { pad: this })
     this.spots = this.work.spots
-    if (!this.own) throw new Error('nothing there is painted by hand')
+    if (!this.own && !this.op) throw new Error('nothing there is painted by hand')
     const { work } = this
-    if (stand) {
+    if (stand && !work.wides.size) {
       Object.assign(work, copied(stand))
       work.covers = work.covers.map((covers, r) => covers && again(covers, stand.kept[r], keptIn(coats[r].layers)))
-    } else work.lays()
+    } else work.lays(this.live)
     const { high, tilts, out } = work
     this.normal = tilted(ground, this.spots, high, tilts)
     this.tilt = tiltOf(ground, this.spots, high, tilts, this.normal)
@@ -47,6 +49,15 @@ export class Pad {
     return this.own
   }
 
+  // wide is told of the layer that is painted, where that takes what lies beneath from elsewhere.
+  wide(op) {
+    this.op = op
+    this.strokes = op.layer.strokes
+  }
+  get smudges() {
+    return this.op?.layer.kind === 'smudge'
+  }
+
   // maps are the whole texture as it is now, to show. What it spreads beside the pieces stays in the pad's own sheets.
   maps() {
     const { work, spots, normal, glows } = this
@@ -60,10 +71,17 @@ export class Pad {
   begin({ stroke, full, pictures = {} }) {
     this.settle()
     Object.assign(this.pictures, pictures)
-    this.stroke = filledStroke(stroke)
+    this.stroke = { ...filledStroke(stroke), points: [] }
+    this.told()
+    if (this.smudges) this.op.hold()
     this.hand = new Hand(this.spots, this.stroke, this.pictures)
     this.last = null
     return this.redo(this.fills(full))
+  }
+
+  // told has the layer that takes from elsewhere know the strokes as they are.
+  told() {
+    if (this.op) this.op.layer = { ...this.op.layer, strokes: this.strokes }
   }
 
   // set has other strokes be there than those that were painted, after somebody took one back or changed one.
@@ -72,6 +90,14 @@ export class Pad {
     this.back()
     this.stroke = null
     this.strokes = strokes
+    this.told()
+    if (this.smudges) {
+      const { op } = this
+      const [was, done] = [op.result, op.done]
+      op.work()
+      const others = Object.entries(op.result)
+      return this.redo(Array.from(done.keys()).filter((n) => done[n] !== op.done[n] || others.some(([key, list]) => list[n] !== was[key][n])))
+    }
     const { own, before } = this
     const { keep, add } = laid(this.spots, strokes, this.pictures)
     const hit = []
@@ -80,13 +106,14 @@ export class Pad {
       list.keep.set(keep)
       list.add.set(add)
     }
+    if (this.op) this.op.work(hit)
     const all = this.fills(full)
     return this.redo(all.length ? all : hit)
   }
 
   // fills says whether the strokes begin with all of the layer, and gives the spots that are others by that: all, or none.
-  fills(full = this.own.full) {
-    if (Boolean(full) === Boolean(this.own.full)) return []
+  fills(full = this.own?.full) {
+    if (!this.own || Boolean(full) === Boolean(this.own.full)) return []
     this.own.full = full
     return Array.from({ length: this.spots.count }, (_, n) => n)
   }
@@ -107,12 +134,18 @@ export class Pad {
       if (v <= now[n]) return
       if (!now[n]) this.touched.push(n)
       now[n] = v
-      own.keep[n] = before.keep[n]
-      own.add[n] = before.add[n]
-      put(own.keep, own.add, n, v * strength, erase)
+      if (own) {
+        own.keep[n] = before.keep[n]
+        own.add[n] = before.add[n]
+        put(own.keep, own.add, n, v * strength, erase)
+      }
       hit.add(n)
     })
-    return [...hit]
+    const all = [...hit]
+    stroke.points.push(...(stroke.points.length ? line.slice(1) : line))
+    if (this.smudges) this.op.smear(all, (n) => now[n], stroke, this.op.wayOf(stroke, stroke.points))
+    else if (all.length) this.op?.work(all)
+    return all
   }
 
   // end closes the stroke with the places that are written down of it, which may be fewer: from then on the pad is as the
@@ -120,8 +153,11 @@ export class Pad {
   end({ points }) {
     const were = this.back()
     this.hand = new Hand(this.spots, this.stroke, this.pictures)
+    this.stroke.points = []
     this.cover(points)
-    const patch = this.redo([...new Set([...were, ...this.touched])])
+    // What lies over it and takes from elsewhere may be another one anywhere.
+    const far = this.work.ops.some(({ key }) => key < this.live)
+    const patch = this.redo(far ? Array.from({ length: this.spots.count }, (_, n) => n) : [...new Set([...were, ...this.touched])])
     this.settle()
     this.strokes = [...this.strokes, { ...this.stroke, points }]
     this.stroke = null
@@ -130,7 +166,7 @@ export class Pad {
 
   // stand is the texture as it is now: see standOf.
   stand() {
-    if (this.stroke || !this.named) return null
+    if (this.stroke || !this.named || this.work.wides.size) return null
     const { strokes, own } = this
     const now = (value) => (Array.isArray(value) ? value.map(now) : value && typeof value === 'object' ? { ...Object.fromEntries(Object.entries(value).map(([key, one]) => [key, now(one)])), ...(value.live ? { strokes, ...(value.by ? { full: own.full } : {}) } : {}) } : value)
     return standOf(this.work, this.coats.map(now), { copy: false })
@@ -147,10 +183,13 @@ export class Pad {
   back() {
     const { touched, own, before, now } = this
     for (const n of touched) {
-      own.keep[n] = before.keep[n]
-      own.add[n] = before.add[n]
+      if (own) {
+        own.keep[n] = before.keep[n]
+        own.add[n] = before.add[n]
+      }
       now[n] = 0
     }
+    if (this.smudges && touched.length) this.op.back(touched)
     this.touched = []
     return touched
   }
@@ -158,8 +197,10 @@ export class Pad {
   // settle has the next stroke go over this one.
   settle() {
     for (const n of this.touched) {
-      this.before.keep[n] = this.own.keep[n]
-      this.before.add[n] = this.own.add[n]
+      if (this.own) {
+        this.before.keep[n] = this.own.keep[n]
+        this.before.add[n] = this.own.add[n]
+      }
       this.now[n] = 0
     }
     this.touched = []
@@ -171,7 +212,7 @@ export class Pad {
     if (!hit.length) return { patches: [] }
     const { spots, work } = this
     const { size, cell, of, tri, isle } = spots
-    work.some(Uint32Array.from(hit).sort())
+    work.some(Uint32Array.from(hit).sort(), this.live)
     // A bump leans by what is beside it: those around the spots lean another way as well.
     const lean = hit.length < spots.count / 4 ? new Set(hit) : new Set(Array(spots.count).keys())
     for (const n of lean.size === spots.count ? [] : hit) {
@@ -257,6 +298,21 @@ const keptIn = (layers, kept = true) => layers.flatMap((layer) => {
 const again = (covers, had, has) => {
   const own = covers.filter((_, i) => had[i])
   return has.map((kept) => (kept ? own.shift() : 0))
+}
+
+// liveIn says how many layers of a list are over the one that is painted, itself with them, or null where none is.
+function liveIn(layers) {
+  let row = 0
+  let found = null
+  const go = (list) => {
+    for (const layer of list) {
+      if (layer.live || [layer.mask ?? []].flat().some((mask) => mask.live)) found = row
+      row++
+      if (layer.kind === 'group') go(layer.layers)
+    }
+  }
+  go(layers)
+  return found === null ? null : row - found
 }
 
 // besideOf says for each place of the square next to a piece which one of the piece is nearest, and -1 for all others.

@@ -649,3 +649,102 @@ describe('a layer that adjusts', () => {
     expect(line(0.4)).toBeCloseTo(0.05, 6)
   })
 })
+
+describe('layers that take what lies beneath from elsewhere', () => {
+  // Left half red, right half blue, across the front and over the top of a box.
+  const HALVES = { kind: 'gradient', way: 'right', color: '#ff0000', color2: '#0000ff', from: 0.499, to: 0.501 }
+  const halves = [{ kind: 'fill', color: '#0000ff', roughness: 0.2 }, { kind: 'fill', color: '#ff0000', roughness: 0.8, mask: { by: 'height', along: 'x', from: 0.499, to: 0.501 } }]
+  const redAt = (of, p, look) => seenAt(of, 'colour', p, look)[0]
+  const [F, T] = [[0, 0, 1], [0, 1, 0]]
+
+  it('blur evens out evenly over the cuts of the square, as wide as it says, and only what it names', () => {
+    expect(HALVES.kind).toBe('gradient')
+    const of = painted(BOX(), [...halves, { kind: 'blur', width: 0.3 }])
+    for (const [y, z, look] of [[0, 0.5, F], [0.5, 0, T], [0.48, 0.5, F]]) {
+      const at = (x) => redAt(of, [x, y, z], look)
+      expect(at(0)).toBeCloseTo(0.5, 1)
+      // As a bell curve whose width is twice how far most of it goes.
+      expect(at(0.15)).toBeCloseTo(0.84, 1)
+      expect(at(-0.15)).toBeCloseTo(0.16, 1)
+      expect(at(0.45)).toBeGreaterThan(0.97)
+    }
+    expect(seenAt(of, 'rough', [0, 0, 0.5], F)[1]).toBeCloseTo(0.5, 1)
+    const only = painted(BOX(), [...halves, { kind: 'blur', width: 0.3, only: ['color'] }])
+    expect(seenAt(only, 'rough', [0.05, 0, 0.5], F)[1]).toBeCloseTo(0.8, 1)
+  })
+
+  it('blur along strokes leaves all else as it was, and one after another layer has that in it', () => {
+    const stroke = { points: [[0, 0, 0.5]], radius: 0.2, soft: 0 }
+    const of = painted(BOX(), [...halves, { kind: 'blur', width: 0.2, strokes: [stroke] }])
+    expect(redAt(of, [0.04, 0, 0.5], F)).toBeLessThan(0.8)
+    expect(redAt(of, [0.04, 0.4, 0.5], F)).toBeGreaterThan(0.97)
+    expect(of.maps.covers[0][2]).toBeCloseTo((Math.PI * 0.04) / 6, 2)
+    // Beneath a layer and in a group it is the same as by itself.
+    const over = painted(BOX(), [...halves, { kind: 'group', layers: [{ kind: 'blur', width: 0.2, strokes: [stroke] }] }, { kind: 'fill', color: '#00ff00', mask: { by: 'facing', ragged: 0 } }])
+    expect(redAt(over, [0.04, 0, 0.5], F)).toBeCloseTo(redAt(of, [0.04, 0, 0.5], F), 2)
+    expect(redAt(over, [0.3, 0.5, 0], T)).toBeLessThan(0.02)
+  })
+
+  it('sharpen makes a soft border steeper', () => {
+    const soft = { kind: 'blur', width: 0.3 }
+    const [one, other] = [[soft], [soft, { kind: 'sharpen', width: 0.2, amount: 1.5 }]].map((more) => painted(BOX(), [...halves, ...more]))
+    const lean = (of) => redAt(of, [0.06, 0, 0.5], F) - redAt(of, [-0.06, 0, 0.5], F)
+    expect(lean(other)).toBeGreaterThan(lean(one) * 1.15)
+  })
+
+  it('clone brings what is somewhere else, also from another side, and turned', () => {
+    const spot = { kind: 'strokes', color: '#ff0000', strokes: [{ points: [[0.2, 0.5, 0.2], [0.2, 0.5, -0.1]], radius: 0.05, soft: 0 }] }
+    const clone = (more) => painted(BOX(), [{ kind: 'fill', color: '#0000ff' }, spot, { kind: 'clone', strokes: [{ points: [[0, 0, 0.5]], radius: 0.3, soft: 0 }], from: [0.2, 0.5, 0.2], ...more }])
+    // On the top the line goes to the back, which is up on the front.
+    const of = clone()
+    expect(redAt(of, [0, 0.2, 0.5], F)).toBeGreaterThan(0.9)
+    expect(redAt(of, [0, -0.2, 0.5], F)).toBeLessThan(0.1)
+    expect(redAt(of, [0.2, 0, 0.5], F)).toBeLessThan(0.1)
+    const turned = clone({ turn: 90 })
+    expect([redAt(turned, [0.2, 0, 0.5], F), redAt(turned, [-0.2, 0, 0.5], F)].map(Math.round).sort()).toEqual([0, 1])
+    expect(redAt(turned, [0, 0.2, 0.5], F)).toBeLessThan(0.1)
+  })
+
+  it('smudge draws a colour along its way', () => {
+    const go = (from, to) => painted(BOX(), [...halves, { kind: 'smudge', length: 0.3, strokes: [{ points: [[from, 0, 0.5], [to, 0, 0.5]], radius: 0.1, soft: 0 }] }])
+    // From the red side into the blue one, and the other way.
+    expect(redAt(go(0.3, -0.3), [-0.08, 0, 0.5], F)).toBeGreaterThan(0.3)
+    expect(redAt(go(0.3, -0.3), [0.08, 0, 0.5], F)).toBeGreaterThan(0.95)
+    expect(redAt(go(-0.3, 0.3), [0.08, 0, 0.5], F)).toBeLessThan(0.7)
+    expect(redAt(go(0.3, -0.3), [-0.08, 0.2, 0.5], F)).toBeLessThan(0.05)
+  })
+
+  it('goes on into itself on a square', () => {
+    const brush = new Brush()
+    const coat = { under: { ...UNDER, repeat: [1, 1] }, layers: readPaint([{ kind: 'stripes', scale: 0.5 }, { kind: 'blur', width: 0.2 }]).layers, occlusion: 0 }
+    const { maps } = brush.make({ key: 's', square: 1, coat, size: 128 })
+    const at = (x, y) => maps.colour[(y * 128 + x) * 4]
+    for (let y = 0; y < 128; y += 9) expect(Math.abs(at(0, y) - at(127, y))).toBeLessThan(14)
+  })
+
+  it.each([['clone', { from: [0.2, 0.5, 0] }], ['smudge', {}], ['blur', { width: 0.1 }], ['sharpen', { width: 0.05 }]])('%s is painted by hand, and in the end the same as the file makes it', async (kind, more) => {
+    const scene = sceneOf([{ name: 'A', shape: 'box', material: 'M', paint: { size: 256, layers: [{ kind: 'dots', scale: 0.2 }] } }], { materials: { M: { layers: [{ kind: 'checker', scale: 0.3 }] } } })
+    const { coats, builder } = await coatsOf(scene)
+    const pad = await coats.pad(scene, 'A', { path: [1], fresh: { kind, ...more } })
+    const first = pad.found.maps.colour.data.slice()
+    let now = scene
+    for (const points of [[[-0.2, 0, 0.5], [0, 0.1, 0.5], [0.2, 0, 0.5]], [[0, -0.2, 0.5], [0, 0.2, 0.5]]]) {
+      pad.begin({ radius: 0.1 })
+      await pad.lay(points.slice(0, 2))
+      await pad.lay(points.slice(2))
+      const { write } = await pad.end()
+      now = write(now)
+      coats.of(now.objects[0], builder.of(now.objects[0], now), 'M', now)
+      expect(pad.sees).toBe(true)
+    }
+    const { coats: fresh, builder: other } = await coatsOf(now)
+    const own = fresh.of(now.objects[0], other.of(now.objects[0], now), 'M', now).worn[0].look.baked.colour.data
+    const apart = (a, b) => a.reduce((most, n, i) => Math.max(most, Math.abs(n - b[i])), 0)
+    expect(apart(own, first)).toBeGreaterThan(20)
+    const shown = pad.found.maps.colour.data
+    expect(own.reduce((many, n, i) => many + (Math.abs(n - shown[i]) > 3 ? 1 : 0), 0) / own.length).toBeLessThan(0.002)
+    // Both strokes taken back.
+    coats.of(scene.objects[0], builder.of(scene.objects[0], scene), 'M', scene)
+    await vi.waitFor(() => expect(apart(pad.found.maps.colour.data, first)).toBeLessThan(3))
+  })
+})

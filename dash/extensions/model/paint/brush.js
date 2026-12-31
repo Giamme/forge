@@ -149,10 +149,11 @@ export class Work {
     this.state = stateFor()
     this.bit = { n: new Uint32Array(BIT), at: new Float32Array(BIT * 3), looks: new Float32Array(BIT * 3), relief: this.state.high, within: null }
     const { tile = 0 } = ground
+    this.wides = new Map() // layers that see all of the body as it is beneath them (wide.js), by how many are over them
     this.runs = coats.map((coat, r) => {
       const [begin, end] = ranges[r]
       if (!coat || begin === end) return null
-      const room = { ground, spots: this.spots, box: ground.box, px, tile, pictures, ...more, peek: more.peek && more.peek.rows[r] !== null ? { ...more.peek, row: more.peek.rows[r] } : null }
+      const room = { ground, spots: this.spots, box: ground.box, px, tile, pictures, wides: this.wides, run: r, rows: rowsIn(coat.layers), ...more, peek: more.peek && more.peek.rows[r] !== null ? { ...more.peek, row: more.peek.rows[r] } : null }
       const steps = programOf(coat.layers, room, (row, part) => (this.covers[r][row] += part / (end - begin)))
       const under = beneath(coat.under, room)
       return { begin, end, steps, under, shade: coat.occlusion && !tile ? this.spots.shade() : null, dim: coat.occlusion }
@@ -174,30 +175,80 @@ export class Work {
     return { ...closed(spots, this.out, normal, span), covers: this.covers }
   }
 
-  // lays has all layers laid everywhere.
-  lays() {
+  // lays has all layers laid everywhere. Up to each that takes from elsewhere it is done by itself, as a stage from which it
+  // goes on. live is the one, by how many are over it, that a hand is painting: what is before it stays at hand.
+  lays(live = null) {
+    const all = (run, does) => {
+      for (let from = run.begin; from < run.end; from += BIT) does.call(this, run, this.spots.bit(from, Math.min(BIT, run.end - from), this.bit))
+    }
+    this.covers.forEach((covers) => covers?.fill(0))
+    for (const run of this.runs) if (run) run.start = null
+    for (const op of this.ops) {
+      op.begin()
+      this.stage(op, all)
+      op.work()
+      if (live === null || op.key >= live) this.beginAt(op)
+    }
+    this.covers.forEach((covers) => covers?.fill(0))
+    for (const run of this.runs) if (run) all(run, this.lay)
+    if (live === null) for (const op of this.ops) op.stage = op.result = null
+  }
+
+  // ops are the layers that take from elsewhere, from below up.
+  get ops() {
+    return [...this.wides].sort(([a], [b]) => b - a).map(([key, op]) => Object.assign(op, { key }))
+  }
+
+  // stage takes down what is beneath one of them, by each(run, does), which has does be done with bits of a run.
+  stage(op, each) {
+    op.mode = 'keep'
+    this.bit.whole = true
+    this.runs.forEach((run, r) => run && op.runs.has(r) && each(run, this.advance))
+    this.bit.whole = false
+  }
+
+  // beginAt has runs begin at one of them from then on, where it is in no group.
+  beginAt(op) {
     for (const run of this.runs) {
-      if (run) for (let from = run.begin; from < run.end; from += BIT) this.lay(run, this.spots.bit(from, Math.min(BIT, run.end - from), this.bit))
+      const at = run ? run.steps.findIndex((step) => step.op === op) : -1
+      if (at >= 0) run.start = { at, stage: op.stage }
     }
   }
 
   // some has them laid anew on some spots, which are in the order of their numbers.
-  some(list) {
-    for (const run of this.runs) {
-      if (!run) continue
+  some(list, live = null) {
+    const each = (run, does) => {
       let [from, end] = [0, list.length]
       while (from < end && list[from] < run.begin) from++
       while (end > from && list[end - 1] >= run.end) end--
-      for (; from < end; from += BIT) this.lay(run, this.spots.pick(list, from, Math.min(BIT, end - from), this.bit))
+      for (; from < end; from += BIT) does.call(this, run, this.spots.pick(list, from, Math.min(BIT, end - from), this.bit))
     }
+    // What lies over a stroke and takes from elsewhere is only right where the stroke itself is: lays has it all right.
+    for (const op of this.ops) {
+      if (live === null || op.key >= live) continue
+      this.stage(op, each)
+      op.work(list)
+    }
+    for (const run of this.runs) if (run) each(run, this.lay)
+  }
+
+  // advance has the layers of a run laid on a bit, from where that begins.
+  advance({ steps, under, start }, bit) {
+    const { state } = this
+    bit.stop = false
+    bit.within = null
+    state.cover = null
+    if (start) start.stage.load(state, bit)
+    else under.lay(state, bit, this.tilts)
+    for (let i = start?.at ?? 0; i < steps.length && !bit.stop; i++) steps[i](state, bit)
   }
 
   // lay makes one bit of a run.
-  lay({ steps, under, shade, dim }, bit) {
+  lay(run, bit) {
     const { state, out, span, high } = this
     const { cell } = this.spots
-    under.lay(state, bit, this.tilts)
-    for (const work of steps) work(state, bit)
+    const { shade, dim } = run
+    this.advance(run, bit)
     for (let i = 0; i < bit.count; i++) {
       const n = bit.n[i]
       const to = cell[n] * 4

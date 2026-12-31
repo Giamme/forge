@@ -159,14 +159,15 @@ export class Prints {
 }
 const [AT, LOOK] = [new Float64Array(3), new Float64Array(3)]
 
-// tangent is a way along the body where that looks to `look`, as near to another as can be.
-function tangent(way, look) {
+// tangent is a way along the body where that looks to `look`, as near to another as can be. Of upwards it is the way to the
+// back on what looks up, as on a map that lies before one, and to the front on what looks down.
+export function tangent(way, look) {
   const on = (v) => {
     const out = v.reduce((sum, n, k) => sum + n * look[k], 0)
     return v.map((n, k) => n - look[k] * out)
   }
   const own = on(way)
-  return Math.hypot(...own) > Math.hypot(...way) * 1e-3 ? unit(own) : unit(on(Math.abs(look[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]))
+  return Math.hypot(...own) > Math.hypot(...way) * 1e-3 ? unit(own) : unit(on(Math.abs(look[2]) < 0.9 ? [0, 0, look[1] > 0 ? -1 : 1] : [1, 0, 0]))
 }
 
 // printed is a tip out of a picture: its light, or in one with clear parts what is solid.
