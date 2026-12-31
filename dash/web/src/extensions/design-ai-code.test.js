@@ -29,6 +29,11 @@ describe('a frame', () => {
   })
 })
 
+it('a link of a page to itself is told as that', async () => {
+  await at.use('write', { frame: 'orders', html: '<a href="../frames/orders.html">Orders</a>' })
+  expect(await at.use('read', { frame: 'orders' })).toMatch(/"Orders"[^\n]*leads to its own page/)
+})
+
 describe('what a run built', () => {
   const picture = (id, route, more = {}) => ({ id, name: id, route, width: 1280, wide: 1280, state: null, ...more })
   const runs = [

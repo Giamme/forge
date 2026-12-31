@@ -5,7 +5,7 @@ import { SYSTEM } from '../doc/board.js'
 import { flowOf } from '../doc/box.js'
 import { componentsOf, copiesOf, nameIn } from '../doc/components.js'
 import { contractOf } from '../doc/contract.js'
-import { labelOf, linksOf, locksOf, nameOf, refOf } from '../doc/edit.js'
+import { labelOf, linksOf, locksOf, nameOf, refOf, within as pathFrom } from '../doc/edit.js'
 import { facesSay, fontsOf, looseFonts } from '../doc/fonts.js'
 import { columnsOf, gridOf } from '../doc/grid.js'
 import { guidesOf } from '../doc/guides.js'
@@ -137,7 +137,7 @@ export function lineOf(view, node, { board = null, within = null } = {}) {
     if (isText(page.text, node) && tidy(texts(page.text, node))) more.push(`type ${px(style.fontSize)}/${style.fontWeight}`)
   }
   const to = value(node, { a: 'href', form: 'action' }[node.tag])
-  if (to && !to.startsWith('#')) more.push(`leads to ${(board && leadsTo(board, view, to)?.id) ?? to}${node.tag === 'form' ? ' once it is sent' : ''}${saysMotion(node) && `, ${saysMotion(node)}`}`)
+  if (to && !to.startsWith('#')) more.push(`leads to ${(board && leadsTo(board, view, to)?.id) ?? (pathFrom(view.file, to) === view.file ? 'its own page' : to)}${node.tag === 'form' ? ' once it is sent' : ''}${saysMotion(node) && `, ${saysMotion(node)}`}`)
   return `${words.join(' ')} · ${more.join(', ')}`
 }
 

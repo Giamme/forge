@@ -203,12 +203,12 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   else step('forge dash board check takes the board an AI wrote, and warns of its 30 links out of the board')
   // The same rules as the app's, in a terminal: what only a page that is drawn can tell, and a picture in the dark.
   const chrome = process.env.FORGE_DASH_E2E_CHROME && { FORGE_DASH_CHROME: process.env.FORGE_DASH_E2E_CHROME }
-  const drawn = spawnSync(bin, ['board', 'check', dir, '--full', '--json'], { env: { ...env, ...chrome }, cwd: projectDir, encoding: 'utf8', timeout: 180_000 })
-  const { full } = drawn.stdout ? Object.values(JSON.parse(drawn.stdout))[0] : {}
+  const looked = spawnSync(bin, ['board', 'check', dir, '--full', '--json'], { env: { ...env, ...chrome }, cwd: projectDir, encoding: 'utf8', timeout: 180_000 })
+  const { full } = looked.stdout ? Object.values(JSON.parse(looked.stdout))[0] : {}
   const dim = join(projectDir, 'dim.png')
   const shot = spawnSync(bin, ['board', 'shot', dir, 'f01', '--scheme', 'dark', '--out', dim], { env: { ...env, ...chrome }, cwd: projectDir, encoding: 'utf8', timeout: 90_000 })
   const titles = (full?.findings ?? []).map(({ title }) => title)
-  if (full?.drawn !== 31 || !titles.length || !existsSync(dim)) fail(`board check --full: ${drawn.status} ${drawn.stderr} drew ${full?.drawn}, ${titles.join('; ')}; shot ${shot.status} ${shot.stderr}`)
+  if (full?.drawn !== 31 || !titles.length || !existsSync(dim)) fail(`board check --full: ${looked.status} ${looked.stderr} drew ${full?.drawn}, ${titles.join('; ')}; shot ${shot.status} ${shot.stderr}`)
   else step('forge dash board check --full draws its 31 pages with no app and says what the pane of the app does; shot has one in the dark')
   remove(dim)
   // One more, hostile in every way but a script's.
