@@ -18,21 +18,23 @@ export function unrolled(state, { place, corners, list, size, up, flip = false }
   // What is smoothed out also draws together along the surface: only how far it has gone out or in counts, so that nothing gets nearer
   // to anything else on the table.
   const { ground } = state
+  const deep = new Float64Array(list.length) // how far the form lies within the surface
   list.forEach((i, l) => {
     let off = 0
     for (let k = 0; k < 3; k++) off += (at[l * 3 + k] - ground[i * 3 + k]) * looks[l * 3 + k]
+    deep[l] = Math.max(0, -off)
     for (let k = 0; k < 3; k++) at[l * 3 + k] = ground[i * 3 + k] + looks[l * 3 + k] * off
   })
   const slot = state.slot?.length >= state.gone.length ? state.slot : (state.slot = new Int32Array(state.gone.length).fill(-1))
   list.forEach((i, l) => (slot[i] = l))
   try {
-    return laid(state, { place, corners, list, up, flip, at, looks, slot })
+    return laid(state, { place, corners, list, up, flip, at, looks, deep, slot })
   } finally {
     for (const i of list) slot[i] = -1
   }
 }
 
-function laid(state, { place, corners, list, up, flip, at, looks, slot }) {
+function laid(state, { place, corners, list, up, flip, at, looks, deep, slot }) {
   const { head, next, owner, first, sides, corners: of } = state
   const count = list.length
   const spots = new Float64Array(count * 2).fill(NaN)
@@ -70,6 +72,32 @@ function laid(state, { place, corners, list, up, flip, at, looks, slot }) {
     around(l)
   }
 
+  // between is the way from one point to another over the form. Where that is round it lies within the surface and is shorter: a thin rim
+  // would be gone round as if it had no thickness. So as much is added as the surface goes round further than the form does.
+  function between(l, m, out) {
+    const [a, b] = [l * 3, m * 3]
+    for (let k = 0; k < 3; k++) out[k] = at[b + k] - at[a + k]
+    const more = ((deep[l] + deep[m]) / 2) * Math.acos(Math.min(1, Math.max(-1, looks[a] * looks[b] + looks[a + 1] * looks[b + 1] + looks[a + 2] * looks[b + 2])))
+    if (!(more > 0)) return
+    const { ground } = state
+    const [i, j] = [list[l] * 3, list[m] * 3]
+    let up = 0
+    for (let k = 0; k < 3; k++) {
+      WAY[k] = ground[j + k] - ground[i + k]
+      HALF[k] = looks[a + k] + looks[b + k]
+      up += HALF[k] * HALF[k]
+    }
+    const high = up > 0 ? (WAY[0] * HALF[0] + WAY[1] * HALF[1] + WAY[2] * HALF[2]) / up : 0
+    let long = 0
+    for (let k = 0; k < 3; k++) {
+      WAY[k] -= HALF[k] * high
+      long += WAY[k] * WAY[k]
+    }
+    if (!(long > 0)) return
+    long = more / Math.sqrt(long)
+    for (let k = 0; k < 3; k++) out[k] += WAY[k] * long
+  }
+
   // around tells those beside a point that lies already how far they are by that one alone: so it is known whose turn is next.
   function around(l) {
     for (let c = head[list[l]]; c >= 0; c = next[c]) {
@@ -77,7 +105,8 @@ function laid(state, { place, corners, list, up, flip, at, looks, slot }) {
       for (let d = first[f], end = d + sides[f]; d < end; d++) {
         const m = slot[of[d]]
         if (m < 0 || done[m]) continue
-        const [x, y, z] = [at[m * 3] - at[l * 3], at[m * 3 + 1] - at[l * 3 + 1], at[m * 3 + 2] - at[l * 3 + 2]]
+        between(l, m, OFF)
+        const [x, y, z] = OFF
         const o = l * 3
         const u = x * right[o] + y * right[o + 1] + z * right[o + 2]
         // What is up there is square to what is right.
@@ -90,15 +119,14 @@ function laid(state, { place, corners, list, up, flip, at, looks, slot }) {
   // settle says where a point lies from all those about it that lie already: the nearer one is, the more it counts.
   function settle(m) {
     let [u, v, x, y, z, all] = [0, 0, 0, 0, 0, 0]
-    const off = [0, 0, 0]
     for (let c = head[list[m]]; c >= 0; c = next[c]) {
       const f = owner[c]
       for (let d = first[f], end = d + sides[f]; d < end; d++) {
         const l = slot[of[d]]
         if (l < 0 || !done[l]) continue
-        for (let k = 0; k < 3; k++) off[k] = at[m * 3 + k] - at[l * 3 + k]
-        const w = 1 / Math.max(off[0] * off[0] + off[1] * off[1] + off[2] * off[2], 1e-30)
-        step(looks, l * 3, right, l * 3, looks, m * 3, off, flip, turn)
+        between(l, m, OFF)
+        const w = 1 / Math.max(OFF[0] * OFF[0] + OFF[1] * OFF[1] + OFF[2] * OFF[2], 1e-30)
+        step(looks, l * 3, right, l * 3, looks, m * 3, OFF, flip, turn)
         u += (spots[l * 2] + STEP[0]) * w
         v += (spots[l * 2 + 1] + STEP[1]) * w
         x += turn[0] * w
@@ -136,6 +164,7 @@ function partsOf(points, corners, p) {
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
 const STEP = new Float64Array(2)
+const [OFF, WAY] = [new Float64Array(3), new Float64Array(3)]
 const HALF = new Float64Array(3)
 
 // step goes from a place where the surface looks to n (at o in its list) and right is `right` (at p) to another, `off` away, where it

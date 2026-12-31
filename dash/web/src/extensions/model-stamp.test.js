@@ -12,6 +12,7 @@ import { BRUSHES, HOLDS, KEEPERS, begin, bodyOf, close, dab, finish, start, stro
 import { CHANGES, step } from '../../../extensions/model/geo/change.js'
 import { heightsOf, reliefOf } from '../../../extensions/model/geo/picture.js'
 import { SHAPES, shaped } from '../../../extensions/model/geo/shapes.js'
+import { unrolled } from '../../../extensions/model/geo/unroll.js'
 import { Tray } from '../../../extensions/model/view/tray.js'
 import { opened } from './model-hand-kit.js'
 import { healthOf } from './model-health.js'
@@ -158,6 +159,31 @@ describe('a stamp', () => {
     expect([along[0], along.at(-1)].map(Math.abs)).toEqual([expect.closeTo(0.2, 1), expect.closeTo(0.2, 1)])
     expect(Math.max(...along.slice(1).map((n, i) => n - along[i]))).toBeLessThan(0.02)
     expect(Math.max(...up.map((p) => Math.abs(p[2 - long])))).toBeLessThan(seam * 0.2 * 0.6)
+  })
+
+  // A cup without a floor: 20 cm wide, its wall 6 mm thick, with its lower rim at -0.05.
+  const WALL = 0.006
+  const cup = (edge) => done(make('lathe', { profile: [[0.1, 0.05], [0.1, -0.05]], wall: WALL }), 'remesh', { edge })
+
+  it('goes round a thin rim as a sticker does: what comes up inside is what hangs over, less the wall itself', () => {
+    const state = begin(cup(0.003))
+    const place = [0, -0.035, 0.1] // 15 mm above the rim
+    const { at, corners } = state.nearest(place)
+    const list = Array.from({ length: state.count }, (_, i) => i).filter((i) => Math.hypot(...at.map((n, k) => state.points[i * 3 + k] - n)) < 0.06)
+    const { spots } = unrolled(state, { place: at, corners, list, size: 0.008, up: [0, 1, 0] })
+    const inside = list.flatMap((i, l) => (Math.hypot(state.points[i * 3], state.points[i * 3 + 2]) < 0.1 - WALL * 0.9 && Math.abs(state.points[i * 3]) < 0.004 ? [[state.points[i * 3 + 1] + 0.05, -spots[l * 2 + 1]]] : []))
+    expect(inside.length).toBeGreaterThan(10)
+    for (const [high, far] of inside) if (high > WALL) expect(Math.abs(far - (0.015 + WALL + high))).toBeLessThan(0.0025)
+  })
+
+  it('stays on the side of a thin wall that was pointed at, also where the mesh is coarse and goes round once it is finer', () => {
+    const of = make('lathe', { profile: [[0.06, 0.105], [0.1, 0.06], [0.115, 0], [0.11, -0.05]], wall: 0.001, segments: 48 })
+    for (const more of [{ at: [0.05, 0.03, 0.0965] }, { path: [[0.03, 0.03, 0.103], [0.05, 0.03, 0.0965]] }, { at: [0.05, 0.03, 0.0965], mirror: ['x'] }]) {
+      const state = begin(of)
+      const { moved: { from, to } } = stroke(state, { brush: 'stamp', file: 'dome.png', radius: 0.02, height: 0.004, ...more }, { pictures })
+      expect(Math.hypot(to[0], to[2]) - Math.hypot(from[0], from[2])).toBeGreaterThan(0.003)
+      sound(bodyOf(state))
+    }
   })
 
   it('has no steps, from eight bits as from sixteen', () => {
@@ -435,6 +461,18 @@ describe('the tool sculpt', () => {
     await expect(stamp('Fancy scar')).rejects.toThrow('file takes a picture of the project by its path')
     await expect(stamp()).rejects.toThrow('file: which picture of the project')
     expect(text('models/thing/scene.json')).toBe(was)
+  })
+
+  it('has a place on a thin wall mean the outside, and says of a print that goes through it', async () => {
+    const { sculpt, strokes } = open([{ name: 'Ball', shape: 'lathe', profile: [[0.02, 0.1], [0.1, 0.06], [0.1, -0.05]], wall: 0.004, modifiers: [{ kind: 'remesh', edge: 0.004 }] }])
+    const stamp = (z, height) => ({ brush: 'stamp', file: 'textures/letter.png', at: [0, 0, z], radius: 0.02, height })
+    const outside = await sculpt({ strokes: [stamp(0.0955, 0.002)] })
+    expect(outside).toMatch(/has its place within a wall of 0\.00\d+ m or right behind it: it goes on the outside, at \[0, 0, 0.1/)
+    expect(strokes()[0].at[2]).toBeCloseTo(0.1, 3)
+    expect(await sculpt({ strokes: [stamp(0.09, 0.002)] })).toMatch(/is on the inside of Ball, which is hollow there: on the outside it would be at \[-?0, 0, 0.1/)
+    const through = await sculpt({ strokes: [stamp(0.1, -0.005)] })
+    expect(through).toContain('goes deeper than the wall, which is 0.0')
+    expect(await sculpt({ strokes: [stamp(-0.1, -0.001)] })).not.toMatch(/deeper|inside/)
   })
 
   it('says of a picture without anything in it, and of a height of 0, that they do nothing', async () => {
