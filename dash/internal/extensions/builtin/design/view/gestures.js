@@ -63,6 +63,9 @@ function aligned(canvas, box, others, free) {
 
 const others = (canvas, ids) => canvas.studio.placed.filter((f) => !ids.includes(f.id))
 
+// copied leaves copies of what is picked so far from it, and answers them as they are to be picked.
+const copied = (studio, draft, to) => (studio.sections.length ? copies(studio, draft, to) : studio.standing.map((f) => ({ frame: copyFrame(draft, f.id, { x: f.x + to.x, y: f.y + to.y }) })))
+
 // moveFrames moves the frames that are picked, and the sections with the frames in them.
 export function moveFrames(canvas, event, { click }) {
   const { studio } = canvas
@@ -81,10 +84,8 @@ export function moveFrames(canvas, event, { click }) {
       const got = aligned(canvas, { ...start, x: start.x + by.x, y: start.y + by.y }, alt ? [...studio.placed, ...studio.areas] : near, free)
       const to = { x: Math.round(by.x + got.x), y: Math.round(by.y + got.y) }
       last = studio.board.draft()
-      last.made = []
-      if (alt && sections.length) last.made = copies(studio, last, to)
-      else if (alt) last.made = frames.map((f) => ({ frame: copyFrame(last, f.id, { x: f.x + to.x, y: f.y + to.y }) }))
-      else {
+      last.made = alt ? copied(studio, last, to) : []
+      if (!alt) {
         for (const { id } of sections) moveSection(last, id, to)
         for (const f of loose) last.set(f.id, { x: f.x + to.x, y: f.y + to.y })
       }

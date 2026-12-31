@@ -559,23 +559,19 @@ export class Canvas {
     input?.select()
   }
 
-  // pressArea is a press on the name of a section.
+  // pressArea is a press on the name of a section, and pressLabel on that of a frame.
   pressArea(event, { id }) {
-    if (event.button !== 0) return
-    const { studio } = this
-    const item = { frame: null, key: null, section: id }
-    this.pressed = { label: `section ${id}` }
-    this.el.focus({ preventScroll: true })
-    if (event.shiftKey) return studio.toggle(item)
-    if (!studio.isPicked(item)) studio.pick([item])
-    moveFrames(this, event, { click: () => studio.pick([item]) })
+    this.pressName(event, { frame: null, key: null, section: id }, `section ${id}`)
   }
 
-  pressLabel(event, frame) {
+  pressLabel(event, { id }) {
+    this.pressName(event, { frame: id, key: null }, id)
+  }
+
+  pressName(event, item, label) {
     if (event.button !== 0) return
     const { studio } = this
-    const item = { frame: frame.id, key: null }
-    this.pressed = { label: frame.id }
+    this.pressed = { label }
     this.el.focus({ preventScroll: true })
     if (event.shiftKey) return studio.toggle(item)
     if (!studio.isPicked(item)) studio.pick([item])
@@ -695,9 +691,22 @@ export class Canvas {
     return distances(box, other).map((d) => this.distance(d))
   }
 
+  // linked is the line from a box to the frame that it leads to. Where that is on another page of the board, it is named where the
+  // line begins.
+  linked(box, to, isOn) {
+    if (!this.studio.placed.includes(to)) {
+      const from = this.stage.view(box.x + box.width, box.y + box.height / 2)
+      return svg`<path d="M${from.x} ${from.y}h28" marker-end="url(#arrow)" ?data-on=${isOn} /><text x=${from.x + 34} y=${from.y + 4}>${calledFrame(to)}</text>`
+    }
+    const right = to.x + to.width / 2 > box.x + box.width / 2
+    const a = this.stage.view(right ? box.x + box.width : box.x, box.y + box.height / 2)
+    const b = this.stage.view(right ? to.x : to.x + to.width, Math.min(Math.max(box.y + box.height / 2, to.y + 24), to.y + to.height - 24))
+    return svg`<path d=${curve(a, b)} marker-end="url(#arrow)" ?data-on=${isOn} />`
+  }
+
   // links draws a line from each element that leads to a frame of the board.
   links(frames) {
-    const { board, placed } = this.studio
+    const { board } = this.studio
     const paths = []
     for (const frame of frames) {
       const page = board.page(frame.file)
@@ -705,18 +714,7 @@ export class Canvas {
       for (const { key, address } of linksOf(page)) {
         const to = leadsTo(board, frame, address)
         const box = to && (this.kept.crowded && this.isSmall(frame) ? frame : this.boxOf({ frame: frame.id, key }))
-        if (!box) continue
-        const on = this.studio.isPicked({ frame: frame.id, key })
-        // A frame on another page of the board is named where the line to it begins.
-        if (!placed.includes(to)) {
-          const from = this.stage.view(box.x + box.width, box.y + box.height / 2)
-          paths.push(svg`<path d="M${from.x} ${from.y}h28" marker-end="url(#arrow)" ?data-on=${on} /><text x=${from.x + 34} y=${from.y + 4}>${calledFrame(to)}</text>`)
-          continue
-        }
-        const right = to.x + to.width / 2 > box.x + box.width / 2
-        const a = this.stage.view(right ? box.x + box.width : box.x, box.y + box.height / 2)
-        const b = this.stage.view(right ? to.x : to.x + to.width, Math.min(Math.max(box.y + box.height / 2, to.y + 24), to.y + to.height - 24))
-        paths.push(svg`<path d=${curve(a, b)} marker-end="url(#arrow)" ?data-on=${on} />`)
+        if (box) paths.push(this.linked(box, to, this.studio.isPicked({ frame: frame.id, key })))
       }
     }
     return svg`<svg class="lines"><defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M1 1 7 4 1 7" /></marker></defs>${paths}</svg>`

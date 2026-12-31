@@ -81,43 +81,49 @@ func board(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		}
 		return c.checkBoards(positional)
 	case "shot":
-		pdf := flags["pdf"] == "true"
-		switch {
-		case !pdf && len(positional) != 2:
-			return usageError(stderr, "board shot takes a board's folder and a frame's id")
-		case pdf && len(positional) == 0:
-			return usageError(stderr, "board shot --pdf takes a board's folder, and the ids of its frames or none for all")
-		case !pdf && (flags["frames"] != "" || flags["looks"] != ""):
-			return usageError(stderr, "--frames and --looks are for --pdf: a picture is of one frame")
-		case pdf && flags["scale"] != "":
-			return usageError(stderr, "a PDF has no --scale: it is as large as its frames, and sharp at any size")
-		}
-		scale := 1.0
-		if s := flags["scale"]; s != "" {
-			if scale, err = strconv.ParseFloat(s, 64); err != nil || scale < 0.5 || scale > 4 {
-				return usageError(stderr, "--scale is a number from 0.5 to 4")
-			}
-		}
-		ctx, stop := signal.NotifyContext(ctx, os.Interrupt)
-		defer stop()
-		ctx, cancel := context.WithTimeout(ctx, shotTimeout)
-		defer cancel()
-		if pdf {
-			frames := positional[1:]
-			if flags["frames"] != "" {
-				frames = append(frames, strings.Split(flags["frames"], ",")...)
-			}
-			looks := map[string]boards.Look{}
-			if said := flags["looks"]; said != "" {
-				if err := json.Unmarshal([]byte(said), &looks); err != nil {
-					return usageError(stderr, "--looks is JSON, {\"<frame>\": {\"dark\": true, \"wears\": [{\"name\": \"class\", \"value\": \"dark\"}]}}: %v", err)
-				}
-			}
-			return c.pdf(ctx, boardDir(positional[0]), frames, looks, flags["out"])
-		}
-		return c.shot(ctx, boardDir(positional[0]), positional[1], flags["out"], scale)
+		return c.boardShot(ctx, positional, flags)
 	}
 	return usageError(stderr, "unknown board command: %s", verb)
+}
+
+// boardShot draws one frame of a board, or prints several with --pdf.
+func (c *extCmd) boardShot(ctx context.Context, positional []string, flags map[string]string) int {
+	pdf := flags["pdf"] == "true"
+	switch {
+	case !pdf && len(positional) != 2:
+		return usageError(c.stderr, "board shot takes a board's folder and a frame's id")
+	case pdf && len(positional) == 0:
+		return usageError(c.stderr, "board shot --pdf takes a board's folder, and the ids of its frames or none for all")
+	case !pdf && (flags["frames"] != "" || flags["looks"] != ""):
+		return usageError(c.stderr, "--frames and --looks are for --pdf: a picture is of one frame")
+	case pdf && flags["scale"] != "":
+		return usageError(c.stderr, "a PDF has no --scale: it is as large as its frames, and sharp at any size")
+	}
+	scale := 1.0
+	if s := flags["scale"]; s != "" {
+		var err error
+		if scale, err = strconv.ParseFloat(s, 64); err != nil || scale < 0.5 || scale > 4 {
+			return usageError(c.stderr, "--scale is a number from 0.5 to 4")
+		}
+	}
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt)
+	defer stop()
+	ctx, cancel := context.WithTimeout(ctx, shotTimeout)
+	defer cancel()
+	if pdf {
+		frames := positional[1:]
+		if flags["frames"] != "" {
+			frames = append(frames, strings.Split(flags["frames"], ",")...)
+		}
+		looks := map[string]boards.Look{}
+		if said := flags["looks"]; said != "" {
+			if err := json.Unmarshal([]byte(said), &looks); err != nil {
+				return usageError(c.stderr, "--looks is JSON, {\"<frame>\": {\"dark\": true, \"wears\": [{\"name\": \"class\", \"value\": \"dark\"}]}}: %v", err)
+			}
+		}
+		return c.pdf(ctx, boardDir(positional[0]), frames, looks, flags["out"])
+	}
+	return c.shot(ctx, boardDir(positional[0]), positional[1], flags["out"], scale)
 }
 
 // boardDir takes a board's folder or its board.json.

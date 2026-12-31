@@ -53,6 +53,21 @@ const cut = (text, how) => (text.length > MOST ? `${text.slice(0, MOST)}\n… cu
 const pageCalled = (draft, title) => pagesOf(draft).find((one) => one.id === title || one.title.toLowerCase() === title.trim().toLowerCase())?.id ?? addPage(draft, title)
 const pageSaid = (board, frame) => pagesOf(board).find(({ id }) => id === pageOf(board, frame))?.title ?? ''
 
+// sectionsFollow has the sections of a page go with their frames once those were put elsewhere. Where others are asked for, by a name
+// for each row, they make room for those.
+function sectionsFollow(draft, board, { page, named, sections, moved }) {
+  const now = (list) => draft.data.frames.filter((frame) => list.includes(frame.id))
+  const asked = sections ? named.flat().map(({ id }) => id) : []
+  for (const one of on(board, sectionsOf(board), page)) {
+    const had = framesIn(board, one).map(({ id }) => id)
+    if (!had.some(moved)) continue
+    const left = had.filter((id) => !asked.includes(id))
+    if (left.length) setSection(draft, one.id, roomAround(now(left)))
+    else dropSection(draft, one.id)
+  }
+  for (const [i, name] of (sections ?? []).entries()) if (name.trim() && named[i]?.length) addSection(draft, { title: name, page, ...roomAround(now(named[i].map(({ id }) => id))) })
+}
+
 // toolsOf gives the handlers, by the tools' names. desk is where the boards lie (desk.js), picture makes a file a part
 // of an answer (forge.picture), and shown has an open page bring something before the person (~kit/show.js).
 export function toolsOf(desk, { picture, shown }) {
@@ -530,17 +545,9 @@ export function toolsOf(desk, { picture, shown }) {
         if (other) throw new Error(`${other.id} is on another page of the board than ${ids[0]}: arrange one page at a time, or move it with set_frame.`)
         const others = on(sheet.board, frames, page).filter((frame) => !ids.includes(frame.id))
         const draft = sheet.board.draft()
-        // Those there are go with their frames, or make room for the ones that are asked for.
-        const had = on(sheet.board, sectionsOf(sheet.board), page).map((one) => ({ id: one.id, frames: framesIn(sheet.board, one).map(({ id }) => id) }))
         const { placed, away } = inRows(last && others.length ? [...named, others] : named, last ? [] : others, sections ?? [])
         for (const [id, spot] of [...placed, ...away]) draft.set(id, spot)
-        const now = (list) => draft.data.frames.filter((frame) => list.includes(frame.id))
-        for (const one of had.filter((area) => area.frames.some((id) => placed.has(id) || away.has(id)))) {
-          const left = sections ? one.frames.filter((id) => !ids.includes(id)) : one.frames
-          if (left.length) setSection(draft, one.id, roomAround(now(left)))
-          else dropSection(draft, one.id)
-        }
-        for (const [i, name] of (sections ?? []).entries()) if (name.trim() && named[i]?.length) addSection(draft, { title: name, page, ...roomAround(now(named[i].map(({ id }) => id))) })
+        sectionsFollow(draft, sheet.board, { page, named, sections, moved: (id) => placed.has(id) || away.has(id) })
         // Those that were not named keep their turn, and the others take the places among them in the order of the rows.
         const order = last ? [...ids, ...others.map(({ id }) => id)] : [...ids]
         const theirs = last ? [...order] : ids

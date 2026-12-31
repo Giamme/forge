@@ -4,6 +4,7 @@ import { html, repeat } from '../~kit/html.js'
 import { touch, union } from '../~kit/snap.js'
 import { copyFrames } from '../doc/edit.js'
 import { addSection, dropSection, framesIn, nextTitle, roomAround, setSection } from '../doc/leaves.js'
+import { place as css } from './insides.js'
 
 const HUES = 5 // the grounds take turns, so that two beside each other are told apart
 const AFAR = 0.3 // a zoom from which on the names of sections are what a board is read by
@@ -11,7 +12,6 @@ export const AREA = { width: 1600, height: 1000 } // px of one that is put down 
 const count = (n, one, more) => (n === 1 ? one : `${n} ${more}`)
 
 const itemOf = ({ id }) => ({ frame: null, key: null, section: id })
-const css = ({ x, y, width, height }) => `transform: translate(${x}px, ${y}px); width: ${width}px; height: ${height}px`
 
 // grounds draws the sections in sight, under the frames. A larger one lies under those in it.
 export function grounds(canvas) {

@@ -1,9 +1,20 @@
 // starts.js: the starting points to choose from, for a board that is there. The form of a new board (boards.js) has them too.
-import { html } from '../~kit/html.js'
-import { addPoint, lower, pointOf, points } from '../doc/starters.js'
+import { html, nothing } from '../~kit/html.js'
+import { addPoint, lower, pointOf, points, SAMPLE } from '../doc/starters.js'
 import { openSheet } from './sheet.js'
 
-export const screens = ({ frames }) => `${frames.length} frames${frames.some(({ width }) => width < 500) && frames.some(({ width }) => width > 500) ? ', wide and phone' : ''}`
+const screens = ({ frames }) => `${frames.length} frames${frames.some(({ width }) => width < 500) && frames.some(({ width }) => width > 500) ? ', wide and phone' : ''}`
+
+// startsRow is the line of the form of a new board that says what it begins with: said.start is that, an id, 'sample' or nothing.
+export function startsRow(said, all, draw) {
+  const point = all.find(({ id }) => id === said.start)
+  const help = said.start === 'sample' ? SAMPLE.about : point ? `${point.about}. ${screens(point)}` : nothing
+  return html`<fd-field label="It begins with" help=${help}><select @change=${(event) => ((said.start = event.target.value), draw())}>
+    <option value="">An empty frame</option>
+    ${all.map((one) => html`<option value=${one.id}>${one.title}</option>`)}
+    <option value="sample">${SAMPLE.title}, a sample to look around in</option>
+  </select></fd-field>`
+}
 
 // openStarts asks which, and puts its frames on the board, right of the one that is picked, or of them all.
 export function openStarts(studio) {

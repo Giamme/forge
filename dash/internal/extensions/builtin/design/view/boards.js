@@ -6,14 +6,14 @@ import { Board, FOLDER, placeOf } from '../doc/board.js'
 import { beginAt, copyBoard, dropBoard, looksOf, newBoard, newSample } from '../doc/begin.js'
 import { shownIn } from '../doc/modes.js'
 import { named } from '../doc/sizes.js'
-import { pointOf, points, SAMPLE } from '../doc/starters.js'
+import { pointOf, points } from '../doc/starters.js'
 import { resolve, tokensOf } from '../doc/tokens.js'
 import { bytesIn } from './files.js'
 import './preview.js'
 import { ownLook } from './look.js'
 import { NAME } from '../doc/system.js'
 import { Shelf } from './shelf.js'
-import { screens } from './starts.js'
+import { startsRow } from './starts.js'
 import { begin, hasSystem } from './system.js'
 
 const SIZES = ['phone', 'tablet', 'laptop', 'desktop', 'slide'].map(named)
@@ -31,6 +31,13 @@ function looksLike(said, look, boards) {
   return html`${look.row()}${others.length
     ? html`<fd-field label="Its colours and type"><select @change=${(event) => (said.like = event.target.value)}><option value="">A fresh set</option>${others.map((one) => html`<option value=${one.name} ?selected=${one.name === said.like}>The ones of ${one.title}</option>`)}</select></fd-field>`
     : nothing}`
+}
+
+// beginsSay tells the Designer what a new board has on it.
+function beginsSay({ size }, point) {
+  if (point) return `It begins with frames from a starting point, ${point.title}: they are yours to change into what this board is about.`
+  const { width, height } = named(size)
+  return `Its first frame, home, is ${width} × ${height}.`
 }
 
 export class Boards {
@@ -121,21 +128,29 @@ export class Boards {
   }
 
   // start begins the project's design system and opens it.
-  start = () =>
-    this.studio.attempt(async () => {
-      await begin(this.studio, async (name) => {
-        await this.studio.list()
-        await this.go(name)
-      })
-    })
+  start = () => this.studio.attempt(() => begin(this.studio, this.show))
+  show = async (name) => {
+    await this.studio.list()
+    await this.go(name)
+  }
 
   // sample makes the board to look around in, and opens it.
-  sample = (title) =>
-    this.studio.attempt(async () => {
-      const name = await newSample(this.studio.own, title)
-      await this.studio.list()
-      await this.go(name)
-    })
+  sample = (title) => this.studio.attempt(async () => this.show(await newSample(this.studio.own, title)))
+
+  // make makes a board as the form of a new one says, and answers its name.
+  async make({ title, about, size, like: from, system }, point, look) {
+    const { own } = this.studio
+    const { width, height } = named(size)
+    const like = !system && !look.isOn && from && (await Board.peek(own, from))
+    const looks = like ? await looksOf(like, bytesIn(like)) : {}
+    // The project's look comes once the board is there, and the screens of a starting point after that.
+    const isLate = !system && !like
+    const isLast = isLate && !!point
+    const name = await newBoard(own, { title: title.trim(), about: about.trim(), system, ...looks, frame: isLast ? null : { title: 'Home', width, height }, point: isLast ? null : point })
+    if (isLate) await look.take(name)
+    if (isLast) await beginAt(own, name, point)
+    return name
+  }
 
   menu(at, one) {
     const { readOnly, bridge } = this.studio
@@ -216,23 +231,17 @@ export class Boards {
       dialog.busy = true
       studio.attempt(async () => {
         try {
-          const { width, height } = named(said.size)
           const title = said.title.trim()
           if (said.start === 'sample') {
             dialog.close()
             return this.sample(title)
           }
           const point = said.start ? await pointOf(said.start) : null
-          const like = !said.system && !look.isOn && said.like && (await Board.peek(studio.own, said.like))
-          // The project's look comes once the board is there, and its screens after that.
-          const isLate = !!point && !said.system && !like
-          const name = await newBoard(studio.own, { title, about: said.about.trim(), system: said.system, ...(like && (await looksOf(like, bytesIn(like)))), frame: isLate ? null : { title: 'Home', width, height }, point: isLate ? null : point })
-          if (!said.system && !like) await look.take(name)
-          if (isLate) await beginAt(studio.own, name, point)
+          const name = await this.make(said, point, look)
           dialog.close()
           studio.tab = 'layers'
           await this.go(name)
-          if (draws) await studio.bridge.chat.send({ chat: 'designer', text: `Design the board ${name}, "${title}". ${said.about.trim()}\n${point ? `It begins with frames from a starting point, ${point.title}: they are yours to change into what this board is about.` : `Its first frame, home, is ${width} × ${height}.`} Start with the screens that tell the story, and say what you left out.` })
+          if (draws) await studio.bridge.chat.send({ chat: 'designer', text: `Design the board ${name}, "${title}". ${said.about.trim()}\n${beginsSay(said, point)} Start with the screens that tell the story, and say what you left out.` })
         } finally {
           dialog.busy = false
         }
@@ -240,17 +249,12 @@ export class Boards {
     }
     const show = () => {
       const isSample = said.start === 'sample'
-      const point = starts.find(({ id }) => id === said.start)
       render(
         html`<form method="dialog" @submit=${make(false)} @keydown=${(event) => event.key === 'Enter' && (event.ctrlKey || event.metaKey) && (event.preventDefault(), event.currentTarget.requestSubmit())}>
           <header><h2>New board</h2><button type="button" class="fd-tool" aria-label="Close" @click=${() => dialog.close()}><fd-icon name="x" size="16"></fd-icon></button></header>
           <fd-field label="Its name"><input required maxlength="80" placeholder="Checkout" .value=${live(said.title)} @input=${(event) => ((said.title = event.target.value), show())} /></fd-field>
           <fd-field label="What it should be" help="Who it is for, what they do on it, how it should feel. Your AI reads this first."><textarea rows="4" maxlength="2000" .value=${live(said.about)} @input=${(event) => ((said.about = event.target.value), show())}></textarea></fd-field>
-          <fd-field label="It begins with" help=${isSample ? SAMPLE.about : point ? `${point.about}. ${screens(point)}` : nothing}><select @change=${(event) => ((said.start = event.target.value), show())}>
-            <option value="">An empty frame</option>
-            ${starts.map((one) => html`<option value=${one.id}>${one.title}</option>`)}
-            <option value="sample">${SAMPLE.title}, a sample to look around in</option>
-          </select></fd-field>
+          ${startsRow(said, starts, show)}
           ${said.start ? nothing : html`<div class="sizes" role="radiogroup" aria-label="The first frame">
             ${SIZES.map((size) => html`<label><input type="radio" name="size" value=${size.id} ?checked=${size.id === said.size} @change=${() => ((said.size = size.id), show())} /><span class="shape" style="aspect-ratio: ${size.width} / ${size.height}; ${size.width > size.height ? 'width: 46px' : 'height: 40px'}"></span><b>${size.title}</b><small>${size.width} × ${size.height}</small></label>`)}
           </div>`}
