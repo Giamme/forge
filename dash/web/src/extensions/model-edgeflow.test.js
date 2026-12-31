@@ -208,6 +208,38 @@ describe('a line that the edges follow', () => {
   })
 })
 
+describe('a light body that was made in another way', () => {
+  const LINE = [[0.12, 0.35, 0.3], [0.13, 0.1, 0.3], [0.12, -0.2, 0.3]]
+
+  it('is made along lines from the first one on, with about as many faces', async () => {
+    const { drag, own, steps, made } = await open({ ...LIGHT, modifiers: [{ kind: 'lighter', over: 'Trunk high', triangles: 400 }] }, { part: 'flow' })
+    drag(LINE)
+    expect(own().modifiers).toEqual([{ kind: 'flow', over: 'Trunk high', faces: 200, mirror: ['x'], lines: [{ path: expect.any(Array) }] }])
+    expect(await steps()).toBe(1)
+    expect((await made()).faces.every((face) => face.length === 4)).toBe(true)
+  })
+
+  it('follows no lines where it has its form by itself, and says what to do', async () => {
+    const { drag, own, told, hand, studio } = await open({ name: 'Trunk', shape: 'box', size: [0.4, 1, 0.4], looksOf: ['Trunk high'] }, { part: 'flow' })
+    expect(wayCommand('flow-line').when(studio)).toBe(false)
+    expect(wayCommand('lay-quad').when(studio)).toBe(true)
+    drag(LINE)
+    expect(own().modifiers).toBeUndefined()
+    expect(told()).toMatch(/has its form by itself: lay faces on it/)
+    expect(hand.hint).toMatch(/follows no lines/)
+  })
+
+  it('is alike on both sides or not, as one step, in the text of the tool', async () => {
+    const { own, steps, studio, hand } = await open()
+    await wayCommand('both-sides').run(studio)
+    expect(own().modifiers).toEqual([{ kind: 'flow', over: 'Trunk high', faces: 240 }])
+    expect(hand.axes).toEqual([])
+    expect(await steps()).toBe(1)
+    await wayCommand('both-sides').run(studio)
+    expect(own().modifiers).toEqual([FLOW])
+  })
+})
+
 describe('how many faces, and where they are smaller', () => {
   it('is a place by a drag, as the tool writes it, with smaller faces there also when their size is left to it', async () => {
     const { drag, own, steps, made } = await open(LIGHT, { pen: 'dense' })
@@ -313,6 +345,34 @@ describe('faces laid by hand', () => {
     for (const p of [[0.05, 0.25, Z], [0.2, 0.25, Z], [0.2, 0.4, Z], [0.05, 0.4, Z]]) await click(p)
     expect((await made()).faces.length).toBe(band + 12)
     expect(await steps()).toBe(2)
+  })
+
+  it('fills a field along the open edges that are there, and along a side that is drawn', async () => {
+    const { click, drag, ways, own, made, hand } = await laid({ lays: 'strip', width: 0.06 })
+    drag([[0.12, 0.35, Z], [0.12, 0.2, Z], [0.12, 0.05, Z]])
+    const row = await made()
+    // The outer side of the row, from above: of the two points at each height the one further out.
+    const high = all(row).filter(([x]) => x > 0).toSorted((a, b) => b[1] - a[1])
+    const right = high.filter((_, i) => i % 2 === 0).map((p, i) => [p, high[i * 2 + 1]].toSorted((a, b) => b[0] - a[0])[0])
+    expect(right.length).toBeGreaterThan(3)
+    ways.change({ lays: 'patch' })
+    await click(right[0])
+    await click(right.at(-1))
+    await click([0.23, right.at(-1)[1], 0.1])
+    // The last side but one is drawn: a drag from the corner before.
+    drag([[0.23, right.at(-1)[1], 0.1], [0.215, 0.12, 0.2], [0.205, 0.17, 0.2], [0.2, 0.22, 0.2], [0.21, 0.27, 0.2], [0.24, right[0][1], 0.1]])
+    const { patch } = own().modifiers[0].faces.at(-2)
+    expect(patch[0]).toHaveLength(right.length)
+    expect(patch[2].length).toBeGreaterThan(2)
+    const of = await made()
+    const field = (of.faces.length - row.faces.length) / 2
+    expect(field % (right.length - 1)).toBe(0) // as many faces along it as the row has
+    // It hangs together with the row: what was its open side has faces on both sides now.
+    const { edges } = netOf(of)
+    const seam = edges.filter(({ a, b }) => [a, b].every((i) => right.some((p) => distance(at(of, i), p) < 1e-4)))
+    expect(seam).toHaveLength(right.length - 1)
+    expect(seam.every(({ faces }) => faces.length === 2)).toBe(true)
+    expect(hand.pen.corners).toHaveLength(0)
   })
 
   it('says why a face cannot lie on another, shows where, and writes nothing', async () => {
