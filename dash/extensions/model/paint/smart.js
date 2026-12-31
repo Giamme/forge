@@ -10,7 +10,7 @@
 import { fieldsFor, read } from '../doc/fields.js'
 import { NAMED, PAINTED, PAINTS } from './fields.js'
 import { MASK, PLACED } from './masks.js'
-import { at, pathOf } from './stack.js'
+import { at, named, pathOf } from './stack.js'
 
 const PLAIN = new Set(['colour', 'part', 'length', 'offset', 'factor', 'count', 'angle', 'flag', 'choice', 'text', 'way'])
 const NUMBERS = new Set(['part', 'length', 'offset', 'factor', 'count', 'angle'])
@@ -154,6 +154,26 @@ export function followed(thing, names = {}, material) {
   const { parameters: _, ...rest } = out
   out = { ...rest, ...(Object.keys(next).length ? { parameters: next } : {}) }
   return out
+}
+
+// settled has the parameters of a thing name the layers that they turn, whatever they were said by ("2.1", "rust"), so that
+// they still do when the layers are in another order, and fails where one turns something that is not there.
+export function settled(thing, material) {
+  if (!thing.parameters) return thing
+  sound(thing, material)
+  let { layers } = thing
+  const parameters = Object.fromEntries(Object.entries(thing.parameters).map(([title, one]) => {
+    const sets = targetsOf(one).map((target) => {
+      const [first, ...rest] = target.at.split('/').map((word) => word.trim())
+      if (!rest.length || thing.masks) return target
+      const { layers: next, name } = named(layers, first)
+      layers = next
+      if (name.includes('/')) throw new Error(`the layer ${name} has a stroke in its name, which goes between a layer and its field: call it otherwise`)
+      return { ...target, at: [name, ...rest].join('/') }
+    }).map((target) => (target.low === undefined ? target.at : target))
+    return [title, { ...one, sets: sets.length === 1 ? sets[0] : sets }]
+  }))
+  return { ...thing, ...(layers ? { layers } : {}), parameters }
 }
 
 // letGo has a thing be one of its own: it does not say any more what it came from, nor what one turns of it.

@@ -11,6 +11,7 @@ const PARTS = ['bin', 'mtl', 'png', 'jpg', 'jpeg', 'webp'] // what lies beside t
 const FULL = 2000 // entries the app lists at once
 const MOMENT = 400 // ms that the project's .glb files get to say of which model they are, before the rest goes on
 
+export const SHELF = 'shelf'
 export const baseOf = (path) => path.slice(path.lastIndexOf('/') + 1)
 export const folderOf = (path) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '')
 export const stemOf = (path) => baseOf(path).replace(/\.[^.]+$/, '')
@@ -171,7 +172,7 @@ export class Library {
   // freshPath is a folder for a new model that is not there yet, nor taken.
   freshPath(name, taken = () => false) {
     const slug = slugOf(name) || 'model'
-    const used = new Set(this.models.map((one) => one.name))
+    const used = new Set([...this.models.map((one) => one.name), SHELF]) // which holds what is no model (paint/shelf.js)
     let own = slug
     for (let i = 2; used.has(own) || taken(`${FOLDER}/${own}`); i++) own = `${slug}-${i}`
     return `${FOLDER}/${own}`
