@@ -325,20 +325,24 @@ export class Surface {
     normals[i * 3 + 2] = z / size
   }
 
-  // turnAll does so for some points and all that have a face with them, and answers which those are.
+  // turnAll does so for some points and all that share a face with one of them, and answers which those are.
   turnAll(list) {
+    const all = this.about(list)
+    for (const i of all) this.turnAt(i)
+    return all
+  }
+
+  // about are some points with all that share a face with one of them.
+  about(list) {
     const { head, next, owner, first, sides, corners, stamp } = this
     const mark = ++this.now
     const out = []
     for (const i of list) {
       for (let c = head[i]; c >= 0; c = next[c]) {
-        const f = owner[c]
-        for (let d = first[f], end = d + sides[f]; d < end; d++) {
-          const j = corners[d]
-          if (stamp[j] === mark) continue
-          stamp[j] = mark
-          this.turnAt(j)
-          out.push(j)
+        for (let d = first[owner[c]], end = d + sides[owner[c]]; d < end; d++) {
+          if (stamp[corners[d]] === mark) continue
+          stamp[corners[d]] = mark
+          out.push(corners[d])
         }
       }
     }

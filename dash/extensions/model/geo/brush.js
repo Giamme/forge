@@ -1159,7 +1159,7 @@ const slotsOf = (state) => (state.slot = state.slot?.length >= state.gone.length
 // besideOf is whom each of some points has beside it, how much heat goes to them (most is what the finest place of the mesh has),
 // and where they are, with those that are held behind them.
 function besideOf(state, list, size, points) {
-  const { corners, head, next, rim, owner, first, sides } = state
+  const { corners, head, next, rim } = state
   const slot = slotsOf(state)
   const n = list.length
   list.forEach((i, l) => (slot[i] = l))
@@ -1172,20 +1172,21 @@ function besideOf(state, list, size, points) {
   let most = 0
   for (let l = 0; l < n; l++) {
     const i = list[l]
-    const o = i * 3
-    const open = rim[i]
-    const from = near.length
     let long = 0
+    const from = near.length
+    const take = (j) => {
+      if (slot[j] < 0) slot[j] = n + held.push(j) - 1
+      near.push(slot[j] * 3)
+      long += square(points[i * 3] - points[j * 3], points[i * 3 + 1] - points[j * 3 + 1], points[i * 3 + 2] - points[j * 3 + 2])
+    }
     for (let c = head[i]; c >= 0; c = next[c]) {
-      const f = owner[c]
-      // Its neighbours are the next corner of each face, and where the body is open the one before it too: the rim goes along itself.
-      for (let turn = 0; turn < (open ? 2 : 1); turn++) {
-        const last = first[f] + sides[f] - 1
-        const j = corners[turn ? (c === first[f] ? last : c - 1) : c === last ? first[f] : c + 1]
-        if (open && !(rim[j] && (turn ? state.edgeAt(i, j) : state.edgeAt(j, i)) < 0)) continue
-        if (slot[j] < 0) slot[j] = n + held.push(j) - 1
-        near.push(slot[j] * 3)
-        long += square(points[o] - points[j * 3], points[o + 1] - points[j * 3 + 1], points[o + 2] - points[j * 3 + 2])
+      const j = corners[state.after(c)]
+      if (!rim[i]) take(j)
+      else {
+        // The rim of an open body goes along itself.
+        if (rim[j] && state.edgeAt(j, i) < 0) take(j)
+        const b = corners[state.before(c)]
+        if (rim[b] && state.edgeAt(i, b) < 0) take(b)
       }
     }
     start[l + 1] = near.length
