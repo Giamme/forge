@@ -283,6 +283,15 @@ describe('a world as a picture shows it', () => {
     expect([volume(world), meshes(world).length]).toEqual([all, before])
   })
 
+  it('is cut where a body is now, when it has turned into another form', async () => {
+    const tall = { value: 0, modifiers: [{ kind: 'move', select: { facing: 'up' }, by: [0, 1, 0] }] }
+    const world = await worldOf([box('A', { forms: { tall } })], 'mesh')
+    const whole = volume(world)
+    world.pose({ A: { 'form tall': 1 } })
+    cutOpen(world, { at: [0, 0.75, 0], way: [0, 1, 0] })
+    expect([whole, volume(world)].map((n) => Math.round(n * 1e5) / 1e5)).toEqual([1, 1.25])
+  })
+
   it('is cut where a body is now, when its bones have it stand otherwise, and lights up what is chosen there', async () => {
     const world = await worldOf([{ name: 'Bone', bone: [0, 0.4, 0] }, box('A', { skin: { bones: ['Bone'] } })], 'mesh')
     world.pose({ Bone: { scale: [1, 2, 1] } })
