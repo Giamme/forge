@@ -58,7 +58,8 @@ function ChatOfRun({ run }: { run: string }) {
 }
 
 function Shown({ run, around }: { run: string; around: RefObject<HTMLElement | null> }) {
-  const live = useRunChat(run, useOnScreen(around))
+  const seen = useOnScreen(around)
+  const live = useRunChat(run, seen)
   const { chat, again } = live
   const held = useHeld(chat)
   // Once its terminal is closed, what forge read of it before is old.
@@ -77,7 +78,7 @@ function Shown({ run, around }: { run: string; around: RefObject<HTMLElement | n
   }
   switch (chat.kind) {
     case 'chat':
-      return chat.there ? <ChatView chatKey={chat.key} run={{ key: run, goal: chat.message }} /> : <Gone run />
+      return chat.there ? <ChatView chatKey={chat.key} run={{ key: run, goal: chat.message }} seen={seen} /> : <Gone run />
     case 'session':
       return chat.state === 'read' ? <Session run={run} chat={chat} held={held} live={live} /> : <NotRead chat={chat} held={held} />
     case 'hand':

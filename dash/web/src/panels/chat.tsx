@@ -95,10 +95,10 @@ function NewChat() {
 // ---- a chat
 
 // ChatView is a chat with its composer: on its own page, or on that of a run which was planned from the goal in it with that
-// number (panels/run-chat.tsx).
-export function ChatView({ chatKey, run }: { chatKey: string; run?: { key: string; goal?: number } }) {
+// number (panels/run-chat.tsx). seen: it is on screen, not behind another tab.
+export function ChatView({ chatKey, run, seen = true }: { chatKey: string; run?: { key: string; goal?: number }; seen?: boolean }) {
   const { live, chat } = useDeskChat(useDesk(placeOf(chatKey)), chatKey)
-  useLookedAt(`chat:${chatKey}`) // internal/chats Looked
+  useLookedAt(seen ? `chat:${chatKey}` : null) // internal/chats Looked
   if (live.error === 'not found') return <Gone run={!!run} />
   if (!chat) return <Reading what="the chat" error={live.error} />
   return <Talk chat={chat} run={run} />

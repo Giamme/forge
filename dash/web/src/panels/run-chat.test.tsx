@@ -56,6 +56,14 @@ function session(over: Partial<RunSession> = {}): RunSession {
   }
 }
 
+// PLANNED is what forge says of a run that comes from a planning chat, and PLANNING what the page of such a chat reads.
+const PLANNED = { kind: 'chat', found: 'noted', at: T0, key: 'c1', title: 'Pay in two parts', message: 2, there: true }
+const PLANNING = {
+  '/app/chats/c1?events=40': { key: 'c1', repo: '/src/shop', title: 'Pay in two parts', model: 'opus:high', messages: [], turn: null },
+  '/app/setup': { profiles: { default: { name: 'balanced' }, profiles: [] } },
+  '/app/models': { models: [] },
+}
+
 const terminal = (over: Partial<TerminalInfo> = {}): TerminalInfo => ({
   id: 't-1',
   title: 'claude · shop',
@@ -298,8 +306,8 @@ describe('a planning chat', () => {
     turn: null,
   }
   const from = (key: string, message: number, over = {}) => runSummary({ key, origin: { kind: 'chat', key: 'c1', title: CHAT.title, message }, ...over })
-  const routes = { '/app/chats/c1?events=40': CHAT, '/app/setup': { profiles: { default: { name: 'balanced' }, profiles: [] } }, '/app/models': { models: [] } }
-  const answer = (over = {}) => ({ kind: 'chat', found: 'noted', at: T0, key: 'c1', title: CHAT.title, message: 2, there: true, ...over })
+  const routes = { ...PLANNING, '/app/chats/c1?events=40': CHAT }
+  const answer = (over = {}) => ({ ...PLANNED, title: CHAT.title, ...over })
 
   it('goes on here, with each goal’s runs below it, and opens on its own page', async () => {
     const h = await open(() => answer(), routes, [from('k1', 2), from('k2', 4, { goal: 'Pay in two parts, with a receipt' })])
@@ -322,7 +330,8 @@ describe('a planning chat', () => {
 })
 
 describe('the tab', () => {
-  it('reads the chat once somebody opens it: the page of a run builds all its tabs', async () => {
+  // sight says whether the tab is in front, as the browser does.
+  function sight() {
     const watching = new Set<(entries: { isIntersecting: boolean }[]) => void>()
     vi.stubGlobal(
       'IntersectionObserver',
@@ -332,12 +341,28 @@ describe('the tab', () => {
         disconnect = () => watching.delete(this.tell)
       },
     )
-    const shows = (isIntersecting: boolean) => act(() => [...watching].forEach((tell) => tell([{ isIntersecting }])))
+    return (isIntersecting: boolean) => act(() => [...watching].forEach((tell) => tell([{ isIntersecting }])))
+  }
+
+  it('reads the chat once somebody opens it: the page of a run builds all its tabs', async () => {
+    const shows = sight()
     const h = await open(() => session())
     shows(false)
     expect(asked(h, PATH)).toBe(0)
     shows(true)
     expect(await screen.findByText('Add a dark theme')).toBeInTheDocument()
     expect(asked(h, PATH)).toBe(1)
+  })
+
+  // The bell is quiet about an answer in a chat that one looks at (lib/looked-at.ts).
+  it('has its planning chat looked at only while it is in front', async () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    const shows = sight()
+    const h = await open(() => PLANNED, PLANNING, [runSummary({ origin: { kind: 'chat', key: 'c1', message: 2 } })])
+    const looks = () => (h.ws.sent as { type: string; topics?: string[] }[]).filter(({ topics }) => topics?.includes('chat:c1')).map(({ type }) => type)
+    shows(true)
+    await waitFor(() => expect(looks()).toEqual(['subscribe']))
+    shows(false)
+    await waitFor(() => expect(looks()).toEqual(['subscribe', 'unsubscribe']))
   })
 })

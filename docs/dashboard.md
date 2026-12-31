@@ -413,7 +413,7 @@ for a pick (a run, a task) lists what there is to pick, in place.
 |---|---|
 | **Home** | no sidebar: a goal for a new run, with its repository, profile and planner; **Needs you**, each item answered in place or put aside; the runs and plans at work, with what each agent does now; recent results; how the runs of the last four weeks ended; your projects and harnesses. Before the first run: how a run goes, and what is still to settle |
 | **Runs: All runs** | Table (every run in rows, or as blocks) and Cloud; the selected run and the filters in the detail pane |
-| **Runs: a run** | a strip with the run, its stage (Goal, Plan, Approval, Work, Review, Shipped) and what comes next; the tabs Tasks, Chat (what you said to the agent that started it), Map, Changes (the diff with its files), Verification, Conversation and Controls (with what stays of the run); the picked task, the inspector and the change log; the session and terminals below |
+| **Runs: a run** | a strip with the run, its stage (Goal, Plan, Approval, Work, Review, Shipped) and what comes next; the tabs Tasks, Map, Changes (the diff with its files), Verification, Conversation, Chat (the one that started it) and Controls (with what stays of the run); the picked task, the inspector and the change log; the session and terminals below |
 | **New run** | the steps Describe (the form, or talk it over first), Plan and Approve in the header; a plan being made stays in the Runs sidebar; approved, the app goes to the run's page |
 | **Projects: all of them** | a table: what each one does now, how its last runs ended, its open findings, its memory and its last run |
 | **Projects: a project** | a strip with the folder, the branch, a terminal in that folder and **New run here**; the tabs Runs, Findings, Memory and Worktrees, then the extensions' tabs; what you pick there in full beside it; triage; terminals |
@@ -612,7 +612,7 @@ next try, and the app says so when there was none. What you told a task holds fo
 
 A run notes the chat it comes from: the [talk in the app](#talk-it-over-first) whose goal was planned, or the session of an
 agent that ran forge in a terminal, in the app or elsewhere. The run's header names it after **from**; the run's facts, **Its chat**
-in the menu of its row, and the page of its plan lead to it too. **Chat**, beside Tasks, shows it.
+in the menu of its row, and the page of its plan lead to it too. The run's tab **Chat** shows it.
 
 A talk in the app opens at the goal that the run was planned from, and goes on right there. A goal lists the runs that were
 planned from it.

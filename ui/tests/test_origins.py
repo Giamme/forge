@@ -380,7 +380,7 @@ class PiTests(Home):
         self.assertFalse(self.talk('pi', OTHER)['busy'])
 
     def test_a_session_kept_elsewhere_is_the_file_that_the_run_names(self):
-        file = self.base / 'elsewhere' / f'2026-12-31T18-00-00-000Z_my.own-id.jsonl'
+        file = self.base / 'elsewhere' / '2026-12-31T18-00-00-000Z_my.own-id.jsonl'
         self.lines(file, dict(type='session', id='my.own-id', timestamp=stamp(T0), cwd='/work/shop'),
                    dict(type='message', id='e0', parentId=None, timestamp=stamp(T0), message=dict(role='user', content='tidy up')))
         origin = dict(kind='session', harness='pi', session='my.own-id', file=str(file))
