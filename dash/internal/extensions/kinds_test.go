@@ -526,8 +526,8 @@ func TestStylesheetsAndTokenFilesAreOnlyRead(t *testing.T) {
 		if got := pathsOf(t, a); got != strings.Join(kept, ",") {
 			t.Errorf("%s: listed %s", where, got)
 		}
-		if strings.Contains(string(jsonOf(t, a)), "href") {
-			t.Errorf("%s: a page is told an address of what it only reads: %s", where, jsonOf(t, a))
+		if strings.Contains(string(resultJSON(t, a)), "href") {
+			t.Errorf("%s: a page is told an address of what it only reads: %s", where, resultJSON(t, a))
 		}
 		for _, name := range kept {
 			a, err := l.call(e.Key, "files.read", `{"folder": ".", "path": "`+name+`"}`)
@@ -611,7 +611,7 @@ func TestAListingGoesOnWhereItEnded(t *testing.T) {
 	}
 }
 
-func jsonOf(t *testing.T, a Answer) []byte {
+func resultJSON(t *testing.T, a Answer) []byte {
 	t.Helper()
 	data, err := json.Marshal(a.Result)
 	if err != nil {
