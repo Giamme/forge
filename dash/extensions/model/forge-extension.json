@@ -1041,7 +1041,7 @@
           "layers": { "type": "array", "description": "All its layers, from the lowest up, in place of those it has; [] for none", "items": { "type": ["object", "string"] }, "maxItems": 40 },
           "add": {
             "type": "array",
-            "description": "Layers to put on it: { \"kind\", … }, a kind alone, or { \"from\": the name of a material, also of the shelf, \"turn\", \"mask\", \"opacity\" } for all of that one as a group",
+            "description": "Layers to put on it: { \"kind\", … }, a kind alone, or { \"from\": the name of a material, also of the shelf, \"turn\", \"mask\", \"opacity\" } for all of that one as a group. A mask may be the name of one on the shelf",
             "items": { "type": ["object", "string"] },
             "minItems": 1,
             "maxItems": 20

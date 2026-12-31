@@ -73,6 +73,30 @@ describe('texture', () => {
     await expect(call('texture', { material: 'Mine', add: ['nonsense'] })).rejects.toThrow(/nonsense is no kind of layer and no material\. The shelf has no material called nonsense.*Kinds of layers: fill, noise/)
   })
 
+  it('puts a ready material without layers over another, tells what no layer can say of one, and finds the one to begin from by any capitals', async () => {
+    const { call, scene } = desk()
+    const said = await call('texture', { material: 'Mine', add: ['wood', { from: 'gold', mask: 'facing' }, { from: 'Glass', opacity: 0.5 }], set: { size: 256 }, objects: ['Crate'] })
+    expect(scene().materials.Mine.layers.slice(1)).toMatchObject([{ name: 'gold', mask: [{ by: 'facing' }], layers: [{ color: '#f6cd7c', metalness: 1 }] }, { name: 'glass' }])
+    expect(said).toContain('Not in the group glass, as it is of a whole material: transmission, thickness.')
+    await call('texture', { material: 'Other', base: 'mine' })
+    expect(scene().materials.Other.layers).toEqual(scene().materials.Mine.layers)
+    await expect(call('texture', { material: 'Other', base: 'steel case' })).rejects.toThrow('there is no material called steel case to begin from: do you mean steel?')
+    await expect(call('texture', { material: 'Mine', add: ['group'] })).rejects.toThrow('a group has layers')
+  })
+
+  it('takes a mask of the shelf by its name wherever a layer has one, and tells it so', async () => {
+    const { call, scene } = desk()
+    const add = [{ kind: 'group', name: 'Dirt', layers: [{ kind: 'fill', mask: { from: 'rain streaks', turn: { Amount: 0.9 } } }] }]
+    expect(await call('texture', { material: 'Mine', add, set: { size: 256 }, objects: ['Crate'] })).toMatch(/1\.1\. fill: mask:\[\{from:rain streaks,turn:\{Amount:0\.9,From the top:0\.6,Size:0\.306\}\}\]; on \d+ %/)
+    expect(scene().materials.Mine.layers[0].layers[0].mask).toMatchObject([{ by: 'group', from: 'rain streaks', masks: [{ by: 'formula', a: 0.9 }] }])
+    await call('texture', { material: 'Mine', change: [{ at: 'Dirt', set: { mask: 'worn by hands' } }] })
+    expect(scene().materials.Mine.layers[0].mask).toMatchObject([{ from: 'worn by hands' }])
+    expect(await call('paint', { object: 'Crate', size: 256, add: [{ kind: 'fill', mask: 'water line' }] })).toContain('{from:water line,turn:{Level:0.474,Stain:0.4}}')
+    await expect(call('texture', { material: 'Mine', add: [{ kind: 'fill', mask: 'worn edgse' }] })).rejects.toThrow('no mask called worn edgse. Near to that: worn edges')
+    // A ball has no edges: what turns that mask is said, and not numbers that whoever took it never saw.
+    await expect(call('texture', { material: 'Round', layers: ['wood', { kind: 'fill', mask: 'worn edges' }], set: { size: 256 }, objects: ['Ball'] })).rejects.toThrow('its mask by edges finds none that is sharp enough: turn may take more: Amount, Ragged of worn edges')
+  })
+
   it('refuses a layer that would show nowhere, says why, and leaves all as it was', async () => {
     const { call, scene } = desk()
     const before = JSON.stringify(scene())

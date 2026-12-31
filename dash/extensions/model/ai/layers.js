@@ -3,7 +3,7 @@
 // write is what the page writes.
 import * as edit from '../doc/edit.js'
 import { readStrictly } from '../doc/fields.js'
-import { MATERIAL } from '../doc/looks.js'
+import { MATERIAL, READY } from '../doc/looks.js'
 import { EMPTY, find, kindOf } from '../doc/scene.js'
 import { MASK, PAINTED, PAINTS, readPaint } from '../paint/fields.js'
 import { fullAs, isStroked, strokesAt, withStrokes } from '../paint/hand.js'
@@ -12,7 +12,7 @@ import { KINDS, layerFrom, maskFrom, materialFrom, stencilFrom, tipFrom } from '
 import { followed, letGo, parameterOf, parametersOf, turned } from '../paint/smart.js'
 import * as stack from '../paint/stack.js'
 import { STROKE } from '../paint/strokes.js'
-import { layersSay, pathsIn, reached, spotOf } from './paint.js'
+import { layersSay, maskSaid, pathsIn, reached, spotOf } from './paint.js'
 import { frameOf, intoBody } from './within.js'
 import { clip, count, listed, lookSay, turnsSay } from './words.js'
 
@@ -232,8 +232,12 @@ export function layerTools({ desk, seen, taken, tell, known, nothing, called }, 
       const has = (own) => !words || words.toLowerCase().split(/\s+/).some((word) => `${own.name} ${own.about} ${own.tags.join(' ')}`.toLowerCase().includes(word))
       const out = (kind ? [kind] : Object.keys(KINDS)).flatMap((each) => {
         const all = shelf.list(each).filter(has)
+        const plain = each === 'material' ? Object.keys(READY).filter((name) => !READY[name].layers && has({ name, about: '', tags: [] })) : []
         // Of everything at once only the names: of a kind alone, what each is and turns.
-        return all.length ? [`${KINDS[each].label}:`, ...(kind || words ? all.map(lineSay) : [`  ${listed(all.map((own) => own.name), 60)}`])] : []
+        return [
+          ...(all.length ? [`${KINDS[each].label}:`, ...(kind || words ? all.map(lineSay) : [`  ${listed(all.map((own) => own.name), 60)}`])] : []),
+          ...(plain.length ? [`${all.length ? 'And plain' : 'Plain'} materials, of one look all over, with nothing to turn:`, `  ${listed(plain, 60)}`] : []),
+        ]
       })
       return out.length ? [...out, ...(kind || words ? [] : ['kind or find tells more of some; do look shows one.'])].join('\n') : `The shelf has nothing ${words ? `for ${words}` : 'of that kind'}.`
     },
@@ -376,6 +380,7 @@ export function layerTools({ desk, seen, taken, tell, known, nothing, called }, 
           `Layer ${saidOf(path)} (${title}) of ${of.whose} has ${masks.length ? `${count(masks.length, 'mask')}${masks.length > 1 ? ', which work one after the other' : ''}:` : 'no mask.'}`,
           ...masks.map((one, i) => `  ${i + 1}. ${i ? `${one.how ?? 'times'}, ` : ''}${one.by}${one.name ? ` ${JSON.stringify(one.name)}` : ''}${one.parameters ? `, turns ${turnsSay(one)}` : ''}: ${clip(JSON.stringify(without(one, 'by', 'name', 'how', 'parameters')), 220)}`),
           ...(part === undefined ? [] : [`It is on ${(part * 100).toPrecision(2)} % of ${name}.`]),
+          ...(name ? [] : ['Nothing is made of it yet, so there is nothing to see it on.']),
           ...(look && name && bench.painter ? ['The upper pictures have the body, the lower ones the mask alone: white is where the layer is.'] : []),
         ]
         const text = await tell(bench, doc, done, { head: lines, look: false })
@@ -470,15 +475,6 @@ function masksAfter(was, { mask, how, turn, change: other, drop }, { shelf, titl
     masks = how === undefined || !masks.length ? fresh : [...masks, ...fresh.map((own) => ({ ...own, how: own.how ?? how }))]
   }
   return turn ? masksTurned(masks, turn, title) : masks
-}
-
-// maskSaid is a mask as somebody says it: by the name of one on the shelf, by a kind alone, or whole.
-function maskSaid(own, shelf, into) {
-  const named = typeof own === 'string' ? own : own.by === undefined ? own.from : null
-  if (named === null) return into(own.by, own)
-  if (typeof named !== 'string') throw new Error('a mask is the name of one on the shelf, or { "by", … }: guide textures has them')
-  if (PLACED[named] && !shelf.list('mask').some((one) => one.name.toLowerCase() === named.toLowerCase())) return { by: named }
-  return { ...maskFrom(shelf.find(named, 'mask'), own.turn), ...(typeof own === 'string' ? {} : without(own, 'from', 'turn')) }
 }
 
 // masksTurned turns the parameters of those masks that have them.

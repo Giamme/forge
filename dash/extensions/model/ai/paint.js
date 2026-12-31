@@ -14,8 +14,9 @@ import { bakedFrom, wornOf } from '../out/onto.js'
 import { PRESETS, bakedOn, dressedIn, texturesFor } from '../out/textures.js'
 import { Sheet, bodiesOf } from '../paint/coats.js'
 import { PAINTED, PAINTS, readPaint } from '../paint/fields.js'
-import { layerFrom } from '../paint/shelf.js'
-import { followed, turned } from '../paint/smart.js'
+import { PLACED } from '../paint/masks.js'
+import { layerFrom, maskFrom } from '../paint/shelf.js'
+import { followed, parametersOf, turned } from '../paint/smart.js'
 import * as stack from '../paint/stack.js'
 import { LAYERS } from '../paint/patterns.js'
 import { letteredBy } from '../paint/letters.js'
@@ -33,10 +34,14 @@ const PLACED_ONES = new Set(['decal', 'text', 'stroke', 'strokes', 'clone', 'smu
 const sized = (n) => (n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`)
 const percent = (part) => (part >= 0.995 ? 'all of it' : part < 0.001 ? 'less than 0.1 %' : `${Number((part * 100).toPrecision(part < 0.1 ? 1 : 2))} %`)
 
+// maskSay is a mask as it is told: one with parameters by its name and what these are, as somebody may say it too (maskSaid).
+const maskSay = (one) => (one.parameters ? { from: one.name ?? one.from, turn: Object.fromEntries(parametersOf(one).map(({ name, value, wrong }) => [name, wrong ? `broken: ${wrong}` : value])), ...(one.how ? { how: one.how } : {}), ...(one.invert ? { invert: true } : {}) } : one)
+
 // layersSay is a line for each layer, those in groups after their group, with its number, which the tools take: 3, or 3.1 in the
 // group that is the third. covers says how much of a body each is on, in this order.
 export const layersSay = (layers, covers) => rowsOf(layers, { up: true }).map(({ said, depth, layer, group, hidden }, i) => {
-  const { kind, name, layers: own, parameters, ...rest } = layer
+  const { kind, name, layers: own, parameters, ...its } = layer
+  const rest = its.mask ? { ...its, mask: [its.mask].flat().map(maskSay) } : its
   const words = [
     group ? `group of ${own.length}` : kind,
     ...(parameters ? [`turns ${turnsSay(layer)}`] : []),
@@ -137,9 +142,14 @@ export function paintKit({ seen, taken, blind, tell }) {
     }
   }
   const whereNot = ({ mask }) => {
-    const by = [mask ?? []].flat().map((one) => one?.by ?? one)
-    if (by.includes('edges')) return 'its mask by edges finds none that is sharp enough: from 0.1 takes soft ones too, and width says how far from an edge'
-    if (by.includes('hollows')) return 'its mask by hollows finds none: from 0.05 takes shallow ones too'
+    const masks = [mask ?? []].flat()
+    const by = masks.flatMap((one) => (one?.by === 'group' ? one.masks : [one])).map((one) => one?.by ?? one)
+    // One of the shelf is turned by its parameters, and its numbers are not for whoever takes it.
+    const smart = masks.find((one) => one?.by === 'group' && one.parameters)
+    const turns = smart && `turn may take more: ${Object.keys(smart.parameters).join(', ')} of ${smart.name ?? 'that mask'}`
+    if (by.includes('edges')) return `its mask by edges finds none that is sharp enough: ${turns ?? 'from 0.1 takes soft ones too, and width says how far from an edge'}`
+    if (by.includes('hollows')) return `its mask by hollows finds none: ${turns ?? 'from 0.05 takes shallow ones too'}`
+    if (smart) return `what its mask ${smart.name ?? 'from the shelf'} leaves is nothing: ${turns}`
     return by.length ? `what its mask by ${by.join(' and ')} leaves is nothing: look at from, to and invert` : 'opacity is 0, or it is below what the texture can show'
   }
 
@@ -177,12 +187,12 @@ export function paintKit({ seen, taken, blind, tell }) {
 
   // ---- a recipe
 
-  // recipe gives the layer that one entry of add stands for: a layer; the name of a kind; the name of a material of the scene or
-  // of the shelf, all of which is one group then; or { "from": such a name, "turn": its parameters, … } with what the group says.
-  function recipe(scene, shelf, one) {
+  // recipe gives the layer that one entry of add stands for: a layer; the name of a kind; the name of a material of the scene, of
+  // the shelf or of the ready ones, all of which is one group then; or { "from": such a name, "turn": its parameters, … } with what
+  // the group says. told hears what of a material no layer can say.
+  function recipe(scene, shelf, one, told = []) {
     const called = typeof one === 'string' ? one : one?.kind === undefined ? one?.from : undefined
-    if (typeof called !== 'string') return one
-    if (typeof one === 'string' && (PAINTS[called] || LAYERS[called]) && called !== 'group') return { kind: called }
+    if (typeof called !== 'string' || (typeof one === 'string' && (PAINTS[called] || LAYERS[called]))) return whole(maskedBy(shelf, typeof one === 'string' ? { kind: called } : one))
     const own = Object.keys(scene.materials).find((name) => name.toLowerCase() === called.trim().toLowerCase())
     const { from: _, turn, ...more } = typeof one === 'string' ? {} : one
     let found
@@ -191,7 +201,9 @@ export function paintKit({ seen, taken, blind, tell }) {
     } catch (error) {
       throw new Error(`${called} is no kind of layer and no material. ${error.message}. Kinds of layers: ${Object.keys(LAYERS).join(', ')}`, { cause: error })
     }
-    return { ...layerFrom(found, turn).layer, ...more }
+    const { layer, lost } = layerFrom(found, turn)
+    if (lost.length) told.push(`Not in the group ${layer.name}, as it is of a whole material: ${lost.join(', ')}.`)
+    return { ...layer, ...maskedBy(shelf, more) }
   }
 
   // given writes the textures of some bodies as another program takes them, with a .glb that has the places they go by, into a
@@ -218,6 +230,33 @@ export function paintKit({ seen, taken, blind, tell }) {
   return { near, sample, tellNear, finds, whereNot, sizesSay, wearing, must, recipe, given }
 }
 
+// maskSaid is a mask as somebody says it: by the name of one on the shelf, by a kind alone, or whole. into has a place on a body in
+// the body's own frame.
+export function maskSaid(own, shelf, into = (_, value) => value) {
+  const named = typeof own === 'string' ? own : own.by === undefined ? own.from : null
+  if (named === null) return into(own.by, own)
+  if (typeof named !== 'string') throw new Error('a mask is the name of one on the shelf, or { "by", … }: guide textures has them')
+  if (PLACED[named] && !shelf.list('mask').some((one) => one.name.toLowerCase() === named.toLowerCase())) return { by: named }
+  const { from: _, turn, ...more } = typeof own === 'string' ? {} : own
+  return { ...maskFrom(shelf.find(named, 'mask'), turn), ...more }
+}
+
+// whole fails for a group that has no layers, also one in another: whatever works on a stack counts on them.
+function whole(layer) {
+  if (layer?.kind !== 'group') return layer
+  if (!Array.isArray(layer.layers)) throw new Error('a group has layers, those in it from below up: { "kind": "group", "layers": [{ "kind": "wood" }, …] }')
+  layer.layers.forEach(whole)
+  return layer
+}
+
+// maskedBy is a layer, or what is said of one, whose masks may be named as those of the shelf are, also in the layers of a group.
+function maskedBy(shelf, layer) {
+  if (!layer || typeof layer !== 'object') return layer
+  const isNamed = (one) => typeof one === 'string' || (typeof one?.from === 'string' && one.by === undefined)
+  const { mask, layers } = layer
+  return { ...layer, ...([mask].flat().some(isNamed) ? { mask: [mask].flat().map((one) => (isNamed(one) ? maskSaid(one, shelf) : one)) } : {}), ...(Array.isArray(layers) ? { layers: layers.map((one) => maskedBy(shelf, one)) } : {}) }
+}
+
 export function paintTools({ desk, tell, known, nothing, called }, { tellNear, sample, finds, whereNot, sizesSay, wearing, must, recipe, given }) {
   return {
     texture({ model, material, base, layers: whole, add = [], at: place, change, drop, set = {}, turn, objects = [], maps = false, look = true }, call) {
@@ -226,6 +265,7 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
         const shelf = await bench.smart()
         const users = known(doc.scene, objects)
         const adds = [add].flat()
+        const lost = []
         let own = null
         const done = await bench.change(doc, users.length ? `Texture ${material} on ${called(users)}` : `Texture ${material}`, async (scene) => {
           own = Object.keys(scene.materials).find((one) => one.toLowerCase() === material.trim().toLowerCase()) ?? null
@@ -237,8 +277,8 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
           }
           let fresh = []
           if (whole || adds.length || change || drop) {
-            const some = (list) => list.map((one) => recipe(next, shelf, one))
-            const now = worked(next.materials[own].layers ?? [], { whole: whole && some([whole].flat()), add: some(adds), at: place, change, drop }, own)
+            const some = (list) => list.map((one) => recipe(next, shelf, one, lost))
+            const now = worked(next.materials[own].layers ?? [], { whole: whole && some([whole].flat()), add: some(adds), at: place, change: change?.map((one) => ({ ...one, set: maskedBy(shelf, one.set) })), drop }, own)
             fresh = now.fresh
             // Read first: what goes by the names of layers has to find them as they will be.
             next = edit.relayered(next, own, now.layers.length ? readStrictly({ layers: MATERIAL.layers }, { layers: now.layers }).layers : [], now.names)
@@ -262,6 +302,7 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
           ...(done ? [] : [nothing]),
           `Material ${lookSay(scene, own)}`,
           ...(its.layers?.length ? ['Its layers, from the lowest up:', ...layersSay(its.layers, bodies.length ? covers : null)] : ['It has no layers.']),
+          ...lost,
           ...sizesSay(its, its.layers ?? [], bodies),
           ...(bodies.length ? [] : ['Nothing is made of it yet: objects puts it on some.']),
         ]
@@ -279,6 +320,7 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
         const doc = await bench.doc(model)
         const shelf = await bench.smart()
         const [name] = known(doc.scene, [object])
+        const lost = []
         let spot = null
         let off = []
         const done = await bench.change(doc, `Paint ${name}`, async (scene) => {
@@ -287,8 +329,8 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
           const before = was?.layers ?? []
           // A place is told in the scene, and kept in the body's own place.
           const into = (kind, value) => (places === 'body' ? value : intoBody({ ...PAINTS[kind]?.fields, ...PAINTED }, value, frame))
-          const read = (one) => recipe(scene, shelf, typeof one === 'string' ? one : into(one?.kind ?? 'group', one))
-          const others = change?.map((one) => ({ ...one, set: into(one.set?.kind ?? at(before, pathsIn(before, one.at, name)[0]).kind, one.set ?? {}) }))
+          const read = (one) => recipe(scene, shelf, typeof one === 'string' ? one : into(one?.kind ?? 'group', one), lost)
+          const others = change?.map((one) => ({ ...one, set: maskedBy(shelf, into(one.set?.kind ?? at(before, pathsIn(before, one.at, name)[0]).kind, one.set ?? {})) }))
           const { layers, fresh, names } = worked(before, { whole: whole && [whole].flat().map(read), add: [add].flat().map(read), at: place, change: others, drop }, name)
           const all = { ...(size ?? was?.size ? { size: size ?? was.size } : {}), ...(was?.masks ? { masks: was.masks } : {}) }
           const paint = layers.length ? readPaint({ ...all, layers: followed({ layers }, names).layers }) : was?.masks ? all : null
@@ -309,7 +351,7 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
         await bench.seen(scene)
         const own = find(scene, name).object
         const { paint: covers } = bench.coats.coversOf(own)
-        const head = [...(done ? [] : [nothing]), ...(own.paint?.layers ? [`On ${name}, from the lowest up, with places in the body's own place:`, ...layersSay(own.paint.layers, covers)] : [`There is no paint on ${name}.`]), ...off]
+        const head = [...(done ? [] : [nothing]), ...(own.paint?.layers ? [`On ${name}, from the lowest up, with places in the body's own place:`, ...layersSay(own.paint.layers, covers)] : [`There is no paint on ${name}.`]), ...lost, ...off]
         return tellNear(bench, doc, done, { head, look, maps, name, spot })
       })
     },
