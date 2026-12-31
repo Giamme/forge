@@ -8,3 +8,4 @@ e0e4d63	fix(design): the pages take from each module only what it gives
 cac6eae	fix(design): the frames of a new design system are as large as its components
 457caf2	test(dash): the stand-in browser is a shell script, which Windows does not start
 da3dbbf	fix(design): a project that is dark first keeps its dark
+f2cd516	fix(design): say what a component is for though one of its properties is not there
