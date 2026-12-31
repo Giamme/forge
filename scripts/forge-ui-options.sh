@@ -61,6 +61,16 @@ forge_ui_register() {
   return 0
 }
 
+# forge_note_origin DIR [OTHER] — write DIR/origin.json, which chat starts this run: the session of the agent
+# that runs this in its shell, or none, when a person does (scripts/forge_origin.py). OTHER is the run whose work or goal
+# DIR goes on with: what started that one started DIR too, unless an agent's session is at work here. Written once, when
+# DIR is new: call it before anything else says that it is a run. Best effort like forge_ui_register: it always returns 0
+# and prints nothing. Callers skip it in a --dry-run.
+forge_note_origin() {
+  python3 -X utf8 -I "$SKILL_DIR/scripts/forge_origin.py" note "$@" </dev/null >/dev/null 2>&1 || true
+  return 0
+}
+
 # forge_storage_check RUN_DIR REPO — at run start (#139): warn on stderr when this repository's forge
 # files (run dirs and worktrees) passed storage.warn-gb when they were last measured, and start the
 # background compaction of its idle runs (storage.compact auto), never RUN_DIR itself. Never blocks

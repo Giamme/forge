@@ -15,6 +15,7 @@ import { notesOf, screensOf, type Pictures, unseenIn } from './looks'
 import { onlyOpened } from './opened-folders'
 import { pagesOf, PlanScreens, ProjectScreens, Tried } from './project-screens'
 import { Findings, Memories, ProjectDetail, ProjectList, Triage } from './projects'
+import { RunChat } from './run-chat'
 import { problemsOf, type Shape } from './shape'
 
 const ROOT = fileURLToPath(new URL('../../../..', import.meta.url))
@@ -25,7 +26,7 @@ const BOOTSTRAP = 'import sys; sys.path.insert(0, sys.argv.pop(1)); from forge_u
 // pictures of its pages, of every kind that forge takes, and so have a group of it, its newest final review and the solo
 // run; another task's review saw none.
 const FIXTURES = `
-import json, sys, pathlib
+import json, shutil, sys, pathlib
 root, base = sys.argv[1], pathlib.Path(sys.argv[2])
 sys.path[:0] = [root + '/ui/tests', root + '/ui', root + '/scripts']
 import run_fixture, forge_decompose
@@ -53,7 +54,16 @@ for folder in (rich / 'groups' / 'look', rich / run_fixture.REVIEW_NEW):
 pictures(rich / 'tasks' / 'page' / 'qa-screens', {**when, 'status': 'unseen', 'reason': 'its pages need the project\\'s own server',
                                                   'offer': 'npm run dev', 'after': {}, 'before': {}, 'references': [], 'missing_references': []})
 print(rich)
+# The chats that started them: the rich plan an agent's session, which Claude Code keeps in a folder of its own here, the solo
+# run a planning chat that is gone since, and the split plan nobody but its user.
+talk, talks = 'd0849fa6-1eef-458f-825a-d81a38dd431f', base / 'claude' / 'projects' / '-work-shop'
+talks.mkdir(parents=True)
+shutil.copy(root + '/ui/tests/sessions/claude.jsonl', talks / (talk + '.jsonl'))
+def started(run, kind, **more):
+    (run / 'origin.json').write_text(json.dumps({'v': 1, 'kind': kind, 'at': 5, **more}))
+started(rich, 'session', harness='claude', session=talk, home=str(base / 'claude'), dir=str(base), terminal='t1')
 solo = run_fixture.make_solo(base)
+started(solo, 'chat', chat=str(base / 'chats' / 'shop'), title='What to do about D', message=3)
 pictures(solo / 'screens', {**seen, 'task': 'solo'}, 'after', 'before', 'reference')
 (base / 'told' / '.forge').mkdir(parents=True)
 (base / 'told' / '.forge' / 'memory.md').write_text('## Known traps\\n- Keep the lock\\n')
@@ -69,6 +79,7 @@ for task in 'dc':
 (plan / 'run_id').write_text('split-plan\\n')
 (plan / 'repo').write_text(str(base / 'repo') + '\\n')
 (plan / 'goal.txt').write_text('Build D and C\\n')
+started(plan, 'hand')
 def child(tid, files, deps=()):
     return {'id': tid, 'deps': list(deps), 'difficulty': 'low', 'files': files, 'title': 'Part ' + tid, 'prompt': 'Do part %s.' % tid}
 first = dict(child('a', ['src/a/']), split={'reason': 'two steps', 'tasks': [child('one', ['src/a/one.py']), child('two', ['src/a/two.py'], deps=['one'])]})
@@ -90,6 +101,9 @@ function python(): string | null {
 }
 
 const PYTHON = existsSync(join(ROOT, 'ui', 'tools', 'demo_runs.py')) ? python() : null
+
+// As the app starts it: it alone may read, by the token that both have.
+const TOKEN = 'a-token-of-the-contract-test-0123456789'
 
 let server: ChildProcess | undefined
 let base = ''
@@ -121,7 +135,7 @@ beforeAll(async () => {
   writeFileSync(folders, JSON.stringify({ folders: [{ root: join(tmp, 'notes'), opened: 1_765_800_000 }] }))
   const registry = join(tmp, 'config', 'forge', 'runs')
   server = spawn(PYTHON, ['-I', '-c', BOOTSTRAP, join(ROOT, 'ui'), '--port', '0', '--registry-dir', registry, '--read-only', '--idle-exit', '120'], {
-    env: { ...env, FORGE_UI_FOLDERS: folders },
+    env: { ...env, FORGE_UI_FOLDERS: folders, FORGE_UI_TOKEN: TOKEN },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   base = await new Promise<string>((resolve, reject) => {
@@ -144,8 +158,10 @@ afterAll(() => {
   if (tmp) rmSync(tmp, { recursive: true, force: true })
 })
 
+const ask = (path: string) => fetch(base + path, { headers: { 'X-Forge-UI-Token': TOKEN } })
+
 async function get(path: string): Promise<unknown> {
-  const response = await fetch(base + path)
+  const response = await ask(path)
   expect(response.status, path).toBe(200)
   return response.json()
 }
@@ -176,7 +192,7 @@ describe.skipIf(!PYTHON)("forge-ui's answers fit the app's shapes", () => {
       if (images) expect(screens.length, path).toBeGreaterThan(0)
       if (notesOf(screens).length) seen.noted++
       for (const { address } of [...screens, ...wanted].flatMap((page) => page.looks)) {
-        const picture = await fetch(base + address)
+        const picture = await ask(address)
         expect([picture.status, picture.headers.get('content-type')], address).toEqual([200, 'image/png'])
         seen.pictures++
       }
@@ -254,6 +270,20 @@ describe.skipIf(!PYTHON)("forge-ui's answers fit the app's shapes", () => {
     expect(seen.unseen).toBe(1)
     expect(seen.executions).toBeGreaterThan(seen.tasks)
   }, 120_000)
+
+  it('the chat that started each run, of every kind, and an agent’s for nobody but the app', async () => {
+    const { runs } = await fits('/api/runs', RunList)
+    const chats = await Promise.all(runs.map(async (run) => ({ run, chat: await fits(`/api/runs/${run.key}/chat`, RunChat) })))
+    // The list says the same of each as its chat does.
+    for (const { run, chat } of chats) expect(chat.kind, run.key).toBe(run.origin?.kind ?? 'unknown')
+    const of = <K extends RunChat['kind']>(kind: K) => chats.map(({ chat }) => chat).find((chat): chat is Extract<RunChat, { kind: K }> => chat.kind === kind)
+    expect(of('session')).toMatchObject({ found: 'noted', state: 'read', harness: 'claude', terminal: 't1', there: false })
+    expect(of('session')!.messages.map((message) => message.role)).toEqual(expect.arrayContaining(['user', 'assistant']))
+    expect(of('chat')).toMatchObject({ title: 'What to do about D', message: 3, there: false })
+    expect([!!of('hand'), !!of('unknown')]).toEqual([true, true])
+    const session = runs.find((run) => run.origin?.kind === 'session')!
+    expect((await fetch(`${base}/api/runs/${session.key}/chat`)).status).toBe(403)
+  })
 
   it("the agents and skills the controls' pickers offer", async () => {
     const { runs } = await fits('/api/runs', RunList)

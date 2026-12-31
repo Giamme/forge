@@ -339,6 +339,7 @@ ft_qa="$(forge_fast_tier "$RUN" qa)"
 # The dispatches see a review snapshot, not the repo, so the run dir names it for the dataset.
 [ "$DRY" = 1 ] || forge_host_path "$REPO" > "$RUN/repo"
 [ "$DRY" = 1 ] || forge_repo_identity "$REPO" "$RUN"
+[ "$DRY" = 1 ] || forge_note_origin "$RUN"
 # Every real run, --ui or not: forge-ui's view of this repo's runs reads the registry.
 [ "$DRY" = 1 ] || forge_ui_register "$RUN"
 [ "$DRY" = 1 ] || forge_storage_check "$RUN" "$REPO"

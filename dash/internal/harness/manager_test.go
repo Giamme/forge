@@ -3,6 +3,7 @@ package harness
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -220,6 +221,43 @@ func TestACheckThatNothingAnsweredIsMadeAgainSoon(t *testing.T) {
 	r.m.Check(ctx, false)
 	if r.m.Report().NoAnswer || r.m.checkDue() {
 		t.Error("the channel answers again")
+	}
+}
+
+func TestASessionIsGoneOnWithInItsHarnesssOwnWords(t *testing.T) {
+	r := newRig(t, nil)
+	r.m.Scan(context.Background())
+	const session = "d0849fa6-1eef-458f-825a-d81a38dd431f"
+	home := t.TempDir()
+	for _, c := range []struct {
+		id, home string
+		words    []string
+		env      map[string]string
+	}{
+		{"claude", "", []string{"--resume", session}, nil},
+		{"claude", home, []string{"--resume", session}, map[string]string{"CLAUDE_CONFIG_DIR": home}},
+		{"codex", home, []string{"resume", session}, map[string]string{"CODEX_HOME": home}},
+	} {
+		argv, title, env, err := r.m.Resume(c.id, session, "/work/shop", c.home)
+		if err != nil || !slices.Equal(argv[1:], c.words) || title != c.id+" · shop" || !maps.Equal(env, c.env) {
+			t.Errorf("%s: %q %q %v %v", c.id, argv, title, env, err)
+		}
+	}
+	// Each harness that can go on with one says where it keeps its sessions.
+	words := map[string]string{}
+	for _, entry := range r.opts.Catalogue.Harnesses {
+		if (entry.Resume != nil) != (homes[entry.ID] != "") {
+			t.Errorf("%s: resume %+v, its folder %q", entry.ID, entry.Resume, homes[entry.ID])
+		}
+		if entry.Resume != nil {
+			words[entry.ID] = entry.Resume.Text
+		}
+	}
+	if !maps.Equal(words, map[string]string{"codex": "resume", "claude": "--resume", "openclaude": "--resume", "pi": "--session", "kimi": "--session"}) {
+		t.Errorf("resumed with %v", words)
+	}
+	if _, _, _, err := r.m.Resume("claude", "-p", "", ""); err == nil {
+		t.Error("a flag went through as a session")
 	}
 }
 

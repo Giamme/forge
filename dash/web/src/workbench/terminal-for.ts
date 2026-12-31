@@ -29,7 +29,9 @@ export async function tileFor(store: WorkbenchStore, launch: TerminalLaunch) {
   const way = fromHere(store)
   await starting(async () => {
     const info = await startToType(launch)
-    way.go(() => store.openInTerminals(info), `${info.title} is open in Terminals`)
+    // Where the session that it goes on with is kept is not in the terminal's own answer (launchOf).
+    const more = launch.home ? [launch] : []
+    way.go(() => store.openInTerminals(info, ...more), `${info.title} is open in Terminals`)
   })
 }
 

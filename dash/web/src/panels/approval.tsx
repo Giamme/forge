@@ -27,8 +27,9 @@ import { runState } from '@/lib/status'
 import { ago, duration, useNow } from '@/lib/time'
 import { listed } from '@/lib/words'
 import { useCommands, usePickedPlan } from '@/workbench/context'
+import { chatHref } from '@/workbench/pages'
 import { PlanFailed } from './plan-failed'
-import { GoesOnFrom } from './chain-parts'
+import { FromChat, GoesOnFrom } from './chain-parts'
 import { PlanPages } from './nobody-looked'
 import { NotSeen } from './not-seen'
 import { DiscardKey, EditGoal } from './plan-keys'
@@ -99,6 +100,7 @@ function Head({ plan, run }: { plan: Plan; run?: RunDetail }) {
   const started = plan.plan?.started
   const tasks = plan.tasks?.length
   const after = afterOf(plan)
+  const { origin } = plan
   return (
     <div className="flex flex-col gap-2.5 border-b border-rule px-3.5 py-3">
       <div className="flex flex-wrap items-start gap-x-5 gap-y-2">
@@ -121,6 +123,12 @@ function Head({ plan, run }: { plan: Plan; run?: RunDetail }) {
             )}
             {plan.state !== 'planning' && plan.made ? <span>{ago(now - plan.made * 1000)}</span> : null}
             {after && <GoesOnFrom run={after} />}
+            {origin?.kind === 'chat' ? (
+              <FromChat run={{ key: plan.key, origin }} href={chatHref(origin.key)} />
+            ) : (
+              // An agent's session shows on the run's page, which is there once forge has the plan.
+              run && <FromChat run={run} />
+            )}
           </div>
           <Stages plan={plan} />
         </div>

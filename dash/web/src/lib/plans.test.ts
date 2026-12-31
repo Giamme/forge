@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { stubFetch } from '@/test/fakes'
 import { partTask, runSummary, splitTask } from '@/test/runs'
-import { afterOf, DEFAULT_DRAFT, draftNow, dwarvesOf, earlierGoals, goalOf, GOALS_KEY, keepGoal, planRequest, planWords, readDraft, specWords, stageRequest, writeGoal } from './plans'
+import { afterOf, DEFAULT_DRAFT, draftNow, dwarvesOf, earlierGoals, goalOf, GOALS_KEY, keepGoal, ofPlan, planRequest, planWords, readDraft, specWords, stageRequest, writeGoal } from './plans'
 import { PrefsStore } from './prefs'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -114,6 +114,34 @@ describe('a goal that goes on from a run', () => {
     expect(afterOf({})).toBeNull()
     expect(afterOf({ follows: { key: 'k1', plan_dir: '/plans/a', goal: 'Carts', stage: 2 } })).toEqual({ key: 'k1', title: 'Carts' })
     expect(afterOf({ follows: { key: 'k1', plan_dir: '/plans/a', goal: null, stage: null, at: '3c3c' } })).toEqual({ key: 'k1', title: 'an earlier run', at: '3c3c' })
+  })
+})
+
+describe('a goal that comes from a planning chat', () => {
+  const chat = { key: 'c1', goal: 3 }
+
+  it('names the chat in the request, and is kept with it', () => {
+    const draft = { ...DEFAULT_DRAFT, goal: 'Paginate the search', repo: '/src/shop', chat }
+    expect(planRequest(draft)).toEqual({ kind: 'run.plan', repo: '/src/shop', goal: 'Paginate the search', chat: 'c1', chat_goal: 3 })
+    expect(planRequest({ ...draft, chat: { key: 'c1' } })).toEqual({ kind: 'run.plan', repo: '/src/shop', goal: 'Paginate the search', chat: 'c1' })
+    expect(readDraft(JSON.parse(JSON.stringify(draft)))).toEqual(draft)
+    for (const odd of [undefined, 'c1', {}, { goal: 3 }, { key: 1 }]) expect(readDraft({ goal: 'x', chat: odd }).chat).toBeNull()
+  })
+
+  it('still does when it is planned in another repository, but not once another goal takes its place', () => {
+    const p = prefs()
+    const goal = 'Paginate the search\n\nCursor, not offset.'
+    writeGoal(p, goal, '/src/shop', { chat })
+    writeGoal(p, `${goal} Keep the API stable.`, '/src/api', { chat })
+    expect(draftNow(p)).toMatchObject({ repo: '/src/api', chat })
+    writeGoal(p, 'Something else')
+    expect(draftNow(p).chat).toBeNull()
+  })
+
+  it('is the one that its plan was made from', () => {
+    expect(ofPlan({ origin: { kind: 'chat', key: 'c1', title: 'Search', message: 3 } })).toEqual(chat)
+    expect(ofPlan({ origin: { kind: 'chat', key: 'c1' } })).toEqual({ key: 'c1' })
+    for (const origin of [undefined, null, { kind: 'hand' } as const, { kind: 'session', harness: 'claude' } as const]) expect(ofPlan({ origin })).toBeNull()
   })
 })
 

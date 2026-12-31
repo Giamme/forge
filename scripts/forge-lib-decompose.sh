@@ -503,6 +503,7 @@ do_next() {
   [ -n "$repo" ] && [ -d "$repo" ] || die "'$PLAN' has no repository to plan in" 3
   out="$(forge_decompose_py next "$PLAN" ${NEW:+--dir "$NEW"} 2>&1)" || die "next: ${out#refused: }" 3
   new="$out"
+  forge_note_origin "$new" "$PLAN"
   # What the plan before it was made with applies to this one: options, pools, limits.
   for f in no_ripwire no_memory yolo_dwarf yolo_qa reviewer_session implementer_session fast pre_review_tests review_fixes \
            pre_review_parallel fail_first qa_threshold qa_test_minutes timeout verify_retries verify_cmd verify_parallel setup_cmd setup_before_verify final_qa \

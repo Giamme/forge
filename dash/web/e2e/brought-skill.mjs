@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { shown, until } from './asks.mjs'
+import { ended, shown, until } from './asks.mjs'
 import { pressOn } from './hands.mjs'
 
 export async function broughtSkill({ page, step, fail, shots, bin, env, box, home, dash, install, manageExtension, axeIn }) {
@@ -52,6 +52,7 @@ export async function broughtSkill({ page, step, fail, shots, bin, env, box, hom
   await pressOn(page, update)
   await confirms('Update it')
   const updated = await until(() => says(inCodex, 'Sign each note.'), 60)
+  await ended(dialog) // a moment after its files are there
   await confirms('Close')
   // A press as the last question goes may come to that one still, and then nothing asks (Linux CI).
   await dialog.waitFor({ state: 'detached', timeout: 10_000 }).catch(() => {})

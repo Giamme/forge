@@ -26,6 +26,7 @@ func badRequest(format string, args ...any) error {
 
 // spec is an OpenRequest checked and filled in.
 type spec struct {
+	id         string
 	argv       []string
 	path       string // argv[0] found on PATH
 	dir        string
@@ -98,8 +99,10 @@ func prepare(req OpenRequest, base []string, home, version, shell string) (spec,
 		title = programName(argv[0])
 	}
 	cols, rows := clampSize(req.Cols, req.Rows)
+	id := newID()
 	return spec{
-		argv: argv, path: path, dir: dir, env: sessionEnv(base, req.Env, runtime.GOOS, version),
+		id: id, argv: argv, path: path, dir: dir,
+		env:  setEnv(sessionEnv(base, req.Env, runtime.GOOS, version), IDVariable, id, runtime.GOOS == "windows"),
 		cols: cols, rows: rows, title: title, opener: req.Opener,
 	}, nil
 }
@@ -316,6 +319,10 @@ var inherited = []string{
 	"VTE_VERSION", "TERMINAL_EMULATOR", "KONSOLE_VERSION", "KONSOLE_DBUS_SESSION",
 	"VSCODE_INJECTION", "VSCODE_SHELL_INTEGRATION", "FORGE_DASH_TOKEN",
 }
+
+// IDVariable says to the programs in a session which one they are in: a run that starts there writes it down
+// (scripts/forge_origin.py), so that its page leads back to this terminal.
+const IDVariable = "FORGE_DASH_TERMINAL"
 
 // sessionEnv is the environment a session starts with: the app's, without what belongs to another
 // terminal, with this terminal's own variables, then the request's.
