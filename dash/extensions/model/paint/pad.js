@@ -8,15 +8,22 @@ const APART = 8 // places on the square that are told by themselves when a dab i
 const MARGIN = 8 // spots around each piece that go along with it: what is seen from afar takes some of them in
 
 export class Pad {
-  // The layer or the mask that is painted says `live` in the coats. glows is whether a layer of it glows.
-  constructor(ground, coats, size, pictures, { glows }) {
+  // The layer or the mask that is painted says `live` in the coats. glows is whether a layer of it glows, and stand the
+  // same texture where somebody has just made it (standOf): then it need not be laid once more.
+  constructor(ground, coats, size, pictures, { glows, stand }) {
     this.glows = glows
+    this.coats = coats
+    this.named = !Object.keys(pictures).length
     this.own = null // keep and add of the strokes (strokes.js), as they are now
     this.work = new Work(ground, coats, size, pictures, { pad: this })
     this.spots = this.work.spots
     if (!this.own) throw new Error('nothing there is painted by hand')
-    this.work.lays()
-    const { high, tilts, out } = this.work
+    const { work } = this
+    if (stand) {
+      Object.assign(work, copied(stand))
+      work.covers = work.covers.map((covers, r) => covers && again(covers, stand.kept[r], keptIn(coats[r].layers)))
+    } else work.lays()
+    const { high, tilts, out } = work
     this.normal = tilted(ground, this.spots, high, tilts)
     this.tilt = tiltOf(ground, this.spots, high, tilts, this.normal)
     this.sheets = { colour: out.colour, rough: out.rough, normal: this.normal, ...(glows ? { glow: out.glow } : {}) }
@@ -31,6 +38,7 @@ export class Pad {
   // full is whether they begin with all of the layer.
   take(spots, strokes, full) {
     if (!this.own) {
+      this.strokes = strokes
       const { keep, add } = laid(spots, strokes)
       this.own = { keep: keep.slice(), add: add.slice(), full }
       this.before = { keep: keep.slice(), add: add.slice() }
@@ -58,6 +66,7 @@ export class Pad {
   set({ strokes, full }) {
     this.back()
     this.stroke = null
+    this.strokes = strokes
     const { own, before } = this
     const { keep, add } = laid(this.spots, strokes)
     const hit = []
@@ -108,8 +117,17 @@ export class Pad {
     this.cover(points)
     const patch = this.redo([...new Set([...were, ...this.touched])])
     this.settle()
+    this.strokes = [...this.strokes, { ...this.stroke, points }]
     this.stroke = null
     return patch
+  }
+
+  // stand is the texture as it is now: see standOf.
+  stand() {
+    if (this.stroke || !this.named) return null
+    const { strokes, own } = this
+    const now = (value) => (Array.isArray(value) ? value.map(now) : value && typeof value === 'object' ? { ...Object.fromEntries(Object.entries(value).map(([key, one]) => [key, now(one)])), ...(value.live ? { strokes, ...(value.by ? { full: own.full } : {}) } : {}) } : value)
+    return standOf(this.work, this.coats.map(now), { copy: false })
   }
 
   // cancel takes the stroke back that is under way.
@@ -200,6 +218,39 @@ export class Pad {
       }
     }
   }
+}
+
+// ---- a texture as it stands
+
+// standOf is a texture that was made, for a pad that begins with the same: { ground, size, text, kept, out, high, tilts, span,
+// covers }. The maps are copies, as they themselves go to the page.
+export function standOf(work, coats, { copy = true } = {}) {
+  const own = { out: work.out, high: work.high, tilts: work.tilts, span: work.span, covers: work.covers }
+  return { ground: work.ground, size: work.spots.size, text: textOf(coats), kept: coats.map((coat) => coat && keptIn(coat.layers)), ...(copy ? copied(own) : own) }
+}
+const copied = ({ out, high, tilts, span, covers }) => ({ out: Object.fromEntries(Object.entries(out).map(([key, map]) => [key, map.slice()])), high: high.slice(), tilts: tilts?.slice() ?? null, span: structuredClone(span), covers: structuredClone(covers) })
+
+// Layers that leave nothing: hidden ones, and strokes that nobody has painted yet.
+const isIdle = (layer) => Boolean(layer.hidden) || (layer.kind === 'strokes' && !layer.strokes?.length)
+
+// textOf is what a texture is made of, as a text: the same for two that look the same because the one only has an idle layer
+// more, or a mask on which nothing is painted.
+export const textOf = (coats) => JSON.stringify(coats.map((coat) => coat && { ...coat, layers: plainly(coat.layers) }))
+const plainly = (layers) => layers.filter((layer) => !isIdle(layer)).map(({ live: _, hidden: __, mask, layers: own, ...layer }) => {
+  const masks = [mask ?? []].flat()
+  const says = masks.filter((one, i) => one.by !== 'strokes' || one.strokes.length || (masks.length > 1 ? i === 0 : !one.full)).map(({ live: ___, ...one }) => (one.by === 'strokes' ? { ...one, full: Boolean(one.full), strokes: one.strokes.map(filledStroke) } : one))
+  return { ...layer, ...(layer.kind === 'strokes' ? { strokes: layer.strokes.map(filledStroke) } : {}), ...(says.length ? { mask: says } : {}), ...(own ? { layers: plainly(own) } : {}) }
+})
+
+// keptIn says for each row of some layers whether it leaves something, and again puts numbers for the rows of one list to
+// those of another that has the same but for idle ones.
+const keptIn = (layers, kept = true) => layers.flatMap((layer) => {
+  const own = kept && !isIdle(layer)
+  return [own, ...(layer.kind === 'group' ? keptIn(layer.layers, own) : [])]
+})
+const again = (covers, had, has) => {
+  const own = covers.filter((_, i) => had[i])
+  return has.map((kept) => (kept ? own.shift() : 0))
 }
 
 // besideOf says for each place of the square next to a piece which one of the piece is nearest, and -1 for all others.
