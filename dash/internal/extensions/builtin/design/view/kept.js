@@ -120,7 +120,9 @@ export class Kept {
   // ---- what is done when there is nothing else to do
 
   // task is the next thing to do: a picture of a frame that is far away, a frame out of sight that comes next, or one to let go.
+  // With no board open there is nothing: one may have closed while a picture was made.
   task() {
+    if (!this.studio.board) return null
     const picture = this.pictured.find((id) => this.all.has(id) && !this.hasStill(this.all.get(id)))
     if (picture) return () => this.picture(this.all.get(picture))
     const drawn = [...this.all.values()].filter((one) => !one.view.isClear && one.view.drawn)

@@ -369,6 +369,27 @@ describe('its edges', () => {
   })
 })
 
+describe('what is still to be drawn', () => {
+  it('is let go when the board closes in the middle of it', async () => {
+    const { studio } = await onBoard('.card { width: 384px }')
+    const { kept } = studio.canvas
+    const failed = vi.fn()
+    const later = []
+    vi.stubGlobal('requestIdleCallback', (work) => later.push(work))
+    vi.stubGlobal('cancelIdleCallback', () => {})
+    const [frame] = studio.board.frames
+    kept.meet(frame)
+    kept.pictured = []
+    kept.order = [frame.id]
+    kept.goOn()
+    expect([kept.waiting, later.length]).toEqual([true, 1])
+    studio.board = null
+    await later.shift()().catch(failed)
+    expect([failed.mock.calls, kept.waiting]).toEqual([[], false])
+    vi.unstubAllGlobals()
+  })
+})
+
 describe('from an AI', () => {
   // The check asks for the colours that show.
   beforeEach(() => vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ clearRect() {}, fillRect() {}, getImageData: () => ({ data: [0, 0, 0, 255] }) }))
