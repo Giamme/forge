@@ -68,7 +68,7 @@ export class Bar {
     const { ways } = studio
     const { sides } = ways.set.paint
     const map = SINGLES[studio.map]
-    return html`<button type="button" class="fd-tool wide" aria-haspopup="menu" aria-label=${`Shows ${map ? `only ${map.label.toLowerCase()}` : 'all of it'}`} data-tip="Which map of the texture shows" @click=${(event) => studio.bridge.menu(event.currentTarget, mapsMenu(studio, SINGLES))}><fd-icon name=${MAP_SIGNS[studio.map] ?? 'layers'} size="16"></fd-icon><span>${map?.label ?? 'All maps'}</span><fd-icon name="chevron-down" size="11"></fd-icon></button>
+    return html`<button type="button" class="fd-tool wide" aria-haspopup="menu" aria-label=${`${map?.label ?? 'All maps'}: which map of the texture shows`} data-tip="Which map of the texture shows" @click=${(event) => studio.bridge.menu(event.currentTarget, mapsMenu(studio, SINGLES))}><fd-icon name=${MAP_SIGNS[studio.map] ?? 'layers'} size="16"></fd-icon><span>${map?.label ?? 'All maps'}</span><fd-icon name="chevron-down" size="11"></fd-icon></button>
       <fd-segmented class="sides" label="What to see of it" .options=${SIDES} .value=${live(sides)} @change=${({ detail }) => ways.change({ sides: detail.value })}></fd-segmented>
       <hr />`
   }

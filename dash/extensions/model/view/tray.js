@@ -7,7 +7,7 @@ import { PATTERNS } from '../geo/pattern.js'
 import { PAINTS } from '../paint/fields.js'
 import { choice, number, row } from './fields.js'
 import { signFor } from './menu.js'
-import { SCOPES, TOOLS, WORKS } from './painting.js'
+import { DRAWS, GOES_THROUGH, SCOPES, TOOLS, WORKS } from './painting.js'
 import { LABELS, MASK } from './sculpting.js'
 import { nameOfStencil, nameOfTip, tipOf } from './tips.js'
 import { wayCommand } from './way-commands.js'
@@ -17,7 +17,6 @@ const cap = (words) => words[0].toUpperCase() + words.slice(1)
 // What is done to a mesh most, and the rest of it: a narrow strip has that behind one key.
 const FIRST = ['extrude', 'inset', 'bevel', 'loopcut', 'knife', 'bridge', 'fill']
 const RARE = ['merge', 'divide', 'split', 'flip', 'thicken', 'mirror-mesh', 'boolean', 'dress', 'name']
-const DRAWN = new Set(['brush', 'erase', ...Object.keys(WORKS)]) // what is painted along a line, with a tip
 const WIDE = [4, 400] // px that a brush reaches, from its middle
 
 export class Tray {
@@ -195,7 +194,7 @@ export class Tray {
   // stencil says what the paint goes through, wherever that counts: else somebody would wonder why it has holes.
   stencil() {
     const { own, studio } = this
-    if (!own.stencil || studio.texturing.masks || !['brush', 'fill', 'text'].includes(own.tool)) return nothing
+    if (!own.stencil || studio.texturing.masks || !GOES_THROUGH.includes(own.tool)) return nothing
     return html`<button type="button" class="fd-key tip-key" data-size="small" aria-label=${`Painting through ${nameOfStencil(own.stencil)}: take the stencil away`} data-tip="Take the stencil away" @click=${() => this.set({ stencil: null })}><fd-icon name="square-dashed" size="13"></fd-icon><span>${nameOfStencil(own.stencil)}</span><fd-icon name="x" size="12"></fd-icon></button>`
   }
 
@@ -228,7 +227,7 @@ export class Tray {
     return html`<h3>${TOOLS[own.tool]}</h3>
       <p>${{ brush: 'Drag over the body or its flat texture. Strokes of one look are one layer; Shift draws a straight line from the last one.', erase: 'Takes strokes out of the layer that is picked; of any other layer it leaves less, by a mask.', smudge: 'Drag to pull all that lies beneath along with the brush, as a finger does wet paint.', blur: 'Drag where all that lies beneath shall be softer.', sharpen: 'Drag where all that lies beneath shall be crisper.', clone: 'Press where to take it from first; then drag where it shall be as well.', fill: 'Press the body where it shall be filled.', decal: 'Press where the middle of the picture shall be, or drop one from outside on the body.', text: 'Press where the middle of the words shall be. The radius is how tall a capital is.' }[own.tool]}</p>
       ${own.tool === 'fill' ? nothing : row('Radius', this.wide(true), 'How far it reaches from its middle')}
-      ${DRAWN.has(own.tool) ? this.tipMore() : nothing}
+      ${DRAWS.includes(own.tool) ? this.tipMore() : nothing}
       ${row('Covers', html`<div class="part"><fd-slider label="How much it covers" min="0.01" max="1" step="0.01" .value=${live(own.opacity)} @input=${({ detail }) => set({ opacity: detail.value })} @change=${({ detail }) => set({ opacity: detail.value })}></fd-slider>${number({ tip: 'How much it covers', value: own.opacity, min: 0.01, max: 1, step: 0.05, digits: 2, set: (n) => n && set({ opacity: n }) })}</div>`, 'How much of what is beneath it hides')}
       ${own.tool === 'decal' || own.tool === 'erase' || own.tool in WORKS || this.studio.texturing.masks ? nothing : html`${amount('roughness', 'Roughness', '0 is as smooth as a mirror, 1 as rough as chalk')}${amount('metalness', 'Metal', '1 is bare metal')}${amount('height', 'Height', 'How far it stands out, or below 0 goes in', { unit: 'm', min: -1, step: 0.001, digits: 4, placeholder: 'flat' })}`}
       ${own.tool === 'fill' ? nothing : row('Mirror', this.mirrors(), 'Does the same on the other side of the middle')}`

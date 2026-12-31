@@ -166,7 +166,6 @@ export class Studio {
     const { library } = this
     if (!library) return
     this.forget(paths)
-    this.attempt(() => this.stock?.heard(paths))
     const changed = await library.load()
     if (library !== this.library) return
     await (this.doc ? this.follow() : this.tab?.show())

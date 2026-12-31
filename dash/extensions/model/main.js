@@ -499,7 +499,11 @@ function openFile({ file, run }) {
 
 forge.on('project.changed', (project) => studio.attempt(() => begin(project)))
 forge.on('opened', ({ context, from }) => studio.attempt(async () => begin(await forge.project.get(), context, from)))
-forge.on('files.changed', ({ folder, paths = [] }) => studio.attempt(() => studio.reload(folder === '.' ? paths : paths.map((path) => `${folder}/${path}`))))
+forge.on('files.changed', ({ folder, paths = [] }) => {
+  const all = folder === '.' ? paths : paths.map((path) => `${folder}/${path}`)
+  studio.attempt(() => studio.reload(all))
+  if (studio.loaded) studio.attempt(() => studio.stock.heard(all))
+})
 forge.on('bus.message', ({ topic, data }) => topic === 'done' && studio.attempt(() => theirs.take(data)))
 const mayShow = ({ project }) => project === studio.project?.id && studio.loaded && !theirs.busy
 shows(forge, hello, {

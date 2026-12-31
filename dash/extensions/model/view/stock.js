@@ -13,6 +13,7 @@ import { LAYERS } from '../paint/patterns.js'
 import { SmartShelf, layerFrom, maskFrom, materialFrom } from '../paint/shelf.js'
 import { followed } from '../paint/smart.js'
 import { adopt, give } from './about-look.js'
+import { DRAWS, GOES_THROUGH } from './painting.js'
 import { stencilsFor, tipOf, tipsFor } from './tips.js'
 
 const RULES = Object.entries(MASKS).filter(([by, { fields }]) => by !== 'group' && !Object.values(fields).some((field) => field.needed))
@@ -47,7 +48,7 @@ export class Stock {
     if (smart === this.smart) studio.draw('panes')
   }
 
-  // heard is told which files of the project are others now.
+  // heard is told by the app which files of the project are others now: none of them named means that it cannot say.
   heard(paths) {
     if (!paths.length || paths.some((path) => path.startsWith(`${FOLDER}/${SHELF}`) || path === FOLDER)) return this.load()
   }
@@ -99,10 +100,13 @@ export class Stock {
     return entry.kind === 'tips' ? alike(tip ?? null, tipOf(this.partOf(entry))) : Boolean(stencil) && alike(stencil, this.partOf(entry))
   }
 
-  // brush gives the brush something, and has it in the hand.
+  // brush gives the hand something: the tool that it has goes on with that, and one that can do nothing with it makes way for
+  // the brush. A tip is for all that draws a line, a stencil for all that brings paint.
   brush(fields) {
     const { ways } = this.studio
-    return ways.change({ ...fields, ...(ways.set.paint.tool === 'erase' ? {} : { tool: 'brush' }) })
+    const { tool } = ways.set.paint
+    const fits = 'tip' in fields ? DRAWS.includes(tool) : GOES_THROUGH.includes(tool)
+    return ways.change({ ...fields, ...(fits ? {} : { tool: 'brush' }) })
   }
 
   maskOf = ({ thing, one }) => thing ?? maskFrom(one)

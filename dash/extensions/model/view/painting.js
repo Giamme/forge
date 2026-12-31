@@ -17,7 +17,8 @@ export const TOOLS = { brush: 'Brush', erase: 'Eraser', smudge: 'Smudge', blur: 
 export const SCOPES = { all: 'All of it', side: 'A whole side', part: 'What hangs together', face: 'One face', picked: 'What is picked in Mesh' }
 // What goes along a line: paint, the eraser, and what works on all that lies beneath it, each a layer of its own kind.
 export const WORKS = { smudge: 'Smudge', blur: 'Blur', sharpen: 'Sharpen', clone: 'Clone' }
-const DRAWS = ['brush', 'erase', ...Object.keys(WORKS)]
+export const DRAWS = ['brush', 'erase', ...Object.keys(WORKS)]
+export const GOES_THROUGH = ['brush', 'fill', 'text'] // what a stencil is for
 
 const APART = 0.25 // of its radius: how far the places of a stroke lie from one another as they are shown
 const THIN = 0.04 // of its radius: how far off the line a place may be that is left out of the file

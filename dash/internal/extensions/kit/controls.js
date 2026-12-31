@@ -1483,7 +1483,7 @@ define(
         if (row.note) {
           const note = make('span', 'fd-note')
           note.textContent = row.note
-          node.append(note)
+          node.append(' ', note) // two words, for whoever hears them
         }
       }
       for (const action of row.actions ?? []) {
