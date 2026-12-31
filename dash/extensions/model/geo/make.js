@@ -7,6 +7,7 @@ import { shaped } from './shapes.js'
 import { boxCentre, boxOf, boxSize, isNothing, add, matrixOf, mul, product, sub, times, STILL } from './vec.js'
 import { SIDES } from './sides.js'
 import { saidIn } from '../doc/refs.js'
+import { fitted } from './picture.js'
 import { Carried } from '../rig/bring.js'
 import { weighed } from '../rig/weigh.js'
 
@@ -14,7 +15,7 @@ const MANY = 24 // bodies that are kept
 const LAST = 3 // steps of one object whose bodies are
 const LONG = 700 // ms that a step takes whose body is kept too, wherever it comes: what is done after it is soon done again
 const ROOM = 400_000_000 // bytes that they have at the most, all together
-const PICTURES = 24 // pictures that are kept
+const PICTURES = 256 * 1024 * 1024 // bytes that the pictures have which are kept, with the reliefs of each
 
 // isHeavy says whether an object's body is made beside the page.
 export const isHeavy = (object) => Boolean(object.forms || object.skin || object.modifiers?.some(({ kind }) => CHANGES[kind].heavy))
@@ -120,13 +121,14 @@ export class Maker {
 
   // pictures are those of an order. One that was in an order before is that very one again: what was reckoned of it stays at hand.
   pictures({ pictures = {} }) {
-    return Object.fromEntries(Object.entries(pictures).map(([file, one]) => {
+    const out = Object.fromEntries(Object.entries(pictures).map(([file, one]) => {
       const own = this.seen.get(one.key) ?? one
       this.seen.delete(one.key)
       this.seen.set(one.key, own)
-      if (this.seen.size > PICTURES) this.seen.delete(this.seen.keys().next().value)
       return [file, own]
     }))
+    fitted(this.seen, PICTURES, new Set(Object.values(out).map(({ key }) => key)))
+    return out
   }
 
   otherKey({ others = {}, pictures = {} }, change) {

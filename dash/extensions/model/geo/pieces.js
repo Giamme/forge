@@ -10,8 +10,8 @@ const OUT = 1e-4 // of how long the body is: how far before a face it is asked w
 const SPLINTER = 0.01 // of the longest piece: less of one that is hidden else is not worth a face
 const LOOKS = [[1 / 3, 1 / 3, 1 / 3], [0.9, 0.05, 0.05], [0.05, 0.9, 0.05], [0.05, 0.05, 0.9], [0.48, 0.48, 0.04], [0.04, 0.48, 0.48], [0.48, 0.04, 0.48]] // of a triangle
 
-// piecesOf are the pieces of a body in the order of their first faces: each { faces, box, long, thick }: the numbers of its
-// faces, the box around it, how long that is from corner to corner, and how thick the piece is.
+// piecesOf are the pieces of a body in the order of their first faces: each { faces, box, long, thick, area }: the numbers of its
+// faces, the box around it, how long that is from corner to corner, how thick the piece is, and how much skin it has.
 export function piecesOf({ points, faces }) {
   const up = Int32Array.from({ length: points.length / 3 }, (_, i) => i)
   for (const face of faces) for (let k = 1; k < face.length; k++) joinLow(up, face[0], face[k])
@@ -42,9 +42,12 @@ export function piecesOf({ points, faces }) {
     const long = Math.hypot(...box.max.map((n, k) => n - box.min[k]))
     // What is open, or flat, holds nothing: then it is as thick as it is long.
     const thick = (Math.abs(holds) / (area || 1)) * ROUND
-    return { faces: own, box, long, thick: thick > long * 1e-3 ? Math.min(thick, long) : long }
+    return { faces: own, box, long, thick: thick > long * 1e-3 ? Math.min(thick, long) : long, area }
   })
 }
+
+// mostOf is the largest of what `of` says of some pieces. There may be a hundred thousand of them, as many as no call takes as arguments.
+export const mostOf = (pieces, of) => pieces.reduce((most, one) => Math.max(most, of(one)), 0)
 
 // without is a body without some of its pieces.
 export function without(body, pieces) {
@@ -62,28 +65,38 @@ export function seenOf(body) {
   const { points, faces } = body
   const all = pieces.reduce(({ min, max }, { box }) => ({ min: min.map((n, k) => Math.min(n, box.min[k])), max: max.map((n, k) => Math.max(n, box.max[k])) }), pieces[0].box)
   const out = Math.hypot(...all.max.map((n, k) => n - all.min[k])) * OUT
-  const hides = pieces.map((piece) => {
-    const own = cut(some(body, inside(piece, faces.length)))
-    return closed(own) ? new Skin({ positions: own.points, index: Uint32Array.from(own.faces.flat()) }, SAME) : null
-  })
+  // Only what is closed hides something, which takes four faces: each is asked for that once another piece lies in its box.
+  const skins = new Map()
+  const hides = (m) => {
+    if (!skins.has(m)) skins.set(m, skinOf(body, pieces[m]))
+    return skins.get(m)
+  }
+  const large = pieces.flatMap((piece, m) => (piece.faces.length > 3 ? [m] : []))
   const hidden = new Uint8Array(faces.length)
   pieces.forEach((piece, n) => {
-    const around = pieces.flatMap(({ box }, m) => (m !== n && hides[m] && [0, 1, 2].every((k) => box.min[k] <= piece.box.max[k] && box.max[k] >= piece.box.min[k]) ? [m] : []))
+    const { min, max } = piece.box
+    const around = large.filter((m) => m !== n && [0, 1, 2].every((k) => pieces[m].box.min[k] <= max[k] && pieces[m].box.max[k] >= min[k]) && hides(m))
     if (!around.length) return
-    const isIn = (p) => around.some((m) => hides[m].holds(p))
+    const isIn = (p) => around.some((m) => hides(m).holds(p))
     for (const f of piece.faces) hidden[f] = isHidden(points, faces[f], out, isIn) ? 1 : 0
   })
   if (!hidden.includes(1)) return body
   // Of a piece that lies in another nearly wholly a splinter may be left, which is nothing either.
   const left = some(body, (f) => !hidden[f])
-  const least = Math.max(...pieces.map(({ long }) => long)) * SPLINTER
+  const least = mostOf(pieces, ({ long }) => long) * SPLINTER
   return without(left, piecesOf(left).filter((one) => one.long < least && !pieces.some(({ box }) => box.min.every((n, k) => n === one.box.min[k]) && box.max.every((n, k) => n === one.box.max[k]))))
 }
 
-function inside({ faces }, count) {
-  const own = new Uint8Array(count)
-  for (const f of faces) own[f] = 1
-  return (f) => own[f] === 1
+// skinOf is one piece as what lies within it is told by, or null where it is open.
+function skinOf({ points, faces }, piece) {
+  const to = new Map()
+  const places = []
+  const toOwn = (i) => {
+    if (!to.has(i)) to.set(i, places.push(points[i * 3], points[i * 3 + 1], points[i * 3 + 2]) / 3 - 1)
+    return to.get(i)
+  }
+  const own = cut({ points: places, faces: piece.faces.map((f) => faces[f].map(toOwn)), uvs: null })
+  return closed(own) ? new Skin({ positions: own.points, index: Uint32Array.from(own.faces.flat()) }, SAME) : null
 }
 
 function isHidden(points, face, out, isIn) {

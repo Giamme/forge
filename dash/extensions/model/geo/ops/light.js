@@ -5,7 +5,7 @@ import { CREASE, areaVector, closed, cut as cutUp, together, unpack } from '../b
 import { layFlat } from '../charts.js'
 import { fewer } from '../fewer.js'
 import { LARGEST } from '../limits.js'
-import { piecesOf, seenOf, without } from '../pieces.js'
+import { mostOf, piecesOf, seenOf, without } from '../pieces.js'
 import { remeshed } from '../remesh.js'
 import { crossedAlong } from '../strips.js'
 import { say } from '../told.js'
@@ -32,6 +32,7 @@ const HEAVY = 120_000 // triangles from which on a sculpt of several pieces come
 const SPARE = 0.03 // of the triangles: when so many were taken from what nobody sees, the others get them
 const WORSE = 1.5 // times as far from the sculpt a body may be for its long pieces to be cut across
 const NARROW = 0.002 // of its longest side: so narrow a face may be where a body does not come down to so few else
+const MOSTLY = 0.5 // of its skin: where so much of a sculpt is of small loose parts, these are its form
 const FULL = 0.45 // of the square: a light body that covers less of it is cut in strips
 const TOLD = 1000 // parts that are told of by their place
 
@@ -72,6 +73,8 @@ function lighter(_, { over, triangles, how, loose }, { others = {} } = {}) {
   return out.body
 }
 
+const skinIn = (pieces) => pieces.reduce((sum, { area }) => sum + area, 0)
+
 const trianglesIn = ({ faces }) => faces.reduce((sum, face) => sum + face.length - 2, 0)
 
 // oneOf is all parts of an object as one body, in the place of that object. What they are made of stays behind: it comes
@@ -91,14 +94,15 @@ function oneOf(parts) {
 // how many loose parts are not in its form and where these are; and, where it did not come down to what was asked for, to how many.
 function lightOf(whole, { triangles, how, loose }) {
   const pieces = piecesOf(whole)
-  const longest = Math.max(...pieces.map(({ long }) => long))
-  // What is no longer than a face stays out of the form. The largest piece is in it, whatever that is.
+  const longest = mostOf(pieces, ({ long }) => long)
+  // What is no longer than a face stays out of the form. The largest piece is in it, whatever that is. Where such pieces are most of what
+  // there is, as the leaves of a tree, they are the form themselves.
   const most = loose ?? edgeFor(whole, triangles)
-  const small = pieces.filter(({ long }) => long <= most && long < longest)
+  const few = pieces.filter(({ long }) => long <= most && long < longest)
+  const small = typeof loose === 'number' || skinIn(few) < skinIn(pieces) * MOSTLY ? few : []
   const sculpt = without(whole, small)
   const isFree = loose === null || loose === undefined // whether more may stay out, where they would keep it from being so light
-  const few = trianglesIn(sculpt) <= triangles
-  const got = few ? { how: how ?? 'fewer', body: sculpt, out: [], rest: sculpt, asked: placesOf(sculpt) } : best(sculpt, triangles, how, isFree)
+  const got = trianglesIn(sculpt) <= triangles ? { how: how ?? 'fewer', body: sculpt, out: [], rest: sculpt, asked: placesOf(sculpt) } : best(sculpt, triangles, how, isFree)
   const { body, pieces: islands, form } = finished(got, sculpt, triangles)
   const { mean, most: far, at } = form === sculpt ? { mean: 0, most: 0, at: null } : apartFrom(sculpt, form, got.asked)
   const left = [...small, ...got.out]
@@ -146,7 +150,7 @@ function best(sculpt, triangles, how, isFree) {
   const heavy = ({ body }) => trianglesIn(body) > triangles
   if (heavy(near) !== heavy(light)) return heavy(near) ? light : near
   const [one, two] = [light, near].map(({ body }) => apartFrom(sculpt, body, asked).mean)
-  return one <= two || (one <= two * NEARER && one - two < Math.max(...piecesOf(sculpt).map(({ thick }) => thick)) * AS_NEAR) ? light : near
+  return one <= two || (one <= two * NEARER && one - two < mostOf(piecesOf(sculpt), ({ thick }) => thick) * AS_NEAR) ? light : near
 }
 
 // lined takes faces away until so many triangles are left. Where a body does not come down so far, its faces may be narrower, as long
@@ -201,7 +205,7 @@ function plainly(sculpt, triangles, isFree) {
 function leaving(pieces, made, of, triangles) {
   const counts = pieces.map(() => 0)
   made.faces.forEach((face, f) => (counts[of[f]] += face.length - 2))
-  const longest = Math.max(...pieces.map(({ long }) => long))
+  const longest = mostOf(pieces, ({ long }) => long)
   const order = pieces.map((_, n) => n).filter((n) => pieces[n].long < longest * SMALL).sort((a, b) => pieces[a].long - pieces[b].long || a - b)
   let left = counts.reduce((sum, n) => sum + n, 0)
   let end = 0

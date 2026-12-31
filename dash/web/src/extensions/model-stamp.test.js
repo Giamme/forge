@@ -437,7 +437,7 @@ describe('a picture in a scene', () => {
     const builder = await built(scene)
     expect(builder.of(scene.objects[0], scene).error).toContain('cannot be read here')
     let own = pictures['dome.png']
-    builder.pictures = { of: () => own, bring: async () => own }
+    builder.pictures = { told: () => own, bring: async () => own }
     const again = async () => (await builder.ready(scene), scene.objects.map((one) => builder.of(one, scene)))
     builder.forget?.([file])
     const [first, print] = await again()

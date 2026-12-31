@@ -20,6 +20,8 @@ import { between2 } from './vec.js'
 const WIDE = 0.17 // of the size: with edges as long as that nothing more is put together,
 const FIRST = .45 // but once it is, where they are no longer than that to begin with
 const FEW = 48 // points that are too few to put together
+const HOT = 2 / WIDE ** 2 // the heat of a point with edges as long as WIDE. Where one is hotter, those that lie so near are put together
+// however far apart the rest are: or a handful of tiny faces takes the whole body through hundreds of rounds
 const SPREAD = 8 // rounds that spread what is smooth over the points that it was found for
 const MOST = 16 // levels
 const HALVES = 5 // times that the size is halved for what is thin
@@ -192,15 +194,17 @@ function warmed(level, size) {
     all += much ? 1 : 0
   }
   level.edge = all ? sum / all : 0
+  level.most = heat.reduce((most, one) => Math.max(most, one), 0)
   return level
 }
 
 // coarser puts points that lie together in one: null where that is not worth it any more.
 function coarser(level, size) {
-  const { count, at, mass, edge } = level
-  if (count < FEW || edge > size * (mass ? WIDE : FIRST)) return null
-  const { owner, many } = together(level, size)
-  if (many > count * 0.75) return null
+  const { count, at, mass, edge, most } = level
+  const isFine = edge <= size * (mass ? WIDE : FIRST)
+  if (count < FEW || (!isFine && most <= HOT)) return null
+  const { owner, many } = together(level, isFine ? Math.max(size * WIDE, edge) : size * WIDE)
+  if (many === count || (most <= HOT && many > count * 0.75)) return null
   const next = { count: many, at: new Float64Array(many * 3), mass: new Float64Array(many), owner }
   for (let i = 0; i < count; i++) {
     const [o, m] = [owner[i], mass ? mass[i] : 1]
@@ -212,9 +216,9 @@ function coarser(level, size) {
 }
 
 // together says which points become one: owner is the number of that for each of them, and many how many there are then.
-function together({ count, at, start, near, edge }, size) {
+function together({ count, at, start, near }, wide) {
   const owner = new Int32Array(count).fill(-1)
-  const most = Math.max(size * WIDE, edge) ** 2 * 1.4 // points that are further apart stay apart
+  const most = wide ** 2 * 1.4 // points that are further apart stay apart
   const isNear = (i, j) => between2(at, i, j) < most
   let many = 0
   // First those of which nobody beside them is taken, each with all that lie beside it.
@@ -274,9 +278,7 @@ function linked({ count, start, near, weight }, owner, many) {
 
 // cooled gives where the points of a level lie when what they are at has cooled for a while. Chebyshev's way: each round goes
 // a little beyond where it would.
-function cooled({ count, start, near, weight, heat }, own) {
-  let most = 0
-  for (let i = 0; i < count; i++) if (heat[i] > most) most = heat[i]
+function cooled({ count, start, near, weight, heat, most }, own) {
   const reach = most / (1 + most)
   const rounds = Math.ceil(3 * Math.sqrt(most)) + 6
   let now = own.slice()

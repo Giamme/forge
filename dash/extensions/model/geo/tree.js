@@ -3,11 +3,15 @@
 import { ON, onTriangle } from './surface.js'
 
 const LEAF = 4 // triangles in a box that is not divided any more
+const MANY = 2 ** 22 // triangles whose numbers have room beside places of 10 bits each way in one number of 53 bits,
+const MOST = 2 ** 25 // and beside places of 9 bits
 
 export class Tree {
   // points are three numbers each, index three points a triangle.
   constructor(points, index) {
     const many = index.length / 3
+    if (many > MOST) throw new Error(`${many} triangles are too many: there may be ${MOST} at the most`)
+    const [room, cells] = many > MANY ? [MOST, 512] : [MANY, 1024]
     Object.assign(this, { points, index, many })
     this.found = -1 // the triangle that was found last
     this.far = Infinity
@@ -26,11 +30,11 @@ export class Tree {
     }
     this.hair = Math.max(...low.map(Math.abs), ...high.map(Math.abs)) * 1e-9
     // Along a line that fills the room, neighbours on it are neighbours there.
-    const wide = low.map((n, k) => 1023.999 / Math.max(high[k] - n, 1e-30))
+    const wide = low.map((n, k) => (cells - 0.001) / Math.max(high[k] - n, 1e-30))
     const keys = new Float64Array(many)
-    for (let t = 0; t < many; t++) keys[t] = (spread((middle[t * 3] - low[0]) * wide[0]) + spread((middle[t * 3 + 1] - low[1]) * wide[1]) * 2 + spread((middle[t * 3 + 2] - low[2]) * wide[2]) * 4) * 4194304 + t
+    for (let t = 0; t < many; t++) keys[t] = (spread((middle[t * 3] - low[0]) * wide[0]) + spread((middle[t * 3 + 1] - low[1]) * wide[1]) * 2 + spread((middle[t * 3 + 2] - low[2]) * wide[2]) * 4) * room + t
     keys.sort()
-    this.order = Uint32Array.from(keys, (key) => key % 4194304)
+    this.order = Uint32Array.from(keys, (key) => key % room)
     const leaves = Math.max(1, Math.ceil(many / LEAF))
     this.first = 2 ** Math.ceil(Math.log2(leaves))
     this.boxes = new Float64Array(this.first * 2 * 6)

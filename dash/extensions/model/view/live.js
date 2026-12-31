@@ -475,7 +475,7 @@ export class Live {
     let was = null // the faces with the numbers that they have here, where they get others
     state.closing = () => {
       state.changed = null
-      this.follow({ points: this.round(stroke.list), faces: changed.length ? [...new Set(changed)] : null })
+      this.follow({ points: this.round(stroke.stirred), faces: changed.length ? [...new Set(changed)] : null })
       const { sides, first, faces, loose } = state
       if (loose) was = { sides, first, faces }
     }

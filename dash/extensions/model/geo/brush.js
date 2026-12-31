@@ -229,6 +229,7 @@ class Live {
     this.coarsest = this.fine // of what it was given in the end, where there was not room for that everywhere
     if (p.keep) this.riding = this.rides(p.keep)
     this.list = [] // the points that it has touched
+    this.stirred = [] // and at its end all that it has moved, also those that only went along as the pair of another
     this.trail = [] // of a fold: the bits of the way that it went on the surface, on all its sides
     this.path = [] // where a hand has been, with how wide the brush was there
     this.least = null // the place that came nearest to the surface of those that missed it
@@ -943,9 +944,11 @@ class Live {
   // alike has points that mirror one another do so to the last bit. Where the two sides are not the same, pores for one, some points
   // have another one across by chance, and that has gone elsewhere: those stay beside the points that they were beside, and are no pair any
   // more. What is cut between them on one side would else go to the other, far from its own edge, and each such edge would be cut again.
+  // It answers the points that it has put where their pair says.
   alike(list) {
     const { state, axes } = this
     const at = state.points
+    const put = []
     this.isEven ??= axes.every((axis) => isSameAcross(state, axis))
     const most = this.isEven ? Infinity : (state.edge * CHANCE) ** 2
     for (const axis of axes) {
@@ -956,10 +959,13 @@ class Live {
         // The brush may have come to one of them alone, by a hair at its rim.
         const [from, to] = at[i * 3 + axis] > at[j * 3 + axis] ? [i, j] : [j, i]
         const over = [0, 1, 2].map((k) => (k === axis ? -at[from * 3 + k] : at[from * 3 + k]))
-        if (farFrom(at, to, over) ** 2 <= most) at.set(over, to * 3)
-        else state.apart(axis, i, j)
+        if (farFrom(at, to, over) ** 2 <= most) {
+          at.set(over, to * 3)
+          put.push(to)
+        } else state.apart(axis, i, j)
       }
     }
+    return put
   }
 
   // ---- its end
@@ -976,7 +982,7 @@ class Live {
     if (this.fine && this.list.length && !own.moves && !this.full) this.refit(this.list.slice(), (a, b) => (this.layer('most')[a] > 0 && this.layer('most')[b] > 0 ? coarsest : 0), null, coarsest)
     if (this.trail.length) this.even(this.list.filter((i) => !state.gone[i]))
     const live = riding ? this.across(riding.list) : this.list.filter((i) => !state.gone[i])
-    if (state.still || riding) this.alike(live)
+    this.stirred = state.still || riding ? [...live, ...this.alike(live)] : live
     const was = riding?.was ?? this.layer('was')
     const moved = { far: 0, from: null, to: null }
     for (const i of live) {

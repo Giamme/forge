@@ -3,6 +3,9 @@
 // sixteen bits comes through as it is, and one of eight is evened out by less than half a step of its greys.
 //
 //   const heights = new Heights(bytesOf, changed)     reads them, each once: bytesOf(path) gives the bytes of a file
+//   heights.told('textures/scar.png')                 the same, perhaps without data and cover: what a body that names it goes by. Only
+//                                                     so many are kept whole, but what one is called stays known, so that a model with
+//                                                     more of them than there is room for does not read them for ever
 //   heights.of('textures/scar.png')                   { key, width, height, data, cover, step }: data has a number from 0 to 1 for
 //                                                     each pixel, row by row from above; cover, where it has clear parts, how solid
 //                                                     each is; step how far two of its greys lie apart; key is another one for another
@@ -21,10 +24,12 @@ export const PICTURE = { kind: 'text', refers: 'picture', of: null, most: 300 }
 // ---- read
 
 export class Heights {
-  constructor(bytesOf, changed = () => {}) {
+  constructor(bytesOf, changed = () => {}, room = ROOM) {
     this.bytesOf = bytesOf
+    this.room = room
     this.changed = changed // is called when one is there, or cannot be
     this.known = new Map() // path -> what `of` answers; that which was asked for last is at the end
+    this.names = new Map() // path -> the same without its dots, also of those that were let go
     this.coming = new Map() // path -> a promise of it
   }
 
@@ -39,6 +44,13 @@ export class Heights {
     return found
   }
 
+  // told is what is known of one, mostly without its dots.
+  told(path) {
+    const found = this.known.get(path) ?? this.names.get(path)
+    if (!found) this.bring(path)
+    return found ?? null
+  }
+
   // bring reads one: a promise of what `of` answers from then on.
   bring(path) {
     if (this.known.has(path)) return Promise.resolve(this.known.get(path))
@@ -49,6 +61,8 @@ export class Heights {
           if (this.coming.get(path) !== coming) return this.bring(path) // its file changed meanwhile
           this.coming.delete(path)
           this.known.set(path, picture)
+          const { data: _, cover: _cover, ...name } = picture
+          this.names.set(path, name)
           this.tidy(path)
           this.changed(path)
           return picture
@@ -64,20 +78,26 @@ export class Heights {
     return heightsOf({ bytes: await this.bytesOf(path), mime: MIMES[kind] })
   }
 
-  tidy(last) {
-    const sizeOf = ({ data, cover }) => (data?.byteLength ?? 0) + (cover?.byteLength ?? 0)
-    let all = [...this.known.values()].reduce((sum, one) => sum + sizeOf(one), 0)
-    for (const [path, one] of [...this.known]) {
-      if (all <= ROOM) break
-      if (path === last) continue
-      this.known.delete(path)
-      all -= sizeOf(one)
-    }
-  }
+  tidy = (last) => fitted(this.known, this.room, new Set([last]))
 
   // forget has some read anew that are others now. It answers whether there was any.
-  forget = (paths) => paths.filter((path) => [this.known.delete(path), this.coming.delete(path)].some(Boolean)).length > 0
+  forget = (paths) => paths.filter((path) => [this.known.delete(path), this.names.delete(path), this.coming.delete(path)].some(Boolean)).length > 0
 }
+
+// fitted lets go of pictures in a map until all of them take no more than `room` bytes, with the reliefs that were made of them: the
+// first go first, and those of `stays` not at all.
+export function fitted(all, room, stays) {
+  let sum = 0
+  for (const one of all.values()) sum += roomOf(one)
+  for (const [key, one] of [...all]) {
+    if (sum <= room) return
+    if (stays.has(key)) continue
+    all.delete(key)
+    sum -= roomOf(one)
+  }
+}
+
+const roomOf = (picture) => [picture, ...[...(known.get(picture)?.values() ?? [])].flatMap(({ levels }) => levels)].reduce((sum, { data, cover }) => sum + (data?.byteLength ?? 0) + (cover?.byteLength ?? 0), 0)
 
 // heightsOf reads the bytes of a file: { key, width, height, data, cover, step, cut }.
 export async function heightsOf({ bytes, mime = 'image/png' }, most = LARGEST) {
@@ -223,7 +243,7 @@ export function needHeights(relief, file) {
   if (!relief.isBlank) return relief
   throw Object.assign(new Error(`file: ${blankSay(file)}`), { blank: true })
 }
-export const blankSay = (file) => `${file} is of one grey all over, so there is nothing in it to press in`
+export const blankSay = (file) => `${file} is of one grey all over, which counts as its ground, so there is nothing in it to press in. With black as its ground, 0, all of a light one goes out, as a plate does`
 
 const known = new WeakMap() // a picture -> its reliefs
 

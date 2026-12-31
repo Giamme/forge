@@ -204,14 +204,22 @@ export class Builder {
     }
     const order = { ...base, brought: base.flesh && Object.fromEntries(Object.entries(forms ?? {}).filter(([, one]) => one.from).map(([name, { from }]) => [name, from])), origin, changes, others, pictures, skin, forms: forms && Object.fromEntries(Object.entries(forms).map(([name, one]) => [name, saidOf(one.modifiers)])) }
     const key = JSON.stringify([base.key, origin ?? 0, changes, order.forms ?? 0, order.brought ?? 0, skin, Object.entries(others).map(([name, parts]) => [name, parts.map((one) => [one.key, one.matrix.map((n) => Math.round(n * 1e6) / 1e6)])]), Object.entries(pictures).map(([file, one]) => [file, one.key])])
-    return this.later(object, () => ({ key }), async () => ({ ...(await this.make(object.name, order)), ...more }), slot)
+    return this.later(object, () => ({ key }), async () => ({ ...(await this.make(object.name, await this.whole(order))), ...more }), slot)
   }
 
-  // picture is one of the project as heights, for a change of an object that names it: null while it is read, and { wrong } where it
-  // cannot be.
+  // whole has the dots of its pictures in an order, also of those that were let go since. The next one is read when the one before is there:
+  // together they may be more than is kept.
+  async whole(order) {
+    const pictures = { ...order.pictures }
+    for (const [file, one] of Object.entries(pictures)) if (!one.wrong && !one.data) pictures[file] = await this.pictures.bring(file)
+    return { ...order, pictures }
+  }
+
+  // picture is what is known of one of the project, for a change of an object that names it: null while it is read, and { wrong } where
+  // it cannot be.
   picture(file, name) {
     if (!this.pictures) throw new Error(`${file} cannot be read here`)
-    const found = this.pictures.of(file)
+    const found = this.pictures.told(file)
     const key = `picture ${file}`
     if (!found && !this.waiting.has(key)) {
       this.waiting.set(key, this.pictures.bring(file).then(() => {
