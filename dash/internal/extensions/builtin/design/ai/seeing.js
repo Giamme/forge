@@ -9,6 +9,7 @@ import { libraryOf, meant, pathIn, PICTURE } from '../doc/library.js'
 import { backTo, doneOf } from '../doc/past.js'
 import { named, sheetOf } from '../doc/sizes.js'
 import { guisesOf } from '../doc/variants.js'
+import { inside } from '../doc/markup.js'
 import { hasDark } from '../view/check.js'
 import { SAYS } from '../view/states.js'
 import { against, measured, whereOf } from './against.js'
@@ -90,7 +91,7 @@ export function seeing(desk, { picture }) {
     const { key } = rootOf(view.page)
     const box = view.box(key)
     if (!box?.width || !box.height) return null
-    return seenIn(view, key, state, async () => ({ canvas: await frameShot(view, { key, scale }), box: { width: Math.round(box.width), height: Math.round(box.height) } }))
+    return seenIn(view, key, state, async () => ({ canvas: await frameShot(view, { key, scale }), box: { width: Math.round(box.width), height: Math.round(box.height) } }), { all: true })
   }
 
   return {
@@ -128,7 +129,7 @@ export function seeing(desk, { picture }) {
           if (state && !key) throw new Error('A state is of an element: say which.')
           const as = `${isPlain(guise) ? '' : `, as ${guiseSay(guise)}`}, ${scheme}${state ? `, ${state}` : ''}`
           if (key) {
-            const canvas = await seenIn(view, key, state, () => frameShot(view, { key, scale }))
+            const canvas = await seenIn(view, key, state, () => frameShot(view, { key, scale }), { all: !selector })
             says.push(`${selector ? `${selector} in ` : ''}${one.id}, ${boxOf(view, key)}${as}. The picture is ${canvas.width}×${canvas.height}.`)
             parts.push(await partOf(canvas))
             continue
@@ -272,19 +273,25 @@ export function seeing(desk, { picture }) {
   }
 }
 
-// seenIn has an element be in a state while work looks at it.
-async function seenIn(view, key, state, work) {
-  const el = view.el(key)
-  const isOff = state === 'disabled'
-  if (isOff) el?.toggleAttribute('disabled', true)
-  else if (state) view.pretend(key, state)
+// seenIn has an element be in a state while work looks at it. Of a component, so are the things in it that a person presses.
+async function seenIn(view, key, state, work, { all = false } = {}) {
+  const keys = [key, ...(all ? view.find('button, a[href], input, select, textarea, summary, [tabindex]').filter((one) => one !== key && inside(view.page.node(one), view.page.node(key))) : [])]
+  const turn = (on) => {
+    for (const one of keys) {
+      const el = view.el(one)
+      if (state !== 'disabled') view.pretend(one, on ? state : null)
+      else if (el && 'disabled' in el) {
+        el.toggleAttribute('disabled', on)
+        view.said.delete(el)
+      }
+    }
+  }
+  if (!state) return work()
+  turn(true)
   try {
     return await work()
   } finally {
-    if (isOff) {
-      view.said.delete(el)
-      el?.toggleAttribute('disabled', false)
-    } else if (state) view.pretend(key, null)
+    turn(false)
   }
 }
 

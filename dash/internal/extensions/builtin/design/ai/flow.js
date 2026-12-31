@@ -2,12 +2,13 @@
 import { nameIn } from '../doc/components.js'
 import { linksOf } from '../doc/edit.js'
 import { leadsTo } from '../view/frame.js'
+import { isSheet } from './states.js'
 
 // flowOf reads it: {start, leads, ends, unreached}, with leads a Map(frame id -> the ids that it leads to), ends the frames that
 // lead nowhere and unreached those that nobody comes to from the start. Frames of one page are one stop of the way, called by the
-// first of them; components are none.
+// first of them; components are none, nor sheets of their states.
 export function flowOf(board) {
-  const stops = [...Map.groupBy(board.frames.filter(({ file }) => !nameIn(file) && board.page(file)), ({ file }) => file).values()]
+  const stops = [...Map.groupBy(board.frames.filter(({ file }) => !nameIn(file) && board.page(file) && !isSheet(board.page(file))), ({ file }) => file).values()]
   const stopOf = new Map(stops.flatMap((all) => all.map(({ id }) => [id, all[0].id])))
   const leads = new Map(stops.map(([first, ...others]) => {
     const to = [first, ...others].flatMap((frame) => linksOf(board.page(frame.file)).map(({ address }) => leadsTo(board, frame, address)?.id))

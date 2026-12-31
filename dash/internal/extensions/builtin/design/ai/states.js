@@ -7,7 +7,7 @@ import { asWords } from '../doc/dress.js'
 import { isPlain } from '../doc/guise.js'
 import { componentOf, homeOf } from '../doc/home.js'
 import { systemSheets } from '../doc/links.js'
-import { classes, elements, escapeText, Page, setAttr, walk } from '../doc/markup.js'
+import { classes, elements, escapeText, Page, setAttr, value, walk } from '../doc/markup.js'
 import { classesIn } from '../doc/selector.js'
 import { selectorOf, wrapOf } from '../doc/style.js'
 import { SAYS } from '../view/states.js'
@@ -51,6 +51,9 @@ function rulesFor(board, one, states) {
   return list
 }
 
+// isSheet says that a page is such a one: no screen of the product.
+export const isSheet = (page) => value(page?.body, 'data-sheet') !== null
+
 // statesPage is that page as a file has it. guises are the variants, null for the component as it is, and states what else than at
 // rest is shown of each.
 export function statesPage(board, name, guises, states) {
@@ -67,15 +70,13 @@ export function statesPage(board, name, guises, states) {
     <meta charset="utf-8" />
     <title>${escapeText(name)}, states</title>
 ${sheets.map((path) => `    <link rel="stylesheet" href="../${path}" />\n`).join('')}    <style>
-      .states { padding: 32px; }
-      .states table { border-collapse: collapse; }
-      .states th { font: 500 13px/1.4 system-ui, sans-serif; text-align: left; opacity: 0.75; padding: 12px 24px 12px 0; vertical-align: middle; }
-      .states td { padding: 12px 24px 12px 0; vertical-align: middle; }
+      .states th { font-weight: normal; text-align: left; vertical-align: middle; }
+      .states td { vertical-align: middle; }
 ${rules ? `${rules}\n` : ''}    </style>
   </head>
-  <body>
+  <body data-sheet="states">
     <main class="states">
-      <table>
+      <table cellpadding="16">
         <thead>
           <tr>
             <th scope="col">${escapeText(name)}</th>

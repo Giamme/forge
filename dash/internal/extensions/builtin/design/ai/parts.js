@@ -1,5 +1,6 @@
 // parts.js: components, for an AI: made of what is drawn or of nothing, told about, varied, and moved between a board and the
 // project's design system. A copy goes back to what its component says, leaves it, or has the component change to match.
+import { icons } from '../~kit/lucide.js'
 import { alike } from '../doc/alike.js'
 import { duplicateComponent } from '../doc/apart.js'
 import { slug } from '../doc/board.js'
@@ -8,6 +9,7 @@ import { setContract, STATUSES } from '../doc/contract.js'
 import { differencesOf, giveUp, matchTo } from '../doc/differs.js'
 import { lockIn, locksOf, refOf } from '../doc/edit.js'
 import { calledGuise, guiseOf, named, propertyFor } from '../doc/guise.js'
+import { asksIcons } from '../doc/icons.js'
 import { makeComponent, makeOfAll } from '../doc/making.js'
 import { value } from '../doc/markup.js'
 import { propertiesOf, propertyBy, setProperties } from '../doc/properties.js'
@@ -50,6 +52,9 @@ function wantedThings(draft, { one, view }, key, things) {
     return found
   })
 }
+
+// told is what there is to know of a component, without the lines of its icons.
+const told = async ({ board }, name) => tellComponent(board, name, { icons: asksIcons(board.text(componentOf(board, name).file)) ? await icons() : null })
 
 // single is the one copy that some work is for.
 function single({ keys }, words) {
@@ -138,7 +143,7 @@ export function parting(desk) {
         await sheet.commit(draft, title ?? `Make the component ${made}`, [], true)
         const one = sheet.frame(`component:${made}`)
         return said(
-          tellComponent(sheet.board, made),
+          await told(sheet, made),
           html ? '' : `It is an empty box: write, with frame "component:${made}" and where "replace", draws it.`,
           `write with component "${made}" puts a copy, and rows several with their words.`,
           says,
@@ -153,16 +158,16 @@ export function parting(desk) {
       if (Object.keys(fields).length) setContract(draft, name, fields)
       if (properties) {
         const list = propertiesOf(draft, name)
-        const told = properties.map(({ name: word, called: label, about: words }) => {
+        const asked = properties.map(({ name: word, called: label, about: words }) => {
           const found = propertyBy(list, word)
           if (!found) throw new Error(`${name} has nothing called ${word}. It has ${list.map((one) => one.label).join(', ') || 'nothing that a copy can set'}.`)
           return [found, { ...found, isSaid: true, ...(label && { label }), ...(words !== undefined && { about: words }) }]
         })
         // They stand in the order that they were given in, and the rest behind them.
-        setProperties(draft, name, [...told.map(([, next]) => next), ...list.filter((one) => !told.some(([was]) => was === one))])
+        setProperties(draft, name, [...asked.map(([, next]) => next), ...list.filter((one) => !asked.some(([was]) => was === one))])
       }
       if (!(await sheet.commit(draft, `Say what ${name} is for`, [], true))) return 'Nothing changed: it says this already.'
-      return tellComponent(sheet.board, name)
+      return told(sheet, name)
     }),
 
     rename: ofOne(async (sheet, name, { title }) => {
