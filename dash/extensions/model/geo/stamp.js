@@ -6,9 +6,10 @@
 // as it is. A stroke does not pile up: where two prints lie over one another the one that goes further counts.
 import { fade } from './select.js'
 import { unrolled } from './unroll.js'
-import { RAD, unit } from './vec.js'
+import { RAD, cross, dot, tangent, unit } from './vec.js'
 
-const PRINT = 20_000 // triangles of one print at the most
+const ALONE = 20_000 // triangles of one print at the most,
+const AMONG = 8000 // and of one among others along a path
 const FIRST = 1 / 9 // of the radius: how fine the mesh is made before it is told where the picture lies
 const SMALL = 0.2 // of the radius: what of the surface is smaller than that is not seen by a print
 const BEYOND = 1.25 // times as far as a print goes, how much of the surface is laid flat for it
@@ -17,6 +18,14 @@ const MOST = 3000 // prints of one stroke
 const FAR = 9 // widths away: a point that no print has reached
 
 const away = (at) => (x, y, z) => Math.hypot(x - at[0], y - at[1], z - at[2])
+
+// leanOf is how far a print is turned on a surface that looks to `look`, in degrees, so that it stands upright where `up` is up and
+// not the body's own y: for a body that lies on its side in the scene.
+export function leanOf(look, up) {
+  const [own, seen] = [[0, 1, 0], unit(up)].map((one) => tangent(one, look))
+  const by = Math.atan2(dot(cross(own, seen), look), dot(own, seen)) / RAD
+  return Math.abs(by) < 0.5 ? 0 : by
+}
 
 export class Stamp {
   constructor(live) {
@@ -104,7 +113,7 @@ export class Stamp {
       live.finer(hits, reach, lines)
       return p.detail
     }
-    const least = Math.max(relief.leastFor(PRINT) * wide, 1e-5)
+    const least = Math.max(relief.leastFor(this.way ? AMONG : ALONE) * wide, 1e-5)
     live.finer(hits, reach, lines, { fine: Math.max(least, print.r * FIRST), isCoarser: false })
     this.lay(print)
     const { wide: many } = state.layers.get('spots')

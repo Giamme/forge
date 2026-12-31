@@ -4,6 +4,7 @@ import { CREASE, areaOf, areaVector, closed, finish, pointOf, slice, volumeOf } 
 import { faired } from '../brush.js'
 import { drape, solidsOf } from '../cloth.js'
 import { finer } from '../finer.js'
+import { largeOf } from '../large.js'
 import { through } from '../path.js'
 import { PATTERNS, patternOf, repeated } from '../pattern.js'
 import { EACH, PICTURE, pictureIn, reliefOf } from '../picture.js'
@@ -184,6 +185,7 @@ export const DEFORM = {
     fields: {
       size: { kind: 'length', of: null, about: 'what is smaller than that goes, in metres; when left out twice as long as its edges are' },
       part: { kind: 'part', of: 1, about: 'how much of it' },
+      form: { kind: 'flag', of: false, about: 'leaves only the large form, as a stroke of sculpt with keep has it: for a size many times as long as the edges are, where the usual way does not reach' },
       select: only,
     },
     make: smooth,
@@ -464,9 +466,13 @@ function byPlaces(of, { ground, detail }, picture, form) {
   return { body, at: (_x, _y, _z, _n, i) => (many[i] ? sum[i] / many[i] : 0) }
 }
 
-function smooth(of, { size, part, select }) {
+function smooth(of, { size, part, form, select }) {
   const held = holding(of, select)
   const on = new Surface(of)
+  if (form) {
+    const { at } = largeOf(on, size || on.edge * 2)
+    return movedBy(of, held, (p, i) => p.map((n, k) => n + (at[i * 3 + k] - n) * part))
+  }
   const list = Array.from({ length: on.count }, (_, i) => i).filter((i) => !held || held[i] > 0)
   const wide = size || on.edge * 2
   const go = () => {

@@ -856,7 +856,7 @@
     },
     "sculpt": {
       "title": "Sculpt a body",
-      "description": "Works on the surface of a body with brushes, as fingers do on clay: raises and lowers it, puts on clay, pulls out a nose or a horn, cuts folds, smooths, flattens, presses a pattern of skin, scales or bark into it. Strokes go through places as they are in the scene; { \"brush\": \"draw\", \"at\": [0, 1.2, 0.1], \"radius\": 0.05 } is enough for one, and guide sculpt has the brushes and what else a stroke can say. Strokes of one call after the other are one change of the body, whose last ones can be taken back. The answer says how far each has moved the surface and shows it from the side where it was. Nothing is done when a stroke misses the body, or its mesh is much too coarse for a brush: then it says what would do. Read guide form first: which strokes, how large, in what order.",
+      "description": "Works on the surface of a body with brushes, as fingers do on clay: raises and lowers it, puts on clay, pulls out a nose or a horn, cuts folds, smooths, flattens, presses a pattern of skin, scales or bark into it, or a picture of one's own: a scar, letters, bolts, stitches. With keep a stroke shapes the large form and leaves the fine detail as it is on top. Strokes go through places as they are in the scene; { \"brush\": \"draw\", \"at\": [0, 1.2, 0.1], \"radius\": 0.05 } is enough for one, and guide sculpt has the brushes and what else a stroke can say. Strokes of one call after the other are one change of the body, whose last ones can be taken back. The answer says how far each has moved the surface and shows it from the side where it was. Nothing is done when a stroke misses the body, or its mesh is much too coarse for a brush: then it says what would do. Read guide form first: which strokes, how large, in what order.",
       "handler": "page",
       "changes": "document",
       "timeout": 300,
@@ -876,7 +876,7 @@
             "items": {
               "type": "object",
               "properties": {
-                "brush": { "enum": ["draw", "clay", "inflate", "layer", "crease", "pinch", "smooth", "flatten", "scrape", "fill", "pattern", "grab", "snake", "twist", "grow"] },
+                "brush": { "enum": ["draw", "clay", "inflate", "layer", "crease", "pinch", "smooth", "flatten", "scrape", "fill", "pattern", "stamp", "grab", "snake", "twist", "grow"] },
                 "at": { "type": "array", "description": "The place, [x, y, z]", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
                 "path": {
                   "type": "array",
@@ -887,7 +887,10 @@
                 },
                 "radius": { "description": "How far it reaches, in metres, or a list: one for each place of the path" },
                 "strength": { "type": "number", "description": "1 is as much as usual, below 0 it goes the other way", "minimum": -4, "maximum": 4 },
-                "height": { "type": "number", "description": "How far it goes in its middle, in metres, in the place of strength" }
+                "height": { "type": "number", "description": "How far it goes in its middle, in metres, in the place of strength" },
+                "file": { "type": "string", "description": "For stamp, or for pattern in the place of a pattern: a picture of heights, light goes out. Its path in the project (.png, .jpg, .webp; best a .png of 16 bits), or the name of a tip or a stencil on the shelf that is a picture", "minLength": 1, "maxLength": 300 },
+                "turn": { "description": "For stamp and pattern: turns it to the left where it lies, in degrees" },
+                "keep": { "type": "number", "description": "All that is smaller than this, in metres, stays as it is and goes along with the form below", "minimum": 0, "maximum": 1000 }
               },
               "required": ["brush", "radius"]
             },
@@ -895,6 +898,7 @@
             "maxItems": 200
           },
           "detail": { "type": "number", "description": "For all of them: makes the mesh under a brush as fine as this, in metres. A sixth of the radius does well", "minimum": 0, "maximum": 1000 },
+          "keep": { "type": "number", "description": "For all of them that shape a form: what is smaller than this, in metres, rides on top as it is. First the large forms, then keep, then stamps and patterns", "minimum": 0, "maximum": 1000 },
           "mirror": { "description": "For all of them: \"x\" does the same on the other side, across the middle of the body's own place; also y, z, or a list" },
           "change": {
             "type": "array",
@@ -918,6 +922,7 @@
           "remesh": { "description": "true gives the body an even mesh first where it is too coarse for a brush; a number is how long its edges are then, in metres" },
           "form": { "type": "string", "description": "Sculpts a form that the body can take on, such as smile, and not the body itself. It only moves points: give the body its mesh before", "minLength": 1, "maxLength": 60 },
           "places": { "description": "Whether places and lengths are told as they are in the scene, or in the body's own place; scene when left out", "enum": ["scene", "body"] },
+          "without": { "type": "number", "description": "Shows the body also without all that is smaller than this, in metres: so its large forms are judged. Alone it changes nothing and only shows both", "minimum": 0, "maximum": 1000 },
           "look": { "type": "boolean", "description": "false leaves out the pictures of what came of it" }
         },
         "required": ["object"]

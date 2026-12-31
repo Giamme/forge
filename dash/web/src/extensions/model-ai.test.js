@@ -12,6 +12,7 @@ import { readScene } from '../../../extensions/model/doc/scene.js'
 import { glbOf } from '../../../extensions/model/out/glb.js'
 import { starterOf } from '../../../extensions/model/starter/list.js'
 import { built, project, serve, slow, worker } from './model-kit.js'
+import { pngOf } from './model-picture-kit.js'
 
 const HERE = join(import.meta.dirname, '../../../extensions/model')
 const manifest = JSON.parse(readFileSync(join(HERE, 'forge-extension.json'), 'utf8'))
@@ -549,6 +550,7 @@ describe('an AI brings things in and out', () => {
   })
 })
 
+const SCAR = pngOf(128, 64, (u, v) => 0.5 + Math.min(1, 6 * Math.min(u, 1 - u)) * (0.3 * Math.exp(-(((Math.abs(v - 0.5) - 0.16) / 0.07) ** 2)) - 0.45 * Math.exp(-(((v - 0.5) / 0.06) ** 2))))
 const skill = (path) => readFileSync(join(HERE, 'skills', path), 'utf8')
 const blocks = (text) => [...text.matchAll(/```json\n([\s\S]*?)```/g)].map(([, one]) => JSON.parse(one))
 
@@ -565,7 +567,8 @@ describe('the skills', () => {
   })
 
   it.each(recipes)('teach recipes that run as they are written: %s', { timeout: 120_000 }, async (_, calls) => {
-    const { call } = desk({})
+    // The picture that one of them presses in is somebody's own.
+    const { call } = desk({ 'textures/scar.png': SCAR })
     await call('create', { name: 'part', objects: [] })
     // Its pictures are small ones here: how fine they are changes nothing of what is asked below, and takes a third of a minute.
     const small = JSON.parse(JSON.stringify(calls), (key, value) => (key === 'size' && value === 2048 ? 256 : value))

@@ -302,21 +302,25 @@ What shapes all of a body:
 - `to` (x | y | z; when left out x): the axis it leans to
 - `select` (a choice: see guide mesh): only these of its points, and those that soft has go along; when left out all
 
-**displace**: pushes its surface in and out by a pattern: hills, stone, bricks, scales, bark, waves
+**displace**: pushes its surface in and out by a pattern: hills, stone, bricks, scales, bark, waves, or by a picture of heights
 
 - `pattern` (soft | rough | ridged | cells | cracks | pores | warts | waves | bark | scales | bricks | weave; when left out soft): soft, soft hills, as of clay or cloth; rough, rough on every scale, as broken stone; ridged, sharp ridges with valleys between, as mountains and wrinkles; cells, pebbles that lie side by side; cracks, thin cracks between flat pieces, as dry earth; pores, small round dents, as in skin or an orange; warts, small round bumps, as on a toad; waves, even waves that run along y; bark, long furrows up and down, as bark; scales, scales that lie over one another, as of a fish or a dragon; bricks, bricks with their joints between, twice as wide as high; weave, threads over and under one another, as cloth
 - `height` (metres, below 0 the other way; when left out 0.02): how far it goes out or in at most, in metres; below 0 what stood out goes in
-- `size` (metres; when left out 0.2): how wide one bump, brick or scale is, in metres
-- `turn` ([x, y, z] in degrees; when left out [0,0,0]): how the pattern is turned
+- `size` (metres; when left out 0.2): how wide one bump, brick or scale is, in metres, or the picture
+- `file` (a text): a picture of heights in the place of a pattern, by its path in the project (.png, .jpg, .webp): light goes out by the height; best is a .png of 16 bits
+- `lay` (sides | places; when left out sides): how the picture lies on it: sides again and again from all six sides, size wide, without seams; places by its own places for pictures (uv), once over the whole square: for a map that was made for this body
+- `ground` (0 to 1): the grey of the picture that stays where it is: 0, 0.5 or 1; when left out what most of it is
+- `turn` (degrees, or [x, y, z] of them; when left out [0,0,0]): how it is turned about x, y and z; a number alone turns a picture on each side where it lies
 - `seed` (a whole number, from 0 to 99999; when left out 1): another number gives another one of the kind
 - `way` (up, down, left, right, front, back, or [x, y, z]): pushes this way; when left out the way the surface looks
 - `select` (a choice: see guide mesh): only these of its points, and those that soft has go along; when left out all
-- `detail` (metres): how short its edges are made first, in metres; when left out a sixth of the size, and 0 leaves them
+- `detail` (metres): how short its edges are made first, in metres; when left out a sixth of the size, or as short as the picture needs, and 0 leaves them
 
 **smooth**: takes small bumps out of all of a body, and leaves its form and what it holds as they are. relax evens out chosen points between those beside them; the brush smooth of sculpt does it where it goes
 
 - `size` (metres): what is smaller than that goes, in metres; when left out twice as long as its edges are
 - `part` (0 to 1; when left out 1): how much of it
+- `form` (true or false; when left out false): leaves only the large form, as a stroke of sculpt with keep has it: for a size many times as long as the edges are, where the usual way does not reach
 - `select` (a choice: see guide mesh): only these of its points, and those that soft has go along; when left out all
 
 **drape**: lets it fall as cloth until it lies on other objects or hangs where it is pinned: a tablecloth, a cape, a flag. It begins where it is: put a sheet (a plane) over what it falls on
@@ -603,10 +607,15 @@ The brushes:
 - `scrape`: takes off what stands out, down to a plane
 - `fill`: fills what lies deep, up to a plane
 - `pattern`: puts a pattern in it: pores, scales, bark, cracks
+- `stamp`: presses a picture in, one print of it or one after the other along a path: scars, letters, bolts, stitches, skin; below 0 the other way
 - `grab`: takes hold of what is under it and moves it `by` so much, on both sides of a thin part
 - `snake`: pulls a horn, a tentacle or a branch out along its path; radius says how thick it is at each place
 - `twist`: turns what is under it by an `angle` about the way it looks there, or about `way`
 - `grow`: makes what is under it larger about its place, or smaller with a strength below 0
+
+stamp presses a picture of the project in, and pattern and the modifier displace take one with file in the place of a pattern. Light goes out by the height and dark stays, or goes in where the ground is grey; what is clear is left alone. A .png of 16 bits is best, one of 8 bits is evened out, .jpg and .webp work as well. A print lies on the surface as a sticker, so nothing is smeared over a round form; the longer side of the picture is as wide as twice the radius. It stands upright, turn turns it, a path has one print after the other. The mesh gets as fine under it as the picture needs.
+
+keep says what a stroke leaves alone: with keep 0.02 it shapes the form beneath, and all that is smaller than 2 cm, pores, folds, a scar, stays on top as it is, goes along and turns with it. So a nose can still be moved once the skin is done. It goes with every brush that shapes a form, on any mesh, and adds no points. A brush should be wider than keep. The tool shows with without how the body is when that detail is left out.
 
 The patterns, of the brush pattern and of the modifier displace:
 
@@ -623,7 +632,7 @@ The patterns, of the brush pattern and of the modifier displace:
 - `bricks`: bricks with their joints between, twice as wide as high
 - `weave`: threads over and under one another, as cloth
 
-How to go about it: begin with a body that has about the form, a ball or a soft join of a few. Have remesh give it an even mesh, with edges a quarter as long as the narrowest brush, or say detail with a stroke, which makes the mesh finer under it alone. First the large forms with wide strokes (grab, draw, clay), then smaller ones, creases and patterns last, each some three times as narrow as before. Look after every few strokes. Take the last ones back rather than mend them with more. smooth between the steps, with the width of what it is to even out. mirror does both sides at once.
+How to go about it: begin with a body that has about the form, a ball or a soft join of a few. Have remesh give it an even mesh, with edges a quarter as long as the narrowest brush, or say detail with a stroke, which makes the mesh finer under it alone. First the large forms with wide strokes (grab, draw, clay), then smaller ones and creases, each some three times as narrow as before, stamps and patterns last. To change a large form after that, say keep. Look after every few strokes. Take the last ones back rather than mend them with more. smooth between the steps, with the width of what it is to even out. mirror does both sides at once.
 
 Places are told in the body's own place, as its modifiers have them; the tool sculpt takes them as they are in the scene, unless it is told places "body". They need not be on the surface, only nearer to it than the radius. mirror goes by the body's own axes.
 
@@ -631,26 +640,33 @@ Brushes:
 
 **sculpt**: works on it with brushes, one stroke after the other
 
-- `strokes` (a list of { brush, at, path, curve, radius, strength, height, by, angle, falloff, way, mirror, mask, detail, through, pattern, size, turn, seed }, needed): the strokes in their order. The shortest is a brush, a place and a radius
-  - `brush` (draw | clay | inflate | layer | crease | pinch | smooth | flatten | scrape | fill | pattern | grab | snake | twist | grow; needed): what it does there
+- `strokes` (a list of { brush, at, path, curve, radius, strength, height, by, angle, falloff, way, mirror, mask, detail, through, keep, pattern, file, ground, size, turn, spacing, follow, scatter, vary, seed }, needed): the strokes in their order. The shortest is a brush, a place and a radius
+  - `brush` (draw | clay | inflate | layer | crease | pinch | smooth | flatten | scrape | fill | pattern | stamp | grab | snake | twist | grow; needed): what it does there
   - `at` ([x, y, z] in metres): the place on the surface where it works; it goes to the nearest place of it
   - `path` ([[x, y, z], …]): or places that it goes through, one after the other. Between them it stays on the surface; only snake goes through the air
   - `curve` (true or false; when left out true): a path of three places or more is a curve through them; false goes straight from one to the next
   - `radius` (metres, or a list; needed): how far it reaches from its place, in metres, or one for each place of the path: a brow of 5 cm has about 0.02
-  - `strength` (a number, from -4 to 4; when left out 1): how strongly; 1 is as much as usual, below 0 it goes the other way. At 1 draw goes 0.3, clay goes 0.16, inflate goes 0.3, layer goes 0.14, crease goes 0.25, pattern goes 0.08 of its radius
-  - `height` (metres, below 0 the other way): how far it goes in its middle, in metres, in the place of strength, for draw, clay, inflate, layer, crease, pattern: above 0 out of the body and below 0 into it, but for crease, which goes in above 0; with a way, that way; for flatten, scrape, fill how much further out the plane lies, or in below 0
+  - `strength` (a number, from -4 to 4; when left out 1): how strongly; 1 is as much as usual, below 0 it goes the other way. At 1 draw goes 0.3, clay goes 0.16, inflate goes 0.3, layer goes 0.14, crease goes 0.25, pattern goes 0.08, stamp goes 0.1 of its radius
+  - `height` (metres, below 0 the other way): how far it goes in its middle, in metres, in the place of strength, for draw, clay, inflate, layer, crease, pattern, stamp: above 0 out of the body and below 0 into it, but for crease, which goes in above 0; with a way, that way; for flatten, scrape, fill how much further out the plane lies, or in below 0
   - `by` ([x, y, z] in metres): for grab: how far and which way, such as [0, 0.1, 0]
   - `angle` (degrees, from -720 to 720; when left out 45): for twist: how far it turns
   - `falloff` (soft | round | sharp | cone | flat): how it fades out toward its rim: flat works evenly nearly to there, sharp only in its middle. When left out soft for draw, inflate, pinch, smooth, grab, twist, grow; sharp for crease; flat for clay, layer, flatten, scrape, fill, pattern, snake
   - `way` (up, down, left, right, front, back, or [x, y, z]): goes this way, and not the way that the surface looks; for twist the axis
   - `mirror` (x | y | z, or a list): does the same on the other side: "x" for left and right, across the middle of the body's own place, or several of x, y and z
   - `mask` (a choice: see guide mesh): only there: the name of a mark, or of a tag, or a choice; { "not": … } for all but that
-  - `detail` (metres): makes the mesh under it as fine as this, in metres, or as coarse. When left out the mesh stays as it is, but for pattern, snake, which make what they need; 0 keeps it there too
+  - `detail` (metres): makes the mesh under it as fine as this, in metres, or as coarse. When left out the mesh stays as it is, but for pattern, stamp, snake, which make what they need; 0 keeps it there too
   - `through` (true or false; when left out false): takes all within its radius, also what looks away or hangs together elsewhere: a thin wall is dented on both its sides
+  - `keep` (metres): shapes the form below and leaves all that is smaller than this, in metres, as it is on top: it goes along and turns with the form. For draw, clay, inflate, layer, crease, pinch, smooth, flatten, scrape, fill, grab, twist, grow
   - `pattern` (soft | rough | ridged | cells | cracks | pores | warts | waves | bark | scales | bricks | weave; when left out pores): for pattern: which one
-  - `size` (metres): for pattern: how wide one bump, scale or brick is, in metres; when left out a quarter of the radius
-  - `turn` ([x, y, z] in degrees; when left out [0,0,0]): for pattern: how it is turned
-  - `seed` (a whole number, from 0 to 99999; when left out 1): for pattern: another number gives another one of the kind
+  - `file` (a text): for stamp, and for pattern in the place of a pattern: a picture of heights, by its path in the project (.png, .jpg, .webp). Light goes out by the height; best is a .png of 16 bits. Where it is clear nothing is done
+  - `ground` (0 to 1): the grey of the picture that stays where it is: 0 for white on black, 0.5 for one that goes both ways, 1 for black on white; when left out what its rim has, and for pattern what most of it is
+  - `size` (metres): for pattern: how wide one bump, scale or brick is, in metres; when left out a quarter of the radius. With file how wide the picture is, or as wide as the radius
+  - `turn` (degrees, or [x, y, z] of them; when left out [0,0,0]): for stamp and pattern: how it is turned where it lies, in degrees, to the left; a pattern can also be turned about x, y and z
+  - `spacing` (a number, from 0.02 to 50): for stamp along a path: how far one print is from the next, as a part of the radius; when left out they lie side by side
+  - `follow` (true or false; when left out true): for stamp along a path: what is up in the picture goes the way of the path; false leaves it upright
+  - `scatter` (a number, to 20; when left out 0): for stamp along a path: how far beside it prints land, as a part of the radius
+  - `vary` (0 to 1; when left out 0): for stamp along a path: how much prints differ in size, turn and height
+  - `seed` (a whole number, from 0 to 99999; when left out 1): for pattern, scatter and vary: another number gives another one of the kind
 
 ## Bones
 

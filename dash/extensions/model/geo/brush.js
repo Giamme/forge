@@ -6,7 +6,7 @@
 //                                             numbers a point, in the order of the body's own points
 //   stroke(state, { brush: 'draw', at: [0, 1, 0], radius: 0.2 })
 //                                             does a stroke, with the fields of STROKE, and says what came of it:
-//                                             { moved: { far, from, to }, touched, stroke }
+//                                             { moved: { far, from, to }, touched, stroke }, and of a stamp how many prints
 //   bodyOf(state)                             is the body that came of it, for finish() in body.js
 //
 // and by hand, some sixty times a second:
@@ -161,6 +161,9 @@ export function stroke(state, said, options = {}) {
   return { ...live.finish(), stroke: live.said }
 }
 
+// mostKept is up to which size detail can ride on a body: of what is larger than that there would be no form left beneath.
+export const mostKept = (state) => KEEPS * Math.sqrt(state.area / Math.PI)
+
 const OUT = new Float64Array(3)
 
 // Live is a stroke as it goes on. Most brushes work so: each place of the brush says of each point how strongly it has it
@@ -225,7 +228,7 @@ class Live {
     const { state, p } = this
     if (this.own.finer) throw new Error(`keep is for ${KEEPERS.join(', ')}: a ${p.brush} brings fine detail itself`)
     if (p.detail) throw new Error('keep and detail: a stroke that keeps what is fine leaves the mesh as it is. Make it finer with a stroke before that, or with remesh')
-    const most = KEEPS * Math.sqrt(state.area / Math.PI)
+    const most = mostKept(state)
     if (size > most) throw new Error(`keep: ${size} m is nearly as large as the body itself, of which nothing would be left to shape: say less than ${round5(most)} m`)
     return new Riding(state, size)
   }
@@ -827,7 +830,7 @@ class Live {
     const anew = !!this.anew
     this.leave()
     state.settle()
-    return { moved, touched: live.length, stroke: this.record(), anew }
+    return { moved, touched: live.length, stroke: this.record(), anew, ...(this.stamp ? { prints: this.stamp.count } : {}) }
   }
 
   // across are some points with those that mirror them.
