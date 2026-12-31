@@ -6,14 +6,15 @@ import { change } from '../doc/edit.js'
 import { readStrictly } from '../doc/fields.js'
 import { cleanName, find } from '../doc/scene.js'
 import { BRUSHES, STROKE, begin, grainAt, stroke } from '../geo/brush.js'
-import { bodyIn, saidOf } from '../geo/build.js'
+import { bodyIn, placed, saidOf } from '../geo/build.js'
 import { step as stepped } from '../geo/change.js'
 import { LARGEST } from '../geo/limits.js'
 import { KINDS as PICTURES } from '../geo/picture.js'
 import { leanOf } from '../geo/stamp.js'
-import { RAD, add, boxOf, boxSize, distance, length, mul, round, sub, unit } from '../geo/vec.js'
+import { Tree } from '../geo/tree.js'
+import { RAD, add, boxOf, boxSize, clamp, dot, inverse, length, moved, mul, round, sub, unit } from '../geo/vec.js'
 import { thinSay } from './mesh.js'
-import { START } from '../view/eye.js'
+import { START, Eye, fitting } from '../view/eye.js'
 import { aloneIn, bared, hidSay } from './look.js'
 import { Space } from './place.js'
 import { frameOf, hasBody, intoBody, noBody, tunedOf } from './within.js'
@@ -50,7 +51,8 @@ export const sculptTools = ({ desk, tell, known, nothing, seen, taken, blind }) 
       const step = await bench.change(doc, `Sculpt ${name}${work.own === null ? '' : `, the form ${work.own}`}`, () => work.written(next), { names: () => [name] })
       if (!step) return nothing
       const head = work.says(next)
-      const shots = look ? aloneIn(doc.scene, name, shotsOf(work.told, work.frame, bench.space(doc).around([name]))) : null
+      const parts = () => (bared(doc.scene, [name]).hid.length ? bench.space(doc).parts(name) : placed(doc.scene, bench.builder))
+      const shots = look && bench.painter ? aloneIn(doc.scene, name, shotsOf(work.shows(), bench.space(doc).around([name]), standsBetween(parts()))) : null
       if (shots && without) shots.splice(1, 0, { ...shots[0], ...(await plainly(bench, doc, name, without)) })
       return tell(bench, doc, step, { head, look, shots })
     })
@@ -261,6 +263,17 @@ class Sculpting {
     return this.done.filter(({ isTold }) => isTold)
   }
 
+  // shows are the places on the body as it is now that a picture of those strokes has to show: { at, looks, r } in the scene.
+  shows() {
+    const { state, frame, told } = this
+    return told.flatMap(({ moved: { to }, looks, stroke: one }) => {
+      if (!to) return []
+      const path = sampled(placesOf(one), LOOKED)
+      const all = path.length > 1 ? path.map((place) => state.nearest(place).at).map((at) => ({ at, looks: lookAt(state, at) })) : [{ at: to, looks }]
+      return all.map((each) => ({ at: frame.toScene(each.at), looks: unit(frame.wayToScene(each.looks)), r: Math.max(...radiiOf(one)) * frame.size }))
+    })
+  }
+
   says(next) {
     const { own, name, drop, back, notes, told, state, old, frame, was } = this
     const all = next.at(-1)?.kind === 'sculpt' ? next.at(-1).strokes.length : 0
@@ -369,18 +382,52 @@ function changeSay(old, state) {
   return more.length ? `; ${more.join(', ')}.` : '.'
 }
 
-// shotsOf are two pictures: all of the body, and nearer where the strokes were, both from the side that they face.
-function shotsOf(done, frame, box) {
-  const at = done.flatMap(({ moved }) => (moved.to ? [frame.toScene(moved.to)] : []))
-  if (!at.length) return null
-  const middle = mul(at.reduce(add), 1 / at.length)
-  const way = unit(done.reduce((sum, { looks }) => add(sum, unit(frame.wayToScene(looks))), [0, 0, 0]), [0, 0, 1])
-  const turn = Math.atan2(way[0], way[2]) / RAD
-  const lift = Math.asin(Math.min(1, Math.max(-1, way[1]))) / RAD
+// ---- how it looks --------------------------------------------------------------------------------------------
+
+const SHAPE = 640 / 560 // of one of two pictures (look.js)
+const LOOKED = 32 // places of one stroke that have to be in a picture of it
+const HEAVY = 600_000 // triangles of a body that is not asked whether it stands before something
+const SIDES = [24, -24, 66, -66, 114, -114, 156, 180].flatMap((turn) => [{ turn, lift: 14 }, { turn, lift: 52 }]) // from which a stroke is looked at that has no side of its own
+
+// shotsOf are two pictures: all of the body, and nearer with all of where the strokes were, both from the side from which most
+// of that is seen. Each of places is { at, looks, r } in the scene; hides(from, to) says whether something stands between two.
+export function shotsOf(places, box, hides = () => false) {
+  if (!places.length) return null
+  const sum = places.reduce((all, { looks }) => add(all, looks), [0, 0, 0])
+  const points = places.flatMap(({ at, r }) => [0, 1, 2].flatMap((k) => [-1.6, 1.6].flatMap((by) => at.map((n, c) => (c === k ? n + by * r : n)))))
+  // near is a picture of all the places from a side, and part how much of them it shows.
+  const nearFrom = ({ turn, lift }) => {
+    const view = fitting({ ...START, turn, lift: Math.min(80, lift * 0.9 + 8) }, points, SHAPE, 0.1)
+    const eye = Eye.at(view)
+    const seen = places.filter(({ at, looks, r }) => dot(unit(sub(eye, at)), looks) > 0.15 && !hides(add(at, mul(looks, r * 0.05)), eye))
+    return { turn, lift, view, part: seen.length / places.length }
+  }
+  const [x, y, z] = unit(sum, [0, 0, 1])
+  // What goes round a body looks to no side on the whole: then, and where something stands before it, others are tried.
+  let best = length(sum) > places.length * 0.2 ? nearFrom({ turn: Math.atan2(x, z) / RAD, lift: Math.asin(clamp(y, -1, 1)) / RAD }) : null
+  if (!best || best.part < 0.6) for (const side of SIDES) {
+    const other = nearFrom(side)
+    if (!best || other.part > best.part * 1.1) best = other
+  }
+  const { turn, lift, view: near } = best
   // Not straight on, where a form shows least.
-  const side = { turn: Math.abs(turn) < 60 ? turn + (turn > 5 ? -28 : 28) : turn - Math.sign(turn) * 28, lift: Math.min(70, Math.max(-60, lift * 0.8 + 12)) }
-  const wide = Math.max(...done.map(({ moved }, n) => (moved.to ? distance(at[Math.min(n, at.length - 1)], middle) : 0))) + 1.6 * Math.max(...done.map(({ stroke: one }) => Math.max(...radiiOf(one)))) * frame.size
+  const side = { turn: Math.abs(turn) < 60 ? turn + (turn > 5 ? -28 : 28) : turn - Math.sign(turn) * 28, lift: clamp(lift * 0.8 + 12, -60, 70) }
   const whole = { target: mul(add(box.min, box.max), 0.5), fov: START.fov, ...side, far: (length(sub(box.max, box.min)) / 2 / Math.tan((START.fov * RAD) / 2)) * 1.12 }
-  const near = { ...whole, target: middle, far: (wide / Math.tan((START.fov * RAD) / 2)) * 1.1, turn, lift: Math.min(80, lift * 0.9 + 8) }
   return near.far > whole.far * 0.8 ? [{ caption: 'all of it', view: whole }, { caption: 'straight on', view: { ...whole, turn, lift: lift * 0.9 } }] : [{ caption: 'all of it', view: whole }, { caption: 'nearer, where the strokes were', view: near }]
 }
+
+// standsBetween says whether one of some bodies, as they are placed, stands between two places of the scene.
+function standsBetween(parts) {
+  const trees = new Map()
+  const bodies = parts.flatMap(({ made, matrix }) => {
+    const back = made?.mesh.index.length && made.mesh.index.length / 3 <= HEAVY ? inverse(matrix) : null
+    return back ? [{ mesh: made.mesh, back }] : []
+  })
+  return (from, to) => bodies.some(({ mesh, back }) => {
+    if (!trees.has(mesh)) trees.set(mesh, new Tree(mesh.positions, mesh.index))
+    const [a, b] = [moved(back, from), moved(back, to)]
+    return trees.get(mesh).ray(...a, ...sub(b, a), 1)
+  })
+}
+
+const sampled = (list, most) => (list.length <= most ? list : Array.from({ length: most }, (_, i) => list[Math.round((i * (list.length - 1)) / (most - 1))]))

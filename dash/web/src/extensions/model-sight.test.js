@@ -646,6 +646,26 @@ describe('the tools', () => {
     expect(drew.at(-1).meshes).toEqual(['Rock', 'Post'])
   })
 
+  it('sculpt shows all of a stroke from a side from which it is seen, also of one that winds round a body or lies within it', async () => {
+    const round = (r, foot, top, turns) => Array.from({ length: 41 }, (_, i) => [r * Math.cos((i / 40) * turns * 2 * Math.PI), foot + ((top - foot) * i) / 40, r * Math.sin((i / 40) * turns * 2 * Math.PI)])
+    const { call } = desk({ forge_model: 1, objects: [
+      { name: 'Staff', shape: 'cylinder', radius: 0.1, height: 3, modifiers: [{ kind: 'remesh', edge: 0.03 }] },
+      { name: 'Bowl', shape: 'lathe', profile: [[0, 0], [0.4, 0], [0.4, 0.6], [0.36, 0.6], [0.36, 0.04], [0, 0.04]], position: [0, 0, 0], modifiers: [{ kind: 'remesh', edge: 0.03 }] },
+    ] }) // prettier-ignore
+    const [w, h] = [640, 560]
+    for (const [object, path] of [['Staff', round(0.1, 0.9, 1.4, 4)], ['Bowl', round(0.36, 0.2, 0.2, 1)]]) {
+      drew.length = 0
+      expect(await call('sculpt', { object, strokes: [{ brush: 'draw', path, radius: 0.1, height: 0.01 }] })).toContain('nearer, where the strokes were')
+      const { eye } = drew[1]
+      const camera = new Eye(eye).frame(w / h)
+      expect(path.map((at) => onto(camera, at, { w, h })).every((dot) => dot && dot.x > 0 && dot.x < w && dot.y > 0 && dot.y < h), object).toBe(true)
+      const [x, , z] = Eye.at(eye)
+      // From beside it half of what winds round a staff is seen; what lies within a bowl only from above.
+      if (object === 'Staff') expect(path.filter((at) => at[0] * (x - at[0]) + at[2] * (z - at[2]) > 0).length).toBeGreaterThan(path.length * 0.35)
+      else expect(eye.lift).toBeGreaterThan(45)
+    }
+  })
+
   it('tells how much of a hidden body each layer is on, and finds a dot of its picture again', async () => {
     const { call } = desk(PAIR)
     const said = await call('texture', { material: 'Clay', layers: ['wood', { kind: 'fill', mask: 'facing' }], set: { size: 256 } })
