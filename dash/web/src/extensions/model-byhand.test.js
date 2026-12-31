@@ -350,6 +350,27 @@ describe('what is picked of a mesh', () => {
   })
 })
 
+describe('a bridge', () => {
+  it('makes a hole through a body, and says what to do where the two ends share a side of it', async () => {
+    const cut = (near) => ({ kind: 'loopcut', near, count: 2 })
+    const { studio, ways, own, rest } = await opened([{ ...PLATE, modifiers: [cut([0.5, 0, 0.1]), cut([0.1, 0, 0.5])] }], { way: 'mesh' })
+    ways.held.ready(true)
+    const { hand } = ways
+    hand.renew()
+    const between = (x) => {
+      hand.pick(new Set([0.1, -0.1].flatMap((y) => [...idsOf(hand.of, 'faces', { near: [x, y, 0] })])), 'faces')
+      return wayCommand('bridge').run(studio)
+    }
+    hand.as('faces')
+    await expect(between(0.4)).rejects.toThrow('A side of the body lies between the two ends already')
+    await between(0)
+    expect(own().modifiers.at(-1)).toEqual({ kind: 'bridge', from: { near: [0, 0.1, 0] }, to: { near: [0, -0.1, 0] } })
+    await rest()
+    // Nine faces above and nine below, less one of each, twelve about it and four in the hole.
+    expect(bodyIn(studio.builder.of(own(), studio.scene)).faces).toHaveLength(32)
+  })
+})
+
 describe('paint', () => {
   const look = { color: '#ff0000' }
   const stroke = (n) => ({ points: [[n, 0, 0]], radius: 0.1 })
