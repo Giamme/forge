@@ -24,6 +24,7 @@ if _inserted:
 try:
     import forge_external  # noqa: E402
     import forge_flock  # noqa: E402
+    import forge_origin  # noqa: E402
     import forge_posix  # noqa: E402
     import forge_proc  # noqa: E402
     import forge_split  # noqa: E402
@@ -32,7 +33,7 @@ finally:
     if _inserted and _SCRIPTS in sys.path:
         sys.path.remove(_SCRIPTS)
 
-from forge_ui import checks, diffs, executions, findings, groups, landing, links, repos, skillsets, transcripts
+from forge_ui import checks, diffs, executions, findings, groups, landing, links, origins, repos, skillsets, transcripts
 from forge_ui.findings import verdict as _verdict
 
 
@@ -1170,6 +1171,19 @@ def _attach_decomposition(reader, tasks, depth=0):
         task['decomposition'] = entry
 
 
+def _origin(reader):
+    """RunSummary.origin: what started the run, as forge wrote it down while it made the run's folder (scripts/forge_origin.py).
+    None on a run that an earlier forge made, and on the subtasks of a split task, which are part of a run."""
+    if not reader.exists(forge_origin.ORIGIN):
+        return None
+    origin = forge_origin.parse(reader.object(forge_origin.ORIGIN))
+    if origin is None:
+        return None
+    if origin['kind'] == 'chat':
+        return dict(kind='chat', key=run_key(origin['chat']), **{key: origin[key] for key in ('title', 'message', 'at') if key in origin})
+    return {key: origin[key] for key in ('kind', 'harness', 'session', 'terminal', 'at') if key in origin}
+
+
 def _summary(reader, source):
     result = dict(key=run_key(reader.path), path=str(reader.path), source=source, kind='plan',
                   run_id=reader.line('run_id'), repo=reader.folder('repo'),
@@ -1201,6 +1215,10 @@ def _summary(reader, source):
                   for task in tasks if task['status'] == forge_external.STATUS]
     if waiting_on:
         result['waiting_on'] = waiting_on
+    # The chat that started it. Absent on a run whose forge did not write it down.
+    origin = _origin(reader)
+    if origin is not None:
+        result['origin'] = origin
     # What forge does with the plan now. Absent on a plan nothing works on, whatever its tasks say.
     launches, split = _launches(reader.path), _split(reader)
     at_work = _at_work(reader, launches, split)
@@ -1324,8 +1342,11 @@ def _solo_summary(reader, source):
     after = _predecessor(reader)
     removed = _removed(reader)
     holder = _process(reader, 'pipeline.holder') if status == 'RUNNING' else None
-    at_work = {} if holder is None else dict(at_work=dict(command='solo', at=_number_or_none(holder.get('at'))))
-    return dict(at_work, key=run_key(reader.path), path=str(reader.path), source=source, kind='solo', removed=removed,
+    more = {} if holder is None else dict(at_work=dict(command='solo', at=_number_or_none(holder.get('at'))))
+    origin = _origin(reader)
+    if origin is not None:
+        more['origin'] = origin
+    return dict(more, key=run_key(reader.path), path=str(reader.path), source=source, kind='solo', removed=removed,
                 run_id=reader.path.name, repo=reader.folder('repo'), goal=goal,
                 decompose_level=None, verification_status=None, updated=reader.updated,
                 created=_created(reader.path, _SOLO_START_FILES),
@@ -5173,6 +5194,31 @@ class Catalog:
 
     def landing(self, key):
         return self._find(key, run_landing)
+
+    def chat(self, key, first=None):
+        """The chat that started a run, from its message `first` on (origins.py); None for no such run."""
+        found, where = self._where(key)
+        if where is None:
+            return None
+        path = (_plans_above(where[0]) or [where[0]])[-1]       # the subtasks of a split task are part of its run
+        run = summarize(path, where[1])
+        origin = forge_origin.read(path) or origins.looked_for(os.path.realpath(path), run['created'], run['repo'])
+        if origin is None:
+            return dict(kind='unknown')
+        origin = dict(dict(found='noted'), **origin)
+        if origin['kind'] == 'chat':
+            folder = origin.pop('chat')
+            return dict(origin, key=run_key(folder), there=_is_regular(os.path.join(folder, 'chat.json')))
+        if origin['kind'] == 'hand':
+            return origin
+        # Of the other runs of the session those are marked in it too, whose origin says so.
+        same = [(run['key'], origin.get('at') or run['created'])]
+        if origin.get('session'):
+            for _path, _source, other, _identity in summaries(found):
+                its = other.get('origin') or {}
+                if other['key'] != run['key'] and its.get('session') == origin['session']:
+                    same.append((other['key'], its.get('at') or other['created']))
+        return origins.talk_of(origin, same, first)
 
     def run_diff(self, key):
         return self._find(key, run_diff)
