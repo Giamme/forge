@@ -115,6 +115,10 @@ sees; `doc/rows.js` makes lists of what is built alike there, `doc/writtencss.js
 `doc/frameworks.js` is all that knows how React and Vue write. `doc/incode.js` says what a component is called in the code, by which
 import, and which prop says what of a copy (`codeOf`, `propFor`). The tests run what comes out, and it has to be the page again.
 
+**The goal of a run.** `goalFor(board, frames)` of `doc/goal.js` is what Start a run is given: it reads how a page was when it came
+(`imported/`, through `cameAs` of `doc/since.js`), says what is another by now (`sinceOf`), and has `goalOf` write it, with less of
+each thing until it fits. `goalOf` alone reads nothing, and leaves those lines out.
+
 `doc/ready.js` makes a component of no element of a page: an empty box, or a ready part of `view/parts.js`, whose styles become
 rules. `doc/suggest.js` finds what would make good components (`suggestions`): things of one structure whose classes say that
 they are one, on all frames, without drawing any; `makeOfAll` in `doc/making.js` makes one of such a group.

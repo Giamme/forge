@@ -1418,7 +1418,10 @@ one kind are an array, and utility classes stay as they are. The lines above it 
 custom properties are that it uses.
 
 **In the app's own pages.** **Start a run** on a board fills Start a run with its frames, what leads where, its
-tokens and its open notes. A run starts from your last commit: while the board is not in it, Start a run says so and
+tokens and its open notes. For a frame that was taken from the app it names the route and the files that make it, for the run to
+change those, and what the board has otherwise by now: what a text says, what is new or gone, and how a thing looks. For a
+component whose code the board knows it gives the import, the props, and that it is not to be drawn again; for tokens that came
+from the project, the files that keep them. Where a goal has no room for all of it, it names the files that do. A run starts from your last commit: while the board is not in it, Start a run says so and
 types the line that commits it. The page of a run whose goal names a board shows the frames it builds, and **Open in
 Design** leads to them. **Attach from** in a message takes a frame, or a whole board, with its picture.
 

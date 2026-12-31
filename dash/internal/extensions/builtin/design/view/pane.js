@@ -5,7 +5,7 @@ import { html, live, nothing, typing } from '../~kit/html.js'
 import { componentsOf } from '../doc/components.js'
 import * as css from '../doc/css.js'
 import { folded, goesAlong, mendAll, titleOf, together } from '../doc/found.js'
-import { goalOf } from '../doc/goal.js'
+import { goalFor } from '../doc/goal.js'
 import { isStrict, looking, usersOf } from '../doc/health.js'
 import { nameIn } from '../doc/home.js'
 import { sheetsFor } from '../doc/links.js'
@@ -362,7 +362,7 @@ export class Pane {
 
   run(frames) {
     const { studio } = this
-    return studio.attempt(() => studio.bridge.ui.startRun({ goal: goalOf(studio.board, frames) }))
+    return studio.attempt(async () => studio.bridge.ui.startRun({ goal: await goalFor(studio.board, frames) }))
   }
 
   // ask hands what the check found to the Designer.
