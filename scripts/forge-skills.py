@@ -14,6 +14,12 @@
                                               marketplace skills to the index's versions
   forge skills remove NAME [--harness H]... [--yes] [--force] [--json]
 
+  forge skills install --extension ID --from FOLDER... [--harness H]... [--in-repo ROOT] [--dry-run] [--yes]
+                       [--force] [--json]     the skills that an extension of the dashboard app brings
+  forge skills update --extension ID --from FOLDER... [--in-repo ROOT] [--json]
+  forge skills remove --extension ID [--in-repo ROOT] [--yes] [--force] [--json]
+                                              the app runs these: see its page of the extension
+
 The catalogue is <config home>/forge/skills.json (beside setup.json). Scanning reads the skills folders
 of claude, openclaude, codex, opencode, antigravity and grok, their installed plugins and, inside a
 repository, its own skills folders; it changes nothing outside that file. docs/skills-and-agents.md
@@ -38,6 +44,7 @@ import time
 _SCRIPTS = str(Path(__file__).resolve().parent)
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
+import forge_extension_skills  # noqa: E402
 import forge_market  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_skills  # noqa: E402
@@ -308,6 +315,8 @@ def holder_text(target: dict, entry: dict) -> str:
         return ' (a marketplace copy changed since it was installed: asks first)'
     if kind == 'hand':
         return ' (holds a skill installed by hand: asks first)'
+    if kind == 'extension':
+        return f' (holds the skill of the extension {detail.get("extension")}: asks first)'
     if kind == 'link':
         return f' (a link to {detail}: asks first)'
     return ''
@@ -346,7 +355,92 @@ def plan_json(plan: dict) -> dict:
                         for t in plan['targets']]}
 
 
+def named(args) -> bool:
+    """Whether the command says what it is about, and in one way: a skill of the marketplace, or an extension."""
+    name = getattr(args, 'name', None) or getattr(args, 'names', None)
+    if args.extension and name:
+        say_err('name a skill of the marketplace or an --extension, not both')
+    elif not args.extension and (getattr(args, 'folders', None) or args.in_repo):
+        say_err('--from and --in-repo are for the skills of an --extension')
+    elif not args.extension and args.command != 'update' and not name:
+        say_err(f'{args.command} needs the name of a skill (forge skills search lists the marketplace\'s)')
+    else:
+        return True
+    return False
+
+
+def told(answer: dict) -> dict:
+    """What was done with an extension's skills, for --json."""
+    out = {k: [str(f) for f in v] for k, v in answer.items() if k != 'skipped'}
+    return dict(out, skipped=[{'folder': str(f), 'why': w} for f, w in answer['skipped']])
+
+
+def extension_install(args) -> int:
+    planned = forge_extension_skills.plan(args.extension, args.folders or [], args.harness or None, repo=args.in_repo)
+    home = str(Path.home())
+    if args.dry_run and args.json:
+        print(json.dumps(dict(forge_extension_skills.as_json(planned), home=home), indent=1, sort_keys=True))
+        return 0
+    if not planned['sources']:
+        raise forge_market.MarketError('nothing to install: name the folder of each skill with --from')
+    if args.expect and args.expect != planned['digest']:
+        raise forge_market.MarketError('the skill is another one than was shown: read it again')
+    if not args.json:
+        print('\n'.join(forge_extension_skills.lines(planned, home)))
+    if args.dry_run:
+        return 0
+    if not args.json and not args.yes and interactive() and not ask_yes('Install?', default=True):
+        print('Nothing installed.')
+        return 1
+    return extension_done(args, forge_extension_skills.install(planned, force=args.force, ask=asker(args)))
+
+
+def extension_done(args, answer: dict) -> int:
+    """Say what was done with an extension's skills. A folder that was left as it is was meant to be, so only an answer
+    where nothing else happened is no success."""
+    if answer.get('done') or answer.get('removed'):
+        refresh_catalogue(args)
+    if args.json:
+        print(json.dumps(told(answer), indent=1, sort_keys=True))
+    else:
+        home = str(Path.home())
+        for said, key in (('Installed in', 'done'), ('Already in', 'current'), ('Removed', 'removed')):
+            for folder in answer.get(key) or []:
+                print(forge_skills._plain(f'{said} {forge_skills.short(str(folder), home)}'))
+        for folder, why in answer['skipped']:
+            print(forge_skills._plain(f'{forge_skills.short(str(folder), home)} {why}'))
+        if not any(answer.values()):
+            print(f'No skill of {args.extension} is installed.')
+    return 1 if answer['skipped'] and not any(v for k, v in answer.items() if k != 'skipped') else 0
+
+
+def extension_update(args) -> int:
+    extension_done(args, forge_extension_skills.update(args.extension, args.folders or [], repo=args.in_repo))
+    return 0   # a copy that stays as somebody changed it is no failure of an update
+
+
+def extension_remove(args) -> int:
+    if not args.json and not args.yes and interactive() and not ask_yes(f'Remove the skills of {args.extension}?'):
+        print('Nothing removed.')
+        return 1
+    return extension_done(args, forge_extension_skills.remove(args.extension, force=args.force, ask=asker(args),
+                                                              repo=args.in_repo))
+
+
+def of_extension(args, act) -> int:
+    """Run act for an extension's skills, and say what went wrong as every forge skills command does."""
+    try:
+        return act(args)
+    except (forge_market.MarketError, OSError) as exc:
+        say_err(str(exc))
+        return 1
+
+
 def cmd_install(args) -> int:
+    if not named(args):
+        return 2
+    if args.extension:
+        return of_extension(args, extension_install)
     try:
         plan = forge_market.plan_install(args.name, args.harness or None)
     except forge_market.MarketError as exc:
@@ -396,6 +490,10 @@ def cmd_install(args) -> int:
 
 
 def cmd_update(args) -> int:
+    if not named(args):
+        return 2
+    if args.extension:
+        return of_extension(args, extension_update)
     copies = forge_market.installed(names=set(args.names) if args.names else None)
     if not copies:
         if args.json:
@@ -428,6 +526,10 @@ def cmd_update(args) -> int:
 
 
 def cmd_remove(args) -> int:
+    if not named(args):
+        return 2
+    if args.extension:
+        return of_extension(args, extension_remove)
     copies = forge_market.installed(names={args.name})
     if args.harness:
         unknown = [h for h in args.harness if h not in forge_skills.HARNESSES]
@@ -489,6 +591,14 @@ def main(argv=None) -> int:
                        help='the project folders the saved catalogue covers unless --repo is given; scans again when a skill or a harness changed')
         return p
 
+    def brought(p, folders=True):
+        p.add_argument('--extension', metavar='ID', help='the skills that this extension of the dashboard app brings')
+        p.add_argument('--in-repo', metavar='ROOT', help="with --extension: in this repository's own skills folders")
+        if folders:
+            p.add_argument('--from', metavar='FOLDER', action='append', dest='folders',
+                           help='with --extension: the folder of one of its skills (repeatable)')
+        return p
+
     p = common(sub.add_parser('scan', help='rebuild the catalogue and print it'))
     p.add_argument('--json', action='store_true', help='print the catalogue as JSON')
     p.add_argument('--quiet', action='store_true', help='one line instead of the table')
@@ -509,8 +619,9 @@ def main(argv=None) -> int:
     p.add_argument('--refresh', action='store_true', help='read the index now, not the copy cached for an hour')
     p.add_argument('--json', action='store_true')
     p.set_defaults(func=cmd_search)
-    p = common(sub.add_parser('install', help='install a skill from the marketplace, at its pinned commit'))
-    p.add_argument('name', help='the skill, as forge skills search names it')
+    p = brought(common(sub.add_parser('install', help='install a skill from the marketplace, at its pinned commit')))
+    p.add_argument('--expect', metavar='DIGEST', help='with --extension: refuse skills that are not the ones a dry run showed')
+    p.add_argument('name', nargs='?', help='the skill, as forge skills search names it')
     p.add_argument('--harness', metavar='H', action='append', choices=forge_skills.HARNESSES,
                    help='install for H (repeatable); default: every harness the skill is for that is on PATH')
     p.add_argument('--dry-run', action='store_true', help='show the source, version, license and folders; install nothing')
@@ -518,14 +629,14 @@ def main(argv=None) -> int:
     p.add_argument('--force', action='store_true', help='replace a folder installed by hand or changed since, without asking')
     p.add_argument('--json', action='store_true', help='print the outcome as JSON (asks nothing)')
     p.set_defaults(func=cmd_install)
-    p = common(sub.add_parser('update', help='bring marketplace skills to the versions the index pins'))
+    p = brought(common(sub.add_parser('update', help='bring marketplace skills to the versions the index pins')))
     p.add_argument('names', nargs='*', metavar='NAME', help='only these skills (default: every one installed)')
     p.add_argument('--check', action='store_true', help='only say which skills have a newer version')
     p.add_argument('--force', action='store_true', help='replace copies changed since they were installed, without asking')
     p.add_argument('--json', action='store_true')
     p.set_defaults(func=cmd_update)
-    p = common(sub.add_parser('remove', help='remove a skill installed from the marketplace'))
-    p.add_argument('name')
+    p = brought(common(sub.add_parser('remove', help='remove a skill installed from the marketplace')), folders=False)
+    p.add_argument('name', nargs='?')
     p.add_argument('--harness', metavar='H', action='append',
                    help='only the copies in folders H reads (other harnesses reading them lose it too)')
     p.add_argument('--yes', action='store_true', help='do not ask before removing')
