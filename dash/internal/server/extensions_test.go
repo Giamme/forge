@@ -366,7 +366,7 @@ func TestTheSkillsOfAnExtensionAreRead(t *testing.T) {
 	f := newFixture(t, nil, func(o *Options) { o.Extensions = manager; o.Skills = skills; o.ReadOnly = true })
 	headers := map[string]string{TokenHeader: token}
 	for query, want := range map[string]int{
-		"?key=user:draw&project=" + url.QueryEscape(project): 200, "?key=user:nobody": 404, "?key=user:old": 502, "?key=user:draw&project=here": 400,
+		"?key=user:draw&project=" + url.QueryEscape(project): 200, "?key=user:nobody": 404, "?key=user:old": 500, "?key=user:draw&project=here": 400,
 	} {
 		if response := f.do(t, "GET", "/app/extensions/skills"+query, headers, ""); response.StatusCode != want {
 			body, _ := io.ReadAll(response.Body)
@@ -377,7 +377,7 @@ func TestTheSkillsOfAnExtensionAreRead(t *testing.T) {
 		t.Errorf("asked %q", asked)
 	}
 	without := newFixture(t, nil, func(o *Options) { o.Extensions = manager })
-	if response := without.do(t, "GET", "/app/extensions/skills?key=user:draw", headers, ""); response.StatusCode != 503 {
+	if response := without.do(t, "GET", "/app/extensions/skills?key=user:draw", headers, ""); response.StatusCode != 501 {
 		t.Errorf("without forge: %d", response.StatusCode)
 	}
 }

@@ -375,6 +375,12 @@ def told(answer: dict) -> dict:
     return dict(out, skipped=[{'folder': str(f), 'why': w} for f, w in answer['skipped']])
 
 
+def as_shown(args, sources) -> None:
+    """Refuse skills that are not those which --expect stands for: a person said yes to what they read."""
+    if args.expect and args.expect != forge_extension_skills.digest_of_all(sources):
+        raise forge_market.MarketError('the skill is another one than was shown: read it again')
+
+
 def extension_install(args) -> int:
     planned = forge_extension_skills.plan(args.extension, args.folders or [], args.harness or None, repo=args.in_repo)
     home = str(Path.home())
@@ -383,8 +389,7 @@ def extension_install(args) -> int:
         return 0
     if not planned['sources']:
         raise forge_market.MarketError('nothing to install: name the folder of each skill with --from')
-    if args.expect and args.expect != planned['digest']:
-        raise forge_market.MarketError('the skill is another one than was shown: read it again')
+    as_shown(args, planned['sources'])
     if not args.json:
         print('\n'.join(forge_extension_skills.lines(planned, home)))
     if args.dry_run:
@@ -415,7 +420,9 @@ def extension_done(args, answer: dict) -> int:
 
 
 def extension_update(args) -> int:
-    extension_done(args, forge_extension_skills.update(args.extension, args.folders or [], repo=args.in_repo))
+    sources = [forge_extension_skills.read_source(folder) for folder in args.folders or []]
+    as_shown(args, sources)
+    extension_done(args, forge_extension_skills.update(args.extension, sources, repo=args.in_repo))
     return 0   # a copy that stays as somebody changed it is no failure of an update
 
 
@@ -597,6 +604,7 @@ def main(argv=None) -> int:
         if folders:
             p.add_argument('--from', metavar='FOLDER', action='append', dest='folders',
                            help='with --extension: the folder of one of its skills (repeatable)')
+            p.add_argument('--expect', metavar='DIGEST', help='with --extension: refuse skills that are not the ones a dry run showed')
         return p
 
     p = common(sub.add_parser('scan', help='rebuild the catalogue and print it'))
@@ -620,7 +628,6 @@ def main(argv=None) -> int:
     p.add_argument('--json', action='store_true')
     p.set_defaults(func=cmd_search)
     p = brought(common(sub.add_parser('install', help='install a skill from the marketplace, at its pinned commit')))
-    p.add_argument('--expect', metavar='DIGEST', help='with --extension: refuse skills that are not the ones a dry run showed')
     p.add_argument('name', nargs='?', help='the skill, as forge skills search names it')
     p.add_argument('--harness', metavar='H', action='append', choices=forge_skills.HARNESSES,
                    help='install for H (repeatable); default: every harness the skill is for that is on PATH')

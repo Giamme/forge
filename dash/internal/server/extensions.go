@@ -13,7 +13,6 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/Giamme/forge/dash/internal/command"
 	"github.com/Giamme/forge/dash/internal/extensions"
 	"github.com/Giamme/forge/dash/internal/paths"
 )
@@ -502,17 +501,18 @@ func (s *Server) extensionSkills(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// Neither 502 nor 503, by which the page takes forge's data server to be away for now, and waits.
 	if s.opts.Skills == nil {
-		commandError(w, &command.Unavailable{Detail: "forge was not found, and it is what installs skills"})
+		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "unavailable", "detail": "forge was not found, and it is what installs skills"})
 		return
 	}
 	answer, err := s.opts.Skills(r.Context(), r.URL.Query().Get("key"), project)
-	if errors.Is(err, extensions.ErrNotFound) {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found", "detail": err.Error()})
-		return
-	}
 	if err != nil {
-		commandError(w, err)
+		status := http.StatusInternalServerError
+		if errors.Is(err, extensions.ErrNotFound) {
+			status = http.StatusNotFound
+		}
+		writeJSON(w, status, map[string]string{"error": "the skill could not be looked at", "detail": err.Error()})
 		return
 	}
 	writeJSON(w, http.StatusOK, answer)

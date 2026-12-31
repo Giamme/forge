@@ -239,11 +239,11 @@ def install(planned: dict, force=False, ask=None, version=None, now=None) -> dic
     return {'done': done, 'current': current, 'skipped': skipped}
 
 
-def update(extension: str, folders, env=None, home=None, repo=None, version=None, now=None) -> dict:
-    """Bring the copies that are there to what the extension brings now, and make none: {done, current, skipped}. A copy
-    that was changed stays, and so does one of a skill that the extension brings no more."""
+def update(extension: str, sources, env=None, home=None, repo=None, version=None, now=None) -> dict:
+    """Bring the copies that are there to what the extension brings now (read_source of each), and make none: {done,
+    current, skipped}. A copy that was changed stays, and so does one of a skill that the extension brings no more."""
     now = time.time() if now is None else now
-    sources = {s['name']: s for s in map(read_source, folders)}
+    sources = {s['name']: s for s in sources}
     done, current, skipped = [], [], []
     for copy in copies(extension, env, home, repo):
         source = sources.get(copy['skill'])

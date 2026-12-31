@@ -67,6 +67,7 @@ func TestTheSkillsOfAnExtensionAreForgesCommands(t *testing.T) {
 		`{"kind":"skills.install","extension":"user:github","force":true}`:                "forge skills install --extension github --from /data/github/skills/forge-github --yes --force --json --as-saved",
 		`{"kind":"skills.install","extension":"project:board","root":"/work/shop"}`:       "forge skills install --extension board --from /work/shop/a --from /work/shop/b --in-repo /work/shop --yes --json --as-saved",
 		`{"kind":"skills.update","extension":"user:github"}`:                              "forge skills update --extension github --from /data/github/skills/forge-github --json --as-saved",
+		`{"kind":"skills.update","extension":"user:github","expect":"0123456789abcdef"}`:  "forge skills update --extension github --from /data/github/skills/forge-github --expect 0123456789abcdef --json --as-saved",
 		`{"kind":"skills.remove","extension":"user:github"}`:                              "forge skills remove --extension github --yes --json --as-saved",
 		`{"kind":"skills.remove","extension":"user:off","force":true}`:                    "forge skills remove --extension off --yes --force --json --as-saved",
 	} {

@@ -41,7 +41,8 @@ import (
 //	skills.remove     name, harnesses?, force?           forge skills remove NAME [--harness H]… --yes [--force]
 //	skills.install    extension, root?, expect?, force?  forge skills install --extension ID --from FOLDER… [--in-repo ROOT]
 //	                                                     [--expect DIGEST] --yes [--force]
-//	skills.update     extension, root?                   forge skills update --extension ID --from FOLDER… [--in-repo ROOT]
+//	skills.update     extension, root?, expect?          forge skills update --extension ID --from FOLDER… [--in-repo ROOT]
+//	                                                     [--expect DIGEST]
 //	skills.remove     extension, root?, force?           forge skills remove --extension ID [--in-repo ROOT] --yes [--force]
 //	                                                     (the skills that an extension brings: the app finds its folders by its key)
 //	skills.scan       (nothing)                          forge skills scan
@@ -158,7 +159,7 @@ var libraryKinds = map[string][]string{
 	"memory.edit":      {"project", "checkout", "key", "text"},
 	"memory.forget":    {"project", "checkout", "keys", "dry_run"},
 	"skills.install":   {"name", "harnesses", "force", "dry_run", "extension", "root", "expect"},
-	"skills.update":    {"names", "force", "extension", "root"},
+	"skills.update":    {"names", "force", "extension", "root", "expect"},
 	"skills.remove":    {"name", "harnesses", "force", "extension", "root"},
 	"skills.scan":      {},
 	"agents.create":    {"project", "name", "level", "description", "skills", "mode", "fallback", "roles", "instructions"},
@@ -769,7 +770,7 @@ func (r *Runner) planBroughtSkills(q *libraryRequest) (libraryPlan, error) {
 	if brought.Repo != "" {
 		args = append(args, "--in-repo", brought.Repo)
 	}
-	if verb == "install" && q.Expect != "" {
+	if verb != "remove" && q.Expect != "" {
 		args = append(args, "--expect", q.Expect)
 	}
 	if verb != "update" {
