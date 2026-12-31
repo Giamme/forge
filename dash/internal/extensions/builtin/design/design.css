@@ -4109,6 +4109,13 @@ dialog h2 {
   #book > .pages {
     grid-template-columns: 172px minmax(0, 1fr);
   }
+  .contents .mode-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 4px;
+  }
+  .contents .mode-row > span {
+    grid-column: 1 / -1;
+  }
   #book .leaf {
     padding: var(--fd-space-4) var(--fd-space-4) 48px;
   }
