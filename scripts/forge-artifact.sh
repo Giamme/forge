@@ -400,8 +400,20 @@ forge_drop_snapshot() { # review snapshot dir; always returns 0
   [ -n "$dir" ] && [ "${FORGE_KEEP_SNAPSHOTS:-0}" != 1 ] || return 0
   case "${dir##*/}" in review|review-*) ;; *) return 0 ;; esac
   [ -d "$dir" ] && [ ! -L "$dir" ] || return 0
+  _forge_drop_siblings "${dir%/*}"
   rm -rf -- "$dir" 2>/dev/null
   return 0
+}
+
+# The links beside a copy of one of a run's several repositories, which lead to the others (repos_links_beside), go with it.
+_forge_drop_siblings() { # the folder that the copy is in
+  local name
+  [ -f "$1/.siblings" ] || return 0
+  while IFS= read -r name; do
+    case "$name" in ''|.|..|*/*) continue ;; esac
+    [ ! -L "$1/$name" ] || rmdir "$1/$name" 2>/dev/null || rm -f -- "$1/$name" 2>/dev/null
+  done < "$1/.siblings"
+  rm -f -- "$1/.siblings"
 }
 
 # Where package managers install into a checkout: npm and bower, Python virtualenvs, Go, PHP and Ruby
@@ -419,13 +431,14 @@ _forge_dep_dirs() { # checkout: its dependency directories, relative, never one 
     sed 's#^\./##'
 }
 
-forge_review_deps() { # source checkout, review snapshot, note file, [extra paths file] (#117, #198)
+forge_review_deps() { # source checkout, review snapshot, note file, [extra paths file], [top of the snapshot, folder/] (#117, #198)
   # Links the dependency directories and setup-generated (or .forge/review-links) ignored paths of
   # the checkout under review into its snapshot, and writes what the reviewer has to the note. An
   # untracked link counts for no fingerprint, and .git/info/exclude keeps it out of `git status`:
   # a `node_modules/` ignore pattern does not match a link. Paths the snapshot already holds stay
-  # as they are. Secret-looking files (such as .env) are never linked.
-  local src rel linked="" committed gen_linked="" gen_unlinked="" kind script plan_rows extra="${4:-}"
+  # as they are. Secret-looking files (such as .env) are never linked. A snapshot of several repositories has one .git, at its
+  # top: the last two say where, and which folder of it this one is.
+  local top="${5:-$2}" pre="${6:-}" src rel linked="" committed gen_linked="" gen_unlinked="" kind script plan_rows extra="${4:-}"
   src="$(cd "$1" && pwd)" || src=""
   committed="$(_forge_dep_dirs "$2" | sort | awk 'NR > 1 { printf ", " } { printf "%s", $0 }')"
   if [ -n "$src" ]; then
@@ -436,7 +449,7 @@ forge_review_deps() { # source checkout, review snapshot, note file, [extra path
       else
         ln -s "$src/$rel" "$2/$rel" 2>/dev/null || continue
       fi
-      mkdir -p "$2/.git/info" && echo "/$rel" >> "$2/.git/info/exclude"
+      mkdir -p "$top/.git/info" && echo "/$pre$rel" >> "$top/.git/info/exclude"
       linked="$linked${linked:+, }$rel"
     done <<< "$(_forge_dep_dirs "$src" | sort)"
 
@@ -454,13 +467,13 @@ forge_review_deps() { # source checkout, review snapshot, note file, [extra path
           LINK_DIR)
             if declare -F forge_link_dir >/dev/null 2>&1; then
               if forge_link_dir "$src/$rel" "$2/$rel" 2>/dev/null; then
-                mkdir -p "$2/.git/info" && echo "/$rel" >> "$2/.git/info/exclude"
+                mkdir -p "$top/.git/info" && echo "/$pre$rel" >> "$top/.git/info/exclude"
                 gen_linked="$gen_linked${gen_linked:+, }$rel"
               else
                 gen_unlinked="$gen_unlinked${gen_unlinked:+, }$rel"
               fi
             elif ln -s "$src/$rel" "$2/$rel" 2>/dev/null; then
-              mkdir -p "$2/.git/info" && echo "/$rel" >> "$2/.git/info/exclude"
+              mkdir -p "$top/.git/info" && echo "/$pre$rel" >> "$top/.git/info/exclude"
               gen_linked="$gen_linked${gen_linked:+, }$rel"
             else
               gen_unlinked="$gen_unlinked${gen_unlinked:+, }$rel"
@@ -468,7 +481,7 @@ forge_review_deps() { # source checkout, review snapshot, note file, [extra path
             ;;
           LINK_FILE)
             if _forge_link_file "$src/$rel" "$2/$rel"; then
-              mkdir -p "$2/.git/info" && echo "/$rel" >> "$2/.git/info/exclude"
+              mkdir -p "$top/.git/info" && echo "/$pre$rel" >> "$top/.git/info/exclude"
               gen_linked="$gen_linked${gen_linked:+, }$rel"
             else
               gen_unlinked="$gen_unlinked${gen_unlinked:+, }$rel"

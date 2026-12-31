@@ -53,8 +53,20 @@ plans_name_check() { # plans_name_check <plan dir>
 # also that of the projects around it.
 plans_name_free() { # plans_name_free <repo> <run id>
   local root; root="$(plans_wt_root_for "$1" "$2")"
-  [ -z "$(git -C "$1" for-each-ref --count=1 --format=x "refs/heads/forge/$2" "refs/heads/forge/$2-integration" 2>/dev/null)" ] &&
-    { [ ! -e "$root" ] || plans_dir_empty "$root"; }
+  plans_name_no_branch "$1" "$2" && { [ ! -e "$root" ] || plans_dir_empty "$root"; }
+}
+plans_name_no_branch() { # plans_name_no_branch <repo> <run id>
+  [ -z "$(git -C "$1" for-each-ref --count=1 --format=x "refs/heads/forge/$2" "refs/heads/forge/$2-integration" 2>/dev/null)" ]
+}
+# The same for a plan in several repositories: its branches carry one name in all of them.
+plans_name_free_for() { # plans_name_free_for <plan dir> <repo> <run id>
+  local name home
+  plans_name_free "$2" "$3" || return 1
+  repos_several "$1" || return 0
+  for name in $(repos_each "$1"); do
+    home="$(repos_home "$1" "$name")"
+    [ "$home" = "$1" ] || plans_name_no_branch "$(cat "$home/repo")" "$3" || return 1
+  done
 }
 
 # The name of a new run: its plan folder's, or <name>-2, <name>-3 and so on where an earlier run has that one. Under the same name it
@@ -62,17 +74,19 @@ plans_name_free() { # plans_name_free <repo> <run id>
 plans_new_name() { # plans_new_name <plan dir> <repo>
   local name rid n=1
   name="$(plans_run_id "$1")"; rid="$name"
-  until plans_name_free "$2" "$rid"; do n=$((n + 1)); rid="$name-$n"; done
+  until plans_name_free_for "$1" "$2" "$rid"; do n=$((n + 1)); rid="$name-$n"; done
   printf '%s\n' "$rid"
 }
 
 # Gives a plan that has not run yet its name. One that it has already stays, unless another run has taken it since.
 plans_name_take() { # plans_name_take <plan dir> <repo>
   local rid; rid="$(cat "$1/run_id" 2>/dev/null)"
-  if [ -n "$rid" ] && plans_name_free "$2" "$rid"; then return 0; fi
-  rid="$(plans_new_name "$1" "$2")"
-  printf '%s\n' "$rid" > "$1/run_id"
-  [ "$rid" = "$(plans_run_id "$1")" ] || note "an earlier run is named $(plans_run_id "$1"): this one is $rid"
+  if [ -z "$rid" ] || ! plans_name_free_for "$1" "$2" "$rid"; then
+    rid="$(plans_new_name "$1" "$2")"
+    printf '%s\n' "$rid" > "$1/run_id"
+    [ "$rid" = "$(plans_run_id "$1")" ] || note "an earlier run is named $(plans_run_id "$1"): this one is $rid"
+  fi
+  repos_share_name "$1"
 }
 
 plans_short() { printf '%s' "${1:0:7}"; }

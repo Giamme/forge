@@ -58,6 +58,7 @@ import forge_flock as fcntl  # noqa: E402
 import forge_infra  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
+import forge_repos  # noqa: E402
 import forge_sandbox  # noqa: E402
 import forge_split  # noqa: E402
 
@@ -864,6 +865,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
     brief_mode = brief_level(plan)   # advisory never waits; strict was settled before the scheduler started
     brief_told = set()   # (task, qid or '') whose brief wait was already printed
     remerge_told = set()  # (task, other) whose re-merge wait was already printed (#271)
+    repo_names = {}       # task -> the repository that it changes, in a run of several
     brief_waiting = set()  # tasks the last dispatch pass held for a brief answer or the brief writer
     # When the writer was last looked at, and what was seen. -inf, not 0.0: time.monotonic() has no
     # defined start, and where it is small (seen with Python 3.9 on a macOS runner) the first look
@@ -921,6 +923,13 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
             _warn('brief: could not flag the dependents of ' + name + ' as possibly stale'
                   + (' (' + detail[0] + ')' if detail else ''))
 
+    def same_repo(name: str, other: str) -> bool:
+        """Two tasks share files only within one repository (forge_repos.py). It stays the same for a run's whole life."""
+        for task in (name, other):
+            if task not in repo_names:
+                repo_names[task] = forge_repos.task_name(plan, task)
+        return repo_names[name] == repo_names[other]
+
     def remerge_waits(name: str) -> bool:
         """A CONFLICT task's re-merge (#271) waits while a running task declares or has edited (its drift) one
         of the files it conflicted on, the overlap rule of waves: started now, it would conflict again."""
@@ -935,7 +944,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         if not files:
             return False
         for other in active:
-            if other not in tasks or other == name:
+            if other not in tasks or other == name or not same_repo(name, other):
                 continue
             try:
                 drift = ','.join(line for line in (plan / 'tasks' / other / 'drift.txt').read_text(
@@ -2332,7 +2341,8 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                     # A wait, not a stop: the rest of the plan runs, and the run does not end while it lasts.
                     brief_waiting.add(name)
                     continue
-                if any(overlap(tasks[name][3], tasks[other][3]) for other in active if other in tasks):
+                if any(overlap(tasks[name][3], tasks[other][3]) and same_repo(name, other)
+                       for other in active if other in tasks):
                     continue
                 if remerge_waits(name):
                     continue
@@ -2352,7 +2362,8 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                 root = plan / 'tasks' / name
                 try:
                     if not (root / 'base_ref').exists():
-                        worktree = Path(forge_posix.host_path((plan / 'wt_root').read_text().strip())) / '_integration'
+                        home = forge_repos.of_task(plan, name).home
+                        worktree = Path(forge_posix.host_path((home / 'wt_root').read_text().strip())) / '_integration'
                         base = subprocess.check_output(['git', '-C', str(worktree), 'rev-parse', 'HEAD'])
                         (root / 'base_ref').write_bytes(base)
                     log = open(root / 'task.out', 'ab')
