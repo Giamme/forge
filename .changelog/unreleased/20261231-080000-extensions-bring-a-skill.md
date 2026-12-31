@@ -2,7 +2,7 @@
 type: added
 breaking: false
 audience: user
-commits: 
+commits: 7bfe3d033, 2449810c0, 8464edc81, 59b693216, 2953a48c8, 63bd40778, 406edb046, 15ef7d229
 ---
 
 **An extension brings a skill for your agents, and Forge puts it where they load it.** Its tools say what an AI in a terminal
