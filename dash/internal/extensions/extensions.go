@@ -252,6 +252,7 @@ type Manager struct {
 	looks      sync.WaitGroup
 	ownWatched map[string]bool
 	ownMost    int64 // OwnMax; less in a test
+	sources    sourceList
 	// models keeps the files of the extensions' models; nil without a folder for them.
 	models *modelStore
 	// local is what the app knows of the local programs extensions talk to.

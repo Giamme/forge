@@ -780,6 +780,14 @@ out of it. A page can show those files as `~project/<folder>/<path>`, in a sandb
 file's `href` is that address, ready to load. One you make yourself takes each part of the path through
 `encodeURIComponent`: a name may hold a `#`, a `?` or a `%`.
 
+With `permissions.files` an extension opens the files of some kinds wherever the project keeps them: the folder is `.` then,
+`forge.files.list({ folder: '.', kinds: ['svg'] })`. Git says which files there are: one that it ignores is not listed. A listing has
+2,000 entries at most, and goes on where it ended with `after`, the last path of it. What your product is built from can be read
+and never written: the stylesheets (`css`, `scss`, `sass`, `less`) and the token files, which are one kind, `tokens`, and go by their
+names: `*.tokens`, `*.tokens.json`, `tokens.json`, `theme.json`, `*.resolver.json` and `tailwind.config.*`. No other `.json`, `.js` or `.ts`
+is among them, for those can hold a key. `files.read` gives their text, 2 MB at most; no frame loads them by an address, one that git
+ignores is refused, and so is a `tokens.json` that holds the tokens of a sign-in.
+
 **More than one at a time.** The same page may be open in two windows, a tool of yours may answer an AI on the
 background page, and a file may be changed by an agent or an editor. What you read is old by the time you write,
 so change a stored value or a file with what makes the new one from the old:
@@ -1515,7 +1523,8 @@ board alone. A component of the board goes before one of the system by the same 
 When `design/system` is not there, as on another branch, a board that uses it says so and shows what it has itself.
 
 Design asks you to allow it once more after the update that brings this: it reads and writes two more folders,
-`design/system` and `design/captures`, and runs `git` and `forge`, as its card lists it.
+`design/system` and `design/captures`, reads the project's stylesheets, token files and `.md` files, so that a board can begin with
+the look that your product has, and runs `git` and `forge`, as its card lists it.
 
 ## SVG Studio, the project's drawings
 
@@ -1785,7 +1794,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `permissions` | object |  |  | Everything not listed is refused. |
 | `permissions.controls` | list of string |  | each `^(control\.[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*\|handoff\.note)$`; at most 16 | With runs: "control", forge's control commands the extension may ask for; each goes through the app's confirm dialog. |
 | `permissions.files` | object |  |  | Kinds of files it opens wherever the picked project keeps them, such as svg: files.* takes them under the folder ".". What git ignores is not listed. |
-| `permissions.files.read` | list |  | each `svg`, `png`, `jpg`, `jpeg`, `webp`, `gif`, `avif`, `ico`, `glb`, `gltf`, `bin`, `obj`, `mtl`, `mp3`, `ogg`, `wav`, `m4a`, `vtt`, `srt`, `mp4`, `webm`, `csv`, `pdf`, `woff2`, `woff`, `ttf`, `otf`, `md`, `txt` | Kinds it reads. |
+| `permissions.files.read` | list |  | each `svg`, `png`, `jpg`, `jpeg`, `webp`, `gif`, `avif`, `ico`, `glb`, `gltf`, `bin`, `obj`, `mtl`, `mp3`, `ogg`, `wav`, `m4a`, `vtt`, `srt`, `mp4`, `webm`, `csv`, `pdf`, `woff2`, `woff`, `ttf`, `otf`, `md`, `txt`, `css`, `scss`, `sass`, `less`, `tokens` | Kinds it reads. The stylesheets, css, scss, sass and less, and tokens, which are the token files by their names (*.tokens, *.tokens.json, tokens.json, theme.json, *.resolver.json, tailwind.config.*), are what a program is built from: files.read gives their text, they have no address, and one that git ignores is refused. |
 | `permissions.files.write` | list |  | each `svg`, `png`, `jpg`, `jpeg`, `webp`, `gif`, `avif`, `ico`, `glb`, `gltf`, `obj`, `mp3`, `ogg`, `wav`, `m4a`, `vtt`, `srt`, `mp4`, `webm`, `csv`, `pdf`, `woff2`, `woff`, `ttf`, `otf` | Kinds it reads and changes. An .svg it writes brings no script. |
 | `permissions.folders` | list of string |  | each `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`; at most 16 | Folders of the picked project, relative to its root. |
 | `permissions.hosts` | list of string |  | each `^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`; at most 32 |  |
@@ -1951,7 +1960,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `local.fetch` | local | the page | Makes one of the calls that the manifest's local lists: {program, method, path, query, headers, body}, where body is text or bytes, 16 MB at most. Answers {status, headers, body}, the body an ArrayBuffer of 64 MB at most, whatever the status is. A call marked changes asks the user in the app's dialog first. forge.local(id) has it as fetch and json |
 | `local.stream` | local | the page | As local.fetch, for a call marked stream, and its answer is taken as it comes: local.answer has the status and the headers, then each line, event or piece is a local.part, and the call answers once all of it came. cancel ends it. forge.local(id).stream has it as a loop |
 | `secrets.ask` | secrets, after a click | the page | Opens the app’s dialog where the user types a secret in: {name}; answers {set} |
-| `files.list` | folders | the app's server | A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those. With late: true too, looking through the project took too long, and files that git does not have yet can be missing. The folder '~own', here and in every files.* method, holds the files the extension keeps for itself on this computer, with the capability own-files: no project is needed, and they are 2 GB in all at most |
+| `files.list` | folders | the app's server | A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those, and after, a path, only what comes after it, to go on where a listing was truncated. With late: true too, looking through the project took too long, and files that git does not have yet can be missing. The folder '~own', here and in every files.* method, holds the files the extension keeps for itself on this computer, with the capability own-files: no project is needed, and they are 2 GB in all at most |
 | `files.read` | folders | the app's server | Reads a file of a declared folder, or of its kinds in the folder ".": {folder, path}. Answers {path, size, modified, version, href, text} or data (base64) for one that is not text; 2 MB at most |
 | `files.write` | folders | the app's server | Writes a file of a declared folder, making its folders: {folder, path, text} or data (base64). No dot files, only the file types the app serves, 2 MB at most; refused in read-only mode. In the folder ".", only the kinds of permissions.files.write, and an .svg that brings a script is refused. With the version that files.read answered, or "" for a new file, it is refused as changed once somebody else wrote the file: files.update of the kit does both |
 | `files.put` | folders | the page | Writes a file from bytes as they are: {folder, path, data}, data an ArrayBuffer, a typed array or a Blob. As files.write, and 512 MB at most with the capability large-files |
