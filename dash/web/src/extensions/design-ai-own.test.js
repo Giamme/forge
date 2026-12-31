@@ -237,17 +237,19 @@ describe('the screens of the app', () => {
 describe('the instructions and the skills', () => {
   const manifest = JSON.parse(readFileSync(`${HERE}forge-extension.json`, 'utf8'))
   const { tools, actions } = manifest
-  const texts = [['agents/designer.md', readFileSync(`${HERE}agents/designer.md`, 'utf8')], ...readdirSync(`${HERE}skills`).map((name) => [name, readFileSync(`${HERE}skills/${name}/SKILL.md`, 'utf8')])]
+  const texts = [['agents/designer.md', readFileSync(`${HERE}agents/designer.md`, 'utf8')], ...readdirSync(`${HERE}skills`).map((name) => [name, readFileSync(`${HERE}skills/${name}/SKILL.md`, 'utf8').replaceAll('design__', '')])] // an AI in a terminal has them as design__read
   const fieldsOf = (name) => ({ ...tools[name].input?.properties, ...actions[tools[name].action]?.fields })
   const all = Object.keys(tools)
   const fields = new Set(all.flatMap((name) => [...Object.keys(fieldsOf(name)), ...Object.keys(fieldsOf(name).changes?.items?.properties ?? {}), ...Object.keys(fieldsOf(name).properties?.items?.properties ?? {})]))
   const values = new Set(all.flatMap((name) => Object.values(fieldsOf(name)).flatMap((field) => field.enum ?? [])))
   // What the skills say of a board, a rule or a row, which is not a name of the tools.
-  const OTHER = /^(design-[a-z]+|craft|system|header|nav|main|section|label|button|ul|th|autocomplete|gap|left|locked|action|file|alt|dialog|menu|tooltip|export|import)$/
+  const OTHER = /^(design-[a-z]+|craft|system|header|nav|main|section|label|button|ul|th|autocomplete|gap|left|locked|action|file|alt|dialog|menu|tooltip|export|import|lang|kind|replies)$/
 
   it('each skill of the agent is there, and each that is there is the agent\'s', () => {
-    expect([...manifest.agents.designer.skills].sort()).toEqual(readdirSync(`${HERE}skills`).map((name) => `skills/${name}`).sort())
-    for (const name of readdirSync(`${HERE}skills`)) expect(texts[0][1]).toContain(`design-${name}`)
+    // The one that comes with the extension is for an AI in a terminal.
+    const own = readdirSync(`${HERE}skills`).filter((name) => !manifest.skills.includes(`skills/${name}`))
+    expect([...manifest.agents.designer.skills].sort()).toEqual(own.map((name) => `skills/${name}`).sort())
+    for (const name of own) expect(texts[0][1]).toContain(`design-${name}`)
   })
 
   it('name no tool, field or value that is not there', () => {
