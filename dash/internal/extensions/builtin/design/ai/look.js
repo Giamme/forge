@@ -169,6 +169,30 @@ export function tableShot(rows, columns, cells, { dark = false } = {}) {
 const TALL = 1.9 // times its width that a page goes down in the picture of all frames
 const EACH = 24 // frames in one such picture at most
 
+const LABEL = 22 // dots over a frame for its name
+
+// boardShot is every frame where it stands on the board, with its name over it, in one picture: for a message that a person attaches a
+// board to. draw(frame) answers its view.
+export async function boardShot(frames, draw, { dark = false } = {}) {
+  const [left, top] = [Math.min(...frames.map((f) => f.x)), Math.min(...frames.map((f) => f.y))]
+  const [right, bottom] = [Math.max(...frames.map((f) => f.x + f.width)), Math.max(...frames.map((f) => f.y + f.height))]
+  const scale = Math.min(1, (MOST - 2 * LABEL) / Math.max(right - left, bottom - top))
+  const canvas = Object.assign(document.createElement('canvas'), { width: Math.ceil((right - left) * scale) + 2 * LABEL, height: Math.ceil((bottom - top) * scale) + 2 * LABEL })
+  const pen = canvas.getContext('2d')
+  pen.fillStyle = dark ? '#101214' : '#e9eaec'
+  pen.fillRect(0, 0, canvas.width, canvas.height)
+  pen.font = '12px system-ui, sans-serif'
+  pen.textBaseline = 'bottom'
+  for (const frame of frames) {
+    const [x, y] = [LABEL + (frame.x - left) * scale, LABEL + (frame.y - top) * scale]
+    pen.fillStyle = dark ? '#c9ccd1' : '#3a3d42'
+    pen.fillText(frame.id, x, y - 4, Math.max(40, frame.width * scale))
+    const view = await draw(frame)
+    pen.drawImage(await pictureOf(view.view, { scale }), x, y, frame.width * scale, frame.height * scale)
+  }
+  return canvas
+}
+
 // boardShots are all frames of a board, small and with their names, for an overview: a row for each row that they stand in, as many
 // pictures as it takes. groups are [name, frames], draw(frame) answers a view, and called(frame) what stands over one. Of a long
 // page there is the top.
