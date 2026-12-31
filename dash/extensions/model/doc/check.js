@@ -8,7 +8,7 @@ import { CHANGES } from '../geo/change.js'
 import { crossingOf, faultsOf, fineOf, layOf, looseOf, stretchedOf } from '../geo/faults.js'
 import { Skin, gapOf } from '../geo/near.js'
 import { SHAPES, shaped } from '../geo/shapes.js'
-import { add, boxSize, cross, dot, isNothing, length, moved, round, sub } from '../geo/vec.js'
+import { add, boxSize, cross, determinant, dot, isNothing, length, moved, round, sub } from '../geo/vec.js'
 import { filled } from './fields.js'
 import { isBright, PLAIN } from './looks.js'
 import { find, kindOf, walk } from './scene.js'
@@ -52,15 +52,13 @@ class Body {
       const to = corners.map((p) => moved(this.matrix, p))
       const way = cross(sub(to[1], to[0]), sub(to[2], to[0]))
       const size = length(way) || 1
-      const turned = det(this.matrix) < 0 ? -1 : 1
+      const turned = determinant(this.matrix) < 0 ? -1 : 1
       const normal = way.map((n) => (n / size) * turned)
       return { normal, at: dot(normal, to[0]), corners: to }
     })
     return this.flats
   }
 }
-
-const det = (m) => m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5])
 
 const kept = new WeakMap()
 // facesOf are the flat faces of a mesh that are a fair part of it, by its own measure: { corners }, three for each
@@ -242,7 +240,7 @@ function meshes(all, scene, builder, { long, several }) {
         if (bits) tell('bits', `${bits.count === 1 ? 'A tiny piece' : `${bits.count} tiny pieces`} of ${name} hang${bits.count === 1 ? 's' : ''} loose beside the rest, such as at ${there(bits.at)}: delete ${bits.count === 1 ? 'it' : 'them'}, chosen with part.`)
         // Parts that are to run into one another, and do not reach: an ear that floats beside its head.
         if (apart && object.join === 'union' && object.blend > 0) tell('apart', `${name} joins its parts softly, and is of ${apart.count} pieces that do not hang together: the smallest is at ${there(apart.at)}. Move it into the rest, or where that is meant leave it.`)
-        if (bent) tell('bent', `${bent.count === 1 ? 'A face' : `${bent.count} faces`} of ${name} with more than four corners ${bent.count === 1 ? 'is' : 'are'} not flat, up to ${metres(bent.far * Math.cbrt(Math.abs(det(matrix))))} off at ${there(bent.at)}: cut ${bent.count === 1 ? 'it' : 'them'} into quads, or it shows a crease.`)
+        if (bent) tell('bent', `${bent.count === 1 ? 'A face' : `${bent.count} faces`} of ${name} with more than four corners ${bent.count === 1 ? 'is' : 'are'} not flat, up to ${metres(bent.far * Math.cbrt(Math.abs(determinant(matrix))))} off at ${there(bent.at)}: cut ${bent.count === 1 ? 'it' : 'them'} into quads, or it shows a crease.`)
         const through = byHand || changes.some(({ kind }) => kind === 'bend') ? crossingOf(made) : null
         if (through) tell('through', `The surface of ${name} runs through itself at ${there(through.at)}: move or smooth it there, or let remesh make one skin of it.`)
         const thin = changes.some(({ kind }) => CHANGES[kind].group === 'sculpt') ? stretchedOf(made) : null
@@ -252,7 +250,7 @@ function meshes(all, scene, builder, { long, several }) {
     const held = looseOf(made)
     if (held) tell('held', `${many(held.count, 'point')} of ${name} hold${held.count === 1 ? 's' : ''} on to no bone, such as at ${there(held.at)}: ${held.count === 1 ? 'it stays' : 'they stay'} behind when the others move.`)
     const count = made.mesh.index.length / 3
-    const fine = count > FINE ? fineOf(made) * Math.cbrt(Math.abs(det(matrix))) : Infinity
+    const fine = count > FINE ? fineOf(made) * Math.cbrt(Math.abs(determinant(matrix))) : Infinity
     if (fine < long / 1500) tell('fine', `${name} has ${Math.round(count / 1000)} thousand triangles, each about ${metres(fine)} wide: with all of the model in the picture that is less than a dot. Fewer would look the same.`)
     const lay = layFor(object, made, material, scene)
     if (lay?.none) tell('lay', `${name} wears a picture but has no places for it, so it shows one colour of it: unwrap lays it out.`)

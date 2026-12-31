@@ -4,13 +4,12 @@ import { baked, placeIn, poseAt, sampled } from '../anim/clip.js'
 import { poseOf } from '../anim/pose.js'
 import { alike } from '../doc/fields.js'
 import { atRest, formOf, kindOf, walk } from '../doc/scene.js'
-import { matrixOf, product, turnOf } from '../geo/vec.js'
+import { determinant, matrixOf, product, turnOf } from '../geo/vec.js'
 import { Bends, bindsOf, holdOf } from '../rig/bend.js'
 import { doesIn, solved } from '../rig/solve.js'
 
 const [BYTE, SHORT] = [5121, 5123]
 const FLIP = matrixOf([0, 0, 0], [0, 0, 0, 1], [-1, 1, 1])
-const det = (m) => m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5])
 
 export class Skins {
   constructor(scene, builder) {
@@ -64,7 +63,7 @@ export class Skins {
       const all = bindsOf(this.scene, object, made)
       const binds = all[copy] ?? all[0]
       // Whoever draws a skin does not ask how its node stands: what is mirrored has to be so in its mesh.
-      const flip = det(binds[0]) < 0
+      const flip = determinant(binds[0]) < 0
       const places = Float32Array.from(binds.flatMap((bind) => (flip ? product(bind, FLIP) : bind).map((n, i) => (i % 4 === 3 ? Number(i === 15) : n))))
       const key = `${joints.join()}|${places.join()}`
       if (!known.has(key)) known.set(key, doc.skins.push({ name: `${name} skin`, inverseBindMatrices: pack.accessor(places, 'MAT4'), joints, ...rootOf(doc, joints, roots) }) - 1)

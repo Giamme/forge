@@ -8,7 +8,7 @@ import { saidIn } from '../doc/refs.js'
 import { stemOf } from '../doc/library.js'
 import { CAMERA, LIGHT, find, kindOf } from '../doc/scene.js'
 import { bodyIn, copiesOf, localOf, placed } from '../geo/build.js'
-import { RAD, SAME, aimed, anglesOf, inverse, matrixOf, partsOf, product, round, turnOf } from '../geo/vec.js'
+import { RAD, SAME, aimed, anglesOf, determinant, inverse, matrixOf, partsOf, product, round, turnOf } from '../geo/vec.js'
 import { Skins, flipped, formsOf, holding } from './skins.js'
 
 const FLOAT = 5126
@@ -432,7 +432,7 @@ export function stlOf(scene, builder, { title = scene.title ?? '' } = {}) {
     const { positions: p, index } = made.mesh
     const m = product(up, matrix)
     // A mirrored part has its corners the other way round.
-    const flip = det(m) < 0
+    const flip = determinant(m) < 0
     for (let i = 0; i < index.length; i += 3) {
       const corners = (flip ? [0, 2, 1] : [0, 1, 2]).map((k) => index[i + k] * 3).map((j) => aimed(m, [p[j], p[j + 1], p[j + 2]]).map((n, k) => n + m[12 + k]))
       const [a, b, c] = corners
@@ -448,5 +448,3 @@ export function stlOf(scene, builder, { title = scene.title ?? '' } = {}) {
   }
   return new Uint8Array(out.buffer)
 }
-
-const det = (m) => m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5])

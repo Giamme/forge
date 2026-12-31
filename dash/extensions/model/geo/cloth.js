@@ -2,7 +2,7 @@
 // out of what they fall on. There is no chance in it and no clock: the same cloth over the same table falls the same.
 import { netOf } from './net.js'
 import { Tree } from './tree.js'
-import { distance, dot, length, moved, normalMatrix, sub, unit } from './vec.js'
+import { determinant, distance, dot, length, moved, normalMatrix, sub, unit } from './vec.js'
 import { pointOf } from './body.js'
 
 const STEP = 1 / 60 // seconds
@@ -20,7 +20,7 @@ export function solidsOf(parts) {
     const from = points.length / 3
     const turn = normalMatrix(matrix)
     // A body that is mirrored has its faces the other way round.
-    const flip = matrix[0] * (matrix[5] * matrix[10] - matrix[6] * matrix[9]) - matrix[4] * (matrix[1] * matrix[10] - matrix[2] * matrix[9]) + matrix[8] * (matrix[1] * matrix[6] - matrix[2] * matrix[5]) < 0
+    const flip = determinant(matrix) < 0
     for (let i = 0; i < mesh.positions.length; i += 3) {
       for (const n of moved(matrix, [mesh.positions[i], mesh.positions[i + 1], mesh.positions[i + 2]])) points.push(n)
       const [x, y, z] = [mesh.normals[i], mesh.normals[i + 1], mesh.normals[i + 2]]
