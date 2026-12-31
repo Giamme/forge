@@ -283,7 +283,7 @@ export class Pane {
   // show brings what was found before the person: the thing itself, in the scheme, as the variant and in the state in which it is so.
   show(one) {
     const { studio } = this
-    if (studio.covered) studio.onuncover()
+    studio.onuncover()
     if (one.tab) studio.tab = one.tab
     if (one.scheme) studio.scheme = one.scheme
     this.pick(one)

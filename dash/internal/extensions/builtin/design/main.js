@@ -428,11 +428,16 @@ async function toBoard(name, { frame: id = null, file = null, element = null, pa
     if (!page) canvas.el.focus({ preventScroll: true })
   }
   if (page) return book.show(page, { from })
-  const keyOf = (frame, element) => (element && canvas.viewOf(frame).find(element)[0]) || null
-  const frame = studio.board.frame(id) ?? (file && studio.board.frames.find((one) => one.file === file))
-  if (frame) studio.pick([{ frame: frame.id, key: keyOf(frame.id, element) }], { show: true })
-  else if (back.length) studio.pick(back.filter((one) => studio.board.frame(one.frame) && (!one.element || keyOf(one.frame, one.element))).map((one) => ({ frame: one.frame, key: keyOf(one.frame, one.element) })))
+  toThing(studio.board.frame(id) ?? (file && studio.board.frames.find((one) => one.file === file)), element, back)
   return grant()
+}
+// toThing picks an element on a frame of the open board and shows it, or without a frame what was picked before, back.
+function toThing(frame, element, back) {
+  const keyOf = (id, one) => (one && canvas.viewOf(id).find(one)[0]) || null
+  if (frame) return studio.pick([{ frame: frame.id, key: keyOf(frame.id, element) }], { show: true })
+  const there = back.filter((one) => studio.board.frame(one.frame) && (!one.element || keyOf(one.frame, one.element)))
+  if (back.length) studio.pick(there.map((one) => ({ frame: one.frame, key: keyOf(one.frame, one.element) })))
+  return undefined
 }
 const openBoard = (name, where) => studio.attempt(() => toBoard(name, where))
 // openBook opens the page of all that a board has. The way back leads to where the person is now.

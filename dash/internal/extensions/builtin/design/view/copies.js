@@ -55,7 +55,7 @@ export const pickAlike = (studio) => studio.pick(likeThese(studio))
 export function edit(studio, name, copy = null) {
   const { board, canvas } = studio
   const { file, node } = componentOf(board, name)
-  if (studio.covered) studio.onuncover()
+  studio.onuncover()
   const there = board.frames.find((frame) => frame.file === file)
   studio.came = copy && { board, name, item: { frame: copy.frame.id, key: copy.key }, place: canvas.stage.place }
   if (there) studio.pick([{ frame: there.id, key: node.key }])

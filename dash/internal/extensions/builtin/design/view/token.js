@@ -61,10 +61,9 @@ export class TokenSheet {
     const { readOnly, tokens } = studio
     const say = (change, title) => studio.attempt(() => studio.act(title, (draft) => setAbout(draft, name, { about: token.about, outdated: token.outdated, instead: token.instead, ...change })))
     const kin = tokens.list.filter((one) => one !== token && one.kind === token.kind && !one.of)
-    const style = token.kind === 'type' && textStyles(tokens).find((one) => one.name === name)
     render(
       html`<header><b>${name.slice(2)}</b>${token.system ? html`<span class="fd-caption">Design system</span>` : nothing}<button type="button" class="fd-tool" aria-label=${`More about ${name}`} @click=${(event) => this.menu(event.currentTarget, token)}><fd-icon name="ellipsis" size="15"></fd-icon></button></header>
-        ${style ? html`<p class="speaks" style=${speaks(tokens, style, studio.look)}>${style.title}</p>${styleParts(studio, style, keyOf(modeOf(studio, token)))}` : this.sets ? this.values(token) : nothing}
+        ${this.says(token)}
         <fd-field label="What it is for"><textarea rows="2" maxlength="300" ?readonly=${readOnly} .value=${typing(token.about ?? '', `about ${name}`)} @change=${({ target }) => say({ about: target.value.trim() || null }, `Say what ${name.slice(2)} is for`)}></textarea></fd-field>
         <fd-switch label="Outdated" ?checked=${live(!!token.outdated)} ?disabled=${readOnly} @change=${({ detail }) => say(detail.value ? { outdated: true } : { outdated: null, instead: null }, detail.value ? `${name.slice(2)} is outdated` : `${name.slice(2)} is not outdated`)}></fd-switch>
         ${token.outdated && kin.length ? html`<fd-select label="Use instead" ?disabled=${readOnly} .options=${[{ value: '', title: 'Use instead…' }, ...kin.map((one) => ({ value: one.name, title: one.name.slice(2) }))]} .value=${live(token.instead ?? '')} @change=${({ detail }) => say({ outdated: true, instead: detail.value || null }, `Instead of ${name.slice(2)}`)}></fd-select>` : nothing}
@@ -72,6 +71,15 @@ export class TokenSheet {
         ${this.uses(token, kin)}`,
       popover,
     )
+  }
+
+  // says is what it is: the parts of a text style below a line in it, or, where that is set here, its value in each mode.
+  says(token) {
+    const { studio } = this
+    const { tokens } = studio
+    const style = token.kind === 'type' && textStyles(tokens).find((one) => one.name === token.name)
+    if (!style) return this.sets ? this.values(token) : nothing
+    return html`<p class="speaks" style=${speaks(tokens, style, studio.look)}>${style.title}</p>${styleParts(studio, style, keyOf(modeOf(studio, token)))}`
   }
 
   // modes are the values that it has otherwise: a press shows the canvas in one.

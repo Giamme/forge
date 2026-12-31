@@ -281,10 +281,15 @@ export class Studio {
     this.held = null
     this.chose++
     this.picked = unique
-    if (show && this.covered) this.onuncover()
-    if (show && this.picked.length) this.canvas.show(this.picked[0])
+    if (show) this.reveal(this.picked[0])
     this.draw()
     this.tellPicked()
+  }
+
+  // reveal takes away what lies over the canvas, and brings a thing on it into view.
+  reveal(item = null) {
+    this.onuncover()
+    if (item) this.canvas.show(item)
   }
 
   // toggle adds to what is picked, or takes away from it.
