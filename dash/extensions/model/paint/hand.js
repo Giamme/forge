@@ -9,8 +9,11 @@
 //   full   of a mask that is not there yet: whether it begins with all of the layer. Without it, it goes by the first stroke
 import { update, withLook } from '../doc/edit.js'
 import { find } from '../doc/scene.js'
+import { PAINTS } from './fields.js'
 import { at, change, named, pathOf, put, titleOf } from './stack.js'
 
+// isStroked says whether a kind of layer goes along strokes that a hand paints.
+export const isStroked = (kind) => Boolean(PAINTS[kind]?.fields.strokes)
 const listOf = (mask) => [mask ?? []].flat()
 const isPainted = (mask) => mask?.by === 'strokes'
 
@@ -24,7 +27,7 @@ export function strokesAt(scene, name, target) {
     return { strokes: own ? own.strokes : [], full: own?.full ?? target.full ?? null, alone: !listOf(layer.mask).length }
   }
   const layer = layerAt(paint?.layers ?? [], target)
-  if (target.mask === undefined) return { strokes: layer.kind === 'strokes' ? (layer.strokes ?? []) : [], full: null, alone: false }
+  if (target.mask === undefined) return { strokes: isStroked(layer.kind) ? (layer.strokes ?? []) : [], full: null, alone: false }
   const masks = listOf(layer.mask)
   const own = masks[numberOf(masks, target.mask)]
   return { strokes: own?.strokes ?? [], full: own ? Boolean(own.full) : (target.full ?? null), alone: masks.length < (own ? 2 : 1) }
@@ -70,7 +73,7 @@ export function withStrokes(scene, name, target, strokes, { live = false } = {})
     } else path = pathOf(layers, target.path)
     const layer = at(layers, path)
     if (target.mask === undefined) {
-      if (layer.kind !== 'strokes') throw new Error(`${titleOf(layer)} is no layer of strokes: put one over it, or paint its mask`)
+      if (!isStroked(layer.kind)) throw new Error(`${titleOf(layer)} is no layer of strokes: put one over it, or paint its mask`)
       layers = change(layers, path, { strokes, ...mark }).layers
     } else {
       const masks = listOf(layer.mask)

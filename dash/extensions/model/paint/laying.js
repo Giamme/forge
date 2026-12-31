@@ -14,6 +14,7 @@ import { PLACED } from './masks.js'
 import { clouds, step } from './noise.js'
 import { LAYERS, PIXEL, sample } from './patterns.js'
 import { mirrored } from './strokes.js'
+import { Wide, isWide, widely } from './wide.js'
 
 export const BIT = 2048 // spots at a time
 const LEAST = 0.004 // of a layer: what is less is not there
@@ -149,9 +150,22 @@ export function programOf(layers, room, told = () => {}, { row = 0, under = { lo
     const own = row
     row += 1 + (raw.kind === 'group' ? rowsIn(raw.layers) : 0)
     if (raw.hidden && !(room.peek?.row >= own && room.peek.row < row)) continue
-    out.push(raw.kind === 'group' ? together(raw, room, told, { row: own, under }) : alone(raw, room, (sum) => told(own, sum), under, room.peek?.row === own ? room.peek : null))
+    if (isWide(raw.kind)) out.push(taken(raw, room, own, (sum) => told(own, sum)))
+    else out.push(raw.kind === 'group' ? together(raw, room, told, { row: own, under }) : alone(raw, room, (sum) => told(own, sum), under, room.peek?.row === own ? room.peek : null))
   }
   return out
+}
+
+// taken lays a layer that takes what lies beneath from elsewhere (wide.js). Every run of a body has it as so many from the
+// top: that is the same one for all of them.
+function taken(raw, room, row, told) {
+  const key = room.rows - row
+  const layer = coatedWith(raw)
+  if (!room.wides.has(key)) room.wides.set(key, new Wide(layer, room))
+  const op = room.wides.get(key)
+  op.runs.add(room.run)
+  if (layer.live) room.pad?.wide(op)
+  return widely(op, maskOf(layer.mask, room), told, room.peek?.row === row ? room.peek : null)
 }
 
 // together lays the layers of a group, and mixes what came of them with what was there, by its mask and its opacity.
@@ -184,14 +198,17 @@ function together(raw, room, told, { row, under }) {
       if (seen) seen.part[bit.n[i]] = opacity > 0 && seen.as === 'mask' ? w / opacity : w
     }
     told(row, sum)
-    if (!sum && !inner) return
+    if (!sum && !inner && !bit.whole) return
     for (const key of STATE) was[key].set(count === BIT ? state[key] : state[key].subarray(0, count))
     const outer = state.cover
     const tells = Boolean(mixed || outer)
     if (tells) cover.fill(0)
     state.cover = tells ? cover : null
     bit.within = inner ? null : within ? part.map((w, i) => w * within[i]) : part
-    for (const work of steps) work(state, bit)
+    for (const work of steps) {
+      work(state, bit)
+      if (bit.stop) return
+    }
     bit.within = within
     state.cover = outer
     for (const key of stays) state[key].set(count === BIT ? was[key] : was[key].subarray(0, count))
