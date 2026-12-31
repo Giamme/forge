@@ -173,6 +173,8 @@ export async function texturesFor(coats, builder, scene, names, { for: whom, siz
   const its = new Map(pictures)
   let next = scene
   for (const name of own) {
+    const { object, path } = find(scene, name) ?? {}
+    if ([object, ...(path ?? [])].some((one) => one?.hidden)) throw new Error(`${name} is hidden in the model, and nothing hidden goes into a file: show it first, with hidden false`)
     if (!all.includes(name)) throw new Error(`${name} has no body of its own to make pictures of: ${all.length ? `there are ${all.slice(0, 12).join(', ')}` : 'there is none'}`)
     const done = await bakedOn(coats, builder, next, name, { size, most: preset.most, occlusion, ready })
     const { maps, look, bright, across } = done

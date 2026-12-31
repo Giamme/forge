@@ -170,9 +170,12 @@ export const sightTools = ({ desk, seen, taken, blind, known, clipIn, FRAMES }) 
     return lines
   }
 
-  // squareSay answers with maps of textures as they lie on the square: those of some objects, or of all that have one.
+  // squareSay answers with maps of textures as they lie on the square: those of some objects, or of all that have one. A group
+  // stands for the bodies in it.
   async function squareSay(bench, scene, names, maps, lines) {
-    const own = names ?? bodiesOf(scene, bench.builder).map(({ object }) => object.name)
+    const all = bodiesOf(scene, bench.builder).map(({ object }) => object.name)
+    const within = (name) => (all.includes(name) ? [] : all.filter((one) => find(scene, one).path.some((over) => over.name === name)))
+    const own = names ? [...new Set(names.flatMap((name) => (within(name).length ? within(name) : [name])))] : all
     const list = []
     const wrong = []
     for (const name of own) {

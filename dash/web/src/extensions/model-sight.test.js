@@ -666,6 +666,14 @@ describe('the tools', () => {
     }
   })
 
+  it('look shows the textures of a group as they lie on the square: those of the bodies in it', async () => {
+    const { call } = desk({ forge_model: 1, materials: { Rust: { size: 256, layers: [{ kind: 'rust' }] } }, objects: [{ name: 'Crate high', high: true, hidden: true, children: [box('Boards', { material: 'Rust' }), box('Nail', { position: [0, 1, 0] })] }, box('Other', { position: [3, 0, 0], material: 'Rust' })] })
+    const told = await call('look', { objects: ['Crate high'], flat: true })
+    expect(told).toContain('- Boards: colour, 256 pixels: ')
+    expect(told).toContain('Nail has no texture of its own: nothing on it has layers')
+    expect(told).not.toContain('Other')
+  })
+
   it('tells how much of a hidden body each layer is on, and finds a dot of its picture again', async () => {
     const { call } = desk(PAIR)
     const said = await call('texture', { material: 'Clay', layers: ['wood', { kind: 'fill', mask: 'facing' }], set: { size: 256 } })

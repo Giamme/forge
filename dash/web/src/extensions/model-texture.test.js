@@ -861,6 +861,10 @@ describe('pictures for other programs', () => {
     expect(await made(['Coat'])).toMatchObject({ name: 'it-coat.glb', nodes: ['Chest', 'Coat', 'Hip'], meshes: 1, skins: 1, seen: false, moves: 1 })
     expect(await made(['Cup', 'Table'])).toMatchObject({ name: 'it-cup-table.glb', nodes: ['Cup', 'Table'], meshes: 2 })
     expect(await made(['Coat', 'Table', 'Cup', 'Plate'])).toMatchObject({ name: 'it.glb', meshes: 4, seen: true, moves: 2 })
+    // One in what is hidden has a body, but none that goes into a file.
+    const hid = sceneOf([{ name: 'Set', hidden: true, children: [box('Knife')] }, box('Fork')])
+    const { coats: its, builder: own } = await coatsOf(hid)
+    await expect(texturesFor(its, own, hid, ['Knife'], { for: 'web', size: 256 })).rejects.toThrow('Knife is hidden in the model, and nothing hidden goes into a file: show it first, with hidden false')
   })
 
   it('has green of the bumps look the way that each program takes it', async () => {
