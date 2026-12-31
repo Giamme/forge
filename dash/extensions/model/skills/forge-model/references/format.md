@@ -972,6 +972,15 @@ The kinds of layers:
 - `as` (colour | height | both; when left out colour): colour shows it; height takes its light and dark for high and low, and goes from color2 to color by it
 - `lay` (sides | around | front | top | places; when left out sides): how it lies on a body: sides from all six sides, around once about its upright axis with no seam, front or top as seen from there, places by those of the unwrap
 
+**blur**: evens out what lies beneath. only names what: { "kind": "blur", "width": 0.02, "only": ["color"] } leaves the bumps sharp
+
+- `width` (metres; when left out 0.01): how far it spreads
+
+**sharpen**: makes what lies beneath crisper: each spot goes away from the mean around it
+
+- `width` (metres; when left out 0.004): how wide what is made crisper is
+- `amount` (a number, to 5; when left out 1): how much
+
 **group**: layers that go on as one: opacity, blend and mask are of all of them together. They work on what lies beneath the group as well
 
 - `scale` (a number, from 0.0001 to 10000; when left out 1): how much larger all patterns in it are than they say
