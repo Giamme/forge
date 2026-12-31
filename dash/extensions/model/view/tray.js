@@ -1,0 +1,146 @@
+// tray.js: the tools of the way of working that is on (ways.js), in a strip over the view: which brush, how wide and how
+// strongly, and behind one more key all else that it can be told. What stands in the way of a brush is said below, with
+// the key that mends it.
+import { html, live, nothing, render } from '../~kit/html.js'
+import { FALLOFFS, BRUSHES } from '../geo/brush.js'
+import { PATTERNS } from '../geo/pattern.js'
+import { choice, number, row } from './fields.js'
+import { LABELS, MASK } from './sculpting.js'
+import { wayCommand } from './way-commands.js'
+import { WAYS } from './ways.js'
+
+const cap = (words) => words[0].toUpperCase() + words.slice(1)
+const WIDE = [4, 400] // px that a brush reaches, from its middle
+
+export class Tray {
+  constructor(studio, el) {
+    this.studio = studio
+    this.el = el
+    this.pop = document.createElement('fd-popover')
+    this.pop.className = 'way-more'
+    el.after(this.pop)
+    this.pop.addEventListener('close', () => studio.draw('panes'))
+  }
+
+  get ways() {
+    return this.studio.ways
+  }
+
+  get own() {
+    return this.ways.set[this.ways.way]
+  }
+
+  set = (fields) => this.ways.change(fields)
+
+  draw() {
+    const { ways, el, pop } = this
+    const on = this.studio.place === 'edit' && ways.on && Boolean(ways.hand)
+    el.hidden = !on
+    if (!on) {
+      if (pop.opened) pop.close()
+      return render(nothing, el)
+    }
+    el.setAttribute('aria-label', `Tools to ${WAYS[ways.way].title.toLowerCase()}`)
+    render(html`<div class="strip-tools">${this[ways.way]()}</div>${this.wrong()}`, el)
+    if (pop.opened) this.fill()
+    return undefined
+  }
+
+  // tool is a command as a key of the strip.
+  tool(id, more = {}) {
+    const { studio } = this
+    const one = wayCommand(id)
+    return html`<button type="button" class="fd-tool" aria-pressed=${one.check ? !!one.check(studio) : nothing} aria-label=${more.title ?? one.title} data-tip=${more.title ?? one.title} data-keys=${one.keys ?? nothing} ?disabled=${!one.when(studio)} @click=${() => studio.attempt(() => one.run(studio))}><fd-icon name=${one.icon} size="16"></fd-icon></button>`
+  }
+
+  // more is the key that opens the rest of what a tool can be told.
+  more(title) {
+    return html`<button type="button" class="fd-tool" aria-haspopup="dialog" aria-expanded=${!!this.pop.opened} aria-label=${title} data-tip=${title} @click=${(event) => this.open(event.currentTarget)}><fd-icon name="sliders-horizontal" size="16"></fd-icon></button>`
+  }
+
+  open(anchor) {
+    if (this.pop.opened) return this.pop.close()
+    this.fill()
+    this.pop.open(anchor, { side: 'bottom', align: 'end' })
+    return this.studio.draw('panes')
+  }
+
+  fill() {
+    const about = `${this.ways.way}More`
+    render(html`<div class="more-tools">${this[about]?.() ?? nothing}</div>`, this.pop)
+  }
+
+  // wide is how far a brush reaches, told in the scene's metres where the body is now.
+  wide(withSlider = false) {
+    const { ways, own, studio } = this
+    const pixel = studio.stage.pixel(ways.middle())
+    const value = Number((own.size * pixel).toPrecision(2))
+    const field = number({ label: withSlider ? null : 'Radius', tip: 'How far the brush reaches', unit: 'm', value, digits: 5, min: 0.00001, step: 10 ** Math.floor(Math.log10(value || 1) - 0.5), set: (n) => n > 0 && this.set({ size: Math.min(4000, Math.max(1, n / pixel)) }) })
+    if (!withSlider) return field
+    // As much more at each place of the slider: a small brush is set as finely as a wide one.
+    const long = Math.log(WIDE[1] / WIDE[0])
+    const at = Math.round((Math.log(Math.min(WIDE[1], Math.max(WIDE[0], own.size)) / WIDE[0]) / long) * 100)
+    const go = ({ detail }) => this.set({ size: WIDE[0] * Math.exp((detail.value / 100) * long) })
+    return html`<div class="part"><fd-slider label="Radius" .value=${live(at)} @input=${go} @change=${go}></fd-slider>${field}</div>`
+  }
+
+  strong(name, { max = 2, label = 'Strength', slider = false } = {}) {
+    const value = this.own[name]
+    const field = number({ label: slider ? null : label, tip: label, value, min: 0.01, max: 4, step: 0.05, digits: 2, set: (n) => n > 0 && this.set({ [name]: n }) })
+    if (!slider) return field
+    const go = ({ detail }) => this.set({ [name]: Math.max(0.01, detail.value) })
+    return html`<div class="part"><fd-slider label=${label} min="0" max=${max} step="0.01" .value=${live(value)} @input=${go} @change=${go}></fd-slider>${field}</div>`
+  }
+
+  mirrors() {
+    const { mirror } = this.own
+    return html`<div class="fd-tools axes" role="group" aria-label="The same on the other side">${['x', 'y', 'z'].map((axis) => {
+      const on = mirror.includes(axis)
+      const title = { x: 'Left and right', y: 'Above and below', z: 'Front and back' }[axis]
+      return html`<button type="button" class="fd-tool" aria-pressed=${on} aria-label=${`${title}, across the middle of its ${axis.toUpperCase()}`} data-tip=${title} @click=${() => this.set({ mirror: on ? mirror.filter((one) => one !== axis) : [...mirror, axis].sort() })}>${axis.toUpperCase()}</button>`
+    })}</div>`
+  }
+
+  // ---- sculpt
+
+  sculpt() {
+    const { own } = this
+    return html`<div class="fd-tools brushes" role="group" aria-label="Brushes">
+        ${Object.entries(LABELS).map(([brush, label]) => html`<button type="button" class="fd-tool" aria-pressed=${own.brush === brush} aria-label=${label} data-tip=${label} data-keys=${brush === MASK ? 'M' : nothing} @click=${() => this.set({ brush })}><fd-icon name=${`brush-${brush}`} size="18"></fd-icon></button>`)}
+      </div>
+      <div class="fd-tools amounts" role="group" aria-label="How it works">${this.wide()}${own.brush === MASK || BRUSHES[own.brush].holds || BRUSHES[own.brush].moves ? nothing : this.strong('strength')}${this.tool('less')}${this.tool('mirrored')}${this.more('More about the brush')}</div>`
+  }
+
+  sculptMore() {
+    const { own, set, studio } = this
+    const about = BRUSHES[own.brush]
+    const { brush } = own
+    const line = (id) => {
+      const one = wayCommand(id)
+      return html`<button type="button" class="fd-key" data-size="small" ?disabled=${!one.when(studio)} @click=${() => studio.attempt(() => one.run(studio))}><fd-icon name=${one.icon} size="14"></fd-icon>${one.title}</button>`
+    }
+    return html`<h3>${LABELS[brush]}</h3><p>${brush === MASK ? 'Keeps the brushes off where it was painted. The other way round it takes that away again.' : `${cap(about.about)}.`}</p>
+      ${row('Radius', this.wide(true), 'How far it reaches from its middle')}
+      ${about && !about.holds && !about.moves ? row('Strength', this.strong('strength', { slider: true, max: about.most ?? 2 }), 'How much it does') : nothing}
+      ${about ? row('Fades out', choice({ label: 'Fades out', value: own.falloff ?? about.falloff, options: Object.keys(FALLOFFS).map((value) => ({ value, title: value === about.falloff ? `${cap(value)}, as usual` : cap(value) })), set: (value) => set({ falloff: value === about.falloff ? null : value }) }), 'How it gets less toward its rim') : nothing}
+      ${row('Mirror', this.mirrors(), 'Does the same on the other side of the middle')}
+      ${about && brush !== 'smooth' ? row('Detail', number({ tip: 'How fine it makes the mesh', unit: 'm', value: own.detail, clearable: true, placeholder: about.finer ? 'as it needs' : 'as it is', digits: 5, min: 0, step: 0.001, set: (n) => set({ detail: n }) }), 'Makes the mesh under the brush as fine as this') : nothing}
+      ${brush === 'pattern' ? html`${row('Pattern', choice({ label: 'Pattern', value: own.pattern, options: Object.keys(PATTERNS).map((value) => ({ value, title: cap(value) })), set: (pattern) => set({ pattern }) }))}${row('Its size', number({ tip: 'How wide one of it is', unit: 'm', value: own.grain, clearable: true, placeholder: 'by the brush', digits: 5, min: 0.0001, step: 0.005, set: (grain) => set({ grain: grain || null }) }))}` : nothing}
+      <div class="lines-of">${['mask-invert', 'mask-soften', 'mask-clear', 'refine'].map(line)}</div>`
+  }
+
+  // ---- what stands in the way
+
+  wrong() {
+    const { ways, studio } = this
+    const { hand, held } = ways
+    if (hand.coarse) {
+      const { faces } = hand.coarse
+      return html`<p class="strip-says" role="status"><fd-icon name="grid-3x3" size="14"></fd-icon><span>The mesh is too coarse here for a brush of this width.</span>
+        ${held.form === null ? html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.attempt(() => hand.refine())}>Give it ${faces.toLocaleString('en')} faces</button>` : nothing}
+        <button type="button" class="fd-tool" aria-label="Close" @click=${() => ((hand.coarse = null), studio.draw('panes'))}><fd-icon name="x" size="14"></fd-icon></button></p>`
+    }
+    if (ways.told) return html`<p class="strip-says" role="status"><span>${ways.told}</span></p>`
+    return nothing
+  }
+}

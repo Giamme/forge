@@ -66,11 +66,18 @@ export class Hands {
     if (this.down.size === 2) {
       // The second finger: what the first one began was no drag.
       if (this.drag === 'gesture') studio.gesture?.cancel()
+      else if (this.drag === 'way') studio.ways.release(true)
       this.drag = 'pinch'
       this.pinch = this.fingers()
       return
     }
     const handle = event.target.closest('[data-handle]')?.dataset.handle
+    // Where the hand of another way to work takes the press, a finger or a button is its own until it comes up (ways.js).
+    if (studio.ways?.press(at, event, button)) {
+      this.drag = 'way'
+      this.begun = null
+      return
+    }
     this.begun = { ...at, button, shift: event.shiftKey, alt: event.altKey, deep: event.metaKey || (event.ctrlKey && !this.mac), handle, wandered: false }
     this.drag = null
     if (handle && button === 0 && !studio.readOnly) {
@@ -90,6 +97,7 @@ export class Hands {
     if (!last) return void this.point(event.pointerType === 'mouse' ? at : null)
     this.down.set(event.pointerId, at)
     if (this.drag === 'pinch') return void this.pinched()
+    if (this.drag === 'way') return void studio.ways.move(at, event, (one) => this.place(one))
     if (this.drag === 'gesture') return void studio.gesture?.to(at.x, at.y, { free: event.ctrlKey || event.metaKey })
     if (!begun || this.swallow) return
     if (!begun.wandered) {
@@ -109,6 +117,7 @@ export class Hands {
   what({ x, y, button, shift, alt, deep }) {
     const { studio, stage } = this
     if (this.boxing && button === 0) return 'box'
+    if (studio.ways?.on) return button === 0 || alt ? 'turn' : 'pan'
     if (button === 1 || button === 2 || shift) return 'pan'
     if (!studio.readOnly && studio.picked.length && studio.tool !== 'select') {
       const hit = stage.hit(x, y)
@@ -141,6 +150,7 @@ export class Hands {
     this.drag = null
     this.begun = null
     delete stage.el.dataset.drag
+    if (drag === 'way') return void studio.ways.release(lost)
     if (drag === 'gesture') {
       if (lost) studio.gesture?.cancel()
       else if (studio.gesture?.scene) studio.gesture.end()
@@ -170,6 +180,8 @@ export class Hands {
     const { studio, stage } = this
     if (this.boxing) this.boxes(false)
     const hit = stage.hit(x, y)
+    // In another way to work a click beside the body goes on with the body that it is on.
+    if (studio.ways?.on) return hit ? studio.pick([this.reach(hit.name)]) : undefined
     if (!hit) return shift ? undefined : studio.pick([])
     return studio.pick([deep ? hit.name : this.reach(hit.name)], { add: shift })
   }
@@ -191,6 +203,7 @@ export class Hands {
   enter(event) {
     if (!this.free || event.target.closest('button, [data-handle]')) return
     const { studio, stage } = this
+    if (studio.ways?.on) return
     const { x, y } = this.place(event)
     const hit = stage.hit(x, y)
     if (!hit) return
@@ -225,6 +238,7 @@ export class Hands {
 
   menu(begun, event) {
     const { studio, stage } = this
+    if (studio.ways?.on) return void this.onmenu?.({ x: event.clientX, y: event.clientY })
     const hit = stage.hit(begun.x, begun.y)
     if (hit && !this.holds(hit.name)) studio.pick([begun.deep ? hit.name : this.reach(hit.name)])
     else if (!hit) studio.pick([])
@@ -238,6 +252,7 @@ export class Hands {
       this.looks = 0
       const { studio, stage } = this
       if (!this.free || studio.playing || this.drag || studio.gesture) return
+      if (studio.ways?.on) return void studio.ways.point(this.pointed)
       const hit = this.pointed && stage.hit(this.pointed.x, this.pointed.y)
       const name = hit ? this.reach(hit.name) : null
       stage.el.toggleAttribute('data-holds', !!hit && !studio.readOnly && studio.tool !== 'select' && this.holds(hit.name))

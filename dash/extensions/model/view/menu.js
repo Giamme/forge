@@ -8,9 +8,13 @@ import * as files from './files.js'
 import { openFilming } from './filming.js'
 import { openAlone } from './tab.js'
 import { viewFile } from './viewed.js'
+import { WAY_COMMANDS } from './way-commands.js'
+import { WAYS } from './ways.js'
 
 // The app draws its menus with its own icons: the page's own ones have one there that means about the same.
 const THEIRS = { 'to-ground': 'chevrons-down', pivot: 'crosshair', 'axis-3d': 'move', 'move-3d': 'move', 'scale-3d': 'scaling', 'skip-back': 'chevrons-left', record: 'circle-dot', repeat: 'refresh-cw', swing: 'move-horizontal', once: 'chevron-right', turntable: 'rotate-cw' }
+// What only this page draws, the app's menus have not.
+const signFor = (name) => (/^(way|brush|op)-|^mirrored$/.test(name) ? undefined : icon(name))
 const icon = (name) => (name?.startsWith('shape-') ? 'box' : (THEIRS[name] ?? name))
 
 const run = (studio, work) => () => studio.attempt(() => work())
@@ -39,6 +43,8 @@ export const linesMenu = (studio) => [
 
 export const modesMenu = (studio, modes) => Object.entries(modes).map(([id, { label }]) => ({ title: label, checked: studio.mode === id, run: () => ((studio.mode = id), studio.stage.update(), studio.draw()) }))
 
+export const waysMenu = (studio) => Object.entries(WAYS).map(([way, { title, icon: sign, keys }]) => ({ title, icon: signFor(sign), keys, checked: studio.ways.way === way, disabled: way !== 'objects' && !!studio.ways.why(), run: run(studio, () => studio.ways.go(way)) }))
+
 export function viewsMenu(studio) {
   const { stage } = studio
   const cameras = [...(stage.world?.nodes.keys() ?? [])].filter((name) => stage.world.objectOf(name).camera)
@@ -57,6 +63,7 @@ export function viewsMenu(studio) {
 
 // objectMenu is for what is picked.
 export function objectMenu(studio, { ask, rename, paste }) {
+  if (studio.ways?.on) return wayMenu(studio, { ask })
   if (!studio.objects.length) return viewMenu(studio, { ask, paste })
   const one = studio.objects.length === 1
   return tidy([
@@ -76,6 +83,20 @@ export function objectMenu(studio, { ask, rename, paste }) {
     { title: `Ask your AI to change ${one ? 'it' : 'them'}`, icon: 'sparkles', disabled: studio.readOnly, run: ask },
     null,
     entry(studio, 'delete'),
+  ])
+}
+
+// wayMenu is for the body that is worked on in another way than as an object.
+function wayMenu(studio, { ask }) {
+  const own = WAY_COMMANDS.filter((one) => one.icon && one.id !== 'way-objects' && one.when(studio))
+  return tidy([
+    ...own.map((one) => ({ title: one.title, icon: signFor(one.icon), keys: one.keys, checked: one.check?.(studio), danger: one.danger, run: run(studio, () => one.run(studio)) })),
+    null,
+    ...waysMenu(studio),
+    null,
+    ...under('The view', 'scan-eye', viewsMenu(studio)),
+    { title: 'Ask your AI to change it', icon: 'sparkles', disabled: studio.readOnly, run: ask },
+    { title: 'The keys', icon: 'keyboard', keys: '?', run: () => studio.openHelp() },
   ])
 }
 

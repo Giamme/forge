@@ -36,6 +36,7 @@ export class Studio {
     this.parts = new Set()
     this.frame = 0
     this.stage = null // the view, once the page has one
+    this.ways = null // how it is worked on: as objects, or one body by its mesh, a brush or paint (ways.js), once the page has it
     this.theirs = null // what an AI does meanwhile (theirs.js), once the page has it
     this.tab = null // what the page is open for alone (tab.js); null in the page that has the wall
     this.ready = null // { name, data }: a file that was made and waits for a press to be saved (files.js)
@@ -58,6 +59,7 @@ export class Studio {
     this.snaps = true
     this.own = false // whether the handles lie along the object's own sides
     this.pane = 'objects' // or materials: what the left pane shows
+    this.hold = null // how the tools of each way to work are set (ways.js)
     this.follows = true // whether the view goes along with an AI
     this.last = true // whether this is the page of Model that the person came to last
     this.went = 0 // how often the page has gone somewhere: what comes late leaves a person where they went since
@@ -214,6 +216,7 @@ export class Studio {
   leave() {
     if (!this.doc) return
     this.gesture?.cancel()
+    this.ways?.leave()
     this.doc.show(null)
     this.stage?.end()
     this.close()

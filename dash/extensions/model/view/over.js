@@ -51,7 +51,7 @@ export class Over {
     const { stage, studio } = this
     const { gesture, playing } = studio
     render(
-      html`<svg class="lines" aria-hidden="true">${this.lights()}${playing ? nothing : this.handles()}${gesture ? this.guide(gesture) : nothing}${this.box()}${this.lands ? this.ring() : nothing}</svg>
+      html`<svg class="lines" aria-hidden="true">${this.lights()}${playing ? nothing : this.handles()}${gesture ? this.guide(gesture) : nothing}${this.box()}${this.lands ? this.ring() : nothing}${studio.ways?.over() ?? nothing}</svg>
         ${playing ? nothing : this.signs()}${gesture?.told ? this.told(gesture) : nothing}${stage.through ? nothing : this.compass()}`,
       this.el,
     )
@@ -64,7 +64,7 @@ export class Over {
     const { gesture } = studio
     const { tool } = studio
     const names = studio.tops
-    if (studio.readOnly || gesture?.loose || !names.length || tool === 'select' || stage.through === names[0]) return nothing
+    if (studio.readOnly || studio.ways?.on || gesture?.loose || !names.length || tool === 'select' || stage.through === names[0]) return nothing
     const free = names.filter((name) => !stage.world.isLocked(name))
     if (!free.length) return nothing
     const pivot = pivotOf(stage, free)

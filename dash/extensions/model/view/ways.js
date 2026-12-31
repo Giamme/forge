@@ -1,0 +1,207 @@
+// ways.js: the ways to work in the view. Beside the one for whole objects there are three for the one body that is picked:
+// its mesh, a brush that shapes it, and paint. Each is a hand of its own (meshing.js, sculpting.js, painting.js) that gets
+// the pointer where that is on the body; all else in the view goes on as before.
+import { nothing } from '../~kit/html.js'
+import { find, kindOf } from '../doc/scene.js'
+import { Held } from './held.js'
+import { Sculpting, USUAL as BRUSH } from './sculpting.js'
+import './way-signs.js'
+
+export const WAYS = {
+  objects: { title: 'Objects', icon: 'box', keys: 'Escape', about: 'Work on whole objects' },
+  sculpt: { title: 'Sculpt', icon: 'way-sculpt', keys: 'C', about: 'Shape it with brushes' },
+}
+const HANDS = { sculpt: Sculpting }
+const USUAL = { sculpt: BRUSH }
+
+export class Ways {
+  constructor(studio) {
+    this.studio = studio
+    this.way = 'objects'
+    this.held = null // the body that is worked on (held.js)
+    this.hand = null // and what works on it
+    this.keys = { shift: false, ctrl: false, alt: false } // what is held down
+    this.penned = false // whether a pen was here: then fingers only turn the view
+    this.told = null // what the last press could not do, in words
+    for (const type of ['keydown', 'keyup']) window.addEventListener(type, (event) => this.modified(event), true)
+    window.addEventListener('blur', () => this.modified({}))
+  }
+
+  get stage() {
+    return this.studio.stage
+  }
+
+  get on() {
+    return this.way !== 'objects'
+  }
+
+  get busy() {
+    return Boolean(this.hand?.stroke)
+  }
+
+  // set is how a person has the tools of each way; the page keeps it.
+  get set() {
+    const { studio } = this
+    if (this.whole !== studio.hold) {
+      this.whole = studio.hold = Object.fromEntries(Object.entries(USUAL).map(([way, usual]) => [way, { ...usual, ...studio.hold?.[way] }]))
+    }
+    return this.whole
+  }
+
+  // change sets some of the tool of the way that is on.
+  change(fields) {
+    Object.assign(this.set[this.way], fields)
+    this.studio.draw('panes')
+    this.stage.over.draw()
+  }
+
+  // ---- which way
+
+  // why says what keeps a body from being worked on in another way than as an object, or null.
+  why(names = this.studio.picked) {
+    const { studio } = this
+    if (studio.readOnly) return 'Nothing can be changed here'
+    if (names.length !== 1) return names.length ? 'Pick one body alone' : 'Pick a body first'
+    const found = find(studio.scene, names[0])
+    if (!found) return 'Pick a body first'
+    const { object, path } = found
+    if (!['shape', 'join', 'file'].includes(kindOf(object))) return `${object.name} has no body of its own: pick a shape, a join or a file`
+    if (path.some((one) => one.join)) return `${object.name} is a part of ${path.find((one) => one.join).name}: pick that`
+    if ([object, ...path].some((one) => one.locked)) return `${object.name} is locked`
+    if ([object, ...path].some((one) => one.hidden)) return `${object.name} is hidden`
+    return null
+  }
+
+  // go changes the way; form is the name of a form of the body that is worked on in place of the body itself.
+  go(way, { form = null } = {}) {
+    const { studio, stage } = this
+    if (way !== 'objects') {
+      const why = this.why()
+      if (why) throw new Error(why)
+    }
+    const [name] = studio.picked
+    if (way === this.way && (way === 'objects' || (this.held?.name === name && this.held.form === form))) return
+    this.put()
+    studio.gesture?.cancel()
+    this.way = way
+    if (way !== 'objects') {
+      if (studio.clip) studio.showClip(null) // it is worked on at rest
+      if (this.held?.name !== name || this.held.form !== form) {
+        this.held?.dispose()
+        this.held = new Held(studio, name, form)
+      }
+      this.hand = new HANDS[way](this)
+      this.held.veil(way === 'sculpt')
+      studio.over = null
+    } else {
+      this.held?.dispose()
+      this.held = null
+      delete stage.el.dataset.on
+    }
+    stage.update()
+    studio.draw()
+  }
+
+  // put lays down what is in the hand.
+  put() {
+    this.hand?.cancel?.()
+    this.hand?.leave?.()
+    this.hand = null
+    this.told = null
+  }
+
+  // look is asked before the page is drawn: another body that is picked meanwhile is the one to work on from then on. Where
+  // there is none left it is objects again.
+  look() {
+    if (!this.on || this.busy) return
+    const { studio } = this
+    if (!studio.doc || studio.place !== 'edit' || this.why()) return this.leave()
+    if (this.held.name !== studio.picked[0] || (this.held.form !== null && !this.held.object.forms?.[this.held.form])) this.go(this.way)
+  }
+
+  leave() {
+    this.put()
+    this.way = 'objects'
+    this.held?.dispose()
+    this.held = null
+    if (this.stage) {
+      delete this.stage.el.dataset.on
+      this.stage.update()
+    }
+  }
+
+  // ---- with the view
+
+  // before is told that the view is about to show another scene, after that it does, and work that a picture comes.
+  before(world) {
+    if (this.held?.object) this.held.before(world)
+    else world.holds = null
+  }
+
+  after(world) {
+    if (this.held?.object) this.held.after(world)
+  }
+
+  work() {
+    this.hand?.work?.()
+  }
+
+  // middle is a place of the body, for what is told where no pointer is.
+  middle() {
+    return this.stage.world.middleOf(this.held.name) ?? [0, 0, 0]
+  }
+
+  says(text) {
+    this.told = text
+    this.studio.draw('panes')
+  }
+
+  // ---- the pointer
+
+  modified({ shiftKey = false, ctrlKey = false, metaKey = false, altKey = false }) {
+    const next = { shift: shiftKey, ctrl: ctrlKey || metaKey, alt: altKey }
+    if (Object.keys(next).every((key) => next[key] === this.keys[key])) return
+    this.keys = next
+    if (this.on && !this.busy) this.stage.over.draw()
+  }
+
+  // press answers whether a press is for the hand of this way. Where it is not, the drag turns the view or slides it.
+  press(at, event, button) {
+    if (!this.on || button !== 0) return false
+    if (event.pointerType === 'pen') this.penned = true
+    if (event.pointerType === 'touch' && this.penned) return false
+    this.modified(event)
+    const had = this.told
+    this.told = null
+    const taken = this.hand.press({ ...at, pressure: pressed(event) }, event)
+    if (had !== this.told) this.studio.draw('panes')
+    return taken
+  }
+
+  move(at, event, place) {
+    this.modified(event)
+    // Between two pictures a pen comes to many places.
+    const all = event.getCoalescedEvents?.() ?? []
+    for (const one of all.length ? all : [event]) this.hand.move(...Object.values(place(one)), pressed(one), one)
+  }
+
+  release(lost) {
+    this.hand?.release(lost)
+  }
+
+  point(at) {
+    if (!this.hand) return
+    this.hand.point(at)
+    this.stage.el.dataset.on = this.hand.at ? 'body' : 'ground'
+    this.stage.over.draw()
+  }
+
+  // over is what the hand draws over the view.
+  over() {
+    return this.hand?.over?.() ?? nothing
+  }
+}
+
+// pressed is how hard a pen is pressed, from 0 to 1: 1 for all that cannot say it.
+const pressed = ({ pointerType, pressure }) => (pointerType === 'pen' && pressure > 0 ? pressure : 1)
+

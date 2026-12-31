@@ -62,6 +62,7 @@ export class World {
     this.posed = null
     this.lamps = [] // the scene's own lights
     this.drawn = new Set() // the lines over the bodies, each of which is one body's alone
+    this.holds = null // the body that a hand is at work on: { name, made }, made being what it stays until that is done (held.js)
   }
 
   // shown is how a surface is drawn where that is not as light makes it (shown.js), or undefined.
@@ -127,6 +128,7 @@ export class World {
 
   // madeOf is what an object is made of; as it will look, with its texture.
   madeOf(object, material) {
+    if (this.holds?.name === object.name) return this.holds.made
     const made = this.builder.of(object, this.scene)
     return (this.mode === 'material' && !this.weights && this.builder.coats?.of(object, made, material, this.scene)) || made
   }

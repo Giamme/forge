@@ -261,18 +261,23 @@ export class Stage {
 
   options() {
     const { studio } = this
+    // What a hand is at work on needs no line around it: that would hide its edge.
+    if (studio.ways?.on) return { grid: studio.grid, picked: [], pointed: [] }
     return { grid: studio.grid, picked: studio.picked, pointed: studio.over && !studio.picked.includes(studio.over) ? [studio.over] : studio.marks }
   }
 
   // bring has the world be the scene that shows, in the pose that shows.
   bring() {
     const { studio, world } = this
-    const { scene, mode } = studio
+    const { scene, mode, ways } = studio
+    ways?.work()
     if (this.scene !== scene || world.mode !== mode) {
+      ways?.before(world)
       world.show(scene, { mode })
       this.scene = scene
       this.moved = true
     }
+    ways?.after(world)
     world.pose(studio.pose)
     world.ghost(studio.picked) // the parts of joins, which are no bodies of their own in the picture
     world.skeleton(...boned(studio))

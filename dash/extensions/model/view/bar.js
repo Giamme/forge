@@ -1,10 +1,11 @@
 // bar.js: the tools over the view: what the hand does, what can be added, how it snaps, how the model is drawn and from
 // where.
-import { html, nothing, render } from '../~kit/html.js'
+import { html, live, nothing, render } from '../~kit/html.js'
 import { command } from './commands.js'
 import { nearestView, VIEWS } from './eye.js'
-import { modesMenu, viewsMenu } from './menu.js'
+import { modesMenu, viewsMenu, waysMenu } from './menu.js'
 import { TOOLS } from './studio.js'
+import { WAYS } from './ways.js'
 import { MODES } from './world.js'
 
 const SIGNS = { material: 'circle-dot', clay: 'circle', lines: 'box', wire: 'shape-icosphere', mesh: 'shape-mesh', relief: 'sun', flat: 'palette', normals: 'axis-3d', uv: 'grid-3x3', depth: 'layers', silhouette: 'eye' }
@@ -22,7 +23,7 @@ export class Bar {
   }
 
   page() {
-    const { studio, on } = this
+    const { studio } = this
     const { stage, readOnly, mode } = studio
     const { menu } = studio.bridge
     const from = this.from()
@@ -35,15 +36,32 @@ export class Bar {
         ? studio.doc.fixed
           ? studio.doc.strip(studio)
           : nothing
-        : html`<div class="fd-tools" role="group" aria-label="What the hand does">
-              ${Object.entries(TOOLS).map(([id, { title, icon, keys }]) => html`<button type="button" class="fd-tool" aria-pressed=${studio.tool === id} aria-label=${title} data-tip=${title} data-keys=${keys} @click=${() => ((studio.tool = id), studio.gesture?.cancel(), studio.draw())}><fd-icon name=${icon} size="16"></fd-icon></button>`)}
-            </div>
-            <button type="button" class="fd-key add-key" data-size="small" aria-haspopup="dialog" aria-expanded=${on.opened()} data-tip="Add to the model" data-keys="Shift A" @click=${(event) => on.add(event.currentTarget)}><fd-icon name="plus" size="14"></fd-icon>Add</button>
-            <hr />
-            ${turned('snaps')}${turned('own', studio.own ? 'Along its own sides' : 'Along the scene')}`}
+        : html`${this.ways()}${studio.ways?.on && studio.ways.way !== 'mesh' ? nothing : this.tools(turned)}`}
       <span class="fd-spacer"></span>
       <button type="button" class="fd-tool wide" aria-haspopup="menu" aria-label=${`Drawn as ${MODES[mode].label}`} data-tip="How it is drawn" data-keys="Z" @click=${(event) => menu(event.currentTarget, modesMenu(studio, MODES))}><fd-icon name=${SIGNS[mode]} size="16"></fd-icon><fd-icon name="chevron-down" size="11"></fd-icon></button>
       <button type="button" class="fd-tool wide" aria-haspopup="menu" aria-label=${where} data-tip=${where} @click=${(event) => menu(event.currentTarget, viewsMenu(studio))}><fd-icon name=${stage.through ? 'video' : 'scan-eye'} size="16"></fd-icon><span ?data-long=${from.length > 8}>${from}</span><fd-icon name="chevron-down" size="11"></fd-icon></button>`
+  }
+
+  // ways is the switch between the ways to work: beside one another, or where the bar is narrow behind one key.
+  ways() {
+    const { studio } = this
+    const { ways } = studio
+    if (!ways) return nothing
+    const now = WAYS[ways.way]
+    const go = (way) => studio.attempt(() => ways.go(way)).then(() => studio.draw())
+    return html`<fd-segmented class="ways" label="How you work on it" .options=${Object.entries(WAYS).map(([value, { title, icon, keys }]) => ({ value, title, icon, keys }))} .value=${live(ways.way)} @change=${({ detail }) => go(detail.value)}></fd-segmented>
+      <button type="button" class="fd-tool wide ways-key" aria-haspopup="menu" aria-label=${`How you work on it: ${now.title}`} data-tip="How you work on it" @click=${(event) => studio.bridge.menu(event.currentTarget, waysMenu(studio))}><fd-icon name=${now.icon} size="16"></fd-icon><fd-icon name="chevron-down" size="11"></fd-icon></button>`
+  }
+
+  tools(turned) {
+    const { studio, on } = this
+    const whole = !studio.ways?.on
+    return html`<div class="fd-tools" role="group" aria-label="What the hand does">
+        ${Object.entries(TOOLS).map(([id, { title, icon, keys }]) => html`<button type="button" class="fd-tool" aria-pressed=${studio.tool === id} aria-label=${title} data-tip=${title} data-keys=${keys} @click=${() => ((studio.tool = id), studio.gesture?.cancel(), studio.draw())}><fd-icon name=${icon} size="16"></fd-icon></button>`)}
+      </div>
+      ${whole ? html`<button type="button" class="fd-key add-key" data-size="small" aria-haspopup="dialog" aria-expanded=${on.opened()} data-tip="Add to the model" data-keys="Shift A" @click=${(event) => on.add(event.currentTarget)}><fd-icon name="plus" size="14"></fd-icon>Add</button>` : nothing}
+      <hr />
+      ${turned('snaps')}${turned('own', studio.own ? 'Along its own sides' : 'Along the scene')}`
   }
 
   // from says how the view stands, where that has a name.

@@ -32,8 +32,11 @@ import { openAlone, tabOf } from './view/tab.js'
 import { Theirs } from './view/theirs.js'
 import { Thumbs } from './view/thumbs.js'
 import { Timeline } from './view/timeline.js'
+import { Tray } from './view/tray.js'
 import { openRun } from './view/versions.js'
 import { viewFile } from './view/viewed.js'
+import { WAY_COMMANDS } from './view/way-commands.js'
+import { Ways } from './view/ways.js'
 import { NO_WEBGL, Wall } from './view/wall.js'
 
 const $ = (id) => document.getElementById(id)
@@ -50,6 +53,7 @@ stage.scale = hello.theme?.scale || 1
 studio.stage = stage
 const theirs = new Theirs(studio) // what an AI does while the page is open
 studio.theirs = theirs
+studio.ways = new Ways(studio) // how it is worked on: as objects, or one body by its mesh, a brush or paint
 const sides = [...document.querySelectorAll('fd-pane-key')]
 
 const CHAT = 'modeller'
@@ -80,6 +84,7 @@ const middleOfView = () => {
 }
 
 const bar = new Bar(studio, $('bar'), { add: (anchor) => adding.open(anchor), opened: () => adding.opened })
+const tray = new Tray(studio, $('tray'))
 const outliner = new Outliner(studio, $('objects'), { menu: menuHere })
 const inspector = new Inspector(studio, $('right'), balls, {
   more: (anchor) => (studio.picked.length || studio.doc.fixed ? menuHere(anchor) : forge.menu(anchor, modelMenu(studio, [studio.library.model(studio.doc.folder)].filter(Boolean), { rename, ask, open: true }))),
@@ -90,6 +95,8 @@ const timeline = new Timeline(studio, $('time'))
 stage.ontime = timeline.tick
 // What is told about an AI's work stands over the timeline, however high that is.
 new ResizeObserver(() => $('middle').style.setProperty('--below', `${$('time').offsetHeight}px`)).observe($('time'))
+// The compass stands below the tools of a way to work, however many rows they take.
+new ResizeObserver(() => $('view').style.setProperty('--tray', `${$('tray').offsetHeight}px`)).observe($('tray'))
 takeMaterials(studio)
 if (stage.hands) stage.hands.onmenu = (point) => menuHere(point ?? middleOfView())
 
@@ -190,6 +197,9 @@ function draw(part) {
     if (studio.gesture) inspector.draw()
     return undefined
   }
+  studio.ways.look()
+  tray.draw()
+  app.dataset.way = studio.ways.way
   if (place === 'edit') {
     tabs()
     bar.draw()
@@ -257,11 +267,14 @@ const tell = soon(() => {
   const { doc, tab } = studio
   once('title', { title: doc ? (doc.title ?? wordsOf(doc.name)) : null, home: !!doc, ...(tab && { document: tab.name }) }, forge.panel.set)
   once('actions', { actions: actions() }, forge.panel.actions)
-  const can = doc ? COMMANDS.filter((one) => one.icon && one.when(studio)).slice(0, 40) : studio.loaded && !studio.readOnly ? [{ id: 'new-empty', title: 'New model: empty' }, ...STARTERS.map(({ id, title }) => ({ id: `new-${id}`, title: `New model: ${title.toLowerCase()}` })), { id: 'new-file', title: 'New model from a file' }] : []
+  const can = doc ? offers().slice(0, 40) : studio.loaded && !studio.readOnly ? [{ id: 'new-empty', title: 'New model: empty' }, ...STARTERS.map(({ id, title }) => ({ id: `new-${id}`, title: `New model: ${title.toLowerCase()}` })), { id: 'new-file', title: 'New model from a file' }] : []
   once('commands', { commands: can.map(({ id, title }) => ({ id, title })) }, forge.commands.set)
   tellChat()
   keepSoon()
 }, 200)
+
+// offers are the commands that the app lists while a model is open: in another way to work those of that.
+const offers = () => [...(studio.ways.on ? WAY_COMMANDS : []), ...COMMANDS.filter((one) => !studio.ways.on || one.view || one.time || one.goes)].filter((one) => one.icon && one.when(studio))
 
 function answers(running) {
   if (studio.running === running) return
@@ -281,7 +294,7 @@ const did = (id, item) => {
   if (id === 'new') return studio.attempt(() => fresh(item ?? 'empty'))
   if (id.startsWith('new-')) return studio.attempt(() => fresh(id.slice(4)))
   if (id === 'export') return studio.doc && exportMenu(studio)[Number(item ?? 0)]?.run()
-  const found = studio.doc && command(id)
+  const found = studio.doc && (command(id) ?? WAY_COMMANDS.find((one) => one.id === id))
   return found?.when(studio) && studio.attempt(() => found.run(studio))
 }
 forge.on('panel.action', ({ id, item }) => did(id, item))
@@ -378,7 +391,7 @@ document.addEventListener('drop', (event) => {
 
 // ---- what the page keeps: how it was left
 
-const KEPT = ['tool', 'mode', 'grid', 'snaps', 'own', 'pane', 'follows']
+const KEPT = ['tool', 'mode', 'grid', 'snaps', 'own', 'pane', 'follows', 'hold']
 studio.setUp = () => ({ ...kept, ...Object.fromEntries(KEPT.map((name) => [name, studio[name]])) })
 const keepSoon = soon(() => once('state', { state: studio.setUp() }, forge.state.set), 500)
 for (const side of ['left', 'right']) {

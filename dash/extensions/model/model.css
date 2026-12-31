@@ -90,6 +90,92 @@
   margin-left: 8px;
 }
 
+/* How it is worked on. The switch gives way to one key where the bar is narrow. */
+#bar > .ways {
+  flex: none;
+  margin-right: 6px;
+}
+#bar > .ways-key {
+  display: none;
+}
+@container bar (max-width: 560px) {
+  #bar > .ways {
+    display: none;
+  }
+  #bar > .ways-key {
+    display: inline-flex;
+  }
+}
+
+/* The tools of a way to work lie over the view: it does not move when they come. */
+#tray {
+  position: absolute;
+  z-index: 2;
+  top: 44px;
+  right: 0;
+  left: 0;
+  background: var(--fd-stage-bg);
+  box-shadow: 0 1px 0 var(--fd-rule);
+}
+#tray[hidden] {
+  display: none;
+}
+.strip-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 4px 10px 6px;
+}
+.strip-tools > .brushes {
+  flex-wrap: wrap;
+}
+.strip-tools > .amounts {
+  gap: 4px;
+}
+.strip-tools fd-number {
+  width: 116px;
+}
+.strip-says {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 4px 8px 6px 14px;
+  border-top: 1px solid var(--fd-rule);
+  color: var(--fd-ink-2);
+  font: 12px / 1.5 var(--fd-font-sans);
+}
+.strip-says > fd-icon {
+  flex: none;
+  color: var(--fd-lamp-amber);
+}
+.more-tools {
+  display: grid;
+  gap: 6px;
+  width: 300px;
+  padding: 12px;
+}
+.more-tools > h3 {
+  margin: 0;
+  color: var(--fd-ink-strong);
+  font: 600 13px / 1.4 var(--fd-font-sans);
+}
+.more-tools > p {
+  margin: -4px 0 4px;
+  color: var(--fd-ink-2);
+  font: 12px / 1.5 var(--fd-font-sans);
+}
+.more-tools > .lines-of {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.axes > .fd-tool {
+  font: 500 12px / 1 var(--fd-font-sans);
+}
+
 /* A model as a run left it has this in the tools' place. */
 #bar > .run {
   overflow: hidden;
@@ -364,6 +450,39 @@
   stroke-width: 1;
   opacity: 0.55;
 }
+.lines .ring {
+  --tone: var(--fd-ink-strong);
+  fill: none;
+  stroke: var(--tone);
+  stroke-width: 1.5;
+}
+.lines .ring.halo {
+  stroke: var(--fd-stage-bg);
+  stroke-width: 4;
+  opacity: 0.55;
+}
+.lines .ring.in {
+  stroke-width: 1;
+  opacity: 0.55;
+}
+.lines .ring.far {
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+  opacity: 0.8;
+}
+.lines :is(.ring, .ring-dot).less {
+  --tone: var(--fd-lamp-amber);
+}
+.lines :is(.ring, .ring-dot).even {
+  --tone: var(--fd-route);
+}
+.lines .ring-dot {
+  --tone: var(--fd-ink-strong);
+  fill: var(--tone);
+}
+#view[data-on="body"] {
+  cursor: crosshair;
+}
 .lines :is(.lasso, .lands) {
   fill: var(--fd-route);
   fill-opacity: 0.08;
@@ -415,7 +534,7 @@
 }
 .compass {
   position: absolute;
-  top: 6px;
+  top: calc(var(--tray, 0px) + 6px);
   right: 14px;
   width: 72px;
   height: 72px;

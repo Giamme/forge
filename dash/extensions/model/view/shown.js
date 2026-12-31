@@ -198,6 +198,16 @@ export function litOf(places, strong, colour) {
   return over(new Mesh(form, new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2, ...OVER })), {})
 }
 
+// veilOf darkens a body where its corners have something of a mask: `mask` is a number from 0 to 1 for each.
+export function veilOf(form) {
+  const look = new ShaderMaterial({
+    vertexShader: 'attribute float mask; varying float vMask; void main() { vMask = mask; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
+    fragmentShader: 'varying float vMask; void main() { if ( vMask < 0.004 ) discard; gl_FragColor = vec4( 0.012, 0.016, 0.03, vMask * 0.62 ); }',
+    side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, ...OVER,
+  }) // prettier-ignore
+  return over(new Mesh(form, look), {})
+}
+
 export function freed(mesh) {
   mesh.removeFromParent()
   mesh.geometry.dispose()
