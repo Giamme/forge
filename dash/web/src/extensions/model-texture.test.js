@@ -14,7 +14,7 @@ import { Coats, Hands } from '../../../extensions/model/paint/coats.js'
 import { flatOf } from '../../../extensions/model/paint/flat.js'
 import { readPaint } from '../../../extensions/model/paint/fields.js'
 import { parametersOf, sound, turned, withParameter } from '../../../extensions/model/paint/smart.js'
-import { readPicture } from '../../../extensions/model/paint/png.js'
+import { pngOf, readPicture } from '../../../extensions/model/paint/png.js'
 import * as stack from '../../../extensions/model/paint/stack.js'
 import { SmartShelf, layerFrom, maskFrom, materialFrom, stencilFrom, tipFrom } from '../../../extensions/model/paint/shelf.js'
 import { thinned } from '../../../extensions/model/paint/strokes.js'
@@ -432,6 +432,25 @@ describe('one thing of a texture alone', () => {
     // What has no texture has edges all the same, but no colour.
     expect((await coats.flat(scene, 'B', 'edges')).size).toBe(1024)
     await expect(coats.flat(scene, 'B')).rejects.toThrow('B has no texture of its own: nothing on it has layers')
+  })
+
+  it('is a finished picture where the body wears those, as it lies there, of what most of it is made of', async () => {
+    // Its left half is red and its right half blue; the one of bumps looks to the right all over.
+    const halves = await pngOf(Uint8Array.from({ length: 16 * 16 * 4 }, (_, i) => [(i >> 2) % 16 < 8 ? 255 : 0, 0, (i >> 2) % 16 < 8 ? 0 : 255, 255][i % 4]), 16)
+    const bumps = await pngOf(Uint8Array.from({ length: 16 * 16 * 4 }, (_, i) => [200, 128, 230, 255][i % 4]), 16)
+    const looks = { M: { map: 'a.png', normalMap: 'n.png' }, Twice: { map: 'a.png', repeat: [2, 1] }, Round: { map: 'a.png', turn: 180 } }
+    const body = (name, more) => ({ name, shape: 'plane', size: [1, 1], ...more })
+    const worn = sceneOf([body('A', { material: 'M' }), body('Two', { material: 'Twice' }), body('Turned', { material: 'Round' }), { name: 'Parts', join: 'union', children: [{ ...body('Big'), shape: 'box', size: [2, 2, 2], material: 'M' }, { name: 'Bit', shape: 'box', size: [0.1, 0.1, 0.1], position: [1, 0, 0], material: 'Twice' }] }], { materials: looks })
+    const { coats } = await coatsOf(worn, { bytesOf: async (path) => (path === 'a.png' ? halves : bumps) })
+    const across = ({ size, data }) => [0.2, 0.4, 0.6, 0.8].map((u) => (data[(Math.floor(size / 2) * size + Math.floor(u * size)) * 4] > 128 ? 'red' : 'blue'))
+    const own = await coats.flat(worn, 'A')
+    expect([across(own), own.pixels]).toEqual([['red', 'red', 'blue', 'blue'], 16])
+    expect(flatOf(own.made).lines.length).toBeGreaterThan(0)
+    const { data } = await coats.flat(worn, 'A', 'normal')
+    expect([...data.slice(0, 3)].map((n, k) => Math.abs(n - [200, 128, 230][k]) < 6)).toEqual([true, true, true])
+    expect(across(await coats.flat(worn, 'Two'))).toEqual(['red', 'blue', 'red', 'blue'])
+    expect(across(await coats.flat(worn, 'Turned'))).toEqual(['blue', 'blue', 'red', 'red'])
+    expect((await coats.flat(worn, 'Parts')).of).toBe('M')
   })
 
   it('is a small picture of a layer, or of its mask, also of one that is hidden', async () => {

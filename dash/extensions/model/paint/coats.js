@@ -487,7 +487,8 @@ export class Coats {
 
   // flat is one map of an object's texture as it lies on the square: { size, data, made }, data having four bytes for each
   // spot, row by row from below, and made being what the object is made of with it: its mesh has the places (flat.js). map
-  // is one of SINGLES (view/world.js).
+  // is one of SINGLES (view/world.js). Of what wears finished pictures, as after a bake, it is these: pixels is how wide the largest
+  // of them is, and of the material that has them, where the body has several.
   async flat(scene, name, map = 'colour') {
     await this.ready(scene, map)
     const { object, made, over } = bodiesOf(scene, this.builder).find((one) => one.object.name === name) ?? {}
@@ -501,8 +502,25 @@ export class Coats {
     const worn = this.of(object, made, over, scene)
     const plan = this.plan(object, made, over, scene)
     const { found } = this.last.get(name) ?? {}
-    if (!plan?.runs.some(({ own }) => own) || !found?.maps) throw new Error(this.wrongs.get(name) ?? `${name} has no texture of its own: ${plan ? 'its material makes one square, or takes pictures' : 'nothing on it has layers'}`)
-    return { ...singleOf(found.maps, map), made: worn }
+    if (plan?.runs.some(({ own }) => own) && found?.maps) return { ...singleOf(found.maps, map), made: worn }
+    if (this.wrongs.has(name)) throw new Error(this.wrongs.get(name))
+    const own = await this.finished(object, made, over, scene)
+    if (!own) throw new Error(`${name} has no texture of its own: ${plan ? 'its material makes one square that goes on into itself' : 'nothing on it has layers, and its material takes no pictures'}`)
+    const { maps, look, pixels, of } = own
+    return { ...asLaid(singleOf(maps, map), look), pixels, of, made }
+  }
+
+  // finished are the pictures of what a body is made of, as one set: { maps, look, pixels, of }, or null where it wears none. Of
+  // several materials it is that of the most of the body.
+  async finished(object, made, over, scene) {
+    const { mesh } = made
+    const all = looksOf(scene, object, made, over).map(({ name, look }, r) => ({ name, look, r, coat: coatOf(look, filled(MATERIAL, look), []) }))
+    const [run] = all.filter(({ coat }) => coat.under.maps).sort((a, b) => areaOf(mesh, mesh.runs[b.r]) - areaOf(mesh, mesh.runs[a.r]))
+    if (!run) return null
+    if (!mesh.uvs?.some((n) => n)) throw new Error(`${object.name} wears a picture but has no places for it: the change unwrap gives it some`)
+    const maps = await this.squareOf({ ...run, told: JSON.stringify(run.coat) }, made, run.r)
+    const pixels = Math.max(...Object.values(await this.pictures([run])).map(({ width, whole = width }) => whole))
+    return { maps, look: filled(MATERIAL, run.look), pixels, of: all.length > 1 ? run.name : null }
   }
 
   // ---- once and for all
@@ -764,6 +782,20 @@ function singleOf(maps, map) {
   const flat = key === 'normal' ? [0.5, 0.5, 1] : plain[key]
   for (let i = 0; i < data.length; i += 4) for (let k = 0; k < 3; k++) data[i + k] = from ? from[i + channel] : flat[channel ?? k] * 255
   return { size, data }
+}
+
+// asLaid is a picture that lies on a body more than once, moved or turned, as it is there on the square.
+function asLaid({ size, data }, { repeat, offset, turn }) {
+  if (!turn && repeat.every((n) => n === 1) && !offset.some((n) => n)) return { size, data }
+  const out = new Uint8Array(size * size * 4)
+  const [cos, sin] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)]
+  const spot = (n) => Math.min(size - 1, Math.floor((n - Math.floor(n)) * size))
+  for (let i = 0; i < size * size; i++) {
+    const [x, y] = [(((i % size) + 0.5) / size) * repeat[0], ((Math.floor(i / size) + 0.5) / size) * repeat[1]]
+    const from = (spot(y * cos - x * sin + offset[1]) * size + spot(x * cos + y * sin + offset[0])) * 4
+    out.set(data.subarray(from, from + 4), i * 4)
+  }
+  return { size, data: out }
 }
 
 // shrunk is a picture made smaller, with its first row on top. Clear spots do not count for the colour.

@@ -179,7 +179,7 @@ export const sightTools = ({ desk, seen, taken, blind, known, clipIn, FRAMES }) 
       for (const map of maps) {
         try {
           const one = await bench.coats.flat(scene, name, map)
-          list.push({ ...one, name, caption: `${name}: ${map}, ${one.size} pixels` })
+          list.push({ ...one, name, caption: `${name}: ${map}${one.of ? ` of ${one.of}` : ''}, ${one.pixels ?? one.size} pixels` })
         } catch (error) {
           if (names || !/no (texture|body)/.test(error.message)) wrong.push(error.message)
           break
@@ -188,10 +188,10 @@ export const sightTools = ({ desk, seen, taken, blind, known, clipIn, FRAMES }) 
       }
       if (list.length === 9) break
     }
-    if (!list.length) throw new Error(wrong[0] ?? 'Nothing in this model has a texture of its own: paint puts one on an object, and a material with layers has one.')
+    if (!list.length) throw new Error(wrong[0] ?? 'Nothing in this model has a texture of its own: paint puts one on an object, a material with layers has one, and bake writes one as pictures.')
     const { canvas, tiles } = squares(list)
     if (own.length * maps.length > 9 && list.length === 9) lines.push('That are the first nine: say objects for others.')
-    lines.push(...wrong, 'Each texture as it lies on the square, with the borders of its pieces:', ...tiles.map((one) => `- ${one.caption}: ${spanOf(one)}, ${flatOf(one.square.made).pieces.reduce((most, n) => Math.max(most, n), 0) + 1} pieces`))
+    lines.push(...wrong, 'Each texture as it lies on the square, with the borders of its pieces:', ...tiles.map((one) => `- ${one.caption}: ${spanOf(one)}, ${count(flatOf(one.square.made).pieces.reduce((most, n) => Math.max(most, n), 0) + 1, 'piece')}`))
     return seen(lines, canvas)
   }
 

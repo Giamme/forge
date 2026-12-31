@@ -42,12 +42,12 @@ export async function pngOf(data, size) {
 }
 
 // readPicture reads a picture: { width, height, data }, four bytes a pixel, row by row from above. A very large one comes
-// smaller: no more than `most` across.
+// smaller: no more than `most` across. whole is how wide it is by itself.
 export async function readPicture({ bytes, mime }, most = 2048) {
   const own = isPng(bytes) ? await plainPng(bytes) : null
   const { width, height, data } = own ?? (await byBrowser(bytes, mime))
   const by = Math.ceil(Math.max(width, height) / most)
-  if (by <= 1) return { width, height, data }
+  if (by <= 1) return { width, height, data, whole: width }
   const [w, h] = [Math.floor(width / by), Math.floor(height / by)]
   const out = new Uint8Array(w * h * 4)
   for (let y = 0; y < h; y++) {
@@ -57,7 +57,7 @@ export async function readPicture({ bytes, mime }, most = 2048) {
       for (let k = 0; k < 4; k++) out[(y * w + x) * 4 + k] = sum[k] / (by * by)
     }
   }
-  return { width: w, height: h, data: out }
+  return { width: w, height: h, data: out, whole: width }
 }
 
 // byBrowser has the browser read a picture: four bytes a pixel. how is what createImageBitmap takes besides.
