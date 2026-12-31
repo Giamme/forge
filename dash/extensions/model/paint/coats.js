@@ -24,10 +24,24 @@ const HANDS = 3 // threads that paint at the same time
 const SMALLS = 400 // small pictures of layers that are kept
 const FULL = 24 // bodies with a texture of their own, from which on each has a smaller one
 
+// Hand is one thread. A small texture, which shows until the whole one is there, goes before whole ones that have not begun:
+// else a body looks as it did before for as long as those of others take. All else stays in the order in which it was asked for.
+const isWhole = ({ order: { coats, square, peek, pad, size } }) => Boolean(coats || square) && !peek && !pad && size > QUICK
+const isSmall = ({ order: { coats, peek, pad, size } }) => Boolean(coats) && !peek && !pad && size <= QUICK
+class Hand extends Bench {
+  ask(name, order, late) {
+    const work = super.ask(name, order, late)
+    const all = [...this.orders]
+    const next = all.findIndex(([, one], i) => i > 0 && isWhole(one.order))
+    if (next > 0 && isSmall(order)) this.orders = new Map(all.toSpliced(-1).toSpliced(next, 0, all.at(-1)))
+    return work
+  }
+}
+
 // Hands has textures made beside the page, several at once. start gives a worker that runs worker.js.
 export class Hands {
   constructor(start) {
-    this.benches = Array.from({ length: Math.min(HANDS, Math.max(1, (globalThis.navigator?.hardwareConcurrency ?? 4) - 2)) }, () => new Bench(start))
+    this.benches = Array.from({ length: Math.min(HANDS, Math.max(1, (globalThis.navigator?.hardwareConcurrency ?? 4) - 2)) }, () => new Hand(start))
   }
 
   // make has an order done. Of several of one name only the last counts. Those on one body go to the same thread, which has

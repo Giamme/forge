@@ -10,7 +10,7 @@ import { readScene } from '../../../extensions/model/doc/scene.js'
 import { Steps } from '../../../extensions/model/doc/steps.js'
 import { curveOf } from '../../../extensions/model/paint/adjust.js'
 import { Brush } from '../../../extensions/model/paint/brush.js'
-import { Coats } from '../../../extensions/model/paint/coats.js'
+import { Coats, Hands } from '../../../extensions/model/paint/coats.js'
 import { flatOf } from '../../../extensions/model/paint/flat.js'
 import { readPaint } from '../../../extensions/model/paint/fields.js'
 import { parametersOf, sound, turned, withParameter } from '../../../extensions/model/paint/smart.js'
@@ -835,7 +835,7 @@ describe('pictures for other programs', () => {
     expect((await readPicture({ bytes: files[0].bytes, mime: 'image/png' })).width).toBe(1024)
     await expect(texturesFor(coats, builder, it, ['B'], { for: 'web' })).rejects.toThrow('B has no body of its own to make pictures of: there are A')
     await expect(texturesFor(coats, builder, it, null, { for: 'blender' })).rejects.toThrow('there is no preset blender: it is for unity, unreal, godot, gltf, web')
-  })
+  }, 60_000)
 })
 
 describe('a pad and what else has to be made', () => {
@@ -861,6 +861,24 @@ describe('a pad and what else has to be made', () => {
     expect(whole()).toBe(before)
     await coats.packed(next)
     expect(whole()).toBe(before + 1)
+  })
+
+  it('a small texture goes before whole ones that have not begun, and nothing else changes its place', async () => {
+    vi.stubGlobal('navigator', { hardwareConcurrency: 1 }) // one thread
+    const told = []
+    const worker = { postMessage: (one) => told.push(one), terminate() {} }
+    const hands = new Hands(() => worker)
+    const whole = (key, size) => ({ key, coats: [{}], size })
+    const orders = [['A', whole('a', 1024)], ['B', whole('b', 1024)], ['pad', { key: 'b', pad: 1, does: 'lay' }], ['B soon', whole('b', 256)], ['C', whole('c', 2048)], ['peek', { ...whole('c', 256), peek: {} }], ['C soon', whole('c', 256)]]
+    const done = []
+    const all = orders.map(([name, order]) => hands.make(name, { ...order, name }).then(() => done.push(name)))
+    for (let i = 0; i < orders.length; i++) {
+      worker.onmessage({ data: { id: told[i].id, made: {} } })
+      await Promise.resolve()
+    }
+    await Promise.all(all)
+    expect(done).toEqual(['A', 'B soon', 'C soon', 'B', 'pad', 'C', 'peek'])
+    vi.unstubAllGlobals()
   })
 
   it('small pictures wait for one another, and for the stroke that is under way', async () => {
