@@ -442,9 +442,9 @@ export class Live {
       delete state.settle
       state.changed = null
       this.follow({ points: this.round(stroke.list), faces: changed.length ? [...new Set(changed)] : null })
-      const { sides, first, faces, cut } = state
+      const { sides, first, faces, loose } = state
       state.settle()
-      if (cut) this.renumber(sides, first, faces)
+      if (loose) this.renumber(sides, first, faces)
     }
     return finish(stroke)
   }
