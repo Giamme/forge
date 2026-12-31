@@ -190,7 +190,7 @@ def cmd_prepare(args) -> int:
     except (OSError, ValueError) as exc:
         return fail(f'cannot read the agent spec {args.spec}: {exc}', 2)
     try:
-        record = ss.prepare(spec_data, args.harness, args.role, args.run_dir, args.repo, args.prompt)
+        record = ss.prepare(spec_data, args.harness, args.role, args.run_dir, args.repo, args.prompt, also=args.also or ())
     except ss.Refused as exc:
         what = f'agent {spec_data["agent"]["name"]}' if spec_data.get('agent') else "the task's skills"
         return fail(f'{what} on {args.harness}: {exc}', 3)
@@ -240,6 +240,7 @@ def main(argv=None) -> int:
     p.add_argument('--role', required=True)
     p.add_argument('--run-dir', required=True)
     p.add_argument('--repo')
+    p.add_argument('--also', action='append', metavar='DIR', help='another repository that the agent reads')
     p.add_argument('--prompt')
     p.set_defaults(func=cmd_prepare)
     p = sub.add_parser('show')

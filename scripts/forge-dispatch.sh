@@ -21,6 +21,8 @@
 #   forge-dispatch.sh side <spec> ... --continue-session <id>   continue that session (claude, openclaude,
 #                                  codex): the prompt goes as it is, with no preamble (forge run chat)
 #   any role: [--no-ripwire] [--ripwire-query-file <requirements>]
+#   qa, planner, side: [--also <dir>]...   another repository to read, beside --repo: a plan or a question about several.
+#                                  A harness that keeps an agent to its own folder is told of it; the others read there anyway
 #   any role: [--timeout <seconds>]   0 disables the watchdog
 #   any role: [--stream]           claude, openclaude: the log gets the answer's text as it is written
 #                                  (--include-partial-messages), so a caller can show it coming. Other
@@ -336,13 +338,14 @@ OUTPUT=full
 REPO="$PWD"; RUN_DIR=""; PROMPT_FILE=""; YOLO=0; DRY=0; REVIEW_BASE=""; PROMPT_VIA_STDIN=0; NATIVE_REVIEW=0; CONTINUE_ID=""; CONTINUE_GIVEN=0; AGY_TIMEOUT="30m"; TIMEOUT_FLAG=""; SERVICE_TIER=""
 LIVE=0; LIVE_PLAN=""; LIVE_TASK=""; LIVE_ATTEMPT=""; STREAM=0
 AGENT_SPEC=""; AGENT_ARGS=(); AGENT_ENV=(); AGENT_READS=0
-IMAGES=()
+IMAGES=(); ALSO=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-ripwire) export FORGE_RIPWIRE=off; shift ;;
     --ripwire-query-file) RIPWIRE_QUERY="${2:?}"; shift 2 ;;
     --output) OUTPUT="${2:?}"; shift 2 ;;
     --repo)         REPO="${2:?--repo needs a value}"; shift 2 ;;
+    --also)         [ $# -ge 2 ] && [ -d "$2" ] || die "--also needs a directory"; ALSO+=("$(cd "$2" && pwd)"); shift 2 ;;
     --run-dir)      RUN_DIR="${2:?--run-dir needs a value}"; shift 2 ;;
     --prompt-file)  PROMPT_FILE="${2:?--prompt-file needs a value}"; shift 2 ;;
     --review-base)  REVIEW_BASE="${2:?--review-base needs a value}"; shift 2 ;;
@@ -364,6 +367,7 @@ while [ $# -gt 0 ]; do
 done
 
 case "$OUTPUT" in summary|full) ;; *) die "--output must be summary or full" ;; esac
+[ "${#ALSO[@]}" = 0 ] || read_only_role || die "--also is for a role that only reads (qa, planner or side): an implementer works in one repository"
 # Where the limit comes from is part of the record, so --timeout and FORGE_TIMEOUT are kept
 # apart from the registry and built-in values instead of being folded into one variable.
 case "$TIMEOUT_FLAG" in *[!0-9]*) die "--timeout must be a nonnegative integer" ;; esac
@@ -717,8 +721,9 @@ fi
 if [ -n "$AGENT_SPEC" ]; then
   [ "$NATIVE_REVIEW" != 1 ] || die "an agent or a task's skills need a prompt, and --native-review sends none" 3
   [ -r "$AGENT_SPEC" ] || die "cannot read --agent-spec '$AGENT_SPEC'"
+  _also=(); for _agent_item in ${ALSO[@]+"${ALSO[@]}"}; do _also+=(--also "$_agent_item"); done
   python3 "$SKILL_DIR/scripts/forge-skillset.py" prepare --spec "$AGENT_SPEC" --harness "$HARNESS" --role "$ROLE" \
-    --run-dir "$RUN_DIR" --repo "$REPO" --prompt "$PROMPT_FILE" || exit 3
+    --run-dir "$RUN_DIR" --repo "$REPO" --prompt "$PROMPT_FILE" ${_also[@]+"${_also[@]}"} || exit 3
   while IFS= read -r -d '' _agent_item; do AGENT_ARGS+=("$_agent_item"); done < "$RUN_DIR/$ROLE.skillset/argv"
   while IFS= read -r -d '' _agent_item; do AGENT_ENV+=("$_agent_item"); done < "$RUN_DIR/$ROLE.skillset/env"
   # An agent held to reading (forge_skillset.py, `"commands": "read"`): claude, openclaude and grok take
@@ -769,8 +774,9 @@ codex_images() {
 }
 
 # Sets CMD (and PROMPT_VIA_STDIN) for the dispatch, or for the fresh one when CONTINUE_ID is empty.
-D_REPO="$REPO"; D_RUN_DIR="$RUN_DIR"; D_LAST="$LAST"; D_PROMPT_FILE="$PROMPT_FILE"; D_GUARD="$GUARD"
+D_REPO="$REPO"; D_RUN_DIR="$RUN_DIR"; D_LAST="$LAST"; D_PROMPT_FILE="$PROMPT_FILE"; D_GUARD="$GUARD"; D_ALSO=(${ALSO[@]+"${ALSO[@]}"})
 if forge_is_windows; then
+  for _at in ${!D_ALSO[@]}; do D_ALSO[$_at]="$(forge_host_path "${D_ALSO[$_at]}")"; done
   D_REPO="$(forge_host_path "$REPO")"
   D_RUN_DIR="$(forge_host_path "$RUN_DIR")"
   D_LAST="$(forge_host_path "$LAST")"
@@ -829,7 +835,7 @@ build_cmd() {
       # The run dir sits outside the repo (so it stays out of the diff), which also
       # puts it outside the harness's default reach — without this the agent
       # refuses to open the very artifacts forge just wrote for it.
-      CMD=("$HARNESS" -p --model "$MODEL" --add-dir "$D_RUN_DIR")
+      CMD=("$HARNESS" -p --model "$MODEL" --add-dir "$D_RUN_DIR" ${D_ALSO[@]+"${D_ALSO[@]}"})
       # Variadic too, so a flag always follows it.
       [ "$LEAN" != 1 ] || CMD+=(--tools "$LEAN_TOOLS")
       # An agent's skills folder and settings (#238), before the variadic flags below.
@@ -914,6 +920,7 @@ build_cmd() {
       # rather than cwd-scoped, so without it the agent searches the wrong tree and
       # the run dies on "Find command timed out: context deadline exceeded".
       CMD+=(--add-dir "$D_REPO" --add-dir "$D_RUN_DIR")
+      for _at in ${D_ALSO[@]+"${D_ALSO[@]}"}; do CMD+=(--add-dir "$_at"); done
       if [ "$YOLO" = 1 ]; then CMD+=(--dangerously-skip-permissions)
       elif read_only_role; then CMD+=(--mode plan)
       else CMD+=(--mode accept-edits); fi

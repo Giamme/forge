@@ -668,11 +668,12 @@ def server_lines(servers: list, harness: str, programs: dict, reads: bool) -> li
     return lines + ['</forge-tools>']
 
 
-def opencode_reads(run_dir: str) -> dict:
+def opencode_reads(run_dir: str, also=()) -> dict:
     """opencode's permissions for an agent that only reads. It runs with --auto, which grants what a rule asks
     for, never what one denies; the last rule that fits counts."""
     return {'bash': 'deny', 'edit': 'deny', 'webfetch': 'deny', 'websearch': 'deny',
-            'external_directory': {'*': 'deny', f'{forge_posix.host_path(run_dir).rstrip("/")}/**': 'allow'}}
+            'external_directory': {'*': 'deny', **{f'{forge_posix.host_path(str(place)).rstrip("/")}/**': 'allow'
+                                                   for place in (run_dir, *also)}}}
 
 
 def codex_says(profile: str, folder: str, script: str, env) -> str | None:
@@ -754,7 +755,7 @@ def native_view(harness: str, repo: str | None, env=None) -> list:
 
 
 def prepare(spec_data: dict, harness: str, role: str, run_dir: str, repo: str | None, prompt_file: str | None,
-            env=None) -> dict:
+            env=None, also=()) -> dict:
     """Build the attempt's skill set for `harness`. Returns the record (also written to
     <run_dir>/<role>.skills), with `args` for the command line and `env` for the harness's
     environment; the agent's instructions and inlined skills go at the top of prompt_file, unless
@@ -895,7 +896,7 @@ def prepare(spec_data: dict, harness: str, role: str, run_dir: str, repo: str | 
             # For every agent, and for `plan`, which answers: what the user's config says of an agent wins otherwise.
             for part in (config, config.setdefault('agent', {}).setdefault('plan', {})):
                 told = part.get('permission') if isinstance(part.get('permission'), dict) else {}
-                part['permission'] = {**told, **opencode_reads(run_dir)}
+                part['permission'] = {**told, **opencode_reads(run_dir, also)}
         if config:
             env_out['OPENCODE_CONFIG_CONTENT'] = json.dumps(config, sort_keys=False)
     elif harness == 'codex':
@@ -909,6 +910,8 @@ def prepare(spec_data: dict, harness: str, role: str, run_dir: str, repo: str | 
             hidden = names_off + (['bundled skills'] if mode == 'isolated' else [])
         if reads:
             own = [] if mode == 'isolated' else [path for hit in native if hit not in to_hide for path in hit[0]['paths']]
+            # `also`: the other repositories that it is asked about, each with its git folder.
+            own += [place for folder in also for place in (folder, forge_locations.repository(folder)[0]) if place]
             profile = [] if WINDOWS else codex_profile(repo or run_dir, [s['path'] for s in skills] + own, str(stage), env)
             args += profile
             if not profile:

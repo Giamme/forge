@@ -22,6 +22,7 @@ Two checkouts of one repository are refused, for the run's branches would be the
 
 CLI, for the shell scripts (exit 2 with the reason on stderr where the answer is no):
   forge_repos.py set <plan> <folder>...    makes these the plan's repositories
+  forge_repos.py names <folder>...         name<TAB>path for each repository that these folders are in, as `set` would have them
   forge_repos.py check <plan>              every task names one of them; writes tasks/<id>/repo.name where it is missing
   forge_repos.py links <plan> <name>       folder<TAB>name for each repository of the run that stands beside this one on the disk
   forge_repos.py join <plan> [<folder>]    writes the plan's verification.* from those of its repositories; prints the status. With a
@@ -32,6 +33,7 @@ CLI, for the shell scripts (exit 2 with the reason on stderr where the answer is
 from __future__ import annotations
 
 import os
+import posixpath
 import re
 import shutil
 import subprocess
@@ -50,6 +52,7 @@ FOLDER = 'repos'
 TASK_FILE = 'repo.name'
 NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,47}')
 MOST = 12       # repositories in one run: a bound for what is read from a file, far over what a person would plan together
+OWN = ('repo.identity', 'setup_cmd', 'no_memory')      # what a person chose, or forge found, for one repository of the run
 TREE = '_repo-'      # the folder of a further repository's worktrees in the run's own; no task id begins with an underscore
 
 # What a repository's checks said, from what stands in the way most to what does least. A repository without a word is not
@@ -122,6 +125,24 @@ def of_task(plan, task) -> Repo:
     return next((repo for repo in repos if repo.name == said), repos[0])
 
 
+def spelled(name, path) -> str:
+    """A path of a repository as a name in the whole run: of the api, src/a.ts is api/src/a.ts and `.` is api."""
+    if not name:
+        return path
+    path = path[2:] if path.startswith('./') else path
+    path = path.rstrip('/')
+    return name if path in ('', '.') else f'{name}/{path}'
+
+
+def files(plan, task, listed) -> str:
+    """The files of a task (a comma list) as names in the whole run, so that two tasks never share one across repositories: what
+    repos_files says in the shell. An ordinary plan's are as the task has them."""
+    name = task_name(plan, task)
+    if not name or listed == '-':
+        return listed
+    return ','.join(spelled(name, one) for one in listed.replace(',', ' ').split())
+
+
 def named(plan, name) -> Repo | None:
     return next((repo for repo in all_of(plan) if repo.name == (name or '')), None)
 
@@ -130,6 +151,66 @@ def of_path(plan, path) -> Repo | None:
     """The one that has this path, however it is written."""
     real = os.path.normcase(os.path.realpath(path))
     return next((repo for repo in all_of(plan) if repo.path and os.path.normcase(os.path.realpath(repo.path)) == real), None)
+
+
+# --- a path that an agent names ----------------------------------------------------------------------------------------------------
+
+OTHERS = 'others.tsv'       # tasks/<id>/: name<TAB>commit, what the task's last review found in each of the run's other repositories
+
+
+def run_of(plan) -> tuple[Path, str | None]:
+    """(the plan that has the run's repositories, the one that `plan` works in). The plan itself and None, but for the subtasks of a
+    split task: theirs is an ordinary plan (<plan>/tasks/<id>/sub), and the run is the plan above it. As repos_where in the shell."""
+    plan = at = Path(plan)
+    while not several(at) and at.name == 'sub' and at.parent.parent.name == 'tasks':
+        task, at = at.parent.name, at.parent.parent.parent
+        if several(at):
+            return at, task_name(at, task)
+    return plan, None
+
+
+def own(plan, task) -> str:
+    """The name that the repository of a task has in the run; '' in a run of one."""
+    run, name = run_of(plan)
+    return name if name is not None else task_name(run, task)
+
+
+def locate(plan, task, path) -> tuple[str, str]:
+    """(the repository that a path is in, the path there), for a path that an agent at work on this task names; ('', path) in a run of
+    one. A file of its own it names from the top of that one. One of another it names with that one's name in front, as it was told
+    to (capsule_repos in forge-parallel.sh), or the way it got there: ../api/src/a.ts, or the whole path."""
+    path = str(path)
+    run, mine = run_of(plan)
+    if not several(run):
+        return '', path
+    mine = task_name(run, task) if mine is None else mine
+    repos = all_of(run)
+    plain = posixpath.normpath(path.replace('\\', '/'))
+    if posixpath.isabs(plain) or re.match('[A-Za-z]:/', plain):
+        for repo in repos:
+            for root in (os.path.join(_line(repo.home / 'wt_root'), '_integration'), repo.path):
+                root = root.replace('\\', '/').rstrip('/')
+                if os.path.normcase(plain).startswith(os.path.normcase(root + '/')):
+                    return repo.name, plain[len(root) + 1:]
+        return mine, path
+    names, up = {repo.name: repo.name for repo in repos}, plain.startswith('../')
+    if up:
+        names.update(beside(run, mine))
+    first, _, rest = (plain[3:] if up else plain).partition('/')
+    if first not in names:
+        return mine, path
+    if not up:      # a folder of that name in its own repository is what it means
+        home = of_task(plan, task).home
+        here = os.path.join(_line(home / 'wt_root'), str(task))
+        if os.path.exists(os.path.join(here if os.path.isdir(here) else _line(home / 'repo'), first)):
+            return mine, path
+    return names[first], rest or '.'
+
+
+def told(plan, task, path) -> str:
+    """The path as this task's agents are to name it: its own repository's from the top, another one's with the name in front."""
+    name, inside = locate(plan, task, path)
+    return spelled(name, inside) if name and name != own(plan, task) else inside
 
 
 def tree(root, name, first=False) -> str:
@@ -426,12 +507,15 @@ def _text(path) -> str:
 
 
 def main(argv) -> int:
-    if len(argv) < 2 or argv[0] not in ('set', 'check', 'links', 'join', 'whole'):
+    if len(argv) < 2 or argv[0] not in ('set', 'names', 'check', 'links', 'join', 'whole'):
         sys.exit(__doc__)
     try:
         if argv[0] == 'set':
             for note in store(argv[1], argv[2:]):
                 print(note, file=sys.stderr)
+        elif argv[0] == 'names':
+            for name, path in choose(argv[1:])[0]:
+                print(f'{name}\t{path}')
         elif argv[0] == 'check':
             check(argv[1])
         elif argv[0] == 'links':

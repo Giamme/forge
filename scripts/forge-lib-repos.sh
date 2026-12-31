@@ -65,6 +65,12 @@ repos_task_count() { # repos_task_count <plan> <name>: how many of its tasks cha
   for id in $(all_ids "$1/tasks.tsv"); do [ "$(repos_of_task "$1" "$id")" != "$2" ] || n=$((n + 1)); done
   printf '%s\n' "$n"
 }
+repos_worked() { # repos_worked <plan>: how many of its repositories the tasks change
+  local name n=0
+  repos_several "$1" || { echo 1; return 0; }
+  for name in $(repos_each "$1"); do [ "$(repos_task_count "$1" "$name")" = 0 ] || n=$((n + 1)); done
+  printf '%s\n' "$n"
+}
 repos_tasks_words() { # repos_tasks_words <plan> <name>
   local n; n="$(repos_task_count "$1" "$2")"
   case "$n" in 0) echo "no task: read only" ;; 1) echo "1 task" ;; *) echo "$n tasks" ;; esac
@@ -99,6 +105,21 @@ repos_share_choices() { # repos_share_choices <plan>
     for file in $REPOS_SHARED_FILES; do
       if [ -e "$1/$file" ]; then cp -p "$1/$file" "$home/$file"; else rm -f "$home/$file"; fi
     done
+  done
+}
+
+# What the person chose for each further repository, into a plan that is made after this one: a stage that follows, a combined plan.
+repos_choices_copy() { # repos_choices_copy <plan> <new plan>
+  local name from to file
+  repos_several "$1" || return 0
+  for name in $(repos_each "$1"); do
+    from="$(repos_home "$1" "$name")"
+    [ "$from" != "$1" ] || continue
+    to="$2/repos/$name"; mkdir -p "$to" || die "could not write $to" 3
+    for file in setup_cmd verify_cmd no_memory; do
+      [ ! -f "$from/$file" ] || cp -p "$from/$file" "$to/$file" || die "could not write $to/$file" 3
+    done
+    [ ! -d "$from/verify.d" ] || cp -Rp "$from/verify.d" "$to/verify.d" || die "could not write $to/verify.d" 3
   done
 }
 
@@ -139,11 +160,24 @@ repos_decide_env() { # repos_decide_env <plan> <repo>
   forge_decide_env "$at" "$1"
 }
 
+# A split task's subtasks are a plan of their own (<plan>/tasks/<id>/sub), in the one repository of that task: what is to be known of
+# the others is in the plan above it. Sets REPOS_PLAN and REPOS_NAME, which are what was given for every other plan.
+repos_where() { # repos_where <plan> <name>
+  local plan="$1" task
+  REPOS_PLAN="$1" REPOS_NAME="$2"
+  while ! repos_several "$plan"; do
+    case "$plan" in */tasks/*/sub) ;; *) return 0 ;; esac
+    task="${plan%/sub}"; task="${task##*/}"; plan="${plan%/tasks/*/sub}"
+    if repos_several "$plan"; then REPOS_PLAN="$plan"; REPOS_NAME="$(repos_of_task "$plan" "$task")"; fi
+  done
+}
+
 # The other repositories of the run, beside a worktree or a copy of one of them. In worktrees `../api` would lead nowhere, though the
 # two folders stand side by side on the disk: a link of that name leads to what this run has of the api, its integration checkout
 # (or the folder that <where> names for it). Nothing where they stand in different places, and nothing over a file that is there.
 repos_links() { # repos_links <plan> <name> <folder> [<name>=<folder>]...
-  local plan="$1" own="$2" into="$3" folder name to one
+  local plan own into="$3" folder name to one
+  repos_where "$1" "$2"; plan="$REPOS_PLAN" own="$REPOS_NAME"
   repos_several "$plan" || return 0
   shift 3
   mkdir -p "$into"
@@ -164,7 +198,6 @@ REPOS_LINKS
 # In each of the run's folders of worktrees. An integrate has them lead to what it tries, and back.
 repos_links_all() { # repos_links_all <plan> [<name>=<folder>]...
   local plan="$1" name root; shift
-  repos_several "$plan" || return 0
   for name in $(repos_each "$plan"); do
     root="$(cat "$(repos_home "$plan" "$name")/wt_root" 2>/dev/null)"
     [ ! -d "$root" ] || repos_links "$plan" "$name" "$root" "$@"
@@ -174,10 +207,16 @@ repos_links_all() { # repos_links_all <plan> [<name>=<folder>]...
 # The same beside a review's copy of the repository, whose tests and whose reviewer look for `../api` as well. The copy's folder is
 # the task's own, so what was put there is noted in .siblings, and forge_drop_snapshot takes it away with the copy.
 repos_links_beside() { # repos_links_beside <plan> <name> <the copy> [<name>=<folder>]...
-  local plan="$1" own="$2" into="${3%/*}" folder name
+  local plan own into="${3%/*}" folder name
+  repos_where "$1" "$2"; plan="$REPOS_PLAN" own="$REPOS_NAME"
   repos_several "$plan" || return 0
   shift 3
   _forge_drop_siblings "$into"
+  # What the reviewer finds in the others: forge_outside.py asks it which of them has changed since.
+  for name in $(repos_each "$plan"); do
+    [ "$name" != "$own" ] && folder="$(git -C "$(repos_int_wt "$(repos_home "$plan" "$name")")" rev-parse --verify --quiet HEAD 2>/dev/null)" || continue
+    printf '%s\t%s\n' "$name" "$folder"
+  done > "$into/others.tsv"
   while IFS=$'\t' read -r folder name; do
     [ -n "$folder" ] && [ ! -e "$into/$folder" ] && [ ! -L "$into/$folder" ] && printf '%s\n' "$folder" >> "$into/.siblings"
   done <<REPOS_LINKS
@@ -200,6 +239,21 @@ repos_review_deps() { # repos_review_deps <parts file> <the copy> <note file>: w
     { echo "In \`$name/\`:"; sed 's/^/  /' "$3.one"; } >> "$3"
   done < "$1"
   rm -f "$3.one"
+}
+
+# What the pages of each look like: the text into <out>/screens.txt, the pictures into the caller's qa_images.
+repos_review_screens() { # repos_review_screens <plan> <parts file> <out>
+  local name base tip at every=()
+  while IFS=$'\t' read -r name base tip at; do
+    [ "$base" != "$tip" ] && forge_screens_here "$1" "$at" "$name" || continue
+    python3 "$SKILL_DIR/scripts/forge-screenshots.py" final "$1" "$base" "$tip" "$3" "$name" < /dev/null > "$3/screens.one" || continue
+    [ -s "$3/screens.one" ] || continue
+    { echo "In \`$name/\`:"; cat "$3/screens.one"; echo; } >> "$3/screens.txt"
+    forge_review_images "$3/repos/$name/screens"
+    every+=(${qa_images[@]+"${qa_images[@]}"})
+  done < "$2"
+  rm -f "$3/screens.one"
+  qa_images=(${every[@]+"${every[@]}"})
 }
 
 repos_fingerprints() { # repos_fingerprints <parts file>: of each checkout

@@ -729,9 +729,9 @@ if signs.get("pending"):
 
 # There are pages to look at: the plan's repository has a screenshot hook (#267, #272), the checkout has pages, or a
 # task's brief asks for them. Without any of these forge-screenshots.py has nothing to do.
-forge_screens_here() { # forge_screens_here <plan> [<checkout>]
-  local repo name
-  for name in $(repos_each "$1"); do
+forge_screens_here() { # forge_screens_here <plan> [<checkout> [<repository>]]: in a run of several, in any of them where none is named
+  local repo="" name
+  for name in ${3:-$(repos_each "$1")}; do
     repo="$(head -1 "$(repos_home "$1" "$name")/repo" 2>/dev/null)"
     [ -n "$repo" ] || continue
     if [ -e "$repo/.forge/screenshots" ] || forge_pages_in "${2:-$repo}"; then return 0; fi
@@ -882,7 +882,7 @@ do_plan() {
   local RETRO_FLAG="" BRIEF_FLAG="" BRIEF_SCOPE_FLAG="" BRIEF_MODEL_FLAG="" SUMM_FLAG="" SUMM_MODEL_FLAG=""
   local RETRY_PER_MODEL=""
   local COLLAPSE=0 COLLAPSED_NOW=0 FEAT_ERR="" GRP_SRC="" GRP_REVIEW=0 GRP_MAX="" GRP_DIFF=""
-  local CHAIN_PREV="" CHAIN_BASE="" CHAIN_ACC="" CHAIN_MOVE=0
+  local CHAIN_PREV="" CHAIN_NAME=() CHAIN_BASE=() CHAIN_ACC=() CHAIN_MOVE=() CHAIN_WT=()
   local SPLIT_DEPTH="" SPLIT_CHILDREN="" SPLIT_NODES="" DECOMPOSE_LINES=""
   # The retro, brief and summaries choices, settled before anything is written: a refusal
   # (a bad value, no model, a spec that does not resolve) leaves the plan dir as it was.
@@ -1376,7 +1376,7 @@ EOF
 
   compute_waves "$PLAN"
   # Only once tasks.tsv has passed its checks: a refused plan leaves no after, integration.base or branch.
-  plans_chain_store "$PLAN" "$REPO" "$(cat "$PLAN/run_id")"
+  plans_chain_store "$PLAN" "$(cat "$PLAN/run_id")"
 
   # --- jev: forward dependency ----------------------------------------------------
   # Wave order is structural, but it cannot see an earlier-wave task written against
@@ -1746,8 +1746,11 @@ EOF
       echo "collapsed a sequential plan of ${shape_note#collapsed } tasks into one (tasks.precollapse.tsv keeps the original)"
       echo ;;
     chain\ *)
-      echo "this plan runs sequentially: ${shape_note#chain } tasks, at most 1 in parallel; each pays its own implementation and review. One task would run once: re-plan with --collapse-chains"
-      echo ;;
+      # A chain from one repository to the next cannot be one task.
+      if [ "$(repos_worked "$PLAN")" -le 1 ]; then
+        echo "this plan runs sequentially: ${shape_note#chain } tasks, at most 1 in parallel; each pays its own implementation and review. One task would run once: re-plan with --collapse-chains"
+        echo
+      fi ;;
   esac
   if [ "$starred" = 1 ]; then
     echo "* picked by exploratory routing (--explore $(cat "$PLAN/explore" 2>/dev/null)) instead of the pool's turn;"
@@ -1892,7 +1895,7 @@ write_capsule() { # write_capsule <plan> <id> <role>
       [ "$(field "$T" "$me" files)" = . ] || echo "Files this task owns: $(field "$T" "$me" files)"
       capsule_submodules "$PLAN/tasks/$me/submodules.txt"
       capsule_sparse "$(cat "$home/wt_root")/$me"
-      capsule_repos "$PLAN" "$mine" "$role"
+      capsule_repos "$PLAN" "$mine"
     } > "$out"
     echo "$out"
     return 0
@@ -1911,7 +1914,7 @@ write_capsule() { # write_capsule <plan> <id> <role>
     fi
     echo "$me — $(field "$T" "$me" title)   (difficulty: $(field "$T" "$me" difficulty))"
     echo "Files this task owns: $(field "$T" "$me" files)"
-    capsule_repos "$PLAN" "$mine" "$role"
+    capsule_repos "$PLAN" "$mine"
     echo
     echo "## Run status"
     local id_w other=""
@@ -1941,17 +1944,17 @@ write_capsule() { # write_capsule <plan> <id> <role>
 
 # A run in several repositories: which one the task is in, and where to read what the run has of the others by now. Nothing else
 # tells an agent that they are there, and a change that spans them fits only where each side was read.
-capsule_repos() { # capsule_repos <plan> <the task's repository> <role>
-  local PLAN="$1" mine="$2" name home folder links
+capsule_repos() { # capsule_repos <plan> <the task's repository>
+  local PLAN mine name home folder links other=""
+  repos_where "$1" "$2"; PLAN="$REPOS_PLAN" mine="$REPOS_NAME"
   [ "$mine" != . ] || return 0
   links="$(python3 "$SKILL_DIR/scripts/forge_repos.py" links "$PLAN" "$mine" 2>/dev/null)"
   echo
   echo "## Repositories"
-  if [ "$3" = qa ]; then echo "This run works in several repositories at once. The change under review is in \`$mine\`, which your working directory is a copy of."
-  else echo "This run works in several repositories at once. This task changes \`$mine\` alone: your working directory is a worktree of it."; fi
+  echo "This run works in several repositories at once. This task changes \`$mine\` alone: your working directory is a checkout of it."
   for name in $(repos_each "$PLAN"); do
     [ "$name" != "$mine" ] || continue
-    home="$(repos_home "$PLAN" "$name")"
+    home="$(repos_home "$PLAN" "$name")"; other="${other:-$name}"
     folder="$(printf '%s\n' "$links" | awk -F'\t' -v name="$name" '{ sub(/\r$/, "", $2) } $2 == name { print $1; exit }')"
     if [ "$(repos_task_count "$PLAN" "$name")" = 0 ]; then
       echo "- \`$name\`: $(cat "$home/repo") (no task of this run changes it)"
@@ -1960,7 +1963,8 @@ capsule_repos() { # capsule_repos <plan> <the task's repository> <role>
     fi
   done
   echo "Read the others where this work has to fit them (an endpoint, a type, a file format, a version), and go by what is there, not by"
-  echo "a guess. They are for reading only: change nothing in them, commit nothing in them. Another task does what they need."
+  echo "a guess. They are for reading only: change nothing in them, commit nothing in them. Another task does what they need. Where you"
+  echo "name a file of another one, put its name in front (\`$other/path/of/file\`); a path of \`$mine\` starts at the top of it."
 }
 
 capsule_submodules() { # capsule_submodules <submodules.txt>
@@ -2574,8 +2578,11 @@ do_task_body() (
   # A task that owns the whole repository is told nothing about files outside it and, where it starts from a repository
   # that holds no program and describes no service, that it asks for a whole program.
   local whole=""
-  [ "$(field "$T" "$id" files)" != . ] \
-    || whole="--whole-repo $(python3 "$SKILL_DIR/scripts/forge-contract.py" new-program --repo "$REPO" --at "$base" --request "$tdir/prompt.md")"
+  if [ "$(field "$T" "$id" files)" = . ]; then
+    whole="$(python3 "$SKILL_DIR/scripts/forge-contract.py" new-program --repo "$REPO" --at "$base" --request "$tdir/prompt.md")"
+    repos_where "$PLAN" "$rname"
+    [ "$REPOS_NAME" != . ] || whole="--whole-repo $whole"       # in a run of several there are still the files of the others
+  fi
 
   if ! ensure_worktree "$REPO" "$wt" "$br" "$base" "$tdir" "$PLAN" "$id"; then
     echo ERROR > "$tdir/status"
@@ -2632,7 +2639,7 @@ do_task_body() (
     # A UI task's capture round (#272): offered only with a ## Screens section, somebody who can take the
     # pictures, and an implementer whose session forge can continue (claude, openclaude).
     rm -f "$tdir/dwarf.capture.offer" "$tdir/dwarf.capture.input"
-    if forge_screens_here "$PLAN" "$wt"; then
+    if forge_screens_here "$PLAN" "$wt" "$rname"; then
       python3 "$SKILL_DIR/scripts/forge-screenshots.py" offer "$PLAN" "$id" > "$tdir/dwarf.capture.offer" 2>/dev/null || rm -f "$tdir/dwarf.capture.offer"
     fi
     if [ -s "$tdir/dwarf.capture.offer" ]; then
@@ -2996,7 +3003,7 @@ do_task_body() (
   # repo's .forge/screenshots, for the reviewer to see, with what stood out on the page.
   local qa_images=()
   : > "$tdir/qa-screens.txt"
-  if forge_screens_here "$PLAN" "$wt" || [ -e "$tdir/qa-screens" ]; then
+  if forge_screens_here "$PLAN" "$wt" "$rname" || [ -e "$tdir/qa-screens" ]; then
     python3 "$SKILL_DIR/scripts/forge-screenshots.py" review "$PLAN" "$id" "$base" "$reviewed" "$attempt" \
       > "$tdir/qa-screens.txt" || : > "$tdir/qa-screens.txt"
   fi
@@ -3343,7 +3350,7 @@ merge_task() { # merge_task <plan> <id> -> 0 merged, 1 conflicted
       --set integration="$integration"
     # Screenshots of a UI task on the merged commit (#267). Detached, so the scheduler never waits; a failure is a
     # warning, never a status.
-    ! forge_screens_here "$PLAN" "$int_wt" || python3 "$SKILL_DIR/scripts/forge-screenshots.py" start "$PLAN" "$id" "$integration" || true
+    ! forge_screens_here "$PLAN" "$int_wt" "$rname" || python3 "$SKILL_DIR/scripts/forge-screenshots.py" start "$PLAN" "$id" "$integration" || true
     return 0
   fi
   # Which files collided is the label for whether two tasks were coupled, and the abort
@@ -4529,7 +4536,7 @@ do_run() {
   [ "$begun" = 1 ] || plans_name_take "$PLAN" "$REPO"
   run_id="$(cat "$PLAN/run_id")"
   # A plan made with --after: the plan it follows must still end where this one starts (#143).
-  plans_chain_run_check "$PLAN" "$REPO"
+  plans_chain_run_check "$PLAN"
   # Before any decision-model step: the privacy floor and the run budget read these.
   [ "$JEV_OPTS" = 1 ] && repos_decide_env "$PLAN" "$REPO"
   if [ "$DRY" != 1 ]; then
@@ -5041,6 +5048,9 @@ integrate_undo() { # integrate_undo <how many>
   return "$rc"
 }
 
+# Ctrl-C in a command that a person waits for.
+stop_says() { trap 'forge_reads_no_more; note "$CMD: stopped"; exit 130' INT; }
+
 do_integrate() {
   local PLAN="${1:?}"; shift
   local APPROVED=0
@@ -5215,11 +5225,13 @@ $dirty" ;;
       integrate_put_back "${I_REPO[$i]}" "${I_PARENT[$i]}" "${I_SHA[$i]}" "${I_OUT[$i]}/merge.log"
     else integrate_state "$i" moved; integrate_whole moved "$i"; fi
     [ "$i" = 0 ] || integrate_undo "$i"
+    [ "$several" = 0 ] || { trap - HUP TERM; stop_says; }
     return 6
   done
   integrate_state all merged; integrate_whole merged
   for i in ${!I_NAME[@]}; do [ "$several" = 0 ] || integrate_keep "${I_OUT[$i]}/integrate.result" "$(repos_results "$PLAN" "${I_NAME[$i]}")"; done
   integrate_keep "$out/integrate.result" "$PLAN"
+  [ "$several" = 0 ] || { trap - HUP TERM; stop_says; }      # ignored longer, a stop would not reach what is started from here on
   # The user's branch has moved: the run shipped. Recorded now, because the cleanup below
   # can still fail and make the command's exit code say otherwise.
   for i in ${!I_NAME[@]}; do
@@ -5324,18 +5336,24 @@ forge_auto_record_planner() { # forge_auto_record_planner <plan>
 
 # One planner dispatch: prompt in $PLAN/planner.prompt, reply in $PLAN/planner.last. Sets
 # AUTO_RC (0, 4 or 8) for the caller instead of exiting, so a send-back can reuse it.
-forge_auto_dispatch() { # forge_auto_dispatch <plan-dir> <repo> <spec> <fast-option-or-empty>
-  local plan="$1" repo="$2" spec="$3" tier="$4" rc=0 reads="$2"
+forge_auto_dispatch() { # forge_auto_dispatch <plan-dir> <spec> <fast-option-or-empty>
+  local plan="$1" spec="$2" tier="$3" rc=0 reads=() name at
   AUTO_RC=0
   AUTO_PLANNER_RECORDED=0
-  [ -z "${CHAIN_PREV:-}" ] || reads="$(plans_chain_tree "$plan" "$repo")" || exit $?
+  [ -z "${CHAIN_PREV:-}" ] || plans_chain_trees "$plan"
+  # It is started in the first repository and reads the others where they are.
+  for name in $(repos_each "$plan"); do
+    at="$(plans_chain_tree_at "$plan" "$name")"
+    [ -d "$at" ] || at="$(cat "$(repos_home "$plan" "$name")/repo")"
+    if [ "${#reads[@]}" = 0 ]; then reads=(--repo "$at"); else reads+=(--also "$at"); fi
+  done
   note "auto: dispatching the planner ($spec) for the whole plan"
   # Last. The planner runs before `plan` stores retro_mode; AUTO_RETRO_FLAG says whether
   # this call's flags will turn it on. Off appends nothing, so the file stays as written.
   forge_retro_prompt "$plan" planner >> "$plan/planner.prompt"
-  bash "$DISPATCH" planner "$spec" --repo "$reads" --run-dir "$plan" --prompt-file "$plan/planner.prompt" \
+  bash "$DISPATCH" planner "$spec" "${reads[@]}" --run-dir "$plan" --prompt-file "$plan/planner.prompt" \
     --output summary ${tier:+$tier} >&2 || rc=$?
-  [ "$reads" = "$repo" ] || plans_chain_tree_drop "$plan" "$repo"
+  [ -z "${CHAIN_PREV:-}" ] || plans_chain_trees_drop "$plan"
   # No task: the planner is the whole plan. Its result is AUTO_RC, set below, not this.
   # run_id is written by `plan`, which has not run yet on a new directory. Record now only
   # when that file is already there (a send-back); otherwise the caller records after `plan`.
@@ -5357,12 +5375,12 @@ do_auto() {
   local PLAN="${1:-}"
   [ -n "$PLAN" ] && [ "${PLAN#-}" = "$PLAN" ] || die "auto needs a plan dir: forge-parallel.sh auto <plan-dir> --repo DIR --goal-file FILE ..."
   shift
-  local REPO="" GOAL="" PLANNER="" DLEVEL="" GATE="" ONE_DIFF="" COLLAPSE=1 APPROVED=0
+  local REPO="" REPOS=() GOAL="" PLANNER="" DLEVEL="" GATE="" ONE_DIFF="" COLLAPSE=1 APPROVED=0
   local PLAN_ARGS=() RUN_ARGS=() PF_NAME="" PF_NONE=0 FAST_GIVEN=0 FAST_PARSED="" arg
   while [ $# -gt 0 ]; do
     case "$1" in
       --)             shift; RUN_ARGS=("$@"); break ;;
-      --repo)         [ $# -ge 2 ] || die "--repo needs a directory"; REPO="$2"; shift 2 ;;
+      --repo)         [ $# -ge 2 ] || die "--repo needs a directory"; REPOS+=("$2"); shift 2 ;;
       --goal-file)    [ $# -ge 2 ] || die "--goal-file needs a file"; GOAL="$2"; shift 2 ;;
       --planner)      [ -n "${2:-}" ] || die "--planner needs a spec"; PLANNER="$2"; PLAN_ARGS+=("$1" "$2"); shift 2 ;;
       --decompose-level)
@@ -5388,19 +5406,31 @@ do_auto() {
   done
   # A level asks for a split, so it asks for a plan, unless --plan says otherwise.
   [ -n "$GATE" ] || { if [ -n "$DLEVEL" ]; then GATE=always; else GATE=auto; fi; }
-  [ -n "$REPO" ] || die "auto needs --repo DIR"
-  [ -d "$REPO" ] || die "--repo '$REPO' is not a directory"
-  REPO="$(cd "$REPO" && pwd)"
+  [ "${#REPOS[@]}" -gt 0 ] || die "auto needs --repo DIR"
+  local at
+  for at in ${!REPOS[@]}; do
+    [ -n "${REPOS[$at]}" ] && [ -d "${REPOS[$at]}" ] || die "--repo '${REPOS[$at]}' is not a directory"
+    REPOS[$at]="$(cd "${REPOS[$at]}" && pwd)"
+  done
+  REPO="${REPOS[0]}"
   [ -n "$GOAL" ] || die "auto needs --goal-file FILE"
   [ -f "$GOAL" ] && [ -r "$GOAL" ] || die "--goal-file '$GOAL' is not a readable file"
   [ ! -e "$PLAN/tasks.tsv" ] || die "auto starts a new plan; use plan and run on an existing one"
-  forge_need_repo "$REPO" ". Decomposed runs need worktrees, and there is no honest fallback without them."
-  has_a_commit "$REPO"          # before the planner is paid for
+  for at in "${REPOS[@]}"; do
+    forge_need_repo "$at" ". Decomposed runs need worktrees, and there is no honest fallback without them."
+    has_a_commit "$at"          # before the planner is paid for
+  done
   plans_name_check "$PLAN"
   forge_need_writing "$PLAN"
-  forge_need_writing_for "$REPO"
+  for at in "${REPOS[@]}"; do forge_need_writing_for "$at"; done
   mkdir -p "$PLAN" || die "could not create plan dir '$PLAN'" 3
   PLAN="$(cd "$PLAN" && pwd)"
+  # Which repositories: the planner is told of them, and its reply names one for each task.
+  if [ "${#REPOS[@]}" -gt 1 ]; then
+    local said; said="$(python3 "$SKILL_DIR/scripts/forge_repos.py" set "$PLAN" "${REPOS[@]}" 2>&1)" || die "$said"
+    REPOS=(); for at in $(repos_each "$PLAN"); do REPOS+=("$(cat "$(repos_home "$PLAN" "$at")/repo")"); done
+    REPO="${REPOS[0]}"
+  fi
 
   # The request, verbatim, and who started this plan.
   if ! [ "$GOAL" -ef "$PLAN/request.md" ]; then
@@ -5411,11 +5441,19 @@ do_auto() {
   # the request's first non-empty line, a heading's marks dropped, a long one cut. One the user wrote stays.
   local PLANNER_PY="$SKILL_DIR/scripts/forge-planner.py" REQUEST="$PLAN/request.md" rc=0 from_planner=0 fast_tier=""
   [ -s "$PLAN/goal.txt" ] || python3 "$PLANNER_PY" title --plan "$PLAN" --goal-file "$REQUEST" || die "could not write $PLAN/goal.txt" 3
-  PLAN_ARGS=(--repo "$REPO" ${PLAN_ARGS[@]+"${PLAN_ARGS[@]}"})
+  local several=() STARTS=() READS=()
+  for at in "${REPOS[@]}"; do several+=(--repo "$at"); done
+  PLAN_ARGS=("${several[@]}" ${PLAN_ARGS[@]+"${PLAN_ARGS[@]}"})
   # What `plan` refuses of --after is refused before the planner is paid for.
   plans_chain_early "$PLAN" "${PLAN_ARGS[@]}"
   # Whether there is a program yet is asked of the code the plan starts from.
-  local STARTS=(--repo "$REPO" ${CHAIN_BASE:+--at "$CHAIN_BASE"})
+  if repos_several "$PLAN"; then
+    [ "$GATE" != never ] || die "--plan never: a run in several repositories needs a planner, which divides the request over them: one task changes one repository"
+    for at in ${!CHAIN_NAME[@]}; do
+      STARTS+=(--at "${CHAIN_NAME[$at]}=${CHAIN_BASE[$at]}")
+      READS+=(--reads "${CHAIN_NAME[$at]}=$(plans_chain_tree_at "$PLAN" "${CHAIN_NAME[$at]}")")
+    done
+  else STARTS=(--repo "$REPO" ${CHAIN_BASE:+--at "$CHAIN_BASE"}); fi
   [ -z "$DLEVEL" ] || PLAN_ARGS+=(--decompose-level "$DLEVEL")
   [ "$COLLAPSE" = 0 ] || PLAN_ARGS+=(--collapse-chains)
 
@@ -5431,7 +5469,7 @@ do_auto() {
 
   if [ "$decision" = one-task ]; then
     # 2. One task, no planner.
-    python3 "$PLANNER_PY" one-task --plan "$PLAN" --goal-file "$REQUEST" "${STARTS[@]}" ${ONE_DIFF:+--difficulty "$ONE_DIFF"} >/dev/null || exit $?
+    python3 "$PLANNER_PY" one-task --plan "$PLAN" --goal-file "$REQUEST" ${STARTS[@]+"${STARTS[@]}"} ${ONE_DIFF:+--difficulty "$ONE_DIFF"} >/dev/null || exit $?
   else
     # 3. The planner: its spec, its preflight, its dispatch, its reply.
     local key val profile_planner="" profile_fast="" profile_action="" profile_lines
@@ -5474,8 +5512,8 @@ AUTO_PROFILE
     done
     note "auto: checking the planner ($PLANNER) before any model call"
     bash "$DISPATCH" doctor --spec "$PLANNER" --role planner ${fast_tier:+$fast_tier} >&2 || exit $?
-    python3 "$PLANNER_PY" prompt --plan "$PLAN" --goal-file "$REQUEST" "${STARTS[@]}" ${DLEVEL:+--level "$DLEVEL"} >/dev/null || exit $?
-    forge_auto_dispatch "$PLAN" "$REPO" "$PLANNER" "$fast_tier"
+    python3 "$PLANNER_PY" prompt --plan "$PLAN" --goal-file "$REQUEST" ${STARTS[@]+"${STARTS[@]}"} ${READS[@]+"${READS[@]}"} ${DLEVEL:+--level "$DLEVEL"} >/dev/null || exit $?
+    forge_auto_dispatch "$PLAN" "$PLANNER" "$fast_tier"
     if [ "$AUTO_RC" -ne 0 ]; then
       forge_auto_record_planner "$PLAN"
       exit "$AUTO_RC"
@@ -5487,9 +5525,9 @@ AUTO_PROFILE
       note "auto: the planner's reply was refused; asking the planner once more with the reason"
       cp "$PLAN/planner.last" "$PLAN/planner.first.last" 2>/dev/null || true
       cp "$PLAN/planner.prompt" "$PLAN/planner.first.prompt" 2>/dev/null || true
-      python3 "$PLANNER_PY" prompt --plan "$PLAN" --goal-file "$REQUEST" "${STARTS[@]}" ${DLEVEL:+--level "$DLEVEL"} \
+      python3 "$PLANNER_PY" prompt --plan "$PLAN" --goal-file "$REQUEST" ${STARTS[@]+"${STARTS[@]}"} ${READS[@]+"${READS[@]}"} ${DLEVEL:+--level "$DLEVEL"} \
         --refused-reply "$PLAN/planner.first.last" >/dev/null || exit $?
-      forge_auto_dispatch "$PLAN" "$REPO" "$PLANNER" "$fast_tier"
+      forge_auto_dispatch "$PLAN" "$PLANNER" "$fast_tier"
       if [ "$AUTO_RC" -ne 0 ]; then
         forge_auto_record_planner "$PLAN"
         exit "$AUTO_RC"
@@ -5518,13 +5556,13 @@ AUTO_PROFILE
     cp "$PLAN/planner.last" "$PLAN/planner.first.last" 2>/dev/null || true
     cp "$PLAN/planner.prompt" "$PLAN/planner.first.prompt" 2>/dev/null || true
     forge_auto_unparse "$PLAN"
-    python3 "$PLANNER_PY" prompt --plan "$PLAN" --goal-file "$REQUEST" "${STARTS[@]}" ${DLEVEL:+--level "$DLEVEL"} >/dev/null || exit $?
+    python3 "$PLANNER_PY" prompt --plan "$PLAN" --goal-file "$REQUEST" ${STARTS[@]+"${STARTS[@]}"} ${READS[@]+"${READS[@]}"} ${DLEVEL:+--level "$DLEVEL"} >/dev/null || exit $?
     {
       printf '\n\n## Your plan was sent back\n\n'
       printf 'forge checked your plan and sent the items below back. Reply with the whole corrected plan, in the same format.\n\n'
       cat "$PLAN/plan.sendback.md"
     } >> "$PLAN/planner.prompt"
-    forge_auto_dispatch "$PLAN" "$REPO" "$PLANNER" "$fast_tier"
+    forge_auto_dispatch "$PLAN" "$PLANNER" "$fast_tier"
     if [ "$AUTO_RC" -ne 0 ]; then
       forge_auto_record_planner "$PLAN"
       exit "$AUTO_RC"
@@ -5602,7 +5640,7 @@ case "$CMD" in
 esac
 # Ctrl-C also reaches the model that one of these waits for. Then it ends with the word and the code of a stop: as a planner that
 # failed, or a review that says no, it would ask for something that nobody has to do. The others have a handler of their own.
-case "$CMD" in plan|auto|next|review|integrate) trap 'forge_reads_no_more; note "$CMD: stopped"; exit 130' INT ;; esac
+case "$CMD" in plan|auto|next|review|integrate) stop_says ;; esac
 # Subcommands implemented in the optional libraries fail clearly if the library is absent.
 need_fn() { declare -F "$1" >/dev/null || die "'$CMD' is not available: $1 is missing" 3; }
 # A plan with a frozen profile asks its decision-model gates from that copy (`plan` does it itself,

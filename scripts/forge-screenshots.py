@@ -10,7 +10,9 @@
                                  review prompt's section
     forge-screenshots.py group   PLAN GROUP BASE COMMIT
                                  the same for the review of a group of tasks, into groups/<id>/screens
-    forge-screenshots.py final   PLAN BASE TIP OUT  the same for the final review of a whole run, into OUT/screens
+    forge-screenshots.py final   PLAN BASE TIP OUT [NAME]
+                                 the same for the final review of a whole run, into OUT/screens; of a run in several
+                                 repositories, of the one with this name, into OUT/repos/NAME/screens
     forge-screenshots.py solo    REPO BASE COMMIT RUN
                                  the same for the review of a run of one task, into RUN/screens
     forge-screenshots.py offer   PLAN TASK          the implementer prompt's paragraph on its capture round
@@ -21,7 +23,8 @@
 Who takes the pictures. forge itself does (forge_look.py): it opens the project's page in the browser of this computer,
 in a wide window and in a phone's, and tries what a click on each button lands on. It opens plain files by itself, and
 starts a project's own server once a person has allowed it (`forge screens on`, kept in git config forge.screens). A
-project that needs more brings its own hook, an executable `.forge/screenshots` in the run's repo.
+project that needs more brings its own hook, an executable `.forge/screenshots` in the run's repo (in a run of several,
+in the repo of the task).
 
 What is opened. A `## Screens` section in a task's prompt.md names the routes, states and widths that show its change,
 or says `none`. Without one forge looks at the start page for every change that a page can show; the hook, which starts
@@ -78,6 +81,7 @@ import forge_look  # noqa: E402
 import forge_packages  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
+import forge_repos  # noqa: E402
 
 HOOK = Path('.forge') / 'screenshots'
 LOOK = SCRIPTS / 'forge_look.py'
@@ -190,9 +194,10 @@ def hook_of(repo: Path, quiet: bool = False):
     return path
 
 
-def repo_of(plan: Path):
-    text = read(plan / 'repo').strip()
-    return Path(text) if text else None
+def repo_of(plan: Path, task: str = ''):
+    """The repository of the run that a task changes, else its first one, which an ordinary run has alone."""
+    path = (forge_repos.of_task(plan, task) if task else forge_repos.all_of(plan)[0]).path
+    return Path(path) if path else None
 
 
 class Way(NamedTuple):
@@ -247,8 +252,9 @@ def changed_files(repo: Path, base: str, commit: str) -> list:
         return []
 
 
-def worktree_of(plan: Path, name: str) -> Path:
-    return Path(read(plan / 'wt_root').strip() or '.') / name
+def worktree_of(plan: Path, name: str, task: str = '') -> Path:
+    """A worktree of the run, by the name of its folder; `task` says of which repository, else the name is a task's."""
+    return Path(read(forge_repos.of_task(plan, task or name).home / 'wt_root').strip() or '.') / name
 
 
 # --- capture ------------------------------------------------------------------------------------
@@ -333,7 +339,7 @@ def clear(dest: Path) -> None:
 
 def merged_way(plan: Path, task: str, commit: str):
     """(the repository, how the merged task is looked at, its declared files), or None when nobody looks."""
-    repo, rows = repo_of(plan), dict(tasks_of(plan))
+    repo, rows = repo_of(plan, task), dict(tasks_of(plan))
     if repo is None or task not in rows:
         return None
     section = screens_section(read(plan / 'tasks' / task / 'prompt.md'))
@@ -366,7 +372,7 @@ def capture_locked(plan, repo, way, task, commit, files, dest) -> int:
         return 0
     log = dest / 'hook.log'
     index.update(run_look(way, repo, commit, files, dest, log, 'merged', task, plan,
-                          deps=[worktree_of(plan, '_integration')]), ended=time.time())
+                          deps=[worktree_of(plan, '_integration', task)]), ended=time.time())
     status, reason, count = index['status'], index['reason'], len(index['images'])
     if status == 'unseen':
         shutil.rmtree(dest, ignore_errors=True)    # the page needs more than its files: the review has said so
@@ -670,6 +676,7 @@ class Judged(NamedTuple):
     attempt: str = ''
     deps: tuple = ()              # checkouts to take dependencies from, the best first
     tasks: tuple = ()             # whose folders can hold the brief's reference images; else the task `name`
+    where: str = ''               # the repository's name, in a run of several
 
 
 def notes_of(index: dict) -> list:
@@ -819,7 +826,7 @@ def judge(judged: Judged, way, nobody, files, screens='') -> int:
         ought = bool(nobody) or way.asked or bool(looks_like_ui(files))
         text = unseen_prompt(reason, judged) if ought else ''
         if ought:
-            tell_once(judged.run_dir, reason, offer)
+            tell_once(judged.run_dir, reason, offer, judged.where)
     index['ended'] = time.time()
     try:
         (dest / 'prompt.txt').write_text(text, encoding='utf-8')
@@ -869,10 +876,11 @@ def look_twice(judged: Judged, way: Way, files, index: dict, screens: str) -> st
     return review_prompt(index, dest, screens, judged)
 
 
-def tell_once(run_dir: Path, reason: str, offer) -> None:
+def tell_once(run_dir: Path, reason: str, offer, where: str = '') -> None:
     """Say in the run's output that nobody sees its pages, once for each reason."""
-    line = f'nobody sees the pages of this run in its reviews: {reason}' \
-           + (f'. `forge screens on` lets forge run `{offer}` for them, in a throwaway copy of the project' if offer else '')
+    line = f'nobody sees the pages of {where or "this run"} in {"the" if where else "its"} reviews: {reason}' \
+           + (f'. `forge screens on`{" in " + where if where else ""} lets forge run `{offer}` for them, in a throwaway copy of the '
+              'project' if offer else '')
     marker = run_dir / 'screens.unseen'
     if line not in read(marker).splitlines():
         try:
@@ -885,13 +893,14 @@ def tell_once(run_dir: Path, reason: str, offer) -> None:
 
 def review(plan: Path, task: str, base: str, commit: str, attempt: str) -> int:
     """The captures for the review of one attempt of a task."""
-    repo, rows = repo_of(plan), dict(tasks_of(plan))
-    if repo is None or task not in rows:
+    where, rows = forge_repos.of_task(plan, task), dict(tasks_of(plan))
+    if not where.path or task not in rows:
         return 0
+    repo = Path(where.path)
     section, changed = screens_section(read(plan / 'tasks' / task / 'prompt.md')), changed_files(repo, base, commit)
     way, nobody = way_to(repo, commit, section, changed)
-    judged = Judged(task, repo, base, commit, plan, plan / 'tasks' / task / 'qa-screens', attempt=attempt,
-                    deps=(worktree_of(plan, task), worktree_of(plan, '_integration')))
+    judged = Judged(task, repo, base, commit, plan, plan / 'tasks' / task / 'qa-screens', attempt=attempt, where=where.name,
+                    deps=(worktree_of(plan, task), worktree_of(plan, '_integration', task)))
     return judge(judged, way, nobody, rows[task] if way and way.by == 'hook' else changed, section or '')
 
 
@@ -909,12 +918,15 @@ def together(judged: Judged, tasks) -> int:
     return judge(judged._replace(tasks=tuple(tasks)), way, nobody, changed, way.screens if way else '')
 
 
-def final(plan: Path, base: str, tip: str, out: Path) -> int:
-    """The captures for the final review of a run."""
-    if repo_of(plan) is None:
+def final(plan: Path, base: str, tip: str, out: Path, name: str = '') -> int:
+    """The captures for the final review of a run, of one of its repositories where it has several."""
+    repo = forge_repos.named(plan, name)
+    if repo is None or not repo.path:
         return 0
-    return together(Judged('final', repo_of(plan), base, tip, plan, out / 'screens', 'the run\'s work', 'the run\'s base',
-                           deps=(worktree_of(plan, '_integration'),)), [task for task, _files in tasks_of(plan)])
+    tasks = [task for task, _files in tasks_of(plan) if forge_repos.task_name(plan, task) == name]
+    into, title = (out / 'repos' / name, f'final-{name}') if name else (out, 'final')
+    return together(Judged(title, Path(repo.path), base, tip, plan, into / 'screens', 'the run\'s work', 'the run\'s base', where=name,
+                           deps=(Path(read(repo.home / 'wt_root').strip() or '.') / '_integration',)), tasks)
 
 
 def group(plan: Path, gid: str, base: str, commit: str) -> int:
@@ -922,11 +934,12 @@ def group(plan: Path, gid: str, base: str, commit: str) -> int:
     folder = plan / 'groups' / gid
     rows = [line.split('\t') for line in read(folder / 'members.tsv').splitlines()]
     members = [row[1] for row in rows if len(row) > 1 and row[0] == rows[-1][0]]       # those of this round
-    if repo_of(plan) is None or not members:
+    if not members or repo_of(plan, members[0]) is None:
         return 0
-    return together(Judged(f'group-{gid}', repo_of(plan), base, commit, plan, folder / 'screens', 'the group\'s work',
-                           'the branch it goes into', deps=(worktree_of(plan, f'_group-{gid}'),
-                                                            worktree_of(plan, '_integration'))), members)
+    return together(Judged(f'group-{gid}', repo_of(plan, members[0]), base, commit, plan, folder / 'screens', 'the group\'s work',
+                           'the branch it goes into', where=forge_repos.task_name(plan, members[0]),
+                           deps=(worktree_of(plan, f'_group-{gid}', members[0]), worktree_of(plan, '_integration', members[0]))),
+                    members)
 
 
 def solo(repo: Path, base: str, commit: str, run: Path) -> int:
@@ -940,7 +953,7 @@ def solo(repo: Path, base: str, commit: str, run: Path) -> int:
 def offer(plan: Path, task: str) -> int:
     """The implementer prompt's paragraph on its one capture round; nothing without a `## Screens` section, or where
     nobody can take the pictures."""
-    repo, rows = repo_of(plan), dict(tasks_of(plan))
+    repo, rows = repo_of(plan, task), dict(tasks_of(plan))
     section = screens_section(read(plan / 'tasks' / task / 'prompt.md'))
     if repo is None or task not in rows or section is None:
         return 0
@@ -989,7 +1002,7 @@ def request(plan: Path, task: str, worktree: Path, attempt: str, last: Path) -> 
     follow-up prompt. Exit 0 with the prompt (the capture may have failed: the prompt says so), 1 when
     there is nothing to do (no request, no hook or section, or this attempt already had its round)."""
     match = CAPTURE_LINE.search(read(last))
-    repo, rows = repo_of(plan), dict(tasks_of(plan))
+    repo, rows = repo_of(plan, task), dict(tasks_of(plan))
     section = screens_section(read(plan / 'tasks' / task / 'prompt.md'))
     if match is None or repo is None or task not in rows or section is None:
         return 1
@@ -1022,7 +1035,7 @@ def request(plan: Path, task: str, worktree: Path, attempt: str, last: Path) -> 
         with open(plan / 'screenshots.lock', 'a+') as lock:
             forge_flock.flock(lock, forge_flock.LOCK_EX)
             found = run_look(way, repo, commit, rows[task], dest, dest / 'hook.log', 'request', task, plan,
-                             deps=[worktree, worktree_of(plan, '_integration')],
+                             deps=[worktree, worktree_of(plan, '_integration', task)],
                              extra_env={'FORGE_SCREENSHOTS_REQUEST': asked, 'FORGE_SCREENSHOTS_ATTEMPT': str(attempt)})
         index.update(how(way))
     status, reason, images = found['status'], found['reason'], found['images']
@@ -1050,11 +1063,14 @@ def request(plan: Path, task: str, worktree: Path, attempt: str, last: Path) -> 
     return 0
 
 
-def plan_screens(plan: Path, repo: Path) -> dict:
+def plan_screens(plan: Path, repo: Path, name: str = '') -> dict:
     """How the reviews of this plan see its pages: forge_look.state, with `tasks`, the ones that are looked at (or ought
-    to be, where nobody can), and `unasked`, UI tasks that the hook passes over for want of a `## Screens` section."""
+    to be, where nobody can), and `unasked`, UI tasks that the hook passes over for want of a `## Screens` section. `name` is
+    the repository's, in a run of several: its own tasks are meant then."""
     state, tasks, unasked = forge_look.state(repo), [], []
     for task, files in tasks_of(plan):
+        if forge_repos.task_name(plan, task) != name:
+            continue
         section = screens_section(read(plan / 'tasks' / task / 'prompt.md'))
         if section is not None:
             looked = not forge_look.wants_none(section)
@@ -1070,31 +1086,35 @@ def plan_screens(plan: Path, repo: Path) -> dict:
 
 def table(plan: Path) -> int:
     """The approval table's lines: whose look the reviews see, and what is in the way where nobody can."""
-    repo = repo_of(plan)
-    if repo is None or is_sub_plan(plan):
-        return 0
+    for repo in () if is_sub_plan(plan) else forge_repos.all_of(plan):
+        if repo.path:
+            table_of(plan, Path(repo.path), repo.name)
+    return 0
+
+
+def table_of(plan: Path, repo: Path, name: str) -> None:
+    """`table` for one of the run's repositories; `name` is empty where it has one."""
     hook_of(repo, quiet=True)
-    found = plan_screens(plan, repo)
-    tasks = ', '.join(found['tasks'])
+    found = plan_screens(plan, repo, name)
+    tasks, of = ', '.join(found['tasks']), name and name + ': '
     if found['by'] == 'hook':
         if tasks:
-            print(f'screenshots: {HOOK} captures {tasks} after each merges and for their reviews'
+            print(f'screenshots: {of}{HOOK} captures {tasks} after each merges and for their reviews'
                   ' (their ## Screens); never changes a result')
         else:
-            print(f'screenshots: {HOOK} is there, but no task has a ## Screens section, so nothing is captured')
+            print(f'screenshots: {of}{HOOK} is there, but no task has a ## Screens section, so nothing is captured')
         named = [task + (' (its brief talks about how it looks)' if LOOK_WORDS.search(read(plan / 'tasks' / task / 'prompt.md'))
                          else '') for task in found['unasked']]
         if named:
-            print(f'screenshots: {", ".join(named)} touch UI files but have no ## Screens section in tasks/<id>/prompt.md;'
+            print(f'screenshots: {of}{", ".join(named)} touch UI files but have no ## Screens section in tasks/<id>/prompt.md;'
                   ' add one (routes, states, widths) so their reviewers see them and you see them when they merge')
     elif found['by'] and tasks:
         start = f'started with `{found["start"]}` in a throwaway copy' if found['start'] else 'from its files'
-        print(f'screens: forge opens the page, {start}, and tries its buttons for the reviews of {tasks}')
+        print(f'screens: {of}forge opens the page, {start}, and tries its buttons for the reviews of {tasks}')
     elif tasks:
-        print(f'screens: nobody sees this project\'s pages in the reviews of {tasks}: {found["why"]}'
-              + (f'. `forge screens on` lets forge run `{found["offer"]}` for them, in a throwaway copy of the project'
-                 if found['offer'] else ''))
-    return 0
+        print(f'screens: {of}nobody sees this project\'s pages in the reviews of {tasks}: {found["why"]}'
+              + (f'. `forge screens on`{" in " + name if name else ""} lets forge run `{found["offer"]}` for them, in a throwaway '
+                 'copy of the project' if found['offer'] else ''))
 
 
 def report(plan: Path) -> int:
@@ -1133,6 +1153,8 @@ def main(argv=None) -> int:
         cmd = sub.add_parser(command)
         for name in names:
             cmd.add_argument(name, type=Path if name in ('plan', 'out', 'repo', 'run') else str)
+        if command == 'final':
+            cmd.add_argument('name', nargs='?', default='', help='which repository, in a run of several')
     cmd = sub.add_parser('offer')
     cmd.add_argument('plan', type=Path)
     cmd.add_argument('task')
@@ -1161,7 +1183,7 @@ def main(argv=None) -> int:
     if args.command == 'group':
         return group(args.plan, args.task, args.base, args.commit)
     if args.command == 'final':
-        return final(args.plan, args.base, args.commit, args.out)
+        return final(args.plan, args.base, args.commit, args.out, args.name)
     if args.command == 'solo':
         return solo(args.repo, args.base, args.commit, args.run)
     return (start if args.command == 'start' else capture)(args.plan, args.task, args.commit)

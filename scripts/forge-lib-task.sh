@@ -944,10 +944,13 @@ stop_for_decision() { # stop_for_decision <plan> <id> <reason>...
         python3 "$SKILL_DIR/scripts/forge_outside.py" --describe "$PLAN" "$id" 2>/dev/null | sed 's/^/  /'
         [ ! -s "$tdir/overtaken.why" ] || echo "forge did not review it again on what came in: $(cat "$tdir/overtaken.why")."
         echo
-        local unowned
+        local unowned elsewhere
+        # Of the paths in another repository of the run: which one. This task cannot take those.
+        elsewhere="$(python3 -c 'import json, sys
+print(next((i["repo"] for i in json.load(open(sys.argv[1], encoding="utf-8")) if i.get("repo")), ""))' "$tdir/outside.json" 2>/dev/null)"
         unowned="$(python3 -c 'import json, sys
 items = json.load(open(sys.argv[1], encoding="utf-8"))
-print(",".join(i["path"] for i in items) if items and not any(i.get("owner") for i in items) else "")' "$tdir/outside.json" 2>/dev/null)"
+print(",".join(i["path"] for i in items) if items and not any(i.get("owner") or i.get("repo") for i in items) else "")' "$tdir/outside.json" 2>/dev/null)"
         if [ -n "$unowned" ]; then
           # #199: no task declares any of them, so the simplest plan choice is one command, on a live run too.
           echo "Add the path to this task's files and resume it, on a live run too (no task declares it):"
@@ -958,9 +961,15 @@ print(",".join(i["path"] for i in items) if items and not any(i.get("owner") for
           echo
         fi
         echo "Plan choices (this is a change of the plan, edit $PLAN/tasks.tsv):"
-        echo "  1. add the path to this task's files"
-        echo "  2. make this task depend on the owner (edit its deps)"
-        echo "  3. merge the two rows into one task"
+        if [ -n "$elsewhere" ]; then
+          echo "  1. make this task depend on the owner (edit its deps)"
+          echo "  2. add a task that makes the change: its row, its tasks/<id>/prompt.md, and \`$elsewhere\` in its tasks/<id>/repo.name"
+          echo "     (a task changes one repository, so a path of $elsewhere cannot go to this one)"
+        else
+          echo "  1. add the path to this task's files"
+          echo "  2. make this task depend on the owner (edit its deps)"
+          echo "  3. merge the two rows into one task"
+        fi
         echo "  After editing tasks.tsv: forge-parallel.sh plan $PLAN again when no run is live, then"
         echo "  forge-parallel.sh retry $PLAN $id --decide retry=1 --reason \"...\" --approved"
         echo

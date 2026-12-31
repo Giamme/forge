@@ -501,11 +501,12 @@ final_review_body() {
   # What the whole work looks like, and what stands out on its pages: what the reviews of its tasks saw apart.
   local qa_images=()
   : > "$out/screens.txt"
-  if forge_screens_here "$plan" "$src"; then
+  if [ -n "$parts" ]; then repos_review_screens "$plan" "$parts" "$out"
+  elif forge_screens_here "$plan" "$src"; then
     python3 "$SKILL_DIR/scripts/forge-screenshots.py" final "$plan" "$(git -C "$src" rev-parse "$base^{commit}")" \
       "$(git -C "$src" rev-parse "$tip^{commit}")" "$out" > "$out/screens.txt" || : > "$out/screens.txt"
   fi
-  [ ! -s "$out/screens.txt" ] || forge_review_images "$out/screens"
+  [ -n "$parts" ] || [ ! -s "$out/screens.txt" ] || forge_review_images "$out/screens"
 
   {
     cat "$out/context.md"

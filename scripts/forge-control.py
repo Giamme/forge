@@ -142,6 +142,7 @@ import forge_legacy  # noqa: E402
 import forge_models  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
+import forge_repos  # noqa: E402
 import forge_sandbox  # noqa: E402
 import forge_side  # noqa: E402
 import forge_split  # noqa: E402
@@ -1580,7 +1581,12 @@ def files_add(plan, task, decide, reason, check=False):
     run or not. Refused (nothing written) when another task declares a path, or the task already owns every one.
     No path any task declares means no new overlap: the waves `plan` computed stay valid. With check, only checks.
     Logs `files-added` in control.log (the paths, the files before, the reason). Returns the new files column."""
-    paths = files_paths(decide)
+    paths, mine_in = files_paths(decide), forge_repos.own(plan, task)
+    for path in paths:
+        where, _inside = forge_repos.locate(plan, task, path)
+        if where and where != mine_in:
+            raise Refused(f'{path} is in {where}, and task {task} changes {mine_in}: a task changes one repository. Another task has to '
+                          'make that change')
     schedule = schedule_module()
     for _ in range(5):
         text = read_file(plan, 'tasks.tsv', strict=True) or ''
@@ -1590,7 +1596,7 @@ def files_add(plan, task, decide, reason, check=False):
         if mine is None or len(mine) < 7:
             raise Invalid(f'task {task!r} is not in this plan')
         for row in rows:
-            if row[0] != task and len(row) > 3:
+            if row[0] != task and len(row) > 3 and forge_repos.own(plan, row[0]) == mine_in:
                 owned = [path for path in paths if schedule.overlap(path, row[3])]
                 if owned:
                     raise Refused(f'{", ".join(owned)} overlaps the files of task {row[0]} ({row[3]}): that is a real '

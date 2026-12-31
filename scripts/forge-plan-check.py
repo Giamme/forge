@@ -59,6 +59,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import forge_posix  # noqa: E402
+import forge_repos  # noqa: E402
 from forge_dataset.states import task_size  # noqa: E402
 
 LARGE_CHARS = 7000
@@ -158,13 +159,9 @@ def acceptance_lines(text: str) -> list:
     return out
 
 
-def verify_commands(plan: Path) -> set:
+def verify_commands(repo) -> set:
     """Each command of the plan's --verify and the repository's .forge/verify, whitespace collapsed."""
-    sources = [plan / 'verify_cmd']
-    try:
-        sources.append(Path((plan / 'repo').read_text().strip()) / '.forge' / 'verify')
-    except OSError:
-        pass
+    sources = [repo.home / 'verify_cmd'] + ([Path(repo.path) / '.forge' / 'verify'] if repo.path else [])
     out = set()
     for source in sources:
         try:
@@ -205,7 +202,7 @@ def rows(plan: Path) -> list:
 
 def size_notes(plan: Path) -> list:
     notes = []
-    configured = verify_commands(plan)
+    configured = {repo.name: verify_commands(repo) for repo in forge_repos.all_of(plan)}
     for row in rows(plan):
         try:
             prompt = (plan / 'tasks' / row['id'] / 'prompt.md').read_text(errors='replace')
@@ -232,7 +229,7 @@ def size_notes(plan: Path) -> list:
             notes.append((row['id'], 'no "## Out of scope" section, and the prompt is about %s: reviews of such tasks '
                           'tend to find a new edge case each round; list the cases it need not handle under "## Out of '
                           'scope" (a reviewer records a case an entry covers as a note, not a finding)' % word))
-        command = whole_suite_asked(prompt, configured)
+        command = whole_suite_asked(prompt, configured[forge_repos.task_name(plan, row['id'])])
         if command:
             notes.append((row['id'], 'acceptance criteria ask for the whole suite (`%s`): every attempt would run '
                           'it; name the task\'s own tests instead, the run\'s verification runs the suite after '
@@ -340,7 +337,7 @@ def waves(rows: list) -> list:
             deps = row.get('deps')
             if deps is None:
                 deps = '-'
-            files = row.get('files') or ''
+            files = row.get('area') or row.get('files') or ''
             ok = True
             if deps != '-':
                 for dep in deps.replace(',', ' ').split():
@@ -655,7 +652,11 @@ def read_plan(plan: Path):
         data = path.read_bytes()
     except OSError as err:
         raise PlanShapeError('cannot read %s' % path) from err
-    return data, parse_task_rows(data.decode('utf-8', 'surrogateescape'))
+    rows = parse_task_rows(data.decode('utf-8', 'surrogateescape'))
+    if forge_repos.several(plan):       # two tasks share a file only within one repository
+        for row in rows:
+            row['area'] = forge_repos.files(plan, row['id'], row['files'])
+    return data, rows
 
 
 def render_tasks(original: bytes, row: dict) -> bytes:
@@ -771,7 +772,7 @@ def combined_risk(risks: list):
 
 
 def commit_collapse(plan: Path, original: bytes, rows: list, row: dict, prompt: str, approach, info: dict,
-                    risk=None) -> None:
+                    risk=None, repo='') -> None:
     """Move the chain aside and write the combined task. A failure restores the plan."""
     moved, made_pre, replaced, made_combined, groups = [], False, False, False, None
     try:
@@ -794,6 +795,8 @@ def commit_collapse(plan: Path, original: bytes, rows: list, row: dict, prompt: 
             _atomic_write(combined / 'approach.md', approach)
         if risk is not None:
             _atomic_write(combined / 'risk', risk + '\n')
+        if repo:
+            _atomic_write(combined / forge_repos.TASK_FILE, repo + '\n')
         ids = [task['id'] for task in _parts_in_wave_order(rows)]
         dropped = None
         groups_path = plan / GROUPS_TSV
@@ -854,6 +857,11 @@ def command_collapse(plan: Path) -> int:
     if any(row.get('dwarf', '').strip() == 'external' for row in rows):
         print('not collapsed: external step')
         return 0
+    # One task changes one repository: a chain that goes from one to the next stays a chain.
+    worked = {forge_repos.task_name(plan, row['id']) for row in rows}
+    if len(worked) > 1:
+        print('not collapsed: several repositories')
+        return 0
     try:
         prompts, approaches = {}, {}
         for row in rows:
@@ -864,7 +872,7 @@ def command_collapse(plan: Path) -> int:
                 approaches[row['id']] = approach
         combined, prompt, approach = collapse_rows(rows, prompts, approaches)
         risk = combined_risk([read_risk(plan / 'tasks' / row['id'] / 'risk') for row in rows])
-        commit_collapse(plan, original, rows, combined, prompt, approach, info, risk)
+        commit_collapse(plan, original, rows, combined, prompt, approach, info, risk, worked.pop())
     except PlanShapeError as err:
         print('forge-plan-check: %s' % err, file=sys.stderr)
         return 2

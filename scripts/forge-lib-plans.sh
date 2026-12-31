@@ -58,30 +58,33 @@ plans_name_free() { # plans_name_free <repo> <run id>
 plans_name_no_branch() { # plans_name_no_branch <repo> <run id>
   [ -z "$(git -C "$1" for-each-ref --count=1 --format=x "refs/heads/forge/$2" "refs/heads/forge/$2-integration" 2>/dev/null)" ]
 }
-# The same for a plan in several repositories: its branches carry one name in all of them.
-plans_name_free_for() { # plans_name_free_for <plan dir> <repo> <run id>
-  local name home
-  plans_name_free "$2" "$3" || return 1
-  repos_several "$1" || return 0
-  for name in $(repos_each "$1"); do
-    home="$(repos_home "$1" "$name")"
-    [ "$home" = "$1" ] || plans_name_no_branch "$(cat "$home/repo")" "$3" || return 1
+# The same for a plan in several repositories: its branches carry one name in all of them. They are those of the plan, or are named here
+# while it has none yet.
+plans_name_free_for() { # plans_name_free_for <plan dir> <run id> <repo> [<further repo>...]
+  local plan="$1" rid="$2" name home
+  plans_name_free "$3" "$rid" || return 1
+  shift 3
+  for name in "$@"; do plans_name_no_branch "$name" "$rid" || return 1; done
+  repos_several "$plan" || return 0
+  for name in $(repos_each "$plan"); do
+    home="$(repos_home "$plan" "$name")"
+    [ "$home" = "$plan" ] || plans_name_no_branch "$(cat "$home/repo")" "$rid" || return 1
   done
 }
 
 # The name of a new run: its plan folder's, or <name>-2, <name>-3 and so on where an earlier run has that one. Under the same name it
 # would go on from the other one's work, in its worktrees.
-plans_new_name() { # plans_new_name <plan dir> <repo>
-  local name rid n=1
-  name="$(plans_run_id "$1")"; rid="$name"
-  until plans_name_free_for "$1" "$2" "$rid"; do n=$((n + 1)); rid="$name-$n"; done
+plans_new_name() { # plans_new_name <plan dir> <repo> [<further repo>...]
+  local plan="$1" name rid n=1; shift
+  name="$(plans_run_id "$plan")"; rid="$name"
+  until plans_name_free_for "$plan" "$rid" "$@"; do n=$((n + 1)); rid="$name-$n"; done
   printf '%s\n' "$rid"
 }
 
 # Gives a plan that has not run yet its name. One that it has already stays, unless another run has taken it since.
 plans_name_take() { # plans_name_take <plan dir> <repo>
   local rid; rid="$(cat "$1/run_id" 2>/dev/null)"
-  if [ -z "$rid" ] || ! plans_name_free_for "$1" "$2" "$rid"; then
+  if [ -z "$rid" ] || ! plans_name_free_for "$1" "$rid" "$2"; then
     rid="$(plans_new_name "$1" "$2")"
     printf '%s\n' "$rid" > "$1/run_id"
     [ "$rid" = "$(plans_run_id "$1")" ] || note "an earlier run is named $(plans_run_id "$1"): this one is $rid"
@@ -247,20 +250,32 @@ plans_chain_own_wt() { # plans_chain_own_wt <repo> <plan> <run id> <commit>
   printf '%s\n' "$want"
 }
 
+# Where a plan keeps what it has of a repository (forge-lib-repos.sh calls it the home), with the name it goes by there. Nothing where
+# the plan does not work in that one. The repository is given by its root, as plans_repo_root says it.
+plans_home_of() { # plans_home_of <plan> <root> -> name<TAB>home
+  local name home
+  for name in $(repos_each "$1"); do
+    home="$(repos_home "$1" "$name")"
+    [ "$(plans_repo_root "$(head -1 "$home/repo" 2>/dev/null)" "$home")" != "$2" ] || { printf '%s\t%s\n' "$name" "$home"; return 0; }
+  done
+}
+
 # plans_chain_early <plan> <plan's arguments...>: settles --after, and --at with it, before plan writes
 # anything. Refuses (exit 2) with nothing written; otherwise sets CHAIN_PREV (the previous plan's absolute
-# path), CHAIN_BASE (the commit to start from) and CHAIN_ACC (the previous plan's accepted commit, which is
-# CHAIN_BASE too without --at), all empty when plan has no new --after to apply: none given, or the one the
-# plan already records.
+# path) and, with an entry for each repository that both plans work in, CHAIN_NAME (what this plan calls it), CHAIN_BASE (the
+# commit to start from) and CHAIN_ACC (the previous plan's accepted commit, which is CHAIN_BASE too without --at). All are empty
+# when plan has no new --after to apply: none given, or the one the plan already records.
+# A run in several repositories may follow one that worked in some of them, and the other way round: what they have in common starts
+# where the previous plan ended, and each other one at the HEAD of its checkout.
 plans_chain_early() {
-  local plan="$1" given="" at="" repo_flag="" want="" arg have_after=0 have_at=0
+  local plan="$1" given="" ats=() flags=() want="" arg have_after=0
   shift
-  CHAIN_PREV=""; CHAIN_BASE=""; CHAIN_ACC=""; CHAIN_MOVE=0; CHAIN_WT=""
+  CHAIN_PREV=""; CHAIN_NAME=(); CHAIN_BASE=(); CHAIN_ACC=(); CHAIN_MOVE=(); CHAIN_WT=()
   for arg in "$@"; do
     case "$want" in
       --after) given="$arg"; have_after=1; want=""; continue ;;
-      --at) at="$arg"; have_at=1; want=""; continue ;;
-      --repo) repo_flag="$arg"; want=""; continue ;;
+      --at) ats+=("$arg"); want=""; continue ;;
+      --repo) flags+=("$arg"); want=""; continue ;;
     esac
     want=""
     case "$arg" in --after|--at|--repo) want="$arg" ;; esac
@@ -268,7 +283,7 @@ plans_chain_early() {
   [ "$want" != --after ] || die "--after needs a plan directory" 2
   [ "$want" != --at ] || die "--at needs a commit" 2
   if [ "$have_after" = 0 ]; then
-    [ "$have_at" = 0 ] || die "--at goes with --after: it is a commit that has that plan's work in it" 2
+    [ "${#ats[@]}" = 0 ] || die "--at goes with --after: it is a commit that has that plan's work in it" 2
     return 0
   fi
   [ -n "$given" ] || die "--after needs a plan directory" 2
@@ -278,29 +293,55 @@ plans_chain_early() {
   [ "$prev_phys" != "$(cd "$plan" && pwd -P)" ] || die "--after: a plan cannot come after itself" 2
   [ -s "$prev/tasks.tsv" ] && [ -s "$prev/run_id" ] && [ -s "$prev/repo" ] \
     || die "--after '$given' is not a plan directory (it needs tasks.tsv, run_id and repo)" 2
+
+  # The repositories of this plan, with the names they get in it, and what the previous plan has of each.
+  local names=() repos=() i name repo
+  if [ "${#flags[@]}" -gt 1 ]; then
+    for repo in "${flags[@]}"; do [ -d "$repo" ] || die "--repo '$repo' is not a directory" 2; done
+    local listed; listed="$(python3 "$SKILL_DIR/scripts/forge_repos.py" names "${flags[@]}" 2>&1)" || die "$listed" 2
+    while IFS=$'\t' read -r name repo; do names+=("$name"); repos+=("${repo%$'\r'}"); done <<< "$listed"
+    [ "${#names[@]}" -gt 1 ] || names=(.)
+  elif [ "${#flags[@]}" = 1 ]; then names=(.); repos=("${flags[0]}")
+  elif [ -s "$plan/repo" ]; then
+    for name in $(repos_each "$plan"); do names+=("$name"); repos+=("$(cat "$(repos_home "$plan" "$name")/repo")"); done
+  fi
+
   # Once a task of this plan has merged, its base is fixed: the predecessor it records again is a
   # plain re-plan, any other is refused.
-  local m
+  local m at
   for m in "$plan"/tasks/*/merged; do [ ! -e "$m" ] || merged=1; done
   [ ! -s "$plan/after" ] || old="$(head -1 "$plan/after")"
   if [ "$merged" = 1 ] && [ -n "$old" ]; then
     if [ "$old" = "$prev" ] || { [ -d "$old" ] && [ "$(cd "$old" && pwd -P)" = "$prev_phys" ]; }; then
-      [ "$have_at" = 0 ] || [ "$(git -C "$(head -1 "$prev/repo")" rev-parse --verify --quiet "${at:-none}^{commit}" 2>/dev/null)" = "$(head -1 "$plan/integration.base" 2>/dev/null)" ] \
-        || die "this plan has merged work: --at '$at' would move it to another base" 2
+      for at in ${ats[@]+"${ats[@]}"}; do
+        m=""
+        for name in $(repos_each "$plan"); do
+          repo="$(repos_home "$plan" "$name")"
+          [ "$(git -C "$(head -1 "$repo/repo")" rev-parse --verify --quiet "${at#"$name="}^{commit}" 2>/dev/null)" != "$(head -1 "$repo/integration.base" 2>/dev/null)" ] || m=1
+        done
+        [ -n "$m" ] || die "this plan has merged work: --at '$at' would move it to another base" 2
+      done
       return 0
     fi
     die "this plan already follows '$old' and has merged work: --after '$given' would move it to another base" 2
   fi
 
-  local repo="$repo_flag"
-  [ -n "$repo" ] || repo="$(cat "$plan/repo" 2>/dev/null)"
-  [ -n "$repo" ] || die "plan needs --repo the first time" 2
-  [ -d "$repo" ] || die "--repo '$repo' is not a directory" 2
-  local prepo; prepo="$(head -1 "$prev/repo")"
-  [ "$(plans_repo_root "$repo" "$plan")" = "$(plans_repo_root "$prepo" "$prev")" ] \
-    || die "--after '$given' belongs to another repository ($prepo), not $repo" 2
+  [ "${#repos[@]}" -gt 0 ] || die "plan needs --repo the first time" 2
+  local homes=() pnames=() found="" several=0
+  [ "${#repos[@]}" = 1 ] || several=1
+  for i in ${!repos[@]}; do
+    [ -d "${repos[$i]}" ] || die "--repo '${repos[$i]}' is not a directory" 2
+    homes[$i]="" pnames[$i]=""
+    IFS=$'\t' read -r name repo <<< "$(plans_home_of "$prev" "$(plans_repo_root "${repos[$i]}" "$(repos_home "$plan" "${names[$i]}")")")"
+    [ -z "$repo" ] || { homes[$i]="$repo" pnames[$i]="$name" found=1; }
+  done
+  if [ -z "$found" ]; then
+    m=""; for name in $(repos_each "$prev"); do m="${m:+$m, }$(head -1 "$(repos_home "$prev" "$name")/repo")"; done
+    if [ "$several" = 1 ]; then die "--after '$given' works in none of these repositories, but in $m" 2; fi
+    die "--after '$given' belongs to another repository ($m), not ${repos[0]}" 2
+  fi
 
-  local prid id st bad="" ibr tip acc
+  local prid id st bad="" ibr tip accs=() starts=() label
   prid="$(head -1 "$prev/run_id")"
   for id in $(all_ids "$prev/tasks.tsv"); do
     st="$(task_status "$prev" "$id")"
@@ -314,122 +355,160 @@ plans_chain_early() {
   done
   [ -z "$bad" ] || die "plan $prid is not finished: not merged yet: $bad" 2
   ibr="forge/$prid-integration"
-  tip="$(git -C "$repo" rev-parse --verify --quiet "refs/heads/$ibr")" \
-    || die "plan $prid's integration branch $ibr is missing" 2
-  acc="$(head -1 "$prev/accepted.integration" 2>/dev/null)"
-  [ -n "$acc" ] || die "plan $prid has no accepted.integration: run it first" 2
-  [ "$tip" = "$acc" ] \
-    || die "$ibr is at $(plans_short "$tip") but plan $prid accepted $(plans_short "$acc"): adopt it into that plan first (forge-parallel.sh adopt $prev --head --reason \"...\")" 2
+  for i in ${!repos[@]}; do
+    [ -n "${homes[$i]}" ] || continue
+    label="$(repos_label "${names[$i]}")"
+    tip="$(git -C "${repos[$i]}" rev-parse --verify --quiet "refs/heads/$ibr")" \
+      || die "${label}plan $prid's integration branch $ibr is missing" 2
+    accs[$i]="$(head -1 "${homes[$i]}/accepted.integration" 2>/dev/null)"
+    [ -n "${accs[$i]}" ] || die "${label}plan $prid has no accepted.integration: run it first" 2
+    [ "$tip" = "${accs[$i]}" ] \
+      || die "${label}$ibr is at $(plans_short "$tip") but plan $prid accepted $(plans_short "${accs[$i]}"): adopt it into that plan first (forge-parallel.sh adopt $prev$([ "${pnames[$i]}" = . ] || echo " --repo ${pnames[$i]}") --head --reason \"...\")" 2
+    starts[$i]="${accs[$i]}"
+  done
   local pid; pid="$(plans_live_pid "$prev")"
   [ -z "$pid" ] || die "plan $prid is running (scheduler pid $pid): wait for it to stop" 2
-  local start="$acc"
-  if [ "$have_at" = 1 ]; then
-    start="$(git -C "$repo" rev-parse --verify --quiet "${at:-none}^{commit}" 2>/dev/null)" \
-      || die "--at '$at' is not a commit of $repo" 2
-    git -C "$repo" merge-base --is-ancestor "$acc" "$start" >/dev/null 2>&1 \
-      || die "--at $(plans_short "$start") does not have the work of plan $prid in it ($(plans_short "$acc"))" 2
-  fi
+  for at in ${ats[@]+"${ats[@]}"}; do
+    local where="" start one own
+    for i in ${!repos[@]}; do
+      # NAME=COMMIT says whose it is. Without a name it is the one that has this commit.
+      own="$at"; m=0
+      for name in "${names[$i]}" "${pnames[$i]:-.}"; do case "$at" in "$name="?*) own="${at#*=}" m=1 ;; esac; done
+      one="$(git -C "${repos[$i]}" rev-parse --verify --quiet "${own:-none}^{commit}" 2>/dev/null)" || one=""
+      [ "$m" = 1 ] || [ -n "$one" ] || [ "$several" = 0 ] || continue
+      [ -z "$where" ] || [ "$m" = 1 ] || die "--at '$at' is a commit of more than one of the repositories: say whose, as in --at ${names[$i]}=$at" 2
+      where="$i" start="$one"
+      [ "$m" = 0 ] || break
+    done
+    if [ -z "$where" ]; then die "--at '$at' is a commit of none of the plan's repositories" 2; fi
+    [ -n "$start" ] || die "--at '$at' is not a commit of ${repos[$where]}" 2
+    [ -n "${homes[$where]}" ] && git -C "${repos[$where]}" merge-base --is-ancestor "${accs[$where]}" "$start" >/dev/null 2>&1 \
+      || die "--at $(plans_short "$start") does not have the work of plan $prid in it$([ -z "${homes[$where]}" ] || echo " ($(plans_short "${accs[$where]}"))")" 2
+    starts[$where]="$start"
+  done
   # This plan's own integration branch: a re-plan finds it where it belongs. A new plan has none yet.
-  local rid mine
-  if [ -s "$plan/run_id" ]; then rid="$(head -1 "$plan/run_id")"; else rid="$(plans_new_name "$plan" "$repo")"; fi
+  local rid mine home
+  if [ -s "$plan/run_id" ]; then rid="$(head -1 "$plan/run_id")"; else rid="$(plans_new_name "$plan" "${repos[@]}")"; fi
   [ -n "$rid" ] || die "'$plan' has no usable name: its run id is the directory name minus a leading 'forge-'" 2
   git check-ref-format "refs/heads/forge/$rid-integration" >/dev/null 2>&1 \
     || die "'$rid' cannot be part of a branch name; use a plan directory name of plain letters, digits, '-' and '_'" 2
-  if mine="$(git -C "$repo" rev-parse --verify --quiet "refs/heads/forge/$rid-integration")"; then
-    if [ "$mine" != "$start" ]; then
-      # Its own branch, still where this plan started and holding nothing of its work (a re-plan after the
-      # plan it follows moved, or after another --after), is moved to the new base. Any other branch of
-      # that name is somebody's work: it is never reset. `run` leaves that branch checked out in this
-      # plan's _integration worktree, and then tells you to re-plan the same predecessor once it moves:
-      # that checkout is moved with the branch. A different --after, or any other checkout, is refused.
-      local oldbase="" own=""
-      [ ! -s "$plan/integration.base" ] || oldbase="$(head -1 "$plan/integration.base")"
-      if [ "$merged" = 0 ] && [ -n "$oldbase" ] && [ "$mine" = "$oldbase" ]; then
-        if [ -n "$(git -C "$repo" worktree list --porcelain 2>/dev/null | grep -xF "branch refs/heads/forge/$rid-integration")" ]; then
-          if [ -n "$old" ] && { [ "$old" = "$prev" ] || { [ -d "$old" ] && [ "$(cd "$old" && pwd -P)" = "$prev_phys" ]; }; }; then
-            own="$(plans_chain_own_wt "$repo" "$plan" "$rid" "$oldbase")"
+  for i in ${!repos[@]}; do
+    [ -n "${homes[$i]}" ] || continue
+    repo="${repos[$i]}" start="${starts[$i]}" label="$(repos_label "${names[$i]}")" home="$(repos_home "$plan" "${names[$i]}")"
+    local move=0 wt=""
+    if mine="$(git -C "$repo" rev-parse --verify --quiet "refs/heads/forge/$rid-integration")"; then
+      if [ "$mine" != "$start" ]; then
+        # Its own branch, still where this plan started and holding nothing of its work (a re-plan after the
+        # plan it follows moved, or after another --after), is moved to the new base. Any other branch of
+        # that name is somebody's work: it is never reset. `run` leaves that branch checked out in this
+        # plan's _integration worktree, and then tells you to re-plan the same predecessor once it moves:
+        # that checkout is moved with the branch. A different --after, or any other checkout, is refused.
+        local oldbase=""
+        [ ! -s "$home/integration.base" ] || oldbase="$(head -1 "$home/integration.base")"
+        if [ "$merged" = 0 ] && [ -n "$oldbase" ] && [ "$mine" = "$oldbase" ]; then
+          if [ -n "$(git -C "$repo" worktree list --porcelain 2>/dev/null | grep -xF "branch refs/heads/forge/$rid-integration")" ]; then
+            if [ -n "$old" ] && { [ "$old" = "$prev" ] || { [ -d "$old" ] && [ "$(cd "$old" && pwd -P)" = "$prev_phys" ]; }; }; then
+              wt="$(plans_chain_own_wt "$repo" "$home" "$rid" "$oldbase")"
+            fi
+            if [ -z "$wt" ]; then
+              die "${label}forge/$rid-integration is checked out in a worktree: remove that worktree (git worktree remove) before planning from another base" 2
+            fi
           fi
-          if [ -z "$own" ]; then
-            die "forge/$rid-integration is checked out in a worktree: remove that worktree (git worktree remove) before planning from another base" 2
-          fi
-          CHAIN_WT="$own"
+          move=1
+        else
+          die "${label}forge/$rid-integration already exists at $(plans_short "$mine"), not at $(plans_short "$start") where $([ "$start" = "${accs[$i]}" ] && echo "plan $prid ended" || echo "this plan starts"): pick another plan directory name or delete that branch" 2
         fi
-        CHAIN_MOVE=1
-      else
-        die "forge/$rid-integration already exists at $(plans_short "$mine"), not at $(plans_short "$start") where $([ "$start" = "$acc" ] && echo "plan $prid ended" || echo "this plan starts"): pick another plan directory name or delete that branch" 2
       fi
     fi
-  fi
-  CHAIN_PREV="$prev"; CHAIN_BASE="$start"; CHAIN_ACC="$acc"
+    CHAIN_NAME+=("${names[$i]}"); CHAIN_BASE+=("$start"); CHAIN_ACC+=("${accs[$i]}"); CHAIN_MOVE+=("$move"); CHAIN_WT+=("$wt")
+  done
+  CHAIN_PREV="$prev"
 }
 
-# Writes what plans_chain_early settled: after, after.accepted, integration.base, and the integration branch.
-plans_chain_store() { # plans_chain_store <plan> <repo> <run id>
-  local plan="$1" repo="$2" rid="$3"
+# Writes what plans_chain_early settled: after and, for each repository that the two plans share, after.accepted, integration.base and
+# the integration branch.
+plans_chain_store() { # plans_chain_store <plan> <run id>
+  local plan="$1" rid="$2" i home repo base oldbase label
   [ -n "${CHAIN_PREV:-}" ] || return 0
-  local oldbase=""
-  [ ! -s "$plan/integration.base" ] || oldbase="$(head -1 "$plan/integration.base")"
-  if [ "${CHAIN_MOVE:-0}" = 1 ]; then
-    if [ -n "${CHAIN_WT:-}" ]; then
-      # The branch is checked out there, so `branch -f` cannot move it. The worktree is this plan's,
-      # clean, and still at the old base: reset follows the new tip and keeps untracked setup files.
-      git -C "$CHAIN_WT" reset --hard "$CHAIN_BASE" >/dev/null 2>&1 \
-        || die "could not move forge/$rid-integration to $(plans_short "$CHAIN_BASE")" 3
-    else
-      git -C "$repo" branch -f "forge/$rid-integration" "$CHAIN_BASE" >/dev/null 2>&1 \
-        || die "could not move forge/$rid-integration to $(plans_short "$CHAIN_BASE")" 3
+  for i in ${!CHAIN_NAME[@]}; do
+    home="$(repos_home "$plan" "${CHAIN_NAME[$i]}")"; repo="$(cat "$home/repo")"; base="${CHAIN_BASE[$i]}" oldbase=""
+    label="$(repos_label "${CHAIN_NAME[$i]}")"
+    [ ! -s "$home/integration.base" ] || oldbase="$(head -1 "$home/integration.base")"
+    if [ "${CHAIN_MOVE[$i]}" = 1 ]; then
+      if [ -n "${CHAIN_WT[$i]}" ]; then
+        # The branch is checked out there, so `branch -f` cannot move it. The worktree is this plan's,
+        # clean, and still at the old base: reset follows the new tip and keeps untracked setup files.
+        git -C "${CHAIN_WT[$i]}" reset --hard "$base" >/dev/null 2>&1 \
+          || die "${label}could not move forge/$rid-integration to $(plans_short "$base")" 3
+      else
+        git -C "$repo" branch -f "forge/$rid-integration" "$base" >/dev/null 2>&1 \
+          || die "${label}could not move forge/$rid-integration to $(plans_short "$base")" 3
+      fi
+      # What an earlier run accepted was that branch at the old base: it is not a tip to hold the branch to.
+      if [ -n "$oldbase" ] && [ "$(head -1 "$home/accepted.integration" 2>/dev/null)" = "$oldbase" ]; then
+        rm -f "$home/accepted.integration"
+      fi
+    elif ! git -C "$repo" rev-parse --verify --quiet "refs/heads/forge/$rid-integration" >/dev/null; then
+      git -C "$repo" branch "forge/$rid-integration" "$base" >/dev/null 2>&1 \
+        || die "${label}could not create forge/$rid-integration at $(plans_short "$base")" 3
     fi
-    # What an earlier run accepted was that branch at the old base: it is not a tip to hold the branch to.
-    if [ -n "$oldbase" ] && [ "$(head -1 "$plan/accepted.integration" 2>/dev/null)" = "$oldbase" ]; then
-      rm -f "$plan/accepted.integration"
-    fi
-  elif ! git -C "$repo" rev-parse --verify --quiet "refs/heads/forge/$rid-integration" >/dev/null; then
-    git -C "$repo" branch "forge/$rid-integration" "$CHAIN_BASE" >/dev/null 2>&1 \
-      || die "could not create forge/$rid-integration at $(plans_short "$CHAIN_BASE")" 3
-  fi
+    printf '%s\n' "$base" > "$home/integration.base" || die "could not write $home/integration.base" 3
+    if [ "$base" = "${CHAIN_ACC[$i]}" ]; then rm -f "$home/after.accepted"
+    else printf '%s\n' "${CHAIN_ACC[$i]}" > "$home/after.accepted" || die "could not write $home/after.accepted" 3; fi
+  done
   printf '%s\n' "$CHAIN_PREV" > "$plan/after" || die "could not write $plan/after" 3
-  printf '%s\n' "$CHAIN_BASE" > "$plan/integration.base" || die "could not write $plan/integration.base" 3
-  if [ "$CHAIN_BASE" = "$CHAIN_ACC" ]; then rm -f "$plan/after.accepted"
-  else printf '%s\n' "$CHAIN_ACC" > "$plan/after.accepted" || die "could not write $plan/after.accepted" 3; fi
 }
 
 # `auto` on a chained plan: its planner reads the code the plan starts from, which the user's checkout does not have
 # before the plan it follows was taken in. That is a checkout of CHAIN_BASE in the plan's own directory, there while
-# the planner works. Prints its path.
-plans_chain_tree() { # plans_chain_tree <plan> <repo>
-  local tree="$1/planner.tree" err
-  plans_chain_tree_drop "$1" "$2"
-  err="$(forge_worktree_add "$2" "$tree" --detach "$CHAIN_BASE" 2>&1 >/dev/null)" \
-    || die "could not check out $(plans_short "$CHAIN_BASE") for the planner to read: $(printf '%s\n' "$err" | forge_worktree_why)" 3
-  populate_submodules "$2" "$tree" "$1" planner >&2
-  rm -f "$1/submodules.txt"
-  printf '%s\n' "$tree"
+# the planner works; one for each repository that the two plans share.
+plans_chain_tree_at() { [ "$2" = . ] && printf '%s\n' "$1/planner.tree" || printf '%s\n' "$1/planner.tree.$2"; } # plans_chain_tree_at <plan> <name>
+plans_chain_trees() { # plans_chain_trees <plan>
+  local plan="$1" i tree repo err
+  plans_chain_trees_drop "$plan"
+  for i in ${!CHAIN_NAME[@]}; do
+    tree="$(plans_chain_tree_at "$plan" "${CHAIN_NAME[$i]}")"; repo="$(cat "$(repos_home "$plan" "${CHAIN_NAME[$i]}")/repo")"
+    err="$(forge_worktree_add "$repo" "$tree" --detach "${CHAIN_BASE[$i]}" 2>&1 >/dev/null)" \
+      || die "$(repos_label "${CHAIN_NAME[$i]}")could not check out $(plans_short "${CHAIN_BASE[$i]}") for the planner to read: $(printf '%s\n' "$err" | forge_worktree_why)" 3
+    populate_submodules "$repo" "$tree" "$plan" planner >&2
+    rm -f "$plan/submodules.txt"
+  done
 }
 
-plans_chain_tree_drop() { # plans_chain_tree_drop <plan> <repo>
-  [ -e "$1/planner.tree" ] || return 0
-  forge_worktree_remove "$2" --force "$1/planner.tree" >/dev/null 2>&1 \
-    || { rm -rf "$1/planner.tree"; forge_worktree_forget "$2" "$1/planner.tree"; }
+plans_chain_trees_drop() { # plans_chain_trees_drop <plan>
+  local name tree repo
+  for name in $(repos_each "$1"); do
+    tree="$(plans_chain_tree_at "$1" "$name")"
+    [ -e "$tree" ] || continue
+    repo="$(cat "$(repos_home "$1" "$name")/repo")"
+    forge_worktree_remove "$repo" --force "$tree" >/dev/null 2>&1 \
+      || { rm -rf "$tree"; forge_worktree_forget "$repo" "$tree"; }
+  done
   return 0
 }
 
 # The table's line for a chained plan. Nothing without `after`.
 plans_chain_line() { # plans_chain_line <plan>
   [ -s "$1/after" ] || return 0
-  local prev prid base=""
+  local prev prid base="" name home
   prev="$(head -1 "$1/after")"
   prid="$(head -1 "$prev/run_id" 2>/dev/null)"
   [ -n "$prid" ] || prid="$(plans_run_id "$prev")"
-  [ ! -s "$1/integration.base" ] || base="$(head -1 "$1/integration.base")"
-  printf 'after: %s (%s)\n' "$prid" "${base:0:12}"
+  for name in $(repos_each "$1"); do
+    home="$(repos_home "$1" "$name")"
+    [ -s "$home/integration.base" ] || continue
+    [ "$name" = . ] || base="${base:+$base, }$name "
+    base="$base$(head -1 "$home/integration.base" | awk '{ printf "%s", substr($0, 1, 12) }')"
+  done
+  printf 'after: %s (%s)\n' "$prid" "$base"
 }
 
 # `run` on a chained plan, before it creates or reuses the integration branch: while no task of
 # this plan has merged, the plan it follows must still end where this plan started. A plan that
 # moved on since (an adoption, a later run) would make this plan's tasks start from old code.
 # An ancestor is enough: a plan split from a chained plan starts later than its predecessor ended.
-plans_chain_run_check() { # plans_chain_run_check <plan> <repo>
-  local plan="$1" repo="$2" prev prid acc base m
+plans_chain_run_check() { # plans_chain_run_check <plan>
+  local plan="$1" repo prev prid acc base m name home phome any=""
   [ -s "$plan/after" ] || return 0
   for m in "$plan"/tasks/*/merged; do [ ! -e "$m" ] || return 0; done
   prev="$(head -1 "$plan/after")"
@@ -438,11 +517,20 @@ plans_chain_run_check() { # plans_chain_run_check <plan> <repo>
     return 0
   fi
   prid="$(head -1 "$prev/run_id" 2>/dev/null)"; [ -n "$prid" ] || prid="$(plans_run_id "$prev")"
-  acc="$(head -1 "$prev/accepted.integration")"
-  base="$(head -1 "$plan/integration.base" 2>/dev/null)"
-  [ -n "$base" ] || die "plan $plan follows $prev but has no integration.base: run plan $plan --after $prev again" 3
-  git -C "$repo" merge-base --is-ancestor "$acc" "$base" >/dev/null 2>&1 \
-    || die "plan $prid moved since this plan was made: run plan $plan --after $prev again" 3
+  for name in $(repos_each "$plan"); do
+    home="$(repos_home "$plan" "$name")"; repo="$(cat "$home/repo")"
+    if repos_several "$plan" || repos_several "$prev"; then
+      phome="$(plans_home_of "$prev" "$(plans_repo_root "$repo" "$home")")"; phome="${phome#*$'\t'}"
+      [ -n "$phome" ] || continue             # the plan before this one did not work here
+    else phome="$prev"; fi
+    any=1
+    acc="$(head -1 "$phome/accepted.integration" 2>/dev/null)"
+    base="$(head -1 "$home/integration.base" 2>/dev/null)"
+    [ -n "$base" ] || die "$(repos_label "$name")plan $plan follows $prev but has no integration.base: run plan $plan --after $prev again" 3
+    git -C "$repo" merge-base --is-ancestor "$acc" "$base" >/dev/null 2>&1 \
+      || die "$(repos_label "$name")plan $prid moved since this plan was made: run plan $plan --after $prev again" 3
+  done
+  [ -n "$any" ] || die "plan $plan follows $prev, which works in none of its repositories: run plan $plan --after $prev again" 3
 }
 
 # `integrate` on a chained plan: the run ids from the first plan to this one, from the after files.
