@@ -2,7 +2,7 @@
 // the rules that something of it was dressed by, and the elements that showed: its stylesheet and its markup are parts of the
 // whole ones, in the same order. What only some of the views have says where it holds (bring.js).
 import * as css from './css.js'
-import { escapeAttr, parse } from './markup.js'
+import { elements, escapeAttr, parse } from './markup.js'
 
 // ---- rules
 
@@ -151,11 +151,6 @@ export function treeOf(text, view = null) {
   return make(parse(text))
 }
 
-export const kidsOf = (node) => node.children.filter(({ type }) => type === 'element')
-export function* nodesIn(node) {
-  yield node
-  for (const child of node.children ?? []) yield* nodesIn(child)
-}
 export const attrOf = (node, name) => node.attrs?.get(name) ?? null
 export const wordsIn = (node) => (node.type === 'text' ? node.text : node.children.map(wordsIn).join(' ')).replace(/\s+/g, ' ').trim()
 
@@ -192,7 +187,7 @@ function alike(a, b) {
 }
 
 // A wrapper that does nothing in one of the views is not there in it: what it holds is.
-const only = (node) => (node.type === 'element' && kidsOf(node).length === 1 && node.children.every((one) => one.type === 'element' || isBlank(one)) ? kidsOf(node)[0] : null)
+const only = (node) => (node.type === 'element' && elements(node).length === 1 && node.children.every((one) => one.type === 'element' || isBlank(one)) ? elements(node)[0] : null)
 const through = (outer, node) => {
   let depth = 0
   for (let at = only(outer); at && depth < 4; at = only(at), depth++) if (alike(at, node) >= 2) return true

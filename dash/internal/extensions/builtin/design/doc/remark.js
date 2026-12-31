@@ -140,6 +140,108 @@ function said(name, mine, { from, to }) {
   return { clash: isClash, now: list.write(all) }
 }
 
+// placer answers where a change of the markup of something goes: the page, or that of the component that it is a part of by now, as
+// {page, node, isPart, add(id, edits)}, null for nowhere. An edit of a component is made once, whichever of its copies asks for it.
+// parts is a Map of those pages -> {edits}.
+function placer(draft, file, mine, edits) {
+  const parts = new Map()
+  const copies = new Map()
+  const besideFor = (copy) => {
+    if (!copies.has(copy)) {
+      const beside = besideOf(draft, file, copy.key)
+      copies.set(copy, beside && { file: beside.one.file, page: beside.one.page, of: new Map([...beside.twins].map(([a, b]) => [a.key, b])) })
+    }
+    return copies.get(copy)
+  }
+  const onPage = (node) => ({ page: mine, node, isPart: false, add: (_id, some) => edits.push(...some) })
+  const place = (node) => {
+    const copy = copyIn(node)
+    if (!copy) return onPage(node)
+    const beside = besideFor(copy)
+    const its = beside?.of.get(node.key)
+    if (!its) return null
+    if (!parts.has(beside.file)) parts.set(beside.file, { edits: [], done: new Set() })
+    const part = parts.get(beside.file)
+    const add = (id, some) => {
+      if (!part.done.has(id)) part.edits.push(...some)
+      part.done.add(id)
+    }
+    return { page: beside.page, node: its, isPart: true, add }
+  }
+  return { parts, onPage, place }
+}
+
+// What each kind of change does to the thing of the page that it is about (node), true where that made one. on is what remark
+// gives them.
+const DOES = { words: write, shape: write, attr: say, gone: drop, more: put, moved: put }
+
+function write({ mine, edits, clash }, change, node) {
+  const { at, from, to } = change
+  const isBare = at.type === 'text'
+  const now = flat(isBare ? outer(mine.text, node) : inner(mine, node))
+  if (now === flat(to) || (now !== flat(from) && !clash(change, node, now, flat(to)))) return false
+  edits.push(...(isBare ? [{ start: node.start, end: node.end, text: to }] : setInner(mine.text, node, to)))
+  return true
+}
+
+function say({ swaps, clash, onPage, place }, change, node) {
+  const { name, from, to } = change
+  const spot = isSaid.test(name) ? onPage(node) : place(node)
+  if (!spot) return false
+  const own = attr(spot.node, name)?.bare ? true : value(spot.node, name)
+  const next = said(name, own, change)
+  if (next.now === own || (next.clash && !clash(change, node, own, to))) return false
+  if (spot.isPart && name === 'class') swaps.push({ key: node.key, from: wordsIn(from), to: wordsIn(to) })
+  spot.add(`${name} ${spot.node.key}`, setAttr(spot.page.text, spot.node, name, next.now))
+  return true
+}
+
+function drop({ base, mine, gone, called, clash, onPage, place }, change, node) {
+  const isCopy = value(node, 'data-component') !== null
+  let spot = node.type === 'text' ? onPage(node) : place(node)
+  if (!spot) return false
+  // A copy goes itself, and not its component.
+  if (spot.isPart && isCopy && copyIn(node.parent) === null) spot = onPage(node)
+  const isSame = plainly(outer(base.text, change.at)) === plainly(outer(mine.text, node))
+  if (!isSame && !spot.isPart && !isCopy && !clash(change, node, texts(mine.text, node) || called(node), null)) return false
+  if (!spot.isPart) gone.push(spot.node)
+  spot.add(`gone ${spot.node.key}`, [{ ...without(spot.page.text, spot.node), whole: spot.node }])
+  return true
+}
+
+function put(on, change, node) {
+  const { mine, edits, gone, lost, called, place, twin } = on
+  const isMove = change.kind === 'moved'
+  const parent = twin(change.parent)
+  if (!parent || parent.type !== 'element') {
+    lost.push({ called: called(node), why: 'gone' })
+    return false
+  }
+  const spot = place(parent)
+  if (!spot || (isMove && (spot.isPart || copyIn(node.parent) || inside(parent, node)))) return false
+  const [after, before] = [change.after, change.before].map((one) => {
+    const near = twin(one)
+    if (!near || near.parent !== parent) return null
+    return spot.isPart ? place(near)?.node : near
+  })
+  if (isMove && node.parent === parent && isThere(node, after, before)) return false
+  const html = isMove ? outer(mine.text, node) : asCopies(change.html, spot.node)
+  if (!isMove && partsOf(mine, parent).some((one) => flat(outer(mine.text, one)) === flat(html))) return false
+  spot.add(`more ${flat(html)}`, putBeside(spot.page.text, spot.node, after, before, html))
+  if (isMove) {
+    gone.push(node)
+    edits.push({ ...without(mine.text, node), whole: node })
+  }
+  return true
+}
+
+// isThere says that a person has put something beside those things already.
+function isThere(node, after, before) {
+  const row = elements(node.parent)
+  const i = row.indexOf(node)
+  return after ? row[i - 1] === after : !before || row[i + 1] === before
+}
+
 // remark takes changes over into a page of a draft. decide says of one that a person changed too whether the app's is to be
 // taken: decide({id, kind, key, called, mine, theirs}). It answers {n, swaps, lost}: how many were made; the classes that
 // something in a copy of a component got others for, as its looks stand in the component's own rules; and what has no place
@@ -148,101 +250,19 @@ export function remark(draft, file, base, changes, decide) {
   const mine = draft.page(file)
   const { pairs } = pairsOf(base, mine)
   const [edits, gone, swaps, lost] = [[], [], [], []]
-  const parts = new Map() // the page of a component -> {page, edits, done}
-  const copies = new Map()
-  let n = 0
-  // place is where a change of the markup of something goes: the page, or that of the component that it is a part of by now.
-  const place = (node) => {
-    const copy = copyIn(node)
-    if (!copy) return { page: mine, node, add: (id, some) => edits.push(...some) }
-    if (!copies.has(copy)) {
-      const beside = besideOf(draft, file, copy.key)
-      copies.set(copy, beside && { file: beside.one.file, page: beside.one.page, of: new Map([...beside.twins].map(([a, b]) => [a.key, b])) })
-    }
-    const beside = copies.get(copy)
-    const its = beside?.of.get(node.key)
-    if (!its) return null
-    if (!parts.has(beside.file)) parts.set(beside.file, { edits: [], done: new Set() })
-    const part = parts.get(beside.file)
-    return {
-      page: beside.page,
-      node: its,
-      isPart: true,
-      add: (id, some) => {
-        if (!part.done.has(id)) part.edits.push(...some)
-        part.done.add(id)
-      },
-    }
-  }
-  const called = (node) => nameOf(mine, node.type === 'text' ? node.parent : node)
-  const clash = (change, node, own, theirs) => decide({ id: `${file} ${change.kind} ${change.name ?? ''} ${change.at.start}`, kind: change.kind, name: change.name, file, key: (node.type === 'text' ? node.parent : node).key, called: called(node), mine: own, theirs })
+  const { parts, onPage, place } = placer(draft, file, mine, edits)
+  const elementOf = (node) => (node.type === 'text' ? node.parent : node)
+  const called = (node) => nameOf(mine, elementOf(node))
+  const clash = ({ kind, name, at }, node, own, theirs) => decide({ id: `${file} ${kind} ${name ?? ''} ${at.start}`, kind, name, file, key: elementOf(node).key, called: called(node), mine: own, theirs })
   const twin = (node) => (node ? (pairs.get(node) ?? null) : null)
-
+  const on = { base, mine, edits, gone, swaps, lost, called, clash, onPage, place, twin }
+  let n = 0
   for (const change of changes) {
-    const { kind, at } = change
+    const { kind, at, html } = change
     const node = twin(at)
-    if (!node) {
-      // What a person took away stays away; what came into it has nowhere to go.
-      if (kind === 'more') lost.push({ called: texts(change.html, { children: [], ...at }) || at.tag, why: 'gone' })
-      continue
-    }
-    if (kind === 'words' || kind === 'shape') {
-      const isBare = at.type === 'text'
-      const now = isBare ? outer(mine.text, node) : inner(mine, node)
-      if (flat(now) === flat(change.to)) continue
-      if (flat(now) !== flat(change.from) && !clash(change, node, flat(now), flat(change.to))) continue
-      edits.push(...(isBare ? [{ start: node.start, end: node.end, text: change.to }] : setInner(mine.text, node, change.to)))
-      n++
-    } else if (kind === 'attr') {
-      const spot = isSaid.test(change.name) ? { page: mine, node, add: (_id, some) => edits.push(...some) } : place(node)
-      if (!spot) continue
-      const own = attr(spot.node, change.name)?.bare ? true : value(spot.node, change.name)
-      const next = said(change.name, own, change)
-      if (next.now === own) continue
-      if (next.clash && !clash(change, node, own, change.to)) continue
-      if (spot.isPart && change.name === 'class') swaps.push({ key: node.key, from: wordsIn(change.from), to: wordsIn(change.to) })
-      spot.add(`${change.name} ${spot.node.key}`, setAttr(spot.page.text, spot.node, change.name, next.now))
-      n++
-    } else if (kind === 'gone') {
-      const spot = node.type === 'text' ? { page: mine, node, add: (_id, some) => edits.push(...some) } : place(node)
-      if (!spot || (spot.isPart && value(node, 'data-component') !== null && copyIn(node.parent) === null)) {
-        if (!spot) continue
-        Object.assign(spot, { page: mine, node, isPart: false, add: (_id, some) => edits.push(...some) })
-      }
-      const isSame = plainly(outer(base.text, at)) === plainly(outer(mine.text, node))
-      if (!isSame && !spot.isPart && value(node, 'data-component') === null && !clash(change, node, texts(mine.text, node) || called(node), null)) continue
-      if (!spot.isPart) gone.push(spot.node)
-      spot.add(`gone ${spot.node.key}`, [{ ...without(spot.page.text, spot.node), whole: spot.node }])
-      n++
-    } else {
-      const parent = twin(change.parent)
-      if (!parent || parent.type !== 'element') {
-        lost.push({ called: called(node), why: 'gone' })
-        continue
-      }
-      const spot = place(parent)
-      const of = (one) => {
-        const near = twin(one)
-        if (!near || near.parent !== parent) return null
-        return spot.isPart ? place(near)?.node : near
-      }
-      if (!spot || (kind === 'moved' && (spot.isPart || copyIn(node.parent) || inside(parent, node)))) continue
-      const [after, before] = [of(change.after), of(change.before)]
-      if (kind === 'moved' && node.parent === parent) {
-        // A person has put it there already.
-        const row = partsOf(mine, parent).filter((one) => one.type === 'element')
-        const i = row.indexOf(node)
-        if (after ? row[i - 1] === after : !before || row[i + 1] === before) continue
-      }
-      const html = kind === 'moved' ? outer(mine.text, node) : asCopies(change.html, spot.node)
-      if (kind === 'more' && partsOf(mine, parent).some((one) => flat(outer(mine.text, one)) === flat(html))) continue
-      spot.add(`more ${flat(html)}`, putBeside(spot.page.text, spot.node, after, before, html))
-      if (kind === 'moved') {
-        gone.push(node)
-        edits.push({ ...without(mine.text, node), whole: node })
-      }
-      n++
-    }
+    if (node) n += DOES[kind](on, change, node) ? 1 : 0
+    // What a person took away stays away; what came into it has nowhere to go.
+    else if (kind === 'more') lost.push({ called: texts(html, { children: [], ...at }) || at.tag, why: 'gone' })
   }
   // In what goes nothing else changes.
   const isLeft = (edit) => !gone.some((node) => edit.whole !== node && edit.start >= node.start && edit.end <= node.end && !(edit.start === edit.end && (edit.start === node.start || edit.start === node.end)))
