@@ -3856,6 +3856,22 @@ repos_untouched() { # repos_untouched <plan> <name>
   [ -z "$base" ] || [ "$(git -C "$(repos_int_wt "$home")" rev-parse HEAD 2>/dev/null)" = "$base" ]
 }
 
+# A run before this one left work in this repository, which this run's branch there has as well: a plan that follows another starts
+# where that one ended, and one merge brings what all of them did. In a run of several this one may not have touched it.
+repos_inherited() { # repos_inherited <plan> <name>
+  local at="$1" home root n=0
+  home="$(repos_home "$1" "$2")"
+  [ -s "$at/after" ] || return 1
+  root="$(plans_repo_root "$(head -1 "$home/repo")" "$home")"
+  while [ -s "$at/after" ] && [ "$n" -lt 64 ]; do
+    at="$(head -1 "$at/after")"; n=$((n + 1))
+    home="$(plans_home_of "$at" "$root")"; home="${home#*$'\t'}"
+    [ -n "$home" ] || return 1
+    [ ! -s "$home/accepted.integration" ] || [ "$(head -1 "$home/accepted.integration")" = "$(head -1 "$home/integration.base" 2>/dev/null)" ] || return 0
+  done
+  return 1
+}
+
 # The checks of a run in several repositories: of each one where something has merged, one after another, each with the commands and
 # the results of its own, and then of the plan, joined (forge_repos.py). In a shell of its own. `changed` leaves out one that passed
 # as it is now: a retry changes a single one. 0 where each passed, 130 stopped, else 1.
@@ -5069,8 +5085,10 @@ do_integrate() {
   for name in $(repos_each "$PLAN"); do
     home="$(repos_home "$PLAN" "$name")"; REPO="$(cat "$home/repo")"; label="$(repos_label "$name")"
     if [ "$name" != . ]; then
-      # Nothing of the run is in this one: its branch is left alone, whatever is checked out there.
-      ! repos_untouched "$PLAN" "$name" || continue
+      # Nothing of the run is in this one, nor of one before it that waits to be taken in: its branch is left alone, whatever is
+      # checked out there.
+      if repos_untouched "$PLAN" "$name" &&
+         { ! repos_inherited "$PLAN" "$name" || git -C "$REPO" merge-base --is-ancestor "$int_br" HEAD 2>/dev/null; }; then continue; fi
       # An integrate before this one brought it in, and not all the others.
       if git -C "$REPO" merge-base --is-ancestor "$int_br" HEAD 2>/dev/null; then
         note "$name: its branch has the work of this run already"

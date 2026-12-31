@@ -359,6 +359,21 @@ class ChainTests(ReposCase):
         _plan, said = self.plan_after('none', one, third, code=2)
         self.assertIn('belongs to another repository', said)
 
+    def test_an_integrate_brings_what_the_runs_before_it_left_in_each(self):
+        first = self.two()
+        self.forge('run', first)
+        third = self.repository('jobs')
+        plan, _ = self.plan_after('next', first, self.web, self.api, third)
+        self.forge('run', plan)
+        last, _ = self.plan_after('last', plan, self.web, self.api, third, tasks=(('d', '-', 'web', 'd.txt', ''),))
+        self.forge('run', last)
+        self.git('checkout', '-q', '--detach', repo=third)      # nothing of any of them is there: it is left alone as it is
+        said = self.forge('integrate', last, '--approved')
+        self.assertIn('plan \u2192 next \u2192 last', said)
+        self.assertEqual([self.files(self.api), self.files(self.web)], [['a.txt', 'base.txt'], ['b.txt', 'base.txt', 'c.txt', 'd.txt']])
+        self.assertIn('nothing to do', self.forge('integrate', plan, '--approved'))
+        self.assertIn('nothing to do', self.forge('integrate', last, '--approved'))
+
     def test_a_fix_starts_from_a_commit_of_each(self):
         first = self.two()
         self.forge('run', first)
