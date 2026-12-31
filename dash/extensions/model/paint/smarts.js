@@ -2,18 +2,20 @@
 // edges and hollows of whatever it is on, and a few parameters turn what one wants another way. What follows a colour that
 // somebody turns is lighter or darker by adjust, and has none of its own. The skill skills/materials tells how such are made.
 
-// sticker is one colour of a sticker in each square of a grid, turned, moved and sized by chance: round, or with corners. inner
-// is how large it is against the paper, so that this shows about it; print says by a formula where that colour is.
-const sticker = (name, color, inner, print, height = 0) => ({ kind: 'fill', name, color, roughness: 0.5, metalness: 0, height, mask: { by: 'formula', scale: 0.06, a: 0.85, formula: `i = floor(across); j = floor(up)
-t = (random(i, j, 3) - 0.5) * 1.2
+// STICKER is a mask of one sticker in each square of a grid, turned, moved and sized by chance: round, or with corners. inner
+// is how large it is: what is printed on one leaves a rim of paper. Every other print has stripes inside a border.
+const STICKER = (inner, print = '1') => ({ by: 'formula', scale: 0.06, a: 0.85, formula: `i = floor(across); j = floor(up)
+t = (random(i, j, 3) - 0.5) * 1.2; p = cos(t); q = sin(t)
 m = fract(across) - 0.5 - (random(i, j, 1) - 0.5) * 0.16; n = fract(up) - 0.5 - (random(i, j, 2) - 0.5) * 0.16
-e = abs(m * cos(t) + n * sin(t)); f = abs(n * cos(t) - m * sin(t))
+e = abs(m * p + n * q); f = abs(n * p - m * q)
 w = (0.3 + random(i, j, 4) * 0.16) * ${inner}; h = (0.22 + random(i, j, 5) * 0.18) * ${inner}
 s = random(i, j, 6) < 0.35 ? length(m, n) - h : max(e - w, f - h)
-smooth(0.012, -0.012, s) * (random(i, j, 7) < a) * ${print}` } })
-// Every fourth is of this colour, and every other one has stripes inside a border.
-const PRINT = (n) => `(floor(random(i, j, 8) * 4) == ${n}) * (random(i, j, 9) < 0.5 ? 1 : max(smooth(-0.1, 0.1, abs(fract(e * 9) - 0.5) - 0.2), smooth(-0.06, -0.04, s)))`
-const SHEETS = ['Paper', 'Red', 'Blue', 'Yellow', 'Black']
+(random(i, j, 7) < a) * smooth(0.012, -0.012, s) * ${print}` })
+const STRIPES = '(random(i, j, 9) < 0.5 ? 1 : max(smooth(-0.1, 0.1, abs(fract(e * 9) - 0.5) - 0.2), smooth(-0.06, -0.04, s)))'
+const SHEETS = ['Paper', 'Print']
+// ink is one colour of the prints, on every fourth of them.
+const ink = (name, color, n) => ({ kind: 'fill', name, color, roughness: 0.5, metalness: 0, height: 0, ...(n ? { mask: { by: 'formula', scale: 0.06, formula: `floor(random(floor(across), floor(up), 8) * 4) == ${n}` } } : {}) })
+const INKS = ['Blue', 'Yellow', 'Black']
 
 export const MATERIALS = {
   'verdigris brass': {
@@ -38,17 +40,14 @@ smooth(1.05 - a, 1.3 - a, g + 0.1) * (0.75 + 0.25 * noise(x * 6, y * 6, z * 6, 3
     tags: ['metal', 'laptop', 'stickers', 'case'],
     thing: { color: '#b4b7bb', metalness: 1, roughness: 0.36, parameters: {
       Stickers: { about: 'how many places have one', sets: SHEETS.map((one) => `${one}/mask/1/a`) },
-      Size: { about: 'how large they are', sets: SHEETS.map((one) => ({ at: `${one}/mask/1/scale`, low: 0.02, high: 0.16 })) },
+      Size: { about: 'how large they are', sets: [...SHEETS, ...INKS].map((one) => ({ at: `${one}/mask/1/scale`, low: 0.02, high: 0.16 })) },
       Worn: { about: 'how far they are rubbed off at the edges', sets: { at: 'Stickers/mask/1/from', low: 0.9, high: 0.05 } },
       Metal: { sets: 'color', about: 'the colour of the metal' },
     }, layers: [
       { kind: 'brushed', name: 'Brushed metal', opacity: 0.6 },
       { kind: 'group', name: 'Stickers', mask: { by: 'edges', invert: true, from: 0.55, to: 0.75, ragged: 1 }, layers: [
-        sticker('Paper', '#f4f1e8', 1, '1', 0.00025),
-        sticker('Red', '#c8412f', 0.82, PRINT(0)),
-        sticker('Blue', '#2c6e8f', 0.82, PRINT(1)),
-        sticker('Yellow', '#e3b23c', 0.82, PRINT(2)),
-        sticker('Black', '#23262b', 0.82, PRINT(3)),
+        { kind: 'fill', name: 'Paper', color: '#f4f1e8', roughness: 0.5, metalness: 0, height: 0.00025, mask: STICKER(1) },
+        { kind: 'group', name: 'Print', mask: STICKER(0.82, STRIPES), layers: [ink('Red', '#c8412f', 0), ink('Blue', '#2c6e8f', 1), ink('Yellow', '#e3b23c', 2), ink('Black', '#23262b', 3)] },
       ] },
       { kind: 'scratches', name: 'Scratches', opacity: 0.4 },
     ] },
