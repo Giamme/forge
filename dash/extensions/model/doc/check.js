@@ -220,44 +220,71 @@ function wasClosed(object, scene, builder) {
 // 3D file is as others made it: only what was worked on is looked at closely.
 function meshes(all, scene, builder, { long, several }) {
   const found = { holes: [], seams: [], forks: [], turned: [], flat: [], bits: [], apart: [], through: [], thin: [], bent: [], fine: [], lay: [], held: [] }
-  for (const { name, object, made, matrix, material } of new Map(all.map((one) => [one.name, one]).reverse()).values()) {
-    const there = (p) => place(moved(matrix, add(p, made.shift ?? [0, 0, 0])))
-    const tell = (kind, text) => found[kind].push({ names: [name], text })
-    const changes = object.modifiers ?? []
-    const [worked, given, joined] = [changes.length > 0, object.shape === 'mesh', Boolean(object.join)]
-    if (worked || given || joined || object.shape === 'file') {
-      const faults = faultsOf(made)
-      if (faults?.turned?.all) tell('turned', `${name} is inside out: its faces look inwards, and light falls on it the wrong way. outward turns them round.`)
-      if (faults && (object.shape !== 'file' || worked)) {
-        const { rims, twice, forks, turned, none, bits, apart, bent } = faults
-        if (twice) tell('seams', `${name} has a seam that is not joined: ${many(twice.count, 'point')} of its open edges lie at the same place as others, such as ${there(twice.at)}. merge makes them one.`)
-        else if (rims.length && made.open && wasClosed(object, scene, builder)) tell('holes', `${name} is not closed any more: it has ${many(rims.length, 'hole')}, ${rims.length > 1 ? 'the largest ' : ''}with ${many(rims[0].edges, 'edge')}, at ${there(rims[0].at)}. Where that is not meant, fill closes it.`)
-        if (forks) tell('forks', `${many(forks.count, 'edge')} of ${name} ha${forks.count === 1 ? 's' : 've'} more than two faces, such as at ${there(forks.at)}: take away the face inside, or the one that is there twice.`)
-        if (turned && !turned.all) tell('turned', `${many(turned.count, 'face')} of ${name} look${turned.count === 1 ? 's' : ''} the other way than those beside ${turned.count === 1 ? 'it' : 'them'}, such as at ${there(turned.at)}: outward has all of them look out of it.`)
-        // What goes over all of a body, as a taper to a point or bumps on a thin plate, leaves little things that nobody minds.
-        const byHand = given || changes.some(({ kind }) => (CHANGES[kind].group ?? 'whole') !== 'whole')
-        if (none && byHand) tell('flat', `${many(none.count, 'face')} of ${name} ha${none.count === 1 ? 's' : 've'} no area, such as at ${there(none.at)}: merge takes them away.`)
-        if (bits) tell('bits', `${bits.count === 1 ? 'A tiny piece' : `${bits.count} tiny pieces`} of ${name} hang${bits.count === 1 ? 's' : ''} loose beside the rest, such as at ${there(bits.at)}: delete ${bits.count === 1 ? 'it' : 'them'}, chosen with part.`)
-        // Parts that are to run into one another, and do not reach: an ear that floats beside its head.
-        if (apart && object.join === 'union' && object.blend > 0) tell('apart', `${name} joins its parts softly, and is of ${apart.count} pieces that do not hang together: the smallest is at ${there(apart.at)}. Move it into the rest, or where that is meant leave it.`)
-        if (bent) tell('bent', `${bent.count === 1 ? 'A face' : `${bent.count} faces`} of ${name} with more than four corners ${bent.count === 1 ? 'is' : 'are'} not flat, up to ${metres(bent.far * Math.cbrt(Math.abs(determinant(matrix))))} off at ${there(bent.at)}: cut ${bent.count === 1 ? 'it' : 'them'} into quads, or it shows a crease.`)
-        const through = byHand || changes.some(({ kind }) => kind === 'bend') ? crossingOf(made) : null
-        if (through) tell('through', `The surface of ${name} runs through itself at ${there(through.at)}: move or smooth it there, or let remesh make one skin of it.`)
-        const thin = changes.some(({ kind }) => CHANGES[kind].group === 'sculpt') ? stretchedOf(made) : null
-        if (thin) tell('thin', `${Math.round(thin.share * 100)} % of the surface of ${name} is long thin triangles, the longest at ${there(thin.at)}: brushes leave marks there. remesh makes them even.`)
-      }
+  for (const body of new Map(all.map((one) => [one.name, one]).reverse()).values()) {
+    const { name, object, made, matrix } = body
+    // What tells of a body has tell(kind, text), and there(p), which says a place of it as it is in the scene.
+    const say = {
+      tell: (kind, text) => found[kind].push({ names: [name], text }),
+      there: (p) => place(moved(matrix, add(p, made.shift ?? [0, 0, 0]))),
     }
+    if (object.modifiers?.length || object.shape === 'mesh' || object.join || object.shape === 'file') surfaceTold(body, say, () => wasClosed(object, scene, builder))
     const held = looseOf(made)
-    if (held) tell('held', `${many(held.count, 'point')} of ${name} hold${held.count === 1 ? 's' : ''} on to no bone, such as at ${there(held.at)}: ${held.count === 1 ? 'it stays' : 'they stay'} behind when the others move.`)
+    if (held) say.tell('held', `${many(held.count, 'point')} of ${name} hold${held.count === 1 ? 's' : ''} on to no bone, such as at ${say.there(held.at)}: ${held.count === 1 ? 'it stays' : 'they stay'} behind when the others move.`)
     const count = made.mesh.index.length / 3
-    const fine = count > FINE ? fineOf(made) * Math.cbrt(Math.abs(determinant(matrix))) : Infinity
-    if (fine < long / 1500) tell('fine', `${name} has ${Math.round(count / 1000)} thousand triangles, each about ${metres(fine)} wide: with all of the model in the picture that is less than a dot. Fewer would look the same.`)
-    const lay = layFor(object, made, material, scene)
-    if (lay?.none) tell('lay', `${name} wears a picture but has no places for it, so it shows one colour of it: unwrap lays it out.`)
-    else if (lay?.stretched > 0.5) tell('lay', `The picture on ${name} is stretched more than six times as far one way as the other on ${Math.round(lay.stretched * 100)} % of it, such as at ${there(lay.at)}: unwrap lays it out evenly.`)
-    else if (lay?.over > 0.03 && object.paint) tell('lay', `${Math.round(lay.over * 100)} % of what is painted on ${name} shows in two places of it: unwrap gives each its own.`)
+    const fine = count > FINE ? fineOf(made) * sizeIn(matrix) : Infinity
+    if (fine < long / 1500) say.tell('fine', `${name} has ${Math.round(count / 1000)} thousand triangles, each about ${metres(fine)} wide: with all of the model in the picture that is less than a dot. Fewer would look the same.`)
+    layTold(body, say, scene)
   }
   for (const [kind, list] of Object.entries(found)) several(kind, list, (one) => one, (more) => `${more.length} more bodies have the same: ${listed(more.flatMap(({ names }) => names), 12)}.`)
+}
+
+const sizeIn = (matrix) => Math.cbrt(Math.abs(determinant(matrix)))
+
+// surfaceTold tells what is wrong with the surface of a body.
+function surfaceTold(body, say, wasShut) {
+  const { name, object, made } = body
+  const changes = object.modifiers ?? []
+  const faults = faultsOf(made)
+  if (faults?.turned?.all) say.tell('turned', `${name} is inside out: its faces look inwards, and light falls on it the wrong way. outward turns them round.`)
+  if (!faults || (object.shape === 'file' && !changes.length)) return
+  // What goes over all of a body, as a taper to a point or bumps on a thin plate, leaves little things that nobody minds.
+  const byHand = object.shape === 'mesh' || changes.some(({ kind }) => (CHANGES[kind].group ?? 'whole') !== 'whole')
+  edgesTold(body, faults, say, wasShut)
+  facesTold(body, faults, say, byHand)
+  piecesTold(body, faults, say)
+  const through = byHand || changes.some(({ kind }) => kind === 'bend') ? crossingOf(made) : null
+  if (through) say.tell('through', `The surface of ${name} runs through itself at ${say.there(through.at)}: move or smooth it there, or let remesh make one skin of it.`)
+  const thin = changes.some(({ kind }) => CHANGES[kind].group === 'sculpt') ? stretchedOf(made) : null
+  if (thin) say.tell('thin', `${Math.round(thin.share * 100)} % of the surface of ${name} is long thin triangles, the longest at ${say.there(thin.at)}: brushes leave marks there. remesh makes them even.`)
+}
+
+// edgesTold tells of edges that have one face, where that is not meant, or more than two.
+function edgesTold({ name, made }, { rims, twice, forks }, { tell, there }, wasShut) {
+  if (twice) tell('seams', `${name} has a seam that is not joined: ${many(twice.count, 'point')} of its open edges lie at the same place as others, such as ${there(twice.at)}. merge makes them one.`)
+  else if (rims.length && made.open && wasShut()) tell('holes', `${name} is not closed any more: it has ${many(rims.length, 'hole')}, ${rims.length > 1 ? 'the largest ' : ''}with ${many(rims[0].edges, 'edge')}, at ${there(rims[0].at)}. Where that is not meant, fill closes it.`)
+  if (forks) tell('forks', `${many(forks.count, 'edge')} of ${name} ha${forks.count === 1 ? 's' : 've'} more than two faces, such as at ${there(forks.at)}: take away the face inside, or the one that is there twice.`)
+}
+
+// facesTold tells of faces that look the wrong way, have no area, or are bent.
+function facesTold({ name, matrix }, { turned, none, bent }, { tell, there }, byHand) {
+  if (turned && !turned.all) tell('turned', `${many(turned.count, 'face')} of ${name} look${turned.count === 1 ? 's' : ''} the other way than those beside ${turned.count === 1 ? 'it' : 'them'}, such as at ${there(turned.at)}: outward has all of them look out of it.`)
+  if (none && byHand) tell('flat', `${many(none.count, 'face')} of ${name} ha${none.count === 1 ? 's' : 've'} no area, such as at ${there(none.at)}: merge takes them away.`)
+  if (bent) tell('bent', `${bent.count === 1 ? 'A face' : `${bent.count} faces`} of ${name} with more than four corners ${bent.count === 1 ? 'is' : 'are'} not flat, up to ${metres(bent.far * sizeIn(matrix))} off at ${there(bent.at)}: cut ${bent.count === 1 ? 'it' : 'them'} into quads, or it shows a crease.`)
+}
+
+// piecesTold tells of what does not hang together with the rest.
+function piecesTold({ name, object }, { bits, apart }, { tell, there }) {
+  if (bits) tell('bits', `${bits.count === 1 ? 'A tiny piece' : `${bits.count} tiny pieces`} of ${name} hang${bits.count === 1 ? 's' : ''} loose beside the rest, such as at ${there(bits.at)}: delete ${bits.count === 1 ? 'it' : 'them'}, chosen with part.`)
+  // Parts that are to run into one another, and do not reach: an ear that floats beside its head.
+  if (apart && object.join === 'union' && object.blend > 0) tell('apart', `${name} joins its parts softly, and is of ${apart.count} pieces that do not hang together: the smallest is at ${there(apart.at)}. Move it into the rest, or where that is meant leave it.`)
+}
+
+// layTold tells where a picture does not lie well on a body.
+function layTold({ name, object, made, material }, { tell, there }, scene) {
+  const lay = layFor(object, made, material, scene)
+  if (lay?.none) tell('lay', `${name} wears a picture but has no places for it, so it shows one colour of it: unwrap lays it out.`)
+  else if (lay?.stretched > 0.5) tell('lay', `The picture on ${name} is stretched more than six times as far one way as the other on ${Math.round(lay.stretched * 100)} % of it, such as at ${there(lay.at)}: unwrap lays it out evenly.`)
+  else if (lay?.over > 0.03 && object.paint) tell('lay', `${Math.round(lay.over * 100)} % of what is painted on ${name} shows in two places of it: unwrap gives each its own.`)
 }
 
 // layFor is how the pictures of an object's materials lie on it, or null where it wears none.
