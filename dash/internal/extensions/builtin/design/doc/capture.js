@@ -146,6 +146,7 @@ export function hider(rules) {
     return met.get(key)
   }
   return (el, env) => {
+    if (!el) return false // a browser leaves some out as it reads them, such as a form in a form
     let best = null
     for (const { decl, selectors, sure } of rulesFor(env)) {
       const weight = Math.max(...selectors.map((one) => (isFound(el, one.text) ? one.weight : -1)))

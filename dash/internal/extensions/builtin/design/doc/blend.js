@@ -180,6 +180,7 @@ function alike(a, b) {
   if (a.type !== b.type) return 0
   if (a.type === 'text') return isBlank(a) !== isBlank(b) ? 0 : isBlank(a) ? 0.1 : plain(a.text) === plain(b.text) ? SAME : 1
   if (a.tag !== b.tag) return 0
+  if (/^(html|head|body)$/.test(a.tag)) return SAME // whatever they wear: there is one of each
   if (htmlIn(a) === htmlIn(b)) return SAME + 1
   const [id, other] = [attrOf(a, 'id'), attrOf(b, 'id')]
   if (id !== other) return id && other ? 0 : 0.2

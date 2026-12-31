@@ -19,6 +19,7 @@ const WIDTHS = [
 const SCHEMES = [{ value: 'light', title: 'Light' }, { value: 'dark', title: 'Dark' }, { value: 'light,dark', title: 'Both' }]
 const KEPT = { key: 'capture', scope: 'project' } // what was asked the last time
 
+const large = (words) => words[0].toUpperCase() + words.slice(1)
 const many = (n, one, more = `${one}s`) => `${n === 1 ? 'one' : n} ${n === 1 ? one : more}`
 const listed = (words) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`)
 export const share = (match) => (typeof match === 'number' ? `${Math.floor(Math.min(1, match) * 100)}%` : '')
@@ -111,9 +112,8 @@ export class FromApp {
     const { asked, there, studio } = this
     const set = (fields) => (Object.assign(asked, fields), this.show())
     const canShare = this.board ? this.board.system : true
-    const [first] = there
     return html`
-      ${first ? html`<div class="there"><fd-icon name="images" size="15"></fd-icon><span>${many(first.about.screens.length, 'screen')} of ${hostOf(first.about.from)} ${first.about.screens.length === 1 ? 'is' : 'are'} here already.</span><button type="button" class="fd-key" data-size="small" @click=${() => this.attempt(() => this.look(first.name, { isOld: true }))}>Look at them</button></div>` : nothing}
+      ${there.slice(0, 4).map(({ name, about }) => html`<div class="there"><fd-icon name="images" size="15"></fd-icon><span>${large(many(about.screens.length, 'screen'))} of ${hostOf(about.from)} ${about.screens.length === 1 ? 'is' : 'are'} here already${there.length > 1 ? html`, in <b>${name}</b>` : ''}.</span><button type="button" class="fd-key" data-size="small" @click=${() => this.attempt(() => this.look(name, { isOld: true }))}>Look at ${about.screens.length === 1 ? 'it' : 'them'}</button></div>`)}
       <fd-field label="Where it runs" help=${asked.starts ? 'forge starts it in a copy of the project, by the command in package.json, and ends it again.' : 'The address that you have it open at. It has to be running.'}>
         <input name="address" type="text" inputmode="url" autocomplete="off" spellcheck="false" required ?disabled=${asked.starts} placeholder="localhost:3000" .value=${live(asked.starts ? '' : asked.address)} @input=${(event) => set({ address: event.target.value })} />
       </fd-field>

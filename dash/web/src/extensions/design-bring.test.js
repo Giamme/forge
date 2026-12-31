@@ -134,6 +134,15 @@ describe('a board of it', () => {
     expect(project.paths()).toEqual(expect.arrayContaining([`${at}assets/own-1.woff2`, `${at}imported/home.html`, `${at}imported/home.css`, `${at}imported/home.webp`, `${at}shared.css`]))
   })
 
+  it('is one page in the light and in the dark, though the app marks the dark on its root', async () => {
+    const view = { width: 1280, css: '.dark .box { color: white; }' }
+    const body = (more) => `<main class="box"><p>Words</p>${more}<form><form><b>In</b></form></form></main>`
+    const app = captureOf([{ id: 'home', title: 'Home', views: [{ ...view, body: body('') }, { ...view, scheme: 'dark', body: body('<i>Night</i>'), attrs: ' class="dark"' }] }])
+    const { name } = await bringNew(project.bridge, app, { title: 'Shop' })
+    const page = elementsOf(project.text(`design/boards/${name}/frames/home.html`))
+    expect(['html', 'body', 'main', 'p'].map((tag) => page.filter((node) => node.tag === tag).length)).toEqual([1, 1, 1, 1])
+  })
+
   it('names what a component made in the view that the capture tells it of, and in no other', async () => {
     const [wide, narrow] = [{ width: 1280, body: '<main><nav>Menu</nav><section>List</section></main>' }, { width: 390, body: '<main><section>List</section></main>' }]
     const named = async (title, views, path) => {
