@@ -9,16 +9,17 @@ import { Reading } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { actIn, changeDesk, NEW_RUN, sendFrom, useDesk, useDeskChat } from '@/lib/chat-desk'
-import { chatApi, chatTitle, specWithEffort, useChatModels, useChats, type Chat } from '@/lib/chats'
-import { repoName } from '@/lib/forge'
+import { alsoIn, chatApi, chatRepos, chatTitle, others, specWithEffort, useChatModels, useChats, type Chat } from '@/lib/chats'
 import { useAppStatus } from '@/lib/live'
 import { useLookedAt } from '@/lib/looked-at'
 import { ago, useNow } from '@/lib/time'
+import { cn } from '@/lib/utils'
 import { useChatPick, useCommands } from '@/workbench/context'
 import { ChatComposer } from './chat-composer'
 import { Messages } from './chat-messages'
-import { ModelChip, RepoChip } from './chat-parts'
+import { ModelChip } from './chat-parts'
 import { useGoesOn, useKeysInField, useKeysInNext } from './keys-in-field'
+import { RepoChips } from './repo-chips'
 import { useNextRun } from './use-next-run'
 
 export default function ChatPanel() {
@@ -60,7 +61,7 @@ function NewChat() {
           minRows={3}
           chips={
             <>
-              <RepoChip repo={draft.repo} onPick={(repo) => change({ repo })} />
+              <RepoChips repo={draft.repo} also={draft.also} onPick={(repo) => change({ repo })} onAlso={(also) => change({ also })} disabled={readOnly || !!desk.sending} />
               <ModelChip model={model} models={models} onPick={choose} />
             </>
           }
@@ -81,7 +82,7 @@ function NewChat() {
               >
                 <Icon name="chat" size={13} className="text-muted-foreground" />
                 <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{chatTitle(c)}</span>
-                <span className="mono-meta text-muted-foreground">{c.repo ? repoName(c.repo) : ''}</span>
+                <span className="max-w-[40%] truncate mono-meta text-muted-foreground">{chatRepos(c)}</span>
                 <span className="mono-meta w-20 text-right text-muted-foreground">{(c.updated ?? c.made) ? ago(now - (c.updated ?? c.made)! * 1000) : ''}</span>
               </button>
             ))}
@@ -137,17 +138,24 @@ function Talk({ chat, run }: { chat: Chat; run?: { key: string; goal?: number } 
   const field = useKeysInField(run ? 'run-chat' : 'chat', !readOnly)
   const { asks } = useGoesOn(field, busy, chat.messages.at(-1)?.n ?? 0)
   const changedModel = shown === chat.model ? undefined : shown
+  // What the user picks here counts from the next message on, as the model does. The talk stays in the repository that it began in.
+  const also = others(chat, desk.also)
+  const places = also && { repo: chat.repo ?? '', also }
 
-  const send = () => void sendFrom(place, { text: desk.text, to: chat, model: shown, project: chat.repo ?? '' })
-  const draftGoal = () => void actIn(place, () => chatApi.goal(chat.key, changedModel), 'No goal was drafted', 'goal')
-  const retry = () => void actIn(place, () => chatApi.retry(chat.key, changedModel), 'It could not be tried again', 'again')
+  const send = () => void sendFrom(place, { text: desk.text, to: chat, model: shown, project: chat.repo ?? '', also })
+  const draftGoal = () => void actIn(place, () => chatApi.goal(chat.key, changedModel, places), 'No goal was drafted', 'goal')
+  const retry = () => void actIn(place, () => chatApi.retry(chat.key, changedModel, places), 'It could not be tried again', 'again')
   const stop = () => void actIn(place, () => chatApi.stop(chat.key), 'It could not be stopped', 'stop')
 
   return (
     <div ref={field} data-slot="chat" className="flex h-full min-h-0 flex-col">
       <div className="flex min-h-9 items-center gap-2 border-b border-rule px-3 py-1.5">
         <span className="min-w-0 truncate text-[13px] font-medium text-ink-strong">{chatTitle(chat)}</span>
-        {chat.repo && <span className="mono-meta shrink-0 text-muted-foreground" title={chat.repo}>{repoName(chat.repo)}</span>}
+        {chat.repo && (
+          <span className={cn('mono-meta text-muted-foreground', chat.repos?.length ? 'min-w-0 truncate' : 'shrink-0')} title={[chat.repo, ...alsoIn(chat)].join('\n')}>
+            {chatRepos(chat)}
+          </span>
+        )}
         <span className="flex-1" />
         <Button
           size="sm"
@@ -191,7 +199,7 @@ function Talk({ chat, run }: { chat: Chat; run?: { key: string; goal?: number } 
           disabled={readOnly}
           chips={
             <>
-              <RepoChip repo={chat.repo ?? ''} fixed />
+              <RepoChips repo={chat.repo ?? ''} also={desk.also ?? alsoIn(chat)} onAlso={(picked) => changeDesk(place, { also: picked })} disabled={busy || readOnly} />
               <ModelChip
                 model={shown}
                 models={models}

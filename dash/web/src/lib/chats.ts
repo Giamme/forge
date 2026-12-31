@@ -133,6 +133,13 @@ export function useChat(key: string | null) {
 // alsoIn are the further repositories of a talk, beside its first.
 export const alsoIn = ({ repos }: Pick<Chat, 'repos'>): string[] => repos?.slice(1).map(({ path }) => path) ?? []
 
+// others is what a message says of the repositories of a talk beside its first, where the user picked others than it has:
+// undefined where they are the same.
+export function others(chat: Pick<Chat, 'repos'>, picked: readonly string[] | null): readonly string[] | undefined {
+  const has = alsoIn(chat)
+  return picked && (picked.length !== has.length || picked.some((path, n) => path !== has[n])) ? picked : undefined
+}
+
 // chatRepos names the repositories of a talk, as a list of runs does those of a run.
 export const chatRepos = ({ repo, repos }: Pick<Chat, 'repo' | 'repos'>): string => (repos?.length ? repos.map(({ name }) => name).join(' + ') : repo ? repoName(repo) : '')
 
@@ -150,9 +157,10 @@ export const chatApi = {
   create: (repo: string, model: string, text: string, more: ChatMore = {}) => api.post<Chat>('/app/chats', { repo, model, ...(text ? { text } : {}), ...more }),
   say: (key: string, text: string, model?: string, more: ChatMore & { repo?: string } = {}) =>
     api.post<Chat>(`/app/chats/${encodeURIComponent(key)}/say`, { text, ...(model ? { model } : {}), ...more }),
-  goal: (key: string, model?: string) => api.post<Chat>(`/app/chats/${encodeURIComponent(key)}/goal`, model ? { model } : {}),
+  goal: (key: string, model?: string, more: Pick<ChatMore, 'also'> & { repo?: string } = {}) =>
+    api.post<Chat>(`/app/chats/${encodeURIComponent(key)}/goal`, { ...(model ? { model } : {}), ...more }),
   // What failed or was stopped last, again: the user's message is not said twice.
-  retry: (key: string, model?: string, more: Pick<ChatMore, 'extension'> & { repo?: string } = {}) =>
+  retry: (key: string, model?: string, more: Pick<ChatMore, 'extension' | 'also'> & { repo?: string } = {}) =>
     api.post<Chat>(`/app/chats/${encodeURIComponent(key)}/retry`, { ...(model ? { model } : {}), ...more }),
   stop: (key: string) => api.post<Chat>(`/app/chats/${encodeURIComponent(key)}/stop`, {}),
   remove: (key: string) => api.delete<{ removed: boolean }>(`/app/chats/${encodeURIComponent(key)}`),

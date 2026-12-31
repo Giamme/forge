@@ -55,7 +55,7 @@ func TestNewSaysTheFirstMessageAndPublishes(t *testing.T) {
 		}
 		return "", "unexpected", 2
 	})
-	out, err := m.New(context.Background(), repo, "sol", Message{Text: "Add limits."})
+	out, err := m.New(context.Background(), []string{repo}, "sol", Message{Text: "Add limits."})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,15 +80,46 @@ func TestNewSaysTheFirstMessageAndPublishes(t *testing.T) {
 	}
 }
 
+func TestATalkAboutARunInSeveralRepositories(t *testing.T) {
+	m, fake, _ := newFake(func(args []string) (string, string, int) {
+		if args[0] == "list" {
+			return `{"chats":[{"chat_dir":"` + dir + `","count":2}]}`, "", 0
+		}
+		return chatJSON("idle"), "", 0
+	})
+	ctx, api, key := context.Background(), filepath.Join(filepath.Dir(repo), "api"), Key(dir)
+	both := []string{repo, api}
+	for want, act := range map[string]func() (json.RawMessage, error){
+		"new --repo " + repo + " --repo " + api + " --model sol":                   func() (json.RawMessage, error) { return m.New(ctx, both, "sol", Message{}) },
+		"say " + dir + " --text-file - --detach --repo " + repo + " --repo " + api: func() (json.RawMessage, error) { return m.Say(ctx, key, Message{Text: "And the api.", Repos: both}) },
+		"goal " + dir + " --detach --model sol --repo " + repo:                     func() (json.RawMessage, error) { return m.Goal(ctx, key, Message{Model: "sol", Repos: both[:1]}) },
+		"retry " + dir + " --detach --repo " + repo + " --repo " + api:             func() (json.RawMessage, error) { return m.Retry(ctx, key, Message{Repos: both}) },
+	} {
+		if _, err := act(); err != nil {
+			t.Errorf("%s: %v", want, err)
+		}
+		if got := strings.Join(fake.calls[len(fake.calls)-1][2:], " "); got != want {
+			t.Errorf("ran  %s\nwant %s", got, want)
+		}
+	}
+	var bad *Invalid
+	for name, repos := range map[string][]string{"a relative one": {repo, "api"}, "too many": make([]string, MaxRepos+1), "an empty one": {repo, ""}} {
+		if _, err := m.Say(ctx, key, Message{Text: "hi", Repos: repos}); !errors.As(err, &bad) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 func TestRequestsAreCheckedBeforeForgeRuns(t *testing.T) {
 	m, fake, _ := newFake(func([]string) (string, string, int) { return chatJSON("idle"), "", 0 })
 	ctx := context.Background()
-	newFails := func(message Message) error { _, err := m.New(ctx, repo, "sol", message); return err }
+	newFails := func(message Message) error { _, err := m.New(ctx, []string{repo}, "sol", message); return err }
 	var bad *Invalid
 	for name, err := range map[string]error{
-		"relative repo": func() error { _, err := m.New(ctx, "shop", "sol", Message{}); return err }(),
-		"no model":      func() error { _, err := m.New(ctx, repo, "", Message{}); return err }(),
-		"bad model":     func() error { _, err := m.New(ctx, repo, "sol; rm -rf /", Message{}); return err }(),
+		"relative repo": func() error { _, err := m.New(ctx, []string{"shop"}, "sol", Message{}); return err }(),
+		"no repo":       func() error { _, err := m.New(ctx, nil, "sol", Message{}); return err }(),
+		"no model":      func() error { _, err := m.New(ctx, []string{repo}, "", Message{}); return err }(),
+		"bad model":     func() error { _, err := m.New(ctx, []string{repo}, "sol; rm -rf /", Message{}); return err }(),
 		"long text":     newFails(Message{Text: strings.Repeat("x", MaxText+1)}),
 		"long context":  newFails(Message{Text: "hi", Context: []Item{{Title: "a", Text: strings.Repeat("x", MaxContext+1)}}}),
 		"nameless item": newFails(Message{Text: "hi", Context: []Item{{Text: "a"}}}),
@@ -119,7 +150,7 @@ func TestListKeysEachChatAndActsFindTheirFolder(t *testing.T) {
 	if err != nil || len(list) != 1 || !strings.Contains(string(list[0]), `"key":"`+Key(dir)+`"`) {
 		t.Fatalf("list %s %v", list, err)
 	}
-	if _, err := m.Goal(context.Background(), Key(dir), "opus:high"); err != nil {
+	if _, err := m.Goal(context.Background(), Key(dir), Message{Model: "opus:high"}); err != nil {
 		t.Fatal(err)
 	}
 	last := fake.calls[len(fake.calls)-1]

@@ -23,7 +23,8 @@ export function PlanFailed({ plan }: { plan: Plan }) {
   const makeReady = useReadyForRuns()
   const [ready, setReady] = useState(false)
   const cause = plan.failure?.cause ?? ''
-  const make = !ready && plan.repo ? MAKES[cause] : undefined
+  const folder = plan.failure?.repo ?? plan.repo // of several repositories the one that stands in the way
+  const make = !ready && folder ? MAKES[cause] : undefined
   const trust = cause === 'not_yours' ? plan.failure?.words : undefined // has git read a folder of another user's
   const failure = noPlan(plan, useNow(30_000) / 1000)
   const worked = (plan.planner_events ?? []).some((event) => event.kind !== 'text')
@@ -42,7 +43,7 @@ export function PlanFailed({ plan }: { plan: Plan }) {
           <div className="mt-3 flex flex-wrap gap-1.5">
             <SignInKey failure={failure} first />
             {make && (
-              <Button onClick={() => makeReady(plan.repo!, { commit: cause === 'no_commit', onDone: () => setReady(true), goOn: () => again?.() })} data-goes-on>
+              <Button onClick={() => makeReady(folder!, { commit: cause === 'no_commit', onDone: () => setReady(true), goOn: () => again?.() })} data-goes-on>
                 {make}
                 <Icon name="arrow" size={13} />
               </Button>

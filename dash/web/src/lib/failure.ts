@@ -10,6 +10,7 @@ export const CallFailure = obj('why a call gave nothing', {
   cause: optional(str),
   harness: optional(str),
   model: optional(str),
+  repo: optional(str), // the folder that no run can start in
   reset_at: optional(num), // when its limit lifts
   hint: optional(str),
   words: optional(str), // the line of the log that says why

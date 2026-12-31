@@ -4,10 +4,10 @@ import { Lamp } from '@/components/forge/lamp'
 import { Clock } from '@/components/forge/readout'
 import { Strip } from '@/components/forge/strip'
 import { Reading, Say } from '@/components/say'
-import { repoName, reposText, type RunSummary, type Task } from '@/lib/forge'
+import { reposText, type RunSummary, type Task } from '@/lib/forge'
 import { useRun } from '@/lib/live'
 import { workedOn } from '@/lib/parts'
-import { PLAN_LOOKS, planHref, planTitle, type Plan } from '@/lib/plans'
+import { placesText, PLAN_LOOKS, planHref, planTitle, type Plan } from '@/lib/plans'
 import { runAge, runTag, runTitle } from '@/lib/runview'
 import { useHeld } from '@/lib/settled'
 import { runLook, runState, stripOf } from '@/lib/status'
@@ -58,7 +58,7 @@ function PlanLink({ plan }: { plan: Plan }) {
         <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{planTitle(plan)}</span>
       </span>
       <span className="flex min-w-0 items-center gap-2.5 pl-[17px]">
-        <span className="min-w-0 flex-1 truncate mono-meta text-muted-foreground">{plan.repo ? repoName(plan.repo) : ''}</span>
+        <span className="min-w-0 flex-1 truncate mono-meta text-muted-foreground">{placesText(plan)}</span>
         <span className="mono-meta whitespace-nowrap text-ink-2">Being planned</span>
         {plan.made ? <Clock>{duration(Math.max(0, now - plan.made))}</Clock> : null}
       </span>

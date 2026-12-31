@@ -6,7 +6,7 @@
 import { repoName, reposText, type RunSummary } from './forge'
 import { planOnYou, stoppedOnYou, waitsOnYou as taskWaits, type Aside } from './needs'
 import { waitsOnYou, type Note } from './notifications'
-import { planTitle, type Plan } from './plans'
+import { placesText, planTitle, type Plan } from './plans'
 import { runTitle } from './runview'
 import { countTasks, notIn, runLook, statusesOf, wantedIn } from './status'
 import { namesOf } from './terminal-names'
@@ -97,7 +97,7 @@ function endNote(run: RunSummary, at: number): Note {
 
 function noPlanNote(plan: Plan): Note {
   const lamp = plan.state === 'stopped' ? 'hollow-amber' : 'red'
-  return { id: `plan:${plan.key}`, kind: 'plan-ready', title: `No plan: ${planTitle(plan)}`, meta: repoName(plan.repo ?? null), lamp, at: (plan.made ?? 0) * 1000, run: plan.key, read: true }
+  return { id: `plan:${plan.key}`, kind: 'plan-ready', title: `No plan: ${planTitle(plan)}`, meta: placesText(plan) || repoName(null), lamp, at: (plan.made ?? 0) * 1000, run: plan.key, read: true }
 }
 
 function taskNote(run: RunSummary, task: TaskStatus): Note {

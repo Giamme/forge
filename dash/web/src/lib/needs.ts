@@ -1,10 +1,10 @@
 // What waits for you, by kind: a task's question, a task forge stopped for your decision, a step outside
 // forge, a run that stopped before its work was done, and a plan: at its approval, or one that did not come.
 import { useCallback, useMemo } from 'react'
-import { repoOf, waitsForApproval, type RunSummary } from './forge'
+import { rootsOf, waitsForApproval, type RunSummary } from './forge'
 import { usePlans, type Plan } from './plans'
 import { usePref } from './prefs'
-import { sameFolder } from './projects'
+import { worksIn } from './projects'
 import { notIn, runState, statusesOf } from './status'
 
 export type Need = 'question' | 'decision' | 'step' | 'stopped' | 'plan'
@@ -59,9 +59,11 @@ export function planOnYou(run: RunSummary, now: number, aside: Aside = {}): bool
 
 // plansBeside are the other plans of a plan's goal that wait for a yes: a goal can be planned more than once, and with one
 // of them approved nobody has to look at the others.
-export function plansBeside(runs: readonly RunSummary[], { key, goal, repo }: Pick<Plan, 'key' | 'goal' | 'repo'>): RunSummary[] {
+export function plansBeside(runs: readonly RunSummary[], { key, goal, repo, repos }: Pick<Plan, 'key' | 'goal' | 'repo' | 'repos'>): RunSummary[] {
   const title = goal?.trim()
-  return title ? runs.filter((run) => run.key !== key && run.approval === 'waiting' && run.goal?.trim() === title && sameFolder(repoOf(run), repo)) : []
+  const places = repos?.length ? repos.map(({ path }) => path) : [repo]
+  const samePlaces = (run: RunSummary) => rootsOf(run).length === places.length && places.every((place) => worksIn(run, place))
+  return title ? runs.filter((run) => run.key !== key && run.approval === 'waiting' && run.goal?.trim() === title && samePlaces(run)) : []
 }
 
 // failedPlans are the plannings the app started that came to no plan, in the last days: each stays until its goal is

@@ -1,7 +1,8 @@
 // A run may work in several repositories, planned, reviewed and taken in as one: a branch of each gets its part, all of
 // them or none. Here is what a sentence about its way into your branch says of those, where that of an ordinary run has the
 // one branch.
-import { repoOf, type RunDetail, type RunLanding, type RunRepo, type RunSummary, type TakeIn } from './forge'
+import { repoName, repoOf, type RunDetail, type RunLanding, type RunRepo, type RunSummary, type TakeIn } from './forge'
+import { sameFolder } from './projects'
 import { listed, shared } from './words'
 
 type Part = NonNullable<RunLanding['repos']>[number]
@@ -9,6 +10,18 @@ type Part = NonNullable<RunLanding['repos']>[number]
 // startedFrom is the branch that a run started from; of several repositories the one that they share, null where they differ.
 export const startedFrom = (run: Pick<RunSummary, 'repo_branch' | 'repos'>): string | null =>
   run.repos?.length ? shared(run.repos.map((repo) => repo.branch)) : (run.repo_branch ?? null)
+
+// namesOf are the names that forge gives the repositories of one run by their folders (scripts/forge_repos.py): of two that
+// are called the same, shop/api and blog/api, the folder around says which is which.
+export function namesOf(folders: readonly string[]): string[] {
+  const names = folders.map(repoName)
+  const same = (name: string) => names.filter((one) => one.toLowerCase() === name.toLowerCase()).length > 1
+  return names.map((name, n) => (same(name) ? `${repoName(folders[n].replace(/[\\/]+[^\\/]+[\\/]*$/, ''))}-${name}` : name))
+}
+
+// ownNames are the files that a goal for several repositories names, as one of them has its own: web/src/app.ts is
+// src/app.ts in web.
+export const ownNames = (names: readonly string[], repo: string): string[] => names.map((name) => (name.startsWith(`${repo}/`) ? name.slice(repo.length + 1) : name))
 
 const MANY = 3 // repositories: more are counted, not named
 
@@ -70,6 +83,25 @@ export function projectIn(run: Placed, name?: string | null): string {
 
 // projectOf is the project that a task of a run is of, by its folder.
 export const projectOf = (run: Placed & Pick<RunSummary, 'task_statuses'>, task: string): string => projectIn(run, repoOfTask(run, task)?.name)
+
+// ownRepo is the one of a run's several repositories that a project has, by its folder.
+export const ownRepo = <R extends Pick<RunRepo, 'root' | 'path'>>(run: { repos?: R[] }, project: string | null | undefined): R | null =>
+  run.repos?.find((repo) => sameFolder(rootOf(repo), project)) ?? null
+
+// runIn is a run as a project has it, by its folder: one that works in several repositories has a branch in each, and its work
+// lands in each. Where it does not work it is what it is, a run of its first one.
+export function runIn<R extends Placed & Pick<RunSummary, 'repo_branch' | 'landed'>>(run: R, project: string | null | undefined): R {
+  const own = ownRepo(run, project)
+  if (!own) return run
+  return { ...run, repo: own.path, repo_root: own.root ?? null, repo_worktree: own.worktree ?? null, repo_branch: own.branch ?? null, landed: own.landed }
+}
+
+// detailIn is that for all that forge knows of a run: where its part of the work began there, and where it stands.
+export function detailIn(run: RunDetail, project: string | null | undefined): RunDetail {
+  const own = ownRepo(run, project)
+  const { integration } = run
+  return own && integration ? { ...runIn(run, project), integration: { ...integration, base: own.base ?? null, accepted: own.accepted ?? null } } : runIn(run, project)
+}
 
 // Of several repositories the run as a whole puts the name of its own one in front of a file.
 const repoIn = (repos: Placed['repos'], path: string) => repos?.find(({ name }) => path.startsWith(`${name}/`))

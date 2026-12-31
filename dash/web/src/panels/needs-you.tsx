@@ -12,13 +12,13 @@ import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { askKey } from '@/lib/asks'
 import type { SlotContext } from '@/lib/extension-pieces'
-import { repoName, reposText, type RunSummary, type Task } from '@/lib/forge'
+import { reposText, type RunSummary, type Task } from '@/lib/forge'
 import { useRun } from '@/lib/live'
 import { itemsOf, NEEDS, useAside, waitsOnYou, type Need } from '@/lib/needs'
 import { nextOf } from '@/lib/next'
 import { noPlan } from '@/lib/no-plan'
 import { withParts } from '@/lib/parts'
-import { planHref, planTitle, usePlans, type Plan } from '@/lib/plans'
+import { placesText, planHref, planTitle, usePlans, type Plan } from '@/lib/plans'
 import { projectOf } from '@/lib/run-repos'
 import { runTitle } from '@/lib/runview'
 import { useSettled } from '@/lib/settled'
@@ -136,7 +136,7 @@ function NoPlanItem({ plan }: { plan: Plan }) {
         small={
           <From kind="No plan" since={plan.made} about={null}>
             <AddressLink href={planHref(plan.key)} title="Show it in New run">
-              {[planTitle(plan), plan.repo && repoName(plan.repo)].filter(Boolean).join(' · ')}
+              {[planTitle(plan), placesText(plan)].filter(Boolean).join(' · ')}
             </AddressLink>
           </From>
         }

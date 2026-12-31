@@ -29,14 +29,14 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useChats, chatTitle } from '@/lib/chats'
 import { extensionIcon } from '@/lib/extension-icons'
 import { extensionBySlug, manageAddress, useExtensions, useInstalledExtensions, usePickedRoot, type Extension } from '@/lib/extensions'
-import { repoName, reposText, type RunSummary } from '@/lib/forge'
+import { reposText, type RunSummary } from '@/lib/forge'
 import { PICKED_KEY as HARNESS_PICKED, useHarnessUpdates } from '@/lib/harnesses'
 import { useKeysHome } from '@/lib/keys-home'
 import { arrowsGo, oneStop, plain } from '@/lib/one-stop'
 import { useRun, useRuns, useTopic } from '@/lib/live'
 import { stoppedOnYou, useAside } from '@/lib/needs'
 import { findTask } from '@/lib/parts'
-import { PLAN_LOOKS, planHref, planTitle, usePlans, useUnlistedPlans, type Plan } from '@/lib/plans'
+import { placesText, PLAN_LOOKS, planHref, planTitle, usePlans, useUnlistedPlans, type Plan } from '@/lib/plans'
 import { usePref } from '@/lib/prefs'
 import { useProjectNow, useProjects, workFirst } from '@/lib/projects'
 import { runTag, runTitle } from '@/lib/runview'
@@ -491,7 +491,7 @@ function RunRow({ run, href, current, onOpen }: { run: RunSummary; href: string;
   return <SideRow href={href} label={runTitle(run)} lamp={look.lamp} lampLabel={look.word} current={current} meta={tag?.text} alert={tag?.alert} onOpen={onOpen} />
 }
 
-const planMatches = (plan: Plan, filter: string) => matches(filter, planTitle(plan), plan.repo ? repoName(plan.repo) : null, plan.key)
+const planMatches = (plan: Plan, filter: string) => matches(filter, planTitle(plan), placesText(plan), plan.key)
 
 // PlanRow is a plan forge's run list does not hold: being made, or ended with none.
 function PlanRow({ plan, store, current = false }: { plan: Plan; store: WorkbenchStore; current?: boolean }) {

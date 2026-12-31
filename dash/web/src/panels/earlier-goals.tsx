@@ -4,7 +4,7 @@
 import { Lamp } from '@/components/forge/lamp'
 import { Empty, EmptyDescription } from '@/components/ui/empty'
 import { api } from '@/lib/api'
-import { repoName, repoOf, reposText, type RunSummary } from '@/lib/forge'
+import { repoName, reposText, rootsOf, type RunSummary } from '@/lib/forge'
 import { useRuns } from '@/lib/live'
 import { earlierGoals, useDraft } from '@/lib/plans'
 import { usePrefsStore } from '@/lib/prefs'
@@ -27,7 +27,8 @@ export function EarlierGoals() {
 
   const start = async (run: RunSummary) => {
     const answer = await api.get<{ request?: string | null }>(`/api/runs/${encodeURIComponent(run.key)}`).catch(() => null)
-    takeGoal(prefs, { goal: answer?.request?.trim() || run.goal!.trim(), repo: repoOf(run) }) // its first line, when the rest cannot be read
+    const [repo, ...also] = rootsOf(run)
+    takeGoal(prefs, { goal: answer?.request?.trim() || run.goal!.trim(), repo, also }) // its first line, when the rest cannot be read
   }
 
   return (

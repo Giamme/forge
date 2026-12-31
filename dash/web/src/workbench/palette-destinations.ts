@@ -285,7 +285,7 @@ export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] 
         meta: task.title,
         lamp: taskLook(task).lamp,
         note: note ? { text: note, alert: true } : undefined,
-        words: `${runTitle(run)} ${run.repo ?? ''} ${taskLook(task).word}`,
+        words: `${runTitle(run)} ${task.repo ?? run.repo ?? ''} ${taskLook(task).word}`,
         address,
         qualifier: runName(run),
         beside: PICK,

@@ -590,7 +590,10 @@ export const RunDetail = obj('RunDetail', {
     profile: nullable(obj('profile', { name: str, level: str, overridden: arr(str), final_reviewer: optional(nullable(str)) })),
   }),
   verification: nullable(Verification), // of several repositories: of them all together, and each of repos has its own
-  repos: optional(arr(obj('repository of a run', { ...repoFields, verification: optional(nullable(Verification)) }))),
+  // base and accepted are what integration's are of an ordinary run.
+  repos: optional(
+    arr(obj('repository of a run', { ...repoFields, base: optional(nullable(str)), accepted: optional(nullable(str)), verification: optional(nullable(Verification)) })),
+  ),
   waves: arr(arr(str)),
   tasks: arr(Task),
   timeline: obj('timeline', { started: nullable(num), ended: nullable(num), runs: arr(Execution), verifications: arr(Execution) }),

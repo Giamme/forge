@@ -6,14 +6,16 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { LampState } from '@/components/forge/states'
 import { CallFailure } from './failure'
-import { PlanGroup, PlanStage, RunOrigin, TranscriptEvent, type RunDetail, type RunSummary, type Task } from './forge'
+import type { Root } from './conversation'
+import { PlanGroup, PlanStage, repoName, RunOrigin, TranscriptEvent, type RunDetail, type RunSummary, type Task } from './forge'
 import { useFollow, useRead, useRuns, useTopic } from './live'
 import { noPlan } from './no-plan'
 import { findTask, partsOf } from './parts'
 import { usePrefsStore, type PrefsStore } from './prefs'
 import { repairsFindings, standingOf } from './profile-words'
 import { PlanScreens } from './project-screens'
-import { worksIn } from './projects'
+import { sameFolder, worksIn } from './projects'
+import { namesOf } from './run-repos'
 import { useSetup, type Routing, type Setup } from './setup'
 import { arr, bool, int, literal, nullable, num, obj, optional, problemsOf, str, union, unknown, type Infer } from './shape'
 import { eventLines, type Line } from './transcript'
@@ -212,8 +214,10 @@ export function planWords(text: string): string {
 // and the planner logged none, then one that says how the planning ended.
 export function plannerLines(plan: Plan): Line[] {
   const said = (event: TranscriptEvent) => (event.kind === 'message' || event.kind === 'result' ? { ...event, text: event.text && planWords(event.text) } : event)
-  // The planner of one that goes on from a run reads a copy of that run's work, beside the plan.
-  const roots = [plan.follows && `${plan.plan_dir}/planner.tree`, plan.repo]
+  // The planner of one that goes on from a run reads a copy of that run's work, beside the plan. Of several repositories
+  // each has its own, and a file says whose it is.
+  const tree = plan.follows && `${plan.plan_dir}/planner.tree`
+  const roots: Root[] = plan.repos?.length ? plan.repos.flatMap(({ name, path }): Root[] => [...(tree ? [[`${tree}.${name}`, name] as const] : []), [path, name]]) : [tree, plan.repo]
   const lines = (plan.planner_events ?? []).flatMap((event, index) => eventLines(said(event), index, 'planner', roots))
   const end = (label: string, text: string, tone: Line['tone']): Line => ({ key: 'end', label, labelTone: tone === 'red' ? 'red' : 'amber', text, tone })
   switch (plan.state) {
@@ -384,7 +388,9 @@ class DraftStore {
     // Work to go on from is in its own repository, the first, and so are the branch and the commit that a goal is about.
     const moved = next.repo !== undefined && next.repo !== this.draft.repo
     const other = next.goal !== undefined && isAnother(this.draft.goal, next.goal)
-    this.draft = { ...this.draft, ...(moved ? { after: null } : {}), ...(other ? { chat: null } : {}), ...(moved || other ? { branch: '', newest: null } : {}), ...next }
+    const whole = { ...this.draft, ...(moved ? { after: null } : {}), ...(other ? { chat: null } : {}), ...(moved || other ? { branch: '', newest: null } : {}), ...next }
+    const also = whole.also.filter((path, at) => !sameFolder(path, whole.repo) && whole.also.findIndex((one) => sameFolder(one, path)) === at)
+    this.draft = { ...whole, also, after: next.after === undefined ? startsIn(whole.after, this.draft, [whole.repo, ...also]) : next.after }
     for (const listener of [...this.listeners]) listener()
     clearTimeout(this.timer)
     this.timer = setTimeout(() => void this.prefs.set(DRAFT_KEY, this.draft), 600)
@@ -396,6 +402,17 @@ class DraftStore {
     this.draft = { ...this.draft, repo }
     for (const listener of [...this.listeners]) listener()
   }
+}
+
+// startsIn is the run that a draft goes on from, without the commits that it was to start from in repositories that were
+// taken out of the draft.
+function startsIn(after: After | null, { repo, also }: Pick<Draft, 'repo' | 'also'>, now: readonly string[]): After | null {
+  if (!after || !Array.isArray(after.at)) return after
+  const before = [repo, ...also]
+  const gone = namesOf(before).filter((_, n) => !now.some((path) => sameFolder(path, before[n])))
+  const { at, ...rest } = after
+  const left = at.filter((one) => !gone.some((name) => one.startsWith(`${name}=`)))
+  return left.length ? { ...rest, at: left } : rest
 }
 
 const drafts = new WeakMap<PrefsStore, DraftStore>()
@@ -496,6 +513,10 @@ export function earlierGoals(runs: readonly RunSummary[], repo: string, most: nu
   return out
 }
 
+// placesText names where a plan works, as a list of runs does; '' where nothing says it.
+export const placesText = ({ repo, repos }: { repo?: string | null; repos?: readonly { name: string }[] | null }): string =>
+  repos?.length ? repos.map(({ name }) => name).join(' + ') : repo ? repoName(repo) : ''
+
 // placesOf is where a plan works, as a draft of its goal has it.
 export const placesOf = ({ repo, repos }: Pick<Plan, 'repo' | 'repos'>): Pick<Draft, 'repo' | 'also'> => ({ repo: repo ?? '', also: repos?.slice(1).map(({ path }) => path) ?? [] })
 
@@ -513,7 +534,7 @@ function isAbsolute(path: string): boolean {
 
 // gateOf is whether a planner is asked. forge takes all but a very long goal for one task: a split that somebody picked asks
 // for a plan, as --decompose-level does on the command line. A task changes one repository, so a goal for several needs one.
-export function gateOf(draft: Draft): Gate {
+export function gateOf(draft: Pick<Draft, 'also' | 'level' | 'gate'>): Gate {
   return draft.also.length || (draft.level && draft.gate === 'auto') ? 'always' : draft.gate
 }
 

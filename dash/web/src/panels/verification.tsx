@@ -27,7 +27,7 @@ import { triedText } from '@/lib/run-repos'
 import { taskLook } from '@/lib/status'
 import { agoSaid, duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
-import { lower } from '@/lib/words'
+import { listed, lower } from '@/lib/words'
 import {
   useVerifyView,
   VerificationLines,
@@ -267,12 +267,13 @@ function NotVerified({ run }: { run: RunDetail }) {
   }
   if (total > 0 && left === 0) {
     const project = projects.value?.projects.find((p) => sameFolder(p.root, repoOf(run)))
+    const each = run.repos?.filter((repo) => repo.changed).map((repo) => repo.name) ?? []
     return (
       <Empty>
         <EmptyIcon name="check" />
         <EmptyTitle>This run was not verified</EmptyTitle>
         <EmptyDescription>
-          Its project named no checks. Give it a verify command, such as the one that runs its tests: forge then runs it on every finished run, and once more together with your branch before the run goes in.
+          {each.length > 1 ? `${listed(each)} name no checks. Give each a verify command` : 'Its project named no checks. Give it a verify command'}, such as the one that runs its tests: forge then runs it on every finished run, and once more together with your branch before the run goes in.
         </EmptyDescription>
         <EmptyContent>
           <AddressLink
