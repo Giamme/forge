@@ -44,6 +44,7 @@ const STEP = 0.22 // of its radius: how far a brush goes from one place where it
 const SMOOTHEST = 40 // times that a smoothing goes over its points at the most
 const ROUND = 80 // degrees: after a stroke what turns by less is smooth
 const BENDS = 0.25 // of its radius: a smoothing has gone out what is smaller than that
+const EVEN = 4 // times that what a fold leaves uneven along it is evened out
 
 // How strongly a brush works from its middle (0) to its rim (1).
 export const FALLOFFS = {
@@ -167,6 +168,7 @@ class Live {
     this.size = p.size ?? least(this.radii[0] / 4)
     this.fine = form ? 0 : (p.detail ?? (own.finer ? least((p.brush === 'snake' ? Math.max(...this.radii) : this.size) / 5) : 0))
     this.list = [] // the points that it has touched
+    this.trail = [] // of a fold: the bits of the way that it went on the surface, on all its sides
     this.path = [] // where a hand has been, with how wide the brush was there
     this.least = null // the place that came nearest to the surface of those that missed it
     this.last = null
@@ -390,7 +392,9 @@ class Live {
     if (!hits.length) return
     const lines = hits.map(({ at, from }) => lineOf(from, at))
     this.finer(hits, r, lines)
-    const { p, own, fall } = this
+    const { p } = this
+    if (p.brush === 'crease' || p.brush === 'pinch') this.trail.push(...hits.map(({ at, from }) => [from, at]).filter(([a, b]) => farFrom(a, 0, b) > r * 1e-3))
+    const { own, fall } = this
     const [was, looks, most, sum, way, mask] = ['was', 'looks', 'most', 'sum', 'way', 'mask'].map(this.layer)
     const high = own.plane ? (p.height ?? 0) : (p.height ?? this.much * r)
     const moved = []
@@ -704,6 +708,7 @@ class Live {
     // What was stretched is made as fine as all under the brush.
     if (this.fine && this.list.length && !own.moves) this.refit(this.list.slice(), (a, b) => (this.layer('most')[a] > 0 && this.layer('most')[b] > 0 ? this.fine : 0), null)
     const live = this.list.filter((i) => !state.gone[i])
+    if (this.trail.length) this.even(live)
     if (state.still) this.alike(live)
     const was = this.layer('was')
     const moved = { far: 0, from: null, to: null }
@@ -715,6 +720,52 @@ class Live {
     this.leave()
     state.settle()
     return { moved, touched: live.length, stroke: this.record(), anew }
+  }
+
+  // even takes out of a fold what goes up and down along it: its points lie by chance a little beside the line of the stroke,
+  // so that its ground and its rims would be ragged. Each goes toward those before and behind it on that way, and only across
+  // the way, so that the fold stays as deep and as sharp as it is.
+  even(list) {
+    const { state, trail } = this
+    const { points: at, head, next, owner, corners, first, sides } = state
+    const most = this.layer('most')
+    const ways = list.map((i) => {
+      let [least, way] = [Infinity, null]
+      for (const [a, b] of trail) {
+        const far = (at[i * 3] - (a[0] + b[0]) / 2) ** 2 + (at[i * 3 + 1] - (a[1] + b[1]) / 2) ** 2 + (at[i * 3 + 2] - (a[2] + b[2]) / 2) ** 2
+        if (far < least) [least, way] = [far, [b[0] - a[0], b[1] - a[1], b[2] - a[2]]]
+      }
+      return unit(way)
+    })
+    const to = new Float64Array(list.length * 3)
+    for (let turn = 0; turn < EVEN; turn++) {
+      list.forEach((i, l) => {
+        const [x, y, z] = ways[l]
+        const sum = [0, 0, 0, 0]
+        for (let c = head[i]; c >= 0; c = next[c]) {
+          const f = owner[c]
+          for (const step of [1, sides[f] - 1]) {
+            const j = corners[first[f] + ((c - first[f] + step) % sides[f])] * 3
+            const off = [at[j] - at[i * 3], at[j + 1] - at[i * 3 + 1], at[j + 2] - at[i * 3 + 2]]
+            const along = off[0] * x + off[1] * y + off[2] * z
+            const long = Math.hypot(...off)
+            if (!(long > 1e-12)) continue
+            const w = (along / long) ** 8
+            sum[0] += (off[0] - x * along) * w
+            sum[1] += (off[1] - y * along) * w
+            sum[2] += (off[2] - z * along) * w
+            sum[3] += w
+          }
+        }
+        const part = sum[3] > 1e-3 ? Math.min(1, most[i] * 3) * 0.6 / sum[3] : 0
+        for (let k = 0; k < 3; k++) to[l * 3 + k] = at[i * 3 + k] + sum[k] * part
+      })
+      list.forEach((i, l) => {
+        for (let k = 0; k < 3; k++) at[i * 3 + k] = to[l * 3 + k]
+      })
+    }
+    for (const i of list) state.place(i)
+    this.turned(list)
   }
 
   cancel() {

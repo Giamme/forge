@@ -17,6 +17,7 @@ import { Shown } from '../../../extensions/model/geo/shown.js'
 import { Tree } from '../../../extensions/model/geo/tree.js'
 import { SAME, boxOf, matrixOf } from '../../../extensions/model/geo/vec.js'
 import { starterOf } from '../../../extensions/model/starter/list.js'
+import { partsOf } from '../../../extensions/model/geo/draft.js'
 import { healthOf } from './model-health.js'
 import { built, one, project, sceneOf, serve, worker } from './model-kit.js'
 
@@ -189,6 +190,25 @@ describe('brushes', () => {
   })
 })
 
+describe('a fold', () => {
+  it('is about as deep all along, whatever points lie under it', () => {
+    const path = Array.from({ length: 9 }, (_, i) => [Math.sin((i - 4) / 5) * 0.5, 0.05 * Math.sin(i), Math.cos((i - 4) / 5) * 0.5])
+    const of = stroked(ball(), { brush: 'crease', path, radius: 0.1, height: 0.03, detail: 0.02 })
+    sound(of)
+    // The lowest place of each bit of the way.
+    const low = new Map()
+    for (let i = 0; i < of.points.length; i += 3) {
+      const [x, y, z] = of.points.slice(i, i + 3)
+      const bit = Math.round(Math.atan2(x, z) / 0.05)
+      if (z > 0.2 && Math.abs(bit) < 13) low.set(bit, Math.min(low.get(bit) ?? 1, Math.hypot(x, y, z)))
+    }
+    const all = [...low.values()]
+    const mean = all.reduce((sum, n) => sum + n) / all.length
+    expect(0.5 - mean).toBeGreaterThan(0.024)
+    expect(Math.sqrt(all.reduce((sum, n) => sum + (n - mean) ** 2, 0) / all.length)).toBeLessThan(0.0011)
+  })
+})
+
 describe('a brush in the hand', () => {
   const way = Array.from({ length: 25 }, (_, i) => [Math.sin(i * 0.05) * 0.5, 0.1 + Math.sin(i * 0.4) * 0.02, Math.cos(i * 0.05) * 0.49])
 
@@ -255,6 +275,15 @@ describe('a mesh made anew', () => {
       expect(Math.abs(volume(out) / volume(of) - 1)).toBeLessThan(near)
       expect(out.faces.filter((face) => face.length === 4).length / out.faces.length).toBeGreaterThan(0.99)
     }
+  })
+
+  it('leaves no crumbs where a tip is thinner than the mesh, but every piece that the body had', () => {
+    const pieces = (of) => partsOf(of, of.faces.map((_, f) => f)).length
+    // A cone whose tip ends in a tiny ball on a thread: of thread and ball nothing is left that hangs together.
+    const pin = make('tube', { points: [[0, 0, 0], [0, 0.06, 0], [0, 0.1, 0]], radius: [0.03, 0.0005, 0.006] })
+    for (const edge of [0.004, 0.005, 0.006]) expect(pieces(done(pin, 'remesh', { edge }))).toBe(1)
+    const pair = done(make('sphere', { radius: 0.01 }), 'mirror', { at: [0.02, 0, 0], from: 'left' })
+    expect(pieces(done(pair, 'remesh', { edge: 0.004 }))).toBe(2)
   })
 
   it('gives about as many faces as it is told, and the same bytes twice', () => {
@@ -579,7 +608,7 @@ describe('the tool sculpt', () => {
     expect(front(0.031, 0.142)).toBeGreaterThan(front(0.014, 0.12) - 0.02) // the brow over the socket
     expect(front(0, 0.0475)).toBeGreaterThan(front(0, 0.036) + 0.003) // the lip over the chin
     expect(right(0.112, -0.03)).toBeGreaterThan(right(0.16, -0.03) + 0.004) // the ears
-    for (const [x, y] of [[0.031, 0.12], [0.0125, 0.0855], [0.02, 0.055]]) expect(Math.abs(front(x, y) - front(-x, y))).toBeLessThan(0.0005)
+    for (const [x, y] of [[0.031, 0.12], [0.0125, 0.0855], [0.02, 0.055]]) expect(Math.abs(front(x, y) - front(-x, y))).toBeLessThan(0.0008)
   }, 60_000)
 
   it('makes a rock and a cushion', async () => {

@@ -24,6 +24,7 @@ import { meshOf, readFile } from '../../../extensions/model/in/files.js'
 import { glbOf } from '../../../extensions/model/out/glb.js'
 import { starterOf } from '../../../extensions/model/starter/list.js'
 import { control } from '../../../extensions/model/view/fields.js'
+import { brokenIn, tidied } from '../../../extensions/model/geo/tidy.js'
 import { healthOf } from './model-health.js'
 import { built, one, project, sceneOf, serve, solids, worker } from './model-kit.js'
 
@@ -210,6 +211,25 @@ describe('faces that are cut', () => {
       expect(out.area).toBeCloseTo(24, 9)
     }
     expect(solid(doing(comb(), { kind: 'triangulate' })).area).toBeCloseTo(42, 9)
+  })
+
+  it('has no face without an area, where points lie in one line, nor a pocket with nothing in it', () => {
+    // A box with a point in the middle of an edge, and a line for a face there: 0, 8, 1 and back.
+    const [a, b] = [box(), box()]
+    const middle = [0, 1, 2].map((k) => (a.points[k] + a.points[3 + k]) / 2)
+    const line = { ...a, uvs: null, points: [...a.points, ...middle], faces: a.faces.map((face) => face.slice()) }
+    const at = line.faces.findIndex((face) => face.some((i, k) => i === 0 && face[(k + 1) % 4] === 1))
+    line.faces[at].splice(line.faces[at].indexOf(0) + 1, 0, 8)
+    line.faces.push([0, 1, 8])
+    expect(healthOf(line).faults).toEqual(['a face with no area (1)'])
+    const out = tidied(line)
+    expect(solid(out)).toMatchObject({ faces: 6, volume: 8 })
+    // Two faces back to back come out, and what lay beside them lies side by side.
+    const pocket = { ...b, uvs: null, faces: [...b.faces, b.faces[0].slice().reverse(), b.faces[0].slice()] }
+    expect(tidied(pocket).faces).toHaveLength(6)
+    expect(brokenIn(pocket)).toBe('two faces in one place')
+    expect(brokenIn(b, { rims: true })).toBeNull()
+    expect(brokenIn({ ...b, faces: b.faces.slice(1) }, { rims: true })).toBe('a hole')
   })
 })
 
