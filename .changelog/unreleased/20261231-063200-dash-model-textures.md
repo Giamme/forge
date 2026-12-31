@@ -8,5 +8,5 @@ commits: f365f31f1, f9292405c, 30844d75c, 35d4741d0, 53f498fdf, e8e169f63, a5457
 **A Texture workspace in Model**, for materials in the manner of a texture painter. Your model stands beside its flat
 texture, and you paint on either. Stack layers in groups, with masks that find worn edges and dirty hollows or that you
 paint by hand; brush with tips and stencils, clone, smudge and blur; look at colour, roughness, metalness, height or any
-other map alone. Thirty-nine ready materials now have a texture, from oak wood to chipped paint, and it all goes out as
+other map alone. Forty-five ready materials now have a texture, from oak wood to chipped paint, and it all goes out as
 pictures for Unity, Unreal, Godot, glTF or the web.
