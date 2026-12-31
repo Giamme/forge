@@ -59,4 +59,6 @@ function pretty(value, indent, room, down) {
   return `{\n${lines.map((one) => deeper + one).join(',\n')}\n${indent}}`
 }
 
+// one is any one thing as text, in the same way.
+export const one = (value) => `${pretty(value, '', WIDE, false)}\n`
 export const write = (scene) => `${pretty(scene, '', WIDE, true)}\n`

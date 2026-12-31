@@ -137,7 +137,7 @@ not put it in, and says that it needs a newer one. Write the lowest that has wha
 | Version | From forge | What came with it |
 |---|---|---|
 | `1` | 0.50 | everything that is in no row below |
-| `2` | the one after 0.50 | `commit` in `ui.start_run`, the colour `--fd-chip`, and the permission `projects` with `projects.list` |
+| `2` | the one after 0.50 | `commit` in `ui.start_run`, the colour `--fd-chip`, the permission `projects` with `projects.list`, and up to 96 tools in place of 32, in an extension and in one of its chats |
 
 ### With TypeScript or React
 
@@ -718,9 +718,9 @@ Some in it are forge's own, too large or too particular for everybody to have. T
 - [Imagine](../dash/extensions/imagine/README.md) draws pictures from words, with a model of its own on your graphics
   card or with ComfyUI while you run it, puts them into the project in the right shape and weight, and makes the
   project's heavy pictures light.
-- [Model](../dash/extensions/model/README.md) is a small 3D modeller for you and your AI: shapes, joins and cuts,
-  materials, light and movement, kept as one readable file per model and written out as `.glb` for browsers, game
-  engines and Blender.
+- [Model](../dash/extensions/model/README.md) is a 3D modeller for you and your AI: shapes, mesh editing, sculpting,
+  textures and paint, bones and movement, kept as one readable file per model and written out as `.glb` for browsers,
+  game engines and Blender.
 
 The extensions live in the `extensions` folder beside the app's settings (`forge dash ext dir`
 prints it). `forge dash ext list`, `enable`, `disable` and `rm` work on them; `enable` never turns
@@ -1697,7 +1697,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `actions.{name}.stdin` | string |  | `^[a-z][a-z0-9_]{0,31}$` | A field piped in as text, 64 KB at most. |
 | `actions.{name}.timeout` | integer |  | from 1; up to 600 | Seconds. |
 | `actions.{name}.title` | string | yes | not empty; at most 80 characters |  |
-| `tools` | object |  | at most 32 | Tools an AI may call from a harness session or from the extension's own chat (forge dash mcp, forge dash ext call). A tool runs one of the extension's actions under the same permissions, and one that changes something asks the user first, in the app; or, with handler page, the extension's background page answers it, on the document it keeps. |
+| `tools` | object |  | at most 96 | Tools an AI may call from a harness session or from the extension's own chat (forge dash mcp, forge dash ext call). A tool runs one of the extension's actions under the same permissions, and one that changes something asks the user first, in the app; or, with handler page, the extension's background page answers it, on the document it keeps. |
 | `tools.{name}` | object |  |  |  |
 | `tools.{name}.action` | string |  | `^[a-z][a-z0-9-]{0,31}$` | An action of this extension. |
 | `tools.{name}.changes` | one of the values |  | `document` | With handler page: "document" when it changes the extension's own document, which is its declared folders and its store. It runs without a dialog, is one undo step, and read-only mode refuses it. Left out for a tool that only reads. |
@@ -1721,7 +1721,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `chats[].id` | string | yes | `^[a-z][a-z0-9-]{0,31}$` | A panel's id: no panel of the extension may have it too. |
 | `chats[].starters` | list of string |  | at most 6 | First messages to pick from. |
 | `chats[].title` | string | yes | not empty; at most 40 characters |  |
-| `chats[].tools` | list of string |  | each `^[a-z][a-z0-9_]{0,31}$`; at most 32 | The tools the chat's AI may call; all of them when left out. |
+| `chats[].tools` | list of string |  | each `^[a-z][a-z0-9_]{0,31}$`; at most 96 | The tools the chat's AI may call; all of them when left out. |
 | `secrets` | object |  | at most 8 | Named secrets: the header each fills, and where it may go: hosts, or a program of local. A secret never reaches a frame. |
 | `secrets.{name}` | object |  |  |  |
 | `secrets.{name}.header` | string | yes | `^[A-Za-z][A-Za-z0-9-]{0,63}$` |  |
@@ -1949,7 +1949,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `fd-popover` | A small panel that opens beside a control and closes with Escape or a press outside. |  | `opened`: whether it shows; `close()`: closes it; `open(anchor, {side, align, gap})`: shows it at an element or at {x, y}; side is bottom, top, left or right | `close`: it closed |
 | `fd-handle` | The bar between two panes: it sets a width as a variable (--left, --right) on their parent, by dragging or with the arrows; a double click puts the first size back. A page that keeps the size gives it back as value. | `axis`: y for panes above each other; `end`: present when the pane it sizes is after it; `for`: the variable without its dashes: left or right; `label`: its accessible name; `max`: the most (640); `min`: the least (120); `size`: the size it has at first | `value`: the size it has now | `change`: detail {value}: once, when it is done; `input`: detail {value}: while it moves |
 | `fd-pane-key` | Puts a side pane of .fd-columns away and brings it back. As a child of &lt;main> it stands in the corner beside its pane. Where &lt;main> would get less than its room, the pane lies over it and is away until it is asked for, the left one first. | `closed`: present when the pane is away side by side; a page that keeps this sets it at the start; `for`: left or right; `keys`: the keys that do the same, for the tooltip; `label`: what it calls the pane (the left pane, the right pane); `room`: the least width that &lt;main> keeps, in pixels; without it a pane never lies over it | `open`: whether the pane shows; setting it tells nothing; `over`: whether it lies over &lt;main> now | `change`: detail {value}: a person showed or hid it |
-| `fd-tree` | A tree of any length: layers, files, modules. Rows are given flat, in order, and only those in view are drawn. Arrows move and open, Enter opens, F2 renames, Shift and Ctrl or Cmd pick more. | `label`: its accessible name; `moves`: present when rows can be dragged; `renames`: present when a double click or F2 renames a row | `hovered`: the id of the row to mark as under the pointer; `rows`: [{id, depth, title, note, icon, lamp, tone, open, takes, dim, locked, actions: [{id, icon, title, on}]}]; open is true or false on a row with rows below it; `selected`: the ids of the picked rows; `rename(id)`: starts to rename it; `show(id)`: scrolls to a row | `action`: detail {id, action}: one of its keys; `hover`: detail {id} or {id: null}; `menu`: detail {id, x, y}: for forge.menu({x, y}, …); `move`: detail {ids, to, where}: dropped before, after or into a row; `open`: detail {id}: Enter or a double click; `rename`: detail {id, title}; `select`: detail {id, add, range, from}: add with Ctrl or Cmd, range with Shift, which picks the rows between from and id; `toggle`: detail {id, all}: open or close it |
+| `fd-tree` | A tree of any length: layers, files, modules. Rows are given flat, in order, and only those in view are drawn. Arrows move and open, Enter opens, F2 renames, Shift and Ctrl or Cmd pick more. | `label`: its accessible name; `moves`: present when rows can be dragged; `renames`: present when a double click or F2 renames a row; `tall`: present when rows are high enough for pictures | `hovered`: the id of the row to mark as under the pointer; `rows`: [{id, depth, title, note, icon, lamp, tone, open, takes, dim, locked, pictures: [{id, src, title, on}], actions: [{id, icon, title, on}]}]; open is true or false on a row with rows below it; `selected`: the ids of the picked rows; `land(x, y)`: marks where something dragged over it from elsewhere would go, and answers {to, where} as move does; without a place the mark goes; `rename(id)`: starts to rename it; `show(id)`: scrolls to a row | `action`: detail {id, action}: one of its keys; `hover`: detail {id} or {id: null}; `menu`: detail {id, x, y}: for forge.menu({x, y}, …); `move`: detail {ids, to, where}: dropped before, after or into a row; `open`: detail {id}: Enter or a double click; `picture`: detail {id, picture}: a press on one of its pictures, which picks the row as well; `rename`: detail {id, title}; `select`: detail {id, add, range, from}: add with Ctrl or Cmd, range with Shift, which picks the rows between from and id; `toggle`: detail {id, all}: open or close it |
 
 | On any element | What it does |
 |---|---|

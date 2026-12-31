@@ -24,6 +24,40 @@ Three to five for a model: a main one, a second, a metal or a dark one, an accen
 - **What glows** has `emissive` and `emissiveIntensity` 2 to 5. It lights nothing by itself: put a light into it.
 - **A picture on it**: `map`, a .png, .jpg or .webp of the project.
 
+## Textures
+
+What is seen from near needs more than one colour. The tool `texture` gives a material layers, `guide textures` has them
+all.
+
+- **Begin from a ready one** and change what is wrong: `{ "material": "Hull", "base": "worn painted metal", "change":
+  [{ "at": 2, "set": { "color": "#b3261e" } }] }`. Four to six layers do.
+- **From what it is to what happened to it**: the stuff (wood, stone, bare metal), what was put on it (paint, varnish),
+  what wore it down (`edges`), what gathered on it (`hollows`, `facing` up), and last a few scratches.
+- **Sizes are those of the real thing.** Growth rings are 5 mm apart, a brick is 22 cm long. A model that is smaller than
+  the thing says `scale` on the material, once for all layers. The answer says which layers are too large or too fine.
+- **Quiet beats loud.** Two colours of one pattern lie near one another; stains have an `opacity` of 0.2 to 0.5; `height`
+  is a few millimetres. Vary the roughness as well: it shows where light runs over it.
+- **A ground or a wall** has `tile`, one to four metres, and a pattern large enough that it is not seen to come again.
+- **One thing alone** is painted: `paint` puts words, pictures and stains on one body, over its material, and `brush` strokes, with
+  tips, stencils, clone and smudge.
+- **What a user should be able to turn**, wear, dust, a colour, gets parameters and goes on the shelf: `guide smart`. Ready ones
+  are there: `shelf` lists them.
+- **Judge it from near**, in the picture with the lamp at its side, and once more in the whole scene.
+
+**What tells a painted thing from a coloured one:**
+
+- **A patch that is sewn or glued on** is two layers with the same mask: a `fill` with `height` 0.001 and `levels` 1, which
+  raises it flat over the weave, then its own stuff. A stitched line is a `stroke` with `dash`, a little inside its edge.
+- **Lettering** says `facing`, or it bends with what is under it. A letter is about 0.8 as wide as it is high: seven of them
+  at 0.05 are 0.3 wide, and `paint` says when that is more than the side has. A mask of `noise` wears it off.
+- **All round a horn, a cuff, a leg**: a mask by `near` with `points` along its middle. A mask by `stroke` stays on the side
+  that it was stroked on: a belly, a stripe.
+- `select` with a `tag` that `mesh` gave colours just those faces: spikes, the rims of lids, the inside of a cut.
+
+**Light enough for a game.** Paint a fine body, make a copy with few faces, and `bake` the looks of the one onto the other:
+its bumps, edges and letters are pictures then. The drum below has 1,500 triangles for 9,500, and only its outline tells.
+Bake again after a change of either.
+
 ## Light
 
 `world` sets it for all of the scene.
@@ -60,3 +94,38 @@ Three to five for a model: a main one, a second, a metal or a dark one, an accen
 | black | metal in `none` or `night`; a light shut into a body; `exposure` |
 | pale, washed out | `strength` or `exposure` over 1 with light materials |
 | unreal in size | bevels or noise too large for what it is; no small part that tells the size |
+
+## Recipes
+
+Each is a list of calls: the tool, and what it takes. All tested.
+
+**A leather patch, sewn on canvas.**
+```json
+[{ "add": { "materials": { "Canvas": { "color": "#40649a", "roughness": 0.9, "layers": [{ "kind": "weave", "scale": 0.002, "color": "#40649a", "color2": "#28436b", "height": 0.0003 }] } }, "objects": [
+   { "name": "Pouch", "shape": "box", "size": [0.16, 0.1, 0.05], "bevel": 0.022, "position": [0, 0.05, 0], "material": "Canvas" } ] } },
+ { "paint": { "object": "Pouch", "size": 2048, "layers": [
+   { "kind": "fill", "color": "#7a4a2b", "height": 0.0009, "levels": 1, "mask": { "by": "near", "points": [[-0.045, 0.05, 0.025], [0.045, 0.05, 0.025]], "radius": 0.026, "soft": 0.03 } },
+   { "kind": "leather", "scale": 0.0025, "color": "#8a5633", "color2": "#5f3a20", "mask": { "by": "near", "points": [[-0.045, 0.05, 0.025], [0.045, 0.05, 0.025]], "radius": 0.026, "soft": 0.03 } },
+   { "kind": "stroke", "points": [[-0.045, 0.072, 0.025], [0.045, 0.072, 0.025], [0.062, 0.064, 0.025], [0.067, 0.05, 0.025], [0.062, 0.036, 0.025], [0.045, 0.028, 0.025], [-0.045, 0.028, 0.025], [-0.062, 0.036, 0.025], [-0.067, 0.05, 0.025], [-0.062, 0.064, 0.025], [-0.045, 0.072, 0.025]], "radius": 0.0006, "dash": 0.003, "color": "#efe4cb", "height": 0.0004 },
+   { "kind": "text", "text": "NORD", "at": [0, 0.05, 0.025], "facing": "front", "size": 0.018, "weight": 0.7, "color": "#e8d9b8" } ] } }]
+```
+
+**A worn drum with lettering, baked onto 1,500 triangles.** `change` gives the ready texture another colour. The fine drum goes
+at the end; hide it instead while you still work on it.
+```json
+[{ "add": { "objects": [
+   { "name": "Drum", "join": "union", "position": [0, 0, 0], "children": [
+     { "name": "Barrel", "shape": "cylinder", "radius": 0.29, "height": 0.86, "bevel": 0.012, "position": [0, 0.43, 0] },
+     { "name": "Hoops", "shape": "torus", "radius": 0.29, "tube": 0.012, "position": [0, 0.29, 0], "repeat": { "count": 2, "offset": [0, 0.28, 0] } },
+     { "name": "Rims", "shape": "torus", "radius": 0.288, "tube": 0.014, "position": [0, 0.016, 0], "repeat": { "count": 2, "offset": [0, 0.83, 0] } },
+     { "name": "Cap", "shape": "cylinder", "radius": 0.035, "height": 0.02, "bevel": 0.004, "position": [0.17, 0.865, 0] } ] } ] } },
+ { "texture": { "material": "Barrel paint", "base": "worn painted metal", "objects": ["Drum"], "change": [{ "at": 2, "set": { "color": "#2f5d50" } }, { "at": 4, "set": { "opacity": 0.6 } }] } },
+ { "paint": { "object": "Drum", "size": 2048, "layers": [
+   { "kind": "text", "text": "OIL 07", "at": [0, 0.43, 0.29], "facing": "front", "size": 0.1, "weight": 0.8, "color": "#efe7d6", "metalness": 0, "mask": { "by": "noise", "scale": 0.05, "from": 0.3, "to": 0.38 } } ] } },
+ { "copy": { "objects": ["Drum"] } },
+ { "rename": { "from": "Drum 2", "to": "Drum light" } },
+ { "paint": { "object": "Drum light", "layers": [] } },
+ { "mesh": { "object": "Drum light", "ops": [{ "kind": "fewer", "to": 1500 }] } },
+ { "bake": { "object": "Drum light", "from": ["Drum"], "size": 2048, "occlusion": 0.6 } },
+ { "remove": { "objects": ["Drum"] } }]
+```

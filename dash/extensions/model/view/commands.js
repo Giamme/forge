@@ -8,6 +8,7 @@ import { addClip, change, duplicate, group, insert, remove, repivot, separate, s
 import { find, freshName, kindOf, walk } from '../doc/scene.js'
 import { add, boxSize, inverse, moved, mul, rounded, sub } from '../geo/vec.js'
 import { splits, unpack } from '../in/apart.js'
+import { GOES, pressIn } from './way-commands.js'
 import { MODES } from './world.js'
 
 // ---- to the objects
@@ -136,12 +137,12 @@ export function canUnpack({ shelf }, { shape, file, part, alone }) {
 export async function unpackPicked(studio) {
   const { doc, picked: [name] } = studio // prettier-ignore
   const before = doc.scene
-  const { scene, clips, looks, left } = await unpack(studio.shelf, before, name)
+  const { scene, clips, looks, files, left } = await unpack(studio.shelf, before, name, doc.folder)
   // Somebody may have gone on meanwhile: then it is for them to ask again.
   if (doc !== studio.doc || doc.scene !== before) return
   // The list shows what came of it, down to where it parts.
   for (let { object: one } = find(scene, name); one?.children; one = one.children.length === 1 ? one.children[0] : null) studio.open_.add(one.name)
-  studio.commit(scene, `Take ${name} apart`, { pick: [name] })
+  studio.commit(scene, `Take ${name} apart`, { pick: [name], files })
   const brought = [clips.length ? `the movement${clips.length === 1 ? '' : 's'} ${listed(clips)}` : '', looks.length ? (looks.length === 1 ? `the material ${looks[0]}` : `${looks.length} materials`) : ''].filter(Boolean)
   const more = [brought.length ? `It brought ${brought.join(' and ')}.` : '', left.length ? `Left out: ${listed(left)}.` : ''].filter(Boolean)
   studio.say(`${name} is a group of its parts now`, more.join(' ') || undefined)
@@ -309,7 +310,7 @@ const toggle = (name) => (s) => {
   s.draw()
 }
 const cycle = (s) => {
-  const all = Object.keys(MODES)
+  const all = Object.keys(MODES).filter((mode) => !MODES[mode].apart)
   s.mode = all[(all.indexOf(s.mode) + 1) % all.length]
   s.stage.update()
   s.draw()
@@ -317,6 +318,8 @@ const cycle = (s) => {
 const look = (name) => (s) => s.stage.view(name)
 
 export const COMMANDS = [
+  // Where they cannot be, Tab goes on through the page.
+  ...GOES,
   { id: 'copy', title: 'Copy', icon: 'copy', keys: 'Ctrl C', native: true, when: on.any, run: (s) => s.bridge.ui.copy({ text: copied(s) }) },
   { id: 'cut', title: 'Cut', icon: 'scissors', keys: 'Ctrl X', native: true, when: writes(on.any), run: async (s) => (await s.bridge.ui.copy({ text: copied(s) }), removePicked(s)) },
   { id: 'duplicate', title: 'Duplicate', icon: 'copy-plus', keys: 'Ctrl D', when: writes(on.any), run: duplicatePicked },
@@ -324,9 +327,8 @@ export const COMMANDS = [
   { id: 'all', title: 'Pick all beside it', keys: 'Ctrl A', when: on.doc, run: pickAll },
   { id: 'none', title: 'Pick what holds it, then nothing', keys: 'Escape', also: 'Shift Enter', when: (s) => on.any(s) || s.keys.length > 0, run: up },
   { id: 'into', title: 'Go into it', keys: 'Enter', when: (s) => !!s.doc && s.objects.length < 2, run: into },
-  // With nothing picked Tab goes on through the page.
-  { id: 'next', title: 'Pick the next one', keys: 'Tab', when: on.any, run: next(1) },
-  { id: 'before', title: 'Pick the one before', keys: 'Shift Tab', when: on.any, run: next(-1) },
+  { id: 'next', title: 'Pick the next one', keys: 'N', when: on.any, run: next(1) },
+  { id: 'before', title: 'Pick the one before', keys: 'Shift N', when: on.any, run: next(-1) },
   { id: 'box', title: 'Pick with a box', icon: 'square-dashed-mouse-pointer', keys: 'B', when: on.doc, run: (s) => s.stage.hands?.boxes() },
   { id: 'alike', title: 'Pick all of this material', icon: 'palette', when: on.one, run: alike },
   { id: 'group', title: 'Group', icon: 'group', keys: 'Ctrl G', when: writes(on.any), run: (s) => groupPicked(s) },
@@ -388,6 +390,25 @@ export function press(studio, event) {
   if (stage.hands?.key(event)) return true
   const keys = chord(event)
   const run = (work) => (studio.attempt(work), true)
+  // In another way to work the keys of the objects do nothing: who presses Delete there does not mean the whole thing.
+  const { ways } = studio
+  if (ways?.on) {
+    if (ways.busy) {
+      if (keys === 'Escape') ways.release(true) // the stroke that is under way is taken back
+      return true
+    }
+    if (keys === 'Escape' && ways.hand.tool) return ways.hand.stop(), true
+    if (pressIn(studio, keys)) return true
+    if (ways.way === 'mesh' && (keys === 'V' || TOOL_KEYS[keys])) {
+      studio.tool = TOOL_KEYS[keys] ?? 'select'
+      if (keys !== 'V') stage.hands?.grab(studio.tool)
+      studio.draw()
+      return true
+    }
+    const found = byKeys.get(keys)
+    if ((found?.view || found?.time || found?.goes) && found.when(studio)) return run(() => found.run(studio))
+    return arrow(studio, event) ? (turnBy(stage, event), true) : false
+  }
   if (keys === 'V') return (studio.tool = 'select'), studio.draw(), true
   if (TOOL_KEYS[keys] && !studio.readOnly) {
     studio.tool = TOOL_KEYS[keys]
@@ -401,9 +422,13 @@ export function press(studio, event) {
   if (!by) return false
   if (studio.keys.length && !studio.readOnly && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) return run(() => studio.shiftKeys?.((event.key === 'ArrowLeft' ? -1 : 1) * (event.shiftKey ? 0.25 : 0.05)))
   if (studio.picked.length && !studio.readOnly) return run(() => nudge(studio, by))
-  const [dx, dy] = { ArrowLeft: [24, 0], ArrowRight: [-24, 0], ArrowUp: [0, 24], ArrowDown: [0, -24] }[event.key] ?? [0, 0]
-  stage.turn(dx, dy)
+  turnBy(stage, event)
   return true
+}
+
+function turnBy(stage, { key }) {
+  const [dx, dy] = { ArrowLeft: [24, 0], ArrowRight: [-24, 0], ArrowUp: [0, 24], ArrowDown: [0, -24] }[key] ?? [0, 0]
+  stage.turn(dx, dy)
 }
 
 // put adds objects, already read, where the view looks, as one step.

@@ -1,17 +1,31 @@
 // words.js: models as an AI reads them: a project's, the tree of one with where everything stands, its materials and
 // movements, and what the format takes, out of the same lists that the page and the reader of files use.
+import { ACTS } from '../anim/acts.js'
 import { EASES } from '../anim/ease.js'
 import { MOTIONS } from '../anim/motions.js'
+import { FACES } from '../anim/ready.js'
 import { alike, filled } from '../doc/fields.js'
 import { GROUPS, MATERIAL } from '../doc/looks.js'
-import { CAMERA, FILE, JOIN, LIGHT, LIGHTS, LOOKS, PLACE, REPEAT, SIDES, WORLD, fieldsOf, kindOf, walk } from '../doc/scene.js'
+import { BONE, SKIN } from '../rig/fields.js'
+import { KINDS as SKELETONS, REGIONS } from '../rig/kinds.js'
+import { CAMERA, FILE, FORM, JOIN, LIGHT, LIGHTS, LOOKS, PLACE, REPEAT, SIDES, WORLD, fieldsOf, kindOf, walk } from '../doc/scene.js'
 import { usersOf } from '../doc/edit.js'
 import { write } from '../doc/format.js'
 import { around } from '../doc/json.js'
 import { slugOf } from '../doc/library.js'
-import { CHANGES } from '../geo/change.js'
+import { BRUSHES } from '../geo/brush.js'
+import { CHANGES, GROUPS as KINDS } from '../geo/change.js'
 import { JOINS } from '../geo/join.js'
+import { PATTERNS } from '../geo/pattern.js'
+import { CHOICES } from '../geo/select.js'
 import { SHAPES } from '../geo/shapes.js'
+import { LAYER, MASK, NAMED, PAINT, PAINTS } from '../paint/fields.js'
+import { SAYS } from '../paint/formula.js'
+import { MASKS, PLACED } from '../paint/masks.js'
+import { LAYERS } from '../paint/patterns.js'
+import { parametersOf } from '../paint/smart.js'
+import { rowsOf } from '../paint/stack.js'
+import { TIP } from '../paint/tips.js'
 import { boxSize, isNothing, round } from '../geo/vec.js'
 
 const LONG = 90 // characters of a field's value in a line
@@ -44,15 +58,15 @@ const saidBy = (object, fields) => Object.keys(fields).filter((key) => object[ke
 export function lineOf(object, { box, pivot } = {}) {
   const kind = kindOf(object)
   const own = kind === 'join' ? saidBy(object, { blend: JOIN.blend, detail: JOIN.detail }) : saidBy(object, fieldsOf(object))
-  const words = [kind === 'join' ? `join (${object.join})` : kind === 'group' ? 'group' : kind === 'light' ? `${object.light} light` : kind === 'camera' ? 'camera' : object.shape, ...own]
+  const words = [kind === 'join' ? `join (${object.join})` : kind === 'group' ? 'group' : kind === 'light' ? `${object.light} light` : kind === 'camera' ? 'camera' : kind === 'bone' ? 'bone' : object.shape, ...own]
   if (object.material) words.push(`material ${object.material}`)
   words.push(...saidBy(object, PLACE))
   if (object.origin) words.push(`origin ${value(object.origin)}`)
-  for (const field of ['modifiers', 'mirror', 'repeat', 'look']) if (object[field] !== undefined) words.push(`${field} ${value(object[field])}`)
+  for (const field of ['modifiers', 'forms', 'skin', 'paint', 'mirror', 'repeat', 'look']) if (object[field] !== undefined) words.push(`${field} ${value(object[field])}`)
   if (object.hidden) words.push('hidden')
   if (object.locked) words.push('locked')
   const where = box && !isNothing(box) ? `in the scene ${boxSay(box)}` : ''
-  const turns = pivot && (kind === 'group' || kind === 'light' || kind === 'camera') ? `${kind === 'group' ? 'turns about' : 'stands at'} ${point(pivot)}` : ''
+  const turns = pivot && ['group', 'bone', 'light', 'camera'].includes(kind) ? `${kind === 'group' || kind === 'bone' ? 'turns about' : 'stands at'} ${point(pivot)}` : ''
   return `${object.name}: ${words.join(', ')}${[where, turns].filter(Boolean).map((one) => `; ${one}`).join('')}${object.about ? ` (${clip(object.about, 120)})` : ''}`
 }
 
@@ -80,11 +94,18 @@ export const jsonOf = (objects) => objects.map((object) => write(object).trimEnd
 // ---- a model as a whole
 
 export const clipSay = (name, { length, play = 'loop', tracks }) =>
-  `${name}: ${plain(length)} s, ${{ loop: 'over and over', once: 'once', swing: 'there and back' }[play]}; moves ${Object.entries(tracks).map(([object, fields]) => `${object} (${Object.entries(fields).map(([field, keys]) => `${field}, ${count(keys.length, 'key')}`).join('; ')})`).join(', ') || 'nothing'}`
+  `${name}: ${plain(length)} s, ${{ loop: 'over and over', once: 'once', swing: 'there and back' }[play]}; moves ${movedSay(Object.entries(tracks)) || 'nothing'}`
+// Of a whole skeleton the names are enough.
+const movedSay = (tracks) => (tracks.length > 8 ? `${count(tracks.length, 'object')}, with ${count(tracks.flatMap(([, fields]) => Object.values(fields)).reduce((sum, keys) => sum + keys.length, 0), 'key')}: ${listed(tracks.map(([object]) => object), 40)}` : tracks.map(([object, fields]) => `${object} (${Object.entries(fields).map(([field, keys]) => `${field}, ${count(keys.length, 'key')}`).join('; ')})`).join(', '))
+
+// turnsSay are the parameters of something with what each is now.
+export const turnsSay = (thing, material) => parametersOf(thing, material).map(({ name, value: now, wrong }) => `${name} ${wrong ? `(broken: ${wrong})` : value(now)}`).join(', ')
 
 export const lookSay = (scene, name) => {
   const users = usersOf(scene, name)
-  return `${name}: ${saidBy(scene.materials[name], MATERIAL).join(', ') || 'plain'}; ${users.length ? `on ${listed(users, 8)}` : 'on nothing'}`
+  const { layers, parameters, ...look } = scene.materials[name]
+  const words = [...saidBy(look, MATERIAL), ...(layers ? [count(rowsOf(layers).length, 'layer')] : []), ...(parameters ? [`turns ${turnsSay(scene.materials[name], MATERIAL)}`] : [])]
+  return `${name}: ${words.join(', ') || 'plain'}; ${users.length ? `on ${listed(users, 8)}` : 'on nothing'}`
 }
 
 // broughtSay are the materials that 3D files bring, on whatever has none of the scene: a line each. looksOf(object) gives
@@ -94,6 +115,7 @@ export function broughtSay(scene, looksOf) {
   walk(scene, (object) => {
     if (object.shape !== 'file' || object.material) return
     for (const [name, look] of Object.entries(looksOf(object) ?? {})) {
+      if (look.own) continue // it is frozen, and has that of its object
       const key = look.three ?? `${object.file} ${name}`
       if (!all.has(key)) all.set(key, { name, look, file: object.file, on: [] })
       all.get(key).on.push(object.name)
@@ -126,14 +148,20 @@ const RULE = {
   length: 'metres', count: 'a whole number', angle: 'degrees', part: '0 to 1', factor: 'a number', flag: 'true or false', colour: 'a colour such as #d9a83a',
   text: 'a text', point: '[x, y, z] in metres', turn: '[x, y, z] in degrees', scale: 'one number or [x, y, z]', size: '[width, height, depth]', sheet: '[width, depth]',
   profile: '[[out, up], …]', points: '[[x, y, z], …]', faces: '[[0, 1, 2], …]', path: 'SVG path data or [[x, y], …]', lengths: 'metres, or a list', detail: 'low, normal, high or a number', backdrop: 'a word or a colour',
+  offset: 'metres, below 0 the other way', select: 'a choice: see guide mesh', way: 'up, down, left, right, front, back, or [x, y, z]', object: 'the name of an object', spot: 'the name of an object, or [x, y, z] in the scene', names: 'a name, or a list', pair: 'a number, or two', targets: 'a field by its path, or a list',
 } // prettier-ignore
 
-const fieldSay = ([name, { kind, of, from, min, max, about }]) => {
-  const takes = from ? from.join(' | ') : `${RULE[kind] ?? kind}${min !== undefined || max !== undefined ? `, ${min !== undefined ? `from ${min}` : ''}${min !== undefined && max !== undefined ? ' ' : ''}${max !== undefined ? `to ${max}` : ''}` : ''}`
-  return `  ${name} (${takes}${of === null || of === undefined ? '' : `; when left out ${value(of)}`}): ${about}`
+const fieldSay = ([name, { kind, of, from, min, max, about, needed, item, fields, by, single }]) => {
+  if (by) return `  ${name} (one { ${by}, … }${single ? '' : ' or a list of them'}${needed ? ', needed' : ''}): ${about}`
+  if (kind === 'named') return [`  ${name} ({ a name: { ${Object.keys(item).join(', ')} }, … }): ${about}`, ...Object.entries(item).map((one) => `  ${fieldSay(one)}`)].join('\n')
+  if (item || fields) return [`  ${name} (${item ? 'a list of ' : ''}{ ${Object.keys(item ?? fields).join(', ')} }${needed ? ', needed' : ''}): ${about}`, ...Object.entries(item ?? fields).map((one) => `  ${fieldSay(one)}`)].join('\n')
+  const takes = from ? `${from.join(' | ')}${kind === 'names' ? ', or a list' : ''}` : `${RULE[kind] ?? kind}${min !== undefined || max !== undefined ? `, ${min !== undefined ? `from ${min}` : ''}${min !== undefined && max !== undefined ? ' ' : ''}${max !== undefined ? `to ${max}` : ''}` : ''}`
+  return `  ${name} (${takes}${of === null || of === undefined ? (needed ? '; needed' : '') : `; when left out ${value(of)}`}): ${about}`
 }
 const fieldsSay = (fields) => Object.entries(fields).map(fieldSay)
 const table = (of) => Object.entries(of).flatMap(([name, { about, fields = {} }]) => [`${name}: ${about}`, ...fieldsSay(fields)])
+
+const changesOf = (group) => [`${KINDS[group]}:`, ...table(Object.fromEntries(Object.entries(CHANGES).filter(([, one]) => one.group === group)))]
 
 export const TOPICS = {
   objects: () => [
@@ -151,7 +179,7 @@ export const TOPICS = {
     '  look (the name of an object, or [x, y, z]): a camera looks at it, a light shines on it, all else turns its front to it',
     '  modifiers ([{ kind, … }], one after the other): what is done to a shape. guide modifiers lists them.',
   ],
-  shapes: () => ['The shapes and their own fields, all in metres. Every one also takes what guide objects says.', ...table(SHAPES), 'file: a .glb, .gltf or .obj of the project as it is, in one piece. bring with apart, or ungroup later, makes a group of its parts, which are objects like all others then. Their materials come along as those of the scene, but for one with pictures, or with more to it than a material here can say: that stays in the file, and a part shows it for as long as it has none of the scene.', ...fieldsSay(FILE)],
+  shapes: () => ['The shapes and their own fields, all in metres. Every one also takes what guide objects says.', ...table(SHAPES), 'file: a .glb, .gltf or .obj of the project as it is, in one piece. bring with apart, or ungroup later, makes a group of its parts, which are objects like all others then. Their materials come along as those of the scene, with their pictures as files in the folder of the model, but for one with more to it than a material here can say: that stays in the file, and a part shows it for as long as it has none of the scene.', ...fieldsSay(FILE)],
   joins: () => [
     'A group with "join" is one body made of what lies in it. Its children stay: change one, and it is joined anew. The tool group makes one of objects that are there.',
     ...table(JOINS),
@@ -159,13 +187,77 @@ export const TOPICS = {
     'Cut: the first child is what is cut, all others are taken away from it. Have them reach a little past its surface, or a thin skin stays. A child with a material gives it to the cut. A join with a material of its own is all of that.',
     'With blend the parts melt into one another: limbs into a body, a spout into a pot. Several materials then run from one colour into the other.',
   ],
-  modifiers: () => ['modifiers is a list; each works on what the one before left, along the shape\'s own axes.', ...table(CHANGES)],
+  modifiers: () => [
+    'modifiers is a list; each works on what the one before left, along the shape\'s own axes. A shape, a join and a file take them. guide mesh has those that work on faces, edges and points, guide sculpt the brushes.',
+    ...changesOf('whole'),
+    ...changesOf('remesh'),
+    ...changesOf('unwrap'),
+  ],
+  mesh: () => [
+    'What works on parts of a body stands in its modifiers with all else, and the tool mesh adds to them. Places are told in the body\'s own place, before its origin, position, rotation and scale; the tools mesh, sculpt and probe also take and tell them in the scene.',
+    'Each op works on what the one before left. Numbers of faces and points change with every cut, so choose by where things look and lie, by { "tag": "new" }, or by a name that tag gave. A limb: inset a face, circle and extrude { "tag": "new" } with a smaller size, bend or through. A panel: inset with each and a depth below 0, then bevel { "tag": "new", "outline": true }. A mug\'s handle: loopcut the wall into rows, then bridge two of its faces with bow 1. A soft form: a rough cage of four-cornered faces, hold or two loopcuts near what stays crisp, then subdivide. A symmetrical one: work on one half, then mirror.',
+    ...changesOf('mesh'),
+    'A choice says which faces, edges or points: { "facing": "up" }, { "near": [0, 1, 0], "radius": 0.1 }, a name for a tag, or "all". What it says holds all at once:',
+    ...Object.entries(CHOICES).map(([name, { takes, about }]) => `  ${name} (${takes}): ${about}`),
+    'forms are what a body can turn into: { "smile": { "value": 0, "modifiers": […] } }, where modifiers only move its points. A clip moves how much there is of one: "form smile": [[0, 0], [1, 1]].',
+    ...fieldsSay(FORM),
+  ],
+  sculpt: () => [
+    'Strokes push and pull the surface of a body as fingers do clay. The tool sculpt takes them, and looks at what came of them. The shortest one is { "brush": "draw", "at": [0, 0.2, 0.1], "radius": 0.05 }: its height goes by its radius. One that goes along has a "path" of places.',
+    'The brushes:',
+    ...Object.entries(BRUSHES).map(([name, { about }]) => `  ${name}: ${about}`),
+    'The patterns, of the brush pattern and of the modifier displace:',
+    ...Object.entries(PATTERNS).map(([name, { about }]) => `  ${name}: ${about}`),
+    'How to go about it: begin with a body that has about the form, a ball or a soft join of a few. Have remesh give it an even mesh, with edges a quarter as long as the narrowest brush, or say detail with a stroke, which makes the mesh finer under it alone. First the large forms with wide strokes (grab, draw, clay), then smaller ones, creases and patterns last, each some three times as narrow as before. Look after every few strokes. Take the last ones back rather than mend them with more. smooth between the steps, with the width of what it is to even out. mirror does both sides at once.',
+    'Places are told in the body\'s own place, as its modifiers have them; the tool sculpt takes them as they are in the scene, unless it is told places "body". They need not be on the surface, only nearer to it than the radius. mirror goes by the body\'s own axes.',
+    ...changesOf('sculpt'),
+  ],
+  bones: () => [
+    'A bone is a group with a tip: { "name": "Upper arm", "bone": [0, -0.3, 0], "position": […], "children": [ the next bone ] }. It turns about its own place, and a clip moves it as any other object. What lies in it goes along as it is; a body with a skin bends with its bones, wherever it lies itself.',
+    'The tool rig makes all of this. It finds the joints by the form of the body, which stands upright and looks to +z of its group, arms off the trunk and legs apart; arms 30 to 60 degrees out are best. Give a body that bends enough points at its joints: remesh or subdivide comes before the skin, and the limbs melt into the trunk with a join or blend.',
+    'Ready skeletons, whose bones all stand unturned at rest: about x, below 0 brings what hangs down to the front and above 0 to the back (a knee bends by + about x); about y turns to the side; about z, + raises a left arm and - a right one.',
+    ...Object.entries(SKELETONS).map(([name, { about, bones }]) => `  ${name} (${about}): ${bones.filter(([one]) => !one.startsWith('Right')).map(([one]) => one).join(', ')}${bones.some(([one]) => one.startsWith('Right')) ? '; Right as Left' : ''}`),
+    '  with fingers: "Left thumb 1" to 3, index, middle, ring, little. A tail is Tail 1, Tail 2 and on.',
+    'The names are those of the humanoids of Unity, Godot and VRM, in words, so that what maps names there finds them as a rule. What another program made works as well: motion knows the names of Mixamo, Unreal and Rigify.',
+    'What a bone does by itself, after what a clip says of it:',
+    ...fieldsSay(BONE),
+    'skin, on a body:',
+    ...fieldsSay(SKIN),
+    'When a part goes along with the wrong bone: look at it with rig { "show": bone }; strength for the whole of a bone, adjust for a place, rigid for a helmet or teeth, without for a bone that is to hold nothing.',
+  ],
   materials: () => [
     'An object\'s material is a name of the scene, a ready one, a colour, or a look of its own: { "name", "color", "roughness", … }, also from another: { "base": "oak", "color": "#8a5a33" }. One with none has that of its group. That of a join is on all of it, whatever its parts have.',
     ...fieldsSay(MATERIAL),
     'Ready ones:',
     ...Object.entries(GROUPS).map(([group, names]) => `  ${group}: ${names.join(', ')}`),
     'Bare metal has metalness 1 and shows what is around it. Glass has transmission 1 and a thickness.',
+  ],
+  textures: () => [
+    'A material has a texture when it has layers: a list from the lowest up, each { "kind", … } with the fields of its kind and those that every layer takes. The tool texture makes one, best from a ready material with base. Patterns run through the body in its own place, all lengths in metres as of the real thing: no seams, nothing to unwrap. scale on the material makes all of them larger or smaller at once: 0.1 for a toy.',
+    'Every layer takes:',
+    ...fieldsSay(NAMED),
+    ...fieldsSay(LAYER),
+    'The kinds of layers:',
+    ...table(LAYERS),
+    'A mask says where a layer is: { "by", … }, or a list of them that work together. Every one takes:',
+    ...fieldsSay(MASK),
+    ...table(MASKS),
+    'What a formula can say, as a layer or as a mask { "by": "formula", "formula": "smooth(0.5, 0.7, noise(x*6, y*2, z*6)) * (1 - hollow)" }:',
+    ...SAYS.map((one) => `  ${one}`),
+    'Layers that belong together are a group: { "kind": "group", "name": "Rust", "layers": […] }, with one mask, opacity and blend for all of them. Give layers names: a parameter, a mask that is painted for one body and the tools find them by these.',
+    'parameters say what somebody turns of a material, of a group or of a mask from the shelf: { "Wear": { "about": "how far the paint is gone", "sets": { "at": "Paint/mask/1/from", "low": 0.9, "high": 0.2 } } }. at is a field of the material ("roughness"), or the name of a layer and its field ("Rust/opacity"), or the number of one of its masks and its field; of a mask on the shelf "mask/1/from". low and high are what 0 and 1 stand for; without them it takes what the field takes. A list turns several at once. guide smart says how a good one is made.',
+    'Worn paint, for one: bare metal on the material (color, metalness 1), over it a fill in the colour of the paint with metalness 0 and { "by": "edges", "invert": true, "ragged": 0.7 }, then rust with { "by": "relief", "invert": true }, dirt with { "by": "hollows" }.',
+    `Paint is on one body, over its material: "paint": { "layers": […], "size" } on the object, which the tool paint adds to. It takes all of these layers, also with "select" (a choice of faces: guide mesh), and besides, with places in the body's own place:`,
+    ...table(Object.fromEntries(['strokes', 'clone', 'smudge', 'blur', 'sharpen', 'stroke', 'decal', 'text'].map((kind) => [kind, PAINTS[kind]]))),
+    'A tip of a stroke is the name of a form, or:',
+    ...fieldsSay(TIP),
+    'and masks by:',
+    ...table(Object.fromEntries(['strokes', 'select', 'near', 'stroke'].map((by) => [by, PLACED[by]]))),
+    'A material is on many bodies. What is painted on one of its layers for one body alone stands with that body, as "masks" beside its "layers":',
+    fieldSay(['masks', PAINT.masks]),
+    'The texture of a body is as many pixels wide as size says, 1024 for what is large in the model: what is finer than one of them does not show. For a ground or a wall say tile: one square of so many metres that goes on into itself; masks by the form of the body do not work with it.',
+    'Pictures of the project go on a body by its own places for them: map, normalMap, roughnessMap, metalnessMap, occlusionMap, emissiveMap, heightMap, opacityMap of the material, with repeat, offset and turn. Shapes have such places; the change unwrap gives any body good ones. A layer of the kind picture needs none.',
+    'Export writes every texture into the .glb. With for, export and bake write them as pictures for Unity, Unreal, Godot, glTF or the web; bake without it as pictures of the project, which a plain material of the model uses then.',
   ],
   world: () => ['The light all around, the ground and what is behind.', ...fieldsSay(WORLD), 'A lamp shows its pool of light with ground "floor", and strength about 0.4.'],
   lights: () => [
@@ -176,12 +268,19 @@ export const TOPICS = {
   ],
   cameras: () => ['{ "camera": true, "position", "look": the name of what it looks at }. It looks along its -z. look takes its name as a view.', ...fieldsSay(CAMERA)],
   movement: () => [
-    'A clip is { length, play, tracks: { object: { position | rotation | scale: [[time, value, ease], …] } } }: the value at a time in seconds, in the object\'s group, as its own field has it. play is loop, once or swing (there and back).',
+    'A clip is { length, play, tracks: { object: { position | rotation | scale | "form smile" | reach | aim: [[time, value, ease], …] } } }: the value at a time in seconds, in the object\'s group, as its own field has it. play is loop, once or swing (there and back).',
     'Between keys it runs smoothly. An ease says how it goes from its key to the next:',
     ...Object.entries(EASES).map(([name, one]) => `  ${name}: ${one.about ?? one.label ?? ''}`.trimEnd()),
     '  or the four numbers of a curve, as CSS has them: [0.3, 0, 0.2, 1]',
     'What turns has to be a group that stands at the joint, or a shape whose origin is there. A loop ends as it began. A full turn goes to 360, linear.',
     'Ready movements, for the tool motion:',
     ...Object.entries(MOTIONS).map(([name, one]) => `  ${name}: ${one.about}; ${amountSay(one)}, ${one.count} in the length`),
+    'Of a skeleton, about as large as it is; amount 1 is as usual:',
+    ...Object.entries(ACTS).map(([name, { about, takes }]) => `  ${name}: ${about}${takes.length ? `; takes ${takes.join(', ')}` : ''}`),
+    ...Object.entries(FACES).map(([name, { about }]) => `  ${name}: ${about}`),
+    'One goes over another with the same clip and bones: walk, then wave with bones ["right arm"], or talk. bones takes names and these words:',
+    `  ${Object.keys(REGIONS).join(', ')}`,
+    'Whoever walks stays in its place, as games want it, and the answer says how fast the ground goes by. travel has it go ahead.',
+    'Poses, for the tool animate: poses [[0, { "Left upper arm": { "by": [0, 0, 80] }, "Left lower arm": { "by": [-40, 0, 0] } }], [0.5, …]]. by is a turn from how the bone stands at rest, against the bone it hangs on. A bone that a pose does not say goes on to the next pose that says it; null is how it stands at rest. To close a loop, copy [{ "from": 0, "to": its length }].',
   ],
 }

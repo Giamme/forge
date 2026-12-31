@@ -4,9 +4,12 @@
 import { inverse, moved, mul, product, round, rounded, seatOf } from '../geo/vec.js'
 import { copiesOf, localOf, placeOf } from '../geo/build.js'
 import { SHAPES } from '../geo/shapes.js'
+import { followed } from '../paint/smart.js'
+import { rowsOf } from '../paint/stack.js'
 import { alike, colour, colourNames, filled, readAll } from './fields.js'
 import { MATERIAL, READY, readyFor } from './looks.js'
-import { MOST, PLACE, TRACKS, WORLD, cleanName, fieldsOf, find, freshName, kindOf, knownFields, namesOf, readClip, readKeys, readLook, readObject, walk, whatIs } from './scene.js'
+import { named, saidIn } from './refs.js'
+import { MOST, MOVES, PLACE, TRACKS, WORLD, cleanName, fieldsOf, find, freshName, holds, kindOf, knownFields, namesOf, namesWhere, readClip, readKeys, readLook, readObject, trackOf, tracksIn, walk, whatIs } from './scene.js'
 
 export class Cannot extends Error {}
 
@@ -50,8 +53,8 @@ export function update(scene, name, change) {
 }
 
 // ordered has the fields of an object in the order in which they are written.
-const ORDER = ['name', 'about', 'shape', 'light', 'camera', 'join']
-const AFTER = ['origin', 'modifiers', 'position', 'rotation', 'scale', 'mirror', 'repeat', 'look', 'material', 'hidden', 'locked']
+const ORDER = ['name', 'about', 'shape', 'light', 'camera', 'join', 'bone']
+const AFTER = ['origin', 'modifiers', 'forms', 'skin', 'paint', 'position', 'rotation', 'scale', 'mirror', 'repeat', 'look', 'material', 'hidden', 'locked']
 export function ordered(object) {
   const own = Object.keys(fieldsOf(object))
   const out = {}
@@ -63,7 +66,6 @@ export function ordered(object) {
 // name, a colour or a look: see made.
 export function change(scene, name, fields) {
   const { object } = need(scene, name)
-  let out = scene
   const { material, name: to, children, ...rest } = fields
   if (children !== undefined) throw new Cannot(`${name}'s children are objects of their own: add, change or move those`)
   const merged = { ...object, ...rest }
@@ -73,12 +75,27 @@ export function change(scene, name, fields) {
   const wrong = []
   const read = readObject({ ...merged, material: undefined, children: undefined }, { used: new Set(), say: () => (field, message) => wrong.push(field in rest ? message : ''), strict: true })
   if (wrong.some(Boolean)) throw new Cannot(`${name}: ${wrong.filter(Boolean).join('; ')}`)
-  const next = ordered({ ...read, name, ...(object.material ? { material: object.material } : {}), ...(object.children ? { children: object.children } : {}) })
-  if (kindOf(next) !== 'group' && kindOf(next) !== 'join' && !object.children?.length) delete next.children
+  // A change may ask for a material that the scene does not have yet, as an object may.
+  const { scene: dressed, object: worn } = adopted(scene, read)
+  let out = dressed
+  const next = ordered({ ...worn, name, ...(object.material ? { material: object.material } : {}), ...(object.children ? { children: object.children } : {}) })
+  if (!holds(next) && !object.children?.length) delete next.children
   if (!alike(next, object)) out = along(update(out, name, () => next), object, next)
   if (material !== undefined) out = paint(out, [name], material, { only: true })
   if (to !== undefined && to !== name) out = rename(out, name, to)
   return out
+}
+
+// adopted has the scene know all materials that lie within an object, by the names that the object says from then on.
+export function adopted(scene, object) {
+  let out = scene
+  const next = named(object, (what, one) => {
+    if (what !== 'material') return one
+    const has = made(out, one, one)
+    out = has.scene
+    return has.name
+  })
+  return { scene: out, object: next }
 }
 
 // along takes the movement of an object with it when it is put elsewhere: its keys are as far from where it stands now
@@ -175,7 +192,9 @@ export function rename(scene, name, wanted) {
   if (find(scene, to)) throw new Cannot(`there is another object called ${to}`)
   let out = update(scene, name, (one) => ({ ...one, name: to }))
   walk(scene, (one) => {
-    if (one.look === name) out = update(out, one.name === name ? to : one.name, (o) => ({ ...o, look: to }))
+    const now = one.name === name ? to : one.name
+    if (one.look === name) out = update(out, now, (o) => ({ ...o, look: to }))
+    if (saidIn(one, 'object').has(name)) out = update(out, now, (o) => named(o, (what, other) => (what === 'object' && other === name ? to : other)))
   })
   const clips = Object.entries(out.clips)
   if (!clips.some(([, clip]) => name in clip.tracks)) return out
@@ -296,7 +315,7 @@ const fail = (message) => {
 export function ungroup(scene, name) {
   const { object, path } = need(scene, name)
   if (!object.children?.length) throw new Cannot(`${name} has nothing in it`)
-  if (kindOf(object) !== 'group' && kindOf(object) !== 'join') throw new Cannot(`${name} is ${whatIs(object)}: only a group can be taken apart`)
+  if (!holds(object)) throw new Cannot(`${name} is ${whatIs(object)}: only a group can be taken apart`)
   const names = object.children.map((one) => one.name)
   const over = object.material
   let out = scene
@@ -343,7 +362,8 @@ export function renamed(scene, objects) {
     return { ...object, name, ...(object.children ? { children: object.children.map(go) } : {}) }
   }
   const out = objects.map(go)
-  const looks = (object) => ({ ...object, ...(typeof object.look === 'string' && names.has(object.look) ? { look: names.get(object.look) } : {}), ...(object.children ? { children: object.children.map(looks) } : {}) })
+  const other = (what, one) => (what === 'object' ? (names.get(one) ?? one) : one)
+  const looks = (object) => ({ ...named(object, other), ...(typeof object.look === 'string' && names.has(object.look) ? { look: names.get(object.look) } : {}), ...(object.children ? { children: object.children.map(looks) } : {}) })
   return { objects: out.map(looks), names }
 }
 
@@ -456,6 +476,31 @@ export function relook(scene, name, fields) {
   return alike(read, look) ? scene : withLook(scene, name, read)
 }
 
+// relayered gives a material other layers (paint/stack.js), and has go along what speaks of them by their names: its
+// parameters, and the masks that were painted on them for one object alone. names says which are called otherwise now, as
+// { "Rust": "Rust 2" }; what belongs to a layer that is gone goes with it.
+export function relayered(scene, name, layers, names = {}) {
+  const { layers: _, ...look } = scene.materials[name] ?? fail(`there is no material called ${name}${near(name, Object.keys(scene.materials))}`)
+  const next = followed(layers.length ? { ...look, layers } : look, names, MATERIAL)
+  const there = new Set(rowsOf(layers).map(({ layer }) => layer.name))
+  const own = (list, over) => {
+    const out = list.map((object) => {
+      const material = object.material ?? over
+      const children = object.children && own(object.children, object.join ? null : material)
+      let done = children && children !== object.children ? { ...object, children } : object
+      if (material !== name || !object.paint?.masks) return done
+      const masks = object.paint.masks.map((one) => (Object.hasOwn(names, one.layer) ? { ...one, layer: names[one.layer] } : one)).filter(({ layer }) => there.has(layer))
+      if (alike(masks, object.paint.masks)) return done
+      const { masks: __, ...paint } = object.paint
+      const { paint: ___, ...rest } = done
+      done = masks.length || paint.layers ? ordered({ ...rest, paint: { ...paint, ...(masks.length ? { masks } : {}) } }) : rest
+      return done
+    })
+    return out.some((object, i) => object !== list[i]) ? out : list
+  }
+  return withLook({ ...scene, objects: own(scene.objects, null) }, name, next)
+}
+
 export function renameLook(scene, name, wanted) {
   const to = cleanName(wanted)
   if (!to) throw new Cannot('a name has at least one letter')
@@ -476,6 +521,7 @@ export function swapLook(scene, name, to) {
         const { material: _, ...rest } = object
         next = to ? { ...object, material: to } : rest
       }
+      next = named(next, (what, one) => (what === 'material' && one === name ? to : one))
       const children = object.children && go(object.children)
       if (children && children !== object.children) next = { ...next, children }
       same &&= next === object
@@ -494,11 +540,7 @@ export function removeLook(scene, name) {
 }
 
 // usersOf are the names of the objects that say a material.
-export function usersOf(scene, name) {
-  const out = []
-  walk(scene, (object) => void (object.material === name && out.push(object.name)))
-  return out
-}
+export const usersOf = (scene, name) => namesWhere(scene, (object) => saidIn(object, 'material').has(name))
 
 // unused are the materials that no object says.
 export const unused = (scene) => Object.keys(scene.materials).filter((name) => !usersOf(scene, name).length)
@@ -551,7 +593,7 @@ export function removeClip(scene, name) {
 export function track(scene, clip, object, field, keys) {
   const of = clipNamed(scene, clip)
   need(scene, object)
-  if (!TRACKS[field]) throw new Cannot(`only ${Object.keys(TRACKS).join(', ')} can move, not ${field}`)
+  if (!trackOf(field)) throw new Cannot(`only ${MOVES} can move, not ${field}`)
   let list
   try {
     list = readKeys(field, keys ?? [])
@@ -559,7 +601,7 @@ export function track(scene, clip, object, field, keys) {
     throw new Cannot(`${object}'s ${field}: ${error.message}`)
   }
   const { [field]: _, ...rest } = of.tracks[object] ?? {}
-  const own = list.length ? Object.fromEntries(Object.keys(TRACKS).filter((key) => key === field || rest[key]).map((key) => [key, key === field ? list : rest[key]])) : rest // prettier-ignore
+  const own = list.length ? Object.fromEntries(tracksIn({ ...rest, [field]: list }).map((key) => [key, key === field ? list : rest[key]])) : rest
   const { [object]: __, ...others } = of.tracks
   const tracks = Object.keys(own).length ? { ...of.tracks, [object]: own } : others
   const last = list.length ? list[list.length - 1][0] : 0

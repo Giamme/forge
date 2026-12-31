@@ -38,5 +38,6 @@ export function signOf(object) {
   if (object.shape) return object.shape === 'cylinder' && object.top === 0 ? 'shape-cone' : SHAPES[object.shape]
   if (object.light) return LIGHTS[object.light]
   if (object.camera) return 'camera'
+  if (object.bone) return 'bone'
   return object.join ? JOINS[object.join] : 'folder'
 }
