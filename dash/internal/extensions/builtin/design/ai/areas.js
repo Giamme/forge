@@ -35,8 +35,10 @@ export function spotIn(draft, title, page) {
   const there = on(draft, sectionsOf(draft), page).find((one) => alike(one, title))
   const inside = there ? framesIn(draft, there) : []
   if (inside.length) return { x: Math.max(...inside.map(({ x, width }) => x + width)) + GAP, y: Math.min(...inside.map(({ y }) => y)) }
-  const all = [...on(draft, draft.data.frames, page), ...on(draft, sectionsOf(draft), page)]
-  return all.length ? { x: Math.min(...all.map(({ x }) => x)), y: Math.max(...all.map(({ y, height }) => y + height)) + ROW + ROOM } : { x: 0, y: 0 }
+  // Its first frame stands under the first one that is there, so that the sections of a board begin in a line.
+  const [frames, sections] = [on(draft, draft.data.frames, page), on(draft, sectionsOf(draft), page)]
+  const all = [...frames, ...sections]
+  return all.length ? { x: Math.min(...frames.map(({ x }) => x), ...sections.map(({ x }) => x + ROOM)), y: Math.max(...all.map(({ y, height }) => y + height)) + ROW + ROOM } : { x: 0, y: 0 }
 }
 
 // setAreas gives pages and sections other titles, or takes them away: {"Page 1": "Checkout", "Old": null}. A section goes without the

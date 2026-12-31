@@ -41,6 +41,7 @@ describe('sections and pages', () => {
     expect([section.title, new Set(ideas.map(({ y }) => y)).size]).toEqual(['Ideas for home', 1])
     expect(ideas.every((frame) => isIn(section, frame))).toBe(true)
     expect(['home', 'cart'].map(spot).some((frame) => frame.y + frame.height > section.y)).toBe(false)
+    expect(ideas[0].x).toBe(spot('home').x)
     expect(await at.steps()).toHaveLength(1)
     // One more goes in with the others.
     await use('add_frame', { title: 'Search', size: 'phone', html: '<h1>Search</h1>', section: 'ideas for home' })
