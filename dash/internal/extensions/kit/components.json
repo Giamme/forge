@@ -368,16 +368,18 @@
       "attributes": {
         "label": "its accessible name",
         "renames": "present when a double click or F2 renames a row",
-        "moves": "present when rows can be dragged"
+        "moves": "present when rows can be dragged",
+        "tall": "present when rows are high enough for pictures"
       },
       "properties": {
-        "rows": "[{id, depth, title, note, icon, lamp, tone, open, takes, dim, locked, actions: [{id, icon, title, on}]}]; open is true or false on a row with rows below it",
+        "rows": "[{id, depth, title, note, icon, lamp, tone, open, takes, dim, locked, pictures: [{id, src, title, on}], actions: [{id, icon, title, on}]}]; open is true or false on a row with rows below it",
         "selected": "the ids of the picked rows",
         "hovered": "the id of the row to mark as under the pointer"
       },
       "methods": {
         "show(id)": "scrolls to a row",
-        "rename(id)": "starts to rename it"
+        "rename(id)": "starts to rename it",
+        "land(x, y)": "marks where something dragged over it from elsewhere would go, and answers {to, where} as move does; without a place the mark goes"
       },
       "events": {
         "select": "detail {id, add, range, from}: add with Ctrl or Cmd, range with Shift, which picks the rows between from and id",
@@ -385,6 +387,7 @@
         "open": "detail {id}: Enter or a double click",
         "rename": "detail {id, title}",
         "action": "detail {id, action}: one of its keys",
+        "picture": "detail {id, picture}: a press on one of its pictures, which picks the row as well",
         "move": "detail {ids, to, where}: dropped before, after or into a row",
         "hover": "detail {id} or {id: null}",
         "menu": "detail {id, x, y}: for forge.menu({x, y}, …)"

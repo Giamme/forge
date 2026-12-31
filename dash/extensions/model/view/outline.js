@@ -1,5 +1,5 @@
 // outline.js: an outline to draw on: the profile that a lathe turns, seen from the side with its middle at the left, or
-// the edge of a flat form. A point is dragged; a press on a line makes one there; Delete takes the picked one away.
+// the edge of a flat form, or a curve from 0 to 1. A point is dragged; a press on a line makes one there; Delete takes the picked one away.
 import { html, nothing, svg } from '../~kit/html.js'
 import { clamp, distance, round } from '../geo/vec.js'
 
@@ -14,11 +14,12 @@ export class Outline {
   }
 
   // view is the drawing. points are [x, y] with y going up; turned says that they turn about the middle; set(points,
-  // live) changes them; of says whose they are.
-  view({ points, turned = false, closed = false, disabled, set, of }) {
+  // live) changes them; of says whose they are. A curve goes from 0 to 1 both ways, and never back.
+  view({ points, turned = false, closed = false, curve = false, label = 'Its outline', disabled, set: put, of }) {
+    const set = curve ? (next, now) => put(ordered(next, this.at), now) : put
     if (this.of !== of) Object.assign(this, { of, at: null, drag: null, frame: null })
     // The frame stands still while a point is dragged.
-    const frame = this.drag ? this.frame : (this.frame = frameOf(points, turned))
+    const frame = this.drag ? this.frame : (this.frame = curve ? CURVE : frameOf(points, turned))
     const to = ([x, y]) => [round((x - frame.left) * frame.k + EDGE, 2), round(HIGH - EDGE - (y - frame.foot) * frame.k, 2)]
     const from = (event) => {
       const box = event.currentTarget.closest('svg').getBoundingClientRect()
@@ -37,8 +38,9 @@ export class Outline {
       this.at = i + 1
       this.hold(event, next, set, turned)
     }
-    return html`<svg class="outline" viewBox="0 0 ${WIDE} ${HIGH}" role="group" aria-label="Its outline" @pointermove=${(event) => this.drag && this.go(from(event))} @pointerup=${() => this.end()} @pointercancel=${() => this.end(true)}>
+    return html`<svg class="outline" viewBox="0 0 ${WIDE} ${HIGH}" role="group" aria-label=${label} @pointermove=${(event) => this.drag && this.go(from(event))} @pointerup=${() => this.end()} @pointercancel=${() => this.end(true)}>
       ${turned ? svg`<path class="axis" d="M${middle} 4V${HIGH - 4}"/><path class="other" d=${other}/>` : nothing}
+      ${curve ? svg`<path class="axis" d=${`M${to([0, 0]).join(' ')}L${to([1, 1]).join(' ')}M${to([0, 0]).join(' ')}H${to([1, 0])[0]}V${to([0, 1])[1]}H${to([0, 0])[0]}Z`}/>` : nothing}
       <path class="shape" d=${path} ?data-closed=${closed} />
       ${disabled ? nothing : svg`<path class="hit" d=${path} @pointerdown=${press}/>`}
       ${spots.map(
@@ -86,6 +88,12 @@ export class Outline {
     event.stopPropagation()
   }
 }
+
+const SQUARE = HIGH - 2 * EDGE
+const CURVE = { k: SQUARE, left: -(WIDE - 2 * EDGE - SQUARE) / 2 / SQUARE, foot: 0 }
+
+// ordered has the places of a curve stay within it, and the one that is moved between its neighbours.
+const ordered = (points, at) => points.map(([x, y], i) => (i === at ? [round(clamp(x, points[i - 1]?.[0] ?? 0, points[i + 1]?.[0] ?? 1), 4), round(clamp(y, 0, 1), 4)] : [x, y]))
 
 // frameOf is what part of the plane shows: all points, with a round number of pixels for a metre.
 function frameOf(points, turned) {

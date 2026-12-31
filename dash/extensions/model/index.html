@@ -21,7 +21,13 @@
         <div id="edit">
           <div id="bar" role="toolbar" aria-label="Tools"></div>
           <div id="tray" role="toolbar" aria-label="Tools" hidden></div>
-          <div id="view" tabindex="0" role="group" aria-label="The model"></div>
+          <div id="views">
+            <div id="halves">
+              <div id="view" tabindex="0" role="group" aria-label="The model"></div>
+              <fd-handle for="flat" size="420" min="160" max="1600" end label="Resize the flat texture"></fd-handle>
+              <div id="flat" tabindex="0" role="group" aria-label="Its texture, laid flat" hidden></div>
+            </div>
+          </div>
           <div id="wrong"></div>
           <div id="time" role="group" aria-label="Movement"></div>
         </div>

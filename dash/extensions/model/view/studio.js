@@ -59,6 +59,7 @@ export class Studio {
     this.snaps = true
     this.own = false // whether the handles lie along the object's own sides
     this.pane = 'objects' // or materials: what the left pane shows
+    this.map = null // the map of a texture that shows alone (flat.js), or null for all of it
     this.hold = null // how the tools of each way to work are set (ways.js)
     this.follows = true // whether the view goes along with an AI
     this.last = true // whether this is the page of Model that the person came to last
@@ -102,6 +103,14 @@ export class Studio {
     return this.locked || !!this.doc?.problem || !!this.doc?.fixed
   }
 
+  // showMap has one map of the textures show alone, on the bodies and laid flat, or all of them again.
+  showMap(map) {
+    this.map = map
+    this.stage?.update()
+    this.tellPicked()
+    this.draw()
+  }
+
   // draw has the page drawn again before the next picture: all of it, only its 'panes', or only what goes along with the
   // 'view'.
   draw(part = 'all') {
@@ -133,6 +142,7 @@ export class Studio {
     if (this.project !== project) return
     Object.assign(this, { library, steps, loaded: true })
     this.draw()
+    this.attempt(() => this.stock?.open(own, steps)) // which nothing waits for
   }
 
   // openLook has the pane of materials show one of the scene's.
@@ -307,7 +317,7 @@ export class Studio {
     const { project, bridge, doc, stage } = this
     if (!project || !this.loaded || !this.last) return
     const value = doc
-      ? { ...(doc.told ?? { place: 'edit', open: doc.folder }), picked: this.picked.slice(0, SAID), many: this.picked.length, look: this.look, clip: this.clip, time: this.clip ? Math.round(this.time * 1000) / 1000 : null, view: stage?.told ?? null }
+      ? { ...(doc.told ?? { place: 'edit', open: doc.folder }), picked: this.picked.slice(0, SAID), many: this.picked.length, look: this.look, clip: this.clip, time: this.clip ? Math.round(this.time * 1000) / 1000 : null, view: stage?.told ?? null, map: this.map, texture: this.texturing?.told ?? null }
       : { place: 'wall', marked: [...this.marked].slice(0, SAID), many: this.marked.size }
     const said = `${project.id} ${JSON.stringify(value)}`
     if (said === this.told) return
@@ -511,6 +521,8 @@ export class Studio {
   // it was about are marked then. One that got another name has the one before again, and the other way round. A tab whose
   // model is gone has the steps of that one.
   async back(undo = true) {
+    const { ending } = this.ways?.hand ?? {}
+    if (ending) await ending // a stroke that is just being written down is the last thing done
     const { doc, tab } = this
     const lead = this.leading()
     this.gesture?.cancel()

@@ -90,7 +90,7 @@ function said(words) {
 
 // control is what a field is changed with: (field, { name, value, set, disabled, of, studio }). value is what it is, said or
 // not; of is whose it is, whose name comes first; studio is for those that choose among what the model has.
-export function control(field, { name, value, set, disabled, of, studio }) {
+export function control(field, { name, value, set, disabled, of, studio, adds }) {
   const label = labelOf(name)
   const one = { tip: label, value, disabled }
   switch (field.kind) {
@@ -125,13 +125,15 @@ export function control(field, { name, value, set, disabled, of, studio }) {
     case 'colour':
       return html`<fd-color label=${label} ?clearable=${field.of === null} placeholder="By itself" ?disabled=${disabled} .value=${live(value)} @input=${({ detail }) => detail.value && set(detail.value, true)} @change=${({ detail }) => (detail.value || field.of === null) && set(detail.value || null, false)}></fd-color>`
     case 'offset':
+      // One with an end each way is an amount, and no length.
+      if (field.max !== undefined) return part({ value, set, min: field.min, max: field.max, label, disabled })
       return number({ ...one, unit: 'm', step: stepOf(value ?? 0.1), clearable: field.of === null, placeholder: field.of === null ? 'by itself' : null, set: (n, now) => (n !== null || field.of === null) && set(n, now) })
     case 'point':
     case 'turn':
       if (value) return three({ kind: field.kind, name: label, value, set, disabled, unit: field.kind === 'turn' ? null : null })
       return html`<button type="button" class="fd-key wide-key" data-size="small" aria-label=${`Say ${label.toLowerCase()}`} ?disabled=${disabled} @click=${() => set([0, 0, 0])}>By itself</button>`
     default: {
-      const own = wide(field, { name, value, set, disabled, of, studio })
+      const own = wide(field, { name, value, set, disabled, of, studio, adds })
       if (own) return own
       const words = typeof value === 'string' ? value : (value ?? null) === null ? '' : JSON.stringify(value)
       return text({ value: words, of: `${of} ${name}`, label, disabled, set: (next) => set(field.kind === 'text' ? next : said(next)) })

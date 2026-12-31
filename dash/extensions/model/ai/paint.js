@@ -3,7 +3,7 @@
 import { filled } from '../doc/fields.js'
 import * as edit from '../doc/edit.js'
 import { MATERIAL, READY, readyFor } from '../doc/looks.js'
-import { BAKED, slugOf } from '../doc/library.js'
+import { BAKED, TEXTURES, slugOf } from '../doc/library.js'
 import { EMPTY, find, kindOf } from '../doc/scene.js'
 import { saidIn } from '../doc/refs.js'
 import { bodyIn } from '../geo/build.js'
@@ -11,8 +11,9 @@ import { CHANGES } from '../geo/change.js'
 import { wayOf } from '../geo/select.js'
 import { STILL, boxCentre, boxSize, cross, dot, inverse, isNothing, matrixOf, moved, product, round, sub, unit } from '../geo/vec.js'
 import { dressedAs, frozenOf, looksOf } from '../out/glb.js'
-import { Sheet, bodiesOf, textured } from '../paint/coats.js'
-import { PAINTED, PAINTS, readPaint, sizeFor } from '../paint/fields.js'
+import { bakedOn, dressedIn } from '../out/textures.js'
+import { Sheet, bodiesOf } from '../paint/coats.js'
+import { PAINT, PAINTED, PAINTS, readPaint } from '../paint/fields.js'
 import { LAYERS } from '../paint/patterns.js'
 import { letteredBy } from '../paint/letters.js'
 import { Tree } from '../paint/tree.js'
@@ -24,7 +25,6 @@ import { clip, count, listed, lookSay, plain } from './words.js'
 const FROM = new WeakSet() // the layers that came with a whole material (recipe)
 const STAYS = ['about', 'position', 'rotation', 'scale', 'mirror', 'repeat', 'look', 'material', 'hidden', 'locked'] // what a frozen object still says
 const NOTHING = 1e-6 // of a body: a layer that is on less of it shows nowhere
-const MAPS = [['colour', 'map', 'colour'], ['normal', 'normalMap', 'bumps'], ['rough', 'roughnessMap', 'surface'], ['glow', 'emissiveMap', 'glow']] // a sheet, the field that takes it, and what its file is called
 const sized = (n) => (n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`)
 const percent = (part) => (part >= 0.995 ? 'all of it' : part < 0.001 ? 'less than 0.1 %' : `${Number((part * 100).toPrecision(part < 0.1 ? 1 : 2))} %`)
 
@@ -282,54 +282,26 @@ export function paintTools({ desk, seen, taken, blind, tell, known, nothing, cal
     const notes = []
     let own = null
     const done = await bench.change(doc, from.length ? `Bake ${called(from)} onto ${name}` : `Bake the texture of ${name}`, async (scene) => {
-      let next = scene
-      let got = null
-      for (let i = 0; !got; i++) {
-        await bench.seen(next)
-        must(bench, [name, ...from])
-        const body = bodiesOf(next, bench.builder).find((one) => one.object.name === name)
-        if (!body?.made?.mesh.index.length) throw new Error(body?.made?.error ?? `${name} cannot be seen: it is hidden, or lies in a join`)
-        const across = sizeFor(size ?? body.object.paint?.size ?? 1024)
-        got = from.length ? await ontoBody(bench, next, body, from, { size: across, occlusion, reach }) : await bench.coats.bake(body.object, body.made, body.over, next, { size: across, occlusion })
-        if (got.fresh) {
-          if (i) throw new Error(`${name} cannot be laid flat, so no picture fits on it: remesh it first`)
-          // Its faces lie over one another on a picture: it gets places of its own.
-          next = edit.change(next, name, { modifiers: [...(body.object.modifiers ?? []), { kind: 'unwrap' }] })
-          notes.push(`${name} got places for a picture, by an unwrap as its last change: what you do to its faces after that takes a new bake.`)
-          got = null
-        } else Object.assign(got, { body, across })
-      }
-      const { maps, runs, missed, bright, body, across } = got
+      const got = await bakedOn(bench.coats, bench.builder, scene, name, {
+        size,
+        occlusion,
+        ready: async (next) => {
+          await bench.seen(next)
+          must(bench, [name, ...from])
+        },
+        ...(from.length ? { make: (body, next, how) => ontoBody(bench, next, body, from, { ...how, reach }) } : {}),
+      })
+      const { missed, across, look: { baked } } = got
+      if (got.unwrapped) notes.push(`${name} got places for a picture, by an unwrap as its last change: what you do to its faces after that takes a new bake.`)
       if (missed > 0.9) throw new Error(`${listed(from)} ${from.length === 1 ? 'does' : 'do'} not lie over ${name}: both have to stand in the same place, or reach has to be larger`)
       if (missed > 0.02) notes.push(`${percent(missed)} of ${name} has nothing of ${listed(from)} before it, and takes what is nearest: reach says how far to look.`)
-      const first = runs ? runs[0] : { look: {}, coat: { under: {} } }
-      if (runs && new Set(runs.map(({ look: one }) => JSON.stringify([one.clearcoat, one.sheen, one.transmission, one.iridescence, one.anisotropy].map((n) => n ?? 0)))).size > 1) notes.push('Its materials shine in several ways: varnish, sheen and glass are now those of the first for all of it.')
-      const { baked, clear, ...rest } = textured({ ...first, own: true }, maps)
-      const its = { ...rest }
-      if (clear && !its.cutout) its.cutout = 0.5
-      const slug = slugOf(name) || 'object'
-      for (const [slot, field, word] of MAPS) {
-        if (!baked[slot]) continue
-        const path = `${doc.folder}/textures/${slug}-${word}.png`
-        its[field] = path
-        await baked[slot].pack()
-        files.push([path, baked[slot].bytes])
-      }
-      if (baked.rough) Object.assign(its, { metalnessMap: its.roughnessMap, ...(occlusion || baked.shade ? { occlusionMap: its.roughnessMap } : {}) })
-      if (baked.colour) delete its.color
-      if (baked.glow) delete its.emissive
-      if (its.emissiveMap || its.emissive) its.emissiveIntensity = bright
-      if (body.made.mesh.colours) its.colours = false // they are in the picture
-      const plainly = Object.fromEntries(Object.entries(its).filter(([key, value]) => key in MATERIAL && value !== MATERIAL[key].of))
-      own = material?.trim() || `${name} baked`
-      next = edit.made(next, { name: own, ...plainly }).scene
-      own = Object.keys(next.materials).find((one) => one === own) ?? own
-      const { object } = body
-      const several = object.shape === undefined || object.shape === 'file' || saidIn({ ...object, material: undefined }, 'material').size > 0
-      next = edit.change(next, name, { paint: null, ...(several ? { modifiers: [...(find(next, name).object.modifiers ?? []), { kind: 'dress', select: 'all', material: own }] } : { material: own }) })
+      if (got.several) notes.push('Its materials shine in several ways: varnish, sheen and glass are now those of the first for all of it.')
+      const worn = await dressedIn(got, { material: material?.trim() || `${name} baked`, folder: `${doc.folder}/${TEXTURES}`, occlusion })
+      own = worn.material
+      files.push(...worn.files)
       if (!files.length) throw new Error(`${name} looks the same everywhere, so there is nothing to put on a picture: texture and paint give it something, and occlusion darkens its hollows`)
       notes.unshift(`${files.length === 1 ? 'A picture' : `${files.length} pictures`} of ${across} by ${across}: ${files.map(([path, bytes]) => `${path} (${sized(bytes.length)})`).join(', ')}.${baked.rough ? ' That of its surface has occlusion in red, roughness in green and metalness in blue, as games take it.' : ''}`)
-      return next
+      return worn.scene
     }, { names: () => [name], files }) // prettier-ignore
     if (!done) return nothing
     await bench.seen(doc.scene)
@@ -381,7 +353,7 @@ export function paintTools({ desk, seen, taken, blind, tell, known, nothing, cal
         ...Object.fromEntries(STAYS.filter((key) => object[key] !== undefined).map((key) => [key, object[key]])),
         ...(forms ? { forms: Object.fromEntries(Object.entries(forms).map(([form, one]) => [form, one.from ? { ...(one.value === undefined ? {} : { value: one.value }), from: form } : { ...one, modifiers: one.modifiers?.map((change) => goes(CHANGES[change.kind].fields, change)) }])) } : {}),
         ...(skin ? { skin: skin.from ? skin : { ...skin, ...Object.fromEntries(['rigid', 'adjust'].filter((key) => skin[key]).map((key) => [key, skin[key].map((one) => goes(SKIN[key].item, one))])) } } : {}),
-        ...(paint ? { paint: { ...paint, layers: paint.layers.map((layer) => goes({ ...PAINTS[layer.kind].fields, ...PAINTED }, layer)) } } : {}),
+        ...(paint ? { paint: goes(PAINT, paint) } : {}),
       }))
       const { marks, tags } = bodyIn(made)
       const kept = [marks && Object.keys(marks).length ? `the marks ${listed(Object.keys(marks))}` : '', tags?.some((one) => one?.length) ? `the names ${listed([...new Set(tags.flat().filter(Boolean))])}` : ''].filter(Boolean)

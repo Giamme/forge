@@ -4,10 +4,12 @@
 import { html, live, nothing, render } from '../~kit/html.js'
 import { FALLOFFS, BRUSHES } from '../geo/brush.js'
 import { PATTERNS } from '../geo/pattern.js'
+import { PAINTS } from '../paint/fields.js'
 import { choice, number, row } from './fields.js'
 import { signFor } from './menu.js'
-import { SCOPES, TOOLS } from './painting.js'
+import { DRAWS, GOES_THROUGH, SCOPES, TOOLS, WORKS } from './paint-tools.js'
 import { LABELS, MASK } from './sculpting.js'
+import { nameOfStencil, nameOfTip, tipOf } from './tips.js'
 import { wayCommand } from './way-commands.js'
 import { WAYS } from './ways.js'
 
@@ -160,16 +162,57 @@ export class Tray {
   paint() {
     const { own, set, act, studio } = this
     const { chosen, held } = this.ways
+    const { masks } = studio.texturing
     const wide = html`${this.wide()}${act('mirrored')}`
+    const brush = () => html`${this.wide()}${number({ label: 'Soft', tip: 'How much of the brush fades out', value: own.soft, min: 0, max: 1, step: 0.05, digits: 2, set: (soft) => set({ soft: soft ?? 0 }) })}${number({ label: 'Strength', tip: 'How much one stroke covers', value: own.strength, min: 0.01, max: 1, step: 0.05, digits: 2, set: (n) => n > 0 && set({ strength: n }) })}${this.tip()}${act('mirrored')}${own.tool === 'clone' ? html`<button type="button" class="fd-key" data-size="small" aria-pressed=${!own.from} data-tip="Press the place that it shall take from" @click=${() => set({ from: null })}><fd-icon name="crosshair" size="13"></fd-icon>${own.from ? 'Another source' : 'Press its source'}</button>` : nothing}`
     const parts = {
-      brush: () => html`${this.wide()}${number({ label: 'Soft', tip: 'How much of the brush fades out', value: own.soft, min: 0, max: 1, step: 0.05, digits: 2, set: (soft) => set({ soft: soft ?? 0 }) })}${act('mirrored')}`,
-      fill: () => choice({ label: 'What to fill', value: own.scope, options: Object.entries(SCOPES).filter(([scope]) => scope !== 'picked' || chosen?.name === held.name).map(([value, title]) => ({ value, title: value === 'picked' ? `Picked in Mesh (${chosen.many})` : title })), set: (scope) => set({ scope }) }),
+      brush,
+      erase: brush,
+      ...Object.fromEntries(Object.keys(WORKS).map((tool) => [tool, brush])),
+      fill: () => html`${choice({ label: 'What to fill', value: own.scope, options: Object.entries(SCOPES).filter(([scope]) => scope !== 'picked' || chosen?.name === held.name).map(([value, title]) => ({ value, title: value === 'picked' ? `Picked in Mesh (${chosen.many})` : title })), set: (scope) => set({ scope }) })}${this.stencil()}`,
       decal: () => html`${choice({ label: 'Picture', placeholder: 'Choose a picture', value: own.file, options: (studio.images ?? []).slice(0, 400).map((value) => ({ value, title: value })), set: (file) => set({ file }) })}${wide}`,
-      text: () => html`<input class="fd-input words" data-size="small" type="text" aria-label="The words" placeholder="The words" .value=${live(own.text)} @input=${(event) => set({ text: event.target.value })} />${wide}`,
+      text: () => html`<input class="fd-input words" data-size="small" type="text" aria-label="The words" placeholder="The words" .value=${live(own.text)} @input=${(event) => set({ text: event.target.value })} />${wide}${this.stencil()}`,
     }
-    return html`<div class="fd-tools" role="group" aria-label="What to paint with">${['paint-brush', 'paint-fill', 'paint-decal', 'paint-text'].map((id) => act(id))}</div>
-      ${own.tool === 'decal' ? nothing : html`<fd-color label="Colour" .value=${live(own.color)} .swatches=${this.colours()} @input=${({ detail }) => detail.value && set({ color: detail.value.slice(0, 7) })} @change=${({ detail }) => detail.value && set({ color: detail.value.slice(0, 7) })}></fd-color>`}
-      <div class="fd-tools amounts" role="group" aria-label="How it works">${parts[own.tool]()}${act('unpaint')}${this.more('More about the paint')}</div>`
+    return html`<div class="fd-tools" role="group" aria-label="What to paint with">${['paint-brush', 'paint-erase', ...Object.keys(WORKS).filter((tool) => tool in PAINTS).map((tool) => `paint-${tool}`), 'paint-fill', 'paint-decal', 'paint-text'].map((id) => act(id))}</div>
+      ${own.tool === 'decal' || own.tool === 'erase' || own.tool in WORKS ? nothing : masks ? html`<p class="strip-of"><fd-icon name="brush-mask" size="14"></fd-icon><span>Its mask</span></p>` : html`<fd-color label="Colour" .value=${live(own.color)} .swatches=${this.colours()} @input=${({ detail }) => detail.value && set({ color: detail.value.slice(0, 7) })} @change=${({ detail }) => detail.value && set({ color: detail.value.slice(0, 7) })}></fd-color>`}
+      <div class="fd-tools amounts" role="group" aria-label="How it works">${parts[own.tool]()}${this.more('More about the paint')}</div>`
+  }
+
+  // tip is the key that says what the brush leaves, and opens the choice of it.
+  tip() {
+    const { studio, own } = this
+    const { stock } = studio
+    const name = nameOfTip(own.tip)
+    const open = ({ currentTarget }) => studio.bridge.menu(currentTarget, [
+      ...stock.list('tips').slice(0, 40).map((entry) => ({ title: entry.name, checked: stock.has(entry), run: () => studio.attempt(() => stock.use(entry)) })),
+      null,
+      { title: 'Ask for a tip…', icon: 'sparkles', run: () => studio.ask('Make a brush tip for the shelf: ') },
+    ])
+    return html`<button type="button" class="fd-key tip-key" data-size="small" aria-haspopup="menu" aria-label=${`Tip of the brush: ${name}`} data-tip="What the brush leaves" @click=${open}><fd-icon name="paintbrush" size="13"></fd-icon><span>${name}</span></button>${this.stencil()}`
+  }
+
+  // stencil says what the paint goes through, wherever that counts: else somebody would wonder why it has holes.
+  stencil() {
+    const { own, studio } = this
+    if (!own.stencil || studio.texturing.masks || !GOES_THROUGH.includes(own.tool)) return nothing
+    return html`<button type="button" class="fd-key tip-key" data-size="small" aria-label=${`Painting through ${nameOfStencil(own.stencil)}: take the stencil away`} data-tip="Take the stencil away" @click=${() => this.set({ stencil: null })}><fd-icon name="square-dashed" size="13"></fd-icon><span>${nameOfStencil(own.stencil)}</span><fd-icon name="x" size="12"></fd-icon></button>`
+  }
+
+  // tipMore is how the tip is printed along the line, and what the paint goes through.
+  tipMore() {
+    const { own, set, studio } = this
+    const { tip, stencil } = own
+    const says = (fields) => set({ tip: tipOf({ ...tip, ...fields }) })
+    const amount = (key, label, about, more) => row(label, number({ tip: label, value: tip?.[key] ?? more.of ?? null, clearable: true, digits: 2, set: (n) => says({ [key]: n }), ...more }), about)
+    const patterns = studio.stock.list('stencils')
+    const now = patterns.find((entry) => studio.stock.has(entry))
+    return html`${amount('spacing', 'Spacing', 'How far one print is from the next, as a part of the radius', { min: 0.02, max: 20, step: 0.05, placeholder: 'as it suits' })}
+      ${amount('scatter', 'Scatter', 'How far beside the line prints land', { of: 0, min: 0, max: 20, step: 0.05 })}
+      ${amount('vary', 'Vary', 'How much prints differ in size, turn and strength', { of: 0, min: 0, max: 1, step: 0.05 })}
+      ${amount('turn', 'Turn', 'Turns each print', { of: 0, min: -360, max: 360, step: 5, digits: 0, unit: '°' })}
+      ${own.tool === 'brush' && !studio.texturing.masks ? row('Stencil', choice({ label: 'Stencil', placeholder: 'none', value: now?.name ?? (stencil ? nameOfStencil(stencil) : ''), options: [{ value: '', title: 'None' }, ...(stencil && !now ? [{ value: nameOfStencil(stencil), title: nameOfStencil(stencil) }] : []), ...patterns.map(({ name }) => ({ value: name, title: name }))], set: (name) => (name ? studio.attempt(() => studio.stock.brush({ stencil: studio.stock.partOf(patterns.find((one) => one.name === name)) })) : set({ stencil: null })) }), 'A pattern that the paint goes through, fixed on the body') : nothing}
+      ${own.tool === 'blur' || own.tool === 'sharpen' ? row('Reaches', number({ tip: 'How far around it looks', unit: 'm', value: this.ways.hand.look.width, min: 0.00001, step: 0.001, digits: 5, set: (n) => n > 0 && set({ width: { ...own.width, [own.tool]: n } }) }), 'How wide what is made softer or crisper is') : nothing}
+      ${stencil && own.tool === 'brush' && 'scale' in stencil ? row('Its size', number({ tip: 'How large the stencil is', unit: 'm', value: stencil.scale, min: 0.0001, step: 0.01, digits: 4, set: (n) => n > 0 && set({ stencil: { ...stencil, scale: n } }) })) : nothing}`
   }
 
   // colours are those that the model has already.
@@ -183,10 +226,11 @@ export class Tray {
     const { own, set } = this
     const amount = (name, label, about, more = {}) => row(label, number({ tip: label, value: own[name], clearable: true, placeholder: 'as beneath', min: 0, max: 1, step: 0.05, digits: 3, set: (n) => set({ [name]: n }), ...more }), about)
     return html`<h3>${TOOLS[own.tool]}</h3>
-      <p>${{ brush: 'Drag over the body. Strokes of one look after one another are one layer.', fill: 'Press the body where it shall be filled.', decal: 'Press where the middle of the picture shall be, or drop one from outside on the body.', text: 'Press where the middle of the words shall be. The radius is how tall a capital is.' }[own.tool]}</p>
+      <p>${{ brush: 'Drag over the body or its flat texture. Strokes of one look are one layer; Shift draws a straight line from the last one.', erase: 'Takes strokes out of the layer that is picked; of any other layer it leaves less, by a mask.', smudge: 'Drag to pull all that lies beneath along with the brush, as a finger does wet paint.', blur: 'Drag where all that lies beneath shall be softer.', sharpen: 'Drag where all that lies beneath shall be crisper.', clone: 'Press where to take it from first; then drag where it shall be as well.', fill: 'Press the body where it shall be filled.', decal: 'Press where the middle of the picture shall be, or drop one from outside on the body.', text: 'Press where the middle of the words shall be. The radius is how tall a capital is.' }[own.tool]}</p>
       ${own.tool === 'fill' ? nothing : row('Radius', this.wide(true), 'How far it reaches from its middle')}
+      ${DRAWS.includes(own.tool) ? this.tipMore() : nothing}
       ${row('Covers', html`<div class="part"><fd-slider label="How much it covers" min="0.01" max="1" step="0.01" .value=${live(own.opacity)} @input=${({ detail }) => set({ opacity: detail.value })} @change=${({ detail }) => set({ opacity: detail.value })}></fd-slider>${number({ tip: 'How much it covers', value: own.opacity, min: 0.01, max: 1, step: 0.05, digits: 2, set: (n) => n && set({ opacity: n }) })}</div>`, 'How much of what is beneath it hides')}
-      ${own.tool === 'decal' ? nothing : html`${amount('roughness', 'Roughness', '0 is as smooth as a mirror, 1 as rough as chalk')}${amount('metalness', 'Metal', '1 is bare metal')}${amount('height', 'Height', 'How far it stands out, or below 0 goes in', { unit: 'm', min: -1, step: 0.001, digits: 4, placeholder: 'flat' })}`}
+      ${own.tool === 'decal' || own.tool === 'erase' || own.tool in WORKS || this.studio.texturing.masks ? nothing : html`${amount('roughness', 'Roughness', '0 is as smooth as a mirror, 1 as rough as chalk')}${amount('metalness', 'Metal', '1 is bare metal')}${amount('height', 'Height', 'How far it stands out, or below 0 goes in', { unit: 'm', min: -1, step: 0.001, digits: 4, placeholder: 'flat' })}`}
       ${own.tool === 'fill' ? nothing : row('Mirror', this.mirrors(), 'Does the same on the other side of the middle')}`
   }
 

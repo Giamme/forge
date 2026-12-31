@@ -4,6 +4,8 @@
 import { inverse, moved, mul, product, round, rounded, seatOf } from '../geo/vec.js'
 import { copiesOf, localOf, placeOf } from '../geo/build.js'
 import { SHAPES } from '../geo/shapes.js'
+import { followed } from '../paint/smart.js'
+import { rowsOf } from '../paint/stack.js'
 import { alike, colour, colourNames, filled, readAll } from './fields.js'
 import { MATERIAL, READY, readyFor } from './looks.js'
 import { named, saidIn } from './refs.js'
@@ -472,6 +474,31 @@ export function relook(scene, name, fields) {
   for (const [key, value] of Object.entries(fields)) if (value === null) delete next[key]
   const read = readLook(next, (_, message) => fail(`${name}: ${message}`))
   return alike(read, look) ? scene : withLook(scene, name, read)
+}
+
+// relayered gives a material other layers (paint/stack.js), and has go along what speaks of them by their names: its
+// parameters, and the masks that were painted on them for one object alone. names says which are called otherwise now, as
+// { "Rust": "Rust 2" }; what belongs to a layer that is gone goes with it.
+export function relayered(scene, name, layers, names = {}) {
+  const { layers: _, ...look } = scene.materials[name] ?? fail(`there is no material called ${name}${near(name, Object.keys(scene.materials))}`)
+  const next = followed(layers.length ? { ...look, layers } : look, names, MATERIAL)
+  const there = new Set(rowsOf(layers).map(({ layer }) => layer.name))
+  const own = (list, over) => {
+    const out = list.map((object) => {
+      const material = object.material ?? over
+      const children = object.children && own(object.children, object.join ? null : material)
+      let done = children && children !== object.children ? { ...object, children } : object
+      if (material !== name || !object.paint?.masks) return done
+      const masks = object.paint.masks.map((one) => (Object.hasOwn(names, one.layer) ? { ...one, layer: names[one.layer] } : one)).filter(({ layer }) => there.has(layer))
+      if (alike(masks, object.paint.masks)) return done
+      const { masks: __, ...paint } = object.paint
+      const { paint: ___, ...rest } = done
+      done = masks.length || paint.layers ? ordered({ ...rest, paint: { ...paint, ...(masks.length ? { masks } : {}) } }) : rest
+      return done
+    })
+    return out.some((object, i) => object !== list[i]) ? out : list
+  }
+  return withLook({ ...scene, objects: own(scene.objects, null) }, name, next)
 }
 
 export function renameLook(scene, name, wanted) {

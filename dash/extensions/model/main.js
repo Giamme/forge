@@ -14,17 +14,20 @@ import { Balls } from './view/balls.js'
 import { Broken } from './view/broken.js'
 import { Bar } from './view/bar.js'
 import { carried, listed } from './view/carried.js'
+import { takeCarried } from './view/carrying.js'
 import { COMMANDS, command, copied, press, removePicked } from './view/commands.js'
 import * as files from './view/files.js'
+import { Flat } from './view/flat.js'
 import { openHelp } from './view/help.js'
 import { Inspector } from './view/inspector.js'
 import { comesBack, openMenuOf } from './view/keyboard.js'
-import { Materials, takeMaterials } from './view/materials.js'
 import { exportMenu, fileMenu, modelMenu, objectMenu, wallMenu } from './view/menu.js'
 import { Outliner } from './view/outliner.js'
+import { ShelfPane } from './view/shelf-pane.js'
 import { soon } from './view/soon.js'
 import { pointed } from './view/spot.js'
 import { Stage } from './view/stage.js'
+import { Stock } from './view/stock.js'
 import { Plays } from './view/plays.js'
 import { Starters } from './view/starters.js'
 import { Studio, YOU } from './view/studio.js'
@@ -54,14 +57,16 @@ studio.stage = stage
 const theirs = new Theirs(studio) // what an AI does while the page is open
 studio.theirs = theirs
 studio.ways = new Ways(studio) // how it is worked on: as objects, or one body by its mesh, a brush or paint
+studio.flat = new Flat(studio, $('flat')) // and beside it, the texture of what is painted
 const sides = [...document.querySelectorAll('fd-pane-key')]
 
 const CHAT = 'modeller'
 const send = (text) => forge.chat.send({ chat: CHAT, text })
 const ask = (text) => studio.attempt(() => forge.chat.open({ chat: CHAT, ...(typeof text === 'string' ? { text } : {}) }))
+studio.ask = ask
 // rename puts the keys on the name of what is picked, or of the model. A pane that is away comes for it.
 const rename = () => {
-  const tree = studio.pane === 'objects' && studio.picked.length === 1
+  const tree = paneOf() === 'objects' && studio.picked.length === 1
   sides.find((one) => one.getAttribute('for') === (tree ? 'left' : 'right')).open = true
   studio.now()
   return tree ? outliner.edit(studio.picked[0]) : $('right').querySelector('input.title')?.select()
@@ -90,15 +95,21 @@ const inspector = new Inspector(studio, $('right'), balls, {
   more: (anchor) => (studio.picked.length || studio.doc.fixed ? menuHere(anchor) : forge.menu(anchor, modelMenu(studio, [studio.library.model(studio.doc.folder)].filter(Boolean), { rename, ask, open: true }))),
   rename: (name) => called(studio.doc.folder, name),
 })
-const materials = new Materials(studio, $('materials'), (look, size) => inspector.looks.ball(look, size))
+studio.stock = new Stock(studio) // what lies on the shelf
+const materials = new ShelfPane(studio, $('materials'), (look, size) => inspector.looks.ball(look, size), balls)
 const timeline = new Timeline(studio, $('time'))
 stage.ontime = timeline.tick
 // What is told about an AI's work stands over the timeline, however high that is.
 new ResizeObserver(() => $('middle').style.setProperty('--below', `${$('time').offsetHeight}px`)).observe($('time'))
 // The compass stands below the tools of a way to work, however many rows they take.
-new ResizeObserver(() => $('view').style.setProperty('--tray', `${$('tray').offsetHeight}px`)).observe($('tray'))
-takeMaterials(studio)
+new ResizeObserver(() => {
+  studio.flat.tray = $('tray').offsetHeight
+  $('views').style.setProperty('--tray', `${$('tray').offsetHeight}px`)
+  studio.flat.fitTo()
+}).observe($('tray'))
+takeCarried(studio, $('right'))
 if (stage.hands) stage.hands.onmenu = (point) => menuHere(point ?? middleOfView())
+studio.flat.hands.onmenu = (point) => menuHere(point ?? middleOfView())
 
 // called gives a model another name; the one that is open stays so (studio.follow).
 const called = (path, name) => studio.act((on) => renameModel(on, path, name, YOU), (to) => [to])
@@ -176,18 +187,22 @@ function choose(take, folder = false, spot) {
 
 // ---- drawing it
 
-const PANES = [{ value: 'objects', title: 'Objects' }, { value: 'materials', title: 'Materials' }]
+// While somebody paints, the pane of materials has all that a texture is made with.
+const panes = () => [{ value: 'objects', title: 'Objects' }, { value: 'materials', title: studio.ways.way === 'paint' ? 'Shelf' : 'Materials' }]
 // A 3D file that is only looked at has no materials of a scene: those of its parts stand in the pane beside it.
 const paned = () => !studio.doc.fixed || Object.keys(studio.scene.materials).length > 0
+// Whoever paints wants the shelf beside them, whatever pane they had before; each keeps its own.
+const paneOf = () => (studio.ways.way === 'paint' ? studio.ways.set.paint.pane : studio.pane)
 const turn = (pane) => {
+  if (studio.ways.way === 'paint') return studio.ways.change({ pane }), studio.draw()
   studio.pane = pane
-  studio.draw()
+  return studio.draw()
 }
 
 function tabs() {
   render(
     html`<button type="button" class="fd-tool" aria-label="All models" data-tip="All models" data-keys="Ctrl Backspace" @click=${() => studio.go('wall')}><fd-icon name="arrow-left" size="16"></fd-icon></button>
-      ${paned() ? html`<fd-segmented label="What to see of the model" .options=${PANES} .value=${live(studio.pane)} @change=${({ detail }) => turn(detail.value)}></fd-segmented>` : html`<h2>Its parts</h2>`}`,
+      ${paned() ? html`<fd-segmented label="What to see of the model" .options=${panes()} .value=${live(paneOf())} @change=${({ detail }) => turn(detail.value)}></fd-segmented>` : html`<h2>Its parts</h2>`}`,
     $('tabs'),
   )
 }
@@ -196,7 +211,7 @@ function draw(part) {
   const place = studio.doc && studio.project && !studio.project.missing ? studio.place : 'wall'
   const app = $('app')
   app.dataset.place = place
-  const pane = place === 'edit' && !paned() ? 'objects' : studio.pane
+  const pane = place === 'edit' && !paned() ? 'objects' : paneOf()
   app.dataset.pane = pane
   app.toggleAttribute('data-broken', place === 'edit' && !!studio.doc.problem)
   if (part === 'view' && place === 'edit') {
@@ -207,6 +222,8 @@ function draw(part) {
   studio.ways.look()
   tray.draw()
   app.dataset.way = studio.ways.way
+  $('views').dataset.sides = studio.ways.way === 'paint' ? studio.ways.set.paint.sides : 'body'
+  studio.flat.look()
   if (place === 'edit') {
     tabs()
     bar.draw()
@@ -265,8 +282,20 @@ function about() {
   const { told } = stage
   return [
     doc.fixed ? doc.about : { id: 'model', title: wordsOf(doc.name), icon: 'box', text: `The model ${doc.folder} is open in Model. They look at it from turn ${told.turn}, lift ${told.lift}${studio.clip ? `; the movement ${studio.clip} is open at ${studio.time.toFixed(2)} s` : ''}.` },
+    ...layerPicked(),
     ...objects.slice(0, 5).map((one) => ({ id: `object ${one.name}`.slice(0, 120), title: one.name, icon: 'square-mouse-pointer', text: `Picked in it: ${one.name}\n${copied(studio, [one.name]).slice(0, 900)}` })),
   ]
+}
+
+// layerPicked is the layer of a texture, or its mask, that somebody has picked while they paint.
+function layerPicked() {
+  const { texturing, map } = studio
+  const { told, layer } = texturing
+  if (!told) return []
+  const shown = map ? `\nOf the texture only its map ${map} is shown now.` : ''
+  if (!layer) return [{ id: 'texture', title: `Texture of ${told.object}`, icon: 'paintbrush', text: `They work on the texture of ${told.object}${told.look ? `, on its material ${told.look}` : ''}.${shown}` }]
+  const { strokes: _, layers: __, ...says } = layer
+  return [{ id: 'layer', title: `${told.name}${told.mask ? ': its mask' : ''}`, icon: told.mask ? 'square-dashed' : 'layers', text: `They work on the texture of ${told.object}. Picked is ${told.mask ? 'the mask of ' : ''}layer ${told.layer}, ${told.name}, ${told.look ? `of its material ${told.look}` : 'of the paint on it'}: ${JSON.stringify(says).slice(0, 700)}${shown}` }]
 }
 
 const tellChat = () => once('chat', { chat: CHAT, items: about() }, async (of) => answers((await forge.chat.context(of)).running))
@@ -348,7 +377,7 @@ document.addEventListener('keydown', (event) => {
   if (studio.doc.problem) return EVERYWHERE[keys] || keys === 'Ctrl Backspace' ? run(IN_MODEL[keys]) : undefined
   // While something follows the pointer all keys are for that.
   if (studio.gesture) return press(studio, event) && event.preventDefault()
-  const here = event.target === stage.el || event.target === document.body
+  const here = [stage.el, studio.flat.el, document.body].includes(event.target)
   if (!here && keys === 'Escape') return stage.focus()
   if (keys === 'Shift F10') return run(() => openMenuOf(event.target, stage.el))
   if (!here && THEIRS.test(keys)) return undefined
@@ -402,7 +431,7 @@ document.addEventListener('drop', (event) => {
 const KEPT = ['tool', 'mode', 'grid', 'snaps', 'own', 'pane', 'follows', 'hold']
 studio.setUp = () => ({ ...kept, ...Object.fromEntries(KEPT.map((name) => [name, studio[name]])) })
 const keepSoon = soon(() => once('state', { state: studio.setUp() }, forge.state.set), 500)
-for (const side of ['left', 'right']) {
+for (const side of ['left', 'right', 'flat']) {
   const handle = document.querySelector(`fd-handle[for="${side}"]`)
   handle.value = kept[side]
   handle.addEventListener('change', ({ detail }) => {
@@ -470,7 +499,11 @@ function openFile({ file, run }) {
 
 forge.on('project.changed', (project) => studio.attempt(() => begin(project)))
 forge.on('opened', ({ context, from }) => studio.attempt(async () => begin(await forge.project.get(), context, from)))
-forge.on('files.changed', ({ folder, paths = [] }) => studio.attempt(() => studio.reload(folder === '.' ? paths : paths.map((path) => `${folder}/${path}`))))
+forge.on('files.changed', ({ folder, paths = [] }) => {
+  const all = folder === '.' ? paths : paths.map((path) => `${folder}/${path}`)
+  studio.attempt(() => studio.reload(all))
+  if (studio.loaded) studio.attempt(() => studio.stock.heard(all))
+})
 forge.on('bus.message', ({ topic, data }) => topic === 'done' && studio.attempt(() => theirs.take(data)))
 const mayShow = ({ project }) => project === studio.project?.id && studio.loaded && !theirs.busy
 shows(forge, hello, {
@@ -480,7 +513,10 @@ shows(forge, hello, {
 })
 forge.on('chat.changed', ({ chat, running, project }) => chat === CHAT && project === studio.project?.root && answers(running))
 cameLast(forge, hello, (last) => studio.here(last), 'picked')
-forge.on('store.changed', ({ key }) => key === 'steps' && studio.loaded && studio.steps.load().then(() => studio.draw(), () => {}))
+forge.on('store.changed', ({ key }) => {
+  if (key === 'steps' && studio.loaded) studio.steps.load().then(() => studio.draw(), () => {})
+  if (key.startsWith('shelf/')) studio.attempt(() => studio.stock.load())
+})
 studio.draw()
 await studio.attempt(async () => begin(await forge.project.get(), hello.context, hello.from))
 Object.assign(window, { model: { studio, stage, thumbs } }) // for the pass that drives the app in a browser

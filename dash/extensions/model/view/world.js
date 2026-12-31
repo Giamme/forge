@@ -8,6 +8,7 @@ import { copiesOf, linesFor, localOf, turnToward } from '../geo/build.js'
 import { NOTHING, RAD, SAME, STILL, boxAfter, boxJoin, isNothing, matrixOf, moved, product, turnOf } from '../geo/vec.js'
 import { picturesOn } from '../in/files.js'
 import { looksOf } from '../out/glb.js'
+import { isAspect } from '../paint/coats.js'
 import { Bends, holdOf } from '../rig/bend.js'
 import { solved } from '../rig/solve.js'
 import { BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, FrontSide, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, PointLight, Quaternion, Raycaster, Scene, SpotLight, Vector2, Vector3 } from '../vendor/three.js'
@@ -27,6 +28,22 @@ export const MODES = {
   uv: { label: 'UV', about: 'numbered squares that show how a picture lies on it, with its seams', shown: 'uv', apart: true },
   depth: { label: 'Depth', about: 'near is light, far is dark', shown: 'depth', apart: true },
   silhouette: { label: 'Silhouette', about: 'only its outline', shown: 'silhouette', apart: true },
+}
+
+// SINGLES are the maps of a texture that show alone on a body, whatever the mode is, and on the square (Coats.flat): the
+// numbers of one from black to white. height, edges and hollows are in no file: they are made to be looked at
+// (Coats.aspect).
+export const SINGLES = {
+  colour: { label: 'Colour', about: 'its colour, without any light' },
+  roughness: { label: 'Roughness', about: 'dark is smooth and shines, light is rough' },
+  metalness: { label: 'Metal', about: 'white is bare metal, black is not' },
+  height: { label: 'Height', about: 'light stands out, dark lies deep' },
+  normal: { label: 'Normal', about: 'where small bumps lean: red to the right, green up' },
+  occlusion: { label: 'Shade', about: 'dark where little light comes to it' },
+  glow: { label: 'Glow', about: 'the light that it gives by itself' },
+  alpha: { label: 'Alpha', about: 'white is solid, black is a hole' },
+  edges: { label: 'Edges', about: 'where the body has edges, which wear goes by' },
+  hollows: { label: 'Hollows', about: 'where the body has hollows, which dirt goes by' },
 }
 
 const CLAY = { color: '#b9bcc0', roughness: 0.7 }
@@ -55,6 +72,7 @@ export class World {
     this.three.add(this.root)
     this.nodes = new Map() // the nodes that move, by the name of their object
     this.mode = 'material'
+    this.map = null
     this.scene = null
     this.forms = new Map()
     this.looks = new Map()
@@ -67,16 +85,23 @@ export class World {
 
   // shown is how a surface is drawn where that is not as light makes it (shown.js), or undefined.
   get shown() {
-    return MODES[this.mode].shown
+    return this.map ? `map ${this.map}` : MODES[this.mode].shown
+  }
+
+  // wears says whether the bodies show what they are made of.
+  get wears() {
+    return Boolean(this.map || this.mode === 'material' || this.mode === 'flat') && !this.weights
   }
 
   // ---- in line with a scene ----------------------------------------------------------------------------------
 
-  // weights shows who holds a skin: "all", or the name of one bone, of which it shows how much.
-  show(scene, { mode = this.mode, seen = null, weights = null } = {}) {
-    const anew = mode !== this.mode || seen !== this.seen || weights !== (this.weights ?? null) || (this.scene && this.scene.materials !== scene.materials)
+  // weights shows who holds a skin: "all", or the name of one bone, of which it shows how much. map is one of SINGLES, which
+  // shows then whatever the mode is.
+  show(scene, { mode = this.mode, map = null, seen = null, weights = null } = {}) {
+    const anew = mode !== this.mode || map !== this.map || seen !== this.seen || weights !== (this.weights ?? null) || (this.scene && this.scene.materials !== scene.materials)
     this.scene = scene
     this.mode = mode
+    this.map = map
     this.seen = seen
     this.weights = weights
     this.used = { forms: new Set(), looks: new Set() }
@@ -130,7 +155,9 @@ export class World {
   madeOf(object, material) {
     if (this.holds?.name === object.name) return this.holds.made
     const made = this.builder.of(object, this.scene)
-    return (this.mode === 'material' && !this.weights && this.builder.coats?.of(object, made, material, this.scene)) || made
+    const { coats } = this.builder
+    if (!this.wears || !coats) return made
+    return (isAspect(this.map) ? coats.aspect(object, made, material, this.scene, this.map) : coats.of(object, made, material, this.scene)) || made
   }
 
   begin(object, count) {
@@ -178,7 +205,7 @@ export class World {
     drop(node.mesh)
     node.mesh = null
     if (!made.mesh.index.length) return
-    const real = (this.mode === 'material' || this.mode === 'flat') && !this.weights
+    const real = this.wears
     const looks = real ? looksOf(this.scene, object, made, over).map(({ look }) => look) : made.mesh.runs.map(() => CLAY)
     const coloured = this.weights ? Boolean(made.skin) : Boolean(made.mesh.colours) && real
     const materials = looks.map((look) => this.material(look, made.open, coloured && look.colours !== false))
@@ -186,8 +213,8 @@ export class World {
     mesh.castShadow = !looks.every(isBright)
     mesh.receiveShadow = true
     mesh.userData = { name: object.name }
-    if (this.mode === 'lines') mesh.add(this.lines(made))
-    if (this.mode === 'mesh' || this.mode === 'uv') mesh.add(this.edges(made))
+    if (this.mode === 'lines' && !this.map) mesh.add(this.lines(made))
+    if (['mesh', 'uv'].includes(this.mode) && !this.map) mesh.add(this.edges(made))
     node.mesh = mesh
     node.post.add(mesh)
   }
@@ -228,9 +255,13 @@ export class World {
     return lines
   }
 
+  get isWire() {
+    return this.mode === 'wire' && !this.map
+  }
+
   material(look, open, coloured) {
     const { shown } = this
-    const key = look.three ? (shown ? `${shown} ${look.three.uuid}` : look.three) : JSON.stringify([look, open, coloured, this.mode === 'wire', shown])
+    const key = look.three ? (shown ? `${shown} ${look.three.uuid}` : look.three) : JSON.stringify([look, open, coloured, this.isWire, shown])
     if (this.looks.has(key)) return this.looks.get(key)
     if (look.three) return this.brought(key, look, coloured)
     const l = filled(MATERIAL, look ?? PLAIN)
@@ -260,17 +291,17 @@ export class World {
       anisotropy: l.anisotropy,
       anisotropyRotation: l.anisotropyRotation * RAD,
       normalScale: new Vector2(l.normalScale, l.normalScale),
-      alphaTest: l.cutout,
-      side: open || l.doubleSided || this.mode === 'wire' || shown === 'normals' ? DoubleSide : FrontSide,
+      alphaTest: this.map ? 0 : l.cutout, // a hole is seen as what it says
+      side: open || l.doubleSided || this.isWire || shown === 'normals' ? DoubleSide : FrontSide,
       vertexColors: coloured,
-      wireframe: this.mode === 'wire',
+      wireframe: this.isWire,
     })
     if (l.sheen) material.sheenColor = l.sheenColor ? new Color(l.sheenColor) : new Color(l.color).multiplyScalar(0.6).addScalar(0.3)
     if (l.opacity < 1 || (look?.clear && !l.cutout)) Object.assign(material, { transparent: true, opacity: l.opacity, depthWrite: l.opacity > 0.5 })
     if (maps.length) this.maps.set(material, maps)
     if (shown === 'uv') Object.assign(material, { map: checkerOf() }).color.set('#ffffff')
     // Edges drawn on a surface need it to stand back a hair.
-    if (this.mode === 'lines' || this.mode === 'mesh' || shown === 'uv') Object.assign(material, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
+    if (!this.map && ['lines', 'mesh', 'uv'].includes(this.mode)) Object.assign(material, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
     material.userData.shown = shown
     this.patch(material)
     this.looks.set(key, material)

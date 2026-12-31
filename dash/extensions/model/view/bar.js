@@ -3,12 +3,20 @@
 import { html, live, nothing, render } from '../~kit/html.js'
 import { command } from './commands.js'
 import { nearestView, VIEWS } from './eye.js'
-import { modesMenu, viewsMenu, waysMenu } from './menu.js'
+import { mapsMenu, modesMenu, viewsMenu, waysMenu } from './menu.js'
 import { TOOLS } from './studio.js'
 import { WAYS } from './ways.js'
-import { MODES } from './world.js'
+import { MODES, SINGLES } from './world.js'
 
 const SIGNS = { material: 'circle-dot', clay: 'circle', lines: 'box', wire: 'shape-icosphere', mesh: 'shape-mesh', relief: 'sun', flat: 'palette', normals: 'axis-3d', uv: 'grid-3x3', depth: 'layers', silhouette: 'eye' }
+
+// MAP_SIGNS are those of the maps of a texture that show alone (SINGLES in world.js).
+export const MAP_SIGNS = { colour: 'palette', roughness: 'grid-2x2', metalness: 'circle-dot', height: 'map-height', normal: 'axis-3d', occlusion: 'moon', glow: 'sun', alpha: 'square-dashed', edges: 'box', hollows: 'circle-dashed' }
+const SIDES = [
+  { value: 'body', title: 'The body alone', icon: 'box' },
+  { value: 'both', title: 'The body and its flat texture', icon: 'columns-2' },
+  { value: 'flat', title: 'Its flat texture alone', icon: 'layout-grid' },
+]
 
 export class Bar {
   // on: { add(anchor) }
@@ -38,6 +46,7 @@ export class Bar {
           : nothing
         : html`${this.ways()}${studio.ways?.on && studio.ways.way !== 'mesh' ? nothing : this.tools(turned)}`}
       <span class="fd-spacer"></span>
+      ${studio.ways?.way === 'paint' ? this.sides() : nothing}
       <button type="button" class="fd-tool wide" aria-haspopup="menu" aria-label=${`Drawn as ${MODES[mode].label}`} data-tip="How it is drawn" data-keys="Z" @click=${(event) => menu(event.currentTarget, modesMenu(studio, MODES))}><fd-icon name=${SIGNS[mode]} size="16"></fd-icon><fd-icon name="chevron-down" size="11"></fd-icon></button>
       <button type="button" class="fd-tool wide" aria-haspopup="menu" aria-label=${where} data-tip=${where} @click=${(event) => menu(event.currentTarget, viewsMenu(studio))}><fd-icon name=${stage.through ? 'video' : 'scan-eye'} size="16"></fd-icon><span ?data-long=${from.length > 8}>${from}</span><fd-icon name="chevron-down" size="11"></fd-icon></button>`
   }
@@ -51,6 +60,17 @@ export class Bar {
     const go = (way) => studio.attempt(() => ways.go(way)).then(() => studio.draw())
     return html`<fd-segmented class="ways" label="How you work on it" .options=${Object.entries(WAYS).map(([value, { title, icon, keys }]) => ({ value, title, icon, keys }))} .value=${live(ways.way)} @change=${({ detail }) => go(detail.value)}></fd-segmented>
       <button type="button" class="fd-tool wide ways-key" aria-haspopup="menu" aria-label=${`How you work on it: ${now.title}`} data-tip="How you work on it" @click=${(event) => studio.bridge.menu(event.currentTarget, waysMenu(studio))}><fd-icon name=${now.icon} size="16"></fd-icon><fd-icon name="chevron-down" size="11"></fd-icon></button>`
+  }
+
+  // sides is what shows of a body that is painted: which map of its texture, and the body, its flat texture or both.
+  sides() {
+    const { studio } = this
+    const { ways } = studio
+    const { sides } = ways.set.paint
+    const map = SINGLES[studio.map]
+    return html`<button type="button" class="fd-tool wide" aria-haspopup="menu" aria-label=${`${map?.label ?? 'All maps'}: which map of the texture shows`} data-tip="Which map of the texture shows" @click=${(event) => studio.bridge.menu(event.currentTarget, mapsMenu(studio, SINGLES))}><fd-icon name=${MAP_SIGNS[studio.map] ?? 'layers'} size="16"></fd-icon><span>${map?.label ?? 'All maps'}</span><fd-icon name="chevron-down" size="11"></fd-icon></button>
+      <fd-segmented class="sides" label="What to see of it" .options=${SIDES} .value=${live(sides)} @change=${({ detail }) => ways.change({ sides: detail.value })}></fd-segmented>
+      <hr />`
   }
 
   tools(turned) {

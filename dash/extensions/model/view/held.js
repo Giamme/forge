@@ -2,11 +2,15 @@
 // meets each of its copies, and the drawn mesh that goes along with a brush. It is made ready bit by bit while the page has
 // nothing else to do, and made anew where the model says something else of it than what a hand did here: after an undo, or
 // what an AI did.
+import { filled } from '../doc/fields.js'
+import { MATERIAL } from '../doc/looks.js'
 import { find } from '../doc/scene.js'
 import { begin, cancel } from '../geo/brush.js'
 import { bodyIn, saidOf } from '../geo/build.js'
 import { step } from '../geo/change.js'
-import { STILL, add, aimed, determinant, distance, inverse, matrixOf, moved, mul, product, unit } from '../geo/vec.js'
+import { isAspect } from '../paint/coats.js'
+import { STILL, add, aimed, boxOf, boxSize, determinant, distance, inverse, matrixOf, moved, mul, product, unit } from '../geo/vec.js'
+import { SHEETS } from './flat.js'
 import { around } from './gesture.js'
 import { Live } from './live.js'
 import { idle } from './soon.js'
@@ -40,6 +44,13 @@ export class Held {
   // object is the body's object as the model has it.
   get object() {
     return find(this.studio.doc.scene, this.name)?.object ?? null
+  }
+
+  // long is how long the body is from corner to corner, in its own metres.
+  get long() {
+    const { mesh } = this.raw ?? this.now().made
+    if (this.measured?.mesh !== mesh) this.measured = { mesh, long: Math.hypot(...boxSize(boxOf(mesh.positions))) || 1 }
+    return this.measured.long
   }
 
   // now is what the builder says of it: { made, key }. The key is null while nobody can say it.
@@ -150,18 +161,19 @@ export class Held {
     return best
   }
 
-  // ring is a circle about a place of the surface that lies on it, as places of the view.
-  ring({ at, looks, copy }, radius, many = 48) {
+  // circle is one about a place of the surface that lies on it: [{ at, looks }], in the body's own place.
+  circle({ at, looks }, radius, many = 48) {
     const [u, v] = around(looks)
-    const out = []
-    for (let i = 0; i < many; i++) {
+    return Array.from({ length: many }, (_, i) => {
       const a = (i / many) * 2 * Math.PI
       const place = add(at, add(mul(u, Math.cos(a) * radius), mul(v, Math.sin(a) * radius)))
-      const near = this.touch.near(place, radius * 1.01)
-      const spot = this.stage.spot(moved(copy.matrix, near ? near.at : place))
-      if (spot) out.push(spot)
-    }
-    return out
+      return this.touch.near(place, radius * 1.01) ?? { at: place, looks }
+    })
+  }
+
+  // ring is the same as places of the view.
+  ring(hit, radius, many) {
+    return this.circle(hit, radius, many).map(({ at }) => this.stage.spot(moved(hit.copy.matrix, at))).filter(Boolean)
   }
 
   // ---- the drawn mesh
@@ -183,6 +195,27 @@ export class Held {
     const { object } = this
     const made = builder.of(object, doc.scene)
     return (this.stage.world.mode === 'material' && builder.coats?.of(object, made, this.over, doc.scene)) || made
+  }
+
+  // sheet is a map of its texture as numbers, or the one colour that it is all over: { made, data, size, byte } or { made,
+  // plain }, made being what it is made of with that. map is one of SINGLES (world.js). It is null while it is made.
+  sheet(map) {
+    const { builder, doc, coats } = this.studio
+    const { object } = this
+    const made = builder.of(object, doc.scene)
+    if (made.waiting) return null
+    if (isAspect(map)) {
+      const seen = coats.aspect(object, made, this.over, doc.scene, map)
+      const sheet = seen?.worn[0].look.baked?.colour
+      return sheet ? { made: seen, data: sheet.data, size: sheet.size, byte: null } : null
+    }
+    const worn = coats.of(object, made, this.over, doc.scene)
+    const [key, byte = null] = SHEETS[map]
+    const sheet = worn.worn?.find(({ look }) => look.baked?.[key])?.look.baked[key]
+    if (sheet) return { made: worn, data: sheet.data, size: sheet.size, byte }
+    const look = filled(MATERIAL, worn.worn?.[0].look ?? doc.scene.materials[this.over] ?? {})
+    const grey = (n) => `rgb(${[n, n, n].map((one) => Math.round(one * 255)).join(' ')})`
+    return { made: worn, plain: { colour: look.color, roughness: grey(look.roughness), metalness: grey(look.metalness), normal: '#8080ff', occlusion: grey(1), glow: look.emissive ?? '#000000', alpha: grey(look.opacity) }[map] }
   }
 
   // over is the material that it has of the group it lies in.

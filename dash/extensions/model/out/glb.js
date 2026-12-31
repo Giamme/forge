@@ -325,7 +325,7 @@ export function frozenOf(scene, name, made) {
     const run = mesh.runs[i].material
     if (made.looks?.[run] === one.look) return one
     if (one.name && one.name !== object.material) dressed.push([one.name, mesh.runs[i]])
-    return { name: `${one.name ?? 'Plain'} of ${name}`, look: Object.fromEntries(Object.entries(one.look).filter(([key]) => !MAPS.includes(key) && key !== 'layers')), own: true }
+    return { name: `${one.name ?? 'Plain'} of ${name}`, look: Object.fromEntries(Object.entries(one.look).filter(([key]) => !MAPS.includes(key) && !['layers', 'from', 'parameters'].includes(key))), own: true }
   })
   // Faces by their names, as from which triangle on how many have it.
   const named = Object.fromEntries(dressed.map(([material, { start, count }]) => [dressedAs(material), [[start / 3, count / 3]]]))

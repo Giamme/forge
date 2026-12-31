@@ -1,10 +1,12 @@
 // wide-fields.js: controls for the fields that hold more than a number or a word: which faces a change is about, a way, an
 // object, a list of things with fields of their own. fields.js has the others, and asks here for these.
-import { html, nothing } from '../~kit/html.js'
+import { html, live, nothing, typing } from '../~kit/html.js'
 import { alike, filled } from '../doc/fields.js'
 import { kindOf, walk } from '../doc/scene.js'
 import { WAYS } from '../geo/select.js'
 import { round } from '../geo/vec.js'
+import { SAYS } from '../paint/formula.js'
+import { Outline } from './outline.js'
 import { choice, control, labelOf, number, row, text, three } from './fields.js'
 
 const MANY = 8 // of a long list that are shown until somebody wants to see the rest
@@ -64,13 +66,16 @@ export const tidy = (fields, one) => Object.fromEntries(Object.entries(one).filt
 const less = (title, run) => html`<button type="button" class="fd-tool" aria-label=${title} data-tip=${title} @click=${run}><fd-icon name="x" size="12"></fd-icon></button>`
 const more = (title, run) => html`<button type="button" class="fd-key wide-key" data-size="small" @click=${run}><fd-icon name="plus" size="13"></fd-icon>${title}</button>`
 
+const CLOUDS = 'smooth(0.4, 0.6, noise(x*8, y*8, z*8))' // what a formula begins with
+const curves = new Map() // whose -> the curve that is drawn on
+const BLACK_TO_WHITE = [[0, '#000000'], [1, '#ffffff']] // prettier-ignore
 const opened = new Set() // the long lists that somebody wants to see all of
 const cutOff = (list, of, draw) => (list.length > MANY && !opened.has(of) ? html`<button type="button" class="fd-key wide-key" data-size="small" data-variant="ghost" @click=${() => (opened.add(of), draw?.())}>And ${list.length - MANY} more</button>` : nothing)
 const shownOf = (list, of) => (opened.has(of) ? list : list.slice(0, MANY))
 
 // wide is the control of such a field, or undefined where fields.js has one. studio is what a choice of objects and of what
-// is picked goes by.
-export function wide(field, { name, value, set, disabled, of, studio }) {
+// is picked goes by; adds gives the menu of what a list of kinds can have more of, where that is another one.
+export function wide(field, { name, value, set, disabled, of, studio, adds }) {
   const label = labelOf(name)
   const own = `${of} ${name}`
   const draw = () => studio?.draw('panes')
@@ -86,10 +91,10 @@ export function wide(field, { name, value, set, disabled, of, studio }) {
     }
     case 'names': {
       const list = value ?? []
-      if (field.from) return html`<div class="fd-tools letters">${field.from.map((one) => html`<button type="button" class="fd-tool" aria-pressed=${list.includes(one)} aria-label=${`${label}: ${one}`} ?disabled=${disabled} @click=${() => set(list.includes(one) ? nullable(list.filter((other) => other !== one)) : [...list, one])}>${one.toUpperCase()}</button>`)}</div>`
-      const all = studio ? bodies(studio.scene, of.split('\n')[0]) : []
-      const pick = (event) => studio.bridge.menu(event.currentTarget, all.slice(0, 60).map((one) => ({ title: one, checked: list.includes(one), run: () => studio.attempt(() => set(list.includes(one) ? nullable(list.filter((other) => other !== one)) : [...list, one])) })))
-      return html`<button type="button" class="fd-key wide-key plain-key" data-size="small" aria-haspopup="menu" aria-label=${label} ?disabled=${disabled || !studio} @click=${pick}><span>${list.join(', ') || 'None'}</span></button>`
+      if (field.from?.every((one) => one.length === 1)) return html`<div class="fd-tools letters">${field.from.map((one) => html`<button type="button" class="fd-tool" aria-pressed=${list.includes(one)} aria-label=${`${label}: ${one}`} ?disabled=${disabled} @click=${() => set(list.includes(one) ? nullable(list.filter((other) => other !== one)) : [...list, one])}>${one.toUpperCase()}</button>`)}</div>`
+      const all = field.from ?? (studio ? bodies(studio.scene, of.split('\n')[0]) : [])
+      const pick = (event) => studio.bridge.menu(event.currentTarget, all.slice(0, 60).map((one) => ({ title: field.from ? labelOf(one) : one, checked: list.includes(one), run: () => studio.attempt(() => set(list.includes(one) ? nullable(list.filter((other) => other !== one)) : [...list, one])) })))
+      return html`<button type="button" class="fd-key wide-key plain-key" data-size="small" aria-haspopup="menu" aria-label=${label} ?disabled=${disabled || !studio} @click=${pick}><span>${(field.from ? list.map(labelOf) : list).join(', ') || (field.from ? 'All' : 'None')}</span></button>`
     }
     case 'scale':
       return three({ kind: 'scale', name: label, value: Array.isArray(value) ? value : [value, value, value], step: 0.05, disabled, colours: false, set: (next, now) => set(next, now) })
@@ -110,11 +115,21 @@ export function wide(field, { name, value, set, disabled, of, studio }) {
         <details class="more"><summary>As it is written</summary>${text({ value: value ? JSON.stringify(value) : '', of: own, label, disabled, set: (words) => set(words ? read(words) : null) })}</details></div>`
     }
     case 'list':
+      // What a hand has painted is no list to read: how many there are says enough.
+      if (field.item.points && field.item.erase) return html`<p class="fd-caption with-key">${count(value?.length ?? 0, 'stroke')} by hand</p>`
       return items(value ?? [], { of: own, disabled, draw, label, fresh: () => ({}), titleOf: (one, i) => `${i + 1}`, set: (next, now) => set(nullable(next), now), page: (one, put, i) => lines(field.item, one, put, { of: `${own} ${i}`, disabled, studio }) })
+    case 'text':
+      return field.check ? formula(field, { value, set, disabled, label, own, draw }) : undefined
+    case 'profile':
+      return name === 'curve' ? curve(value, { set, disabled, label, own, draw }) : undefined
+    case 'ramp':
+      return ramp(value, { set, disabled })
     case 'kinds': {
       const list = [value ?? []].flat()
-      const add = (event) => studio.bridge.menu(event.currentTarget, Object.entries(field.table).map(([kind, one]) => ({ title: one.label ?? cap(kind), run: () => studio.attempt(() => set([...list, { [field.by]: kind, ...needs(one.fields) }])) })))
-      return items(list, { of: own, disabled, draw, label, add, titleOf: (one) => field.table[one[field.by]]?.label ?? one[field.by], set: (next, now) => set(nullable(next), now), page: (one, put, i) => lines({ ...field.table[one[field.by]].fields, ...field.common }, one, put, { of: `${own} ${i}`, disabled, studio, keep: [field.by] }) })
+      // Of some there is only one.
+      const put = (next, now) => set(field.single ? (next[0] ?? null) : nullable(next), now)
+      const add = (event) => studio.bridge.menu(event.currentTarget, adds?.() ?? Object.entries(field.table).map(([kind, one]) => ({ title: one.label ?? cap(kind), run: () => studio.attempt(() => put([...list, { [field.by]: kind, ...needs(one.fields) }])) })))
+      return items(list, { of: own, disabled, draw, label, add: field.single && list.length ? null : add, full: field.single && list.length > 0, titleOf: (one) => one.name ?? field.table[one[field.by]]?.label ?? one[field.by], set: put, page: (one, put, i) => lines({ ...field.table[one[field.by]].fields, ...field.common }, one, put, { of: `${own} ${i}`, disabled, studio, keep: [field.by] }) })
     }
     default:
       return undefined
@@ -130,10 +145,10 @@ const read = (words) => {
   }
 }
 // needs are the fields that have to be said, with something to begin with.
-const needs = (fields) => Object.fromEntries(Object.entries(fields).filter(([, field]) => field.needed).map(([key, { kind }]) => [key, { point: [0, 0, 0], points: [[0, 0, 0]], text: 'mask', select: { all: true } }[kind] ?? null]))
+export const needs = (fields) => Object.fromEntries(Object.entries(fields).filter(([, field]) => field.needed).map(([key, { kind, by, table, check }]) => [key, { kinds: table && { [by]: Object.keys(table)[0] }, point: [0, 0, 0], points: [[0, 0, 0]], text: check ? CLOUDS : 'mask', select: { all: true } }[kind] ?? null]))
 
 // items is a list of things with fields: each a line that opens, with a key that takes it away.
-function items(list, { of, disabled, draw, label, add, fresh, titleOf, set, page }) {
+function items(list, { of, disabled, draw, label, add, full = false, fresh, titleOf, set, page }) {
   return html`<div class="wide-field items">${shownOf(list, of).map((one, i) => {
     const key = `${of} ${i} open`
     const open = opened.has(key)
@@ -143,14 +158,58 @@ function items(list, { of, disabled, draw, label, add, fresh, titleOf, set, page
       draw()
     }
     return html`<div class="item"><div class="step-head">${folder(titleOf(one, i), open, turn, summaryOf(one))}${disabled ? nothing : less(`Take ${label.toLowerCase()} ${i + 1} away`, () => set(list.toSpliced(i, 1)))}</div>${open ? page(one, (next, now) => set(list.with(i, next), now), i) : nothing}</div>`
-  })}${cutOff(list, of, draw)}${disabled ? nothing : add ? html`<button type="button" class="fd-key wide-key" data-size="small" aria-haspopup="menu" @click=${add}><fd-icon name="plus" size="13"></fd-icon>Add</button>` : more('Add', () => set([...list, fresh()]))}</div>`
+  })}${cutOff(list, of, draw)}${disabled || full ? nothing : add ? html`<button type="button" class="fd-key wide-key" data-size="small" aria-haspopup="menu" @click=${add}><fd-icon name="plus" size="13"></fd-icon>Add</button>` : more('Add', () => set([...list, fresh()]))}</div>`
 }
+
+// formula is something written down that has to read: where it does not, why stands below it, and what was typed stays.
+const unread = new Map() // whose -> { words, why }
+function formula(field, { value, set, disabled, label, own, draw }) {
+  const wrong = unread.get(own)
+  const take = (event) => {
+    const words = event.target.value.trim()
+    try {
+      field.check(words)
+      unread.delete(own)
+      if (words !== value) return set(words)
+    } catch (error) {
+      unread.set(own, { words, why: error.message })
+    }
+    return draw()
+  }
+  return html`<div class="wide-field formula"><textarea class="words" rows="4" spellcheck="false" autocomplete="off" aria-label=${label} aria-invalid=${wrong ? 'true' : nothing} ?disabled=${disabled} .value=${typing(wrong?.words ?? value ?? '', own)} @change=${take} @keydown=${(event) => event.key === 'Enter' && (event.ctrlKey || event.metaKey) && (event.preventDefault(), event.target.blur())}></textarea>
+    ${wrong ? html`<p class="wrong" role="alert">${wrong.why[0].toUpperCase() + wrong.why.slice(1)}</p>` : nothing}
+    <details class="more"><summary>What it can say</summary><ul>${SAYS.map((one) => html`<li>${one}</li>`)}</ul></details></div>`
+}
+
+// curve is a line from dark to light that somebody bends.
+function curve(value, { set, disabled, label, own, draw }) {
+  if (!value) return disabled ? undefined : more('Bend it', () => set([[0, 0], [0.25, 0.18], [0.75, 0.82], [1, 1]])) // prettier-ignore
+  if (!curves.has(own)) curves.set(own, new Outline(draw))
+  return html`<div class="wide-field">${curves.get(own).view({ points: value, curve: true, label, disabled, of: own, set })}${disabled ? nothing : away('Straight again', () => set(null))}</div>`
+}
+
+// ramp is colours from dark to light: a bar that shows them, and each with its place.
+function ramp(value, { set, disabled }) {
+  if (!value) return disabled ? undefined : more('Colours of its own', () => set(BLACK_TO_WHITE))
+  const sorted = (next) => next.toSorted((a, b) => a[0] - b[0])
+  // Another one goes into the widest gap, in the middle of what is there.
+  const add = () => {
+    const gaps = value.slice(1).map(([to], i) => to - value[i][0])
+    const i = gaps.indexOf(Math.max(...gaps))
+    const mixed = [1, 3, 5].map((k) => Math.round((parseInt(value[i][1].slice(k, k + 2), 16) + parseInt(value[i + 1][1].slice(k, k + 2), 16)) / 2).toString(16).padStart(2, '0')).join('')
+    set(value.toSpliced(i + 1, 0, [round((value[i][0] + value[i + 1][0]) / 2, 3), `#${mixed}`]))
+  }
+  return html`<div class="wide-field ramp"><i style=${`background:linear-gradient(90deg, ${value.map(([at, colour]) => `${colour} ${at * 100}%`).join(', ')})`}></i>
+    ${value.map(([place, colour], i) => html`<div class="stop"><fd-color label=${`Colour ${i + 1}`} ?disabled=${disabled} .value=${live(colour)} @input=${({ detail }) => detail.value && set(value.with(i, [place, detail.value.slice(0, 7)]), true)} @change=${({ detail }) => detail.value && set(value.with(i, [place, detail.value.slice(0, 7)]), false)}></fd-color>${number({ tip: `Where colour ${i + 1} is, 0 being dark and 1 light`, value: place, min: 0, max: 1, step: 0.05, digits: 2, disabled, set: (n, now) => n !== null && set(now ? value.with(i, [n, colour]) : sorted(value.with(i, [n, colour])), now) })}${disabled || value.length < 3 ? nothing : less(`Take colour ${i + 1} away`, () => set(value.toSpliced(i, 1)))}</div>`)}
+    ${disabled ? nothing : html`<div class="wide-row">${value.length < 16 ? more('Add', add) : nothing}${away('Take them away', () => set(null))}</div>`}</div>`
+}
+const away = (title, run) => html`<button type="button" class="fd-key wide-key" data-size="small" data-variant="ghost" @click=${run}>${title}</button>`
 
 // folder is the head of something that opens: a key with its name and, beside that, what it says in short.
 export const folder = (title, open, turn, about = '') => html`<button type="button" class="folder" aria-expanded=${open} @click=${turn}><b>${title}</b>${about ? html`<small>${about}</small>` : nothing}</button>`
 
 // summaryOf tells the first few things that something says besides its kind.
-export function summaryOf(one, { skip = ['kind', 'by', 'select'], most = 2 } = {}) {
+export function summaryOf(one, { skip = ['kind', 'by', 'select', 'name', 'from'], most = 2 } = {}) {
   const say = (key, value) => {
     if (typeof value === 'number') return `${labelOf(key).toLowerCase()} ${round(value, 3)}`
     if (typeof value === 'string') return /^#/.test(value) ? null : value

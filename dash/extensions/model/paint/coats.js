@@ -12,11 +12,15 @@ import { boxSize, inverse, isNothing, moved } from '../geo/vec.js'
 import { looksOf } from '../out/glb.js'
 import { Brush } from './brush.js'
 import { needsOf } from './fields.js'
+import { rowsIn } from './laying.js'
+import { Live } from './live.js'
 import { pngOf, readPicture } from './png.js'
+import { masked, pathOf, rowsOf } from './stack.js'
 
 const ROOM = 384 * 1024 * 1024 // bytes that textures take at the most which no object at hand has
 const QUICK = 256 // pixels of the small one that shows first
 const HANDS = 3 // threads that paint at the same time
+const SMALLS = 400 // small pictures of layers that are kept
 const FULL = 24 // bodies with a texture of their own, from which on each has a smaller one
 
 // Hands has textures made beside the page, several at once. start gives a worker that runs worker.js.
@@ -26,7 +30,7 @@ export class Hands {
   }
 
   // make has an order done. Of several of one name only the last counts. Those on one body go to the same thread, which has
-  // its ground at hand.
+  // its ground at hand; also what somebody paints on it by hand, which begins sooner by that.
   make = (name, order) => {
     let sum = 0
     for (const c of order.key) sum = (sum * 31 + c.charCodeAt(0)) >>> 0
@@ -59,6 +63,19 @@ export class Sheet {
     this.bytes ??= await pngOf(this.data, this.size)
     return this
   }
+
+  // patch has a part of it be another: at is [x, y, w, h] in spots from below. A texture on the graphics card takes only
+  // that part anew.
+  patch([x, y, w, h], part) {
+    const { size, data, textures } = this
+    const rows = Array.from({ length: h }, (_, i) => ((y + i) * size + x) * 4)
+    rows.forEach((to, i) => data.set(part.subarray(i * w * 4, (i + 1) * w * 4), to))
+    for (const texture of textures.values()) {
+      if (texture.userData.sent) for (const to of rows) texture.addUpdateRange(to, w * 4)
+      texture.needsUpdate = true
+    }
+    this.bytes = null
+  }
 }
 
 export class Coats {
@@ -79,7 +96,12 @@ export class Coats {
     this.last = new Map() // an object's name -> what it had last, which shows until the next is there: { base, found, made }
     this.read = new Map() // a picture that a texture is made of -> a promise of it
     this.wrongs = new Map() // an object's name -> why its texture is not there
+    this.lost = new Map() // an object's name -> the layers that masks were painted on for it, and that are gone
     this.sizes = new WeakMap() // a scene -> how large the textures of its objects are
+    this.smalls = new Map() // a layer and what it lies on, as a text -> a promise of a small picture of it
+    this.quiet = Promise.resolve() // the last small picture that was asked for (quietly)
+    this.pads = new Map() // an object's name -> what somebody paints on it with just now (live.js)
+    this.opening = new Map() // the same of those that are not ready yet
   }
 
   // of is what an object is made of with its texture: a made as the builder has them, whose `worn` says for each run of its
@@ -88,11 +110,17 @@ export class Coats {
   of(object, made, over, scene) {
     if (!made?.mesh.index.length) return made
     const { name } = object
+    const live = this.pads.get(name)
+    const worn = live?.wears(object, made, over, scene)
+    if (worn) {
+      this.wear(name, { base: made.key, found: live.found, made: worn, live })
+      return worn
+    }
     const last = this.last.get(name)
     if (made.waiting) return last?.base === made.key ? { ...last.made, waiting: true } : made
     const plan = this.plan(object, made, over, scene)
     if (!plan) {
-      this.last.delete(name)
+      this.wear(name, null)
       return made
     }
     const found = this.look(plan.key)
@@ -103,13 +131,43 @@ export class Coats {
     if (found) {
       this.wrongs.delete(name)
       const dressed = this.dressed(plan.key, plan, made, found)
-      this.last.set(name, { base: made.key, found, made: dressed })
+      this.wear(name, { base: made.key, found, made: dressed })
       return dressed
     }
-    this.want(object, plan, made)
-    const small = this.quick && plan.size > QUICK ? this.look(plan.small) : null
+    // Between one pad and the next the texture of the first is as good, and the next brings the same.
+    if (this.opening.has(name) && last?.live && last.base === made.key) return last.made
+    // What was painted by hand stays in all its fineness until the whole texture is there.
+    const quick = this.quick && plan.size > QUICK && !(last?.live && last.base === made.key)
+    this.want(object, plan, made, quick)
+    const small = quick ? this.look(plan.small) : null
     if (small && !small.wrong) return this.dressed(plan.small, plan, made, small)
     return last?.base === made.key ? last.made : this.bare(plan, made, last?.found)
+  }
+
+  // wear keeps what an object shows, for the time in which the next is made.
+  wear(name, next) {
+    const old = this.last.get(name)?.live
+    if (next) this.last.set(name, next)
+    else this.last.delete(name)
+    if (old?.closed && next?.live !== old) old.free()
+  }
+
+  // pad opens what somebody paints on an object with, by hand: see live.js. It takes the place of the one before.
+  async pad(scene, name, target) {
+    const live = new Live(this, name, target)
+    this.opening.set(name, live)
+    try {
+      await this.builder.ready?.(scene)
+      const body = bodiesOf(scene, this.builder).find(({ object }) => object.name === name)
+      if (!body?.made?.mesh.index.length) throw new Error(`${name} has no body to paint on`)
+      await live.open(scene, body)
+      this.pads.get(name)?.close()
+      this.pads.set(name, live)
+    } finally {
+      if (this.opening.get(name) === live) this.opening.delete(name)
+      this.changed(name)
+    }
+    return live
   }
 
   look(key) {
@@ -145,11 +203,12 @@ export class Coats {
   }
 
   runsOf(object, made, over, scene) {
-    const paint = object.paint?.layers ?? []
+    const paint = nameless(object.paint?.layers ?? [])
     const runs = looksOf(scene, object, made, over).map(({ name, look }) => {
       const l = filled(MATERIAL, look)
-      const own = (look.layers ?? []).map((layer) => (l.scale === 1 ? layer : { times: l.scale, ...layer }))
-      if (paint.length || (own.length && !l.tile)) return { name, look, own: true, coat: coatOf(look, l, [...own, ...paint]) }
+      const masks = this.masksOn(object, name === over)
+      const own = nameless(this.layersOf(object, look, masks)).map((layer) => (l.scale === 1 ? layer : { times: l.scale, ...layer }))
+      if (paint.length || (own.length && (!l.tile || masks.length))) return { name, look, own: true, coat: coatOf(look, l, [...own, ...paint]) }
       if (own.length) return { name, look, square: l.tile, size: l.size ?? 1024, coat: coatOf(look, l, own) }
       return !look.three && isParted(look) ? { name, look, joined: true, coat: coatOf(look, l, []) } : { name, look }
     })
@@ -158,6 +217,17 @@ export class Coats {
     if (made.mesh.colours && runs.some(({ own }) => own)) runs.forEach(({ name, look, coat }, r) => (runs[r] = { name, look, own: true, coat: { ...(coat ?? coatOf(look, filled(MATERIAL, look), [])), colours: true } }))
     for (const run of runs) if (run.coat) run.told = JSON.stringify(run.coat)
     return runs
+  }
+
+  // masksOn are those that were painted by hand on the layers of an object's own material, for this object alone, and layersOf
+  // the layers of a material with them.
+  masksOn = (object, own) => (own && object.paint?.masks) || []
+  layersOf(object, look, masks) {
+    if (!masks.length) return look.layers ?? []
+    const { layers, lost } = masked(look.layers ?? [], masks)
+    if (lost.length) this.lost.set(object.name, lost)
+    else this.lost.delete(object.name)
+    return layers
   }
 
   // sizeOf is how large the texture of a body is where nobody says it: by how large the body is against the largest that
@@ -184,14 +254,19 @@ export class Coats {
   }
 
   // want has a texture made that is not there yet, and before it a small one where that is quicker.
-  want(object, plan, made) {
+  want(object, plan, made, quick) {
     if (this.waiting.has(plan.key)) return
-    if (this.quick && plan.size > QUICK && !this.known.has(plan.small) && !this.waiting.has(plan.small)) this.start(`${object.name} soon`, plan.small, { ...plan, size: QUICK }, made)
+    if (quick && !this.known.has(plan.small) && !this.waiting.has(plan.small)) this.start(`${object.name} soon`, plan.small, { ...plan, size: QUICK }, made)
     this.start(object.name, plan.key, plan, made)
   }
 
   start(name, key, plan, made) {
-    const promise = this.paint(name, plan, made)
+    this.begun(key, name, this.paint(name, plan, made))
+  }
+
+  // begun keeps what comes of some work.
+  begun(key, name, work) {
+    const promise = work
       .catch((error) => (error?.name === 'AbortError' ? null : { wrong: error.message }))
       .then((done) => {
         if (this.waiting.get(key) !== promise) return // a picture changed meanwhile
@@ -214,9 +289,15 @@ export class Coats {
   }
 
   // onBody has the texture of one body made, and the places that it needs.
-  async onBody(name, { size, runs, mesh, shift, made }) {
+  async onBody(name, of) {
+    const { mesh, was, maps } = await this.make(name, await this.orderFor(of))
+    return { mesh, was, maps: maps && sheetsOf(maps) }
+  }
+
+  // orderFor is what brush.js is told for the texture of a body.
+  async orderFor({ size, runs, mesh, shift = [0, 0, 0], made }) {
     const own = runs.filter((run) => run.own)
-    const { mesh: laid, was, maps } = await this.make(name, {
+    return {
       key: made.key,
       mesh: { ...Object.fromEntries(['positions', 'normals', 'uvs', 'index', 'from', 'faces', 'colours'].filter((key) => mesh[key]).map((key) => [key, mesh[key]])), runs: mesh.runs.map(({ start, count }) => ({ start, count })) },
       shift,
@@ -225,9 +306,10 @@ export class Coats {
       tiles: runs.map((run) => run.square ?? 0),
       size,
       pictures: await this.pictures(own),
-    })
-    return { mesh: laid, was, maps: maps && sheetsOf(maps) }
+    }
   }
+
+  sheetsOf = (maps) => sheetsOf(maps)
 
   // squareOf has a texture made that lies on no body, once for all that have the same.
   async squareOf(run, made, r) {
@@ -272,6 +354,97 @@ export class Coats {
     return this.read.get(name)
   }
 
+  // ---- to look at one thing alone
+
+  // aspect is what an object is made of with one number of it for its colour, from dark to light: "height", which its layers
+  // give it, or "edges" or "hollows", which its body has. Until that is there it is null. As of it is the same each time.
+  aspect(object, made, over, scene, what) {
+    if (!made?.mesh.index.length || made.waiting) return null
+    const plan = this.aspectPlan(object, made, over, scene, what)
+    const found = this.look(plan.key)
+    if (found) return found.wrong ? null : this.dressed(plan.key, plan, made, found)
+    if (!this.waiting.has(plan.key)) this.begun(plan.key, object.name, this.peek(`${object.name} ${what}`, { ...plan, mesh: made.mesh, shift: made.shift, made }, { what, placed: true }).then(({ mesh, was, size, data }) => ({
+      mesh,
+      was,
+      maps: { ...PLAINLY, size, colour: new Sheet(what, size, data) },
+    })))
+    return null
+  }
+
+  aspectPlan(object, made, over, scene, what) {
+    const layers = what === 'height' ? this.wholly(object, made, over, scene) : null
+    const runs = layers ?? made.mesh.runs.map(() => ({ name: null, look: {}, own: true, coat: coatOf({}, filled(MATERIAL, {}), []) }))
+    const { size } = this.plan(object, made, over, scene) ?? {}
+    return { key: `${what} ${made.key} ${size || 1024} ${layers ? runs.map(({ told }) => told).join('|') : ''}`, size: size || 1024, runs }
+  }
+
+  // wholly are the runs of an object with all that lies on them on the body itself, also what would be a square.
+  wholly(object, made, over, scene) {
+    return looksOf(scene, object, made, over).map(({ name, look }) => {
+      const l = filled(MATERIAL, look)
+      const own = this.layersOf(object, look, this.masksOn(object, name === over)).map((layer) => (l.scale === 1 ? layer : { times: l.scale, ...layer }))
+      const coat = coatOf(look, l, nameless([...own, ...(object.paint?.layers ?? [])]))
+      return { name, look, own: true, before: own, coat, told: JSON.stringify(coat) }
+    })
+  }
+
+  // peek has one thing of a body's texture made alone: { size, data, low, high }, see peeked in brush.js.
+  peek = async (name, of, peek) => this.make(name, { ...(await this.orderFor(of)), peek })
+
+  // small is a small picture of one layer by itself, or with mask of where its masks let it be, light on dark: { size, data },
+  // data being what ImageData takes. target is { path } for a layer of the paint on an object, and { look, path } for one of
+  // a material as it is on this object. It lies there as on the flat picture. Asked again for the same it is at hand.
+  async small(scene, name, { look = null, path, mask = false }, { size = 48 } = {}) {
+    const { object, made, over } = bodiesOf(scene, this.builder).find((one) => one.object.name === name) ?? {}
+    if (!made?.mesh.index.length) throw new Error(`${name} has no body to look at`)
+    const runs = this.wholly(object, made, over, scene)
+    const layers = (look ? scene.materials[look]?.layers : object.paint?.layers) ?? []
+    const own = pathOf(layers, path)
+    const row = rowsOf(layers, { up: true }).findIndex((one) => String(one.path) === String(own))
+    const rows = runs.map(({ name: worn, before }) => (look ? (worn === look ? row : null) : rowsIn(before) + row))
+    // It is another one when it changes, or what lies beneath it, which its masks may go by.
+    const under = runs.map(({ coat, before }, r) => rows[r] !== null && [coat.under, coat.layers.slice(0, (look ? 0 : before.length) + own[0] + 1)])
+    const key = JSON.stringify([made.key, size, mask, rows, under])
+    if (!this.smalls.has(key)) {
+      while (this.smalls.size > SMALLS) this.smalls.delete(this.smalls.keys().next().value)
+      const work = this.quietly(() => this.peek(`small ${key}`, { size: QUICK, runs, mesh: made.mesh, shift: made.shift, made }, { what: 'layer', rows, mask })).then((done) => shrunk(done, size))
+      this.smalls.set(key, work)
+      work.catch(() => this.smalls.delete(key))
+    }
+    return this.smalls.get(key)
+  }
+
+  // quietly has something done that nobody waits for: one after the other, and not while a hand is painting, which goes to the
+  // same thread and would wait for all of them.
+  quietly(work) {
+    const turn = this.quiet.then(async () => {
+      for (let pad; (pad = [...this.pads.values()].find(({ stroke }) => stroke)); ) await pad.rest
+      return work()
+    })
+    this.quiet = turn.catch(() => {})
+    return turn
+  }
+
+  // flat is one map of an object's texture as it lies on the square: { size, data, made }, data having four bytes for each
+  // spot, row by row from below, and made being what the object is made of with it: its mesh has the places (flat.js). map
+  // is one of SINGLES (view/world.js).
+  async flat(scene, name, map = 'colour') {
+    await this.ready(scene, map)
+    const { object, made, over } = bodiesOf(scene, this.builder).find((one) => one.object.name === name) ?? {}
+    if (!made?.mesh.index.length) throw new Error(`${name} has no body to look at`)
+    if (isAspect(map)) {
+      const worn = this.aspect(object, made, over, scene, map)
+      if (!worn) throw new Error(this.known.get(this.aspectPlan(object, made, over, scene, map).key)?.wrong ?? `${name} has no ${map}`)
+      const { size, data } = worn.worn[0].look.baked.colour
+      return { size, data, made: worn }
+    }
+    const worn = this.of(object, made, over, scene)
+    const plan = this.plan(object, made, over, scene)
+    const { found } = this.last.get(name) ?? {}
+    if (!plan?.runs.some(({ own }) => own) || !found?.maps) throw new Error(this.wrongs.get(name) ?? `${name} has no texture of its own: ${plan ? 'its material makes one square, or takes pictures' : 'nothing on it has layers'}`)
+    return { ...singleOf(found.maps, map), made: worn }
+  }
+
   // ---- once and for all
 
   // bake makes one set of pictures out of all that an object is made of, on the places that its body brings: { maps, runs },
@@ -279,14 +452,15 @@ export class Coats {
   async bake(object, made, over, scene, { size, occlusion }) {
     const runs = looksOf(scene, object, made, over).map(({ name, look }) => {
       const l = filled(MATERIAL, look)
-      const layers = [...(look.layers ?? []).map((layer) => ({ times: l.scale, ...layer })), ...(object.paint?.layers ?? [])]
+      const layers = [...this.layersOf(object, look, this.masksOn(object, name === over)).map((layer) => ({ times: l.scale, ...layer })), ...(object.paint?.layers ?? [])]
       return { name, look, own: true, coat: { ...coatOf(look, l, layers), occlusion, colours: Boolean(made.mesh.colours) } }
     })
     const { bright, parts } = brightness(runs.map(({ look }) => look))
     runs.forEach(({ coat }, i) => {
       if (parts[i] === 1) return
       coat.under = { ...coat.under, glow: dimmed(coat.under.glow, parts[i]) }
-      coat.layers = coat.layers.map((layer) => (layer.glow ? { ...layer, glow: hexOf(dimmed(threeOf(layer.glow), parts[i])) } : layer))
+      const dim = (layer) => ({ ...layer, ...(layer.glow ? { glow: hexOf(dimmed(threeOf(layer.glow), parts[i])) } : {}), ...(layer.layers ? { layers: layer.layers.map(dim) } : {}) })
+      coat.layers = coat.layers.map(dim)
     })
     const { mesh, maps } = await this.onBody(object.name, { size, runs, mesh: made.mesh, shift: made.shift ?? [0, 0, 0], made })
     return mesh ? { fresh: true } : { maps, runs, bright }
@@ -331,7 +505,8 @@ export class Coats {
 
   // ---- what came of it
 
-  // coversOf says how much of an object each layer of its paint is on, and each of its materials' own: { paint, materials }.
+  // coversOf says how much of an object each layer of its paint is on, and each of its materials' own: { paint, materials },
+  // with those in groups, in the order of rowsOf(layers, { up: true }) (stack.js).
   coversOf(object) {
     const { runs, mesh } = this.plans.get(object) ?? {}
     const { found } = this.last.get(object.name) ?? {}
@@ -340,7 +515,7 @@ export class Coats {
     runs?.forEach((run, r) => {
       const covers = run.own ? found?.maps?.covers?.[r] : found?.runs?.[r]?.covers?.[0]
       if (!covers) return
-      const many = run.look.layers?.length ?? 0
+      const many = rowsIn(run.look.layers ?? [])
       const area = areaOf(mesh, mesh.runs[r])
       const add = (to, more) => {
         more.forEach((n, i) => (to.covers[i] = (to.covers[i] ?? 0) + n * area))
@@ -371,12 +546,14 @@ export class Coats {
     this.known.delete(key)
   }
 
-  // wornBy keeps what an object has of a mesh: the same each time it is asked for.
-  wornBy(made, key, found, make) {
+  // wornBy keeps what an object has of a mesh: the same each time it is asked for. runs say what else its materials are
+  // besides their texture, which several may share.
+  wornBy(made, texture, runs, found, make) {
+    const key = `${texture} ${(runs.wears ??= wearsOf(runs))}`
     const all = this.worn.get(made.mesh) ?? this.worn.set(made.mesh, new Map()).get(made.mesh)
     const known = all.get(key)
     if (known && known.found === found) return known.made
-    if (all.size > 8) all.clear()
+    if (all.size > 64) all.clear()
     const own = make()
     all.set(key, { found, made: own })
     return own
@@ -384,7 +561,7 @@ export class Coats {
 
   // dressed is a made with its texture.
   dressed(key, { runs }, made, found) {
-    return this.wornBy(made, key, found, () => {
+    return this.wornBy(made, key, runs, found, () => {
       const { was } = found
       const worn = runs.map((run, r) => {
         const maps = run.own ? found.maps : run.coat ? found.runs[r] : null
@@ -408,7 +585,7 @@ export class Coats {
   // bare is a made while its texture is not there: in the colour that is the mean of the one before, as far as somebody
   // knows that.
   bare(plan, made, before) {
-    return this.wornBy(made, `bare ${plan.key}`, before, () => ({
+    return this.wornBy(made, `bare ${plan.key}`, plan.runs, before, () => ({
       ...made,
       worn: plan.runs.map(({ name, look, coat, own }, r) => {
         if (!coat || look.three) return { name, look }
@@ -418,11 +595,18 @@ export class Coats {
     }))
   }
 
-  // ready waits until every texture of a scene is there, in its full size. The builder has to be ready.
-  async ready(scene) {
+  // ready waits until every texture of a scene is there, in its full size; with map one of SINGLES (view/world.js), what
+  // that needs. The builder has to be ready.
+  async ready(scene, map = null) {
     for (let i = 0; i < 20; i++) {
       const works = []
       for (const { object, made, over } of bodiesOf(scene, this.builder)) {
+        if (isAspect(map)) {
+          if (!made?.mesh.index.length) continue
+          const { key } = this.aspectPlan(object, made, over, scene, map)
+          if (!this.aspect(object, made, over, scene, map) && this.waiting.has(key)) works.push(this.waiting.get(key))
+          continue
+        }
         this.of(object, made, over, scene)
         const plan = made?.mesh.index.length ? this.plan(object, made, over, scene) : null
         const work = plan && !this.known.has(plan.key) && this.waiting.get(plan.key)
@@ -435,6 +619,8 @@ export class Coats {
 
   // packed has all pictures of a scene ready to go into a file.
   async packed(scene) {
+    for (const pad of this.pads.values()) pad.rests = true
+    this.opening.clear()
     await this.ready(scene)
     const all = new Set()
     for (const { object, made, over } of bodiesOf(scene, this.builder)) {
@@ -445,10 +631,12 @@ export class Coats {
     for (const one of all) await one.pack()
   }
 
-  // missing says of the objects of a scene why their texture is not there, once it was asked for: [{ name, why }].
+  // missing says of the objects of a scene why their texture is not there, once it was asked for: [{ name, why }], or what of
+  // it is missing: part says so.
   missing(scene) {
     const there = new Set(bodiesOf(scene, this.builder).map(({ object }) => object.name))
-    return [...this.wrongs].filter(([name]) => there.has(name)).map(([name, why]) => ({ name, why }))
+    const lost = [...this.lost].map(([name, layers]) => [name, `a mask was painted on ${layers.join(' and ')}, and its material has no such layer any more`, true])
+    return [...[...this.wrongs], ...lost].filter(([name]) => there.has(name)).map(([name, why, part]) => ({ name, why, ...(part ? { part } : {}) }))
   }
 
   // forget has what was made of some files made anew, now that they are others. It answers whether there was any.
@@ -468,8 +656,10 @@ export class Coats {
 
   // begin is for another model, clear for none.
   begin() {
-    this.last.clear()
+    for (const pad of this.pads.values()) pad.close()
+    for (const name of [...this.last.keys()]) this.wear(name, null)
     this.wrongs.clear()
+    this.lost.clear()
   }
 
   clear() {
@@ -495,6 +685,56 @@ export function bodiesOf(scene, builder) {
   go(scene.objects, null)
   return out
 }
+
+// wearsOf is what some materials are but for their layers, as a text. What a file brought is told by its name.
+const wearsOf = (runs) => JSON.stringify(runs.map(({ name, look }) => [name, look]), (key, value) => (key === 'layers' || key === 'parameters' ? undefined : value?.isMaterial ? value.uuid : value?.bytes ? value.name : value))
+
+// isAspect says whether a map is none that a texture has, and has to be made to be looked at.
+export const isAspect = (map) => map === 'height' || map === 'edges' || map === 'hollows'
+const PLAINLY = { normal: null, rough: null, glow: null, plain: { rough: [1, 1, 0, 1], glow: [0, 0, 0, 1] } }
+
+// singleOf is one map out of those of a texture, as a picture: { size, data }.
+const IN = { roughness: ['rough', 1], metalness: ['rough', 2], occlusion: ['rough', 0], alpha: ['colour', 3] }
+function singleOf(maps, map) {
+  const { size, plain } = maps
+  const [key, channel] = IN[map] ?? [map]
+  const from = maps[key]?.data
+  if (from && channel === undefined) return { size, data: from }
+  const data = new Uint8Array(size * size * 4).fill(255)
+  const flat = key === 'normal' ? [0.5, 0.5, 1] : plain[key]
+  for (let i = 0; i < data.length; i += 4) for (let k = 0; k < 3; k++) data[i + k] = from ? from[i + channel] : flat[channel ?? k] * 255
+  return { size, data }
+}
+
+// shrunk is a picture made smaller, with its first row on top. Clear spots do not count for the colour.
+function shrunk({ size: from, data }, size) {
+  const out = new Uint8ClampedArray(size * size * 4)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const [x0, x1, y0, y1] = [x, x + 1, y, y + 1].map((n) => Math.floor((n * from) / size))
+      const sum = [0, 0, 0, 0]
+      for (let j = y0; j < y1; j++) {
+        for (let i = x0; i < x1; i++) {
+          const at = ((from - 1 - j) * from + i) * 4
+          const a = data[at + 3]
+          for (let k = 0; k < 3; k++) sum[k] += data[at + k] * a
+          sum[3] += a
+        }
+      }
+      const to = (y * size + x) * 4
+      for (let k = 0; k < 3; k++) out[to + k] = sum[3] ? sum[k] / sum[3] : 0
+      out[to + 3] = sum[3] / ((x1 - x0) * (y1 - y0))
+    }
+  }
+  return { size, data: out }
+}
+
+// nameless are layers without what only somebody who works on them needs to know: so another name makes no texture anew.
+const nameless = (layers) => layers.map(({ name: _, ...layer }) => {
+  if (layer.kind !== 'group') return layer
+  const { from: __, parameters: ___, ...rest } = layer
+  return { ...rest, layers: nameless(layer.layers) }
+})
 
 const threeOf = (colour) => [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16) / 255)
 const hexOf = (three) => `#${three.map((n) => Math.round(Math.min(1, Math.max(0, n)) * 255).toString(16).padStart(2, '0')).join('')}`
@@ -528,10 +768,12 @@ function coatOf(look, l, layers) {
 // brightness is how brightly the brightest of some materials glows, which one picture of all of them is lit with, and for each
 // how much of that it has: { bright, parts }.
 function brightness(looks) {
-  const own = looks.map((look) => ((look.emissive && look.emissive !== '#000000') || look.emissiveMap || look.maps?.glow || look.baked?.glow || look.layers?.some(({ glow }) => glow) ? (look.emissiveIntensity ?? 1) : 0))
+  const own = looks.map((look) => ((look.emissive && look.emissive !== '#000000') || look.emissiveMap || look.maps?.glow || look.baked?.glow || isGlowing(look.layers) ? (look.emissiveIntensity ?? 1) : 0))
   const bright = Math.max(...own) || 1
   return { bright, parts: own.map((n) => (n ? n / bright : 1)) }
 }
+
+const isGlowing = (layers) => Boolean(layers?.some((layer) => layer.glow || isGlowing(layer.layers)))
 
 // dimmed is a colour as a part of its light.
 const dimmed = (three, part) => three.map((n) => n * part ** (1 / 2.2))
@@ -542,7 +784,7 @@ const quiet = (value) => Object.defineProperty(value, 'toJSON', { value: () => u
 // textured is a material as it is drawn and written with its texture: baked has the pictures, and what they say is 1 beside
 // them.
 export function textured({ look, coat, joined }, { plain, colour, normal, rough, glow, clear }) {
-  const gone = new Set(['layers', 'tile', 'scale', 'size', 'occlusion', 'maps', 'three', 'heightScale', ...MAPS, ...(joined ? [] : ['repeat', 'offset', 'turn'])])
+  const gone = new Set(['layers', 'from', 'parameters', 'tile', 'scale', 'size', 'occlusion', 'maps', 'three', 'heightScale', ...MAPS, ...(joined ? [] : ['repeat', 'offset', 'turn'])])
   if (coat.under.maps?.normal) gone.add('normalScale') // it is in the picture
   const out = Object.fromEntries(Object.entries(look).filter(([key]) => !gone.has(key)))
   const short = (n) => Number(n.toFixed(3))
@@ -585,7 +827,17 @@ function areaOf({ positions, index }, { start, count }) {
 }
 
 // meanOf guesses the colour of a coat that nobody has painted yet: that of its lowest layer that covers all.
-const meanOf = ({ under, layers }) => layers.find(({ color, mask, opacity = 1 }) => color && !mask && opacity > 0.6)?.color ?? hexOf(under.color)
+const meanOf = ({ under, layers }) => {
+  const covering = (list) => {
+    for (const { color, mask, opacity = 1, hidden, layers: own } of list) {
+      if (hidden || mask || opacity <= 0.6) continue
+      const found = own ? covering(own) : color
+      if (found) return found
+    }
+    return null
+  }
+  return covering(layers) ?? hexOf(under.color)
+}
 
 const bytesOf = (one) => sheetsIn(one).reduce((sum, { data }) => sum + data.byteLength, 0)
 const sheetsIn = ({ maps, runs = [] }) => [maps, ...runs].filter(Boolean).flatMap((one) => Object.values(one)).filter((one) => one instanceof Sheet)

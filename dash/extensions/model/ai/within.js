@@ -2,6 +2,7 @@
 // work (geo/change.js), and back. A field says what it is: a point with `place` is a place, and one without is a way with
 // a length; a way is a direction; a turn is about the axes of the scene, and a size along them; a length is as long as it is
 // in the scene.
+import { fieldsFor } from '../doc/fields.js'
 import { find, kindOf, walk, whatIs } from '../doc/scene.js'
 import { WAYS, wayOf } from '../geo/select.js'
 import { STILL, aimed, anglesOf, determinant, inverse, matrixOf, moved, partsOf, plainAngles, product, round, turnOf } from '../geo/vec.js'
@@ -102,7 +103,7 @@ function taken(field, value, frame) {
     case 'list':
       return each((one) => intoBody(field.item, one, frame))
     case 'kinds': {
-      const one = (it) => intoBody({ ...field.table[it?.[field.by]]?.fields, ...field.common }, it, frame)
+      const one = (it) => (Object.hasOwn(field.table, it?.[field.by] ?? '') ? intoBody(fieldsFor(field, it[field.by]), it, frame) : it)
       return Array.isArray(value) ? value.map(one) : one(value)
     }
     default:

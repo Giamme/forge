@@ -128,7 +128,7 @@ function between(draft, one, two, { steps, bow, twist, size }) {
   const goal = here.map((_, i) => (n === m ? there[(i + shift) % m] : along(there, other, other[shift] + shares[i])))
   const rows = steps ?? (bow ? 12 : 1)
   const net = netOf(of)
-  if (rows === 1 && a.some((i) => net.at(i).some((e) => own.has(net.edges[e].a) && own.has(net.edges[e].b) && line.has(net.edges[e].a) !== line.has(net.edges[e].b)))) fail('one row of faces lies between the two ends already, and the new ones would have the same edges: say steps 2 or more')
+  if (rows === 1 && a.some((i) => net.at(i).some((e) => own.has(net.edges[e].a) && own.has(net.edges[e].b) && line.has(net.edges[e].a) !== line.has(net.edges[e].b)))) fail('a side of the body lies between the two ends already, and the new faces would have the same edges: choose ends further in, or say bow, or steps 2')
   const framed = bow > 0 || dot(leaves, comes) > 0.5
   const reach = bow * far * (2 / 3)
   const [p1, p2] = [add(ca, mul(leaves, reach)), sub(cb, mul(comes, reach))]

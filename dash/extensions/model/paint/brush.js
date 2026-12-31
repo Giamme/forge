@@ -1,26 +1,23 @@
 // brush.js: makes the pictures of a texture out of its layers: its colour, how it is bumped, how rough, metallic and
 // shaded it is, and where it glows. It works through the spots of a ground (ground.js) in bits, one layer after the
-// other, so that it takes little room; the same order always gives the same bytes. It runs beside the page (worker.js).
+// other (laying.js), so that it takes little room; the same order always gives the same bytes. It runs beside the page (worker.js).
 import { unpack } from '../geo/body.js'
 import { lit } from '../doc/looks.js'
 import { RAD } from '../geo/vec.js'
-import { coatedWith } from './fields.js'
-import { Ground, lightIn, placed } from './ground.js'
-import { letteredBy } from './letters.js'
-import { PLACED, mirrored } from './masks.js'
-import { clouds, step } from './noise.js'
-import { LAYERS, PIXEL, sample } from './patterns.js'
+import { Ground, lightIn, numbered, placed } from './ground.js'
+import { BIT, back, beneath, programOf, rowsIn, stateFor } from './laying.js'
+import { Pad, standOf, textOf } from './pad.js'
+import { PIXEL, sample } from './patterns.js'
 import { Tree } from './tree.js'
 
-const BIT = 2048 // spots at a time
 const KEPT = 3 // grounds that are kept
 const STEEP = 3 // how steep a bump may be: more is a wall that no light comes to
-
-const clamp = (n) => (n < 0 ? 0 : n > 1 ? 1 : n)
 
 export class Brush {
   constructor() {
     this.grounds = new Map() // a body, as a text -> its ground
+    this.pads = new Map() // what somebody paints on -> its Pad
+    this.stand = null // the texture that was made last, for a pad that begins with it (standOf)
   }
 
   // make takes an order and gives { mesh, was, maps }:
@@ -31,10 +28,13 @@ export class Brush {
   //   pictures  those that layers name: { path: { width, height, data } }
   // mesh is the mesh with places for the maps, where it needs others than it has, and was says which corner each of its
   // corners was. maps are null where no run has a texture of the body's own.
+  // An order may also be { pad, … }, for what somebody is just painting (pad.js), or have a peek, for one layer or one number
+  // of the body alone (peeked).
   make(order) {
     const { key, mesh, shift, body, coats, tiles = [], size, pictures = {} } = order
     if (order.square) return { maps: this.square(order) }
     if (order.sources) return onto(order)
+    if (order.pad && !coats) return this.goOn(order)
     const own = coats.map((coat, r) => Boolean(coat) && !tiles[r])
     let ground = null
     if (own.some(Boolean)) {
@@ -45,11 +45,32 @@ export class Brush {
       this.grounds.set(known, ground)
       while (this.grounds.size > KEPT) this.grounds.delete(this.grounds.keys().next().value)
     }
-    const maps = ground && painted(ground, coats.map((coat, r) => (own[r] ? coat : null)), size, pictures)
+    if (order.peek) return { ...peeked(ground, coats.map((coat, r) => (own[r] ? coat : null)), size, pictures, order.peek), ...(ground.fresh && order.peek.placed ? placed(mesh, ground.uvs.slice()) : {}) }
+    const wanted = coats.map((coat, r) => (own[r] ? coat : null))
+    if (order.pad) {
+      // What another hand was just painting is as good as what was made last.
+      const stands = [...[...this.pads.values()].map((one) => one.stand()), this.stand].filter(Boolean)
+      const text = textOf(wanted)
+      const pad = new Pad(ground, wanted, size, pictures, { ...order, stand: stands.find((one) => one.ground === ground && one.size === size && one.text === text) })
+      this.pads.set(order.pad, pad)
+      return { maps: pad.maps(), ...(ground.fresh ? placed(mesh, ground.uvs.slice()) : {}) }
+    }
+    const work = ground && new Work(ground, wanted, size, pictures)
+    work?.lays()
+    if (work && size <= 2048 && !Object.keys(pictures).length) this.stand = standOf(work, wanted)
+    const maps = work && work.closed()
     if (!ground?.fresh && !tiles.some(Boolean)) return { maps }
     const uvs = ground ? ground.uvs.slice() : Float64Array.from({ length: mesh.index.length * 2 }, (_, i) => mesh.uvs[mesh.index[i >> 1] * 2 + (i & 1)])
     mesh.runs.forEach((run, r) => tiles[r] && laidInSquares(mesh, shift, run, tiles[r], uvs))
     return { maps, ...placed(mesh, uvs) }
+  }
+
+  // goOn has a pad do one more thing: { pad, does, … }, does being one of its methods, or close.
+  goOn({ pad: id, does, ...more }) {
+    const pad = this.pads.get(id)
+    if (does === 'close') return this.pads.delete(id), {}
+    if (!pad) throw new Error('what was painted on is not at hand any more')
+    return pad[does](more)
   }
 
   // square makes a texture that goes on into itself, `tile` metres wide, on nothing but itself.
@@ -102,7 +123,7 @@ class Square {
         looks[i * 3 + 2] = 1
       }
     }
-    return { size, count, cell, px: tile / size, ranges: [[0, count]], fill, bit: (from, many, into) => (fill(from, many, into.at, into.looks), Object.assign(into, { from, count: many })), flat: true }
+    return { size, count, cell, px: tile / size, ranges: [[0, count]], fill, bit: (from, many, into) => (fill(from, many, into.at, into.looks), numbered(into.n, from, many), Object.assign(into, { count: many })), flat: true }
   }
 }
 
@@ -110,57 +131,145 @@ class Square {
 
 // painted gives the maps of a ground, whose runs have a coat each, or null: { size, colour, normal, rough, glow, plain },
 // each four bytes a spot, row by row from below, or null where it would say the same everywhere: plain says that then.
-// covers says for each run how much of it each of its layers is on, from 0 to 1.
-export function painted(ground, coats, size, pictures) {
-  const spots = ground.spots(size)
-  const { count, cell } = spots
-  const all = size * size * 4
-  const out = { colour: new Uint8ClampedArray(all), rough: new Uint8ClampedArray(all), glow: new Uint8ClampedArray(all) }
-  const high = new Float32Array(count)
-  let tilts = null
-  const span = { colour: spanOf(), rough: spanOf(), glow: spanOf(), high: [Infinity, -Infinity] }
-  const covers = coats.map((coat) => coat && coat.layers.map(() => 0))
-  const state = Object.fromEntries(['r', 'g', 'b', 'a', 'rough', 'metal', 'high', 'dark', 'er', 'eg', 'eb'].map((key) => [key, new Float32Array(BIT)]))
-  const bit = { at: new Float32Array(BIT * 3), looks: new Float32Array(BIT * 3), relief: state.high }
-  coats.forEach((coat, r) => {
-    const [begin, end] = spots.ranges[r]
-    if (!coat || begin === end) return
+// covers says for each run how much of it each of its layers is on, from 0 to 1, those in groups after their group.
+export const painted = (ground, coats, size, pictures) => new Work(ground, coats, size, pictures).all()
+
+// Work makes the texture of a ground out of its coats.
+export class Work {
+  // more goes into the room that layers are made in: pad and peek (laying.js).
+  constructor(ground, coats, size, pictures = {}, more = {}) {
+    this.ground = ground
+    this.spots = ground.spots(size)
+    const { count, px, ranges } = this.spots
+    const all = size * size * 4
+    this.out = { colour: new Uint8ClampedArray(all), rough: new Uint8ClampedArray(all), glow: new Uint8ClampedArray(all) }
+    this.high = new Float32Array(count)
+    this.span = { colour: spanOf(), rough: spanOf(), glow: spanOf(), high: [Infinity, -Infinity] }
+    this.covers = coats.map((coat) => coat && new Array(rowsIn(coat.layers)).fill(0))
+    this.state = stateFor()
+    this.bit = { n: new Uint32Array(BIT), at: new Float32Array(BIT * 3), looks: new Float32Array(BIT * 3), relief: this.state.high, state: this.state, within: null }
     const { tile = 0 } = ground
-    const room = { ground, spots, box: ground.box, px: spots.px, tile, pictures }
-    const layers = coat.layers.map((layer, n) => ready(layer, room, (part) => (covers[r][n] += part / (end - begin))))
-    const under = beneath(coat.under, room)
-    if (under.normal) tilts ??= new Float32Array(count * 3)
-    const shade = coat.occlusion && !tile ? spots.shade() : null
-    for (let from = begin; from < end; from += BIT) {
-      const many = Math.min(BIT, end - from)
-      spots.bit(from, many, bit)
-      under.lay(state, bit, tilts)
-      bit.low = 0
-      bit.high = 0
-      for (const layer of layers) layer(state, bit)
-      for (let i = 0; i < many; i++) {
-        const to = cell[from + i] * 4
-        high[from + i] = state.high[i]
-        if (state.high[i] < span.high[0]) span.high[0] = state.high[i]
-        if (state.high[i] > span.high[1]) span.high[1] = state.high[i]
-        put(out.colour, to, span.colour, state.r[i], state.g[i], state.b[i], state.a[i])
-        const light = shade ? 1 - (1 - shade[from + i]) * coat.occlusion : 1
-        put(out.rough, to, span.rough, light * state.dark[i], state.rough[i], state.metal[i], 1)
-        put(out.glow, to, span.glow, state.er[i], state.eg[i], state.eb[i], 1)
-      }
+    this.wides = new Map() // layers that see all of the body as it is beneath them (wide.js), by how many are over them
+    this.runs = coats.map((coat, r) => {
+      const [begin, end] = ranges[r]
+      if (!coat || begin === end) return null
+      const room = { ground, spots: this.spots, box: ground.box, px, tile, pictures, wides: this.wides, run: r, rows: rowsIn(coat.layers), ...more, peek: more.peek && more.peek.rows[r] !== null ? { ...more.peek, row: more.peek.rows[r] } : null }
+      const steps = programOf(coat.layers, room, (row, part) => (this.covers[r][row] += part / (end - begin)))
+      const under = beneath(coat.under, room)
+      return { begin, end, steps, under, shade: coat.occlusion && !tile ? this.spots.shade() : null, dim: coat.occlusion }
+    })
+    // Where the spots look by a picture of bumps that lies beneath.
+    this.tilts = this.runs.some((run) => run?.under.normal) ? new Float32Array(count * 3) : null
+  }
+
+  all() {
+    this.lays()
+    return this.closed()
+  }
+
+  // closed are the maps once all is laid.
+  closed() {
+    const { spots, high, tilts, span } = this
+    const bumped = span.high[1] - span.high[0] > spots.px * 1e-3 || tilts !== null
+    const normal = bumped ? tilted(this.ground, spots, high, tilts) : null
+    return { ...closed(spots, this.out, normal, span), covers: this.covers }
+  }
+
+  // lays has all layers laid everywhere. Up to each that takes from elsewhere it is done by itself, as a stage from which it
+  // goes on. live is the one, by how many are over it, that a hand is painting: what is before it stays at hand.
+  lays(live = null) {
+    const all = (run, does) => {
+      for (let from = run.begin; from < run.end; from += BIT) does.call(this, run, this.spots.bit(from, Math.min(BIT, run.end - from), this.bit))
     }
-  })
-  const bumped = span.high[1] - span.high[0] > spots.px * 1e-3 || tilts !== null
-  const normal = bumped ? tilted(ground, spots, high, tilts) : null
-  return { ...closed(spots, out, normal, span), covers }
+    this.covers.forEach((covers) => covers?.fill(0))
+    for (const run of this.runs) if (run) run.start = null
+    for (const op of this.ops) {
+      op.begin()
+      this.stage(op, all)
+      op.work()
+      if (live === null || op.key >= live) this.beginAt(op)
+    }
+    this.covers.forEach((covers) => covers?.fill(0))
+    for (const run of this.runs) if (run) all(run, this.lay)
+    if (live === null) for (const op of this.ops) op.stage = op.result = null
+  }
+
+  // ops are the layers that take from elsewhere, from below up.
+  get ops() {
+    return [...this.wides].sort(([a], [b]) => b - a).map(([key, op]) => Object.assign(op, { key }))
+  }
+
+  // stage takes down what is beneath one of them, by each(run, does), which has does be done with bits of a run.
+  stage(op, each) {
+    op.mode = 'keep'
+    this.bit.whole = true
+    this.runs.forEach((run, r) => run && op.runs.has(r) && each(run, this.advance))
+    this.bit.whole = false
+  }
+
+  // beginAt has runs begin at one of them from then on, where it is in no group.
+  beginAt(op) {
+    for (const run of this.runs) {
+      const at = run ? run.steps.findIndex((step) => step.op === op) : -1
+      if (at >= 0) run.start = { at, stage: op.stage }
+    }
+  }
+
+  // some has them laid anew on some spots, which are in the order of their numbers.
+  some(list, live = null) {
+    const each = (run, does) => {
+      let [from, end] = [0, list.length]
+      while (from < end && list[from] < run.begin) from++
+      while (end > from && list[end - 1] >= run.end) end--
+      for (; from < end; from += BIT) does.call(this, run, this.spots.pick(list, from, Math.min(BIT, end - from), this.bit))
+    }
+    // What lies over a stroke and takes from elsewhere is only right where the stroke itself is: lays has it all right.
+    for (const op of this.ops) {
+      if (live === null || op.key >= live) continue
+      this.stage(op, each)
+      op.work(list)
+    }
+    for (const run of this.runs) if (run) each(run, this.lay)
+  }
+
+  // advance has the layers of a run laid on a bit, from where that begins.
+  advance({ steps, under, start }, bit) {
+    const { state } = this
+    bit.stop = false
+    bit.within = null
+    state.cover = null
+    if (start) start.stage.load(state, bit)
+    else under.lay(state, bit, this.tilts)
+    for (let i = start?.at ?? 0; i < steps.length && !bit.stop; i++) steps[i](state, bit)
+  }
+
+  // lay makes one bit of a run.
+  lay(run, bit) {
+    const { state, out, span, high } = this
+    const { cell } = this.spots
+    const { shade, dim } = run
+    this.advance(run, bit)
+    for (let i = 0; i < bit.count; i++) {
+      const n = bit.n[i]
+      const to = cell[n] * 4
+      high[n] = state.high[i]
+      if (state.high[i] < span.high[0]) span.high[0] = state.high[i]
+      if (state.high[i] > span.high[1]) span.high[1] = state.high[i]
+      put(out.colour, to, span.colour, state.r[i], state.g[i], state.b[i], state.a[i])
+      const light = shade ? 1 - (1 - shade[n]) * dim : 1
+      put(out.rough, to, span.rough, light * state.dark[i], state.rough[i], state.metal[i], 1)
+      put(out.glow, to, span.glow, state.er[i], state.eg[i], state.eb[i], 1)
+    }
+  }
 }
 
 // closed are the maps in the end: without those that say the same everywhere, and with what lies beside the pieces filled.
-function closed(spots, out, normal, span) {
+// all has them there as well, which a hand goes on painting on; glows says whether one with a glow is among them.
+export function closed(spots, out, normal, span, { all = false, glows = false } = {}) {
   const plain = {}
   for (const key of ['colour', 'rough', 'glow']) {
     const [low, top] = span[key]
-    if (!low.every((n, k) => top[k] - n < 0.008)) continue
+    if (!low.every((n, k) => top[k] - n < 0.008) || (all && (key !== 'glow' || glows))) continue
     plain[key] = low.map((n, k) => Number(((n + top[k]) / 2).toFixed(4)))
     out[key] = null
   }
@@ -179,432 +288,6 @@ function put(to, at, [low, top], ...values) {
     to[at + k] = n * 255
     if (n < low[k]) low[k] = n
     if (n > top[k]) top[k] = n
-  }
-}
-
-// beneath is what lies under all layers: the numbers of a material, and its pictures as they lie on the body.
-function beneath({ color, roughness, metalness, glow, opacity, maps = {}, repeat = [1, 1], offset = [0, 0], turn = 0, heightScale = 0, normalScale = 1, colours = false }, { ground, tile, pictures }) {
-  const own = Object.fromEntries(Object.entries(maps).filter(([, name]) => pictures[name]).map(([key, name]) => [key, pictures[name]]))
-  const some = Object.keys(own).length > 0
-  const [cos, sin] = [Math.cos(turn * RAD), Math.sin(turn * RAD)]
-  const linear = color.map(lit)
-  const shine = glow.map(lit)
-  const { mesh } = ground
-  // Which way the picture of bumps lies on each triangle: as its places go.
-  const ways = own.normal && !tile ? waysIn(ground) : null
-  const lay = (state, bit, tilts) => {
-    for (let i = 0; i < bit.count; i++) {
-      state.r[i] = color[0]
-      state.g[i] = color[1]
-      state.b[i] = color[2]
-      state.a[i] = opacity
-      state.rough[i] = roughness
-      state.metal[i] = metalness
-      state.high[i] = 0
-      state.dark[i] = 1
-      state.er[i] = glow[0]
-      state.eg[i] = glow[1]
-      state.eb[i] = glow[2]
-      if (tilts) for (let k = 0; k < 3; k++) tilts[(bit.from + i) * 3 + k] = bit.looks[i * 3 + k]
-      if (!some && !colours) continue
-      let u
-      let v
-      if (tile) [u, v] = [bit.at[i * 3] / tile, bit.at[i * 3 + 1] / tile]
-      else {
-        const t = bit.tri[i] * 3
-        const [a, b, c] = [mesh.index[t], mesh.index[t + 1], mesh.index[t + 2]]
-        const [q, r] = [bit.u[i], bit.v[i]]
-        const p = 1 - q - r
-        if (colours) {
-          state.r[i] = back(Math.max(0, mesh.colours[a * 3] * p + mesh.colours[b * 3] * q + mesh.colours[c * 3] * r))
-          state.g[i] = back(Math.max(0, mesh.colours[a * 3 + 1] * p + mesh.colours[b * 3 + 1] * q + mesh.colours[c * 3 + 1] * r))
-          state.b[i] = back(Math.max(0, mesh.colours[a * 3 + 2] * p + mesh.colours[b * 3 + 2] * q + mesh.colours[c * 3 + 2] * r))
-        }
-        if (!some) continue
-        const x = (mesh.uvs[a * 2] * p + mesh.uvs[b * 2] * q + mesh.uvs[c * 2] * r) * repeat[0]
-        const y = (mesh.uvs[a * 2 + 1] * p + mesh.uvs[b * 2 + 1] * q + mesh.uvs[c * 2 + 1] * r) * repeat[1]
-        u = x * cos + y * sin + offset[0]
-        v = y * cos - x * sin + offset[1]
-      }
-      if (own.colour) {
-        sample(own.colour, u, v)
-        state.r[i] = back(lit(PIXEL[0]) * linear[0])
-        state.g[i] = back(lit(PIXEL[1]) * linear[1])
-        state.b[i] = back(lit(PIXEL[2]) * linear[2])
-        state.a[i] *= PIXEL[3]
-      }
-      if (own.opacity) {
-        sample(own.opacity, u, v)
-        state.a[i] *= PIXEL[1] * PIXEL[3]
-      }
-      if (own.rough) {
-        sample(own.rough, u, v)
-        state.rough[i] *= PIXEL[1]
-      }
-      if (own.metal) {
-        sample(own.metal, u, v)
-        state.metal[i] *= PIXEL[2]
-      }
-      if (own.shade) {
-        sample(own.shade, u, v)
-        state.dark[i] = PIXEL[0]
-      }
-      if (own.glow) {
-        sample(own.glow, u, v)
-        state.er[i] = back(lit(PIXEL[0]) * shine[0])
-        state.eg[i] = back(lit(PIXEL[1]) * shine[1])
-        state.eb[i] = back(lit(PIXEL[2]) * shine[2])
-      }
-      if (own.height) {
-        sample(own.height, u, v)
-        state.high[i] = (0.2126 * PIXEL[0] + 0.7152 * PIXEL[1] + 0.0722 * PIXEL[2] - 0.5) * heightScale
-      }
-      if (own.normal && tilts) {
-        sample(own.normal, u, v)
-        const [x, y, z] = [(PIXEL[0] * 2 - 1) * normalScale, (PIXEL[1] * 2 - 1) * normalScale, PIXEL[2] * 2 - 1]
-        const n = (bit.from + i) * 3
-        if (tile) tilts.set([x, y, z], n)
-        else {
-          const w = bit.tri[i] * 6
-          for (let k = 0; k < 3; k++) tilts[n + k] = ways[w + k] * x + ways[w + 3 + k] * y + bit.looks[i * 3 + k] * z
-        }
-      }
-    }
-  }
-  return { lay, normal: Boolean(own.normal) }
-}
-
-// waysIn are for each triangle of a mesh the ways to the right and up of the picture that lies on it by its own places.
-function waysIn({ at, mesh: { index, uvs } }) {
-  const out = new Float32Array(index.length * 2)
-  for (let t = 0; t < index.length; t += 3) {
-    const [a, b, c] = [index[t], index[t + 1], index[t + 2]]
-    const e = [0, 1, 2].map((k) => at[b * 3 + k] - at[a * 3 + k])
-    const f = [0, 1, 2].map((k) => at[c * 3 + k] - at[a * 3 + k])
-    const [u1, v1, u2, v2] = [uvs[b * 2] - uvs[a * 2], uvs[b * 2 + 1] - uvs[a * 2 + 1], uvs[c * 2] - uvs[a * 2], uvs[c * 2 + 1] - uvs[a * 2 + 1]]
-    const det = u1 * v2 - u2 * v1 || 1
-    const right = e.map((n, k) => (n * v2 - f[k] * v1) / det)
-    const up = e.map((n, k) => (f[k] * u1 - n * u2) / det)
-    const [r, s] = [Math.hypot(...right) || 1, Math.hypot(...up) || 1]
-    out.set([...right.map((n) => n / r), ...up.map((n) => n / s)], t * 2)
-  }
-  return out
-}
-
-// ready makes of a layer what lays it on a bit: work(state, bit).
-function ready(raw, room, told) {
-  const layer = coatedWith(raw)
-  const { kind, color, color2, roughness, roughness2, metalness, glow, alpha, opacity, blend, levels, mask } = layer
-  const high = layer.height
-  const pattern = patternOf(layer, room)
-  const covers = maskOf(mask, room)
-  const out = new Float64Array(4)
-  const mixed = BLENDS[blend]
-  // What has no second colour is only where its first one is.
-  const [allColour, allRough] = [color2 !== null || kind === 'picture', roughness2 !== null]
-  const from = color2 ?? color
-  return (state, bit) => {
-    const { count } = bit
-    const picture = kind === 'picture' && layer.as !== 'height'
-    const decal = kind === 'decal' && layer.file
-    // How high what was there stands, for masks and for what fills it up.
-    const [low, top] = [bit.low, bit.high]
-    let sum = 0
-    for (let i = 0; i < count; i++) {
-      let w = opacity
-      if (covers) w *= covers(i, bit)
-      if (w < 0.004) continue
-      out[2] = 1
-      pattern(i, bit, out)
-      const v = out[0]
-      const there = out[2]
-      sum += w * there
-      const wc = w * (allColour ? (picture ? there : 1) : there)
-      if (wc > 0.002 && (color || picture || decal)) {
-        let r
-        let g
-        let b
-        if (picture || decal) {
-          r = PIXEL[0]
-          g = PIXEL[1]
-          b = PIXEL[2]
-          if (color) {
-            r *= color[0]
-            g *= color[1]
-            b *= color[2]
-          }
-        } else {
-          r = from[0] + (color[0] - from[0]) * v
-          g = from[1] + (color[1] - from[1]) * v
-          b = from[2] + (color[2] - from[2]) * v
-        }
-        if (out[3]) {
-          const k = 1 + out[3]
-          r *= k
-          g *= k
-          b *= k
-        }
-        if (mixed) {
-          r = mixed(state.r[i], r)
-          g = mixed(state.g[i], g)
-          b = mixed(state.b[i], b)
-        }
-        state.r[i] = clamp(state.r[i] + (r - state.r[i]) * wc)
-        state.g[i] = clamp(state.g[i] + (g - state.g[i]) * wc)
-        state.b[i] = clamp(state.b[i] + (b - state.b[i]) * wc)
-      } else if (!color && out[3] && wc > 0.002 && kind === 'brushed') {
-        const k = 1 + out[3] * wc
-        state.r[i] = clamp(state.r[i] * k)
-        state.g[i] = clamp(state.g[i] * k)
-        state.b[i] = clamp(state.b[i] * k)
-      }
-      const wr = w * (allRough ? 1 : there)
-      if (roughness !== null) state.rough[i] += ((roughness2 === null ? roughness : roughness2 + (roughness - roughness2) * v) - state.rough[i]) * wr
-      if (metalness !== null) state.metal[i] += (metalness - state.metal[i]) * w * there
-      if (alpha !== null) state.a[i] += (alpha - state.a[i]) * w * there
-      if (glow) {
-        state.er[i] += (glow[0] - state.er[i]) * w * there
-        state.eg[i] += (glow[1] - state.eg[i]) * w * there
-        state.eb[i] += (glow[2] - state.eb[i]) * w * there
-      }
-      if (levels > 0) state.high[i] += (low + (top - low) * 0.9 - state.high[i]) * levels * w * there
-      if (high) state.high[i] += out[1] * high * w
-    }
-    told(sum)
-    bit.low = Math.min(low, low + Math.min(0, high))
-    bit.high = Math.max(top, top + Math.max(0, high))
-  }
-}
-
-const BLENDS = {
-  normal: null,
-  multiply: (a, b) => a * b,
-  screen: (a, b) => 1 - (1 - a) * (1 - b),
-  overlay: (a, b) => (a < 0.5 ? 2 * a * b : 1 - 2 * (1 - a) * (1 - b)),
-  soft: (a, b) => (1 - 2 * b) * a * a + 2 * b * a,
-  add: (a, b) => a + b,
-  darken: Math.min,
-  lighten: Math.max,
-}
-
-// ---- where a pattern is on a body
-
-// patternOf has a pattern asked at a spot: (i, bit, out).
-function patternOf(layer, room) {
-  const { kind, seed, turn, warp } = layer
-  if (kind === 'stroke') return (i, bit, out) => ((out[0] = out[1] = 1), (out[3] = 0))
-  if (kind === 'decal' || kind === 'text') return pressed(layer, room)
-  const one = LAYERS[kind]
-  const { box, tile, px } = room
-  const picture = kind === 'picture' ? room.pictures[layer.file] : null
-  const [cos, sin] = [Math.cos(turn * RAD), Math.sin(turn * RAD)]
-  const size = layer.scale ?? 0.1
-  if (!one.flat) {
-    const at = one.make(layer, { ...room, wraps: [0, 0] })
-    const bend = warp > 0 && !tile
-    return (i, { at: places }, out) => {
-      let x = places[i * 3]
-      let y = places[i * 3 + 1]
-      let z = places[i * 3 + 2]
-      if (bend) {
-        const [a, b, c] = [x / (size * 4), y / (size * 4), z / (size * 4)]
-        const by = warp * size * 1.5
-        const [p, q, r] = [clouds(a, b, c, 2, seed + 61) * by, clouds(a + 7, b, c, 2, seed + 62) * by, clouds(a, b + 5, c, 2, seed + 63) * by]
-        x += p
-        y += q
-        z += r
-      }
-      if (turn && !tile) {
-        const w = x * cos + z * sin
-        z = z * cos - x * sin
-        x = w
-      }
-      at(x, y, z, out)
-    }
-  }
-  const [unitU, unitV] = one.unit(layer, { picture })
-  if (tile) {
-    const wraps = [Math.max(1, Math.round(tile / unitU)), Math.max(1, Math.round(tile / unitV))]
-    const at = one.make(layer, { ...room, wraps, picture })
-    const [ku, kv] = [(wraps[0] * unitU) / tile, (wraps[1] * unitV) / tile]
-    const quarter = Math.round(turn / 90) & 3
-    return (i, { at: places }, out) => {
-      const [x, y] = [places[i * 3], places[i * 3 + 1]]
-      const [u, v] = quarter === 0 ? [x, y] : quarter === 1 ? [y, tile - x] : quarter === 2 ? [tile - x, tile - y] : [tile - y, x]
-      at(u * ku, v * kv, 0, out)
-    }
-  }
-  const { lay } = layer
-  const bent = (u, v, n) => clouds(u / (size * 5), v / (size * 5), n, 2, seed + 61) * warp * size
-  if (lay === 'around') {
-    // Once about the upright axis through its middle, a whole number of times.
-    const [cx, cz] = [(box.min[0] + box.max[0]) / 2, (box.min[2] + box.max[2]) / 2]
-    const { spots } = room
-    const radius = spots.keep('radius', () => {
-      const [places, looks] = [new Float32Array(3), new Float32Array(3)]
-      let [sum, all] = [0, 0]
-      for (let n = 0; n < spots.count; n += Math.max(1, Math.floor(spots.count / 2000))) {
-        spots.fill(n, 1, places, looks)
-        if (Math.abs(looks[1]) > 0.85) continue
-        sum += Math.hypot(places[0] - cx, places[2] - cz)
-        all++
-      }
-      return all ? sum / all : (box.max[0] - box.min[0]) / 2
-    })
-    const round = 2 * Math.PI * radius
-    const upright = Math.abs(sin) > 0.7
-    const times = Math.max(1, Math.round(round / (upright ? unitV : unitU)))
-    const k = (times * (upright ? unitV : unitU)) / round
-    const at = one.make(layer, { ...room, wraps: upright ? [0, times] : [times, 0], picture })
-    return (i, { at: places, looks }, out) => {
-      const [x, y, z] = [places[i * 3] - cx, places[i * 3 + 1] - box.min[1], places[i * 3 + 2] - cz]
-      if (Math.abs(looks[i * 3 + 1]) > 0.85) return at(x * cos - z * sin, -z * cos - x * sin, 0, out)
-      const u = (Math.atan2(x, z) + Math.PI) * radius * k
-      const v = y + (warp ? bent(u, y, 1) : 0)
-      return upright ? at(v, u, 0, out) : at(u, v, 0, out)
-    }
-  }
-  const at = one.make(layer, { ...room, wraps: [0, 0], picture })
-  const { min, max } = box
-  const show = (axis, way, x, y, z, out) => {
-    let u = axis === 0 ? (way > 0 ? max[2] - z : z - min[2]) : axis === 1 ? x - min[0] : way > 0 ? x - min[0] : max[0] - x
-    let v = axis === 1 ? (way > 0 ? max[2] - z : z - min[2]) : y - min[1]
-    if (warp) [u, v] = [u + bent(u, v, 1), v + bent(u, v, 5)]
-    if (turn) [u, v] = [u * cos + v * sin, v * cos - u * sin]
-    at(u, v, 0, out)
-  }
-  if (lay === 'front' || lay === 'top') return (i, { at: places }, out) => show(lay === 'top' ? 1 : 2, 1, places[i * 3], places[i * 3 + 1], places[i * 3 + 2], out)
-  if (lay === 'places') {
-    const { mesh, long } = room.ground
-    const [w, h] = kind === 'picture' ? [unitU, unitV] : [long, long]
-    return (i, { tri, u, v }, out) => {
-      const t = tri[i] * 3
-      const [a, b, c] = [mesh.index[t] * 2, mesh.index[t + 1] * 2, mesh.index[t + 2] * 2]
-      const p = 1 - u[i] - v[i]
-      const x = (mesh.uvs[a] * p + mesh.uvs[b] * u[i] + mesh.uvs[c] * v[i]) * w
-      const y = (mesh.uvs[a + 1] * p + mesh.uvs[b + 1] * u[i] + mesh.uvs[c + 1] * v[i]) * h
-      at(x * cos + y * sin, y * cos - x * sin, 0, out)
-    }
-  }
-  // From all six sides, and where a place looks between two of them a little of both.
-  const [other, tint] = [new Float64Array(4), new Float64Array(4)]
-  const soft = Math.max(0.05, Math.min(0.2, (px * 3) / size))
-  return (i, { at: places, looks }, out) => {
-    const x = places[i * 3]
-    const y = places[i * 3 + 1]
-    const z = places[i * 3 + 2]
-    const nx = looks[i * 3]
-    const ny = looks[i * 3 + 1]
-    const nz = looks[i * 3 + 2]
-    const ax = Math.abs(nx)
-    const ay = Math.abs(ny)
-    const az = Math.abs(nz)
-    const first = ax > ay && ax > az ? 0 : ay >= az ? 1 : 2
-    const next = first === 0 ? (ay >= az ? 1 : 2) : first === 1 ? (ax > az ? 0 : 2) : ax > ay ? 0 : 1
-    const [a, b] = [first === 0 ? ax : first === 1 ? ay : az, next === 0 ? ax : next === 1 ? ay : az]
-    show(first, first === 0 ? nx : first === 1 ? ny : nz, x, y, z, out)
-    const part = 0.5 - (a - b) / (2 * soft)
-    if (part <= 0) return
-    tint.set(PIXEL)
-    show(next, next === 0 ? nx : next === 1 ? ny : nz, x, y, z, other)
-    for (let k = 0; k < 4; k++) {
-      out[k] += (other[k] - out[k]) * part
-      PIXEL[k] = tint[k] + (PIXEL[k] - tint[k]) * part
-    }
-  }
-}
-
-// pressed is a picture or a text that is pressed on a body at a place, as seen from where the body looks there.
-function pressed(layer, room) {
-  const { at, facing, size, turn, depth, mirror, bump } = layer
-  const { ground, pictures, px } = room
-  const picture = layer.kind === 'text' ? letteredBy(layer) : pictures[layer.file]
-  if (!picture) return (i, bit, out) => ((out[0] = out[1] = out[2] = out[3] = 0), (PIXEL[3] = 0))
-  const [cos, sin] = [Math.cos(turn * RAD), Math.sin(turn * RAD)]
-  const wide = layer.kind === 'text' ? (size * picture.width) / picture.em : size
-  const high = (wide * picture.height) / picture.width
-  const places = mirrored([[at]], mirror).map(([place], n) => {
-    const p = ground.onto(place)
-    const look = facing && !n ? wayOf(facing) : ground.lookAt(p)
-    const flat = Math.hypot(look[0], look[2])
-    const right = flat > 0.05 ? [look[2] / flat, 0, -look[0] / flat] : [1, 0, 0]
-    const up = [look[1] * right[2] - look[2] * right[1], look[2] * right[0] - look[0] * right[2], look[0] * right[1] - look[1] * right[0]]
-    return { p, look, right: right.map((k, i) => k * cos + up[i] * sin), up: up.map((k, i) => k * cos - right[i] * sin) }
-  })
-  const deep = depth ?? Math.max(wide, high) / 2
-  const fine = (px / wide) * picture.width // pixels of the picture that a spot covers
-  const reads = fine > 1.5 ? Math.min(4, Math.ceil(fine)) : 1
-  return (i, { at: spots, looks }, out) => {
-    out[0] = 1
-    out[1] = out[2] = out[3] = 0
-    for (const { p, look, right, up } of places) {
-      const [x, y, z] = [spots[i * 3] - p[0], spots[i * 3 + 1] - p[1], spots[i * 3 + 2] - p[2]]
-      const u = (x * right[0] + y * right[1] + z * right[2]) / wide + 0.5
-      const v = (x * up[0] + y * up[1] + z * up[2]) / high + 0.5
-      if (u <= 0 || u >= 1 || v <= 0 || v >= 1) continue
-      const off = Math.abs(x * look[0] + y * look[1] + z * look[2])
-      if (off >= deep) continue
-      const sees = step(0.02, 0.3, looks[i * 3] * look[0] + looks[i * 3 + 1] * look[1] + looks[i * 3 + 2] * look[2]) * (1 - step(deep * 0.85, deep, off))
-      if (sees <= 0) continue
-      // A picture that is finer than the spots is read several times for each, its colours by how solid they are.
-      let [r, g, b, a] = [0, 0, 0, 0]
-      for (let m = 0; m < reads; m++) {
-        for (let n = 0; n < reads; n++) {
-          sample(picture, u + (((m + 0.5) / reads - 0.5) * px) / wide, v + (((n + 0.5) / reads - 0.5) * px) / high, false)
-          r += PIXEL[0] * PIXEL[3]
-          g += PIXEL[1] * PIXEL[3]
-          b += PIXEL[2] * PIXEL[3]
-          a += PIXEL[3]
-        }
-      }
-      if (a > 0) {
-        PIXEL[0] = r / a
-        PIXEL[1] = g / a
-        PIXEL[2] = b / a
-      }
-      out[2] = (a / (reads * reads)) * sees
-      out[1] = bump === false ? 0 : out[2]
-      return
-    }
-  }
-}
-
-const SIDES = { right: [1, 0, 0], left: [-1, 0, 0], up: [0, 1, 0], down: [0, -1, 0], front: [0, 0, 1], back: [0, 0, -1], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1], '-x': [-1, 0, 0], '-y': [0, -1, 0], '-z': [0, 0, -1] }
-const wayOf = (way) => (typeof way === 'string' ? SIDES[way] : way.map((n) => n / Math.hypot(...way)))
-
-// maskOf puts the masks of a layer together: (i, bit) => how much of the layer is there, or null for all of it.
-function maskOf(masks, room) {
-  if (!masks?.length) return null
-  const { ground, spots, tile } = room
-  const parts = masks.map((mask) => {
-    const one = PLACED[mask.by]
-    if (tile && one.needs) throw new Error(`a mask by ${mask.by} is about the form of a body, and a texture with tile lies on none: leave out tile, or the mask`)
-    const more = { ...room, ground }
-    if (one.needs === 'bends' || one.needs === 'both') more.bend = spots.bend(one.needs === 'both' ? undefined : (mask.width ?? undefined))
-    if (one.needs === 'both') more.shade = spots.shade(mask.width ?? undefined)
-    const at = one.make(mask, more)
-    const { from, to, ragged, invert, how } = mask
-    const grain = mask.by === 'edges' ? (mask.width ?? ground.long / 50) * 0.9 : ground.long / 18
-    const near = mask.by === 'edges' || mask.by === 'hollows'
-    return { how, at: (i, bit) => {
-      let v = at(i, bit)
-      if (ragged > 0 && (!near || v > 0.02)) {
-        const { at: places } = bit
-        v += clouds(places[i * 3] / grain, places[i * 3 + 1] / grain, places[i * 3 + 2] / grain, 4, 71) * ragged * 0.55 * (near ? Math.min(1, v * 4) : 1)
-      }
-      v = from === 0 && to === 1 ? clamp(v) : step(from, to, v)
-      return invert ? 1 - v : v
-    } }
-  })
-  if (parts.length === 1) return parts[0].at
-  return (i, bit) => {
-    let v = parts[0].at(i, bit)
-    for (let n = 1; n < parts.length; n++) {
-      const { how, at } = parts[n]
-      if (how === 'plus') v = v >= 1 ? 1 : Math.max(v, at(i, bit))
-      else if (v > 0) v *= how === 'less' ? 1 - at(i, bit) : at(i, bit)
-    }
-    return v
   }
 }
 
@@ -723,8 +406,6 @@ function onto({ mesh, shift, size, sources, reach, occlusion }) {
   return { maps: closed(spots, out, tilted(ground, spots, new Float32Array(count), tilts), span), missed: missed / count }
 }
 
-const back = (n) => (n <= 0.0031308 ? n * 12.92 : 1.055 * n ** (1 / 2.4) - 0.055)
-
 // taken reads a picture as it lies on a body: up says that its rows begin at the foot.
 function taken({ laid, ...picture }, u, v) {
   const { repeat = [1, 1], offset = [0, 0], turn = 0 } = laid ?? {}
@@ -738,88 +419,154 @@ function taken({ laid, ...picture }, u, v) {
 
 // tilted is where each spot looks, against where its body does, as a picture of bumps has it: red to the right of the
 // square, green up. tilts is where they look by a picture of bumps that lay beneath.
-function tilted(ground, spots, high, tilts) {
-  const { size, count, cell, of } = spots
+export function tilted(ground, spots, high, tilts) {
+  const { size, count } = spots
   const out = new Uint8ClampedArray(size * size * 4)
   const [places, looks] = [new Float32Array(BIT * 3), new Float32Array(BIT * 3)]
-  const flat = spots.flat
-  const { grows, right, tri, isle } = spots
+  const tilt = tiltOf(ground, spots, high, tilts, out)
   for (let from = 0; from < count; from += BIT) {
     const many = Math.min(BIT, count - from)
-    if (!flat) spots.fill(from, many, places, looks)
-    for (let i = 0; i < many; i++) {
-      const n = from + i
-      const c = cell[n]
-      const x = c % size
-      const y = (c - x) / size
-      const own = high[n]
-      let hu
-      let hv
-      let nx
-      let ny
-      let nz = 1
-      if (flat) {
-        const row = y * size
-        const k = size / (2 * ground.tile)
-        hu = (high[row + ((x + 1) % size)] - high[row + ((x + size - 1) % size)]) * k
-        hv = (high[((y + 1) % size) * size + x] - high[((y + size - 1) % size) * size + x]) * k
-        if (tilts) {
-          const z = Math.max(0.05, tilts[n * 3 + 2])
-          hu -= tilts[n * 3] / z
-          hv -= tilts[n * 3 + 1] / z
-        }
-        nx = -hu
-        ny = -hv
-      } else {
-        const t = tri[n]
-        const home = isle[t]
-        const at = (dx, dy) => {
-          if (x + dx < 0 || x + dx >= size || y + dy < 0 || y + dy >= size) return -1
-          const o = of[c + dy * size + dx]
-          return o >= 0 && isle[tri[o]] === home ? o : -1
-        }
-        const slope = (dx, dy) => {
-          const [a, b] = [at(-dx, -dy), at(dx, dy)]
-          return a >= 0 && b >= 0 ? ((high[b] - high[a]) * size) / 2 : b >= 0 ? (high[b] - own) * size : a >= 0 ? (own - high[a]) * size : 0
-        }
-        hu = slope(1, 0)
-        hv = slope(0, 1)
-        const g = t * 6
-        const [lx, ly, lz] = [looks[i * 3], looks[i * 3 + 1], looks[i * 3 + 2]]
-        let gx = grows[g] * hu + grows[g + 3] * hv
-        let gy = grows[g + 1] * hu + grows[g + 4] * hv
-        let gz = grows[g + 2] * hu + grows[g + 5] * hv
-        const steep = Math.sqrt(gx * gx + gy * gy + gz * gz)
-        if (steep > STEEP) {
-          gx *= STEEP / steep
-          gy *= STEEP / steep
-          gz *= STEEP / steep
-        }
-        const wx = (tilts ? tilts[n * 3] : lx) - gx
-        const wy = (tilts ? tilts[n * 3 + 1] : ly) - gy
-        const wz = (tilts ? tilts[n * 3 + 2] : lz) - gz
-        // As the square lies there: to its right, up it, and out of it.
-        const r = t * 4
-        const along = right[r] * lx + right[r + 1] * ly + right[r + 2] * lz
-        let [tx, ty, tz] = [right[r] - lx * along, right[r + 1] - ly * along, right[r + 2] - lz * along]
-        const long = Math.sqrt(tx * tx + ty * ty + tz * tz) || 1
-        tx /= long
-        ty /= long
-        tz /= long
-        const s = right[r + 3] || 1
-        const [bx, by, bz] = [(ly * tz - lz * ty) * s, (lz * tx - lx * tz) * s, (lx * ty - ly * tx) * s]
-        nx = wx * tx + wy * ty + wz * tz
-        ny = wx * bx + wy * by + wz * bz
-        nz = Math.max(0.02, wx * lx + wy * ly + wz * lz)
-      }
-      const long = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1
-      out[c * 4] = (nx / long) * 127.5 + 127.5
-      out[c * 4 + 1] = (ny / long) * 127.5 + 127.5
-      out[c * 4 + 2] = (nz / long) * 127.5 + 127.5
-      out[c * 4 + 3] = 255
-    }
+    if (!spots.flat) spots.fill(from, many, places, looks)
+    for (let i = 0; i < many; i++) tilt(from + i, looks[i * 3], looks[i * 3 + 1], looks[i * 3 + 2])
   }
   return out
+}
+
+// tiltOf gives what does that for one spot, whose body looks to lx, ly, lz.
+export function tiltOf(ground, spots, high, tilts, out) {
+  const { size, cell, of, flat, grows, right, tri, isle } = spots
+  return (n, lx, ly, lz) => {
+    const c = cell[n]
+    const x = c % size
+    const y = (c - x) / size
+    const own = high[n]
+    let nx
+    let ny
+    let nz = 1
+    if (flat) {
+      const row = y * size
+      const k = size / (2 * ground.tile)
+      let hu = (high[row + ((x + 1) % size)] - high[row + ((x + size - 1) % size)]) * k
+      let hv = (high[((y + 1) % size) * size + x] - high[((y + size - 1) % size) * size + x]) * k
+      if (tilts) {
+        const z = Math.max(0.05, tilts[n * 3 + 2])
+        hu -= tilts[n * 3] / z
+        hv -= tilts[n * 3 + 1] / z
+      }
+      nx = -hu
+      ny = -hv
+    } else {
+      const t = tri[n]
+      const home = isle[t]
+      const at = (dx, dy) => {
+        if (x + dx < 0 || x + dx >= size || y + dy < 0 || y + dy >= size) return -1
+        const o = of[c + dy * size + dx]
+        return o >= 0 && isle[tri[o]] === home ? o : -1
+      }
+      const slope = (dx, dy) => {
+        const [a, b] = [at(-dx, -dy), at(dx, dy)]
+        return a >= 0 && b >= 0 ? ((high[b] - high[a]) * size) / 2 : b >= 0 ? (high[b] - own) * size : a >= 0 ? (own - high[a]) * size : 0
+      }
+      const hu = slope(1, 0)
+      const hv = slope(0, 1)
+      const g = t * 6
+      let gx = grows[g] * hu + grows[g + 3] * hv
+      let gy = grows[g + 1] * hu + grows[g + 4] * hv
+      let gz = grows[g + 2] * hu + grows[g + 5] * hv
+      const steep = Math.sqrt(gx * gx + gy * gy + gz * gz)
+      if (steep > STEEP) {
+        gx *= STEEP / steep
+        gy *= STEEP / steep
+        gz *= STEEP / steep
+      }
+      const wx = (tilts ? tilts[n * 3] : lx) - gx
+      const wy = (tilts ? tilts[n * 3 + 1] : ly) - gy
+      const wz = (tilts ? tilts[n * 3 + 2] : lz) - gz
+      // As the square lies there: to its right, up it, and out of it.
+      const r = t * 4
+      const along = right[r] * lx + right[r + 1] * ly + right[r + 2] * lz
+      let [tx, ty, tz] = [right[r] - lx * along, right[r + 1] - ly * along, right[r + 2] - lz * along]
+      const long = Math.sqrt(tx * tx + ty * ty + tz * tz) || 1
+      tx /= long
+      ty /= long
+      tz /= long
+      const s = right[r + 3] || 1
+      const [bx, by, bz] = [(ly * tz - lz * ty) * s, (lz * tx - lx * tz) * s, (lx * ty - ly * tx) * s]
+      nx = wx * tx + wy * ty + wz * tz
+      ny = wx * bx + wy * by + wz * bz
+      nz = Math.max(0.02, wx * lx + wy * ly + wz * lz)
+    }
+    const long = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1
+    out[c * 4] = (nx / long) * 127.5 + 127.5
+    out[c * 4 + 1] = (ny / long) * 127.5 + 127.5
+    out[c * 4 + 2] = (nz / long) * 127.5 + 127.5
+    out[c * 4 + 3] = 255
+  }
+}
+
+// peeked is one thing of a ground alone, as a picture: { size, data, low, high }. what is a number of the body or of its
+// texture, height, edges, hollows or light, from dark to light; or layer, for one layer by its row in each run, or null where
+// a run has it not: by itself and clear where it is not, or with mask only where its masks let it be, in light on dark.
+function peeked(ground, coats, size, pictures, { what, rows = [], mask = false }) {
+  const spots = ground.spots(size)
+  const { count, cell } = spots
+  const data = new Uint8ClampedArray(size * size * 4)
+  const grey = (values, low, high) => {
+    const long = high - low || 1
+    for (let n = 0; n < count; n++) {
+      const to = cell[n] * 4
+      data[to] = data[to + 1] = data[to + 2] = ((values[n] - low) / long) * 255
+      data[to + 3] = 255
+    }
+    return { size, data: done(data, spots), low, high }
+  }
+  if (what === 'edges') return grey(spots.bend(), 0, 1)
+  if (what === 'light') return grey(spots.shade(), 0, 1)
+  if (what === 'hollows') {
+    const [bend, shade] = [spots.bend(), spots.shade()]
+    return grey(bend.map((n, i) => Math.min(1, Math.max(0, -n) * 0.6 + (1 - shade[i]) * 1.15)), 0, 1)
+  }
+  if (what === 'height') {
+    const work = new Work(ground, coats, size, pictures)
+    work.lays()
+    const [low, high] = work.span.high
+    return high - low > 1e-9 ? grey(work.high, low, high) : grey(new Float32Array(count).fill(0.5), 0, 1)
+  }
+  const part = new Float32Array(count)
+  const peek = { rows, part, as: mask ? 'mask' : 'layer' }
+  if (mask) {
+    new Work(ground, coats, size, pictures, { peek }).lays()
+    return grey(part, 0, 1)
+  }
+  // A layer by itself lies on nothing: its colour is what it leaves on grey.
+  const work = new Work(ground, coats.map((coat, r) => (coat && rows[r] !== null ? { ...coat, layers: onlyRow(coat.layers, rows[r]).layers, under: { color: [0.5, 0.5, 0.5], roughness: 0.6, metalness: 0, glow: [0, 0, 0], opacity: 1 } } : null)), size, pictures, { peek })
+  work.lays()
+  const { colour } = work.out
+  for (let n = 0; n < count; n++) {
+    const to = cell[n] * 4
+    for (let k = 0; k < 3; k++) data[to + k] = colour[to + k]
+    data[to + 3] = part[n] * 255
+  }
+  return { size, data: done(data, spots) }
+}
+
+// onlyRow hides all layers but one, with what is in it and what it is in: { layers, next }.
+function onlyRow(layers, row, first = 0) {
+  let next = first
+  const out = layers.map((layer) => {
+    const own = next
+    const end = own + rowsIn([layer])
+    next = end
+    if (own === row) return { ...layer, hidden: false }
+    if (row > own && row < end) return { ...layer, hidden: false, layers: onlyRow(layer.layers, row, own + 1).layers }
+    return { ...layer, hidden: true }
+  })
+  return { layers: out, next }
+}
+
+function done(data, spots) {
+  spread(data, spots)
+  return new Uint8Array(data.buffer)
 }
 
 // spread has what no piece covers take the colours of what is nearest to it, so that no seam shows where the picture is
@@ -871,7 +618,7 @@ function spread(map, { size, of }) {
 }
 
 // memoryOf are the arrays of what was made, to hand them to another thread without a copy.
-export function memoryOf({ mesh, was, maps }) {
-  const all = [was, ...(mesh ? ['positions', 'normals', 'uvs', 'index', 'from', 'faces', 'colours'].map((key) => mesh[key]) : []), ...(maps ? ['colour', 'normal', 'rough', 'glow'].map((key) => maps[key]) : [])]
+export function memoryOf({ mesh, was, maps, data, patches = [] }) {
+  const all = [was, data, ...patches.flatMap((one) => Object.values(one.maps)), ...(mesh ? ['positions', 'normals', 'uvs', 'index', 'from', 'faces', 'colours'].map((key) => mesh[key]) : []), ...(maps ? ['colour', 'normal', 'rough', 'glow'].map((key) => maps[key]) : [])]
   return [...new Set(all.filter(Boolean).map((one) => one.buffer))]
 }

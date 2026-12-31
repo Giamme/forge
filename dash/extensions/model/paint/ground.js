@@ -5,6 +5,7 @@ import { Shell, layFlat, twinsOf } from '../geo/charts.js'
 import { facesOf, pointsOf } from '../geo/select.js'
 import { boxOf } from '../geo/vec.js'
 import { chance, step } from './noise.js'
+import { Tiles } from './strokes.js'
 import { Tree } from './tree.js'
 
 const MARGIN = 0.006 // between the pieces of a body that is laid flat for its texture
@@ -291,6 +292,11 @@ export function placed(mesh, uvs) {
   return { was: Uint32Array.from(was), mesh: { ...mesh, positions: those(mesh.positions, 3), normals: those(mesh.normals, 3), uvs: Float32Array.from(own), index: next, ...(mesh.from ? { from: those(mesh.from, 1) } : {}), ...(mesh.faces ? { faces: mesh.faces.slice() } : {}), ...(mesh.colours ? { colours: those(mesh.colours, 3) } : {}) } }
 }
 
+// numbered fills a list with so many numbers, from one on.
+export function numbered(list, from, count) {
+  for (let i = 0; i < count; i++) list[i] = from + i
+}
+
 // ---- the spots of a square -----------------------------------------------------------------------------------
 
 // Spots are those places of a square of `size` across that a ground covers, and one more all around each of its pieces.
@@ -450,10 +456,55 @@ export class Spots {
     }
   }
 
+  // place says of one spot where it is and where the body looks there, as fill does of many: into two lists, from o on.
+  place(n, places, looks, o = 0) {
+    const { mesh, at } = this.ground
+    const { index, normals } = mesh
+    const t = this.tri[n] * 3
+    const a = index[t] * 3
+    const b = index[t + 1] * 3
+    const c = index[t + 2] * 3
+    const q = this.u[n]
+    const r = this.v[n]
+    const p = 1 - q - r
+    places[o] = at[a] * p + at[b] * q + at[c] * r
+    places[o + 1] = at[a + 1] * p + at[b + 1] * q + at[c + 1] * r
+    places[o + 2] = at[a + 2] * p + at[b + 2] * q + at[c + 2] * r
+    const x = normals[a] * p + normals[b] * q + normals[c] * r
+    const y = normals[a + 1] * p + normals[b + 1] * q + normals[c + 1] * r
+    const z = normals[a + 2] * p + normals[b + 2] * q + normals[c + 2] * r
+    const long = 1 / (Math.sqrt(x * x + y * y + z * z) || 1)
+    looks[o] = x * long
+    looks[o + 1] = y * long
+    looks[o + 2] = z * long
+  }
+
+  // tiles are the spots in blocks, to find those near a place.
+  get tiles() {
+    this.tiles_ ??= new Tiles(this)
+    return this.tiles_
+  }
+
   // bit is all that a pattern and a mask are told of some spots.
   bit(from, count, into) {
     this.fill(from, count, into.at, into.looks)
-    return Object.assign(into, { from, count, tri: this.tri.subarray(from, from + count), u: this.u.subarray(from, from + count), v: this.v.subarray(from, from + count) })
+    numbered(into.n, from, count)
+    return Object.assign(into, { count, tri: this.tri.subarray(from, from + count), u: this.u.subarray(from, from + count), v: this.v.subarray(from, from + count) })
+  }
+
+  // pick is as bit, of spots that are anywhere: some of a list, from one on.
+  pick(list, from, count, into) {
+    into.own ??= { tri: new Int32Array(into.n.length), u: new Float32Array(into.n.length), v: new Float32Array(into.n.length) }
+    const { tri, u, v } = into.own
+    for (let i = 0; i < count; i++) {
+      const n = list[from + i]
+      into.n[i] = n
+      this.place(n, into.at, into.looks, i * 3)
+      tri[i] = this.tri[n]
+      u[i] = this.u[n]
+      v[i] = this.v[n]
+    }
+    return Object.assign(into, { count, tri, u, v })
   }
 
   // reckoned gives what ask(place, look) answers for every spot. Where that takes long only some are asked, `apart` spots

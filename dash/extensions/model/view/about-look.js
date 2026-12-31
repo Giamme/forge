@@ -110,7 +110,7 @@ export class AboutLook {
     this.of = of
     return html`${FIRST.map(line)}
       ${this.studio.readOnly && !look.layers?.length ? nothing : html`<details class="more" ?open=${open('Texture', ['layers', ...LAID])}><summary @click=${turn('Texture', ['layers', ...LAID])}>Texture</summary>
-        ${this.layers.page({ of: `look ${called}`, list: look.layers ?? [], set: (layers, _, now) => set({ layers: layers.length ? layers : null }, now) })}
+        ${this.studio.ways?.way === 'paint' ? nothing : this.layers.page({ of: `look ${called}`, list: look.layers ?? [], set: (layers, _, now) => set({ layers: layers.length ? layers : null }, now) })}
         ${look.layers?.length ? LAID.map(line) : nothing}</details>`}
       ${Object.entries(MORE).map(([title, keys]) => html`<details class="more" ?open=${open(title, keys)}><summary @click=${turn(title, keys)}>${title}</summary>${keys.map(line)}</details>`)}
       ${this.picture(has.map, set, called)}`
@@ -168,11 +168,12 @@ export class AboutLook {
 // give puts a material on objects: one of the scene, or a ready one.
 export const give = (studio, name, names) => studio.edit(`${name} on ${studio.called(names)}`, (scene) => paint(scene, names, name))
 
-// adopt puts a ready material, or a new one, among those of the scene, and picks it.
-export function adopt(studio, name = null) {
+// adopt puts a ready material by its name, one written out, or a new one among those of the scene, and picks it.
+export function adopt(studio, value = null) {
   const { scene } = studio.doc
-  const to = name && !scene.materials[name] ? made(scene, name) : { scene: made(scene, { color: '#7f97c9', name: freshName(new Set(Object.keys(scene.materials)), 'Material') }).scene }
-  const label = name && !scene.materials[name] ? to.name : Object.keys(to.scene.materials).at(-1)
+  if (scene.materials[value]) return (studio.look = value), studio.draw()
+  const to = made(scene, value ?? { color: '#7f97c9', name: freshName(new Set(Object.keys(scene.materials)), 'Material') })
+  const label = to.name
   studio.look = label
   studio.commit(to.scene, `New material: ${label}`)
 }

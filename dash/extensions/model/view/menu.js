@@ -6,6 +6,7 @@ import { VIEWS } from './eye.js'
 import { command, lined, moveBy, spread } from './commands.js'
 import * as files from './files.js'
 import { openFilming } from './filming.js'
+import { openHanding } from './handing.js'
 import { openAlone } from './tab.js'
 import { viewFile } from './viewed.js'
 import { WAY_COMMANDS } from './way-commands.js'
@@ -14,7 +15,7 @@ import { WAYS } from './ways.js'
 // The app draws its menus with its own icons: the page's own ones have one there that means about the same.
 const THEIRS = { 'to-ground': 'chevrons-down', pivot: 'crosshair', 'axis-3d': 'move', 'move-3d': 'move', 'scale-3d': 'scaling', 'skip-back': 'chevrons-left', record: 'circle-dot', repeat: 'refresh-cw', swing: 'move-horizontal', once: 'chevron-right', turntable: 'rotate-cw' }
 // What only this page draws, the app's menus have not.
-export const signFor = (name) => (/^(way|brush|op)-|^mirrored$/.test(name) ? undefined : icon(name))
+export const signFor = (name) => (/^(way|brush|op|tool|map)-|^mirrored$/.test(name) ? undefined : icon(name))
 const icon = (name) => (name?.startsWith('shape-') ? 'box' : (THEIRS[name] ?? name))
 
 const run = (studio, work) => () => studio.attempt(() => work())
@@ -42,6 +43,14 @@ export const linesMenu = (studio) => [
 ]
 
 export const modesMenu = (studio, modes) => Object.entries(modes).map(([id, { label }]) => ({ title: label, checked: studio.mode === id, run: () => ((studio.mode = id), studio.stage.update(), studio.draw()) }))
+
+// mapsMenu is which map of a texture shows alone, on the body and laid flat.
+export const mapsMenu = (studio, singles) => {
+  const line = (map, title) => ({ title, checked: (studio.map ?? null) === map, run: () => studio.showMap(map) })
+  const all = Object.entries(singles).map(([map, { label }]) => line(map, label))
+  // The last two are of the body, and in no picture of a texture.
+  return [line(null, 'All maps'), null, ...all.slice(0, -2), null, ...all.slice(-2)]
+}
 
 export const waysMenu = (studio) => Object.entries(WAYS).map(([way, { title, icon: sign, keys }]) => ({ title, icon: signFor(sign), keys, checked: studio.ways.way === way, disabled: way !== 'objects' && !!studio.ways.why(), run: run(studio, () => studio.ways.go(way)) }))
 
@@ -126,6 +135,7 @@ function bodied({ scene }) {
 export const exportMenu = (studio) => [
   { title: 'Into the project, as .glb', icon: 'package', keys: 'Ctrl E', disabled: studio.readOnly, run: run(studio, () => files.exportInto(studio)) },
   { title: 'Into another folder of it…', icon: 'folder-input', disabled: studio.readOnly, run: run(studio, () => files.exportTo(studio)) },
+  { title: 'Textures for Unity, Unreal, Godot or the web…', icon: 'layers', disabled: studio.readOnly || !bodied(studio), run: () => openHanding(studio) },
   { title: 'Download .glb', icon: 'download', run: run(studio, () => files.save(studio, 'glb')) },
   { title: 'Download .stl, to print', icon: 'download', run: run(studio, () => files.save(studio, 'stl')) },
   null,

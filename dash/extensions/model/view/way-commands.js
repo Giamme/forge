@@ -1,16 +1,17 @@
 // way-commands.js: what a person can do in the ways of working that are not for whole objects (ways.js): each command once,
 // with its words, its key and when it is there, as commands.js has those of the model. `ways` says in which.
+import { PAINTS } from '../paint/fields.js'
 import { change } from '../doc/edit.js'
 import { find, kindOf, walk } from '../doc/scene.js'
 import { netOf } from '../geo/net.js'
 import { choiceFor, groupsOf, turnedInto } from './choosing.js'
-import { strokesIn } from './painting.js'
 import { LABELS, MASK } from './sculpting.js'
 import { WAYS } from './ways.js'
 
 const WIDER = 1.18 // how much wider one press has a brush be
 const inWay = (...ways) => (s) => ways.includes(s.ways.way)
 const own = (s) => s.ways.set[s.ways.way]
+const worksIn = (kind) => (s) => s.ways.way === 'paint' && kind in PAINTS
 const go = (way) => (s) => s.ways.go(s.ways.way === way ? 'objects' : way)
 
 // ---- for a brush
@@ -50,24 +51,6 @@ function soften(s) {
   const { held, hand } = s.ways
   const soft = Number(hand.radius({ place: s.ways.middle(), copy: held.copies()[0] }).toPrecision(2))
   mark(s, 'Soften the mask', { select: { mark: MASK, soft }, how: 'only' })
-}
-
-// ---- paint
-
-// lessPaint is the paint of an object without what was painted last: a stroke of the uppermost layer, or all of that.
-export function lessPaint({ layers, ...paint }) {
-  const strokes = strokesIn(layers.at(-1))
-  const rest = layers.slice(0, -1)
-  if (strokes?.length > 1) {
-    const { mask: _, ...look } = layers.at(-1)
-    const left = strokes.slice(0, -1).map((one, n) => ({ by: 'stroke', ...one, ...(n ? { how: 'plus' } : {}) }))
-    return { ...paint, layers: [...rest, { ...look, mask: left }] }
-  }
-  return rest.length ? { ...paint, layers: rest } : null
-}
-function unpaint(s) {
-  const { held } = s.ways
-  s.edit(`Less paint on ${held.name}`, (scene) => change(scene, held.name, { paint: lessPaint(held.object.paint) }))
 }
 
 // ---- for a mesh
@@ -178,6 +161,9 @@ const pickNext = (by) => (s) => {
 const brushes = Object.keys(LABELS)
 const nextBrush = (by) => (s) => s.ways.change({ brush: brushes[(brushes.indexOf(own(s).brush) + by + brushes.length) % brushes.length] })
 
+// layered says whether a layer is picked in the tree.
+const layered = (s) => inWay('paint')(s) && Boolean(s.texturing?.layer)
+
 export const WAY_COMMANDS = [
   { id: 'way-objects', title: 'Back to objects', icon: 'box', keys: 'Escape', when: (s) => s.ways.on, run: go('objects') },
   { id: 'wider', ways: ['sculpt', 'paint'], title: 'Wider brush', icon: 'maximize-2', keys: ']', when: inWay('sculpt', 'paint'), run: widen(WIDER) },
@@ -221,10 +207,22 @@ export const WAY_COMMANDS = [
   { id: 'name', ways: ['mesh'], title: 'Name what is picked', icon: 'tag', keys: 'F2', when: cutting, run: naming },
   { id: 'mask-picked', ways: ['mesh'], title: 'Mask what is picked', icon: 'brush-mask', when: cutting, run: does('Mask', 'mark', () => ({}), 'same') },
   { id: 'paint-brush', ways: ['paint'], title: 'Paint with a brush', icon: 'paintbrush', keys: 'B', check: (s) => own(s).tool === 'brush', when: inWay('paint'), run: (s) => s.ways.change({ tool: 'brush' }) },
+  { id: 'paint-erase', ways: ['paint'], title: 'Rub out', icon: 'eraser', keys: 'E', check: (s) => own(s).tool === 'erase', when: inWay('paint'), run: (s) => s.ways.change({ tool: own(s).tool === 'erase' ? 'brush' : 'erase' }) },
+  { id: 'paint-take', ways: ['paint'], title: 'Take up what is under the pointer', icon: 'pipette', keys: 'I', when: inWay('paint'), run: (s) => s.ways.hand.take() },
+  { id: 'paint-smudge', ways: ['paint'], title: 'Smudge', icon: 'tool-smudge', keys: 'Shift S', check: (s) => own(s).tool === 'smudge', when: worksIn('smudge'), run: (s) => s.ways.change({ tool: 'smudge' }) },
+  { id: 'paint-blur', ways: ['paint'], title: 'Blur', icon: 'tool-blur', keys: 'Shift B', check: (s) => own(s).tool === 'blur', when: worksIn('blur'), run: (s) => s.ways.change({ tool: 'blur' }) },
+  { id: 'paint-sharpen', ways: ['paint'], title: 'Sharpen', icon: 'tool-sharpen', keys: 'Shift H', check: (s) => own(s).tool === 'sharpen', when: worksIn('sharpen'), run: (s) => s.ways.change({ tool: 'sharpen' }) },
+  { id: 'paint-clone', ways: ['paint'], title: 'Clone from another place', icon: 'stamp', keys: 'Shift C', check: (s) => own(s).tool === 'clone', when: worksIn('clone'), run: (s) => s.ways.change({ tool: 'clone' }) },
   { id: 'paint-fill', ways: ['paint'], title: 'Fill a part', icon: 'paint-bucket', keys: 'Shift F', check: (s) => own(s).tool === 'fill', when: inWay('paint'), run: (s) => s.ways.change({ tool: 'fill' }) },
   { id: 'paint-decal', ways: ['paint'], title: 'Press a picture on', icon: 'image', keys: 'Shift P', check: (s) => own(s).tool === 'decal', when: inWay('paint'), run: (s) => s.ways.change({ tool: 'decal' }) },
   { id: 'paint-text', ways: ['paint'], title: 'Press words on', icon: 'type', keys: 'T', check: (s) => own(s).tool === 'text', when: inWay('paint'), run: (s) => s.ways.change({ tool: 'text' }) },
-  { id: 'unpaint', ways: ['paint'], title: 'Take the last paint away', icon: 'eraser', when: (s) => inWay('paint')(s) && Boolean(s.ways.held.object?.paint), run: unpaint },
+  { id: 'layer-drop', ways: ['paint'], title: 'Take the layer away', icon: 'trash', keys: 'Delete', also: 'Backspace', when: layered, run: (s) => s.texturing.drop() },
+  { id: 'layer-copy', ways: ['paint'], title: 'Copy the layer', icon: 'copy', keys: 'Ctrl D', when: layered, run: (s) => s.texturing.duplicate() },
+  { id: 'layer-group', ways: ['paint'], title: 'Put the layers into a group', icon: 'folder-plus', keys: 'Ctrl G', when: layered, run: (s) => s.texturing.group() },
+  { id: 'layer-ungroup', ways: ['paint'], title: 'Take the group apart', icon: 'folder-open', keys: 'Ctrl Shift G', when: (s) => layered(s) && s.texturing.layer.kind === 'group', run: (s) => s.texturing.ungroup() },
+  { id: 'layer-higher', ways: ['paint'], title: 'Put the layer higher', icon: 'chevron-up', keys: 'Alt ArrowUp', when: layered, run: (s) => s.texturing.raise(1) },
+  { id: 'layer-lower', ways: ['paint'], title: 'Put the layer lower', icon: 'chevron-down', keys: 'Alt ArrowDown', when: layered, run: (s) => s.texturing.raise(-1) },
+  { id: 'layer-mask', ways: ['paint'], title: 'Paint on its mask', icon: 'brush-mask', keys: 'M', check: (s) => s.texturing.masks, when: layered, run: (s) => s.texturing.pick(s.texturing.places, { masks: !s.texturing.masks }) },
   { id: 'refine', ways: ['sculpt'], title: 'Finer mesh for this brush', icon: 'grid-3x3', keys: 'Shift R', when: (s) => inWay('sculpt')(s) && s.ways.held?.form === null, run: (s) => s.ways.hand.refine() },
 ]
 export const wayCommand = (id) => WAY_COMMANDS.find((one) => one.id === id)
