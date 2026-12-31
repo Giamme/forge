@@ -4,10 +4,11 @@ import { chord } from '../~kit/controls.js'
 import { listed } from '../ai/words.js'
 import { MOTIONS, amountFor, motionFor } from '../anim/motions.js'
 import { lastKey, placeIn } from '../anim/clip.js'
-import { addClip, change, duplicate, group, insert, remove, repivot, separate, setKey, setLength, track, ungroup, withClip } from '../doc/edit.js'
+import { addClip, change, duplicate, group, insert, repivot, separate, setKey, setLength, track, ungroup, withClip } from '../doc/edit.js'
 import { find, freshName, kindOf, walk } from '../doc/scene.js'
 import { add, boxSize, inverse, moved, mul, rounded, sub } from '../geo/vec.js'
 import { splits, unpack } from '../in/apart.js'
+import { PAIR_COMMANDS, removed } from './pairing.js'
 import { GOES, pressIn } from './way-commands.js'
 import { MODES } from './world.js'
 
@@ -19,7 +20,7 @@ export function removePicked(studio) {
   const names = studio.tops
   // What is picked from then on is what holds them, so that the hand stays where it was.
   const up = find(studio.scene, names[0])?.path.at(-1)
-  studio.commit(remove(studio.doc.scene, names), `Delete ${studio.called(names)}`, { pick: up ? [up.name] : [] })
+  return removed(studio, names, `Delete ${studio.called(names)}`, { pick: up ? [up.name] : [] })
 }
 
 // aside is how far a copy lies from what it is of, so that it can be seen.
@@ -342,6 +343,7 @@ export const COMMANDS = [
   { id: 'separate', title: 'Make its copies objects', icon: 'layers', when: writes((s) => on.one(s) && !!(s.objects[0].repeat || s.objects[0].mirror)), run: apart },
   { id: 'hide', title: 'Hide or show', icon: 'eye-off', keys: 'H', when: writes(on.any), run: (s) => toggleFlag(s, 'hidden') },
   { id: 'lock', title: 'Lock or unlock', icon: 'lock', keys: 'Shift H', when: writes(on.any), run: (s) => toggleFlag(s, 'locked') },
+  ...PAIR_COMMANDS,
   { id: 'ground', title: 'Put on the ground', icon: 'to-ground', keys: 'End', when: writes(on.any), run: onGround },
   { id: 'pivot', title: 'Turn about its middle', icon: 'pivot', when: writes((s) => on.one(s) && on.groups(s)), run: pivotTo(false) },
   { id: 'pivot-foot', title: 'Turn about its foot', icon: 'pivot', when: writes((s) => on.one(s) && on.groups(s)), run: pivotTo(true) },

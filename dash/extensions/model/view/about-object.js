@@ -17,6 +17,7 @@ import { choice, control, labelOf, number, row, text, three } from './fields.js'
 import { LayerTree } from './layer-tree.js'
 import { Layers } from './layers.js'
 import { Outline } from './outline.js'
+import { pairPage } from './pairing.js'
 import { tidy } from './wide-fields.js'
 
 const AXES = ['x', 'y', 'z']
@@ -61,6 +62,7 @@ export class AboutObject {
     const parts = way === 'paint' ? [painted, look, this.place(objects), kinds, done] : way === 'mesh' || way === 'sculpt' ? [done, this.place(objects), kinds, look, painted] : [this.place(objects), kinds, look, painted, done]
     return html`${parts}
       ${one && bodies ? this.copies(first) : nothing}
+      ${one && bodies ? pairPage(this.studio, first) : nothing}
       ${one ? this.note(first) : nothing}`
   }
 
