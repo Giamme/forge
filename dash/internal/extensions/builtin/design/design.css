@@ -2217,6 +2217,15 @@ design-view {
 .ask footer > .fd-caption {
   margin: 0;
 }
+/* In a low window the form scrolls, and what ends it stays in sight. */
+.ask[data-wide] footer {
+  position: sticky;
+  z-index: 1;
+  bottom: -18px;
+  padding: 10px 0 18px;
+  margin: -10px 0 -18px;
+  background: var(--fd-module-2);
+}
 .ask .code {
   font: 11.5px / 1.5 var(--fd-font-mono);
 }
@@ -2245,6 +2254,53 @@ design-view {
 }
 .ask .fd-caption {
   margin: 0;
+}
+.ask .look {
+  display: grid;
+  gap: 4px;
+}
+.ask .look > .fd-caption {
+  overflow-wrap: anywhere;
+}
+/* The files of the project that say tokens, each to be read or not. */
+.ask .found {
+  display: grid;
+  gap: 8px;
+  max-height: 210px;
+  padding: 10px 12px;
+  margin: 0;
+  overflow: auto;
+  border: 1px solid var(--fd-rule);
+  border-radius: var(--fd-radius-small);
+}
+.found > legend {
+  padding: 0 4px;
+  margin-left: -4px;
+  color: var(--fd-ink-2);
+  font: 12px / 1.4 var(--fd-font-sans);
+}
+.found > label {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 1px 8px;
+  align-items: center;
+}
+.found input {
+  margin: 0;
+  accent-color: var(--fd-route);
+}
+.found b {
+  color: var(--fd-ink-strong);
+  font: 500 12px / 1.4 var(--fd-font-mono);
+  overflow-wrap: anywhere;
+}
+.found small {
+  grid-column: 2;
+  color: var(--fd-muted);
+  font: 12px / 1.4 var(--fd-font-sans);
+}
+.ask form > .more {
+  justify-self: start;
 }
 .ask .fd-caption[data-lamp="red"] {
   color: var(--fd-lamp-red);

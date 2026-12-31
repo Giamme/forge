@@ -1,8 +1,8 @@
 // fonts.js: the board's typefaces among its assets, each drawn in itself. A press sets what is picked in one.
 import { html, repeat } from '../~kit/html.js'
-import { addFonts, askedFor, dropFont, facesSay, firstOf, fontsOf, isFontUsed, looseFonts, valueOf } from '../doc/fonts.js'
+import { addFonts, askedFor, dropFont, facesSay, firstOf, fontName, fontsOf, isFontUsed, looseFonts, valueOf } from '../doc/fonts.js'
 import { setToken } from '../doc/tokens.js'
-import { askFiles, fontName, keepFiles, takeIn } from './files.js'
+import { askFiles, keepFiles, takeIn } from './files.js'
 
 export const FONTS = '.woff2,.woff,.ttf,.otf'
 

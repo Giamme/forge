@@ -3,6 +3,7 @@
 import { inCss, leads } from './addresses.js'
 import { at, Draft, FOLDER, SHARED, slug, SYSTEM, unique } from './board.js'
 import { addFrame, within } from './edit.js'
+import { forget } from './project.js'
 import { stepsKey } from './steps.js'
 
 // starter is a sheet that a board starts with, also one that `forge dash board new` makes.
@@ -25,7 +26,8 @@ async function systemIn({ files }) {
   }
 }
 
-// freeName is a folder for a board of that name that no other has. One that had it before left its steps behind.
+// freeName is a folder for a board of that name that no other has. One that had it before left its steps behind, and where it had its
+// tokens from.
 async function freeName(bridge, title) {
   let entries = []
   try {
@@ -35,6 +37,7 @@ async function freeName(bridge, title) {
   }
   const name = unique(slug(title) || 'board', (one) => entries.some((entry) => entry.path.toLowerCase() === one))
   await bridge.store.remove(stepsKey(name))
+  await forget(bridge, name)
   return name
 }
 

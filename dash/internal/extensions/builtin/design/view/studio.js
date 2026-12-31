@@ -43,6 +43,7 @@ export class Studio {
     this.elsewhere = new Elsewhere(this) // who else opens a picture of the board
     this.users = new Users(this) // the other boards that use the design system
     this.went = 0 // how often the page has gone somewhere: what comes late leaves a person where they went since
+    this.brought = 0 // how often tokens came from the project: where they are from is read again then
     this.whole = false // whether what is done now is for every size of a page (throughout)
     this.opening = false // whether one of the boards is about to open: the list of them waits
     this.lost = null // the board whose folder went while it was open: {board, went}

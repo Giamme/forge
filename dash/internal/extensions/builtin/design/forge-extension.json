@@ -118,7 +118,13 @@
         "woff2",
         "woff",
         "ttf",
-        "otf"
+        "otf",
+        "md",
+        "css",
+        "scss",
+        "sass",
+        "less",
+        "tokens"
       ]
     }
   },
@@ -165,12 +171,12 @@
           "pattern": "^(keep-data|json)$"
         },
         "start": {
-          "title": "start to start the app first; json when it runs",
-          "pattern": "^(start|json)$"
+          "title": "start it in a copy of the project, or here in the project; json when it runs",
+          "pattern": "^(start|here|json)$"
         },
         "look": {
-          "title": "visible for a browser window to sign in with, json for none",
-          "pattern": "^(visible|json)$"
+          "title": "visible to sign in in a window, signed-in for the last sign-in, json for none",
+          "pattern": "^(visible|signed-in|json)$"
         }
       },
       "changes": true,

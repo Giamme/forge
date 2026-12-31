@@ -2,12 +2,15 @@
 // system stand among them. A value is for always, or for the mode that the canvas is switched to (switches.js). Colours that are
 // written out stand below them, to be named.
 import { html, live, nothing, render, repeat } from '../~kit/html.js'
+import { SYSTEM } from '../doc/board.js'
 import { textStyles } from '../doc/lettering.js'
 import { tokensFile } from '../doc/links.js'
 import { keyOf } from '../doc/modes.js'
+import { originOf } from '../doc/project.js'
 import { calledMode } from '../doc/switching.js'
 import { asRoot, isSaidIn, moveToken, nameColor, rawColors, resolve, valueIn } from '../doc/tokens.js'
-import { bringTokens, giveTokens } from './bring.js'
+import { bringTokens, followTokens, giveTokens } from './bring.js'
+import { named as filesOf } from './look.js'
 import { askMode, modeRow } from './switches.js'
 import { speaks, TokenSheet } from './token.js'
 import { begin, menuOf, newToken } from './tokenwork.js'
@@ -38,6 +41,8 @@ export class Tokens {
     this.find = ''
     this.isOnly = false // whether only the tokens show that the mode changes
     this.shut = new Set() // the groups that are closed, by their kind and name
+    this.origin = null // where the board has tokens from in the project (doc/project.js), and of which moment that is known
+    this.of = null
     this.sheet = new TokenSheet(studio)
     // A file of tokens may be let go of here.
     el.addEventListener('dragover', (event) => {
@@ -118,14 +123,34 @@ export class Tokens {
     </div>`
   }
 
-  // told is what there is to know of where the tokens stand.
-  told() {
+  // follow reads where the board has its tokens from, for as long as that is not known: null for nowhere in the project.
+  follow() {
     const { studio } = this
+    const { board, own } = studio
+    const { at, list: steps } = board.steps
+    const key = [board.name, steps[at - 1]?.id, steps.length, studio.brought].join(' ')
+    if (this.of === key) return
+    this.of = key
+    const all = [board.name, ...(board.system ? [SYSTEM] : [])].map((name) => originOf(own, name))
+    Promise.all(all).then((list) => {
+      if (this.of !== key) return
+      const now = list.find(Boolean) ?? null
+      const isOther = JSON.stringify(now?.files) !== JSON.stringify(this.origin?.files)
+      this.origin = now
+      if (isOther) studio.draw()
+    }, () => {})
+  }
+
+  // told is what there is to know of where the tokens stand, and where they are from.
+  told() {
+    const { studio, origin } = this
+    this.follow()
     const { list, sheets } = studio.tokens
     const isTheme = list.some((token) => token.isTheme && !token.system)
     const say = () => studio.act('Say the tokens for every page', (draft) => sheets.filter(({ system }) => !system).forEach(({ path }) => asRoot(draft, path)))
     return html`${list.some((token) => token.system) ? html`<div class="said"><p class="fd-caption">From the design system: a change here is one for every board. The menu of a token gives it another value on this board.</p></div>` : nothing}
-      ${isTheme ? html`<div class="said"><p class="fd-caption">Some stand in an @theme, which only Tailwind reads: a page by itself does not have them.</p><button type="button" class="fd-key" data-size="small" ?disabled=${studio.readOnly} @click=${() => studio.attempt(say)}>Write them as :root</button></div>` : nothing}`
+      ${isTheme ? html`<div class="said"><p class="fd-caption">Some stand in an @theme, which only Tailwind reads: a page by itself does not have them.</p><button type="button" class="fd-key" data-size="small" ?disabled=${studio.readOnly} @click=${() => studio.attempt(say)}>Write them as :root</button></div>` : nothing}
+      ${origin ? html`<div class="said"><p class="fd-caption">From this project: ${filesOf(origin.files)}.</p><button type="button" class="fd-key" data-size="small" ?disabled=${studio.readOnly} @click=${() => studio.attempt(() => followTokens(studio))}>Look again</button></div>` : nothing}`
   }
 
   // raw are the colours that are written out.

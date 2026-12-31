@@ -70,6 +70,14 @@ reads: `doc/dtcg.js` with `doc/dtcgvalues.js` (design tokens), `doc/tokensstudio
 `doc/designmd.js` on `doc/yaml.js`, which keeps where each value stands. A value that a format cannot say goes along in its own words
 under `$extensions`, and counts for as long as nobody changed what stands beside it (`asWritten`).
 
+What the project says itself is found by `doc/project.js`; its functions stand at its top. `lookIn` reads what the app lets Design read
+by name (`files.list` with the folder `.`), a few files at a time and within a second and a half, those with a telling name first, and
+gives each a score. `lookOf` reads some of them as one look, `beginWith` makes that what a new board begins with, `lookAgain` compares
+and `bringIn` takes. None writes a file of the project, and one that is broken leaves the others be. `view/look.js` has it in the
+forms of a new board and a design system, `view/bring.js` in those of the tokens, and an AI's tool calls `fromProject`.
+The store keeps under `look:<board>` which files a board took and what each token said there (`originOf`), with the step that took it
+for the last few times: where that is taken back (`isDone` in `doc/steps.js`), what was so before it counts.
+
 The names of the system's tokens and modes are followed on the other boards by what stood in the sheet and what stands there now
 (`followed` in `doc/spread.js`), so to take a step back does the same. That one token took the place of another is written in no
 sheet: `replaceOnOthers` makes it a step of each board.
