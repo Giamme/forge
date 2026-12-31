@@ -47,9 +47,7 @@ export class AboutChanges {
     const { studio } = this
     const { label, fields, about } = CHANGES[one.kind]
     const key = `${of}\n${i}`
-    // The last one is open: it is what somebody has just done, and wants to correct. Whoever works over a sculpt has its lines above.
-    const isAbove = Boolean(studio.ways?.hand?.sculpt) && ['flow', 'lay'].includes(one.kind)
-    const open = this.open.get(key) ?? (i === list.length - 1 && list.length < 40 && !isAbove)
+    const open = this.open.get(key) ?? this.opens(one, i, list)
     const turn = () => {
       this.open.set(key, !open)
       studio.draw('panes')
@@ -68,6 +66,10 @@ export class AboutChanges {
           <p class="fd-caption">${cap(about.split('. ')[0])}.</p>`}
     </div>`
   }
+
+  // opens says whether a change is open by itself. The last one is: it is what somebody has just done, and wants to correct. Whoever
+  // works over a sculpt has the lines of its mesh above (about-flow.js).
+  opens = ({ kind }, i, { length }) => i === length - 1 && length < 40 && !(this.studio.ways?.hand?.sculpt && ['flow', 'lay'].includes(kind))
 
   // strokes are one line, the last of them with its numbers, and a key that takes it back.
   strokes({ strokes, ...rest }, put, { of, readOnly }) {

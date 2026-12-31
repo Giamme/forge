@@ -257,17 +257,7 @@ export class Meshing {
     if (kind === 'edges') groups.push({ list: lines([...picked]), colour: INKS.picked, wide: 3.5 })
     if (kind === 'faces' && picked.size < FINE) groups.push({ list: lines([...turnedInto(of, 'faces', 'edges', picked)]), colour: INKS.picked, wide: 2 })
     if (groups.some(({ list }) => list.length)) this.group.add(linesOf(groups, { fades: true, near }))
-    // While faces are laid one sees what is covered.
-    if (this.part === 'lay' && of.faces.length) {
-      const places = of.faces.flatMap((face) => triangles(of.points, face).map((i) => face[i])).flatMap(place)
-      this.group.add(litOf(places, new Array(places.length / 3).fill(0.2), INKS.under, near))
-    }
-    if (this.own.odd && !moving) {
-      const marks = oddIn(of)
-      const dots = (test, colour) => ({ list: Float32Array.from(marks.filter(([, many]) => test(many)).flatMap(([i]) => [...place(i), ...place(i)])), colour, wide: 11 })
-      if (marks.length) this.group.add(linesOf([{ ...dots(() => true, INKS.under), wide: 14 }, dots((many) => many < 4, ODD.fewer), dots((many) => many > 4, ODD.more)], { near: near * 1.5 }))
-    }
-    if (this.marked) this.group.add(linesOf([14, 9].map((wide, k) => ({ list: Float32Array.from([...this.marked, ...this.marked]), colour: k ? INKS.picked : INKS.under, wide })), { near: near * 3 }))
+    this.overlay(place, moving)
     if (kind === 'points' && !this.pen) {
       const all = of.points.length / 3
       const dots = (list, colour, wide) => ({ list: Float32Array.from(list.flatMap((i) => [...place(i), ...place(i)])), colour, wide })
@@ -276,6 +266,20 @@ export class Meshing {
     }
     if (kind === 'faces' && picked.size) this.group.add(this.lit(picked, INKS.picked, 0.42, place))
     this.point_()
+  }
+
+  // overlay draws what is told of the mesh besides: what is covered, while faces are laid; the points that have not four edges,
+  // where somebody wants to see them; and the place that the pane or a message speaks of.
+  overlay(place, moving) {
+    const { of, near, marked, group } = this
+    const dots = (list, colour, wide) => ({ list: Float32Array.from(list.flatMap((p) => [...p, ...p])), colour, wide })
+    if (this.part === 'lay' && of.faces.length) group.add(this.lit(of.faces.keys(), INKS.under, 0.2, place))
+    const odd = this.own.odd && !moving ? oddIn(of).map(([i, many]) => [place(i), many]) : []
+    if (odd.length) {
+      const some = (test) => odd.filter(([, many]) => test(many)).map(([p]) => p)
+      group.add(linesOf([dots(some(() => true), INKS.under, 14), dots(some((many) => many < 4), ODD.fewer, 11), dots(some((many) => many > 4), ODD.more, 11)], { near: near * 1.5 }))
+    }
+    if (marked) group.add(linesOf([dots([marked], INKS.under, 14), dots([marked], INKS.picked, 9)], { near: near * 3 }))
   }
 
   // point_ draws what the pointer is on, over all else.
@@ -502,15 +506,9 @@ export class Meshing {
     const { pressed, stage, studio } = this
     if (this.pen) return this.pen.move(x, y)
     if (!pressed) return
-    const { from, last, alt, at } = pressed
-    if (!pressed.wandered) {
-      if (Math.hypot(x - from.x, y - from.y) < SLACK) return
-      pressed.wandered = true
-      const on = at && !this.tool && !alt && !this.boxing && this.picked.has(this.find(from.x, from.y)?.id)
-      pressed.does = alt ? 'turn' : on ? 'move' : 'box'
-      if (on) studio.gesture = new Shift(stage, studio, 'move', from, { at: at.hit.place })
-      this.boxing = false
-    }
+    const { from, last } = pressed
+    if (!pressed.wandered && Math.hypot(x - from.x, y - from.y) < SLACK) return
+    if (!pressed.wandered) this.wanders(pressed)
     if (pressed.does === 'turn') stage.turn(x - last.x, y - last.y)
     else if (pressed.does === 'move') studio.gesture?.to(x, y, { free: this.ways.keys.ctrl })
     else {
@@ -518,6 +516,16 @@ export class Meshing {
       stage.over.draw()
     }
     pressed.last = { x, y }
+  }
+
+  // wanders says what a press does that has become a drag.
+  wanders(pressed) {
+    const { stage, studio } = this
+    const { from, alt, at } = pressed
+    const on = at && !this.tool && !alt && !this.boxing && this.picked.has(this.find(from.x, from.y)?.id)
+    Object.assign(pressed, { wandered: true, does: alt ? 'turn' : on ? 'move' : 'box' })
+    if (on) studio.gesture = new Shift(stage, studio, 'move', from, { at: at.hit.place })
+    this.boxing = false
   }
 
   release(lost) {
@@ -676,12 +684,8 @@ export class Meshing {
 
   // begin has a change follow the pointer that takes one number.
   begin(what, { waits = false } = {}) {
-    const { studio, stage } = this
-    if (!this.of || !this.held.ready(true)) return
-    if (what !== 'solidify') this.choice()
-    studio.gesture?.cancel()
-    studio.gesture = new Amount(stage, studio, what, stage.hands.at ?? { x: stage.width / 2, y: stage.height / 2 }, { waits })
-    studio.draw('view')
+    if (this.of && what !== 'solidify') this.choice()
+    this.follows((at) => new Amount(this.stage, this.studio, what, at, { waits }))
   }
 
   // follows has a gesture go with the pointer, no button held.

@@ -62,7 +62,7 @@ export class AboutObject {
     // What a hand is at work on in the view stands uppermost: its paint, or what was done to it last.
     const { way } = this.studio.ways ?? {}
     if (way === 'paint' && one) return this.painting(look, html`${this.place(objects)}${kinds}${done}`)
-    const parts = way === 'paint' ? [painted, look, this.place(objects), kinds, done] : way === 'mesh' || way === 'sculpt' ? [way === 'mesh' && one ? this.flow.page(this.studio.ways.hand) : nothing, done, this.place(objects), kinds, look, painted] : [this.place(objects), kinds, look, painted, done]
+    const parts = way === 'paint' ? [painted, look, this.place(objects), kinds, done] : way === 'mesh' || way === 'sculpt' ? [this.flow.page(this.studio.ways.hand), done, this.place(objects), kinds, look, painted] : [this.place(objects), kinds, look, painted, done]
     return html`${parts}
       ${one && bodies ? html`${this.copies(first)}${pairPage(this.studio, first)}` : nothing}
       ${one ? this.note(first) : nothing}`
