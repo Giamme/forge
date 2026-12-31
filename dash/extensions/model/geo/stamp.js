@@ -9,6 +9,7 @@
 // One print takes longer than a picture on the screen may. So a stroke only notes where they go (`waiting`), and presses them in bit
 // by bit, one after the other (goOn): at once for a file, and from picture to picture for a hand. Either gives the same body.
 import { mixed } from './pattern.js'
+import { EACH, FEWEST } from './picture.js'
 import { fade } from './select.js'
 import { unrolled } from './unroll.js'
 import { RAD, cross, dot, tangent, unit } from './vec.js'
@@ -16,6 +17,8 @@ import { STEEP } from './walls.js'
 
 const ALONE = 20_000 // triangles of one print at the most,
 const AMONG = 8000 // and of one among others along a path
+const PART = 1 / 8 // of the room that a body has left: what a print alone may take of it,
+const BIT = 1 / 16 // and one among others: a long row gets coarser bit by bit then, and does not end in the middle
 const FIRST = 1 / 9 // of the radius: how fine the mesh is made before it is told where the picture lies
 const SMALL = 0.2 // of the radius: what of the surface is smaller than that is not seen by a print
 const BEYOND = 1.25 // times as far as a print goes, how much of the surface is laid flat for it
@@ -43,6 +46,7 @@ export class Stamp {
   constructor(live) {
     const { relief, p } = live
     Object.assign(this, { live, relief, count: 0, left: 0, last: null, way: null, job: null })
+    this.missed = 0 // prints that there was no room for
     this.waiting = [] // the prints that are not pressed in yet, in their order: { place, r, up, across, turn, own, high, aside }
     const [w, h] = relief.shape > 1 ? [1 / relief.shape, 1] : [1, relief.shape]
     this.half = [w, h] // of a print, as parts of its radius
@@ -95,6 +99,7 @@ export class Stamp {
     const { p, much } = live
     if (this.count >= MOST) throw new Error(`more than ${MOST} prints lie on that path: say a larger spacing, or fewer places`)
     this.left = this.gap * r
+    if (live.full) return void this.missed++
     const { vary } = p
     this.waiting.push({
       place,
@@ -116,6 +121,11 @@ export class Stamp {
     if (!this.job.next().done) return
     this.job = null
     this.waiting.shift()
+    if (!this.live.full) return
+    // What is printed stays, and the others are not begun.
+    this.missed += this.waiting.length
+    this.count -= this.waiting.length
+    this.waiting.length = 0
   }
 
   // pressing has the surface go out and in as the picture says. First it is made fine enough to be laid flat, and as fine as the picture
@@ -132,13 +142,21 @@ export class Stamp {
     if (!hits.length) return
     const size = half.map((n) => n * own)
     const reach = Math.hypot(...size) * BEYOND
+    const room = live.room / hits.length
+    const share = Math.max(FEWEST, room * (this.way ? BIT : PART))
+    if (!form && p.detail !== 0 && (p.detail ? (size[0] * size[1] * 4 * EACH) / p.detail ** 2 > room : room < FEWEST * 2)) {
+      live.full = true
+      this.missed++
+      this.count--
+      return
+    }
     const wide = size[0] * 2
     const lines = hits.map(({ at }) => away(at))
     let least = 0
     if (!form && p.detail) live.finer(hits, reach, lines)
     else if (!form && p.detail === null) {
       const [steep, long] = [Math.abs(high) / wide, relief.outline(Math.abs(high) / wide, STEEP)]
-      least = Math.max(relief.leastFor(this.way ? AMONG : ALONE, (e) => (long / e) * (Math.min(ROWS, steep / (e * ROW)) + 2) * WALL) * wide, 1e-5)
+      least = Math.max(relief.leastFor(Math.min(share, this.way ? AMONG : ALONE), (e) => (long / e) * (Math.min(ROWS, steep / (e * ROW)) + 2) * WALL) * wide, 1e-5)
       live.finer(hits, reach, lines, { fine: Math.max(least, own * FIRST), isCoarser: false })
     }
     yield

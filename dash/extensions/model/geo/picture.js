@@ -376,6 +376,7 @@ export class Relief {
   }
 }
 export const EACH = 2.8 // triangles on a square whose side is as long as their edges are, as fit.js makes them
+export const FEWEST = 400 // and those that a body has to have room for: of fewer nothing would be seen
 
 // halved is a level with half as many pixels each way.
 function halved({ width, height, data }) {

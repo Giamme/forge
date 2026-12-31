@@ -209,14 +209,17 @@ class Sculpting {
 
   // stroke does the stroke of a number, and gives it as it was done.
   stroke(asked, n, isTold) {
-    const { state, own, notes, frame, places } = this
+    const { state, own, name, notes, frame, places } = this
     if (isLost(this.pictures, asked)) return asked
     const which = `troke ${n}, ${asked.brush}`
     const one = this.reached(this.fineFor(asked, n, which), which)
     if (one.brush === 'crease' && Math.abs(one.height ?? 0) > Math.min(...[one.radius].flat()) * DEEP) notes.push(`S${which}, is deeper than half its radius: a fold that steep comes out ragged. A height of a quarter to 0.4 of the radius stays clean, twice over it where it has to be deeper.`)
     try {
       const looks = placesOf(one).slice(0, 1).map((at) => lookAt(state, at))[0]
-      this.done.push({ ...stroke(state, one, { form: own !== null, pictures: this.pictures }), looks, n, isTold })
+      const done = stroke(state, one, { form: own !== null, pictures: this.pictures })
+      if (done.full && one.detail) throw new Error(done.full)
+      if (done.full) notes.push(`S${which}, is not all there${done.left ? `: ${done.prints} of its ${done.prints + done.left} prints are` : ''}. ${name} has nearly the ${LARGEST} faces that a body may have: fewer or remesh before it make room, or detail with it, for a coarser mesh.`)
+      this.done.push({ ...done, looks, n, isTold })
     } catch (error) {
       throw new Error(`Nothing was done. S${which}: ${missed(error, frame, places) ?? error.message}`, { cause: error })
     }

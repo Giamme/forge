@@ -33,6 +33,7 @@ const ENOUGH = 4 // edges that a brush wants within its radius,
 const LEAST = 1.6 // and with how many it does hardly anything
 const MOST = LARGEST / 2 // faces of a mesh that is made finer for a brush
 const AWAY = 9 // px that a print is dragged before that turns and sizes it
+const FULL = `The body has nearly the ${LARGEST.toLocaleString('en')} faces that one may have, and there is no room for more. A larger Detail, in More about the brush, takes fewer of them`
 const WORK = 11 // ms of a picture that brushing may take before it is drawn
 
 // LABELS are what the brushes are called.
@@ -694,10 +695,11 @@ class Stroke {
     const still = !this.moves && !Object.values(this.told ?? {}).some((one) => [one].flat().some((n) => n))
     if (!stroke.list.length || still) {
       held.undo()
-      if (this.moves) sculpting.ways.says(`Nothing was done there${stroke.said.mask ? ': all of it lies under the mask' : ''}`)
+      if (this.moves) sculpting.ways.says(stroke.full ? FULL : `Nothing was done there${stroke.said.mask ? ': all of it lies under the mask' : ''}`)
       return true
     }
-    const { stroke: record } = held.end()
+    const { stroke: record, full } = held.end()
+    if (full) sculpting.ways.says(FULL)
     sculpting.write(`${LABELS[record.brush]} on ${held.name}`, [record])
     held.kept()
     return true
