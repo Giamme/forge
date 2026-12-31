@@ -82,6 +82,21 @@ describe('a stroke', () => {
     expect(second.points[0]).toEqual(first.points.at(-1))
   })
 
+  it('is taken back by Escape while it is under way, and an undo right behind it takes it and not the one before', async () => {
+    const { drag, paints, paint, key, ways, studio, rest } = await textured()
+    await paints(HERE)
+    await rest()
+    drag(HERE, { up: false })
+    expect(ways.busy).toBe(true)
+    key('Escape')
+    await ways.hand.ending
+    expect([ways.busy, ways.way, paint().layers[0].strokes.length]).toEqual([false, 'paint', 1])
+    await rest()
+    drag(HERE)
+    await studio.back()
+    expect(paint().layers[0].strokes).toHaveLength(1)
+  })
+
   it('says what to do where there is nothing to rub out', async () => {
     const { paints, ways, paint } = await textured()
     ways.change({ tool: 'erase' })

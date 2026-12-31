@@ -393,7 +393,10 @@ export function press(studio, event) {
   // In another way to work the keys of the objects do nothing: who presses Delete there does not mean the whole thing.
   const { ways } = studio
   if (ways?.on) {
-    if (ways.busy) return true
+    if (ways.busy) {
+      if (keys === 'Escape') ways.release(true) // the stroke that is under way is taken back
+      return true
+    }
     if (keys === 'Escape' && ways.hand.tool) return ways.hand.stop(), true
     if (pressIn(studio, keys)) return true
     if (ways.way === 'mesh' && (keys === 'V' || TOOL_KEYS[keys])) {

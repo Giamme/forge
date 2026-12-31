@@ -158,6 +158,8 @@ export class LayerTree {
       null,
       { title: 'A pattern', items: kinds(patterns) },
       ...(PAINTS.adjust ? kinds([['adjust', PAINTS.adjust]]) : []),
+      null,
+      { title: 'Ask for a material…', icon: 'sparkles', run: () => studio.ask('Make a smart material: ') },
     ]
   }
 
@@ -181,6 +183,8 @@ export class LayerTree {
       { title: 'Rub out by hand: all of it shows', icon: signFor('eraser'), run: byHand(true) },
       null,
       ...Object.entries(table).filter(([by, { fields }]) => !['strokes', 'stroke', 'group'].includes(by) && !Object.values(fields).some((field) => field.needed)).map(([by, { label }]) => ({ title: `By ${label.toLowerCase()}`, run: add({ by }, `Mask by ${label.toLowerCase()}`) })),
+      null,
+      { title: 'Ask for a mask…', icon: 'sparkles', run: () => studio.ask(`Make a mask for the layer ${titleOf(works.layer)}: `) },
     ]
   }
 
