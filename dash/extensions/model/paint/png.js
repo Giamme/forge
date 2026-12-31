@@ -120,6 +120,24 @@ export const isPng = (bytes) => MAGIC.every((n, i) => bytes[i] === n)
 // The seven times that a laced .png goes over its picture: where each begins, and how far its spots lie apart.
 const LACES = [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]]
 
+// inflated is the first `many` bytes of what is packed, or null where there are fewer. It unpacks no further: a small file can
+// hold a thousand times as much as its picture asks for. A browser unpacks all that it is given at once, so it gets a bit at a time.
+async function inflated(packed, many) {
+  const out = new Uint8Array(many)
+  let from = 0
+  const bits = new ReadableStream({ pull: (into) => (from < packed.length ? into.enqueue(packed.slice(from, (from += 16384))) : into.close()) }, { highWaterMark: 0 })
+  const reader = bits.pipeThrough(new DecompressionStream('deflate')).getReader()
+  let at = 0
+  while (at < many) {
+    const { value, done } = await reader.read()
+    if (done) return null
+    out.set(value.subarray(0, many - at), at)
+    at += value.length
+  }
+  reader.cancel().catch(() => {})
+  return out
+}
+
 // unpacked reads a .png of eight or sixteen bits as its bytes are: { width, height, depth, colour, many, table, solid, row, rows },
 // many numbers a spot, row bytes a row, from above. It is null for one of another kind.
 export async function unpacked(bytes) {
@@ -127,16 +145,16 @@ export async function unpacked(bytes) {
   const { width, height, depth, colour, table } = kind
   const many = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[colour]
   if ((depth !== 8 && depth !== 16) || !width || !height || width * height > 64e6 || !many || (colour === 3 && !table)) return null
-  const raw = new Uint8Array(await new Response(new Response(joined(parts)).body.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer())
   const wide = (many * depth) / 8
+  // Each row has one more, which says how it is written.
+  const passes = (laced ? LACES : [[0, 0, 1, 1]]).map(([x0, y0, dx, dy]) => ({ x0, y0, dx, dy, w: Math.ceil((width - x0) / dx), h: Math.ceil((height - y0) / dy) })).filter(({ w, h }) => w > 0 && h > 0)
+  const raw = await inflated(joined(parts), passes.reduce((sum, { w, h }) => sum + (w * wide + 1) * h, 0))
+  if (!raw) return null
   const row = width * wide
   const rows = new Uint8Array(row * height)
   let at = 0
-  for (const [x0, y0, dx, dy] of laced ? LACES : [[0, 0, 1, 1]]) {
-    const [w, h] = [Math.ceil((width - x0) / dx), Math.ceil((height - y0) / dy)]
-    if (w < 1 || h < 1) continue
+  for (const { x0, y0, dx, dy, w, h } of passes) {
     const long = w * wide
-    if (raw.length < at + (long + 1) * h) return null
     let last = new Uint8Array(long)
     for (let y = 0; y < h; y++, at += long + 1) {
       const now = plainRow(raw.subarray(at + 1, at + 1 + long), last, raw[at], wide)
