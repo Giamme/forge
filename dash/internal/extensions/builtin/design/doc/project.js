@@ -197,7 +197,7 @@ function ranked(all) {
     const isAside = own.length < 4 && !n && !NAMED.test(one.path) && rules > own.length * 2
     const score = 12 * Math.log2(1 + own.length) + 6 * Math.log2(1 + n) + (WEIGHS[one.form] ?? 0) + (isEntry ? 12 : 0) + (by.length ? 8 : 0) - 3 * deep(one.path) - (isLeft ? 50 : 0) - (isAside ? 30 : 0)
     const why = [
-      n ? `its names are used ${n === 1 ? 'once' : count(n, 'time')} in ${sheets === 1 ? 'another sheet' : `${sheets} other sheets`}` : '',
+      n ? `its names are used ${n === 1 ? 'once' : count(n, 'time')} in ${sheets === 1 ? 'another sheet' : count(sheets, 'other sheet')}` : '',
       by.length ? `${by[0]} takes it in` : isEntry && isSheet(one.form) ? 'the styles begin there' : '',
       isLeft ? 'by its name an example, or an old one' : '',
     ].filter(Boolean).join(', ')
@@ -468,23 +468,31 @@ export async function begin(bridge, name, { tokens, files, look }, by = 'You') {
 
 const place = (name) => ({ key: `look:${name}`, scope: 'project' })
 
-// originOf is what is kept of where a board has tokens from: {files, said}, said by name what a file said when it was taken, {value,
-// modes, from}. Null where it has none from the project. Of a step that was taken back it is what was so before that.
-export async function originOf(bridge, name) {
+const TAKES = 6 // kept: so many can be taken back one after the other, and it is known still where the tokens are from
+
+// takes are those whose step stands, the last one first: {files, said, step}. A step that was taken back can be done again, so the
+// others are in the store still.
+async function takes(bridge, name) {
   const get = async (key) => (await bridge.store.get(key).catch(() => ({}))).value
-  const value = await get(place(name))
-  if (!Array.isArray(value?.files)) return null
-  return !value.step || isDone(stepsIn(await get(stepsKey(value.step.on))), value.step) ? value : value.before
+  const list = (await get(place(name)))?.takes
+  if (!Array.isArray(list)) return []
+  const boards = [...new Set(list.map(({ step }) => step?.on).filter(Boolean))]
+  const steps = new Map(await Promise.all(boards.map(async (on) => [on, stepsIn(await get(stepsKey(on)))])))
+  return list.filter(({ step }) => !step || isDone(steps.get(step.on), step))
 }
+
+// originOf is what is kept of where a board has tokens from: {files, said}, said by name what a file said when it was taken, {value,
+// modes, from}. Null where it has none from the project.
+export const originOf = async (bridge, name) => (await takes(bridge, name))[0] ?? null
 
 // keep remembers it. but are the names that are to come up again the next time, and step the one that took them, on the board on.
 export async function keep(bridge, name, { files, tokens }, { but = [], step = null, on = name } = {}) {
-  const was = await originOf(bridge, name)
+  const all = await takes(bridge, name)
   const isLater = (one) => but.includes(one)
-  const old = Object.entries(was?.said ?? {}).filter(([one, { from }]) => isLater(one) || !files.includes(from))
+  const old = Object.entries(all[0]?.said ?? {}).filter(([one, { from }]) => isLater(one) || !files.includes(from))
   const now = tokens.filter((token) => !isLater(token.name)).map(({ name: one, value, modes, from }) => [one, { value, modes, from }])
-  const value = { files: [...new Set([...(was?.files ?? []), ...files])], said: Object.fromEntries([...old, ...now]) }
-  await bridge.store.set({ ...place(name), value: { ...value, ...(step && { step: { id: step.id, when: step.when, on }, before: was && { files: was.files, said: was.said } }) } })
+  const one = { files: [...new Set([...(all[0]?.files ?? []), ...files])], said: Object.fromEntries([...old, ...now]), step: step && { id: step.id, when: step.when, on } }
+  await bridge.store.set({ ...place(name), value: { takes: [one, ...all].slice(0, TAKES) } })
 }
 export const forget = ({ store }, name) => store.remove(place(name)).catch(() => {})
 

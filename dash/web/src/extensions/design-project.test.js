@@ -65,7 +65,7 @@ export default config
 }
 const SASS = {
   'src/styles/main.scss': "@use 'abstracts/variables' as *;\n@import 'components/card';\nbody { color: $ink; font-family: $font-body; }\n",
-  'src/styles/abstracts/_variables.scss': '$ink: #222831;\n$teal: #00adb5 !default;\n$paper: #eeeeee;\n$font-body: "Lora", Georgia, serif;\n$space: (small: 8px, large: 24px);\n$dark-teal: darken($teal, 10%);\n',
+  'src/styles/abstracts/_variables.scss': '$ink: #222831;\n$teal: #00adb5 !default;\n$paper: #eeeeee;\n$font-body: "Lora", Georgia, serif;\n$space: (small: 8px, large: 24px);\n$dark-teal: darken($teal, 10%);\n$alert: map-get($all, alert);\n',
   'src/styles/components/_card.scss': '$card-pad: 12px;\n.card { padding: $card-pad; color: $ink; border-color: $teal }\n.card b { color: $teal }\n.card i { color: $ink }\n',
 }
 const project = (files, more) => fakeBridge(files, { rooted: true, ...more })
@@ -83,7 +83,7 @@ describe('what is found', () => {
     expect(await looked(SHADCN)).toEqual([['app/globals.css', 5, true], ['tailwind.config.ts', 2, true]])
   })
   it('is the variables of Sass before those of one part, whatever takes them in', async () => {
-    expect(await looked(SASS)).toEqual([['src/styles/abstracts/_variables.scss', 6, true], ['src/styles/components/_card.scss', 1, false]])
+    expect(await looked(SASS)).toEqual([['src/styles/abstracts/_variables.scss', 7, true], ['src/styles/components/_card.scss', 1, false]])
   })
   it('is nothing in a project that says none, or whose files are something else', async () => {
     expect(await looked(NONE)).toEqual([])
@@ -159,8 +159,8 @@ describe('a board that begins with it', () => {
   it('has the variables of Sass as tokens', async () => {
     const { tokens, look, text } = await begun(SASS)
     expect(text).toMatch(/body \{[^}]*color: var\(--ink\);/)
-    expect(Object.fromEntries(tokens.list.map(({ name, kind }) => [name, kind]))).toEqual({ '--ink': 'color', '--teal': 'color', '--paper': 'color', '--font-body': 'font', '--space-small': 'space', '--space-large': 'space' })
-    expect(look.problems).toEqual([{ where: '$dark-teal', text: 'is darken($teal, 10%), which only Sass can count' }])
+    expect(Object.fromEntries(tokens.list.map(({ name, kind }) => [name, kind]))).toEqual({ '--ink': 'color', '--teal': 'color', '--dark-teal': 'color', '--paper': 'color', '--font-body': 'font', '--space-small': 'space', '--space-large': 'space' })
+    expect(look.problems).toEqual([{ where: '$alert', text: 'is map-get($all, alert), which only Sass can count' }])
   })
   it('has a typeface by the names of its files where no sheet says which they are', async () => {
     const { bridge } = project({ 'a.css': ':root { --font-sans: "Geist Sans", sans-serif; --font-mono: Menlo, monospace }', 'app/fonts/GeistSans-Regular.woff2': '1', 'app/fonts/GeistSans-Regular.ttf': '1', 'app/fonts/GeistSans-Bold.woff2': '2', 'app/fonts/Other.woff2': '3' })

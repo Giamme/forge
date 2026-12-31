@@ -72,6 +72,14 @@ describe('a new board', () => {
     expect(went).toEqual(['checkout'])
     expect(tokens()).toContain('--color-brand: #0f766e;')
   })
+  it('says what of the project it cannot say', async () => {
+    await start({ 'src/_variables.scss': '$brand: #0f766e;\n$ink: #111827;\n$odd: map-get($all, odd);\n' })
+    await ask('Checkout')
+    await until(() => dialog().querySelector('.look'))
+    await send()
+    expect(tokens()).toContain('--brand: #0f766e;')
+    expect(studio.bridge.ui.toast.mock.lastCall[0].description).toContain('$odd')
+  })
   it('has the set of every board where that is off, or where the project says none', async () => {
     await start({ 'src/app.css': APP })
     await ask('Checkout')
@@ -156,6 +164,11 @@ describe('on a board', () => {
     expect(studio.board.steps.at).toBe(at + 1)
     await studio.board.undo()
     expect(studio.board.text('tokens.css')).toBe(before)
+    expect(said()).toBe(true)
+    await studio.board.undo() // and the step that took them first
+    await vi.waitFor(() => expect(said()).toBe(false))
+    await studio.board.redo()
+    await vi.waitFor(() => expect(said()).toBe(true))
   })
   it('forgets where they are from once the step that took them is taken back', async () => {
     await takeAll()
