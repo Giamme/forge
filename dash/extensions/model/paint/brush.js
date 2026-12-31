@@ -6,7 +6,7 @@ import { lit } from '../doc/looks.js'
 import { RAD } from '../geo/vec.js'
 import { Ground, lightIn, numbered, placed } from './ground.js'
 import { BIT, back, beneath, programOf, rowsIn, stateFor } from './laying.js'
-import { Pad } from './pad.js'
+import { Pad, standOf, textOf } from './pad.js'
 import { PIXEL, sample } from './patterns.js'
 import { Tree } from './tree.js'
 
@@ -17,6 +17,7 @@ export class Brush {
   constructor() {
     this.grounds = new Map() // a body, as a text -> its ground
     this.pads = new Map() // what somebody paints on -> its Pad
+    this.stand = null // the texture that was made last, for a pad that begins with it (standOf)
   }
 
   // make takes an order and gives { mesh, was, maps }:
@@ -45,12 +46,19 @@ export class Brush {
       while (this.grounds.size > KEPT) this.grounds.delete(this.grounds.keys().next().value)
     }
     if (order.peek) return { ...peeked(ground, coats.map((coat, r) => (own[r] ? coat : null)), size, pictures, order.peek), ...(ground.fresh && order.peek.placed ? placed(mesh, ground.uvs.slice()) : {}) }
+    const wanted = coats.map((coat, r) => (own[r] ? coat : null))
     if (order.pad) {
-      const pad = new Pad(ground, coats.map((coat, r) => (own[r] ? coat : null)), size, pictures, order)
+      // What another hand was just painting is as good as what was made last.
+      const stands = [...[...this.pads.values()].map((one) => one.stand()), this.stand].filter(Boolean)
+      const text = textOf(wanted)
+      const pad = new Pad(ground, wanted, size, pictures, { ...order, stand: stands.find((one) => one.ground === ground && one.size === size && one.text === text) })
       this.pads.set(order.pad, pad)
       return { maps: pad.maps(), ...(ground.fresh ? placed(mesh, ground.uvs.slice()) : {}) }
     }
-    const maps = ground && painted(ground, coats.map((coat, r) => (own[r] ? coat : null)), size, pictures)
+    const work = ground && new Work(ground, wanted, size, pictures)
+    work?.lays()
+    if (work && size <= 2048 && !Object.keys(pictures).length) this.stand = standOf(work, wanted)
+    const maps = work && work.closed()
     if (!ground?.fresh && !tiles.some(Boolean)) return { maps }
     const uvs = ground ? ground.uvs.slice() : Float64Array.from({ length: mesh.index.length * 2 }, (_, i) => mesh.uvs[mesh.index[i >> 1] * 2 + (i & 1)])
     mesh.runs.forEach((run, r) => tiles[r] && laidInSquares(mesh, shift, run, tiles[r], uvs))
@@ -154,8 +162,13 @@ export class Work {
   }
 
   all() {
-    const { spots, high, tilts, span } = this
     this.lays()
+    return this.closed()
+  }
+
+  // closed are the maps once all is laid.
+  closed() {
+    const { spots, high, tilts, span } = this
     const bumped = span.high[1] - span.high[0] > spots.px * 1e-3 || tilts !== null
     const normal = bumped ? tilted(this.ground, spots, high, tilts) : null
     return { ...closed(spots, this.out, normal, span), covers: this.covers }
