@@ -119,7 +119,8 @@ export class Canvas {
       host.remove()
       this.shown.delete(id)
     }
-    const seen = this.stage.seen()
+    // Under another page (book.js) nobody sees them: they are all drawn when there is nothing else to do, for the check.
+    const seen = !this.studio.covered && this.stage.seen()
     const later = []
     frames.forEach((frame, i) => {
       let at = this.shown.get(frame.id)
@@ -135,11 +136,11 @@ export class Canvas {
       at.frame = frame
       const spot = `left: ${frame.x}px; top: ${frame.y}px; width: ${frame.width}px; height: ${frame.height}px; z-index: ${i + 1}`
       if (at.spot !== spot) at.host.style.cssText = at.spot = spot
-      if (touch(frame, seen)) this.viewOf(frame.id)
+      if (seen && touch(frame, seen)) this.viewOf(frame.id)
       else later.push(frame.id)
     })
     this.rest(later)
-    this.drawOver()
+    if (seen) this.drawOver()
   }
 
   // rest draws the frames out of sight one at a time, when there is nothing else to do, so that they are

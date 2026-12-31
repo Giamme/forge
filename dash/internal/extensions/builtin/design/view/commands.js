@@ -2,6 +2,7 @@
 // palette or a control: each command once, with the words, the key and when it is there.
 import { caps, chord, steady, undoes } from '../~kit/controls.js'
 import { union } from '../~kit/snap.js'
+import { SYSTEM } from '../doc/board.js'
 import { contentHeight, flowOf, holderOf, isFree, resize, setSizing, shift } from '../doc/box.js'
 import { addFrame, copyFrame, copyFrames, copyOf, isLocked, isRoot, locksOf, moveTo, removeAll, setAttribute, setLocked, spotFor } from '../doc/edit.js'
 import { isHome, ownSize } from '../doc/framing.js'
@@ -18,6 +19,7 @@ import { flip } from './flip.js'
 import { showAll, sizer } from './framing.js'
 import { editable, tops } from './studio.js'
 import { swaps } from './swap.js'
+import { hasSystem } from './system.js'
 import { aligned, face, hasWords, resized } from './type.js'
 
 const named = (studio, items, more = 'things') => (items.length === 1 ? studio.called(items[0]) : `${items.length} ${more}`)
@@ -406,6 +408,8 @@ export const COMMANDS = [
   { id: 'panes', title: 'Show or hide the side panes', icon: 'panel-left', keys: 'Ctrl \\', also: 'Ctrl .', when: on.board, run: (s) => s.canvas.onpanes() },
   { id: 'follow', title: 'Follow what an AI does', icon: 'crosshair', when: on.board, run: (s) => ((s.follows = !s.follows), s.draw()) },
   { id: 'dark', title: 'Show it in the dark', icon: 'moon', keys: 'Shift D', when: on.board, run: (s) => ((s.scheme = s.scheme === 'dark' ? 'light' : 'dark'), s.draw()) },
+  { id: 'book', title: 'All that it has, as a page', icon: 'book-open', keys: 'Shift B', when: on.board, run: (s) => s.onbook(s.board.name) },
+  { id: 'system', title: 'The design system', icon: 'blocks', when: (s) => hasSystem(s) && !s.board?.isSystem, run: (s) => s.onbook(SYSTEM) },
   { id: 'play', title: 'Play the prototype', icon: 'play', keys: 'Shift P', when: on.board, run: (s) => s.canvas.onplay(s.frames[0] ?? s.one?.frame ?? s.board.start) },
   { id: 'help', title: 'The keys', icon: 'keyboard', keys: '?', when: () => true, run: (s) => s.canvas.onhelp() },
   { id: 'reference', title: 'Copy where it is, for an AI', icon: 'link', when: on.any, run: (s) => s.canvas.oncopy(s.words().map((w) => `${s.board.name}, frame ${w.frame}${w.element ? `, ${w.element}` : ''}`).join('\n')) },

@@ -124,6 +124,9 @@ export class Places {
   }
 }
 
+// placesFor are those of the page: whoever shows them has the same.
+export const placesFor = (studio) => (studio.places ??= new Places(studio))
+
 // anotherPart is the choice of another one in the place of a thing, everywhere: kin are those that there are, {value, title}, and
 // replace(value) does it.
 export function anotherPart(studio, { kin, chosen, choose, replace }) {
@@ -140,5 +143,5 @@ export async function replaceEverywhere(studio, token, to) {
   const title = `${to.name.slice(2)} in the place of ${token.name.slice(2)}`
   const work = (draft) => replaceToken(draft, token.name, to.name)
   if (!isTheirs(board, token) || !isTheirs(board, to)) return studio.act(title, work)
-    return users.everywhere(title, work, (bridge, from, made) => replaceOnOthers(bridge, from, token.name, to.name, title, made))
+  return users.everywhere(title, work, (bridge, from, made) => replaceOnOthers(bridge, from, token.name, to.name, title, made))
 }

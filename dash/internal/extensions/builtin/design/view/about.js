@@ -9,7 +9,9 @@ import { elements, takes, value } from '../doc/markup.js'
 import { namedIn, propertiesOf, setProperties } from '../doc/properties.js'
 import { SLOT, setSlot, slotsOf } from '../doc/slots.js'
 import { slug, unique } from '../doc/board.js'
+import { merging } from './copies.js'
 import { iconFor } from './filling.js'
+import { anotherPart, placesFor } from './places.js'
 
 const lower = (words) => words[0].toLowerCase() + words.slice(1)
 const STATUS = [
@@ -49,7 +51,16 @@ export function aboutParts(studio, name, inspector) {
     ${inspector.part('What it is for', () => html`${words('about')}<div class="choose">${status}</div>`)}
     ${inspector.part('When to use it', () => html`${words('use')}${words('avoid')}`, { shut: 'use' })}
     ${inspector.part('What copies can set', () => properties(studio, name))}
+    ${inspector.part('Where it is used', () => used(studio, name), { shut: 'used' })}
     ${inspector.part('Its code', () => code, { shut: 'source' })}`
+}
+
+// used are its copies over all boards of the project, and another one in its place.
+function used(studio, name) {
+  const { items = [] } = studio.readOnly ? {} : merging(studio, name)
+  return html`<div class="used">${placesFor(studio).part('component', componentOf(studio.board, name))}
+    ${items.length ? anotherPart(studio, { kin: items.map(({ title }) => ({ value: title, title })), chosen: studio.instead?.name === name ? studio.instead.to : '', choose: (to) => ((studio.instead = { name, to }), studio.draw()), replace: (to) => items.find(({ title }) => title === to)?.run() }) : nothing}
+    <button type="button" class="fd-key" data-size="small" @click=${() => studio.onbook(studio.board.name, `component ${name}`)}><fd-icon name="book-open" size="13"></fd-icon>See it as a page</button></div>`
 }
 
 // properties lists what can be set of its copies, each to be called by another name, told about, and moved.

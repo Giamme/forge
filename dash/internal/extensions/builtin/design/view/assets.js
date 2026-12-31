@@ -27,6 +27,15 @@ const isDot = (path) => /(^|\/)\.(?!\.\/)/.test(path) // a file or a folder that
 const MOST = 240 // icons shown at once
 const AGAIN = 10_000 // ms after which icons that did not load are asked for again
 
+// copyOf is a copy of a component as a thing to put on a page (gestures.js).
+export const copyOf = (board, one) => ({
+  title: one.name,
+  html: markupOf(one),
+  unpack: (draft, file, parent, index) => insertHtml(draft, file, parent, index, markupOf(one, file, draft)),
+  dress: (draft, file) => linkSheet(draft, file, homeOf(one.file)),
+  fits: (file) => fits(board, one.name, file),
+})
+
 export class Assets {
   constructor(studio, el) {
     this.studio = studio
@@ -128,7 +137,7 @@ export class Assets {
     const n = copiesOf(board, one.name).length
     const { about, status } = contractOf(board, one.name)
     const isOut = status === 'outdated'
-    const thing = { title: one.name, html: markupOf(one), unpack: (draft, file, parent, index) => insertHtml(draft, file, parent, index, markupOf(one, file, draft)), dress: (draft, file) => linkSheet(draft, file, homeOf(one.file)), fits: (file) => fits(board, one.name, file) }
+    const thing = copyOf(board, one)
     return html`<button type="button" class="fd-card" data-tile tabindex=${stop(i)} ?data-outdated=${isOut} aria-label=${`${one.name}, ${n} on the board${isOut ? ', outdated' : ''}`} data-tip=${about || nothing} @pointerdown=${(event) => this.take(event, thing)} @click=${(event) => event.detail === 0 && this.put(thing)} @contextmenu=${(event) => (event.preventDefault(), event.stopPropagation(), this.menu(event, one, thing))}>
       ${looks(studio, one)}
       <span class="fd-caption"><b>${one.name}</b>${isOut ? html`<small>outdated</small>` : status === 'draft' ? html`<small>draft</small>` : n ? html`<small>${n}</small>` : nothing}</span>

@@ -2,6 +2,7 @@
 // was done to it, and the way from here to a run.
 import { rgba } from '../~kit/controls.js'
 import { html, live, nothing, typing } from '../~kit/html.js'
+import { SYSTEM } from '../doc/board.js'
 import { componentsOf } from '../doc/components.js'
 import * as css from '../doc/css.js'
 import { folded, goesAlong, together } from '../doc/found.js'
@@ -254,7 +255,7 @@ export class Pane {
     if (!board.system) return null
     return {
       words: 'This board uses the project’s: its tokens and components come from there, and what the board says otherwise is its own.',
-      key: html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.onsystem()}><fd-icon name="blocks" size="13"></fd-icon>Open it</button>`,
+      key: html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.onbook(SYSTEM)}><fd-icon name="blocks" size="13"></fd-icon>Open it</button>`,
     }
   }
 
@@ -282,6 +283,7 @@ export class Pane {
   // show brings what was found before the person: the thing itself, in the scheme, as the variant and in the state in which it is so.
   show(one) {
     const { studio } = this
+    if (studio.covered) studio.onuncover()
     if (one.tab) studio.tab = one.tab
     if (one.scheme) studio.scheme = one.scheme
     this.pick(one)

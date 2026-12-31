@@ -311,8 +311,8 @@ function saysScore(boards, found, values) {
 }
 
 // looking goes over the design system of a board, or of a system with the boards that use it, and yields where it may be
-// interrupted. It answers {findings, score}: each finding is {id, board, rule, title, text, grave, n, at, tab, mend}, at the places
-// it is about, {file, key, selector}, and mend a step that sees to it, {title, work(draft), takes}, where that is safe; score is
+// interrupted. It answers {findings, score}: each finding is {id, board, rule, about, title, text, grave, n, at, tab, mend}, about the
+// names that it is of, at the places it is about, {file, key, selector}, and mend a step that sees to it, {title, work(draft), takes}, where that is safe; score is
 // {word, text}. users are boards that use the system and are asked for that alone. strict holds what stands on the boards to the
 // system, or answers for each whether it does, and work reads a colour that only a browser can.
 export function* looking(boards, { strict = false, work, users = [] } = {}) {
@@ -330,7 +330,7 @@ export function* looking(boards, { strict = false, work, users = [] } = {}) {
           continue
         }
         const { about, grave = false, at: places = [], n = 1, tab = null, mend = null, ...rest } = one
-        findings.push({ id: idOf('system', one.rule, ...about), board: board.name, kind: 'system', grave, n, at: places, tab, ...rest, ...(mend && { mend }) })
+        findings.push({ id: idOf('system', one.rule, ...about), board: board.name, kind: 'system', about, grave, n, at: places, tab, ...rest, ...(mend && { mend }) })
       }
     }
   }

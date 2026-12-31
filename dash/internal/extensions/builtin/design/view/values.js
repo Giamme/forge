@@ -42,6 +42,9 @@ export const aboutOf = (token) =>
 // saysIt says that a token is one that some words look for: by its name, its values and what is said of it.
 export const saysIt = (token, words) => !words || [token.name, token.value, token.shows, token.about, token.outdated, token.outdated && 'outdated'].some((one) => String(one || '').toLowerCase().includes(words))
 
+// titled are some looks of a token (looksIn) with what each is called beside the others: without a dark one the first is no light.
+export const titled = (looks) => looks.map((one, i) => (i || looks.some(({ key }) => key === 'dark') ? one : { ...one, title: 'As it is' }))
+
 // modeOf is the mode that a token's value is changed in: the one that the canvas is switched to. The dark is one for a
 // colour, and for what has another value there already. Of modes of two groups the one is meant that it says already.
 export function modeOf({ modes, scheme, tokens }, token) {

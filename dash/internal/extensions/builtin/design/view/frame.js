@@ -292,6 +292,7 @@ export class FrameView {
       })
     const schemes = value(find(page.root, (n) => n.tag === 'meta' && value(n, 'name') === 'color-scheme') ?? NONE, 'content')
     if (schemes) texts.unshift(`html { ${css.scopedDecl({ name: 'color-scheme', value: schemes }, env2)} }`)
+    Object.assign(this, { texts, loaded }) // what it is dressed in, for a copy of it that stands elsewhere (leaflet.js)
     const probe = probeOf(this.asked.map((query) => css.asPixels(query, env2)))
     const adopted = [BASE, ...texts, STILL, ...(probe ? [probe] : [])].map(sheetOf)
     const now = this.root.adoptedStyleSheets

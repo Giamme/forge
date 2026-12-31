@@ -6,17 +6,17 @@ import { textStyles } from '../doc/lettering.js'
 import { keyOf, SCHEME, whenOf } from '../doc/modes.js'
 import { calledMode, looksIn } from '../doc/switching.js'
 import { isSaidIn, resolve, setAbout, valueIn } from '../doc/tokens.js'
-import { anotherPart, Places, replaceEverywhere } from './places.js'
+import { anotherPart, placesFor, replaceEverywhere } from './places.js'
 import { styleParts } from './styles.js'
 import { menuOf } from './tokenwork.js'
-import { modeOf, valueField } from './values.js'
+import { modeOf, titled, valueField } from './values.js'
 
 export class TokenSheet {
   // sets says that its values are set here.
   constructor(studio, { sets = false } = {}) {
     this.studio = studio
     this.sets = sets
-    this.places = new Places(studio)
+    this.places = placesFor(studio)
     this.name = null
     this.to = ''
     this.more = new Set() // the modes in which it says nothing, and that somebody asked for
@@ -94,7 +94,7 @@ export class TokenSheet {
     // A colour has a value for the dark or is to get one.
     const isOn = ({ key }) => key === 'base' || isSaidIn(token, key) || more.has(key) || (key === 'dark' && token.kind === 'color')
     const others = looks.filter((one) => !isOn(one))
-    return html`<div class="each">${looks.filter(isOn).map(({ key, title, look }) => html`<div ?data-soft=${key !== 'base' && !isSaidIn(token, key)}><span>${title}</span>${valueField(studio, token, { mode: key, look, label: looks.length > 1 ? `${token.name}, ${title.toLowerCase()}` : token.name })}</div>`)}
+    return html`<div class="each">${titled(looks.filter(isOn)).map(({ key, title, look }) => html`<div ?data-soft=${key !== 'base' && !isSaidIn(token, key)}><span>${title}</span>${valueField(studio, token, { mode: key, look, label: looks.length > 1 ? `${token.name}, ${title.toLowerCase()}` : token.name })}</div>`)}
       ${others.length ? html`<fd-select label="Another value for a mode" ?disabled=${studio.readOnly} .options=${[{ value: '', title: 'Another value for…' }, ...others.map(({ key, title }) => ({ value: key, title }))]} .value=${live('')} @change=${({ detail }) => (detail.value && more.add(detail.value), this.draw())}></fd-select>` : nothing}
     </div>`
   }

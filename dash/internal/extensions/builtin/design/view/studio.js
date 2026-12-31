@@ -49,6 +49,7 @@ export class Studio {
     this.onback = () => {} // set by the page: opens it again when it comes back
     this.onsystem = () => {} // set by the page: opens the design system
     this.ongo = () => {} // set by the page: opens a board at a place, (name, {frame, element, file})
+    this.onbook = () => {} // set by the page: opens all that a board has as a page (book.js), at a part of it, (name, at)
     this.onuncover = () => {} // set by the page: takes away what lies over the canvas
     this.covered = false // whether something lies over it, as the page of a design system does (book.js)
     this.alone = null // the board that the page is open for alone (tab.js); null in the page that has them all
@@ -125,7 +126,7 @@ export class Studio {
     const went = ++this.went
     const board = await Board.open(this.own, name)
     if (went !== this.went) return null
-    sizeParts(this, board)
+    if (!this.covered) sizeParts(this, board)
     this.clear()
     this.board = board
     this.lost = null
@@ -174,7 +175,7 @@ export class Studio {
       changed = await this.miss(board)
     }
     if (changed?.size && board === this.board) {
-      sizeParts(this, board, changed)
+      if (!this.covered) sizeParts(this, board, changed)
       this.held = null
       this.keep()
       this.draw()
