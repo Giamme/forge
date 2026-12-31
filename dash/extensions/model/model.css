@@ -143,10 +143,16 @@
   flex-wrap: wrap;
 }
 .strip-tools > .amounts {
+  flex-wrap: wrap;
   gap: 4px;
 }
 .strip-tools fd-number {
   width: 116px;
+}
+@container tray (max-width: 560px) {
+  .strip-tools fd-number {
+    width: 102px;
+  }
 }
 .strip-tools fd-color {
   width: 128px;
