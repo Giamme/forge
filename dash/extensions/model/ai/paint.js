@@ -388,7 +388,7 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
         // A light version is baked from its sculpts, in the way it was last time where nothing else is said.
         const { object: light } = find(doc.scene, name)
         const { looksOf: its = [], baked } = light
-        const own = from === undefined ? its.filter((one) => find(doc.scene, one)) : known(doc.scene, [from].flat())
+        const own = from === undefined ? its.filter((one) => one !== name && find(doc.scene, one)) : known(doc.scene, [from].flat())
         const was = own.length && baked ? { ...baked, material: wornOf(doc.scene, light, doc.folder) } : {}
         return mapped(bench, doc, name, { from: own, size: size ?? was.size, occlusion: occlusion ?? was.occlusion, reach: reach ?? was.reach, material: material ?? was.material, look })
       })
@@ -409,7 +409,7 @@ export function paintTools({ desk, tell, known, nothing, called }, { tellNear, s
       }
       const how = { size, occlusion, material: material?.trim() || `${name} baked`, folder: `${doc.folder}/${TEXTURES}` }
       let got
-      if (from.length) got = await bakedFrom({ builder: bench.builder, coats: bench.coats, ready }, scene, name, from, { ...how, reach })
+      if (from.length) got = await bakedFrom({ builder: bench.builder, coats: bench.coats, ready, signed: bench.library.signed }, scene, name, from, { ...how, reach })
       else {
         got = await bakedOn(bench.coats, bench.builder, scene, name, { size, occlusion, ready })
         got = { ...got, ...(await dressedIn(got, how)) }

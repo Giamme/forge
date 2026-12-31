@@ -4,12 +4,14 @@ import { chord } from '../~kit/controls.js'
 import { listed } from '../ai/words.js'
 import { MOTIONS, amountFor, motionFor } from '../anim/motions.js'
 import { lastKey, placeIn } from '../anim/clip.js'
-import { addClip, change, duplicate, group, insert, repivot, separate, setKey, setLength, track, ungroup, withClip } from '../doc/edit.js'
+import { addClip, change, duplicate, group, insert, outermost, repivot, separate, setKey, setLength, track, withClip } from '../doc/edit.js'
+import { needsOf } from '../doc/pair.js'
+import { saidIn } from '../doc/refs.js'
 import { find, freshName, kindOf, walk } from '../doc/scene.js'
 import { add, boxSize, inverse, moved, mul, rounded, sub } from '../geo/vec.js'
 import { splits, unpack } from '../in/apart.js'
 import { FLOW_COMMANDS } from './flow-start.js'
-import { PAIR_COMMANDS, removed } from './pairing.js'
+import { PAIR_COMMANDS, removed, ungroupedHere } from './pairing.js'
 import { GOES, pressIn } from './way-commands.js'
 import { MODES } from './world.js'
 
@@ -46,17 +48,7 @@ export function groupPicked(studio, fields = {}, title = 'Group') {
   return name
 }
 
-export function ungroupPicked(studio) {
-  let { scene } = studio.doc
-  const pick = []
-  for (const { name, children } of studio.objects) {
-    if (!children?.length) continue
-    const made = ungroup(scene, name)
-    scene = made.scene
-    pick.push(...made.names)
-  }
-  studio.commit(scene, `Ungroup ${studio.called()}`, { pick })
-}
+export const ungroupPicked = (studio) => ungroupedHere(studio, studio.objects.filter(({ children }) => children?.length).map(({ name }) => name), `Ungroup ${studio.called()}`)
 
 const NAMED = { union: 'Joined', subtract: 'Cut', intersect: 'Shared', hull: 'Wrapped' }
 
@@ -278,19 +270,20 @@ export function copyClip(studio) {
 
 const MARK = 'forge_model_part'
 
-// copied is what is picked as a text: the objects with the materials they need and the way they move.
+// copied is what is picked as a text: the objects with the materials they need and the way they move. of is the model that they are from,
+// and needs are the sculpts that light bodies among them have their form or their looks from: another model needs these too (paste in
+// files.js).
 export function copied(studio, names = studio.tops) {
   const { scene } = studio
   const objects = names.map((name) => find(scene, name).object)
+  const needs = outermost(scene, Object.values(needsOf(scene, names, { looks: true })).flat()).map((name) => find(scene, name).object)
   const looks = new Set()
   const inside = new Set()
-  walk({ objects }, (one) => {
-    inside.add(one.name)
-    if (one.material) looks.add(one.material)
-  })
+  walk({ objects }, (one) => void inside.add(one.name))
+  walk({ objects: [...objects, ...needs] }, (one) => saidIn(one, 'material').forEach((name) => looks.add(name)))
   const materials = Object.fromEntries([...looks].filter((name) => scene.materials[name]).map((name) => [name, scene.materials[name]]))
   const clips = Object.fromEntries(Object.entries(scene.clips).map(([name, { length, tracks }]) => [name, { length, tracks: Object.fromEntries(Object.entries(tracks).filter(([one]) => inside.has(one))) }]).filter(([, { tracks }]) => Object.keys(tracks).length))
-  return JSON.stringify({ [MARK]: 1, objects, materials, ...(Object.keys(clips).length ? { clips } : {}) }, null, 2)
+  return JSON.stringify({ [MARK]: 1, objects, materials, ...(Object.keys(clips).length ? { clips } : {}), ...(needs.length ? { of: studio.doc.folder, needs } : {}) }, null, 2)
 }
 export const isPart = (text) => text.trimStart().startsWith('{') && text.includes(MARK)
 

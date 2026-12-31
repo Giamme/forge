@@ -73,12 +73,12 @@ export class Shelf {
   // partsOf is a file with all that it names beside it, once it was opened.
   partsOf = (path) => [path, ...(this.beside.get(path) ?? [])]
 
-  // forget lets go of files that changed, and of those that name one of them. It answers whether any was ever opened. What
+  // forget lets go of files that changed, and of those that name one of them. It answers which of them were ever opened. What
   // they name stays known: one of them may be just being read, and who reads it asks for that afterwards.
   forget(paths) {
     const gone = [...this.beside.keys()].filter((file) => this.partsOf(file).some((path) => paths.includes(path)))
     for (const file of gone) for (const kept of [this.files, this.there]) kept.delete(file)
-    return gone.length > 0
+    return gone
   }
 
   // load is a file, or one part of it, as a mesh: see meshOf.

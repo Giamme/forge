@@ -82,7 +82,8 @@ export class Builder {
     this.last = new Map() // an object's name -> what it had last, which shows while the next is made
     this.wanted = new Map() // the same -> the key of the next
     this.waiting = new Map() // key -> a promise of it
-    this.read = new Set() // the keys of what is read from files
+    this.read = new Map() // the key of what is read from a file -> which file
+    this.turns = new Map() // a file that changed -> how often
     this.bytes = 0 // that all that is known takes
     this.most = { many: KEPT, bytes: ROOM }
     this.join = join
@@ -129,7 +130,7 @@ export class Builder {
     if (['shape', 'join', 'file'].includes(kind) && isWorked(object)) return this.worked(object, scene, slot)
     if (kind === 'shape') return this.shape(object)
     if (kind === 'join') return this.later(object, () => treeOf(object, this, scene), async ({ looks, ...tree }) => ({ ...(await this.join(tree, scene)), ...(looks ? { looks } : {}) }), slot)
-    if (kind === 'file') return this.later(object, () => ({ file: object.file, part: object.part ?? null, alone: !!object.alone, size: object.size ?? 0, origin: object.origin ?? 0, flesh: object.flesh }), () => this.file(object), slot)
+    if (kind === 'file') return this.later(object, () => ({ file: object.file, ...(this.turns.has(object.file) ? { turn: this.turns.get(object.file) } : {}), part: object.part ?? null, alone: !!object.alone, size: object.size ?? 0, origin: object.origin ?? 0, flesh: object.flesh }), () => this.file(object), slot)
     return null
   }
 
@@ -164,6 +165,7 @@ export class Builder {
       for (const { name, own: alone, key } of namedIn(all)) {
         const found = find(scene, name)
         if (!found) throw new Error(`${object.name}: there is no object called ${name}`)
+        if (place?.path.some((one) => one.name === name)) throw new Error(`${object.name} is made of ${name} and lies in it: move it out of there`)
         if (name === object.name || found.path.some((one) => one.name === object.name) || this.making?.has(name)) throw new Error(`${object.name}: ${name} is made of it, so it cannot be made by ${name}`)
         this.making = new Set([...(this.making ?? []), object.name])
         try {
@@ -253,7 +255,7 @@ export class Builder {
       return { ...NONE, key: `wrong ${object.name}`, error: error.message }
     }
     const key = typeof what.key === 'string' ? what.key : JSON.stringify(what)
-    if (what.file) this.read.add(key)
+    if (what.file) this.read.set(key, what.file)
     const known = this.known.get(key)
     if (known) return this.keep(slot, key, known)
     this.wanted.set(slot, key)
@@ -287,13 +289,16 @@ export class Builder {
     return { ...mesh, positions: mesh.positions.map((n) => n * k), ...(mesh.flesh ? { flesh: sized(mesh.flesh, k) } : {}) }
   }
 
-  // forget lets go of what was read from files, or could not be, and of what is just being read, when one of them changed.
-  forget() {
-    for (const key of this.read) {
+  // forget lets go of what was read from files, or could not be, and of what is just being read. files are those that changed, and
+  // what is made out of one of them is made anew from then on as well: it goes by another key. Without files it is all of them.
+  forget(files = null) {
+    for (const file of files ?? []) this.turns.set(file, (this.turns.get(file) ?? 0) + 1)
+    for (const [key, file] of [...this.read]) {
+      if (files && !files.includes(file)) continue
       this.drop(key)
       this.waiting.delete(key)
+      this.read.delete(key)
     }
-    this.read.clear()
   }
 
   // begin is for another model: what the one before had need not stay, and an object of the same name is another one.

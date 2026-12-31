@@ -12,7 +12,7 @@
 import { MATERIAL } from '../doc/looks.js'
 import * as edit from '../doc/edit.js'
 import { slugOf } from '../doc/library.js'
-import { find, kindOf } from '../doc/scene.js'
+import { filesOf, find, kindOf, walk } from '../doc/scene.js'
 import { saidIn } from '../doc/refs.js'
 import { bodiesOf, textured } from '../paint/coats.js'
 import { sizeFor } from '../paint/fields.js'
@@ -133,14 +133,17 @@ export function dressOf(modifiers = []) {
 }
 
 // dressedIn has an object made of one plain material alone, which takes what was baked: { scene, material, files }, files being
-// [path, bytes], in folder.
-export async function dressedIn({ scene, body: { object, made }, look: { baked, clear, ...rest }, bright, name = object.name }, { material, folder, occlusion }) {
+// [path, bytes], in folder. It is called what `wanted` says, or gets a number where another body wears one of that name: what is baked
+// for one body is laid out for that one alone. No picture that something else of the scene names is written over either.
+export async function dressedIn({ scene, body: { object, made }, look: { baked, clear, ...rest }, bright, name = object.name }, { material: wanted, folder, occlusion }) {
+  const material = isWornBeside(scene, wanted, name) ? freeName(scene, wanted) : wanted
+  const slug = slugFor(scene, material, slugOf(name) || 'object', folder)
   const files = []
   const its = { ...rest }
   if (clear && !its.cutout) its.cutout = 0.5
   for (const [slot, field, word] of MAPS) {
     if (!baked[slot]) continue
-    its[field] = `${folder}/${slugOf(name) || 'object'}-${word}.png`
+    its[field] = `${folder}/${slug}-${word}.png`
     await baked[slot].pack()
     files.push([its[field], baked[slot].bytes])
   }
@@ -153,8 +156,36 @@ export async function dressedIn({ scene, body: { object, made }, look: { baked, 
   const next = edit.made(scene, { name: material, ...plainly }).scene
   const several = object.shape === undefined || object.shape === 'file' || made.mesh.runs.some((run) => run.material) || saidIn({ ...object, material: undefined }, 'material').size > 0
   const { modifiers = [] } = find(next, name).object
-  const dress = several ? (dressOf(modifiers) === material ? {} : { modifiers: [...modifiers, { kind: 'dress', select: 'all', material }] }) : { material }
+  const dress = several ? { modifiers: dressedAll(scene, modifiers, material, folder) } : { material }
   return { scene: edit.change(next, name, { paint: null, ...dress }), material, files }
+}
+
+// dressedAll are changes that leave all of a body in a material. One that did so for what was baked before does it for this one.
+function dressedAll(scene, modifiers, material, folder) {
+  const last = dressOf(modifiers)
+  if (last === material) return modifiers
+  const dress = { kind: 'dress', select: 'all', material }
+  return isBaked(scene, last, folder) ? modifiers.with(modifiers.findLastIndex((one) => one.material === last), dress) : [...modifiers, dress]
+}
+
+// isBaked says whether a material has pictures that lie in a folder of the model.
+export const isBaked = (scene, material, folder) => Object.values(scene.materials[material] ?? {}).some((one) => typeof one === 'string' && one.startsWith(`${folder}/`))
+
+// isWornBeside says whether another object than the one of that name wears a material, on itself or on some of its faces.
+export function isWornBeside(scene, material, name) {
+  let is = false
+  walk(scene, (object) => void (is ||= object.name !== name && saidIn(object, 'material').has(material)))
+  return is
+}
+
+// slugFor is what the pictures of a material are called in front, so that none of them is one that something else in the scene names.
+function slugFor(scene, material, slug, folder) {
+  const { [material]: _, ...materials } = scene.materials
+  const others = new Set(filesOf({ ...scene, materials }))
+  const isTaken = (one) => MAPS.some(([, , word]) => others.has(`${folder}/${one}-${word}.png`))
+  let free = slug
+  for (let i = 2; isTaken(free); i++) free = `${slug}-${i}`
+  return free
 }
 
 // texturesFor makes the pictures of some bodies of a scene for a program, and those bodies as a .glb where they have the

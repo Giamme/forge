@@ -20,6 +20,7 @@ export const LIGHTENED = {
       reach: { kind: 'length', of: null, about: 'how far from the body the others were looked for' },
       form: { kind: 'text', of: null, most: 40, about: 'a sign for the body as it was' },
       of: { kind: 'names', of: null, most: 20, about: 'a sign for each of looksOf as it was' },
+      files: { kind: 'names', of: null, most: 200, about: 'the files that all of these are made of, each with a sign for what was in it' },
     },
   },
 }

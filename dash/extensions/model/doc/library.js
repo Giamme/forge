@@ -1,6 +1,7 @@
 // library.js: what a project has of 3D: its models, each a folder in models/ with a scene.json, and the .glb, .gltf
 // and .obj files it keeps, wherever they are.
 import { fileName } from '../~kit/names.js'
+import { keyOf } from '../geo/picture.js'
 import { Stamps, stampOf } from '../out/stamp.js'
 import { FILE } from './doc.js'
 import { EMPTY, readScene } from './scene.js'
@@ -58,6 +59,8 @@ export class Library {
     this.models = [] // { path: 'models/desk-lamp', name, file, size, modified }
     this.files = [] // { path, name, kind, size, modified, href }
     this.now = new Map() // the path of each file that a model is or may be made of -> which it is: when it changed, and its size
+    this.signs = new Map() // the path of each file whose content somebody asked for since it changed -> a sign of that, null where it cannot be read
+    this.signing = new Map() // those that are read for it just now -> a promise
     this.late = false // whether the app took too long to look through the project, and left out what git does not know
     this.heard = () => {} // is told the paths of those that came, changed or went, as who keeps what was read has to know
     this.learned = () => {} // is told when more is known of whose the .glb files are than load waited for
@@ -79,6 +82,7 @@ export class Library {
     const others = [...new Set([...this.now.keys(), ...now.keys()])].filter((path) => this.now.get(path) !== now.get(path))
     const changed = others.length > 0 || late !== this.late
     Object.assign(this, { models, files, now, late })
+    this.forget(others)
     if (others.length) this.heard(others)
     return changed
   }
@@ -123,6 +127,29 @@ export class Library {
   // noted it.
   which = (paths, now = this.now) => Object.fromEntries(paths.map((path) => [path, now.get(path) ?? '']))
   same = (which) => !!which && Object.entries(which).every(([path, was]) => (this.now.get(path) ?? '') === was)
+
+  // sign is a sign of what is in a file, by which one knows whether it is another since, whenever it was written and on whichever
+  // computer: undefined while nobody has asked for it, null where it cannot be read. signed has those of some files at hand, and gives
+  // them as a light body notes them down (doc/pair.js), each its path and then its sign.
+  sign = (path) => this.signs.get(path)
+  signed = async (paths) => {
+    for (const path of paths) if (!this.signs.has(path)) await (this.signing.get(path) ?? this.signOf(path))
+    return paths.filter((path) => this.sign(path)).map((path) => `${path} ${this.sign(path)}`)
+  }
+  signOf(path) {
+    const coming = this.bytes(path).then(keyOf, () => null).then((sign) => {
+      if (this.signing.get(path) !== coming) return // it changed meanwhile
+      this.signing.delete(path)
+      this.signs.set(path, sign)
+    })
+    this.signing.set(path, coming)
+    return coming
+  }
+
+  // forget lets go of what is known of files that are others now.
+  forget(paths) {
+    for (const path of paths) for (const known of [this.signs, this.signing]) known.delete(path)
+  }
 
   async list(what) {
     try {

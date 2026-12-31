@@ -56,7 +56,7 @@ export function formsSay(name, high, forms) {
 
 // lightened is a scene in which a high-poly object has its light version, baked and in its place, with the sculpt hidden:
 // { scene, name, isNew, files, got, forms }. got is what bakedFrom gave, null where nothing was baked, and forms what formsSay tells
-// of. want is { triangles, name, how, flow, bake, size, occlusion, reach }, any of them; on is { builder, coats, ready } as bakedFrom
+// of. want is { triangles, name, how, flow, bake, size, occlusion, reach }, any of them; on is { builder, coats, ready, signed } as bakedFrom
 // takes it, and folder that of the model.
 export async function lightened(on, scene, high, want, folder) {
   const { bake = true, size, occlusion, reach } = want

@@ -10,15 +10,20 @@ import { find, readScene } from '../../../extensions/model/doc/scene.js'
 import { closed } from '../../../extensions/model/geo/body.js'
 import { bodyIn, placed } from '../../../extensions/model/geo/build.js'
 import { Tree } from '../../../extensions/model/geo/tree.js'
+import { boxSize } from '../../../extensions/model/geo/vec.js'
 import { opened } from '../../../extensions/model/in/pack.js'
 import { flatOf } from '../../../extensions/model/paint/flat.js'
 import { readPicture } from '../../../extensions/model/paint/png.js'
-import { command } from '../../../extensions/model/view/commands.js'
+import { command, copied } from '../../../extensions/model/view/commands.js'
+import { paste } from '../../../extensions/model/view/files.js'
 import { openLightening } from '../../../extensions/model/view/lightening.js'
+import { pairPage } from '../../../extensions/model/view/pairing.js'
 import { exportMenu, objectMenu } from '../../../extensions/model/view/menu.js'
 import { Outliner } from '../../../extensions/model/view/outliner.js'
 import { World } from '../../../extensions/model/view/world.js'
+import { render } from '../../../internal/extensions/kit/html.js'
 import { opened as openedInView } from './model-hand-kit.js'
+import { pngOf } from './model-picture-kit.js'
 import { built, project, sceneOf, serve, studioOf, worker } from './model-kit.js'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -123,11 +128,11 @@ describe('a scene with a sculpt and its light version', () => {
     expect(after((one) => one)).toBe(null)
     expect(bakedState(pair(), lightsIn(pair())[0])).toEqual({ none: true })
     for (const same of [change('Light', { position: [4, 0, 0], rotation: [0, 90, 0] }), change('Rock high', { position: [1, 1, 1], hidden: null, about: 'the sculpt' }), change('Light', { budget: 400 })]) expect(after(same)).toBe(null)
-    const rough = { changed: ['Rock high'], own: false }
+    const rough = { changed: ['Rock high'], own: false, files: [] }
     expect(after(change('Rock high', { radius: 0.4 }))).toEqual(rough)
     expect(after((one) => edit.relook(one, 'Stone', { color: '#335577' }))).toEqual(rough)
     expect(after(change('Rock high', { paint: { layers: [{ kind: 'fill', color: '#ff0000' }] } }))).toEqual(rough)
-    expect(after(change('Light', { modifiers: [{ kind: 'lighter', over: 'Rock high', triangles: 300 }] }))).toEqual({ changed: [], own: true })
+    expect(after(change('Light', { modifiers: [{ kind: 'lighter', over: 'Rock high', triangles: 300 }] }))).toEqual({ changed: [], own: true, files: [] })
   })
 
   it('knows it too where another picture is pressed into the one or the other', () => {
@@ -137,8 +142,28 @@ describe('a scene with a sculpt and its light version', () => {
     const noted = notedOn(both, 'Light', ['Rock high'], { size: 256 })
     const state = (one) => bakedState(one, lightsIn(one)[0])
     expect(state(noted)).toBe(null)
-    expect(state(edit.change(noted, 'Rock high', { modifiers: [pressed('art/b.png')] }))).toEqual({ changed: ['Rock high'], own: false })
-    expect(state(edit.change(noted, 'Light', { modifiers: [find(noted, 'Light').object.modifiers[0], pressed('art/b.png')] }))).toEqual({ changed: [], own: true })
+    expect(state(edit.change(noted, 'Rock high', { modifiers: [pressed('art/b.png')] }))).toEqual({ changed: ['Rock high'], own: false, files: [] })
+    expect(state(edit.change(noted, 'Light', { modifiers: [find(noted, 'Light').object.modifiers[0], pressed('art/b.png')] }))).toEqual({ changed: [], own: true, files: [] })
+    // What is in the picture counts as well, where somebody knows it: null and undefined say that nobody does.
+    const signed = notedOn(both, 'Light', ['Rock high'], { size: 256, files: ['art/a.png 1x.2y', 'art/other.png 3z'] })
+    expect(find(signed, 'Light').object.baked.files).toEqual(['art/a.png 1x.2y'])
+    const by = (sign) => bakedState(signed, lightsIn(signed)[0], () => sign)
+    expect(['1x.2y', null, undefined].map(by)).toEqual([null, null, null])
+    expect(by('4w')).toEqual({ changed: [], own: false, files: ['art/a.png'] })
+  })
+
+  it('goes by its files wherever the model lies: another name of it changes nothing', () => {
+    const at = (folder) => {
+      const file = { kind: 'displace', file: `${folder}/textures/a.png`, size: 0.2, height: 0.01 }
+      return edit.change(edit.relook(pair(), 'Stone', { map: `${folder}/textures/stone.png` }), 'Rock high', { modifiers: [file] })
+    }
+    const { baked } = find(notedOn(at('models/first'), 'Light', ['Rock high'], { size: 256, files: ['models/first/textures/a.png 1x'] }), 'Light').object
+    const moved = edit.change(at('models/second'), 'Light', { baked })
+    const state = (one, sign) => bakedState(one, lightsIn(one)[0], sign)
+    expect(state(moved)).toBe(null)
+    expect(state(moved, (path) => (path === 'models/second/textures/a.png' ? '1x' : null))).toBe(null)
+    expect(state(moved, () => '2x').files).toEqual(['models/second/textures/a.png'])
+    expect(state(edit.change(at('elsewhere'), 'Light', { baked })).changed).toEqual(['Rock high'])
   })
 
   it('shows the one, the other or both, and gives a game the light one whatever shows', () => {
@@ -156,6 +181,29 @@ describe('a scene with a sculpt and its light version', () => {
     expect(shows(forGame(edit.change(scene, 'Light', { hidden: true })).scene)).toEqual([])
     const plain = sceneOf([ROCK], { materials: MATERIALS })
     expect(forGame(plain).scene).toBe(plain)
+  })
+
+  it('takes a join as one body: high of a part of it hides nothing of that, and the check says where it belongs', async () => {
+    const cup = (more = {}) => ({ name: 'Cup', join: 'subtract', children: [{ name: 'Body', shape: 'box', high: true }, { name: 'Hole', shape: 'box', size: 0.4 }], ...more })
+    const scene = sceneOf([cup()])
+    expect([[...highsIn(scene)], forGame(scene).left]).toEqual([[], []])
+    expect(check(scene, await built(scene)).map(({ say }) => say)).toContain('Body says high, but is a part of Cup, which is one body: it means nothing there. Say it of Cup, if all of that is high-poly.')
+    const all = sceneOf([cup({ high: true })])
+    expect([[...highsIn(all)], forGame(all).left]).toEqual([['Cup', 'Body', 'Hole'], ['Cup']])
+  })
+
+  it('has nobody as the light version of itself, nor a lamp as one of anything', async () => {
+    const { scene } = readScene(JSON.stringify({ forge_model: 1, objects: [{ name: 'Me', shape: 'box', looksOf: ['Me'] }, { name: 'Lamp', light: 'point', looksOf: ['Me'] }] }))
+    expect(lightsIn(scene)).toEqual([])
+    expect(check(scene, await built(scene)).map(({ say }) => say)).toContainEqual(expect.stringMatching(/^Me takes its looks from itself/))
+  })
+
+  it('never lets a body lie in what it is made of, and says so where a file has it there', async () => {
+    const group = { name: 'Case high', children: [{ name: 'Shell', shape: 'box' }] }
+    const over = { ...light('Case high', { triangles: 20 }), name: 'Case' }
+    expect(() => edit.move(sceneOf([group, over]), ['Case'], { into: 'Case high' })).toThrow('Case is made of Case high, so it cannot lie in it')
+    const { made } = await madeOf([{ ...group, children: [...group.children, over] }], 'Case')
+    expect(made.error).toContain('Case is made of Case high and lies in it')
   })
 
   it('calls a light version as the sculpt without its “high”', () => {
@@ -237,6 +285,37 @@ describe('the page', () => {
     expect(shows()).toBe('Mug high,Lamp')
     expect(studio.steps.list).toHaveLength(1)
   })
+
+  it('is pasted into another model with its sculpt, and into its own without', async () => {
+    const { studio, put } = await openedInView([{ ...SMALL, detail: 3, high: true, hidden: true }, { name: 'Rock', shape: 'mesh', looksOf: ['Rock high'], modifiers: [{ kind: 'lighter', over: 'Rock high', triangles: 100 }] }], { materials: MATERIALS })
+    const text = copied(studio, ['Rock'])
+    const names = () => studio.scene.objects.map(({ name }) => name)
+    paste(studio, text)
+    expect(names()).toEqual(['Rock high', 'Rock', 'Rock 2'])
+    expect(find(studio.scene, 'Rock 2').object.looksOf).toEqual(['Rock high'])
+    put('models/other/scene.json', JSON.stringify({ forge_model: 1, objects: [{ name: 'Rock high', shape: 'box' }] }))
+    await studio.reload()
+    await studio.open('models/other')
+    paste(studio, text)
+    expect(names()).toEqual(['Rock high', 'Rock', 'Rock high 2'])
+    expect(find(studio.scene, 'Rock').object).toMatchObject({ looksOf: ['Rock high 2'], modifiers: [{ over: 'Rock high 2' }] })
+    expect(find(studio.scene, 'Rock high 2').object).toMatchObject({ high: true, hidden: true, material: 'Stone' })
+    expect(studio.scene.materials.Stone).toEqual(MATERIALS.Stone)
+  })
+
+  it('keeps the light version of a group that is taken apart, and says so', async () => {
+    const { studio } = await openedInView([{ ...CASE, high: true, hidden: true }, { name: 'Case', shape: 'mesh', looksOf: ['Case high'], modifiers: [{ kind: 'lighter', over: 'Case high', triangles: 200 }] }, { name: 'Pair', children: [{ name: 'One', shape: 'box' }, { name: 'Two', shape: 'box' }] }])
+    const said = vi.spyOn(studio, 'say')
+    studio.pick(['Pair'])
+    await command('ungroup').run(studio)
+    expect([said.mock.calls.length, studio.picked]).toEqual([0, ['One', 'Two']])
+    studio.pick(['Case high'])
+    await command('ungroup').run(studio)
+    expect(said).toHaveBeenCalledWith('Case is a file now', 'It had its form from what is gone.')
+    expect(find(studio.scene, 'Case').object).toMatchObject({ shape: 'file', looksOf: ['Shell', 'Bolts'] })
+    expect(studio.picked).toEqual(['Shell', 'Bolts'])
+    expect(find(studio.scene, 'Shell').object).toMatchObject({ high: true, hidden: true })
+  })
 })
 
 // ---- the tools
@@ -244,13 +323,15 @@ describe('the page', () => {
 function desk(objects, materials = MATERIALS) {
   const lab = project({ 'models/box/scene.json': JSON.stringify({ forge_model: 1, objects, materials }) })
   serve(lab)
-  const tools = toolsOf(deskOf({ worker }), { picture: vi.fn(), starter: null, shown: null })
+  let tools
+  const again = () => (tools = toolsOf(deskOf({ worker }), { picture: vi.fn(), starter: null, shown: null })) // as if the app had begun anew
+  again()
   const call = (name, input) => tools[name]({ look: false, model: 'box', ...input }, { ...lab.bridge, by: 'Claude Code' })
   const object = (name) => find(sceneAt(), name)?.object
   const sceneAt = () => lab.scene('box')
   const bytes = async (path) => new Uint8Array((await lab.bridge.files.read({ folder: '.', path })).data)
   const steps = async () => (await lab.bridge.store.get({ key: 'steps', scope: 'project' })).value.list.filter((one) => !one.undone).map((one) => one.title)
-  return { ...lab, call, object, scene: sceneAt, bytes, steps }
+  return { ...lab, call, again, object, scene: sceneAt, bytes, steps }
 }
 
 // meshOf reads the one body of a .glb: its lists by their names, its triangles, and the picture of its bumps.
@@ -372,6 +453,43 @@ describe('light', { timeout: 120_000 }, () => {
     expect(object('Rock').modifiers).toEqual([own.modifiers[0], { kind: 'unwrap' }, { kind: 'dress', select: { all: true }, material: 'Pebbled' }])
   })
 
+  it('stands beside a group that is high-poly or hidden, in the same place, and not in it', async () => {
+    const parts = { name: 'Set', high: true, position: [1, 0, 0], rotation: [0, 90, 0], children: [{ ...SMALL, name: 'A high', detail: 3, position: [0, 0, 2] }, { ...SMALL, name: 'B high', detail: 3 }] }
+    const { call, object, scene, bytes } = desk([parts, { ...SMALL, name: 'Aside', detail: 3, hidden: true }, { name: 'Two', high: true, repeat: { count: 2, offset: [1, 0, 0] }, children: [{ ...SMALL, name: 'C high', detail: 3 }] }])
+    await call('light', { object: 'A high', triangles: 200, size: 128 })
+    expect(scene().objects.map(({ name }) => name)).toEqual(['Set', 'A', 'Aside', 'Two'])
+    expect(object('A')).toMatchObject({ position: [3, 0, 0], rotation: [0, 90, 0] })
+    await call('export', {})
+    expect(opened(await bytes('models/box/box.glb')).nodes.map(({ name }) => name).filter(Boolean)).toEqual(['A'])
+    await expect(call('light', { object: 'C high', triangles: 200 })).rejects.toThrow('C high lies in Two, which is high-poly, and shows in several places by Two: light Two as a whole, or take C high out of it first')
+  })
+
+  it('goes to another model as a file with its form where its sculpt stays behind, and with it as it is', async () => {
+    const { put, text, call, bytes, has } = desk([SMALL])
+    const other = () => JSON.parse(text('models/other/scene.json')).objects
+    put('models/other/scene.json', JSON.stringify({ forge_model: 1, objects: [] }))
+    await call('light', { object: 'Rock high', triangles: 200, size: 128 })
+    const said = await call('copy', { objects: ['Rock'], to_model: 'other' })
+    expect(said).toContain('Rock has its form from Rock high, which stays in box: here it is a file with that form, models/other/baked/rock.glb.')
+    expect(other()).toEqual([{ name: 'Rock', shape: 'file', file: 'models/other/baked/rock.glb', position: ROCK.position, material: 'Rock baked', budget: 200 }])
+    expect(opened(await bytes('models/other/baked/rock.glb')).meshes).toHaveLength(1)
+    await call('undo', { model: 'other' })
+    expect([other(), has('models/other/baked/rock.glb')]).toEqual([[], false])
+    await call('copy', { objects: ['Rock high', 'Rock'], to_model: 'other' })
+    expect(other()[1]).toMatchObject({ shape: 'mesh', looksOf: ['Rock high'] })
+    expect(await call('check', { model: 'other' })).not.toMatch(/bake Rock|no object/)
+  })
+
+  it('is called as it is written down, and export says what is wrong with it rather than that there is none', async () => {
+    const { call, object, put } = desk([{ ...SMALL, detail: 3 }, { name: 'Head', shape: 'file', file: 'art/head.glb' }])
+    expect(await call('light', { object: 'Rock high', name: ' My  rock ', triangles: 200, bake: false })).toContain('My rock is the light version of Rock high now')
+    expect(object('My rock').looksOf).toEqual(['Rock high'])
+    await expect(call('light', { object: 'Rock high', name: '  ' })).rejects.toThrow('a name has at least one letter')
+    await call('remove', { objects: ['My rock', 'Rock high'] })
+    put('models/box/scene.json', JSON.stringify({ forge_model: 1, objects: [{ name: 'Head high', shape: 'file', file: 'art/head.glb', high: true, hidden: true }, { name: 'Head', shape: 'mesh', looksOf: ['Head high'], modifiers: [{ kind: 'lighter', over: 'Head high', triangles: 100 }] }] }))
+    await expect(call('export', {})).rejects.toThrow(/^box has nothing for a game yet: Head( high)?: .*art\/head\.glb/)
+  })
+
   it('stays when its sculpt is removed, with its form and its pictures', async () => {
     const { call, object, bytes } = desk([SMALL])
     await call('light', { object: 'Rock high', triangles: 300, size: 256 })
@@ -386,6 +504,119 @@ describe('light', { timeout: 120_000 }, () => {
     expect(Math.max(...after.TEXCOORD_0)).toBeCloseTo(Math.max(...before.TEXCOORD_0), 4)
     await call('undo', { steps: 2 })
     expect(object('Rock').modifiers[0].over).toBe('Rock high')
+  })
+
+  it('stays when its group is taken apart, whose parts it is the light version of from then on', async () => {
+    const { call, object, bytes, scene } = desk([CASE], {})
+    await call('light', { object: 'Case high', triangles: 200, size: 256 })
+    const said = await call('ungroup', { object: 'Case high' })
+    expect(said).toContain('Case had its form from there, and is a file with that form now: models/box/baked/case.glb.')
+    expect(object('Case')).toMatchObject({ shape: 'file', file: 'models/box/baked/case.glb', looksOf: ['Shell', 'Bolts'], budget: 200, material: 'Case baked' })
+    for (const part of ['Shell', 'Bolts']) expect(object(part)).toMatchObject({ high: true, hidden: true })
+    expect(await call('check')).not.toMatch(/bake Case|baked it|no object/)
+    await call('export', {})
+    expect(opened(await bytes('models/box/box.glb')).nodes.map(({ name }) => name).filter(Boolean)).toEqual(['Case'])
+    await call('change', { objects: [{ name: 'Bolts', height: 0.008 }] })
+    expect(await call('check')).toContain('Bolts is not as it was when Case was baked: bake Case again.')
+    await call('bake', { object: 'Case' })
+    expect(await call('check')).not.toContain('bake Case')
+    expect(Object.keys(scene().materials)).toEqual(['Case baked'])
+  })
+
+  it('has a material and pictures of its own, whatever others are called', async () => {
+    const { call, object, bytes, scene } = desk([SMALL], { ...MATERIALS, Red: { color: '#ff0000' } })
+    const bumps = (material) => scene().materials[material].normalMap
+    await call('light', { object: 'Rock high', triangles: 200, size: 128 })
+    const own = scene().materials['Rock baked']
+    const were = await bytes(own.normalMap)
+    // A copy of the light body, that gets a form of its own.
+    await call('copy', { objects: ['Rock'] })
+    expect(object('Rock 2').material).toBe('Rock baked')
+    await call('light', { object: 'Rock high', name: 'Rock 2', triangles: 120 })
+    expect([object('Rock 2').material, bumps('Rock 2 baked')]).toEqual(['Rock 2 baked', 'models/box/textures/rock-2-bumps.png'])
+    // A copy of both, of which the sculpt is changed.
+    await call('copy', { objects: ['Rock high', 'Rock'] })
+    await call('change', { objects: [{ name: 'Rock high 2', radius: 0.4 }] })
+    await call('bake', { object: 'Rock 3' })
+    expect(object('Rock 3').material).not.toBe('Rock baked')
+    // Another one of the same name, once the first is called otherwise.
+    for (const [from, to] of [['Rock', 'Boulder'], ['Rock high', 'Boulder high']]) await call('rename', { from, to })
+    await call('add', { objects: [{ name: 'Rock high', shape: 'box', material: 'Red', modifiers: [{ kind: 'noise', amount: 0.01, size: 0.1 }] }] })
+    await call('light', { object: 'Rock high', triangles: 100, size: 128 })
+    expect(object('Boulder').material).toBe('Rock baked')
+    expect(scene().materials['Rock baked']).toEqual(own)
+    expect(await bytes(own.normalMap)).toEqual(were)
+    const wear = ['Boulder', 'Rock 2', 'Rock 3', 'Rock'].map((name) => object(name).material)
+    expect(new Set(wear).size).toBe(4)
+    expect(new Set(wear.map(bumps)).size).toBe(4)
+  })
+})
+
+describe('a sculpt that is made of files', { timeout: 120_000 }, () => {
+  const file = 'art/rock.glb'
+  // rock is a .glb with a stone in it.
+  const rock = async (more) => {
+    const { call, bytes } = desk([{ ...SMALL, detail: 3, position: undefined, material: undefined, ...more }])
+    await call('export', {})
+    return bytes('models/box/box.glb')
+  }
+
+  it('is baked again when one of them holds something else: the check says so, also another day, and the light one has the new form', async () => {
+    const [round, small] = [await rock({}), await rock({ radius: 0.3 })]
+    const { put, call, object, again } = desk([{ name: 'Rock high', shape: 'file', file }])
+    put(file, round)
+    await call('light', { object: 'Rock high', triangles: 300, size: 128 })
+    expect(object('Rock').baked.files).toEqual([expect.stringMatching(/^art\/rock\.glb \S+$/)])
+    const wide = async () => Number((await call('measure', { objects: ['Rock'] })).match(/Rock: ([\d.]+) x /)[1])
+    expect(await wide()).toBeGreaterThan(0.95)
+    expect(await call('check')).not.toContain('bake Rock')
+    // The same once more, as git writes it, is no other one.
+    put(file, round.slice())
+    expect(await call('check')).not.toContain('bake Rock')
+    put(file, small)
+    expect(await wide()).toBeLessThan(0.7)
+    const says = 'art/rock.glb holds something else than when Rock was baked: bake Rock again.'
+    expect(await call('check')).toContain(says)
+    again()
+    expect(await call('check')).toContain(says)
+    await call('bake', { object: 'Rock' })
+    expect(await call('check')).not.toContain('bake Rock')
+  })
+
+  it('so it is with a picture that is pressed into it', async () => {
+    const { put, call } = desk([{ ...SMALL, name: 'Rock high', detail: 3, modifiers: [{ kind: 'displace', file: 'art/bumps.png', height: 0.05, size: 0.3 }] }])
+    const bumps = (most) => pngOf(16, 16, (u, v) => ((Math.floor(u * 4) + Math.floor(v * 4)) % 2) * most)
+    put('art/bumps.png', bumps(1))
+    await call('light', { object: 'Rock high', triangles: 300, size: 128 })
+    expect(await call('check')).not.toContain('bake Rock')
+    put('art/bumps.png', bumps(0.5))
+    expect(await call('check')).toContain('art/bumps.png holds something else than when Rock was baked: bake Rock again.')
+  })
+
+  it('and the pane of the page says so too, without anybody asking', async () => {
+    const [round, small] = [await rock({}), await rock({ radius: 0.3 })]
+    const { studio, put, rest } = await openedInView([{ name: 'Rock high', shape: 'file', file, high: true, hidden: true }, { name: 'Rock', shape: 'mesh', looksOf: ['Rock high'], modifiers: [{ kind: 'lighter', over: 'Rock high', triangles: 200 }] }])
+    const changes = async (bytes) => {
+      put(file, bytes)
+      await studio.reload([file])
+      await rest()
+    }
+    const pane = () => {
+      const at = document.createElement('div')
+      render(pairPage(studio, find(studio.scene, 'Rock').object), at)
+      return at.textContent
+    }
+    const wide = () => boxSize(studio.builder.of(find(studio.scene, 'Rock').object, studio.scene).box)[0]
+    await changes(round)
+    expect([wide() > 0.95, pane().includes('Nothing was baked on it yet.')]).toEqual([true, true])
+    studio.pick(['Rock'])
+    await command('bake-again').run(studio)
+    await vi.waitFor(() => expect(studio.busy).toBeNull())
+    expect(pane()).not.toMatch(/baked/)
+    await changes(small)
+    expect(wide()).toBeLessThan(0.7)
+    pane()
+    await vi.waitFor(() => expect(pane()).toContain('art/rock.glb holds something else since it was baked.'))
   })
 })
 

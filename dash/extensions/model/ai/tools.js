@@ -5,7 +5,7 @@ import * as acts from '../doc/acts.js'
 import * as edit from '../doc/edit.js'
 import { BAKED, FILES, baseOf, folderOf, placeOf, slugOf, titleOf, wordsOf } from '../doc/library.js'
 import { EMPTY, find, kindOf, namesOf, readScene, walk } from '../doc/scene.js'
-import { forGame, leftWithout } from '../doc/pair.js'
+import { forGame, leftWithout, lightsIn, needsOf } from '../doc/pair.js'
 import { saidIn } from '../doc/refs.js'
 import { FOLDER } from '../doc/steps.js'
 import { take } from '../doc/take.js'
@@ -20,7 +20,7 @@ import { meshTools } from './mesh.js'
 import { moveTools } from './move.js'
 import { SAID } from './desk.js'
 import { layerTools } from './layers.js'
-import { frozenIn } from './frozen.js'
+import { keptIn, ungrouped } from './frozen.js'
 import { lightTools } from './light.js'
 import { gameSay, paintKit, paintTools, pathsIn } from './paint.js'
 import { at, saidOf } from '../paint/stack.js'
@@ -444,8 +444,11 @@ export function toolsOf(desk, { picture, starter, shown }) {
             notes.push(...apartSay(name, made))
             return made.scene
           }
-          const made = edit.ungroup(scene, name)
+          await bench.seen(scene)
+          const made = ungrouped(bench, scene, name, bakedIn(bench, doc))
           came = made.names
+          files.push(...made.files)
+          if (made.kept.length) notes.push(keptSay(made.kept, made.files))
           return made.scene
         }, { names: () => came, files }) // prettier-ignore
         return tell(bench, doc, done, { head: [`${name} is taken apart: ${listed(came)}.`, ...notes], look })
@@ -467,14 +470,19 @@ export function toolsOf(desk, { picture, starter, shown }) {
         const doc = await bench.doc(model)
         const names = edit.outermost(doc.scene, known(doc.scene, objects))
         if (other !== undefined) {
-          const part = { objects: names.map((name) => find(doc.scene, name).object), materials: looksOf(doc.scene, names) }
           const to = await bench.doc(other)
+          // A light body whose sculpt stays behind takes its form along as a file.
+          const kept = Object.entries(needsOf(doc.scene, names))
+          if (kept.length) await bench.made(doc.scene)
+          const { scene: whole, files } = keptIn(bench, doc.scene, kept.map(([name]) => name), bakedIn(bench, to))
+          const alone = edit.unpaired(whole, new Set(Object.values(needsOf(doc.scene, names, { looks: true })).flat()))
+          const part = { objects: names.map((name) => find(alone, name).object), materials: looksOf(doc.scene, names) }
           let made
           const done = await bench.change(to, `Copy ${called(names)} from ${doc.name}`, (scene) => {
             made = take(scene, part, {})
             return by ? goBy(made.scene, made.objects.map((one) => one.name), by) : made.scene
-          }, { names: () => made.objects.map((one) => one.name) }) // prettier-ignore
-          return tell(bench, to, done, { head: takenSay(made), look })
+          }, { names: () => made.objects.map((one) => one.name), files }) // prettier-ignore
+          return tell(bench, to, done, { head: [...takenSay(made), ...kept.map(([name, of], i) => `${name} has its form from ${listed(of)}, which stays in ${doc.name}: here it is a file with that form, ${files[i][0]}.`)], look })
         }
         const fresh = []
         const done = await bench.change(doc, `Copy ${called(names)}`, (scene) => {
@@ -508,16 +516,13 @@ export function toolsOf(desk, { picture, starter, shown }) {
         const keep = leftWithout(doc.scene, names)
         const files = []
         const done = await bench.change(doc, `Delete ${called([...names, ...materials, ...clips])}`, (scene) => {
-          const kept = keep.reduce((out, name) => {
-            const got = frozenIn(bench, out, name, { folder: `${doc.folder}/${BAKED}`, taken: (path) => bench.library.now.has(path) })
-            files.push(got.file)
-            return got.scene
-          }, scene)
-          const less = edit.remove(kept, names)
+          const kept = keptIn(bench, scene, keep, bakedIn(bench, doc))
+          files.push(...kept.files)
+          const less = edit.remove(kept.scene, names)
           const plainer = materials.reduce((out, name) => edit.removeLook(out, name), less)
           return clips.reduce((out, name) => edit.removeClip(out, clipIn(out, name)), plainer)
         }, { files }) // prettier-ignore
-        const head = [`Gone: ${listed([...names, ...materials, ...clips], 30)}. undo brings ${names.length + materials.length + clips.length === 1 ? 'it' : 'them'} back.`, ...(keep.length ? [`${listed(keep)} had ${keep.length === 1 ? 'its' : 'their'} form from there, and ${keep.length === 1 ? 'is a file' : 'are files'} with that form now: ${listed(files.map(([path]) => path))}.`] : [])]
+        const head = [`Gone: ${listed([...names, ...materials, ...clips], 30)}. undo brings ${names.length + materials.length + clips.length === 1 ? 'it' : 'them'} back.`, ...(keep.length ? [keptSay(keep, files)] : [])]
         return tell(bench, doc, done, { head, look })
       })
     },
@@ -716,6 +721,8 @@ const takenSay = ({ names, notes }) => {
 
 // leftSay is what a 3D file has that is not in the model, looksSay the materials that came of it, and apartSay all that
 // came of one that was taken apart.
+const keptSay = (kept, files) => `${listed(kept)} had ${kept.length === 1 ? 'its' : 'their'} form from there, and ${kept.length === 1 ? 'is a file' : 'are files'} with that form now: ${listed(files.map(([path]) => path))}.`
+const bakedIn = (bench, doc) => ({ folder: `${doc.folder}/${BAKED}`, taken: (path) => bench.library.now.has(path) })
 const leftSay = (left) => (left?.length ? [`Not in it, as Model has nothing for them or cannot read them: ${listed(left)}.`] : [])
 const looksSay = (looks) => (looks?.length ? [`Its materials are the scene's now, and a change of one is on all that have it: ${listed(looks)}.`] : [])
 const apartSay = (name, { names, clips, looks, left }) => [`${name} is a group of its parts now: ${listed(names)}.`, ...(clips.length ? [`It brought ${clips.length === 1 ? 'the clip' : 'the clips'} ${listed(clips)}.`] : []), ...looksSay(looks), ...leftSay(left)]
@@ -746,6 +753,8 @@ async function gameOf(bench, { scene, name }, as, high) {
   if (game.scene !== scene) await bench.made(game.scene)
   if (bodied(bench, game.scene)) return game
   if (!game.left.length) throw new Error(`${name} has no bodies yet: there is nothing to export.`)
+  const wrong = lightsIn(scene).map(({ object }) => bench.builder.of(object, game.scene)?.error).find(Boolean)
+  if (wrong) throw new Error(`${name} has nothing for a game yet: ${wrong}`)
   const one = game.left.length === 1
   throw new Error(`${name} has nothing for a game yet, as ${listed(game.left)} ${one ? 'is' : 'are'} high-poly: light makes the version for it, and high true writes ${one ? 'it as it is' : 'them as they are'}.`)
 }

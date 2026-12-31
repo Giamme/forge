@@ -50,7 +50,7 @@ export const lightTools = ({ desk, known, nothing, tell }, { must, given }) => (
         must(bench, [own, high])
       }
       const done = await bench.change(doc, `${isNew ? 'Make' : 'Renew'} ${own}, the light version of ${high}`, async (scene) => {
-        const made = await lightened({ builder: bench.builder, coats: bench.coats, ready }, scene, high, want, doc.folder)
+        const made = await lightened({ builder: bench.builder, coats: bench.coats, ready, signed: bench.library.signed }, scene, high, want, doc.folder)
         files.push(...made.files)
         got = made.got
         forms = made.forms

@@ -1,7 +1,7 @@
 // pairing.js: high-poly bodies and their light versions on the page (doc/pair.js): the mark, which of the two shows, the keys
 // that make a light version and bake it again, and what the pane of an object says of them.
 import { html, live, nothing } from '../~kit/html.js'
-import { frozenIn } from '../ai/frozen.js'
+import { keptIn, ungrouped } from '../ai/frozen.js'
 import { hasBody } from '../ai/within.js'
 import { listed } from '../ai/words.js'
 import { change, remove } from '../doc/edit.js'
@@ -29,6 +29,7 @@ export const makers = (studio) => ({
     await studio.builder.ready(scene)
     await studio.coats.ready(scene)
   },
+  signed: studio.library.signed,
 })
 
 // worked does something to the open model that takes a while, and writes it down as one step: work gets the scene and
@@ -69,24 +70,43 @@ export async function bakeAgain(studio, pairs = pairsHere(studio)) {
 
 // removed takes objects away. A light body that has its form from one of them stays, as a file.
 export function removed(studio, names, title, how) {
-  const { doc } = studio
-  const keep = leftWithout(doc.scene, names)
-  if (!keep.length) return studio.commit(remove(doc.scene, names), title, how)
-  const work = async (scene) => {
-    await studio.builder.ready(scene)
-    const files = []
-    const next = keep.reduce((out, name) => {
-      const got = frozenIn(studio, out, name, { folder: `${doc.folder}/${BAKED}`, taken: (path) => studio.library.now.has(path) || files.some(([one]) => one === path) })
-      files.push(got.file)
-      return got.scene
-    }, scene)
-    return { scene: remove(next, names), files }
-  }
-  return worked(studio, title, work, how).then(async (made) => {
-    if (!made) return
-    await studio.reload()
-    studio.say(`${listed(keep)} ${its(keep, 'is a file', 'are files')} now`, `${its(keep, 'It', 'They')} had ${its(keep, 'its', 'their')} form from what is gone.`)
+  const keep = leftWithout(studio.doc.scene, names)
+  if (!keep.length) return studio.commit(remove(studio.doc.scene, names), title, how)
+  return keeps(studio, title, how, (scene, where) => {
+    const { scene: kept, files } = keptIn(studio, scene, keep, where)
+    return { scene: remove(kept, names), files, kept: keep }
   })
+}
+
+// ungroupedHere takes groups apart, and so does that: the light version of one of them stays as a file.
+export function ungroupedHere(studio, names, title) {
+  let pick = []
+  const apart = (scene, where) => {
+    const all = { scene, files: [], kept: [], pick: [] }
+    for (const name of names) {
+      const made = ungrouped(studio, all.scene, name, { ...where, taken: (path) => where.taken(path) || all.files.some(([one]) => one === path) })
+      Object.assign(all, { scene: made.scene, files: [...all.files, ...made.files], kept: [...all.kept, ...made.kept], pick: [...all.pick, ...made.names] })
+    }
+    pick = all.pick
+    return all
+  }
+  const { scene } = studio.doc
+  if (names.every((name) => !leftWithout(scene, [name], { alone: true }).length)) return studio.commit(apart(scene, bakedIn(studio)).scene, title, { pick })
+  return keeps(studio, title, {}, apart).then(() => studio.pick(pick))
+}
+
+const bakedIn = ({ doc, library }) => ({ folder: `${doc.folder}/${BAKED}`, taken: (path) => library.now.has(path) })
+
+// keeps does something to the model by which light bodies lose what they have their form from: work gives { scene, files, kept }, kept
+// being those that are files by then.
+async function keeps(studio, title, how, work) {
+  const made = await worked(studio, title, async (scene) => {
+    await studio.builder.ready(scene)
+    return work(scene, bakedIn(studio))
+  }, how) // prettier-ignore
+  if (!made) return
+  await studio.reload()
+  studio.say(`${listed(made.kept)} ${its(made.kept, 'is a file', 'are files')} now`, `${its(made.kept, 'It', 'They')} had ${its(made.kept, 'its', 'their')} form from what is gone.`)
 }
 
 // game is the open model as it goes out: { scene, left }, left being what stays out of it, in words, '' where nothing does.
@@ -120,11 +140,19 @@ const count = (studio, name) => {
   return made?.waiting ? null : (made?.mesh.index.length ?? 0) / 3
 }
 
+// signOn is what the page knows of the content of a file. One that nobody has looked into yet is looked into, and the pane drawn again.
+const signOn = (studio) => (path) => {
+  const { library } = studio
+  if (library.sign(path) === undefined && !library.signing.has(path)) library.signed([path]).then(() => studio.library === library && studio.draw('panes'))
+  return library.sign(path)
+}
+
 // stateSay says in a line how the pictures of a light body stand to what they were made of, '' where all is well.
-function stateSay(scene, pair) {
-  const state = bakedState(scene, pair)
+function stateSay(scene, pair, sign) {
+  const state = bakedState(scene, pair, sign)
   if (!state) return ''
   if (state.none) return 'Nothing was baked on it yet.'
+  if (!state.changed.length && state.files.length) return `${listed(state.files)} ${its(state.files, 'holds', 'hold')} something else since it was baked.`
   return state.own ? 'It was changed since it was baked.' : `${listed(state.changed)} ${its(state.changed, 'was', 'were')} changed since it was baked.`
 }
 
@@ -139,7 +167,7 @@ export function pairPage(studio, object) {
   const does = (work) => () => studio.attempt(work)
   const lights = pairs.filter((one) => one.object.name !== name)
   const mine = pairs.find((one) => one.object.name === name)
-  const wrong = pairs.map((one) => [one, stateSay(scene, one)]).filter(([, says]) => says)
+  const wrong = pairs.map((one) => [one, stateSay(scene, one, signOn(studio))]).filter(([, says]) => says)
   const line = (one) => html`<button type="button" class="fd-key wide-key plain-key" data-size="small" @click=${() => studio.pick([one])}><span>${one}</span>${triangles(count(studio, one))}</button>`
   const triangles = (n) => (n ? html`<span class="much">${thousands(n)}</span>` : nothing)
   return html`<section class="fd-section pair" aria-label="For a game"><h3>For a game</h3>

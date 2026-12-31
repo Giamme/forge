@@ -6,7 +6,7 @@ import { check, fresh } from '../doc/check.js'
 import { Doc } from '../doc/doc.js'
 import { write } from '../doc/format.js'
 import { FILES, Library, baseOf } from '../doc/library.js'
-import { highsIn } from '../doc/pair.js'
+import { highsIn, lightsIn, usedOf } from '../doc/pair.js'
 import { withLook } from '../doc/edit.js'
 import { colour } from '../doc/fields.js'
 import { readyFor } from '../doc/looks.js'
@@ -91,7 +91,8 @@ export class Bench {
 
   // forget has files that are others now read anew.
   forget(paths) {
-    if (this.shelf.forget(paths)) this.builder.forget()
+    const others = this.shelf.forget(paths)
+    if (others.length) this.builder.forget(others)
     this.heights.forget(paths)
     this.pictures.forget(paths)
     this.coats.forget(paths)
@@ -153,10 +154,11 @@ export class Bench {
     return doc
   }
 
-  // made waits until all that a scene is made of is there.
-  made(scene) {
+  // made waits until all that a scene is made of is there, and has at hand what is in the files that something was baked of.
+  async made(scene) {
     this.scene = scene
-    return Promise.all([this.builder.ready(scene), this.pictures.ready(scene)])
+    await Promise.all([this.builder.ready(scene), this.pictures.ready(scene)])
+    await this.library.signed(lightsIn(scene).flatMap(({ object: { name, baked }, of }) => usedOf(scene, name, of, baked?.files)).map(({ path }) => path))
   }
 
   // seen waits for the textures as well, which only a picture and a file need.
@@ -223,7 +225,7 @@ export class Bench {
 
   // found is what the check says of a scene.
   found(scene) {
-    if (this.checked?.scene !== scene) this.checked = { scene, found: check(scene, this.builder, this.missing(scene)) }
+    if (this.checked?.scene !== scene) this.checked = { scene, found: check(scene, this.builder, this.missing(scene), this.library.sign) }
     return this.checked.found
   }
 

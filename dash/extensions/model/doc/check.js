@@ -94,9 +94,9 @@ const nearBoxes = (a, b, by) => [0, 1, 2].every((k) => a.min[k] <= b.max[k] + by
 const inBox = (a, b) => [0, 1, 2].every((k) => a.min[k] >= b.min[k] && a.max[k] <= b.max[k])
 const boxGap = (a, b) => Math.hypot(...[0, 1, 2].map((k) => Math.max(a.min[k] - b.max[k], b.min[k] - a.max[k], 0)))
 
-// check looks a model over. builder has its bodies ready (Builder.ready), and missing are the pictures on its materials that
-// cannot be read (Pictures.missing).
-export function check(scene, builder, missing = []) {
+// check looks a model over. builder has its bodies ready (Builder.ready), missing are the pictures on its materials that
+// cannot be read (Pictures.missing), and sign(path) is a sign for what is in a file, where that is known (Library.sign).
+export function check(scene, builder, missing = [], sign = undefined) {
   const out = []
   const say = (kind, names, text) => out.push({ kind, names, say: text })
   // several tells findings of one kind: each of the first ones by itself, the others in one line.
@@ -127,7 +127,7 @@ export function check(scene, builder, missing = []) {
     return !object.join
   })
   for (const { name, why, object, part } of missing) say('broken', object ? [name] : usersOf(scene, name), part ? `${name}: ${why}.` : object ? `${name} shows without its paint: ${why}.` : `The material ${name} shows without its picture: ${why}.`)
-  paired(scene, pairs, all, say)
+  paired(scene, pairs, all, say, sign)
   if (isNothing(whole)) return [...out, ...clipsOf(scene, highs)]
   if (long > 1000 || long < 0.002) say('size', [], `The model is ${metres(long)} long. All is measured in metres.`)
 
@@ -209,18 +209,27 @@ const sculptSay = (scene, names) => (names.some((name) => (({ looksOf, modifiers
 const coveredBy = (scene, pairs, name) => pairs.some(({ object, of }) => !object.hidden && of.some((one) => one === name || find(scene, name).path.some((up) => up.name === one)))
 
 // paired tells what is still to be done for the light versions, whether they show or not.
-function paired(scene, pairs, all, say) {
+function paired(scene, pairs, all, say, sign) {
   for (const { object, of } of pairs) {
     const { name } = object
-    const state = bakedState(scene, { object, of })
+    const state = bakedState(scene, { object, of }, sign)
     const its = of.length === 1 ? of[0] : listed(of)
     if (state?.none) say('unbaked', [name], `${name} is the light version of ${its}, and nothing was baked on it yet: bake puts the bumps and colours on it.`)
     else if (state?.changed.length) say('stale', [name, ...state.changed], `${listed(state.changed)} ${state.changed.length === 1 ? 'is' : 'are'} not as ${state.changed.length === 1 ? 'it was' : 'they were'} when ${name} was baked: bake ${name} again.`)
+    else if (state?.files.length) say('stale', [name], `${listed(state.files)} ${state.files.length === 1 ? 'holds' : 'hold'} something else than when ${name} was baked: bake ${name} again.`)
     else if (state?.own) say('stale', [name], `${name} itself was changed since it was baked, and its pictures may not lie right any more: bake it again.`)
   }
   walk(scene, ({ name, looksOf = [] }) => {
     const lost = looksOf.filter((one) => !find(scene, one))
     if (lost.length) say('broken', [name], `${name} takes its looks from ${listed(lost)}, and there is no object of that name: looksOf says from whom.`)
+    if (looksOf.includes(name)) say('broken', [name], `${name} takes its looks from itself: looksOf names the high-poly body that it is the light version of.`)
+  })
+  // A join is one body, which is high-poly or is not.
+  walk(scene, (join) => {
+    if (kindOf(join) !== 'join') return
+    const parts = []
+    walk({ objects: join.children }, ({ name, high }) => void (high && parts.push(name)))
+    if (parts.length) say('part', parts, `${listed(parts)} say${s(parts)} high, but ${parts.length === 1 ? 'is a part' : 'are parts'} of ${join.name}, which is one body: ${join.high ? 'that says it already' : `it means nothing there. Say it of ${join.name}, if all of that is high-poly`}.`)
   })
   // A mesh that comes of another object is made anew whenever that changes, or the lines that it follows.
   walk(scene, (object) => {
@@ -306,9 +315,17 @@ function surfaceTold(body, say, wasShut) {
   facesTold(body, faults, say, byHand)
   piecesTold(body, faults, say)
   const through = byHand || changes.some(({ kind }) => kind === 'bend') ? crossingOf(made) : null
-  if (through) say.tell('through', `The surface of ${name} runs through itself at ${say.there(through.at)}: move or smooth it there, or let remesh make one skin of it.`)
+  if (through) say.tell('through', throughSay(name, say.there(through.at), changes))
   const thin = changes.some(({ kind }) => CHANGES[kind].group === 'sculpt') ? stretchedOf(made) : null
   if (thin) say.tell('thin', `${Math.round(thin.share * 100)} % of the surface of ${name} is long thin triangles, the longest at ${say.there(thin.at)}: brushes leave marks there. remesh makes them even.`)
+}
+
+// throughSay is what is said of a surface that runs through itself. A light version has a remedy of its own: the two sides of a thin wall
+// are each of so few faces that these cut across to the other.
+function throughSay(name, there, changes) {
+  const light = changes.findLast(({ kind }) => kind === 'lighter')
+  if (light) return `Two sides of a thin wall of ${name} run through one another at ${there}: ${light.triangles} triangles are too few to follow both of them. light with about twice as many keeps them apart.`
+  return `The surface of ${name} runs through itself at ${there}: move or smooth it there, or let remesh make one skin of it.`
 }
 
 // edgesTold tells of edges that have one face, where that is not meant, or more than two.

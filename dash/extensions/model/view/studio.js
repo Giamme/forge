@@ -157,10 +157,11 @@ export class Studio {
 
   // forget lets go of what was read of files that are others now, and has the view show what they are.
   forget(paths) {
+    this.library?.forget(paths)
     const bodies = this.shelf.forget(paths)
-    if (bodies) this.builder.forget()
+    if (bodies.length) this.builder.forget(bodies)
     const [pictures, coats, heights] = [this.pictures.forget(paths), this.coats.forget(paths), this.heights.forget(paths)]
-    if (pictures || coats || bodies || heights) this.stage?.update()
+    if (pictures || coats || bodies.length || heights) this.stage?.update()
   }
 
   // reload takes in what changed in the project's files. paths are those that are known to have: a project may hold more

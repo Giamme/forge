@@ -268,8 +268,8 @@ class Sculpting {
     if (!wall) return one
     const thick = plain(wall.thick * frame.size)
     if (deepOf(one) >= wall.thick) notes.push(`S${which}, goes deeper than the wall, which is ${thick} m thick there: it comes out on the other side.`)
-    if (Math.abs(wall.off) < wall.thick * JUST || !isInner(state, wall)) return one
-    if (wall.off >= wall.thick) {
+    if (!isInner(state, wall)) return one
+    if (Math.abs(wall.off) < wall.thick * JUST || wall.off >= wall.thick) {
       notes.push(`S${which}, is on the inside of ${this.name}, which is hollow there: on the outside it would be at ${this.toScene(wall.behind)}.`)
       return one
     }

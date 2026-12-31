@@ -3,6 +3,7 @@
 // says why.
 import { inverse, moved, mul, product, round, rounded, seatOf } from '../geo/vec.js'
 import { copiesOf, localOf, placeOf } from '../geo/build.js'
+import { namedBy } from '../geo/change.js'
 import { SHAPES } from '../geo/shapes.js'
 import { followed } from '../paint/smart.js'
 import { rowsOf } from '../paint/stack.js'
@@ -174,7 +175,7 @@ export function remove(scene, names) {
 }
 
 // unpaired has no light body say that it is the light version of an object that is gone. What was baked of it stays on it.
-function unpaired(scene, gone) {
+export function unpaired(scene, gone) {
   let out = scene
   walk(scene, ({ name, looksOf, baked }) => {
     if (!looksOf?.some((one) => gone.has(one))) return
@@ -259,6 +260,15 @@ export function shift(scene, name, by) {
   return update(seat.scene, name, () => seat.object)
 }
 
+// madeOf are the names of the objects that one is made of, or that something in it is: what their changes name.
+function madeOf(scene, name) {
+  const out = new Set()
+  walk({ objects: [find(scene, name).object] }, (one) => {
+    for (const { name: other } of [...(one.modifiers ?? []), ...Object.values(one.forms ?? {}).flatMap(({ modifiers = [] }) => modifiers)].flatMap(namedBy)) out.add(other)
+  })
+  return out
+}
+
 // move takes objects to another group, or to another place in theirs, and leaves them where they stand in the scene.
 export function move(scene, names, { into = null, at, before, after } = {}) {
   const list = outermost(scene, names)
@@ -268,7 +278,12 @@ export function move(scene, names, { into = null, at, before, after } = {}) {
     into = path[path.length - 1]?.name ?? null
   }
   const target = into ? need(scene, into) : null
-  for (const name of list) if (into === name || target?.path.some((one) => one.name === name)) throw new Cannot(`${name} cannot lie in itself`)
+  for (const name of list) {
+    if (into === name || target?.path.some((one) => one.name === name)) throw new Cannot(`${name} cannot lie in itself`)
+    // Nor in what it is made of, which would be made of it then.
+    const over = target && [...target.path, target.object].find((one) => madeOf(scene, name).has(one.name))
+    if (over) throw new Cannot(`${name} is made of ${over.name}, so it cannot lie in it`)
+  }
   const to = target ? product(placeOf(target.path), localOf(target.object)) : null
   const back = to ? inverse(to) : null
   if (to && !back) throw new Cannot(`${into} has no size in one direction, so nothing can be put in it`)
@@ -322,18 +337,31 @@ const fail = (message) => {
   throw new Cannot(message)
 }
 
-// ungroup takes a group away and leaves what was in it where it stands.
+// ungroup takes a group away and leaves what was in it where it stands. What the group said of all of it each says by itself then, and
+// what looked like the group looks like these.
 export function ungroup(scene, name) {
   const { object, path } = need(scene, name)
   if (!object.children?.length) throw new Cannot(`${name} has nothing in it`)
   if (!holds(object)) throw new Cannot(`${name} is ${whatIs(object)}: only a group can be taken apart`)
   const names = object.children.map((one) => one.name)
-  const over = object.material
+  const { material, high, hidden } = object
   let out = scene
-  if (over) for (const one of object.children) if (!one.material) out = update(out, one.name, (o) => ordered({ ...o, material: over }))
+  for (const one of object.children) {
+    const said = { ...(material && !one.material ? { material } : {}), ...(high && isBodily(one) ? { high } : {}), ...(hidden ? { hidden } : {}) }
+    if (Object.keys(said).length) out = update(out, one.name, (o) => ordered({ ...o, ...said }))
+  }
+  const bodies = object.children.filter(isBodily).map((one) => one.name)
+  walk(scene, ({ name: light, looksOf, baked }) => {
+    if (!looksOf?.includes(name)) return
+    const signs = new Map(looksOf.flatMap((one, i) => (one === name ? bodies : [one]).map((each) => [each, baked?.of?.[i]])))
+    out = update(out, light, (one) => ordered({ ...one, looksOf: [...signs.keys()], ...(baked?.of ? { baked: { ...baked, of: [...signs.values()] } } : {}) }))
+  })
   out = move(out, names, { into: path[path.length - 1]?.name ?? null, after: name })
   return { scene: remove(out, [name]), names }
 }
+
+// isBodily says whether an object is a body, or a group that has one in it.
+const isBodily = (object) => ['shape', 'join', 'file'].includes(kindOf(object)) || Boolean(object.children?.some(isBodily))
 
 // repivot moves the middle of a group, the place it turns about, and leaves what is in it where it stands. to is a
 // place in the scene.

@@ -114,7 +114,7 @@ const LIGHT = [0.2126, 0.7152, 0.0722]
 function greysOf({ width, height, depth, colour, many, table, solid, rows }) {
   const count = width * height
   const at = depth === 16 ? (i) => (rows[i * 2] * 256 + rows[i * 2 + 1]) / 65535 : (i) => rows[i] / 255
-  const pick = colour === 3 ? (i, k) => (k < 3 ? table[rows[i] * 3 + k] / 255 : (solid?.[rows[i]] ?? 255) / 255) : (i, k) => (k === 3 ? (many === 2 ? at(i * 2 + 1) : many === 4 ? at(i * 4 + 3) : 1) : at(i * many + (many < 3 ? 0 : k)))
+  const pick = colour === 3 ? (i, k) => (k < 3 ? (table[rows[i] * 3 + k] ?? 0) / 255 : (solid?.[rows[i]] ?? 255) / 255) : (i, k) => (k === 3 ? (many === 2 ? at(i * 2 + 1) : many === 4 ? at(i * 4 + 3) : 1) : at(i * many + (many < 3 ? 0 : k)))
   return greys(width, height, count, pick)
 }
 
@@ -214,7 +214,7 @@ function blurred(from, to, width, height, r) {
 }
 
 // keyOf tells one file from another by what is in it.
-function keyOf(bytes) {
+export function keyOf(bytes) {
   let [a, b] = [0xdeadbeef, 0x41c6ce57]
   for (let i = 0; i < bytes.length; i++) {
     a = Math.imul(a ^ bytes[i], 2654435761)

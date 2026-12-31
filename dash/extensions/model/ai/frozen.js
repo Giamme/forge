@@ -1,11 +1,12 @@
 // frozen.js: an object with all that is done to it as one file, which it stands for from then on.
-import { ordered, update } from '../doc/edit.js'
+import { ordered, ungroup, update } from '../doc/edit.js'
 import { slugOf } from '../doc/library.js'
-import { bakedState, isBrought, lightsIn, notedOn } from '../doc/pair.js'
+import { bakedState, isBrought, leftWithout, lightsIn, notedOn } from '../doc/pair.js'
 import { saidIn } from '../doc/refs.js'
 import { find } from '../doc/scene.js'
 import { bodyIn } from '../geo/build.js'
 import { CHANGES } from '../geo/change.js'
+import { keyOf } from '../geo/picture.js'
 import { STILL, matrixOf, round } from '../geo/vec.js'
 import { PAINT } from '../paint/fields.js'
 import { SKIN } from '../rig/fields.js'
@@ -45,10 +46,11 @@ export function frozenIn({ builder }, scene, name, { folder, taken }) {
     ...(paint ? { paint: goes(PAINT, paint) } : {}),
   }))
   // It looks as it did: what was baked of it, or onto it, is as good as before.
+  const signed = `${path} ${keyOf(bytes)}`
   const same = lightsIn(scene).filter(({ object: one, of }) => one.baked && (one.name === name || of.includes(name)) && !bakedState(scene, { object: one, of }))
   const { faces, marks, tags } = bodyIn(made)
   return {
-    scene: same.reduce((out, { object: one }) => notedOn(out, one.name, one.looksOf, one.baked), next),
+    scene: same.reduce((out, { object: one }) => notedOn(out, one.name, one.looksOf, { ...one.baked, files: [...(one.baked.files ?? []), signed] }), next),
     file: [path, bytes],
     path,
     was: object,
@@ -57,6 +59,28 @@ export function frozenIn({ builder }, scene, name, { folder, taken }) {
     tags: [...new Set((tags ?? []).flat().filter(Boolean))],
     triangles: made.mesh.index.length / 3,
   }
+}
+
+// keptIn is a scene in which some bodies stand for files with the form that they have now, before that goes which they have it from:
+// { scene, files }.
+export function keptIn(on, scene, names, { folder, taken }) {
+  const files = []
+  const next = names.reduce((out, name) => {
+    const got = frozenIn(on, out, name, { folder, taken: (path) => taken(path) || files.some(([one]) => one === path) })
+    files.push(got.file)
+    return got.scene
+  }, scene)
+  return { scene: next, files }
+}
+
+// ungrouped is a scene in which a group is taken apart: { scene, names, files, kept }, names being what was in it. The light version of
+// a high-poly group is kept: as a file, which looks like the parts of the group from then on.
+export function ungrouped(on, scene, name, where) {
+  const kept = leftWithout(scene, [name], { alone: true })
+  const { scene: still, files } = keptIn(on, scene, kept, where)
+  const same = lightsIn(still).filter((one) => one.of.includes(name) && !bakedState(still, one)).map((one) => one.object.name)
+  const { scene: apart, names } = ungroup(still, name)
+  return { scene: same.reduce((out, one) => (({ looksOf, baked }) => notedOn(out, one, looksOf, baked))(find(out, one).object), apart), names, files, kept }
 }
 
 const namesWithin = (list = []) => list.flatMap((one) => [one.name, ...namesWithin(one.children)])

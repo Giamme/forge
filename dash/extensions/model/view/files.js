@@ -76,8 +76,11 @@ export function projectMenu(studio) {
 // paste takes in what was copied: a part of a model, a whole one, or a drawing.
 export function paste(studio, text) {
   if (isPart(text)) {
-    const part = JSON.parse(text)
-    return take(studio, part, `Paste ${part.objects.length === 1 ? part.objects[0].name : `${part.objects.length} objects`}`, { stays: true })
+    const { of, needs = [], ...part } = JSON.parse(text)
+    const title = `Paste ${part.objects.length === 1 ? part.objects[0].name : `${part.objects.length} objects`}`
+    // In another model a light body comes with its sculpt, which is not for the game there either.
+    const more = of === studio.doc?.folder ? [] : needs.map((one) => ({ ...one, high: true, hidden: true }))
+    return take(studio, { ...part, objects: [...part.objects, ...more] }, title, { stays: true })
   }
   if (/<svg[\s>]/.test(text)) return drawingIn(studio, text)
   if (text.trimStart().startsWith('{')) {
