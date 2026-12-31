@@ -114,6 +114,47 @@ describe('a screen that is brought in again', () => {
     expect(text(FILE)).toContain('<b>Bea</b>')
   })
 
+  it('makes a new thing a copy of what the things beside it are copies of', async () => {
+    const of = (name, more) => row(name, more).replace('class="row"', 'class="row" data-component="row"')
+    await byHand((draft) => {
+      draft.write('components/row.html', `<!doctype html>\n<html lang="en">\n  <head>\n    <title>row</title>\n    <link rel="stylesheet" href="../styles/orders.css" />\n  </head>\n  <body>\n    ${row('Ann')}\n  </body>\n</html>\n`)
+      draft.write(FILE, ['Ann', 'Bob', 'Cid'].reduce((said, name) => said.replace(row(name), of(name)), draft.text(FILE)))
+    })
+    expect(text(FILE)).toContain(of('Cid'))
+    await again({ body: BODY.replace('</ul>', `${row('Dee')}${row('Eve', '<i>late</i>')}</ul>`), commit: 'b'.repeat(40) })
+    expect(text(FILE)).toContain(of('Dee'))
+    expect(text(FILE)).toContain(row('Eve', '<i>late</i>')) // it is built another way
+    await again({ body: BODY.replace('</ul>', `${row('Dee')}${row('Eve', '<i>late</i>')}</ul>`).replace(row('Dee'), '').replace(row('Ann'), row('Dee') + row('Ann')), commit: 'c'.repeat(40) })
+    expect(text(FILE)).toContain(`<ul class="list">${of('Dee')}${of('Ann')}${of('Bob')}`)
+  })
+
+  it('takes a thing where the app has moved it, unless a person did so already', async () => {
+    const names = () => [...text(FILE).matchAll(/<b>(\w+)</g)].map(([, name]) => name)
+    const moved = { body: BODY.replace(row('Ann'), '').replace(row('Cid'), row('Cid') + row('Ann')), commit: 'b'.repeat(40) }
+    await again(moved)
+    expect(names()).toEqual(['Bob', 'Cid', 'Ann'])
+    await board.undo()
+    await byHand((draft) => draft.write(FILE, draft.text(FILE).replace(row('Ann'), '').replace(row('Cid'), row('Cid') + row('Ann'))))
+    const page = text(FILE)
+    await again(moved)
+    expect(text(FILE)).toBe(page)
+  })
+
+  it('knows the screens of an app that is at another port by now', async () => {
+    const page = text(FILE)
+    const app = appOf({ body: BODY.replace('>Orders<', '>All orders<'), commit: 'b'.repeat(40) })
+    for (const screen of app.data.screens) screen.url = screen.url.replace(/:\d+/, ':4000')
+    app.files.set('capture.json', JSON.stringify(app.data))
+    const done = await bringAgain(board, app)
+    expect([done.missing, done.n]).toEqual([[], 1])
+    expect(text(FILE)).toBe(page.replace('>Orders</h1>', '>All orders</h1>'))
+  })
+
+  it('leaves out the port of an app that was started for it, which is another one each time', async () => {
+    const { name } = await bringNew(project.bridge, appOf(), { title: 'Started', how: { starts: 'copy' } })
+    expect(JSON.parse(project.text(`design/boards/${name}/board.json`)).frames[0].source.url).toBe('http://localhost/orders')
+  })
+
   it('says which screen the app did not show', async () => {
     const other = captureOf([{ id: 'home', route: '/', views: [{ body: '<p>Hi</p>' }] }])
     const { missing, pages } = await compareAgain(board, other)
@@ -141,6 +182,11 @@ describe('the code that a frame stands for', () => {
     const changed = vi.fn(async () => ['src/Row.tsx', 'README.md'])
     expect([...(await movedOn(board, changed))]).toEqual([['orders', ['src/Row.tsx']]])
     expect(changed.mock.calls).toEqual([['a'.repeat(40)]])
+    const orders = board.frame('orders')
+    await byHand((draft) => draft.addFrame({ ...orders, id: 'orders-390', width: 390, x: 2000 }))
+    await byHand((draft) => setSource(draft, 'orders-390', { files: ['src/Orders.tsx'] }))
+    expect(sourceOf(board, 'orders').files).toEqual(['src/Orders.tsx']) // one page, one code
+    expect(sourceOf(board, 'orders').route).toBe('/orders')
     await byHand((draft) => setSource(draft, 'orders', { files: null, url: null, route: null, commit: null, hash: null, at: null }))
     expect(sourceOf(board, 'orders')).toBe(null)
   })

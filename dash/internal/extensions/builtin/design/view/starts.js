@@ -5,12 +5,14 @@ import { openSheet } from './sheet.js'
 
 const screens = ({ frames }) => `${frames.length} frames${frames.some(({ width }) => width < 500) && frames.some(({ width }) => width > 500) ? ', wide and phone' : ''}`
 
-// startsRow is the line of the form of a new board that says what it begins with: said.start is that, an id, 'sample' or nothing.
+// startsRow is the line of the form of a new board that says what it begins with: said.start is that, an id, 'sample', 'app' for the
+// screens of the project's own app (from-app.js), or nothing.
 export function startsRow(said, all, draw) {
   const point = all.find(({ id }) => id === said.start)
-  const help = said.start === 'sample' ? SAMPLE.about : point ? `${point.about}. ${screens(point)}` : nothing
+  const help = said.start === 'app' ? 'As they are now, taken from the app while it runs. The next step asks where.' : said.start === 'sample' ? SAMPLE.about : point ? `${point.about}. ${screens(point)}` : nothing
   return html`<fd-field label="It begins with" help=${help}><select @change=${(event) => ((said.start = event.target.value), draw())}>
     <option value="">An empty frame</option>
+    <option value="app">The screens of your app</option>
     ${all.map((one) => html`<option value=${one.id}>${one.title}</option>`)}
     <option value="sample">${SAMPLE.title}, a sample to look around in</option>
   </select></fd-field>`

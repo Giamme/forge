@@ -5,7 +5,7 @@ import * as css from './css.js'
 import { nameOf } from './edit.js'
 import { besideOf } from './copy.js'
 import { copyIn } from './home.js'
-import { attr, elements, indented, inside, isText, outer, setAttr, setInner, texts, value } from './markup.js'
+import { attr, classes, elements, find, indented, inside, isText, outer, Page, setAttr, setInner, texts, value } from './markup.js'
 import { pairsOf, partsOf, plainly } from './pairing.js'
 
 const flat = (text) => text.replace(/\s+/g, ' ').trim()
@@ -85,7 +85,28 @@ function putBeside(text, parent, after, before, html) {
   return [after ? { start: near.end, end: near.end, text: `\n${by}${piece}` } : { start: near.start, end: near.start, text: `${piece}\n${by}` }]
 }
 
-// partsApart takes a change of an attribute that is a list, as the classes, apart into what went and what came.
+// isBuiltAs says whether two things are the same but for what they say.
+const isBuiltAs = (a, b) => a.tag === b.tag && [...classes(a)].sort().join(' ') === [...classes(b)].sort().join(' ') && elements(a).length === elements(b).length && elements(a).every((kid, i) => isBuiltAs(kid, elements(b)[i]))
+
+// asCopies has what is new be a copy of the components that something beside it is one of, where the two are built the same: a
+// list with one card more has one copy more.
+function asCopies(html, parent) {
+  const isCopy = (node) => value(node, 'data-component') !== null
+  const beside = elements(parent).filter((one) => find(one, isCopy))
+  const page = new Page(html)
+  const edits = []
+  const mark = (node, like) => {
+    for (const name of ['data-component', 'data-slot']) if (value(like, name) !== null) edits.push(...setAttr(html, node, name, value(like, name)))
+    elements(node).forEach((kid, i) => mark(kid, elements(like)[i]))
+  }
+  for (const node of elements(page.root)) {
+    const like = beside.find((one) => isBuiltAs(node, one))
+    if (like) mark(node, like)
+  }
+  return css.apply(html, edits)
+}
+
+// listed takes a change of an attribute that is a list, as the classes, apart into what went and what came.
 function listed(name, from, to) {
   if (name === 'class') return { has: (said) => new Map(wordsIn(said).map((one) => [one, true])), write: (all) => [...all.keys()].join(' ') || null, from: wordsIn(from), to: wordsIn(to) }
   if (name === 'style') return { has: declsIn, write: (all) => [...all].map(([one, said]) => `${one}: ${said}`).join('; ') || null, from: [...declsIn(from).keys()], to: [...declsIn(to).keys()] }
@@ -205,10 +226,17 @@ export function remark(draft, file, base, changes, decide) {
         if (!near || near.parent !== parent) return null
         return spot.isPart ? place(near)?.node : near
       }
-      const html = kind === 'moved' ? outer(mine.text, node) : change.html
-      if (!spot || (kind === 'moved' && (spot.isPart || copyIn(node) || inside(parent, node)))) continue
-      if (partsOf(mine, parent).some((one) => flat(outer(mine.text, one)) === flat(html))) continue
-      spot.add(`more ${flat(html)}`, putBeside(spot.page.text, spot.node, of(change.after), of(change.before), html))
+      if (!spot || (kind === 'moved' && (spot.isPart || copyIn(node.parent) || inside(parent, node)))) continue
+      const [after, before] = [of(change.after), of(change.before)]
+      if (kind === 'moved' && node.parent === parent) {
+        // A person has put it there already.
+        const row = partsOf(mine, parent).filter((one) => one.type === 'element')
+        const i = row.indexOf(node)
+        if (after ? row[i - 1] === after : !before || row[i + 1] === before) continue
+      }
+      const html = kind === 'moved' ? outer(mine.text, node) : asCopies(change.html, spot.node)
+      if (kind === 'more' && partsOf(mine, parent).some((one) => flat(outer(mine.text, one)) === flat(html))) continue
+      spot.add(`more ${flat(html)}`, putBeside(spot.page.text, spot.node, after, before, html))
       if (kind === 'moved') {
         gone.push(node)
         edits.push({ ...without(mine.text, node), whole: node })

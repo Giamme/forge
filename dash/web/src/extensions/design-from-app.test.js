@@ -118,6 +118,19 @@ describe('Bring in your app', () => {
     expect(asked.look).toBe('visible')
   })
 
+  it('starts the app in a copy, and in the project itself where the copy did not do', async () => {
+    forge.mockImplementationOnce(async () => answerOf({ status: 'failed', reason: 'npm run dev ended: DATABASE_URL is not set' }, { code: 1 }))
+    await new FromApp(studio, { go() {} }).open()
+    press('Start it for me')
+    press('Take the screens')
+    await step('trouble')
+    expect(forge.mock.calls.at(-1)[1].start).toBe('start')
+    expect(dialog().textContent).toContain('DATABASE_URL')
+    press('Start it in the project')
+    await step('pick')
+    expect(asked.start).toBe('here')
+  })
+
   it('has the screens of the last time at hand, without the command', async () => {
     for (const [path, text] of app.files) project.put(`design/captures/shop/${path}`, text)
     await new FromApp(studio, { go() {} }).open()
@@ -132,6 +145,7 @@ describe('what the command answers', () => {
   it('is told apart by what can be done about it', () => {
     const does = (answer) => { const { title, does } = troubleOf(answer, 'http://localhost:3000'); return [title, does] }
     expect(does({ told: { reason: '/ did not load' }, code: 1 })).toEqual(['Nothing answers at localhost:3000', 'start'])
+    expect(does({ told: { reason: '/ asks to sign in' }, code: 3 })[1]).toBe('sign-in')
     expect(does({ told: { reason: 'there is no Chrome, Chromium, Edge or Brave on this computer' }, code: 3 })[0]).toBe('There is no browser for it')
     expect(does({ stderr: "forge screens: error: argument command: invalid choice: 'capture'", code: 2 })[0]).toBe('This forge is older than Design')
     expect(does({ stderr: '', code: 127 })[0]).toBe('forge is not to be found')

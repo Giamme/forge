@@ -165,8 +165,9 @@ made gets `data-only` and a rule, and where that is more than a fifth of the pag
 the tokens out, and says which rules several pages can share (`shareOut`): none that would reach something on a page that did not know it, and
 none out of its turn with one that wins over it. Attributes that mean something in Design, such as shadcn's `data-slot`, are called
 `data-was-slot` in the markup and in the rules. New files are written before the step and go with it (`Draft.assets`), for the store has
-no room for whole pages. `ownTokens` in `doc/own.js` reads the tokens of the project's own files; where one of them says the same as the page by the same name,
-its description and its modes come along (`goBy`).
+no room for whole pages. `doc/own.js` adds what the project's own files say (`doc/project.js`): where one of them says the same as the page by the same name, its
+description and its modes come along (`goBy`), and a new board gets the tokens that no page wore as well (`addRest`). It does not use
+`begin` of that file: a rule for `body` and one for `*` would have captured pages look otherwise than in the app.
 
 `imported/` keeps each page as it came, with all of its CSS, and `about.json` what the captures were asked for. That is the base for
 `doc/resync.js`: `doc/pairing.js` finds which element is which in two versions of a page, `doc/remark.js` takes over what changed in the markup and

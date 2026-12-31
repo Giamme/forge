@@ -70,9 +70,9 @@ const pane = new Pane(studio)
 const again = new Again(studio, { done: () => studio.attempt(() => code.look(true)) })
 const code = new Code(studio, { again: again.open }) // what the frames stand for in the project
 canvas.marksOf = code.mark
-const inspector = new Inspector(studio, $('right'), { components: ofComponent(studio), board: () => pane.draw(), code: (frame) => code.part(inspector, frame) })
+const inspector = new Inspector(studio, $('right'), { components: ofComponent(studio), board: () => pane.draw(), source: (frame) => code.part(inspector, frame) })
 const swap = new Swap(studio)
-const boards = new Boards(studio, $('nothing'), { open: (name) => openBoard(name), tab: (name) => ownTab(name), bring: () => fromApp.open(), book: (name) => openBook(name) })
+const boards = new Boards(studio, $('nothing'), { open: (name) => openBoard(name), tab: (name) => ownTab(name), book: (name) => openBook(name), bring: (said) => fromApp.open(null, said) })
 const fromApp = new FromApp(studio, { go: (name) => toBoard(name), often: () => studio.attempt(() => (code.look(true), openOften(studio, { quiet: true }))) })
 const play = new Play(studio, $('play'), parts.app)
 const book = new Book(studio, $('book'), parts.app, { pane, back: ({ name }) => (name ? openBoard(name) : toAll()), kept: () => keepSoon() })
@@ -252,8 +252,7 @@ const tell = soon(() => {
   once('title', { title: board?.title ?? null, home: !!board, dirty: studio.unsaved.size > 0, ...(alone && { document: alone.name }) }, forge.panel.set)
   once('actions', { actions: actions() }, forge.panel.actions)
   const more = studio.boards && !studio.readOnly ? [{ id: 'bring', title: board && !board.isSystem ? 'Bring in more screens of your app' : 'Bring in your app' }, ...(board && cameFromApp(board) ? [{ id: 'again', title: 'Bring the app’s screens in again' }] : [])] : []
-  const atAll = () => [...(more.length ? [{ id: 'new', title: 'New board' }, ...more] : []), ...(studio.boards ? COMMANDS.filter((c) => c.id === 'system' && c.when(studio)) : [])]
-  const can = book.at ? COMMANDS.filter(({ id }) => /^(undo|redo|dark)$/.test(id)) : board ? [...more, ...COMMANDS.filter((c) => c.icon && c.when(studio))].slice(0, 64) : atAll()
+  const can = book.at ? COMMANDS.filter(({ id }) => /^(undo|redo|dark)$/.test(id)) : board ? [...more, ...COMMANDS.filter((c) => c.icon && c.when(studio))].slice(0, 64) : studio.boards ? [...(studio.readOnly ? [] : [{ id: 'new', title: 'New board' }]), ...more, ...COMMANDS.filter((c) => c.id === 'system' && c.when(studio))] : []
   once('commands', { commands: can.map(({ id, title }) => ({ id, title })) }, forge.commands.set)
   // What is only shown, such as an icon that is pointed at, is not on the board.
   if (!board?.over) once('chat', { chat: 'designer', items: about() }, forge.chat.context)
@@ -585,10 +584,17 @@ forge.on('files.changed', ({ folder, paths = [] }) => {
   const isOne = folder === SYSTEM ? /^board\.json$/ : /^[^/]+(\/board\.json)?$/
   if (!studio.board || paths.some((path) => isOne.test(path))) listSoon()
 })
+// Somebody may have gone on with the code meanwhile, in this window or in their editor.
+let codeSeen = 0
+const seeCode = () => {
+  if (Date.now() - codeSeen < 15_000) return
+  codeSeen = Date.now()
+  code.look(true).catch(() => {})
+}
+window.addEventListener('focus', seeCode)
 forge.on('visible.changed', (now) => {
   ;({ visible } = now)
-  // Somebody may have gone on with the code meanwhile.
-  if (visible) code.look(true).catch(() => {})
+  if (visible) seeCode()
   if (visible) lookForLook()
   if (!visible || !studio.alone) return
   follow()

@@ -8,6 +8,9 @@ import { share } from './from-app.js'
 
 const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 
+// saidOf is what a board's frames say of the code, to know whether they say something else.
+const saidOf = (board) => JSON.stringify(board.data.frames.map(({ id, source }) => [id, source?.commit, source?.files]))
+
 // Code is what the page knows of it: about, what came of the captures by frame, and moved, a Map(frame id -> the files that changed).
 export class Code {
   // again(frames) brings some in again (resync.js).
@@ -19,7 +22,8 @@ export class Code {
     this.of = null
   }
 
-  // look asks git once for a board, and again when the project is at another commit. How a board came is read each time.
+  // look asks git once for a board, and again when the project is at another commit or a frame says other files. How a board came
+  // is read each time.
   async look(isBack = false) {
     const { studio } = this
     const { board } = studio
@@ -28,21 +32,23 @@ export class Code {
       return
     }
     const isNew = this.of !== board
-    if (isNew) Object.assign(this, { of: board, moved: new Map(), about: {}, head: null })
+    if (isNew) Object.assign(this, { of: board, moved: new Map(), about: {}, asked: null })
     if (!board.frames.some(({ source }) => source)) return
     const text = await board.readAside(ABOUT).catch(() => null)
     if (this.of !== board) return
     this.about = text ? (JSON.parse(text).frames ?? {}) : {}
-    if (isNew || isBack) await this.ask(board)
+    if (isNew || isBack || this.said !== saidOf(board)) await this.ask(board)
     if (this.of === board) studio.draw()
   }
 
   async ask(board) {
     const { own } = this.studio
+    this.said = saidOf(board)
     try {
       const { stdout } = await own.act('head')
-      if (this.head === stdout) return
-      this.head = stdout
+      const asked = stdout + this.said
+      if (this.asked === asked) return
+      this.asked = asked
       const moved = await movedOn(board, async (commit) => {
         const { stdout: names, code } = await own.act('changed', { commit })
         return code ? [] : names.split('\0').filter(Boolean)
@@ -67,14 +73,18 @@ export class Code {
     const files = source?.files ?? []
     const about = this.about[frame.id] ?? {}
     const moved = this.moved.get(frame.id)
-    const set = (title, fields) => studio.attempt(() => studio.act(title, (draft) => setSource(draft, frame.id, fields)))
+    const set = (title, fields) =>
+      studio.attempt(async () => {
+        await studio.act(title, (draft) => setSource(draft, frame.id, fields))
+        this.look().catch(() => {})
+      })
     const add = (event) => {
       const said = event.target.value.split(/[\s,]+/).filter(Boolean)
       event.target.value = ''
       if (said.length) set(`Say what makes ${frame.title}`, { files: [...files, ...said] })
     }
     return inspector.part('Its code', () => html`<div class="code">
-      ${moved ? html`<p class="strip"><fd-lamp state="amber" decorative></fd-lamp><span>The code moved on: ${moved.length === 1 ? moved[0].split('/').at(-1) : `${moved.length} files changed`}</span></p>` : nothing}
+      ${moved ? html`<p class="since"><fd-lamp state="amber" decorative></fd-lamp><span>The code moved on: ${moved.length === 1 ? moved[0].split('/').at(-1) : `${moved.length} files changed`}</span></p>` : nothing}
       ${source?.route || source?.url ? html`<p class="route"><b>${source.route || source.url}</b>${source.state ? html`<span>${source.state}</span>` : nothing}<small>${[source.at && `taken ${day.format(new Date(source.at))}`, typeof about.match === 'number' && `${share(about.match)} as in the app`].filter(Boolean).join(', ')}</small></p>` : nothing}
       ${files.map((path) => html`<div class="file"><button type="button" class="open" data-tip=${path} @click=${(event) => this.open(event.currentTarget, path)}><fd-icon name="file-code" size="13"></fd-icon><span>${path.split('/').slice(-2).join('/')}</span></button>
         ${readOnly ? nothing : html`<button type="button" class="fd-tool" aria-label=${`${path} does not make it`} data-tip="Take it off" @click=${() => set(`Take ${path.split('/').at(-1)} off ${frame.title}`, { files: files.filter((one) => one !== path) })}><fd-icon name="x" size="13"></fd-icon></button>`}</div>`)}
@@ -101,7 +111,7 @@ export class Code {
 export function compare(studio, frame, picture) {
   if (document.querySelector('dialog.ask')) return
   const { board } = studio
-  const dialog = Object.assign(document.createElement('dialog'), { className: 'ask compare' })
+  const dialog = Object.assign(document.createElement('dialog'), { className: 'ask beside-app' })
   dialog.setAttribute('aria-label', `${frame.title} beside the app`)
   let at = 50
   let whole = false

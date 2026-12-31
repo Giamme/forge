@@ -3,9 +3,10 @@
 import { html, live, nothing, render } from '../~kit/html.js'
 import { unique } from '../doc/board.js'
 import { againOf, bringAgain, compareAgain } from '../doc/resync.js'
-import { addressIn, captureAt, capturesOf, dropCapture, fieldsOf, take, Trouble } from './captures.js'
+import { addressIn, captureAt, capturesOf, dropCapture, fieldsOf, startsIn, STARTS, take, Trouble } from './captures.js'
 import './preview.js'
 
+const large = (words) => words[0].toUpperCase() + words.slice(1)
 const many = (n, one, more = `${one}s`) => `${n === 1 ? 'one' : n} ${n === 1 ? one : more}`
 
 // seenWith is a board as it would be with a draft, for a picture of that.
@@ -28,7 +29,7 @@ export class Again {
       if (studio.readOnly) throw new Error('The app runs read-only: nothing can be changed')
       const { pages, run } = await againOf(board, ids)
       if (!pages.length) throw new Error(ids?.length === 1 ? 'How this frame was in the app is not there any more, so nothing can be held against it. Bring the screen in as a new frame' : 'None of these frames came from an app')
-      Object.assign(this, { board, ids, pages, run, step: 'where', trouble: null, words: true, theirs: new Set(), at: 0, address: (run.url ?? pages[0].from).replace(/^https?:\/\//, ''), starts: !!run.starts, signs: false })
+      Object.assign(this, { board, ids, pages, run, step: 'where', trouble: null, words: true, theirs: new Set(), at: 0, address: (run.url ?? pages[0].from).replace(/^https?:\/\//, ''), starts: run.starts || false, signs: false })
       this.dialog = Object.assign(document.createElement('dialog'), { className: 'ask from-app again' })
       this.dialog.setAttribute('aria-label', 'Bring in again')
       this.dialog.addEventListener('close', (event) => event.target === this.dialog && this.shut())
@@ -79,12 +80,13 @@ export class Again {
       <p class="lead">${pages.length === 1 ? html`<b>${pages[0].frames[0].title}</b>, as your app has it now.` : `${many(pages.length, 'screen')}, as your app has them now.`}</p>
       <p class="fd-caption">What you changed on the board stays. Where the app changed the same thing, you choose.</p>
       <fd-field label="Where it runs"><input name="address" type="text" inputmode="url" autocomplete="off" spellcheck="false" ?disabled=${this.starts} .value=${live(this.starts ? '' : this.address)} @input=${(event) => set({ address: event.target.value })} /></fd-field>
-      <fd-switch label="Start it for me" ?checked=${live(this.starts)} @change=${({ detail }) => set({ starts: detail.value })}></fd-switch>
+      <fd-switch label="Start it for me" ?checked=${live(!!this.starts)} @change=${({ detail }) => set({ starts: detail.value && 'copy' })}></fd-switch>
+      ${this.starts ? html`<div class="row"><span>In</span><fd-segmented label="Where forge starts it" .options=${STARTS} .value=${live(this.starts)} @change=${({ detail }) => set({ starts: detail.value })}></fd-segmented></div><p class="fd-caption">${startsIn(this.starts)}</p>` : nothing}
       <fd-switch label="I have to sign in first" ?checked=${live(this.signs)} @change=${({ detail }) => set({ signs: detail.value })}></fd-switch>
       <footer><button type="button" class="fd-key" data-variant="primary" ?disabled=${!this.starts && !addressIn(this.address)} @click=${() => this.take()}>Look at the app</button></footer>`
   }
 
-  taking = () => html`<p class="lead" role="status"><fd-lamp state="amber" decorative></fd-lamp>${this.n ? `${many(this.n, 'screen')} of ${this.pages.length} so far.` : this.isOn && !this.signs ? 'forge is looking at the first screen.' : this.signs ? 'Say yes to the command. Then sign in, and press “Take this screen” on each.' : 'Say yes to the command. Then forge looks at each screen.'}</p>`
+  taking = () => html`<p class="lead at-work" role="status"><fd-lamp state="amber" decorative></fd-lamp>${this.n && this.pages.length > 1 ? `${this.n} of ${this.pages.length} screens so far.` : this.n ? 'The screen is here. One moment.' : this.isOn && !this.signs ? 'forge is looking at the first screen.' : this.signs ? 'Say yes to the command. Then sign in, and press “Take this screen” on each.' : 'Say yes to the command. Then forge looks at each screen.'}</p>`
 
   take = (more = {}) =>
     this.attempt(async () => {
@@ -113,8 +115,8 @@ export class Again {
   // weigh says what it would be, with the app's or the person's word on each conflict.
   async weigh() {
     const { board, ids, words, source } = this
-    this.found = await compareAgain(board, source, { frames: ids, words })
-    this.app = this.found.conflicts.length ? await compareAgain(board, source, { frames: ids, words, theirs: new Set(this.found.conflicts.map(({ id }) => id)) }) : this.found
+    this.found = await compareAgain(board, source, { frames: ids, words, how: this.how })
+    this.app = this.found.conflicts.length ? await compareAgain(board, source, { frames: ids, words, how: this.how, theirs: new Set(this.found.conflicts.map(({ id }) => id)) }) : this.found
     for (const id of this.theirs) if (!this.found.conflicts.some((one) => one.id === id)) this.theirs.delete(id)
   }
 
@@ -147,13 +149,14 @@ export class Again {
     const { found, theirs, words } = this
     const { n, conflicts, missing, lost, pages } = found
     const all = n + theirs.size
+    const kept = conflicts.length - theirs.size
     const turn = async (value) => {
       this.words = value
       await this.attempt(async () => (await this.weigh(), this.show()))
     }
     return html`
-      <p class="lead" role="status">${all ? `${many(all, 'change')} of the app ${all === 1 ? 'goes' : 'go'} to ${many(pages.filter(({ isSame }) => !isSame).length || 1, 'screen')}.` : 'Nothing in the app has changed that the board does not have.'}</p>
-      ${conflicts.length ? html`<p class="fd-caption">${conflicts.length - theirs.size ? `${many(conflicts.length - theirs.size, 'change')} of yours ${conflicts.length - theirs.size === 1 ? 'stays' : 'stay'} against the app’s.` : ''} <button type="button" class="more" @click=${() => ((this.at = 0), this.to('choose'))}>Look at them again</button></p>` : nothing}
+      <p class="lead" role="status">${all ? `${large(many(all, 'change'))} of the app ${all === 1 ? 'goes' : 'go'} to ${many(pages.filter(({ isSame }) => !isSame).length || 1, 'screen')}.` : 'Nothing in the app has changed that the board does not have.'}</p>
+      ${conflicts.length ? html`<p class="fd-caption">${kept ? `${large(many(kept, 'change'))} of yours ${kept === 1 ? 'stays' : 'stay'} against the app’s.` : ''} <button type="button" class="more" @click=${() => ((this.at = 0), this.to('choose'))}>Look at ${conflicts.length === 1 ? 'it' : 'them'} again</button></p>` : nothing}
       ${lost.length ? html`<p class="fd-caption">New in the app, with no place here any more: ${lost.map(({ called }) => called).slice(0, 5).join(', ')}.</p>` : nothing}
       ${missing.length ? html`<p class="fd-caption">Not shown this time: ${missing.map(({ frames, state }) => `${frames[0].title}${state ? ' (it shows after something is pressed: take it in the window)' : ''}`).join(', ')}.</p>` : nothing}
       <fd-switch label="Its words too" data-tip="Off, and only how things look and stand comes from the app" ?checked=${live(words)} @change=${({ detail }) => turn(detail.value)}></fd-switch>
@@ -173,7 +176,7 @@ export class Again {
 
   wrong() {
     const { trouble } = this
-    const key = { start: ['Start it for me', () => this.take({ starts: true })], 'sign-in': ['Open a window to sign in', () => this.take({ signs: true })], again: ['Try again', () => this.take()] }[trouble.does]
+    const key = { start: ['Start it for me', () => this.take({ starts: 'copy' })], here: ['Start it in the project', () => this.take({ starts: 'here' })], 'sign-in': ['Open a window to sign in', () => this.take({ signs: true })], again: ['Try again', () => this.take()] }[trouble.does]
     return html`
       <div class="trouble" role="alert"><fd-lamp state="red" decorative></fd-lamp><div><h3>${trouble.title}</h3><p>${trouble.message}</p></div></div>
       <footer>${key ? html`<button type="button" class="fd-key" data-variant="primary" data-first @click=${key[1]}>${key[0]}</button>` : nothing}<button type="button" class="fd-key" @click=${() => this.to('where')}>Back</button></footer>`

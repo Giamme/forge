@@ -6,16 +6,16 @@ import { newBoard, sheets as starters, systemIn } from './begin.js'
 import { cssOf } from './blend.js'
 import { at, Board, Draft, SHARED, SYSTEM, unique } from './board.js'
 import { assetsIn, convert, pageText } from './bring.js'
-import { compare, takeIn } from './bringing.js'
+import { takeIn } from './bringing.js'
 import { placeOf } from './calling.js'
 import { readCapture } from './capture.js'
 import { addressOf } from './edit.js'
 import * as json from './json.js'
 import { setAttr, value, walk } from './markup.js'
-import { ownTokens } from './own.js'
+import { addRest, goBy, ownLook, remember } from './own.js'
 import { putRules } from './sheeting.js'
 import { newSystem } from './system.js'
-import { tokensIn, tokensOf } from './tokens.js'
+import { tokensOf } from './tokens.js'
 
 const TOKENS = 'tokens.css'
 const SHEET = 'shared.css'
@@ -109,6 +109,19 @@ export const originOf = (url) => {
   }
 }
 
+// asAt is a capture as if the app had been at another origin.
+export function asAt(capture, origin) {
+  const at = (url) => (originOf(url) ? origin + url.slice(originOf(url).length) : url)
+  const { data } = capture
+  return { ...capture, data: { ...data, from: origin, screens: data.screens.map((screen) => ({ ...screen, url: at(screen.url) })) } }
+}
+
+// steady has an app that forge started without its port, which is another one each time.
+export function steady(capture, { starts } = {}) {
+  const origin = originOf(capture.data.screens[0]?.url)
+  return starts && origin ? asAt(capture, origin.replace(/:\d+$/, '')) : capture
+}
+
 // landed makes all files of a board of what convert made. has says what is there: {paths, ids, frames, sheet, system}, sheet the
 // shared one that goes on, or null. It answers
 //   texts     a Map(path -> text) of the files that are new
@@ -186,33 +199,21 @@ const inOwn = (rules) => rules.map((rule) => (rule.item ? rule : rule.kind === '
 
 const HEAD = '/* The design tokens, as the app has them. */\n'
 // tokensText is the sheet of the tokens of a board, or a design system, that begins with them.
-function tokensText(made, own) {
+function tokensText(made, look) {
   const draft = new Draft({ texts: new Map(), assets: [], pageOf: () => null, tokensPath: TOKENS })
   draft.write('board.json', JSON.stringify({ tokens: TOKENS, frames: [] }))
   draft.write(TOKENS, HEAD + cssOf(inOwn([...made.faces, ...made.tokens])))
-  goBy(draft, TOKENS, own, namesOf(made.tokens))
+  goBy(draft, TOKENS, look, namesOf(made.tokens))
+  addRest(draft, TOKENS, look, made.pages)
   return draft.text(TOKENS)
 }
 // settle has a sheet that is there say what comes to it: typefaces, and tokens in the places where it says its own.
-function settle(draft, sheet, made, own) {
+function settle(draft, sheet, made, look) {
   const faces = cssOf(inOwn(made.faces))
   if (faces) draft.write(sheet, `${(draft.text(sheet) ?? '').trimEnd()}\n\n${faces}`)
   const inSheet = (value) => (value === null ? null : inRoot(value))
   if (made.rows.length) takeIn(draft, made.rows.map((row) => ({ ...row, token: { ...row.token, value: inSheet(row.token.value), modes: Object.fromEntries(Object.entries(row.token.modes).map(([mode, value]) => [mode, inSheet(value)])) } })), sheet)
-  goBy(draft, sheet, own, new Set(made.rows.map(({ token }) => token.name)))
-}
-// goBy has tokens that came with a page be those of the project's files (own), where both say the same by one name: these know
-// what one is for, and the modes that the page was not seen in. What they say otherwise is not what the app showed.
-function goBy(draft, sheet, own, came) {
-  const now = tokensIn(draft, sheet)
-  const same = new Map()
-  for (const token of own) {
-    if (!came.has(token.name) || same.has(token.name)) continue
-    const [row] = compare(now, [token])
-    const [bare] = compare(now, [{ ...token, about: null, outdated: null, modes: {} }])
-    if (row.was && row.state === 'changed' && bare.state === 'same') same.set(token.name, row)
-  }
-  if (same.size) takeIn(draft, [...same.values()], sheet)
+  goBy(draft, sheet, look, new Set(made.rows.map(({ token }) => token.name)))
 }
 const namesOf = (rules) => new Set(rules.flatMap(({ decls }) => decls.map(({ name }) => name)))
 
@@ -243,16 +244,15 @@ const noneOf = ([first]) => new Error(first ? `${first.title} did not come: ${fi
 // bringNew makes a board of the screens of a capture and answers {name, notes, left}. into says where the tokens go: 'board', or
 // 'system' for the project's design system, which begins with them where there is none. read(path) and bytes(path) answer a text
 // and the bytes of a file of the capture's folder; picture(path) those of the picture of a screen, which may be of another kind
-// (ending). only are the ids of the screens to bring, how is what the capture was asked for,
-// and own are the tokens of the project's own files (ownTokens).
-export async function bringNew(bridge, { read, bytes, picture = bytes, ending }, { title, about = '', into = 'board', only = null, how = {}, apart, own: theirOwn = null } = {}) {
-  const capture = await readCapture(read, only)
+// (ending). only are the ids of the screens to bring, and how is what the capture was asked for.
+export async function bringNew(bridge, { read, bytes, picture = bytes, ending }, { title, about = '', into = 'board', only = null, how = {}, apart } = {}) {
+  const [came, look] = await Promise.all([readCapture(read, only), ownLook(bridge)])
+  const capture = steady(came, how)
   const { data } = capture
   const isSystem = into === 'system'
-  const known = theirOwn ?? (await ownTokens(bridge))
   const theirs = isSystem ? await systemIn(bridge) : []
   const system = theirs.length ? await Board.open(bridge, SYSTEM) : null
-  const made = convert(capture, { apart, known: system ? [system.text(TOKENS) ?? ''] : [], now: system ? tokensOf(system) : null, isOver: false })
+  const made = convert(capture, { apart, known: system ? [system.text(TOKENS) ?? ''] : [], now: system ? tokensOf(system) : null, isOver: false, comes: system ? [] : look.tokens.map((token) => token.name) })
   const links = [...(isSystem ? [`${SHARED}${TOKENS}`] : []), TOKENS]
   const all = landed(made, data, { links, ending })
   if (!all.frames.length) throw noneOf([...capture.left, ...all.left])
@@ -263,13 +263,14 @@ export async function bringNew(bridge, { read, bytes, picture = bytes, ending },
     await putAll(bridge, SYSTEM, [...files].filter(([path]) => shown.has(path)))
     if (system) {
       await system.follow()
-      await system.change(`Tokens of ${title}`, 'You', (draft) => settle(draft, TOKENS, made, known))
-    } else await newSystem(bridge, { sheets: { tokens: tokensText(made, known), components: own.components } })
+      await system.change(`Tokens of ${title}`, 'You', (draft) => settle(draft, TOKENS, made, look))
+    } else await newSystem(bridge, { sheets: { tokens: tokensText(made, look), components: own.components } })
   }
   const texts = new Map([...all.texts, [ABOUT, remembered(null, all.about, data, how)]])
   const more = { frames: all.frames, ...(all.sections.length && { sections: all.sections }), start: all.frames[0].id }
-  const tokens = isSystem ? [own.own, cssOf(inOwn(made.other))].filter(Boolean).join('\n') : tokensText(made, known)
+  const tokens = isSystem ? [own.own, cssOf(inOwn(made.other))].filter(Boolean).join('\n') : tokensText(made, look)
   const name = await newBoard(bridge, { title, about, tokens, files, texts, more, system: isSystem, frame: null })
+  if (!system) await remember(bridge, isSystem ? SYSTEM : name, look)
   return { name, notes: made.notes, left: [...capture.left, ...all.left] }
 }
 
@@ -298,8 +299,9 @@ function relead(draft, places) {
 
 // bringOn brings the screens of a capture onto a board as one step, and answers {step, saved, frames, notes, left}. What it is
 // given is as for bringNew; canvas is the page of the board that they go to, and by who does it.
-export async function bringOn(board, { read, bytes, picture = bytes, ending }, { into = 'board', only = null, how = {}, apart, canvas, own: theirOwn = null, by = 'You' } = {}) {
-  const capture = await readCapture(read, only)
+export async function bringOn(board, { read, bytes, picture = bytes, ending }, { into = 'board', only = null, how = {}, apart, canvas, by = 'You' } = {}) {
+  const [came, look] = await Promise.all([readCapture(read, only), ownLook(board.bridge)])
+  const capture = steady(came, how)
   const { data } = capture
   await board.follow()
   const before = await board.readAside(ABOUT)
@@ -342,7 +344,7 @@ export async function bringOn(board, { read, bytes, picture = bytes, ending }, {
     const draft = board.draft()
     draft.assets.push(...added)
     const sheet = isSystem ? `${SHARED}${TOKENS}` : own
-    settle(draft, sheet, made, theirOwn ?? (await ownTokens(board.bridge)))
+    settle(draft, sheet, made, look)
     if (all.shared !== null) draft.write(sheetPath, all.shared)
     for (const frame of all.frames) draft.addFrame(frame)
     if (all.sections.length) draft.edit('board.json', json.set(draft.text('board.json'), ['sections'], [...(board.data.sections ?? []), ...all.sections]))

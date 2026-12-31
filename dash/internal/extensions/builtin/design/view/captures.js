@@ -79,8 +79,9 @@ const sentence = (text) => {
   return `${said.charAt(0).toUpperCase()}${said.slice(1)}${/[.!?]$/.test(said) ? '' : '.'}`
 }
 
-// troubleOf says why nothing came: of an answer of the command, {told, stderr, code}, or of an error of the app.
-export function troubleOf({ told = null, stderr = '', code = 0 }, url = '') {
+// troubleOf says why nothing came: of an answer of the command, {told, stderr, code}, or of an error of the app. start is what the
+// command was told of that: start for a copy of the project, here for the project itself.
+export function troubleOf({ told = null, stderr = '', code = 0 }, url = '', start = 'json') {
   const reason = told?.reason ?? ''
   const all = `${reason}\n${stderr}`
   if (/invalid choice|unrecognized arguments|unknown command|usage: forge screens(?! capture)/i.test(stderr) && !told) {
@@ -92,10 +93,14 @@ export function troubleOf({ told = null, stderr = '', code = 0 }, url = '') {
   if (/sign(ed)? in|log ?in/i.test(reason)) return new Trouble('The app asks to sign in', 'A window can open for you to sign in. It is a browser of this project’s own: who you are there stays on this computer.', 'sign-in')
   if (/no Chrome, Chromium|FORGE_BROWSER/.test(reason)) return new Trouble('There is no browser for it', `${sentence(reason)} forge opens the pages of your app in one of these: install one, or name yours in FORGE_BROWSER.`)
   if (/still open/.test(reason)) return new Trouble('The window of the last time is still open', 'Close the browser window that forge opened, then try again.')
+  if (/say where the app runs|--start/.test(reason)) return new Trouble('forge does not know how to start it', 'package.json names no command for it. Start the app yourself, and give its address.')
+  if (start === 'start' && told) {
+    return new Trouble('It did not start in a copy of the project', `${sentence(reason)} A copy has nothing that git ignores, such as .env.local. In the project’s own folder all of that is there.`, 'here')
+  }
+  if (start === 'here' && told) return new Trouble('It did not start', `${sentence(reason)} Start the app yourself, and give its address.`)
   if (/did not load|did not answer|does not answer|refused|could not (be reached|connect)|ERR_/i.test(reason)) {
     return new Trouble(`Nothing answers at ${url.replace(/^https?:\/\//, '') || 'that address'}`, `${sentence(reason)} Start your app and try again, or have forge start it.`, 'start')
   }
-  if (/say where the app runs|--start/.test(reason)) return new Trouble('forge does not know how to start it', 'package.json names no command for it. Start the app yourself, and give its address.')
   return new Trouble('The screens did not come', sentence(reason || stderr.split('\n').filter(Boolean).at(-1) || 'The command ended without a word'))
 }
 
@@ -137,7 +142,7 @@ export async function take(bridge, fields, tell = () => {}) {
   try {
     const { stdout, stderr = '', code = 0 } = await bridge.act('capture', fields)
     const told = lastOf(stdout)
-    if (code !== 0 || (told && told.status !== 'ok')) throw troubleOf({ told, stderr, code }, url)
+    if (code !== 0 || (told && told.status !== 'ok')) throw troubleOf({ told, stderr, code }, url, fields.start)
     return told ?? { status: 'ok', problems: [] }
   } catch (error) {
     if (error.kind === 'cancelled') return null
@@ -162,7 +167,15 @@ function lastOf(stdout = '') {
   return null
 }
 
-// fieldsOf are the fields of the action, of what a person chose: {name, url, routes, widths, schemes, keeps, starts, look}.
+// STARTS are the two ways to start the app for somebody. A copy leaves the project alone; its own folder has what git ignores.
+export const STARTS = [
+  { value: 'copy', title: 'A copy of the project' },
+  { value: 'here', title: 'The project itself' },
+]
+export const startsIn = (starts) => (starts === 'here' ? 'forge starts it in the project’s own folder, which has its .env.local, and ends it again.' : 'forge starts it in a copy of the project, by the command in package.json, and ends it again.')
+
+// fieldsOf are the fields of the action, of what a person chose: {name, url, routes, widths, schemes, keeps, starts, look}. starts
+// is copy or here (STARTS), false for an app that runs.
 export const fieldsOf = ({ name, url, routes = [], widths, schemes, keeps = false, starts = false, look = null }) => ({
   name,
   url,
@@ -170,7 +183,7 @@ export const fieldsOf = ({ name, url, routes = [], widths, schemes, keeps = fals
   widths: widths.join(','),
   schemes: schemes.join(','),
   data: keeps ? 'keep-data' : 'json',
-  start: starts ? 'start' : 'json',
+  start: starts === 'here' ? 'here' : starts ? 'start' : 'json',
   look: look ?? 'json',
 })
 

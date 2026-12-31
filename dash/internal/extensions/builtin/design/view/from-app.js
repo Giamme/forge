@@ -6,7 +6,7 @@ import { slug, unique } from '../doc/board.js'
 import { routeOf } from '../doc/calling.js'
 import { readAbout } from '../doc/capture.js'
 import { bringNew, bringOn } from '../doc/landing.js'
-import { addressIn, captureAt, capturesOf, dropCapture, fieldsOf, take, Trouble } from './captures.js'
+import { addressIn, captureAt, capturesOf, dropCapture, fieldsOf, startsIn, STARTS, take, Trouble } from './captures.js'
 import { hasSystem } from './system.js'
 
 // Where the servers of most tools listen.
@@ -19,9 +19,13 @@ const WIDTHS = [
 const SCHEMES = [{ value: 'light', title: 'Light' }, { value: 'dark', title: 'Dark' }, { value: 'light,dark', title: 'Both' }]
 const KEPT = { key: 'capture', scope: 'project' } // what was asked the last time
 
+const large = (words) => words[0].toUpperCase() + words.slice(1)
 const many = (n, one, more = `${one}s`) => `${n === 1 ? 'one' : n} ${n === 1 ? one : more}`
 const listed = (words) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`)
 export const share = (match) => (typeof match === 'number' ? `${Math.floor(Math.min(1, match) * 100)}%` : '')
+// likeness says how much of a screen is as in the app. One that is much less than whole is to be looked at before it is taken.
+const ENOUGH = 0.95
+const likeness = (match) => html`<small data-low=${match < ENOUGH || nothing} data-tip=${match < ENOUGH ? 'Of what the page shows, only so much is where it is in your app. Compare the two once it is on the board' : 'Of what the page shows, so much is where it is in your app'}>${match < ENOUGH ? html`<fd-lamp state="amber" decorative></fd-lamp>only ` : nothing}${share(match)}</small>`
 const hostOf = (url) => url.replace(/^https?:\/\//, '')
 
 const REPLACED = { names: ['name'], emails: ['email address', 'email addresses'], phones: ['telephone number'], amounts: ['amount'], ids: ['id'], keys: ['key'], pictures: ['picture of a person', 'pictures of people'], words: ['word'] }
@@ -43,8 +47,8 @@ export class FromApp {
     return !!this.dialog?.open
   }
 
-  // open asks. board is the one that gets the frames, null for a new one.
-  async open(board = null) {
+  // open asks. board is the one that gets the frames, null for a new one, of which title and about may be said already.
+  async open(board = null, { title = '', about = '' } = {}) {
     const { studio } = this
     if (studio.readOnly) return studio.fail(new Error('The app runs read-only: nothing can be changed'))
     if (document.querySelector('dialog.ask')) return undefined
@@ -52,7 +56,7 @@ export class FromApp {
     this.step = 'where'
     this.trouble = null
     this.there = []
-    this.asked = { address: '', starts: false, signs: false, widths: [1440, 390], schemes: 'light', routes: '', replaces: true, into: 'board', title: studio.project?.name ?? '' }
+    this.asked = { address: '', starts: false, signs: false, widths: [1440, 390], schemes: 'light', routes: '', replaces: true, into: 'board', title: title || (studio.project?.name ?? ''), about }
     this.dialog = Object.assign(document.createElement('dialog'), { className: 'ask from-app' })
     this.dialog.setAttribute('aria-label', 'Bring in your app')
     this.dialog.addEventListener('close', (event) => event.target === this.dialog && this.shut())
@@ -65,7 +69,7 @@ export class FromApp {
     if (this.dialog !== dialog || this.step !== 'where') return undefined
     this.last = last ?? {}
     // What a person has typed meanwhile stays.
-    if (last?.address && !this.asked.address) Object.assign(this.asked, { address: last.address, widths: last.widths ?? this.asked.widths, schemes: last.schemes ?? this.asked.schemes, starts: !!last.starts, replaces: last.replaces !== false })
+    if (last?.address && !this.asked.address) Object.assign(this.asked, { address: last.address, widths: last.widths ?? this.asked.widths, schemes: last.schemes ?? this.asked.schemes, starts: last.starts || false, replaces: last.replaces !== false })
     this.there = there
     this.show()
     return undefined
@@ -108,16 +112,16 @@ export class FromApp {
     const { asked, there, studio } = this
     const set = (fields) => (Object.assign(asked, fields), this.show())
     const canShare = this.board ? this.board.system : true
-    const [first] = there
     return html`
-      ${first ? html`<div class="there"><fd-icon name="images" size="15"></fd-icon><span>${many(first.about.screens.length, 'screen')} of ${hostOf(first.about.from)} ${first.about.screens.length === 1 ? 'is' : 'are'} here already.</span><button type="button" class="fd-key" data-size="small" @click=${() => this.attempt(() => this.look(first.name, { isOld: true }))}>Look at them</button></div>` : nothing}
-      <fd-field label="Where it runs" help=${asked.starts ? 'forge starts it in a copy of the project, by the command in package.json, and ends it again.' : 'The address that you have it open at. It has to be running.'}>
+      ${there.slice(0, 4).map(({ name, about }) => html`<div class="there"><fd-icon name="images" size="15"></fd-icon><span>${large(many(about.screens.length, 'screen'))} of ${hostOf(about.from)} ${about.screens.length === 1 ? 'is' : 'are'} here already${there.length > 1 ? html`, in <b>${name}</b>` : ''}.</span><button type="button" class="fd-key" data-size="small" @click=${() => this.attempt(() => this.look(name, { isOld: true }))}>Look at ${about.screens.length === 1 ? 'it' : 'them'}</button></div>`)}
+      <fd-field label="Where it runs" help=${asked.starts ? startsIn(asked.starts) : 'The address that you have it open at. It has to be running.'}>
         <input name="address" type="text" inputmode="url" autocomplete="off" spellcheck="false" required ?disabled=${asked.starts} placeholder="localhost:3000" .value=${live(asked.starts ? '' : asked.address)} @input=${(event) => set({ address: event.target.value })} />
       </fd-field>
       <div class="chips">
         ${LIKELY.map((one) => html`<button type="button" class="chip" aria-pressed=${!asked.starts && asked.address === one} ?disabled=${asked.starts} @click=${() => set({ address: one })}>${one}</button>`)}
-        <button type="button" class="chip" aria-pressed=${asked.starts} @click=${() => set({ starts: !asked.starts })}><fd-icon name="play" size="12"></fd-icon>Start it for me</button>
+        <button type="button" class="chip" aria-pressed=${!!asked.starts} @click=${() => set({ starts: asked.starts ? false : 'copy' })}><fd-icon name="play" size="12"></fd-icon>Start it for me</button>
       </div>
+      ${asked.starts ? html`<div class="row"><span>In</span><fd-segmented label="Where forge starts it" .options=${STARTS} .value=${live(asked.starts)} @change=${({ detail }) => set({ starts: detail.value })}></fd-segmented></div>` : nothing}
       <fieldset class="widths"><legend>Widths</legend>
         ${WIDTHS.map(({ width, title, icon }) => html`<label class="chip" data-on=${asked.widths.includes(width) || nothing}><input type="checkbox" .checked=${live(asked.widths.includes(width))} @change=${(event) => set({ widths: WIDTHS.map((one) => one.width).filter((one) => (one === width ? event.target.checked : asked.widths.includes(one))) })} /><fd-icon name=${icon} size="13"></fd-icon>${title}<small>${width}</small></label>`)}
       </fieldset>
@@ -174,7 +178,7 @@ export class FromApp {
     const { so, asked } = this
     const screens = so.about?.screens ?? []
     return html`
-      <p class="lead" role="status"><fd-lamp state="amber" decorative></fd-lamp>${screens.length ? `${many(screens.length, 'screen')} so far. The last one is ${screens.at(-1).title || screens.at(-1).route}.` : so.isOn && !asked.signs ? 'forge is looking at the first screen.' : asked.signs ? 'Say yes to the command. Then sign in, in the window that opens.' : asked.starts ? 'Say yes to the command. Then forge starts your app, which may take a minute.' : 'Say yes to the command. Then forge opens your app and looks at each screen.'}</p>
+      <p class="lead" role="status"><fd-lamp state="amber" decorative></fd-lamp>${screens.length ? `${screens.length === 1 ? 'One screen' : `${screens.length} screens`} so far. The last one is ${screens.at(-1).title || screens.at(-1).route}.` : so.isOn && !asked.signs ? 'forge is looking at the first screen.' : asked.signs ? 'Say yes to the command. Then sign in, in the window that opens.' : asked.starts ? 'Say yes to the command. Then forge starts your app, which may take a minute.' : 'Say yes to the command. Then forge opens your app and looks at each screen.'}</p>
       ${screens.length ? html`<div class="shots" aria-hidden="true">${screens.slice(-6).map((screen) => html`<span class="shot"><img src=${so.source.href(screen.views[0].picture) ?? ''} alt="" loading="lazy" /></span>`)}</div>` : nothing}
       <footer><button type="button" class="fd-key" @click=${() => this.dialog.close()}>Close</button><span class="fd-caption">It goes on without this window. What came is here when you come back.</span></footer>
     `
@@ -205,7 +209,7 @@ export class FromApp {
       <div class="screens">
         ${screens.map((screen, i) => html`<label class="screen">
           <span class="shot"><img src=${so.source.href(screen.views[0].picture) ?? ''} alt="" loading="lazy" /></span>
-          <span class="said"><input type="checkbox" ?data-first=${i === 0} .checked=${live(wanted.has(screen.id))} @change=${(event) => turn(screen.id, event.target.checked)} /><span><b>${screen.state || screen.title || screen.route}</b><small>${routeOf(screen)}</small></span><small data-tip="Of what the page shows, so much is where it is in your app">${share(Math.min(...screen.views.map(({ match }) => match ?? 1)))}</small></span>
+          <span class="said"><input type="checkbox" ?data-first=${i === 0} .checked=${live(wanted.has(screen.id))} @change=${(event) => turn(screen.id, event.target.checked)} /><span><b>${screen.state || screen.title || screen.route}</b><small>${routeOf(screen)}</small></span>${likeness(Math.min(...screen.views.map(({ match }) => match ?? 1)))}</span>
         </label>`)}
       </div>
       ${replaced ? html`<p class="fd-caption">Made up: ${replaced}.</p>` : nothing}
@@ -231,7 +235,7 @@ export class FromApp {
       this.to('making')
       await new Promise((done) => setTimeout(done, 30)) // for that to show
       const options = { only, how, into: asked.into }
-      const made = board ? await bringOn(board, so.source, options) : await bringNew(studio.own, so.source, { ...options, title: asked.title.trim() })
+      const made = board ? await bringOn(board, so.source, options) : await bringNew(studio.own, so.source, { ...options, title: asked.title.trim(), about: asked.about })
       if (!keeps) await dropCapture(studio.own, so.name)
       this.how = null
       this.dialog?.close()
@@ -249,7 +253,7 @@ export class FromApp {
 
   wrong() {
     const { trouble } = this
-    const key = { start: ['Start it for me', () => this.ask({ starts: true })], 'sign-in': ['Open a window to sign in', () => this.ask({ signs: true })], again: ['Try again', () => (this.so?.source && this.wanted ? this.to('pick') : this.ask())] }[trouble.does]
+    const key = { start: ['Start it for me', () => this.ask({ starts: 'copy' })], here: ['Start it in the project', () => this.ask({ starts: 'here' })], 'sign-in': ['Open a window to sign in', () => this.ask({ signs: true })], again: ['Try again', () => (this.so?.source && this.wanted ? this.to('pick') : this.ask())] }[trouble.does]
     return html`
       <div class="trouble" role="alert"><fd-lamp state="red" decorative></fd-lamp><div><h3>${trouble.title}</h3><p>${trouble.message}</p></div></div>
       <footer>${key ? html`<button type="button" class="fd-key" data-variant="primary" data-first @click=${key[1]}>${key[0]}</button>` : nothing}<button type="button" class="fd-key" @click=${() => this.to('where')}>Back</button></footer>

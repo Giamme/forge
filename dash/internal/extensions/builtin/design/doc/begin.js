@@ -65,9 +65,9 @@ export async function looksOf(board, read) {
 
 // newBoard makes a board with a first frame, an empty one unless its HTML is given, and answers its name.
 // tokens is the text of the tokens it starts with, when they are not the starter's, and files what they name. system says
-// whether it uses the project's design system: it does where there is one, unless it has tokens of its own to begin with. texts
-// are more of its files, by their paths, and more is what else its board.json says, such as frames that show these. With a
-// starting point (starters.js) it begins with the frames of that one instead.
+// whether it uses the project's design system: it does where there is one, unless it has tokens of its own to begin with. With a
+// starting point (starters.js) it begins with the frames of that one instead. texts are more of its files, by their paths, and more
+// is what else its board.json says, such as frames that show these.
 export async function newBoard(bridge, { title, about = '', tokens, files = new Map(), texts = new Map(), more = {}, system = tokens === undefined, frame = { title: 'Home', width: 1280, height: 800 }, point = null }) {
   const name = await freeName(bridge, title)
   const theirs = system ? await systemIn(bridge) : []
