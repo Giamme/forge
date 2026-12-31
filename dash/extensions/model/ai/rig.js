@@ -11,7 +11,7 @@ import { inverse, moved, rounded } from '../geo/vec.js'
 import { BONE, SKIN } from '../rig/fields.js'
 import { roleOf } from '../rig/kinds.js'
 import { restOf, under } from '../rig/rest.js'
-import { begun, bodiesOf, bound, heldBy, limitsFor, singled } from '../rig/setup.js'
+import { begun, bodiesOf, held, heldBy, limitsFor } from '../rig/setup.js'
 import { choiceIntoBody, frameOf } from './within.js'
 import { count, listed, point } from './words.js'
 
@@ -28,7 +28,7 @@ export const rigTools = ({ desk, tell, known, nothing }) => ({
       if (skeleton) await grown(bench, work, said)
       else if (Object.keys(said.joints ?? {}).length) throw new Error('joints are for a new skeleton: say which skeleton as well. A bone that is there is moved with place')
       const goesOn = said.bind !== 'none' && work.root && work.own.length > 0 && (skeleton ? work.asked !== null || !said.parent : said.to !== undefined)
-      if (goesOn) await held(bench, work, said)
+      if (goesOn) await holding(bench, work, said)
       if (weights) await weighed(bench, work, said)
       moving(work, said, known)
       const acts = Object.keys(set).length + handles.length
@@ -88,16 +88,13 @@ async function grown(bench, work, { skeleton, joints = {}, even = true, line, bo
   await bench.made(work.scene)
 }
 
-// held has bodies go along with the bones.
-async function held(bench, work, { bind = 'auto' }) {
-  // What is there several times goes along with a bone each time.
-  const single = singled(work.scene, work.own, { own: bind === 'parts' })
-  await bench.made(single.scene)
-  const made = bound(single.scene, bench.builder, { bodies: single.bodies, root: work.binds ?? work.root, how: bind })
-  Object.assign(work, { scene: made.scene, own: single.bodies, bends: made.bends })
+// holding has bodies go along with the bones.
+async function holding(bench, work, { bind = 'auto' }) {
+  const made = await held(work.scene, bench.builder, (scene) => bench.made(scene), { bodies: work.own, root: work.binds ?? work.root, how: bind })
+  Object.assign(work, { scene: made.scene, own: made.bodies, bends: made.bends })
   const by = new Map()
   for (const [one, bone] of made.held) by.set(bone, [...(by.get(bone) ?? []), one])
-  work.head.push(...single.notes, ...made.notes)
+  work.head.push(...made.notes)
   if (by.size) work.head.push(`Held by one bone as they are, and in it now: ${[...by].map(([bone, list]) => `${listed(list, 12)} by ${bone}`).join('; ')}.`)
 }
 

@@ -6,7 +6,7 @@ import { MOTIONS, amountFor, motionFor } from '../anim/motions.js'
 import { copied, delayed, mirrored, posed, repeated, reversed } from '../anim/poses.js'
 import { FACES, faced, performed } from '../anim/ready.js'
 import * as edit from '../doc/edit.js'
-import { find, formOf } from '../doc/scene.js'
+import { find, formOf, walk } from '../doc/scene.js'
 import { placed } from '../geo/build.js'
 import { boxSize } from '../geo/vec.js'
 import { clipSay, count, listed, plain, point } from './words.js'
@@ -73,7 +73,7 @@ export function moveTools({ desk, blind, tell, known, nothing, moving, called })
         if (wrong.length) throw new Error(`${kind} takes no ${wrong.join(' and no ')}${acts ? ': that is for what turns or goes about its own pivot' : ': that is for what skeletons do'}`)
         if (!acts && !FACES[kind]) return things(bench, doc, { names, kind, wanted, length, amount, axis, times, from, lasts, look })
         const lost = acts ? names.filter((_, i) => !roots[i] && rootOf(doc.scene, names[i]) === null) : []
-        if (lost.length) throw new Error(`${listed(lost)} ${lost.length === 1 ? 'has' : 'have'} no skeleton, and only one of those can ${kind}: make it with rig { "skeleton": "humanoid", "bodies": [${JSON.stringify(lost[0])}] }`)
+        if (lost.length) throw new Error(`${listed(lost)} ${lost.length === 1 ? 'has' : 'have'} no skeleton, and only one of those can ${kind}. ${skeletonsSay(doc.scene, lost)}`)
 
         const work = { own: null, says: [], touched: new Set() }
         const parts = placed(doc.scene, bench.builder)
@@ -114,6 +114,18 @@ export function moveTools({ desk, blind, tell, known, nothing, moving, called })
     }, { names: () => names, clip: wanted }) // prettier-ignore
     return done ? moved(bench, doc, done, own, look) : nothing
   }
+}
+
+// skeletonsSay says which skeletons there are to name in the place of what has none, or how to make one.
+function skeletonsSay(scene, lost) {
+  const there = new Map() // the innermost bone of each -> the bodies that go along with it
+  walk(scene, (object) => {
+    const root = object.bone || object.skin ? rootOf(scene, object.name) : null
+    if (root) there.set(root, [...(there.get(root) ?? []), ...(object.skin ? [object.name] : [])])
+  })
+  const make = `rig { "skeleton": "humanoid", "bodies": [${JSON.stringify(lost[0])}] }, or quadruped, bird, snake`
+  if (!there.size) return `Make one: ${make}`
+  return `There ${there.size === 1 ? 'is the skeleton' : 'are the skeletons'} ${[...there].map(([root, bodies]) => `${root}${bodies.length ? `, which ${listed(bodies, 4)} ${bodies.length === 1 ? 'goes' : 'go'} along with` : ''}`).join('; ')}: name that, or a body of it. Or make another: ${make}`
 }
 
 // played puts what a skeleton or a face does into a clip, a new one or one that is there, and gives the scene with it. work

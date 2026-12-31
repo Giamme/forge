@@ -3,12 +3,12 @@ import { figureIn } from '../../../extensions/model/anim/figure.js'
 import { poseOf } from '../../../extensions/model/anim/pose.js'
 import { placed } from '../../../extensions/model/geo/build.js'
 import { moved } from '../../../extensions/model/geo/vec.js'
-import { begun, bodiesOf, bound } from '../../../extensions/model/rig/setup.js'
+import { begun, bodiesOf, held as holding } from '../../../extensions/model/rig/setup.js'
 import { built, sceneOf } from './model-kit.js'
 
-const tube = (name, points, radius) => ({ name, shape: 'tube', points, radius, round: true, sides: 12 })
+export const tube = (name, points, radius) => ({ name, shape: 'tube', points, radius, round: true, sides: 12 })
 const join = (children) => ({ name: 'Body', join: 'union', blend: 0.03, detail: 'low', children })
-const sides = (make) => [['L', 1], ['R', -1]].flatMap(([side, m]) => make(side, ([x, y, z]) => [x * m, y, z]))
+export const sides = (make) => [['L', 1], ['R', -1]].flatMap(([side, m]) => make(side, ([x, y, z]) => [x * m, y, z]))
 
 export const JOINTS = { shoulder: [0.185, 1.42, 0], elbow: [0.36, 1.19, 0], wrist: [0.51, 0.98, 0.02], hip: [0.105, 0.95, 0], knee: [0.105, 0.5, 0.01], ankle: [0.105, 0.08, -0.01] }
 // person is one of 1.77 m, its arms 37 degrees from its sides.
@@ -49,7 +49,7 @@ export async function rigged(kind, objects, more = {}) {
   const bodies = bodiesOf(bare)
   const { scene: boned, root, names, notes } = begun(bare, builder, { kind, bodies, ...more })
   await builder.ready(boned)
-  const { scene, bends, held } = bound(boned, builder, { bodies, root })
+  const { scene, bends, held } = await holding(boned, builder, (next) => builder.ready(next), { bodies, root })
   await builder.ready(scene)
   return { scene, builder, root, names, notes, bends, held, figure: figureIn(scene, root, placed(scene, builder)) }
 }
