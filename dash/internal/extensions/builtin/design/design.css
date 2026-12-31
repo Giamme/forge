@@ -2968,6 +2968,13 @@ dialog h2 {
 .screen small {
   color: var(--fd-muted);
 }
+.screen small[data-low] {
+  color: var(--fd-ink);
+  font-weight: 600;
+}
+.screen small > fd-lamp {
+  margin-right: 5px;
+}
 .from-app .kept {
   color: var(--fd-ink-2);
   font: 12px / 1.5 var(--fd-font-sans);

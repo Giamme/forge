@@ -231,7 +231,7 @@ export function convert({ data, texts }, { apart: alone = new Map(), isOne = fal
   const [titles, flows, notes, ids] = [titlesOf(screens, { taken, known: others }), flowsOf(screens), [], new Set()]
   let [tokens, faces] = [[], []]
   const pages = screens.flatMap((screen) =>
-    screenPages(screen, texts, { apart: alone.get(screen.id), isOne, call: (view) => callLayers(view, screen.hints) }).map((page, i) => {
+    screenPages(screen, texts, { apart: alone.get(screen.id), isOne, call: (view) => view.width === screen.views[0].width && callLayers(view, screen.hints) }).map((page, i) => {
       const { widths } = page
       if (i) notes.push(`${titles.get(screen)} is built another way at ${widths[0]} px: that is a page of its own`)
       const id = unique(slug([screen.id, i && widths[0]].filter(Boolean).join('-'), 56) || 'screen', (one) => ids.has(one))

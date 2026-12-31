@@ -22,6 +22,9 @@ const KEPT = { key: 'capture', scope: 'project' } // what was asked the last tim
 const many = (n, one, more = `${one}s`) => `${n === 1 ? 'one' : n} ${n === 1 ? one : more}`
 const listed = (words) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`)
 export const share = (match) => (typeof match === 'number' ? `${Math.floor(Math.min(1, match) * 100)}%` : '')
+// likeness says how much of a screen is as in the app. One that is much less than whole is to be looked at before it is taken.
+const ENOUGH = 0.95
+const likeness = (match) => html`<small data-low=${match < ENOUGH || nothing} data-tip=${match < ENOUGH ? 'Of what the page shows, only so much is where it is in your app. Compare the two once it is on the board' : 'Of what the page shows, so much is where it is in your app'}>${match < ENOUGH ? html`<fd-lamp state="amber" decorative></fd-lamp>only ` : nothing}${share(match)}</small>`
 const hostOf = (url) => url.replace(/^https?:\/\//, '')
 
 const REPLACED = { names: ['name'], emails: ['email address', 'email addresses'], phones: ['telephone number'], amounts: ['amount'], ids: ['id'], keys: ['key'], pictures: ['picture of a person', 'pictures of people'], words: ['word'] }
@@ -205,7 +208,7 @@ export class FromApp {
       <div class="screens">
         ${screens.map((screen, i) => html`<label class="screen">
           <span class="shot"><img src=${so.source.href(screen.views[0].picture) ?? ''} alt="" loading="lazy" /></span>
-          <span class="said"><input type="checkbox" ?data-first=${i === 0} .checked=${live(wanted.has(screen.id))} @change=${(event) => turn(screen.id, event.target.checked)} /><span><b>${screen.state || screen.title || screen.route}</b><small>${routeOf(screen)}</small></span><small data-tip="Of what the page shows, so much is where it is in your app">${share(Math.min(...screen.views.map(({ match }) => match ?? 1)))}</small></span>
+          <span class="said"><input type="checkbox" ?data-first=${i === 0} .checked=${live(wanted.has(screen.id))} @change=${(event) => turn(screen.id, event.target.checked)} /><span><b>${screen.state || screen.title || screen.route}</b><small>${routeOf(screen)}</small></span>${likeness(Math.min(...screen.views.map(({ match }) => match ?? 1)))}</span>
         </label>`)}
       </div>
       ${replaced ? html`<p class="fd-caption">Made up: ${replaced}.</p>` : nothing}
