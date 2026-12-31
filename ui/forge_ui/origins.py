@@ -6,6 +6,8 @@ person and the agent said to each other, and one short line for each thing that 
   claude, openclaude   <home>/projects/<folder>/<session>.jsonl, and which session is open now: <home>/sessions/<pid>.json
   codex                <home>/sessions/<Y>/<m>/<d>/rollout-<time>-<session>[_<part>].jsonl (archived_sessions/ too), and the
                        names people gave their sessions: <home>/session_index.jsonl
+  pi                   <home>/sessions/<folder>/<time>_<session>.jsonl, or the file that the run's origin names
+  kimi                 <home>/sessions/<folder>/<session>/state.json, and agents/main/wire.jsonl beside it
 home is the harness's own folder: the one that the run's origin names, else the one this server's environment does, else the
 usual one. Nothing in it is changed, and none of its other files is opened: some of them hold keys.
 
@@ -75,7 +77,7 @@ class _Talk:
 
     def __init__(self):
         self.records, self.calls = [], {}
-        self.title, self.dir, self.began, self.cut = None, None, None, False
+        self.title, self.dir, self.began, self.cut, self.line = None, None, None, False, 0
         self.working = None     # whether the agent is at work on its answer, where the file says when it begins and ends
 
     def add(self, end, kind, at, what=None, who=None):
@@ -110,6 +112,10 @@ def _words(value):
     return value if len(value) <= TEXT_CAP else value[:TEXT_CAP] + '\n…'
 
 
+def _parts(content):
+    return transcripts._blocks(content) if isinstance(content, (str, list)) else []
+
+
 def _question(asked):
     """The questions an agent asked with its harness's own tool, as it would have written them."""
     out = []
@@ -125,6 +131,12 @@ def _question(asked):
                 out.append(f'- **{label}**' + (f': {about}' if isinstance(about, str) and about else ''))
         out.append('')
     return '\n'.join(out).strip()
+
+
+def _answers(given):
+    """What the person answered to such questions, from {question: answer}."""
+    given = [(asked, answer) for asked, answer in given.items() if isinstance(answer, str) and answer]
+    return _words(given[0][1] if len(given) == 1 else '\n'.join(f'{asked} {answer}' for asked, answer in given))
 
 
 def _messages(records, folder, busy):
@@ -232,8 +244,8 @@ class _Claude(_Talk):
             self._waited(value.get('attachment'), who, end, at)
 
     def _person(self, value, message, who, end, at):
-        content, words = message.get('content'), []
-        for block in transcripts._blocks(content) if isinstance(content, (str, list)) else []:
+        words = []
+        for block in _parts(message.get('content')):
             if block.get('type') == 'tool_result':
                 self._result(block, value.get('toolUseResult'), who, end, at)
             elif block.get('type') == 'text' and isinstance(block.get('text'), str):
@@ -300,10 +312,8 @@ class _Claude(_Talk):
             else:
                 self.add(end, 'stop', at, None, who)
         elif event and event.get('tool') == 'AskUserQuestion' and isinstance(extra, dict) and isinstance(extra.get('answers'), dict):
-            answers = [(asked, answer) for asked, answer in extra['answers'].items() if isinstance(answer, str) and answer]
-            text = answers[0][1] if len(answers) == 1 else '\n'.join(f'{asked} {answer}' for asked, answer in answers)
-            if _words(text):
-                self.add(end, 'user', at, _words(text), who)
+            if _answers(extra['answers']):
+                self.add(end, 'user', at, _answers(extra['answers']), who)
 
     def _waited(self, note, who, end, at):
         """What the person wrote while the agent was at work: it is handed over between two of its steps."""
@@ -527,6 +537,198 @@ def _codex_name(home, session):
     return name
 
 
+# --- pi -----------------------------------------------------------------------------------------------------------
+
+class _Pi(_Talk):
+    """One line is an entry of a tree, and names the one it follows. The talk stands at the last one: what is not on the way from
+    there to the beginning was left when the person went back. (docs/session-format.md in its package)"""
+    SKILL = re.compile(r'<skill name="([^"]+)" location="[^"]*">\n.*?\n</skill>(?:\n\n(.*))?', re.S)
+
+    def __init__(self):
+        super().__init__()
+        self.parents, self.newest = {}, None
+
+    def take(self, value, end):
+        kind, who, at = value.get('type'), value.get('id'), transcripts._when(value.get('timestamp'))
+        self.began = self.began or at
+        if kind == 'session':
+            self.dir = value['cwd'] if isinstance(value.get('cwd'), str) else None
+            return
+        if not isinstance(who, str) or who in self.parents:
+            return
+        self.parents[who], self.newest = value.get('parentId'), who
+        if kind == 'session_info' and isinstance(value.get('name'), str):
+            self.title = value['name'].strip() or None
+        elif kind == 'message' and isinstance(value.get('message'), dict):
+            self._message(value['message'], who, end, at)
+
+    def _message(self, message, who, end, at):
+        role, blocks = message.get('role'), _parts(message.get('content'))
+        if role == 'user':
+            text = '\n\n'.join(block['text'] for block in blocks if isinstance(block.get('text'), str))
+            skill = self.SKILL.fullmatch(text)
+            if skill:       # its text is there for the model: the person typed the name
+                text = f'/skill:{skill[1]} {skill[2] or ""}'
+            self.add(end, 'user', at, _words(text) or '[Picture]', who)
+        elif role == 'assistant':
+            for block in blocks:
+                if block.get('type') == 'text' and _words(block.get('text')):
+                    self.add(end, 'say', at, (_words(block['text']), message.get('model')), who)
+                elif block.get('type') == 'toolCall' and isinstance(block.get('id'), str):
+                    name, args = block.get('name'), block.get('arguments')
+                    self.call(end, at, name if isinstance(name, str) else 'tool', args if isinstance(args, dict) else {}, block['id'], who)
+            if message.get('stopReason') == 'aborted':
+                self.add(end, 'stop', at, None, who)
+            elif message.get('stopReason') == 'error':
+                self.add(end, 'fail', at, _reason(message.get('errorMessage')) or 'Pi got no answer.', who)
+        elif role == 'toolResult':
+            self.answered(message.get('toolCallId'), message.get('isError') is True)
+        elif role == 'bashExecution' and _words(message.get('command')):
+            self.add(end, 'user', at, _words(f'! {message["command"]}'), who)
+            self.add(end, 'turn', at, None, who)
+
+    def live(self, limit=None):
+        path, line = set(), self.newest
+        while line is not None and line not in path:
+            path.add(line)
+            line = self.parents.get(line)
+        out = [record for record in super().live(limit) if record[0] in path]
+        # It asks once more by itself: only when it gives up is that what came of the message.
+        return [record for i, record in enumerate(out) if record[2] != 'fail' or all(next_[2] in ('user', 'turn') for next_ in out[i + 1:i + 2])]
+
+    def named(self):
+        return self.title
+
+
+def _reason(said):
+    """Why a model's provider gave no answer, out of what the harness says of it: `400 {"error": {"message": ...}}`."""
+    said = _words(said)
+    whole = _parsed(said[said.find('{'):]) if '{' in said else {}
+    error = whole.get('error') if isinstance(whole.get('error'), dict) else whole
+    return error['message'] if isinstance(error.get('message'), str) and error['message'] else said
+
+
+def _pi_home(origin):
+    named = origin.get('home') or os.environ.get('PI_CODING_AGENT_DIR')
+    return Path(named) if named else Path.home() / '.pi' / 'agent'
+
+
+def _pi_files(home, session):
+    return [path for folder in _entries(home / 'sessions') for path in _entries(folder) if path.endswith(f'_{session}.jsonl')]
+
+
+# --- kimi ---------------------------------------------------------------------------------------------------------
+
+class _Kimi(_Talk):
+    """One line is an event of the agent, in the order in which they came. Going back is one of them: it names the line up to which
+    the talk stands. (how kimi's own model is told to read it: `Context Recovery` in its program)"""
+    TYPED = re.compile(r'<bash-input>\s*(.*?)\s*</bash-input>', re.S)
+
+    def __init__(self):
+        super().__init__()
+        self.model, self.back = None, False
+
+    def take(self, value, end):
+        kind, at = value.get('type'), transcripts._when(value.get('time'))
+        self.began = self.began or at
+        if kind == 'context.append_message' and isinstance(value.get('message'), dict):
+            self._message(value['message'], end, at)
+        elif kind == 'context.append_loop_event' and isinstance(value.get('event'), dict):
+            self._event(value['event'], end, at)
+        elif kind == 'interaction.resolved' and isinstance(value.get('response'), dict):
+            if _words(value['response'].get('feedback')):       # why something it asked for was not let through
+                self.add(end, 'user', at, _words(value['response']['feedback']), self.line)
+        elif kind == 'turn.prompt':
+            self.working = True
+        elif kind == 'turn.ended':
+            self._ended(value, end, at)
+        elif kind == 'agent.switched' and isinstance(value.get('base'), dict) and type(value['base'].get('line')) is int and not self.cut:
+            self.back = True
+            self.add(end, 'back', at, value['base']['line'], self.line)
+        elif kind == 'context.undo':
+            if not self.back and type(value.get('count')) is int:       # an earlier kimi only says how many prompts
+                asked = [record[0] for record in self.live() if record[2] == 'user' and not record[4].startswith('! ')]
+                if 0 < value['count'] <= len(asked):
+                    self.add(end, 'back', at, asked[-value['count']] - 1, self.line)
+            self.back = False
+        elif kind == 'profile.bind':
+            self.model = value['modelAlias'] if isinstance(value.get('modelAlias'), str) else self.model
+        elif kind == 'usage.record':
+            self.model = value['model'] if isinstance(value.get('model'), str) else self.model
+
+    def _message(self, message, end, at):
+        origin = message.get('origin') if isinstance(message.get('origin'), dict) else {}
+        kind, by_person = origin.get('kind') or 'user', origin.get('trigger') == 'user-slash'
+        blocks = [block for block in _parts(message.get('content')) if not isinstance(block.get('meta'), dict)]
+        text = '\n\n'.join(block['text'] for block in blocks if isinstance(block.get('text'), str))
+        if message.get('role') != 'user':
+            return
+        if kind == 'shell_command':
+            typed = self.TYPED.fullmatch(text)
+            self.add(end, *(('user', at, _words(f'! {typed[1]}')) if typed else ('turn', at)), who=self.line)
+        elif kind == 'user' or (by_person and kind in ('skill_activation', 'plugin_command')):
+            if kind != 'user':
+                name = f'skill:{origin.get("skillName")}' if kind == 'skill_activation' else origin.get('commandName')
+                text = f'/{name} {origin.get("skillArgs") or origin.get("commandArgs") or ""}'
+            self.add(end, 'user', at, _words(text) or '[Picture]', self.line)
+        elif kind not in ('injection', 'compaction_summary'):
+            self.add(end, 'turn', at, None, self.line)
+
+    def _event(self, event, end, at):
+        kind, ident = event.get('type'), event.get('toolCallId')
+        if kind == 'content.part' and isinstance(event.get('part'), dict) and event['part'].get('type') == 'text' and _words(event['part'].get('text')):
+            self.add(end, 'say', at, (_words(event['part']['text']), self.model), self.line)
+        elif kind == 'tool.call' and isinstance(ident, str):
+            args = event['args'] if isinstance(event.get('args'), dict) else {}
+            display = event['display'] if isinstance(event.get('display'), dict) else {}
+            name = event['name'] if isinstance(event.get('name'), str) else 'tool'
+            shown = _question(args.get('questions')) if name == 'AskUserQuestion' else _words(display.get('plan')) if name == 'ExitPlanMode' else ''
+            if shown:
+                self.calls[ident] = dict(tool=name)
+                self.add(end, 'show', at, shown, self.line)
+            else:
+                self.call(end, at, name, args, ident, self.line)
+        elif kind == 'tool.result':
+            result = event['result'] if isinstance(event.get('result'), dict) else {}
+            asked = self.answered(ident, result.get('isError') is True)
+            if asked and asked.get('tool') == 'AskUserQuestion' and isinstance(result.get('output'), str):
+                answers = _parsed(result['output']).get('answers')
+                if isinstance(answers, dict) and _answers(answers):
+                    self.add(end, 'user', at, _answers(answers), self.line)
+
+    def _ended(self, value, end, at):
+        self.working, why = False, value.get('reason')
+        error = value['error'] if isinstance(value.get('error'), dict) else {}
+        if why == 'cancelled':
+            self.add(end, 'stop', at, None, self.line)
+        elif why == 'failed':
+            self.add(end, 'fail', at, _words(error.get('message')) or 'Kimi Code got no answer.', self.line)
+        else:
+            self.add(end, 'turn', at, None, self.line)
+
+    def live(self, limit=None):
+        out = []
+        for record in super().live(limit):
+            if record[2] == 'back':
+                out = [before for before in out if before[0] <= record[4]]
+            else:
+                out.append(record)
+        return out
+
+
+def _kimi_home(origin):
+    named = origin.get('home') or os.environ.get('KIMI_CODE_HOME')
+    return Path(named) if named else Path.home() / '.kimi-code'
+
+
+def _kimi_files(home, session):
+    for folder in _entries(home / 'sessions'):
+        path = os.path.join(folder, session, 'agents', 'main', 'wire.jsonl')
+        if _is_file(path):
+            return [path]
+    return []
+
+
 # --- the files ----------------------------------------------------------------------------------------------------
 
 def _entries(folder):
@@ -581,6 +783,7 @@ class _File:
                 if not line.endswith(b'\n'):
                     break       # it is still being written
                 self.at += len(line)
+                self.talk.line += 1
                 if whole:
                     value = _parsed(line)
                     if value:
@@ -652,18 +855,38 @@ def _read_codex(origin):
                 cut=cut, open=None, path=paths[0], busy=busy)
 
 
-READERS = {'claude': _read_claude, 'openclaude': _read_claude, 'codex': _read_codex}
+def _read_pi(origin):
+    file, end = origin.get('file') or '', f'_{origin["session"]}.jsonl'
+    paths = [file] if file.endswith(end) and _is_file(file) else _files(_pi_files, _pi_home(origin), origin['session'])
+    if not paths:
+        return None
+    talk = _file(paths[0], _Pi)
+    return dict(records=talk.live(), title=talk.named(), dir=talk.dir, cut=talk.cut, open=None, path=paths[0], busy=talk.unanswered())
+
+
+def _read_kimi(origin):
+    paths = _files(_kimi_files, _kimi_home(origin), origin['session'])
+    if not paths:
+        return None
+    talk, state = _file(paths[0], _Kimi), _object(Path(paths[0]).parents[2] / 'state.json')
+    title, folder = (state[key] if isinstance(state.get(key), str) else None for key in ('title', 'cwd'))
+    return dict(records=talk.live(), title=title, dir=folder, cut=talk.cut, open=None, path=paths[0], busy=talk.unanswered())
+
+
+READERS = {'claude': _read_claude, 'openclaude': _read_claude, 'codex': _read_codex, 'pi': _read_pi, 'kimi': _read_kimi}
+_IDS = {'pi': forge_origin._ID, 'kimi': forge_origin._ID}      # of these it need not be such an id as the others give
 
 
 def talk_of(origin, starts, first=None):
     """The session that an origin names, as the talk it was. starts are the runs that it started: [(key, when)], the one that is
     asked for first."""
-    out = dict(origin, state='read', title=None, open=None, messages=[], before=0, after=0, starts=[])
+    out = dict({key: value for key, value in origin.items() if key != 'file'}, state='read', title=None, open=None, messages=[],
+               before=0, after=0, starts=[])
     if origin['harness'] not in READERS:
         return dict(out, state='unread')
     if not origin.get('session'):
         return dict(out, state='unnamed')
-    if not _SESSION.fullmatch(origin['session']):
+    if not _IDS.get(origin['harness'], _SESSION).fullmatch(origin['session']):
         return dict(out, state='gone')
     try:
         found = READERS[origin['harness']](origin)
@@ -677,8 +900,10 @@ def talk_of(origin, starts, first=None):
     placed = [(key, _place(messages, at)) for key, at in starts]
     here = placed[0][1] if placed else None
     if first is None:
-        # From a little before the run on; where all of that fits, the end of the talk is the end of what is given.
-        first = 1 if len(messages) <= PAGE else max(1, min((here or len(messages)) - BEFORE, len(messages) - PAGE + 1))
+        # From a little before the run on; where all of that fits, the end of the talk is the end of what is given. A few that
+        # would be left before it are given too.
+        first = min((here or len(messages)) - BEFORE, len(messages) - PAGE + 1)
+        first = first if first > BEFORE else 1
     given = messages[first - 1:first - 1 + PAGE]
     said = next((m['text'] for m in messages if m['role'] == 'user'), '')
     return dict(out, title=(found['title'] or ' '.join(said.split()))[:200] or None, dir=folder, there=bool(folder) and os.path.isdir(folder),
@@ -695,10 +920,13 @@ def _place(messages, at):
 
 # --- the runs of an earlier forge ---------------------------------------------------------------------------------
 
+LOOKED_IN = ('claude', 'openclaude', 'codex', 'pi')     # kimi always says which session it is
+
+
 def looked_for(run, made, repo, origin=None):
     """The origin of a run that has none, by what the chats say: `found` is `looked` in it. None where no chat is found. One
     that names the harness and not the session, as an agent of openclaude's cannot say it, is given: then it is one of those."""
-    if origin is not None and origin['harness'] not in READERS:
+    if origin is not None and origin['harness'] not in LOOKED_IN:
         return None
     with _LOCK:
         kept = _LOOKED.get(run)
@@ -737,26 +965,17 @@ def _started_in(run, made, repo, origin=None):
         return None
     name, above = os.path.basename(run), os.path.basename(os.path.dirname(run))
     whole = re.compile(rb'%s(?:/|\\{1,4})%s(?![A-Za-z0-9_-])' % (re.escape(above.encode()), re.escape(name.encode())))
-    near = _project(repo) if repo else ''
-    files = []
-    for harness in [origin['harness']] if origin else READERS:
-        named = dict(origin or {}, harness=harness)
-        if harness == 'codex':
-            files += [(0, harness, path) for day in _codex_days(_codex_home(named)) for path in _entries(day) if path.endswith('.jsonl')]
-            continue
-        for folder in _entries(_claude_home(named) / 'projects'):
-            close = 0 if near and os.path.basename(folder).startswith(near) else 1
-            files += [(close, harness, path) for path in _entries(folder) if path.endswith('.jsonl')]
     timed = []
-    for close, harness, path in files:
-        try:
-            changed = os.stat(path).st_mtime
-        except OSError:
-            continue
-        if changed >= made - 1:
-            timed.append((close, changed, harness, path))
+    for harness in [origin['harness']] if origin else LOOKED_IN:
+        for other, path in _sessions(dict(origin or {}, harness=harness), repo or ''):
+            try:
+                changed = os.stat(path).st_mtime
+            except OSError:
+                continue
+            if changed >= made - 1 and path.endswith('.jsonl'):
+                timed.append((other, changed, harness, path))
     best = None
-    for _close, _changed, harness, path in sorted(timed):       # one that ended soon after the run began is the likelier
+    for _other, _changed, harness, path in sorted(timed):       # one that ended soon after the run began is the likelier
         if time.monotonic() > until:
             break
         at = _named_at(path, name.encode(), whole, made)
@@ -766,6 +985,21 @@ def _started_in(run, made, repo, origin=None):
         return None
     session = _SESSION.search(os.path.basename(best[2]))
     return dict(kind='session', harness=best[1], session=session[0], at=best[0], found='looked') if session else None
+
+
+def _sessions(origin, repo):
+    """The files of a harness's sessions, each with whether it is one of another project."""
+    if origin['harness'] == 'codex':        # only the file itself says it there
+        for day in _codex_days(_codex_home(origin)):
+            yield from ((False, path) for path in _entries(day))
+        return
+    if origin['harness'] == 'pi':
+        kept, near = _pi_home(origin) / 'sessions', '--' + re.sub(r'[/\\:]', '-', repo.lstrip('/'))
+    else:
+        kept, near = _claude_home(origin) / 'projects', _project(repo)
+    for folder in _entries(kept):
+        other = not repo or not os.path.basename(folder).startswith(near)
+        yield from ((other, path) for path in _entries(folder))
 
 
 def _made(run, made):

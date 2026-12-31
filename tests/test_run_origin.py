@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import forge_origin  # noqa: E402
 
 SESSION = '4f0d6a7e-6f0a-4a52-9f0b-3d6f3f6b1c11'
-VARIABLES = (*forge_origin.SESSIONS, *forge_origin.MARKS, *forge_origin.HOMES.values(), forge_origin.TERMINAL)
+VARIABLES = (*forge_origin.SESSIONS, *forge_origin.MARKS, *forge_origin.HOMES.values(), *forge_origin.FILES.values(), forge_origin.TERMINAL)
 
 
 def nobody(env):
@@ -104,6 +104,17 @@ class NoteTests(unittest.TestCase):
         self.assertEqual(found, dict(v=1, kind='session', harness='claude', session=SESSION, home=str(self.root / 'work'),
                                      dir=str(self.root), terminal='0f3a5b7c9d1e2f40'))
         self.assertEqual(dict(forge_origin.read(self.run_dir), at=0), dict({k: v for k, v in found.items() if k != 'v'}, at=0))
+
+    def test_a_session_of_pi_names_its_file(self):
+        file, home = str(self.root / 'kept' / '2026-12-31T18-00-00-000Z_own.jsonl'), str(self.root / 'pi')
+        self.note(self.run_dir, PI_CODING_AGENT='true', PI_SESSION_ID='own', PI_SESSION_FILE=file, PI_CODING_AGENT_DIR=home)
+        found = origin(self.run_dir)
+        self.assertEqual((found['harness'], found['session'], found['file'], found['home']), ('pi', 'own', file, home))
+        self.assertEqual(forge_origin.read(self.run_dir)['file'], file)
+        other = self.root / 'other'
+        other.mkdir()
+        self.note(other, PI_SESSION_FILE=file, CODEX_THREAD_ID='first')      # Codex, started in a shell of Pi's
+        self.assertNotIn('file', origin(other))
 
     def test_a_person_in_a_terminal_of_the_app(self):
         self.note(self.run_dir, FORGE_DASH_TERMINAL='0f3a5b7c9d1e2f40')

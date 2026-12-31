@@ -40,7 +40,7 @@ written), and the reader must never raise because of one.
 | `run_id` | one line, e.g. `20261016-153012-ab12` |
 | `repo` | one line, absolute path of the target repo |
 | `repo.identity` | optional, written by forge 0.13.1 and later, once at creation: `{"root", "worktree", "branch"}`, the repository `repo` belongs to. `root` is its main working tree (the same for every linked worktree), `worktree` the checkout's physical path when it differs from `root` (else `null`), `branch` its branch (`null` when HEAD is detached) |
-| `origin.json` | optional, written once while forge makes the run's folder (`scripts/forge_origin.py`): what started the run. `{"v": 1, "kind": "chat", "chat", "title", "message", "at"}` for a planning chat (`chat` is its folder, `message` the number of the goal in it), `{"kind": "session", "harness", "session", "home", "dir", "terminal", "at"}` for an agent that ran forge in its shell, `{"kind": "hand", "terminal", "at"}` for a person. Returned as `origin`, see RunSummary |
+| `origin.json` | optional, written once while forge makes the run's folder (`scripts/forge_origin.py`): what started the run. `{"v": 1, "kind": "chat", "chat", "title", "message", "at"}` for a planning chat (`chat` is its folder, `message` the number of the goal in it), `{"kind": "session", "harness", "session", "home", "file", "dir", "terminal", "at"}` for an agent that ran forge in its shell, `{"kind": "hand", "terminal", "at"}` for a person. Returned as `origin`, see RunSummary |
 | `goal.txt`, `request.md` | free text |
 | `decompose_level` | `low`, `medium` or `high` |
 | `explore`, `shadow_rate` | one number each (e.g. `0.5`) |
@@ -1656,14 +1656,14 @@ lines follow, a line was cut, or reaching them took more than 64 MB of reading.
 - `kind`: `chat`, `session` or `hand`, as in RunSummary `origin`, or `unknown` (then there is nothing else). A `chat` has `key`,
   `title`, `message`, `at` and `there` (whether it was not deleted since): the talk itself is the app's to read, by its key.
 - `found`: `noted` when the run says it, `looked` when it is a run of an older forge and the chat was found by what the chats
-  say: the planning chat whose goal the run has, else the session of Claude Code, openclaude or Codex that was there before the
-  run's folder and names it first. A run that openclaude started says only that, so its session is looked for among openclaude's.
+  say: the planning chat whose goal the run has, else the session of Claude Code, openclaude, Codex or Pi that was there before
+  the run's folder and names it first. A run that openclaude started says only that, so its session is looked for among openclaude's.
   That takes up to 4 s, is done once somebody asks, and again a minute later at the earliest when nothing was found.
 - `state` of a session: `read`; `unread` (no reader for the files of that harness); `unnamed` (its harness does not say the
   session's id to its shell, and none that was looked for names the run); `gone` (no such file: a harness clears up its old
   sessions).
 - `messages`: in the shape of a planning chat's (`forge run chat`), numbered from 1, at most 300 at once: without `<first>` from 20
-  before the one in which the run started. `before` and `after` are how many there are besides. `since` is when one began:
+  before the one in which the run started, or from the first where 20 or fewer would be left before those. `before` and `after` are how many there are besides. `since` is when one began:
   the agent worked from then until `at`. What the person took back (a rewind) is not among them, and neither is what the
   harness put between their words. An agent's `kind` is `stopped` where the person stopped it (`wrote` is what it had
   written by then) and `error` where no answer came. A line it wrote on its way to something else is one of its `steps`.

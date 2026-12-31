@@ -79,8 +79,8 @@ function Shown({ run, live }: { run: string; live: RunChatLive }) {
     case 'unknown':
       return (
         <NoChat title="No chat is known for this run">
-          It is from before Forge wrote down what starts a run, and no planning chat and no session of Claude Code, OpenClaude or Codex that Forge looked in
-          names it.
+          It is from before Forge wrote down what starts a run, and no planning chat and no session of Claude Code, OpenClaude, Codex or Pi that Forge looked
+          in names it.
         </NoChat>
       )
   }

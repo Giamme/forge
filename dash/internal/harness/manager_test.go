@@ -244,10 +244,17 @@ func TestASessionIsGoneOnWithInItsHarnesssOwnWords(t *testing.T) {
 		}
 	}
 	// Each harness that can go on with one says where it keeps its sessions.
+	words := map[string]string{}
 	for _, entry := range r.opts.Catalogue.Harnesses {
 		if (entry.Resume != nil) != (homes[entry.ID] != "") {
 			t.Errorf("%s: resume %+v, its folder %q", entry.ID, entry.Resume, homes[entry.ID])
 		}
+		if entry.Resume != nil {
+			words[entry.ID] = entry.Resume.Text
+		}
+	}
+	if !maps.Equal(words, map[string]string{"codex": "resume", "claude": "--resume", "openclaude": "--resume", "pi": "--session", "kimi": "--session"}) {
+		t.Errorf("resumed with %v", words)
 	}
 	if _, _, _, err := r.m.Resume("claude", "-p", "", ""); err == nil {
 		t.Error("a flag went through as a session")

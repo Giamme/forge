@@ -563,10 +563,12 @@ func titleOf(entry *Entry, dir string) string {
 }
 
 // sessionID is what a harness calls one of its sessions. It never starts like a flag.
-var sessionID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$`)
+var sessionID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$`)
 
 // homes are the variables that say where a harness keeps its sessions, when that is not its usual folder.
-var homes = map[string]string{"claude": "CLAUDE_CONFIG_DIR", "openclaude": "OPENCLAUDE_CONFIG_DIR", "codex": "CODEX_HOME"}
+var homes = map[string]string{
+	"claude": "CLAUDE_CONFIG_DIR", "openclaude": "OPENCLAUDE_CONFIG_DIR", "codex": "CODEX_HOME", "pi": "PI_CODING_AGENT_DIR", "kimi": "KIMI_CODE_HOME",
+}
 
 // Resume is the command that goes on with a session of a harness in a terminal, its title, and what it needs in its
 // environment: home is the harness's own folder, when the session was kept in another than the usual one. The model is
@@ -600,7 +602,7 @@ var ShellVariables = []string{
 	"CLAUDE_CODE_EXECPATH", "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_CODE_SESSION_ATTENDED",
 	"CLAUDE_CODE_STARTER_READS_FOLDER_SETTINGS", "CLAUDE_EFFORT", "CLAUDE_PID",
 	"CODEX_CI", "CODEX_SESSION_ID", "CODEX_THREAD_ID", "CODEX_TOOL_CALL_ID",
-	"ANTIGRAVITY_AGENT", "GROK_AGENT", "KIMI_CODE_SESSION_ID", "OPENCODE", "PI_CODING_AGENT", "PI_SESSION_ID",
+	"ANTIGRAVITY_AGENT", "GROK_AGENT", "KIMI_CODE_SESSION_ID", "KIMI_CODE_WORKSPACE_ID", "OPENCODE", "PI_CODING_AGENT", "PI_SESSION_FILE", "PI_SESSION_ID",
 }
 
 // Usage is everything that uses a harness now; err says forge's agents could not be read.

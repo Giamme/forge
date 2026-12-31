@@ -1,6 +1,6 @@
 """The chat that started a run: what the run list says of it (RunSummary `origin`) and GET /api/runs/<key>/chat, which reads the
-session of an agent as the talk it was (forge_ui/origins.py). The files in sessions/ are what Claude Code 2.1.358 and Codex
-0.180.0 wrote of short talks with a stand-in for their models, cut down to what is read here."""
+session of an agent as the talk it was (forge_ui/origins.py). The files in sessions/ are what Claude Code 2.1.358, Codex
+0.180.0, Pi 1.12.0 and Kimi Code 2.12.0 wrote of short talks with a stand-in for their models, cut down to what is read here."""
 import http.client
 import json
 import os
@@ -18,6 +18,7 @@ import run_fixture as F
 SAMPLES = Path(__file__).parent / 'sessions'
 CLAUDE, COMMAND = 'd0849fa6-1eef-458f-825a-d81a38dd431f', 'c8364bb8-bf0b-41b7-90cc-29441970430c'
 CODEX, ASKS = '01a2cd6d-1874-76e3-91ad-2e6882839c9d', '01a2cd6e-b51a-71c2-91fe-f3d8d97067c3'
+PI, KIMI = '01a2cda8-c9be-7150-a9cd-1fc60245498b', 'session_7a74729b-f5d6-4790-b5f2-fea1f0431679'
 OTHER = 'aaaaaaaa-1111-4222-8333-bbbbbbbbbbbb'
 # Who goes back in a talk with Codex gets a further file, which names the part of an earlier one that it goes on from.
 ROLLOUTS = {'codex.jsonl': f'rollout-2026-12-31T18-46-48-{CODEX}.jsonl',
@@ -52,7 +53,7 @@ class Home(unittest.TestCase):
         self.claude, self.codex = self.home / '.claude/projects/-work-shop', self.home / '.codex/sessions/2026/12/31'
         self.data = self.base / 'data'
         env = {'HOME': str(self.home), 'USERPROFILE': str(self.home), 'FORGE_DATA_HOME': str(self.data)}
-        held = {name: value for name, value in os.environ.items() if name not in ('CLAUDE_CONFIG_DIR', 'OPENCLAUDE_CONFIG_DIR', 'CODEX_HOME')}
+        held = {name: value for name, value in os.environ.items() if name not in origins.forge_origin.HOMES.values()}
         patcher = patch.dict(os.environ, dict(held, **env), clear=True)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -206,6 +207,8 @@ class ClaudeTests(Home):
         at = T0 + 10 * 499      # the run was started while it wrote message 500
         self.assertEqual(given([('r1', at), ('r2', T0 - 60), ('r3', T0 + 10 * 5)]),
                          (480, 779, 479, 221, [dict(run='r1', message=500), dict(run='r3', message=6)]))
+        self.assertEqual(given([('r1', T0 + 10 * 39)]), (1, 300, 0, 700, [dict(run='r1', message=40)]))        # a few more are given at once
+        self.assertEqual(given([('r1', T0 + 10 * 41)]), (22, 321, 21, 679, [dict(run='r1', message=42)]))
         self.assertEqual(given([('r1', at)], first=780), (780, 1000, 779, 0, [dict(run='r1', message=500)]))
         self.assertEqual(given([('r1', at)], first=1), (1, 300, 0, 700, [dict(run='r1', message=500)]))
         self.assertEqual(given([('r1', T0 + 10 * 999)]), (701, 1000, 700, 0, [dict(run='r1', message=1000)]))
@@ -304,6 +307,155 @@ class CodexTests(Home):
         archived.mkdir()
         os.rename(self.codex / ROLLOUTS['codex-asks.jsonl'], archived / ROLLOUTS['codex-asks.jsonl'])
         self.assertEqual(self.talk('codex', ASKS)['state'], 'read')
+
+
+class PiTests(Home):
+    def setUp(self):
+        super().setUp()
+        self.pi = self.home / '.pi/agent/sessions/--work-shop--'
+
+    def said(self, *messages, session=OTHER, at=T0):
+        """A session of Pi's with these messages, one after the other, 10 s apart."""
+        entries = [dict(type='session', version=3, id=session, timestamp=stamp(at), cwd='/work/shop')]
+        entries += [dict(type='message', id=f'e{n}', parentId=f'e{n - 1}' if n else None, timestamp=stamp(at + 10 * n), message=message)
+                    for n, message in enumerate(messages)]
+        return self.lines(self.pi / f'2026-12-31T18-00-00-000Z_{session}.jsonl', *entries)
+
+    def test_a_session_is_the_talk_it_was(self):
+        self.pi.mkdir(parents=True)
+        shutil.copyfile(SAMPLES / 'pi.jsonl', self.pi / f'2026-12-31T19-52-00-702Z_{PI}.jsonl')
+        talk = self.talk('pi', PI)
+        self.assertEqual((talk['state'], talk['title'], talk['dir'], talk['open'], talk['busy']), ('read', 'Dark mode for the shop', '/work/shop', None, False))
+        self.assertEqual(told(talk), [
+            ('user', 'Look at the shop, please'),
+            ('assistant', 'The shop is **small**.\n\nI would plan it as one task.',
+             ['Let me look at the shop first.', "env | grep -oE '^(PI|AI)[A-Z_]*' | sort | tr '\\n' ' '; echo $PI_SESSION_ID $PI_SESSION_FILE; pwd", 'README.md']),
+            ('user', 'Start the run'),
+            ('assistant', '', ['I start the run now.', 'echo started; sleep 8; echo more']),
+            ('user', 'And be quick'),               # said while it worked
+            ('assistant', 'It is under way, and I will be quick.'),
+            ('user', 'Wait for it'),
+            ('assistant', '[stopped]', ['✗ sleep 30']),
+            ('user', '! ls -a'),
+            ('user', 'Try the other way'),          # the person went back to here: the first way is left in the file alone
+            ('assistant', 'Answer to the other way.')])
+        self.assertIn('Try the first way', (SAMPLES / 'pi.jsonl').read_text(encoding='utf-8'))
+        self.assertEqual(talk['messages'][1]['model'], 'claude-opus-5-6')
+
+    def test_a_skill_is_what_was_typed_and_only_the_last_failure_counts(self):
+        skill = '<skill name="forge" location="/home/ada/.pi/agent/skills/forge/SKILL.md">\nReferences are relative to it.\n\n# Forge\n</skill>'
+        error = '529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}'
+        failed = dict(role='assistant', content=[], stopReason='error', errorMessage=error)
+        self.said(dict(role='user', content=[dict(type='text', text=f'{skill}\n\nmake it dark')]), failed, failed,
+                  dict(role='assistant', content=[dict(type='thinking', thinking='hm'), dict(type='text', text='Dark it is.')], stopReason='stop'),
+                  dict(role='user', content=skill), failed, failed)
+        self.assertEqual(told(self.talk('pi', OTHER)), [
+            ('user', '/skill:forge make it dark'), ('assistant', 'Dark it is.'), ('user', '/skill:forge'), ('assistant', '[error] Overloaded')])
+
+    def test_it_is_at_work_until_it_has_answered(self):
+        ask, call = dict(role='user', content='tidy up'), dict(role='assistant', content=[dict(type='toolCall', id='c1', name='bash', arguments=dict(command='ls'))])
+        path = self.said(ask, call)
+        self.assertTrue(self.talk('pi', OTHER)['busy'])
+        self.assertTrue(self.talk('pi', OTHER)['messages'][-1]['steps'][0]['running'])
+        old = time.time() - origins.QUIET_S - 5
+        os.utime(path, (old, old))
+        self.assertFalse(self.talk('pi', OTHER)['busy'])
+        path.unlink()
+        self.said(ask, dict(role='bashExecution', command='ls -a', output='', exitCode=0))      # the person's own command
+        self.assertFalse(self.talk('pi', OTHER)['busy'])
+
+    def test_a_session_kept_elsewhere_is_the_file_that_the_run_names(self):
+        file = self.base / 'elsewhere' / f'2026-12-31T18-00-00-000Z_my.own-id.jsonl'
+        self.lines(file, dict(type='session', id='my.own-id', timestamp=stamp(T0), cwd='/work/shop'),
+                   dict(type='message', id='e0', parentId=None, timestamp=stamp(T0), message=dict(role='user', content='tidy up')))
+        origin = dict(kind='session', harness='pi', session='my.own-id', file=str(file))
+        talk = origins.talk_of(origin, [('run', None)])
+        self.assertEqual(told(talk), [('user', 'tidy up')])
+        self.assertNotIn('file', talk)
+        self.assertEqual(origins.talk_of(dict(origin, session='my.other-id'), [('run', None)])['state'], 'gone')    # it is not that one's
+
+
+class KimiTests(Home):
+    def setUp(self):
+        super().setUp()
+        self.kimi = self.home / '.kimi-code/sessions/wd_shop_2d10ffa42148'
+
+    def said(self, *values, session=KIMI, **state):
+        """A session of Kimi Code's with these lines, 10 s apart."""
+        folder = self.kimi / session
+        F.write(folder / 'state.json', dict(dict(id=session, cwd='/work/shop', title='Dark mode'), **state))
+        lines = [dict(type='metadata', protocol_version='1.5', created_at=T0 * 1000), *values]
+        return self.lines(folder / 'agents/main/wire.jsonl', *[dict(value, time=round((T0 + 10 * n) * 1000)) for n, value in enumerate(lines)])
+
+    @staticmethod
+    def user(*words, **origin):
+        blocks = [word if isinstance(word, dict) else dict(type='text', text=word) for word in words]
+        return dict(type='context.append_message', message=dict(role='user', content=blocks, origin=dict(dict(kind='user'), **origin)))
+
+    @staticmethod
+    def event(**event):
+        return dict(type='context.append_loop_event', event=event)
+
+    def says(self, words):
+        return self.event(type='content.part', part=dict(type='text', text=words))
+
+    def test_a_session_is_the_talk_it_was(self):
+        self.said(title='Dark mode for the shop')
+        shutil.copyfile(SAMPLES / 'kimi.jsonl', self.kimi / KIMI / 'agents/main/wire.jsonl')
+        talk = self.talk('kimi', KIMI)
+        self.assertEqual((talk['state'], talk['title'], talk['dir'], talk['open'], talk['busy']), ('read', 'Dark mode for the shop', '/work/shop', None, False))
+        self.assertEqual(told(talk), [
+            ('user', 'Look at the shop, please'),
+            ('assistant', '', ['Let me look at the shop first.', 'ls', 'README.md', 'The shop is **small**.']),
+            ('assistant', 'Which look should the dark theme have?\n- **Near black**: High contrast\n- **Grey**: Softer'),
+            ('user', 'Near black'),
+            ('assistant', 'Near black it is.'),
+            ('user', 'Start the run'),
+            ('assistant', 'It is under way, and I will be quick.', ['I start the run now.', 'echo started; sleep 8; echo more']),
+            ('user', 'And be quick'),
+            ('assistant', '[stopped]', ['✗ sleep 30']),
+            ('user', 'Faster please'),
+            ('assistant', 'Answer to the first way.'),
+            ('user', '! ls -a'),
+            ('user', 'Try the other way'),          # the person took the first way back
+            ('assistant', 'Ninth answer.')])
+        self.assertIn('Try the first way', (SAMPLES / 'kimi.jsonl').read_text(encoding='utf-8'))
+
+    def test_a_skill_a_plan_and_what_was_said_to_it(self):
+        self.said(self.user(dict(type='text', text='User activated the skill "forge".', meta=dict(source='skill activation')), '/skill:forge make it dark',
+                            skillActivations=[dict(skillName='forge')]),
+                  self.user('<system-reminder>\nnot said by anyone\n</system-reminder>', kind='injection', variant='environment'),
+                  self.event(type='tool.call', toolCallId='c1', name='ExitPlanMode', args={}, display=dict(kind='plan_review', plan='# Dark mode\n\nOne file.')),
+                  dict(type='interaction.resolved', id='a1', response=dict(decision='rejected', feedback='two files, please')),
+                  self.event(type='tool.result', toolCallId='c1', result=dict(output='Rejected', isError=True)),
+                  self.says('Two files.'), dict(type='turn.ended', reason='completed'),
+                  self.user('User activated the skill "tidy".', kind='skill_activation', skillName='tidy', skillArgs='all of it', trigger='user-slash'),
+                  dict(type='turn.ended', reason='failed', error=dict(message='Your credit balance is too low.')),
+                  self.user('go on by yourself', kind='system_trigger', name='goal_continuation'), self.says('On I go.'))
+        self.assertEqual(told(self.talk('kimi', KIMI)), [
+            ('user', '/skill:forge make it dark'), ('assistant', '# Dark mode\n\nOne file.'), ('user', 'two files, please'), ('assistant', 'Two files.'),
+            ('user', '/skill:tidy all of it'), ('assistant', '[error] Your credit balance is too low.'), ('assistant', 'On I go.')])
+
+    def test_what_an_earlier_kimi_took_back(self):
+        def back(count):
+            return dict(type='context.undo', count=count)
+        typed = [self.user('<bash-input>\nls\n</bash-input>', kind='shell_command', phase='input'), self.user('<bash-stdout></bash-stdout>', kind='shell_command', phase='output')]
+        self.said(self.user('one'), self.says('1'), self.user('two'), self.says('2'), *typed, self.user('three'), self.says('3'), back(2), self.user('four'), back(7))
+        self.assertEqual(told(self.talk('kimi', KIMI)), [('user', 'one'), ('assistant', '1'), ('user', 'four')])
+
+    def test_it_is_at_work_until_its_turn_ends(self):
+        self.said(dict(type='turn.prompt'), self.user('tidy up'), self.says('All tidy.'))
+        self.assertTrue(self.talk('kimi', KIMI)['busy'])
+        self.said(dict(type='turn.ended', reason='completed'))
+        self.assertFalse(self.talk('kimi', KIMI)['busy'])
+
+    def test_another_home(self):
+        self.kimi = self.base / 'own/sessions/wd_shop_1'
+        self.said(self.user('tidy up'))
+        self.assertEqual(self.talk('kimi', KIMI)['state'], 'gone')
+        talk = origins.talk_of(dict(kind='session', harness='kimi', session=KIMI, home=str(self.base / 'own')), [('run', None)])
+        self.assertEqual(told(talk), [('user', 'tidy up')])
+        self.assertEqual(self.talk('kimi', '../' + KIMI)['state'], 'gone')
 
 
 class RunTests(Home):
@@ -434,6 +586,17 @@ class RunTests(Home):
                    dict(timestamp=stamp(T0 + 101), type='event_msg', payload=dict(type='agent_message', message=f'See {self.plan}')))
         talk = self.catalog.chat(self.key)
         self.assertEqual((talk['harness'], talk['session'], told(talk)), ('codex', OTHER, [('user', 'plan it'), ('assistant', f'See {self.plan}')]))
+
+    def test_the_pi_session_of_an_older_run(self):
+        F.write(self.plan / 'request.md', 'No chat has this goal.\n')
+        self.begun(self.plan, T0 + 100)
+        said = [('user', 'plan it', 1), ('assistant', f'See {self.plan}', 101)]
+        self.lines(self.home / f'.pi/agent/sessions/--work-shop--/2026-12-31T18-00-00-000Z_{OTHER}.jsonl',
+                   dict(type='session', id=OTHER, timestamp=stamp(T0), cwd='/work/shop'),
+                   *[dict(type='message', id=f'e{n}', parentId=f'e{n - 1}' if n else None, timestamp=stamp(T0 + s),
+                          message=dict(role=role, content=[dict(type='text', text=words)])) for n, (role, words, s) in enumerate(said)])
+        talk = self.catalog.chat(self.key)
+        self.assertEqual((talk['harness'], talk['session'], told(talk)), ('pi', OTHER, [('user', 'plan it'), ('assistant', f'See {self.plan}')]))
 
     def test_the_planning_chat_of_an_older_run_has_its_goal(self):
         self.chat(name='shop-1', goal='Something else.')

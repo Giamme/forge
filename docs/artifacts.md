@@ -234,7 +234,8 @@ can anybody tell; the dashboard app [opens the chat](dashboard.md#the-chat-that-
 - `chat`: a planning chat, `forge run plan --chat`: `chat` is its folder, `title` its title and `message` the number of the goal in it.
 - `session`: an agent that ran forge in the shell of its own session. `harness` is which one, and `session` the id of its session,
   where the harness tells its shell: Claude Code and Codex do, and so do Pi and Kimi Code; openclaude, opencode, Grok Build and
-  Antigravity do not. `dir` is the folder it was in, and `home` the harness's own folder when that is not the usual one.
+  Antigravity do not. `dir` is the folder it was in, `home` the harness's own folder when that is not the usual one, and `file` the
+  session's own file, which Pi names.
 - `hand`: a person, in a terminal.
 
 `at` is when, in seconds since 1970, and `terminal` names the app's terminal that it happened in. A run that goes on from another

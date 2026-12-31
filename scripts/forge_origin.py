@@ -7,11 +7,11 @@ environment says it, and nobody keeps that. So it is written down then, once: a 
 session, leaves it as it is, and a folder that an earlier forge made gets none, for nobody can tell any more.
 
   {"v": 1, "kind": "chat", "chat": <its folder>, "title", "message": <number of the goal in it>, "at"}
-  {"v": 1, "kind": "session", "harness", "session": <its id>, "home": <the harness's own folder>, "dir", "terminal", "at"}
+  {"v": 1, "kind": "session", "harness", "session": <its id>, "home": <the harness's own folder>, "file", "dir", "terminal", "at"}
   {"v": 1, "kind": "hand", "terminal", "at"}
 
 at is in seconds since 1970; what is not known is left out. session is missing of a harness that does not say it to its
-shell, home where it is the harness's usual one. terminal is the dashboard app's own terminal that all of it happened in.
+shell, home where it is the harness's usual one, file (the session's own) of one that does not name it. terminal is the dashboard app's own terminal that all of it happened in.
 
 usage: forge_origin.py note RUN_DIR [OTHER_RUN_DIR]
 
@@ -44,7 +44,9 @@ SESSIONS = {'PI_SESSION_ID': 'pi', 'KIMI_CODE_SESSION_ID': 'kimi', 'CODEX_THREAD
 MARKS = {'PI_CODING_AGENT': 'pi', 'CODEX_CI': 'codex', 'OPENCODE': 'opencode', 'GROK_AGENT': 'grok',
          'ANTIGRAVITY_AGENT': 'antigravity', 'CLAUDECODE': 'claude'}
 # Where a harness keeps its sessions, when that is not its usual folder. `claude --resume` needs the same one.
-HOMES = {'claude': 'CLAUDE_CONFIG_DIR', 'openclaude': 'OPENCLAUDE_CONFIG_DIR', 'codex': 'CODEX_HOME'}
+HOMES = {'claude': 'CLAUDE_CONFIG_DIR', 'openclaude': 'OPENCLAUDE_CONFIG_DIR', 'codex': 'CODEX_HOME', 'pi': 'PI_CODING_AGENT_DIR',
+         'kimi': 'KIMI_CODE_HOME'}
+FILES = {'pi': 'PI_SESSION_FILE'}     # the session's own file, of a harness that keeps it wherever it is told to
 # Its program. The app is among them: what stands above it started the app, not what a person does in it.
 PROGRAMS = {'claude': 'claude', 'openclaude': 'openclaude', 'codex': 'codex', 'opencode': 'opencode', 'agy': 'antigravity',
             'grok': 'grok', 'pi': 'pi', 'kimi': 'kimi', 'forge-dash': None}
@@ -160,7 +162,7 @@ def parse(value) -> dict | None:
         out['harness'] = value['harness']
         if _ID.fullmatch(str(value.get('session') or '')):
             out['session'] = value['session']
-        out.update((key, value[key]) for key in ('home', 'dir') if _text(value.get(key)))
+        out.update((key, value[key]) for key in ('home', 'file', 'dir') if _text(value.get(key)))
     return out
 
 
@@ -182,6 +184,9 @@ def here(env=None, above=_above) -> dict:
         home = env.get(HOMES.get(harness, ''))
         if home:
             out['home'] = os.path.abspath(os.path.expanduser(home))
+        file = env.get(FILES.get(harness, ''))
+        if session and file:
+            out['file'] = os.path.abspath(file)
         with contextlib.suppress(OSError):
             out['dir'] = os.getcwd()
     if _ID.fullmatch(env.get(TERMINAL) or ''):
