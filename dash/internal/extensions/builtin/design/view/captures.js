@@ -51,10 +51,12 @@ export async function capturesOf(bridge) {
   return all.filter(Boolean).sort((a, b) => (a.about.at < b.about.at ? 1 : -1))
 }
 
-// dropCapture puts one into the app's trash. Where that cannot be it says so: what an app showed is not to stay behind unseen.
+// dropCapture puts what one holds into the app's trash. The folder itself stays, with nothing but the .gitignore that forge writes
+// there: an extension does not touch such a file. Where it cannot be it says so: what an app showed is not to stay unseen.
 export async function dropCapture(bridge, name) {
   try {
-    await bridge.files.remove(placeOf(name))
+    const { entries } = await bridge.files.list(placeOf(name))
+    for (const { path } of entries) if (!path.split('/').at(-1).startsWith('.')) await bridge.files.remove({ folder: CAPTURES, path })
   } catch (error) {
     if (error.kind === 'unavailable') return
     await bridge.ui.toast({ title: `What was taken of the app is still in ${CAPTURES}/${name}`, description: `It could not be deleted: ${error.message}`, lamp: 'amber' }).catch(() => {})

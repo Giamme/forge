@@ -62,7 +62,7 @@ export function openOften(studio, { quiet = false } = {}) {
           ${list.map((one) => html`<li>
             <input type="checkbox" aria-label=${`Make ${one.title} a component`} .checked=${live(one.on)} @change=${(event) => ((one.on = event.target.checked), show())} />
             <design-view .what=${pictureOf(one)} aria-hidden="true"></design-view>
-            <span><input class="called" aria-label="What it is called" maxlength="40" .value=${live(one.title)} @input=${(event) => ((one.title = event.target.value), show())} />
+            <span><input class="called plain" aria-label="What it is called" maxlength="40" .value=${live(one.title)} @input=${(event) => ((one.title = event.target.value), show())} />
               <small>${many(one.count, 'time')}, on ${many(one.frames.length, 'frame')}</small><small>${differsIn(one)}</small></span>
           </li>`)}
         </ul>

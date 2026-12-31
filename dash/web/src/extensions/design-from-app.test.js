@@ -21,7 +21,7 @@ const answerOf = (told, more = {}) => ({ stdout: `{"at": 1}\n${JSON.stringify(to
 const forge = vi.fn(async (action, fields) => {
   if (action !== 'capture') return { stdout: action === 'head' ? 'b'.repeat(40) : 'src/Orders.tsx\0', code: 0 }
   asked = fields
-  for (const [path, text] of app.files) project.put(`design/captures/${fields.name}/${path}`, text)
+  for (const [path, text] of [['.gitignore', '*\n'], ...app.files]) project.put(`design/captures/${fields.name}/${path}`, text)
   return answerOf({ status: 'ok', screens: [], problems: [] })
 })
 
@@ -38,8 +38,9 @@ beforeEach(() => {
   project = fakeBridge({}, { rooted: true })
   app = appOf()
   forge.mockClear()
-  // As the app does: of a project's files none is deleted for good.
+  // As the app does: of a project's files none is deleted for good, and no folder goes that holds a file with a dot before its name.
   const remove = (place) => {
+    if (project.paths().some((path) => path.startsWith(`${place.folder}/${place.path}/.`))) throw Object.assign(new Error('it holds a file that an extension does not touch'), { kind: 'invalid' })
     if (place.gone) throw Object.assign(new Error('only the extension\'s own files are deleted for good'), { kind: 'invalid' })
     return project.bridge.files.remove(place)
   }
@@ -79,7 +80,7 @@ describe('Bring in your app', () => {
     await vi.waitFor(() => expect(go).toHaveBeenCalledWith('harbour'))
     const { frames } = JSON.parse(project.text('design/boards/harbour/board.json'))
     expect(frames.map(({ id }) => id)).toEqual(['orders'])
-    expect(project.paths().filter((path) => path.startsWith('design/captures/'))).toEqual([])
+    expect(project.paths().filter((path) => path.startsWith('design/captures/'))).toEqual(['design/captures/harbour/.gitignore'])
     expect(dialog()).toBe(null)
   })
 
@@ -189,6 +190,6 @@ describe('a board that came from an app', () => {
     await vi.waitFor(() => expect(page()).toContain('>Theirs</h1>'))
     await vi.waitFor(() => expect(dialog()).toBe(null))
     expect(project.text('design/boards/shop/shared.css')).toContain('font-size: 24px')
-    expect(project.paths().filter((path) => path.startsWith('design/captures/'))).toEqual([])
+    expect(project.paths().filter((path) => path.startsWith('design/captures/'))).toEqual(['design/captures/again/.gitignore'])
   })
 })
