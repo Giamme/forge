@@ -308,6 +308,9 @@ func TestAShotRunsTheProgramInsideAMacApp(t *testing.T) {
 }
 
 func TestAPictureIsThereWhenItIsWrittenHoweverLongTheBrowserTakesToEnd(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in browser is a shell script")
+	}
 	if _, err := exec.LookPath("sh"); err != nil {
 		t.Skip("no sh")
 	}
