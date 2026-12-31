@@ -17,6 +17,8 @@ const CELLS = 1 << 20
 const UNKNOWN = -2
 const LIGHT = 60_000 // points of a surface that is looked at anew all over after each stroke. A larger one only where it moved
 const STAYS = 0.1 // of its cells: by so much they may be too wide or too narrow by then, before the grid is another one
+const LEANS = 0.5 // how much a point in the middle has to look to one side before it is asked whether another part touches it there
+const SAME = 1e-3 // what differs by less counts as the same: places as a part of how far one may be, and how alike two points look
 
 const numbers = (count) => {
   const out = new Int32Array(count)
@@ -389,19 +391,34 @@ export class Surface {
     this.twins = axes.length ? new Map(axes.map((axis) => [axis, new Int32Array(this.gone.length).fill(UNKNOWN)])) : null
   }
 
-  // twin is the point across the middle from another: itself for one that lies in the middle, -1 when there is none.
+  // twin is the point across the middle from another: itself for one that lies in the middle, -1 when there is none. Where parts touch
+  // several points share a place, and each has one that looks as it does in the mirror: with that of the other part its edges would lead
+  // from part to part. No point is the twin of two.
   twin(axis, i) {
     const known = this.twins.get(axis)
     if (known[i] !== UNKNOWN) return known[i]
     const at = this.ground
     const near = Math.max(this.edge * 1e-3, 1e-9)
-    if (Math.abs(at[i * 3 + axis]) <= near / 2) return (known[i] = i)
-    const p = [at[i * 3], at[i * 3 + 1], at[i * 3 + 2]]
+    const looks = this.layers.get('looks')?.data ?? this.normals
+    const isMiddle = Math.abs(at[i * 3 + axis]) <= near / 2
+    if (isMiddle && Math.abs(looks[i * 3 + axis]) < LEANS) return (known[i] = i)
+    const [p, look] = [at, looks].map((data) => [data[i * 3], data[i * 3 + 1], data[i * 3 + 2]])
     p[axis] = -p[axis]
-    const j = this.grid.within(p, near, at)
+    look[axis] = -look[axis]
+    const alike = (j) => look[0] * looks[j * 3] + look[1] * looks[j * 3 + 1] + look[2] * looks[j * 3 + 2]
+    let j = this.grid.within(p, near, at, alike, (j) => j !== i && (known[j] === UNKNOWN || known[j] === i))
+    if (isMiddle && (j < 0 || alike(j) < alike(i) + LEANS)) j = i
     known[i] = j
     if (j >= 0) known[j] = i
     return j
+  }
+
+  // apart has two points that mirrored one another do so no more: they have gone to other places, and what is done to one of them is not
+  // done to the other any longer.
+  apart(axis, i, j) {
+    const known = this.twins.get(axis)
+    if (i >= 0) known[i] = -1
+    if (j >= 0) known[j] = -1
   }
 
   // ---- another mesh: what fit.js puts together
@@ -658,18 +675,23 @@ class Grid {
     this.cells[i] = -1
   }
 
-  // within is the point that is nearest to a place and no further from it than `most`, or -1.
-  within([x, y, z], most, at) {
-    let out = -1
+  // within is the point that is nearest to a place and no further from it than `most`, or -1. Of some that are as near it is the one that is
+  // most alike(i), and of those the one with the lowest number: in which order a cell has them says nothing. isFree says which count.
+  within([x, y, z], most, at, alike = () => 0, isFree = () => true) {
     const [low, high] = [this.cellOf(x - most, y - most, z - most), this.cellOf(x + most, y + most, z + most)]
     const cells = low === high ? [low] : [...new Set([0, 1, 2, 3, 4, 5, 6, 7].map((n) => this.cellOf(x + (n & 1 ? most : -most), y + (n & 2 ? most : -most), z + (n & 4 ? most : -most))))]
+    const all = []
     for (const cell of cells) {
       for (let i = this.heads[cell]; i >= 0; i = this.nexts[i]) {
         const far = Math.hypot(at[i * 3] - x, at[i * 3 + 1] - y, at[i * 3 + 2] - z)
-        if (far <= most && (far < most || out < 0)) [most, out] = [far, i]
+        if (far <= most && isFree(i)) all.push({ i, far })
       }
     }
-    return out
+    if (all.length < 2) return all[0]?.i ?? -1
+    const nearest = Math.min(...all.map(({ far }) => far)) + most * SAME
+    const near = all.flatMap(({ i, far }) => (far <= nearest ? [i] : []))
+    const best = Math.max(...near.map(alike)) - SAME
+    return Math.min(...near.filter((i) => alike(i) >= best))
   }
 
   // nearest looks in the cell of a place, then in those round it, until nothing nearer can come.

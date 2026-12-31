@@ -941,7 +941,8 @@ class Live {
   }
 
   // alike has points that mirror one another do so to the last bit. Where the two sides are not the same, pores for one, some points
-  // have another one across by chance, and that has gone elsewhere: those stay beside the points that they were beside.
+  // have another one across by chance, and that has gone elsewhere: those stay beside the points that they were beside, and are no pair any
+  // more. What is cut between them on one side would else go to the other, far from its own edge, and each such edge would be cut again.
   alike(list) {
     const { state, axes } = this
     const at = state.points
@@ -956,6 +957,7 @@ class Live {
         const [from, to] = at[i * 3 + axis] > at[j * 3 + axis] ? [i, j] : [j, i]
         const over = [0, 1, 2].map((k) => (k === axis ? -at[from * 3 + k] : at[from * 3 + k]))
         if (farFrom(at, to, over) ** 2 <= most) at.set(over, to * 3)
+        else state.apart(axis, i, j)
       }
     }
   }

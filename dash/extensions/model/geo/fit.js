@@ -16,6 +16,7 @@ const PASSES = 24
 const BIT = 48 // edges that are cut before it stops for a moment
 const FLAT = 0.05 // of both: how large each of two faces is at the least, on the ground, once the edge between them is turned
 const STAYS = 0.005 // of its length: how far a surface may move where a long edge is turned
+const OFF = 0.1 // of its edges: how far a new point may be from where it is seen in the mirror
 
 // fit works round some points until each edge is about as long as want(a, b) says: 0 leaves an edge as it is, and least is
 // the shortest that it says. coarser says which edges may go: those between points for which it is true.
@@ -163,18 +164,35 @@ export class Work {
     return came
   }
 
-  // pair has new points know which mirrors which, and stand so to the last bit.
+  // pair has new points know which mirrors which, and stand so to the last bit. One that came far from there is across from nothing: put
+  // there it would lie beside its own edge, whose halves would be no shorter than it was.
   pair(came) {
     const { on, axes } = this
-    axes.forEach((axis, n) => came.forEach((i, g) => i >= 0 && (on.twins.get(axis)[i] = came[g ^ (1 << n)])))
     const [first] = came
+    if (axes.length && first >= 0) came = came.map((i, g) => (g && i >= 0 && i !== first && this.isOff(first, i, g) ? -1 : i))
+    axes.forEach((axis, n) => came.forEach((i, g) => i >= 0 && (on.twins.get(axis)[i] = came[g ^ (1 << n)])))
     if (!axes.length || first < 0) return
     for (const data of this.skins.flatMap((skin) => skin.map((at) => at()))) {
       axes.forEach((axis, n) => came[1 << n] === first && (data[first * 3 + axis] = 0))
       came.forEach((i, g) => {
-        if (g && i >= 0 && i !== first) for (let k = 0; k < 3; k++) data[i * 3 + k] = (g >> axes.indexOf(k)) & 1 && axes.includes(k) ? -data[first * 3 + k] : data[first * 3 + k]
+        if (g && i >= 0 && i !== first) for (let k = 0; k < 3; k++) data[i * 3 + k] = this.isOver(g, k) ? -data[first * 3 + k] : data[first * 3 + k]
       })
     }
+  }
+
+  // isOver says whether an image, by its number, is on the other side along k.
+  isOver(g, k) {
+    const n = this.axes.indexOf(k)
+    return n >= 0 && ((g >> n) & 1) === 1
+  }
+
+  // isOff says whether a point is far from where another one is seen in the mirror, against how long its edges are.
+  isOff(first, i, g) {
+    const { on } = this
+    const { points: p } = on
+    let far = 0
+    for (let k = 0; k < 3; k++) far += (p[i * 3 + k] - (this.isOver(g, k) ? -p[first * 3 + k] : p[first * 3 + k])) ** 2
+    return far > (on.edgeNear(i) * OFF) ** 2
   }
 
   // ---- cutting
