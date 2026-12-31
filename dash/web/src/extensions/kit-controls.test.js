@@ -441,6 +441,16 @@ describe('a tree', () => {
     expect(told).toEqual([['select', 'a', undefined], ['picture', 'a', 'mask']])
   })
 
+  it('marks where something from another pane would go, and says it as a move does', () => {
+    const el = tree()
+    el.getBoundingClientRect = () => ({ left: 0, top: 0, right: 200, bottom: 100 })
+    expect(el.land(20, 5)).toEqual({ to: 'a', where: 'before' })
+    expect(el.land(20, 50)).toEqual({ to: 'b', where: 'after' })
+    const [line, ...others] = el.querySelectorAll('.fd-drop')
+    expect([others.length, line.style.top]).toEqual([0, '56px'])
+    expect([el.land(), el.querySelector('.fd-drop')]).toEqual([null, null])
+  })
+
   it.each([['ContextMenu', false], ['F10', true]])('asks for the menu of the picked row at %s', (key, shiftKey) => {
     const el = tree()
     const told = vi.fn()

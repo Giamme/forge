@@ -378,7 +378,8 @@
       },
       "methods": {
         "show(id)": "scrolls to a row",
-        "rename(id)": "starts to rename it"
+        "rename(id)": "starts to rename it",
+        "land(x, y)": "marks where something dragged over it from elsewhere would go, and answers {to, where} as move does; without a place the mark goes"
       },
       "events": {
         "select": "detail {id, add, range, from}: add with Ctrl or Cmd, range with Shift, which picks the rows between from and id",

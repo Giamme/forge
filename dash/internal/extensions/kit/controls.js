@@ -1539,17 +1539,26 @@ define(
       const to = rows.findLast((row, i) => i <= at && (row.depth ?? 0) === out)
       return { to: to.id, where: 'after', top, depth: out }
     }
+    // land marks where something that a page drags over the tree would go, such as a file or a part out of another pane, and
+    // answers that as move tells it: {to, where}. Without a place the mark goes.
+    land(x, y) {
+      if (x === undefined || !this.rows.length) {
+        this._line?.remove()
+        this._line = null
+        return null
+      }
+      const { top, depth, ...found } = this.dropAt(x, y)
+      this._line ??= this.space.appendChild(make('div', 'fd-drop'))
+      this._line.dataset.where = found.where
+      this._line.style.top = `${top}px`
+      this._line.style.left = `${6 + depth * STEP}px`
+      return found
+    }
     drag(start, row, wasChosen) {
       let drop = null
       let last = start
       let frame = 0
-      const place = () => {
-        const { top, depth, ...found } = this.dropAt(last.clientX, last.clientY)
-        drop = found
-        this._line.dataset.where = found.where
-        this._line.style.top = `${top}px`
-        this._line.style.left = `${6 + depth * STEP}px`
-      }
+      const place = () => (drop = this.land(last.clientX, last.clientY))
       // At an edge the rows go on by themselves.
       const scroll = () => {
         const box = this.getBoundingClientRect()
@@ -1563,7 +1572,6 @@ define(
         last = event
         if (!this._line) {
           if (Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < 5) return
-          this._line = this.space.appendChild(make('div', 'fd-drop'))
           this.toggleAttribute('data-dragging', true)
           frame = requestAnimationFrame(scroll)
         }
