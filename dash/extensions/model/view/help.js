@@ -43,7 +43,7 @@ const IN_WAYS = {
   paint: [
     ['Drag', 'Paint on the body or on its flat texture; beside it, turn the view'],
     ['Shift click', 'A straight line from where the last stroke ended'],
-    ['Ctrl', 'Rub out for as long as it is held'],
+    ['Ctrl', 'Rub out for as long as it is held; with the eraser, put on again'],
     ['Alt drag', 'Turn the view'],
   ],
 }
