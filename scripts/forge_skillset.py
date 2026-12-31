@@ -77,6 +77,7 @@ if _SCRIPTS not in sys.path:
 import forge_agents  # noqa: E402
 import forge_locations  # noqa: E402
 import forge_posix  # noqa: E402
+import forge_repos  # noqa: E402
 import forge_skills  # noqa: E402
 
 VERSION = 1
@@ -347,6 +348,25 @@ def freeze_skill(data: dict, ref: str, repo, cat: dict | None = None) -> list:
         return [problem]
     data['skills'][ref] = {'name': entry['name'], 'id': entry['id'], 'path': entry['paths'][0], 'hash': entry['hash']}
     return []
+
+
+def keep(freeze, data: dict, name: str, plan, task=None, repo=None, cats: dict | None = None) -> list:
+    """freeze_agent or freeze_skill (`freeze`) for a plan. A run in several repositories takes it from the first of them that has
+    it, the task's own before the others; a run in one from there (`repo`, where the caller names it). `cats`, where given, keeps
+    the catalogue of each for the next call. The problems are those of the one that was asked first."""
+    repos = [repo or forge_repos.all_of(plan)[0].path or None]
+    if forge_repos.several(plan):
+        own = forge_repos.of_task(plan, task).path if task else None
+        repos = sorted((one.path for one in forge_repos.all_of(plan)), key=lambda path: path != own)
+    said = None
+    for one in repos:
+        if cats is not None and one not in cats:
+            cats[one] = forge_agents.catalogue(repo=one)
+        problems = freeze(data, name, one, cats and cats[one])
+        if not problems:
+            return []
+        said = said or problems
+    return said
 
 
 def plan_harnesses(row: dict, role: str, plan) -> list:

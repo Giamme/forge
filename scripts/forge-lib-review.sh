@@ -383,7 +383,7 @@ review_source_fingerprint() { # review_source_fingerprint <src> [<parts file>]
 final_review_body() {
   local plan="$1" base="$2" tip="$3" src="$4" out="$5" spec="$6" yolo="${7:-}" parts="${8:-}"
   local review n rc verdict thr gate_line gate_forced source_fp review_fp vdir tflag="" inline=1 diff_n ft
-  local plan_real prev="" prev_rel=none prev_tip="" since=none integration="" prev_note=""
+  local plan_real prev="" prev_rel=none prev_tip="" since=none integration="" prev_note="" name
   [ -n "$yolo" ] && yolo=--yolo
   [ -n "$spec" ] || { note "final review: no QA spec given"; return 3; }
   mkdir -p "$out" && out="$(cd "$out" && pwd)" || { note "final review: cannot create '$out'"; return 3; }
@@ -450,7 +450,11 @@ final_review_body() {
   {
     echo "base=$base"; echo "tip=$tip"; echo "source=$src"; echo "spec=$spec"; echo "threshold=${thr:-none}"
     echo "integration=${integration:-none}"; echo "previous=$prev_rel"; echo "since=$since"
-    [ -z "$parts" ] || awk -F'\t' '{ print "repo." $1 "=" $2 " " $3 }' "$parts"      # of each repository, what was read
+    if [ -n "$parts" ]; then
+      awk -F'\t' '{ print "repo." $1 "=" $2 " " $3 }' "$parts"      # of each repository, what was read
+      # And where the run was in each: the review is outdated once one of them has moved on (forge_repos.py reviewed).
+      for name in $(repos_each "$plan"); do echo "integration.$name=$(head -1 "$(repos_home "$plan" "$name")/accepted.integration" 2>/dev/null)"; done
+    fi
   } > "$out/review.meta"
 
   review_task_table "$plan" > "$out/tasks.summary"

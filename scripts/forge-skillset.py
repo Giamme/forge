@@ -45,14 +45,11 @@ def cmd_freeze(args) -> int:
     plan = Path(args.plan)
     if not plan.is_dir():
         return fail(f'plan dir {plan} does not exist', 2)
-    repo = args.repo
-    if not repo and (plan / 'repo').is_file():
-        repo = (plan / 'repo').read_text(encoding='utf-8').strip() or None
     data = ss.load_plan(plan)
     roles = data['roles']
     given = False
     problems = []
-    cat = None
+    cats: dict = {}
     for role in ss.ROLES:
         for tier in ('any',) + ss.TIERS:
             value = getattr(args, f'{role}_agent' if tier == 'any' else f'{role}_agent_{tier}')
@@ -63,9 +60,7 @@ def cmd_freeze(args) -> int:
                 roles.setdefault(role, {})[tier] = '-' if tier != 'any' else None
                 roles[role] = {k: v for k, v in roles[role].items() if v}
                 continue
-            if cat is None:
-                cat = forge_agents.catalogue(repo=repo)
-            found = ss.freeze_agent(data, value, repo, cat)
+            found = ss.keep(ss.freeze_agent, data, value, plan, repo=args.repo, cats=cats)
             if found:
                 problems += found
                 continue
@@ -92,9 +87,7 @@ def cmd_freeze(args) -> int:
         if name in ('none', 'off', '-'):
             current[role] = '-'
         else:
-            if cat is None:
-                cat = forge_agents.catalogue(repo=repo)
-            found = ss.freeze_agent(data, name, repo, cat)
+            found = ss.keep(ss.freeze_agent, data, name, plan, task, args.repo, cats)
             if found:
                 problems += found
                 continue
@@ -121,9 +114,7 @@ def cmd_freeze(args) -> int:
             continue
         for _role, sign, ref in entries:
             if sign == '+':
-                if cat is None:
-                    cat = forge_agents.catalogue(repo=repo)
-                problems += [f'{task}: {p}' for p in ss.freeze_skill(data, ref, repo, cat)]
+                problems += [f'{task}: {p}' for p in ss.keep(ss.freeze_skill, data, ref, plan, task, args.repo, cats)]
         task_skills[task] = current + entries
     if problems:
         for problem in problems:

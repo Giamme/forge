@@ -3513,8 +3513,7 @@ do_retry() {
                 [ -s "$ANSWER_FILE" ] || die "retry: --answer-file '$ANSWER_FILE' is empty or missing" ;;
       --yolo-dwarf) touch "$PLAN/yolo_dwarf"; shift ;;
       --yolo-qa)    touch "$PLAN/yolo_qa"; shift ;;
-      --verify)     repos_command "$PLAN" "$1" "${2:?--verify needs a command}"
-                    printf '%s' "$REPOS_CMD" > "$REPOS_AT/verify_cmd"; rm -rf "$REPOS_AT/verify.d"; PP_LANES_FRESH=0; shift 2 ;;
+      --verify)     repos_command "$PLAN" "$1" "${2:?--verify needs a command}"; pp_verify "$REPOS_AT" "$REPOS_CMD"; shift 2 ;;
       --setup)      repos_command "$PLAN" "$1" "${2:?--setup needs a command}"; printf '%s' "$REPOS_CMD" > "$REPOS_AT/setup_cmd"; shift 2 ;;
       *)
         # `case` is not a loop, so `continue` here belongs to the enclosing while.
@@ -4472,8 +4471,7 @@ do_run() {
       --max-parallel) MAXP="${2:?}"; shift 2 ;;
       --yolo-dwarf)   touch "$PLAN/yolo_dwarf"; shift ;;
       --yolo-qa)      touch "$PLAN/yolo_qa"; shift ;;
-      --verify)     repos_command "$PLAN" "$1" "${2:?--verify needs a command}"
-                    printf '%s' "$REPOS_CMD" > "$REPOS_AT/verify_cmd"; rm -rf "$REPOS_AT/verify.d"; PP_LANES_FRESH=0; shift 2 ;;
+      --verify)     repos_command "$PLAN" "$1" "${2:?--verify needs a command}"; pp_verify "$REPOS_AT" "$REPOS_CMD"; shift 2 ;;
       --setup)      repos_command "$PLAN" "$1" "${2:?--setup needs a command}"; printf '%s' "$REPOS_CMD" > "$REPOS_AT/setup_cmd"; shift 2 ;;
       --dry-run)      DRY=1; shift ;;
       *)
@@ -5139,7 +5137,7 @@ $dirty" ;;
         continue
       fi
       integrate_state "$i" conflict; [ "$stopped" = conflict ] || { stopped=conflict; integrate_whole conflict "$i"; }
-      forge_dataset_event integrate_conflict --dir "$PLAN" --set branch="${I_CUR[$i]}" --set parent="${I_PARENT[$i]}" \
+      forge_dataset_event integrate_conflict --dir "$PLAN" --repo "${I_REPO[$i]}" --set branch="${I_CUR[$i]}" --set parent="${I_PARENT[$i]}" \
         --set target="${I_TARGET[$i]}" --set conflicts="$(git -C "${I_CAND[$i]}" diff --name-only --diff-filter=U 2>/dev/null | tr '\n' ' ')" \
         --file merge_log="${I_OUT[$i]}/merge.log"
       note "${label}candidate merge conflicted; inspect ${I_CAND[$i]} and ${I_OUT[$i]}/merge.log"
@@ -5235,7 +5233,7 @@ $dirty" ;;
   # The user's branch has moved: the run shipped. Recorded now, because the cleanup below
   # can still fail and make the command's exit code say otherwise.
   for i in ${!I_NAME[@]}; do
-    forge_dataset_event integrate_advanced --dir "$PLAN" --set branch="${I_CUR[$i]}" --set parent="${I_PARENT[$i]}" \
+    forge_dataset_event integrate_advanced --dir "$PLAN" --repo "${I_REPO[$i]}" --set branch="${I_CUR[$i]}" --set parent="${I_PARENT[$i]}" \
       --set candidate="${I_SHA[$i]}" --set target="${I_TARGET[$i]}" --set verification="$(cat "${I_OUT[$i]}/verification.status" 2>/dev/null)"
   done
   for i in ${!I_NAME[@]}; do

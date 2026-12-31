@@ -26,8 +26,9 @@ forge_worktrees.py that forge-ui's Worktrees screen shares: a worktree is the ru
 derived as forge-parallel.sh derives them, not from the `wt_root` file)
 on a branch forge/<run id>/<task> for a task in tasks.tsv or forge/<run id>-integration, or detached
 and named like a scratch worktree forge left there (`_candidate-<n>`, `_group-<group>`, `_attribute[-<n>]`).
-Any other worktree in that place is `foreign`, and never touched. Each worktree removed is recorded in the
-dataset as `worktree_removed`. A
+Any other worktree in that place is `foreign`, and never touched. A run in several repositories owns this in each of
+them: the worktrees of its first one there, those of another one in the folder `_repo-<name>` in it. Each worktree
+removed is recorded in the dataset as `worktree_removed`. A
 worktree with uncommitted or untracked changes is `dirty`: never removed, and --worktrees then
 keeps the run dir too. One that git never finished making is not: nothing has worked in it.
 
@@ -36,6 +37,7 @@ keeps the run dir too. One that git never finished making is not: nothing has wo
    branches: [{name, sha, status: merged|UNMERGED, checked_out, stays_checked_out, deleted, note}],
    worktrees: [{path, branch, kind: run|foreign, dirty, removed, note}],
    size_bytes, archive_bytes, archive_estimate_bytes}
+Of a run in several repositories, each branch and each worktree has the `repo` that it is in, by its name in the run.
 `checked_out` is the worktree that has the branch checked out now, `stays_checked_out` the one that still
 will after the worktrees step as requested (with --worktrees the run's clean, unlocked worktrees go, and
 so does their hold): --branches deletes exactly the branches where it is null.
@@ -72,6 +74,7 @@ sys.path.insert(0, str(SKILL / 'scripts'))
 
 import forge_locations  # noqa: E402
 import forge_registry  # noqa: E402
+import forge_repos  # noqa: E402
 import forge_sandbox  # noqa: E402
 import forge_split  # noqa: E402
 import forge_worktrees  # noqa: E402
@@ -160,7 +163,7 @@ class Report:
                 print('  worktree  %s  %s  (%s)%s' % (wt['path'], wt['branch'] or 'detached', state,
                                                       ' ' + wt['note'] if wt['note'] else ''))
             for branch in self.branches:
-                print('  branch    %s  %s%s%s' % (branch['name'], branch['status'], ', deleted' if branch['deleted'] else '',
+                print('  branch    %s  %s%s%s' % (branch_name(branch), branch['status'], ', deleted' if branch['deleted'] else '',
                                                   ' ' + branch['note'] if branch['note'] else ''))
             if not self.ok:
                 print('forge runs rm: not completed (exit %d), see the steps above' % code, file=sys.stderr)
@@ -169,6 +172,19 @@ class Report:
             else:
                 print('forge runs rm: done')
         return code
+
+
+class Found(dict):
+    """A worktree or a branch as the report has it, and `at`: the checkout of the repository that it is in."""
+
+    def __init__(self, at, name, /, **values):      # a branch has a `name` of its own
+        super().__init__(values, **({'repo': name} if name else {}))
+        self.at = at
+
+
+def branch_name(branch):
+    """A branch as it is written for a person: a run in several repositories has branches of the same name in each."""
+    return '%s:%s' % (branch['repo'], branch['name']) if branch.get('repo') else branch['name']
 
 
 def interactive():
@@ -246,7 +262,8 @@ class Run:
     def __init__(self, target):
         self.path = target.path
         self.dev, self.ino = target.info.st_dev, target.info.st_ino
-        self.kind = self.run_id = self.repo = self.repo_real = self.lock_path = self.mode = None
+        self.kind = self.run_id = self.repo = self.lock_path = self.mode = None
+        self.repos = []          # (name, checkout) of each repository that it works in, `repo` first; '' the name where it is one
         self.tasks = []
         self.ignored_tasks = []
         self.lock = None         # the open descriptor of lock_path, while this command holds it
@@ -261,7 +278,8 @@ class Run:
         self.wt_roots = ()
         self.owners = {}         # worktree path -> forge_worktrees kind (None: foreign), for the dataset events
         # The run and, after it, every sub-plan under it (#153: the subtasks of a split task run as a plan of
-        # their own, with its own run id, branches and worktree folder): dict(run_id, tasks, wt_roots, path).
+        # their own, with its own run id, branches and worktree folder): dict(run_id, tasks, wt_roots, path, repo).
+        # A run in several repositories is one of these in each of them, with the tasks that work there.
         self.members = []
 
 
@@ -289,9 +307,9 @@ def overlap(path, roots):
     return next((root for root in roots if os.path.isdir(root) and (contains(path, root) or contains(root, path))), None)
 
 
-def sub_members(run, path, tasks, depth=0):
-    """The sub-plans under a plan dir, as members. One whose run id is not safe, or whose worktree folder
-    would overlap the run dir, is left out: nothing of it is touched."""
+def sub_members(run, path, repo, tasks, depth=0):
+    """The sub-plans under a plan dir, as members: they work where the split task did. One whose run id is not safe, or whose
+    worktree folder would overlap the run dir, is left out: nothing of it is touched."""
     found = []
     if depth >= SUB_DEPTH:
         return found
@@ -302,12 +320,12 @@ def sub_members(run, path, tasks, depth=0):
         run_id = first_line(os.path.join(sub, 'run_id')) or ''
         if not RUN_ID.fullmatch(run_id) or not run_id.startswith(run.run_id + '--'):
             continue
-        roots = forge_worktrees.wt_roots(run.repo, run_id)
+        roots = forge_worktrees.wt_roots(repo, run_id)
         if overlap(run.path, roots):
             continue
         below = plan_tasks(sub)
-        found.append(dict(run_id=run_id, tasks=below, wt_roots=roots, path=sub))
-        found += sub_members(run, sub, below, depth + 1)
+        found.append(dict(run_id=run_id, tasks=below, wt_roots=roots, path=sub, repo=repo))
+        found += sub_members(run, sub, repo, below, depth + 1)
     return found
 
 
@@ -332,20 +350,27 @@ def identify(target):
     if not RUN_ID.fullmatch(run.run_id):
         raise Refused('run id %r is not safe as a file name and a ref component (%s)' % (run.run_id, RUN_ID.pattern))
     run.repo = forge_posix.host_path(first_line(os.path.join(path, 'repo')) or '')
-    if not run.repo or not os.path.isabs(run.repo) or '\x00' in run.repo:
-        raise Refused('%s has no usable repo file: cannot tell which repo the run belongs to' % path)
-    run.repo_real = os.path.realpath(run.repo)
-    if contains(path, run.repo_real) or contains(path, os.path.abspath(run.repo)):
-        raise Refused('refusing to delete %s: it is, or contains, the run\'s repo %s' % (path, run.repo))
+    run.repos = [('', run.repo)]
+    if run.kind == 'plan' and forge_repos.several(path):
+        run.repos = [(repo.name, repo.path) for repo in forge_repos.all_of(path)]
+    for _name, repo in run.repos:
+        if not repo or not os.path.isabs(repo) or '\x00' in repo:
+            raise Refused('%s has no usable repo file: cannot tell which repo the run belongs to' % path)
+        if contains(path, os.path.realpath(repo)) or contains(path, os.path.abspath(repo)):
+            raise Refused('refusing to delete %s: it is, or contains, the run\'s repo %s' % (path, repo))
     if run.kind == 'plan':
         run.tasks = plan_tasks(path, run.ignored_tasks)
     run.wt_roots = forge_worktrees.wt_roots(run.repo, run.run_id)
     root = overlap(path, run.wt_roots)
     if root:
         raise Refused('refusing to delete %s: it overlaps the run\'s worktree root %s' % (path, root))
-    run.members = [dict(run_id=run.run_id, tasks=run.tasks, wt_roots=run.wt_roots, path=path)]
+    for at, (name, repo) in enumerate(run.repos):
+        run.members.append(dict(
+            run_id=run.run_id, path=path, repo=repo, wt_roots=tuple(forge_repos.tree(top, name, first=at == 0) for top in run.wt_roots),
+            tasks=[task for task in run.tasks if forge_repos.task_name(path, task) == name] if name else run.tasks))
     if run.kind == 'plan':
-        run.members += sub_members(run, path, run.tasks)
+        for member in list(run.members):
+            run.members += sub_members(run, path, member['repo'], member['tasks'])
     return run
 
 
@@ -521,33 +546,39 @@ def unfinished(repo):
 
 
 def inspect_git(run):
-    """Classify the repo's worktrees and the run's branches. Sets run.git_error if git cannot tell."""
-    try:
-        listed = list_worktrees(run.repo)
-    except Failed as error:
-        run.git_error = str(error)
-        return
-    half = unfinished(run.repo)
+    """Classify the worktrees and the run's branches, in each repository of the run. Sets run.git_error if git cannot tell."""
+    for name, repo in run.repos:
+        try:
+            inspect_repo(run, name, repo)
+        except Failed as error:
+            run.git_error = str(error)
+            return
+
+
+def inspect_repo(run, name, repo):
+    listed = list_worktrees(repo)
+    half = unfinished(repo)
+    members = [member for member in run.members if member['repo'] == repo]
     # The run's own branches and those of every sub-plan under it (a split task's subtasks, #153).
     branch_refs = set()
-    for member in run.members:
+    for member in members:
         branch_refs |= {'refs/heads/forge/%s/%s' % (member['run_id'], task) for task in member['tasks']}
         branch_refs.add('refs/heads/forge/%s-integration' % member['run_id'])
     for wt in listed:
         real = os.path.realpath(wt['path'])
-        in_root = any(real != root and contains(root, real) for member in run.members for root in member['wt_roots'])
+        in_root = any(real != root and contains(root, real) for member in members for root in member['wt_roots'])
         ours = wt['branch'] in branch_refs
         if not in_root and not ours:
             continue   # the main worktree, or another run's: not this command's business
         # forge_worktrees.owner is the rule forge-ui's Worktrees screen uses too: a task or integration branch in
         # the run's folder, or a scratch worktree integrate or the culprit search left there.
         kind = None
-        for member in run.members:
+        for member in members:
             kind = forge_worktrees.owner(wt['path'], wt['branch'], member['run_id'], member['tasks'], member['wt_roots'])
             if kind:
                 break
         run.owners[wt['path']] = kind
-        entry = dict(path=wt['path'], branch=(wt['branch'] or '').replace('refs/heads/', '', 1) or None,
+        entry = Found(repo, name, path=wt['path'], branch=(wt['branch'] or '').replace('refs/heads/', '', 1) or None,
                      kind='run' if kind else 'foreign', dirty=None, removed=False, note='')
         if kind and real in half:
             entry.update(dirty=False, note='git never finished making it')
@@ -568,33 +599,30 @@ def inspect_git(run):
         else:
             entry['note'] = 'not this run\'s: ' + ('its branch is not one of the run\'s' if in_root else 'outside the run\'s worktree root')
         run.worktrees.append(entry)
-    code, out, err = git(run.repo, 'for-each-ref', '--format=%(refname) %(objectname)', 'refs/heads/forge/')
+    code, out, err = git(repo, 'for-each-ref', '--format=%(refname) %(objectname)', 'refs/heads/forge/')
     if code != 0:
-        run.git_error = 'git for-each-ref failed in %s: %s' % (run.repo, err or 'exit %d' % code)
-        return
+        raise Failed('git for-each-ref failed in %s: %s' % (repo, err or 'exit %d' % code))
     checked_out = {wt['branch']: wt['path'] for wt in listed if wt['branch']}
     for line in sorted(out.splitlines()):
         ref, _, sha = line.rpartition(' ')
         if ref not in branch_refs:
             continue
-        merged = git(run.repo, 'merge-base', '--is-ancestor', sha, 'HEAD')[0] == 0
-        run.branches.append(dict(name=ref.replace('refs/heads/', '', 1), sha=sha, merged=merged,
+        merged = git(repo, 'merge-base', '--is-ancestor', sha, 'HEAD')[0] == 0
+        run.branches.append(Found(repo, name, name=ref.replace('refs/heads/', '', 1), sha=sha, merged=merged,
                                  status='merged' if merged else 'UNMERGED', checked_out=checked_out.get(ref),
                                  stays_checked_out=checked_out.get(ref), deleted=False, note=''))
     # What a split that started over set aside (retry --decide split=fresh): refs, not branches, listed and
     # deleted with them under their full name.
-    for member in run.members:
-        code, out, err = git(run.repo, 'for-each-ref', '--format=%(refname) %(objectname)',
-                             'refs/forge/kept/%s/' % member['run_id'])
+    for member in members:
+        code, out, err = git(repo, 'for-each-ref', '--format=%(refname) %(objectname)', 'refs/forge/kept/%s/' % member['run_id'])
         if code != 0:
-            run.git_error = 'git for-each-ref failed in %s: %s' % (run.repo, err or 'exit %d' % code)
-            return
+            raise Failed('git for-each-ref failed in %s: %s' % (repo, err or 'exit %d' % code))
         for line in sorted(out.splitlines()):
             ref, _, sha = line.rpartition(' ')
             if ref.rsplit('/', 1)[-1] not in member['tasks']:
                 continue
-            merged = git(run.repo, 'merge-base', '--is-ancestor', sha, 'HEAD')[0] == 0
-            run.branches.append(dict(name=ref, sha=sha, merged=merged, status='merged' if merged else 'UNMERGED',
+            merged = git(repo, 'merge-base', '--is-ancestor', sha, 'HEAD')[0] == 0
+            run.branches.append(Found(repo, name, name=ref, sha=sha, merged=merged, status='merged' if merged else 'UNMERGED',
                                      checked_out=None, stays_checked_out=None, deleted=False, note=''))
 
 
@@ -619,7 +647,7 @@ def plan_steps(run, args, dest, keep):
     dirty = [wt for wt in run.worktrees if wt['kind'] == 'run' and wt['dirty']]
     clean = [wt for wt in run.worktrees if wt['kind'] == 'run' and not wt['dirty']]
     standing = sum(1 for wt in run.worktrees if wt['kind'] == 'run')
-    names = [b['name'] for b in run.branches]
+    names = [branch_name(b) for b in run.branches]
     archive = 'skipped (--no-archive)'
     if not args.no_archive:
         archive = 'write %s (about %s before compression%s)' % (
@@ -629,8 +657,8 @@ def plan_steps(run, args, dest, keep):
         worktrees = 'remove %d clean worktree(s)%s' % (len(clean), ', keep %d dirty' % len(dirty) if dirty else '')
     branches = 'skipped (no --branches)' + ('; %d run branch(es) stay' % len(names) if names else '')
     if args.branches:
-        going = [b['name'] for b in run.branches if not b['stays_checked_out']]
-        held = ['%s (checked out in %s)' % (b['name'], b['stays_checked_out']) for b in run.branches if b['stays_checked_out']]
+        going = [branch_name(b) for b in run.branches if not b['stays_checked_out']]
+        held = ['%s (checked out in %s)' % (branch_name(b), b['stays_checked_out']) for b in run.branches if b['stays_checked_out']]
         branches = 'delete %s%s' % (', '.join(going) or 'no branch' + ('' if names else ' (the run has none)'),
                                     '; keep ' + ', '.join(held) if held else '')
     return [
@@ -705,32 +733,35 @@ def remove_worktrees(run):
         if entry['kind'] != 'run' or entry['dirty']:
             continue
         if entry['note'].startswith('missing'):
-            code, _, err = (0, '', '') if 'locked' in entry['note'] else remove_worktree(run.repo, entry['path'])
+            code, _, err = (0, '', '') if 'locked' in entry['note'] else remove_worktree(entry.at, entry['path'])
             if code != 0:
                 problems.append('%s: %s' % (entry['path'], (err or 'git worktree remove exit %d' % code).splitlines()[0]))
             continue
         half = entry['path'] in run.half
         force = ['--force', '--force'] if half else []
-        code, _, err = remove_worktree(run.repo, entry['path'], *force)
+        code, _, err = remove_worktree(entry.at, entry['path'], *force)
         if code != 0 and half:      # git cannot read its .git either: the folder has to go first
             shutil.rmtree(entry['path'], ignore_errors=True)
-            code, _, err = remove_worktree(run.repo, entry['path'], *force)
+            code, _, err = remove_worktree(entry.at, entry['path'], *force)
         if code == 0:
             entry['removed'] = True
             # Fail-open, like every capture: the removal happened whether or not the store took it.
             kind = run.owners.get(entry['path']) or 'task'
             removed = event(run, 'worktree_removed', path=entry['path'], branch=entry['branch'] or '-',
-                            kind=kind, repo_path=run.repo, by='forge runs rm')
+                            kind=kind, repo_path=entry.at, by='forge runs rm')
             if kind == 'task' and entry['branch']:
                 removed['task'] = entry['branch'].split('/', 2)[-1]
-            record([removed], repo=run.repo, where='event:worktree_removed')
+            record([removed], repo=entry.at, where='event:worktree_removed')
             forge_locations.gone('worktree', entry['path'], by='forge runs rm')
         else:
             entry['note'] = (err or 'git worktree remove exit %d' % code).splitlines()[0]
             problems.append('%s: %s' % (entry['path'], entry['note']))
-    for root in (root for member in run.members for root in member['wt_roots']):
+    links = forge_repos.link_names(run.path) if len(run.repos) > 1 else ()
+    for root in (root for member in reversed(run.members) for root in member['wt_roots']):       # the folder of another one is in the first's
         if os.path.isdir(root) and not os.path.islink(root):
             try:
+                if links:
+                    forge_repos.drop_links(root, links)
                 os.rmdir(root)   # only succeeds when it is empty: a foreign worktree keeps it
             except OSError:
                 pass
@@ -739,25 +770,26 @@ def remove_worktrees(run):
 
 def delete_branches(run):
     """Step 5: `git branch -D` the run's branches that no remaining worktree has checked out. Returns an error text, or None."""
-    remaining = {wt['branch']: wt['path'] for wt in list_worktrees(run.repo) if wt['branch']}
+    remaining = {(repo, wt['branch']): wt['path'] for _name, repo in run.repos for wt in list_worktrees(repo) if wt['branch']}
     problems = []
     for branch in run.branches:
-        where = remaining.get('refs/heads/' + branch['name'])
+        repo, words = branch.at, 'git -C %s' % shlex.quote(branch.at) if branch.get('repo') else 'git'
+        where = remaining.get((repo, 'refs/heads/' + branch['name']))
         if where:
             branch['note'] = 'kept: checked out in ' + where
             continue
         if branch['name'].startswith('refs/'):
-            code, _, err = git(run.repo, 'update-ref', '-d', branch['name'], branch['sha'])
-            restore = 'git update-ref %s %s' % (branch['name'], branch['sha'])
+            code, _, err = git(repo, 'update-ref', '-d', branch['name'], branch['sha'])
+            restore = '%s update-ref %s %s' % (words, branch['name'], branch['sha'])
         else:
-            code, _, err = git(run.repo, 'branch', '-D', branch['name'])
-            restore = 'git branch %s %s' % (branch['name'], branch['sha'])
+            code, _, err = git(repo, 'branch', '-D', branch['name'])
+            restore = '%s branch %s %s' % (words, branch['name'], branch['sha'])
         if code == 0:
             branch['deleted'] = True
             branch['note'] = 'was %s; restore with: %s' % (branch['sha'][:12], restore)
         else:
             branch['note'] = err or 'git branch -D exit %d' % code
-            problems.append('%s: %s' % (branch['name'], branch['note']))
+            problems.append('%s: %s' % (branch_name(branch), branch['note']))
     return '; '.join(problems) or None
 
 

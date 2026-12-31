@@ -1042,7 +1042,7 @@ def cmd_agent(args):
     if name not in ('none', 'inherit'):
         import forge_agents
         found = ss.load_plan(plan)
-        problems = ss.freeze_agent(found, name, text_of(plan, 'repo'))   # before the lock: it may scan
+        problems = ss.keep(ss.freeze_agent, found, name, plan, args.task)   # before the lock: it may scan
         if problems:
             raise Invalid('; '.join(problems))
         if not forge_agents.for_role(found['agents'][name], args.role):
@@ -1092,7 +1092,7 @@ def cmd_agents(args):
         import forge_agents
         found = ss.load_plan(plan)
         for name in sorted(names):
-            problems = ss.freeze_agent(found, name, text_of(plan, 'repo'))   # before the lock: it may scan
+            problems = ss.keep(ss.freeze_agent, found, name, plan)   # before the lock: it may scan
             if problems:
                 raise Invalid('; '.join(problems))
             frozen[name] = found['agents'][name]
@@ -1167,7 +1167,7 @@ def cmd_skills(args):
     problems = []
     for sign, ref in wanted:
         if sign == '+':
-            problems += ss.freeze_skill(found, ref, text_of(plan, 'repo'))   # before the lock: it may scan
+            problems += ss.keep(ss.freeze_skill, found, ref, plan, args.task)   # before the lock: it may scan
     if problems:
         raise Invalid('; '.join(problems))
     role = args.role
@@ -2300,6 +2300,11 @@ def cmd_add(args):
         raise Refused(f'task {args.task} is an external step: it joins a plan through `forge-parallel.sh plan`, '
                       'not a live add')
     dwarf, qa = check_row(plan, rows, args.task)
+    if forge_repos.several(plan):
+        try:
+            forge_repos.check(plan)
+        except forge_repos.Refused as error:
+            raise Refused(str(error)) from error
     doctor(dwarf, 'dwarf')
     doctor(qa, 'qa')
     if args.wait:

@@ -639,8 +639,8 @@ def run(kind, plan, task, prompt, spec, timeout=900) -> dict:
         return _finish(plan, task, kind, spec, False, None, None, 'cap')
     except OSError:
         return _finish(plan, task, kind, spec, False, None, None, 'error')
-    return _dispatch_and_wait(dest, _read(plan / 'repo'), prompt, spec, _seconds(timeout, 900),
-                              plan, task, kind)
+    repo = forge_repos.of_task(plan, task).path if forge_repos.several(plan) else _read(plan / 'repo')
+    return _dispatch_and_wait(dest, repo, prompt, spec, _seconds(timeout, 900), plan, task, kind)
 
 
 def _path_or_none(value):

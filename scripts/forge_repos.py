@@ -80,9 +80,11 @@ class Repo(NamedTuple):
 
 
 def _line(path) -> str:
+    if not os.path.isfile(path):        # a pipe of that name would never answer
+        return ''
     try:
         with open(path, encoding='utf-8', errors='replace') as handle:
-            return handle.readline().strip()
+            return handle.readline(1 << 16).strip()
     except OSError:
         return ''
 
@@ -93,10 +95,8 @@ def several(plan) -> bool:
 
 def _listed(plan) -> list[tuple[str, str]]:
     """(name, path) of each line of repos.tsv; nothing where the file is missing or says nothing that can be used."""
-    try:
-        text = (Path(plan) / FILE).read_text(encoding='utf-8', errors='replace')
-    except OSError:
-        return []
+    file = Path(plan) / FILE
+    text = _text(file) if file.is_file() else ''
     found, seen = [], set()
     for line in text.splitlines():
         name, tab, path = line.partition('\t')
@@ -163,6 +163,40 @@ def of_path(plan, path) -> Repo | None:
     return next((repo for repo in all_of(plan) if repo.path and os.path.normcase(os.path.realpath(repo.path)) == real), None)
 
 
+# --- in the person's branches ------------------------------------------------------------------------------------------------------
+
+def taken_in(repo) -> dict | None:
+    """What `integrate` recorded of the last time that this repository's branch took in all that the run accepted there: target,
+    branch, commit, at and more, each a text. None where it did not, or where more was accepted since."""
+    told = dict(line.split('=', 1) for line in (_text(repo.results / 'integrated') if (repo.results / 'integrated').is_file() else '')
+                .splitlines() if '=' in line)
+    return told if told.get('target') and told['target'] == _line(repo.home / 'accepted.integration') else None
+
+
+def changed(repo) -> bool:
+    """Whether work of the run was accepted in this repository. One of several may have none, and there is nothing to take in there."""
+    accepted = _line(repo.home / 'accepted.integration')
+    return bool(accepted) and accepted != _line(repo.home / 'integration.base')
+
+
+def landed(plan) -> list[tuple[Repo, dict]]:
+    """(repository, its record) for each one that took in the run's work, once all that have work of it did; else nothing: a run in
+    several repositories is in none of the person's branches or in all of them."""
+    repos = all_of(plan)
+    if len(repos) > 1:
+        repos = [repo for repo in repos if changed(repo)]
+    took = [(repo, taken_in(repo)) for repo in repos]
+    return took if took and all(record for _repo, record in took) else []
+
+
+def reviewed(plan, meta) -> tuple[str, str]:
+    """(where the run is now, where it was when a review of the whole of it was made), for a run in several repositories: the accepted
+    commit of each, as one text. `meta` is what the review's review.meta says, by name. The review is outdated where they differ."""
+    repos = all_of(plan)
+    return (' '.join(f'{repo.name}={_line(repo.home / "accepted.integration")}' for repo in repos),
+            ' '.join(f'{repo.name}={meta.get("integration." + repo.name) or ""}' for repo in repos))
+
+
 # --- a path that an agent names ----------------------------------------------------------------------------------------------------
 
 OTHERS = 'others.tsv'       # tasks/<id>/: name<TAB>commit, what the task's last review found in each of the run's other repositories
@@ -220,6 +254,16 @@ def locate(plan, task, path) -> tuple[str, str]:
         if os.path.exists(os.path.join(here if os.path.isdir(here) else _line(home / 'repo'), first)):
             return mine, path
     return names[first], rest or '.'
+
+
+def placed(plan, path) -> tuple[str, str]:
+    """(the repository, the path there) of a path that the review of the whole run names: it begins with the repository's name. One
+    that does not is of the first."""
+    repos, plain = all_of(plan), posixpath.normpath(str(path).replace('\\', '/'))
+    if len(repos) < 2:
+        return '', str(path)
+    first, _, rest = plain.partition('/')
+    return (first, rest or '.') if any(repo.name == first for repo in repos) else (repos[0].name, str(path))
 
 
 def told(plan, task, path) -> str:
@@ -365,6 +409,27 @@ def beside(plan, name) -> list[tuple[str, str]]:
     here = os.path.normcase(os.path.dirname(tops[name]))
     return [(os.path.basename(top), other) for other, top in tops.items()
             if other != name and os.path.normcase(os.path.dirname(top)) == here]
+
+
+def link_names(plan) -> set[str]:
+    """The names that such a link can have beside the worktrees of this run."""
+    names = set()
+    for repo in all_of(plan):
+        names.add(os.path.basename(repo.path.rstrip('/\\')))
+        try:
+            names.add(os.path.basename(top_of(repo.path)[0]))
+        except (Refused, OSError):
+            continue
+    return names
+
+
+def drop_links(folder, names) -> None:
+    """Takes those links out of a folder of worktrees that has nothing else left. What they lead to stays."""
+    with os.scandir(folder) as listing:
+        found = [entry.path for entry in listing]
+    if all(os.path.basename(path) in names and forge_posix.is_link(path) for path in found):
+        for path in found:
+            os.unlink(path) if os.path.islink(path) else os.rmdir(path)        # a junction is taken away as an empty folder is
 
 
 def check(plan) -> None:

@@ -33,7 +33,8 @@
       at `forge control show` (nothing is started); a plan made with Fractal (removed in 0.23) is refused;
       otherwise each task left RUNNING by a dead scheduler has its worktree diff saved to
       tasks/<id>/interrupted-<epoch>.diff, the worktree reset and cleaned (only after it passes a
-      guard: exactly <wt_root>/<id>, a git worktree on forge/<run_id>/<id>), the status set to
+      guard: exactly <wt_root>/<id>, a git worktree on forge/<run_id>/<id>; of a run in several
+      repositories, the folder of the task's own), the status set to
       INTERRUPTED and the attempt counter rewound when attempts.tsv has no row for it (unless
       the attempt reached its commit: it was stopped during its review, and the retry re-runs
       only that review). Every
@@ -76,6 +77,7 @@ import forge_infra  # noqa: E402
 import forge_registry  # noqa: E402
 import forge_flock  # noqa: E402
 import forge_legacy  # noqa: E402
+import forge_repos  # noqa: E402
 import forge_sandbox  # noqa: E402
 
 PARALLEL = str(SCRIPTS / 'forge-parallel.sh')
@@ -221,13 +223,23 @@ def is_fractal(plan):
     return forge_legacy.was_fractal(plan.path)
 
 
-def landed(plan):
-    """{branch, commit} that `integrate` took all the run accepted into, by the record that it leaves in the plan; else
-    None: a run that merged more tasks since is to be integrated again."""
-    told = dict(line.split('=', 1) for line in (plan.read('integrated') or '').splitlines() if '=' in line)
-    if not told.get('target') or told['target'] != plan.line('accepted.integration'):
-        return None
-    return dict(branch=told.get('branch') or None, commit=told.get('commit') or None)
+def landed(record):
+    """{branch, commit} that `integrate` took all the run accepted into, by the record that it leaves; else None: a run that
+    merged more tasks since is to be integrated again."""
+    return dict(branch=record.get('branch') or None, commit=record.get('commit') or None) if record else None
+
+
+def repos_section(plan):
+    """The repositories of a run that works in several, the first one first: {name, path, worktree_root, integration_base,
+    accepted_integration, landed}, the last four as the run has them for one. Nothing for a run in one."""
+    rows = []
+    for repo in forge_repos.all_of(plan.path) if forge_repos.several(plan.path) else ():
+        at = '' if repo.home == plan.path else f'{forge_repos.FOLDER}/{repo.name}/'
+        rows.append(dict(name=repo.name, path=repo.path, worktree_root=plan.line(at + 'wt_root') or None,
+                         integration_base=plan.line(at + 'integration.base') or None,
+                         accepted_integration=plan.line(at + 'accepted.integration') or None,
+                         landed=landed(forge_repos.taken_in(repo) if forge_repos.changed(repo) else None)))
+    return rows
 
 
 def run_section(plan, kind):
@@ -236,13 +248,14 @@ def run_section(plan, kind):
     if text is not None:
         lines = [line.rstrip() for line in text.splitlines() if line.strip()]
         goal = lines[:GOAL_LINES]
-    run_id = plan.line('run_id') or None
+    run_id, repos, took = plan.line('run_id') or None, repos_section(plan), forge_repos.landed(plan.path)
     return dict(
         run_id=run_id, kind=kind, goal=goal, plan=str(plan.path), repo=plan.line('repo') or None,
         worktree_root=plan.line('wt_root') or None,
         integration_branch=f'forge/{run_id}-integration' if run_id else None,
         integration_base=plan.line('integration.base') or None,
-        accepted_integration=plan.line('accepted.integration') or None, landed=landed(plan))
+        accepted_integration=plan.line('accepted.integration') or None, landed=landed(took[0][1] if took else None),
+        **(dict(repos=repos) if repos else {}))
 
 
 def choices_section(plan):
@@ -278,7 +291,7 @@ def scheduler_section(plan):
 
 
 def tasks_section(plan):
-    rows, text = [], plan.read('tasks.tsv')
+    rows, text, several = [], plan.read('tasks.tsv'), forge_repos.several(plan.path)
     for line in (text or '').splitlines():
         if not line.strip() or line.startswith('#'):
             continue
@@ -298,6 +311,8 @@ def tasks_section(plan):
             lines = [x.strip() for x in (plan.read(f'tasks/{task}/{name}') or '').splitlines() if x.strip()]
             if lines:
                 row[key] = ' '.join(lines)
+        if several:
+            row['repo'] = forge_repos.task_name(plan.path, task)
         rows.append(row)
     return rows
 
@@ -542,13 +557,20 @@ def render(data):
         out.append('  goal         (no request.md)')
     else:
         out.extend(['  goal         ' + (line if i == 0 else '               ' + line) for i, line in enumerate(run['goal'])] or ['  goal         (empty)'])
+    # A run in several repositories has each of them in a block of its own.
     for label, key in (('plan', 'plan'), ('repo', 'repo'), ('worktrees', 'worktree_root'),
                        ('integration', 'integration_branch'), ('base', 'integration_base'),
                        ('accepted', 'accepted_integration')):
-        if run[key]:
+        if run[key] and (key in ('plan', 'integration_branch') or not run.get('repos')):
             out.append(f'  {label:<12} {run[key]}')
-    if run['landed']:
-        out.append(f'  {"landed in":<12} {run["landed"]["branch"] or "your branch"}, commit {run["landed"]["commit"] or "unknown"}')
+    for repo in run.get('repos') or [dict(run, name='')]:
+        if repo['name']:
+            out.append(f'  {"repo " + repo["name"]:<12} {repo["path"]}')
+            out.extend(f'    {label:<10} {repo[key]}' for label, key in (
+                ('worktrees', 'worktree_root'), ('base', 'integration_base'), ('accepted', 'accepted_integration')) if repo[key])
+        if repo['landed']:
+            out.append(f'  {"  landed in" if repo["name"] else "landed in":<12} {repo["landed"]["branch"] or "your branch"}, '
+                       f'commit {repo["landed"]["commit"] or "unknown"}')
     head('Launch choices')
     flags = data['flags'] or {}
 
@@ -595,7 +617,7 @@ def render(data):
             subtasks_of(row['id'], depth + 1)
 
     for task in data['tasks']:
-        extra = ''.join(f'  {key} {task[key]}' for key in ('agent', 'skills') if task.get(key))
+        extra = ''.join(f'  {key} {task[key]}' for key in ('repo', 'agent', 'skills') if task.get(key))
         out.append(f'  {task["id"]:<24} {task["status"]:<15} {task["dwarf"] or "-"}{extra}')
         subtasks_of(task['id'], 1)
     if not data['tasks']:
@@ -1286,7 +1308,7 @@ def cmd_resume(args):
     if is_fractal(view):
         return finish(forge_legacy.refusal('this plan'))
 
-    ctrl, wt_root, run_id = control(), view.line('wt_root'), view.line('run_id')
+    ctrl, run_id = control(), view.line('run_id')
     # The plan lock first (#157): a command that holds it is working on the plan, and nothing here may
     # reset its worktrees or restart it. Held through the resets, so no scheduler can start meanwhile.
     lock = take_plan_lock(plan)
@@ -1301,6 +1323,7 @@ def cmd_resume(args):
                           f'forge control show {quote(plan)}')
         for task in tasks_section(Plan(plan)):
             if task['status'] == 'RUNNING':
+                wt_root = Plan(forge_repos.of_task(plan, task['id']).home).line('wt_root')
                 row = recover_task(ctrl, plan, wt_root, run_id, task['id'], warn)
                 if row is not None:
                     out['recovered'].append(row)

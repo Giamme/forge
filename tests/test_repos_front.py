@@ -3,7 +3,6 @@
 Drives scripts/forge-run.py as the dashboard app does, in the two repositories of test_repos_run.ReposCase.
 """
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
