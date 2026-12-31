@@ -126,6 +126,7 @@ export class Texturing {
   }
 
   pick(places, { masks = false } = {}) {
+    if (this.held?.object) this.of = this.held.name // follow takes them for those of the body before, else
     this.places = places.map((one) => ({ look: one.look, path: one.path, layer: this.layerAt(one) }))
     this.masks = masks && Boolean(this.layer)
     this.studio.ways.hand?.picks?.()

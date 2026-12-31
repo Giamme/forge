@@ -239,6 +239,14 @@ describe('what an AI shows of a texture', () => {
     theirs.texture({ object: 'Nobody', look: null }, null)
     expect(ways.way).toBe('objects')
   })
+
+  it('stays picked on a body that was not open for its texture until then', async () => {
+    const { studio, works, draw } = await textured([FILL])
+    studio.ways.go('objects')
+    new Theirs(studio).texture({ object: 'Twin', look: 'steel', layer: '1', mask: true }, null)
+    draw()
+    expect(works.told).toEqual({ object: 'Twin', look: 'steel', layer: '1', name: 'Rust', mask: true })
+  })
 })
 
 describe('what is taken off the shelf', () => {
