@@ -19,8 +19,9 @@ const seen = () =>
 customElements.define(
   'design-view',
   class extends HTMLElement {
-    // what is {board, file, width, height, scheme, modes, key, guise, wider}: with a key, the picture is of that element, guise is the
-    // variant that a component is seen as, and wider are widths to try where the element has no room at the first one.
+    // what is {board, file, width, height, scheme, modes, key, guise, wider, state, tall}: with a key, the picture is of that element,
+    // guise is the variant that a component is seen as, and wider are widths to try where the element has no room at the first one.
+    // state is one that something in it is in, {state, key}, and with tall the picture is as high as what it shows, up to so many px.
     set what(what) {
       this.of = what
       this.draw()
@@ -56,18 +57,32 @@ customElements.define(
         draw()
       }
       this.found = { said, width }
+      this.pose()
       // The page's ground goes on around it.
       if (key) this.style.background = getComputedStyle(this.view.paint).backgroundColor
       const box = (key && this.view.box(key)) || { x: 0, y: 0, width, height }
       if (!box.width || !box.height) return
       // One that is a strip, such as the header of a page, asks for a row of its own (design.css).
       this.toggleAttribute('data-strip', !!key && box.width > STRIP * box.height)
-      const pad = key ? 10 : 0
+      const { tall = 0 } = this.of
+      const pad = tall ? 20 : key ? 10 : 0
+      if (tall) this.style.height = `${Math.ceil(Math.min(tall, box.height * Math.min(1, (this.clientWidth - 2 * pad) / box.width) + 2 * pad))}px`
       const [w, h] = [this.clientWidth - 2 * pad, this.clientHeight - 2 * pad]
       const scale = key ? Math.min(1, w / box.width, h / box.height) : w / box.width
       const x = (this.clientWidth - box.width * scale) / 2 - box.x * scale
       const y = key ? (this.clientHeight - box.height * scale) / 2 - box.y * scale : 0
       this.host.style.cssText = `position: absolute; top: 0; left: 0; width: ${width}px; height: ${height}px; transform-origin: 0 0; transform: translate(${x}px, ${y}px) scale(${scale})`
+    }
+    // pose has a thing in it be in a state, and what was so before no more.
+    pose() {
+      const { state = null } = this.of
+      const [was, now] = [this.posed, state && `${state.state} ${state.key}`]
+      if (was && was.as !== now) (was.off(), (this.posed = null))
+      if (!state) return
+      const el = this.view.el(state.key)
+      if (state.state === 'disabled') el?.toggleAttribute('disabled', true)
+      else this.view.pretend(state.key, state.state)
+      this.posed = { as: now, off: () => (state.state === 'disabled' ? el?.toggleAttribute('disabled', false) : this.view.pretend(state.key, null)) }
     }
   },
 )

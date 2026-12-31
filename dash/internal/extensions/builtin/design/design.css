@@ -2230,22 +2230,72 @@ design-view {
   padding-top: 8px;
   border-top: 1px solid var(--fd-rule);
 }
-.token-sheet > .another {
+.token-sheet[data-sets] {
+  width: 300px;
+}
+/* The values of a token in each mode, where nothing beside the sheet sets them. */
+.token-sheet > .each {
+  display: grid;
   gap: 6px;
 }
-.token-sheet > .another > .fd-key {
+.each > div {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  color: var(--fd-ink-2);
+  font: 12px / 1.3 var(--fd-font-sans);
+}
+.each > div[data-soft] {
+  color: var(--fd-muted);
+}
+.each > div[data-soft] > :not(span) {
+  opacity: 0.6;
+}
+.each > div[data-soft] > :not(span):is(:hover, :focus-within) {
+  opacity: 1;
+}
+/* Where something is used, over all boards, and another one in its place (view/places.js). */
+.another {
+  display: grid;
+  gap: 6px;
+}
+.another > .fd-key,
+.used > .fd-key {
   justify-self: start;
 }
-.token-sheet h3 {
+:is(.token-sheet, .used) h3 {
   margin: 0 0 2px;
   color: var(--fd-ink-2);
   font: 500 12px / 1.4 var(--fd-font-sans);
 }
-.token-sheet .places {
+.used {
+  display: grid;
+  gap: 8px;
+}
+.places h4 {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  margin: 8px 6px 2px;
+  color: var(--fd-muted);
+  font: 500 11px / 1.4 var(--fd-font-sans);
+}
+.places h4:first-child {
+  margin-top: 2px;
+}
+.places h4 > small {
+  font: inherit;
+}
+.places .more {
+  padding-left: 26px;
+}
+:is(.token-sheet, .used) > .places,
+.token-sheet > section > .places {
   max-height: 200px;
   overflow: auto;
 }
-.token-sheet .row {
+.places .row {
   display: flex;
   gap: 7px;
   align-items: center;
@@ -2260,22 +2310,43 @@ design-view {
   text-align: left;
   cursor: var(--fd-hand, pointer);
 }
-.token-sheet .row:is(:hover, :focus-visible) {
+.places .row:is(:hover, :focus-visible) {
   background: var(--fd-key);
 }
-.token-sheet .row > span {
+.places .row > fd-icon {
+  flex: none;
+  color: var(--fd-muted);
+}
+.places .row > span {
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.token-sheet .row > small {
+.places .row > small {
   overflow: hidden;
   max-width: 50%;
   color: var(--fd-muted);
   font: 11px / 1.3 var(--fd-font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* One that says in a line of its own what is so there. */
+.places .row.tall {
+  padding: 5px 6px;
+}
+.places .row.tall > span {
+  display: grid;
+  gap: 1px;
+  white-space: normal;
+}
+.places .row.tall b {
+  font-weight: 500;
+}
+.places .row.tall small {
+  color: var(--fd-muted);
+  font: 11px / 1.4 var(--fd-font-sans);
+  overflow-wrap: anywhere;
 }
 
 /* Tokens on their way in and out. */
@@ -3802,6 +3873,635 @@ dialog h2 {
 }
 .help dd {
   margin: 0;
+}
+
+/* ---- the page of a design system: all that it has, beside a list of it (view/book.js) */
+#book[data-open] {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  background: var(--fd-module);
+  container: book / inline-size;
+}
+#app[inert]:has(+ #book[data-open]) {
+  visibility: hidden;
+}
+#book > .fd-bar {
+  gap: 6px;
+}
+#book > .fd-bar > h1 {
+  overflow: hidden;
+  min-width: 0;
+  margin: 0 4px;
+  color: var(--fd-ink-strong);
+  font: 600 13px / 1.3 var(--fd-font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#book > .fd-bar > fd-segmented {
+  flex: none;
+  width: 72px;
+}
+#book [data-list] {
+  display: none;
+}
+#book > .pages {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 200px minmax(0, 1fr);
+  min-height: 0;
+}
+#book .contents {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  padding: var(--fd-space-2) 0 0;
+  border-right: 1px solid var(--fd-rule);
+  background: var(--fd-module);
+}
+.contents > fd-search {
+  margin: 0 var(--fd-space-2);
+}
+.contents > nav {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-height: 0;
+  padding: 2px var(--fd-space-2) var(--fd-space-3);
+  overflow: auto;
+}
+.contents h2 {
+  margin: 12px 8px 4px;
+  color: var(--fd-muted);
+  font: 500 11px / 1.4 var(--fd-font-sans);
+}
+.contents nav > .fd-caption {
+  margin: 8px;
+}
+.contents > .modes {
+  padding-top: var(--fd-space-2);
+  border-top: 1px solid var(--fd-rule);
+}
+.contents .mode-row {
+  grid-template-columns: 60px minmax(0, 1fr) auto;
+}
+.entry {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--fd-radius-small);
+  background: none;
+  color: var(--fd-ink-2);
+  font: 12px / 1.3 var(--fd-font-sans);
+  text-align: left;
+  cursor: var(--fd-hand, pointer);
+}
+.entry:hover {
+  background: var(--fd-module-2);
+  color: var(--fd-ink);
+}
+.entry[aria-current] {
+  background: var(--fd-groove);
+  color: var(--fd-ink-strong);
+  font-weight: 500;
+}
+.entry > span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.entry > small {
+  color: var(--fd-muted);
+  font: 11px / 1.3 var(--fd-font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.entry[data-outdated] > span {
+  text-decoration: line-through;
+  text-decoration-color: var(--fd-muted);
+}
+
+#book .leaf {
+  min-width: 0;
+  padding: var(--fd-space-5) var(--fd-space-6) 64px;
+  overflow: auto;
+  outline: 0;
+  container: leaf / inline-size;
+}
+.leaf > * {
+  max-width: 1080px;
+}
+.leaf > .head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: var(--fd-space-2);
+}
+.leaf > .head > h2 {
+  margin: 0 4px 0 0;
+  color: var(--fd-ink-strong);
+  font: 600 20px / 1.2 var(--fd-font-sans);
+  letter-spacing: -0.014em;
+  overflow-wrap: anywhere;
+}
+.leaf .told {
+  max-width: 68ch;
+  margin: 0 0 var(--fd-space-4);
+  color: var(--fd-ink-2);
+  font: 13px / 1.5 var(--fd-font-sans);
+}
+.leaf .told b {
+  color: var(--fd-ink-strong);
+  font-weight: 600;
+}
+/* Words that somebody reads here, and changes where they stand. */
+.leaf textarea.note {
+  max-width: calc(68ch + 16px);
+  min-height: 0;
+  margin: 0 -8px;
+  padding: 5px 7px;
+  border-color: transparent;
+  background: none;
+  font: 13px / 1.5 var(--fd-font-sans);
+  field-sizing: content;
+  resize: none;
+}
+.leaf textarea.note:hover:not([readonly]) {
+  border-color: var(--fd-rule);
+}
+.leaf textarea.note:focus {
+  border-color: var(--fd-route);
+  background: var(--fd-field);
+}
+.leaf > textarea.note {
+  margin-bottom: var(--fd-space-2);
+}
+.leaf section {
+  margin-top: var(--fd-space-6);
+}
+.leaf h3 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0 0 var(--fd-space-2);
+  color: var(--fd-ink-strong);
+  font: 600 13px / 1.4 var(--fd-font-sans);
+}
+.leaf .link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: var(--fd-hand, pointer);
+}
+
+/* Tokens, each as what it is for. */
+.leaf > .group {
+  margin-top: var(--fd-space-5);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 240px;
+}
+.leaf > .group > h3 {
+  color: var(--fd-ink-2);
+  font-weight: 500;
+}
+.leaf ul:is(.tiles, .lines) {
+  display: grid;
+  margin: 0 -8px;
+  padding: 0;
+  list-style: none;
+}
+.leaf ul.tiles {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 172px), 1fr));
+  gap: 4px;
+}
+.token-card {
+  display: grid;
+  gap: 3px;
+  align-content: start;
+  width: 100%;
+  height: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--fd-radius-key);
+  background: none;
+  color: var(--fd-ink-2);
+  font: 12px / 1.4 var(--fd-font-sans);
+  text-align: left;
+  cursor: var(--fd-hand, pointer);
+}
+.token-card:hover {
+  background: var(--fd-module-2);
+}
+.token-card > .called {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.called > b {
+  flex: 1;
+  min-width: 0;
+  color: var(--fd-ink-strong);
+  font: 500 12px / 1.4 var(--fd-font-mono);
+  overflow-wrap: anywhere;
+}
+.called > small {
+  color: var(--fd-muted);
+  font: 11px / 1.3 var(--fd-font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.token-card[data-outdated] .called > b {
+  text-decoration: line-through;
+}
+.token-card > .for {
+  color: var(--fd-ink-2);
+  text-wrap: pretty;
+}
+.token-card > .said-in {
+  display: grid;
+  color: var(--fd-muted);
+  font: 11px / 1.5 var(--fd-font-mono);
+  overflow-wrap: anywhere;
+}
+.said-in i {
+  display: inline-block;
+  min-width: 5.5ch;
+  margin-right: 1ch;
+  font: 11px / 1.5 var(--fd-font-sans);
+}
+.token-card > .halves {
+  display: flex;
+  height: 56px;
+  margin-bottom: 4px;
+  border-radius: var(--fd-radius-small);
+  overflow: hidden;
+  outline: 1px solid var(--fd-rule-2);
+  outline-offset: -1px;
+}
+.halves > .swatch {
+  flex: 1;
+  width: auto;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+}
+.token-card > .reads {
+  display: grid;
+  gap: 3px;
+  margin-top: 3px;
+}
+.reads > span {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 11px;
+}
+.reads > span[data-low] {
+  color: var(--fd-warn-ink);
+}
+.reads i {
+  flex: none;
+  width: 24px;
+  border-radius: 3px;
+  outline: 1px solid var(--fd-rule-2);
+  outline-offset: -1px;
+  font: 600 11px / 18px var(--fd-font-sans);
+  text-align: center;
+}
+.token-card > .stage {
+  display: grid;
+  place-items: center;
+  min-height: 88px;
+  margin-bottom: 4px;
+  border-radius: var(--fd-radius-small);
+  overflow: hidden;
+  outline: 1px solid var(--fd-rule);
+  outline-offset: -1px;
+  background: var(--ground);
+  color: var(--words);
+}
+.stage > i {
+  display: block;
+  width: 72px;
+  height: 48px;
+}
+.stage > .corner {
+  border: 1.5px solid var(--words);
+}
+.stage > .falls {
+  border-radius: 6px;
+  background: var(--ground);
+}
+.stage > .edge {
+  height: 0;
+}
+.stage > .paint {
+  width: 100%;
+  height: 88px;
+}
+/* A line of type as wide as there is room, what is said of it below. */
+.token-card[data-look="line"] {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 16px;
+}
+.token-card[data-look="line"] > :is(.stage, .for) {
+  grid-column: 1 / -1;
+}
+.token-card[data-look="line"] > .stage {
+  place-items: center start;
+  min-height: 52px;
+  padding: 12px 14px;
+}
+.stage > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.token-card[data-look="line"] > .said-in {
+  text-align: right;
+}
+.token-card[data-look="row"] {
+  grid-template-columns: minmax(120px, 200px) minmax(0, 1fr);
+  gap: 2px 16px;
+  align-items: center;
+  padding: 7px 8px;
+}
+.token-card[data-look="row"] > .for {
+  grid-column: 1;
+  grid-row: 2;
+}
+.token-card[data-look="row"] > .said-in {
+  grid-column: 2;
+  grid-row: 1;
+}
+.token-card > .span {
+  grid-column: 2;
+  grid-row: 2;
+  height: 8px;
+  max-width: 100%;
+  border-radius: 1px;
+  background: var(--fd-muted);
+}
+.leaf ul.lines > li + li {
+  border-top: 1px solid var(--fd-rule);
+}
+
+/* For a screen reader alone: what the place of a number says to the eye. */
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* At a glance. */
+.firsts > ul {
+  display: grid;
+  max-width: 68ch;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.firsts li {
+  display: grid;
+  gap: 2px;
+  padding: 10px 0;
+  border-top: 1px solid var(--fd-rule);
+  color: var(--fd-ink-2);
+  font: 12px / 1.45 var(--fd-font-sans);
+}
+.firsts li > b {
+  color: var(--fd-ink-strong);
+  font-weight: 500;
+}
+.firsts li > .chips {
+  align-items: center;
+  margin-top: 6px;
+}
+.firsts .fd-caption {
+  margin: 0;
+}
+.glance > :is(.tones, .types) {
+  display: flex;
+  cursor: var(--fd-hand, pointer);
+}
+.glance > .tones {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.glance > h3 {
+  justify-content: space-between;
+}
+.tones > .swatch {
+  width: 32px;
+  height: 32px;
+}
+.glance > .types {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border-radius: var(--fd-radius-small);
+  overflow: hidden;
+  outline: 1px solid var(--fd-rule);
+  outline-offset: -1px;
+  background: var(--ground);
+  color: var(--words);
+}
+.types > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gallery.wall {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 168px), 1fr));
+  gap: 10px;
+}
+.gallery.wall > .fd-card {
+  cursor: var(--fd-hand, pointer);
+}
+.gallery.wall design-view {
+  height: 112px;
+}
+.gallery.wall design-view[data-strip] {
+  height: 72px;
+}
+.wall .fd-caption > b {
+  flex: 1;
+  overflow: hidden;
+  color: var(--fd-ink);
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+
+/* A component. */
+.leaf figure {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+}
+.leaf figure > design-view {
+  min-height: 72px;
+  border-radius: var(--fd-radius-small);
+}
+/* An edge on top of what is drawn: under it, that would cover it. */
+.leaf figure > design-view::after {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--fd-rule);
+  border-radius: inherit;
+  content: '';
+}
+.leaf figcaption {
+  color: var(--fd-ink-2);
+  font: 11px / 1.4 var(--fd-font-sans);
+}
+.leaf > .example {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 248px;
+  gap: var(--fd-space-4);
+  align-items: start;
+  margin-top: var(--fd-space-3);
+}
+.leaf > .example[data-bare] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.example > .try > h3 {
+  min-height: 28px;
+  margin: 0;
+}
+.example .choose > label,
+.example .choose > .line {
+  grid-template-columns: 84px minmax(0, 1fr);
+}
+.variants-by {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 176px), 1fr));
+  gap: 14px 10px;
+}
+/* With states each variant has a row, as long as there is room for all of them beside each other. */
+.variants-by[data-states] {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(108px, (100% - (var(--across) - 1) * 10px) / var(--across))), 1fr));
+}
+.leaf .cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--fd-space-6);
+}
+.leaf .cols > div > h3:not(:first-child) {
+  margin-top: var(--fd-space-4);
+}
+.leaf .cols.used h3 {
+  color: var(--fd-ink-strong);
+  font: 600 13px / 1.4 var(--fd-font-sans);
+}
+.leaf .used .another {
+  max-width: 280px;
+  margin-top: var(--fd-space-3);
+}
+.leaf .places {
+  max-height: none;
+  margin: 0 -6px;
+}
+.leaf .code {
+  margin-bottom: var(--fd-space-4);
+}
+.leaf .code > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.leaf .code > div > h3 {
+  margin: 0;
+}
+.leaf .fd-props > .fd-wide {
+  grid-column: auto;
+}
+.leaf .fd-props {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 8px 10px;
+}
+.leaf > .kept {
+  max-width: 640px;
+}
+.leaf pre {
+  margin: 4px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--fd-rule);
+  border-radius: var(--fd-radius-small);
+  overflow: auto;
+  background: var(--fd-field);
+  color: var(--fd-ink);
+  font: 11.5px / 1.5 var(--fd-font-mono);
+  tab-size: 2;
+}
+
+/* Beside the chat the list stays, and what stood beside each other stands below. */
+@container leaf (max-width: 620px) {
+  .leaf > .example,
+  .leaf .cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .leaf > .example {
+    gap: var(--fd-space-2);
+  }
+}
+@container book (max-width: 760px) {
+  #book > .pages {
+    grid-template-columns: 172px minmax(0, 1fr);
+  }
+  .contents .mode-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 4px;
+  }
+  .contents .mode-row > span {
+    grid-column: 1 / -1;
+  }
+  #book .leaf {
+    padding: var(--fd-space-4) var(--fd-space-4) 48px;
+  }
+  #book > .fd-bar > :is([data-back], [data-save]) > span {
+    display: none;
+  }
+}
+/* With less room than that it comes over the page when somebody asks for it. */
+@container book (max-width: 540px) {
+  #book [data-list] {
+    display: inline-flex;
+  }
+  #book > .pages {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #book .contents {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 1;
+    display: none;
+    width: min(240px, 80%);
+    box-shadow: var(--fd-shadow-float);
+  }
+  #book > .pages[data-listed] > .contents {
+    display: flex;
+  }
 }
 
 /* ---- the prototype */

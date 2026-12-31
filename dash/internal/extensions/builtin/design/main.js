@@ -17,6 +17,7 @@ import { framesIn } from './doc/leaves.js'
 import { SCREENS } from './doc/sizes.js'
 import { Assets } from './view/assets.js'
 import { Boards } from './view/boards.js'
+import { Book } from './view/book.js'
 import { Canvas } from './view/canvas.js'
 import { copy, paste, pictures } from './view/clipboard.js'
 import { command, COMMANDS, press, remove, TOOLS } from './view/commands.js'
@@ -38,7 +39,7 @@ import { soon } from './view/soon.js'
 import { Code } from './view/source.js'
 import { Studio } from './view/studio.js'
 import { Swap } from './view/swap.js'
-import { canMake, canUse, make, use } from './view/system.js'
+import { canMake, canUse, hasSystem, make, use } from './view/system.js'
 import { aloneOf, openAlone } from './view/tab.js'
 import { Theirs } from './view/theirs.js'
 import { Tokens } from './view/tokens.js'
@@ -68,13 +69,16 @@ const code = new Code(studio, { again: again.open }) // what the frames stand fo
 canvas.marksOf = code.mark
 const inspector = new Inspector(studio, $('right'), { components: ofComponent(studio), board: () => pane.draw(), source: (frame) => code.part(inspector, frame) })
 const swap = new Swap(studio)
-const boards = new Boards(studio, $('nothing'), { open: (name) => openBoard(name), tab: (name) => ownTab(name), bring: (said) => fromApp.open(null, said) })
+const boards = new Boards(studio, $('nothing'), { open: (name) => openBoard(name), tab: (name) => ownTab(name), book: (name) => openBook(name), bring: (said) => fromApp.open(null, said) })
 const fromApp = new FromApp(studio, { go: (name) => toBoard(name), often: () => studio.attempt(() => (code.look(true), openOften(studio, { quiet: true }))) })
 const play = new Play(studio, $('play'), parts.app)
+const book = new Book(studio, $('book'), parts.app, { pane, back: ({ name }) => (name ? openBoard(name) : toAll()), kept: () => keepSoon() })
 const theirs = new Theirs(studio, { open: (name) => toBoard(name), wall: $('nothing') }) // what an AI does while a person looks on
 const sides = [...document.querySelectorAll('fd-pane-key')] // the left pane's and the right one's
 
-studio.onsystem = () => ownTab(SYSTEM)
+studio.ongo = (name, where) => openBoard(name, where)
+studio.onbook = (name, at) => openBook(name, at)
+studio.onuncover = () => book.close()
 if (!studio.alone) studio.onback = (name) => openBoard(name) // a tab looks for its own itself
 Object.assign(canvas, {
   onmoved: () => keepSoon(),
@@ -126,7 +130,8 @@ function draw(part) {
   render(tools(), parts.float)
   if (part === 'canvas') return
   boards.draw()
-  if (board) {
+  book.draw()
+  if (board && !book.at) {
     render(head(), parts.head)
     for (const [id, el] of Object.entries(tabs)) el.hidden = id !== studio.tab
     if (!studio.gesture) lists[studio.tab].draw()
@@ -171,6 +176,9 @@ function switcher(at) {
     ...(cameFromApp(board) ? [{ title: 'Bring the app’s screens in again', icon: 'refresh-cw', disabled: readOnly, run: () => again.open() }] : []),
     ...(hasOften(board) ? [{ title: 'See what comes back often', icon: 'copy-plus', disabled: readOnly, run: () => openOften(studio) }] : []),
     ...(board.isSystem ? [] : [null]),
+    entryOf(studio, 'book'),
+    ...(hasSystem(studio) && !board.isSystem ? [entryOf(studio, 'system')] : []),
+    null,
     ...(canUse(studio) ? [{ title: 'Use the design system', icon: 'blocks', disabled: readOnly, run: () => studio.attempt(() => use(studio)) }, null] : []),
     ...(canMake(studio) ? [{ title: 'Make its look the design system', icon: 'blocks', disabled: readOnly, run: () => studio.attempt(() => make(studio)) }, null] : []),
     ...(alone ? [] : [{ title: 'Open this board in a new tab', icon: 'panel-top', run: () => ownTab(board.name) }]),
@@ -222,6 +230,7 @@ const KEYS = ['undo', 'redo', 'links', 'dark', 'play']
 function actions() {
   const { board } = studio
   if (!board) return []
+  if (book.at) return ['undo', 'redo'].map((id) => ({ id, title: command(id).title, icon: command(id).icon, disabled: studio.readOnly || !book.nextTurn(id === 'undo') }))
   return [
     ...KEYS.map((id) => {
       const { title, icon, when } = command(id)
@@ -237,7 +246,7 @@ const tell = soon(() => {
   once('title', { title: board?.title ?? null, home: !!board, dirty: studio.unsaved.size > 0, ...(alone && { document: alone.name }) }, forge.panel.set)
   once('actions', { actions: actions() }, forge.panel.actions)
   const more = studio.boards && !studio.readOnly ? [{ id: 'bring', title: board && !board.isSystem ? 'Bring in more screens of your app' : 'Bring in your app' }, ...(board && cameFromApp(board) ? [{ id: 'again', title: 'Bring the app’s screens in again' }] : [])] : []
-  const can = board ? [...more, ...COMMANDS.filter((c) => c.icon && c.when(studio))].slice(0, 64) : more.length ? [{ id: 'new', title: 'New board' }, ...more] : []
+  const can = book.at ? COMMANDS.filter(({ id }) => /^(undo|redo|dark)$/.test(id)) : board ? [...more, ...COMMANDS.filter((c) => c.icon && c.when(studio))].slice(0, 64) : studio.boards ? [...(studio.readOnly ? [] : [{ id: 'new', title: 'New board' }]), ...more, ...COMMANDS.filter((c) => c.id === 'system' && c.when(studio))] : []
   once('commands', { commands: can.map(({ id, title }) => ({ id, title })) }, forge.commands.set)
   // What is only shown, such as an icon that is pointed at, is not on the board.
   if (!board?.over) once('chat', { chat: 'designer', items: about() }, forge.chat.context)
@@ -263,6 +272,7 @@ function about() {
   const names = new Set(picked.map(({ title }) => title))
   return [
     { id: 'board', title: board.title, icon: 'pen-tool', text: `${where} is open in Design.${board.system ? ` It uses the project’s design system, ${SYSTEM}.` : ''}` },
+    ...(book.at ? [{ id: 'page', ...book.says() }] : []),
     ...(picked.length > FEW
       ? [{ id: 'picked', title: names.size === 1 ? `${picked.length} × ${first.title}` : `${picked.length} things`, icon: first.icon, text: `Picked, ${picked.length} things${picked.length > MANY ? `, of which these are ${MANY}` : ''}:\n${picked.slice(0, MANY).map(({ ref }) => `- ${ref.slice(0, 160)}`).join('\n')}\nThe first of them:\n${saysOf(first)}` }]
       : picked.map((one) => ({ id: one.id, title: one.title, icon: one.icon, text: `Picked: ${one.ref}:\n${saysOf(one)}` }))),
@@ -279,6 +289,7 @@ const run = (id) => {
   if (id === 'bring') return fromApp.open(studio.board && !studio.board.isSystem ? studio.board : null)
   if (id === 'again') return again.open()
   if (id === 'run') return pane.run()
+  if (book.at && /^(undo|redo)$/.test(id)) return studio.attempt(() => book.turn(id === 'undo'))
   const found = command(id)
   return found?.when(studio) && studio.attempt(() => found.run(studio))
 }
@@ -286,7 +297,7 @@ forge.on('panel.action', ({ id }) => run(id))
 forge.on('command.run', ({ id }) => run(id))
 
 forge.on('bus.message', ({ topic, data }) => topic === 'done' && !waits() && studio.attempt(() => theirs.take(data)))
-const mayShow = ({ project }) => project === studio.project?.id && !!studio.boards && !play.at && !theirs.busy
+const mayShow = ({ project }) => project === studio.project?.id && !!studio.boards && !play.at && !book.at && !theirs.busy
 shows(forge, hello, {
   has: (what) => mayShow(what) && studio.board?.name === what.board,
   takes: (what) => mayShow(what) && !studio.alone,
@@ -300,7 +311,7 @@ forge.on('store.changed', ({ key }) => {
 
 // ---- keys, the clipboard and files from outside
 
-const busy = () => !studio.board || !!studio.editing || canvas.chosen.waits || !!play.at || !!document.querySelector('dialog[open]')
+const busy = () => !studio.board || !!studio.editing || canvas.chosen.waits || !!play.at || !!book.at || !!document.querySelector('dialog[open]')
 // In the panes these keys are the control's that has the focus.
 const THEIRS = /^(Shift )?(Tab|Enter|Escape| |Home|End|Arrow\w+)$/
 
@@ -310,6 +321,7 @@ document.addEventListener('keydown', (event) => {
   if (event.defaultPrevented) return
   // While the prototype shows, a key that no control has is for it.
   if (play.at && event.target === document.body) return play.press(event)
+  if (book.at && !play.at) return book.press(event)
   if (busy() || (isTyping(event.target) && !undoes(event) && chord(event) !== command('find').keys)) return
   const here = event.target === canvas.el || event.target === document.body
   if (!here && event.key === 'Escape') return canvas.el.focus({ preventScroll: true })
@@ -383,6 +395,7 @@ const keep = () => {
   const { board, project, tab, scheme, rulers, grids, follows } = studio
   if (!project || project.missing || beginning) return
   kept.boards[project.id] = board?.name ?? null
+  kept.book = board && book.at ? { board: `${project.id}/${board.name}`, page: book.at, from: book.from } : null
   if (board) kept.picks = { board: `${project.id}/${board.name}`, items: studio.words().slice(0, 20).map(({ frame, element }) => ({ frame, element })) }
   if (board) kept.views = Object.fromEntries([[`${project.id}/${board.name}`, { ...canvas.stage.place, ...(studio.page && { page: studio.page }) }], ...Object.entries(kept.views).filter(([key]) => key !== `${project.id}/${board.name}`)].slice(0, 40))
   once('state', { state: { ...kept, tab, scheme, rulers, grids, follows } }, forge.state.set)
@@ -418,14 +431,16 @@ Object.assign(studio, { tab: kept.tab in TABS ? kept.tab : 'layers', scheme: kep
 
 // ---- which board
 
-// toBoard shows a board, and a thing on it if one is named. In the tab of one board, any other opens in a tab too.
-async function toBoard(name, { frame: id = null, file = null, element = null } = {}) {
+// toBoard shows a board, and a thing on it if one is named. In the tab of one board, any other opens in a tab too. page is a part
+// of the page of all that it has, which opens over it then, and from is where the person came from.
+async function toBoard(name, { frame: id = null, file = null, element = null, page = null, from = null } = {}) {
   const { alone } = studio
   if (alone && !alone.is(name)) {
     if (!alone.on.find(name)) await studio.list() // it was just made: its tab says what it is called
-    return alone.other(name)
+    return page ? openAlone(studio, name, { page }) : alone.other(name)
   }
   play.close()
+  if (!page) book.close()
   let back = [] // what was picked when the page was left
   if (studio.board?.name !== name) {
     if (kept.picks?.board === `${studio.project.id}/${name}`) back = kept.picks.items
@@ -435,22 +450,34 @@ async function toBoard(name, { frame: id = null, file = null, element = null } =
     const place = kept.views[`${studio.project.id}/${name}`]
     if (place?.page) studio.toPage(place.page, { back: false })
     canvas.back(place)
-    canvas.el.focus({ preventScroll: true })
+    if (!page) canvas.el.focus({ preventScroll: true })
     code.look().catch(() => {}) // git may be slow, and nobody waits for that
   }
-  const keyOf = (frame, element) => (element && canvas.viewOf(frame).find(element)[0]) || null
-  const frame = studio.board.frame(id) ?? (file && studio.board.frames.find((one) => one.file === file))
-  if (frame) studio.pick([{ frame: frame.id, key: keyOf(frame.id, element) }], { show: true })
-  else if (back.length) studio.pick(back.filter((one) => studio.board.frame(one.frame) && (!one.element || keyOf(one.frame, one.element))).map((one) => ({ frame: one.frame, key: keyOf(one.frame, one.element) })))
+  if (page) return book.show(page, { from })
+  toThing(studio.board.frame(id) ?? (file && studio.board.frames.find((one) => one.file === file)), element, back)
   return grant()
 }
+// toThing picks an element on a frame of the open board and shows it, or without a frame what was picked before, back.
+function toThing(frame, element, back) {
+  const keyOf = (id, one) => (one && canvas.viewOf(id).find(one)[0]) || null
+  if (frame) return studio.pick([{ frame: frame.id, key: keyOf(frame.id, element) }], { show: true })
+  const there = back.filter((one) => studio.board.frame(one.frame) && (!one.element || keyOf(one.frame, one.element)))
+  if (back.length) studio.pick(there.map((one) => ({ frame: one.frame, key: keyOf(one.frame, one.element) })))
+  return undefined
+}
 const openBoard = (name, where) => studio.attempt(() => toBoard(name, where))
+// openBook opens the page of all that a board has. The way back leads to where the person is now.
+const openBook = (name, page = 'start') => {
+  const { board } = studio
+  const from = !board ? { name: null, title: 'All boards' } : board.name === name ? (book.at ? book.from : null) : { name: board.name, title: board.title }
+  return openBoard(name, { page, from })
+}
 
 // ownTab opens a board in a tab of its own. Pictures that wait for the next one that is opened go along.
 const ownTab = (name) =>
   studio.attempt(async () => {
     const put = wish?.project === studio.project?.id ? wish.paths : null
-    await openAlone(studio, name, put)
+    await openAlone(studio, name, put && { put })
     if (put) wish = null
   })
 
@@ -516,8 +543,10 @@ async function begin(project, context = null) {
     const own = list.filter((one) => !one.system)
     const name = project.id in kept.boards ? kept.boards[project.id] : own.length === 1 ? own[0].name : null
     there = list.find((one) => one.name === name)
-    if (stayed && alone) await alone.show(where) // or it says why there is nothing to see
-    else if (stayed && there && !there.broken) await openBoard(name, where)
+    // The page of all that it has is open again where it was.
+    const at = !Object.keys(where).length && kept.book?.board === `${project.id}/${alone?.name ?? name}` ? { page: kept.book.page, from: kept.book.from } : where
+    if (stayed && alone) await alone.show(at) // or it says why there is nothing to see
+    else if (stayed && there && !there.broken) await openBoard(name, at)
     else if (stayed && home) studio.close()
   } finally {
     if (!--beginning) studio.opening = false
@@ -545,6 +574,7 @@ forge.on('openers.changed', () => studio.elsewhere.changed())
 forge.on('files.changed', ({ folder, paths = [] }) => {
   if (waits()) return
   follow()
+  studio.users.changed(folder, paths)
   // The list of boards is read again when one comes, goes or is renamed, and the design system too.
   const isOne = folder === SYSTEM ? /^board\.json$/ : /^[^/]+(\/board\.json)?$/
   if (!studio.board || paths.some((path) => isOne.test(path))) listSoon()

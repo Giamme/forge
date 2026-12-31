@@ -22,6 +22,7 @@ import { selectorOf, said, inRule, isApart, rulesOf, setStyle, settle } from '..
 import { sheetOf } from '../doc/sizes.js'
 import { slipsIn } from '../doc/slips.js'
 import { SPOKEN } from '../doc/spoken.js'
+import { SAYS } from '../doc/states.js'
 import { clip } from '../doc/text.js'
 import { tokensOf } from '../doc/tokens.js'
 import { held, pathsOf, scaleOf } from '../doc/values.js'
@@ -33,7 +34,7 @@ import { missing } from './fonts.js'
 import { give } from './giving.js'
 import { colour, decorates, isShown, once, says, solid, still, strips } from './shows.js'
 import { each } from './soon.js'
-import { inStates, SAYS, unseen } from './states.js'
+import { inStates, unseen } from './states.js'
 
 export { contrast }
 
