@@ -13,6 +13,10 @@ import { Tree } from '../../../extensions/model/geo/tree.js'
 import { opened } from '../../../extensions/model/in/pack.js'
 import { flatOf } from '../../../extensions/model/paint/flat.js'
 import { readPicture } from '../../../extensions/model/paint/png.js'
+import { command } from '../../../extensions/model/view/commands.js'
+import { exportMenu, objectMenu } from '../../../extensions/model/view/menu.js'
+import { Outliner } from '../../../extensions/model/view/outliner.js'
+import { Studio } from '../../../extensions/model/view/studio.js'
 import { World } from '../../../extensions/model/view/world.js'
 import { built, project, sceneOf, serve, worker } from './model-kit.js'
 
@@ -112,7 +116,7 @@ describe('a scene with a sculpt and its light version', () => {
     const scene = notedOn(pair(), 'Light', ['Rock high'], { size: 256, occlusion: 0.5, reach: null })
     const { baked } = find(scene, 'Light').object
     expect(baked).toMatchObject({ size: 256, occlusion: 0.5 })
-    expect(JSON.stringify(baked).length).toBeLessThan(110)
+    expect(JSON.stringify(baked).length).toBeLessThan(130)
     const after = (work) => bakedState(work(scene), lightsIn(work(scene))[0])
     const change = (name, fields) => (one) => edit.change(one, name, fields)
     expect(after((one) => one)).toBe(null)
@@ -186,6 +190,50 @@ describe('the check', () => {
     ])
     // Both in one place are no twins: that is how one looks at them.
     expect((await says([{ ...ROCK, high: true }, own])).map(([kind]) => kind)).toEqual(['unbaked', 'budget'])
+  })
+})
+
+describe('the page', () => {
+  // open has a model open in a studio whose stage draws nothing.
+  async function open(objects) {
+    const lab = project({ 'models/box/scene.json': JSON.stringify({ forge_model: 1, objects }) })
+    serve(lab)
+    const stage = Object.fromEntries(['begin', 'end', 'update', 'changed', 'fit'].map((name) => [name, vi.fn()]))
+    const studio = Object.assign(new Studio(lab.bridge), { stage: { ...stage, eye: { state: {} } } })
+    await studio.start({ id: 'shop', name: 'Shop', root: '/' })
+    await studio.open('models/box')
+    return studio
+  }
+  const BOTH = [{ name: 'Mug high', shape: 'cylinder', high: true, hidden: true }, { name: 'Mug', shape: 'cylinder', looksOf: ['Mug high'] }, { name: 'Lamp', light: 'point' }]
+  const game = (studio) => objectMenu(studio, {}).find((one) => one?.title === 'For a game')?.items.filter(Boolean).map(({ title, checked }) => `${title}${checked ? ' *' : ''}`)
+
+  it('marks a body as high-poly, and says of each in the list which it is', async () => {
+    const studio = await open([{ name: 'Mug', shape: 'cylinder' }, BOTH[2]])
+    studio.pick(['Mug'])
+    expect(game(studio)).toEqual(['Make the light version…', 'High-poly, for baking'])
+    await command('high').run(studio)
+    expect(find(studio.scene, 'Mug').object.high).toBe(true)
+    expect(new Outliner(studio, document.createElement('div'), {}).row(studio.scene.objects[0], 0).note).toBe('high-poly')
+    expect(exportMenu(studio).map((one) => one?.title)).toContain('Download .glb with the high-poly bodies')
+    await command('high').run(studio)
+    expect(find(studio.scene, 'Mug').object.high).toBeUndefined()
+    studio.pick(['Lamp'])
+    expect(game(studio)).toBeUndefined()
+  })
+
+  it('switches between the one, the other and both, from either of them or from none, as one step', async () => {
+    const studio = await open(BOTH)
+    studio.pick(['Mug high'])
+    expect(game(studio)).toEqual(['Make the light version…', 'Bake again', 'Only the light version *', 'Only the high-poly body', 'Both, one over the other', 'High-poly, for baking *'])
+    const shows = () => studio.scene.objects.filter(({ hidden }) => !hidden).map(({ name }) => name).join()
+    await command('see-both').run(studio)
+    expect(shows()).toBe('Mug high,Mug,Lamp')
+    studio.pick([])
+    await command('see-next').run(studio)
+    expect(shows()).toBe('Mug,Lamp')
+    await command('see-next').run(studio)
+    expect(shows()).toBe('Mug high,Lamp')
+    expect(studio.steps.list).toHaveLength(1)
   })
 })
 

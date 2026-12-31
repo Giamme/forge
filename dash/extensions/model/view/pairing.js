@@ -2,18 +2,18 @@
 // that make a light version and bake it again, and what the pane of an object says of them.
 import { html, live, nothing } from '../~kit/html.js'
 import { frozenIn } from '../ai/frozen.js'
+import { hasBody } from '../ai/within.js'
 import { listed } from '../ai/words.js'
 import { change, remove } from '../doc/edit.js'
 import { HIGH, LIGHTENED } from '../doc/high.js'
 import { BAKED } from '../doc/library.js'
 import { SEEN, bakedState, forGame, highsIn, isOver, leftWithout, pairsOf, seenAs, seenOf } from '../doc/pair.js'
-import { find, kindOf } from '../doc/scene.js'
+import { find } from '../doc/scene.js'
 import { bakedAgain } from '../out/lightened.js'
 import { control, number, row } from './fields.js'
 import { openLightening } from './lightening.js'
 
-const isBody = (object) => ['shape', 'join', 'file'].includes(kindOf(object))
-const holdsBodies = (object) => isBody(object) || Boolean(object.children?.some(holdsBodies))
+const holdsBodies = (object) => hasBody(object) || Boolean(object.children?.some(holdsBodies))
 const thousands = (n) => Math.round(n).toLocaleString('en')
 const its = (names, one, many) => (names.length === 1 ? one : many)
 

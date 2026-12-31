@@ -609,10 +609,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
         const doc = await bench.doc(model, { reads: true })
         const { scene, folder, name, text } = doc
         const title = scene.title ?? wordsOf(name)
-        if (high && (as === 'png' || as === 'gif')) throw new Error('high is about files with bodies in them: a picture shows what is not hidden')
-        const game = as === 'png' || as === 'gif' ? { scene, left: [], back: [] } : forGame(scene, { high, instead: as === 'stl' })
-        if (game.scene !== scene) await bench.made(game.scene)
-        if (!bodied(bench, game.scene)) throw new Error(game.left.length ? `${name} has nothing for a game yet, as ${listed(game.left)} ${game.left.length === 1 ? 'is' : 'are'} high-poly: light makes the version for it, and high true writes ${game.left.length === 1 ? 'it' : 'them'} as ${game.left.length === 1 ? 'it is' : 'they are'}.` : `${name} has no bodies yet: there is nothing to export.`)
+        const game = await gameOf(bench, doc, as, high)
         if (whom !== undefined) {
           if (as !== 'glb' || file !== undefined) throw new Error('for writes pictures and a .glb into the folder of the model: leave out as and file')
           return (await painting.given(bench, doc, objects && known(scene, objects), { whom, size, high })).join('\n')
@@ -721,6 +718,18 @@ function looksOf(scene, names) {
     for (const name of saidIn(object, 'material')) out[name] = scene.materials[name] ?? {}
   })
   return out
+}
+
+// gameOf is what of a model goes into a file: { scene, left, back } as forGame gives it. A picture has what shows.
+async function gameOf(bench, { scene, name }, as, high) {
+  const isPicture = as === 'png' || as === 'gif'
+  if (high && isPicture) throw new Error('high is about files with bodies in them: a picture shows what is not hidden')
+  const game = isPicture ? { scene, left: [], back: [] } : forGame(scene, { high, instead: as === 'stl' })
+  if (game.scene !== scene) await bench.made(game.scene)
+  if (bodied(bench, game.scene)) return game
+  if (!game.left.length) throw new Error(`${name} has no bodies yet: there is nothing to export.`)
+  const one = game.left.length === 1
+  throw new Error(`${name} has nothing for a game yet, as ${listed(game.left)} ${one ? 'is' : 'are'} high-poly: light makes the version for it, and high true writes ${one ? 'it as it is' : 'them as they are'}.`)
 }
 
 const bodied = (bench, scene) => !isNothing(bench.measured(scene).box)

@@ -128,7 +128,7 @@ export class Maker {
 }
 
 // short is a long text as a few letters that no other text has, as far as anybody will ever see.
-function short(text) {
+export function short(text) {
   let [a, b] = [0xdeadbeef, 0x41c6ce57]
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i)

@@ -481,10 +481,11 @@ function clipped(polygon, triangle) {
 
 // clipsOf finds what is likely wrong with the clips. A sculpt goes on moving with its light version while it is hidden.
 function clipsOf(scene, highs) {
+  const isUnseen = (name) => !highs.has(name) && find(scene, name)?.object.hidden
   const out = []
   for (const [clip, { length, play = 'loop', tracks }] of Object.entries(scene.clips)) {
     if (!Object.keys(tracks).length) out.push({ kind: 'still', names: [], say: `Nothing moves in the clip ${clip}.` })
-    const hidden = Object.keys(tracks).filter((name) => find(scene, name)?.object.hidden && !highs.has(name))
+    const hidden = Object.keys(tracks).filter(isUnseen)
     if (hidden.length) out.push({ kind: 'unseen', names: hidden, say: `The clip ${clip} moves ${listed(hidden)}, which ${hidden.length === 1 ? 'is' : 'are'} hidden.` })
     if (play !== 'loop') continue
     // What has shrunk to nothing when the clip ends comes anew without a jump.
