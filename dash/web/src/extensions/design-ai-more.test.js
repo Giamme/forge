@@ -33,6 +33,16 @@ const byHand = (title, change) => {
   return Promise.resolve(change()).finally(() => (at.call.by = by)).then(() => title)
 }
 
+describe('a component that is drawn anew', () => {
+  it('is one element with whatever stands in it, copies of others too, and not two', async () => {
+    const said = await use('component', { do: 'new', name: 'offer', html: '<section class="offer"><h2>This week</h2><p>All green teas</p><article class="tea" data-component="tea"><h3 class="tea-name">Sencha</h3><p class="tea-price">9 €</p><div class="tea-more" data-slot="more"></div></article></section>' })
+    expect(said).toContain('This week')
+    expect(text('components/offer.html')).toContain('data-component="tea"')
+    await expect(use('component', { do: 'new', name: 'pair', html: '<p>One</p><p>Two</p>' })).rejects.toThrow('one element')
+    expect(at.project.has('shop/components/pair.html')).toBe(false)
+  })
+})
+
 describe('many in one step', () => {
   it('puts a copy for each row, filled in by the names of its things', async () => {
     const said = await use('write', { frame: 'home', element: '.list', component: 'tea', rows: [{ Name: 'Sencha', Price: '12 €', More: '<b>New</b>' }, { Name: 'Assam', Price: '9 €', variant: 'quiet', leads_to: 'cart' }] })

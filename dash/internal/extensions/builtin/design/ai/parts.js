@@ -11,7 +11,7 @@ import { lockIn, locksOf, refOf } from '../doc/edit.js'
 import { calledGuise, guiseOf, named, propertyFor } from '../doc/guise.js'
 import { asksIcons } from '../doc/icons.js'
 import { makeComponent, makeOfAll } from '../doc/making.js'
-import { value } from '../doc/markup.js'
+import { elements as kidsOf, value } from '../doc/markup.js'
 import { propertiesOf, propertyBy, setProperties } from '../doc/properties.js'
 import { newComponent } from '../doc/ready.js'
 import { setSlot } from '../doc/slots.js'
@@ -138,7 +138,10 @@ export function parting(desk) {
         const { html: whole, lost } = await drawn(html)
         const { parts, says } = await brought(sheet, file, whole, css)
         if (parts.whole) throw new Error('Give the component alone, one element, and not a whole page.')
-        if (parts.html && place(draft, file, node.key, 'replace', parts.html).length !== 1) throw new Error('A component is one element: put yours into one that holds them.')
+        if (parts.html) {
+          place(draft, file, node.key, 'replace', parts.html)
+          if (kidsOf(draft.page(file).body).length !== 1) throw new Error('A component is one element: put yours into one that holds them.')
+        }
         if (parts.css) addCss(draft, file, parts.css)
         await sheet.commit(draft, title ?? `Make the component ${made}`, [], true)
         const one = sheet.frame(`component:${made}`)
