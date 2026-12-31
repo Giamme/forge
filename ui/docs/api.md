@@ -1669,7 +1669,8 @@ lines follow, a line was cut, or reaching them took more than 64 MB of reading.
   written by then) and `error` where no answer came. A line it wrote on its way to something else is one of its `steps`.
 - `starts`: the runs that began in this session, this one first, and the message of the agent each began in.
 - `open`: what Claude Code says of a session that is open in some terminal now (`idle`, `busy`, `waiting`), `false` when it is open
-  in none, `null` where the harness does not say. `busy`: whether the agent is at work on an answer.
+  in none, `null` where the harness does not say: openclaude does not while one is open that went on with an earlier session.
+  `busy`: whether the agent is at work on an answer.
 - `dir`: the folder in which the harness goes on with it, `there` whether that is still a folder. `home`: the harness's own folder
   when it was not the usual one.
 - `cut`: the file has more than 128 MB, and only its end was read.

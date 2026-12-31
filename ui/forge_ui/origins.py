@@ -355,17 +355,23 @@ def _claude_files(home, session):
     return []
 
 
-def _claude_open(home, session):
+def _claude_open(home, session, lost=False):
     """What Claude Code says of a session that is open in some terminal now, or False. It keeps one file for each, under the number
-    of its process. None where it keeps none."""
-    folder, seen = home / 'sessions', False
+    of its process. None where it keeps none. openclaude's (`lost`) goes on naming the empty session that it began with after it was
+    told to go on with an earlier one: while one like that is open, nobody can tell which it has."""
+    folder, seen, unsure = home / 'sessions', False, False
     for path in _entries(folder):
         if not path.endswith('.json'):
             continue        # a .key beside it is a secret of its own
         seen = True
         value = _object(path)
-        if value.get('sessionId') == session and forge_proc.pid_alive(value.get('pid')):
-            return value.get('status') if isinstance(value.get('status'), str) else 'idle'
+        named = value.get('sessionId')
+        if (named == session or lost) and forge_proc.pid_alive(value.get('pid')):
+            if named == session:
+                return value.get('status') if isinstance(value.get('status'), str) else 'idle'
+            unsure = unsure or not _claude_files(home, named)
+    if unsure:
+        return None
     return False if seen or folder.is_dir() else None
 
 
@@ -833,7 +839,7 @@ def _read_claude(origin):
     # It is gone on with in the folder that it is kept under. A folder with a long name has its end cut off there.
     folder = next((d for d in talk.dirs if _project(d) == kept_as or (len(kept_as) > 100 and kept_as.startswith(_project(d)[:100]))),
                   talk.dirs[0] if talk.dirs else None)
-    status = _claude_open(home, session)
+    status = _claude_open(home, session, lost=origin['harness'] == 'openclaude')
     return dict(records=talk.live(), title=talk.named(), dir=folder, cut=talk.cut, open=status, path=paths[0],
                 busy=talk.unanswered() if status is None else status in ('busy', 'shell'))
 

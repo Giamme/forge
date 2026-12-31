@@ -159,6 +159,20 @@ class ClaudeTests(Home):
             talk = self.talk('claude', OTHER)
             self.assertEqual((talk['open'], talk['busy']), seen)
 
+    def test_nobody_can_tell_while_an_openclaude_names_a_session_that_is_not_there(self):
+        kept = self.home / '.openclaude'
+        self.claude = kept / 'projects/-work-shop'
+        self.said(('user', 'hello'), ('assistant', [{'type': 'text', 'text': 'Hello.'}]))
+        F.write(kept / 'projects/-work-other' / f'{CLAUDE}.jsonl', '')
+        fresh = 'cccccccc-1111-4222-8333-bbbbbbbbbbbb'
+        for pid, named, seen in ((os.getpid(), OTHER, 'idle'), (os.getpid(), fresh, None), (os.getpid(), CLAUDE, False), (2 ** 30, fresh, False)):
+            F.write(kept / 'sessions/1.json', {'pid': pid, 'sessionId': named, 'status': 'idle'})
+            with self.subTest(named=named, pid=pid):
+                self.assertEqual(self.talk('openclaude', OTHER)['open'], seen)
+        os.rename(kept, self.home / '.claude')          # Claude Code names the one that it went on with
+        F.write(self.home / '.claude/sessions/1.json', {'pid': os.getpid(), 'sessionId': fresh, 'status': 'idle'})
+        self.assertIs(self.talk('claude', OTHER)['open'], False)
+
     def test_it_is_gone_on_with_in_the_folder_it_is_kept_under(self):
         there = self.base / 'shop'
         there.mkdir()
