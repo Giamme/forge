@@ -594,6 +594,16 @@ describe('the way in', () => {
     expect(studio.ways.hand.axes).toEqual([])
   })
 
+  it('shows the edges of the light mesh with both and with it alone, and not over the sculpt alone', async () => {
+    const { studio, hand, rest } = await open()
+    const seen = async (which) => (await command(`see-${which}`).run(studio), await rest(), hand.group.visible)
+    expect(await seen('high')).toBe(false)
+    expect(await seen('both')).toBe(true)
+    expect(hand.seen).toBeGreaterThan(0) // as deep in the sculpt as they are still seen
+    expect(await seen('light')).toBe(true)
+    expect(hand.seen).toBe(0)
+  })
+
   it('works on the light mesh also while only the sculpt shows, and Escape leaves at last', async () => {
     const { studio, ways, hand, own, drag } = await open()
     await command('see-high').run(studio)

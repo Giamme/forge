@@ -11,7 +11,7 @@ import { netOf, ringOf } from '../geo/net.js'
 import { pointsOf } from '../geo/select.js'
 import { add, aimed, cross, dot, moved, mul, normalMatrix, rounded, sub, unit } from '../geo/vec.js'
 import { Group } from '../vendor/three.js'
-import { Beneath, sculptOf } from './beneath.js'
+import { Beneath, sculptOf, shows } from './beneath.js'
 import { choiceFor, goesOn, hanging, idsOf, looped, middleOf, others, pointsIn, shrunk, spread, turnedInto } from './choosing.js'
 import { Flowing, canFlow, flowOf } from './flowing.js'
 import { onPlane } from './gesture.js'
@@ -148,7 +148,7 @@ export class Meshing {
     const { picked, sculpt, stays } = this
     if (!this.beneath.ground) return this.beneath.wrong ? `${sculpt} has no surface to work on: ${this.beneath.wrong}` : `${sculpt} is just being got ready to work on: one moment.`
     if (this.pen) return this.pen.hint
-    if (!this.copy) return 'Only the sculpt shows now. Choose Light or Both to work on the points of the light mesh.'
+    if (!this.isSeen) return 'Only the sculpt shows now. Choose Light or Both to work on the points of the light mesh.'
     if (!picked.size) return `Press a point, an edge or a face to pick it, then drag it${stays ? ': it stays on the sculpt' : ''}. With Alt a whole loop is picked.`
     return `Drag what is picked${stays ? ' over the sculpt' : ''}. Shift G slides it along its edges, Shift E evens it out, X deletes it.`
   }
@@ -161,6 +161,11 @@ export class Meshing {
   // open says that something is begun or picked that Escape lets go of first.
   get open() {
     return this.tool || this.pen?.open
+  }
+
+  // isSeen says whether the light mesh shows, and not its sculpt alone.
+  get isSeen() {
+    return shows(this.studio.doc.scene, this.held.name)
   }
 
   // near is how deep in the sculpt its mesh is still seen, where both show in one place.
@@ -230,9 +235,14 @@ export class Meshing {
     if (this.seen !== this.near) Object.assign(this, { seen: this.near, stale: true })
     if (this.stale) this.paint()
     const { copy } = this
-    this.group.visible = Boolean(this.of) && !this.studio.doc.over && (!this.sculpt || Boolean(copy) || !this.of.faces.length)
+    this.group.visible = Boolean(this.of) && !this.studio.doc.over && (!this.sculpt || this.isSeen)
     if (copy) this.group.matrix.fromArray(copy.matrix)
     this.group.updateMatrixWorld(true)
+  }
+
+  // drawn is told that the view shows the scene now: how the two bodies lie over one another is known only then.
+  drawn() {
+    if (this.sculpt && this.seen !== this.near) this.stage.wake()
   }
 
   // paint draws the mesh over the body, what is picked of it, and what the pointer is on.
