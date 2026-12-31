@@ -4,7 +4,9 @@
 //
 //   const cloth = drapedOver(near, { at, looks, right, up, half })
 //     near(place, most)   the place of the surface that is nearest to another, as Touch gives it, or null
-//     at, looks           its middle, and where the surface looks there; right and up are ways along the surface
+//     at, looks           its middle, and where the surface looks there as a whole; right and up are ways along that
+//   calmed(near, at, looks, r)                  that look, of what the surface does within r about the place: not one wall of what
+//                                               stands on it, nor one pore
 //     half                how far it goes to the right and up, in metres
 //   gives { at, looks }: three numbers for each of ACROSS times ACROSS places, row by row from its lower left
 //   RIM, TOP                                    the numbers of the places of its rim, once round, and of the middle of its upper side
@@ -15,10 +17,10 @@ import { cross, dot, length, sub, tangent, unit } from '../geo/vec.js'
 
 const STEPS = 8 // from its middle to its rim
 export const ACROSS = STEPS * 2 + 1
-const TURNS = 3 // edges that one step may go over
-const OFF = 0.5 // of a step: how far a place may be off the surface before an edge lies between
 const CALM = 0.5 // how much it goes on as it went before, whatever the surface does at one place
-const EVEN = 2 // times that it is evened out: what is small on the body does not make it flutter
+const ABOUT = 12 // places about its middle that say where the surface looks as a whole there,
+const TIMES = 3 // asked so many times, each time on the plane that they gave before
+const EVEN = 5 // times that it is evened out: what is small on the body does not make it flutter
 
 export function drapedOver(near, { at, looks, right, up, half }) {
   const count = ACROSS * ACROSS
@@ -57,28 +59,30 @@ export function drapedOver(near, { at, looks, right, up, half }) {
   return out
 }
 
-// gone goes along a surface from a place by a way that lies in it, over the edges that are there: { at, looks, right }.
-function gone(near, at, looks, right, way) {
-  for (let n = 0; n < TURNS; n++) {
-    const to = at.map((one, k) => one + way[k])
-    const long = length(way)
-    const hit = near(to, long * 2)
-    if (!hit) return { at: to, looks, right }
-    const off = sub(to, hit.at)
-    if (length(off) < long * OFF || n === TURNS - 1) {
-      // One pore looks this way and the next that: they turn it only as far as all of them do.
-      const own = unit(looks.map((one, k) => one * CALM + hit.looks[k] * (1 - CALM)))
-      return { at: hit.at, looks: own, right: turnedWith(right, looks, own) }
+export function calmed(near, at, looks, r) {
+  let look = looks
+  for (let n = 0; n < TIMES; n++) {
+    const east = tangent([0, 1, 0], look)
+    const north = cross(east, look)
+    const sum = [0, 0, 0]
+    for (let i = 0; i < ABOUT; i++) {
+      const [a, far] = [(i / ABOUT) * 2 * Math.PI, r * (i % 2 ? 0.25 : 0.5)]
+      const hit = near(at.map((one, k) => one + (east[k] * Math.cos(a) + north[k] * Math.sin(a)) * far), r)
+      if (hit) for (let k = 0; k < 3; k++) sum[k] += hit.looks[k]
     }
-    // It went past an edge: that is where the surface goes on another way, down from an edge that stands out, up from one within.
-    const side = unit(dot(off, hit.looks) < -0.1 * length(off) ? off.map((one) => -one) : off)
-    const left = Math.max(0, long - length(sub(hit.at, at)))
-    way = turnedWith(way, looks, side).map((one) => (one * left) / long)
-    right = turnedWith(right, looks, side)
-    at = hit.at
-    looks = side
+    look = unit(sum, look)
   }
-  return { at, looks, right }
+  return look
+}
+
+// gone goes a step along a surface from a place, by a way that lies in it: { at, looks, right }.
+function gone(near, at, looks, right, way) {
+  const to = at.map((one, k) => one + way[k])
+  const hit = near(to, length(way) * 2)
+  if (!hit) return { at: to, looks, right }
+  // One pore looks this way and the next that, and a wall quite another: they turn it only as far as all of them do.
+  const own = unit(looks.map((one, k) => one * CALM + hit.looks[k] * (1 - CALM)))
+  return { at: hit.at, looks: own, right: turnedWith(right, looks, own) }
 }
 
 // turnedWith turns a way as the surface turns from where it looked to where it looks.

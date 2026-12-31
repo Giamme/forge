@@ -9,7 +9,7 @@ import { reliefOf } from '../geo/picture.js'
 import { formOf } from '../geo/riding.js'
 import { leanOf, thrown } from '../geo/stamp.js'
 import { RAD, add, aimed, clamp, cross, distance, dot, moved, mul, sub, tangent } from '../geo/vec.js'
-import { FACE, RIM, TOP, drapedOver, dyed } from './draped.js'
+import { FACE, RIM, TOP, calmed, drapedOver, dyed } from './draped.js'
 import { onPlane } from './gesture.js'
 import { idle } from './soon.js'
 
@@ -244,8 +244,9 @@ export class Sculpting {
   }
 
   // leaning has prints along a drag that do not go with it stand upright as it is seen.
-  leaning(said, { looks, copy }) {
+  leaning(said, hit) {
     if (said.brush !== 'stamp' || !this.own.along || this.own.follow) return said
+    const { looks, copy } = this.calm(hit, said.radius)
     const turn = Math.round((this.own.turned + leanOf(looks, aimed(copy.back, [0, 1, 0]))) * 10) / 10
     return turn ? { ...said, turn } : said
   }
@@ -311,7 +312,9 @@ export class Sculpting {
   }
 
   ended() {
-    const { told } = this
+    const { told, late } = this
+    // What was printed is to be seen without the next one over it, until the pointer moves.
+    if (late.said?.brush === 'stamp') this.at = null
     Object.assign(this, { late: null, ending: null, told: null })
     this.studio.doc.hand = Boolean(this.stroke)
     this.prepare()
@@ -413,17 +416,26 @@ export class Sculpting {
     return svg`<path class="ring halo" d=${line}/><path class="ring ${tone}" d=${line}/>${top ? svg`<circle class="ring-dot ${tone}" cx=${top[0]} cy=${top[1]} r="3"/>` : nothing}`
   }
 
+  // calm is a place of the body with where all of it looks that lies under a print there.
+  calm(hit, radius) {
+    return { ...hit, looks: calmed(this.near, hit.at, hit.looks, radius) }
+  }
+
+  near = (place, most) => this.held.touch.near(place, most)
+
   // cloth is the picture of a print as it lies on the body (draped.js). The last one is kept: the pointer does not move for each picture.
   cloth(hit, radius, turn) {
     const { picture, held } = this
     const key = [hit.at, hit.looks, radius, turn, picture?.width, picture?.height, held.key].join()
-    if (this.lies?.key !== key) this.lies = { key, cloth: this.laid({ ...hit, ...laidAt(hit, turn) }, radius) }
+    if (this.lies?.key !== key) {
+      const flat = this.calm(hit, radius)
+      this.lies = { key, cloth: this.laid({ ...flat, ...laidAt(flat, turn) }, radius) }
+    }
     return this.lies.cloth
   }
 
   laid({ at, looks, right, up }, radius) {
-    const { touch } = this.held
-    return drapedOver((place, most) => touch.near(place, most), { at, looks, right, up, half: halfOf(this.picture).map((n) => n * radius) })
+    return drapedOver(this.near, { at, looks, right, up, half: halfOf(this.picture).map((n) => n * radius) })
   }
 
   // seen is where the places of a cloth are in the view; null for those behind the eye, and for those that look away from it where only
@@ -443,7 +455,8 @@ export class Sculpting {
     const face = faceOf(picture, own.ground)
     const { copy, waiting = [] } = this.stroke ?? this.late ?? {}
     const all = waiting.map((print) => ({ copy, cloth: this.waits(print) }))
-    if (at) all.push({ copy: at.copy, cloth: this.cloth(at, this.stroke?.radius ?? this.radius(at), this.stroke?.turn ?? own.turned) })
+    // Along a drag the next one does not come where the pointer is, but where there is room for it.
+    if (at && !(this.stroke && own.along)) all.push({ copy: at.copy, cloth: this.cloth(at, this.stroke?.radius ?? this.radius(at), this.stroke?.turn ?? own.turned) })
     const { width, height } = this.stage
     const seen = all.length ? dyed(all.map((one) => ({ spots: this.seen(one.copy, one.cloth), face })), { width, height }) : null
     if (!seen) return nothing
@@ -461,11 +474,11 @@ export class Sculpting {
   waits(print) {
     this.wait ??= new WeakMap()
     if (!this.wait.has(print)) {
-      const { place, r, up, across, turn, own, aside } = print
-      const { touch } = this.held
-      let hit = touch.near(place, r * 9) ?? { at: place, looks: up }
-      if (aside) hit = touch.near(thrown(hit.at, hit.looks, across, aside), r * 9) ?? hit
-      this.wait.set(print, this.laid({ ...hit, ...turned(hit.looks, up, turn) }, own))
+      const { place, up, across, turn, own, aside } = print
+      let hit = this.near(place, Infinity)
+      if (aside) hit = this.near(thrown(hit.at, hit.looks, across, aside), Infinity)
+      const { at, looks } = this.calm(hit, own)
+      this.wait.set(print, this.laid({ at, looks, ...turned(looks, up, turn) }, own))
     }
     return this.wait.get(print)
   }
@@ -524,7 +537,7 @@ export function faceOf(picture, ground = null) {
 // to the pointer, and makes it as large as that is far. It is pressed in once the hand goes up.
 class Printing {
   constructor(sculpting, hit, radius, said) {
-    Object.assign(this, { sculpting, hit, radius, said, turn: sculpting.own.turned, ring: hit })
+    Object.assign(this, { sculpting, hit: sculpting.calm(hit, radius), radius, said, turn: sculpting.own.turned, ring: hit })
     this.from = sculpting.stage.spot(hit.place)
   }
 
