@@ -68,12 +68,13 @@ describe('numbers for edges and places', () => {
   })
 })
 
-// These come of the code as it was when a body had 250000 faces at the most.
+// These come of the code as it was when a body had 250000 faces at the most, but for the sculpt: a stroke with detail makes another mesh
+// since the fitting looks at each edge once, and the smoothing brush goes from where the surface was before its stroke.
 it.each([
   ['an even mesh of a noisy ball', () => then(make('sphere'), noise, ['remesh', { faces: 30_000 }]), 29_806, '9ff87c689b44'],
   ['one of a coarse body with hard edges', () => then(make('cylinder', { sides: 12 }), ['remesh', { faces: 40_000 }]), 40_664, '400cecb45067'],
   ['one that nobody said a number for', () => then(make('torus'), ['remesh', {}]), 5160, '3f574042db7c'],
-  ['a sculpt of four strokes', () => then(make('sphere'), ['remesh', { faces: 20_000 }], ['sculpt', { strokes: [{ brush: 'draw', at: [0, 0.5, 0], radius: 0.2 }, { brush: 'crease', path: [[0.2, 0.2, 0.4], [-0.2, 0.2, 0.4]], radius: 0.1, detail: 0.01 }, { brush: 'smooth', at: [0, 0.5, 0], radius: 0.2 }, { brush: 'grab', at: [0.45, 0, 0], radius: 0.2, by: [0.1, 0.05, 0] }] }]), 23_512, '2c0bdef9012d'],
+  ['a sculpt of four strokes', () => then(make('sphere'), ['remesh', { faces: 20_000 }], ['sculpt', { strokes: [{ brush: 'draw', at: [0, 0.5, 0], radius: 0.2 }, { brush: 'crease', path: [[0.2, 0.2, 0.4], [-0.2, 0.2, 0.4]], radius: 0.1, detail: 0.01 }, { brush: 'smooth', at: [0, 0.5, 0], radius: 0.2 }, { brush: 'grab', at: [0.45, 0, 0], radius: 0.2, by: [0.1, 0.05, 0] }] }]), 23_512, '97eeebd75d48'],
   ['fewer faces', () => then(make('sphere'), noise, ['remesh', { faces: 20_000 }], ['fewer', { to: 2000 }]), 2000, '983145fbcc8c'],
 ])('%s comes out as it did before', (_, work, count, known) => {
   const of = work()
