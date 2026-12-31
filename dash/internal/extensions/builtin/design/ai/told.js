@@ -121,6 +121,10 @@ export async function brought(sheet, file, html, sheetText) {
 }
 
 // drawn is HTML with the icons that it only names.
-export const drawn = async (html = '') => (asksIcons(html) ? drawIcons(html, await icons()) : { html, lost: [] })
+export async function drawn(html = '') {
+  // The slot of a web component shows nothing on a page.
+  if (/<slot[\s/>]/i.test(html)) throw new Error('A page shows nothing for <slot>. Write what stands there by itself, such as <button class="button">Save</button>: each copy says its own words. What copies fill with other HTML is a part with data-slot="content".')
+  return asksIcons(html) ? drawIcons(html, await icons()) : { html, lost: [] }
+}
 // sourceOf is an element's HTML for an AI, without the lines of icons that have a name.
 export const sourceOf = async (html) => (asksIcons(html) ? shortIcons(html, await icons()) : html)

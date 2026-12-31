@@ -1,6 +1,6 @@
 // desk.js: the boards an AI works on. The background page has no canvas: a frame that a tool measures, checks or
 // photographs is drawn out of sight, just as the canvas draws it for a person.
-import { at, Board, boardsOf, isShared, placeOf, unique } from '../doc/board.js'
+import { at, Board, boardsOf, isShared, placeOf, SYSTEM, unique } from '../doc/board.js'
 import { contentHeight } from '../doc/box.js'
 import { componentOf, componentsOf, fileOf, lostIn, refreshAll, titleOf } from '../doc/components.js'
 import { addressOf, inOrder, isLocked, lockIn, locksOf, refOf, setHeight, spotFor, within } from '../doc/edit.js'
@@ -41,8 +41,8 @@ export class Desk {
   async on(call, name, work) {
     const project = await call.project.get()
     if (!project) throw new Error('The app knows no project here.')
-    // A board goes by its folder, too: design/boards/shop.
-    let board = name?.replace(/^(\.\/)?design\/boards\/([^/]+)\/?$/, '$2')
+    // A board goes by its folder, too, design/boards/shop, and as the design system does: design/shop.
+    let board = name === SYSTEM ? name : name?.replace(/^(\.\/)?design\/(boards\/)?([^/]+)\/?$/, '$3')
     if (!board) {
       const all = await boardsOf(call)
       const open = (await this.picked(call))?.board

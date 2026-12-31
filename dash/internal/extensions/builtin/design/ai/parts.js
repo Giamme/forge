@@ -182,18 +182,22 @@ export function parting(desk) {
       const draft = sheet.board.draft()
       const fields = Object.fromEntries(Object.entries({ about, use, avoid, status, instead, source }).filter(([, to]) => to !== undefined).map(([field, to]) => [field, to === '' ? null : to]))
       if (Object.keys(fields).length) setContract(draft, name, fields)
+      let none = ''
       if (properties) {
         const list = propertiesOf(draft, name)
-        const asked = properties.map(({ name: word, called: label, about: words }) => {
+        const [known, lost] = [[], []]
+        for (const { name: word, called: label, about: words } of properties) {
           const found = propertyBy(list, word)
-          if (!found) throw new Error(`${name} has nothing called ${word}. It has ${list.map((one) => one.label).join(', ') || 'nothing that a copy can set'}.`)
-          return [found, { ...found, isSaid: true, ...(label && { label }), ...(words !== undefined && { about: words }) }]
-        })
+          if (found) known.push([found, { ...found, isSaid: true, ...(label && { label }), ...(words !== undefined && { about: words }) }])
+          else lost.push(word)
+        }
+        if (lost.length) none = `${name} has nothing called ${lost.join(', ')}, so nothing is said of ${lost.length > 1 ? 'those' : 'that'}. It has ${list.map((one) => one.label).join(', ') || 'nothing that a copy can set'}: the words in it, its variants, its parts with data-slot, and what can be shown or not.`
+        if (lost.length && !known.length && !Object.keys(fields).length) throw new Error(none)
         // They stand in the order that they were given in, and the rest behind them.
-        setProperties(draft, name, [...asked.map(([, next]) => next), ...list.filter((one) => !asked.some(([was]) => was === one))])
+        if (known.length) setProperties(draft, name, [...known.map(([, next]) => next), ...list.filter((one) => !known.some(([was]) => was === one))])
       }
-      if (!(await sheet.commit(draft, `Say what ${name} is for`, [], true))) return 'Nothing changed: it says this already.'
-      return told(sheet, name)
+      if (!(await sheet.commit(draft, `Say what ${name} is for`, [], true))) return said(none, 'Nothing changed: it says this already.')
+      return said(none, await told(sheet, name))
     }),
 
     rename: ofOne(async (sheet, name, { title }) => {

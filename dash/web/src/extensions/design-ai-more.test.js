@@ -44,6 +44,19 @@ describe('a component that is drawn anew', () => {
   })
 })
 
+describe('what a component is for', () => {
+  it('is said though something that it does not have is named as well', async () => {
+    const said = await use('component', { do: 'describe', name: 'tea', about: 'One tea on the shelf', properties: [{ name: 'Price', about: 'With its currency' }, { name: 'isSoldOut', about: 'No button' }] })
+    expect(said).toMatch(/tea has nothing called isSoldOut, so nothing is said of that\. It has .*Price/)
+    expect(text('components.json')).toMatch(/One tea on the shelf[\s\S]*With its currency/)
+    await expect(use('component', { do: 'describe', name: 'tea', properties: [{ name: 'isSoldOut', about: 'No button' }] })).rejects.toThrow('tea has nothing called isSoldOut')
+  })
+  it('is not to be seen where a web component would have a slot', async () => {
+    await expect(use('component', { do: 'new', name: 'key', html: '<button class="key"><slot></slot></button>' })).rejects.toThrow('A page shows nothing for <slot>')
+    expect(at.project.has('shop/components/key.html')).toBe(false)
+  })
+})
+
 describe('which component is meant', () => {
   it('is said by its name or by the frame of its page, and has to be said', async () => {
     await use('component', { do: 'slot', frame: 'component:tea', element: '.tea-name', slot: 'title' })
@@ -55,7 +68,7 @@ describe('which component is meant', () => {
 
 describe('which board is meant', () => {
   it('is said by its name or by its folder', async () => {
-    expect(await use('read', { board: 'design/boards/shop', of: 'tokens' })).toContain('--accent')
+    for (const board of ['design/boards/shop', 'design/shop']) expect(await use('read', { board, of: 'tokens' })).toContain('--accent')
     await expect(use('read', { board: 'design/boards/nowhere', of: 'tokens' })).rejects.toThrow('nowhere')
   })
 })
