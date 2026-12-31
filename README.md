@@ -233,7 +233,7 @@ command, host and folder it may use.
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="dash/docs/media/ext-speak.webp" alt="Speak: a script for two voices, each line with its sound, while it plays."><br><b>Speak.</b> Ten voices on your computer. Write a script, hear it, save it with captions, or have runs tell you how they ended.</td>
-<td width="50%" valign="top"><img src="dash/docs/media/ext-model.webp" alt="Model: a small robot put together from shapes, its parts on the left and its light on the right."><br><b>Model.</b> A 3D modeller for you and your AI: shapes, materials, light and motion, out as a <code>.glb</code>.</td>
+<td width="50%" valign="top"><img src="dash/docs/media/ext-model.webp" alt="Model: a small robot put together from shapes, its parts on the left and its light on the right."><br><b>Model.</b> A 3D modeller for you and your AI: build, sculpt, paint, rig and animate, out as a <code>.glb</code>.</td>
 </tr>
 </table>
 
