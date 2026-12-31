@@ -12,7 +12,7 @@ import { find } from '../doc/scene.js'
 import { LAYER, readLayer } from '../paint/fields.js'
 import { LAYERS } from '../paint/patterns.js'
 import { STROKES } from '../paint/strokes.js'
-import { at, change as reworked, drop, duplicate, group, hide, move, named, put, rename, rowsOf, titleOf, ungroup } from '../paint/stack.js'
+import { at, change as reworked, drop, duplicate, group, hide, move, named, put, rename, rowsOf, saidOf, titleOf, ungroup } from '../paint/stack.js'
 import { looksAs } from './painting.js'
 
 const samePlace = (one, other) => one.look === other.look && `${one.path}` === `${other.path}`
@@ -33,7 +33,7 @@ export class Texturing {
 
   // object is the body with what shows of it, also while a hand is on a control.
   get object() {
-    return find(this.studio.scene, this.held.name)?.object ?? null
+    return (this.held && find(this.studio.scene, this.held.name)?.object) ?? null
   }
 
   // ---- what there is
@@ -45,6 +45,7 @@ export class Texturing {
   }
 
   get stacks() {
+    if (!this.object) return []
     const { materials } = this.studio.scene
     return [{ look: null, list: this.object.paint?.layers ?? [] }, ...this.looks.map((look) => ({ look, list: materials[look].layers ?? [] }))]
   }
@@ -98,10 +99,21 @@ export class Texturing {
     if (!this.layer) this.masks = false
   }
 
+  // told is what of a texture somebody has before them, for the AI's tools and the chat: { object, look, layer, name, mask },
+  // look being the material whose layer it is, or null for the paint on the object, and layer its number as the tools say it.
+  get told() {
+    const { studio, one, layer } = this
+    if (studio.ways?.way !== 'paint' || !this.held?.object) return null
+    const { name: object } = this.held
+    if (!one) return { object }
+    return { object, look: one.look, ...(layer ? { layer: saidOf(one.path), name: titleOf(layer), mask: this.masks } : {}) }
+  }
+
   pick(places, { masks = false } = {}) {
     this.places = places.map((one) => ({ look: one.look, path: one.path, layer: this.layerAt(one) }))
     this.masks = masks && Boolean(this.layer)
     this.studio.ways.hand?.picks?.()
+    this.studio.tellPicked()
     this.studio.draw()
   }
 

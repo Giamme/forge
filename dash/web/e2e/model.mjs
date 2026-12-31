@@ -495,7 +495,7 @@ async function onOneBody({ page, step, fail, picture, read, frame, studio, view,
   await until(() => studio(() => !window.model.studio.ways.hand.coats.length), 20) // the texture has it
   await drawn(frame)
   await picture('model-paint')
-  if (painted?.paint.layers[0].kind !== 'stroke') fail(`a stroke of paint: ${JSON.stringify(body().paint)}`)
+  if (painted?.paint.layers[0].strokes?.length !== 1) fail(`a stroke of paint: ${JSON.stringify(body().paint)}`)
   await keys('Escape')
   const out = await studio(() => window.model.studio.ways.way)
   await keys('Control+KeyZ', 'Control+KeyZ', 'Control+KeyZ', 'Control+KeyZ')

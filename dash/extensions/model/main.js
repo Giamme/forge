@@ -61,6 +61,7 @@ const sides = [...document.querySelectorAll('fd-pane-key')]
 const CHAT = 'modeller'
 const send = (text) => forge.chat.send({ chat: CHAT, text })
 const ask = (text) => studio.attempt(() => forge.chat.open({ chat: CHAT, ...(typeof text === 'string' ? { text } : {}) }))
+studio.ask = ask
 // rename puts the keys on the name of what is picked, or of the model. A pane that is away comes for it.
 const rename = () => {
   const tree = studio.pane === 'objects' && studio.picked.length === 1
@@ -274,8 +275,20 @@ function about() {
   const { told } = stage
   return [
     doc.fixed ? doc.about : { id: 'model', title: wordsOf(doc.name), icon: 'box', text: `The model ${doc.folder} is open in Model. They look at it from turn ${told.turn}, lift ${told.lift}${studio.clip ? `; the movement ${studio.clip} is open at ${studio.time.toFixed(2)} s` : ''}.` },
+    ...layerPicked(),
     ...objects.slice(0, 5).map((one) => ({ id: `object ${one.name}`.slice(0, 120), title: one.name, icon: 'square-mouse-pointer', text: `Picked in it: ${one.name}\n${copied(studio, [one.name]).slice(0, 900)}` })),
   ]
+}
+
+// layerPicked is the layer of a texture, or its mask, that somebody has picked while they paint.
+function layerPicked() {
+  const { texturing, map } = studio
+  const { told, layer } = texturing
+  if (!told) return []
+  const shown = map ? `\nOf the texture only its map ${map} is shown now.` : ''
+  if (!layer) return [{ id: 'texture', title: `Texture of ${told.object}`, icon: 'paintbrush', text: `They work on the texture of ${told.object}${told.look ? `, on its material ${told.look}` : ''}.${shown}` }]
+  const { strokes: _, layers: __, ...says } = layer
+  return [{ id: 'layer', title: `${told.name}${told.mask ? ': its mask' : ''}`, icon: told.mask ? 'square-dashed' : 'layers', text: `They work on the texture of ${told.object}. Picked is ${told.mask ? 'the mask of ' : ''}layer ${told.layer}, ${told.name}, ${told.look ? `of its material ${told.look}` : 'of the paint on it'}: ${JSON.stringify(says).slice(0, 700)}${shown}` }]
 }
 
 const tellChat = () => once('chat', { chat: CHAT, items: about() }, async (of) => answers((await forge.chat.context(of)).running))

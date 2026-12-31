@@ -7,6 +7,7 @@ import { clamp, distance, moved } from '../geo/vec.js'
 import { PAINTS } from '../paint/fields.js'
 import { thinned } from '../paint/strokes.js'
 import { Color, DataTexture, FloatType, Mesh, MeshPhysicalMaterial, NearestFilter, RGBAFormat, Vector3 } from '../vendor/three.js'
+import { Pads } from './pads.js'
 import { digitsFor, shortly, tidied } from './sculpting.js'
 
 export const USUAL = { tool: 'brush', color: '#c7382c', roughness: null, metalness: null, height: null, opacity: 1, strength: 1, soft: 0.4, size: 36, mirror: [], scope: 'side', file: null, text: '', sides: 'both' }
@@ -38,6 +39,7 @@ export class Painting {
     this.queue = []
     this.at = null
     this.coats = [] // what shows over the mesh until the texture has it
+    this.pads = new Pads(this) // the texture that is painted on, kept ready
     this.last = null // where the stroke before ended, for a straight line from there: { at, looks, copy }
     if (!this.studio.images) this.studio.findImages().then(() => this.studio.draw('panes'), () => {})
   }
@@ -83,6 +85,16 @@ export class Painting {
   point(at, flat = null) {
     if (this.stroke) return
     this.at = at && this.held?.touch ? this.meet(at.x, at.y, flat) : null
+    if (this.at && DRAWS.includes(this.own.tool)) this.ready()
+  }
+
+  // ready has the pad made for the stroke that may come next.
+  ready() {
+    try {
+      this.pads.want(this.works.goal(lookOf(this.own), this.erases), lookOf(this.own), {})
+    } catch {
+      // There is nothing there to rub out: a press says so.
+    }
   }
 
   // ---- the pointer
@@ -107,8 +119,11 @@ export class Painting {
       return this.ways.says(error.message), true
     }
     const digits = digitsFor(radius)
-    this.stroke = { hit, flat, radius, digits, goal, erase: this.erases, points: [], coat: goal.mask || this.erases ? null : new Coat(this, radius) }
-    held.paints(true)
+    const pad = this.pads.want(goal, lookOf(own), {})
+    const { points: _, ...says } = strokeOf(own, [], radius, this.erases)
+    this.stroke = { hit, flat, radius, digits, goal, says, erase: this.erases, points: [], sent: 0, pad, coat: pad || goal.mask || this.erases ? null : new Coat(this, radius) }
+    if (pad) pad.begin(says)
+    else held.paints(true)
     if (this.stroke.coat) this.coats.push(this.stroke.coat)
     studio.doc.hand = true
     // With Shift it goes on in a straight line from where the last one ended.
@@ -143,7 +158,42 @@ export class Painting {
         if (far >= stroke.radius * APART) this.lay(hit)
         else stroke.rest = hit
       }
+      this.send(stroke)
     }
+  }
+
+  // send gives the pad the places that it has not had: those of one picture at a time, however fast the hand goes.
+  send(stroke) {
+    const { pad, points, sent, sending } = stroke
+    if (!pad || sending || sent >= points.length) return
+    stroke.sent = points.length
+    stroke.sending = true
+    pad.lay(points.slice(sent)).then(
+      (parts) => {
+        stroke.sending = false
+        if (stroke.coat) this.drop(stroke.coat)
+        stroke.coat = null
+        this.shows(parts)
+        if (this.stroke === stroke) this.send(stroke)
+      },
+      () => (stroke.sending = false),
+    )
+  }
+
+  // shows has the view and the flat texture show the parts of the sheets that are others now.
+  shows(parts) {
+    if (!this.held || !parts) return
+    this.studio.flat?.changed(parts)
+    this.stage.wake()
+  }
+
+  // padded is told that the pad is there which was asked for: a stroke that is under way goes on it.
+  padded(pad) {
+    const { stroke } = this
+    if (!stroke || stroke.pad) return
+    stroke.pad = pad
+    pad.begin(stroke.says)
+    this.send(stroke)
   }
 
   release(lost) {
@@ -154,6 +204,7 @@ export class Painting {
     this.queue = []
     studio.doc.hand = false
     if (lost) {
+      stroke.pad?.cancel().then((parts) => this.shows(parts), () => {})
       if (stroke.coat) this.drop(stroke.coat)
       return
     }
@@ -161,7 +212,13 @@ export class Painting {
     if (rest && distance(rest.at, points.at(-1)) > radius * 0.1) points.push(shortly(rest.at, digits))
     this.last = this.at ?? stroke.hit
     const said = strokeOf(own, thinned(points, radius * THIN), radius, erase)
-    studio.attempt(() => this.does(() => this.works.stroke(goal, lookOf(own), said, `${erase ? 'Rub out' : 'Paint'} on ${goal.mask ? `the mask of ${this.works.called}` : held.name}`), stroke.coat))
+    stroke.pad?.end(said.points).then((parts) => this.shows(parts), () => {})
+    const title = `${erase ? 'Rub out' : 'Paint'} on ${goal.mask ? `the mask of ${this.works.called}` : held.name}`
+    const write = () => {
+      this.works.stroke(goal, lookOf(own), said, title)
+      if (stroke.pad) this.pads.follows()
+    }
+    studio.attempt(() => this.does(write, stroke.coat))
   }
 
   cancel() {
@@ -169,6 +226,7 @@ export class Painting {
   }
 
   leave() {
+    this.pads.close()
     for (const coat of this.coats.slice()) this.drop(coat)
   }
 
@@ -191,6 +249,7 @@ export class Painting {
 
   // settle is asked before the scene is shown anew: it takes the coats away that the texture has.
   settle() {
+    this.pads.look()
     if (this.stroke || !this.coats.length || !this.held.painted()) return
     for (const coat of this.coats.slice()) this.drop(coat)
   }

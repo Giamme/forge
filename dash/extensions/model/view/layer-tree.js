@@ -9,6 +9,7 @@ import { parametersOf, letGo, withParameter } from '../paint/smart.js'
 import { rowsOf, titleOf } from '../paint/stack.js'
 import { choice, control, labelOf, number, row } from './fields.js'
 import { fieldsOfLayer, layerSays } from './layers.js'
+import { signFor } from './menu.js'
 import { listOf } from './texturing.js'
 
 const TALL = 40 // px of a row
@@ -151,9 +152,9 @@ export class LayerTree {
     const hand = [['strokes', 'brush'], ['decal', 'decal'], ['text', 'text']]
     const patterns = Object.entries(PAINTS).filter(([kind]) => !['stroke', 'strokes', 'decal', 'text', 'group', 'adjust'].includes(kind))
     return [
-      { title: 'Paint by hand', icon: 'paintbrush', run: () => studio.attempt(() => (works.pick([]), studio.ways.change({ tool: 'brush' }))) },
-      ...hand.slice(1).map(([kind, tool]) => ({ title: PAINTS[kind].label, icon: tool === 'text' ? 'type' : 'image', run: () => studio.ways.change({ tool }) })),
-      { title: 'A group', icon: 'folder', run: () => studio.attempt(() => works.add([{ kind: 'group', layers: [] }], 'An empty group')) },
+      { title: 'Paint by hand', icon: signFor('paintbrush'), run: () => studio.attempt(() => (works.pick([]), studio.ways.change({ tool: 'brush' }))) },
+      ...hand.slice(1).map(([kind, tool]) => ({ title: PAINTS[kind].label, icon: signFor(tool === 'text' ? 'type' : 'image'), run: () => studio.ways.change({ tool }) })),
+      { title: 'A group', icon: signFor('folder'), run: () => studio.attempt(() => works.add([{ kind: 'group', layers: [] }], 'An empty group')) },
       null,
       { title: 'A pattern', items: kinds(patterns) },
       ...(PAINTS.adjust ? kinds([['adjust', PAINTS.adjust]]) : []),
@@ -176,8 +177,8 @@ export class LayerTree {
     const add = (mask, title) => () => studio.attempt(() => works.addMask(one, mask, title))
     const byHand = (full) => () => studio.attempt(() => this.byHand(full))
     return [
-      { title: 'Paint it by hand: nothing shows yet', icon: 'brush-mask', run: byHand(false) },
-      { title: 'Rub out by hand: all of it shows', icon: 'eraser', run: byHand(true) },
+      { title: 'Paint it by hand: nothing shows yet', icon: signFor('brush-mask'), run: byHand(false) },
+      { title: 'Rub out by hand: all of it shows', icon: signFor('eraser'), run: byHand(true) },
       null,
       ...Object.entries(table).filter(([by, { fields }]) => !['strokes', 'stroke', 'group'].includes(by) && !Object.values(fields).some((field) => field.needed)).map(([by, { label }]) => ({ title: `By ${label.toLowerCase()}`, run: add({ by }, `Mask by ${label.toLowerCase()}`) })),
     ]
@@ -196,7 +197,7 @@ export class LayerTree {
     const { studio, works } = this
     const { one, layer } = works
     if (!layer) return this.menuToAdd()
-    const entry = (title, icon, run, more = {}) => ({ title, icon, run: () => studio.attempt(run), ...more })
+    const entry = (title, icon, run, more = {}) => ({ title, icon: signFor(icon), run: () => studio.attempt(run), ...more })
     return [
       entry('Rename', 'pencil', () => document.querySelector('.stack fd-tree')?.rename(works.idOf(one)), { keys: 'F2' }),
       entry(layer.hidden ? 'Show it' : 'Hide it', layer.hidden ? 'eye' : 'eye-off', () => works.hide(works.idOf(one))),

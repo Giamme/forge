@@ -107,6 +107,7 @@ export class Studio {
   showMap(map) {
     this.map = map
     this.stage?.update()
+    this.tellPicked()
     this.draw()
   }
 
@@ -315,7 +316,7 @@ export class Studio {
     const { project, bridge, doc, stage } = this
     if (!project || !this.loaded || !this.last) return
     const value = doc
-      ? { ...(doc.told ?? { place: 'edit', open: doc.folder }), picked: this.picked.slice(0, SAID), many: this.picked.length, look: this.look, clip: this.clip, time: this.clip ? Math.round(this.time * 1000) / 1000 : null, view: stage?.told ?? null }
+      ? { ...(doc.told ?? { place: 'edit', open: doc.folder }), picked: this.picked.slice(0, SAID), many: this.picked.length, look: this.look, clip: this.clip, time: this.clip ? Math.round(this.time * 1000) / 1000 : null, view: stage?.told ?? null, map: this.map, texture: this.texturing?.told ?? null }
       : { place: 'wall', marked: [...this.marked].slice(0, SAID), many: this.marked.size }
     const said = `${project.id} ${JSON.stringify(value)}`
     if (said === this.told) return
