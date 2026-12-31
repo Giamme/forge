@@ -3,7 +3,7 @@
 import { tokensFile } from '../doc/links.js'
 import { keyOf } from '../doc/modes.js'
 import { calledMode } from '../doc/switching.js'
-import { addTokens, dropOwn, dropToken, isSaidIn, renameToken, setToken, unsetToken, usesOf } from '../doc/tokens.js'
+import { addTokens, dropOwn, dropToken, isSaidIn, renameToken, setToken, unsetToken } from '../doc/tokens.js'
 import { modeOf, named } from './values.js'
 
 // What a board without tokens starts with.
@@ -61,7 +61,7 @@ async function renameIt(studio, token, renamed) {
 export function menuOf(studio, token, { renamed = () => {} } = {}) {
   const { readOnly, tokens } = studio
   const { name } = token
-  const uses = usesOf(studio.board).get(name) ?? 0
+  const uses = studio.users.uses().get(name) ?? 0
   const act = (title, work) => () => studio.attempt(() => studio.act(title, work))
   const mode = modeOf(studio, token)
   const key = keyOf(mode)

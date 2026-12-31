@@ -8,7 +8,7 @@ import { calledValue } from './guise.js'
 import { textStyles } from './lettering.js'
 import { escapeAttr, escapeText } from './markup.js'
 import { propertiesOf } from './properties.js'
-import { looksIn } from './switching.js'
+import { looksIn, titled } from './switching.js'
 import { isSaidIn, resolve, tokensOf, valueIn } from './tokens.js'
 
 // ---- the styles of a component
@@ -45,13 +45,11 @@ export function only(text, meets) {
 export const asWritten = (html) => html.replace(/<(\/?)(html|body)(?=[\s>])/g, '<$1design-$2')
 
 const HOST = `
-:host { display: grid; gap: 20px; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--least, 220px)), 1fr)); padding: 20px; border-radius: 10px; }
-design-one { all: initial; display: grid; gap: 8px; align-content: start; min-width: 0; }
+design-one { all: initial; color-scheme: inherit; font: 13px/1.5 system-ui, sans-serif; display: grid; gap: 8px; align-content: start; min-width: 0; }
 design-view { all: initial; display: block; position: relative; overflow: auto; padding: 4px; }
 design-html, design-body { display: block; }
 design-html { display: flow-root; font: 16px/normal serif; color: CanvasText; background: none !important; }
 [data-design~="ground"] { background: none !important; }
-slot { all: initial; display: block; }
 `
 
 // ---- its page
@@ -75,21 +73,22 @@ nav ul, .looks { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 16px 0 0
 .looks { border: 0; }
 .looks label { display: inline-flex; gap: 6px; align-items: center; }
 .tones { display: grid; gap: 20px 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); margin: 0; padding: 0; list-style: none; }
-.tones .swatch { display: flex; height: 56px; margin-bottom: 8px; border-radius: 8px; overflow: hidden; box-shadow: inset 0 0 0 1px light-dark(#0000001f, #ffffff2e); }
+.tones .swatch { display: flex; height: 56px; margin-bottom: 8px; border-radius: 8px; overflow: hidden; outline: 1px solid light-dark(#0000001f, #ffffff2e); outline-offset: -1px; }
 .swatch i { flex: 1; }
 .tones small { display: block; overflow-wrap: anywhere; }
-table { width: 100%; border-collapse: collapse; }
+table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 td, th { padding: 10px 16px 10px 0; border-bottom: 1px solid var(--rule); text-align: start; vertical-align: middle; overflow-wrap: anywhere; font-weight: 400; }
+th:first-child { width: 26%; }
 .type { overflow: hidden; }
 .bar { display: block; height: 10px; max-width: 100%; background: light-dark(#7f8290, #9b9eac); }
 .box { display: block; width: 72px; height: 48px; background: light-dark(#ffffff, #2a2c33); border: 1px solid var(--rule); }
-.shows { display: block; margin: 12px 0 16px; border-radius: 10px; box-shadow: 0 0 0 1px var(--rule); overflow: hidden; }
+.shows { display: grid; gap: 20px; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--least)), 1fr)); margin: 12px 0 16px; padding: 20px; border: 1px solid var(--rule); border-radius: 10px; }
 .shows > small { display: block; }
 .dark { display: none; }
-:root:has(#as-dark:checked) .dark { display: block; }
+:root:has(#as-dark:checked) .dark { display: grid; }
 :root:has(#as-dark:checked) .light { display: none; }
 @media (prefers-color-scheme: dark) {
-  :root:has(#as-it-is:checked) .dark { display: block; }
+  :root:has(#as-it-is:checked) .dark { display: grid; }
   :root:has(#as-it-is:checked) .light { display: none; }
 }
 .words { display: grid; gap: 0 32px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
@@ -110,7 +109,7 @@ function tokensPart(tokens, words) {
   const styles = new Map(textStyles(tokens).map((one) => [one.name, one]))
   const all = tokens.list.filter((token) => !token.of || !tokens.list.some(({ name }) => name === token.of))
   const [first] = looks
-  const values = (token) => looks.filter((one, i) => !i || isSaidIn(token, one.key)).map((one) => ({ ...one, said: valueIn(token, one.look), shows: resolve(tokens, token.use, one.look) }))
+  const values = (token) => titled(looks.filter((one, i) => !i || isSaidIn(token, one.key))).map((one) => ({ ...one, said: valueIn(token, one.look), shows: resolve(tokens, token.use, one.look) }))
   const about = (token) => {
     const text = token.outdated ? `Outdated${token.instead ? `: use ${token.instead.slice(2)}` : ''}` : token.about
     return text ? `<br /><small>${says(text)}</small>` : ''
@@ -151,7 +150,7 @@ function partOf(board, { name, views, least }, id) {
   return `<section id="${id}"><h3>${says(name)}${status && status !== 'ready' ? ` <small>${says(status)}${status === 'outdated' && instead ? `: use ${says(instead)}` : ''}</small>` : ''}</h3>
 ${about ? `<p>${says(about)}</p>` : ''}${list(views, view)}
 ${use || avoid ? `<div class="words">${use ? `<div><h4>When to use it</h4><p>${says(use)}</p></div>` : ''}${avoid ? `<div><h4>When not to</h4><p>${says(avoid)}</p></div>` : ''}</div>` : ''}
-${props.length ? `<h4>What can be set</h4><table>${list(props, (one) => `<tr><th scope="row">${says(one.label)}</th><td>${says(one.values ? [one.first === null ? 'none' : null, ...one.values.map(calledValue)].filter(Boolean).join(', ') : (KIND[one.kind] ?? one.kind))}</td><td><small>${says(one.about)}</small></td></tr>`)}</table>` : ''}
+${props.length ? `<h4>What can be set</h4><table>${list(props, (one) => `<tr><th scope="row">${says(one.label)}</th><td>${says(one.values && one.kind === 'choice' ? [one.first === null ? 'none' : null, ...one.values.map(calledValue)].filter(Boolean).join(', ') : (KIND[one.kind] ?? one.kind))}</td><td><small>${says(one.about)}</small></td></tr>`)}</table>` : ''}
 ${source.import ? `<h4>In code</h4><pre>${says(source.import)}</pre>` : ''}</section>`
 }
 

@@ -408,7 +408,7 @@ export const COMMANDS = [
   { id: 'panes', title: 'Show or hide the side panes', icon: 'panel-left', keys: 'Ctrl \\', also: 'Ctrl .', when: on.board, run: (s) => s.canvas.onpanes() },
   { id: 'follow', title: 'Follow what an AI does', icon: 'crosshair', when: on.board, run: (s) => ((s.follows = !s.follows), s.draw()) },
   { id: 'dark', title: 'Show it in the dark', icon: 'moon', keys: 'Shift D', when: on.board, run: (s) => ((s.scheme = s.scheme === 'dark' ? 'light' : 'dark'), s.draw()) },
-  { id: 'book', title: 'All that it has, as a page', icon: 'book-open', keys: 'Shift B', when: on.board, run: (s) => s.onbook(s.board.name) },
+  { id: 'book', title: 'Its tokens and components as a page', icon: 'book-open', keys: 'Shift B', when: on.board, run: (s) => s.onbook(s.board.name) },
   { id: 'system', title: 'The design system', icon: 'blocks', when: (s) => hasSystem(s) && !s.board?.isSystem, run: (s) => s.onbook(SYSTEM) },
   { id: 'play', title: 'Play the prototype', icon: 'play', keys: 'Shift P', when: on.board, run: (s) => s.canvas.onplay(s.frames[0] ?? s.one?.frame ?? s.board.start) },
   { id: 'help', title: 'The keys', icon: 'keyboard', keys: '?', when: () => true, run: (s) => s.canvas.onhelp() },

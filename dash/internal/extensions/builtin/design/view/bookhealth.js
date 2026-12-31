@@ -43,7 +43,7 @@ export function healthPage(book) {
   const { left, found: checked } = pane.check()
   const lists = got ? [...Map.groupBy(got.findings, (one) => one.board)].map(([name, list]) => ({ board: boards.find((one) => one.name === name), list })).filter((one) => one.board) : []
   const isMany = boards.length > 1
-  return html`<header class="head"><h2>Health</h2><span class="fd-spacer"></span>${got ? lamp(got.findings) : nothing}</header>
+  return html`<div class="head"><h2>Health</h2><span class="fd-spacer"></span>${got ? lamp(got.findings) : nothing}</div>
     ${got ? html`<p class="told"><b>${got.score.word}.</b> ${got.score.text}${isMany ? ` Of ${board.isSystem ? 'the design system and ' : ''}${boards.length - board.isSystem} ${boards.length - board.isSystem === 1 ? 'board' : 'boards'}.` : ''}</p>` : html`<p class="fd-reading">Looking it over</p>`}
     ${lists.map(({ board: on, list }) => html`<section class="found">
       ${isMany ? html`<h3>${on.title}<span class="fd-spacer"></span>${lamp(list)}</h3>` : nothing}

@@ -9,14 +9,13 @@ import { componentOf, componentsOf, fileOf } from '../doc/components.js'
 import { contractOf } from '../doc/contract.js'
 import { pairsOf } from '../doc/grounds.js'
 import { looksIn } from '../doc/switching.js'
-import { usesOf } from '../doc/tokens.js'
 import { copiesIn } from '../doc/uses.js'
 import { add } from './adding.js'
 import { copyOf } from './assets.js'
 import { healthPage, saysHealth } from './bookhealth.js'
 import { partPage } from './bookpart.js'
 import { startPage } from './bookstart.js'
-import { FIRSTS, tokenPage } from './booktokens.js'
+import { FIRSTS, tokenPage, wordsFor } from './booktokens.js'
 import { bringTokens, giveTokens } from './bring.js'
 import { create } from './copies.js'
 import { sizeParts } from './framing.js'
@@ -107,14 +106,9 @@ export class Book {
     return componentsOf(this.studio.board)
   }
 
-  // uses is how often each token is used over all of them, and copies how many each component has, by its name. The design system's
-  // files are with each board that uses it: they count once.
+  // uses is how often each token is used over all of them, and copies how many each component has, by its name.
   get uses() {
-    return this.survey.once('uses', this.boards, ([first, ...others]) => {
-      const all = usesOf(first)
-      for (const board of others) for (const [name, n] of usesOf(board, (file) => !isShared(file))) all.set(name, (all.get(name) ?? 0) + n)
-      return all
-    })
+    return this.studio.users.uses()
   }
   copies({ file }) {
     const all = this.survey.once('copies', this.boards, ([first, ...others]) => {
@@ -172,10 +166,16 @@ export class Book {
     if (!all.some(({ list }) => list.some(({ id }) => id === at))) this.at = 'start'
     if (this.example && partId(this.example.name) !== this.at) this.example = null
     this.el.setAttribute('data-open', '')
-    this.el.setAttribute('aria-label', `${board.title}: all that it has`)
-    render(html`${this.bar()}<div class="pages" ?data-listed=${this.isListed}>${this.side(all)}<main class="leaf" tabindex="-1">${this.leaf()}</main></div>`, this.el)
+    this.el.setAttribute('aria-label', `${board.title}: tokens and components`)
+    render(html`${this.bar()}<div class="pages" ?data-listed=${this.isListed}>${this.side(all)}<div class="leaf" role="group" aria-label=${this.called} tabindex="-1">${this.leaf()}</div></div>`, this.el)
     this.sheet.draw()
     this.example?.swap.draw()
+  }
+
+  // called is what shows, as the list has it.
+  get called() {
+    const { at } = this
+    return partIn(at) ?? { start: 'At a glance', health: 'Health' }[at] ?? KINDS.find(({ id }) => id === at)?.title ?? ''
   }
 
   // says is what shows, for the Designer to read with the person's next message.
@@ -183,7 +183,7 @@ export class Book {
     const { studio, at } = this
     const name = partIn(at)
     if (name) return { title: name, icon: 'component', text: `They look at the page of its component ${name} (${fileOf(name)}).` }
-    const { title } = this.entries.flatMap(({ list }) => list).find(({ id }) => id === at) ?? { title: at }
+    const title = this.called
     return { title, icon: 'book-open', text: `They look at the page of all that it has, at: ${title}.${studio.scheme === 'dark' ? ' It shows in the dark.' : ''}` }
   }
 
@@ -204,7 +204,7 @@ export class Book {
       <h1>${board.title}</h1>
       <span class="fd-spacer"></span>
       <fd-segmented label="What is drawn shows in" .options=${[{ value: 'light', title: 'Light', icon: 'sun' }, { value: 'dark', title: 'Dark', icon: 'moon' }]} .value=${live(scheme)} @change=${({ detail }) => ((studio.scheme = detail.value), studio.draw())}></fd-segmented>
-      <button type="button" class="fd-key" data-size="small" data-save aria-label="Save as a page" data-tip="Save as a page: one file, for somebody without forge" @click=${() => studio.attempt(() => saveLeaflet(studio, this))}><fd-icon name="download" size="14"></fd-icon><span>Save as a page</span></button>
+      <button type="button" class="fd-key" data-size="small" data-save aria-label="Save as a page" data-tip="Save as a page: one file, for somebody without forge" @click=${() => studio.attempt(() => saveLeaflet(studio, wordsFor(this)))}><fd-icon name="download" size="14"></fd-icon><span>Save as a page</span></button>
       <button type="button" class="fd-tool" aria-label="More" data-tip="More" aria-haspopup="menu" @click=${(event) => this.more(event.currentTarget)}><fd-icon name="ellipsis" size="16"></fd-icon></button>
     </div>`
   }
@@ -310,7 +310,7 @@ export class Book {
   come(entry) {
     const { id } = entry.dataset
     if (id && !this.find) this.show(id)
-    const now = id ? this.el.querySelector(`.entry[data-id="${CSS.escape(id)}"]`) : entry
+    const now = id ? this.stops.find(({ dataset }) => dataset.id === id) : entry
     now?.focus({ preventScroll: true })
     now?.scrollIntoView({ block: 'nearest' })
   }
@@ -326,7 +326,8 @@ export class Book {
     const does = (work) => (event.preventDefault(), work())
     if (undoes(event)) return does(() => event.repeat || studio.attempt(() => this.turn(keys === 'Ctrl Z')))
     if (keys === 'Ctrl F') return does(() => this.search())
-    if (isTyping(event.target) || document.querySelector('dialog[open]') || event.target.closest?.('fd-popover')) return
+    // What is open over it, a sheet or a menu, takes the keys first.
+    if (isTyping(event.target) || document.querySelector('dialog[open]') || [...document.querySelectorAll('fd-popover')].some((one) => one.opened)) return
     if (keys === '/') return does(() => this.search())
     if (keys === 'Escape') return does(() => (this.isListed ? ((this.isListed = false), studio.draw()) : this.leave()))
     if (keys === 'Shift D') return does(() => ((studio.scheme = studio.scheme === 'dark' ? 'light' : 'dark'), studio.draw()))
@@ -343,7 +344,10 @@ export class Book {
   // others (users.js), and null for none.
   nextTurn(back) {
     const { board, users } = this.studio
-    const [own, far] = [back ? board.undoes : board.redoes, back ? users.done.at(-1) : users.undone.at(-1)]
+    const last = back ? users.done.at(-1) : users.undone.at(-1)
+    // As with one list of steps, something new ends what could have been done again.
+    const own = back ? board.undoes : board.redoes?.id === users.passed ? null : board.redoes
+    const far = !back && last && board.undoes?.when > last.when ? null : last
     if (!far) return own ? 'here' : null
     if (far.own) return own?.id === far.own ? 'both' : own ? 'here' : null
     if (!own) return 'there'

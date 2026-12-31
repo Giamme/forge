@@ -6,7 +6,7 @@ import { textStyles } from '../doc/lettering.js'
 import { tokensFile } from '../doc/links.js'
 import { keyOf } from '../doc/modes.js'
 import { calledMode } from '../doc/switching.js'
-import { asRoot, isSaidIn, moveToken, nameColor, rawColors, resolve, usesOf, valueIn } from '../doc/tokens.js'
+import { asRoot, isSaidIn, moveToken, nameColor, rawColors, resolve, valueIn } from '../doc/tokens.js'
 import { bringTokens, giveTokens } from './bring.js'
 import { askMode, modeRow } from './switches.js'
 import { speaks, TokenSheet } from './token.js'
@@ -70,7 +70,7 @@ export class Tokens {
     const words = this.find.toLowerCase()
     const isOn = Object.keys(studio.modes).length > 0 || scheme === 'dark'
     const isAll = !this.find && !(this.isOnly && isOn)
-    this.uses = usesOf(board)
+    this.uses = studio.users.uses()
     const raw = isAll ? rawColors(board) : []
     this.sheet.draw()
     if (!tokens.list.length && !raw.length) {

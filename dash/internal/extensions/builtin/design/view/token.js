@@ -4,12 +4,12 @@
 import { html, live, nothing, render, typing } from '../~kit/html.js'
 import { textStyles } from '../doc/lettering.js'
 import { keyOf, SCHEME, whenOf } from '../doc/modes.js'
-import { calledMode, looksIn } from '../doc/switching.js'
+import { calledMode, looksIn, titled } from '../doc/switching.js'
 import { isSaidIn, resolve, setAbout, valueIn } from '../doc/tokens.js'
 import { anotherPart, placesFor, replaceEverywhere } from './places.js'
 import { styleParts } from './styles.js'
 import { menuOf } from './tokenwork.js'
-import { modeOf, titled, valueField } from './values.js'
+import { modeOf, valueField } from './values.js'
 
 export class TokenSheet {
   // sets says that its values are set here.

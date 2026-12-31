@@ -2,9 +2,10 @@
 // token or a component is on them (places.js), and how well they keep to it (health.js). They are read when first asked for and
 // follow their files from then on. What is done to one of them from the open board is a step there; so that it can be taken back
 // here, this has a list of such steps.
-import { SYSTEM } from '../doc/board.js'
+import { isShared, SYSTEM } from '../doc/board.js'
 import { refreshAll } from '../doc/components.js'
 import { userOf } from '../doc/health.js'
+import { usesOf } from '../doc/tokens.js'
 import { sweep } from '../doc/within.js'
 import { soon } from './soon.js'
 
@@ -22,8 +23,10 @@ export class Users {
     this.own = null
     this.held = new Map() // name -> {board}, board being null until it is read
     this.stale = new Set() // the names of those whose files changed
+    this.used = null // how often tokens are used on all of them (uses)
     this.done = [] // what was done to them from here, {title, when, own, parts: [{name, title, id}]}, the newest last
     this.undone = []
+    this.passed = null // the step of the open board that could be done again before something was done from here: it is no more
   }
 
   // names are the boards that count: all that use the design system but the open one, and none for one that does not use it itself.
@@ -59,6 +62,20 @@ export class Users {
   }
   get isWhole() {
     return this.all.length === this.names.length
+  }
+
+  // uses is how often each token is used on the open board and on these: name -> times. The design system's files are with each board
+  // that uses it, and count once.
+  uses() {
+    const { board } = this.studio
+    const boards = [board, ...this.all]
+    const said = boards.map((one) => `${one.name} ${one.turns}`).join()
+    if (this.used?.board !== board || this.used.said !== said) {
+      const all = usesOf(board)
+      for (const other of boards.slice(1)) for (const [name, n] of usesOf(other, (file) => !isShared(file))) all.set(name, (all.get(name) ?? 0) + n)
+      this.used = { board, said, all }
+    }
+    return this.used.all
   }
 
   // changed is told of files that somebody wrote: paths in one of the two folders that boards stand in.
@@ -105,6 +122,7 @@ export class Users {
   did(entry) {
     this.done.push(entry)
     this.undone = []
+    this.passed = this.studio.board?.redoes?.id ?? null
   }
 
   // turn takes the last of these back, or does it again, on each board that it was done to. One that was changed since keeps what it has, and

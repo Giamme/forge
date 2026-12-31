@@ -24,16 +24,18 @@ export function startPage(book) {
   const firsts = readOnly ? [] : firstsOf(board)
   const styles = textStyles(tokens)
   const colours = strip(book)
+  // What is drawn below a heading leads on too, for the pointer: the key beside its words is for everybody.
+  const all = (id, n) => html`<button type="button" class="more" @click=${() => book.show(id)}>${n === 1 ? 'See it' : `See all ${n}`}</button>`
   const say = (event) => {
     const about = event.target.value.trim()
     if (about !== (board.data.about ?? '')) studio.attempt(() => studio.act('Say what it is about', (draft) => draft.set(null, { about: about || undefined })))
   }
-  return html`<header class="head"><h2>At a glance</h2></header>
+  return html`<div class="head"><h2>At a glance</h2></div>
     <textarea class="note fd-words" rows="2" maxlength="2000" aria-label=${board.isSystem ? 'What the design system is about' : 'What the board is about'} placeholder="What it is for, and how it should feel. Your AI reads this first." ?readonly=${readOnly} .value=${typing(board.data.about, `${board.name} about`)} @change=${say}></textarea>
     <p class="told">${[count(tokens.list.length, 'token'), count(components.length, 'component'), ...(board.isSystem ? [users.names.length ? `used by ${count(users.names.length, 'board')}` : 'no board uses it yet'] : [])].join(', ')}. ${saysScore(book)}</p>
     ${firsts.length ? html`<section class="firsts"><h3>What to do first</h3><ul>${firsts.map((one) => html`<li>${first(book, one)}</li>`)}</ul></section>` : nothing}
-    ${colours.length ? html`<section class="glance"><h3>Colours</h3><button type="button" class="tones" aria-label=${`Colours: see all ${colours.length}`} @click=${() => book.show('color')}>${colours.slice(0, 48).map(({ name, shows }) => html`<i class="swatch" style="--of: ${shows}" data-tip=${name.slice(2)}></i>`)}</button></section>` : nothing}
-    ${styles.length ? html`<section class="glance"><h3>Text styles</h3><button type="button" class="types" style=${groundOf(book)} aria-label=${`Text styles: see all ${styles.length}`} @click=${() => book.show('type')}>${styles.slice(0, 5).map((style) => html`<span style=${speaks(tokens, style, studio.look)}>${wordsFor(book)}</span>`)}</button></section>` : nothing}
+    ${colours.length ? html`<section class="glance"><h3>Colours${all('color', colours.length)}</h3><div class="tones" aria-hidden="true" @click=${() => book.show('color')}>${colours.slice(0, 48).map(({ name, shows }) => html`<i class="swatch" style="--of: ${shows}" data-tip=${name.slice(2)}></i>`)}</div></section>` : nothing}
+    ${styles.length ? html`<section class="glance"><h3>Text styles${all('type', styles.length)}</h3><div class="types" style=${groundOf(book)} aria-hidden="true" @click=${() => book.show('type')}>${styles.slice(0, 5).map((style) => html`<span style=${speaks(tokens, style, studio.look)}>${wordsFor(book)}</span>`)}</div></section>` : nothing}
     ${components.length ? html`<section class="glance"><h3>Components</h3><div class="gallery wall">${repeat(components, ({ name }) => name, (one) => part(book, one))}</div></section>` : nothing}`
 }
 
@@ -41,9 +43,9 @@ function part(book, one) {
   const { studio } = book
   const { about, status } = contractOf(studio.board, one.name)
   const n = book.copies(one)
-  return html`<button type="button" class="fd-card" ?data-outdated=${status === 'outdated'} aria-label=${[one.name, about, count(n, 'copy', 'copies')].filter(Boolean).join(', ')} data-tip=${about || nothing} @click=${() => book.show(`component ${one.name}`)}>
+  return html`<button type="button" class="fd-card" ?data-outdated=${status === 'outdated'} data-tip=${about || nothing} @click=${() => book.show(`component ${one.name}`)}>
     ${looks(studio, one)}
-    <span class="fd-caption"><b>${one.name}</b>${status === 'outdated' || status === 'draft' ? html`<small>${status}</small>` : n ? html`<small>${n}</small>` : nothing}</span>
+    <span class="fd-caption"><b>${one.name}</b>${status === 'outdated' || status === 'draft' ? html`<small>${status}</small>` : n ? html`<small>${n}<span class="unseen"> ${n === 1 ? 'copy' : 'copies'}</span></small>` : nothing}</span>
   </button>`
 }
 

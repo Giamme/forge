@@ -139,5 +139,8 @@ export const looksIn = (tokens) => [
   ...tokens.groups.flatMap(({ id, names }) => names.map(({ name }) => ({ key: `${id}=${name}`, title: calledMode(name), look: { scheme: 'light', modes: { [id]: name } } }))),
 ]
 
+// titled are some of those looks with what each is called beside the others: without a dark one the first is no light.
+export const titled = (looks) => looks.map((one, i) => (i || looks.some(({ key }) => key === 'dark') ? one : { ...one, title: 'As it is' }))
+
 // changedBy are the tokens that a mode has a word of its own for.
 export const changedBy = (tokens, group, name) => tokens.list.filter(({ says }) => says.some(({ when }) => when[group] === name))

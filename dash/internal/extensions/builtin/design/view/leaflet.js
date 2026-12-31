@@ -15,7 +15,7 @@ const TYPES = { avif: 'image/avif', gif: 'image/gif', jpg: 'image/jpeg', jpeg: '
 const LATE = 2000 // ms that what a drawing takes from others is waited for
 
 // saveLeaflet has the person keep it. words is a line of theirs to show type with.
-export async function saveLeaflet(studio, { words }) {
+export async function saveLeaflet(studio, words) {
   const { board, bridge } = studio
   const text = await leaflet(studio, board, words)
   const saved = await bridge.ui.save({ name: `${slug(board.title) || 'design-system'}.html`, text })

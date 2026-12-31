@@ -47,7 +47,6 @@ export class Studio {
     this.opening = false // whether one of the boards is about to open: the list of them waits
     this.lost = null // the board whose folder went while it was open: {board, went}
     this.onback = () => {} // set by the page: opens it again when it comes back
-    this.onsystem = () => {} // set by the page: opens the design system
     this.ongo = () => {} // set by the page: opens a board at a place, (name, {frame, element, file})
     this.onbook = () => {} // set by the page: opens all that a board has as a page (book.js), at a part of it, (name, at)
     this.onuncover = () => {} // set by the page: takes away what lies over the canvas

@@ -5,12 +5,13 @@ import { html, nothing, repeat } from '../~kit/html.js'
 import { against, LEAST } from '../doc/grounds.js'
 import { textStyles } from '../doc/lettering.js'
 import { elements, isText, texts } from '../doc/markup.js'
+import { titled } from '../doc/switching.js'
 import { isSaidIn, resolve, valueIn } from '../doc/tokens.js'
 import { roleOf } from '../doc/values.js'
 import { speaks } from './token.js'
 import { groupsOf } from './tokens.js'
 import { newToken } from './tokenwork.js'
-import { aboutOf, isPart, times, titled } from './values.js'
+import { aboutOf, isPart } from './values.js'
 
 export const FIRSTS = /^(color|type|space|radius)$/ // the kinds that are listed, for a first one, where there is none yet
 const ABOUT = {
@@ -39,11 +40,11 @@ export function tokenPage(book, kind) {
     const name = await newToken(studio, kind)
     if (name) book.goToToken(name)
   }
-  return html`<header class="head">
+  return html`<div class="head">
       <h2>${kind.title}</h2>
       <span class="fd-spacer"></span>
       ${kind.value ? html`<button type="button" class="fd-key" data-size="small" ?disabled=${readOnly} @click=${() => studio.attempt(add)}><fd-icon name="plus" size="14"></fd-icon>${kind.id === 'type' ? 'New text style' : 'New token'}</button>` : nothing}
-    </header>
+    </div>
     ${ABOUT[kind.id] ? html`<p class="told">${ABOUT[kind.id]}</p>` : nothing}
     ${list.length ? groupsOf(list).map(({ id, list: some }) => html`<section class="group">${id === null ? nothing : html`<h3>${id}</h3>`}${tokenList(book, kind.id, some)}</section>`) : html`<fd-empty heading="None yet"></fd-empty>`}`
 }
@@ -54,15 +55,17 @@ export function tokenList(book, kind, list) {
   return html`<ul class=${TILES.test(kind) ? 'tiles' : 'lines'} data-kind=${kind}>${repeat(list, ({ name }) => name, (token) => html`<li>${draw(book, token)}</li>`)}</ul>`
 }
 
-// whole is the key that a token is on the page: a press opens its sheet. says is what of it is read out beside its name.
-function whole(book, token, { look = '', says = '' }, body) {
+// whole is the key that a token is on the page: a press opens its sheet. What it is called is read out as it stands, so what is only
+// to be looked at is kept from that.
+function whole(book, token, look, body) {
   const about = aboutOf(token)
   const n = book.uses.get(token.name) ?? 0
-  return html`<button type="button" class="token-card" data-look=${look} data-token=${token.name} ?data-outdated=${!!token.outdated} aria-haspopup="dialog" aria-label=${[token.name.slice(2), about, says, n ? `used ${times(n)}` : 'not used'].filter(Boolean).join(', ')} @click=${(event) => book.sheet.open(event.currentTarget, token.name)}>${body({ about, n })}</button>`
+  return html`<button type="button" class="token-card" data-look=${look} data-token=${token.name} ?data-outdated=${!!token.outdated} aria-haspopup="dialog" @click=${(event) => book.sheet.open(event.currentTarget, token.name)}>${body({
+    name: html`<span class="called"><b>${token.name.slice(2)}</b><small data-tip="How often it is used"><span class="unseen">used </span>${n}<span class="unseen"> ${n === 1 ? 'time' : 'times'}</span></small></span>`,
+    about: about ? html`<span class="for">${about}</span>` : nothing,
+  })}</button>`
 }
-const name = (token, n) => html`<span class="called"><b>${token.name.slice(2)}</b><small data-tip="How often it is used">${n}</small></span>`
-const said = (values) => html`<span class="said-in">${values.map(({ title, said: value }) => html`<span>${values.length > 1 ? html`<i>${title}</i>` : nothing}${value}</span>`)}</span>`
-const inWords = (values) => values.map(({ title, said: value }) => (values.length > 1 ? `${title.toLowerCase()} ${value}` : value)).join(', ')
+const said = (values) => html`<span class="said-in">${values.map(({ title, said: value }) => html`<span>${values.length > 1 ? html`<i>${title}</i> ` : nothing}${value}</span>`)}</span>`
 
 // ---- colours
 
@@ -70,10 +73,10 @@ function tone(book, token) {
   const { tokens } = book.studio
   const values = valuesOf(tokens, book.looks, token)
   const reads = readsOf(book, token)
-  return whole(book, token, { look: 'tone', says: [inWords(values), ...reads.map(({ words }) => words)].join(', ') }, ({ about, n }) => html`
-    <span class="halves">${values.map(({ shows }) => html`<i class="swatch" style="--of: ${shows}"></i>`)}</span>
-    ${name(token, n)}${about ? html`<span class="for">${about}</span>` : nothing}${said(values)}
-    ${reads.length ? html`<span class="reads">${reads.map((one) => html`<span ?data-low=${one.isLow}><i style="background: ${one.ground}; color: ${one.ink}">Aa</i>${one.words}</span>`)}</span>` : nothing}`)
+  return whole(book, token, 'tone', ({ name, about }) => html`
+    <span class="halves" aria-hidden="true">${values.map(({ shows }) => html`<i class="swatch" style="--of: ${shows}"></i>`)}</span>
+    ${name}${about}${said(values)}
+    ${reads.length ? html`<span class="reads">${reads.map((one) => html`<span ?data-low=${one.isLow}><i aria-hidden="true" style="background: ${one.ground}; color: ${one.ink}">Aa</i>${one.words}</span>`)}</span>` : nothing}`)
 }
 
 // readsOf says with which colours one stands most on the boards, and how well the words can be read there: in the look that shows,
@@ -101,9 +104,9 @@ function tile(book, token) {
   const { tokens, look } = book.studio
   const values = valuesOf(tokens, book.looks, token)
   const shows = resolve(tokens, token.use, look)
-  return whole(book, token, { look: 'tile', says: inWords(values) }, ({ about, n }) => html`
-    <span class="stage" style=${groundOf(book)}>${drawing(token.kind, shows)}</span>
-    ${name(token, n)}${about ? html`<span class="for">${about}</span>` : nothing}${said(values)}`)
+  return whole(book, token, 'tile', ({ name, about }) => html`
+    <span class="stage" aria-hidden="true" style=${groundOf(book)}>${drawing(token.kind, shows)}</span>
+    ${name}${about}${said(values)}`)
 }
 
 function drawing(kind, value) {
@@ -133,9 +136,9 @@ function line(book, token) {
   const how = style ? speaks(tokens, style, look) : `${set}: ${shows}`
   const words = wordsFor(book)
   const parts = style ? [[resolve(tokens, style.size, look), style.line && resolve(tokens, style.line, look)].filter(Boolean).join(' / '), style.weight && resolve(tokens, style.weight, look), style.family && resolve(tokens, style.family, look).split(',')[0].replace(/["']/g, '')].filter(Boolean).join(', ') : null
-  return whole(book, token, { look: 'line', says: parts ?? inWords(values) }, ({ about, n }) => html`
-    <span class="stage" data-kind=${token.kind} style=${groundOf(book)}><span style=${how}>${token.kind === 'line' ? html`${words}<br />${words}` : words}</span></span>
-    ${name(token, n)}${about ? html`<span class="for">${about}</span>` : nothing}${parts ? html`<span class="said-in"><span>${parts}</span></span>` : said(values)}`)
+  return whole(book, token, 'line', ({ name, about }) => html`
+    <span class="stage" aria-hidden="true" data-kind=${token.kind} style=${groundOf(book)}><span style=${how}>${token.kind === 'line' ? html`${words}<br />${words}` : words}</span></span>
+    ${name}${about}${parts ? html`<span class="said-in"><span>${parts}</span></span>` : said(values)}`)
 }
 
 // wordsFor is a line of the project's own words to set type in: the first of some length on its boards.
@@ -168,8 +171,8 @@ function row(book, token) {
   const { tokens, look } = book.studio
   const values = valuesOf(tokens, book.looks, token)
   const shows = resolve(tokens, token.use, look)
-  return whole(book, token, { look: 'row', says: inWords(values) }, ({ about, n }) => html`
-    ${name(token, n)}${about ? html`<span class="for">${about}</span>` : nothing}${said(values)}
+  return whole(book, token, 'row', ({ name, about }) => html`
+    ${name}${about}${said(values)}
     ${LONG.test(token.kind) ? html`<i class="span" style="width: ${shows}"></i>` : nothing}`)
 }
 

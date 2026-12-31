@@ -19,7 +19,7 @@ import { sized } from './tiles.js'
 
 const TALL = { example: 440, wall: 240 } // px that a picture is high at most
 const LINES = 12 // of a copy's HTML shown before somebody asks for all
-const OTHERWISE = /^(style|class|added|attribute)$/ // what a copy says of its look, and not of what it is about
+const OTHERWISE = /^(style|class|added)$/ // what a copy says of its look, and not of what it is about
 const FEW = 8 // copies listed that differ
 const count = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`
 
@@ -31,13 +31,13 @@ export function partPage(book, one) {
   const { now } = said
   const run = (work) => () => studio.attempt(work)
   const canPut = !!book.from?.name && board.isSystem && !readOnly
-  return html`<header class="head">
+  return html`<div class="head">
       <h2>${name}</h2>${one.system ? html`<small class="fd-caption">Design system</small>` : nothing}
       <span class="fd-spacer"></span>
       ${canPut ? html`<button type="button" class="fd-key" data-size="small" data-variant="primary" @click=${run(() => book.put(name))}><fd-icon name="plus" size="14"></fd-icon>Put on the board</button>` : nothing}
       <button type="button" class="fd-key" data-size="small" ?disabled=${readOnly} @click=${run(() => edit(studio, name))}><fd-icon name="pen-tool" size="14"></fd-icon>Open on the canvas</button>
       <button type="button" class="fd-tool" aria-label=${`More about ${name}`} aria-haspopup="menu" @click=${(event) => more(book, one, event.currentTarget)}><fd-icon name="ellipsis" size="16"></fd-icon></button>
-    </header>
+    </div>
     ${now.status === 'outdated' ? html`<p class="told" data-lamp="amber"><b>Outdated.</b> ${now.instead ? html`Use <button type="button" class="link" @click=${() => book.show(`component ${now.instead}`)}>${now.instead}</button> instead.` : 'What to use instead is not said.'}</p>` : nothing}
     ${said.words('about')}
     ${example(book, one)}
@@ -168,6 +168,6 @@ function otherwise(book, { name, system }) {
     return html`<button type="button" class="row tall" @click=${() => studio.attempt(go)}><span><b>${[boards.length > 1 && board.title, frame?.title || frame?.id || file].filter(Boolean).join(', ')}</b><small>${words}</small></span></button>`
   }
   return html`<h3>${found.length ? `${count(found.length, 'copy', 'copies')} ${found.length === 1 ? 'looks' : 'look'} otherwise` : 'No copy looks otherwise'}</h3>
-    ${found.length ? html`<div class="places">${repeat(found.slice(0, isAll ? 100 : FEW), ({ board, key }) => `${board.name} ${key}`, row)}</div>` : nothing}
+    ${found.length ? html`<div class="places">${repeat(found.slice(0, isAll ? 100 : FEW), ({ board, file, key }) => `${board.name} ${file} ${key}`, row)}</div>` : nothing}
     ${found.length > FEW ? html`<button type="button" class="more" aria-expanded=${isAll} @click=${() => (book.open.delete('differs') || book.open.add('differs'), studio.draw())}>${isAll ? 'Fewer' : `${found.length - FEW} more`}</button>` : nothing}`
 }

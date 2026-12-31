@@ -66,7 +66,6 @@ const book = new Book(studio, $('book'), parts.app, { pane, back: ({ name }) => 
 const theirs = new Theirs(studio, { open: (name) => toBoard(name), wall: $('nothing') }) // what an AI does while a person looks on
 const sides = [...document.querySelectorAll('fd-pane-key')] // the left pane's and the right one's
 
-studio.onsystem = () => ownTab(SYSTEM)
 studio.ongo = (name, where) => openBoard(name, where)
 studio.onbook = (name, at) => openBook(name, at)
 studio.onuncover = () => book.close()
@@ -160,7 +159,7 @@ function switcher(at) {
     { title: 'All boards', icon: 'layout-grid', run: toAll },
     { title: 'New board', icon: 'plus', disabled: readOnly, run: () => boards.ask() },
     null,
-    { ...entryOf(studio, 'book'), title: board.isSystem ? 'All of it as a page' : 'Its look as a page' },
+    entryOf(studio, 'book'),
     ...(hasSystem(studio) && !board.isSystem ? [entryOf(studio, 'system')] : []),
     null,
     ...(canUse(studio) ? [{ title: 'Use the design system', icon: 'blocks', disabled: readOnly, run: () => studio.attempt(() => use(studio)) }, null] : []),

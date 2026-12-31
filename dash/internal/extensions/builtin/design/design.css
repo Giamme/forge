@@ -3388,6 +3388,16 @@ dialog h2 {
   border-top: 1px solid var(--fd-rule);
 }
 
+/* For a screen reader alone: what the place of a number says to the eye. */
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* At a glance. */
 .firsts > ul {
   display: grid;
@@ -3417,22 +3427,14 @@ dialog h2 {
 }
 .glance > :is(.tones, .types) {
   display: flex;
-  width: calc(100% + 16px);
-  margin: 0 -8px;
-  padding: 8px;
-  border: 0;
-  border-radius: var(--fd-radius-key);
-  background: none;
-  color: inherit;
-  text-align: left;
   cursor: var(--fd-hand, pointer);
 }
 .glance > .tones {
   flex-wrap: wrap;
   gap: 4px;
 }
-.glance > .tones:hover {
-  background: var(--fd-module-2);
+.glance > h3 {
+  justify-content: space-between;
 }
 .tones > .swatch {
   width: 32px;
@@ -3441,8 +3443,6 @@ dialog h2 {
 .glance > .types {
   display: grid;
   gap: 8px;
-  width: 100%;
-  margin: 0;
   padding: 16px;
   border-radius: var(--fd-radius-small);
   overflow: hidden;
@@ -3557,6 +3557,9 @@ dialog h2 {
 }
 .leaf .code > div > h3 {
   margin: 0;
+}
+.leaf .fd-props > .fd-wide {
+  grid-column: auto;
 }
 .leaf .fd-props {
   display: grid;

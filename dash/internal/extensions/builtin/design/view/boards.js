@@ -122,8 +122,9 @@ export class Boards {
     const { readOnly, bridge } = this.studio
     const run = (work) => () => this.studio.attempt(work)
     bridge.menu(at, [
-      ...(one.system ? [{ title: 'Open', icon: 'folder-open', disabled: !!one.broken, run: () => this.book(one.name) }, { title: 'Open the canvas', icon: 'pen-tool', disabled: !!one.broken, run: () => this.go(one.name) }] : [{ title: 'Open', icon: 'folder-open', disabled: !!one.broken, run: () => this.go(one.name) }, { title: 'See its look as a page', icon: 'book-open', disabled: !!one.broken, run: () => this.book(one.name) }]),
+      { title: 'Open', icon: 'folder-open', disabled: !!one.broken, run: () => (one.system ? this.book : this.go)(one.name) },
       { title: 'Open in a new tab', icon: 'panel-top', disabled: !!one.broken, run: () => this.tab(one.name) },
+      one.system ? { title: 'Open the canvas', icon: 'pen-tool', disabled: !!one.broken, run: () => this.go(one.name) } : { title: 'Its tokens and components as a page', icon: 'book-open', disabled: !!one.broken, run: () => this.book(one.name) },
       { title: 'Rename', icon: 'pencil', disabled: readOnly || !!one.broken, run: run(() => this.rename(one)) },
       !one.system && { title: 'Copy it', icon: 'copy-plus', disabled: readOnly || !!one.broken, run: run(() => this.copy(one)) },
       { title: 'Copy where it is', icon: 'link', run: () => this.studio.canvas.oncopy(placeOf(one.name)) },
