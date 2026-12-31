@@ -36,6 +36,10 @@ export function placeOf(said) {
   return path
 }
 
+// isBaked says whether a file is the frozen body of an object, which lies in the folder of its model (ai/paint.js).
+export const BAKED = 'baked'
+const isBaked = (path) => path.startsWith(`${FOLDER}/`) && path.split('/')[2] === BAKED
+
 // modelsIn are the models among files of models/, the last one first.
 const modelsIn = (files) =>
   files
@@ -159,9 +163,9 @@ export class Library {
     return !!scene && scene !== stampOf(text)
   }
 
-  // others are the 3D files that no model of this project made.
+  // others are the 3D files that no model of this project made. What a part of one was baked to is a piece of that model.
   get others() {
-    return this.files.filter((one) => !this.madeOf(one))
+    return this.files.filter((one) => !this.madeOf(one) && !isBaked(one.path))
   }
 
   // freshPath is a folder for a new model that is not there yet, nor taken.

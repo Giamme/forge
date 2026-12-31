@@ -265,7 +265,8 @@ export class AboutObject {
     const list = object.modifiers ?? []
     if (readOnly && !list.length) return nothing
     const put = (modifiers, title, now) => this.set(title, { modifiers: modifiers.length ? modifiers : null }, now)
-    const more = (event) => studio.bridge.menu(event.currentTarget, Object.entries(CHANGES).map(([kind, { label }]) => ({ title: label, run: () => studio.attempt(() => put([...list, { kind, ...fresh(kind, studio, object) }], label)) })))
+    // One that has to be told where to work is for the tools: there is no pointing at faces here yet.
+    const more = (event) => studio.bridge.menu(event.currentTarget, Object.entries(CHANGES).filter(([, { fields }]) => !Object.values(fields).some(({ needed }) => needed)).map(([kind, { label }]) => ({ title: label, run: () => studio.attempt(() => put([...list, { kind, ...fresh(kind, studio, object) }], label)) })))
     return html`<section class="fd-section" ?data-bare=${!list.length}><h3><span>Bend, twist, roughen</span><span class="fd-spacer"></span>${readOnly ? nothing : html`<button type="button" class="fd-tool" aria-label="Add a change" data-tip="Add a change" aria-haspopup="menu" @click=${more}><fd-icon name="plus" size="15"></fd-icon></button>`}</h3>
       ${list.map((one, i) => {
         const { label, fields } = CHANGES[one.kind]

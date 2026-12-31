@@ -13,10 +13,15 @@ import { usersOf } from '../doc/edit.js'
 import { write } from '../doc/format.js'
 import { around } from '../doc/json.js'
 import { slugOf } from '../doc/library.js'
+import { BRUSHES } from '../geo/brush.js'
 import { CHANGES, GROUPS as KINDS } from '../geo/change.js'
 import { JOINS } from '../geo/join.js'
+import { PATTERNS } from '../geo/pattern.js'
 import { CHOICES } from '../geo/select.js'
 import { SHAPES } from '../geo/shapes.js'
+import { LAYER, MASK, PAINTS } from '../paint/fields.js'
+import { MASKS, PLACED } from '../paint/masks.js'
+import { LAYERS } from '../paint/patterns.js'
 import { boxSize, isNothing, round } from '../geo/vec.js'
 
 const LONG = 90 // characters of a field's value in a line
@@ -101,6 +106,7 @@ export function broughtSay(scene, looksOf) {
   walk(scene, (object) => {
     if (object.shape !== 'file' || object.material) return
     for (const [name, look] of Object.entries(looksOf(object) ?? {})) {
+      if (look.own) continue // it is frozen, and has that of its object
       const key = look.three ?? `${object.file} ${name}`
       if (!all.has(key)) all.set(key, { name, look, file: object.file, on: [] })
       all.get(key).on.push(object.name)
@@ -133,12 +139,13 @@ const RULE = {
   length: 'metres', count: 'a whole number', angle: 'degrees', part: '0 to 1', factor: 'a number', flag: 'true or false', colour: 'a colour such as #d9a83a',
   text: 'a text', point: '[x, y, z] in metres', turn: '[x, y, z] in degrees', scale: 'one number or [x, y, z]', size: '[width, height, depth]', sheet: '[width, depth]',
   profile: '[[out, up], …]', points: '[[x, y, z], …]', faces: '[[0, 1, 2], …]', path: 'SVG path data or [[x, y], …]', lengths: 'metres, or a list', detail: 'low, normal, high or a number', backdrop: 'a word or a colour',
-  offset: 'metres, below 0 the other way', select: 'a choice: see guide mesh', way: 'up, down, left, right, front, back, or [x, y, z]', object: 'the name of an object', spot: 'the name of an object, or [x, y, z] in the scene', names: 'a name, or a list',
+  offset: 'metres, below 0 the other way', select: 'a choice: see guide mesh', way: 'up, down, left, right, front, back, or [x, y, z]', object: 'the name of an object', spot: 'the name of an object, or [x, y, z] in the scene', names: 'a name, or a list', pair: 'a number, or two',
 } // prettier-ignore
 
-const fieldSay = ([name, { kind, of, from, min, max, about, needed, item, fields }]) => {
+const fieldSay = ([name, { kind, of, from, min, max, about, needed, item, fields, by }]) => {
+  if (by) return `  ${name} (one { ${by}, … } or a list of them${needed ? ', needed' : ''}): ${about}`
   if (item || fields) return [`  ${name} (${item ? 'a list of ' : ''}{ ${Object.keys(item ?? fields).join(', ')} }${needed ? ', needed' : ''}): ${about}`, ...Object.entries(item ?? fields).map((one) => `  ${fieldSay(one)}`)].join('\n')
-  const takes = from ? from.join(' | ') : `${RULE[kind] ?? kind}${min !== undefined || max !== undefined ? `, ${min !== undefined ? `from ${min}` : ''}${min !== undefined && max !== undefined ? ' ' : ''}${max !== undefined ? `to ${max}` : ''}` : ''}`
+  const takes = from ? `${from.join(' | ')}${kind === 'names' ? ', or a list' : ''}` : `${RULE[kind] ?? kind}${min !== undefined || max !== undefined ? `, ${min !== undefined ? `from ${min}` : ''}${min !== undefined && max !== undefined ? ' ' : ''}${max !== undefined ? `to ${max}` : ''}` : ''}`
   return `  ${name} (${takes}${of === null || of === undefined ? (needed ? '; needed' : '') : `; when left out ${value(of)}`}): ${about}`
 }
 const fieldsSay = (fields) => Object.entries(fields).map(fieldSay)
@@ -162,7 +169,7 @@ export const TOPICS = {
     '  look (the name of an object, or [x, y, z]): a camera looks at it, a light shines on it, all else turns its front to it',
     '  modifiers ([{ kind, … }], one after the other): what is done to a shape. guide modifiers lists them.',
   ],
-  shapes: () => ['The shapes and their own fields, all in metres. Every one also takes what guide objects says.', ...table(SHAPES), 'file: a .glb, .gltf or .obj of the project as it is, in one piece. bring with apart, or ungroup later, makes a group of its parts, which are objects like all others then. Their materials come along as those of the scene, but for one with pictures, or with more to it than a material here can say: that stays in the file, and a part shows it for as long as it has none of the scene.', ...fieldsSay(FILE)],
+  shapes: () => ['The shapes and their own fields, all in metres. Every one also takes what guide objects says.', ...table(SHAPES), 'file: a .glb, .gltf or .obj of the project as it is, in one piece. bring with apart, or ungroup later, makes a group of its parts, which are objects like all others then. Their materials come along as those of the scene, with their pictures as files in the folder of the model, but for one with more to it than a material here can say: that stays in the file, and a part shows it for as long as it has none of the scene.', ...fieldsSay(FILE)],
   joins: () => [
     'A group with "join" is one body made of what lies in it. Its children stay: change one, and it is joined anew. The tool group makes one of objects that are there.',
     ...table(JOINS),
@@ -178,13 +185,23 @@ export const TOPICS = {
   ],
   mesh: () => [
     'What works on parts of a body stands in its modifiers with all else, and the tool mesh adds to them. Places are told in the body\'s own place, before its origin, position, rotation and scale; the tools mesh, sculpt and probe also take and tell them in the scene.',
+    'Each op works on what the one before left. Numbers of faces and points change with every cut, so choose by where things look and lie, by { "tag": "new" }, or by a name that tag gave. A limb: inset a face, circle and extrude { "tag": "new" } with a smaller size, bend or through. A panel: inset with each and a depth below 0, then bevel { "tag": "new", "outline": true }. A mug\'s handle: loopcut the wall into rows, then bridge two of its faces with bow 1. A soft form: a rough cage of four-cornered faces, hold or two loopcuts near what stays crisp, then subdivide. A symmetrical one: work on one half, then mirror.',
     ...changesOf('mesh'),
     'A choice says which faces, edges or points: { "facing": "up" }, { "near": [0, 1, 0], "radius": 0.1 }, a name for a tag, or "all". What it says holds all at once:',
     ...Object.entries(CHOICES).map(([name, { takes, about }]) => `  ${name} (${takes}): ${about}`),
     'forms are what a body can turn into: { "smile": { "value": 0, "modifiers": […] } }, where modifiers only move its points. A clip moves how much there is of one: "form smile": [[0, 0], [1, 1]].',
     ...fieldsSay(FORM),
   ],
-  sculpt: () => ['Brushes work on the points of a body, so it needs enough of them where a brush goes: remesh gives it an even mesh first. A stroke goes through places on the body, told in its own place; the tool sculpt also takes them as they are in the scene.', ...changesOf('sculpt')],
+  sculpt: () => [
+    'Strokes push and pull the surface of a body as fingers do clay. The tool sculpt takes them, and looks at what came of them. The shortest one is { "brush": "draw", "at": [0, 0.2, 0.1], "radius": 0.05 }: its height goes by its radius. One that goes along has a "path" of places.',
+    'The brushes:',
+    ...Object.entries(BRUSHES).map(([name, { about }]) => `  ${name}: ${about}`),
+    'The patterns, of the brush pattern and of the modifier displace:',
+    ...Object.entries(PATTERNS).map(([name, { about }]) => `  ${name}: ${about}`),
+    'How to go about it: begin with a body that has about the form, a ball or a soft join of a few. Have remesh give it an even mesh, with edges a quarter as long as the narrowest brush, or say detail with a stroke, which makes the mesh finer under it alone. First the large forms with wide strokes (grab, draw, clay), then smaller ones, creases and patterns last, each some three times as narrow as before. Look after every few strokes. Take the last ones back rather than mend them with more. smooth between the steps, with the width of what it is to even out. mirror does both sides at once.',
+    'Places are told in the body\'s own place, as its modifiers have them; the tool sculpt takes them as they are in the scene, unless it is told places "body". They need not be on the surface, only nearer to it than the radius. mirror goes by the body\'s own axes.',
+    ...changesOf('sculpt'),
+  ],
   bones: () => [
     'A bone is a group with a tip: { "name": "Upper arm", "bone": [0, -0.3, 0], "position": […], "children": [ the next bone ] }. It turns about its own place, and a clip moves it as any other object. What lies in it goes along as it is; a body with a skin bends with its bones, wherever it lies itself.',
     'The tool rig makes all of this. It finds the joints by the form of the body, which stands upright and looks to +z of its group, arms off the trunk and legs apart; arms 30 to 60 degrees out are best. Give a body that bends enough points at its joints: remesh or subdivide comes before the skin, and the limbs melt into the trunk with a join or blend.',
@@ -204,6 +221,24 @@ export const TOPICS = {
     'Ready ones:',
     ...Object.entries(GROUPS).map(([group, names]) => `  ${group}: ${names.join(', ')}`),
     'Bare metal has metalness 1 and shows what is around it. Glass has transmission 1 and a thickness.',
+  ],
+  textures: () => [
+    'A material has a texture when it has layers: a list from the lowest up, each { "kind", … } with the fields of its kind and those that every layer takes. The tool texture makes one, best from a ready material with base. Patterns run through the body in its own place, all lengths in metres as of the real thing: no seams, nothing to unwrap. scale on the material makes all of them larger or smaller at once: 0.1 for a toy.',
+    'Every layer takes:',
+    ...fieldsSay(LAYER),
+    'The kinds of layers:',
+    ...table(LAYERS),
+    'A mask says where a layer is: { "by", … }, or a list of them that work together. Every one takes:',
+    ...fieldsSay(MASK),
+    ...table(MASKS),
+    'Worn paint, for one: bare metal on the material (color, metalness 1), over it a fill in the colour of the paint with metalness 0 and { "by": "edges", "invert": true, "ragged": 0.7 }, then rust with { "by": "relief", "invert": true }, dirt with { "by": "hollows" }.',
+    `Paint is on one body, over its material: "paint": { "layers": […], "size" } on the object, which the tool paint adds to. It takes all of these layers, also with "select" (a choice of faces: guide mesh), and besides, with places in the body's own place:`,
+    ...table(Object.fromEntries(['stroke', 'decal', 'text'].map((kind) => [kind, PAINTS[kind]]))),
+    'and masks by:',
+    ...table(Object.fromEntries(['select', 'near', 'stroke'].map((by) => [by, PLACED[by]]))),
+    'The texture of a body is as many pixels wide as size says, 1024 for what is large in the model: what is finer than one of them does not show. For a ground or a wall say tile: one square of so many metres that goes on into itself; masks by the form of the body do not work with it.',
+    'Pictures of the project go on a body by its own places for them: map, normalMap, roughnessMap, metalnessMap, occlusionMap, emissiveMap, heightMap, opacityMap of the material, with repeat, offset and turn. Shapes have such places; the change unwrap gives any body good ones. A layer of the kind picture needs none.',
+    'Export writes every texture into the .glb. bake writes them as .png files.',
   ],
   world: () => ['The light all around, the ground and what is behind.', ...fieldsSay(WORLD), 'A lamp shows its pool of light with ground "floor", and strength about 0.4.'],
   lights: () => [

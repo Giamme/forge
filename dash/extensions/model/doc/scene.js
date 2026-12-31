@@ -11,7 +11,7 @@ import { readPaint } from '../paint/fields.js'
 import { BONE, SKIN, WEIGHTS } from '../rig/fields.js'
 import { alike, colour, read, readAll, readStrictly } from './fields.js'
 import { faultIn } from './json.js'
-import { MATERIAL, readyFor } from './looks.js'
+import { MATERIAL, filesIn, layersFiles, readyFor } from './looks.js'
 import { named } from './refs.js'
 
 export const VERSION = 1
@@ -432,8 +432,8 @@ export const easeOk = (ease) => (typeof ease === 'string' ? ease in EASES : Arra
 
 // filesOf lists the files that a scene is made of: its 3D files, and the pictures of its materials.
 export function filesOf(scene) {
-  const out = new Set(Object.values(scene.materials).map((look) => look.map))
-  walk(scene, ({ file }) => void out.add(file))
+  const out = new Set(Object.values(scene.materials).flatMap(filesIn))
+  walk(scene, ({ file, paint }) => void [file, ...layersFiles(paint?.layers)].forEach((one) => out.add(one)))
   return [...out].filter((one) => typeof one === 'string')
 }
 

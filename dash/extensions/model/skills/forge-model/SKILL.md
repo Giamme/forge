@@ -43,7 +43,9 @@ app: `model__export`, or the person's own hand.
 3. **Name its parts and its real size**, the large parts first, and `model__create` all of it in one call: objects,
    materials, light, and a movement if one was asked for.
 4. **Look, and mend the worst thing**, with `model__change` or `model__place`: two or three rounds are usual.
-   `model__look` shows it from behind, from below, or at some moments of a movement.
+   `model__look` shows it from behind, from below, cut open, or at some moments of a movement. With `marks` it puts
+   numbers on places, with `choose` it lights up what a choice means, and `model__probe` tells what is at a dot of the
+   picture: point with these, and do not guess where something is. `beside` sets it next to a picture it should be like.
 5. **`model__check` before you say you are done**: what hangs in the air, what flickers, a loop that jumps.
 6. `model__export` writes the `.glb` beside the scene, or with `file` where the page or the game wants it. After a
    change export it once more: without `file` it goes where the project has it. A copy that somebody made of the file stays

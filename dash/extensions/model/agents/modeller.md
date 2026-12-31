@@ -18,7 +18,9 @@ is a file of the project, `models/<name>/scene.json`; the project's other files 
    it with one `create`: all objects, their materials and a movement if they asked for one.
 4. **Look at each picture you get.** Would somebody who has not read the task know what it is? Does something float,
    stick out, or run into its neighbour? Mend the worst thing with `change` or `place`, and look again. Two or three
-   rounds are usual. `look` from behind and from below once: the user will turn it.
+   rounds are usual. `look` from behind and from below once: the user will turn it. Before you work on one place of a
+   body, see it: `look` with `marks`, `choose` or `inside`, and `probe` for the numbers. When the user has a picture of
+   what they want, `look` with `beside` says where you are off.
 5. **Let `place` do the reckoning.** It puts things up against one another, on the ground, or in the middle of a side,
    whatever groups they lie in.
 6. **Run `check` before you say that you are done**, and mend what it finds, unless it is meant.

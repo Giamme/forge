@@ -63,7 +63,7 @@ export class Stage {
       // There is no WebGL: the page says so, and all but the picture works on.
       this.problem = error.message
     }
-    this.world = new World(studio.builder, { patch: this.painter?.patch, picture: (map) => studio.pictures.texture(map) })
+    this.world = new World(studio.builder, { patch: this.painter?.patch, picture: (...of) => studio.pictures.texture(...of) })
     this.over = new Over(this, studio)
     this.hands = new Hands(this, studio)
     this.dress()
@@ -581,6 +581,7 @@ export class Stage {
   async picture({ width = 960, height = Math.round(width / this.shape), ...options } = {}) {
     const { builder, pictures, scene } = this.studio
     await Promise.all([builder.ready(scene), pictures.ready(scene)])
+    await builder.coats?.ready(scene)
     this.scene = null
     this.bring()
     this.look()

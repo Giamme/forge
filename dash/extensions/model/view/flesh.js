@@ -1,8 +1,8 @@
 // flesh.js: bodies that bend, as three.js draws them. The card bends them by the same matrices by which rig/bend.js does it
 // for all that measure, so what is seen is what is told. Whoever points at one meets it where it is bent.
-import { linesFor } from '../geo/build.js'
+import { bodyIn, linesFor } from '../geo/build.js'
 import { clamp, cross, length, mix, mul, sub, unit } from '../geo/vec.js'
-import { bent, holdOf, spanOf } from '../rig/bend.js'
+import { bent, holdOf, pointsAs, spanOf } from '../rig/bend.js'
 import { BufferAttribute, BufferGeometry, Color, Matrix4, Mesh, Skeleton, SkinnedMesh, Vector3 } from '../vendor/three.js'
 
 // held gives a geometry what a copy of a body holds on to, and what its forms do to it.
@@ -56,6 +56,16 @@ export function boxBy(mesh) {
   if (own?.warp) return spanOf(own.made, own.warp, own.copy)
   if (!geometry.boundingBox) geometry.computeBoundingBox()
   return { min: geometry.boundingBox.min.toArray(), max: geometry.boundingBox.max.toArray() }
+}
+
+// placesOn are the points of a body where a mesh of it has them now, in the mesh's own place. made is what the builder has
+// of it, whose points they are.
+export function placesOn(mesh, made) {
+  const shift = made.shift ?? [0, 0, 0]
+  const { points } = bodyIn(made)
+  // What is drawn may be the same body in its texture, with other corners.
+  const now = mesh.flesh?.warp ? pointsAs(made.mesh === mesh.flesh.made.mesh ? wornBy(mesh) : bent(made, mesh.flesh.warp, mesh.flesh.copy), bodyIn(made)) : points
+  return Float64Array.from(now, (n, i) => n + shift[i % 3])
 }
 
 export function drop(mesh) {

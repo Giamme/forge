@@ -1,7 +1,13 @@
 // looks.js: what things are made of. A material has the fields of three.js and glTF, and is kept in the scene by its
-// name; READY has common ones to begin with, which a scene takes in when an object asks for one.
+// name; READY has common ones to begin with, which a scene takes in when an object asks for one. A material may have a
+// texture of layers besides (paint/fields.js), and pictures of the project on it.
+import { LAYER, layered } from '../paint/fields.js'
+import { TEXTURED } from '../paint/ready.js'
+import { LAYERS } from '../paint/patterns.js'
 
 export const PLAIN = { color: '#c9ccd0', metalness: 0, roughness: 0.62 }
+
+const picture = (about) => ({ kind: 'text', of: null, most: 300, about })
 
 export const MATERIAL = {
   color: { kind: 'colour', of: PLAIN.color, about: 'its colour' },
@@ -16,7 +22,46 @@ export const MATERIAL = {
   clearcoat: { kind: 'part', of: 0, about: 'a coat of clear varnish over it' },
   sheen: { kind: 'part', of: 0, about: 'the soft light on the rim of cloth' },
   map: { kind: 'text', of: null, about: 'a picture on it: a .png, .jpg or .webp file of the project' },
+  layers: layered(LAYERS, LAYER, 'a texture that is made of layers, from below up, each { kind, … }: see guide textures'),
+  scale: { kind: 'factor', of: 1, min: 0.0001, max: 10_000, about: 'how much larger all patterns of its layers are than they say: 0.1 on a toy' },
+  tile: { kind: 'length', of: 0, about: 'has its layers make one square of so many metres that goes on into itself, for what is large: a ground, a wall. 0 paints each body by itself, with no seam and with masks by its form' },
+  size: { kind: 'choice', of: null, from: [256, 512, 1024, 2048, 4096], about: 'how many pixels wide its texture is; left out it goes by how large the body is in the model' },
+  occlusion: { kind: 'part', of: 0, about: 'how dark the hollows of the body are in its texture: for games, whose light does not reckon it' },
+  normalMap: picture('a picture of bumps, as games have them: blue, with green up'),
+  roughnessMap: picture('a picture of how rough it is, by its green; roughness goes over all of it'),
+  metalnessMap: picture('a picture of where it is metal, by its blue; metalness goes over all of it. One file can be this and roughnessMap and occlusionMap'),
+  occlusionMap: picture('a picture of where little light comes to, by its red'),
+  emissiveMap: picture('a picture of where it glows, and in which colours; emissive goes over all of it'),
+  heightMap: picture('a picture of how high it is, light and dark: it becomes bumps, as deep as heightScale says'),
+  opacityMap: picture('a picture of how solid it is, light and dark'),
+  normalScale: { kind: 'factor', of: 1, min: -10, max: 10, about: 'how strongly its bumps show' },
+  heightScale: { kind: 'length', of: 0.01, about: 'how far it is from the darkest to the lightest of heightMap, in metres' },
+  repeat: { kind: 'pair', of: [1, 1], min: -1000, max: 1000, about: 'how often its pictures go on it, across and up' },
+  offset: { kind: 'pair', of: [0, 0], min: -1000, max: 1000, about: 'how far they are moved, as a part of the picture' },
+  turn: { kind: 'angle', of: 0, min: -360, max: 360, about: 'how far they are turned' },
+  cutout: { kind: 'part', of: 0, about: 'what is less solid than this is not there, with a clean edge: leaves, grilles, lace' },
+  doubleSided: { kind: 'flag', of: false, about: 'shows its back as well: leaves, paper, cloth' },
+  colours: { kind: 'flag', of: true, about: 'whether colours that a body has at its corners show through it, as those of a soft join' },
+  clearcoatRoughness: { kind: 'part', of: 0.08, about: 'how rough the varnish is' },
+  sheenColor: { kind: 'colour', of: null, about: 'the colour of that light on cloth; left out a lighter one of its own' },
+  sheenRoughness: { kind: 'part', of: 0.5, about: 'how wide it spreads: 0.3 satin, 0.8 velvet' },
+  specularIntensity: { kind: 'part', of: 1, about: 'how much what is no metal mirrors' },
+  specularColor: { kind: 'colour', of: '#ffffff', about: 'the colour in which it does' },
+  iridescence: { kind: 'part', of: 0, about: 'colours that change with the side it is seen from: soap, beetles, oil' },
+  iridescenceThickness: { kind: 'factor', of: 400, min: 50, max: 1500, about: 'how thick that film is, in millionths of a millimetre: other colours' },
+  anisotropy: { kind: 'part', of: 0, about: 'draws its highlights out into lines, as on brushed metal, records and hair' },
+  anisotropyRotation: { kind: 'angle', of: 0, min: -360, max: 360, about: 'which way: 0 along its pictures' },
+  attenuationColor: { kind: 'colour', of: '#ffffff', about: 'the colour that light takes on in glass, the more the further it goes' },
+  attenuationDistance: { kind: 'length', of: 0, about: 'how far it goes in it until it has that colour, in metres; 0 is never' },
+  dispersion: { kind: 'factor', of: 0, max: 20, about: 'how much glass parts light into its colours: 0.4 diamond' },
 }
+
+// MAPS are the fields of a material that name a picture of the project.
+export const MAPS = Object.keys(MATERIAL).filter((key) => key === 'map' || key.endsWith('Map'))
+
+// filesIn are the pictures that a material names, on it or in its layers.
+export const filesIn = (look) => [...new Set([...MAPS.map((key) => look[key]), ...layersFiles(look.layers)].filter((one) => typeof one === 'string'))]
+export const layersFiles = (layers) => (Array.isArray(layers) ? layers.map((layer) => layer?.file).filter(Boolean) : [])
 
 const metal = (color, roughness) => ({ color, metalness: 1, roughness })
 const matt = (color, roughness = 0.75) => ({ color, roughness })
@@ -72,6 +117,7 @@ export const READY = {
   'cold light': { color: '#dcecff', emissive: '#bfdcff', emissiveIntensity: 4 },
   neon: { color: '#ff4fa3', emissive: '#ff2d8f', emissiveIntensity: 3 },
   screen: { color: '#0e1116', roughness: 0.12, clearcoat: 1 },
+  ...TEXTURED.looks,
 }
 
 export const GROUPS = {
@@ -81,6 +127,7 @@ export const GROUPS = {
   Soft: ['cloth', 'leather', 'paper', 'skin'],
   Outdoors: ['leaf', 'grass', 'earth', 'sand', 'snow', 'water'],
   'Clear and bright': ['glass', 'frosted glass', 'warm light', 'cold light', 'neon', 'screen'],
+  ...TEXTURED.groups,
 }
 
 // readyFor is the ready material a name means, also with other capitals: { name, look }, or null.
@@ -94,6 +141,7 @@ export function readyFor(name) {
 const ALSO = {
   terracotta: 'clay', wood: 'oak', birch: 'pine', metal: 'steel', aluminum: 'aluminium', tin: 'aluminium', silver: 'chrome', mirror: 'chrome', plastic: 'white plastic', wool: 'cloth', fabric: 'cloth',
   felt: 'cloth', velvet: 'cloth', dirt: 'earth', soil: 'earth', leaves: 'leaf', rock: 'stone', asphalt: 'concrete', ice: 'frosted glass', light: 'warm light', glow: 'warm light',
+  ...TEXTURED.also,
 } // prettier-ignore
 
 // isBright says whether a look keeps no light in: it lets light through, or glows itself. Such a body throws no shadow, so
@@ -108,3 +156,6 @@ export function linear(colour) {
   const n = parseInt(colour.slice(1), 16)
   return [n >> 16, (n >> 8) & 255, n & 255].map((c) => lit(c / 255))
 }
+
+// glowOf is the colour that a material glows in: with a picture that says where, and no colour, white.
+export const glowOf = (look, { emissive, emissiveMap }) => (emissiveMap && !look.emissive ? '#ffffff' : emissive)

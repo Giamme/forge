@@ -151,3 +151,18 @@ the shoulders, and a leg with `mirror: "x"`.
 
 In this order: What would a stranger call it? Does something float or stick through? Is the outline good from the
 corner, also in `mode: "clay"`? Are the thicknesses right? What can go? Mend the worst one and look again.
+
+**See a place before you work on it, and do not guess its numbers.**
+
+- `look` with `marks: 16` puts numbers on the surface and says where each is and which way it looks there. `at` with
+  `wide` goes near one place, and `mode: "mesh"` shows the faces that there are.
+- `look` with `choose: { "object": "Cup", "select": { "facing": "up" } }` lights up what a choice means before a change
+  uses it.
+- `probe` tells of a dot of the last picture, of a place or of a ray: the face, how thick the wall is, how it bends, and
+  the choice to pass on to the next tool.
+- `look` with `inside: { "way": "front" }` cuts it open: walls that are too thin, parts that do not reach one another.
+- `mode: "relief"` shows dents and lumps, `normals` faces that are turned round, `uv` how a picture will lie.
+
+**Is it better than before?** `look` with `before: 1` sets it beside itself as it was a step ago. **Is it like the
+picture?** `beside: "art/lamp.png"` sets it beside that and says where the outline has too much and where too little.
+Turn it the way the picture is taken first (`turn`, `lift`), or that is all it finds.

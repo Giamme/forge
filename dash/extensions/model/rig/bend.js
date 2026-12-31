@@ -133,6 +133,39 @@ function even(normals) {
 
 // ---- a box around it, without looking at every corner
 
+// cornersFor says for each point of a body at which corner of its mesh it is, or -1: a mesh of ours says of its corners which
+// points they are, and one from a file is asked by where they lie.
+const corners = new WeakMap() // a mesh -> that
+function cornersFor({ points }, { mesh, shift = [0, 0, 0] }) {
+  if (corners.has(mesh)) return corners.get(mesh)
+  const count = points.length / 3
+  const out = new Int32Array(count).fill(-1)
+  const { from, positions } = mesh
+  if (from?.length === positions.length / 3) {
+    for (let i = from.length - 1; i >= 0; i--) out[from[i]] = i
+  } else {
+    const box = boxOf(positions)
+    const step = Math.max(...[0, 1, 2].map((k) => box.max[k] - box.min[k]), 1e-6) * 2e-6
+    const key = (x, y, z) => `${Math.round(x / step)},${Math.round(y / step)},${Math.round(z / step)}`
+    const at = new Map()
+    for (let i = positions.length / 3 - 1; i >= 0; i--) at.set(key(positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]), i)
+    for (let p = 0; p < count; p++) out[p] = at.get(key(points[p * 3] + shift[0], points[p * 3 + 1] + shift[1], points[p * 3 + 2] + shift[2])) ?? -1
+  }
+  corners.set(mesh, out)
+  return out
+}
+
+// pointsAs are the points of a body as it is bent, in the place where its changes work. body is the one at rest.
+export function pointsAs(made, body) {
+  const { mesh, shift = [0, 0, 0], bent: rest } = made
+  const out = Float64Array.from(body.points)
+  if (!rest) return out
+  cornersFor(body, rest).forEach((corner, p) => {
+    if (corner >= 0) for (let k = 0; k < 3; k++) out[p * 3 + k] = mesh.positions[corner * 3 + k] - shift[k]
+  })
+  return out
+}
+
 const spans = new WeakMap()
 
 // spansOf are the boxes of what each bone holds, one for a body without bones: [{ box, forms: { name: box } }], where the

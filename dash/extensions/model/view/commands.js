@@ -136,12 +136,12 @@ export function canUnpack({ shelf }, { shape, file, part, alone }) {
 export async function unpackPicked(studio) {
   const { doc, picked: [name] } = studio // prettier-ignore
   const before = doc.scene
-  const { scene, clips, looks, left } = await unpack(studio.shelf, before, name)
+  const { scene, clips, looks, files, left } = await unpack(studio.shelf, before, name, doc.folder)
   // Somebody may have gone on meanwhile: then it is for them to ask again.
   if (doc !== studio.doc || doc.scene !== before) return
   // The list shows what came of it, down to where it parts.
   for (let { object: one } = find(scene, name); one?.children; one = one.children.length === 1 ? one.children[0] : null) studio.open_.add(one.name)
-  studio.commit(scene, `Take ${name} apart`, { pick: [name] })
+  studio.commit(scene, `Take ${name} apart`, { pick: [name], files })
   const brought = [clips.length ? `the movement${clips.length === 1 ? '' : 's'} ${listed(clips)}` : '', looks.length ? (looks.length === 1 ? `the material ${looks[0]}` : `${looks.length} materials`) : ''].filter(Boolean)
   const more = [brought.length ? `It brought ${brought.join(' and ')}.` : '', left.length ? `Left out: ${listed(left)}.` : ''].filter(Boolean)
   studio.say(`${name} is a group of its parts now`, more.join(' ') || undefined)
@@ -309,7 +309,7 @@ const toggle = (name) => (s) => {
   s.draw()
 }
 const cycle = (s) => {
-  const all = Object.keys(MODES)
+  const all = Object.keys(MODES).filter((mode) => !MODES[mode].apart)
   s.mode = all[(all.indexOf(s.mode) + 1) % all.length]
   s.stage.update()
   s.draw()

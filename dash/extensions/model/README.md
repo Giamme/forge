@@ -29,9 +29,12 @@ outline with a thickness. Round their edges, make them hollow, bend, twist, tape
 bodies, cut one out of another, or have them run into one another like clay. Each keeps its parts, so that you can
 still move the hole. Copies in a row, round a circle or in a mirror stay one object.
 
-**Give it a look.** 44 ready materials, from walnut to neon: drag one onto a part. Change its colour, how rough it is,
+**Give it a look.** 83 ready materials, from walnut to neon: drag one onto a part. Change its colour, how rough it is,
 how clear, or lay a picture over it: one of the project, or one that Imagine makes from your words, where that extension
-is on. Six kinds of light all around, and lamps, spots and suns of your own. Hold still for a moment, and the shadows
+is on. 39 of them have a texture, such as mossy stone, worn painted metal or denim. It is made of layers: wood under
+varnish under dust, each with its colours, its bumps, and where it is, as on edges, in hollows or on what looks up. It
+runs through the body, so there are no seams and nothing to unwrap. Your AI makes others, paints on a body, writes words
+on it, and bakes all of it into pictures where a game wants those. Six kinds of light all around, and lamps, spots and suns of your own. Hold still for a moment, and the shadows
 turn soft.
 
 **Have it move.** Ten ready movements: nod, shake, sway, spin, bob, bounce, pulse, slide, orbit, arrive. Or set keys in
@@ -178,7 +181,7 @@ below:
 | Folder | What it is |
 |---|---|
 | `doc/` | A model. `scene.js` reads the file, out of the fields that `fields.js` knows, `format.js` writes it, `edit.js` is all that can be done to it, `doc.js` an open model that several write in, `check.js` what is likely wrong, `library.js` what the project has, `run.js` what a run changed |
-| `geo/` | From a shape to triangles. `shapes.js` has the shapes, `change.js` what bends and roughens them, `join.js` and `field.js` join and cut, hard and soft, `build.js` makes a scene of it |
+| `geo/` | From a shape to triangles. `shapes.js` has the shapes, `change.js` what bends and roughens them, `join.js` and `field.js` join and cut, hard and soft, `build.js` makes a scene of it. `reach.js` says what is at a place of a body, `section.js` cuts one open, `faults.js` finds what is wrong with a mesh |
 | `anim/` | Where everything is at a moment of a clip, the ready movements of things and of skeletons (`gaits.js`, `acts.js`), and poses |
 | `rig/` | Bones: a skeleton found in a body (`fit.js`), whose each point is (`weigh.js`), what bones do by themselves (`solve.js`, `swing.js`), and a body as it is bent (`bend.js`) |
 | `out/`, `in/` | `.glb`, `.stl` and pictures that move (`film.js`); files and drawings of others, one that lies in several (`pack.js`, `mtl.js`, `sets.js`), what of them is read beside the page (`aside.js`), the parts of a file (`apart.js`) and its movements (`moves.js`) |

@@ -77,6 +77,15 @@ const part = ({ value, set, min = 0, max = 1, label, disabled, step = 0.01 }) =>
     ${number({ tip: label, value, set: (n, now) => n !== null && set(n, now), min, max, step: Math.max(step, 0.01), digits: 2, disabled })}
   </div>`
 
+// said is what somebody wrote for a choice of faces, a way or a list: JSON where it is that, else the words themselves.
+function said(words) {
+  try {
+    return JSON.parse(words)
+  } catch {
+    return words
+  }
+}
+
 // control is what a field is changed with: (field, { name, value, set, disabled, of }). value is what it is, said or not.
 export function control(field, { name, value, set, disabled, of }) {
   const label = labelOf(name)
@@ -108,10 +117,15 @@ export function control(field, { name, value, set, disabled, of }) {
       return choice({ label, disabled, value, set, options: field.from.map((one_) => ({ value: one_, title: cap(one_) })) })
     case 'colour':
       return html`<fd-color label=${label} ?disabled=${disabled} .value=${live(value)} @input=${({ detail }) => detail.value && set(detail.value, true)} @change=${({ detail }) => detail.value && set(detail.value, false)}></fd-color>`
+    case 'offset':
+      return number({ ...one, unit: 'm', step: stepOf(value ?? 0.1), clearable: field.of === null, set: (n, now) => (n !== null || field.of === null) && set(n, now) })
     case 'point':
     case 'turn':
-      return three({ kind: field.kind, name: label, value, set, disabled, unit: field.kind === 'turn' ? null : null })
-    default:
-      return text({ value: typeof value === 'string' ? value : JSON.stringify(value), of: `${of} ${name}`, label, disabled, set })
+      if (value) return three({ kind: field.kind, name: label, value, set, disabled, unit: field.kind === 'turn' ? null : null })
+    // falls through: one that says nothing yet is written as a whole
+    default: {
+      const words = typeof value === 'string' ? value : (value ?? null) === null ? '' : JSON.stringify(value)
+      return text({ value: words, of: `${of} ${name}`, label, disabled, set: (next) => set(field.kind === 'text' ? next : said(next)) })
+    }
   }
 }

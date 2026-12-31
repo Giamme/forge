@@ -94,7 +94,7 @@ export class Maker {
     const other = changes.reduce((of, change) => step(of, change, { ...context, form: true }), body)
     if (other.points.length !== body.points.length || other.faces.length !== body.faces.length) throw new Error(`the form ${name} makes another mesh of it: a form only moves its points`)
     const there = finish({ ...body, points: other.points }, null, body)
-    return { positions: there.positions.map((n, i) => n - mesh.positions[i]), normals: there.normals.map((n, i) => n - mesh.normals[i]) }
+    return { positions: there.positions.map((n, i) => n - mesh.positions[i]), normals: there.normals.map((n, i) => n - mesh.normals[i]), told: other.told }
   }
 
   // skin is what the corners of a mesh hold on to: the first copy of its body, and under `more` each other one, which
@@ -110,7 +110,8 @@ export class Maker {
   }
 
   otherKey({ others = {} }, change) {
-    return Object.entries(CHANGES[change.kind].fields).filter(([field, { kind }]) => kind === 'object' && others[change[field]]).map(([field]) => others[change[field]].map(({ key, matrix }) => key + matrix.map((n) => Math.round(n * 1e6) / 1e6).join()).join()).join()
+    const named = Object.entries(CHANGES[change.kind].fields).filter(([, { kind, refers }]) => kind === 'object' || refers === 'object').flatMap(([field]) => change[field] ?? [])
+    return named.filter((name) => others[name]).map((name) => others[name].map(({ key, matrix }) => key + matrix.map((n) => Math.round(n * 1e6) / 1e6).join()).join()).join()
   }
 
   keep(key, body) {
@@ -157,6 +158,6 @@ function holding({ from }, held) {
 
 // buffersOf are the arrays of what was made, to hand them to another thread without a copy.
 export function buffersOf({ mesh, packed, forms, skin }) {
-  const all = [mesh.positions, mesh.normals, mesh.uvs, mesh.index, mesh.from, mesh.colours, packed.points, packed.starts, packed.corners, packed.uvs, ...[skin, ...(skin?.more ?? [])].flatMap((one) => [one?.joints, one?.weights]), ...Object.values(forms ?? {}).flatMap((one) => [one.positions, one.normals])]
+  const all = [mesh.positions, mesh.normals, mesh.uvs, mesh.index, mesh.from, mesh.faces, mesh.colours, packed.points, packed.starts, packed.corners, packed.uvs, ...[skin, ...(skin?.more ?? [])].flatMap((one) => [one?.joints, one?.weights]), ...Object.values(forms ?? {}).flatMap((one) => [one.positions, one.normals])]
   return [...new Set(all.filter(Boolean).map((one) => one.buffer))]
 }

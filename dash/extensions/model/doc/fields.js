@@ -143,9 +143,11 @@ const KINDS = {
     if (typeof value !== 'string' || !value.trim()) throw new Error('the name of an object, or a place [x, y, z]')
     return KINDS.object(value)
   },
-  names: (value, { most = 200 }) => {
+  names: (value, { most = 200, from }) => {
     const out = [value].flat()
+    if (from && (!out.length || out.some((one) => !from.includes(one)))) throw new Error(`${from.join(', ')}, or a list of them`)
     if (!out.length || out.some((one) => typeof one !== 'string' || !one.trim())) throw new Error('a name, or a list of names')
+    if (from && out.some((one) => !from.includes(one.trim()))) throw new Error(`${from.join(', ')}, or a list of them`)
     if (out.length > most) throw new Error(`${most} names at most`)
     return out.map((one) => one.trim())
   },
@@ -159,6 +161,28 @@ const KINDS = {
         return readStrictly(item, one)
       } catch (error) {
         throw new Error(`a list, whose ${i + 1}. has a fault: ${error.message}`, { cause: error })
+      }
+    })
+  },
+  // pair is two numbers.
+  pair: (value, field) => {
+    const what = `a number, or two such as [2, 1]${field.max === undefined ? '' : `, each${SPAN(field)}`}`
+    return list(Array.isArray(value) ? value : [value, value], 2, what).slice(0, 2).map((n) => round(within(number(n, what), field.min ?? -FAR, field.max ?? FAR, what), 5))
+  },
+  // kinds is a list of objects of several kinds, each with the fields of its kind and those that all have: `by` is the field
+  // that says which one of `table` it is. One alone is a list too, and a name alone is one that says nothing else.
+  kinds: (value, { by, table, common, least = 1, most = 1000 }) => {
+    const kinds = Object.keys(table).join(', ')
+    const out = list(Array.isArray(value) ? value : [value], least, `a list, each { "${by}": one of ${kinds}, … }`)
+    if (out.length > most) throw new Error(`a list of ${most} at most`)
+    return out.map((one, i) => {
+      const where = out.length > 1 ? `the ${i + 1}. of the list: ` : ''
+      const { [by]: kind, ...rest } = typeof one === 'string' ? { [by]: one } : (one ?? {})
+      if (typeof kind !== 'string' || !Object.hasOwn(table, kind)) throw new Error(`${where}{ "${by}" }, which is one of ${kinds}${typeof kind === 'string' ? `, and not ${kind}` : ''}`)
+      try {
+        return { [by]: kind, ...readStrictly({ ...table[kind].fields, ...common }, rest) }
+      } catch (error) {
+        throw new Error(`${where}${kind}: ${error.message}`, { cause: error })
       }
     })
   },
