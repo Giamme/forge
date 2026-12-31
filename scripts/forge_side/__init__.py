@@ -51,6 +51,7 @@ import forge_flock as fcntl  # noqa: E402
 import forge_proc  # noqa: E402
 from forge_decide import load_user
 from forge_decide.providers import privacy_floor
+import forge_repos
 
 DISPATCH = SCRIPTS / 'forge-dispatch.sh'
 
@@ -454,8 +455,7 @@ def allowed(kind, plan, task=None):
         model = found['summaries']['model']
     if not on:
         return False, 'off'
-    repo = _read(plan / 'repo')
-    if repo and privacy_floor(repo):
+    if any(privacy_floor(repo) for repo in forge_repos.paths(plan)):
         return False, 'never-send'
     if not model:
         return False, 'no-model'

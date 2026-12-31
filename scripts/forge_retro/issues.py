@@ -28,6 +28,7 @@ import tempfile
 import time
 
 from forge_decide.providers import privacy_floor
+import forge_repos
 from forge_retro import SKILL
 import forge_retro.report as report
 
@@ -188,11 +189,6 @@ def _first_line(path: Path):
     return None
 
 
-def _repo_path(plan: Path):
-    text = _first_line(plan / 'repo')
-    return text or None
-
-
 def forge_slug() -> str:
     """Owner/name from the skill's package.json. Never the plan repository."""
     data = json.loads((SKILL / 'package.json').read_text(encoding='utf-8'))
@@ -285,8 +281,7 @@ def _origin(repo: Path):
 def _literals(plan: Path) -> list:
     """(secret, placeholder) longest first, so a full origin URL goes before its owner."""
     found = []
-    repo = _repo_path(plan)
-    if repo:
+    for repo in forge_repos.paths(plan):
         _add(found, Path(repo).name, '<repo>')
         origin = _origin(Path(repo)) or ''
         _add(found, origin, '<repo>')
@@ -1176,9 +1171,8 @@ def execute(args) -> int:
     except Usage as error:
         _warn('forge retro: %s' % error)
         return 2
-    repo = _repo_path(plan)
     # Before any gh call, including auth. A never-send repo posts nothing.
-    if repo and privacy_floor(repo):
+    if any(privacy_floor(repo) for repo in forge_repos.paths(plan)):
         _warn('forge retro: the repository is never-send; nothing was posted')
         return 3
     try:

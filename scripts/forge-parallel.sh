@@ -5336,16 +5336,17 @@ forge_auto_record_planner() { # forge_auto_record_planner <plan>
 
 # One planner dispatch: prompt in $PLAN/planner.prompt, reply in $PLAN/planner.last. Sets
 # AUTO_RC (0, 4 or 8) for the caller instead of exiting, so a send-back can reuse it.
-forge_auto_dispatch() { # forge_auto_dispatch <plan-dir> <spec> <fast-option-or-empty>
-  local plan="$1" spec="$2" tier="$3" rc=0 reads=() name at
+forge_auto_dispatch() { # forge_auto_dispatch <plan-dir> <spec> <fast-option-or-empty> <repo>...
+  local plan="$1" spec="$2" tier="$3" rc=0 reads=() name at; shift 3
   AUTO_RC=0
   AUTO_PLANNER_RECORDED=0
   [ -z "${CHAIN_PREV:-}" ] || plans_chain_trees "$plan"
   # It is started in the first repository and reads the others where they are.
   for name in $(repos_each "$plan"); do
     at="$(plans_chain_tree_at "$plan" "$name")"
-    [ -d "$at" ] || at="$(cat "$(repos_home "$plan" "$name")/repo")"
+    [ -d "$at" ] || at="$1"
     if [ "${#reads[@]}" = 0 ]; then reads=(--repo "$at"); else reads+=(--also "$at"); fi
+    shift
   done
   note "auto: dispatching the planner ($spec) for the whole plan"
   # Last. The planner runs before `plan` stores retro_mode; AUTO_RETRO_FLAG says whether
@@ -5513,7 +5514,7 @@ AUTO_PROFILE
     note "auto: checking the planner ($PLANNER) before any model call"
     bash "$DISPATCH" doctor --spec "$PLANNER" --role planner ${fast_tier:+$fast_tier} >&2 || exit $?
     python3 "$PLANNER_PY" prompt --plan "$PLAN" --goal-file "$REQUEST" ${STARTS[@]+"${STARTS[@]}"} ${READS[@]+"${READS[@]}"} ${DLEVEL:+--level "$DLEVEL"} >/dev/null || exit $?
-    forge_auto_dispatch "$PLAN" "$PLANNER" "$fast_tier"
+    forge_auto_dispatch "$PLAN" "$PLANNER" "$fast_tier" "${REPOS[@]}"
     if [ "$AUTO_RC" -ne 0 ]; then
       forge_auto_record_planner "$PLAN"
       exit "$AUTO_RC"
@@ -5527,7 +5528,7 @@ AUTO_PROFILE
       cp "$PLAN/planner.prompt" "$PLAN/planner.first.prompt" 2>/dev/null || true
       python3 "$PLANNER_PY" prompt --plan "$PLAN" --goal-file "$REQUEST" ${STARTS[@]+"${STARTS[@]}"} ${READS[@]+"${READS[@]}"} ${DLEVEL:+--level "$DLEVEL"} \
         --refused-reply "$PLAN/planner.first.last" >/dev/null || exit $?
-      forge_auto_dispatch "$PLAN" "$PLANNER" "$fast_tier"
+      forge_auto_dispatch "$PLAN" "$PLANNER" "$fast_tier" "${REPOS[@]}"
       if [ "$AUTO_RC" -ne 0 ]; then
         forge_auto_record_planner "$PLAN"
         exit "$AUTO_RC"
@@ -5562,7 +5563,7 @@ AUTO_PROFILE
       printf 'forge checked your plan and sent the items below back. Reply with the whole corrected plan, in the same format.\n\n'
       cat "$PLAN/plan.sendback.md"
     } >> "$PLAN/planner.prompt"
-    forge_auto_dispatch "$PLAN" "$PLANNER" "$fast_tier"
+    forge_auto_dispatch "$PLAN" "$PLANNER" "$fast_tier" "${REPOS[@]}"
     if [ "$AUTO_RC" -ne 0 ]; then
       forge_auto_record_planner "$PLAN"
       exit "$AUTO_RC"

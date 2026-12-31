@@ -64,6 +64,10 @@ class Refused(Exception):
     """A choice of repositories that a run cannot work in (exit 2)."""
 
 
+class NotOne(Refused):
+    """A folder that git knows no repository in, or that it will not read."""
+
+
 class Repo(NamedTuple):
     name: str           # '' for the one repository of an ordinary plan
     path: str           # the checkout, as the plan has it
@@ -110,6 +114,12 @@ def all_of(plan) -> list[Repo]:
     if len(listed) < 2:
         return [Repo('', forge_posix.host_path(_line(plan / 'repo')), plan, plan)]
     return [Repo(name, path, plan / FOLDER / name if at else plan, plan / FOLDER / name) for at, (name, path) in enumerate(listed)]
+
+
+def shown(plan) -> list[dict]:
+    """{name, path} of each repository, for a program that shows the run; nothing where it works in one."""
+    listed = _listed(plan)
+    return [dict(name=name, path=path) for name, path in listed] if len(listed) > 1 else []
 
 
 def task_name(plan, task) -> str:
@@ -167,6 +177,11 @@ def run_of(plan) -> tuple[Path, str | None]:
         if several(at):
             return at, task_name(at, task)
     return plan, None
+
+
+def paths(plan) -> list[str]:
+    """The folder of each repository of the run, whichever of its plans this is."""
+    return [repo.path for repo in all_of(run_of(plan)[0]) if repo.path]
 
 
 def own(plan, task) -> str:
@@ -238,7 +253,7 @@ def top_of(folder: str) -> tuple[str, str]:
     """(the top folder of the checkout, git's own folder for the repository), both real paths."""
     top, common = _git(folder, 'rev-parse', '--show-toplevel'), _git(folder, 'rev-parse', '--git-common-dir')
     if not top or not common:
-        raise Refused(f"'{folder}' is not a git repository with files checked out")
+        raise NotOne(f"'{folder}' is not a git repository with files checked out")
     return os.path.realpath(top), os.path.realpath(os.path.join(folder, common))
 
 

@@ -27,17 +27,18 @@ changes nothing in the repository: what it may change is what the servers let it
 commands it may run: any (the default), or read, only those its harness knows to change nothing, for an
 agent whose instructions and skills somebody else wrote (forge_skillset.py says how each harness is held to it).
 
-usage: forge run chat new --repo DIR --model SPEC [--chat-dir DIR] [--setup FILE]
+usage: forge run chat new --repo DIR [--repo DIR]... --model SPEC [--chat-dir DIR] [--setup FILE]
        forge run chat say CHAT_DIR --text-file FILE|- [--context-file FILE] [--image FILE]... [--setup FILE]
-                          [--model SPEC] [--detach] [--timeout S]
-       forge run chat goal CHAT_DIR [--model SPEC] [--detach] [--timeout S]
-       forge run chat retry CHAT_DIR [--setup FILE] [--model SPEC] [--detach] [--timeout S]
+                          [--model SPEC] [--repo DIR]... [--detach] [--timeout S]
+       forge run chat goal CHAT_DIR [--model SPEC] [--repo DIR]... [--detach] [--timeout S]
+       forge run chat retry CHAT_DIR [--setup FILE] [--model SPEC] [--repo DIR]... [--detach] [--timeout S]
        forge run chat show CHAT_DIR [--events N]
        forge run chat stop CHAT_DIR
        forge run chat list
        forge run chat rm CHAT_DIR
 
-new   Makes a chat and prints it. Nothing is sent.
+new   Makes a chat and prints it. Nothing is sent. --repo given more than once makes it a talk about a run that works in
+      several repositories: the model is started in the first and reads them all.
 say   Adds the user's message (FILE, or stdin with `-`) and has the model answer it. --model changes the
       chat's model from this message on. The answer is written by a process of its own, in the background.
       Without --detach, say waits for it and exits 0 when the model answered, 4 when it did not (the chat
@@ -45,7 +46,8 @@ say   Adds the user's message (FILE, or stdin with `-`) and has the model answer
       `replying`): the answer still comes when the terminal or the program that started it closes.
       --context-file is what the message is about, a JSON list of {title, text} (8 at most, 8,000 characters
       in all), and --image a picture that goes with it (4 at most, 5 MB each); the chat keeps both.
-      --setup takes the place of the chat's setup from this message on.
+      --setup takes the place of the chat's setup from this message on, and --repo, given for each one, that of its
+      repositories: a talk about one can become one about several.
 goal  Has the model draft, from the conversation, the goal forge's planner gets: it lands in the chat as a
       message of kind `goal`, and in <chat dir>/goal.md. `forge run plan --goal-file <chat dir>/goal.md`
       plans it.
@@ -58,7 +60,8 @@ list  Every chat under <data home>/chats, newest first, without their messages.
 rm    Removes a chat (stopping its answer first).
 
 Each command prints one JSON object (list: {chats: [...]}). A chat is
-  chat_dir, id, repo, model, title (the first message's first line), made, updated (epoch seconds),
+  chat_dir, id, repo, repos ([], or those of a run in several, repo being the first: [{name, path}]), model,
+  title (the first message's first line), made, updated (epoch seconds),
   about (the setup's, or null), state: idle | replying | drafting,
   messages: [{n, role: user|assistant, kind, text, at, model?, context?, images?, steps?, seconds?,
               failure?, wrote?, asked?}],
@@ -100,6 +103,7 @@ import forge_failure  # noqa: E402
 import forge_flock  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
+import forge_repos  # noqa: E402
 import forge_sandbox  # noqa: E402
 
 ROOT = _SCRIPTS.parent
@@ -123,8 +127,7 @@ REPLY_TIMEOUT, GOAL_TIMEOUT = 900, 600
 DEFAULT_EFFORT = 'medium'
 _SPEC = re.compile(r'[A-Za-z0-9][A-Za-z0-9._@/+:-]{0,199}')
 
-REPLY_BRIEF = """You are talking with someone who is about to start a forge run in the repository at {repo}, your
-working directory. forge turns a goal into a plan of small tasks that coding agents then do in parallel, each
+REPLY_BRIEF = """You are talking with someone who is about to start a forge run in {where}. forge turns a goal into a plan of small tasks that coding agents then do in parallel, each
 checked by a reviewing model. Your part comes before that: help the user work out what the run should do.
 
 - Read the repository whenever it helps: you can read files and run read-only commands. You cannot change
@@ -135,7 +138,7 @@ checked by a reviewing model. Your part comes before that: help the user work ou
 - When the user is ready, forge drafts the goal from this conversation and plans it: you do not need to
   write that goal unless they ask you to."""
 
-GOAL_BRIEF = """Below is a conversation about a forge run in the repository at {repo}, your working directory.
+GOAL_BRIEF = """Below is a conversation about a forge run in {where}.
 Write the goal forge's planner will get for that run. The planner did not see the conversation, so the goal
 must stand on its own: what to build or change and why, the decisions taken in the conversation, the
 constraints, what is out of scope, and how to check the result. Read the repository if you need to name
@@ -163,6 +166,18 @@ class Refused(Exception):
     def __init__(self, text, chat=None):
         super().__init__(text)
         self.chat = chat
+
+
+# A run in several repositories: what its briefs say besides.
+SEVERAL_REPLY = """
+- The run works in all of these repositories: each task of it changes one of them, one review reads the changes of
+  all, and they land together. Read any of them, by the paths above, and call each by its name. Say what has to change
+  in which one, and what they have to agree on, such as an interface that one offers and another calls."""
+SEVERAL_GOAL = """
+
+The run works in several repositories, {names}, and each of its tasks changes one of them. Say in the goal, by
+these names, what is to change in which one, and what they have to agree on, such as an interface that one offers and
+another calls."""
 
 
 # --- files -------------------------------------------------------------------------------------------
@@ -367,6 +382,40 @@ def images_of(values) -> list:
     return out
 
 
+def repos_of(folders) -> list:
+    """The repositories of a chat, [{name, path}], from what --repo names. More than one has to be such that a run can work in
+    them; a chat about one takes any folder."""
+    found = []
+    for folder in folders:
+        path = Path(folder).expanduser()
+        if not path.is_dir():
+            raise Usage(f'--repo {folder} is not a directory')
+        found.append(path.resolve())
+    if len(found) == 1:
+        return [dict(name=found[0].name, path=str(found[0]))]
+    try:
+        return [dict(name=name, path=path) for name, path in forge_repos.choose(found)[0]]
+    except forge_repos.Refused as error:
+        raise Usage(str(error)) from None
+
+
+def set_repos(chat: dict, repos: list) -> None:
+    chat['repo'] = repos[0]['path']
+    if len(repos) > 1:
+        chat['repos'] = repos
+    else:
+        chat.pop('repos', None)
+
+
+def where_of(chat: dict, gap=' ') -> str:
+    """Where the run is to work, as the briefs name it."""
+    repos = chat.get('repos')
+    if not repos:
+        return f'the repository at {chat.get("repo")}, your{gap}working directory'
+    return 'several repositories:\n' + '\n'.join(f'- `{repo["name"]}` at {repo["path"]}' for repo in repos) + \
+        f'\n`{repos[0]["name"]}` is your working directory'
+
+
 def never_send(repo) -> bool:
     try:
         from forge_decide.providers import privacy_floor
@@ -400,7 +449,7 @@ def settle(folder: Path, chat: dict) -> dict:
 
 def describe(folder: Path, chat: dict, events=EVENTS) -> dict:
     setup = chat.get('setup') or {}
-    out = dict(chat_dir=str(folder), id=folder.name, repo=chat.get('repo'), model=chat.get('model'),
+    out = dict(chat_dir=str(folder), id=folder.name, repo=chat.get('repo'), repos=chat.get('repos') or [], model=chat.get('model'),
                title=chat.get('title'), made=chat.get('made'), updated=chat.get('updated'), about=setup.get('about'),
                state='idle', messages=chat.get('messages', []), turn=None)
     turn = chat.get('turn')
@@ -411,7 +460,7 @@ def describe(folder: Path, chat: dict, events=EVENTS) -> dict:
         text = writing(log, seen) if events > 0 else ''
         out['turn'] = dict(n=turn.get('n'), kind=turn.get('kind'), model=turn.get('model'),
                            started=turn.get('started'), events=seen[-events:] if events > 0 else [],
-                           steps=steps_of(seen, setup, chat.get('repo'), folder, text) if events > 0 else [],
+                           steps=steps_of(seen, setup, chat, folder, text) if events > 0 else [],
                            text=text)
     return out
 
@@ -488,17 +537,19 @@ _QUIET = frozenset(('todowrite', 'todo', 'todo_write', 'update_plan', 'toolsearc
 _SHELL_CALL = re.compile(r'\bext call ([A-Za-z0-9_.-]+)')
 
 
-def steps_of(events: list, setup: dict, repo, folder, answer='') -> list:
+def steps_of(events: list, setup: dict, chat: dict, folder, answer='') -> list:
     """What the model did on the way to an answer, one short line each, whatever the harness calls it. What it said
     last is no step when it is the answer, which stands below them."""
     own = {t['name']: t for server in setup.get('servers') or [] for t in server.get('tools') or []}
     out = []
+    # A path is told from the top of its repository; of several, with the repository's name in front.
+    roots = {str(folder): '', **({repo['path']: repo['name'] + '/' for repo in chat.get('repos') or []} or {str(chat.get('repo') or ''): ''})}
 
     def add(kind, title, text='', event=None, **more):
         line = next((part.strip() for part in str(text or '').splitlines() if part.strip()), '')
-        for root in (str(folder), str(repo or '')):
+        for root, short in roots.items():
             if root:
-                line = line.replace(root + os.sep, '')
+                line = line.replace(root + os.sep, short)
         step = dict(kind=kind, title=title, text=line[:STEP_TEXT] + ('…' if len(line) > STEP_TEXT else ''), **more)
         if event and event.get('error'):
             step['error'] = True
@@ -632,11 +683,19 @@ def conversation(messages: list, limit=HISTORY, pictures=None) -> str:
 
 
 def prompt_of(kind: str, chat: dict, pictures=None) -> str:
-    own = (chat.get('setup') or {}).get('brief')
-    brief = own if own and kind != 'goal' else (GOAL_BRIEF if kind == 'goal' else REPLY_BRIEF).format(repo=chat.get('repo'))
+    own, several = (chat.get('setup') or {}).get('brief'), bool(chat.get('repos'))
+    brief = own if own and kind != 'goal' else (GOAL_BRIEF if kind == 'goal' else REPLY_BRIEF).format(where=where_of(chat, ' ' if kind == 'goal' else '\n'))
+    if several and kind == 'goal':
+        brief += goal_of_several(chat)
+    elif several and not own:
+        brief += SEVERAL_REPLY
     talk = conversation(chat.get('messages', []), pictures=pictures)
     ask = ('Write the goal now.' if kind == 'goal' else "Answer the user's last message.")
     return f'{brief}\n\n<conversation>\n{talk}</conversation>\n\n{ask}\n'
+
+
+def goal_of_several(chat: dict) -> str:
+    return SEVERAL_GOAL.format(names=', '.join(f'`{repo["name"]}`' for repo in chat['repos'])) if chat.get('repos') else ''
 
 
 def said_after(chat: dict, through: int) -> list:
@@ -655,7 +714,8 @@ def continued_prompt(kind: str, chat: dict, through: int, pictures=None) -> str 
     text = '\n\n'.join(f'(You were stopped after you wrote this:)\n{words_of(m)}' if m['kind'] == 'stopped'
                        else message_text(m, pictures) for m in new)
     if kind == 'goal':
-        return (f'{text}\n\n{GOAL_AGAIN}\n' if text else f'{GOAL_AGAIN}\n')
+        ask = GOAL_AGAIN + goal_of_several(chat)
+        return (f'{text}\n\n{ask}\n' if text else f'{ask}\n')
     return f'{text}\n' if text else None
 
 
@@ -666,10 +726,17 @@ def session_of(chat: dict, spec: str):
         return None
     if session.get('setup') != setup_digest(chat.get('setup') or {}):
         return None             # the agent, its skills or its brief are others now: they are told only once
+    if session.get('repos') != places(chat):
+        return None             # and so are the repositories
     sid, through = session.get('id'), session.get('through')
     if not isinstance(sid, str) or not re.fullmatch(r'[A-Za-z0-9-]{8,128}', sid) or not isinstance(through, int):
         return None
     return sid, through
+
+
+def places(chat: dict) -> list | None:
+    """The folders of a chat about several repositories: what a session was told of them."""
+    return [repo['path'] for repo in chat.get('repos') or []] or None
 
 
 def clean_goal(text: str) -> str:
@@ -687,7 +754,7 @@ def asked_of(turn: dict) -> str | None:
 
 def work_of(turn_dir: Path, turn: dict, chat: dict, folder: Path, answer='') -> dict:
     """What the model did in a turn, and how long it took."""
-    return dict(steps=steps_of(transcript(turn_dir / 'side.log'), chat.get('setup') or {}, chat.get('repo'), folder, answer),
+    return dict(steps=steps_of(transcript(turn_dir / 'side.log'), chat.get('setup') or {}, chat, folder, answer),
                 seconds=max(0, int(time.time()) - int(turn.get('started') or time.time())))
 
 
@@ -698,7 +765,7 @@ def run_turn(folder: Path, n: int) -> int:
         turn = chat.get('turn')
         if not isinstance(turn, dict) or turn.get('n') != n:
             return 3
-    kind, spec, repo = turn.get('kind'), turn.get('model'), chat.get('repo')
+    kind, spec, repos = turn.get('kind'), turn.get('model'), [repo['path'] for repo in chat.get('repos') or []] or [chat.get('repo')]
     turn_dir = folder / 'turns' / str(n)
     turn_dir.mkdir(parents=True, exist_ok=True)
     limit = int(turn.get('timeout') or (GOAL_TIMEOUT if kind == 'goal' else REPLY_TIMEOUT))
@@ -709,7 +776,7 @@ def run_turn(folder: Path, n: int) -> int:
     code = None
     if again is not None:
         (turn_dir / 'prompt.txt').write_text(again, encoding='utf-8')
-        code = dispatch(turn_dir, spec, repo, limit, session[0], agent_spec(setup, True), new.values())
+        code = dispatch(turn_dir, spec, repos, limit, session[0], agent_spec(setup, True), new.values())
         if code == 9:
             # The harness could not continue the session: the whole talk goes to a new one.
             with open(turn_dir / 'dispatch.log', 'ab') as log:
@@ -718,7 +785,7 @@ def run_turn(folder: Path, n: int) -> int:
     if code is None:
         every = pictures_of(folder, turn_dir, chat.get('messages', []))
         (turn_dir / 'prompt.txt').write_text(prompt_of(kind, chat, every), encoding='utf-8')
-        code = dispatch(turn_dir, spec, repo, limit, None, agent_spec(setup, False), every.values())
+        code = dispatch(turn_dir, spec, repos, limit, None, agent_spec(setup, False), every.values())
     answer = (read_text(turn_dir / 'side.last', MAX_ANSWER * 4) or '').strip()
     sid = (read_text(turn_dir / 'side.session', 256) or '').strip()
     did = work_of(turn_dir, turn, chat, folder, answer)
@@ -735,8 +802,9 @@ def run_turn(folder: Path, n: int) -> int:
             said = add_message(chat, 'assistant', 'goal' if kind == 'goal' else 'message', text, spec, **did)
             # The next turn on this model continues this session, from the message after this answer.
             if sid:
-                told = setup_digest(setup)
-                chat['session'] = dict(id=sid, model=spec, through=said['n'], **({'setup': told} if told else {}))
+                told, where = setup_digest(setup), places(chat)
+                chat['session'] = dict(id=sid, model=spec, through=said['n'], **({'setup': told} if told else {}),
+                                       **({'repos': where} if where else {}))
             else:
                 chat.pop('session', None)
             result = 0
@@ -749,17 +817,19 @@ def run_turn(folder: Path, n: int) -> int:
     return result
 
 
-def dispatch(turn_dir: Path, spec: str, repo, limit: int, session, agent=None, images=()) -> int:
-    """One side dispatch of turn_dir/prompt.txt; session continues that harness session, agent is who answers
-    and with which tools (agent_spec), and images are pictures to attach. Its exit code."""
+def dispatch(turn_dir: Path, spec: str, repos, limit: int, session, agent=None, images=()) -> int:
+    """One side dispatch of turn_dir/prompt.txt, in the first of the repositories; session continues that harness session, agent is
+    who answers and with which tools (agent_spec), and images are pictures to attach. Its exit code."""
     more = ['--continue-session', session] if session else []
+    for repo in repos[1:]:
+        more += ['--also', str(repo)]
     if agent:
         file = turn_dir / 'agent.json'
         file.write_text(json.dumps(agent, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
         more += ['--agent-spec', str(file)]
     for image in images:
         more += ['--image', str(image)]
-    argv = forge_proc.bash_cmd(DISPATCH, 'side', spec, '--repo', str(repo), '--run-dir', str(turn_dir),
+    argv = forge_proc.bash_cmd(DISPATCH, 'side', spec, '--repo', str(repos[0]), '--run-dir', str(turn_dir),
                                '--prompt-file', str(turn_dir / 'prompt.txt'), '--timeout', str(limit), '--stream', *more)
     with open(turn_dir / 'dispatch.log', 'ab') as log:
         try:
@@ -782,18 +852,21 @@ def take_back(chat: dict) -> str:
     return 'goal' if failed[0].get('asked') == 'goal' else 'reply'
 
 
-def begin(folder: Path, kind: str | None, text: str | None, model, detach: bool, timeout, context=(), images=(), setup=None) -> int:
+def begin(folder: Path, kind: str | None, text: str | None, model, detach: bool, timeout, context=(), images=(), setup=None,
+          repos=None) -> int:
     """Starts a turn: the answer to text (kind reply), a draft of the goal (goal), or what failed last (None)."""
     with locked(folder):
         chat = settle(folder, read_chat(folder))
         if chat.get('turn'):
             raise Refused('the model is still answering: wait, or stop it first', describe(folder, chat, 0))
-        repo = chat.get('repo')
-        if not repo or not Path(repo).is_dir():
-            raise Refused(f'the repository {repo} is not there any more', describe(folder, chat, 0))
-        if never_send(repo):
-            raise Refused("the repository's .forge/decide.json says never-send: forge sends nothing from it to a model",
-                          describe(folder, chat, 0))
+        if repos:
+            set_repos(chat, repos)
+        for repo in [repo['path'] for repo in chat.get('repos') or []] or [chat.get('repo')]:
+            if not repo or not Path(repo).is_dir():
+                raise Refused(f'the repository {repo} is not there any more', describe(folder, chat, 0))
+            if never_send(repo):
+                raise Refused(f'{"the repository" if not chat.get("repos") else os.path.basename(repo)}\'s .forge/decide.json says '
+                              'never-send: forge sends nothing from it to a model', describe(folder, chat, 0))
         if model:
             chat['model'] = spec_of(model)
         if setup is not None:
@@ -887,15 +960,12 @@ def text_of(value) -> str:
 
 def cmd_new(argv) -> int:
     parser = argparse.ArgumentParser(prog='forge run chat new')
-    parser.add_argument('--repo', required=True)
+    parser.add_argument('--repo', required=True, action='append')
     parser.add_argument('--model', required=True)
     parser.add_argument('--chat-dir')
     parser.add_argument('--setup')
     args = parser.parse_args(argv)
-    repo = Path(args.repo).expanduser()
-    if not repo.is_dir():
-        raise Usage(f'--repo {args.repo} is not a directory')
-    repo = repo.resolve()
+    repos = repos_of(args.repo)
     model = spec_of(args.model)
     setup = setup_of(args.setup) if args.setup else None
     if args.chat_dir:
@@ -907,7 +977,7 @@ def cmd_new(argv) -> int:
     else:
         stamp, base = time.strftime('%Y%m%d-%H%M%S'), chats_home()
         for i in range(1, 100):
-            folder = base / (f'{repo.name or "repo"}-{stamp}' + ('' if i == 1 else f'-{i}'))
+            folder = base / (f'{repos[0]["name"] or "repo"}-{stamp}' + ('' if i == 1 else f'-{i}'))
             try:
                 folder.mkdir(parents=True)
                 break
@@ -915,12 +985,14 @@ def cmd_new(argv) -> int:
                 continue
         else:
             raise Usage(f'could not make a new chat under {base}')
-    with contextlib.suppress(ValueError):
-        folder.relative_to(repo)
-        shutil.rmtree(folder, ignore_errors=True)
-        raise Usage(f'the chat {folder} is inside the repository: keep it outside, where forge keeps its own files')
-    chat = dict(v=1, made=int(time.time()), repo=str(repo), model=model, title=None, messages=[], turn=None,
+    for repo in repos:
+        with contextlib.suppress(ValueError):
+            folder.relative_to(repo['path'])
+            shutil.rmtree(folder, ignore_errors=True)
+            raise Usage(f'the chat {folder} is inside the repository: keep it outside, where forge keeps its own files')
+    chat = dict(v=1, made=int(time.time()), repo=repos[0]['path'], model=model, title=None, messages=[], turn=None,
                 **({'setup': setup} if setup else {}))
+    set_repos(chat, repos)
     write_chat(folder, chat)
     print_json(describe(folder, chat))
     return 0
@@ -936,6 +1008,7 @@ def turn_args(prog, argv, text=True, setup=True):
     if setup:
         parser.add_argument('--setup')
     parser.add_argument('--model')
+    parser.add_argument('--repo', action='append')
     parser.add_argument('--detach', action='store_true')
     parser.add_argument('--timeout', type=int)
     args = parser.parse_args(argv)
@@ -950,21 +1023,22 @@ def cmd_say(argv) -> int:
     read_chat(folder)
     return begin(folder, 'reply', text_of(args.text_file), args.model, args.detach, args.timeout,
                  context=context_of(args.context_file), images=images_of(args.image),
-                 setup=setup_of(args.setup) if args.setup else None)
+                 setup=setup_of(args.setup) if args.setup else None, repos=repos_of(args.repo) if args.repo else None)
 
 
 def cmd_goal(argv) -> int:
     args = turn_args('forge run chat goal', argv, text=False, setup=False)
     folder = chat_dir(args.chat_dir)
     read_chat(folder)
-    return begin(folder, 'goal', None, args.model, args.detach, args.timeout)
+    return begin(folder, 'goal', None, args.model, args.detach, args.timeout, repos=repos_of(args.repo) if args.repo else None)
 
 
 def cmd_retry(argv) -> int:
     args = turn_args('forge run chat retry', argv, text=False)
     folder = chat_dir(args.chat_dir)
     read_chat(folder)
-    return begin(folder, None, None, args.model, args.detach, args.timeout, setup=setup_of(args.setup) if args.setup else None)
+    return begin(folder, None, None, args.model, args.detach, args.timeout, setup=setup_of(args.setup) if args.setup else None,
+                 repos=repos_of(args.repo) if args.repo else None)
 
 
 def cmd_show(argv) -> int:
